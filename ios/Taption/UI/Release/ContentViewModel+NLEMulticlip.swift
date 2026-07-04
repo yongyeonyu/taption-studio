@@ -277,11 +277,18 @@ extension ContentViewModel {
             closeCurrentVideo()
             return
         }
-        guard let targetClipID = NLEMulticlipTimelinePlanner.clipDeletionTargetID(
-            selectedClipID: selectedNLEClipID,
-            currentFrame: videoState.currentFrame,
+        let selectedClipIsValid = selectedNLEClipID.map { selectedID in
+            nleTimelineClips.contains { $0.id == selectedID }
+        } ?? false
+        let playheadSyncedClipID = NLEMulticlipTimelinePlanner.syncedClipID(
+            at: videoState.currentFrame,
             in: nleTimelineClips
-        ),
+        )
+        let deletionTargetResolution = selectedClipIsValid
+            ? "selected_clip"
+            : (playheadSyncedClipID == nil ? "none" : "playhead_synced_clip")
+        let targetClipID = selectedClipIsValid ? selectedNLEClipID : playheadSyncedClipID
+        guard let targetClipID,
               let result = NLEMulticlipTimelinePlanner.deletingClip(
                 targetClipID: targetClipID,
                 from: nleTimelineClips,
@@ -292,6 +299,8 @@ extension ContentViewModel {
                 fields: [
                     "source": .string("video_player_close_button"),
                     "selected_clip_id": .string(selectedNLEClipID ?? ""),
+                    "playhead_synced_clip_id": .string(playheadSyncedClipID ?? ""),
+                    "target_resolution": .string(deletionTargetResolution),
                     "current_frame": .int(videoState.currentFrame),
                     "clip_count": .int(nleTimelineClips.count),
                     "operation_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
@@ -329,6 +338,8 @@ extension ContentViewModel {
                 "source": .string("video_player_close_button"),
                 "deleted_clip_id": .string(result.deletedClipID),
                 "selected_clip_id_after": .string(selectedNLEClipID ?? ""),
+                "playhead_synced_clip_id": .string(playheadSyncedClipID ?? ""),
+                "target_resolution": .string(deletionTargetResolution),
                 "clip_count_after": .int(nleTimelineClips.count),
                 "focus_frame": .int(result.focusFrame),
                 "timeline_total_frames": .int(result.timelineTotalFrames),

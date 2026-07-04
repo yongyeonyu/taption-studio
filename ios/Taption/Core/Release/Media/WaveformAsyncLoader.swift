@@ -198,6 +198,342 @@ nonisolated enum WaveformAsyncLoadProgressNotification {
     nonisolated static let elapsedMillisecondsKey = "elapsedMilliseconds"
 }
 
+private actor WaveformSpeechRegionCombinedMemoizer {
+    static let shared = WaveformSpeechRegionCombinedMemoizer()
+    private static let maxEntries = 6
+
+    struct SharedTask: Sendable {
+        let key: String
+        let extractionID: UUID
+        let waiterID: UUID
+        let task: Task<AudioWaveformSpeechExtractionResult, Never>
+    }
+
+    private struct InFlightExtraction {
+        let id: UUID
+        let task: Task<AudioWaveformSpeechExtractionResult, Never>
+        var waiterIDs: Set<UUID>
+    }
+
+    private var storage: [String: AudioWaveformSpeechExtractionResult] = [:]
+    private var accessOrder: [String] = []
+    private var inFlight: [String: InFlightExtraction] = [:]
+
+    func result(for key: String) -> AudioWaveformSpeechExtractionResult? {
+        guard let result = storage[key] else { return nil }
+        touch(key)
+        return result
+    }
+
+    func extractionTask(
+        for key: String,
+        create: @escaping @Sendable () async -> AudioWaveformSpeechExtractionResult
+    ) -> SharedTask {
+        let waiterID = UUID()
+        if var existing = inFlight[key] {
+            existing.waiterIDs.insert(waiterID)
+            inFlight[key] = existing
+            return SharedTask(
+                key: key,
+                extractionID: existing.id,
+                waiterID: waiterID,
+                task: existing.task
+            )
+        }
+        let extractionID = UUID()
+        let task = Task(priority: .userInitiated) {
+            await create()
+        }
+        inFlight[key] = InFlightExtraction(
+            id: extractionID,
+            task: task,
+            waiterIDs: [waiterID]
+        )
+        return SharedTask(
+            key: key,
+            extractionID: extractionID,
+            waiterID: waiterID,
+            task: task
+        )
+    }
+
+    func cancelWaiter(for sharedTask: SharedTask) {
+        guard var existing = inFlight[sharedTask.key], existing.id == sharedTask.extractionID else {
+            return
+        }
+        existing.waiterIDs.remove(sharedTask.waiterID)
+        guard existing.waiterIDs.isEmpty else {
+            inFlight[sharedTask.key] = existing
+            return
+        }
+        inFlight.removeValue(forKey: sharedTask.key)
+        existing.task.cancel()
+    }
+
+    func storeCompletedResult(
+        _ result: AudioWaveformSpeechExtractionResult,
+        for sharedTask: SharedTask
+    ) {
+        guard let existing = inFlight[sharedTask.key], existing.id == sharedTask.extractionID else {
+            return
+        }
+        storage[sharedTask.key] = result
+        touch(sharedTask.key)
+        while accessOrder.count > Self.maxEntries {
+            let removedKey = accessOrder.removeFirst()
+            storage.removeValue(forKey: removedKey)
+        }
+        inFlight.removeValue(forKey: sharedTask.key)
+    }
+
+    private func touch(_ key: String) {
+        accessOrder.removeAll { $0 == key }
+        accessOrder.append(key)
+    }
+}
+
+struct WaveformSpeechRegionCombinedAssetLoadRequest: @unchecked Sendable {
+    let waveformRequestID: UUID
+    let speechRegionRequestID: UUID
+    let asset: AVAsset
+    let sourceID: String
+    let cacheKey: String?
+    let durationHint: TimeInterval?
+    let fps: Double
+    let sensitivitySettings: WaveformVADSensitivitySettings
+
+    init(
+        waveformRequestID: UUID,
+        speechRegionRequestID: UUID,
+        asset: AVAsset,
+        sourceID: String,
+        cacheKey: String? = nil,
+        durationHint: TimeInterval? = nil,
+        fps: Double,
+        sensitivitySettings: WaveformVADSensitivitySettings = .default
+    ) {
+        self.waveformRequestID = waveformRequestID
+        self.speechRegionRequestID = speechRegionRequestID
+        self.asset = asset
+        self.sourceID = sourceID
+        self.cacheKey = cacheKey
+        self.durationHint = durationHint
+        self.fps = fps
+        self.sensitivitySettings = sensitivitySettings.normalized
+    }
+}
+
+nonisolated struct WaveformSpeechRegionCombinedLoadResult: Equatable, Sendable {
+    let waveform: WaveformAsyncLoadResult
+    let speechRegion: WaveformSpeechRegionLoadResult
+    let usedCombinedReader: Bool
+    let cacheHit: Bool
+}
+
+enum WaveformSpeechRegionCombinedAsyncLoader {
+    private nonisolated static let cacheSchema = "taption.waveform_speech_region_combined_cache.v1"
+    private nonisolated static let detectorLabel = "WebRTC VAD (BSD)"
+    private nonisolated static let detectorSource = "webrtc_vad_bsd"
+
+    nonisolated static func load(
+        request: WaveformSpeechRegionCombinedAssetLoadRequest
+    ) -> Task<WaveformSpeechRegionCombinedLoadResult, Never> {
+        Task(priority: .userInitiated) {
+            let start = Date()
+            if Task.isCancelled {
+                return cancelledResult(for: request, startedAt: start)
+            }
+
+            if let cached = await cachedExtraction(for: request) {
+                return makeResult(
+                    for: request,
+                    extraction: cached,
+                    elapsedMilliseconds: elapsedMilliseconds(since: start),
+                    cacheHit: true
+                )
+            }
+
+            guard let cacheKey = resolvedCacheKey(for: request) else {
+                let extraction = await extract(for: request, startedAt: start)
+                if Task.isCancelled {
+                    return cancelledResult(for: request, startedAt: start)
+                }
+                return makeResult(
+                    for: request,
+                    extraction: extraction,
+                    elapsedMilliseconds: elapsedMilliseconds(since: start),
+                    cacheHit: false
+                )
+            }
+
+            let sharedTask = await WaveformSpeechRegionCombinedMemoizer.shared.extractionTask(for: cacheKey) {
+                await extract(for: request, startedAt: start)
+            }
+            let extraction = await awaitSharedExtraction(sharedTask)
+            if Task.isCancelled {
+                await WaveformSpeechRegionCombinedMemoizer.shared.cancelWaiter(for: sharedTask)
+                return cancelledResult(for: request, startedAt: start)
+            }
+            await WaveformSpeechRegionCombinedMemoizer.shared.storeCompletedResult(extraction, for: sharedTask)
+            return makeResult(
+                for: request,
+                extraction: extraction,
+                elapsedMilliseconds: elapsedMilliseconds(since: start),
+                cacheHit: false
+            )
+        }
+    }
+
+    private nonisolated static func extract(
+        for request: WaveformSpeechRegionCombinedAssetLoadRequest,
+        startedAt: Date
+    ) async -> AudioWaveformSpeechExtractionResult {
+        await AudioWaveformSpeechExtractor.load(
+            from: request.asset,
+            sensitivitySettings: request.sensitivitySettings,
+            waveformProgressHandler: waveformProgressPublisher(for: request, startedAt: startedAt),
+            speechProgressHandler: speechProgressPublisher(for: request)
+        )
+    }
+
+    private nonisolated static func makeResult(
+        for request: WaveformSpeechRegionCombinedAssetLoadRequest,
+        extraction: AudioWaveformSpeechExtractionResult,
+        elapsedMilliseconds: Int,
+        cacheHit: Bool
+    ) -> WaveformSpeechRegionCombinedLoadResult {
+        let waveform = WaveformAsyncLoader.makeResult(
+            requestID: request.waveformRequestID,
+            sourceID: request.sourceID,
+            durationHint: request.durationHint,
+            fps: request.fps,
+            waveform: extraction.waveform,
+            elapsedMilliseconds: elapsedMilliseconds
+        )
+        let speechRegion = WaveformSpeechRegionLoadResult(
+            requestID: request.speechRegionRequestID,
+            extraction: extraction.speech,
+            elapsedMilliseconds: elapsedMilliseconds,
+            isCancelled: false
+        )
+        return WaveformSpeechRegionCombinedLoadResult(
+            waveform: waveform,
+            speechRegion: speechRegion,
+            usedCombinedReader: true,
+            cacheHit: cacheHit
+        )
+    }
+
+    private nonisolated static func cancelledResult(
+        for request: WaveformSpeechRegionCombinedAssetLoadRequest,
+        startedAt: Date
+    ) -> WaveformSpeechRegionCombinedLoadResult {
+        let elapsed = elapsedMilliseconds(since: startedAt)
+        let duration = request.durationHint ?? 0
+        return WaveformSpeechRegionCombinedLoadResult(
+            waveform: WaveformAsyncLoadResult(
+                requestID: request.waveformRequestID,
+                waveform: WaveformPeakResult(waveform: [], duration: duration),
+                cache: .empty,
+                elapsedMilliseconds: elapsed,
+                isCancelled: true
+            ),
+            speechRegion: WaveformSpeechRegionLoadResult(
+                requestID: request.speechRegionRequestID,
+                extraction: AudioSpeechRegionExtractionResult(
+                    speechRanges: [],
+                    duration: duration,
+                    detectorLabel: detectorLabel,
+                    detectorSource: detectorSource
+                ),
+                elapsedMilliseconds: elapsed,
+                isCancelled: true
+            ),
+            usedCombinedReader: true,
+            cacheHit: false
+        )
+    }
+
+    private nonisolated static func waveformProgressPublisher(
+        for request: WaveformSpeechRegionCombinedAssetLoadRequest,
+        startedAt: Date
+    ) -> @Sendable (WaveformPeakResult) -> Void {
+        { waveform in
+            let result = WaveformAsyncLoader.makeResult(
+                requestID: request.waveformRequestID,
+                sourceID: request.sourceID,
+                durationHint: request.durationHint,
+                fps: request.fps,
+                waveform: waveform,
+                elapsedMilliseconds: elapsedMilliseconds(since: startedAt)
+            )
+            NotificationCenter.default.post(
+                name: WaveformAsyncLoadProgressNotification.name,
+                object: nil,
+                userInfo: [
+                    WaveformAsyncLoadProgressNotification.requestIDKey: request.waveformRequestID,
+                    WaveformAsyncLoadProgressNotification.waveformKey: result.waveform,
+                    WaveformAsyncLoadProgressNotification.cacheKey: result.cache,
+                    WaveformAsyncLoadProgressNotification.elapsedMillisecondsKey: result.elapsedMilliseconds
+                ]
+            )
+        }
+    }
+
+    private nonisolated static func speechProgressPublisher(
+        for request: WaveformSpeechRegionCombinedAssetLoadRequest
+    ) -> @Sendable (Double) -> Void {
+        { progress in
+            NotificationCenter.default.post(
+                name: Notification.Name("WaveformSpeechRegionLoadProgress"),
+                object: nil,
+                userInfo: [
+                    "requestID": request.speechRegionRequestID,
+                    "progress": progress
+                ]
+            )
+        }
+    }
+
+    private nonisolated static func cachedExtraction(
+        for request: WaveformSpeechRegionCombinedAssetLoadRequest
+    ) async -> AudioWaveformSpeechExtractionResult? {
+        guard let cacheKey = resolvedCacheKey(for: request) else { return nil }
+        return await WaveformSpeechRegionCombinedMemoizer.shared.result(for: cacheKey)
+    }
+
+    private nonisolated static func resolvedCacheKey(
+        for request: WaveformSpeechRegionCombinedAssetLoadRequest
+    ) -> String? {
+        guard let base = request.cacheKey, !base.isEmpty else { return nil }
+        let duration = Int(((request.durationHint ?? 0) * 1000).rounded())
+        return [
+            cacheSchema,
+            base,
+            detectorSource,
+            detectorLabel,
+            request.sensitivitySettings.cacheKeyComponent,
+            String(duration)
+        ].joined(separator: "|")
+    }
+
+    private nonisolated static func awaitSharedExtraction(
+        _ sharedTask: WaveformSpeechRegionCombinedMemoizer.SharedTask
+    ) async -> AudioWaveformSpeechExtractionResult {
+        await withTaskCancellationHandler {
+            await sharedTask.task.value
+        } onCancel: {
+            Task {
+                await WaveformSpeechRegionCombinedMemoizer.shared.cancelWaiter(for: sharedTask)
+            }
+        }
+    }
+
+    private nonisolated static func elapsedMilliseconds(since start: Date) -> Int {
+        max(0, Int(Date().timeIntervalSince(start) * 1000))
+    }
+}
+
 enum WaveformAsyncLoader {
     nonisolated static func load(request: WaveformAsyncLoadRequest) -> Task<WaveformAsyncLoadResult, Never> {
         load(request: request, extractor: { url, progressHandler in

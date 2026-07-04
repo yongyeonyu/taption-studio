@@ -886,6 +886,7 @@ extension ContentViewModelTests {
         #expect(recorder.events.contains { event, fields in
             event == "nle_clip_delete_ignored"
                 && fields["status"] == .string("no_selected_or_playhead_synced_clip")
+                && fields["target_resolution"] == .string("none")
                 && fields["clip_count"] == .int(2)
                 && hasNonnegativeOperationElapsed(fields)
                 && hasNonnegativeIntegerField("clip_delete_elapsed_ms", in: fields)
@@ -903,6 +904,7 @@ extension ContentViewModelTests {
         #expect(recorder.events.contains { event, fields in
             event == "nle_clip_deleted"
                 && fields["deleted_clip_id"] == .string("clip_1_second")
+                && fields["target_resolution"] == .string("playhead_synced_clip")
                 && fields["clip_count_after"] == .int(1)
                 && fields["focus_frame"] == .int(0)
                 && hasNonnegativeOperationElapsed(fields)
@@ -943,9 +945,110 @@ extension ContentViewModelTests {
                 && fields["source"] == .string("video_player_close_button")
                 && fields["deleted_clip_id"] == .string("clip_0_first")
                 && fields["selected_clip_id_after"] == .string("clip_1_second")
+                && fields["target_resolution"] == .string("selected_clip")
                 && fields["clip_count_after"] == .int(1)
                 && hasNonnegativeOperationElapsed(fields)
                 && hasNonnegativeIntegerField("clip_delete_elapsed_ms", in: fields)
+        })
+    }
+
+    @Test func nleMultisourceWaveformReloadUsesCombinedWaveformSpeechLoader() async throws {
+        let recorder = AutomationEventRecorder()
+        var capturedRequest: WaveformSpeechRegionCombinedAssetLoadRequest?
+        var separateAssetLoaderCallCount = 0
+        let model = ContentViewModel(
+            previewMode: false,
+            speechRegionAssetLoader: { request in
+                separateAssetLoaderCallCount += 1
+                return Task {
+                    WaveformSpeechRegionLoadResult(
+                        requestID: request.requestID,
+                        extraction: AudioSpeechRegionExtractionResult(
+                            speechRanges: [],
+                            duration: request.durationHint ?? 0,
+                            detectorLabel: "unexpected",
+                            detectorSource: "unexpected"
+                        ),
+                        elapsedMilliseconds: 0,
+                        isCancelled: false
+                    )
+                }
+            },
+            waveformSpeechRegionCombinedAssetLoader: { request in
+                capturedRequest = request
+                return Task {
+                    let waveform = WaveformAsyncLoader.makeResult(
+                        requestID: request.waveformRequestID,
+                        sourceID: request.sourceID,
+                        durationHint: request.durationHint,
+                        fps: request.fps,
+                        waveform: WaveformPeakResult(waveform: [0.2, 0.8, 0.4], duration: 2),
+                        elapsedMilliseconds: 6
+                    )
+                    let speechRegion = WaveformSpeechRegionLoadResult(
+                        requestID: request.speechRegionRequestID,
+                        extraction: AudioSpeechRegionExtractionResult(
+                            speechRanges: [WaveformSpeechRange(start: 0.2, end: 0.9)],
+                            duration: 2,
+                            detectorLabel: "WebRTC VAD (BSD)",
+                            detectorSource: "webrtc_vad_bsd"
+                        ),
+                        elapsedMilliseconds: 6,
+                        isCancelled: false
+                    )
+                    return WaveformSpeechRegionCombinedLoadResult(
+                        waveform: waveform,
+                        speechRegion: speechRegion,
+                        usedCombinedReader: true,
+                        cacheHit: false
+                    )
+                }
+            },
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 2,
+            currentFrame: 0,
+            totalFrames: 60,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080),
+            sourceName: "2 clips"
+        )
+        model.player = AVPlayer(playerItem: AVPlayerItem(asset: AVMutableComposition()))
+        model.loadedMediaRuntimeOverrides = ContentViewModel.LoadedMediaRuntimeOverrides(
+            exportSource: nil,
+            waveformSourceID: "nle_multisource_composition",
+            waveformCacheKey: "nle|unit-test-cache"
+        )
+
+        model.reloadWaveformAndSpeechRegionsForNLEMultisourceComposition(
+            reason: "unit_test",
+            cacheKey: "nle|unit-test-cache"
+        )
+
+        await waitForViewModelTasks(until: {
+            model.waveformPeaks == [0.2, 0.8, 0.4] && model.waveformSpeechRanges.count == 1
+        })
+
+        #expect(separateAssetLoaderCallCount == 0)
+        #expect(capturedRequest?.sourceID == "nle_multisource_composition")
+        #expect(capturedRequest?.cacheKey == "nle|unit-test-cache")
+        #expect(capturedRequest?.durationHint == 2)
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_multisource_waveform_reload_requested"
+                && fields["load_mode"] == .string("combined_waveform_speech_region")
+                && fields["cache_key"] == .string("nle|unit-test-cache")
+                && fields["vad_enabled"] == .bool(true)
+        })
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_multisource_waveform_vad_combined_load_completed"
+                && fields["used_combined_reader"] == .bool(true)
+                && fields["peak_count"] == .int(3)
+                && fields["range_count"] == .int(1)
+                && fields["status"] == .string("ok")
         })
     }
 

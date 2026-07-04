@@ -265,6 +265,48 @@ extension ContentViewModel {
             )
         }
 
+        func startCombinedWaveformSpeechRegionLoad(
+            from asset: AVAsset,
+            sourceID: String,
+            cacheKey: String? = nil,
+            waveformRequestID: UUID,
+            speechRegionRequestID: UUID
+        ) {
+            deferredWaveformStartTask?.cancel()
+            waveformSpeechRegionSession.clearDeferredStartTaskReference()
+            let request = WaveformSpeechRegionCombinedAssetLoadRequest(
+                waveformRequestID: waveformRequestID,
+                speechRegionRequestID: speechRegionRequestID,
+                asset: asset,
+                sourceID: sourceID,
+                cacheKey: cacheKey,
+                durationHint: videoState.duration > 0 ? videoState.duration : nil,
+                fps: videoState.fps,
+                sensitivitySettings: editorInterfaceSettings.effectiveWaveformVADSettings
+            )
+            let commonFields: [String: AutomationLogValue] = [
+                "filename": .string(sourceID),
+                "source": .string("nle_multisource_composition"),
+                "load_mode": .string("combined_waveform_speech_region"),
+                "cache_key": .string(cacheKey ?? ""),
+                "cache_key_length": .int(cacheKey?.count ?? 0),
+                "waveform_request_id": .string(waveformRequestID.uuidString),
+                "speech_region_request_id": .string(speechRegionRequestID.uuidString),
+                "status": .string("loading"),
+                "async": .bool(true)
+            ]
+            logAutomation("waveform_load_started", fields: commonFields)
+            logAutomation("waveform_speech_region_load_started", fields: commonFields)
+            let task = waveformSpeechRegionCombinedAssetLoader(request)
+            waveformSpeechRegionCombinedLoadTask = task
+            Task { [weak self] in
+                let result = await task.value
+                await MainActor.run { [weak self] in
+                    self?.applyCombinedWaveformSpeechRegionLoadResult(result, filename: sourceID)
+                }
+            }
+        }
+
         func handleWaveformSpeechRegionLoadTask(
             _ task: Task<WaveformSpeechRegionLoadResult, Never>,
             filename: String
@@ -321,11 +363,52 @@ extension ContentViewModel {
             )
         }
 
+        func applyCombinedWaveformSpeechRegionLoadResult(
+            _ result: WaveformSpeechRegionCombinedLoadResult,
+            filename: String
+        ) {
+            let currentWaveform = waveformRequestID == result.waveform.requestID
+            let currentSpeechRegion = waveformSpeechRegionSession.matches(result.speechRegion.requestID)
+            guard currentWaveform || currentSpeechRegion else {
+                waveformSpeechRegionCombinedLoadTask = nil
+                return
+            }
+            waveformSpeechRegionCombinedLoadTask = nil
+            if currentWaveform {
+                applyWaveformLoadResult(result.waveform, filename: filename)
+            }
+            if currentSpeechRegion {
+                applyWaveformSpeechRegionLoadResult(result.speechRegion, filename: filename)
+            }
+            logAutomation(
+                "nle_multisource_waveform_vad_combined_load_completed",
+                fields: [
+                    "filename": .string(filename),
+                    "source": .string("nle_multisource_composition"),
+                    "load_mode": .string("combined_waveform_speech_region"),
+                    "waveform_request_id": .string(result.waveform.requestID.uuidString),
+                    "speech_region_request_id": .string(result.speechRegion.requestID.uuidString),
+                    "waveform_elapsed_ms": .int(result.waveform.elapsedMilliseconds),
+                    "speech_region_elapsed_ms": .int(result.speechRegion.elapsedMilliseconds),
+                    "peak_count": .int(result.waveform.waveform.waveform.count),
+                    "range_count": .int(result.speechRegion.extraction.speechRanges.count),
+                    "detector_source": .string(result.speechRegion.extraction.detectorSource),
+                    "cache_hit": .bool(result.cacheHit),
+                    "used_combined_reader": .bool(result.usedCombinedReader),
+                    "cancelled_waveform": .bool(result.waveform.isCancelled),
+                    "cancelled_speech_region": .bool(result.speechRegion.isCancelled),
+                    "status": .string(result.waveform.isCancelled || result.speechRegion.isCancelled ? "cancelled" : "ok")
+                ]
+            )
+        }
+
         func cancelWaveformLoad(resetState: Bool) {
             deferredWaveformStartTask?.cancel()
             deferredWaveformStartTask = nil
             waveformLoadTask?.cancel()
             waveformLoadTask = nil
+            waveformSpeechRegionCombinedLoadTask?.cancel()
+            waveformSpeechRegionCombinedLoadTask = nil
             waveformSpeechRegionSession.cancel(resetRequestID: resetState)
             resetWaveformSpeechRegionDisplayProgress()
             if resetState {
@@ -497,22 +580,30 @@ extension ContentViewModel {
                     "speech_region_request_id": .string(speechRegionRequestID?.uuidString ?? ""),
                     "source_id": .string(sourceID),
                     "cache_key": .string(cacheKey ?? ""),
+                    "cache_key_length": .int(cacheKey?.count ?? 0),
                     "vad_enabled": .bool(speechRegionRequestID != nil),
+                    "load_mode": .string(speechRegionRequestID == nil ? "waveform_only" : "combined_waveform_speech_region"),
                     "status": .string("starting_on_composition")
                 ]
             )
-            scheduleWaveformLoad(
-                from: asset,
-                sourceID: sourceID,
-                cacheKey: cacheKey,
-                requestID: waveformRequestID
-            )
             if let speechRegionRequestID {
-                scheduleWaveformSpeechRegionLoad(
+                waveformSpeechRegionLoadState = .loading(requestID: speechRegionRequestID, progress: 0.0)
+                beginWaveformSpeechRegionDisplayProgress(requestID: speechRegionRequestID)
+                scheduleDeferredWaveformStart(requestID: waveformRequestID) { [weak self] in
+                    self?.startCombinedWaveformSpeechRegionLoad(
+                        from: asset,
+                        sourceID: sourceID,
+                        cacheKey: cacheKey,
+                        waveformRequestID: waveformRequestID,
+                        speechRegionRequestID: speechRegionRequestID
+                    )
+                }
+            } else {
+                scheduleWaveformLoad(
                     from: asset,
                     sourceID: sourceID,
                     cacheKey: cacheKey,
-                    requestID: speechRegionRequestID
+                    requestID: waveformRequestID
                 )
             }
         }

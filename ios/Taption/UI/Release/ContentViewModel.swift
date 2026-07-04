@@ -413,6 +413,7 @@ final class ContentViewModel: ObservableObject {
     let waveformLoader: @MainActor @Sendable (WaveformAsyncLoadRequest) -> Task<WaveformAsyncLoadResult, Never>
     let speechRegionLoader: @MainActor @Sendable (WaveformSpeechRegionLoadRequest) -> Task<WaveformSpeechRegionLoadResult, Never>
     let speechRegionAssetLoader: @MainActor @Sendable (WaveformSpeechRegionAssetLoadRequest) -> Task<WaveformSpeechRegionLoadResult, Never>
+    let waveformSpeechRegionCombinedAssetLoader: @MainActor @Sendable (WaveformSpeechRegionCombinedAssetLoadRequest) -> Task<WaveformSpeechRegionCombinedLoadResult, Never>
     let playbackResourceSampler: @MainActor @Sendable () -> PlaybackResourceSample
     let removeAdsProductLoader: @Sendable () -> Task<RemoveAdsStoreKitProductLoadResult, Never>
     let removeAdsEntitlementPurchaser: @Sendable () -> Task<RemoveAdsStoreKitResult, Never>
@@ -438,6 +439,7 @@ final class ContentViewModel: ObservableObject {
     let monetizationManager: MonetizationManager
     var baseMonetizationState: MonetizationState
     var waveformLoadTask: Task<WaveformAsyncLoadResult, Never>?
+    var waveformSpeechRegionCombinedLoadTask: Task<WaveformSpeechRegionCombinedLoadResult, Never>?
     var deferredWaveformStartTask: Task<Void, Never>?
     var waveformSpeechRegionSession = WaveformSpeechRegionLoadSession()
     var waveformSpeechRegionDisplayProgressTask: Task<Void, Never>?
@@ -526,6 +528,7 @@ final class ContentViewModel: ObservableObject {
         waveformLoader: @escaping @MainActor @Sendable (WaveformAsyncLoadRequest) -> Task<WaveformAsyncLoadResult, Never> = WaveformAsyncLoader.load,
         speechRegionLoader: @escaping @MainActor @Sendable (WaveformSpeechRegionLoadRequest) -> Task<WaveformSpeechRegionLoadResult, Never> = WaveformSpeechRegionAsyncLoader.load,
         speechRegionAssetLoader: @escaping @MainActor @Sendable (WaveformSpeechRegionAssetLoadRequest) -> Task<WaveformSpeechRegionLoadResult, Never> = WaveformSpeechRegionAsyncLoader.load,
+        waveformSpeechRegionCombinedAssetLoader: @escaping @MainActor @Sendable (WaveformSpeechRegionCombinedAssetLoadRequest) -> Task<WaveformSpeechRegionCombinedLoadResult, Never> = WaveformSpeechRegionCombinedAsyncLoader.load,
         playbackResourceSampler: @escaping @MainActor @Sendable () -> PlaybackResourceSample = PlaybackResourceSampler.sample,
         appEnvironment: AppEnvironment = .current,
         productManager: ProductManager? = nil,
@@ -688,6 +691,7 @@ final class ContentViewModel: ObservableObject {
         self.waveformLoader = waveformLoader
         self.speechRegionLoader = speechRegionLoader
         self.speechRegionAssetLoader = speechRegionAssetLoader
+        self.waveformSpeechRegionCombinedAssetLoader = waveformSpeechRegionCombinedAssetLoader
         self.playbackResourceSampler = playbackResourceSampler
         self.removeAdsProductLoader = removeAdsProductLoader
         self.removeAdsEntitlementPurchaser = removeAdsEntitlementPurchaser
@@ -776,6 +780,7 @@ final class ContentViewModel: ObservableObject {
     deinit {
         mediaOpenPreparationTask?.cancel()
         waveformLoadTask?.cancel()
+        waveformSpeechRegionCombinedLoadTask?.cancel()
         deferredWaveformStartTask?.cancel()
         metadataLoadTask?.cancel()
         cutBoundaryDetectionTask?.cancel()

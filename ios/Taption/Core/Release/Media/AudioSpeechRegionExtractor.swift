@@ -139,6 +139,7 @@ enum AudioSpeechRegionExtractor {
     static func detectSpeechRanges(
         fromMonoPCMInt16 samples: [Int16],
         sampleRate: Int,
+        durationLimit: TimeInterval? = nil,
         sensitivitySettings: WaveformVADSensitivitySettings = OfflineVADTuning.defaults
     ) throws -> AudioSpeechRegionExtractionResult {
         let resolvedSettings = sensitivitySettings.normalized
@@ -160,9 +161,15 @@ enum AudioSpeechRegionExtractor {
         )
 
         let segments = try detector.consume(samples: detectorSamples) + detector.finalize(
-            at: Double(detectorSamples.count) / Double(preferredSampleRate)
+            at: max(
+                durationLimit ?? 0,
+                Double(detectorSamples.count) / Double(preferredSampleRate)
+            )
         )
-        let duration = Double(samples.count) / Double(max(1, sampleRate))
+        let duration = max(
+            durationLimit ?? 0,
+            Double(samples.count) / Double(max(1, sampleRate))
+        )
         let vadRanges = normalizeSpeechRanges(
             from: segments,
             durationLimit: duration,

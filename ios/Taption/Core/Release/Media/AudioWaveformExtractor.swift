@@ -262,3 +262,269 @@ enum AudioWaveformExtractor {
         return max(1, Int(streamDescription.pointee.mChannelsPerFrame))
     }
 }
+
+nonisolated struct AudioWaveformSpeechExtractionResult: Equatable, Sendable {
+    let waveform: WaveformPeakResult
+    let speech: AudioSpeechRegionExtractionResult
+}
+
+enum AudioWaveformSpeechExtractor {
+    private static let preferredSampleRate = 16_000
+    private static let progressPublishInterval: TimeInterval = 0.12
+
+    static func load(
+        from asset: AVAsset,
+        sensitivitySettings: WaveformVADSensitivitySettings = .default,
+        waveformProgressHandler: (@Sendable (WaveformPeakResult) -> Void)? = nil,
+        speechProgressHandler: (@Sendable (Double) -> Void)? = nil
+    ) async -> AudioWaveformSpeechExtractionResult {
+        let fallback = AudioWaveformSpeechExtractionResult(
+            waveform: WaveformPeakResult(waveform: [], duration: 0),
+            speech: AudioSpeechRegionExtractionResult(
+                speechRanges: [],
+                duration: 0,
+                detectorLabel: VoiceInputWebRTCVADBackend.defaultDetectorLabel,
+                detectorSource: VoiceInputWebRTCVADBackend.detectorSource
+            )
+        )
+
+        do {
+            let duration = max(try await asset.load(.duration).seconds, 0)
+            let tracks = try await asset.loadTracks(withMediaType: .audio)
+            guard let track = tracks.first, duration > 0 else {
+                return AudioWaveformSpeechExtractionResult(
+                    waveform: WaveformPeakResult(waveform: [], duration: duration),
+                    speech: AudioSpeechRegionExtractionResult(
+                        speechRanges: [],
+                        duration: duration,
+                        detectorLabel: fallback.speech.detectorLabel,
+                        detectorSource: fallback.speech.detectorSource
+                    )
+                )
+            }
+            let extractionPolicy = AudioWaveformExtractor.currentExtractionPolicy()
+            return try await withCheckedThrowingContinuation { continuation in
+                DispatchQueue.global(qos: .userInitiated).async {
+                    do {
+                        let result = try readWaveformAndSpeech(
+                            from: asset,
+                            track: track,
+                            duration: duration,
+                            extractionPolicy: extractionPolicy,
+                            sensitivitySettings: sensitivitySettings.normalized,
+                            waveformProgressHandler: waveformProgressHandler,
+                            speechProgressHandler: speechProgressHandler
+                        )
+                        continuation.resume(returning: result)
+                    } catch {
+                        continuation.resume(throwing: error)
+                    }
+                }
+            }
+        } catch {
+            return fallback
+        }
+    }
+
+    private static func readWaveformAndSpeech(
+        from asset: AVAsset,
+        track: AVAssetTrack,
+        duration: TimeInterval,
+        extractionPolicy: AudioWaveformExtractor.ExtractionPolicy,
+        sensitivitySettings: WaveformVADSensitivitySettings,
+        waveformProgressHandler: (@Sendable (WaveformPeakResult) -> Void)?,
+        speechProgressHandler: (@Sendable (Double) -> Void)?
+    ) throws -> AudioWaveformSpeechExtractionResult {
+        let reader = try AVAssetReader(asset: asset)
+        var exceptionMessage: NSString?
+        guard let output = AISSAssetReaderOutputFactory.trackOutput(
+            for: track,
+            outputSettings: pcmOutputSettings(),
+            exceptionMessage: &exceptionMessage
+        ) else {
+            return emptyResult(duration: duration)
+        }
+        output.alwaysCopiesSampleData = false
+        guard reader.canAdd(output) else {
+            return emptyResult(duration: duration)
+        }
+
+        reader.add(output)
+        guard reader.startReading() else {
+            return emptyResult(duration: duration)
+        }
+
+        let points = max(1, Int(duration * Double(extractionPolicy.pointsPerSecond)))
+        var peaks = Array(repeating: Float(0), count: points)
+        var waveformSampleIndex = 0
+        var detectorSamples: [Int16] = []
+        detectorSamples.reserveCapacity(max(0, Int(duration * Double(preferredSampleRate))))
+        var detectorSampleRate = preferredSampleRate
+        var processedSampleCount = 0
+        var lastProgressPublishUptime: TimeInterval?
+
+        while reader.status == .reading,
+              !Task.isCancelled,
+              let sampleBuffer = output.copyNextSampleBuffer() {
+            autoreleasepool {
+                appendSampleBuffer(
+                    sampleBuffer,
+                    duration: duration,
+                    extractionPolicy: extractionPolicy,
+                    peaks: &peaks,
+                    waveformSampleIndex: &waveformSampleIndex,
+                    detectorSamples: &detectorSamples,
+                    detectorSampleRate: &detectorSampleRate,
+                    processedSampleCount: &processedSampleCount,
+                    lastProgressPublishUptime: &lastProgressPublishUptime,
+                    waveformProgressHandler: waveformProgressHandler,
+                    speechProgressHandler: speechProgressHandler
+                )
+            }
+        }
+
+        if Task.isCancelled {
+            reader.cancelReading()
+            return emptyResult(duration: duration)
+        }
+
+        let waveform = WaveformPeakResult(waveform: WaveformPeaks.normalize(peaks), duration: duration)
+        let speech = try AudioSpeechRegionExtractor.detectSpeechRanges(
+            fromMonoPCMInt16: detectorSamples,
+            sampleRate: detectorSampleRate,
+            durationLimit: duration,
+            sensitivitySettings: sensitivitySettings
+        )
+        return AudioWaveformSpeechExtractionResult(waveform: waveform, speech: speech)
+    }
+
+    private static func appendSampleBuffer(
+        _ sampleBuffer: CMSampleBuffer,
+        duration: TimeInterval,
+        extractionPolicy: AudioWaveformExtractor.ExtractionPolicy,
+        peaks: inout [Float],
+        waveformSampleIndex: inout Int,
+        detectorSamples: inout [Int16],
+        detectorSampleRate: inout Int,
+        processedSampleCount: inout Int,
+        lastProgressPublishUptime: inout TimeInterval?,
+        waveformProgressHandler: (@Sendable (WaveformPeakResult) -> Void)?,
+        speechProgressHandler: (@Sendable (Double) -> Void)?
+    ) {
+        guard let blockBuffer = CMSampleBufferGetDataBuffer(sampleBuffer) else { return }
+        var length = 0
+        var totalLength = 0
+        var dataPointer: UnsafeMutablePointer<CChar>?
+        let status = CMBlockBufferGetDataPointer(
+            blockBuffer,
+            atOffset: 0,
+            lengthAtOffsetOut: &length,
+            totalLengthOut: &totalLength,
+            dataPointerOut: &dataPointer
+        )
+        guard status == noErr,
+              let rawPointer = dataPointer,
+              totalLength >= MemoryLayout<Int16>.size else {
+            return
+        }
+
+        let channelCount = max(1, channelCount(for: sampleBuffer))
+        let sampleRate = max(1, Int(sampleRate(for: sampleBuffer).rounded()))
+        detectorSampleRate = sampleRate
+        let samplesPerPoint = AudioWaveformExtractor.samplesPerPoint(
+            sampleRate: Double(sampleRate),
+            pointsPerSecond: extractionPolicy.pointsPerSecond
+        )
+
+        rawPointer.withMemoryRebound(to: Int16.self, capacity: totalLength / MemoryLayout<Int16>.size) { samples in
+            let bufferPointer = UnsafeBufferPointer(
+                start: samples,
+                count: totalLength / MemoryLayout<Int16>.size
+            )
+            AudioWaveformExtractor.appendLinearPCMSamples(
+                bufferPointer,
+                channelCount: channelCount,
+                into: &peaks,
+                sampleIndex: &waveformSampleIndex,
+                samplesPerPoint: samplesPerPoint,
+                frameStride: extractionPolicy.frameStride
+            )
+            let monoSamples = AudioSpeechRegionExtractor.downmixInterleavedInt16ToMono(
+                bufferPointer,
+                channelCount: channelCount
+            )
+            detectorSamples.append(contentsOf: monoSamples)
+            processedSampleCount += monoSamples.count
+        }
+
+        publishProgressIfNeeded(
+            peaks: peaks,
+            duration: duration,
+            processedSampleCount: processedSampleCount,
+            sampleRate: sampleRate,
+            lastProgressPublishUptime: &lastProgressPublishUptime,
+            waveformProgressHandler: waveformProgressHandler,
+            speechProgressHandler: speechProgressHandler
+        )
+    }
+
+    private static func publishProgressIfNeeded(
+        peaks: [Float],
+        duration: TimeInterval,
+        processedSampleCount: Int,
+        sampleRate: Int,
+        lastProgressPublishUptime: inout TimeInterval?,
+        waveformProgressHandler: (@Sendable (WaveformPeakResult) -> Void)?,
+        speechProgressHandler: (@Sendable (Double) -> Void)?
+    ) {
+        guard processedSampleCount > 0 else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        if let lastProgressPublishUptime,
+           now - lastProgressPublishUptime < progressPublishInterval {
+            return
+        }
+        lastProgressPublishUptime = now
+        waveformProgressHandler?(WaveformPeakResult(waveform: peaks, duration: duration))
+        let processedDuration = Double(processedSampleCount) / Double(max(1, sampleRate))
+        speechProgressHandler?(min(0.99, max(0, processedDuration / max(duration, 0.001))))
+    }
+
+    private static func pcmOutputSettings() -> [String: Any] {
+        var settings = AudioWaveformExtractor.pcmOutputSettings()
+        settings[AVSampleRateKey] = preferredSampleRate
+        settings[AVNumberOfChannelsKey] = 1
+        return settings
+    }
+
+    private static func emptyResult(duration: TimeInterval) -> AudioWaveformSpeechExtractionResult {
+        AudioWaveformSpeechExtractionResult(
+            waveform: WaveformPeakResult(waveform: [], duration: duration),
+            speech: AudioSpeechRegionExtractionResult(
+                speechRanges: [],
+                duration: duration,
+                detectorLabel: VoiceInputWebRTCVADBackend.defaultDetectorLabel,
+                detectorSource: VoiceInputWebRTCVADBackend.detectorSource
+            )
+        )
+    }
+
+    private static func sampleRate(for sampleBuffer: CMSampleBuffer) -> Double {
+        guard
+            let formatDescription = CMSampleBufferGetFormatDescription(sampleBuffer),
+            let streamDescription = CMAudioFormatDescriptionGetStreamBasicDescription(formatDescription)
+        else {
+            return Double(preferredSampleRate)
+        }
+        return streamDescription.pointee.mSampleRate
+    }
+
+    private static func channelCount(for sampleBuffer: CMSampleBuffer) -> Int {
+        guard
+            let formatDescription = CMSampleBufferGetFormatDescription(sampleBuffer),
+            let streamDescription = CMAudioFormatDescriptionGetStreamBasicDescription(formatDescription)
+        else {
+            return 1
+        }
+        return max(1, Int(streamDescription.pointee.mChannelsPerFrame))
+    }
+}

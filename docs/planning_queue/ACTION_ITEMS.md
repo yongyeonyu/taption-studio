@@ -2580,10 +2580,8 @@
        pending: both `iPad Pro 11-inch (M5),OS=26.5` and `iPad Air 11-inch
        (M4),OS=26.5` attempts were blocked before test-body execution by
        simulator `Busy / Application failed preflight checks`.
-     - Remaining NLE waveform/VAD performance actions: build a single-pass
-       media extractor that emits both `WaveformPeakResult` and
-       `AudioSpeechRegionExtractionResult` from one `AVAssetReader`; promote the
-       existing Recognition shared clip-audio cache into a short-lived media
+     - Remaining NLE waveform/VAD performance actions: promote the existing
+       Recognition shared clip-audio cache into a short-lived media
        waveform/VAD/STT cache with refcount/TTL.
      - `2026-07-04 KST`: NLE waveform/VAD cache identity is now range-aware instead
        of clip-ID-only. The composition rebuild path now builds a versioned
@@ -2605,6 +2603,38 @@
        -only-testing:TaptionTests/ContentViewModelTests/nleMultisourceCompositionRebuildsPlayerAfterSecondClipMetadata
        -only-testing:TaptionTests/ContentViewModelTests/nleMultisourceAutoCaptionStartUsesPlayerCompositionWhenSelectedVideoURLNil
        -quiet`.
+     - `2026-07-04 KST`: NLE composition waveform/VAD now has a simulator-proven
+       single-pass loader. `AudioWaveformSpeechExtractor` reads the composed
+       `AVAsset` once through the VAD-preserving `16 kHz / mono / Int16` PCM
+       contract, emits waveform partial progress from the same stream, and
+       finalizes `AudioSpeechRegionExtractionResult` with the composed asset
+       duration so final ranges match the previous VAD duration contract.
+       `reloadWaveformAndSpeechRegionsForNLEMultisourceComposition` uses that
+       combined loader only when VAD is enabled on `nle_multisource_composition`;
+       single-file and photo-library loaders stay unchanged. Logs now include
+       `load_mode=combined_waveform_speech_region`, cache-key length, request
+       IDs, peak/range counts, cache hit, and cancellation fields. The video
+       close/X path also logs whether clip deletion targeted the selected clip
+       or the playhead-synced clip, preserving the rule that only one target clip
+       is removed. Focused proof passed `git diff --check`, `cd ios &&
+       xcodebuild build-for-testing -project taption.xcodeproj -scheme Taption
+       -destination 'platform=iOS Simulator,name=iPad Pro 11-inch (M5),OS=26.5'
+       -derivedDataPath build/FocusedTestDerivedData-nle-combined-waveform-vad
+       -parallel-testing-enabled NO -quiet`, `cd ios && xcodebuild test
+       -project taption.xcodeproj -scheme Taption -destination 'platform=iOS
+       Simulator,name=iPad Pro 11-inch (M5),OS=26.5' -derivedDataPath
+       build/FocusedTestDerivedData-nle-combined-waveform-vad
+       -parallel-testing-enabled NO
+       -only-testing:TaptionTests/ContentViewModelTests/nleMultisourceWaveformReloadUsesCombinedWaveformSpeechLoader
+       -only-testing:TaptionTests/ContentViewModelTests/mediaMetadataOpenAppendsNLETimelineManifestAndFocusesNewClip
+       -only-testing:TaptionTests/ContentViewModelTests/videoCloseButtonDeletesSelectedClipBeforePlayheadSyncedClip
+       -only-testing:TaptionTests/NLEMulticlipTimelinePlannerTests/deletingClipUsesSelectedOrPlayheadSyncedClipAndClosesGap
+       -quiet`, and `cd ios && xcodebuild -project taption.xcodeproj -scheme
+       Taption -destination 'generic/platform=iOS' build -quiet`. A follow-up
+       attempt to run `AudioWaveformExtractorTests` and
+       `AudioSpeechRegionExtractorTests` was blocked before test-body execution
+       by simulator `Busy / Application failed preflight checks`, so those core
+       test bodies remain pending even though build-for-testing passed.
   4. Add selected-clip move/reorder parity. Same-track adjacent move left/right,
      disabled edge states, and `nle_clip_moved` logging now exist in
      planner/ViewModel/UI. Simulator screenshot/UI-tap proof now covers the
