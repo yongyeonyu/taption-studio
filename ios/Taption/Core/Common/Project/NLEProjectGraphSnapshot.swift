@@ -419,55 +419,73 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
         let orderedCutBoundaryNodes = cutBoundaryNodesSortedForFrameScan(cutBoundaryNodes)
         let orderedSpeechArtifactNodes = speechArtifactNodesSortedForRangeScan(speechArtifactNodes)
         let orderedSpeechArtifactClipSpanNodes = speechArtifactClipSpanNodesSortedForRangeScan(speechArtifactClipSpanNodes)
-        result += mediaNodes.map { Edge(sourceID: project.id, targetID: $0.id, kind: .projectContainsMedia) }
-        result += timelineTrackNodes.map { Edge(sourceID: project.id, targetID: $0.id, kind: .projectContainsTimelineTrack) }
-        result += clipNodes.flatMap {
-            [
-                Edge(sourceID: project.id, targetID: $0.id, kind: .projectContainsClip),
-                Edge(sourceID: $0.timelineTrackNodeID, targetID: $0.id, kind: .timelineTrackContainsClip),
-                Edge(sourceID: $0.id, targetID: $0.mediaNodeID, kind: .clipUsesMedia)
-            ]
+        result.reserveCapacity(
+            estimatedEdgeCapacity(
+                mediaNodes: mediaNodes,
+                timelineTrackNodes: timelineTrackNodes,
+                clipNodes: clipNodes,
+                timelineOrderedClipGroups: timelineOrderedClipGroups,
+                captionTrackNodes: captionTrackNodes,
+                captionSegmentNodes: captionSegmentNodes,
+                captionSegmentClipSpanNodes: captionSegmentClipSpanNodes,
+                cutBoundaryNodes: cutBoundaryNodes,
+                clipSeamNodes: clipSeamNodes,
+                timelineGapNodes: timelineGapNodes,
+                speechArtifactNodes: speechArtifactNodes,
+                speechArtifactClipSpanNodes: speechArtifactClipSpanNodes
+            )
+        )
+        for mediaNode in mediaNodes {
+            result.append(Edge(sourceID: project.id, targetID: mediaNode.id, kind: .projectContainsMedia))
         }
-        result += captionTrackNodes.map { Edge(sourceID: project.id, targetID: $0.id, kind: .projectContainsCaptionTrack) }
-        result += captionSegmentNodes.map { Edge(sourceID: $0.trackNodeID, targetID: $0.id, kind: .trackContainsCaptionSegment) }
-        result += captionSegmentClipSpanNodes.flatMap {
-            [
-                Edge(sourceID: project.id, targetID: $0.id, kind: .projectContainsCaptionSegmentClipSpan),
-                Edge(sourceID: $0.timelineTrackNodeID, targetID: $0.id, kind: .timelineTrackContainsCaptionSegmentClipSpan),
-                Edge(sourceID: $0.captionSegmentNodeID, targetID: $0.id, kind: .captionSegmentProjectsToClipSpan),
-                Edge(sourceID: $0.captionSegmentNodeID, targetID: $0.clipNodeID, kind: .captionSegmentOverlapsClip),
-                Edge(sourceID: $0.clipNodeID, targetID: $0.id, kind: .clipContainsCaptionSegmentSpan)
-            ]
+        for timelineTrackNode in timelineTrackNodes {
+            result.append(Edge(sourceID: project.id, targetID: timelineTrackNode.id, kind: .projectContainsTimelineTrack))
         }
-        result += cutBoundaryNodes.map { Edge(sourceID: project.id, targetID: $0.id, kind: .projectContainsCutBoundary) }
-        result += clipSeamNodes.flatMap {
-            [
-                Edge(sourceID: project.id, targetID: $0.id, kind: .projectContainsClipSeam),
-                Edge(sourceID: $0.timelineTrackNodeID, targetID: $0.id, kind: .timelineTrackContainsClipSeam),
-                Edge(sourceID: $0.leftClipNodeID, targetID: $0.id, kind: .clipEndsAtClipSeam),
-                Edge(sourceID: $0.rightClipNodeID, targetID: $0.id, kind: .clipStartsAtClipSeam),
-                Edge(sourceID: $0.id, targetID: $0.cutBoundaryNodeID, kind: .clipSeamUsesCutBoundary)
-            ]
+        for clipNode in clipNodes {
+            result.append(Edge(sourceID: project.id, targetID: clipNode.id, kind: .projectContainsClip))
+            result.append(Edge(sourceID: clipNode.timelineTrackNodeID, targetID: clipNode.id, kind: .timelineTrackContainsClip))
+            result.append(Edge(sourceID: clipNode.id, targetID: clipNode.mediaNodeID, kind: .clipUsesMedia))
         }
-        result += timelineGapNodes.flatMap {
-            [
-                Edge(sourceID: project.id, targetID: $0.id, kind: .projectContainsTimelineGap),
-                Edge(sourceID: $0.timelineTrackNodeID, targetID: $0.id, kind: .timelineTrackContainsTimelineGap),
-                Edge(sourceID: $0.leftClipNodeID, targetID: $0.id, kind: .clipPrecedesTimelineGap),
-                Edge(sourceID: $0.id, targetID: $0.rightClipNodeID, kind: .timelineGapPrecedesClip),
-                Edge(sourceID: $0.id, targetID: $0.leftCutBoundaryNodeID, kind: .timelineGapStartsAtCutBoundary),
-                Edge(sourceID: $0.id, targetID: $0.rightCutBoundaryNodeID, kind: .timelineGapEndsAtCutBoundary)
-            ]
+        for captionTrackNode in captionTrackNodes {
+            result.append(Edge(sourceID: project.id, targetID: captionTrackNode.id, kind: .projectContainsCaptionTrack))
         }
-        result += speechArtifactNodes.map { Edge(sourceID: project.id, targetID: $0.id, kind: .projectContainsSpeechArtifact) }
-        result += speechArtifactClipSpanNodes.flatMap {
-            [
-                Edge(sourceID: project.id, targetID: $0.id, kind: .projectContainsSpeechArtifactClipSpan),
-                Edge(sourceID: $0.timelineTrackNodeID, targetID: $0.id, kind: .timelineTrackContainsSpeechArtifactClipSpan),
-                Edge(sourceID: $0.speechArtifactNodeID, targetID: $0.id, kind: .speechArtifactProjectsToClipSpan),
-                Edge(sourceID: $0.speechArtifactNodeID, targetID: $0.clipNodeID, kind: .speechArtifactOverlapsClip),
-                Edge(sourceID: $0.clipNodeID, targetID: $0.id, kind: .clipContainsSpeechArtifactSpan)
-            ]
+        for captionSegmentNode in captionSegmentNodes {
+            result.append(Edge(sourceID: captionSegmentNode.trackNodeID, targetID: captionSegmentNode.id, kind: .trackContainsCaptionSegment))
+        }
+        for spanNode in captionSegmentClipSpanNodes {
+            result.append(Edge(sourceID: project.id, targetID: spanNode.id, kind: .projectContainsCaptionSegmentClipSpan))
+            result.append(Edge(sourceID: spanNode.timelineTrackNodeID, targetID: spanNode.id, kind: .timelineTrackContainsCaptionSegmentClipSpan))
+            result.append(Edge(sourceID: spanNode.captionSegmentNodeID, targetID: spanNode.id, kind: .captionSegmentProjectsToClipSpan))
+            result.append(Edge(sourceID: spanNode.captionSegmentNodeID, targetID: spanNode.clipNodeID, kind: .captionSegmentOverlapsClip))
+            result.append(Edge(sourceID: spanNode.clipNodeID, targetID: spanNode.id, kind: .clipContainsCaptionSegmentSpan))
+        }
+        for cutBoundaryNode in cutBoundaryNodes {
+            result.append(Edge(sourceID: project.id, targetID: cutBoundaryNode.id, kind: .projectContainsCutBoundary))
+        }
+        for clipSeamNode in clipSeamNodes {
+            result.append(Edge(sourceID: project.id, targetID: clipSeamNode.id, kind: .projectContainsClipSeam))
+            result.append(Edge(sourceID: clipSeamNode.timelineTrackNodeID, targetID: clipSeamNode.id, kind: .timelineTrackContainsClipSeam))
+            result.append(Edge(sourceID: clipSeamNode.leftClipNodeID, targetID: clipSeamNode.id, kind: .clipEndsAtClipSeam))
+            result.append(Edge(sourceID: clipSeamNode.rightClipNodeID, targetID: clipSeamNode.id, kind: .clipStartsAtClipSeam))
+            result.append(Edge(sourceID: clipSeamNode.id, targetID: clipSeamNode.cutBoundaryNodeID, kind: .clipSeamUsesCutBoundary))
+        }
+        for timelineGapNode in timelineGapNodes {
+            result.append(Edge(sourceID: project.id, targetID: timelineGapNode.id, kind: .projectContainsTimelineGap))
+            result.append(Edge(sourceID: timelineGapNode.timelineTrackNodeID, targetID: timelineGapNode.id, kind: .timelineTrackContainsTimelineGap))
+            result.append(Edge(sourceID: timelineGapNode.leftClipNodeID, targetID: timelineGapNode.id, kind: .clipPrecedesTimelineGap))
+            result.append(Edge(sourceID: timelineGapNode.id, targetID: timelineGapNode.rightClipNodeID, kind: .timelineGapPrecedesClip))
+            result.append(Edge(sourceID: timelineGapNode.id, targetID: timelineGapNode.leftCutBoundaryNodeID, kind: .timelineGapStartsAtCutBoundary))
+            result.append(Edge(sourceID: timelineGapNode.id, targetID: timelineGapNode.rightCutBoundaryNodeID, kind: .timelineGapEndsAtCutBoundary))
+        }
+        for speechArtifactNode in speechArtifactNodes {
+            result.append(Edge(sourceID: project.id, targetID: speechArtifactNode.id, kind: .projectContainsSpeechArtifact))
+        }
+        for spanNode in speechArtifactClipSpanNodes {
+            result.append(Edge(sourceID: project.id, targetID: spanNode.id, kind: .projectContainsSpeechArtifactClipSpan))
+            result.append(Edge(sourceID: spanNode.timelineTrackNodeID, targetID: spanNode.id, kind: .timelineTrackContainsSpeechArtifactClipSpan))
+            result.append(Edge(sourceID: spanNode.speechArtifactNodeID, targetID: spanNode.id, kind: .speechArtifactProjectsToClipSpan))
+            result.append(Edge(sourceID: spanNode.speechArtifactNodeID, targetID: spanNode.clipNodeID, kind: .speechArtifactOverlapsClip))
+            result.append(Edge(sourceID: spanNode.clipNodeID, targetID: spanNode.id, kind: .clipContainsSpeechArtifactSpan))
         }
         let canonicalCutIDByFrame = canonicalCutBoundaryIDsByFrame(cutBoundaryNodes)
         for clip in clipNodes {
@@ -976,9 +994,53 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
         }
     }
 
+    private nonisolated static func estimatedEdgeCapacity(
+        mediaNodes: [MediaNode],
+        timelineTrackNodes: [TimelineTrackNode],
+        clipNodes: [ClipNode],
+        timelineOrderedClipGroups: [[ClipNode]],
+        captionTrackNodes: [CaptionTrackNode],
+        captionSegmentNodes: [CaptionSegmentNode],
+        captionSegmentClipSpanNodes: [CaptionSegmentClipSpanNode],
+        cutBoundaryNodes: [CutBoundaryNode],
+        clipSeamNodes: [ClipSeamNode],
+        timelineGapNodes: [TimelineGapNode],
+        speechArtifactNodes: [SpeechArtifactNode],
+        speechArtifactClipSpanNodes: [SpeechArtifactClipSpanNode]
+    ) -> Int {
+        let adjacentClipUpperBound = timelineOrderedClipGroups.reduce(0) { partial, clips in
+            addingEdgeCapacity(partial, max(0, clips.count - 1))
+        }
+        var capacity = 0
+        capacity = addingEdgeCapacity(capacity, mediaNodes.count)
+        capacity = addingEdgeCapacity(capacity, timelineTrackNodes.count)
+        capacity = addingEdgeCapacity(capacity, multiplyingEdgeCapacity(clipNodes.count, by: 5))
+        capacity = addingEdgeCapacity(capacity, captionTrackNodes.count)
+        capacity = addingEdgeCapacity(capacity, multiplyingEdgeCapacity(captionSegmentNodes.count, by: 2))
+        capacity = addingEdgeCapacity(capacity, multiplyingEdgeCapacity(captionSegmentClipSpanNodes.count, by: 5))
+        capacity = addingEdgeCapacity(capacity, cutBoundaryNodes.count)
+        capacity = addingEdgeCapacity(capacity, multiplyingEdgeCapacity(clipSeamNodes.count, by: 5))
+        capacity = addingEdgeCapacity(capacity, multiplyingEdgeCapacity(timelineGapNodes.count, by: 6))
+        capacity = addingEdgeCapacity(capacity, multiplyingEdgeCapacity(speechArtifactNodes.count, by: 2))
+        capacity = addingEdgeCapacity(capacity, multiplyingEdgeCapacity(speechArtifactClipSpanNodes.count, by: 5))
+        return addingEdgeCapacity(capacity, adjacentClipUpperBound)
+    }
+
+    private nonisolated static func addingEdgeCapacity(_ lhs: Int, _ rhs: Int) -> Int {
+        let result = lhs.addingReportingOverflow(rhs)
+        return result.overflow ? Int.max : result.partialValue
+    }
+
+    private nonisolated static func multiplyingEdgeCapacity(_ value: Int, by multiplier: Int) -> Int {
+        let result = value.multipliedReportingOverflow(by: multiplier)
+        return result.overflow ? Int.max : result.partialValue
+    }
+
     private nonisolated static func deduplicatedEdges(_ edges: [Edge]) -> [Edge] {
         var seen = Set<Edge>()
         var result: [Edge] = []
+        seen.reserveCapacity(edges.count)
+        result.reserveCapacity(edges.count)
         for edge in edges.sorted() {
             guard seen.insert(edge).inserted else { continue }
             result.append(edge)
