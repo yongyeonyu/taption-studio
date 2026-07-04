@@ -69,6 +69,17 @@ REQUIRED_EVENTS: dict[str, RequiredEvent] = {
         event="nle_multisource_composition_rebuild_completed",
         elapsed_field="composition_rebuild_elapsed_ms",
     ),
+    "composition_topology": RequiredEvent(
+        alias="composition_topology",
+        event="nle_multisource_composition_rebuild_completed",
+        elapsed_field="composition_rebuild_elapsed_ms",
+        numeric_fields=(
+            "clip_count",
+            "timeline_track_count",
+            "composition_video_track_count",
+            "composition_video_segment_count",
+        ),
+    ),
     "waveform_load": RequiredEvent(
         alias="waveform_load",
         event="waveform_loaded",
@@ -349,7 +360,7 @@ def analyze(
                 continue
             measured_elapsed = threshold_elapsed_value(alias, values)
             threshold = None
-            if alias == "composition_rebuild":
+            if alias in {"composition_rebuild", "composition_topology"}:
                 threshold = max_composition_rebuild_elapsed_ms
             elif alias in {"waveform_load", "waveform_first_visible", "combined_waveform_vad_load"}:
                 threshold = max_waveform_elapsed_ms
@@ -390,6 +401,34 @@ def analyze(
                             f"playback_publish_{field_name}_too_high_"
                             f"value_{fmt_number(max_value)}_max_{fmt_number(float(threshold))}"
                         )
+        if alias == "composition_topology":
+            for record in matches:
+                timeline_track_count = numeric_float(record, "timeline_track_count")
+                composition_video_track_count = numeric_float(record, "composition_video_track_count")
+                composition_video_segment_count = numeric_float(record, "composition_video_segment_count")
+                clip_count = numeric_float(record, "clip_count")
+                if (
+                    timeline_track_count is not None
+                    and composition_video_track_count is not None
+                    and timeline_track_count > 1
+                    and composition_video_track_count < timeline_track_count
+                ):
+                    failures.append(
+                        "composition_topology_video_track_count_too_low_"
+                        f"value_{fmt_number(composition_video_track_count)}_min_"
+                        f"{fmt_number(timeline_track_count)}"
+                    )
+                if (
+                    clip_count is not None
+                    and composition_video_segment_count is not None
+                    and clip_count > 0
+                    and composition_video_segment_count < clip_count
+                ):
+                    failures.append(
+                        "composition_topology_video_segment_count_too_low_"
+                        f"value_{fmt_number(composition_video_segment_count)}_min_"
+                        f"{fmt_number(clip_count)}"
+                    )
         if alias == "timeline_drag":
             for field_name, threshold in TIMELINE_DRAG_MAX_THRESHOLDS.items():
                 values = [

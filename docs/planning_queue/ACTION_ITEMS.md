@@ -2315,6 +2315,30 @@
   'generic/platform=iOS' build -quiet`. A transient verification blocker was
   resolved by deleting generated `ios/build`, Taption DerivedData, and
   unavailable simulator cache after the Mac had only 116 MB free.
+- `2026-07-04 KST`: the NLE multi-source composition builder now preserves
+  parallel timeline-track topology instead of collapsing every video range into
+  one composition track. Sequential clips on the same NLE track still share a
+  single `AVMutableCompositionTrack`, while overlapping clips on separate
+  timeline tracks produce separate composition video tracks with their own
+  segment timing. Rebuild completion telemetry now logs `timeline_track_count`,
+  `composition_video_track_count`, and `composition_video_segment_count`, and
+  the local perceived-delay analyzer adds a `composition_topology` gate that
+  fails if a multi-track NLE timeline collapses to fewer composition tracks or
+  fewer video segments than source clips. This keeps the graph's timeline-track
+  ownership aligned with playback/export composition structure without changing
+  UI or device-only behavior. Focused proof passed `git diff --check`,
+  `python3 -m unittest ios/Scripts/test_analyze_nle_perceived_delay.py`, and
+  `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption
+  -destination 'platform=iOS Simulator,name=iPad Pro 11-inch (M5),OS=26.5'
+  -derivedDataPath build/FocusedTestDerivedData-nle-composition-topology
+  -parallel-testing-enabled NO
+  -only-testing:TaptionTests/NLEMultisourceCompositionBuilderTests
+  -only-testing:TaptionTests/ContentViewModelTests/nleMultisourceCompositionRebuildsPlayerAfterSecondClipMetadata
+  -only-testing:TaptionTests/ContentViewModelTests/restoredParallelTrackNLETimelineRebuildsSeparateCompositionTracks
+  -quiet`. The first combined focused-test attempt failed before compilation
+  because the Mac had only 116 MB free and Xcode could not extract SwiftVLC;
+  after deleting generated `ios/build` and Taption DerivedData, the same focused
+  test passed.
 - `2026-07-04 KST`: multi-source playback composition now also re-routes
   waveform and VAD startup to the composed `AVMutableComposition`. After a
   generation-guarded NLE composition rebuild prepares `AVPlayer`, the ViewModel

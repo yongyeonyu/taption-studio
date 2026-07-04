@@ -601,6 +601,71 @@ class AnalyzeNLEPerceivedDelayTests(unittest.TestCase):
             payload["failures"],
         )
 
+    def test_passes_composition_topology_for_parallel_tracks(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            log = self.write_log(
+                root,
+                "latest.jsonl",
+                [
+                    {
+                        "event": "nle_multisource_composition_rebuild_completed",
+                        "status": "ok",
+                        "clip_count": 3,
+                        "timeline_track_count": 2,
+                        "composition_video_track_count": 2,
+                        "composition_video_segment_count": 3,
+                        "composition_rebuild_elapsed_ms": 80,
+                    }
+                ],
+            )
+            result = self.run_analyzer(
+                log,
+                "--require-event",
+                "composition_topology",
+                "--max-composition-rebuild-elapsed-ms",
+                "120",
+            )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["failures"], [])
+        self.assertEqual(
+            payload["summaries"]["composition_topology"]["numeric_fields"]["timeline_track_count"]["max"],
+            2,
+        )
+
+    def test_rejects_composition_topology_collapsed_parallel_tracks(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            log = self.write_log(
+                root,
+                "latest.jsonl",
+                [
+                    {
+                        "event": "nle_multisource_composition_rebuild_completed",
+                        "status": "ok",
+                        "clip_count": 3,
+                        "timeline_track_count": 2,
+                        "composition_video_track_count": 1,
+                        "composition_video_segment_count": 2,
+                        "composition_rebuild_elapsed_ms": 80,
+                    }
+                ],
+            )
+            result = self.run_analyzer(log, "--require-event", "composition_topology")
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertIn(
+            "composition_topology_video_track_count_too_low_value_1_min_2",
+            payload["failures"],
+        )
+        self.assertIn(
+            "composition_topology_video_segment_count_too_low_value_2_min_3",
+            payload["failures"],
+        )
+
     def test_rejects_playback_publish_budget_thresholds(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

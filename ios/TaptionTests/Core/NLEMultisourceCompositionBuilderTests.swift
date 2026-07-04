@@ -41,6 +41,7 @@ final class NLEMultisourceCompositionBuilderTests: XCTestCase {
         )
 
         let videoTracks = try await composition.loadTracks(withMediaType: .video)
+        XCTAssertEqual(videoTracks.count, 1)
         let videoTrack = try XCTUnwrap(videoTracks.first)
         let duration = try await composition.load(.duration)
         XCTAssertEqual(duration.seconds, 1.0, accuracy: 0.05)
@@ -86,6 +87,61 @@ final class NLEMultisourceCompositionBuilderTests: XCTestCase {
         XCTAssertEqual(videoTrack.segments.count, 2)
         XCTAssertTrue(videoTrack.segments[0].isEmpty)
         XCTAssertEqual(videoTrack.segments[1].timeMapping.target.start.seconds, 1.0, accuracy: 0.02)
+    }
+
+    func testBuildsOverlappingParallelTimelineTracksSeparately() async throws {
+        let baseURL = temporaryURL(filename: "base.mp4")
+        let overlayURL = temporaryURL(filename: "overlay.mp4")
+        try await makeTinyVideo(at: baseURL, frameCount: 30)
+        try await makeTinyVideo(at: overlayURL, frameCount: 30)
+
+        let baseClip = mappedClip(
+            id: "clip_base",
+            sourceURL: baseURL,
+            displayName: "base.mp4",
+            timelineTrackID: "video_track_0",
+            timelineTrackOrder: 0,
+            timelineStartFrame: 0,
+            timelineEndFrame: 30,
+            sourceStartFrame: 0,
+            sourceFrameCount: 30,
+            sourceMediaFrameCount: 30
+        )
+        let overlayClip = mappedClip(
+            id: "clip_overlay",
+            sourceURL: overlayURL,
+            displayName: "overlay.mp4",
+            order: 1,
+            timelineTrackID: "video_track_1",
+            timelineTrackOrder: 1,
+            timelineStartFrame: 0,
+            timelineEndFrame: 30,
+            sourceStartFrame: 0,
+            sourceFrameCount: 30,
+            sourceMediaFrameCount: 30
+        )
+
+        let composition = try await NLEMultisourceCompositionBuilder.build(
+            clips: [overlayClip, baseClip],
+            assetForClip: { clip in
+                try XCTUnwrap(clip.sourceURL.map(AVURLAsset.init(url:)))
+            },
+            timelineFPS: 30
+        )
+
+        let videoTracks = try await composition.loadTracks(withMediaType: .video)
+        let duration = try await composition.load(.duration)
+        XCTAssertEqual(videoTracks.count, 2)
+        XCTAssertEqual(duration.seconds, 1.0, accuracy: 0.05)
+
+        for videoTrack in videoTracks {
+            XCTAssertEqual(videoTrack.segments.count, 1)
+            let segment = try XCTUnwrap(videoTrack.segments.first)
+            XCTAssertEqual(segment.timeMapping.target.start.seconds, 0, accuracy: 0.001)
+            XCTAssertEqual(segment.timeMapping.target.duration.seconds, 1.0, accuracy: 0.05)
+            XCTAssertEqual(segment.timeMapping.source.start.seconds, 0, accuracy: 0.001)
+            XCTAssertEqual(segment.timeMapping.source.duration.seconds, 1.0, accuracy: 0.05)
+        }
     }
 
     private func temporaryURL(filename: String) -> URL {
@@ -191,6 +247,8 @@ final class NLEMultisourceCompositionBuilderTests: XCTestCase {
         sourceURL: URL,
         displayName: String,
         order: Int = 0,
+        timelineTrackID: String = "video_track_0",
+        timelineTrackOrder: Int = 0,
         timelineStartFrame: Int,
         timelineEndFrame: Int,
         sourceStartFrame: Int,
@@ -199,6 +257,8 @@ final class NLEMultisourceCompositionBuilderTests: XCTestCase {
     ) -> AISSProjectMappedClip {
         AISSProjectMappedClip(
             id: id,
+            timelineTrackID: timelineTrackID,
+            timelineTrackOrder: timelineTrackOrder,
             order: order,
             kind: .video,
             sourceURL: sourceURL,

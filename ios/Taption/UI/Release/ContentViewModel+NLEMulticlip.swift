@@ -1085,6 +1085,10 @@ extension ContentViewModel {
                 return (clip.id, sourceURL)
             }
         )
+        let videoClips = clips.filter { $0.kind == .video && $0.timelineEndFrame > $0.timelineStartFrame }
+        let timelineTrackCount = Set(
+            videoClips.map { "\($0.timelineTrackType)|\($0.timelineTrackOrder)|\($0.timelineTrackID)" }
+        ).count
         let startedAt = ProcessInfo.processInfo.systemUptime
         let targetFrame = focusFrame ?? videoState.currentFrame
         nleMultisourceCompositionTask?.cancel()
@@ -1114,6 +1118,11 @@ extension ContentViewModel {
                     timelineFPS: timelineFPS
                 )
                 let duration = try await composition.load(.duration)
+                let compositionVideoTracks = try await composition.loadTracks(withMediaType: .video)
+                let compositionVideoTrackCount = compositionVideoTracks.count
+                let compositionVideoSegmentCount = compositionVideoTracks.reduce(0) { count, track in
+                    count + track.segments.count
+                }
                 await MainActor.run {
                     guard let self else { return }
                     guard self.nleMultisourceCompositionGeneration == generation else {
@@ -1165,6 +1174,9 @@ extension ContentViewModel {
                             "reason": .string(reason),
                             "generation": .int(generation),
                             "clip_count": .int(clips.count),
+                            "timeline_track_count": .int(timelineTrackCount),
+                            "composition_video_track_count": .int(compositionVideoTrackCount),
+                            "composition_video_segment_count": .int(compositionVideoSegmentCount),
                             "target_frame": .int(clampedFrame),
                             "duration_sec": .double(duration.seconds),
                             "operation_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: startedAt)),

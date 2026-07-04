@@ -1415,6 +1415,9 @@ extension ContentViewModelTests {
                 fields["reason"] == .string("media_open")
         }
         #expect(event?.1["clip_count"] == .int(2))
+        #expect(event?.1["timeline_track_count"] == .int(1))
+        #expect(event?.1["composition_video_track_count"] == .int(1))
+        #expect(event?.1["composition_video_segment_count"] == .int(2))
         #expect(event?.1["is_player_ready"] == .bool(true))
         #expect(hasNonnegativeIntegerField("composition_rebuild_elapsed_ms", in: event?.1 ?? [:]))
         let waveformReloadEvent = recorder.events.last { event, fields in
@@ -1543,6 +1546,63 @@ extension ContentViewModelTests {
                 fields["reason"] == .string("project_metadata")
         }
         #expect(event?.1["clip_count"] == .int(2))
+        #expect(event?.1["is_player_ready"] == .bool(true))
+    }
+
+    @Test func restoredParallelTrackNLETimelineRebuildsSeparateCompositionTracks() async throws {
+        let recorder = AutomationEventRecorder()
+        let baseURL = temporaryNLEVideoURL(filename: "parallel-base.mov")
+        let overlayURL = temporaryNLEVideoURL(filename: "parallel-overlay.mov")
+        try await makeTinyNLEVideo(at: baseURL, frameCount: 30)
+        try await makeTinyNLEVideo(at: overlayURL, frameCount: 30)
+
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        model.replaceNLETimeline(
+            with: [
+                makeNLESaveClip(
+                    id: "clip_base",
+                    order: 0,
+                    sourcePath: baseURL.path,
+                    timelineTrackID: "video_track_0",
+                    timelineTrackOrder: 0,
+                    startFrame: 0,
+                    endFrame: 30,
+                    sourceStartFrame: 0,
+                    sourceEndFrame: 30,
+                    sourceMediaFrameCount: 30
+                ),
+                makeNLESaveClip(
+                    id: "clip_overlay",
+                    order: 1,
+                    sourcePath: overlayURL.path,
+                    timelineTrackID: "video_track_1",
+                    timelineTrackOrder: 1,
+                    startFrame: 0,
+                    endFrame: 30,
+                    sourceStartFrame: 0,
+                    sourceEndFrame: 30,
+                    sourceMediaFrameCount: 30
+                )
+            ],
+            selectedClipID: "clip_overlay",
+            primaryFPS: 30
+        )
+
+        let completed = await waitForAutomationEvent(
+            recorder,
+            named: "nle_multisource_composition_rebuild_completed"
+        )
+        #expect(completed)
+        let event = recorder.events.last { event, fields in
+            event == "nle_multisource_composition_rebuild_completed" &&
+                fields["reason"] == .string("project_metadata")
+        }
+        #expect(event?.1["clip_count"] == .int(2))
+        #expect(event?.1["timeline_track_count"] == .int(2))
+        #expect(event?.1["composition_video_track_count"] == .int(2))
+        #expect(event?.1["composition_video_segment_count"] == .int(2))
         #expect(event?.1["is_player_ready"] == .bool(true))
     }
 
@@ -2220,6 +2280,8 @@ private func makeNLESaveClip(
     id: String,
     order: Int,
     sourcePath: String,
+    timelineTrackID: String = "video_track_0",
+    timelineTrackOrder: Int = 0,
     startFrame: Int,
     endFrame: Int,
     sourceStartFrame: Int,
@@ -2231,9 +2293,9 @@ private func makeNLESaveClip(
     let sourceFrameCount = max(1, sourceEndFrame - sourceStartFrame)
     return AISSProjectMappedClip(
         id: id,
-        timelineTrackID: "video_track_0",
+        timelineTrackID: timelineTrackID,
         timelineTrackType: "video",
-        timelineTrackOrder: 0,
+        timelineTrackOrder: timelineTrackOrder,
         order: order,
         kind: .video,
         sourceURL: URL(fileURLWithPath: sourcePath),

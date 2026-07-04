@@ -9,6 +9,18 @@ nonisolated enum NLEMultisourceCompositionBuilder {
         case missingCompositionVideoTrack
     }
 
+    private struct TimelineTrackKey: Hashable {
+        let id: String
+        let type: String
+        let order: Int
+
+        init(_ clip: AISSProjectMappedClip) {
+            id = clip.timelineTrackID
+            type = clip.timelineTrackType
+            order = clip.timelineTrackOrder
+        }
+    }
+
     nonisolated static func build(
         clips: [AISSProjectMappedClip],
         assetForClip: (AISSProjectMappedClip) async throws -> AVAsset,
@@ -31,16 +43,18 @@ nonisolated enum NLEMultisourceCompositionBuilder {
         }
 
         let composition = AVMutableComposition()
-        guard let compositionVideoTrack = composition.addMutableTrack(
-            withMediaType: .video,
-            preferredTrackID: kCMPersistentTrackID_Invalid
-        ) else {
-            throw BuildError.missingCompositionVideoTrack
-        }
-        var didSetPreferredTransform = false
+        var compositionVideoTracks: [TimelineTrackKey: AVMutableCompositionTrack] = [:]
+        var compositionAudioTracks: [TimelineTrackKey: AVMutableCompositionTrack] = [:]
+        var transformInitializedTrackKeys = Set<TimelineTrackKey>()
 
-        var compositionAudioTrack: AVMutableCompositionTrack?
         for clip in videoClips {
+            let trackKey = TimelineTrackKey(clip)
+            let compositionVideoTrack = try compositionTrack(
+                for: trackKey,
+                mediaType: .video,
+                in: composition,
+                tracks: &compositionVideoTracks
+            )
             let asset = try await assetForClip(clip)
             let sourceVideoTracks = try await asset.loadTracks(withMediaType: .video)
             guard let sourceVideoTrack = sourceVideoTracks.first else {
@@ -55,21 +69,21 @@ nonisolated enum NLEMultisourceCompositionBuilder {
 
             insertGapIfNeeded(on: compositionVideoTrack, until: timelineStart)
             try compositionVideoTrack.insertTimeRange(sourceRange, of: sourceVideoTrack, at: timelineStart)
-            if !didSetPreferredTransform {
+            if !transformInitializedTrackKeys.contains(trackKey) {
                 compositionVideoTrack.preferredTransform = try await sourceVideoTrack.load(.preferredTransform)
-                didSetPreferredTransform = true
+                transformInitializedTrackKeys.insert(trackKey)
             }
 
             let sourceAudioTracks = try await asset.loadTracks(withMediaType: .audio)
             if let sourceAudioTrack = sourceAudioTracks.first {
                 let targetAudioTrack: AVMutableCompositionTrack
-                if let existing = compositionAudioTrack {
+                if let existing = compositionAudioTracks[trackKey] {
                     targetAudioTrack = existing
                 } else if let created = composition.addMutableTrack(
                     withMediaType: .audio,
                     preferredTrackID: kCMPersistentTrackID_Invalid
                 ) {
-                    compositionAudioTrack = created
+                    compositionAudioTracks[trackKey] = created
                     targetAudioTrack = created
                 } else {
                     continue
@@ -80,6 +94,25 @@ nonisolated enum NLEMultisourceCompositionBuilder {
         }
 
         return composition
+    }
+
+    private static func compositionTrack(
+        for key: TimelineTrackKey,
+        mediaType: AVMediaType,
+        in composition: AVMutableComposition,
+        tracks: inout [TimelineTrackKey: AVMutableCompositionTrack]
+    ) throws -> AVMutableCompositionTrack {
+        if let existing = tracks[key] {
+            return existing
+        }
+        guard let created = composition.addMutableTrack(
+            withMediaType: mediaType,
+            preferredTrackID: kCMPersistentTrackID_Invalid
+        ) else {
+            throw BuildError.missingCompositionVideoTrack
+        }
+        tracks[key] = created
+        return created
     }
 
     private static func sourceTimeRange(for clip: AISSProjectMappedClip) -> CMTimeRange {
