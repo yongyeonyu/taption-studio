@@ -1758,6 +1758,133 @@ final class TaptionUITests: XCTestCase {
     }
 
     @MainActor
+    func testNLEClipMergePopupOverwriteActionForcedFixture() throws {
+        let app = launchAppWithLocalFixture(
+            extraEnvironment: [
+                "AISS_FORCE_NLE_MULTICLIP_FIXTURE": "1",
+                "AISS_FORCE_NLE_CLIP_MERGE_POPUP": "1"
+            ]
+        )
+
+        XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 8), "Missing screen.editor")
+        let forcedFixture = waitForDiagnosticsEntry(
+            fileName: "latest.jsonl",
+            event: "nle_multiclip_forced_fixture",
+            timeout: 12
+        ) {
+            ($0["status"] as? String) == "ok"
+                && ($0["clip_count"] as? Int) == 2
+        }
+        guard let selectedClipID = forcedFixture["selected_clip_id"] as? String,
+              let coveredClipID = forcedFixture["right_clip_id"] as? String else {
+            XCTFail("Missing forced fixture clip ids")
+            return
+        }
+
+        _ = waitForDiagnosticsEntry(
+            fileName: "latest.jsonl",
+            event: "nle_clip_merge_proposal_popup_presented",
+            timeout: 8
+        ) {
+            ($0["clip_id"] as? String) == selectedClipID
+                && ($0["covered_clip_id"] as? String) == coveredClipID
+                && ($0["allows_overwrite"] as? Bool) == true
+        }
+
+        let overwriteButton = app.buttons["button.nle_clip_merge.overwrite"].firstMatch
+        XCTAssertTrue(overwriteButton.waitForExistence(timeout: 8), "Missing NLE clip overwrite button")
+        XCTAssertTrue(overwriteButton.isEnabled, "NLE clip overwrite button should be enabled")
+        overwriteButton.tap()
+
+        _ = waitForDiagnosticsEntry(
+            fileName: "latest.jsonl",
+            event: "nle_clip_merge_proposal_popup_confirmed",
+            timeout: 5
+        ) {
+            ($0["action"] as? String) == "overwrite"
+                && ($0["clip_id"] as? String) == selectedClipID
+                && ($0["covered_clip_id"] as? String) == coveredClipID
+        }
+        _ = waitForDiagnosticsEntry(
+            fileName: "latest.jsonl",
+            event: "nle_clip_overwrite_applied",
+            timeout: 8
+        ) {
+            ($0["status"] as? String) == "ok"
+                && ($0["clip_id"] as? String) == selectedClipID
+                && ($0["covered_clip_id"] as? String) == coveredClipID
+                && ($0["kept_clip_id"] as? String) == selectedClipID
+                && ($0["removed_clip_id"] as? String) == coveredClipID
+                && ($0["action"] as? String) == "overwrite"
+                && ($0["clip_count_after"] as? Int) == 1
+                && (($0["clip_merge_proposal_elapsed_ms"] as? Int) ?? -1) >= 0
+        }
+    }
+
+    @MainActor
+    func testNLEClipMergePopupDeleteActionForcedFixture() throws {
+        let app = launchAppWithLocalFixture(
+            extraEnvironment: [
+                "AISS_FORCE_NLE_MULTICLIP_FIXTURE": "1",
+                "AISS_FORCE_NLE_CLIP_MERGE_POPUP": "1"
+            ]
+        )
+
+        XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 8), "Missing screen.editor")
+        let forcedFixture = waitForDiagnosticsEntry(
+            fileName: "latest.jsonl",
+            event: "nle_multiclip_forced_fixture",
+            timeout: 12
+        ) {
+            ($0["status"] as? String) == "ok"
+                && ($0["clip_count"] as? Int) == 2
+        }
+        guard let selectedClipID = forcedFixture["selected_clip_id"] as? String,
+              let coveredClipID = forcedFixture["right_clip_id"] as? String else {
+            XCTFail("Missing forced fixture clip ids")
+            return
+        }
+
+        _ = waitForDiagnosticsEntry(
+            fileName: "latest.jsonl",
+            event: "nle_clip_merge_proposal_popup_presented",
+            timeout: 8
+        ) {
+            ($0["clip_id"] as? String) == selectedClipID
+                && ($0["covered_clip_id"] as? String) == coveredClipID
+        }
+
+        let deleteButton = app.buttons["button.nle_clip_merge.delete"].firstMatch
+        XCTAssertTrue(deleteButton.waitForExistence(timeout: 8), "Missing NLE clip delete button")
+        XCTAssertTrue(deleteButton.isEnabled, "NLE clip delete button should be enabled")
+        deleteButton.tap()
+
+        _ = waitForDiagnosticsEntry(
+            fileName: "latest.jsonl",
+            event: "nle_clip_merge_proposal_popup_confirmed",
+            timeout: 5
+        ) {
+            ($0["action"] as? String) == "delete"
+                && ($0["clip_id"] as? String) == selectedClipID
+                && ($0["covered_clip_id"] as? String) == coveredClipID
+        }
+        _ = waitForDiagnosticsEntry(
+            fileName: "latest.jsonl",
+            event: "nle_clip_merge_proposal_deleted",
+            timeout: 8
+        ) {
+            ($0["status"] as? String) == "ok"
+                && ($0["clip_id"] as? String) == selectedClipID
+                && ($0["covered_clip_id"] as? String) == coveredClipID
+                && ($0["deleted_clip_id"] as? String) == coveredClipID
+                && ($0["selected_clip_id_after"] as? String) == selectedClipID
+                && ($0["action"] as? String) == "delete"
+                && ($0["clip_count_after"] as? Int) == 1
+                && (($0["clip_merge_proposal_elapsed_ms"] as? Int) ?? -1) >= 0
+        }
+    }
+
+    @MainActor
     func testNLEClipLengthenTapPresentsMergePopupForcedFixture() throws {
         let app = launchAppWithLocalFixture(
             extraEnvironment: [

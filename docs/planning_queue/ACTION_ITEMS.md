@@ -2675,8 +2675,9 @@
      computation, visible control surface, gap-only trim lengthen/shorten
      mutations, same-source split-piece join/heal, and model/UI route for the
      clip merge/overwrite/delete popup now exist. Simulator screenshot/UI-tap
-     proof now covers the visible diamond/arrow controls, popup buttons, merge
-     action, clip move/reorder, and selected-clip-only top/right `X` deletion.
+     proof now covers the visible diamond/arrow controls, popup buttons,
+     merge/overwrite/delete actions, clip move/reorder, and selected-clip-only
+     top/right `X` deletion.
      Remaining work is
      connected-device touch proof.
      - `2026-07-04 KST`: strengthened simulator UI proof for clip-control
@@ -2709,6 +2710,29 @@
        build/FocusedTestDerivedData-combined-vad-isolation-air
        -parallel-testing-enabled NO -quiet`; test-body execution was blocked
        by simulator `Busy / Application failed preflight checks`.
+     - `2026-07-04 KST`: Added simulator XCUITest action-route proof for the
+       remaining NLE merge popup buttons. `testNLEClipMergePopupOverwriteActionForcedFixture`
+       launches the forced two-clip fixture, taps
+       `button.nle_clip_merge.overwrite`, requires
+       `nle_clip_merge_proposal_popup_confirmed` with `action=overwrite`, and
+       verifies `nle_clip_overwrite_applied` keeps the selected clip, removes
+       only the covered neighbor, and reports `clip_count_after=1` plus
+       `clip_merge_proposal_elapsed_ms`. `testNLEClipMergePopupDeleteActionForcedFixture`
+       taps `button.nle_clip_merge.delete`, requires the confirmed
+       `action=delete`, and verifies `nle_clip_merge_proposal_deleted` deletes
+       only the covered neighbor while keeping the selected clip focused.
+       Validation passed `git diff --check`, `cd ios && xcodebuild
+       build-for-testing -project taption.xcodeproj -scheme Taption
+       -destination 'platform=iOS Simulator,name=iPad Pro 11-inch (M5),OS=26.5'
+       -derivedDataPath build/FocusedTestDerivedData-nle-popup-actions
+       -parallel-testing-enabled NO -quiet`, and `cd ios && xcodebuild
+       test-without-building -project taption.xcodeproj -scheme Taption
+       -destination 'platform=iOS Simulator,name=iPad Pro 11-inch (M5),OS=26.5'
+       -derivedDataPath build/FocusedTestDerivedData-nle-popup-actions
+       -parallel-testing-enabled NO
+       -only-testing:TaptionUITests/TaptionUITests/testNLEClipMergePopupOverwriteActionForcedFixture
+       -only-testing:TaptionUITests/TaptionUITests/testNLEClipMergePopupDeleteActionForcedFixture
+       -quiet`.
   3. Add local perceived-delay audit coverage for multiclip import, clip tap
      focus, clip delete, timeline drag, playback publish, and Recognition/VAD
      overlap before claiming 100% NLE behavior.
