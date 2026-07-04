@@ -89,6 +89,7 @@ struct EditorCanvasView: View {
     let isSubtitleVideoExportInProgress: Bool
     let subtitleVideoExportOperation: SubtitleVideoExportProgressOperation?
     let subtitleVideoExportProgress: Double
+    let playbackClockIsPlaying: Bool
     let isPlaying: Bool
     let isSelectedSubtitleLoopPlaybackActive: Bool
     let activeSubtitleText: String

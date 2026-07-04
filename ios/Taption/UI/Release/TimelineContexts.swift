@@ -54,6 +54,9 @@ struct TimelinePresentationContext {
     /// Flag indicating whether video playback is active
     let isPlaying: Bool
 
+    /// Ungated playback clock state for lightweight live surfaces.
+    let playbackClockIsPlaying: Bool
+
     /// Flag indicating whether the loop playback mode for the selected subtitle is active
     let isSelectedSubtitleLoopPlaybackActive: Bool
 

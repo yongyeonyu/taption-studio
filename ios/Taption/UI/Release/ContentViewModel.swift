@@ -504,6 +504,10 @@ final class ContentViewModel: ObservableObject {
         packet: WhisperRecognitionProgressiveSnapshotPacket,
         sourceLabel: String
     )?
+    var latestWhisperProgressiveSnapshot: (
+        packet: WhisperRecognitionProgressiveSnapshotPacket,
+        sourceLabel: String
+    )?
     var pendingSpeechAutoCaptionReplacement: (
         segments: [SubtitleSegment],
         sourceLabel: String

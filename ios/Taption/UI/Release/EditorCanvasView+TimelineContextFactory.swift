@@ -62,6 +62,7 @@ extension EditorCanvasView {
             selectionFollowBehavior: timelineSelectionFollowBehavior,
             navigationFocusFrame: timelineNavigationFocusFrame,
             isPlaying: isPlaying,
+            playbackClockIsPlaying: playbackClockIsPlaying,
             isSelectedSubtitleLoopPlaybackActive: isSelectedSubtitleLoopPlaybackActive,
             editingSubtitleID: editingTimelineSubtitleID,
             focusedEditingSubtitleID: subtitleEditTextFocusTargetID,

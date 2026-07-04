@@ -330,6 +330,7 @@ extension ContentViewModel {
         sourceLabel: String = ContentViewModel.whisperProgressiveRecognitionSourceLabel
     ) {
         let now = ProcessInfo.processInfo.systemUptime
+        latestWhisperProgressiveSnapshot = (packet: packet, sourceLabel: sourceLabel)
         if let dragSession = timelineDragSession {
             let replacedPending = pendingWhisperProgressiveSnapshot != nil
             pendingWhisperProgressiveSnapshot = (packet: packet, sourceLabel: sourceLabel)
@@ -397,9 +398,23 @@ extension ContentViewModel {
 
     func applyWhisperProgressiveSnapshotPreparingOffMain(
         _ packet: WhisperRecognitionProgressiveSnapshotPacket,
-        sourceLabel: String = ContentViewModel.whisperProgressiveRecognitionSourceLabel
+        sourceLabel: String = ContentViewModel.whisperProgressiveRecognitionSourceLabel,
+        bypassPlaybackCoalescing: Bool = false,
+        requiresLatestSnapshotMatch: Bool = false
     ) async {
         let now = ProcessInfo.processInfo.systemUptime
+        if requiresLatestSnapshotMatch {
+            guard isLatestWhisperProgressiveSnapshot(packet, sourceLabel: sourceLabel) else {
+                logStaleWhisperProgressiveSnapshotDropped(
+                    packet: packet,
+                    stage: "before_background_prepare",
+                    preparationElapsed: 0
+                )
+                return
+            }
+        } else {
+            latestWhisperProgressiveSnapshot = (packet: packet, sourceLabel: sourceLabel)
+        }
         if let dragSession = timelineDragSession {
             let replacedPending = pendingWhisperProgressiveSnapshot != nil
             pendingWhisperProgressiveSnapshot = (packet: packet, sourceLabel: sourceLabel)
@@ -420,7 +435,7 @@ extension ContentViewModel {
             )
             return
         }
-        if shouldCoalesceWhisperProgressiveSnapshotDuringPlayback(packet: packet, now: now) {
+        if !bypassPlaybackCoalescing && shouldCoalesceWhisperProgressiveSnapshotDuringPlayback(packet: packet, now: now) {
             let replacedPending = pendingWhisperProgressiveSnapshot != nil
             pendingWhisperProgressiveSnapshot = (packet: packet, sourceLabel: sourceLabel)
             logAutomation(
@@ -464,7 +479,7 @@ extension ContentViewModel {
                 publishesRecognizingRows: publishesRecognizingRows
             )
         }.value
-        let preparationElapsed = max(0, ProcessInfo.processInfo.systemUptime - preparationStarted)
+        var preparationElapsed = max(0, ProcessInfo.processInfo.systemUptime - preparationStarted)
 
         guard timelineDragSession == nil else {
             let replacedPending = pendingWhisperProgressiveSnapshot != nil
@@ -482,7 +497,7 @@ extension ContentViewModel {
             )
             return
         }
-        if shouldCoalesceWhisperProgressiveSnapshotDuringPlayback(packet: packet, now: ProcessInfo.processInfo.systemUptime) {
+        if !bypassPlaybackCoalescing && shouldCoalesceWhisperProgressiveSnapshotDuringPlayback(packet: packet, now: ProcessInfo.processInfo.systemUptime) {
             let replacedPending = pendingWhisperProgressiveSnapshot != nil
             pendingWhisperProgressiveSnapshot = (packet: packet, sourceLabel: sourceLabel)
             logAutomation(
@@ -503,9 +518,47 @@ extension ContentViewModel {
             )
             return
         }
+        guard isLatestWhisperProgressiveSnapshot(packet, sourceLabel: sourceLabel) else {
+            logStaleWhisperProgressiveSnapshotDropped(
+                packet: packet,
+                stage: "after_background_prepare",
+                preparationElapsed: preparationElapsed
+            )
+            return
+        }
+
+        let finalPublishesRecognizingRows = shouldPublishWhisperProgressiveRecognizingRowsDuringPlayback()
+        let effectivePlan: WhisperProgressiveSnapshotApplyPlan
+        if finalPublishesRecognizingRows != publishesRecognizingRows {
+            let refreshStarted = ProcessInfo.processInfo.systemUptime
+            effectivePlan = await Task.detached(priority: .utility) {
+                Self.makeWhisperProgressiveSnapshotApplyPlan(
+                    packet: packet,
+                    sourceLabel: sourceLabel,
+                    currentSubtitles: currentSubtitles,
+                    protectedRangesByID: protectedRangesByID,
+                    maintainsPlaceholderTimeline: maintainsPlaceholderTimeline,
+                    recognitionDuration: recognitionDuration,
+                    fallbackDuration: fallbackDuration,
+                    fps: fps,
+                    publishesRecognizingRows: finalPublishesRecognizingRows
+                )
+            }.value
+            preparationElapsed += max(0, ProcessInfo.processInfo.systemUptime - refreshStarted)
+            guard isLatestWhisperProgressiveSnapshot(packet, sourceLabel: sourceLabel) else {
+                logStaleWhisperProgressiveSnapshotDropped(
+                    packet: packet,
+                    stage: "after_policy_refresh_prepare",
+                    preparationElapsed: preparationElapsed
+                )
+                return
+            }
+        } else {
+            effectivePlan = plan
+        }
 
         applyWhisperProgressiveSnapshotPlan(
-            plan,
+            effectivePlan,
             packet: packet,
             selectedBefore: selectedBefore,
             playheadFrameBefore: playheadFrameBefore,
@@ -797,6 +850,35 @@ extension ContentViewModel {
         isPlaying || playbackController.isPlaying
     }
 
+    func replayLatestWhisperProgressiveSnapshotForPlaybackStartIfNeeded() {
+        guard timelineDragSession == nil,
+              whisperRecognitionMenuState.isRecognitionRunning,
+              let latestWhisperProgressiveSnapshot,
+              Self.whisperProgressiveSnapshotContainsVisibleRecognizingRows(latestWhisperProgressiveSnapshot.packet) else {
+            return
+        }
+        let packet = latestWhisperProgressiveSnapshot.packet
+        let sourceLabel = latestWhisperProgressiveSnapshot.sourceLabel
+        logAutomation(
+            "whisper_progressive_snapshot_replayed_for_playback_start",
+            fields: [
+                "window_sequence": .int(packet.sequence),
+                "window_start": .double(packet.windowRange.start),
+                "window_end": .double(packet.windowRange.end),
+                "progress_fraction": .double(packet.progress.fraction),
+                "status": .string("scheduled")
+            ]
+        )
+        Task { @MainActor [weak self] in
+            await self?.applyWhisperProgressiveSnapshotPreparingOffMain(
+                packet,
+                sourceLabel: sourceLabel,
+                bypassPlaybackCoalescing: true,
+                requiresLatestSnapshotMatch: true
+            )
+        }
+    }
+
     private func whisperProgressivePlaybackCoalesceInterval(
         for packet: WhisperRecognitionProgressiveSnapshotPacket
     ) -> TimeInterval {
@@ -900,6 +982,7 @@ extension ContentViewModel {
     @discardableResult
     func cleanupWhisperProgressiveTemporaryRows(reason: String) -> Int {
         pendingWhisperProgressiveSnapshot = nil
+        latestWhisperProgressiveSnapshot = nil
         whisperProgressiveLastAppliedSnapshotUptime = nil
         let activeDragSession = timelineDragSession.map(Self.whisperProgressiveDragSessionName)
         let beforeCount = subtitles.count
@@ -961,6 +1044,7 @@ extension ContentViewModel {
         subtitles = SubtitleTimelineRows.renumber(placeholderSegments)
         selectedSubtitleID = nil
         pendingWhisperProgressiveSnapshot = nil
+        latestWhisperProgressiveSnapshot = nil
         whisperProgressiveProtectedRanges.removeAll()
         whisperProgressiveRecognizingSegmentIDs.removeAll()
         whisperProgressivePlaceholderSegmentIDs = Set(subtitles.map(\.id))
@@ -1159,6 +1243,43 @@ extension ContentViewModel {
                     source: sourceLabel
                 )
             }
+    }
+
+    nonisolated private static func whisperProgressiveSnapshotContainsVisibleRecognizingRows(
+        _ packet: WhisperRecognitionProgressiveSnapshotPacket
+    ) -> Bool {
+        packet.snapshot.rows.contains { row in
+            row.state == .recognizing &&
+                !row.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+    }
+
+    private func isLatestWhisperProgressiveSnapshot(
+        _ packet: WhisperRecognitionProgressiveSnapshotPacket,
+        sourceLabel: String
+    ) -> Bool {
+        guard let latestWhisperProgressiveSnapshot else { return false }
+        return latestWhisperProgressiveSnapshot.sourceLabel == sourceLabel
+            && latestWhisperProgressiveSnapshot.packet == packet
+    }
+
+    private func logStaleWhisperProgressiveSnapshotDropped(
+        packet: WhisperRecognitionProgressiveSnapshotPacket,
+        stage: String,
+        preparationElapsed: TimeInterval
+    ) {
+        logAutomation(
+            "whisper_progressive_snapshot_stale_dropped",
+            fields: [
+                "window_sequence": .int(packet.sequence),
+                "window_start": .double(packet.windowRange.start),
+                "window_end": .double(packet.windowRange.end),
+                "is_final": .bool(packet.isFinal),
+                "snapshot_prepare_elapsed_ms": .double(preparationElapsed * 1_000),
+                "drop_stage": .string(stage),
+                "status": .string("dropped")
+            ]
+        )
     }
 
     nonisolated private static func whisperProgressivePlaceholderSegments(
@@ -1922,6 +2043,7 @@ extension ContentViewModel {
         )
         logAutomation("whisper_menu_recognition_started", fields: fields)
         pendingWhisperProgressiveSnapshot = nil
+        latestWhisperProgressiveSnapshot = nil
         whisperProgressiveRecognizingSegmentIDs.removeAll()
         whisperProgressivePlaceholderSegmentIDs.removeAll()
         whisperProgressiveRecognitionDuration = duration

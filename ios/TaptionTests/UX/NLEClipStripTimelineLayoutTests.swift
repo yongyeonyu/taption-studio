@@ -92,9 +92,14 @@ struct NLEClipStripTimelineLayoutTests {
     }
 
     @Test func globalCanvasPlayheadUsesPlaybackPublisherDuringPlayback() throws {
+        let contentSource = try sourceText("Taption/ContentView.swift")
         let canvasSource = try sourceText("Taption/UI/Release/SubtitleGlobalCanvasView.swift")
         let panelSource = try sourceText("Taption/UI/Release/VideoTimelinePanels.swift")
 
+        #expect(contentSource.contains("playbackClockIsPlaying: model.isPlaying"))
+        #expect(contentSource.contains("isPlaying: model.playbackVisualIsPlaying"))
+        #expect(!contentSource.contains("isPlaying: model.isPlaying"))
+        #expect(panelSource.contains("isPlaying: context.playbackClockIsPlaying"))
         #expect(canvasSource.contains("let playTimePublisher: PassthroughSubject<(currentTime: TimeInterval, currentFrame: Int), Never>"))
         #expect(canvasSource.contains("@State private var livePlaybackFrame: Int?"))
         #expect(canvasSource.contains("let resolvedCurrentFrame = currentFrameForRendering(totalFrames: totalFrames)"))

@@ -217,7 +217,7 @@ struct SubtitleSegmentsPanelView: View {
             zoomState: context.zoomState.wrappedValue,
             viewportState: context.viewportState,
             followsPlaybackCentered: context.followsPlaybackCentered,
-            isPlaying: context.isPlaying,
+            isPlaying: context.playbackClockIsPlaying,
             nleTimelineClips: context.nleTimelineClips,
             selectedNLEClipID: context.selectedNLEClipID,
             showsPlayheadIndicator: true,

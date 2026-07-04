@@ -390,6 +390,45 @@ struct ContentViewModelTests {
         #expect(reviewFields.last?["visible_generated_row_count"] == .int(1))
     }
 
+    @Test func playbackStartReplaysLatestWhisperProgressiveSnapshotWithRecognizingRowsVisible() async {
+        var replayFields: [[String: AutomationLogValue]] = []
+        var reviewFields: [[String: AutomationLogValue]] = []
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            if event == "whisper_progressive_snapshot_replayed_for_playback_start" {
+                replayFields.append(fields)
+            }
+            if event == "whisper_progressive_review_snapshot" {
+                reviewFields.append(fields)
+            }
+        })
+        let rowID = UUID()
+        model.whisperRecognitionMenuState = WhisperRecognitionMenuState(phase: .recognizing)
+
+        model.applyWhisperProgressiveSnapshot(makeWhisperProgressiveSnapshotPacket(rows: [
+            WhisperRecognitionDraftRow(
+                id: rowID,
+                start: 0,
+                end: 2,
+                text: "visible as soon as playback starts",
+                state: .recognizing,
+                sourceWindowID: UUID()
+            )
+        ]))
+
+        #expect(model.subtitles.isEmpty)
+        #expect(reviewFields.last?["recognizing_rows_published"] == .bool(false))
+
+        model.setPlaybackActive(true)
+
+        #expect(model.isPlaying)
+        #expect(replayFields.last?["status"] == .string("scheduled"))
+        await waitForViewModelTasks(until: { model.subtitles.map(\.id) == [rowID] })
+        #expect(model.subtitles.map(\.id) == [rowID])
+        #expect(model.subtitles.first?.text == "visible as soon as playback starts")
+        #expect(reviewFields.last?["recognizing_rows_published"] == .bool(true))
+        #expect(reviewFields.last?["live_accuracy_policy"] == .string("playback_visible_recognizing_rows"))
+    }
+
     @Test func whisperProgressiveStartInstallsFullDurationSilencePlaceholder() {
         var placeholderFields: [[String: AutomationLogValue]] = []
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
