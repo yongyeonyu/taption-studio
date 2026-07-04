@@ -1546,6 +1546,103 @@ extension ContentViewModelTests {
         #expect(event?.1["is_player_ready"] == .bool(true))
     }
 
+    @Test func fileMediaOpenRecordsNLESourceAccess() throws {
+        let suiteName = "ContentViewModelNLESourceAccessTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let sourceAccessStore = NLESourceAccessStore(defaults: defaults)
+        let sourceURL = temporaryNLEVideoURL(filename: "source-access-open.mov")
+        try FileManager.default.createDirectory(
+            at: sourceURL.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        try Data("source-access-open".utf8).write(to: sourceURL)
+
+        let model = ContentViewModel(
+            previewMode: false,
+            nleSourceAccessStore: sourceAccessStore
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: sourceURL.lastPathComponent,
+            sourceURL: sourceURL,
+            duration: 1,
+            fps: 30,
+            resolution: CGSize(width: 160, height: 90)
+        )
+
+        let sourceKey = NLESourceAccessStore.sourceKey(for: sourceURL)
+        #expect(sourceAccessStore.entry(forSourceKey: sourceKey)?.path == sourceURL.standardizedFileURL.path)
+        #expect(model.nleClipSourceKeyByID.values.contains(sourceKey))
+        #expect(model.nleResolvedSourceURLByKey[sourceKey]?.standardizedFileURL.path == sourceURL.standardizedFileURL.path)
+    }
+
+    @Test func staleFileBackedNLETimelineUsesStoredSourceAccess() async throws {
+        let suiteName = "ContentViewModelNLESourceAccessTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let sourceAccessStore = NLESourceAccessStore(defaults: defaults)
+        let recorder = AutomationEventRecorder()
+        let firstLiveURL = temporaryNLEVideoURL(filename: "live-first.mov")
+        let secondLiveURL = temporaryNLEVideoURL(filename: "live-second.mov")
+        try await makeTinyNLEVideo(at: firstLiveURL, frameCount: 30)
+        try await makeTinyNLEVideo(at: secondLiveURL, frameCount: 30)
+        let firstStaleURL = firstLiveURL.deletingLastPathComponent().appendingPathComponent("stale-first.mov")
+        let secondStaleURL = secondLiveURL.deletingLastPathComponent().appendingPathComponent("stale-second.mov")
+        let firstSourceKey = NLESourceAccessStore.sourceKey(for: firstStaleURL)
+        let secondSourceKey = NLESourceAccessStore.sourceKey(for: secondStaleURL)
+        _ = sourceAccessStore.recordSource(url: firstLiveURL, sourceKey: firstSourceKey)
+        _ = sourceAccessStore.recordSource(url: secondLiveURL, sourceKey: secondSourceKey)
+
+        let model = ContentViewModel(
+            previewMode: false,
+            nleSourceAccessStore: sourceAccessStore,
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+        model.replaceNLETimeline(
+            with: [
+                makeNLESaveClip(
+                    id: "clip_0_first",
+                    order: 0,
+                    sourcePath: firstStaleURL.path,
+                    startFrame: 0,
+                    endFrame: 30,
+                    sourceStartFrame: 0,
+                    sourceEndFrame: 30,
+                    sourceMediaFrameCount: 30
+                ),
+                makeNLESaveClip(
+                    id: "clip_1_second",
+                    order: 1,
+                    sourcePath: secondStaleURL.path,
+                    startFrame: 30,
+                    endFrame: 60,
+                    sourceStartFrame: 0,
+                    sourceEndFrame: 30,
+                    sourceMediaFrameCount: 30
+                )
+            ],
+            selectedClipID: "clip_0_first",
+            primaryFPS: 30
+        )
+
+        #expect(model.nleRuntimeAssetByClipID["clip_0_first"] != nil)
+        #expect(model.nleRuntimeAssetByClipID["clip_1_second"] != nil)
+        #expect(model.nleResolvedSourceURLByKey[firstSourceKey]?.standardizedFileURL.path == firstLiveURL.standardizedFileURL.path)
+        #expect(model.nleResolvedSourceURLByKey[secondSourceKey]?.standardizedFileURL.path == secondLiveURL.standardizedFileURL.path)
+        #expect(!recorder.events.contains { event, fields in
+            event == "nle_multisource_composition_rebuild_skipped" &&
+                fields["status"] == .string("missing_runtime_asset")
+        })
+        let completed = await waitForAutomationEvent(
+            recorder,
+            named: "nle_multisource_composition_rebuild_completed"
+        )
+        #expect(completed)
+    }
+
     @Test func photoLibraryProjectRuntimeReattachmentDoesNotAppendDuplicateClip() async throws {
         let recorder = AutomationEventRecorder()
         let firstURL = temporaryNLEVideoURL(filename: "photo-first.mov")

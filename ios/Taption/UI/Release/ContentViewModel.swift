@@ -290,6 +290,7 @@ final class ContentViewModel: ObservableObject {
     var nleRuntimeAssetByClipID: [String: AVAsset] = [:]
     var nleClipSourceKeyByID: [String: String] = [:]
     var nleSecurityScopedSourceURLByKey: [String: URL] = [:]
+    var nleResolvedSourceURLByKey: [String: URL] = [:]
     var nleMultisourceCompositionGeneration = 0
     var nleMultisourceCompositionTask: Task<Void, Never>?
     var nlePhotoLibraryRuntimeReattachmentTask: Task<Void, Never>?
@@ -426,6 +427,7 @@ final class ContentViewModel: ObservableObject {
     let recentProjectStore: RecentProjectStore
     let localProjectStore: LocalAISSProjectStore
     let companionFolderAccessStore: CompanionFolderAccessStore
+    let nleSourceAccessStore: NLESourceAccessStore
     let editorInterfaceSettingsStore: EditorInterfaceSettingsStore
     let editorInterfaceUserSettingsStore: EditorInterfaceUserSettingsStore
     let subtitleStyleUserSettingsStore: SubtitleStyleUserSettingsStore
@@ -562,6 +564,7 @@ final class ContentViewModel: ObservableObject {
         recentProjectStore: RecentProjectStore? = nil,
         localProjectStore: LocalAISSProjectStore? = nil,
         companionFolderAccessStore: CompanionFolderAccessStore? = nil,
+        nleSourceAccessStore: NLESourceAccessStore? = nil,
         editorInterfaceSettingsStore: EditorInterfaceSettingsStore? = nil,
         editorInterfaceUserSettingsStore: EditorInterfaceUserSettingsStore? = nil,
         subtitleStyleUserSettingsStore: SubtitleStyleUserSettingsStore? = nil,
@@ -582,6 +585,7 @@ final class ContentViewModel: ObservableObject {
         let resolvedRecentProjectStore = recentProjectStore ?? RecentProjectStore()
         let resolvedLocalProjectStore = localProjectStore ?? LocalAISSProjectStore()
         let resolvedCompanionFolderAccessStore = companionFolderAccessStore ?? CompanionFolderAccessStore()
+        let resolvedNLESourceAccessStore = nleSourceAccessStore ?? NLESourceAccessStore()
         let resolvedEditorInterfaceSettingsStore = editorInterfaceSettingsStore ?? EditorInterfaceSettingsStore()
         let resolvedEditorInterfaceUserSettingsStore = editorInterfaceUserSettingsStore ?? EditorInterfaceUserSettingsStore()
         let resolvedSubtitleStyleUserSettingsStore = subtitleStyleUserSettingsStore ?? SubtitleStyleUserSettingsStore()
@@ -704,6 +708,7 @@ final class ContentViewModel: ObservableObject {
         self.recentProjectStore = resolvedRecentProjectStore
         self.localProjectStore = resolvedLocalProjectStore
         self.companionFolderAccessStore = resolvedCompanionFolderAccessStore
+        self.nleSourceAccessStore = resolvedNLESourceAccessStore
         self.editorInterfaceSettingsStore = resolvedEditorInterfaceSettingsStore
         self.editorInterfaceUserSettingsStore = resolvedEditorInterfaceUserSettingsStore
         self.subtitleStyleUserSettingsStore = resolvedSubtitleStyleUserSettingsStore
@@ -811,6 +816,9 @@ final class ContentViewModel: ObservableObject {
         waveformSpeechRegionSession.deferredStartTask?.cancel()
         waveformSpeechRegionDisplayProgressTask?.cancel()
         launchInterstitialTask?.cancel()
+        nleMultisourceCompositionTask?.cancel()
+        nlePhotoLibraryRuntimeReattachmentTask?.cancel()
+        nleSecurityScopedSourceURLByKey.values.forEach { $0.stopAccessingSecurityScopedResource() }
         if let progressObserver = progressObserver {
             NotificationCenter.default.removeObserver(progressObserver)
         }

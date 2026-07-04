@@ -2525,9 +2525,10 @@
      keep `ph://` per-clip source identity, file-backed restored clips reattach
      `AVURLAsset` runtime assets when the file exists, and missing Photo Library
      clip assets can be rehydrated without appending duplicate clips before the
-     same multi-source composition/registry rebuilds playback. Next route
-     durable per-source external-file bookmark ownership through the same
-     registry so file access cannot diverge from playback truth.
+     same multi-source composition/registry rebuilds playback. File-backed NLE
+     clips now also record local per-source bookmarks through
+     `NLESourceAccessStore`, and restored stale `source_path` entries can resolve
+     back to the live bookmarked file before multi-source composition rebuilds.
      - `2026-07-04 KST`: Added ViewModel proof for Photo Library/file-backed
        runtime reattachment. `photoLibraryNLEMetadataOpenPersistsClipSourceIdentity`
        asserts Photo Library media opens create `ph://` clip source identity;
@@ -2549,12 +2550,26 @@
        -only-testing:TaptionTests/ContentViewModelTests/videoCloseButtonDeletesSelectedClipBeforePlayheadSyncedClip
        -only-testing:TaptionTests/ContentViewModelTests/multiclipVideoCloseButtonFallsBackToPlayheadSyncedClip
        -quiet`.
-     - Next durable-access slice: add a local `NLESourceAccessStore` for
-       per-clip file-source bookmarks keyed by the normalized NLE source key,
-       then route file-backed runtime asset recovery through that store before
-       declaring reopened multi-source projects permission-safe. Keep `.aissproj`
-       schema unchanged for the first simulator slice; the bookmark grant is
-       local app state, while project portability remains based on `source_path`.
+     - `2026-07-04 KST`: Added durable local file-source access for NLE clips
+       without changing the `.aissproj` schema. `NLESourceAccessStore` records
+       file-backed clip grants by normalized source key, resolves bookmarks
+       before falling back to stored paths, ignores `ph://` sources, deduplicates
+       and prunes entries, and exposes access wrappers that can close security
+       scopes. `ContentViewModel` now injects the store, records file-backed NLE
+       media opens, resolves stale file `source_path` values through the store
+       during runtime-asset recovery, uses the resolved URL map for missing-asset
+       checks and composition-builder fallback, and closes NLE leases on
+       `deinit`. Focused proof passed
+       `cd ios && xcodebuild test-without-building -project taption.xcodeproj
+       -scheme Taption -destination 'platform=iOS Simulator,name=iPad Pro
+       11-inch (M5),OS=26.5' -derivedDataPath
+       build/FocusedTestDerivedData-nle-source-access -parallel-testing-enabled
+       NO -only-testing:TaptionTests/NLESourceAccessStoreTests
+       -only-testing:TaptionTests/ContentViewModelTests/fileMediaOpenRecordsNLESourceAccess
+       -only-testing:TaptionTests/ContentViewModelTests/staleFileBackedNLETimelineUsesStoredSourceAccess
+       -only-testing:TaptionTests/ContentViewModelTests/restoredFileBackedNLETimelineReattachesRuntimeAssetsForComposition
+       -only-testing:TaptionTests/ContentViewModelTests/photoLibraryProjectRuntimeReattachmentDoesNotAppendDuplicateClip
+       -quiet`.
   2. Add selected-clip cut/slice, lengthen, shorten, join/merge, overwrite
      popup, and disabled-arrow states using the same UX contract as subtitle
      segment editing. The selected-clip slice route, disabled-state

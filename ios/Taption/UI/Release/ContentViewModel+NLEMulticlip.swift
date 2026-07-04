@@ -856,12 +856,40 @@ extension ContentViewModel {
     }
 
     private func fileBackedRuntimeAsset(for clip: AISSProjectMappedClip) -> AVAsset? {
-        guard let sourceURL = clip.sourceURL,
-              sourceURL.isFileURL,
-              FileManager.default.fileExists(atPath: sourceURL.path) else {
+        guard let sourceURL = resolvedFileBackedRuntimeURL(for: clip) else {
             return nil
         }
         return AVURLAsset(url: sourceURL)
+    }
+
+    private func resolvedFileBackedRuntimeURL(for clip: AISSProjectMappedClip) -> URL? {
+        guard let sourceURL = clip.sourceURL,
+              sourceURL.isFileURL else {
+            return nil
+        }
+        let sourceKey = Self.nleRuntimeSourceKey(for: sourceURL)
+        if let resolvedURL = nleResolvedSourceURLByKey[sourceKey],
+           FileManager.default.fileExists(atPath: resolvedURL.path) {
+            return resolvedURL
+        }
+        if let resolvedAccess = nleSourceAccessStore.resolvedAccess(
+            sourceKey: sourceKey,
+            fallbackURL: sourceURL
+        ) {
+            nleResolvedSourceURLByKey[sourceKey] = resolvedAccess.url
+            if resolvedAccess.didAccessSecurityScope {
+                nleSecurityScopedSourceURLByKey[sourceKey] = resolvedAccess.url
+            }
+            if FileManager.default.fileExists(atPath: resolvedAccess.url.path) {
+                return resolvedAccess.url
+            }
+        }
+        let fallbackURL = sourceURL.standardizedFileURL
+        guard FileManager.default.fileExists(atPath: fallbackURL.path) else {
+            return nil
+        }
+        nleResolvedSourceURLByKey[sourceKey] = fallbackURL
+        return fallbackURL
     }
 
     private func isSameRuntimeMedia(
@@ -869,7 +897,7 @@ extension ContentViewModel {
         _ rhs: AISSProjectMappedClip
     ) -> Bool {
         if let lhsURL = lhs.sourceURL, let rhsURL = rhs.sourceURL {
-            return Self.securityScopeKey(for: lhsURL) == Self.securityScopeKey(for: rhsURL)
+            return Self.nleRuntimeSourceKey(for: lhsURL) == Self.nleRuntimeSourceKey(for: rhsURL)
         }
         return lhs.sourceURL == nil &&
             rhs.sourceURL == nil &&
@@ -877,11 +905,38 @@ extension ContentViewModel {
             lhs.displayName == rhs.displayName
     }
 
+    private static func nleRuntimeSourceKey(for url: URL) -> String {
+        if url.isFileURL {
+            return NLESourceAccessStore.sourceKey(for: url)
+        }
+        return url.absoluteString
+            .precomposedStringWithCanonicalMapping
+            .lowercased()
+    }
+
     private func registerNLERuntimeSourceLease(sourceURL: URL?, for clipID: String) {
         guard let sourceURL else { return }
-        let sourceKey = Self.securityScopeKey(for: sourceURL)
+        let sourceKey = Self.nleRuntimeSourceKey(for: sourceURL)
         nleClipSourceKeyByID[clipID] = sourceKey
         guard sourceURL.isFileURL else { return }
+        if FileManager.default.fileExists(atPath: sourceURL.path) {
+            _ = nleSourceAccessStore.recordSource(url: sourceURL, sourceKey: sourceKey)
+        }
+        if let activeURL = nleSecurityScopedSourceURLByKey[sourceKey] {
+            nleResolvedSourceURLByKey[sourceKey] = activeURL
+            return
+        }
+        if let resolvedAccess = nleSourceAccessStore.resolvedAccess(
+            sourceKey: sourceKey,
+            fallbackURL: sourceURL
+        ) {
+            nleResolvedSourceURLByKey[sourceKey] = resolvedAccess.url
+            if resolvedAccess.didAccessSecurityScope {
+                nleSecurityScopedSourceURLByKey[sourceKey] = resolvedAccess.url
+            }
+            return
+        }
+        nleResolvedSourceURLByKey[sourceKey] = sourceURL.standardizedFileURL
         guard nleSecurityScopedSourceURLByKey[sourceKey] == nil else { return }
         if sourceURL.startAccessingSecurityScopedResource() {
             nleSecurityScopedSourceURLByKey[sourceKey] = sourceURL
@@ -896,6 +951,7 @@ extension ContentViewModel {
             sourceURL.stopAccessingSecurityScopedResource()
             nleSecurityScopedSourceURLByKey[sourceKey] = nil
         }
+        nleResolvedSourceURLByKey = nleResolvedSourceURLByKey.filter { activeSourceKeys.contains($0.key) }
     }
 
     private func clearNLERuntimeMediaRegistry() {
@@ -905,6 +961,7 @@ extension ContentViewModel {
         nleClipSourceKeyByID = [:]
         nleSecurityScopedSourceURLByKey.values.forEach { $0.stopAccessingSecurityScopedResource() }
         nleSecurityScopedSourceURLByKey = [:]
+        nleResolvedSourceURLByKey = [:]
     }
 
     private func scheduleNLEPhotoLibraryRuntimeReattachmentIfNeeded(reason: String) {
@@ -992,11 +1049,10 @@ extension ContentViewModel {
             if nleRuntimeAssetByClipID[clip.id] != nil {
                 return nil
             }
-            guard let sourceURL = clip.sourceURL,
-                  FileManager.default.fileExists(atPath: sourceURL.path) else {
-                return clip.id
+            if resolvedFileBackedRuntimeURL(for: clip) != nil {
+                return nil
             }
-            return nil
+            return clip.id
         }
         guard missingClipIDs.isEmpty else {
             logAutomation(
@@ -1015,6 +1071,12 @@ extension ContentViewModel {
         let generation = nleMultisourceCompositionGeneration
         let timelineFPS = nleTimelinePrimaryFPS
         let runtimeAssets = nleRuntimeAssetByClipID
+        let runtimeSourceURLs = Dictionary(
+            uniqueKeysWithValues: clips.compactMap { clip -> (String, URL)? in
+                guard let sourceURL = resolvedFileBackedRuntimeURL(for: clip) else { return nil }
+                return (clip.id, sourceURL)
+            }
+        )
         let startedAt = ProcessInfo.processInfo.systemUptime
         let targetFrame = focusFrame ?? videoState.currentFrame
         nleMultisourceCompositionTask?.cancel()
@@ -1039,7 +1101,7 @@ extension ContentViewModel {
                         guard let sourceURL = clip.sourceURL else {
                             throw NLEMultisourceRuntimeAssetError.missingRuntimeAsset(clip.id)
                         }
-                        return AVURLAsset(url: sourceURL)
+                        return AVURLAsset(url: runtimeSourceURLs[clip.id] ?? sourceURL)
                     },
                     timelineFPS: timelineFPS
                 )
