@@ -7,6 +7,9 @@
 - `optimize.md`: archived NLE migration plan and proof context.
 - `NLE_GOAL_PROTOCOL.md`: complete NLE transition goal protocol.
 - `NLE_EXECUTION_PROTOCOL.md`: long-running NLE execution protocol.
+- `NLE_PROJECT_COMPATIBILITY_GATE_DESIGN_20260704.md`: external NLE
+  interchange research, Taption native package draft, and import/export gate
+  design for the current multiclip compatibility item.
 - `NLE_C*.md`: only audit/evidence-required checkpoint subset plus current
   latest head. Older checkpoint ledgers are archived under
   `../archive_legacy/nle_checkpoints_20260628/`.

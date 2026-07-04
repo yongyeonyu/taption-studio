@@ -23,6 +23,16 @@
   action items. Connected-device touch proof gaps called out inside the archived
   notes remain non-live evidence boundaries unless copied back as a current
   action.
+- `2026-07-04 KST`: external NLE compatibility research and gate design are now
+  documented in
+  `docs/nle_engine/NLE_PROJECT_COMPATIBILITY_GATE_DESIGN_20260704.md`. The
+  design keeps Final Cut Pro on the documented FCPXML/FCPXML bundle path, keeps
+  LumaFusion `.lfpackage` and VLLO project compatibility blocked until
+  documentation/permission/sample evidence exists, drafts the Taption native
+  project package structure, and defines import/export gate fields for media
+  relinking, clip order, clip boundaries, timebase, caption text/timing, and
+  round-trip loss reporting. Implementation and connected-device touch proof
+  remain live in `ACTION_ITEMS.md`.
 - `2026-07-03`: first pure model graph slice landed in
   `NLEProjectGraphSnapshot`. It builds deterministic project/media/clip/caption
   track/caption segment/cut nodes and graph edges from `AISSProjectMappedFields`
