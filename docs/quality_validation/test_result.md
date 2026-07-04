@@ -85,6 +85,28 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     -derivedDataPath build/NLEGraphSnapshotDerivedData
     -parallel-testing-enabled NO
     -only-testing:TaptionTests/NLEProjectGraphSnapshotTests -quiet`.
+- latest connected-iPad Large Recognition/NLE overlap proof:
+  - `ios/Reports/WhisperProgressiveProof/recognition-nle-overlap-throttle-batch-large-300s-20260704T030205Z/`
+    passed the current runtime batch-window behavior gate on the connected iPad.
+    The strict run itself completed; the accepted reanalysis is
+    `whisper-progressive-proof-analysis-throttle-batch-gate.json`.
+  - Analyzer reports `failures=[]`, `runtime_batch_window_count=1`,
+    `resource_governor_throttle_policy_during_recognition=memory_pressure_throttle`,
+    `resource_governor_worker_count_during_recognition=1`,
+    `model_install_checksum_source=cached_install_info`,
+    `vad_runtime_status=complete`, `edit_responsiveness_p95_ms=0.8438749937340617`,
+    `seek_responsiveness_p95_ms=1.10166659578681`,
+    `playback_toggle_responsiveness_p95_ms=517.6219582790509`,
+    `playback_toggle_start_command_p95_ms=4.158749943599105`,
+    `playback_frame_progress_wait_p95_ms=511.7282500723377`,
+    `memory_pressure_stage_start/end=warning/warning`,
+    `whisperkit_runtime_cache_release_status=released`,
+    `whisperkit_runtime_cache_release_deleted_model_files=false`,
+    `thermal_state_max=nominal`, `snapshot_count=13`,
+    `progressive_update_count=12`, and `hypothesis_transcript_row_count=65`.
+  - This is the current proof that the Recognition resource governor is applied
+    before draft batch sizing. Older command-split and memory/cache runs remain
+    narrower proof surfaces, not replacements for this rerun.
 - latest post-release touch/L-handle physical XCUITest proof:
   - `ios/Reports/BetaDeviceTest/touch-lhandle-after-passcode-off-20260703T150837Z/`
     ran on the connected iPad after passcode-off/Developer Tools recheck and

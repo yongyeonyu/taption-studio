@@ -1520,6 +1520,26 @@
     Swift resource-governor/runtime-field tests. This is fail-closed proof
     hardening only; it does not replace the next connected-iPad Large Recognition /
     NLE overlap rerun.
+  - `2026-07-04 KST`: connected-iPad Large Recognition/NLE overlap rerun passed
+    the throttled runtime batch-window gate at
+    `ios/Reports/WhisperProgressiveProof/recognition-nle-overlap-throttle-batch-large-300s-20260704T030205Z/`.
+    The intentionally strict first analyzer pass failed only because it also
+    required `edit_active_resource_governor` while the device correctly selected
+    `memory_pressure_throttle`; the batch-window gate reanalysis
+    `whisper-progressive-proof-analysis-throttle-batch-gate.json` passes with
+    `failures=[]`, `runtime_batch_window_count=1`,
+    `resource_governor_throttle_policy_during_recognition=memory_pressure_throttle`,
+    `resource_governor_worker_count_during_recognition=1`, edit p95
+    `0.8439ms`, seek p95 `1.1017ms`, playback start-command p95 `4.1587ms`,
+    frame-progress wait p95 `511.7283ms`, memory pressure start/end
+    `warning/warning`, `vad_runtime_status=complete`,
+    `model_install_checksum_source=cached_install_info`,
+    `playback_toggle_responsiveness_p95_ms=517.6220`,
+    `whisperkit_runtime_cache_release_status=released`,
+    `whisperkit_runtime_cache_release_deleted_model_files=false`, thermal max
+    `nominal`, `snapshot_count=13`, `progressive_update_count=12`, and
+    `hypothesis_transcript_row_count=65`. This is the current physical-device
+    proof that the resource governor is applied before draft batch sizing.
 - Owner files:
   - `ios/Taption/UI/Release/EditorWidgetLayoutHandleView.swift`
   - `ios/Taption/UI/Release/EditorCanvasView+Widgets.swift`
