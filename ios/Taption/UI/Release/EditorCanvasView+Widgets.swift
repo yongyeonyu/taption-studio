@@ -426,9 +426,15 @@ extension EditorCanvasView {
                 onRequestFrameJump: requestVideoFrameJump,
                 onUpdateVideoCanvasDisplaySettings: onUpdateVideoCanvasDisplaySettings,
                 onRequestVideoInfo: requestVideoInfo,
+                clipDeletionConfirmation: videoPlayerClipDeletionConfirmation,
+                allowsVideoClose: allowsVideoPlayerClose,
                 onCloseVideo: {
                     _ = endSubtitleEditorTextEditingForVideoWidgetTouch()
                     onCloseVideo()
+                },
+                onDeleteNLEClip: {
+                    _ = endSubtitleEditorTextEditingForVideoWidgetTouch()
+                    onDeleteNLEClipFromVideoPlayer()
                 }
             )
             // .clipped() removed: blocks UIKit gesture delivery to volume slider

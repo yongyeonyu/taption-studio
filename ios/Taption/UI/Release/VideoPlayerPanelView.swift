@@ -7,6 +7,30 @@ import os
 
 let videoPlayerPanelLogger = Logger(subsystem: "com.taption.app", category: "VideoPlayerPanel")
 
+nonisolated struct VideoPlayerClipDeletionConfirmation: Equatable, Identifiable {
+    let clipID: String
+    let clipName: String
+    let removedDurationSeconds: TimeInterval
+    let subtitleCleanupCount: Int
+    let speechRangeCleanupCount: Int
+
+    var id: String { clipID }
+
+    var title: String {
+        "Delete \(clipName)?"
+    }
+
+    var message: String {
+        let durationText = Self.durationText(removedDurationSeconds)
+        return "This removes \(durationText), closes the clip gap, deletes \(subtitleCleanupCount) subtitle rows, and updates \(speechRangeCleanupCount) VAD ranges."
+    }
+
+    private static func durationText(_ duration: TimeInterval) -> String {
+        guard duration.isFinite, duration > 0 else { return "this clip" }
+        return String(format: "%.1f sec", duration)
+    }
+}
+
 struct VideoPlayerPanelView: View {
     let player: AVPlayer?
     let videoState: VideoPresentationState
@@ -28,7 +52,10 @@ struct VideoPlayerPanelView: View {
     let onRequestFrameJump: () -> Void
     let onUpdateVideoCanvasDisplaySettings: (VideoCanvasDisplaySettings) -> Void
     let onRequestVideoInfo: () -> Void
+    let clipDeletionConfirmation: VideoPlayerClipDeletionConfirmation?
+    let allowsVideoClose: Bool
     let onCloseVideo: () -> Void
+    let onDeleteNLEClip: () -> Void
     @State private var transientCenterOverlaySymbolName: String?
     @State private var transientCenterOverlayVisible = false
     @State private var transientCenterOverlayScale: CGFloat = 0.82
@@ -40,6 +67,7 @@ struct VideoPlayerPanelView: View {
     @State private var livePlaybackPosition: (currentTime: TimeInterval, currentFrame: Int)?
     @State private var isPhoneSourceStatusVisible = true
     @State private var sourceStatusVisibilitySequence = 0
+    @State private var pendingClipDeletionConfirmation: VideoPlayerClipDeletionConfirmation?
     private let volumeSliderInteractionWidth: CGFloat = 132
 
     var body: some View {
@@ -187,20 +215,6 @@ struct VideoPlayerPanelView: View {
                         }
                     }
                 }
-                .overlay(alignment: .bottomTrailing) {
-                    if isVideoLoaded {
-                        Button(action: onCloseVideo) {
-                            EditorCloseIndicatorView(palette: chromeStyle)
-                        }
-                        .buttonStyle(.plain)
-                        .contentShape(Circle())
-                        .padding(.trailing, compact ? 8 : 10)
-                        .padding(.bottom, compact ? 8 : 10)
-                        .zIndex(60)
-                        .accessibilityLabel(AppUIStrings.closeVideoButtonTitle)
-                        .accessibilityIdentifier("button.video.close")
-                    }
-                }
                 .overlay(alignment: .topLeading) {
                     if isVideoLoaded {
                         VideoCanvasControlsMenuView(
@@ -277,15 +291,30 @@ struct VideoPlayerPanelView: View {
                            VideoSourceStatusVisibilityPolicy.shouldRender(
                                isPhone: isPhone,
                                isPhoneStatusVisible: isPhoneSourceStatusVisible
-                           ) {
-                            VideoSourceStatusView(
-                                videoState: videoState,
-                                isVideoLoaded: isVideoLoaded,
-                                availableWidth: Self.sourceStatusWidth(containerWidth: proxy.size.width, compact: compact),
-                                compact: compact,
-                                onRequestVideoInfo: onRequestVideoInfo
-                            )
-                            .frame(width: Self.sourceStatusWidth(containerWidth: proxy.size.width, compact: compact), alignment: .trailing)
+                            ) {
+                            HStack(alignment: .top, spacing: compact ? 6 : 8) {
+                                let closeActionSpacing: CGFloat = compact ? 6 : 8
+                                let closeActionWidth = showsTopRightCloseAction
+                                    ? EditorCloseIndicatorVisualContract.hitTargetSize + closeActionSpacing
+                                    : 0
+                                let statusWidth = max(
+                                    120,
+                                    Self.sourceStatusWidth(containerWidth: proxy.size.width, compact: compact) - closeActionWidth
+                                )
+                                VideoSourceStatusView(
+                                    videoState: videoState,
+                                    isVideoLoaded: isVideoLoaded,
+                                    availableWidth: statusWidth,
+                                    compact: compact,
+                                    onRequestVideoInfo: onRequestVideoInfo
+                                )
+                                .frame(width: statusWidth, alignment: .trailing)
+
+                                if showsTopRightCloseAction {
+                                    topRightCloseActionButton(palette: chromeStyle)
+                                        .padding(.top, compact ? 0 : 1)
+                                }
+                            }
                         }
                     }
                     .padding(.top, compact ? 8 : 10)
@@ -323,6 +352,53 @@ struct VideoPlayerPanelView: View {
             livePlaybackPosition = nil
             schedulePhoneSourceStatusAutoHideIfNeeded(reason: "source_changed")
         }
+        .alert(
+            pendingClipDeletionConfirmation?.title ?? AppUIStrings.deleteNLEClipButtonTitle,
+            isPresented: Binding(
+                get: { pendingClipDeletionConfirmation != nil },
+                set: { isPresented in
+                    if !isPresented {
+                        pendingClipDeletionConfirmation = nil
+                    }
+                }
+            ),
+            presenting: pendingClipDeletionConfirmation
+        ) { _ in
+            Button(AppUIStrings.deleteNLEClipConfirmButtonTitle, role: .destructive) {
+                pendingClipDeletionConfirmation = nil
+                onDeleteNLEClip()
+            }
+            Button(AppUIStrings.deleteNLEClipCancelButtonTitle, role: .cancel) {
+                pendingClipDeletionConfirmation = nil
+            }
+        } message: { confirmation in
+            Text(confirmation.message)
+        }
+    }
+
+    private var showsTopRightCloseAction: Bool {
+        clipDeletionConfirmation != nil || allowsVideoClose
+    }
+
+    @ViewBuilder
+    private func topRightCloseActionButton(palette: EditorChromePalette) -> some View {
+        Button {
+            if let clipDeletionConfirmation {
+                pendingClipDeletionConfirmation = clipDeletionConfirmation
+            } else {
+                onCloseVideo()
+            }
+        } label: {
+            EditorCloseIndicatorView(palette: palette)
+        }
+        .buttonStyle(.plain)
+        .contentShape(Circle())
+        .accessibilityLabel(
+            clipDeletionConfirmation == nil
+                ? AppUIStrings.closeVideoButtonTitle
+                : AppUIStrings.deleteNLEClipButtonTitle
+        )
+        .accessibilityIdentifier("button.video.close")
     }
 
     private var playbackPositionState: VideoPresentationState {

@@ -125,7 +125,10 @@ struct EditorCanvasView: View {
     let onMergeNLEClipProposal: (NLEMulticlipTimelinePlanner.ClipMergeProposal) -> Bool
     let onDeleteNLEClipMergeProposal: (NLEMulticlipTimelinePlanner.ClipMergeProposal) -> Bool
     let onOpenVideoInfo: () -> Void
+    let videoPlayerClipDeletionConfirmation: VideoPlayerClipDeletionConfirmation?
+    let allowsVideoPlayerClose: Bool
     let onCloseVideo: () -> Void
+    let onDeleteNLEClipFromVideoPlayer: () -> Void
     let onPausePlaybackForTimelineInteraction: () -> Void
     let onScrubWaveformToFrame: (Int, Bool, Bool) -> Void
     let onScrubTimelineNavigationToFrame: (Int, Bool, Bool, Bool, Bool) -> Void

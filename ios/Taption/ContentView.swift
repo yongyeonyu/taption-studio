@@ -559,7 +559,10 @@ struct ContentView: View {
                 model.deleteNLEClipMergeProposal(proposal)
             },
             onOpenVideoInfo: { model.openVideoInfo() },
-            onCloseVideo: { model.closeVideoOrDeleteFocusedNLEClip() },
+            videoPlayerClipDeletionConfirmation: model.currentNLEClipDeletionConfirmation(),
+            allowsVideoPlayerClose: model.nleTimelineClips.count <= 1,
+            onCloseVideo: { model.closeCurrentVideo() },
+            onDeleteNLEClipFromVideoPlayer: { model.deleteFocusedNLEClipFromVideoPlayer() },
             onPausePlaybackForTimelineInteraction: { model.pausePlaybackForTimelineInteraction() },
             onScrubWaveformToFrame: { frame, finished, timelineIsExpanded in
                 model.scrubWaveform(toFrame: frame, finished: finished, timelineIsExpanded: timelineIsExpanded)

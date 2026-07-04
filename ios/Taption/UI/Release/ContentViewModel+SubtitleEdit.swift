@@ -188,9 +188,16 @@ extension ContentViewModel {
         refreshSubtitleUnsavedChanges()
     }
 
-    func registerNLETimelineEdit(before: NLETimelineEditSnapshot) {
+    func registerNLETimelineEdit(
+        before: NLETimelineEditSnapshot,
+        beforeSubtitles: [SubtitleSegment]? = nil
+    ) {
+        let subtitleSnapshotBefore = beforeSubtitles ?? subtitles
+        if let beforeSubtitles, beforeSubtitles != subtitles {
+            syncWhisperProgressiveProtectedRanges(afterUserEditFrom: beforeSubtitles)
+        }
         subtitleEditHistory.registerChange(
-            before: subtitles,
+            before: subtitleSnapshotBefore,
             after: subtitles,
             beforeNLE: before,
             afterNLE: currentNLETimelineEditSnapshot()
@@ -198,6 +205,7 @@ extension ContentViewModel {
         canUndoSubtitleEdit = subtitleEditHistory.canUndo
         canRedoSubtitleEdit = subtitleEditHistory.canRedo
         subtitleEditHistoryFocusTarget = nil
+        refreshSubtitleUnsavedChanges()
     }
 
     func resetSubtitleSaveBaseline() {

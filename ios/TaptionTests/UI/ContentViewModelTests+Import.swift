@@ -1036,6 +1036,89 @@ extension ContentViewModelTests {
         })
     }
 
+    @Test func videoPlayerClipDeleteCleansSubtitlesSpeechRangesAndUndoSnapshot() throws {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "First.mov",
+            duration: 3,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Second.mov",
+            duration: 2,
+            fps: 30,
+            resolution: CGSize(width: 1280, height: 720)
+        )
+        let firstSubtitleID = UUID()
+        let shiftedSubtitleID = UUID()
+        model.subtitles = [
+            SubtitleSegment(id: firstSubtitleID, index: 1, start: 0.2, end: 0.8, text: "first one"),
+            SubtitleSegment(index: 2, start: 2.4, end: 2.9, text: "first two"),
+            SubtitleSegment(id: shiftedSubtitleID, index: 3, start: 3.2, end: 3.8, text: "second one"),
+            SubtitleSegment(index: 4, start: 4.1, end: 4.8, text: "second two")
+        ]
+        model.selectedSubtitleID = firstSubtitleID
+        model.waveformSpeechRanges = [
+            WaveformSpeechRange(start: 0.3, end: 1.0),
+            WaveformSpeechRange(start: 2.9, end: 3.1),
+            WaveformSpeechRange(start: 3.3, end: 3.7),
+            WaveformSpeechRange(start: 4.0, end: 4.4)
+        ]
+
+        model.selectedNLEClipID = "clip_0_first"
+        let confirmation = try #require(model.currentNLEClipDeletionConfirmation())
+        #expect(confirmation.clipName == "First.mov")
+        #expect(confirmation.subtitleCleanupCount == 2)
+        #expect(confirmation.speechRangeCleanupCount == 2)
+
+        #expect(model.deleteFocusedNLEClipFromVideoPlayer())
+
+        #expect(model.nleTimelineClips.map(\.id) == ["clip_1_second"])
+        #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0])
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [60])
+        #expect(model.selectedNLEClipID == "clip_1_second")
+        #expect(model.selectedSubtitleID == nil)
+        #expect(model.subtitles.map(\.text) == ["second one", "second two"])
+        #expect(model.subtitles.map(\.index) == [1, 2])
+        #expect(model.subtitles.first?.id == shiftedSubtitleID)
+        #expect(abs(model.subtitles[0].start - 0.2) < 0.0001)
+        #expect(abs(model.subtitles[0].end - 0.8) < 0.0001)
+        #expect(abs(model.subtitles[1].start - 1.1) < 0.0001)
+        #expect(abs(model.subtitles[1].end - 1.8) < 0.0001)
+        #expect(model.waveformSpeechRanges.count == 2)
+        #expect(abs(model.waveformSpeechRanges[0].start - 0.3) < 0.0001)
+        #expect(abs(model.waveformSpeechRanges[0].end - 0.7) < 0.0001)
+        #expect(abs(model.waveformSpeechRanges[1].start - 1.0) < 0.0001)
+        #expect(abs(model.waveformSpeechRanges[1].end - 1.4) < 0.0001)
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_clip_deleted"
+                && fields["source"] == .string("video_player_clip_delete_button")
+                && fields["deleted_clip_id"] == .string("clip_0_first")
+                && fields["deleted_subtitle_count"] == .int(2)
+                && fields["shifted_subtitle_count"] == .int(2)
+                && fields["deleted_speech_range_count"] == .int(2)
+                && fields["shifted_speech_range_count"] == .int(2)
+                && fields["removed_duration_ms"] == .int(3000)
+                && hasNonnegativeOperationElapsed(fields)
+        })
+
+        #expect(model.undoSubtitleEdit())
+        #expect(model.nleTimelineClips.map(\.id) == ["clip_0_first", "clip_1_second"])
+        #expect(model.waveformSpeechRanges == [
+            WaveformSpeechRange(start: 0.3, end: 1.0),
+            WaveformSpeechRange(start: 2.9, end: 3.1),
+            WaveformSpeechRange(start: 3.3, end: 3.7),
+            WaveformSpeechRange(start: 4.0, end: 4.4)
+        ])
+        #expect(model.subtitles.map(\.text) == ["first one", "first two", "second one", "second two"])
+    }
+
     @Test func nleMultisourceWaveformReloadUsesCombinedWaveformSpeechLoader() async throws {
         let recorder = AutomationEventRecorder()
         var capturedRequest: WaveformSpeechRegionCombinedAssetLoadRequest?
