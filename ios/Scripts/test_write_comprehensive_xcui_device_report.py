@@ -91,6 +91,8 @@ class ComprehensiveXCUIDeviceReportTests(unittest.TestCase):
                     "analysis": {
                         "touch_latency_record_count": 1,
                         "touch_drag_summary_record_count": 1,
+                        "touch_move_to_visual_p95_ms": 7.25,
+                        "touch_visual_callback_gap_max_ms": 13.5,
                         "xcui_edit_l_handle_drag_count": 1,
                         "xcui_edit_l_handle_ready_size_ok_count": 1,
                         "xcui_touch_keyboard_text_changed_count": 1,
@@ -134,6 +136,7 @@ class ComprehensiveXCUIDeviceReportTests(unittest.TestCase):
                         "xcui_multitouch_pinch_mode_count": 1,
                         "xcui_multitouch_pinch_drag_summary_count": 1,
                         "xcui_multitouch_pinch_model_commit_count": 1,
+                        "touch_visual_callback_gap_max_ms": 21.0,
                     },
                 },
             },
@@ -146,6 +149,35 @@ class ComprehensiveXCUIDeviceReportTests(unittest.TestCase):
         self.assertEqual(rows_by_feature["two-finger slice replay"]["status"], "passed")
         self.assertIn("internal replay", rows_by_feature["two-finger slice replay"]["evidence"])
         self.assertEqual(rows_by_feature["touch windows playback split"]["status"], "passed")
+        self.assertEqual(
+            rows_by_feature["drag"]["metrics"],
+            {
+                "touch_drag_summary_record_count": 1,
+                "touch_move_to_visual_p95_ms": 7.25,
+                "touch_visual_callback_gap_max_ms": 21.0,
+            },
+        )
+
+    def test_markdown_report_surfaces_drag_metrics(self) -> None:
+        report = REPORT_MODULE.markdown_report(
+            "fixture-run",
+            {},
+            [
+                {
+                    "feature": "drag",
+                    "status": "passed",
+                    "evidence": "trackpad drag summary",
+                    "metrics": {
+                        "touch_move_to_visual_p95_ms": 7.25,
+                        "touch_visual_callback_gap_max_ms": 13.5,
+                    },
+                }
+            ],
+        )
+
+        self.assertIn("| Feature | Status | Evidence | Metrics |", report)
+        self.assertIn("`touch_move_to_visual_p95_ms`=7.25", report)
+        self.assertIn("`touch_visual_callback_gap_max_ms`=13.5", report)
 
     def test_feature_matrix_keeps_physical_slice_manual_when_replay_passes(self) -> None:
         rows = REPORT_MODULE.feature_matrix(

@@ -121,6 +121,20 @@ def suite_status_label(status: str) -> str:
     return "FAIL"
 
 
+def compact_metrics(analysis: dict[str, Any], names: list[str]) -> dict[str, Any]:
+    return {
+        name: analysis.get(name)
+        for name in names
+        if analysis.get(name) is not None
+    }
+
+
+def markdown_metrics(metrics: dict[str, Any] | None) -> str:
+    if not metrics:
+        return "-"
+    return ", ".join(f"`{key}`={value}" for key, value in sorted(metrics.items()))
+
+
 def feature_matrix(subruns: dict[str, dict[str, Any]], include_beta: bool) -> list[dict[str, Any]]:
     touch = subruns["touch_keyboard_lhandle"]
     touch_analysis = touch["analysis"]
@@ -137,6 +151,18 @@ def feature_matrix(subruns: dict[str, dict[str, Any]], include_beta: bool) -> li
             + int(multi_analysis.get(field, 0) or 0)
             + int(slice_replay_analysis.get(field, 0) or 0)
         )
+
+    def any_analysis_max(field: str) -> float | int | None:
+        values = [
+            analysis.get(field)
+            for analysis in (touch_analysis, multi_analysis, slice_replay_analysis)
+        ]
+        numeric_values = [
+            value
+            for value in values
+            if isinstance(value, (int, float)) and not isinstance(value, bool)
+        ]
+        return max(numeric_values) if numeric_values else None
 
     def any_analysis_map(field: str) -> dict[str, Any]:
         merged: dict[str, Any] = {}
@@ -164,6 +190,16 @@ def feature_matrix(subruns: dict[str, dict[str, Any]], include_beta: bool) -> li
     physical_slice_status = status_from_checks(physical_slice_checks)
     if physical_slice_status == "failed" and all(replay_slice_checks):
         physical_slice_status = "manual_required"
+    drag_metrics = compact_metrics(
+        touch_analysis,
+        [
+            "touch_drag_summary_record_count",
+            "touch_move_to_visual_p95_ms",
+        ],
+    )
+    visual_callback_gap_max = any_analysis_max("touch_visual_callback_gap_max_ms")
+    if visual_callback_gap_max is not None:
+        drag_metrics["touch_visual_callback_gap_max_ms"] = visual_callback_gap_max
 
     rows = [
         {
@@ -182,6 +218,7 @@ def feature_matrix(subruns: dict[str, dict[str, Any]], include_beta: bool) -> li
                 touch_analysis.get("xcui_edit_l_handle_drag_count", 0) > 0,
             ]),
             "evidence": "trackpad drag summary plus edit L-handle drag logs",
+            "metrics": drag_metrics,
         },
         {
             "feature": "multi-touch",
@@ -300,11 +337,14 @@ def markdown_report(run_id: str, subruns: dict[str, dict[str, Any]], rows: list[
         "",
         "## Feature Matrix",
         "",
-        "| Feature | Status | Evidence |",
-        "| --- | --- | --- |",
+        "| Feature | Status | Evidence | Metrics |",
+        "| --- | --- | --- | --- |",
     ]
     for row in rows:
-        lines.append(f"| {row['feature']} | {row['status']} | {row['evidence']} |")
+        lines.append(
+            f"| {row['feature']} | {row['status']} | {row['evidence']} | "
+            f"{markdown_metrics(row.get('metrics'))} |"
+        )
     lines.extend(["", "## Subruns", ""])
     for name, payload in subruns.items():
         lines.extend(

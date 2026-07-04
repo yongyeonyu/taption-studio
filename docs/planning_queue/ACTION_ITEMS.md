@@ -576,6 +576,15 @@
     proof passed `python3 -m unittest
     ios/Scripts/test_analyze_device_timeline_log.py -k
     touch_drag_summary`.
+  - `2026-07-04 KST`: the comprehensive iPad XCUITest report now surfaces drag
+    metrics in the feature matrix without changing row status or suite exit
+    code. The `drag` row includes compact metrics such as
+    `touch_drag_summary_record_count`, `touch_move_to_visual_p95_ms`, and the
+    maximum `touch_visual_callback_gap_max_ms` observed across touch, multitouch,
+    and slice-replay subruns. This keeps visible drag-cadence triage close to
+    the proof report while preserving the physical two-finger slice
+    `manual_required` boundary. Focused proof passed `python3 -m unittest
+    ios/Scripts/test_write_comprehensive_xcui_device_report.py`.
   - `2026-07-04 KST`: comprehensive XCUITest optional `beta_basic_features`
     runner drift is fixed. `run_comprehensive_xcui_device_validation.sh` no
     longer overrides the `basic_features` analyzer defaults with removed
