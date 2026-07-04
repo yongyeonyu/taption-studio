@@ -112,6 +112,34 @@ nonisolated struct WhisperRecognitionAudioExtractionRequest: Equatable, Sendable
     }
 }
 
+nonisolated struct WhisperRecognitionAudioAssetExtractionRequest: @unchecked Sendable {
+    let sourceAsset: AVAsset
+    let sourceMediaURL: URL
+    let outputDirectory: URL
+    let maximumDuration: TimeInterval?
+    let startTime: TimeInterval
+    let preprocessingMode: WhisperAudioPreprocessingMode
+    let preprocessingSettings: WhisperAudioPreprocessingSettings
+
+    init(
+        sourceAsset: AVAsset,
+        sourceMediaURL: URL,
+        outputDirectory: URL,
+        maximumDuration: TimeInterval?,
+        startTime: TimeInterval = 0,
+        preprocessingMode: WhisperAudioPreprocessingMode = .denoisePlusClearVoice,
+        preprocessingSettings: WhisperAudioPreprocessingSettings = .conservative
+    ) {
+        self.sourceAsset = sourceAsset
+        self.sourceMediaURL = sourceMediaURL
+        self.outputDirectory = outputDirectory
+        self.maximumDuration = maximumDuration
+        self.startTime = max(0, startTime)
+        self.preprocessingMode = preprocessingMode
+        self.preprocessingSettings = preprocessingSettings
+    }
+}
+
 nonisolated struct WhisperRecognitionAudioExtractionResult: Equatable, Sendable {
     let sourceMediaURL: URL
     let rawAudioURL: URL
@@ -137,32 +165,65 @@ actor WhisperRecognitionMediaAudioExtractor {
     func extractAudio(
         request: WhisperRecognitionAudioExtractionRequest
     ) async throws -> WhisperRecognitionAudioExtractionResult {
+        try await extractAudio(
+            asset: AVURLAsset(url: request.sourceMediaURL),
+            sourceMediaURL: request.sourceMediaURL,
+            outputDirectory: request.outputDirectory,
+            maximumDuration: request.maximumDuration,
+            startTime: request.startTime,
+            preprocessingMode: request.preprocessingMode,
+            preprocessingSettings: request.preprocessingSettings
+        )
+    }
+
+    func extractAudio(
+        request: WhisperRecognitionAudioAssetExtractionRequest
+    ) async throws -> WhisperRecognitionAudioExtractionResult {
+        try await extractAudio(
+            asset: request.sourceAsset,
+            sourceMediaURL: request.sourceMediaURL,
+            outputDirectory: request.outputDirectory,
+            maximumDuration: request.maximumDuration,
+            startTime: request.startTime,
+            preprocessingMode: request.preprocessingMode,
+            preprocessingSettings: request.preprocessingSettings
+        )
+    }
+
+    private func extractAudio(
+        asset: AVAsset,
+        sourceMediaURL: URL,
+        outputDirectory: URL,
+        maximumDuration: TimeInterval?,
+        startTime: TimeInterval,
+        preprocessingMode: WhisperAudioPreprocessingMode,
+        preprocessingSettings: WhisperAudioPreprocessingSettings
+    ) async throws -> WhisperRecognitionAudioExtractionResult {
         try FileManager.default.createDirectory(
-            at: request.outputDirectory,
+            at: outputDirectory,
             withIntermediateDirectories: true
         )
-        let outputURL = request.outputDirectory.appendingPathComponent(
+        let outputURL = outputDirectory.appendingPathComponent(
             "WhisperRecognition-\(UUID().uuidString).caf"
         )
         if FileManager.default.fileExists(atPath: outputURL.path) {
             try FileManager.default.removeItem(at: outputURL)
         }
 
-        let asset = AVURLAsset(url: request.sourceMediaURL)
         let audioTracks = try await asset.loadTracks(withMediaType: .audio)
         guard let audioTrack = audioTracks.first else {
             throw WhisperRecognitionAudioExtractionError.noAudioTrack
         }
         let reader = try AVAssetReader(asset: asset)
-        if let maximumDuration = request.maximumDuration {
+        if let maximumDuration {
             reader.timeRange = CMTimeRange(
-                start: CMTime(seconds: request.startTime, preferredTimescale: 600),
+                start: CMTime(seconds: startTime, preferredTimescale: 600),
                 duration: CMTime(seconds: maximumDuration, preferredTimescale: 600)
             )
-        } else if request.startTime > 0 {
+        } else if startTime > 0 {
             let duration = try await asset.load(.duration)
             reader.timeRange = CMTimeRange(
-                start: CMTime(seconds: request.startTime, preferredTimescale: 600),
+                start: CMTime(seconds: startTime, preferredTimescale: 600),
                 end: duration
             )
         }
@@ -227,21 +288,21 @@ actor WhisperRecognitionMediaAudioExtractor {
             throw WhisperRecognitionAudioExtractionError.exportFailed
         }
         let plan = WhisperAudioPreprocessor.plan(
-            mode: request.preprocessingMode,
-            settings: request.preprocessingSettings
+            mode: preprocessingMode,
+            settings: preprocessingSettings
         )
         let preprocessedAudio = try preprocessedAudio(
             rawAudioURL: outputURL,
-            outputDirectory: request.outputDirectory,
+            outputDirectory: outputDirectory,
             plan: plan
         )
 
         return WhisperRecognitionAudioExtractionResult(
-            sourceMediaURL: request.sourceMediaURL,
+            sourceMediaURL: sourceMediaURL,
             rawAudioURL: outputURL,
             audioURL: preprocessedAudio.audioURL,
-            sourceStartTime: request.startTime,
-            requestedDuration: request.maximumDuration,
+            sourceStartTime: startTime,
+            requestedDuration: maximumDuration,
             outputFileType: "caf",
             outputSampleRate: 16_000,
             channelCount: 1,

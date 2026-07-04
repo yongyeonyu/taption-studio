@@ -1825,6 +1825,7 @@ struct ContentViewModelTests {
         #expect(startedFields.last?["progress_visible"] == .bool(true))
         #expect(startedFields.last?["duration_sec"] == .double(420))
         #expect(startedFields.last?["duration_policy"] == .string("full_video"))
+        #expect(startedFields.last?["recognition_media_source"] == .string("file_url"))
         #expect(startedFields.last?["recognition_runtime_mode"] == .string("single_whisperkit_progressive"))
         #expect(startedFields.last?["whisper_compute_mel"] == .string("cpu_and_gpu"))
         #expect(startedFields.last?["whisper_compute_audio_encoder"] == .string("cpu_and_neural_engine"))
@@ -1838,6 +1839,71 @@ struct ContentViewModelTests {
         #expect(startedFields.last?["battery_level"] != nil)
         #expect(startedFields.last?["battery_level_status"] != nil)
         #expect(startedFields.last?["battery_state"] != nil)
+    }
+
+    @Test func nleMultisourceAutoCaptionStartUsesPlayerCompositionWhenSelectedVideoURLNil() {
+        var startedFields: [[String: AutomationLogValue]] = []
+        var rejectedFields: [[String: AutomationLogValue]] = []
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            if event == "whisper_menu_recognition_started" {
+                startedFields.append(fields)
+            }
+            if event == "whisper_menu_action_rejected" {
+                rejectedFields.append(fields)
+            }
+        })
+        let composition = AVMutableComposition()
+        model.player = AVPlayer(playerItem: AVPlayerItem(asset: composition))
+        model.loadedMediaRuntimeOverrides = ContentViewModel.LoadedMediaRuntimeOverrides(
+            exportSource: nil,
+            waveformSourceID: "nle_multisource_composition",
+            waveformCacheKey: "nle:clip_0_first,clip_1_second"
+        )
+        model.nleTimelinePrimaryFPS = 30
+        model.nleTimelineClips = [
+            makeNLERecognitionClip(
+                id: "clip_0_first",
+                order: 0,
+                sourcePath: "/tmp/First.mov",
+                startFrame: 0,
+                endFrame: 90,
+                sourceStartFrame: 0,
+                sourceEndFrame: 90,
+                sourceMediaFrameCount: 90
+            ),
+            makeNLERecognitionClip(
+                id: "clip_1_second",
+                order: 1,
+                sourcePath: "/tmp/Second.mov",
+                startFrame: 90,
+                endFrame: 150,
+                sourceStartFrame: 0,
+                sourceEndFrame: 48,
+                sourceMediaFrameCount: 48,
+                fps: 24
+            )
+        ]
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 5,
+            currentFrame: 0,
+            totalFrames: 150,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080),
+            sourceName: "2 clips"
+        )
+
+        model.startWhisperRecognition()
+        defer { model.stopWhisperRecognition() }
+
+        #expect(model.selectedVideoURL == nil)
+        #expect(model.whisperRecognitionMenuState.phase == .recognizing)
+        #expect(startedFields.last?["media_filename"] == .string("2 clips"))
+        #expect(startedFields.last?["recognition_media_source"] == .string("nle_player_asset"))
+        #expect(startedFields.last?["video_loaded_before_recognition"] == .bool(true))
+        #expect(!rejectedFields.contains { fields in
+            fields["reason"] == .string("missing_video")
+        })
     }
 
     @Test func whisperMenuStartLogsFixedSTT2CandidateWhenEnabled() {
@@ -2331,6 +2397,43 @@ struct ContentViewModelTests {
         #expect(rejectedFields.last?["manifest_gate_reason"] == .string("medium_manifest_missing"))
         #expect(rejectedFields.last?["manifest_gate_blocks_current_operation"] == .bool(true))
         #expect(model.whisperRecognitionMenuState.detailText == "Medium Multilingual installed model is incomplete · delete it and install again")
+    }
+
+    private func makeNLERecognitionClip(
+        id: String,
+        order: Int,
+        sourcePath: String,
+        startFrame: Int,
+        endFrame: Int,
+        sourceStartFrame: Int,
+        sourceEndFrame: Int,
+        sourceMediaFrameCount: Int,
+        fps: Double = 30
+    ) -> AISSProjectMappedClip {
+        let timelineFPS = 30.0
+        let sourceFrameCount = max(1, sourceEndFrame - sourceStartFrame)
+        return AISSProjectMappedClip(
+            id: id,
+            timelineTrackID: "video_track_0",
+            timelineTrackType: "video",
+            timelineTrackOrder: 0,
+            order: order,
+            kind: .video,
+            sourceURL: URL(fileURLWithPath: sourcePath),
+            displayName: URL(fileURLWithPath: sourcePath).lastPathComponent,
+            timelineStartFrame: startFrame,
+            timelineEndFrame: endFrame,
+            timelineStart: FrameClockSync.time(for: startFrame, fps: timelineFPS),
+            timelineEnd: FrameClockSync.time(for: endFrame, fps: timelineFPS),
+            sourceFrameCount: sourceFrameCount,
+            sourceDuration: FrameClockSync.time(for: sourceFrameCount, fps: fps),
+            sourceStartFrame: sourceStartFrame,
+            sourceEndFrame: sourceEndFrame,
+            sourceMediaFrameCount: sourceMediaFrameCount,
+            sourceMediaDuration: FrameClockSync.time(for: sourceMediaFrameCount, fps: fps),
+            fps: fps,
+            sourceSize: CGSize(width: 1920, height: 1080)
+        )
     }
 
     private func makeWhisperProgressiveSnapshotPacket(

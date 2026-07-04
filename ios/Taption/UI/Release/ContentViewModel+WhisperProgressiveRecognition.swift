@@ -1,5 +1,13 @@
+@preconcurrency import AVFoundation
 import Foundation
 import UIKit
+
+nonisolated private struct WhisperMenuRecognitionMediaSource: @unchecked Sendable {
+    let mediaURL: URL
+    let displayName: String
+    let recognitionMediaSource: String
+    let playerAsset: AVAsset?
+}
 
 nonisolated private struct WhisperProgressiveSnapshotApplyPlan: Sendable {
     let merged: [SubtitleSegment]
@@ -1503,7 +1511,7 @@ extension ContentViewModel {
             rejectWhisperMenuAction("start_recognition", modelID: modelID, reason: "model_gate")
             return
         }
-        guard let mediaURL = selectedVideoURL else {
+        guard let recognitionSource = currentWhisperMenuRecognitionSource() else {
             rejectWhisperMenuAction("start_recognition", modelID: modelID, reason: "missing_video")
             return
         }
@@ -1553,7 +1561,8 @@ extension ContentViewModel {
                     ?? ""
             ),
             "model_cache_restored": .bool(whisperMenuModelURLsByID[modelID] != nil),
-            "media_filename": .string(mediaURL.lastPathComponent),
+            "media_filename": .string(recognitionSource.displayName),
+            "recognition_media_source": .string(recognitionSource.recognitionMediaSource),
             "subtitle_count_before_recognition": .int(subtitles.count),
             "blank_subtitle_state_before_recognition": .bool(subtitles.isEmpty),
             "video_loaded_before_recognition": .bool(isVideoLoaded),
@@ -1615,12 +1624,41 @@ extension ContentViewModel {
 
         whisperUserRecognitionTask = Task { @MainActor [weak self] in
             await self?.performWhisperMenuRecognition(
-                mediaURL: mediaURL,
+                recognitionSource: recognitionSource,
                 modelID: modelID,
                 duration: duration,
                 performanceProfile: performanceProfile
             )
         }
+    }
+
+    private func currentWhisperMenuRecognitionSource() -> WhisperMenuRecognitionMediaSource? {
+        if let selectedVideoURL {
+            return WhisperMenuRecognitionMediaSource(
+                mediaURL: selectedVideoURL,
+                displayName: selectedVideoURL.lastPathComponent,
+                recognitionMediaSource: "file_url",
+                playerAsset: nil
+            )
+        }
+
+        guard nleTimelineClips.count > 1,
+              let runtimeOverrides = loadedMediaRuntimeOverrides,
+              runtimeOverrides.prefersPlayerAssetWaveformReload,
+              runtimeOverrides.waveformSourceID == "nle_multisource_composition",
+              let asset = player?.currentItem?.asset else {
+            return nil
+        }
+
+        let displayName = videoState.sourceName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? "\(nleTimelineClips.count) clips"
+            : videoState.sourceName
+        return WhisperMenuRecognitionMediaSource(
+            mediaURL: URL(string: "taption-nle://multisource-composition/current")!,
+            displayName: displayName,
+            recognitionMediaSource: "nle_player_asset",
+            playerAsset: asset
+        )
     }
 
     func stopWhisperRecognition() {
@@ -2396,11 +2434,12 @@ extension ContentViewModel {
     }
 
     private func performWhisperMenuRecognition(
-        mediaURL: URL,
+        recognitionSource: WhisperMenuRecognitionMediaSource,
         modelID: WhisperRecognitionModelID,
         duration: TimeInterval,
         performanceProfile: WhisperRecognitionPerformanceProfile
     ) async {
+        let mediaURL = recognitionSource.mediaURL
         defer { whisperUserRecognitionTask = nil }
         let stt2CandidateEnabled = whisperRecognitionMenuState.usesSTT2Candidate
         let stt2Status: WhisperRecognitionEnsembleLaneStatus = stt2CandidateEnabled ? .queued : .off
@@ -2453,6 +2492,7 @@ extension ContentViewModel {
             let sharedClipAudioTask = Task.detached(priority: backgroundTaskPriority) {
                 try await Self.prepareWhisperRecognitionSharedClipAudioCache(
                     mediaURL: mediaURL,
+                    sourceAsset: recognitionSource.playerAsset,
                     duration: duration,
                     scratchDirectory: scratchURL
                 )
@@ -2709,21 +2749,37 @@ extension ContentViewModel {
 
     nonisolated static func prepareWhisperRecognitionSharedClipAudioCache(
         mediaURL: URL,
+        sourceAsset: AVAsset? = nil,
         duration: TimeInterval,
         scratchDirectory: URL,
         preprocessingMode: WhisperAudioPreprocessingMode = .denoisePlusClearVoice
     ) async throws -> WhisperRecognitionSharedClipAudioCache {
         let startedAt = ProcessInfo.processInfo.systemUptime
         let extractor = WhisperRecognitionMediaAudioExtractor()
-        let result = try await extractor.extractAudio(
-            request: WhisperRecognitionAudioExtractionRequest(
-                sourceMediaURL: mediaURL,
-                outputDirectory: scratchDirectory,
-                maximumDuration: duration > 0 ? duration : nil,
-                startTime: 0,
-                preprocessingMode: preprocessingMode
+        let maximumDuration = duration > 0 ? duration : nil
+        let result: WhisperRecognitionAudioExtractionResult
+        if let sourceAsset {
+            result = try await extractor.extractAudio(
+                request: WhisperRecognitionAudioAssetExtractionRequest(
+                    sourceAsset: sourceAsset,
+                    sourceMediaURL: mediaURL,
+                    outputDirectory: scratchDirectory,
+                    maximumDuration: maximumDuration,
+                    startTime: 0,
+                    preprocessingMode: preprocessingMode
+                )
             )
-        )
+        } else {
+            result = try await extractor.extractAudio(
+                request: WhisperRecognitionAudioExtractionRequest(
+                    sourceMediaURL: mediaURL,
+                    outputDirectory: scratchDirectory,
+                    maximumDuration: maximumDuration,
+                    startTime: 0,
+                    preprocessingMode: preprocessingMode
+                )
+            )
+        }
         return WhisperRecognitionSharedClipAudioCache(
             audioResult: result,
             elapsed: ProcessInfo.processInfo.systemUptime - startedAt

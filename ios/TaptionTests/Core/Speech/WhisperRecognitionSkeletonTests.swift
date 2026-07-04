@@ -697,6 +697,53 @@ struct WhisperRecognitionSkeletonTests {
         #expect(result.preprocessingMetrics.processedAudioChanged)
     }
 
+    @Test func audioExtractorReadsAVMutableCompositionAudioSource() async throws {
+        let outputDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("TaptionWhisperCompositionAudio-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: outputDirectory) }
+        try FileManager.default.createDirectory(
+            at: outputDirectory,
+            withIntermediateDirectories: true
+        )
+        let sourceURL = outputDirectory.appendingPathComponent("synthetic-composition-source.caf")
+        try Self.writeSyntheticVoiceFixture(to: sourceURL, amplitude: 0.018)
+
+        let asset = AVURLAsset(url: sourceURL)
+        let sourceTrack = try #require(try await asset.loadTracks(withMediaType: .audio).first)
+        let sourceDuration = try await asset.load(.duration)
+        let composition = AVMutableComposition()
+        let compositionTrack = try #require(
+            composition.addMutableTrack(
+                withMediaType: .audio,
+                preferredTrackID: kCMPersistentTrackID_Invalid
+            )
+        )
+        try compositionTrack.insertTimeRange(
+            CMTimeRange(start: .zero, duration: sourceDuration),
+            of: sourceTrack,
+            at: .zero
+        )
+
+        let extractor = WhisperRecognitionMediaAudioExtractor()
+        let result = try await extractor.extractAudio(
+            request: WhisperRecognitionAudioAssetExtractionRequest(
+                sourceAsset: composition,
+                sourceMediaURL: URL(string: "taption-nle://multisource-composition/test")!,
+                outputDirectory: outputDirectory,
+                maximumDuration: 1,
+                preprocessingMode: .filterOff
+            )
+        )
+
+        #expect(result.sourceMediaURL.scheme == "taption-nle")
+        #expect(result.requestedDuration == 1)
+        #expect(result.sourceStartTime == 0)
+        #expect(result.outputFileType == "caf")
+        #expect(result.outputSampleRate == 16_000)
+        #expect(result.channelCount == 1)
+        #expect(FileManager.default.fileExists(atPath: result.audioURL.path))
+    }
+
     @Test func firstThreeMinuteNASMediaSimulationExtractsRecognitionAudioWhenProvided() async throws {
         guard let mediaPath = ProcessInfo.processInfo.environment["TAPTION_WHISPER_SIMULATION_MEDIA_PATH"],
               !mediaPath.isEmpty

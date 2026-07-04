@@ -2323,9 +2323,7 @@
   schedules waveform plus VAD loaders from the current player asset with the
   shared NLE cache key. This prevents the visible timeline waveform/VAD lane
   from staying attached only to the second imported file after append or
-  mutation. Whisper STT still needs an asset/composition audio-extraction path,
-  because the production recognition starter currently requires
-  `selectedVideoURL`; that remains a separate STT slice. Focused proof passed
+  mutation. Focused proof passed
   `git diff --check`, `cd ios && xcodebuild test -project taption.xcodeproj
   -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch
   (M4)' -derivedDataPath build/FocusedTestDerivedData-nle-player-rebuild
@@ -2333,6 +2331,27 @@
   -only-testing:TaptionTests/ContentViewModelTests/nleMultisourceCompositionRebuildsPlayerAfterSecondClipMetadata
   -quiet`, and `cd ios && xcodebuild -project taption.xcodeproj -scheme
   Taption -destination 'generic/platform=iOS' build -quiet`.
+- `2026-07-04 KST`: Whisper Auto Caption can now start from the current NLE
+  multisource player asset when `selectedVideoURL` is nil. The audio extractor
+  keeps the existing URL request intact and adds an asset-backed extraction
+  request for snapshotted `AVAsset` / `AVMutableComposition` sources. The
+  recognition starter now resolves `file_url` first, then falls back only to a
+  prepared `nle_multisource_composition` player asset, logs
+  `recognition_media_source=file_url|nle_player_asset`, and feeds the composed
+  asset into the shared clip audio cache used by Whisper runtime and VAD. This
+  closes the simulator-feasible STT composition-source gate without changing
+  final recognition accuracy policy. Still separate: burned-video export
+  composition source, autosave crash recovery, Photo Library per-clip runtime
+  reattachment, and real-device Large Recognition/NLE overlap proof. Focused
+  proof passed `cd ios && xcodebuild test -project taption.xcodeproj -scheme
+  Taption -destination 'platform=iOS Simulator,name=iPad Pro 11-inch (M5)'
+  -derivedDataPath build/FocusedTestDerivedData-nle-stt-source
+  -parallel-testing-enabled NO
+  -only-testing:TaptionTests/WhisperRecognitionSkeletonTests/audioExtractorReadsAVMutableCompositionAudioSource
+  -only-testing:TaptionTests/ContentViewModelTests/nleMultisourceAutoCaptionStartUsesPlayerCompositionWhenSelectedVideoURLNil
+  -only-testing:TaptionTests/ContentViewModelTests/whisperMenuStartShowsProgressAndVADOnImmediately
+  -quiet`; the first attempt was blocked before compilation by disk exhaustion,
+  then passed after deleting generated `ios/build` and Taption DerivedData.
 - `2026-07-04 KST`: local `.aissproj` save now persists the current NLE
   multiclip timeline instead of rewriting a lossy single synthetic `clip_1`.
   `LocalAISSProjectSaveRequest` carries `nleTimelineClips`,
@@ -2382,10 +2401,11 @@
      `NLEMultisourceCompositionBuilder` unit slice and generation-guarded
      `AVPlayer` rebuild now exist, and waveform/VAD reload now uses the
      composed player asset. Local `.aissproj` explicit save now persists
-     file-backed multiclip manifests. Next route Whisper STT audio extraction,
-     export, recent-session save/autosave, Photo Library runtime reattachment,
-     and per-source security access through the same multi-source
-     composition/registry so those surfaces cannot diverge from playback truth.
+     file-backed multiclip manifests. Whisper Auto Caption now has a
+     simulator-proven NLE player-asset audio extraction route. Next route export,
+     recent-session save/autosave, Photo Library runtime reattachment, and
+     per-source security access through the same multi-source composition/
+     registry so those surfaces cannot diverge from playback truth.
   2. Add selected-clip cut/slice, lengthen, shorten, join/merge, overwrite
      popup, and disabled-arrow states using the same UX contract as subtitle
      segment editing. The selected-clip slice route is started; remaining work
