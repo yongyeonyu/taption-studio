@@ -525,6 +525,12 @@ extension EditorCanvasView {
         }
 
         let playheadFrame = FrameClockSync.clampedFrame(videoState.currentFrame, totalFrames: timelineTotalFrames)
+        if requestSelectedNLEClipSplitIfAvailable(playheadFrame: playheadFrame) {
+            trackpadSliceVisualOffsetY = 0
+            isPlayheadSliceDragActive = false
+            isPlayheadMovementVisualActive = false
+            return
+        }
         guard let targets = resolvePlayheadSliceTargets(
             timelineSubtitles: timelineSubtitles,
             playheadFrame: playheadFrame,
@@ -541,6 +547,41 @@ extension EditorCanvasView {
                 playheadFrame: silence.playheadFrame
             )
         }
+    }
+
+    private func requestSelectedNLEClipSplitIfAvailable(playheadFrame: Int) -> Bool {
+        guard nleTimelineClips.count > 1,
+              let selectedNLEClipID,
+              NLEMulticlipTimelinePlanner.splittingClip(
+                targetClipID: selectedNLEClipID,
+                at: playheadFrame,
+                in: nleTimelineClips,
+                timelineFPS: videoState.normalizedFPS
+              ) != nil else {
+            return false
+        }
+
+        onPausePlaybackForTimelineInteraction()
+        handleTimelineUserNavigationStarted()
+        pendingSubtitleSplitDraft = nil
+        pendingSilencePlayheadAddDraft = nil
+        pendingSubtitleMergeProposal = nil
+        pendingSubtitleSelectionAction = nil
+        activeSubtitleSelectionMove = nil
+        let didSplit = onSplitNLEClip(selectedNLEClipID, playheadFrame)
+        if didSplit {
+            logEditorInteractionTrace(
+                action: "nle_clip_split",
+                phase: "requested",
+                source: "timeline_trackpad",
+                fields: [
+                    "clip_id": .string(selectedNLEClipID),
+                    "split_frame": .int(playheadFrame)
+                ],
+                flush: true
+            )
+        }
+        return didSplit
     }
 
     private static var isTrackpadTwoFingerSliceReplayContextActive: Bool {

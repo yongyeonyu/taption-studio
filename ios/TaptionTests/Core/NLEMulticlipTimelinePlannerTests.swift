@@ -183,6 +183,34 @@ struct NLEMulticlipTimelinePlannerTests {
         #expect(result.focusFrame == 90)
         #expect(result.timelineTotalFrames == 180)
     }
+
+    @Test func splittingClipCutsSelectedClipAndKeepsTimelineDuration() throws {
+        let clips = [
+            mappedClip(id: "clip_a", order: 0, startFrame: 0, endFrame: 90),
+            mappedClip(id: "clip_b", order: 1, startFrame: 90, endFrame: 150, fps: 24),
+            mappedClip(id: "clip_c", order: 2, startFrame: 150, endFrame: 240)
+        ]
+
+        let result = try #require(
+            NLEMulticlipTimelinePlanner.splittingClip(
+                targetClipID: "clip_b",
+                at: 120,
+                in: clips,
+                timelineFPS: 30
+            )
+        )
+
+        #expect(result.originalClipID == "clip_b")
+        #expect(result.rightClipID == "clip_b_cut_120")
+        #expect(result.splitFrame == 120)
+        #expect(result.timelineTotalFrames == 240)
+        #expect(result.clips.map(\.id) == ["clip_a", "clip_b", "clip_b_cut_120", "clip_c"])
+        #expect(result.clips.map(\.order) == [0, 1, 2, 3])
+        #expect(result.clips.map(\.timelineStartFrame) == [0, 90, 120, 150])
+        #expect(result.clips.map(\.timelineEndFrame) == [90, 120, 150, 240])
+        #expect(result.clips[1].sourceFrameCount == 24)
+        #expect(result.clips[2].sourceFrameCount == 24)
+    }
 }
 
 private func mappedClip(
@@ -191,6 +219,7 @@ private func mappedClip(
     startFrame: Int,
     endFrame: Int,
     displayName: String = "Clip.mov",
+    fps: Double = 30,
     trackID: String = "video_track_0",
     trackOrder: Int = 0
 ) -> AISSProjectMappedClip {
@@ -209,7 +238,7 @@ private func mappedClip(
         timelineEnd: FrameClockSync.time(for: endFrame, fps: 30),
         sourceFrameCount: max(1, endFrame - startFrame),
         sourceDuration: FrameClockSync.time(for: max(1, endFrame - startFrame), fps: 30),
-        fps: 30,
+        fps: fps,
         sourceSize: CGSize(width: 1920, height: 1080)
     )
 }

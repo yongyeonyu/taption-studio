@@ -56,6 +56,14 @@ nonisolated enum NLEMulticlipTimelinePlanner {
         let timelineTotalFrames: Int
     }
 
+    nonisolated struct ClipSplitResult: Equatable, Sendable {
+        let originalClipID: String
+        let rightClipID: String
+        let clips: [AISSProjectMappedClip]
+        let splitFrame: Int
+        let timelineTotalFrames: Int
+    }
+
     nonisolated static func appendedClips(
         after existingClips: [AISSProjectMappedClip],
         mediaDrafts: [MediaDraft],
@@ -263,6 +271,100 @@ nonisolated enum NLEMulticlipTimelinePlanner {
         )
     }
 
+    nonisolated static func splittingClip(
+        targetClipID: String,
+        at requestedSplitFrame: Int,
+        in clips: [AISSProjectMappedClip],
+        timelineFPS: Double,
+        minimumSideFrames: Int = 1
+    ) -> ClipSplitResult? {
+        guard let index = clips.firstIndex(where: { $0.id == targetClipID }) else {
+            return nil
+        }
+        let target = clips[index]
+        let minimumFrames = max(1, minimumSideFrames)
+        guard let splitFrame = clipSplitFrame(
+            currentFrame: requestedSplitFrame,
+            clipStartFrame: target.timelineStartFrame,
+            clipEndFrame: target.timelineEndFrame,
+            minimumSideFrames: minimumFrames
+        ) else {
+            return nil
+        }
+
+        let normalizedFPS = FrameClockSync.normalizeFPS(timelineFPS)
+        let sourceFPS = FrameClockSync.normalizeFPS(target.fps)
+        let leftTimelineDuration = FrameClockSync.time(
+            for: splitFrame - target.timelineStartFrame,
+            fps: normalizedFPS
+        )
+        let rightTimelineDuration = FrameClockSync.time(
+            for: target.timelineEndFrame - splitFrame,
+            fps: normalizedFPS
+        )
+        var updated: [AISSProjectMappedClip] = []
+        updated.reserveCapacity(clips.count + 1)
+        let rightID = uniqueSplitClipID(
+            baseClipID: target.id,
+            splitFrame: splitFrame,
+            existingIDs: Set(clips.map(\.id))
+        )
+        for (currentIndex, clip) in clips.enumerated() {
+            guard currentIndex != index else {
+                updated.append(
+                    remappingClip(
+                        target,
+                        order: target.order,
+                        timelineStartFrame: target.timelineStartFrame,
+                        timelineEndFrame: splitFrame,
+                        sourceFrameCount: max(1, FrameClockSync.frameCount(duration: leftTimelineDuration, fps: sourceFPS)),
+                        sourceDuration: leftTimelineDuration,
+                        timelineFPS: normalizedFPS
+                    )
+                )
+                updated.append(
+                    remappingClip(
+                        target,
+                        id: rightID,
+                        order: target.order + 1,
+                        timelineStartFrame: splitFrame,
+                        timelineEndFrame: target.timelineEndFrame,
+                        sourceFrameCount: max(1, FrameClockSync.frameCount(duration: rightTimelineDuration, fps: sourceFPS)),
+                        sourceDuration: rightTimelineDuration,
+                        timelineFPS: normalizedFPS
+                    )
+                )
+                continue
+            }
+            let isSameTimelineTrack =
+                clip.timelineTrackID == target.timelineTrackID &&
+                clip.timelineTrackType == target.timelineTrackType &&
+                clip.timelineTrackOrder == target.timelineTrackOrder
+            let adjustedOrder = isSameTimelineTrack && clip.order > target.order
+                ? clip.order + 1
+                : clip.order
+            updated.append(
+                adjustedOrder == clip.order
+                    ? clip
+                    : remappingClip(
+                        clip,
+                        order: adjustedOrder,
+                        timelineStartFrame: clip.timelineStartFrame,
+                        timelineEndFrame: clip.timelineEndFrame,
+                        timelineFPS: normalizedFPS
+                    )
+            )
+        }
+
+        return ClipSplitResult(
+            originalClipID: target.id,
+            rightClipID: rightID,
+            clips: updated,
+            splitFrame: splitFrame,
+            timelineTotalFrames: updated.map(\.timelineEndFrame).max() ?? 0
+        )
+    }
+
     private nonisolated static func appendStartFrame(
         existingClips: [AISSProjectMappedClip],
         timelineTrackID: String,
@@ -323,16 +425,20 @@ nonisolated enum NLEMulticlipTimelinePlanner {
 
     private nonisolated static func remappingClip(
         _ clip: AISSProjectMappedClip,
+        id: String? = nil,
+        order: Int? = nil,
         timelineStartFrame: Int,
         timelineEndFrame: Int,
+        sourceFrameCount: Int? = nil,
+        sourceDuration: TimeInterval? = nil,
         timelineFPS: Double
     ) -> AISSProjectMappedClip {
         AISSProjectMappedClip(
-            id: clip.id,
+            id: id ?? clip.id,
             timelineTrackID: clip.timelineTrackID,
             timelineTrackType: clip.timelineTrackType,
             timelineTrackOrder: clip.timelineTrackOrder,
-            order: clip.order,
+            order: order ?? clip.order,
             kind: clip.kind,
             sourceURL: clip.sourceURL,
             displayName: clip.displayName,
@@ -340,11 +446,43 @@ nonisolated enum NLEMulticlipTimelinePlanner {
             timelineEndFrame: timelineEndFrame,
             timelineStart: FrameClockSync.time(for: timelineStartFrame, fps: timelineFPS),
             timelineEnd: FrameClockSync.time(for: timelineEndFrame, fps: timelineFPS),
-            sourceFrameCount: clip.sourceFrameCount,
-            sourceDuration: clip.sourceDuration,
+            sourceFrameCount: sourceFrameCount ?? clip.sourceFrameCount,
+            sourceDuration: sourceDuration ?? clip.sourceDuration,
             fps: clip.fps,
             sourceSize: clip.sourceSize
         )
+    }
+
+    private nonisolated static func uniqueSplitClipID(
+        baseClipID: String,
+        splitFrame: Int,
+        existingIDs: Set<String>
+    ) -> String {
+        let base = "\(baseClipID)_cut_\(splitFrame)"
+        guard existingIDs.contains(base) else { return base }
+        var suffix = 2
+        while existingIDs.contains("\(base)_\(suffix)") {
+            suffix += 1
+        }
+        return "\(base)_\(suffix)"
+    }
+
+    private nonisolated static func clipSplitFrame(
+        currentFrame: Int,
+        clipStartFrame: Int,
+        clipEndFrame: Int,
+        minimumSideFrames: Int
+    ) -> Int? {
+        let minimumFrames = max(1, minimumSideFrames)
+        guard clipEndFrame - clipStartFrame >= minimumFrames * 2 else {
+            return nil
+        }
+        let lowerBound = clipStartFrame + minimumFrames
+        let upperBound = clipEndFrame - minimumFrames
+        guard currentFrame >= lowerBound, currentFrame <= upperBound else {
+            return nil
+        }
+        return currentFrame
     }
 
     private nonisolated static func stableClipID(order: Int, draft: MediaDraft) -> String {

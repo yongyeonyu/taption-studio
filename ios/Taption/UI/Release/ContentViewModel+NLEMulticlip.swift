@@ -195,6 +195,49 @@ extension ContentViewModel {
         )
     }
 
+    @discardableResult
+    func splitNLEClip(_ clipID: String, atFrame splitFrame: Int) -> Bool {
+        guard let result = NLEMulticlipTimelinePlanner.splittingClip(
+            targetClipID: clipID,
+            at: splitFrame,
+            in: nleTimelineClips,
+            timelineFPS: nleTimelinePrimaryFPS
+        ) else {
+            logAutomation(
+                "nle_clip_split_ignored",
+                fields: [
+                    "clip_id": .string(clipID),
+                    "split_frame": .int(splitFrame),
+                    "status": .string("unavailable")
+                ]
+            )
+            return false
+        }
+
+        nleTimelineClips = result.clips
+        selectedNLEClipID = result.rightClipID
+        refreshNLETimelinePresentation(
+            focusFrame: result.splitFrame,
+            sourceName: result.clips.first(where: { $0.id == result.rightClipID })?.displayName ?? videoState.sourceName,
+            resolution: videoState.resolution,
+            details: videoState.details,
+            sourceTimecode: videoState.sourceTimecode
+        )
+        seek(toFrame: result.splitFrame, exact: true, clearsSelection: false)
+        logAutomation(
+            "nle_clip_split",
+            fields: [
+                "clip_id": .string(result.originalClipID),
+                "right_clip_id": .string(result.rightClipID),
+                "split_frame": .int(result.splitFrame),
+                "clip_count_after": .int(nleTimelineClips.count),
+                "timeline_total_frames": .int(result.timelineTotalFrames),
+                "status": .string("ok")
+            ]
+        )
+        return true
+    }
+
     private func refreshNLETimelinePresentation(
         focusFrame: Int,
         sourceName: String,

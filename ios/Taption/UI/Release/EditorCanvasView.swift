@@ -107,6 +107,7 @@ struct EditorCanvasView: View {
     let onCancelPreviewedFrameJump: (Int) -> Void
     let onSeekToFrame: (Int) -> Void
     let onSelectNLEClip: (String) -> Void
+    let onSplitNLEClip: (String, Int) -> Bool
     let onOpenVideoInfo: () -> Void
     let onCloseVideo: () -> Void
     let onPausePlaybackForTimelineInteraction: () -> Void

@@ -886,6 +886,55 @@ extension ContentViewModelTests {
         })
     }
 
+    @Test func selectedNLEClipSplitCutsManifestClipAtPlayhead() throws {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "First.mov",
+            duration: 3,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Second.mov",
+            duration: 2,
+            fps: 24,
+            resolution: CGSize(width: 1280, height: 720)
+        )
+
+        #expect(model.splitNLEClip("clip_1_second", atFrame: 120))
+
+        #expect(model.nleTimelineClips.map(\.id) == ["clip_0_first", "clip_1_second", "clip_1_second_cut_120"])
+        #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0, 90, 120])
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [90, 120, 150])
+        #expect(model.nleTimelineClips.map(\.order) == [0, 1, 2])
+        #expect(model.nleTimelineClips[1].sourceFrameCount == 24)
+        #expect(model.nleTimelineClips[2].sourceFrameCount == 24)
+        #expect(model.selectedNLEClipID == "clip_1_second_cut_120")
+        #expect(model.videoState.totalFrames == 150)
+        #expect(model.videoState.currentFrame == 120)
+        #expect(model.videoState.sourceName == "3 clips")
+        #expect(model.timelineCutBoundaryCandidates.count > 0)
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_clip_split"
+                && fields["clip_id"] == .string("clip_1_second")
+                && fields["right_clip_id"] == .string("clip_1_second_cut_120")
+                && fields["split_frame"] == .int(120)
+                && fields["clip_count_after"] == .int(3)
+        })
+
+        #expect(model.splitNLEClip("clip_1_second", atFrame: 90) == false)
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_clip_split_ignored"
+                && fields["clip_id"] == .string("clip_1_second")
+                && fields["split_frame"] == .int(90)
+        })
+    }
+
     @Test func savingImportedAISSProjectAfterAdGateUpdatesOnlyFinalTrack() async throws {
         let recorder = AutomationEventRecorder()
         let localProject = makeLocalProjectStore()
@@ -940,4 +989,31 @@ extension ContentViewModelTests {
         let localSaveEvent = recorder.events.first { $0.0 == "local_project_saved" }
         #expect(localSaveEvent?.1["reason"] == .string("project_final_track_save"))
     }
+}
+
+@MainActor
+private func appendNLEMetadataClip(
+    to model: ContentViewModel,
+    sourceName: String,
+    duration: TimeInterval,
+    fps: Double,
+    resolution: CGSize
+) {
+    let requestID = UUID()
+    model.metadataRequestID = requestID
+    model.beginPendingNLETimelineMediaOpen(
+        requestID: requestID,
+        source: .file(URL(fileURLWithPath: "/tmp/\(sourceName)")),
+        sourceName: sourceName
+    )
+    model.applyVideoMetadata(
+        VideoFileMetadata(
+            duration: duration,
+            fps: fps,
+            resolution: resolution,
+            details: .empty,
+            sourceTimecode: nil
+        ),
+        sourceName: sourceName
+    )
 }

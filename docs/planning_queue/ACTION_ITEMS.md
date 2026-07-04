@@ -2116,6 +2116,25 @@
   `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption
   -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
   -only-testing:TaptionTests/ContentViewModelTests/mediaMetadataOpenAppendsNLETimelineManifestAndFocusesNewClip -quiet`.
+- `2026-07-04 KST`: added the first selected-clip cut/slice route. The
+  multiclip planner can now split a selected clip at a valid playhead frame,
+  keep total timeline duration stable, create a deterministic right-side clip
+  ID, recalculate source frame counts for the left/right pieces, and preserve
+  same-track ordering for following clips. `ContentViewModel` exposes
+  `splitNLEClip(_:atFrame:)`, selects/focuses the right-side clip after the
+  split, refreshes cut-boundary candidates, and logs `nle_clip_split` or
+  `nle_clip_split_ignored`. The two-finger trackpad slice route now tries this
+  clip split only when a multiclip manifest has an explicitly selected clip and
+  the playhead frame is valid inside that clip; otherwise it falls back to the
+  existing subtitle/silence slice behavior. This is still a manifest/timeline
+  cut slice; visible diamond/arrow handles, trim, join/merge popup, and real
+  multi-source playback composition remain next slices. Focused proof passed
+  `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption
+  -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+  -only-testing:TaptionTests/NLEMulticlipTimelinePlannerTests -quiet` and
+  `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption
+  -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+  -only-testing:TaptionTests/ContentViewModelTests/selectedNLEClipSplitCutsManifestClipAtPlayhead -quiet`.
 - Multiclip first implementation target:
   1. Add the ability to load additional video files into the same project.
      When a project already has a loaded video, choosing Album or Files again
@@ -2142,8 +2161,10 @@
      by actual media playback, waveform, VAD, STT, and export.
   2. Add selected-clip cut/slice, lengthen, shorten, join/merge, overwrite
      popup, and disabled-arrow states using the same UX contract as subtitle
-     segment editing. If subtitle slice and clip slice gestures overlap, only
-     route to clip slice while the clip is selected.
+     segment editing. The selected-clip slice route is started; remaining work
+     is visible diamond/arrow handles, trim lengthen/shorten, join/merge popup,
+     overwrite protection, and disabled states when no more extension is
+     possible.
   3. Add local perceived-delay audit coverage for multiclip import, clip tap
      focus, clip delete, timeline drag, playback publish, and Recognition/VAD
      overlap before claiming 100% NLE behavior.
