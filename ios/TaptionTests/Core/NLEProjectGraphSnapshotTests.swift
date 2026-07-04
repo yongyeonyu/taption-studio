@@ -13,7 +13,18 @@ struct NLEProjectGraphSnapshotTests {
         #expect(snapshot.project.primaryFPS == 30)
         #expect(snapshot.project.totalFrames == 600)
         #expect(snapshot.mediaNodes.count == 2)
+        let timelineTrack = try #require(snapshot.timelineTrackNodes.first)
+        #expect(snapshot.timelineTrackNodes.count == 1)
+        #expect(timelineTrack.trackID == "video_track_0")
+        #expect(timelineTrack.type == "video")
+        #expect(timelineTrack.order == 0)
+        #expect(timelineTrack.startFrame == 0)
+        #expect(timelineTrack.endFrame == 600)
+        #expect(timelineTrack.start == 0)
+        #expect(timelineTrack.end == 20)
+        #expect(timelineTrack.clipCount == 2)
         #expect(snapshot.clipNodes.map(\.clipID) == ["clip_a", "clip_b"])
+        #expect(snapshot.clipNodes.map(\.timelineTrackNodeID) == [timelineTrack.id, timelineTrack.id])
         #expect(snapshot.clipNodes.map(\.timelineStartFrame) == [0, 300])
         #expect(snapshot.captionTrackNodes.map(\.role) == [.editable, .reference])
         #expect(snapshot.captionTrackNodes.map(\.segmentCount) == [2, 3])
@@ -24,12 +35,15 @@ struct NLEProjectGraphSnapshotTests {
         #expect(snapshot.timelineGapNodes.isEmpty)
         #expect(seam.frame == 300)
         #expect(seam.time == 10)
+        #expect(seam.timelineTrackNodeID == timelineTrack.id)
         #expect(seam.leftClipNodeID == snapshot.clipNodes[0].id)
         #expect(seam.rightClipNodeID == snapshot.clipNodes[1].id)
         #expect(seam.cutBoundaryNodeID == snapshot.cutBoundaryNodes[0].id)
         #expect(snapshot.edges.contains {
             $0.kind == .clipUsesMedia && $0.sourceID == snapshot.clipNodes[0].id
         })
+        #expect(projectContainedTimelineTrackIDs(in: snapshot) == [timelineTrack.id])
+        #expect(timelineTrackContainedClipIDs(for: timelineTrack, in: snapshot) == snapshot.clipNodes.map(\.id).sorted())
         #expect(snapshot.edges.contains {
             $0.kind == .clipEndsAtCutBoundary && $0.sourceID == snapshot.clipNodes[0].id
         })
@@ -42,10 +56,11 @@ struct NLEProjectGraphSnapshotTests {
                 && $0.targetID == snapshot.clipNodes[1].id
         })
         #expect(projectContainedClipSeamIDs(in: snapshot) == [seam.id])
+        #expect(timelineTrackContainedClipSeamIDs(for: timelineTrack, in: snapshot) == [seam.id])
         #expect(clipEndingSeamIDs(for: snapshot.clipNodes[0], in: snapshot) == [seam.id])
         #expect(clipStartingSeamIDs(for: snapshot.clipNodes[1], in: snapshot) == [seam.id])
         #expect(clipSeamCutIDs(for: seam, in: snapshot) == [snapshot.cutBoundaryNodes[0].id])
-        #expect(snapshot.nodeCount == 1 + 2 + 2 + 2 + 1 + 1)
+        #expect(snapshot.nodeCount == 1 + 2 + 1 + 2 + 2 + 1 + 1)
     }
 
     @Test func buildsGraphFromEditableTrackLoadResultWithoutMixingReferenceTracksIntoFinalTrack() throws {
@@ -167,14 +182,17 @@ struct NLEProjectGraphSnapshotTests {
         #expect(snapshot.cutBoundaryNodes.map(\.frame).contains(360))
         #expect(snapshot.clipSeamNodes.isEmpty)
         let gap = try #require(snapshot.timelineGapNodes.first)
+        let timelineTrack = try #require(snapshot.timelineTrackNodes.first)
         #expect(snapshot.timelineGapNodes.count == 1)
         #expect(gap.startFrame == 300)
         #expect(gap.endFrame == 360)
         #expect(gap.start == 10)
         #expect(gap.end == 12)
+        #expect(gap.timelineTrackNodeID == timelineTrack.id)
         #expect(gap.leftClipNodeID == snapshot.clipNodes[0].id)
         #expect(gap.rightClipNodeID == snapshot.clipNodes[1].id)
         #expect(projectContainedTimelineGapIDs(in: snapshot) == [gap.id])
+        #expect(timelineTrackContainedTimelineGapIDs(for: timelineTrack, in: snapshot) == [gap.id])
         #expect(clipPrecededTimelineGapIDs(for: snapshot.clipNodes[0], in: snapshot) == [gap.id])
         #expect(timelineGapPrecededClipIDs(for: gap, in: snapshot) == [snapshot.clipNodes[1].id])
         #expect(timelineGapStartCutIDs(for: gap, in: snapshot) == [gap.leftCutBoundaryNodeID])
@@ -197,6 +215,39 @@ struct NLEProjectGraphSnapshotTests {
         #expect(seam.frame == 300)
         #expect(seam.leftClipNodeID == snapshot.clipNodes[0].id)
         #expect(seam.rightClipNodeID == snapshot.clipNodes[1].id)
+    }
+
+    @Test func parallelTimelineTracksDoNotCreateCrossTrackSeams() throws {
+        let document = try AISSProjectReader.read(
+            data: Data(desktopProjectWithParallelVideoTracksJSON.utf8),
+            sourceURL: URL(fileURLWithPath: "/tmp/Desktop Sample.aissproj")
+        )
+        let snapshot = NLEProjectGraphSnapshot.make(from: document.mappedFields())
+
+        #expect(document.timeline.tracks.map(\.id) == ["video_track_0", "video_track_1"])
+        #expect(snapshot.timelineTrackNodes.map(\.trackID) == ["video_track_0", "video_track_1"])
+        #expect(snapshot.timelineTrackNodes.map(\.clipCount) == [2, 2])
+        #expect(snapshot.clipSeamNodes.count == 2)
+        #expect(snapshot.timelineGapNodes.isEmpty)
+
+        let mainTrack = try #require(snapshot.timelineTrackNodes.first { $0.trackID == "video_track_0" })
+        let overlayTrack = try #require(snapshot.timelineTrackNodes.first { $0.trackID == "video_track_1" })
+        let mainClipA = try #require(snapshot.clipNodes.first { $0.clipID == "clip_a" })
+        let mainClipB = try #require(snapshot.clipNodes.first { $0.clipID == "clip_b" })
+        let overlayClipA = try #require(snapshot.clipNodes.first { $0.clipID == "overlay_a" })
+        let overlayClipB = try #require(snapshot.clipNodes.first { $0.clipID == "overlay_b" })
+
+        #expect(mainClipA.timelineTrackNodeID == mainTrack.id)
+        #expect(mainClipB.timelineTrackNodeID == mainTrack.id)
+        #expect(overlayClipA.timelineTrackNodeID == overlayTrack.id)
+        #expect(overlayClipB.timelineTrackNodeID == overlayTrack.id)
+        #expect(timelineTrackContainedClipIDs(for: mainTrack, in: snapshot) == [mainClipA.id, mainClipB.id].sorted())
+        #expect(timelineTrackContainedClipIDs(for: overlayTrack, in: snapshot) == [overlayClipA.id, overlayClipB.id].sorted())
+        #expect(clipPrecededClipIDs(for: mainClipA, in: snapshot) == [mainClipB.id])
+        #expect(clipPrecededClipIDs(for: overlayClipA, in: snapshot) == [overlayClipB.id])
+        #expect(clipPrecededClipIDs(for: overlayClipA, in: snapshot) != [mainClipB.id])
+        #expect(timelineTrackContainedClipSeamIDs(for: mainTrack, in: snapshot).count == 1)
+        #expect(timelineTrackContainedClipSeamIDs(for: overlayTrack, in: snapshot).count == 1)
     }
 
     @Test func captionSegmentsOverlapTimelineClips() throws {
@@ -370,6 +421,7 @@ struct NLEProjectGraphSnapshotTests {
         #expect(overlappedSpeechArtifactClipSpanIDs(for: seamCaption, in: snapshot) == spans.map(\.id).sorted())
         let expectedNodeCount = 1
             + snapshot.mediaNodes.count
+            + snapshot.timelineTrackNodes.count
             + snapshot.clipNodes.count
             + snapshot.captionTrackNodes.count
             + snapshot.captionSegmentNodes.count
@@ -535,7 +587,11 @@ struct NLEProjectGraphSnapshotTests {
 
         #expect(first == second)
         #expect(first.mediaNodes.map(\.id) == second.mediaNodes.map(\.id))
+        #expect(first.timelineTrackNodes.map(\.id) == second.timelineTrackNodes.map(\.id))
         #expect(first.clipNodes.map(\.id) == second.clipNodes.map(\.id))
+        #expect(first.clipNodes.map(\.timelineTrackNodeID) == second.clipNodes.map(\.timelineTrackNodeID))
+        #expect(first.clipSeamNodes.map(\.timelineTrackNodeID) == second.clipSeamNodes.map(\.timelineTrackNodeID))
+        #expect(first.timelineGapNodes.map(\.timelineTrackNodeID) == second.timelineGapNodes.map(\.timelineTrackNodeID))
         #expect(first.edges == second.edges)
     }
 
@@ -547,6 +603,7 @@ struct NLEProjectGraphSnapshotTests {
         #expect(media.url?.scheme == "ph")
         #expect(media.photoLibraryIdentifier == "photos-local-id/L0/001")
         #expect(media.stableIdentity == "ph:photos-local-id/L0/001")
+        #expect(snapshot.timelineTrackNodes.isEmpty)
         #expect(snapshot.clipNodes.isEmpty)
         #expect(snapshot.captionTrackNodes.isEmpty)
     }
@@ -661,6 +718,68 @@ private func projectContainedClipSeamIDs(in snapshot: NLEProjectGraphSnapshot) -
         .filter {
             $0.kind == .projectContainsClipSeam
                 && $0.sourceID == snapshot.project.id
+        }
+        .map(\.targetID)
+        .sorted()
+}
+
+private func projectContainedTimelineTrackIDs(in snapshot: NLEProjectGraphSnapshot) -> [String] {
+    snapshot.edges
+        .filter {
+            $0.kind == .projectContainsTimelineTrack
+                && $0.sourceID == snapshot.project.id
+        }
+        .map(\.targetID)
+        .sorted()
+}
+
+private func timelineTrackContainedClipIDs(
+    for track: NLEProjectGraphSnapshot.TimelineTrackNode,
+    in snapshot: NLEProjectGraphSnapshot
+) -> [String] {
+    snapshot.edges
+        .filter {
+            $0.kind == .timelineTrackContainsClip
+                && $0.sourceID == track.id
+        }
+        .map(\.targetID)
+        .sorted()
+}
+
+private func timelineTrackContainedClipSeamIDs(
+    for track: NLEProjectGraphSnapshot.TimelineTrackNode,
+    in snapshot: NLEProjectGraphSnapshot
+) -> [String] {
+    snapshot.edges
+        .filter {
+            $0.kind == .timelineTrackContainsClipSeam
+                && $0.sourceID == track.id
+        }
+        .map(\.targetID)
+        .sorted()
+}
+
+private func timelineTrackContainedTimelineGapIDs(
+    for track: NLEProjectGraphSnapshot.TimelineTrackNode,
+    in snapshot: NLEProjectGraphSnapshot
+) -> [String] {
+    snapshot.edges
+        .filter {
+            $0.kind == .timelineTrackContainsTimelineGap
+                && $0.sourceID == track.id
+        }
+        .map(\.targetID)
+        .sorted()
+}
+
+private func clipPrecededClipIDs(
+    for clip: NLEProjectGraphSnapshot.ClipNode,
+    in snapshot: NLEProjectGraphSnapshot
+) -> [String] {
+    snapshot.edges
+        .filter {
+            $0.kind == .clipPrecedesClip
+                && $0.sourceID == clip.id
         }
         .map(\.targetID)
         .sorted()
@@ -1023,6 +1142,56 @@ private let desktopProjectWithoutExplicitCutsJSON = desktopProjectJSON.replacing
   "analysis": {
     "cut_boundaries": []
   },
+"""
+)
+
+private let desktopProjectWithParallelVideoTracksJSON = desktopProjectJSON.replacingOccurrences(
+    of: """
+        ]
+      }
+    ]
+""",
+    with: """
+        ]
+      },
+      {
+        "id": "video_track_1",
+        "type": "video",
+        "order": 1,
+        "clips": [
+          {
+            "id": "overlay_a",
+            "order": 0,
+            "type": "video",
+            "source_path": "/tmp/media/overlay-a.mp4",
+            "timeline_start": 0,
+            "timeline_end": 10,
+            "timeline_start_frame": 0,
+            "timeline_end_frame": 300,
+            "source_duration": 10,
+            "fps": 30,
+            "width": 1280,
+            "height": 720,
+            "source_frame_count": 300
+          },
+          {
+            "id": "overlay_b",
+            "order": 1,
+            "type": "video",
+            "source_path": "/tmp/media/overlay-b.mp4",
+            "timeline_start": 10,
+            "timeline_end": 20,
+            "timeline_start_frame": 300,
+            "timeline_end_frame": 600,
+            "source_duration": 10,
+            "fps": 30,
+            "width": 1280,
+            "height": 720,
+            "source_frame_count": 300
+          }
+        ]
+      }
+    ]
 """
 )
 

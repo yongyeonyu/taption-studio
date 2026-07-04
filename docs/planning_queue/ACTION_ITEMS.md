@@ -1817,6 +1817,21 @@
   build/NLEGraphSnapshotDerivedData -parallel-testing-enabled NO
   -only-testing:TaptionTests/NLEProjectGraphSnapshotTests -quiet`, and generic
   iOS build passed.
+- `2026-07-04 KST`: timeline topology now has graph-only `TimelineTrackNode`
+  ownership. The desktop project reader preserves timeline track id/type/order
+  on parsed clips, mapped clips carry that metadata, and the NLE graph links
+  `projectContainsTimelineTrack`, `timelineTrackContainsClip`,
+  `timelineTrackContainsClipSeam`, and `timelineTrackContainsTimelineGap`.
+  Clip seams, timeline gaps, and `clipPrecedesClip` edges are now derived inside
+  each timeline track instead of from one global clip sort, so future overlay or
+  parallel tracks cannot create false cross-track adjacency. Caption and speech
+  clip-span semantics remain clip-based and half-open, with no UI, persistence,
+  export, or runtime Recognition behavior changes in this slice. Focused proof
+  passed `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption
+  -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+  -derivedDataPath build/NLEGraphSnapshotDerivedData -parallel-testing-enabled NO
+  -only-testing:TaptionTests/NLEProjectGraphSnapshotTests
+  -only-testing:TaptionTests/AISSProjectReaderTests -quiet`.
 - Multiclip first implementation target:
   1. Add the ability to load additional video files into the same project.
   2. The first multiclip feature goal is multiple clip import plus Auto Caption

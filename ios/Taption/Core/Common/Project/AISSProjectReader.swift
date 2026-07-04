@@ -78,11 +78,22 @@ nonisolated struct AISSProjectTimeline: Equatable, Sendable {
     let totalDuration: TimeInterval
     let primaryFPS: Double
     let totalFrames: Int
+    let tracks: [AISSProjectTimelineTrack]
+    let clips: [AISSProjectClip]
+}
+
+nonisolated struct AISSProjectTimelineTrack: Equatable, Sendable {
+    let id: String
+    let type: String
+    let order: Int
     let clips: [AISSProjectClip]
 }
 
 nonisolated struct AISSProjectClip: Equatable, Sendable {
     let id: String
+    let timelineTrackID: String
+    let timelineTrackType: String
+    let timelineTrackOrder: Int
     let order: Int
     let type: String
     let sourcePath: String
@@ -234,23 +245,59 @@ enum AISSProjectReader {
     ) -> AISSProjectTimeline {
         let timebase = dictionary(timeline["timebase"])
         let primaryFPS = normalizedFPS(double(timebase["primary_fps"], default: fallbackVideo.primaryFPS))
-        let tracks = array(timeline["tracks"])
-        let firstTrack = dictionary(tracks.first)
-        let clips = array(firstTrack["clips"]).map { clip(from: dictionary($0), fallbackFPS: primaryFPS) }
+        let tracks = array(timeline["tracks"]).enumerated().map { offset, track in
+            timelineTrack(from: dictionary(track), orderFallback: offset, fallbackFPS: primaryFPS)
+        }
+        let clips = tracks.flatMap(\.clips)
         let totalDuration = double(timeline["total_duration"], default: fallbackVideo.duration)
         let totalFrames = int(timebase["total_frames"], default: fallbackVideo.totalFrames)
         return AISSProjectTimeline(
             totalDuration: totalDuration,
             primaryFPS: primaryFPS,
             totalFrames: totalFrames,
+            tracks: tracks,
             clips: clips
         )
     }
 
-    private static func clip(from clip: [String: Any], fallbackFPS: Double) -> AISSProjectClip {
+    private static func timelineTrack(
+        from track: [String: Any],
+        orderFallback: Int,
+        fallbackFPS: Double
+    ) -> AISSProjectTimelineTrack {
+        let id = string(track["id"], default: "video_track_\(orderFallback)")
+        let type = string(track["type"], default: "video")
+        let order = int(track["order"], default: orderFallback)
+        let clips = array(track["clips"]).map {
+            clip(
+                from: dictionary($0),
+                fallbackFPS: fallbackFPS,
+                trackID: id,
+                trackType: type,
+                trackOrder: order
+            )
+        }
+        return AISSProjectTimelineTrack(
+            id: id,
+            type: type,
+            order: order,
+            clips: clips
+        )
+    }
+
+    private static func clip(
+        from clip: [String: Any],
+        fallbackFPS: Double,
+        trackID: String,
+        trackType: String,
+        trackOrder: Int
+    ) -> AISSProjectClip {
         let fps = normalizedFPS(double(clip["fps"], default: double(clip["source_frame_rate"], default: fallbackFPS)))
         return AISSProjectClip(
             id: string(clip["id"]),
+            timelineTrackID: trackID,
+            timelineTrackType: trackType,
+            timelineTrackOrder: trackOrder,
             order: int(clip["order"]),
             type: string(clip["type"], default: "video"),
             sourcePath: string(clip["source_path"], default: string(clip["path"])),

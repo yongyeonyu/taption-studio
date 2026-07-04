@@ -19,6 +19,9 @@ nonisolated struct AISSProjectResolvedTextTrack: Equatable, Sendable {
 
 nonisolated struct AISSProjectMappedClip: Equatable, Sendable {
     let id: String
+    let timelineTrackID: String
+    let timelineTrackType: String
+    let timelineTrackOrder: Int
     let order: Int
     let kind: MediaAssetKind
     let sourceURL: URL?
@@ -31,6 +34,42 @@ nonisolated struct AISSProjectMappedClip: Equatable, Sendable {
     let sourceDuration: TimeInterval
     let fps: Double
     let sourceSize: CGSize?
+
+    nonisolated init(
+        id: String,
+        timelineTrackID: String = "video_track_0",
+        timelineTrackType: String = "video",
+        timelineTrackOrder: Int = 0,
+        order: Int,
+        kind: MediaAssetKind,
+        sourceURL: URL?,
+        displayName: String,
+        timelineStartFrame: Int,
+        timelineEndFrame: Int,
+        timelineStart: TimeInterval,
+        timelineEnd: TimeInterval,
+        sourceFrameCount: Int,
+        sourceDuration: TimeInterval,
+        fps: Double,
+        sourceSize: CGSize?
+    ) {
+        self.id = id
+        self.timelineTrackID = timelineTrackID
+        self.timelineTrackType = timelineTrackType
+        self.timelineTrackOrder = timelineTrackOrder
+        self.order = order
+        self.kind = kind
+        self.sourceURL = sourceURL
+        self.displayName = displayName
+        self.timelineStartFrame = timelineStartFrame
+        self.timelineEndFrame = timelineEndFrame
+        self.timelineStart = timelineStart
+        self.timelineEnd = timelineEnd
+        self.sourceFrameCount = sourceFrameCount
+        self.sourceDuration = sourceDuration
+        self.fps = fps
+        self.sourceSize = sourceSize
+    }
 }
 
 nonisolated struct AISSProjectMappedFields: Equatable, Sendable {
@@ -155,6 +194,9 @@ private nonisolated enum AISSProjectFieldMapper {
 
         return AISSProjectMappedClip(
             id: clip.id.isEmpty ? "clip_\(orderFallback + 1)" : clip.id,
+            timelineTrackID: clip.timelineTrackID.isEmpty ? "video_track_0" : clip.timelineTrackID,
+            timelineTrackType: clip.timelineTrackType.isEmpty ? "video" : clip.timelineTrackType,
+            timelineTrackOrder: clip.timelineTrackOrder,
             order: clip.order > 0 ? clip.order : orderFallback,
             kind: mediaKind(from: clip.type),
             sourceURL: url,
