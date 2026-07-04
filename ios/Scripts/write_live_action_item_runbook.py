@@ -28,14 +28,18 @@ COMMANDS_BY_ITEM = {
         "ios/Scripts/run_stt_medium_manifest_gate_beta_plan.sh",
         "ios/Scripts/run_stt_model_lifecycle_relaunch_beta_plan.sh",
     ],
-    "video-player-l-handle-topmost-touch-target": [
+    "ui-polish-file-info-exit-auto-caption-progress": [
         "/usr/bin/automationmodetool status",
         "xcrun devicectl device info lockState --device 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E",
-        "ios/Scripts/run_touch_keyboard_xcui_device_test.sh",
+        "ios/Scripts/run_stt_installed_small_prewarm_beta_plan.sh",
     ],
     "app-store-closeout": [
         "python3 ios/Scripts/write_app_store_text_submission_packet.py --repo-root . --require-ready",
         "python3 ios/Scripts/audit_app_store_connect_account_probe.py --repo-root . --require-blocked",
+    ],
+    "nle-project-compatibility-and-multiclip-editing": [
+        "python3 ios/Scripts/audit_live_action_item_gates.py --repo-root . --require-accounted",
+        "cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/NLEProjectGraphSnapshotTests -quiet",
     ],
     "ipad-portrait-refinement-and-iphone-support": [
         "python3 ios/Scripts/audit_future_device_readiness.py --repo-root . --require-blocked",

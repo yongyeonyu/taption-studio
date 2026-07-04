@@ -3,9 +3,9 @@
 - Source evidence: `/Users/u_mo_c/Documents/taption/docs/validation_evidence/live_action_item_gates_20260704.json`
 - Gate status: `blocked_external_gates`
 - All local gates accounted: `true`
-- Accepted count: `1` / `7`
-- Safely blocked count: `6` / `7`
-- Ready-for-device-proof count: `0`
+- Accepted count: `0` / `8`
+- Safely blocked count: `7` / `8`
+- Ready-for-device-proof count: `1`
 
 This runbook does not prove completion. It only lists the next evidence needed to move each remaining item.
 
@@ -54,23 +54,24 @@ ios/Scripts/run_stt_medium_manifest_gate_beta_plan.sh
 ios/Scripts/run_stt_model_lifecycle_relaunch_beta_plan.sh
 ```
 
-## 3. `video-player-l-handle-topmost-touch-target`
+## 3. `ui-polish-file-info-exit-auto-caption-progress`
 
-- Status: `accepted`
-- Accepted: `true`
+- Status: `ready_for_device_proof`
+- Accepted: `false`
 - Safely blocked: `false`
 - Blocked reasons:
   - none
 - Next unblock actions:
-  - none
+  - Run the XCUITest proof now; xcodebuild should enable host Automation Mode on demand because authentication bypass is configured.
+  - Run the required device proof: connected-iPad STT bottom-menu frontmost progress proof.
 - Proof boundary:
-  - This is connected-iPad XCUITest body evidence for the L-handle item.
-  - It does not complete the broader multitouch, playback, or boundary-handle touch-latency gates.
+  - This is preflight evidence only.
+  - It does not prove touch latency, L-handle behavior, playback, or edit-mode UI correctness.
 - Local command aids:
 ```bash
 /usr/bin/automationmodetool status
 xcrun devicectl device info lockState --device 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E
-ios/Scripts/run_touch_keyboard_xcui_device_test.sh
+ios/Scripts/run_stt_installed_small_prewarm_beta_plan.sh
 ```
 
 ## 4. `app-store-closeout`
@@ -93,7 +94,29 @@ python3 ios/Scripts/write_app_store_text_submission_packet.py --repo-root . --re
 python3 ios/Scripts/audit_app_store_connect_account_probe.py --repo-root . --require-blocked
 ```
 
-## 5. `ipad-portrait-refinement-and-iphone-support`
+## 5. `nle-project-compatibility-and-multiclip-editing`
+
+- Status: `blocked`
+- Accepted: `false`
+- Safely blocked: `true`
+- Blocked reasons:
+  - taption_native_package_round_trip_gate_missing
+  - fcpxml_compatibility_report_missing
+  - connected_device_multiclip_touch_proof_missing
+- Next unblock actions:
+  - Implement Taption native package round-trip fixture/reporting.
+  - Implement FCPXML compatibility reporting for media relinking, clip order, clip boundaries, timebase, caption text/timing, and round-trip loss.
+  - Capture connected-device touch proof for visible multiclip controls and the top/right X clip-delete route.
+- Proof boundary:
+  - External NLE compatibility design is local documentation only.
+  - It does not prove package round-trip behavior, FCPXML compatibility reporting, or connected-device multiclip touch interaction.
+- Local command aids:
+```bash
+python3 ios/Scripts/audit_live_action_item_gates.py --repo-root . --require-accounted
+cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/NLEProjectGraphSnapshotTests -quiet
+```
+
+## 6. `ipad-portrait-refinement-and-iphone-support`
 
 - Status: `blocked`
 - Accepted: `false`
@@ -112,7 +135,7 @@ python3 ios/Scripts/audit_future_device_readiness.py --repo-root . --require-blo
 python3 ios/Scripts/audit_device_surface_release_scope.py --repo-root . --require-pass
 ```
 
-## 6. `high-tier-stt1-stt2-vad-ensemble`
+## 7. `high-tier-stt1-stt2-vad-ensemble`
 
 - Status: `blocked`
 - Accepted: `false`
@@ -129,7 +152,7 @@ python3 ios/Scripts/audit_high_tier_ensemble_exposure_gate.py --repo-root . --re
 ios/Scripts/run_whisper_progressive_device_proof.sh
 ```
 
-## 7. `rnnoise-audio-noise-reduction`
+## 8. `rnnoise-audio-noise-reduction`
 
 - Status: `blocked`
 - Accepted: `false`

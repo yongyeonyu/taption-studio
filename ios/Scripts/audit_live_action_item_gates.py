@@ -25,6 +25,7 @@ DEFAULT_APP_STORE_PACKET = Path("docs/validation_evidence/app_store_text_submiss
 DEFAULT_FUTURE_DEVICE_EVIDENCE = Path("docs/validation_evidence/future_device_readiness_20260702.json")
 DEFAULT_HIGH_TIER_PROOF = Path("docs/validation_evidence/whisper_ensemble_mode_proof.json")
 DEFAULT_MEDIUM_EVIDENCE = Path("docs/speech_stt/model_lifecycle_manifest_checksum_storage_20260702.json")
+DEFAULT_NLE_COMPATIBILITY_DESIGN = Path("docs/nle_engine/NLE_PROJECT_COMPATIBILITY_GATE_DESIGN_20260704.md")
 DEFAULT_RNNOISE_EVIDENCE = Path("docs/validation_evidence/rnnoise_source_model_acceptance_20260702.json")
 DEFAULT_WHISPER_VAD_BENCHMARK = Path("docs/speech_stt/whisper_vad_benchmark_20260703.json")
 
@@ -32,8 +33,9 @@ DEFAULT_WHISPER_VAD_BENCHMARK = Path("docs/speech_stt/whisper_vad_benchmark_2026
 LIVE_ORDER = [
     "touch-latency-procreate-class-input-pipeline",
     "recognition-model-lifecycle-hardening",
-    "video-player-l-handle-topmost-touch-target",
+    "ui-polish-file-info-exit-auto-caption-progress",
     "app-store-closeout",
+    "nle-project-compatibility-and-multiclip-editing",
     "ipad-portrait-refinement-and-iphone-support",
     "high-tier-stt1-stt2-vad-ensemble",
     "rnnoise-audio-noise-reduction",
@@ -733,6 +735,63 @@ def app_store_item(repo_root: Path) -> dict[str, Any]:
     }
 
 
+def nle_project_compatibility_item(repo_root: Path) -> dict[str, Any]:
+    design_path = repo_root / DEFAULT_NLE_COMPATIBILITY_DESIGN
+    design_text = read_text(design_path)
+    design_present = bool(design_text.strip())
+    design_has_core_gates = all(
+        token in design_text
+        for token in [
+            "FCPXML",
+            "Taption Native Package Draft",
+            "round-trip loss",
+            "media_relink_status",
+            "caption_timing_status",
+            "blocked_undocumented_project_format",
+        ]
+    )
+    local_gate_ready = design_present and design_has_core_gates
+    accepted = False
+    blocked_reasons: list[str] = []
+    next_unblock_actions: list[str] = []
+    if not local_gate_ready:
+        blocked_reasons.append("nle_compatibility_gate_design_missing_or_incomplete")
+        next_unblock_actions.append(
+            "Document safe external NLE compatibility targets, Taption package structure, and import/export report fields."
+        )
+    blocked_reasons.extend([
+        "taption_native_package_round_trip_gate_missing",
+        "fcpxml_compatibility_report_missing",
+        "connected_device_multiclip_touch_proof_missing",
+    ])
+    next_unblock_actions.extend([
+        "Implement Taption native package round-trip fixture/reporting.",
+        "Implement FCPXML compatibility reporting for media relinking, clip order, clip boundaries, timebase, caption text/timing, and round-trip loss.",
+        "Capture connected-device touch proof for visible multiclip controls and the top/right X clip-delete route.",
+    ])
+    return {
+        "id": "nle-project-compatibility-and-multiclip-editing",
+        "status": "accepted" if accepted else "blocked",
+        "accepted": accepted,
+        "safely_blocked": local_gate_ready,
+        "blocked_reasons": blocked_reasons,
+        "next_unblock_actions": next_unblock_actions,
+        "facts": {
+            "design_path": str(design_path),
+            "design_present": design_present,
+            "design_has_core_gates": design_has_core_gates,
+            "local_gate_ready": local_gate_ready,
+            "taption_package_round_trip_report_present": False,
+            "fcpxml_compatibility_report_present": False,
+            "connected_device_multiclip_touch_proof_present": False,
+        },
+        "proof_boundary": [
+            "External NLE compatibility design is local documentation only.",
+            "It does not prove package round-trip behavior, FCPXML compatibility reporting, or connected-device multiclip touch interaction.",
+        ],
+    }
+
+
 def future_device_item(repo_root: Path) -> dict[str, Any]:
     result = audit_future_device(repo_root, repo_root / DEFAULT_FUTURE_DEVICE_EVIDENCE)
     return {
@@ -847,15 +906,16 @@ def audit(args: argparse.Namespace) -> dict[str, Any]:
         ),
         recognition_item(repo_root),
         xcui_item(
-            "video-player-l-handle-topmost-touch-target",
+            "ui-polish-file-info-exit-auto-caption-progress",
             host_status,
             lock_status,
-            proof_requirement="connected-iPad edit-mode literal-coordinate proof for handle.video.bottom_left_resize",
+            proof_requirement="connected-iPad STT bottom-menu frontmost progress proof",
             touch_analysis=touch_analysis,
             slice_replay_analysis=slice_replay_analysis,
             comprehensive_touch_analysis=comprehensive_touch_analysis,
         ),
         app_store_item(repo_root),
+        nle_project_compatibility_item(repo_root),
         future_device_item(repo_root),
         high_tier_item(repo_root),
         rnnoise_item(repo_root),

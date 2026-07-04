@@ -1,7 +1,7 @@
 {
-  "accepted_count": 1,
+  "accepted_count": 0,
   "all_local_gates_accounted": true,
-  "item_count": 7,
+  "item_count": 8,
   "item_order_matches_action_items": true,
   "items": [
     {
@@ -460,6 +460,22 @@
               "quality_mismatches": [],
               "quality_reported": {},
               "quality_sources": {},
+              "raw_stall_diagnostic_proof_log": {
+                "blockers": [],
+                "completed_seen": false,
+                "event_counts": {},
+                "exists": false,
+                "failures": [],
+                "invalid_json_lines": [],
+                "line_count": 0,
+                "path": "",
+                "placeholder_installed_seen": false,
+                "prewarm_completed_seen": false,
+                "requested_seen": false,
+                "review_snapshot_count": 0,
+                "simulated_edit_hash_matches": null,
+                "user_edit_simulated_count": 0
+              },
               "simulate_user_edit": false,
               "status": "ok",
               "timing": {
@@ -685,6 +701,22 @@
               "quality_mismatches": [],
               "quality_reported": {},
               "quality_sources": {},
+              "raw_stall_diagnostic_proof_log": {
+                "blockers": [],
+                "completed_seen": false,
+                "event_counts": {},
+                "exists": false,
+                "failures": [],
+                "invalid_json_lines": [],
+                "line_count": 0,
+                "path": "",
+                "placeholder_installed_seen": false,
+                "prewarm_completed_seen": false,
+                "requested_seen": false,
+                "review_snapshot_count": 0,
+                "simulated_edit_hash_matches": null,
+                "user_edit_simulated_count": 0
+              },
               "simulate_user_edit": false,
               "status": "ok",
               "timing": {
@@ -738,6 +770,48 @@
               "quality_mismatches": [],
               "quality_reported": {},
               "quality_sources": {},
+              "raw_stall_diagnostic_proof_log": {
+                "blockers": [],
+                "completed_seen": false,
+                "event_counts": {
+                  "whisper_progressive_placeholder_timeline_installed": 1,
+                  "whisper_progressive_proof_prewarm_completed": 1,
+                  "whisper_progressive_proof_requested": 1,
+                  "whisper_progressive_proof_user_edit_simulated": 1,
+                  "whisper_progressive_review_snapshot": 25
+                },
+                "exists": true,
+                "failures": [],
+                "fragmentation_status": "pathological_window_count",
+                "generated_through_ratio": 0.226575,
+                "invalid_json_lines": [],
+                "last_event": "whisper_progressive_review_snapshot",
+                "last_status": "ok",
+                "last_timestamp": "2026-07-03T17:10:12.268Z",
+                "line_count": 29,
+                "max_generated_through_sec": 67.9725,
+                "max_planned_window_count": 134,
+                "max_progress_fraction": 0.226575,
+                "max_recognized_subtitle_count": 5,
+                "max_visible_draft_snapshot_count": 21,
+                "max_window_sequence": 25,
+                "observed_windows_per_generated_minute": 22.067747986318,
+                "path": "/Users/u_mo_c/Documents/taption/ios/Reports/WhisperProgressiveProof/vad-policy-raw-large-300s-20260703T170814Z/whisper-progressive-proof-vad-policy-raw-large-300s-20260703T170814Z.jsonl",
+                "placeholder_installed_seen": true,
+                "planned_windows_per_minute": 26.8,
+                "prewarm_completed_seen": true,
+                "remaining_window_count": 109,
+                "requested_duration_sec": 300.0,
+                "requested_seen": true,
+                "requested_status": "started",
+                "requested_vad_policy": "raw",
+                "requested_variant_id": "vad_raw_windows",
+                "review_snapshot_count": 25,
+                "simulate_user_edit_requested": true,
+                "simulated_edit_hash_matches": true,
+                "user_edit_simulated_count": 1,
+                "window_completion_ratio": 0.1865671641791045
+              },
               "simulate_user_edit": null,
               "status": "stalled_diagnostic",
               "timing": {},
@@ -762,7 +836,7 @@
       "status": "blocked"
     },
     {
-      "accepted": true,
+      "accepted": false,
       "blocked_reasons": [],
       "facts": {
         "comprehensive_xcui_touch_report": {
@@ -853,15 +927,18 @@
           "replay_proof_passed": true
         }
       },
-      "id": "video-player-l-handle-topmost-touch-target",
-      "next_unblock_actions": [],
-      "proof_boundary": [
-        "This is connected-iPad XCUITest body evidence for the L-handle item.",
-        "It does not complete the broader multitouch, playback, or boundary-handle touch-latency gates."
+      "id": "ui-polish-file-info-exit-auto-caption-progress",
+      "next_unblock_actions": [
+        "Run the XCUITest proof now; xcodebuild should enable host Automation Mode on demand because authentication bypass is configured.",
+        "Run the required device proof: connected-iPad STT bottom-menu frontmost progress proof."
       ],
-      "proof_requirement": "connected-iPad edit-mode literal-coordinate proof for handle.video.bottom_left_resize",
+      "proof_boundary": [
+        "This is preflight evidence only.",
+        "It does not prove touch latency, L-handle behavior, playback, or edit-mode UI correctness."
+      ],
+      "proof_requirement": "connected-iPad STT bottom-menu frontmost progress proof",
       "safely_blocked": false,
-      "status": "accepted"
+      "status": "ready_for_device_proof"
     },
     {
       "accepted": false,
@@ -932,6 +1009,35 @@
         "Create App Store Text for version 01.00.56 in App Store Connect.",
         "Paste the generated local account-entry packet values into App Store Connect.",
         "Verify account-side metadata, privacy answers, screenshots, review notes, and paid pricing tier."
+      ],
+      "safely_blocked": true,
+      "status": "blocked"
+    },
+    {
+      "accepted": false,
+      "blocked_reasons": [
+        "taption_native_package_round_trip_gate_missing",
+        "fcpxml_compatibility_report_missing",
+        "connected_device_multiclip_touch_proof_missing"
+      ],
+      "facts": {
+        "connected_device_multiclip_touch_proof_present": false,
+        "design_has_core_gates": true,
+        "design_path": "/Users/u_mo_c/Documents/taption/docs/nle_engine/NLE_PROJECT_COMPATIBILITY_GATE_DESIGN_20260704.md",
+        "design_present": true,
+        "fcpxml_compatibility_report_present": false,
+        "local_gate_ready": true,
+        "taption_package_round_trip_report_present": false
+      },
+      "id": "nle-project-compatibility-and-multiclip-editing",
+      "next_unblock_actions": [
+        "Implement Taption native package round-trip fixture/reporting.",
+        "Implement FCPXML compatibility reporting for media relinking, clip order, clip boundaries, timebase, caption text/timing, and round-trip loss.",
+        "Capture connected-device touch proof for visible multiclip controls and the top/right X clip-delete route."
+      ],
+      "proof_boundary": [
+        "External NLE compatibility design is local documentation only.",
+        "It does not prove package round-trip behavior, FCPXML compatibility reporting, or connected-device multiclip touch interaction."
       ],
       "safely_blocked": true,
       "status": "blocked"
@@ -1314,8 +1420,8 @@
     "Blocked external gates are not completed action items.",
     "This audit prevents local/source gates from being confused with account, device, owner, or license proof."
   ],
-  "ready_for_device_proof_count": 0,
-  "safely_blocked_count": 6,
+  "ready_for_device_proof_count": 1,
+  "safely_blocked_count": 7,
   "schema": "taption.live_action_item_gates.v1",
   "status": "blocked_external_gates",
   "unaccounted_blockers": [],
