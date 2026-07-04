@@ -564,6 +564,18 @@
     'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -derivedDataPath
     build/TrackpadGesturePolicyDerivedData -parallel-testing-enabled NO
     -only-testing:TaptionTests/TimelineTrackpadGesturePolicyTests -quiet`.
+  - `2026-07-04 KST`: the device timeline analyzer now carries the new
+    drag-summary visual gap field into report JSON as
+    `touch_visual_callback_gap_p50_ms`, `touch_visual_callback_gap_p95_ms`, and
+    `touch_visual_callback_gap_max_ms`. This remains report-only, not a new
+    fail gate, so older connected-device proof without the field is not
+    invalidated while future iPad runs can separate input-to-visual delay from
+    visible callback cadence spikes. Interpret the gap metric with
+    `touch_move_to_visual_*`, sample count, window duration, `touch_window_kind`,
+    and playback state; it is not a standalone pass/fail threshold. Focused
+    proof passed `python3 -m unittest
+    ios/Scripts/test_analyze_device_timeline_log.py -k
+    touch_drag_summary`.
   - `2026-07-04 KST`: comprehensive XCUITest optional `beta_basic_features`
     runner drift is fixed. `run_comprehensive_xcui_device_validation.sh` no
     longer overrides the `basic_features` analyzer defaults with removed

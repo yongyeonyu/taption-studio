@@ -6853,6 +6853,7 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
                         "current_session_marker": True,
                         "touch_down_to_first_preview_ms": 18,
                         "touch_move_to_visual_ms": 9,
+                        "touch_visual_callback_gap_max_ms": 14,
                         "touch_sample_rate_hz": 120,
                         "touch_sample_count": 24,
                         "touch_move_event_count": 12,
@@ -6880,6 +6881,8 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertIn('"input_touch_trackpad_drag_summary_record_count": 1', result.stdout)
         self.assertIn('"touch_move_to_visual_p95_ms": 9.0', result.stdout)
+        self.assertIn('"touch_visual_callback_gap_p95_ms": 14.0', result.stdout)
+        self.assertIn('"touch_visual_callback_gap_max_ms": 14.0', result.stdout)
         self.assertIn('"touch_drag_summary_sample_rate_p50_hz": 120.0', result.stdout)
         self.assertIn('"touch_drag_summary_coalesced_touch_total": 4', result.stdout)
         self.assertIn('"touch_drag_summary_predicted_touch_total": 2', result.stdout)
@@ -6891,6 +6894,7 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
         self.assertIn('"touch_down_to_first_preview_ms": 1', result.stdout)
         self.assertIn('"touch_sample_count": 1', result.stdout)
         self.assertIn('"touch_move_event_count": 1', result.stdout)
+        self.assertIn('"touch_visual_callback_gap_max_ms": 1', result.stdout)
         self.assertIn('"gesture_intent_lock_ms": 1', result.stdout)
 
     def test_touch_drag_retained_render_packet_evidence_uses_drag_window(self) -> None:

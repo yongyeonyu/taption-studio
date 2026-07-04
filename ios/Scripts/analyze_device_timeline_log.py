@@ -8068,6 +8068,7 @@ def main() -> int:
     touch_coalesced_count_max = 0
     touch_predicted_count_max = 0
     touch_drag_summary_move_to_visual_values: list[float] = []
+    touch_drag_summary_visual_callback_gap_values: list[float] = []
     touch_drag_summary_sample_rate_values: list[float] = []
     touch_drag_summary_records = 0
     touch_drag_summary_coalesced_total = 0
@@ -8463,6 +8464,14 @@ def main() -> int:
                             window_key,
                             move_to_visual,
                         )
+                visual_callback_gap = numeric(
+                    record,
+                    "touch_visual_callback_gap_max_ms",
+                    "touch_visual_callback_gap_ms",
+                )
+                if visual_callback_gap is not None and visual_callback_gap >= 0:
+                    touch_drag_summary_detail_field_counts["touch_visual_callback_gap_max_ms"] += 1
+                    touch_drag_summary_visual_callback_gap_values.append(visual_callback_gap)
                 first_preview = numeric(record, "touch_down_to_first_preview_ms")
                 if first_preview is not None and first_preview >= 0:
                     touch_drag_summary_detail_field_counts["touch_down_to_first_preview_ms"] += 1
@@ -10341,6 +10350,19 @@ def main() -> int:
         "touch_move_to_visual_max_ms": (
             max(touch_drag_summary_move_to_visual_values)
             if touch_drag_summary_move_to_visual_values
+            else None
+        ),
+        "touch_visual_callback_gap_p50_ms": percentile(
+            touch_drag_summary_visual_callback_gap_values,
+            50,
+        ),
+        "touch_visual_callback_gap_p95_ms": percentile(
+            touch_drag_summary_visual_callback_gap_values,
+            95,
+        ),
+        "touch_visual_callback_gap_max_ms": (
+            max(touch_drag_summary_visual_callback_gap_values)
+            if touch_drag_summary_visual_callback_gap_values
             else None
         ),
         "touch_drag_summary_sample_rate_p50_hz": percentile(
