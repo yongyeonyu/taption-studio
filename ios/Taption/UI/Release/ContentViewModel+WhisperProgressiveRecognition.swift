@@ -531,6 +531,7 @@ extension ContentViewModel {
         )
         if !publishPatch.isNoop {
             subtitles = publishPatch.subtitles
+            invalidateTimelineCachesForProgressiveSubtitlePublish()
         }
         whisperProgressivePlaceholderSegmentIDs = plan.placeholderSegmentIDs
         whisperProgressiveRecognizingSegmentIDs = plan.recognizingSegmentIDs

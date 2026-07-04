@@ -1186,6 +1186,8 @@ struct NLEClipStripView: View {
                     .font(.system(size: 9, weight: .semibold, design: .rounded))
                     .foregroundStyle(Color.white)
                     .opacity(1)
+                    .shadow(color: Color.black.opacity(0.95), radius: 1, x: 0, y: 0)
+                    .shadow(color: Color.black.opacity(0.72), radius: 0, x: 0, y: 1)
                     .lineLimit(1)
                     .minimumScaleFactor(0.65)
                     .padding(.horizontal, 5)

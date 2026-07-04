@@ -40,6 +40,7 @@ struct WaveformPanelView: View {
         Int?
     ) -> Bool = { _, _ in false }
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @State private var livePlaybackFrame: Int?
 
     var body: some View {
         BorderPanel(title: AppUIStrings.timelinePanelTitle, showsTitle: false) {
@@ -131,6 +132,38 @@ struct WaveformPanelView: View {
                 .fill(editorInterfaceSettings.palette.panelBackground)
                 .frame(height: 1)
         }
+        .onReceive(playTimePublisher) { timeInfo in
+            let frame = FrameClockSync.clampedFrame(
+                timeInfo.currentFrame,
+                totalFrames: max(timelineTotalFrames, 1)
+            )
+            guard livePlaybackFrame != frame else { return }
+            livePlaybackFrame = frame
+        }
+        .onChange(of: isPlaying) { _, playing in
+            if !playing {
+                livePlaybackFrame = nil
+            }
+        }
+        .onChange(of: videoState.currentFrame) { _, newFrame in
+            if !isPlaying {
+                livePlaybackFrame = nil
+            } else if livePlaybackFrame == nil {
+                livePlaybackFrame = FrameClockSync.clampedFrame(
+                    newFrame,
+                    totalFrames: max(timelineTotalFrames, 1)
+                )
+            }
+        }
+        .onChange(of: videoState.sourceName) { _, _ in
+            livePlaybackFrame = nil
+        }
+        .onChange(of: timelineTotalFrames) { _, _ in
+            livePlaybackFrame = nil
+        }
+        .onDisappear {
+            livePlaybackFrame = nil
+        }
     }
 
     private func rulerLayer(
@@ -198,7 +231,11 @@ struct WaveformPanelView: View {
                     visibleRange: layout.visibleTimeRange(duration: timelineDuration),
                     waveformDuration: cache.descriptor.duration,
                     selectedClipRange: sliceEditTarget == .clip ? selectedClipWaveformRange() : nil,
-                    playheadClipRange: sliceEditTarget == .clip ? playheadClipWaveformRange() : nil
+                    playheadClipRange: sliceEditTarget == .clip
+                        ? playheadClipWaveformRange(
+                            currentFrame: currentPlaybackFrameForHighlight(totalFrames: totalFrames)
+                        )
+                        : nil
                 )
                 .frame(width: layout.viewportWidth, height: waveformHeight)
                 .offset(x: -layout.contentOffsetX)
@@ -303,10 +340,17 @@ struct WaveformPanelView: View {
         return waveformRange(for: selectedClip)
     }
 
-    private func playheadClipWaveformRange() -> WaveformClipHighlightRange? {
+    private func currentPlaybackFrameForHighlight(totalFrames: Int) -> Int {
+        FrameClockSync.clampedFrame(
+            livePlaybackFrame ?? videoState.currentFrame,
+            totalFrames: max(totalFrames, 1)
+        )
+    }
+
+    private func playheadClipWaveformRange(currentFrame: Int) -> WaveformClipHighlightRange? {
         guard nleTimelineClips.count > 1,
               let playheadClipID = NLEMulticlipTimelinePlanner.syncedClipID(
-                at: videoState.currentFrame,
+                at: currentFrame,
                 in: nleTimelineClips
               ),
               let playheadClip = nleTimelineClips.first(where: { $0.id == playheadClipID }) else {

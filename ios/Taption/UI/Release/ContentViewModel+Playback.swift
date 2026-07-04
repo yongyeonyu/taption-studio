@@ -657,9 +657,6 @@ extension ContentViewModel {
               !isSelectedSubtitleLoopPlaybackActive else {
             return false
         }
-        if activeSubtitleChanged && isBoundaryTransaction {
-            return true
-        }
         guard let lastPlaybackPositionPublishTime,
               state.currentTime.isFinite else {
             return false

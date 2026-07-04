@@ -984,6 +984,9 @@ struct ContentViewModelTests {
 
         let latestID = UUID()
         model.isPlaying = true
+        model.playbackController.syncPlaybackActive(true)
+        _ = model.playbackTimelineStateForActiveSubtitleSync()
+        #expect(model.playbackTimelineCacheSnapshot != nil)
         model.applyWhisperProgressiveSnapshot(makeWhisperProgressiveSnapshotPacket(rows: [
             WhisperRecognitionDraftRow(
                 id: UUID(),
@@ -1007,6 +1010,9 @@ struct ContentViewModelTests {
 
         #expect(model.pendingWhisperProgressiveSnapshot == nil)
         #expect(model.subtitles.map(\.id) == [latestID])
+        #expect(model.displayedSubtitles.map(\.id) == [latestID])
+        #expect(model.playbackTimelineCacheSnapshot == nil)
+        #expect(model.playbackHasDeferredTimelineCacheInvalidation == false)
         #expect(model.subtitles[0].text == "latest visible during playback")
         #expect(!events.contains("whisper_progressive_snapshot_coalesced_for_playback"))
         #expect(events.filter { $0 == "whisper_progressive_review_snapshot" }.count == 3)

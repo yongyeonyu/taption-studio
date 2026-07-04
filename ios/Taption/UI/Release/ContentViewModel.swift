@@ -845,6 +845,12 @@ final class ContentViewModel: ObservableObject {
         invalidatePlaybackTimelineSyncState()
     }
 
+    func invalidateTimelineCachesForProgressiveSubtitlePublish() {
+        timelineCache = nil
+        invalidatePlaybackTimelineSyncState()
+        invalidatePlayheadSnapCandidateCache(defersDuringActivePlayback: false)
+    }
+
     private var shouldDeferPlaybackTimelineCacheInvalidation: Bool {
         isPlaying
             && playbackController.isPlaying
