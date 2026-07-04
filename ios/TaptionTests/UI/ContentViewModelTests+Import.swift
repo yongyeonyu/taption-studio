@@ -1197,7 +1197,15 @@ extension ContentViewModelTests {
                 fields["reason"] == .string("media_open")
         }
         #expect(waveformReloadEvent?.1["source_id"] == .string("nle_multisource_composition"))
-        #expect(waveformReloadEvent?.1["cache_key"] == .string("nle:clip_0_first,clip_1_second"))
+        guard case .string(let waveformCacheKey)? = waveformReloadEvent?.1["cache_key"] else {
+            Issue.record("Expected NLE waveform cache key.")
+            return
+        }
+        #expect(waveformCacheKey.hasPrefix("nle|v2|timeline_fps=30000|"))
+        #expect(waveformCacheKey.contains("id=clip_0_first"))
+        #expect(waveformCacheKey.contains("id=clip_1_second"))
+        #expect(waveformCacheKey.contains("timeline=0-30"))
+        #expect(waveformCacheKey.contains("timeline=30-60"))
         #expect(waveformReloadEvent?.1["status"] == .string("starting_on_composition"))
 
         await MainActor.run {
@@ -1223,10 +1231,117 @@ extension ContentViewModelTests {
             model.loadedMediaRuntimeOverrides = ContentViewModel.LoadedMediaRuntimeOverrides(
                 exportSource: nil,
                 waveformSourceID: "nle_multisource_composition",
-                waveformCacheKey: "nle:clip_0_first,clip_1_second"
+                waveformCacheKey: waveformCacheKey
             )
             #expect(model.burnedSubtitleVideoExportSource == nil)
         }
+    }
+
+    @Test func nleMultisourceWaveformCacheKeyTracksSourceAndTimelineFingerprint() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("NLEWaveformCacheKeyTests", isDirectory: true)
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer {
+            try? FileManager.default.removeItem(at: root)
+        }
+        let firstURL = root.appendingPathComponent("first.mov")
+        let secondURL = root.appendingPathComponent("second.mov")
+        try Data("first-video".utf8).write(to: firstURL)
+        try Data("second-video".utf8).write(to: secondURL)
+
+        let firstClip = makeNLESaveClip(
+            id: "clip_0_first",
+            order: 0,
+            sourcePath: firstURL.path,
+            startFrame: 0,
+            endFrame: 90,
+            sourceStartFrame: 0,
+            sourceEndFrame: 90,
+            sourceMediaFrameCount: 120
+        )
+        let secondClip = makeNLESaveClip(
+            id: "clip_1_second",
+            order: 1,
+            sourcePath: secondURL.path,
+            startFrame: 90,
+            endFrame: 150,
+            sourceStartFrame: 0,
+            sourceEndFrame: 60,
+            sourceMediaFrameCount: 120,
+            fps: 24
+        )
+        let clips = [firstClip, secondClip]
+        let baseKey = ContentViewModel.nleMultisourceWaveformCacheKey(
+            clips: clips,
+            timelineFPS: 30
+        )
+
+        #expect(baseKey == ContentViewModel.nleMultisourceWaveformCacheKey(clips: clips, timelineFPS: 30))
+        #expect(baseKey.hasPrefix("nle|v2|timeline_fps=30000|"))
+        #expect(baseKey.contains("id=clip_0_first"))
+        #expect(baseKey.contains("timeline=0-90"))
+        #expect(baseKey.contains("source=0-90-120"))
+        #expect(baseKey.contains("source_fps=30000"))
+        #expect(baseKey.contains("first.mov"))
+
+        let sourceTrimmedKey = ContentViewModel.nleMultisourceWaveformCacheKey(
+            clips: [
+                makeNLESaveClip(
+                    id: "clip_0_first",
+                    order: 0,
+                    sourcePath: firstURL.path,
+                    startFrame: 0,
+                    endFrame: 90,
+                    sourceStartFrame: 10,
+                    sourceEndFrame: 100,
+                    sourceMediaFrameCount: 120
+                ),
+                secondClip
+            ],
+            timelineFPS: 30
+        )
+        let timelineMovedKey = ContentViewModel.nleMultisourceWaveformCacheKey(
+            clips: [
+                makeNLESaveClip(
+                    id: "clip_0_first",
+                    order: 0,
+                    sourcePath: firstURL.path,
+                    startFrame: 15,
+                    endFrame: 105,
+                    sourceStartFrame: 0,
+                    sourceEndFrame: 90,
+                    sourceMediaFrameCount: 120
+                ),
+                secondClip
+            ],
+            timelineFPS: 30
+        )
+        let fileChangedKey = ContentViewModel.nleMultisourceWaveformCacheKey(
+            clips: [
+                makeNLESaveClip(
+                    id: "clip_0_first",
+                    order: 0,
+                    sourcePath: secondURL.path,
+                    startFrame: 0,
+                    endFrame: 90,
+                    sourceStartFrame: 0,
+                    sourceEndFrame: 90,
+                    sourceMediaFrameCount: 120
+                ),
+                secondClip
+            ],
+            timelineFPS: 30
+        )
+        let timelineFPSChangedKey = ContentViewModel.nleMultisourceWaveformCacheKey(
+            clips: clips,
+            timelineFPS: 24
+        )
+
+        #expect(sourceTrimmedKey != baseKey)
+        #expect(timelineMovedKey != baseKey)
+        #expect(fileChangedKey != baseKey)
+        #expect(timelineFPSChangedKey != baseKey)
     }
 
     @Test func selectedNLEClipJoinHealsAdjacentSplitPiecesOnly() throws {

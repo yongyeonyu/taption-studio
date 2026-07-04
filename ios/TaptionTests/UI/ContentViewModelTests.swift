@@ -1854,11 +1854,6 @@ struct ContentViewModelTests {
         })
         let composition = AVMutableComposition()
         model.player = AVPlayer(playerItem: AVPlayerItem(asset: composition))
-        model.loadedMediaRuntimeOverrides = ContentViewModel.LoadedMediaRuntimeOverrides(
-            exportSource: nil,
-            waveformSourceID: "nle_multisource_composition",
-            waveformCacheKey: "nle:clip_0_first,clip_1_second"
-        )
         model.nleTimelinePrimaryFPS = 30
         model.nleTimelineClips = [
             makeNLERecognitionClip(
@@ -1883,6 +1878,14 @@ struct ContentViewModelTests {
                 fps: 24
             )
         ]
+        model.loadedMediaRuntimeOverrides = ContentViewModel.LoadedMediaRuntimeOverrides(
+            exportSource: nil,
+            waveformSourceID: "nle_multisource_composition",
+            waveformCacheKey: ContentViewModel.nleMultisourceWaveformCacheKey(
+                clips: model.nleTimelineClips,
+                timelineFPS: model.nleTimelinePrimaryFPS
+            )
+        )
         model.videoState = VideoPresentationState(
             currentTime: 0,
             duration: 5,

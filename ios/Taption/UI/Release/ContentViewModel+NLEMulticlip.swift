@@ -962,7 +962,10 @@ extension ContentViewModel {
                         return
                     }
                     self.prepareLoadedMediaPlayer(for: composition)
-                    let waveformCacheKey = "nle:\(clips.map(\.id).joined(separator: ","))"
+                    let waveformCacheKey = Self.nleMultisourceWaveformCacheKey(
+                        clips: clips,
+                        timelineFPS: timelineFPS
+                    )
                     let exportDisplayName = self.nleMultisourceExportDisplayName(clipCount: clips.count)
                     let exportSourceID = Self.nleMultisourceExportSourceID(
                         clips: clips,
@@ -1029,6 +1032,92 @@ extension ContentViewModel {
     private func nleMultisourceExportDisplayName(clipCount: Int) -> String {
         let sourceName = videoState.sourceName.trimmingCharacters(in: .whitespacesAndNewlines)
         return sourceName.isEmpty ? "\(clipCount) clips" : sourceName
+    }
+
+    nonisolated static func nleMultisourceWaveformCacheKey(
+        clips: [AISSProjectMappedClip],
+        timelineFPS: Double
+    ) -> String {
+        let normalizedTimelineFPS = FrameClockSync.normalizeFPS(timelineFPS)
+        let clipSignature = clips
+            .filter { $0.kind == .video && $0.timelineEndFrame > $0.timelineStartFrame }
+            .sorted { lhs, rhs in
+                if lhs.timelineTrackOrder == rhs.timelineTrackOrder {
+                    if lhs.timelineStartFrame == rhs.timelineStartFrame {
+                        return lhs.order < rhs.order
+                    }
+                    return lhs.timelineStartFrame < rhs.timelineStartFrame
+                }
+                return lhs.timelineTrackOrder < rhs.timelineTrackOrder
+            }
+            .map(Self.nleMultisourceWaveformCacheComponent)
+            .joined(separator: "|")
+        return [
+            "nle",
+            "v2",
+            "timeline_fps=\(Self.cacheInteger(normalizedTimelineFPS, scale: 1_000))",
+            clipSignature.isEmpty ? "empty" : clipSignature
+        ].joined(separator: "|")
+    }
+
+    private nonisolated static func nleMultisourceWaveformCacheComponent(
+        for clip: AISSProjectMappedClip
+    ) -> String {
+        [
+            "id=\(Self.cacheEscaped(clip.id))",
+            "kind=\(clip.kind.rawValue)",
+            "track=\(Self.cacheEscaped(clip.timelineTrackID)):\(Self.cacheEscaped(clip.timelineTrackType)):\(clip.timelineTrackOrder)",
+            "order=\(clip.order)",
+            "timeline=\(clip.timelineStartFrame)-\(clip.timelineEndFrame)",
+            "timeline_time_ms=\(Self.cacheInteger(clip.timelineStart, scale: 1_000))-\(Self.cacheInteger(clip.timelineEnd, scale: 1_000))",
+            "source=\(clip.sourceStartFrame)-\(clip.sourceEndFrame)-\(clip.sourceMediaFrameCount)",
+            "source_frame_count=\(clip.sourceFrameCount)",
+            "source_time_ms=\(Self.cacheInteger(clip.sourceStart, scale: 1_000))-\(Self.cacheInteger(clip.sourceEnd, scale: 1_000))",
+            "source_duration_ms=\(Self.cacheInteger(clip.sourceMediaDuration, scale: 1_000))",
+            "source_fps=\(Self.cacheInteger(FrameClockSync.normalizeFPS(clip.fps), scale: 1_000))",
+            "source_size=\(Self.cacheSizeComponent(clip.sourceSize))",
+            "media=\(Self.cacheMediaIdentity(for: clip))"
+        ].joined(separator: ";")
+    }
+
+    private nonisolated static func cacheMediaIdentity(for clip: AISSProjectMappedClip) -> String {
+        guard let sourceURL = clip.sourceURL else {
+            return [
+                "nil",
+                Self.cacheEscaped(clip.displayName),
+                "\(clip.sourceMediaFrameCount)",
+                "\(Self.cacheInteger(clip.sourceMediaDuration, scale: 1_000))"
+            ].joined(separator: ":")
+        }
+        let fileURL = sourceURL.standardizedFileURL
+        let resourceValues = try? fileURL.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
+        let fileSize = resourceValues?.fileSize ?? 0
+        let modifiedAt = Int((resourceValues?.contentModificationDate?.timeIntervalSince1970 ?? 0).rounded())
+        return [
+            "file",
+            Self.cacheEscaped(fileURL.path),
+            "\(fileSize)",
+            "\(modifiedAt)"
+        ].joined(separator: ":")
+    }
+
+    private nonisolated static func cacheSizeComponent(_ size: CGSize?) -> String {
+        guard let size else { return "nil" }
+        return "\(Self.cacheInteger(Double(size.width), scale: 1))x\(Self.cacheInteger(Double(size.height), scale: 1))"
+    }
+
+    private nonisolated static func cacheInteger(_ value: Double, scale: Double) -> Int {
+        guard value.isFinite else { return 0 }
+        return Int((value * scale).rounded())
+    }
+
+    private nonisolated static func cacheEscaped(_ value: String) -> String {
+        value
+            .replacingOccurrences(of: "%", with: "%25")
+            .replacingOccurrences(of: "|", with: "%7C")
+            .replacingOccurrences(of: ";", with: "%3B")
+            .replacingOccurrences(of: ":", with: "%3A")
+            .replacingOccurrences(of: "\n", with: "%0A")
     }
 
     private static func nleMultisourceExportSourceID(

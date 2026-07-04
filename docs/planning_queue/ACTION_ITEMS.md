@@ -2584,11 +2584,27 @@
        media extractor that emits both `WaveformPeakResult` and
        `AudioSpeechRegionExtractionResult` from one `AVAssetReader`; promote the
        existing Recognition shared clip-audio cache into a short-lived media
-       waveform/VAD/STT cache with refcount/TTL; and replace the current NLE
-       waveform cache key with a richer fingerprint that includes clip IDs,
-       source identity, source ranges, timeline ranges, track order, fps, and
-       file identity so trim/move/range changes cannot reuse a stale waveform or
-       VAD result.
+       waveform/VAD/STT cache with refcount/TTL.
+     - `2026-07-04 KST`: NLE waveform/VAD cache identity is now range-aware instead
+       of clip-ID-only. The composition rebuild path now builds a versioned
+       `nle|v2` fingerprint from the same sorted video clips used by
+       `NLEMultisourceCompositionBuilder`, including clip IDs, clip order, kind,
+       track ID/type/order, timeline frame/time ranges, source frame/time ranges,
+       source media frame count/duration, clip fps, timeline fps, source size, and
+       source file path/size/mtime when available. This prevents trim, move,
+       source-range, fps, or file-identity changes from reusing a stale waveform or
+       VAD result. Focused proof passed `git diff --check`, `cd ios && xcodebuild
+       build-for-testing -project taption.xcodeproj -scheme Taption -destination
+       'platform=iOS Simulator,name=iPad Pro 11-inch (M5),OS=26.5'
+       -derivedDataPath build/FocusedTestDerivedData-nle-cache-key
+       -parallel-testing-enabled NO -quiet`, and `cd ios && xcodebuild test
+       -project taption.xcodeproj -scheme Taption -destination 'platform=iOS
+       Simulator,name=iPad Pro 11-inch (M5),OS=26.5' -derivedDataPath
+       build/FocusedTestDerivedData-nle-cache-key -parallel-testing-enabled NO
+       -only-testing:TaptionTests/ContentViewModelTests/nleMultisourceWaveformCacheKeyTracksSourceAndTimelineFingerprint
+       -only-testing:TaptionTests/ContentViewModelTests/nleMultisourceCompositionRebuildsPlayerAfterSecondClipMetadata
+       -only-testing:TaptionTests/ContentViewModelTests/nleMultisourceAutoCaptionStartUsesPlayerCompositionWhenSelectedVideoURLNil
+       -quiet`.
   4. Add selected-clip move/reorder parity. Same-track adjacent move left/right,
      disabled edge states, and `nle_clip_moved` logging now exist in
      planner/ViewModel/UI. Simulator screenshot/UI-tap proof now covers the
