@@ -381,6 +381,7 @@ extension ContentViewModel {
             ]
         )
 
+        let restoresAutosavedNLETimeline = hasRecentAutosavedNLETimeline(for: entry)
         selectedVideoURL?.stopAccessingSecurityScopedResource()
         selectedVideoURL = nil
         selectedPhotoLibraryVideoIdentifier = nil
@@ -395,7 +396,11 @@ extension ContentViewModel {
             let videoURL = URL(fileURLWithPath: videoPath)
             if FileManager.default.fileExists(atPath: videoURL.path) {
                 restoredVideoURL = videoURL
-                loadVideo(from: videoURL)
+                if restoresAutosavedNLETimeline {
+                    replaceSelectedVideoURL(with: videoURL)
+                } else {
+                    loadVideo(from: videoURL)
+                }
             } else {
                 restoredVideoURL = nil
                 logAutomation(
@@ -417,8 +422,10 @@ extension ContentViewModel {
         if restoredVideoURL == nil,
            let photoLibraryVideoIdentifier {
             replaceSelectedPhotoLibraryVideo(with: photoLibraryVideoIdentifier)
-            Task { [weak self] in
-                await self?.handlePhotoLibraryVideoSelection(localIdentifier: photoLibraryVideoIdentifier)
+            if !restoresAutosavedNLETimeline {
+                Task { [weak self] in
+                    await self?.handlePhotoLibraryVideoSelection(localIdentifier: photoLibraryVideoIdentifier)
+                }
             }
         }
 
@@ -431,6 +438,15 @@ extension ContentViewModel {
             lastTemporarySaveAt: entry.lastTemporarySaveAt
         )
         restoreRecentAutosaveNLETimelineIfAvailable(for: entry)
+    }
+
+    private func hasRecentAutosavedNLETimeline(for entry: RecentProjectEntry) -> Bool {
+        guard let context = entry.autosaveContext,
+              let snapshot = try? subtitleAutosaveBackupStore.backup(for: context),
+              let env = snapshot.env else {
+            return false
+        }
+        return env.nleTimelineClips.count > 1
     }
 
     private func restoreRecentAutosaveNLETimelineIfAvailable(for entry: RecentProjectEntry) {

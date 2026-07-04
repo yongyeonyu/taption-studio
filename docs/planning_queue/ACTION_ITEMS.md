@@ -2503,9 +2503,11 @@
   five-test rerun was attempted after the focused pass, but the simulator denied
   app launch before test-body execution with `Busy / Application failed preflight
   checks`; the autosave/recent focused tests passed again after the simulator
-  returned to shutdown state. Still separate: full recent media-session
-  media-access reattachment proof, Photo Library per-clip runtime reattachment,
-  and per-source security-scoped bookmark ownership for external clips.
+  returned to shutdown state. Still separate at that time: full recent
+  media-session media-access reattachment proof, Photo Library per-clip runtime
+  reattachment, and per-source security-scoped bookmark ownership for external
+  clips. The recent media-session and source-access parts are closed by later
+  NLE reattachment proofs below.
 - `2026-07-04 KST`: added same-track selected-clip move/reorder parity and
   re-locked the video-player `X` deletion contract. The planner now exposes
   `ClipMoveAvailability` plus `movingClip(...)`, swaps only the selected clip
@@ -2669,6 +2671,33 @@
        -only-testing:TaptionTests/ContentViewModelTests/restoredFileBackedNLETimelineReattachesRuntimeAssetsForComposition
        -only-testing:TaptionTests/ContentViewModelTests/photoLibraryProjectRuntimeReattachmentDoesNotAppendDuplicateClip
        -quiet`.
+     - `2026-07-04 KST`: Closed the local recent media-session
+       media-access reattachment gap for autosaved NLE timelines. When a recent
+       `.mediaSession` has an autosaved multi-clip NLE timeline,
+       `openRecentMediaSession(_:)` now preserves the stored file or Photo
+       Library video identity without routing through normal `loadVideo` /
+       `handlePhotoLibraryVideoSelection` media-open append semantics; the
+       autosaved NLE timeline and `NLESourceAccessStore` own the restored
+       runtime assets and multisource rebuild. The focused proof
+       `openingRecentMediaSessionRestoresStaleFileBackedNLETimelineUsingStoredSourceAccess`
+       creates a recent SRT+file media session, writes an autosave env with two
+       stale file-backed clip paths, maps those stale source keys to live tiny
+       videos through `NLESourceAccessStore`, opens the recent media session,
+       and verifies `source_kind=media_session`, restored clip IDs/ranges,
+       selected clip, live resolved source URLs, runtime assets, no
+       `missing_runtime_asset`, no `source=media_open`, no `video_loaded`, and
+       `nle_multisource_composition_rebuild_completed` with
+       `reason=project_metadata` and `is_player_ready=true`. Validation passed
+       `git diff --check` and `cd ios && xcodebuild test -project
+       taption.xcodeproj -scheme Taption -destination 'platform=iOS
+       Simulator,name=iPad Pro 11-inch (M5),OS=26.5' -derivedDataPath
+       build/FocusedTestDerivedData-recent-media-session-access
+       -parallel-testing-enabled NO
+       -only-testing:TaptionTests/ContentViewModelTests/openingRecentMediaSessionRestoresStaleFileBackedNLETimelineUsingStoredSourceAccess
+       -quiet`. A broader adjacent three-test rerun was attempted afterward
+       with `test-without-building` but stopped before the test bodies at
+       simulator launch preflight `Busy`; this remains simulator state noise,
+       not an assertion failure.
   2. Add selected-clip cut/slice, lengthen, shorten, join/merge, overwrite
      popup, and disabled-arrow states using the same UX contract as subtitle
      segment editing. The selected-clip slice route, disabled-state

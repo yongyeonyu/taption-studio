@@ -1748,6 +1748,151 @@ extension ContentViewModelTests {
         #expect(completed)
     }
 
+    @Test func openingRecentMediaSessionRestoresStaleFileBackedNLETimelineUsingStoredSourceAccess() async throws {
+        let recentSuiteName = "ContentViewModelRecentMediaNLESourceAccessTests.\(UUID().uuidString)"
+        let recentDefaults = try #require(UserDefaults(suiteName: recentSuiteName))
+        defer { recentDefaults.removePersistentDomain(forName: recentSuiteName) }
+        let sourceSuiteName = "ContentViewModelRecentMediaNLESourceAccessSources.\(UUID().uuidString)"
+        let sourceDefaults = try #require(UserDefaults(suiteName: sourceSuiteName))
+        defer { sourceDefaults.removePersistentDomain(forName: sourceSuiteName) }
+        let recentStore = RecentProjectStore(defaults: recentDefaults)
+        let sourceAccessStore = NLESourceAccessStore(defaults: sourceDefaults)
+        let autosaveStore = SubtitleAutosaveBackupStore(baseDirectoryURL: makeAutosaveDirectory())
+        let recorder = AutomationEventRecorder()
+        let srtFixture = try makePairedFixture(stem: "recent_media_nle_source_access")
+        let firstLiveURL = temporaryNLEVideoURL(filename: "recent-live-first.mov")
+        let secondLiveURL = temporaryNLEVideoURL(filename: "recent-live-second.mov")
+        try await makeTinyNLEVideo(at: firstLiveURL, frameCount: 30)
+        try await makeTinyNLEVideo(at: secondLiveURL, frameCount: 30)
+        let firstStaleURL = firstLiveURL.deletingLastPathComponent().appendingPathComponent("recent-stale-first.mov")
+        let secondStaleURL = secondLiveURL.deletingLastPathComponent().appendingPathComponent("recent-stale-second.mov")
+        let firstSourceKey = NLESourceAccessStore.sourceKey(for: firstStaleURL)
+        let secondSourceKey = NLESourceAccessStore.sourceKey(for: secondStaleURL)
+        _ = sourceAccessStore.recordSource(url: firstLiveURL, sourceKey: firstSourceKey)
+        _ = sourceAccessStore.recordSource(url: secondLiveURL, sourceKey: secondSourceKey)
+
+        let context = SubtitleAutosaveBackupContext(
+            displayStem: "Recent NLE Source Access",
+            rawIdentity: "recent-nle-source-access-\(UUID().uuidString)"
+        )
+        let autosavedClips = [
+            makeNLESaveClip(
+                id: "clip_0_first",
+                order: 0,
+                sourcePath: firstStaleURL.path,
+                startFrame: 0,
+                endFrame: 30,
+                sourceStartFrame: 0,
+                sourceEndFrame: 30,
+                sourceMediaFrameCount: 30
+            ),
+            makeNLESaveClip(
+                id: "clip_1_second",
+                order: 1,
+                sourcePath: secondStaleURL.path,
+                startFrame: 30,
+                endFrame: 60,
+                sourceStartFrame: 0,
+                sourceEndFrame: 30,
+                sourceMediaFrameCount: 30
+            )
+        ]
+        let savedAt = Date(timeIntervalSince1970: 1_987_654_321)
+        _ = try autosaveStore.writeBackup(
+            for: context,
+            metadata: SubtitleAutosaveBackupMetadata(
+                savedAt: savedAt,
+                trigger: "recent_media_nle_source_access_test",
+                sourceDisplayName: "Recent NLE Source Access",
+                subtitleCount: 1,
+                changedSegmentCount: 0,
+                projectPath: nil,
+                subtitlePath: srtFixture.srtURL.standardizedFileURL.path,
+                videoPath: firstLiveURL.standardizedFileURL.path,
+                photoLibraryVideoIdentifier: nil,
+                subtitleMetadata: nil
+            ),
+            srtContent: "",
+            env: SubtitleAutosaveBackupEnvironment(
+                playheadFrame: 30,
+                zoomScale: 1,
+                editHistory: nil,
+                nleTimelineClips: autosavedClips,
+                selectedNLEClipID: "clip_1_second",
+                nleTimelinePrimaryFPS: 30
+            )
+        )
+        _ = recentStore.recordMediaSession(
+            subtitleURL: srtFixture.srtURL,
+            videoURL: firstLiveURL,
+            photoLibraryVideoIdentifier: nil,
+            displayName: "Recent NLE Source Access",
+            autosaveContext: context,
+            lastTemporarySaveAt: savedAt,
+            now: Date(timeIntervalSince1970: 1_987_654_322)
+        )
+
+        let model = ContentViewModel(
+            previewMode: false,
+            recentProjectStore: recentStore,
+            nleSourceAccessStore: sourceAccessStore,
+            subtitleAutosaveBackupStore: autosaveStore,
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+        let entry = try #require(model.recentProjects.first)
+        #expect(entry.sourceKind == RecentProjectSourceKind.mediaSession)
+
+        model.openRecentProject(entry)
+        await waitForViewModelTasks(until: {
+            recorder.events.contains { event, fields in
+                event == "nle_multisource_composition_rebuild_completed"
+                    && fields["reason"] == .string("project_metadata")
+            }
+        })
+        await waitForViewModelTasks()
+
+        #expect(model.loadedAISSProjectURL == nil)
+        #expect(model.selectedSrtURL?.standardizedFileURL.path == srtFixture.srtURL.standardizedFileURL.path)
+        #expect(model.selectedVideoURL?.standardizedFileURL.path == firstLiveURL.standardizedFileURL.path)
+        #expect(model.nleTimelineClips.map { $0.id } == ["clip_0_first", "clip_1_second"])
+        #expect(model.nleTimelineClips.map { $0.timelineStartFrame } == [0, 30])
+        #expect(model.nleTimelineClips.map { $0.timelineEndFrame } == [30, 60])
+        #expect(model.selectedNLEClipID == "clip_1_second")
+        #expect(model.nleRuntimeAssetByClipID["clip_0_first"] != nil)
+        #expect(model.nleRuntimeAssetByClipID["clip_1_second"] != nil)
+        #expect(model.nleResolvedSourceURLByKey[firstSourceKey]?.standardizedFileURL.path == firstLiveURL.standardizedFileURL.path)
+        #expect(model.nleResolvedSourceURLByKey[secondSourceKey]?.standardizedFileURL.path == secondLiveURL.standardizedFileURL.path)
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_multiclip_autosave_restored"
+                && fields["source_kind"] == .string("media_session")
+                && fields["clip_count"] == .int(2)
+                && fields["selected_clip_id"] == .string("clip_1_second")
+                && hasNonnegativeIntegerField("nle_multiclip_autosave_restore_elapsed_ms", in: fields)
+        })
+        let rebuildEvent = recorder.events.last { event, fields in
+            event == "nle_multisource_composition_rebuild_completed" &&
+                fields["reason"] == .string("project_metadata")
+        }
+        #expect(rebuildEvent?.1["clip_count"] == .int(2))
+        #expect(rebuildEvent?.1["timeline_track_count"] == .int(1))
+        #expect(rebuildEvent?.1["composition_video_track_count"] == .int(1))
+        #expect(rebuildEvent?.1["composition_video_segment_count"] == .int(2))
+        #expect(rebuildEvent?.1["is_player_ready"] == .bool(true))
+        #expect(!recorder.events.contains { event, fields in
+            event == "nle_multisource_composition_rebuild_skipped" &&
+                fields["status"] == .string("missing_runtime_asset")
+        })
+        #expect(!recorder.events.contains { event, fields in
+            event == "nle_multiclip_timeline_updated" &&
+                fields["source"] == .string("media_open")
+        })
+        #expect(!recorder.events.contains { event, _ in
+            event == "video_loaded"
+        })
+    }
+
     @Test func photoLibraryProjectRuntimeReattachmentDoesNotAppendDuplicateClip() async throws {
         let recorder = AutomationEventRecorder()
         let firstURL = temporaryNLEVideoURL(filename: "photo-first.mov")
