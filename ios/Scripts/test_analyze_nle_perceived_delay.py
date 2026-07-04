@@ -121,6 +121,16 @@ class AnalyzeNLEPerceivedDelayTests(unittest.TestCase):
                         "c128_playback_boundary_snapshot_lookup_ms_max": 0.006,
                     },
                     {
+                        "event": "whisper_progressive_proof_completed",
+                        "status": "ok",
+                        "proof_interaction_sample_source": "proof_simulated_edit_seek_playback_toggle",
+                        "playback_stutter_status": "measured_ok",
+                        "playback_toggle_start_command_sample_count": 2,
+                        "playback_toggle_start_command_p95_ms": 9.5,
+                        "playback_frame_progress_wait_sample_count": 2,
+                        "playback_frame_progressed_count": 1,
+                    },
+                    {
                         "event": "input_touch_trackpad_drag_summary",
                         "screen": "editor",
                         "phase": "ended",
@@ -173,6 +183,8 @@ class AnalyzeNLEPerceivedDelayTests(unittest.TestCase):
                 "--require-event",
                 "playback_publish",
                 "--require-event",
+                "playback_start",
+                "--require-event",
                 "timeline_drag",
                 "--max-operation-elapsed-ms",
                 "100",
@@ -182,6 +194,8 @@ class AnalyzeNLEPerceivedDelayTests(unittest.TestCase):
                 "200",
                 "--max-vad-elapsed-ms",
                 "200",
+                "--max-playback-start-command-p95-ms",
+                "33.4",
             )
 
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
@@ -202,6 +216,10 @@ class AnalyzeNLEPerceivedDelayTests(unittest.TestCase):
         self.assertEqual(
             payload["summaries"]["playback_publish"]["numeric_fields"]["swiftui_publish_event_count"]["max"],
             0,
+        )
+        self.assertEqual(
+            payload["summaries"]["playback_start"]["numeric_fields"]["playback_toggle_start_command_p95_ms"]["max"],
+            9.5,
         )
         self.assertEqual(payload["summaries"]["timeline_drag"]["elapsed_max_ms"], 2)
         self.assertEqual(
@@ -598,6 +616,73 @@ class AnalyzeNLEPerceivedDelayTests(unittest.TestCase):
         )
         self.assertIn(
             "missing_numeric_field_playback_publish_c109_playback_position_publish_interval_ms",
+            payload["failures"],
+        )
+
+    def test_rejects_playback_start_slow_command_or_no_frame_progress(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            log = self.write_log(
+                root,
+                "latest.jsonl",
+                [
+                    {
+                        "event": "whisper_progressive_proof_completed",
+                        "status": "ok",
+                        "proof_interaction_sample_source": "proof_simulated_edit_seek_playback_toggle",
+                        "playback_stutter_status": "measured_ok",
+                        "playback_toggle_start_command_sample_count": 1,
+                        "playback_toggle_start_command_p95_ms": 45.0,
+                        "playback_frame_progress_wait_sample_count": 1,
+                        "playback_frame_progressed_count": 0,
+                    }
+                ],
+            )
+            result = self.run_analyzer(
+                log,
+                "--require-event",
+                "playback_start",
+                "--max-playback-start-command-p95-ms",
+                "33.4",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertIn(
+            "playback_start_playback_toggle_start_command_p95_ms_too_high_value_45_max_33.4",
+            payload["failures"],
+        )
+        self.assertIn(
+            "playback_start_playback_frame_progressed_count_too_low_value_0_min_1",
+            payload["failures"],
+        )
+
+    def test_rejects_playback_start_missing_aggregate_fields(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            log = self.write_log(
+                root,
+                "latest.jsonl",
+                [
+                    {
+                        "event": "whisper_progressive_proof_completed",
+                        "status": "ok",
+                        "proof_interaction_sample_source": "proof_simulated_edit_seek_playback_toggle",
+                        "playback_stutter_status": "measured_ok",
+                        "playback_frame_progressed_count": 1,
+                    }
+                ],
+            )
+            result = self.run_analyzer(log, "--require-event", "playback_start")
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertIn(
+            "missing_numeric_field_playback_start_playback_toggle_start_command_sample_count",
+            payload["failures"],
+        )
+        self.assertIn(
+            "missing_numeric_field_playback_start_playback_toggle_start_command_p95_ms",
             payload["failures"],
         )
 

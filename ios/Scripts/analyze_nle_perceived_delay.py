@@ -138,6 +138,20 @@ REQUIRED_EVENTS: dict[str, RequiredEvent] = {
             "c128_playback_boundary_snapshot_lookup_ms_max",
         ),
     ),
+    "playback_start": RequiredEvent(
+        alias="playback_start",
+        event="whisper_progressive_proof_completed",
+        required_values=(
+            ("proof_interaction_sample_source", "proof_simulated_edit_seek_playback_toggle"),
+            ("playback_stutter_status", "measured_ok"),
+        ),
+        numeric_fields=(
+            "playback_toggle_start_command_sample_count",
+            "playback_toggle_start_command_p95_ms",
+            "playback_frame_progress_wait_sample_count",
+            "playback_frame_progressed_count",
+        ),
+    ),
     "timeline_drag": RequiredEvent(
         alias="timeline_drag",
         event="input_touch_trackpad_drag_summary",
@@ -255,6 +269,14 @@ TIMELINE_DRAG_MIN_THRESHOLDS: dict[str, float] = {
     "model_commit_count_per_drag": 1,
 }
 
+PLAYBACK_START_MIN_THRESHOLDS: dict[str, float] = {
+    "playback_toggle_start_command_sample_count": 1,
+    "playback_frame_progress_wait_sample_count": 1,
+    "playback_frame_progressed_count": 1,
+}
+
+DEFAULT_PLAYBACK_START_COMMAND_P95_MS = 33.4
+
 
 def iter_records(paths: list[Path]):
     for path in paths:
@@ -364,6 +386,7 @@ def analyze(
     max_composition_rebuild_elapsed_ms: float | None,
     max_waveform_elapsed_ms: float | None,
     max_vad_elapsed_ms: float | None,
+    max_playback_start_command_p95_ms: float | None,
     max_recognition_placeholder_latency_sec: float | None,
     max_recognition_first_visible_draft_latency_sec: float | None,
     max_recognition_snapshot_publish_elapsed_ms: float | None,
@@ -461,6 +484,41 @@ def analyze(
                         failures.append(
                             f"playback_publish_{field_name}_too_high_"
                             f"value_{fmt_number(max_value)}_max_{fmt_number(float(threshold))}"
+                        )
+        if alias == "playback_start":
+            playback_start_command_threshold = (
+                max_playback_start_command_p95_ms
+                if max_playback_start_command_p95_ms is not None
+                else DEFAULT_PLAYBACK_START_COMMAND_P95_MS
+            )
+            start_command_values = [
+                value
+                for record in matches
+                if (
+                    value := numeric_float(record, "playback_toggle_start_command_p95_ms")
+                )
+                is not None
+            ]
+            if start_command_values:
+                max_value = max(start_command_values)
+                if max_value > playback_start_command_threshold:
+                    failures.append(
+                        "playback_start_playback_toggle_start_command_p95_ms_too_high_"
+                        f"value_{fmt_number(max_value)}_max_"
+                        f"{fmt_number(float(playback_start_command_threshold))}"
+                    )
+            for field_name, threshold in PLAYBACK_START_MIN_THRESHOLDS.items():
+                values = [
+                    value
+                    for record in matches
+                    if (value := numeric_float(record, field_name)) is not None
+                ]
+                if values:
+                    max_value = max(values)
+                    if max_value < threshold:
+                        failures.append(
+                            f"playback_start_{field_name}_too_low_"
+                            f"value_{fmt_number(max_value)}_min_{fmt_number(float(threshold))}"
                         )
         if alias == "composition_topology":
             for record in matches:
@@ -594,6 +652,7 @@ def main() -> int:
     parser.add_argument("--max-composition-rebuild-elapsed-ms", type=float)
     parser.add_argument("--max-waveform-elapsed-ms", type=float)
     parser.add_argument("--max-vad-elapsed-ms", type=float)
+    parser.add_argument("--max-playback-start-command-p95-ms", type=float)
     parser.add_argument("--max-recognition-placeholder-latency-sec", type=float)
     parser.add_argument("--max-recognition-first-visible-draft-latency-sec", type=float)
     parser.add_argument("--max-recognition-snapshot-publish-elapsed-ms", type=float)
@@ -607,6 +666,7 @@ def main() -> int:
         max_composition_rebuild_elapsed_ms=args.max_composition_rebuild_elapsed_ms,
         max_waveform_elapsed_ms=args.max_waveform_elapsed_ms,
         max_vad_elapsed_ms=args.max_vad_elapsed_ms,
+        max_playback_start_command_p95_ms=args.max_playback_start_command_p95_ms,
         max_recognition_placeholder_latency_sec=args.max_recognition_placeholder_latency_sec,
         max_recognition_first_visible_draft_latency_sec=args.max_recognition_first_visible_draft_latency_sec,
         max_recognition_snapshot_publish_elapsed_ms=args.max_recognition_snapshot_publish_elapsed_ms,

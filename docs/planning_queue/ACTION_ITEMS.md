@@ -2805,8 +2805,20 @@
        `max=0`, C109 publish interval `66.67ms`, and C128 lookup max
        `0.0032ms`. This is simulator/local proof only; connected-device
        playback/touch proof remains separate. After this slice, the remaining
-       simulator-feasible perceived-delay gap is the explicit timeline drag
+       simulator-feasible perceived-delay gap was the explicit timeline drag
        gate.
+     - `2026-07-04 KST`: added the local/simulator playback-start perceived
+        delay gate. `ios/Scripts/analyze_nle_perceived_delay.py` can now require
+        `playback_start`, mapped to the existing
+        `whisper_progressive_proof_completed` aggregate, and fails closed unless
+        the simulated edit/seek/playback-toggle proof reports
+        `playback_stutter_status=measured_ok`, at least one playback start
+        command sample, at least one frame-progress sample, and at least one
+        progressed playback frame/time result. The default start-command p95
+        ceiling is `33.4ms`, overrideable with
+        `--max-playback-start-command-p95-ms`. Unit proof passed `python3 -m
+        unittest ios/Scripts/test_analyze_nle_perceived_delay.py` with `23`
+        tests.
      - `2026-07-04 KST`: added simulator UI proof for clip tap focus latency:
        `cd ios && DESTINATION='platform=iOS Simulator,name=iPad Pro 11-inch
        (M5),OS=26.5'
@@ -3098,6 +3110,15 @@
        `waveform_first_visible` on the earliest partial waveform event instead
        of the latest partial, while still reporting min/max in the summary, and
        applies the VAD budget to combined `speech_region_elapsed_ms`.
+     - `2026-07-04 KST`: added the simulator-feasible playback-start analyzer
+       gate. `analyze_nle_perceived_delay.py --require-event playback_start`
+       now consumes the existing `whisper_progressive_proof_completed`
+       aggregate and fails closed unless simulated edit/seek/playback-toggle
+       proof reports `playback_stutter_status=measured_ok`, positive start
+       command and frame-progress samples, at least one progressed playback
+       frame/time result, and `playback_toggle_start_command_p95_ms <= 33.4`
+       by default. Unit proof passed `python3 -m unittest
+       ios/Scripts/test_analyze_nle_perceived_delay.py` with `23` tests.
      - `2026-07-04 KST`: re-confirmed the video-player top/right `X` clip
        deletion rule per owner direction. In multiclip mode, pressing `X`
        deletes only the valid selected clip; if no valid selection exists, it
