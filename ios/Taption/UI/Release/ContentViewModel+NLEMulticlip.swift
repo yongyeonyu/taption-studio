@@ -1,15 +1,18 @@
+import AVFoundation
 import Foundation
 
 extension ContentViewModel {
     func beginPendingNLETimelineMediaOpen(
         requestID: UUID,
         source: NLELoadedMediaTimelineSource,
-        sourceName: String
+        sourceName: String,
+        runtimeAsset: AVAsset? = nil
     ) {
         pendingNLETimelineMediaOpen = PendingNLETimelineMediaOpen(
             requestID: requestID,
             source: source,
-            sourceName: sourceName
+            sourceName: sourceName,
+            runtimeAsset: runtimeAsset
         )
     }
 
@@ -47,10 +50,19 @@ extension ContentViewModel {
         }
         nleTimelineClips.append(appendedClip)
         selectedNLEClipID = appendedClip.id
+        registerNLERuntimeMedia(
+            asset: pending.runtimeAsset,
+            sourceURL: appendedClip.sourceURL,
+            for: appendedClip.id
+        )
         applyNLETimelinePresentation(
             focusFrame: appendedClip.timelineStartFrame,
             metadata: metadata,
             sourceName: displayName
+        )
+        scheduleNLEMultisourcePlayerRebuild(
+            reason: "media_open",
+            focusFrame: appendedClip.timelineStartFrame
         )
         logAutomation(
             "nle_multiclip_timeline_updated",
@@ -77,11 +89,13 @@ extension ContentViewModel {
         if let primaryFPS {
             nleTimelinePrimaryFPS = FrameClockSync.normalizeFPS(primaryFPS)
         }
+        reconcileNLERuntimeAssets(previousClips: nleTimelineClips, updatedClips: clips)
         nleTimelineClips = clips
         selectedNLEClipID = selectedClipID.flatMap { id in
             clips.contains { $0.id == id } ? id : nil
         } ?? clips.first?.id
         pendingNLETimelineMediaOpen = nil
+        scheduleNLEMultisourcePlayerRebuild(reason: "project_metadata")
         logAutomation(
             "nle_multiclip_timeline_updated",
             fields: [
@@ -113,6 +127,10 @@ extension ContentViewModel {
         selectedNLEClipID = nil
         nleTimelinePrimaryFPS = FrameClockSync.defaultFPS
         pendingNLETimelineMediaOpen = nil
+        clearNLERuntimeMediaRegistry()
+        nleMultisourceCompositionGeneration += 1
+        nleMultisourceCompositionTask?.cancel()
+        nleMultisourceCompositionTask = nil
     }
 
     @discardableResult
@@ -185,6 +203,8 @@ extension ContentViewModel {
             return
         }
 
+        let previousClips = nleTimelineClips
+        reconcileNLERuntimeAssets(previousClips: previousClips, updatedClips: result.clips)
         nleTimelineClips = result.clips
         selectedNLEClipID = result.focusedClipID
         refreshNLETimelinePresentation(
@@ -199,6 +219,10 @@ extension ContentViewModel {
         if result.timelineTotalFrames > 0 {
             seek(toFrame: result.focusFrame, exact: true, clearsSelection: false)
         }
+        scheduleNLEMultisourcePlayerRebuild(
+            reason: "clip_delete",
+            focusFrame: result.focusFrame
+        )
         logAutomation(
             "nle_clip_deleted",
             fields: [
@@ -237,6 +261,8 @@ extension ContentViewModel {
             return false
         }
 
+        let previousClips = nleTimelineClips
+        reconcileNLERuntimeAssets(previousClips: previousClips, updatedClips: result.clips)
         nleTimelineClips = result.clips
         selectedNLEClipID = result.rightClipID
         refreshNLETimelinePresentation(
@@ -247,6 +273,10 @@ extension ContentViewModel {
             sourceTimecode: videoState.sourceTimecode
         )
         seek(toFrame: result.splitFrame, exact: true, clearsSelection: false)
+        scheduleNLEMultisourcePlayerRebuild(
+            reason: "clip_split",
+            focusFrame: result.splitFrame
+        )
         logAutomation(
             "nle_clip_split",
             fields: [
@@ -296,6 +326,8 @@ extension ContentViewModel {
             return false
         }
 
+        let previousClips = nleTimelineClips
+        reconcileNLERuntimeAssets(previousClips: previousClips, updatedClips: result.clips)
         nleTimelineClips = result.clips
         self.selectedNLEClipID = result.clipID
         let focusedFrame = min(
@@ -310,6 +342,10 @@ extension ContentViewModel {
             sourceTimecode: videoState.sourceTimecode
         )
         seek(toFrame: focusedFrame, exact: true, clearsSelection: false)
+        scheduleNLEMultisourcePlayerRebuild(
+            reason: "clip_adjust",
+            focusFrame: focusedFrame
+        )
         logAutomation(
             "nle_clip_adjusted",
             fields: [
@@ -351,6 +387,8 @@ extension ContentViewModel {
             return false
         }
 
+        let previousClips = nleTimelineClips
+        reconcileNLERuntimeAssets(previousClips: previousClips, updatedClips: result.clips)
         nleTimelineClips = result.clips
         self.selectedNLEClipID = result.keptClipID
         let focusedFrame = min(
@@ -365,6 +403,10 @@ extension ContentViewModel {
             sourceTimecode: videoState.sourceTimecode
         )
         seek(toFrame: focusedFrame, exact: true, clearsSelection: false)
+        scheduleNLEMultisourcePlayerRebuild(
+            reason: "clip_join",
+            focusFrame: focusedFrame
+        )
         logAutomation(
             "nle_clip_joined",
             fields: [
@@ -412,6 +454,226 @@ extension ContentViewModel {
             totalFrames: totalFrames
         )
     }
+
+    private func registerNLERuntimeMedia(
+        asset: AVAsset?,
+        sourceURL: URL?,
+        for clipID: String
+    ) {
+        if let asset {
+            nleRuntimeAssetByClipID[clipID] = asset
+        }
+        registerNLERuntimeSourceLease(sourceURL: sourceURL, for: clipID)
+    }
+
+    private func reconcileNLERuntimeAssets(
+        previousClips: [AISSProjectMappedClip],
+        updatedClips: [AISSProjectMappedClip]
+    ) {
+        var nextAssets: [String: AVAsset] = [:]
+        nextAssets.reserveCapacity(updatedClips.count)
+        var nextSourceKeys: [String: String] = [:]
+        nextSourceKeys.reserveCapacity(updatedClips.count)
+        for clip in updatedClips {
+            if let asset = nleRuntimeAssetByClipID[clip.id] {
+                nextAssets[clip.id] = asset
+            }
+            if let sourceKey = nleClipSourceKeyByID[clip.id] {
+                nextSourceKeys[clip.id] = sourceKey
+            }
+            if nextAssets[clip.id] == nil || nextSourceKeys[clip.id] == nil {
+                if let sourceClip = previousClips.first(where: { isSameRuntimeMedia($0, clip) }) {
+                    if nextAssets[clip.id] == nil,
+                       let sourceAsset = nleRuntimeAssetByClipID[sourceClip.id] {
+                        nextAssets[clip.id] = sourceAsset
+                    }
+                    if nextSourceKeys[clip.id] == nil,
+                       let sourceKey = nleClipSourceKeyByID[sourceClip.id] {
+                        nextSourceKeys[clip.id] = sourceKey
+                    }
+                }
+            }
+            if nextSourceKeys[clip.id] == nil {
+                registerNLERuntimeSourceLease(sourceURL: clip.sourceURL, for: clip.id)
+                if let sourceKey = nleClipSourceKeyByID[clip.id] {
+                    nextSourceKeys[clip.id] = sourceKey
+                }
+            }
+        }
+        nleRuntimeAssetByClipID = nextAssets
+        nleClipSourceKeyByID = nextSourceKeys
+        pruneUnusedNLERuntimeSourceLeases()
+    }
+
+    private func isSameRuntimeMedia(
+        _ lhs: AISSProjectMappedClip,
+        _ rhs: AISSProjectMappedClip
+    ) -> Bool {
+        if let lhsURL = lhs.sourceURL, let rhsURL = rhs.sourceURL {
+            return Self.securityScopeKey(for: lhsURL) == Self.securityScopeKey(for: rhsURL)
+        }
+        return lhs.sourceURL == nil &&
+            rhs.sourceURL == nil &&
+            lhs.kind == rhs.kind &&
+            lhs.displayName == rhs.displayName
+    }
+
+    private func registerNLERuntimeSourceLease(sourceURL: URL?, for clipID: String) {
+        guard let sourceURL else { return }
+        let sourceKey = Self.securityScopeKey(for: sourceURL)
+        nleClipSourceKeyByID[clipID] = sourceKey
+        guard nleSecurityScopedSourceURLByKey[sourceKey] == nil else { return }
+        if sourceURL.startAccessingSecurityScopedResource() {
+            nleSecurityScopedSourceURLByKey[sourceKey] = sourceURL
+        }
+    }
+
+    private func pruneUnusedNLERuntimeSourceLeases() {
+        let activeSourceKeys = Set(nleClipSourceKeyByID.values)
+        let staleSourceKeys = nleSecurityScopedSourceURLByKey.keys.filter { !activeSourceKeys.contains($0) }
+        for sourceKey in staleSourceKeys {
+            guard let sourceURL = nleSecurityScopedSourceURLByKey[sourceKey] else { continue }
+            sourceURL.stopAccessingSecurityScopedResource()
+            nleSecurityScopedSourceURLByKey[sourceKey] = nil
+        }
+    }
+
+    private func clearNLERuntimeMediaRegistry() {
+        nleRuntimeAssetByClipID = [:]
+        nleClipSourceKeyByID = [:]
+        nleSecurityScopedSourceURLByKey.values.forEach { $0.stopAccessingSecurityScopedResource() }
+        nleSecurityScopedSourceURLByKey = [:]
+    }
+
+    private func scheduleNLEMultisourcePlayerRebuild(
+        reason: String,
+        focusFrame: Int? = nil
+    ) {
+        let clips = nleTimelineClips
+        guard clips.count > 1 else { return }
+        let missingClipIDs = clips.compactMap { clip -> String? in
+            if nleRuntimeAssetByClipID[clip.id] != nil {
+                return nil
+            }
+            guard let sourceURL = clip.sourceURL,
+                  FileManager.default.fileExists(atPath: sourceURL.path) else {
+                return clip.id
+            }
+            return nil
+        }
+        guard missingClipIDs.isEmpty else {
+            logAutomation(
+                "nle_multisource_composition_rebuild_skipped",
+                fields: [
+                    "reason": .string(reason),
+                    "clip_count": .int(clips.count),
+                    "missing_clip_ids": .string(missingClipIDs.joined(separator: ",")),
+                    "status": .string("missing_runtime_asset")
+                ]
+            )
+            return
+        }
+
+        nleMultisourceCompositionGeneration += 1
+        let generation = nleMultisourceCompositionGeneration
+        let timelineFPS = nleTimelinePrimaryFPS
+        let runtimeAssets = nleRuntimeAssetByClipID
+        let startedAt = ProcessInfo.processInfo.systemUptime
+        let targetFrame = focusFrame ?? videoState.currentFrame
+        nleMultisourceCompositionTask?.cancel()
+        logAutomation(
+            "nle_multisource_composition_rebuild_started",
+            fields: [
+                "reason": .string(reason),
+                "generation": .int(generation),
+                "clip_count": .int(clips.count),
+                "target_frame": .int(targetFrame),
+                "status": .string("started")
+            ]
+        )
+        nleMultisourceCompositionTask = Task { [weak self] in
+            do {
+                let composition = try await NLEMultisourceCompositionBuilder.build(
+                    clips: clips,
+                    assetForClip: { clip in
+                        if let asset = runtimeAssets[clip.id] {
+                            return asset
+                        }
+                        guard let sourceURL = clip.sourceURL else {
+                            throw NLEMultisourceRuntimeAssetError.missingRuntimeAsset(clip.id)
+                        }
+                        return AVURLAsset(url: sourceURL)
+                    },
+                    timelineFPS: timelineFPS
+                )
+                let duration = try await composition.load(.duration)
+                await MainActor.run {
+                    guard let self else { return }
+                    guard self.nleMultisourceCompositionGeneration == generation else {
+                        self.logAutomation(
+                            "nle_multisource_composition_rebuild_stale",
+                            fields: [
+                                "reason": .string(reason),
+                                "generation": .int(generation),
+                                "current_generation": .int(self.nleMultisourceCompositionGeneration),
+                                "clip_count": .int(clips.count),
+                                "status": .string("stale_result_ignored")
+                            ]
+                        )
+                        return
+                    }
+                    self.prepareLoadedMediaPlayer(for: composition)
+                    self.loadedMediaRuntimeOverrides = LoadedMediaRuntimeOverrides(
+                        exportSource: nil,
+                        waveformSourceID: "nle_multisource_composition",
+                        waveformCacheKey: "nle:\(clips.map(\.id).joined(separator: ","))"
+                    )
+                    let clampedFrame = FrameClockSync.clampedFrame(
+                        targetFrame,
+                        totalFrames: self.videoState.totalFrames
+                    )
+                    self.seek(toFrame: clampedFrame, exact: true, clearsSelection: false)
+                    self.logAutomation(
+                        "nle_multisource_composition_rebuild_completed",
+                        fields: [
+                            "reason": .string(reason),
+                            "generation": .int(generation),
+                            "clip_count": .int(clips.count),
+                            "target_frame": .int(clampedFrame),
+                            "duration_sec": .double(duration.seconds),
+                            "operation_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: startedAt)),
+                            "composition_rebuild_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: startedAt)),
+                            "is_player_ready": .bool(self.player != nil),
+                            "status": .string("ok")
+                        ]
+                    )
+                }
+            } catch {
+                await MainActor.run {
+                    guard let self,
+                          self.nleMultisourceCompositionGeneration == generation else {
+                        return
+                    }
+                    self.logAutomation(
+                        "nle_multisource_composition_rebuild_failed",
+                        fields: [
+                            "reason": .string(reason),
+                            "generation": .int(generation),
+                            "clip_count": .int(clips.count),
+                            "operation_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: startedAt)),
+                            "composition_rebuild_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: startedAt)),
+                            "error": .string(error.localizedDescription),
+                            "status": .string("error")
+                        ]
+                    )
+                }
+            }
+        }
+    }
+}
+
+private enum NLEMultisourceRuntimeAssetError: Error {
+    case missingRuntimeAsset(String)
 }
 
 private func nleMulticlipOperationElapsedMilliseconds(since startedAt: TimeInterval) -> Int {

@@ -1,5 +1,6 @@
 import AVFoundation
 import CoreGraphics
+import CoreVideo
 import Foundation
 import UniformTypeIdentifiers
 import Testing
@@ -1022,6 +1023,58 @@ extension ContentViewModelTests {
         })
     }
 
+    @Test func nleMultisourceCompositionRebuildsPlayerAfterSecondClipMetadata() async throws {
+        let recorder = AutomationEventRecorder()
+        let firstURL = temporaryNLEVideoURL(filename: "first.mov")
+        let secondURL = temporaryNLEVideoURL(filename: "second.mov")
+        try await makeTinyNLEVideo(at: firstURL, frameCount: 30)
+        try await makeTinyNLEVideo(at: secondURL, frameCount: 30)
+
+        let model = await MainActor.run {
+            ContentViewModel(previewMode: false, automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            })
+        }
+
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: firstURL.lastPathComponent,
+            sourceURL: firstURL,
+            runtimeAsset: AVURLAsset(url: firstURL),
+            duration: 1,
+            fps: 30,
+            resolution: CGSize(width: 160, height: 90)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: secondURL.lastPathComponent,
+            sourceURL: secondURL,
+            runtimeAsset: AVURLAsset(url: secondURL),
+            duration: 1,
+            fps: 30,
+            resolution: CGSize(width: 160, height: 90)
+        )
+
+        let completed = await waitForAutomationEvent(
+            recorder,
+            named: "nle_multisource_composition_rebuild_completed"
+        )
+        #expect(completed)
+        let event = recorder.events.last { event, fields in
+            event == "nle_multisource_composition_rebuild_completed" &&
+                fields["reason"] == .string("media_open")
+        }
+        #expect(event?.1["clip_count"] == .int(2))
+        #expect(event?.1["is_player_ready"] == .bool(true))
+        #expect(hasNonnegativeIntegerField("composition_rebuild_elapsed_ms", in: event?.1 ?? [:]))
+
+        await MainActor.run {
+            #expect(model.player?.currentItem?.asset is AVMutableComposition)
+            #expect(model.videoState.totalFrames == 60)
+            #expect(model.videoState.currentFrame == 30)
+        }
+    }
+
     @Test func selectedNLEClipJoinHealsAdjacentSplitPiecesOnly() throws {
         let recorder = AutomationEventRecorder()
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
@@ -1151,6 +1204,8 @@ private func hasNonnegativeIntegerField(
 private func appendNLEMetadataClip(
     to model: ContentViewModel,
     sourceName: String,
+    sourceURL: URL? = nil,
+    runtimeAsset: AVAsset? = nil,
     duration: TimeInterval,
     fps: Double,
     resolution: CGSize
@@ -1159,8 +1214,9 @@ private func appendNLEMetadataClip(
     model.metadataRequestID = requestID
     model.beginPendingNLETimelineMediaOpen(
         requestID: requestID,
-        source: .file(URL(fileURLWithPath: "/tmp/\(sourceName)")),
-        sourceName: sourceName
+        source: .file(sourceURL ?? URL(fileURLWithPath: "/tmp/\(sourceName)")),
+        sourceName: sourceName,
+        runtimeAsset: runtimeAsset
     )
     model.applyVideoMetadata(
         VideoFileMetadata(
@@ -1172,4 +1228,122 @@ private func appendNLEMetadataClip(
         ),
         sourceName: sourceName
     )
+}
+
+private func waitForAutomationEvent(
+    _ recorder: AutomationEventRecorder,
+    named eventName: String,
+    attempts: Int = 80
+) async -> Bool {
+    for _ in 0..<attempts {
+        if recorder.events.contains(where: { $0.0 == eventName }) {
+            return true
+        }
+        try? await Task.sleep(nanoseconds: 25_000_000)
+    }
+    return false
+}
+
+private func temporaryNLEVideoURL(filename: String) -> URL {
+    FileManager.default.temporaryDirectory
+        .appendingPathComponent("ContentViewModelNLEMultisourceTests", isDirectory: true)
+        .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        .appendingPathComponent(filename)
+}
+
+private func makeTinyNLEVideo(
+    at url: URL,
+    width: Int = 160,
+    height: Int = 90,
+    frameRate: Int32 = 30,
+    frameCount: Int
+) async throws {
+    try FileManager.default.createDirectory(
+        at: url.deletingLastPathComponent(),
+        withIntermediateDirectories: true
+    )
+    try? FileManager.default.removeItem(at: url)
+
+    let videoWriter = try TinyVideoFixtureWriter(
+        outputURL: url,
+        width: width,
+        height: height
+    )
+
+    #expect(videoWriter.canAddInput)
+    videoWriter.addInput()
+    #expect(videoWriter.startWriting())
+    videoWriter.startSession()
+
+    try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+        let queue = DispatchQueue(label: "ContentViewModelNLEMultisourceTests.writer")
+        videoWriter.requestMediaDataWhenReady(on: queue) {
+            guard !videoWriter.hasFinished else { return }
+
+            while videoWriter.canAppendMoreFrames(until: frameCount) {
+                do {
+                    let currentFrame = videoWriter.currentFrame
+                    let pixelBuffer = try makeNLEPixelBuffer(width: width, height: height, frame: currentFrame)
+                    try videoWriter.append(
+                        pixelBuffer,
+                        frame: currentFrame,
+                        frameRate: frameRate,
+                        appendFailure: ContentViewModelNLEVideoError.appendFailed
+                    )
+                    videoWriter.advanceFrame()
+                } catch {
+                    videoWriter.markDidFinish()
+                    videoWriter.markAsFinished()
+                    videoWriter.cancelWriting()
+                    continuation.resume(throwing: error)
+                    return
+                }
+            }
+
+            guard videoWriter.hasWrittenAllFrames(frameCount) else { return }
+            videoWriter.markDidFinish()
+            videoWriter.markAsFinished()
+            videoWriter.finishWriting {
+                if videoWriter.status == .completed {
+                    continuation.resume()
+                } else {
+                    continuation.resume(throwing: videoWriter.error ?? ContentViewModelNLEVideoError.finishFailed)
+                }
+            }
+        }
+    }
+}
+
+private func makeNLEPixelBuffer(width: Int, height: Int, frame: Int) throws -> CVPixelBuffer {
+    var pixelBuffer: CVPixelBuffer?
+    let status = CVPixelBufferCreate(
+        kCFAllocatorDefault,
+        width,
+        height,
+        kCVPixelFormatType_32BGRA,
+        [
+            kCVPixelBufferCGImageCompatibilityKey as String: true,
+            kCVPixelBufferCGBitmapContextCompatibilityKey as String: true
+        ] as CFDictionary,
+        &pixelBuffer
+    )
+    guard status == kCVReturnSuccess, let pixelBuffer else {
+        throw ContentViewModelNLEVideoError.pixelBufferFailed
+    }
+
+    CVPixelBufferLockBaseAddress(pixelBuffer, [])
+    defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, []) }
+    guard let baseAddress = CVPixelBufferGetBaseAddress(pixelBuffer) else {
+        throw ContentViewModelNLEVideoError.pixelBufferFailed
+    }
+    let bytesPerRow = CVPixelBufferGetBytesPerRow(pixelBuffer)
+    let byteCount = bytesPerRow * height
+    memset(baseAddress, Int32((frame * 23) % 255), byteCount)
+    return pixelBuffer
+}
+
+private enum ContentViewModelNLEVideoError: Error {
+    case appendFailed
+    case finishFailed
+    case pixelBufferFailed
 }

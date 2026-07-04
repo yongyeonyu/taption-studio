@@ -407,7 +407,8 @@ extension ContentViewModel {
             beginPendingNLETimelineMediaOpen(
                 requestID: loadSession.metadataRequestID,
                 source: context.nleTimelineSource,
-                sourceName: context.sourceName
+                sourceName: context.sourceName,
+                runtimeAsset: context.playbackAsset
             )
     
             prepareLoadedMediaPlayerIfNeeded(

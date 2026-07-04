@@ -2262,6 +2262,35 @@
   -only-testing:TaptionTests/NLEMulticlipTimelinePlannerTests -quiet`, and `cd
   ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination
   'generic/platform=iOS' build -quiet`.
+- `2026-07-04 KST`: wired the first runtime multi-source playback rebuild into
+  `ContentViewModel`. Pending media opens now carry the loaded `AVAsset`, the
+  metadata append path registers that asset against the created clip, and
+  append/delete/split/trim/join/project timeline mutations trigger a
+  generation-guarded `NLEMultisourceCompositionBuilder` rebuild. Completed
+  rebuilds reprepare `AVPlayer` with the resulting `AVMutableComposition`, seek
+  back to the focused timeline frame, and emit
+  `nle_multisource_composition_rebuild_*` automation fields for delay
+  benchmarking. The registry now also keeps per-source security-scope leases so
+  importing a second file does not drop lazy-read access for earlier clip
+  assets. This is the first real playback composition slice; export,
+  recent-session/project save, waveform/VAD/STT cache routing, and full
+  project-file multi-source restore still need dedicated follow-up slices.
+  Focused proof passed `git diff --check`, `cd ios && xcodebuild test -project
+  taption.xcodeproj -scheme Taption -destination 'platform=iOS
+  Simulator,name=iPad Air 11-inch (M4)' -derivedDataPath
+  build/FocusedTestDerivedData-nle-player-rebuild -parallel-testing-enabled NO
+  -only-testing:TaptionTests/ContentViewModelTests/nleMultisourceCompositionRebuildsPlayerAfterSecondClipMetadata
+  -only-testing:TaptionTests/ContentViewModelTests/mediaMetadataOpenAppendsNLETimelineManifestAndFocusesNewClip
+  -quiet`, `cd ios && xcodebuild test -project taption.xcodeproj -scheme
+  Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+  -derivedDataPath build/FocusedTestDerivedData-nle-builder-planner
+  -parallel-testing-enabled NO
+  -only-testing:TaptionTests/NLEMultisourceCompositionBuilderTests
+  -only-testing:TaptionTests/NLEMulticlipTimelinePlannerTests -quiet`, and `cd
+  ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination
+  'generic/platform=iOS' build -quiet`. A transient verification blocker was
+  resolved by deleting generated `ios/build`, Taption DerivedData, and
+  unavailable simulator cache after the Mac had only 116 MB free.
 - Multiclip first implementation target:
   1. Add the ability to load additional video files into the same project.
      When a project already has a loaded video, choosing Album or Files again
@@ -2286,12 +2315,11 @@
   1. Replace the manifest-only playback placeholder with a real multi-source
      playback/composition lane so clip deletion, focus, and append are reflected
      by actual media playback, waveform, VAD, STT, and export. The first
-     `NLEMultisourceCompositionBuilder` unit slice exists; next add a
-     generation-guarded multi-file media/security-scope registry and rebuild /
-     reprepare `AVPlayer` from that builder after append/delete/split/trim/join
-     mutations. Until that lands, the visible multiclip manifest can still
-     diverge from playback, waveform/VAD/STT, export, recent-session, and local
-     project save truth.
+     `NLEMultisourceCompositionBuilder` unit slice and generation-guarded
+     `AVPlayer` rebuild now exist. Next route export, waveform/VAD/STT cache
+     sources, recent-session save, and local-project restore through the same
+     multi-source composition/registry so those surfaces cannot diverge from
+     playback truth.
   2. Add selected-clip cut/slice, lengthen, shorten, join/merge, overwrite
      popup, and disabled-arrow states using the same UX contract as subtitle
      segment editing. The selected-clip slice route is started; remaining work

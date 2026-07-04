@@ -143,10 +143,11 @@ final class ContentViewModel: ObservableObject {
         case photoLibrary(String)
     }
 
-    struct PendingNLETimelineMediaOpen: Equatable {
+    struct PendingNLETimelineMediaOpen {
         let requestID: UUID
         let source: NLELoadedMediaTimelineSource
         let sourceName: String
+        let runtimeAsset: AVAsset?
     }
 
 
@@ -286,6 +287,11 @@ final class ContentViewModel: ObservableObject {
     var loadedMediaRuntimeOverrides: LoadedMediaRuntimeOverrides?
     var mediaOpenPreparationTask: Task<Void, Never>?
     var pendingNLETimelineMediaOpen: PendingNLETimelineMediaOpen?
+    var nleRuntimeAssetByClipID: [String: AVAsset] = [:]
+    var nleClipSourceKeyByID: [String: String] = [:]
+    var nleSecurityScopedSourceURLByKey: [String: URL] = [:]
+    var nleMultisourceCompositionGeneration = 0
+    var nleMultisourceCompositionTask: Task<Void, Never>?
     private var progressObserver: Any?
     private var waveformProgressObserver: Any?
 
