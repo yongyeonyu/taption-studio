@@ -15,6 +15,9 @@ class RequiredEvent:
     event: str
     elapsed_field: str | None = None
     require_status_ok: bool = True
+    required_fields: tuple[str, ...] = ()
+    required_values: tuple[tuple[str, Any], ...] = ()
+    numeric_fields: tuple[str, ...] = ()
 
 
 REQUIRED_EVENTS: dict[str, RequiredEvent] = {
@@ -78,6 +81,17 @@ REQUIRED_EVENTS: dict[str, RequiredEvent] = {
         alias="vad_load",
         event="waveform_speech_region_loaded",
         elapsed_field="elapsed_ms",
+    ),
+    "combined_waveform_vad_load": RequiredEvent(
+        alias="combined_waveform_vad_load",
+        event="nle_multisource_waveform_vad_combined_load_completed",
+        elapsed_field="waveform_elapsed_ms",
+        required_fields=("cache_hit",),
+        required_values=(
+            ("load_mode", "combined_waveform_speech_region"),
+            ("used_combined_reader", True),
+        ),
+        numeric_fields=("speech_region_elapsed_ms", "peak_count", "range_count"),
     ),
 }
 
@@ -158,6 +172,20 @@ def event_summary(
                 "elapsed_p95_ms": percentile(values, 0.95),
             }
         )
+    numeric_field_summaries: dict[str, Any] = {}
+    for field_name in required.numeric_fields:
+        values = [
+            value
+            for record in matches
+            if (value := numeric_float(record, field_name)) is not None
+        ]
+        numeric_field_summaries[field_name] = {
+            "count": len(values),
+            "max": max(values) if values else None,
+            "p95": percentile(values, 0.95),
+        }
+    if numeric_field_summaries:
+        summary["numeric_fields"] = numeric_field_summaries
     return summary
 
 
@@ -186,6 +214,22 @@ def analyze(
             continue
         if required.require_status_ok and not any(record.get("status") == "ok" for record in matches):
             failures.append(f"missing_ok_status_{alias}")
+        for field_name in required.required_fields:
+            if not any(field_name in record for record in matches):
+                failures.append(f"missing_required_field_{alias}_{field_name}")
+        for field_name, expected_value in required.required_values:
+            if not any(record.get(field_name) == expected_value for record in matches):
+                failures.append(
+                    f"missing_required_value_{alias}_{field_name}_{str(expected_value).lower()}"
+                )
+        for field_name in required.numeric_fields:
+            values = [
+                value
+                for record in matches
+                if (value := numeric_float(record, field_name)) is not None
+            ]
+            if not values:
+                failures.append(f"missing_numeric_field_{alias}_{field_name}")
         if required.elapsed_field:
             values = [
                 value
@@ -199,7 +243,7 @@ def analyze(
             threshold = None
             if alias == "composition_rebuild":
                 threshold = max_composition_rebuild_elapsed_ms
-            elif alias in {"waveform_load", "waveform_first_visible"}:
+            elif alias in {"waveform_load", "waveform_first_visible", "combined_waveform_vad_load"}:
                 threshold = max_waveform_elapsed_ms
             elif alias == "vad_load":
                 threshold = max_vad_elapsed_ms

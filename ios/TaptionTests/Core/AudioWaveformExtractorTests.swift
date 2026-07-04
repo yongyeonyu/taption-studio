@@ -97,4 +97,21 @@ final class AudioWaveformExtractorTests: XCTestCase {
         XCTAssertEqual(policy.pointsPerSecond, 48)
         XCTAssertEqual(policy.frameStride, 4)
     }
+
+    func testCombinedWaveformKeepsEmptySpeechWhenVADDetectorFails() {
+        let result = AudioWaveformSpeechExtractor.speechResultForCombinedWaveform(
+            fromMonoPCMInt16: [1, 2, 3],
+            sampleRate: 16_000,
+            durationLimit: 3.25,
+            sensitivitySettings: .default,
+            detectSpeechRanges: { _, _, _, _ in
+                throw VoiceInputWebRTCVADStreamError.invalidFrame
+            }
+        )
+
+        XCTAssertTrue(result.speechRanges.isEmpty)
+        XCTAssertEqual(result.duration, 3.25, accuracy: 0.0001)
+        XCTAssertEqual(result.detectorLabel, VoiceInputWebRTCVADBackend.defaultDetectorLabel)
+        XCTAssertEqual(result.detectorSource, VoiceInputWebRTCVADBackend.detectorSource)
+    }
 }

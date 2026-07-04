@@ -80,6 +80,17 @@ class AnalyzeNLEPerceivedDelayTests(unittest.TestCase):
                         "status": "ok",
                         "elapsed_ms": 130,
                     },
+                    {
+                        "event": "nle_multisource_waveform_vad_combined_load_completed",
+                        "status": "ok",
+                        "load_mode": "combined_waveform_speech_region",
+                        "used_combined_reader": True,
+                        "cache_hit": False,
+                        "waveform_elapsed_ms": 82,
+                        "speech_region_elapsed_ms": 83,
+                        "peak_count": 420,
+                        "range_count": 3,
+                    },
                 ],
             )
             result = self.run_analyzer(
@@ -102,6 +113,8 @@ class AnalyzeNLEPerceivedDelayTests(unittest.TestCase):
                 "waveform_first_visible",
                 "--require-event",
                 "vad_load",
+                "--require-event",
+                "combined_waveform_vad_load",
                 "--max-operation-elapsed-ms",
                 "100",
                 "--max-composition-rebuild-elapsed-ms",
@@ -118,6 +131,11 @@ class AnalyzeNLEPerceivedDelayTests(unittest.TestCase):
         self.assertEqual(payload["summaries"]["clip_focus"]["elapsed_max_ms"], 4)
         self.assertEqual(payload["summaries"]["composition_rebuild"]["elapsed_p95_ms"], 55)
         self.assertEqual(payload["summaries"]["waveform_first_visible"]["elapsed_max_ms"], 40)
+        self.assertEqual(payload["summaries"]["combined_waveform_vad_load"]["elapsed_max_ms"], 82)
+        self.assertEqual(
+            payload["summaries"]["combined_waveform_vad_load"]["numeric_fields"]["range_count"]["max"],
+            3,
+        )
 
     def test_rejects_missing_required_event_and_elapsed_field(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
@@ -171,6 +189,47 @@ class AnalyzeNLEPerceivedDelayTests(unittest.TestCase):
         payload = json.loads(result.stdout)
         self.assertIn(
             "clip_delete_clip_delete_elapsed_ms_too_high_value_350_max_120",
+            payload["failures"],
+        )
+
+    def test_rejects_combined_waveform_vad_event_missing_required_fields(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            log = self.write_log(
+                root,
+                "latest.jsonl",
+                [
+                    {
+                        "event": "nle_multisource_waveform_vad_combined_load_completed",
+                        "status": "ok",
+                        "load_mode": "waveform_only",
+                        "used_combined_reader": False,
+                        "waveform_elapsed_ms": 90,
+                    }
+                ],
+            )
+            result = self.run_analyzer(
+                log,
+                "--require-event",
+                "combined_waveform_vad_load",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertIn(
+            "missing_required_field_combined_waveform_vad_load_cache_hit",
+            payload["failures"],
+        )
+        self.assertIn(
+            "missing_required_value_combined_waveform_vad_load_load_mode_combined_waveform_speech_region",
+            payload["failures"],
+        )
+        self.assertIn(
+            "missing_required_value_combined_waveform_vad_load_used_combined_reader_true",
+            payload["failures"],
+        )
+        self.assertIn(
+            "missing_numeric_field_combined_waveform_vad_load_speech_region_elapsed_ms",
             payload["failures"],
         )
 

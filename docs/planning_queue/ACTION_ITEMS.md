@@ -2530,6 +2530,20 @@
      proof now covers the visible diamond/arrow controls, popup buttons, merge
      action, and selected-clip-only top/right `X` deletion. Remaining work is
      connected-device touch proof.
+     - `2026-07-04 KST`: Added ViewModel proof coverage for the remaining
+       merge-popup actions. `selectedNLEClipOverwriteProposalAppliesAndLogsLatency`
+       asserts `overwriteNLEClipProposal(...)` expands the kept clip over the
+       covered neighbor, removes only that neighbor, keeps the selected clip,
+       and logs `nle_clip_overwrite_applied` with
+       `clip_merge_proposal_elapsed_ms`. `selectedNLEClipMergeProposalDeleteRemovesCoveredClipAndLogsLatency`
+       asserts `deleteNLEClipMergeProposal(...)` removes only the covered clip
+       and logs `nle_clip_merge_proposal_deleted`. Build proof passed
+       `cd ios && xcodebuild build-for-testing -project taption.xcodeproj
+       -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air
+       11-inch (M4),OS=26.5' -derivedDataPath
+       build/FocusedTestDerivedData-combined-vad-isolation-air
+       -parallel-testing-enabled NO -quiet`; test-body execution was blocked
+       by simulator `Busy / Application failed preflight checks`.
   3. Add local perceived-delay audit coverage for multiclip import, clip tap
      focus, clip delete, timeline drag, playback publish, and Recognition/VAD
      overlap before claiming 100% NLE behavior.
@@ -2580,9 +2594,11 @@
        pending: both `iPad Pro 11-inch (M5),OS=26.5` and `iPad Air 11-inch
        (M4),OS=26.5` attempts were blocked before test-body execution by
        simulator `Busy / Application failed preflight checks`.
-     - Remaining NLE waveform/VAD performance actions: promote the existing
-       Recognition shared clip-audio cache into a short-lived media
-       waveform/VAD/STT cache with refcount/TTL.
+     - Remaining NLE waveform/VAD performance actions: extend the short-lived
+       Recognition shared clip-audio lease cache into the visible waveform/VAD
+       media-open lane where it can be done without changing waveform amplitude,
+       then benchmark the NLE media-open path again with the combined-reader
+       analyzer gate.
      - `2026-07-04 KST`: NLE waveform/VAD cache identity is now range-aware instead
        of clip-ID-only. The composition rebuild path now builds a versioned
        `nle|v2` fingerprint from the same sorted video clips used by
@@ -2663,6 +2679,33 @@
        -quiet`. A same-cache retry of `AudioWaveformExtractorTests` and
        `AudioSpeechRegionExtractorTests` was again blocked before test-body
        execution by simulator `Busy / Application failed preflight checks`.
+     - `2026-07-04 KST`: NLE combined waveform/VAD is now failure-isolated for
+       first-visible waveform. If the combined VAD detector throws after the
+       waveform has been read, `AudioWaveformSpeechExtractor` now keeps the
+       waveform result and falls back only the speech-region result to an empty
+       duration-matched VAD payload instead of returning an empty waveform.
+       The local perceived-delay analyzer can now require
+       `combined_waveform_vad_load`, which maps to
+       `nle_multisource_waveform_vad_combined_load_completed` and requires
+       `load_mode=combined_waveform_speech_region`, `used_combined_reader`,
+       `cache_hit`, `waveform_elapsed_ms`, `speech_region_elapsed_ms`,
+       `peak_count`, and `range_count`. Focused proof passed `git diff --check`,
+       `cd ios && xcodebuild build-for-testing -project taption.xcodeproj
+       -scheme Taption -destination 'platform=iOS Simulator,name=iPad Pro
+       11-inch (M5),OS=26.5' -derivedDataPath
+       build/FocusedTestDerivedData-combined-vad-isolation
+       -parallel-testing-enabled NO -quiet`, `cd ios && xcodebuild test
+       -project taption.xcodeproj -scheme Taption -destination 'platform=iOS
+       Simulator,name=iPad Pro 11-inch (M5),OS=26.5' -derivedDataPath
+       build/FocusedTestDerivedData-combined-vad-isolation
+       -parallel-testing-enabled NO
+       -only-testing:TaptionTests/AudioWaveformExtractorTests/testCombinedWaveformKeepsEmptySpeechWhenVADDetectorFails
+       -only-testing:TaptionTests/AudioWaveformExtractorTests/testPCMOutputSettingsAvoidTrackConversionKeys
+       -only-testing:TaptionTests/AudioSpeechRegionExtractorTests/testDetectSpeechRangesReturnsNoSpeechForSilenceSamples
+       -quiet`, full `AudioWaveformExtractorTests` +
+       `AudioSpeechRegionExtractorTests` on `iPad Air 11-inch (M4),OS=26.5`,
+       and `cd ios && python3 -m unittest
+       Scripts/test_analyze_nle_perceived_delay.py`.
   4. Add selected-clip move/reorder parity. Same-track adjacent move left/right,
      disabled edge states, and `nle_clip_moved` logging now exist in
      planner/ViewModel/UI. Simulator screenshot/UI-tap proof now covers the

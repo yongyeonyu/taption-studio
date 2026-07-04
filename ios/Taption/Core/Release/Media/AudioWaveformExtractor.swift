@@ -389,13 +389,39 @@ enum AudioWaveformSpeechExtractor {
         }
 
         let waveform = WaveformPeakResult(waveform: WaveformPeaks.normalize(peaks), duration: duration)
-        let speech = try AudioSpeechRegionExtractor.detectSpeechRanges(
+        let speech = speechResultForCombinedWaveform(
             fromMonoPCMInt16: detectorSamples,
             sampleRate: detectorSampleRate,
             durationLimit: duration,
             sensitivitySettings: sensitivitySettings
         )
         return AudioWaveformSpeechExtractionResult(waveform: waveform, speech: speech)
+    }
+
+    static func speechResultForCombinedWaveform(
+        fromMonoPCMInt16 samples: [Int16],
+        sampleRate: Int,
+        durationLimit: TimeInterval,
+        sensitivitySettings: WaveformVADSensitivitySettings,
+        detectSpeechRanges: (
+            [Int16],
+            Int,
+            TimeInterval,
+            WaveformVADSensitivitySettings
+        ) throws -> AudioSpeechRegionExtractionResult = { samples, sampleRate, durationLimit, sensitivitySettings in
+            try AudioSpeechRegionExtractor.detectSpeechRanges(
+                fromMonoPCMInt16: samples,
+                sampleRate: sampleRate,
+                durationLimit: durationLimit,
+                sensitivitySettings: sensitivitySettings
+            )
+        }
+    ) -> AudioSpeechRegionExtractionResult {
+        do {
+            return try detectSpeechRanges(samples, sampleRate, durationLimit, sensitivitySettings)
+        } catch {
+            return emptySpeechResult(duration: durationLimit)
+        }
     }
 
     private static func appendSampleBuffer(
@@ -499,12 +525,16 @@ enum AudioWaveformSpeechExtractor {
     private static func emptyResult(duration: TimeInterval) -> AudioWaveformSpeechExtractionResult {
         AudioWaveformSpeechExtractionResult(
             waveform: WaveformPeakResult(waveform: [], duration: duration),
-            speech: AudioSpeechRegionExtractionResult(
-                speechRanges: [],
-                duration: duration,
-                detectorLabel: VoiceInputWebRTCVADBackend.defaultDetectorLabel,
-                detectorSource: VoiceInputWebRTCVADBackend.detectorSource
-            )
+            speech: emptySpeechResult(duration: duration)
+        )
+    }
+
+    private static func emptySpeechResult(duration: TimeInterval) -> AudioSpeechRegionExtractionResult {
+        AudioSpeechRegionExtractionResult(
+            speechRanges: [],
+            duration: duration,
+            detectorLabel: VoiceInputWebRTCVADBackend.defaultDetectorLabel,
+            detectorSource: VoiceInputWebRTCVADBackend.detectorSource
         )
     }
 

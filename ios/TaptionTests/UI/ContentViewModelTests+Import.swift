@@ -1251,6 +1251,128 @@ extension ContentViewModelTests {
         })
     }
 
+    @Test func selectedNLEClipOverwriteProposalAppliesAndLogsLatency() throws {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        model.replaceNLETimeline(
+            with: [
+                makeNLESaveClip(
+                    id: "clip_a",
+                    order: 0,
+                    sourcePath: "/tmp/A.mov",
+                    startFrame: 0,
+                    endFrame: 90,
+                    sourceStartFrame: 0,
+                    sourceEndFrame: 90,
+                    sourceMediaFrameCount: 180
+                ),
+                makeNLESaveClip(
+                    id: "clip_b",
+                    order: 1,
+                    sourcePath: "/tmp/B.mov",
+                    startFrame: 100,
+                    endFrame: 150,
+                    sourceStartFrame: 0,
+                    sourceEndFrame: 50,
+                    sourceMediaFrameCount: 50
+                )
+            ],
+            selectedClipID: "clip_a",
+            primaryFPS: 30
+        )
+
+        let proposal = try #require(
+            model.selectedNLEClipMergeProposal(
+                edge: .trailing,
+                requestedFrameDelta: 11
+            )
+        )
+        #expect(proposal.allowsOverwrite)
+
+        #expect(model.overwriteNLEClipProposal(proposal))
+
+        #expect(model.nleTimelineClips.map(\.id) == ["clip_a"])
+        #expect(model.nleTimelineClips[0].timelineStartFrame == 0)
+        #expect(model.nleTimelineClips[0].timelineEndFrame == 150)
+        #expect(model.nleTimelineClips[0].sourceEndFrame == 150)
+        #expect(model.selectedNLEClipID == "clip_a")
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_clip_overwrite_applied"
+                && fields["clip_id"] == .string("clip_a")
+                && fields["covered_clip_id"] == .string("clip_b")
+                && fields["kept_clip_id"] == .string("clip_a")
+                && fields["removed_clip_id"] == .string("clip_b")
+                && fields["action"] == .string("overwrite")
+                && fields["status"] == .string("ok")
+                && fields["timeline_total_frames"] == .int(150)
+                && fields["clip_count_after"] == .int(1)
+                && hasNonnegativeOperationElapsed(fields)
+                && hasNonnegativeIntegerField("clip_merge_proposal_elapsed_ms", in: fields)
+        })
+    }
+
+    @Test func selectedNLEClipMergeProposalDeleteRemovesCoveredClipAndLogsLatency() throws {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        model.replaceNLETimeline(
+            with: [
+                makeNLESaveClip(
+                    id: "clip_a",
+                    order: 0,
+                    sourcePath: "/tmp/A.mov",
+                    startFrame: 0,
+                    endFrame: 90,
+                    sourceStartFrame: 0,
+                    sourceEndFrame: 90,
+                    sourceMediaFrameCount: 180
+                ),
+                makeNLESaveClip(
+                    id: "clip_b",
+                    order: 1,
+                    sourcePath: "/tmp/B.mov",
+                    startFrame: 100,
+                    endFrame: 150,
+                    sourceStartFrame: 0,
+                    sourceEndFrame: 50,
+                    sourceMediaFrameCount: 50
+                )
+            ],
+            selectedClipID: "clip_a",
+            primaryFPS: 30
+        )
+
+        let proposal = try #require(
+            model.selectedNLEClipMergeProposal(
+                edge: .trailing,
+                requestedFrameDelta: 11
+            )
+        )
+
+        #expect(model.deleteNLEClipMergeProposal(proposal))
+
+        #expect(model.nleTimelineClips.map(\.id) == ["clip_a"])
+        #expect(model.nleTimelineClips[0].timelineStartFrame == 0)
+        #expect(model.nleTimelineClips[0].timelineEndFrame == 90)
+        #expect(model.selectedNLEClipID == "clip_a")
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_clip_merge_proposal_deleted"
+                && fields["clip_id"] == .string("clip_a")
+                && fields["covered_clip_id"] == .string("clip_b")
+                && fields["deleted_clip_id"] == .string("clip_b")
+                && fields["selected_clip_id_after"] == .string("clip_a")
+                && fields["action"] == .string("delete")
+                && fields["status"] == .string("ok")
+                && fields["timeline_total_frames"] == .int(90)
+                && fields["clip_count_after"] == .int(1)
+                && hasNonnegativeOperationElapsed(fields)
+                && hasNonnegativeIntegerField("clip_merge_proposal_elapsed_ms", in: fields)
+        })
+    }
+
     @Test func nleMultisourceCompositionRebuildsPlayerAfterSecondClipMetadata() async throws {
         let recorder = AutomationEventRecorder()
         let firstURL = temporaryNLEVideoURL(filename: "first.mov")
