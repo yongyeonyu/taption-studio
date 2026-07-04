@@ -113,6 +113,7 @@ struct EditorCanvasView: View {
         NLEMulticlipTimelinePlanner.ClipAdjustmentDirection,
         Int
     ) -> Bool
+    let onMoveSelectedNLEClip: (NLEMulticlipTimelinePlanner.ClipMoveDirection) -> Bool
     let onOpenVideoInfo: () -> Void
     let onCloseVideo: () -> Void
     let onPausePlaybackForTimelineInteraction: () -> Void

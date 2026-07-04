@@ -226,13 +226,21 @@ struct SubtitleSegmentsPanelView: View {
                 minimumFrameCount: 1
             )
         }
+        let selectedMoveAvailability = context.selectedNLEClipID.flatMap { clipID in
+            NLEMulticlipTimelinePlanner.moveAvailability(
+                for: clipID,
+                in: context.nleTimelineClips
+            )
+        }
         if blocks.count > 1 {
             NLEClipStripView(
                 blocks: blocks,
                 selectedAvailability: selectedAvailability,
+                selectedMoveAvailability: selectedMoveAvailability,
                 viewportWidth: viewportWidth,
                 onSelectClip: callbacks.onSelectNLEClip,
-                onAdjustClip: callbacks.onAdjustSelectedNLEClip
+                onAdjustClip: callbacks.onAdjustSelectedNLEClip,
+                onMoveClip: callbacks.onMoveSelectedNLEClip
             )
             .frame(width: viewportWidth, height: NLEClipStripView.height)
             .padding(.bottom, 2)
@@ -1107,11 +1115,12 @@ struct SubtitleSegmentsPanelView: View {
 
 private struct NLEClipStripView: View {
     static let height: CGFloat = 34
-    private static let selectedMinimumWidth: CGFloat = 118
+    private static let selectedMinimumWidth: CGFloat = 148
     private static let controlFrameDelta = 5
 
     let blocks: [NLEMulticlipTimelinePlanner.ClipStripBlock]
     let selectedAvailability: NLEMulticlipTimelinePlanner.ClipAdjustmentAvailability?
+    let selectedMoveAvailability: NLEMulticlipTimelinePlanner.ClipMoveAvailability?
     let viewportWidth: CGFloat
     let onSelectClip: (String) -> Void
     let onAdjustClip: (
@@ -1119,6 +1128,7 @@ private struct NLEClipStripView: View {
         NLEMulticlipTimelinePlanner.ClipAdjustmentDirection,
         Int
     ) -> Bool
+    let onMoveClip: (NLEMulticlipTimelinePlanner.ClipMoveDirection) -> Bool
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
@@ -1170,7 +1180,7 @@ private struct NLEClipStripView: View {
                         .minimumScaleFactor(0.65)
                     Spacer(minLength: 0)
                 }
-                .padding(.horizontal, block.isSelected ? 33 : 5)
+                .padding(.horizontal, block.isSelected ? 47 : 5)
                 .frame(width: blockWidth, height: block.isSelected ? 28 : 18, alignment: .leading)
                 .background(
                     RoundedRectangle(cornerRadius: 4, style: .continuous)
@@ -1197,7 +1207,10 @@ private struct NLEClipStripView: View {
             .accessibilityIdentifier("button.nle_clip.\(block.id)")
 
             if block.isSelected, let selectedAvailability, selectedAvailability.clipID == block.id {
-                clipControls(for: selectedAvailability)
+                clipControls(
+                    for: selectedAvailability,
+                    moveAvailability: selectedMoveAvailability?.clipID == block.id ? selectedMoveAvailability : nil
+                )
             }
         }
         .frame(width: blockWidth, height: block.isSelected ? 30 : 20)
@@ -1205,9 +1218,17 @@ private struct NLEClipStripView: View {
     }
 
     private func clipControls(
-        for availability: NLEMulticlipTimelinePlanner.ClipAdjustmentAvailability
+        for availability: NLEMulticlipTimelinePlanner.ClipAdjustmentAvailability,
+        moveAvailability: NLEMulticlipTimelinePlanner.ClipMoveAvailability?
     ) -> some View {
         HStack {
+            clipControlButton(
+                systemName: "arrow.left.to.line",
+                isEnabled: moveAvailability?.canMovePrevious == true,
+                accessibilityID: "button.nle_clip.move.previous"
+            ) {
+                _ = onMoveClip(.previous)
+            }
             edgeControls(
                 edge: .leading,
                 lengthenSystemName: "arrow.left",
@@ -1225,6 +1246,13 @@ private struct NLEClipStripView: View {
                 canShorten: availability.canShortenTrailing,
                 accessibilitySuffix: "trailing"
             )
+            clipControlButton(
+                systemName: "arrow.right.to.line",
+                isEnabled: moveAvailability?.canMoveNext == true,
+                accessibilityID: "button.nle_clip.move.next"
+            ) {
+                _ = onMoveClip(.next)
+            }
         }
         .padding(.horizontal, 3)
     }

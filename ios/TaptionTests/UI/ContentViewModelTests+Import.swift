@@ -891,7 +891,7 @@ extension ContentViewModelTests {
                 && hasNonnegativeIntegerField("clip_delete_elapsed_ms", in: fields)
         })
 
-        model.selectedNLEClipID = nil
+        model.selectedNLEClipID = "missing_clip"
         model.seek(toFrame: 100, exact: true, clearsSelection: false)
         model.closeVideoOrDeleteFocusedNLEClip()
 
@@ -907,6 +907,79 @@ extension ContentViewModelTests {
                 && fields["focus_frame"] == .int(0)
                 && hasNonnegativeOperationElapsed(fields)
                 && hasNonnegativeIntegerField("clip_delete_elapsed_ms", in: fields)
+        })
+    }
+
+    @Test func selectedNLEClipMoveReordersAdjacentClipAndLogsLatency() throws {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "First.mov",
+            duration: 3,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Second.mov",
+            duration: 2,
+            fps: 24,
+            resolution: CGSize(width: 1280, height: 720)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Third.mov",
+            duration: 1,
+            fps: 30,
+            resolution: CGSize(width: 960, height: 540)
+        )
+        #expect(model.focusNLEClip("clip_1_second"))
+        let initialAvailability = try #require(model.selectedNLEClipMoveAvailability())
+        #expect(initialAvailability.canMovePrevious == true)
+        #expect(initialAvailability.canMoveNext == true)
+
+        #expect(model.moveSelectedNLEClip(.previous))
+
+        #expect(model.nleTimelineClips.map(\.id) == ["clip_1_second", "clip_0_first", "clip_2_third"])
+        #expect(model.nleTimelineClips.map(\.order) == [0, 1, 2])
+        #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0, 60, 150])
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [60, 150, 180])
+        #expect(model.nleTimelineClips[0].sourceStartFrame == 0)
+        #expect(model.nleTimelineClips[0].sourceEndFrame == 48)
+        #expect(model.nleTimelineClips[1].sourceStartFrame == 0)
+        #expect(model.nleTimelineClips[1].sourceEndFrame == 90)
+        #expect(model.selectedNLEClipID == "clip_1_second")
+        #expect(model.videoState.totalFrames == 180)
+        #expect(model.videoState.currentFrame == 0)
+        let movedAvailability = try #require(model.selectedNLEClipMoveAvailability())
+        #expect(movedAvailability.canMovePrevious == false)
+        #expect(movedAvailability.canMoveNext == true)
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_clip_moved"
+                && fields["clip_id"] == .string("clip_1_second")
+                && fields["moved_clip_id"] == .string("clip_1_second")
+                && fields["displaced_clip_id"] == .string("clip_0_first")
+                && fields["direction"] == .string("previous")
+                && fields["from_index"] == .int(1)
+                && fields["to_index"] == .int(0)
+                && fields["timeline_start_frame"] == .int(0)
+                && fields["timeline_end_frame"] == .int(60)
+                && fields["timeline_total_frames"] == .int(180)
+                && fields["clip_count_after"] == .int(3)
+                && hasNonnegativeOperationElapsed(fields)
+                && hasNonnegativeIntegerField("clip_move_elapsed_ms", in: fields)
+        })
+
+        #expect(model.moveSelectedNLEClip(.previous) == false)
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_clip_move_ignored"
+                && fields["clip_id"] == .string("clip_1_second")
+                && fields["direction"] == .string("previous")
+                && hasNonnegativeOperationElapsed(fields)
+                && hasNonnegativeIntegerField("clip_move_elapsed_ms", in: fields)
         })
     }
 

@@ -185,6 +185,14 @@ extension ContentViewModel {
         )
     }
 
+    func selectedNLEClipMoveAvailability() -> NLEMulticlipTimelinePlanner.ClipMoveAvailability? {
+        guard let selectedNLEClipID else { return nil }
+        return NLEMulticlipTimelinePlanner.moveAvailability(
+            for: selectedNLEClipID,
+            in: nleTimelineClips
+        )
+    }
+
     func closeVideoOrDeleteFocusedNLEClip() {
         let operationStartedAt = ProcessInfo.processInfo.systemUptime
         guard nleTimelineClips.count > 1 else {
@@ -374,6 +382,68 @@ extension ContentViewModel {
                 "timeline_total_frames": .int(result.timelineTotalFrames),
                 "operation_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
                 "clip_trim_adjust_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
+                "status": .string("ok")
+            ]
+        )
+        return true
+    }
+
+    @discardableResult
+    func moveSelectedNLEClip(_ direction: NLEMulticlipTimelinePlanner.ClipMoveDirection) -> Bool {
+        let operationStartedAt = ProcessInfo.processInfo.systemUptime
+        guard let selectedNLEClipID,
+              let result = NLEMulticlipTimelinePlanner.movingClip(
+                clipID: selectedNLEClipID,
+                direction: direction,
+                in: nleTimelineClips,
+                timelineFPS: nleTimelinePrimaryFPS
+              ) else {
+            logAutomation(
+                "nle_clip_move_ignored",
+                fields: [
+                    "clip_id": .string(selectedNLEClipID ?? ""),
+                    "direction": .string("\(direction)"),
+                    "operation_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
+                    "clip_move_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
+                    "status": .string("unavailable")
+                ]
+            )
+            return false
+        }
+
+        let previousClips = nleTimelineClips
+        reconcileNLERuntimeAssets(previousClips: previousClips, updatedClips: result.clips)
+        nleTimelineClips = result.clips
+        self.selectedNLEClipID = result.movedClipID
+        refreshNLETimelineUnsavedChanges()
+        let focusedFrame = result.timelineStartFrame
+        refreshNLETimelinePresentation(
+            focusFrame: focusedFrame,
+            sourceName: result.clips.first(where: { $0.id == result.movedClipID })?.displayName ?? videoState.sourceName,
+            resolution: videoState.resolution,
+            details: videoState.details,
+            sourceTimecode: videoState.sourceTimecode
+        )
+        seek(toFrame: focusedFrame, exact: true, clearsSelection: false)
+        scheduleNLEMultisourcePlayerRebuild(
+            reason: "clip_move",
+            focusFrame: focusedFrame
+        )
+        logAutomation(
+            "nle_clip_moved",
+            fields: [
+                "clip_id": .string(result.movedClipID),
+                "moved_clip_id": .string(result.movedClipID),
+                "displaced_clip_id": .string(result.displacedClipID),
+                "direction": .string("\(direction)"),
+                "from_index": .int(result.fromIndex),
+                "to_index": .int(result.toIndex),
+                "timeline_start_frame": .int(result.timelineStartFrame),
+                "timeline_end_frame": .int(result.timelineEndFrame),
+                "timeline_total_frames": .int(result.timelineTotalFrames),
+                "clip_count_after": .int(nleTimelineClips.count),
+                "operation_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
+                "clip_move_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
                 "status": .string("ok")
             ]
         )

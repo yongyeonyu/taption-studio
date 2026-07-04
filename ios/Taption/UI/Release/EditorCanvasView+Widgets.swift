@@ -625,6 +625,7 @@ extension EditorCanvasView {
                     onTrackpadPlayheadScrubToFrame: scrubTrackpadPlayheadTimelineNavigation,
                     onSelectNLEClip: onSelectNLEClip,
                     onAdjustSelectedNLEClip: onAdjustSelectedNLEClip,
+                    onMoveSelectedNLEClip: onMoveSelectedNLEClip,
                     onTrackpadPlayheadMovementModeChanged: { isPlayheadMovementVisualActive = $0 },
                     onUserNavigationStarted: handleTimelineUserNavigationStarted,
                     onKeyboardNavigationTouchBegan: beginKeyboardNavigationInteraction,

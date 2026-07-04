@@ -533,6 +533,9 @@ struct ContentView: View {
                     frameDelta: frameDelta
                 )
             },
+            onMoveSelectedNLEClip: { direction in
+                model.moveSelectedNLEClip(direction)
+            },
             onOpenVideoInfo: { model.openVideoInfo() },
             onCloseVideo: { model.closeVideoOrDeleteFocusedNLEClip() },
             onPausePlaybackForTimelineInteraction: { model.pausePlaybackForTimelineInteraction() },

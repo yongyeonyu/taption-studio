@@ -47,6 +47,11 @@ nonisolated enum NLEMulticlipTimelinePlanner {
         case next
     }
 
+    nonisolated enum ClipMoveDirection: Equatable, Sendable {
+        case previous
+        case next
+    }
+
     nonisolated struct ClipFocusTarget: Equatable, Sendable {
         let clipID: String
         let frame: Int
@@ -91,6 +96,12 @@ nonisolated enum NLEMulticlipTimelinePlanner {
         let canLengthenTrailing: Bool
     }
 
+    nonisolated struct ClipMoveAvailability: Equatable, Sendable {
+        let clipID: String
+        let canMovePrevious: Bool
+        let canMoveNext: Bool
+    }
+
     nonisolated struct ClipAdjustmentResult: Equatable, Sendable {
         let clipID: String
         let clips: [AISSProjectMappedClip]
@@ -107,6 +118,18 @@ nonisolated enum NLEMulticlipTimelinePlanner {
         let removedClipID: String
         let leftClipID: String
         let rightClipID: String
+        let clips: [AISSProjectMappedClip]
+        let timelineStartFrame: Int
+        let timelineEndFrame: Int
+        let timelineTotalFrames: Int
+    }
+
+    nonisolated struct ClipMoveResult: Equatable, Sendable {
+        let movedClipID: String
+        let displacedClipID: String
+        let direction: ClipMoveDirection
+        let fromIndex: Int
+        let toIndex: Int
         let clips: [AISSProjectMappedClip]
         let timelineStartFrame: Int
         let timelineEndFrame: Int
@@ -213,6 +236,20 @@ nonisolated enum NLEMulticlipTimelinePlanner {
         case .next:
             return ordered[min(ordered.count - 1, index + 1)].id
         }
+    }
+
+    nonisolated static func moveAvailability(
+        for clipID: String,
+        in clips: [AISSProjectMappedClip]
+    ) -> ClipMoveAvailability? {
+        guard let current = clips.first(where: { $0.id == clipID }) else { return nil }
+        let ordered = orderedClips(onSameTrackAs: current, in: clips)
+        guard let index = ordered.firstIndex(where: { $0.id == clipID }) else { return nil }
+        return ClipMoveAvailability(
+            clipID: current.id,
+            canMovePrevious: index > 0,
+            canMoveNext: index + 1 < ordered.count
+        )
     }
 
     nonisolated static func clipStripBlocks(
@@ -646,6 +683,85 @@ nonisolated enum NLEMulticlipTimelinePlanner {
         )
     }
 
+    nonisolated static func movingClip(
+        clipID: String,
+        direction: ClipMoveDirection,
+        in clips: [AISSProjectMappedClip],
+        timelineFPS: Double
+    ) -> ClipMoveResult? {
+        guard let current = clips.first(where: { $0.id == clipID }) else { return nil }
+        let sameTrack = orderedClips(onSameTrackAs: current, in: clips)
+        guard let sameTrackIndex = sameTrack.firstIndex(where: { $0.id == clipID }) else {
+            return nil
+        }
+        let neighbor: AISSProjectMappedClip
+        switch direction {
+        case .previous:
+            guard sameTrackIndex > 0 else { return nil }
+            neighbor = sameTrack[sameTrackIndex - 1]
+        case .next:
+            guard sameTrackIndex + 1 < sameTrack.count else { return nil }
+            neighbor = sameTrack[sameTrackIndex + 1]
+        }
+
+        let left = current.timelineStartFrame <= neighbor.timelineStartFrame ? current : neighbor
+        let right = left.id == current.id ? neighbor : current
+        let leftFrameCount = max(1, left.timelineEndFrame - left.timelineStartFrame)
+        let rightFrameCount = max(1, right.timelineEndFrame - right.timelineStartFrame)
+        let gapFrames = max(0, right.timelineStartFrame - left.timelineEndFrame)
+        let groupStartFrame = min(left.timelineStartFrame, right.timelineStartFrame)
+        let normalizedFPS = FrameClockSync.normalizeFPS(timelineFPS)
+
+        let movedFrameCount = current.id == left.id ? leftFrameCount : rightFrameCount
+        let displacedFrameCount = neighbor.id == left.id ? leftFrameCount : rightFrameCount
+        let displacedStartFrame: Int
+        let movedStartFrame: Int
+        switch direction {
+        case .previous:
+            movedStartFrame = groupStartFrame
+            displacedStartFrame = movedStartFrame + movedFrameCount + gapFrames
+        case .next:
+            displacedStartFrame = groupStartFrame
+            movedStartFrame = displacedStartFrame + displacedFrameCount + gapFrames
+        }
+        let movedEndFrame = movedStartFrame + movedFrameCount
+        let displacedEndFrame = displacedStartFrame + displacedFrameCount
+
+        let movedClip = remappingClip(
+            current,
+            order: neighbor.order,
+            timelineStartFrame: movedStartFrame,
+            timelineEndFrame: movedEndFrame,
+            timelineFPS: normalizedFPS
+        )
+        let displacedClip = remappingClip(
+            neighbor,
+            order: current.order,
+            timelineStartFrame: displacedStartFrame,
+            timelineEndFrame: displacedEndFrame,
+            timelineFPS: normalizedFPS
+        )
+        let updated = clips
+            .map { clip -> AISSProjectMappedClip in
+                if clip.id == current.id { return movedClip }
+                if clip.id == neighbor.id { return displacedClip }
+                return clip
+            }
+            .sorted(by: timelineSort)
+
+        return ClipMoveResult(
+            movedClipID: current.id,
+            displacedClipID: neighbor.id,
+            direction: direction,
+            fromIndex: sameTrackIndex,
+            toIndex: direction == .previous ? sameTrackIndex - 1 : sameTrackIndex + 1,
+            clips: updated,
+            timelineStartFrame: movedStartFrame,
+            timelineEndFrame: movedEndFrame,
+            timelineTotalFrames: updated.map(\.timelineEndFrame).max() ?? 0
+        )
+    }
+
     private nonisolated static func appendStartFrame(
         existingClips: [AISSProjectMappedClip],
         timelineTrackID: String,
@@ -681,6 +797,25 @@ nonisolated enum NLEMulticlipTimelinePlanner {
                 }
                 return lhs.timelineStartFrame < rhs.timelineStartFrame
             }
+    }
+
+    private nonisolated static func timelineSort(
+        lhs: AISSProjectMappedClip,
+        rhs: AISSProjectMappedClip
+    ) -> Bool {
+        if lhs.timelineTrackOrder == rhs.timelineTrackOrder {
+            if lhs.timelineTrackType == rhs.timelineTrackType {
+                if lhs.timelineStartFrame == rhs.timelineStartFrame {
+                    if lhs.timelineEndFrame == rhs.timelineEndFrame {
+                        return lhs.id < rhs.id
+                    }
+                    return lhs.timelineEndFrame < rhs.timelineEndFrame
+                }
+                return lhs.timelineStartFrame < rhs.timelineStartFrame
+            }
+            return lhs.timelineTrackType < rhs.timelineTrackType
+        }
+        return lhs.timelineTrackOrder < rhs.timelineTrackOrder
     }
 
     private nonisolated static func focusClipAfterDeletion(

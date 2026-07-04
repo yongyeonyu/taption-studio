@@ -240,6 +240,7 @@ struct TimelineInteractionCallbacks {
         NLEMulticlipTimelinePlanner.ClipAdjustmentDirection,
         Int
     ) -> Bool
+    let onMoveSelectedNLEClip: (NLEMulticlipTimelinePlanner.ClipMoveDirection) -> Bool
     let onTrackpadPlayheadMovementModeChanged: (Bool) -> Void
     let onUserNavigationStarted: () -> Void
     let onKeyboardNavigationTouchBegan: () -> Void

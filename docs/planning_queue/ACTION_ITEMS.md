@@ -2416,6 +2416,33 @@
   returned to shutdown state. Still separate: full recent media-session
   media-access reattachment proof, Photo Library per-clip runtime reattachment,
   and per-source security-scoped bookmark ownership for external clips.
+- `2026-07-04 KST`: added same-track selected-clip move/reorder parity and
+  re-locked the video-player `X` deletion contract. The planner now exposes
+  `ClipMoveAvailability` plus `movingClip(...)`, swaps only the selected clip
+  and its same-track neighbor, preserves each clip source range/metadata, keeps
+  cross-track clips untouched, and logs `nle_clip_moved` /
+  `nle_clip_move_ignored` from the ViewModel with elapsed timing fields. The
+  visible multiclip strip now has disabled-edge previous/next move buttons
+  (`button.nle_clip.move.previous` / `button.nle_clip.move.next`) in addition to
+  the existing trim controls. The owner deletion rule is fixed in tests:
+  top/right video-player `X` deletes the valid selected clip first, or if that
+  selection is absent/stale deletes only the clip currently synced under the
+  playhead; no selected/playhead-synced clip logs `nle_clip_delete_ignored` and
+  leaves the timeline intact. Focused proof passed `git diff --check`, `cd ios
+  && xcodebuild test -project taption.xcodeproj -scheme Taption -destination
+  'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -derivedDataPath
+  build/FocusedTestDerivedData-nle-clip-move-delete -parallel-testing-enabled NO
+  -only-testing:TaptionTests/NLEMulticlipTimelinePlannerTests
+  -only-testing:TaptionTests/ContentViewModelTests/selectedNLEClipMoveReordersAdjacentClipAndLogsLatency
+  -quiet`, `cd ios && xcodebuild test -project taption.xcodeproj -scheme
+  Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+  -derivedDataPath build/FocusedTestDerivedData-nle-delete
+  -parallel-testing-enabled NO
+  -only-testing:TaptionTests/ContentViewModelTests/mediaMetadataOpenAppendsNLETimelineManifestAndFocusesNewClip
+  -quiet`, and `cd ios && xcodebuild -project taption.xcodeproj -scheme
+  Taption -destination 'generic/platform=iOS' build -quiet`. Still separate:
+  simulator screenshot/UI-tap proof for the new strip buttons and real-device
+  touch proof.
 - Multiclip first implementation target:
   1. Add the ability to load additional video files into the same project.
      When a project already has a loaded video, choosing Album or Files again
@@ -2461,10 +2488,10 @@
   3. Add local perceived-delay audit coverage for multiclip import, clip tap
      focus, clip delete, timeline drag, playback publish, and Recognition/VAD
      overlap before claiming 100% NLE behavior.
-  4. Add selected-clip move/reorder parity. The visible multiclip strip can
-     select and trim, while model paths already cover delete/split/join; the next
-     simulator-feasible parity gap is same-track adjacent move left/right with
-     disabled edge states, `nle_clip_moved` logging, and UI-tap proof.
+  4. Add selected-clip move/reorder parity. Same-track adjacent move left/right,
+     disabled edge states, and `nle_clip_moved` logging now exist in
+     planner/ViewModel/UI. Remaining proof gap is simulator screenshot/UI-tap
+     proof for the new visible controls plus connected-device touch proof.
 
 ### `ipad-portrait-refinement-and-iphone-support`
 

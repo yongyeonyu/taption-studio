@@ -179,6 +179,13 @@ struct NLEMulticlipTimelinePlannerTests {
         #expect(
             NLEMulticlipTimelinePlanner.clipDeletionTargetID(
                 selectedClipID: "missing_clip",
+                currentFrame: 100,
+                in: clips
+            ) == "clip_b"
+        )
+        #expect(
+            NLEMulticlipTimelinePlanner.clipDeletionTargetID(
+                selectedClipID: "missing_clip",
                 currentFrame: 10_000,
                 in: clips
             ) == nil
@@ -201,6 +208,79 @@ struct NLEMulticlipTimelinePlannerTests {
         #expect(result.focusedClipID == "clip_c")
         #expect(result.focusFrame == 90)
         #expect(result.timelineTotalFrames == 180)
+    }
+
+    @Test func movingClipReordersAdjacentSameTrackClipsAndPreservesSourceRanges() throws {
+        let clips = [
+            mappedClip(id: "clip_a", order: 0, startFrame: 0, endFrame: 90, displayName: "A.mov", sourceStartFrame: 10, sourceMediaFrameCount: 160),
+            mappedClip(id: "clip_b", order: 1, startFrame: 100, endFrame: 160, displayName: "B.mov", fps: 24, sourceStartFrame: 12, sourceMediaFrameCount: 120),
+            mappedClip(id: "clip_c", order: 2, startFrame: 160, endFrame: 240, displayName: "C.mov"),
+            mappedClip(id: "overlay", order: 3, startFrame: 20, endFrame: 40, displayName: "Overlay.mov", trackID: "overlay", trackOrder: 1)
+        ]
+
+        let firstAvailability = try #require(
+            NLEMulticlipTimelinePlanner.moveAvailability(for: "clip_a", in: clips)
+        )
+        #expect(firstAvailability.canMovePrevious == false)
+        #expect(firstAvailability.canMoveNext == true)
+        let middleAvailability = try #require(
+            NLEMulticlipTimelinePlanner.moveAvailability(for: "clip_b", in: clips)
+        )
+        #expect(middleAvailability.canMovePrevious == true)
+        #expect(middleAvailability.canMoveNext == true)
+        let overlayAvailability = try #require(
+            NLEMulticlipTimelinePlanner.moveAvailability(for: "overlay", in: clips)
+        )
+        #expect(overlayAvailability.canMovePrevious == false)
+        #expect(overlayAvailability.canMoveNext == false)
+
+        let movedPrevious = try #require(
+            NLEMulticlipTimelinePlanner.movingClip(
+                clipID: "clip_b",
+                direction: .previous,
+                in: clips,
+                timelineFPS: 30
+            )
+        )
+
+        #expect(movedPrevious.movedClipID == "clip_b")
+        #expect(movedPrevious.displacedClipID == "clip_a")
+        #expect(movedPrevious.fromIndex == 1)
+        #expect(movedPrevious.toIndex == 0)
+        #expect(movedPrevious.clips.map(\.id) == ["clip_b", "clip_a", "clip_c", "overlay"])
+        #expect(movedPrevious.clips.map(\.order) == [0, 1, 2, 3])
+        #expect(movedPrevious.clips.map(\.timelineStartFrame) == [0, 70, 160, 20])
+        #expect(movedPrevious.clips.map(\.timelineEndFrame) == [60, 160, 240, 40])
+        #expect(movedPrevious.clips[0].sourceStartFrame == 12)
+        #expect(movedPrevious.clips[0].sourceEndFrame == 60)
+        #expect(movedPrevious.clips[1].sourceStartFrame == 10)
+        #expect(movedPrevious.clips[1].sourceEndFrame == 100)
+        #expect(movedPrevious.clips[3] == clips[3])
+        #expect(movedPrevious.timelineStartFrame == 0)
+        #expect(movedPrevious.timelineEndFrame == 60)
+        #expect(movedPrevious.timelineTotalFrames == 240)
+        #expect(
+            NLEMulticlipTimelinePlanner.movingClip(
+                clipID: "clip_b",
+                direction: .previous,
+                in: movedPrevious.clips,
+                timelineFPS: 30
+            ) == nil
+        )
+
+        let movedNext = try #require(
+            NLEMulticlipTimelinePlanner.movingClip(
+                clipID: "clip_b",
+                direction: .next,
+                in: movedPrevious.clips,
+                timelineFPS: 30
+            )
+        )
+        #expect(movedNext.fromIndex == 0)
+        #expect(movedNext.toIndex == 1)
+        #expect(movedNext.clips.map(\.id) == ["clip_a", "clip_b", "clip_c", "overlay"])
+        #expect(movedNext.clips.map(\.timelineStartFrame) == [0, 100, 160, 20])
+        #expect(movedNext.clips.map(\.timelineEndFrame) == [90, 160, 240, 40])
     }
 
     @Test func splittingClipCutsSelectedClipAndKeepsTimelineDuration() throws {
