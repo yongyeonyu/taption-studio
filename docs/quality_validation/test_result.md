@@ -90,10 +90,16 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     back to clip, trim-handle, seam, gap, and cut-boundary inputs. This is still
     model-only; the Album/Files append flow, clip selection/focus movement, and
     runtime multiclip UI proof remain open in `ACTION_ITEMS.md`.
+  - Current multiclip append/focus planner slice adds
+    `NLEMulticlipTimelinePlanner`, which appends selected media drafts to the
+    timeline end in selection order and resolves clip tap / previous / next
+    movement targets within the same timeline track. This is local model proof
+    only; ContentViewModel import/player UI wiring remains open.
   - Focused proof passed:
     `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption
     -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
-    -only-testing:TaptionTests/NLEProjectGraphSnapshotTests -quiet`.
+    -only-testing:TaptionTests/NLEProjectGraphSnapshotTests
+    -only-testing:TaptionTests/NLEMulticlipTimelinePlannerTests -quiet`.
 - latest connected-iPad Large Recognition/NLE overlap proof:
   - `ios/Reports/WhisperProgressiveProof/recognition-nle-overlap-throttle-batch-large-300s-20260704T030205Z/`
     passed the current runtime batch-window behavior gate on the connected iPad.

@@ -2072,6 +2072,19 @@
   taption.xcodeproj -scheme Taption -destination 'platform=iOS
   Simulator,name=iPad Air 11-inch (M4)'
   -only-testing:TaptionTests/NLEProjectGraphSnapshotTests -quiet`.
+- `2026-07-04 KST`: added a local-only `NLEMulticlipTimelinePlanner` slice for
+  the updated multiclip editing target. The planner appends selected media
+  drafts to the end of the current timeline in selection order, computes
+  deterministic appended clip IDs/frame ranges/source frame counts, resolves a
+  tapped clip to its start-frame focus target, and moves previous/next within
+  the same timeline track while clamping at track edges. This is the
+  model/testable rule that the Album/Files import path and clip-selection UI
+  should call next; it does not yet wire the visible picker/player to append
+  instead of replace. Focused proof passed `cd ios && xcodebuild test -project
+  taption.xcodeproj -scheme Taption -destination 'platform=iOS
+  Simulator,name=iPad Air 11-inch (M4)'
+  -only-testing:TaptionTests/NLEProjectGraphSnapshotTests
+  -only-testing:TaptionTests/NLEMulticlipTimelinePlannerTests -quiet`.
 - Multiclip first implementation target:
   1. Add the ability to load additional video files into the same project.
      When a project already has a loaded video, choosing Album or Files again
