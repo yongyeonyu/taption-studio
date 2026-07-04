@@ -108,6 +108,11 @@ struct EditorCanvasView: View {
     let onSeekToFrame: (Int) -> Void
     let onSelectNLEClip: (String) -> Void
     let onSplitNLEClip: (String, Int) -> Bool
+    let onAdjustSelectedNLEClip: (
+        NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
+        NLEMulticlipTimelinePlanner.ClipAdjustmentDirection,
+        Int
+    ) -> Bool
     let onOpenVideoInfo: () -> Void
     let onCloseVideo: () -> Void
     let onPausePlaybackForTimelineInteraction: () -> Void

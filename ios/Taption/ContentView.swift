@@ -526,6 +526,13 @@ struct ContentView: View {
             onSplitNLEClip: { clipID, splitFrame in
                 model.splitNLEClip(clipID, atFrame: splitFrame)
             },
+            onAdjustSelectedNLEClip: { edge, direction, frameDelta in
+                model.adjustSelectedNLEClip(
+                    edge: edge,
+                    direction: direction,
+                    frameDelta: frameDelta
+                )
+            },
             onOpenVideoInfo: { model.openVideoInfo() },
             onCloseVideo: { model.closeVideoOrDeleteFocusedNLEClip() },
             onPausePlaybackForTimelineInteraction: { model.pausePlaybackForTimelineInteraction() },

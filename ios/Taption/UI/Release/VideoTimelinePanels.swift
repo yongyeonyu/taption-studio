@@ -219,11 +219,20 @@ struct SubtitleSegmentsPanelView: View {
             totalFrames: context.timelineTotalFrames,
             selectedClipID: context.selectedNLEClipID
         )
+        let selectedAvailability = context.selectedNLEClipID.flatMap { clipID in
+            NLEMulticlipTimelinePlanner.adjustmentAvailability(
+                for: clipID,
+                in: context.nleTimelineClips,
+                minimumFrameCount: 1
+            )
+        }
         if blocks.count > 1 {
             NLEClipStripView(
                 blocks: blocks,
+                selectedAvailability: selectedAvailability,
                 viewportWidth: viewportWidth,
-                onSelectClip: callbacks.onSelectNLEClip
+                onSelectClip: callbacks.onSelectNLEClip,
+                onAdjustClip: callbacks.onAdjustSelectedNLEClip
             )
             .frame(width: viewportWidth, height: NLEClipStripView.height)
             .padding(.bottom, 2)
@@ -1097,11 +1106,19 @@ struct SubtitleSegmentsPanelView: View {
 }
 
 private struct NLEClipStripView: View {
-    static let height: CGFloat = 24
+    static let height: CGFloat = 34
+    private static let selectedMinimumWidth: CGFloat = 118
+    private static let controlFrameDelta = 5
 
     let blocks: [NLEMulticlipTimelinePlanner.ClipStripBlock]
+    let selectedAvailability: NLEMulticlipTimelinePlanner.ClipAdjustmentAvailability?
     let viewportWidth: CGFloat
     let onSelectClip: (String) -> Void
+    let onAdjustClip: (
+        NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
+        NLEMulticlipTimelinePlanner.ClipAdjustmentDirection,
+        Int
+    ) -> Bool
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
@@ -1132,52 +1149,136 @@ private struct NLEClipStripView: View {
         _ block: NLEMulticlipTimelinePlanner.ClipStripBlock,
         containerWidth: CGFloat
     ) -> some View {
-        let blockWidth = max(22, containerWidth * block.widthFraction)
+        let blockWidth = max(block.isSelected ? Self.selectedMinimumWidth : 22, containerWidth * block.widthFraction)
         let blockX = min(
             containerWidth - (blockWidth / 2),
             max(blockWidth / 2, containerWidth * block.leadingFraction + (blockWidth / 2))
         )
-        return Button {
-            onSelectClip(block.id)
-        } label: {
-            HStack(spacing: 4) {
-                Image(systemName: "film")
-                    .font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(block.isSelected ? Color.white : editorInterfaceSettings.palette.accentPrimaryStroke)
-                    .frame(width: 10, height: 12)
-                Text(block.displayName)
-                    .font(.system(size: 9, weight: .semibold, design: .rounded))
-                    .foregroundStyle(block.isSelected ? Color.white : editorInterfaceSettings.palette.primaryText)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.65)
+        return ZStack {
+            Button {
+                onSelectClip(block.id)
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "film")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(block.isSelected ? Color.white : editorInterfaceSettings.palette.accentPrimaryStroke)
+                        .frame(width: 10, height: 12)
+                    Text(block.displayName)
+                        .font(.system(size: 9, weight: .semibold, design: .rounded))
+                        .foregroundStyle(block.isSelected ? Color.white : editorInterfaceSettings.palette.primaryText)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.65)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, block.isSelected ? 33 : 5)
+                .frame(width: blockWidth, height: block.isSelected ? 28 : 18, alignment: .leading)
+                .background(
+                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        .fill(
+                            block.isSelected
+                                ? editorInterfaceSettings.palette.accentPrimaryStroke.opacity(0.90)
+                                : editorInterfaceSettings.palette.panelBackgroundAlt.opacity(0.74)
+                        )
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        .stroke(
+                            block.isSelected
+                                ? Color.white.opacity(0.50)
+                                : editorInterfaceSettings.palette.primaryText.opacity(0.20),
+                            lineWidth: block.isSelected ? 1.2 : 1
+                        )
+                )
+                .contentShape(Rectangle())
             }
-            .padding(.horizontal, 5)
-            .frame(width: blockWidth, height: 18, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                    .fill(
-                        block.isSelected
-                            ? editorInterfaceSettings.palette.accentPrimaryStroke.opacity(0.90)
-                            : editorInterfaceSettings.palette.panelBackgroundAlt.opacity(0.74)
-                    )
+            .buttonStyle(.plain)
+            .accessibilityLabel(block.displayName)
+            .accessibilityValue(block.isSelected ? "Selected clip" : "Clip")
+            .accessibilityIdentifier("button.nle_clip.\(block.id)")
+
+            if block.isSelected, let selectedAvailability, selectedAvailability.clipID == block.id {
+                clipControls(for: selectedAvailability)
+            }
+        }
+        .frame(width: blockWidth, height: block.isSelected ? 30 : 20)
+        .position(x: blockX, y: Self.height / 2)
+    }
+
+    private func clipControls(
+        for availability: NLEMulticlipTimelinePlanner.ClipAdjustmentAvailability
+    ) -> some View {
+        HStack {
+            edgeControls(
+                edge: .leading,
+                lengthenSystemName: "arrow.left",
+                shortenSystemName: "arrow.right",
+                canLengthen: availability.canLengthenLeading,
+                canShorten: availability.canShortenLeading,
+                accessibilitySuffix: "leading"
             )
-            .overlay(
-                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                    .stroke(
-                        block.isSelected
-                            ? Color.white.opacity(0.50)
-                            : editorInterfaceSettings.palette.primaryText.opacity(0.20),
-                        lineWidth: block.isSelected ? 1.2 : 1
-                    )
+            Spacer(minLength: 0)
+            edgeControls(
+                edge: .trailing,
+                lengthenSystemName: "arrow.right",
+                shortenSystemName: "arrow.left",
+                canLengthen: availability.canLengthenTrailing,
+                canShorten: availability.canShortenTrailing,
+                accessibilitySuffix: "trailing"
             )
-            .contentShape(Rectangle())
+        }
+        .padding(.horizontal, 3)
+    }
+
+    private func edgeControls(
+        edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
+        lengthenSystemName: String,
+        shortenSystemName: String,
+        canLengthen: Bool,
+        canShorten: Bool,
+        accessibilitySuffix: String
+    ) -> some View {
+        HStack(spacing: 1) {
+            Image(systemName: "diamond.fill")
+                .font(.system(size: 7, weight: .bold))
+                .foregroundStyle(Color.white.opacity(0.85))
+                .frame(width: 8, height: 18)
+                .accessibilityHidden(true)
+            VStack(spacing: 1) {
+                clipControlButton(
+                    systemName: lengthenSystemName,
+                    isEnabled: canLengthen,
+                    accessibilityID: "button.nle_clip.\(accessibilitySuffix).lengthen"
+                ) {
+                    _ = onAdjustClip(edge, .lengthen, Self.controlFrameDelta)
+                }
+                clipControlButton(
+                    systemName: shortenSystemName,
+                    isEnabled: canShorten,
+                    accessibilityID: "button.nle_clip.\(accessibilitySuffix).shorten"
+                ) {
+                    _ = onAdjustClip(edge, .shorten, Self.controlFrameDelta)
+                }
+            }
+        }
+    }
+
+    private func clipControlButton(
+        systemName: String,
+        isEnabled: Bool,
+        accessibilityID: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: systemName)
+                .font(.system(size: 7, weight: .heavy))
+                .foregroundStyle(isEnabled ? Color.white : Color.white.opacity(0.30))
+                .frame(width: 13, height: 9)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .frame(width: blockWidth, height: 20)
-        .position(x: blockX, y: Self.height / 2)
-        .accessibilityLabel(block.displayName)
-        .accessibilityValue(block.isSelected ? "Selected clip" : "Clip")
-        .accessibilityIdentifier("button.nle_clip.\(block.id)")
+        .disabled(!isEnabled)
+        .accessibilityLabel(accessibilityID.replacingOccurrences(of: ".", with: " "))
+        .accessibilityIdentifier(accessibilityID)
     }
 }
 
