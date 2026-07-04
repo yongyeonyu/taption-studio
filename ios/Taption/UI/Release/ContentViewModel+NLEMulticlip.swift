@@ -468,10 +468,14 @@ extension ContentViewModel {
             return false
         }
 
+        let editSnapshotBefore = currentNLETimelineEditSnapshot()
         let previousClips = nleTimelineClips
+        let speechRangeCountBefore = waveformSpeechRanges.count
         reconcileNLERuntimeAssets(previousClips: previousClips, updatedClips: result.clips)
         nleTimelineClips = result.clips
         selectedNLEClipID = result.rightClipID
+        let speechRangeCountAfter = splitWaveformSpeechRanges(atTimelineFrame: result.splitFrame)
+        registerNLETimelineEdit(before: editSnapshotBefore)
         refreshNLETimelineUnsavedChanges()
         refreshNLETimelinePresentation(
             focusFrame: result.splitFrame,
@@ -483,7 +487,8 @@ extension ContentViewModel {
         seek(toFrame: result.splitFrame, exact: true, clearsSelection: false)
         scheduleNLEMultisourcePlayerRebuild(
             reason: "clip_split",
-            focusFrame: result.splitFrame
+            focusFrame: result.splitFrame,
+            preservesExistingSpeechRanges: true
         )
         logAutomation(
             "nle_clip_split",
@@ -493,12 +498,83 @@ extension ContentViewModel {
                 "split_frame": .int(result.splitFrame),
                 "clip_count_after": .int(nleTimelineClips.count),
                 "timeline_total_frames": .int(result.timelineTotalFrames),
+                "vad_reused": .bool(true),
+                "speech_range_count_before": .int(speechRangeCountBefore),
+                "speech_range_count_after": .int(speechRangeCountAfter),
                 "operation_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
                 "clip_split_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
                 "status": .string("ok")
             ]
         )
         return true
+    }
+
+    func currentNLETimelineEditSnapshot() -> NLETimelineEditSnapshot {
+        NLETimelineEditSnapshot(
+            nleTimelineClips: nleTimelineClips,
+            selectedNLEClipID: selectedNLEClipID,
+            nleTimelinePrimaryFPS: nleTimelinePrimaryFPS,
+            waveformSpeechRanges: waveformSpeechRanges
+        )
+    }
+
+    func restoreNLETimelineEditSnapshot(_ snapshot: NLETimelineEditSnapshot, reason: String) {
+        let previousClips = nleTimelineClips
+        nleTimelinePrimaryFPS = FrameClockSync.normalizeFPS(snapshot.nleTimelinePrimaryFPS)
+        reconcileNLERuntimeAssets(previousClips: previousClips, updatedClips: snapshot.nleTimelineClips)
+        nleTimelineClips = snapshot.nleTimelineClips
+        selectedNLEClipID = snapshot.selectedNLEClipID
+        waveformSpeechRanges = snapshot.waveformSpeechRanges
+        resetWaveformSpeechRegionDisplayProgress()
+        waveformSpeechRegionLoadState = snapshot.waveformSpeechRanges.isEmpty
+            ? .idle
+            : .loaded(
+                requestID: UUID(),
+                rangeCount: snapshot.waveformSpeechRanges.count,
+                detectorLabel: "Reused VAD"
+            )
+        let focusFrame = snapshot.selectedNLEClipID.flatMap { clipID in
+            snapshot.nleTimelineClips.first(where: { $0.id == clipID })?.timelineStartFrame
+        } ?? min(videoState.currentFrame, max(0, snapshot.nleTimelineClips.map(\.timelineEndFrame).max() ?? 0))
+        refreshNLETimelineUnsavedChanges()
+        refreshNLETimelinePresentation(
+            focusFrame: focusFrame,
+            sourceName: snapshot.selectedNLEClipID.flatMap { clipID in
+                snapshot.nleTimelineClips.first(where: { $0.id == clipID })?.displayName
+            } ?? videoState.sourceName,
+            resolution: videoState.resolution,
+            details: videoState.details,
+            sourceTimecode: videoState.sourceTimecode
+        )
+        seek(toFrame: focusFrame, exact: true, clearsSelection: false)
+        scheduleNLEMultisourcePlayerRebuild(
+            reason: reason,
+            focusFrame: focusFrame,
+            preservesExistingSpeechRanges: true
+        )
+    }
+
+    @discardableResult
+    func splitWaveformSpeechRanges(atTimelineFrame splitFrame: Int) -> Int {
+        guard !waveformSpeechRanges.isEmpty else { return 0 }
+        let splitTime = FrameClockSync.time(for: splitFrame, fps: nleTimelinePrimaryFPS)
+        let minimumDuration = 1.0 / max(FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS), 1)
+        var splitRanges: [WaveformSpeechRange] = []
+        splitRanges.reserveCapacity(waveformSpeechRanges.count + 1)
+        for range in waveformSpeechRanges {
+            guard range.start + minimumDuration < splitTime,
+                  splitTime + minimumDuration < range.end else {
+                splitRanges.append(range)
+                continue
+            }
+            splitRanges.append(WaveformSpeechRange(start: range.start, end: splitTime))
+            splitRanges.append(WaveformSpeechRange(start: splitTime, end: range.end))
+        }
+        waveformSpeechRanges = splitRanges
+        waveformSpeechRegionLoadState = splitRanges.isEmpty
+            ? .idle
+            : .loaded(requestID: UUID(), rangeCount: splitRanges.count, detectorLabel: "Reused VAD")
+        return splitRanges.count
     }
 
     @discardableResult
@@ -534,10 +610,12 @@ extension ContentViewModel {
             return false
         }
 
+        let editSnapshotBefore = currentNLETimelineEditSnapshot()
         let previousClips = nleTimelineClips
         reconcileNLERuntimeAssets(previousClips: previousClips, updatedClips: result.clips)
         nleTimelineClips = result.clips
         self.selectedNLEClipID = result.clipID
+        registerNLETimelineEdit(before: editSnapshotBefore)
         refreshNLETimelineUnsavedChanges()
         let focusedFrame = min(
             max(videoState.currentFrame, result.timelineStartFrame),
@@ -770,68 +848,6 @@ extension ContentViewModel {
                 "clip_count_after": .int(nleTimelineClips.count),
                 "operation_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
                 "clip_move_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
-                "status": .string("ok")
-            ]
-        )
-        return true
-    }
-
-    @discardableResult
-    func reorderNLEClips(orderedClipIDs: [String]) -> Bool {
-        let operationStartedAt = ProcessInfo.processInfo.systemUptime
-        guard let result = NLEMulticlipTimelinePlanner.reorderingClips(
-            orderedClipIDs: orderedClipIDs,
-            in: nleTimelineClips,
-            timelineFPS: nleTimelinePrimaryFPS
-        ) else {
-            logAutomation(
-                "nle_clips_reorder_ignored",
-                fields: [
-                    "requested_order": .string(orderedClipIDs.joined(separator: ",")),
-                    "clip_count": .int(nleTimelineClips.count),
-                    "operation_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
-                    "clip_reorder_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
-                    "status": .string("unavailable")
-                ]
-            )
-            return false
-        }
-
-        let previousClips = nleTimelineClips
-        reconcileNLERuntimeAssets(previousClips: previousClips, updatedClips: result.clips)
-        nleTimelineClips = result.clips
-        let focusedClipID = selectedNLEClipID.flatMap { selectedID in
-            result.clips.contains { $0.id == selectedID } ? selectedID : nil
-        } ?? result.orderedClipIDs.first
-        selectedNLEClipID = focusedClipID
-        refreshNLETimelineUnsavedChanges()
-        let focusFrame = focusedClipID.flatMap { clipID in
-            result.clips.first(where: { $0.id == clipID })?.timelineStartFrame
-        } ?? 0
-        refreshNLETimelinePresentation(
-            focusFrame: focusFrame,
-            sourceName: focusedClipID.flatMap { clipID in
-                result.clips.first(where: { $0.id == clipID })?.displayName
-            } ?? videoState.sourceName,
-            resolution: videoState.resolution,
-            details: videoState.details,
-            sourceTimecode: videoState.sourceTimecode
-        )
-        seek(toFrame: focusFrame, exact: true, clearsSelection: false)
-        scheduleNLEMultisourcePlayerRebuild(
-            reason: "clip_reorder",
-            focusFrame: focusFrame
-        )
-        logAutomation(
-            "nle_clips_reordered",
-            fields: [
-                "previous_order": .string(result.previousOrderedClipIDs.joined(separator: ",")),
-                "requested_order": .string(result.orderedClipIDs.joined(separator: ",")),
-                "selected_clip_id": .string(selectedNLEClipID ?? ""),
-                "clip_count_after": .int(result.clips.count),
-                "timeline_total_frames": .int(result.timelineTotalFrames),
-                "operation_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
-                "clip_reorder_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
                 "status": .string("ok")
             ]
         )
@@ -1193,7 +1209,8 @@ extension ContentViewModel {
 
     private func scheduleNLEMultisourcePlayerRebuild(
         reason: String,
-        focusFrame: Int? = nil
+        focusFrame: Int? = nil,
+        preservesExistingSpeechRanges: Bool = false
     ) {
         let clips = nleTimelineClips
         guard clips.count > 1 else { return }
@@ -1316,7 +1333,8 @@ extension ContentViewModel {
                     self.reloadWaveformAndSpeechRegionsForNLEMultisourceComposition(
                         reason: reason,
                         cacheKey: waveformCacheKey,
-                        assetOverride: composition
+                        assetOverride: composition,
+                        preservesExistingSpeechRanges: preservesExistingSpeechRanges
                     )
                     self.logAutomation(
                         "nle_multisource_composition_rebuild_completed",

@@ -544,7 +544,8 @@ extension ContentViewModel {
         func reloadWaveformAndSpeechRegionsForNLEMultisourceComposition(
             reason: String,
             cacheKey: String?,
-            assetOverride: AVAsset? = nil
+            assetOverride: AVAsset? = nil,
+            preservesExistingSpeechRanges: Bool = false
         ) {
             guard let runtimeOverrides = loadedMediaRuntimeOverrides,
                   runtimeOverrides.prefersPlayerAssetWaveformReload,
@@ -560,17 +561,29 @@ extension ContentViewModel {
                 return
             }
 
+            let preservedSpeechRanges = waveformSpeechRanges
             cancelWaveformLoad(resetState: false)
             let waveformRequestID = UUID()
             self.waveformRequestID = waveformRequestID
             waveformPeaks = []
             waveformCache = .empty
             waveformLoadState = .loading(requestID: waveformRequestID)
-            let speechRegionRequestID: UUID? = editorInterfaceSettings.waveformVADEnabled
+            let speechRegionRequestID: UUID? = !preservesExistingSpeechRanges && editorInterfaceSettings.waveformVADEnabled
                 ? waveformSpeechRegionSession.beginRequest()
                 : nil
-            waveformSpeechRanges = []
-            waveformSpeechRegionLoadState = speechRegionRequestID.map { .loading(requestID: $0, progress: 0.0) } ?? .idle
+            if preservesExistingSpeechRanges {
+                waveformSpeechRanges = preservedSpeechRanges
+                waveformSpeechRegionLoadState = preservedSpeechRanges.isEmpty
+                    ? .idle
+                    : .loaded(
+                        requestID: UUID(),
+                        rangeCount: preservedSpeechRanges.count,
+                        detectorLabel: "Reused VAD"
+                    )
+            } else {
+                waveformSpeechRanges = []
+                waveformSpeechRegionLoadState = speechRegionRequestID.map { .loading(requestID: $0, progress: 0.0) } ?? .idle
+            }
             resetWaveformSpeechRegionDisplayProgress()
 
             logAutomation(
@@ -583,7 +596,13 @@ extension ContentViewModel {
                     "cache_key": .string(cacheKey ?? ""),
                     "cache_key_length": .int(cacheKey?.count ?? 0),
                     "vad_enabled": .bool(speechRegionRequestID != nil),
-                    "load_mode": .string(speechRegionRequestID == nil ? "waveform_only" : "combined_waveform_speech_region"),
+                    "vad_reused": .bool(preservesExistingSpeechRanges),
+                    "speech_range_count": .int(waveformSpeechRanges.count),
+                    "load_mode": .string(
+                        preservesExistingSpeechRanges
+                            ? "waveform_only_preserving_speech_region"
+                            : (speechRegionRequestID == nil ? "waveform_only" : "combined_waveform_speech_region")
+                    ),
                     "status": .string("starting_on_composition")
                 ]
             )

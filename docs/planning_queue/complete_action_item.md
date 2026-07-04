@@ -13,6 +13,59 @@
   `docs/archive_legacy/history_ledgers_20260628/complete_action_item_complete.md`로
   분리 이관했다.
 
+## 2026-07-05
+
+### `nle-clip-segment-subtitle-slice-conflict`
+
+- 이관: clip segment / subtitle slice ownership conflict is closed from the
+  live queue. The playhead slice target is now explicit: touching the
+  waveform/clip surface focuses clip editing, moves the playhead oval/red grip
+  to the waveform/clip layer, and routes direct playhead-handle slice plus
+  trackpad two-finger slice to NLE clip split. Touching/selecting a subtitle
+  segment or entering timeline subtitle text editing focuses subtitle editing,
+  moves the playhead oval/red grip to the subtitle segment layer, and routes
+  slice back to subtitle/silence split.
+- Implementation notes: waveform background scrubbing selects the clip synced
+  under the target playhead frame, specific overlaid clip taps preserve that
+  clip as the selected NLE clip, subtitle segment touch/select/text-edit paths
+  call the subtitle focus route, and upward delete remains limited to subtitle
+  slice focus to avoid destructive clip deletion from the red grip.
+- Proof: `git diff --check` passed; focused
+  `PlayheadVisualStateTests` passed; focused
+  `NLEClipStripTimelineLayoutTests` passed; generic iOS build passed.
+- iPad install/launch: installed and launched on connected iPad
+  `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`. Logs:
+  `ios/Reports/Logs/device-package-resolve.log`,
+  `ios/Reports/Logs/device-build.log`,
+  `ios/Reports/Logs/device-install.log`, and
+  `ios/Reports/Logs/device-launch.log`.
+
+### `nle-waveform-overlay-clip-segment-unification`
+
+- 이관: waveform and clip segment unification is closed from the live queue.
+  `WaveformPanelView` now hosts the NLE clip strip as a waveform-overlaid layer
+  that shares the same timeline viewport/ruler/scrub layout. The old standalone
+  clip strip path in `SubtitleSegmentsPanelView` is removed, so the clip widget
+  no longer renders as a separate duplicate strip.
+- Implementation notes: selected clips keep the fluorescent green style, tapping
+  the overlaid clip routes to `selectedNLEClipID`, selected-clip split priority
+  remains before subtitle split in `requestTrackpadTwoFingerSlice`, trim handles
+  and long-press merge/delete proposal behavior remain on the unified surface,
+  and selected clip drag now calls the existing same-track NLE move/reorder
+  model path while keeping trim handles dedicated to length adjustment.
+- Proof: `git diff --check` passed; focused
+  `NLEClipStripTimelineLayoutTests` passed; focused
+  `ContentViewModelTests/testMovingClipReordersAdjacentSameTrackClipsAndPreservesSourceRanges`
+  passed; `NLEMulticlipTimelinePlannerTests` passed after a sequential rerun
+  (the first parallel attempt hit simulator bootstrap early-exit noise);
+  generic iOS build passed.
+- iPad install/launch: installed and launched on connected iPad
+  `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`. Logs:
+  `ios/Reports/Logs/device-package-resolve.log`,
+  `ios/Reports/Logs/device-build.log`,
+  `ios/Reports/Logs/device-install.log`, and
+  `ios/Reports/Logs/device-launch.log`.
+
 ## 2026-07-04
 
 ### `ui-polish-file-info-exit-auto-caption-progress`

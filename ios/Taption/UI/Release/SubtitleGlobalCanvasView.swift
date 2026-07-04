@@ -9,6 +9,8 @@ struct SubtitleGlobalCanvasView: View {
     let zoomState: TimelineZoomState
     @Binding var viewportState: TimelineViewportState
     let followsPlaybackCentered: Bool
+    var nleTimelineClips: [AISSProjectMappedClip] = []
+    var selectedNLEClipID: String?
     var showsPlayheadIndicator = true
     var prefersHighPriorityScrubGesture = true
     let onUserNavigationStarted: () -> Void
@@ -31,6 +33,8 @@ struct SubtitleGlobalCanvasView: View {
                 totalFrames: totalFrames,
                 fps: videoState.normalizedFPS,
                 overlappingSubtitleIDs: overlappingSubtitleIDs,
+                nleTimelineClips: nleTimelineClips,
+                selectedNLEClipID: selectedNLEClipID,
                 zoomState: zoomState,
                 viewportState: viewportState,
                 viewportWidth: size.width,
@@ -154,8 +158,41 @@ struct SubtitleGlobalCanvasView: View {
             stroke: Color.blue.opacity(isWhiteMode ? 0.72 : 0.76),
             context: context
         )
+        drawClipOverlays(
+            snapshot.clipOverlays,
+            in: CGRect(
+                x: rect.minX,
+                y: laneTop,
+                width: rect.width,
+                height: max(1, rect.maxY - laneTop)
+            ),
+            context: context
+        )
         drawViewport(snapshot: snapshot, in: rect, context: context)
         context.stroke(Path(rect), with: .color(outerStrokeColor), lineWidth: 1)
+    }
+
+    private func drawClipOverlays(
+        _ clipOverlays: [SubtitleGlobalCanvasClipOverlay],
+        in rect: CGRect,
+        context: GraphicsContext
+    ) {
+        guard clipOverlays.count > 1, rect.width > 0, rect.height > 0 else { return }
+        for clipOverlay in clipOverlays {
+            let startX = rect.minX + rect.width * CGFloat(clipOverlay.startFraction)
+            let endX = rect.minX + rect.width * CGFloat(clipOverlay.endFraction)
+            let width = max(1, endX - startX)
+            let overlayRect = CGRect(
+                x: startX,
+                y: rect.minY,
+                width: min(width, max(1, rect.maxX - startX)),
+                height: rect.height
+            )
+            let fill = clipOverlay.isSelected
+                ? Color.blue.opacity(0.50)
+                : Color.gray.opacity(0.50)
+            context.fill(Path(overlayRect), with: .color(fill))
+        }
     }
 
     private func drawSegments(

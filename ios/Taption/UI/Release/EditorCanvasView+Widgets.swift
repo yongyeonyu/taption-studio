@@ -252,9 +252,12 @@ extension EditorCanvasView {
                     playTimePublisher: playTimePublisher,
                     timelineTotalFrames: timelineTotalFrames,
                     timelineSubtitles: timelineSubtitles,
+                    nleTimelineClips: nleTimelineClips,
+                    selectedNLEClipID: selectedNLEClipID,
                     currentPlayheadVisualState: currentPlayheadVisualState,
                     showsBridgeLine: !isPlayheadSliceDragActive,
                     trackpadSliceVisualOffsetY: trackpadSliceVisualOffsetY,
+                    sliceEditTarget: timelineSliceEditTarget,
                     playheadScrubLayout: playheadScrubLayout,
                     activeSubtitleText: activeSubtitleText,
                     isPlaying: isPlaying,
@@ -284,6 +287,14 @@ extension EditorCanvasView {
                     },
                     requestSubtitleDelete: { segmentID in
                         requestSubtitleDelete(segmentID: segmentID)
+                    },
+                    requestNLEClipSplit: { clipID, splitFrame in
+                        activateClipSliceEditTarget(source: "playhead_slice_handle")
+                        _ = requestNLEClipSplitFromPlayhead(
+                            clipID: clipID,
+                            playheadFrame: splitFrame,
+                            source: "playhead_slice_handle"
+                        )
                     },
                     onSliceDragOffsetChanged: { offset in
                         updateTrackpadSliceVisualOffset(offset)
@@ -462,7 +473,23 @@ extension EditorCanvasView {
                 },
                 activeSubtitleText: activeSubtitleText,
                 playTimePublisher: playTimePublisher,
-                verticalScale: verticalScale
+                verticalScale: verticalScale,
+                sliceEditTarget: timelineSliceEditTarget,
+                onClipSliceEditTargetActivated: {
+                    activateClipSliceEditTarget(source: "nle_clip_strip")
+                },
+                onClipSliceEditTargetFocusedAtFrame: { frame in
+                    focusClipSliceEditTarget(
+                        playheadFrame: frame,
+                        source: "waveform_panel"
+                    )
+                },
+                nleTimelineClips: nleTimelineClips,
+                selectedNLEClipID: selectedNLEClipID,
+                onSelectNLEClip: onSelectNLEClip,
+                onMoveSelectedNLEClip: onMoveSelectedNLEClip,
+                onAdjustSelectedNLEClip: requestSelectedNLEClipAdjustment,
+                onRequestNLEClipMergeProposal: requestSelectedNLEClipMergeProposal
             )
             .overlay {
                 if isPendingSliceDraftInteractionPresented {
@@ -542,6 +569,7 @@ extension EditorCanvasView {
                     playheadVisualState: currentPlayheadVisualState,
                     showsPlayheadLine: !isPlayheadSliceDragActive,
                     trackpadSliceVisualOffsetY: trackpadSliceVisualOffsetY,
+                    sliceEditTarget: timelineSliceEditTarget,
                     voiceScriptState: voiceScriptState,
                     speechRanges: waveformSpeechRanges,
                     cutBoundaryCandidates: timelineCutBoundaryCandidates,
@@ -625,7 +653,7 @@ extension EditorCanvasView {
                     onTrackpadTwoFingerSliceVisualOffsetChanged: updateTrackpadSliceVisualOffset,
                     onTrackpadPlayheadScrubToFrame: scrubTrackpadPlayheadTimelineNavigation,
                     onSelectNLEClip: onSelectNLEClip,
-                    onReorderNLEClips: onReorderNLEClips,
+                    onMoveSelectedNLEClip: onMoveSelectedNLEClip,
                     onAdjustSelectedNLEClip: requestSelectedNLEClipAdjustment,
                     onRequestNLEClipMergeProposal: requestSelectedNLEClipMergeProposal,
                     onTrackpadPlayheadMovementModeChanged: { isPlayheadMovementVisualActive = $0 },

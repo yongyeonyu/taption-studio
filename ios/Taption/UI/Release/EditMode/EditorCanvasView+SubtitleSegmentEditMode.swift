@@ -15,6 +15,7 @@ extension EditorCanvasView {
         syncPlayback: Bool,
         recenterSelection: Bool
     ) {
+        focusSubtitleSliceEditTarget(source: "subtitle_text_edit")
         beginSubtitleTextEditingCommon(
             segmentID,
             syncPlayback: syncPlayback,
@@ -60,11 +61,13 @@ extension EditorCanvasView {
     }
 
     func touchSelectTimelineSubtitleSegment(_ segmentID: UUID) {
+        focusSubtitleSliceEditTarget(source: "subtitle_segment_touch")
         prepareForTimelineSubtitleSelection()
         onSelectSubtitle(segmentID)
     }
 
     func selectTimelineSubtitleSegment(_ segmentID: UUID, preferredFrame: Int?) {
+        focusSubtitleSliceEditTarget(source: "subtitle_segment_select")
         prepareForTimelineSubtitleSelection()
         onSelectSubtitleWithPlayhead(segmentID, preferredFrame)
     }

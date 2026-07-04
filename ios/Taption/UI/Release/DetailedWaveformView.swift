@@ -8,6 +8,8 @@ struct DetailedWaveformView: View {
     let speechRanges: [WaveformSpeechRange]
     let visibleRange: ClosedRange<TimeInterval>
     let waveformDuration: TimeInterval
+    var selectedClipRange: WaveformClipHighlightRange?
+    var playheadClipRange: WaveformClipHighlightRange?
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.displayScale) private var displayScale
     @StateObject private var speechOverlayMergeCache = WaveformSpeechOverlayMergeCache()
@@ -67,7 +69,15 @@ struct DetailedWaveformView: View {
                     in: waveformRect,
                     context: context
                 )
-                drawWaveformColumns(columns, in: waveformRect, context: context)
+                drawWaveformColumns(
+                    columns,
+                    visibleStart: layout.sampleStart,
+                    visibleEnd: layout.sampleEnd,
+                    selectedClipRange: selectedClipRange,
+                    playheadClipRange: playheadClipRange,
+                    in: waveformRect,
+                    context: context
+                )
             }
         }
         .overlay {
@@ -133,6 +143,10 @@ struct DetailedWaveformView: View {
 
     private func drawWaveformColumns(
         _ columns: [WaveformCacheColumn],
+        visibleStart: TimeInterval,
+        visibleEnd: TimeInterval,
+        selectedClipRange: WaveformClipHighlightRange?,
+        playheadClipRange: WaveformClipHighlightRange?,
         in rect: CGRect,
         context: GraphicsContext
     ) {
@@ -142,6 +156,7 @@ struct DetailedWaveformView: View {
 
         let midY = rect.midY
         let columnWidth = max(1, rect.width / CGFloat(max(1, columns.count)))
+        let visibleDuration = max(0.001, visibleEnd - visibleStart)
 
         for (index, column) in columns.enumerated() {
             let peak = CGFloat(editorInterfaceSettings.adjustedWaveformPeak(Double(column.peak)))
@@ -157,13 +172,55 @@ struct DetailedWaveformView: View {
                 ),
                 displayScale: displayScale
             )
-            let color = editorInterfaceSettings.palette.accentPrimary.opacity(
-                editorInterfaceSettings.whiteModeEnabled
-                    ? (0.42 + 0.26 * Double(peak))
-                    : (0.38 + 0.48 * Double(peak))
+            let columnTime = visibleStart
+                + visibleDuration * ((Double(index) + 0.5) / Double(max(1, columns.count)))
+            let color = waveformColumnColor(
+                peak: peak,
+                isSelectedClip: selectedClipRange?.contains(columnTime) == true,
+                isPlayheadClip: playheadClipRange?.contains(columnTime) == true
             )
             context.fill(Path(columnRect), with: .color(color))
         }
+    }
+
+    private func waveformColumnColor(
+        peak: CGFloat,
+        isSelectedClip: Bool,
+        isPlayheadClip: Bool
+    ) -> Color {
+        if isSelectedClip {
+            return NLEClipStripVisualStyle.selectedFill.opacity(
+                editorInterfaceSettings.whiteModeEnabled
+                    ? (0.54 + 0.24 * Double(peak))
+                    : (0.58 + 0.34 * Double(peak))
+            )
+        }
+        if isPlayheadClip {
+            return NLEClipStripVisualStyle.playheadFill.opacity(
+                editorInterfaceSettings.whiteModeEnabled
+                    ? (0.50 + 0.24 * Double(peak))
+                    : (0.54 + 0.32 * Double(peak))
+            )
+        }
+        return editorInterfaceSettings.palette.accentPrimary.opacity(
+            editorInterfaceSettings.whiteModeEnabled
+                ? (0.42 + 0.26 * Double(peak))
+                : (0.38 + 0.48 * Double(peak))
+        )
+    }
+}
+
+nonisolated struct WaveformClipHighlightRange: Equatable, Sendable {
+    let start: TimeInterval
+    let end: TimeInterval
+
+    nonisolated init(start: TimeInterval, end: TimeInterval) {
+        self.start = min(start, end)
+        self.end = max(start, end)
+    }
+
+    nonisolated func contains(_ time: TimeInterval) -> Bool {
+        time >= start && time < end
     }
 }
 

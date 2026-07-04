@@ -107,12 +107,14 @@ struct EditorCanvasView: View {
     let onCancelPreviewedFrameJump: (Int) -> Void
     let onSeekToFrame: (Int) -> Void
     let onSelectNLEClip: (String) -> Void
-    let onReorderNLEClips: ([String]) -> Bool
     let onSplitNLEClip: (String, Int) -> Bool
     let onAdjustSelectedNLEClip: (
         NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
         NLEMulticlipTimelinePlanner.ClipAdjustmentDirection,
         Int
+    ) -> Bool
+    let onMoveSelectedNLEClip: (
+        NLEMulticlipTimelinePlanner.ClipMoveDirection
     ) -> Bool
     let onSelectedNLEClipMergeProposal: (
         NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
@@ -209,6 +211,7 @@ struct EditorCanvasView: View {
     @State var isPlayheadMovementVisualActive = false
     @State var isPlayheadSliceDragActive = false
     @State var trackpadSliceVisualOffsetY: CGFloat = 0
+    @State var timelineSliceEditTarget: TimelineSliceEditTarget = .subtitle
     @State var keyboardHideBeganWithActiveTextInput = false
     @State var keyboardWasVisibleDuringTextEditingSession = false
     @State var keyboardHideEventCount = 0

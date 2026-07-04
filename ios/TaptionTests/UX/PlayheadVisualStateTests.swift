@@ -318,8 +318,14 @@ struct PlayheadVisualStateTests {
         #expect(PlayheadVisualState.subtitleTrackHandleTouchTargetCenterY(restingY: 8, dragOffsetY: 24) == 46)
     }
 
-    @Test func subtitleTrackSliceKnobSettlesAtSegmentEntry() {
+    @Test func subtitleTrackSliceKnobCanResolveSegmentEntryAndBodyCenter() {
         #expect(PlayheadVisualState.subtitleTrackSliceKnobCenterY(segmentTopY: 86) == 93)
+        #expect(
+            PlayheadVisualState.subtitleTrackSliceKnobCenterY(
+                segmentTopY: 86,
+                segmentBlockHeight: 70
+            ) == 121
+        )
     }
 
     @Test func subtitleTrackSliceKnobTracksExternalDragOffsetWithoutMovingPlayheadX() {
@@ -568,7 +574,7 @@ struct PlayheadVisualStateTests {
         #expect(
             abs(
                 geometry.segmentKnobCenterY
-                    - (geometry.segmentTopY + PlayheadVisualState.subtitleTrackMarkerDiameter / 2)
+                    - (geometry.segmentTopY + geometry.segmentBlockHeight / 2)
             ) < 0.0001
         )
     }
@@ -595,7 +601,7 @@ struct PlayheadVisualStateTests {
         #expect(
             abs(
                 geometry.segmentKnobCenterY
-                    - (geometry.segmentTopY + PlayheadVisualState.subtitleTrackMarkerDiameter / 2)
+                    - (geometry.segmentTopY + geometry.segmentBlockHeight / 2)
             ) < 0.0001
         )
     }
@@ -682,6 +688,31 @@ struct PlayheadVisualStateTests {
         #expect(layout.segmentTopY == geometry.segmentTopY)
         #expect(layout.segmentKnobCenterY == geometry.segmentKnobCenterY)
         #expect(layout.gripRestingCenterY == layout.ovalHandleCenterY)
+    }
+
+    @Test func interactiveSliceLayoutMovesHandleToSubtitleTrackForSubtitleEditTarget() {
+        var settings = EditorInterfaceSettings()
+        settings.playbackWidgetPosition = .bottomOfTouchpad
+        let waveformWidgetFrame = CGRect(x: 0, y: 100, width: 900, height: 110)
+        let subtitleSegmentsFrame = CGRect(x: 0, y: 230, width: 900, height: 140)
+        let geometry = TimelineSubtitleTrackGeometry.resolve(
+            subtitleSegmentsFrame: subtitleSegmentsFrame,
+            editorInterfaceSettings: settings
+        )
+
+        let layout = PlayheadInteractiveSliceLayout.resolve(
+            waveformWidgetFrame: waveformWidgetFrame,
+            subtitleSegmentsWidgetFrame: subtitleSegmentsFrame,
+            editorInterfaceSettings: settings,
+            editTarget: .subtitle
+        )
+
+        let expectedRestingY = geometry.segmentKnobCenterY
+        #expect(layout.ovalHandleCenterY == expectedRestingY)
+        #expect(layout.gripRestingCenterY == expectedRestingY)
+        #expect(layout.ovalHandleTouchHeight >= CGFloat(PlayheadVisualState.subtitleTrackHandleTouchTargetSize))
+        #expect(layout.segmentTopY == geometry.segmentTopY)
+        #expect(layout.segmentKnobCenterY == geometry.segmentKnobCenterY)
     }
 
     @Test func badgePlacementSticksToRightSideOfPlayheadWhenItFits() {

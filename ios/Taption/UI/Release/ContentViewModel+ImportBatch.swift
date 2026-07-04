@@ -106,6 +106,23 @@ extension ContentViewModel {
     func applyImportedFileBatch(
         _ importBatch: ImportedFileBatch
     ) -> ImportedFileBatchSummary {
+        if importBatch.videoCount > 1 {
+            loadVideosAsNLEMulticlip(from: importBatch.videos)
+            let loadedSrtCount = importBatch.srts.reduce(into: 0) { count, srt in
+                if loadSrt(from: srt, allowCompanionFolderFallback: false) {
+                    count += 1
+                }
+            }
+            importBatch.textDocuments.forEach { loadTextDocument(from: $0) }
+
+            return ImportedFileBatchSummary(
+                importBatch: importBatch,
+                loadedPairCount: 0,
+                loadedSrtCount: loadedSrtCount,
+                pendingCompanionSubtitleFilename: nil
+            )
+        }
+
         let loadedPairCount = importBatch.pairedVideoSubtitles.reduce(into: 0) { count, pair in
             if loadPairedVideoAndSubtitle(videoURL: pair.videoURL, subtitleURL: pair.subtitleURL) {
                 count += 1

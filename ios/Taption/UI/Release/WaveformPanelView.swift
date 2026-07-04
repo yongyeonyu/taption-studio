@@ -23,6 +23,22 @@ struct WaveformPanelView: View {
     let activeSubtitleText: String
     let playTimePublisher: PassthroughSubject<(currentTime: TimeInterval, currentFrame: Int), Never>
     var verticalScale: CGFloat = 1
+    var sliceEditTarget: TimelineSliceEditTarget = .clip
+    var onClipSliceEditTargetActivated: () -> Void = {}
+    var onClipSliceEditTargetFocusedAtFrame: (Int?) -> Void = { _ in }
+    var nleTimelineClips: [AISSProjectMappedClip] = []
+    var selectedNLEClipID: String?
+    var onSelectNLEClip: (String) -> Void = { _ in }
+    var onMoveSelectedNLEClip: (NLEMulticlipTimelinePlanner.ClipMoveDirection) -> Bool = { _ in false }
+    var onAdjustSelectedNLEClip: (
+        NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
+        NLEMulticlipTimelinePlanner.ClipAdjustmentDirection,
+        Int
+    ) -> Bool = { _, _, _ in false }
+    var onRequestNLEClipMergeProposal: (
+        NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
+        Int?
+    ) -> Bool = { _, _ in false }
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     var body: some View {
@@ -47,29 +63,55 @@ struct WaveformPanelView: View {
                     circleY: waveformPlayheadCenterY,
                     allowsPan: false,
                     allowsPinch: false,
+                    showsPlayheadMarker: sliceEditTarget == .clip,
                     playheadVisualState: playheadVisualState,
                     isPlayheadSnapped: isPlayheadSnapped,
                     scrubGesturePriority: .highPriority,
-                    onUserNavigationStarted: onUserNavigationStarted,
-                    onScrubFrame: onScrubToFrame,
+                    scrubTouchExclusionRects: { layout, size in
+                        nleClipTrimHandleScrubExclusionRects(
+                            layout: layout,
+                            totalFrames: totalFrames,
+                            canvasSize: size,
+                            widgetTopY: rulerHeight + rulerDividerHeight
+                        )
+                    },
+                    onUserNavigationStarted: {
+                        onClipSliceEditTargetFocusedAtFrame(nil)
+                        onUserNavigationStarted()
+                    },
+                    onScrubFrame: { frame, finished in
+                        onClipSliceEditTargetFocusedAtFrame(frame)
+                        onScrubToFrame?(frame, finished)
+                    },
                     onPlayheadScrubActivityChanged: onPlayheadScrubActivityChanged,
                     onPlayheadLongPress: onRequestFrameJump,
                     activeSubtitleText: activeSubtitleText,
                     diagnosticSurfaceRole: "waveform_panel",
                     playTimePublisher: playTimePublisher
                 ) { layout, size in
-                    VStack(alignment: .leading, spacing: 0) {
-                        rulerLayer(
+                    ZStack(alignment: .topLeading) {
+                        VStack(alignment: .leading, spacing: 0) {
+                            rulerLayer(
+                                layout: layout,
+                                totalFrames: totalFrames,
+                                rulerHeight: rulerHeight,
+                                dividerHeight: rulerDividerHeight
+                            )
+                            waveformLayer(
+                                layout: layout,
+                                totalFrames: totalFrames,
+                                waveformHeight: waveformPanelHeight
+                            )
+                        }
+                        .zIndex(1)
+
+                        nleClipWidgetSegmentBoxes(
                             layout: layout,
                             totalFrames: totalFrames,
-                            rulerHeight: rulerHeight,
-                            dividerHeight: rulerDividerHeight
+                            widgetHeight: size.height
                         )
-                        waveformLayer(
-                            layout: layout,
-                            totalFrames: totalFrames,
-                            waveformHeight: waveformPanelHeight
-                        )
+                        .allowsHitTesting(false)
+                        .zIndex(0)
                     }
                     .frame(width: layout.contentWidth, height: size.height, alignment: .topLeading)
                     .contentShape(Rectangle())
@@ -154,12 +196,208 @@ struct WaveformPanelView: View {
                     cache: cache,
                     speechRanges: speechRanges,
                     visibleRange: layout.visibleTimeRange(duration: timelineDuration),
-                    waveformDuration: cache.descriptor.duration
+                    waveformDuration: cache.descriptor.duration,
+                    selectedClipRange: selectedClipWaveformRange(),
+                    playheadClipRange: playheadClipWaveformRange()
                 )
                 .frame(width: layout.viewportWidth, height: waveformHeight)
                 .offset(x: -layout.contentOffsetX)
             }
+            nleClipOverlay(
+                layout: layout,
+                totalFrames: totalFrames,
+                waveformHeight: waveformHeight
+            )
         }
         .frame(width: layout.contentWidth, height: waveformHeight, alignment: .topLeading)
+    }
+
+    @ViewBuilder
+    private func nleClipOverlay(
+        layout: TimelineViewportLayout,
+        totalFrames: Int,
+        waveformHeight: CGFloat
+    ) -> some View {
+        let blocks = NLEMulticlipTimelinePlanner.clipStripBlocks(
+            for: nleTimelineClips,
+            totalFrames: totalFrames,
+            selectedClipID: selectedNLEClipID
+        )
+        if blocks.count > 1 {
+            let resolvedTotalFrames = max(totalFrames, blocks.map(\.timelineEndFrame).max() ?? 1)
+            let selectedAvailability = selectedNLEClipID.flatMap { clipID in
+                NLEMulticlipTimelinePlanner.adjustmentAvailability(
+                    for: clipID,
+                    in: nleTimelineClips,
+                    timelineFPS: videoState.normalizedFPS,
+                    minimumFrameCount: 1
+                )
+            }
+            let moveAvailability = selectedNLEClipID.flatMap { clipID in
+                NLEMulticlipTimelinePlanner.moveAvailability(
+                    for: clipID,
+                    in: nleTimelineClips
+                )
+            }
+            ZStack(alignment: .topLeading) {
+                NLEClipStripView(
+                    blocks: blocks,
+                    selectedAvailability: selectedAvailability,
+                    moveAvailability: moveAvailability,
+                    totalFrames: resolvedTotalFrames,
+                    layout: layout,
+                    onSelectClip: { clipID in
+                        onClipSliceEditTargetActivated()
+                        onSelectNLEClip(clipID)
+                    },
+                    onMoveClip: { direction in
+                        onClipSliceEditTargetActivated()
+                        return onMoveSelectedNLEClip(direction)
+                    },
+                    onAdjustClip: { edge, direction, frameDelta in
+                        onClipSliceEditTargetActivated()
+                        return onAdjustSelectedNLEClip(edge, direction, frameDelta)
+                    },
+                    onRequestClipMergeProposal: { edge, frameDelta in
+                        onClipSliceEditTargetActivated()
+                        return onRequestNLEClipMergeProposal(edge, frameDelta)
+                    }
+                )
+                .frame(width: layout.contentWidth, height: NLEClipStripView.height)
+                .offset(y: 4)
+                .zIndex(1)
+            }
+            .frame(width: layout.contentWidth, height: waveformHeight, alignment: .topLeading)
+            .zIndex(20)
+        }
+    }
+
+    @ViewBuilder
+    private func nleClipWidgetSegmentBoxes(
+        layout: TimelineViewportLayout,
+        totalFrames: Int,
+        widgetHeight: CGFloat
+    ) -> some View {
+        let blocks = NLEMulticlipTimelinePlanner.clipStripBlocks(
+            for: nleTimelineClips,
+            totalFrames: totalFrames,
+            selectedClipID: selectedNLEClipID
+        )
+        if blocks.count > 1 {
+            let resolvedTotalFrames = max(totalFrames, blocks.map(\.timelineEndFrame).max() ?? 1)
+            nleClipSegmentBoxes(
+                blocks: blocks,
+                totalFrames: resolvedTotalFrames,
+                layout: layout,
+                widgetHeight: widgetHeight
+            )
+        }
+    }
+
+    private func selectedClipWaveformRange() -> WaveformClipHighlightRange? {
+        guard nleTimelineClips.count > 1,
+              let selectedNLEClipID,
+              let selectedClip = nleTimelineClips.first(where: { $0.id == selectedNLEClipID }) else {
+            return nil
+        }
+        return waveformRange(for: selectedClip)
+    }
+
+    private func playheadClipWaveformRange() -> WaveformClipHighlightRange? {
+        guard nleTimelineClips.count > 1,
+              let playheadClipID = NLEMulticlipTimelinePlanner.syncedClipID(
+                at: videoState.currentFrame,
+                in: nleTimelineClips
+              ),
+              let playheadClip = nleTimelineClips.first(where: { $0.id == playheadClipID }) else {
+            return nil
+        }
+        return waveformRange(for: playheadClip)
+    }
+
+    private func waveformRange(for clip: AISSProjectMappedClip) -> WaveformClipHighlightRange? {
+        let fps = videoState.normalizedFPS
+        let start = FrameClockSync.time(for: clip.timelineStartFrame, fps: fps)
+        let end = FrameClockSync.time(for: clip.timelineEndFrame, fps: fps)
+        guard end > start else { return nil }
+        return WaveformClipHighlightRange(start: start, end: end)
+    }
+
+    private func nleClipTrimHandleScrubExclusionRects(
+        layout: TimelineViewportLayout,
+        totalFrames: Int,
+        canvasSize: CGSize,
+        widgetTopY: CGFloat
+    ) -> [CGRect] {
+        guard nleTimelineClips.count > 1,
+              let selectedNLEClipID,
+              let selectedClip = nleTimelineClips.first(where: { $0.id == selectedNLEClipID }) else {
+            return []
+        }
+        let resolvedTotalFrames = max(totalFrames, nleTimelineClips.map(\.timelineEndFrame).max() ?? 1)
+        let startX = NLEClipStripTimelineLayout.contentX(
+            forFrame: selectedClip.timelineStartFrame,
+            totalFrames: resolvedTotalFrames,
+            contentWidth: layout.contentWidth,
+            viewportWidth: layout.viewportWidth
+        ) + layout.contentOffsetX
+        let endX = NLEClipStripTimelineLayout.contentX(
+            forFrame: selectedClip.timelineEndFrame,
+            totalFrames: resolvedTotalFrames,
+            contentWidth: layout.contentWidth,
+            viewportWidth: layout.viewportWidth
+        ) + layout.contentOffsetX
+        let hitSize = BoundaryHandleInteractionTuning.touchTargetSize
+        let hitY = max(0, widgetTopY + 4 - 6)
+        let hitHeight = min(max(1, canvasSize.height - hitY), hitSize)
+        return [startX, endX].compactMap { centerX in
+            let rect = CGRect(
+                x: centerX - hitSize / 2,
+                y: hitY,
+                width: hitSize,
+                height: hitHeight
+            )
+            guard rect.maxX >= 0,
+                  rect.minX <= canvasSize.width,
+                  rect.maxY >= 0,
+                  rect.minY <= canvasSize.height else {
+                return nil
+            }
+            return rect
+        }
+    }
+
+    private func nleClipSegmentBoxes(
+        blocks: [NLEMulticlipTimelinePlanner.ClipStripBlock],
+        totalFrames: Int,
+        layout: TimelineViewportLayout,
+        widgetHeight: CGFloat
+    ) -> some View {
+        ZStack(alignment: .topLeading) {
+            ForEach(blocks) { block in
+                let startX = NLEClipStripTimelineLayout.contentX(
+                    forFrame: block.timelineStartFrame,
+                    totalFrames: totalFrames,
+                    contentWidth: layout.contentWidth,
+                    viewportWidth: layout.viewportWidth
+                )
+                let endX = NLEClipStripTimelineLayout.contentX(
+                    forFrame: block.timelineEndFrame,
+                    totalFrames: totalFrames,
+                    contentWidth: layout.contentWidth,
+                    viewportWidth: layout.viewportWidth
+                )
+                let visualWidth = max(1, endX - startX)
+                RoundedRectangle(cornerRadius: 2, style: .continuous)
+                    .fill(Color.gray.opacity(block.isSelected ? 0.10 : 0.055))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 2, style: .continuous)
+                            .stroke(Color.gray.opacity(block.isSelected ? 0.36 : 0.24), lineWidth: 1)
+                    )
+                    .frame(width: visualWidth, height: max(1, widgetHeight - 2))
+                    .position(x: startX + visualWidth / 2, y: widgetHeight / 2)
+            }
+        }
+        .frame(width: layout.contentWidth, height: widgetHeight, alignment: .topLeading)
     }
 }

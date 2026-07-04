@@ -136,13 +136,6 @@ nonisolated enum NLEMulticlipTimelinePlanner {
         let timelineTotalFrames: Int
     }
 
-    nonisolated struct ClipReorderResult: Equatable, Sendable {
-        let previousOrderedClipIDs: [String]
-        let orderedClipIDs: [String]
-        let clips: [AISSProjectMappedClip]
-        let timelineTotalFrames: Int
-    }
-
     nonisolated struct ClipMergeProposal: Equatable, Identifiable, Sendable {
         enum Target: String, Sendable {
             case previous
@@ -562,7 +555,7 @@ nonisolated enum NLEMulticlipTimelinePlanner {
             nextGapFrames: nextGapFrames,
             canShortenLeading: canShorten,
             canShortenTrailing: canShorten,
-            canLengthenLeading: (previousGapFrames > 0 && hasLeadingSourceCapacity) || leadingProposal != nil,
+            canLengthenLeading: hasLeadingSourceCapacity || leadingProposal != nil,
             canLengthenTrailing: hasTrailingSourceCapacity || trailingProposal != nil
         )
     }
@@ -617,9 +610,12 @@ nonisolated enum NLEMulticlipTimelinePlanner {
                 sourceFPS: sourceFPS,
                 timelineFPS: normalizedFPS
             )
-            appliedDelta = min(requestedFrameDelta, availability.previousGapFrames, sourceAvailableFrames)
+            appliedDelta = min(requestedFrameDelta, sourceAvailableFrames)
             guard appliedDelta > 0 else { return nil }
-            newStart = currentStart - appliedDelta
+            let gapDelta = min(appliedDelta, availability.previousGapFrames)
+            let insertedDelta = appliedDelta - gapDelta
+            newStart = currentStart - gapDelta
+            newEnd = currentEnd + insertedDelta
         case (.trailing, .lengthen):
             guard availability.canLengthenTrailing else { return nil }
             let sourceAvailableFrames = timelineFrames(
@@ -656,6 +652,17 @@ nonisolated enum NLEMulticlipTimelinePlanner {
             sourceEndFrame: newSourceEndFrame,
             timelineFPS: normalizedFPS
         )
+        if edge == .leading, direction == .lengthen {
+            let insertedFrames = max(0, newEnd - currentEnd)
+            if insertedFrames > 0 {
+                updated = rippleShiftingFollowingClips(
+                    after: clip,
+                    in: updated,
+                    by: insertedFrames,
+                    timelineFPS: normalizedFPS
+                )
+            }
+        }
         if edge == .trailing, direction == .lengthen {
             let sameTrack = orderedClips(onSameTrackAs: clip, in: clips)
             let nextStartFrame = sameTrack
@@ -973,52 +980,6 @@ nonisolated enum NLEMulticlipTimelinePlanner {
             timelineStartFrame: movedStartFrame,
             timelineEndFrame: movedEndFrame,
             timelineTotalFrames: updated.map(\.timelineEndFrame).max() ?? 0
-        )
-    }
-
-    nonisolated static func reorderingClips(
-        orderedClipIDs: [String],
-        in clips: [AISSProjectMappedClip],
-        timelineFPS: Double
-    ) -> ClipReorderResult? {
-        guard let firstID = orderedClipIDs.first,
-              Set(orderedClipIDs).count == orderedClipIDs.count,
-              let firstClip = clips.first(where: { $0.id == firstID }) else {
-            return nil
-        }
-        let previousOrderedClipIDs = orderedClips(onSameTrackAs: firstClip, in: clips).map(\.id)
-        guard orderedClipIDs.count == previousOrderedClipIDs.count,
-              Set(orderedClipIDs) == Set(previousOrderedClipIDs),
-              orderedClipIDs != previousOrderedClipIDs else {
-            return nil
-        }
-
-        var workingClips = clips
-        for targetIndex in orderedClipIDs.indices {
-            let targetClipID = orderedClipIDs[targetIndex]
-            while true {
-                let currentOrdered = orderedClips(onSameTrackAs: firstClip, in: workingClips).map(\.id)
-                guard let currentIndex = currentOrdered.firstIndex(of: targetClipID),
-                      currentIndex > targetIndex else {
-                    break
-                }
-                guard let result = movingClip(
-                    clipID: targetClipID,
-                    direction: .previous,
-                    in: workingClips,
-                    timelineFPS: timelineFPS
-                ) else {
-                    return nil
-                }
-                workingClips = result.clips
-            }
-        }
-
-        return ClipReorderResult(
-            previousOrderedClipIDs: previousOrderedClipIDs,
-            orderedClipIDs: orderedClipIDs,
-            clips: workingClips,
-            timelineTotalFrames: workingClips.map(\.timelineEndFrame).max() ?? 0
         )
     }
 

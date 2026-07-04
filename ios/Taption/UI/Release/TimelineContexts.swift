@@ -111,6 +111,9 @@ struct TimelinePresentationContext {
     /// Vertical drag offset for touchpad slice interaction
     let trackpadSliceVisualOffsetY: CGFloat
 
+    /// Surface currently targeted by the playhead oval/red slice grip.
+    let sliceEditTarget: TimelineSliceEditTarget
+
     /// Recording/voice script authoring state
     let voiceScriptState: VoiceScriptAuthoringState
 
@@ -238,7 +241,9 @@ struct TimelineInteractionCallbacks {
     let onTrackpadTwoFingerSliceVisualOffsetChanged: (CGFloat) -> Void
     let onTrackpadPlayheadScrubToFrame: (Int, Bool) -> Void
     let onSelectNLEClip: (String) -> Void
-    let onReorderNLEClips: ([String]) -> Bool
+    let onMoveSelectedNLEClip: (
+        NLEMulticlipTimelinePlanner.ClipMoveDirection
+    ) -> Bool
     let onAdjustSelectedNLEClip: (
         NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
         NLEMulticlipTimelinePlanner.ClipAdjustmentDirection,

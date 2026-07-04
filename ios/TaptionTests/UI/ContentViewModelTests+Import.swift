@@ -406,6 +406,45 @@ extension ContentViewModelTests {
         #expect(model.statusMessage == AppUIStrings.pairedFilesMessage(1))
     }
 
+    @Test func importingMultipleVideosWithCompanionSubtitlesUsesSingleMulticlipBatch() async throws {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        let firstFixture = try makePairedFixture(stem: "multiselect_first")
+        let secondFixture = try makePairedFixture(stem: "multiselect_second")
+
+        model.handleImportResult(.success([
+            firstFixture.videoURL,
+            firstFixture.srtURL,
+            secondFixture.videoURL,
+            secondFixture.srtURL
+        ]))
+        await waitForViewModelTasks(until: { model.nleTimelineClips.count == 2 })
+
+        #expect(model.isImportPickerPresented == false)
+        #expect(model.isCompanionFolderPickerPresented == false)
+        #expect(model.companionImportSession.pendingImport == nil)
+        #expect(model.nleTimelineClips.map(\.displayName) == [
+            firstFixture.videoURL.lastPathComponent,
+            secondFixture.videoURL.lastPathComponent
+        ])
+        #expect(model.videoState.sourceName == "2 clips")
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_multiclip_timeline_updated"
+                && fields["source"] == .string("file_picker_batch")
+                && fields["mode"] == .string("replace_batch")
+                && fields["clip_count"] == .int(2)
+                && fields["source_names"] == .string([
+                    firstFixture.videoURL.lastPathComponent,
+                    secondFixture.videoURL.lastPathComponent
+                ].joined(separator: ","))
+        })
+        #expect(!recorder.events.contains { event, _ in
+            event == "companion_access_picker_presented"
+        })
+    }
+
     @Test func importingPairedVideoAndUnreadableSrtDoesNotReportPairedSuccess() throws {
         let model = ContentViewModel(previewMode: false)
         let fixture = try makePairedFixture(stem: "simultaneous_pair_unreadable")
@@ -1094,6 +1133,70 @@ extension ContentViewModelTests {
                 && fields["peak_count"] == .int(3)
                 && fields["range_count"] == .int(1)
                 && fields["status"] == .string("ok")
+            })
+    }
+
+    @Test func nleMultisourceWaveformReloadCanPreserveExistingSpeechRangesWithoutVADReload() throws {
+        let recorder = AutomationEventRecorder()
+        var combinedLoaderCallCount = 0
+        let model = ContentViewModel(
+            previewMode: false,
+            waveformSpeechRegionCombinedAssetLoader: { request in
+                combinedLoaderCallCount += 1
+                return Task {
+                    WaveformSpeechRegionCombinedLoadResult(
+                        waveform: WaveformAsyncLoader.makeResult(
+                            requestID: request.waveformRequestID,
+                            sourceID: request.sourceID,
+                            durationHint: request.durationHint,
+                            fps: request.fps,
+                            waveform: WaveformPeakResult(waveform: [], duration: 0),
+                            elapsedMilliseconds: 0
+                        ),
+                        speechRegion: WaveformSpeechRegionLoadResult(
+                            requestID: request.speechRegionRequestID,
+                            extraction: AudioSpeechRegionExtractionResult(
+                                speechRanges: [],
+                                duration: 0,
+                                detectorLabel: "unexpected",
+                                detectorSource: "unexpected"
+                            ),
+                            elapsedMilliseconds: 0,
+                            isCancelled: false
+                        ),
+                        usedCombinedReader: true,
+                        cacheHit: false
+                    )
+                }
+            },
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+        let preservedRanges = [WaveformSpeechRange(start: 0.3, end: 1.4)]
+        model.waveformSpeechRanges = preservedRanges
+        model.player = AVPlayer(playerItem: AVPlayerItem(asset: AVMutableComposition()))
+        model.loadedMediaRuntimeOverrides = ContentViewModel.LoadedMediaRuntimeOverrides(
+            exportSource: nil,
+            waveformSourceID: "nle_multisource_composition",
+            waveformCacheKey: "nle|preserve-vad"
+        )
+
+        model.reloadWaveformAndSpeechRegionsForNLEMultisourceComposition(
+            reason: "clip_split",
+            cacheKey: "nle|preserve-vad",
+            preservesExistingSpeechRanges: true
+        )
+
+        #expect(combinedLoaderCallCount == 0)
+        #expect(model.waveformSpeechRanges == preservedRanges)
+        #expect(model.waveformSpeechRegionLoadState.accessibilityValue == "loaded 1 ranges Reused VAD")
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_multisource_waveform_reload_requested"
+                && fields["load_mode"] == .string("waveform_only_preserving_speech_region")
+                && fields["vad_reused"] == .bool(true)
+                && fields["speech_range_count"] == .int(1)
+                && fields["vad_enabled"] == .bool(false)
         })
     }
 
@@ -1170,55 +1273,6 @@ extension ContentViewModelTests {
         })
     }
 
-    @Test func reorderNLEClipsAppliesThumbnailOrderAndLogsLatency() throws {
-        let recorder = AutomationEventRecorder()
-        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
-            recorder.append(event, fields: fields)
-        })
-        appendNLEMetadataClip(
-            to: model,
-            sourceName: "First.mov",
-            duration: 3,
-            fps: 30,
-            resolution: CGSize(width: 1920, height: 1080)
-        )
-        appendNLEMetadataClip(
-            to: model,
-            sourceName: "Second.mov",
-            duration: 2,
-            fps: 24,
-            resolution: CGSize(width: 1280, height: 720)
-        )
-        appendNLEMetadataClip(
-            to: model,
-            sourceName: "Third.mov",
-            duration: 1,
-            fps: 30,
-            resolution: CGSize(width: 960, height: 540)
-        )
-        #expect(model.focusNLEClip("clip_0_first"))
-
-        #expect(model.reorderNLEClips(orderedClipIDs: ["clip_2_third", "clip_0_first", "clip_1_second"]))
-
-        #expect(model.nleTimelineClips.map(\.id) == ["clip_2_third", "clip_0_first", "clip_1_second"])
-        #expect(model.nleTimelineClips.map(\.order) == [0, 1, 2])
-        #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0, 30, 120])
-        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [30, 120, 180])
-        #expect(model.selectedNLEClipID == "clip_0_first")
-        #expect(model.videoState.totalFrames == 180)
-        #expect(model.videoState.currentFrame == 30)
-        #expect(recorder.events.contains { event, fields in
-            event == "nle_clips_reordered"
-                && fields["previous_order"] == .string("clip_0_first,clip_1_second,clip_2_third")
-                && fields["requested_order"] == .string("clip_2_third,clip_0_first,clip_1_second")
-                && fields["selected_clip_id"] == .string("clip_0_first")
-                && fields["clip_count_after"] == .int(3)
-                && fields["timeline_total_frames"] == .int(180)
-                && hasNonnegativeOperationElapsed(fields)
-                && hasNonnegativeIntegerField("clip_reorder_elapsed_ms", in: fields)
-        })
-    }
-
     @Test func selectedNLEClipSplitCutsManifestClipAtPlayhead() throws {
         let recorder = AutomationEventRecorder()
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
@@ -1260,7 +1314,7 @@ extension ContentViewModelTests {
         #expect(availability.clipID == "clip_1_second_cut_120")
         #expect(availability.canShortenLeading == true)
         #expect(availability.canShortenTrailing == true)
-        #expect(availability.canLengthenLeading == false)
+        #expect(availability.canLengthenLeading == true)
         #expect(availability.canLengthenTrailing == false)
         #expect(recorder.events.contains { event, fields in
             event == "nle_clip_split"
@@ -1307,7 +1361,9 @@ extension ContentViewModelTests {
             )
         )
         #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0, 90, 120])
-        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [90, 120, 140])
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [90, 120, 170])
+        #expect(model.nleTimelineClips[2].sourceStartFrame == 0)
+        #expect(model.nleTimelineClips[2].sourceEndFrame == 40)
         #expect(model.videoState.currentFrame == 130)
         #expect(
             model.adjustSelectedNLEClip(
@@ -1315,8 +1371,9 @@ extension ContentViewModelTests {
                 direction: .lengthen,
                 frameDelta: 1,
                 minimumFrameCount: 2
-            ) == false
+            )
         )
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [90, 120, 171])
         #expect(recorder.events.contains { event, fields in
             event == "nle_clip_adjusted"
                 && fields["clip_id"] == .string("clip_1_second_cut_120")
@@ -1327,10 +1384,11 @@ extension ContentViewModelTests {
                 && hasNonnegativeIntegerField("clip_trim_adjust_elapsed_ms", in: fields)
         })
         #expect(recorder.events.contains { event, fields in
-            event == "nle_clip_adjustment_ignored"
+            event == "nle_clip_adjusted"
                 && fields["clip_id"] == .string("clip_1_second_cut_120")
                 && fields["edge"] == .string("trailing")
                 && fields["direction"] == .string("lengthen")
+                && fields["applied_frame_delta"] == .int(1)
                 && hasNonnegativeOperationElapsed(fields)
                 && hasNonnegativeIntegerField("clip_trim_adjust_elapsed_ms", in: fields)
         })
@@ -1342,6 +1400,70 @@ extension ContentViewModelTests {
                 && fields["split_frame"] == .int(90)
                 && hasNonnegativeOperationElapsed(fields)
                 && hasNonnegativeIntegerField("clip_split_elapsed_ms", in: fields)
+        })
+    }
+
+    @Test func selectedNLEClipSplitReusesVADRangesAndRecordsUndoSnapshot() throws {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "First.mov",
+            duration: 3,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Second.mov",
+            duration: 2,
+            fps: 24,
+            resolution: CGSize(width: 1280, height: 720)
+        )
+        let originalRanges = [
+            WaveformSpeechRange(start: 0.2, end: 4.6),
+            WaveformSpeechRange(start: 4.8, end: 5.0)
+        ]
+        model.waveformSpeechRanges = originalRanges
+
+        #expect(model.splitNLEClip("clip_1_second", atFrame: 120))
+
+        let splitRanges = [
+            WaveformSpeechRange(start: 0.2, end: 4.0),
+            WaveformSpeechRange(start: 4.0, end: 4.6),
+            WaveformSpeechRange(start: 4.8, end: 5.0)
+        ]
+        #expect(model.waveformSpeechRanges == splitRanges)
+        #expect(model.waveformSpeechRegionLoadState.accessibilityValue == "loaded 3 ranges Reused VAD")
+        #expect(model.canUndoSubtitleEdit == true)
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_clip_split"
+                && fields["vad_reused"] == .bool(true)
+                && fields["speech_range_count_before"] == .int(2)
+                && fields["speech_range_count_after"] == .int(3)
+        })
+
+        #expect(model.undoSubtitleEdit())
+        #expect(model.nleTimelineClips.map(\.id) == ["clip_0_first", "clip_1_second"])
+        #expect(model.selectedNLEClipID == "clip_1_second")
+        #expect(model.waveformSpeechRanges == originalRanges)
+        #expect(model.canRedoSubtitleEdit == true)
+        #expect(recorder.events.contains { event, fields in
+            event == "subtitle_edit_undone"
+                && fields["restored_nle_snapshot"] == .bool(true)
+                && fields["nle_clip_count"] == .int(2)
+        })
+
+        #expect(model.redoSubtitleEdit())
+        #expect(model.nleTimelineClips.map(\.id) == ["clip_0_first", "clip_1_second", "clip_1_second_cut_120"])
+        #expect(model.selectedNLEClipID == "clip_1_second_cut_120")
+        #expect(model.waveformSpeechRanges == splitRanges)
+        #expect(recorder.events.contains { event, fields in
+            event == "subtitle_edit_redone"
+                && fields["restored_nle_snapshot"] == .bool(true)
+                && fields["nle_clip_count"] == .int(3)
         })
     }
 

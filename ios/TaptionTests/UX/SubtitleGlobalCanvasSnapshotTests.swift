@@ -164,9 +164,60 @@ struct SubtitleGlobalCanvasSnapshotTests {
         #expect(snapshot.silenceSegments.allSatisfy { $0.lane == .silence })
         #expect(snapshot.subtitleSegments.allSatisfy { $0.lane == .subtitle })
     }
+
+    @Test func multiclipSnapshotBuildsGlobalCanvasClipSelectionOverlays() {
+        let clips = [
+            makeClip(id: "clip_0_first", order: 0, startFrame: 0, endFrame: 90),
+            makeClip(id: "clip_1_second", order: 1, startFrame: 90, endFrame: 150)
+        ]
+
+        let snapshot = SubtitleGlobalCanvasSnapshot.make(
+            subtitles: [],
+            currentFrame: 0,
+            totalFrames: 150,
+            fps: 30,
+            overlappingSubtitleIDs: [],
+            nleTimelineClips: clips,
+            selectedNLEClipID: "clip_1_second",
+            zoomState: TimelineZoomState(),
+            viewportState: TimelineViewportState(),
+            viewportWidth: 900,
+            followsPlaybackCentered: false
+        )
+
+        #expect(snapshot.clipOverlays.map(\.id) == ["clip_0_first", "clip_1_second"])
+        #expect(snapshot.clipOverlays.map(\.isSelected) == [false, true])
+        #expect(snapshot.clipOverlays[0].startFraction == 0)
+        #expect(snapshot.clipOverlays[0].endFraction == 0.6)
+        #expect(snapshot.clipOverlays[1].startFraction == 0.6)
+        #expect(snapshot.clipOverlays[1].endFraction == 1)
+    }
 }
 
 private struct LaneMarker: Equatable {
     let id: UUID
     let lane: SubtitleGlobalCanvasLane
+}
+
+private func makeClip(
+    id: String,
+    order: Int,
+    startFrame: Int,
+    endFrame: Int
+) -> AISSProjectMappedClip {
+    AISSProjectMappedClip(
+        id: id,
+        order: order,
+        kind: .video,
+        sourceURL: nil,
+        displayName: "\(id).mp4",
+        timelineStartFrame: startFrame,
+        timelineEndFrame: endFrame,
+        timelineStart: FrameClockSync.time(for: startFrame, fps: 30),
+        timelineEnd: FrameClockSync.time(for: endFrame, fps: 30),
+        sourceFrameCount: max(0, endFrame - startFrame),
+        sourceDuration: FrameClockSync.time(for: max(0, endFrame - startFrame), fps: 30),
+        fps: 30,
+        sourceSize: CGSize(width: 1920, height: 1080)
+    )
 }

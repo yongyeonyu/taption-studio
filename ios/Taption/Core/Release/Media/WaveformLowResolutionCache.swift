@@ -19,7 +19,7 @@ nonisolated struct WaveformCacheLevel: Equatable, Sendable {
     }
 }
 
-nonisolated struct WaveformSpeechRange: Equatable, Sendable {
+nonisolated struct WaveformSpeechRange: Equatable, Codable, Sendable {
     let start: TimeInterval
     let end: TimeInterval
 

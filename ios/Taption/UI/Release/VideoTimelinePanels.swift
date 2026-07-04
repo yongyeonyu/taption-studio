@@ -3,7 +3,6 @@ import Combine
 import SwiftUI
 import QuartzCore
 import UIKit
-import UniformTypeIdentifiers
 
 nonisolated enum NLEClipStripTimelineLayout {
     static func contentX(
@@ -22,9 +21,14 @@ nonisolated enum NLEClipStripTimelineLayout {
 
 enum NLEClipStripVisualStyle {
     static let selectedFillHex = "#44FF88"
+    static let playheadFillHex = "#FFD84A"
 
     static var selectedFill: Color {
         Color(red: 68.0 / 255.0, green: 1.0, blue: 136.0 / 255.0)
+    }
+
+    static var playheadFill: Color {
+        Color(red: 1.0, green: 216.0 / 255.0, blue: 74.0 / 255.0)
     }
 
     static var selectedForeground: Color {
@@ -51,7 +55,6 @@ struct SubtitleSegmentsPanelView: View {
     let onStopWhisperRecognition: () -> Void
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
-    @State private var isNLEClipReorderPresented = false
 
     init(
         context: TimelinePresentationContext,
@@ -144,7 +147,6 @@ struct SubtitleSegmentsPanelView: View {
                         }
 
                         subtitleFrameTrack(metrics: metrics)
-                        nleClipStrip(viewportWidth: timelineContentWidth)
                         globalCanvas(metrics: metrics)
 
                         if showsTouchWidgetArea, !putsTouchWidgetAboveTimeline {
@@ -204,121 +206,6 @@ struct SubtitleSegmentsPanelView: View {
         }
     }
 
-    @ViewBuilder
-    private func nleClipStrip(viewportWidth: CGFloat) -> some View {
-        let totalFrames = max(context.timelineTotalFrames, 1)
-        let blocks = NLEMulticlipTimelinePlanner.clipStripBlocks(
-            for: context.nleTimelineClips,
-            totalFrames: totalFrames,
-            selectedClipID: context.selectedNLEClipID
-        )
-        if blocks.count > 1 {
-            let reorderBlocks = reorderableNLEClipBlocks(from: blocks)
-            let selectedAvailability = context.selectedNLEClipID.flatMap { clipID in
-                NLEMulticlipTimelinePlanner.adjustmentAvailability(
-                    for: clipID,
-                    in: context.nleTimelineClips,
-                    timelineFPS: context.videoState.normalizedFPS,
-                    minimumFrameCount: 1
-                )
-            }
-            ZStack(alignment: .trailing) {
-                TimelineViewportCanvas(
-                    videoState: context.videoState,
-                    totalFrames: totalFrames,
-                    zoomState: context.zoomState,
-                    viewportState: context.viewportState,
-                    followsPlaybackCentered: context.followsPlaybackCentered,
-                    circleY: NLEClipStripView.height / 2,
-                    allowsPan: false,
-                    allowsPinch: false,
-                    showsPlayheadMarker: false,
-                    showsPlayheadLine: true,
-                    playheadLineEndY: NLEClipStripView.height,
-                    playheadVisualState: context.playheadVisualState,
-                    isPlayheadSnapped: context.isPlayheadSnapped,
-                    onUserNavigationStarted: callbacks.onUserNavigationStarted,
-                    activeSubtitleText: "",
-                    diagnosticSurfaceRole: "nle_clip_strip",
-                    playTimePublisher: context.playTimePublisher
-                ) { layout, _ in
-                    NLEClipStripView(
-                        blocks: blocks,
-                        selectedAvailability: selectedAvailability,
-                        totalFrames: max(totalFrames, blocks.map(\.timelineEndFrame).max() ?? 1),
-                        layout: layout,
-                        onSelectClip: callbacks.onSelectNLEClip,
-                        onAdjustClip: callbacks.onAdjustSelectedNLEClip,
-                        onRequestClipMergeProposal: callbacks.onRequestNLEClipMergeProposal
-                    )
-                }
-                if reorderBlocks.count > 1 {
-                    nleClipReorderButton
-                }
-            }
-            .frame(width: viewportWidth, height: NLEClipStripView.height)
-            .overlay(alignment: .topTrailing) {
-                if isNLEClipReorderPresented, reorderBlocks.count > 1 {
-                    NLEClipReorderPanel(
-                        blocks: reorderBlocks,
-                        selectedClipID: context.selectedNLEClipID,
-                        availableWidth: viewportWidth,
-                        onSelectClip: callbacks.onSelectNLEClip,
-                        onReorderClipIDs: callbacks.onReorderNLEClips,
-                        onClose: {
-                            isNLEClipReorderPresented = false
-                        }
-                    )
-                    .offset(y: NLEClipStripView.height + 6)
-                    .zIndex(95)
-                }
-            }
-            .zIndex(isNLEClipReorderPresented ? 95 : 35)
-        }
-    }
-
-    private var nleClipReorderButton: some View {
-        Button {
-            isNLEClipReorderPresented.toggle()
-        } label: {
-            Image(systemName: "rectangle.grid.2x2")
-                .font(.system(size: 13, weight: .bold))
-                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                .frame(width: 28, height: 28)
-                .background(
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(editorInterfaceSettings.palette.panelBackground.opacity(0.90))
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .stroke(editorInterfaceSettings.palette.primaryText.opacity(0.28), lineWidth: 1)
-                )
-        }
-        .buttonStyle(.plain)
-        .padding(.trailing, 4)
-        .accessibilityLabel("Reorder clips")
-        .accessibilityIdentifier("button.nle_clip.reorder")
-    }
-
-    private func reorderableNLEClipBlocks(
-        from blocks: [NLEMulticlipTimelinePlanner.ClipStripBlock]
-    ) -> [NLEMulticlipTimelinePlanner.ClipStripBlock] {
-        guard let firstBlock = blocks.first,
-              let firstClip = context.nleTimelineClips.first(where: { $0.id == firstBlock.id }) else {
-            return blocks
-        }
-        let sameTrackClipIDs = Set(
-            context.nleTimelineClips
-                .filter {
-                    $0.timelineTrackID == firstClip.timelineTrackID &&
-                        $0.timelineTrackType == firstClip.timelineTrackType &&
-                        $0.timelineTrackOrder == firstClip.timelineTrackOrder
-                }
-                .map(\.id)
-        )
-        return blocks.filter { sameTrackClipIDs.contains($0.id) }
-    }
-
     private func globalCanvas(metrics: SubtitleSegmentsPanelLayoutMetrics) -> some View {
         SubtitleGlobalCanvasView(
             subtitles: context.subtitles,
@@ -329,6 +216,8 @@ struct SubtitleSegmentsPanelView: View {
             zoomState: context.zoomState.wrappedValue,
             viewportState: context.viewportState,
             followsPlaybackCentered: context.followsPlaybackCentered,
+            nleTimelineClips: context.nleTimelineClips,
+            selectedNLEClipID: context.selectedNLEClipID,
             showsPlayheadIndicator: !context.keepsTouchWidgetVisibleDuringEditing,
             prefersHighPriorityScrubGesture: !context.isTimelineTextEditingOrPreservingKeyboard,
             onUserNavigationStarted: callbacks.onUserNavigationStarted,
@@ -1234,12 +1123,18 @@ struct SubtitleSegmentsPanelView: View {
 struct NLEClipStripView: View {
     static let height: CGFloat = 34
     private static let selectedMinimumWidth: CGFloat = 148
+    private static let moveDragMinimumDistance: CGFloat = 22
+    private static let moveDragMinimumTranslation: CGFloat = 32
 
     let blocks: [NLEMulticlipTimelinePlanner.ClipStripBlock]
     let selectedAvailability: NLEMulticlipTimelinePlanner.ClipAdjustmentAvailability?
+    let moveAvailability: NLEMulticlipTimelinePlanner.ClipMoveAvailability?
     let totalFrames: Int
     let layout: TimelineViewportLayout
     let onSelectClip: (String) -> Void
+    let onMoveClip: (
+        NLEMulticlipTimelinePlanner.ClipMoveDirection
+    ) -> Bool
     let onAdjustClip: (
         NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
         NLEMulticlipTimelinePlanner.ClipAdjustmentDirection,
@@ -1258,10 +1153,10 @@ struct NLEClipStripView: View {
     var body: some View {
         ZStack(alignment: .leading) {
             Rectangle()
-                .fill(editorInterfaceSettings.palette.panelBackground.opacity(0.84))
+                .fill(Color.clear)
                 .overlay(alignment: .top) {
                     Rectangle()
-                        .fill(editorInterfaceSettings.palette.primaryText.opacity(0.16))
+                        .fill(editorInterfaceSettings.palette.primaryText.opacity(0.10))
                         .frame(height: 1)
                 }
 
@@ -1285,42 +1180,21 @@ struct NLEClipStripView: View {
             Button {
                 onSelectClip(block.id)
             } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "film")
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(block.isSelected ? NLEClipStripVisualStyle.selectedForeground : editorInterfaceSettings.palette.accentPrimaryStroke)
-                        .frame(width: 10, height: 12)
-                    Text(block.displayName)
-                        .font(.system(size: 9, weight: .semibold, design: .rounded))
-                        .foregroundStyle(block.isSelected ? NLEClipStripVisualStyle.selectedForeground : editorInterfaceSettings.palette.primaryText)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.65)
-                    Spacer(minLength: 0)
-                }
-                .padding(.horizontal, block.isSelected ? 7 : 5)
-                .frame(width: visualWidth, height: block.isSelected ? 28 : 18, alignment: .leading)
-                .background(
-                    RoundedRectangle(cornerRadius: 4, style: .continuous)
-                        .fill(
-                            block.isSelected
-                                ? NLEClipStripVisualStyle.selectedFill.opacity(0.96)
-                                : editorInterfaceSettings.palette.panelBackgroundAlt.opacity(0.74)
-                        )
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 4, style: .continuous)
-                        .stroke(
-                            block.isSelected
-                                ? NLEClipStripVisualStyle.selectedStroke
-                                : editorInterfaceSettings.palette.primaryText.opacity(0.20),
-                            lineWidth: block.isSelected ? 1.2 : 1
-                        )
-                )
-                .contentShape(Rectangle())
+                Text(block.displayName)
+                    .font(.system(size: 9, weight: .semibold, design: .rounded))
+                    .foregroundStyle(editorInterfaceSettings.palette.mutedText.opacity(block.isSelected ? 0.86 : 0.62))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.65)
+                    .padding(.horizontal, 5)
+                    .padding(.top, 3)
+                    .frame(width: visualWidth, height: Self.height, alignment: .topLeading)
+                    .background(Color.clear)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .simultaneousGesture(clipMoveDragGesture(block: block, visualWidth: visualWidth))
             .accessibilityLabel(block.displayName)
-            .accessibilityValue(block.isSelected ? "Selected clip" : "Clip")
+            .accessibilityValue(block.isSelected ? "Selected clip, drag left or right to move" : "Clip")
             .accessibilityIdentifier("button.nle_clip.\(block.id)")
             .zIndex(0)
 
@@ -1333,7 +1207,7 @@ struct NLEClipStripView: View {
                 .zIndex(2)
             }
         }
-        .frame(width: hitWidth, height: block.isSelected ? 30 : 20)
+        .frame(width: hitWidth, height: Self.height)
         .position(x: blockX, y: Self.height / 2)
     }
 
@@ -1351,18 +1225,40 @@ struct NLEClipStripView: View {
         edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
         totalFrames: Int
     ) -> some View {
-        Capsule(style: .continuous)
-            .fill(Color.white.opacity(0.42))
-            .overlay(
-                Capsule(style: .continuous)
-                    .stroke(editorInterfaceSettings.palette.accentPrimaryStroke.opacity(0.85), lineWidth: 1)
-            )
-            .frame(width: 9, height: 25)
+        let isActive = activeTrimDragEdge == edge || activeTrimLongPressEdge == edge
+        return NLEClipTrimArrowHandleView(
+            edge: edge,
+            isActive: isActive
+        )
             .contentShape(Rectangle())
             .highPriorityGesture(clipTrimMergeProposalGesture(edge: edge, totalFrames: totalFrames))
             .gesture(clipTrimDragGesture(edge: edge, totalFrames: totalFrames))
             .accessibilityLabel(edge == .leading ? "Trim clip leading edge" : "Trim clip trailing edge")
             .accessibilityIdentifier(edge == .leading ? "handle.nle_clip.leading.trim" : "handle.nle_clip.trailing.trim")
+    }
+
+    private func clipMoveDragGesture(
+        block: NLEMulticlipTimelinePlanner.ClipStripBlock,
+        visualWidth: CGFloat
+    ) -> some Gesture {
+        DragGesture(minimumDistance: Self.moveDragMinimumDistance)
+            .onEnded { value in
+                guard block.isSelected,
+                      let moveAvailability,
+                      moveAvailability.clipID == block.id else {
+                    return
+                }
+                let threshold = max(
+                    Self.moveDragMinimumTranslation,
+                    min(96, max(visualWidth, Self.selectedMinimumWidth) * 0.24)
+                )
+                guard abs(value.translation.width) >= threshold else { return }
+                if value.translation.width < 0, moveAvailability.canMovePrevious {
+                    _ = onMoveClip(.previous)
+                } else if value.translation.width > 0, moveAvailability.canMoveNext {
+                    _ = onMoveClip(.next)
+                }
+            }
     }
 
     private func clipTrimDragGesture(
@@ -1492,203 +1388,40 @@ struct NLEClipStripView: View {
     }
 }
 
-private struct NLEClipReorderPanel: View {
-    let blocks: [NLEMulticlipTimelinePlanner.ClipStripBlock]
-    let selectedClipID: String?
-    let availableWidth: CGFloat
-    let onSelectClip: (String) -> Void
-    let onReorderClipIDs: ([String]) -> Bool
-    let onClose: () -> Void
-
-    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
-    @State private var orderedBlocks: [NLEMulticlipTimelinePlanner.ClipStripBlock]
-    @State private var draggingClipID: String?
-
-    init(
-        blocks: [NLEMulticlipTimelinePlanner.ClipStripBlock],
-        selectedClipID: String?,
-        availableWidth: CGFloat,
-        onSelectClip: @escaping (String) -> Void,
-        onReorderClipIDs: @escaping ([String]) -> Bool,
-        onClose: @escaping () -> Void
-    ) {
-        self.blocks = blocks
-        self.selectedClipID = selectedClipID
-        self.availableWidth = availableWidth
-        self.onSelectClip = onSelectClip
-        self.onReorderClipIDs = onReorderClipIDs
-        self.onClose = onClose
-        _orderedBlocks = State(initialValue: blocks)
-    }
+private struct NLEClipTrimArrowHandleView: View {
+    let edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge
+    let isActive: Bool
 
     var body: some View {
-        let resolvedWidth = max(240, availableWidth - 12)
-        let columnCount = max(1, Int((resolvedWidth - 24) / 128))
-        let rowCount = max(1, Int(ceil(Double(max(orderedBlocks.count, 1)) / Double(columnCount))))
-        let preferredHeight = min(360, CGFloat(rowCount) * 76 + 58)
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Image(systemName: "rectangle.grid.2x2")
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(editorInterfaceSettings.palette.accentPrimaryStroke)
-                Text("Reorder clips")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                Spacer(minLength: 0)
-                Button(action: onClose) {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                        .frame(width: 28, height: 28)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Close reorder clips")
-                .accessibilityIdentifier("button.nle_clip.reorder.close")
-            }
-
-            ScrollView(.vertical, showsIndicators: orderedBlocks.count > columnCount * 2) {
-                LazyVGrid(
-                    columns: [GridItem(.adaptive(minimum: 118, maximum: 188), spacing: 8)],
-                    alignment: .leading,
-                    spacing: 8
-                ) {
-                    ForEach(orderedBlocks) { block in
-                        clipThumbnail(block)
-                            .onDrag {
-                                draggingClipID = block.id
-                                return NSItemProvider(object: block.id as NSString)
-                            }
-                            .onDrop(
-                                of: [UTType.plainText.identifier],
-                                delegate: NLEClipReorderDropDelegate(
-                                    targetClipID: block.id,
-                                    orderedBlocks: $orderedBlocks,
-                                    draggingClipID: $draggingClipID,
-                                    onReorderClipIDs: onReorderClipIDs
-                                )
-                            )
-                    }
-                }
-                .padding(.bottom, 2)
-            }
-            .frame(maxHeight: preferredHeight)
-        }
-        .padding(10)
-        .frame(width: resolvedWidth, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(editorInterfaceSettings.palette.panelBackground.opacity(0.98))
+        let subtitleEdge: SubtitleBoundaryEdge = edge == .leading ? .start : .end
+        let visualState = SubtitleBoundaryHandleVisualState.resolve(
+            kind: .arrow,
+            isSelected: isActive
         )
-        .overlay(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .stroke(editorInterfaceSettings.palette.primaryText.opacity(0.22), lineWidth: 1)
+        let fill = Color(
+            red: visualState.fill.red,
+            green: visualState.fill.green,
+            blue: visualState.fill.blue
         )
-        .shadow(color: Color.black.opacity(0.28), radius: 10, x: 0, y: 6)
-        .onChange(of: blocks) { _, nextBlocks in
-            guard draggingClipID == nil else { return }
-            orderedBlocks = nextBlocks
+        return ZStack {
+            Rectangle()
+                .fill(Color.clear)
+            SubtitleBoundaryArrowShape(edge: subtitleEdge)
+                .fill(fill)
+                .overlay(
+                    SubtitleBoundaryArrowShape(edge: subtitleEdge)
+                        .stroke(Color.black.opacity(0.94), lineWidth: isActive ? 1.4 : 1)
+                )
+                .frame(
+                    width: BoundaryHandleInteractionTuning.arrowVisibleWidth,
+                    height: BoundaryHandleInteractionTuning.arrowVisibleHeight
+                )
         }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("panel.nle_clip.reorder")
-    }
-
-    private func clipThumbnail(_ block: NLEMulticlipTimelinePlanner.ClipStripBlock) -> some View {
-        Button {
-            onSelectClip(block.id)
-        } label: {
-            VStack(alignment: .leading, spacing: 6) {
-                ZStack(alignment: .bottomLeading) {
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(
-                            block.id == selectedClipID
-                                ? NLEClipStripVisualStyle.selectedFill.opacity(0.88)
-                                : editorInterfaceSettings.palette.panelBackgroundAlt.opacity(0.84)
-                        )
-                    Image(systemName: "film")
-                        .font(.system(size: 24, weight: .semibold))
-                        .foregroundStyle(
-                            block.id == selectedClipID
-                                ? NLEClipStripVisualStyle.selectedForeground
-                                : editorInterfaceSettings.palette.accentPrimaryStroke.opacity(0.9)
-                        )
-                    Text(frameRangeLabel(for: block))
-                        .font(.system(size: 9, weight: .semibold, design: .rounded))
-                        .foregroundStyle(
-                            block.id == selectedClipID
-                                ? NLEClipStripVisualStyle.selectedForeground
-                                : editorInterfaceSettings.palette.secondaryText
-                        )
-                        .padding(.horizontal, 5)
-                        .padding(.vertical, 3)
-                        .background(Color.black.opacity(block.id == selectedClipID ? 0.10 : 0.28))
-                        .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
-                        .padding(5)
-                }
-                .frame(height: 48)
-
-                Text(block.displayName)
-                    .font(.system(size: 11, weight: .semibold, design: .rounded))
-                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-            }
-            .padding(7)
-            .frame(maxWidth: .infinity, minHeight: 76, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .fill(editorInterfaceSettings.palette.panelBackgroundAlt.opacity(0.76))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .stroke(
-                        block.id == selectedClipID
-                            ? NLEClipStripVisualStyle.selectedFill.opacity(0.95)
-                            : editorInterfaceSettings.palette.primaryText.opacity(0.18),
-                        lineWidth: block.id == selectedClipID ? 1.5 : 1
-                    )
-            )
-            .opacity(draggingClipID == block.id ? 0.55 : 1)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(block.displayName)
-        .accessibilityValue(block.id == selectedClipID ? "Selected clip" : "Clip")
-        .accessibilityIdentifier("thumbnail.nle_clip.\(block.id)")
-    }
-
-    private func frameRangeLabel(for block: NLEMulticlipTimelinePlanner.ClipStripBlock) -> String {
-        "\(block.timelineStartFrame)-\(block.timelineEndFrame)"
-    }
-}
-
-private struct NLEClipReorderDropDelegate: DropDelegate {
-    let targetClipID: String
-    @Binding var orderedBlocks: [NLEMulticlipTimelinePlanner.ClipStripBlock]
-    @Binding var draggingClipID: String?
-    let onReorderClipIDs: ([String]) -> Bool
-
-    func dropEntered(info: DropInfo) {
-        guard let draggingClipID,
-              draggingClipID != targetClipID,
-              let fromIndex = orderedBlocks.firstIndex(where: { $0.id == draggingClipID }),
-              let toIndex = orderedBlocks.firstIndex(where: { $0.id == targetClipID }) else {
-            return
-        }
-        withAnimation(.snappy(duration: 0.16)) {
-            orderedBlocks.move(
-                fromOffsets: IndexSet(integer: fromIndex),
-                toOffset: toIndex > fromIndex ? toIndex + 1 : toIndex
-            )
-        }
-        _ = onReorderClipIDs(orderedBlocks.map(\.id))
-    }
-
-    func dropUpdated(info: DropInfo) -> DropProposal? {
-        DropProposal(operation: .move)
-    }
-
-    func performDrop(info: DropInfo) -> Bool {
-        draggingClipID = nil
-        return true
+        .frame(
+            width: BoundaryHandleInteractionTuning.touchTargetSize,
+            height: BoundaryHandleInteractionTuning.touchTargetSize
+        )
+        .accessibilityHidden(true)
     }
 }
 

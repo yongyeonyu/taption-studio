@@ -195,7 +195,23 @@ extension EditorCanvasView {
                     },
                     activeSubtitleText: activeSubtitleText,
                     playTimePublisher: playTimePublisher,
-                    verticalScale: 1
+                    verticalScale: 1,
+                    sliceEditTarget: timelineSliceEditTarget,
+                    onClipSliceEditTargetActivated: {
+                        activateClipSliceEditTarget(source: "nle_clip_strip")
+                    },
+                    onClipSliceEditTargetFocusedAtFrame: { frame in
+                        focusClipSliceEditTarget(
+                            playheadFrame: frame,
+                            source: "waveform_panel"
+                        )
+                    },
+                    nleTimelineClips: context.nleTimelineClips,
+                    selectedNLEClipID: context.selectedNLEClipID,
+                    onSelectNLEClip: callbacks.onSelectNLEClip,
+                    onMoveSelectedNLEClip: callbacks.onMoveSelectedNLEClip,
+                    onAdjustSelectedNLEClip: callbacks.onAdjustSelectedNLEClip,
+                    onRequestNLEClipMergeProposal: callbacks.onRequestNLEClipMergeProposal
                 )
                 .frame(height: waveformHeight)
 

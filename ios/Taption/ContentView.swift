@@ -529,9 +529,6 @@ struct ContentView: View {
             onSelectNLEClip: { clipID in
                 _ = model.focusNLEClip(clipID)
             },
-            onReorderNLEClips: { orderedClipIDs in
-                model.reorderNLEClips(orderedClipIDs: orderedClipIDs)
-            },
             onSplitNLEClip: { clipID, splitFrame in
                 model.splitNLEClip(clipID, atFrame: splitFrame)
             },
@@ -541,6 +538,9 @@ struct ContentView: View {
                     direction: direction,
                     frameDelta: frameDelta
                 )
+            },
+            onMoveSelectedNLEClip: { direction in
+                model.moveSelectedNLEClip(direction)
             },
             onSelectedNLEClipMergeProposal: { edge, requestedFrameDelta in
                 model.selectedNLEClipMergeProposal(

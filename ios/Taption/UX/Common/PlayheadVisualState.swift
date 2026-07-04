@@ -51,6 +51,13 @@ nonisolated enum PlayheadVisualState: Sendable {
     }
 
     static func subtitleTrackSliceKnobCenterY(
+        segmentTopY: CGFloat,
+        segmentBlockHeight: CGFloat
+    ) -> CGFloat {
+        segmentTopY + max(0, segmentBlockHeight) / 2
+    }
+
+    static func subtitleTrackSliceKnobCenterY(
         gripRestingCenterY: CGFloat,
         segmentKnobCenterY: CGFloat,
         dragOffsetY: CGFloat
@@ -102,6 +109,11 @@ nonisolated enum PlayheadVisualState: Sendable {
             return "fluorescent_purple"
         }
     }
+}
+
+nonisolated enum TimelineSliceEditTarget: String, Equatable, Sendable {
+    case clip
+    case subtitle
 }
 
 enum TimelineWaveformPlayheadMetrics {
@@ -304,7 +316,8 @@ struct TimelineSubtitleTrackGeometry: Equatable, Sendable {
         )
         let segmentTopY = subtitleSegmentsFrame.minY + metrics.trackHeight / 2 - segmentBlockHeight / 2
         let segmentKnobCenterY = PlayheadVisualState.subtitleTrackSliceKnobCenterY(
-            segmentTopY: segmentTopY
+            segmentTopY: segmentTopY,
+            segmentBlockHeight: segmentBlockHeight
         )
         return TimelineSubtitleTrackGeometry(
             segmentBlockHeight: segmentBlockHeight,
@@ -375,18 +388,19 @@ struct PlayheadInteractiveSliceLayout: Equatable, Sendable {
         waveformWidgetFrame: CGRect,
         subtitleSegmentsWidgetFrame: CGRect,
         editorInterfaceSettings: EditorInterfaceSettings,
-        waveformVerticalScale: CGFloat = 1
+        waveformVerticalScale: CGFloat = 1,
+        editTarget: TimelineSliceEditTarget = .clip
     ) -> PlayheadInteractiveSliceLayout {
         let trackGeometry = TimelineSubtitleTrackGeometry.resolve(
             subtitleSegmentsFrame: subtitleSegmentsWidgetFrame,
             editorInterfaceSettings: editorInterfaceSettings
         )
-        let ovalHandleCenterY = waveformWidgetFrame.minY + TimelineWaveformPlayheadMetrics.waveformHandleCenterY(
+        let waveformOvalHandleCenterY = waveformWidgetFrame.minY + TimelineWaveformPlayheadMetrics.waveformHandleCenterY(
             canvasHeight: waveformWidgetFrame.height,
             lineEndY: nil,
             verticalScale: waveformVerticalScale
         )
-        let ovalHandleHeight = max(
+        let waveformOvalHandleHeight = max(
             CGFloat(PlayheadVisualState.subtitleTrackHandleTouchTargetSize),
             TimelineWaveformPlayheadMetrics.waveformAreaHeight(
                 canvasHeight: waveformWidgetFrame.height,
@@ -394,11 +408,28 @@ struct PlayheadInteractiveSliceLayout: Equatable, Sendable {
                 verticalScale: waveformVerticalScale
             )
         )
-        let gripRestingCenterY = waveformWidgetFrame.minY + TimelineWaveformPlayheadMetrics.resolvedSliceGripCenterY(
+        let waveformGripRestingCenterY = waveformWidgetFrame.minY + TimelineWaveformPlayheadMetrics.resolvedSliceGripCenterY(
             waveformWidgetHeight: waveformWidgetFrame.height,
             lineEndY: nil,
             verticalScale: waveformVerticalScale
         )
+        let subtitleGripRestingCenterY = trackGeometry.segmentKnobCenterY
+        let ovalHandleCenterY: CGFloat
+        let ovalHandleHeight: CGFloat
+        let gripRestingCenterY: CGFloat
+        switch editTarget {
+        case .clip:
+            ovalHandleCenterY = waveformOvalHandleCenterY
+            ovalHandleHeight = waveformOvalHandleHeight
+            gripRestingCenterY = waveformGripRestingCenterY
+        case .subtitle:
+            ovalHandleCenterY = subtitleGripRestingCenterY
+            ovalHandleHeight = max(
+                CGFloat(PlayheadVisualState.subtitleTrackHandleTouchTargetSize),
+                trackGeometry.segmentBlockHeight
+            )
+            gripRestingCenterY = subtitleGripRestingCenterY
+        }
         return PlayheadInteractiveSliceLayout(
             ovalHandleCenterY: ovalHandleCenterY,
             ovalHandleTouchHeight: ovalHandleHeight,

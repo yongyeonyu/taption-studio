@@ -811,6 +811,7 @@ struct TimelineViewportCanvas<Content: View>: View {
     let playheadVisualState: PlayheadVisualState
     let isPlayheadSnapped: Bool
     let scrubGesturePriority: TimelineViewportScrubPriority
+    let scrubTouchExclusionRects: (TimelineViewportLayout, CGSize) -> [CGRect]
     let selectionFocusFrame: Int?
     let selectionFocusToken: String?
     let selectionFollowBehavior: TimelineSelectionFollowBehavior
@@ -847,6 +848,7 @@ struct TimelineViewportCanvas<Content: View>: View {
         playheadVisualState: PlayheadVisualState = .normal,
         isPlayheadSnapped: Bool = false,
         scrubGesturePriority: TimelineViewportScrubPriority = .simultaneous,
+        scrubTouchExclusionRects: @escaping (TimelineViewportLayout, CGSize) -> [CGRect] = { _, _ in [] },
         selectionFocusFrame: Int? = nil,
         selectionFocusToken: String? = nil,
         selectionFollowBehavior: TimelineSelectionFollowBehavior = .center,
@@ -875,6 +877,7 @@ struct TimelineViewportCanvas<Content: View>: View {
         self.playheadVisualState = playheadVisualState
         self.isPlayheadSnapped = isPlayheadSnapped
         self.scrubGesturePriority = scrubGesturePriority
+        self.scrubTouchExclusionRects = scrubTouchExclusionRects
         self.selectionFocusFrame = selectionFocusFrame
         self.selectionFocusToken = selectionFocusToken
         self.selectionFollowBehavior = selectionFollowBehavior
@@ -966,7 +969,8 @@ struct TimelineViewportCanvas<Content: View>: View {
                     onScrubSelectionChanged: { isPlayheadScrubbing = $0 },
                     onPlayheadLongPress: onPlayheadLongPress,
                     scrubSurface: scrubSurface,
-                    playheadScreenX: layout.playheadScreenX
+                    playheadScreenX: layout.playheadScreenX,
+                    touchExclusionRects: scrubTouchExclusionRects(layout, proxy.size)
                 )
             )
             .onChange(of: isPlayheadScrubbing) { _, isActive in
@@ -1226,6 +1230,7 @@ private struct TimelineViewportScrubModifier: ViewModifier {
     let onPlayheadLongPress: (() -> Void)?
     let scrubSurface: NLEDragSkimmingSurface
     let playheadScreenX: CGFloat
+    let touchExclusionRects: [CGRect]
 
     func body(content: Content) -> some View {
         if onScrubFrame != nil || onScrubFrameWithLayout != nil {
@@ -1248,7 +1253,8 @@ private struct TimelineViewportScrubModifier: ViewModifier {
                         onScrubFrameWithLayout: onScrubFrameWithLayout,
                         onScrubSelectionChanged: onScrubSelectionChanged,
                         onPlayheadLongPress: onPlayheadLongPress,
-                        scrubSurface: scrubSurface
+                        scrubSurface: scrubSurface,
+                        touchExclusionRects: touchExclusionRects
                     )
                 }
             }
@@ -1298,6 +1304,7 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
     let onScrubSelectionChanged: (Bool) -> Void
     let onPlayheadLongPress: (() -> Void)?
     let scrubSurface: NLEDragSkimmingSurface
+    let touchExclusionRects: [CGRect]
 
     func makeCoordinator() -> Coordinator {
         Coordinator()
@@ -1324,6 +1331,7 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
         context.coordinator.onScrubSelectionChanged = onScrubSelectionChanged
         context.coordinator.onPlayheadLongPress = onPlayheadLongPress
         context.coordinator.scrubSurface = scrubSurface
+        uiView.touchExclusionRects = touchExclusionRects
         let isEnabled = onScrubFrame != nil || onScrubFrameWithLayout != nil
         uiView.isUserInteractionEnabled = isEnabled
         uiView.backgroundColor = .clear
@@ -1550,6 +1558,7 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
         }
 
         var onTouchPhaseChanged: ((TouchPhase, CGPoint) -> Void)?
+        var touchExclusionRects: [CGRect] = []
 
         override init(frame: CGRect) {
             super.init(frame: frame)
@@ -1560,6 +1569,11 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
         @available(*, unavailable)
         required init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
+        }
+
+        override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+            guard super.point(inside: point, with: event) else { return false }
+            return !touchExclusionRects.contains { $0.contains(point) }
         }
 
         override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {

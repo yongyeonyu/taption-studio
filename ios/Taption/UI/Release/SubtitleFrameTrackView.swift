@@ -376,6 +376,8 @@ struct SubtitleFrameTrackView: View {
 
         let segmentBlockHeight = EditorTextScaleMetrics.timelineSegmentBlockHeight(for: editorInterfaceSettings)
         let segmentTopY = (trackHeight / 2) - (segmentBlockHeight / 2)
+        let focusesSubtitleSliceTarget = context.sliceEditTarget == .subtitle
+        let subtitleSliceHandleCenterY = segmentTopY + segmentBlockHeight / 2
 
         TimelineViewportCanvas(
             videoState: context.videoState,
@@ -383,10 +385,12 @@ struct SubtitleFrameTrackView: View {
             zoomState: context.zoomState,
             viewportState: context.viewportState,
             followsPlaybackCentered: context.followsPlaybackCentered,
-            circleY: CGFloat(PlayheadVisualState.subtitleTrackRestingY),
+            circleY: focusesSubtitleSliceTarget
+                ? subtitleSliceHandleCenterY
+                : CGFloat(PlayheadVisualState.subtitleTrackRestingY),
             allowsPan: false,
             allowsPinch: false,
-            showsPlayheadMarker: false,
+            showsPlayheadMarker: focusesSubtitleSliceTarget,
             showsPlayheadLine: context.showsPlayheadLine,
             playheadLineEndY: segmentTopY,
             playheadVisualState: context.playheadVisualState,

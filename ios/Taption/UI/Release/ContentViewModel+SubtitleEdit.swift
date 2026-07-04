@@ -77,7 +77,11 @@ extension ContentViewModel {
 
     @discardableResult
     func undoSubtitleEdit() -> Bool {
-        guard let previousSubtitles = subtitleEditHistory.undo(current: subtitles) else {
+        let currentNLE = currentNLETimelineEditSnapshot()
+        guard let restore = subtitleEditHistory.undo(
+            current: subtitles,
+            currentNLE: currentNLE
+        ) else {
             canUndoSubtitleEdit = false
             canRedoSubtitleEdit = subtitleEditHistory.canRedo
             subtitleEditHistoryFocusTarget = nil
@@ -86,15 +90,23 @@ extension ContentViewModel {
             return false
         }
 
-        let focusTarget = SubtitleEditHistoryFocusResolver.resolve(
-            before: subtitles,
-            after: previousSubtitles,
-            fps: videoState.normalizedFPS,
-            totalFrames: editableTimelineTotalFrames,
-            preferredSelectedSubtitleID: selectedSubtitleID
-        )
+        let previousSubtitles = restore.subtitles
+        let focusTarget = subtitles == previousSubtitles
+            ? nil
+            : SubtitleEditHistoryFocusResolver.resolve(
+                before: subtitles,
+                after: previousSubtitles,
+                fps: videoState.normalizedFPS,
+                totalFrames: editableTimelineTotalFrames,
+                preferredSelectedSubtitleID: selectedSubtitleID
+            )
         subtitles = previousSubtitles
-        selectedSubtitleID = focusTarget?.selectedSubtitleID
+        if let focusTarget {
+            selectedSubtitleID = focusTarget.selectedSubtitleID
+        }
+        if let nleSnapshot = restore.nleSnapshot {
+            restoreNLETimelineEditSnapshot(nleSnapshot, reason: "history_undo")
+        }
         canUndoSubtitleEdit = subtitleEditHistory.canUndo
         canRedoSubtitleEdit = subtitleEditHistory.canRedo
         subtitleEditHistoryFocusTarget = focusTarget
@@ -105,6 +117,8 @@ extension ContentViewModel {
             "subtitle_edit_undone",
             fields: [
                 "segment_count": .int(subtitles.count),
+                "nle_clip_count": .int(nleTimelineClips.count),
+                "restored_nle_snapshot": .bool(restore.nleSnapshot != nil),
                 "remaining_undo_count": .int(subtitleEditHistory.undoSnapshots.count),
                 "remaining_redo_count": .int(subtitleEditHistory.redoSnapshots.count),
                 "status": .string("ok")
@@ -115,7 +129,11 @@ extension ContentViewModel {
 
     @discardableResult
     func redoSubtitleEdit() -> Bool {
-        guard let nextSubtitles = subtitleEditHistory.redo(current: subtitles) else {
+        let currentNLE = currentNLETimelineEditSnapshot()
+        guard let restore = subtitleEditHistory.redo(
+            current: subtitles,
+            currentNLE: currentNLE
+        ) else {
             canUndoSubtitleEdit = subtitleEditHistory.canUndo
             canRedoSubtitleEdit = false
             subtitleEditHistoryFocusTarget = nil
@@ -124,15 +142,23 @@ extension ContentViewModel {
             return false
         }
 
-        let focusTarget = SubtitleEditHistoryFocusResolver.resolve(
-            before: subtitles,
-            after: nextSubtitles,
-            fps: videoState.normalizedFPS,
-            totalFrames: editableTimelineTotalFrames,
-            preferredSelectedSubtitleID: selectedSubtitleID
-        )
+        let nextSubtitles = restore.subtitles
+        let focusTarget = subtitles == nextSubtitles
+            ? nil
+            : SubtitleEditHistoryFocusResolver.resolve(
+                before: subtitles,
+                after: nextSubtitles,
+                fps: videoState.normalizedFPS,
+                totalFrames: editableTimelineTotalFrames,
+                preferredSelectedSubtitleID: selectedSubtitleID
+            )
         subtitles = nextSubtitles
-        selectedSubtitleID = focusTarget?.selectedSubtitleID
+        if let focusTarget {
+            selectedSubtitleID = focusTarget.selectedSubtitleID
+        }
+        if let nleSnapshot = restore.nleSnapshot {
+            restoreNLETimelineEditSnapshot(nleSnapshot, reason: "history_redo")
+        }
         canUndoSubtitleEdit = subtitleEditHistory.canUndo
         canRedoSubtitleEdit = subtitleEditHistory.canRedo
         subtitleEditHistoryFocusTarget = focusTarget
@@ -143,6 +169,8 @@ extension ContentViewModel {
             "subtitle_edit_redone",
             fields: [
                 "segment_count": .int(subtitles.count),
+                "nle_clip_count": .int(nleTimelineClips.count),
+                "restored_nle_snapshot": .bool(restore.nleSnapshot != nil),
                 "remaining_undo_count": .int(subtitleEditHistory.undoSnapshots.count),
                 "remaining_redo_count": .int(subtitleEditHistory.redoSnapshots.count),
                 "status": .string("ok")
@@ -158,6 +186,18 @@ extension ContentViewModel {
         canRedoSubtitleEdit = subtitleEditHistory.canRedo
         subtitleEditHistoryFocusTarget = nil
         refreshSubtitleUnsavedChanges()
+    }
+
+    func registerNLETimelineEdit(before: NLETimelineEditSnapshot) {
+        subtitleEditHistory.registerChange(
+            before: subtitles,
+            after: subtitles,
+            beforeNLE: before,
+            afterNLE: currentNLETimelineEditSnapshot()
+        )
+        canUndoSubtitleEdit = subtitleEditHistory.canUndo
+        canRedoSubtitleEdit = subtitleEditHistory.canRedo
+        subtitleEditHistoryFocusTarget = nil
     }
 
     func resetSubtitleSaveBaseline() {

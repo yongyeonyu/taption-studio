@@ -17,6 +17,15 @@ struct SubtitleGlobalCanvasSegment: Identifiable, Equatable, Sendable {
     let endFraction: Double
 }
 
+struct SubtitleGlobalCanvasClipOverlay: Identifiable, Equatable, Sendable {
+    let id: String
+    let startFrame: Int
+    let endFrame: Int
+    let startFraction: Double
+    let endFraction: Double
+    let isSelected: Bool
+}
+
 struct SubtitleGlobalCanvasSnapshot: Equatable, Sendable {
     let totalFrames: Int
     let playheadFrame: Int
@@ -27,6 +36,7 @@ struct SubtitleGlobalCanvasSnapshot: Equatable, Sendable {
     let subtitleSegments: [SubtitleGlobalCanvasSegment]
     let overlapCount: Int
     let segments: [SubtitleGlobalCanvasSegment]
+    let clipOverlays: [SubtitleGlobalCanvasClipOverlay]
 
     static func previewFrame(
         navigationFocusFrame: Int?,
@@ -46,6 +56,8 @@ struct SubtitleGlobalCanvasSnapshot: Equatable, Sendable {
         totalFrames requestedTotalFrames: Int,
         fps: Double,
         overlappingSubtitleIDs: Set<UUID>,
+        nleTimelineClips: [AISSProjectMappedClip] = [],
+        selectedNLEClipID: String? = nil,
         zoomState: TimelineZoomState,
         viewportState: TimelineViewportState,
         viewportWidth: CGFloat,
@@ -53,7 +65,8 @@ struct SubtitleGlobalCanvasSnapshot: Equatable, Sendable {
     ) -> SubtitleGlobalCanvasSnapshot {
         let normalizedFPS = FrameClockSync.normalizeFPS(fps)
         let inferredTotalFrames = FrameClockSync.maxUpperFrame(for: subtitles, fps: normalizedFPS)
-        let totalFrames = max(1, requestedTotalFrames, inferredTotalFrames)
+        let inferredClipTotalFrames = nleTimelineClips.map(\.timelineEndFrame).max() ?? 0
+        let totalFrames = max(1, requestedTotalFrames, inferredTotalFrames, inferredClipTotalFrames)
         let playheadFrame = FrameClockSync.clampedFrame(currentFrame, totalFrames: totalFrames)
         let viewportFractions = visibleViewportFractions(
             currentFrame: playheadFrame,
@@ -69,6 +82,11 @@ struct SubtitleGlobalCanvasSnapshot: Equatable, Sendable {
             totalFrames: totalFrames,
             overlappingSubtitleIDs: overlappingSubtitleIDs
         )
+        let clipOverlays = clipOverlays(
+            from: nleTimelineClips,
+            selectedClipID: selectedNLEClipID,
+            totalFrames: totalFrames
+        )
         return SubtitleGlobalCanvasSnapshot(
             totalFrames: totalFrames,
             playheadFrame: playheadFrame,
@@ -78,7 +96,8 @@ struct SubtitleGlobalCanvasSnapshot: Equatable, Sendable {
             silenceSegments: built.silenceSegments,
             subtitleSegments: built.subtitleSegments,
             overlapCount: built.overlapCount,
-            segments: built.allSegments
+            segments: built.allSegments,
+            clipOverlays: clipOverlays
         )
     }
 
@@ -214,6 +233,29 @@ struct SubtitleGlobalCanvasSnapshot: Equatable, Sendable {
                 }
                 return $0.start < $1.start
             }
+    }
+
+    private static func clipOverlays(
+        from clips: [AISSProjectMappedClip],
+        selectedClipID: String?,
+        totalFrames: Int
+    ) -> [SubtitleGlobalCanvasClipOverlay] {
+        let blocks = NLEMulticlipTimelinePlanner.clipStripBlocks(
+            for: clips,
+            totalFrames: totalFrames,
+            selectedClipID: selectedClipID
+        )
+        guard blocks.count > 1 else { return [] }
+        return blocks.map { block in
+            SubtitleGlobalCanvasClipOverlay(
+                id: block.id,
+                startFrame: block.timelineStartFrame,
+                endFrame: block.timelineEndFrame,
+                startFraction: fraction(for: block.timelineStartFrame, totalFrames: totalFrames),
+                endFraction: fraction(for: block.timelineEndFrame, totalFrames: totalFrames),
+                isSelected: block.isSelected
+            )
+        }
     }
 
     private static func fraction(for frame: Int, totalFrames: Int) -> Double {

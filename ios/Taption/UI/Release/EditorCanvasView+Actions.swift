@@ -488,12 +488,76 @@ extension EditorCanvasView {
         isPlayheadMovementVisualActive = false
     }
 
+    func activateClipSliceEditTarget(source: String) {
+        setTimelineSliceEditTarget(.clip, source: source, playheadFrame: nil)
+    }
+
+    func focusClipSliceEditTarget(playheadFrame: Int? = nil, source: String) {
+        let resolvedFrame = playheadFrame ?? FrameClockSync.clampedFrame(
+            videoState.currentFrame,
+            totalFrames: timelineTotalFrames
+        )
+        setTimelineSliceEditTarget(.clip, source: source, playheadFrame: resolvedFrame)
+        selectPlayheadSyncedNLEClipIfNeeded(playheadFrame: resolvedFrame, source: source)
+    }
+
+    func focusSubtitleSliceEditTarget(source: String) {
+        setTimelineSliceEditTarget(.subtitle, source: source, playheadFrame: nil)
+    }
+
+    private func setTimelineSliceEditTarget(
+        _ target: TimelineSliceEditTarget,
+        source: String,
+        playheadFrame: Int?
+    ) {
+        guard timelineSliceEditTarget != target else { return }
+        timelineSliceEditTarget = target
+        var fields: [String: AutomationLogValue] = [
+            "slice_edit_target": .string(target.rawValue),
+            "source": .string(source)
+        ]
+        if let playheadFrame {
+            fields["playhead_frame"] = .int(playheadFrame)
+        }
+        logEditorInteractionTrace(
+            action: "timeline_slice_edit_target",
+            phase: "changed",
+            source: source,
+            fields: fields,
+            flush: false
+        )
+    }
+
+    private func selectPlayheadSyncedNLEClipIfNeeded(playheadFrame: Int, source: String) {
+        guard nleTimelineClips.count > 1,
+              let syncedClipID = NLEMulticlipTimelinePlanner.syncedClipID(
+                at: playheadFrame,
+                in: nleTimelineClips
+              ),
+              syncedClipID != selectedNLEClipID else {
+            return
+        }
+        onSelectNLEClip(syncedClipID)
+        logEditorInteractionTrace(
+            action: "nle_clip_focus",
+            phase: "selected",
+            source: source,
+            fields: [
+                "clip_id": .string(syncedClipID),
+                "playhead_frame": .int(playheadFrame),
+                "focus_reason": .string("slice_edit_target_clip")
+            ],
+            flush: false
+        )
+    }
+
     func requestTrackpadTwoFingerSlice() {
         guard isVideoLoaded, timelineTotalFrames > 0 else { return }
         var fields: [String: AutomationLogValue] = [
             "playhead_frame": .int(FrameClockSync.clampedFrame(videoState.currentFrame, totalFrames: timelineTotalFrames)),
             "slice_visual_offset_y": .double(Double(trackpadSliceVisualOffsetY)),
-            "touch_window_kind": .string("two_finger_slice")
+            "touch_window_kind": .string("two_finger_slice"),
+            "slice_edit_target": .string(timelineSliceEditTarget.rawValue)
         ]
         if Self.isTrackpadTwoFingerSliceReplayContextActive {
             fields["touch_replay_source"] = .string("xcui_internal_two_finger_slice_replay")
@@ -505,17 +569,19 @@ extension EditorCanvasView {
             fields: fields,
             flush: true
         )
+        let playheadFrame = FrameClockSync.clampedFrame(videoState.currentFrame, totalFrames: timelineTotalFrames)
         if trackpadSliceVisualOffsetY <= -34 {
-            let playheadFrame = FrameClockSync.clampedFrame(videoState.currentFrame, totalFrames: timelineTotalFrames)
-            if let targets = resolvePlayheadSliceTargets(
-                timelineSubtitles: timelineSubtitles,
-                playheadFrame: playheadFrame,
-                fps: videoState.normalizedFPS
-            ) {
-                if let slice = targets.slice {
-                    requestSubtitleDelete(segmentID: slice.segmentID)
-                } else if let silence = targets.silence {
-                    requestSubtitleDelete(segmentID: silence.silenceSegment.id)
+            if timelineSliceEditTarget == .subtitle {
+                if let targets = resolvePlayheadSliceTargets(
+                    timelineSubtitles: timelineSubtitles,
+                    playheadFrame: playheadFrame,
+                    fps: videoState.normalizedFPS
+                ) {
+                    if let slice = targets.slice {
+                        requestSubtitleDelete(segmentID: slice.segmentID)
+                    } else if let silence = targets.silence {
+                        requestSubtitleDelete(segmentID: silence.silenceSegment.id)
+                    }
                 }
             }
             trackpadSliceVisualOffsetY = 0
@@ -524,12 +590,16 @@ extension EditorCanvasView {
             return
         }
 
-        let playheadFrame = FrameClockSync.clampedFrame(videoState.currentFrame, totalFrames: timelineTotalFrames)
-        if requestSelectedNLEClipSplitIfAvailable(playheadFrame: playheadFrame) {
-            trackpadSliceVisualOffsetY = 0
-            isPlayheadSliceDragActive = false
-            isPlayheadMovementVisualActive = false
+        switch timelineSliceEditTarget {
+        case .clip:
+            if requestSelectedNLEClipSplitIfAvailable(playheadFrame: playheadFrame) {
+                trackpadSliceVisualOffsetY = 0
+                isPlayheadSliceDragActive = false
+                isPlayheadMovementVisualActive = false
+            }
             return
+        case .subtitle:
+            break
         }
         guard let targets = resolvePlayheadSliceTargets(
             timelineSubtitles: timelineSubtitles,
@@ -550,17 +620,50 @@ extension EditorCanvasView {
     }
 
     private func requestSelectedNLEClipSplitIfAvailable(playheadFrame: Int) -> Bool {
-        guard nleTimelineClips.count > 1,
-              let selectedNLEClipID,
-              NLEMulticlipTimelinePlanner.splittingClip(
-                targetClipID: selectedNLEClipID,
-                at: playheadFrame,
-                in: nleTimelineClips,
-                timelineFPS: videoState.normalizedFPS
-              ) != nil else {
+        guard nleTimelineClips.count > 1 else {
             return false
         }
+        let selectedSplitClipID = selectedNLEClipID.flatMap { clipID in
+            splittableNLEClipID(clipID, playheadFrame: playheadFrame)
+        }
+        let syncedSplitClipID = NLEMulticlipTimelinePlanner.syncedClipID(
+            at: playheadFrame,
+            in: nleTimelineClips
+        ).flatMap { clipID in
+            splittableNLEClipID(clipID, playheadFrame: playheadFrame)
+        }
+        guard let splitClipID = selectedSplitClipID ?? syncedSplitClipID else {
+            return false
+        }
+        if splitClipID != selectedNLEClipID {
+            onSelectNLEClip(splitClipID)
+        }
 
+        return requestNLEClipSplitFromPlayhead(
+            clipID: splitClipID,
+            playheadFrame: playheadFrame,
+            source: "timeline_trackpad"
+        )
+    }
+
+    private func splittableNLEClipID(_ clipID: String, playheadFrame: Int) -> String? {
+        guard NLEMulticlipTimelinePlanner.splittingClip(
+            targetClipID: clipID,
+            at: playheadFrame,
+            in: nleTimelineClips,
+            timelineFPS: videoState.normalizedFPS
+        ) != nil else {
+            return nil
+        }
+        return clipID
+    }
+
+    @discardableResult
+    func requestNLEClipSplitFromPlayhead(
+        clipID: String,
+        playheadFrame: Int,
+        source: String
+    ) -> Bool {
         onPausePlaybackForTimelineInteraction()
         handleTimelineUserNavigationStarted()
         pendingSubtitleSplitDraft = nil
@@ -568,15 +671,19 @@ extension EditorCanvasView {
         pendingSubtitleMergeProposal = nil
         pendingSubtitleSelectionAction = nil
         activeSubtitleSelectionMove = nil
-        let didSplit = onSplitNLEClip(selectedNLEClipID, playheadFrame)
+        if clipID != selectedNLEClipID {
+            onSelectNLEClip(clipID)
+        }
+        let didSplit = onSplitNLEClip(clipID, playheadFrame)
         if didSplit {
             logEditorInteractionTrace(
                 action: "nle_clip_split",
                 phase: "requested",
-                source: "timeline_trackpad",
+                source: source,
                 fields: [
-                    "clip_id": .string(selectedNLEClipID),
-                    "split_frame": .int(playheadFrame)
+                    "clip_id": .string(clipID),
+                    "split_frame": .int(playheadFrame),
+                    "slice_edit_target": .string(TimelineSliceEditTarget.clip.rawValue)
                 ],
                 flush: true
             )
@@ -590,6 +697,7 @@ extension EditorCanvasView {
 
     func requestSubtitleSplit(segmentID: UUID, splitFrame: Int) {
         guard let segment = timelineSubtitles.first(where: { $0.id == segmentID && !$0.isGap }) else { return }
+        focusSubtitleSliceEditTarget(source: "subtitle_split")
         logEditorInteractionTrace(
             action: "subtitle_split",
             phase: "requested",

@@ -753,8 +753,10 @@ struct PlayheadInteractiveSliceOverlay: View {
     let externalSliceDragOffsetY: CGFloat
     let playheadScrubLayout: TimelineViewportLayout
     let timelineTotalFrames: Int
+    let editTarget: TimelineSliceEditTarget
     let target: PlayheadSliceTarget?
     let silenceTarget: PlayheadSilenceTarget?
+    let clipTarget: PlayheadClipSliceTarget?
     let onBeginSliceDrag: () -> Void
     let onSliceDragActivityChanged: (Bool) -> Void
     let onBeginPlayheadScrub: () -> Void
@@ -762,6 +764,7 @@ struct PlayheadInteractiveSliceOverlay: View {
     let onScrubPlayheadFrame: (Int, Bool) -> Void
     let onCommitSlice: (PlayheadSliceTarget) -> Void
     let onCommitSilenceAdd: (PlayheadSilenceTarget) -> Void
+    let onCommitClipSlice: (PlayheadClipSliceTarget) -> Void
     let onCommitDelete: (UUID) -> Void
     let onSliceDragOffsetChanged: (CGFloat) -> Void
 
@@ -829,6 +832,23 @@ struct PlayheadInteractiveSliceOverlay: View {
                 .zIndex(2)
                 .opacity(redKnobOpacity)
 
+            if editTarget == .subtitle {
+                Capsule(style: .continuous)
+                    .fill(accent.opacity(0.34))
+                    .overlay(
+                        Capsule(style: .continuous)
+                            .stroke(Color.white.opacity(0.76), lineWidth: 1)
+                    )
+                    .shadow(color: accent.opacity(0.28), radius: 3, y: 1)
+                    .frame(
+                        width: CGFloat(PlayheadVisualState.playheadHandleWidth),
+                        height: subtitleOvalHandleVisibleHeight
+                    )
+                    .position(x: xPosition, y: ovalHandleCenterY)
+                    .allowsHitTesting(false)
+                    .zIndex(1.5)
+            }
+
             Rectangle()
                 .fill(Color.white.opacity(0.001))
                 .frame(
@@ -883,8 +903,23 @@ struct PlayheadInteractiveSliceOverlay: View {
         return 0.3
     }
 
+    private var subtitleOvalHandleVisibleHeight: CGFloat {
+        min(
+            ovalHandleTouchHeight,
+            max(
+                CGFloat(PlayheadVisualState.subtitleTrackMarkerDiameter) * 1.7,
+                segmentBlockHeight * 0.82
+            )
+        )
+    }
+
     private var isCommitAvailable: Bool {
-        target != nil || silenceTarget != nil
+        switch editTarget {
+        case .clip:
+            return clipTarget != nil
+        case .subtitle:
+            return target != nil || silenceTarget != nil
+        }
     }
 
     private var revealsSliceKnob: Bool {
@@ -951,7 +986,8 @@ struct PlayheadInteractiveSliceOverlay: View {
                         }
                     }
 
-                    if value.translation.height <= -34,
+                    if editTarget == .subtitle,
+                       value.translation.height <= -34,
                        abs(value.translation.height) > abs(value.translation.width) * 1.2 {
                         if let targetSegmentID = target?.segmentID {
                             onCommitDelete(targetSegmentID)
@@ -970,7 +1006,9 @@ struct PlayheadInteractiveSliceOverlay: View {
                           ) else {
                         return
                     }
-                    if let target {
+                    if let clipTarget {
+                        onCommitClipSlice(clipTarget)
+                    } else if let target {
                         onCommitSlice(target)
                     } else if let silenceTarget {
                         onCommitSilenceAdd(silenceTarget)
