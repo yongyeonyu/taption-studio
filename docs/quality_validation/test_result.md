@@ -91,6 +91,14 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     `xcui_edit_l_handle_drag_topmost_ok_count=6`,
     `xcui_edit_l_handle_drag_touch_target_size_ok_count=6`, and
     `xcui_edit_l_handle_ready_size_ok_count=1`.
+  - Fresh rerun
+    `ios/Reports/BetaDeviceTest/20260704T-faceid-off-touch-keyboard-lhandle-rerun/`
+    confirms the connected iPad is not passcode-blocked
+    (`passcodeRequired=false`, `unlockedSinceBoot=true`) and build-for-testing
+    succeeds, but the UI test runner fails before body entry with
+    `Timed out while enabling automation mode`. This is current host Automation
+    Mode on-demand blocker evidence only and does not invalidate the earlier
+    body-entered physical L-handle proof.
   - The previous
     `ios/Reports/BetaDeviceTest/touch-latency-preflight-recheck-20260703T0250Z-build113/`
     preflight blocker remains useful historical evidence only. The open touch
@@ -170,8 +178,10 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     evidence. The current repo manifest audit remains `status=blocked`,
     `accepted=false`, `safely_blocked=true`, and still includes
     `vad_raw_windows:proof_log_missing`; the diagnostic summary shows the raw
-    run reached window `25`, generated-through `67.9725s`, progress `0.226575`,
-    `25` review snapshots, and no completed proof event.
+    run planned `134` windows for `300s` (`26.8 windows/minute`), reached only
+    window `25` with `109` remaining, generated-through `67.9725s`, progress
+    `0.226575`, `fragmentation_status=pathological_window_count`, `25` review
+    snapshots, and no completed proof event.
   - `python3 -m unittest ios/Scripts/test_audit_whisper_vad_benchmark.py`
     passes with coverage proving the diagnostic log does not satisfy completed
     proof or acceptance gates.

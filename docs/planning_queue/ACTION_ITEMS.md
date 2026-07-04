@@ -137,6 +137,19 @@
   `touch_drag_render_packet_sample_count=29`, and
   `touch_drag_retained_render_cache_hit_count=29`. This confirms the earlier
   block was preflight/passcode state, not touch behavior.
+- `2026-07-04 KST`: a fresh owner rerun after the Face ID/passcode-off check
+  used
+  `ios/Reports/BetaDeviceTest/20260704T-faceid-off-touch-keyboard-lhandle-rerun/`.
+  The connected iPad still reports `passcodeRequired=false` and
+  `unlockedSinceBoot=true`; package resolve and build-for-testing succeeded, and
+  host status still reports `Automation Mode is disabled` with
+  `This device DOES NOT REQUIRE user authentication to enable Automation Mode`.
+  This time xcodebuild failed before the UI test body with
+  `Timed out while enabling automation mode`. Treat this as current host
+  Automation Mode on-demand instability/blocker evidence only, not as a
+  Face ID/passcode, touch latency, or L-handle behavior failure. Copied
+  app-container automation logs from that run are post-failure collection
+  artifacts and must not be counted as fresh XCUITest body proof.
 - `2026-07-04 KST`: the connected-iPad comprehensive XCUITest proof passed
   with keyboard/L-handle plus multitouch pinch in
   `ios/Reports/BetaDeviceTest/20260703T162004Z-touch-comprehensive-no-basic/`.
@@ -1181,8 +1194,13 @@
      `2026-07-04 KST`: `raw_stall_diagnostic_proof_log` is now surfaced as a
      diagnostic-only summary for `vad_raw_windows`. The audit extracts the raw
      stalled run's requested policy/variant, prewarm and placeholder presence,
-     snapshot count, max window sequence, generated-through, progress fraction,
-     recognized subtitle count, simulated edit signal, and last event/status.
+     snapshot count, max planned/window sequence, remaining windows,
+     completion/generated-through ratios, window density, recognized subtitle
+     count, simulated edit signal, and last event/status. The current raw
+     diagnostic shows `134` planned windows for `300s`
+     (`26.8 windows/minute`), only `25/134` windows reached
+     (`0.1866` completion ratio), `67.9725s` generated-through
+     (`0.226575`), and `fragmentation_status=pathological_window_count`.
      It deliberately does not satisfy `proof_log`, completed proof, transcript
      scoring, `SIMULATE_EDIT=0`, or acceptance gates; the current manifest stays
      `blocked` / `safely_blocked=true` with `vad_raw_windows:proof_log_missing`.
@@ -1308,6 +1326,13 @@
     `touch_move_to_visual_p95_ms=7.3090`. Host Automation Mode still prints
     disabled, but no-auth on-demand execution is proven by the successful body
     run.
+  - `2026-07-04 KST`: a later fresh rerun at
+    `ios/Reports/BetaDeviceTest/20260704T-faceid-off-touch-keyboard-lhandle-rerun/`
+    again confirmed the iPad lock state as `passcodeRequired=false` /
+    `unlockedSinceBoot=true`, but xcodebuild timed out while enabling host
+    Automation Mode before the UI test body. Keep this as host Automation Mode
+    on-demand blocker evidence only; it does not supersede the earlier passing
+    physical L-handle behavior proof because no current UI test body ran.
 - Remaining action:
   - The edit-mode physical L-handle literal-coordinate proof is now current.
     Keep it separate from the broader touch-latency gate; the

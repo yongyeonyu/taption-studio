@@ -79,6 +79,7 @@ class WhisperVADBenchmarkAuditTests(unittest.TestCase):
                 "proof_vad_policy": "raw",
                 "vad_benchmark_variant_id": "vad_raw_windows",
                 "simulate_user_edit": True,
+                "duration_sec": 300,
             },
             {
                 "event": "whisper_progressive_proof_prewarm_completed",
@@ -92,6 +93,7 @@ class WhisperVADBenchmarkAuditTests(unittest.TestCase):
                 "event": "whisper_progressive_review_snapshot",
                 "status": "ok",
                 "window_sequence": 2,
+                "planned_window_count": 134,
                 "generated_through": 4.5,
                 "progress_fraction": 0.015,
                 "visible_draft_snapshot_count": 0,
@@ -107,6 +109,7 @@ class WhisperVADBenchmarkAuditTests(unittest.TestCase):
                 "event": "whisper_progressive_review_snapshot",
                 "status": "ok",
                 "window_sequence": 25,
+                "planned_window_count": 134,
                 "generated_through": 67.9725,
                 "progress_fraction": 0.226575,
                 "visible_draft_snapshot_count": 21,
@@ -674,9 +677,20 @@ class WhisperVADBenchmarkAuditTests(unittest.TestCase):
         self.assertEqual(diagnostic["user_edit_simulated_count"], 1)
         self.assertTrue(diagnostic["simulated_edit_hash_matches"])
         self.assertFalse(diagnostic["completed_seen"])
+        self.assertEqual(diagnostic["requested_duration_sec"], 300)
+        self.assertEqual(diagnostic["max_planned_window_count"], 134)
         self.assertEqual(diagnostic["max_window_sequence"], 25)
+        self.assertEqual(diagnostic["remaining_window_count"], 109)
+        self.assertAlmostEqual(diagnostic["window_completion_ratio"], 25 / 134)
         self.assertEqual(diagnostic["max_generated_through_sec"], 67.9725)
+        self.assertAlmostEqual(diagnostic["generated_through_ratio"], 67.9725 / 300)
         self.assertEqual(diagnostic["max_progress_fraction"], 0.226575)
+        self.assertAlmostEqual(diagnostic["planned_windows_per_minute"], 26.8)
+        self.assertAlmostEqual(
+            diagnostic["observed_windows_per_generated_minute"],
+            25 / (67.9725 / 60),
+        )
+        self.assertEqual(diagnostic["fragmentation_status"], "pathological_window_count")
         self.assertEqual(diagnostic["max_visible_draft_snapshot_count"], 21)
         self.assertEqual(diagnostic["max_recognized_subtitle_count"], 5)
         self.assertEqual(diagnostic["last_event"], "whisper_progressive_review_snapshot")

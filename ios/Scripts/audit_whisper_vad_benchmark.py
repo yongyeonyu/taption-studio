@@ -490,6 +490,8 @@ def inspect_raw_stall_diagnostic_proof_log(path: Path | None) -> dict[str, Any]:
     max_progress_fraction: float | None = None
     max_visible_draft_snapshot_count: int | None = None
     max_recognized_subtitle_count: int | None = None
+    max_planned_window_count: int | None = None
+    requested_duration_sec: float | None = None
     line_count = 0
 
     for line_number, raw_line in enumerate(path.read_text(encoding="utf-8", errors="ignore").splitlines(), start=1):
@@ -509,16 +511,20 @@ def inspect_raw_stall_diagnostic_proof_log(path: Path | None) -> dict[str, Any]:
         event_counts[event] = event_counts.get(event, 0) + 1
         if event == "whisper_progressive_proof_requested":
             requested = record
+            requested_duration_sec = as_float(record.get("duration_sec"))
         if event == "whisper_progressive_proof_user_edit_simulated":
             simulated_edit_hash_matches = record.get("edited_text_hash_matches") is True
         if event == "whisper_progressive_review_snapshot":
             window_sequence = as_int(record.get("window_sequence"))
+            planned_window_count = as_int(record.get("planned_window_count"))
             generated_through = as_float(record.get("generated_through"))
             progress_fraction = as_float(record.get("progress_fraction"))
             visible_count = as_int(record.get("visible_draft_snapshot_count"))
             recognized_count = as_int(record.get("recognized_subtitle_count"))
             if window_sequence is not None:
                 max_window_sequence = max(max_window_sequence or 0, window_sequence)
+            if planned_window_count is not None:
+                max_planned_window_count = max(max_planned_window_count or 0, planned_window_count)
             if generated_through is not None:
                 max_generated_through_sec = max(max_generated_through_sec or 0.0, generated_through)
             if progress_fraction is not None:
@@ -527,6 +533,40 @@ def inspect_raw_stall_diagnostic_proof_log(path: Path | None) -> dict[str, Any]:
                 max_visible_draft_snapshot_count = max(max_visible_draft_snapshot_count or 0, visible_count)
             if recognized_count is not None:
                 max_recognized_subtitle_count = max(max_recognized_subtitle_count or 0, recognized_count)
+
+    remaining_window_count = (
+        max(0, max_planned_window_count - max_window_sequence)
+        if max_planned_window_count is not None and max_window_sequence is not None
+        else None
+    )
+    window_completion_ratio = (
+        max_window_sequence / max_planned_window_count
+        if max_window_sequence is not None and max_planned_window_count
+        else None
+    )
+    generated_through_ratio = (
+        max_generated_through_sec / requested_duration_sec
+        if max_generated_through_sec is not None and requested_duration_sec and requested_duration_sec > 0
+        else None
+    )
+    planned_windows_per_minute = (
+        max_planned_window_count / (requested_duration_sec / 60.0)
+        if max_planned_window_count is not None and requested_duration_sec and requested_duration_sec > 0
+        else None
+    )
+    observed_windows_per_generated_minute = (
+        max_window_sequence / (max_generated_through_sec / 60.0)
+        if max_window_sequence is not None and max_generated_through_sec and max_generated_through_sec > 0
+        else None
+    )
+    fragmentation_status = ""
+    if max_planned_window_count is not None:
+        if max_planned_window_count >= 100:
+            fragmentation_status = "pathological_window_count"
+        elif planned_windows_per_minute is not None and planned_windows_per_minute > 12:
+            fragmentation_status = "high_window_density"
+        else:
+            fragmentation_status = "measured"
 
     return {
         "path": str(path),
@@ -545,9 +585,17 @@ def inspect_raw_stall_diagnostic_proof_log(path: Path | None) -> dict[str, Any]:
         "user_edit_simulated_count": event_counts.get("whisper_progressive_proof_user_edit_simulated", 0),
         "simulated_edit_hash_matches": simulated_edit_hash_matches,
         "completed_seen": event_counts.get("whisper_progressive_proof_completed", 0) > 0,
+        "requested_duration_sec": requested_duration_sec,
+        "max_planned_window_count": max_planned_window_count,
         "max_window_sequence": max_window_sequence,
+        "remaining_window_count": remaining_window_count,
+        "window_completion_ratio": window_completion_ratio,
         "max_generated_through_sec": max_generated_through_sec,
+        "generated_through_ratio": generated_through_ratio,
         "max_progress_fraction": max_progress_fraction,
+        "planned_windows_per_minute": planned_windows_per_minute,
+        "observed_windows_per_generated_minute": observed_windows_per_generated_minute,
+        "fragmentation_status": fragmentation_status,
         "max_visible_draft_snapshot_count": max_visible_draft_snapshot_count,
         "max_recognized_subtitle_count": max_recognized_subtitle_count,
         "last_event": str((last_record or {}).get("event") or ""),
