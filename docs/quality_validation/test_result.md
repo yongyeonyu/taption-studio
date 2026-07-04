@@ -161,6 +161,13 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     validation passed analyzer unit tests, runner shell syntax, `git diff
     --check`, and generic iOS Simulator build; the simulator link emitted known
     `libvlc.a` platform-load-command warnings but completed successfully.
+  - `2026-07-04 KST` local analyzer follow-up: the NLE perceived-delay analyzer
+    now has Recognition-specific required-event aliases for NLE source routing,
+    placeholder latency, snapshot main-actor publish time, and first-visible
+    draft/runtime timing. Validation passed `python3 -m unittest
+    ios/Scripts/test_analyze_nle_perceived_delay.py` with 21 tests. This is a
+    local analyzer/schema proof only; it does not replace the connected-iPad
+    Large Recognition/NLE overlap proof above.
 - latest post-release touch/L-handle physical XCUITest proof:
   - `ios/Reports/BetaDeviceTest/touch-lhandle-after-passcode-off-20260703T150837Z/`
     ran on the connected iPad after passcode-off/Developer Tools recheck and

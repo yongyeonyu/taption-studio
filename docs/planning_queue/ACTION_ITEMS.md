@@ -2775,6 +2775,23 @@
        media-open lane where it can be done without changing waveform amplitude,
        then benchmark the NLE media-open path again with the combined-reader
        analyzer gate.
+     - `2026-07-04 KST`: the local/simulator NLE perceived-delay analyzer now
+       includes fail-closed Recognition aliases. `recognition_start` requires
+       `whisper_menu_recognition_started` from `recognition_media_source =
+       nle_player_asset`, visible progress, `live_accuracy_policy =
+       stable_rows_only`, and no recognizing rows published. `recognition_placeholder`
+       requires placeholder latency/count/coverage fields. `recognition_snapshot_publish`
+       requires stable-row snapshot policy, visible progress, runtime timing
+       fields, and `snapshot_main_actor_publish_elapsed_ms`.
+       `recognition_first_visible_draft` requires completion latency, model
+       prepare, and runtime timing fields. New analyzer budgets are
+       `--max-recognition-placeholder-latency-sec`,
+       `--max-recognition-first-visible-draft-latency-sec`, and
+       `--max-recognition-snapshot-publish-elapsed-ms`. Unit proof passed
+       `python3 -m unittest ios/Scripts/test_analyze_nle_perceived_delay.py`
+       with 21 tests. This is analyzer/schema proof only; a fresh simulator
+       runtime Auto Caption proof over the NLE composition, and connected-iPad
+       Large Recognition/NLE overlap proof, remain separate.
      - `2026-07-04 KST`: NLE waveform/VAD cache identity is now range-aware instead
        of clip-ID-only. The composition rebuild path now builds a versioned
        `nle|v2` fingerprint from the same sorted video clips used by

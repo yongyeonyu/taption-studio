@@ -723,6 +723,214 @@ class AnalyzeNLEPerceivedDelayTests(unittest.TestCase):
             payload["failures"],
         )
 
+    def test_passes_recognition_delay_contract_for_nle_player_asset(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            log = self.write_log(
+                root,
+                "recognition.jsonl",
+                [
+                    {
+                        "event": "whisper_menu_recognition_started",
+                        "status": "started",
+                        "recognition_media_source": "nle_player_asset",
+                        "progress_visible": True,
+                        "live_accuracy_policy": "stable_rows_only",
+                        "recognizing_rows_published": False,
+                        "duration_sec": 60.0,
+                        "clip_limit_sec": 60.0,
+                        "worker_count": 2,
+                        "progress_fraction": 0.01,
+                    },
+                    {
+                        "event": "whisper_progressive_placeholder_timeline_installed",
+                        "status": "ok",
+                        "placeholder_latency_sec": 0.04,
+                        "placeholder_gap_count": 12,
+                        "placeholder_gap_coverage_sec": 60.0,
+                    },
+                    {
+                        "event": "whisper_progressive_review_snapshot",
+                        "status": "ok",
+                        "live_accuracy_policy": "stable_rows_only",
+                        "progress_visible": True,
+                        "snapshot_main_actor_publish_elapsed_ms": 5.0,
+                        "first_visible_draft_latency_sec": 3.2,
+                        "recognition_first_visible_draft_latency_sec": 2.7,
+                        "runtime_audio_extraction_elapsed_sec": 0.2,
+                        "runtime_vad_elapsed_sec": 0.4,
+                        "runtime_transcription_elapsed_sec": 1.3,
+                        "runtime_window_elapsed_sec": 1.6,
+                    },
+                    {
+                        "event": "whisper_progressive_proof_completed",
+                        "status": "ok",
+                        "live_accuracy_policy": "stable_rows_only",
+                        "first_visible_draft_latency_sec": 3.2,
+                        "recognition_first_visible_draft_latency_sec": 2.7,
+                        "model_prepare_elapsed_sec": 0.9,
+                        "runtime_audio_extraction_elapsed_sec": 0.2,
+                        "runtime_vad_elapsed_sec": 0.4,
+                        "runtime_transcription_elapsed_sec": 1.3,
+                        "runtime_window_elapsed_sec": 1.6,
+                    },
+                ],
+            )
+            result = self.run_analyzer(
+                log,
+                "--require-event",
+                "recognition_start",
+                "--require-event",
+                "recognition_placeholder",
+                "--require-event",
+                "recognition_snapshot_publish",
+                "--require-event",
+                "recognition_first_visible_draft",
+                "--max-recognition-placeholder-latency-sec",
+                "0.5",
+                "--max-recognition-first-visible-draft-latency-sec",
+                "4.0",
+                "--max-recognition-snapshot-publish-elapsed-ms",
+                "12.0",
+            )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["failures"], [])
+        self.assertEqual(
+            payload["summaries"]["recognition_start"]["numeric_fields"]["worker_count"]["max"],
+            2,
+        )
+        self.assertEqual(
+            payload["summaries"]["recognition_placeholder"]["numeric_fields"]["placeholder_gap_count"]["max"],
+            12,
+        )
+        self.assertEqual(
+            payload["summaries"]["recognition_snapshot_publish"]["numeric_fields"]["snapshot_main_actor_publish_elapsed_ms"]["max"],
+            5.0,
+        )
+        self.assertEqual(
+            payload["summaries"]["recognition_first_visible_draft"]["numeric_fields"]["runtime_transcription_elapsed_sec"]["max"],
+            1.3,
+        )
+
+    def test_rejects_recognition_start_without_nle_source_or_accuracy_policy(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            log = self.write_log(
+                root,
+                "recognition.jsonl",
+                [
+                    {
+                        "event": "whisper_menu_recognition_started",
+                        "status": "started",
+                        "recognition_media_source": "file_url",
+                        "progress_visible": False,
+                        "live_accuracy_policy": "recognizing_rows",
+                        "recognizing_rows_published": True,
+                        "duration_sec": 60.0,
+                        "clip_limit_sec": 60.0,
+                        "worker_count": 2,
+                        "progress_fraction": 0.01,
+                    }
+                ],
+            )
+            result = self.run_analyzer(log, "--require-event", "recognition_start")
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertIn(
+            "missing_required_value_recognition_start_recognition_media_source_nle_player_asset",
+            payload["failures"],
+        )
+        self.assertIn(
+            "missing_required_value_recognition_start_progress_visible_true",
+            payload["failures"],
+        )
+        self.assertIn(
+            "missing_required_value_recognition_start_live_accuracy_policy_stable_rows_only",
+            payload["failures"],
+        )
+        self.assertIn(
+            "missing_required_value_recognition_start_recognizing_rows_published_false",
+            payload["failures"],
+        )
+
+    def test_rejects_recognition_latency_thresholds_and_missing_runtime_fields(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            log = self.write_log(
+                root,
+                "recognition.jsonl",
+                [
+                    {
+                        "event": "whisper_progressive_placeholder_timeline_installed",
+                        "status": "ok",
+                        "placeholder_latency_sec": 1.2,
+                        "placeholder_gap_count": 12,
+                        "placeholder_gap_coverage_sec": 60.0,
+                    },
+                    {
+                        "event": "whisper_progressive_review_snapshot",
+                        "status": "ok",
+                        "live_accuracy_policy": "stable_rows_only",
+                        "progress_visible": True,
+                        "snapshot_main_actor_publish_elapsed_ms": 18.0,
+                        "first_visible_draft_latency_sec": 6.5,
+                        "recognition_first_visible_draft_latency_sec": 5.5,
+                        "runtime_audio_extraction_elapsed_sec": 0.2,
+                        "runtime_vad_elapsed_sec": 0.4,
+                        "runtime_transcription_elapsed_sec": 1.3,
+                        "runtime_window_elapsed_sec": 1.6,
+                    },
+                    {
+                        "event": "whisper_progressive_proof_completed",
+                        "status": "ok",
+                        "live_accuracy_policy": "stable_rows_only",
+                        "first_visible_draft_latency_sec": 6.5,
+                        "recognition_first_visible_draft_latency_sec": 5.5,
+                        "model_prepare_elapsed_sec": 0.9,
+                        "runtime_audio_extraction_elapsed_sec": 0.2,
+                        "runtime_transcription_elapsed_sec": 1.3,
+                        "runtime_window_elapsed_sec": 1.6,
+                    },
+                ],
+            )
+            result = self.run_analyzer(
+                log,
+                "--require-event",
+                "recognition_placeholder",
+                "--require-event",
+                "recognition_snapshot_publish",
+                "--require-event",
+                "recognition_first_visible_draft",
+                "--max-recognition-placeholder-latency-sec",
+                "0.5",
+                "--max-recognition-first-visible-draft-latency-sec",
+                "4.0",
+                "--max-recognition-snapshot-publish-elapsed-ms",
+                "12.0",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertIn(
+            "recognition_placeholder_placeholder_latency_sec_too_high_value_1.2_max_0.5",
+            payload["failures"],
+        )
+        self.assertIn(
+            "recognition_snapshot_publish_first_visible_draft_latency_sec_too_high_value_6.5_max_4",
+            payload["failures"],
+        )
+        self.assertIn(
+            "recognition_snapshot_publish_snapshot_main_actor_publish_elapsed_ms_too_high_value_18_max_12",
+            payload["failures"],
+        )
+        self.assertIn(
+            "missing_numeric_field_recognition_first_visible_draft_runtime_vad_elapsed_sec",
+            payload["failures"],
+        )
+
     def test_rejects_invalid_json_records(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

@@ -171,6 +171,64 @@ REQUIRED_EVENTS: dict[str, RequiredEvent] = {
             "swiftui_publish_count_per_drag",
         ),
     ),
+    "recognition_start": RequiredEvent(
+        alias="recognition_start",
+        event="whisper_menu_recognition_started",
+        require_status_ok=False,
+        required_values=(
+            ("status", "started"),
+            ("recognition_media_source", "nle_player_asset"),
+            ("progress_visible", True),
+            ("live_accuracy_policy", "stable_rows_only"),
+            ("recognizing_rows_published", False),
+        ),
+        numeric_fields=(
+            "duration_sec",
+            "clip_limit_sec",
+            "worker_count",
+            "progress_fraction",
+        ),
+    ),
+    "recognition_placeholder": RequiredEvent(
+        alias="recognition_placeholder",
+        event="whisper_progressive_placeholder_timeline_installed",
+        numeric_fields=(
+            "placeholder_latency_sec",
+            "placeholder_gap_count",
+            "placeholder_gap_coverage_sec",
+        ),
+    ),
+    "recognition_snapshot_publish": RequiredEvent(
+        alias="recognition_snapshot_publish",
+        event="whisper_progressive_review_snapshot",
+        required_values=(
+            ("live_accuracy_policy", "stable_rows_only"),
+            ("progress_visible", True),
+        ),
+        numeric_fields=(
+            "snapshot_main_actor_publish_elapsed_ms",
+            "first_visible_draft_latency_sec",
+            "recognition_first_visible_draft_latency_sec",
+            "runtime_audio_extraction_elapsed_sec",
+            "runtime_vad_elapsed_sec",
+            "runtime_transcription_elapsed_sec",
+            "runtime_window_elapsed_sec",
+        ),
+    ),
+    "recognition_first_visible_draft": RequiredEvent(
+        alias="recognition_first_visible_draft",
+        event="whisper_progressive_proof_completed",
+        required_values=(("live_accuracy_policy", "stable_rows_only"),),
+        numeric_fields=(
+            "first_visible_draft_latency_sec",
+            "recognition_first_visible_draft_latency_sec",
+            "model_prepare_elapsed_sec",
+            "runtime_audio_extraction_elapsed_sec",
+            "runtime_vad_elapsed_sec",
+            "runtime_transcription_elapsed_sec",
+            "runtime_window_elapsed_sec",
+        ),
+    ),
 }
 
 PLAYBACK_PUBLISH_MAX_THRESHOLDS: dict[str, float] = {
@@ -306,6 +364,9 @@ def analyze(
     max_composition_rebuild_elapsed_ms: float | None,
     max_waveform_elapsed_ms: float | None,
     max_vad_elapsed_ms: float | None,
+    max_recognition_placeholder_latency_sec: float | None,
+    max_recognition_first_visible_draft_latency_sec: float | None,
+    max_recognition_snapshot_publish_elapsed_ms: float | None,
 ) -> dict[str, Any]:
     records = list(iter_records(paths))
     failures: list[str] = []
@@ -456,6 +517,56 @@ def analyze(
                             f"timeline_drag_{field_name}_too_low_"
                             f"value_{fmt_number(max_value)}_min_{fmt_number(float(threshold))}"
                         )
+        if alias == "recognition_placeholder" and max_recognition_placeholder_latency_sec is not None:
+            placeholder_latency_values = [
+                value
+                for record in matches
+                if (value := numeric_float(record, "placeholder_latency_sec")) is not None
+            ]
+            if placeholder_latency_values:
+                max_placeholder_latency = max(placeholder_latency_values)
+                if max_placeholder_latency > max_recognition_placeholder_latency_sec:
+                    failures.append(
+                        "recognition_placeholder_placeholder_latency_sec_too_high_"
+                        f"value_{fmt_number(max_placeholder_latency)}_max_"
+                        f"{fmt_number(float(max_recognition_placeholder_latency_sec))}"
+                    )
+        if alias in {"recognition_snapshot_publish", "recognition_first_visible_draft"}:
+            if max_recognition_first_visible_draft_latency_sec is not None:
+                for field_name in (
+                    "first_visible_draft_latency_sec",
+                    "recognition_first_visible_draft_latency_sec",
+                ):
+                    values = [
+                        value
+                        for record in matches
+                        if (value := numeric_float(record, field_name)) is not None
+                    ]
+                    if values:
+                        max_latency = max(values)
+                        if max_latency > max_recognition_first_visible_draft_latency_sec:
+                            failures.append(
+                                f"{alias}_{field_name}_too_high_"
+                                f"value_{fmt_number(max_latency)}_max_"
+                                f"{fmt_number(float(max_recognition_first_visible_draft_latency_sec))}"
+                            )
+            if (
+                alias == "recognition_snapshot_publish"
+                and max_recognition_snapshot_publish_elapsed_ms is not None
+            ):
+                snapshot_publish_values = [
+                    value
+                    for record in matches
+                    if (value := numeric_float(record, "snapshot_main_actor_publish_elapsed_ms")) is not None
+                ]
+                if snapshot_publish_values:
+                    max_snapshot_publish = max(snapshot_publish_values)
+                    if max_snapshot_publish > max_recognition_snapshot_publish_elapsed_ms:
+                        failures.append(
+                            "recognition_snapshot_publish_snapshot_main_actor_publish_elapsed_ms_too_high_"
+                            f"value_{fmt_number(max_snapshot_publish)}_max_"
+                            f"{fmt_number(float(max_recognition_snapshot_publish_elapsed_ms))}"
+                        )
 
     return {
         "status": "ok" if not failures else "failed",
@@ -483,6 +594,9 @@ def main() -> int:
     parser.add_argument("--max-composition-rebuild-elapsed-ms", type=float)
     parser.add_argument("--max-waveform-elapsed-ms", type=float)
     parser.add_argument("--max-vad-elapsed-ms", type=float)
+    parser.add_argument("--max-recognition-placeholder-latency-sec", type=float)
+    parser.add_argument("--max-recognition-first-visible-draft-latency-sec", type=float)
+    parser.add_argument("--max-recognition-snapshot-publish-elapsed-ms", type=float)
     parser.add_argument("--summary", type=Path)
     args = parser.parse_args()
 
@@ -493,6 +607,9 @@ def main() -> int:
         max_composition_rebuild_elapsed_ms=args.max_composition_rebuild_elapsed_ms,
         max_waveform_elapsed_ms=args.max_waveform_elapsed_ms,
         max_vad_elapsed_ms=args.max_vad_elapsed_ms,
+        max_recognition_placeholder_latency_sec=args.max_recognition_placeholder_latency_sec,
+        max_recognition_first_visible_draft_latency_sec=args.max_recognition_first_visible_draft_latency_sec,
+        max_recognition_snapshot_publish_elapsed_ms=args.max_recognition_snapshot_publish_elapsed_ms,
     )
     output = json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True)
     print(output)
