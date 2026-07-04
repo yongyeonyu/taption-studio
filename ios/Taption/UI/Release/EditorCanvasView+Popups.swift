@@ -7,6 +7,7 @@ extension EditorCanvasView {
         requestForcedSubtitleSplitPopupIfNeeded()
         requestForcedSilencePlayheadAddPopupIfNeeded()
         requestForcedSubtitleMergePopupIfNeeded()
+        requestForcedNLEClipMergePopupIfNeeded()
         requestForcedSegmentLongPressMergePopupIfNeeded()
         requestForcedSegmentSelectionPopupIfNeeded()
         requestForcedSubtitleStylePopupIfNeeded()
@@ -14,6 +15,7 @@ extension EditorCanvasView {
         requestForcedVoiceInputPanelIfNeeded()
         requestForcedVoiceInputSpeechPanelIfNeeded()
         requestForcedVoiceInputLiveVADPanelIfNeeded()
+        requestForcedNLEClipMergePopupIfNeeded()
         requestForcedVideoFrameJumpPopupIfNeeded()
         requestForcedVideoInfoPopupIfNeeded()
     }
@@ -321,6 +323,45 @@ extension EditorCanvasView {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
             requestSubtitleMergeProposal(proposal)
         }
+    }
+
+    func requestForcedNLEClipMergePopupIfNeeded() {
+        guard KeyboardConfig.shared.forceNLEClipMergePopup,
+              !didRequestForcedNLEClipMergePopup,
+              pendingNLEClipMergeProposal == nil else {
+            return
+        }
+        didRequestForcedNLEClipMergePopup = true
+        requestForcedNLEClipMergePopupAttempt(0)
+    }
+
+    func requestForcedNLEClipMergePopupAttempt(_ attempt: Int) {
+        let delay: TimeInterval = attempt == 0 ? 0.35 : 0.15
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+            guard pendingNLEClipMergeProposal == nil else { return }
+            guard let proposal = onSelectedNLEClipMergeProposal(.trailing, nil) else {
+                retryForcedNLEClipMergePopupIfPossible(attempt)
+                return
+            }
+            requestNLEClipMergeProposal(proposal)
+        }
+    }
+
+    func retryForcedNLEClipMergePopupIfPossible(_ attempt: Int) {
+        guard attempt < 40 else {
+            AutomationLogger.shared.log(
+                "nle_clip_merge_proposal_forced_popup_unavailable",
+                fields: [
+                    "source": .string("debug_env"),
+                    "attempt": .int(attempt),
+                    "clip_count": .int(nleTimelineClips.count),
+                    "selected_clip_id": .string(selectedNLEClipID ?? ""),
+                    "status": .string("unavailable")
+                ]
+            )
+            return
+        }
+        requestForcedNLEClipMergePopupAttempt(attempt + 1)
     }
 
     func requestForcedSegmentLongPressMergePopupIfNeeded() {

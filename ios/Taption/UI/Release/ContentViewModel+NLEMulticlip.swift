@@ -80,6 +80,69 @@ extension ContentViewModel {
                 "status": .string("ok")
             ]
         )
+        applyForcedNLEMulticlipFixtureIfNeeded()
+    }
+
+    func applyForcedNLEMulticlipFixtureIfNeeded(
+        environment: [String: String] = ProcessInfo.processInfo.environment
+    ) {
+        guard environment["AISS_FORCE_NLE_MULTICLIP_FIXTURE"] == "1",
+              !didForceNLEMulticlipFixture,
+              nleTimelineClips.count == 1,
+              let clip = nleTimelineClips.first else {
+            return
+        }
+        let durationFrames = clip.timelineEndFrame - clip.timelineStartFrame
+        guard durationFrames >= 4 else { return }
+        didForceNLEMulticlipFixture = true
+        let splitFrame = clip.timelineStartFrame + max(2, durationFrames / 2)
+        guard let result = NLEMulticlipTimelinePlanner.splittingClip(
+            targetClipID: clip.id,
+            at: splitFrame,
+            in: nleTimelineClips,
+            timelineFPS: nleTimelinePrimaryFPS
+        ) else {
+            logAutomation(
+                "nle_multiclip_forced_fixture",
+                fields: [
+                    "source": .string("debug_env"),
+                    "status": .string("split_unavailable"),
+                    "clip_count": .int(nleTimelineClips.count),
+                    "split_frame": .int(splitFrame)
+                ]
+            )
+            return
+        }
+
+        let previousClips = nleTimelineClips
+        reconcileNLERuntimeAssets(previousClips: previousClips, updatedClips: result.clips)
+        nleTimelineClips = result.clips
+        selectedNLEClipID = result.originalClipID
+        refreshNLETimelineUnsavedChanges()
+        refreshNLETimelinePresentation(
+            focusFrame: clip.timelineStartFrame,
+            sourceName: "\(nleTimelineClips.count) clips",
+            resolution: videoState.resolution,
+            details: videoState.details,
+            sourceTimecode: videoState.sourceTimecode
+        )
+        scheduleNLEMultisourcePlayerRebuild(
+            reason: "forced_multiclip_fixture",
+            focusFrame: clip.timelineStartFrame
+        )
+        logAutomation(
+            "nle_multiclip_forced_fixture",
+            fields: [
+                "source": .string("debug_env"),
+                "status": .string("ok"),
+                "clip_count": .int(nleTimelineClips.count),
+                "selected_clip_id": .string(selectedNLEClipID ?? ""),
+                "left_clip_id": .string(result.originalClipID),
+                "right_clip_id": .string(result.rightClipID),
+                "split_frame": .int(result.splitFrame),
+                "timeline_total_frames": .int(result.timelineTotalFrames)
+            ]
+        )
     }
 
     func replaceNLETimeline(

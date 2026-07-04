@@ -2463,8 +2463,30 @@
   -quiet` after one simulator `RequestDenied/Busy` preflight retry and
   `xcrun simctl shutdown all`, plus `cd ios && xcodebuild -project
   taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build
-  -quiet`. Still separate: simulator screenshot/UI-tap proof for the visible
-  clip popup buttons and connected-device touch proof.
+  -quiet`.
+- `2026-07-04 KST`: added simulator-forced NLE proof hooks for the visible clip
+  controls and popup route. `AISS_FORCE_NLE_MULTICLIP_FIXTURE=1` splits the
+  local fixture into two adjacent same-source clips after media open, and
+  `AISS_FORCE_NLE_CLIP_MERGE_POPUP=1` requests the selected trailing collision
+  proposal from the live ViewModel state so the proof no longer races an empty
+  SwiftUI view snapshot. Visual proof is
+  `ios/Reports/Snapshots/nle-clip-controls-popup-20260704-r5/latest_app.png`,
+  showing the selected clip, diamond/arrow controls, and `Merge / Overwrite /
+  Delete` popup. XCUITest proof passed
+  `cd ios && TEST_FILTER='TaptionUITests/TaptionUITests/testNLEClipControlsAndMergePopupForcedFixture'
+  UI_TEST_LOG_PATH='Reports/Logs/ui-tests-nle-clip-popup.log'
+  Scripts/run_ui_tests.sh`, which verifies the visible control IDs, popup button
+  IDs, popup-presented diagnostics, and merge action. The video-player top/right
+  `X` contract also has UI proof:
+  `cd ios && TEST_FILTER='TaptionUITests/TaptionUITests/testNLECloseButtonDeletesSelectedClipOnlyForcedFixture'
+  UI_TEST_LOG_PATH='Reports/Logs/ui-tests-nle-close-delete.log'
+  Scripts/run_ui_tests.sh` verifies that `button.video.close` deletes only the
+  selected forced fixture clip (`nle_clip_deleted`, `clip_count_after=1`) instead
+  of closing or deleting unrelated clips. Focused unit proof passed the
+  debug-override and NLE planner tests, plus `git diff --check` and `cd ios &&
+  xcodebuild -project taption.xcodeproj -scheme Taption -destination
+  'generic/platform=iOS' build -quiet`. Still separate: connected-device touch
+  proof for the same clip controls and top/right `X` route.
 - Multiclip first implementation target:
   1. Add the ability to load additional video files into the same project.
      When a project already has a loaded video, choosing Album or Files again
@@ -2504,16 +2526,17 @@
      segment editing. The selected-clip slice route, disabled-state
      computation, visible control surface, gap-only trim lengthen/shorten
      mutations, same-source split-piece join/heal, and model/UI route for the
-     clip merge/overwrite/delete popup now exist. Remaining work is simulator
-     screenshot/UI-tap proof for the visible diamond/arrow controls and popup
-     buttons, then connected-device touch proof.
+     clip merge/overwrite/delete popup now exist. Simulator screenshot/UI-tap
+     proof now covers the visible diamond/arrow controls, popup buttons, merge
+     action, and selected-clip-only top/right `X` deletion. Remaining work is
+     connected-device touch proof.
   3. Add local perceived-delay audit coverage for multiclip import, clip tap
      focus, clip delete, timeline drag, playback publish, and Recognition/VAD
      overlap before claiming 100% NLE behavior.
   4. Add selected-clip move/reorder parity. Same-track adjacent move left/right,
      disabled edge states, and `nle_clip_moved` logging now exist in
-     planner/ViewModel/UI. Remaining proof gap is simulator screenshot/UI-tap
-     proof for the new visible controls plus connected-device touch proof.
+     planner/ViewModel/UI. Simulator screenshot/UI-tap proof now covers the
+     visible controls. Remaining proof gap is connected-device touch proof.
 
 ### `ipad-portrait-refinement-and-iphone-support`
 

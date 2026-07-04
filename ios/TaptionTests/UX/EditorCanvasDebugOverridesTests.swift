@@ -7,6 +7,8 @@ struct EditorCanvasDebugOverridesTests {
             environment: [
                 "AISS_FORCE_KEYBOARD_LAYOUT": "1",
                 "AISS_FORCE_TIMELINE_INLINE_EDIT": "1",
+                "AISS_FORCE_NLE_MULTICLIP_FIXTURE": "1",
+                "AISS_FORCE_NLE_CLIP_MERGE_POPUP": "1",
                 "AISS_FORCE_VOICE_INPUT_PANEL": "1",
                 "AISS_FORCE_PLAYHEAD_MOVEMENT_LOCK": "1",
                 "AISS_FORCE_KEYBOARD_NAVIGATION_OVERLAY_MODE": "timeline"
@@ -15,6 +17,8 @@ struct EditorCanvasDebugOverridesTests {
 
         #expect(overrides.forceKeyboardLayout)
         #expect(overrides.forceTimelineInlineEdit)
+        #expect(overrides.forceNLEMulticlipFixture)
+        #expect(overrides.forceNLEClipMergePopup)
         #expect(overrides.forceVoiceInputPanel)
         #expect(overrides.forcePlayheadMovementLock)
         #expect(overrides.forcedKeyboardNavigationOverlayMode == .timeline)

@@ -8,6 +8,8 @@ nonisolated struct EditorCanvasDebugOverrides: Equatable, Sendable {
     let forceSubtitleSplitPopup: Bool
     let forceSilencePlayheadAddPopup: Bool
     let forceSubtitleMergePopup: Bool
+    let forceNLEMulticlipFixture: Bool
+    let forceNLEClipMergePopup: Bool
     let forceSegmentLongPressMergePopup: Bool
     let forceSegmentSelectionPopup: Bool
     let forceSubtitleStylePopup: Bool
@@ -32,6 +34,8 @@ nonisolated struct EditorCanvasDebugOverrides: Equatable, Sendable {
         forceSubtitleSplitPopup = Self.boolFlag("AISS_FORCE_SUBTITLE_SPLIT_POPUP", in: environment)
         forceSilencePlayheadAddPopup = Self.boolFlag("AISS_FORCE_SILENCE_PLAYHEAD_ADD_POPUP", in: environment)
         forceSubtitleMergePopup = Self.boolFlag("AISS_FORCE_SUBTITLE_MERGE_POPUP", in: environment)
+        forceNLEMulticlipFixture = Self.boolFlag("AISS_FORCE_NLE_MULTICLIP_FIXTURE", in: environment)
+        forceNLEClipMergePopup = Self.boolFlag("AISS_FORCE_NLE_CLIP_MERGE_POPUP", in: environment)
         forceSegmentLongPressMergePopup = Self.boolFlag("AISS_FORCE_SEGMENT_LONG_PRESS_MERGE_POPUP", in: environment)
         forceSegmentSelectionPopup = Self.boolFlag("AISS_FORCE_SEGMENT_SELECTION_POPUP", in: environment)
         forceSubtitleStylePopup = Self.boolFlag("AISS_FORCE_SUBTITLE_STYLE_POPUP", in: environment)

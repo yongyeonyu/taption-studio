@@ -225,6 +225,7 @@ struct EditorCanvasView: View {
     @State var didRequestForcedSubtitleSplitPopup = false
     @State var didRequestForcedSilencePlayheadAddPopup = false
     @State var didRequestForcedSubtitleMergePopup = false
+    @State var didRequestForcedNLEClipMergePopup = false
     @State var didRequestForcedSegmentLongPressMergePopup = false
     @State var didRequestForcedSegmentSelectionPopup = false
     @State var didRequestForcedSubtitleStylePopup = false
