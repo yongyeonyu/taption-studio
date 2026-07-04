@@ -6,6 +6,71 @@ import Testing
 @testable import Taption
 
 extension ContentViewModelTests {
+    @Test func whisperSharedClipAudioCacheKeyIncludesDurationAndPreprocessing() {
+        let key = ContentViewModel.whisperSharedClipAudioCacheKey(
+            sourceKey: "source-a",
+            duration: 1.234,
+            preprocessingMode: .denoisePlusClearVoice
+        )
+
+        #expect(key.contains("source-a"))
+        #expect(key.contains("duration_ms=1234"))
+        #expect(key.contains("preprocessing=denoise_plus_clear_voice"))
+    }
+
+    @Test func sharedClipAudioCacheStoreRefcountsAndExpiresAfterTTL() async throws {
+        let store = WhisperRecognitionSharedClipAudioCacheStore()
+        let fileManager = FileManager.default
+        let root = fileManager.temporaryDirectory
+            .appendingPathComponent("shared-clip-audio-cache-\(UUID().uuidString)", isDirectory: true)
+        try fileManager.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? fileManager.removeItem(at: root) }
+
+        let creationCounter = SharedClipAudioCacheCreationCounter()
+        let firstLease = try await store.acquire(key: "clip-a") {
+            let count = await creationCounter.increment()
+            return try makeSharedClipAudioCache(root: root, name: "created-\(count)")
+        }
+        let secondLease = try await store.acquire(key: "clip-a") {
+            let count = await creationCounter.increment()
+            return try makeSharedClipAudioCache(root: root, name: "created-\(count)")
+        }
+
+        #expect(await creationCounter.value() == 1)
+        #expect(firstLease.cacheHit == false)
+        #expect(secondLease.cacheHit == true)
+        #expect(secondLease.referenceCountAfterAcquire == 2)
+
+        let firstRelease = await store.release(firstLease, ttl: 0.03)
+        #expect(firstRelease.referenceCountAfterRelease == 1)
+        #expect(firstRelease.scheduledForRemoval == false)
+        #expect(fileManager.fileExists(atPath: firstLease.cache.audioResult.rawAudioURL.path))
+        #expect(fileManager.fileExists(atPath: firstLease.cache.audioResult.audioURL.path))
+
+        let secondRelease = await store.release(secondLease, ttl: 0.03)
+        #expect(secondRelease.referenceCountAfterRelease == 0)
+        #expect(secondRelease.scheduledForRemoval)
+
+        for _ in 0..<20 {
+            if !fileManager.fileExists(atPath: firstLease.cache.audioResult.rawAudioURL.path),
+               !fileManager.fileExists(atPath: firstLease.cache.audioResult.audioURL.path) {
+                break
+            }
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        #expect(fileManager.fileExists(atPath: firstLease.cache.audioResult.rawAudioURL.path) == false)
+        #expect(fileManager.fileExists(atPath: firstLease.cache.audioResult.audioURL.path) == false)
+
+        let thirdLease = try await store.acquire(key: "clip-a") {
+            let count = await creationCounter.increment()
+            return try makeSharedClipAudioCache(root: root, name: "created-\(count)")
+        }
+        #expect(await creationCounter.value() == 2)
+        #expect(thirdLease.cacheHit == false)
+        _ = await store.release(thirdLease, ttl: 0)
+        await store.removeAll()
+    }
+
     @Test func waveformLoadingStateCommitsAsyncCacheWithoutBlockingEditor() async {
         let model = ContentViewModel(previewMode: false, waveformLoader: { request in
             Task.detached(priority: .utility) {
@@ -1473,4 +1538,56 @@ extension ContentViewModelTests {
                 && fields["status"] == .string("cancelled")
         })
     }
+
+}
+
+private actor SharedClipAudioCacheCreationCounter {
+    private var currentValue = 0
+
+    func increment() -> Int {
+        currentValue += 1
+        return currentValue
+    }
+
+    func value() -> Int {
+        currentValue
+    }
+}
+
+private func makeSharedClipAudioCache(
+    root: URL,
+    name: String
+) throws -> WhisperRecognitionSharedClipAudioCache {
+    let rawURL = root.appendingPathComponent("\(name)-raw.caf")
+    let processedURL = root.appendingPathComponent("\(name)-processed.caf")
+    try Data("raw-\(name)".utf8).write(to: rawURL)
+    try Data("processed-\(name)".utf8).write(to: processedURL)
+    return WhisperRecognitionSharedClipAudioCache(
+        audioResult: WhisperRecognitionAudioExtractionResult(
+            sourceMediaURL: root.appendingPathComponent("\(name).mp4"),
+            rawAudioURL: rawURL,
+            audioURL: processedURL,
+            sourceStartTime: 0,
+            requestedDuration: 1,
+            outputFileType: "caf",
+            outputSampleRate: 16_000,
+            channelCount: 1,
+            preprocessingMetrics: WhisperRecognitionAudioProcessingMetrics(
+                mode: .denoisePlusClearVoice,
+                denoiseApplied: true,
+                clearVoiceApplied: true,
+                inputRMSDBFS: -30,
+                outputRMSDBFS: -21,
+                inputPeakDBFS: -8,
+                outputPeakDBFS: -4,
+                targetSpeechRMSDBFS: -21,
+                peakCeilingDBFS: -1,
+                noiseGateThresholdDBFS: -45,
+                appliedGainDB: 3,
+                limiterGuardApplied: false,
+                processedAudioChanged: true
+            )
+        ),
+        elapsed: 0.01
+    )
 }

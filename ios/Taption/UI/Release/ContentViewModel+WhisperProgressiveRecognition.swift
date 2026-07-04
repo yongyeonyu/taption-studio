@@ -6,6 +6,7 @@ nonisolated private struct WhisperMenuRecognitionMediaSource: @unchecked Sendabl
     let mediaURL: URL
     let displayName: String
     let recognitionMediaSource: String
+    let sharedAudioCacheSourceKey: String
     let playerAsset: AVAsset?
 }
 
@@ -67,6 +68,168 @@ nonisolated struct WhisperRecognitionSharedClipAudioCache: Sendable {
     let elapsed: TimeInterval
 }
 
+nonisolated struct WhisperRecognitionSharedClipAudioCacheLease: Sendable {
+    let id: UUID
+    let key: String
+    let cache: WhisperRecognitionSharedClipAudioCache
+    let cacheHit: Bool
+    let referenceCountAfterAcquire: Int
+}
+
+nonisolated struct WhisperRecognitionSharedClipAudioCacheReleaseResult: Sendable {
+    let key: String
+    let referenceCountAfterRelease: Int
+    let scheduledForRemoval: Bool
+    let ttl: TimeInterval
+}
+
+actor WhisperRecognitionSharedClipAudioCacheStore {
+    static let shared = WhisperRecognitionSharedClipAudioCacheStore()
+
+    private struct Entry {
+        var cache: WhisperRecognitionSharedClipAudioCache
+        var referenceCount: Int
+        var generation: Int
+        var cleanupTask: Task<Void, Never>?
+    }
+
+    private struct InFlight {
+        let id: UUID
+        let task: Task<WhisperRecognitionSharedClipAudioCache, Error>
+    }
+
+    private var entries: [String: Entry] = [:]
+    private var inFlight: [String: InFlight] = [:]
+
+    func acquire(
+        key: String,
+        create: @escaping @Sendable () async throws -> WhisperRecognitionSharedClipAudioCache
+    ) async throws -> WhisperRecognitionSharedClipAudioCacheLease {
+        let resolvedKey = key.isEmpty ? "unknown" : key
+        if var entry = entries[resolvedKey] {
+            entry.cleanupTask?.cancel()
+            entry.cleanupTask = nil
+            entry.referenceCount += 1
+            entries[resolvedKey] = entry
+            return WhisperRecognitionSharedClipAudioCacheLease(
+                id: UUID(),
+                key: resolvedKey,
+                cache: entry.cache,
+                cacheHit: true,
+                referenceCountAfterAcquire: entry.referenceCount
+            )
+        }
+
+        let inFlightID: UUID
+        let task: Task<WhisperRecognitionSharedClipAudioCache, Error>
+        if let existing = inFlight[resolvedKey] {
+            inFlightID = existing.id
+            task = existing.task
+        } else {
+            inFlightID = UUID()
+            task = Task(priority: .utility) {
+                try await create()
+            }
+            inFlight[resolvedKey] = InFlight(id: inFlightID, task: task)
+        }
+
+        do {
+            let cache = try await task.value
+            if inFlight[resolvedKey]?.id == inFlightID {
+                inFlight.removeValue(forKey: resolvedKey)
+            }
+            if var entry = entries[resolvedKey] {
+                entry.cleanupTask?.cancel()
+                entry.cleanupTask = nil
+                entry.referenceCount += 1
+                entries[resolvedKey] = entry
+                return WhisperRecognitionSharedClipAudioCacheLease(
+                    id: UUID(),
+                    key: resolvedKey,
+                    cache: entry.cache,
+                    cacheHit: true,
+                    referenceCountAfterAcquire: entry.referenceCount
+                )
+            }
+            entries[resolvedKey] = Entry(
+                cache: cache,
+                referenceCount: 1,
+                generation: 0,
+                cleanupTask: nil
+            )
+            return WhisperRecognitionSharedClipAudioCacheLease(
+                id: UUID(),
+                key: resolvedKey,
+                cache: cache,
+                cacheHit: false,
+                referenceCountAfterAcquire: 1
+            )
+        } catch {
+            if inFlight[resolvedKey]?.id == inFlightID {
+                inFlight.removeValue(forKey: resolvedKey)
+            }
+            throw error
+        }
+    }
+
+    func release(
+        _ lease: WhisperRecognitionSharedClipAudioCacheLease,
+        ttl: TimeInterval
+    ) -> WhisperRecognitionSharedClipAudioCacheReleaseResult {
+        guard var entry = entries[lease.key] else {
+            return WhisperRecognitionSharedClipAudioCacheReleaseResult(
+                key: lease.key,
+                referenceCountAfterRelease: 0,
+                scheduledForRemoval: false,
+                ttl: max(0, ttl)
+            )
+        }
+
+        entry.referenceCount = max(0, entry.referenceCount - 1)
+        let shouldScheduleRemoval = entry.referenceCount == 0
+        let resolvedTTL = max(0, ttl)
+        if shouldScheduleRemoval {
+            entry.generation += 1
+            let generation = entry.generation
+            entry.cleanupTask?.cancel()
+            entry.cleanupTask = Task { [weak self] in
+                let delay = UInt64((resolvedTTL * 1_000_000_000).rounded())
+                if delay > 0 {
+                    try? await Task.sleep(nanoseconds: delay)
+                }
+                await self?.expire(key: lease.key, generation: generation)
+            }
+        }
+        entries[lease.key] = entry
+        return WhisperRecognitionSharedClipAudioCacheReleaseResult(
+            key: lease.key,
+            referenceCountAfterRelease: entry.referenceCount,
+            scheduledForRemoval: shouldScheduleRemoval,
+            ttl: resolvedTTL
+        )
+    }
+
+    func removeAll() {
+        inFlight.values.forEach { $0.task.cancel() }
+        inFlight.removeAll()
+        for (_, entry) in entries {
+            entry.cleanupTask?.cancel()
+            ContentViewModel.removeWhisperRecognitionTemporaryAudio(entry.cache.audioResult)
+        }
+        entries.removeAll()
+    }
+
+    private func expire(key: String, generation: Int) {
+        guard let entry = entries[key],
+              entry.referenceCount == 0,
+              entry.generation == generation else {
+            return
+        }
+        ContentViewModel.removeWhisperRecognitionTemporaryAudio(entry.cache.audioResult)
+        entries.removeValue(forKey: key)
+    }
+}
+
 extension ContentViewModel {
     nonisolated static let whisperProgressiveRecognitionSourceLabel = "WhisperKit Progressive Draft"
     nonisolated static let whisperProgressivePlaceholderSourceLabel = "WhisperKit Progressive Silence"
@@ -74,6 +237,8 @@ extension ContentViewModel {
     nonisolated private static let whisperMenuInitialRecognitionProgress = 0.12
     nonisolated private static let whisperProgressivePlaybackCoalesceInterval: TimeInterval = 0.35
     nonisolated private static let whisperProgressiveInteractiveEditActiveWindow: TimeInterval = 1.5
+    nonisolated private static let whisperSharedClipAudioCacheTTL: TimeInterval = 30
+    nonisolated static let whisperSharedClipAudioCacheStore = WhisperRecognitionSharedClipAudioCacheStore.shared
 
     nonisolated static func whisperRecognitionBackgroundTaskPriority(
         modelID: WhisperRecognitionModelID,
@@ -100,6 +265,35 @@ extension ContentViewModel {
             return "utility_heavy_model"
         }
         return "user_initiated_waiting"
+    }
+
+    nonisolated static func whisperSharedClipAudioSourceKey(for mediaURL: URL) -> String {
+        guard mediaURL.isFileURL else {
+            return mediaURL.absoluteString
+        }
+        let path = mediaURL.standardizedFileURL.path
+        let attributes = try? FileManager.default.attributesOfItem(atPath: path)
+        let size = (attributes?[.size] as? NSNumber)?.int64Value ?? -1
+        let modifiedAt = (attributes?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? -1
+        return [
+            "file",
+            path,
+            "size=\(size)",
+            "mtime_ms=\(Int64((modifiedAt * 1000).rounded()))"
+        ].joined(separator: "|")
+    }
+
+    nonisolated static func whisperSharedClipAudioCacheKey(
+        sourceKey: String,
+        duration: TimeInterval,
+        preprocessingMode: WhisperAudioPreprocessingMode = .denoisePlusClearVoice
+    ) -> String {
+        [
+            "v1",
+            sourceKey.isEmpty ? "unknown" : sourceKey,
+            "duration_ms=\(Int64((max(0, duration) * 1000).rounded()))",
+            "preprocessing=\(preprocessingMode.rawValue)"
+        ].joined(separator: "|")
     }
 
     nonisolated static func whisperMenuRecognitionDuration(
@@ -1638,6 +1832,7 @@ extension ContentViewModel {
                 mediaURL: selectedVideoURL,
                 displayName: selectedVideoURL.lastPathComponent,
                 recognitionMediaSource: "file_url",
+                sharedAudioCacheSourceKey: Self.whisperSharedClipAudioSourceKey(for: selectedVideoURL),
                 playerAsset: nil
             )
         }
@@ -1657,6 +1852,10 @@ extension ContentViewModel {
             mediaURL: URL(string: "taption-nle://multisource-composition/current")!,
             displayName: displayName,
             recognitionMediaSource: "nle_player_asset",
+            sharedAudioCacheSourceKey: [
+                "nle_multisource_composition",
+                runtimeOverrides.waveformCacheKey ?? "current"
+            ].joined(separator: "|"),
             playerAsset: asset
         )
     }
@@ -2479,27 +2678,35 @@ extension ContentViewModel {
                 playbackActive: backgroundPlaybackActive,
                 editActive: backgroundEditActive
             )
+            let sharedClipAudioCacheKey = Self.whisperSharedClipAudioCacheKey(
+                sourceKey: recognitionSource.sharedAudioCacheSourceKey,
+                duration: duration
+            )
             logAutomation(
                 "whisper_menu_recognition_background_lane_started",
                 fields: [
                     "model_id": .string(modelID.rawValue),
                     "shared_clip_audio_cache_task_priority": .string(backgroundTaskPriorityLabel),
+                    "shared_clip_audio_cache_key_length": .int(sharedClipAudioCacheKey.count),
+                    "shared_clip_audio_cache_ttl_sec": .double(Self.whisperSharedClipAudioCacheTTL),
                     "resource_governor_playback_active": .bool(backgroundPlaybackActive),
                     "resource_governor_edit_active": .bool(backgroundEditActive),
                     "status": .string("started")
                 ]
             )
             let sharedClipAudioTask = Task.detached(priority: backgroundTaskPriority) {
-                try await Self.prepareWhisperRecognitionSharedClipAudioCache(
-                    mediaURL: mediaURL,
-                    sourceAsset: recognitionSource.playerAsset,
-                    duration: duration,
-                    scratchDirectory: scratchURL
-                )
+                try await Self.whisperSharedClipAudioCacheStore.acquire(key: sharedClipAudioCacheKey) {
+                    try await Self.prepareWhisperRecognitionSharedClipAudioCache(
+                        mediaURL: mediaURL,
+                        sourceAsset: recognitionSource.playerAsset,
+                        duration: duration,
+                        scratchDirectory: scratchURL
+                    )
+                }
             }
             defer { sharedClipAudioTask.cancel() }
             let vadTask = Task { @MainActor [weak self] in
-                guard let sharedClipAudioCache = try? await sharedClipAudioTask.value else {
+                guard let sharedClipAudioLease = try? await sharedClipAudioTask.value else {
                     return WhisperRecognitionVADWindowPlan(
                         runtimeStatus: "unavailable",
                         source: "shared_clip_audio_cache_failed",
@@ -2519,7 +2726,7 @@ extension ContentViewModel {
                 return await self?.prepareWhisperRecognitionVADWindowPlan(
                     mediaURL: mediaURL,
                     duration: duration,
-                    sharedClipAudioCache: sharedClipAudioCache
+                    sharedClipAudioCache: sharedClipAudioLease.cache
                 ) ?? WhisperRecognitionVADWindowPlan(
                     runtimeStatus: "unavailable",
                     source: "view_model_released",
@@ -2541,8 +2748,26 @@ extension ContentViewModel {
                 modelID: modelID,
                 modelURL: modelURL
             )
-            let sharedClipAudioCache = try await sharedClipAudioTask.value
-            defer { Self.removeWhisperRecognitionTemporaryAudio(sharedClipAudioCache.audioResult) }
+            let sharedClipAudioLease = try await sharedClipAudioTask.value
+            defer {
+                Task { @MainActor [weak self] in
+                    let release = await Self.whisperSharedClipAudioCacheStore.release(
+                        sharedClipAudioLease,
+                        ttl: Self.whisperSharedClipAudioCacheTTL
+                    )
+                    self?.logAutomation(
+                        "whisper_shared_clip_audio_cache_released",
+                        fields: [
+                            "key_length": .int(release.key.count),
+                            "reference_count_after_release": .int(release.referenceCountAfterRelease),
+                            "scheduled_for_removal": .bool(release.scheduledForRemoval),
+                            "ttl_sec": .double(release.ttl),
+                            "status": .string("ok")
+                        ]
+                    )
+                }
+            }
+            let sharedClipAudioCache = sharedClipAudioLease.cache
             let vadPlan = await vadTask.value
             try Task.checkCancellation()
             let stream = await whisperRecognitionRuntime.transcribeSmallModelMediaProgressively(
@@ -2632,6 +2857,10 @@ extension ContentViewModel {
                 uniquingKeysWith: { _, new in new }
             )
             fields["shared_clip_audio_cache_task_priority"] = .string(backgroundTaskPriorityLabel)
+            fields["shared_clip_audio_cache_key_length"] = .int(sharedClipAudioCacheKey.count)
+            fields["shared_clip_audio_cache_hit"] = .bool(sharedClipAudioLease.cacheHit)
+            fields["shared_clip_audio_cache_ref_count_after_acquire"] = .int(sharedClipAudioLease.referenceCountAfterAcquire)
+            fields["shared_clip_audio_cache_ttl_sec"] = .double(Self.whisperSharedClipAudioCacheTTL)
             if let lastPacket {
                 fields["window_strategy"] = .string(lastPacket.windowStrategyID.rawValue)
                 fields["planned_window_count"] = .int(lastPacket.plannedWindowCount)

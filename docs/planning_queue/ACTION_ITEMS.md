@@ -2635,6 +2635,34 @@
        `AudioSpeechRegionExtractorTests` was blocked before test-body execution
        by simulator `Busy / Application failed preflight checks`, so those core
        test bodies remain pending even though build-for-testing passed.
+     - `2026-07-04 KST`: The video-player top/right `X` clip deletion contract
+       was re-confirmed: in a multiclip timeline, it deletes only the valid
+       selected clip, or if that selection is absent/stale, only the clip synced
+       under the playhead. If neither target exists, it logs
+       `nle_clip_delete_ignored` and leaves the loaded video/timeline intact.
+       Recognition shared clip audio now has a short-lived lease cache keyed by
+       source identity, duration, and preprocessing mode; the cache owns
+       temporary audio cleanup through refcount/TTL instead of deleting the
+       CAF immediately when a single recognition run exits. Completion logs now
+       include cache key length, cache hit, refcount after acquire, TTL, and
+       release status so real-device STT/VAD benchmarks can prove whether audio
+       extraction was reused. Focused proof passed `git diff --check`, `cd ios
+       && xcodebuild build-for-testing -project taption.xcodeproj -scheme
+       Taption -destination 'platform=iOS Simulator,name=iPad Pro 11-inch
+       (M5),OS=26.5' -derivedDataPath
+       build/FocusedTestDerivedData-shared-audio-cache
+       -parallel-testing-enabled NO -quiet`, and `cd ios && xcodebuild test
+       -project taption.xcodeproj -scheme Taption -destination 'platform=iOS
+       Simulator,name=iPad Pro 11-inch (M5),OS=26.5' -derivedDataPath
+       build/FocusedTestDerivedData-shared-audio-cache
+       -parallel-testing-enabled NO
+       -only-testing:TaptionTests/ContentViewModelTests/whisperSharedClipAudioCacheKeyIncludesDurationAndPreprocessing
+       -only-testing:TaptionTests/ContentViewModelTests/sharedClipAudioCacheStoreRefcountsAndExpiresAfterTTL
+       -only-testing:TaptionTests/ContentViewModelTests/videoCloseButtonDeletesSelectedClipBeforePlayheadSyncedClip
+       -only-testing:TaptionTests/NLEMulticlipTimelinePlannerTests/deletingClipUsesSelectedOrPlayheadSyncedClipAndClosesGap
+       -quiet`. A same-cache retry of `AudioWaveformExtractorTests` and
+       `AudioSpeechRegionExtractorTests` was again blocked before test-body
+       execution by simulator `Busy / Application failed preflight checks`.
   4. Add selected-clip move/reorder parity. Same-track adjacent move left/right,
      disabled edge states, and `nle_clip_moved` logging now exist in
      planner/ViewModel/UI. Simulator screenshot/UI-tap proof now covers the
