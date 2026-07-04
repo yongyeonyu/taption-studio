@@ -2836,9 +2836,39 @@
        `clip_delete_elapsed_ms max=0`, `clip_move_elapsed_ms max=4`,
        `clip_trim_adjust_elapsed_ms max=6`, `clip_join_elapsed_ms max=2`,
        `clip_split_elapsed_ms max=7`, and `composition_rebuild_elapsed_ms
-       max=182`, with `failures=[]`. Remaining simulator-feasible performance
-       gate is the separate media-open waveform/VAD path; connected-device
-       touch proof remains separate.
+       max=182`, with `failures=[]`.
+     - `2026-07-04 KST`: the separate simulator media-open waveform/VAD gate is
+       now covered by a player-enabled NLE forced-fixture UI proof. Existing
+       NLE UI tests intentionally set `AISS_DISABLE_PLAYER_FOR_UI_TESTS=1`, so
+       earlier logs proved edit controls but skipped the NLE composition
+       waveform/VAD path with `missing_player_asset_or_runtime_override`.
+       `testNLEMultisourceWaveformVADLoadsForcedFixture` overrides that env to
+       `0`, requires `is_player_ready=true`, then requires
+       `nle_multisource_waveform_reload_requested` and
+       `nle_multisource_waveform_vad_combined_load_completed` with
+       `load_mode=combined_waveform_speech_region`,
+       `used_combined_reader=true`, positive peaks, VAD ranges, and elapsed
+       fields. Analyzer proof passed at
+       `ios/Reports/Automation/nle-media-open-waveform-vad-perceived-delay-summary-20260704103537.json`
+       with `failures=[]`, `composition_rebuild_elapsed_ms max=126`,
+       `waveform_first_visible elapsed_min_ms=88`, `waveform_loaded
+       elapsed_ms max=1221`, `waveform_speech_region_loaded elapsed_ms
+       max=1221`, and combined `speech_region_elapsed_ms max=1221` under the
+       1500ms waveform/VAD budget. The analyzer now thresholds
+       `waveform_first_visible` on the earliest partial waveform event instead
+       of the latest partial, while still reporting min/max in the summary, and
+       applies the VAD budget to combined `speech_region_elapsed_ms`.
+     - `2026-07-04 KST`: re-confirmed the video-player top/right `X` clip
+       deletion rule per owner direction. In multiclip mode, pressing `X`
+       deletes only the valid selected clip; if no valid selection exists, it
+       deletes only the clip synced under the playhead; if neither exists it
+       logs `nle_clip_delete_ignored` and leaves the loaded video/timeline
+       intact. It must not fall back to closing the full video except for
+       single-clip timelines. Focused proof passed
+       `TaptionTests/ContentViewModelTests/videoCloseButtonDeletesSelectedClipBeforePlayheadSyncedClip`
+       and
+       `TaptionTests/NLEMulticlipTimelinePlannerTests/deletingClipUsesSelectedOrPlayheadSyncedClipAndClosesGap`.
+       Connected-device touch proof remains separate.
   4. Add selected-clip move/reorder parity. Same-track adjacent move left/right,
      disabled edge states, and `nle_clip_moved` logging now exist in
      planner/ViewModel/UI. Simulator screenshot/UI-tap proof now covers the

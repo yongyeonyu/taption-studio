@@ -1974,6 +1974,60 @@ final class TaptionUITests: XCTestCase {
     }
 
     @MainActor
+    func testNLEMultisourceWaveformVADLoadsForcedFixture() throws {
+        let app = launchAppWithLocalFixture(
+            extraEnvironment: [
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
+                "AISS_FORCE_NLE_MULTICLIP_FIXTURE": "1"
+            ]
+        )
+
+        XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 8), "Missing screen.editor")
+        _ = waitForDiagnosticsEntry(
+            fileName: "latest.jsonl",
+            event: "nle_multiclip_forced_fixture",
+            timeout: 12
+        ) {
+            ($0["status"] as? String) == "ok"
+                && ($0["clip_count"] as? Int) == 2
+        }
+        _ = waitForDiagnosticsEntry(
+            fileName: "latest.jsonl",
+            event: "nle_multisource_composition_rebuild_completed",
+            timeout: 12
+        ) {
+            ($0["status"] as? String) == "ok"
+                && ($0["reason"] as? String) == "forced_multiclip_fixture"
+                && ($0["is_player_ready"] as? Bool) == true
+        }
+        _ = waitForDiagnosticsEntry(
+            fileName: "latest.jsonl",
+            event: "nle_multisource_waveform_reload_requested",
+            timeout: 12
+        ) {
+            ($0["reason"] as? String) == "forced_multiclip_fixture"
+                && ($0["source_id"] as? String) == "nle_multisource_composition"
+                && ($0["load_mode"] as? String) == "combined_waveform_speech_region"
+                && ($0["vad_enabled"] as? Bool) == true
+                && ($0["status"] as? String) == "starting_on_composition"
+        }
+        _ = waitForDiagnosticsEntry(
+            fileName: "latest.jsonl",
+            event: "nle_multisource_waveform_vad_combined_load_completed",
+            timeout: 25
+        ) {
+            ($0["source"] as? String) == "nle_multisource_composition"
+                && ($0["load_mode"] as? String) == "combined_waveform_speech_region"
+                && ($0["used_combined_reader"] as? Bool) == true
+                && ($0["status"] as? String) == "ok"
+                && (($0["peak_count"] as? Int) ?? 0) > 0
+                && (($0["range_count"] as? Int) ?? -1) >= 0
+                && (($0["waveform_elapsed_ms"] as? Int) ?? -1) >= 0
+                && (($0["speech_region_elapsed_ms"] as? Int) ?? -1) >= 0
+        }
+    }
+
+    @MainActor
     func testTouchingTimelineSilenceSegmentEdgeSelectsIt() throws {
         let app = launchAppWithLocalFixture()
 

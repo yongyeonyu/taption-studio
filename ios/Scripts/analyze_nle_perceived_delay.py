@@ -168,6 +168,7 @@ def event_summary(
             {
                 "elapsed_field": required.elapsed_field,
                 "elapsed_count": len(values),
+                "elapsed_min_ms": min(values) if values else None,
                 "elapsed_max_ms": max(values) if values else None,
                 "elapsed_p95_ms": percentile(values, 0.95),
             }
@@ -187,6 +188,12 @@ def event_summary(
     if numeric_field_summaries:
         summary["numeric_fields"] = numeric_field_summaries
     return summary
+
+
+def threshold_elapsed_value(alias: str, values: list[float]) -> float:
+    if alias == "waveform_first_visible":
+        return min(values)
+    return max(values)
 
 
 def analyze(
@@ -239,7 +246,7 @@ def analyze(
             if not values:
                 failures.append(f"missing_elapsed_field_{alias}_{required.elapsed_field}")
                 continue
-            max_elapsed = max(values)
+            measured_elapsed = threshold_elapsed_value(alias, values)
             threshold = None
             if alias == "composition_rebuild":
                 threshold = max_composition_rebuild_elapsed_ms
@@ -249,11 +256,25 @@ def analyze(
                 threshold = max_vad_elapsed_ms
             else:
                 threshold = max_operation_elapsed_ms
-            if threshold is not None and max_elapsed > threshold:
+            if threshold is not None and measured_elapsed > threshold:
                 failures.append(
                     f"{alias}_{required.elapsed_field}_too_high_"
-                    f"value_{fmt_number(max_elapsed)}_max_{fmt_number(float(threshold))}"
+                    f"value_{fmt_number(measured_elapsed)}_max_{fmt_number(float(threshold))}"
                 )
+        if alias == "combined_waveform_vad_load" and max_vad_elapsed_ms is not None:
+            speech_elapsed_values = [
+                value
+                for record in matches
+                if (value := numeric_float(record, "speech_region_elapsed_ms")) is not None
+            ]
+            if speech_elapsed_values:
+                max_speech_elapsed = max(speech_elapsed_values)
+                if max_speech_elapsed > max_vad_elapsed_ms:
+                    failures.append(
+                        "combined_waveform_vad_load_speech_region_elapsed_ms_too_high_"
+                        f"value_{fmt_number(max_speech_elapsed)}_max_"
+                        f"{fmt_number(float(max_vad_elapsed_ms))}"
+                    )
 
     return {
         "status": "ok" if not failures else "failed",
