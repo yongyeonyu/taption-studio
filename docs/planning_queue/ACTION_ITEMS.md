@@ -2803,10 +2803,42 @@
        `ios/Reports/Automation/nle-clip-delete-perceived-delay-summary-20260704191218.json`
        with `failures=[]`, `multiclip_import_elapsed_ms max=3`,
        `clip_delete_elapsed_ms max=0`, and
-       `composition_rebuild_elapsed_ms max=144`. Remaining simulator-feasible
-       edit-loop gates: add UI proof for `nle_clip_split`, then combine
-       focus/delete/move/trim/join/rebuild logs into the v2 perceived-delay
-       gate. Connected-device touch proof remains separate.
+       `composition_rebuild_elapsed_ms max=144`.
+     - `2026-07-04 KST`: added simulator UI proof for selected-clip slice/cut
+       routing. The forced NLE fixture can now optionally seek to the selected
+       clip midpoint with
+       `AISS_FORCE_NLE_MULTICLIP_FIXTURE_FOCUS_SELECTED_MIDPOINT=1`, keeping
+       the hook debug-env only. `testNLEClipSplitLogsLatencyForcedFixture`
+       then taps `button.trackpad.two_finger_slice_replay`, verifies
+       `input_touch_trackpad_drag_summary` with
+       `touch_replay_source=xcui_internal_two_finger_slice_replay` and
+       `model_commit_count_per_drag > 0`, and requires `nle_clip_split` with
+       `split_frame=focus_frame`, `clip_count_after=3`, unchanged
+       `timeline_total_frames`, and `clip_split_elapsed_ms`. Proof passed
+       `cd ios && DESTINATION='platform=iOS Simulator,name=iPad Pro 11-inch
+       (M5),OS=26.5'
+       TEST_FILTER='TaptionUITests/TaptionUITests/testNLEClipSplitLogsLatencyForcedFixture'
+       UI_TEST_LOG_PATH='Reports/Logs/ui-tests-nle-clip-split.log'
+       Scripts/run_ui_tests.sh`. Analyzer proof passed at
+       `ios/Reports/Automation/nle-clip-split-perceived-delay-summary-20260704192105.json`
+       with `failures=[]`, `multiclip_import_elapsed_ms max=11`,
+       `clip_split_elapsed_ms max=7`, and `composition_rebuild_elapsed_ms
+       max=182`.
+     - `2026-07-04 KST`: first local/simulator NLE edit-loop v2 gate passed at
+       `ios/Reports/Automation/nle-edit-loop-v2-perceived-delay-summary-20260704102339.json`.
+       The gate combines the current focus, popup/join, delete, move, trim, and
+       split UI logs and requires `multiclip_import`, `clip_focus`,
+       `clip_delete`, `clip_move`, `clip_trim_adjust`, `clip_join`,
+       `clip_split`, and `composition_rebuild` under
+       `--max-operation-elapsed-ms 120` and
+       `--max-composition-rebuild-elapsed-ms 250`. Results:
+       `multiclip_import_elapsed_ms max=11`, `clip_focus_elapsed_ms max=1`,
+       `clip_delete_elapsed_ms max=0`, `clip_move_elapsed_ms max=4`,
+       `clip_trim_adjust_elapsed_ms max=6`, `clip_join_elapsed_ms max=2`,
+       `clip_split_elapsed_ms max=7`, and `composition_rebuild_elapsed_ms
+       max=182`, with `failures=[]`. Remaining simulator-feasible performance
+       gate is the separate media-open waveform/VAD path; connected-device
+       touch proof remains separate.
   4. Add selected-clip move/reorder parity. Same-track adjacent move left/right,
      disabled edge states, and `nle_clip_moved` logging now exist in
      planner/ViewModel/UI. Simulator screenshot/UI-tap proof now covers the

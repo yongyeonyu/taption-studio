@@ -29,6 +29,7 @@ final class TaptionUITests: XCTestCase {
     private let helpTitle = "Help"
     private let exitTitle = "Exit"
     private let seekZeroTitle = "Zero"
+    private static let expectedNLEClipControlFrameDelta = 5
     private var currentDiagnosticsStartDate: Date?
     private var currentDiagnosticsRootURL: URL?
 
@@ -1686,7 +1687,7 @@ final class TaptionUITests: XCTestCase {
         )
 
         XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 8), "Missing screen.editor")
-        _ = waitForDiagnosticsEntry(
+        let forcedFixture = waitForDiagnosticsEntry(
             fileName: "latest.jsonl",
             event: "nle_multiclip_forced_fixture",
             timeout: 12
@@ -1694,11 +1695,13 @@ final class TaptionUITests: XCTestCase {
             ($0["status"] as? String) == "ok"
                 && ($0["clip_count"] as? Int) == 2
         }
+        guard let selectedClipID = forcedFixture["selected_clip_id"] as? String else {
+            XCTFail("Missing forced fixture selected clip id")
+            return
+        }
 
         XCTAssertTrue(app.descendants(matching: .any)["strip.nle_clips"].waitForExistence(timeout: 8), "Missing NLE clip strip")
-        let selectedClip = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier BEGINSWITH %@", "button.nle_clip.clip_"))
-            .firstMatch
+        let selectedClip = app.descendants(matching: .any)["button.nle_clip.\(selectedClipID)"].firstMatch
         XCTAssertTrue(selectedClip.waitForExistence(timeout: 8), "Missing selected NLE clip button")
 
         let trailingLengthen = app.buttons["button.nle_clip.trailing.lengthen"].firstMatch
@@ -1905,11 +1908,68 @@ final class TaptionUITests: XCTestCase {
                 && ($0["clip_id"] as? String) == leftClipID
                 && ($0["edge"] as? String) == "trailing"
                 && ($0["direction"] as? String) == "shorten"
-                && ($0["applied_frame_delta"] as? Int) == 5
+                && ($0["applied_frame_delta"] as? Int) == Self.expectedNLEClipControlFrameDelta
                 && ($0["timeline_start_frame"] as? Int) == 0
-                && ($0["timeline_end_frame"] as? Int) == splitFrame - 5
+                && ($0["timeline_end_frame"] as? Int) == splitFrame - Self.expectedNLEClipControlFrameDelta
                 && ($0["timeline_total_frames"] as? Int) == timelineTotalFrames
                 && (($0["clip_trim_adjust_elapsed_ms"] as? Int) ?? -1) >= 0
+        }
+    }
+
+    @MainActor
+    func testNLEClipSplitLogsLatencyForcedFixture() throws {
+        let app = launchAppWithLocalFixture(
+            extraEnvironment: [
+                "AISS_FORCE_NLE_MULTICLIP_FIXTURE": "1",
+                "AISS_FORCE_NLE_MULTICLIP_FIXTURE_FOCUS_SELECTED_MIDPOINT": "1",
+                "AISS_FORCE_PLAYHEAD_MOVEMENT_LOCK": "0",
+                "TAPTION_XCUI_TRACKPAD_TWO_FINGER_SLICE_REPLAY": "1"
+            ]
+        )
+
+        XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 8), "Missing screen.editor")
+        let forcedFixture = waitForDiagnosticsEntry(
+            fileName: "latest.jsonl",
+            event: "nle_multiclip_forced_fixture",
+            timeout: 12
+        ) {
+            ($0["status"] as? String) == "ok"
+                && ($0["clip_count"] as? Int) == 2
+        }
+        guard let leftClipID = forcedFixture["left_clip_id"] as? String,
+              let splitFrame = forcedFixture["split_frame"] as? Int,
+              let focusFrame = forcedFixture["focus_frame"] as? Int,
+              let timelineTotalFrames = forcedFixture["timeline_total_frames"] as? Int else {
+            XCTFail("Missing forced fixture split fields")
+            return
+        }
+        XCTAssertGreaterThan(focusFrame, 0, "Forced split proof focus should be inside the selected clip")
+        XCTAssertLessThan(focusFrame, splitFrame, "Forced split proof focus should stay before the fixture split boundary")
+
+        let replayButton = app.buttons["button.trackpad.two_finger_slice_replay"].firstMatch
+        XCTAssertTrue(replayButton.waitForExistence(timeout: 8), "Missing two-finger slice replay trigger")
+        replayButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+
+        _ = waitForDiagnosticsEntry(
+            fileName: "input.jsonl",
+            event: "input_touch_trackpad_drag_summary",
+            timeout: 8
+        ) {
+            ($0["touch_replay_source"] as? String) == "xcui_internal_two_finger_slice_replay"
+                && ($0["mode"] as? String) == "two_finger_slice"
+                && (($0["model_commit_count_per_drag"] as? Int) ?? 0) > 0
+        }
+        _ = waitForDiagnosticsEntry(
+            fileName: "latest.jsonl",
+            event: "nle_clip_split",
+            timeout: 8
+        ) {
+            ($0["status"] as? String) == "ok"
+                && ($0["clip_id"] as? String) == leftClipID
+                && ($0["split_frame"] as? Int) == focusFrame
+                && ($0["clip_count_after"] as? Int) == 3
+                && ($0["timeline_total_frames"] as? Int) == timelineTotalFrames
+                && (($0["clip_split_elapsed_ms"] as? Int) ?? -1) >= 0
         }
     }
 

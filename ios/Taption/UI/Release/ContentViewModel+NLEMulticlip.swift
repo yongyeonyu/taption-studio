@@ -119,16 +119,23 @@ extension ContentViewModel {
         nleTimelineClips = result.clips
         selectedNLEClipID = result.originalClipID
         refreshNLETimelineUnsavedChanges()
+        let selectedClipMidpoint = (clip.timelineStartFrame + result.splitFrame) / 2
+        let forcedFocusFrame = environment["AISS_FORCE_NLE_MULTICLIP_FIXTURE_FOCUS_SELECTED_MIDPOINT"] == "1"
+            ? max(clip.timelineStartFrame + 1, min(result.splitFrame - 1, selectedClipMidpoint))
+            : clip.timelineStartFrame
         refreshNLETimelinePresentation(
-            focusFrame: clip.timelineStartFrame,
+            focusFrame: forcedFocusFrame,
             sourceName: "\(nleTimelineClips.count) clips",
             resolution: videoState.resolution,
             details: videoState.details,
             sourceTimecode: videoState.sourceTimecode
         )
+        if forcedFocusFrame != clip.timelineStartFrame {
+            seek(toFrame: forcedFocusFrame, exact: true, clearsSelection: false)
+        }
         scheduleNLEMultisourcePlayerRebuild(
             reason: "forced_multiclip_fixture",
-            focusFrame: clip.timelineStartFrame
+            focusFrame: forcedFocusFrame
         )
         logAutomation(
             "nle_multiclip_forced_fixture",
@@ -140,6 +147,7 @@ extension ContentViewModel {
                 "left_clip_id": .string(result.originalClipID),
                 "right_clip_id": .string(result.rightClipID),
                 "split_frame": .int(result.splitFrame),
+                "focus_frame": .int(forcedFocusFrame),
                 "timeline_total_frames": .int(result.timelineTotalFrames)
             ]
         )
