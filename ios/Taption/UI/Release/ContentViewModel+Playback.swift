@@ -621,6 +621,7 @@ extension ContentViewModel {
             activeSubtitleChanged: activeSubtitleChanged,
             isBoundaryTransaction: isBoundaryTransaction
         ) {
+            publishLivePlaybackPosition(state)
             playbackPositionPublishCoalescedCount += 1
             if isBoundaryTransaction {
                 playbackBoundaryPositionPublishCoalescedCount += 1
@@ -633,6 +634,7 @@ extension ContentViewModel {
             return
         }
         if shouldSuppressPlaybackPositionPublishAfterBoundary(state) {
+            publishLivePlaybackPosition(state)
             playbackPositionPublishCoalescedCount += 1
             playbackBoundaryPositionPublishSuppressedCount += 1
             playbackBoundaryPositionPublishWindowHitCount += 1
@@ -646,7 +648,19 @@ extension ContentViewModel {
         if isBoundaryTransaction {
             playbackBoundaryPositionPublishSentCount += 1
         }
-        playTimePublisher.send((currentTime: state.currentTime, currentFrame: frame))
+        publishLivePlaybackPosition(state)
+    }
+
+    private func publishLivePlaybackPosition(_ state: VideoPresentationState) {
+        let frame = max(0, state.currentFrame)
+        guard lastLivePlaybackPositionPublishFrame != frame else {
+            return
+        }
+        lastLivePlaybackPositionPublishFrame = frame
+        playTimePublisher.send((
+            currentTime: state.currentTime,
+            currentFrame: frame
+        ))
     }
 
     func shouldCoalescePlaybackPositionPublish(
@@ -710,6 +724,7 @@ extension ContentViewModel {
 
     func resetPlaybackPositionPublisher() {
         lastPlaybackPositionPublishFrame = nil
+        lastLivePlaybackPositionPublishFrame = nil
         lastPlaybackPositionPublishTime = nil
         playbackLastSyncWasBoundaryTransaction = false
         lastPlaybackBoundaryPositionSuppressionTime = nil
@@ -1315,6 +1330,7 @@ extension ContentViewModel {
         }
         isPlaying = playing
         if playing {
+            publishLivePlaybackPosition(videoState)
             replayLatestWhisperProgressiveSnapshotForPlaybackStartIfNeeded()
         }
         updatePlaybackVisualPresentationAfterPlaybackStateChange(playing: playing)

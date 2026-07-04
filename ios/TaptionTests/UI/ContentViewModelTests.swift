@@ -105,6 +105,34 @@ struct ContentViewModelTests {
         }
     }
 
+    @Test func coalescedPlaybackPositionStillPublishesPlayTimeForGlobalCanvas() {
+        let model = ContentViewModel(previewMode: false)
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 10,
+            currentFrame: 0,
+            totalFrames: 300,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080),
+            sourceName: "global-canvas-live-tick.mp4"
+        )
+        model.silentVideoState = model.videoState
+        model.isPlaying = true
+        model.postSTTPlaybackPublishThrottleUntilUptime = ProcessInfo.processInfo.systemUptime + 1
+        var publishedPositions: [(currentTime: TimeInterval, currentFrame: Int)] = []
+        let cancellable = model.playTimePublisher
+            .sink { publishedPositions.append($0) }
+
+        model.syncPlaybackState(currentTime: 1.0 / 30.0)
+        model.syncPlaybackState(currentTime: 2.0 / 30.0)
+
+        withExtendedLifetime(cancellable) {
+            #expect(model.playbackPositionPublishCount == 1)
+            #expect(model.playbackPositionPublishCoalescedCount == 1)
+            #expect(publishedPositions.map(\.currentFrame) == [1, 2])
+        }
+    }
+
     @Test func playbackActiveChangePublishesTimelineContextStateImmediately() {
         let model = ContentViewModel(previewMode: false)
         model.postSTTPlaybackPublishThrottleUntilUptime = ProcessInfo.processInfo.systemUptime + 1
@@ -1076,6 +1104,46 @@ struct ContentViewModelTests {
         #expect(model.pendingWhisperProgressiveSnapshot == nil)
         #expect(model.subtitles.map(\.id) == [latestID])
         #expect(!events.contains("whisper_progressive_snapshot_coalesced_applied"))
+    }
+
+    @Test func playbackStartReplaysRecognizingProgressiveRowsWithoutWaitingForStop() async {
+        var events: [String] = []
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, _ in
+            events.append(event)
+        })
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 10,
+            currentFrame: 0,
+            totalFrames: 300,
+            fps: 30,
+            resolution: CGSize(width: 640, height: 360),
+            sourceName: "stt-playback-start-recognizing.mp4"
+        )
+        model.whisperRecognitionMenuState = WhisperRecognitionMenuState(phase: .recognizing)
+        let liveID = UUID()
+
+        model.applyWhisperProgressiveSnapshot(makeWhisperProgressiveSnapshotPacket(rows: [
+            WhisperRecognitionDraftRow(
+                id: liveID,
+                start: 0,
+                end: 2,
+                text: "visible as playback starts",
+                state: .recognizing,
+                sourceWindowID: UUID()
+            )
+        ]))
+
+        #expect(model.subtitles.isEmpty)
+
+        model.setPlaybackActive(true)
+
+        await waitForViewModelTasks(until: { model.subtitles.map(\.id) == [liveID] })
+
+        #expect(model.subtitles.map(\.id) == [liveID])
+        #expect(model.subtitles[0].text == "visible as playback starts")
+        #expect(events.contains("whisper_progressive_snapshot_replayed_for_playback_start"))
+        #expect(events.filter { $0 == "whisper_progressive_review_snapshot" }.count == 2)
     }
 
     @Test func speechAutoCaptionReplacementDefersWhileBoundaryDragIsActive() {

@@ -47,7 +47,7 @@ struct SubtitleGlobalCanvasView: View {
                 followsPlaybackCentered: followsLivePlayback
             )
 
-            Canvas(rendersAsynchronously: true) { context, canvasSize in
+            Canvas(rendersAsynchronously: false) { context, canvasSize in
                 draw(snapshot: snapshot, in: CGRect(origin: .zero, size: canvasSize), context: context)
             }
             .modifier(

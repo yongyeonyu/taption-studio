@@ -390,6 +390,7 @@ final class ContentViewModel: ObservableObject {
     var playbackDeferredPlayheadSnapCandidateRefreshCount = 0
     var playbackHasDeferredPlayheadSnapCandidateRefresh = false
     var lastPlaybackPositionPublishFrame: Int?
+    var lastLivePlaybackPositionPublishFrame: Int?
     var lastPlaybackPositionPublishTime: TimeInterval?
     var postSTTPlaybackPublishThrottleUntilUptime: TimeInterval?
     var postSTTPlaybackTimeUpdateDeferredUntilUptime: TimeInterval?

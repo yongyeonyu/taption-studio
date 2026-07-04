@@ -102,6 +102,7 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(panelSource.contains("isPlaying: context.playbackClockIsPlaying"))
         #expect(canvasSource.contains("let playTimePublisher: PassthroughSubject<(currentTime: TimeInterval, currentFrame: Int), Never>"))
         #expect(canvasSource.contains("@State private var livePlaybackFrame: Int?"))
+        #expect(canvasSource.contains("Canvas(rendersAsynchronously: false)"))
         #expect(canvasSource.contains("let resolvedCurrentFrame = currentFrameForRendering(totalFrames: totalFrames)"))
         #expect(canvasSource.contains("let followsLivePlayback = followsPlaybackCentered || isPlaying || livePlaybackFrame != nil"))
         #expect(canvasSource.contains("currentFrame: resolvedCurrentFrame"))

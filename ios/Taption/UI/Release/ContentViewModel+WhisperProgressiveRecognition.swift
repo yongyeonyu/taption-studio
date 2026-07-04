@@ -847,7 +847,7 @@ extension ContentViewModel {
 
     func replayLatestWhisperProgressiveSnapshotForPlaybackStartIfNeeded() {
         guard timelineDragSession == nil,
-              whisperRecognitionMenuState.isRecognitionRunning,
+              shouldReplayWhisperProgressiveSnapshotForPlaybackStart(),
               let latestWhisperProgressiveSnapshot,
               Self.whisperProgressiveSnapshotContainsVisibleRecognizingRows(latestWhisperProgressiveSnapshot.packet) else {
             return
@@ -872,6 +872,10 @@ extension ContentViewModel {
                 requiresLatestSnapshotMatch: true
             )
         }
+    }
+
+    private func shouldReplayWhisperProgressiveSnapshotForPlaybackStart() -> Bool {
+        whisperRecognitionMenuState.isRecognitionRunning
     }
 
     private func whisperProgressivePlaybackCoalesceInterval(
