@@ -458,6 +458,65 @@ extension ContentViewModel {
             })
         }
 
+        func reloadWaveformAndSpeechRegionsForNLEMultisourceComposition(
+            reason: String,
+            cacheKey: String?
+        ) {
+            guard let runtimeOverrides = loadedMediaRuntimeOverrides,
+                  runtimeOverrides.prefersPlayerAssetWaveformReload,
+                  let asset = player?.currentItem?.asset,
+                  let sourceID = runtimeOverrides.waveformSourceID else {
+                logAutomation(
+                    "nle_multisource_waveform_reload_skipped",
+                    fields: [
+                        "reason": .string(reason),
+                        "status": .string("missing_player_asset_or_runtime_override")
+                    ]
+                )
+                return
+            }
+
+            cancelWaveformLoad(resetState: false)
+            let waveformRequestID = UUID()
+            self.waveformRequestID = waveformRequestID
+            waveformPeaks = []
+            waveformCache = .empty
+            waveformLoadState = .loading(requestID: waveformRequestID)
+            let speechRegionRequestID: UUID? = editorInterfaceSettings.waveformVADEnabled
+                ? waveformSpeechRegionSession.beginRequest()
+                : nil
+            waveformSpeechRanges = []
+            waveformSpeechRegionLoadState = speechRegionRequestID.map { .loading(requestID: $0, progress: 0.0) } ?? .idle
+            resetWaveformSpeechRegionDisplayProgress()
+
+            logAutomation(
+                "nle_multisource_waveform_reload_requested",
+                fields: [
+                    "reason": .string(reason),
+                    "waveform_request_id": .string(waveformRequestID.uuidString),
+                    "speech_region_request_id": .string(speechRegionRequestID?.uuidString ?? ""),
+                    "source_id": .string(sourceID),
+                    "cache_key": .string(cacheKey ?? ""),
+                    "vad_enabled": .bool(speechRegionRequestID != nil),
+                    "status": .string("starting_on_composition")
+                ]
+            )
+            scheduleWaveformLoad(
+                from: asset,
+                sourceID: sourceID,
+                cacheKey: cacheKey,
+                requestID: waveformRequestID
+            )
+            if let speechRegionRequestID {
+                scheduleWaveformSpeechRegionLoad(
+                    from: asset,
+                    sourceID: sourceID,
+                    cacheKey: cacheKey,
+                    requestID: speechRegionRequestID
+                )
+            }
+        }
+
         func updateSpeechRegionLoadProgress(requestID: UUID, progress: Double) {
             guard case .loading(let currentRequestID, _) = waveformSpeechRegionLoadState,
                   currentRequestID == requestID else { return }

@@ -2107,10 +2107,12 @@
   video-player `X` button now deletes only the selected clip when a multiclip
   manifest has more than one clip; if selection is stale or absent it deletes
   the clip currently under the playhead, closes the resulting gap, and focuses
-  the next or previous remaining clip. Single-clip timelines keep the existing
-  full video close behavior. This is still a manifest/UI slice, not a full
-  multi-source AVPlayer composition. Focused proof passed `git diff --check`,
-  `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption
+  the next or previous remaining clip. If neither an explicit selection nor a
+  playhead-synced clip can be resolved, the `X` must not close the full loaded
+  video; it should leave the timeline intact and log `nle_clip_delete_ignored`.
+  Single-clip timelines keep the existing full video close behavior. This is
+  still a manifest/UI slice, not a full multi-source AVPlayer composition.
+  Focused proof passed `git diff --check`, `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption
   -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
   -only-testing:TaptionTests/NLEMulticlipTimelinePlannerTests -quiet`, and
   `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption
@@ -2198,6 +2200,28 @@
   `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption
   -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
   -only-testing:TaptionTests/ContentViewModelTests/selectedNLEClipJoinHealsAdjacentSplitPiecesOnly -quiet`.
+- `2026-07-04 KST`: owner clarified the deletion contract again: tapping the
+  video-player top/right `X` in multiclip mode deletes only the selected clip,
+  or the clip currently synced under the playhead when no selected clip exists.
+  The ViewModel now refuses the old full-video close fallback when no valid
+  selected/playhead-synced clip can be found, logs `nle_clip_delete_ignored`,
+  and leaves all clips/player state intact. Single-clip timelines still use the
+  existing close-video behavior. Focused proof passed `git diff --check`,
+  `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption
+  -destination 'generic/platform=iOS' build -quiet`, `cd ios && xcodebuild
+  build-for-testing -project taption.xcodeproj -scheme Taption -destination
+  'platform=iOS Simulator,name=iPad Pro 11-inch (M5)' -derivedDataPath
+  build/FocusedTestDerivedData-nle-player-rebuild -parallel-testing-enabled NO
+  -quiet`, and `cd ios && xcodebuild test -project taption.xcodeproj -scheme
+  Taption -destination 'platform=iOS Simulator,name=iPad Pro 11-inch (M5)'
+  -derivedDataPath build/FocusedTestDerivedData-nle-player-rebuild
+  -parallel-testing-enabled NO
+  -only-testing:TaptionTests/NLEMulticlipTimelinePlannerTests
+  -only-testing:TaptionTests/ContentViewModelTests/mediaMetadataOpenAppendsNLETimelineManifestAndFocusesNewClip
+  -only-testing:TaptionTests/ContentViewModelTests/nleMultisourceCompositionRebuildsPlayerAfterSecondClipMetadata
+  -quiet`; the first two attempts on `iPad Air 11-inch (M4)` were blocked
+  before test-body execution by simulator `Busy / Application failed preflight
+  checks`, not by a Taption assertion failure.
 - `2026-07-04 KST`: added local multiclip perceived-delay telemetry to the
   simulator-testable ViewModel operation path. Media append/import, clip focus,
   focused clip delete, selected clip split, selected clip trim/adjust, and
@@ -2291,6 +2315,24 @@
   'generic/platform=iOS' build -quiet`. A transient verification blocker was
   resolved by deleting generated `ios/build`, Taption DerivedData, and
   unavailable simulator cache after the Mac had only 116 MB free.
+- `2026-07-04 KST`: multi-source playback composition now also re-routes
+  waveform and VAD startup to the composed `AVMutableComposition`. After a
+  generation-guarded NLE composition rebuild prepares `AVPlayer`, the ViewModel
+  cancels stale single-file waveform work, creates fresh waveform / speech
+  region request IDs, logs `nle_multisource_waveform_reload_requested`, and
+  schedules waveform plus VAD loaders from the current player asset with the
+  shared NLE cache key. This prevents the visible timeline waveform/VAD lane
+  from staying attached only to the second imported file after append or
+  mutation. Whisper STT still needs an asset/composition audio-extraction path,
+  because the production recognition starter currently requires
+  `selectedVideoURL`; that remains a separate STT slice. Focused proof passed
+  `git diff --check`, `cd ios && xcodebuild test -project taption.xcodeproj
+  -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch
+  (M4)' -derivedDataPath build/FocusedTestDerivedData-nle-player-rebuild
+  -parallel-testing-enabled NO
+  -only-testing:TaptionTests/ContentViewModelTests/nleMultisourceCompositionRebuildsPlayerAfterSecondClipMetadata
+  -quiet`, and `cd ios && xcodebuild -project taption.xcodeproj -scheme
+  Taption -destination 'generic/platform=iOS' build -quiet`.
 - Multiclip first implementation target:
   1. Add the ability to load additional video files into the same project.
      When a project already has a loaded video, choosing Album or Files again
@@ -2316,8 +2358,9 @@
      playback/composition lane so clip deletion, focus, and append are reflected
      by actual media playback, waveform, VAD, STT, and export. The first
      `NLEMultisourceCompositionBuilder` unit slice and generation-guarded
-     `AVPlayer` rebuild now exist. Next route export, waveform/VAD/STT cache
-     sources, recent-session save, and local-project restore through the same
+     `AVPlayer` rebuild now exist, and waveform/VAD reload now uses the
+     composed player asset. Next route Whisper STT audio extraction, export,
+     recent-session save, and local-project restore through the same
      multi-source composition/registry so those surfaces cannot diverge from
      playback truth.
   2. Add selected-clip cut/slice, lengthen, shorten, join/merge, overwrite

@@ -878,6 +878,19 @@ extension ContentViewModelTests {
         #expect(model.moveSelectedNLEClipFocus(.next))
         #expect(model.selectedNLEClipID == "clip_1_second")
 
+        model.selectedNLEClipID = "missing_clip"
+        model.videoState.currentFrame = 10_000
+        model.closeVideoOrDeleteFocusedNLEClip()
+        #expect(model.nleTimelineClips.map(\.id) == ["clip_0_first", "clip_1_second"])
+        #expect(model.player != nil)
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_clip_delete_ignored"
+                && fields["status"] == .string("no_selected_or_playhead_synced_clip")
+                && fields["clip_count"] == .int(2)
+                && hasNonnegativeOperationElapsed(fields)
+                && hasNonnegativeIntegerField("clip_delete_elapsed_ms", in: fields)
+        })
+
         model.selectedNLEClipID = nil
         model.seek(toFrame: 100, exact: true, clearsSelection: false)
         model.closeVideoOrDeleteFocusedNLEClip()
@@ -1067,6 +1080,13 @@ extension ContentViewModelTests {
         #expect(event?.1["clip_count"] == .int(2))
         #expect(event?.1["is_player_ready"] == .bool(true))
         #expect(hasNonnegativeIntegerField("composition_rebuild_elapsed_ms", in: event?.1 ?? [:]))
+        let waveformReloadEvent = recorder.events.last { event, fields in
+            event == "nle_multisource_waveform_reload_requested" &&
+                fields["reason"] == .string("media_open")
+        }
+        #expect(waveformReloadEvent?.1["source_id"] == .string("nle_multisource_composition"))
+        #expect(waveformReloadEvent?.1["cache_key"] == .string("nle:clip_0_first,clip_1_second"))
+        #expect(waveformReloadEvent?.1["status"] == .string("starting_on_composition"))
 
         await MainActor.run {
             #expect(model.player?.currentItem?.asset is AVMutableComposition)

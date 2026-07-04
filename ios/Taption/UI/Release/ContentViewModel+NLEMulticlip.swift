@@ -199,7 +199,18 @@ extension ContentViewModel {
                 from: nleTimelineClips,
                 timelineFPS: nleTimelinePrimaryFPS
               ) else {
-            closeCurrentVideo()
+            logAutomation(
+                "nle_clip_delete_ignored",
+                fields: [
+                    "source": .string("video_player_close_button"),
+                    "selected_clip_id": .string(selectedNLEClipID ?? ""),
+                    "current_frame": .int(videoState.currentFrame),
+                    "clip_count": .int(nleTimelineClips.count),
+                    "operation_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
+                    "clip_delete_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
+                    "status": .string("no_selected_or_playhead_synced_clip")
+                ]
+            )
             return
         }
 
@@ -623,16 +634,21 @@ extension ContentViewModel {
                         return
                     }
                     self.prepareLoadedMediaPlayer(for: composition)
+                    let waveformCacheKey = "nle:\(clips.map(\.id).joined(separator: ","))"
                     self.loadedMediaRuntimeOverrides = LoadedMediaRuntimeOverrides(
                         exportSource: nil,
                         waveformSourceID: "nle_multisource_composition",
-                        waveformCacheKey: "nle:\(clips.map(\.id).joined(separator: ","))"
+                        waveformCacheKey: waveformCacheKey
                     )
                     let clampedFrame = FrameClockSync.clampedFrame(
                         targetFrame,
                         totalFrames: self.videoState.totalFrames
                     )
                     self.seek(toFrame: clampedFrame, exact: true, clearsSelection: false)
+                    self.reloadWaveformAndSpeechRegionsForNLEMultisourceComposition(
+                        reason: reason,
+                        cacheKey: waveformCacheKey
+                    )
                     self.logAutomation(
                         "nle_multisource_composition_rebuild_completed",
                         fields: [

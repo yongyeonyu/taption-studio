@@ -176,6 +176,13 @@ struct NLEMulticlipTimelinePlannerTests {
                 in: clips
             ) == "clip_b"
         )
+        #expect(
+            NLEMulticlipTimelinePlanner.clipDeletionTargetID(
+                selectedClipID: "missing_clip",
+                currentFrame: 10_000,
+                in: clips
+            ) == nil
+        )
 
         let result = try #require(
             NLEMulticlipTimelinePlanner.deletingClip(
