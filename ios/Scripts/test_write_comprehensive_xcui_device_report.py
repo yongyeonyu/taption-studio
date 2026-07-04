@@ -150,6 +150,17 @@ class ComprehensiveXCUIDeviceReportTests(unittest.TestCase):
         self.assertIn("internal replay", rows_by_feature["two-finger slice replay"]["evidence"])
         self.assertEqual(rows_by_feature["touch windows playback split"]["status"], "passed")
         self.assertEqual(
+            rows_by_feature["touch windows playback split"]["metrics"],
+            {
+                "touch_window_count_playing": 1,
+                "touch_window_count_stopped": 1,
+                "touch_render_packet_sample_count_playing": 1,
+                "touch_render_packet_sample_count_stopped": 1,
+                "touch_retained_render_cache_hit_count_playing": 1,
+                "touch_retained_render_cache_hit_count_stopped": 1,
+            },
+        )
+        self.assertEqual(
             rows_by_feature["drag"]["metrics"],
             {
                 "touch_drag_summary_record_count": 1,
@@ -178,6 +189,49 @@ class ComprehensiveXCUIDeviceReportTests(unittest.TestCase):
         self.assertIn("| Feature | Status | Evidence | Metrics |", report)
         self.assertIn("`touch_move_to_visual_p95_ms`=7.25", report)
         self.assertIn("`touch_visual_callback_gap_max_ms`=13.5", report)
+
+    def test_feature_matrix_playback_split_metrics_keep_zero_state_counts(self) -> None:
+        rows = REPORT_MODULE.feature_matrix(
+            {
+                "touch_keyboard_lhandle": {
+                    "xcresult_result": "Passed",
+                    "analysis_failures": [],
+                    "analysis_present": True,
+                    "analysis": {
+                        "touch_window_counts_by_kind_and_playback_state": {
+                            "trackpad_pan|playing": 2,
+                        },
+                        "touch_window_render_packet_sample_counts_by_kind_and_playback_state": {
+                            "trackpad_pan|playing": 3,
+                        },
+                        "touch_window_retained_render_cache_hit_counts_by_kind_and_playback_state": {
+                            "trackpad_pan|playing": 4,
+                        },
+                    },
+                },
+                "multitouch_pinch": {
+                    "xcresult_result": "Passed",
+                    "analysis_failures": [],
+                    "analysis_present": True,
+                    "analysis": {},
+                },
+            },
+            include_beta=False,
+        )
+
+        row = {row["feature"]: row for row in rows}["touch windows playback split"]
+        self.assertEqual(row["status"], "failed")
+        self.assertEqual(
+            row["metrics"],
+            {
+                "touch_window_count_playing": 2,
+                "touch_window_count_stopped": 0,
+                "touch_render_packet_sample_count_playing": 3,
+                "touch_render_packet_sample_count_stopped": 0,
+                "touch_retained_render_cache_hit_count_playing": 4,
+                "touch_retained_render_cache_hit_count_stopped": 0,
+            },
+        )
 
     def test_feature_matrix_keeps_physical_slice_manual_when_replay_passes(self) -> None:
         rows = REPORT_MODULE.feature_matrix(

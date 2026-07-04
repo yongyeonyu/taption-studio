@@ -132,7 +132,7 @@ def compact_metrics(analysis: dict[str, Any], names: list[str]) -> dict[str, Any
 def markdown_metrics(metrics: dict[str, Any] | None) -> str:
     if not metrics:
         return "-"
-    return ", ".join(f"`{key}`={value}" for key, value in sorted(metrics.items()))
+    return ", ".join(f"`{key}`={value}" for key, value in metrics.items())
 
 
 def feature_matrix(subruns: dict[str, dict[str, Any]], include_beta: bool) -> list[dict[str, Any]]:
@@ -172,6 +172,27 @@ def feature_matrix(subruns: dict[str, dict[str, Any]], include_beta: bool) -> li
                 merged.update(value)
         return merged
 
+    def playback_state_metric_totals(field: str, prefix: str) -> dict[str, int]:
+        totals = {"playing": 0, "stopped": 0}
+        saw_metric = False
+        for analysis in (touch_analysis, multi_analysis, slice_replay_analysis):
+            value = analysis.get(field, {})
+            if not isinstance(value, dict):
+                continue
+            for key, count in value.items():
+                if not isinstance(key, str):
+                    continue
+                state = key.rsplit("|", maxsplit=1)[-1]
+                if state not in totals:
+                    continue
+                if isinstance(count, bool) or not isinstance(count, (int, float)):
+                    continue
+                saw_metric = True
+                totals[state] += int(count)
+        if not saw_metric:
+            return {}
+        return {f"{prefix}_{state}": count for state, count in totals.items()}
+
     physical_slice_checks = [
         any_analysis_count("xcui_trackpad_two_finger_slice_mode_count") > 0,
         any_analysis_count("xcui_trackpad_two_finger_slice_visual_count") > 0,
@@ -200,6 +221,20 @@ def feature_matrix(subruns: dict[str, dict[str, Any]], include_beta: bool) -> li
     visual_callback_gap_max = any_analysis_max("touch_visual_callback_gap_max_ms")
     if visual_callback_gap_max is not None:
         drag_metrics["touch_visual_callback_gap_max_ms"] = visual_callback_gap_max
+    touch_window_metrics = (
+        playback_state_metric_totals(
+            "touch_window_counts_by_kind_and_playback_state",
+            "touch_window_count",
+        )
+        | playback_state_metric_totals(
+            "touch_window_render_packet_sample_counts_by_kind_and_playback_state",
+            "touch_render_packet_sample_count",
+        )
+        | playback_state_metric_totals(
+            "touch_window_retained_render_cache_hit_counts_by_kind_and_playback_state",
+            "touch_retained_render_cache_hit_count",
+        )
+    )
 
     rows = [
         {
@@ -274,6 +309,7 @@ def feature_matrix(subruns: dict[str, dict[str, Any]], include_beta: bool) -> li
                 any(key.endswith("|stopped") for key in any_analysis_map("touch_window_retained_render_cache_hit_counts_by_kind_and_playback_state")),
             ]),
             "evidence": "playing/stopped touch windows with latency and retained-render cache-hit samples",
+            "metrics": touch_window_metrics,
         },
         {
             "feature": "keyboard input",

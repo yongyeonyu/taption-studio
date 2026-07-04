@@ -585,6 +585,15 @@
     the proof report while preserving the physical two-finger slice
     `manual_required` boundary. Focused proof passed `python3 -m unittest
     ios/Scripts/test_write_comprehensive_xcui_device_report.py`.
+  - `2026-07-04 KST`: the same comprehensive report now also surfaces
+    playback-state split and retained-render evidence as compact numeric metrics
+    on the `touch windows playback split` row. Instead of embedding raw
+    `trackpad_pan|stopped` map keys into Markdown, the report aggregates
+    playing/stopped counts for touch windows, render-packet samples, and
+    retained-render cache hits, preserving zero counts for a state once the
+    metric exists. This keeps the table readable and still leaves row status and
+    suite exit code unchanged. Focused proof passed
+    `python3 -m unittest ios/Scripts/test_write_comprehensive_xcui_device_report.py`.
   - `2026-07-04 KST`: comprehensive XCUITest optional `beta_basic_features`
     runner drift is fixed. `run_comprehensive_xcui_device_validation.sh` no
     longer overrides the `basic_features` analyzer defaults with removed
