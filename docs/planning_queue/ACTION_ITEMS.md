@@ -51,19 +51,22 @@
 - current active order: `1 / 7`
 - current active item: `touch-latency-procreate-class-input-pipeline`
 - latest physical-device automation recheck: `2026-07-04 KST`
-  `ios/Reports/BetaDeviceTest/20260704T065000-touch-keyboard-xcui-live/`.
-  The connected iPad reports `passcodeRequired=false` and
+  `ios/Reports/BetaDeviceTest/faceid-off-touch-keyboard-lhandle-live-20260704T025209Z/`.
+  Face ID off is not the proof gate by itself; count the iPad preflight only
+  after `device info lockState` records `passcodeRequired=false` and
   `unlockedSinceBoot=true`. Host `automationmodetool status` still prints
   disabled, but `authentication_bypass_enabled=true` and Developer Tools
   security is enabled, so xcodebuild entered the XCUITest body on demand.
-  `xcui-device-test.xcresult` passed with `failedTests=0`; analyzer reports
-  `failures=[]`, `xcui_edit_l_handle_ready_count=1`,
+  `xcui_status=0`, `beta_analysis_status=0`, and `stt_touch_analysis_status=0`.
+  Analyzer reports `failures=[]`, `touch_latency_p95_ms=22.4216`,
+  `touch_move_to_visual_p95_ms=6.6719`,
+  `timeline_visible_follow_dispatch_p95_ms=1.5795`,
+  `xcui_edit_l_handle_ready_count=1`, `xcui_edit_l_handle_drag_count=6`,
   `xcui_edit_l_handle_drag_nonzero_translation_count=4`,
   `xcui_subtitle_boundary_handle_drag_count=5`,
-  `xcui_touch_keyboard_text_changed_count=11`, and
-  `timeline_visible_follow_dispatch_p95_ms=1.7218`. The runbook now explicitly
-  marks the two-finger slice runner as internal replay-only and keeps physical
-  two-finger slice as manual-required UITouch evidence.
+  `xcui_touch_keyboard_text_changed_count=11`, retained-render cache hit/miss
+  `34/0`. The runbook keeps the two-finger slice runner as internal replay-only
+  and keeps physical two-finger slice as manual-required UITouch evidence.
 - latest completed NLE item: `complete-nle-100-percent-playback-optimization`
   closed on `2026-07-02` with
   `audit_nle_goal_completion.py --require-complete`, counts
@@ -1343,6 +1346,13 @@
     Automation Mode before the UI test body. Keep this as host Automation Mode
     on-demand blocker evidence only; it does not supersede the earlier passing
     physical L-handle behavior proof because no current UI test body ran.
+  - `2026-07-04 KST`: follow-up run
+    `ios/Reports/BetaDeviceTest/faceid-off-touch-keyboard-lhandle-live-20260704T025209Z/`
+    entered the physical XCUITest body and passed with `xcui_status=0`,
+    `beta_analysis_status=0`, and `stt_touch_analysis_status=0`. Treat the
+    timeout rerun above as stale host-on-demand evidence; current proof is not
+    blocked by Face ID or passcode as long as `passcodeRequired=false` /
+    `unlockedSinceBoot=true` is recorded before the run.
 - Remaining action:
   - The edit-mode physical L-handle literal-coordinate proof is now current.
     Keep it separate from the broader touch-latency gate; the

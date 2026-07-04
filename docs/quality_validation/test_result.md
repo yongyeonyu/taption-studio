@@ -101,14 +101,31 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     `xcui_edit_l_handle_drag_topmost_ok_count=6`,
     `xcui_edit_l_handle_drag_touch_target_size_ok_count=6`, and
     `xcui_edit_l_handle_ready_size_ok_count=1`.
-  - Fresh rerun
+  - Earlier rerun
     `ios/Reports/BetaDeviceTest/20260704T-faceid-off-touch-keyboard-lhandle-rerun/`
     confirms the connected iPad is not passcode-blocked
     (`passcodeRequired=false`, `unlockedSinceBoot=true`) and build-for-testing
     succeeds, but the UI test runner fails before body entry with
-    `Timed out while enabling automation mode`. This is current host Automation
+    `Timed out while enabling automation mode`. This is stale host Automation
     Mode on-demand blocker evidence only and does not invalidate the earlier
-    body-entered physical L-handle proof.
+    or later body-entered physical L-handle proof.
+  - Fresh follow-up
+    `ios/Reports/BetaDeviceTest/faceid-off-touch-keyboard-lhandle-live-20260704T025209Z/`
+    proves the current Face ID/passcode recheck path: `device-lock-state.log`
+    reports `passcodeRequired=false` and `unlockedSinceBoot=true`, xcodebuild
+    entered the physical-device XCUITest body on demand, and the runner passed
+    with `xcui_status=0`, `beta_analysis_status=0`, and
+    `stt_touch_analysis_status=0`.
+  - The latest `touch-keyboard-xcui-analysis.json` has `failures=[]`,
+    touch latency p95 `22.42162497714162ms`, touch move-to-visual p95
+    `6.671875016763806ms`, timeline visible-follow dispatch p95
+    `1.5794583596289158ms`, `xcui_edit_l_handle_drag_count=6`,
+    `xcui_edit_l_handle_drag_frontmost_count=6`,
+    `xcui_edit_l_handle_drag_topmost_ok_count=6`,
+    `xcui_edit_l_handle_drag_touch_target_size_ok_count=6`,
+    `xcui_subtitle_boundary_handle_drag_count=5`,
+    `xcui_touch_keyboard_text_changed_count=11`, and retained-render cache
+    hit/miss `34/0`.
   - The previous
     `ios/Reports/BetaDeviceTest/touch-latency-preflight-recheck-20260703T0250Z-build113/`
     preflight blocker remains useful historical evidence only. The open touch
