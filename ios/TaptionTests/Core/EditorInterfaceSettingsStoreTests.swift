@@ -55,6 +55,20 @@ struct EditorInterfaceSettingsStoreTests {
         #expect(loaded.trackpadHorizontalSensitivityStep == -4.5)
     }
 
+    @Test func zoomWindowDurationPersistsAcrossSaveAndLoad() throws {
+        let suiteName = "EditorInterfaceSettingsStoreTests.zoom-window-duration.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let store = EditorInterfaceSettingsStore(defaults: defaults)
+        let saved = EditorInterfaceSettings(zoomWindowDurationSeconds: 17)
+
+        store.save(saved)
+        let loaded = store.load()
+
+        #expect(loaded.zoomWindowDurationSeconds == 17)
+    }
+
     @Test func legacyWhiteModePreferenceFallsBackAndIsRemovedOnNextSave() throws {
         let suiteName = "EditorInterfaceSettingsStoreTests.white-mode.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))

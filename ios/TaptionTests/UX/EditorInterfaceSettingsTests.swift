@@ -148,6 +148,26 @@ struct EditorInterfaceSettingsTests {
         #expect(leftDecoded.trackpadToolColumnSide == .left)
     }
 
+    @Test func zoomWindowDurationDefaultsEightAndClampsFiveThroughTwentySeconds() throws {
+        let defaultSettings = EditorInterfaceSettings()
+        let short = EditorInterfaceSettings(zoomWindowDurationSeconds: -1)
+        let long = EditorInterfaceSettings(zoomWindowDurationSeconds: 99)
+        let rounded = EditorInterfaceSettings(zoomWindowDurationSeconds: 12.6)
+        let updated = defaultSettings.updatingZoomWindowDurationSeconds(19)
+        let legacyDecoded = try JSONDecoder().decode(
+            EditorInterfaceSettings.self,
+            from: try #require(#"{"textSizeStep":-2}"#.data(using: .utf8))
+        )
+
+        #expect(defaultSettings.zoomWindowDurationSeconds == 8)
+        #expect(defaultSettings.zoomWindowDurationDisplayText == "8s")
+        #expect(short.zoomWindowDurationSeconds == 5)
+        #expect(long.zoomWindowDurationSeconds == 20)
+        #expect(rounded.zoomWindowDurationSeconds == 13)
+        #expect(updated.zoomWindowDurationSeconds == 19)
+        #expect(legacyDecoded.zoomWindowDurationSeconds == 8)
+    }
+
     @Test func playbackWidgetPositionDefaultsTopAndPersistsBottom() throws {
         let bottom = EditorInterfaceSettings(playbackWidgetPosition: .bottomOfTouchpad)
         let bottomData = try JSONEncoder().encode(bottom)

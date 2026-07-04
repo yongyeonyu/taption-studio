@@ -800,11 +800,7 @@ extension ContentViewModel {
         TimelineRenderPerformanceTuning.deferPlaybackRenderClockStart(
             until: finished + TimelineRenderPerformanceTuning.postSTTPlaybackRenderClockStartDelay
         )
-        TimelineRenderPerformanceTuning.deferPlaybackTimeUpdates(
-            until: finished + TimelineRenderPerformanceTuning.postSTTPlaybackVisualActivationDelay
-        )
-        postSTTPlaybackTimeUpdateDeferredUntilUptime =
-            finished + TimelineRenderPerformanceTuning.postSTTPlaybackVisualActivationDelay
+        postSTTPlaybackTimeUpdateDeferredUntilUptime = nil
         let prerollRequested = playbackController.prerollForImmediatePlayback()
         let elapsed = max(0, finished - started)
         let fields: [String: AutomationLogValue] = [
@@ -819,9 +815,8 @@ extension ContentViewModel {
             "post_stt_playback_render_clock_start_delay_ms": .double(
                 TimelineRenderPerformanceTuning.postSTTPlaybackRenderClockStartDelay * 1_000
             ),
-            "post_stt_playback_time_updates_deferred_ms": .double(
-                TimelineRenderPerformanceTuning.postSTTPlaybackVisualActivationDelay * 1_000
-            ),
+            "post_stt_playback_time_updates_deferred_ms": .double(0),
+            "post_stt_playback_time_updates_deferred": .bool(false),
             "post_stt_playback_preroll_requested": .bool(prerollRequested),
             "post_stt_playback_publish_throttle_window_sec": .double(Self.postSTTPlaybackPublishThrottleWindow),
             "post_stt_playback_publish_throttle_interval_ms": .double(

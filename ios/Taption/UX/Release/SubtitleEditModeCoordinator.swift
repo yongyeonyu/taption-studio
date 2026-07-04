@@ -212,8 +212,9 @@ extension EditorCanvasView {
         guard timelineZoomState.isFitToView else { return }
         let fallbackDuration = Double(max(timelineTotalFrames, 1)) / max(videoState.normalizedFPS, 0.001)
         let totalDuration = videoState.duration > 0 ? videoState.duration : fallbackDuration
-        guard totalDuration > 8 else { return }
-        timelineZoomState.setVisibleDuration(seconds: 8, totalDuration: totalDuration)
+        let visibleSeconds = editorInterfaceSettings.zoomWindowDurationSeconds
+        guard totalDuration > visibleSeconds else { return }
+        timelineZoomState.setVisibleDuration(seconds: visibleSeconds, totalDuration: totalDuration)
     }
 
     private var subtitleEditModeNavigationSubtitles: [SubtitleSegment] {

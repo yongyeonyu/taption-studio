@@ -294,6 +294,8 @@ struct AppUIStringsTests {
         #expect(AppUIStrings.settingsTrackpadToolColumnSideTitle == "Trackpad Widget Side")
         #expect(AppUIStrings.settingsTrackpadToolColumnSideLeftTitle == "Left")
         #expect(AppUIStrings.settingsTrackpadToolColumnSideRightTitle == "Right")
+        #expect(AppUIStrings.settingsZoomWindowDurationTitle == "Zoom Window Duration")
+        #expect(AppUIStrings.settingsZoomWindowDurationDetail.contains("triangle zoom button"))
         #expect(AppUIStrings.settingsPlaybackWidgetPositionTitle == "Main Playback Widget Position")
         #expect(AppUIStrings.settingsPlaybackWidgetPositionBottomTitle == "Bottom")
         #expect(AppUIStrings.settingsPlaybackWidgetPositionTopTitle == "Top")

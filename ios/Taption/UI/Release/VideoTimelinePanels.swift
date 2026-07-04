@@ -282,7 +282,7 @@ struct SubtitleSegmentsPanelView: View {
             SegmentToolButton(
                 systemName: "triangle",
                 accessibilityID: "button.trackpad.one_frame_scale",
-                accessibilityLabel: "Show 8 seconds zoom scale",
+                accessibilityLabel: "Show \(Int(editorInterfaceSettings.zoomWindowDurationSeconds.rounded())) seconds zoom scale",
                 iconAccentColor: zoomToolIconColor(for: .oneFrameScale)
             ) {
                 dismissPortraitEditingForTouchpadInput()
@@ -290,7 +290,10 @@ struct SubtitleSegmentsPanelView: View {
                     let totalDuration = context.videoState.duration > 0
                         ? context.videoState.duration
                         : Double(context.timelineTotalFrames) / context.videoState.normalizedFPS
-                    context.zoomState.wrappedValue.setVisibleDuration(seconds: 8, totalDuration: totalDuration)
+                    context.zoomState.wrappedValue.setVisibleDuration(
+                        seconds: editorInterfaceSettings.zoomWindowDurationSeconds,
+                        totalDuration: totalDuration
+                    )
                 }
             }
             ZStack {

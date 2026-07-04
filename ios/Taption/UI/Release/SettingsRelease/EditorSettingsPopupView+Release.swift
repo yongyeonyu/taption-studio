@@ -86,6 +86,24 @@ extension EditorSettingsPopupView {
         )
     }
 
+    var zoomWindowDurationRow: some View {
+        sliderValueRow(
+            title: uiText(AppUIStrings.settingsZoomWindowDurationTitle),
+            detail: uiText(AppUIStrings.settingsZoomWindowDurationDetail),
+            value: Binding(
+                get: { settings.zoomWindowDurationSeconds },
+                set: { onChange(settings.updatingZoomWindowDurationSeconds($0)) }
+            ),
+            range: EditorInterfaceSettings.minimumZoomWindowDurationSeconds...EditorInterfaceSettings.maximumZoomWindowDurationSeconds,
+            step: EditorInterfaceSettings.zoomWindowDurationStepSeconds,
+            valueText: settings.zoomWindowDurationDisplayText,
+            minLabel: "\(Int(EditorInterfaceSettings.minimumZoomWindowDurationSeconds))s",
+            maxLabel: "\(Int(EditorInterfaceSettings.maximumZoomWindowDurationSeconds))s",
+            accessibilityID: "slider.settings.zoom_window_duration",
+            valueWidth: 54
+        )
+    }
+
     var playbackWidgetPositionRow: some View {
         segmentedSettingRow(
             title: uiText(AppUIStrings.settingsPlaybackWidgetPositionTitle),
@@ -519,6 +537,7 @@ extension EditorSettingsPopupView {
             magnetSnappingStrengthRow
             trackpadHorizontalSensitivityRow
             trackpadToolColumnSideRow
+            zoomWindowDurationRow
             diamondHandlePositionRow
         }
     }

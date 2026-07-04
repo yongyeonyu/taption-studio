@@ -70,6 +70,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         case trackpadToolColumnSide
         case playbackWidgetPosition
         case portraitKeyboardPosition
+        case zoomWindowDurationSeconds
         case subtitleSaveFormat
         case showsTimeFrameWidget
         case showsSubtitlePreviewWidget
@@ -105,6 +106,10 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     static let maximumTrackpadHorizontalSensitivityStep: Double = 32
     static let trackpadHorizontalSensitivityStepInterval: Double = 0.5
     static let defaultTrackpadHorizontalSensitivityStep: Double = 0
+    static let minimumZoomWindowDurationSeconds: Double = 5
+    static let maximumZoomWindowDurationSeconds: Double = 20
+    static let defaultZoomWindowDurationSeconds: Double = 8
+    static let zoomWindowDurationStepSeconds: Double = 1
     static let minimumMagnetSnappingStrengthStep = minimumDisplayedMagnetSnappingStrengthStep - displayedMagnetSnappingStrengthBaselineOffset
     static let maximumMagnetSnappingStrengthStep = 5
     static let defaultMagnetSnappingStrengthStep = 0
@@ -133,6 +138,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     var trackpadToolColumnSide: TrackpadToolColumnSide = .right
     var playbackWidgetPosition: PlaybackWidgetPosition = .topOfTouchpad
     var portraitKeyboardPosition: PortraitKeyboardPosition = .belowTrackpad
+    var zoomWindowDurationSeconds = defaultZoomWindowDurationSeconds
     var subtitleSaveFormat: SubtitleSaveFormat = .plain
     var showsTimeFrameWidget = true
     var showsSubtitlePreviewWidget = true
@@ -160,6 +166,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         rawTrackpadToolColumnSide: TrackpadToolColumnSide,
         rawPlaybackWidgetPosition: PlaybackWidgetPosition,
         rawPortraitKeyboardPosition: PortraitKeyboardPosition,
+        rawZoomWindowDurationSeconds: Double,
         rawSubtitleSaveFormat: SubtitleSaveFormat,
         rawShowsTimeFrameWidget: Bool,
         rawShowsSubtitlePreviewWidget: Bool,
@@ -186,6 +193,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         trackpadToolColumnSide = rawTrackpadToolColumnSide
         playbackWidgetPosition = rawPlaybackWidgetPosition
         portraitKeyboardPosition = rawPortraitKeyboardPosition
+        zoomWindowDurationSeconds = Self.clampedZoomWindowDurationSeconds(rawZoomWindowDurationSeconds)
         subtitleSaveFormat = rawSubtitleSaveFormat
         showsTimeFrameWidget = rawShowsTimeFrameWidget
         showsSubtitlePreviewWidget = rawShowsSubtitlePreviewWidget
@@ -214,6 +222,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         trackpadToolColumnSide: TrackpadToolColumnSide = .right,
         playbackWidgetPosition: PlaybackWidgetPosition = .topOfTouchpad,
         portraitKeyboardPosition: PortraitKeyboardPosition = .belowTrackpad,
+        zoomWindowDurationSeconds: Double = defaultZoomWindowDurationSeconds,
         subtitleSaveFormat: SubtitleSaveFormat = .plain,
         showsTimeFrameWidget: Bool = true,
         showsSubtitlePreviewWidget: Bool = true,
@@ -241,6 +250,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawTrackpadToolColumnSide: trackpadToolColumnSide,
             rawPlaybackWidgetPosition: playbackWidgetPosition,
             rawPortraitKeyboardPosition: portraitKeyboardPosition,
+            rawZoomWindowDurationSeconds: zoomWindowDurationSeconds,
             rawSubtitleSaveFormat: subtitleSaveFormat,
             rawShowsTimeFrameWidget: showsTimeFrameWidget,
             rawShowsSubtitlePreviewWidget: showsSubtitlePreviewWidget,
@@ -271,6 +281,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawTrackpadToolColumnSide: trackpadToolColumnSide,
             rawPlaybackWidgetPosition: playbackWidgetPosition,
             rawPortraitKeyboardPosition: portraitKeyboardPosition,
+            rawZoomWindowDurationSeconds: zoomWindowDurationSeconds,
             rawSubtitleSaveFormat: subtitleSaveFormat,
             rawShowsTimeFrameWidget: showsTimeFrameWidget,
             rawShowsSubtitlePreviewWidget: showsSubtitlePreviewWidget,
@@ -306,6 +317,10 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
 
     var waveformHeightPercent: Int {
         Int((waveformHeightScale * 100).rounded())
+    }
+
+    var zoomWindowDurationDisplayText: String {
+        "\(Int(zoomWindowDurationSeconds.rounded()))s"
     }
 
     var waveformColumnWidthMultiplier: Double {
@@ -458,6 +473,12 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         return copy.normalized
     }
 
+    func updatingZoomWindowDurationSeconds(_ seconds: Double) -> EditorInterfaceSettings {
+        var copy = self
+        copy.zoomWindowDurationSeconds = seconds
+        return copy.normalized
+    }
+
     func toggledPortraitKeyboardPosition() -> EditorInterfaceSettings {
         updatingPortraitKeyboardPosition(portraitKeyboardPosition == .belowTrackpad ? .aboveTrackpad : .belowTrackpad)
     }
@@ -570,6 +591,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         let trackpadToolColumnSide = try container.decodeIfPresent(TrackpadToolColumnSide.self, forKey: .trackpadToolColumnSide) ?? .right
         let playbackWidgetPosition = try container.decodeIfPresent(PlaybackWidgetPosition.self, forKey: .playbackWidgetPosition) ?? .topOfTouchpad
         let portraitKeyboardPosition = try container.decodeIfPresent(PortraitKeyboardPosition.self, forKey: .portraitKeyboardPosition) ?? .belowTrackpad
+        let zoomWindowDurationSeconds = try container.decodeIfPresent(Double.self, forKey: .zoomWindowDurationSeconds) ?? Self.defaultZoomWindowDurationSeconds
         let subtitleSaveFormat = try container.decodeIfPresent(SubtitleSaveFormat.self, forKey: .subtitleSaveFormat) ?? .plain
         let showsTimeFrameWidget = try container.decodeIfPresent(Bool.self, forKey: .showsTimeFrameWidget) ?? true
         let showsSubtitlePreviewWidget = try container.decodeIfPresent(Bool.self, forKey: .showsSubtitlePreviewWidget) ?? true
@@ -597,6 +619,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawTrackpadToolColumnSide: trackpadToolColumnSide,
             rawPlaybackWidgetPosition: playbackWidgetPosition,
             rawPortraitKeyboardPosition: portraitKeyboardPosition,
+            rawZoomWindowDurationSeconds: zoomWindowDurationSeconds,
             rawSubtitleSaveFormat: subtitleSaveFormat,
             rawShowsTimeFrameWidget: showsTimeFrameWidget,
             rawShowsSubtitlePreviewWidget: showsSubtitlePreviewWidget,
@@ -628,6 +651,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         try container.encode(normalized.trackpadToolColumnSide, forKey: .trackpadToolColumnSide)
         try container.encode(normalized.playbackWidgetPosition, forKey: .playbackWidgetPosition)
         try container.encode(normalized.portraitKeyboardPosition, forKey: .portraitKeyboardPosition)
+        try container.encode(normalized.zoomWindowDurationSeconds, forKey: .zoomWindowDurationSeconds)
         try container.encode(normalized.subtitleSaveFormat, forKey: .subtitleSaveFormat)
         try container.encode(normalized.showsTimeFrameWidget, forKey: .showsTimeFrameWidget)
         try container.encode(normalized.showsSubtitlePreviewWidget, forKey: .showsSubtitlePreviewWidget)
@@ -702,6 +726,16 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             * trackpadHorizontalSensitivityStepInterval
     }
 
+    static func clampedZoomWindowDurationSeconds(_ value: Double) -> Double {
+        let resolved = value.isFinite ? value : defaultZoomWindowDurationSeconds
+        let clamped = min(
+            max(resolved, minimumZoomWindowDurationSeconds),
+            maximumZoomWindowDurationSeconds
+        )
+        return (clamped / zoomWindowDurationStepSeconds).rounded()
+            * zoomWindowDurationStepSeconds
+    }
+
     private static func clampedWaveformVADPresetLevel(_ value: Int) -> Int {
         min(
             max(value, WaveformVADSensitivitySettings.minimumPresetLevel),
@@ -750,4 +784,3 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         }
     }
 }
-

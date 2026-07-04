@@ -36,6 +36,8 @@ enum AppUIStrings {
     static let settingsTrackpadToolColumnSideDetail = "Place the zoom widget and special button column on the left or right side of the touch widget."
     static let settingsTrackpadToolColumnSideLeftTitle = "Left"
     static let settingsTrackpadToolColumnSideRightTitle = "Right"
+    static let settingsZoomWindowDurationTitle = "Zoom Window Duration"
+    static let settingsZoomWindowDurationDetail = "Choose how many seconds are visible when the triangle zoom button opens a zoomed timeline window."
     static let settingsPlaybackWidgetPositionTitle = "Main Playback Widget Position"
     static let settingsPlaybackWidgetPositionDetail = "Move the main playback widget in the touchpad control strip to the top or bottom position."
     static let settingsPlaybackWidgetPositionBottomTitle = "Bottom"

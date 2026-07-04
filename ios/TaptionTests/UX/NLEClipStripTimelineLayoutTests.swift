@@ -115,6 +115,45 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(panelSource.contains("showsPlayheadIndicator: true"))
     }
 
+    @Test func postSTTPlaybackKeepsClockTicksFlowingToLightweightTimelineSurfaces() throws {
+        let mediaOpenSource = try sourceText("Taption/UI/Release/ContentViewModel+MediaOpen.swift")
+        let recognitionSource = try sourceText("Taption/UI/Release/ContentViewModel+WhisperProgressiveRecognition.swift")
+        let timeObserverSource = try sourceSlice(
+            in: mediaOpenSource,
+            from: "onTimeUpdate: { [weak self] currentTime, _ in",
+            to: "onPlaybackDiagnostic:"
+        )
+        let prewarmSource = try sourceSlice(
+            in: recognitionSource,
+            from: "private func prewarmWhisperPostRecognitionPlaybackTimelineCache",
+            to: "private func shouldCoalesceWhisperProgressiveSnapshotDuringPlayback"
+        )
+
+        #expect(!timeObserverSource.contains("shouldDeferPlaybackTimeUpdates"))
+        #expect(timeObserverSource.contains("self.syncPlaybackState(currentTime: currentTime)"))
+        #expect(!prewarmSource.contains("deferPlaybackTimeUpdates("))
+        #expect(prewarmSource.contains("postSTTPlaybackTimeUpdateDeferredUntilUptime = nil"))
+        #expect(prewarmSource.contains("\"post_stt_playback_time_updates_deferred\": .bool(false)"))
+    }
+
+    @Test func triangleZoomUsesConfiguredWindowDuration() throws {
+        let panelSource = try sourceText("Taption/UI/Release/VideoTimelinePanels.swift")
+        let landscapeSource = try sourceText("Taption/UI/Release/TimelineLandscapeEditingFrameControls.swift")
+        let coordinatorSource = try sourceText("Taption/UX/Release/SubtitleEditModeCoordinator.swift")
+        let settingsSource = try sourceText("Taption/UI/Release/SettingsRelease/EditorSettingsPopupView+Release.swift")
+
+        #expect(settingsSource.contains("settingsZoomWindowDurationTitle"))
+        #expect(settingsSource.contains("slider.settings.zoom_window_duration"))
+        #expect(panelSource.contains("editorInterfaceSettings.zoomWindowDurationSeconds"))
+        #expect(landscapeSource.contains("editorInterfaceSettings.zoomWindowDurationSeconds"))
+        #expect(coordinatorSource.contains("editorInterfaceSettings.zoomWindowDurationSeconds"))
+        #expect(!panelSource.contains("setVisibleDuration(seconds: 8"))
+        #expect(!landscapeSource.contains("setVisibleDuration(seconds: 8"))
+        #expect(!coordinatorSource.contains("setVisibleDuration(seconds: 8"))
+        #expect(!panelSource.contains("Show 8 seconds zoom scale"))
+        #expect(!landscapeSource.contains("Show 8 seconds zoom scale"))
+    }
+
     @Test func subtitleEditorFollowsActiveSubtitleDuringPlaybackWithoutPublishingSelection() throws {
         let source = try sourceText("Taption/UI/Release/EditorCanvasView+Widgets.swift")
         let subtitleEditorSource = try sourceSlice(
