@@ -93,11 +93,17 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
   - Current multiclip append/focus planner slice adds
     `NLEMulticlipTimelinePlanner`, which appends selected media drafts to the
     timeline end in selection order and resolves clip tap / previous / next
-    movement targets within the same timeline track. This is local model proof
-    only; ContentViewModel import/player UI wiring remains open.
+    movement targets within the same timeline track.
+  - Current ContentViewModel wiring slice records pending media-open requests,
+    appends metadata-confirmed media to `nleTimelineClips`, selects/focuses the
+    appended clip, preserves a stable primary timeline FPS across mixed-FPS
+    appends, and exposes focus/previous/next clip movement APIs. Visible clip
+    strip UI and full multi-asset AVPlayer composition remain open in
+    `ACTION_ITEMS.md`.
   - Focused proof passed:
     `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption
     -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+    -only-testing:TaptionTests/ContentViewModelTests/mediaMetadataOpenAppendsNLETimelineManifestAndFocusesNewClip
     -only-testing:TaptionTests/NLEProjectGraphSnapshotTests
     -only-testing:TaptionTests/NLEMulticlipTimelinePlannerTests -quiet`.
 - latest connected-iPad Large Recognition/NLE overlap proof:

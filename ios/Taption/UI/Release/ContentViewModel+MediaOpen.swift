@@ -31,6 +31,7 @@ extension ContentViewModel {
                 self.openLoadedMedia(
                     using: self.makeLoadedMediaOpenContext(
                         sourceName: displayName,
+                        nleTimelineSource: .file(url),
                         resolved: ResolvedVideoPlaybackAsset(
                             playbackAsset: directAsset,
                             metadataAsset: directAsset,
@@ -92,6 +93,7 @@ extension ContentViewModel {
                 self.openLoadedMedia(
                     using: self.makeLoadedMediaOpenContext(
                         sourceName: video.displayName,
+                        nleTimelineSource: .photoLibrary(video.localIdentifier),
                         resolved: ResolvedVideoPlaybackAsset(
                             playbackAsset: video.asset,
                             metadataAsset: video.asset,
@@ -248,6 +250,11 @@ extension ContentViewModel {
                     sourceCodecLabel: metadata.details.codec
                 )
             )
+            applyPendingNLETimelineMediaOpenIfNeeded(
+                requestID: metadataRequestID,
+                metadata: metadata,
+                sourceName: sourceName
+            )
             applyFrameQuantizationOverlapCorrectionIfNeeded(context: "video_metadata")
             autoRepairImportedSubtitleErrorsIfNeeded(context: "video_metadata")
             createPreloadedVoiceInputPlaceholderIfNeeded()
@@ -282,6 +289,11 @@ extension ContentViewModel {
                 clips: mappedFields.clips,
                 cutBoundaries: mappedFields.cutBoundaries,
                 totalFrames: totalFrames
+            )
+            replaceNLETimeline(
+                with: mappedFields.clips,
+                selectedClipID: mappedFields.clips.first?.id,
+                primaryFPS: fps
             )
             timelineCutBoundaryCandidates = cutBoundaryStore
             logAutomation(
@@ -323,6 +335,7 @@ extension ContentViewModel {
     
         struct LoadedMediaOpenContext {
             let sourceName: String
+            let nleTimelineSource: NLELoadedMediaTimelineSource
             let playbackAsset: AVAsset
             let metadataAsset: AVAsset
             let runtimeOverrides: LoadedMediaRuntimeOverrides?
@@ -335,6 +348,7 @@ extension ContentViewModel {
 
         func makeLoadedMediaOpenContext(
             sourceName: String,
+            nleTimelineSource: NLELoadedMediaTimelineSource,
             resolved: ResolvedVideoPlaybackAsset,
             replaceSelection: @escaping () -> Void,
             playerLogContext: LoadedMediaPlayerLogContext,
@@ -342,6 +356,7 @@ extension ContentViewModel {
         ) -> LoadedMediaOpenContext {
             LoadedMediaOpenContext(
                 sourceName: sourceName,
+                nleTimelineSource: nleTimelineSource,
                 playbackAsset: resolved.playbackAsset,
                 metadataAsset: resolved.metadataAsset,
                 runtimeOverrides: resolved.runtimeOverrides,
@@ -389,6 +404,11 @@ extension ContentViewModel {
             videoState.sourceName = context.sourceName
     
             let loadSession = beginMediaLoadSession()
+            beginPendingNLETimelineMediaOpen(
+                requestID: loadSession.metadataRequestID,
+                source: context.nleTimelineSource,
+                sourceName: context.sourceName
+            )
     
             prepareLoadedMediaPlayerIfNeeded(
                 for: context.playbackAsset,

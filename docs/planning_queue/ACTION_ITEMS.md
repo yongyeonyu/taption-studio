@@ -2085,6 +2085,20 @@
   Simulator,name=iPad Air 11-inch (M4)'
   -only-testing:TaptionTests/NLEProjectGraphSnapshotTests
   -only-testing:TaptionTests/NLEMulticlipTimelinePlannerTests -quiet`.
+- `2026-07-04 KST`: wired the planner into `ContentViewModel` as the first
+  app-state multiclip slice. Media open now records a pending NLE timeline
+  append request, consumes it when video metadata is known, appends the loaded
+  media to `nleTimelineClips`, selects the appended clip, keeps a stable primary
+  timeline FPS across mixed-FPS clips, exposes focus/previous/next clip movement
+  APIs, and refreshes clip-boundary candidates from the manifest. Project
+  metadata replaces the manifest, and editor exit/close clears it. This still
+  does not claim a full multi-asset AVPlayer composition or visible clip strip;
+  those are the next UI/runtime wiring slices. Focused proof passed `cd ios &&
+  xcodebuild test -project taption.xcodeproj -scheme Taption -destination
+  'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+  -only-testing:TaptionTests/ContentViewModelTests/mediaMetadataOpenAppendsNLETimelineManifestAndFocusesNewClip
+  -only-testing:TaptionTests/NLEMulticlipTimelinePlannerTests
+  -only-testing:TaptionTests/NLEProjectGraphSnapshotTests -quiet`.
 - Multiclip first implementation target:
   1. Add the ability to load additional video files into the same project.
      When a project already has a loaded video, choosing Album or Files again

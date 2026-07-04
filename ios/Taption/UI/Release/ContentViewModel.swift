@@ -138,6 +138,17 @@ final class ContentViewModel: ObservableObject {
         }
     }
 
+    enum NLELoadedMediaTimelineSource: Equatable {
+        case file(URL)
+        case photoLibrary(String)
+    }
+
+    struct PendingNLETimelineMediaOpen: Equatable {
+        let requestID: UUID
+        let source: NLELoadedMediaTimelineSource
+        let sourceName: String
+    }
+
 
     let previewMode: Bool
     let subtitleEditHapticProvider: HapticFeedbackProviding
@@ -147,6 +158,9 @@ final class ContentViewModel: ObservableObject {
     @Published var selectedVideoURL: URL?
     @Published var selectedPhotoLibraryVideoIdentifier: String?
     @Published var selectedSrtURL: URL?
+    @Published var nleTimelineClips: [AISSProjectMappedClip]
+    @Published var selectedNLEClipID: String?
+    @Published var nleTimelinePrimaryFPS: Double
     @Published var subtitles: [SubtitleSegment] {
         didSet {
             invalidateSubtitleCaches()
@@ -271,6 +285,7 @@ final class ContentViewModel: ObservableObject {
     var activeAV1TranscodeService: AV1HEVCTranscodingService? = nil
     var loadedMediaRuntimeOverrides: LoadedMediaRuntimeOverrides?
     var mediaOpenPreparationTask: Task<Void, Never>?
+    var pendingNLETimelineMediaOpen: PendingNLETimelineMediaOpen?
     private var progressObserver: Any?
     private var waveformProgressObserver: Any?
 
@@ -589,6 +604,9 @@ final class ContentViewModel: ObservableObject {
         self.statusMessage = previewMode ? AppUIStrings.previewStatusMessage : AppUIStrings.defaultStatusMessage
         self.videoState = previewMode ? .preview : .empty
         self.silentVideoState = previewMode ? .preview : .empty
+        self.nleTimelineClips = []
+        self.selectedNLEClipID = nil
+        self.nleTimelinePrimaryFPS = FrameClockSync.defaultFPS
         self.waveformPeaks = previewMode ? Self.previewWaveformPeaks : []
         self.srtExportFilename = SRTExport.defaultFilename(for: nil)
         self.baseMonetizationState = monetizationState

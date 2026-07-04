@@ -795,6 +795,81 @@ extension ContentViewModelTests {
         #expect(model.subtitles.map(\.text) == ["Hello from SRT"])
     }
 
+    @Test func mediaMetadataOpenAppendsNLETimelineManifestAndFocusesNewClip() throws {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        let firstRequestID = UUID()
+        model.metadataRequestID = firstRequestID
+        model.beginPendingNLETimelineMediaOpen(
+            requestID: firstRequestID,
+            source: .file(URL(fileURLWithPath: "/tmp/First.mov")),
+            sourceName: "First.mov"
+        )
+        model.applyVideoMetadata(
+            VideoFileMetadata(
+                duration: 3,
+                fps: 30,
+                resolution: CGSize(width: 1920, height: 1080),
+                details: .empty,
+                sourceTimecode: nil
+            ),
+            sourceName: "First.mov"
+        )
+
+        #expect(model.nleTimelinePrimaryFPS == 30)
+        #expect(model.nleTimelineClips.map(\.id) == ["clip_0_first"])
+        #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0])
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [90])
+        #expect(model.selectedNLEClipID == "clip_0_first")
+        #expect(model.videoState.totalFrames == 90)
+
+        let secondRequestID = UUID()
+        model.metadataRequestID = secondRequestID
+        model.beginPendingNLETimelineMediaOpen(
+            requestID: secondRequestID,
+            source: .file(URL(fileURLWithPath: "/tmp/Second.mov")),
+            sourceName: "Second.mov"
+        )
+        model.applyVideoMetadata(
+            VideoFileMetadata(
+                duration: 2,
+                fps: 24,
+                resolution: CGSize(width: 1280, height: 720),
+                details: .empty,
+                sourceTimecode: nil
+            ),
+            sourceName: "Second.mov"
+        )
+
+        #expect(model.nleTimelinePrimaryFPS == 30)
+        #expect(model.nleTimelineClips.map(\.id) == ["clip_0_first", "clip_1_second"])
+        #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0, 90])
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [90, 150])
+        #expect(model.nleTimelineClips[1].sourceFrameCount == 48)
+        #expect(model.selectedNLEClipID == "clip_1_second")
+        #expect(model.videoState.totalFrames == 150)
+        #expect(model.videoState.currentFrame == 90)
+        #expect(model.videoState.sourceName == "2 clips")
+        #expect(model.timelineCutBoundaryCandidates.count > 0)
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_multiclip_timeline_updated"
+                && fields["mode"] == .string("append")
+                && fields["clip_count"] == .int(2)
+                && fields["selected_clip_id"] == .string("clip_1_second")
+        })
+
+        #expect(model.focusNLEClip("clip_0_first"))
+        #expect(model.selectedNLEClipID == "clip_0_first")
+        #expect(model.videoState.currentFrame == 0)
+        #expect(model.moveSelectedNLEClipFocus(.next))
+        #expect(model.selectedNLEClipID == "clip_1_second")
+        #expect(model.videoState.currentFrame == 90)
+        #expect(model.moveSelectedNLEClipFocus(.next))
+        #expect(model.selectedNLEClipID == "clip_1_second")
+    }
+
     @Test func savingImportedAISSProjectAfterAdGateUpdatesOnlyFinalTrack() async throws {
         let recorder = AutomationEventRecorder()
         let localProject = makeLocalProjectStore()

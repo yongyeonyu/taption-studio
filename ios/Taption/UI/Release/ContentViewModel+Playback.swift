@@ -175,6 +175,7 @@ extension ContentViewModel {
         selectedVideoURL = nil
         selectedPhotoLibraryVideoIdentifier = nil
         loadedMediaRuntimeOverrides = nil
+        clearNLETimeline()
         selectedSrtURL = nil
         player = nil
         subtitles = []
@@ -289,6 +290,7 @@ extension ContentViewModel {
         selectedVideoURL = nil
         selectedPhotoLibraryVideoIdentifier = nil
         loadedMediaRuntimeOverrides = nil
+        clearNLETimeline()
         player = nil
         waveformPeaks = []
         waveformSpeechRanges = []
