@@ -523,6 +523,84 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
             self.assertNotIn("video-player-l-handle-topmost-touch-target", items)
             self.assertNotIn("ui-polish-file-info-exit-auto-caption-progress", items)
 
+    def test_default_command_discovers_nested_comprehensive_timeout_report(self) -> None:
+        reports_root = REPO_ROOT / "ios/Reports/BetaDeviceTest"
+        with tempfile.TemporaryDirectory(
+            prefix="unit-live-gate-comprehensive-timeout-",
+            dir=reports_root,
+        ) as temp:
+            report_root = Path(temp)
+            touch_dir = report_root / "touch_keyboard_lhandle"
+            touch_dir.mkdir()
+            (touch_dir / "host-automation-mode.log").write_text(
+                "Automation Mode is disabled.\n"
+                "This device DOES NOT REQUIRE user authentication to enable Automation Mode.\n",
+                encoding="utf-8",
+            )
+            (touch_dir / "host-developer-tools-security.log").write_text(
+                "Developer mode is currently enabled.\n",
+                encoding="utf-8",
+            )
+            (touch_dir / "device-lock-state.log").write_text(
+                "passcodeRequired: false\nlocked: false\n",
+                encoding="utf-8",
+            )
+            (touch_dir / "xcui-device-test.log").write_text(
+                "Testing failed:\n"
+                "\tTaptionUITests-Runner encountered an error "
+                "(The test runner failed to initialize for UI testing. "
+                "(Underlying Error: Timed out while enabling automation mode.))\n",
+                encoding="utf-8",
+            )
+            (touch_dir / "touch-keyboard-xcui-analysis.json").write_text(
+                json.dumps({"failures": ["missing touch latency evidence"]}) + "\n",
+                encoding="utf-8",
+            )
+            (report_root / "comprehensive-xcui-device-validation-report.json").write_text(
+                json.dumps({
+                    "status": "failed",
+                    "features": [
+                        {"feature": "touch", "status": "failed"},
+                    ],
+                }, sort_keys=True) + "\n",
+                encoding="utf-8",
+            )
+            output = report_root / "live-gates.json"
+
+            completed = subprocess.run(
+                [
+                    sys.executable,
+                    str(SCRIPT),
+                    "--repo-root",
+                    str(REPO_ROOT),
+                    "--output",
+                    str(output),
+                    "--require-accounted",
+                ],
+                check=False,
+                text=True,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+            )
+
+            self.assertEqual(completed.returncode, 0, completed.stderr + completed.stdout)
+            payload = json.loads(output.read_text(encoding="utf-8"))
+            items = {item["id"]: item for item in payload["items"]}
+            touch_item = items["touch-latency-procreate-class-input-pipeline"]
+            self.assertEqual(touch_item["status"], "blocked")
+            self.assertIn(
+                "host_automation_mode_on_demand_timeout",
+                touch_item["blocked_reasons"],
+            )
+            self.assertEqual(payload["ready_for_device_proof_count"], 0)
+            self.assertTrue(
+                touch_item["facts"]["host_automation"]["automation_mode_on_demand_timeout"]
+            )
+            self.assertEqual(
+                touch_item["facts"]["device_lock"]["source"],
+                "log",
+            )
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

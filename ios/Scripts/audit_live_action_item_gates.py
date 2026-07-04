@@ -95,6 +95,12 @@ def load_first_json_object(path: Path | None) -> dict[str, Any]:
 
 def latest_file(root: Path, pattern: str) -> Path | None:
     candidates = [path for path in root.glob(pattern) if path.is_file()]
+    if pattern.startswith("*/"):
+        recursive_pattern = pattern[2:]
+        candidates.extend(
+            path for path in root.rglob(recursive_pattern)
+            if path.is_file() and path not in candidates
+        )
     if not candidates:
         return None
     return max(candidates, key=lambda path: path.stat().st_mtime)
