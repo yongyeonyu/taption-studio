@@ -111,7 +111,8 @@ extension WhisperRecognitionSkeletonTests {
             secondaryModelID: .mediumMultilingual,
             profile: highProfile,
             internalBetaEnabled: true,
-            benchmarkProofAvailable: true
+            benchmarkProofAvailable: true,
+            connectedDeviceResourceProofAvailable: true
         )
         let resourceProofBlocked = WhisperRecognitionEnsemblePlanner.plan(
             qualityMode: .highQuality,

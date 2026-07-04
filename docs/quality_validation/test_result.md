@@ -132,13 +132,17 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     `python3 ios/Scripts/audit_high_tier_ensemble_exposure_gate.py --repo-root . --require-blocked`,
     `git diff --check`, and generic iOS build.
   - Public/default high-tier exposure remains blocked until owner enablement and
-    fresh connected-device Large prepare mitigation proof exist.
+    an explicit accepted-state rerun exists.
   - Build113 rerun passed
     `python3 -m unittest ios/Scripts/test_audit_high_tier_ensemble_exposure_gate.py`
     and
     `python3 ios/Scripts/audit_high_tier_ensemble_exposure_gate.py --repo-root . --require-blocked`;
     audit status remains `blocked`, `safely_blocked=true`, findings `[]`, and
-    `stt2_prepare_elapsed_sec=68.3724947500159`.
+    blocked reason only `owner enablement decision is not present`.
+  - `WhisperRecognitionSkeletonTests` now pass again for the ensemble planner
+    and final assembly policy. The final assembly VAD alignment guard measures
+    boundary overhang instead of accepting any VAD overlap, so misaligned STT2
+    rows are rejected while aligned STT2 rows inside VAD still win.
 - latest post-release STT model storage surface proof:
   - `python3 ios/Scripts/audit_whisper_model_storage_surface.py --repo-root . --require-pass`
     passed and wrote

@@ -2353,6 +2353,13 @@
     `python3 -m unittest ios/Scripts/test_audit_high_tier_ensemble_exposure_gate.py`
     and `python3 ios/Scripts/audit_high_tier_ensemble_exposure_gate.py --repo-root
     . --require-blocked`.
+  - `2026-07-04 KST`: high-tier ensemble policy tests are stable again after
+    tightening the final assembly VAD alignment guard. STT2 rows must now stay
+    within the `0.12s` VAD boundary error budget instead of passing on any VAD
+    overlap, so partially overhanging STT2 candidates cannot overwrite STT1.
+    The medium-model gate fixture now explicitly supplies connected-device
+    resource proof so it reaches the intended `stt2_model_gate`. Focused
+    `WhisperRecognitionSkeletonTests` and the blocked high-tier audit pass.
 - Remaining actions:
   1. Keep default Recognition on the single-model path until an explicit owner
      enablement decision says to expose the high-tier ensemble.

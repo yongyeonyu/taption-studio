@@ -464,17 +464,19 @@ nonisolated enum WhisperRecognitionEnsembleAssemblyPolicy {
         vadRanges: [RecognitionTimeRange]
     ) -> TimeInterval {
         guard !vadRanges.isEmpty else { return .infinity }
-        if vadRanges.contains(where: { overlaps(row, range: $0) }) {
-            return 0
-        }
         return vadRanges
             .map { range in
                 if row.end <= range.start {
                     return range.start - row.end
                 }
-                return row.start - range.end
+                if row.start >= range.end {
+                    return row.start - range.end
+                }
+                return max(
+                    max(0, range.start - row.start),
+                    max(0, row.end - range.end)
+                )
             }
-            .map { max(0, $0) }
             .min() ?? .infinity
     }
 }
