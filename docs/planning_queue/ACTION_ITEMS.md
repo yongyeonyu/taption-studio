@@ -2463,6 +2463,24 @@
   two-clip runtime composition, parallel/overlay export semantics, Photo Library
   per-clip runtime reattachment, autosave crash recovery of unsaved NLE edits,
   and connected-device touch proof for the same top/right `X` route.
+- `2026-07-04 KST`: tightened file-backed `.aissproj` NLE reopen authority.
+  `loadAISSProject(from:)` no longer routes a project with `mode=multiclip` or
+  multiple mapped clips through normal `loadVideo(from:)` media-open append
+  semantics. It preserves the primary file URL for project identity, applies the
+  saved project NLE manifest via `applyProjectTimelineMetadata`, and lets the
+  project-metadata multisource rebuild own playback/runtime reattachment. The
+  focused round-trip proof now also asserts `nle_multiclip_timeline_updated`
+  uses `source=project_metadata`, `mode=replace_project_timeline`, and never
+  logs `source=media_open`, `reason=media_open`, or `video_loaded` during the
+  fresh reopen. Validation passed `git diff --check` and `cd ios && xcodebuild
+  test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS
+  Simulator,name=iPad Pro 11-inch (M5),OS=26.5' -derivedDataPath
+  build/FocusedTestDerivedData-nle-project-reopen-authority
+  -parallel-testing-enabled NO
+  -only-testing:TaptionTests/ContentViewModelTests/localProjectSaveReopenRestoresEditedNLETimelineAndRebuildsComposition
+  -quiet`. A broader adjacent focused test bundle was attempted twice afterward
+  but stopped at simulator launch preflight `Busy`; this is simulator state
+  noise, not a source/test assertion failure.
 - `2026-07-04 KST`: autosave/recent temporary-save recovery now carries the NLE
   multiclip timeline. `AISSProjectMappedClip` is Codable, autosave env writes
   `nleTimelineClips`, `selectedNLEClipID`, and `nleTimelinePrimaryFPS`, and legacy

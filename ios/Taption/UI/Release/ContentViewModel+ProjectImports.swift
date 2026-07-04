@@ -183,16 +183,25 @@ extension ContentViewModel {
             let mediaURL = mapped.mediaAsset?.url
             let photoLibraryVideoIdentifier = mapped.photoLibraryVideoIdentifier
                 ?? mediaURL.flatMap(Self.photoLibraryIdentifier(from:))
+            let usesProjectNLETimeline = mapped.mode.trimmingCharacters(in: .whitespacesAndNewlines)
+                .lowercased() == "multiclip" || mapped.clips.count > 1
 
             if let mediaURL,
                mediaURL.scheme?.lowercased() != "ph",
                FileManager.default.fileExists(atPath: mediaURL.path) {
-                loadVideo(from: mediaURL)
+                if usesProjectNLETimeline {
+                    replaceSelectedVideoURL(with: mediaURL)
+                    applyProjectTimelineMetadata(mapped)
+                } else {
+                    loadVideo(from: mediaURL)
+                }
             } else if let photoLibraryVideoIdentifier {
                 replaceSelectedPhotoLibraryVideo(with: photoLibraryVideoIdentifier)
                 applyProjectTimelineMetadata(mapped)
-                Task { [weak self] in
-                    await self?.handlePhotoLibraryVideoSelection(localIdentifier: photoLibraryVideoIdentifier)
+                if !usesProjectNLETimeline {
+                    Task { [weak self] in
+                        await self?.handlePhotoLibraryVideoSelection(localIdentifier: photoLibraryVideoIdentifier)
+                    }
                 }
             } else {
                 applyProjectTimelineMetadata(mapped)

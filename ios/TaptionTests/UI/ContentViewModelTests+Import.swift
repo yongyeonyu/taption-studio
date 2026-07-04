@@ -2125,7 +2125,22 @@ extension ContentViewModelTests {
         #expect(reopened.nleTimelineClips.map(\.sourceStartFrame) == [0, 30, 0])
         #expect(reopened.nleTimelineClips.map(\.sourceEndFrame) == [30, 55, 60])
         #expect(reopened.selectedNLEClipID == "clip_0_first_cut_30")
+        #expect(reopened.selectedVideoURL?.standardizedFileURL == firstURL.standardizedFileURL)
         #expect(reopened.nleRuntimeAssetByClipID.keys.sorted() == expectedIDs)
+        #expect(reopenedRecorder.events.contains { event, fields in
+            event == "nle_multiclip_timeline_updated"
+                && fields["source"] == .string("project_metadata")
+                && fields["mode"] == .string("replace_project_timeline")
+                && fields["clip_count"] == .int(3)
+                && fields["selected_clip_id"] == .string("clip_0_first_cut_30")
+        })
+        #expect(!reopenedRecorder.events.contains { event, fields in
+            event == "nle_multiclip_timeline_updated"
+                && fields["source"] == .string("media_open")
+        })
+        #expect(!reopenedRecorder.events.contains { event, _ in
+            event == "video_loaded"
+        })
         #expect(!reopenedRecorder.events.contains { event, fields in
             event == "nle_multisource_composition_rebuild_skipped" &&
                 fields["status"] == .string("missing_runtime_asset")
@@ -2146,6 +2161,10 @@ extension ContentViewModelTests {
         #expect(rebuildEvent?.1["composition_video_segment_count"] == .int(4))
         #expect(rebuildEvent?.1["is_player_ready"] == .bool(true))
         #expect(hasNonnegativeIntegerField("composition_rebuild_elapsed_ms", in: rebuildEvent?.1 ?? [:]))
+        #expect(!reopenedRecorder.events.contains { event, fields in
+            event == "nle_multisource_composition_rebuild_completed" &&
+                fields["reason"] == .string("media_open")
+        })
 
         let waveformReloadEvent = reopenedRecorder.events.last { event, fields in
             event == "nle_multisource_waveform_reload_requested" &&
