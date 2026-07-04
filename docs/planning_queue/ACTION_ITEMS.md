@@ -2112,12 +2112,18 @@
   video; it should leave the timeline intact and log `nle_clip_delete_ignored`.
   Single-clip timelines keep the existing full video close behavior. This is
   still a manifest/UI slice, not a full multi-source AVPlayer composition.
+  The explicit owner contract is that the top-right `X` deletes only the
+  selected clip, or when no valid clip is selected, only the clip synchronized
+  under the playhead.
   Focused proof passed `git diff --check`, `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption
   -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
   -only-testing:TaptionTests/NLEMulticlipTimelinePlannerTests -quiet`, and
   `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption
   -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
   -only-testing:TaptionTests/ContentViewModelTests/mediaMetadataOpenAppendsNLETimelineManifestAndFocusesNewClip -quiet`.
+  `2026-07-04 KST` follow-up proof also passed the focused simulator contract
+  tests for `videoCloseButtonDeletesSelectedClipBeforePlayheadSyncedClip` and
+  `videoCloseButtonDeletesPlayheadSyncedClipWhenNoClipIsSelected`.
 - `2026-07-04 KST`: added the first selected-clip cut/slice route. The
   multiclip planner can now split a selected clip at a valid playhead frame,
   keep total timeline duration stable, create a deterministic right-side clip

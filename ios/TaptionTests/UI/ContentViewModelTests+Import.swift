@@ -952,6 +952,51 @@ extension ContentViewModelTests {
         })
     }
 
+    @Test func videoCloseButtonDeletesPlayheadSyncedClipWhenNoClipIsSelected() throws {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "First.mov",
+            duration: 3,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Second.mov",
+            duration: 2,
+            fps: 30,
+            resolution: CGSize(width: 1280, height: 720)
+        )
+
+        model.selectedNLEClipID = nil
+        model.seek(toFrame: 100, exact: true, clearsSelection: false)
+        model.closeVideoOrDeleteFocusedNLEClip()
+
+        #expect(model.nleTimelineClips.map(\.id) == ["clip_0_first"])
+        #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0])
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [90])
+        #expect(model.selectedNLEClipID == "clip_0_first")
+        #expect(model.player != nil)
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_clip_deleted"
+                && fields["source"] == .string("video_player_close_button")
+                && fields["deleted_clip_id"] == .string("clip_1_second")
+                && fields["playhead_synced_clip_id"] == .string("clip_1_second")
+                && fields["target_resolution"] == .string("playhead_synced_clip")
+                && fields["clip_count_after"] == .int(1)
+                && fields["focus_frame"] == .int(0)
+                && hasNonnegativeOperationElapsed(fields)
+                && hasNonnegativeIntegerField("clip_delete_elapsed_ms", in: fields)
+        })
+        #expect(!recorder.events.contains { event, _ in
+            event == "video_closed"
+        })
+    }
+
     @Test func nleMultisourceWaveformReloadUsesCombinedWaveformSpeechLoader() async throws {
         let recorder = AutomationEventRecorder()
         var capturedRequest: WaveformSpeechRegionCombinedAssetLoadRequest?
