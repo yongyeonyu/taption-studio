@@ -55,7 +55,10 @@ extension ContentViewModel {
         let env = SubtitleAutosaveBackupEnvironment(
             playheadFrame: videoState.currentFrame,
             zoomScale: timelineZoomScale,
-            editHistory: subtitleEditHistory
+            editHistory: subtitleEditHistory,
+            nleTimelineClips: nleTimelineClips,
+            selectedNLEClipID: selectedNLEClipID,
+            nleTimelinePrimaryFPS: nleTimelinePrimaryFPS
         )
 
         do {
@@ -72,6 +75,8 @@ extension ContentViewModel {
                     "source_display_name": .string(metadata.sourceDisplayName),
                     "subtitle_count": .int(metadata.subtitleCount),
                     "changed_segment_count": .int(metadata.changedSegmentCount),
+                    "nle_clip_count": .int(nleTimelineClips.count),
+                    "selected_nle_clip_id": .string(selectedNLEClipID ?? ""),
                     "backup_filename": .string(fileSet.srtURL.lastPathComponent),
                     "metadata_filename": .string(fileSet.metadataURL.lastPathComponent),
                     "status": .string("ok")

@@ -32,6 +32,44 @@ struct SubtitleAutosaveBackupEnvironment: Codable, Equatable, Sendable {
     let playheadFrame: Int
     let zoomScale: Double
     let editHistory: SubtitleEditHistory?
+    let nleTimelineClips: [AISSProjectMappedClip]
+    let selectedNLEClipID: String?
+    let nleTimelinePrimaryFPS: Double?
+
+    init(
+        playheadFrame: Int,
+        zoomScale: Double,
+        editHistory: SubtitleEditHistory?,
+        nleTimelineClips: [AISSProjectMappedClip] = [],
+        selectedNLEClipID: String? = nil,
+        nleTimelinePrimaryFPS: Double? = nil
+    ) {
+        self.playheadFrame = playheadFrame
+        self.zoomScale = zoomScale
+        self.editHistory = editHistory
+        self.nleTimelineClips = nleTimelineClips
+        self.selectedNLEClipID = selectedNLEClipID
+        self.nleTimelinePrimaryFPS = nleTimelinePrimaryFPS
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case playheadFrame
+        case zoomScale
+        case editHistory
+        case nleTimelineClips
+        case selectedNLEClipID
+        case nleTimelinePrimaryFPS
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        playheadFrame = try container.decode(Int.self, forKey: .playheadFrame)
+        zoomScale = try container.decode(Double.self, forKey: .zoomScale)
+        editHistory = try container.decodeIfPresent(SubtitleEditHistory.self, forKey: .editHistory)
+        nleTimelineClips = try container.decodeIfPresent([AISSProjectMappedClip].self, forKey: .nleTimelineClips) ?? []
+        selectedNLEClipID = try container.decodeIfPresent(String.self, forKey: .selectedNLEClipID)
+        nleTimelinePrimaryFPS = try container.decodeIfPresent(Double.self, forKey: .nleTimelinePrimaryFPS)
+    }
 }
 
 struct SubtitleAutosaveBackupFileSet: Equatable, Sendable {
@@ -151,6 +189,17 @@ struct SubtitleAutosaveBackupStore: Sendable {
         decoder.dateDecodingStrategy = .iso8601
         let data = try Data(contentsOf: fileSet.metadataURL)
         return try decoder.decode(SubtitleAutosaveBackupMetadata.self, from: data)
+    }
+
+    func backup(for context: SubtitleAutosaveBackupContext) throws -> SubtitleAutosaveBackupSnapshot? {
+        let fileSet = fileSet(for: context)
+        guard FileManager.default.fileExists(atPath: fileSet.metadataURL.path),
+              FileManager.default.fileExists(atPath: fileSet.srtURL.path) else {
+            return nil
+        }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try latestSnapshotIfReadable(metadataURL: fileSet.metadataURL, decoder: decoder)
     }
 
     static func projectContext(for url: URL) -> SubtitleAutosaveBackupContext {

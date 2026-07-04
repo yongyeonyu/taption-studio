@@ -163,13 +163,27 @@ extension ContentViewModel {
     func resetSubtitleSaveBaseline() {
         savedSubtitleBaseline = SubtitleSavedChangeBaseline(subtitles)
         savedSubtitleStyleBaseline = subtitleStyleSettings.normalized
+        savedNLETimelineClips = nleTimelineClips
+        savedSelectedNLEClipID = selectedNLEClipID
+        savedNLETimelinePrimaryFPS = FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS)
         refreshSubtitleUnsavedChanges()
     }
 
     func refreshSubtitleUnsavedChanges() {
         unsavedSubtitleChanges = savedSubtitleBaseline.changes(in: subtitles)
         hasUnsavedSubtitleStyleChanges = subtitleStyleSettings.normalized != savedSubtitleStyleBaseline
+        refreshNLETimelineUnsavedChanges(scheduleAutosave: false)
         scheduleAutosaveBackupIfNeeded()
+    }
+
+    func refreshNLETimelineUnsavedChanges(scheduleAutosave: Bool = true) {
+        hasUnsavedNLETimelineChanges =
+            nleTimelineClips != savedNLETimelineClips ||
+            selectedNLEClipID != savedSelectedNLEClipID ||
+            FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS) != savedNLETimelinePrimaryFPS
+        if scheduleAutosave {
+            scheduleAutosaveBackupIfNeeded()
+        }
     }
 
     func renumberSubtitleSegments(_ segments: [SubtitleSegment]) -> [SubtitleSegment] {

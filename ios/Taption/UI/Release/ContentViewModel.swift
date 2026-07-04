@@ -341,6 +341,10 @@ final class ContentViewModel: ObservableObject {
     var savedSubtitleBaseline: SubtitleSavedChangeBaseline
     var savedSubtitleStyleBaseline: SubtitleStyleSettings
     var hasUnsavedSubtitleStyleChanges = false
+    var savedNLETimelineClips: [AISSProjectMappedClip]
+    var savedSelectedNLEClipID: String?
+    var savedNLETimelinePrimaryFPS: Double
+    var hasUnsavedNLETimelineChanges = false
     var srtExportStatusBeforeRequest: String?
     var scriptEditableSegmentsCache: ScriptEditableSegmentsCache?
     var subtitleIndexByIDCache: SubtitleIndexByIDCache?
@@ -613,6 +617,9 @@ final class ContentViewModel: ObservableObject {
         self.nleTimelineClips = []
         self.selectedNLEClipID = nil
         self.nleTimelinePrimaryFPS = FrameClockSync.defaultFPS
+        self.savedNLETimelineClips = []
+        self.savedSelectedNLEClipID = nil
+        self.savedNLETimelinePrimaryFPS = FrameClockSync.defaultFPS
         self.waveformPeaks = previewMode ? Self.previewWaveformPeaks : []
         self.srtExportFilename = SRTExport.defaultFilename(for: nil)
         self.baseMonetizationState = monetizationState
@@ -1181,7 +1188,7 @@ final class ContentViewModel: ObservableObject {
     }
 
     var hasUnsavedPersistenceMetadataChanges: Bool {
-        !unsavedSubtitleChanges.isEmpty || hasUnsavedSubtitleStyleChanges
+        !unsavedSubtitleChanges.isEmpty || hasUnsavedSubtitleStyleChanges || hasUnsavedNLETimelineChanges
     }
 
     var subtitleVideoExportLoadedVideoWidth: Int? {

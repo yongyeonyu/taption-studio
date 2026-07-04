@@ -50,6 +50,7 @@ extension ContentViewModel {
         }
         nleTimelineClips.append(appendedClip)
         selectedNLEClipID = appendedClip.id
+        refreshNLETimelineUnsavedChanges()
         registerNLERuntimeMedia(
             asset: pending.runtimeAsset,
             sourceURL: appendedClip.sourceURL,
@@ -144,6 +145,7 @@ extension ContentViewModel {
             return false
         }
         selectedNLEClipID = target.clipID
+        refreshNLETimelineUnsavedChanges()
         seek(toFrame: target.frame, exact: true, clearsSelection: false)
         logAutomation(
             "nle_clip_focus_changed",
@@ -218,6 +220,7 @@ extension ContentViewModel {
         reconcileNLERuntimeAssets(previousClips: previousClips, updatedClips: result.clips)
         nleTimelineClips = result.clips
         selectedNLEClipID = result.focusedClipID
+        refreshNLETimelineUnsavedChanges()
         refreshNLETimelinePresentation(
             focusFrame: result.focusFrame,
             sourceName: result.focusedClipID.flatMap { id in
@@ -276,6 +279,7 @@ extension ContentViewModel {
         reconcileNLERuntimeAssets(previousClips: previousClips, updatedClips: result.clips)
         nleTimelineClips = result.clips
         selectedNLEClipID = result.rightClipID
+        refreshNLETimelineUnsavedChanges()
         refreshNLETimelinePresentation(
             focusFrame: result.splitFrame,
             sourceName: result.clips.first(where: { $0.id == result.rightClipID })?.displayName ?? videoState.sourceName,
@@ -341,6 +345,7 @@ extension ContentViewModel {
         reconcileNLERuntimeAssets(previousClips: previousClips, updatedClips: result.clips)
         nleTimelineClips = result.clips
         self.selectedNLEClipID = result.clipID
+        refreshNLETimelineUnsavedChanges()
         let focusedFrame = min(
             max(videoState.currentFrame, result.timelineStartFrame),
             max(result.timelineStartFrame, result.timelineEndFrame - 1)
@@ -402,6 +407,7 @@ extension ContentViewModel {
         reconcileNLERuntimeAssets(previousClips: previousClips, updatedClips: result.clips)
         nleTimelineClips = result.clips
         self.selectedNLEClipID = result.keptClipID
+        refreshNLETimelineUnsavedChanges()
         let focusedFrame = min(
             max(videoState.currentFrame, result.timelineStartFrame),
             max(result.timelineStartFrame, result.timelineEndFrame - 1)
@@ -729,7 +735,7 @@ private enum NLEMultisourceRuntimeAssetError: Error {
     case missingRuntimeAsset(String)
 }
 
-private func nleMulticlipOperationElapsedMilliseconds(since startedAt: TimeInterval) -> Int {
+func nleMulticlipOperationElapsedMilliseconds(since startedAt: TimeInterval) -> Int {
     max(0, Int(((ProcessInfo.processInfo.systemUptime - startedAt) * 1_000).rounded()))
 }
 

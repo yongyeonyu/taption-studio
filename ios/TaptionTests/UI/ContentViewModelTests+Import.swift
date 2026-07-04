@@ -1243,6 +1243,217 @@ extension ContentViewModelTests {
         #expect(reopened.selectedNLEClipID == "clip_1_second_cut_120")
     }
 
+    @Test func nleTimelineChangesWriteAutosaveEnvironmentWithoutSubtitleEdits() async throws {
+        let backupDirectory = makeAutosaveDirectory()
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(
+            previewMode: false,
+            subtitleAutosaveBackupStore: SubtitleAutosaveBackupStore(baseDirectoryURL: backupDirectory),
+            subtitleAutosaveDebounceInterval: 0,
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "First.mov",
+            duration: 3,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Second.mov",
+            duration: 2,
+            fps: 24,
+            resolution: CGSize(width: 1280, height: 720)
+        )
+
+        await waitForViewModelTasks(until: {
+            recorder.events.contains { event, fields in
+                event == "subtitle_autosave_backup_saved"
+                    && fields["nle_clip_count"] == .int(2)
+                    && fields["selected_nle_clip_id"] == .string("clip_1_second")
+            }
+        })
+
+        var files = autosaveFiles(in: backupDirectory)
+        var envURL = try #require(files.envURL)
+        var metadataURL = try #require(files.metadataURL)
+        var env = try loadAutosaveEnvironment(from: envURL)
+        let metadata = try loadAutosaveMetadata(from: metadataURL)
+
+        #expect(metadata.subtitleCount == 0)
+        #expect(metadata.changedSegmentCount == 0)
+        #expect(env.nleTimelinePrimaryFPS == 30)
+        #expect(env.nleTimelineClips.map(\.id) == ["clip_0_first", "clip_1_second"])
+        #expect(env.nleTimelineClips.map(\.timelineStartFrame) == [0, 90])
+        #expect(env.nleTimelineClips.map(\.timelineEndFrame) == [90, 150])
+        #expect(env.selectedNLEClipID == "clip_1_second")
+
+        #expect(model.focusNLEClip("clip_0_first"))
+        await waitForViewModelTasks(until: {
+            guard let envURL = autosaveFiles(in: backupDirectory).envURL,
+                  let focusedEnv = try? loadAutosaveEnvironment(from: envURL) else {
+                return false
+            }
+            return focusedEnv.selectedNLEClipID == "clip_0_first"
+        })
+
+        files = autosaveFiles(in: backupDirectory)
+        envURL = try #require(files.envURL)
+        metadataURL = try #require(files.metadataURL)
+        env = try loadAutosaveEnvironment(from: envURL)
+        _ = try loadAutosaveMetadata(from: metadataURL)
+        #expect(env.nleTimelineClips.map(\.id) == ["clip_0_first", "clip_1_second"])
+        #expect(env.selectedNLEClipID == "clip_0_first")
+    }
+
+    @Test func autosaveEnvironmentDecodesLegacyPayloadWithoutNLEFields() throws {
+        let data = Data(
+            """
+            {
+              "playheadFrame" : 42,
+              "zoomScale" : 1.5
+            }
+            """.utf8
+        )
+        let env = try JSONDecoder().decode(SubtitleAutosaveBackupEnvironment.self, from: data)
+
+        #expect(env.playheadFrame == 42)
+        #expect(env.zoomScale == 1.5)
+        #expect(env.editHistory == nil)
+        #expect(env.nleTimelineClips.isEmpty)
+        #expect(env.selectedNLEClipID == nil)
+        #expect(env.nleTimelinePrimaryFPS == nil)
+    }
+
+    @Test func openingRecentProjectAppliesAutosavedNLETimelineOverSavedManifest() throws {
+        let localProject = makeLocalProjectStore()
+        defer { try? FileManager.default.removeItem(at: localProject.directory.deletingLastPathComponent()) }
+        let backupDirectory = makeAutosaveDirectory()
+        let autosaveStore = SubtitleAutosaveBackupStore(baseDirectoryURL: backupDirectory)
+        let recentSuiteName = "ContentViewModelTests.\(UUID().uuidString)"
+        let recentDefaults = try #require(UserDefaults(suiteName: recentSuiteName))
+        defer { recentDefaults.removePersistentDomain(forName: recentSuiteName) }
+        let recentStore = RecentProjectStore(defaults: recentDefaults)
+        let savedModel = ContentViewModel(
+            previewMode: false,
+            recentProjectStore: recentStore,
+            localProjectStore: localProject.store
+        )
+        savedModel.subtitles = [
+            SubtitleSegment(index: 1, start: 0, end: 1.5, text: "Saved manifest clip")
+        ]
+        savedModel.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 3,
+            currentFrame: 0,
+            totalFrames: 90,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080),
+            sourceName: "First.mov"
+        )
+        savedModel.nleTimelinePrimaryFPS = 30
+        savedModel.nleTimelineClips = [
+            makeNLESaveClip(
+                id: "clip_0_first",
+                order: 0,
+                sourcePath: "/tmp/First.mov",
+                startFrame: 0,
+                endFrame: 90,
+                sourceStartFrame: 0,
+                sourceEndFrame: 90,
+                sourceMediaFrameCount: 90
+            )
+        ]
+        savedModel.selectedNLEClipID = "clip_0_first"
+
+        let result = try #require(
+            savedModel.saveCurrentLocalProjectSnapshot(reason: "recent_autosave_baseline", updatesStatus: false)
+        )
+        let context = SubtitleAutosaveBackupStore.projectContext(for: result.projectURL)
+        let autosavedClips = [
+            makeNLESaveClip(
+                id: "clip_0_first",
+                order: 0,
+                sourcePath: "/tmp/First.mov",
+                startFrame: 0,
+                endFrame: 90,
+                sourceStartFrame: 0,
+                sourceEndFrame: 90,
+                sourceMediaFrameCount: 90
+            ),
+            makeNLESaveClip(
+                id: "clip_1_second",
+                order: 1,
+                sourcePath: "/tmp/Second.mov",
+                startFrame: 90,
+                endFrame: 150,
+                sourceStartFrame: 0,
+                sourceEndFrame: 48,
+                sourceMediaFrameCount: 48,
+                fps: 24
+            )
+        ]
+        let savedAt = Date(timeIntervalSince1970: 1_234)
+        _ = try autosaveStore.writeBackup(
+            for: context,
+            metadata: SubtitleAutosaveBackupMetadata(
+                savedAt: savedAt,
+                trigger: "recent_autosave_test",
+                sourceDisplayName: result.projectURL.lastPathComponent,
+                subtitleCount: 1,
+                changedSegmentCount: 0,
+                projectPath: result.projectURL.standardizedFileURL.path,
+                subtitlePath: result.finalSRTURL.standardizedFileURL.path,
+                videoPath: nil,
+                photoLibraryVideoIdentifier: nil,
+                subtitleMetadata: nil
+            ),
+            srtContent: "",
+            env: SubtitleAutosaveBackupEnvironment(
+                playheadFrame: 90,
+                zoomScale: 1,
+                editHistory: nil,
+                nleTimelineClips: autosavedClips,
+                selectedNLEClipID: "clip_1_second",
+                nleTimelinePrimaryFPS: 30
+            )
+        )
+        _ = recentStore.recordProject(
+            url: result.projectURL,
+            autosaveContext: context,
+            lastTemporarySaveAt: savedAt
+        )
+
+        let recorder = AutomationEventRecorder()
+        let reopened = ContentViewModel(
+            previewMode: false,
+            recentProjectStore: recentStore,
+            localProjectStore: localProject.store,
+            subtitleAutosaveBackupStore: autosaveStore,
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+        let entry = try #require(recentStore.load().first)
+        reopened.openRecentProject(entry)
+
+        #expect(reopened.nleTimelineClips.map { $0.id } == ["clip_0_first", "clip_1_second"])
+        #expect(reopened.nleTimelineClips.map { $0.timelineStartFrame } == [0, 90])
+        #expect(reopened.nleTimelineClips.map { $0.timelineEndFrame } == [90, 150])
+        #expect(reopened.selectedNLEClipID == "clip_1_second")
+        #expect(reopened.hasUnsavedNLETimelineChanges)
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_multiclip_autosave_restored"
+                && fields["clip_count"] == .int(2)
+                && fields["selected_clip_id"] == .string("clip_1_second")
+                && hasNonnegativeIntegerField("nle_multiclip_autosave_restore_elapsed_ms", in: fields)
+        })
+    }
+
     @Test func savingImportedAISSProjectAfterAdGateUpdatesOnlyFinalTrack() async throws {
         let recorder = AutomationEventRecorder()
         let localProject = makeLocalProjectStore()

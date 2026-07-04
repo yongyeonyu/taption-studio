@@ -2391,6 +2391,31 @@
   -only-testing:TaptionTests/ContentViewModelTests/localProjectSavePersistsCurrentNLETimelineManifest
   -quiet`, and `cd ios && xcodebuild -project taption.xcodeproj -scheme
   Taption -destination 'generic/platform=iOS' build -quiet`.
+- `2026-07-04 KST`: autosave/recent temporary-save recovery now carries the NLE
+  multiclip timeline. `AISSProjectMappedClip` is Codable, autosave env writes
+  `nleTimelineClips`, `selectedNLEClipID`, and `nleTimelinePrimaryFPS`, and legacy
+  env JSON without those fields still decodes with empty/default NLE state. NLE
+  clip append, focus, delete, split, trim adjust, and join now refresh NLE dirty
+  state so clip-only edits can schedule autosave without requiring subtitle text
+  changes. Recent project/session open reads the matching autosave context,
+  reapplies the autosaved NLE timeline over the saved project manifest, marks the
+  restored timeline as unsaved, and logs `nle_multiclip_autosave_restored` with
+  `nle_multiclip_autosave_restore_elapsed_ms`. Focused proof passed `git
+  diff --check` and `cd ios && xcodebuild test -project taption.xcodeproj
+  -scheme Taption -destination 'platform=iOS Simulator,name=iPad Pro 11-inch
+  (M5)' -derivedDataPath build/FocusedTestDerivedData-nle-autosave
+  -parallel-testing-enabled NO
+  -only-testing:TaptionTests/ContentViewModelTests/nleTimelineChangesWriteAutosaveEnvironmentWithoutSubtitleEdits
+  -only-testing:TaptionTests/ContentViewModelTests/autosaveEnvironmentDecodesLegacyPayloadWithoutNLEFields
+  -only-testing:TaptionTests/ContentViewModelTests/openingRecentProjectAppliesAutosavedNLETimelineOverSavedManifest
+  -quiet`, and `cd ios && xcodebuild -project taption.xcodeproj -scheme
+  Taption -destination 'generic/platform=iOS' build -quiet`. A broader
+  five-test rerun was attempted after the focused pass, but the simulator denied
+  app launch before test-body execution with `Busy / Application failed preflight
+  checks`; the autosave/recent focused tests passed again after the simulator
+  returned to shutdown state. Still separate: full recent media-session
+  media-access reattachment proof, Photo Library per-clip runtime reattachment,
+  and per-source security-scoped bookmark ownership for external clips.
 - Multiclip first implementation target:
   1. Add the ability to load additional video files into the same project.
      When a project already has a loaded video, choosing Album or Files again
@@ -2418,12 +2443,13 @@
      `NLEMultisourceCompositionBuilder` unit slice and generation-guarded
      `AVPlayer` rebuild now exist, and waveform/VAD reload now uses the
      composed player asset. Local `.aissproj` explicit save now persists
-     file-backed multiclip manifests. Whisper Auto Caption now has a
+     file-backed multiclip manifests, and autosave/recent temporary recovery now
+     round-trips NLE timeline env state. Whisper Auto Caption now has a
      simulator-proven NLE player-asset audio extraction route, and burned-video
-     export now uses the prepared NLE composition source. Next route
-     recent-session save/autosave, Photo Library runtime reattachment, and
-     per-source security access through the same multi-source composition/
-     registry so those surfaces cannot diverge from playback truth.
+     export now uses the prepared NLE composition source. Next route Photo
+     Library runtime reattachment and per-source security access through the same
+     multi-source composition/registry so those surfaces cannot diverge from
+     playback truth.
   2. Add selected-clip cut/slice, lengthen, shorten, join/merge, overwrite
      popup, and disabled-arrow states using the same UX contract as subtitle
      segment editing. The selected-clip slice route is started; remaining work
@@ -2435,6 +2461,10 @@
   3. Add local perceived-delay audit coverage for multiclip import, clip tap
      focus, clip delete, timeline drag, playback publish, and Recognition/VAD
      overlap before claiming 100% NLE behavior.
+  4. Add selected-clip move/reorder parity. The visible multiclip strip can
+     select and trim, while model paths already cover delete/split/join; the next
+     simulator-feasible parity gap is same-track adjacent move left/right with
+     disabled edge states, `nle_clip_moved` logging, and UI-tap proof.
 
 ### `ipad-portrait-refinement-and-iphone-support`
 

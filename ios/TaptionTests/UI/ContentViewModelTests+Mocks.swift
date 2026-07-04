@@ -578,14 +578,15 @@ extension ContentViewModelTests {
         return (directory, LocalAISSProjectStore(projectDirectoryURL: directory))
     }
 
-    func autosaveFiles(in directory: URL) -> (srtURL: URL?, metadataURL: URL?) {
+    func autosaveFiles(in directory: URL) -> (srtURL: URL?, metadataURL: URL?, envURL: URL?) {
         let urls = (try? FileManager.default.contentsOfDirectory(
             at: directory,
             includingPropertiesForKeys: nil
         )) ?? []
         let srtURL = urls.first(where: { $0.pathExtension == "srt" })
         let metadataURL = urls.first(where: { $0.pathExtension == "json" && !$0.lastPathComponent.contains(".env.json") })
-        return (srtURL, metadataURL)
+        let envURL = urls.first(where: { $0.pathExtension == "json" && $0.lastPathComponent.contains(".env.json") })
+        return (srtURL, metadataURL, envURL)
     }
 
     func loadAutosaveMetadata(from url: URL) throws -> SubtitleAutosaveBackupMetadata {
@@ -593,6 +594,13 @@ extension ContentViewModelTests {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         return try decoder.decode(SubtitleAutosaveBackupMetadata.self, from: data)
+    }
+
+    func loadAutosaveEnvironment(from url: URL) throws -> SubtitleAutosaveBackupEnvironment {
+        let data = try Data(contentsOf: url)
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try decoder.decode(SubtitleAutosaveBackupEnvironment.self, from: data)
     }
 }
 

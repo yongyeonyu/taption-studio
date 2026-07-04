@@ -17,7 +17,7 @@ nonisolated struct AISSProjectResolvedTextTrack: Equatable, Sendable {
     let signature: String
 }
 
-nonisolated struct AISSProjectMappedClip: Equatable, Sendable {
+nonisolated struct AISSProjectMappedClip: Equatable, Codable, Sendable {
     let id: String
     let timelineTrackID: String
     let timelineTrackType: String

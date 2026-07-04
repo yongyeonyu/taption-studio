@@ -339,6 +339,7 @@ extension ContentViewModel {
             ]
         )
         loadAISSProject(from: access.url)
+        restoreRecentAutosaveNLETimelineIfAvailable(for: entry)
     }
 
     private func openRecentMediaSession(_ entry: RecentProjectEntry) {
@@ -420,6 +421,45 @@ extension ContentViewModel {
             autosaveContext: entry.autosaveContext,
             lastTemporarySaveAt: entry.lastTemporarySaveAt
         )
+        restoreRecentAutosaveNLETimelineIfAvailable(for: entry)
+    }
+
+    private func restoreRecentAutosaveNLETimelineIfAvailable(for entry: RecentProjectEntry) {
+        let operationStartedAt = ProcessInfo.processInfo.systemUptime
+        guard let context = entry.autosaveContext else { return }
+        do {
+            guard let snapshot = try subtitleAutosaveBackupStore.backup(for: context),
+                  let env = snapshot.env,
+                  !env.nleTimelineClips.isEmpty else {
+                return
+            }
+            replaceNLETimeline(
+                with: env.nleTimelineClips,
+                selectedClipID: env.selectedNLEClipID,
+                primaryFPS: env.nleTimelinePrimaryFPS
+            )
+            refreshNLETimelineUnsavedChanges()
+            logAutomation(
+                "nle_multiclip_autosave_restored",
+                fields: [
+                    "source_kind": .string(entry.sourceKind.rawValue),
+                    "clip_count": .int(env.nleTimelineClips.count),
+                    "selected_clip_id": .string(selectedNLEClipID ?? ""),
+                    "nle_multiclip_autosave_restore_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
+                    "status": .string("ok")
+                ]
+            )
+        } catch {
+            logAutomation(
+                "nle_multiclip_autosave_restore_failed",
+                fields: [
+                    "source_kind": .string(entry.sourceKind.rawValue),
+                    "nle_multiclip_autosave_restore_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
+                    "status": .string("error"),
+                    "failure": .string(error.localizedDescription)
+                ]
+            )
+        }
     }
 }
 
