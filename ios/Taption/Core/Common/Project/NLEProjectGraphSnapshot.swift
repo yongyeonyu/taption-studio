@@ -412,6 +412,9 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
         speechArtifactClipSpanNodes: [SpeechArtifactClipSpanNode]
     ) -> [Edge] {
         var result: [Edge] = []
+        let orderedCutBoundaryNodes = cutBoundaryNodesSortedForFrameScan(cutBoundaryNodes)
+        let orderedSpeechArtifactNodes = speechArtifactNodesSortedForRangeScan(speechArtifactNodes)
+        let orderedSpeechArtifactClipSpanNodes = speechArtifactClipSpanNodesSortedForRangeScan(speechArtifactClipSpanNodes)
         result += mediaNodes.map { Edge(sourceID: project.id, targetID: $0.id, kind: .projectContainsMedia) }
         result += timelineTrackNodes.map { Edge(sourceID: project.id, targetID: $0.id, kind: .projectContainsTimelineTrack) }
         result += clipNodes.flatMap {
@@ -428,6 +431,7 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
                 Edge(sourceID: project.id, targetID: $0.id, kind: .projectContainsCaptionSegmentClipSpan),
                 Edge(sourceID: $0.timelineTrackNodeID, targetID: $0.id, kind: .timelineTrackContainsCaptionSegmentClipSpan),
                 Edge(sourceID: $0.captionSegmentNodeID, targetID: $0.id, kind: .captionSegmentProjectsToClipSpan),
+                Edge(sourceID: $0.captionSegmentNodeID, targetID: $0.clipNodeID, kind: .captionSegmentOverlapsClip),
                 Edge(sourceID: $0.clipNodeID, targetID: $0.id, kind: .clipContainsCaptionSegmentSpan)
             ]
         }
@@ -457,6 +461,7 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
                 Edge(sourceID: project.id, targetID: $0.id, kind: .projectContainsSpeechArtifactClipSpan),
                 Edge(sourceID: $0.timelineTrackNodeID, targetID: $0.id, kind: .timelineTrackContainsSpeechArtifactClipSpan),
                 Edge(sourceID: $0.speechArtifactNodeID, targetID: $0.id, kind: .speechArtifactProjectsToClipSpan),
+                Edge(sourceID: $0.speechArtifactNodeID, targetID: $0.clipNodeID, kind: .speechArtifactOverlapsClip),
                 Edge(sourceID: $0.clipNodeID, targetID: $0.id, kind: .clipContainsSpeechArtifactSpan)
             ]
         }
@@ -478,27 +483,37 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
         }
 
         for caption in captionSegmentNodes where !caption.isGap {
-            for clip in clipNodes where overlaps(caption: caption, clip: clip) {
-                result.append(Edge(sourceID: caption.id, targetID: clip.id, kind: .captionSegmentOverlapsClip))
-            }
-            for cutBoundary in cutBoundaryNodes where crosses(caption: caption, cutBoundary: cutBoundary) {
+            forEachCrossedCutBoundary(
+                startFrame: caption.startFrame,
+                endFrame: caption.endFrame,
+                in: orderedCutBoundaryNodes
+            ) { cutBoundary in
                 if let canonicalCutID = canonicalCutIDByFrame[cutBoundary.frame] {
                     result.append(Edge(sourceID: caption.id, targetID: canonicalCutID, kind: .captionSegmentCrossesCutBoundary))
                 }
             }
-            for speechArtifact in speechArtifactNodes where overlaps(caption: caption, speechArtifact: speechArtifact) {
+            forEachOverlappingSpeechArtifact(
+                startFrame: caption.startFrame,
+                endFrame: caption.endFrame,
+                in: orderedSpeechArtifactNodes
+            ) { speechArtifact in
                 result.append(Edge(sourceID: caption.id, targetID: speechArtifact.id, kind: .captionSegmentOverlapsSpeechArtifact))
             }
-            for span in speechArtifactClipSpanNodes where overlaps(caption: caption, speechArtifactClipSpan: span) {
+            forEachOverlappingSpeechArtifactClipSpan(
+                startFrame: caption.startFrame,
+                endFrame: caption.endFrame,
+                in: orderedSpeechArtifactClipSpanNodes
+            ) { span in
                 result.append(Edge(sourceID: caption.id, targetID: span.id, kind: .captionSegmentOverlapsSpeechArtifactClipSpan))
             }
         }
 
         for speechArtifact in speechArtifactNodes {
-            for clip in clipNodes where overlaps(speechArtifact: speechArtifact, clip: clip) {
-                result.append(Edge(sourceID: speechArtifact.id, targetID: clip.id, kind: .speechArtifactOverlapsClip))
-            }
-            for cutBoundary in cutBoundaryNodes where crosses(speechArtifact: speechArtifact, cutBoundary: cutBoundary) {
+            forEachCrossedCutBoundary(
+                startFrame: speechArtifact.startFrame,
+                endFrame: speechArtifact.endFrame,
+                in: orderedCutBoundaryNodes
+            ) { cutBoundary in
                 if let canonicalCutID = canonicalCutIDByFrame[cutBoundary.frame] {
                     result.append(Edge(sourceID: speechArtifact.id, targetID: canonicalCutID, kind: .speechArtifactCrossesCutBoundary))
                 }
@@ -631,14 +646,19 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
         clipNodes: [ClipNode],
         fps: Double
     ) -> [CaptionSegmentClipSpanNode] {
-        captionSegmentNodes
-            .filter { !$0.isGap }
-            .flatMap { caption in
-                clipNodes.compactMap { clip in
-                    let startFrame = max(caption.startFrame, clip.timelineStartFrame)
-                    let endFrame = min(caption.endFrame, clip.timelineEndFrame)
-                    guard endFrame > startFrame else { return nil }
-                    return CaptionSegmentClipSpanNode(
+        let orderedClipNodes = clipNodesSortedForRangeScan(clipNodes)
+        var result: [CaptionSegmentClipSpanNode] = []
+        for caption in captionSegmentNodes where !caption.isGap {
+            forEachOverlappingClip(
+                startFrame: caption.startFrame,
+                endFrame: caption.endFrame,
+                in: orderedClipNodes
+            ) { clip in
+                let startFrame = max(caption.startFrame, clip.timelineStartFrame)
+                let endFrame = min(caption.endFrame, clip.timelineEndFrame)
+                guard endFrame > startFrame else { return }
+                result.append(
+                    CaptionSegmentClipSpanNode(
                         id: stableID(prefix: "caption-segment-clip-span", parts: [
                             caption.id,
                             clip.id,
@@ -658,23 +678,24 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
                         clipRelativeStartFrame: startFrame - clip.timelineStartFrame,
                         clipRelativeEndFrame: endFrame - clip.timelineStartFrame
                     )
-                }
+                )
             }
-            .sorted { lhs, rhs in
-                if lhs.trackNodeID == rhs.trackNodeID {
-                    if lhs.captionSegmentNodeID == rhs.captionSegmentNodeID {
-                        if lhs.startFrame == rhs.startFrame {
-                            if lhs.endFrame == rhs.endFrame {
-                                return lhs.clipNodeID < rhs.clipNodeID
-                            }
-                            return lhs.endFrame < rhs.endFrame
+        }
+        return result.sorted { lhs, rhs in
+            if lhs.trackNodeID == rhs.trackNodeID {
+                if lhs.captionSegmentNodeID == rhs.captionSegmentNodeID {
+                    if lhs.startFrame == rhs.startFrame {
+                        if lhs.endFrame == rhs.endFrame {
+                            return lhs.clipNodeID < rhs.clipNodeID
                         }
-                        return lhs.startFrame < rhs.startFrame
+                        return lhs.endFrame < rhs.endFrame
                     }
-                    return lhs.captionSegmentNodeID < rhs.captionSegmentNodeID
+                    return lhs.startFrame < rhs.startFrame
                 }
-                return lhs.trackNodeID < rhs.trackNodeID
+                return lhs.captionSegmentNodeID < rhs.captionSegmentNodeID
             }
+            return lhs.trackNodeID < rhs.trackNodeID
+        }
     }
 
     private nonisolated static func speechArtifactClipSpanNodes(
@@ -682,31 +703,39 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
         clipNodes: [ClipNode],
         fps: Double
     ) -> [SpeechArtifactClipSpanNode] {
-        speechArtifactNodes.flatMap { speechArtifact in
-            clipNodes.compactMap { clip in
+        let orderedClipNodes = clipNodesSortedForRangeScan(clipNodes)
+        var result: [SpeechArtifactClipSpanNode] = []
+        for speechArtifact in speechArtifactNodes {
+            forEachOverlappingClip(
+                startFrame: speechArtifact.startFrame,
+                endFrame: speechArtifact.endFrame,
+                in: orderedClipNodes
+            ) { clip in
                 let startFrame = max(speechArtifact.startFrame, clip.timelineStartFrame)
                 let endFrame = min(speechArtifact.endFrame, clip.timelineEndFrame)
-                guard endFrame > startFrame else { return nil }
-                return SpeechArtifactClipSpanNode(
-                    id: stableID(prefix: "speech-artifact-clip-span", parts: [
-                        speechArtifact.id,
-                        clip.id,
-                        "\(startFrame)",
-                        "\(endFrame)"
-                    ]),
-                    speechArtifactNodeID: speechArtifact.id,
-                    clipNodeID: clip.id,
-                    timelineTrackNodeID: clip.timelineTrackNodeID,
-                    start: time(for: startFrame, fps: fps),
-                    end: time(for: endFrame, fps: fps),
-                    startFrame: startFrame,
-                    endFrame: endFrame,
-                    clipRelativeStartFrame: startFrame - clip.timelineStartFrame,
-                    clipRelativeEndFrame: endFrame - clip.timelineStartFrame
+                guard endFrame > startFrame else { return }
+                result.append(
+                    SpeechArtifactClipSpanNode(
+                        id: stableID(prefix: "speech-artifact-clip-span", parts: [
+                            speechArtifact.id,
+                            clip.id,
+                            "\(startFrame)",
+                            "\(endFrame)"
+                        ]),
+                        speechArtifactNodeID: speechArtifact.id,
+                        clipNodeID: clip.id,
+                        timelineTrackNodeID: clip.timelineTrackNodeID,
+                        start: time(for: startFrame, fps: fps),
+                        end: time(for: endFrame, fps: fps),
+                        startFrame: startFrame,
+                        endFrame: endFrame,
+                        clipRelativeStartFrame: startFrame - clip.timelineStartFrame,
+                        clipRelativeEndFrame: endFrame - clip.timelineStartFrame
+                    )
                 )
             }
         }
-        .sorted { lhs, rhs in
+        return result.sorted { lhs, rhs in
             if lhs.startFrame == rhs.startFrame {
                 if lhs.endFrame == rhs.endFrame {
                     if lhs.clipNodeID == rhs.clipNodeID {
@@ -848,46 +877,111 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
         }
     }
 
-    private nonisolated static func overlaps(
-        caption: CaptionSegmentNode,
-        clip: ClipNode
-    ) -> Bool {
-        caption.startFrame < clip.timelineEndFrame && caption.endFrame > clip.timelineStartFrame
+    private nonisolated static func clipNodesSortedForRangeScan(_ clipNodes: [ClipNode]) -> [ClipNode] {
+        clipNodes.sorted { lhs, rhs in
+            if lhs.timelineStartFrame == rhs.timelineStartFrame {
+                if lhs.timelineEndFrame == rhs.timelineEndFrame {
+                    return lhs.id < rhs.id
+                }
+                return lhs.timelineEndFrame < rhs.timelineEndFrame
+            }
+            return lhs.timelineStartFrame < rhs.timelineStartFrame
+        }
     }
 
-    private nonisolated static func crosses(
-        caption: CaptionSegmentNode,
-        cutBoundary: CutBoundaryNode
-    ) -> Bool {
-        caption.startFrame < cutBoundary.frame && caption.endFrame > cutBoundary.frame
+    private nonisolated static func cutBoundaryNodesSortedForFrameScan(
+        _ cutBoundaryNodes: [CutBoundaryNode]
+    ) -> [CutBoundaryNode] {
+        cutBoundaryNodes.sorted { lhs, rhs in
+            if lhs.frame == rhs.frame {
+                return lhs.id < rhs.id
+            }
+            return lhs.frame < rhs.frame
+        }
     }
 
-    private nonisolated static func overlaps(
-        caption: CaptionSegmentNode,
-        speechArtifact: SpeechArtifactNode
-    ) -> Bool {
-        caption.startFrame < speechArtifact.endFrame && caption.endFrame > speechArtifact.startFrame
+    private nonisolated static func speechArtifactNodesSortedForRangeScan(
+        _ speechArtifactNodes: [SpeechArtifactNode]
+    ) -> [SpeechArtifactNode] {
+        speechArtifactNodes.sorted { lhs, rhs in
+            if lhs.startFrame == rhs.startFrame {
+                if lhs.endFrame == rhs.endFrame {
+                    return lhs.id < rhs.id
+                }
+                return lhs.endFrame < rhs.endFrame
+            }
+            return lhs.startFrame < rhs.startFrame
+        }
     }
 
-    private nonisolated static func overlaps(
-        caption: CaptionSegmentNode,
-        speechArtifactClipSpan: SpeechArtifactClipSpanNode
-    ) -> Bool {
-        caption.startFrame < speechArtifactClipSpan.endFrame && caption.endFrame > speechArtifactClipSpan.startFrame
+    private nonisolated static func speechArtifactClipSpanNodesSortedForRangeScan(
+        _ speechArtifactClipSpanNodes: [SpeechArtifactClipSpanNode]
+    ) -> [SpeechArtifactClipSpanNode] {
+        speechArtifactClipSpanNodes.sorted { lhs, rhs in
+            if lhs.startFrame == rhs.startFrame {
+                if lhs.endFrame == rhs.endFrame {
+                    return lhs.id < rhs.id
+                }
+                return lhs.endFrame < rhs.endFrame
+            }
+            return lhs.startFrame < rhs.startFrame
+        }
     }
 
-    private nonisolated static func overlaps(
-        speechArtifact: SpeechArtifactNode,
-        clip: ClipNode
-    ) -> Bool {
-        speechArtifact.startFrame < clip.timelineEndFrame && speechArtifact.endFrame > clip.timelineStartFrame
+    private nonisolated static func forEachOverlappingClip(
+        startFrame: Int,
+        endFrame: Int,
+        in orderedClipNodes: [ClipNode],
+        _ body: (ClipNode) -> Void
+    ) {
+        guard endFrame > startFrame else { return }
+        for clip in orderedClipNodes {
+            if clip.timelineEndFrame <= startFrame { continue }
+            if clip.timelineStartFrame >= endFrame { break }
+            body(clip)
+        }
     }
 
-    private nonisolated static func crosses(
-        speechArtifact: SpeechArtifactNode,
-        cutBoundary: CutBoundaryNode
-    ) -> Bool {
-        speechArtifact.startFrame < cutBoundary.frame && speechArtifact.endFrame > cutBoundary.frame
+    private nonisolated static func forEachCrossedCutBoundary(
+        startFrame: Int,
+        endFrame: Int,
+        in orderedCutBoundaryNodes: [CutBoundaryNode],
+        _ body: (CutBoundaryNode) -> Void
+    ) {
+        guard endFrame > startFrame else { return }
+        for cutBoundary in orderedCutBoundaryNodes {
+            if cutBoundary.frame <= startFrame { continue }
+            if cutBoundary.frame >= endFrame { break }
+            body(cutBoundary)
+        }
+    }
+
+    private nonisolated static func forEachOverlappingSpeechArtifact(
+        startFrame: Int,
+        endFrame: Int,
+        in orderedSpeechArtifactNodes: [SpeechArtifactNode],
+        _ body: (SpeechArtifactNode) -> Void
+    ) {
+        guard endFrame > startFrame else { return }
+        for speechArtifact in orderedSpeechArtifactNodes {
+            if speechArtifact.endFrame <= startFrame { continue }
+            if speechArtifact.startFrame >= endFrame { break }
+            body(speechArtifact)
+        }
+    }
+
+    private nonisolated static func forEachOverlappingSpeechArtifactClipSpan(
+        startFrame: Int,
+        endFrame: Int,
+        in orderedSpeechArtifactClipSpanNodes: [SpeechArtifactClipSpanNode],
+        _ body: (SpeechArtifactClipSpanNode) -> Void
+    ) {
+        guard endFrame > startFrame else { return }
+        for speechArtifactClipSpan in orderedSpeechArtifactClipSpanNodes {
+            if speechArtifactClipSpan.endFrame <= startFrame { continue }
+            if speechArtifactClipSpan.startFrame >= endFrame { break }
+            body(speechArtifactClipSpan)
+        }
     }
 
     private nonisolated static func deduplicatedEdges(_ edges: [Edge]) -> [Edge] {

@@ -294,6 +294,25 @@ struct NLEProjectGraphSnapshotTests {
         #expect(Set(timelineTrackContainedSpeechClipSpanIDs(for: overlayTrack.id, in: snapshot)) == Set(overlaySpeechSpans.map(\.id)))
     }
 
+    @Test func clipOverlapEdgesMirrorMaterializedClipSpanNodes() throws {
+        let snapshot = try makeLoadedSnapshot(
+            projectJSON: desktopProjectWithParallelVideoTracksJSON,
+            finalSRT: captionOverlapSRT,
+            speechArtifacts: [
+                .init(
+                    kind: .vadSpeechRange,
+                    source: "shared_clip_audio_cache",
+                    start: 9.5,
+                    end: 10.5,
+                    signature: "parallel-vad-fixture"
+                )
+            ]
+        )
+
+        #expect(captionClipOverlapPairsFromEdges(in: snapshot) == captionClipOverlapPairsFromSpans(in: snapshot))
+        #expect(speechClipOverlapPairsFromEdges(in: snapshot) == speechClipOverlapPairsFromSpans(in: snapshot))
+    }
+
     @Test func captionSegmentsOverlapTimelineClips() throws {
         let snapshot = try makeLoadedSnapshot(finalSRT: captionOverlapSRT)
         let editableSegments = snapshot.captionSegmentNodes
@@ -695,6 +714,36 @@ private func overlappedClipIDs(
         }
         .map(\.targetID)
         .sorted()
+}
+
+private func captionClipOverlapPairsFromEdges(in snapshot: NLEProjectGraphSnapshot) -> Set<String> {
+    Set(
+        snapshot.edges
+            .filter { $0.kind == .captionSegmentOverlapsClip }
+            .map { "\($0.sourceID)|\($0.targetID)" }
+    )
+}
+
+private func captionClipOverlapPairsFromSpans(in snapshot: NLEProjectGraphSnapshot) -> Set<String> {
+    Set(
+        snapshot.captionSegmentClipSpanNodes
+            .map { "\($0.captionSegmentNodeID)|\($0.clipNodeID)" }
+    )
+}
+
+private func speechClipOverlapPairsFromEdges(in snapshot: NLEProjectGraphSnapshot) -> Set<String> {
+    Set(
+        snapshot.edges
+            .filter { $0.kind == .speechArtifactOverlapsClip }
+            .map { "\($0.sourceID)|\($0.targetID)" }
+    )
+}
+
+private func speechClipOverlapPairsFromSpans(in snapshot: NLEProjectGraphSnapshot) -> Set<String> {
+    Set(
+        snapshot.speechArtifactClipSpanNodes
+            .map { "\($0.speechArtifactNodeID)|\($0.clipNodeID)" }
+    )
 }
 
 private func crossedCutBoundaryIDs(

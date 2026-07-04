@@ -5,7 +5,7 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
 
 ## Current Verification Snapshot
 
-- date: `2026-07-03`
+- date: `2026-07-04`
 - branch: `main`
 - app version/build: `01.00.56 (113)`
 - TestFlight: build `113` is `VALID` / `INTERNAL_ONLY`, delivery UUID
@@ -71,9 +71,16 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
   - `NLEProjectGraphSnapshot` now builds deterministic project/media/clip/caption
     track/caption segment/cut nodes plus graph edges from AISS mapped fields or
     editable-track load results without UI wiring.
+  - Current graph-build performance slice emits caption/speech clip overlap
+    edges from materialized clip-span nodes instead of rescanning clips, and
+    uses sorted early-exit range scans for remaining cut/speech/span joins. The
+    focused test now asserts overlap edge pairs match the span pairs that own
+    them.
   - Focused proof passed:
     `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption
     -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+    -derivedDataPath build/NLEGraphSnapshotDerivedData
+    -parallel-testing-enabled NO
     -only-testing:TaptionTests/NLEProjectGraphSnapshotTests -quiet`.
 - latest post-release touch/L-handle physical XCUITest proof:
   - `ios/Reports/BetaDeviceTest/touch-lhandle-after-passcode-off-20260703T150837Z/`

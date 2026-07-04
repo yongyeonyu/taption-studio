@@ -1962,6 +1962,19 @@
   Simulator,name=iPad Air 11-inch (M4)' -derivedDataPath
   build/NLEGraphSnapshotDerivedData -parallel-testing-enabled NO
   -only-testing:TaptionTests/NLEProjectGraphSnapshotTests -quiet`.
+- `2026-07-04 KST`: NLE graph range joins now avoid rediscovering clip
+  overlaps from scratch after clip-span nodes already materialize the same
+  intersections. Caption and speech overlap edges are emitted from
+  `CaptionSegmentClipSpanNode` / `SpeechArtifactClipSpanNode`, and remaining
+  cut/speech/span joins use sorted range scans with early skip/break instead of
+  full array scans. This keeps the 100% NLE model transition moving toward
+  multiclip Auto Caption, VAD/STT window assembly, trim, snap, and export while
+  reducing graph-build memory churn. New proof asserts overlap edge pairs mirror
+  materialized span pairs, and focused proof passed `cd ios && xcodebuild test
+  -project taption.xcodeproj -scheme Taption -destination 'platform=iOS
+  Simulator,name=iPad Air 11-inch (M4)' -derivedDataPath
+  build/NLEGraphSnapshotDerivedData -parallel-testing-enabled NO
+  -only-testing:TaptionTests/NLEProjectGraphSnapshotTests -quiet`.
 - Multiclip first implementation target:
   1. Add the ability to load additional video files into the same project.
   2. The first multiclip feature goal is multiple clip import plus Auto Caption
