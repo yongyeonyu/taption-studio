@@ -105,6 +105,21 @@ struct ContentViewModelTests {
         }
     }
 
+    @Test func playbackActiveChangePublishesTimelineContextStateImmediately() {
+        let model = ContentViewModel(previewMode: false)
+        model.postSTTPlaybackPublishThrottleUntilUptime = ProcessInfo.processInfo.systemUptime + 1
+        var publishCount = 0
+        let cancellable = model.objectWillChange
+            .sink { _ in publishCount += 1 }
+
+        model.setPlaybackActive(true)
+
+        withExtendedLifetime(cancellable) {
+            #expect(model.isPlaying)
+            #expect(publishCount > 0)
+        }
+    }
+
     @Test func closeCurrentSubtitlesCreatesBlankSubtitleStateAndKeepsLoadedVideo() {
         let recorder = AutomationEventRecorder()
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in

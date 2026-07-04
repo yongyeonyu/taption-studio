@@ -98,13 +98,16 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(canvasSource.contains("let playTimePublisher: PassthroughSubject<(currentTime: TimeInterval, currentFrame: Int), Never>"))
         #expect(canvasSource.contains("@State private var livePlaybackFrame: Int?"))
         #expect(canvasSource.contains("let resolvedCurrentFrame = currentFrameForRendering(totalFrames: totalFrames)"))
+        #expect(canvasSource.contains("let followsLivePlayback = followsPlaybackCentered || isPlaying || livePlaybackFrame != nil"))
         #expect(canvasSource.contains("currentFrame: resolvedCurrentFrame"))
+        #expect(canvasSource.contains("followsPlaybackCentered: followsLivePlayback"))
         #expect(canvasSource.contains(".onReceive(playTimePublisher)"))
         #expect(!canvasSource.contains("guard isPlaying else { return }"))
         #expect(canvasSource.contains("let frame = livePlaybackFrame ?? videoState.currentFrame"))
         #expect(canvasSource.contains("livePlaybackFrame = nil"))
         #expect(panelSource.contains("playTimePublisher: context.playTimePublisher"))
         #expect(panelSource.contains("isPlaying: context.isPlaying"))
+        #expect(panelSource.contains("showsPlayheadIndicator: true"))
     }
 
     @Test func subtitleEditorFollowsActiveSubtitleDuringPlaybackWithoutPublishingSelection() throws {
@@ -156,9 +159,9 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(selectedPriority.lowerBound < playheadPriority.lowerBound)
         #expect(clipLabelSource.contains("Text(block.displayName)"))
         #expect(clipLabelSource.contains(".foregroundStyle(Color.white)"))
-        #expect(clipLabelSource.contains(".opacity(1)"))
         #expect(clipLabelSource.contains(".shadow(color: Color.black.opacity(0.95), radius: 1, x: 0, y: 0)"))
         #expect(!clipLabelSource.contains(".foregroundStyle(Color.white.opacity"))
+        #expect(!clipLabelSource.contains(".opacity("))
         #expect(!stripSource.contains("editorInterfaceSettings.palette.mutedText.opacity"))
         #expect(!stripSource.contains("Image(systemName: \"film\")"))
         #expect(!stripSource.contains("NLEClipStripVisualStyle.selectedForeground"))

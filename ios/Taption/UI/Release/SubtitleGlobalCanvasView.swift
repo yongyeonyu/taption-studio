@@ -26,11 +26,12 @@ struct SubtitleGlobalCanvasView: View {
         GeometryReader { proxy in
             let size = CGSize(width: max(1, proxy.size.width), height: max(1, proxy.size.height))
             let resolvedCurrentFrame = currentFrameForRendering(totalFrames: totalFrames)
+            let followsLivePlayback = followsPlaybackCentered || isPlaying || livePlaybackFrame != nil
             let previewFrame = SubtitleGlobalCanvasSnapshot.previewFrame(
                 navigationFocusFrame: navigationFocusFrame,
                 currentFrame: resolvedCurrentFrame,
                 totalFrames: totalFrames,
-                followsPlaybackCentered: followsPlaybackCentered
+                followsPlaybackCentered: followsLivePlayback
             )
             let snapshot = SubtitleGlobalCanvasSnapshot.make(
                 subtitles: subtitles,
@@ -43,7 +44,7 @@ struct SubtitleGlobalCanvasView: View {
                 zoomState: zoomState,
                 viewportState: viewportState,
                 viewportWidth: size.width,
-                followsPlaybackCentered: followsPlaybackCentered
+                followsPlaybackCentered: followsLivePlayback
             )
 
             Canvas(rendersAsynchronously: true) { context, canvasSize in

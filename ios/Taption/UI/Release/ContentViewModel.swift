@@ -179,7 +179,7 @@ final class ContentViewModel: ObservableObject {
     @Published var isProjectBrowserPresented = false
     @Published var isCompanionAccessPickerPresented = false
     @Published var statusMessage: String
-    var isPlaying = false
+    @Published var isPlaying = false
     @Published var playbackVisualIsPlaying = false
     @Published var isSelectedSubtitleLoopPlaybackActive = false
     var playbackVisualActiveSubtitleID: UUID?
