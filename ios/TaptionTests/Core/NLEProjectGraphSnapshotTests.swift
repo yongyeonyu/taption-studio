@@ -313,6 +313,36 @@ struct NLEProjectGraphSnapshotTests {
         #expect(speechClipOverlapPairsFromEdges(in: snapshot) == speechClipOverlapPairsFromSpans(in: snapshot))
     }
 
+    @Test func cachedRangeSortedClipsDriveSeamsAndSpansWithoutReorderingClipNodes() throws {
+        let snapshot = try makeLoadedSnapshot(
+            projectJSON: desktopProjectWithClipOrderDifferentFromTimelineJSON,
+            finalSRT: captionOverlapSRT,
+            speechArtifacts: [
+                .init(
+                    kind: .vadSpeechRange,
+                    source: "shared_clip_audio_cache",
+                    start: 9.5,
+                    end: 10.5,
+                    signature: "order-diff-vad-fixture"
+                )
+            ]
+        )
+        let clipA = try #require(snapshot.clipNodes.first { $0.clipID == "clip_a" })
+        let clipB = try #require(snapshot.clipNodes.first { $0.clipID == "clip_b" })
+        let seam = try #require(snapshot.clipSeamNodes.first)
+        let seamCaption = try #require(snapshot.captionSegmentNodes.first { $0.startFrame == 285 && $0.endFrame == 315 })
+        let artifact = try #require(snapshot.speechArtifactNodes.first)
+
+        #expect(snapshot.clipNodes.map(\.clipID) == ["clip_b", "clip_a"])
+        #expect(snapshot.clipSeamNodes.count == 1)
+        #expect(seam.leftClipNodeID == clipA.id)
+        #expect(seam.rightClipNodeID == clipB.id)
+        #expect(snapshot.timelineGapNodes.isEmpty)
+        #expect(clipPrecededClipIDs(for: clipA, in: snapshot) == [clipB.id])
+        #expect(captionClipSpans(for: seamCaption, in: snapshot).map(\.clipNodeID) == [clipA.id, clipB.id])
+        #expect(clipSpans(for: artifact, in: snapshot).map(\.clipNodeID) == [clipA.id, clipB.id])
+    }
+
     @Test func captionSegmentsOverlapTimelineClips() throws {
         let snapshot = try makeLoadedSnapshot(finalSRT: captionOverlapSRT)
         let editableSegments = snapshot.captionSegmentNodes
@@ -1318,6 +1348,18 @@ private let desktopProjectWithParallelVideoTracksJSON = desktopProjectJSON.repla
     ]
 """
 )
+
+private let desktopProjectWithClipOrderDifferentFromTimelineJSON = desktopProjectJSON
+    .replacingOccurrences(
+        of: """
+            "id": "clip_a",
+            "order": 0,
+""",
+        with: """
+            "id": "clip_a",
+            "order": 2,
+"""
+    )
 
 private let desktopProjectWithTimelineGapJSON = desktopProjectWithoutExplicitCutsJSON
     .replacingOccurrences(of: "\"timeline_start\": 10,", with: "\"timeline_start\": 12,")

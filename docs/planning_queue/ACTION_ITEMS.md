@@ -1975,6 +1975,16 @@
   Simulator,name=iPad Air 11-inch (M4)' -derivedDataPath
   build/NLEGraphSnapshotDerivedData -parallel-testing-enabled NO
   -only-testing:TaptionTests/NLEProjectGraphSnapshotTests -quiet`.
+- `2026-07-04 KST`: NLE graph clip ordering/grouping is now built once and
+  reused by seam/gap, span, and overlap joins. This avoids repeated clip sorting
+  and per-track group discovery during graph construction while preserving
+  deterministic graph identity, half-open overlap semantics, and parallel-track
+  isolation. This remains graph/model-only: no UI, import flow, persistence,
+  export, or runtime Recognition behavior changes. Focused proof passed
+  `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption
+  -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+  -derivedDataPath build/NLEGraphSnapshotDerivedData -parallel-testing-enabled
+  NO -only-testing:TaptionTests/NLEProjectGraphSnapshotTests -quiet`.
 - Multiclip first implementation target:
   1. Add the ability to load additional video files into the same project.
   2. The first multiclip feature goal is multiple clip import plus Auto Caption

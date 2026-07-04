@@ -128,6 +128,8 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
                     sourceSize: clip.sourceSize
                 )
             }
+        let orderedClipNodes = clipNodesSortedForRangeScan(clips)
+        let orderedClipGroups = timelineOrderedClipGroups(fromOrderedClipNodes: orderedClipNodes)
         let captionTracks = captionTrackNodes(
             for: mappedFields,
             editableSegmentCountOverride: editableSegmentCountOverride,
@@ -140,7 +142,7 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
         )
         let captionSegmentClipSpanNodes = captionSegmentClipSpanNodes(
             for: captionSegments,
-            clipNodes: clips,
+            orderedClipNodes: orderedClipNodes,
             fps: mappedFields.primaryFPS
         )
         let cuts = cutBoundaryNodes(
@@ -148,12 +150,12 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
             clipNodes: clips
         )
         let clipSeams = clipSeamNodes(
-            for: clips,
+            for: orderedClipGroups,
             cutBoundaryNodes: cuts,
             fps: mappedFields.primaryFPS
         )
         let timelineGaps = timelineGapNodes(
-            for: clips,
+            for: orderedClipGroups,
             cutBoundaryNodes: cuts,
             fps: mappedFields.primaryFPS
         )
@@ -163,7 +165,7 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
         )
         let speechArtifactClipSpanNodes = speechArtifactClipSpanNodes(
             for: speechArtifactNodes,
-            clipNodes: clips,
+            orderedClipNodes: orderedClipNodes,
             fps: mappedFields.primaryFPS
         )
         return NLEProjectGraphSnapshot(
@@ -184,6 +186,7 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
                 mediaNodes: mediaNodes,
                 timelineTrackNodes: timelineTracks,
                 clipNodes: clips,
+                timelineOrderedClipGroups: orderedClipGroups,
                 captionTrackNodes: captionTracks,
                 captionSegmentNodes: captionSegments,
                 captionSegmentClipSpanNodes: captionSegmentClipSpanNodes,
@@ -402,6 +405,7 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
         mediaNodes: [MediaNode],
         timelineTrackNodes: [TimelineTrackNode],
         clipNodes: [ClipNode],
+        timelineOrderedClipGroups: [[ClipNode]],
         captionTrackNodes: [CaptionTrackNode],
         captionSegmentNodes: [CaptionSegmentNode],
         captionSegmentClipSpanNodes: [CaptionSegmentClipSpanNode],
@@ -475,7 +479,7 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
             }
         }
 
-        for timelineOrderedClips in timelineOrderedClipGroups(clipNodes) {
+        for timelineOrderedClips in timelineOrderedClipGroups {
             for pair in zip(timelineOrderedClips, timelineOrderedClips.dropFirst())
                 where pair.0.timelineEndFrame == pair.1.timelineStartFrame {
                 result.append(Edge(sourceID: pair.0.id, targetID: pair.1.id, kind: .clipPrecedesClip))
@@ -523,12 +527,12 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
     }
 
     private nonisolated static func clipSeamNodes(
-        for clipNodes: [ClipNode],
+        for timelineOrderedClipGroups: [[ClipNode]],
         cutBoundaryNodes: [CutBoundaryNode],
         fps: Double
     ) -> [ClipSeamNode] {
         let canonicalCutIDByFrame = canonicalCutBoundaryIDsByFrame(cutBoundaryNodes)
-        return timelineOrderedClipGroups(clipNodes).flatMap { timelineOrderedClips in
+        return timelineOrderedClipGroups.flatMap { timelineOrderedClips in
             zip(timelineOrderedClips, timelineOrderedClips.dropFirst()).compactMap { leftClip, rightClip in
                 let seamFrame = leftClip.timelineEndFrame
                 guard seamFrame == rightClip.timelineStartFrame,
@@ -567,12 +571,12 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
     }
 
     private nonisolated static func timelineGapNodes(
-        for clipNodes: [ClipNode],
+        for timelineOrderedClipGroups: [[ClipNode]],
         cutBoundaryNodes: [CutBoundaryNode],
         fps: Double
     ) -> [TimelineGapNode] {
         let canonicalCutIDByFrame = canonicalCutBoundaryIDsByFrame(cutBoundaryNodes)
-        return timelineOrderedClipGroups(clipNodes).flatMap { timelineOrderedClips in
+        return timelineOrderedClipGroups.flatMap { timelineOrderedClips in
             zip(timelineOrderedClips, timelineOrderedClips.dropFirst()).compactMap { leftClip, rightClip in
                 let startFrame = leftClip.timelineEndFrame
                 let endFrame = rightClip.timelineStartFrame
@@ -623,30 +627,19 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
         }
     }
 
-    private nonisolated static func timelineOrderedClipGroups(_ clipNodes: [ClipNode]) -> [[ClipNode]] {
-        Dictionary(grouping: clipNodes, by: \.timelineTrackNodeID)
-            .map { _, clips in
-                clips.sorted { lhs, rhs in
-                    if lhs.timelineStartFrame == rhs.timelineStartFrame {
-                        if lhs.timelineEndFrame == rhs.timelineEndFrame {
-                            return lhs.id < rhs.id
-                        }
-                        return lhs.timelineEndFrame < rhs.timelineEndFrame
-                    }
-                    return lhs.timelineStartFrame < rhs.timelineStartFrame
-                }
-            }
-            .sorted { lhs, rhs in
-                (lhs.first?.timelineTrackNodeID ?? "") < (rhs.first?.timelineTrackNodeID ?? "")
-            }
+    private nonisolated static func timelineOrderedClipGroups(fromOrderedClipNodes orderedClipNodes: [ClipNode]) -> [[ClipNode]] {
+        var clipsByTrackID: [String: [ClipNode]] = [:]
+        for clip in orderedClipNodes {
+            clipsByTrackID[clip.timelineTrackNodeID, default: []].append(clip)
+        }
+        return clipsByTrackID.keys.sorted().compactMap { clipsByTrackID[$0] }
     }
 
     private nonisolated static func captionSegmentClipSpanNodes(
         for captionSegmentNodes: [CaptionSegmentNode],
-        clipNodes: [ClipNode],
+        orderedClipNodes: [ClipNode],
         fps: Double
     ) -> [CaptionSegmentClipSpanNode] {
-        let orderedClipNodes = clipNodesSortedForRangeScan(clipNodes)
         var result: [CaptionSegmentClipSpanNode] = []
         for caption in captionSegmentNodes where !caption.isGap {
             forEachOverlappingClip(
@@ -700,10 +693,9 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
 
     private nonisolated static func speechArtifactClipSpanNodes(
         for speechArtifactNodes: [SpeechArtifactNode],
-        clipNodes: [ClipNode],
+        orderedClipNodes: [ClipNode],
         fps: Double
     ) -> [SpeechArtifactClipSpanNode] {
-        let orderedClipNodes = clipNodesSortedForRangeScan(clipNodes)
         var result: [SpeechArtifactClipSpanNode] = []
         for speechArtifact in speechArtifactNodes {
             forEachOverlappingClip(

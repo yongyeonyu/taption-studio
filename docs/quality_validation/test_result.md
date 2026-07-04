@@ -73,9 +73,10 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     editable-track load results without UI wiring.
   - Current graph-build performance slice emits caption/speech clip overlap
     edges from materialized clip-span nodes instead of rescanning clips, and
-    uses sorted early-exit range scans for remaining cut/speech/span joins. The
-    focused test now asserts overlap edge pairs match the span pairs that own
-    them.
+    uses sorted early-exit range scans for remaining cut/speech/span joins.
+    Graph-build performance also caches clip ordering/grouping once and reuses
+    it for seam/gap/span/overlap joins. The focused test asserts overlap edge
+    pairs match the span pairs that own them.
   - Focused proof passed:
     `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption
     -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
