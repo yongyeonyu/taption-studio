@@ -2339,6 +2339,18 @@ extension ContentViewModelTests {
             )
         ]
         model.selectedNLEClipID = "clip_1_second_cut_120"
+        model.updateVideoCanvasDisplaySettings(
+            VideoCanvasDisplaySettings(
+                resolutionPreset: .socialVertical1080x1920,
+                aspectRatioPreset: .ratio9x16,
+                fitMethod: .custom,
+                linkedScale: 1.1,
+                scaleX: 0.95,
+                scaleY: 1.05,
+                positionX: 18,
+                positionY: -6
+            )
+        )
 
         let result = try #require(
             model.saveCurrentLocalProjectSnapshot(reason: "nle_multiclip_test", updatesStatus: false)
@@ -2352,6 +2364,12 @@ extension ContentViewModelTests {
         #expect(loaded.mappedFields.clips.map(\.sourceStartFrame) == [0, 24])
         #expect(loaded.mappedFields.clips.map(\.sourceEndFrame) == [90, 54])
         #expect(loaded.mappedFields.selectedNLEClipID == "clip_1_second_cut_120")
+        #expect(loaded.mappedFields.videoCanvasDisplaySettings.resolutionPreset == .socialVertical1080x1920)
+        #expect(loaded.mappedFields.videoCanvasDisplaySettings.aspectRatioPreset == .ratio9x16)
+        #expect(loaded.mappedFields.videoCanvasDisplaySettings.fitMethod == .custom)
+        #expect(loaded.mappedFields.videoCanvasDisplaySettings.linkedScale == 1.1)
+        #expect(loaded.mappedFields.videoCanvasDisplaySettings.positionX == 18)
+        #expect(loaded.mappedFields.videoCanvasDisplaySettings.positionY == -6)
 
         let reopened = ContentViewModel(
             previewMode: false,
@@ -2364,6 +2382,7 @@ extension ContentViewModelTests {
         #expect(reopened.nleTimelineClips.map(\.sourceStartFrame) == [0, 24])
         #expect(reopened.nleTimelineClips.map(\.sourceEndFrame) == [90, 54])
         #expect(reopened.selectedNLEClipID == "clip_1_second_cut_120")
+        #expect(reopened.videoCanvasDisplaySettings == loaded.mappedFields.videoCanvasDisplaySettings)
     }
 
     @Test func localProjectSaveReopenRestoresEditedNLETimelineAndRebuildsComposition() async throws {
@@ -2537,6 +2556,8 @@ extension ContentViewModelTests {
         #expect(env.nleTimelineClips.map(\.timelineStartFrame) == [0, 90])
         #expect(env.nleTimelineClips.map(\.timelineEndFrame) == [90, 150])
         #expect(env.selectedNLEClipID == "clip_1_second")
+        #expect(env.videoCanvasDisplaySettings == .default)
+        #expect(env.hasVideoCanvasDisplaySettingsPayload)
 
         #expect(model.focusNLEClip("clip_0_first"))
         await waitForViewModelTasks(until: {
@@ -2573,6 +2594,8 @@ extension ContentViewModelTests {
         #expect(env.nleTimelineClips.isEmpty)
         #expect(env.selectedNLEClipID == nil)
         #expect(env.nleTimelinePrimaryFPS == nil)
+        #expect(env.videoCanvasDisplaySettings == .default)
+        #expect(!env.hasVideoCanvasDisplaySettingsPayload)
     }
 
     @Test func openingRecentProjectAppliesAutosavedNLETimelineOverSavedManifest() throws {

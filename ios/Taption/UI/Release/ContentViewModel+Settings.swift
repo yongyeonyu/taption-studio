@@ -5,6 +5,27 @@ import Photos
 
 // MARK: - Extension
 extension ContentViewModel {
+        func updateVideoCanvasDisplaySettings(_ settings: VideoCanvasDisplaySettings) {
+            guard settings != videoCanvasDisplaySettings else { return }
+            videoCanvasDisplaySettings = settings
+            refreshVideoCanvasDisplaySettingsUnsavedChanges()
+            statusMessage = AppUIStrings.videoCanvasUpdatedMessage
+            logAutomation(
+                "video_canvas_display_settings_updated",
+                fields: [
+                    "resolution_preset": .string(settings.resolutionPreset.rawValue),
+                    "aspect_ratio_preset": .string(settings.aspectRatioPreset.rawValue),
+                    "fit_method": .string(settings.fitMethod.rawValue),
+                    "linked_scale": .double(settings.linkedScale),
+                    "scale_x": .double(settings.scaleX),
+                    "scale_y": .double(settings.scaleY),
+                    "position_x": .double(settings.positionX),
+                    "position_y": .double(settings.positionY),
+                    "status": .string("ok")
+                ]
+            )
+        }
+
         func openHelp(topicID: String = "quick-start") {
             statusMessage = AppUIStrings.helpOpenedMessage
             logAutomation(

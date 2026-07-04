@@ -62,6 +62,7 @@ struct EditorCanvasView: View {
     let onRedoSubtitleEdit: () -> Bool
     let player: AVPlayer?
     let videoState: VideoPresentationState
+    let videoCanvasDisplaySettings: VideoCanvasDisplaySettings
     let waveformCache: WaveformLowResolutionCache
     let waveformLoadState: WaveformLoadState
     let waveformSpeechRegionLoadState: WaveformSpeechRegionLoadState
@@ -106,6 +107,7 @@ struct EditorCanvasView: View {
     let onPreviewFrameJump: (Int) -> Void
     let onCancelPreviewedFrameJump: (Int) -> Void
     let onSeekToFrame: (Int) -> Void
+    let onUpdateVideoCanvasDisplaySettings: (VideoCanvasDisplaySettings) -> Void
     let onSelectNLEClip: (String) -> Void
     let onSplitNLEClip: (String, Int) -> Bool
     let onAdjustSelectedNLEClip: (

@@ -158,6 +158,7 @@ nonisolated struct AISSProjectEditorState: Equatable, Sendable {
     let mode: String
     let mediaFiles: [String]
     let selectedNLEClipID: String?
+    let videoCanvasDisplaySettings: VideoCanvasDisplaySettings
     let subtitleStorage: String
     let subtitleSRTPath: String
     let subtitleSegmentCount: Int
@@ -363,11 +364,15 @@ enum AISSProjectReader {
         let stt = dictionary(editorState["stt"])
         let workspace = dictionary(editorState["workspace"])
         let multiclip = dictionary(editorState["multiclip"])
+        let videoCanvas = dictionary(editorState["video_canvas"])
         return AISSProjectEditorState(
             schema: string(editorState["schema"]),
             mode: string(editorState["mode"]),
             mediaFiles: array(editorState["media_files"]).map { string($0) }.filter { !$0.isEmpty },
             selectedNLEClipID: optionalString(multiclip["selected_clip_id"]),
+            videoCanvasDisplaySettings: videoCanvas.isEmpty
+                ? .default
+                : VideoCanvasDisplaySettings(projectManifestDictionary: videoCanvas),
             subtitleStorage: string(subtitles["storage"]),
             subtitleSRTPath: string(subtitles["srt_path"]),
             subtitleSegmentCount: int(subtitles["segment_count"]),

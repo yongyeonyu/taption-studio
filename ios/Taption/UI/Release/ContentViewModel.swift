@@ -169,6 +169,7 @@ final class ContentViewModel: ObservableObject {
     @Published var nleTimelineClips: [AISSProjectMappedClip]
     @Published var selectedNLEClipID: String?
     @Published var nleTimelinePrimaryFPS: Double
+    @Published var videoCanvasDisplaySettings: VideoCanvasDisplaySettings
     @Published var subtitles: [SubtitleSegment] {
         didSet {
             invalidateSubtitleCaches()
@@ -354,6 +355,8 @@ final class ContentViewModel: ObservableObject {
     var savedSelectedNLEClipID: String?
     var savedNLETimelinePrimaryFPS: Double
     var hasUnsavedNLETimelineChanges = false
+    var savedVideoCanvasDisplaySettings: VideoCanvasDisplaySettings
+    var hasUnsavedVideoCanvasDisplaySettingsChanges = false
     var srtExportStatusBeforeRequest: String?
     var scriptEditableSegmentsCache: ScriptEditableSegmentsCache?
     var subtitleIndexByIDCache: SubtitleIndexByIDCache?
@@ -633,9 +636,11 @@ final class ContentViewModel: ObservableObject {
         self.nleTimelineClips = []
         self.selectedNLEClipID = nil
         self.nleTimelinePrimaryFPS = FrameClockSync.defaultFPS
+        self.videoCanvasDisplaySettings = .default
         self.savedNLETimelineClips = []
         self.savedSelectedNLEClipID = nil
         self.savedNLETimelinePrimaryFPS = FrameClockSync.defaultFPS
+        self.savedVideoCanvasDisplaySettings = .default
         self.waveformPeaks = previewMode ? Self.previewWaveformPeaks : []
         self.srtExportFilename = SRTExport.defaultFilename(for: nil)
         self.baseMonetizationState = monetizationState
@@ -1216,7 +1221,10 @@ final class ContentViewModel: ObservableObject {
     }
 
     var hasUnsavedPersistenceMetadataChanges: Bool {
-        !unsavedSubtitleChanges.isEmpty || hasUnsavedSubtitleStyleChanges || hasUnsavedNLETimelineChanges
+        !unsavedSubtitleChanges.isEmpty
+            || hasUnsavedSubtitleStyleChanges
+            || hasUnsavedNLETimelineChanges
+            || hasUnsavedVideoCanvasDisplaySettingsChanges
     }
 
     var subtitleVideoExportLoadedVideoWidth: Int? {

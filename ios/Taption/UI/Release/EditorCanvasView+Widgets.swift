@@ -398,6 +398,7 @@ extension EditorCanvasView {
             VideoPlayerPanelView(
                 player: player,
                 videoState: videoState,
+                videoCanvasDisplaySettings: videoCanvasDisplaySettings,
                 isVideoLoaded: isVideoLoaded,
                 isPlaying: isPlaying,
                 playTimePublisher: playTimePublisher,
@@ -423,6 +424,7 @@ extension EditorCanvasView {
                 },
                 onSeekZero: onSeekZero,
                 onRequestFrameJump: requestVideoFrameJump,
+                onUpdateVideoCanvasDisplaySettings: onUpdateVideoCanvasDisplaySettings,
                 onRequestVideoInfo: requestVideoInfo,
                 onCloseVideo: {
                     _ = endSubtitleEditorTextEditingForVideoWidgetTouch()

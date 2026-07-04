@@ -4,11 +4,13 @@ import UIKit
 
 struct LightweightVideoPlayerView: UIViewRepresentable {
     let player: AVPlayer
+    var displaySettings: VideoCanvasDisplaySettings = .default
 
     func makeUIView(context: Context) -> LightweightPlayerLayerView {
         VideoPlaybackCodecRegistration.registerSupplementalDecodersForPlayback()
         let view = LightweightPlayerLayerView()
         view.playerLayer.player = player
+        view.apply(displaySettings)
         return view
     }
 
@@ -16,6 +18,7 @@ struct LightweightVideoPlayerView: UIViewRepresentable {
         if uiView.playerLayer.player !== player {
             uiView.playerLayer.player = player
         }
+        uiView.apply(displaySettings)
     }
 
     static func dismantleUIView(_ uiView: LightweightPlayerLayerView, coordinator: ()) {
@@ -58,5 +61,33 @@ final class LightweightPlayerLayerView: UIView {
         playerLayer.rasterizationScale = UIScreen.main.scale
         playerLayer.minificationFilter = .linear
         playerLayer.magnificationFilter = .linear
+    }
+
+    func apply(_ displaySettings: VideoCanvasDisplaySettings) {
+        playerLayer.videoGravity = Self.videoGravity(for: displaySettings.fitMethod)
+        switch displaySettings.fitMethod {
+        case .fit, .fill, .actual, .stretch:
+            transform = .identity
+        case .custom:
+            let scaleX = displaySettings.effectiveScaleX
+            let scaleY = displaySettings.effectiveScaleY
+            let position = displaySettings.effectivePosition
+            transform = CGAffineTransform(
+                translationX: position.x,
+                y: position.y
+            )
+            .scaledBy(x: scaleX, y: scaleY)
+        }
+    }
+
+    static func videoGravity(for fitMethod: VideoCanvasFitMethod) -> AVLayerVideoGravity {
+        switch fitMethod {
+        case .fit, .actual, .custom:
+            return .resizeAspect
+        case .fill:
+            return .resizeAspectFill
+        case .stretch:
+            return .resize
+        }
     }
 }

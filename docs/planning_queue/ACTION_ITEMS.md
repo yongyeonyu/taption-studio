@@ -47,8 +47,8 @@
 
 ## Live Action Item Order
 
-- remaining live action item count: `14`
-- current active order: `1 / 14`
+- remaining live action item count: `13`
+- current active order: `1 / 13`
 - current active item: `touch-latency-procreate-class-input-pipeline`
 - Detailed completed proof context for the live queue moved to
   `docs/planning_queue/complete_action_item.md`; current executable evidence
@@ -58,53 +58,50 @@
      internal replay remains separate.
   2. iPad keyboard stuck dismissal: latest real-device logs must be captured and
      the unexpected keyboard popup that does not disappear must be fixed.
-  3. Video player canvas controls: top-left project-wide resolution/aspect/fit
-     menu plus top-right current-video info widget are not implemented yet.
-  4. Video player clip delete: a separate top-right video-player `X` next to
+  3. Video player clip delete: a separate top-right video-player `X` next to
      the current-video info widget should delete the current NLE clip, close the
      gap by pulling later timeline content forward, and mechanically clean
      subtitle/VAD timing.
-  5. Playhead subtitle preview: the subtitle preview text box to the right of
+  4. Playhead subtitle preview: the subtitle preview text box to the right of
      the playhead should render active subtitle text in fluorescent yellow.
-  6. Zoom Window Duration setting: add a Settings slider that controls how many
+  5. Zoom Window Duration setting: add a Settings slider that controls how many
      seconds are visible when the triangle zoom widget opens; range is 5-20
      seconds.
-  7. NLE gap snap: selected left-edge double tap/drag should close the previous
+  6. NLE gap snap: selected left-edge double tap/drag should close the previous
      clip gap and update subtitle timing without rerunning STT/VAD/Whisper.
-  8. Manual VAD menu: automatic VAD must stop, and speech-region detection
+  7. Manual VAD menu: automatic VAD must stop, and speech-region detection
      should run only after the owner opens the VAD popup and confirms.
-  9. Recognition model lifecycle: Medium manifest-accepted install/relaunch
+  8. Recognition model lifecycle: Medium manifest-accepted install/relaunch
      proof and VAD accuracy acceptance are still open; Medium must be fixed
      before release, using an alternate acceptable Medium model if the current
      model route remains unavailable.
-  10. App Store closeout: account-side App Store Text, metadata, privacy,
+  9. App Store closeout: account-side App Store Text, metadata, privacy,
      screenshots, review notes, and paid pricing are still unverified.
-  11. NLE compatibility: local Taption package/FCPXML compatibility gates pass;
+  10. NLE compatibility: local Taption package/FCPXML compatibility gates pass;
      LumaFusion/VLLO project formats stay blocked, and connected-device
      multiclip touch proof remains open.
-  12. iPhone support: low-end phone connected-device performance proof is still
+  11. iPhone support: low-end phone connected-device performance proof is still
      required before changing release target family.
-  13. High-tier STT1/STT2/VAD: STT2 regional-specialized models and the
+  12. High-tier STT1/STT2/VAD: STT2 regional-specialized models and the
      higher-tier ensemble are required follow-ups; accepted connected-device
      proof remains required before public/default exposure.
-  14. RNNoise: RNNoise implementation is required for the ensemble path; model
+  13. RNNoise: RNNoise implementation is required for the ensemble path; model
      license/App Review approval plus connected/low-end performance proof remain
      required before user-visible UI.
 - order:
   1. `touch-latency-procreate-class-input-pipeline`
   2. `ipad-keyboard-spurious-popup-stuck-dismissal`
-  3. `video-player-canvas-resolution-aspect-fit-controls`
-  4. `video-player-top-right-clip-delete-and-subtitle-cleanup`
-  5. `playhead-subtitle-preview-fluorescent-yellow-text`
-  6. `timeline-zoom-window-duration-setting`
-  7. `nle-selected-clip-gap-snap-and-subtitle-time-ripple`
-  8. `manual-vad-menu-and-explicit-speech-region-detection`
-  9. `recognition-model-lifecycle-hardening`
-  10. `app-store-closeout`
-  11. `nle-project-compatibility-and-multiclip-editing`
-  12. `ipad-portrait-refinement-and-iphone-support`
-  13. `high-tier-stt1-stt2-vad-ensemble`
-  14. `rnnoise-audio-noise-reduction`
+  3. `video-player-top-right-clip-delete-and-subtitle-cleanup`
+  4. `playhead-subtitle-preview-fluorescent-yellow-text`
+  5. `timeline-zoom-window-duration-setting`
+  6. `nle-selected-clip-gap-snap-and-subtitle-time-ripple`
+  7. `manual-vad-menu-and-explicit-speech-region-detection`
+  8. `recognition-model-lifecycle-hardening`
+  9. `app-store-closeout`
+  10. `nle-project-compatibility-and-multiclip-editing`
+  11. `ipad-portrait-refinement-and-iphone-support`
+  12. `high-tier-stt1-stt2-vad-ensemble`
+  13. `rnnoise-audio-noise-reduction`
 
 ## P0. Complete NLE / Playback Speed
 
@@ -172,34 +169,6 @@
   - `ios/Taption/UX/Release/KeyboardNavigationOverlayPolicy.swift`
   - `ios/Taption/UI/Release/SubtitleMultilineTextInputView.swift`
   - `ios/Taption/UI/Release/VideoTimelinePanels.swift`
-
-### `video-player-canvas-resolution-aspect-fit-controls`
-
-- Owner request: clips can have different source resolutions and aspect ratios,
-  so the video player top bar needs a left-side project-wide resolution/aspect
-  and fit menu, plus a right-side current-video information widget.
-- Remaining actions:
-  1. Add a video-player top bar where the left side opens the project-wide
-     `Resolution`, `Aspect Ratio`, `Fit Method`, and `Custom Adjust` menu, and
-     the right side shows the existing current-video information widget/source
-     metadata entry point.
-  2. Provide common video-app presets for resolution/aspect ratio and fit
-     methods: source/custom, common SD/HD/UHD/social/ultrawide sizes, common
-     aspect ratios, and fit/fill/stretch/actual/custom display behavior.
-  3. Apply the selected canvas/display setting project-wide to all clips,
-     persist it through project save/autosave/reopen, and default old projects
-     to source/source/fit.
-  4. Add detailed custom controls for linked scale, scale X/Y, position X/Y,
-     and reset.
-  5. Keep export/render transform changes out of scope for the first
-     implementation unless the owner separately asks for export output to use
-     the same canvas transform; NLE clip delete/move timeline changes still must
-     be reflected in exported output because export should match the edited
-     timeline.
-- Owner files:
-  - `ios/Taption/UI/Release/VideoPlayerPanelView.swift`
-  - `ios/Taption/UI/Release/LightweightVideoPlayerView.swift`
-  - `ios/Taption/Core/Release/Media/VideoPresentationState.swift`
 
 ### `video-player-top-right-clip-delete-and-subtitle-cleanup`
 

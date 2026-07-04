@@ -35,6 +35,8 @@ struct SubtitleAutosaveBackupEnvironment: Codable, Equatable, Sendable {
     let nleTimelineClips: [AISSProjectMappedClip]
     let selectedNLEClipID: String?
     let nleTimelinePrimaryFPS: Double?
+    let videoCanvasDisplaySettings: VideoCanvasDisplaySettings
+    let hasVideoCanvasDisplaySettingsPayload: Bool
 
     init(
         playheadFrame: Int,
@@ -42,7 +44,9 @@ struct SubtitleAutosaveBackupEnvironment: Codable, Equatable, Sendable {
         editHistory: SubtitleEditHistory?,
         nleTimelineClips: [AISSProjectMappedClip] = [],
         selectedNLEClipID: String? = nil,
-        nleTimelinePrimaryFPS: Double? = nil
+        nleTimelinePrimaryFPS: Double? = nil,
+        videoCanvasDisplaySettings: VideoCanvasDisplaySettings = .default,
+        hasVideoCanvasDisplaySettingsPayload: Bool = true
     ) {
         self.playheadFrame = playheadFrame
         self.zoomScale = zoomScale
@@ -50,6 +54,8 @@ struct SubtitleAutosaveBackupEnvironment: Codable, Equatable, Sendable {
         self.nleTimelineClips = nleTimelineClips
         self.selectedNLEClipID = selectedNLEClipID
         self.nleTimelinePrimaryFPS = nleTimelinePrimaryFPS
+        self.videoCanvasDisplaySettings = videoCanvasDisplaySettings
+        self.hasVideoCanvasDisplaySettingsPayload = hasVideoCanvasDisplaySettingsPayload
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -59,6 +65,7 @@ struct SubtitleAutosaveBackupEnvironment: Codable, Equatable, Sendable {
         case nleTimelineClips
         case selectedNLEClipID
         case nleTimelinePrimaryFPS
+        case videoCanvasDisplaySettings
     }
 
     init(from decoder: Decoder) throws {
@@ -69,6 +76,27 @@ struct SubtitleAutosaveBackupEnvironment: Codable, Equatable, Sendable {
         nleTimelineClips = try container.decodeIfPresent([AISSProjectMappedClip].self, forKey: .nleTimelineClips) ?? []
         selectedNLEClipID = try container.decodeIfPresent(String.self, forKey: .selectedNLEClipID)
         nleTimelinePrimaryFPS = try container.decodeIfPresent(Double.self, forKey: .nleTimelinePrimaryFPS)
+        if let decodedSettings = try container.decodeIfPresent(
+            VideoCanvasDisplaySettings.self,
+            forKey: .videoCanvasDisplaySettings
+        ) {
+            videoCanvasDisplaySettings = decodedSettings
+            hasVideoCanvasDisplaySettingsPayload = true
+        } else {
+            videoCanvasDisplaySettings = .default
+            hasVideoCanvasDisplaySettingsPayload = false
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(playheadFrame, forKey: .playheadFrame)
+        try container.encode(zoomScale, forKey: .zoomScale)
+        try container.encodeIfPresent(editHistory, forKey: .editHistory)
+        try container.encode(nleTimelineClips, forKey: .nleTimelineClips)
+        try container.encodeIfPresent(selectedNLEClipID, forKey: .selectedNLEClipID)
+        try container.encodeIfPresent(nleTimelinePrimaryFPS, forKey: .nleTimelinePrimaryFPS)
+        try container.encode(videoCanvasDisplaySettings, forKey: .videoCanvasDisplaySettings)
     }
 }
 

@@ -466,6 +466,7 @@ struct ContentView: View {
             },
             player: model.player,
             videoState: model.canvasVideoState,
+            videoCanvasDisplaySettings: model.videoCanvasDisplaySettings,
             waveformCache: model.waveformCache,
             waveformLoadState: model.waveformLoadState,
             waveformSpeechRegionLoadState: model.waveformSpeechRegionLoadState,
@@ -526,6 +527,9 @@ struct ContentView: View {
             onPreviewFrameJump: { frame in model.previewFrameJump(to: frame) },
             onCancelPreviewedFrameJump: { frame in model.rollbackPreviewedFrameJump(to: frame) },
             onSeekToFrame: { frame in model.jumpToFrame(frame) },
+            onUpdateVideoCanvasDisplaySettings: { settings in
+                model.updateVideoCanvasDisplaySettings(settings)
+            },
             onSelectNLEClip: { clipID in
                 _ = model.focusNLEClip(clipID)
             },

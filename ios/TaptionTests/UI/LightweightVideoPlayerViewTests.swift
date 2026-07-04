@@ -22,4 +22,35 @@ struct LightweightVideoPlayerViewTests {
         #expect(view.playerLayer.minificationFilter == .linear)
         #expect(view.playerLayer.magnificationFilter == .linear)
     }
+
+    @Test func playerLayerAppliesCanvasFitMethodGravityAndCustomTransform() {
+        let view = LightweightPlayerLayerView()
+
+        view.apply(.default)
+        #expect(view.playerLayer.videoGravity == .resizeAspect)
+        #expect(view.transform == .identity)
+
+        view.apply(VideoCanvasDisplaySettings(fitMethod: .fill))
+        #expect(view.playerLayer.videoGravity == .resizeAspectFill)
+        #expect(view.transform == .identity)
+
+        view.apply(VideoCanvasDisplaySettings(fitMethod: .stretch))
+        #expect(view.playerLayer.videoGravity == .resize)
+        #expect(view.transform == .identity)
+
+        view.apply(
+            VideoCanvasDisplaySettings(
+                fitMethod: .custom,
+                linkedScale: 1.2,
+                scaleX: 1.1,
+                scaleY: 0.9,
+                positionX: 12,
+                positionY: -8
+            )
+        )
+        #expect(view.playerLayer.videoGravity == .resizeAspect)
+        #expect(view.transform != .identity)
+        #expect(view.playerLayer.drawsAsynchronously)
+        #expect(view.playerLayer.shouldRasterize == false)
+    }
 }

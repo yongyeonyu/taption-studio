@@ -245,6 +245,145 @@ struct CenterPlaybackOverlayView: View {
     }
 }
 
+struct VideoCanvasControlsMenuView: View {
+    let settings: VideoCanvasDisplaySettings
+    let onUpdate: (VideoCanvasDisplaySettings) -> Void
+    var compact = false
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+
+    var body: some View {
+        Menu {
+            Section(AppUIStrings.videoCanvasResolutionSectionTitle) {
+                ForEach(VideoCanvasResolutionPreset.allCases) { preset in
+                    Button {
+                        update { $0.resolutionPreset = preset }
+                    } label: {
+                        Label(preset.title, systemImage: rowIcon(preset == settings.resolutionPreset))
+                    }
+                }
+            }
+
+            Section(AppUIStrings.videoCanvasAspectSectionTitle) {
+                ForEach(VideoCanvasAspectRatioPreset.allCases) { preset in
+                    Button {
+                        update { $0.aspectRatioPreset = preset }
+                    } label: {
+                        Label(preset.title, systemImage: rowIcon(preset == settings.aspectRatioPreset))
+                    }
+                }
+            }
+
+            Section(AppUIStrings.videoCanvasFitSectionTitle) {
+                ForEach(VideoCanvasFitMethod.allCases) { method in
+                    Button {
+                        update { $0.fitMethod = method }
+                    } label: {
+                        Label(method.title, systemImage: rowIcon(method == settings.fitMethod))
+                    }
+                }
+            }
+
+            Section(AppUIStrings.videoCanvasCustomAdjustSectionTitle) {
+                Button {
+                    updateCustom { $0.linkedScale = VideoCanvasDisplaySettings.clampedScale($0.linkedScale + 0.05) }
+                } label: {
+                    Label("\(AppUIStrings.videoCanvasScaleUpTitle) \(scaleText(settings.linkedScale + 0.05))", systemImage: "plus.magnifyingglass")
+                }
+                Button {
+                    updateCustom { $0.linkedScale = VideoCanvasDisplaySettings.clampedScale($0.linkedScale - 0.05) }
+                } label: {
+                    Label("\(AppUIStrings.videoCanvasScaleDownTitle) \(scaleText(settings.linkedScale - 0.05))", systemImage: "minus.magnifyingglass")
+                }
+                Button {
+                    updateCustom { $0.scaleX = VideoCanvasDisplaySettings.clampedScale($0.scaleX + 0.05) }
+                } label: {
+                    Label("\(AppUIStrings.videoCanvasScaleXUpTitle) \(scaleText(settings.scaleX + 0.05))", systemImage: "arrow.left.and.right")
+                }
+                Button {
+                    updateCustom { $0.scaleX = VideoCanvasDisplaySettings.clampedScale($0.scaleX - 0.05) }
+                } label: {
+                    Label("\(AppUIStrings.videoCanvasScaleXDownTitle) \(scaleText(settings.scaleX - 0.05))", systemImage: "arrow.left.and.right")
+                }
+                Button {
+                    updateCustom { $0.scaleY = VideoCanvasDisplaySettings.clampedScale($0.scaleY + 0.05) }
+                } label: {
+                    Label("\(AppUIStrings.videoCanvasScaleYUpTitle) \(scaleText(settings.scaleY + 0.05))", systemImage: "arrow.up.and.down")
+                }
+                Button {
+                    updateCustom { $0.scaleY = VideoCanvasDisplaySettings.clampedScale($0.scaleY - 0.05) }
+                } label: {
+                    Label("\(AppUIStrings.videoCanvasScaleYDownTitle) \(scaleText(settings.scaleY - 0.05))", systemImage: "arrow.up.and.down")
+                }
+                Button {
+                    updateCustom { $0.positionX = VideoCanvasDisplaySettings.clampedPosition($0.positionX - 12) }
+                } label: {
+                    Label(AppUIStrings.videoCanvasMoveLeftTitle, systemImage: "arrow.left")
+                }
+                Button {
+                    updateCustom { $0.positionX = VideoCanvasDisplaySettings.clampedPosition($0.positionX + 12) }
+                } label: {
+                    Label(AppUIStrings.videoCanvasMoveRightTitle, systemImage: "arrow.right")
+                }
+                Button {
+                    updateCustom { $0.positionY = VideoCanvasDisplaySettings.clampedPosition($0.positionY - 12) }
+                } label: {
+                    Label(AppUIStrings.videoCanvasMoveUpTitle, systemImage: "arrow.up")
+                }
+                Button {
+                    updateCustom { $0.positionY = VideoCanvasDisplaySettings.clampedPosition($0.positionY + 12) }
+                } label: {
+                    Label(AppUIStrings.videoCanvasMoveDownTitle, systemImage: "arrow.down")
+                }
+                Button {
+                    updateCustom { $0.resetCustomAdjust() }
+                } label: {
+                    Label(AppUIStrings.videoCanvasResetTitle, systemImage: "arrow.counterclockwise")
+                }
+            }
+        } label: {
+            HStack(spacing: compact ? 4 : 6) {
+                Image(systemName: "rectangle.inset.filled")
+                    .font(.system(size: compact ? 12 : 13, weight: .bold))
+                Text(AppUIStrings.videoCanvasMenuTitle)
+                    .font(.system(size: compact ? 10 : 11, weight: .bold))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(editorInterfaceSettings.palette.primaryText.opacity(0.96))
+            .padding(.horizontal, compact ? 8 : 10)
+            .frame(height: compact ? 30 : 34)
+            .background(Color.black.opacity(0.50))
+            .overlay(
+                RoundedRectangle(cornerRadius: 0)
+                    .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
+            )
+        }
+        .menuStyle(.button)
+        .accessibilityLabel(settings.summaryText)
+        .accessibilityIdentifier("button.video.canvas_settings")
+    }
+
+    private func update(_ mutate: (inout VideoCanvasDisplaySettings) -> Void) {
+        var next = settings
+        mutate(&next)
+        onUpdate(next)
+    }
+
+    private func updateCustom(_ mutate: (inout VideoCanvasDisplaySettings) -> Void) {
+        update {
+            $0.fitMethod = .custom
+            mutate(&$0)
+        }
+    }
+
+    private func rowIcon(_ selected: Bool) -> String {
+        selected ? "checkmark" : "circle"
+    }
+
+    private func scaleText(_ value: Double) -> String {
+        String(format: "%.2fx", VideoCanvasDisplaySettings.clampedScale(value))
+    }
+}
+
 struct PlaybackPositionBadgeView: View {
     let timeText: String
     let frameText: String

@@ -264,6 +264,11 @@ struct AppUIStringsTests {
         #expect(AppUIStrings.videoInfoLocationTitle == "GPS Location")
         #expect(AppUIStrings.videoInfoFPSTitle.contains("Frame Rate"))
         #expect(AppUIStrings.videoInfoUnavailableValue == "Information not available")
+        #expect(AppUIStrings.videoCanvasMenuTitle == "Canvas")
+        #expect(AppUIStrings.videoCanvasResolutionSectionTitle == "Resolution")
+        #expect(AppUIStrings.videoCanvasAspectSectionTitle == "Aspect Ratio")
+        #expect(AppUIStrings.videoCanvasFitSectionTitle == "Fit Method")
+        #expect(AppUIStrings.videoCanvasUpdatedMessage == "Video canvas updated.")
     }
 
     @Test func projectBrowserAndSTTStringsStayActionable() {

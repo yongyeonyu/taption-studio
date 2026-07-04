@@ -13,6 +13,7 @@ extension ContentViewModel {
                     speakerColorMode: effectiveSRTSaveFormat,
                     styleSettings: subtitleStyleSettings.normalized,
                     videoState: videoState,
+                    videoCanvasDisplaySettings: videoCanvasDisplaySettings,
                     selectedVideoURL: selectedVideoURL,
                     selectedPhotoLibraryVideoIdentifier: selectedPhotoLibraryVideoIdentifier,
                     selectedPhotoLibraryVideoDisplayName: videoState.sourceName,
@@ -239,6 +240,7 @@ extension ContentViewModel {
                 context: "project_load"
             )
 
+            videoCanvasDisplaySettings = mapped.videoCanvasDisplaySettings
             let mediaURL = mapped.mediaAsset?.url
             let photoLibraryVideoIdentifier = mapped.photoLibraryVideoIdentifier
                 ?? mediaURL.flatMap(Self.photoLibraryIdentifier(from:))
@@ -513,22 +515,34 @@ extension ContentViewModel {
         guard let context = entry.autosaveContext else { return }
         do {
             guard let snapshot = try subtitleAutosaveBackupStore.backup(for: context),
-                  let env = snapshot.env,
-                  !env.nleTimelineClips.isEmpty else {
+                  let env = snapshot.env else {
                 return
             }
-            replaceNLETimeline(
-                with: env.nleTimelineClips,
-                selectedClipID: env.selectedNLEClipID,
-                primaryFPS: env.nleTimelinePrimaryFPS
-            )
-            refreshNLETimelineUnsavedChanges()
+            let shouldRestoreTimeline = !env.nleTimelineClips.isEmpty
+            let shouldRestoreCanvas = env.hasVideoCanvasDisplaySettingsPayload
+                && env.videoCanvasDisplaySettings != videoCanvasDisplaySettings
+            guard shouldRestoreTimeline || shouldRestoreCanvas else {
+                return
+            }
+            if shouldRestoreTimeline {
+                replaceNLETimeline(
+                    with: env.nleTimelineClips,
+                    selectedClipID: env.selectedNLEClipID,
+                    primaryFPS: env.nleTimelinePrimaryFPS
+                )
+                refreshNLETimelineUnsavedChanges()
+            }
+            if shouldRestoreCanvas {
+                videoCanvasDisplaySettings = env.videoCanvasDisplaySettings
+                refreshVideoCanvasDisplaySettingsUnsavedChanges()
+            }
             logAutomation(
                 "nle_multiclip_autosave_restored",
                 fields: [
                     "source_kind": .string(entry.sourceKind.rawValue),
                     "clip_count": .int(env.nleTimelineClips.count),
                     "selected_clip_id": .string(selectedNLEClipID ?? ""),
+                    "video_canvas_restored": .bool(shouldRestoreCanvas),
                     "nle_multiclip_autosave_restore_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
                     "status": .string("ok")
                 ]

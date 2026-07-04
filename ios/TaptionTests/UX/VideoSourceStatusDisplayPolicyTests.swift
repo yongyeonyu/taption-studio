@@ -64,6 +64,14 @@ struct VideoSourceStatusDisplayPolicyTests {
         #expect(!hitRect.intersects(videoInfoButtonRect))
     }
 
+    @Test func centerPlaybackHitAreaLeavesCanvasSettingsButtonTappable() {
+        let panelSize = CGSize(width: 620, height: 320)
+        let hitRect = VideoCenterPlaybackHitAreaPolicy.centeredRect(in: panelSize)
+        let canvasSettingsButtonRect = CGRect(x: 0, y: 0, width: 148, height: 58)
+
+        #expect(!hitRect.intersects(canvasSettingsButtonRect))
+    }
+
     @Test func videoPanelPlaybackRoutesMustUseInfoSafeHitArea() {
         let panelSize = CGSize(width: 620, height: 320)
         let videoInfoButtonRect = CGRect(

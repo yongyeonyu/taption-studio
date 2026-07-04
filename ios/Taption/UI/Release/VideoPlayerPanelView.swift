@@ -10,6 +10,7 @@ let videoPlayerPanelLogger = Logger(subsystem: "com.taption.app", category: "Vid
 struct VideoPlayerPanelView: View {
     let player: AVPlayer?
     let videoState: VideoPresentationState
+    let videoCanvasDisplaySettings: VideoCanvasDisplaySettings
     let isVideoLoaded: Bool
     let isPlaying: Bool
     let playTimePublisher: PassthroughSubject<(currentTime: TimeInterval, currentFrame: Int), Never>
@@ -25,6 +26,7 @@ struct VideoPlayerPanelView: View {
     let onTogglePlayback: () -> Void
     let onSeekZero: () -> Void
     let onRequestFrameJump: () -> Void
+    let onUpdateVideoCanvasDisplaySettings: (VideoCanvasDisplaySettings) -> Void
     let onRequestVideoInfo: () -> Void
     let onCloseVideo: () -> Void
     @State private var transientCenterOverlaySymbolName: String?
@@ -48,9 +50,10 @@ struct VideoPlayerPanelView: View {
                 let volumeSliderTrailingPadding: CGFloat = compact ? 8 : 16
                 let dismissExclusionWidth: CGFloat = volumeSliderTrailingPadding + volumeSliderInteractionWidth
                 let chromeStyle = editorInterfaceSettings.palette
-                let videoContentRect = SubtitleOverlayPresentationMetrics.aspectFitRect(
-                    contentSize: videoState.resolution,
-                    in: CGRect(origin: .zero, size: proxy.size)
+                let videoContentRect = VideoCanvasDisplayLayout.contentRect(
+                    sourceSize: videoState.resolution,
+                    containerRect: CGRect(origin: .zero, size: proxy.size),
+                    settings: videoCanvasDisplaySettings
                 )
 
                 ZStack {
@@ -67,7 +70,10 @@ struct VideoPlayerPanelView: View {
                     Rectangle()
                         .fill(chromeStyle.panelBackgroundAlt)
                     if let player {
-                        LightweightVideoPlayerView(player: player)
+                        LightweightVideoPlayerView(
+                            player: player,
+                            displaySettings: videoCanvasDisplaySettings
+                        )
                             .clipped()
                     } else if isVideoLoaded {
                         Text(AppUIStrings.videoReadyMessage)
@@ -193,6 +199,18 @@ struct VideoPlayerPanelView: View {
                         .zIndex(60)
                         .accessibilityLabel(AppUIStrings.closeVideoButtonTitle)
                         .accessibilityIdentifier("button.video.close")
+                    }
+                }
+                .overlay(alignment: .topLeading) {
+                    if isVideoLoaded {
+                        VideoCanvasControlsMenuView(
+                            settings: videoCanvasDisplaySettings,
+                            onUpdate: onUpdateVideoCanvasDisplaySettings,
+                            compact: compact
+                        )
+                        .padding(.top, compact ? 8 : 10)
+                        .padding(.leading, compact ? 8 : 10)
+                        .zIndex(70)
                     }
                 }
                 .overlay(alignment: .topLeading) {

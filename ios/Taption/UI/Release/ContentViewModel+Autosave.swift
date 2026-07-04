@@ -58,7 +58,8 @@ extension ContentViewModel {
             editHistory: subtitleEditHistory,
             nleTimelineClips: nleTimelineClips,
             selectedNLEClipID: selectedNLEClipID,
-            nleTimelinePrimaryFPS: nleTimelinePrimaryFPS
+            nleTimelinePrimaryFPS: nleTimelinePrimaryFPS,
+            videoCanvasDisplaySettings: videoCanvasDisplaySettings
         )
 
         do {

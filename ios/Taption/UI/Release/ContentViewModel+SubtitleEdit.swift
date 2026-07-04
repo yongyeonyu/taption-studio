@@ -206,12 +206,14 @@ extension ContentViewModel {
         savedNLETimelineClips = nleTimelineClips
         savedSelectedNLEClipID = selectedNLEClipID
         savedNLETimelinePrimaryFPS = FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS)
+        savedVideoCanvasDisplaySettings = videoCanvasDisplaySettings
         refreshSubtitleUnsavedChanges()
     }
 
     func refreshSubtitleUnsavedChanges() {
         unsavedSubtitleChanges = savedSubtitleBaseline.changes(in: subtitles)
         hasUnsavedSubtitleStyleChanges = subtitleStyleSettings.normalized != savedSubtitleStyleBaseline
+        refreshVideoCanvasDisplaySettingsUnsavedChanges(scheduleAutosave: false)
         refreshNLETimelineUnsavedChanges(scheduleAutosave: false)
         scheduleAutosaveBackupIfNeeded()
     }
@@ -221,6 +223,14 @@ extension ContentViewModel {
             nleTimelineClips != savedNLETimelineClips ||
             selectedNLEClipID != savedSelectedNLEClipID ||
             FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS) != savedNLETimelinePrimaryFPS
+        if scheduleAutosave {
+            scheduleAutosaveBackupIfNeeded()
+        }
+    }
+
+    func refreshVideoCanvasDisplaySettingsUnsavedChanges(scheduleAutosave: Bool = true) {
+        hasUnsavedVideoCanvasDisplaySettingsChanges =
+            videoCanvasDisplaySettings != savedVideoCanvasDisplaySettings
         if scheduleAutosave {
             scheduleAutosaveBackupIfNeeded()
         }

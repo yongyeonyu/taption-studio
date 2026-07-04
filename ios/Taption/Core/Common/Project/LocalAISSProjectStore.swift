@@ -8,6 +8,7 @@ struct LocalAISSProjectSaveRequest {
     let speakerColorMode: SRTSpeakerColorMode
     let styleSettings: SubtitleStyleSettings
     let videoState: VideoPresentationState
+    let videoCanvasDisplaySettings: VideoCanvasDisplaySettings
     let selectedVideoURL: URL?
     let selectedPhotoLibraryVideoIdentifier: String?
     let selectedPhotoLibraryVideoDisplayName: String?
@@ -23,6 +24,7 @@ struct LocalAISSProjectSaveRequest {
         speakerColorMode: SRTSpeakerColorMode,
         styleSettings: SubtitleStyleSettings,
         videoState: VideoPresentationState,
+        videoCanvasDisplaySettings: VideoCanvasDisplaySettings = .default,
         selectedVideoURL: URL?,
         selectedPhotoLibraryVideoIdentifier: String?,
         selectedPhotoLibraryVideoDisplayName: String?,
@@ -37,6 +39,7 @@ struct LocalAISSProjectSaveRequest {
         self.speakerColorMode = speakerColorMode
         self.styleSettings = styleSettings
         self.videoState = videoState
+        self.videoCanvasDisplaySettings = videoCanvasDisplaySettings
         self.selectedVideoURL = selectedVideoURL
         self.selectedPhotoLibraryVideoIdentifier = selectedPhotoLibraryVideoIdentifier
         self.selectedPhotoLibraryVideoDisplayName = selectedPhotoLibraryVideoDisplayName
@@ -337,6 +340,7 @@ struct LocalAISSProjectStore {
                     "clip_count": hasNLETimeline ? nleClips.count : 0,
                     "primary_fps": fps
                 ],
+                "video_canvas": request.videoCanvasDisplaySettings.projectManifestDictionary,
                 "subtitles": [
                     "storage": "external_srt",
                     "srt_path": finalRelativePath,

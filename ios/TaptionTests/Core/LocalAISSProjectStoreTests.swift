@@ -30,6 +30,14 @@ struct LocalAISSProjectStoreTests {
                     resolution: CGSize(width: 1920, height: 1080),
                     sourceName: "Camera Roll Clip.mov"
                 ),
+                videoCanvasDisplaySettings: VideoCanvasDisplaySettings(
+                    resolutionPreset: .fullHD1080,
+                    aspectRatioPreset: .ratio9x16,
+                    fitMethod: .fill,
+                    linkedScale: 1.15,
+                    positionX: 24,
+                    positionY: -12
+                ),
                 selectedVideoURL: nil,
                 selectedPhotoLibraryVideoIdentifier: "C44AF739-127D-572D-AD83-417C7E879045/L0/001",
                 selectedPhotoLibraryVideoDisplayName: "Camera Roll Clip.mov",
@@ -49,11 +57,18 @@ struct LocalAISSProjectStoreTests {
         #expect(document.video.photoLibraryIdentifier == "C44AF739-127D-572D-AD83-417C7E879045/L0/001")
         #expect(document.video.displayName == "Camera Roll Clip.mov")
         #expect(document.editorState.lastPlayhead == 0.5)
+        #expect(document.editorState.videoCanvasDisplaySettings.resolutionPreset == .fullHD1080)
+        #expect(document.editorState.videoCanvasDisplaySettings.aspectRatioPreset == .ratio9x16)
+        #expect(document.editorState.videoCanvasDisplaySettings.fitMethod == .fill)
+        #expect(document.editorState.videoCanvasDisplaySettings.linkedScale == 1.15)
+        #expect(document.editorState.videoCanvasDisplaySettings.positionX == 24)
+        #expect(document.editorState.videoCanvasDisplaySettings.positionY == -12)
         #expect(document.editableFinalTrack?.path == "Camera Roll Clip.assets/subtitles/final.srt")
 
         let loaded = try AISSProjectEditableTrackLoader.loadEditableFinalTrack(from: result.projectURL)
         #expect(loaded.trackURL.standardizedFileURL.path == result.finalSRTURL.standardizedFileURL.path)
         #expect(loaded.mappedFields.photoLibraryVideoIdentifier == "C44AF739-127D-572D-AD83-417C7E879045/L0/001")
+        #expect(loaded.mappedFields.videoCanvasDisplaySettings.fitMethod == .fill)
         #expect(loaded.subtitles.map(\.text) == ["First managed line", "Second managed line"])
     }
 

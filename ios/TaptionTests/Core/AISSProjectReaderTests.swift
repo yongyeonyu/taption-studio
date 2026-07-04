@@ -38,6 +38,7 @@ struct AISSProjectReaderTests {
         #expect(document.editorState.sttExternalTracks["STT1"]?.path == "Desktop Sample.assets/subtitles/stt1.srt")
         #expect(document.editorState.sttExternalTracks["STT2"]?.path == "Desktop Sample.assets/subtitles/stt2.srt")
         #expect(document.editorState.lastPlayhead == 12.5)
+        #expect(document.editorState.videoCanvasDisplaySettings == .default)
     }
 
     @Test func resolvesRelativeProjectAssetPathsBesideProjectFile() throws {
@@ -96,6 +97,7 @@ struct AISSProjectReaderTests {
         #expect(mapped.referenceTextTracks.map(\.source) == ["STT1", "STT2"])
         #expect(mapped.referenceTextTracks.map(\.role) == [.reference, .reference])
         #expect(mapped.editorMediaURLs.map(\.lastPathComponent) == ["Desktop Sample.mp4"])
+        #expect(mapped.videoCanvasDisplaySettings == .default)
         #expect(mapped.subtitleProjectShell.title == "Desktop Sample")
         #expect(mapped.subtitleProjectShell.mediaAsset?.displayName == "Desktop Sample.mp4")
         #expect(mapped.subtitleProjectShell.subtitles.isEmpty)

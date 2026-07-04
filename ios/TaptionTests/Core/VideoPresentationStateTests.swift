@@ -3,6 +3,61 @@ import Testing
 @testable import Taption
 
 struct VideoPresentationStateTests {
+    @Test func videoCanvasDisplaySettingsDefaultToSourceSourceFit() {
+        let settings = VideoCanvasDisplaySettings.default
+
+        #expect(settings.resolutionPreset == .source)
+        #expect(settings.aspectRatioPreset == .source)
+        #expect(settings.fitMethod == .fit)
+        #expect(settings.linkedScale == 1)
+        #expect(settings.scaleX == 1)
+        #expect(settings.scaleY == 1)
+        #expect(settings.positionX == 0)
+        #expect(settings.positionY == 0)
+        #expect(settings.isCustomAdjustIdentity)
+        #expect(VideoCanvasResolutionPreset.allCases.contains(.socialVertical1080x1920))
+        #expect(VideoCanvasAspectRatioPreset.allCases.contains(.ratio21x9))
+        #expect(VideoCanvasFitMethod.allCases == [.fit, .fill, .stretch, .actual, .custom])
+    }
+
+    @Test func videoCanvasDisplayLayoutTracksFitFillStretchAndCustomRect() {
+        let sourceSize = CGSize(width: 1920, height: 1080)
+        let bounds = CGRect(x: 0, y: 0, width: 300, height: 300)
+
+        let fitRect = VideoCanvasDisplayLayout.contentRect(
+            sourceSize: sourceSize,
+            containerRect: bounds,
+            settings: .default
+        )
+        #expect(fitRect == CGRect(x: 0, y: 65.625, width: 300, height: 168.75))
+
+        let fillRect = VideoCanvasDisplayLayout.contentRect(
+            sourceSize: sourceSize,
+            containerRect: bounds,
+            settings: VideoCanvasDisplaySettings(fitMethod: .fill)
+        )
+        #expect(fillRect == CGRect(x: -116.66666666666669, y: 0, width: 533.3333333333334, height: 300))
+
+        let stretchRect = VideoCanvasDisplayLayout.contentRect(
+            sourceSize: sourceSize,
+            containerRect: bounds,
+            settings: VideoCanvasDisplaySettings(fitMethod: .stretch)
+        )
+        #expect(stretchRect == bounds)
+
+        let customRect = VideoCanvasDisplayLayout.contentRect(
+            sourceSize: sourceSize,
+            containerRect: bounds,
+            settings: VideoCanvasDisplaySettings(
+                fitMethod: .custom,
+                linkedScale: 1.2,
+                positionX: 10,
+                positionY: -5
+            )
+        )
+        #expect(customRect == CGRect(x: -20, y: 43.75, width: 360, height: 202.5))
+    }
+
     @Test func formatsPlayerLabelsLikeDesktopBar() {
         let state = VideoPresentationState(
             currentTime: 666,

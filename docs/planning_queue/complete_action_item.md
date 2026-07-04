@@ -15,6 +15,39 @@
 
 ## 2026-07-05
 
+### `video-player-canvas-resolution-aspect-fit-controls`
+
+- 이관: video player canvas controls are closed from the live queue. The video
+  player now has a visible top-left `Canvas` menu for project-wide `Resolution`,
+  `Aspect Ratio`, `Fit Method`, and `Custom Adjust`; the existing top-right
+  current-video information widget remains the source metadata entry point.
+- Implementation notes: `VideoCanvasDisplaySettings` is separate from source
+  `VideoPresentationState` metadata so clip/source changes do not reset the
+  project display setting. Presets include source/custom, common SD/HD/UHD,
+  social vertical, square, ultrawide, common aspect ratios, and fit/fill/stretch/
+  actual/custom fit methods. `LightweightVideoPlayerView` maps fit/fill/stretch
+  to `AVPlayerLayer.videoGravity`, and custom mode applies linked scale,
+  scale X/Y, position X/Y, and reset to the preview layer and subtitle overlay
+  rect. Project save, autosave, and reopen persist the setting; legacy projects
+  and legacy autosave payloads default to source/source/fit.
+- Out of scope kept: export/render transform output still does not consume the
+  video canvas display transform; this matches the live item's first
+  implementation boundary.
+- Proof: `git diff --check` passed; focused video canvas/player/source-status/
+  project reader/store string tests passed; focused
+  `ContentViewModelTests/localProjectSavePersistsCurrentNLETimelineManifest()`
+  passed; focused autosave/legacy env tests passed; generic iOS build passed.
+  A separate existing `ContentViewModelTests/localProjectSaveReopenRestoresEditedNLETimelineAndRebuildsComposition()`
+  run still fails on pre-existing NLE clip-ID expectations
+  (`clip_0_first` vs current `clip_0_roundtrip_first`) and is not used as this
+  item's pass/fail proof.
+- iPad install/launch: installed and launched on connected iPad
+  `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`. Logs:
+  `ios/Reports/Logs/device-package-resolve.log`,
+  `ios/Reports/Logs/device-build.log`,
+  `ios/Reports/Logs/device-install.log`, and
+  `ios/Reports/Logs/device-launch.log`.
+
 ### `nle-clip-segment-subtitle-slice-conflict`
 
 - 이관: clip segment / subtitle slice ownership conflict is closed from the

@@ -13,6 +13,340 @@ struct VideoInfoDetailSection: Equatable, Identifiable {
     let rows: [VideoInfoDetailRow]
 }
 
+nonisolated enum VideoCanvasResolutionPreset: String, CaseIterable, Codable, Equatable, Identifiable, Sendable {
+    case source
+    case sd480
+    case hd720
+    case fullHD1080
+    case qhd1440
+    case uhd4K
+    case socialVertical1080x1920
+    case square1080
+    case ultrawide2560x1080
+    case custom
+
+    var id: String { rawValue }
+
+    @MainActor var title: String {
+        switch self {
+        case .source: return AppUIStrings.videoCanvasResolutionSourceTitle
+        case .sd480: return "SD 480p"
+        case .hd720: return "HD 720p"
+        case .fullHD1080: return "Full HD 1080p"
+        case .qhd1440: return "QHD 1440p"
+        case .uhd4K: return "4K UHD"
+        case .socialVertical1080x1920: return "Social 1080x1920"
+        case .square1080: return "Square 1080x1080"
+        case .ultrawide2560x1080: return "Ultrawide 2560x1080"
+        case .custom: return AppUIStrings.videoCanvasCustomTitle
+        }
+    }
+
+    nonisolated func size(sourceSize: CGSize, customWidth: Int, customHeight: Int) -> CGSize {
+        switch self {
+        case .source:
+            return sourceSize
+        case .sd480:
+            return CGSize(width: 854, height: 480)
+        case .hd720:
+            return CGSize(width: 1280, height: 720)
+        case .fullHD1080:
+            return CGSize(width: 1920, height: 1080)
+        case .qhd1440:
+            return CGSize(width: 2560, height: 1440)
+        case .uhd4K:
+            return CGSize(width: 3840, height: 2160)
+        case .socialVertical1080x1920:
+            return CGSize(width: 1080, height: 1920)
+        case .square1080:
+            return CGSize(width: 1080, height: 1080)
+        case .ultrawide2560x1080:
+            return CGSize(width: 2560, height: 1080)
+        case .custom:
+            return CGSize(width: max(1, customWidth), height: max(1, customHeight))
+        }
+    }
+}
+
+nonisolated enum VideoCanvasAspectRatioPreset: String, CaseIterable, Codable, Equatable, Identifiable, Sendable {
+    case source
+    case ratio16x9
+    case ratio9x16
+    case ratio1x1
+    case ratio4x3
+    case ratio21x9
+    case custom
+
+    var id: String { rawValue }
+
+    @MainActor var title: String {
+        switch self {
+        case .source: return AppUIStrings.videoCanvasAspectSourceTitle
+        case .ratio16x9: return "16:9"
+        case .ratio9x16: return "9:16"
+        case .ratio1x1: return "1:1"
+        case .ratio4x3: return "4:3"
+        case .ratio21x9: return "21:9"
+        case .custom: return AppUIStrings.videoCanvasCustomTitle
+        }
+    }
+
+    nonisolated func ratio(sourceSize: CGSize, customWidth: Int, customHeight: Int) -> CGFloat? {
+        switch self {
+        case .source:
+            guard sourceSize.width > 0, sourceSize.height > 0 else { return nil }
+            return sourceSize.width / sourceSize.height
+        case .ratio16x9:
+            return 16 / 9
+        case .ratio9x16:
+            return 9 / 16
+        case .ratio1x1:
+            return 1
+        case .ratio4x3:
+            return 4 / 3
+        case .ratio21x9:
+            return 21 / 9
+        case .custom:
+            return CGFloat(max(1, customWidth)) / CGFloat(max(1, customHeight))
+        }
+    }
+}
+
+nonisolated enum VideoCanvasFitMethod: String, CaseIterable, Codable, Equatable, Identifiable, Sendable {
+    case fit
+    case fill
+    case stretch
+    case actual
+    case custom
+
+    var id: String { rawValue }
+
+    @MainActor var title: String {
+        switch self {
+        case .fit: return AppUIStrings.videoCanvasFitTitle
+        case .fill: return AppUIStrings.videoCanvasFillTitle
+        case .stretch: return AppUIStrings.videoCanvasStretchTitle
+        case .actual: return AppUIStrings.videoCanvasActualTitle
+        case .custom: return AppUIStrings.videoCanvasCustomTitle
+        }
+    }
+}
+
+nonisolated struct VideoCanvasDisplaySettings: Codable, Equatable, Sendable {
+    var resolutionPreset: VideoCanvasResolutionPreset
+    var aspectRatioPreset: VideoCanvasAspectRatioPreset
+    var fitMethod: VideoCanvasFitMethod
+    var customWidth: Int
+    var customHeight: Int
+    var customAspectWidth: Int
+    var customAspectHeight: Int
+    var linkedScale: Double
+    var scaleX: Double
+    var scaleY: Double
+    var positionX: Double
+    var positionY: Double
+
+    static let `default` = VideoCanvasDisplaySettings()
+
+    init(
+        resolutionPreset: VideoCanvasResolutionPreset = .source,
+        aspectRatioPreset: VideoCanvasAspectRatioPreset = .source,
+        fitMethod: VideoCanvasFitMethod = .fit,
+        customWidth: Int = 1920,
+        customHeight: Int = 1080,
+        customAspectWidth: Int = 16,
+        customAspectHeight: Int = 9,
+        linkedScale: Double = 1,
+        scaleX: Double = 1,
+        scaleY: Double = 1,
+        positionX: Double = 0,
+        positionY: Double = 0
+    ) {
+        self.resolutionPreset = resolutionPreset
+        self.aspectRatioPreset = aspectRatioPreset
+        self.fitMethod = fitMethod
+        self.customWidth = max(1, customWidth)
+        self.customHeight = max(1, customHeight)
+        self.customAspectWidth = max(1, customAspectWidth)
+        self.customAspectHeight = max(1, customAspectHeight)
+        self.linkedScale = Self.clampedScale(linkedScale)
+        self.scaleX = Self.clampedScale(scaleX)
+        self.scaleY = Self.clampedScale(scaleY)
+        self.positionX = Self.clampedPosition(positionX)
+        self.positionY = Self.clampedPosition(positionY)
+    }
+
+    init(projectManifestDictionary dictionary: [String: Any]) {
+        self.init(
+            resolutionPreset: VideoCanvasResolutionPreset(rawValue: Self.string(dictionary["resolution_preset"])) ?? .source,
+            aspectRatioPreset: VideoCanvasAspectRatioPreset(rawValue: Self.string(dictionary["aspect_ratio_preset"])) ?? .source,
+            fitMethod: VideoCanvasFitMethod(rawValue: Self.string(dictionary["fit_method"])) ?? .fit,
+            customWidth: Self.int(dictionary["custom_width"], default: 1920),
+            customHeight: Self.int(dictionary["custom_height"], default: 1080),
+            customAspectWidth: Self.int(dictionary["custom_aspect_width"], default: 16),
+            customAspectHeight: Self.int(dictionary["custom_aspect_height"], default: 9),
+            linkedScale: Self.double(dictionary["linked_scale"], default: 1),
+            scaleX: Self.double(dictionary["scale_x"], default: 1),
+            scaleY: Self.double(dictionary["scale_y"], default: 1),
+            positionX: Self.double(dictionary["position_x"], default: 0),
+            positionY: Self.double(dictionary["position_y"], default: 0)
+        )
+    }
+
+    nonisolated var projectManifestDictionary: [String: Any] {
+        [
+            "resolution_preset": resolutionPreset.rawValue,
+            "aspect_ratio_preset": aspectRatioPreset.rawValue,
+            "fit_method": fitMethod.rawValue,
+            "custom_width": customWidth,
+            "custom_height": customHeight,
+            "custom_aspect_width": customAspectWidth,
+            "custom_aspect_height": customAspectHeight,
+            "linked_scale": linkedScale,
+            "scale_x": scaleX,
+            "scale_y": scaleY,
+            "position_x": positionX,
+            "position_y": positionY
+        ]
+    }
+
+    @MainActor var summaryText: String {
+        "\(resolutionPreset.title) / \(aspectRatioPreset.title) / \(fitMethod.title)"
+    }
+
+    nonisolated var effectiveScaleX: CGFloat {
+        CGFloat(fitMethod == .custom ? linkedScale * scaleX : 1)
+    }
+
+    nonisolated var effectiveScaleY: CGFloat {
+        CGFloat(fitMethod == .custom ? linkedScale * scaleY : 1)
+    }
+
+    nonisolated var effectivePosition: CGPoint {
+        guard fitMethod == .custom else { return .zero }
+        return CGPoint(x: positionX, y: positionY)
+    }
+
+    nonisolated var isCustomAdjustIdentity: Bool {
+        linkedScale == 1 && scaleX == 1 && scaleY == 1 && positionX == 0 && positionY == 0
+    }
+
+    mutating func resetCustomAdjust() {
+        linkedScale = 1
+        scaleX = 1
+        scaleY = 1
+        positionX = 0
+        positionY = 0
+    }
+
+    nonisolated func canvasSize(sourceSize: CGSize) -> CGSize {
+        let source = sourceSize.width > 0 && sourceSize.height > 0
+            ? sourceSize
+            : CGSize(width: 1920, height: 1080)
+        var size = resolutionPreset.size(
+            sourceSize: source,
+            customWidth: customWidth,
+            customHeight: customHeight
+        )
+        if aspectRatioPreset != .source,
+           let ratio = aspectRatioPreset.ratio(
+               sourceSize: source,
+               customWidth: customAspectWidth,
+               customHeight: customAspectHeight
+           ),
+           ratio.isFinite,
+           ratio > 0,
+           size.width > 0,
+           size.height > 0 {
+            let area = max(size.width * size.height, 1)
+            let height = sqrt(area / ratio)
+            size = CGSize(width: height * ratio, height: height)
+        }
+        return CGSize(width: max(1, size.width), height: max(1, size.height))
+    }
+
+    static func clampedScale(_ value: Double) -> Double {
+        guard value.isFinite else { return 1 }
+        return min(4, max(0.1, (value * 100).rounded() / 100))
+    }
+
+    static func clampedPosition(_ value: Double) -> Double {
+        guard value.isFinite else { return 0 }
+        return min(2000, max(-2000, (value * 10).rounded() / 10))
+    }
+
+    private static func string(_ value: Any?) -> String {
+        (value as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    }
+
+    private static func int(_ value: Any?, default defaultValue: Int) -> Int {
+        if let int = value as? Int { return int }
+        if let double = value as? Double { return Int(double.rounded()) }
+        if let string = value as? String, let int = Int(string) { return int }
+        return defaultValue
+    }
+
+    private static func double(_ value: Any?, default defaultValue: Double) -> Double {
+        if let double = value as? Double { return double }
+        if let int = value as? Int { return Double(int) }
+        if let string = value as? String, let double = Double(string) { return double }
+        return defaultValue
+    }
+}
+
+enum VideoCanvasDisplayLayout {
+    nonisolated static func contentRect(
+        sourceSize: CGSize,
+        containerRect: CGRect,
+        settings: VideoCanvasDisplaySettings
+    ) -> CGRect {
+        let canvasSize = settings.canvasSize(sourceSize: sourceSize)
+        let baseRect: CGRect
+        switch settings.fitMethod {
+        case .fit, .actual, .custom:
+            baseRect = SubtitleOverlayPresentationMetrics.aspectFitRect(contentSize: canvasSize, in: containerRect)
+        case .fill:
+            baseRect = aspectFillRect(contentSize: canvasSize, in: containerRect)
+        case .stretch:
+            baseRect = containerRect
+        }
+
+        guard settings.fitMethod == .custom else { return baseRect }
+        let scaleX = settings.effectiveScaleX
+        let scaleY = settings.effectiveScaleY
+        let scaledSize = CGSize(width: baseRect.width * scaleX, height: baseRect.height * scaleY)
+        return CGRect(
+            x: baseRect.midX - scaledSize.width / 2 + settings.effectivePosition.x,
+            y: baseRect.midY - scaledSize.height / 2 + settings.effectivePosition.y,
+            width: scaledSize.width,
+            height: scaledSize.height
+        )
+    }
+
+    private nonisolated static func aspectFillRect(contentSize: CGSize, in bounds: CGRect) -> CGRect {
+        guard bounds.width.isFinite,
+              bounds.height.isFinite,
+              bounds.width > 0,
+              bounds.height > 0 else {
+            return .zero
+        }
+        guard contentSize.width.isFinite,
+              contentSize.height.isFinite,
+              contentSize.width > 0,
+              contentSize.height > 0 else {
+            return bounds
+        }
+        let scale = max(bounds.width / contentSize.width, bounds.height / contentSize.height)
+        let filledSize = CGSize(width: contentSize.width * scale, height: contentSize.height * scale)
+        return CGRect(
+            x: bounds.midX - filledSize.width / 2,
+            y: bounds.midY - filledSize.height / 2,
+            width: filledSize.width,
+            height: filledSize.height
+        )
+    }
+}
+
 struct VideoPresentationState: Equatable {
     var currentTime: TimeInterval
     var duration: TimeInterval
