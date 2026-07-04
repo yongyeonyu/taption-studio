@@ -164,6 +164,17 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     proof-surface readiness only; existing device proof logs are stale for
     these new fields, so connected-iPad acceptance still needs a fresh proof run
     carrying them.
+- latest post-release Whisper VAD raw stall diagnostic audit:
+  - `audit_whisper_vad_benchmark.py` now surfaces
+    `raw_stall_diagnostic_proof_log` under `vad_raw_windows` as diagnostic-only
+    evidence. The current repo manifest audit remains `status=blocked`,
+    `accepted=false`, `safely_blocked=true`, and still includes
+    `vad_raw_windows:proof_log_missing`; the diagnostic summary shows the raw
+    run reached window `25`, generated-through `67.9725s`, progress `0.226575`,
+    `25` review snapshots, and no completed proof event.
+  - `python3 -m unittest ios/Scripts/test_audit_whisper_vad_benchmark.py`
+    passes with coverage proving the diagnostic log does not satisfy completed
+    proof or acceptance gates.
 - latest post-release RNNoise source/model acceptance proof:
   - `python3 -m unittest ios/Scripts/test_audit_rnnoise_source_model_acceptance.py`
     passed with 9 tests.
@@ -674,7 +685,9 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     connected-iPad install/recognition/delete/relaunch proof exists.
   - VAD-assisted default selection remains blocked until same-media
     reference-grounded WER/CER, timestamp drift, missed-speech, and coverage
-    proof accepts a non-regressing path.
+    proof accepts a non-regressing path. Raw VAD stalled-run evidence is now
+    visible in the audit output, but remains diagnostic-only and cannot promote
+    the raw path.
 - latest docs/action queue validation:
   - `git diff --check`
   - `cd ios && Scripts/validate_version.sh`

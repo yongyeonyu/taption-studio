@@ -444,6 +444,120 @@ def inspect_proof_log(path: Path | None) -> dict[str, Any]:
     }
 
 
+def inspect_raw_stall_diagnostic_proof_log(path: Path | None) -> dict[str, Any]:
+    if path is None:
+        return {
+            "path": "",
+            "exists": False,
+            "line_count": 0,
+            "invalid_json_lines": [],
+            "event_counts": {},
+            "requested_seen": False,
+            "prewarm_completed_seen": False,
+            "placeholder_installed_seen": False,
+            "review_snapshot_count": 0,
+            "user_edit_simulated_count": 0,
+            "simulated_edit_hash_matches": None,
+            "completed_seen": False,
+            "failures": [],
+            "blockers": [],
+        }
+    if not path.exists():
+        return {
+            "path": str(path),
+            "exists": False,
+            "line_count": 0,
+            "invalid_json_lines": [],
+            "event_counts": {},
+            "requested_seen": False,
+            "prewarm_completed_seen": False,
+            "placeholder_installed_seen": False,
+            "review_snapshot_count": 0,
+            "user_edit_simulated_count": 0,
+            "simulated_edit_hash_matches": None,
+            "completed_seen": False,
+            "failures": [],
+            "blockers": [],
+        }
+
+    invalid_lines: list[int] = []
+    event_counts: dict[str, int] = {}
+    requested: dict[str, Any] | None = None
+    last_record: dict[str, Any] | None = None
+    simulated_edit_hash_matches: bool | None = None
+    max_window_sequence: int | None = None
+    max_generated_through_sec: float | None = None
+    max_progress_fraction: float | None = None
+    max_visible_draft_snapshot_count: int | None = None
+    max_recognized_subtitle_count: int | None = None
+    line_count = 0
+
+    for line_number, raw_line in enumerate(path.read_text(encoding="utf-8", errors="ignore").splitlines(), start=1):
+        if not raw_line.strip():
+            continue
+        line_count += 1
+        try:
+            record = json.loads(raw_line)
+        except json.JSONDecodeError:
+            invalid_lines.append(line_number)
+            continue
+        if not isinstance(record, dict):
+            invalid_lines.append(line_number)
+            continue
+        last_record = record
+        event = str(record.get("event") or "")
+        event_counts[event] = event_counts.get(event, 0) + 1
+        if event == "whisper_progressive_proof_requested":
+            requested = record
+        if event == "whisper_progressive_proof_user_edit_simulated":
+            simulated_edit_hash_matches = record.get("edited_text_hash_matches") is True
+        if event == "whisper_progressive_review_snapshot":
+            window_sequence = as_int(record.get("window_sequence"))
+            generated_through = as_float(record.get("generated_through"))
+            progress_fraction = as_float(record.get("progress_fraction"))
+            visible_count = as_int(record.get("visible_draft_snapshot_count"))
+            recognized_count = as_int(record.get("recognized_subtitle_count"))
+            if window_sequence is not None:
+                max_window_sequence = max(max_window_sequence or 0, window_sequence)
+            if generated_through is not None:
+                max_generated_through_sec = max(max_generated_through_sec or 0.0, generated_through)
+            if progress_fraction is not None:
+                max_progress_fraction = max(max_progress_fraction or 0.0, progress_fraction)
+            if visible_count is not None:
+                max_visible_draft_snapshot_count = max(max_visible_draft_snapshot_count or 0, visible_count)
+            if recognized_count is not None:
+                max_recognized_subtitle_count = max(max_recognized_subtitle_count or 0, recognized_count)
+
+    return {
+        "path": str(path),
+        "exists": True,
+        "line_count": line_count,
+        "invalid_json_lines": invalid_lines,
+        "event_counts": event_counts,
+        "requested_seen": requested is not None,
+        "requested_status": str((requested or {}).get("status") or ""),
+        "requested_vad_policy": first_policy_value(requested or {}),
+        "requested_variant_id": str((requested or {}).get("vad_benchmark_variant_id") or ""),
+        "simulate_user_edit_requested": (requested or {}).get("simulate_user_edit") is True,
+        "prewarm_completed_seen": event_counts.get("whisper_progressive_proof_prewarm_completed", 0) > 0,
+        "placeholder_installed_seen": event_counts.get("whisper_progressive_placeholder_timeline_installed", 0) > 0,
+        "review_snapshot_count": event_counts.get("whisper_progressive_review_snapshot", 0),
+        "user_edit_simulated_count": event_counts.get("whisper_progressive_proof_user_edit_simulated", 0),
+        "simulated_edit_hash_matches": simulated_edit_hash_matches,
+        "completed_seen": event_counts.get("whisper_progressive_proof_completed", 0) > 0,
+        "max_window_sequence": max_window_sequence,
+        "max_generated_through_sec": max_generated_through_sec,
+        "max_progress_fraction": max_progress_fraction,
+        "max_visible_draft_snapshot_count": max_visible_draft_snapshot_count,
+        "max_recognized_subtitle_count": max_recognized_subtitle_count,
+        "last_event": str((last_record or {}).get("event") or ""),
+        "last_status": str((last_record or {}).get("status") or ""),
+        "last_timestamp": str((last_record or {}).get("timestamp") or ""),
+        "failures": [],
+        "blockers": [],
+    }
+
+
 def field_from_variant(
     manifest: dict[str, Any],
     variant: dict[str, Any],
@@ -588,6 +702,14 @@ def audit(repo_root: Path, manifest_path: Path) -> dict[str, Any]:
         summary = load_json(summary_path) if summary_path else {}
         proof_log_path = resolve_path(repo_root, manifest_path, variant.get("proof_log"))
         proof_log = inspect_proof_log(proof_log_path)
+        raw_stall_diagnostic_proof_log_path = resolve_path(
+            repo_root,
+            manifest_path,
+            variant.get("raw_stall_diagnostic_proof_log"),
+        )
+        raw_stall_diagnostic_proof_log = inspect_raw_stall_diagnostic_proof_log(
+            raw_stall_diagnostic_proof_log_path
+        )
         expected_policy = expected_vad_policy(variant_id)
         row_policy = first_policy_value(variant, summary)
         proof_log_record = proof_log.get("completed_record") if isinstance(proof_log.get("completed_record"), dict) else {}
@@ -759,6 +881,7 @@ def audit(repo_root: Path, manifest_path: Path) -> dict[str, Any]:
         variant_summaries[variant_id] = {
             "status": variant_status,
             "proof_log": proof_log,
+            "raw_stall_diagnostic_proof_log": raw_stall_diagnostic_proof_log,
             "analysis_summary_path": str(summary_path) if summary_path else "",
             "hypothesis_transcript_path": str(transcript_path) if transcript_path else "",
             "hypothesis_transcript_sha256_actual": actual_transcript_hash,

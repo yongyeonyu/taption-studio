@@ -1178,6 +1178,14 @@
      missed-speech count, or speech coverage that disagrees with the computed
      value beyond tolerance, the audit fails with a reported-vs-computed
      mismatch instead of trusting the self-reported metric.
+     `2026-07-04 KST`: `raw_stall_diagnostic_proof_log` is now surfaced as a
+     diagnostic-only summary for `vad_raw_windows`. The audit extracts the raw
+     stalled run's requested policy/variant, prewarm and placeholder presence,
+     snapshot count, max window sequence, generated-through, progress fraction,
+     recognized subtitle count, simulated edit signal, and last event/status.
+     It deliberately does not satisfy `proof_log`, completed proof, transcript
+     scoring, `SIMULATE_EDIT=0`, or acceptance gates; the current manifest stays
+     `blocked` / `safely_blocked=true` with `vad_raw_windows:proof_log_missing`.
      `2026-07-04 KST`: Whisper progressive proof logging now exposes the
      accuracy-first live publishing contract in the proof JSONL itself:
      `live_accuracy_policy=stable_rows_only`,

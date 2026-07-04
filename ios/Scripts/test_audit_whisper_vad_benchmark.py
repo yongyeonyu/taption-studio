@@ -70,6 +70,56 @@ class WhisperVADBenchmarkAuditTests(unittest.TestCase):
         )
         return path
 
+    def write_raw_stall_diagnostic_proof_log(self, root: Path) -> Path:
+        path = root / "vad_raw_windows_stalled.jsonl"
+        records = [
+            {
+                "event": "whisper_progressive_proof_requested",
+                "status": "started",
+                "proof_vad_policy": "raw",
+                "vad_benchmark_variant_id": "vad_raw_windows",
+                "simulate_user_edit": True,
+            },
+            {
+                "event": "whisper_progressive_proof_prewarm_completed",
+                "status": "ok",
+            },
+            {
+                "event": "whisper_progressive_placeholder_timeline_installed",
+                "status": "ok",
+            },
+            {
+                "event": "whisper_progressive_review_snapshot",
+                "status": "ok",
+                "window_sequence": 2,
+                "generated_through": 4.5,
+                "progress_fraction": 0.015,
+                "visible_draft_snapshot_count": 0,
+                "recognized_subtitle_count": 0,
+                "timestamp": "2026-07-03T17:10:07.000Z",
+            },
+            {
+                "event": "whisper_progressive_proof_user_edit_simulated",
+                "status": "ok",
+                "edited_text_hash_matches": True,
+            },
+            {
+                "event": "whisper_progressive_review_snapshot",
+                "status": "ok",
+                "window_sequence": 25,
+                "generated_through": 67.9725,
+                "progress_fraction": 0.226575,
+                "visible_draft_snapshot_count": 21,
+                "recognized_subtitle_count": 5,
+                "timestamp": "2026-07-03T17:10:12.268Z",
+            },
+        ]
+        path.write_text(
+            "".join(json.dumps(record, sort_keys=True) + "\n" for record in records),
+            encoding="utf-8",
+        )
+        return path
+
     def write_fixture(
         self,
         root: Path,
@@ -582,6 +632,81 @@ class WhisperVADBenchmarkAuditTests(unittest.TestCase):
         self.assertEqual(payload["status"], "blocked")
         self.assertTrue(payload["all_required_variants_accounted"])
         self.assertFalse(payload["accepted"])
+
+    def test_structures_raw_stall_diagnostic_proof_log_for_stalled_variant(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            manifest = self.write_fixture(
+                root,
+                selected_default="baseline_no_vad_windows",
+            )
+            payload = json.loads(manifest.read_text(encoding="utf-8"))
+            raw_variant = payload["variants"]["vad_raw_windows"]
+            raw_variant["status"] = "stalled_diagnostic"
+            raw_variant["proof_log"] = ""
+            raw_variant["raw_stall_diagnostic_proof_log"] = str(
+                self.write_raw_stall_diagnostic_proof_log(root)
+            )
+            raw_variant["hypothesis_transcript_path"] = ""
+            raw_variant["hypothesis_transcript_sha256"] = ""
+            manifest.write_text(json.dumps(payload, indent=2, sort_keys=True), encoding="utf-8")
+
+            completed = run_audit(manifest, "--require-accounted")
+
+        self.assertEqual(completed.returncode, 0, completed.stderr + completed.stdout)
+        result = json.loads(completed.stdout)
+        raw_summary = result["variant_summaries"]["vad_raw_windows"]
+        diagnostic = raw_summary["raw_stall_diagnostic_proof_log"]
+        self.assertEqual(result["status"], "blocked")
+        self.assertTrue(result["safely_blocked"])
+        self.assertFalse(result["accepted"])
+        self.assertTrue(diagnostic["exists"])
+        self.assertEqual(diagnostic["line_count"], 6)
+        self.assertEqual(diagnostic["invalid_json_lines"], [])
+        self.assertTrue(diagnostic["requested_seen"])
+        self.assertEqual(diagnostic["requested_status"], "started")
+        self.assertEqual(diagnostic["requested_vad_policy"], "raw")
+        self.assertEqual(diagnostic["requested_variant_id"], "vad_raw_windows")
+        self.assertTrue(diagnostic["simulate_user_edit_requested"])
+        self.assertTrue(diagnostic["prewarm_completed_seen"])
+        self.assertTrue(diagnostic["placeholder_installed_seen"])
+        self.assertEqual(diagnostic["review_snapshot_count"], 2)
+        self.assertEqual(diagnostic["user_edit_simulated_count"], 1)
+        self.assertTrue(diagnostic["simulated_edit_hash_matches"])
+        self.assertFalse(diagnostic["completed_seen"])
+        self.assertEqual(diagnostic["max_window_sequence"], 25)
+        self.assertEqual(diagnostic["max_generated_through_sec"], 67.9725)
+        self.assertEqual(diagnostic["max_progress_fraction"], 0.226575)
+        self.assertEqual(diagnostic["max_visible_draft_snapshot_count"], 21)
+        self.assertEqual(diagnostic["max_recognized_subtitle_count"], 5)
+        self.assertEqual(diagnostic["last_event"], "whisper_progressive_review_snapshot")
+        self.assertEqual(diagnostic["last_status"], "ok")
+        self.assertEqual(diagnostic["last_timestamp"], "2026-07-03T17:10:12.268Z")
+        self.assertEqual(diagnostic["failures"], [])
+        self.assertEqual(diagnostic["blockers"], [])
+
+    def test_raw_stall_diagnostic_log_does_not_satisfy_completed_proof_gate(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            manifest = self.write_fixture(root)
+            payload = json.loads(manifest.read_text(encoding="utf-8"))
+            raw_variant = payload["variants"]["vad_raw_windows"]
+            raw_variant["status"] = "stalled_diagnostic"
+            raw_variant["proof_log"] = ""
+            raw_variant["raw_stall_diagnostic_proof_log"] = str(
+                self.write_raw_stall_diagnostic_proof_log(root)
+            )
+            manifest.write_text(json.dumps(payload, indent=2, sort_keys=True), encoding="utf-8")
+
+            completed = run_audit(manifest, "--require-accepted")
+
+        self.assertEqual(completed.returncode, 5)
+        result = json.loads(completed.stdout)
+        self.assertFalse(result["accepted"])
+        self.assertIn("vad_raw_windows:proof_log_missing", result["blockers"])
+        self.assertFalse(
+            result["variant_summaries"]["vad_raw_windows"]["proof_log"]["completed_ok"]
+        )
 
 
 if __name__ == "__main__":
