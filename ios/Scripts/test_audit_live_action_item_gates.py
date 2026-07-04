@@ -96,7 +96,10 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
         self.assertEqual(payload["schema"], "taption.live_action_item_gates.v1")
         self.assertEqual(payload["status"], "blocked_external_gates")
         self.assertTrue(payload["all_local_gates_accounted"])
-        self.assertEqual(payload["item_count"], 7)
+        self.assertEqual(payload["item_count"], 14)
+        self.assertEqual(len(payload["action_items_order"]), 14)
+        self.assertEqual(payload["missing_audit_items"], [])
+        self.assertEqual(payload["audit_items_not_in_action_items"], [])
         items = {item["id"]: item for item in payload["items"]}
         self.assertEqual(
             items["touch-latency-procreate-class-input-pipeline"]["status"],
@@ -120,6 +123,25 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
             items["recognition-model-lifecycle-hardening"]["status"],
             "blocked",
         )
+        self.assertEqual(
+            items["ipad-keyboard-spurious-popup-stuck-dismissal"]["status"],
+            "blocked",
+        )
+        self.assertIn(
+            "connected_ipad_stuck_keyboard_regression_proof_missing",
+            items["ipad-keyboard-spurious-popup-stuck-dismissal"]["blocked_reasons"],
+        )
+        for item_id in [
+            "video-player-canvas-resolution-aspect-fit-controls",
+            "video-player-top-right-clip-delete-and-subtitle-cleanup",
+            "playhead-subtitle-preview-fluorescent-yellow-text",
+            "timeline-zoom-window-duration-setting",
+            "nle-selected-clip-gap-snap-and-subtitle-time-ripple",
+            "manual-vad-menu-and-explicit-speech-region-detection",
+        ]:
+            self.assertEqual(items[item_id]["status"], "blocked")
+            self.assertTrue(items[item_id]["safely_blocked"])
+            self.assertTrue(items[item_id]["next_unblock_actions"])
         self.assertTrue(items["recognition-model-lifecycle-hardening"]["next_unblock_actions"])
         self.assertNotIn(
             "Attach a Taption-controlled Medium manifest entry",

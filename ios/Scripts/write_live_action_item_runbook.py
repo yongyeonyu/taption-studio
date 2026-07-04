@@ -10,8 +10,8 @@ import sys
 from typing import Any
 
 
-DEFAULT_INPUT = Path("docs/validation_evidence/live_action_item_gates_20260704.json")
-DEFAULT_OUTPUT = Path("docs/validation_evidence/live_action_item_runbook_20260704.md")
+DEFAULT_INPUT = Path("docs/validation_evidence/live_action_item_gates_20260705.json")
+DEFAULT_OUTPUT = Path("docs/validation_evidence/live_action_item_runbook_20260705.md")
 
 
 COMMANDS_BY_ITEM = {
@@ -25,8 +25,32 @@ COMMANDS_BY_ITEM = {
     ],
     "ipad-keyboard-spurious-popup-stuck-dismissal": [
         "find \"$HOME/Library/Mobile Documents\" -path '*TaptionLogs/TaptionLogs-*.txt' -type f -print0 2>/dev/null | xargs -0 ls -t | head -1",
-        "DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E Scripts/collect_device_automation_log.sh",
+        "DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E ios/Scripts/collect_device_automation_log.sh",
         "python3 ios/Scripts/extract_keyboard_focus_incident.py --latest <latest.jsonl> --input <input.jsonl>",
+    ],
+    "video-player-canvas-resolution-aspect-fit-controls": [
+        "rg -n \"VideoPresentationState|VideoPlayerPanelView|LightweightVideoPlayerView\" ios/Taption ios/TaptionTests",
+        "cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests -quiet",
+    ],
+    "video-player-top-right-clip-delete-and-subtitle-cleanup": [
+        "rg -n \"delete.*clip|NLEMulticlip|Subtitle.*ripple|VAD\" ios/Taption ios/TaptionTests",
+        "cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/NLEMulticlipTimelinePlannerTests -quiet",
+    ],
+    "playhead-subtitle-preview-fluorescent-yellow-text": [
+        "rg -n \"subtitle preview|TimelinePlayhead\" ios/Taption ios/TaptionTests",
+        "cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/PlayheadVisualStateTests -quiet",
+    ],
+    "timeline-zoom-window-duration-setting": [
+        "rg -n \"Zoom Window|zoom.*duration|TimelineViewport\" ios/Taption ios/TaptionTests",
+        "cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests -quiet",
+    ],
+    "nle-selected-clip-gap-snap-and-subtitle-time-ripple": [
+        "rg -n \"gap|snap|ripple|NLEMulticlip\" ios/Taption ios/TaptionTests",
+        "cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/NLEMulticlipTimelinePlannerTests -quiet",
+    ],
+    "manual-vad-menu-and-explicit-speech-region-detection": [
+        "rg -n \"VAD|speech region|Auto Caption|Whisper\" ios/Taption ios/TaptionTests",
+        "python3 ios/Scripts/audit_whisper_vad_benchmark.py --repo-root . --require-no-vad-accuracy-regression",
     ],
     "recognition-model-lifecycle-hardening": [
         "python3 ios/Scripts/audit_medium_model_enablement_gate.py --repo-root . --require-blocked",

@@ -39,7 +39,7 @@ class LiveActionItemRunbookWriterTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             output = Path(temp) / "runbook.md"
             completed = run_writer(
-                REPO_ROOT / "docs/validation_evidence/live_action_item_gates_20260704.json",
+                REPO_ROOT / "docs/validation_evidence/live_action_item_gates_20260705.json",
                 output,
                 "--require-accounted",
             )
@@ -49,19 +49,26 @@ class LiveActionItemRunbookWriterTests(unittest.TestCase):
 
         self.assertIn("# Taption Live Action Item Runbook", runbook)
         self.assertIn("`blocked_external_gates`", runbook)
-        self.assertIn("Accepted count: `0` / `7`", runbook)
-        self.assertIn("Safely blocked count: `7` / `7`", runbook)
+        self.assertIn("Accepted count: `0` / `14`", runbook)
+        self.assertIn("Safely blocked count: `14` / `14`", runbook)
         self.assertIn("Ready-for-device-proof count: `0`", runbook)
         self.assertIn("`touch-latency-procreate-class-input-pipeline`", runbook)
         self.assertIn("Status: `blocked`", runbook)
-        self.assertIn("connected_device_locked", runbook)
-        self.assertIn("Unlock the connected iPad", runbook)
+        self.assertIn("physical_two_finger_slice_manual_uitouch_proof_missing", runbook)
         self.assertIn("internal replay-only", runbook)
         self.assertIn("physical two-finger slice remains manual-required", runbook)
         self.assertIn("automationmodetool status", runbook)
         self.assertIn("ios/Scripts/run_multitouch_xcui_device_test.sh", runbook)
         self.assertIn("ios/Scripts/run_two_finger_slice_xcui_device_test.sh", runbook)
         self.assertIn("run_physical_two_finger_slice_manual_gate.sh", runbook)
+        self.assertIn("`ipad-keyboard-spurious-popup-stuck-dismissal`", runbook)
+        self.assertIn("extract_keyboard_focus_incident.py", runbook)
+        self.assertIn("`video-player-canvas-resolution-aspect-fit-controls`", runbook)
+        self.assertIn("`video-player-top-right-clip-delete-and-subtitle-cleanup`", runbook)
+        self.assertIn("`playhead-subtitle-preview-fluorescent-yellow-text`", runbook)
+        self.assertIn("`timeline-zoom-window-duration-setting`", runbook)
+        self.assertIn("`nle-selected-clip-gap-snap-and-subtitle-time-ripple`", runbook)
+        self.assertIn("`manual-vad-menu-and-explicit-speech-region-detection`", runbook)
         self.assertNotIn("`ui-polish-file-info-exit-auto-caption-progress`", runbook)
         self.assertIn("`nle-project-compatibility-and-multiclip-editing`", runbook)
         self.assertIn("connected_device_multiclip_touch_proof_missing", runbook)

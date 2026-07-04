@@ -33,6 +33,13 @@ DEFAULT_WHISPER_VAD_BENCHMARK = Path("docs/speech_stt/whisper_vad_benchmark_2026
 
 LIVE_ORDER = [
     "touch-latency-procreate-class-input-pipeline",
+    "ipad-keyboard-spurious-popup-stuck-dismissal",
+    "video-player-canvas-resolution-aspect-fit-controls",
+    "video-player-top-right-clip-delete-and-subtitle-cleanup",
+    "playhead-subtitle-preview-fluorescent-yellow-text",
+    "timeline-zoom-window-duration-setting",
+    "nle-selected-clip-gap-snap-and-subtitle-time-ripple",
+    "manual-vad-menu-and-explicit-speech-region-detection",
     "recognition-model-lifecycle-hardening",
     "app-store-closeout",
     "nle-project-compatibility-and-multiclip-editing",
@@ -40,6 +47,26 @@ LIVE_ORDER = [
     "high-tier-stt1-stt2-vad-ensemble",
     "rnnoise-audio-noise-reduction",
 ]
+
+
+def action_items_live_order(repo_root: Path) -> list[str]:
+    action_items = repo_root / "docs/planning_queue/ACTION_ITEMS.md"
+    text = read_text(action_items)
+    if not text.strip():
+        return []
+    order: list[str] = []
+    in_order = False
+    for line in text.splitlines():
+        if line == "- order:":
+            in_order = True
+            continue
+        if in_order and line.startswith("## "):
+            break
+        if in_order and line.startswith("  ") and "`" in line:
+            parts = line.split("`")
+            if len(parts) >= 3 and parts[1].strip():
+                order.append(parts[1].strip())
+    return order
 
 
 def resolve(repo_root: Path, value: Path | str | None) -> Path | None:
@@ -644,6 +671,124 @@ def xcui_item(
     }
 
 
+def static_blocked_item(
+    item_id: str,
+    *,
+    blocked_reasons: list[str],
+    next_unblock_actions: list[str],
+    proof_boundary: list[str] | None = None,
+    facts: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    return {
+        "id": item_id,
+        "status": "blocked",
+        "accepted": False,
+        "safely_blocked": True,
+        "blocked_reasons": blocked_reasons,
+        "next_unblock_actions": next_unblock_actions,
+        "facts": facts or {},
+        "proof_boundary": proof_boundary or [],
+    }
+
+
+def keyboard_spurious_popup_item() -> dict[str, Any]:
+    return static_blocked_item(
+        "ipad-keyboard-spurious-popup-stuck-dismissal",
+        blocked_reasons=[
+            "affected_owner_session_taption_log_missing",
+            "connected_ipad_stuck_keyboard_regression_proof_missing",
+        ],
+        next_unblock_actions=[
+            "Collect the affected iPad TaptionLogs payload or app-container automation log from the owner session.",
+            "Extract the keyboard focus incident around keyboard_visible, keyboard_height, keyboard_retention_active, pending explicit hide, first responder, and text_focus phases.",
+            "Run connected-iPad proof that outside tap, explicit keyboard hide, timeline/clip selection, popup presentation, and playback/navigation do not reopen or pin the software keyboard.",
+        ],
+        proof_boundary=[
+            "Focused keyboard cleanup tests and install proof do not replace the missing owner-session stuck-keyboard log.",
+        ],
+    )
+
+
+def video_player_canvas_controls_item() -> dict[str, Any]:
+    return static_blocked_item(
+        "video-player-canvas-resolution-aspect-fit-controls",
+        blocked_reasons=["video_player_canvas_resolution_aspect_fit_controls_not_implemented"],
+        next_unblock_actions=[
+            "Implement the video-player top-left project-wide resolution/aspect/fit menu and top-right current-video information widget.",
+            "Persist project-wide canvas/display settings through save, autosave, and reopen.",
+            "Add focused UI/model coverage for defaults and project setting persistence.",
+        ],
+    )
+
+
+def video_player_clip_delete_item() -> dict[str, Any]:
+    return static_blocked_item(
+        "video-player-top-right-clip-delete-and-subtitle-cleanup",
+        blocked_reasons=[
+            "video_player_top_right_clip_delete_not_implemented",
+            "clip_delete_gap_close_export_parity_proof_missing",
+        ],
+        next_unblock_actions=[
+            "Add the top-right current-video info widget plus adjacent destructive clip-delete X.",
+            "Delete the selected/current NLE clip, close the gap, shift subtitles/VAD ranges mechanically, and preserve undo/autosave safety.",
+            "Verify export output matches the edited timeline after deletion and gap close.",
+        ],
+    )
+
+
+def playhead_preview_yellow_item() -> dict[str, Any]:
+    return static_blocked_item(
+        "playhead-subtitle-preview-fluorescent-yellow-text",
+        blocked_reasons=["playhead_subtitle_preview_fluorescent_yellow_text_not_implemented"],
+        next_unblock_actions=[
+            "Render non-empty active subtitle preview text in fluorescent yellow while preserving muted empty state and widget placement guards.",
+            "Add focused coverage for the active subtitle preview color contract.",
+        ],
+    )
+
+
+def zoom_window_duration_item() -> dict[str, Any]:
+    return static_blocked_item(
+        "timeline-zoom-window-duration-setting",
+        blocked_reasons=["timeline_zoom_window_duration_setting_not_implemented"],
+        next_unblock_actions=[
+            "Add a Settings slider named Zoom Window Duration with a 5-20 second range.",
+            "Wire the triangle zoom widget viewport width to the persisted duration setting.",
+            "Add focused settings persistence and zoom-window behavior coverage.",
+        ],
+    )
+
+
+def nle_gap_snap_item() -> dict[str, Any]:
+    return static_blocked_item(
+        "nle-selected-clip-gap-snap-and-subtitle-time-ripple",
+        blocked_reasons=[
+            "selected_clip_gap_snap_not_implemented",
+            "subtitle_time_ripple_without_stt_vad_rerun_proof_missing",
+        ],
+        next_unblock_actions=[
+            "Implement selected left-edge double tap/drag gap-close snap through the NLE model path.",
+            "Shift only affected subtitle/VAD timing mechanically without rerunning STT, VAD, or Whisper.",
+            "Add undo/save/reopen/export parity proof for the gap-close timeline.",
+        ],
+    )
+
+
+def manual_vad_item() -> dict[str, Any]:
+    return static_blocked_item(
+        "manual-vad-menu-and-explicit-speech-region-detection",
+        blocked_reasons=[
+            "automatic_vad_stop_policy_not_proved_current",
+            "manual_vad_confirmed_detection_flow_not_proved",
+        ],
+        next_unblock_actions=[
+            "Prove file load and clip edit paths do not automatically run VAD.",
+            "Run speech-region detection only after the owner opens the VAD popup and confirms.",
+            "Verify Whisper starts VAD first only when Recognition needs speech regions and no VAD exists.",
+        ],
+    )
+
+
 def recognition_item(repo_root: Path) -> dict[str, Any]:
     medium = audit_medium(repo_root, repo_root / DEFAULT_MEDIUM_EVIDENCE)
     storage = analyze_whisper_storage(repo_root)
@@ -936,6 +1081,13 @@ def audit(args: argparse.Namespace) -> dict[str, Any]:
             slice_replay_analysis=slice_replay_analysis,
             comprehensive_touch_analysis=comprehensive_touch_analysis,
         ),
+        keyboard_spurious_popup_item(),
+        video_player_canvas_controls_item(),
+        video_player_clip_delete_item(),
+        playhead_preview_yellow_item(),
+        zoom_window_duration_item(),
+        nle_gap_snap_item(),
+        manual_vad_item(),
         recognition_item(repo_root),
         app_store_item(repo_root),
         nle_project_compatibility_item(repo_root),
@@ -951,7 +1103,9 @@ def audit(args: argparse.Namespace) -> dict[str, Any]:
         item for item in items
         if item["status"] == "blocked" and item["safely_blocked"] is not True
     ]
-    order_matches = [item["id"] for item in items] == LIVE_ORDER
+    actual_live_order = action_items_live_order(repo_root) or LIVE_ORDER
+    item_ids = [item["id"] for item in items]
+    order_matches = item_ids == actual_live_order
     all_local_gates_accounted = order_matches and not unexpected and not unaccounted_blockers
     accepted_count = sum(1 for item in items if item["accepted"])
     safely_blocked_count = sum(1 for item in items if item["safely_blocked"])
@@ -970,6 +1124,10 @@ def audit(args: argparse.Namespace) -> dict[str, Any]:
         "safely_blocked_count": safely_blocked_count,
         "ready_for_device_proof_count": ready_for_device_proof_count,
         "item_count": len(items),
+        "action_items_order": actual_live_order,
+        "audit_item_order": item_ids,
+        "missing_audit_items": [item for item in actual_live_order if item not in item_ids],
+        "audit_items_not_in_action_items": [item for item in item_ids if item not in actual_live_order],
         "items": items,
         "unexpected_items": unexpected,
         "unaccounted_blockers": unaccounted_blockers,
