@@ -96,25 +96,12 @@ extension ContentViewModel {
         metadata: VideoFileMetadata,
         sourceName: String
     ) {
-        let totalFrames = nleTimelineClips.map(\.timelineEndFrame).max() ?? 0
-        guard totalFrames > 0 else { return }
-        let fps = FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS)
-        let clampedFocusFrame = FrameClockSync.clampedFrame(focusFrame, totalFrames: totalFrames)
-        videoState = VideoPresentationState(
-            currentTime: FrameClockSync.time(for: clampedFocusFrame, fps: fps),
-            duration: FrameClockSync.time(for: totalFrames, fps: fps),
-            currentFrame: clampedFocusFrame,
-            totalFrames: totalFrames,
-            fps: fps,
+        refreshNLETimelinePresentation(
+            focusFrame: focusFrame,
+            sourceName: sourceName,
             resolution: metadata.resolution,
-            sourceName: nleTimelineClips.count > 1 ? "\(nleTimelineClips.count) clips" : sourceName,
             details: metadata.details,
             sourceTimecode: metadata.sourceTimecode
-        )
-        timelineCutBoundaryCandidates = TimelineCutBoundaryCandidateStore.projectMetadata(
-            clips: nleTimelineClips,
-            cutBoundaries: [],
-            totalFrames: totalFrames
         )
     }
 
@@ -159,6 +146,82 @@ extension ContentViewModel {
             return false
         }
         return focusNLEClip(targetClipID)
+    }
+
+    func closeVideoOrDeleteFocusedNLEClip() {
+        guard nleTimelineClips.count > 1 else {
+            closeCurrentVideo()
+            return
+        }
+        guard let targetClipID = NLEMulticlipTimelinePlanner.clipDeletionTargetID(
+            selectedClipID: selectedNLEClipID,
+            currentFrame: videoState.currentFrame,
+            in: nleTimelineClips
+        ),
+              let result = NLEMulticlipTimelinePlanner.deletingClip(
+                targetClipID: targetClipID,
+                from: nleTimelineClips,
+                timelineFPS: nleTimelinePrimaryFPS
+              ) else {
+            closeCurrentVideo()
+            return
+        }
+
+        nleTimelineClips = result.clips
+        selectedNLEClipID = result.focusedClipID
+        refreshNLETimelinePresentation(
+            focusFrame: result.focusFrame,
+            sourceName: result.focusedClipID.flatMap { id in
+                result.clips.first(where: { $0.id == id })?.displayName
+            } ?? videoState.sourceName,
+            resolution: videoState.resolution,
+            details: videoState.details,
+            sourceTimecode: videoState.sourceTimecode
+        )
+        if result.timelineTotalFrames > 0 {
+            seek(toFrame: result.focusFrame, exact: true, clearsSelection: false)
+        }
+        logAutomation(
+            "nle_clip_deleted",
+            fields: [
+                "source": .string("video_player_close_button"),
+                "deleted_clip_id": .string(result.deletedClipID),
+                "selected_clip_id_after": .string(selectedNLEClipID ?? ""),
+                "clip_count_after": .int(nleTimelineClips.count),
+                "focus_frame": .int(result.focusFrame),
+                "timeline_total_frames": .int(result.timelineTotalFrames),
+                "status": .string("ok")
+            ]
+        )
+    }
+
+    private func refreshNLETimelinePresentation(
+        focusFrame: Int,
+        sourceName: String,
+        resolution: CGSize,
+        details: VideoFileExtendedMetadata,
+        sourceTimecode: VideoSourceTimecode?
+    ) {
+        let totalFrames = nleTimelineClips.map(\.timelineEndFrame).max() ?? 0
+        guard totalFrames > 0 else { return }
+        let fps = FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS)
+        let clampedFocusFrame = FrameClockSync.clampedFrame(focusFrame, totalFrames: totalFrames)
+        videoState = VideoPresentationState(
+            currentTime: FrameClockSync.time(for: clampedFocusFrame, fps: fps),
+            duration: FrameClockSync.time(for: totalFrames, fps: fps),
+            currentFrame: clampedFocusFrame,
+            totalFrames: totalFrames,
+            fps: fps,
+            resolution: resolution,
+            sourceName: nleTimelineClips.count > 1 ? "\(nleTimelineClips.count) clips" : sourceName,
+            details: details,
+            sourceTimecode: sourceTimecode
+        )
+        timelineCutBoundaryCandidates = TimelineCutBoundaryCandidateStore.projectMetadata(
+            clips: nleTimelineClips,
+            cutBoundaries: [],
+            totalFrames: totalFrames
+        )
     }
 }
 

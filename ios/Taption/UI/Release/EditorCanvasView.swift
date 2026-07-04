@@ -68,6 +68,8 @@ struct EditorCanvasView: View {
     let waveformSpeechRegionDisplayProgress: Double
     let waveformSpeechRanges: [WaveformSpeechRange]
     let timelineCutBoundaryCandidates: TimelineCutBoundaryCandidateStore
+    let nleTimelineClips: [AISSProjectMappedClip]
+    let selectedNLEClipID: String?
     let isPlayheadSnapped: Bool
     let subtitleStyleSettings: SubtitleStyleSettings
     let isPremiumActive: Bool
@@ -104,6 +106,7 @@ struct EditorCanvasView: View {
     let onPreviewFrameJump: (Int) -> Void
     let onCancelPreviewedFrameJump: (Int) -> Void
     let onSeekToFrame: (Int) -> Void
+    let onSelectNLEClip: (String) -> Void
     let onOpenVideoInfo: () -> Void
     let onCloseVideo: () -> Void
     let onPausePlaybackForTimelineInteraction: () -> Void

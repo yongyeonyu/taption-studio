@@ -150,6 +150,9 @@ struct SubtitleSegmentsPanelView: View {
                                 identifier: "panel.global_canvas"
                             )
                         }
+                        .overlay(alignment: .bottomLeading) {
+                            nleClipStrip(viewportWidth: timelineContentWidth)
+                        }
 
                         if showsTouchWidgetArea, !putsTouchWidgetAboveTimeline {
                             touchWidgetArea(
@@ -207,6 +210,25 @@ struct SubtitleSegmentsPanelView: View {
 
     private var isSliceDraftPresented: Bool {
         context.subtitleSplitDraft != nil || context.silencePlayheadAddDraft != nil
+    }
+
+    @ViewBuilder
+    private func nleClipStrip(viewportWidth: CGFloat) -> some View {
+        let blocks = NLEMulticlipTimelinePlanner.clipStripBlocks(
+            for: context.nleTimelineClips,
+            totalFrames: context.timelineTotalFrames,
+            selectedClipID: context.selectedNLEClipID
+        )
+        if blocks.count > 1 {
+            NLEClipStripView(
+                blocks: blocks,
+                viewportWidth: viewportWidth,
+                onSelectClip: callbacks.onSelectNLEClip
+            )
+            .frame(width: viewportWidth, height: NLEClipStripView.height)
+            .padding(.bottom, 2)
+            .zIndex(35)
+        }
     }
 
     private func segmentToolButtons(viewportWidth: CGFloat) -> some View {
@@ -1071,6 +1093,91 @@ struct SubtitleSegmentsPanelView: View {
             "\(prefix)_width": .double(Double(rect.size.width)),
             "\(prefix)_height": .double(Double(rect.size.height))
         ]
+    }
+}
+
+private struct NLEClipStripView: View {
+    static let height: CGFloat = 24
+
+    let blocks: [NLEMulticlipTimelinePlanner.ClipStripBlock]
+    let viewportWidth: CGFloat
+    let onSelectClip: (String) -> Void
+
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+
+    var body: some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .leading) {
+                Rectangle()
+                    .fill(editorInterfaceSettings.palette.panelBackground.opacity(0.84))
+                    .overlay(alignment: .top) {
+                        Rectangle()
+                            .fill(editorInterfaceSettings.palette.primaryText.opacity(0.16))
+                            .frame(height: 1)
+                    }
+
+                ForEach(blocks) { block in
+                    clipButton(block, containerWidth: max(1, proxy.size.width))
+                }
+            }
+            .frame(width: max(1, proxy.size.width), height: Self.height)
+            .clipped()
+        }
+        .frame(width: viewportWidth, height: Self.height)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("strip.nle_clips")
+    }
+
+    private func clipButton(
+        _ block: NLEMulticlipTimelinePlanner.ClipStripBlock,
+        containerWidth: CGFloat
+    ) -> some View {
+        let blockWidth = max(22, containerWidth * block.widthFraction)
+        let blockX = min(
+            containerWidth - (blockWidth / 2),
+            max(blockWidth / 2, containerWidth * block.leadingFraction + (blockWidth / 2))
+        )
+        return Button {
+            onSelectClip(block.id)
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "film")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(block.isSelected ? Color.white : editorInterfaceSettings.palette.accentPrimaryStroke)
+                    .frame(width: 10, height: 12)
+                Text(block.displayName)
+                    .font(.system(size: 9, weight: .semibold, design: .rounded))
+                    .foregroundStyle(block.isSelected ? Color.white : editorInterfaceSettings.palette.primaryText)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.65)
+            }
+            .padding(.horizontal, 5)
+            .frame(width: blockWidth, height: 18, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    .fill(
+                        block.isSelected
+                            ? editorInterfaceSettings.palette.accentPrimaryStroke.opacity(0.90)
+                            : editorInterfaceSettings.palette.panelBackgroundAlt.opacity(0.74)
+                    )
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    .stroke(
+                        block.isSelected
+                            ? Color.white.opacity(0.50)
+                            : editorInterfaceSettings.palette.primaryText.opacity(0.20),
+                        lineWidth: block.isSelected ? 1.2 : 1
+                    )
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .frame(width: blockWidth, height: 20)
+        .position(x: blockX, y: Self.height / 2)
+        .accessibilityLabel(block.displayName)
+        .accessibilityValue(block.isSelected ? "Selected clip" : "Clip")
+        .accessibilityIdentifier("button.nle_clip.\(block.id)")
     }
 }
 

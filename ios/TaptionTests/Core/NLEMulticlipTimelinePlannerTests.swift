@@ -130,6 +130,59 @@ struct NLEMulticlipTimelinePlannerTests {
             ) == "overlay_a"
         )
     }
+
+    @Test func clipStripBlocksResolveTimelineFractionsAndSelection() {
+        let clips = [
+            mappedClip(id: "clip_a", order: 0, startFrame: 0, endFrame: 90, displayName: "A.mov"),
+            mappedClip(id: "clip_b", order: 1, startFrame: 90, endFrame: 150, displayName: "B.mov")
+        ]
+
+        let blocks = NLEMulticlipTimelinePlanner.clipStripBlocks(
+            for: clips,
+            totalFrames: 150,
+            selectedClipID: "clip_b"
+        )
+
+        #expect(blocks.map(\.id) == ["clip_a", "clip_b"])
+        #expect(blocks.map(\.displayName) == ["A.mov", "B.mov"])
+        #expect(blocks[0].leadingFraction == 0)
+        #expect(blocks[0].widthFraction == 0.6)
+        #expect(blocks[1].leadingFraction == 0.6)
+        #expect(blocks[1].widthFraction == 0.4)
+        #expect(blocks.map(\.isSelected) == [false, true])
+    }
+
+    @Test func deletingClipUsesSelectedOrPlayheadSyncedClipAndClosesGap() throws {
+        let clips = [
+            mappedClip(id: "clip_a", order: 0, startFrame: 0, endFrame: 90),
+            mappedClip(id: "clip_b", order: 1, startFrame: 90, endFrame: 150),
+            mappedClip(id: "clip_c", order: 2, startFrame: 150, endFrame: 240)
+        ]
+
+        #expect(
+            NLEMulticlipTimelinePlanner.clipDeletionTargetID(
+                selectedClipID: nil,
+                currentFrame: 100,
+                in: clips
+            ) == "clip_b"
+        )
+
+        let result = try #require(
+            NLEMulticlipTimelinePlanner.deletingClip(
+                targetClipID: "clip_b",
+                from: clips,
+                timelineFPS: 30
+            )
+        )
+
+        #expect(result.deletedClipID == "clip_b")
+        #expect(result.clips.map(\.id) == ["clip_a", "clip_c"])
+        #expect(result.clips.map(\.timelineStartFrame) == [0, 90])
+        #expect(result.clips.map(\.timelineEndFrame) == [90, 180])
+        #expect(result.focusedClipID == "clip_c")
+        #expect(result.focusFrame == 90)
+        #expect(result.timelineTotalFrames == 180)
+    }
 }
 
 private func mappedClip(

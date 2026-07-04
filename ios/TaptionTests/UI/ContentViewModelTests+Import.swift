@@ -868,6 +868,22 @@ extension ContentViewModelTests {
         #expect(model.videoState.currentFrame == 90)
         #expect(model.moveSelectedNLEClipFocus(.next))
         #expect(model.selectedNLEClipID == "clip_1_second")
+
+        model.selectedNLEClipID = nil
+        model.seek(toFrame: 100, exact: true, clearsSelection: false)
+        model.closeVideoOrDeleteFocusedNLEClip()
+
+        #expect(model.nleTimelineClips.map(\.id) == ["clip_0_first"])
+        #expect(model.selectedNLEClipID == "clip_0_first")
+        #expect(model.videoState.totalFrames == 90)
+        #expect(model.videoState.currentFrame == 0)
+        #expect(model.videoState.sourceName == "First.mov")
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_clip_deleted"
+                && fields["deleted_clip_id"] == .string("clip_1_second")
+                && fields["clip_count_after"] == .int(1)
+                && fields["focus_frame"] == .int(0)
+        })
     }
 
     @Test func savingImportedAISSProjectAfterAdGateUpdatesOnlyFinalTrack() async throws {

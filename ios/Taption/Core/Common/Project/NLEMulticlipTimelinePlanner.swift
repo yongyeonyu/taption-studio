@@ -38,6 +38,24 @@ nonisolated enum NLEMulticlipTimelinePlanner {
         let time: TimeInterval
     }
 
+    nonisolated struct ClipStripBlock: Equatable, Identifiable, Sendable {
+        let id: String
+        let displayName: String
+        let timelineStartFrame: Int
+        let timelineEndFrame: Int
+        let leadingFraction: CGFloat
+        let widthFraction: CGFloat
+        let isSelected: Bool
+    }
+
+    nonisolated struct ClipDeletionResult: Equatable, Sendable {
+        let deletedClipID: String
+        let clips: [AISSProjectMappedClip]
+        let focusedClipID: String?
+        let focusFrame: Int
+        let timelineTotalFrames: Int
+    }
+
     nonisolated static func appendedClips(
         after existingClips: [AISSProjectMappedClip],
         mediaDrafts: [MediaDraft],
@@ -134,6 +152,117 @@ nonisolated enum NLEMulticlipTimelinePlanner {
         }
     }
 
+    nonisolated static func clipStripBlocks(
+        for clips: [AISSProjectMappedClip],
+        totalFrames: Int,
+        selectedClipID: String?
+    ) -> [ClipStripBlock] {
+        let resolvedTotalFrames = max(totalFrames, clips.map(\.timelineEndFrame).max() ?? 0)
+        guard resolvedTotalFrames > 0 else { return [] }
+        return clips
+            .filter { $0.kind == .video || $0.timelineTrackType == "video" }
+            .sorted { lhs, rhs in
+                if lhs.timelineStartFrame == rhs.timelineStartFrame {
+                    if lhs.timelineEndFrame == rhs.timelineEndFrame {
+                        return lhs.id < rhs.id
+                    }
+                    return lhs.timelineEndFrame < rhs.timelineEndFrame
+                }
+                return lhs.timelineStartFrame < rhs.timelineStartFrame
+            }
+            .compactMap { clip in
+                let startFrame = min(max(0, clip.timelineStartFrame), resolvedTotalFrames)
+                let endFrame = min(max(startFrame, clip.timelineEndFrame), resolvedTotalFrames)
+                guard endFrame > startFrame else { return nil }
+                let total = CGFloat(resolvedTotalFrames)
+                return ClipStripBlock(
+                    id: clip.id,
+                    displayName: clip.displayName,
+                    timelineStartFrame: startFrame,
+                    timelineEndFrame: endFrame,
+                    leadingFraction: CGFloat(startFrame) / total,
+                    widthFraction: CGFloat(endFrame - startFrame) / total,
+                    isSelected: clip.id == selectedClipID
+                )
+            }
+    }
+
+    nonisolated static func syncedClipID(
+        at frame: Int,
+        in clips: [AISSProjectMappedClip]
+    ) -> String? {
+        let ordered = clips
+            .filter { $0.kind == .video || $0.timelineTrackType == "video" }
+            .sorted { lhs, rhs in
+                if lhs.timelineStartFrame == rhs.timelineStartFrame {
+                    return lhs.timelineEndFrame < rhs.timelineEndFrame
+                }
+                return lhs.timelineStartFrame < rhs.timelineStartFrame
+            }
+        return ordered.first { clip in
+            frame >= clip.timelineStartFrame && frame < clip.timelineEndFrame
+        }?.id ?? ordered.last(where: { $0.timelineEndFrame == frame })?.id
+    }
+
+    nonisolated static func clipDeletionTargetID(
+        selectedClipID: String?,
+        currentFrame: Int,
+        in clips: [AISSProjectMappedClip]
+    ) -> String? {
+        if let selectedClipID, clips.contains(where: { $0.id == selectedClipID }) {
+            return selectedClipID
+        }
+        return syncedClipID(at: currentFrame, in: clips)
+    }
+
+    nonisolated static func deletingClip(
+        targetClipID: String,
+        from clips: [AISSProjectMappedClip],
+        timelineFPS: Double
+    ) -> ClipDeletionResult? {
+        guard let deletedClip = clips.first(where: { $0.id == targetClipID }) else {
+            return nil
+        }
+        let normalizedFPS = FrameClockSync.normalizeFPS(timelineFPS)
+        let deletedFrameCount = max(0, deletedClip.timelineEndFrame - deletedClip.timelineStartFrame)
+        var remaining: [AISSProjectMappedClip] = []
+        remaining.reserveCapacity(max(0, clips.count - 1))
+
+        for clip in clips where clip.id != targetClipID {
+            let isSameTimelineTrack =
+                clip.timelineTrackID == deletedClip.timelineTrackID &&
+                clip.timelineTrackType == deletedClip.timelineTrackType &&
+                clip.timelineTrackOrder == deletedClip.timelineTrackOrder
+            let shouldShift = isSameTimelineTrack && clip.timelineStartFrame >= deletedClip.timelineEndFrame
+            if shouldShift {
+                remaining.append(
+                    remappingClip(
+                        clip,
+                        timelineStartFrame: max(0, clip.timelineStartFrame - deletedFrameCount),
+                        timelineEndFrame: max(0, clip.timelineEndFrame - deletedFrameCount),
+                        timelineFPS: normalizedFPS
+                    )
+                )
+            } else {
+                remaining.append(clip)
+            }
+        }
+
+        let focusedClip = focusClipAfterDeletion(
+            deletedClip: deletedClip,
+            remainingClips: remaining
+        )
+        let focusFrame = focusedClip?.timelineStartFrame
+            ?? max(0, min(deletedClip.timelineStartFrame, remaining.map(\.timelineEndFrame).max() ?? 0))
+        return ClipDeletionResult(
+            deletedClipID: targetClipID,
+            clips: remaining,
+            focusedClipID: focusedClip?.id,
+            focusFrame: focusFrame,
+            timelineTotalFrames: remaining.map(\.timelineEndFrame).max() ?? 0
+        )
+    }
+
     private nonisolated static func appendStartFrame(
         existingClips: [AISSProjectMappedClip],
         timelineTrackID: String,
@@ -169,6 +298,53 @@ nonisolated enum NLEMulticlipTimelinePlanner {
                 }
                 return lhs.timelineStartFrame < rhs.timelineStartFrame
             }
+    }
+
+    private nonisolated static func focusClipAfterDeletion(
+        deletedClip: AISSProjectMappedClip,
+        remainingClips: [AISSProjectMappedClip]
+    ) -> AISSProjectMappedClip? {
+        let sameTrack = remainingClips
+            .filter {
+                $0.timelineTrackID == deletedClip.timelineTrackID &&
+                    $0.timelineTrackType == deletedClip.timelineTrackType &&
+                    $0.timelineTrackOrder == deletedClip.timelineTrackOrder
+            }
+            .sorted { lhs, rhs in
+                if lhs.timelineStartFrame == rhs.timelineStartFrame {
+                    return lhs.timelineEndFrame < rhs.timelineEndFrame
+                }
+                return lhs.timelineStartFrame < rhs.timelineStartFrame
+            }
+        return sameTrack.first { $0.timelineStartFrame >= deletedClip.timelineStartFrame }
+            ?? sameTrack.last
+            ?? remainingClips.sorted { $0.timelineStartFrame < $1.timelineStartFrame }.last
+    }
+
+    private nonisolated static func remappingClip(
+        _ clip: AISSProjectMappedClip,
+        timelineStartFrame: Int,
+        timelineEndFrame: Int,
+        timelineFPS: Double
+    ) -> AISSProjectMappedClip {
+        AISSProjectMappedClip(
+            id: clip.id,
+            timelineTrackID: clip.timelineTrackID,
+            timelineTrackType: clip.timelineTrackType,
+            timelineTrackOrder: clip.timelineTrackOrder,
+            order: clip.order,
+            kind: clip.kind,
+            sourceURL: clip.sourceURL,
+            displayName: clip.displayName,
+            timelineStartFrame: timelineStartFrame,
+            timelineEndFrame: timelineEndFrame,
+            timelineStart: FrameClockSync.time(for: timelineStartFrame, fps: timelineFPS),
+            timelineEnd: FrameClockSync.time(for: timelineEndFrame, fps: timelineFPS),
+            sourceFrameCount: clip.sourceFrameCount,
+            sourceDuration: clip.sourceDuration,
+            fps: clip.fps,
+            sourceSize: clip.sourceSize
+        )
     }
 
     private nonisolated static func stableClipID(order: Int, draft: MediaDraft) -> String {

@@ -117,6 +117,12 @@ struct TimelinePresentationContext {
     /// Immutable cut-boundary candidates from project sidecar or background detection
     let cutBoundaryCandidates: TimelineCutBoundaryCandidateStore
 
+    /// Video clip manifest for the NLE timeline strip.
+    let nleTimelineClips: [AISSProjectMappedClip]
+
+    /// The currently selected NLE clip ID, if any.
+    let selectedNLEClipID: String?
+
     /// Flag indicating whether the playhead is currently snapped to VAD
     let isPlayheadSnapped: Bool
 
@@ -228,6 +234,7 @@ struct TimelineInteractionCallbacks {
     let onTrackpadTwoFingerSliceTriggered: () -> Void
     let onTrackpadTwoFingerSliceVisualOffsetChanged: (CGFloat) -> Void
     let onTrackpadPlayheadScrubToFrame: (Int, Bool) -> Void
+    let onSelectNLEClip: (String) -> Void
     let onTrackpadPlayheadMovementModeChanged: (Bool) -> Void
     let onUserNavigationStarted: () -> Void
     let onKeyboardNavigationTouchBegan: () -> Void

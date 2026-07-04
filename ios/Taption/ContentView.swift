@@ -466,6 +466,8 @@ struct ContentView: View {
             waveformSpeechRegionDisplayProgress: model.waveformSpeechRegionDisplayProgress,
             waveformSpeechRanges: model.waveformSpeechRanges,
             timelineCutBoundaryCandidates: model.timelineCutBoundaryCandidates,
+            nleTimelineClips: model.nleTimelineClips,
+            selectedNLEClipID: model.selectedNLEClipID,
             isPlayheadSnapped: model.isPlayheadSnapped,
             subtitleStyleSettings: model.subtitleStyleSettings,
             isPremiumActive: model.monetizationState.removesAds,
@@ -518,8 +520,11 @@ struct ContentView: View {
             onPreviewFrameJump: { frame in model.previewFrameJump(to: frame) },
             onCancelPreviewedFrameJump: { frame in model.rollbackPreviewedFrameJump(to: frame) },
             onSeekToFrame: { frame in model.jumpToFrame(frame) },
+            onSelectNLEClip: { clipID in
+                _ = model.focusNLEClip(clipID)
+            },
             onOpenVideoInfo: { model.openVideoInfo() },
-            onCloseVideo: { model.closeCurrentVideo() },
+            onCloseVideo: { model.closeVideoOrDeleteFocusedNLEClip() },
             onPausePlaybackForTimelineInteraction: { model.pausePlaybackForTimelineInteraction() },
             onScrubWaveformToFrame: { frame, finished, timelineIsExpanded in
                 model.scrubWaveform(toFrame: frame, finished: finished, timelineIsExpanded: timelineIsExpanded)

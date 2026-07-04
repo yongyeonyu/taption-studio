@@ -2092,13 +2092,30 @@
   timeline FPS across mixed-FPS clips, exposes focus/previous/next clip movement
   APIs, and refreshes clip-boundary candidates from the manifest. Project
   metadata replaces the manifest, and editor exit/close clears it. This still
-  does not claim a full multi-asset AVPlayer composition or visible clip strip;
-  those are the next UI/runtime wiring slices. Focused proof passed `cd ios &&
+  does not claim a full multi-asset AVPlayer composition; that remains the next
+  runtime wiring slice. Focused proof passed `cd ios &&
   xcodebuild test -project taption.xcodeproj -scheme Taption -destination
   'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
   -only-testing:TaptionTests/ContentViewModelTests/mediaMetadataOpenAppendsNLETimelineManifestAndFocusesNewClip
   -only-testing:TaptionTests/NLEMulticlipTimelinePlannerTests
   -only-testing:TaptionTests/NLEProjectGraphSnapshotTests -quiet`.
+- `2026-07-04 KST`: added the first visible multiclip timeline strip and close
+  button routing slice. The shared subtitle timeline panel now receives
+  `nleTimelineClips` / `selectedNLEClipID`, draws a compact tappable clip strip
+  over the global canvas only when multiple clips exist, and routes a clip tap
+  to `focusNLEClip(_:)` without entering the touch-widget gesture path. The
+  video-player `X` button now deletes only the selected clip when a multiclip
+  manifest has more than one clip; if selection is stale or absent it deletes
+  the clip currently under the playhead, closes the resulting gap, and focuses
+  the next or previous remaining clip. Single-clip timelines keep the existing
+  full video close behavior. This is still a manifest/UI slice, not a full
+  multi-source AVPlayer composition. Focused proof passed `git diff --check`,
+  `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption
+  -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+  -only-testing:TaptionTests/NLEMulticlipTimelinePlannerTests -quiet`, and
+  `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption
+  -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+  -only-testing:TaptionTests/ContentViewModelTests/mediaMetadataOpenAppendsNLETimelineManifestAndFocusesNewClip -quiet`.
 - Multiclip first implementation target:
   1. Add the ability to load additional video files into the same project.
      When a project already has a loaded video, choosing Album or Files again
@@ -2119,6 +2136,17 @@
   6. Benchmark playback/edit latency for multiclip timelines separately from
      single-clip timelines, including media-open time, waveform/VAD/STT cache
      reuse, playhead follow, trim preview, and export assembly.
+- Next concrete multiclip slices:
+  1. Replace the manifest-only playback placeholder with a real multi-source
+     playback/composition lane so clip deletion, focus, and append are reflected
+     by actual media playback, waveform, VAD, STT, and export.
+  2. Add selected-clip cut/slice, lengthen, shorten, join/merge, overwrite
+     popup, and disabled-arrow states using the same UX contract as subtitle
+     segment editing. If subtitle slice and clip slice gestures overlap, only
+     route to clip slice while the clip is selected.
+  3. Add local perceived-delay audit coverage for multiclip import, clip tap
+     focus, clip delete, timeline drag, playback publish, and Recognition/VAD
+     overlap before claiming 100% NLE behavior.
 
 ### `ipad-portrait-refinement-and-iphone-support`
 
