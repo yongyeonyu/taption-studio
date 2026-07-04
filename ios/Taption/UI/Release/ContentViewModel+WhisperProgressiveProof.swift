@@ -584,7 +584,12 @@ extension ContentViewModel {
                 lastPacket = packet
                 lastAudioPreprocessingMetrics = packet.audioPreprocessingMetrics
                 let subtitlesBeforeApply = subtitles
+                let snapshotMainActorPublishStarted = ProcessInfo.processInfo.systemUptime
                 applyWhisperProgressiveSnapshot(packet)
+                let snapshotMainActorPublishElapsedMS = max(
+                    0,
+                    (ProcessInfo.processInfo.systemUptime - snapshotMainActorPublishStarted) * 1_000
+                )
                 let subtitlePatchFields = Self.whisperProgressiveProofSubtitlePatchFields(
                     previous: subtitlesBeforeApply,
                     current: subtitles
@@ -682,6 +687,7 @@ extension ContentViewModel {
                 )
                 fields.merge(subtitlePatchFields, uniquingKeysWith: { _, new in new })
                 fields.merge(whisperProgressiveLatestRuntimeMetricFields, uniquingKeysWith: { _, new in new })
+                fields["snapshot_main_actor_publish_elapsed_ms"] = .double(snapshotMainActorPublishElapsedMS)
                 if let editAudit {
                     fields.merge(
                         whisperProgressiveProofEditAuditFields(editAudit),

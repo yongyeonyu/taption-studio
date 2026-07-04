@@ -1550,6 +1550,20 @@
     only; it must not be counted as a fresh connected-iPad whole-loop benchmark
     until the Large Recognition/NLE overlap proof is rerun with the new heartbeat
     fields from fresh device logs.
+  - `2026-07-04 KST`: current owner scope is simulator/local-only. The
+    proof-schema gap found during the stopped physical rerun is now narrowed to
+    code: snapshot events must emit `snapshot_main_actor_publish_elapsed_ms` so
+    the analyzer's `--max-snapshot-main-actor-publish-ms` budget can be proven
+    without false missing-field failures. Fresh connected-iPad Large
+    Recognition/NLE overlap proof remains an action item, not a completed gate,
+    and should be rerun later with heartbeat p95/max, snapshot publish max,
+    edit/seek/playback command budgets, memory/thermal, VAD runtime evidence,
+    and model-install checksum cache-hit all required.
+    Local/simulator validation passed `python3 -m unittest
+    ios/Scripts/test_analyze_whisper_progressive_proof.py`,
+    `bash -n ios/Scripts/run_whisper_progressive_device_proof.sh`,
+    `git diff --check`, and `xcodebuild -project ios/taption.xcodeproj -scheme
+    Taption -destination 'generic/platform=iOS Simulator' build -quiet`.
 - Owner files:
   - `ios/Taption/UI/Release/EditorWidgetLayoutHandleView.swift`
   - `ios/Taption/UI/Release/EditorCanvasView+Widgets.swift`

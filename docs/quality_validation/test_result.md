@@ -115,6 +115,15 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     `git diff --check`, and generic iOS build. This does not replace a fresh
     connected-iPad Large Recognition/NLE overlap rerun; it makes that rerun able
     to fail directly on missing or over-budget UI responsiveness fields.
+  - `2026-07-04 KST` simulator/local-only scope update: snapshot review events
+    now emit `snapshot_main_actor_publish_elapsed_ms`, closing the local schema
+    gap that would otherwise make `--max-snapshot-main-actor-publish-ms` fail as
+    a missing field. The physical rerun required to prove the full iPad Large
+    Recognition/NLE overlap heartbeat budget remains queued in
+    `ACTION_ITEMS.md` and is not counted as completed here. Local/simulator
+    validation passed analyzer unit tests, runner shell syntax, `git diff
+    --check`, and generic iOS Simulator build; the simulator link emitted known
+    `libvlc.a` platform-load-command warnings but completed successfully.
 - latest post-release touch/L-handle physical XCUITest proof:
   - `ios/Reports/BetaDeviceTest/touch-lhandle-after-passcode-off-20260703T150837Z/`
     ran on the connected iPad after passcode-off/Developer Tools recheck and
