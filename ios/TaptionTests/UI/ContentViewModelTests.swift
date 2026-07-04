@@ -1,4 +1,5 @@
 import AVFoundation
+import Combine
 import CoreGraphics
 import Foundation
 import UniformTypeIdentifiers
@@ -76,7 +77,7 @@ struct ContentViewModelTests {
         #expect(model.srtExportAdDecision.format == .shortInterstitial)
     }
 
-    @Test func postSTTPlaybackTimeUpdateDeferralDropsPlayingSyncUpdates() {
+    @Test func postSTTPlaybackTimeUpdateDeferralStillPublishesPlayTimeForLightweightSurfaces() {
         let model = ContentViewModel(previewMode: false)
         model.videoState = VideoPresentationState(
             currentTime: 0,
@@ -90,12 +91,18 @@ struct ContentViewModelTests {
         model.silentVideoState = model.videoState
         model.isPlaying = true
         model.postSTTPlaybackTimeUpdateDeferredUntilUptime = ProcessInfo.processInfo.systemUptime + 1
+        var publishedPositions: [(currentTime: TimeInterval, currentFrame: Int)] = []
+        let cancellable = model.playTimePublisher
+            .sink { publishedPositions.append($0) }
 
         model.syncPlaybackState(currentTime: 2)
 
-        #expect(model.silentVideoState.currentTime == 2)
-        #expect(model.playbackPositionPublishCoalescedCount == 1)
-        #expect(model.playbackPositionPublishCount == 0)
+        withExtendedLifetime(cancellable) {
+            #expect(model.silentVideoState.currentTime == 2)
+            #expect(model.videoState.currentFrame == 0)
+            #expect(model.playbackPositionPublishCount == 1)
+            #expect(publishedPositions.last?.currentFrame == 60)
+        }
     }
 
     @Test func closeCurrentSubtitlesCreatesBlankSubtitleStateAndKeepsLoadedVideo() {
@@ -409,6 +416,94 @@ struct ContentViewModelTests {
         #expect(reviewFields.last?["recognized_subtitle_count"] == .int(1))
         #expect(reviewFields.last?["placeholder_gap_count"] == .int(1))
         #expect(reviewFields.last?["placeholder_gap_coverage_sec"] == .double(8))
+    }
+
+    @Test func whisperProgressiveSnapshotMovesSelectionFromPlaceholderGapToGeneratedDraft() {
+        var reviewFields: [[String: AutomationLogValue]] = []
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            if event == "whisper_progressive_review_snapshot" {
+                reviewFields.append(fields)
+            }
+        })
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 10,
+            currentFrame: 0,
+            totalFrames: 300,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "sample.mp4"
+        )
+        model.installWhisperProgressivePlaceholderTimeline(
+            duration: 10,
+            reason: "test",
+            startedUptime: ProcessInfo.processInfo.systemUptime
+        )
+        let placeholderID = model.subtitles[0].id
+        model.selectedSubtitleID = placeholderID
+        let rowID = UUID()
+
+        model.applyWhisperProgressiveSnapshot(makeWhisperProgressiveSnapshotPacket(rows: [
+            WhisperRecognitionDraftRow(
+                id: rowID,
+                start: 0,
+                end: 2,
+                text: "recognized front",
+                state: .stableDraft,
+                sourceWindowID: UUID()
+            )
+        ]))
+
+        #expect(model.selectedSubtitleID == rowID)
+        #expect(model.subtitles.first(where: { $0.id == rowID })?.isGap == false)
+        #expect(reviewFields.last?["selected_before"] == .string(placeholderID.uuidString))
+        #expect(reviewFields.last?["selected_after"] == .string(rowID.uuidString))
+        #expect(reviewFields.last?["selected_after_source"] == .string(ContentViewModel.whisperProgressiveRecognitionSourceLabel))
+        #expect(reviewFields.last?["selected_after_is_gap"] == .bool(false))
+        #expect(reviewFields.last?["selected_after_reason"] == .string("nearest_generated_subtitle"))
+    }
+
+    @Test func whisperProgressiveSnapshotSelectsNearestGeneratedDraftToPlayhead() {
+        var reviewFields: [[String: AutomationLogValue]] = []
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            if event == "whisper_progressive_review_snapshot" {
+                reviewFields.append(fields)
+            }
+        })
+        model.videoState = VideoPresentationState(
+            currentTime: 10,
+            duration: 30,
+            currentFrame: 300,
+            totalFrames: 900,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "sample.mp4"
+        )
+        let firstID = UUID()
+        let secondID = UUID()
+
+        model.applyWhisperProgressiveSnapshot(makeWhisperProgressiveSnapshotPacket(rows: [
+            WhisperRecognitionDraftRow(
+                id: firstID,
+                start: 0,
+                end: 2,
+                text: "early draft",
+                state: .stableDraft,
+                sourceWindowID: UUID()
+            ),
+            WhisperRecognitionDraftRow(
+                id: secondID,
+                start: 8,
+                end: 11,
+                text: "near playhead draft",
+                state: .stableDraft,
+                sourceWindowID: UUID()
+            )
+        ]))
+
+        #expect(model.selectedSubtitleID == secondID)
+        #expect(reviewFields.last?["selected_after"] == .string(secondID.uuidString))
+        #expect(reviewFields.last?["selected_after_reason"] == .string("nearest_generated_subtitle"))
     }
 
     @Test func whisperProgressiveSnapshotHidesRecognizingDraftUntilStable() {
@@ -821,6 +916,68 @@ struct ContentViewModelTests {
         #expect(model.pendingWhisperProgressiveSnapshot == nil)
         #expect(model.subtitles.map(\.id) == [latestID])
         #expect(model.subtitles[0].text == "latest pending")
+    }
+
+    @Test func progressiveSnapshotPublishesImmediatelyDuringPlayback() {
+        var events: [String] = []
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, _ in
+            events.append(event)
+        })
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 10,
+            currentFrame: 0,
+            totalFrames: 300,
+            fps: 30,
+            resolution: CGSize(width: 640, height: 360),
+            sourceName: "stt-playback-hold.mp4"
+        )
+        let originalID = UUID()
+        model.applyWhisperProgressiveSnapshot(makeWhisperProgressiveSnapshotPacket(rows: [
+            WhisperRecognitionDraftRow(
+                id: originalID,
+                start: 0,
+                end: 2,
+                text: "visible before playback",
+                state: .stableDraft,
+                sourceWindowID: UUID()
+            )
+        ]))
+
+        let latestID = UUID()
+        model.isPlaying = true
+        model.applyWhisperProgressiveSnapshot(makeWhisperProgressiveSnapshotPacket(rows: [
+            WhisperRecognitionDraftRow(
+                id: UUID(),
+                start: 0,
+                end: 2,
+                text: "visible during playback",
+                state: .stableDraft,
+                sourceWindowID: UUID()
+            )
+        ], sequence: 2))
+        model.applyWhisperProgressiveSnapshot(makeWhisperProgressiveSnapshotPacket(rows: [
+            WhisperRecognitionDraftRow(
+                id: latestID,
+                start: 0,
+                end: 2,
+                text: "latest visible during playback",
+                state: .stableDraft,
+                sourceWindowID: UUID()
+            )
+        ], sequence: 3))
+
+        #expect(model.pendingWhisperProgressiveSnapshot == nil)
+        #expect(model.subtitles.map(\.id) == [latestID])
+        #expect(model.subtitles[0].text == "latest visible during playback")
+        #expect(!events.contains("whisper_progressive_snapshot_coalesced_for_playback"))
+        #expect(events.filter { $0 == "whisper_progressive_review_snapshot" }.count == 3)
+
+        model.setPlaybackActive(false)
+
+        #expect(model.pendingWhisperProgressiveSnapshot == nil)
+        #expect(model.subtitles.map(\.id) == [latestID])
+        #expect(!events.contains("whisper_progressive_snapshot_coalesced_applied"))
     }
 
     @Test func speechAutoCaptionReplacementDefersWhileBoundaryDragIsActive() {
@@ -1903,6 +2060,76 @@ struct ContentViewModelTests {
         #expect(model.whisperRecognitionMenuState.phase == .recognizing)
         #expect(startedFields.last?["media_filename"] == .string("2 clips"))
         #expect(startedFields.last?["recognition_media_source"] == .string("nle_player_asset"))
+        #expect(startedFields.last?["video_loaded_before_recognition"] == .bool(true))
+        #expect(!rejectedFields.contains { fields in
+            fields["reason"] == .string("missing_video")
+        })
+    }
+
+    @Test func nleMultisourceAutoCaptionStartPrefersPlayerCompositionOverSelectedVideoURL() {
+        var startedFields: [[String: AutomationLogValue]] = []
+        var rejectedFields: [[String: AutomationLogValue]] = []
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            if event == "whisper_menu_recognition_started" {
+                startedFields.append(fields)
+            }
+            if event == "whisper_menu_action_rejected" {
+                rejectedFields.append(fields)
+            }
+        })
+        let composition = AVMutableComposition()
+        model.player = AVPlayer(playerItem: AVPlayerItem(asset: composition))
+        model.selectedVideoURL = URL(fileURLWithPath: "/tmp/First.mov")
+        model.nleTimelinePrimaryFPS = 30
+        model.nleTimelineClips = [
+            makeNLERecognitionClip(
+                id: "clip_0_first",
+                order: 0,
+                sourcePath: "/tmp/First.mov",
+                startFrame: 0,
+                endFrame: 90,
+                sourceStartFrame: 0,
+                sourceEndFrame: 90,
+                sourceMediaFrameCount: 90
+            ),
+            makeNLERecognitionClip(
+                id: "clip_1_second",
+                order: 1,
+                sourcePath: "/tmp/Second.mov",
+                startFrame: 90,
+                endFrame: 150,
+                sourceStartFrame: 0,
+                sourceEndFrame: 48,
+                sourceMediaFrameCount: 48,
+                fps: 24
+            )
+        ]
+        model.loadedMediaRuntimeOverrides = ContentViewModel.LoadedMediaRuntimeOverrides(
+            exportSource: nil,
+            waveformSourceID: "nle_multisource_composition",
+            waveformCacheKey: ContentViewModel.nleMultisourceWaveformCacheKey(
+                clips: model.nleTimelineClips,
+                timelineFPS: model.nleTimelinePrimaryFPS
+            )
+        )
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 5,
+            currentFrame: 0,
+            totalFrames: 150,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080),
+            sourceName: "2 clips"
+        )
+
+        model.startWhisperRecognition()
+        defer { model.stopWhisperRecognition() }
+
+        #expect(model.selectedVideoURL?.lastPathComponent == "First.mov")
+        #expect(model.whisperRecognitionMenuState.phase == .recognizing)
+        #expect(startedFields.last?["media_filename"] == .string("2 clips"))
+        #expect(startedFields.last?["recognition_media_source"] == .string("nle_player_asset"))
+        #expect(startedFields.last?["duration_sec"] == .double(5))
         #expect(startedFields.last?["video_loaded_before_recognition"] == .bool(true))
         #expect(!rejectedFields.contains { fields in
             fields["reason"] == .string("missing_video")

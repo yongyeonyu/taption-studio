@@ -475,6 +475,7 @@ actor WhisperKitRecognitionRuntime {
                                     )
                                 ))
                             }
+                            try await Self.yieldToPlaybackLaneIfNeeded(governorState)
                             windowIndex = batchEndIndex
                             continue
                         }
@@ -576,6 +577,7 @@ actor WhisperKitRecognitionRuntime {
                                 resourceGovernorMemoryPressureStage: governorState.memoryPressureStage
                             )
                         ))
+                        try await Self.yieldToPlaybackLaneIfNeeded(governorState)
                         windowIndex += 1
                     }
                     continuation.finish()
@@ -663,6 +665,22 @@ actor WhisperKitRecognitionRuntime {
         case .low:
             return 1
         }
+    }
+
+    private nonisolated static func yieldToPlaybackLaneIfNeeded(
+        _ governorState: WhisperRecognitionResourceGovernorState
+    ) async throws {
+        guard governorState.playbackActive else { return }
+        let delay: UInt64
+        switch governorState.memoryPressureStage {
+        case "critical":
+            delay = 250_000_000
+        case "warning":
+            delay = 180_000_000
+        default:
+            delay = 120_000_000
+        }
+        try await Task.sleep(nanoseconds: delay)
     }
 
     private nonisolated func removeTemporaryRecognitionAudio(

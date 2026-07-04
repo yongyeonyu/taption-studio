@@ -10,6 +10,7 @@ nonisolated enum SubtitleEditorScrollFollowSource: Equatable, Sendable {
     case none
     case globalCanvas
     case timelineTrackpad
+    case playback
     case historyEdit
     case editorSelection
     case keyboardNavigation
@@ -19,6 +20,7 @@ nonisolated struct SubtitleEditorVisibleTargetRequest: Equatable, Sendable {
     nonisolated enum Reason: Equatable, Sendable {
         case editingTimeline
         case editingSubtitleEditor
+        case playback
         case selected
     }
 
@@ -32,7 +34,8 @@ nonisolated enum SubtitleEditorScrollFollowPolicy {
     nonisolated static func visibleTarget(
         editingTimelineSubtitleID: UUID?,
         editingSubtitleEditorID: UUID?,
-        selectedSubtitleID: UUID?
+        selectedSubtitleID: UUID?,
+        playbackSubtitleID: UUID? = nil
     ) -> SubtitleEditorVisibleTargetRequest? {
         if let editingTimelineSubtitleID {
             return SubtitleEditorVisibleTargetRequest(
@@ -45,6 +48,13 @@ nonisolated enum SubtitleEditorScrollFollowPolicy {
             return SubtitleEditorVisibleTargetRequest(
                 id: editingSubtitleEditorID,
                 reason: .editingSubtitleEditor
+            )
+        }
+
+        if let playbackSubtitleID {
+            return SubtitleEditorVisibleTargetRequest(
+                id: playbackSubtitleID,
+                reason: .playback
             )
         }
 
@@ -79,7 +89,7 @@ nonisolated enum SubtitleEditorScrollFollowPolicy {
         switch source {
         case .timelineTrackpad, .keyboardNavigation:
             .keepVisible(padding: trackpadKeepVisiblePadding)
-        case .none, .globalCanvas, .historyEdit, .editorSelection:
+        case .none, .globalCanvas, .playback, .historyEdit, .editorSelection:
             .center
         }
     }
@@ -88,7 +98,7 @@ nonisolated enum SubtitleEditorScrollFollowPolicy {
         source: SubtitleEditorScrollFollowSource
     ) -> Bool {
         switch source {
-        case .globalCanvas, .timelineTrackpad, .keyboardNavigation:
+        case .globalCanvas, .timelineTrackpad, .playback, .keyboardNavigation:
             false
         case .none, .historyEdit, .editorSelection:
             true
@@ -110,7 +120,7 @@ nonisolated enum SubtitleEditorScrollFollowPolicy {
         switch source {
         case .globalCanvas, .timelineTrackpad:
             return true
-        case .none, .historyEdit, .editorSelection, .keyboardNavigation:
+        case .none, .playback, .historyEdit, .editorSelection, .keyboardNavigation:
             return false
         }
     }

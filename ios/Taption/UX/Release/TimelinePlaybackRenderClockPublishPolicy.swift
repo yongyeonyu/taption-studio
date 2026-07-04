@@ -3,6 +3,7 @@ import Foundation
 
 nonisolated enum TimelinePlaybackRenderClockPublishPolicy {
     static let minimumTimeDelta: TimeInterval = 0.000_1
+    static let maximumPixelCoalescedTimeDelta: TimeInterval = 1.0 / 30.0
 
     static func sourceFramePublishDelta(fps: Double) -> TimeInterval {
         let normalizedFPS = FrameClockSync.normalizeFPS(fps)
@@ -41,7 +42,10 @@ nonisolated enum TimelinePlaybackRenderClockPublishPolicy {
         let secondsPerPoint = duration / TimeInterval(contentWidth)
         let delta = TimeInterval(halfPhysicalPixelInPoints) * secondsPerPoint
         guard delta.isFinite, delta > 0 else { return minimumTimeDelta }
-        return max(sourceFramePublishDelta(fps: normalizedFPS), delta)
+        return max(
+            sourceFramePublishDelta(fps: normalizedFPS),
+            min(delta, maximumPixelCoalescedTimeDelta)
+        )
     }
 
     static func shouldSkipPlaybackAnchorSync(

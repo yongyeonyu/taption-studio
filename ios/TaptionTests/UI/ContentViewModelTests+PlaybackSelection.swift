@@ -517,7 +517,8 @@ extension ContentViewModelTests {
             #expect(model.activeSubtitleID == second.id)
             #expect(model.selectedSubtitleID == nil)
             #expect(model.pendingPlaybackSelectionSyncID == second.id)
-            #expect(publishedPositions.isEmpty)
+            #expect(publishedPositions.last?.currentFrame == 75)
+            #expect(model.playbackPositionPublishCount == 1)
         }
     }
 

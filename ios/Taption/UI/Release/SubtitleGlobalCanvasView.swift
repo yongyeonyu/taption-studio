@@ -1,14 +1,17 @@
+import Combine
 import SwiftUI
 
 struct SubtitleGlobalCanvasView: View {
     let subtitles: [SubtitleSegment]
     let overlappingSubtitleIDs: Set<UUID>
     let videoState: VideoPresentationState
+    let playTimePublisher: PassthroughSubject<(currentTime: TimeInterval, currentFrame: Int), Never>
     let totalFrames: Int
     let navigationFocusFrame: Int?
     let zoomState: TimelineZoomState
     @Binding var viewportState: TimelineViewportState
     let followsPlaybackCentered: Bool
+    let isPlaying: Bool
     var nleTimelineClips: [AISSProjectMappedClip] = []
     var selectedNLEClipID: String?
     var showsPlayheadIndicator = true
@@ -17,13 +20,15 @@ struct SubtitleGlobalCanvasView: View {
     let onScrubFrame: (Int, Bool) -> Void
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @State private var isScrubGestureActive = false
+    @State private var livePlaybackFrame: Int?
 
     var body: some View {
         GeometryReader { proxy in
             let size = CGSize(width: max(1, proxy.size.width), height: max(1, proxy.size.height))
+            let resolvedCurrentFrame = currentFrameForRendering(totalFrames: totalFrames)
             let previewFrame = SubtitleGlobalCanvasSnapshot.previewFrame(
                 navigationFocusFrame: navigationFocusFrame,
-                currentFrame: videoState.currentFrame,
+                currentFrame: resolvedCurrentFrame,
                 totalFrames: totalFrames,
                 followsPlaybackCentered: followsPlaybackCentered
             )
@@ -68,9 +73,39 @@ struct SubtitleGlobalCanvasView: View {
             }
         }
         .frame(minHeight: 28)
+        .onReceive(playTimePublisher) { timeInfo in
+            guard isPlaying else { return }
+            let frame = FrameClockSync.clampedFrame(timeInfo.currentFrame, totalFrames: max(totalFrames, 1))
+            guard livePlaybackFrame != frame else { return }
+            livePlaybackFrame = frame
+        }
+        .onChange(of: isPlaying) { _, playing in
+            if !playing {
+                livePlaybackFrame = nil
+            }
+        }
+        .onChange(of: videoState.currentFrame) { _, newFrame in
+            if !isPlaying {
+                livePlaybackFrame = nil
+            } else if livePlaybackFrame == nil {
+                livePlaybackFrame = FrameClockSync.clampedFrame(newFrame, totalFrames: max(totalFrames, 1))
+            }
+        }
+        .onChange(of: videoState.sourceName) { _, _ in
+            livePlaybackFrame = nil
+        }
+        .onChange(of: totalFrames) { _, _ in
+            livePlaybackFrame = nil
+        }
         .onDisappear {
             isScrubGestureActive = false
+            livePlaybackFrame = nil
         }
+    }
+
+    private func currentFrameForRendering(totalFrames: Int) -> Int {
+        let frame = isPlaying ? livePlaybackFrame ?? videoState.currentFrame : videoState.currentFrame
+        return FrameClockSync.clampedFrame(frame, totalFrames: max(totalFrames, 1))
     }
 
     private func scrubGesture(snapshot: SubtitleGlobalCanvasSnapshot, width: CGFloat) -> AnyGesture<DragGesture.Value> {
@@ -142,6 +177,16 @@ struct SubtitleGlobalCanvasView: View {
         context.fill(Path(silenceRect), with: .color(silenceBgColor))
         context.fill(Path(subtitleRect), with: .color(subtitleBgColor))
 
+        drawClipOverlays(
+            snapshot.clipOverlays,
+            in: CGRect(
+                x: rect.minX,
+                y: laneTop,
+                width: rect.width,
+                height: max(1, rect.maxY - laneTop)
+            ),
+            context: context
+        )
         drawDivider(y: laneTop - 1, in: rect, strokeColor: strokeColor, context: context)
         drawDivider(y: subtitleRect.minY - 1, in: rect, strokeColor: strokeColor, context: context)
         drawSegments(
@@ -158,16 +203,6 @@ struct SubtitleGlobalCanvasView: View {
             stroke: Color.blue.opacity(isWhiteMode ? 0.72 : 0.76),
             context: context
         )
-        drawClipOverlays(
-            snapshot.clipOverlays,
-            in: CGRect(
-                x: rect.minX,
-                y: laneTop,
-                width: rect.width,
-                height: max(1, rect.maxY - laneTop)
-            ),
-            context: context
-        )
         drawViewport(snapshot: snapshot, in: rect, context: context)
         context.stroke(Path(rect), with: .color(outerStrokeColor), lineWidth: 1)
     }
@@ -179,6 +214,7 @@ struct SubtitleGlobalCanvasView: View {
     ) {
         guard clipOverlays.count > 1, rect.width > 0, rect.height > 0 else { return }
         for clipOverlay in clipOverlays {
+            guard clipOverlay.isSelected else { continue }
             let startX = rect.minX + rect.width * CGFloat(clipOverlay.startFraction)
             let endX = rect.minX + rect.width * CGFloat(clipOverlay.endFraction)
             let width = max(1, endX - startX)
@@ -188,9 +224,7 @@ struct SubtitleGlobalCanvasView: View {
                 width: min(width, max(1, rect.maxX - startX)),
                 height: rect.height
             )
-            let fill = clipOverlay.isSelected
-                ? Color.blue.opacity(0.50)
-                : Color.gray.opacity(0.50)
+            let fill = Color.white.opacity(0.24)
             context.fill(Path(overlayRect), with: .color(fill))
         }
     }

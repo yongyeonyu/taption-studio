@@ -48,6 +48,29 @@ struct SubtitleEditorScrollFollowPolicyTests {
         #expect(selectionTarget != timelineEditingTarget)
     }
 
+    @Test func playbackTargetProducesNewRequestForSameSelectedSubtitleID() {
+        let sharedID = UUID()
+
+        let selectionTarget = SubtitleEditorScrollFollowPolicy.visibleTarget(
+            editingTimelineSubtitleID: nil,
+            editingSubtitleEditorID: nil,
+            selectedSubtitleID: sharedID
+        )
+
+        let playbackTarget = SubtitleEditorScrollFollowPolicy.visibleTarget(
+            editingTimelineSubtitleID: nil,
+            editingSubtitleEditorID: nil,
+            selectedSubtitleID: sharedID,
+            playbackSubtitleID: sharedID
+        )
+
+        #expect(selectionTarget?.id == sharedID)
+        #expect(selectionTarget?.reason == .selected)
+        #expect(playbackTarget?.id == sharedID)
+        #expect(playbackTarget?.reason == .playback)
+        #expect(selectionTarget != playbackTarget)
+    }
+
     @Test func visibleTargetFallsBackToSelectionOnlyWhenNotEditing() {
         let selectedID = UUID()
 
@@ -123,6 +146,11 @@ struct SubtitleEditorScrollFollowPolicyTests {
         #expect(
             !SubtitleEditorScrollFollowPolicy.shouldAnimateSelectionFollow(
                 source: .keyboardNavigation
+            )
+        )
+        #expect(
+            !SubtitleEditorScrollFollowPolicy.shouldAnimateSelectionFollow(
+                source: .playback
             )
         )
         #expect(

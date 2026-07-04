@@ -198,6 +198,7 @@ private struct SubtitleFrameTrackLocalizedPlaybackVisualLayer: View {
     private let primitiveByID: [UUID: SubtitleFrameTrackLocalizedPlaybackVisualPrimitive]
     let sourceName: String
     let initialActiveSubtitleID: UUID?
+    let selectedSubtitleID: UUID?
     let isEnabled: Bool
     let overlappingSubtitleIDs: Set<UUID>
     let boundaryDragAdjustedSegmentIDs: Set<UUID>
@@ -210,6 +211,7 @@ private struct SubtitleFrameTrackLocalizedPlaybackVisualLayer: View {
         primitives: [SubtitleFrameTrackLocalizedPlaybackVisualPrimitive],
         sourceName: String,
         initialActiveSubtitleID: UUID?,
+        selectedSubtitleID: UUID?,
         isEnabled: Bool,
         overlappingSubtitleIDs: Set<UUID>,
         boundaryDragAdjustedSegmentIDs: Set<UUID>,
@@ -223,6 +225,7 @@ private struct SubtitleFrameTrackLocalizedPlaybackVisualLayer: View {
         )
         self.sourceName = sourceName
         self.initialActiveSubtitleID = initialActiveSubtitleID
+        self.selectedSubtitleID = selectedSubtitleID
         self.isEnabled = isEnabled
         self.overlappingSubtitleIDs = overlappingSubtitleIDs
         self.boundaryDragAdjustedSegmentIDs = boundaryDragAdjustedSegmentIDs
@@ -233,19 +236,19 @@ private struct SubtitleFrameTrackLocalizedPlaybackVisualLayer: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            ForEach(activePrimitives) { primitive in
+            ForEach(highlightPrimitives) { primitive in
                 ZStack {
                     SegmentTimelineDynamicFillOverlayView(
                         segment: primitive.segment,
                         activeSubtitleID: activeSubtitleID,
-                        selectedSubtitleID: nil,
+                        selectedSubtitleID: selectedSubtitleID,
                         editingSubtitleID: nil,
                         mergePreviewCandidateSegmentIDs: mergePreviewCandidateSegmentIDs
                     )
                     SegmentTimelineChromeOverlayView(
                         segment: primitive.segment,
                         activeSubtitleID: activeSubtitleID,
-                        selectedSubtitleID: nil,
+                        selectedSubtitleID: selectedSubtitleID,
                         editingSubtitleID: nil,
                         overlappingSubtitleIDs: overlappingSubtitleIDs,
                         boundaryDragAdjustedSegmentIDs: boundaryDragAdjustedSegmentIDs,
@@ -264,25 +267,30 @@ private struct SubtitleFrameTrackLocalizedPlaybackVisualLayer: View {
             activeSubtitleID = transaction.activeSubtitleID
         }
         .onChange(of: initialActiveSubtitleID) { _, newValue in
-            if !isEnabled {
+            if !isEnabled || activeSubtitleID == nil {
                 activeSubtitleID = newValue
             }
         }
         .onChange(of: sourceName) { _, _ in
             activeSubtitleID = initialActiveSubtitleID
         }
-        .onChange(of: isEnabled) { _, enabled in
-            if !enabled {
-                activeSubtitleID = initialActiveSubtitleID
-            }
+        .onChange(of: isEnabled) { _, _ in
+            activeSubtitleID = initialActiveSubtitleID
         }
     }
 
-    private var activePrimitives: [SubtitleFrameTrackLocalizedPlaybackVisualPrimitive] {
-        guard isEnabled, let activeSubtitleID, let primitive = primitiveByID[activeSubtitleID] else {
+    private var highlightPrimitives: [SubtitleFrameTrackLocalizedPlaybackVisualPrimitive] {
+        guard isEnabled else {
             return []
         }
-        return [primitive]
+        var ids: [UUID] = []
+        if let activeSubtitleID {
+            ids.append(activeSubtitleID)
+        }
+        if let selectedSubtitleID, selectedSubtitleID != activeSubtitleID {
+            ids.append(selectedSubtitleID)
+        }
+        return ids.compactMap { primitiveByID[$0] }
     }
 }
 
@@ -1125,6 +1133,7 @@ struct SubtitleFrameTrackView: View {
                     primitives: viewportLocalizedPlaybackVisualPrimitives,
                     sourceName: context.videoState.sourceName,
                     initialActiveSubtitleID: context.activeSubtitleID,
+                    selectedSubtitleID: context.selectedSubtitleID,
                     isEnabled: usesLocalizedPlaybackVisualTransaction,
                     overlappingSubtitleIDs: renderedOverlapSegmentIDs,
                     boundaryDragAdjustedSegmentIDs: renderedBoundaryDragAdjustedSegmentIDsForDisplay,
@@ -1363,6 +1372,11 @@ struct SubtitleFrameTrackView: View {
                         isEditing: preservesKeyboardOnTouch,
                         allowsEditingBoundaryControls: preservesKeyboardOnTouch
                     )
+                    let isSelectedBlock = block.segment.id == renderedSelectedSubtitleID
+                    let showsBoundaryArrowsForBlock = showsSegmentBoundaryArrows || (
+                        isSelectedBlock &&
+                            block.segment.source == ContentViewModel.whisperProgressiveRecognitionSourceLabel
+                    )
                     let isStartPlayheadSnap = AttachedBoundaryPlayheadSnapPolicy.shouldUsePlayheadSnap(
                         feedback: renderedSnapFeedback,
                         segmentID: block.segment.id,
@@ -1496,7 +1510,7 @@ struct SubtitleFrameTrackView: View {
                     }
 
                     if SubtitleSegmentEditingPresentationPolicy.showsBoundaryArrows(
-                        arrowsVisible: showsSegmentBoundaryArrows,
+                        arrowsVisible: showsBoundaryArrowsForBlock,
                         isEditing: preservesKeyboardOnTouch,
                         isGap: block.segment.isGap,
                         allowsEditingBoundaryControls: preservesKeyboardOnTouch
@@ -1608,7 +1622,7 @@ struct SubtitleFrameTrackView: View {
                         }
                     }
                     if SubtitleSegmentEditingPresentationPolicy.showsBoundaryArrows(
-                        arrowsVisible: showsSegmentBoundaryArrows,
+                        arrowsVisible: showsBoundaryArrowsForBlock,
                         isEditing: preservesKeyboardOnTouch,
                         isGap: block.segment.isGap,
                         allowsEditingBoundaryControls: preservesKeyboardOnTouch

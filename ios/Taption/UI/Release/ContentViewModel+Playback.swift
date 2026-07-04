@@ -449,9 +449,9 @@ extension ContentViewModel {
                 currentTime: currentTime,
                 preservingScrubPreviewFrame: activeTimelineScrubPreviewFrame
             )
-            _ = syncPlaybackActiveSubtitleIfNeeded(currentFrame: deferredState.currentFrame)
+            let activeSubtitleChanged = syncPlaybackActiveSubtitleIfNeeded(currentFrame: deferredState.currentFrame)
             silentVideoState = deferredState
-            playbackPositionPublishCoalescedCount += 1
+            publishPlaybackPositionIfNeeded(deferredState, activeSubtitleChanged: activeSubtitleChanged)
             playbackLastSyncWasBoundaryTransaction = false
             return
         }
@@ -769,8 +769,13 @@ extension ContentViewModel {
         isBoundaryTransaction: Bool,
         localizesBoundaryVisualTransaction: Bool
     ) -> Bool {
+        let shouldNotifyPlaybackPresentation = !hasPlaybackVisualActiveSubtitleState
+            || playbackVisualActiveSubtitleID != nextID
         hasPlaybackVisualActiveSubtitleState = true
         if localizesBoundaryVisualTransaction {
+            if shouldNotifyPlaybackPresentation {
+                objectWillChange.send()
+            }
             playbackVisualActiveSubtitleID = nextID
             let activeSegment = playbackLocalizedActiveSubtitleSegment(
                 nextID: nextID,

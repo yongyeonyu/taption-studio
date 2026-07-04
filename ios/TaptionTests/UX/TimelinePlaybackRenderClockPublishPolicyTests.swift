@@ -29,6 +29,18 @@ struct TimelinePlaybackRenderClockPublishPolicyTests {
         #expect(delta > TimelinePlaybackRenderClockPublishPolicy.minimumTimeDelta)
     }
 
+    @Test @MainActor func longFitScaleCapsPixelCoalescingToThirtyHertz() {
+        let delta = TimelinePlaybackRenderClockPublishPolicy.minimumTimeDeltaForPixelChange(
+            viewportWidth: 1_200,
+            zoomState: TimelineZoomState(scale: 1),
+            totalFrames: 9_000,
+            fps: 30,
+            displayScale: 2
+        )
+
+        #expect(abs(delta - TimelinePlaybackRenderClockPublishPolicy.maximumPixelCoalescedTimeDelta) < 0.000_1)
+    }
+
     @Test @MainActor func invalidInputsFallBackToMinimumPublishDelta() {
         let delta = TimelinePlaybackRenderClockPublishPolicy.minimumTimeDeltaForPixelChange(
             viewportWidth: .nan,

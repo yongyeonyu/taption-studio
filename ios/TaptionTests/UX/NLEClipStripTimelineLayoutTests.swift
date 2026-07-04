@@ -69,15 +69,59 @@ struct NLEClipStripTimelineLayoutTests {
     @Test func globalCanvasShowsNLEClipSelectionDimming() throws {
         let canvasSource = try sourceText("Taption/UI/Release/SubtitleGlobalCanvasView.swift")
         let panelSource = try sourceText("Taption/UI/Release/VideoTimelinePanels.swift")
+        let drawSource = try sourceSlice(
+            in: canvasSource,
+            from: "private func draw(snapshot:",
+            to: "private func drawClipOverlays("
+        )
+        let clipOverlaySource = try sourceSlice(
+            in: canvasSource,
+            from: "private func drawClipOverlays(",
+            to: "private func drawSegments("
+        )
 
         #expect(canvasSource.contains("drawClipOverlays("))
-        #expect(canvasSource.contains("Color.blue.opacity(0.50)"))
-        #expect(canvasSource.contains("Color.gray.opacity(0.50)"))
+        #expect(canvasSource.contains("guard clipOverlay.isSelected else { continue }"))
+        #expect(canvasSource.contains("Color.white.opacity(0.24)"))
+        #expect(!clipOverlaySource.contains("Color.gray.opacity"))
+        let clipOverlay = try #require(drawSource.range(of: "drawClipOverlays("))
+        let silenceSegments = try #require(drawSource.range(of: "drawSegments(\n            snapshot.silenceSegments"))
+        #expect(clipOverlay.lowerBound < silenceSegments.lowerBound)
         #expect(panelSource.contains("nleTimelineClips: context.nleTimelineClips"))
         #expect(panelSource.contains("selectedNLEClipID: context.selectedNLEClipID"))
     }
 
-    @Test func unifiedClipOverlayUsesDimLabelsGrayBoxesAndSelectedWaveformTint() throws {
+    @Test func globalCanvasPlayheadUsesPlaybackPublisherDuringPlayback() throws {
+        let canvasSource = try sourceText("Taption/UI/Release/SubtitleGlobalCanvasView.swift")
+        let panelSource = try sourceText("Taption/UI/Release/VideoTimelinePanels.swift")
+
+        #expect(canvasSource.contains("let playTimePublisher: PassthroughSubject<(currentTime: TimeInterval, currentFrame: Int), Never>"))
+        #expect(canvasSource.contains("@State private var livePlaybackFrame: Int?"))
+        #expect(canvasSource.contains("let resolvedCurrentFrame = currentFrameForRendering(totalFrames: totalFrames)"))
+        #expect(canvasSource.contains("currentFrame: resolvedCurrentFrame"))
+        #expect(canvasSource.contains(".onReceive(playTimePublisher)"))
+        #expect(canvasSource.contains("guard isPlaying else { return }"))
+        #expect(canvasSource.contains("livePlaybackFrame = nil"))
+        #expect(panelSource.contains("playTimePublisher: context.playTimePublisher"))
+        #expect(panelSource.contains("isPlaying: context.isPlaying"))
+    }
+
+    @Test func subtitleEditorFollowsActiveSubtitleDuringPlaybackWithoutPublishingSelection() throws {
+        let source = try sourceText("Taption/UI/Release/EditorCanvasView+Widgets.swift")
+        let subtitleEditorSource = try sourceSlice(
+            in: source,
+            from: "case .subtitleEditor:",
+            to: "case .videoPlayer:"
+        )
+
+        #expect(subtitleEditorSource.contains("let subtitleEditorPlaybackTargetID = isPlaying ? (activeSubtitleID ?? selectedSubtitleID) : nil"))
+        #expect(subtitleEditorSource.contains("selectedSubtitleID: subtitleEditorEffectiveSelectedID"))
+        #expect(subtitleEditorSource.contains("playbackSubtitleID: subtitleEditorPlaybackTargetID"))
+        #expect(subtitleEditorSource.contains("? .playback"))
+        #expect(subtitleEditorSource.contains("scrollFollowSource: subtitleEditorEffectiveScrollFollowSource"))
+    }
+
+    @Test func unifiedClipOverlayUsesWhiteLabelsGrayBoxesAndSelectedWaveformTint() throws {
         let waveformSource = try sourceText("Taption/UI/Release/WaveformPanelView.swift")
         let waveformRenderSource = try sourceText("Taption/UI/Release/DetailedWaveformView.swift")
         let timelineSource = try sourceText("Taption/UI/Release/VideoTimelinePanels.swift")
@@ -90,6 +134,8 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(waveformSource.contains("Color.gray.opacity(block.isSelected ? 0.10 : 0.055)"))
         #expect(waveformSource.contains("widgetHeight: size.height"))
         #expect(waveformSource.contains("height: max(1, widgetHeight - 2)"))
+        #expect(waveformSource.contains("selectedClipRange: sliceEditTarget == .clip ? selectedClipWaveformRange() : nil"))
+        #expect(waveformSource.contains("playheadClipRange: sliceEditTarget == .clip ? playheadClipWaveformRange() : nil"))
         #expect(waveformRenderSource.contains("selectedClipRange?.contains(columnTime) == true"))
         #expect(waveformRenderSource.contains("playheadClipRange?.contains(columnTime) == true"))
         #expect(waveformSource.contains("playheadClipWaveformRange()"))
@@ -100,7 +146,8 @@ struct NLEClipStripTimelineLayoutTests {
         let playheadPriority = try #require(waveformRenderSource.range(of: "if isPlayheadClip"))
         #expect(selectedPriority.lowerBound < playheadPriority.lowerBound)
         #expect(stripSource.contains("Text(block.displayName)"))
-        #expect(stripSource.contains("editorInterfaceSettings.palette.mutedText.opacity"))
+        #expect(stripSource.contains(".foregroundStyle(Color.white)"))
+        #expect(!stripSource.contains("editorInterfaceSettings.palette.mutedText.opacity"))
         #expect(!stripSource.contains("Image(systemName: \"film\")"))
         #expect(!stripSource.contains("NLEClipStripVisualStyle.selectedForeground"))
         #expect(!stripSource.contains("NLEClipStripVisualStyle.selectedFill.opacity(0.96)"))

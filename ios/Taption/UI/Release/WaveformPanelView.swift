@@ -197,8 +197,8 @@ struct WaveformPanelView: View {
                     speechRanges: speechRanges,
                     visibleRange: layout.visibleTimeRange(duration: timelineDuration),
                     waveformDuration: cache.descriptor.duration,
-                    selectedClipRange: selectedClipWaveformRange(),
-                    playheadClipRange: playheadClipWaveformRange()
+                    selectedClipRange: sliceEditTarget == .clip ? selectedClipWaveformRange() : nil,
+                    playheadClipRange: sliceEditTarget == .clip ? playheadClipWaveformRange() : nil
                 )
                 .frame(width: layout.viewportWidth, height: waveformHeight)
                 .offset(x: -layout.contentOffsetX)

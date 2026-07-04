@@ -47,6 +47,43 @@ extension ContentViewModelTests {
         #expect(model.activeSubtitleText == model.subtitles[0].text)
     }
 
+    @Test func selectingSubtitleClearsSelectedNLEClipFocus() {
+        var events: [(String, [String: AutomationLogValue])] = []
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            events.append((event, fields))
+        })
+        let segment = SubtitleSegment(index: 1, start: 0, end: 1, text: "Subtitle")
+        model.subtitles = [segment]
+        model.selectedNLEClipID = "clip_0_first"
+
+        model.selectSubtitle(segment.id)
+
+        #expect(model.selectedSubtitleID == segment.id)
+        #expect(model.selectedNLEClipID == nil)
+        let clearEvent = events.last { $0.0 == "nle_clip_selection_cleared_for_subtitle_selection" }
+        #expect(clearEvent?.1["cleared_clip_id"] == .string("clip_0_first"))
+        #expect(clearEvent?.1["source"] == .string("select_subtitle"))
+
+        model.selectedNLEClipID = "clip_1_second"
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 2,
+            currentFrame: 0,
+            totalFrames: 60,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "select-sync.mp4"
+        )
+
+        model.selectSubtitleAndSyncPlayback(segment.id)
+
+        #expect(model.selectedSubtitleID == segment.id)
+        #expect(model.selectedNLEClipID == nil)
+        let syncClearEvent = events.last { $0.0 == "nle_clip_selection_cleared_for_subtitle_selection" }
+        #expect(syncClearEvent?.1["cleared_clip_id"] == .string("clip_1_second"))
+        #expect(syncClearEvent?.1["source"] == .string("select_subtitle_sync_playback"))
+    }
+
     @Test func selectingSubtitleWithPlayheadSyncMovesToSegmentStartAndKeepsSelection() {
         let model = ContentViewModel(previewMode: false)
         let first = SubtitleSegment(index: 1, start: 1.0, end: 2.0, text: "First")

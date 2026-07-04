@@ -251,6 +251,7 @@ extension ContentViewModel {
 
     func selectSubtitle(_ segmentID: UUID) {
         guard subtitle(for: segmentID) != nil else { return }
+        clearSelectedNLEClipForSubtitleSelectionIfNeeded(segmentID: segmentID, source: "select_subtitle")
         selectedSubtitleID = segmentID
         if voiceScriptState.isActive {
             voiceScriptState.selectedSegmentID = segmentID
@@ -266,6 +267,7 @@ extension ContentViewModel {
 
     func selectSubtitleAndSyncPlayback(_ segmentID: UUID, preferredFrame: Int? = nil) {
         guard let segment = subtitle(for: segmentID) else { return }
+        clearSelectedNLEClipForSubtitleSelectionIfNeeded(segmentID: segmentID, source: "select_subtitle_sync_playback")
         let fps = videoState.normalizedFPS
         let segmentRange = FrameClockSync.segmentFrameRange(for: segment, fps: fps)
         let upperPlayableFrame = max(segmentRange.lowerBound, segmentRange.upperBound - 1)
@@ -292,6 +294,20 @@ extension ContentViewModel {
                 "segment_id": .string(segmentID.uuidString),
                 "index": .int(segment.index),
                 "target_frame": .int(targetFrame),
+                "status": .string("ok")
+            ]
+        )
+    }
+
+    private func clearSelectedNLEClipForSubtitleSelectionIfNeeded(segmentID: UUID, source: String) {
+        guard let clearedClipID = selectedNLEClipID else { return }
+        selectedNLEClipID = nil
+        logAutomation(
+            "nle_clip_selection_cleared_for_subtitle_selection",
+            fields: [
+                "cleared_clip_id": .string(clearedClipID),
+                "target_segment_id": .string(segmentID.uuidString),
+                "source": .string(source),
                 "status": .string("ok")
             ]
         )

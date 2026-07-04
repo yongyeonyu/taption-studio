@@ -333,14 +333,20 @@ extension EditorCanvasView {
             let suppressSubtitleEditorRowTextFocus = editingTimelineSubtitleID != nil
                 || isTimelineSubtitleTextFocused
                 || textInputNavigationController.shouldRouteSpecialNavigationToTextEditing
+            let subtitleEditorPlaybackTargetID = isPlaying ? (activeSubtitleID ?? selectedSubtitleID) : nil
+            let subtitleEditorEffectiveSelectedID = subtitleEditorPlaybackTargetID ?? selectedSubtitleID
+            let subtitleEditorEffectiveScrollFollowSource: SubtitleEditorScrollFollowSource = isPlaying
+                ? .playback
+                : subtitleEditorScrollFollowSource
             SubtitleEditorPanelView(
                 subtitles: editorPanelSubtitles,
                 activeSubtitleID: activeSubtitleID,
-                selectedSubtitleID: selectedSubtitleID,
+                selectedSubtitleID: subtitleEditorEffectiveSelectedID,
                 visibleTarget: SubtitleEditorScrollFollowPolicy.visibleTarget(
                     editingTimelineSubtitleID: editingTimelineSubtitleID,
                     editingSubtitleEditorID: editingSubtitleEditorID,
-                    selectedSubtitleID: selectedSubtitleID
+                    selectedSubtitleID: selectedSubtitleID,
+                    playbackSubtitleID: subtitleEditorPlaybackTargetID
                 ),
                 navigationFocusFrame: timelineNavigationFocusFrame,
                 overlappingSubtitleIDs: overlappingSubtitleIDs,
@@ -370,7 +376,7 @@ extension EditorCanvasView {
                     : (editingSubtitleEditorID != nil ? subtitleEditTextFocusTargetID : nil),
                 suppressRowTextFocus: suppressSubtitleEditorRowTextFocus,
                 allowsActiveAutoScroll: subtitleListAllowsActiveAutoScroll,
-                scrollFollowSource: subtitleEditorScrollFollowSource,
+                scrollFollowSource: subtitleEditorEffectiveScrollFollowSource,
                 keyboardNavigationController: textInputNavigationController,
                 editorLayoutForScrollbarResize: padLandscapeLayout,
                 onEditorLayoutResizePreferenceChanged: { preference in

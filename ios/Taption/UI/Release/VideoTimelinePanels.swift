@@ -211,11 +211,13 @@ struct SubtitleSegmentsPanelView: View {
             subtitles: context.subtitles,
             overlappingSubtitleIDs: context.overlappingSubtitleIDs,
             videoState: context.videoState,
+            playTimePublisher: context.playTimePublisher,
             totalFrames: context.timelineTotalFrames,
             navigationFocusFrame: context.navigationFocusFrame,
             zoomState: context.zoomState.wrappedValue,
             viewportState: context.viewportState,
             followsPlaybackCentered: context.followsPlaybackCentered,
+            isPlaying: context.isPlaying,
             nleTimelineClips: context.nleTimelineClips,
             selectedNLEClipID: context.selectedNLEClipID,
             showsPlayheadIndicator: !context.keepsTouchWidgetVisibleDuringEditing,
@@ -1182,7 +1184,7 @@ struct NLEClipStripView: View {
             } label: {
                 Text(block.displayName)
                     .font(.system(size: 9, weight: .semibold, design: .rounded))
-                    .foregroundStyle(editorInterfaceSettings.palette.mutedText.opacity(block.isSelected ? 0.86 : 0.62))
+                    .foregroundStyle(Color.white)
                     .lineLimit(1)
                     .minimumScaleFactor(0.65)
                     .padding(.horizontal, 5)

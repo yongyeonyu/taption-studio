@@ -165,7 +165,7 @@ struct SubtitleGlobalCanvasSnapshotTests {
         #expect(snapshot.subtitleSegments.allSatisfy { $0.lane == .subtitle })
     }
 
-    @Test func multiclipSnapshotBuildsGlobalCanvasClipSelectionOverlays() {
+    @Test func multiclipSnapshotActivatesPlayheadClipOverlay() {
         let clips = [
             makeClip(id: "clip_0_first", order: 0, startFrame: 0, endFrame: 90),
             makeClip(id: "clip_1_second", order: 1, startFrame: 90, endFrame: 150)
@@ -173,12 +173,12 @@ struct SubtitleGlobalCanvasSnapshotTests {
 
         let snapshot = SubtitleGlobalCanvasSnapshot.make(
             subtitles: [],
-            currentFrame: 0,
+            currentFrame: 120,
             totalFrames: 150,
             fps: 30,
             overlappingSubtitleIDs: [],
             nleTimelineClips: clips,
-            selectedNLEClipID: "clip_1_second",
+            selectedNLEClipID: "clip_0_first",
             zoomState: TimelineZoomState(),
             viewportState: TimelineViewportState(),
             viewportWidth: 900,

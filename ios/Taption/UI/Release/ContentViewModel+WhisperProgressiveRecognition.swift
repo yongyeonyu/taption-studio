@@ -25,6 +25,13 @@ nonisolated private struct WhisperProgressiveSnapshotApplyPlan: Sendable {
     let longDurationRowCount: Int
 }
 
+nonisolated private struct WhisperProgressiveSnapshotSelectionResolution: Sendable {
+    let segmentID: UUID?
+    let source: String
+    let isGap: Bool
+    let reason: String
+}
+
 nonisolated private struct WhisperProgressiveSubtitlePublishPatch: Sendable {
     let subtitles: [SubtitleSegment]
     let reusedCount: Int
@@ -469,6 +476,27 @@ extension ContentViewModel {
             )
             return
         }
+        if shouldCoalesceWhisperProgressiveSnapshotDuringPlayback(packet: packet, now: ProcessInfo.processInfo.systemUptime) {
+            let replacedPending = pendingWhisperProgressiveSnapshot != nil
+            pendingWhisperProgressiveSnapshot = (packet: packet, sourceLabel: sourceLabel)
+            logAutomation(
+                "whisper_progressive_snapshot_coalesced_for_playback",
+                fields: [
+                    "window_sequence": .int(packet.sequence),
+                    "window_start": .double(packet.windowRange.start),
+                    "window_end": .double(packet.windowRange.end),
+                    "is_final": .bool(packet.isFinal),
+                    "progress_fraction": .double(packet.progress.fraction),
+                    "playback_active": .bool(isPlaying || playbackController.isPlaying),
+                    "replaced_pending_snapshot": .bool(replacedPending),
+                    "coalesce_interval_sec": .double(whisperProgressivePlaybackCoalesceInterval(for: packet)),
+                    "snapshot_prepare_elapsed_ms": .double(preparationElapsed * 1_000),
+                    "coalesce_stage": .string("after_background_prepare"),
+                    "status": .string("coalesced")
+                ]
+            )
+            return
+        }
 
         applyWhisperProgressiveSnapshotPlan(
             plan,
@@ -500,12 +528,13 @@ extension ContentViewModel {
         }
         whisperProgressivePlaceholderSegmentIDs = plan.placeholderSegmentIDs
         whisperProgressiveRecognizingSegmentIDs = plan.recognizingSegmentIDs
-        if let selectedBefore,
-           plan.merged.contains(where: { $0.id == selectedBefore }) {
-            selectedSubtitleID = selectedBefore
-        } else {
-            selectedSubtitleID = nil
-        }
+        let selectionResolution = Self.whisperProgressiveSnapshotSelectionResolution(
+            selectedBefore: selectedBefore,
+            playheadFrame: playheadFrameBefore,
+            fps: videoState.normalizedFPS,
+            plan: plan
+        )
+        selectedSubtitleID = selectionResolution.segmentID
         statusMessage = Self.whisperProgressiveStatusMessage(
             progress: packet.progress,
             subtitleCount: plan.merged.count
@@ -537,6 +566,9 @@ extension ContentViewModel {
             "subtitle_count": .int(plan.merged.count),
             "selected_before": .string(selectedBefore?.uuidString ?? ""),
             "selected_after": .string(selectedSubtitleID?.uuidString ?? ""),
+            "selected_after_source": .string(selectionResolution.source),
+            "selected_after_is_gap": .bool(selectionResolution.isGap),
+            "selected_after_reason": .string(selectionResolution.reason),
             "playhead_frame_before": .int(playheadFrameBefore),
             "playhead_frame_after": .int(videoState.currentFrame),
             "snapshot_apply_mode": .string(applyMode),
@@ -568,6 +600,74 @@ extension ContentViewModel {
         }
         logAutomation("whisper_progressive_review_snapshot", fields: fields)
         whisperProgressiveLastAppliedSnapshotUptime = now
+    }
+
+    nonisolated private static func whisperProgressiveSnapshotSelectionResolution(
+        selectedBefore: UUID?,
+        playheadFrame: Int,
+        fps: Double,
+        plan: WhisperProgressiveSnapshotApplyPlan
+    ) -> WhisperProgressiveSnapshotSelectionResolution {
+        if let selectedBefore,
+           let preservedSegment = plan.merged.first(where: { $0.id == selectedBefore && !$0.isGap }) {
+            return WhisperProgressiveSnapshotSelectionResolution(
+                segmentID: preservedSegment.id,
+                source: preservedSegment.source ?? "",
+                isGap: false,
+                reason: "preserved_existing"
+            )
+        }
+
+        let generatedSegments = plan.merged.filter { !$0.isGap }
+        guard let nearestGeneratedSegment = nearestWhisperProgressiveGeneratedSegment(
+            toPlayheadFrame: playheadFrame,
+            fps: fps,
+            in: generatedSegments
+        ) else {
+            return WhisperProgressiveSnapshotSelectionResolution(
+                segmentID: nil,
+                source: "",
+                isGap: false,
+                reason: "none"
+            )
+        }
+
+        return WhisperProgressiveSnapshotSelectionResolution(
+            segmentID: nearestGeneratedSegment.id,
+            source: nearestGeneratedSegment.source ?? "",
+            isGap: false,
+            reason: "nearest_generated_subtitle"
+        )
+    }
+
+    nonisolated private static func nearestWhisperProgressiveGeneratedSegment(
+        toPlayheadFrame playheadFrame: Int,
+        fps: Double,
+        in generatedSegments: [SubtitleSegment]
+    ) -> SubtitleSegment? {
+        guard !generatedSegments.isEmpty else { return nil }
+        let targetTime = fps.isFinite && fps > 0
+            ? TimeInterval(max(0, playheadFrame)) / fps
+            : generatedSegments[generatedSegments.startIndex].start
+
+        return generatedSegments.min { lhs, rhs in
+            let lhsDistance = whisperProgressiveSelectionDistance(segment: lhs, targetTime: targetTime)
+            let rhsDistance = whisperProgressiveSelectionDistance(segment: rhs, targetTime: targetTime)
+            if lhsDistance == rhsDistance {
+                return lhs.start > rhs.start
+            }
+            return lhsDistance < rhsDistance
+        }
+    }
+
+    nonisolated private static func whisperProgressiveSelectionDistance(
+        segment: SubtitleSegment,
+        targetTime: TimeInterval
+    ) -> TimeInterval {
+        if targetTime >= segment.start && targetTime <= segment.end {
+            return 0
+        }
+        return min(abs(segment.start - targetTime), abs(segment.end - targetTime))
     }
 
     nonisolated private static func makeWhisperProgressiveSubtitlePublishPatch(
@@ -681,13 +781,7 @@ extension ContentViewModel {
         packet: WhisperRecognitionProgressiveSnapshotPacket,
         now: TimeInterval
     ) -> Bool {
-        guard !packet.isFinal,
-              isPlaying || playbackController.isPlaying,
-              whisperProgressiveLastAppliedSnapshotUptime != nil else {
-            return false
-        }
-        return now - (whisperProgressiveLastAppliedSnapshotUptime ?? 0)
-            < whisperProgressivePlaybackCoalesceInterval(for: packet)
+        false
     }
 
     private func whisperProgressivePlaybackCoalesceInterval(
@@ -1827,6 +1921,26 @@ extension ContentViewModel {
     }
 
     private func currentWhisperMenuRecognitionSource() -> WhisperMenuRecognitionMediaSource? {
+        if nleTimelineClips.count > 1,
+           let runtimeOverrides = loadedMediaRuntimeOverrides,
+           runtimeOverrides.prefersPlayerAssetWaveformReload,
+           runtimeOverrides.waveformSourceID == "nle_multisource_composition",
+           let asset = player?.currentItem?.asset {
+            let displayName = videoState.sourceName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                ? "\(nleTimelineClips.count) clips"
+                : videoState.sourceName
+            return WhisperMenuRecognitionMediaSource(
+                mediaURL: URL(string: "taption-nle://multisource-composition/current")!,
+                displayName: displayName,
+                recognitionMediaSource: "nle_player_asset",
+                sharedAudioCacheSourceKey: [
+                    "nle_multisource_composition",
+                    runtimeOverrides.waveformCacheKey ?? "current"
+                ].joined(separator: "|"),
+                playerAsset: asset
+            )
+        }
+
         if let selectedVideoURL {
             return WhisperMenuRecognitionMediaSource(
                 mediaURL: selectedVideoURL,
@@ -1837,27 +1951,7 @@ extension ContentViewModel {
             )
         }
 
-        guard nleTimelineClips.count > 1,
-              let runtimeOverrides = loadedMediaRuntimeOverrides,
-              runtimeOverrides.prefersPlayerAssetWaveformReload,
-              runtimeOverrides.waveformSourceID == "nle_multisource_composition",
-              let asset = player?.currentItem?.asset else {
-            return nil
-        }
-
-        let displayName = videoState.sourceName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            ? "\(nleTimelineClips.count) clips"
-            : videoState.sourceName
-        return WhisperMenuRecognitionMediaSource(
-            mediaURL: URL(string: "taption-nle://multisource-composition/current")!,
-            displayName: displayName,
-            recognitionMediaSource: "nle_player_asset",
-            sharedAudioCacheSourceKey: [
-                "nle_multisource_composition",
-                runtimeOverrides.waveformCacheKey ?? "current"
-            ].joined(separator: "|"),
-            playerAsset: asset
-        )
+        return nil
     }
 
     func stopWhisperRecognition() {

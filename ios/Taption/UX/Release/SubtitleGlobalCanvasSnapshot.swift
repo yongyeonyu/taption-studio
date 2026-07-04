@@ -82,9 +82,13 @@ struct SubtitleGlobalCanvasSnapshot: Equatable, Sendable {
             totalFrames: totalFrames,
             overlappingSubtitleIDs: overlappingSubtitleIDs
         )
+        let playheadClipID = NLEMulticlipTimelinePlanner.syncedClipID(
+            at: playheadFrame,
+            in: nleTimelineClips
+        )
         let clipOverlays = clipOverlays(
             from: nleTimelineClips,
-            selectedClipID: selectedNLEClipID,
+            activeClipID: playheadClipID ?? selectedNLEClipID,
             totalFrames: totalFrames
         )
         return SubtitleGlobalCanvasSnapshot(
@@ -237,13 +241,13 @@ struct SubtitleGlobalCanvasSnapshot: Equatable, Sendable {
 
     private static func clipOverlays(
         from clips: [AISSProjectMappedClip],
-        selectedClipID: String?,
+        activeClipID: String?,
         totalFrames: Int
     ) -> [SubtitleGlobalCanvasClipOverlay] {
         let blocks = NLEMulticlipTimelinePlanner.clipStripBlocks(
             for: clips,
             totalFrames: totalFrames,
-            selectedClipID: selectedClipID
+            selectedClipID: activeClipID
         )
         guard blocks.count > 1 else { return [] }
         return blocks.map { block in
