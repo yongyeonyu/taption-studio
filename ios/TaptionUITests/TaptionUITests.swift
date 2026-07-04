@@ -2075,6 +2075,73 @@ final class TaptionUITests: XCTestCase {
     }
 
     @MainActor
+    func testNLEPlaybackPublishLogsBudgetForcedFixture() throws {
+        let app = launchAppWithLocalFixture(
+            extraEnvironment: [
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
+                "AISS_FORCE_NLE_MULTICLIP_FIXTURE": "1"
+            ]
+        )
+
+        XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 8), "Missing screen.editor")
+        _ = waitForDiagnosticsEntry(
+            fileName: "latest.jsonl",
+            event: "nle_multiclip_forced_fixture",
+            timeout: 12
+        ) {
+            ($0["status"] as? String) == "ok"
+                && ($0["clip_count"] as? Int) == 2
+        }
+        _ = waitForDiagnosticsEntry(
+            fileName: "latest.jsonl",
+            event: "nle_multisource_composition_rebuild_completed",
+            timeout: 12
+        ) {
+            ($0["status"] as? String) == "ok"
+                && ($0["is_player_ready"] as? Bool) == true
+        }
+
+        let playPauseButton = app.buttons["button.video.playPause"].firstMatch
+        XCTAssertTrue(playPauseButton.waitForExistence(timeout: 8), "Missing footer play button")
+        let initialPlaybackToggleCount = playbackToggleEntries().count
+        playPauseButton.tap()
+        _ = waitForPlaybackToggle(
+            after: initialPlaybackToggleCount,
+            isPlaying: true,
+            step: "nle-playback-publish-budget-play"
+        )
+
+        _ = waitForDiagnosticsEntry(
+            fileName: "latest.jsonl",
+            event: "swiftui_playback_publish_budget",
+            timeout: 10
+        ) {
+            ($0["status"] as? String) == "ok"
+                && ($0["is_playing"] as? Bool) == true
+                && ($0["is_c109_playback_position_coalescing_active"] as? Bool) == true
+                && ($0["is_c110_localized_boundary_visual_transaction_active"] as? Bool) == true
+                && ($0["is_c111_root_active_subtitle_publish_suppression_active"] as? Bool) == true
+                && ($0["is_c117_boundary_position_publish_reducer_active"] as? Bool) == true
+                && ($0["is_c127_active_subtitle_sync_diagnostic_coalescing_active"] as? Bool) == true
+                && ($0["is_c129_playback_deferral_active"] as? Bool) == true
+                && (($0["swiftui_publish_event_count"] as? Int) ?? -1) == 0
+                && (self.diagnosticsDouble($0["c109_playback_position_publish_interval_ms"]) ?? 0) > 0
+                && (self.diagnosticsDouble($0["c109_playback_position_publish_interval_ms"]) ?? .infinity) <= 75
+                && (self.diagnosticsDouble($0["c128_playback_boundary_snapshot_lookup_ms_max"]) ?? -1) >= 0
+                && (self.diagnosticsDouble($0["c128_playback_boundary_snapshot_lookup_ms_max"]) ?? .infinity) <= 8
+                && (($0["playback_position_publish_count"] as? Int) ?? -1) >= 0
+                && (($0["playback_position_publish_count"] as? Int) ?? Int.max) <= 32
+                && (($0["playback_position_publish_skip_count"] as? Int) ?? -1) >= 0
+                && (($0["c117_playback_position_publish_count"] as? Int) ?? -1) >= 0
+                && (($0["c117_playback_position_publish_count"] as? Int) ?? Int.max) <= 32
+                && (($0["c117_boundary_position_publish_sent_count"] as? Int) ?? -1) >= 0
+                && (($0["c117_boundary_position_publish_sent_count"] as? Int) ?? Int.max) <= 1
+                && (($0["c111_budget_visual_transaction_bus_publish_count"] as? Int) ?? -1) >= 0
+                && (($0["c111_budget_visual_transaction_bus_publish_count"] as? Int) ?? Int.max) <= 1
+        }
+    }
+
+    @MainActor
     func testTouchingTimelineSilenceSegmentEdgeSelectsIt() throws {
         let app = launchAppWithLocalFixture()
 

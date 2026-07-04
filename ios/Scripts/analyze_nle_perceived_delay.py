@@ -93,6 +93,47 @@ REQUIRED_EVENTS: dict[str, RequiredEvent] = {
         ),
         numeric_fields=("speech_region_elapsed_ms", "peak_count", "range_count"),
     ),
+    "playback_publish": RequiredEvent(
+        alias="playback_publish",
+        event="swiftui_playback_publish_budget",
+        required_values=(
+            ("is_playing", True),
+            ("is_c109_playback_position_coalescing_active", True),
+            ("is_c110_localized_boundary_visual_transaction_active", True),
+            ("is_c111_root_active_subtitle_publish_suppression_active", True),
+            ("is_c117_boundary_position_publish_reducer_active", True),
+            ("is_c127_active_subtitle_sync_diagnostic_coalescing_active", True),
+            ("is_c129_playback_deferral_active", True),
+        ),
+        numeric_fields=(
+            "current_frame",
+            "swiftui_publish_event_count",
+            "active_subtitle_projection_reuse_count",
+            "playback_position_publish_count",
+            "playback_position_publish_skip_count",
+            "c109_playback_position_publish_interval_ms",
+            "c109_playback_position_publish_coalesced_count",
+            "c109_boundary_position_publish_coalesced_count",
+            "c117_playback_position_publish_count",
+            "c117_boundary_position_publish_attempt_count",
+            "c117_boundary_position_publish_suppressed_count",
+            "c117_boundary_position_publish_sent_count",
+            "c111_budget_root_active_subtitle_publish_count",
+            "c111_budget_root_active_subtitle_publish_suppressed_count",
+            "c111_budget_visual_transaction_bus_publish_count",
+            "c128_playback_boundary_snapshot_lookup_ms_max",
+        ),
+    ),
+}
+
+PLAYBACK_PUBLISH_MAX_THRESHOLDS: dict[str, float] = {
+    "swiftui_publish_event_count": 0,
+    "playback_position_publish_count": 32,
+    "c117_playback_position_publish_count": 32,
+    "c117_boundary_position_publish_sent_count": 1,
+    "c111_budget_visual_transaction_bus_publish_count": 1,
+    "c109_playback_position_publish_interval_ms": 75,
+    "c128_playback_boundary_snapshot_lookup_ms_max": 8,
 }
 
 
@@ -279,6 +320,20 @@ def analyze(
                         f"value_{fmt_number(max_speech_elapsed)}_max_"
                         f"{fmt_number(float(max_vad_elapsed_ms))}"
                     )
+        if alias == "playback_publish":
+            for field_name, threshold in PLAYBACK_PUBLISH_MAX_THRESHOLDS.items():
+                values = [
+                    value
+                    for record in matches
+                    if (value := numeric_float(record, field_name)) is not None
+                ]
+                if values:
+                    max_value = max(values)
+                    if max_value > threshold:
+                        failures.append(
+                            f"playback_publish_{field_name}_too_high_"
+                            f"value_{fmt_number(max_value)}_max_{fmt_number(float(threshold))}"
+                        )
 
     return {
         "status": "ok" if not failures else "failed",

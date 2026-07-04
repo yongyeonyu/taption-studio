@@ -91,6 +91,33 @@ class AnalyzeNLEPerceivedDelayTests(unittest.TestCase):
                         "peak_count": 420,
                         "range_count": 3,
                     },
+                    {
+                        "event": "swiftui_playback_publish_budget",
+                        "status": "ok",
+                        "is_playing": True,
+                        "is_c109_playback_position_coalescing_active": True,
+                        "is_c110_localized_boundary_visual_transaction_active": True,
+                        "is_c111_root_active_subtitle_publish_suppression_active": True,
+                        "is_c117_boundary_position_publish_reducer_active": True,
+                        "is_c127_active_subtitle_sync_diagnostic_coalescing_active": True,
+                        "is_c129_playback_deferral_active": True,
+                        "current_frame": 120,
+                        "swiftui_publish_event_count": 0,
+                        "active_subtitle_projection_reuse_count": 58,
+                        "playback_position_publish_count": 21,
+                        "playback_position_publish_skip_count": 1,
+                        "c109_playback_position_publish_interval_ms": 66.6667,
+                        "c109_playback_position_publish_coalesced_count": 37,
+                        "c109_boundary_position_publish_coalesced_count": 1,
+                        "c117_playback_position_publish_count": 21,
+                        "c117_boundary_position_publish_attempt_count": 1,
+                        "c117_boundary_position_publish_suppressed_count": 2,
+                        "c117_boundary_position_publish_sent_count": 1,
+                        "c111_budget_root_active_subtitle_publish_count": 0,
+                        "c111_budget_root_active_subtitle_publish_suppressed_count": 1,
+                        "c111_budget_visual_transaction_bus_publish_count": 1,
+                        "c128_playback_boundary_snapshot_lookup_ms_max": 0.006,
+                    },
                 ],
             )
             result = self.run_analyzer(
@@ -115,6 +142,8 @@ class AnalyzeNLEPerceivedDelayTests(unittest.TestCase):
                 "vad_load",
                 "--require-event",
                 "combined_waveform_vad_load",
+                "--require-event",
+                "playback_publish",
                 "--max-operation-elapsed-ms",
                 "100",
                 "--max-composition-rebuild-elapsed-ms",
@@ -135,6 +164,14 @@ class AnalyzeNLEPerceivedDelayTests(unittest.TestCase):
         self.assertEqual(
             payload["summaries"]["combined_waveform_vad_load"]["numeric_fields"]["range_count"]["max"],
             3,
+        )
+        self.assertEqual(
+            payload["summaries"]["playback_publish"]["numeric_fields"]["playback_position_publish_count"]["max"],
+            21,
+        )
+        self.assertEqual(
+            payload["summaries"]["playback_publish"]["numeric_fields"]["swiftui_publish_event_count"]["max"],
+            0,
         )
 
     def test_rejects_missing_required_event_and_elapsed_field(self) -> None:
@@ -298,6 +335,104 @@ class AnalyzeNLEPerceivedDelayTests(unittest.TestCase):
         )
         self.assertIn(
             "missing_numeric_field_combined_waveform_vad_load_speech_region_elapsed_ms",
+            payload["failures"],
+        )
+
+    def test_rejects_playback_publish_missing_budget_contract(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            log = self.write_log(
+                root,
+                "latest.jsonl",
+                [
+                    {
+                        "event": "swiftui_playback_publish_budget",
+                        "status": "ok",
+                        "is_playing": False,
+                        "is_c109_playback_position_coalescing_active": True,
+                        "playback_position_publish_count": 1,
+                    }
+                ],
+            )
+            result = self.run_analyzer(
+                log,
+                "--require-event",
+                "playback_publish",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertIn(
+            "missing_required_value_playback_publish_is_playing_true",
+            payload["failures"],
+        )
+        self.assertIn(
+            "missing_required_value_playback_publish_is_c117_boundary_position_publish_reducer_active_true",
+            payload["failures"],
+        )
+        self.assertIn(
+            "missing_numeric_field_playback_publish_swiftui_publish_event_count",
+            payload["failures"],
+        )
+        self.assertIn(
+            "missing_numeric_field_playback_publish_c109_playback_position_publish_interval_ms",
+            payload["failures"],
+        )
+
+    def test_rejects_playback_publish_budget_thresholds(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            log = self.write_log(
+                root,
+                "latest.jsonl",
+                [
+                    {
+                        "event": "swiftui_playback_publish_budget",
+                        "status": "ok",
+                        "is_playing": True,
+                        "is_c109_playback_position_coalescing_active": True,
+                        "is_c110_localized_boundary_visual_transaction_active": True,
+                        "is_c111_root_active_subtitle_publish_suppression_active": True,
+                        "is_c117_boundary_position_publish_reducer_active": True,
+                        "is_c127_active_subtitle_sync_diagnostic_coalescing_active": True,
+                        "is_c129_playback_deferral_active": True,
+                        "current_frame": 33,
+                        "swiftui_publish_event_count": 1,
+                        "active_subtitle_projection_reuse_count": 0,
+                        "playback_position_publish_count": 33,
+                        "playback_position_publish_skip_count": 0,
+                        "c109_playback_position_publish_interval_ms": 80,
+                        "c109_playback_position_publish_coalesced_count": 0,
+                        "c109_boundary_position_publish_coalesced_count": 0,
+                        "c117_playback_position_publish_count": 33,
+                        "c117_boundary_position_publish_attempt_count": 0,
+                        "c117_boundary_position_publish_suppressed_count": 0,
+                        "c117_boundary_position_publish_sent_count": 2,
+                        "c111_budget_root_active_subtitle_publish_count": 0,
+                        "c111_budget_root_active_subtitle_publish_suppressed_count": 0,
+                        "c111_budget_visual_transaction_bus_publish_count": 2,
+                        "c128_playback_boundary_snapshot_lookup_ms_max": 9,
+                    }
+                ],
+            )
+            result = self.run_analyzer(
+                log,
+                "--require-event",
+                "playback_publish",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertIn(
+            "playback_publish_swiftui_publish_event_count_too_high_value_1_max_0",
+            payload["failures"],
+        )
+        self.assertIn(
+            "playback_publish_playback_position_publish_count_too_high_value_33_max_32",
+            payload["failures"],
+        )
+        self.assertIn(
+            "playback_publish_c128_playback_boundary_snapshot_lookup_ms_max_too_high_value_9_max_8",
             payload["failures"],
         )
 

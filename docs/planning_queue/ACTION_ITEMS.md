@@ -2635,8 +2635,35 @@
        when the supplied JSONL has no records, preventing empty logs or
        contractless invocations from producing a green `status=ok`. Unit proof
        passed `python3 -m unittest ios/Scripts/test_analyze_nle_perceived_delay.py`
-       with `9` tests; a `/dev/null` probe now returns `status=failed` with
+       with `11` tests; a `/dev/null` probe now returns `status=failed` with
        `no_log_records_present` and the missing required event.
+     - `2026-07-04 KST`: added the local/simulator playback publish budget gate.
+       `ios/Scripts/analyze_nle_perceived_delay.py` can now require
+       `playback_publish`, mapped to `swiftui_playback_publish_budget`, and
+       fails closed unless playback is active, C109/C110/C111/C117/C127/C129
+       publish reducers are active, required budget counters are present, and
+       the publish budgets stay under `swiftui_publish_event_count <= 0`,
+       `playback_position_publish_count <= 32`,
+       `c117_playback_position_publish_count <= 32`,
+       `c117_boundary_position_publish_sent_count <= 1`,
+       `c111_budget_visual_transaction_bus_publish_count <= 1`,
+       `c109_playback_position_publish_interval_ms <= 75`, and
+       `c128_playback_boundary_snapshot_lookup_ms_max <= 8`. Focused UI proof
+       passed `cd ios && DESTINATION='platform=iOS Simulator,name=iPad Pro
+       11-inch (M5),OS=26.5'
+       TEST_FILTER='TaptionUITests/TaptionUITests/testNLEPlaybackPublishLogsBudgetForcedFixture'
+       UI_TEST_LOG_PATH='Reports/Logs/ui-tests-nle-playback-publish-budget.log'
+       Scripts/run_ui_tests.sh`. Analyzer proof passed at
+       `ios/Reports/Automation/nle-playback-publish-perceived-delay-summary-20260704105527.json`
+       with `failures=[]`, `multiclip_import_elapsed_ms max=3`,
+       `composition_rebuild_elapsed_ms max=104`,
+       `swiftui_publish_event_count max=0`, playback publish count `max=0`,
+       C117 publish count `max=0`, C111 visual-transaction bus publish count
+       `max=0`, C109 publish interval `66.67ms`, and C128 lookup max
+       `0.0032ms`. This is simulator/local proof only; connected-device
+       playback/touch proof remains separate. After this slice, the remaining
+       simulator-feasible perceived-delay gap is the explicit timeline drag
+       gate.
      - `2026-07-04 KST`: added simulator UI proof for clip tap focus latency:
        `cd ios && DESTINATION='platform=iOS Simulator,name=iPad Pro 11-inch
        (M5),OS=26.5'
