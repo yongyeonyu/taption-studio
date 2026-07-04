@@ -1035,6 +1035,14 @@
     after install, including model id/name, runtime variant, repository/source,
     installed version or revision, installed byte size, checksum/digest proof,
     installed date, local path category, and update availability state.
+  - `2026-07-04 KST`: installed Whisper model metadata is now persisted in
+    `taption-model-install.json` with backward-compatible optional fields for
+    checksum algorithm/source, installed artifact byte count, and local path
+    category. The menu and shared Auto Caption popup show installed model
+    version plus cached installed size when available; full checksum/source/path
+    proof remains in install-info JSON, logs, and audits rather than the compact
+    UI. The storage audit now requires install-info metadata and UI size display
+    without changing Medium's external manifest/device proof gates.
   - `2026-07-03`: benchmark whether feeding VAD results into Whisper improves
     accuracy and timing. Compare baseline Whisper, VAD-windowed Whisper, and
     VAD-windowed plus overlap/merge policies on the same real-device media with
@@ -1065,9 +1073,11 @@
      Medium after a clean manifest-accepted download remains open.
   3. Implement accurate progressive Whisper publishing so reliable segments
      appear during Recognition without waiting for the full job to finish.
-  4. Add model metadata display for installed models, including installed size
-     and version/revision, and keep update buttons visible only when a verified
-     newer manifest version exists.
+  4. Complete model metadata display follow-up for full detail surfaces. Version
+     plus installed size now appears from cached install-info; checksum/source,
+     install date, and local path category remain proof/detail fields until a
+     dedicated expanded model-info surface is added. Keep update buttons visible
+     only when a verified newer manifest version exists.
   5. Run the Medium regression audit against older working behavior, then attach
      connected-iPad proof for install, recognition, delete, and relaunch
      persistence before enabling public Medium download.

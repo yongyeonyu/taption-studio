@@ -476,10 +476,11 @@ struct STTRecognitionPopupView: View {
 
     private var modelVersionStatusText: String? {
         guard let info = state.selectedModelInstallInfo else { return nil }
+        let sizeSuffix = info.installedSizeText.map { " · \($0)" } ?? ""
         if info.isUpdateAvailable {
-            return "Version \(info.installedVersion) · update \(info.availableVersion)"
+            return "Version \(info.installedVersion) · update \(info.availableVersion)\(sizeSuffix)"
         }
-        return "Version \(info.installedVersion)"
+        return "Version \(info.installedVersion)\(sizeSuffix)"
     }
 
     private func modelRowTrailingText(for descriptor: WhisperRecognitionModelDescriptor) -> String? {

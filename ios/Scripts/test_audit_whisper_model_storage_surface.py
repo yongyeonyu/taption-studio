@@ -31,6 +31,8 @@ def write_fixture_repo(
     file_sharing: bool = True,
     opens_in_place: bool = True,
     primary_source: str | None = None,
+    catalog_source: str | None = None,
+    ui_source: str | None = None,
 ) -> None:
     info_path = root / "ios/Taption/Info.plist"
     info_path.parent.mkdir(parents=True, exist_ok=True)
@@ -84,11 +86,62 @@ def write_fixture_repo(
                     _ = ".cache/huggingface/download"
                     _ = "migratedModelIDs"
                 }
+
+                static func whisperMenuModelInstallInfo(modelURL: URL) {
+                    _ = WhisperRecognitionModelChecksum.byteCount
+                    _ = WhisperRecognitionModelChecksum.algorithm
+                    _ = WhisperRecognitionModelChecksumSource.artifactDigest
+                    _ = WhisperRecognitionModelLocalPathCategory.category(for: modelURL)
+                }
             }
             """
         ),
         encoding="utf-8",
     )
+    catalog_path = root / "ios/Taption/Core/Release/Speech/Whisper/WhisperRecognitionModelCatalogStore.swift"
+    catalog_path.parent.mkdir(parents=True, exist_ok=True)
+    catalog_path.write_text(
+        catalog_source
+        or textwrap.dedent(
+            """\
+            struct WhisperRecognitionModelInstallInfo {
+                let checksumAlgorithm: String?
+                let checksumSource: String?
+                let installedByteCount: Int?
+                let localPathCategory: String?
+                var installedSizeText: String? { nil }
+            }
+
+            enum WhisperRecognitionModelLocalPathCategory {
+                static let documentsWhisperMenu = "documents_whisper_menu"
+            }
+            """
+        ),
+        encoding="utf-8",
+    )
+    runtime_path = root / "ios/Taption/Core/Release/Speech/Whisper/WhisperKitRecognitionRuntime.swift"
+    runtime_path.parent.mkdir(parents=True, exist_ok=True)
+    runtime_path.write_text(
+        textwrap.dedent(
+            """\
+            enum RuntimeFixture {
+                static func modelInstallInfo(modelURL: URL) {
+                    _ = WhisperRecognitionModelChecksum.byteCount
+                    _ = WhisperRecognitionModelChecksum.algorithm
+                    _ = WhisperRecognitionModelChecksumSource.artifactDigest
+                    _ = WhisperRecognitionModelLocalPathCategory.category(for: modelURL)
+                }
+            }
+            """
+        ),
+        encoding="utf-8",
+    )
+    for path in [
+        root / "ios/Taption/UI/Release/VideoTimelinePanels.swift",
+        root / "ios/Taption/UI/Common/SharedEditorBottomMenuViews.swift",
+    ]:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(ui_source or "let label = info.installedSizeText\n", encoding="utf-8")
 
 
 class WhisperModelStorageSurfaceAuditTests(unittest.TestCase):
@@ -151,6 +204,24 @@ class WhisperModelStorageSurfaceAuditTests(unittest.TestCase):
         self.assertEqual(completed.returncode, 5)
         payload = json.loads(completed.stdout)
         self.assertFalse(payload["gates"]["primary_storage_uses_documents_first"])
+
+    def test_install_info_metadata_must_remain_visible(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            write_fixture_repo(
+                root,
+                catalog_source="struct WhisperRecognitionModelInstallInfo {}\n",
+                ui_source="let label = \"Version\"\n",
+            )
+            completed = run_audit(root, "--require-pass")
+
+        self.assertEqual(completed.returncode, 5)
+        payload = json.loads(completed.stdout)
+        self.assertFalse(payload["gates"]["install_info_byte_count_present"])
+        self.assertFalse(payload["gates"]["install_info_checksum_algorithm_present"])
+        self.assertFalse(payload["gates"]["install_info_checksum_source_present"])
+        self.assertFalse(payload["gates"]["install_info_path_category_present"])
+        self.assertFalse(payload["gates"]["ui_model_size_display_present"])
 
 
 if __name__ == "__main__":

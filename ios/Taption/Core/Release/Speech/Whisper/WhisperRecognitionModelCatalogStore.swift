@@ -115,13 +115,74 @@ nonisolated struct WhisperRecognitionModelInstallInfo: Equatable, Codable, Senda
     let installedVersion: String
     let availableVersion: String
     let checksum: String
+    let checksumAlgorithm: String?
+    let checksumSource: String?
+    let installedByteCount: Int?
     let installedAtISO8601: String
     let localPathTail: String
+    let localPathCategory: String?
+
+    init(
+        modelID: WhisperRecognitionModelID,
+        runtimeVariant: String,
+        modelRepository: String,
+        installedVersion: String,
+        availableVersion: String,
+        checksum: String,
+        checksumAlgorithm: String? = nil,
+        checksumSource: String? = nil,
+        installedByteCount: Int? = nil,
+        installedAtISO8601: String,
+        localPathTail: String,
+        localPathCategory: String? = nil
+    ) {
+        self.modelID = modelID
+        self.runtimeVariant = runtimeVariant
+        self.modelRepository = modelRepository
+        self.installedVersion = installedVersion
+        self.availableVersion = availableVersion
+        self.checksum = checksum
+        self.checksumAlgorithm = checksumAlgorithm
+        self.checksumSource = checksumSource
+        self.installedByteCount = installedByteCount
+        self.installedAtISO8601 = installedAtISO8601
+        self.localPathTail = localPathTail
+        self.localPathCategory = localPathCategory
+    }
 
     var isUpdateAvailable: Bool {
         !installedVersion.isEmpty
             && !availableVersion.isEmpty
             && installedVersion != availableVersion
+    }
+
+    var installedSizeText: String? {
+        guard let installedByteCount, installedByteCount > 0 else { return nil }
+        return ByteCountFormatter.string(
+            fromByteCount: Int64(installedByteCount),
+            countStyle: .file
+        )
+    }
+}
+
+nonisolated enum WhisperRecognitionModelLocalPathCategory {
+    static let documentsWhisperMenu = "documents_whisper_menu"
+    static let applicationSupportWhisperMenu = "application_support_whisper_menu"
+    static let huggingFaceDownloadCache = "huggingface_download_cache"
+    static let appContainerOther = "app_container_other"
+
+    static func category(for url: URL) -> String {
+        let path = url.standardizedFileURL.path.lowercased()
+        if path.contains("/.cache/huggingface/download/") {
+            return huggingFaceDownloadCache
+        }
+        if path.contains("/documents/whispermodels/menu/") {
+            return documentsWhisperMenu
+        }
+        if path.contains("/application support/whispermodels/menu/") {
+            return applicationSupportWhisperMenu
+        }
+        return appContainerOther
     }
 }
 

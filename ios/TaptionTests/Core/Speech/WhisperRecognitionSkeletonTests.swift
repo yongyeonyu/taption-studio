@@ -283,13 +283,43 @@ struct WhisperRecognitionSkeletonTests {
         #expect(installInfo.runtimeVariant == descriptor.runtimeVariant)
         #expect(installInfo.modelRepository == descriptor.modelRepository)
         #expect(installInfo.availableVersion == descriptor.availableVersion)
+        #expect(installInfo.checksumAlgorithm == WhisperRecognitionModelChecksum.algorithm)
+        #expect(installInfo.checksumSource == WhisperRecognitionModelChecksumSource.artifactDigest)
+        #expect(installInfo.installedByteCount == nil)
         #expect(installInfo.localPathTail == modelFolder.lastPathComponent)
+        #expect(installInfo.localPathCategory == WhisperRecognitionModelLocalPathCategory.appContainerOther)
         #expect(
             WhisperKitRecognitionRuntime.reusableInstallInfoChecksum(
                 descriptor: descriptor,
                 modelFolder: modelFolder
             ) == checksum
         )
+    }
+
+    @Test func modelInstallInfoDecodesLegacyMetadataWithoutNewFields() throws {
+        let payload = """
+        {
+          "modelID": "small_multilingual",
+          "runtimeVariant": "openai_whisper-small",
+          "modelRepository": "argmaxinc/whisperkit-coreml",
+          "installedVersion": "openai_whisper-small",
+          "availableVersion": "openai_whisper-small",
+          "checksum": "\(String(repeating: "a", count: 64))",
+          "installedAtISO8601": "2026-07-01T00:00:00Z",
+          "localPathTail": "openai_whisper-small"
+        }
+        """
+
+        let installInfo = try JSONDecoder().decode(
+            WhisperRecognitionModelInstallInfo.self,
+            from: Data(payload.utf8)
+        )
+
+        #expect(installInfo.modelID == .smallMultilingual)
+        #expect(installInfo.checksumAlgorithm == nil)
+        #expect(installInfo.checksumSource == nil)
+        #expect(installInfo.installedByteCount == nil)
+        #expect(installInfo.localPathCategory == nil)
     }
 
     @Test func languageResolverUsesRequestedThenSystemThenFallback() {

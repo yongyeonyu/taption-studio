@@ -97,10 +97,12 @@ actor WhisperKitRecognitionRuntime {
             )
             checksumSource = WhisperRecognitionModelChecksumSource.artifactDigest
         }
-        let installInfo = cachedInstallInfo ?? Self.modelInstallInfo(
+        let installInfo = Self.modelInstallInfo(
             descriptor: descriptor,
             modelFolder: modelFolder,
-            checksum: checksum
+            checksum: checksum,
+            installedVersion: cachedInstallInfo?.installedVersion,
+            installedAtISO8601: cachedInstallInfo?.installedAtISO8601
         )
         Self.writeInstallInfo(installInfo, modelFolder: modelFolder)
         await store.markInstalled(
@@ -145,6 +147,12 @@ actor WhisperKitRecognitionRuntime {
               installInfo.runtimeVariant == descriptor.runtimeVariant,
               installInfo.modelRepository == descriptor.modelRepository,
               installInfo.availableVersion == descriptor.availableVersion,
+              installInfo.checksumAlgorithm == nil
+                || installInfo.checksumAlgorithm == WhisperRecognitionModelChecksum.algorithm,
+              installInfo.checksumSource == nil
+                || installInfo.checksumSource == WhisperRecognitionModelChecksumSource.artifactDigest,
+              installInfo.installedByteCount == nil
+                || (installInfo.installedByteCount ?? 0) > 0,
               installInfo.localPathTail == modelFolder.lastPathComponent else {
             return nil
         }
@@ -154,17 +162,27 @@ actor WhisperKitRecognitionRuntime {
     private nonisolated static func modelInstallInfo(
         descriptor: WhisperRecognitionModelDescriptor,
         modelFolder: URL,
-        checksum: String
+        checksum: String,
+        installedVersion: String? = nil,
+        installedAtISO8601: String? = nil
     ) -> WhisperRecognitionModelInstallInfo {
-        WhisperRecognitionModelInstallInfo(
+        let installedByteCount = try? WhisperRecognitionModelChecksum.byteCount(
+            for: modelFolder,
+            excludingRelativePaths: [modelInstallInfoFilename]
+        )
+        return WhisperRecognitionModelInstallInfo(
             modelID: descriptor.id,
             runtimeVariant: descriptor.runtimeVariant,
             modelRepository: descriptor.modelRepository,
-            installedVersion: descriptor.availableVersion,
+            installedVersion: installedVersion ?? descriptor.availableVersion,
             availableVersion: descriptor.availableVersion,
             checksum: checksum,
-            installedAtISO8601: ISO8601DateFormatter().string(from: Date()),
-            localPathTail: modelFolder.lastPathComponent
+            checksumAlgorithm: WhisperRecognitionModelChecksum.algorithm,
+            checksumSource: WhisperRecognitionModelChecksumSource.artifactDigest,
+            installedByteCount: installedByteCount.flatMap { $0 > 0 ? $0 : nil },
+            installedAtISO8601: installedAtISO8601 ?? ISO8601DateFormatter().string(from: Date()),
+            localPathTail: modelFolder.lastPathComponent,
+            localPathCategory: WhisperRecognitionModelLocalPathCategory.category(for: modelFolder)
         )
     }
 

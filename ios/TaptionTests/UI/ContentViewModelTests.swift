@@ -1353,11 +1353,19 @@ struct ContentViewModelTests {
         model.hydrateWhisperMenuInstalledModelsFromDisk(reason: "unit_test")
 
         let restoredInfo = try #require(model.whisperRecognitionMenuState.modelInstallInfosByID[.smallMultilingual])
+        let expectedByteCount = try WhisperRecognitionModelChecksum.byteCount(
+            for: modelURL,
+            excludingRelativePaths: [ContentViewModel.whisperMenuModelInstallInfoFilename]
+        )
         #expect(model.whisperRecognitionMenuState.installedModelIDs.contains(.smallMultilingual))
         #expect(restoredInfo.installedVersion == "openai_whisper-small-previous")
         #expect(restoredInfo.availableVersion == "openai_whisper-small")
         #expect(restoredInfo.isUpdateAvailable)
         #expect(restoredInfo.checksum == checksum)
+        #expect(restoredInfo.checksumAlgorithm == WhisperRecognitionModelChecksum.algorithm)
+        #expect(restoredInfo.checksumSource == WhisperRecognitionModelChecksumSource.artifactDigest)
+        #expect(restoredInfo.installedByteCount == expectedByteCount)
+        #expect(restoredInfo.localPathCategory == WhisperRecognitionModelLocalPathCategory.documentsWhisperMenu)
         #expect(recorder.events.contains { event, fields in
             event == "whisper_menu_model_cache_restored"
                 && fields["restored_model_count"] == .int(1)
@@ -1398,8 +1406,16 @@ struct ContentViewModelTests {
         model.hydrateWhisperMenuInstalledModelsFromDisk(reason: "unit_test")
 
         let restoredInfo = try #require(model.whisperRecognitionMenuState.modelInstallInfosByID[.smallMultilingual])
+        let expectedByteCount = try WhisperRecognitionModelChecksum.byteCount(
+            for: modelURL,
+            excludingRelativePaths: [ContentViewModel.whisperMenuModelInstallInfoFilename]
+        )
         #expect(model.whisperRecognitionMenuState.installedModelIDs.contains(.smallMultilingual))
         #expect(restoredInfo.checksum == actualChecksum)
+        #expect(restoredInfo.checksumAlgorithm == WhisperRecognitionModelChecksum.algorithm)
+        #expect(restoredInfo.checksumSource == WhisperRecognitionModelChecksumSource.artifactDigest)
+        #expect(restoredInfo.installedByteCount == expectedByteCount)
+        #expect(restoredInfo.localPathCategory == WhisperRecognitionModelLocalPathCategory.documentsWhisperMenu)
         #expect(fileManager.fileExists(atPath: modelURL.path))
         #expect(recorder.events.contains { event, fields in
             event == "whisper_menu_model_cache_restored"
@@ -1444,6 +1460,26 @@ struct ContentViewModelTests {
             for: .smallMultilingual,
             modelURL: modelURL,
             installInfo: mismatchedPathInfo
+        ) == nil)
+
+        let mismatchedChecksumSourceInfo = WhisperRecognitionModelInstallInfo(
+            modelID: installInfo.modelID,
+            runtimeVariant: installInfo.runtimeVariant,
+            modelRepository: installInfo.modelRepository,
+            installedVersion: installInfo.installedVersion,
+            availableVersion: installInfo.availableVersion,
+            checksum: installInfo.checksum,
+            checksumAlgorithm: installInfo.checksumAlgorithm,
+            checksumSource: WhisperRecognitionModelChecksumSource.cachedInstallInfo,
+            installedByteCount: installInfo.installedByteCount,
+            installedAtISO8601: installInfo.installedAtISO8601,
+            localPathTail: installInfo.localPathTail,
+            localPathCategory: installInfo.localPathCategory
+        )
+        #expect(ContentViewModel.reusableWhisperMenuModelInstallInfoChecksum(
+            for: .smallMultilingual,
+            modelURL: modelURL,
+            installInfo: mismatchedChecksumSourceInfo
         ) == nil)
 
         let emptyChecksumInfo = ContentViewModel.whisperMenuModelInstallInfo(
@@ -1570,8 +1606,16 @@ struct ContentViewModelTests {
             for: modelURL,
             excludingRelativePaths: [ContentViewModel.whisperMenuModelInstallInfoFilename]
         )
+        let expectedByteCount = try WhisperRecognitionModelChecksum.byteCount(
+            for: modelURL,
+            excludingRelativePaths: [ContentViewModel.whisperMenuModelInstallInfoFilename]
+        )
         #expect(installInfo.checksum == expectedChecksum)
         #expect(installInfo.checksum.count == 64)
+        #expect(installInfo.checksumAlgorithm == WhisperRecognitionModelChecksum.algorithm)
+        #expect(installInfo.checksumSource == WhisperRecognitionModelChecksumSource.artifactDigest)
+        #expect(installInfo.installedByteCount == expectedByteCount)
+        #expect(installInfo.localPathCategory == WhisperRecognitionModelLocalPathCategory.documentsWhisperMenu)
         #expect(recorder.events.contains { event, fields in
             event == "whisper_menu_model_download_skipped_local_cache"
                 && fields["model_id"] == .string(WhisperRecognitionModelID.smallMultilingual.rawValue)

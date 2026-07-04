@@ -31,6 +31,11 @@ Compact repeat-mistake ledger. Full historical text is archived at
   실기기 proof가 매번 `model_install_checksum_source=artifact_digest`로 떨어져
   재다운로드/재검증처럼 보이고, Large overlap checksum-cache gate가 false fail
   된다.
+- Whisper model UI metadata는 cached install-info에서만 읽는다. Version/size
+  표시를 위해 SwiftUI 렌더링 시점에 모델 디렉터리 checksum이나 byte count를
+  다시 계산하면 안 된다. Full SHA-256, source, path category는 compact row에
+  노출하지 말고 install-info JSON, 로그, audit proof 또는 별도 detail surface로
+  분리한다.
 - Whisper model download 실패/취소/저장공간 정리 경로는 partial model
   artifacts를 지운 뒤 reason이 있는 cleanup/rollback 로그를 남겨야 한다.
   반쪽 모델 폴더가 남으면 다음 실행에서 installed처럼 보이거나 재다운로드

@@ -13,6 +13,10 @@ from typing import Any
 
 INFO_PLIST_PATH = Path("ios/Taption/Info.plist")
 WHISPER_SOURCE_PATH = Path("ios/Taption/UI/Release/ContentViewModel+WhisperMenuModelStorage.swift")
+WHISPER_CATALOG_PATH = Path("ios/Taption/Core/Release/Speech/Whisper/WhisperRecognitionModelCatalogStore.swift")
+WHISPER_RUNTIME_PATH = Path("ios/Taption/Core/Release/Speech/Whisper/WhisperKitRecognitionRuntime.swift")
+WHISPER_PAD_UI_PATH = Path("ios/Taption/UI/Release/VideoTimelinePanels.swift")
+WHISPER_SHARED_UI_PATH = Path("ios/Taption/UI/Common/SharedEditorBottomMenuViews.swift")
 
 
 def read_text(path: Path) -> str:
@@ -60,6 +64,12 @@ def analyze(repo_root: Path) -> dict[str, Any]:
     repo_root = repo_root.resolve()
     plist = load_plist(repo_root / INFO_PLIST_PATH)
     source = read_text(repo_root / WHISPER_SOURCE_PATH)
+    catalog_source = read_text(repo_root / WHISPER_CATALOG_PATH)
+    runtime_source = read_text(repo_root / WHISPER_RUNTIME_PATH)
+    ui_source = "\n".join([
+        read_text(repo_root / WHISPER_PAD_UI_PATH),
+        read_text(repo_root / WHISPER_SHARED_UI_PATH),
+    ])
     primary_body = function_body(source, "static func whisperMenuModelBaseURL")
     legacy_body = function_body(source, "static func legacyWhisperMenuModelBaseURL")
 
@@ -75,6 +85,31 @@ def analyze(repo_root: Path) -> dict[str, Any]:
     )
     legacy_has_app_support_fallback = token_present(legacy_body, ".applicationSupportDirectory")
     install_metadata_present = token_present(source, "taption-model-install.json")
+    install_info_byte_count_present = (
+        token_present(catalog_source, "installedByteCount")
+        and token_present(source, "WhisperRecognitionModelChecksum.byteCount")
+        and token_present(runtime_source, "WhisperRecognitionModelChecksum.byteCount")
+    )
+    install_info_checksum_algorithm_present = (
+        token_present(catalog_source, "checksumAlgorithm")
+        and token_present(source, "WhisperRecognitionModelChecksum.algorithm")
+        and token_present(runtime_source, "WhisperRecognitionModelChecksum.algorithm")
+    )
+    install_info_checksum_source_present = (
+        token_present(catalog_source, "checksumSource")
+        and token_present(source, "WhisperRecognitionModelChecksumSource.artifactDigest")
+        and token_present(runtime_source, "WhisperRecognitionModelChecksumSource.artifactDigest")
+    )
+    install_info_path_category_present = (
+        token_present(catalog_source, "localPathCategory")
+        and token_present(catalog_source, "WhisperRecognitionModelLocalPathCategory")
+        and token_present(source, "WhisperRecognitionModelLocalPathCategory.category")
+        and token_present(runtime_source, "WhisperRecognitionModelLocalPathCategory.category")
+    )
+    ui_model_size_display_present = (
+        token_present(catalog_source, "installedSizeText")
+        and token_present(ui_source, "installedSizeText")
+    )
     backup_exclusion_present = token_present(source, "isExcludedFromBackup = true")
     cache_migration_present = (
         token_present(source, ".cache")
@@ -94,6 +129,11 @@ def analyze(repo_root: Path) -> dict[str, Any]:
         "primary_storage_has_whispermodels_menu_path": primary_has_user_visible_path,
         "legacy_application_support_migration_path_present": legacy_has_app_support_fallback,
         "install_metadata_written_for_hydrate": install_metadata_present,
+        "install_info_byte_count_present": install_info_byte_count_present,
+        "install_info_checksum_algorithm_present": install_info_checksum_algorithm_present,
+        "install_info_checksum_source_present": install_info_checksum_source_present,
+        "install_info_path_category_present": install_info_path_category_present,
+        "ui_model_size_display_present": ui_model_size_display_present,
         "model_storage_excluded_from_backup": backup_exclusion_present,
         "huggingface_cache_migration_path_present": cache_migration_present,
     }
@@ -109,6 +149,9 @@ def analyze(repo_root: Path) -> dict[str, Any]:
         "facts": {
             "info_plist": str(INFO_PLIST_PATH),
             "source": str(WHISPER_SOURCE_PATH),
+            "catalog_source": str(WHISPER_CATALOG_PATH),
+            "runtime_source": str(WHISPER_RUNTIME_PATH),
+            "ui_sources": [str(WHISPER_PAD_UI_PATH), str(WHISPER_SHARED_UI_PATH)],
             "storage_root": "Documents/WhisperModels/Menu",
             "file_sharing_enabled": plist.get("UIFileSharingEnabled"),
             "opening_documents_in_place_enabled": plist.get("LSSupportsOpeningDocumentsInPlace"),

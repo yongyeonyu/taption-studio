@@ -154,25 +154,36 @@
         },
         "whisper_storage_surface": {
           "facts": {
+            "catalog_source": "ios/Taption/Core/Release/Speech/Whisper/WhisperRecognitionModelCatalogStore.swift",
             "file_sharing_enabled": true,
             "info_plist": "ios/Taption/Info.plist",
             "opening_documents_in_place_enabled": true,
             "primary_application_support_index": 130,
             "primary_document_directory_index": 46,
+            "runtime_source": "ios/Taption/Core/Release/Speech/Whisper/WhisperKitRecognitionRuntime.swift",
             "source": "ios/Taption/UI/Release/ContentViewModel+WhisperMenuModelStorage.swift",
-            "storage_root": "Documents/WhisperModels/Menu"
+            "storage_root": "Documents/WhisperModels/Menu",
+            "ui_sources": [
+              "ios/Taption/UI/Release/VideoTimelinePanels.swift",
+              "ios/Taption/UI/Common/SharedEditorBottomMenuViews.swift"
+            ]
           },
           "findings": [],
           "gates": {
             "file_sharing_enabled": true,
             "huggingface_cache_migration_path_present": true,
             "info_plist_loaded": true,
+            "install_info_byte_count_present": true,
+            "install_info_checksum_algorithm_present": true,
+            "install_info_checksum_source_present": true,
+            "install_info_path_category_present": true,
             "install_metadata_written_for_hydrate": true,
             "legacy_application_support_migration_path_present": true,
             "model_storage_excluded_from_backup": true,
             "opening_documents_in_place_enabled": true,
             "primary_storage_has_whispermodels_menu_path": true,
-            "primary_storage_uses_documents_first": true
+            "primary_storage_uses_documents_first": true,
+            "ui_model_size_display_present": true
           },
           "notes": [
             "Documents/WhisperModels/Menu is inside the app sandbox and is user-visible through iOS file sharing.",

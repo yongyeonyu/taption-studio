@@ -311,6 +311,10 @@ extension ContentViewModel {
     ) -> WhisperRecognitionModelInstallInfo {
         let descriptor = WhisperRecognitionModelCatalog.descriptor(for: modelID)
         let availableVersion = descriptor?.availableVersion ?? ""
+        let installedByteCount = try? WhisperRecognitionModelChecksum.byteCount(
+            for: modelURL,
+            excludingRelativePaths: [whisperMenuModelInstallInfoFilename]
+        )
         return WhisperRecognitionModelInstallInfo(
             modelID: modelID,
             runtimeVariant: descriptor?.runtimeVariant ?? modelID.rawValue,
@@ -318,8 +322,12 @@ extension ContentViewModel {
             installedVersion: installedVersion ?? availableVersion,
             availableVersion: availableVersion,
             checksum: checksum,
+            checksumAlgorithm: WhisperRecognitionModelChecksum.algorithm,
+            checksumSource: WhisperRecognitionModelChecksumSource.artifactDigest,
+            installedByteCount: installedByteCount.flatMap { $0 > 0 ? $0 : nil },
             installedAtISO8601: installedAtISO8601 ?? ISO8601DateFormatter().string(from: Date()),
-            localPathTail: modelURL.lastPathComponent
+            localPathTail: modelURL.lastPathComponent,
+            localPathCategory: WhisperRecognitionModelLocalPathCategory.category(for: modelURL)
         )
     }
 
