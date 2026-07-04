@@ -420,18 +420,6 @@ extension ContentViewModel {
                 source: context.playerLogContext.source
             )
     
-            if let speechRegionRequestID = loadSession.speechRegionRequestID {
-                logAutomation(
-                    "waveform_speech_region_auto_start_requested",
-                    fields: [
-                        "waveform_request_id": .string(loadSession.waveformRequestID.uuidString),
-                        "speech_region_request_id": .string(speechRegionRequestID.uuidString),
-                        "status": .string("starting_on_media_open")
-                    ]
-                )
-                context.startSpeechRegions(speechRegionRequestID)
-            }
-
             finalizeLoadedMediaOpen(
                 statusMessage: context.statusMessage,
                 metadataAsset: context.metadataAsset,
@@ -441,6 +429,17 @@ extension ContentViewModel {
                     context.startWaveform(loadSession.waveformRequestID)
                 }
             )
+            if let speechRegionRequestID = loadSession.speechRegionRequestID {
+                logAutomation(
+                    "waveform_speech_region_auto_start_requested",
+                    fields: [
+                        "waveform_request_id": .string(loadSession.waveformRequestID.uuidString),
+                        "speech_region_request_id": .string(speechRegionRequestID.uuidString),
+                        "status": .string("starting_after_waveform_schedule")
+                    ]
+                )
+                context.startSpeechRegions(speechRegionRequestID)
+            }
             recordRecentMediaSessionIfPossible(reason: context.playerLogContext.event)
         }
     
@@ -577,19 +576,46 @@ extension ContentViewModel {
                 return
             }
 
-            logAutomation(
-                "cut_boundary_background_scan_started",
-                fields: [
-                    "source": .string("low_resolution_prescan"),
-                    "source_name": .string(sourceName),
-                    "total_frames": .int(totalFrames),
-                    "fps": .double(fps),
-                    "duration_sec": .double(duration),
-                    "drag_time_analysis_count": .int(0)
-                ]
-            )
-            cutBoundaryDetectionLastStatus = "started"
-            cutBoundaryDetectionTask = Task { [weak self] in
+            cutBoundaryDetectionLastStatus = "waiting_for_waveform"
+            cutBoundaryDetectionTask = Task(priority: .utility) { [weak self] in
+                var waitedNanoseconds: UInt64 = 0
+                while !Task.isCancelled {
+                    let shouldWaitForWaveform = await MainActor.run { [weak self] in
+                        guard let self else { return false }
+                        return self.metadataRequestID == requestID
+                            && self.videoState.sourceName == sourceName
+                            && self.videoState.totalFrames == totalFrames
+                            && self.waveformLoadState.isLoading
+                            && self.waveformCache.isEmpty
+                    }
+                    guard shouldWaitForWaveform else { break }
+                    try? await Task.sleep(nanoseconds: 50_000_000)
+                    waitedNanoseconds += 50_000_000
+                }
+                guard !Task.isCancelled else { return }
+                let canStart = await MainActor.run { [weak self] in
+                    guard let self else { return false }
+                    return self.metadataRequestID == requestID
+                        && self.videoState.sourceName == sourceName
+                        && self.videoState.totalFrames == totalFrames
+                }
+                guard canStart else { return }
+                await MainActor.run { [weak self] in
+                    guard let self else { return }
+                    self.cutBoundaryDetectionLastStatus = "started"
+                    self.logAutomation(
+                        "cut_boundary_background_scan_started",
+                        fields: [
+                            "source": .string("low_resolution_prescan"),
+                            "source_name": .string(sourceName),
+                            "total_frames": .int(totalFrames),
+                            "fps": .double(fps),
+                            "duration_sec": .double(duration),
+                            "waited_for_waveform_ms": .int(Int(waitedNanoseconds / 1_000_000)),
+                            "drag_time_analysis_count": .int(0)
+                        ]
+                    )
+                }
                 let result = await VideoCutBoundaryBackgroundDetector.detect(
                     in: asset,
                     fps: fps,

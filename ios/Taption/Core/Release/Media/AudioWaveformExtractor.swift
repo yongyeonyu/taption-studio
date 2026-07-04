@@ -7,7 +7,7 @@ enum AudioWaveformExtractor {
         let frameStride: Int
     }
 
-    private static let progressPublishInterval: TimeInterval = 0.35
+    private static let progressPublishInterval: TimeInterval = 0.12
 
     static func load(
         from url: URL,

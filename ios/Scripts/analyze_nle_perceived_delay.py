@@ -68,6 +68,12 @@ REQUIRED_EVENTS: dict[str, RequiredEvent] = {
         event="waveform_loaded",
         elapsed_field="elapsed_ms",
     ),
+    "waveform_first_visible": RequiredEvent(
+        alias="waveform_first_visible",
+        event="waveform_partial_loaded",
+        elapsed_field="elapsed_ms",
+        require_status_ok=False,
+    ),
     "vad_load": RequiredEvent(
         alias="vad_load",
         event="waveform_speech_region_loaded",
@@ -193,7 +199,7 @@ def analyze(
             threshold = None
             if alias == "composition_rebuild":
                 threshold = max_composition_rebuild_elapsed_ms
-            elif alias == "waveform_load":
+            elif alias in {"waveform_load", "waveform_first_visible"}:
                 threshold = max_waveform_elapsed_ms
             elif alias == "vad_load":
                 threshold = max_vad_elapsed_ms

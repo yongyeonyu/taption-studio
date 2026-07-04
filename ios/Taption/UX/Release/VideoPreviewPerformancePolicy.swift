@@ -31,7 +31,10 @@ enum VideoPreviewPerformancePolicy {
     }
 
     static func deferredWaveformSpeechRegionLoadDelayNanoseconds(for profile: DeviceResourceProfile) -> UInt64 {
-        profile.deferredWaveformLoadDelayNanoseconds
+        max(
+            profile.deferredWaveformLoadDelayNanoseconds,
+            deferredWaveformSpeechRegionMinimumDelayNanoseconds(for: profile)
+        )
     }
 
     static var usesDisplayOnly720pHint: Bool {
@@ -68,6 +71,19 @@ enum VideoPreviewPerformancePolicy {
             return false
         default:
             return defaultValue
+        }
+    }
+
+    private static func deferredWaveformSpeechRegionMinimumDelayNanoseconds(
+        for profile: DeviceResourceProfile
+    ) -> UInt64 {
+        switch profile.performanceTier {
+        case .high:
+            return 1_200_000_000
+        case .medium:
+            return 1_400_000_000
+        case .low:
+            return 1_800_000_000
         }
     }
 }

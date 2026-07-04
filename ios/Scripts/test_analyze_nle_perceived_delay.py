@@ -71,6 +71,11 @@ class AnalyzeNLEPerceivedDelayTests(unittest.TestCase):
                         "elapsed_ms": 140,
                     },
                     {
+                        "event": "waveform_partial_loaded",
+                        "status": "partial",
+                        "elapsed_ms": 40,
+                    },
+                    {
                         "event": "waveform_speech_region_loaded",
                         "status": "ok",
                         "elapsed_ms": 130,
@@ -94,6 +99,8 @@ class AnalyzeNLEPerceivedDelayTests(unittest.TestCase):
                 "--require-event",
                 "waveform_load",
                 "--require-event",
+                "waveform_first_visible",
+                "--require-event",
                 "vad_load",
                 "--max-operation-elapsed-ms",
                 "100",
@@ -110,6 +117,7 @@ class AnalyzeNLEPerceivedDelayTests(unittest.TestCase):
         self.assertEqual(payload["failures"], [])
         self.assertEqual(payload["summaries"]["clip_focus"]["elapsed_max_ms"], 4)
         self.assertEqual(payload["summaries"]["composition_rebuild"]["elapsed_p95_ms"], 55)
+        self.assertEqual(payload["summaries"]["waveform_first_visible"]["elapsed_max_ms"], 40)
 
     def test_rejects_missing_required_event_and_elapsed_field(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

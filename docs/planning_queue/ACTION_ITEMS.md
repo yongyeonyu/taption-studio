@@ -2560,6 +2560,35 @@
        target is to reduce media-open waveform/VAD visible latency under
        multiclip instead of treating the current 3.146s waveform baseline as
        done.
+     - `2026-07-04 KST`: first simulator-feasible media-open latency mitigation
+       now gives waveform priority over non-visible work. Media open schedules
+       waveform before auto-starting speech-region VAD, waveform partial
+       progress publishes every `0.12s`, and background cut-boundary prescan
+       waits until the first waveform cache is available instead of racing the
+       waveform reader. The analyzer can now require
+       `waveform_first_visible` from `waveform_partial_loaded` separately from
+       full `waveform_loaded`, so the proof can distinguish "first visible to
+       the editor" from "full cache finished". Focused validation passed
+       `git diff --check`, `python3 -m unittest
+       ios/Scripts/test_analyze_nle_perceived_delay.py`, `cd ios &&
+       xcodebuild build-for-testing -project taption.xcodeproj -scheme Taption
+       -destination 'platform=iOS Simulator,name=iPad Pro 11-inch (M5),OS=26.5'
+       -derivedDataPath build/FocusedTestDerivedData-nle-waveform-vad-latency
+       -parallel-testing-enabled NO -quiet`, and `cd ios && xcodebuild
+       -project taption.xcodeproj -scheme Taption -destination
+       'generic/platform=iOS' build -quiet`. UI/test-body proof is still
+       pending: both `iPad Pro 11-inch (M5),OS=26.5` and `iPad Air 11-inch
+       (M4),OS=26.5` attempts were blocked before test-body execution by
+       simulator `Busy / Application failed preflight checks`.
+     - Remaining NLE waveform/VAD performance actions: build a single-pass
+       media extractor that emits both `WaveformPeakResult` and
+       `AudioSpeechRegionExtractionResult` from one `AVAssetReader`; promote the
+       existing Recognition shared clip-audio cache into a short-lived media
+       waveform/VAD/STT cache with refcount/TTL; and replace the current NLE
+       waveform cache key with a richer fingerprint that includes clip IDs,
+       source identity, source ranges, timeline ranges, track order, fps, and
+       file identity so trim/move/range changes cannot reuse a stale waveform or
+       VAD result.
   4. Add selected-clip move/reorder parity. Same-track adjacent move left/right,
      disabled edge states, and `nle_clip_moved` logging now exist in
      planner/ViewModel/UI. Simulator screenshot/UI-tap proof now covers the
