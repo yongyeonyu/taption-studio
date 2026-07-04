@@ -113,6 +113,7 @@ extension EditorCanvasView {
         pendingVideoFrameJumpDraft = nil
         pendingSubtitleMergeProposal = proposal
         pendingSubtitleSelectionAction = nil
+        pendingNLEClipMergeProposal = nil
         activeSubtitleSelectionMove = nil
         AutomationLogger.shared.log(
             "subtitle_merge_proposal_popup_presented",
@@ -132,10 +133,47 @@ extension EditorCanvasView {
         pendingVideoFrameJumpDraft = nil
         editorMode = .normal(selectedID: selection.anchorSegmentID)
         pendingSubtitleSelectionAction = selection
+        pendingNLEClipMergeProposal = nil
         activeSubtitleSelectionMove = nil
         AutomationLogger.shared.log(
             "subtitle_selection_action_popup_presented",
             fields: AutomationLogger.selectionFields(prefix: "selection", selection: selection)
+        )
+    }
+
+    func requestSelectedNLEClipAdjustment(
+        edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
+        direction: NLEMulticlipTimelinePlanner.ClipAdjustmentDirection,
+        frameDelta: Int
+    ) -> Bool {
+        if direction == .lengthen,
+           let proposal = onSelectedNLEClipMergeProposal(edge, frameDelta) {
+            requestNLEClipMergeProposal(proposal)
+            return true
+        }
+        pendingNLEClipMergeProposal = nil
+        return onAdjustSelectedNLEClip(edge, direction, frameDelta)
+    }
+
+    func requestNLEClipMergeProposal(
+        _ proposal: NLEMulticlipTimelinePlanner.ClipMergeProposal
+    ) {
+        handleTimelineUserNavigationStarted()
+        cancelVoiceInputPanels()
+        onCancelSubtitleBoundaryDrag()
+        onSelectNLEClip(proposal.clipID)
+        timelineSelectionFocusToken = nil
+        pendingSubtitleSplitDraft = nil
+        pendingSilencePlayheadAddDraft = nil
+        pendingSubtitleMergeProposal = nil
+        pendingSubtitleSelectionAction = nil
+        activeSubtitleSelectionMove = nil
+        pendingVideoFrameJumpDraft = nil
+        editorMode = .normal(selectedID: selectedSubtitleID)
+        pendingNLEClipMergeProposal = proposal
+        AutomationLogger.shared.log(
+            "nle_clip_merge_proposal_popup_presented",
+            fields: nleClipMergeProposalFields(proposal)
         )
     }
 
@@ -149,6 +187,7 @@ extension EditorCanvasView {
         pendingSilencePlayheadAddDraft = nil
         pendingSubtitleMergeProposal = nil
         pendingSubtitleSelectionAction = nil
+        pendingNLEClipMergeProposal = nil
         activeSubtitleSelectionMove = nil
         pendingVideoFrameJumpDraft = nil
         editorMode = .normal(selectedID: selectedSubtitleID)
@@ -345,6 +384,7 @@ extension EditorCanvasView {
         pendingSilencePlayheadAddDraft = nil
         pendingSubtitleMergeProposal = nil
         pendingSubtitleSelectionAction = nil
+        pendingNLEClipMergeProposal = nil
         editorMode = .normal(selectedID: selectedSubtitleID)
         pendingVideoFrameJumpDraft = VideoFrameJumpDraftState(
             currentFrame: videoState.currentFrame,
@@ -361,6 +401,7 @@ extension EditorCanvasView {
         pendingSilencePlayheadAddDraft = nil
         pendingSubtitleMergeProposal = nil
         pendingSubtitleSelectionAction = nil
+        pendingNLEClipMergeProposal = nil
         pendingVideoFrameJumpDraft = nil
         editorMode = VideoInfoPopupFocusPolicy.modeAfterOpeningVideoInfo(currentMode: editorMode)
         isVideoInfoPopupPresented = true
@@ -495,6 +536,61 @@ extension EditorCanvasView {
         pendingSubtitleSelectionAction = nil
     }
 
+    func cancelNLEClipMergeProposalPopup() {
+        if let proposal = pendingNLEClipMergeProposal {
+            AutomationLogger.shared.log(
+                "nle_clip_merge_proposal_popup_cancelled",
+                fields: nleClipMergeProposalFields(proposal)
+            )
+        }
+        pendingNLEClipMergeProposal = nil
+    }
+
+    func confirmNLEClipMergeProposal() {
+        guard let proposal = pendingNLEClipMergeProposal else { return }
+        var fields = nleClipMergeProposalFields(proposal)
+        fields["action"] = .string("merge")
+        AutomationLogger.shared.log("nle_clip_merge_proposal_popup_confirmed", fields: fields)
+        _ = onMergeNLEClipProposal(proposal)
+        pendingNLEClipMergeProposal = nil
+    }
+
+    func confirmNLEClipOverwriteProposal() {
+        guard let proposal = pendingNLEClipMergeProposal else { return }
+        var fields = nleClipMergeProposalFields(proposal)
+        fields["action"] = .string("overwrite")
+        AutomationLogger.shared.log("nle_clip_merge_proposal_popup_confirmed", fields: fields)
+        _ = onOverwriteNLEClipProposal(proposal)
+        pendingNLEClipMergeProposal = nil
+    }
+
+    func confirmDeleteNLEClipMergeProposal() {
+        guard let proposal = pendingNLEClipMergeProposal else { return }
+        var fields = nleClipMergeProposalFields(proposal)
+        fields["action"] = .string("delete")
+        AutomationLogger.shared.log("nle_clip_merge_proposal_popup_confirmed", fields: fields)
+        _ = onDeleteNLEClipMergeProposal(proposal)
+        pendingNLEClipMergeProposal = nil
+    }
+
+    func nleClipMergeProposalFields(
+        _ proposal: NLEMulticlipTimelinePlanner.ClipMergeProposal
+    ) -> [String: AutomationLogValue] {
+        [
+            "clip_id": .string(proposal.clipID),
+            "covered_clip_id": .string(proposal.coveredClipID),
+            "keep_clip_id": .string(proposal.keepClipID),
+            "left_clip_id": .string(proposal.leftClipID),
+            "right_clip_id": .string(proposal.rightClipID),
+            "target": .string(proposal.target.rawValue),
+            "edge": .string("\(proposal.edge)"),
+            "proposed_start_frame": .int(proposal.proposedStartFrame),
+            "proposed_end_frame": .int(proposal.proposedEndFrame),
+            "allows_merge": .bool(proposal.allowsMerge),
+            "allows_overwrite": .bool(proposal.allowsOverwrite)
+        ]
+    }
+
     func confirmSubtitleSelectionMerge(mergeStyle: SubtitleMergeStyle) {
         guard let selection = pendingSubtitleSelectionAction else { return }
         var fields = AutomationLogger.selectionFields(prefix: "selection", selection: selection)
@@ -538,6 +634,7 @@ extension EditorCanvasView {
         cancelSilencePlayheadAddPopup()
         cancelSubtitleMergeProposalPopup()
         cancelSubtitleSelectionActionPopup()
+        cancelNLEClipMergeProposalPopup()
         cancelSubtitleSelectionMove()
         onPausePlaybackForTimelineInteraction()
         isSubtitleStylePopupPresented = false
@@ -698,6 +795,7 @@ extension EditorCanvasView {
                 subtitleSplitDraft: pendingSubtitleSplitDraft,
                 subtitleMergeProposal: pendingSubtitleMergeProposal,
                 subtitleSelectionActionState: pendingSubtitleSelectionAction,
+                nleClipMergeProposal: pendingNLEClipMergeProposal,
                 keyboardHeight: keyboardHeight,
                 placementSource: "editor_root",
                 logsLayout: true,
@@ -711,7 +809,11 @@ extension EditorCanvasView {
                 onCancelSubtitleSelectionAction: cancelSubtitleSelectionActionPopup,
                 onConfirmSubtitleSelectionMerge: confirmSubtitleSelectionMerge,
                 onConfirmSubtitleSelectionOverwrite: confirmSubtitleSelectionOverwrite,
-                onConfirmDeleteSubtitleSelection: confirmDeleteSubtitleSelection
+                onConfirmDeleteSubtitleSelection: confirmDeleteSubtitleSelection,
+                onCancelNLEClipMergeProposal: cancelNLEClipMergeProposalPopup,
+                onConfirmNLEClipMerge: confirmNLEClipMergeProposal,
+                onConfirmNLEClipOverwrite: confirmNLEClipOverwriteProposal,
+                onConfirmDeleteNLEClipMergeProposal: confirmDeleteNLEClipMergeProposal
             )
             if isSubtitleVideoExportInProgress {
                 SubtitleVideoExportProgressPopupView(

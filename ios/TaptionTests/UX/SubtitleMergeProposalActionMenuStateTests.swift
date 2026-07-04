@@ -82,6 +82,50 @@ struct SubtitleMergeProposalActionMenuStateTests {
         #expect(state.deleteEnabled)
     }
 
+    @Test func nleClipMenuEnablesOverwriteAndSingleCoveredClipDeleteWithoutMerge() {
+        let proposal = NLEMulticlipTimelinePlanner.ClipMergeProposal(
+            clipID: "clip_a",
+            coveredClipID: "clip_b",
+            keepClipID: "clip_a",
+            leftClipID: "clip_a",
+            rightClipID: "clip_b",
+            target: .next,
+            edge: .trailing,
+            proposedStartFrame: 0,
+            proposedEndFrame: 150,
+            allowsMerge: false,
+            allowsOverwrite: true
+        )
+
+        let state = NLEClipMergeProposalActionMenuState.resolve(from: proposal)
+
+        #expect(!state.mergeEnabled)
+        #expect(state.overwriteEnabled)
+        #expect(state.deleteEnabled)
+    }
+
+    @Test func nleClipMenuEnablesMergeAndDeleteWhenSplitPiecesCanHeal() {
+        let proposal = NLEMulticlipTimelinePlanner.ClipMergeProposal(
+            clipID: "clip_b",
+            coveredClipID: "clip_b_cut_120",
+            keepClipID: "clip_b",
+            leftClipID: "clip_b",
+            rightClipID: "clip_b_cut_120",
+            target: .next,
+            edge: .trailing,
+            proposedStartFrame: 90,
+            proposedEndFrame: 150,
+            allowsMerge: true,
+            allowsOverwrite: false
+        )
+
+        let state = NLEClipMergeProposalActionMenuState.resolve(from: proposal)
+
+        #expect(state.mergeEnabled)
+        #expect(!state.overwriteEnabled)
+        #expect(state.deleteEnabled)
+    }
+
     @Test func popupPlacementKeepsContentAboveKeyboard() {
         let policy = TouchWidgetPopupPlacementPolicy(
             containerSize: CGSize(width: 1366, height: 1024),

@@ -910,6 +910,45 @@ extension ContentViewModelTests {
         })
     }
 
+    @Test func videoCloseButtonDeletesSelectedClipBeforePlayheadSyncedClip() throws {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "First.mov",
+            duration: 3,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Second.mov",
+            duration: 2,
+            fps: 30,
+            resolution: CGSize(width: 1280, height: 720)
+        )
+
+        model.selectedNLEClipID = "clip_0_first"
+        model.seek(toFrame: 100, exact: true, clearsSelection: false)
+        model.closeVideoOrDeleteFocusedNLEClip()
+
+        #expect(model.nleTimelineClips.map(\.id) == ["clip_1_second"])
+        #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0])
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [60])
+        #expect(model.selectedNLEClipID == "clip_1_second")
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_clip_deleted"
+                && fields["source"] == .string("video_player_close_button")
+                && fields["deleted_clip_id"] == .string("clip_0_first")
+                && fields["selected_clip_id_after"] == .string("clip_1_second")
+                && fields["clip_count_after"] == .int(1)
+                && hasNonnegativeOperationElapsed(fields)
+                && hasNonnegativeIntegerField("clip_delete_elapsed_ms", in: fields)
+        })
+    }
+
     @Test func selectedNLEClipMoveReordersAdjacentClipAndLogsLatency() throws {
         let recorder = AutomationEventRecorder()
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in

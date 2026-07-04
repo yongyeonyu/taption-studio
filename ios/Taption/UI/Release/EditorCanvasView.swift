@@ -113,7 +113,14 @@ struct EditorCanvasView: View {
         NLEMulticlipTimelinePlanner.ClipAdjustmentDirection,
         Int
     ) -> Bool
+    let onSelectedNLEClipMergeProposal: (
+        NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
+        Int?
+    ) -> NLEMulticlipTimelinePlanner.ClipMergeProposal?
     let onMoveSelectedNLEClip: (NLEMulticlipTimelinePlanner.ClipMoveDirection) -> Bool
+    let onMergeNLEClipProposal: (NLEMulticlipTimelinePlanner.ClipMergeProposal) -> Bool
+    let onOverwriteNLEClipProposal: (NLEMulticlipTimelinePlanner.ClipMergeProposal) -> Bool
+    let onDeleteNLEClipMergeProposal: (NLEMulticlipTimelinePlanner.ClipMergeProposal) -> Bool
     let onOpenVideoInfo: () -> Void
     let onCloseVideo: () -> Void
     let onPausePlaybackForTimelineInteraction: () -> Void
@@ -187,6 +194,7 @@ struct EditorCanvasView: View {
     @State var pendingSilencePlayheadAddDraft: SilencePlayheadAddDraftState?
     @State var pendingSubtitleMergeProposal: SubtitleSegmentMergeProposal?
     @State var pendingSubtitleSelectionAction: SubtitleSegmentSelectionActionState?
+    @State var pendingNLEClipMergeProposal: NLEMulticlipTimelinePlanner.ClipMergeProposal?
     @State var activeSubtitleSelectionMove: SubtitleSegmentSelectionActionState?
     @State var pendingVideoFrameJumpDraft: VideoFrameJumpDraftState?
     @State var pendingSubtitleTimeEditDraft: SubtitleTimeEditDraftState?
@@ -487,6 +495,7 @@ struct EditorCanvasView: View {
             && pendingSilencePlayheadAddDraft == nil
             && pendingSubtitleMergeProposal == nil
             && pendingSubtitleSelectionAction == nil
+            && pendingNLEClipMergeProposal == nil
             && !isSubtitleStylePopupPresented
             && !isWhisperRecognitionPopupPresented
             && srtExportAdGatePresentation == nil

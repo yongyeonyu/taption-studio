@@ -96,6 +96,9 @@ struct TimelinePresentationContext {
     /// Selection action state for multi-select
     let subtitleSelectionActionState: SubtitleSegmentSelectionActionState?
 
+    /// Active merge/overwrite proposal for selected NLE clip editing.
+    let nleClipMergeProposal: NLEMulticlipTimelinePlanner.ClipMergeProposal?
+
     /// Selection move state for drag-and-move
     let subtitleSelectionMoveState: SubtitleSegmentSelectionActionState?
 

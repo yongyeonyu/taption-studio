@@ -381,6 +381,100 @@ struct NLEMulticlipTimelinePlannerTests {
         )
     }
 
+    @Test func clipMergeProposalOpensOnlyWhenLengthenWouldCrossNeighbor() throws {
+        let clips = [
+            mappedClip(id: "clip_a", order: 0, startFrame: 0, endFrame: 90, displayName: "A.mov", sourceMediaFrameCount: 180),
+            mappedClip(id: "clip_b", order: 1, startFrame: 100, endFrame: 150, displayName: "B.mov"),
+            mappedClip(id: "overlay", order: 2, startFrame: 20, endFrame: 140, displayName: "Overlay.mov", trackID: "overlay", trackOrder: 1)
+        ]
+
+        #expect(
+            NLEMulticlipTimelinePlanner.clipMergeProposal(
+                clipID: "clip_a",
+                edge: .trailing,
+                requestedFrameDelta: 10,
+                in: clips,
+                timelineFPS: 30
+            ) == nil
+        )
+
+        let proposal = try #require(
+            NLEMulticlipTimelinePlanner.clipMergeProposal(
+                clipID: "clip_a",
+                edge: .trailing,
+                requestedFrameDelta: 11,
+                in: clips,
+                timelineFPS: 30
+            )
+        )
+        #expect(proposal.clipID == "clip_a")
+        #expect(proposal.coveredClipID == "clip_b")
+        #expect(proposal.target == .next)
+        #expect(proposal.proposedStartFrame == 0)
+        #expect(proposal.proposedEndFrame == 150)
+        #expect(!proposal.allowsMerge)
+        #expect(proposal.allowsOverwrite)
+
+        let overwritten = try #require(
+            NLEMulticlipTimelinePlanner.overwritingClip(
+                proposal: proposal,
+                in: clips,
+                timelineFPS: 30
+            )
+        )
+        #expect(overwritten.keptClipID == "clip_a")
+        #expect(overwritten.removedClipID == "clip_b")
+        #expect(overwritten.clips.map(\.id) == ["clip_a", "overlay"])
+        #expect(overwritten.clips[0].timelineStartFrame == 0)
+        #expect(overwritten.clips[0].timelineEndFrame == 150)
+        #expect(overwritten.clips[0].sourceStartFrame == 0)
+        #expect(overwritten.clips[0].sourceEndFrame == 150)
+        #expect(overwritten.clips[1].id == "overlay")
+    }
+
+    @Test func clipMergeProposalHealsSplitPiecesAndRejectsSourceExhaustion() throws {
+        let clips = [
+            mappedClip(id: "clip_a", order: 0, startFrame: 0, endFrame: 90),
+            mappedClip(id: "clip_b", order: 1, startFrame: 90, endFrame: 150, fps: 24),
+            mappedClip(id: "clip_c", order: 2, startFrame: 150, endFrame: 240)
+        ]
+        let split = try #require(
+            NLEMulticlipTimelinePlanner.splittingClip(
+                targetClipID: "clip_b",
+                at: 120,
+                in: clips,
+                timelineFPS: 30
+            )
+        )
+
+        let mergeProposal = try #require(
+            NLEMulticlipTimelinePlanner.clipMergeProposal(
+                clipID: "clip_b",
+                edge: .trailing,
+                requestedFrameDelta: 1,
+                in: split.clips,
+                timelineFPS: 30
+            )
+        )
+        #expect(mergeProposal.coveredClipID == "clip_b_cut_120")
+        #expect(mergeProposal.allowsMerge)
+        #expect(mergeProposal.joinDirection == .next)
+
+        let exhausted = [
+            mappedClip(id: "clip_d", order: 0, startFrame: 0, endFrame: 90, displayName: "D.mov", sourceMediaFrameCount: 90),
+            mappedClip(id: "clip_e", order: 1, startFrame: 90, endFrame: 150, displayName: "E.mov")
+        ]
+        #expect(
+            NLEMulticlipTimelinePlanner.clipMergeProposal(
+                clipID: "clip_d",
+                edge: .trailing,
+                requestedFrameDelta: 1,
+                in: exhausted,
+                timelineFPS: 30
+            ) == nil
+        )
+    }
+
     @Test func adjustmentAvailabilityDisablesArrowsAtHardBoundaries() throws {
         let clips = [
             mappedClip(id: "clip_a", order: 0, startFrame: 0, endFrame: 90, sourceMediaFrameCount: 120),

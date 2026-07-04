@@ -136,6 +136,48 @@ nonisolated enum NLEMulticlipTimelinePlanner {
         let timelineTotalFrames: Int
     }
 
+    nonisolated struct ClipMergeProposal: Equatable, Identifiable, Sendable {
+        enum Target: String, Sendable {
+            case previous
+            case next
+        }
+
+        let clipID: String
+        let coveredClipID: String
+        let keepClipID: String
+        let leftClipID: String
+        let rightClipID: String
+        let target: Target
+        let edge: ClipAdjustmentEdge
+        let proposedStartFrame: Int
+        let proposedEndFrame: Int
+        let allowsMerge: Bool
+        let allowsOverwrite: Bool
+
+        var id: String {
+            [
+                clipID,
+                coveredClipID,
+                target.rawValue,
+                String(proposedStartFrame),
+                String(proposedEndFrame)
+            ].joined(separator: "|")
+        }
+
+        var joinDirection: ClipJoinDirection {
+            target == .previous ? .previous : .next
+        }
+    }
+
+    nonisolated struct ClipOverwriteResult: Equatable, Sendable {
+        let keptClipID: String
+        let removedClipID: String
+        let clips: [AISSProjectMappedClip]
+        let proposedStartFrame: Int
+        let proposedEndFrame: Int
+        let timelineTotalFrames: Int
+    }
+
     nonisolated static func appendedClips(
         after existingClips: [AISSProjectMappedClip],
         mediaDrafts: [MediaDraft],
@@ -470,6 +512,7 @@ nonisolated enum NLEMulticlipTimelinePlanner {
     nonisolated static func adjustmentAvailability(
         for clipID: String,
         in clips: [AISSProjectMappedClip],
+        timelineFPS: Double = FrameClockSync.defaultFPS,
         minimumFrameCount: Int = 1
     ) -> ClipAdjustmentAvailability? {
         guard let clip = clips.first(where: { $0.id == clipID }) else { return nil }
@@ -492,6 +535,18 @@ nonisolated enum NLEMulticlipTimelinePlanner {
         let canShorten = frameCount > minimumFrames
         let hasLeadingSourceCapacity = clip.sourceStartFrame > 0
         let hasTrailingSourceCapacity = clip.sourceEndFrame < clip.sourceMediaFrameCount
+        let leadingProposal = clipMergeProposal(
+            clipID: clipID,
+            edge: .leading,
+            in: clips,
+            timelineFPS: timelineFPS
+        )
+        let trailingProposal = clipMergeProposal(
+            clipID: clipID,
+            edge: .trailing,
+            in: clips,
+            timelineFPS: timelineFPS
+        )
         return ClipAdjustmentAvailability(
             clipID: clip.id,
             frameCount: frameCount,
@@ -500,8 +555,8 @@ nonisolated enum NLEMulticlipTimelinePlanner {
             nextGapFrames: nextGapFrames,
             canShortenLeading: canShorten,
             canShortenTrailing: canShorten,
-            canLengthenLeading: previousGapFrames > 0 && hasLeadingSourceCapacity,
-            canLengthenTrailing: nextGapFrames > 0 && hasTrailingSourceCapacity
+            canLengthenLeading: (previousGapFrames > 0 && hasLeadingSourceCapacity) || leadingProposal != nil,
+            canLengthenTrailing: (nextGapFrames > 0 && hasTrailingSourceCapacity) || trailingProposal != nil
         )
     }
 
@@ -519,6 +574,7 @@ nonisolated enum NLEMulticlipTimelinePlanner {
               let availability = adjustmentAvailability(
                 for: clipID,
                 in: clips,
+                timelineFPS: timelineFPS,
                 minimumFrameCount: minimumFrameCount
               ) else {
             return nil
@@ -601,6 +657,141 @@ nonisolated enum NLEMulticlipTimelinePlanner {
             appliedFrameDelta: appliedDelta,
             timelineStartFrame: newStart,
             timelineEndFrame: newEnd,
+            timelineTotalFrames: updated.map(\.timelineEndFrame).max() ?? 0
+        )
+    }
+
+    nonisolated static func clipMergeProposal(
+        clipID: String,
+        edge: ClipAdjustmentEdge,
+        requestedFrameDelta: Int? = nil,
+        in clips: [AISSProjectMappedClip],
+        timelineFPS: Double
+    ) -> ClipMergeProposal? {
+        guard let current = clips.first(where: { $0.id == clipID }) else { return nil }
+        let sameTrack = orderedClips(onSameTrackAs: current, in: clips)
+        guard let index = sameTrack.firstIndex(where: { $0.id == clipID }) else { return nil }
+        let neighbor: AISSProjectMappedClip
+        let target: ClipMergeProposal.Target
+        switch edge {
+        case .leading:
+            guard index > 0 else { return nil }
+            neighbor = sameTrack[index - 1]
+            let gapFrames = max(0, current.timelineStartFrame - neighbor.timelineEndFrame)
+            if let requestedFrameDelta {
+                guard requestedFrameDelta > gapFrames else { return nil }
+            } else {
+                guard gapFrames == 0 else { return nil }
+            }
+            target = .previous
+        case .trailing:
+            guard index + 1 < sameTrack.count else { return nil }
+            neighbor = sameTrack[index + 1]
+            let gapFrames = max(0, neighbor.timelineStartFrame - current.timelineEndFrame)
+            if let requestedFrameDelta {
+                guard requestedFrameDelta > gapFrames else { return nil }
+            } else {
+                guard gapFrames == 0 else { return nil }
+            }
+            target = .next
+        }
+
+        let left = current.timelineStartFrame <= neighbor.timelineStartFrame ? current : neighbor
+        let right = left.id == current.id ? neighbor : current
+        let proposedStartFrame: Int
+        let proposedEndFrame: Int
+        switch edge {
+        case .leading:
+            proposedStartFrame = min(neighbor.timelineStartFrame, current.timelineStartFrame)
+            proposedEndFrame = current.timelineEndFrame
+        case .trailing:
+            proposedStartFrame = current.timelineStartFrame
+            proposedEndFrame = max(neighbor.timelineEndFrame, current.timelineEndFrame)
+        }
+        let allowsMerge = left.timelineEndFrame == right.timelineStartFrame && canHealJoin(left, right)
+        let allowsOverwrite = overwriteSourceRange(
+            for: current,
+            edge: edge,
+            proposedStartFrame: proposedStartFrame,
+            proposedEndFrame: proposedEndFrame,
+            timelineFPS: timelineFPS
+        ) != nil
+        guard allowsMerge || allowsOverwrite else { return nil }
+
+        return ClipMergeProposal(
+            clipID: current.id,
+            coveredClipID: neighbor.id,
+            keepClipID: current.id,
+            leftClipID: left.id,
+            rightClipID: right.id,
+            target: target,
+            edge: edge,
+            proposedStartFrame: proposedStartFrame,
+            proposedEndFrame: proposedEndFrame,
+            allowsMerge: allowsMerge,
+            allowsOverwrite: allowsOverwrite
+        )
+    }
+
+    nonisolated static func overwritingClip(
+        proposal: ClipMergeProposal,
+        in clips: [AISSProjectMappedClip],
+        timelineFPS: Double
+    ) -> ClipOverwriteResult? {
+        guard proposal.allowsOverwrite,
+              let current = clips.first(where: { $0.id == proposal.clipID }),
+              let covered = clips.first(where: { $0.id == proposal.coveredClipID }),
+              let sourceRange = overwriteSourceRange(
+                for: current,
+                edge: proposal.edge,
+                proposedStartFrame: proposal.proposedStartFrame,
+                proposedEndFrame: proposal.proposedEndFrame,
+                timelineFPS: timelineFPS
+              ) else {
+            return nil
+        }
+
+        let normalizedFPS = FrameClockSync.normalizeFPS(timelineFPS)
+        let keptOrder = min(current.order, covered.order)
+        let removedOrder = covered.order
+        let overwrittenClip = remappingClip(
+            current,
+            order: keptOrder,
+            timelineStartFrame: proposal.proposedStartFrame,
+            timelineEndFrame: proposal.proposedEndFrame,
+            sourceFrameCount: sourceRange.frameCount,
+            sourceDuration: sourceRange.duration,
+            sourceStartFrame: sourceRange.startFrame,
+            sourceEndFrame: sourceRange.endFrame,
+            timelineFPS: normalizedFPS
+        )
+        let updated = clips.compactMap { clip -> AISSProjectMappedClip? in
+            if clip.id == current.id { return overwrittenClip }
+            if clip.id == covered.id { return nil }
+            let isSameTimelineTrack =
+                clip.timelineTrackID == current.timelineTrackID &&
+                clip.timelineTrackType == current.timelineTrackType &&
+                clip.timelineTrackOrder == current.timelineTrackOrder
+            let adjustedOrder = isSameTimelineTrack && clip.order > removedOrder
+                ? clip.order - 1
+                : clip.order
+            guard adjustedOrder != clip.order else { return clip }
+            return remappingClip(
+                clip,
+                order: adjustedOrder,
+                timelineStartFrame: clip.timelineStartFrame,
+                timelineEndFrame: clip.timelineEndFrame,
+                timelineFPS: normalizedFPS
+            )
+        }
+        .sorted(by: timelineSort)
+
+        return ClipOverwriteResult(
+            keptClipID: current.id,
+            removedClipID: covered.id,
+            clips: updated,
+            proposedStartFrame: proposal.proposedStartFrame,
+            proposedEndFrame: proposal.proposedEndFrame,
             timelineTotalFrames: updated.map(\.timelineEndFrame).max() ?? 0
         )
     }
@@ -896,6 +1087,46 @@ nonisolated enum NLEMulticlipTimelinePlanner {
             left.sourceMediaFrameCount == right.sourceMediaFrameCount &&
             FrameClockSync.normalizeFPS(left.fps) == FrameClockSync.normalizeFPS(right.fps) &&
             (right.id.hasPrefix("\(left.id)_cut_") || left.id.hasPrefix("\(right.id)_cut_"))
+    }
+
+    private nonisolated static func overwriteSourceRange(
+        for clip: AISSProjectMappedClip,
+        edge: ClipAdjustmentEdge,
+        proposedStartFrame: Int,
+        proposedEndFrame: Int,
+        timelineFPS: Double
+    ) -> (startFrame: Int, endFrame: Int, frameCount: Int, duration: TimeInterval)? {
+        let normalizedTimelineFPS = FrameClockSync.normalizeFPS(timelineFPS)
+        let sourceFPS = FrameClockSync.normalizeFPS(clip.fps)
+        let proposedFrameCount = max(1, proposedEndFrame - proposedStartFrame)
+        let proposedTimelineDuration = FrameClockSync.time(
+            for: proposedFrameCount,
+            fps: normalizedTimelineFPS
+        )
+        let proposedSourceFrameCount = max(
+            1,
+            FrameClockSync.frameCount(duration: proposedTimelineDuration, fps: sourceFPS)
+        )
+        let sourceStartFrame: Int
+        let sourceEndFrame: Int
+        switch edge {
+        case .leading:
+            sourceEndFrame = clip.sourceEndFrame
+            sourceStartFrame = sourceEndFrame - proposedSourceFrameCount
+            guard sourceStartFrame >= 0 else { return nil }
+        case .trailing:
+            sourceStartFrame = clip.sourceStartFrame
+            sourceEndFrame = sourceStartFrame + proposedSourceFrameCount
+            guard sourceEndFrame <= clip.sourceMediaFrameCount else { return nil }
+        }
+        guard sourceEndFrame > sourceStartFrame else { return nil }
+        let sourceFrameCount = sourceEndFrame - sourceStartFrame
+        return (
+            startFrame: sourceStartFrame,
+            endFrame: sourceEndFrame,
+            frameCount: sourceFrameCount,
+            duration: FrameClockSync.time(for: sourceFrameCount, fps: sourceFPS)
+        )
     }
 
     private nonisolated static func timelineFrames(

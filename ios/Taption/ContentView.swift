@@ -533,8 +533,23 @@ struct ContentView: View {
                     frameDelta: frameDelta
                 )
             },
+            onSelectedNLEClipMergeProposal: { edge, requestedFrameDelta in
+                model.selectedNLEClipMergeProposal(
+                    edge: edge,
+                    requestedFrameDelta: requestedFrameDelta
+                )
+            },
             onMoveSelectedNLEClip: { direction in
                 model.moveSelectedNLEClip(direction)
+            },
+            onMergeNLEClipProposal: { proposal in
+                model.mergeNLEClipProposal(proposal)
+            },
+            onOverwriteNLEClipProposal: { proposal in
+                model.overwriteNLEClipProposal(proposal)
+            },
+            onDeleteNLEClipMergeProposal: { proposal in
+                model.deleteNLEClipMergeProposal(proposal)
             },
             onOpenVideoInfo: { model.openVideoInfo() },
             onCloseVideo: { model.closeVideoOrDeleteFocusedNLEClip() },

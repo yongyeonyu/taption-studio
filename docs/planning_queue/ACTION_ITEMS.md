@@ -2443,6 +2443,28 @@
   Taption -destination 'generic/platform=iOS' build -quiet`. Still separate:
   simulator screenshot/UI-tap proof for the new strip buttons and real-device
   touch proof.
+- `2026-07-04 KST`: added the selected-clip lengthen collision popup route.
+  When a selected clip lengthen request would cross a same-track neighbor, the
+  editor now opens a clip action popup instead of silently clamping the trim. The
+  popup mirrors the subtitle segment contract with merge, overwrite, and delete
+  actions: merge only heals adjacent same-source split pieces, overwrite expands
+  the selected clip only when its source range can cover the neighbor, and
+  delete removes only the covered neighbor clip. The video-player top/right `X`
+  contract was re-locked again: in multiclip mode it deletes only the selected
+  clip, or if selection is absent/stale only the clip currently synced under the
+  playhead; single-clip timelines still close the loaded video. Focused proof
+  passed `git diff --check`, `cd ios && xcodebuild test -project
+  taption.xcodeproj -scheme Taption -destination 'platform=iOS
+  Simulator,name=iPad Air 11-inch (M4)' -derivedDataPath
+  build/FocusedTestDerivedData-nle-clip-merge-popup -parallel-testing-enabled
+  NO -only-testing:TaptionTests/NLEMulticlipTimelinePlannerTests
+  -only-testing:TaptionTests/SubtitleMergeProposalActionMenuStateTests
+  -only-testing:TaptionTests/ContentViewModelTests/videoCloseButtonDeletesSelectedClipBeforePlayheadSyncedClip
+  -quiet` after one simulator `RequestDenied/Busy` preflight retry and
+  `xcrun simctl shutdown all`, plus `cd ios && xcodebuild -project
+  taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build
+  -quiet`. Still separate: simulator screenshot/UI-tap proof for the visible
+  clip popup buttons and connected-device touch proof.
 - Multiclip first implementation target:
   1. Add the ability to load additional video files into the same project.
      When a project already has a loaded video, choosing Album or Files again
@@ -2479,12 +2501,12 @@
      playback truth.
   2. Add selected-clip cut/slice, lengthen, shorten, join/merge, overwrite
      popup, and disabled-arrow states using the same UX contract as subtitle
-     segment editing. The selected-clip slice route is started; remaining work
-     is simulator UI-tap proof for the visible diamond/arrow controls plus
-     join/merge popup and overwrite protection. Disabled-state computation, the
-     first visible control surface, the first gap-only trim lengthen/shorten
-     mutations, and same-source split-piece join/heal are now available from the
-     planner/ViewModel/UI or planner/ViewModel layers.
+     segment editing. The selected-clip slice route, disabled-state
+     computation, visible control surface, gap-only trim lengthen/shorten
+     mutations, same-source split-piece join/heal, and model/UI route for the
+     clip merge/overwrite/delete popup now exist. Remaining work is simulator
+     screenshot/UI-tap proof for the visible diamond/arrow controls and popup
+     buttons, then connected-device touch proof.
   3. Add local perceived-delay audit coverage for multiclip import, clip tap
      focus, clip delete, timeline drag, playback publish, and Recognition/VAD
      overlap before claiming 100% NLE behavior.

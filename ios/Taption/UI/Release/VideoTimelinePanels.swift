@@ -206,6 +206,7 @@ struct SubtitleSegmentsPanelView: View {
             || context.silencePlayheadAddDraft != nil
             || context.subtitleMergeProposal != nil
             || context.subtitleSelectionActionState != nil
+            || context.nleClipMergeProposal != nil
     }
 
     private var isSliceDraftPresented: Bool {
@@ -223,6 +224,7 @@ struct SubtitleSegmentsPanelView: View {
             NLEMulticlipTimelinePlanner.adjustmentAvailability(
                 for: clipID,
                 in: context.nleTimelineClips,
+                timelineFPS: context.videoState.normalizedFPS,
                 minimumFrameCount: 1
             )
         }
