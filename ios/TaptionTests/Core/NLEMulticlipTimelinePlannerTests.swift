@@ -283,6 +283,39 @@ struct NLEMulticlipTimelinePlannerTests {
         #expect(movedNext.clips.map(\.timelineEndFrame) == [90, 160, 240, 40])
     }
 
+    @Test func reorderingClipsAppliesDraggedOrderWithExistingMoveSemantics() throws {
+        let clips = [
+            mappedClip(id: "clip_a", order: 0, startFrame: 0, endFrame: 90, displayName: "A.mov"),
+            mappedClip(id: "clip_b", order: 1, startFrame: 100, endFrame: 160, displayName: "B.mov", fps: 24),
+            mappedClip(id: "clip_c", order: 2, startFrame: 160, endFrame: 240, displayName: "C.mov"),
+            mappedClip(id: "overlay", order: 3, startFrame: 20, endFrame: 40, displayName: "Overlay.mov", trackID: "overlay", trackOrder: 1)
+        ]
+
+        let result = try #require(
+            NLEMulticlipTimelinePlanner.reorderingClips(
+                orderedClipIDs: ["clip_c", "clip_a", "clip_b"],
+                in: clips,
+                timelineFPS: 30
+            )
+        )
+
+        #expect(result.previousOrderedClipIDs == ["clip_a", "clip_b", "clip_c"])
+        #expect(result.orderedClipIDs == ["clip_c", "clip_a", "clip_b"])
+        #expect(result.clips.map(\.id) == ["clip_c", "clip_a", "clip_b", "overlay"])
+        #expect(result.clips.map(\.order) == [0, 1, 2, 3])
+        #expect(result.clips.map(\.timelineStartFrame) == [0, 90, 180, 20])
+        #expect(result.clips.map(\.timelineEndFrame) == [80, 180, 240, 40])
+        #expect(result.clips[3] == clips[3])
+        #expect(result.timelineTotalFrames == 240)
+        #expect(
+            NLEMulticlipTimelinePlanner.reorderingClips(
+                orderedClipIDs: ["clip_a", "clip_a", "clip_b"],
+                in: clips,
+                timelineFPS: 30
+            ) == nil
+        )
+    }
+
     @Test func splittingClipCutsSelectedClipAndKeepsTimelineDuration() throws {
         let clips = [
             mappedClip(id: "clip_a", order: 0, startFrame: 0, endFrame: 90),

@@ -83,6 +83,93 @@ extension ContentViewModel {
         applyForcedNLEMulticlipFixtureIfNeeded()
     }
 
+    @discardableResult
+    func replaceNLETimelineWithBatchMedia(
+        _ mediaDrafts: [NLEBatchMediaOpenDraft],
+        reason: String
+    ) -> Bool {
+        let operationStartedAt = ProcessInfo.processInfo.systemUptime
+        guard mediaDrafts.count > 1 else { return false }
+        let timelineFPS = FrameClockSync.normalizeFPS(mediaDrafts[0].metadata.fps)
+        let plannerDrafts = mediaDrafts.map { media in
+            NLEMulticlipTimelinePlanner.MediaDraft(
+                sourceURL: media.source.sourceURL,
+                displayName: media.displayName,
+                duration: media.metadata.duration,
+                fps: media.metadata.fps,
+                sourceSize: media.metadata.resolution,
+                kind: .video
+            )
+        }
+        let clips = NLEMulticlipTimelinePlanner.appendedClips(
+            after: [],
+            mediaDrafts: plannerDrafts,
+            timelineFPS: timelineFPS
+        )
+        guard clips.count == mediaDrafts.count,
+              let firstClip = clips.first else {
+            return false
+        }
+
+        playbackController.clear()
+        player = nil
+        setPlaybackActive(false)
+        loadedMediaRuntimeOverrides = nil
+        pendingNLETimelineMediaOpen = nil
+        metadataLoadTask?.cancel()
+        cancelBackgroundCutBoundaryDetection(reason: "nle_batch_media_import")
+        clearNLERuntimeMediaRegistry()
+        replaceSelectionForNLEBatchSource(mediaDrafts[0].source)
+        nleTimelinePrimaryFPS = timelineFPS
+        nleTimelineClips = clips
+        selectedNLEClipID = firstClip.id
+        for (clip, draft) in zip(clips, mediaDrafts) {
+            registerNLERuntimeMedia(
+                asset: draft.runtimeAsset,
+                sourceURL: clip.sourceURL,
+                for: clip.id
+            )
+        }
+        refreshNLETimelineUnsavedChanges()
+        refreshNLETimelinePresentation(
+            focusFrame: firstClip.timelineStartFrame,
+            sourceName: "\(clips.count) clips",
+            resolution: mediaDrafts[0].metadata.resolution,
+            details: mediaDrafts[0].metadata.details,
+            sourceTimecode: mediaDrafts[0].metadata.sourceTimecode
+        )
+        seek(toFrame: firstClip.timelineStartFrame, exact: true, clearsSelection: false)
+        scheduleNLEMultisourcePlayerRebuild(
+            reason: reason,
+            focusFrame: firstClip.timelineStartFrame
+        )
+        statusMessage = AppUIStrings.loadedVideoMessage(clips.count)
+        logAutomation(
+            "nle_multiclip_timeline_updated",
+            fields: [
+                "source": .string(reason),
+                "mode": .string("replace_batch"),
+                "clip_count": .int(clips.count),
+                "selected_clip_id": .string(firstClip.id),
+                "timeline_total_frames": .int(clips.map(\.timelineEndFrame).max() ?? 0),
+                "source_names": .string(mediaDrafts.map(\.displayName).joined(separator: ",")),
+                "operation_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
+                "multiclip_import_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
+                "status": .string("ok")
+            ]
+        )
+        return true
+    }
+
+    private func replaceSelectionForNLEBatchSource(_ source: NLELoadedMediaTimelineSource) {
+        switch source {
+        case .file(let url):
+            replaceSelectedVideoURL(with: url)
+        case .photoLibrary(let identifier):
+            replaceSelectedPhotoLibraryVideo(with: identifier)
+        }
+    }
+
     func applyForcedNLEMulticlipFixtureIfNeeded(
         environment: [String: String] = ProcessInfo.processInfo.environment
     ) {
@@ -683,6 +770,68 @@ extension ContentViewModel {
                 "clip_count_after": .int(nleTimelineClips.count),
                 "operation_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
                 "clip_move_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
+                "status": .string("ok")
+            ]
+        )
+        return true
+    }
+
+    @discardableResult
+    func reorderNLEClips(orderedClipIDs: [String]) -> Bool {
+        let operationStartedAt = ProcessInfo.processInfo.systemUptime
+        guard let result = NLEMulticlipTimelinePlanner.reorderingClips(
+            orderedClipIDs: orderedClipIDs,
+            in: nleTimelineClips,
+            timelineFPS: nleTimelinePrimaryFPS
+        ) else {
+            logAutomation(
+                "nle_clips_reorder_ignored",
+                fields: [
+                    "requested_order": .string(orderedClipIDs.joined(separator: ",")),
+                    "clip_count": .int(nleTimelineClips.count),
+                    "operation_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
+                    "clip_reorder_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
+                    "status": .string("unavailable")
+                ]
+            )
+            return false
+        }
+
+        let previousClips = nleTimelineClips
+        reconcileNLERuntimeAssets(previousClips: previousClips, updatedClips: result.clips)
+        nleTimelineClips = result.clips
+        let focusedClipID = selectedNLEClipID.flatMap { selectedID in
+            result.clips.contains { $0.id == selectedID } ? selectedID : nil
+        } ?? result.orderedClipIDs.first
+        selectedNLEClipID = focusedClipID
+        refreshNLETimelineUnsavedChanges()
+        let focusFrame = focusedClipID.flatMap { clipID in
+            result.clips.first(where: { $0.id == clipID })?.timelineStartFrame
+        } ?? 0
+        refreshNLETimelinePresentation(
+            focusFrame: focusFrame,
+            sourceName: focusedClipID.flatMap { clipID in
+                result.clips.first(where: { $0.id == clipID })?.displayName
+            } ?? videoState.sourceName,
+            resolution: videoState.resolution,
+            details: videoState.details,
+            sourceTimecode: videoState.sourceTimecode
+        )
+        seek(toFrame: focusFrame, exact: true, clearsSelection: false)
+        scheduleNLEMultisourcePlayerRebuild(
+            reason: "clip_reorder",
+            focusFrame: focusFrame
+        )
+        logAutomation(
+            "nle_clips_reordered",
+            fields: [
+                "previous_order": .string(result.previousOrderedClipIDs.joined(separator: ",")),
+                "requested_order": .string(result.orderedClipIDs.joined(separator: ",")),
+                "selected_clip_id": .string(selectedNLEClipID ?? ""),
+                "clip_count_after": .int(result.clips.count),
+                "timeline_total_frames": .int(result.timelineTotalFrames),
+                "operation_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
+                "clip_reorder_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
                 "status": .string("ok")
             ]
         )

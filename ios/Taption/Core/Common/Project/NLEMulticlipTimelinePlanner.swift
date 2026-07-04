@@ -136,6 +136,13 @@ nonisolated enum NLEMulticlipTimelinePlanner {
         let timelineTotalFrames: Int
     }
 
+    nonisolated struct ClipReorderResult: Equatable, Sendable {
+        let previousOrderedClipIDs: [String]
+        let orderedClipIDs: [String]
+        let clips: [AISSProjectMappedClip]
+        let timelineTotalFrames: Int
+    }
+
     nonisolated struct ClipMergeProposal: Equatable, Identifiable, Sendable {
         enum Target: String, Sendable {
             case previous
@@ -966,6 +973,52 @@ nonisolated enum NLEMulticlipTimelinePlanner {
             timelineStartFrame: movedStartFrame,
             timelineEndFrame: movedEndFrame,
             timelineTotalFrames: updated.map(\.timelineEndFrame).max() ?? 0
+        )
+    }
+
+    nonisolated static func reorderingClips(
+        orderedClipIDs: [String],
+        in clips: [AISSProjectMappedClip],
+        timelineFPS: Double
+    ) -> ClipReorderResult? {
+        guard let firstID = orderedClipIDs.first,
+              Set(orderedClipIDs).count == orderedClipIDs.count,
+              let firstClip = clips.first(where: { $0.id == firstID }) else {
+            return nil
+        }
+        let previousOrderedClipIDs = orderedClips(onSameTrackAs: firstClip, in: clips).map(\.id)
+        guard orderedClipIDs.count == previousOrderedClipIDs.count,
+              Set(orderedClipIDs) == Set(previousOrderedClipIDs),
+              orderedClipIDs != previousOrderedClipIDs else {
+            return nil
+        }
+
+        var workingClips = clips
+        for targetIndex in orderedClipIDs.indices {
+            let targetClipID = orderedClipIDs[targetIndex]
+            while true {
+                let currentOrdered = orderedClips(onSameTrackAs: firstClip, in: workingClips).map(\.id)
+                guard let currentIndex = currentOrdered.firstIndex(of: targetClipID),
+                      currentIndex > targetIndex else {
+                    break
+                }
+                guard let result = movingClip(
+                    clipID: targetClipID,
+                    direction: .previous,
+                    in: workingClips,
+                    timelineFPS: timelineFPS
+                ) else {
+                    return nil
+                }
+                workingClips = result.clips
+            }
+        }
+
+        return ClipReorderResult(
+            previousOrderedClipIDs: previousOrderedClipIDs,
+            orderedClipIDs: orderedClipIDs,
+            clips: workingClips,
+            timelineTotalFrames: workingClips.map(\.timelineEndFrame).max() ?? 0
         )
     }
 

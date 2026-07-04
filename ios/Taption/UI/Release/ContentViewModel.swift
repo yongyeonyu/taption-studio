@@ -150,6 +150,13 @@ final class ContentViewModel: ObservableObject {
         let runtimeAsset: AVAsset?
     }
 
+    struct NLEBatchMediaOpenDraft {
+        let source: NLELoadedMediaTimelineSource
+        let displayName: String
+        let metadata: VideoFileMetadata
+        let runtimeAsset: AVAsset
+    }
+
 
     let previewMode: Bool
     let subtitleEditHapticProvider: HapticFeedbackProviding

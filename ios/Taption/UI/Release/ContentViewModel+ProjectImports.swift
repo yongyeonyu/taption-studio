@@ -130,6 +130,65 @@ extension ContentViewModel {
         }
     }
 
+    func handlePhotoLibraryVideoSelections(localIdentifiers: [String]) async {
+        let orderedIdentifiers = localIdentifiers.filter { !$0.isEmpty }
+        guard orderedIdentifiers.count > 1 else {
+            await handlePhotoLibraryVideoSelection(localIdentifier: orderedIdentifiers.first)
+            return
+        }
+
+        let requestID = UUID()
+        photoLibraryVideoLoadRequestID = requestID
+        selectedPhotoLibraryVideoIdentifier = orderedIdentifiers.first
+        statusMessage = AppUIStrings.photoVideoOpeningMessage
+        logAutomation(
+            "photo_video_open_requested",
+            fields: [
+                "source": .string("photo_library_batch"),
+                "selected_count": .int(orderedIdentifiers.count),
+                "has_identifier": .bool(true),
+                "status": .string("requested")
+            ]
+        )
+
+        var loadedVideos: [PhotoLibraryVideoPlaybackAsset] = []
+        loadedVideos.reserveCapacity(orderedIdentifiers.count)
+        var failedIdentifiers: [String] = []
+        for identifier in orderedIdentifiers {
+            do {
+                let video = try await PhotoLibraryVideoPlaybackPipeline.load(localIdentifier: identifier)
+                guard photoLibraryVideoLoadRequestID == requestID else { return }
+                loadedVideos.append(video)
+            } catch {
+                guard photoLibraryVideoLoadRequestID == requestID else { return }
+                failedIdentifiers.append(identifier)
+            }
+        }
+
+        guard !loadedVideos.isEmpty else {
+            handlePhotoLibraryVideoOpenFailure(
+                NSError(
+                    domain: "TaptionPhotoLibraryBatchImport",
+                    code: 1,
+                    userInfo: [NSLocalizedDescriptionKey: "Unable to open selected videos."]
+                )
+            )
+            return
+        }
+        loadPhotoLibraryVideosAsNLEMulticlip(loadedVideos)
+        logAutomation(
+            "photo_video_batch_loaded",
+            fields: [
+                "source": .string("photo_library_batch"),
+                "requested_count": .int(orderedIdentifiers.count),
+                "loaded_count": .int(loadedVideos.count),
+                "failed_count": .int(failedIdentifiers.count),
+                "failed_identifiers": .string(failedIdentifiers.joined(separator: ",")),
+                "status": .string(failedIdentifiers.isEmpty ? "ok" : "partial")
+            ]
+        )
+    }
+
     func preparePhotoLibraryVideoImport() async -> Bool {
         do {
             try await PhotoLibraryVideoPlaybackPipeline.ensureReadAccess()

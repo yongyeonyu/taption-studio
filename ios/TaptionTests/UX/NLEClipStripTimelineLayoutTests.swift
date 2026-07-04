@@ -43,12 +43,24 @@ struct NLEClipStripTimelineLayoutTests {
 
     @Test func nleClipPopupSourceDoesNotExposeOverwriteAction() throws {
         let source = try sourceText("Taption/UI/Release/TouchWidgetPopupViews.swift")
+        let popupSource = try sourceSlice(
+            in: source,
+            from: "struct NLEClipMergeProposalPopupView",
+            to: "struct NLEClipMergeProposalActionMenuState"
+        )
+        let stateSource = try sourceSlice(
+            in: source,
+            from: "struct NLEClipMergeProposalActionMenuState",
+            to: "struct SubtitleTimeEditDraftState"
+        )
 
-        #expect(source.contains("struct NLEClipMergeProposalActionMenuState"))
-        #expect(source.contains("let mergeEnabled: Bool"))
-        #expect(source.contains("let deleteEnabled: Bool"))
-        #expect(!source.contains("button.nle_clip_merge.overwrite"))
-        #expect(!source.contains("let overwriteEnabled: Bool"))
+        #expect(popupSource.contains("button.nle_clip_merge.merge"))
+        #expect(popupSource.contains("button.nle_clip_merge.delete"))
+        #expect(!popupSource.contains("button.nle_clip_merge.overwrite"))
+        #expect(!popupSource.contains("segmentSelectionActionOverwriteTitle"))
+        #expect(stateSource.contains("let mergeEnabled: Bool"))
+        #expect(stateSource.contains("let deleteEnabled: Bool"))
+        #expect(!stateSource.contains("overwriteEnabled"))
     }
 
     private func sourceText(_ path: String) throws -> String {
@@ -60,5 +72,15 @@ struct NLEClipStripTimelineLayoutTests {
             contentsOf: iosRoot.appendingPathComponent(path),
             encoding: .utf8
         )
+    }
+
+    private func sourceSlice(
+        in source: String,
+        from startNeedle: String,
+        to endNeedle: String
+    ) throws -> Substring {
+        let start = try #require(source.range(of: startNeedle))
+        let end = try #require(source.range(of: endNeedle, range: start.upperBound..<source.endIndex))
+        return source[start.lowerBound..<end.lowerBound]
     }
 }

@@ -47,8 +47,8 @@
 
 ## Live Action Item Order
 
-- remaining live action item count: `10`
-- current active order: `1 / 10`
+- remaining live action item count: `14`
+- current active order: `1 / 14`
 - current active item: `touch-latency-procreate-class-input-pipeline`
 - Detailed completed proof context for the live queue moved to
   `docs/planning_queue/complete_action_item.md`; current executable evidence
@@ -56,36 +56,49 @@
 - Current blockers by item:
   1. Touch latency: physical two-finger slice UITouch proof is still required;
      internal replay remains separate.
-  2. Video player canvas controls: top-left project-wide resolution/aspect/fit
+  2. iPad keyboard stuck dismissal: latest real-device logs must be captured and
+     the unexpected keyboard popup that does not disappear must be fixed.
+  3. Video player canvas controls: top-left project-wide resolution/aspect/fit
      menu plus top-right current-video info widget are not implemented yet.
-  3. NLE gap snap: selected left-edge double tap/drag should close the previous
+  4. Video player clip delete: a top-right video-player `X` / clip action menu
+     should delete the current NLE clip and mechanically clean subtitle timing.
+  5. Waveform Clip Segment: waveform and clip segments should become one
+     waveform-overlaid clip surface with green selected clip feedback and
+     selected-clip two-finger slice behavior.
+  6. Playhead subtitle preview: the subtitle preview text box to the right of
+     the playhead should render active subtitle text in fluorescent yellow.
+  7. NLE gap snap: selected left-edge double tap/drag should close the previous
      clip gap and update subtitle timing without rerunning STT/VAD/Whisper.
-  4. Manual VAD menu: automatic VAD must stop, and speech-region detection
+  8. Manual VAD menu: automatic VAD must stop, and speech-region detection
      should run only after the owner opens the VAD popup and confirms.
-  5. Recognition model lifecycle: Medium manifest-accepted install/relaunch
+  9. Recognition model lifecycle: Medium manifest-accepted install/relaunch
      proof and VAD accuracy acceptance are still open.
-  6. App Store closeout: account-side App Store Text, metadata, privacy,
+  10. App Store closeout: account-side App Store Text, metadata, privacy,
      screenshots, review notes, and paid pricing are still unverified.
-  7. NLE compatibility: local Taption package/FCPXML compatibility gates pass;
+  11. NLE compatibility: local Taption package/FCPXML compatibility gates pass;
      LumaFusion/VLLO project formats stay blocked, and connected-device
      multiclip touch proof remains open.
-  8. iPhone support: low-end phone connected-device performance proof is still
+  12. iPhone support: low-end phone connected-device performance proof is still
      required before changing release target family.
-  9. High-tier STT1/STT2/VAD: owner enablement and accepted connected-device
+  13. High-tier STT1/STT2/VAD: owner enablement and accepted connected-device
      proof remain required before public/default exposure.
-  10. RNNoise: model license/App Review approval plus connected/low-end
+  14. RNNoise: model license/App Review approval plus connected/low-end
      performance proof remain required before user-visible UI.
 - order:
   1. `touch-latency-procreate-class-input-pipeline`
-  2. `video-player-canvas-resolution-aspect-fit-controls`
-  3. `nle-selected-clip-gap-snap-and-subtitle-time-ripple`
-  4. `manual-vad-menu-and-explicit-speech-region-detection`
-  5. `recognition-model-lifecycle-hardening`
-  6. `app-store-closeout`
-  7. `nle-project-compatibility-and-multiclip-editing`
-  8. `ipad-portrait-refinement-and-iphone-support`
-  9. `high-tier-stt1-stt2-vad-ensemble`
-  10. `rnnoise-audio-noise-reduction`
+  2. `ipad-keyboard-spurious-popup-stuck-dismissal`
+  3. `video-player-canvas-resolution-aspect-fit-controls`
+  4. `video-player-top-right-clip-delete-and-subtitle-cleanup`
+  5. `nle-waveform-overlay-clip-segment-unification`
+  6. `playhead-subtitle-preview-fluorescent-yellow-text`
+  7. `nle-selected-clip-gap-snap-and-subtitle-time-ripple`
+  8. `manual-vad-menu-and-explicit-speech-region-detection`
+  9. `recognition-model-lifecycle-hardening`
+  10. `app-store-closeout`
+  11. `nle-project-compatibility-and-multiclip-editing`
+  12. `ipad-portrait-refinement-and-iphone-support`
+  13. `high-tier-stt1-stt2-vad-ensemble`
+  14. `rnnoise-audio-noise-reduction`
 
 ## P0. Complete NLE / Playback Speed
 
@@ -109,6 +122,46 @@
   - `ios/Taption/UX/Release/TimelineTrackpadGesturePolicy.swift`
   - `ios/Taption/UX/Release/TimelineTrackpadCompletionPolicy.swift`
   - `ios/Taption/UX/Release/TimelineViewportState.swift`
+
+### `ipad-keyboard-spurious-popup-stuck-dismissal`
+
+- Owner request: a real iPad session showed the software keyboard suddenly
+  popping up and then refusing to disappear; add a fix item based on current
+  device logs.
+- Current evidence:
+  1. Standard iCloud lookup under `~/Library/Mobile Documents/**/TaptionLogs`
+     found the TaptionLogs folder but no `TaptionLogs-*.txt` payload in this
+     session, so the implementation pass must first collect the latest
+     app-container/iCloud log from the affected iPad.
+  2. Latest local device automation logs contain keyboard/text-focus diagnostic
+     fields, but they are not enough to prove the specific stuck-keyboard
+     incident without the owner-session log.
+- Remaining actions:
+  1. Capture the affected iPad's latest Taption log and narrow the event chain
+     around `keyboard_visible`, `keyboard_height`,
+     `keyboard_retention_active`, pending explicit keyboard hide, first
+     responder registration, and `text_focus` phases.
+  2. Identify the path that opens the keyboard without an explicit subtitle text
+     edit request, including playback selection sync, timeline navigation,
+     keyboard-retention responder, preserved focus acquisition, and subtitle
+     editor transfer.
+  3. Fix dismissal so outside tap, explicit keyboard hide, leaving edit mode,
+     clip/timeline selection, popup presentation, and playback/navigation
+     cancel pending focus acquisition, release keyboard retention, and resign
+     any stale first responder.
+  4. Keep intentional keyboard-preserving flows intact: owner-enabled text edit,
+     LOCK/continuous subtitle editing, subtitle editor transfer, boundary drag
+     preservation, and hardware-keyboard navigation must not regress.
+  5. Add focused unit/source coverage for explicit keyboard hide, stale refocus
+     suppression, keyboard retention release, and same-segment blur behavior;
+     then capture connected-iPad proof that the keyboard does not reappear or
+     remain stuck after the reported workflow.
+- Owner files:
+  - `ios/Taption/UI/Release/EditorCanvasView+Keyboard.swift`
+  - `ios/Taption/UX/Release/EditorTextInputNavigationController.swift`
+  - `ios/Taption/UX/Release/KeyboardNavigationOverlayPolicy.swift`
+  - `ios/Taption/UI/Release/SubtitleMultilineTextInputView.swift`
+  - `ios/Taption/UI/Release/VideoTimelinePanels.swift`
 
 ### `video-player-canvas-resolution-aspect-fit-controls`
 
@@ -135,6 +188,87 @@
   - `ios/Taption/UI/Release/VideoPlayerPanelView.swift`
   - `ios/Taption/UI/Release/LightweightVideoPlayerView.swift`
   - `ios/Taption/Core/Release/Media/VideoPresentationState.swift`
+
+### `video-player-top-right-clip-delete-and-subtitle-cleanup`
+
+- Owner request: restore the clip delete `X` route, but place it in the video
+  player top-right area as an `X` / clip action menu instead of returning it to
+  the video player bottom. Deleting the current clip should also mechanically
+  clean up the subtitles for the removed clip range.
+- Remaining actions:
+  1. Add a video-player top-right `X` / clip action menu next to the current
+     video information widget; keep the top-left video-player menu reserved for
+     project-wide resolution/aspect/fit controls.
+  2. Resolve the delete target as the selected NLE clip first, then the
+     playhead/current video clip when no explicit clip is selected; disable or
+     hide the action when no NLE clip target exists.
+  3. Show a destructive confirmation that names the target clip and summarizes
+     subtitle cleanup before applying the delete.
+  4. Delete the target clip through the NLE planner/model path, rebuild
+     multisource playback, preserve undo/autosave/progressive snapshot safety,
+     seek to a valid neighboring clip or timeline frame, and log the result.
+  5. Clean subtitles mechanically without rerunning Recognition, VAD, or
+     Whisper: remove subtitle rows that belong to the deleted clip range and
+     recalculate/renumber remaining subtitle timing according to the timeline
+     gap behavior chosen by the clip-delete operation.
+- Owner files:
+  - `ios/Taption/UI/Release/VideoPlayerPanelView.swift`
+  - `ios/Taption/UI/Release/EditorCanvasView+Widgets.swift`
+  - `ios/Taption/UI/Release/ContentViewModel+NLEMulticlip.swift`
+  - `ios/Taption/Core/Common/Project/NLEMulticlipTimelinePlanner.swift`
+
+### `nle-waveform-overlay-clip-segment-unification`
+
+- Owner request: combine the waveform and clip segment into one
+  video-editor-like `Waveform Clip Segment` / `Clip Segment` surface by
+  overlaying clip segments on top of the existing waveform. Selecting a clip
+  should turn that waveform segment fluorescent green, and a two-finger
+  downward slice should split the selected clip at the current playhead while
+  preserving existing clip segment behavior.
+- Remaining actions:
+  1. Add a waveform-overlaid clip segment layer that shares the existing
+     waveform viewport/ruler/scrub layout; keep waveform loading/cache behavior
+     intact and avoid a separate duplicate clip strip once the overlay is
+     active.
+  2. Draw clip boundaries, labels, and left/right trim handles over the waveform;
+     selected clip regions use the existing fluorescent green selection style,
+     while unselected waveform/clip regions remain subdued.
+  3. Route tap selection on the overlaid clip segment to `selectedNLEClipID`, and
+     keep selected-clip split priority in `requestTrackpadTwoFingerSlice`: NLE
+     clip split wins before subtitle split only when the playhead is inside a
+     valid split range.
+  4. Preserve existing clip segment interactions on the unified surface: trim
+     handles, long-press-drag merge/delete proposal, Merge/Delete popup, current
+     gap-snap follow-up behavior, undo/autosave/progressive snapshot safety, and
+     logging.
+  5. Keep waveform speech ranges/VAD overlays as visual data only for this first
+     implementation; do not rerun Recognition, VAD, Whisper, or change
+     export/render output as part of this item.
+- Owner files:
+  - `ios/Taption/UI/Release/WaveformPanelView.swift`
+  - `ios/Taption/UI/Release/VideoTimelinePanels.swift`
+  - `ios/Taption/UI/Release/EditorCanvasView+Widgets.swift`
+  - `ios/Taption/UI/Release/EditorCanvasView+Actions.swift`
+  - `ios/Taption/UI/Release/TimelineContexts.swift`
+
+### `playhead-subtitle-preview-fluorescent-yellow-text`
+
+- Owner request: change the subtitle text color in the subtitle preview text box
+  to the right of the playhead to fluorescent yellow, so the active subtitle is
+  easier to recognize while editing and playback are moving.
+- Remaining actions:
+  1. Update the playhead-right subtitle preview widget so non-empty active
+     subtitle text renders in fluorescent yellow.
+  2. Keep the empty `No Subtitle` state muted, and do not change the time/frame
+     widget color or layout.
+  3. Preserve the existing playhead preview text-box sizing, placement,
+     line-limit, width measurement, and overlap guards.
+  4. Add focused coverage for the active-subtitle color contract and keep the
+     existing playhead widget width/placement diagnostics passing.
+- Owner files:
+  - `ios/Taption/UI/Release/TimelinePlayheadView.swift`
+  - `ios/Taption/UI/Release/TimelinePlayheadOverlayComponents.swift`
+  - `ios/Taption/UI/Release/EditorCanvasView+Widgets.swift`
 
 ### `nle-selected-clip-gap-snap-and-subtitle-time-ripple`
 
@@ -282,8 +416,8 @@
      official schema documentation, vendor permission, or accepted user-owned
      sample evidence exists; do not synthesize private project bundles.
   2. Capture connected-device touch proof for the visible multiclip controls and
-     top/right `X` clip-delete route before treating simulator UI proof as
-     physical interaction closure.
+     video-player top-right `X` / clip-delete menu route before treating
+     simulator UI proof as physical interaction closure.
 
 ### `ipad-portrait-refinement-and-iphone-support`
 

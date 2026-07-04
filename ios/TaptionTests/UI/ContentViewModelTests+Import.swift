@@ -1170,6 +1170,55 @@ extension ContentViewModelTests {
         })
     }
 
+    @Test func reorderNLEClipsAppliesThumbnailOrderAndLogsLatency() throws {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "First.mov",
+            duration: 3,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Second.mov",
+            duration: 2,
+            fps: 24,
+            resolution: CGSize(width: 1280, height: 720)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Third.mov",
+            duration: 1,
+            fps: 30,
+            resolution: CGSize(width: 960, height: 540)
+        )
+        #expect(model.focusNLEClip("clip_0_first"))
+
+        #expect(model.reorderNLEClips(orderedClipIDs: ["clip_2_third", "clip_0_first", "clip_1_second"]))
+
+        #expect(model.nleTimelineClips.map(\.id) == ["clip_2_third", "clip_0_first", "clip_1_second"])
+        #expect(model.nleTimelineClips.map(\.order) == [0, 1, 2])
+        #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0, 30, 120])
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [30, 120, 180])
+        #expect(model.selectedNLEClipID == "clip_0_first")
+        #expect(model.videoState.totalFrames == 180)
+        #expect(model.videoState.currentFrame == 30)
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_clips_reordered"
+                && fields["previous_order"] == .string("clip_0_first,clip_1_second,clip_2_third")
+                && fields["requested_order"] == .string("clip_2_third,clip_0_first,clip_1_second")
+                && fields["selected_clip_id"] == .string("clip_0_first")
+                && fields["clip_count_after"] == .int(3)
+                && fields["timeline_total_frames"] == .int(180)
+                && hasNonnegativeOperationElapsed(fields)
+                && hasNonnegativeIntegerField("clip_reorder_elapsed_ms", in: fields)
+        })
+    }
+
     @Test func selectedNLEClipSplitCutsManifestClipAtPlayhead() throws {
         let recorder = AutomationEventRecorder()
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in

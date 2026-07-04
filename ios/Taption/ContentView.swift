@@ -11,7 +11,7 @@ struct ContentView: View {
     @State private var didForceHelpPresentation = false
     @State private var appUILocalization = AppUILocalization.english
     @State private var isPhotoVideoPickerPresented = false
-    @State private var selectedPhotoVideoItem: PhotosPickerItem?
+    @State private var selectedPhotoVideoItems: [PhotosPickerItem] = []
     @State private var isLumaExportActionSheetPresented = false
     @Environment(\.scenePhase) private var scenePhase
 
@@ -183,11 +183,17 @@ struct ContentView: View {
         return "\(prompt.projectTitle)\n\n\(lead)"
     }
 
-    private func handlePhotoVideoSelection(_ item: PhotosPickerItem?) {
-        guard let item else { return }
+    private func handlePhotoVideoSelection(_ items: [PhotosPickerItem]) {
+        guard !items.isEmpty else { return }
         Task { @MainActor in
-            await model.handlePhotoLibraryVideoSelection(localIdentifier: item.itemIdentifier)
-            selectedPhotoVideoItem = nil
+            if items.count == 1 {
+                await model.handlePhotoLibraryVideoSelection(localIdentifier: items[0].itemIdentifier)
+            } else {
+                await model.handlePhotoLibraryVideoSelections(
+                    localIdentifiers: items.compactMap(\.itemIdentifier)
+                )
+            }
+            selectedPhotoVideoItems = []
         }
     }
 
@@ -290,12 +296,12 @@ struct ContentView: View {
                 }
                 .photosPicker(
                     isPresented: model.previewMode ? .constant(false) : $isPhotoVideoPickerPresented,
-                    selection: $selectedPhotoVideoItem,
+                    selection: $selectedPhotoVideoItems,
                     matching: .videos,
                     photoLibrary: .shared()
                 )
-                .onChange(of: selectedPhotoVideoItem) { _, item in
-                    handlePhotoVideoSelection(item)
+                .onChange(of: selectedPhotoVideoItems) { _, items in
+                    handlePhotoVideoSelection(items)
                 }
                 .onAppear {
                     handleOnAppear()
@@ -522,6 +528,9 @@ struct ContentView: View {
             onSeekToFrame: { frame in model.jumpToFrame(frame) },
             onSelectNLEClip: { clipID in
                 _ = model.focusNLEClip(clipID)
+            },
+            onReorderNLEClips: { orderedClipIDs in
+                model.reorderNLEClips(orderedClipIDs: orderedClipIDs)
             },
             onSplitNLEClip: { clipID, splitFrame in
                 model.splitNLEClip(clipID, atFrame: splitFrame)

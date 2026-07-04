@@ -111,7 +111,11 @@ extension ContentViewModel {
                 count += 1
             }
         }
-        importBatch.standaloneVideos.forEach { loadVideo(from: $0) }
+        if importBatch.standaloneVideos.count > 1 {
+            loadVideosAsNLEMulticlip(from: importBatch.standaloneVideos)
+        } else {
+            importBatch.standaloneVideos.forEach { loadVideo(from: $0) }
+        }
         var loadedStandaloneSrtCount = 0
         for srt in importBatch.standaloneSubtitles {
             if loadSrt(from: srt) {

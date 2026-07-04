@@ -107,6 +107,7 @@ struct EditorCanvasView: View {
     let onCancelPreviewedFrameJump: (Int) -> Void
     let onSeekToFrame: (Int) -> Void
     let onSelectNLEClip: (String) -> Void
+    let onReorderNLEClips: ([String]) -> Bool
     let onSplitNLEClip: (String, Int) -> Bool
     let onAdjustSelectedNLEClip: (
         NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,

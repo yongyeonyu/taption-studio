@@ -238,6 +238,7 @@ struct TimelineInteractionCallbacks {
     let onTrackpadTwoFingerSliceVisualOffsetChanged: (CGFloat) -> Void
     let onTrackpadPlayheadScrubToFrame: (Int, Bool) -> Void
     let onSelectNLEClip: (String) -> Void
+    let onReorderNLEClips: ([String]) -> Bool
     let onAdjustSelectedNLEClip: (
         NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
         NLEMulticlipTimelinePlanner.ClipAdjustmentDirection,
