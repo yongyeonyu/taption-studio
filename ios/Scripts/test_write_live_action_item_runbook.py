@@ -61,6 +61,7 @@ class LiveActionItemRunbookWriterTests(unittest.TestCase):
         self.assertIn("automationmodetool status", runbook)
         self.assertIn("ios/Scripts/run_multitouch_xcui_device_test.sh", runbook)
         self.assertIn("ios/Scripts/run_two_finger_slice_xcui_device_test.sh", runbook)
+        self.assertIn("run_physical_two_finger_slice_manual_gate.sh", runbook)
         self.assertNotIn("`ui-polish-file-info-exit-auto-caption-progress`", runbook)
         self.assertIn("`nle-project-compatibility-and-multiclip-editing`", runbook)
         self.assertIn("connected_device_multiclip_touch_proof_missing", runbook)
