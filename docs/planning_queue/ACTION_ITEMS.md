@@ -2589,6 +2589,22 @@
      action, clip move/reorder, and selected-clip-only top/right `X` deletion.
      Remaining work is
      connected-device touch proof.
+     - `2026-07-04 KST`: strengthened simulator UI proof for clip-control
+       disabled states and tap-to-popup routing. The existing
+       `testNLEClipControlsAndMergePopupForcedFixture` now asserts the selected
+       first clip exposes disabled `button.nle_clip.leading.lengthen` and
+       `button.nle_clip.move.previous`, while keeping
+       `button.nle_clip.trailing.lengthen` and `button.nle_clip.move.next`
+       enabled. Added `testNLEClipLengthenTapPresentsMergePopupForcedFixture`
+       without `AISS_FORCE_NLE_CLIP_MERGE_POPUP`; it verifies the popup is not
+       pre-forced, taps `button.nle_clip.trailing.lengthen`, and then requires
+       `nle_clip_merge_proposal_popup_presented` with `edge=trailing`,
+       `target=next`, and `allows_merge=true` plus visible merge/overwrite/delete
+       buttons. Focused UI proof passed
+       `UI_TEST_LOG_PATH='Reports/Logs/ui-tests-nle-clip-disabled-controls.log'
+       Scripts/run_ui_tests.sh` and
+       `UI_TEST_LOG_PATH='Reports/Logs/ui-tests-nle-clip-lengthen-popup.log'
+       Scripts/run_ui_tests.sh`.
      - `2026-07-04 KST`: Added ViewModel proof coverage for the remaining
        merge-popup actions. `selectedNLEClipOverwriteProposalAppliesAndLogsLatency`
        asserts `overwriteNLEClipProposal(...)` expands the kept clip over the
@@ -2613,6 +2629,14 @@
        missing elapsed fields, invalid JSON, or threshold violations. Unit proof
        passed `cd ios && python3 -m unittest
        Scripts/test_analyze_nle_perceived_delay.py`.
+     - `2026-07-04 KST`: the local perceived-delay analyzer now fails closed on
+       proof-contract mistakes. It reports `missing_required_event_contract`
+       when called without any `--require-event`, and `no_log_records_present`
+       when the supplied JSONL has no records, preventing empty logs or
+       contractless invocations from producing a green `status=ok`. Unit proof
+       passed `python3 -m unittest ios/Scripts/test_analyze_nle_perceived_delay.py`
+       with `9` tests; a `/dev/null` probe now returns `status=failed` with
+       `no_log_records_present` and the missing required event.
      - `2026-07-04 KST`: added simulator UI proof for clip tap focus latency:
        `cd ios && DESTINATION='platform=iOS Simulator,name=iPad Pro 11-inch
        (M5),OS=26.5'

@@ -207,6 +207,10 @@ def analyze(
 ) -> dict[str, Any]:
     records = list(iter_records(paths))
     failures: list[str] = []
+    if not required_aliases:
+        failures.append("missing_required_event_contract")
+    if not records:
+        failures.append("no_log_records_present")
     invalid_json = [record for record in records if record.get("event") == "invalid_json"]
     if invalid_json:
         failures.append("invalid_json_record_present")

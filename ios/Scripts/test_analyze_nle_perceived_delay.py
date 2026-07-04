@@ -306,12 +306,53 @@ class AnalyzeNLEPerceivedDelayTests(unittest.TestCase):
             root = Path(temp)
             log = root / "latest.jsonl"
             log.write_text("{not-json}\n", encoding="utf-8")
-            result = self.run_analyzer(log)
+            result = self.run_analyzer(
+                log,
+                "--require-event",
+                "clip_focus",
+            )
 
         self.assertEqual(result.returncode, 5)
         payload = json.loads(result.stdout)
         self.assertEqual(payload["invalid_json_record_count"], 1)
         self.assertIn("invalid_json_record_present", payload["failures"])
+
+    def test_rejects_missing_required_event_contract(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            log = self.write_log(
+                root,
+                "latest.jsonl",
+                [
+                    {
+                        "event": "nle_clip_focus_changed",
+                        "status": "ok",
+                        "clip_focus_elapsed_ms": 3,
+                    }
+                ],
+            )
+            result = self.run_analyzer(log)
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertIn("missing_required_event_contract", payload["failures"])
+
+    def test_rejects_empty_log(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            log = root / "latest.jsonl"
+            log.write_text("", encoding="utf-8")
+            result = self.run_analyzer(
+                log,
+                "--require-event",
+                "clip_focus",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["record_count"], 0)
+        self.assertIn("no_log_records_present", payload["failures"])
+        self.assertIn("missing_required_event_clip_focus", payload["failures"])
 
 
 if __name__ == "__main__":

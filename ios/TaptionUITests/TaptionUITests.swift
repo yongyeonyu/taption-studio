@@ -1704,15 +1704,22 @@ final class TaptionUITests: XCTestCase {
         let selectedClip = app.descendants(matching: .any)["button.nle_clip.\(selectedClipID)"].firstMatch
         XCTAssertTrue(selectedClip.waitForExistence(timeout: 8), "Missing selected NLE clip button")
 
+        let leadingLengthen = app.buttons["button.nle_clip.leading.lengthen"].firstMatch
         let trailingLengthen = app.buttons["button.nle_clip.trailing.lengthen"].firstMatch
         let trailingShorten = app.buttons["button.nle_clip.trailing.shorten"].firstMatch
         let leadingShorten = app.buttons["button.nle_clip.leading.shorten"].firstMatch
+        let movePrevious = app.buttons["button.nle_clip.move.previous"].firstMatch
         let moveNext = app.buttons["button.nle_clip.move.next"].firstMatch
+        XCTAssertTrue(leadingLengthen.waitForExistence(timeout: 8), "Missing leading lengthen arrow")
         XCTAssertTrue(trailingLengthen.waitForExistence(timeout: 8), "Missing trailing lengthen arrow")
         XCTAssertTrue(trailingShorten.waitForExistence(timeout: 8), "Missing trailing shorten arrow")
         XCTAssertTrue(leadingShorten.waitForExistence(timeout: 8), "Missing leading shorten arrow")
+        XCTAssertTrue(movePrevious.waitForExistence(timeout: 8), "Missing previous-clip move arrow")
         XCTAssertTrue(moveNext.waitForExistence(timeout: 8), "Missing next-clip move arrow")
+        XCTAssertFalse(leadingLengthen.isEnabled, "Leading lengthen should be disabled at the start of the timeline")
         XCTAssertTrue(trailingLengthen.isEnabled, "Trailing lengthen should open the collision popup for the split fixture")
+        XCTAssertFalse(movePrevious.isEnabled, "Previous-clip move arrow should be disabled for the first selected clip")
+        XCTAssertTrue(moveNext.isEnabled, "Next-clip move arrow should be enabled for the first selected clip")
 
         let mergeButton = app.buttons["button.nle_clip_merge.merge"].firstMatch
         let overwriteButton = app.buttons["button.nle_clip_merge.overwrite"].firstMatch
@@ -1748,6 +1755,46 @@ final class TaptionUITests: XCTestCase {
         ) {
             ($0["status"] as? String) == "ok"
         }
+    }
+
+    @MainActor
+    func testNLEClipLengthenTapPresentsMergePopupForcedFixture() throws {
+        let app = launchAppWithLocalFixture(
+            extraEnvironment: [
+                "AISS_FORCE_NLE_MULTICLIP_FIXTURE": "1"
+            ]
+        )
+
+        XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 8), "Missing screen.editor")
+        _ = waitForDiagnosticsEntry(
+            fileName: "latest.jsonl",
+            event: "nle_multiclip_forced_fixture",
+            timeout: 12
+        ) {
+            ($0["status"] as? String) == "ok"
+                && ($0["clip_count"] as? Int) == 2
+        }
+
+        let popupPanel = app.descendants(matching: .any)["panel.touch_widget_popup"].firstMatch
+        XCTAssertFalse(popupPanel.exists, "NLE clip merge popup should not be forced before tapping lengthen")
+        let trailingLengthen = app.buttons["button.nle_clip.trailing.lengthen"].firstMatch
+        XCTAssertTrue(trailingLengthen.waitForExistence(timeout: 8), "Missing trailing lengthen arrow")
+        XCTAssertTrue(trailingLengthen.isEnabled, "Trailing lengthen should be enabled for the split fixture")
+        trailingLengthen.tap()
+
+        _ = waitForDiagnosticsEntry(
+            fileName: "latest.jsonl",
+            event: "nle_clip_merge_proposal_popup_presented",
+            timeout: 8
+        ) {
+            ($0["target"] as? String) == "next"
+                && ($0["edge"] as? String) == "trailing"
+                && ($0["allows_merge"] as? Bool) == true
+        }
+
+        XCTAssertTrue(app.buttons["button.nle_clip_merge.merge"].waitForExistence(timeout: 8), "Missing NLE clip merge button")
+        XCTAssertTrue(app.buttons["button.nle_clip_merge.overwrite"].waitForExistence(timeout: 5), "Missing NLE clip overwrite button")
+        XCTAssertTrue(app.buttons["button.nle_clip_merge.delete"].waitForExistence(timeout: 5), "Missing NLE clip delete button")
     }
 
     @MainActor
