@@ -1820,6 +1820,50 @@ final class TaptionUITests: XCTestCase {
     }
 
     @MainActor
+    func testNLEClipMoveLogsLatencyForcedFixture() throws {
+        let app = launchAppWithLocalFixture(
+            extraEnvironment: [
+                "AISS_FORCE_NLE_MULTICLIP_FIXTURE": "1"
+            ]
+        )
+
+        XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 8), "Missing screen.editor")
+        let forcedFixture = waitForDiagnosticsEntry(
+            fileName: "latest.jsonl",
+            event: "nle_multiclip_forced_fixture",
+            timeout: 12
+        ) {
+            ($0["status"] as? String) == "ok"
+                && ($0["clip_count"] as? Int) == 2
+        }
+        guard let leftClipID = forcedFixture["left_clip_id"] as? String,
+              let rightClipID = forcedFixture["right_clip_id"] as? String else {
+            XCTFail("Missing forced fixture clip ids")
+            return
+        }
+
+        let moveNext = app.buttons["button.nle_clip.move.next"].firstMatch
+        XCTAssertTrue(moveNext.waitForExistence(timeout: 8), "Missing next-clip move arrow")
+        XCTAssertTrue(moveNext.isEnabled, "Next-clip move arrow should be enabled for the left fixture clip")
+        moveNext.tap()
+
+        _ = waitForDiagnosticsEntry(
+            fileName: "latest.jsonl",
+            event: "nle_clip_moved",
+            timeout: 8
+        ) {
+            ($0["status"] as? String) == "ok"
+                && ($0["moved_clip_id"] as? String) == leftClipID
+                && ($0["displaced_clip_id"] as? String) == rightClipID
+                && ($0["direction"] as? String) == "next"
+                && ($0["from_index"] as? Int) == 0
+                && ($0["to_index"] as? Int) == 1
+                && ($0["clip_count_after"] as? Int) == 2
+                && (($0["clip_move_elapsed_ms"] as? Int) ?? -1) >= 0
+        }
+    }
+
+    @MainActor
     func testTouchingTimelineSilenceSegmentEdgeSelectsIt() throws {
         let app = launchAppWithLocalFixture()
 

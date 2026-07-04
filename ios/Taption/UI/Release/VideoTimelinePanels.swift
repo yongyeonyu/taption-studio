@@ -1207,12 +1207,14 @@ private struct NLEClipStripView: View {
             .accessibilityLabel(block.displayName)
             .accessibilityValue(block.isSelected ? "Selected clip" : "Clip")
             .accessibilityIdentifier("button.nle_clip.\(block.id)")
+            .zIndex(0)
 
             if block.isSelected, let selectedAvailability, selectedAvailability.clipID == block.id {
                 clipControls(
                     for: selectedAvailability,
                     moveAvailability: selectedMoveAvailability?.clipID == block.id ? selectedMoveAvailability : nil
                 )
+                .zIndex(1)
             }
         }
         .frame(width: blockWidth, height: block.isSelected ? 30 : 20)
@@ -1303,8 +1305,9 @@ private struct NLEClipStripView: View {
                 .font(.system(size: 7, weight: .heavy))
                 .foregroundStyle(isEnabled ? Color.white : Color.white.opacity(0.30))
                 .frame(width: 13, height: 9)
-                .contentShape(Rectangle())
         }
+        .frame(width: 24, height: 22)
+        .contentShape(Rectangle())
         .buttonStyle(.plain)
         .disabled(!isEnabled)
         .accessibilityLabel(accessibilityID.replacingOccurrences(of: ".", with: " "))

@@ -2549,6 +2549,12 @@
        -only-testing:TaptionTests/ContentViewModelTests/videoCloseButtonDeletesSelectedClipBeforePlayheadSyncedClip
        -only-testing:TaptionTests/ContentViewModelTests/multiclipVideoCloseButtonFallsBackToPlayheadSyncedClip
        -quiet`.
+     - Next durable-access slice: add a local `NLESourceAccessStore` for
+       per-clip file-source bookmarks keyed by the normalized NLE source key,
+       then route file-backed runtime asset recovery through that store before
+       declaring reopened multi-source projects permission-safe. Keep `.aissproj`
+       schema unchanged for the first simulator slice; the bookmark grant is
+       local app state, while project portability remains based on `source_path`.
   2. Add selected-clip cut/slice, lengthen, shorten, join/merge, overwrite
      popup, and disabled-arrow states using the same UX contract as subtitle
      segment editing. The selected-clip slice route, disabled-state
@@ -2556,7 +2562,8 @@
      mutations, same-source split-piece join/heal, and model/UI route for the
      clip merge/overwrite/delete popup now exist. Simulator screenshot/UI-tap
      proof now covers the visible diamond/arrow controls, popup buttons, merge
-     action, and selected-clip-only top/right `X` deletion. Remaining work is
+     action, clip move/reorder, and selected-clip-only top/right `X` deletion.
+     Remaining work is
      connected-device touch proof.
      - `2026-07-04 KST`: Added ViewModel proof coverage for the remaining
        merge-popup actions. `selectedNLEClipOverwriteProposalAppliesAndLogsLatency`
@@ -2734,10 +2741,28 @@
        `AudioSpeechRegionExtractorTests` on `iPad Air 11-inch (M4),OS=26.5`,
        and `cd ios && python3 -m unittest
        Scripts/test_analyze_nle_perceived_delay.py`.
+     - `2026-07-04 KST`: added simulator UI proof for clip move/reorder
+       latency and fixed the hit route it exposed. The first
+       `testNLEClipMoveLogsLatencyForcedFixture` run tapped
+       `button.nle_clip.move.next` but only logged `nle_clip_focus_changed`,
+       which showed the small clip-control hit target was falling through to the
+       parent clip-selection button. `VideoTimelinePanels.swift` now gives NLE
+       clip controls a larger stable hit frame and a higher z-index while
+       preserving the compact icon size. The rerun passed:
+       `cd ios && DESTINATION='platform=iOS Simulator,name=iPad Pro 11-inch
+       (M5),OS=26.5'
+       TEST_FILTER='TaptionUITests/TaptionUITests/testNLEClipMoveLogsLatencyForcedFixture'
+       UI_TEST_LOG_PATH='Reports/Logs/ui-tests-nle-clip-move.log'
+       Scripts/run_ui_tests.sh`. Analyzer proof over the generated log passed at
+       `ios/Reports/Automation/nle-clip-move-perceived-delay-summary-20260704184851.json`
+       with `failures=[]`, `multiclip_import_elapsed_ms max=0`,
+       `clip_move_elapsed_ms max=4`, and `composition_rebuild_elapsed_ms
+       max=143`.
   4. Add selected-clip move/reorder parity. Same-track adjacent move left/right,
      disabled edge states, and `nle_clip_moved` logging now exist in
      planner/ViewModel/UI. Simulator screenshot/UI-tap proof now covers the
-     visible controls. Remaining proof gap is connected-device touch proof.
+     visible controls and a real `button.nle_clip.move.next` tap reaching
+     `nle_clip_moved`. Remaining proof gap is connected-device touch proof.
 
 ### `ipad-portrait-refinement-and-iphone-support`
 
