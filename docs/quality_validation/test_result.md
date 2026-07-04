@@ -107,6 +107,14 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
   - This is the current proof that the Recognition resource governor is applied
     before draft batch sizing. Older command-split and memory/cache runs remain
     narrower proof surfaces, not replacements for this rerun.
+  - `2026-07-04 KST` local instrumentation follow-up: the
+    Whisper ProgressiveProof overlap sample now emits `main_actor_heartbeat_*`
+    fields and the analyzer exposes fail-closed budgets for snapshot main-actor
+    publish time plus heartbeat p95/max. Validation passed
+    `python3 -m unittest ios/Scripts/test_analyze_whisper_progressive_proof.py`,
+    `git diff --check`, and generic iOS build. This does not replace a fresh
+    connected-iPad Large Recognition/NLE overlap rerun; it makes that rerun able
+    to fail directly on missing or over-budget UI responsiveness fields.
 - latest post-release touch/L-handle physical XCUITest proof:
   - `ios/Reports/BetaDeviceTest/touch-lhandle-after-passcode-off-20260703T150837Z/`
     ran on the connected iPad after passcode-off/Developer Tools recheck and

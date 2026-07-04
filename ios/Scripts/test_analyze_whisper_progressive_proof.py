@@ -66,6 +66,13 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
                 "recognition_stream_active": True,
                 "status": "ok",
                 "window_sequence": 1,
+                "ui_responsiveness_probe": "main_actor_heartbeat_during_recognition_nle_overlap",
+                "main_actor_heartbeat_sample_count": 12,
+                "main_actor_heartbeat_interval_ms": 16.0,
+                "main_actor_heartbeat_p50_ms": 16.8,
+                "main_actor_heartbeat_p95_ms": 19.5,
+                "main_actor_heartbeat_max_ms": 22.0,
+                "main_actor_heartbeat_samples_ms": "16.4,16.6,16.8,17.0,18.3,19.5,22.0",
                 "playback_toggle_start_command_elapsed_ms": 8.5,
                 "playback_frame_progress_wait_elapsed_ms": 501.0,
             },
@@ -95,6 +102,7 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
                 "subtitle_patch_removed_count": 0,
                 "subtitle_patch_noop": False,
                 "subtitle_patch_applied": True,
+                "snapshot_main_actor_publish_elapsed_ms": 6.0,
                 "window_sequence": 2,
             },
             {
@@ -123,6 +131,7 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
                 "subtitle_patch_removed_count": 0,
                 "subtitle_patch_noop": True,
                 "subtitle_patch_applied": False,
+                "snapshot_main_actor_publish_elapsed_ms": 5.0,
                 "window_sequence": 3,
             },
             {
@@ -195,6 +204,10 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
                 "playback_toggle_start_command_sample_count": 2,
                 "playback_frame_progress_wait_p95_ms": 501.0,
                 "playback_frame_progress_wait_sample_count": 2,
+                "ui_responsiveness_probe": "main_actor_heartbeat_during_recognition_nle_overlap",
+                "main_actor_heartbeat_sample_count": 12,
+                "main_actor_heartbeat_p95_ms": 19.5,
+                "main_actor_heartbeat_max_ms": 22.0,
                 "resource_governor_edit_active_during_recognition": False,
                 "resource_governor_playback_active_during_recognition": True,
                 "resource_governor_throttle_policy_during_recognition": "interactive_throttle",
@@ -386,6 +399,12 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
             "750",
             "--max-playback-toggle-start-command-p95-ms",
             "33.4",
+            "--max-snapshot-main-actor-publish-ms",
+            "12",
+            "--max-main-actor-heartbeat-p95-ms",
+            "50",
+            "--max-main-actor-heartbeat-max-ms",
+            "120",
         )
 
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
@@ -405,6 +424,10 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
         self.assertEqual(payload["playback_toggle_start_command_p95_ms"], 9.5)
         self.assertEqual(payload["playback_frame_progress_wait_sample_count"], 2)
         self.assertEqual(payload["playback_frame_progress_wait_p95_ms"], 501.0)
+        self.assertEqual(payload["snapshot_main_actor_publish_elapsed_ms_max"], 6.0)
+        self.assertEqual(payload["main_actor_heartbeat_sample_count"], 12)
+        self.assertEqual(payload["main_actor_heartbeat_p95_ms"], 19.5)
+        self.assertEqual(payload["main_actor_heartbeat_max_ms"], 22.0)
         self.assertTrue(payload["resource_governor_throttled_during_recognition"])
         self.assertEqual(
             payload["resource_governor_throttle_policy_during_recognition"],
@@ -874,6 +897,9 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
         records[5]["seek_responsiveness_p95_ms"] = 4.25
         records[5]["playback_toggle_responsiveness_p95_ms"] = 900.0
         records[5]["playback_toggle_start_command_p95_ms"] = 45.0
+        records[3]["snapshot_main_actor_publish_elapsed_ms"] = 18.0
+        records[5]["main_actor_heartbeat_p95_ms"] = 65.0
+        records[5]["main_actor_heartbeat_max_ms"] = 130.0
 
         result = self.run_analyzer(
             records,
@@ -886,6 +912,12 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
             "750",
             "--max-playback-toggle-start-command-p95-ms",
             "33.4",
+            "--max-snapshot-main-actor-publish-ms",
+            "12",
+            "--max-main-actor-heartbeat-p95-ms",
+            "50",
+            "--max-main-actor-heartbeat-max-ms",
+            "120",
         )
 
         self.assertEqual(result.returncode, 5)
@@ -900,12 +932,28 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
             "playback_toggle_start_command_p95_ms_too_high_value_45.0_max_33.4",
             payload["failures"],
         )
+        self.assertIn(
+            "snapshot_main_actor_publish_elapsed_ms_max_too_high_value_18.0_max_12.0",
+            payload["failures"],
+        )
+        self.assertIn(
+            "main_actor_heartbeat_p95_ms_too_high_value_65.0_max_50.0",
+            payload["failures"],
+        )
+        self.assertIn(
+            "main_actor_heartbeat_max_ms_too_high_value_130.0_max_120.0",
+            payload["failures"],
+        )
 
     def test_parallelism_budget_gate_rejects_missing_measurements(self) -> None:
         records = self.proof_records()
         records[5].pop("seek_responsiveness_p95_ms")
         records[5].pop("playback_toggle_responsiveness_p95_ms")
         records[5].pop("playback_toggle_start_command_p95_ms")
+        records[3].pop("snapshot_main_actor_publish_elapsed_ms")
+        records[4].pop("snapshot_main_actor_publish_elapsed_ms")
+        records[5].pop("main_actor_heartbeat_p95_ms")
+        records[5].pop("main_actor_heartbeat_max_ms")
 
         result = self.run_analyzer(
             records,
@@ -916,6 +964,12 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
             "750",
             "--max-playback-toggle-start-command-p95-ms",
             "33.4",
+            "--max-snapshot-main-actor-publish-ms",
+            "12",
+            "--max-main-actor-heartbeat-p95-ms",
+            "50",
+            "--max-main-actor-heartbeat-max-ms",
+            "120",
         )
 
         self.assertEqual(result.returncode, 5)
@@ -923,6 +977,9 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
         self.assertIn("missing_seek_responsiveness_p95_ms", payload["failures"])
         self.assertIn("missing_playback_toggle_responsiveness_p95_ms", payload["failures"])
         self.assertIn("missing_playback_toggle_start_command_p95_ms", payload["failures"])
+        self.assertIn("missing_snapshot_main_actor_publish_elapsed_ms_max", payload["failures"])
+        self.assertIn("missing_main_actor_heartbeat_p95_ms", payload["failures"])
+        self.assertIn("missing_main_actor_heartbeat_max_ms", payload["failures"])
 
     def test_model_install_checksum_cache_gate_accepts_cached_source(self) -> None:
         records = self.proof_records()

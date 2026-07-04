@@ -175,6 +175,9 @@ def main() -> int:
     parser.add_argument("--max-seek-responsiveness-p95-ms", type=float)
     parser.add_argument("--max-playback-toggle-responsiveness-p95-ms", type=float)
     parser.add_argument("--max-playback-toggle-start-command-p95-ms", type=float)
+    parser.add_argument("--max-snapshot-main-actor-publish-ms", type=float)
+    parser.add_argument("--max-main-actor-heartbeat-p95-ms", type=float)
+    parser.add_argument("--max-main-actor-heartbeat-max-ms", type=float)
     parser.add_argument("--max-memory-pressure-stage", choices=tuple(MEMORY_PRESSURE_ORDER))
     parser.add_argument("--max-stt2-vad-alignment-error-sec", type=float, default=0.12)
     args = parser.parse_args()
@@ -441,6 +444,16 @@ def main() -> int:
             )
 
     snapshot_records = [record for _, record in snapshots]
+    snapshot_main_actor_publish_elapsed_ms_max = max_value(
+        snapshot_records,
+        "snapshot_main_actor_publish_elapsed_ms",
+    )
+    append_max_metric_failure(
+        failures,
+        metric_name="snapshot_main_actor_publish_elapsed_ms_max",
+        value=snapshot_main_actor_publish_elapsed_ms_max,
+        limit=args.max_snapshot_main_actor_publish_ms,
+    )
     one_line_violation_max = max_value(snapshot_records + completed, "one_line_violation_count")
     if args.require_one_line_clean and (one_line_violation_max is None or one_line_violation_max != 0):
         failures.append(f"one_line_violation_count_{one_line_violation_max}")
@@ -576,6 +589,15 @@ def main() -> int:
     playback_frame_progress_wait_p95_ms = (
         numeric_float(latest_completed, "playback_frame_progress_wait_p95_ms") if latest_completed else None
     )
+    main_actor_heartbeat_sample_count = (
+        numeric_int(latest_completed, "main_actor_heartbeat_sample_count") if latest_completed else None
+    )
+    main_actor_heartbeat_p95_ms = (
+        numeric_float(latest_completed, "main_actor_heartbeat_p95_ms") if latest_completed else None
+    )
+    main_actor_heartbeat_max_ms = (
+        numeric_float(latest_completed, "main_actor_heartbeat_max_ms") if latest_completed else None
+    )
     if args.require_playback_edit_measured:
         if playback_stutter_status != "measured_ok":
             failures.append(f"playback_stutter_status_{playback_stutter_status or 'missing'}")
@@ -591,6 +613,12 @@ def main() -> int:
             failures.append(f"edit_responsiveness_sample_count_{edit_responsiveness_sample_count}")
         if edit_responsiveness_p95_ms is None:
             failures.append("missing_edit_responsiveness_p95_ms")
+        if main_actor_heartbeat_sample_count is None or main_actor_heartbeat_sample_count <= 0:
+            failures.append(f"main_actor_heartbeat_sample_count_{main_actor_heartbeat_sample_count}")
+        if main_actor_heartbeat_p95_ms is None:
+            failures.append("missing_main_actor_heartbeat_p95_ms")
+        if main_actor_heartbeat_max_ms is None:
+            failures.append("missing_main_actor_heartbeat_max_ms")
     append_max_metric_failure(
         failures,
         metric_name="edit_responsiveness_p95_ms",
@@ -614,6 +642,18 @@ def main() -> int:
         metric_name="playback_toggle_start_command_p95_ms",
         value=playback_toggle_start_command_p95_ms,
         limit=args.max_playback_toggle_start_command_p95_ms,
+    )
+    append_max_metric_failure(
+        failures,
+        metric_name="main_actor_heartbeat_p95_ms",
+        value=main_actor_heartbeat_p95_ms,
+        limit=args.max_main_actor_heartbeat_p95_ms,
+    )
+    append_max_metric_failure(
+        failures,
+        metric_name="main_actor_heartbeat_max_ms",
+        value=main_actor_heartbeat_max_ms,
+        limit=args.max_main_actor_heartbeat_max_ms,
     )
 
     resource_governor_throttled_during_recognition = (
@@ -1079,6 +1119,7 @@ def main() -> int:
         "recognizing_rows_hidden_for_accuracy_violation_count": (
             recognizing_rows_hidden_for_accuracy_violation_count
         ),
+        "snapshot_main_actor_publish_elapsed_ms_max": snapshot_main_actor_publish_elapsed_ms_max,
         "subtitle_count": numeric_int(latest_completed, "subtitle_count") if latest_completed else None,
         "recognized_subtitle_count": numeric_int(latest_completed, "recognized_subtitle_count") if latest_completed else None,
         "completed_placeholder_gap_count": numeric_int(latest_completed, "placeholder_gap_count") if latest_completed else None,
@@ -1119,6 +1160,9 @@ def main() -> int:
         "playback_toggle_start_command_p95_ms": playback_toggle_start_command_p95_ms,
         "playback_frame_progress_wait_sample_count": playback_frame_progress_wait_sample_count,
         "playback_frame_progress_wait_p95_ms": playback_frame_progress_wait_p95_ms,
+        "main_actor_heartbeat_sample_count": main_actor_heartbeat_sample_count,
+        "main_actor_heartbeat_p95_ms": main_actor_heartbeat_p95_ms,
+        "main_actor_heartbeat_max_ms": main_actor_heartbeat_max_ms,
         "resource_governor_throttled_during_recognition": resource_governor_throttled_during_recognition,
         "resource_governor_throttle_policy_during_recognition": (
             resource_governor_throttle_policy_during_recognition

@@ -195,10 +195,20 @@ private struct WhisperProgressiveProofInteractiveSample {
     let playbackToggleElapsedMilliseconds: Double
     let playbackToggleStartCommandElapsedMilliseconds: Double
     let playbackFrameProgressWaitElapsedMilliseconds: Double
+    let mainActorHeartbeat: WhisperProgressiveProofMainActorHeartbeatSummary
     let playbackWasReady: Bool
     let playbackFrameDelta: Int
     let playbackTimeDeltaSeconds: Double
     let playbackProgressed: Bool
+}
+
+private struct WhisperProgressiveProofMainActorHeartbeatSummary {
+    let sampleCount: Int
+    let intervalMs: Double
+    let samplesMS: [Double]
+    let p50Ms: Double
+    let p95Ms: Double
+    let maxMs: Double
 }
 
 private struct WhisperProgressiveProofResourceSample {
@@ -562,6 +572,9 @@ extension ContentViewModel {
             var playbackToggleElapsedSamples: [Double] = []
             var playbackToggleStartCommandElapsedSamples: [Double] = []
             var playbackFrameProgressWaitElapsedSamples: [Double] = []
+            var mainActorHeartbeatP95Samples: [Double] = []
+            var mainActorHeartbeatMaxSamples: [Double] = []
+            var mainActorHeartbeatSampleCountMax = 0
             var playbackReadySamples: [Bool] = []
             var playbackFrameDeltaSamples: [Int] = []
             var playbackTimeDeltaSamples: [Double] = []
@@ -631,6 +644,14 @@ extension ContentViewModel {
                         )
                         playbackFrameProgressWaitElapsedSamples.append(
                             sample.playbackFrameProgressWaitElapsedMilliseconds
+                        )
+                    }
+                    if sample.mainActorHeartbeat.sampleCount > 0 {
+                        mainActorHeartbeatP95Samples.append(sample.mainActorHeartbeat.p95Ms)
+                        mainActorHeartbeatMaxSamples.append(sample.mainActorHeartbeat.maxMs)
+                        mainActorHeartbeatSampleCountMax = max(
+                            mainActorHeartbeatSampleCountMax,
+                            sample.mainActorHeartbeat.sampleCount
                         )
                     }
                     playbackFrameDeltaSamples.append(sample.playbackFrameDelta)
@@ -831,6 +852,9 @@ extension ContentViewModel {
                     playbackToggleElapsedMilliseconds: playbackToggleElapsedSamples,
                     playbackToggleStartCommandElapsedMilliseconds: playbackToggleStartCommandElapsedSamples,
                     playbackFrameProgressWaitElapsedMilliseconds: playbackFrameProgressWaitElapsedSamples,
+                    mainActorHeartbeatP95Milliseconds: mainActorHeartbeatP95Samples,
+                    mainActorHeartbeatMaxMilliseconds: mainActorHeartbeatMaxSamples,
+                    mainActorHeartbeatSampleCountMax: mainActorHeartbeatSampleCountMax,
                     playbackReadySamples: playbackReadySamples,
                     playbackFrameDeltaSamples: playbackFrameDeltaSamples,
                     playbackTimeDeltaSamples: playbackTimeDeltaSamples,
@@ -1413,10 +1437,11 @@ extension ContentViewModel {
             after: timeAfterPlaybackStart
         )
         let playbackProgressed = playbackFrameDelta > 0 || playbackTimeDelta >= 0.05
+        let playbackElapsed = ProcessInfo.processInfo.systemUptime - playbackStarted
+        let mainActorHeartbeat = await measureWhisperProgressiveProofMainActorHeartbeat()
         if isPlaying {
             togglePlayback(preservingSelectionForEditing: true)
         }
-        let playbackElapsed = ProcessInfo.processInfo.systemUptime - playbackStarted
 
         var fields: [String: AutomationLogValue] = [
             "segment_id": .string(segment.id.uuidString),
@@ -1438,6 +1463,17 @@ extension ContentViewModel {
             "playback_frame_delta_after_500ms": .int(playbackFrameDelta),
             "playback_time_delta_sec": .double(playbackTimeDelta),
             "playback_frame_progressed": .bool(playbackProgressed),
+            "ui_responsiveness_probe": .string("main_actor_heartbeat_during_recognition_nle_overlap"),
+            "main_actor_heartbeat_sample_count": .int(mainActorHeartbeat.sampleCount),
+            "main_actor_heartbeat_interval_ms": .double(mainActorHeartbeat.intervalMs),
+            "main_actor_heartbeat_p50_ms": .double(mainActorHeartbeat.p50Ms),
+            "main_actor_heartbeat_p95_ms": .double(mainActorHeartbeat.p95Ms),
+            "main_actor_heartbeat_max_ms": .double(mainActorHeartbeat.maxMs),
+            "main_actor_heartbeat_samples_ms": .string(
+                mainActorHeartbeat.samplesMS
+                    .map { String(format: "%.1f", $0) }
+                    .joined(separator: ",")
+            ),
             "scrub_stutter_status": .string("measured_ok"),
             "playback_stutter_status": .string(
                 playbackWasReady
@@ -1462,6 +1498,7 @@ extension ContentViewModel {
             playbackToggleElapsedMilliseconds: playbackElapsed * 1_000,
             playbackToggleStartCommandElapsedMilliseconds: playbackToggleStartCommandElapsed * 1_000,
             playbackFrameProgressWaitElapsedMilliseconds: playbackFrameProgressWaitElapsed * 1_000,
+            mainActorHeartbeat: mainActorHeartbeat,
             playbackWasReady: playbackWasReady,
             playbackFrameDelta: playbackFrameDelta,
             playbackTimeDeltaSeconds: playbackTimeDelta,
@@ -1618,6 +1655,9 @@ extension ContentViewModel {
         playbackToggleElapsedMilliseconds: [Double],
         playbackToggleStartCommandElapsedMilliseconds: [Double],
         playbackFrameProgressWaitElapsedMilliseconds: [Double],
+        mainActorHeartbeatP95Milliseconds: [Double],
+        mainActorHeartbeatMaxMilliseconds: [Double],
+        mainActorHeartbeatSampleCountMax: Int,
         playbackReadySamples: [Bool],
         playbackFrameDeltaSamples: [Int],
         playbackTimeDeltaSamples: [Double],
@@ -1647,6 +1687,8 @@ extension ContentViewModel {
             "playback_frame_progress_wait_sample_count": .int(
                 playbackFrameProgressWaitElapsedMilliseconds.count
             ),
+            "ui_responsiveness_probe": .string("main_actor_heartbeat_during_recognition_nle_overlap"),
+            "main_actor_heartbeat_sample_count": .int(mainActorHeartbeatSampleCountMax),
             "playback_ready_sample_count": .int(playbackReadyCount),
             "playback_frame_progress_sample_count": .int(playbackFrameDeltaSamples.count),
             "playback_frame_progressed_count": .int(playbackProgressedCount),
@@ -1688,7 +1730,38 @@ extension ContentViewModel {
                 )
             )
         }
+        if !mainActorHeartbeatP95Milliseconds.isEmpty {
+            fields["main_actor_heartbeat_p95_ms"] = .double(mainActorHeartbeatP95Milliseconds.max() ?? 0)
+        }
+        if !mainActorHeartbeatMaxMilliseconds.isEmpty {
+            fields["main_actor_heartbeat_max_ms"] = .double(mainActorHeartbeatMaxMilliseconds.max() ?? 0)
+        }
         return fields
+    }
+
+    private func measureWhisperProgressiveProofMainActorHeartbeat(
+        sampleCount: Int = 12,
+        intervalNanoseconds: UInt64 = 16_000_000
+    ) async -> WhisperProgressiveProofMainActorHeartbeatSummary {
+        let boundedSampleCount = max(1, sampleCount)
+        let intervalMs = Double(intervalNanoseconds) / 1_000_000
+        var elapsedValues: [Double] = []
+        elapsedValues.reserveCapacity(boundedSampleCount)
+        for _ in 0..<boundedSampleCount {
+            let started = ProcessInfo.processInfo.systemUptime
+            try? await Task.sleep(nanoseconds: intervalNanoseconds)
+            let elapsed = max(0, (ProcessInfo.processInfo.systemUptime - started) * 1_000)
+            elapsedValues.append(elapsed)
+        }
+        let sortedValues = elapsedValues.sorted()
+        return WhisperProgressiveProofMainActorHeartbeatSummary(
+            sampleCount: elapsedValues.count,
+            intervalMs: intervalMs,
+            samplesMS: elapsedValues,
+            p50Ms: WhisperProgressiveProofMetricPolicy.percentile(sortedValues, 0.50),
+            p95Ms: WhisperProgressiveProofMetricPolicy.percentile(sortedValues, 0.95),
+            maxMs: elapsedValues.max() ?? 0
+        )
     }
 
     private static func whisperProgressiveProofPlaybackTimeDelta(

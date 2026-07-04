@@ -1540,6 +1540,16 @@
     `nominal`, `snapshot_count=13`, `progressive_update_count=12`, and
     `hypothesis_transcript_row_count=65`. This is the current physical-device
     proof that the resource governor is applied before draft batch sizing.
+  - `2026-07-04 KST`: local Recognition/NLE overlap proof instrumentation now
+    emits `main_actor_heartbeat_*` fields from the simulated edit/seek/playback
+    overlap sample, summarizes the max heartbeat p95/max in the completed proof
+    event, and wires fail-closed analyzer budgets for snapshot main-actor publish
+    time plus heartbeat p95/max. Validation passed
+    `python3 -m unittest ios/Scripts/test_analyze_whisper_progressive_proof.py`,
+    `git diff --check`, and generic iOS build. This is proof-schema hardening
+    only; it must not be counted as a fresh connected-iPad whole-loop benchmark
+    until the Large Recognition/NLE overlap proof is rerun with the new heartbeat
+    fields from fresh device logs.
 - Owner files:
   - `ios/Taption/UI/Release/EditorWidgetLayoutHandleView.swift`
   - `ios/Taption/UI/Release/EditorCanvasView+Widgets.swift`
