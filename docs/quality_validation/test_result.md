@@ -84,6 +84,12 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     timeline-track, clip ownership, and cut/seam/gap anchor edges. This is a
     model-only step toward clip cut, join, and duration-adjustment operations;
     it does not claim UI/import/persistence/export/Recognition behavior proof.
+  - Current operation-surface slice materializes deterministic
+    `ClipOperationCandidateNode` rows for trim-leading, trim-trailing,
+    join-adjacent-clips, and close-timeline-gap candidates, with graph edges
+    back to clip, trim-handle, seam, gap, and cut-boundary inputs. This is still
+    model-only; the Album/Files append flow, clip selection/focus movement, and
+    runtime multiclip UI proof remain open in `ACTION_ITEMS.md`.
   - Focused proof passed:
     `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption
     -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)'

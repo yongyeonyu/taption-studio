@@ -27,6 +27,7 @@ struct NLEProjectGraphSnapshotTests {
         #expect(snapshot.clipNodes.map(\.timelineTrackNodeID) == [timelineTrack.id, timelineTrack.id])
         #expect(snapshot.clipNodes.map(\.timelineStartFrame) == [0, 300])
         #expect(snapshot.clipTrimHandleNodes.count == 4)
+        #expect(snapshot.clipOperationCandidateNodes.count == 5)
         #expect(snapshot.captionTrackNodes.map(\.role) == [.editable, .reference])
         #expect(snapshot.captionTrackNodes.map(\.segmentCount) == [2, 3])
         #expect(snapshot.cutBoundaryNodes.map(\.frame) == [300])
@@ -34,6 +35,8 @@ struct NLEProjectGraphSnapshotTests {
         let seam = try #require(snapshot.clipSeamNodes.first)
         let clipATrailingHandle = try #require(trimHandle(for: snapshot.clipNodes[0], edge: .trailing, in: snapshot))
         let clipBLeadingHandle = try #require(trimHandle(for: snapshot.clipNodes[1], edge: .leading, in: snapshot))
+        let clipATrailingTrim = try #require(operationCandidate(trimHandleID: clipATrailingHandle.id, in: snapshot))
+        let seamJoin = try #require(operationCandidate(seamID: seam.id, in: snapshot))
         #expect(snapshot.clipSeamNodes.count == 1)
         #expect(snapshot.timelineGapNodes.isEmpty)
         #expect(seam.frame == 300)
@@ -51,6 +54,8 @@ struct NLEProjectGraphSnapshotTests {
         #expect(timelineTrackContainedClipTrimHandleIDs(for: timelineTrack, in: snapshot) == snapshot.clipTrimHandleNodes.map(\.id).sorted())
         #expect(clipOwnedTrimHandleIDs(for: snapshot.clipNodes[0], in: snapshot).count == 2)
         #expect(clipOwnedTrimHandleIDs(for: snapshot.clipNodes[1], in: snapshot).count == 2)
+        #expect(projectContainedClipOperationCandidateIDs(in: snapshot) == snapshot.clipOperationCandidateNodes.map(\.id).sorted())
+        #expect(timelineTrackContainedClipOperationCandidateIDs(for: timelineTrack, in: snapshot) == snapshot.clipOperationCandidateNodes.map(\.id).sorted())
         #expect(snapshot.edges.contains {
             $0.kind == .clipEndsAtCutBoundary && $0.sourceID == snapshot.clipNodes[0].id
         })
@@ -72,7 +77,15 @@ struct NLEProjectGraphSnapshotTests {
         #expect(trimHandleSeamIDs(for: clipATrailingHandle, in: snapshot) == [seam.id])
         #expect(trimHandleSeamIDs(for: clipBLeadingHandle, in: snapshot) == [seam.id])
         #expect(trimHandleGapIDs(for: clipATrailingHandle, in: snapshot).isEmpty)
-        #expect(snapshot.nodeCount == 1 + 2 + 1 + 2 + 4 + 2 + 1 + 1)
+        #expect(clipATrailingTrim.kind == .trimTrailingEdge)
+        #expect(operationCandidateTrimHandleIDs(for: clipATrailingTrim, in: snapshot) == [clipATrailingHandle.id])
+        #expect(operationCandidateCutIDs(for: clipATrailingTrim, in: snapshot) == [snapshot.cutBoundaryNodes[0].id])
+        #expect(seamJoin.kind == .joinAdjacentClips)
+        #expect(operationCandidateSeamIDs(for: seamJoin, in: snapshot) == [seam.id])
+        #expect(operationCandidateCutIDs(for: seamJoin, in: snapshot) == [snapshot.cutBoundaryNodes[0].id])
+        #expect(clipOfferedOperationCandidateIDs(for: snapshot.clipNodes[0], in: snapshot).contains(seamJoin.id))
+        #expect(clipOfferedOperationCandidateIDs(for: snapshot.clipNodes[1], in: snapshot).contains(seamJoin.id))
+        #expect(snapshot.nodeCount == 1 + 2 + 1 + 2 + 4 + 5 + 2 + 1 + 1)
     }
 
     @Test func buildsGraphFromEditableTrackLoadResultWithoutMixingReferenceTracksIntoFinalTrack() throws {
@@ -211,11 +224,18 @@ struct NLEProjectGraphSnapshotTests {
         #expect(timelineGapEndCutIDs(for: gap, in: snapshot) == [gap.rightCutBoundaryNodeID])
         let clipATrailingHandle = try #require(trimHandle(for: snapshot.clipNodes[0], edge: .trailing, in: snapshot))
         let clipBLeadingHandle = try #require(trimHandle(for: snapshot.clipNodes[1], edge: .leading, in: snapshot))
+        let gapClose = try #require(operationCandidate(gapID: gap.id, in: snapshot))
         #expect(trimHandleCutIDs(for: clipATrailingHandle, in: snapshot) == [gap.leftCutBoundaryNodeID])
         #expect(trimHandleCutIDs(for: clipBLeadingHandle, in: snapshot) == [gap.rightCutBoundaryNodeID])
         #expect(trimHandleGapIDs(for: clipATrailingHandle, in: snapshot) == [gap.id])
         #expect(trimHandleGapIDs(for: clipBLeadingHandle, in: snapshot) == [gap.id])
         #expect(trimHandleSeamIDs(for: clipATrailingHandle, in: snapshot).isEmpty)
+        #expect(gapClose.kind == .closeTimelineGap)
+        #expect(gapClose.startFrame == gap.startFrame)
+        #expect(gapClose.endFrame == gap.endFrame)
+        #expect(operationCandidateGapIDs(for: gapClose, in: snapshot) == [gap.id])
+        #expect(operationCandidateCutIDs(for: gapClose, in: snapshot) == [gap.leftCutBoundaryNodeID, gap.rightCutBoundaryNodeID].sorted())
+        #expect(operationCandidateSeamIDs(for: gapClose, in: snapshot).isEmpty)
         #expect(!snapshot.edges.contains { $0.kind == .clipPrecedesClip })
     }
 
@@ -541,6 +561,7 @@ struct NLEProjectGraphSnapshotTests {
             + snapshot.timelineTrackNodes.count
             + snapshot.clipNodes.count
             + snapshot.clipTrimHandleNodes.count
+            + snapshot.clipOperationCandidateNodes.count
             + snapshot.captionTrackNodes.count
             + snapshot.captionSegmentNodes.count
             + snapshot.captionSegmentClipSpanNodes.count
@@ -710,6 +731,8 @@ struct NLEProjectGraphSnapshotTests {
         #expect(first.clipNodes.map(\.timelineTrackNodeID) == second.clipNodes.map(\.timelineTrackNodeID))
         #expect(first.clipTrimHandleNodes.map(\.id) == second.clipTrimHandleNodes.map(\.id))
         #expect(first.clipTrimHandleNodes.map(\.clipNodeID) == second.clipTrimHandleNodes.map(\.clipNodeID))
+        #expect(first.clipOperationCandidateNodes.map(\.id) == second.clipOperationCandidateNodes.map(\.id))
+        #expect(first.clipOperationCandidateNodes.map(\.kind) == second.clipOperationCandidateNodes.map(\.kind))
         #expect(first.clipSeamNodes.map(\.timelineTrackNodeID) == second.clipSeamNodes.map(\.timelineTrackNodeID))
         #expect(first.timelineGapNodes.map(\.timelineTrackNodeID) == second.timelineGapNodes.map(\.timelineTrackNodeID))
         #expect(first.edges == second.edges)
@@ -943,6 +966,69 @@ private func clipOwnedTrimHandleIDs(
         .sorted()
 }
 
+private func operationCandidate(
+    trimHandleID: String,
+    in snapshot: NLEProjectGraphSnapshot
+) -> NLEProjectGraphSnapshot.ClipOperationCandidateNode? {
+    snapshot.clipOperationCandidateNodes.first {
+        $0.trimHandleNodeID == trimHandleID
+    }
+}
+
+private func operationCandidate(
+    seamID: String,
+    in snapshot: NLEProjectGraphSnapshot
+) -> NLEProjectGraphSnapshot.ClipOperationCandidateNode? {
+    snapshot.clipOperationCandidateNodes.first {
+        $0.clipSeamNodeID == seamID
+    }
+}
+
+private func operationCandidate(
+    gapID: String,
+    in snapshot: NLEProjectGraphSnapshot
+) -> NLEProjectGraphSnapshot.ClipOperationCandidateNode? {
+    snapshot.clipOperationCandidateNodes.first {
+        $0.timelineGapNodeID == gapID
+    }
+}
+
+private func projectContainedClipOperationCandidateIDs(in snapshot: NLEProjectGraphSnapshot) -> [String] {
+    snapshot.edges
+        .filter {
+            $0.kind == .projectContainsClipOperationCandidate
+                && $0.sourceID == snapshot.project.id
+        }
+        .map(\.targetID)
+        .sorted()
+}
+
+private func timelineTrackContainedClipOperationCandidateIDs(
+    for track: NLEProjectGraphSnapshot.TimelineTrackNode,
+    in snapshot: NLEProjectGraphSnapshot
+) -> [String] {
+    snapshot.edges
+        .filter {
+            $0.kind == .timelineTrackContainsClipOperationCandidate
+                && $0.sourceID == track.id
+        }
+        .map(\.targetID)
+        .sorted()
+}
+
+private func clipOfferedOperationCandidateIDs(
+    for clip: NLEProjectGraphSnapshot.ClipNode,
+    in snapshot: NLEProjectGraphSnapshot
+) -> [String] {
+    snapshot.edges
+        .filter {
+            $0.kind == .clipOffersOperationCandidate
+                && $0.sourceID == clip.id
+        }
+        .map(\.targetID)
+        .sorted()
+}
+
 private func trimHandleCutIDs(
     for trimHandle: NLEProjectGraphSnapshot.ClipTrimHandleNode,
     in snapshot: NLEProjectGraphSnapshot
@@ -977,6 +1063,58 @@ private func trimHandleGapIDs(
         .filter {
             $0.kind == .clipTrimHandleAnchorsTimelineGap
                 && $0.sourceID == trimHandle.id
+        }
+        .map(\.targetID)
+        .sorted()
+}
+
+private func operationCandidateTrimHandleIDs(
+    for candidate: NLEProjectGraphSnapshot.ClipOperationCandidateNode,
+    in snapshot: NLEProjectGraphSnapshot
+) -> [String] {
+    snapshot.edges
+        .filter {
+            $0.kind == .clipOperationUsesTrimHandle
+                && $0.sourceID == candidate.id
+        }
+        .map(\.targetID)
+        .sorted()
+}
+
+private func operationCandidateSeamIDs(
+    for candidate: NLEProjectGraphSnapshot.ClipOperationCandidateNode,
+    in snapshot: NLEProjectGraphSnapshot
+) -> [String] {
+    snapshot.edges
+        .filter {
+            $0.kind == .clipOperationUsesClipSeam
+                && $0.sourceID == candidate.id
+        }
+        .map(\.targetID)
+        .sorted()
+}
+
+private func operationCandidateGapIDs(
+    for candidate: NLEProjectGraphSnapshot.ClipOperationCandidateNode,
+    in snapshot: NLEProjectGraphSnapshot
+) -> [String] {
+    snapshot.edges
+        .filter {
+            $0.kind == .clipOperationUsesTimelineGap
+                && $0.sourceID == candidate.id
+        }
+        .map(\.targetID)
+        .sorted()
+}
+
+private func operationCandidateCutIDs(
+    for candidate: NLEProjectGraphSnapshot.ClipOperationCandidateNode,
+    in snapshot: NLEProjectGraphSnapshot
+) -> [String] {
+    snapshot.edges
+        .filter {
+            $0.kind == .clipOperationUsesCutBoundary
+                && $0.sourceID == candidate.id
         }
         .map(\.targetID)
         .sorted()

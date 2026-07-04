@@ -2060,8 +2060,23 @@
   `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption
   -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
   -only-testing:TaptionTests/NLEProjectGraphSnapshotTests -quiet`.
+- `2026-07-04 KST`: NLE graph now also materializes graph-only
+  `ClipOperationCandidateNode` rows for trim-leading, trim-trailing,
+  join-adjacent-clips, and close-timeline-gap operations. Candidates are owned
+  by project/timeline-track/clip edges and link back to their trim handle,
+  clip seam, timeline gap, and cut-boundary inputs. This keeps future multiclip
+  editing from rediscovering which operation is available at a clip boundary
+  during touch/drag, and gives clip editing the same explicit operation surface
+  as subtitle segment editing. This slice remains UI/import/persistence/export/
+  Recognition-neutral. Focused proof passed `cd ios && xcodebuild test -project
+  taption.xcodeproj -scheme Taption -destination 'platform=iOS
+  Simulator,name=iPad Air 11-inch (M4)'
+  -only-testing:TaptionTests/NLEProjectGraphSnapshotTests -quiet`.
 - Multiclip first implementation target:
   1. Add the ability to load additional video files into the same project.
+     When a project already has a loaded video, choosing Album or Files again
+     must append the selected video to the end of the current timeline instead
+     of replacing the existing project.
   2. The first multiclip feature goal is multiple clip import plus Auto Caption
      generation across those clips.
   3. Clip boundaries in a multiclip timeline must be treated as strong cut
@@ -2071,7 +2086,10 @@
      subtitle segment UX pattern for handles, drag, snap, split, delete,
      overwrite protection, and length adjustment so clip editing feels
      consistent with subtitle editing.
-  5. Benchmark playback/edit latency for multiclip timelines separately from
+  5. Tapping/selecting a clip must focus and move within that clip using the
+     same interaction expectations as subtitle segment movement, including
+     boundary-aware movement between clips.
+  6. Benchmark playback/edit latency for multiclip timelines separately from
      single-clip timelines, including media-open time, waveform/VAD/STT cache
      reuse, playhead follow, trim preview, and export assembly.
 
