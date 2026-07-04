@@ -17,6 +17,7 @@ class RequiredEvent:
     require_status_ok: bool = True
     required_fields: tuple[str, ...] = ()
     required_values: tuple[tuple[str, Any], ...] = ()
+    allowed_values: tuple[tuple[str, tuple[Any, ...]], ...] = ()
     numeric_fields: tuple[str, ...] = ()
 
 
@@ -35,6 +36,8 @@ REQUIRED_EVENTS: dict[str, RequiredEvent] = {
         alias="clip_delete",
         event="nle_clip_deleted",
         elapsed_field="clip_delete_elapsed_ms",
+        required_values=(("source", "video_player_close_button"),),
+        allowed_values=(("target_resolution", ("selected_clip", "playhead_synced_clip")),),
     ),
     "clip_split": RequiredEvent(
         alias="clip_split",
@@ -124,6 +127,39 @@ REQUIRED_EVENTS: dict[str, RequiredEvent] = {
             "c128_playback_boundary_snapshot_lookup_ms_max",
         ),
     ),
+    "timeline_drag": RequiredEvent(
+        alias="timeline_drag",
+        event="input_touch_trackpad_drag_summary",
+        elapsed_field="touch_move_to_visual_ms",
+        require_status_ok=False,
+        required_values=(
+            ("screen", "editor"),
+            ("phase", "ended"),
+            ("current_session_marker", True),
+            ("has_current_session_marker", True),
+            ("input_kind", "touch"),
+        ),
+        allowed_values=(("touch_window_kind", ("playhead_drag", "trackpad_pan")),),
+        numeric_fields=(
+            "touch_down_elapsed_ms",
+            "touch_down_to_first_preview_ms",
+            "touch_move_to_visual_ms",
+            "touch_move_to_visual_p95_ms",
+            "touch_visual_callback_gap_max_ms",
+            "touch_sample_rate_hz",
+            "touch_sample_count",
+            "touch_move_event_count",
+            "gesture_intent_lock_ms",
+            "coalesced_touch_total",
+            "predicted_touch_total",
+            "visual_callback_count_per_drag",
+            "model_commit_count_per_drag",
+            "snap_lookup_count",
+            "snap_candidate_lookup_ms",
+            "render_packet_rebuild_count",
+            "swiftui_publish_count_per_drag",
+        ),
+    ),
 }
 
 PLAYBACK_PUBLISH_MAX_THRESHOLDS: dict[str, float] = {
@@ -134,6 +170,20 @@ PLAYBACK_PUBLISH_MAX_THRESHOLDS: dict[str, float] = {
     "c111_budget_visual_transaction_bus_publish_count": 1,
     "c109_playback_position_publish_interval_ms": 75,
     "c128_playback_boundary_snapshot_lookup_ms_max": 8,
+}
+
+TIMELINE_DRAG_MAX_THRESHOLDS: dict[str, float] = {
+    "touch_move_to_visual_ms": 16.7,
+    "touch_move_to_visual_p95_ms": 8.3,
+    "touch_down_to_first_preview_ms": 30,
+    "gesture_intent_lock_ms": 12,
+}
+
+TIMELINE_DRAG_MIN_THRESHOLDS: dict[str, float] = {
+    "touch_sample_count": 1,
+    "touch_move_event_count": 1,
+    "visual_callback_count_per_drag": 1,
+    "model_commit_count_per_drag": 1,
 }
 
 
@@ -274,6 +324,12 @@ def analyze(
                 failures.append(
                     f"missing_required_value_{alias}_{field_name}_{str(expected_value).lower()}"
                 )
+        for field_name, allowed_values in required.allowed_values:
+            if not any(record.get(field_name) in allowed_values for record in matches):
+                failures.append(
+                    f"missing_allowed_value_{alias}_{field_name}_"
+                    f"{'_or_'.join(str(value).lower() for value in allowed_values)}"
+                )
         for field_name in required.numeric_fields:
             values = [
                 value
@@ -333,6 +389,33 @@ def analyze(
                         failures.append(
                             f"playback_publish_{field_name}_too_high_"
                             f"value_{fmt_number(max_value)}_max_{fmt_number(float(threshold))}"
+                        )
+        if alias == "timeline_drag":
+            for field_name, threshold in TIMELINE_DRAG_MAX_THRESHOLDS.items():
+                values = [
+                    value
+                    for record in matches
+                    if (value := numeric_float(record, field_name)) is not None
+                ]
+                if values:
+                    max_value = max(values)
+                    if max_value > threshold:
+                        failures.append(
+                            f"timeline_drag_{field_name}_too_high_"
+                            f"value_{fmt_number(max_value)}_max_{fmt_number(float(threshold))}"
+                        )
+            for field_name, threshold in TIMELINE_DRAG_MIN_THRESHOLDS.items():
+                values = [
+                    value
+                    for record in matches
+                    if (value := numeric_float(record, field_name)) is not None
+                ]
+                if values:
+                    max_value = max(values)
+                    if max_value < threshold:
+                        failures.append(
+                            f"timeline_drag_{field_name}_too_low_"
+                            f"value_{fmt_number(max_value)}_min_{fmt_number(float(threshold))}"
                         )
 
     return {

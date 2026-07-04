@@ -49,6 +49,8 @@ class AnalyzeNLEPerceivedDelayTests(unittest.TestCase):
                     {
                         "event": "nle_clip_deleted",
                         "status": "ok",
+                        "source": "video_player_close_button",
+                        "target_resolution": "selected_clip",
                         "clip_delete_elapsed_ms": 7,
                     },
                     {
@@ -118,6 +120,32 @@ class AnalyzeNLEPerceivedDelayTests(unittest.TestCase):
                         "c111_budget_visual_transaction_bus_publish_count": 1,
                         "c128_playback_boundary_snapshot_lookup_ms_max": 0.006,
                     },
+                    {
+                        "event": "input_touch_trackpad_drag_summary",
+                        "screen": "editor",
+                        "phase": "ended",
+                        "current_session_marker": True,
+                        "has_current_session_marker": True,
+                        "input_kind": "touch",
+                        "touch_window_kind": "playhead_drag",
+                        "touch_down_elapsed_ms": 1680,
+                        "touch_down_to_first_preview_ms": 5,
+                        "touch_move_to_visual_ms": 2,
+                        "touch_move_to_visual_p95_ms": 1.4,
+                        "touch_visual_callback_gap_max_ms": 8,
+                        "touch_sample_rate_hz": 60,
+                        "touch_sample_count": 80,
+                        "touch_move_event_count": 79,
+                        "gesture_intent_lock_ms": 4,
+                        "coalesced_touch_total": 3,
+                        "predicted_touch_total": 240,
+                        "visual_callback_count_per_drag": 80,
+                        "model_commit_count_per_drag": 80,
+                        "snap_lookup_count": 0,
+                        "snap_candidate_lookup_ms": 0,
+                        "render_packet_rebuild_count": 0,
+                        "swiftui_publish_count_per_drag": 79,
+                    },
                 ],
             )
             result = self.run_analyzer(
@@ -144,6 +172,8 @@ class AnalyzeNLEPerceivedDelayTests(unittest.TestCase):
                 "combined_waveform_vad_load",
                 "--require-event",
                 "playback_publish",
+                "--require-event",
+                "timeline_drag",
                 "--max-operation-elapsed-ms",
                 "100",
                 "--max-composition-rebuild-elapsed-ms",
@@ -172,6 +202,11 @@ class AnalyzeNLEPerceivedDelayTests(unittest.TestCase):
         self.assertEqual(
             payload["summaries"]["playback_publish"]["numeric_fields"]["swiftui_publish_event_count"]["max"],
             0,
+        )
+        self.assertEqual(payload["summaries"]["timeline_drag"]["elapsed_max_ms"], 2)
+        self.assertEqual(
+            payload["summaries"]["timeline_drag"]["numeric_fields"]["model_commit_count_per_drag"]["max"],
+            80,
         )
 
     def test_rejects_missing_required_event_and_elapsed_field(self) -> None:
@@ -210,6 +245,8 @@ class AnalyzeNLEPerceivedDelayTests(unittest.TestCase):
                     {
                         "event": "nle_clip_deleted",
                         "status": "ok",
+                        "source": "video_player_close_button",
+                        "target_resolution": "selected_clip",
                         "clip_delete_elapsed_ms": 350,
                     }
                 ],
@@ -226,6 +263,191 @@ class AnalyzeNLEPerceivedDelayTests(unittest.TestCase):
         payload = json.loads(result.stdout)
         self.assertIn(
             "clip_delete_clip_delete_elapsed_ms_too_high_value_350_max_120",
+            payload["failures"],
+        )
+
+    def test_rejects_clip_delete_without_selected_or_playhead_synced_target(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            log = self.write_log(
+                root,
+                "latest.jsonl",
+                [
+                    {
+                        "event": "nle_clip_deleted",
+                        "status": "ok",
+                        "source": "video_player_close_button",
+                        "target_resolution": "full_video_close",
+                        "clip_delete_elapsed_ms": 4,
+                    }
+                ],
+            )
+            result = self.run_analyzer(log, "--require-event", "clip_delete")
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertIn(
+            "missing_allowed_value_clip_delete_target_resolution_selected_clip_or_playhead_synced_clip",
+            payload["failures"],
+        )
+
+    def test_passes_timeline_drag_touch_contract(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            log = self.write_log(
+                root,
+                "input.jsonl",
+                [
+                    {
+                        "event": "input_touch_trackpad_drag_summary",
+                        "screen": "editor",
+                        "phase": "ended",
+                        "current_session_marker": True,
+                        "has_current_session_marker": True,
+                        "input_kind": "touch",
+                        "touch_window_kind": "trackpad_pan",
+                        "touch_down_elapsed_ms": 1740,
+                        "touch_down_to_first_preview_ms": 6,
+                        "touch_move_to_visual_ms": 3,
+                        "touch_move_to_visual_p95_ms": 1.7,
+                        "touch_visual_callback_gap_max_ms": 9,
+                        "touch_sample_rate_hz": 60,
+                        "touch_sample_count": 90,
+                        "touch_move_event_count": 89,
+                        "gesture_intent_lock_ms": 5,
+                        "coalesced_touch_total": 1,
+                        "predicted_touch_total": 280,
+                        "visual_callback_count_per_drag": 90,
+                        "model_commit_count_per_drag": 90,
+                        "snap_lookup_count": 0,
+                        "snap_candidate_lookup_ms": 0,
+                        "render_packet_rebuild_count": 0,
+                        "swiftui_publish_count_per_drag": 89,
+                    }
+                ],
+            )
+            result = self.run_analyzer(log, "--require-event", "timeline_drag")
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["failures"], [])
+
+    def test_rejects_timeline_drag_preview_without_touch_summary(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            log = self.write_log(
+                root,
+                "input.jsonl",
+                [
+                    {
+                        "event": "timeline_drag_preview_updated",
+                        "touch_move_to_visual_ms": 3,
+                    }
+                ],
+            )
+            result = self.run_analyzer(log, "--require-event", "timeline_drag")
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertIn("missing_required_event_timeline_drag", payload["failures"])
+
+    def test_rejects_timeline_drag_missing_markers_or_wrong_window(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            log = self.write_log(
+                root,
+                "input.jsonl",
+                [
+                    {
+                        "event": "input_touch_trackpad_drag_summary",
+                        "screen": "editor",
+                        "phase": "ended",
+                        "current_session_marker": False,
+                        "has_current_session_marker": False,
+                        "input_kind": "touch",
+                        "touch_window_kind": "two_finger_slice",
+                        "touch_down_elapsed_ms": 12,
+                        "touch_down_to_first_preview_ms": 2,
+                        "touch_move_to_visual_ms": 1,
+                        "touch_move_to_visual_p95_ms": 1,
+                        "touch_visual_callback_gap_max_ms": -1,
+                        "touch_sample_rate_hz": 180,
+                        "touch_sample_count": 2,
+                        "touch_move_event_count": 1,
+                        "gesture_intent_lock_ms": 1,
+                        "coalesced_touch_total": 0,
+                        "predicted_touch_total": 0,
+                        "visual_callback_count_per_drag": 1,
+                        "model_commit_count_per_drag": 1,
+                        "snap_lookup_count": 0,
+                        "snap_candidate_lookup_ms": 0,
+                        "render_packet_rebuild_count": 0,
+                        "swiftui_publish_count_per_drag": 0,
+                    }
+                ],
+            )
+            result = self.run_analyzer(log, "--require-event", "timeline_drag")
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertIn(
+            "missing_required_value_timeline_drag_current_session_marker_true",
+            payload["failures"],
+        )
+        self.assertIn(
+            "missing_allowed_value_timeline_drag_touch_window_kind_playhead_drag_or_trackpad_pan",
+            payload["failures"],
+        )
+
+    def test_rejects_timeline_drag_thresholds_and_empty_model_commit(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            log = self.write_log(
+                root,
+                "input.jsonl",
+                [
+                    {
+                        "event": "input_touch_trackpad_drag_summary",
+                        "screen": "editor",
+                        "phase": "ended",
+                        "current_session_marker": True,
+                        "has_current_session_marker": True,
+                        "input_kind": "touch",
+                        "touch_window_kind": "playhead_drag",
+                        "touch_down_elapsed_ms": 120,
+                        "touch_down_to_first_preview_ms": 31,
+                        "touch_move_to_visual_ms": 20,
+                        "touch_move_to_visual_p95_ms": 9,
+                        "touch_visual_callback_gap_max_ms": 11,
+                        "touch_sample_rate_hz": 60,
+                        "touch_sample_count": 1,
+                        "touch_move_event_count": 1,
+                        "gesture_intent_lock_ms": 13,
+                        "coalesced_touch_total": 0,
+                        "predicted_touch_total": 0,
+                        "visual_callback_count_per_drag": 1,
+                        "model_commit_count_per_drag": 0,
+                        "snap_lookup_count": 0,
+                        "snap_candidate_lookup_ms": 0,
+                        "render_packet_rebuild_count": 0,
+                        "swiftui_publish_count_per_drag": 1,
+                    }
+                ],
+            )
+            result = self.run_analyzer(log, "--require-event", "timeline_drag")
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertIn(
+            "timeline_drag_touch_move_to_visual_ms_too_high_value_20_max_16.7",
+            payload["failures"],
+        )
+        self.assertIn(
+            "timeline_drag_touch_down_to_first_preview_ms_too_high_value_31_max_30",
+            payload["failures"],
+        )
+        self.assertIn(
+            "timeline_drag_model_commit_count_per_drag_too_low_value_0_min_1",
             payload["failures"],
         )
 

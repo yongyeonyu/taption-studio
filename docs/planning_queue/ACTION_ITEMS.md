@@ -2888,6 +2888,35 @@
        `clip_trim_adjust_elapsed_ms max=6`, `clip_join_elapsed_ms max=2`,
        `clip_split_elapsed_ms max=7`, and `composition_rebuild_elapsed_ms
        max=182`, with `failures=[]`.
+     - `2026-07-04 KST`: local/simulator NLE edit-loop v3 gate now includes
+       the explicit timeline-drag perceived-delay proof and the owner-directed
+       video-player `X` deletion target contract. Added
+       `testNLETimelineDragLogsLatencyForcedFixture`, which opens the forced
+       NLE fixture, drags `trackpad.timeline`, and requires
+       `input_touch_trackpad_drag_summary` with current-session markers,
+       one-finger `touch` input, `touch_window_kind=playhead_drag/trackpad_pan`,
+       first preview, visual latency, gesture-lock, visual callback, and model
+       commit fields. UI proof passed
+       `cd ios && DESTINATION='platform=iOS Simulator,name=iPad Pro 11-inch
+       (M5),OS=26.5'
+       TEST_FILTER='TaptionUITests/TaptionUITests/testNLETimelineDragLogsLatencyForcedFixture'
+       UI_TEST_LOG_PATH='Reports/Logs/ui-tests-nle-timeline-drag.log'
+       Scripts/run_ui_tests.sh`. Standalone analyzer proof passed at
+       `ios/Reports/Automation/nle-timeline-drag-perceived-delay-summary-20260704110733.json`
+       with `failures=[]`, `touch_move_to_visual_ms max=6.112`,
+       `touch_move_to_visual_p95_ms max=3.819`,
+       `touch_down_to_first_preview_ms max=10.148`,
+       `gesture_intent_lock_ms max=4.281`, and
+       `model_commit_count_per_drag max=62`. Aggregate proof passed at
+       `ios/Reports/Automation/nle-edit-loop-v3-perceived-delay-summary-20260704110804.json`
+       with `failures=[]` while requiring `multiclip_import`, `clip_focus`,
+       `clip_delete`, `clip_move`, `clip_trim_adjust`, `clip_join`,
+       `clip_split`, `clip_merge_popup`, `composition_rebuild`, and
+       `timeline_drag`; the `clip_delete` alias now requires
+       `source=video_player_close_button` and `target_resolution` of either
+       `selected_clip` or `playhead_synced_clip`, so the top/right `X` cannot be
+       counted as proof if it closes or deletes anything broader than that one
+       target clip.
      - `2026-07-04 KST`: the separate simulator media-open waveform/VAD gate is
        now covered by a player-enabled NLE forced-fixture UI proof. Existing
        NLE UI tests intentionally set `AISS_DISABLE_PLAYER_FOR_UI_TESTS=1`, so

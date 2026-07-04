@@ -1837,6 +1837,64 @@ final class TaptionUITests: XCTestCase {
     }
 
     @MainActor
+    func testNLETimelineDragLogsLatencyForcedFixture() throws {
+        let app = launchAppWithLocalFixture(
+            extraEnvironment: [
+                "AISS_FORCE_NLE_MULTICLIP_FIXTURE": "1",
+                "AISS_FORCE_PLAYHEAD_MOVEMENT_LOCK": "1",
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0"
+            ]
+        )
+
+        XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 8), "Missing screen.editor")
+        _ = waitForDiagnosticsEntry(
+            fileName: "latest.jsonl",
+            event: "nle_multiclip_forced_fixture",
+            timeout: 12
+        ) {
+            ($0["status"] as? String) == "ok"
+                && ($0["clip_count"] as? Int) == 2
+        }
+
+        let trackpad = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier == %@ OR label == %@", "trackpad.timeline", "Timeline Trackpad"))
+            .firstMatch
+        XCTAssertTrue(trackpad.waitForExistence(timeout: 8), "Missing trackpad.timeline")
+
+        let dragStart = trackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.88, dy: 0.5))
+        let dragEnd = trackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.18, dy: 0.5))
+        dragStart.press(forDuration: 0.05, thenDragTo: dragEnd)
+
+        assertCurrentRunTrackpadLatencyDiagnostics(
+            step: "nle timeline drag forced fixture",
+            timeout: 5
+        )
+
+        let dragSummary = waitForDiagnosticsEntry(
+            fileName: "input.jsonl",
+            event: "input_touch_trackpad_drag_summary",
+            timeout: 8
+        ) {
+            let inputKind = $0["input_kind"] as? String
+            let touchWindowKind = $0["touch_window_kind"] as? String
+            return inputKind == "touch"
+                && (touchWindowKind == "playhead_drag" || touchWindowKind == "trackpad_pan")
+                && (self.diagnosticsBool($0["current_session_marker"]) == true
+                    || self.diagnosticsBool($0["has_current_session_marker"]) == true)
+                && (self.diagnosticsDouble($0["touch_down_to_first_preview_ms"]) ?? .infinity) <= 30
+                && (self.diagnosticsDouble($0["touch_move_to_visual_ms"]) ?? .infinity) <= 16.7
+                && (self.diagnosticsDouble($0["touch_move_to_visual_p95_ms"]) ?? .infinity) <= 8.3
+                && (self.diagnosticsDouble($0["gesture_intent_lock_ms"]) ?? .infinity) <= 12
+                && ((self.diagnosticsDouble($0["model_commit_count_per_drag"]) ?? 0) >= 1)
+        }
+        XCTAssertGreaterThan(
+            diagnosticsDouble(dragSummary["visual_callback_count_per_drag"]) ?? 0,
+            0,
+            "Timeline drag should emit at least one visual callback"
+        )
+    }
+
+    @MainActor
     func testNLEClipTapFocusLogsLatencyForcedFixture() throws {
         let app = launchAppWithLocalFixture(
             extraEnvironment: [
