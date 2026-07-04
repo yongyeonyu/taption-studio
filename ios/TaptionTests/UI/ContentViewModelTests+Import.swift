@@ -1119,6 +1119,99 @@ extension ContentViewModelTests {
         #expect(model.subtitles.map(\.text) == ["first one", "first two", "second one", "second two"])
     }
 
+    @Test func videoPlayerClipDeleteExportSourceMatchesGapClosedTimeline() async throws {
+        let recorder = AutomationEventRecorder()
+        let firstURL = temporaryNLEVideoURL(filename: "delete-export-first.mov")
+        let secondURL = temporaryNLEVideoURL(filename: "delete-export-second.mov")
+        try await makeTinyNLEVideo(at: firstURL, frameCount: 30)
+        try await makeTinyNLEVideo(at: secondURL, frameCount: 30)
+
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: firstURL.lastPathComponent,
+            sourceURL: firstURL,
+            runtimeAsset: AVURLAsset(url: firstURL),
+            duration: 1,
+            fps: 30,
+            resolution: CGSize(width: 160, height: 90)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: secondURL.lastPathComponent,
+            sourceURL: secondURL,
+            runtimeAsset: AVURLAsset(url: secondURL),
+            duration: 1,
+            fps: 30,
+            resolution: CGSize(width: 160, height: 90)
+        )
+        #expect(await waitForAutomationEvent(
+            recorder,
+            named: "nle_multisource_composition_rebuild_completed"
+        ))
+        model.subtitles = [
+            SubtitleSegment(index: 1, start: 0.1, end: 0.8, text: "removed"),
+            SubtitleSegment(index: 2, start: 1.2, end: 1.7, text: "export one"),
+            SubtitleSegment(index: 3, start: 1.75, end: 1.95, text: "export two")
+        ]
+        model.waveformSpeechRanges = [
+            WaveformSpeechRange(start: 0.2, end: 0.6),
+            WaveformSpeechRange(start: 1.2, end: 1.9)
+        ]
+
+        model.selectedNLEClipID = "clip_0_first"
+        #expect(model.deleteFocusedNLEClipFromVideoPlayer())
+        #expect(await waitForAutomationEvent(
+            recorder,
+            named: "nle_multisource_composition_rebuild_completed"
+        ))
+
+        let rebuildEvent = recorder.events.last { event, fields in
+            event == "nle_multisource_composition_rebuild_completed" &&
+                fields["reason"] == .string("clip_delete")
+        }
+        #expect(rebuildEvent?.1["clip_count"] == .int(1))
+        #expect(rebuildEvent?.1["timeline_track_count"] == .int(1))
+        #expect(rebuildEvent?.1["composition_video_track_count"] == .int(1))
+        #expect(rebuildEvent?.1["composition_video_segment_count"] == .int(1))
+        #expect(rebuildEvent?.1["is_player_ready"] == .bool(true))
+
+        guard case .runtimeAsset(let runtimeAsset)? = model.burnedSubtitleVideoExportSource else {
+            Issue.record("Expected gap-closed runtime composition as export source after clip delete.")
+            return
+        }
+        let exportVideoTracks = try await runtimeAsset.asset.loadTracks(withMediaType: .video)
+        let exportVideoTrack = try #require(exportVideoTracks.first)
+        let exportSegments = try await exportVideoTrack.load(.segments)
+        #expect(exportSegments.count == 1)
+        let exportDuration = try await runtimeAsset.asset.load(.duration).seconds
+        #expect(abs(exportDuration - 1.0) < 0.05)
+        #expect(runtimeAsset.displayName == "1 clip")
+        #expect(!runtimeAsset.sourceID.contains("clip_0_first"))
+        #expect(runtimeAsset.sourceID.contains("clip_1_second"))
+
+        let exportSubtitles = model.correctedSubtitlesForCurrentFPS().filter { !$0.isGap }
+        #expect(exportSubtitles.map(\.text) == ["export one", "export two"])
+        #expect(abs((exportSubtitles.first?.start ?? -1) - 0.2) < 0.0001)
+        #expect(abs((exportSubtitles.first?.end ?? -1) - 0.7) < 0.0001)
+        let exportPlan = try SubtitleVideoExportRenderer.makePlan(
+            subtitles: exportSubtitles,
+            settings: .desktopDefault,
+            outputFormat: .mov,
+            widthMode: .matchLoadedVideo,
+            customWidth: nil,
+            loadedVideoWidth: model.subtitleVideoExportLoadedVideoWidth,
+            sourceDisplayName: runtimeAsset.displayName,
+            fallbackBaseName: model.subtitleVideoExportBaseName,
+            fps: model.videoState.normalizedFPS
+        )
+        #expect(exportPlan.totalFrames >= 28)
+        #expect(exportPlan.outputFilename == "1 clip_자막.mov")
+        #expect(model.waveformSpeechRanges == [WaveformSpeechRange(start: 0.2, end: 0.9)])
+    }
+
     @Test func nleMultisourceWaveformReloadUsesCombinedWaveformSpeechLoader() async throws {
         let recorder = AutomationEventRecorder()
         var capturedRequest: WaveformSpeechRegionCombinedAssetLoadRequest?
