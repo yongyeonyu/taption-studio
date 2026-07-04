@@ -212,6 +212,57 @@ struct NLEMulticlipTimelinePlannerTests {
         #expect(result.clips[2].sourceFrameCount == 24)
     }
 
+    @Test func joiningAdjacentClipHealsOnlySameSourceSplitPieces() throws {
+        let clips = [
+            mappedClip(id: "clip_a", order: 0, startFrame: 0, endFrame: 90),
+            mappedClip(id: "clip_b", order: 1, startFrame: 90, endFrame: 150, fps: 24),
+            mappedClip(id: "clip_c", order: 2, startFrame: 150, endFrame: 240)
+        ]
+        let split = try #require(
+            NLEMulticlipTimelinePlanner.splittingClip(
+                targetClipID: "clip_b",
+                at: 120,
+                in: clips,
+                timelineFPS: 30
+            )
+        )
+
+        let joined = try #require(
+            NLEMulticlipTimelinePlanner.joiningAdjacentClip(
+                clipID: "clip_b_cut_120",
+                direction: .previous,
+                in: split.clips,
+                timelineFPS: 30
+            )
+        )
+
+        #expect(joined.keptClipID == "clip_b")
+        #expect(joined.removedClipID == "clip_b_cut_120")
+        #expect(joined.leftClipID == "clip_b")
+        #expect(joined.rightClipID == "clip_b_cut_120")
+        #expect(joined.timelineStartFrame == 90)
+        #expect(joined.timelineEndFrame == 150)
+        #expect(joined.timelineTotalFrames == 240)
+        #expect(joined.clips.map(\.id) == ["clip_a", "clip_b", "clip_c"])
+        #expect(joined.clips.map(\.order) == [0, 1, 2])
+        #expect(joined.clips.map(\.timelineStartFrame) == [0, 90, 150])
+        #expect(joined.clips.map(\.timelineEndFrame) == [90, 150, 240])
+        #expect(joined.clips[1].sourceFrameCount == 48)
+
+        let differentSources = [
+            mappedClip(id: "clip_a", order: 0, startFrame: 0, endFrame: 90, displayName: "A.mov"),
+            mappedClip(id: "clip_b", order: 1, startFrame: 90, endFrame: 150, displayName: "B.mov")
+        ]
+        #expect(
+            NLEMulticlipTimelinePlanner.joiningAdjacentClip(
+                clipID: "clip_b",
+                direction: .previous,
+                in: differentSources,
+                timelineFPS: 30
+            ) == nil
+        )
+    }
+
     @Test func adjustmentAvailabilityDisablesArrowsAtHardBoundaries() throws {
         let clips = [
             mappedClip(id: "clip_a", order: 0, startFrame: 0, endFrame: 90),

@@ -2180,6 +2180,24 @@
   simulator screenshot/UI-tap proof, and merge/overwrite popup behavior remains
   separate. Proof passed `cd ios && xcodebuild -project taption.xcodeproj
   -scheme Taption -destination 'generic/platform=iOS' build -quiet`.
+- `2026-07-04 KST`: added the first selected-clip join/heal mutation. The
+  planner now rejoins only adjacent split pieces from the same source clip and
+  refuses unrelated adjacent media, so separate imported clips are not silently
+  collapsed. `ContentViewModel.joinSelectedNLEClip(...)` updates the manifest,
+  keeps the healed clip selected, clamps the playhead inside the healed range,
+  refreshes cut-boundary candidates, and logs `nle_clip_joined` or
+  `nle_clip_join_ignored`. Owner deletion semantics were also re-confirmed:
+  the video-player `X` deletes only the selected clip in a multiclip timeline,
+  or the clip currently synced under the playhead when there is no selected
+  clip; single-clip timelines still close the video. This slice is still
+  model/ViewModel proof only; visible merge/overwrite popup behavior remains a
+  separate UI slice. Proof passed `git diff --check`, `cd ios && xcodebuild
+  test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS
+  Simulator,name=iPad Air 11-inch (M4)'
+  -only-testing:TaptionTests/NLEMulticlipTimelinePlannerTests -quiet`, and
+  `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption
+  -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+  -only-testing:TaptionTests/ContentViewModelTests/selectedNLEClipJoinHealsAdjacentSplitPiecesOnly -quiet`.
 - Multiclip first implementation target:
   1. Add the ability to load additional video files into the same project.
      When a project already has a loaded video, choosing Album or Files again
@@ -2209,8 +2227,9 @@
      segment editing. The selected-clip slice route is started; remaining work
      is simulator UI-tap proof for the visible diamond/arrow controls plus
      join/merge popup and overwrite protection. Disabled-state computation, the
-     first visible control surface, and the first gap-only trim lengthen/shorten
-     mutations are now available from the planner/ViewModel/UI.
+     first visible control surface, the first gap-only trim lengthen/shorten
+     mutations, and same-source split-piece join/heal are now available from the
+     planner/ViewModel/UI or planner/ViewModel layers.
   3. Add local perceived-delay audit coverage for multiclip import, clip tap
      focus, clip delete, timeline drag, playback publish, and Recognition/VAD
      overlap before claiming 100% NLE behavior.

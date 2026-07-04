@@ -1000,6 +1000,55 @@ extension ContentViewModelTests {
         })
     }
 
+    @Test func selectedNLEClipJoinHealsAdjacentSplitPiecesOnly() throws {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "First.mov",
+            duration: 3,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Second.mov",
+            duration: 2,
+            fps: 24,
+            resolution: CGSize(width: 1280, height: 720)
+        )
+
+        #expect(model.splitNLEClip("clip_1_second", atFrame: 120))
+        #expect(model.selectedNLEClipID == "clip_1_second_cut_120")
+        #expect(model.joinSelectedNLEClip(.previous))
+
+        #expect(model.nleTimelineClips.map(\.id) == ["clip_0_first", "clip_1_second"])
+        #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0, 90])
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [90, 150])
+        #expect(model.nleTimelineClips.map(\.order) == [0, 1])
+        #expect(model.nleTimelineClips[1].sourceFrameCount == 48)
+        #expect(model.selectedNLEClipID == "clip_1_second")
+        #expect(model.videoState.totalFrames == 150)
+        #expect(model.videoState.currentFrame == 120)
+        #expect(model.videoState.sourceName == "2 clips")
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_clip_joined"
+                && fields["kept_clip_id"] == .string("clip_1_second")
+                && fields["removed_clip_id"] == .string("clip_1_second_cut_120")
+                && fields["direction"] == .string("previous")
+                && fields["timeline_total_frames"] == .int(150)
+        })
+
+        #expect(model.joinSelectedNLEClip(.previous) == false)
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_clip_join_ignored"
+                && fields["clip_id"] == .string("clip_1_second")
+                && fields["direction"] == .string("previous")
+        })
+    }
+
     @Test func savingImportedAISSProjectAfterAdGateUpdatesOnlyFinalTrack() async throws {
         let recorder = AutomationEventRecorder()
         let localProject = makeLocalProjectStore()

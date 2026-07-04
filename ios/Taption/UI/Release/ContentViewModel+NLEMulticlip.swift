@@ -309,6 +309,57 @@ extension ContentViewModel {
         return true
     }
 
+    @discardableResult
+    func joinSelectedNLEClip(_ direction: NLEMulticlipTimelinePlanner.ClipJoinDirection) -> Bool {
+        guard let selectedNLEClipID,
+              let result = NLEMulticlipTimelinePlanner.joiningAdjacentClip(
+                clipID: selectedNLEClipID,
+                direction: direction,
+                in: nleTimelineClips,
+                timelineFPS: nleTimelinePrimaryFPS
+              ) else {
+            logAutomation(
+                "nle_clip_join_ignored",
+                fields: [
+                    "clip_id": .string(selectedNLEClipID ?? ""),
+                    "direction": .string("\(direction)"),
+                    "status": .string("unavailable")
+                ]
+            )
+            return false
+        }
+
+        nleTimelineClips = result.clips
+        self.selectedNLEClipID = result.keptClipID
+        let focusedFrame = min(
+            max(videoState.currentFrame, result.timelineStartFrame),
+            max(result.timelineStartFrame, result.timelineEndFrame - 1)
+        )
+        refreshNLETimelinePresentation(
+            focusFrame: focusedFrame,
+            sourceName: result.clips.first(where: { $0.id == result.keptClipID })?.displayName ?? videoState.sourceName,
+            resolution: videoState.resolution,
+            details: videoState.details,
+            sourceTimecode: videoState.sourceTimecode
+        )
+        seek(toFrame: focusedFrame, exact: true, clearsSelection: false)
+        logAutomation(
+            "nle_clip_joined",
+            fields: [
+                "kept_clip_id": .string(result.keptClipID),
+                "removed_clip_id": .string(result.removedClipID),
+                "left_clip_id": .string(result.leftClipID),
+                "right_clip_id": .string(result.rightClipID),
+                "direction": .string("\(direction)"),
+                "timeline_start_frame": .int(result.timelineStartFrame),
+                "timeline_end_frame": .int(result.timelineEndFrame),
+                "timeline_total_frames": .int(result.timelineTotalFrames),
+                "status": .string("ok")
+            ]
+        )
+        return true
+    }
+
     private func refreshNLETimelinePresentation(
         focusFrame: Int,
         sourceName: String,

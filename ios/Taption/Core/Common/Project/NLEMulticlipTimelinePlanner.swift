@@ -42,6 +42,11 @@ nonisolated enum NLEMulticlipTimelinePlanner {
         case lengthen
     }
 
+    nonisolated enum ClipJoinDirection: Equatable, Sendable {
+        case previous
+        case next
+    }
+
     nonisolated struct ClipFocusTarget: Equatable, Sendable {
         let clipID: String
         let frame: Int
@@ -92,6 +97,17 @@ nonisolated enum NLEMulticlipTimelinePlanner {
         let edge: ClipAdjustmentEdge
         let direction: ClipAdjustmentDirection
         let appliedFrameDelta: Int
+        let timelineStartFrame: Int
+        let timelineEndFrame: Int
+        let timelineTotalFrames: Int
+    }
+
+    nonisolated struct ClipJoinResult: Equatable, Sendable {
+        let keptClipID: String
+        let removedClipID: String
+        let leftClipID: String
+        let rightClipID: String
+        let clips: [AISSProjectMappedClip]
         let timelineStartFrame: Int
         let timelineEndFrame: Int
         let timelineTotalFrames: Int
@@ -511,6 +527,84 @@ nonisolated enum NLEMulticlipTimelinePlanner {
         )
     }
 
+    nonisolated static func joiningAdjacentClip(
+        clipID: String,
+        direction: ClipJoinDirection,
+        in clips: [AISSProjectMappedClip],
+        timelineFPS: Double
+    ) -> ClipJoinResult? {
+        guard let current = clips.first(where: { $0.id == clipID }) else { return nil }
+        let sameTrack = orderedClips(onSameTrackAs: current, in: clips)
+        guard let sameTrackIndex = sameTrack.firstIndex(where: { $0.id == clipID }) else {
+            return nil
+        }
+        let neighbor: AISSProjectMappedClip
+        switch direction {
+        case .previous:
+            guard sameTrackIndex > 0 else { return nil }
+            neighbor = sameTrack[sameTrackIndex - 1]
+        case .next:
+            guard sameTrackIndex + 1 < sameTrack.count else { return nil }
+            neighbor = sameTrack[sameTrackIndex + 1]
+        }
+
+        let left = current.timelineStartFrame <= neighbor.timelineStartFrame ? current : neighbor
+        let right = left.id == current.id ? neighbor : current
+        guard left.timelineEndFrame == right.timelineStartFrame,
+              canHealJoin(left, right) else {
+            return nil
+        }
+
+        let normalizedFPS = FrameClockSync.normalizeFPS(timelineFPS)
+        let sourceFPS = FrameClockSync.normalizeFPS(left.fps)
+        let joinedDuration = FrameClockSync.time(
+            for: right.timelineEndFrame - left.timelineStartFrame,
+            fps: normalizedFPS
+        )
+        let joinedClip = remappingClip(
+            left,
+            timelineStartFrame: left.timelineStartFrame,
+            timelineEndFrame: right.timelineEndFrame,
+            sourceFrameCount: max(1, FrameClockSync.frameCount(duration: joinedDuration, fps: sourceFPS)),
+            sourceDuration: joinedDuration,
+            timelineFPS: normalizedFPS
+        )
+        let updated = clips.compactMap { clip -> AISSProjectMappedClip? in
+            if clip.id == left.id {
+                return joinedClip
+            }
+            if clip.id == right.id {
+                return nil
+            }
+            let isSameTimelineTrack =
+                clip.timelineTrackID == left.timelineTrackID &&
+                clip.timelineTrackType == left.timelineTrackType &&
+                clip.timelineTrackOrder == left.timelineTrackOrder
+            let adjustedOrder = isSameTimelineTrack && clip.order > right.order
+                ? clip.order - 1
+                : clip.order
+            guard adjustedOrder != clip.order else { return clip }
+            return remappingClip(
+                clip,
+                order: adjustedOrder,
+                timelineStartFrame: clip.timelineStartFrame,
+                timelineEndFrame: clip.timelineEndFrame,
+                timelineFPS: normalizedFPS
+            )
+        }
+
+        return ClipJoinResult(
+            keptClipID: left.id,
+            removedClipID: right.id,
+            leftClipID: left.id,
+            rightClipID: right.id,
+            clips: updated,
+            timelineStartFrame: left.timelineStartFrame,
+            timelineEndFrame: right.timelineEndFrame,
+            timelineTotalFrames: updated.map(\.timelineEndFrame).max() ?? 0
+        )
+    }
+
     private nonisolated static func appendStartFrame(
         existingClips: [AISSProjectMappedClip],
         timelineTrackID: String,
@@ -597,6 +691,20 @@ nonisolated enum NLEMulticlipTimelinePlanner {
             fps: clip.fps,
             sourceSize: clip.sourceSize
         )
+    }
+
+    private nonisolated static func canHealJoin(
+        _ left: AISSProjectMappedClip,
+        _ right: AISSProjectMappedClip
+    ) -> Bool {
+        left.kind == right.kind &&
+            left.timelineTrackID == right.timelineTrackID &&
+            left.timelineTrackType == right.timelineTrackType &&
+            left.timelineTrackOrder == right.timelineTrackOrder &&
+            left.sourceURL == right.sourceURL &&
+            left.displayName == right.displayName &&
+            FrameClockSync.normalizeFPS(left.fps) == FrameClockSync.normalizeFPS(right.fps) &&
+            (right.id.hasPrefix("\(left.id)_cut_") || left.id.hasPrefix("\(right.id)_cut_"))
     }
 
     private nonisolated static func uniqueSplitClipID(
