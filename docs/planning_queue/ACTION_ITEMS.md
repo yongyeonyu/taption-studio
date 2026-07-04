@@ -60,8 +60,9 @@
      proof and VAD accuracy acceptance are still open.
   3. App Store closeout: account-side App Store Text, metadata, privacy,
      screenshots, review notes, and paid pricing are still unverified.
-  4. NLE compatibility: external interchange research/package design and
-     connected-device multiclip touch proof remain open.
+  4. NLE compatibility: local Taption package/FCPXML compatibility gates pass;
+     LumaFusion/VLLO project formats stay blocked, and connected-device
+     multiclip touch proof remains open.
   5. iPhone support: low-end phone connected-device performance proof is still
      required before changing release target family.
   6. High-tier STT1/STT2/VAD: owner enablement and accepted connected-device
