@@ -2487,6 +2487,10 @@
   xcodebuild -project taption.xcodeproj -scheme Taption -destination
   'generic/platform=iOS' build -quiet`. Still separate: connected-device touch
   proof for the same clip controls and top/right `X` route.
+  Contract: when more than one NLE clip is present, the video-player top/right
+  `X` deletes exactly one clip: the valid selected clip first, otherwise the
+  clip synced under the current playhead. It must not close the whole video,
+  remove unrelated clips, or use merge-popup covered-clip deletion semantics.
 - Multiclip first implementation target:
   1. Add the ability to load additional video files into the same project.
      When a project already has a loaded video, choosing Album or Files again
@@ -2517,10 +2521,34 @@
      file-backed multiclip manifests, and autosave/recent temporary recovery now
      round-trips NLE timeline env state. Whisper Auto Caption now has a
      simulator-proven NLE player-asset audio extraction route, and burned-video
-     export now uses the prepared NLE composition source. Next route Photo
-     Library runtime reattachment and per-source security access through the same
-     multi-source composition/registry so those surfaces cannot diverge from
-     playback truth.
+     export now uses the prepared NLE composition source. Photo Library clips now
+     keep `ph://` per-clip source identity, file-backed restored clips reattach
+     `AVURLAsset` runtime assets when the file exists, and missing Photo Library
+     clip assets can be rehydrated without appending duplicate clips before the
+     same multi-source composition/registry rebuilds playback. Next route
+     durable per-source external-file bookmark ownership through the same
+     registry so file access cannot diverge from playback truth.
+     - `2026-07-04 KST`: Added ViewModel proof for Photo Library/file-backed
+       runtime reattachment. `photoLibraryNLEMetadataOpenPersistsClipSourceIdentity`
+       asserts Photo Library media opens create `ph://` clip source identity;
+       `restoredFileBackedNLETimelineReattachesRuntimeAssetsForComposition`
+       asserts restored file-backed clips recover runtime assets and rebuild the
+       multi-source player without `missing_runtime_asset`; and
+       `photoLibraryProjectRuntimeReattachmentDoesNotAppendDuplicateClip` asserts
+       two restored Photo Library clips reattach through an injected loader,
+       keep the same two clip IDs, log
+       `nle_photo_library_runtime_reattachment_completed`, and rebuild the
+       player for `photo_library_runtime_reattached`. Focused proof passed
+       `cd ios && xcodebuild test-without-building -project taption.xcodeproj
+       -scheme Taption -destination 'platform=iOS Simulator,name=iPad Pro
+       11-inch (M5),OS=26.5' -derivedDataPath
+       build/FocusedTestDerivedData-nle-photo-reattach -parallel-testing-enabled
+       NO -only-testing:TaptionTests/ContentViewModelTests/photoLibraryNLEMetadataOpenPersistsClipSourceIdentity
+       -only-testing:TaptionTests/ContentViewModelTests/restoredFileBackedNLETimelineReattachesRuntimeAssetsForComposition
+       -only-testing:TaptionTests/ContentViewModelTests/photoLibraryProjectRuntimeReattachmentDoesNotAppendDuplicateClip
+       -only-testing:TaptionTests/ContentViewModelTests/videoCloseButtonDeletesSelectedClipBeforePlayheadSyncedClip
+       -only-testing:TaptionTests/ContentViewModelTests/multiclipVideoCloseButtonFallsBackToPlayheadSyncedClip
+       -quiet`.
   2. Add selected-clip cut/slice, lengthen, shorten, join/merge, overwrite
      popup, and disabled-arrow states using the same UX contract as subtitle
      segment editing. The selected-clip slice route, disabled-state

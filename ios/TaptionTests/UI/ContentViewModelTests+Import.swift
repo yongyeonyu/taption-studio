@@ -1462,6 +1462,159 @@ extension ContentViewModelTests {
         }
     }
 
+    @Test func photoLibraryNLEMetadataOpenPersistsClipSourceIdentity() throws {
+        let model = ContentViewModel(previewMode: false)
+        let requestID = UUID()
+        model.metadataRequestID = requestID
+        model.beginPendingNLETimelineMediaOpen(
+            requestID: requestID,
+            source: .photoLibrary("photos-local-id/L0/001"),
+            sourceName: "Camera Roll.mov",
+            runtimeAsset: AVMutableComposition()
+        )
+        model.applyVideoMetadata(
+            VideoFileMetadata(
+                duration: 2,
+                fps: 30,
+                resolution: CGSize(width: 1920, height: 1080),
+                details: .empty,
+                sourceTimecode: nil
+            ),
+            sourceName: "Camera Roll.mov"
+        )
+
+        let clip = try #require(model.nleTimelineClips.first)
+        #expect(model.nleTimelineClips.count == 1)
+        #expect(clip.sourceURL?.scheme?.lowercased() == "ph")
+        #expect(ContentViewModel.photoLibraryIdentifier(from: try #require(clip.sourceURL)) == "photos-local-id/L0/001")
+        #expect(model.nleRuntimeAssetByClipID[clip.id] != nil)
+    }
+
+    @Test func restoredFileBackedNLETimelineReattachesRuntimeAssetsForComposition() async throws {
+        let recorder = AutomationEventRecorder()
+        let firstURL = temporaryNLEVideoURL(filename: "restored-first.mov")
+        let secondURL = temporaryNLEVideoURL(filename: "restored-second.mov")
+        try await makeTinyNLEVideo(at: firstURL, frameCount: 30)
+        try await makeTinyNLEVideo(at: secondURL, frameCount: 30)
+
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        model.replaceNLETimeline(
+            with: [
+                makeNLESaveClip(
+                    id: "clip_0_first",
+                    order: 0,
+                    sourcePath: firstURL.path,
+                    startFrame: 0,
+                    endFrame: 30,
+                    sourceStartFrame: 0,
+                    sourceEndFrame: 30,
+                    sourceMediaFrameCount: 30
+                ),
+                makeNLESaveClip(
+                    id: "clip_1_second",
+                    order: 1,
+                    sourcePath: secondURL.path,
+                    startFrame: 30,
+                    endFrame: 60,
+                    sourceStartFrame: 0,
+                    sourceEndFrame: 30,
+                    sourceMediaFrameCount: 30
+                )
+            ],
+            selectedClipID: "clip_0_first",
+            primaryFPS: 30
+        )
+
+        #expect(model.nleRuntimeAssetByClipID["clip_0_first"] != nil)
+        #expect(model.nleRuntimeAssetByClipID["clip_1_second"] != nil)
+        #expect(!recorder.events.contains { event, fields in
+            event == "nle_multisource_composition_rebuild_skipped" &&
+                fields["status"] == .string("missing_runtime_asset")
+        })
+        let completed = await waitForAutomationEvent(
+            recorder,
+            named: "nle_multisource_composition_rebuild_completed"
+        )
+        #expect(completed)
+        let event = recorder.events.last { event, fields in
+            event == "nle_multisource_composition_rebuild_completed" &&
+                fields["reason"] == .string("project_metadata")
+        }
+        #expect(event?.1["clip_count"] == .int(2))
+        #expect(event?.1["is_player_ready"] == .bool(true))
+    }
+
+    @Test func photoLibraryProjectRuntimeReattachmentDoesNotAppendDuplicateClip() async throws {
+        let recorder = AutomationEventRecorder()
+        let firstURL = temporaryNLEVideoURL(filename: "photo-first.mov")
+        let secondURL = temporaryNLEVideoURL(filename: "photo-second.mov")
+        try await makeTinyNLEVideo(at: firstURL, frameCount: 30)
+        try await makeTinyNLEVideo(at: secondURL, frameCount: 30)
+
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        model.replaceNLETimeline(
+            with: [
+                makeNLEPhotoClip(
+                    id: "clip_photo_first",
+                    order: 0,
+                    identifier: "photo-local-first",
+                    startFrame: 0,
+                    endFrame: 30
+                ),
+                makeNLEPhotoClip(
+                    id: "clip_photo_second",
+                    order: 1,
+                    identifier: "photo-local-second",
+                    startFrame: 30,
+                    endFrame: 60
+                )
+            ],
+            selectedClipID: "clip_photo_first",
+            primaryFPS: 30
+        )
+        model.nlePhotoLibraryRuntimeReattachmentTask?.cancel()
+        model.nlePhotoLibraryRuntimeReattachmentTask = nil
+
+        let reattachedCount = await model.reattachNLEPhotoLibraryRuntimeAssets(
+            reason: "unit_test"
+        ) { identifier in
+            let assetURL = identifier == "photo-local-first" ? firstURL : secondURL
+            return PhotoLibraryVideoPlaybackAsset(
+                localIdentifier: identifier,
+                displayName: "\(identifier).mov",
+                asset: AVURLAsset(url: assetURL)
+            )
+        }
+
+        #expect(reattachedCount == 2)
+        #expect(model.nleTimelineClips.map(\.id) == ["clip_photo_first", "clip_photo_second"])
+        #expect(model.nleRuntimeAssetByClipID["clip_photo_first"] != nil)
+        #expect(model.nleRuntimeAssetByClipID["clip_photo_second"] != nil)
+        let reattachEvent = recorder.events.last { $0.0 == "nle_photo_library_runtime_reattachment_completed" }
+        #expect(reattachEvent?.1["reason"] == .string("unit_test"))
+        #expect(reattachEvent?.1["requested_clip_count"] == .int(2))
+        #expect(reattachEvent?.1["reattached_clip_count"] == .int(2))
+        #expect(reattachEvent?.1["failed_clip_count"] == .int(0))
+        #expect(reattachEvent?.1["status"] == .string("ok"))
+        #expect(hasNonnegativeIntegerField("photo_library_reattach_elapsed_ms", in: reattachEvent?.1 ?? [:]))
+
+        let completed = await waitForAutomationEvent(
+            recorder,
+            named: "nle_multisource_composition_rebuild_completed"
+        )
+        #expect(completed)
+        let rebuildEvent = recorder.events.last { event, fields in
+            event == "nle_multisource_composition_rebuild_completed" &&
+                fields["reason"] == .string("photo_library_runtime_reattached")
+        }
+        #expect(rebuildEvent?.1["clip_count"] == .int(2))
+        #expect(rebuildEvent?.1["is_player_ready"] == .bool(true))
+    }
+
     @Test func nleMultisourceWaveformCacheKeyTracksSourceAndTimelineFingerprint() throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("NLEWaveformCacheKeyTests", isDirectory: true)
@@ -1988,6 +2141,45 @@ private func makeNLESaveClip(
         kind: .video,
         sourceURL: URL(fileURLWithPath: sourcePath),
         displayName: URL(fileURLWithPath: sourcePath).lastPathComponent,
+        timelineStartFrame: startFrame,
+        timelineEndFrame: endFrame,
+        timelineStart: FrameClockSync.time(for: startFrame, fps: timelineFPS),
+        timelineEnd: FrameClockSync.time(for: endFrame, fps: timelineFPS),
+        sourceFrameCount: sourceFrameCount,
+        sourceDuration: FrameClockSync.time(for: sourceFrameCount, fps: fps),
+        sourceStartFrame: sourceStartFrame,
+        sourceEndFrame: sourceEndFrame,
+        sourceMediaFrameCount: sourceMediaFrameCount,
+        sourceMediaDuration: FrameClockSync.time(for: sourceMediaFrameCount, fps: fps),
+        fps: fps,
+        sourceSize: CGSize(width: 1920, height: 1080)
+    )
+}
+
+private func makeNLEPhotoClip(
+    id: String,
+    order: Int,
+    identifier: String,
+    startFrame: Int,
+    endFrame: Int,
+    sourceStartFrame: Int = 0,
+    sourceEndFrame: Int = 30,
+    sourceMediaFrameCount: Int = 30,
+    fps: Double = 30
+) -> AISSProjectMappedClip {
+    let timelineFPS = 30.0
+    let encodedIdentifier = identifier.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? identifier
+    let sourceURL = URL(string: "ph://\(encodedIdentifier)")!
+    let sourceFrameCount = max(1, sourceEndFrame - sourceStartFrame)
+    return AISSProjectMappedClip(
+        id: id,
+        timelineTrackID: "video_track_0",
+        timelineTrackType: "video",
+        timelineTrackOrder: 0,
+        order: order,
+        kind: .video,
+        sourceURL: sourceURL,
+        displayName: "\(identifier).mov",
         timelineStartFrame: startFrame,
         timelineEndFrame: endFrame,
         timelineStart: FrameClockSync.time(for: startFrame, fps: timelineFPS),

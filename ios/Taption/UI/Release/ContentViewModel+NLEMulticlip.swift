@@ -160,6 +160,7 @@ extension ContentViewModel {
         } ?? clips.first?.id
         pendingNLETimelineMediaOpen = nil
         scheduleNLEMultisourcePlayerRebuild(reason: "project_metadata")
+        scheduleNLEPhotoLibraryRuntimeReattachmentIfNeeded(reason: "project_metadata")
         logAutomation(
             "nle_multiclip_timeline_updated",
             fields: [
@@ -844,10 +845,23 @@ extension ContentViewModel {
                     nextSourceKeys[clip.id] = sourceKey
                 }
             }
+            if nextAssets[clip.id] == nil,
+               let fileBackedAsset = fileBackedRuntimeAsset(for: clip) {
+                nextAssets[clip.id] = fileBackedAsset
+            }
         }
         nleRuntimeAssetByClipID = nextAssets
         nleClipSourceKeyByID = nextSourceKeys
         pruneUnusedNLERuntimeSourceLeases()
+    }
+
+    private func fileBackedRuntimeAsset(for clip: AISSProjectMappedClip) -> AVAsset? {
+        guard let sourceURL = clip.sourceURL,
+              sourceURL.isFileURL,
+              FileManager.default.fileExists(atPath: sourceURL.path) else {
+            return nil
+        }
+        return AVURLAsset(url: sourceURL)
     }
 
     private func isSameRuntimeMedia(
@@ -867,6 +881,7 @@ extension ContentViewModel {
         guard let sourceURL else { return }
         let sourceKey = Self.securityScopeKey(for: sourceURL)
         nleClipSourceKeyByID[clipID] = sourceKey
+        guard sourceURL.isFileURL else { return }
         guard nleSecurityScopedSourceURLByKey[sourceKey] == nil else { return }
         if sourceURL.startAccessingSecurityScopedResource() {
             nleSecurityScopedSourceURLByKey[sourceKey] = sourceURL
@@ -884,10 +899,82 @@ extension ContentViewModel {
     }
 
     private func clearNLERuntimeMediaRegistry() {
+        nlePhotoLibraryRuntimeReattachmentTask?.cancel()
+        nlePhotoLibraryRuntimeReattachmentTask = nil
         nleRuntimeAssetByClipID = [:]
         nleClipSourceKeyByID = [:]
         nleSecurityScopedSourceURLByKey.values.forEach { $0.stopAccessingSecurityScopedResource() }
         nleSecurityScopedSourceURLByKey = [:]
+    }
+
+    private func scheduleNLEPhotoLibraryRuntimeReattachmentIfNeeded(reason: String) {
+        guard !nlePhotoLibraryRuntimeReattachmentTargets().isEmpty else { return }
+        nlePhotoLibraryRuntimeReattachmentTask?.cancel()
+        nlePhotoLibraryRuntimeReattachmentTask = Task { @MainActor [weak self] in
+            await self?.reattachNLEPhotoLibraryRuntimeAssets(reason: reason)
+        }
+    }
+
+    private func nlePhotoLibraryRuntimeReattachmentTargets() -> [(clipID: String, identifier: String)] {
+        nleTimelineClips.compactMap { clip in
+            guard nleRuntimeAssetByClipID[clip.id] == nil,
+                  let sourceURL = clip.sourceURL,
+                  let identifier = Self.photoLibraryIdentifier(from: sourceURL) else {
+                return nil
+            }
+            return (clip.id, identifier)
+        }
+    }
+
+    @discardableResult
+    func reattachNLEPhotoLibraryRuntimeAssets(
+        reason: String,
+        loadAsset: @escaping (String) async throws -> PhotoLibraryVideoPlaybackAsset = { identifier in
+            try await PhotoLibraryVideoPlaybackPipeline.load(localIdentifier: identifier)
+        }
+    ) async -> Int {
+        let operationStartedAt = ProcessInfo.processInfo.systemUptime
+        let targets = nlePhotoLibraryRuntimeReattachmentTargets()
+        guard !targets.isEmpty else { return 0 }
+
+        var reattachedClipIDs: [String] = []
+        var failedClipIDs: [String] = []
+        for target in targets {
+            if Task.isCancelled { break }
+            do {
+                let video = try await loadAsset(target.identifier)
+                guard nleTimelineClips.contains(where: { $0.id == target.clipID }) else {
+                    failedClipIDs.append(target.clipID)
+                    continue
+                }
+                nleRuntimeAssetByClipID[target.clipID] = video.asset
+                if let sourceURL = nleTimelineClips.first(where: { $0.id == target.clipID })?.sourceURL {
+                    registerNLERuntimeSourceLease(sourceURL: sourceURL, for: target.clipID)
+                }
+                reattachedClipIDs.append(target.clipID)
+            } catch {
+                failedClipIDs.append(target.clipID)
+            }
+        }
+
+        if !reattachedClipIDs.isEmpty {
+            scheduleNLEMultisourcePlayerRebuild(reason: "photo_library_runtime_reattached")
+        }
+        logAutomation(
+            "nle_photo_library_runtime_reattachment_completed",
+            fields: [
+                "reason": .string(reason),
+                "requested_clip_count": .int(targets.count),
+                "reattached_clip_count": .int(reattachedClipIDs.count),
+                "failed_clip_count": .int(failedClipIDs.count),
+                "reattached_clip_ids": .string(reattachedClipIDs.joined(separator: ",")),
+                "failed_clip_ids": .string(failedClipIDs.joined(separator: ",")),
+                "operation_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
+                "photo_library_reattach_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
+                "status": .string(failedClipIDs.isEmpty ? "ok" : "partial")
+            ]
+        )
+        return reattachedClipIDs.count
     }
 
     private func scheduleNLEMultisourcePlayerRebuild(
@@ -1161,8 +1248,9 @@ private extension ContentViewModel.NLELoadedMediaTimelineSource {
         switch self {
         case .file(let url):
             return url
-        case .photoLibrary:
-            return nil
+        case .photoLibrary(let identifier):
+            let encoded = identifier.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? identifier
+            return URL(string: "ph://\(encoded)")
         }
     }
 }

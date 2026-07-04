@@ -292,6 +292,7 @@ final class ContentViewModel: ObservableObject {
     var nleSecurityScopedSourceURLByKey: [String: URL] = [:]
     var nleMultisourceCompositionGeneration = 0
     var nleMultisourceCompositionTask: Task<Void, Never>?
+    var nlePhotoLibraryRuntimeReattachmentTask: Task<Void, Never>?
     private var progressObserver: Any?
     private var waveformProgressObserver: Any?
 
