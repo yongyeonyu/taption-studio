@@ -47,8 +47,8 @@
 
 ## Live Action Item Order
 
-- remaining live action item count: `7`
-- current active order: `1 / 7`
+- remaining live action item count: `10`
+- current active order: `1 / 10`
 - current active item: `touch-latency-procreate-class-input-pipeline`
 - Detailed completed proof context for the live queue moved to
   `docs/planning_queue/complete_action_item.md`; current executable evidence
@@ -56,27 +56,36 @@
 - Current blockers by item:
   1. Touch latency: physical two-finger slice UITouch proof is still required;
      internal replay remains separate.
-  2. Recognition model lifecycle: Medium manifest-accepted install/relaunch
+  2. Video player canvas controls: top-left project-wide resolution/aspect/fit
+     menu plus top-right current-video info widget are not implemented yet.
+  3. NLE gap snap: selected left-edge double tap/drag should close the previous
+     clip gap and update subtitle timing without rerunning STT/VAD/Whisper.
+  4. Manual VAD menu: automatic VAD must stop, and speech-region detection
+     should run only after the owner opens the VAD popup and confirms.
+  5. Recognition model lifecycle: Medium manifest-accepted install/relaunch
      proof and VAD accuracy acceptance are still open.
-  3. App Store closeout: account-side App Store Text, metadata, privacy,
+  6. App Store closeout: account-side App Store Text, metadata, privacy,
      screenshots, review notes, and paid pricing are still unverified.
-  4. NLE compatibility: local Taption package/FCPXML compatibility gates pass;
+  7. NLE compatibility: local Taption package/FCPXML compatibility gates pass;
      LumaFusion/VLLO project formats stay blocked, and connected-device
      multiclip touch proof remains open.
-  5. iPhone support: low-end phone connected-device performance proof is still
+  8. iPhone support: low-end phone connected-device performance proof is still
      required before changing release target family.
-  6. High-tier STT1/STT2/VAD: owner enablement and accepted connected-device
+  9. High-tier STT1/STT2/VAD: owner enablement and accepted connected-device
      proof remain required before public/default exposure.
-  7. RNNoise: model license/App Review approval plus connected/low-end
+  10. RNNoise: model license/App Review approval plus connected/low-end
      performance proof remain required before user-visible UI.
 - order:
   1. `touch-latency-procreate-class-input-pipeline`
-  2. `recognition-model-lifecycle-hardening`
-  3. `app-store-closeout`
-  4. `nle-project-compatibility-and-multiclip-editing`
-  5. `ipad-portrait-refinement-and-iphone-support`
-  6. `high-tier-stt1-stt2-vad-ensemble`
-  7. `rnnoise-audio-noise-reduction`
+  2. `video-player-canvas-resolution-aspect-fit-controls`
+  3. `nle-selected-clip-gap-snap-and-subtitle-time-ripple`
+  4. `manual-vad-menu-and-explicit-speech-region-detection`
+  5. `recognition-model-lifecycle-hardening`
+  6. `app-store-closeout`
+  7. `nle-project-compatibility-and-multiclip-editing`
+  8. `ipad-portrait-refinement-and-iphone-support`
+  9. `high-tier-stt1-stt2-vad-ensemble`
+  10. `rnnoise-audio-noise-reduction`
 
 ## P0. Complete NLE / Playback Speed
 
@@ -101,7 +110,83 @@
   - `ios/Taption/UX/Release/TimelineTrackpadCompletionPolicy.swift`
   - `ios/Taption/UX/Release/TimelineViewportState.swift`
 
+### `video-player-canvas-resolution-aspect-fit-controls`
+
+- Owner request: clips can have different source resolutions and aspect ratios,
+  so the video player top bar needs a left-side project-wide resolution/aspect
+  and fit menu, plus a right-side current-video information widget.
+- Remaining actions:
+  1. Add a video-player top bar where the left side opens the project-wide
+     `Resolution`, `Aspect Ratio`, `Fit Method`, and `Custom Adjust` menu, and
+     the right side shows the existing current-video information widget/source
+     metadata entry point.
+  2. Provide common video-app presets for resolution/aspect ratio and fit
+     methods: source/custom, common SD/HD/UHD/social/ultrawide sizes, common
+     aspect ratios, and fit/fill/stretch/actual/custom display behavior.
+  3. Apply the selected canvas/display setting project-wide to all clips,
+     persist it through project save/autosave/reopen, and default old projects
+     to source/source/fit.
+  4. Add detailed custom controls for linked scale, scale X/Y, position X/Y,
+     and reset.
+  5. Keep export/render behavior out of scope for the first implementation
+     unless the owner separately asks for export output to use the same canvas
+     transform.
+- Owner files:
+  - `ios/Taption/UI/Release/VideoPlayerPanelView.swift`
+  - `ios/Taption/UI/Release/LightweightVideoPlayerView.swift`
+  - `ios/Taption/Core/Release/Media/VideoPresentationState.swift`
+
+### `nle-selected-clip-gap-snap-and-subtitle-time-ripple`
+
+- Owner request: after shortening a clip creates a gap, double-tapping or
+  dragging the following selected clip's left edge should snap that clip to the
+  previous clip, then mechanically update subtitle timing without rerunning
+  STT/VAD/Whisper.
+- Remaining actions:
+  1. Add a selected-clip-only previous-gap close operation that moves the selected
+     clip's leading edge to the previous same-track clip's end while preserving
+     the selected clip's source range and leaving following clips unchanged.
+  2. Trigger the snap from both selected left-edge double tap and leftward drag
+     when a previous same-track gap exists; keep existing trim/lengthen controls
+     available outside this snap path.
+  3. Recalculate subtitles for the closed gap only: delete any real subtitle that
+     overlaps the removed gap, shift only subtitles fully contained in the
+     selected clip's original range left by the closed gap amount, and leave
+     subtitles after the selected clip unchanged.
+  4. Renumber subtitles, preserve undo/autosave/progressive snapshot safety, seek
+     to the new selected clip start, rebuild NLE multisource playback, and log
+     the snap result.
+  5. Do not rerun Recognition, VAD, Whisper, or export/render transforms as part
+     of this first implementation.
+- Owner files:
+  - `ios/Taption/Core/Common/Project/NLEMulticlipTimelinePlanner.swift`
+  - `ios/Taption/UI/Release/ContentViewModel+NLEMulticlip.swift`
+  - `ios/Taption/UI/Release/VideoTimelinePanels.swift`
+  - `ios/Taption/UX/Release/SubtitleTimelineRows.swift`
+
 ## P0. Recognition / Whisper / STT
+
+### `manual-vad-menu-and-explicit-speech-region-detection`
+
+- Owner request: remove automatic VAD when files are loaded, then add a `VAD`
+  menu immediately to the right of `Auto Caption` so speech-region detection
+  starts only after the user opens a detailed VAD settings popup and confirms.
+- Remaining actions:
+  1. Stop automatic VAD on media open, editor settings changes, saved-default
+     settings loads, and NLE multisource waveform reloads; keep automatic
+     waveform loading intact.
+  2. Add a bottom-menu `VAD` button immediately after `Auto Caption`.
+  3. Show a VAD settings popup before running detection; reuse the existing
+     preset/custom/advanced VAD controls.
+  4. Make `Apply & Start` save the selected VAD settings, clear stale speech
+     ranges, start explicit speech-region detection for the current media, and
+     display progress.
+  5. Keep results runtime-only: populate waveform/timeline speech ranges for
+     checking and snapping, but do not create subtitle rows or export data.
+- Owner files:
+  - `ios/Taption/UI/Release/ContentViewModel+MediaOpen.swift`
+  - `ios/Taption/UI/Release/ContentViewModel+Waveform.swift`
+  - `ios/Taption/UI/Common/SharedEditorBottomMenuViews.swift`
 
 ### `recognition-model-lifecycle-hardening`
 
