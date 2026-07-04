@@ -161,8 +161,18 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
             items["nle-project-compatibility-and-multiclip-editing"]["safely_blocked"]
         )
         self.assertIn(
-            "fcpxml_compatibility_report_missing",
+            "connected_device_multiclip_touch_proof_missing",
             items["nle-project-compatibility-and-multiclip-editing"]["blocked_reasons"],
+        )
+        self.assertTrue(
+            items["nle-project-compatibility-and-multiclip-editing"]["facts"][
+                "taption_package_round_trip_report_present"
+            ]
+        )
+        self.assertTrue(
+            items["nle-project-compatibility-and-multiclip-editing"]["facts"][
+                "fcpxml_compatibility_report_present"
+            ]
         )
 
     def test_enabled_automation_marks_physical_items_ready_for_device_proof(self) -> None:

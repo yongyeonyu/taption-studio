@@ -1,0 +1,16 @@
+{
+  "compatibility_targets": [
+    {
+      "format": "fcpxml",
+      "report_path": "compatibility/fcpxml.json"
+    }
+  ],
+  "created_app_version": "01.00.56",
+  "duration_frames": 600,
+  "last_saved_app_version": "01.00.56",
+  "media_reference_policy": "external_reference",
+  "primary_language": "en",
+  "project_id": "nle-compatibility-fixture",
+  "schema_version": "TaptionProjectPackage.v0",
+  "timeline_timebase": "30fps"
+}

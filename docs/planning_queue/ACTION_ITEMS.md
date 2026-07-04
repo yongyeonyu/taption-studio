@@ -188,16 +188,14 @@
   only a single-video subtitle editor. Completed simulator/local multiclip edit,
   waveform/VAD, save/reopen, perceived-delay, and analyzer proof history has
   moved to `docs/planning_queue/complete_action_item.md`.
+- Local Taption package round-trip fixture/reporting and FCPXML compatibility
+  reporting now pass at
+  `docs/validation_evidence/nle_project_compatibility_report_20260704.json`.
 - Remaining actions:
-  1. Implement the first local compatibility gates from
-     `docs/nle_engine/NLE_PROJECT_COMPATIBILITY_GATE_DESIGN_20260704.md`:
-     Taption native package round-trip fixture/reporting and FCPXML
-     compatibility reporting for media relinking, clip order, clip boundaries,
-     timeline timebase, caption text/timing, and round-trip loss.
-  2. Keep LumaFusion `.lfpackage` and VLLO project compatibility blocked until
+  1. Keep LumaFusion `.lfpackage` and VLLO project compatibility blocked until
      official schema documentation, vendor permission, or accepted user-owned
      sample evidence exists; do not synthesize private project bundles.
-  3. Capture connected-device touch proof for the visible multiclip controls and
+  2. Capture connected-device touch proof for the visible multiclip controls and
      top/right `X` clip-delete route before treating simulator UI proof as
      physical interaction closure.
 

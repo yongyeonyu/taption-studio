@@ -33,6 +33,7 @@ COMMANDS_BY_ITEM = {
         "python3 ios/Scripts/audit_app_store_connect_account_probe.py --repo-root . --require-blocked",
     ],
     "nle-project-compatibility-and-multiclip-editing": [
+        "python3 ios/Scripts/write_nle_project_compatibility_report.py --repo-root . --output docs/validation_evidence/nle_project_compatibility_report_20260704.json",
         "python3 ios/Scripts/audit_live_action_item_gates.py --repo-root . --require-accounted",
         "cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/NLEProjectGraphSnapshotTests -quiet",
     ],

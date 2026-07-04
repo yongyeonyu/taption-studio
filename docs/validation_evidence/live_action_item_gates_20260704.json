@@ -7,39 +7,24 @@
     {
       "accepted": false,
       "blocked_reasons": [
-        "physical_two_finger_slice_manual_uitouch_proof_missing"
+        "connected_device_locked"
       ],
       "facts": {
         "comprehensive_xcui_touch_report": {
-          "manual_physical_slice_gap": true,
-          "missing_or_failed_rows": [],
-          "physical_two_finger_slice_status": "manual_required",
-          "present": true,
-          "report_path": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260703T205426Z-touch-latency-physical-closeout/comprehensive-xcui-device-validation-report.json",
-          "row_statuses": {
-            "UI screen/frame validation": "passed",
-            "UX scenario": "passed",
-            "drag": "passed",
-            "keyboard input": "passed",
-            "multi-touch": "passed",
-            "multi-touch drag/pinch": "passed",
-            "source/log analyzer gates": "passed",
-            "subtitle boundary handle": "passed",
-            "touch": "passed",
-            "touch windows playback split": "passed",
-            "two-finger slice": "manual_required",
-            "two-finger slice replay": "passed"
-          },
-          "status": "passed_with_manual_physical_slice_gap",
+          "manual_physical_slice_gap": false,
+          "present": false,
+          "report_path": "",
+          "status": "",
           "touch_proof_passed": false
         },
         "device_lock": {
-          "device_id": "",
-          "lock_state_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260703T205426Z-touch-latency-physical-closeout/touch_keyboard_lhandle/device-lock-state.log",
-          "locked": false,
-          "output_excerpt": "05:54:57 Acquired tunnel connection to device. 05:54:57 Acquired usage assertion. Current device lock state: • deviceIdentifier: 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E • passcodeRequired: false • unlockedSinceBoot: true",
-          "passcode_required": false,
-          "source": "log"
+          "command_available": true,
+          "device_id": "4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E",
+          "locked": true,
+          "output_excerpt": "23:09:39 Acquired tunnel connection to device. 23:09:39 Acquired usage assertion. Current device lock state: • deviceIdentifier: 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E • passcodeRequired: true • unlockedSinceBoot: true",
+          "passcode_required": true,
+          "returncode": 0,
+          "source": "live"
         },
         "host_automation": {
           "authentication_bypass_enabled": true,
@@ -47,38 +32,23 @@
           "automation_mode_enabled": false,
           "automation_mode_on_demand_allowed": true,
           "automation_mode_on_demand_timeout": false,
-          "automation_mode_on_demand_timeout_excerpt": "Writing result bundle at path: /Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260703T205426Z-touch-latency-physical-closeout/touch_keyboard_lhandle/xcui-device-test.xcresult 2026-07-04 05:55:03.016 xcodebuild[28112:3125673] [M",
-          "automation_mode_on_demand_timeout_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260703T205426Z-touch-latency-physical-closeout/touch_keyboard_lhandle/xcui-device-test.log",
+          "automation_mode_on_demand_timeout_excerpt": "Writing result bundle at path: /Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/faceid-off-touch-keyboard-lhandle-live-20260704T025209Z/xcui-device-test.xcresult 2026-07-04 11:53:43.268 xcodebuild[83663:4775186] [MT] IDELaunchPara",
+          "automation_mode_on_demand_timeout_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/faceid-off-touch-keyboard-lhandle-live-20260704T025209Z/xcui-device-test.log",
           "developer_tools_command": {},
           "developer_tools_security_disabled": false,
-          "developer_tools_security_enabled": true,
-          "developer_tools_status_excerpt": "Developer mode is currently enabled.",
+          "developer_tools_security_enabled": false,
+          "developer_tools_status_excerpt": "",
           "live_command": {},
           "source": "log",
           "status_excerpt": "Automation Mode is disabled. This device DOES NOT REQUIRE user authentication to enable Automation Mode.",
-          "status_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260703T205426Z-touch-latency-physical-closeout/touch_keyboard_lhandle/host-automation-mode.log",
+          "status_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/faceid-off-touch-keyboard-lhandle-live-20260704T025209Z/host-automation-mode.log",
           "status_log_exists": true
         },
         "touch_keyboard_lhandle_analysis": {
-          "analysis_path": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260703T205426Z-touch-latency-physical-closeout/touch_keyboard_lhandle/touch-keyboard-xcui-analysis.json",
-          "failures": [],
-          "l_handle_counts": {
-            "drag": 6,
-            "frontmost": 6,
-            "nonzero_translation": 4,
-            "ready_size_ok": 1,
-            "topmost_ok": 6,
-            "touch_target_size_ok": 6
-          },
-          "l_handle_physical_proof_passed": true,
-          "present": true,
-          "retained_render_counts": {
-            "cache_hit": 33,
-            "packet_sample": 33
-          },
-          "touch_latency_p95_ms": 22.157041705213487,
-          "touch_move_to_visual_p95_ms": 7.502791588194668,
-          "touch_retained_render_packet_proof_passed": true
+          "analysis_path": "",
+          "l_handle_physical_proof_passed": false,
+          "present": false,
+          "touch_retained_render_packet_proof_passed": false
         },
         "trackpad_two_finger_slice_replay_analysis": {
           "analysis_path": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260703T210422Z-two-finger-slice-sample-cache/two-finger-slice-xcui-analysis.json",
@@ -100,11 +70,13 @@
       },
       "id": "touch-latency-procreate-class-input-pipeline",
       "next_unblock_actions": [
-        "Capture real physical two-finger slice UITouch evidence with current-session mode, visual, request, drag-summary, and model-commit logs; keep internal replay evidence separate."
+        "Run the XCUITest proof now; xcodebuild should enable host Automation Mode on demand because authentication bypass is configured.",
+        "Unlock the connected iPad and keep it awake before starting the XCUITest proof."
       ],
       "proof_boundary": [
-        "Connected-iPad comprehensive XCUITest executable rows passed for touch, drag, multitouch, boundary handle, playback split, keyboard, screenshots/frame proof, and source/log analyzer gates.",
-        "The physical two-finger slice row remains manual_required and is not counted from internal replay evidence."
+        "This is preflight evidence only.",
+        "It does not prove touch latency, L-handle behavior, playback, or edit-mode UI correctness.",
+        "This also includes an explicitly labeled internal replay proof for two-finger slice; it is not counted as physical UITouch evidence."
       ],
       "proof_requirement": "connected-iPad multitouch, boundary/slice handle, and playback-running/stopped touch proof",
       "safely_blocked": true,
@@ -911,8 +883,6 @@
     {
       "accepted": false,
       "blocked_reasons": [
-        "taption_native_package_round_trip_gate_missing",
-        "fcpxml_compatibility_report_missing",
         "connected_device_multiclip_touch_proof_missing"
       ],
       "facts": {
@@ -920,19 +890,53 @@
         "design_has_core_gates": true,
         "design_path": "/Users/u_mo_c/Documents/taption/docs/nle_engine/NLE_PROJECT_COMPATIBILITY_GATE_DESIGN_20260704.md",
         "design_present": true,
-        "fcpxml_compatibility_report_present": false,
+        "fcpxml_compatibility_report": {
+          "caption_text_status": "passed",
+          "caption_timing_status": "passed",
+          "clip_boundary_status": "passed",
+          "clip_order_status": "passed",
+          "format": "fcpxml",
+          "format_version": "1.10",
+          "generated_document_path": "/Users/u_mo_c/Documents/taption/docs/validation_evidence/nle_project_compatibility_fixture_20260704/TaptionProject/compatibility/taption_multiclip.fcpxml",
+          "generated_document_sha256": "fd65a520f01e73813b20258bf172b60fba9b572e5591403f12a5d2a162669792",
+          "loss_report": [],
+          "manual_app_import_status": "not_run_external_app_required",
+          "media_relink_status": "passed",
+          "round_trip_loss_count": 0,
+          "source_document_sha256": "60825f5e391805a0be6045b82aeedf49e5228851c88bb4fb561f2bf99ff0022b",
+          "timeline_timebase_status": "passed",
+          "validator_status": "passed"
+        },
+        "fcpxml_compatibility_report_present": true,
         "local_gate_ready": true,
-        "taption_package_round_trip_report_present": false
+        "report_path": "/Users/u_mo_c/Documents/taption/docs/validation_evidence/nle_project_compatibility_report_20260704.json",
+        "report_status": "local_reports_passed_device_touch_pending",
+        "taption_package_round_trip_report": {
+          "caption_text_status": "passed",
+          "caption_timing_status": "passed",
+          "clip_boundary_status": "passed",
+          "clip_order_status": "passed",
+          "format": "taption_native_package",
+          "format_version": "TaptionProjectPackage.v0",
+          "generated_document_sha256": "04c0b329fe4e657c4633bca7c8021e944d351dcfb5887be567861e0900d5cfec",
+          "loss_report": [],
+          "manual_app_import_status": "not_required_local_taption_fixture",
+          "media_relink_status": "passed",
+          "package_root": "/Users/u_mo_c/Documents/taption/docs/validation_evidence/nle_project_compatibility_fixture_20260704",
+          "round_trip_loss_count": 0,
+          "source_document_sha256": "60825f5e391805a0be6045b82aeedf49e5228851c88bb4fb561f2bf99ff0022b",
+          "timeline_timebase_status": "passed",
+          "validator_status": "passed"
+        },
+        "taption_package_round_trip_report_present": true
       },
       "id": "nle-project-compatibility-and-multiclip-editing",
       "next_unblock_actions": [
-        "Implement Taption native package round-trip fixture/reporting.",
-        "Implement FCPXML compatibility reporting for media relinking, clip order, clip boundaries, timebase, caption text/timing, and round-trip loss.",
         "Capture connected-device touch proof for visible multiclip controls and the top/right X clip-delete route."
       ],
       "proof_boundary": [
-        "External NLE compatibility design is local documentation only.",
-        "It does not prove package round-trip behavior, FCPXML compatibility reporting, or connected-device multiclip touch interaction."
+        "Local Taption package/FCPXML compatibility reports are local fixture gates.",
+        "They do not prove real Final Cut Pro import or connected-device multiclip touch interaction."
       ],
       "safely_blocked": true,
       "status": "blocked"

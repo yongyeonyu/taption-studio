@@ -56,6 +56,18 @@
   relinking, clip order, clip boundaries, timebase, caption text/timing, and
   round-trip loss reporting. Implementation and connected-device touch proof
   remain live in `ACTION_ITEMS.md`.
+- `2026-07-04 KST`: first local NLE compatibility implementation gate now
+  passes. `ios/Scripts/write_nle_project_compatibility_report.py` writes
+  `docs/validation_evidence/nle_project_compatibility_report_20260704.json`
+  with a Taption native package v0 fixture round-trip report and FCPXML
+  parse-back compatibility report. Both reports pass media relinking, clip
+  order, clip boundaries, timeline timebase, caption text, caption timing, and
+  zero round-trip loss checks. `ios/Scripts/audit_live_action_item_gates.py`
+  now consumes that report, so the live NLE blocker is narrowed to
+  `connected_device_multiclip_touch_proof_missing`. Focused proof:
+  `python3 -m unittest ios/Scripts/test_write_nle_project_compatibility_report.py
+  ios/Scripts/test_audit_live_action_item_gates.py
+  ios/Scripts/test_write_live_action_item_runbook.py`.
 - `2026-07-03`: first pure model graph slice landed in
   `NLEProjectGraphSnapshot`. It builds deterministic project/media/clip/caption
   track/caption segment/cut nodes and graph edges from `AISSProjectMappedFields`

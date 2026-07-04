@@ -26,6 +26,7 @@ DEFAULT_FUTURE_DEVICE_EVIDENCE = Path("docs/validation_evidence/future_device_re
 DEFAULT_HIGH_TIER_PROOF = Path("docs/validation_evidence/whisper_ensemble_mode_proof.json")
 DEFAULT_MEDIUM_EVIDENCE = Path("docs/speech_stt/model_lifecycle_manifest_checksum_storage_20260702.json")
 DEFAULT_NLE_COMPATIBILITY_DESIGN = Path("docs/nle_engine/NLE_PROJECT_COMPATIBILITY_GATE_DESIGN_20260704.md")
+DEFAULT_NLE_COMPATIBILITY_REPORT = Path("docs/validation_evidence/nle_project_compatibility_report_20260704.json")
 DEFAULT_RNNOISE_EVIDENCE = Path("docs/validation_evidence/rnnoise_source_model_acceptance_20260702.json")
 DEFAULT_WHISPER_VAD_BENCHMARK = Path("docs/speech_stt/whisper_vad_benchmark_20260703.json")
 
@@ -736,6 +737,7 @@ def app_store_item(repo_root: Path) -> dict[str, Any]:
 
 def nle_project_compatibility_item(repo_root: Path) -> dict[str, Any]:
     design_path = repo_root / DEFAULT_NLE_COMPATIBILITY_DESIGN
+    report_path = repo_root / DEFAULT_NLE_COMPATIBILITY_REPORT
     design_text = read_text(design_path)
     design_present = bool(design_text.strip())
     design_has_core_gates = all(
@@ -750,6 +752,29 @@ def nle_project_compatibility_item(repo_root: Path) -> dict[str, Any]:
         ]
     )
     local_gate_ready = design_present and design_has_core_gates
+    report = load_dict(report_path)
+    package_report = report.get("taption_native_package") if isinstance(report, dict) else {}
+    fcpxml_report = report.get("fcpxml") if isinstance(report, dict) else {}
+
+    def local_report_passed(section: Any) -> bool:
+        return (
+            isinstance(section, dict)
+            and section.get("validator_status") == "passed"
+            and section.get("round_trip_loss_count") == 0
+            and section.get("media_relink_status") == "passed"
+            and section.get("clip_order_status") == "passed"
+            and section.get("clip_boundary_status") == "passed"
+            and section.get("timeline_timebase_status") == "passed"
+            and section.get("caption_text_status") == "passed"
+            and section.get("caption_timing_status") == "passed"
+        )
+
+    package_report_present = local_report_passed(package_report)
+    fcpxml_report_present = local_report_passed(fcpxml_report)
+    connected_touch_proof_present = bool(
+        isinstance(report, dict)
+        and report.get("connected_device_multiclip_touch_proof_present")
+    )
     accepted = False
     blocked_reasons: list[str] = []
     next_unblock_actions: list[str] = []
@@ -758,21 +783,25 @@ def nle_project_compatibility_item(repo_root: Path) -> dict[str, Any]:
         next_unblock_actions.append(
             "Document safe external NLE compatibility targets, Taption package structure, and import/export report fields."
         )
-    blocked_reasons.extend([
-        "taption_native_package_round_trip_gate_missing",
-        "fcpxml_compatibility_report_missing",
-        "connected_device_multiclip_touch_proof_missing",
-    ])
-    next_unblock_actions.extend([
-        "Implement Taption native package round-trip fixture/reporting.",
-        "Implement FCPXML compatibility reporting for media relinking, clip order, clip boundaries, timebase, caption text/timing, and round-trip loss.",
-        "Capture connected-device touch proof for visible multiclip controls and the top/right X clip-delete route.",
-    ])
+    if not package_report_present:
+        blocked_reasons.append("taption_native_package_round_trip_gate_missing")
+        next_unblock_actions.append("Implement Taption native package round-trip fixture/reporting.")
+    if not fcpxml_report_present:
+        blocked_reasons.append("fcpxml_compatibility_report_missing")
+        next_unblock_actions.append(
+            "Implement FCPXML compatibility reporting for media relinking, clip order, clip boundaries, timebase, caption text/timing, and round-trip loss."
+        )
+    if not connected_touch_proof_present:
+        blocked_reasons.append("connected_device_multiclip_touch_proof_missing")
+        next_unblock_actions.append(
+            "Capture connected-device touch proof for visible multiclip controls and the top/right X clip-delete route."
+        )
+    accepted = local_gate_ready and package_report_present and fcpxml_report_present and connected_touch_proof_present
     return {
         "id": "nle-project-compatibility-and-multiclip-editing",
         "status": "accepted" if accepted else "blocked",
         "accepted": accepted,
-        "safely_blocked": local_gate_ready,
+        "safely_blocked": local_gate_ready and package_report_present and fcpxml_report_present,
         "blocked_reasons": blocked_reasons,
         "next_unblock_actions": next_unblock_actions,
         "facts": {
@@ -780,13 +809,17 @@ def nle_project_compatibility_item(repo_root: Path) -> dict[str, Any]:
             "design_present": design_present,
             "design_has_core_gates": design_has_core_gates,
             "local_gate_ready": local_gate_ready,
-            "taption_package_round_trip_report_present": False,
-            "fcpxml_compatibility_report_present": False,
-            "connected_device_multiclip_touch_proof_present": False,
+            "report_path": str(report_path),
+            "report_status": report.get("status") if isinstance(report, dict) else "",
+            "taption_package_round_trip_report_present": package_report_present,
+            "fcpxml_compatibility_report_present": fcpxml_report_present,
+            "connected_device_multiclip_touch_proof_present": connected_touch_proof_present,
+            "taption_package_round_trip_report": package_report if isinstance(package_report, dict) else {},
+            "fcpxml_compatibility_report": fcpxml_report if isinstance(fcpxml_report, dict) else {},
         },
         "proof_boundary": [
-            "External NLE compatibility design is local documentation only.",
-            "It does not prove package round-trip behavior, FCPXML compatibility reporting, or connected-device multiclip touch interaction.",
+            "Local Taption package/FCPXML compatibility reports are local fixture gates.",
+            "They do not prove real Final Cut Pro import or connected-device multiclip touch interaction.",
         ],
     }
 

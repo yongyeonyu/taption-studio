@@ -1,0 +1,44 @@
+{
+  "blocked_external_gates": [
+    "connected_device_multiclip_touch_proof_missing"
+  ],
+  "connected_device_multiclip_touch_proof_present": false,
+  "design_source": "docs/nle_engine/NLE_PROJECT_COMPATIBILITY_GATE_DESIGN_20260704.md",
+  "fcpxml": {
+    "caption_text_status": "passed",
+    "caption_timing_status": "passed",
+    "clip_boundary_status": "passed",
+    "clip_order_status": "passed",
+    "format": "fcpxml",
+    "format_version": "1.10",
+    "generated_document_path": "/Users/u_mo_c/Documents/taption/docs/validation_evidence/nle_project_compatibility_fixture_20260704/TaptionProject/compatibility/taption_multiclip.fcpxml",
+    "generated_document_sha256": "fd65a520f01e73813b20258bf172b60fba9b572e5591403f12a5d2a162669792",
+    "loss_report": [],
+    "manual_app_import_status": "not_run_external_app_required",
+    "media_relink_status": "passed",
+    "round_trip_loss_count": 0,
+    "source_document_sha256": "60825f5e391805a0be6045b82aeedf49e5228851c88bb4fb561f2bf99ff0022b",
+    "timeline_timebase_status": "passed",
+    "validator_status": "passed"
+  },
+  "repo_root": "/Users/u_mo_c/Documents/taption",
+  "schema": "taption.nle_project_compatibility_report.v1",
+  "status": "local_reports_passed_device_touch_pending",
+  "taption_native_package": {
+    "caption_text_status": "passed",
+    "caption_timing_status": "passed",
+    "clip_boundary_status": "passed",
+    "clip_order_status": "passed",
+    "format": "taption_native_package",
+    "format_version": "TaptionProjectPackage.v0",
+    "generated_document_sha256": "04c0b329fe4e657c4633bca7c8021e944d351dcfb5887be567861e0900d5cfec",
+    "loss_report": [],
+    "manual_app_import_status": "not_required_local_taption_fixture",
+    "media_relink_status": "passed",
+    "package_root": "/Users/u_mo_c/Documents/taption/docs/validation_evidence/nle_project_compatibility_fixture_20260704",
+    "round_trip_loss_count": 0,
+    "source_document_sha256": "60825f5e391805a0be6045b82aeedf49e5228851c88bb4fb561f2bf99ff0022b",
+    "timeline_timebase_status": "passed",
+    "validator_status": "passed"
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "sources": [
+    {
+      "bookmark_status": "external_reference",
+      "codec": "h264",
+      "container": "mov",
+      "display_name": "Clip A",
+      "duration_frames": 300,
+      "filename": "clip-a.mov",
+      "frame_rate": 30,
+      "hash_status": "fixture_partial_hash",
+      "missing_media_recovery_status": "available",
+      "natural_size": {
+        "height": 1080,
+        "width": 1920
+      },
+      "source_id": "source_a"
+    },
+    {
+      "bookmark_status": "external_reference",
+      "codec": "h264",
+      "container": "mov",
+      "display_name": "Clip B",
+      "duration_frames": 300,
+      "filename": "clip-b.mov",
+      "frame_rate": 30,
+      "hash_status": "fixture_partial_hash",
+      "missing_media_recovery_status": "available",
+      "natural_size": {
+        "height": 1080,
+        "width": 1920
+      },
+      "source_id": "source_b"
+    }
+  ]
+}
