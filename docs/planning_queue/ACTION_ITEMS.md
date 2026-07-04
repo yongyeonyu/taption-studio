@@ -2415,6 +2415,30 @@
   -only-testing:TaptionTests/ContentViewModelTests/localProjectSavePersistsCurrentNLETimelineManifest
   -quiet`, and `cd ios && xcodebuild -project taption.xcodeproj -scheme
   Taption -destination 'generic/platform=iOS' build -quiet`.
+- `2026-07-04 KST`: added an end-to-end local `.aissproj` save/reopen proof for
+  edited NLE timelines that must rebuild the runtime composition after a fresh
+  project load. The proof appends two file-backed clips, splits the first clip
+  at frame 30, shortens the new right-side clip by five frames, saves, opens the
+  saved file in a fresh `ContentViewModel`, and verifies restored clip IDs,
+  timeline ranges, source ranges, selected clip, per-clip runtime asset
+  reattachment, `nle_multisource_composition_rebuild_completed` with
+  `reason=project_metadata`, `clip_count=3`, `timeline_track_count=1`,
+  `composition_video_track_count=1`, `composition_video_segment_count=4`, and
+  `is_player_ready=true`, plus `nle_multisource_waveform_reload_requested` for
+  `source_id=nle_multisource_composition`. The video-player top/right `X`
+  deletion contract remains locked: in multiclip mode it deletes exactly one
+  clip, preferring a valid selected clip, otherwise the clip synced under the
+  playhead; when neither target exists it must leave the timeline intact and log
+  `nle_clip_delete_ignored`. Focused proof passed `cd ios && xcodebuild test
+  -project taption.xcodeproj -scheme Taption -destination 'platform=iOS
+  Simulator,name=iPad Pro 11-inch (M5),OS=26.5' -derivedDataPath
+  build/FocusedTestDerivedData-nle-roundtrip-reopen -parallel-testing-enabled
+  NO
+  -only-testing:TaptionTests/ContentViewModelTests/localProjectSaveReopenRestoresEditedNLETimelineAndRebuildsComposition
+  -quiet`. Still separate: burned-video render/export integration proof for a
+  two-clip runtime composition, parallel/overlay export semantics, Photo Library
+  per-clip runtime reattachment, autosave crash recovery of unsaved NLE edits,
+  and connected-device touch proof for the same top/right `X` route.
 - `2026-07-04 KST`: autosave/recent temporary-save recovery now carries the NLE
   multiclip timeline. `AISSProjectMappedClip` is Codable, autosave env writes
   `nleTimelineClips`, `selectedNLEClipID`, and `nleTimelinePrimaryFPS`, and legacy
