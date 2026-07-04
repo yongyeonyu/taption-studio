@@ -1185,6 +1185,7 @@ struct NLEClipStripView: View {
                 Text(block.displayName)
                     .font(.system(size: 9, weight: .semibold, design: .rounded))
                     .foregroundStyle(Color.white)
+                    .opacity(1)
                     .lineLimit(1)
                     .minimumScaleFactor(0.65)
                     .padding(.horizontal, 5)

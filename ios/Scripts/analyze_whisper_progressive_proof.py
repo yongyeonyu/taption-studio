@@ -458,8 +458,14 @@ def main() -> int:
     if args.require_one_line_clean and (one_line_violation_max is None or one_line_violation_max != 0):
         failures.append(f"one_line_violation_count_{one_line_violation_max}")
 
+    accepted_live_accuracy_policies = {
+        "stable_rows_only",
+        "playback_visible_recognizing_rows",
+    }
     live_accuracy_policy_snapshot_count = sum(
-        1 for record in snapshot_records if string_field(record, "live_accuracy_policy") == "stable_rows_only"
+        1
+        for record in snapshot_records
+        if string_field(record, "live_accuracy_policy") in accepted_live_accuracy_policies
     )
     live_accuracy_policy_missing_count = sum(
         1 for record in snapshot_records if not string_field(record, "live_accuracy_policy")
@@ -469,7 +475,7 @@ def main() -> int:
             string_field(record, "live_accuracy_policy")
             for record in snapshot_records
             if string_field(record, "live_accuracy_policy")
-            and string_field(record, "live_accuracy_policy") != "stable_rows_only"
+            and string_field(record, "live_accuracy_policy") not in accepted_live_accuracy_policies
         }
     )
     published_recognizing_row_count_values = [
@@ -510,10 +516,23 @@ def main() -> int:
         if numeric_int(record, "recognizing_rows_hidden_for_accuracy") is None
     )
     recognizing_rows_hidden_for_accuracy_violation_count = 0
+    published_recognizing_row_count_violation_count = 0
     for record in snapshot_records:
         recognizing_count = numeric_int(record, "recognizing_row_count")
         hidden_count = numeric_int(record, "recognizing_rows_hidden_for_accuracy")
-        if recognizing_count is not None and hidden_count is not None and recognizing_count > hidden_count:
+        published_count = numeric_int(record, "published_recognizing_row_count")
+        policy = string_field(record, "live_accuracy_policy")
+        playback_active = bool_field(record, "playback_active") is True
+        allows_live_recognizing = policy == "playback_visible_recognizing_rows" and playback_active
+        if published_count is not None and published_count > 0 and not allows_live_recognizing:
+            published_recognizing_row_count_violation_count += 1
+        if recognizing_count is None or hidden_count is None:
+            continue
+        if allows_live_recognizing:
+            visible_count = max(0, published_count or 0)
+            if recognizing_count > hidden_count + visible_count:
+                recognizing_rows_hidden_for_accuracy_violation_count += 1
+        elif recognizing_count > hidden_count:
             recognizing_rows_hidden_for_accuracy_violation_count += 1
     if args.require_accuracy_first_live_publish:
         if not snapshot_records:
@@ -524,7 +543,7 @@ def main() -> int:
             )
         if live_accuracy_policy_invalid_values:
             failures.append(
-                "live_accuracy_policy_not_stable_rows_only_"
+                "live_accuracy_policy_not_allowed_"
                 + "_".join(live_accuracy_policy_invalid_values)
             )
         if published_recognizing_row_count_missing_count:
@@ -532,7 +551,7 @@ def main() -> int:
                 "missing_published_recognizing_row_count_"
                 f"count_{published_recognizing_row_count_missing_count}"
             )
-        elif published_recognizing_row_count_max != 0:
+        elif published_recognizing_row_count_violation_count:
             failures.append(
                 "published_recognizing_row_count_max_"
                 f"{published_recognizing_row_count_max}"
@@ -1108,6 +1127,9 @@ def main() -> int:
         "published_recognizing_row_count_max": published_recognizing_row_count_max,
         "published_recognizing_row_count_missing_count": (
             published_recognizing_row_count_missing_count
+        ),
+        "published_recognizing_row_count_violation_count": (
+            published_recognizing_row_count_violation_count
         ),
         "recognizing_row_count_max": recognizing_row_count_max,
         "recognizing_rows_hidden_for_accuracy_max": (

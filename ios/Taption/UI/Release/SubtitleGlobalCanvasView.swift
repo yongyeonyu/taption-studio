@@ -74,7 +74,6 @@ struct SubtitleGlobalCanvasView: View {
         }
         .frame(minHeight: 28)
         .onReceive(playTimePublisher) { timeInfo in
-            guard isPlaying else { return }
             let frame = FrameClockSync.clampedFrame(timeInfo.currentFrame, totalFrames: max(totalFrames, 1))
             guard livePlaybackFrame != frame else { return }
             livePlaybackFrame = frame
@@ -104,7 +103,7 @@ struct SubtitleGlobalCanvasView: View {
     }
 
     private func currentFrameForRendering(totalFrames: Int) -> Int {
-        let frame = isPlaying ? livePlaybackFrame ?? videoState.currentFrame : videoState.currentFrame
+        let frame = livePlaybackFrame ?? videoState.currentFrame
         return FrameClockSync.clampedFrame(frame, totalFrames: max(totalFrames, 1))
     }
 

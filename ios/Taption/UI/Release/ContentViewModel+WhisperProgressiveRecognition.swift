@@ -19,6 +19,9 @@ nonisolated private struct WhisperProgressiveSnapshotApplyPlan: Sendable {
     let protectedSegmentCount: Int
     let stableDraftRowCount: Int
     let recognizingDraftRowCount: Int
+    let publishedRecognizingRowCount: Int
+    let hiddenRecognizingRowCount: Int
+    let liveAccuracyPolicy: String
     let placeholderGapCoverage: TimeInterval
     let oneLineViolationCount: Int
     let shortDurationRowCount: Int
@@ -378,7 +381,8 @@ extension ContentViewModel {
                 || !whisperProgressivePlaceholderSegmentIDs.isEmpty,
             recognitionDuration: whisperProgressiveRecognitionDuration,
             fallbackDuration: videoState.duration,
-            fps: videoState.normalizedFPS
+            fps: videoState.normalizedFPS,
+            publishesRecognizingRows: shouldPublishWhisperProgressiveRecognizingRowsDuringPlayback()
         )
         applyWhisperProgressiveSnapshotPlan(
             plan,
@@ -445,6 +449,7 @@ extension ContentViewModel {
         let recognitionDuration = whisperProgressiveRecognitionDuration
         let fallbackDuration = videoState.duration
         let fps = videoState.normalizedFPS
+        let publishesRecognizingRows = shouldPublishWhisperProgressiveRecognizingRowsDuringPlayback()
         let preparationStarted = ProcessInfo.processInfo.systemUptime
         let plan = await Task.detached(priority: .utility) {
             Self.makeWhisperProgressiveSnapshotApplyPlan(
@@ -455,7 +460,8 @@ extension ContentViewModel {
                 maintainsPlaceholderTimeline: maintainsPlaceholderTimeline,
                 recognitionDuration: recognitionDuration,
                 fallbackDuration: fallbackDuration,
-                fps: fps
+                fps: fps,
+                publishesRecognizingRows: publishesRecognizingRows
             )
         }.value
         let preparationElapsed = max(0, ProcessInfo.processInfo.systemUptime - preparationStarted)
@@ -552,9 +558,11 @@ extension ContentViewModel {
             "effective_window_sec": .double(packet.effectiveWindowDuration),
             "stable_row_count": .int(plan.stableDraftRowCount),
             "recognizing_row_count": .int(plan.recognizingDraftRowCount),
-            "recognizing_rows_hidden_for_accuracy": .int(plan.recognizingDraftRowCount),
-            "published_recognizing_row_count": .int(0),
-            "live_accuracy_policy": .string("stable_rows_only"),
+            "recognizing_rows_hidden_for_accuracy": .int(plan.hiddenRecognizingRowCount),
+            "published_recognizing_row_count": .int(plan.publishedRecognizingRowCount),
+            "recognizing_rows_published": .bool(plan.publishedRecognizingRowCount > 0),
+            "live_accuracy_policy": .string(plan.liveAccuracyPolicy),
+            "playback_active": .bool(isPlaying || playbackController.isPlaying),
             "visible_generated_row_count": .int(plan.generatedSegmentCount),
             "recognized_subtitle_count": .int(plan.recognizedSubtitleCount),
             "placeholder_gap_count": .int(whisperProgressivePlaceholderSegmentIDs.count),
@@ -782,6 +790,10 @@ extension ContentViewModel {
         now: TimeInterval
     ) -> Bool {
         false
+    }
+
+    private func shouldPublishWhisperProgressiveRecognizingRowsDuringPlayback() -> Bool {
+        isPlaying || playbackController.isPlaying
     }
 
     private func whisperProgressivePlaybackCoalesceInterval(
@@ -1014,7 +1026,8 @@ extension ContentViewModel {
         maintainsPlaceholderTimeline: Bool,
         recognitionDuration: TimeInterval?,
         fallbackDuration: TimeInterval,
-        fps: Double
+        fps: Double,
+        publishesRecognizingRows: Bool
     ) -> WhisperProgressiveSnapshotApplyPlan {
         let protectedSegments = currentSubtitles.filter { segment in
             protectedRangesByID[segment.id] != nil
@@ -1022,7 +1035,8 @@ extension ContentViewModel {
         let protectedRanges = Array(protectedRangesByID.values)
         let generatedSegments = subtitleSegments(
             from: packet.snapshot,
-            sourceLabel: sourceLabel
+            sourceLabel: sourceLabel,
+            includesRecognizingRows: publishesRecognizingRows
         )
         .filter { segment in
             guard protectedRangesByID[segment.id] == nil else { return false }
@@ -1044,6 +1058,11 @@ extension ContentViewModel {
             in: packet.snapshot,
             matching: [.recognizing]
         )
+        let publishedRecognizingRowCount = publishesRecognizingRows ? recognizingDraftRowCount : 0
+        let hiddenRecognizingRowCount = max(0, recognizingDraftRowCount - publishedRecognizingRowCount)
+        let liveAccuracyPolicy = publishesRecognizingRows
+            ? "playback_visible_recognizing_rows"
+            : "stable_rows_only"
         let recognizedSegments = (generatedSegments + protectedSegments).sorted { lhs, rhs in
             if lhs.start != rhs.start { return lhs.start < rhs.start }
             if lhs.end != rhs.end { return lhs.end < rhs.end }
@@ -1082,6 +1101,9 @@ extension ContentViewModel {
             protectedSegmentCount: protectedSegments.count,
             stableDraftRowCount: stableDraftRowCount,
             recognizingDraftRowCount: recognizingDraftRowCount,
+            publishedRecognizingRowCount: publishedRecognizingRowCount,
+            hiddenRecognizingRowCount: hiddenRecognizingRowCount,
+            liveAccuracyPolicy: liveAccuracyPolicy,
             placeholderGapCoverage: coverageDuration(of: placeholderSegments),
             oneLineViolationCount: oneLineViolationCount(in: generatedSegments),
             shortDurationRowCount: shortDurationRowCount(in: generatedSegments),
@@ -1091,7 +1113,8 @@ extension ContentViewModel {
 
     nonisolated private static func subtitleSegments(
         from snapshot: WhisperRecognitionDraftTimelineSnapshot,
-        sourceLabel: String
+        sourceLabel: String,
+        includesRecognizingRows: Bool
     ) -> [SubtitleSegment] {
         let jobID = UUID()
         let visiblePackets = snapshot.rows
@@ -1099,7 +1122,10 @@ extension ContentViewModel {
                 switch row.state {
                 case .stableDraft, .userEdited, .finalized:
                     return !row.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                case .pending, .recognizing, .failedRange:
+                case .recognizing:
+                    return includesRecognizingRows
+                        && !row.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                case .pending, .failedRange:
                     return false
                 }
             }

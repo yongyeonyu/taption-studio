@@ -100,7 +100,8 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(canvasSource.contains("let resolvedCurrentFrame = currentFrameForRendering(totalFrames: totalFrames)"))
         #expect(canvasSource.contains("currentFrame: resolvedCurrentFrame"))
         #expect(canvasSource.contains(".onReceive(playTimePublisher)"))
-        #expect(canvasSource.contains("guard isPlaying else { return }"))
+        #expect(!canvasSource.contains("guard isPlaying else { return }"))
+        #expect(canvasSource.contains("let frame = livePlaybackFrame ?? videoState.currentFrame"))
         #expect(canvasSource.contains("livePlaybackFrame = nil"))
         #expect(panelSource.contains("playTimePublisher: context.playTimePublisher"))
         #expect(panelSource.contains("isPlaying: context.isPlaying"))
@@ -130,6 +131,11 @@ struct NLEClipStripTimelineLayoutTests {
             from: "struct NLEClipStripView",
             to: "private struct WhisperRecognitionMenuButton"
         )
+        let clipLabelSource = try sourceSlice(
+            in: String(stripSource),
+            from: "Text(block.displayName)",
+            to: ".background(Color.clear)"
+        )
 
         #expect(waveformSource.contains("Color.gray.opacity(block.isSelected ? 0.10 : 0.055)"))
         #expect(waveformSource.contains("widgetHeight: size.height"))
@@ -145,8 +151,10 @@ struct NLEClipStripTimelineLayoutTests {
         let selectedPriority = try #require(waveformRenderSource.range(of: "if isSelectedClip"))
         let playheadPriority = try #require(waveformRenderSource.range(of: "if isPlayheadClip"))
         #expect(selectedPriority.lowerBound < playheadPriority.lowerBound)
-        #expect(stripSource.contains("Text(block.displayName)"))
-        #expect(stripSource.contains(".foregroundStyle(Color.white)"))
+        #expect(clipLabelSource.contains("Text(block.displayName)"))
+        #expect(clipLabelSource.contains(".foregroundStyle(Color.white)"))
+        #expect(clipLabelSource.contains(".opacity(1)"))
+        #expect(!clipLabelSource.contains(".foregroundStyle(Color.white.opacity"))
         #expect(!stripSource.contains("editorInterfaceSettings.palette.mutedText.opacity"))
         #expect(!stripSource.contains("Image(systemName: \"film\")"))
         #expect(!stripSource.contains("NLEClipStripVisualStyle.selectedForeground"))

@@ -215,9 +215,9 @@ REQUIRED_EVENTS: dict[str, RequiredEvent] = {
     "recognition_snapshot_publish": RequiredEvent(
         alias="recognition_snapshot_publish",
         event="whisper_progressive_review_snapshot",
-        required_values=(
-            ("live_accuracy_policy", "stable_rows_only"),
-            ("progress_visible", True),
+        required_values=(("progress_visible", True),),
+        allowed_values=(
+            ("live_accuracy_policy", ("stable_rows_only", "playback_visible_recognizing_rows")),
         ),
         numeric_fields=(
             "snapshot_main_actor_publish_elapsed_ms",

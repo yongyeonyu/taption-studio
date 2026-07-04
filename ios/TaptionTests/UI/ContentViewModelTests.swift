@@ -336,6 +336,42 @@ struct ContentViewModelTests {
         #expect(reviewFields.last?["recognizing_row_count"] == .int(1))
         #expect(reviewFields.last?["recognizing_rows_hidden_for_accuracy"] == .int(1))
         #expect(reviewFields.last?["published_recognizing_row_count"] == .int(0))
+        #expect(reviewFields.last?["recognizing_rows_published"] == .bool(false))
+        #expect(reviewFields.last?["live_accuracy_policy"] == .string("stable_rows_only"))
+        #expect(reviewFields.last?["visible_generated_row_count"] == .int(1))
+    }
+
+    @Test func whisperProgressiveSnapshotPublishesRecognizingRowsDuringPlayback() {
+        var reviewFields: [[String: AutomationLogValue]] = []
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            if event == "whisper_progressive_review_snapshot" {
+                reviewFields.append(fields)
+            }
+        })
+        let rowID = UUID()
+        model.isPlaying = true
+
+        model.applyWhisperProgressiveSnapshot(makeWhisperProgressiveSnapshotPacket(rows: [
+            WhisperRecognitionDraftRow(
+                id: rowID,
+                start: 0,
+                end: 2,
+                text: "recognizing during playback",
+                state: .recognizing,
+                sourceWindowID: UUID()
+            )
+        ]))
+
+        #expect(model.pendingWhisperProgressiveSnapshot == nil)
+        #expect(model.subtitles.count == 1)
+        #expect(model.subtitles[0].id == rowID)
+        #expect(model.subtitles[0].text == "recognizing during playback")
+        #expect(reviewFields.last?["recognizing_row_count"] == .int(1))
+        #expect(reviewFields.last?["recognizing_rows_hidden_for_accuracy"] == .int(0))
+        #expect(reviewFields.last?["published_recognizing_row_count"] == .int(1))
+        #expect(reviewFields.last?["recognizing_rows_published"] == .bool(true))
+        #expect(reviewFields.last?["live_accuracy_policy"] == .string("playback_visible_recognizing_rows"))
+        #expect(reviewFields.last?["playback_active"] == .bool(true))
         #expect(reviewFields.last?["visible_generated_row_count"] == .int(1))
     }
 
@@ -531,6 +567,8 @@ struct ContentViewModelTests {
         #expect(reviewFields.last?["recognizing_row_count"] == .int(1))
         #expect(reviewFields.last?["recognizing_rows_hidden_for_accuracy"] == .int(1))
         #expect(reviewFields.last?["published_recognizing_row_count"] == .int(0))
+        #expect(reviewFields.last?["recognizing_rows_published"] == .bool(false))
+        #expect(reviewFields.last?["live_accuracy_policy"] == .string("stable_rows_only"))
         #expect(reviewFields.last?["visible_generated_row_count"] == .int(0))
     }
 

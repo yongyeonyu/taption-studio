@@ -352,6 +352,21 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
             0,
         )
 
+    def test_accuracy_first_live_publish_gate_accepts_playback_visible_recognizing_rows(self) -> None:
+        records = self.proof_records()
+        records[3]["live_accuracy_policy"] = "playback_visible_recognizing_rows"
+        records[3]["playback_active"] = True
+        records[3]["published_recognizing_row_count"] = 1
+        records[3]["recognizing_rows_hidden_for_accuracy"] = 0
+
+        result = self.run_analyzer(records, "--require-accuracy-first-live-publish")
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["failures"], [])
+        self.assertEqual(payload["published_recognizing_row_count_max"], 1)
+        self.assertEqual(payload["published_recognizing_row_count_violation_count"], 0)
+
     def test_accuracy_first_live_publish_gate_rejects_missing_policy(self) -> None:
         records = self.proof_records()
         records[3].pop("live_accuracy_policy")
