@@ -96,7 +96,7 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
         self.assertEqual(payload["schema"], "taption.live_action_item_gates.v1")
         self.assertEqual(payload["status"], "blocked_external_gates")
         self.assertTrue(payload["all_local_gates_accounted"])
-        self.assertEqual(payload["item_count"], 8)
+        self.assertEqual(payload["item_count"], 7)
         items = {item["id"]: item for item in payload["items"]}
         self.assertEqual(
             items["touch-latency-procreate-class-input-pipeline"]["status"],
@@ -179,17 +179,8 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
             items["touch-latency-procreate-class-input-pipeline"]["status"],
             "ready_for_device_proof",
         )
-        self.assertEqual(
-            items["ui-polish-file-info-exit-auto-caption-progress"]["status"],
-            "ready_for_device_proof",
-        )
-        self.assertTrue(
-            any(
-                "Run the required device proof" in action
-                for action in items["ui-polish-file-info-exit-auto-caption-progress"]["next_unblock_actions"]
-            )
-        )
-        self.assertEqual(payload["ready_for_device_proof_count"], 2)
+        self.assertNotIn("ui-polish-file-info-exit-auto-caption-progress", items)
+        self.assertEqual(payload["ready_for_device_proof_count"], 1)
 
     def test_auth_bypass_disabled_automation_allows_on_demand_device_proof(self) -> None:
         completed = run_audit(
@@ -207,10 +198,7 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
             items["touch-latency-procreate-class-input-pipeline"]["status"],
             "ready_for_device_proof",
         )
-        self.assertEqual(
-            items["ui-polish-file-info-exit-auto-caption-progress"]["status"],
-            "ready_for_device_proof",
-        )
+        self.assertNotIn("ui-polish-file-info-exit-auto-caption-progress", items)
         self.assertNotIn(
             "host_automation_mode_disabled",
             items["touch-latency-procreate-class-input-pipeline"]["blocked_reasons"],
@@ -221,7 +209,7 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
                 for action in items["touch-latency-procreate-class-input-pipeline"]["next_unblock_actions"]
             )
         )
-        self.assertEqual(payload["ready_for_device_proof_count"], 2)
+        self.assertEqual(payload["ready_for_device_proof_count"], 1)
 
     def test_on_demand_timeout_blocks_physical_items_until_automation_is_enabled(self) -> None:
         completed = run_audit(
@@ -255,10 +243,6 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
                 "verify `/usr/bin/automationmodetool status` reports enabled" in action
                 for action in touch_item["next_unblock_actions"]
             )
-        )
-        self.assertEqual(
-            items["ui-polish-file-info-exit-auto-caption-progress"]["status"],
-            "blocked",
         )
         self.assertEqual(payload["ready_for_device_proof_count"], 0)
 
@@ -309,16 +293,13 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
         payload = json.loads(completed.stdout)
         items = {item["id"]: item for item in payload["items"]}
         self.assertNotIn("video-player-l-handle-topmost-touch-target", items)
+        self.assertNotIn("ui-polish-file-info-exit-auto-caption-progress", items)
         self.assertEqual(
             items["touch-latency-procreate-class-input-pipeline"]["status"],
             "ready_for_device_proof",
         )
-        self.assertEqual(
-            items["ui-polish-file-info-exit-auto-caption-progress"]["status"],
-            "ready_for_device_proof",
-        )
         self.assertEqual(payload["accepted_count"], 0)
-        self.assertEqual(payload["ready_for_device_proof_count"], 2)
+        self.assertEqual(payload["ready_for_device_proof_count"], 1)
 
     def test_retained_render_touch_analysis_updates_touch_proof_boundary(self) -> None:
         completed = run_audit(
@@ -422,7 +403,7 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
             touch_item["blocked_reasons"],
             ["physical_two_finger_slice_manual_uitouch_proof_missing"],
         )
-        self.assertEqual(payload["ready_for_device_proof_count"], 1)
+        self.assertEqual(payload["ready_for_device_proof_count"], 0)
         self.assertTrue(
             touch_item["facts"]["comprehensive_xcui_touch_report"]["manual_physical_slice_gap"]
         )
@@ -486,7 +467,7 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
             payload = json.loads(output.read_text(encoding="utf-8"))
             items = {item["id"]: item for item in payload["items"]}
             self.assertEqual(payload["accepted_count"], 0)
-            self.assertEqual(payload["ready_for_device_proof_count"], 2)
+            self.assertEqual(payload["ready_for_device_proof_count"], 1)
             self.assertEqual(
                 items["touch-latency-procreate-class-input-pipeline"]["status"],
                 "ready_for_device_proof",
@@ -497,10 +478,7 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
                 ]["touch_retained_render_packet_proof_passed"]
             )
             self.assertNotIn("video-player-l-handle-topmost-touch-target", items)
-            self.assertEqual(
-                items["ui-polish-file-info-exit-auto-caption-progress"]["status"],
-                "ready_for_device_proof",
-            )
+            self.assertNotIn("ui-polish-file-info-exit-auto-caption-progress", items)
 
 
 if __name__ == "__main__":

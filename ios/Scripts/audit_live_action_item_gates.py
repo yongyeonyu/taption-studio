@@ -33,7 +33,6 @@ DEFAULT_WHISPER_VAD_BENCHMARK = Path("docs/speech_stt/whisper_vad_benchmark_2026
 LIVE_ORDER = [
     "touch-latency-procreate-class-input-pipeline",
     "recognition-model-lifecycle-hardening",
-    "ui-polish-file-info-exit-auto-caption-progress",
     "app-store-closeout",
     "nle-project-compatibility-and-multiclip-editing",
     "ipad-portrait-refinement-and-iphone-support",
@@ -905,15 +904,6 @@ def audit(args: argparse.Namespace) -> dict[str, Any]:
             comprehensive_touch_analysis=comprehensive_touch_analysis,
         ),
         recognition_item(repo_root),
-        xcui_item(
-            "ui-polish-file-info-exit-auto-caption-progress",
-            host_status,
-            lock_status,
-            proof_requirement="connected-iPad STT bottom-menu frontmost progress proof",
-            touch_analysis=touch_analysis,
-            slice_replay_analysis=slice_replay_analysis,
-            comprehensive_touch_analysis=comprehensive_touch_analysis,
-        ),
         app_store_item(repo_root),
         nle_project_compatibility_item(repo_root),
         future_device_item(repo_root),

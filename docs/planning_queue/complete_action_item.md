@@ -15,6 +15,29 @@
 
 ## 2026-07-04
 
+### `ui-polish-file-info-exit-auto-caption-progress`
+
+- 이관: top video file-info background removal, Exit menu border removal, and
+  iPad Auto Caption bottom-menu progress placement are closed from the live
+  queue after connected-iPad runtime proof.
+- `2026-07-04 KST`: connected-iPad STT bottom-menu progress proof passed on
+  device `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E` with installed
+  `com.taption.app` `01.00.56 (113)`. Final proof:
+  `ios/Reports/BetaDeviceTest/20260704T223700Z-ui-polish-stt-progress-ipad-final-delay/`.
+  Summary evidence is tracked at
+  `docs/validation_evidence/ui_polish_stt_progress_proof_20260704.json`.
+  Analyzer facts: failures `[]`, `whisper_menu_recognition_progress_visible_count=1`,
+  `whisper_progressive_live_snapshot_record_count=1`,
+  `whisper_progressive_live_editable_record_count=1`,
+  `whisper_progressive_one_line_violation_count_max=0`,
+  `main_actor_heartbeat_p95_ms=17.91723124915734`, and
+  `main_actor_heartbeat_max_ms=18.67666665930301`.
+- Proof hygiene: initial no-delay runs completed app workflow but failed the
+  heartbeat analyzer because launch-settling spikes were included. The final
+  proof used `STT_PREWARM_DELAY_SECONDS=4`, now passed through
+  `ios/Scripts/run_beta_device_test.sh`, so the existing beta configuration can
+  intentionally separate launch settling from the prewarm responsiveness probe.
+
 ### `nle-project-compatibility-and-multiclip-editing`
 
 - 이관: completed simulator/local NLE project compatibility, multiclip editing,

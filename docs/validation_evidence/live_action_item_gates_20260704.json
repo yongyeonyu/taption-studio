@@ -1,7 +1,7 @@
 {
   "accepted_count": 0,
   "all_local_gates_accounted": true,
-  "item_count": 8,
+  "item_count": 7,
   "item_order_matches_action_items": true,
   "items": [
     {
@@ -837,111 +837,6 @@
     },
     {
       "accepted": false,
-      "blocked_reasons": [],
-      "facts": {
-        "comprehensive_xcui_touch_report": {
-          "manual_physical_slice_gap": true,
-          "missing_or_failed_rows": [],
-          "physical_two_finger_slice_status": "manual_required",
-          "present": true,
-          "report_path": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260703T205426Z-touch-latency-physical-closeout/comprehensive-xcui-device-validation-report.json",
-          "row_statuses": {
-            "UI screen/frame validation": "passed",
-            "UX scenario": "passed",
-            "drag": "passed",
-            "keyboard input": "passed",
-            "multi-touch": "passed",
-            "multi-touch drag/pinch": "passed",
-            "source/log analyzer gates": "passed",
-            "subtitle boundary handle": "passed",
-            "touch": "passed",
-            "touch windows playback split": "passed",
-            "two-finger slice": "manual_required",
-            "two-finger slice replay": "passed"
-          },
-          "status": "passed_with_manual_physical_slice_gap",
-          "touch_proof_passed": false
-        },
-        "device_lock": {
-          "device_id": "",
-          "lock_state_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260703T205426Z-touch-latency-physical-closeout/touch_keyboard_lhandle/device-lock-state.log",
-          "locked": false,
-          "output_excerpt": "05:54:57 Acquired tunnel connection to device. 05:54:57 Acquired usage assertion. Current device lock state: • deviceIdentifier: 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E • passcodeRequired: false • unlockedSinceBoot: true",
-          "passcode_required": false,
-          "source": "log"
-        },
-        "host_automation": {
-          "authentication_bypass_enabled": true,
-          "automation_mode_disabled": true,
-          "automation_mode_enabled": false,
-          "automation_mode_on_demand_allowed": true,
-          "automation_mode_on_demand_timeout": false,
-          "automation_mode_on_demand_timeout_excerpt": "Writing result bundle at path: /Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260703T205426Z-touch-latency-physical-closeout/touch_keyboard_lhandle/xcui-device-test.xcresult 2026-07-04 05:55:03.016 xcodebuild[28112:3125673] [M",
-          "automation_mode_on_demand_timeout_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260703T205426Z-touch-latency-physical-closeout/touch_keyboard_lhandle/xcui-device-test.log",
-          "developer_tools_command": {},
-          "developer_tools_security_disabled": false,
-          "developer_tools_security_enabled": true,
-          "developer_tools_status_excerpt": "Developer mode is currently enabled.",
-          "live_command": {},
-          "source": "log",
-          "status_excerpt": "Automation Mode is disabled. This device DOES NOT REQUIRE user authentication to enable Automation Mode.",
-          "status_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260703T205426Z-touch-latency-physical-closeout/touch_keyboard_lhandle/host-automation-mode.log",
-          "status_log_exists": true
-        },
-        "touch_keyboard_lhandle_analysis": {
-          "analysis_path": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260703T205426Z-touch-latency-physical-closeout/touch_keyboard_lhandle/touch-keyboard-xcui-analysis.json",
-          "failures": [],
-          "l_handle_counts": {
-            "drag": 6,
-            "frontmost": 6,
-            "nonzero_translation": 4,
-            "ready_size_ok": 1,
-            "topmost_ok": 6,
-            "touch_target_size_ok": 6
-          },
-          "l_handle_physical_proof_passed": true,
-          "present": true,
-          "retained_render_counts": {
-            "cache_hit": 33,
-            "packet_sample": 33
-          },
-          "touch_latency_p95_ms": 22.157041705213487,
-          "touch_move_to_visual_p95_ms": 7.502791588194668,
-          "touch_retained_render_packet_proof_passed": true
-        },
-        "trackpad_two_finger_slice_replay_analysis": {
-          "analysis_path": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260703T210422Z-two-finger-slice-sample-cache/two-finger-slice-xcui-analysis.json",
-          "failures": [],
-          "physical_counts": {
-            "model_commit": 0
-          },
-          "present": true,
-          "replay_counts": {
-            "drag_summary": 1,
-            "mode": 2,
-            "model_commit": 1,
-            "requested": 1,
-            "source": 6,
-            "visual": 2
-          },
-          "replay_proof_passed": true
-        }
-      },
-      "id": "ui-polish-file-info-exit-auto-caption-progress",
-      "next_unblock_actions": [
-        "Run the XCUITest proof now; xcodebuild should enable host Automation Mode on demand because authentication bypass is configured.",
-        "Run the required device proof: connected-iPad STT bottom-menu frontmost progress proof."
-      ],
-      "proof_boundary": [
-        "This is preflight evidence only.",
-        "It does not prove touch latency, L-handle behavior, playback, or edit-mode UI correctness."
-      ],
-      "proof_requirement": "connected-iPad STT bottom-menu frontmost progress proof",
-      "safely_blocked": false,
-      "status": "ready_for_device_proof"
-    },
-    {
-      "accepted": false,
       "blocked_reasons": [
         "App Store Text for version 01.00.56 has not been created in App Store Connect",
         "metadata/privacy/screenshots/review notes/pricing remain unverified account-side fields"
@@ -1420,7 +1315,7 @@
     "Blocked external gates are not completed action items.",
     "This audit prevents local/source gates from being confused with account, device, owner, or license proof."
   ],
-  "ready_for_device_proof_count": 1,
+  "ready_for_device_proof_count": 0,
   "safely_blocked_count": 7,
   "schema": "taption.live_action_item_gates.v1",
   "status": "blocked_external_gates",

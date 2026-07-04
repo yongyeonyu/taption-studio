@@ -28,11 +28,6 @@ COMMANDS_BY_ITEM = {
         "ios/Scripts/run_stt_medium_manifest_gate_beta_plan.sh",
         "ios/Scripts/run_stt_model_lifecycle_relaunch_beta_plan.sh",
     ],
-    "ui-polish-file-info-exit-auto-caption-progress": [
-        "/usr/bin/automationmodetool status",
-        "xcrun devicectl device info lockState --device 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E",
-        "ios/Scripts/run_stt_installed_small_prewarm_beta_plan.sh",
-    ],
     "app-store-closeout": [
         "python3 ios/Scripts/write_app_store_text_submission_packet.py --repo-root . --require-ready",
         "python3 ios/Scripts/audit_app_store_connect_account_probe.py --repo-root . --require-blocked",

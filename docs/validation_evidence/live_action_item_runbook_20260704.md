@@ -3,9 +3,9 @@
 - Source evidence: `/Users/u_mo_c/Documents/taption/docs/validation_evidence/live_action_item_gates_20260704.json`
 - Gate status: `blocked_external_gates`
 - All local gates accounted: `true`
-- Accepted count: `0` / `8`
-- Safely blocked count: `7` / `8`
-- Ready-for-device-proof count: `1`
+- Accepted count: `0` / `7`
+- Safely blocked count: `7` / `7`
+- Ready-for-device-proof count: `0`
 
 This runbook does not prove completion. It only lists the next evidence needed to move each remaining item.
 
@@ -54,27 +54,7 @@ ios/Scripts/run_stt_medium_manifest_gate_beta_plan.sh
 ios/Scripts/run_stt_model_lifecycle_relaunch_beta_plan.sh
 ```
 
-## 3. `ui-polish-file-info-exit-auto-caption-progress`
-
-- Status: `ready_for_device_proof`
-- Accepted: `false`
-- Safely blocked: `false`
-- Blocked reasons:
-  - none
-- Next unblock actions:
-  - Run the XCUITest proof now; xcodebuild should enable host Automation Mode on demand because authentication bypass is configured.
-  - Run the required device proof: connected-iPad STT bottom-menu frontmost progress proof.
-- Proof boundary:
-  - This is preflight evidence only.
-  - It does not prove touch latency, L-handle behavior, playback, or edit-mode UI correctness.
-- Local command aids:
-```bash
-/usr/bin/automationmodetool status
-xcrun devicectl device info lockState --device 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E
-ios/Scripts/run_stt_installed_small_prewarm_beta_plan.sh
-```
-
-## 4. `app-store-closeout`
+## 3. `app-store-closeout`
 
 - Status: `blocked`
 - Accepted: `false`
@@ -94,7 +74,7 @@ python3 ios/Scripts/write_app_store_text_submission_packet.py --repo-root . --re
 python3 ios/Scripts/audit_app_store_connect_account_probe.py --repo-root . --require-blocked
 ```
 
-## 5. `nle-project-compatibility-and-multiclip-editing`
+## 4. `nle-project-compatibility-and-multiclip-editing`
 
 - Status: `blocked`
 - Accepted: `false`
@@ -116,7 +96,7 @@ python3 ios/Scripts/audit_live_action_item_gates.py --repo-root . --require-acco
 cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/NLEProjectGraphSnapshotTests -quiet
 ```
 
-## 6. `ipad-portrait-refinement-and-iphone-support`
+## 5. `ipad-portrait-refinement-and-iphone-support`
 
 - Status: `blocked`
 - Accepted: `false`
@@ -135,7 +115,7 @@ python3 ios/Scripts/audit_future_device_readiness.py --repo-root . --require-blo
 python3 ios/Scripts/audit_device_surface_release_scope.py --repo-root . --require-pass
 ```
 
-## 7. `high-tier-stt1-stt2-vad-ensemble`
+## 6. `high-tier-stt1-stt2-vad-ensemble`
 
 - Status: `blocked`
 - Accepted: `false`
@@ -152,7 +132,7 @@ python3 ios/Scripts/audit_high_tier_ensemble_exposure_gate.py --repo-root . --re
 ios/Scripts/run_whisper_progressive_device_proof.sh
 ```
 
-## 8. `rnnoise-audio-noise-reduction`
+## 7. `rnnoise-audio-noise-reduction`
 
 - Status: `blocked`
 - Accepted: `false`

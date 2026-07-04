@@ -47,8 +47,8 @@
 
 ## Live Action Item Order
 
-- remaining live action item count: `8`
-- current active order: `1 / 8`
+- remaining live action item count: `7`
+- current active order: `1 / 7`
 - current active item: `touch-latency-procreate-class-input-pipeline`
 - Detailed completed proof context for the live queue moved to
   `docs/planning_queue/complete_action_item.md`; current executable evidence
@@ -58,27 +58,24 @@
      internal replay remains separate.
   2. Recognition model lifecycle: Medium manifest-accepted install/relaunch
      proof and VAD accuracy acceptance are still open.
-  3. UI polish: connected-iPad STT bottom-menu progress visibility proof is
-     still open.
-  4. App Store closeout: account-side App Store Text, metadata, privacy,
+  3. App Store closeout: account-side App Store Text, metadata, privacy,
      screenshots, review notes, and paid pricing are still unverified.
-  5. NLE compatibility: external interchange research/package design and
+  4. NLE compatibility: external interchange research/package design and
      connected-device multiclip touch proof remain open.
-  6. iPhone support: low-end phone connected-device performance proof is still
+  5. iPhone support: low-end phone connected-device performance proof is still
      required before changing release target family.
-  7. High-tier STT1/STT2/VAD: owner enablement and accepted connected-device
+  6. High-tier STT1/STT2/VAD: owner enablement and accepted connected-device
      proof remain required before public/default exposure.
-  8. RNNoise: model license/App Review approval plus connected/low-end
+  7. RNNoise: model license/App Review approval plus connected/low-end
      performance proof remain required before user-visible UI.
 - order:
   1. `touch-latency-procreate-class-input-pipeline`
   2. `recognition-model-lifecycle-hardening`
-  3. `ui-polish-file-info-exit-auto-caption-progress`
-  4. `app-store-closeout`
-  5. `nle-project-compatibility-and-multiclip-editing`
-  6. `ipad-portrait-refinement-and-iphone-support`
-  7. `high-tier-stt1-stt2-vad-ensemble`
-  8. `rnnoise-audio-noise-reduction`
+  3. `app-store-closeout`
+  4. `nle-project-compatibility-and-multiclip-editing`
+  5. `ipad-portrait-refinement-and-iphone-support`
+  6. `high-tier-stt1-stt2-vad-ensemble`
+  7. `rnnoise-audio-noise-reduction`
 
 ## P0. Complete NLE / Playback Speed
 
@@ -165,27 +162,6 @@
   - `audit_whisper_model_storage_surface.py --require-pass` must keep passing so
     model storage stays in user-visible app-owned Documents storage rather than
     silently drifting back to private Application Support-only storage.
-
-## P0. UI / Editor Interaction
-
-### `ui-polish-file-info-exit-auto-caption-progress`
-
-- Requirement:
-  - Remove the background behind the file information text at the top of the
-    video player widget in both iPad and iPhone modes.
-  - Remove the border box around the `Exit` menu in both iPad and iPhone modes.
-  - In iPad mode only, show the Auto Caption progress bar directly under the
-    `Auto Caption` menu text while subtitle generation is running.
-  - The Auto Caption menu text must keep the same top alignment and vertical
-    position whether the progress bar is visible or hidden. Showing progress
-    must not make the menu text jump.
-  - The Auto Caption progress bar must be visually frontmost and remain visible
-    above overlapping menu/timeline layers.
-- Remaining actions:
-  1. Capture connected-iPad STT / bottom-menu frontmost runtime proof after host
-     Automation Mode timeout is stable, using
-     `run_stt_installed_small_prewarm_beta_plan.sh` or an equivalent current STT
-     progress beta plan.
 
 ## P0. Real-Device Automatic Validation
 
