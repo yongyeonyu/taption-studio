@@ -148,6 +148,17 @@ extension ContentViewModel {
         return focusNLEClip(targetClipID)
     }
 
+    func selectedNLEClipAdjustmentAvailability(
+        minimumFrameCount: Int = 1
+    ) -> NLEMulticlipTimelinePlanner.ClipAdjustmentAvailability? {
+        guard let selectedNLEClipID else { return nil }
+        return NLEMulticlipTimelinePlanner.adjustmentAvailability(
+            for: selectedNLEClipID,
+            in: nleTimelineClips,
+            minimumFrameCount: minimumFrameCount
+        )
+    }
+
     func closeVideoOrDeleteFocusedNLEClip() {
         guard nleTimelineClips.count > 1 else {
             closeCurrentVideo()

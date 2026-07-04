@@ -64,6 +64,18 @@ nonisolated enum NLEMulticlipTimelinePlanner {
         let timelineTotalFrames: Int
     }
 
+    nonisolated struct ClipAdjustmentAvailability: Equatable, Sendable {
+        let clipID: String
+        let frameCount: Int
+        let minimumFrameCount: Int
+        let previousGapFrames: Int
+        let nextGapFrames: Int
+        let canShortenLeading: Bool
+        let canShortenTrailing: Bool
+        let canLengthenLeading: Bool
+        let canLengthenTrailing: Bool
+    }
+
     nonisolated static func appendedClips(
         after existingClips: [AISSProjectMappedClip],
         mediaDrafts: [MediaDraft],
@@ -362,6 +374,42 @@ nonisolated enum NLEMulticlipTimelinePlanner {
             clips: updated,
             splitFrame: splitFrame,
             timelineTotalFrames: updated.map(\.timelineEndFrame).max() ?? 0
+        )
+    }
+
+    nonisolated static func adjustmentAvailability(
+        for clipID: String,
+        in clips: [AISSProjectMappedClip],
+        minimumFrameCount: Int = 1
+    ) -> ClipAdjustmentAvailability? {
+        guard let clip = clips.first(where: { $0.id == clipID }) else { return nil }
+        let minimumFrames = max(1, minimumFrameCount)
+        let frameCount = max(0, clip.timelineEndFrame - clip.timelineStartFrame)
+        let sameTrack = orderedClips(onSameTrackAs: clip, in: clips)
+        guard let index = sameTrack.firstIndex(where: { $0.id == clipID }) else { return nil }
+        let previousGapFrames: Int
+        if index > 0 {
+            previousGapFrames = max(0, clip.timelineStartFrame - sameTrack[index - 1].timelineEndFrame)
+        } else {
+            previousGapFrames = max(0, clip.timelineStartFrame)
+        }
+        let nextGapFrames: Int
+        if index + 1 < sameTrack.count {
+            nextGapFrames = max(0, sameTrack[index + 1].timelineStartFrame - clip.timelineEndFrame)
+        } else {
+            nextGapFrames = 0
+        }
+        let canShorten = frameCount > minimumFrames
+        return ClipAdjustmentAvailability(
+            clipID: clip.id,
+            frameCount: frameCount,
+            minimumFrameCount: minimumFrames,
+            previousGapFrames: previousGapFrames,
+            nextGapFrames: nextGapFrames,
+            canShortenLeading: canShorten,
+            canShortenTrailing: canShorten,
+            canLengthenLeading: previousGapFrames > 0,
+            canLengthenTrailing: nextGapFrames > 0
         )
     }
 

@@ -919,6 +919,12 @@ extension ContentViewModelTests {
         #expect(model.videoState.currentFrame == 120)
         #expect(model.videoState.sourceName == "3 clips")
         #expect(model.timelineCutBoundaryCandidates.count > 0)
+        let availability = try #require(model.selectedNLEClipAdjustmentAvailability(minimumFrameCount: 2))
+        #expect(availability.clipID == "clip_1_second_cut_120")
+        #expect(availability.canShortenLeading == true)
+        #expect(availability.canShortenTrailing == true)
+        #expect(availability.canLengthenLeading == false)
+        #expect(availability.canLengthenTrailing == false)
         #expect(recorder.events.contains { event, fields in
             event == "nle_clip_split"
                 && fields["clip_id"] == .string("clip_1_second")

@@ -211,6 +211,53 @@ struct NLEMulticlipTimelinePlannerTests {
         #expect(result.clips[1].sourceFrameCount == 24)
         #expect(result.clips[2].sourceFrameCount == 24)
     }
+
+    @Test func adjustmentAvailabilityDisablesArrowsAtHardBoundaries() throws {
+        let clips = [
+            mappedClip(id: "clip_a", order: 0, startFrame: 0, endFrame: 90),
+            mappedClip(id: "clip_b", order: 1, startFrame: 120, endFrame: 121),
+            mappedClip(id: "clip_c", order: 2, startFrame: 150, endFrame: 240)
+        ]
+
+        let first = try #require(
+            NLEMulticlipTimelinePlanner.adjustmentAvailability(
+                for: "clip_a",
+                in: clips,
+                minimumFrameCount: 2
+            )
+        )
+        #expect(first.canLengthenLeading == false)
+        #expect(first.canLengthenTrailing == true)
+        #expect(first.nextGapFrames == 30)
+        #expect(first.canShortenLeading == true)
+        #expect(first.canShortenTrailing == true)
+
+        let middle = try #require(
+            NLEMulticlipTimelinePlanner.adjustmentAvailability(
+                for: "clip_b",
+                in: clips,
+                minimumFrameCount: 2
+            )
+        )
+        #expect(middle.frameCount == 1)
+        #expect(middle.canShortenLeading == false)
+        #expect(middle.canShortenTrailing == false)
+        #expect(middle.canLengthenLeading == true)
+        #expect(middle.canLengthenTrailing == true)
+        #expect(middle.previousGapFrames == 30)
+        #expect(middle.nextGapFrames == 29)
+
+        let last = try #require(
+            NLEMulticlipTimelinePlanner.adjustmentAvailability(
+                for: "clip_c",
+                in: clips,
+                minimumFrameCount: 2
+            )
+        )
+        #expect(last.canLengthenLeading == true)
+        #expect(last.canLengthenTrailing == false)
+        #expect(last.previousGapFrames == 29)
+    }
 }
 
 private func mappedClip(
