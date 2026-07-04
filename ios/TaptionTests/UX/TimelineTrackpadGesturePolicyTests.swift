@@ -73,6 +73,15 @@ struct TimelineTrackpadGesturePolicyTests {
         #expect(firstPreviewAliasMS < 18.1)
         #expect(fields["touch_down_to_first_preview_source"] == .string("first_visual_callback"))
         #expect(Self.doubleValue(fields["touch_move_to_visual_ms"]) ?? 0 > 7.9)
+        let moveToVisualP50MS = Self.doubleValue(fields["touch_move_to_visual_p50_ms"]) ?? -1
+        let moveToVisualP95MS = Self.doubleValue(fields["touch_move_to_visual_p95_ms"]) ?? -1
+        #expect(moveToVisualP50MS > 6.9)
+        #expect(moveToVisualP50MS < 7.1)
+        #expect(moveToVisualP95MS > 7.89)
+        #expect(moveToVisualP95MS < 7.91)
+        let visualCallbackGapMaxMS = Self.doubleValue(fields["touch_visual_callback_gap_max_ms"]) ?? -1
+        #expect(visualCallbackGapMaxMS > 17.9)
+        #expect(visualCallbackGapMaxMS < 18.1)
         #expect(Self.doubleValue(fields["touch_sample_rate_hz"]) ?? 0 > 249)
     }
 

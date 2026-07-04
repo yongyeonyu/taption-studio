@@ -179,6 +179,8 @@ nonisolated struct TimelineTrackpadDragSummaryDiagnostic: Equatable {
     private var gestureIntentLockMilliseconds: Double?
     private var firstPreviewMilliseconds: Double?
     private var visualLatencyValues: [Double] = []
+    private var lastVisualCallbackCompletedUptime: CFTimeInterval?
+    private var maxVisualCallbackGapMilliseconds: Double?
     private var firstMoveUptime: CFTimeInterval?
     private var lastMoveUptime: CFTimeInterval?
 
@@ -218,6 +220,11 @@ nonisolated struct TimelineTrackpadDragSummaryDiagnostic: Equatable {
         if countsAsModelCommit {
             modelCommitCount += 1
         }
+        if let lastVisualCallbackCompletedUptime {
+            let gap = max(0, (callbackCompletedUptime - lastVisualCallbackCompletedUptime) * 1_000)
+            maxVisualCallbackGapMilliseconds = max(maxVisualCallbackGapMilliseconds ?? 0, gap)
+        }
+        lastVisualCallbackCompletedUptime = callbackCompletedUptime
         guard let moveBeganUptime else { return }
         visualLatencyValues.append(max(0, (callbackCompletedUptime - moveBeganUptime) * 1_000))
     }
@@ -259,6 +266,7 @@ nonisolated struct TimelineTrackpadDragSummaryDiagnostic: Equatable {
         let moveDuration = rawMoveDuration > 0 ? rawMoveDuration : fallbackMoveDuration
         let sampleRate = moveDuration > 0 ? Double(touchSampleCount) / moveDuration : 0
         let maxMoveToVisual = visualLatencyValues.max() ?? -1
+        let visualLatencyPercentiles = percentiles([50, 95])
         let firstPreview = firstPreviewMilliseconds ?? -1
         return [
             "touch_sequence_id": .int(sequenceID),
@@ -279,8 +287,9 @@ nonisolated struct TimelineTrackpadDragSummaryDiagnostic: Equatable {
             ),
             "touch_move_to_visual_ms": .double(maxMoveToVisual),
             "touch_move_to_visual_max_ms": .double(maxMoveToVisual),
-            "touch_move_to_visual_p50_ms": .double(percentile(50) ?? -1),
-            "touch_move_to_visual_p95_ms": .double(percentile(95) ?? -1),
+            "touch_move_to_visual_p50_ms": .double(visualLatencyPercentiles[50] ?? -1),
+            "touch_move_to_visual_p95_ms": .double(visualLatencyPercentiles[95] ?? -1),
+            "touch_visual_callback_gap_max_ms": .double(maxVisualCallbackGapMilliseconds ?? -1),
             "touch_sample_rate_hz": .double(sampleRate),
             "touch_sample_count": .int(touchSampleCount),
             "touch_move_event_count": .int(moveEventCount),
@@ -311,19 +320,23 @@ nonisolated struct TimelineTrackpadDragSummaryDiagnostic: Equatable {
         ]
     }
 
-    private func percentile(_ target: Double) -> Double? {
-        guard !visualLatencyValues.isEmpty else { return nil }
+    private func percentiles(_ targets: [Double]) -> [Double: Double] {
+        guard !visualLatencyValues.isEmpty else { return [:] }
         let sorted = visualLatencyValues.sorted()
-        guard sorted.count > 1 else { return sorted[0] }
-        let clamped = max(0, min(100, target))
-        let rank = (clamped / 100) * Double(sorted.count - 1)
-        let lower = Int(floor(rank))
-        let upper = Int(ceil(rank))
-        if lower == upper {
-            return sorted[lower]
+        if sorted.count == 1 {
+            return Dictionary(uniqueKeysWithValues: targets.map { ($0, sorted[0]) })
         }
-        let fraction = rank - Double(lower)
-        return sorted[lower] + (sorted[upper] - sorted[lower]) * fraction
+        return Dictionary(uniqueKeysWithValues: targets.map { target in
+            let clamped = max(0, min(100, target))
+            let rank = (clamped / 100) * Double(sorted.count - 1)
+            let lower = Int(floor(rank))
+            let upper = Int(ceil(rank))
+            if lower == upper {
+                return (target, sorted[lower])
+            }
+            let fraction = rank - Double(lower)
+            return (target, sorted[lower] + (sorted[upper] - sorted[lower]) * fraction)
+        })
     }
 }
 
@@ -1199,7 +1212,8 @@ final class TimelineTrackpadUIView: UIView {
     }
 
     private func currentTouchCentroid() -> CGPoint {
-        currentTwoFingerTouchSample().centroid
+        guard let points = firstTwoActiveTouchPoints() else { return .zero }
+        return CGPoint(x: (points.0.x + points.1.x) / 2, y: (points.0.y + points.1.y) / 2)
     }
 
     private func currentTwoFingerTouchSample() -> TwoFingerTouchSample {

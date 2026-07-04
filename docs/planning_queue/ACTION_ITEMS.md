@@ -553,6 +553,17 @@
     build/TrackpadGesturePolicyDerivedData -parallel-testing-enabled NO
     -only-testing:TaptionTests/TimelineTrackpadGesturePolicyTests -quiet`,
     `git diff --check`, and generic iOS build.
+  - `2026-07-04 KST`: touch drag summary logging now sorts visual callback
+    latency samples once when emitting p50/p95 fields, adds
+    `touch_visual_callback_gap_max_ms` to distinguish input-to-visual latency
+    from visible callback gaps, and avoids the extra multi-touch `hypot` path
+    when only diagnostic centroid location is needed. This is a summary/logging
+    and micro hot-path cleanup only: no touch, keyboard, transition, slice,
+    pinch, or playback behavior changes. Focused proof passed `cd ios &&
+    xcodebuild test -project taption.xcodeproj -scheme Taption -destination
+    'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -derivedDataPath
+    build/TrackpadGesturePolicyDerivedData -parallel-testing-enabled NO
+    -only-testing:TaptionTests/TimelineTrackpadGesturePolicyTests -quiet`.
   - `2026-07-04 KST`: comprehensive XCUITest optional `beta_basic_features`
     runner drift is fixed. `run_comprehensive_xcui_device_validation.sh` no
     longer overrides the `basic_features` analyzer defaults with removed
