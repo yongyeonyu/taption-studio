@@ -250,6 +250,50 @@ struct NLEProjectGraphSnapshotTests {
         #expect(timelineTrackContainedClipSeamIDs(for: overlayTrack, in: snapshot).count == 1)
     }
 
+    @Test func parallelTimelineTrackClipSpansKeepTrackOwnership() throws {
+        let snapshot = try makeLoadedSnapshot(
+            projectJSON: desktopProjectWithParallelVideoTracksJSON,
+            finalSRT: captionOverlapSRT,
+            speechArtifacts: [
+                .init(
+                    kind: .vadSpeechRange,
+                    source: "shared_clip_audio_cache",
+                    start: 9.5,
+                    end: 10.5,
+                    signature: "parallel-vad-fixture"
+                )
+            ]
+        )
+        let mainTrack = try #require(snapshot.timelineTrackNodes.first { $0.trackID == "video_track_0" })
+        let overlayTrack = try #require(snapshot.timelineTrackNodes.first { $0.trackID == "video_track_1" })
+        let mainClipA = try #require(snapshot.clipNodes.first { $0.clipID == "clip_a" })
+        let mainClipB = try #require(snapshot.clipNodes.first { $0.clipID == "clip_b" })
+        let overlayClipA = try #require(snapshot.clipNodes.first { $0.clipID == "overlay_a" })
+        let overlayClipB = try #require(snapshot.clipNodes.first { $0.clipID == "overlay_b" })
+
+        let seamCaption = try #require(snapshot.captionSegmentNodes.first { $0.startFrame == 285 && $0.endFrame == 315 })
+        let captionSpans = captionClipSpans(for: seamCaption, in: snapshot)
+        let mainCaptionSpans = captionSpans.filter { $0.timelineTrackNodeID == mainTrack.id }
+        let overlayCaptionSpans = captionSpans.filter { $0.timelineTrackNodeID == overlayTrack.id }
+
+        #expect(captionSpans.count == 4)
+        #expect(Set(mainCaptionSpans.map(\.clipNodeID)) == Set([mainClipA.id, mainClipB.id]))
+        #expect(Set(overlayCaptionSpans.map(\.clipNodeID)) == Set([overlayClipA.id, overlayClipB.id]))
+        #expect(Set(timelineTrackContainedCaptionClipSpanIDs(for: mainTrack.id, in: snapshot)).isSuperset(of: mainCaptionSpans.map(\.id)))
+        #expect(Set(timelineTrackContainedCaptionClipSpanIDs(for: overlayTrack.id, in: snapshot)).isSuperset(of: overlayCaptionSpans.map(\.id)))
+
+        let artifact = try #require(snapshot.speechArtifactNodes.first)
+        let speechSpans = clipSpans(for: artifact, in: snapshot)
+        let mainSpeechSpans = speechSpans.filter { $0.timelineTrackNodeID == mainTrack.id }
+        let overlaySpeechSpans = speechSpans.filter { $0.timelineTrackNodeID == overlayTrack.id }
+
+        #expect(speechSpans.count == 4)
+        #expect(Set(mainSpeechSpans.map(\.clipNodeID)) == Set([mainClipA.id, mainClipB.id]))
+        #expect(Set(overlaySpeechSpans.map(\.clipNodeID)) == Set([overlayClipA.id, overlayClipB.id]))
+        #expect(Set(timelineTrackContainedSpeechClipSpanIDs(for: mainTrack.id, in: snapshot)) == Set(mainSpeechSpans.map(\.id)))
+        #expect(Set(timelineTrackContainedSpeechClipSpanIDs(for: overlayTrack.id, in: snapshot)) == Set(overlaySpeechSpans.map(\.id)))
+    }
+
     @Test func captionSegmentsOverlapTimelineClips() throws {
         let snapshot = try makeLoadedSnapshot(finalSRT: captionOverlapSRT)
         let editableSegments = snapshot.captionSegmentNodes
@@ -270,6 +314,7 @@ struct NLEProjectGraphSnapshotTests {
         let spans = captionClipSpans(for: seamCaption, in: snapshot)
 
         #expect(spans.map(\.clipNodeID) == [clipA.id, clipB.id])
+        #expect(spans.map(\.timelineTrackNodeID) == [clipA.timelineTrackNodeID, clipB.timelineTrackNodeID])
         #expect(spans.map(\.trackNodeID) == [seamCaption.trackNodeID, seamCaption.trackNodeID])
         #expect(spans.map(\.role) == [.editable, .editable])
         #expect(spans.map(\.cueIndex) == [2, 2])
@@ -282,6 +327,8 @@ struct NLEProjectGraphSnapshotTests {
         #expect(clipContainedCaptionSpanIDs(for: clipB, in: snapshot).contains(spans[1].id))
         #expect(projectContainedCaptionClipSpanIDs(in: snapshot).contains(spans[0].id))
         #expect(projectContainedCaptionClipSpanIDs(in: snapshot).contains(spans[1].id))
+        let timelineTrackCaptionSpanIDs = Set(timelineTrackContainedCaptionClipSpanIDs(for: clipA.timelineTrackNodeID, in: snapshot))
+        #expect(timelineTrackCaptionSpanIDs.isSuperset(of: spans.map(\.id)))
     }
 
     @Test func captionSegmentCrossingExplicitCutBoundaryLinksToCut() throws {
@@ -409,6 +456,7 @@ struct NLEProjectGraphSnapshotTests {
         #expect(crossedCutBoundaryIDs(for: artifact, in: snapshot) == [cut.id])
         let spans = clipSpans(for: artifact, in: snapshot)
         #expect(spans.map(\.clipNodeID) == [clipA.id, clipB.id])
+        #expect(spans.map(\.timelineTrackNodeID) == [clipA.timelineTrackNodeID, clipB.timelineTrackNodeID])
         #expect(spans.map(\.startFrame) == [285, 300])
         #expect(spans.map(\.endFrame) == [300, 315])
         #expect(spans.map(\.clipRelativeStartFrame) == [285, 0])
@@ -417,6 +465,7 @@ struct NLEProjectGraphSnapshotTests {
         #expect(clipContainedSpanIDs(for: clipA, in: snapshot) == [spans[0].id])
         #expect(clipContainedSpanIDs(for: clipB, in: snapshot) == [spans[1].id])
         #expect(projectContainedSpanIDs(in: snapshot) == spans.map(\.id).sorted())
+        #expect(timelineTrackContainedSpeechClipSpanIDs(for: clipA.timelineTrackNodeID, in: snapshot) == spans.map(\.id).sorted())
         let seamCaption = try #require(snapshot.captionSegmentNodes.first { $0.startFrame == 285 && $0.endFrame == 315 })
         #expect(overlappedSpeechArtifactClipSpanIDs(for: seamCaption, in: snapshot) == spans.map(\.id).sorted())
         let expectedNodeCount = 1
@@ -767,6 +816,32 @@ private func timelineTrackContainedTimelineGapIDs(
         .filter {
             $0.kind == .timelineTrackContainsTimelineGap
                 && $0.sourceID == track.id
+        }
+        .map(\.targetID)
+        .sorted()
+}
+
+private func timelineTrackContainedCaptionClipSpanIDs(
+    for timelineTrackNodeID: String,
+    in snapshot: NLEProjectGraphSnapshot
+) -> [String] {
+    snapshot.edges
+        .filter {
+            $0.kind == .timelineTrackContainsCaptionSegmentClipSpan
+                && $0.sourceID == timelineTrackNodeID
+        }
+        .map(\.targetID)
+        .sorted()
+}
+
+private func timelineTrackContainedSpeechClipSpanIDs(
+    for timelineTrackNodeID: String,
+    in snapshot: NLEProjectGraphSnapshot
+) -> [String] {
+    snapshot.edges
+        .filter {
+            $0.kind == .timelineTrackContainsSpeechArtifactClipSpan
+                && $0.sourceID == timelineTrackNodeID
         }
         .map(\.targetID)
         .sorted()

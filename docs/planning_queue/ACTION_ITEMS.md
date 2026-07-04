@@ -1832,6 +1832,20 @@
   -derivedDataPath build/NLEGraphSnapshotDerivedData -parallel-testing-enabled NO
   -only-testing:TaptionTests/NLEProjectGraphSnapshotTests
   -only-testing:TaptionTests/AISSProjectReaderTests -quiet`.
+- `2026-07-04 KST`: caption and speech clip-span nodes now carry direct
+  `timelineTrackNodeID` ownership and the graph links
+  `timelineTrackContainsCaptionSegmentClipSpan` plus
+  `timelineTrackContainsSpeechArtifactClipSpan`. This keeps future multiclip
+  Auto Caption, VAD/STT window assembly, track-scoped trim, snap, and export
+  planning from rediscovering span track ownership through clip lookups. The
+  slice remains graph/model-only: no UI, persistence, import flow, export, or
+  runtime Recognition behavior changes. Focused proof includes a parallel-track
+  isolation fixture proving caption and speech spans stay attached to their own
+  timeline track. It passed `cd ios && xcodebuild test -project
+  taption.xcodeproj -scheme Taption -destination 'platform=iOS
+  Simulator,name=iPad Air 11-inch (M4)' -derivedDataPath
+  build/NLEGraphSnapshotDerivedData -parallel-testing-enabled NO
+  -only-testing:TaptionTests/NLEProjectGraphSnapshotTests -quiet`.
 - Multiclip first implementation target:
   1. Add the ability to load additional video files into the same project.
   2. The first multiclip feature goal is multiple clip import plus Auto Caption

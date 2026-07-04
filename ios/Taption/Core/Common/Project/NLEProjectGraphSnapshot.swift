@@ -426,6 +426,7 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
         result += captionSegmentClipSpanNodes.flatMap {
             [
                 Edge(sourceID: project.id, targetID: $0.id, kind: .projectContainsCaptionSegmentClipSpan),
+                Edge(sourceID: $0.timelineTrackNodeID, targetID: $0.id, kind: .timelineTrackContainsCaptionSegmentClipSpan),
                 Edge(sourceID: $0.captionSegmentNodeID, targetID: $0.id, kind: .captionSegmentProjectsToClipSpan),
                 Edge(sourceID: $0.clipNodeID, targetID: $0.id, kind: .clipContainsCaptionSegmentSpan)
             ]
@@ -454,6 +455,7 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
         result += speechArtifactClipSpanNodes.flatMap {
             [
                 Edge(sourceID: project.id, targetID: $0.id, kind: .projectContainsSpeechArtifactClipSpan),
+                Edge(sourceID: $0.timelineTrackNodeID, targetID: $0.id, kind: .timelineTrackContainsSpeechArtifactClipSpan),
                 Edge(sourceID: $0.speechArtifactNodeID, targetID: $0.id, kind: .speechArtifactProjectsToClipSpan),
                 Edge(sourceID: $0.clipNodeID, targetID: $0.id, kind: .clipContainsSpeechArtifactSpan)
             ]
@@ -645,6 +647,7 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
                         ]),
                         captionSegmentNodeID: caption.id,
                         clipNodeID: clip.id,
+                        timelineTrackNodeID: clip.timelineTrackNodeID,
                         trackNodeID: caption.trackNodeID,
                         role: caption.role,
                         cueIndex: caption.cueIndex,
@@ -693,6 +696,7 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
                     ]),
                     speechArtifactNodeID: speechArtifact.id,
                     clipNodeID: clip.id,
+                    timelineTrackNodeID: clip.timelineTrackNodeID,
                     start: time(for: startFrame, fps: fps),
                     end: time(for: endFrame, fps: fps),
                     startFrame: startFrame,
@@ -1074,6 +1078,7 @@ extension NLEProjectGraphSnapshot {
         let id: String
         let captionSegmentNodeID: String
         let clipNodeID: String
+        let timelineTrackNodeID: String
         let trackNodeID: String
         let role: AISSProjectTextTrackRole
         let cueIndex: Int
@@ -1138,6 +1143,7 @@ extension NLEProjectGraphSnapshot {
         let id: String
         let speechArtifactNodeID: String
         let clipNodeID: String
+        let timelineTrackNodeID: String
         let start: TimeInterval
         let end: TimeInterval
         let startFrame: Int
@@ -1162,6 +1168,8 @@ extension NLEProjectGraphSnapshot {
         case timelineTrackContainsClip
         case timelineTrackContainsClipSeam
         case timelineTrackContainsTimelineGap
+        case timelineTrackContainsCaptionSegmentClipSpan
+        case timelineTrackContainsSpeechArtifactClipSpan
         case clipStartsAtCutBoundary
         case clipEndsAtCutBoundary
         case clipStartsAtClipSeam
