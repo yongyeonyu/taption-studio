@@ -1150,6 +1150,77 @@ extension ContentViewModelTests {
         })
     }
 
+    @Test func localProjectSavePersistsCurrentNLETimelineManifest() throws {
+        let localProject = makeLocalProjectStore()
+        defer { try? FileManager.default.removeItem(at: localProject.directory.deletingLastPathComponent()) }
+        let model = ContentViewModel(
+            previewMode: false,
+            localProjectStore: localProject.store
+        )
+        model.subtitles = [
+            SubtitleSegment(index: 1, start: 0, end: 1.5, text: "Saved multiclip")
+        ]
+        model.videoState = VideoPresentationState(
+            currentTime: 4,
+            duration: 5,
+            currentFrame: 120,
+            totalFrames: 150,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080),
+            sourceName: "2 clips"
+        )
+        model.nleTimelinePrimaryFPS = 30
+        model.nleTimelineClips = [
+            makeNLESaveClip(
+                id: "clip_0_first",
+                order: 0,
+                sourcePath: "/tmp/First.mov",
+                startFrame: 0,
+                endFrame: 90,
+                sourceStartFrame: 0,
+                sourceEndFrame: 90,
+                sourceMediaFrameCount: 90
+            ),
+            makeNLESaveClip(
+                id: "clip_1_second_cut_120",
+                order: 1,
+                sourcePath: "/tmp/Second.mov",
+                startFrame: 90,
+                endFrame: 120,
+                sourceStartFrame: 24,
+                sourceEndFrame: 54,
+                sourceMediaFrameCount: 120,
+                fps: 24
+            )
+        ]
+        model.selectedNLEClipID = "clip_1_second_cut_120"
+
+        let result = try #require(
+            model.saveCurrentLocalProjectSnapshot(reason: "nle_multiclip_test", updatesStatus: false)
+        )
+        let loaded = try AISSProjectEditableTrackLoader.loadEditableFinalTrack(from: result.projectURL)
+
+        #expect(loaded.mappedFields.mode == "multiclip")
+        #expect(loaded.mappedFields.clips.map(\.id) == ["clip_0_first", "clip_1_second_cut_120"])
+        #expect(loaded.mappedFields.clips.map(\.timelineStartFrame) == [0, 90])
+        #expect(loaded.mappedFields.clips.map(\.timelineEndFrame) == [90, 120])
+        #expect(loaded.mappedFields.clips.map(\.sourceStartFrame) == [0, 24])
+        #expect(loaded.mappedFields.clips.map(\.sourceEndFrame) == [90, 54])
+        #expect(loaded.mappedFields.selectedNLEClipID == "clip_1_second_cut_120")
+
+        let reopened = ContentViewModel(
+            previewMode: false,
+            localProjectStore: localProject.store
+        )
+        reopened.loadAISSProject(from: result.projectURL)
+        #expect(reopened.nleTimelineClips.map(\.id) == ["clip_0_first", "clip_1_second_cut_120"])
+        #expect(reopened.nleTimelineClips.map(\.timelineStartFrame) == [0, 90])
+        #expect(reopened.nleTimelineClips.map(\.timelineEndFrame) == [90, 120])
+        #expect(reopened.nleTimelineClips.map(\.sourceStartFrame) == [0, 24])
+        #expect(reopened.nleTimelineClips.map(\.sourceEndFrame) == [90, 54])
+        #expect(reopened.selectedNLEClipID == "clip_1_second_cut_120")
+    }
+
     @Test func savingImportedAISSProjectAfterAdGateUpdatesOnlyFinalTrack() async throws {
         let recorder = AutomationEventRecorder()
         let localProject = makeLocalProjectStore()
@@ -1208,6 +1279,43 @@ extension ContentViewModelTests {
 
 private func hasNonnegativeOperationElapsed(_ fields: [String: AutomationLogValue]) -> Bool {
     hasNonnegativeIntegerField("operation_elapsed_ms", in: fields)
+}
+
+private func makeNLESaveClip(
+    id: String,
+    order: Int,
+    sourcePath: String,
+    startFrame: Int,
+    endFrame: Int,
+    sourceStartFrame: Int,
+    sourceEndFrame: Int,
+    sourceMediaFrameCount: Int,
+    fps: Double = 30
+) -> AISSProjectMappedClip {
+    let timelineFPS = 30.0
+    let sourceFrameCount = max(1, sourceEndFrame - sourceStartFrame)
+    return AISSProjectMappedClip(
+        id: id,
+        timelineTrackID: "video_track_0",
+        timelineTrackType: "video",
+        timelineTrackOrder: 0,
+        order: order,
+        kind: .video,
+        sourceURL: URL(fileURLWithPath: sourcePath),
+        displayName: URL(fileURLWithPath: sourcePath).lastPathComponent,
+        timelineStartFrame: startFrame,
+        timelineEndFrame: endFrame,
+        timelineStart: FrameClockSync.time(for: startFrame, fps: timelineFPS),
+        timelineEnd: FrameClockSync.time(for: endFrame, fps: timelineFPS),
+        sourceFrameCount: sourceFrameCount,
+        sourceDuration: FrameClockSync.time(for: sourceFrameCount, fps: fps),
+        sourceStartFrame: sourceStartFrame,
+        sourceEndFrame: sourceEndFrame,
+        sourceMediaFrameCount: sourceMediaFrameCount,
+        sourceMediaDuration: FrameClockSync.time(for: sourceMediaFrameCount, fps: fps),
+        fps: fps,
+        sourceSize: CGSize(width: 1920, height: 1080)
+    )
 }
 
 private func hasNonnegativeIntegerField(

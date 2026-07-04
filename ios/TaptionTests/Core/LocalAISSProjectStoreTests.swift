@@ -108,9 +108,73 @@ struct LocalAISSProjectStoreTests {
         #expect(store.projectFiles().isEmpty)
     }
 
+    @Test func savesNLEMulticlipTimelineManifestWithSourceRanges() throws {
+        let projectDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("local-project-store-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("project", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: projectDirectory.deletingLastPathComponent()) }
+
+        let store = LocalAISSProjectStore(projectDirectoryURL: projectDirectory)
+        let clips = [
+            mappedNLEClip(
+                id: "clip_0_first",
+                order: 0,
+                sourcePath: "/tmp/First.mov",
+                startFrame: 0,
+                endFrame: 90,
+                sourceStartFrame: 0,
+                sourceEndFrame: 90,
+                sourceMediaFrameCount: 90
+            ),
+            mappedNLEClip(
+                id: "clip_1_second_cut_120",
+                order: 1,
+                sourcePath: "/tmp/Second.mov",
+                startFrame: 90,
+                endFrame: 120,
+                sourceStartFrame: 24,
+                sourceEndFrame: 54,
+                sourceMediaFrameCount: 120,
+                fps: 24
+            )
+        ]
+
+        let result = try store.save(
+            makeSaveRequest(
+                projectName: "Multiclip Save",
+                text: "Multiclip line",
+                nleTimelineClips: clips,
+                selectedNLEClipID: "clip_1_second_cut_120",
+                nleTimelinePrimaryFPS: 30
+            )
+        )
+
+        let document = try AISSProjectReader.load(from: result.projectURL)
+        #expect(document.mode == "multiclip")
+        #expect(document.video.clipCount == 2)
+        #expect(document.editorState.mode == "multiclip")
+        #expect(document.editorState.mediaFiles == ["/tmp/First.mov", "/tmp/Second.mov"])
+        #expect(document.editorState.selectedNLEClipID == "clip_1_second_cut_120")
+        #expect(document.timeline.tracks.map(\.id) == ["video_track_0"])
+        #expect(document.timeline.clips.map(\.id) == ["clip_0_first", "clip_1_second_cut_120"])
+        #expect(document.timeline.clips.map(\.timelineStartFrame) == [0, 90])
+        #expect(document.timeline.clips.map(\.timelineEndFrame) == [90, 120])
+        #expect(document.timeline.clips.map(\.sourceStartFrame) == [0, 24])
+        #expect(document.timeline.clips.map(\.sourceEndFrame) == [90, 54])
+        #expect(document.timeline.clips.map(\.sourceMediaFrameCount) == [90, 120])
+
+        let mapped = document.mappedFields()
+        #expect(mapped.selectedNLEClipID == "clip_1_second_cut_120")
+        #expect(mapped.clips.map(\.sourceStartFrame) == [0, 24])
+        #expect(mapped.clips.map(\.sourceEndFrame) == [90, 54])
+    }
+
     private func makeSaveRequest(
         projectName: String,
-        text: String
+        text: String,
+        nleTimelineClips: [AISSProjectMappedClip] = [],
+        selectedNLEClipID: String? = nil,
+        nleTimelinePrimaryFPS: Double? = nil
     ) -> LocalAISSProjectSaveRequest {
         LocalAISSProjectSaveRequest(
             projectName: projectName,
@@ -132,7 +196,47 @@ struct LocalAISSProjectStoreTests {
             selectedVideoURL: nil,
             selectedPhotoLibraryVideoIdentifier: nil,
             selectedPhotoLibraryVideoDisplayName: nil,
-            existingProjectURL: nil
+            existingProjectURL: nil,
+            nleTimelineClips: nleTimelineClips,
+            selectedNLEClipID: selectedNLEClipID,
+            nleTimelinePrimaryFPS: nleTimelinePrimaryFPS
+        )
+    }
+
+    private func mappedNLEClip(
+        id: String,
+        order: Int,
+        sourcePath: String,
+        startFrame: Int,
+        endFrame: Int,
+        sourceStartFrame: Int,
+        sourceEndFrame: Int,
+        sourceMediaFrameCount: Int,
+        fps: Double = 30
+    ) -> AISSProjectMappedClip {
+        let timelineFPS = 30.0
+        let sourceFrameCount = max(1, sourceEndFrame - sourceStartFrame)
+        return AISSProjectMappedClip(
+            id: id,
+            timelineTrackID: "video_track_0",
+            timelineTrackType: "video",
+            timelineTrackOrder: 0,
+            order: order,
+            kind: .video,
+            sourceURL: URL(fileURLWithPath: sourcePath),
+            displayName: URL(fileURLWithPath: sourcePath).lastPathComponent,
+            timelineStartFrame: startFrame,
+            timelineEndFrame: endFrame,
+            timelineStart: FrameClockSync.time(for: startFrame, fps: timelineFPS),
+            timelineEnd: FrameClockSync.time(for: endFrame, fps: timelineFPS),
+            sourceFrameCount: sourceFrameCount,
+            sourceDuration: FrameClockSync.time(for: sourceFrameCount, fps: fps),
+            sourceStartFrame: sourceStartFrame,
+            sourceEndFrame: sourceEndFrame,
+            sourceMediaFrameCount: sourceMediaFrameCount,
+            sourceMediaDuration: FrameClockSync.time(for: sourceMediaFrameCount, fps: fps),
+            fps: fps,
+            sourceSize: CGSize(width: 1920, height: 1080)
         )
     }
 }

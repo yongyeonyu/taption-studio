@@ -292,7 +292,7 @@ extension ContentViewModel {
             )
             replaceNLETimeline(
                 with: mappedFields.clips,
-                selectedClipID: mappedFields.clips.first?.id,
+                selectedClipID: mappedFields.selectedNLEClipID ?? mappedFields.clips.first?.id,
                 primaryFPS: fps
             )
             timelineCutBoundaryCandidates = cutBoundaryStore

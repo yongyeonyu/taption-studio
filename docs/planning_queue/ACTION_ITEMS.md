@@ -2333,6 +2333,28 @@
   -only-testing:TaptionTests/ContentViewModelTests/nleMultisourceCompositionRebuildsPlayerAfterSecondClipMetadata
   -quiet`, and `cd ios && xcodebuild -project taption.xcodeproj -scheme
   Taption -destination 'generic/platform=iOS' build -quiet`.
+- `2026-07-04 KST`: local `.aissproj` save now persists the current NLE
+  multiclip timeline instead of rewriting a lossy single synthetic `clip_1`.
+  `LocalAISSProjectSaveRequest` carries `nleTimelineClips`,
+  `selectedNLEClipID`, and `nleTimelinePrimaryFPS`; the manifest writer emits
+  `mode: multiclip`, grouped `timeline.tracks[].clips[]`, per-clip source
+  ranges, source media frame counts/durations, ordered `editor_state.media_files`,
+  and `editor_state.multiclip.selected_clip_id`. The reader/mapper now restores
+  that selected clip metadata and `applyProjectTimelineMetadata` uses it when
+  replacing the ViewModel NLE timeline; focused ViewModel proof also reopens the
+  saved local project in a fresh model and verifies clip IDs, timeline ranges,
+  source ranges, and selected clip. This closes the simulator-feasible
+  explicit-save/recent-project file-backed persistence gap for split/trim/delete
+  multiclip state. Still separate: per-clip security bookmarks/Photo Library
+  runtime reattachment, autosave crash recovery of unsaved NLE edits, Whisper
+  STT composition audio extraction, and burned-video export composition source.
+  Focused proof passed `git diff --check`, `cd ios && xcodebuild test -project
+  taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad
+  Pro 11-inch (M5)' -derivedDataPath build/FocusedTestDerivedData-nle-persistence
+  -parallel-testing-enabled NO -only-testing:TaptionTests/LocalAISSProjectStoreTests
+  -only-testing:TaptionTests/ContentViewModelTests/localProjectSavePersistsCurrentNLETimelineManifest
+  -quiet`, and `cd ios && xcodebuild -project taption.xcodeproj -scheme
+  Taption -destination 'generic/platform=iOS' build -quiet`.
 - Multiclip first implementation target:
   1. Add the ability to load additional video files into the same project.
      When a project already has a loaded video, choosing Album or Files again
@@ -2359,10 +2381,11 @@
      by actual media playback, waveform, VAD, STT, and export. The first
      `NLEMultisourceCompositionBuilder` unit slice and generation-guarded
      `AVPlayer` rebuild now exist, and waveform/VAD reload now uses the
-     composed player asset. Next route Whisper STT audio extraction, export,
-     recent-session save, and local-project restore through the same
-     multi-source composition/registry so those surfaces cannot diverge from
-     playback truth.
+     composed player asset. Local `.aissproj` explicit save now persists
+     file-backed multiclip manifests. Next route Whisper STT audio extraction,
+     export, recent-session save/autosave, Photo Library runtime reattachment,
+     and per-source security access through the same multi-source
+     composition/registry so those surfaces cannot diverge from playback truth.
   2. Add selected-clip cut/slice, lengthen, shorten, join/merge, overwrite
      popup, and disabled-arrow states using the same UX contract as subtitle
      segment editing. The selected-clip slice route is started; remaining work

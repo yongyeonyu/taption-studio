@@ -12,6 +12,39 @@ struct LocalAISSProjectSaveRequest {
     let selectedPhotoLibraryVideoIdentifier: String?
     let selectedPhotoLibraryVideoDisplayName: String?
     let existingProjectURL: URL?
+    let nleTimelineClips: [AISSProjectMappedClip]
+    let selectedNLEClipID: String?
+    let nleTimelinePrimaryFPS: Double?
+
+    init(
+        projectName: String,
+        subtitles: [SubtitleSegment],
+        referenceTracks: [AISSProjectReferenceTrackSnapshot],
+        speakerColorMode: SRTSpeakerColorMode,
+        styleSettings: SubtitleStyleSettings,
+        videoState: VideoPresentationState,
+        selectedVideoURL: URL?,
+        selectedPhotoLibraryVideoIdentifier: String?,
+        selectedPhotoLibraryVideoDisplayName: String?,
+        existingProjectURL: URL?,
+        nleTimelineClips: [AISSProjectMappedClip] = [],
+        selectedNLEClipID: String? = nil,
+        nleTimelinePrimaryFPS: Double? = nil
+    ) {
+        self.projectName = projectName
+        self.subtitles = subtitles
+        self.referenceTracks = referenceTracks
+        self.speakerColorMode = speakerColorMode
+        self.styleSettings = styleSettings
+        self.videoState = videoState
+        self.selectedVideoURL = selectedVideoURL
+        self.selectedPhotoLibraryVideoIdentifier = selectedPhotoLibraryVideoIdentifier
+        self.selectedPhotoLibraryVideoDisplayName = selectedPhotoLibraryVideoDisplayName
+        self.existingProjectURL = existingProjectURL
+        self.nleTimelineClips = nleTimelineClips
+        self.selectedNLEClipID = selectedNLEClipID
+        self.nleTimelinePrimaryFPS = nleTimelinePrimaryFPS
+    }
 }
 
 struct LocalAISSProjectSaveResult: Equatable {
@@ -204,16 +237,27 @@ struct LocalAISSProjectStore {
         finalRelativePath: String,
         referenceTracks: [[String: Any]]
     ) -> [String: Any] {
-        let fps = FrameClockSync.normalizeFPS(request.videoState.fps)
+        let fps = FrameClockSync.normalizeFPS(request.nleTimelinePrimaryFPS ?? request.videoState.fps)
+        let nleClips = request.nleTimelineClips.filter { $0.kind == .video || $0.timelineTrackType == "video" }
+        let hasNLETimeline = !nleClips.isEmpty
         let subtitleDuration = request.subtitles.map(\.end).max() ?? 0
-        let duration = max(request.videoState.durationFrameTime, subtitleDuration)
+        let nleTimelineEndFrame = nleClips.map(\.timelineEndFrame).max() ?? 0
+        let baseDuration = max(request.videoState.durationFrameTime, subtitleDuration)
         let totalFrames = max(
             request.videoState.totalFrames,
-            FrameClockSync.frameCount(duration: duration, fps: fps)
+            nleTimelineEndFrame,
+            FrameClockSync.frameCount(duration: baseDuration, fps: fps)
         )
+        let duration = max(baseDuration, FrameClockSync.time(for: totalFrames, fps: fps))
         let width = max(0, Int(request.videoState.resolution.width.rounded()))
         let height = max(0, Int(request.videoState.resolution.height.rounded()))
         let media = mediaDescriptor(for: request)
+        let primaryClipPath = nleClips.first.map(sourcePath) ?? media.path
+        let primaryDisplayName = nonEmpty(nleClips.first?.displayName) ?? media.displayName
+        let mode = hasNLETimeline ? "multiclip" : "single"
+        let mediaFiles = hasNLETimeline
+            ? orderedUnique(nleClips.map(sourcePath).filter { !$0.isEmpty })
+            : (media.path.isEmpty ? [] : [media.path])
         let finalTrack: [String: Any] = [
             "key": "final",
             "path": finalRelativePath,
@@ -234,12 +278,12 @@ struct LocalAISSProjectStore {
             "phase": "mobile",
             "project_name": projectName,
             "storage_schema": "external_srt",
-            "mode": "single",
+            "mode": mode,
             "video": [
-                "primary_path": media.path,
-                "media_source": media.source,
+                "primary_path": primaryClipPath,
+                "media_source": hasNLETimeline ? mediaSource(for: primaryClipPath) : media.source,
                 "photo_library_identifier": media.photoLibraryIdentifier,
-                "display_name": media.displayName,
+                "display_name": primaryDisplayName,
                 "media_kind": "video",
                 "duration_sec": duration,
                 "primary_fps": fps,
@@ -248,7 +292,7 @@ struct LocalAISSProjectStore {
                 "width": width,
                 "height": height,
                 "resolution": width > 0 && height > 0 ? "\(width)x\(height)" : "",
-                "clip_count": media.path.isEmpty ? 0 : 1
+                "clip_count": hasNLETimeline ? nleClips.count : (media.path.isEmpty ? 0 : 1)
             ],
             "timeline": [
                 "total_duration": duration,
@@ -257,25 +301,16 @@ struct LocalAISSProjectStore {
                     "primary_fps": fps,
                     "total_frames": totalFrames
                 ],
-                "tracks": media.path.isEmpty ? [] : [[
-                    "id": "primary_video",
-                    "type": "video",
-                    "clips": [[
-                        "id": "clip_1",
-                        "order": 0,
-                        "type": "video",
-                        "source_path": media.path,
-                        "timeline_start": 0,
-                        "timeline_end": duration,
-                        "timeline_start_frame": 0,
-                        "timeline_end_frame": totalFrames,
-                        "source_duration": duration,
-                        "fps": fps,
-                        "width": width,
-                        "height": height,
-                        "source_frame_count": totalFrames
-                    ]]
-                ]]
+                "tracks": hasNLETimeline
+                    ? timelineTracks(for: nleClips)
+                    : fallbackTimelineTracks(
+                        mediaPath: media.path,
+                        duration: duration,
+                        totalFrames: totalFrames,
+                        fps: fps,
+                        width: width,
+                        height: height
+                    )
             ],
             "subtitles": [
                 "srt_path": finalRelativePath,
@@ -295,8 +330,13 @@ struct LocalAISSProjectStore {
             ],
             "editor_state": [
                 "schema": "taption_local_project_v1",
-                "mode": "single",
-                "media_files": media.path.isEmpty ? [] : [media.path],
+                "mode": mode,
+                "media_files": mediaFiles,
+                "multiclip": [
+                    "selected_clip_id": request.selectedNLEClipID ?? "",
+                    "clip_count": hasNLETimeline ? nleClips.count : 0,
+                    "primary_fps": fps
+                ],
                 "subtitles": [
                     "storage": "external_srt",
                     "srt_path": finalRelativePath,
@@ -314,6 +354,101 @@ struct LocalAISSProjectStore {
                     "last_playhead": request.videoState.currentFrameTime
                 ]
             ]
+        ]
+    }
+
+    private func fallbackTimelineTracks(
+        mediaPath: String,
+        duration: TimeInterval,
+        totalFrames: Int,
+        fps: Double,
+        width: Int,
+        height: Int
+    ) -> [[String: Any]] {
+        guard !mediaPath.isEmpty else { return [] }
+        return [[
+            "id": "primary_video",
+            "type": "video",
+            "order": 0,
+            "clips": [[
+                "id": "clip_1",
+                "order": 0,
+                "type": "video",
+                "source_path": mediaPath,
+                "timeline_start": 0,
+                "timeline_end": duration,
+                "timeline_start_frame": 0,
+                "timeline_end_frame": totalFrames,
+                "source_duration": duration,
+                "source_start": 0,
+                "source_end": duration,
+                "source_start_frame": 0,
+                "source_end_frame": totalFrames,
+                "fps": fps,
+                "width": width,
+                "height": height,
+                "source_frame_count": totalFrames,
+                "source_media_frame_count": totalFrames,
+                "source_media_duration": duration
+            ]]
+        ]]
+    }
+
+    private func timelineTracks(for clips: [AISSProjectMappedClip]) -> [[String: Any]] {
+        let groups = Dictionary(grouping: clips) { clip in
+            "\(clip.timelineTrackOrder)|\(clip.timelineTrackType)|\(clip.timelineTrackID)"
+        }
+        return groups.values
+            .compactMap { group -> [String: Any]? in
+                guard let first = group.first else { return nil }
+                let orderedClips = group.sorted { lhs, rhs in
+                    if lhs.order == rhs.order {
+                        return lhs.timelineStartFrame < rhs.timelineStartFrame
+                    }
+                    return lhs.order < rhs.order
+                }
+                return [
+                    "id": first.timelineTrackID,
+                    "type": first.timelineTrackType,
+                    "order": first.timelineTrackOrder,
+                    "clips": orderedClips.map(timelineClip)
+                ]
+            }
+            .sorted { lhs, rhs in
+                let lhsOrder = lhs["order"] as? Int ?? 0
+                let rhsOrder = rhs["order"] as? Int ?? 0
+                if lhsOrder == rhsOrder {
+                    return (lhs["id"] as? String ?? "") < (rhs["id"] as? String ?? "")
+                }
+                return lhsOrder < rhsOrder
+            }
+    }
+
+    private func timelineClip(_ clip: AISSProjectMappedClip) -> [String: Any] {
+        let size = clip.sourceSize ?? .zero
+        let width = max(0, Int(size.width.rounded()))
+        let height = max(0, Int(size.height.rounded()))
+        return [
+            "id": clip.id,
+            "order": clip.order,
+            "type": clip.kind.rawValue,
+            "source_path": sourcePath(for: clip),
+            "display_name": clip.displayName,
+            "timeline_start": clip.timelineStart,
+            "timeline_end": clip.timelineEnd,
+            "timeline_start_frame": clip.timelineStartFrame,
+            "timeline_end_frame": clip.timelineEndFrame,
+            "source_duration": clip.sourceDuration,
+            "source_start": clip.sourceStart,
+            "source_end": clip.sourceEnd,
+            "source_start_frame": clip.sourceStartFrame,
+            "source_end_frame": clip.sourceEndFrame,
+            "source_frame_count": clip.sourceFrameCount,
+            "source_media_frame_count": clip.sourceMediaFrameCount,
+            "source_media_duration": clip.sourceMediaDuration,
+            "fps": FrameClockSync.normalizeFPS(clip.fps),
+            "width": width,
+            "height": height
         ]
     }
 
@@ -339,6 +474,32 @@ struct LocalAISSProjectStore {
             )
         }
         return ("", "", "", request.videoState.sourceName)
+    }
+
+    private func sourcePath(for clip: AISSProjectMappedClip) -> String {
+        guard let sourceURL = clip.sourceURL else { return "" }
+        if sourceURL.scheme?.lowercased() == "ph" {
+            return sourceURL.absoluteString
+        }
+        return sourceURL.standardizedFileURL.path
+    }
+
+    private func mediaSource(for path: String) -> String {
+        if path.lowercased().hasPrefix("ph://") {
+            return "photo_library"
+        }
+        return path.isEmpty ? "" : "file"
+    }
+
+    private func orderedUnique(_ values: [String]) -> [String] {
+        var seen: Set<String> = []
+        var ordered: [String] = []
+        for value in values {
+            guard !seen.contains(value) else { continue }
+            seen.insert(value)
+            ordered.append(value)
+        }
+        return ordered
     }
 
     private func normalizedProjectName(_ name: String) -> String {

@@ -18,7 +18,10 @@ extension ContentViewModel {
                     selectedPhotoLibraryVideoDisplayName: videoState.sourceName,
                     existingProjectURL: localProjectStore.isManagedProjectURL(loadedAISSProjectURL)
                         ? loadedAISSProjectURL
-                        : nil
+                        : nil,
+                    nleTimelineClips: nleTimelineClips,
+                    selectedNLEClipID: selectedNLEClipID,
+                    nleTimelinePrimaryFPS: nleTimelinePrimaryFPS
                 )
             )
             replaceSelectedSrtURL(with: result.finalSRTURL)

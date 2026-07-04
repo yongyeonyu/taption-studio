@@ -124,6 +124,7 @@ nonisolated struct AISSProjectMappedFields: Equatable, Sendable {
     let mediaAsset: MediaAsset?
     let photoLibraryVideoIdentifier: String?
     let clips: [AISSProjectMappedClip]
+    let selectedNLEClipID: String?
     let cutBoundaries: [AISSProjectCutBoundary]
     let timelineState: TimelineState
     let subtitleStorage: String
@@ -193,6 +194,7 @@ private nonisolated enum AISSProjectFieldMapper {
             mediaAsset: mediaAsset,
             photoLibraryVideoIdentifier: photoLibraryVideoIdentifier,
             clips: mappedClips,
+            selectedNLEClipID: selectedNLEClipID(in: document, mappedClips: mappedClips),
             cutBoundaries: sortedCutBoundaries(document.cutBoundaries + document.provisionalCutBoundaries),
             timelineState: TimelineState(
                 playheadTime: time(for: playheadFrame, fps: fps),
@@ -287,6 +289,17 @@ private nonisolated enum AISSProjectFieldMapper {
             }
             return lhs.frame < rhs.frame
         }
+    }
+
+    private static func selectedNLEClipID(
+        in document: AISSProjectDocument,
+        mappedClips: [AISSProjectMappedClip]
+    ) -> String? {
+        guard let selectedID = document.editorState.selectedNLEClipID,
+              mappedClips.contains(where: { $0.id == selectedID }) else {
+            return nil
+        }
+        return selectedID
     }
 
     private static func editableFinalTrack(for document: AISSProjectDocument) -> AISSProjectResolvedTextTrack? {

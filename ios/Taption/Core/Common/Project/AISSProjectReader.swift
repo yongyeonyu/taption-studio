@@ -157,6 +157,7 @@ nonisolated struct AISSProjectEditorState: Equatable, Sendable {
     let schema: String
     let mode: String
     let mediaFiles: [String]
+    let selectedNLEClipID: String?
     let subtitleStorage: String
     let subtitleSRTPath: String
     let subtitleSegmentCount: Int
@@ -361,10 +362,12 @@ enum AISSProjectReader {
         let subtitles = dictionary(editorState["subtitles"])
         let stt = dictionary(editorState["stt"])
         let workspace = dictionary(editorState["workspace"])
+        let multiclip = dictionary(editorState["multiclip"])
         return AISSProjectEditorState(
             schema: string(editorState["schema"]),
             mode: string(editorState["mode"]),
             mediaFiles: array(editorState["media_files"]).map { string($0) }.filter { !$0.isEmpty },
+            selectedNLEClipID: optionalString(multiclip["selected_clip_id"]),
             subtitleStorage: string(subtitles["storage"]),
             subtitleSRTPath: string(subtitles["srt_path"]),
             subtitleSegmentCount: int(subtitles["segment_count"]),
@@ -500,6 +503,11 @@ enum AISSProjectReader {
             return value.stringValue
         }
         return defaultValue
+    }
+
+    private static func optionalString(_ value: Any?) -> String? {
+        let candidate = string(value).trimmingCharacters(in: .whitespacesAndNewlines)
+        return candidate.isEmpty ? nil : candidate
     }
 
     private static func firstNonEmptyString(_ values: Any?...) -> String {
