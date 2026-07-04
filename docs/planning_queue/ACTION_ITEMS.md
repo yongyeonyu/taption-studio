@@ -2362,8 +2362,10 @@
     `WhisperRecognitionSkeletonTests` and the blocked high-tier audit pass.
   - `2026-07-04 KST`: final assembly selection now scans sorted STT2 candidates
     in a single pass per STT1 row and skips/breaks rows that cannot overlap the
-    STT1 time range before doing text/VAD/alignment scoring. This removes the
-    intermediate filtered candidate array and repeated overlap scoring while
+    STT1 time range before doing text/VAD/alignment scoring. It also sorts and
+    filters VAD ranges once, then uses early-exit overlap/alignment checks for
+    the selected STT2 rows. This removes the intermediate filtered candidate
+    array, repeated overlap scoring, and repeated VAD range scans while
     preserving the `stt1_protected_stt2_vad_aligned_patch` policy.
 - Remaining actions:
   1. Keep default Recognition on the single-model path until an explicit owner

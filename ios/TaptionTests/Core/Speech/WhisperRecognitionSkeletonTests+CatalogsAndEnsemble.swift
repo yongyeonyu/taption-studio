@@ -267,7 +267,100 @@ extension WhisperRecognitionSkeletonTests {
         #expect(result.stt2SelectedSourceRatio == 1)
     }
 
-    @Test func ensembleAssemblyPolicyIgnoresTimeDisjointSTT2RowsDuringSelection() {
+    @Test func ensembleAssemblyPolicyTreatsSortedAndUnsortedVADRangesEquivalently() {
+        let rowID = UUID()
+        let windowID = UUID()
+        let stt1Rows = [
+            WhisperRecognitionDraftRow(
+                id: rowID,
+                start: 10,
+                end: 12,
+                text: "stt one timed text",
+                state: .stableDraft,
+                sourceWindowID: windowID
+            )
+        ]
+        let stt2Rows = [
+            WhisperRecognitionDraftRow(
+                id: UUID(),
+                start: 10.04,
+                end: 11.96,
+                text: "aligned candidate",
+                state: .stableDraft,
+                sourceWindowID: UUID()
+            )
+        ]
+
+        let sorted = WhisperRecognitionEnsembleAssemblyPolicy.assemble(
+            stt1Rows: stt1Rows,
+            stt2Rows: stt2Rows,
+            vadRanges: [
+                RecognitionTimeRange(start: 0, end: 2),
+                RecognitionTimeRange(start: 9.8, end: 12.2),
+                RecognitionTimeRange(start: 20, end: 22)
+            ]
+        )
+        let unsorted = WhisperRecognitionEnsembleAssemblyPolicy.assemble(
+            stt1Rows: stt1Rows,
+            stt2Rows: stt2Rows,
+            vadRanges: [
+                RecognitionTimeRange(start: 20, end: 22),
+                RecognitionTimeRange(start: 9.8, end: 12.2),
+                RecognitionTimeRange(start: 0, end: 2)
+            ]
+        )
+
+        #expect(sorted == unsorted)
+        #expect(unsorted.finalRows.first?.text == "aligned candidate")
+        #expect(unsorted.selectedSources == [.stt2])
+    }
+
+    @Test func ensembleAssemblyPolicyFallsBackToSTT1WhenSTT2RowsAreTimeDisjoint() {
+        let rowID = UUID()
+        let windowID = UUID()
+        let stt1Rows = [
+            WhisperRecognitionDraftRow(
+                id: rowID,
+                start: 10,
+                end: 12,
+                text: "stt one timed text",
+                state: .stableDraft,
+                sourceWindowID: windowID
+            )
+        ]
+        let stt2Rows = [
+            WhisperRecognitionDraftRow(
+                id: UUID(),
+                start: 0,
+                end: 2,
+                text: "old unrelated row",
+                state: .stableDraft,
+                sourceWindowID: UUID()
+            ),
+            WhisperRecognitionDraftRow(
+                id: UUID(),
+                start: 12.2,
+                end: 14,
+                text: "future unrelated row",
+                state: .stableDraft,
+                sourceWindowID: UUID()
+            )
+        ]
+
+        let result = WhisperRecognitionEnsembleAssemblyPolicy.assemble(
+            stt1Rows: stt1Rows,
+            stt2Rows: stt2Rows,
+            vadRanges: [RecognitionTimeRange(start: 9.8, end: 12.2)]
+        )
+
+        #expect(result.finalRows.count == 1)
+        #expect(result.finalRows.first?.id == rowID)
+        #expect(result.finalRows.first?.text == "stt one timed text")
+        #expect(result.selectedSources == [.stt1])
+        #expect(result.stt2SelectedSourceRatio == 0)
+    }
+
+    @Test func ensembleAssemblyPolicySkipsDisjointSTT2RowsAndStillSelectsAlignedCandidate() {
         let rowID = UUID()
         let windowID = UUID()
         let stt1Rows = [
@@ -310,7 +403,12 @@ extension WhisperRecognitionSkeletonTests {
         let result = WhisperRecognitionEnsembleAssemblyPolicy.assemble(
             stt1Rows: stt1Rows,
             stt2Rows: stt2Rows,
-            vadRanges: [RecognitionTimeRange(start: 9.8, end: 12.2)]
+            vadRanges: [
+                RecognitionTimeRange(start: 20, end: 22),
+                RecognitionTimeRange(start: 9.8, end: 12.2),
+                RecognitionTimeRange(start: 14, end: 14),
+                RecognitionTimeRange(start: 0, end: 2)
+            ]
         )
 
         #expect(result.finalRows.count == 1)
@@ -318,6 +416,49 @@ extension WhisperRecognitionSkeletonTests {
         #expect(result.finalRows.first?.text == "aligned candidate")
         #expect(result.selectedSources == [.stt2])
         #expect(result.stt2SelectedSourceRatio == 1)
+    }
+
+    @Test func ensembleAssemblyPolicyIgnoresZeroLengthVADRanges() {
+        let rowID = UUID()
+        let windowID = UUID()
+        let stt1Rows = [
+            WhisperRecognitionDraftRow(
+                id: rowID,
+                start: 10,
+                end: 12,
+                text: "stt one timed text",
+                state: .stableDraft,
+                sourceWindowID: windowID
+            )
+        ]
+        let stt2Rows = [
+            WhisperRecognitionDraftRow(
+                id: UUID(),
+                start: 10.04,
+                end: 11.96,
+                text: "aligned candidate",
+                state: .stableDraft,
+                sourceWindowID: UUID()
+            )
+        ]
+
+        let validOnly = WhisperRecognitionEnsembleAssemblyPolicy.assemble(
+            stt1Rows: stt1Rows,
+            stt2Rows: stt2Rows,
+            vadRanges: [RecognitionTimeRange(start: 9.8, end: 12.2)]
+        )
+        let withZeroLength = WhisperRecognitionEnsembleAssemblyPolicy.assemble(
+            stt1Rows: stt1Rows,
+            stt2Rows: stt2Rows,
+            vadRanges: [
+                RecognitionTimeRange(start: 14, end: 14),
+                RecognitionTimeRange(start: 9.8, end: 12.2)
+            ]
+        )
+
+        #expect(validOnly == withZeroLength)
+        #expect(withZeroLength.finalRows.first?.text == "aligned candidate")
+        #expect(withZeroLength.selectedSources == [.stt2])
     }
 
     @Test func ensembleAssemblyPolicyProtectsUserEditsAndRejectsMisalignedSTT2() {

@@ -381,6 +381,7 @@ nonisolated enum WhisperRecognitionEnsembleAssemblyPolicy {
             if lhs.start == rhs.start { return lhs.end < rhs.end }
             return lhs.start < rhs.start
         }
+        let orderedVADRanges = orderedSpeechRanges(vadRanges)
         var selectedSources: [WhisperRecognitionEnsembleSelectedSource] = []
         var stt2VADErrors: [TimeInterval] = []
         let finalRows = stt1Rows.map { stt1Row in
@@ -388,7 +389,7 @@ nonisolated enum WhisperRecognitionEnsembleAssemblyPolicy {
                   let stt2Row = bestAlignedSTT2Row(
                     for: stt1Row,
                     stt2Rows: orderedSTT2Rows,
-                    vadRanges: vadRanges,
+                    orderedVADRanges: orderedVADRanges,
                     minimumSTTOverlapRatio: minimumSTTOverlapRatio,
                     maxSTT2VADAlignmentErrorSeconds: maxSTT2VADAlignmentErrorSeconds
                   ) else {
@@ -396,7 +397,7 @@ nonisolated enum WhisperRecognitionEnsembleAssemblyPolicy {
                 return stt1Row
             }
             selectedSources.append(.stt2)
-            stt2VADErrors.append(stt2VADAlignmentError(row: stt2Row, vadRanges: vadRanges))
+            stt2VADErrors.append(stt2VADAlignmentError(row: stt2Row, orderedVADRanges: orderedVADRanges))
             return WhisperRecognitionDraftRow(
                 id: stt1Row.id,
                 start: stt1Row.start,
@@ -423,13 +424,13 @@ nonisolated enum WhisperRecognitionEnsembleAssemblyPolicy {
     private static func bestAlignedSTT2Row(
         for stt1Row: WhisperRecognitionDraftRow,
         stt2Rows: [WhisperRecognitionDraftRow],
-        vadRanges: [RecognitionTimeRange],
+        orderedVADRanges: [RecognitionTimeRange],
         minimumSTTOverlapRatio: Double,
         maxSTT2VADAlignmentErrorSeconds: TimeInterval
     ) -> WhisperRecognitionDraftRow? {
         let stt1Text = stt1Row.text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !stt1Text.isEmpty,
-              vadRanges.contains(where: { overlaps(stt1Row, range: $0) }) else {
+              overlapsAny(stt1Row, orderedRanges: orderedVADRanges) else {
             return nil
         }
         var bestRow: WhisperRecognitionDraftRow?
@@ -444,10 +445,10 @@ nonisolated enum WhisperRecognitionEnsembleAssemblyPolicy {
 
             let text = stt2Row.text.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !text.isEmpty,
-                  vadRanges.contains(where: { overlaps(stt2Row, range: $0) }) else {
+                  overlapsAny(stt2Row, orderedRanges: orderedVADRanges) else {
                 continue
             }
-            guard stt2VADAlignmentError(row: stt2Row, vadRanges: vadRanges) <= maxSTT2VADAlignmentErrorSeconds else {
+            guard stt2VADAlignmentError(row: stt2Row, orderedVADRanges: orderedVADRanges) <= maxSTT2VADAlignmentErrorSeconds else {
                 continue
             }
             let ratio = overlapRatio(stt1Row, stt2Row)
@@ -460,8 +461,29 @@ nonisolated enum WhisperRecognitionEnsembleAssemblyPolicy {
         return bestRow
     }
 
-    private static func overlaps(_ row: WhisperRecognitionDraftRow, range: RecognitionTimeRange) -> Bool {
-        row.start < range.end && range.start < row.end
+    private static func orderedSpeechRanges(_ ranges: [RecognitionTimeRange]) -> [RecognitionTimeRange] {
+        ranges
+            .filter { $0.end > $0.start }
+            .sorted {
+                if $0.start == $1.start { return $0.end < $1.end }
+                return $0.start < $1.start
+            }
+    }
+
+    private static func overlapsAny(
+        _ row: WhisperRecognitionDraftRow,
+        orderedRanges: [RecognitionTimeRange]
+    ) -> Bool {
+        for range in orderedRanges {
+            if range.end <= row.start {
+                continue
+            }
+            if range.start >= row.end {
+                return false
+            }
+            return true
+        }
+        return false
     }
 
     private static func overlapRatio(_ lhs: WhisperRecognitionDraftRow, _ rhs: WhisperRecognitionDraftRow) -> Double {
@@ -472,23 +494,26 @@ nonisolated enum WhisperRecognitionEnsembleAssemblyPolicy {
 
     private static func stt2VADAlignmentError(
         row: WhisperRecognitionDraftRow,
-        vadRanges: [RecognitionTimeRange]
+        orderedVADRanges: [RecognitionTimeRange]
     ) -> TimeInterval {
-        guard !vadRanges.isEmpty else { return .infinity }
-        return vadRanges
-            .map { range in
-                if row.end <= range.start {
-                    return range.start - row.end
-                }
-                if row.start >= range.end {
-                    return row.start - range.end
-                }
-                return max(
-                    max(0, range.start - row.start),
-                    max(0, row.end - range.end)
-                )
+        guard !orderedVADRanges.isEmpty else { return .infinity }
+        var minimumError = TimeInterval.infinity
+        for range in orderedVADRanges {
+            if row.start >= range.end {
+                minimumError = min(minimumError, row.start - range.end)
+                continue
             }
-            .min() ?? .infinity
+            if row.end <= range.start {
+                minimumError = min(minimumError, range.start - row.end)
+                break
+            }
+            let error = max(
+                max(0, range.start - row.start),
+                max(0, row.end - range.end)
+            )
+            minimumError = min(minimumError, error)
+        }
+        return minimumError
     }
 }
 
