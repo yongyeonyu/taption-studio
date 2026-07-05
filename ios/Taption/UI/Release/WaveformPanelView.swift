@@ -47,7 +47,9 @@ struct WaveformPanelView: View {
     var body: some View {
         let waveformRenderIdentity = WaveformPanelRenderIdentity(
             cache: cache,
-            loadState: loadState
+            loadState: loadState,
+            timelineTotalFrames: timelineTotalFrames,
+            timelineDuration: timelineDuration
         )
         BorderPanel(title: AppUIStrings.timelinePanelTitle, showsTitle: false) {
             GeometryReader { proxy in
@@ -122,6 +124,7 @@ struct WaveformPanelView: View {
                         .allowsHitTesting(false)
                         .zIndex(0)
                     }
+                    .id(waveformRenderIdentity)
                     .frame(width: layout.contentWidth, height: size.height, alignment: .topLeading)
                     .contentShape(Rectangle())
                 }
@@ -465,13 +468,22 @@ nonisolated struct WaveformPanelRenderIdentity: Hashable, Sendable {
     let sourcePeakCount: Int
     let levelPeakCounts: [Int]
     let loadStateDescription: String
+    let timelineTotalFrames: Int
+    let timelineDurationMicros: Int64
 
-    init(cache: WaveformLowResolutionCache, loadState: WaveformLoadState) {
+    init(
+        cache: WaveformLowResolutionCache,
+        loadState: WaveformLoadState,
+        timelineTotalFrames: Int,
+        timelineDuration: TimeInterval
+    ) {
         sourceID = cache.descriptor.sourceID
         durationMicros = Int64((cache.descriptor.duration * 1_000_000).rounded())
         fpsMilliframe = Int64((cache.descriptor.fps * 1_000).rounded())
         sourcePeakCount = cache.descriptor.sourcePeakCount
         levelPeakCounts = cache.levels.map(\.peakCount)
+        self.timelineTotalFrames = max(1, timelineTotalFrames)
+        timelineDurationMicros = Int64((max(0, timelineDuration) * 1_000_000).rounded())
         switch loadState {
         case .idle:
             loadStateDescription = "idle"

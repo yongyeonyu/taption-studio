@@ -85,6 +85,12 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(waveformSource.contains("AppUIStrings.waveformFallbackMessage"))
         #expect(waveformSource.contains("WaveformPanelRenderIdentity"))
         #expect(waveformSource.contains(".id(waveformRenderIdentity)"))
+        #expect(!waveformSource.contains("TimelineViewportCanvas(") || sourceOrder(in: waveformSource, first: "TimelineViewportCanvas(", second: ".id(waveformRenderIdentity)"))
+        #expect(waveformSource.contains("timelineTotalFrames: timelineTotalFrames"))
+        #expect(waveformSource.contains("let timelineTotalFrames: Int"))
+        #expect(waveformSource.contains("let timelineDurationMicros: Int64"))
+        #expect(waveformSource.contains("timelineDuration: timelineDuration"))
+        #expect(waveformSource.contains("self.timelineTotalFrames = max(1, timelineTotalFrames)"))
         #expect(viewModelSource.contains("beginNLEMultisourceWaveformPlaceholder(reason: reason, clipCount: clips.count)"))
     }
 
@@ -107,6 +113,12 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(panelSource.contains(".simultaneousGesture(phoneSourceStatusRevealGesture(isPhone: isPhone), including: .gesture)"))
         #expect(overlaySource.contains("\"video_canvas_settings_updated\""))
         #expect(overlaySource.contains("\"video_canvas_settings_presented\""))
+        #expect(overlaySource.contains(".onTapGesture(perform: togglePresented)"))
+        #expect(overlaySource.contains(".accessibilityAction { togglePresented() }"))
+        #expect(overlaySource.contains(".accessibilityAddTraits(.isButton)"))
+        #expect(overlaySource.contains(".frame(minWidth: compact ? 96 : 112, minHeight: 44, alignment: .leading)"))
+        #expect(!overlaySource.contains(".highPriorityGesture(TapGesture().onEnded"))
+        #expect(!overlaySource.contains("lastToggleUptime"))
         #expect(overlaySource.contains("panel.video.canvas_settings"))
         #expect(!overlaySource.contains("Menu {"))
         #expect(!overlaySource.contains(".popover(isPresented: $isPresented"))
@@ -361,5 +373,13 @@ struct NLEClipStripTimelineLayoutTests {
         let start = try #require(source.range(of: startNeedle))
         let end = try #require(source.range(of: endNeedle, range: start.upperBound..<source.endIndex))
         return source[start.lowerBound..<end.lowerBound]
+    }
+
+    private func sourceOrder(in source: String, first: String, second: String) -> Bool {
+        guard let firstRange = source.range(of: first),
+              let secondRange = source.range(of: second, range: firstRange.upperBound..<source.endIndex) else {
+            return false
+        }
+        return firstRange.lowerBound < secondRange.lowerBound
     }
 }

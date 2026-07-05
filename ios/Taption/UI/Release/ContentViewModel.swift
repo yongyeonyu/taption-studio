@@ -167,7 +167,13 @@ final class ContentViewModel: ObservableObject {
     @Published var selectedVideoURL: URL?
     @Published var selectedPhotoLibraryVideoIdentifier: String?
     @Published var selectedSrtURL: URL?
-    @Published var nleTimelineClips: [AISSProjectMappedClip]
+    @Published var nleTimelineClips: [AISSProjectMappedClip] {
+        didSet {
+            guard nleTimelineClips != oldValue else { return }
+            invalidateTimelineCache(defersPlaybackSnapshotDuringActivePlayback: true)
+            invalidatePlayheadSnapCandidateCache(defersDuringActivePlayback: true)
+        }
+    }
     @Published var selectedNLEClipID: String?
     @Published var nleTimelinePrimaryFPS: Double
     @Published var videoCanvasDisplaySettings: VideoCanvasDisplaySettings
