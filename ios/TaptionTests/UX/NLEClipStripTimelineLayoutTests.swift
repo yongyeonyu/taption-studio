@@ -85,7 +85,8 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(waveformSource.contains("AppUIStrings.waveformFallbackMessage"))
         #expect(waveformSource.contains("WaveformPanelRenderIdentity"))
         #expect(waveformSource.contains(".id(waveformRenderIdentity)"))
-        #expect(!waveformSource.contains("TimelineViewportCanvas(") || sourceOrder(in: waveformSource, first: "TimelineViewportCanvas(", second: ".id(waveformRenderIdentity)"))
+        #expect(waveformSource.contains("contentInvalidationID: AnyHashable(waveformRenderIdentity)"))
+        #expect(!waveformSource.contains("TimelineViewportCanvas(") || sourceOrder(in: waveformSource, first: "TimelineViewportCanvas(", second: "contentInvalidationID: AnyHashable(waveformRenderIdentity)"))
         #expect(waveformSource.contains("timelineTotalFrames: timelineTotalFrames"))
         #expect(waveformSource.contains("let timelineTotalFrames: Int"))
         #expect(waveformSource.contains("let timelineDurationMicros: Int64"))
@@ -113,9 +114,8 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(panelSource.contains(".simultaneousGesture(phoneSourceStatusRevealGesture(isPhone: isPhone), including: .gesture)"))
         #expect(overlaySource.contains("\"video_canvas_settings_updated\""))
         #expect(overlaySource.contains("\"video_canvas_settings_presented\""))
-        #expect(overlaySource.contains(".onTapGesture(perform: togglePresented)"))
-        #expect(overlaySource.contains(".accessibilityAction { togglePresented() }"))
-        #expect(overlaySource.contains(".accessibilityAddTraits(.isButton)"))
+        #expect(overlaySource.contains("Button(action: togglePresented)"))
+        #expect(overlaySource.contains(".buttonStyle(.plain)"))
         #expect(overlaySource.contains(".frame(minWidth: compact ? 96 : 112, minHeight: 44, alignment: .leading)"))
         #expect(!overlaySource.contains(".highPriorityGesture(TapGesture().onEnded"))
         #expect(!overlaySource.contains("lastToggleUptime"))
@@ -132,6 +132,9 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(source.contains("uiView.touchExclusionRects = touchExclusionRects"))
         #expect(source.contains("override func point(inside point: CGPoint, with event: UIEvent?) -> Bool"))
         #expect(source.contains("return !touchExclusionRects.contains { $0.contains(point) }"))
+        #expect(source.contains("contentInvalidationID: AnyHashable? = nil"))
+        #expect(source.contains("invalidatingContent(layout: layout, size: proxy.size)"))
+        #expect(source.contains(".id(contentInvalidationID)"))
     }
 
     @Test func globalCanvasShowsNLEClipSelectionDimming() throws {

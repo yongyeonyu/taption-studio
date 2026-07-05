@@ -823,6 +823,7 @@ struct TimelineViewportCanvas<Content: View>: View {
     let scrubSurface: NLEDragSkimmingSurface
     let activeSubtitleText: String
     let diagnosticSurfaceRole: String
+    let contentInvalidationID: AnyHashable?
     let content: (TimelineViewportLayout, CGSize) -> Content
     let playTimePublisher: PassthroughSubject<(currentTime: TimeInterval, currentFrame: Int), Never>?
 
@@ -860,6 +861,7 @@ struct TimelineViewportCanvas<Content: View>: View {
         scrubSurface: NLEDragSkimmingSurface = .globalCanvasDrag,
         activeSubtitleText: String = "",
         diagnosticSurfaceRole: String = "timeline_viewport",
+        contentInvalidationID: AnyHashable? = nil,
         playTimePublisher: PassthroughSubject<(currentTime: TimeInterval, currentFrame: Int), Never>? = nil,
         @ViewBuilder content: @escaping (TimelineViewportLayout, CGSize) -> Content
     ) {
@@ -889,6 +891,7 @@ struct TimelineViewportCanvas<Content: View>: View {
         self.scrubSurface = scrubSurface
         self.activeSubtitleText = activeSubtitleText
         self.diagnosticSurfaceRole = diagnosticSurfaceRole
+        self.contentInvalidationID = contentInvalidationID
         self.playTimePublisher = playTimePublisher
         self.content = content
     }
@@ -924,7 +927,7 @@ struct TimelineViewportCanvas<Content: View>: View {
                 frameXCache: frameXCache
             )
             ZStack(alignment: .topLeading) {
-                content(layout, proxy.size)
+                invalidatingContent(layout: layout, size: proxy.size)
                     .frame(width: layout.contentWidth, height: proxy.size.height)
                     .offset(x: layout.contentOffsetX)
 
@@ -1091,6 +1094,16 @@ struct TimelineViewportCanvas<Content: View>: View {
                     isPlaying: isInterpolatingPlayback && shouldStartRenderClock
                 )
             }
+        }
+    }
+
+    @ViewBuilder
+    private func invalidatingContent(layout: TimelineViewportLayout, size: CGSize) -> some View {
+        if let contentInvalidationID {
+            content(layout, size)
+                .id(contentInvalidationID)
+        } else {
+            content(layout, size)
         }
     }
 

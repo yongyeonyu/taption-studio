@@ -97,6 +97,7 @@ struct WaveformPanelView: View {
                     onPlayheadLongPress: onRequestFrameJump,
                     activeSubtitleText: activeSubtitleText,
                     diagnosticSurfaceRole: "waveform_panel",
+                    contentInvalidationID: AnyHashable(waveformRenderIdentity),
                     playTimePublisher: playTimePublisher
                 ) { layout, size in
                     ZStack(alignment: .topLeading) {
@@ -124,7 +125,6 @@ struct WaveformPanelView: View {
                         .allowsHitTesting(false)
                         .zIndex(0)
                     }
-                    .id(waveformRenderIdentity)
                     .frame(width: layout.contentWidth, height: size.height, alignment: .topLeading)
                     .contentShape(Rectangle())
                 }

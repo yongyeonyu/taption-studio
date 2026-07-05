@@ -426,6 +426,33 @@ final class TaptionUITests: XCTestCase {
         return element.exists && element.label == expectedLabel
     }
 
+    private func waitForAccessibilityValue(
+        _ element: XCUIElement,
+        containing tokens: [String],
+        timeout: TimeInterval = 3,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) -> String {
+        let deadline = Date().addingTimeInterval(timeout)
+        var lastValue = ""
+        while Date() < deadline {
+            if element.exists {
+                lastValue = String(describing: element.value ?? "")
+                let normalizedValue = lastValue.lowercased()
+                if tokens.allSatisfy({ normalizedValue.contains($0.lowercased()) }) {
+                    return lastValue
+                }
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        }
+        XCTFail(
+            "Missing accessibility value tokens \(tokens) in \(element.identifier); lastValue=\(lastValue)",
+            file: file,
+            line: line
+        )
+        return lastValue
+    }
+
     private func currentAutomationSessionID() throws -> String? {
         let latestEntries = try currentDiagnosticsEntriesSnapshot(fileName: "latest.jsonl")
         return latestEntries.last(where: {
@@ -2256,6 +2283,84 @@ final class TaptionUITests: XCTestCase {
                 && (($0["range_count"] as? Int) ?? -1) >= 0
                 && (($0["waveform_elapsed_ms"] as? Int) ?? -1) >= 0
                 && (($0["speech_region_elapsed_ms"] as? Int) ?? -1) >= 0
+        }
+    }
+
+    @MainActor
+    func testNLEMultisourceWaveformAppearsBeforeZoomForcedFixture() throws {
+        let app = launchAppWithLocalFixture(
+            extraEnvironment: [
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
+                "AISS_FORCE_NLE_MULTICLIP_FIXTURE": "1"
+            ]
+        )
+
+        XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 8), "Missing screen.editor")
+        let timelinePanel = app.descendants(matching: .any)["panel.timeline"].firstMatch
+        XCTAssertTrue(timelinePanel.waitForExistence(timeout: 8), "Missing timeline accessibility panel")
+
+        let completion = waitForDiagnosticsEntry(
+            fileName: "latest.jsonl",
+            event: "waveform_loaded",
+            timeout: 25
+        ) {
+            ($0["filename"] as? String) == "nle_multisource_composition"
+                && ($0["status"] as? String) == "ok"
+                && (($0["peak_count"] as? Int) ?? 0) > 0
+        }
+        let panelValue = waitForAccessibilityValue(
+            timelinePanel,
+            containing: ["peaks", "cache levels", "waveform loaded"],
+            timeout: 5
+        )
+        let zoomEvents = latestDiagnosticsEntries(timeout: 0.5).filter {
+            ($0["event"] as? String) == "trackpad_zoom_tool_used"
+        }
+        XCTAssertTrue(
+            zoomEvents.isEmpty,
+            "Waveform should appear before any zoom tool event; zoomEvents=\(zoomEvents)"
+        )
+
+        let screenshot = XCUIScreen.main.screenshot()
+        let screenshotAttachment = XCTAttachment(screenshot: screenshot)
+        screenshotAttachment.name = "nle-waveform-visible-before-zoom"
+        screenshotAttachment.lifetime = .keepAlways
+        add(screenshotAttachment)
+
+        let summary = XCTAttachment(
+            string: [
+                "completion=\(completion)",
+                "timelinePanelValue=\(panelValue)",
+                "zoomEvents=\(zoomEvents)"
+            ].joined(separator: "\n")
+        )
+        summary.name = "nle-waveform-visible-before-zoom-summary"
+        summary.lifetime = .keepAlways
+        add(summary)
+    }
+
+    @MainActor
+    func testVideoCanvasMenuOpensForcedFixture() throws {
+        let app = launchAppWithLocalFixture(
+            extraEnvironment: [
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
+                "AISS_FORCE_NLE_MULTICLIP_FIXTURE": "1"
+            ]
+        )
+
+        XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 8), "Missing screen.editor")
+        let canvasButton = app.buttons["button.video.canvas_settings"].firstMatch
+        XCTAssertTrue(canvasButton.waitForExistence(timeout: 8), "Missing video canvas settings button")
+        canvasButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+
+        let canvasPanel = app.descendants(matching: .any)["panel.video.canvas_settings"].firstMatch
+        XCTAssertTrue(canvasPanel.waitForExistence(timeout: 5), "Missing video canvas settings panel after tapping Canvas")
+        _ = waitForDiagnosticsEntry(
+            fileName: "latest.jsonl",
+            event: "video_canvas_settings_presented",
+            timeout: 5
+        ) {
+            ($0["status"] as? String) == "opened"
         }
     }
 

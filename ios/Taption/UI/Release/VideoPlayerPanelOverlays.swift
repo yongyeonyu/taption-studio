@@ -267,28 +267,28 @@ struct VideoCanvasControlsMenuView: View {
     }
 
     private var canvasButton: some View {
-        HStack(spacing: compact ? 4 : 6) {
-            Image(systemName: "rectangle.inset.filled")
-                .font(.system(size: compact ? 12 : 13, weight: .bold))
-            Text(AppUIStrings.videoCanvasMenuTitle)
-                .font(.system(size: compact ? 10 : 11, weight: .bold))
-                .lineLimit(1)
+        Button(action: togglePresented) {
+            HStack(spacing: compact ? 4 : 6) {
+                Image(systemName: "rectangle.inset.filled")
+                    .font(.system(size: compact ? 12 : 13, weight: .bold))
+                Text(AppUIStrings.videoCanvasMenuTitle)
+                    .font(.system(size: compact ? 10 : 11, weight: .bold))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(editorInterfaceSettings.palette.primaryText.opacity(0.96))
+            .padding(.horizontal, compact ? 8 : 10)
+            .frame(height: compact ? 30 : 34)
+            .background(Color.black.opacity(0.50))
+            .overlay(
+                RoundedRectangle(cornerRadius: 0)
+                    .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
+            )
+            .frame(minWidth: compact ? 96 : 112, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
         }
-        .foregroundStyle(editorInterfaceSettings.palette.primaryText.opacity(0.96))
-        .padding(.horizontal, compact ? 8 : 10)
-        .frame(height: compact ? 30 : 34)
-        .background(Color.black.opacity(0.50))
-        .overlay(
-            RoundedRectangle(cornerRadius: 0)
-                .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
-        )
-        .frame(minWidth: compact ? 96 : 112, minHeight: 44, alignment: .leading)
-        .contentShape(Rectangle())
-        .onTapGesture(perform: togglePresented)
+        .buttonStyle(.plain)
         .accessibilityLabel(settings.summaryText)
         .accessibilityIdentifier("button.video.canvas_settings")
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction { togglePresented() }
         .allowsHitTesting(true)
         .zIndex(1)
     }
