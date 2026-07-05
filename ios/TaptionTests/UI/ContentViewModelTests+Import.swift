@@ -85,7 +85,7 @@ extension ContentViewModelTests {
         model.exitEditorSession()
     }
 
-    @Test func nleTimelineClipsKeepPlaybackTransportEnabledWithoutSingleSourceSelection() {
+    @Test func nleTimelinePlayerKeepsPlaybackTransportEnabledWithoutSingleSourceSelection() {
         let model = ContentViewModel(previewMode: false)
 
         #expect(model.isVideoLoaded == false)
@@ -105,8 +105,12 @@ extension ContentViewModelTests {
         #expect(model.selectedVideoURL == nil)
         #expect(model.selectedPhotoLibraryVideoIdentifier == nil)
         #expect(model.player == nil)
-        #expect(model.isVideoLoaded == true)
+        #expect(model.isVideoLoaded == false)
         #expect(model.isHomeScreen == false)
+
+        model.player = AVPlayer(playerItem: AVPlayerItem(asset: AVMutableComposition()))
+
+        #expect(model.isVideoLoaded == true)
 
         model.closeCurrentVideo(source: "test_nle_timeline_video_loaded")
 

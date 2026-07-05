@@ -1125,7 +1125,6 @@ final class ContentViewModel: ObservableObject {
         selectedVideoURL != nil
             || selectedPhotoLibraryVideoIdentifier != nil
             || player != nil
-            || !nleTimelineClips.isEmpty
     }
 
     var isHomeScreen: Bool {
