@@ -185,13 +185,6 @@ struct WaveformVADRunPopupView: View {
         HStack(spacing: 8) {
             Spacer(minLength: 0)
             footerButton(
-                title: uiText(AppUIStrings.subtitleStyleCancelTitle),
-                accessibilityID: "button.waveform_vad_run.cancel",
-                isProminent: false,
-                isEnabled: true,
-                action: onDismiss
-            )
-            footerButton(
                 title: uiText(AppUIStrings.settingsWaveformVADAdvancedTitle),
                 accessibilityID: "button.waveform_vad_run.advanced",
                 isProminent: false,
