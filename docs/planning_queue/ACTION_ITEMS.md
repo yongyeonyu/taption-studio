@@ -139,6 +139,16 @@
      `2`, and produced fresh app-container automation logs. This proves the
      manual gate preparation path only; the physical two-finger drag itself was
      not attempted in that 0-second smoke and remains open.
+  8. `2026-07-05 KST` continuation check on `main` commit `48fc2d98e` installed
+     and launched the current build on connected iPad
+     `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`, collected fresh app-container
+     automation/input logs under
+     `ios/Reports/Automation/20260705-210752-4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E*`,
+     and reran the live gate audit with current host and device-lock status.
+     Device lock was OK (`passcodeRequired=false`, `unlockedSinceBoot=true`);
+     the item remains blocked only by host Automation Mode
+     `host_automation_mode_on_demand_timeout` and the still-missing physical
+     same-direction two-finger UITouch slice proof.
 - Remaining actions:
   1. Keep any future physical same-direction two-finger drag as a separate
      proof row if XCTest or manual production observation can emit real UITouch
@@ -199,6 +209,16 @@
      `Timed out while enabling automation mode`; collected logs still reported
      `stuck_candidate=false`, `keyboard_visible_record_count=0`, and
      `keyboard_retention_active_record_count=0`.
+  5. `2026-07-05 KST` latest connected-iPad app-container log collection after
+     reinstall/launch produced
+     `ios/Reports/Automation/20260705-210752-4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E-latest.jsonl`
+     and paired input log. `extract_keyboard_focus_incident.py` wrote
+     `ios/Reports/Automation/20260705-210752-keyboard-focus-incident.json` with
+     `stuck_candidate=false`, `keyboard_visible_record_count=0`,
+     `keyboard_height_max=0.0`, and
+     `keyboard_retention_active_record_count=0`; this is current-session
+     non-repro evidence, not closure for the owner-reported stuck-keyboard
+     workflow.
 - Remaining actions:
   1. Capture the affected iPad's latest Taption log and narrow the event chain
      around `keyboard_visible`, `keyboard_height`,
