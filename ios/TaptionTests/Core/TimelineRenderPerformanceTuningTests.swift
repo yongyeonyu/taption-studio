@@ -33,10 +33,11 @@ struct TimelineRenderPerformanceTuningTests {
         )
     }
 
-    @Test func postSTTPlaybackRenderClockStartCanBeDeferredTemporarily() {
+    @Test func postSTTPlaybackRenderClockStartIsImmediateByDefault() {
         let now = ProcessInfo.processInfo.systemUptime
         TimelineRenderPerformanceTuning.deferPlaybackRenderClockStart(until: now + 1)
 
+        #expect(TimelineRenderPerformanceTuning.postSTTPlaybackRenderClockStartDelay == 0)
         #expect(TimelineRenderPerformanceTuning.shouldDeferPlaybackRenderClockStart(now: now))
         #expect(!TimelineRenderPerformanceTuning.shouldDeferPlaybackRenderClockStart(now: now + 2))
     }
@@ -49,10 +50,7 @@ struct TimelineRenderPerformanceTuningTests {
         #expect(!TimelineRenderPerformanceTuning.shouldDeferPlaybackTimeUpdates(now: now + 2))
     }
 
-    @Test func postSTTPlaybackVisualActivationDelayLeavesRoomForInitialHeartbeatProbe() {
-        #expect(
-            TimelineRenderPerformanceTuning.postSTTPlaybackVisualActivationDelay >
-                TimelineRenderPerformanceTuning.postSTTPlaybackRenderClockStartDelay
-        )
+    @Test func postSTTPlaybackVisualActivationIsImmediate() {
+        #expect(TimelineRenderPerformanceTuning.postSTTPlaybackVisualActivationDelay == 0)
     }
 }

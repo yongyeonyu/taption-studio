@@ -1393,10 +1393,25 @@ extension ContentViewModel {
             return
         }
 
+        let delay = TimelineRenderPerformanceTuning.postSTTPlaybackVisualActivationDelay
+        guard delay > 0 else {
+            if !playbackVisualIsPlaying {
+                playbackVisualIsPlaying = true
+            }
+            logAutomation(
+                "post_stt_playback_visual_activation_deferred",
+                fields: [
+                    "status": .string("activated_immediately"),
+                    "delay_ms": .double(0),
+                    "post_stt_playback_publish_throttle_active": .bool(true)
+                ]
+            )
+            return
+        }
+
         if playbackVisualIsPlaying {
             playbackVisualIsPlaying = false
         }
-        let delay = TimelineRenderPerformanceTuning.postSTTPlaybackVisualActivationDelay
         logAutomation(
             "post_stt_playback_visual_activation_deferred",
             fields: [

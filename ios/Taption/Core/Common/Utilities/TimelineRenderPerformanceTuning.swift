@@ -12,8 +12,8 @@ nonisolated enum TimelineRenderPerformanceTuning {
     nonisolated static let defaultUsesAsyncWaveformCanvas = false
     nonisolated static let defaultUsesAsyncTimelineRulerCanvas = false
     nonisolated static let postSTTPlaybackRenderClockDisplayFPS = 30
-    nonisolated static let postSTTPlaybackRenderClockStartDelay: TimeInterval = 0.55
-    nonisolated static let postSTTPlaybackVisualActivationDelay: TimeInterval = 1.25
+    nonisolated static let postSTTPlaybackRenderClockStartDelay: TimeInterval = 0
+    nonisolated static let postSTTPlaybackVisualActivationDelay: TimeInterval = 0
     nonisolated(unsafe) private static var subtitleStaticRenderDiagnosticsSuppressedUntilUptime: TimeInterval = 0
     nonisolated(unsafe) private static var playbackRenderClockThrottledUntilUptime: TimeInterval = 0
     nonisolated(unsafe) private static var playbackRenderClockDeferredUntilUptime: TimeInterval = 0

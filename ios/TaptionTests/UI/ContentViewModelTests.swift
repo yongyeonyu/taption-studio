@@ -148,6 +148,24 @@ struct ContentViewModelTests {
         }
     }
 
+    @Test func postSTTPlaybackVisualStateActivatesImmediately() {
+        var activationFields: [[String: AutomationLogValue]] = []
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            if event == "post_stt_playback_visual_activation_deferred" {
+                activationFields.append(fields)
+            }
+        })
+        model.playbackController.syncPlaybackActive(true)
+        model.postSTTPlaybackPublishThrottleUntilUptime = ProcessInfo.processInfo.systemUptime + 1
+
+        model.setPlaybackActive(true)
+
+        #expect(model.isPlaying)
+        #expect(model.playbackVisualIsPlaying)
+        #expect(activationFields.last?["status"] == .string("activated_immediately"))
+        #expect(activationFields.last?["delay_ms"] == .double(0))
+    }
+
     @Test func closeCurrentSubtitlesCreatesBlankSubtitleStateAndKeepsLoadedVideo() {
         let recorder = AutomationEventRecorder()
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in

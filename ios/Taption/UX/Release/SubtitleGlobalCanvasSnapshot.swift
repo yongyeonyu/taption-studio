@@ -86,9 +86,12 @@ struct SubtitleGlobalCanvasSnapshot: Equatable, Sendable {
             at: playheadFrame,
             in: nleTimelineClips
         )
+        let activeClipID = followsPlaybackCentered
+            ? playheadClipID
+            : playheadClipID ?? selectedNLEClipID
         let clipOverlays = clipOverlays(
             from: nleTimelineClips,
-            activeClipID: playheadClipID ?? selectedNLEClipID,
+            activeClipID: activeClipID,
             totalFrames: totalFrames
         )
         return SubtitleGlobalCanvasSnapshot(
