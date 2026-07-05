@@ -234,6 +234,44 @@ struct VideoPresentationStateTests {
         #expect(clamped.y == -(source.height - guide.height) / 2)
     }
 
+    @Test func videoCanvasFillAdjustmentForVerticalFrameCentersSquareSourceBehindGuide() {
+        let sourceSize = CGSize(width: 720, height: 720)
+        let bounds = CGRect(x: 0, y: 0, width: 480, height: 480)
+        let settings = VideoCanvasDisplaySettings(
+            resolutionPreset: .custom,
+            aspectRatioPreset: .ratio9x16,
+            fitMethod: .fill,
+            customWidth: 720,
+            customHeight: 720
+        )
+
+        let guide = VideoCanvasDisplayLayout.guideRect(
+            sourceSize: sourceSize,
+            containerRect: bounds,
+            settings: settings
+        )
+        let source = VideoCanvasDisplayLayout.adjustedSourceRect(
+            sourceSize: sourceSize,
+            guideRect: guide,
+            settings: settings
+        )
+        let centered = VideoCanvasDisplayLayout.clampedSourcePosition(
+            .zero,
+            sourceSize: sourceSize,
+            guideRect: guide,
+            settings: settings
+        )
+
+        #expect(guide.width / guide.height == CGFloat(9) / 16)
+        #expect(source.width == source.height)
+        #expect(source.height == guide.height)
+        #expect(source.midX == guide.midX)
+        #expect(source.midY == guide.midY)
+        #expect(source.minX < guide.minX)
+        #expect(source.maxX > guide.maxX)
+        #expect(centered == .zero)
+    }
+
     @Test func formatsPlayerLabelsLikeDesktopBar() {
         let state = VideoPresentationState(
             currentTime: 666,

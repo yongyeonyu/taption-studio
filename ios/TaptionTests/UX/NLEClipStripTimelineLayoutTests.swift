@@ -128,7 +128,7 @@ struct NLEClipStripTimelineLayoutTests {
         )
         let overflowSource = try sourceSlice(
             in: panelSource,
-            from: "let videoContentOverflowsSafeArea = VideoCanvasDisplayLayout.contentOverflowsContainer(",
+            from: "let committedVideoContentOverflowsSafeArea = VideoCanvasDisplayLayout.contentOverflowsContainer(",
             to: "let canAdjustVideoCanvas"
         )
         let clipDeleteButtonSource = try sourceSlice(
@@ -143,13 +143,17 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(!String(panelSource[canvasMenuRange.lowerBound...]).contains(".simultaneousGesture(keyboardPreservingTouchGesture)"))
         #expect(panelSource.contains(".simultaneousGesture(phoneSourceStatusRevealGesture(isPhone: isPhone), including: .gesture)"))
         #expect(panelSource.contains("@State private var isCanvasControlsPresented"))
+        #expect(panelSource.contains("@State private var liveCanvasAdjustmentPreview"))
         #expect(panelSource.contains(".allowsHitTesting(!preservesKeyboardOnTouch && !isCanvasControlsPresented && !isCanvasAdjustModeActive)"))
         #expect(panelSource.contains("isActive: preservesKeyboardOnTouch && !isCanvasControlsPresented && !isCanvasAdjustModeActive"))
         #expect(panelSource.contains("isPresented: canvasControlsPresentedBinding"))
         #expect(panelSource.contains("VideoCanvasAdjustModeButton("))
         #expect(panelSource.contains("VideoCanvasAdjustmentGestureLayer("))
+        #expect(panelSource.contains("let activeVideoCanvasDisplaySettings = liveCanvasAdjustmentPreview ?? videoCanvasDisplaySettings"))
         #expect(panelSource.contains("let canvasGuideRect = VideoCanvasDisplayLayout.guideRect("))
         #expect(panelSource.contains("let adjustedVideoContentRect = VideoCanvasDisplayLayout.adjustedSourceRect("))
+        #expect(panelSource.contains("let committedCanAdjustVideoCanvas = committedVideoContentOverflowsSafeArea"))
+        #expect(panelSource.contains("let canAdjustVideoCanvas = isCanvasAdjustModeActive || committedCanAdjustVideoCanvas"))
         #expect(!panelSource.contains("sourceVideoContentRect"))
         #expect(panelSource.contains("VideoCanvasDisplayLayout.contentOverflowsContainer("))
         #expect(panelSource.contains("private static func videoSafeContainerRect"))
@@ -162,8 +166,16 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(String(playerViewSource).contains(".frame(width: videoPlayerRenderRect.width, height: videoPlayerRenderRect.height)"))
         #expect(String(playerViewSource).contains(".position(x: videoPlayerRenderRect.midX, y: videoPlayerRenderRect.midY)"))
         #expect(String(playerViewSource).contains("displaySettings: videoPlayerRenderSettings"))
-        #expect(String(overflowSource).contains("contentRect: adjustedVideoContentRect"))
-        #expect(String(overflowSource).contains("containerRect: canvasGuideRect"))
+        #expect(panelSource.contains("onPreview: { next in"))
+        #expect(panelSource.contains("liveCanvasAdjustmentPreview = next"))
+        #expect(panelSource.contains("onCommit: { next in"))
+        #expect(panelSource.contains("onUpdateVideoCanvasDisplaySettings(next)"))
+        #expect(panelSource.contains("private func emitPreview"))
+        #expect(panelSource.contains("private func shouldEmitPreview"))
+        #expect(panelSource.contains("private let dragAxisLockThreshold: CGFloat = 4"))
+        #expect(panelSource.contains("guard max(horizontalDistance, verticalDistance) >= dragAxisLockThreshold else"))
+        #expect(String(overflowSource).contains("contentRect: committedAdjustedVideoContentRect"))
+        #expect(String(overflowSource).contains("containerRect: committedCanvasGuideRect"))
         #expect(String(canvasGuideSource).contains(".frame(width: canvasGuideRect.width, height: canvasGuideRect.height)"))
         #expect(String(canvasGuideSource).contains(".position(x: canvasGuideRect.midX, y: canvasGuideRect.midY)"))
         #expect(!String(canvasGuideSource).contains("adjustedVideoContentRect"))
