@@ -252,6 +252,7 @@ struct TimelineInteractionCallbacks {
         NLEMulticlipTimelinePlanner.ClipAdjustmentDirection,
         Int
     ) -> Bool
+    let onCloseSelectedNLEClipPreviousGap: (String) -> Bool
     let onRequestNLEClipMergeProposal: (
         NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
         Int?

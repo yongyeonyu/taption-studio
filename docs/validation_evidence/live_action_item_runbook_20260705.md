@@ -3,8 +3,8 @@
 - Source evidence: `/Users/u_mo_c/Documents/taption/docs/validation_evidence/live_action_item_gates_20260705.json`
 - Gate status: `blocked_external_gates`
 - All local gates accounted: `true`
-- Accepted count: `0` / `10`
-- Safely blocked count: `10` / `10`
+- Accepted count: `0` / `9`
+- Safely blocked count: `9` / `9`
 - Ready-for-device-proof count: `0`
 
 This runbook does not prove completion. It only lists the next evidence needed to move each remaining item.
@@ -52,27 +52,7 @@ DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E ios/Scripts/collect_device_automa
 python3 ios/Scripts/extract_keyboard_focus_incident.py --latest <latest.jsonl> --input <input.jsonl>
 ```
 
-## 3. `nle-selected-clip-gap-snap-and-subtitle-time-ripple`
-
-- Status: `blocked`
-- Accepted: `false`
-- Safely blocked: `true`
-- Blocked reasons:
-  - selected_clip_gap_snap_not_implemented
-  - subtitle_time_ripple_without_stt_vad_rerun_proof_missing
-- Next unblock actions:
-  - Implement selected left-edge double tap/drag gap-close snap through the NLE model path.
-  - Shift only affected subtitle/VAD timing mechanically without rerunning STT, VAD, or Whisper.
-  - Add undo/save/reopen/export parity proof for the gap-close timeline.
-- Proof boundary:
-  - none
-- Local command aids:
-```bash
-rg -n "gap|snap|ripple|NLEMulticlip" ios/Taption ios/TaptionTests
-cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/NLEMulticlipTimelinePlannerTests -quiet
-```
-
-## 4. `manual-vad-menu-and-explicit-speech-region-detection`
+## 3. `manual-vad-menu-and-explicit-speech-region-detection`
 
 - Status: `blocked`
 - Accepted: `false`
@@ -92,7 +72,7 @@ rg -n "VAD|speech region|Auto Caption|Whisper" ios/Taption ios/TaptionTests
 python3 ios/Scripts/audit_whisper_vad_benchmark.py --repo-root . --require-no-vad-accuracy-regression
 ```
 
-## 5. `recognition-model-lifecycle-hardening`
+## 4. `recognition-model-lifecycle-hardening`
 
 - Status: `blocked`
 - Accepted: `false`
@@ -115,7 +95,7 @@ ios/Scripts/run_stt_medium_manifest_gate_beta_plan.sh
 ios/Scripts/run_stt_model_lifecycle_relaunch_beta_plan.sh
 ```
 
-## 6. `app-store-closeout`
+## 5. `app-store-closeout`
 
 - Status: `blocked`
 - Accepted: `false`
@@ -135,7 +115,7 @@ python3 ios/Scripts/write_app_store_text_submission_packet.py --repo-root . --re
 python3 ios/Scripts/audit_app_store_connect_account_probe.py --repo-root . --require-blocked
 ```
 
-## 7. `nle-project-compatibility-and-multiclip-editing`
+## 6. `nle-project-compatibility-and-multiclip-editing`
 
 - Status: `blocked`
 - Accepted: `false`
@@ -154,7 +134,7 @@ python3 ios/Scripts/audit_live_action_item_gates.py --repo-root . --require-acco
 cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/NLEProjectGraphSnapshotTests -quiet
 ```
 
-## 8. `ipad-portrait-refinement-and-iphone-support`
+## 7. `ipad-portrait-refinement-and-iphone-support`
 
 - Status: `blocked`
 - Accepted: `false`
@@ -173,7 +153,7 @@ python3 ios/Scripts/audit_future_device_readiness.py --repo-root . --require-blo
 python3 ios/Scripts/audit_device_surface_release_scope.py --repo-root . --require-pass
 ```
 
-## 9. `high-tier-stt1-stt2-vad-ensemble`
+## 8. `high-tier-stt1-stt2-vad-ensemble`
 
 - Status: `blocked`
 - Accepted: `false`
@@ -190,7 +170,7 @@ python3 ios/Scripts/audit_high_tier_ensemble_exposure_gate.py --repo-root . --re
 ios/Scripts/run_whisper_progressive_device_proof.sh
 ```
 
-## 10. `rnnoise-audio-noise-reduction`
+## 9. `rnnoise-audio-noise-reduction`
 
 - Status: `blocked`
 - Accepted: `false`

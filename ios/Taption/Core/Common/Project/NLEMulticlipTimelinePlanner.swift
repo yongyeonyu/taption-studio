@@ -113,6 +113,20 @@ nonisolated enum NLEMulticlipTimelinePlanner {
         let timelineTotalFrames: Int
     }
 
+    nonisolated struct ClipPreviousGapSnapResult: Equatable, Sendable {
+        let clipID: String
+        let clips: [AISSProjectMappedClip]
+        let previousClipID: String
+        let removedGapStartFrame: Int
+        let removedGapEndFrame: Int
+        let removedGapFrameCount: Int
+        let originalTimelineStartFrame: Int
+        let originalTimelineEndFrame: Int
+        let timelineStartFrame: Int
+        let timelineEndFrame: Int
+        let timelineTotalFrames: Int
+    }
+
     nonisolated struct ClipJoinResult: Equatable, Sendable {
         let keptClipID: String
         let removedClipID: String
@@ -557,6 +571,51 @@ nonisolated enum NLEMulticlipTimelinePlanner {
             canShortenTrailing: canShorten,
             canLengthenLeading: hasLeadingSourceCapacity || leadingProposal != nil,
             canLengthenTrailing: hasTrailingSourceCapacity || trailingProposal != nil
+        )
+    }
+
+    nonisolated static func snappingClipToPreviousGap(
+        clipID: String,
+        in clips: [AISSProjectMappedClip],
+        timelineFPS: Double
+    ) -> ClipPreviousGapSnapResult? {
+        guard let index = clips.firstIndex(where: { $0.id == clipID }) else { return nil }
+        let clip = clips[index]
+        let sameTrack = orderedClips(onSameTrackAs: clip, in: clips)
+        guard let sameTrackIndex = sameTrack.firstIndex(where: { $0.id == clipID }),
+              sameTrackIndex > 0 else {
+            return nil
+        }
+        let previous = sameTrack[sameTrackIndex - 1]
+        let gapFrames = max(0, clip.timelineStartFrame - previous.timelineEndFrame)
+        guard gapFrames > 0 else { return nil }
+
+        let newStartFrame = previous.timelineEndFrame
+        let newEndFrame = max(newStartFrame, clip.timelineEndFrame - gapFrames)
+        var updated = clips
+        updated[index] = remappingClip(
+            clip,
+            timelineStartFrame: newStartFrame,
+            timelineEndFrame: newEndFrame,
+            sourceFrameCount: clip.sourceFrameCount,
+            sourceDuration: clip.sourceDuration,
+            sourceStartFrame: clip.sourceStartFrame,
+            sourceEndFrame: clip.sourceEndFrame,
+            timelineFPS: FrameClockSync.normalizeFPS(timelineFPS)
+        )
+
+        return ClipPreviousGapSnapResult(
+            clipID: clip.id,
+            clips: updated,
+            previousClipID: previous.id,
+            removedGapStartFrame: previous.timelineEndFrame,
+            removedGapEndFrame: clip.timelineStartFrame,
+            removedGapFrameCount: gapFrames,
+            originalTimelineStartFrame: clip.timelineStartFrame,
+            originalTimelineEndFrame: clip.timelineEndFrame,
+            timelineStartFrame: newStartFrame,
+            timelineEndFrame: newEndFrame,
+            timelineTotalFrames: updated.map(\.timelineEndFrame).max() ?? 0
         )
     }
 

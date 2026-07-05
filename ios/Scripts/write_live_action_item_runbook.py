@@ -44,10 +44,6 @@ COMMANDS_BY_ITEM = {
         "rg -n \"Zoom Window|zoom.*duration|TimelineViewport\" ios/Taption ios/TaptionTests",
         "cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests -quiet",
     ],
-    "nle-selected-clip-gap-snap-and-subtitle-time-ripple": [
-        "rg -n \"gap|snap|ripple|NLEMulticlip\" ios/Taption ios/TaptionTests",
-        "cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/NLEMulticlipTimelinePlannerTests -quiet",
-    ],
     "manual-vad-menu-and-explicit-speech-region-detection": [
         "rg -n \"VAD|speech region|Auto Caption|Whisper\" ios/Taption ios/TaptionTests",
         "python3 ios/Scripts/audit_whisper_vad_benchmark.py --repo-root . --require-no-vad-accuracy-regression",

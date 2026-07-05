@@ -68,6 +68,11 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(waveformSource.contains("return onMoveSelectedNLEClip(direction)"))
         #expect(!timelineSource.contains("private func nleClipStrip(viewportWidth: CGFloat)"))
         #expect(!timelineSource.contains("nleClipStrip(viewportWidth: timelineContentWidth)"))
+        #expect(waveformSource.contains("onCloseSelectedNLEClipPreviousGap"))
+        #expect(timelineSource.contains("let onClosePreviousGap: (String) -> Bool"))
+        #expect(timelineSource.contains("onClosePreviousGap(\"nle_clip_leading_double_tap\")"))
+        #expect(timelineSource.contains("onClosePreviousGap(\"nle_clip_leading_drag_snap\")"))
+        #expect(timelineSource.contains("(selectedAvailability?.previousGapFrames ?? 0) > 0"))
     }
 
     @Test func viewportScrubOverlayAllowsExclusionRectsForNLETrimHandles() throws {

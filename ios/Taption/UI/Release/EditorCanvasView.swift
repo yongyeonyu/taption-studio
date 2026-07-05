@@ -116,6 +116,7 @@ struct EditorCanvasView: View {
         NLEMulticlipTimelinePlanner.ClipAdjustmentDirection,
         Int
     ) -> Bool
+    let onCloseSelectedNLEClipPreviousGap: (String) -> Bool
     let onMoveSelectedNLEClip: (
         NLEMulticlipTimelinePlanner.ClipMoveDirection
     ) -> Bool

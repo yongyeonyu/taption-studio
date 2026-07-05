@@ -594,6 +594,57 @@ struct NLEMulticlipTimelinePlannerTests {
         )
     }
 
+    @Test func snappingSelectedClipToPreviousGapMovesOnlySelectedClipAndPreservesSourceRange() throws {
+        let clips = [
+            mappedClip(id: "clip_a", order: 0, startFrame: 0, endFrame: 90),
+            mappedClip(id: "clip_b", order: 1, startFrame: 120, endFrame: 180, sourceStartFrame: 24, sourceMediaFrameCount: 120),
+            mappedClip(id: "clip_c", order: 2, startFrame: 210, endFrame: 270),
+            mappedClip(id: "overlay", order: 3, startFrame: 10, endFrame: 40, trackID: "overlay", trackOrder: 1)
+        ]
+
+        let snapped = try #require(
+            NLEMulticlipTimelinePlanner.snappingClipToPreviousGap(
+                clipID: "clip_b",
+                in: clips,
+                timelineFPS: 30
+            )
+        )
+
+        #expect(snapped.clipID == "clip_b")
+        #expect(snapped.previousClipID == "clip_a")
+        #expect(snapped.removedGapStartFrame == 90)
+        #expect(snapped.removedGapEndFrame == 120)
+        #expect(snapped.removedGapFrameCount == 30)
+        #expect(snapped.originalTimelineStartFrame == 120)
+        #expect(snapped.originalTimelineEndFrame == 180)
+        #expect(snapped.timelineStartFrame == 90)
+        #expect(snapped.timelineEndFrame == 150)
+        #expect(snapped.timelineTotalFrames == 270)
+        #expect(snapped.clips.map(\.id) == ["clip_a", "clip_b", "clip_c", "overlay"])
+        #expect(snapped.clips.map(\.timelineStartFrame) == [0, 90, 210, 10])
+        #expect(snapped.clips.map(\.timelineEndFrame) == [90, 150, 270, 40])
+        #expect(snapped.clips[1].sourceStartFrame == clips[1].sourceStartFrame)
+        #expect(snapped.clips[1].sourceEndFrame == clips[1].sourceEndFrame)
+        #expect(snapped.clips[1].sourceFrameCount == clips[1].sourceFrameCount)
+        #expect(snapped.clips[2] == clips[2])
+        #expect(snapped.clips[3] == clips[3])
+
+        #expect(
+            NLEMulticlipTimelinePlanner.snappingClipToPreviousGap(
+                clipID: "clip_a",
+                in: clips,
+                timelineFPS: 30
+            ) == nil
+        )
+        #expect(
+            NLEMulticlipTimelinePlanner.snappingClipToPreviousGap(
+                clipID: "clip_c",
+                in: snapped.clips,
+                timelineFPS: 30
+            ) == nil
+        )
+    }
+
     @Test func trailingLengthenRipplesFollowingClipsWhenNoGapExists() throws {
         let clips = [
             mappedClip(id: "clip_a", order: 0, startFrame: 0, endFrame: 90, sourceMediaFrameCount: 180),

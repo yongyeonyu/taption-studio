@@ -15,6 +15,38 @@
 
 ## 2026-07-05
 
+### `nle-selected-clip-gap-snap-and-subtitle-time-ripple`
+
+- 이관: selected NLE clip previous-gap snap is closed from the live queue. The
+  selected clip's left edge can close a previous same-track gap through the
+  selected leading-edge double-tap and leading-edge drag snap paths while
+  preserving the selected clip's source range and leaving later clips unchanged.
+- Implementation notes: `NLEMulticlipTimelinePlanner.snappingClipToPreviousGap`
+  provides the selected-clip-only timeline transform. `ContentViewModel` now
+  deletes subtitles and VAD speech ranges that overlap the removed gap, shifts
+  only rows/ranges fully contained in the selected clip's original range,
+  renumbers subtitles, keeps undo snapshots, seeks to the new selected clip
+  start, rebuilds the NLE multisource player with `vad_reused=true`, and does
+  not rerun Recognition, VAD, or Whisper.
+- Export/save proof: focused coverage now verifies the editor timeline,
+  `burnedSubtitleVideoExportSource`, actual burned-subtitle rendered output
+  file, and project save/reopen state all use the same post-gap-close timeline
+  and subtitle timing.
+- Proof: `git diff --check` passed; focused
+  `xcodebuild test -project taption.xcodeproj -scheme Taption -destination
+  'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+  -derivedDataPath build/FocusedTestDerivedData-nle-gap-snap
+  -parallel-testing-enabled NO
+  -only-testing:TaptionTests/NLEMulticlipTimelinePlannerTests/snappingSelectedClipToPreviousGapMovesOnlySelectedClipAndPreservesSourceRange
+  -only-testing:TaptionTests/ContentViewModelTests/selectedNLEClipGapSnapRipplesSubtitlesSpeechRangesAndUndoSnapshot
+  -only-testing:TaptionTests/ContentViewModelTests/selectedNLEClipGapSnapSaveReopenAndBurnedExportMatchClosedTimeline
+  -only-testing:TaptionTests/NLEClipStripTimelineLayoutTests/waveformPanelHostsUnifiedClipStripOverlay
+  -quiet` passed.
+- Connected iPad install/launch: `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E
+  Scripts/install_connected_device.sh` succeeded with logs
+  `ios/Reports/Logs/device-build.log`, `ios/Reports/Logs/device-install.log`,
+  and `ios/Reports/Logs/device-launch.log`.
+
 ### `video-player-top-right-clip-delete-and-subtitle-cleanup`
 
 - 이관: video-player top-right clip delete and subtitle cleanup is closed from

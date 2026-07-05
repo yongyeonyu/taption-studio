@@ -171,6 +171,7 @@ extension EditorCanvasView {
             onSelectNLEClip: onSelectNLEClip,
             onMoveSelectedNLEClip: onMoveSelectedNLEClip,
             onAdjustSelectedNLEClip: requestSelectedNLEClipAdjustment,
+            onCloseSelectedNLEClipPreviousGap: onCloseSelectedNLEClipPreviousGap,
             onRequestNLEClipMergeProposal: requestSelectedNLEClipMergeProposal,
             onTrackpadPlayheadMovementModeChanged: { isPlayheadMovementVisualActive = $0 },
             onUserNavigationStarted: handleTimelineUserNavigationStarted,

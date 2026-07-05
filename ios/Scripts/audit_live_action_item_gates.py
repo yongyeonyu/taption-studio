@@ -34,7 +34,6 @@ DEFAULT_WHISPER_VAD_BENCHMARK = Path("docs/speech_stt/whisper_vad_benchmark_2026
 LIVE_ORDER = [
     "touch-latency-procreate-class-input-pipeline",
     "ipad-keyboard-spurious-popup-stuck-dismissal",
-    "nle-selected-clip-gap-snap-and-subtitle-time-ripple",
     "manual-vad-menu-and-explicit-speech-region-detection",
     "recognition-model-lifecycle-hardening",
     "app-store-closeout",
@@ -710,21 +709,6 @@ def keyboard_spurious_popup_item() -> dict[str, Any]:
         ],
     )
 
-def nle_gap_snap_item() -> dict[str, Any]:
-    return static_blocked_item(
-        "nle-selected-clip-gap-snap-and-subtitle-time-ripple",
-        blocked_reasons=[
-            "selected_clip_gap_snap_not_implemented",
-            "subtitle_time_ripple_without_stt_vad_rerun_proof_missing",
-        ],
-        next_unblock_actions=[
-            "Implement selected left-edge double tap/drag gap-close snap through the NLE model path.",
-            "Shift only affected subtitle/VAD timing mechanically without rerunning STT, VAD, or Whisper.",
-            "Add undo/save/reopen/export parity proof for the gap-close timeline.",
-        ],
-    )
-
-
 def manual_vad_item() -> dict[str, Any]:
     return static_blocked_item(
         "manual-vad-menu-and-explicit-speech-region-detection",
@@ -1033,7 +1017,6 @@ def audit(args: argparse.Namespace) -> dict[str, Any]:
             comprehensive_touch_analysis=comprehensive_touch_analysis,
         ),
         keyboard_spurious_popup_item(),
-        nle_gap_snap_item(),
         manual_vad_item(),
         recognition_item(repo_root),
         app_store_item(repo_root),

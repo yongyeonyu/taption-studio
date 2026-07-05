@@ -47,8 +47,8 @@
 
 ## Live Action Item Order
 
-- remaining live action item count: `10`
-- current active order: `1 / 10`
+- remaining live action item count: `9`
+- current active order: `1 / 9`
 - current active item: `touch-latency-procreate-class-input-pipeline`
 - Detailed completed proof context for the live queue moved to
   `docs/planning_queue/complete_action_item.md`; current executable evidence
@@ -58,38 +58,35 @@
      internal replay remains separate.
   2. iPad keyboard stuck dismissal: latest real-device logs must be captured and
      the unexpected keyboard popup that does not disappear must be fixed.
-  3. NLE gap snap: selected left-edge double tap/drag should close the previous
-     clip gap and update subtitle timing without rerunning STT/VAD/Whisper.
-  4. Manual VAD menu: automatic VAD must stop, and speech-region detection
+  3. Manual VAD menu: automatic VAD must stop, and speech-region detection
      should run only after the owner opens the VAD popup and confirms.
-  5. Recognition model lifecycle: Medium manifest-accepted install/relaunch
+  4. Recognition model lifecycle: Medium manifest-accepted install/relaunch
      proof and VAD accuracy acceptance are still open; Medium must be fixed
      before release, using an alternate acceptable Medium model if the current
      model route remains unavailable.
-  6. App Store closeout: account-side App Store Text, metadata, privacy,
+  5. App Store closeout: account-side App Store Text, metadata, privacy,
      screenshots, review notes, and paid pricing are still unverified.
-  7. NLE compatibility: local Taption package/FCPXML compatibility gates pass;
+  6. NLE compatibility: local Taption package/FCPXML compatibility gates pass;
      LumaFusion/VLLO project formats stay blocked, and connected-device
      multiclip touch proof remains open.
-  8. iPhone support: low-end phone connected-device performance proof is still
+  7. iPhone support: low-end phone connected-device performance proof is still
      required before changing release target family.
-  9. High-tier STT1/STT2/VAD: STT2 regional-specialized models and the
+  8. High-tier STT1/STT2/VAD: STT2 regional-specialized models and the
      higher-tier ensemble are required follow-ups; accepted connected-device
      proof remains required before public/default exposure.
-  10. RNNoise: RNNoise implementation is required for the ensemble path; model
+  9. RNNoise: RNNoise implementation is required for the ensemble path; model
      license/App Review approval plus connected/low-end performance proof remain
      required before user-visible UI.
 - order:
   1. `touch-latency-procreate-class-input-pipeline`
   2. `ipad-keyboard-spurious-popup-stuck-dismissal`
-  3. `nle-selected-clip-gap-snap-and-subtitle-time-ripple`
-  4. `manual-vad-menu-and-explicit-speech-region-detection`
-  5. `recognition-model-lifecycle-hardening`
-  6. `app-store-closeout`
-  7. `nle-project-compatibility-and-multiclip-editing`
-  8. `ipad-portrait-refinement-and-iphone-support`
-  9. `high-tier-stt1-stt2-vad-ensemble`
-  10. `rnnoise-audio-noise-reduction`
+  3. `manual-vad-menu-and-explicit-speech-region-detection`
+  4. `recognition-model-lifecycle-hardening`
+  5. `app-store-closeout`
+  6. `nle-project-compatibility-and-multiclip-editing`
+  7. `ipad-portrait-refinement-and-iphone-support`
+  8. `high-tier-stt1-stt2-vad-ensemble`
+  9. `rnnoise-audio-noise-reduction`
 
 ## P0. Complete NLE / Playback Speed
 
@@ -157,39 +154,6 @@
   - `ios/Taption/UX/Release/KeyboardNavigationOverlayPolicy.swift`
   - `ios/Taption/UI/Release/SubtitleMultilineTextInputView.swift`
   - `ios/Taption/UI/Release/VideoTimelinePanels.swift`
-
-### `nle-selected-clip-gap-snap-and-subtitle-time-ripple`
-
-- Owner request: after shortening a clip creates a gap, double-tapping or
-  dragging the following selected clip's left edge should snap that clip to the
-  previous clip, then mechanically update subtitle timing without rerunning
-  STT/VAD/Whisper.
-- Remaining actions:
-  1. Add a selected-clip-only previous-gap close operation that moves the selected
-     clip's leading edge to the previous same-track clip's end while preserving
-     the selected clip's source range and leaving following clips unchanged.
-  2. Trigger the snap from both selected left-edge double tap and leftward drag
-     when a previous same-track gap exists; keep existing trim/lengthen controls
-     available outside this snap path.
-  3. Recalculate subtitles for the closed gap only: delete any real subtitle that
-     overlaps the removed gap, shift only subtitles fully contained in the
-     selected clip's original range left by the closed gap amount, and leave
-     subtitles after the selected clip unchanged.
-  4. If VAD speech ranges already exist, delete ranges overlapping the removed
-     gap and shift/edit affected ranges with the same selected-gap-close timing
-     policy.
-  5. Renumber subtitles, preserve undo/autosave/progressive snapshot safety, seek
-     to the new selected clip start, rebuild NLE multisource playback, and log
-     the snap result.
-  6. Do not rerun Recognition, VAD, Whisper, or export/render transforms as part
-     of this first implementation.
-  7. Verify exported output uses the same post-gap-close timeline/subtitle state
-     as the editor and project save/reopen state.
-- Owner files:
-  - `ios/Taption/Core/Common/Project/NLEMulticlipTimelinePlanner.swift`
-  - `ios/Taption/UI/Release/ContentViewModel+NLEMulticlip.swift`
-  - `ios/Taption/UI/Release/VideoTimelinePanels.swift`
-  - `ios/Taption/UX/Release/SubtitleTimelineRows.swift`
 
 ## P0. Recognition / Whisper / STT
 

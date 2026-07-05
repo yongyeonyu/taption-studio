@@ -544,6 +544,9 @@ struct ContentView: View {
                     frameDelta: frameDelta
                 )
             },
+            onCloseSelectedNLEClipPreviousGap: { source in
+                model.closeSelectedNLEClipPreviousGap(source: source)
+            },
             onMoveSelectedNLEClip: { direction in
                 model.moveSelectedNLEClip(direction)
             },

@@ -96,8 +96,8 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
         self.assertEqual(payload["schema"], "taption.live_action_item_gates.v1")
         self.assertEqual(payload["status"], "blocked_external_gates")
         self.assertTrue(payload["all_local_gates_accounted"])
-        self.assertEqual(payload["item_count"], 10)
-        self.assertEqual(len(payload["action_items_order"]), 10)
+        self.assertEqual(payload["item_count"], 9)
+        self.assertEqual(len(payload["action_items_order"]), 9)
         self.assertEqual(payload["missing_audit_items"], [])
         self.assertEqual(payload["audit_items_not_in_action_items"], [])
         items = {item["id"]: item for item in payload["items"]}
@@ -133,13 +133,17 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
         )
         self.assertNotIn("timeline-zoom-window-duration-setting", items)
         self.assertNotIn("video-player-top-right-clip-delete-and-subtitle-cleanup", items)
-        for item_id in [
-            "nle-selected-clip-gap-snap-and-subtitle-time-ripple",
-            "manual-vad-menu-and-explicit-speech-region-detection",
-        ]:
-            self.assertEqual(items[item_id]["status"], "blocked")
-            self.assertTrue(items[item_id]["safely_blocked"])
-            self.assertTrue(items[item_id]["next_unblock_actions"])
+        self.assertNotIn("nle-selected-clip-gap-snap-and-subtitle-time-ripple", items)
+        self.assertEqual(
+            items["manual-vad-menu-and-explicit-speech-region-detection"]["status"],
+            "blocked",
+        )
+        self.assertTrue(
+            items["manual-vad-menu-and-explicit-speech-region-detection"]["safely_blocked"]
+        )
+        self.assertTrue(
+            items["manual-vad-menu-and-explicit-speech-region-detection"]["next_unblock_actions"]
+        )
         self.assertNotIn("playhead-subtitle-preview-fluorescent-yellow-text", items)
         self.assertTrue(items["recognition-model-lifecycle-hardening"]["next_unblock_actions"])
         self.assertNotIn(

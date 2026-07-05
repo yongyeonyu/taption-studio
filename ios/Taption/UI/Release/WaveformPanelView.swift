@@ -35,6 +35,7 @@ struct WaveformPanelView: View {
         NLEMulticlipTimelinePlanner.ClipAdjustmentDirection,
         Int
     ) -> Bool = { _, _, _ in false }
+    var onCloseSelectedNLEClipPreviousGap: (String) -> Bool = { _ in false }
     var onRequestNLEClipMergeProposal: (
         NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
         Int?
@@ -302,6 +303,10 @@ struct WaveformPanelView: View {
                     onAdjustClip: { edge, direction, frameDelta in
                         onClipSliceEditTargetActivated()
                         return onAdjustSelectedNLEClip(edge, direction, frameDelta)
+                    },
+                    onClosePreviousGap: { source in
+                        onClipSliceEditTargetActivated()
+                        return onCloseSelectedNLEClipPreviousGap(source)
                     },
                     onRequestClipMergeProposal: { edge, frameDelta in
                         onClipSliceEditTargetActivated()

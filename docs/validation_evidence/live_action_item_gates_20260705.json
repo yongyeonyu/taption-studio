@@ -3,7 +3,6 @@
   "action_items_order": [
     "touch-latency-procreate-class-input-pipeline",
     "ipad-keyboard-spurious-popup-stuck-dismissal",
-    "nle-selected-clip-gap-snap-and-subtitle-time-ripple",
     "manual-vad-menu-and-explicit-speech-region-detection",
     "recognition-model-lifecycle-hardening",
     "app-store-closeout",
@@ -16,7 +15,6 @@
   "audit_item_order": [
     "touch-latency-procreate-class-input-pipeline",
     "ipad-keyboard-spurious-popup-stuck-dismissal",
-    "nle-selected-clip-gap-snap-and-subtitle-time-ripple",
     "manual-vad-menu-and-explicit-speech-region-detection",
     "recognition-model-lifecycle-hardening",
     "app-store-closeout",
@@ -26,7 +24,7 @@
     "rnnoise-audio-noise-reduction"
   ],
   "audit_items_not_in_action_items": [],
-  "item_count": 10,
+  "item_count": 9,
   "item_order_matches_action_items": true,
   "items": [
     {
@@ -200,23 +198,6 @@
       "proof_boundary": [
         "Focused keyboard cleanup tests and install proof do not replace the missing owner-session stuck-keyboard log."
       ],
-      "safely_blocked": true,
-      "status": "blocked"
-    },
-    {
-      "accepted": false,
-      "blocked_reasons": [
-        "selected_clip_gap_snap_not_implemented",
-        "subtitle_time_ripple_without_stt_vad_rerun_proof_missing"
-      ],
-      "facts": {},
-      "id": "nle-selected-clip-gap-snap-and-subtitle-time-ripple",
-      "next_unblock_actions": [
-        "Implement selected left-edge double tap/drag gap-close snap through the NLE model path.",
-        "Shift only affected subtitle/VAD timing mechanically without rerunning STT, VAD, or Whisper.",
-        "Add undo/save/reopen/export parity proof for the gap-close timeline."
-      ],
-      "proof_boundary": [],
       "safely_blocked": true,
       "status": "blocked"
     },
@@ -1476,7 +1457,7 @@
     "This audit prevents local/source gates from being confused with account, device, owner, or license proof."
   ],
   "ready_for_device_proof_count": 0,
-  "safely_blocked_count": 10,
+  "safely_blocked_count": 9,
   "schema": "taption.live_action_item_gates.v1",
   "status": "blocked_external_gates",
   "unaccounted_blockers": [],

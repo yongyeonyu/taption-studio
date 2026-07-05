@@ -1149,6 +1149,7 @@ struct NLEClipStripView: View {
         NLEMulticlipTimelinePlanner.ClipAdjustmentDirection,
         Int
     ) -> Bool
+    let onClosePreviousGap: (String) -> Bool
     let onRequestClipMergeProposal: (
         NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
         Int?
@@ -1243,6 +1244,7 @@ struct NLEClipStripView: View {
         )
             .contentShape(Rectangle())
             .highPriorityGesture(clipTrimMergeProposalGesture(edge: edge, totalFrames: totalFrames))
+            .simultaneousGesture(clipPreviousGapDoubleTapGesture(edge: edge))
             .gesture(clipTrimDragGesture(edge: edge, totalFrames: totalFrames))
             .accessibilityLabel(edge == .leading ? "Trim clip leading edge" : "Trim clip trailing edge")
             .accessibilityIdentifier(edge == .leading ? "handle.nle_clip.leading.trim" : "handle.nle_clip.trailing.trim")
@@ -1295,6 +1297,20 @@ struct NLEClipStripView: View {
                 }
                 activeTrimDragEdge = nil
                 activeTrimDragAppliedSignedFrames = 0
+            }
+    }
+
+    private func clipPreviousGapDoubleTapGesture(
+        edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge
+    ) -> some Gesture {
+        TapGesture(count: 2)
+            .onEnded {
+                guard edge == .leading,
+                      let selectedAvailability,
+                      selectedAvailability.previousGapFrames > 0 else {
+                    return
+                }
+                _ = onClosePreviousGap("nle_clip_leading_double_tap")
             }
     }
 
@@ -1367,6 +1383,13 @@ struct NLEClipStripView: View {
         guard incrementalFrames != 0 else { return }
         let direction: NLEMulticlipTimelinePlanner.ClipAdjustmentDirection =
             incrementalFrames > 0 ? .lengthen : .shorten
+        if edge == .leading,
+           direction == .lengthen,
+           (selectedAvailability?.previousGapFrames ?? 0) > 0,
+           onClosePreviousGap("nle_clip_leading_drag_snap") {
+            activeTrimDragAppliedSignedFrames += incrementalFrames
+            return
+        }
         if onAdjustClip(edge, direction, abs(incrementalFrames)) {
             activeTrimDragAppliedSignedFrames += incrementalFrames
         }
