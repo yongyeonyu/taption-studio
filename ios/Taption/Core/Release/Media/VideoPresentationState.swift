@@ -576,6 +576,28 @@ struct VideoPresentationState: Equatable {
         videoInfoDetailSections.flatMap(\.rows)
     }
 
+    func multiclipVideoInfoDetailSections(for clips: [AISSProjectMappedClip]) -> [VideoInfoDetailSection] {
+        let orderedVideoClips = clips
+            .filter { $0.kind == .video && $0.timelineEndFrame > $0.timelineStartFrame }
+            .sorted { lhs, rhs in
+                if lhs.timelineTrackOrder == rhs.timelineTrackOrder {
+                    if lhs.timelineStartFrame == rhs.timelineStartFrame {
+                        return lhs.order < rhs.order
+                    }
+                    return lhs.timelineStartFrame < rhs.timelineStartFrame
+                }
+                return lhs.timelineTrackOrder < rhs.timelineTrackOrder
+            }
+        guard orderedVideoClips.count > 1 else { return videoInfoDetailSections }
+        return orderedVideoClips.enumerated().map { index, clip in
+            VideoInfoDetailSection(
+                id: "clip_\(clip.id)",
+                title: String(format: AppUIStrings.videoInfoMulticlipSectionTitleFormat, index + 1),
+                rows: multiclipVideoInfoRows(for: clip)
+            )
+        }
+    }
+
     private var timelinePosition: TimelinePlayerPosition {
         TimelinePlayerSync.position(
             currentFrame: currentFrame,
@@ -583,6 +605,110 @@ struct VideoPresentationState: Equatable {
             totalFrames: totalFrames,
             fps: fps
         )
+    }
+
+    private func multiclipVideoInfoRows(for clip: AISSProjectMappedClip) -> [VideoInfoDetailRow] {
+        [
+            VideoInfoDetailRow(
+                id: "clip_\(clip.id)_file",
+                title: AppUIStrings.videoInfoFileTitle,
+                value: nonEmpty(clip.displayName) ?? clip.sourceURL?.lastPathComponent ?? AppUIStrings.videoInfoUnknownValue
+            ),
+            VideoInfoDetailRow(
+                id: "clip_\(clip.id)_timeline_range",
+                title: AppUIStrings.videoInfoTimelineRangeTitle,
+                value: frameRangeText(
+                    startFrame: clip.timelineStartFrame,
+                    endFrame: clip.timelineEndFrame,
+                    fps: normalizedFPS
+                )
+            ),
+            VideoInfoDetailRow(
+                id: "clip_\(clip.id)_clip_duration",
+                title: AppUIStrings.videoInfoClipDurationTitle,
+                value: durationText(
+                    seconds: max(
+                        0,
+                        clip.timelineEnd - clip.timelineStart
+                    ),
+                    frameCount: max(0, clip.timelineEndFrame - clip.timelineStartFrame),
+                    fps: normalizedFPS
+                )
+            ),
+            VideoInfoDetailRow(
+                id: "clip_\(clip.id)_source_range",
+                title: AppUIStrings.videoInfoSourceRangeTitle,
+                value: frameRangeText(
+                    startFrame: clip.sourceStartFrame,
+                    endFrame: clip.sourceEndFrame,
+                    fps: clip.fps
+                )
+            ),
+            VideoInfoDetailRow(
+                id: "clip_\(clip.id)_source_duration",
+                title: AppUIStrings.videoInfoSourceDurationTitle,
+                value: durationText(
+                    seconds: clip.sourceDuration,
+                    frameCount: clip.sourceFrameCount,
+                    fps: clip.fps
+                )
+            ),
+            VideoInfoDetailRow(
+                id: "clip_\(clip.id)_resolution",
+                title: AppUIStrings.videoInfoResolutionTitle,
+                value: resolutionText(clip.sourceSize)
+            ),
+            VideoInfoDetailRow(
+                id: "clip_\(clip.id)_fps",
+                title: AppUIStrings.videoInfoFPSTitle,
+                value: fpsText(clip.fps)
+            ),
+            VideoInfoDetailRow(
+                id: "clip_\(clip.id)_track",
+                title: AppUIStrings.videoInfoTrackTitle,
+                value: "\(clip.timelineTrackType) #\(clip.timelineTrackOrder + 1)"
+            )
+        ]
+    }
+
+    private func frameRangeText(startFrame: Int, endFrame: Int, fps: Double) -> String {
+        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
+        let start = max(0, startFrame)
+        let end = max(start, endFrame)
+        let startClock = FrameClockSync.clockText(frame: start, fps: normalizedFPS)
+        let endClock = FrameClockSync.clockText(frame: end, fps: normalizedFPS)
+        return "\(startClock) | F \(start) - \(endClock) | F \(end)"
+    }
+
+    private func durationText(seconds: TimeInterval, frameCount: Int, fps: Double) -> String {
+        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
+        let resolvedSeconds = seconds.isFinite && seconds > 0
+            ? seconds
+            : FrameClockSync.time(for: max(0, frameCount), fps: normalizedFPS)
+        guard resolvedSeconds > 0 || frameCount > 0 else {
+            return AppUIStrings.videoInfoUnavailableValue
+        }
+        let frame = FrameClockSync.frame(for: resolvedSeconds, fps: normalizedFPS, mode: .nearest)
+        let clock = FrameClockSync.clockText(frame: frame, fps: normalizedFPS)
+        return String(format: "%@ (%.1fs)", clock, resolvedSeconds)
+    }
+
+    private func resolutionText(_ size: CGSize?) -> String {
+        guard let size else { return AppUIStrings.videoInfoUnavailableValue }
+        let width = max(Int(size.width.rounded()), 0)
+        let height = max(Int(size.height.rounded()), 0)
+        guard width > 0, height > 0 else { return AppUIStrings.videoInfoUnavailableValue }
+        return "\(width)x\(height)"
+    }
+
+    private func fpsText(_ fps: Double) -> String {
+        let fpsText = fps.cleanFPS
+        return fpsText.isEmpty ? AppUIStrings.videoInfoUnavailableValue : "\(fpsText) fps"
+    }
+
+    private func nonEmpty(_ value: String) -> String? {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
     }
 
     private var resolutionDetailText: String {

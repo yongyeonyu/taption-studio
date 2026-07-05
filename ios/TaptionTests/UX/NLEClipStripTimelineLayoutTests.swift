@@ -98,8 +98,12 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(canvasSource.contains("guard clipOverlay.isSelected else { continue }"))
         #expect(canvasSource.contains("Color.white.opacity(0.24)"))
         #expect(!clipOverlaySource.contains("Color.gray.opacity"))
+        let canvasBackground = try #require(drawSource.range(of: "context.fill(Path(rect), with: .color(canvasBgColor))"))
         let clipOverlay = try #require(drawSource.range(of: "drawClipOverlays("))
+        let silenceLaneBackground = try #require(drawSource.range(of: "context.fill(Path(silenceRect), with: .color(silenceBgColor))"))
         let silenceSegments = try #require(drawSource.range(of: "drawSegments(\n            snapshot.silenceSegments"))
+        #expect(canvasBackground.lowerBound < clipOverlay.lowerBound)
+        #expect(clipOverlay.lowerBound < silenceLaneBackground.lowerBound)
         #expect(clipOverlay.lowerBound < silenceSegments.lowerBound)
         #expect(panelSource.contains("nleTimelineClips: context.nleTimelineClips"))
         #expect(panelSource.contains("selectedNLEClipID: context.selectedNLEClipID"))
@@ -189,6 +193,15 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(subtitleEditorSource.contains("playbackSubtitleID: subtitleEditorPlaybackTargetID"))
         #expect(subtitleEditorSource.contains("? .playback"))
         #expect(subtitleEditorSource.contains("scrollFollowSource: subtitleEditorEffectiveScrollFollowSource"))
+    }
+
+    @Test func videoInfoPopupReceivesMulticlipTimelineClips() throws {
+        let popupSource = try sourceText("Taption/UI/Release/VideoTimelinePopupViews.swift")
+        let editorPopupSource = try sourceText("Taption/UI/Release/EditorCanvasView+Popups.swift")
+
+        #expect(popupSource.contains("let nleTimelineClips: [AISSProjectMappedClip]"))
+        #expect(popupSource.contains("videoState.multiclipVideoInfoDetailSections(for: nleTimelineClips)"))
+        #expect(editorPopupSource.contains("nleTimelineClips: nleTimelineClips"))
     }
 
     @Test func unifiedClipOverlayUsesWhiteLabelsGrayBoxesAndSelectedWaveformTint() throws {

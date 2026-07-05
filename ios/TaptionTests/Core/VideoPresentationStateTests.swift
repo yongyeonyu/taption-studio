@@ -224,4 +224,72 @@ struct VideoPresentationStateTests {
         #expect(state.videoInfoDetailRows.first(where: { $0.id == "container" })?.value == AppUIStrings.videoInfoUnavailableValue)
         #expect(state.videoInfoDetailRows.first(where: { $0.id == "codec" })?.value == AppUIStrings.videoInfoUnknownValue)
     }
+
+    @Test func multiclipVideoInfoSectionsListEachClipInTimelineOrder() {
+        let state = VideoPresentationState(
+            currentTime: 0,
+            duration: 5,
+            currentFrame: 0,
+            totalFrames: 150,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080),
+            sourceName: "2 clips"
+        )
+        let clips = [
+            mappedClip(
+                id: "second",
+                order: 1,
+                displayName: "Second.mov",
+                timelineStartFrame: 90,
+                timelineEndFrame: 150,
+                sourceFrameCount: 60,
+                sourceSize: CGSize(width: 1280, height: 720)
+            ),
+            mappedClip(
+                id: "first",
+                order: 0,
+                displayName: "First.mov",
+                timelineStartFrame: 0,
+                timelineEndFrame: 90,
+                sourceFrameCount: 90,
+                sourceSize: CGSize(width: 1920, height: 1080)
+            )
+        ]
+
+        let sections = state.multiclipVideoInfoDetailSections(for: clips)
+
+        #expect(sections.map(\.title) == ["Clip 1", "Clip 2"])
+        #expect(sections[0].rows.first(where: { $0.id == "clip_first_file" })?.value == "First.mov")
+        #expect(sections[1].rows.first(where: { $0.id == "clip_second_file" })?.value == "Second.mov")
+        #expect(sections[0].rows.first(where: { $0.id == "clip_first_timeline_range" })?.value == "00:00 | F 0 - 00:03 | F 90")
+        #expect(sections[1].rows.first(where: { $0.id == "clip_second_timeline_range" })?.value == "00:03 | F 90 - 00:05 | F 150")
+        #expect(sections[0].rows.first(where: { $0.id == "clip_first_resolution" })?.value == "1920x1080")
+        #expect(sections[1].rows.first(where: { $0.id == "clip_second_resolution" })?.value == "1280x720")
+    }
+}
+
+private func mappedClip(
+    id: String,
+    order: Int,
+    displayName: String,
+    timelineStartFrame: Int,
+    timelineEndFrame: Int,
+    sourceFrameCount: Int,
+    sourceSize: CGSize?
+) -> AISSProjectMappedClip {
+    AISSProjectMappedClip(
+        id: id,
+        order: order,
+        kind: .video,
+        sourceURL: URL(fileURLWithPath: "/tmp/\(displayName)"),
+        displayName: displayName,
+        timelineStartFrame: timelineStartFrame,
+        timelineEndFrame: timelineEndFrame,
+        timelineStart: FrameClockSync.time(for: timelineStartFrame, fps: 30),
+        timelineEnd: FrameClockSync.time(for: timelineEndFrame, fps: 30),
+        sourceFrameCount: sourceFrameCount,
+        sourceDuration: FrameClockSync.time(for: sourceFrameCount, fps: 30),
+        fps: 30,
+        sourceSize: sourceSize
+    )
 }

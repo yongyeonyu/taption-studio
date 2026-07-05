@@ -907,6 +907,7 @@ extension EditorCanvasView {
             if isVideoInfoPopupPresented {
                 VideoInfoDetailPopupView(
                     videoState: videoState,
+                    nleTimelineClips: nleTimelineClips,
                     onDismiss: {
                         isVideoInfoPopupPresented = false
                     },

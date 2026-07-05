@@ -3,6 +3,7 @@ import Combine
 
 struct VideoInfoDetailPopupView: View {
     let videoState: VideoPresentationState
+    let nleTimelineClips: [AISSProjectMappedClip]
     let onDismiss: () -> Void
     let onToggleAdminMode: () -> Void
 
@@ -19,13 +20,13 @@ struct VideoInfoDetailPopupView: View {
                     .contentShape(Rectangle())
 
                 VStack(alignment: .leading, spacing: 10) {
-                Text(uiText(AppUIStrings.videoInfoTitle))
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                    Text(uiText(AppUIStrings.videoInfoTitle))
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
 
                     ScrollView {
                         VStack(alignment: .leading, spacing: 10) {
-                            ForEach(videoState.videoInfoDetailSections) { section in
+                            ForEach(videoInfoSections) { section in
                                 VStack(alignment: .leading, spacing: 0) {
                                     Text(uiText(section.title))
                                         .font(.system(size: 11, weight: .semibold))
@@ -88,6 +89,9 @@ struct VideoInfoDetailPopupView: View {
         .ignoresSafeArea()
     }
 
+    private var videoInfoSections: [VideoInfoDetailSection] {
+        videoState.multiclipVideoInfoDetailSections(for: nleTimelineClips)
+    }
 
     private func videoInfoCell(_ row: VideoInfoDetailRow) -> some View {
         HStack(alignment: .top, spacing: 6) {

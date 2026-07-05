@@ -179,10 +179,6 @@ struct SubtitleGlobalCanvasView: View {
         let outerStrokeColor = isWhiteMode ? Color.black.opacity(0.18) : Color.white.opacity(0.18)
 
         context.fill(Path(rect), with: .color(canvasBgColor))
-        context.fill(Path(CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: markerHeight)), with: .color(markerBgColor))
-        context.fill(Path(silenceRect), with: .color(silenceBgColor))
-        context.fill(Path(subtitleRect), with: .color(subtitleBgColor))
-
         drawClipOverlays(
             snapshot.clipOverlays,
             in: CGRect(
@@ -193,6 +189,9 @@ struct SubtitleGlobalCanvasView: View {
             ),
             context: context
         )
+        context.fill(Path(CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: markerHeight)), with: .color(markerBgColor))
+        context.fill(Path(silenceRect), with: .color(silenceBgColor))
+        context.fill(Path(subtitleRect), with: .color(subtitleBgColor))
         drawDivider(y: laneTop - 1, in: rect, strokeColor: strokeColor, context: context)
         drawDivider(y: subtitleRect.minY - 1, in: rect, strokeColor: strokeColor, context: context)
         drawSegments(
