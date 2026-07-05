@@ -7,10 +7,17 @@ import UIKit
 struct LightweightVideoPlayerViewTests {
     @Test func playerLayerUsesHardwareCompositedPreviewTuning() {
         let view = LightweightPlayerLayerView()
+        view.frame = CGRect(x: 0, y: 0, width: 320, height: 180)
+        view.layoutIfNeeded()
 
         #expect(view.isOpaque)
-        #expect(ObjectIdentifier(type(of: view.layer)) == ObjectIdentifier(AVPlayerLayer.self))
-        #expect(view.layer === view.playerLayer)
+        #expect(view.clipsToBounds)
+        #expect(view.layer.masksToBounds)
+        #expect(view.transform == .identity)
+        #expect(view.layer !== view.playerLayer)
+        #expect(view.playerLayer.superlayer === view.layer)
+        #expect(view.playerLayer.bounds == view.bounds)
+        #expect(view.playerLayer.position == CGPoint(x: view.bounds.midX, y: view.bounds.midY))
         #expect(view.playerLayer.videoGravity == .resizeAspect)
         #expect(view.playerLayer.isOpaque)
         #expect(view.playerLayer.needsDisplayOnBoundsChange == false)
@@ -29,14 +36,17 @@ struct LightweightVideoPlayerViewTests {
         view.apply(.default)
         #expect(view.playerLayer.videoGravity == .resizeAspect)
         #expect(view.transform == .identity)
+        #expect(view.playerLayer.affineTransform() == .identity)
 
         view.apply(VideoCanvasDisplaySettings(fitMethod: .fill))
         #expect(view.playerLayer.videoGravity == .resizeAspectFill)
         #expect(view.transform == .identity)
+        #expect(view.playerLayer.affineTransform() == .identity)
 
         view.apply(VideoCanvasDisplaySettings(fitMethod: .stretch))
         #expect(view.playerLayer.videoGravity == .resize)
         #expect(view.transform == .identity)
+        #expect(view.playerLayer.affineTransform() == .identity)
 
         view.apply(
             VideoCanvasDisplaySettings(
@@ -49,8 +59,39 @@ struct LightweightVideoPlayerViewTests {
             )
         )
         #expect(view.playerLayer.videoGravity == .resizeAspect)
-        #expect(view.transform != .identity)
+        #expect(view.transform == .identity)
+        #expect(view.playerLayer.affineTransform() != .identity)
         #expect(view.playerLayer.drawsAsynchronously)
         #expect(view.playerLayer.shouldRasterize == false)
+    }
+
+    @Test func customCanvasAdjustmentMovesPlayerLayerWithoutMovingContainerView() {
+        let view = LightweightPlayerLayerView()
+        view.frame = CGRect(x: 24, y: 40, width: 320, height: 180)
+        view.layoutIfNeeded()
+        let originalFrame = view.frame
+        let originalBounds = view.bounds
+        let originalCenter = view.center
+
+        view.apply(
+            VideoCanvasDisplaySettings(
+                fitMethod: .custom,
+                linkedScale: 1.2,
+                scaleX: 1.1,
+                scaleY: 0.9,
+                positionX: 12,
+                positionY: -8
+            )
+        )
+
+        #expect(view.frame == originalFrame)
+        #expect(view.bounds == originalBounds)
+        #expect(view.center == originalCenter)
+        #expect(view.transform == .identity)
+        #expect(
+            view.playerLayer.affineTransform()
+                == CGAffineTransform(translationX: 12, y: -8)
+                    .scaledBy(x: 1.32, y: 1.08)
+        )
     }
 }

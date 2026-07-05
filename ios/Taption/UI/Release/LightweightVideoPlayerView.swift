@@ -27,13 +27,7 @@ struct LightweightVideoPlayerView: UIViewRepresentable {
 }
 
 final class LightweightPlayerLayerView: UIView {
-    override class var layerClass: AnyClass {
-        AVPlayerLayer.self
-    }
-
-    var playerLayer: AVPlayerLayer {
-        layer as! AVPlayerLayer
-    }
+    let playerLayer = AVPlayerLayer()
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -50,6 +44,9 @@ final class LightweightPlayerLayerView: UIView {
         isUserInteractionEnabled = false  // Let SwiftUI overlays (volume slider, play toggle) handle all touches
         backgroundColor = .black
         contentMode = .scaleAspectFit
+        clipsToBounds = true
+        layer.backgroundColor = UIColor.black.cgColor
+        layer.masksToBounds = true
         playerLayer.backgroundColor = UIColor.black.cgColor
         playerLayer.videoGravity = .resizeAspect
         playerLayer.isOpaque = true
@@ -61,22 +58,37 @@ final class LightweightPlayerLayerView: UIView {
         playerLayer.rasterizationScale = UIScreen.main.scale
         playerLayer.minificationFilter = .linear
         playerLayer.magnificationFilter = .linear
+        playerLayer.anchorPoint = CGPoint(x: 0.5, y: 0.5)
+        layer.addSublayer(playerLayer)
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        playerLayer.bounds = bounds
+        playerLayer.position = CGPoint(x: bounds.midX, y: bounds.midY)
+        CATransaction.commit()
     }
 
     func apply(_ displaySettings: VideoCanvasDisplaySettings) {
+        transform = .identity
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
         playerLayer.videoGravity = Self.videoGravity(for: displaySettings.fitMethod)
         switch displaySettings.fitMethod {
         case .fit, .fill, .actual, .stretch:
-            transform = .identity
+            playerLayer.setAffineTransform(.identity)
         case .custom:
             let scaleX = displaySettings.effectiveScaleX
             let scaleY = displaySettings.effectiveScaleY
             let position = displaySettings.effectivePosition
-            transform = CGAffineTransform(
+            playerLayer.setAffineTransform(CGAffineTransform(
                 translationX: position.x,
                 y: position.y
             )
-            .scaledBy(x: scaleX, y: scaleY)
+            .scaledBy(x: scaleX, y: scaleY))
         }
     }
 
