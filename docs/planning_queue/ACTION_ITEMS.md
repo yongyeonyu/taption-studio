@@ -93,6 +93,17 @@
 ### `touch-latency-procreate-class-input-pipeline`
 
 - Symptom: touch response feels slow during editing.
+- Current evidence:
+  1. `20260705T062754Z-touch-two-finger-replay-postpush` connected-iPad
+     XCUITest internal replay passed with analyzer `failures: []`; replay counts
+     were mode `2`, visual `2`, request `1`, drag summary `1`, model commit
+     `1`, and replay source `6`.
+  2. `20260705-153310-touch-physical-two-finger-postpush-check` physical gate
+     copied fresh app-container logs and intentionally failed the physical
+     requirement: mode/visual/request/drag-summary/model-commit physical counts
+     all remained `0`, while replay counts stayed present. Keep this item open
+     until a real manual production observation or XCTest body emits non-replay
+     UITouch evidence.
 - Remaining actions:
   1. Keep any future physical same-direction two-finger drag as a separate
      proof row if XCTest or manual production observation can emit real UITouch
