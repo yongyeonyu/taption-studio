@@ -98,6 +98,20 @@ struct VideoPlayerPanelView: View {
                     contentRect: adjustedVideoContentRect,
                     containerRect: canvasGuideRect
                 )
+                let videoPlayerRenderRect = isCanvasAdjustModeActive
+                    ? adjustedVideoContentRect
+                    : canvasGuideRect
+                let videoPlayerRenderSettings = isCanvasAdjustModeActive
+                    ? VideoCanvasDisplaySettings(
+                        resolutionPreset: videoCanvasDisplaySettings.resolutionPreset,
+                        aspectRatioPreset: videoCanvasDisplaySettings.aspectRatioPreset,
+                        fitMethod: .stretch,
+                        customWidth: videoCanvasDisplaySettings.customWidth,
+                        customHeight: videoCanvasDisplaySettings.customHeight,
+                        customAspectWidth: videoCanvasDisplaySettings.customAspectWidth,
+                        customAspectHeight: videoCanvasDisplaySettings.customAspectHeight
+                    )
+                    : videoCanvasDisplaySettings
                 let canAdjustVideoCanvas = videoContentOverflowsSafeArea || !videoCanvasDisplaySettings.isCustomAdjustIdentity
 
                 ZStack {
@@ -121,10 +135,10 @@ struct VideoPlayerPanelView: View {
                         if let player {
                             LightweightVideoPlayerView(
                                 player: player,
-                                displaySettings: videoCanvasDisplaySettings
+                                displaySettings: videoPlayerRenderSettings
                             )
-                            .frame(width: canvasGuideRect.width, height: canvasGuideRect.height)
-                            .position(x: canvasGuideRect.midX, y: canvasGuideRect.midY)
+                            .frame(width: videoPlayerRenderRect.width, height: videoPlayerRenderRect.height)
+                            .position(x: videoPlayerRenderRect.midX, y: videoPlayerRenderRect.midY)
                             .clipped()
                         } else if isVideoLoaded {
                             Text(AppUIStrings.videoReadyMessage)
@@ -161,6 +175,8 @@ struct VideoPlayerPanelView: View {
                         if isCanvasAdjustModeActive {
                             VideoCanvasAdjustmentGestureLayer(
                                 settings: videoCanvasDisplaySettings,
+                                sourceSize: videoState.resolution,
+                                guideRect: canvasGuideRect,
                                 onUpdate: onUpdateVideoCanvasDisplaySettings
                             )
                         }
@@ -750,8 +766,11 @@ private struct VideoCanvasGuideOverlay: View {
 
 private struct VideoCanvasAdjustmentGestureLayer: View {
     let settings: VideoCanvasDisplaySettings
+    let sourceSize: CGSize
+    let guideRect: CGRect
     let onUpdate: (VideoCanvasDisplaySettings) -> Void
     @State private var dragStartPosition: CGPoint?
+    @State private var dragAxis: VideoCanvasAdjustmentDragAxis?
     @State private var pinchStartScale: Double?
 
     var body: some View {
@@ -790,18 +809,29 @@ private struct VideoCanvasAdjustmentGestureLayer: View {
                     dragStartPosition = settings.effectivePosition
                 }
                 let basePosition = dragStartPosition ?? settings.effectivePosition
+                let lockedAxis = axis(for: value.translation)
                 updateCustom {
-                    $0.positionX = VideoCanvasDisplaySettings.clampedPosition(Double(basePosition.x + value.translation.width))
-                    $0.positionY = VideoCanvasDisplaySettings.clampedPosition(Double(basePosition.y + value.translation.height))
+                    applyDragTranslation(
+                        value.translation,
+                        from: basePosition,
+                        axis: lockedAxis,
+                        to: &$0
+                    )
                 }
             }
             .onEnded { value in
                 let basePosition = dragStartPosition ?? settings.effectivePosition
+                let lockedAxis = axis(for: value.translation)
                 updateCustom {
-                    $0.positionX = VideoCanvasDisplaySettings.clampedPosition(Double(basePosition.x + value.translation.width))
-                    $0.positionY = VideoCanvasDisplaySettings.clampedPosition(Double(basePosition.y + value.translation.height))
+                    applyDragTranslation(
+                        value.translation,
+                        from: basePosition,
+                        axis: lockedAxis,
+                        to: &$0
+                    )
                 }
                 dragStartPosition = nil
+                dragAxis = nil
             }
     }
 
@@ -813,4 +843,61 @@ private struct VideoCanvasAdjustmentGestureLayer: View {
         mutate(&next)
         onUpdate(next)
     }
+
+    private func axis(for translation: CGSize) -> VideoCanvasAdjustmentDragAxis {
+        if let dragAxis { return dragAxis }
+        let currentRect = VideoCanvasDisplayLayout.adjustedSourceRect(
+            sourceSize: sourceSize,
+            guideRect: guideRect,
+            settings: settings
+        )
+        let axes = VideoCanvasDisplayLayout.movableAxes(
+            contentRect: currentRect,
+            containerRect: guideRect
+        )
+        let resolved: VideoCanvasAdjustmentDragAxis
+        switch (axes.horizontal, axes.vertical) {
+        case (true, false):
+            resolved = .horizontal
+        case (false, true):
+            resolved = .vertical
+        case (true, true):
+            resolved = abs(translation.width) >= abs(translation.height) ? .horizontal : .vertical
+        case (false, false):
+            resolved = .none
+        }
+        dragAxis = resolved
+        return resolved
+    }
+
+    private func applyDragTranslation(
+        _ translation: CGSize,
+        from basePosition: CGPoint,
+        axis: VideoCanvasAdjustmentDragAxis,
+        to settings: inout VideoCanvasDisplaySettings
+    ) {
+        var candidate = basePosition
+        switch axis {
+        case .horizontal:
+            candidate.x += translation.width
+        case .vertical:
+            candidate.y += translation.height
+        case .none:
+            break
+        }
+        let clamped = VideoCanvasDisplayLayout.clampedSourcePosition(
+            candidate,
+            sourceSize: sourceSize,
+            guideRect: guideRect,
+            settings: settings
+        )
+        settings.positionX = VideoCanvasDisplaySettings.clampedPosition(Double(clamped.x))
+        settings.positionY = VideoCanvasDisplaySettings.clampedPosition(Double(clamped.y))
+    }
+}
+
+private enum VideoCanvasAdjustmentDragAxis {
+    case horizontal
+    case vertical
+    case none
 }

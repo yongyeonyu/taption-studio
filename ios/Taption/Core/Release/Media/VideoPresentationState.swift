@@ -397,6 +397,49 @@ enum VideoCanvasDisplayLayout {
             || contentRect.maxY > containerRect.maxY + tolerance
     }
 
+    nonisolated static func movableAxes(
+        contentRect: CGRect,
+        containerRect: CGRect,
+        tolerance: CGFloat = 0.5
+    ) -> (horizontal: Bool, vertical: Bool) {
+        guard contentRect.width.isFinite,
+              contentRect.height.isFinite,
+              containerRect.width.isFinite,
+              containerRect.height.isFinite,
+              contentRect.width > 0,
+              contentRect.height > 0,
+              containerRect.width > 0,
+              containerRect.height > 0 else {
+            return (false, false)
+        }
+        return (
+            horizontal: contentRect.width > containerRect.width + tolerance,
+            vertical: contentRect.height > containerRect.height + tolerance
+        )
+    }
+
+    nonisolated static func clampedSourcePosition(
+        _ position: CGPoint,
+        sourceSize: CGSize,
+        guideRect: CGRect,
+        settings: VideoCanvasDisplaySettings
+    ) -> CGPoint {
+        var centeredSettings = settings
+        centeredSettings.positionX = 0
+        centeredSettings.positionY = 0
+        let centeredRect = adjustedSourceRect(
+            sourceSize: sourceSize,
+            guideRect: guideRect,
+            settings: centeredSettings
+        )
+        let maxX = max(0, (centeredRect.width - guideRect.width) / 2)
+        let maxY = max(0, (centeredRect.height - guideRect.height) / 2)
+        return CGPoint(
+            x: min(max(position.x, -maxX), maxX),
+            y: min(max(position.y, -maxY), maxY)
+        )
+    }
+
     private nonisolated static func aspectFillRect(contentSize: CGSize, in bounds: CGRect) -> CGRect {
         guard bounds.width.isFinite,
               bounds.height.isFinite,

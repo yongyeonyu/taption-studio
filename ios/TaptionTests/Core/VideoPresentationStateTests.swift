@@ -160,6 +160,80 @@ struct VideoPresentationStateTests {
         #expect(VideoCanvasDisplayLayout.contentOverflowsContainer(contentRect: adjustedSource, containerRect: adjustedGuide))
     }
 
+    @Test func videoCanvasFillAdjustmentForVerticalFrameAllowsOnlyHorizontalMovement() {
+        let sourceSize = CGSize(width: 1920, height: 1080)
+        let bounds = CGRect(x: 0, y: 0, width: 300, height: 300)
+        let settings = VideoCanvasDisplaySettings(
+            aspectRatioPreset: .ratio9x16,
+            fitMethod: .fill
+        )
+        let guide = VideoCanvasDisplayLayout.guideRect(
+            sourceSize: sourceSize,
+            containerRect: bounds,
+            settings: settings
+        )
+        let source = VideoCanvasDisplayLayout.adjustedSourceRect(
+            sourceSize: sourceSize,
+            guideRect: guide,
+            settings: settings
+        )
+        let axes = VideoCanvasDisplayLayout.movableAxes(
+            contentRect: source,
+            containerRect: guide
+        )
+        let clamped = VideoCanvasDisplayLayout.clampedSourcePosition(
+            CGPoint(x: 10_000, y: 400),
+            sourceSize: sourceSize,
+            guideRect: guide,
+            settings: settings
+        )
+
+        #expect(guide == CGRect(x: 65.625, y: 0, width: 168.75, height: 300))
+        #expect(source.width > guide.width)
+        #expect(source.height == guide.height)
+        #expect(axes.horizontal)
+        #expect(!axes.vertical)
+        #expect(clamped.x == (source.width - guide.width) / 2)
+        #expect(clamped.y == 0)
+    }
+
+    @Test func videoCanvasFillAdjustmentForWideFrameAllowsOnlyVerticalMovement() {
+        let sourceSize = CGSize(width: 1080, height: 1920)
+        let bounds = CGRect(x: 0, y: 0, width: 300, height: 300)
+        let settings = VideoCanvasDisplaySettings(
+            aspectRatioPreset: .ratio16x9,
+            fitMethod: .fill
+        )
+        let guide = VideoCanvasDisplayLayout.guideRect(
+            sourceSize: sourceSize,
+            containerRect: bounds,
+            settings: settings
+        )
+        let source = VideoCanvasDisplayLayout.adjustedSourceRect(
+            sourceSize: sourceSize,
+            guideRect: guide,
+            settings: settings
+        )
+        let axes = VideoCanvasDisplayLayout.movableAxes(
+            contentRect: source,
+            containerRect: guide
+        )
+        let clamped = VideoCanvasDisplayLayout.clampedSourcePosition(
+            CGPoint(x: 400, y: -10_000),
+            sourceSize: sourceSize,
+            guideRect: guide,
+            settings: settings
+        )
+
+        #expect(guide == CGRect(x: 0, y: 65.625, width: 300, height: 168.75))
+        #expect(source.width == guide.width)
+        #expect(source.height > guide.height)
+        #expect(!axes.horizontal)
+        #expect(axes.vertical)
+        #expect(clamped.x == 0)
+        #expect(clamped.y == -(source.height - guide.height) / 2)
+    }
+
     @Test func formatsPlayerLabelsLikeDesktopBar() {
         let state = VideoPresentationState(
             currentTime: 666,
