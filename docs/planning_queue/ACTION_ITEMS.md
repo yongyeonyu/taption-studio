@@ -220,11 +220,11 @@
      `keyboard_retention_active_record_count=0`.
   5. `2026-07-05 KST` latest connected-iPad app-container log collection after
      reinstall/launch produced
-     `ios/Reports/Automation/20260705-210752-4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E-latest.jsonl`
+     `ios/Reports/Automation/20260705-212830-4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E-latest.jsonl`
      and paired input log. `extract_keyboard_focus_incident.py` wrote
-     `ios/Reports/Automation/20260705-210752-keyboard-focus-incident.json` with
+     `ios/Reports/Automation/20260705-212830-keyboard-focus-incident.json` with
      `stuck_candidate=false`, `keyboard_visible_record_count=0`,
-     `keyboard_height_max=0.0`, and
+     `keyboard_height_max=0.0`, `text_focus_event_count=0`, and
      `keyboard_retention_active_record_count=0`; this is current-session
      non-repro evidence, not closure for the owner-reported stuck-keyboard
      workflow.
