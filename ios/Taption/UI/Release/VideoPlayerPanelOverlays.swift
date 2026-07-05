@@ -358,18 +358,6 @@ struct VideoCanvasControlsMenuView: View {
             )
         }
         .menuStyle(.button)
-        .simultaneousGesture(
-            TapGesture().onEnded {
-                AutomationLogger.shared.log(
-                    "video_canvas_menu_tapped",
-                    fields: [
-                        "compact": .bool(compact),
-                        "settings": .string(settings.summaryText),
-                        "status": .string("tap_delivered")
-                    ]
-                )
-            }
-        )
         .accessibilityLabel(settings.summaryText)
         .accessibilityIdentifier("button.video.canvas_settings")
     }
@@ -377,6 +365,14 @@ struct VideoCanvasControlsMenuView: View {
     private func update(_ mutate: (inout VideoCanvasDisplaySettings) -> Void) {
         var next = settings
         mutate(&next)
+        AutomationLogger.shared.log(
+            "video_canvas_settings_updated",
+            fields: [
+                "compact": .bool(compact),
+                "settings": .string(next.summaryText),
+                "status": .string("selected")
+            ]
+        )
         onUpdate(next)
     }
 

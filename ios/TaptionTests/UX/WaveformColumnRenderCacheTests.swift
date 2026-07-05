@@ -49,12 +49,47 @@ final class WaveformColumnRenderCacheTests: XCTestCase {
         XCTAssertEqual(renderCache.rebuildCount, 2)
     }
 
-    private func makeWaveformCache() -> WaveformLowResolutionCache {
-        WaveformLowResolutionCache.build(
+    @MainActor
+    func testCacheRebuildsWhenPeakContentChangesWithSameDescriptorShape() {
+        let renderCache = WaveformColumnRenderCache()
+        let progressCache = makeWaveformCache(
+            peaks: Array(repeating: 0, count: 1_200),
+            sourceID: "same-shape-progress.mov"
+        )
+        let loadedCache = makeWaveformCache(
             peaks: (0..<1_200).map { Float(($0 % 60) + 1) / 60 },
+            sourceID: "same-shape-progress.mov"
+        )
+
+        let first = renderCache.columns(
+            cache: progressCache,
+            width: 320,
+            visibleStart: 1,
+            visibleEnd: 8,
+            maxHeight: 14
+        )
+        let second = renderCache.columns(
+            cache: loadedCache,
+            width: 320,
+            visibleStart: 1,
+            visibleEnd: 8,
+            maxHeight: 14
+        )
+
+        XCTAssertTrue(first.allSatisfy { $0.peak == 0 })
+        XCTAssertTrue(second.contains { $0.peak > 0 })
+        XCTAssertEqual(renderCache.rebuildCount, 2)
+    }
+
+    private func makeWaveformCache(
+        peaks: [Float] = (0..<1_200).map { Float(($0 % 60) + 1) / 60 },
+        sourceID: String = "column-cache.mov"
+    ) -> WaveformLowResolutionCache {
+        WaveformLowResolutionCache.build(
+            peaks: peaks,
             duration: 40,
             fps: 30,
-            sourceID: "column-cache.mov",
+            sourceID: sourceID,
             maxLevels: 6
         )
     }

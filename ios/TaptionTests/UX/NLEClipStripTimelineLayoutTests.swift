@@ -90,11 +90,20 @@ struct NLEClipStripTimelineLayoutTests {
         let panelSource = try sourceText("Taption/UI/Release/VideoPlayerPanelView.swift")
         let overlaySource = try sourceText("Taption/UI/Release/VideoPlayerPanelOverlays.swift")
         let playbackOverlayRange = try #require(panelSource.range(of: "VideoWidgetKeyboardPreservingTouchOverlay("))
+        let globalKeyboardGestureRange = try #require(
+            panelSource.range(
+                of: ".simultaneousGesture(keyboardPreservingTouchGesture)",
+                range: playbackOverlayRange.upperBound..<panelSource.endIndex
+            )
+        )
         let canvasMenuRange = try #require(panelSource.range(of: "VideoCanvasControlsMenuView("))
 
         #expect(playbackOverlayRange.lowerBound < canvasMenuRange.lowerBound)
-        #expect(overlaySource.contains("\"video_canvas_menu_tapped\""))
-        #expect(overlaySource.contains("\"tap_delivered\""))
+        #expect(playbackOverlayRange.lowerBound < globalKeyboardGestureRange.lowerBound)
+        #expect(globalKeyboardGestureRange.lowerBound < canvasMenuRange.lowerBound)
+        #expect(!String(panelSource[canvasMenuRange.lowerBound...]).contains(".simultaneousGesture(keyboardPreservingTouchGesture)"))
+        #expect(overlaySource.contains("\"video_canvas_settings_updated\""))
+        #expect(!overlaySource.contains("\"video_canvas_menu_tapped\""))
     }
 
     @Test func viewportScrubOverlayAllowsExclusionRectsForNLETrimHandles() throws {

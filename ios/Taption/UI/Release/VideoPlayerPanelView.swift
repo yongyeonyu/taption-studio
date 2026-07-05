@@ -273,6 +273,8 @@ struct VideoPlayerPanelView: View {
                         .position(x: centerPlaybackHitRect.midX, y: centerPlaybackHitRect.midY)
                     }
                 }
+                .simultaneousGesture(phoneSourceStatusRevealGesture(isPhone: isPhone))
+                .simultaneousGesture(keyboardPreservingTouchGesture)
                 .overlay(alignment: .topLeading) {
                     if isVideoLoaded {
                         VideoCanvasControlsMenuView(
@@ -321,8 +323,6 @@ struct VideoPlayerPanelView: View {
                     .padding(.trailing, compact ? 8 : 10)
                     .zIndex(70)
                 }
-                .simultaneousGesture(phoneSourceStatusRevealGesture(isPhone: isPhone))
-                .simultaneousGesture(keyboardPreservingTouchGesture)
                 .onDisappear {
                     endKeyboardPreservingTouchIfNeeded()
                     cancelPhoneSourceStatusVisibility()

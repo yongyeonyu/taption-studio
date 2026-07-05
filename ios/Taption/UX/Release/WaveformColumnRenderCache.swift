@@ -8,6 +8,7 @@ nonisolated struct WaveformColumnRenderSignature: Equatable, Sendable {
     let sourcePeakCount: Int
     let sourcePointsPerSecondMilli: Int64
     let levelSignature: [LevelSignature]
+    let selectedLevelContentFingerprint: UInt64
     let width: Int
     let visibleStartMicros: Int64
     let visibleEndMicros: Int64
@@ -39,6 +40,39 @@ nonisolated struct WaveformColumnRenderSignature: Equatable, Sendable {
         visibleEndMicros = Int64((visibleEnd * 1_000_000).rounded())
         self.maxHeight = max(1, maxHeight)
         columnMode = TimelineRenderPerformanceTuning.waveformColumnMode.rawValue
+        let visibleDuration = max(0.001, visibleEnd - visibleStart)
+        let selectedLevel = cache.level(forVisibleDuration: visibleDuration, pixelWidth: width)
+        selectedLevelContentFingerprint = Self.contentFingerprint(for: selectedLevel)
+    }
+
+    private nonisolated static func contentFingerprint(for level: WaveformCacheLevel?) -> UInt64 {
+        guard let peaks = level?.peaks, !peaks.isEmpty else {
+            return 0
+        }
+
+        var hash: UInt64 = 0xcbf29ce484222325
+        func mix(_ value: UInt64) {
+            hash ^= value
+            hash &*= 0x100000001b3
+        }
+
+        mix(UInt64(peaks.count))
+        let sampleCount = min(128, peaks.count)
+        if sampleCount == 1 {
+            mix(UInt64(peaks[0].bitPattern))
+            return hash
+        }
+
+        let denominator = max(1, sampleCount - 1)
+        let lastIndex = peaks.count - 1
+        for sampleIndex in 0..<sampleCount {
+            let peakIndex = (sampleIndex * lastIndex) / denominator
+            let peak = peaks[peakIndex]
+            let bitPattern = peak.isFinite ? peak.bitPattern : Float(0).bitPattern
+            mix(UInt64(peakIndex))
+            mix(UInt64(bitPattern))
+        }
+        return hash
     }
 }
 
