@@ -695,6 +695,59 @@ struct TimelineRenderSurfaceStaticCacheTests {
         )
     }
 
+    @Test func c137DenseHitTestOverlayMapsContentLocationToTargetAndTapFrame() {
+        #expect(
+            SegmentTimelineDenseHitTestOverlayPolicy.isActive(
+                isReducerActive: true,
+                hitTestOnlyTargetCount: 2
+            )
+        )
+        #expect(
+            !SegmentTimelineDenseHitTestOverlayPolicy.isActive(
+                isReducerActive: false,
+                hitTestOnlyTargetCount: 2
+            )
+        )
+
+        let gapIndex = SegmentTimelineDenseHitTestOverlayPolicy.targetIndex(
+            atContentX: 42,
+            targetCount: 2,
+            isGapAt: { $0 == 0 },
+            startXAt: { $0 == 0 ? 20 : 120 },
+            widthAt: { $0 == 0 ? 40 : 80 },
+            visualXAt: { $0 == 0 ? 20 : 128 },
+            visualWidthAt: { $0 == 0 ? 40 : 64 }
+        )
+        let subtitleIndex = SegmentTimelineDenseHitTestOverlayPolicy.targetIndex(
+            atContentX: 130,
+            targetCount: 2,
+            isGapAt: { $0 == 0 },
+            startXAt: { $0 == 0 ? 20 : 120 },
+            widthAt: { $0 == 0 ? 40 : 80 },
+            visualXAt: { $0 == 0 ? 20 : 128 },
+            visualWidthAt: { $0 == 0 ? 40 : 64 }
+        )
+        let localX = SegmentTimelineDenseHitTestOverlayPolicy.localX(
+            forContentX: 130,
+            isGap: false,
+            startX: 120,
+            width: 80,
+            visualX: 128,
+            visualWidth: 64
+        )
+        let tapFrame = SegmentTimelineDenseHitTestOverlayPolicy.tapFrame(
+            localX: localX,
+            width: 64,
+            startFrame: 300,
+            endFrame: 420
+        )
+
+        #expect(gapIndex == 0)
+        #expect(subtitleIndex == 1)
+        #expect(localX == 2)
+        #expect(tapFrame == 304)
+    }
+
     @Test func c114DensePrimitiveReducerStaysOffWhenVisibleTextOrEditingNeedsBodies() {
         #expect(
             !SegmentTimelineDensePrimitiveReducerPolicy.isActive(
@@ -767,7 +820,8 @@ struct TimelineRenderSurfaceStaticCacheTests {
                 visibleBlockCount: 96,
                 baselineInteractiveSegmentPrimitiveCount: 96,
                 baselineChromeOverlayPrimitiveCount: 96,
-                interactionCriticalSegmentCount: 1
+                interactionCriticalSegmentCount: 1,
+                trackHitTestOverlayPrimitiveCount: 1
             )
         )
 
@@ -787,10 +841,16 @@ struct TimelineRenderSurfaceStaticCacheTests {
         #expect(fields["c114_static_primitive_reduction_count"] == .int(190))
         #expect(fields["c114_static_primitive_reduction_ratio"] == .double(0.66))
         #expect(fields["c114_reduced_static_primitive_pressure_score"] == .double(1.02))
-        #expect(fields["c114_hit_test_only_primitive_count"] == .int(95))
-        #expect(fields["c114_input_hit_test_primitive_count"] == .int(96))
+        #expect(fields["c114_hit_test_only_primitive_count"] == .int(1))
+        #expect(fields["c114_input_hit_test_primitive_count"] == .int(2))
+        #expect(fields["c114_input_hit_test_coverage_count"] == .int(96))
         #expect(fields["c114_input_hit_test_preservation_violation_count"] == .int(0))
         #expect(fields["c114_interaction_critical_segment_count"] == .int(1))
+        #expect(fields["is_c137_track_hit_test_overlay_active"] == .bool(true))
+        #expect(fields["c137_track_hit_test_overlay_primitive_count"] == .int(1))
+        #expect(fields["c137_track_hit_test_overlay_target_count"] == .int(95))
+        #expect(fields["c137_input_hit_test_primitive_reduction_count"] == .int(94))
+        #expect(fields["c137_track_hit_test_overlay_owner_candidate"] == .string("track_level_hit_test_overlay"))
         #expect(fields["c114_dense_subtitle_track_primitive_reducer_violation_count"] == .int(0))
         #expect(fields["c114_dense_track_primitive_reducer_violation_count"] == .int(0))
         #expect(fields["c114_dense_subtitle_track_primitive_reducer_owner_candidate"] == .string("dense_subtitle_track_primitives_reduced"))

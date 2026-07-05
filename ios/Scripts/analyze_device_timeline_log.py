@@ -392,6 +392,10 @@ C114_DENSE_SUBTITLE_TRACK_PRIMITIVE_REDUCER_EVIDENCE_FIELD_ALIASES = {
         "c114_input_hit_test_primitive_count",
         "c114_preserved_input_hit_test_primitive_count",
     ),
+    "c114_input_hit_test_coverage_count": (
+        "c114_input_hit_test_coverage_count",
+        "c114_preserved_input_hit_test_coverage_count",
+    ),
     "c114_input_hit_test_preservation_violation_count": (
         "c114_input_hit_test_preservation_violation_count",
         "c114_input_hit_test_violation_count",
@@ -422,6 +426,11 @@ C114_DENSE_SUBTITLE_TRACK_PRIMITIVE_REDUCER_OWNER_CANDIDATES = {
     "mixed",
     "none",
     "not_active",
+}
+C137_TRACK_HIT_TEST_OVERLAY_OWNER_CANDIDATES = {
+    "track_level_hit_test_overlay",
+    "per_segment_hit_test_overlay",
+    "none",
 }
 C107_HOT_EVENT_NAMES = (
     "playhead_time_widget_placement_sample",
@@ -2358,10 +2367,19 @@ def main() -> int:
     c114_hit_test_only_primitive_count_samples: list[tuple[dt.datetime, float]] = []
     c114_input_hit_test_primitive_count_values: list[float] = []
     c114_input_hit_test_primitive_count_samples: list[tuple[dt.datetime, float]] = []
+    c114_input_hit_test_coverage_count_values: list[float] = []
+    c114_input_hit_test_coverage_count_samples: list[tuple[dt.datetime, float]] = []
     c114_input_hit_test_preservation_violation_count_values: list[float] = []
     c114_input_hit_test_preservation_violation_count_samples: list[tuple[dt.datetime, float]] = []
     c114_primitive_reducer_violation_count_values: list[float] = []
     c114_primitive_reducer_violation_count_samples: list[tuple[dt.datetime, float]] = []
+    c137_track_hit_test_overlay_active_count = 0
+    c137_track_hit_test_overlay_record_count = 0
+    c137_track_hit_test_overlay_primitive_count_values: list[float] = []
+    c137_track_hit_test_overlay_target_count_values: list[float] = []
+    c137_input_hit_test_primitive_reduction_count_values: list[float] = []
+    c137_track_hit_test_overlay_owner_candidate_counts: Counter[str] = Counter()
+    c137_track_hit_test_overlay_unknown_owner_candidate_counts: Counter[str] = Counter()
     debug_av_only_cpu_probe_tick_count = 0
     timeline_playback_tick_coalescing_budget_records = 0
     timeline_playback_tick_skip_count = 0
@@ -4539,6 +4557,82 @@ def main() -> int:
                         (record_timestamp, c114_input_hit_test_count)
                     )
                 c114_record_has_evidence = True
+            c114_input_hit_test_coverage_count = numeric(
+                record,
+                *C114_DENSE_SUBTITLE_TRACK_PRIMITIVE_REDUCER_EVIDENCE_FIELD_ALIASES[
+                    "c114_input_hit_test_coverage_count"
+                ],
+            )
+            if c114_input_hit_test_coverage_count is not None:
+                c114_required_field_counts["c114_input_hit_test_coverage_count"] += 1
+                c114_input_hit_test_coverage_count_values.append(
+                    c114_input_hit_test_coverage_count
+                )
+                if record_timestamp is not None:
+                    c114_input_hit_test_coverage_count_samples.append(
+                        (record_timestamp, c114_input_hit_test_coverage_count)
+                    )
+                c114_record_has_evidence = True
+            c137_overlay_active = bool_value(
+                record,
+                "is_c137_track_hit_test_overlay_active",
+            )
+            c137_overlay_primitive_count = numeric(
+                record,
+                "c137_track_hit_test_overlay_primitive_count",
+            )
+            c137_overlay_target_count = numeric(
+                record,
+                "c137_track_hit_test_overlay_target_count",
+            )
+            c137_input_hit_test_reduction_count = numeric(
+                record,
+                "c137_input_hit_test_primitive_reduction_count",
+            )
+            c137_owner_candidate = next(
+                (
+                    value.strip()
+                    for value in (
+                        record.get("c137_track_hit_test_overlay_owner_candidate"),
+                    )
+                    if isinstance(value, str) and value.strip()
+                ),
+                None,
+            )
+            if (
+                c137_overlay_active is not None
+                or c137_overlay_primitive_count is not None
+                or c137_overlay_target_count is not None
+                or c137_input_hit_test_reduction_count is not None
+                or c137_owner_candidate is not None
+            ):
+                c137_track_hit_test_overlay_record_count += 1
+                c114_record_has_evidence = True
+            if c137_overlay_active:
+                c137_track_hit_test_overlay_active_count += 1
+            if c137_overlay_primitive_count is not None:
+                c137_track_hit_test_overlay_primitive_count_values.append(
+                    c137_overlay_primitive_count
+                )
+            if c137_overlay_target_count is not None:
+                c137_track_hit_test_overlay_target_count_values.append(
+                    c137_overlay_target_count
+                )
+            if c137_input_hit_test_reduction_count is not None:
+                c137_input_hit_test_primitive_reduction_count_values.append(
+                    c137_input_hit_test_reduction_count
+                )
+            if c137_owner_candidate is not None:
+                c137_track_hit_test_overlay_owner_candidate_counts[
+                    c137_owner_candidate
+                ] += 1
+                if (
+                    c137_owner_candidate
+                    not in C137_TRACK_HIT_TEST_OVERLAY_OWNER_CANDIDATES
+                ):
+                    c137_track_hit_test_overlay_unknown_owner_candidate_counts[
+                        c137_owner_candidate
+                    ] += 1
             c114_input_hit_test_violation_count = numeric(
                 record,
                 *C114_DENSE_SUBTITLE_TRACK_PRIMITIVE_REDUCER_EVIDENCE_FIELD_ALIASES[
@@ -10652,6 +10746,15 @@ def main() -> int:
             if c114_input_hit_test_primitive_count_values
             else None
         ),
+        "c114_input_hit_test_coverage_count_p95": percentile(
+            c114_input_hit_test_coverage_count_values,
+            95,
+        ),
+        "c114_input_hit_test_coverage_count_max": (
+            max(c114_input_hit_test_coverage_count_values)
+            if c114_input_hit_test_coverage_count_values
+            else None
+        ),
         "c114_input_hit_test_preservation_violation_count_sum": int(
             sum(c114_input_hit_test_preservation_violation_count_values)
         ),
@@ -10670,6 +10773,37 @@ def main() -> int:
         ),
         "c114_boundary_primitive_reducer_violation_nearby_max": (
             c114_boundary_primitive_reducer_violation_nearby_max
+        ),
+        "c137_track_hit_test_overlay_record_count": (
+            c137_track_hit_test_overlay_record_count
+        ),
+        "c137_track_hit_test_overlay_active_record_count": (
+            c137_track_hit_test_overlay_active_count
+        ),
+        "c137_track_hit_test_overlay_owner_candidate_counts": dict(
+            c137_track_hit_test_overlay_owner_candidate_counts
+        ),
+        "c137_track_hit_test_overlay_unknown_owner_candidate_counts": dict(
+            c137_track_hit_test_overlay_unknown_owner_candidate_counts
+        ),
+        "c137_track_hit_test_overlay_primitive_count_p95": percentile(
+            c137_track_hit_test_overlay_primitive_count_values,
+            95,
+        ),
+        "c137_track_hit_test_overlay_primitive_count_max": (
+            max(c137_track_hit_test_overlay_primitive_count_values)
+            if c137_track_hit_test_overlay_primitive_count_values
+            else None
+        ),
+        "c137_track_hit_test_overlay_target_count_max": (
+            max(c137_track_hit_test_overlay_target_count_values)
+            if c137_track_hit_test_overlay_target_count_values
+            else None
+        ),
+        "c137_input_hit_test_primitive_reduction_count_max": (
+            max(c137_input_hit_test_primitive_reduction_count_values)
+            if c137_input_hit_test_primitive_reduction_count_values
+            else None
         ),
         "debug_av_only_cpu_probe_tick_count": debug_av_only_cpu_probe_tick_count,
         "timeline_playback_tick_coalescing_budget_record_count": timeline_playback_tick_coalescing_budget_records,

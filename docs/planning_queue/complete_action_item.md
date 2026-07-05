@@ -13,6 +13,60 @@
   `docs/archive_legacy/history_ledgers_20260628/complete_action_item_complete.md`로
   분리 이관했다.
 
+## 2026-07-06
+
+### `waveform-progress-and-nle-response-speed-slices`
+
+- 이관: 긴 영상에서 waveform이 한 번에 로딩되지 않고 partial 상태가 오래
+  반복되던 원인을 iPad app-container 로그로 분리했다. 같은 `01.00.56 (113)`
+  빌드의 문제 세션 `203F3CCA-99E2-4267-A039-A0CC5A5CC5AD`는
+  `waveform_partial_loaded`를 `1787`회 발행하고 최종 `waveform_loaded`까지
+  `394507ms`가 걸렸다. 근본 원인은 audio extraction 자체만이 아니라
+  progress마다 전체 waveform/cache를 재발행해 메인 스레드와 timeline render를
+  반복 압박하는 publish 폭주였다.
+- 완료: `WaveformProgressPublishPolicy`를 더 공격적으로 조정해 긴 작업의 중간
+  waveform/VAD progress publish를 최대 `8`회, 최소 `2.0s` 간격, 최소 `12%`
+  진행 단위로 제한했다. 최종 `waveform_loaded`는 여전히 전체 waveform/cache를
+  만든다.
+- Fresh iPad proof:
+  `ios/Reports/BetaDeviceTest/waveform-progress-max8-20260705T201118Z/`
+  completed `basic_features` with `failures=[]`; copied app-container log
+  session `FE066B1A-E48A-4313-86B2-A44166BFC867` loaded
+  `taption-heydealer-first180s.mp4` with `2` partial publishes and final
+  `waveform_loaded` at `2639ms`.
+- 완료: multi-source NLE player rebuild scheduling은 현재 player/export runtime
+  및 waveform cache key가 요청 signature와 이미 일치하면 AV composition/player
+  rebuild를 건너뛰고, trackpad slice visual은 같은 offset/active 상태의 중복
+  SwiftUI state/log write를 생략한다.
+- 완료: C132 retained visible-window subtitle layout cache와 analyzer/runtime-log
+  gate를 추가했다. 최신 focused C132 proof는
+  `ios/Reports/BetaDeviceTest/c132-retained-visible-layout-cache-text-visible-20260705T191217Z/`
+  에 있으며 `failures=[]`, active ratio `1.0`, playback lookup/hit/miss max
+  `459/385/74`, frame drops `0`을 기록했다.
+- 완료: C117/playhead cleanup은 playback boundary position publish fanout,
+  playhead placement source, static fill reuse, inactive boundary-handle reset
+  logging, playhead-widget reappear logging을 줄였다. 최신 C136 proof는
+  `ios/Reports/BetaDeviceTest/c136-playhead-clean-reappear-throttle-text-visible-20260705T194034Z/`
+  이며 C117 sent max `0`, playhead source `base_visible_playhead:10`, frame
+  drops `0`, CPU p95 `86.5`를 기록했다.
+- 완료: C137 dense subtitle hit-test overlay는 skipped hit-test-only segment
+  overlays를 track-level filtered overlay 하나로 축약했다. Fresh connected-iPad
+  proof
+  `ios/Reports/BetaDeviceTest/c137-track-hit-test-overlay-text-visible-20260705T195952Z/`
+  는 `c114_hit_test_only_primitive_count_max=1`,
+  `c114_input_hit_test_primitive_count_max=32`,
+  `c114_input_hit_test_coverage_count_max=66`,
+  `c114_input_hit_test_preservation_violation_count_sum=0`,
+  `c137_track_hit_test_overlay_target_count_max=64`,
+  `c137_input_hit_test_primitive_reduction_count_max=63`, frame drops `0`을
+  기록했다.
+- 검증: focused Swift tests for waveform publish policy and C137 render packet
+  diagnostics passed; `python3 -m unittest ios/Scripts/test_analyze_device_timeline_log.py
+  ios/Scripts/test_run_nle_text_visible_playback_probe.py` passed.
+- 남은 경계: C137 full text-visible gate still fails only
+  `cpu_p95=81.4 > 80`; physical same-direction two-finger UITouch proof also
+  remains open. These are live blockers, not completed claims.
+
 ## 2026-07-05
 
 ### `manual-vad-runtime-range-sync-for-nle-edits`

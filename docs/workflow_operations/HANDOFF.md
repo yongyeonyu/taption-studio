@@ -59,6 +59,13 @@ evidence surfaces.
   `ios/Reports/BetaDeviceTest/waveform-progress-postpatch-20260706T0304Z/`,
   and
   `ios/Reports/Automation/20260706-030534-ipad-waveform-postpatch-alive-latest.jsonl`.
+  The current source hardens the shared waveform/VAD progress policy further to
+  max `8` partial publishes, minimum `2.0s` interval, and minimum `12%`
+  progress delta. Fresh iPad app-container proof at
+  `ios/Reports/BetaDeviceTest/waveform-progress-max8-20260705T201118Z/`
+  completed `basic_features` with `failures=[]`; session
+  `FE066B1A-E48A-4313-86B2-A44166BFC867` emitted `2` partial publishes and
+  final `waveform_loaded` at `2639ms`.
 - The latest touch/NLE response optimization skips redundant multi-source NLE
   AV composition/player rebuilds when the current player/export runtime and
   waveform cache key already match the requested clip/FPS signature, and skips
@@ -97,6 +104,20 @@ evidence surfaces.
   placement logs from `73` to `10`; the full gate now fails only
   `cpu_p95=86.5 > 80`. Next CPU owner is dense SwiftUI primitive/hit-test
   pressure, not C117/source fanout.
+- The latest C137 dense hit-test overlay slice collapses skipped subtitle
+  hit-test-only segment overlays into one track-level filtered overlay and
+  separates actual hit-test primitives from preserved input coverage in the
+  analyzer. Fresh iPad proof at
+  `ios/Reports/BetaDeviceTest/c137-track-hit-test-overlay-text-visible-20260705T195952Z/`
+  records `c114_hit_test_only_primitive_count_max=1`,
+  `c114_input_hit_test_primitive_count_max=32`,
+  `c114_input_hit_test_coverage_count_max=66`,
+  `c114_input_hit_test_preservation_violation_count_sum=0`,
+  `c137_track_hit_test_overlay_target_count_max=64`,
+  `c137_input_hit_test_primitive_reduction_count_max=63`, and frame drops `0`.
+  The full strict gate remains open only on `cpu_p95=81.4 > 80`; next CPU owner
+  is retained CALayer/Metal-backed timeline surfaces or remaining dense SwiftUI
+  primitive pressure.
 - Device runtime behavior remains separate from release upload/install proof.
 - Current execution source of truth is `docs/planning_queue/ACTION_ITEMS.md`.
 - Historical release, NLE, STT, Jammini, and long handoff notes were compacted

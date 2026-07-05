@@ -134,6 +134,9 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
   - `AudioWaveformExtractor` and `AudioWaveformSpeechExtractor` now share a
     bounded progress-publish policy, replacing the prior `0.12s` full
     waveform/cache snapshot publish loop.
+  - Latest hardening tightens that policy to max `8` partial publishes, minimum
+    `2.0s` interval, and minimum `12%` progress delta; final `waveform_loaded`
+    still publishes the full waveform/cache.
   - Focused tests passed:
     `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/AudioWaveformExtractorTests -quiet`.
   - Focused loader/view-model tests passed:
@@ -155,6 +158,11 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     `waveform_loaded` at `4223ms`. The immediate prior postpatch session
     `69D534FA-05C7-4B8B-979D-9CAF74D8B854` loaded the same fixture with `3`
     partial publishes and final `waveform_loaded` at `2485ms`.
+  - Latest max-8 iPad app-container proof:
+    `ios/Reports/BetaDeviceTest/waveform-progress-max8-20260705T201118Z/`
+    completed `basic_features` with `failures=[]`; session
+    `FE066B1A-E48A-4313-86B2-A44166BFC867` loaded the same 180s fixture with
+    `2` partial publishes and final `waveform_loaded` at `2639ms`.
 - latest touch/NLE response optimization proof:
   - Multi-source NLE player rebuild scheduling now skips redundant AV
     composition/player rebuilds when the current player/export runtime and
@@ -263,6 +271,30 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     focused tests, and connected-iPad runtime logs. Full NLE performance proof
     remains open because CPU p95 is still above budget; the latest owner signal
     is dense SwiftUI primitive/hit-test pressure rather than C117/source fanout.
+- latest C137 dense subtitle hit-test overlay proof:
+  - `SubtitleFrameTrackView` now collapses skipped hit-test-only segment
+    overlays into one track-level filtered overlay while preserving active,
+    editing, and boundary-critical segment hit targets.
+  - `VideoTimelinePanels` exposes a hit-filtered tap recognizer overlay so the
+    full-track overlay does not steal touches outside allowed target windows.
+  - Analyzer fields now separate actual hit-test primitive count from preserved
+    input coverage through `c114_input_hit_test_coverage_count` and C137 overlay
+    diagnostics.
+  - Focused Swift tests passed:
+    `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'id=B400F9BC-C2E5-4F17-ABA7-3E104CB7D153' -parallel-testing-enabled NO -only-testing:TaptionTests/AudioWaveformExtractorTests/testWaveformProgressPublishPolicyCapsDenseLongRunningSnapshots -only-testing:TaptionTests/AudioWaveformExtractorTests/testWaveformProgressPublishPolicyLeavesNearCompleteSnapshotForFinalLoadedResult -only-testing:TaptionTests/AudioSpeechRegionExtractorTests/testSpeechProgressPublishPolicyCapsDenseStandaloneVADUpdates -only-testing:TaptionTests/TimelineRenderSurfaceStaticCacheTests/c114DensePrimitiveReducerKeepsOnlyInteractionCriticalPlaybackBlocks -only-testing:TaptionTests/TimelineRenderSurfaceStaticCacheTests/c137DenseHitTestOverlayMapsContentLocationToTargetAndTapFrame -only-testing:TaptionTests/TimelineRenderSurfaceStaticCacheTests/c114RenderPacketDiagnosticsExposeReducedPrimitiveCounts -quiet`.
+  - Focused analyzer/runner tests passed:
+    `python3 -m unittest ios/Scripts/test_analyze_device_timeline_log.py ios/Scripts/test_run_nle_text_visible_playback_probe.py`
+    (`159` tests).
+  - Fresh connected-iPad app-container proof lives at
+    `ios/Reports/BetaDeviceTest/c137-track-hit-test-overlay-text-visible-20260705T195952Z/`.
+    It recorded `c114_hit_test_only_primitive_count_max=1`,
+    `c114_input_hit_test_primitive_count_max=32`,
+    `c114_input_hit_test_coverage_count_max=66`,
+    `c114_input_hit_test_preservation_violation_count_sum=0`,
+    `c137_track_hit_test_overlay_target_count_max=64`,
+    `c137_input_hit_test_primitive_reduction_count_max=63`, and frame drops `0`.
+  - The full strict gate remains open only on CPU:
+    `cpu_p95=81.4 > 80`.
 - latest NLE project graph model proof:
   - `NLEProjectGraphSnapshot` now builds deterministic project/media/clip/caption
     track/caption segment/cut nodes plus graph edges from AISS mapped fields or

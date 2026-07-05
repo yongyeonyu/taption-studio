@@ -204,6 +204,10 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
     ) -> list[dict]:
         records = self.c113_boundary_records(start, include_c113=False)
         if include_c114:
+            input_hit_test_primitive_count = max(
+                0,
+                96 - interactive_reduction_count,
+            ) + (1 if interactive_reduction_count > 0 else 0)
             records[4].update(
                 {
                     "is_c114_dense_track_primitive_reducer_active": True,
@@ -213,8 +217,17 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
                     "c114_static_primitive_reduction_count": pressure_reduction_count,
                     "c114_reduced_static_primitive_pressure_score": 0.42,
                     "c114_hit_test_only_primitive_count": interactive_reduction_count,
-                    "c114_input_hit_test_primitive_count": 96,
+                    "c114_input_hit_test_primitive_count": input_hit_test_primitive_count,
+                    "c114_input_hit_test_coverage_count": 96,
                     "c114_input_hit_test_preservation_violation_count": hit_test_violation_count,
+                    "is_c137_track_hit_test_overlay_active": True,
+                    "c137_track_hit_test_overlay_primitive_count": 1,
+                    "c137_track_hit_test_overlay_target_count": interactive_reduction_count,
+                    "c137_input_hit_test_primitive_reduction_count": max(
+                        0,
+                        96 - input_hit_test_primitive_count,
+                    ),
+                    "c137_track_hit_test_overlay_owner_candidate": "track_level_hit_test_overlay",
                     "c114_dense_track_primitive_reducer_owner_candidate": owner_candidate,
                     "c114_dense_track_primitive_reducer_violation_count": violation_count,
                 }
@@ -5863,11 +5876,21 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
             0.42,
         )
         self.assertEqual(payload["c114_hit_test_only_primitive_count_max"], 24.0)
-        self.assertEqual(payload["c114_input_hit_test_primitive_count_max"], 96.0)
+        self.assertEqual(payload["c114_input_hit_test_primitive_count_max"], 73.0)
+        self.assertEqual(payload["c114_input_hit_test_coverage_count_max"], 96.0)
         self.assertEqual(
             payload["c114_input_hit_test_preservation_violation_count_sum"],
             0,
         )
+        self.assertEqual(payload["c137_track_hit_test_overlay_record_count"], 1)
+        self.assertEqual(payload["c137_track_hit_test_overlay_active_record_count"], 1)
+        self.assertEqual(
+            payload["c137_track_hit_test_overlay_owner_candidate_counts"],
+            {"track_level_hit_test_overlay": 1},
+        )
+        self.assertEqual(payload["c137_track_hit_test_overlay_primitive_count_max"], 1.0)
+        self.assertEqual(payload["c137_track_hit_test_overlay_target_count_max"], 24.0)
+        self.assertEqual(payload["c137_input_hit_test_primitive_reduction_count_max"], 23.0)
         self.assertEqual(payload["c114_primitive_reducer_violation_count_sum"], 0)
 
     def test_c114_gate_rejects_missing_dense_subtitle_track_primitive_reducer_evidence(self) -> None:

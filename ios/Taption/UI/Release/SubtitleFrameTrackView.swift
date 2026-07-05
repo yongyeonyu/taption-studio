@@ -1196,32 +1196,63 @@ struct SubtitleFrameTrackView: View {
                 staticTextBlockCount: retainedStaticTextLayerDiagnostics.swiftUIStaticTextBodyCount,
                 editingTextBlockCount: textLayoutDiagnostics.editingTextBlockCount
             )
-            let c114InteractiveBlockLayouts = visibleBlockLayouts.filter { blockLayout in
-                SegmentTimelineDensePrimitiveReducerPolicy.keepsPerBlockPrimitive(
-                    isReducerActive: isC114DensePrimitiveReducerActive,
-                    segmentID: blockLayout.block.segment.id,
-                    criticalSegmentIDs: c114InteractionCriticalSegmentIDs
+            let c114PrimitivePartition: (
+                interactive: [VisibleBlockLayout],
+                hitTestOnly: [VisibleBlockLayout],
+                visibleInteractionCriticalCount: Int
+            ) = {
+                var interactive: [VisibleBlockLayout] = []
+                var hitTestOnly: [VisibleBlockLayout] = []
+                interactive.reserveCapacity(
+                    isC114DensePrimitiveReducerActive
+                        ? min(visibleBlockLayouts.count, c114InteractionCriticalSegmentIDs.count)
+                        : visibleBlockLayouts.count
                 )
-            }
-            let c114HitTestOnlyBlockLayouts = visibleBlockLayouts.filter { blockLayout in
-                SegmentTimelineDensePrimitiveReducerPolicy.needsHitTestOnlyPrimitive(
-                    isReducerActive: isC114DensePrimitiveReducerActive,
-                    segmentID: blockLayout.block.segment.id,
-                    criticalSegmentIDs: c114InteractionCriticalSegmentIDs
+                hitTestOnly.reserveCapacity(
+                    isC114DensePrimitiveReducerActive
+                        ? max(0, visibleBlockLayouts.count - c114InteractionCriticalSegmentIDs.count)
+                        : 0
                 )
-            }
-            let c114ChromeOverlayBlockLayouts = c114InteractiveBlockLayouts
-            let c114VisibleInteractionCriticalSegmentCount = visibleBlockLayouts.reduce(into: 0) { count, blockLayout in
-                if c114InteractionCriticalSegmentIDs.contains(blockLayout.block.segment.id) {
-                    count += 1
+                var visibleInteractionCriticalCount = 0
+
+                for blockLayout in visibleBlockLayouts {
+                    let segmentID = blockLayout.block.segment.id
+                    let isInteractionCritical = c114InteractionCriticalSegmentIDs.contains(segmentID)
+                    if isInteractionCritical {
+                        visibleInteractionCriticalCount += 1
+                    }
+                    if SegmentTimelineDensePrimitiveReducerPolicy.keepsPerBlockPrimitive(
+                        isReducerActive: isC114DensePrimitiveReducerActive,
+                        segmentID: segmentID,
+                        criticalSegmentIDs: c114InteractionCriticalSegmentIDs
+                    ) {
+                        interactive.append(blockLayout)
+                    } else if SegmentTimelineDensePrimitiveReducerPolicy.needsHitTestOnlyPrimitive(
+                        isReducerActive: isC114DensePrimitiveReducerActive,
+                        segmentID: segmentID,
+                        criticalSegmentIDs: c114InteractionCriticalSegmentIDs
+                    ) {
+                        hitTestOnly.append(blockLayout)
+                    }
                 }
-            }
+
+                return (interactive, hitTestOnly, visibleInteractionCriticalCount)
+            }()
+            let c114InteractiveBlockLayouts = c114PrimitivePartition.interactive
+            let c114HitTestOnlyBlockLayouts = c114PrimitivePartition.hitTestOnly
+            let usesC137TrackHitTestOverlay = SegmentTimelineDenseHitTestOverlayPolicy.isActive(
+                isReducerActive: isC114DensePrimitiveReducerActive,
+                hitTestOnlyTargetCount: c114HitTestOnlyBlockLayouts.count
+            )
+            let c114ChromeOverlayBlockLayouts = c114InteractiveBlockLayouts
+            let c114VisibleInteractionCriticalSegmentCount = c114PrimitivePartition.visibleInteractionCriticalCount
             let densePrimitiveReducerDiagnostics = SegmentTimelineDensePrimitiveReducerDiagnostics(
                 isActive: isC114DensePrimitiveReducerActive,
                 visibleBlockCount: visibleBlockLayouts.count,
                 baselineInteractiveSegmentPrimitiveCount: visibleBlockLayouts.count,
                 baselineChromeOverlayPrimitiveCount: visibleBlockLayouts.count,
-                interactionCriticalSegmentCount: c114VisibleInteractionCriticalSegmentCount
+                interactionCriticalSegmentCount: c114VisibleInteractionCriticalSegmentCount,
+                trackHitTestOverlayPrimitiveCount: usesC137TrackHitTestOverlay ? 1 : 0
             )
             let primitivePressureDiagnostics = SegmentTimelinePrimitivePressureDiagnostics(
                 staticRenderPrimitiveCount: visibleRenderBlocks.count,
@@ -1482,33 +1513,51 @@ struct SubtitleFrameTrackView: View {
                         y: segmentCenterY
                     )
                 }
-                ForEach(c114HitTestOnlyBlockLayouts) { blockLayout in
-                    let block = blockLayout.block
-                    let segmentID = block.segment.id
-                    let isSelectionMoveParticipant = context.subtitleSelectionMoveState?.selectedSegmentIDs.contains(block.segment.id) == true
-                    let isLongPressSelectionMoveParticipant = gestureManager.activeSegmentLongPressSelectionAction?.selectedSegmentIDs.contains(
-                        block.segment.id
-                    ) == true
-                    let displayWidth = blockLayout.block.segment.isGap ? blockLayout.width : blockLayout.visualWidth
-                    let isInteractionLockedBlock = !subtitleTrackInteractionState.allowsSubtitleTrackGestures
-                    let handleSelectSegment: (UUID, Int?) -> Void = { selectedSegmentID, preferredFrame in
+                if usesC137TrackHitTestOverlay {
+                    let isInteractionLockedForTrackOverlay = !subtitleTrackInteractionState.allowsSubtitleTrackGestures
+                    let hitTestLayout: (CGFloat) -> (layout: VisibleBlockLayout, localX: CGFloat, width: CGFloat)? = { contentX in
+                        guard let index = SegmentTimelineDenseHitTestOverlayPolicy.targetIndex(
+                            atContentX: contentX,
+                            targetCount: c114HitTestOnlyBlockLayouts.count,
+                            isGapAt: { c114HitTestOnlyBlockLayouts[$0].block.segment.isGap },
+                            startXAt: { c114HitTestOnlyBlockLayouts[$0].startX },
+                            widthAt: { c114HitTestOnlyBlockLayouts[$0].width },
+                            visualXAt: { c114HitTestOnlyBlockLayouts[$0].visualX },
+                            visualWidthAt: { c114HitTestOnlyBlockLayouts[$0].visualWidth }
+                        ) else {
+                            return nil
+                        }
+                        let blockLayout = c114HitTestOnlyBlockLayouts[index]
+                        let isGap = blockLayout.block.segment.isGap
+                        let width = max(1, isGap ? blockLayout.width : blockLayout.visualWidth)
+                        let localX = SegmentTimelineDenseHitTestOverlayPolicy.localX(
+                            forContentX: contentX,
+                            isGap: isGap,
+                            startX: blockLayout.startX,
+                            width: blockLayout.width,
+                            visualX: blockLayout.visualX,
+                            visualWidth: blockLayout.visualWidth
+                        )
+                        return (blockLayout, localX, width)
+                    }
+                    let handleTrackOverlaySelection: (VisibleBlockLayout, Int?) -> Void = { blockLayout, preferredFrame in
+                        let segmentID = blockLayout.block.segment.id
+                        let isSelectionMoveParticipant = context.subtitleSelectionMoveState?.selectedSegmentIDs.contains(segmentID) == true
+                        let isLongPressSelectionMoveParticipant = gestureManager.activeSegmentLongPressSelectionAction?.selectedSegmentIDs.contains(
+                            segmentID
+                        ) == true
                         if !isSelectionMoveParticipant && !isLongPressSelectionMoveParticipant {
                             callbacks.onCancelSubtitleSelectionMove()
                         }
-                        callbacks.onSelectSubtitleSegment(selectedSegmentID, preferredFrame)
-                    }
-                    let tapFrame: (CGFloat) -> Int = { xLocation in
-                        let boundedX = min(max(xLocation, 0), max(displayWidth, 1))
-                        let frameSpan = max(1, block.endFrame - block.startFrame)
-                        let offsetFrame = Int((boundedX / max(displayWidth, 1) * CGFloat(frameSpan)).rounded())
-                        let frame = block.startFrame + offsetFrame
-                        let upperPlayableFrame = max(block.startFrame, block.endFrame - 1)
-                        return min(max(frame, block.startFrame), upperPlayableFrame)
+                        callbacks.onSelectSubtitleSegment(segmentID, preferredFrame)
                     }
 
                     TimelineSegmentTapRecognizerOverlay(
-                        onSingleTap: { xLocation in
-                            guard !isInteractionLockedBlock,
+                        onSingleTap: { contentX in
+                            guard let hit = hitTestLayout(contentX) else { return }
+                            let block = hit.layout.block
+                            let segmentID = block.segment.id
+                            guard !isInteractionLockedForTrackOverlay,
                                   context.editingSubtitleID != segmentID else { return }
                             if let editingSubtitleID = context.editingSubtitleID,
                                editingSubtitleID != segmentID {
@@ -1517,32 +1566,37 @@ struct SubtitleFrameTrackView: View {
                             }
                             if block.segment.isGap,
                                TimelineSubtitleSegmentTouchSelectionPolicy.shouldTreatGapTapAsAddSubtitle(
-                                   locationX: xLocation,
-                                   blockWidth: max(1, displayWidth)
+                                   locationX: hit.localX,
+                                   blockWidth: hit.width
                                ) {
                                 callbacks.onAddSubtitleFromSilenceSegment(block.segment)
                                 return
                             }
+                            let preferredFrame = SegmentTimelineDenseHitTestOverlayPolicy.tapFrame(
+                                localX: hit.localX,
+                                width: hit.width,
+                                startFrame: block.startFrame,
+                                endFrame: block.endFrame
+                            )
                             callbacks.onDismissEditingTouch()
-                            handleSelectSegment(segmentID, tapFrame(xLocation))
+                            handleTrackOverlaySelection(hit.layout, preferredFrame)
                         },
-                        onDoubleTap: {
-                            guard !isInteractionLockedBlock,
+                        onDoubleTap: {},
+                        onDoubleTapAt: { contentX in
+                            guard let hit = hitTestLayout(contentX) else { return }
+                            let block = hit.layout.block
+                            let segmentID = block.segment.id
+                            guard !isInteractionLockedForTrackOverlay,
                                   !block.segment.isGap,
                                   context.editingSubtitleID != segmentID else { return }
                             callbacks.onBeginSubtitleTextEditing(segmentID)
+                        },
+                        allowsHitAt: { contentX in
+                            hitTestLayout(contentX) != nil
                         }
                     )
-                    .frame(
-                        width: displayWidth,
-                        height: segmentBlockHeight
-                    )
-                    .position(
-                        x: blockLayout.block.segment.isGap
-                            ? blockLayout.startX + blockLayout.width / 2
-                            : blockLayout.visualX + blockLayout.visualWidth / 2,
-                        y: segmentCenterY
-                    )
+                    .frame(width: layout.contentWidth, height: segmentBlockHeight)
+                    .position(x: layout.contentWidth / 2, y: segmentCenterY)
                     .accessibilityHidden(true)
                 }
                 ForEach(c114ChromeOverlayBlockLayouts) { blockLayout in

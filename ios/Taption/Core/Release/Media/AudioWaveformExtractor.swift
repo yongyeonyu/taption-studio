@@ -300,10 +300,10 @@ nonisolated struct WaveformProgressPublishState: Equatable, Sendable {
 
 enum WaveformProgressPublishPolicy {
     nonisolated static let firstPublishDelay: TimeInterval = 0.75
-    nonisolated static let minimumInterval: TimeInterval = 1.0
-    nonisolated static let minimumFractionDelta: Double = 0.05
+    nonisolated static let minimumInterval: TimeInterval = 2.0
+    nonisolated static let minimumFractionDelta: Double = 0.12
     nonisolated static let nearCompletionFraction: Double = 0.985
-    nonisolated static let maximumPublishCount = 20
+    nonisolated static let maximumPublishCount = 8
 
     nonisolated static func shouldPublish(
         totalPeakCount: Int,

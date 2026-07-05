@@ -192,66 +192,19 @@
       `input_touch_trackpad_drag_summary_record_count=0`, and
       `xcui_trackpad_two_finger_slice_visual_count=0` because no real
       same-direction two-finger drag was performed.
-  12. `2026-07-06 KST` touch/NLE response optimization slice: current
-      multi-source NLE player rebuild scheduling now computes the ready
-      composition cache signature before clearing runtime overrides, skips the
-      AV composition/player rebuild when the current player/export runtime and
-      waveform cache key already match, preserves the requested focus frame, and
-      logs `nle_multisource_composition_rebuild_skipped` with
-      `status=current_signature_ready`. Trackpad slice visual updates now also
-      return before logging or mutating SwiftUI state when the requested offset
-      and active flags are unchanged. Focused tests and generic iOS build passed;
-      this is a latency/CPU reduction slice, not the missing physical UITouch
-      proof required to close this item.
-  13. `2026-07-06 KST` C132 retained visible-window subtitle layout cache slice:
-      `SubtitleFrameTrackView` now reuses the retained visible window's
-      `visibleBlocks` and `VisibleBlockLayout` packet when the render window,
-      pinned IDs, boundary handle set, and visible block signature are stable.
-      Render packet diagnostics now emit `c132_retained_visible_window_layout_cache_*`
-      fields for lookup/hit/miss/block-count/frame-span evidence. Focused
-      render-window/static-cache/source tests, `git diff --check`,
-      `validate_version.sh`, and generic iOS build passed. This is source/test/
-      build proof only; it does not close physical same-direction UITouch proof
-      or connected-iPad runtime cache evidence.
-  14. `2026-07-06 KST` C132 analyzer and connected-iPad runtime-log gate:
-      `analyze_device_timeline_log.py` now parses and gates the C132 retained
-      visible-window layout cache fields, and the text-visible/NLE validation
-      runners now include the C132 analyzer requirement. Focused script tests
-      passed with `python3 -m unittest ios/Scripts/test_analyze_device_timeline_log.py
-      ios/Scripts/test_run_nle_text_visible_playback_probe.py
-      ios/Scripts/test_run_nle_validation_matrix.py`. Fresh connected-iPad
-      app-container log proof lives at
-      `ios/Reports/BetaDeviceTest/c132-retained-visible-layout-cache-text-visible-20260705T191217Z/`:
-      the focused C132 summary has `failures=[]`, session
-      `C6DEC4B5-F3AA-4750-9755-82E7E6A9B96C`, render packet samples `17`,
-      all seven C132 fields present in `17` records, active-record ratio `1.0`,
-      playback hit records `13`, playback lookup/hit/miss max `459/385/74`,
-      block max `66`, frame-span max `431`, CPU p95 `92.9`, and frame drops
-      `0`. The full text-visible runner still exited `5` because of separate
-      strict gates (`cpu_p95` over `80`, C117 sent count `2 > 0`, and playhead
-      widget source contract), so this row proves C132 runtime-log evidence only;
-      it does not close the full NLE performance gate or physical same-direction
-      UITouch proof.
-  15. `2026-07-06 KST` C117/playhead source and diagnostic-fanout cleanup:
-      C117 playback boundary position publishes are now suppressed during active
-      playback boundary transactions without losing live frame publishing, and
-      playhead placement diagnostics again report `base_visible_playhead`.
-      Static fill surface resolution now reuses identical input surfaces,
-      inactive boundary-handle lifecycle reset logs are skipped while playing,
-      and clean playback playhead-widget reappears are coalesced instead of
-      logging every subtitle boundary. Focused Swift tests passed for C117
-      boundary publish suppression, drag-session bypass, static fill reuse,
-      boundary reset logging, and playhead diagnostic sampling. Fresh
-      connected-iPad proofs: `c133-static-fill-fastpath-text-visible-20260705T192617Z/`
-      fixed C117/source with only `cpu_p95=88.0` left; latest
-      `c136-playhead-clean-reappear-throttle-text-visible-20260705T194034Z/`
-      reduced `playhead_time_widget_placement_sample_count` from `73` to `10`,
-      reduced `c107_session_record_count` from `253` to `190`, kept waveform
-      current-session counts at `1/1/1`, kept C117 sent max at `0`, reported
-      playhead source counts `base_visible_playhead:10`, had frame drops `0`,
-      and now fails only `cpu_p95=86.5 > 80`. This keeps full NLE performance
-      and physical UITouch proof open; next CPU owner is dense SwiftUI
-      primitive/hit-test pressure.
+  12. `2026-07-06 KST` latest speed/keyboard/waveform context: completed NLE
+      response, waveform progress-publish, C132 cache, C117/playhead, and C137
+      dense hit-test overlay slices have moved to
+      `docs/planning_queue/complete_action_item.md`. The live touch item remains
+      open because the physical same-direction two-finger UITouch slice proof is
+      still missing. The remaining NLE strict gate is now CPU-only:
+      latest C137 connected-iPad app-container proof
+      `ios/Reports/BetaDeviceTest/c137-track-hit-test-overlay-text-visible-20260705T195952Z/`
+      reduced hit-test-only primitives to max `1` and kept frame drops `0`, but
+      still failed `cpu_p95=81.4 > 80`. Latest waveform max-8 iPad proof
+      `ios/Reports/BetaDeviceTest/waveform-progress-max8-20260705T201118Z/`
+      completed `basic_features` with `failures=[]`, partial publishes `2`,
+      and final `waveform_loaded=2639ms`.
 - Remaining actions:
   1. Keep any future physical same-direction two-finger drag as a separate
      proof row if XCTest or manual production observation can emit real UITouch
@@ -282,17 +235,15 @@
      single render-clock owner, precomputed clip/waveform/subtitle layout windows
      around the viewport, and a device log budget that records p95 frame time,
      dropped frames, publish count, layout count, and AVPlayer item rebuild count
-     per interaction. Background standalone speech-region/VAD progress publishing
-     and priority throttling is now addressed as a source/test/build slice; C132
-     retained visible-window subtitle layout caching is source/test/build and
-     focused connected-iPad runtime-log proved; and C117 boundary publish,
-     playhead source, and diagnostic fanout cleanup is source/test plus
-     connected-iPad runtime-log proved. Next safe speed slice is dense SwiftUI
-     primitive/hit-test pressure or retained CALayer/Metal-backed timeline
-     surfaces, based on the latest iPad run's remaining strict-gate failure
-     (`cpu_p95=86.5`, `c114_input_hit_test_primitive_count_max=66`, and C113
-     owner `dense_subtitle_track_primitives`). C117 sent/source gates are no
-     longer the active blockers.
+     per interaction. Background standalone speech-region/VAD progress
+     publishing, C132 retained visible-window subtitle layout caching, C117
+     boundary/playhead diagnostic fanout cleanup, and C137 dense hit-test
+     overlay reduction are completed slices. Next safe speed slice is retained
+     CALayer/Metal-backed timeline surfaces or another dense SwiftUI primitive
+     reduction, based on the latest iPad run's remaining strict-gate failure
+     (`cpu_p95=81.4`, `c114_input_hit_test_primitive_count_max=32`, and C113
+     owner `dense_subtitle_track_primitives`). C117 sent/source and C114
+     hit-test-only primitive gates are no longer the active blockers.
 - Owner files:
   - `ios/Taption/UI/Release/TimelineTrackpadView.swift`
   - `ios/Taption/UI/Release/TimelineTrackpadTouchSurface.swift`

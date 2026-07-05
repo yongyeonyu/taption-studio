@@ -628,7 +628,8 @@ nonisolated struct SegmentTimelineDensePrimitiveReducerDiagnostics: Equatable {
         visibleBlockCount: 0,
         baselineInteractiveSegmentPrimitiveCount: 0,
         baselineChromeOverlayPrimitiveCount: 0,
-        interactionCriticalSegmentCount: 0
+        interactionCriticalSegmentCount: 0,
+        trackHitTestOverlayPrimitiveCount: 0
     )
 
     let isActive: Bool
@@ -636,6 +637,7 @@ nonisolated struct SegmentTimelineDensePrimitiveReducerDiagnostics: Equatable {
     let baselineInteractiveSegmentPrimitiveCount: Int
     let baselineChromeOverlayPrimitiveCount: Int
     let interactionCriticalSegmentCount: Int
+    let trackHitTestOverlayPrimitiveCount: Int
 
     var baselineStaticPrimitiveCount: Int {
         max(0, visibleBlockCount)
@@ -648,7 +650,11 @@ nonisolated struct SegmentTimelineDensePrimitiveReducerDiagnostics: Equatable {
     }
 
     func hitTestOnlyPrimitiveCount(actualInteractivePrimitiveCount: Int) -> Int {
-        skippedInteractiveSegmentPrimitiveCount(actual: actualInteractivePrimitiveCount)
+        let overlayCount = max(0, trackHitTestOverlayPrimitiveCount)
+        if overlayCount > 0 {
+            return overlayCount
+        }
+        return skippedInteractiveSegmentPrimitiveCount(actual: actualInteractivePrimitiveCount)
     }
 
     func inputHitTestPrimitiveCount(actualInteractivePrimitiveCount: Int) -> Int {
@@ -656,9 +662,14 @@ nonisolated struct SegmentTimelineDensePrimitiveReducerDiagnostics: Equatable {
             + hitTestOnlyPrimitiveCount(actualInteractivePrimitiveCount: actualInteractivePrimitiveCount)
     }
 
+    func inputHitTestCoverageCount(actualInteractivePrimitiveCount: Int) -> Int {
+        max(0, actualInteractivePrimitiveCount)
+            + skippedInteractiveSegmentPrimitiveCount(actual: actualInteractivePrimitiveCount)
+    }
+
     func inputHitTestPreservationViolationCount(actualInteractivePrimitiveCount: Int) -> Int {
         guard isActive else { return 0 }
-        return inputHitTestPrimitiveCount(actualInteractivePrimitiveCount: actualInteractivePrimitiveCount) >= max(0, visibleBlockCount) ? 0 : 1
+        return inputHitTestCoverageCount(actualInteractivePrimitiveCount: actualInteractivePrimitiveCount) >= max(0, visibleBlockCount) ? 0 : 1
     }
 
     func skippedChromeOverlayPrimitiveCount(actual: Int) -> Int {
@@ -686,6 +697,62 @@ nonisolated struct SegmentTimelineDensePrimitiveReducerDiagnostics: Equatable {
             return "dense_subtitle_track_primitives"
         }
         return "dense_subtitle_track_primitives_reduced"
+    }
+}
+
+nonisolated enum SegmentTimelineDenseHitTestOverlayPolicy {
+    static func isActive(
+        isReducerActive: Bool,
+        hitTestOnlyTargetCount: Int
+    ) -> Bool {
+        isReducerActive && hitTestOnlyTargetCount > 0
+    }
+
+    static func targetIndex(
+        atContentX contentX: CGFloat,
+        targetCount: Int,
+        isGapAt: (Int) -> Bool,
+        startXAt: (Int) -> CGFloat,
+        widthAt: (Int) -> CGFloat,
+        visualXAt: (Int) -> CGFloat,
+        visualWidthAt: (Int) -> CGFloat
+    ) -> Int? {
+        guard targetCount > 0 else { return nil }
+        for index in 0..<targetCount {
+            let targetX = isGapAt(index) ? startXAt(index) : visualXAt(index)
+            let targetWidth = max(1, isGapAt(index) ? widthAt(index) : visualWidthAt(index))
+            if contentX >= targetX && contentX <= targetX + targetWidth {
+                return index
+            }
+        }
+        return nil
+    }
+
+    static func localX(
+        forContentX contentX: CGFloat,
+        isGap: Bool,
+        startX: CGFloat,
+        width: CGFloat,
+        visualX: CGFloat,
+        visualWidth: CGFloat
+    ) -> CGFloat {
+        let targetX = isGap ? startX : visualX
+        let targetWidth = max(1, isGap ? width : visualWidth)
+        return min(max(contentX - targetX, 0), targetWidth)
+    }
+
+    static func tapFrame(
+        localX: CGFloat,
+        width: CGFloat,
+        startFrame: Int,
+        endFrame: Int
+    ) -> Int {
+        let boundedX = min(max(localX, 0), max(width, 1))
+        let frameSpan = max(1, endFrame - startFrame)
+        let offsetFrame = Int((boundedX / max(width, 1) * CGFloat(frameSpan)).rounded())
+        let frame = startFrame + offsetFrame
+        let upperPlayableFrame = max(startFrame, endFrame - 1)
+        return min(max(frame, startFrame), upperPlayableFrame)
     }
 }
 
@@ -927,6 +994,9 @@ nonisolated enum SegmentTimelineRenderPacketDiagnostics {
             actualInteractivePrimitiveCount: primitivePressureDiagnostics.interactiveSegmentPrimitiveCount
         )
         let c114InputHitTestPrimitiveCount = densePrimitiveReducerDiagnostics.inputHitTestPrimitiveCount(
+            actualInteractivePrimitiveCount: primitivePressureDiagnostics.interactiveSegmentPrimitiveCount
+        )
+        let c114InputHitTestCoverageCount = densePrimitiveReducerDiagnostics.inputHitTestCoverageCount(
             actualInteractivePrimitiveCount: primitivePressureDiagnostics.interactiveSegmentPrimitiveCount
         )
         let c114InputHitTestPreservationViolationCount = densePrimitiveReducerDiagnostics
@@ -1405,11 +1475,34 @@ nonisolated enum SegmentTimelineRenderPacketDiagnostics {
             "c114_static_primitive_reduction_ratio": .double(c114ReductionRatio),
             "c114_hit_test_only_primitive_count": .int(c114HitTestOnlyPrimitiveCount),
             "c114_input_hit_test_primitive_count": .int(c114InputHitTestPrimitiveCount),
+            "c114_input_hit_test_coverage_count": .int(c114InputHitTestCoverageCount),
             "c114_input_hit_test_preservation_violation_count": .int(
                 c114InputHitTestPreservationViolationCount
             ),
             "c114_interaction_critical_segment_count": .int(
                 max(0, densePrimitiveReducerDiagnostics.interactionCriticalSegmentCount)
+            ),
+            "is_c137_track_hit_test_overlay_active": .bool(
+                densePrimitiveReducerDiagnostics.trackHitTestOverlayPrimitiveCount > 0
+            ),
+            "c137_track_hit_test_overlay_primitive_count": .int(
+                max(0, densePrimitiveReducerDiagnostics.trackHitTestOverlayPrimitiveCount)
+            ),
+            "c137_track_hit_test_overlay_target_count": .int(
+                max(
+                    0,
+                    densePrimitiveReducerDiagnostics.skippedInteractiveSegmentPrimitiveCount(
+                        actual: primitivePressureDiagnostics.interactiveSegmentPrimitiveCount
+                    )
+                )
+            ),
+            "c137_input_hit_test_primitive_reduction_count": .int(
+                max(0, c114InputHitTestCoverageCount - c114InputHitTestPrimitiveCount)
+            ),
+            "c137_track_hit_test_overlay_owner_candidate": .string(
+                densePrimitiveReducerDiagnostics.trackHitTestOverlayPrimitiveCount > 0
+                    ? "track_level_hit_test_overlay"
+                    : "per_segment_hit_test_overlay"
             ),
             "c114_dense_subtitle_track_primitive_reducer_violation_count": .int(c114ViolationCount),
             "c114_dense_track_primitive_reducer_violation_count": .int(c114ViolationCount),

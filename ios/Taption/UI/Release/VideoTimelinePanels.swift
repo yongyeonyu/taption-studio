@@ -1849,6 +1849,8 @@ final class TimelineDragPreviewClock: ObservableObject {
 struct TimelineSegmentTapRecognizerOverlay: UIViewRepresentable {
     var onSingleTap: (CGFloat) -> Void
     var onDoubleTap: () -> Void
+    var onDoubleTapAt: ((CGFloat) -> Void)? = nil
+    var allowsHitAt: ((CGFloat) -> Bool)? = nil
     var onLongPressBegan: ((CGFloat) -> Void)? = nil
     var onLongPressChanged: ((CGFloat, CGFloat) -> Void)? = nil
     var onLongPressEnded: ((CGFloat, CGFloat) -> Void)? = nil
@@ -1858,6 +1860,8 @@ struct TimelineSegmentTapRecognizerOverlay: UIViewRepresentable {
         Coordinator(
             onSingleTap: onSingleTap,
             onDoubleTap: onDoubleTap,
+            onDoubleTapAt: onDoubleTapAt,
+            allowsHitAt: allowsHitAt,
             onLongPressBegan: onLongPressBegan,
             onLongPressChanged: onLongPressChanged,
             onLongPressEnded: onLongPressEnded,
@@ -1866,9 +1870,12 @@ struct TimelineSegmentTapRecognizerOverlay: UIViewRepresentable {
     }
 
     func makeUIView(context: Context) -> UIView {
-        let view = UIView(frame: .zero)
+        let view = HitFilteredView(frame: .zero)
         view.backgroundColor = .clear
         view.isAccessibilityElement = false
+        view.allowsHitAt = { point in
+            context.coordinator.allowsHitAt?(point.x) ?? true
+        }
 
         let singleTap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleSingleTap(_:)))
         singleTap.numberOfTapsRequired = 1
@@ -1889,6 +1896,8 @@ struct TimelineSegmentTapRecognizerOverlay: UIViewRepresentable {
     func updateUIView(_ uiView: UIView, context: Context) {
         context.coordinator.onSingleTap = onSingleTap
         context.coordinator.onDoubleTap = onDoubleTap
+        context.coordinator.onDoubleTapAt = onDoubleTapAt
+        context.coordinator.allowsHitAt = allowsHitAt
         context.coordinator.onLongPressBegan = onLongPressBegan
         context.coordinator.onLongPressChanged = onLongPressChanged
         context.coordinator.onLongPressEnded = onLongPressEnded
@@ -1898,6 +1907,8 @@ struct TimelineSegmentTapRecognizerOverlay: UIViewRepresentable {
     final class Coordinator: NSObject {
         var onSingleTap: (CGFloat) -> Void
         var onDoubleTap: () -> Void
+        var onDoubleTapAt: ((CGFloat) -> Void)?
+        var allowsHitAt: ((CGFloat) -> Bool)?
         var onLongPressBegan: ((CGFloat) -> Void)?
         var onLongPressChanged: ((CGFloat, CGFloat) -> Void)?
         var onLongPressEnded: ((CGFloat, CGFloat) -> Void)?
@@ -1907,6 +1918,8 @@ struct TimelineSegmentTapRecognizerOverlay: UIViewRepresentable {
         init(
             onSingleTap: @escaping (CGFloat) -> Void,
             onDoubleTap: @escaping () -> Void,
+            onDoubleTapAt: ((CGFloat) -> Void)?,
+            allowsHitAt: ((CGFloat) -> Bool)?,
             onLongPressBegan: ((CGFloat) -> Void)?,
             onLongPressChanged: ((CGFloat, CGFloat) -> Void)?,
             onLongPressEnded: ((CGFloat, CGFloat) -> Void)?,
@@ -1914,6 +1927,8 @@ struct TimelineSegmentTapRecognizerOverlay: UIViewRepresentable {
         ) {
             self.onSingleTap = onSingleTap
             self.onDoubleTap = onDoubleTap
+            self.onDoubleTapAt = onDoubleTapAt
+            self.allowsHitAt = allowsHitAt
             self.onLongPressBegan = onLongPressBegan
             self.onLongPressChanged = onLongPressChanged
             self.onLongPressEnded = onLongPressEnded
@@ -1926,6 +1941,11 @@ struct TimelineSegmentTapRecognizerOverlay: UIViewRepresentable {
         }
 
         @objc func handleDoubleTap(_ recognizer: UITapGestureRecognizer) {
+            if let onDoubleTapAt {
+                let location = recognizer.location(in: recognizer.view)
+                onDoubleTapAt(location.x)
+                return
+            }
             onDoubleTap()
         }
 
@@ -1951,6 +1971,15 @@ struct TimelineSegmentTapRecognizerOverlay: UIViewRepresentable {
             default:
                 break
             }
+        }
+    }
+
+    final class HitFilteredView: UIView {
+        var allowsHitAt: ((CGPoint) -> Bool)?
+
+        override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+            guard super.point(inside: point, with: event) else { return false }
+            return allowsHitAt?(point) ?? true
         }
     }
 }
