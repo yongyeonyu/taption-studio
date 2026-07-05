@@ -42,7 +42,7 @@
           "touch_proof_passed": false
         },
         "device_lock": {
-          "device_id": "",
+          "device_id": "4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E",
           "lock_state_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260705T104255Z-keyboard-stuck-postpatch/device-lock-state.log",
           "locked": false,
           "output_excerpt": "19:45:13 Acquired tunnel connection to device. 19:45:13 Acquired usage assertion. Current device lock state: • deviceIdentifier: 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E • passcodeRequired: false • unlockedSinceBoot: true",
@@ -57,12 +57,20 @@
           "automation_mode_on_demand_timeout": true,
           "automation_mode_on_demand_timeout_excerpt": "Writing result bundle at path: /Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260705T104255Z-keyboard-stuck-postpatch/xcui-device-test.xcresult 2026-07-05 19:46:22.433 xcodebuild[82008:2001894] IDETestOperationsObserverDebug: ",
           "automation_mode_on_demand_timeout_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260705T104255Z-keyboard-stuck-postpatch/xcui-device-test.log",
-          "developer_tools_command": {},
+          "developer_tools_command": {
+            "available": true,
+            "output": "Developer mode is currently enabled.\n",
+            "returncode": 0
+          },
           "developer_tools_security_disabled": false,
           "developer_tools_security_enabled": true,
           "developer_tools_status_excerpt": "Developer mode is currently enabled.",
-          "live_command": {},
-          "source": "log",
+          "live_command": {
+            "available": true,
+            "output": "Automation Mode is disabled.\nThis device DOES NOT REQUIRE user authentication to enable Automation Mode.\n",
+            "returncode": 0
+          },
+          "source": "live",
           "status_excerpt": "Automation Mode is disabled. This device DOES NOT REQUIRE user authentication to enable Automation Mode.",
           "status_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260705T104255Z-keyboard-stuck-postpatch/host-automation-mode.log",
           "status_log_exists": true
