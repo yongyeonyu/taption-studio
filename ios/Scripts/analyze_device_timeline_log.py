@@ -252,6 +252,15 @@ C125_VIEWPORT_STATIC_TEXT_SOURCE_PRUNING_OWNER_CANDIDATES = {
     "static_text_source_pruning_not_needed",
     "none",
 }
+C132_RETAINED_VISIBLE_WINDOW_LAYOUT_CACHE_EVIDENCE_FIELDS = (
+    "is_c132_retained_visible_window_layout_cache_active",
+    "c132_retained_visible_window_layout_cache_lookup_count",
+    "c132_retained_visible_window_layout_cache_hit_count",
+    "c132_retained_visible_window_layout_cache_miss_count",
+    "c132_retained_visible_window_layout_cache_hit",
+    "c132_retained_visible_window_layout_cache_block_count",
+    "c132_retained_visible_window_layout_cache_frame_span",
+)
 C128_PLAYBACK_BOUNDARY_SNAPSHOT_EVIDENCE_FIELDS = (
     "is_c128_playback_boundary_snapshot_active",
     "c128_playback_boundary_snapshot_hit_count",
@@ -1351,6 +1360,54 @@ def parse_args() -> argparse.Namespace:
         type=float,
         default=None,
         help="Fail unless the C125 active-record ratio reaches this value.",
+    )
+    parser.add_argument(
+        "--require-c132-retained-visible-window-layout-cache-evidence",
+        dest="require_c132_retained_visible_window_layout_cache_evidence",
+        action="store_true",
+        help="Fail unless current-session render packets include C132 retained visible-window layout cache evidence.",
+    )
+    parser.add_argument(
+        "--min-c132-retained-visible-window-layout-cache-active-record-ratio",
+        dest="min_c132_retained_visible_window_layout_cache_active_record_ratio",
+        type=float,
+        default=None,
+        help="Fail unless the C132 active-record ratio reaches this value.",
+    )
+    parser.add_argument(
+        "--min-c132-playback-retained-visible-window-layout-cache-lookup-count",
+        dest="min_c132_playback_retained_visible_window_layout_cache_lookup_count",
+        type=float,
+        default=None,
+        help="Fail unless C132 playback layout-cache lookup count reaches this value.",
+    )
+    parser.add_argument(
+        "--min-c132-playback-retained-visible-window-layout-cache-hit-count",
+        dest="min_c132_playback_retained_visible_window_layout_cache_hit_count",
+        type=float,
+        default=None,
+        help="Fail unless C132 playback layout-cache hit count reaches this value.",
+    )
+    parser.add_argument(
+        "--max-c132-playback-retained-visible-window-layout-cache-miss-count",
+        dest="max_c132_playback_retained_visible_window_layout_cache_miss_count",
+        type=float,
+        default=None,
+        help="Fail when C132 playback layout-cache miss count exceeds this value.",
+    )
+    parser.add_argument(
+        "--min-c132-playback-retained-visible-window-layout-cache-block-count",
+        dest="min_c132_playback_retained_visible_window_layout_cache_block_count",
+        type=float,
+        default=None,
+        help="Fail unless C132 playback layout-cache block count reaches this value.",
+    )
+    parser.add_argument(
+        "--min-c132-playback-retained-visible-window-layout-cache-frame-span",
+        dest="min_c132_playback_retained_visible_window_layout_cache_frame_span",
+        type=float,
+        default=None,
+        help="Fail unless C132 playback retained-window frame span reaches this value.",
     )
     parser.add_argument(
         "--require-c106-overlay-ownership-evidence",
@@ -2507,6 +2564,21 @@ def main() -> int:
     c125_playback_static_text_prepared_source_block_count_values: list[float] = []
     c125_owner_candidate_counts: Counter[str] = Counter()
     c125_unknown_owner_candidate_counts: Counter[str] = Counter()
+    c132_required_field_counts: Counter[str] = Counter()
+    c132_retained_visible_window_layout_cache_record_count = 0
+    c132_retained_visible_window_layout_cache_active_count = 0
+    c132_retained_visible_window_layout_cache_hit_record_count = 0
+    c132_playback_retained_visible_window_layout_cache_hit_record_count = 0
+    c132_retained_visible_window_layout_cache_lookup_count_values: list[float] = []
+    c132_retained_visible_window_layout_cache_hit_count_values: list[float] = []
+    c132_retained_visible_window_layout_cache_miss_count_values: list[float] = []
+    c132_retained_visible_window_layout_cache_block_count_values: list[float] = []
+    c132_retained_visible_window_layout_cache_frame_span_values: list[float] = []
+    c132_playback_retained_visible_window_layout_cache_lookup_count_values: list[float] = []
+    c132_playback_retained_visible_window_layout_cache_hit_count_values: list[float] = []
+    c132_playback_retained_visible_window_layout_cache_miss_count_values: list[float] = []
+    c132_playback_retained_visible_window_layout_cache_block_count_values: list[float] = []
+    c132_playback_retained_visible_window_layout_cache_frame_span_values: list[float] = []
     c106_required_field_counts: Counter[str] = Counter()
     c106_overlay_ownership_event_counts: Counter[str] = Counter()
     c106_overlay_ownership_record_count = 0
@@ -3581,6 +3653,71 @@ def main() -> int:
                 c125_record_has_pruning = True
             if c125_record_has_pruning:
                 c125_viewport_static_text_source_pruning_record_count += 1
+            c132_record_has_layout_cache = False
+            c132_is_playback_record = (
+                record.get("is_playing") is True or record.get("reason") == "playback_tick"
+            )
+            if event_name == "timeline_render_packet_sample":
+                c132_active = bool_value(
+                    record,
+                    "is_c132_retained_visible_window_layout_cache_active",
+                )
+                if c132_active is not None:
+                    c132_required_field_counts[
+                        "is_c132_retained_visible_window_layout_cache_active"
+                    ] += 1
+                    if c132_active:
+                        c132_retained_visible_window_layout_cache_active_count += 1
+                    c132_record_has_layout_cache = True
+                for field_name, values, playback_values in (
+                    (
+                        "c132_retained_visible_window_layout_cache_lookup_count",
+                        c132_retained_visible_window_layout_cache_lookup_count_values,
+                        c132_playback_retained_visible_window_layout_cache_lookup_count_values,
+                    ),
+                    (
+                        "c132_retained_visible_window_layout_cache_hit_count",
+                        c132_retained_visible_window_layout_cache_hit_count_values,
+                        c132_playback_retained_visible_window_layout_cache_hit_count_values,
+                    ),
+                    (
+                        "c132_retained_visible_window_layout_cache_miss_count",
+                        c132_retained_visible_window_layout_cache_miss_count_values,
+                        c132_playback_retained_visible_window_layout_cache_miss_count_values,
+                    ),
+                    (
+                        "c132_retained_visible_window_layout_cache_block_count",
+                        c132_retained_visible_window_layout_cache_block_count_values,
+                        c132_playback_retained_visible_window_layout_cache_block_count_values,
+                    ),
+                    (
+                        "c132_retained_visible_window_layout_cache_frame_span",
+                        c132_retained_visible_window_layout_cache_frame_span_values,
+                        c132_playback_retained_visible_window_layout_cache_frame_span_values,
+                    ),
+                ):
+                    value = numeric(record, field_name)
+                    if value is not None:
+                        c132_required_field_counts[field_name] += 1
+                        values.append(value)
+                        if c132_is_playback_record:
+                            playback_values.append(value)
+                        c132_record_has_layout_cache = True
+                c132_cache_hit = bool_value(
+                    record,
+                    "c132_retained_visible_window_layout_cache_hit",
+                )
+                if c132_cache_hit is not None:
+                    c132_required_field_counts[
+                        "c132_retained_visible_window_layout_cache_hit"
+                    ] += 1
+                    if c132_cache_hit:
+                        c132_retained_visible_window_layout_cache_hit_record_count += 1
+                        if c132_is_playback_record:
+                            c132_playback_retained_visible_window_layout_cache_hit_record_count += 1
+                    c132_record_has_layout_cache = True
+            if c132_record_has_layout_cache:
+                c132_retained_visible_window_layout_cache_record_count += 1
             c117_boundary_record_has_evidence = False
             c117_boundary_active = bool_value(
                 record,
@@ -5422,6 +5559,52 @@ def main() -> int:
         if c125_viewport_static_text_source_pruning_record_count
         else None
     )
+    c132_retained_visible_window_layout_cache_lookup_count_max = max(
+        c132_retained_visible_window_layout_cache_lookup_count_values,
+        default=None,
+    )
+    c132_retained_visible_window_layout_cache_hit_count_max = max(
+        c132_retained_visible_window_layout_cache_hit_count_values,
+        default=None,
+    )
+    c132_retained_visible_window_layout_cache_miss_count_max = max(
+        c132_retained_visible_window_layout_cache_miss_count_values,
+        default=None,
+    )
+    c132_retained_visible_window_layout_cache_block_count_max = max(
+        c132_retained_visible_window_layout_cache_block_count_values,
+        default=None,
+    )
+    c132_retained_visible_window_layout_cache_frame_span_max = max(
+        c132_retained_visible_window_layout_cache_frame_span_values,
+        default=None,
+    )
+    c132_playback_retained_visible_window_layout_cache_lookup_count_max = max(
+        c132_playback_retained_visible_window_layout_cache_lookup_count_values,
+        default=None,
+    )
+    c132_playback_retained_visible_window_layout_cache_hit_count_max = max(
+        c132_playback_retained_visible_window_layout_cache_hit_count_values,
+        default=None,
+    )
+    c132_playback_retained_visible_window_layout_cache_miss_count_max = max(
+        c132_playback_retained_visible_window_layout_cache_miss_count_values,
+        default=None,
+    )
+    c132_playback_retained_visible_window_layout_cache_block_count_max = max(
+        c132_playback_retained_visible_window_layout_cache_block_count_values,
+        default=None,
+    )
+    c132_playback_retained_visible_window_layout_cache_frame_span_max = max(
+        c132_playback_retained_visible_window_layout_cache_frame_span_values,
+        default=None,
+    )
+    c132_retained_visible_window_layout_cache_active_record_ratio = (
+        c132_retained_visible_window_layout_cache_active_count
+        / c132_retained_visible_window_layout_cache_record_count
+        if c132_retained_visible_window_layout_cache_record_count
+        else None
+    )
     c128_playback_boundary_snapshot_hit_count = max(
         c128_playback_boundary_snapshot_hit_count_values,
         default=None,
@@ -6305,6 +6488,91 @@ def main() -> int:
                 "C125 static text source block skipped ratio too low "
                 f"value={c125_static_text_source_block_skipped_ratio_max} "
                 f"min={args.min_c125_static_text_source_block_skipped_ratio}"
+            )
+    if args.require_c132_retained_visible_window_layout_cache_evidence:
+        if c132_retained_visible_window_layout_cache_record_count == 0:
+            failures.append("missing C132 retained visible-window layout cache evidence")
+        for field_name in C132_RETAINED_VISIBLE_WINDOW_LAYOUT_CACHE_EVIDENCE_FIELDS:
+            if c132_required_field_counts[field_name] == 0:
+                failures.append(f"missing C132 evidence field {field_name}")
+        if (
+            c132_required_field_counts[
+                "is_c132_retained_visible_window_layout_cache_active"
+            ] > 0
+            and c132_retained_visible_window_layout_cache_active_count == 0
+        ):
+            failures.append("C132 retained visible-window layout cache never active")
+    if args.min_c132_retained_visible_window_layout_cache_active_record_ratio is not None:
+        if c132_retained_visible_window_layout_cache_active_record_ratio is None:
+            failures.append("missing C132 retained visible-window layout cache active-record ratio")
+        elif (
+            c132_retained_visible_window_layout_cache_active_record_ratio
+            < args.min_c132_retained_visible_window_layout_cache_active_record_ratio
+        ):
+            failures.append(
+                "C132 retained visible-window layout cache active-record ratio too low "
+                f"value={c132_retained_visible_window_layout_cache_active_record_ratio:.2f} "
+                f"min={args.min_c132_retained_visible_window_layout_cache_active_record_ratio}"
+            )
+    if args.min_c132_playback_retained_visible_window_layout_cache_lookup_count is not None:
+        if c132_playback_retained_visible_window_layout_cache_lookup_count_max is None:
+            failures.append("missing C132 playback retained visible-window layout cache lookup count")
+        elif (
+            c132_playback_retained_visible_window_layout_cache_lookup_count_max
+            < args.min_c132_playback_retained_visible_window_layout_cache_lookup_count
+        ):
+            failures.append(
+                "C132 playback retained visible-window layout cache lookup count too low "
+                f"value={c132_playback_retained_visible_window_layout_cache_lookup_count_max} "
+                f"min={args.min_c132_playback_retained_visible_window_layout_cache_lookup_count}"
+            )
+    if args.min_c132_playback_retained_visible_window_layout_cache_hit_count is not None:
+        if c132_playback_retained_visible_window_layout_cache_hit_count_max is None:
+            failures.append("missing C132 playback retained visible-window layout cache hit count")
+        elif (
+            c132_playback_retained_visible_window_layout_cache_hit_count_max
+            < args.min_c132_playback_retained_visible_window_layout_cache_hit_count
+        ):
+            failures.append(
+                "C132 playback retained visible-window layout cache hit count too low "
+                f"value={c132_playback_retained_visible_window_layout_cache_hit_count_max} "
+                f"min={args.min_c132_playback_retained_visible_window_layout_cache_hit_count}"
+            )
+    if args.max_c132_playback_retained_visible_window_layout_cache_miss_count is not None:
+        if c132_playback_retained_visible_window_layout_cache_miss_count_max is None:
+            failures.append("missing C132 playback retained visible-window layout cache miss count")
+        elif (
+            c132_playback_retained_visible_window_layout_cache_miss_count_max
+            > args.max_c132_playback_retained_visible_window_layout_cache_miss_count
+        ):
+            failures.append(
+                "C132 playback retained visible-window layout cache miss count too high "
+                f"value={c132_playback_retained_visible_window_layout_cache_miss_count_max} "
+                f"max={args.max_c132_playback_retained_visible_window_layout_cache_miss_count}"
+            )
+    if args.min_c132_playback_retained_visible_window_layout_cache_block_count is not None:
+        if c132_playback_retained_visible_window_layout_cache_block_count_max is None:
+            failures.append("missing C132 playback retained visible-window layout cache block count")
+        elif (
+            c132_playback_retained_visible_window_layout_cache_block_count_max
+            < args.min_c132_playback_retained_visible_window_layout_cache_block_count
+        ):
+            failures.append(
+                "C132 playback retained visible-window layout cache block count too low "
+                f"value={c132_playback_retained_visible_window_layout_cache_block_count_max} "
+                f"min={args.min_c132_playback_retained_visible_window_layout_cache_block_count}"
+            )
+    if args.min_c132_playback_retained_visible_window_layout_cache_frame_span is not None:
+        if c132_playback_retained_visible_window_layout_cache_frame_span_max is None:
+            failures.append("missing C132 playback retained visible-window layout cache frame span")
+        elif (
+            c132_playback_retained_visible_window_layout_cache_frame_span_max
+            < args.min_c132_playback_retained_visible_window_layout_cache_frame_span
+        ):
+            failures.append(
+                "C132 playback retained visible-window layout cache frame span too low "
+                f"value={c132_playback_retained_visible_window_layout_cache_frame_span_max} "
+                f"min={args.min_c132_playback_retained_visible_window_layout_cache_frame_span}"
             )
     if args.require_c117_boundary_position_publish_reducer_evidence:
         if c117_boundary_position_publish_reducer_record_count == 0:
@@ -9421,6 +9689,52 @@ def main() -> int:
         ),
         "c125_viewport_static_text_source_pruning_unknown_candidate_counts": dict(
             c125_unknown_owner_candidate_counts
+        ),
+        "c132_required_field_counts": dict(c132_required_field_counts),
+        "c132_retained_visible_window_layout_cache_record_count": (
+            c132_retained_visible_window_layout_cache_record_count
+        ),
+        "c132_retained_visible_window_layout_cache_active_record_count": (
+            c132_retained_visible_window_layout_cache_active_count
+        ),
+        "c132_retained_visible_window_layout_cache_active_record_ratio": (
+            c132_retained_visible_window_layout_cache_active_record_ratio
+        ),
+        "c132_retained_visible_window_layout_cache_lookup_count_max": (
+            c132_retained_visible_window_layout_cache_lookup_count_max
+        ),
+        "c132_retained_visible_window_layout_cache_hit_count_max": (
+            c132_retained_visible_window_layout_cache_hit_count_max
+        ),
+        "c132_retained_visible_window_layout_cache_miss_count_max": (
+            c132_retained_visible_window_layout_cache_miss_count_max
+        ),
+        "c132_retained_visible_window_layout_cache_hit_record_count": (
+            c132_retained_visible_window_layout_cache_hit_record_count
+        ),
+        "c132_playback_retained_visible_window_layout_cache_hit_record_count": (
+            c132_playback_retained_visible_window_layout_cache_hit_record_count
+        ),
+        "c132_retained_visible_window_layout_cache_block_count_max": (
+            c132_retained_visible_window_layout_cache_block_count_max
+        ),
+        "c132_retained_visible_window_layout_cache_frame_span_max": (
+            c132_retained_visible_window_layout_cache_frame_span_max
+        ),
+        "c132_playback_retained_visible_window_layout_cache_lookup_count_max": (
+            c132_playback_retained_visible_window_layout_cache_lookup_count_max
+        ),
+        "c132_playback_retained_visible_window_layout_cache_hit_count_max": (
+            c132_playback_retained_visible_window_layout_cache_hit_count_max
+        ),
+        "c132_playback_retained_visible_window_layout_cache_miss_count_max": (
+            c132_playback_retained_visible_window_layout_cache_miss_count_max
+        ),
+        "c132_playback_retained_visible_window_layout_cache_block_count_max": (
+            c132_playback_retained_visible_window_layout_cache_block_count_max
+        ),
+        "c132_playback_retained_visible_window_layout_cache_frame_span_max": (
+            c132_playback_retained_visible_window_layout_cache_frame_span_max
         ),
         "c117_boundary_required_field_counts": dict(c117_boundary_required_field_counts),
         "c117_render_clock_required_field_counts": dict(

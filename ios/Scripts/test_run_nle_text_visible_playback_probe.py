@@ -254,6 +254,30 @@ class NLETextVisiblePlaybackProbeTests(unittest.TestCase):
             "--min-c125-viewport-static-text-source-pruning-active-record-ratio 0.8",
             result.stdout,
         )
+        self.assertIn(
+            "--require-c132-retained-visible-window-layout-cache-evidence",
+            result.stdout,
+        )
+        self.assertIn(
+            "--min-c132-retained-visible-window-layout-cache-active-record-ratio 0.8",
+            result.stdout,
+        )
+        self.assertIn(
+            "--min-c132-playback-retained-visible-window-layout-cache-lookup-count 1",
+            result.stdout,
+        )
+        self.assertIn(
+            "--min-c132-playback-retained-visible-window-layout-cache-hit-count 1",
+            result.stdout,
+        )
+        self.assertIn(
+            "--min-c132-playback-retained-visible-window-layout-cache-block-count 1",
+            result.stdout,
+        )
+        self.assertIn(
+            "--min-c132-playback-retained-visible-window-layout-cache-frame-span 1",
+            result.stdout,
+        )
         self.assertIn("--require-c106-overlay-ownership-evidence", result.stdout)
         self.assertNotIn(
             "--require-c114-dense-subtitle-track-primitive-reducer-evidence",

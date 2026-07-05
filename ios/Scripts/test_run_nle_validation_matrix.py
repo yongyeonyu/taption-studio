@@ -401,6 +401,14 @@ class NLEValidationMatrixRunnerTests(unittest.TestCase):
             commands["device:nle_playback_snap_on"],
         )
         self.assertIn(
+            "--require-c132-retained-visible-window-layout-cache-evidence",
+            commands["device:nle_playback_snap_on"],
+        )
+        self.assertIn(
+            "--min-c132-playback-retained-visible-window-layout-cache-hit-count 1",
+            commands["device:nle_playback_snap_on"],
+        )
+        self.assertIn(
             "--require-boundary-stress-gate",
             commands["device:nle_playback_snap_on"],
         )
@@ -462,6 +470,14 @@ class NLEValidationMatrixRunnerTests(unittest.TestCase):
         )
         self.assertIn(
             "--require-c125-viewport-static-text-source-pruning-evidence",
+            commands["device:nle_playback_snap_off"],
+        )
+        self.assertIn(
+            "--require-c132-retained-visible-window-layout-cache-evidence",
+            commands["device:nle_playback_snap_off"],
+        )
+        self.assertIn(
+            "--min-c132-playback-retained-visible-window-layout-cache-hit-count 1",
             commands["device:nle_playback_snap_off"],
         )
         self.assertIn(

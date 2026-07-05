@@ -208,8 +208,22 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'id=B400F9BC-C2E5-4F17-ABA7-3E104CB7D153' -parallel-testing-enabled NO -only-testing:TaptionTests/NLEClipStripTimelineLayoutTests/subtitleFrameTrackUsesC132VisibleLayoutCacheBeforeRenderBlocks -only-testing:TaptionTests/TimelineRenderSurfaceStaticCacheTests/renderPacketDiagnosticsExposeAnalyzerFields -only-testing:TaptionTests/SubtitleSegmentRenderWindowTests -only-testing:TaptionTests/SegmentTimelineChromeStyleResolverTests -quiet`.
   - Generic iOS build passed:
     `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`.
-  - This is source/test/build proof only. Connected-iPad C132 runtime-log proof,
-    physical same-direction UITouch proof, and App Store/TestFlight release proof
+  - C132 analyzer gate tests passed:
+    `python3 -m unittest ios/Scripts/test_analyze_device_timeline_log.py ios/Scripts/test_run_nle_text_visible_playback_probe.py ios/Scripts/test_run_nle_validation_matrix.py`
+    (`162` tests).
+  - Fresh connected-iPad C132 runtime-log proof was captured at
+    `ios/Reports/BetaDeviceTest/c132-retained-visible-layout-cache-text-visible-20260705T191217Z/`.
+    The full text-visible runner exited `5` due to separate strict gates
+    (`cpu_p95=92.9 > 80`, C117 sent count `2 > 0`, and playhead widget source
+    contract), but the focused C132 analyzer summary
+    `c132-focused-summary.json` passed with `failures=[]`, session
+    `C6DEC4B5-F3AA-4750-9755-82E7E6A9B96C`, render packet samples `17`, all
+    seven C132 fields present in `17` records, active-record ratio `1.0`,
+    playback hit records `13`, playback lookup/hit/miss max `459/385/74`,
+    block max `66`, frame-span max `431`, and frame drops `0`.
+  - This proves C132 source/test/build wiring and focused connected-iPad
+    runtime-log evidence. Physical same-direction UITouch proof, the full
+    text-visible strict performance gate, and App Store/TestFlight release proof
     remain separate open gates.
 - latest NLE project graph model proof:
   - `NLEProjectGraphSnapshot` now builds deterministic project/media/clip/caption

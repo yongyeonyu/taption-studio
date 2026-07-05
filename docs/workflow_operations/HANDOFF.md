@@ -75,8 +75,16 @@ evidence surfaces.
   caching in `SubtitleFrameTrackView` and emits
   `c132_retained_visible_window_layout_cache_*` render-packet diagnostics.
   Focused render-window/static-cache/source tests, `git diff --check`,
-  `validate_version.sh`, and generic iOS build passed; connected-iPad C132
-  runtime-log proof and physical UITouch proof remain open.
+  `validate_version.sh`, and generic iOS build passed. The follow-up C132
+  analyzer gate is wired into the text-visible/NLE runners and focused script
+  tests passed. Fresh connected-iPad C132 runtime-log proof is at
+  `ios/Reports/BetaDeviceTest/c132-retained-visible-layout-cache-text-visible-20260705T191217Z/c132-focused-summary.json`
+  with `failures=[]`, session `C6DEC4B5-F3AA-4750-9755-82E7E6A9B96C`,
+  render packet samples `17`, active ratio `1.0`, playback hit records `13`,
+  and playback lookup/hit/miss max `459/385/74`. The full text-visible runner
+  still failed separate strict gates (`cpu_p95=92.9`, C117 sent count `2`,
+  playhead widget source contract), so full NLE performance proof and physical
+  UITouch proof remain open.
 - Device runtime behavior remains separate from release upload/install proof.
 - Current execution source of truth is `docs/planning_queue/ACTION_ITEMS.md`.
 - Historical release, NLE, STT, Jammini, and long handoff notes were compacted

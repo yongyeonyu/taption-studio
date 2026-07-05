@@ -2696,6 +2696,226 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
             {"viewport_static_text_source_pruning": 1},
         )
 
+    def test_c132_retained_visible_window_layout_cache_gate_rejects_missing_fields(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-c132-missing",
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-c132-missing",
+                        "reason": "playback_tick",
+                        "is_playing": True,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c132-retained-visible-window-layout-cache-evidence",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn(
+            "missing C132 retained visible-window layout cache evidence",
+            result.stdout,
+        )
+        self.assertIn(
+            "missing C132 evidence field is_c132_retained_visible_window_layout_cache_active",
+            result.stdout,
+        )
+        self.assertIn(
+            "missing C132 evidence field c132_retained_visible_window_layout_cache_hit",
+            result.stdout,
+        )
+
+    def test_c132_retained_visible_window_layout_cache_gate_accepts_playback_hit(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-c132-hit",
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-c132-hit",
+                        "reason": "appear",
+                        "is_playing": False,
+                        "is_c132_retained_visible_window_layout_cache_active": True,
+                        "c132_retained_visible_window_layout_cache_lookup_count": 1,
+                        "c132_retained_visible_window_layout_cache_hit_count": 0,
+                        "c132_retained_visible_window_layout_cache_miss_count": 1,
+                        "c132_retained_visible_window_layout_cache_hit": False,
+                        "c132_retained_visible_window_layout_cache_block_count": 12,
+                        "c132_retained_visible_window_layout_cache_frame_span": 0,
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-c132-hit",
+                        "reason": "playback_tick",
+                        "is_playing": True,
+                        "is_c132_retained_visible_window_layout_cache_active": True,
+                        "c132_retained_visible_window_layout_cache_lookup_count": 2,
+                        "c132_retained_visible_window_layout_cache_hit_count": 1,
+                        "c132_retained_visible_window_layout_cache_miss_count": 1,
+                        "c132_retained_visible_window_layout_cache_hit": True,
+                        "c132_retained_visible_window_layout_cache_block_count": 12,
+                        "c132_retained_visible_window_layout_cache_frame_span": 240,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c132-retained-visible-window-layout-cache-evidence",
+                "--min-c132-retained-visible-window-layout-cache-active-record-ratio",
+                "0.8",
+                "--min-c132-playback-retained-visible-window-layout-cache-lookup-count",
+                "1",
+                "--min-c132-playback-retained-visible-window-layout-cache-hit-count",
+                "1",
+                "--max-c132-playback-retained-visible-window-layout-cache-miss-count",
+                "1",
+                "--min-c132-playback-retained-visible-window-layout-cache-block-count",
+                "1",
+                "--min-c132-playback-retained-visible-window-layout-cache-frame-span",
+                "1",
+            )
+
+        self.assertEqual(result.returncode, 0, result.stdout)
+        payload = self.parse_summary(result.stdout)
+        self.assertEqual(
+            payload["c132_retained_visible_window_layout_cache_record_count"],
+            2,
+        )
+        self.assertEqual(
+            payload["c132_retained_visible_window_layout_cache_active_record_count"],
+            2,
+        )
+        self.assertEqual(
+            payload["c132_retained_visible_window_layout_cache_active_record_ratio"],
+            1.0,
+        )
+        self.assertEqual(
+            payload["c132_retained_visible_window_layout_cache_hit_record_count"],
+            1,
+        )
+        self.assertEqual(
+            payload["c132_playback_retained_visible_window_layout_cache_hit_record_count"],
+            1,
+        )
+        self.assertEqual(
+            payload["c132_playback_retained_visible_window_layout_cache_lookup_count_max"],
+            2.0,
+        )
+        self.assertEqual(
+            payload["c132_playback_retained_visible_window_layout_cache_hit_count_max"],
+            1.0,
+        )
+        self.assertEqual(
+            payload["c132_playback_retained_visible_window_layout_cache_miss_count_max"],
+            1.0,
+        )
+        self.assertEqual(
+            payload["c132_playback_retained_visible_window_layout_cache_block_count_max"],
+            12.0,
+        )
+        self.assertEqual(
+            payload["c132_playback_retained_visible_window_layout_cache_frame_span_max"],
+            240.0,
+        )
+
+    def test_c132_retained_visible_window_layout_cache_gate_rejects_inactive_and_miss_budget(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-c132-inactive",
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-c132-inactive",
+                        "reason": "playback_tick",
+                        "is_playing": True,
+                        "is_c132_retained_visible_window_layout_cache_active": False,
+                        "c132_retained_visible_window_layout_cache_lookup_count": 1,
+                        "c132_retained_visible_window_layout_cache_hit_count": 0,
+                        "c132_retained_visible_window_layout_cache_miss_count": 2,
+                        "c132_retained_visible_window_layout_cache_hit": False,
+                        "c132_retained_visible_window_layout_cache_block_count": 0,
+                        "c132_retained_visible_window_layout_cache_frame_span": 0,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c132-retained-visible-window-layout-cache-evidence",
+                "--min-c132-retained-visible-window-layout-cache-active-record-ratio",
+                "0.8",
+                "--min-c132-playback-retained-visible-window-layout-cache-hit-count",
+                "1",
+                "--max-c132-playback-retained-visible-window-layout-cache-miss-count",
+                "1",
+                "--min-c132-playback-retained-visible-window-layout-cache-block-count",
+                "1",
+                "--min-c132-playback-retained-visible-window-layout-cache-frame-span",
+                "1",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn(
+            "C132 retained visible-window layout cache never active",
+            result.stdout,
+        )
+        self.assertIn(
+            "C132 retained visible-window layout cache active-record ratio too low value=0.00 min=0.8",
+            result.stdout,
+        )
+        self.assertIn(
+            "C132 playback retained visible-window layout cache hit count too low value=0.0 min=1.0",
+            result.stdout,
+        )
+        self.assertIn(
+            "C132 playback retained visible-window layout cache miss count too high value=2.0 max=1.0",
+            result.stdout,
+        )
+        self.assertIn(
+            "C132 playback retained visible-window layout cache block count too low value=0.0 min=1.0",
+            result.stdout,
+        )
+        self.assertIn(
+            "C132 playback retained visible-window layout cache frame span too low value=0.0 min=1.0",
+            result.stdout,
+        )
+
     def test_c125_viewport_static_text_source_pruning_gate_rejects_low_reduction_and_unknown_owner(self) -> None:
         now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
         with tempfile.TemporaryDirectory() as temp:

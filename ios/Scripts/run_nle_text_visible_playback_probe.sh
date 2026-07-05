@@ -124,6 +124,12 @@ NLE_ANALYZER_ARGS=(
   --min-c125-static-text-source-block-skipped-count 10
   --min-c125-static-text-source-block-skipped-ratio 0.3
   --min-c125-viewport-static-text-source-pruning-active-record-ratio 0.8
+  --require-c132-retained-visible-window-layout-cache-evidence
+  --min-c132-retained-visible-window-layout-cache-active-record-ratio 0.8
+  --min-c132-playback-retained-visible-window-layout-cache-lookup-count 1
+  --min-c132-playback-retained-visible-window-layout-cache-hit-count 1
+  --min-c132-playback-retained-visible-window-layout-cache-block-count 1
+  --min-c132-playback-retained-visible-window-layout-cache-frame-span 1
   --require-c106-overlay-ownership-evidence
   --require-c107-diagnostics-io-budget-evidence
   --require-c107b-publish-coalescing-evidence

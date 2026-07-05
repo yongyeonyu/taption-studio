@@ -213,6 +213,25 @@
       `validate_version.sh`, and generic iOS build passed. This is source/test/
       build proof only; it does not close physical same-direction UITouch proof
       or connected-iPad runtime cache evidence.
+  14. `2026-07-06 KST` C132 analyzer and connected-iPad runtime-log gate:
+      `analyze_device_timeline_log.py` now parses and gates the C132 retained
+      visible-window layout cache fields, and the text-visible/NLE validation
+      runners now include the C132 analyzer requirement. Focused script tests
+      passed with `python3 -m unittest ios/Scripts/test_analyze_device_timeline_log.py
+      ios/Scripts/test_run_nle_text_visible_playback_probe.py
+      ios/Scripts/test_run_nle_validation_matrix.py`. Fresh connected-iPad
+      app-container log proof lives at
+      `ios/Reports/BetaDeviceTest/c132-retained-visible-layout-cache-text-visible-20260705T191217Z/`:
+      the focused C132 summary has `failures=[]`, session
+      `C6DEC4B5-F3AA-4750-9755-82E7E6A9B96C`, render packet samples `17`,
+      all seven C132 fields present in `17` records, active-record ratio `1.0`,
+      playback hit records `13`, playback lookup/hit/miss max `459/385/74`,
+      block max `66`, frame-span max `431`, CPU p95 `92.9`, and frame drops
+      `0`. The full text-visible runner still exited `5` because of separate
+      strict gates (`cpu_p95` over `80`, C117 sent count `2 > 0`, and playhead
+      widget source contract), so this row proves C132 runtime-log evidence only;
+      it does not close the full NLE performance gate or physical same-direction
+      UITouch proof.
 - Remaining actions:
   1. Keep any future physical same-direction two-finger drag as a separate
      proof row if XCTest or manual production observation can emit real UITouch
@@ -246,9 +265,11 @@
      per interaction. Background standalone speech-region/VAD progress publishing
      and priority throttling is now addressed as a source/test/build slice, and
      C132 retained visible-window subtitle layout caching is now source/test/build
-     proved. Next safe speed slice is connected-iPad C132 runtime-log analyzer
-     gating or a deeper retained render-packet cache above static text/fill
-     surface resolution.
+     and focused connected-iPad runtime-log proved. Next safe speed slice is the
+     full text-visible strict-gate cleanup shown by the same iPad run
+     (`cpu_p95=92.9`, C117 sent count `2`, playhead widget source contract) or a
+     deeper retained render-packet cache above static text/fill surface
+     resolution.
 - Owner files:
   - `ios/Taption/UI/Release/TimelineTrackpadView.swift`
   - `ios/Taption/UI/Release/TimelineTrackpadTouchSurface.swift`
