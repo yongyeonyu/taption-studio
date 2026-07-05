@@ -92,7 +92,7 @@ struct NLEClipStripTimelineLayoutTests {
         let playbackOverlayRange = try #require(panelSource.range(of: "VideoWidgetKeyboardPreservingTouchOverlay("))
         let globalKeyboardGestureRange = try #require(
             panelSource.range(
-                of: ".simultaneousGesture(keyboardPreservingTouchGesture)",
+                of: ".simultaneousGesture(keyboardPreservingTouchGesture, including: .gesture)",
                 range: playbackOverlayRange.upperBound..<panelSource.endIndex
             )
         )
@@ -102,8 +102,11 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(playbackOverlayRange.lowerBound < globalKeyboardGestureRange.lowerBound)
         #expect(globalKeyboardGestureRange.lowerBound < canvasMenuRange.lowerBound)
         #expect(!String(panelSource[canvasMenuRange.lowerBound...]).contains(".simultaneousGesture(keyboardPreservingTouchGesture)"))
+        #expect(panelSource.contains(".simultaneousGesture(phoneSourceStatusRevealGesture(isPhone: isPhone), including: .gesture)"))
         #expect(overlaySource.contains("\"video_canvas_settings_updated\""))
-        #expect(!overlaySource.contains("\"video_canvas_menu_tapped\""))
+        #expect(overlaySource.contains("\"video_canvas_settings_presented\""))
+        #expect(overlaySource.contains(".popover(isPresented: $isPresented"))
+        #expect(!overlaySource.contains("Menu {"))
     }
 
     @Test func viewportScrubOverlayAllowsExclusionRectsForNLETrimHandles() throws {

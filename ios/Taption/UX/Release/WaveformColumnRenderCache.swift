@@ -1,7 +1,7 @@
 import Combine
 import Foundation
 
-nonisolated struct WaveformColumnRenderSignature: Equatable, Sendable {
+nonisolated struct WaveformColumnRenderSignature: Equatable, Hashable, Sendable {
     let sourceID: String
     let durationMicros: Int64
     let fpsMilliframe: Int64
@@ -15,7 +15,7 @@ nonisolated struct WaveformColumnRenderSignature: Equatable, Sendable {
     let maxHeight: Int
     let columnMode: String
 
-    nonisolated struct LevelSignature: Equatable, Sendable {
+    nonisolated struct LevelSignature: Equatable, Hashable, Sendable {
         let decimation: Int
         let peakCount: Int
     }

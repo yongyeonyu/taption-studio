@@ -81,6 +81,36 @@ final class WaveformColumnRenderCacheTests: XCTestCase {
         XCTAssertEqual(renderCache.rebuildCount, 2)
     }
 
+    @MainActor
+    func testRenderSignatureChangesWhenPeakContentChangesWithSameDescriptorShape() {
+        let progressCache = makeWaveformCache(
+            peaks: Array(repeating: 0, count: 1_200),
+            sourceID: "same-shape-progress.mov"
+        )
+        let loadedCache = makeWaveformCache(
+            peaks: (0..<1_200).map { Float(($0 % 60) + 1) / 60 },
+            sourceID: "same-shape-progress.mov"
+        )
+
+        let first = WaveformColumnRenderSignature(
+            cache: progressCache,
+            width: 320,
+            visibleStart: 1,
+            visibleEnd: 8,
+            maxHeight: 14
+        )
+        let second = WaveformColumnRenderSignature(
+            cache: loadedCache,
+            width: 320,
+            visibleStart: 1,
+            visibleEnd: 8,
+            maxHeight: 14
+        )
+
+        XCTAssertNotEqual(first, second)
+        XCTAssertEqual(Set([first, second]).count, 2)
+    }
+
     private func makeWaveformCache(
         peaks: [Float] = (0..<1_200).map { Float(($0 % 60) + 1) / 60 },
         sourceID: String = "column-cache.mov"

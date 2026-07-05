@@ -273,8 +273,8 @@ struct VideoPlayerPanelView: View {
                         .position(x: centerPlaybackHitRect.midX, y: centerPlaybackHitRect.midY)
                     }
                 }
-                .simultaneousGesture(phoneSourceStatusRevealGesture(isPhone: isPhone))
-                .simultaneousGesture(keyboardPreservingTouchGesture)
+                .simultaneousGesture(phoneSourceStatusRevealGesture(isPhone: isPhone), including: .gesture)
+                .simultaneousGesture(keyboardPreservingTouchGesture, including: .gesture)
                 .overlay(alignment: .topLeading) {
                     if isVideoLoaded {
                         VideoCanvasControlsMenuView(
