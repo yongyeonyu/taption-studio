@@ -56,8 +56,8 @@
 - Current blockers by item:
   1. Touch latency: physical two-finger slice UITouch proof is still required;
      internal replay remains separate.
-  2. iPad keyboard stuck dismissal: latest real-device logs must be captured and
-     the unexpected keyboard popup that does not disappear must be fixed.
+  2. iPad keyboard stuck dismissal: a focus-reacquisition source fix is pushed,
+     but affected-workflow real-device logs and closure proof are still required.
   3. Manual VAD menu: VAD now stays idle on load, the bottom-menu `VAD` popup
      can start explicit detection, Auto Caption runs VAD preflight when needed,
      and the popup can deep-link to the existing advanced VAD settings.
@@ -254,26 +254,38 @@
      `keyboard_retention_active_record_count=64`; this shows the copied current
      session ended with the keyboard dismissed, but it is still not the affected
      owner-session stuck workflow.
+  7. `2026-07-06 KST` source fix/review slice pushed as `dfc006497` on
+     `origin/main`: explicit subtitle text editing now clears stale
+     navigation-focus suppression before editor mode publication; both timeline
+     context paths route `focusedEditingSubtitleID` through
+     `KeyboardNavigationOverlayPolicy.focusedTimelineSubtitleID(...)`; subtitle
+     row focus acquisition is gated by active text editing rather than a one-shot
+     force-focus flag. Focused tests passed for the keyboard policy/source guard,
+     editor text-input navigation, import runtime restore, and timeline scrub
+     coalescing paths; generic iOS build passed. Connected iPad install/launch
+     also succeeded with `ios/Reports/Logs/device-build.log`,
+     `ios/Reports/Logs/device-install.log`, and
+     `ios/Reports/Logs/device-launch.log`. This is source/build/install proof,
+     not affected-workflow keyboard-stuck closure proof.
 - Remaining actions:
   1. Capture the affected iPad's latest Taption log and narrow the event chain
      around `keyboard_visible`, `keyboard_height`,
      `keyboard_retention_active`, pending explicit keyboard hide, first
      responder registration, and `text_focus` phases.
-  2. Identify the path that opens the keyboard without an explicit subtitle text
-     edit request, including playback selection sync, timeline navigation,
-     keyboard-retention responder, preserved focus acquisition, and subtitle
-     editor transfer.
-  3. Fix dismissal so outside tap, explicit keyboard hide, leaving edit mode,
-     clip/timeline selection, popup presentation, and playback/navigation
-     cancel pending focus acquisition, release keyboard retention, and resign
-     any stale first responder.
+  2. Re-run the owner-reported workflow on device and confirm whether any path
+     still opens the keyboard without an explicit subtitle text edit request,
+     including playback selection sync, timeline navigation, keyboard-retention
+     responder, preserved focus acquisition, and subtitle editor transfer.
+  3. If the behavior persists, fix the remaining dismissal path so outside tap,
+     explicit keyboard hide, leaving edit mode, clip/timeline selection, popup
+     presentation, and playback/navigation cancel pending focus acquisition,
+     release keyboard retention, and resign any stale first responder.
   4. Keep intentional keyboard-preserving flows intact: owner-enabled text edit,
      LOCK/continuous subtitle editing, subtitle editor transfer, boundary drag
      preservation, and hardware-keyboard navigation must not regress.
-  5. Add focused unit/source coverage for explicit keyboard hide, stale refocus
-     suppression, keyboard retention release, and same-segment blur behavior;
-     then capture connected-iPad proof that the keyboard does not reappear or
-     remain stuck after the reported workflow.
+  5. Capture connected-iPad proof that the keyboard does not reappear or remain
+     stuck after the reported workflow, then move the item only if that proof is
+     current-session and matches the affected owner path.
 - Owner files:
   - `ios/Taption/UI/Release/EditorCanvasView+Keyboard.swift`
   - `ios/Taption/UX/Release/EditorTextInputNavigationController.swift`

@@ -5,7 +5,7 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
 
 ## Current Verification Snapshot
 
-- date: `2026-07-04`
+- date: `2026-07-06`
 - branch: `main`
 - app version/build: `01.00.56 (113)`
 - TestFlight: build `113` is `VALID` / `INTERNAL_ONLY`, delivery UUID
@@ -67,6 +67,23 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     connected-iPad behavior proof remain separate open gates documented in
     `ACTION_ITEMS.md`. The L-handle physical XCUITest gate is now accepted
     separately and must not be used as retained-render touch proof.
+- latest post-push keyboard/source validation:
+  - Commit `dfc006497` is pushed to `origin/main` after code review and source
+    fixes for edit-mode keyboard focus reacquisition, global-canvas scrub seek
+    throttling, and photo-library project runtime restore routing.
+  - `git diff --check` passed before commit.
+  - Focused Swift tests passed:
+    `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/ContentViewModelTests/importingAISSProjectRestoresPhotoRuntimeFromTimelineClipSource -only-testing:TaptionTests/ContentViewModelTests/importingMulticlipPhotoLibraryAISSProjectDefersDirectRuntimeRestoreToNLE -only-testing:TaptionTests/ContentViewModelTests/importingPhotoLibraryAISSProjectRestoresVideoRuntimeWithoutReplacingProjectState -only-testing:TaptionTests/ContentViewModelTests/photoLibraryProjectRuntimeReattachmentDoesNotAppendDuplicateClip -only-testing:TaptionTests/TimelineScrubSeekCoalescerTests -only-testing:TaptionTests/EditorCanvasPopupKeyboardCleanupSourceTests -only-testing:TaptionTests/KeyboardNavigationOverlayPolicyTests -only-testing:TaptionTests/EditorTextInputNavigationControllerTests -quiet`.
+  - Generic iOS build passed:
+    `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`.
+  - Connected iPad install/launch passed for
+    `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E` with
+    `ios/Reports/Logs/device-build.log`,
+    `ios/Reports/Logs/device-install.log`, and
+    `ios/Reports/Logs/device-launch.log`.
+  - This is source/test/build/install proof. The owner-reported
+    stuck-keyboard workflow still requires current-session affected-path iPad
+    log and runtime behavior proof before `ACTION_ITEMS.md` can be closed.
 - latest NLE project graph model proof:
   - `NLEProjectGraphSnapshot` now builds deterministic project/media/clip/caption
     track/caption segment/cut nodes plus graph edges from AISS mapped fields or

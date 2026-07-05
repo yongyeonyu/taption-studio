@@ -11,7 +11,7 @@ lives in `docs/archive_legacy/live_doc_full_snapshots_20260628/HANDOFF_full.md`.
 - scheme: `Taption`
 - bundle id: `com.taption.app`
 - canonical branch: `main`
-- current release checkpoint: `01.00.19 (75)`
+- current TestFlight checkpoint: `01.00.56 (113)` / `VALID` / `INTERNAL_ONLY`
 - latest release tag: `v01.00.19`
 - active execution queue: `docs/planning_queue/ACTION_ITEMS.md`
 - agent workflow router: `docs/workflow_operations/AGENT_HARNESS.md`
@@ -24,10 +24,17 @@ evidence surfaces.
 
 ## Latest Repository Note
 
-2026-06-28:
+2026-07-06:
 
-- `01.00.19 (75)` TestFlight closeout is valid/internal-only.
-- Device runtime behavior remains separate from release upload proof.
+- `01.00.56 (113)` TestFlight delivery is valid/internal-only; latest public
+  release tag remains `v01.00.19`.
+- Commit `dfc006497` is pushed to `origin/main` after the edit-mode keyboard
+  focus reacquisition/source fix, scrub seek throttle, and photo-library project
+  runtime restore tests.
+- Connected iPad install/launch proof exists in `ios/Reports/Logs/device-build.log`,
+  `ios/Reports/Logs/device-install.log`, and `ios/Reports/Logs/device-launch.log`;
+  it is not owner-workflow keyboard-stuck closure proof.
+- Device runtime behavior remains separate from release upload/install proof.
 - Current execution source of truth is `docs/planning_queue/ACTION_ITEMS.md`.
 - Historical release, NLE, STT, Jammini, and long handoff notes were compacted
   into `docs/archive_legacy/`.
@@ -65,7 +72,7 @@ Every meaningful handoff must state:
 - completed queue history: `docs/planning_queue/complete_action_item.md`
 - validation policy: `docs/quality_validation/VALIDATION.md`
 - generated evidence: `ios/Reports/`
-- release note: `docs/release_notes/RELEASE_v01.00.19.md`
+- release note: `docs/release_notes/RELEASE_v01.00.56.md`
 - historical archive: `docs/archive_legacy/`
 
 Do not copy long dated logs back into this file. Summarize the current truth and
