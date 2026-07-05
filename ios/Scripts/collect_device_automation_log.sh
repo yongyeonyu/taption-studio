@@ -10,6 +10,9 @@ REMOTE_INPUT_LOG_PATH="${REMOTE_INPUT_LOG_PATH:-$REMOTE_AUTOMATION_DIR/input.jso
 DEVICE_LABEL="${DEVICE_LABEL:-${DEVICE_ID:-device}}"
 COPY_TIMEOUT_SECONDS="${COPY_TIMEOUT_SECONDS:-60}"
 COPY_RETRIES="${COPY_RETRIES:-3}"
+STABLE_LOG_COPY="${STABLE_LOG_COPY:-0}"
+STABLE_LOG_COPY_DELAY_SECONDS="${STABLE_LOG_COPY_DELAY_SECONDS:-1}"
+REQUIRE_STABLE_LOG_COPY="${REQUIRE_STABLE_LOG_COPY:-0}"
 
 mkdir -p "$OUTPUT_DIR"
 
@@ -79,10 +82,49 @@ copy_device_file() {
   return 1
 }
 
+copy_device_file_stable() {
+  local label="$1"
+  local source_path="$2"
+  local destination_path="$3"
+  local json_path="$4"
+  local log_path="$5"
+
+  if ! copy_device_file "$label" "$source_path" "$destination_path" "$json_path" "$log_path"; then
+    return 1
+  fi
+  if [[ "$STABLE_LOG_COPY" != "1" ]]; then
+    return 0
+  fi
+
+  local first_size
+  local stable_destination_path="${destination_path}.stable"
+  local stable_json_path="${json_path%.json}-stable.json"
+  local stable_log_path="${log_path%.log}-stable.log"
+  first_size="$(wc -c < "$destination_path" | tr -d '[:space:]')"
+  sleep "$STABLE_LOG_COPY_DELAY_SECONDS"
+  if ! copy_device_file "$label stable pass" "$source_path" "$stable_destination_path" "$stable_json_path" "$stable_log_path"; then
+    if [[ "$REQUIRE_STABLE_LOG_COPY" == "1" ]]; then
+      return 1
+    fi
+    echo "$label stable pass failed; using first copy: $destination_path" >&2
+    return 0
+  fi
+
+  local second_size
+  second_size="$(wc -c < "$stable_destination_path" | tr -d '[:space:]')"
+  mv -f "$stable_destination_path" "$destination_path"
+  echo "$label selected stable second copy: $destination_path"
+  if [[ "$REQUIRE_STABLE_LOG_COPY" == "1" && "$first_size" != "$second_size" ]]; then
+    echo "$label changed between stable-copy passes: first_bytes=$first_size second_bytes=$second_size" >&2
+    return 1
+  fi
+  return 0
+}
+
 input_copied=0
 latest_copied=0
 
-if copy_device_file \
+if copy_device_file_stable \
     "Interaction input log" \
     "$REMOTE_INPUT_LOG_PATH" \
     "$base_path-input.jsonl" \
@@ -91,7 +133,7 @@ if copy_device_file \
   input_copied=1
 fi
 
-if copy_device_file \
+if copy_device_file_stable \
     "Automation log" \
     "$REMOTE_LOG_PATH" \
     "$base_path-latest.jsonl" \

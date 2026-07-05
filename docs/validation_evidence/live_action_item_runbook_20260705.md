@@ -3,8 +3,8 @@
 - Source evidence: `/Users/u_mo_c/Documents/taption/docs/validation_evidence/live_action_item_gates_20260705.json`
 - Gate status: `blocked_external_gates`
 - All local gates accounted: `true`
-- Accepted count: `0` / `9`
-- Safely blocked count: `9` / `9`
+- Accepted count: `0` / `10`
+- Safely blocked count: `10` / `10`
 - Ready-for-device-proof count: `0`
 
 This runbook does not prove completion. It only lists the next evidence needed to move each remaining item.
@@ -33,7 +33,7 @@ xcrun devicectl device info lockState --device 4CEC6BE9-E528-52A1-AB94-654A6CDA7
 ios/Scripts/run_comprehensive_xcui_device_validation.sh
 ios/Scripts/run_multitouch_xcui_device_test.sh
 ios/Scripts/run_two_finger_slice_xcui_device_test.sh
-INSTALL_AND_LAUNCH_FIRST=1 PREPARE_TOUCH_FIXTURE_FIRST=1 MANUAL_PROOF_WAIT_SECONDS=90 DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E ios/Scripts/run_physical_two_finger_slice_manual_gate.sh
+INSTALL_AND_LAUNCH_FIRST=1 PREPARE_TOUCH_FIXTURE_FIRST=1 FIXTURE_READY_TIMEOUT_SECONDS=30 MANUAL_PROOF_WAIT_SECONDS=90 POST_MANUAL_GESTURE_SETTLE_SECONDS=2 DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E ios/Scripts/run_physical_two_finger_slice_manual_gate.sh
 ```
 
 ## 2. `ipad-keyboard-spurious-popup-stuck-dismissal`
@@ -78,7 +78,31 @@ DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E ios/Scripts/collect_device_automa
 python3 ios/Scripts/audit_live_action_item_gates.py --repo-root . --require-accounted
 ```
 
-## 4. `recognition-model-lifecycle-hardening`
+## 4. `manual-vad-cut-boundary-detection-ruler-snap-and-stt-alignment`
+
+- Status: `blocked`
+- Accepted: `false`
+- Safely blocked: `true`
+- Blocked reasons:
+  - manual_vad_precise_cut_detection_not_implemented
+  - cut_boundaries_not_persisted_as_editable_project_state
+  - ruler_cut_boundary_handle_and_snap_proof_missing
+  - stt_cut_alignment_connected_ipad_proof_missing
+- Next unblock actions:
+  - Run precise cut-boundary detection when manual VAD is confirmed, without overwriting saved exact/user cut boundaries.
+  - Persist detected/exact cut boundaries through project save, autosave, and reopen.
+  - Add ruler triangle handles, drag/delete interactions, magnetic snapping, and STT boundary alignment proof.
+- Proof boundary:
+  - Existing background cut candidate sources and snap candidate names do not complete manual-VAD-triggered precise cut detection.
+  - Completion requires project persistence, ruler UI, snapping, STT alignment, and connected-iPad proof.
+- Local command aids:
+```bash
+rg -n "VideoCutBoundary|cut_boundary|cut_exact|cut_detected|SubtitleBoundarySnapping" ios/Taption ios/TaptionTests
+python3 ios/Scripts/audit_live_action_item_gates.py --repo-root . --require-accounted
+cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests -quiet
+```
+
+## 5. `recognition-model-lifecycle-hardening`
 
 - Status: `blocked`
 - Accepted: `false`
@@ -101,7 +125,7 @@ ios/Scripts/run_stt_medium_manifest_gate_beta_plan.sh
 ios/Scripts/run_stt_model_lifecycle_relaunch_beta_plan.sh
 ```
 
-## 5. `app-store-closeout`
+## 6. `app-store-closeout`
 
 - Status: `blocked`
 - Accepted: `false`
@@ -121,7 +145,7 @@ python3 ios/Scripts/write_app_store_text_submission_packet.py --repo-root . --re
 python3 ios/Scripts/audit_app_store_connect_account_probe.py --repo-root . --require-blocked
 ```
 
-## 6. `nle-project-compatibility-and-multiclip-editing`
+## 7. `nle-project-compatibility-and-multiclip-editing`
 
 - Status: `blocked`
 - Accepted: `false`
@@ -140,7 +164,7 @@ python3 ios/Scripts/audit_live_action_item_gates.py --repo-root . --require-acco
 cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/NLEProjectGraphSnapshotTests -quiet
 ```
 
-## 7. `ipad-portrait-refinement-and-iphone-support`
+## 8. `ipad-portrait-refinement-and-iphone-support`
 
 - Status: `blocked`
 - Accepted: `false`
@@ -159,7 +183,7 @@ python3 ios/Scripts/audit_future_device_readiness.py --repo-root . --require-blo
 python3 ios/Scripts/audit_device_surface_release_scope.py --repo-root . --require-pass
 ```
 
-## 8. `high-tier-stt1-stt2-vad-ensemble`
+## 9. `high-tier-stt1-stt2-vad-ensemble`
 
 - Status: `blocked`
 - Accepted: `false`
@@ -176,7 +200,7 @@ python3 ios/Scripts/audit_high_tier_ensemble_exposure_gate.py --repo-root . --re
 ios/Scripts/run_whisper_progressive_device_proof.sh
 ```
 
-## 9. `rnnoise-audio-noise-reduction`
+## 10. `rnnoise-audio-noise-reduction`
 
 - Status: `blocked`
 - Accepted: `false`

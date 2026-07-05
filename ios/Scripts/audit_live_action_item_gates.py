@@ -35,6 +35,7 @@ LIVE_ORDER = [
     "touch-latency-procreate-class-input-pipeline",
     "ipad-keyboard-spurious-popup-stuck-dismissal",
     "manual-vad-menu-and-explicit-speech-region-detection",
+    "manual-vad-cut-boundary-detection-ruler-snap-and-stt-alignment",
     "recognition-model-lifecycle-hardening",
     "app-store-closeout",
     "nle-project-compatibility-and-multiclip-editing",
@@ -823,6 +824,35 @@ def manual_vad_item(repo_root: Path) -> dict[str, Any]:
     )
 
 
+def manual_vad_cut_boundary_item(repo_root: Path) -> dict[str, Any]:
+    source_paths = [
+        repo_root / "ios/Taption/Core/Release/Media/VideoCutBoundaryBackgroundDetector.swift",
+        repo_root / "ios/Taption/UX/Release/SubtitleBoundarySnapping.swift",
+    ]
+    present_sources = [str(path) for path in source_paths if path.exists()]
+    return static_blocked_item(
+        "manual-vad-cut-boundary-detection-ruler-snap-and-stt-alignment",
+        blocked_reasons=[
+            "manual_vad_precise_cut_detection_not_implemented",
+            "cut_boundaries_not_persisted_as_editable_project_state",
+            "ruler_cut_boundary_handle_and_snap_proof_missing",
+            "stt_cut_alignment_connected_ipad_proof_missing",
+        ],
+        next_unblock_actions=[
+            "Run precise cut-boundary detection when manual VAD is confirmed, without overwriting saved exact/user cut boundaries.",
+            "Persist detected/exact cut boundaries through project save, autosave, and reopen.",
+            "Add ruler triangle handles, drag/delete interactions, magnetic snapping, and STT boundary alignment proof.",
+        ],
+        proof_boundary=[
+            "Existing background cut candidate sources and snap candidate names do not complete manual-VAD-triggered precise cut detection.",
+            "Completion requires project persistence, ruler UI, snapping, STT alignment, and connected-iPad proof.",
+        ],
+        facts={
+            "existing_cut_boundary_sources": present_sources,
+        },
+    )
+
+
 def recognition_item(repo_root: Path) -> dict[str, Any]:
     medium = audit_medium(repo_root, repo_root / DEFAULT_MEDIUM_EVIDENCE)
     storage = analyze_whisper_storage(repo_root)
@@ -1119,6 +1149,7 @@ def audit(args: argparse.Namespace) -> dict[str, Any]:
             keyboard_focus_incident_facts(latest_keyboard_focus_incident(repo_root))
         ),
         manual_vad_item(repo_root),
+        manual_vad_cut_boundary_item(repo_root),
         recognition_item(repo_root),
         app_store_item(repo_root),
         nle_project_compatibility_item(repo_root),

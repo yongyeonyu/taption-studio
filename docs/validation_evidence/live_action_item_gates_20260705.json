@@ -4,6 +4,7 @@
     "touch-latency-procreate-class-input-pipeline",
     "ipad-keyboard-spurious-popup-stuck-dismissal",
     "manual-vad-menu-and-explicit-speech-region-detection",
+    "manual-vad-cut-boundary-detection-ruler-snap-and-stt-alignment",
     "recognition-model-lifecycle-hardening",
     "app-store-closeout",
     "nle-project-compatibility-and-multiclip-editing",
@@ -16,6 +17,7 @@
     "touch-latency-procreate-class-input-pipeline",
     "ipad-keyboard-spurious-popup-stuck-dismissal",
     "manual-vad-menu-and-explicit-speech-region-detection",
+    "manual-vad-cut-boundary-detection-ruler-snap-and-stt-alignment",
     "recognition-model-lifecycle-hardening",
     "app-store-closeout",
     "nle-project-compatibility-and-multiclip-editing",
@@ -24,7 +26,7 @@
     "rnnoise-audio-noise-reduction"
   ],
   "audit_items_not_in_action_items": [],
-  "item_count": 9,
+  "item_count": 10,
   "item_order_matches_action_items": true,
   "items": [
     {
@@ -42,7 +44,7 @@
           "touch_proof_passed": false
         },
         "device_lock": {
-          "device_id": "4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E",
+          "device_id": "",
           "lock_state_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260705T104255Z-keyboard-stuck-postpatch/device-lock-state.log",
           "locked": false,
           "output_excerpt": "19:45:13 Acquired tunnel connection to device. 19:45:13 Acquired usage assertion. Current device lock state: • deviceIdentifier: 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E • passcodeRequired: false • unlockedSinceBoot: true",
@@ -57,20 +59,12 @@
           "automation_mode_on_demand_timeout": true,
           "automation_mode_on_demand_timeout_excerpt": "Writing result bundle at path: /Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260705T104255Z-keyboard-stuck-postpatch/xcui-device-test.xcresult 2026-07-05 19:46:22.433 xcodebuild[82008:2001894] IDETestOperationsObserverDebug: ",
           "automation_mode_on_demand_timeout_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260705T104255Z-keyboard-stuck-postpatch/xcui-device-test.log",
-          "developer_tools_command": {
-            "available": true,
-            "output": "Developer mode is currently enabled.\n",
-            "returncode": 0
-          },
+          "developer_tools_command": {},
           "developer_tools_security_disabled": false,
           "developer_tools_security_enabled": true,
           "developer_tools_status_excerpt": "Developer mode is currently enabled.",
-          "live_command": {
-            "available": true,
-            "output": "Automation Mode is disabled.\nThis device DOES NOT REQUIRE user authentication to enable Automation Mode.\n",
-            "returncode": 0
-          },
-          "source": "live",
+          "live_command": {},
+          "source": "log",
           "status_excerpt": "Automation Mode is disabled. This device DOES NOT REQUIRE user authentication to enable Automation Mode.",
           "status_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260705T104255Z-keyboard-stuck-postpatch/host-automation-mode.log",
           "status_log_exists": true
@@ -218,6 +212,33 @@
       "proof_boundary": [
         "Local source/tests now cover manual VAD entry points, runtime-only subtitle/export preservation, and NLE runtime speech-range remapping.",
         "They do not replace current connected-iPad visual proof for the actual VAD popup and physical multiclip edit routes."
+      ],
+      "safely_blocked": true,
+      "status": "blocked"
+    },
+    {
+      "accepted": false,
+      "blocked_reasons": [
+        "manual_vad_precise_cut_detection_not_implemented",
+        "cut_boundaries_not_persisted_as_editable_project_state",
+        "ruler_cut_boundary_handle_and_snap_proof_missing",
+        "stt_cut_alignment_connected_ipad_proof_missing"
+      ],
+      "facts": {
+        "existing_cut_boundary_sources": [
+          "/Users/u_mo_c/Documents/taption/ios/Taption/Core/Release/Media/VideoCutBoundaryBackgroundDetector.swift",
+          "/Users/u_mo_c/Documents/taption/ios/Taption/UX/Release/SubtitleBoundarySnapping.swift"
+        ]
+      },
+      "id": "manual-vad-cut-boundary-detection-ruler-snap-and-stt-alignment",
+      "next_unblock_actions": [
+        "Run precise cut-boundary detection when manual VAD is confirmed, without overwriting saved exact/user cut boundaries.",
+        "Persist detected/exact cut boundaries through project save, autosave, and reopen.",
+        "Add ruler triangle handles, drag/delete interactions, magnetic snapping, and STT boundary alignment proof."
+      ],
+      "proof_boundary": [
+        "Existing background cut candidate sources and snap candidate names do not complete manual-VAD-triggered precise cut detection.",
+        "Completion requires project persistence, ruler UI, snapping, STT alignment, and connected-iPad proof."
       ],
       "safely_blocked": true,
       "status": "blocked"
@@ -1217,6 +1238,7 @@
           "stt2_dedicated_prewarm_lane_present": true,
           "stt2_prepare_mitigation_fields_present": true,
           "stt2_queued_ui_tests_present": true,
+          "stt2_regional_model_catalog_fail_closed": true,
           "stt2_runtime_start_keeps_candidate_queued": true,
           "stt2_toggle_uses_explicit_queued_ui": true,
           "timeline_menu_hides_stt2_controls_by_default": true,
@@ -1242,7 +1264,20 @@
           "status": "source_queued_ui_and_dedicated_stt2_prewarm_present"
         },
         "status": "blocked",
-        "stt2_prepare_elapsed_sec": 0.0006316249491646886
+        "stt2_prepare_elapsed_sec": 0.0006316249491646886,
+        "stt2_regional_catalog": {
+          "blocked_slot_count": 3,
+          "candidate_slot_count": 3,
+          "catalog_path": "/Users/u_mo_c/Documents/taption/docs/speech_stt/STT2_REGIONAL_MODEL_CATALOG.json",
+          "download_enabled_count": 0,
+          "failures": [],
+          "fully_proven_candidate_count": 0,
+          "public_default_exposure_count": 0,
+          "release_candidate_count": 0,
+          "selected_regional_count": 0,
+          "status": "pass",
+          "stt2_regional_catalog_fail_closed_ready": true
+        }
       },
       "id": "high-tier-stt1-stt2-vad-ensemble",
       "next_unblock_actions": [
@@ -1461,7 +1496,7 @@
     "This audit prevents local/source gates from being confused with account, device, owner, or license proof."
   ],
   "ready_for_device_proof_count": 0,
-  "safely_blocked_count": 9,
+  "safely_blocked_count": 10,
   "schema": "taption.live_action_item_gates.v1",
   "status": "blocked_external_gates",
   "unaccounted_blockers": [],

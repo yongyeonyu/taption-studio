@@ -7619,6 +7619,7 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
                         "automation_session_id": "session-two-finger-slice",
                         "action": "trackpad_two_finger_slice_visual",
                         "phase": "changed",
+                        "offset_y": 24,
                         "touch_window_kind": "two_finger_slice",
                         "touch_event_source": "ui_touch",
                         "touch_surface_event_path": "physical_uikit_callback",
@@ -7670,6 +7671,89 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
         self.assertIn('"xcui_trackpad_two_finger_slice_model_commit_count": 1', result.stdout)
         self.assertIn('"xcui_trackpad_two_finger_slice_physical_source_count": 4', result.stdout)
         self.assertIn('"xcui_trackpad_two_finger_slice_replay_source_count": 0', result.stdout)
+
+    def test_xcui_trackpad_two_finger_slice_proof_gate_rejects_zero_offset_visual_reset(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            temp_path = Path(temp)
+            latest = self.write_jsonl(
+                temp_path,
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-two-finger-slice",
+                    }
+                ],
+            )
+            input_log = self.write_jsonl(
+                temp_path,
+                "input.jsonl",
+                [
+                    {
+                        "event": "input_touch_trackpad_mode",
+                        "timestamp": now,
+                        "automation_session_id": "session-two-finger-slice",
+                        "input_kind": "multi_touch",
+                        "touch_count": 2,
+                        "mode": "two_finger_slice",
+                        "touch_window_kind": "two_finger_slice",
+                        "touch_event_source": "ui_touch",
+                        "touch_surface_event_path": "physical_uikit_callback",
+                    },
+                    {
+                        "event": "input_editor_trace",
+                        "timestamp": now,
+                        "automation_session_id": "session-two-finger-slice",
+                        "action": "trackpad_two_finger_slice_visual",
+                        "phase": "ended",
+                        "offset_y": 0,
+                        "touch_window_kind": "two_finger_slice",
+                        "touch_event_source": "ui_touch",
+                        "touch_surface_event_path": "physical_uikit_callback",
+                    },
+                    {
+                        "event": "input_editor_trace",
+                        "timestamp": now,
+                        "automation_session_id": "session-two-finger-slice",
+                        "action": "trackpad_two_finger_slice",
+                        "phase": "requested",
+                        "touch_window_kind": "two_finger_slice",
+                        "touch_event_source": "ui_touch",
+                        "touch_surface_event_path": "physical_uikit_callback",
+                    },
+                    {
+                        "event": "input_touch_trackpad_drag_summary",
+                        "timestamp": now,
+                        "automation_session_id": "session-two-finger-slice",
+                        "current_session_marker": True,
+                        "input_kind": "multi_touch",
+                        "touch_count": 2,
+                        "drag_mode": "two_finger_slice",
+                        "model_commit_count_per_drag": 1,
+                        "touch_window_kind": "two_finger_slice",
+                        "touch_event_source": "ui_touch",
+                        "touch_surface_event_path": "physical_uikit_callback",
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--input",
+                str(input_log),
+                "--require-fresh",
+                "--require-xcui-trackpad-two-finger-slice-proof",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn(
+            "missing XCUITest trackpad two-finger slice visual evidence",
+            result.stdout,
+        )
+        self.assertIn('"xcui_trackpad_two_finger_slice_visual_count": 0', result.stdout)
 
     def test_xcui_trackpad_two_finger_slice_replay_proof_gate_passes(self) -> None:
         now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")

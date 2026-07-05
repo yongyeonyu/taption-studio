@@ -21,7 +21,7 @@ COMMANDS_BY_ITEM = {
         "ios/Scripts/run_comprehensive_xcui_device_validation.sh",
         "ios/Scripts/run_multitouch_xcui_device_test.sh",
         "ios/Scripts/run_two_finger_slice_xcui_device_test.sh",
-        "INSTALL_AND_LAUNCH_FIRST=1 PREPARE_TOUCH_FIXTURE_FIRST=1 MANUAL_PROOF_WAIT_SECONDS=90 DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E ios/Scripts/run_physical_two_finger_slice_manual_gate.sh",
+        "INSTALL_AND_LAUNCH_FIRST=1 PREPARE_TOUCH_FIXTURE_FIRST=1 FIXTURE_READY_TIMEOUT_SECONDS=30 MANUAL_PROOF_WAIT_SECONDS=90 POST_MANUAL_GESTURE_SETTLE_SECONDS=2 DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E ios/Scripts/run_physical_two_finger_slice_manual_gate.sh",
     ],
     "ipad-keyboard-spurious-popup-stuck-dismissal": [
         "find \"$HOME/Library/Mobile Documents\" -path '*TaptionLogs/TaptionLogs-*.txt' -type f -print0 2>/dev/null | xargs -0 ls -t | head -1",
@@ -48,6 +48,11 @@ COMMANDS_BY_ITEM = {
         "rg -n \"VAD|speech region|Auto Caption|Whisper|vad_reused|waveform_only_preserving_speech_region\" ios/Taption ios/TaptionTests",
         "DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E ios/Scripts/collect_device_automation_log.sh",
         "python3 ios/Scripts/audit_live_action_item_gates.py --repo-root . --require-accounted",
+    ],
+    "manual-vad-cut-boundary-detection-ruler-snap-and-stt-alignment": [
+        "rg -n \"VideoCutBoundary|cut_boundary|cut_exact|cut_detected|SubtitleBoundarySnapping\" ios/Taption ios/TaptionTests",
+        "python3 ios/Scripts/audit_live_action_item_gates.py --repo-root . --require-accounted",
+        "cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests -quiet",
     ],
     "recognition-model-lifecycle-hardening": [
         "python3 ios/Scripts/audit_medium_model_enablement_gate.py --repo-root . --require-blocked",

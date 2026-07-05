@@ -99,6 +99,31 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
   - This keeps `touch-latency-procreate-class-input-pipeline` open until a real
     same-direction two-finger trackpad drag reaches the app and produces current
     UITouch proof.
+- latest connected-iPad touch manual gate harness hardening:
+  - The physical two-finger manual gate now waits for strict
+    `touch_keyboard_fixture` readiness before the manual proof window, records
+    manual-window timing/collection reason, uses stable second-pass log copies
+    before analysis, and rejects zero-offset physical visual resets as slice
+    visual proof.
+  - Focused script/analyzer/audit/runbook tests passed:
+    `python3 -m unittest ios/Scripts/test_run_physical_two_finger_slice_manual_gate.py ios/Scripts/test_collect_device_automation_log.py ios/Scripts/test_write_live_action_item_runbook.py ios/Scripts/test_audit_live_action_item_gates.py`.
+  - Focused analyzer physical/replay boundary tests passed:
+    `python3 -m unittest ios.Scripts.test_analyze_device_timeline_log.AnalyzeDeviceTimelineLogTests.test_xcui_trackpad_two_finger_slice_proof_gate_passes ios.Scripts.test_analyze_device_timeline_log.AnalyzeDeviceTimelineLogTests.test_xcui_trackpad_two_finger_slice_proof_gate_rejects_zero_offset_visual_reset ios.Scripts.test_analyze_device_timeline_log.AnalyzeDeviceTimelineLogTests.test_xcui_trackpad_two_finger_slice_proof_gate_rejects_weak_evidence ios.Scripts.test_analyze_device_timeline_log.AnalyzeDeviceTimelineLogTests.test_xcui_trackpad_two_finger_slice_replay_proof_gate_passes ios.Scripts.test_analyze_device_timeline_log.AnalyzeDeviceTimelineLogTests.test_touch_trackpad_surface_state_reports_enabled_without_uitouch ios.Scripts.test_analyze_device_timeline_log.AnalyzeDeviceTimelineLogTests.test_touch_trackpad_surface_state_reports_disabled_missing_physical_slice`.
+  - Focused comprehensive-report physical/replay boundary tests passed:
+    `python3 -m unittest ios.Scripts.test_write_comprehensive_xcui_device_report.ComprehensiveXCUIDeviceReportTests.test_feature_matrix_keeps_physical_slice_manual_when_replay_passes ios.Scripts.test_write_comprehensive_xcui_device_report.ComprehensiveXCUIDeviceReportTests.test_feature_matrix_rejects_two_finger_slice_without_model_commit`.
+  - `python3 ios/Scripts/audit_live_action_item_gates.py --repo-root . --require-accounted --output docs/validation_evidence/live_action_item_gates_20260705.json`
+    and
+    `python3 ios/Scripts/write_live_action_item_runbook.py --repo-root . --input docs/validation_evidence/live_action_item_gates_20260705.json --output docs/validation_evidence/live_action_item_runbook_20260705.md --require-accounted`
+    passed; the live queue now accounts for `10` items.
+  - Connected-iPad strict readiness smoke
+    `ios/Reports/Automation/20260706-031946-ipad-physical-two-finger-readiness-strict-smoke-*`
+    observed current session `AF7A22C7-E810-405E-AC70-33D1E8A3B6CD` fixture
+    readiness with `player_ready=true`, `total_frames=5400`, and
+    `subtitle_count=2`, selected stable second copies for both input/latest
+    logs, then correctly failed the physical proof with
+    `touch_trackpad_physical_slice_missing_hint=surface_enabled_no_uitouch`,
+    `input_touch_trackpad_drag_summary_record_count=0`, and
+    `xcui_trackpad_two_finger_slice_visual_count=0`.
 - latest connected-iPad waveform loading optimization proof:
   - Owner-reported symptom: waveform did not appear to load in one pass.
   - iPad app-container logs, not simulator logs, identified the root cause:

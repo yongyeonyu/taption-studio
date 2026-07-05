@@ -38,6 +38,18 @@ evidence surfaces.
   `ios/Reports/Automation/20260706-024714-ipad-physical-two-finger-slice-manual-*`;
   the touch surface was enabled, but no physical two-finger UITouch slice reached
   the app, so the live item remains open.
+- The latest touch manual gate harness hardening is
+  `ios/Reports/Automation/20260706-031946-ipad-physical-two-finger-readiness-strict-smoke-*`;
+  the gate now waits for strict current-launch fixture readiness, records the
+  manual proof window, uses stable second-pass copies before analysis, and the
+  analyzer rejects zero-offset visual reset logs as physical slice visual proof.
+  The smoke proved current-session readiness/stable copy, then correctly failed
+  with `surface_enabled_no_uitouch` because no real two-finger drag was
+  performed.
+- `docs/validation_evidence/live_action_item_gates_20260705.json` and
+  `docs/validation_evidence/live_action_item_runbook_20260705.md` now account
+  for all `10` live queue items, including
+  `manual-vad-cut-boundary-detection-ruler-snap-and-stt-alignment`.
 - The latest waveform loading fix is source/test/build/iPad-log proved: prepatch
   device session `203F3CCA-99E2-4267-A039-A0CC5A5CC5AD` emitted
   `waveform_partial_loaded` `1787` times and final loaded at `394507ms`; the

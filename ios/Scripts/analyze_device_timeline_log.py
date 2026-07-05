@@ -8184,6 +8184,15 @@ def main() -> int:
             and record.get("touch_surface_event_path") == "physical_uikit_callback"
         )
 
+    def is_two_finger_slice_visual_movement(record: dict[str, Any]) -> bool:
+        offset_y = numeric(record, "offset_y")
+        return (
+            record.get("action") == "trackpad_two_finger_slice_visual"
+            and record.get("phase") == "changed"
+            and offset_y is not None
+            and abs(offset_y) > 0
+        )
+
     def touch_window_key(record: dict[str, Any]) -> str:
         return f"{touch_window_kind(record)}|{playback_state(record)}"
 
@@ -8324,7 +8333,7 @@ def main() -> int:
                         xcui_trackpad_two_finger_slice_replay_requested_count += 1
                 elif is_two_finger_slice_physical_uitouch(record):
                     xcui_trackpad_two_finger_slice_physical_source_count += 1
-                    if action == "trackpad_two_finger_slice_visual":
+                    if is_two_finger_slice_visual_movement(record):
                         xcui_trackpad_two_finger_slice_visual_count += 1
                     if action == "trackpad_two_finger_slice":
                         xcui_trackpad_two_finger_slice_requested_count += 1

@@ -175,6 +175,23 @@
       two-finger slice source/mode/visual/request/drag-summary/model-commit
       counts `0`. This proves the staging path and enabled surface, not the
       required real UITouch gesture.
+  11. `2026-07-06 KST` manual proof harness hardening slice: the staged physical
+      gate now waits for a strict current-launch `touch_keyboard_fixture`
+      readiness row before opening the manual window (`workflow=touch_keyboard_fixture`,
+      `status=ok`, `player_ready=true`, positive `total_frames` and
+      `subtitle_count`), prints manual-window start/deadline/collect timestamps,
+      and enables a second stable-copy pass before analysis. The analyzer also
+      no longer counts a physical-marked zero-offset visual reset as slice
+      visual proof; physical visual evidence now requires
+      `trackpad_two_finger_slice_visual`, `phase=changed`, and nonzero
+      `offset_y`. Connected-iPad smoke
+      `20260706-031946-ipad-physical-two-finger-readiness-strict-smoke` proved
+      readiness for current session `AF7A22C7-E810-405E-AC70-33D1E8A3B6CD`
+      and stable-copy collection, then correctly failed with
+      `touch_trackpad_physical_slice_missing_hint=surface_enabled_no_uitouch`,
+      `input_touch_trackpad_drag_summary_record_count=0`, and
+      `xcui_trackpad_two_finger_slice_visual_count=0` because no real
+      same-direction two-finger drag was performed.
 - Remaining actions:
   1. Keep any future physical same-direction two-finger drag as a separate
      proof row if XCTest or manual production observation can emit real UITouch
@@ -186,9 +203,10 @@
      model-commit evidence.
   3. For the manual route, use the runbook command with
      `INSTALL_AND_LAUNCH_FIRST=1`, `PREPARE_TOUCH_FIXTURE_FIRST=1`, and
-     `MANUAL_PROOF_WAIT_SECONDS=90`, then perform the real same-direction
-     two-finger slice only after the editor, timeline ruler, and Timeline
-     Trackpad are visible.
+     `FIXTURE_READY_TIMEOUT_SECONDS=30`, `MANUAL_PROOF_WAIT_SECONDS=90`, and
+     `POST_MANUAL_GESTURE_SETTLE_SECONDS=2`, then perform the real
+     same-direction two-finger slice only after the editor, timeline ruler, and
+     Timeline Trackpad are visible.
   4. Keep touch widget, playhead, subtitle boundary handles, red slice handle,
      and global canvas movement as separate report rows so future regressions do
      not hide under one broad touch pass.
