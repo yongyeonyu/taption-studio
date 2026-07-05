@@ -21,7 +21,7 @@ COMMANDS_BY_ITEM = {
         "ios/Scripts/run_comprehensive_xcui_device_validation.sh",
         "ios/Scripts/run_multitouch_xcui_device_test.sh",
         "ios/Scripts/run_two_finger_slice_xcui_device_test.sh",
-        "MANUAL_PROOF_WAIT_SECONDS=30 DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E ios/Scripts/run_physical_two_finger_slice_manual_gate.sh",
+        "INSTALL_AND_LAUNCH_FIRST=1 MANUAL_PROOF_WAIT_SECONDS=90 DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E ios/Scripts/run_physical_two_finger_slice_manual_gate.sh",
     ],
     "ipad-keyboard-spurious-popup-stuck-dismissal": [
         "find \"$HOME/Library/Mobile Documents\" -path '*TaptionLogs/TaptionLogs-*.txt' -type f -print0 2>/dev/null | xargs -0 ls -t | head -1",
@@ -130,6 +130,9 @@ def proof_boundary_notes(item: dict[str, Any]) -> list[str]:
 
     notes.append(
         "Two-finger slice runner is internal replay-only; physical two-finger slice remains manual-required and is not counted as physical UITouch evidence."
+    )
+    notes.append(
+        "Physical two-finger proof must include `touch_event_source=ui_touch` and `touch_surface_event_path=physical_uikit_callback`; absence of a replay label alone is not accepted as physical proof."
     )
     return notes
 

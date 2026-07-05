@@ -120,6 +120,12 @@
      analyzer gate now requires that marker and continues to reject internal
      replay as physical proof. Focused analyzer tests passed, and the existing
      replay report still passes the replay gate while failing the physical gate.
+  5. `20260705-201425-touch-physical-two-finger-ui-touch-20260705-201340`
+     manual physical gate copied fresh app-container logs from app version
+     `01.00.56` build `113` and correctly failed because no current-session
+     timeline trackpad touch reached the app: touch samples, latency rows, drag
+     summaries, and all physical two-finger slice mode/visual/request/summary/
+     model-commit counts were `0`; stale older touch rows were excluded.
 - Remaining actions:
   1. Keep any future physical same-direction two-finger drag as a separate
      proof row if XCTest or manual production observation can emit real UITouch
@@ -129,10 +135,14 @@
      `--require-xcui-trackpad-two-finger-slice-proof` only after the physical body
      can emit current-session slice mode, visual, request, drag-summary, and
      model-commit evidence.
-  3. Keep touch widget, playhead, subtitle boundary handles, red slice handle,
+  3. For the manual route, use the runbook command with
+     `INSTALL_AND_LAUNCH_FIRST=1` and `MANUAL_PROOF_WAIT_SECONDS=90`, then
+     perform the real same-direction two-finger slice only after the editor,
+     timeline ruler, and Timeline Trackpad are visible.
+  4. Keep touch widget, playhead, subtitle boundary handles, red slice handle,
      and global canvas movement as separate report rows so future regressions do
      not hide under one broad touch pass.
-  4. Batch connected-iPad proof with the NLE UI proof pass when the waveform/clip
+  5. Batch connected-iPad proof with the NLE UI proof pass when the waveform/clip
      unification, subtitle-slice conflict, and clip-delete routes are ready; keep
      detailed logs for precise debugging instead of treating install success as
      behavior proof.

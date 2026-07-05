@@ -23,10 +23,7 @@ This runbook does not prove completion. It only lists the next evidence needed t
   - It does not prove touch latency, L-handle behavior, playback, or edit-mode UI correctness.
   - This also includes an explicitly labeled internal replay proof for two-finger slice; it is not counted as physical UITouch evidence.
   - Two-finger slice runner is internal replay-only; physical two-finger slice remains manual-required and is not counted as physical UITouch evidence.
-  - Current source now requires physical two-finger proof to include
-    `touch_event_source=ui_touch` and
-    `touch_surface_event_path=physical_uikit_callback`; absence of a replay
-    label alone is no longer accepted as physical proof.
+  - Physical two-finger proof must include `touch_event_source=ui_touch` and `touch_surface_event_path=physical_uikit_callback`; absence of a replay label alone is not accepted as physical proof.
 - Local command aids:
 ```bash
 /usr/bin/automationmodetool status
@@ -34,7 +31,7 @@ xcrun devicectl device info lockState --device 4CEC6BE9-E528-52A1-AB94-654A6CDA7
 ios/Scripts/run_comprehensive_xcui_device_validation.sh
 ios/Scripts/run_multitouch_xcui_device_test.sh
 ios/Scripts/run_two_finger_slice_xcui_device_test.sh
-MANUAL_PROOF_WAIT_SECONDS=30 DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E ios/Scripts/run_physical_two_finger_slice_manual_gate.sh
+INSTALL_AND_LAUNCH_FIRST=1 MANUAL_PROOF_WAIT_SECONDS=90 DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E ios/Scripts/run_physical_two_finger_slice_manual_gate.sh
 ```
 
 ## 2. `ipad-keyboard-spurious-popup-stuck-dismissal`
