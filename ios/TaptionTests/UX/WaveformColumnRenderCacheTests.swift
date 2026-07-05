@@ -111,6 +111,39 @@ final class WaveformColumnRenderCacheTests: XCTestCase {
         XCTAssertEqual(Set([first, second]).count, 2)
     }
 
+    func testWaveformPanelRenderIdentityChangesWhenPeakContentChangesWithSameDescriptorShape() {
+        let progressCache = makeWaveformCache(
+            peaks: Array(repeating: 0, count: 1_200),
+            sourceID: "same-shape-panel.mov"
+        )
+        let loadedCache = makeWaveformCache(
+            peaks: (0..<1_200).map { Float(($0 % 60) + 1) / 60 },
+            sourceID: "same-shape-panel.mov"
+        )
+        let requestID = UUID()
+        let loadState = WaveformLoadState.loaded(
+            requestID: requestID,
+            peakCount: 1_200,
+            cacheLevelCount: progressCache.levels.count
+        )
+
+        let first = WaveformPanelRenderIdentity(
+            cache: progressCache,
+            loadState: loadState,
+            timelineTotalFrames: 1_800,
+            timelineDuration: 60
+        )
+        let second = WaveformPanelRenderIdentity(
+            cache: loadedCache,
+            loadState: loadState,
+            timelineTotalFrames: 1_800,
+            timelineDuration: 60
+        )
+
+        XCTAssertNotEqual(first, second)
+        XCTAssertNotEqual(first.contentFingerprint, second.contentFingerprint)
+    }
+
     private func makeWaveformCache(
         peaks: [Float] = (0..<1_200).map { Float(($0 % 60) + 1) / 60 },
         sourceID: String = "column-cache.mov"

@@ -268,7 +268,7 @@ struct VideoCanvasControlsMenuView: View {
     }
 
     private var canvasButton: some View {
-        Button(action: togglePresented) {
+        Button(action: {}) {
             HStack(spacing: compact ? 4 : 6) {
                 Image(systemName: "rectangle.inset.filled")
                     .font(.system(size: compact ? 12 : 13, weight: .bold))
@@ -288,8 +288,10 @@ struct VideoCanvasControlsMenuView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .highPriorityGesture(TapGesture().onEnded(togglePresented))
         .accessibilityLabel(settings.summaryText)
         .accessibilityIdentifier("button.video.canvas_settings")
+        .accessibilityAction(named: Text(AppUIStrings.videoCanvasMenuTitle), togglePresented)
         .allowsHitTesting(true)
         .zIndex(1)
     }

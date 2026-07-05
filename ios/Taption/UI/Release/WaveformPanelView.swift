@@ -41,6 +41,7 @@ struct WaveformPanelView: View {
         Int?
     ) -> Bool = { _, _ in false }
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @Environment(\.displayScale) private var displayScale
     @State private var livePlaybackFrame: Int?
     @State private var livePlaybackRefreshRevision = 0
 
@@ -53,6 +54,11 @@ struct WaveformPanelView: View {
         )
         BorderPanel(title: AppUIStrings.timelinePanelTitle, showsTitle: false) {
             GeometryReader { proxy in
+                let waveformViewportIdentity = WaveformPanelViewportRenderIdentity(
+                    renderIdentity: waveformRenderIdentity,
+                    viewportSize: proxy.size,
+                    displayScale: displayScale
+                )
                 let totalFrames = max(timelineTotalFrames, 1)
                 let livePlaybackRevision = livePlaybackRefreshRevision
                 let rulerHeight = TimelineWaveformPlayheadMetrics.scaledRulerHeight(verticalScale: verticalScale)
@@ -128,6 +134,7 @@ struct WaveformPanelView: View {
                     .frame(width: layout.contentWidth, height: size.height, alignment: .topLeading)
                     .contentShape(Rectangle())
                 }
+                .id(waveformViewportIdentity)
                 .transaction { _ in
                     _ = livePlaybackRevision
                 }
@@ -461,12 +468,35 @@ struct WaveformPanelView: View {
     }
 }
 
+nonisolated struct WaveformPanelViewportRenderIdentity: Hashable, Sendable {
+    let renderIdentity: WaveformPanelRenderIdentity
+    let viewportWidthPixels: Int64
+    let viewportHeightPixels: Int64
+
+    init(
+        renderIdentity: WaveformPanelRenderIdentity,
+        viewportSize: CGSize,
+        displayScale: CGFloat
+    ) {
+        self.renderIdentity = renderIdentity
+        viewportWidthPixels = Self.quantized(viewportSize.width, displayScale: displayScale)
+        viewportHeightPixels = Self.quantized(viewportSize.height, displayScale: displayScale)
+    }
+
+    private nonisolated static func quantized(_ value: CGFloat, displayScale: CGFloat) -> Int64 {
+        guard value.isFinite else { return 0 }
+        let resolvedScale = displayScale.isFinite && displayScale > 0 ? displayScale : 1
+        return Int64((Double(value) * Double(resolvedScale)).rounded())
+    }
+}
+
 nonisolated struct WaveformPanelRenderIdentity: Hashable, Sendable {
     let sourceID: String
     let durationMicros: Int64
     let fpsMilliframe: Int64
     let sourcePeakCount: Int
     let levelPeakCounts: [Int]
+    let contentFingerprint: UInt64
     let loadStateDescription: String
     let timelineTotalFrames: Int
     let timelineDurationMicros: Int64
@@ -482,6 +512,7 @@ nonisolated struct WaveformPanelRenderIdentity: Hashable, Sendable {
         fpsMilliframe = Int64((cache.descriptor.fps * 1_000).rounded())
         sourcePeakCount = cache.descriptor.sourcePeakCount
         levelPeakCounts = cache.levels.map(\.peakCount)
+        contentFingerprint = Self.contentFingerprint(for: cache)
         self.timelineTotalFrames = max(1, timelineTotalFrames)
         timelineDurationMicros = Int64((max(0, timelineDuration) * 1_000_000).rounded())
         switch loadState {
@@ -496,5 +527,31 @@ nonisolated struct WaveformPanelRenderIdentity: Hashable, Sendable {
         case .cancelled:
             loadStateDescription = "cancelled"
         }
+    }
+
+    private nonisolated static func contentFingerprint(for cache: WaveformLowResolutionCache) -> UInt64 {
+        var hash: UInt64 = 0xcbf29ce484222325
+        func mix(_ value: UInt64) {
+            hash ^= value
+            hash &*= 0x100000001b3
+        }
+
+        mix(UInt64(bitPattern: Int64(cache.descriptor.sourcePeakCount)))
+        mix(UInt64(bitPattern: Int64(cache.levels.count)))
+        for level in cache.levels.prefix(3) {
+            mix(UInt64(bitPattern: Int64(level.decimation)))
+            mix(UInt64(bitPattern: Int64(level.peakCount)))
+            guard !level.peaks.isEmpty else { continue }
+            let sampleCount = min(64, level.peaks.count)
+            let denominator = max(1, sampleCount - 1)
+            let lastIndex = level.peaks.count - 1
+            for sampleIndex in 0..<sampleCount {
+                let peakIndex = (sampleIndex * lastIndex) / denominator
+                let peak = level.peaks[peakIndex]
+                mix(UInt64(bitPattern: Int64(peakIndex)))
+                mix(UInt64(peak.isFinite ? peak.bitPattern : Float(0).bitPattern))
+            }
+        }
+        return hash
     }
 }
