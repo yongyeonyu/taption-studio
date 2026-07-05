@@ -21,7 +21,7 @@ COMMANDS_BY_ITEM = {
         "ios/Scripts/run_comprehensive_xcui_device_validation.sh",
         "ios/Scripts/run_multitouch_xcui_device_test.sh",
         "ios/Scripts/run_two_finger_slice_xcui_device_test.sh",
-        "INSTALL_AND_LAUNCH_FIRST=1 MANUAL_PROOF_WAIT_SECONDS=90 DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E ios/Scripts/run_physical_two_finger_slice_manual_gate.sh",
+        "INSTALL_AND_LAUNCH_FIRST=1 PREPARE_TOUCH_FIXTURE_FIRST=1 MANUAL_PROOF_WAIT_SECONDS=90 DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E ios/Scripts/run_physical_two_finger_slice_manual_gate.sh",
     ],
     "ipad-keyboard-spurious-popup-stuck-dismissal": [
         "find \"$HOME/Library/Mobile Documents\" -path '*TaptionLogs/TaptionLogs-*.txt' -type f -print0 2>/dev/null | xargs -0 ls -t | head -1",

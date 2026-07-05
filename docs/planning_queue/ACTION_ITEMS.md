@@ -126,6 +126,19 @@
      timeline trackpad touch reached the app: touch samples, latency rows, drag
      summaries, and all physical two-finger slice mode/visual/request/summary/
      model-commit counts were `0`; stale older touch rows were excluded.
+  6. `2026-07-05 KST` manual gate hardening slice: the physical two-finger
+     manual gate can now stage the existing touch-keyboard beta fixture, copy
+     the paired video/subtitle into the app container, and relaunch Taption with
+     `TAPTION_BETA_DEVICE_TEST_PLAN=touch_keyboard_fixture` before the manual
+     wait window, so the next attempt starts from an editor/timeline/trackpad
+     state instead of a plain app launch.
+  7. `20260705-202651-ipad-physical-two-finger-slice-manual` connected-iPad
+     staged-fixture smoke passed with analyzer `failures: []` on app
+     `01.00.56` build `113`; the beta fixture reached
+     `beta_device_test_completed`, loaded the paired SRT with subtitle count
+     `2`, and produced fresh app-container automation logs. This proves the
+     manual gate preparation path only; the physical two-finger drag itself was
+     not attempted in that 0-second smoke and remains open.
 - Remaining actions:
   1. Keep any future physical same-direction two-finger drag as a separate
      proof row if XCTest or manual production observation can emit real UITouch
@@ -136,9 +149,10 @@
      can emit current-session slice mode, visual, request, drag-summary, and
      model-commit evidence.
   3. For the manual route, use the runbook command with
-     `INSTALL_AND_LAUNCH_FIRST=1` and `MANUAL_PROOF_WAIT_SECONDS=90`, then
-     perform the real same-direction two-finger slice only after the editor,
-     timeline ruler, and Timeline Trackpad are visible.
+     `INSTALL_AND_LAUNCH_FIRST=1`, `PREPARE_TOUCH_FIXTURE_FIRST=1`, and
+     `MANUAL_PROOF_WAIT_SECONDS=90`, then perform the real same-direction
+     two-finger slice only after the editor, timeline ruler, and Timeline
+     Trackpad are visible.
   4. Keep touch widget, playhead, subtitle boundary handles, red slice handle,
      and global canvas movement as separate report rows so future regressions do
      not hide under one broad touch pass.

@@ -59,6 +59,7 @@ class LiveActionItemRunbookWriterTests(unittest.TestCase):
         self.assertIn("ios/Scripts/run_multitouch_xcui_device_test.sh", runbook)
         self.assertIn("ios/Scripts/run_two_finger_slice_xcui_device_test.sh", runbook)
         self.assertIn("INSTALL_AND_LAUNCH_FIRST=1", runbook)
+        self.assertIn("PREPARE_TOUCH_FIXTURE_FIRST=1", runbook)
         self.assertIn("MANUAL_PROOF_WAIT_SECONDS=90", runbook)
         self.assertIn("run_physical_two_finger_slice_manual_gate.sh", runbook)
         self.assertIn("touch_event_source=ui_touch", runbook)
