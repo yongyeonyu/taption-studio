@@ -35,7 +35,6 @@ LIVE_ORDER = [
     "touch-latency-procreate-class-input-pipeline",
     "ipad-keyboard-spurious-popup-stuck-dismissal",
     "video-player-top-right-clip-delete-and-subtitle-cleanup",
-    "timeline-zoom-window-duration-setting",
     "nle-selected-clip-gap-snap-and-subtitle-time-ripple",
     "manual-vad-menu-and-explicit-speech-region-detection",
     "recognition-model-lifecycle-hardening",
@@ -791,18 +790,6 @@ def video_player_clip_delete_item(repo_root: Path) -> dict[str, Any]:
     }
 
 
-def zoom_window_duration_item() -> dict[str, Any]:
-    return static_blocked_item(
-        "timeline-zoom-window-duration-setting",
-        blocked_reasons=["timeline_zoom_window_duration_setting_not_implemented"],
-        next_unblock_actions=[
-            "Add a Settings slider named Zoom Window Duration with a 5-20 second range.",
-            "Wire the triangle zoom widget viewport width to the persisted duration setting.",
-            "Add focused settings persistence and zoom-window behavior coverage.",
-        ],
-    )
-
-
 def nle_gap_snap_item() -> dict[str, Any]:
     return static_blocked_item(
         "nle-selected-clip-gap-snap-and-subtitle-time-ripple",
@@ -1127,7 +1114,6 @@ def audit(args: argparse.Namespace) -> dict[str, Any]:
         ),
         keyboard_spurious_popup_item(),
         video_player_clip_delete_item(repo_root),
-        zoom_window_duration_item(),
         nle_gap_snap_item(),
         manual_vad_item(),
         recognition_item(repo_root),

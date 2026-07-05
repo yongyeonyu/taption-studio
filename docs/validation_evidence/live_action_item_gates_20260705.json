@@ -4,7 +4,6 @@
     "touch-latency-procreate-class-input-pipeline",
     "ipad-keyboard-spurious-popup-stuck-dismissal",
     "video-player-top-right-clip-delete-and-subtitle-cleanup",
-    "timeline-zoom-window-duration-setting",
     "nle-selected-clip-gap-snap-and-subtitle-time-ripple",
     "manual-vad-menu-and-explicit-speech-region-detection",
     "recognition-model-lifecycle-hardening",
@@ -19,7 +18,6 @@
     "touch-latency-procreate-class-input-pipeline",
     "ipad-keyboard-spurious-popup-stuck-dismissal",
     "video-player-top-right-clip-delete-and-subtitle-cleanup",
-    "timeline-zoom-window-duration-setting",
     "nle-selected-clip-gap-snap-and-subtitle-time-ripple",
     "manual-vad-menu-and-explicit-speech-region-detection",
     "recognition-model-lifecycle-hardening",
@@ -30,7 +28,7 @@
     "rnnoise-audio-noise-reduction"
   ],
   "audit_items_not_in_action_items": [],
-  "item_count": 12,
+  "item_count": 11,
   "item_order_matches_action_items": true,
   "items": [
     {
@@ -151,10 +149,9 @@
           "touch_retained_render_packet_proof_passed": false
         },
         "trackpad_two_finger_slice_replay_analysis": {
-          "analysis_path": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260705T0705-touch-latency-active-proof/two_finger_slice_replay/two-finger-slice-xcui-analysis.json",
+          "analysis_path": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260705T001349Z-goal-touch-two-finger-replay/two-finger-slice-xcui-analysis.json",
           "failures": [
-            "latest log is empty",
-            "missing app_launched or diagnostic_session_started",
+            "missing touch drag summary evidence",
             "missing XCUITest trackpad two-finger slice replay mode evidence",
             "missing XCUITest trackpad two-finger slice replay visual evidence",
             "missing XCUITest trackpad two-finger slice replay request evidence",
@@ -229,22 +226,6 @@
         "Source and focused tests prove the top-right X route, destructive confirmation, selected/playhead target resolution, clip gap close, subtitle/VAD mechanical cleanup, undo snapshot, and export-source/plan parity.",
         "They do not by themselves prove a completed CoreAnimation burn-in export file from BurnedSubtitleVideoExportRenderer.prepareAndRender."
       ],
-      "safely_blocked": true,
-      "status": "blocked"
-    },
-    {
-      "accepted": false,
-      "blocked_reasons": [
-        "timeline_zoom_window_duration_setting_not_implemented"
-      ],
-      "facts": {},
-      "id": "timeline-zoom-window-duration-setting",
-      "next_unblock_actions": [
-        "Add a Settings slider named Zoom Window Duration with a 5-20 second range.",
-        "Wire the triangle zoom widget viewport width to the persisted duration setting.",
-        "Add focused settings persistence and zoom-window behavior coverage."
-      ],
-      "proof_boundary": [],
       "safely_blocked": true,
       "status": "blocked"
     },
@@ -1521,7 +1502,7 @@
     "This audit prevents local/source gates from being confused with account, device, owner, or license proof."
   ],
   "ready_for_device_proof_count": 0,
-  "safely_blocked_count": 12,
+  "safely_blocked_count": 11,
   "schema": "taption.live_action_item_gates.v1",
   "status": "blocked_external_gates",
   "unaccounted_blockers": [],

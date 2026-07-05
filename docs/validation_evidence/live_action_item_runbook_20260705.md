@@ -3,8 +3,8 @@
 - Source evidence: `/Users/u_mo_c/Documents/taption/docs/validation_evidence/live_action_item_gates_20260705.json`
 - Gate status: `blocked_external_gates`
 - All local gates accounted: `true`
-- Accepted count: `0` / `12`
-- Safely blocked count: `12` / `12`
+- Accepted count: `0` / `11`
+- Safely blocked count: `11` / `11`
 - Ready-for-device-proof count: `0`
 
 This runbook does not prove completion. It only lists the next evidence needed to move each remaining item.
@@ -70,26 +70,7 @@ rg -n "delete.*clip|NLEMulticlip|Subtitle.*ripple|VAD" ios/Taption ios/TaptionTe
 cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/NLEMulticlipTimelinePlannerTests -quiet
 ```
 
-## 4. `timeline-zoom-window-duration-setting`
-
-- Status: `blocked`
-- Accepted: `false`
-- Safely blocked: `true`
-- Blocked reasons:
-  - timeline_zoom_window_duration_setting_not_implemented
-- Next unblock actions:
-  - Add a Settings slider named Zoom Window Duration with a 5-20 second range.
-  - Wire the triangle zoom widget viewport width to the persisted duration setting.
-  - Add focused settings persistence and zoom-window behavior coverage.
-- Proof boundary:
-  - none
-- Local command aids:
-```bash
-rg -n "Zoom Window|zoom.*duration|TimelineViewport" ios/Taption ios/TaptionTests
-cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests -quiet
-```
-
-## 5. `nle-selected-clip-gap-snap-and-subtitle-time-ripple`
+## 4. `nle-selected-clip-gap-snap-and-subtitle-time-ripple`
 
 - Status: `blocked`
 - Accepted: `false`
@@ -109,7 +90,7 @@ rg -n "gap|snap|ripple|NLEMulticlip" ios/Taption ios/TaptionTests
 cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/NLEMulticlipTimelinePlannerTests -quiet
 ```
 
-## 6. `manual-vad-menu-and-explicit-speech-region-detection`
+## 5. `manual-vad-menu-and-explicit-speech-region-detection`
 
 - Status: `blocked`
 - Accepted: `false`
@@ -129,7 +110,7 @@ rg -n "VAD|speech region|Auto Caption|Whisper" ios/Taption ios/TaptionTests
 python3 ios/Scripts/audit_whisper_vad_benchmark.py --repo-root . --require-no-vad-accuracy-regression
 ```
 
-## 7. `recognition-model-lifecycle-hardening`
+## 6. `recognition-model-lifecycle-hardening`
 
 - Status: `blocked`
 - Accepted: `false`
@@ -152,7 +133,7 @@ ios/Scripts/run_stt_medium_manifest_gate_beta_plan.sh
 ios/Scripts/run_stt_model_lifecycle_relaunch_beta_plan.sh
 ```
 
-## 8. `app-store-closeout`
+## 7. `app-store-closeout`
 
 - Status: `blocked`
 - Accepted: `false`
@@ -172,7 +153,7 @@ python3 ios/Scripts/write_app_store_text_submission_packet.py --repo-root . --re
 python3 ios/Scripts/audit_app_store_connect_account_probe.py --repo-root . --require-blocked
 ```
 
-## 9. `nle-project-compatibility-and-multiclip-editing`
+## 8. `nle-project-compatibility-and-multiclip-editing`
 
 - Status: `blocked`
 - Accepted: `false`
@@ -191,7 +172,7 @@ python3 ios/Scripts/audit_live_action_item_gates.py --repo-root . --require-acco
 cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/NLEProjectGraphSnapshotTests -quiet
 ```
 
-## 10. `ipad-portrait-refinement-and-iphone-support`
+## 9. `ipad-portrait-refinement-and-iphone-support`
 
 - Status: `blocked`
 - Accepted: `false`
@@ -210,7 +191,7 @@ python3 ios/Scripts/audit_future_device_readiness.py --repo-root . --require-blo
 python3 ios/Scripts/audit_device_surface_release_scope.py --repo-root . --require-pass
 ```
 
-## 11. `high-tier-stt1-stt2-vad-ensemble`
+## 10. `high-tier-stt1-stt2-vad-ensemble`
 
 - Status: `blocked`
 - Accepted: `false`
@@ -227,7 +208,7 @@ python3 ios/Scripts/audit_high_tier_ensemble_exposure_gate.py --repo-root . --re
 ios/Scripts/run_whisper_progressive_device_proof.sh
 ```
 
-## 12. `rnnoise-audio-noise-reduction`
+## 11. `rnnoise-audio-noise-reduction`
 
 - Status: `blocked`
 - Accepted: `false`

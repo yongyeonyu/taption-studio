@@ -47,8 +47,8 @@
 
 ## Live Action Item Order
 
-- remaining live action item count: `12`
-- current active order: `1 / 12`
+- remaining live action item count: `11`
+- current active order: `1 / 11`
 - current active item: `touch-latency-procreate-class-input-pipeline`
 - Detailed completed proof context for the live queue moved to
   `docs/planning_queue/complete_action_item.md`; current executable evidence
@@ -62,43 +62,39 @@
      the current-video info widget should delete the current NLE clip, close the
      gap by pulling later timeline content forward, and mechanically clean
      subtitle/VAD timing.
-  4. Zoom Window Duration setting: add a Settings slider that controls how many
-     seconds are visible when the triangle zoom widget opens; range is 5-20
-     seconds.
-  5. NLE gap snap: selected left-edge double tap/drag should close the previous
+  4. NLE gap snap: selected left-edge double tap/drag should close the previous
      clip gap and update subtitle timing without rerunning STT/VAD/Whisper.
-  6. Manual VAD menu: automatic VAD must stop, and speech-region detection
+  5. Manual VAD menu: automatic VAD must stop, and speech-region detection
      should run only after the owner opens the VAD popup and confirms.
-  7. Recognition model lifecycle: Medium manifest-accepted install/relaunch
+  6. Recognition model lifecycle: Medium manifest-accepted install/relaunch
      proof and VAD accuracy acceptance are still open; Medium must be fixed
      before release, using an alternate acceptable Medium model if the current
      model route remains unavailable.
-  8. App Store closeout: account-side App Store Text, metadata, privacy,
+  7. App Store closeout: account-side App Store Text, metadata, privacy,
      screenshots, review notes, and paid pricing are still unverified.
-  9. NLE compatibility: local Taption package/FCPXML compatibility gates pass;
+  8. NLE compatibility: local Taption package/FCPXML compatibility gates pass;
      LumaFusion/VLLO project formats stay blocked, and connected-device
      multiclip touch proof remains open.
-  10. iPhone support: low-end phone connected-device performance proof is still
+  9. iPhone support: low-end phone connected-device performance proof is still
      required before changing release target family.
-  11. High-tier STT1/STT2/VAD: STT2 regional-specialized models and the
+  10. High-tier STT1/STT2/VAD: STT2 regional-specialized models and the
      higher-tier ensemble are required follow-ups; accepted connected-device
      proof remains required before public/default exposure.
-  12. RNNoise: RNNoise implementation is required for the ensemble path; model
+  11. RNNoise: RNNoise implementation is required for the ensemble path; model
      license/App Review approval plus connected/low-end performance proof remain
      required before user-visible UI.
 - order:
   1. `touch-latency-procreate-class-input-pipeline`
   2. `ipad-keyboard-spurious-popup-stuck-dismissal`
   3. `video-player-top-right-clip-delete-and-subtitle-cleanup`
-  4. `timeline-zoom-window-duration-setting`
-  5. `nle-selected-clip-gap-snap-and-subtitle-time-ripple`
-  6. `manual-vad-menu-and-explicit-speech-region-detection`
-  7. `recognition-model-lifecycle-hardening`
-  8. `app-store-closeout`
-  9. `nle-project-compatibility-and-multiclip-editing`
-  10. `ipad-portrait-refinement-and-iphone-support`
-  11. `high-tier-stt1-stt2-vad-ensemble`
-  12. `rnnoise-audio-noise-reduction`
+  4. `nle-selected-clip-gap-snap-and-subtitle-time-ripple`
+  5. `manual-vad-menu-and-explicit-speech-region-detection`
+  6. `recognition-model-lifecycle-hardening`
+  7. `app-store-closeout`
+  8. `nle-project-compatibility-and-multiclip-editing`
+  9. `ipad-portrait-refinement-and-iphone-support`
+  10. `high-tier-stt1-stt2-vad-ensemble`
+  11. `rnnoise-audio-noise-reduction`
 
 ## P0. Complete NLE / Playback Speed
 
@@ -203,34 +199,6 @@
   - `ios/Taption/UI/Release/EditorCanvasView+Widgets.swift`
   - `ios/Taption/UI/Release/ContentViewModel+NLEMulticlip.swift`
   - `ios/Taption/Core/Common/Project/NLEMulticlipTimelinePlanner.swift`
-
-### `timeline-zoom-window-duration-setting`
-
-- Owner request: add a Settings screen control for the triangle zoom widget so
-  the owner can choose how many seconds are visible in one zoomed window when
-  the triangle zoom button is pressed.
-- UI title decision: use `Zoom Window Duration`.
-- Remaining actions:
-  1. Add a `Zoom Window Duration` slider to the relevant Settings / editor
-     interface settings screen.
-  2. Clamp the setting to a 5-second minimum and 20-second maximum, with the
-     displayed value shown in seconds.
-  3. Preserve the current triangle-zoom visible-duration default if one already
-     exists; if no explicit default exists, use a reasonable midpoint default
-     during implementation and record that choice in the proof.
-  4. Apply the setting only to the triangle zoom widget's visible time span, not
-     to unrelated timeline zoom scale, waveform height, or playback speed.
-  5. Persist the value through saved defaults/settings reload, and keep
-     waveform, subtitle segment, clip segment, ruler, and playhead positions
-     synchronized when the zoom window duration changes.
-  6. Add focused coverage for min/max clamping, persistence, and zoom-window
-     sync across waveform/subtitle/clip/playhead layers.
-- Owner files:
-  - `ios/Taption/UX/Common/EditorInterfaceSettings.swift`
-  - `ios/Taption/ContentView.swift`
-  - `ios/Taption/UI/Release/VideoTimelinePanels.swift`
-  - `ios/Taption/UI/Release/TimelineContexts.swift`
-  - `ios/TaptionTests/UX/EditorInterfaceSettingsTests.swift`
 
 ### `nle-selected-clip-gap-snap-and-subtitle-time-ripple`
 

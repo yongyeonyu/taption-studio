@@ -15,6 +15,30 @@
 
 ## 2026-07-05
 
+### `timeline-zoom-window-duration-setting`
+
+- 이관: `Zoom Window Duration` is closed from the live queue. The editor
+  Settings popup exposes a `Zoom Window Duration` slider with a 5-20 second
+  range, 1-second steps, persisted `EditorInterfaceSettings` storage, and an
+  English detail string that explains it controls the triangle zoom button's
+  visible timeline window.
+- Implementation notes: the default preserves the existing 8-second triangle
+  zoom behavior. The triangle zoom controls in the main timeline panel,
+  landscape editing frame controls, and subtitle edit-mode coordinator now read
+  `editorInterfaceSettings.zoomWindowDurationSeconds` instead of hard-coding
+  `8`, while unrelated zoom in/out, fit-to-view, waveform height, and playback
+  speed controls remain separate.
+- Proof: `git diff --check` passed; `python3 -m unittest
+  ios/Scripts/test_audit_live_action_item_gates.py
+  ios/Scripts/test_write_live_action_item_runbook.py` passed; focused
+  `xcodebuild test -project taption.xcodeproj -scheme Taption -destination
+  'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+  -parallel-testing-enabled NO
+  -only-testing:TaptionTests/EditorInterfaceSettingsTests/zoomWindowDurationDefaultsEightAndClampsFiveThroughTwentySeconds
+  -only-testing:TaptionTests/AppUIStringsTests/settingsStringsStayEnglishAndActionable
+  -only-testing:TaptionTests/NLEClipStripTimelineLayoutTests/triangleZoomUsesConfiguredWindowDuration
+  -quiet` passed.
+
 ### `playhead-subtitle-preview-fluorescent-yellow-text`
 
 - 이관: playhead-right subtitle preview active text color is closed from the
