@@ -69,8 +69,9 @@
      and the popup can deep-link to the existing advanced VAD settings.
   4. Manual VAD-linked cut boundaries: existing media-load cut candidate
      background scan stays provisional, and manual VAD now also triggers a
-     provisional cut-candidate scan/merge foundation, while precise cut-boundary
-     detection, editable persistence, ruler handles, magnetic snapping, and
+     provisional cut-candidate scan/merge foundation. Current runtime
+     candidates persist through local project save and autosave env, while
+     precise cut-boundary detection, ruler edit handles, magnetic snapping, and
      Whisper edge forcing remain open.
   5. Recognition model lifecycle: Medium manifest-accepted install/relaunch
      proof and VAD accuracy acceptance are still open; Medium must be fixed
@@ -507,9 +508,19 @@
      total-frame-zero clamp. Automation logs use
      `manual_vad_provisional_detection` to avoid claiming precise detection.
      Focused boundary/detector/ViewModel tests, `git diff --check`, and generic
-     iOS build passed. This does not close persistence, ruler handles, precise
-     desktop-style detection, Whisper edge alignment, or connected-iPad visual
-     proof.
+     iOS build passed. This does not close ruler-created/user-edited exact
+     boundary persistence, ruler handles, precise desktop-style detection,
+     Whisper edge alignment, or connected-iPad visual proof.
+  5. `2026-07-06 KST` persistence foundation slice: current
+     `TimelineCutBoundaryCandidateStore` candidates now serialize into local
+     `.aissproj` `analysis.cut_boundaries` /
+     `analysis.cut_boundary_provisional_boundaries`, write into autosave env,
+     restore from recent-project autosave, and dirty autosave when manual VAD
+     changes only cut boundaries. Focused project/autosave/boundary tests and
+     generic iOS build passed. Connected-iPad focused test execution was
+     blocked before test-body execution by device storage
+     `No space left on device`, not by product assertions. Ruler-created or
+     user-dragged exact boundary persistence still needs the ruler UI slice.
 - Remaining actions:
   1. Keep media-load and current manual-VAD scan results as provisional preview;
      replace/extend the manual `VAD` path with precise desktop-style
@@ -519,10 +530,10 @@
      scout/refine, low-resolution visual features, local `n-2...n+2` exact-frame
      verification, and camera-motion false-positive veto; treat audio/VAD only
      as supporting evidence, not authority over visual cuts.
-  3. Persist cut boundaries separately from speech ranges/subtitles through
-     project save, autosave, and reopen; save detected boundaries as detected/
-     provisional until the user edits or confirms them, and save added/dragged
-     boundaries as exact.
+  3. Extend the persistence foundation to ruler-created and user-dragged exact
+     cut boundaries once the ruler UI exists; current runtime exact/detected
+     candidates already persist through local project save, autosave, and recent
+     autosave restore.
   4. Draw cut boundaries on the timeline ruler first: triangle handles above the
      ruler, drag-to-adjust, long-press empty ruler -> `Add Boundary`, and
      long-press existing handle -> delete.

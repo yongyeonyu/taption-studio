@@ -114,12 +114,12 @@ nonisolated struct AISSProjectClip: Equatable, Sendable {
     let sourceMediaDuration: TimeInterval
 }
 
-nonisolated enum AISSProjectCutBoundaryKind: String, Equatable, Sendable {
+nonisolated enum AISSProjectCutBoundaryKind: String, Codable, Equatable, Sendable {
     case exact = "cut_exact"
     case detected = "cut_detected"
 }
 
-nonisolated struct AISSProjectCutBoundary: Equatable, Sendable {
+nonisolated struct AISSProjectCutBoundary: Codable, Equatable, Sendable {
     let frame: Int
     let time: TimeInterval
     let fps: Double

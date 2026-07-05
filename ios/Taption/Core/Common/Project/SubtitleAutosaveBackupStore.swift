@@ -35,6 +35,8 @@ struct SubtitleAutosaveBackupEnvironment: Codable, Equatable, Sendable {
     let nleTimelineClips: [AISSProjectMappedClip]
     let selectedNLEClipID: String?
     let nleTimelinePrimaryFPS: Double?
+    let cutBoundaries: [AISSProjectCutBoundary]
+    let hasCutBoundaryPayload: Bool
     let videoCanvasDisplaySettings: VideoCanvasDisplaySettings
     let hasVideoCanvasDisplaySettingsPayload: Bool
 
@@ -45,6 +47,8 @@ struct SubtitleAutosaveBackupEnvironment: Codable, Equatable, Sendable {
         nleTimelineClips: [AISSProjectMappedClip] = [],
         selectedNLEClipID: String? = nil,
         nleTimelinePrimaryFPS: Double? = nil,
+        cutBoundaries: [AISSProjectCutBoundary] = [],
+        hasCutBoundaryPayload: Bool = true,
         videoCanvasDisplaySettings: VideoCanvasDisplaySettings = .default,
         hasVideoCanvasDisplaySettingsPayload: Bool = true
     ) {
@@ -54,6 +58,8 @@ struct SubtitleAutosaveBackupEnvironment: Codable, Equatable, Sendable {
         self.nleTimelineClips = nleTimelineClips
         self.selectedNLEClipID = selectedNLEClipID
         self.nleTimelinePrimaryFPS = nleTimelinePrimaryFPS
+        self.cutBoundaries = cutBoundaries
+        self.hasCutBoundaryPayload = hasCutBoundaryPayload
         self.videoCanvasDisplaySettings = videoCanvasDisplaySettings
         self.hasVideoCanvasDisplaySettingsPayload = hasVideoCanvasDisplaySettingsPayload
     }
@@ -65,6 +71,7 @@ struct SubtitleAutosaveBackupEnvironment: Codable, Equatable, Sendable {
         case nleTimelineClips
         case selectedNLEClipID
         case nleTimelinePrimaryFPS
+        case cutBoundaries
         case videoCanvasDisplaySettings
     }
 
@@ -76,6 +83,16 @@ struct SubtitleAutosaveBackupEnvironment: Codable, Equatable, Sendable {
         nleTimelineClips = try container.decodeIfPresent([AISSProjectMappedClip].self, forKey: .nleTimelineClips) ?? []
         selectedNLEClipID = try container.decodeIfPresent(String.self, forKey: .selectedNLEClipID)
         nleTimelinePrimaryFPS = try container.decodeIfPresent(Double.self, forKey: .nleTimelinePrimaryFPS)
+        if let decodedCutBoundaries = try container.decodeIfPresent(
+            [AISSProjectCutBoundary].self,
+            forKey: .cutBoundaries
+        ) {
+            cutBoundaries = decodedCutBoundaries
+            hasCutBoundaryPayload = true
+        } else {
+            cutBoundaries = []
+            hasCutBoundaryPayload = false
+        }
         if let decodedSettings = try container.decodeIfPresent(
             VideoCanvasDisplaySettings.self,
             forKey: .videoCanvasDisplaySettings
@@ -96,6 +113,7 @@ struct SubtitleAutosaveBackupEnvironment: Codable, Equatable, Sendable {
         try container.encode(nleTimelineClips, forKey: .nleTimelineClips)
         try container.encodeIfPresent(selectedNLEClipID, forKey: .selectedNLEClipID)
         try container.encodeIfPresent(nleTimelinePrimaryFPS, forKey: .nleTimelinePrimaryFPS)
+        try container.encode(cutBoundaries, forKey: .cutBoundaries)
         try container.encode(videoCanvasDisplaySettings, forKey: .videoCanvasDisplaySettings)
     }
 }

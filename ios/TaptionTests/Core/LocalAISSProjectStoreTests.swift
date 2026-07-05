@@ -184,12 +184,55 @@ struct LocalAISSProjectStoreTests {
         #expect(mapped.clips.map(\.sourceEndFrame) == [90, 54])
     }
 
+    @Test func savesCutBoundariesInManifestAnalysisPayload() throws {
+        let projectDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("local-project-store-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("project", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: projectDirectory.deletingLastPathComponent()) }
+
+        let store = LocalAISSProjectStore(projectDirectoryURL: projectDirectory)
+        let result = try store.save(
+            makeSaveRequest(
+                projectName: "Cut Boundary Save",
+                text: "Cut boundary line",
+                cutBoundaries: [
+                    AISSProjectCutBoundary(
+                        frame: 12,
+                        time: 0.4,
+                        fps: 30,
+                        kind: .exact,
+                        source: "taption",
+                        detector: "timeline-cut-boundary-store",
+                        status: "confirmed"
+                    ),
+                    AISSProjectCutBoundary(
+                        frame: 24,
+                        time: 0.8,
+                        fps: 30,
+                        kind: .detected,
+                        source: "taption",
+                        detector: "manual-vad-provisional-detection",
+                        status: "provisional"
+                    )
+                ]
+            )
+        )
+
+        let document = try AISSProjectReader.load(from: result.projectURL)
+        #expect(document.cutBoundaries.map(\.frame) == [12])
+        #expect(document.cutBoundaries.map(\.kind) == [.exact])
+        #expect(document.provisionalCutBoundaries.map(\.frame) == [24])
+        #expect(document.provisionalCutBoundaries.map(\.kind) == [.detected])
+        #expect(document.mappedFields().cutBoundaries.map(\.frame) == [12, 24])
+    }
+
     private func makeSaveRequest(
         projectName: String,
         text: String,
         nleTimelineClips: [AISSProjectMappedClip] = [],
         selectedNLEClipID: String? = nil,
-        nleTimelinePrimaryFPS: Double? = nil
+        nleTimelinePrimaryFPS: Double? = nil,
+        cutBoundaries: [AISSProjectCutBoundary] = []
     ) -> LocalAISSProjectSaveRequest {
         LocalAISSProjectSaveRequest(
             projectName: projectName,
@@ -214,7 +257,8 @@ struct LocalAISSProjectStoreTests {
             existingProjectURL: nil,
             nleTimelineClips: nleTimelineClips,
             selectedNLEClipID: selectedNLEClipID,
-            nleTimelinePrimaryFPS: nleTimelinePrimaryFPS
+            nleTimelinePrimaryFPS: nleTimelinePrimaryFPS,
+            cutBoundaries: cutBoundaries
         )
     }
 

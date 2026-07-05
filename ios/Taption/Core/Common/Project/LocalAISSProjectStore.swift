@@ -16,6 +16,7 @@ struct LocalAISSProjectSaveRequest {
     let nleTimelineClips: [AISSProjectMappedClip]
     let selectedNLEClipID: String?
     let nleTimelinePrimaryFPS: Double?
+    let cutBoundaries: [AISSProjectCutBoundary]
 
     init(
         projectName: String,
@@ -31,7 +32,8 @@ struct LocalAISSProjectSaveRequest {
         existingProjectURL: URL?,
         nleTimelineClips: [AISSProjectMappedClip] = [],
         selectedNLEClipID: String? = nil,
-        nleTimelinePrimaryFPS: Double? = nil
+        nleTimelinePrimaryFPS: Double? = nil,
+        cutBoundaries: [AISSProjectCutBoundary] = []
     ) {
         self.projectName = projectName
         self.subtitles = subtitles
@@ -47,6 +49,7 @@ struct LocalAISSProjectSaveRequest {
         self.nleTimelineClips = nleTimelineClips
         self.selectedNLEClipID = selectedNLEClipID
         self.nleTimelinePrimaryFPS = nleTimelinePrimaryFPS
+        self.cutBoundaries = cutBoundaries
     }
 }
 
@@ -258,6 +261,17 @@ struct LocalAISSProjectStore {
         let primaryClipPath = nleClips.first.map(sourcePath) ?? media.path
         let primaryDisplayName = nonEmpty(nleClips.first?.displayName) ?? media.displayName
         let mode = hasNLETimeline ? "multiclip" : "single"
+        let cutBoundaryPayload = cutBoundaryPayload(
+            for: request.cutBoundaries,
+            fps: fps,
+            totalFrames: totalFrames
+        )
+        let analysis: [String: Any] = [
+            "cut_boundary_schema": "cut_boundary.v1",
+            "cut_boundaries": cutBoundaryPayload.confirmed,
+            "cut_boundary_provisional_schema": "cut_boundary.provisional.v1",
+            "cut_boundary_provisional_boundaries": cutBoundaryPayload.provisional
+        ]
         let mediaFiles = hasNLETimeline
             ? orderedUnique(nleClips.map(sourcePath).filter { !$0.isEmpty })
             : (media.path.isEmpty ? [] : [media.path])
@@ -282,6 +296,7 @@ struct LocalAISSProjectStore {
             "project_name": projectName,
             "storage_schema": "external_srt",
             "mode": mode,
+            "analysis": analysis,
             "video": [
                 "primary_path": primaryClipPath,
                 "media_source": hasNLETimeline ? mediaSource(for: primaryClipPath) : media.source,
@@ -341,6 +356,7 @@ struct LocalAISSProjectStore {
                     "primary_fps": fps
                 ],
                 "video_canvas": request.videoCanvasDisplaySettings.projectManifestDictionary,
+                "analysis": analysis,
                 "subtitles": [
                     "storage": "external_srt",
                     "srt_path": finalRelativePath,
@@ -359,6 +375,62 @@ struct LocalAISSProjectStore {
                 ]
             ]
         ]
+    }
+
+    private func cutBoundaryPayload(
+        for boundaries: [AISSProjectCutBoundary],
+        fps: Double,
+        totalFrames: Int
+    ) -> (confirmed: [[String: Any]], provisional: [[String: Any]]) {
+        var confirmed: [[String: Any]] = []
+        var provisional: [[String: Any]] = []
+        let resolvedFPS = FrameClockSync.normalizeFPS(fps)
+        let resolvedTotalFrames = max(0, totalFrames)
+        for boundary in boundaries.sorted(by: cutBoundarySort) {
+            let frame = FrameClockSync.clampedFrame(boundary.frame, totalFrames: resolvedTotalFrames)
+            guard frame > 0, frame < resolvedTotalFrames else { continue }
+            let row = cutBoundaryRow(
+                boundary,
+                frame: frame,
+                fps: resolvedFPS
+            )
+            switch boundary.kind {
+            case .exact:
+                confirmed.append(row)
+            case .detected:
+                provisional.append(row)
+            }
+        }
+        return (confirmed, provisional)
+    }
+
+    private func cutBoundaryRow(
+        _ boundary: AISSProjectCutBoundary,
+        frame: Int,
+        fps: Double
+    ) -> [String: Any] {
+        let resolvedFPS = FrameClockSync.normalizeFPS(boundary.fps > 0 ? boundary.fps : fps)
+        let time = boundary.time > 0
+            ? boundary.time
+            : FrameClockSync.time(for: frame, fps: resolvedFPS)
+        return [
+            "timeline_frame": frame,
+            "frame": frame,
+            "timeline_sec": time,
+            "time": time,
+            "timeline_frame_rate": resolvedFPS,
+            "fps": resolvedFPS,
+            "source": nonEmpty(boundary.source) ?? "taption",
+            "detector": nonEmpty(boundary.detector) ?? "timeline-cut-boundary-store",
+            "status": nonEmpty(boundary.status) ?? (boundary.kind == .exact ? "confirmed" : "provisional")
+        ]
+    }
+
+    private func cutBoundarySort(_ lhs: AISSProjectCutBoundary, _ rhs: AISSProjectCutBoundary) -> Bool {
+        if lhs.frame == rhs.frame {
+            return lhs.kind.rawValue < rhs.kind.rawValue
+        }
+        return lhs.frame < rhs.frame
     }
 
     private func fallbackTimelineTracks(

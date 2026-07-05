@@ -358,9 +358,33 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
   - Generic iOS build passed:
     `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`.
     Log: `ios/Reports/Logs/manual-vad-cut-boundary-generic-ios-build.log`.
-  - This is source/test/build proof only. Project persistence, ruler handles,
-    magnetic snapping, precise visual cut refinement, Whisper edge alignment,
-    and connected-iPad visual proof remain open in `ACTION_ITEMS.md`.
+  - This is source/test/build proof only. Ruler-created/user-edited exact
+    boundary persistence, ruler handles, magnetic snapping, precise visual cut
+    refinement, Whisper edge alignment, and connected-iPad visual proof remain
+    open in `ACTION_ITEMS.md`.
+- latest cut-boundary persistence foundation proof:
+  - Current runtime `TimelineCutBoundaryCandidateStore` candidates now persist
+    into local `.aissproj` analysis payloads as confirmed
+    `cut_boundaries` and provisional `cut_boundary_provisional_boundaries`.
+    The same boundary rows are encoded in autosave env, restored from recent
+    autosave, and boundary-only manual VAD changes now dirty autosave without
+    requiring subtitle edits.
+  - `git diff --check` passed.
+  - Generic iOS build passed:
+    `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`.
+    Log: `ios/Reports/Logs/cut-boundary-persistence-generic-ios-build.log`.
+  - Focused persistence tests passed on simulator:
+    `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Pro 11-inch (M5)' -parallel-testing-enabled NO -only-testing:TaptionTests/LocalAISSProjectStoreTests -only-testing:TaptionTests/SubtitleBoundarySnappingTests -only-testing:TaptionTests/ContentViewModelTests/cutBoundaryChangesWriteAutosaveEnvironmentWithoutSubtitleEdits -only-testing:TaptionTests/ContentViewModelTests/autosaveEnvironmentDecodesLegacyPayloadWithoutNLEFields -only-testing:TaptionTests/ContentViewModelTests/nleTimelineChangesWriteAutosaveEnvironmentWithoutSubtitleEdits -only-testing:TaptionTests/ContentViewModelTests/openingRecentProjectAppliesAutosavedNLETimelineOverSavedManifest -quiet`.
+    Log: `ios/Reports/Logs/cut-boundary-persistence-focused-tests.log`.
+  - Connected-iPad focused test execution was attempted but failed before
+    test-body execution because installing the test runner hit
+    `No space left on device` in install staging. This is device storage
+    pressure, not a product-code assertion failure. Log:
+    `ios/Reports/Logs/cut-boundary-persistence-focused-tests-ipad-storage-blocked.log`.
+    Connected-iPad visual proof remains open.
+  - Ruler-created/user-dragged exact boundary persistence, ruler UI, magnetic
+    snapping, precise visual cut refinement, and Whisper edge alignment remain
+    open in `ACTION_ITEMS.md`.
 - latest C132 retained visible-window subtitle layout cache proof:
   - `SubtitleFrameTrackView` now reuses retained-window `visibleBlocks` and
     `VisibleBlockLayout` packets when the render window, pinned IDs, boundary

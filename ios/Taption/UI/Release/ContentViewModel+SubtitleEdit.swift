@@ -214,6 +214,7 @@ extension ContentViewModel {
         savedNLETimelineClips = nleTimelineClips
         savedSelectedNLEClipID = selectedNLEClipID
         savedNLETimelinePrimaryFPS = FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS)
+        savedCutBoundaries = currentProjectCutBoundariesForPersistence()
         savedVideoCanvasDisplaySettings = videoCanvasDisplaySettings
         refreshSubtitleUnsavedChanges()
     }
@@ -221,6 +222,7 @@ extension ContentViewModel {
     func refreshSubtitleUnsavedChanges() {
         unsavedSubtitleChanges = savedSubtitleBaseline.changes(in: subtitles)
         hasUnsavedSubtitleStyleChanges = subtitleStyleSettings.normalized != savedSubtitleStyleBaseline
+        refreshCutBoundaryUnsavedChanges(scheduleAutosave: false)
         refreshVideoCanvasDisplaySettingsUnsavedChanges(scheduleAutosave: false)
         refreshNLETimelineUnsavedChanges(scheduleAutosave: false)
         scheduleAutosaveBackupIfNeeded()
@@ -231,6 +233,13 @@ extension ContentViewModel {
             nleTimelineClips != savedNLETimelineClips ||
             selectedNLEClipID != savedSelectedNLEClipID ||
             FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS) != savedNLETimelinePrimaryFPS
+        if scheduleAutosave {
+            scheduleAutosaveBackupIfNeeded()
+        }
+    }
+
+    func refreshCutBoundaryUnsavedChanges(scheduleAutosave: Bool = true) {
+        hasUnsavedCutBoundaryChanges = currentProjectCutBoundariesForPersistence() != savedCutBoundaries
         if scheduleAutosave {
             scheduleAutosaveBackupIfNeeded()
         }

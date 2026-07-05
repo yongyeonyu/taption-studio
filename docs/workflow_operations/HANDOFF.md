@@ -132,9 +132,20 @@ evidence surfaces.
   begins, merges detected frames with the current timeline frame count, and
   preserves existing exact candidates. Focused boundary/detector/ViewModel
   tests, `git diff --check`, and generic iOS build passed. This is not item 4
-  closure: precise desktop-style cut detection, project/autosave persistence,
-  ruler handles, magnetic snapping, Whisper edge alignment, and connected-iPad
-  visual proof remain open in `ACTION_ITEMS.md`.
+  closure: precise desktop-style cut detection, ruler-created/user-dragged
+  exact boundary persistence, ruler handles, magnetic snapping, Whisper edge
+  alignment, and connected-iPad visual proof remain open in `ACTION_ITEMS.md`.
+- The latest cut-boundary persistence foundation writes current runtime
+  exact/detected boundary candidates into local `.aissproj` analysis payloads
+  and autosave env, restores autosaved candidates from recent projects, and
+  dirties autosave for boundary-only manual VAD changes. Focused simulator
+  project/autosave/boundary tests, `git diff --check`, and generic iOS build
+  passed. A connected-iPad focused test attempt failed before test-body
+  execution because the device had no install staging space; see
+  `ios/Reports/Logs/cut-boundary-persistence-focused-tests-ipad-storage-blocked.log`.
+  Item 4 remains open for ruler-created/user-dragged exact boundary persistence,
+  ruler UI, magnetic snapping, precise detection, Whisper edge alignment, and
+  visual device proof.
 - The latest C132 speed slice adds retained visible-window subtitle layout
   caching in `SubtitleFrameTrackView` and emits
   `c132_retained_visible_window_layout_cache_*` render-packet diagnostics.

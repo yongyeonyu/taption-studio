@@ -206,6 +206,7 @@ extension ContentViewModel {
                         totalFrames: totalFrames
                     )
                     self.timelineCutBoundaryCandidates = store
+                    self.refreshCutBoundaryUnsavedChanges()
                     let detectedFramesWereFound = !result.frames.isEmpty
                     self.cutBoundaryDetectionLastStatus = detectedFramesWereFound ? "manual_vad_ok" : "manual_vad_empty_no_detected_cuts"
                     self.cutBoundaryDetectionLastSampleCount = result.sampleCount

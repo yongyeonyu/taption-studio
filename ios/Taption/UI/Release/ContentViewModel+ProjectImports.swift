@@ -22,7 +22,8 @@ extension ContentViewModel {
                         : nil,
                     nleTimelineClips: nleTimelineClips,
                     selectedNLEClipID: selectedNLEClipID,
-                    nleTimelinePrimaryFPS: nleTimelinePrimaryFPS
+                    nleTimelinePrimaryFPS: nleTimelinePrimaryFPS,
+                    cutBoundaries: currentProjectCutBoundariesForPersistence()
                 )
             )
             replaceSelectedSrtURL(with: result.finalSRTURL)
@@ -668,7 +669,8 @@ extension ContentViewModel {
             let shouldRestoreTimeline = !env.nleTimelineClips.isEmpty
             let shouldRestoreCanvas = env.hasVideoCanvasDisplaySettingsPayload
                 && env.videoCanvasDisplaySettings != videoCanvasDisplaySettings
-            guard shouldRestoreTimeline || shouldRestoreCanvas else {
+            let shouldRestoreCutBoundaries = env.hasCutBoundaryPayload
+            guard shouldRestoreTimeline || shouldRestoreCanvas || shouldRestoreCutBoundaries else {
                 return
             }
             if shouldRestoreTimeline {
@@ -683,6 +685,20 @@ extension ContentViewModel {
                 videoCanvasDisplaySettings = env.videoCanvasDisplaySettings
                 refreshVideoCanvasDisplaySettingsUnsavedChanges()
             }
+            if shouldRestoreCutBoundaries {
+                let restoredClips = shouldRestoreTimeline ? env.nleTimelineClips : nleTimelineClips
+                let restoredTotalFrames = max(
+                    videoState.totalFrames,
+                    restoredClips.map(\.timelineEndFrame).max() ?? 0,
+                    env.cutBoundaries.map(\.frame).max() ?? 0
+                )
+                timelineCutBoundaryCandidates = TimelineCutBoundaryCandidateStore.projectMetadata(
+                    clips: restoredClips,
+                    cutBoundaries: env.cutBoundaries,
+                    totalFrames: restoredTotalFrames
+                )
+                refreshCutBoundaryUnsavedChanges()
+            }
             logAutomation(
                 "nle_multiclip_autosave_restored",
                 fields: [
@@ -690,6 +706,8 @@ extension ContentViewModel {
                     "clip_count": .int(env.nleTimelineClips.count),
                     "selected_clip_id": .string(selectedNLEClipID ?? ""),
                     "video_canvas_restored": .bool(shouldRestoreCanvas),
+                    "cut_boundary_restored": .bool(shouldRestoreCutBoundaries),
+                    "cut_boundary_count": .int(env.cutBoundaries.count),
                     "nle_multiclip_autosave_restore_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
                     "status": .string("ok")
                 ]
@@ -703,6 +721,30 @@ extension ContentViewModel {
                     "status": .string("error"),
                     "failure": .string(error.localizedDescription)
                 ]
+            )
+        }
+    }
+
+    func currentProjectCutBoundariesForPersistence() -> [AISSProjectCutBoundary] {
+        let fps = FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS)
+        let totalFrames = max(
+            videoState.totalFrames,
+            timelineCutBoundaryCandidates.totalFrames,
+            timelineCutBoundaryCandidates.candidates.map(\.frame).max() ?? 0
+        )
+        guard totalFrames > 1 else { return [] }
+        return timelineCutBoundaryCandidates.candidates.compactMap { candidate in
+            let frame = FrameClockSync.clampedFrame(candidate.frame, totalFrames: totalFrames)
+            guard frame > 0, frame < totalFrames else { return nil }
+            let kind: AISSProjectCutBoundaryKind = candidate.kind == .exact ? .exact : .detected
+            return AISSProjectCutBoundary(
+                frame: frame,
+                time: FrameClockSync.time(for: frame, fps: fps),
+                fps: fps,
+                kind: kind,
+                source: "taption",
+                detector: kind == .exact ? "timeline-cut-boundary-store" : "manual-vad-provisional-detection",
+                status: kind == .exact ? "confirmed" : "provisional"
             )
         }
     }

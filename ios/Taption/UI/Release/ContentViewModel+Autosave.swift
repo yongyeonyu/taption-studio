@@ -59,6 +59,7 @@ extension ContentViewModel {
             nleTimelineClips: nleTimelineClips,
             selectedNLEClipID: selectedNLEClipID,
             nleTimelinePrimaryFPS: nleTimelinePrimaryFPS,
+            cutBoundaries: currentProjectCutBoundariesForPersistence(),
             videoCanvasDisplaySettings: videoCanvasDisplaySettings
         )
 
@@ -78,6 +79,7 @@ extension ContentViewModel {
                     "changed_segment_count": .int(metadata.changedSegmentCount),
                     "nle_clip_count": .int(nleTimelineClips.count),
                     "selected_nle_clip_id": .string(selectedNLEClipID ?? ""),
+                    "cut_boundary_count": .int(env.cutBoundaries.count),
                     "backup_filename": .string(fileSet.srtURL.lastPathComponent),
                     "metadata_filename": .string(fileSet.metadataURL.lastPathComponent),
                     "status": .string("ok")

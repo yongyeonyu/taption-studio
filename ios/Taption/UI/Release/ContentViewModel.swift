@@ -367,6 +367,8 @@ final class ContentViewModel: ObservableObject {
     var savedSelectedNLEClipID: String?
     var savedNLETimelinePrimaryFPS: Double
     var hasUnsavedNLETimelineChanges = false
+    var savedCutBoundaries: [AISSProjectCutBoundary]
+    var hasUnsavedCutBoundaryChanges = false
     var savedVideoCanvasDisplaySettings: VideoCanvasDisplaySettings
     var hasUnsavedVideoCanvasDisplaySettingsChanges = false
     var srtExportStatusBeforeRequest: String?
@@ -663,6 +665,7 @@ final class ContentViewModel: ObservableObject {
         self.savedNLETimelineClips = []
         self.savedSelectedNLEClipID = nil
         self.savedNLETimelinePrimaryFPS = FrameClockSync.defaultFPS
+        self.savedCutBoundaries = []
         self.savedVideoCanvasDisplaySettings = .default
         self.waveformPeaks = previewMode ? Self.previewWaveformPeaks : []
         self.srtExportFilename = SRTExport.defaultFilename(for: nil)
@@ -1299,6 +1302,7 @@ final class ContentViewModel: ObservableObject {
         !unsavedSubtitleChanges.isEmpty
             || hasUnsavedSubtitleStyleChanges
             || hasUnsavedNLETimelineChanges
+            || hasUnsavedCutBoundaryChanges
             || hasUnsavedVideoCanvasDisplaySettingsChanges
     }
 

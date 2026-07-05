@@ -2137,6 +2137,37 @@ extension ContentViewModelTests {
         ))
     }
 
+    @Test func selectedNLEClipSplitCutsSingleManifestClipAtPlayhead() throws {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Single.mov",
+            duration: 4,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+
+        let originalClipID = try #require(model.nleTimelineClips.first?.id)
+        let rightClipID = "\(originalClipID)_cut_60"
+
+        #expect(model.splitNLEClip(originalClipID, atFrame: 60))
+
+        #expect(model.nleTimelineClips.map(\.id) == [originalClipID, rightClipID])
+        #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0, 60])
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [60, 120])
+        #expect(model.selectedNLEClipID == rightClipID)
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_clip_split"
+                && fields["clip_id"] == .string(originalClipID)
+                && fields["right_clip_id"] == .string(rightClipID)
+                && fields["split_frame"] == .int(60)
+                && fields["clip_count_after"] == .int(2)
+        })
+    }
+
     @Test func selectedNLEClipSplitCutsManifestClipAtPlayhead() throws {
         let recorder = AutomationEventRecorder()
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
@@ -3941,6 +3972,52 @@ extension ContentViewModelTests {
         #expect(env.selectedNLEClipID == "clip_0_first")
     }
 
+    @Test func cutBoundaryChangesWriteAutosaveEnvironmentWithoutSubtitleEdits() async throws {
+        let backupDirectory = makeAutosaveDirectory()
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(
+            previewMode: false,
+            subtitleAutosaveBackupStore: SubtitleAutosaveBackupStore(baseDirectoryURL: backupDirectory),
+            subtitleAutosaveDebounceInterval: 0,
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080),
+            sourceName: "BoundaryAutosave.mov"
+        )
+        model.resetSubtitleSaveBaseline()
+
+        model.timelineCutBoundaryCandidates = TimelineCutBoundaryCandidateStore(
+            candidates: [
+                TimelineCutBoundaryCandidate(frame: 45, kind: .exact),
+                TimelineCutBoundaryCandidate(frame: 90, kind: .detected)
+            ],
+            totalFrames: 120
+        )
+        model.refreshCutBoundaryUnsavedChanges()
+
+        await waitForViewModelTasks(until: {
+            recorder.events.contains { event, fields in
+                event == "subtitle_autosave_backup_saved"
+                    && fields["cut_boundary_count"] == .int(2)
+            }
+        })
+
+        let envURL = try #require(autosaveFiles(in: backupDirectory).envURL)
+        let env = try loadAutosaveEnvironment(from: envURL)
+        #expect(env.hasCutBoundaryPayload)
+        #expect(env.cutBoundaries.map(\.frame) == [45, 90])
+        #expect(env.cutBoundaries.map(\.kind) == [.exact, .detected])
+        #expect(env.cutBoundaries.map(\.status) == ["confirmed", "provisional"])
+    }
+
     @Test func autosaveEnvironmentDecodesLegacyPayloadWithoutNLEFields() throws {
         let data = Data(
             """
@@ -3958,6 +4035,8 @@ extension ContentViewModelTests {
         #expect(env.nleTimelineClips.isEmpty)
         #expect(env.selectedNLEClipID == nil)
         #expect(env.nleTimelinePrimaryFPS == nil)
+        #expect(env.cutBoundaries.isEmpty)
+        #expect(!env.hasCutBoundaryPayload)
         #expect(env.videoCanvasDisplaySettings == .default)
         #expect(!env.hasVideoCanvasDisplaySettingsPayload)
     }
