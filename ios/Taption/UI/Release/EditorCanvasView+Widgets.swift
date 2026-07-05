@@ -754,6 +754,7 @@ extension EditorCanvasView {
                 whisperRecognitionMenuState: whisperRecognitionMenuState,
                 showsSTT2CandidateControls: internalBuildConfiguration != nil,
                 onSTTRecognitionMenu: {
+                    prepareNonTextPopupPresentation("stt_recognition")
                     cancelVoiceInputPanels()
                     onStopVoiceScriptAuthoring()
                     pendingSubtitleSelectionAction = nil
@@ -765,6 +766,7 @@ extension EditorCanvasView {
                     isWhisperRecognitionPopupPresented = true
                 },
                 onVADMenu: {
+                    prepareNonTextPopupPresentation("waveform_vad")
                     cancelVoiceInputPanels()
                     onStopVoiceScriptAuthoring()
                     pendingSubtitleSelectionAction = nil
@@ -795,6 +797,7 @@ extension EditorCanvasView {
                     }
                 },
                 onSettings: {
+                    prepareNonTextPopupPresentation("editor_settings")
                     cancelVoiceInputPanels()
                     onStopVoiceScriptAuthoring()
                     pendingSubtitleSelectionAction = nil
@@ -860,6 +863,7 @@ extension EditorCanvasView {
                     onExportLuma()
                 },
                 onStyle: {
+                    prepareNonTextPopupPresentation("subtitle_style")
                     cancelVoiceInputPanels()
                     onStopVoiceScriptAuthoring()
                     pendingSubtitleSelectionAction = nil

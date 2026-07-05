@@ -148,6 +148,23 @@
   2. Latest local device automation logs contain keyboard/text-focus diagnostic
      fields, but they are not enough to prove the specific stuck-keyboard
      incident without the owner-session log.
+  3. `2026-07-05 KST` implementation slice: non-text popup presentation now
+     routes through the existing normal-timeline transient cleanup before
+     publishing Premium, video frame jump, video info, STT Recognition, VAD,
+     Settings, and Caption popup state. The cleanup reuses
+     `releaseTransientEditingStateForNormalTimelineNavigationIfNeeded`, which
+     preserves intentional active/focused text editing while cancelling stale
+     pending focus acquisition and keyboard retention for non-editing popup
+     transitions.
+  4. Focused proof passed for popup route source coverage, existing keyboard
+     transient cleanup behavior, Video Info edit-mode preservation, and generic
+     iOS build. Connected-iPad keyboard XCUITest gate
+     `ios/Reports/BetaDeviceTest/20260705T104255Z-keyboard-stuck-postpatch/`
+     reached build-for-testing and collected app-container logs, but the UI test
+     runner failed before proof execution with
+     `Timed out while enabling automation mode`; collected logs still reported
+     `stuck_candidate=false`, `keyboard_visible_record_count=0`, and
+     `keyboard_retention_active_record_count=0`.
 - Remaining actions:
   1. Capture the affected iPad's latest Taption log and narrow the event chain
      around `keyboard_visible`, `keyboard_height`,

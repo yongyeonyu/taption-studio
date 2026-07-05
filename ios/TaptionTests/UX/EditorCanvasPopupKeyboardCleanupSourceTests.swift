@@ -1,0 +1,89 @@
+import Foundation
+import Testing
+
+struct EditorCanvasPopupKeyboardCleanupSourceTests {
+    @Test func nonTextPopupEntrypointsReleaseTransientKeyboardStateBeforePresentation() throws {
+        let popupsSource = try sourceFile("Taption/UI/Release/EditorCanvasView+Popups.swift")
+        let widgetsSource = try sourceFile("Taption/UI/Release/EditorCanvasView+Widgets.swift")
+
+        for token in [
+            #"prepareNonTextPopupPresentation("premium_feature")"#,
+            #"prepareNonTextPopupPresentation("video_frame_jump")"#,
+            #"prepareNonTextPopupPresentation("video_info")"#,
+            #"prepareNonTextPopupPresentation("editor_settings")"#,
+            #"prepareNonTextPopupPresentation("subtitle_style")"#
+        ] {
+            #expect(popupsSource.contains(token), "Missing popup cleanup route: \(token)")
+        }
+
+        for token in [
+            #"prepareNonTextPopupPresentation("stt_recognition")"#,
+            #"prepareNonTextPopupPresentation("waveform_vad")"#,
+            #"prepareNonTextPopupPresentation("editor_settings")"#,
+            #"prepareNonTextPopupPresentation("subtitle_style")"#
+        ] {
+            #expect(widgetsSource.contains(token), "Missing bottom menu cleanup route: \(token)")
+        }
+    }
+
+    @Test func nonTextPopupCleanupRunsBeforePopupStateIsPublished() throws {
+        let source = try sourceFile("Taption/UI/Release/EditorCanvasView+Popups.swift")
+
+        try expect(
+            #"prepareNonTextPopupPresentation("premium_feature")"#,
+            before: "premiumFeaturePrompt = feature",
+            in: try sourceSlice(source, from: "func presentPremiumFeaturePrompt", to: "func dismissPremiumFeaturePrompt")
+        )
+        try expect(
+            #"prepareNonTextPopupPresentation("video_frame_jump")"#,
+            before: "pendingVideoFrameJumpDraft =",
+            in: try sourceSlice(source, from: "func requestVideoFrameJump", to: "func requestVideoInfo")
+        )
+        try expect(
+            #"prepareNonTextPopupPresentation("video_info")"#,
+            before: "isVideoInfoPopupPresented = true",
+            in: try sourceSlice(source, from: "func requestVideoInfo", to: "func requestForcedVideoFrameJumpPopupIfNeeded")
+        )
+        try expect(
+            #"prepareNonTextPopupPresentation("editor_settings")"#,
+            before: "isEditorSettingsPopupPresented = true",
+            in: try sourceSlice(source, from: "func requestForcedEditorSettingsPopupIfNeeded", to: "func requestForcedSubtitleStylePopupIfNeeded")
+        )
+        try expect(
+            #"prepareNonTextPopupPresentation("subtitle_style")"#,
+            before: "isSubtitleStylePopupPresented = true",
+            in: try sourceSlice(source, from: "func requestForcedSubtitleStylePopupIfNeeded", to: "func prepareNonTextPopupPresentation")
+        )
+    }
+
+    @Test func nonTextPopupHelperUsesNormalTimelineNavigationRelease() throws {
+        let source = try sourceFile("Taption/UI/Release/EditorCanvasView+Popups.swift")
+
+        #expect(source.contains("func prepareNonTextPopupPresentation(_ popupName: String)"))
+        #expect(source.contains("releaseTransientEditingStateForNormalTimelineNavigationIfNeeded("))
+        #expect(source.contains(#"reason: "non_text_popup_presentation:\(popupName)""#))
+        #expect(source.contains(#"source: "popup""#))
+    }
+
+    private func sourceFile(_ relativePath: String) throws -> String {
+        let testFileURL = URL(fileURLWithPath: #filePath)
+        let iosRoot = testFileURL
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let sourceURL = iosRoot.appendingPathComponent(relativePath)
+        return try String(contentsOf: sourceURL, encoding: .utf8)
+    }
+
+    private func sourceSlice(_ source: String, from startToken: String, to endToken: String) throws -> String {
+        let start = try #require(source.range(of: startToken)?.lowerBound)
+        let end = try #require(source[start...].range(of: endToken)?.lowerBound)
+        return String(source[start..<end])
+    }
+
+    private func expect(_ earlier: String, before later: String, in source: String) throws {
+        let earlierRange = try #require(source.range(of: earlier))
+        let laterRange = try #require(source.range(of: later))
+        #expect(earlierRange.lowerBound < laterRange.lowerBound)
+    }
+}

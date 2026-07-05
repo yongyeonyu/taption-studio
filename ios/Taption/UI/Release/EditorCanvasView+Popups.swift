@@ -92,6 +92,7 @@ extension EditorCanvasView {
     }
 
     func presentPremiumFeaturePrompt(_ feature: PremiumFeature) {
+        prepareNonTextPopupPresentation("premium_feature")
         premiumFeaturePrompt = feature
     }
 
@@ -430,6 +431,7 @@ extension EditorCanvasView {
 
     func requestVideoFrameJump() {
         guard videoState.totalFrames > 0 else { return }
+        prepareNonTextPopupPresentation("video_frame_jump")
         onPausePlaybackForTimelineInteraction()
         cancelVoiceInputPanels()
         pendingSubtitleSplitDraft = nil
@@ -447,6 +449,7 @@ extension EditorCanvasView {
 
     func requestVideoInfo() {
         guard isVideoLoaded else { return }
+        prepareNonTextPopupPresentation("video_info")
         onOpenVideoInfo()
         cancelVoiceInputPanels()
         pendingSubtitleSplitDraft = nil
@@ -493,6 +496,7 @@ extension EditorCanvasView {
         }
         didRequestForcedEditorSettingsPopup = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+            prepareNonTextPopupPresentation("editor_settings")
             isSubtitleStylePopupPresented = false
             isWhisperRecognitionPopupPresented = false
             editorSettingsInitialCategory = .control
@@ -507,9 +511,17 @@ extension EditorCanvasView {
             return
         }
         didRequestForcedSubtitleStylePopup = true
+        prepareNonTextPopupPresentation("subtitle_style")
         isEditorSettingsPopupPresented = false
         isWhisperRecognitionPopupPresented = false
         isSubtitleStylePopupPresented = true
+    }
+
+    func prepareNonTextPopupPresentation(_ popupName: String) {
+        releaseTransientEditingStateForNormalTimelineNavigationIfNeeded(
+            reason: "non_text_popup_presentation:\(popupName)",
+            source: "popup"
+        )
     }
 
     func cancelSubtitleSplitPopup() {
