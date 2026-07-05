@@ -147,16 +147,16 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
   - This is source/test/build/install proof. The owner-reported
     stuck-keyboard workflow still requires current-session affected-path iPad
     log and runtime behavior proof before `ACTION_ITEMS.md` can be closed.
-- latest connected-iPad touch manual gate attempt:
-  - `INSTALL_AND_LAUNCH_FIRST=1 PREPARE_TOUCH_FIXTURE_FIRST=1 MANUAL_PROOF_WAIT_SECONDS=90 DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E Scripts/run_physical_two_finger_slice_manual_gate.sh`
+- latest connected-iPad touch manual gate readiness smoke:
+  - `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E INSTALL_AND_LAUNCH_FIRST=1 PREPARE_TOUCH_FIXTURE_FIRST=1 FIXTURE_READY_TIMEOUT_SECONDS=30 MANUAL_PROOF_WAIT_SECONDS=0 POST_MANUAL_GESTURE_SETTLE_SECONDS=1 DEVICE_LABEL=ipad-physical-two-finger-slice-manual-build115-smoke ios/Scripts/run_physical_two_finger_slice_manual_gate.sh`
     installed/launched the app, staged the touch keyboard fixture, collected
     logs, and exited nonzero as expected because the physical two-finger slice
     was not captured.
   - Evidence lives under
-    `ios/Reports/Automation/20260706-062934-ipad-physical-two-finger-slice-manual-build114-*`.
-    It ran app `01.00.57 (114)` and reached current-session fixture readiness
-    (`196A1BFB-8A6A-454A-9C0E-E0A0396164C9`, `player_ready=true`,
-    `total_frames=5400`, `subtitle_count=2`). The analyzer reported
+    `ios/Reports/Automation/20260706-073711-ipad-physical-two-finger-slice-manual-build115-smoke-*`.
+    It ran app `01.00.58 (115)` and reached current-session fixture readiness
+    (`A1BF752A-35B4-4467-8804-C466B2D5E6CE`, `player_ready=true`,
+    positive `total_frames`, and staged subtitles). The analyzer reported
     `touch_trackpad_surface_two_finger_slice_enabled_count=3` but
     `touch_trackpad_physical_slice_missing_hint=surface_enabled_no_uitouch`,
     `touch_trackpad_sample_count=0`,
@@ -166,6 +166,19 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
   - This keeps `touch-latency-procreate-class-input-pipeline` open until a real
     same-direction two-finger trackpad drag reaches the app and produces current
     UITouch proof.
+- latest trackpad/NLE coordinate-cache optimization proof:
+  - `TimelineTrackpadView` now shares the `TimelineFrameXCoordinateCache`
+    owner/policy used by `TimelineViewportCanvas` and passes the matching cache
+    into `TimelineViewportLayout.make`, reducing repeated frame-X coordinate
+    math during trackpad drag, double-tap, and pinch layout paths.
+  - Focused layout/cache tests passed:
+    `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Pro 11-inch (M5)' -only-testing:TaptionTests/TimelineViewportLayoutTests -quiet`.
+  - Focused drag-mapping tests passed:
+    `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Pro 11-inch (M5)' -only-testing:TaptionTests/NLEDragSkimmingPolicyTests -quiet`.
+  - Generic iOS build passed:
+    `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`.
+  - This is responsiveness optimization proof, not physical two-finger UITouch
+    closure proof.
 - latest connected-iPad touch manual gate harness hardening:
   - The physical two-finger manual gate now waits for strict
     `touch_keyboard_fixture` readiness before the manual proof window, records
@@ -178,9 +191,9 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     `python3 -m unittest ios.Scripts.test_analyze_device_timeline_log.AnalyzeDeviceTimelineLogTests.test_xcui_trackpad_two_finger_slice_proof_gate_passes ios.Scripts.test_analyze_device_timeline_log.AnalyzeDeviceTimelineLogTests.test_xcui_trackpad_two_finger_slice_proof_gate_rejects_zero_offset_visual_reset ios.Scripts.test_analyze_device_timeline_log.AnalyzeDeviceTimelineLogTests.test_xcui_trackpad_two_finger_slice_proof_gate_rejects_weak_evidence ios.Scripts.test_analyze_device_timeline_log.AnalyzeDeviceTimelineLogTests.test_xcui_trackpad_two_finger_slice_replay_proof_gate_passes ios.Scripts.test_analyze_device_timeline_log.AnalyzeDeviceTimelineLogTests.test_touch_trackpad_surface_state_reports_enabled_without_uitouch ios.Scripts.test_analyze_device_timeline_log.AnalyzeDeviceTimelineLogTests.test_touch_trackpad_surface_state_reports_disabled_missing_physical_slice`.
   - Focused comprehensive-report physical/replay boundary tests passed:
     `python3 -m unittest ios.Scripts.test_write_comprehensive_xcui_device_report.ComprehensiveXCUIDeviceReportTests.test_feature_matrix_keeps_physical_slice_manual_when_replay_passes ios.Scripts.test_write_comprehensive_xcui_device_report.ComprehensiveXCUIDeviceReportTests.test_feature_matrix_rejects_two_finger_slice_without_model_commit`.
-  - `python3 ios/Scripts/audit_live_action_item_gates.py --repo-root . --require-accounted --output docs/validation_evidence/live_action_item_gates_20260705.json`
+  - `python3 ios/Scripts/audit_live_action_item_gates.py --repo-root . --require-accounted --output docs/validation_evidence/live_action_item_gates_20260706.json`
     and
-    `python3 ios/Scripts/write_live_action_item_runbook.py --repo-root . --input docs/validation_evidence/live_action_item_gates_20260705.json --output docs/validation_evidence/live_action_item_runbook_20260705.md --require-accounted`
+    `python3 ios/Scripts/write_live_action_item_runbook.py --repo-root . --input docs/validation_evidence/live_action_item_gates_20260706.json --output docs/validation_evidence/live_action_item_runbook_20260706.md --require-accounted`
     passed; the live queue now accounts for `10` items.
   - Connected-iPad strict readiness smoke
     `ios/Reports/Automation/20260706-031946-ipad-physical-two-finger-readiness-strict-smoke-*`

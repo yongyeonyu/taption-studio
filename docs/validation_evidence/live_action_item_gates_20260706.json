@@ -1,0 +1,1504 @@
+{
+  "accepted_count": 0,
+  "action_items_order": [
+    "touch-latency-procreate-class-input-pipeline",
+    "ipad-keyboard-spurious-popup-stuck-dismissal",
+    "manual-vad-menu-and-explicit-speech-region-detection",
+    "manual-vad-cut-boundary-detection-ruler-snap-and-stt-alignment",
+    "recognition-model-lifecycle-hardening",
+    "app-store-closeout",
+    "nle-project-compatibility-and-multiclip-editing",
+    "ipad-portrait-refinement-and-iphone-support",
+    "high-tier-stt1-stt2-vad-ensemble",
+    "rnnoise-audio-noise-reduction"
+  ],
+  "all_local_gates_accounted": true,
+  "audit_item_order": [
+    "touch-latency-procreate-class-input-pipeline",
+    "ipad-keyboard-spurious-popup-stuck-dismissal",
+    "manual-vad-menu-and-explicit-speech-region-detection",
+    "manual-vad-cut-boundary-detection-ruler-snap-and-stt-alignment",
+    "recognition-model-lifecycle-hardening",
+    "app-store-closeout",
+    "nle-project-compatibility-and-multiclip-editing",
+    "ipad-portrait-refinement-and-iphone-support",
+    "high-tier-stt1-stt2-vad-ensemble",
+    "rnnoise-audio-noise-reduction"
+  ],
+  "audit_items_not_in_action_items": [],
+  "item_count": 10,
+  "item_order_matches_action_items": true,
+  "items": [
+    {
+      "accepted": false,
+      "blocked_reasons": [
+        "host_automation_mode_on_demand_timeout",
+        "physical_two_finger_slice_manual_uitouch_proof_missing"
+      ],
+      "facts": {
+        "comprehensive_xcui_touch_report": {
+          "manual_physical_slice_gap": false,
+          "present": false,
+          "report_path": "",
+          "status": "",
+          "touch_proof_passed": false
+        },
+        "device_lock": {
+          "device_id": "",
+          "lock_state_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260706T0635-keyboard-touch-xcui-build114/device-lock-state.log",
+          "locked": false,
+          "output_excerpt": "06:35:10 Acquired tunnel connection to device. 06:35:10 Acquired usage assertion. Current device lock state: • deviceIdentifier: 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E • passcodeRequired: false • unlockedSinceBoot: true",
+          "passcode_required": false,
+          "source": "log"
+        },
+        "host_automation": {
+          "authentication_bypass_enabled": true,
+          "automation_mode_disabled": true,
+          "automation_mode_enabled": false,
+          "automation_mode_on_demand_allowed": true,
+          "automation_mode_on_demand_timeout": true,
+          "automation_mode_on_demand_timeout_excerpt": "Writing result bundle at path: /Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260706T0635-keyboard-touch-xcui-build114/xcui-device-test.xcresult 2026-07-06 06:36:16.923 xcodebuild[22851:5081506] IDETestOperationsObserverDebug:",
+          "automation_mode_on_demand_timeout_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260706T0635-keyboard-touch-xcui-build114/xcui-device-test.log",
+          "developer_tools_command": {},
+          "developer_tools_security_disabled": false,
+          "developer_tools_security_enabled": true,
+          "developer_tools_status_excerpt": "Developer mode is currently enabled.",
+          "live_command": {},
+          "source": "log",
+          "status_excerpt": "Automation Mode is disabled. This device DOES NOT REQUIRE user authentication to enable Automation Mode.",
+          "status_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260706T0635-keyboard-touch-xcui-build114/host-automation-mode.log",
+          "status_log_exists": true
+        },
+        "touch_keyboard_lhandle_analysis": {
+          "analysis_path": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260706T0635-keyboard-touch-xcui-build114/touch-keyboard-xcui-analysis.json",
+          "failures": [
+            "missing touch latency evidence",
+            "missing touch drag summary evidence",
+            "missing touch drag summary window evidence",
+            "missing touch drag retained render packet sample evidence",
+            "missing touch drag retained render packet cache-hit evidence",
+            "missing timeline visible follow evidence",
+            "missing XCUITest text edit/change evidence",
+            "missing XCUITest touch latency evidence",
+            "missing XCUITest trackpad drag summary evidence",
+            "missing keyboard-preserving trackpad drag evidence",
+            "missing timeline-trackpad visible follow evidence",
+            "missing explicit keyboard hide dismissal evidence",
+            "missing XCUITest edit L-handle hit-surface ready evidence",
+            "missing XCUITest edit L-handle 96pt hit-surface evidence",
+            "missing XCUITest edit L-handle drag evidence",
+            "missing XCUITest edit L-handle drag began evidence",
+            "missing XCUITest edit L-handle drag ended evidence",
+            "missing XCUITest edit L-handle nonzero translation evidence",
+            "missing XCUITest edit L-handle video-start movement evidence",
+            "missing XCUITest edit L-handle topmost z-index evidence",
+            "missing XCUITest edit L-handle frontmost hit-priority evidence",
+            "missing XCUITest edit L-handle 96pt touch-target evidence",
+            "missing XCUITest subtitle boundary handle drag evidence",
+            "missing XCUITest subtitle boundary handle nonzero translation evidence",
+            "missing XCUITest subtitle boundary handle target movement evidence",
+            "missing playing touch-window evidence",
+            "missing stopped touch-window evidence"
+          ],
+          "l_handle_counts": {
+            "drag": 0,
+            "frontmost": 0,
+            "nonzero_translation": 0,
+            "ready_size_ok": 0,
+            "topmost_ok": 0,
+            "touch_target_size_ok": 0
+          },
+          "l_handle_physical_proof_passed": false,
+          "present": true,
+          "retained_render_counts": {
+            "cache_hit": 0,
+            "packet_sample": 0
+          },
+          "touch_latency_p95_ms": null,
+          "touch_move_to_visual_p95_ms": null,
+          "touch_retained_render_packet_proof_passed": false
+        },
+        "trackpad_two_finger_slice_replay_analysis": {
+          "analysis_path": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260705T062754Z-touch-two-finger-replay-postpush/two-finger-slice-xcui-analysis.json",
+          "failures": [],
+          "physical_counts": {
+            "model_commit": 0
+          },
+          "present": true,
+          "replay_counts": {
+            "drag_summary": 1,
+            "mode": 2,
+            "model_commit": 1,
+            "requested": 1,
+            "source": 6,
+            "visual": 2
+          },
+          "replay_proof_passed": true
+        }
+      },
+      "id": "touch-latency-procreate-class-input-pipeline",
+      "next_unblock_actions": [
+        "Enable host Automation Mode explicitly with administrator authentication or restart macOS, then verify `/usr/bin/automationmodetool status` reports enabled before rerunning XCUITest.",
+        "Capture real physical two-finger slice UITouch evidence with current-session mode, visual, request, drag-summary, and model-commit logs; keep internal replay evidence separate."
+      ],
+      "proof_boundary": [
+        "This is preflight evidence only.",
+        "It does not prove touch latency, L-handle behavior, playback, or edit-mode UI correctness.",
+        "This also includes an explicitly labeled internal replay proof for two-finger slice; it is not counted as physical UITouch evidence."
+      ],
+      "proof_requirement": "connected-iPad multitouch, boundary/slice handle, and playback-running/stopped touch proof",
+      "safely_blocked": true,
+      "status": "blocked"
+    },
+    {
+      "accepted": false,
+      "blocked_reasons": [
+        "affected_owner_session_taption_log_missing",
+        "connected_ipad_stuck_keyboard_regression_proof_missing"
+      ],
+      "facts": {
+        "latest_keyboard_focus_incident": {
+          "final_keyboard_visible": false,
+          "keyboard_height_max": 0.0,
+          "keyboard_hide_prevented_count": 0,
+          "keyboard_record_count": 1514,
+          "keyboard_retention_active_record_count": 0,
+          "keyboard_visible_record_count": 0,
+          "path": "/Users/u_mo_c/Documents/taption/ios/Reports/Automation/20260705-212830-keyboard-focus-incident.json",
+          "present": true,
+          "record_count": 6115,
+          "stuck_candidate": false,
+          "text_focus_event_count": 0
+        }
+      },
+      "id": "ipad-keyboard-spurious-popup-stuck-dismissal",
+      "next_unblock_actions": [
+        "Collect the affected iPad TaptionLogs payload or app-container automation log from the owner session.",
+        "Extract the keyboard focus incident around keyboard_visible, keyboard_height, keyboard_retention_active, pending explicit hide, first responder, and text_focus phases.",
+        "Run connected-iPad proof that outside tap, explicit keyboard hide, timeline/clip selection, popup presentation, and playback/navigation do not reopen or pin the software keyboard."
+      ],
+      "proof_boundary": [
+        "Focused keyboard cleanup tests and install proof do not replace the missing owner-session stuck-keyboard log."
+      ],
+      "safely_blocked": true,
+      "status": "blocked"
+    },
+    {
+      "accepted": false,
+      "blocked_reasons": [
+        "connected_ipad_manual_vad_visual_proof_missing",
+        "connected_ipad_vad_overlay_edit_sync_proof_missing"
+      ],
+      "facts": {
+        "runtime_only_source_test": {
+          "missing_source_snippets": [],
+          "missing_test_snippets": [],
+          "present": true,
+          "source": "/Users/u_mo_c/Documents/taption/ios/Taption/UI/Release/ContentViewModel+Waveform.swift",
+          "source_only_commits_speech_ranges": true,
+          "test": "/Users/u_mo_c/Documents/taption/ios/TaptionTests/UI/ContentViewModelTests+VoiceInput.swift",
+          "test_empty_manual_vad_creates_no_display_or_srt_rows": true,
+          "test_preserves_export_rows": true,
+          "test_preserves_export_source": true,
+          "test_preserves_srt_export_content": true,
+          "test_preserves_subtitle_rows": true
+        }
+      },
+      "id": "manual-vad-menu-and-explicit-speech-region-detection",
+      "next_unblock_actions": [
+        "Capture connected-iPad visual proof that media open does not automatically run VAD and the bottom VAD popup starts detection only after confirmation.",
+        "Capture connected-iPad trim/move/delete proof that VAD overlay bands stay aligned after physical multiclip edits."
+      ],
+      "proof_boundary": [
+        "Local source/tests now cover manual VAD entry points, runtime-only subtitle/export preservation, and NLE runtime speech-range remapping.",
+        "They do not replace current connected-iPad visual proof for the actual VAD popup and physical multiclip edit routes."
+      ],
+      "safely_blocked": true,
+      "status": "blocked"
+    },
+    {
+      "accepted": false,
+      "blocked_reasons": [
+        "manual_vad_precise_cut_detection_not_implemented",
+        "cut_boundaries_not_persisted_as_editable_project_state",
+        "ruler_cut_boundary_handle_and_snap_proof_missing",
+        "stt_cut_alignment_connected_ipad_proof_missing"
+      ],
+      "facts": {
+        "existing_cut_boundary_sources": [
+          "/Users/u_mo_c/Documents/taption/ios/Taption/Core/Release/Media/VideoCutBoundaryBackgroundDetector.swift",
+          "/Users/u_mo_c/Documents/taption/ios/Taption/UX/Release/SubtitleBoundarySnapping.swift"
+        ]
+      },
+      "id": "manual-vad-cut-boundary-detection-ruler-snap-and-stt-alignment",
+      "next_unblock_actions": [
+        "Run precise cut-boundary detection when manual VAD is confirmed, without overwriting saved exact/user cut boundaries.",
+        "Persist detected/exact cut boundaries through project save, autosave, and reopen.",
+        "Add ruler triangle handles, drag/delete interactions, magnetic snapping, and STT boundary alignment proof."
+      ],
+      "proof_boundary": [
+        "Existing background cut candidate sources and snap candidate names do not complete manual-VAD-triggered precise cut detection.",
+        "Completion requires project persistence, ruler UI, snapping, STT alignment, and connected-iPad proof."
+      ],
+      "safely_blocked": true,
+      "status": "blocked"
+    },
+    {
+      "accepted": false,
+      "blocked_reasons": [
+        "medium_manifest_accepted_download_proof_missing",
+        "post_relaunch_small_medium_large_connected_ipad_proof_missing",
+        "whisper_vad_accuracy_benchmark_not_accepted"
+      ],
+      "facts": {
+        "medium_enablement": {
+          "accepted": false,
+          "evidence_path": "/Users/u_mo_c/Documents/taption/docs/speech_stt/model_lifecycle_manifest_checksum_storage_20260702.json",
+          "facts": {
+            "connected_ipad_manifest_accepted_download_proof_present": false,
+            "evidence_allows_medium_runtime_download": false,
+            "expected_byte_count_proof_present": true,
+            "expected_checksum_proof_present": true,
+            "local_manifest_acceptance_code_proof_present": true,
+            "local_manifest_proof_present": true,
+            "medium_runtime_download_supported": false,
+            "post_relaunch_small_medium_large_connected_ipad_proof_present": false,
+            "taption_controlled_manifest_entry_present": true
+          },
+          "findings": [],
+          "gates": {
+            "blocked_evidence_keeps_runtime_disabled": true,
+            "evidence_loaded": true,
+            "medium_descriptor_found": true,
+            "runtime_enabled_requires_connected_manifest_download_proof": true,
+            "runtime_enabled_requires_expected_byte_count_proof": true,
+            "runtime_enabled_requires_expected_checksum_proof": true,
+            "runtime_enabled_requires_local_manifest_acceptance_code_proof": true,
+            "runtime_enabled_requires_post_relaunch_all_models_proof": true,
+            "runtime_enabled_requires_taption_manifest_entry": true
+          },
+          "model_catalog_path": "/Users/u_mo_c/Documents/taption/ios/Taption/Core/Release/Speech/Whisper/WhisperRecognitionModelCatalogStore.swift",
+          "notes": [
+            "Medium must not be enabled by flipping isRuntimeDownloadSupported alone.",
+            "Accepted requires local Taption manifest/checksum/byte-count/code proof, connected-iPad manifest-accepted download proof, and post-relaunch Small/Medium/Large no-redownload proof."
+          ],
+          "safely_blocked": true,
+          "status": "blocked"
+        },
+        "whisper_storage_surface": {
+          "facts": {
+            "catalog_source": "ios/Taption/Core/Release/Speech/Whisper/WhisperRecognitionModelCatalogStore.swift",
+            "file_sharing_enabled": true,
+            "info_plist": "ios/Taption/Info.plist",
+            "opening_documents_in_place_enabled": true,
+            "primary_application_support_index": 130,
+            "primary_document_directory_index": 46,
+            "runtime_source": "ios/Taption/Core/Release/Speech/Whisper/WhisperKitRecognitionRuntime.swift",
+            "source": "ios/Taption/UI/Release/ContentViewModel+WhisperMenuModelStorage.swift",
+            "storage_root": "Documents/WhisperModels/Menu",
+            "ui_sources": [
+              "ios/Taption/UI/Release/VideoTimelinePanels.swift",
+              "ios/Taption/UI/Common/SharedEditorBottomMenuViews.swift"
+            ]
+          },
+          "findings": [],
+          "gates": {
+            "file_sharing_enabled": true,
+            "huggingface_cache_migration_path_present": true,
+            "info_plist_loaded": true,
+            "install_info_byte_count_present": true,
+            "install_info_checksum_algorithm_present": true,
+            "install_info_checksum_source_present": true,
+            "install_info_path_category_present": true,
+            "install_metadata_written_for_hydrate": true,
+            "legacy_application_support_migration_path_present": true,
+            "model_storage_excluded_from_backup": true,
+            "opening_documents_in_place_enabled": true,
+            "primary_storage_has_whispermodels_menu_path": true,
+            "primary_storage_uses_documents_first": true,
+            "ui_model_size_display_present": true
+          },
+          "notes": [
+            "Documents/WhisperModels/Menu is inside the app sandbox and is user-visible through iOS file sharing.",
+            "No external Files permission prompt is required for app-owned Documents storage.",
+            "Application Support remains only as a legacy migration source."
+          ],
+          "status": "pass",
+          "user_visible_model_storage_ready": true
+        },
+        "whisper_vad_benchmark": {
+          "accepted": false,
+          "all_required_variants_accounted": true,
+          "blockers": [
+            "reference_transcript_not_accepted",
+            "reference_transcript_path_missing",
+            "baseline_no_vad_windows:wer_missing",
+            "baseline_no_vad_windows:cer_missing",
+            "baseline_no_vad_windows:timestamp_drift_p95_sec_missing",
+            "baseline_no_vad_windows:timestamp_drift_max_sec_missing",
+            "baseline_no_vad_windows:missed_speech_range_count_missing",
+            "baseline_no_vad_windows:speech_coverage_ratio_missing",
+            "vad_raw_windows:proof_log_missing",
+            "vad_raw_windows_hypothesis_transcript_path_missing",
+            "vad_raw_windows:simulate_user_edit_missing",
+            "vad_raw_windows:wer_missing",
+            "vad_raw_windows:cer_missing",
+            "vad_raw_windows:timestamp_drift_p95_sec_missing",
+            "vad_raw_windows:timestamp_drift_max_sec_missing",
+            "vad_raw_windows:missed_speech_range_count_missing",
+            "vad_raw_windows:speech_coverage_ratio_missing",
+            "vad_raw_windows:vad_status_not_complete",
+            "vad_raw_windows:vad_runtime_status_not_complete",
+            "vad_raw_windows:runtime_vad_elapsed_sec_not_positive",
+            "vad_raw_windows:vad_segment_count_not_positive",
+            "vad_overlap_merge_windows:wer_missing",
+            "vad_overlap_merge_windows:cer_missing",
+            "vad_overlap_merge_windows:timestamp_drift_p95_sec_missing",
+            "vad_overlap_merge_windows:timestamp_drift_max_sec_missing",
+            "vad_overlap_merge_windows:missed_speech_range_count_missing",
+            "vad_overlap_merge_windows:speech_coverage_ratio_missing"
+          ],
+          "comparisons": [
+            {
+              "candidate_faster_than_baseline": false,
+              "regressed_metrics": [],
+              "variant_id": "vad_raw_windows"
+            },
+            {
+              "candidate_faster_than_baseline": false,
+              "regressed_metrics": [],
+              "variant_id": "vad_overlap_merge_windows"
+            }
+          ],
+          "duplicate_variant_ids": [],
+          "failures": [],
+          "manifest_path": "/Users/u_mo_c/Documents/taption/docs/speech_stt/whisper_vad_benchmark_20260703.json",
+          "missing_variants": [],
+          "reference_timed_transcript_path": "",
+          "reference_timed_transcript_sha256_actual": "",
+          "reference_transcript_path": "",
+          "reference_transcript_sha256_actual": "",
+          "required_variants": [
+            "baseline_no_vad_windows",
+            "vad_raw_windows",
+            "vad_overlap_merge_windows"
+          ],
+          "safely_blocked": true,
+          "selected_default_variant": "baseline_no_vad_windows",
+          "status": "blocked",
+          "timestamp_drift_max_ceiling_sec": 0.12,
+          "variant_summaries": {
+            "baseline_no_vad_windows": {
+              "analysis_summary_path": "/Users/u_mo_c/Documents/taption/ios/Reports/WhisperProgressiveProof/vad-policy-disabled-large-300s-nosim-20260703T182115Z/whisper-progressive-proof-analysis.json",
+              "expected_vad_policy": "disabled",
+              "hypothesis_timed_transcript_path": "/Users/u_mo_c/Documents/taption/ios/Reports/WhisperProgressiveProof/vad-policy-disabled-large-300s-nosim-20260703T182115Z/whisper-progressive-proof-vad-policy-disabled-large-300s-nosim-20260703T182115Z-hypothesis-timed.json",
+              "hypothesis_timed_transcript_sha256_actual": "96d9fec03e4417c26cf7d8b431b539784c216d174284ca79ede41b4e1bd54eff",
+              "hypothesis_transcript_path": "/Users/u_mo_c/Documents/taption/ios/Reports/WhisperProgressiveProof/vad-policy-disabled-large-300s-nosim-20260703T182115Z/whisper-progressive-proof-vad-policy-disabled-large-300s-nosim-20260703T182115Z-hypothesis.txt",
+              "hypothesis_transcript_sha256_actual": "e3da8ca8e0014fedf3d9b07c81b1f50ebe625c12ca609d1ed0219c2b51180f35",
+              "identity": {
+                "audio_preprocessing_mode": "filter_off",
+                "clip_end_sec": 300.0,
+                "clip_start_sec": 0.0,
+                "device_id": "4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E",
+                "duration_sec": 300.0,
+                "language_code": "ko-KR",
+                "media_sha256": "86edf4faa9e7f8cf3111b152667dc70866d04116899740cd413cfd3c5da98680",
+                "model_id": "large_multilingual",
+                "runtime_variant": "openai_whisper-large-v3-v20240930_626MB"
+              },
+              "proof_log": {
+                "blockers": [],
+                "completed_ok": true,
+                "completed_record": {
+                  "audio_preprocessing_clear_voice": false,
+                  "audio_preprocessing_denoise": false,
+                  "audio_preprocessing_gain_db": 0,
+                  "audio_preprocessing_input_peak_dbfs": 0,
+                  "audio_preprocessing_input_rms_dbfs": -23.25343266855715,
+                  "audio_preprocessing_limiter_guard": true,
+                  "audio_preprocessing_mode": "filter_off",
+                  "audio_preprocessing_output_peak_dbfs": 0,
+                  "audio_preprocessing_output_rms_dbfs": -23.25343266855715,
+                  "available_memory_end_bytes": 1631084544,
+                  "available_memory_ratio_end": 0.2068949393053313,
+                  "available_memory_ratio_start": 0.31348105382820113,
+                  "available_memory_start_bytes": 2471370752,
+                  "battery_delta_percent": 0,
+                  "battery_level_end": 1,
+                  "battery_level_start": 1,
+                  "battery_level_status": "sampled",
+                  "battery_state_end": "full",
+                  "battery_state_start": "full",
+                  "cancellation_status": "not_run",
+                  "clip_id": "내 프로젝트 (5)",
+                  "edit_responsiveness_sample_count": 0,
+                  "effective_window_sec": 60,
+                  "elapsed_sec": 20.166831016540527,
+                  "event": "whisper_progressive_proof_completed",
+                  "final_assembly_output_policy": "stt1_protected_stt2_vad_aligned_patch",
+                  "final_assembly_status": "not_run",
+                  "first_stable_latency_sec": 1.9839397916803136,
+                  "first_visible_draft_latency_sec": 1.9839397916803136,
+                  "hypothesis_timed_transcript_byte_count": 21912,
+                  "hypothesis_timed_transcript_filename": "whisper-progressive-proof-vad-policy-disabled-large-300s-nosim-20260703T182115Z-hypothesis-timed.json",
+                  "hypothesis_timed_transcript_sha256": "96d9fec03e4417c26cf7d8b431b539784c216d174284ca79ede41b4e1bd54eff",
+                  "hypothesis_transcript_filename": "whisper-progressive-proof-vad-policy-disabled-large-300s-nosim-20260703T182115Z-hypothesis.txt",
+                  "hypothesis_transcript_row_count": 68,
+                  "hypothesis_transcript_sha256": "e3da8ca8e0014fedf3d9b07c81b1f50ebe625c12ca609d1ed0219c2b51180f35",
+                  "hypothesis_transcript_status": "written",
+                  "hypothesis_transcript_utf8_byte_count": 1775,
+                  "language_code": "ko",
+                  "locale": "ko-KR",
+                  "long_duration_row_count": 0,
+                  "media_byte_count": 696620453,
+                  "media_filename": "내 프로젝트 (5).MP4",
+                  "media_sha256": "86edf4faa9e7f8cf3111b152667dc70866d04116899740cd413cfd3c5da98680",
+                  "memory_peak_sample_source": "start_end_process_rss",
+                  "memory_pressure_stage_end": "warning",
+                  "memory_pressure_stage_start": "warning",
+                  "model_id": "large_multilingual",
+                  "model_prepare_elapsed_sec": 0,
+                  "model_prepare_includes_whisperkit_load": false,
+                  "one_line_violation_count": 0,
+                  "peak_memory_mb": 294.71875,
+                  "physical_memory_bytes": 7883636736,
+                  "placeholder_gap_count": 18,
+                  "placeholder_latency_sec": 0.0005414583720266819,
+                  "planned_window_count": 6,
+                  "playback_frame_delta_max": 0,
+                  "playback_frame_progress_sample_count": 0,
+                  "playback_frame_progressed_count": 0,
+                  "playback_ready_sample_count": 0,
+                  "playback_stutter_status": "not_measured",
+                  "playback_time_delta_max_sec": 0,
+                  "playback_toggle_sample_count": 0,
+                  "prestart_prepare_elapsed_sec": 67.83137891674414,
+                  "prestart_prepare_includes_whisperkit_load": true,
+                  "process_cpu_percent_end": 29.2,
+                  "process_rss_end_bytes": 309035008,
+                  "process_rss_peak_bytes": 309035008,
+                  "process_rss_peak_mb": 294.71875,
+                  "process_rss_start_bytes": 101941248,
+                  "progress_visible": true,
+                  "progressive_update_count": 5,
+                  "proof_interaction_sample_source": "proof_simulated_edit_seek_playback_toggle",
+                  "proof_prewarm_before_timer": true,
+                  "proof_run_id": "vad-policy-disabled-large-300s-nosim-20260703T182115Z",
+                  "proof_timing_baseline": "post_prepare_start",
+                  "proof_vad_policy": "disabled",
+                  "protected_row_count": 0,
+                  "real_time_factor": 0.07090038211248834,
+                  "recognition_first_stable_latency_sec": 1.9839397916803136,
+                  "recognition_first_visible_draft_latency_sec": 1.9839397916803136,
+                  "recognition_runtime_mode": "single_whisperkit_progressive",
+                  "recognized_subtitle_count": 68,
+                  "resource_governor_edit_active": false,
+                  "resource_governor_playback_active": false,
+                  "resource_governor_policy": "standard",
+                  "resource_governor_publish_interval_sec": 0.25,
+                  "resource_governor_throttled": false,
+                  "resource_governor_throttled_during_recognition": false,
+                  "resource_governor_worker_count": 4,
+                  "runtime_audio_extraction_elapsed_sec": 0.16627333324868232,
+                  "runtime_batch_window_count": 1,
+                  "runtime_clip_audio_cache_elapsed_sec": 1.0298574999906123,
+                  "runtime_clip_audio_cache_used": true,
+                  "runtime_packaging_elapsed_sec": 0.0011542499996721745,
+                  "runtime_transcription_elapsed_sec": 4.256939750048332,
+                  "runtime_vad_elapsed_sec": 0,
+                  "runtime_variant": "openai_whisper-large-v3-v20240930_626MB",
+                  "runtime_window_elapsed_sec": 4.493677666643634,
+                  "scrub_stress_sample_count": 0,
+                  "scrub_stutter_status": "not_measured",
+                  "seek_responsiveness_sample_count": 0,
+                  "selected_source_behavior_status": "not_run",
+                  "selected_source_decision_count": 0,
+                  "short_duration_row_count": 0,
+                  "simulate_user_edit": false,
+                  "snapshot_count": 6,
+                  "status": "ok",
+                  "stt1_status": "complete",
+                  "stt2_cancellation_status": "not_started",
+                  "stt2_candidate_count": 0,
+                  "stt2_candidate_enabled": false,
+                  "stt2_candidate_model_id": "large_multilingual",
+                  "stt2_candidate_model_repository": "argmaxinc/whisperkit-coreml",
+                  "stt2_candidate_runtime_variant": "openai_whisper-large-v3-v20240930_626MB",
+                  "stt2_candidate_source_license": "mit",
+                  "stt2_candidate_source_model_card_url": "https://huggingface.co/openai/whisper-large-v3-turbo",
+                  "stt2_candidate_source_model_id": "openai/whisper-large-v3-turbo",
+                  "stt2_coverage_ratio": 0,
+                  "stt2_latency_sec": 0,
+                  "stt2_license_metadata_status": "source_license_mit_checked_2026-06-28_release_review_required",
+                  "stt2_memory_bytes_peak": 0,
+                  "stt2_off_identity_status": "measured_ok",
+                  "stt2_off_runtime_mode_matches_single_progressive": true,
+                  "stt2_off_single_runtime_identity": true,
+                  "stt2_release_gate": "candidate_metadata_only",
+                  "stt2_runtime_status": "not_run",
+                  "stt2_selected_source_ratio": 0,
+                  "stt2_status": "off",
+                  "stt2_vad_alignment_max_error_sec": 0,
+                  "stt2_vad_alignment_status": "not_run",
+                  "subtitle_count": 86,
+                  "subtitle_duration_max_sec": 5.5,
+                  "subtitle_duration_min_sec": 0.8000011444091797,
+                  "subtitle_duration_p50_sec": 2.9199981689453125,
+                  "subtitle_duration_p95_sec": 5.5,
+                  "subtitle_duration_row_count": 68,
+                  "subtitle_duration_total_sec": 205.86649084723706,
+                  "thermal_state_end": "nominal",
+                  "thermal_state_max": "nominal",
+                  "thermal_state_start": "nominal",
+                  "timestamp": "2026-07-03T18:23:11.246Z",
+                  "vad_benchmark_variant_id": "baseline_no_vad_windows",
+                  "vad_coverage_ratio": 0,
+                  "vad_coverage_sec": 0,
+                  "vad_detector_label": "",
+                  "vad_detector_source": "",
+                  "vad_elapsed_sec": 0,
+                  "vad_policy": "disabled",
+                  "vad_preparation_skipped": true,
+                  "vad_range_count": 0,
+                  "vad_raw_range_count": 0,
+                  "vad_runtime_status": "disabled",
+                  "vad_segment_count": 0,
+                  "vad_shared_clip_audio_cache_elapsed_sec": 0,
+                  "vad_source": "proof_policy_disabled",
+                  "vad_status": "disabled",
+                  "vad_stt_window_policy": "duration_windows",
+                  "vad_uses_shared_clip_audio_cache": false,
+                  "vad_window_policy": "disabled",
+                  "visible_draft_snapshot_count": 6,
+                  "whisper_audio_loading_elapsed_sec": 0.002351999282836914,
+                  "whisper_decoding_loop_elapsed_sec": 4.247997999191284,
+                  "whisper_decoding_windowing_elapsed_sec": 0.0004730224609375,
+                  "whisper_encoding_elapsed_sec": 2.0736279487609863,
+                  "whisper_full_pipeline_elapsed_sec": 4.2539520263671875,
+                  "whisper_logmel_elapsed_sec": 0.02312004566192627,
+                  "whisper_real_time_factor": 0.07090038211248834,
+                  "whisperkit_cache_hit": false,
+                  "whisperkit_prepare_elapsed_sec": 67.82398920832202,
+                  "window_strategy": "adaptive_window"
+                },
+                "exists": true,
+                "failures": [],
+                "invalid_json_lines": [],
+                "line_count": 10,
+                "path": "/Users/u_mo_c/Documents/taption/ios/Reports/WhisperProgressiveProof/vad-policy-disabled-large-300s-nosim-20260703T182115Z/whisper-progressive-proof-vad-policy-disabled-large-300s-nosim-20260703T182115Z.jsonl"
+              },
+              "proof_log_vad_policy": "disabled",
+              "quality": {},
+              "quality_computed": {},
+              "quality_mismatches": [],
+              "quality_reported": {},
+              "quality_sources": {},
+              "raw_stall_diagnostic_proof_log": {
+                "blockers": [],
+                "completed_seen": false,
+                "event_counts": {},
+                "exists": false,
+                "failures": [],
+                "invalid_json_lines": [],
+                "line_count": 0,
+                "path": "",
+                "placeholder_installed_seen": false,
+                "prewarm_completed_seen": false,
+                "requested_seen": false,
+                "review_snapshot_count": 0,
+                "simulated_edit_hash_matches": null,
+                "user_edit_simulated_count": 0
+              },
+              "simulate_user_edit": false,
+              "status": "ok",
+              "timing": {
+                "elapsed_sec": 20.166831016540527,
+                "first_visible_draft_latency_sec": 1.9839397916803136,
+                "peak_memory_mb": 294.71875,
+                "process_rss_peak_bytes": 309035008.0,
+                "recognized_subtitle_count": 68.0,
+                "runtime_transcription_elapsed_sec": 4.256939750048332,
+                "runtime_window_elapsed_sec": 4.493677666643634,
+                "whisper_real_time_factor": 0.07090038211248834
+              },
+              "transcript_scoring": {
+                "available": false,
+                "counts": {},
+                "method": "levenshtein_text_and_row_order_timestamp_alignment",
+                "metrics": {}
+              },
+              "vad_policy": "disabled"
+            },
+            "vad_overlap_merge_windows": {
+              "analysis_summary_path": "/Users/u_mo_c/Documents/taption/ios/Reports/WhisperProgressiveProof/vad-policy-overlap-merge-large-300s-nosim-20260703T182326Z/whisper-progressive-proof-analysis.json",
+              "expected_vad_policy": "overlap_merge",
+              "hypothesis_timed_transcript_path": "/Users/u_mo_c/Documents/taption/ios/Reports/WhisperProgressiveProof/vad-policy-overlap-merge-large-300s-nosim-20260703T182326Z/whisper-progressive-proof-vad-policy-overlap-merge-large-300s-nosim-20260703T182326Z-hypothesis-timed.json",
+              "hypothesis_timed_transcript_sha256_actual": "6ed622a7a7ad9d82747940f9c8b767d7ebdcf9edb6c6bbc898eaa0fe219a9d5a",
+              "hypothesis_transcript_path": "/Users/u_mo_c/Documents/taption/ios/Reports/WhisperProgressiveProof/vad-policy-overlap-merge-large-300s-nosim-20260703T182326Z/whisper-progressive-proof-vad-policy-overlap-merge-large-300s-nosim-20260703T182326Z-hypothesis.txt",
+              "hypothesis_transcript_sha256_actual": "b4ac16aa127a24b526722e13758df30b75e82af2547cbbd84e98a58b7921fe33",
+              "identity": {
+                "audio_preprocessing_mode": "filter_off",
+                "clip_end_sec": 300.0,
+                "clip_start_sec": 0.0,
+                "device_id": "4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E",
+                "duration_sec": 300.0,
+                "language_code": "ko-KR",
+                "media_sha256": "86edf4faa9e7f8cf3111b152667dc70866d04116899740cd413cfd3c5da98680",
+                "model_id": "large_multilingual",
+                "runtime_variant": "openai_whisper-large-v3-v20240930_626MB"
+              },
+              "proof_log": {
+                "blockers": [],
+                "completed_ok": true,
+                "completed_record": {
+                  "audio_preprocessing_clear_voice": false,
+                  "audio_preprocessing_denoise": false,
+                  "audio_preprocessing_gain_db": 0,
+                  "audio_preprocessing_input_peak_dbfs": 0,
+                  "audio_preprocessing_input_rms_dbfs": -23.25342259068487,
+                  "audio_preprocessing_limiter_guard": true,
+                  "audio_preprocessing_mode": "filter_off",
+                  "audio_preprocessing_output_peak_dbfs": 0,
+                  "audio_preprocessing_output_rms_dbfs": -23.25342259068487,
+                  "available_memory_end_bytes": 1212317696,
+                  "available_memory_ratio_end": 0.1537764532533631,
+                  "available_memory_ratio_start": 0.35187528965312287,
+                  "available_memory_start_bytes": 2774056960,
+                  "battery_delta_percent": 0,
+                  "battery_level_end": 1,
+                  "battery_level_start": 1,
+                  "battery_level_status": "sampled",
+                  "battery_state_end": "full",
+                  "battery_state_start": "full",
+                  "cancellation_status": "not_run",
+                  "clip_id": "내 프로젝트 (5)",
+                  "edit_responsiveness_sample_count": 0,
+                  "effective_window_sec": 60,
+                  "elapsed_sec": 23.833729028701782,
+                  "event": "whisper_progressive_proof_completed",
+                  "final_assembly_output_policy": "stt1_protected_stt2_vad_aligned_patch",
+                  "final_assembly_status": "not_run",
+                  "first_stable_latency_sec": 3.406421916675754,
+                  "first_visible_draft_latency_sec": 3.406421916675754,
+                  "hypothesis_timed_transcript_byte_count": 24697,
+                  "hypothesis_timed_transcript_filename": "whisper-progressive-proof-vad-policy-overlap-merge-large-300s-nosim-20260703T182326Z-hypothesis-timed.json",
+                  "hypothesis_timed_transcript_sha256": "6ed622a7a7ad9d82747940f9c8b767d7ebdcf9edb6c6bbc898eaa0fe219a9d5a",
+                  "hypothesis_transcript_filename": "whisper-progressive-proof-vad-policy-overlap-merge-large-300s-nosim-20260703T182326Z-hypothesis.txt",
+                  "hypothesis_transcript_row_count": 74,
+                  "hypothesis_transcript_sha256": "b4ac16aa127a24b526722e13758df30b75e82af2547cbbd84e98a58b7921fe33",
+                  "hypothesis_transcript_status": "written",
+                  "hypothesis_transcript_utf8_byte_count": 1844,
+                  "language_code": "ko",
+                  "locale": "ko-KR",
+                  "long_duration_row_count": 0,
+                  "media_byte_count": 696620453,
+                  "media_filename": "내 프로젝트 (5).MP4",
+                  "media_sha256": "86edf4faa9e7f8cf3111b152667dc70866d04116899740cd413cfd3c5da98680",
+                  "memory_peak_sample_source": "start_end_process_rss",
+                  "memory_pressure_stage_end": "critical",
+                  "memory_pressure_stage_start": "warning",
+                  "model_id": "large_multilingual",
+                  "model_prepare_elapsed_sec": 0,
+                  "model_prepare_includes_whisperkit_load": false,
+                  "one_line_violation_count": 0,
+                  "peak_memory_mb": 316.609375,
+                  "physical_memory_bytes": 7883636736,
+                  "placeholder_gap_count": 25,
+                  "placeholder_latency_sec": 0.00010587496217340231,
+                  "planned_window_count": 12,
+                  "playback_frame_delta_max": 0,
+                  "playback_frame_progress_sample_count": 0,
+                  "playback_frame_progressed_count": 0,
+                  "playback_ready_sample_count": 0,
+                  "playback_stutter_status": "not_measured",
+                  "playback_time_delta_max_sec": 0,
+                  "playback_toggle_sample_count": 0,
+                  "prestart_prepare_elapsed_sec": 1.8337995415786281,
+                  "prestart_prepare_includes_whisperkit_load": true,
+                  "process_cpu_percent_end": 76.5,
+                  "process_rss_end_bytes": 331988992,
+                  "process_rss_peak_bytes": 331988992,
+                  "process_rss_peak_mb": 316.609375,
+                  "process_rss_start_bytes": 100073472,
+                  "progress_visible": true,
+                  "progressive_update_count": 11,
+                  "proof_interaction_sample_source": "proof_simulated_edit_seek_playback_toggle",
+                  "proof_prewarm_before_timer": true,
+                  "proof_run_id": "vad-policy-overlap-merge-large-300s-nosim-20260703T182326Z",
+                  "proof_timing_baseline": "post_prepare_start",
+                  "proof_vad_policy": "overlap_merge",
+                  "protected_row_count": 0,
+                  "real_time_factor": 0.39343060709809563,
+                  "recognition_first_stable_latency_sec": 3.406421916675754,
+                  "recognition_first_visible_draft_latency_sec": 3.406421916675754,
+                  "recognition_runtime_mode": "single_whisperkit_progressive",
+                  "recognized_subtitle_count": 74,
+                  "resource_governor_edit_active": false,
+                  "resource_governor_playback_active": false,
+                  "resource_governor_policy": "standard",
+                  "resource_governor_publish_interval_sec": 0.25,
+                  "resource_governor_throttled": false,
+                  "resource_governor_throttled_during_recognition": false,
+                  "resource_governor_worker_count": 4,
+                  "runtime_audio_extraction_elapsed_sec": 0.054537625052034855,
+                  "runtime_batch_window_count": 3,
+                  "runtime_clip_audio_cache_elapsed_sec": 0.9964769167127088,
+                  "runtime_clip_audio_cache_used": true,
+                  "runtime_packaging_elapsed_sec": 0.00023154157679527998,
+                  "runtime_transcription_elapsed_sec": 5.619579374906607,
+                  "runtime_vad_elapsed_sec": 0.4528728333534673,
+                  "runtime_variant": "openai_whisper-large-v3-v20240930_626MB",
+                  "runtime_window_elapsed_sec": 5.7267909166403115,
+                  "scrub_stress_sample_count": 0,
+                  "scrub_stutter_status": "not_measured",
+                  "seek_responsiveness_sample_count": 0,
+                  "selected_source_behavior_status": "not_run",
+                  "selected_source_decision_count": 0,
+                  "short_duration_row_count": 0,
+                  "simulate_user_edit": false,
+                  "snapshot_count": 12,
+                  "status": "ok",
+                  "stt1_status": "complete",
+                  "stt2_cancellation_status": "not_started",
+                  "stt2_candidate_count": 0,
+                  "stt2_candidate_enabled": false,
+                  "stt2_candidate_model_id": "large_multilingual",
+                  "stt2_candidate_model_repository": "argmaxinc/whisperkit-coreml",
+                  "stt2_candidate_runtime_variant": "openai_whisper-large-v3-v20240930_626MB",
+                  "stt2_candidate_source_license": "mit",
+                  "stt2_candidate_source_model_card_url": "https://huggingface.co/openai/whisper-large-v3-turbo",
+                  "stt2_candidate_source_model_id": "openai/whisper-large-v3-turbo",
+                  "stt2_coverage_ratio": 0,
+                  "stt2_latency_sec": 0,
+                  "stt2_license_metadata_status": "source_license_mit_checked_2026-06-28_release_review_required",
+                  "stt2_memory_bytes_peak": 0,
+                  "stt2_off_identity_status": "measured_ok",
+                  "stt2_off_runtime_mode_matches_single_progressive": true,
+                  "stt2_off_single_runtime_identity": true,
+                  "stt2_release_gate": "candidate_metadata_only",
+                  "stt2_runtime_status": "not_run",
+                  "stt2_selected_source_ratio": 0,
+                  "stt2_status": "off",
+                  "stt2_vad_alignment_max_error_sec": 0,
+                  "stt2_vad_alignment_status": "not_run",
+                  "subtitle_count": 99,
+                  "subtitle_duration_max_sec": 5.5,
+                  "subtitle_duration_min_sec": 0.5,
+                  "subtitle_duration_p50_sec": 2.3199996948242188,
+                  "subtitle_duration_p95_sec": 5.5,
+                  "subtitle_duration_row_count": 74,
+                  "subtitle_duration_total_sec": 212.97974529901933,
+                  "thermal_state_end": "nominal",
+                  "thermal_state_max": "nominal",
+                  "thermal_state_start": "nominal",
+                  "timestamp": "2026-07-03T18:24:19.411Z",
+                  "vad_benchmark_variant_id": "vad_overlap_merge_windows",
+                  "vad_coverage_ratio": 0.25894666666666194,
+                  "vad_coverage_sec": 77.68399999999858,
+                  "vad_detector_label": "WebRTC VAD (BSD)",
+                  "vad_detector_source": "webrtc_vad_bsd",
+                  "vad_elapsed_sec": 0.4528728333534673,
+                  "vad_policy": "overlap_merge",
+                  "vad_preparation_skipped": false,
+                  "vad_range_count": 134,
+                  "vad_raw_range_count": 134,
+                  "vad_runtime_status": "complete",
+                  "vad_segment_count": 134,
+                  "vad_shared_clip_audio_cache_elapsed_sec": 0.9964769167127088,
+                  "vad_source": "shared_clip_audio_cache",
+                  "vad_status": "complete",
+                  "vad_stt_window_policy": "padded_overlap_merge",
+                  "vad_uses_shared_clip_audio_cache": true,
+                  "vad_window_policy": "overlap_merge",
+                  "visible_draft_snapshot_count": 12,
+                  "whisper_audio_loading_elapsed_sec": 0.002254009246826172,
+                  "whisper_decoding_loop_elapsed_sec": 4.933651924133301,
+                  "whisper_decoding_windowing_elapsed_sec": 7.104873657226562e-05,
+                  "whisper_encoding_elapsed_sec": 3.02919602394104,
+                  "whisper_full_pipeline_elapsed_sec": 4.941094994544983,
+                  "whisper_logmel_elapsed_sec": 0.01267099380493164,
+                  "whisper_real_time_factor": 0.39343060709809563,
+                  "whisperkit_cache_hit": false,
+                  "whisperkit_prepare_elapsed_sec": 1.828193833352998,
+                  "window_strategy": "adaptive_window"
+                },
+                "exists": true,
+                "failures": [],
+                "invalid_json_lines": [],
+                "line_count": 16,
+                "path": "/Users/u_mo_c/Documents/taption/ios/Reports/WhisperProgressiveProof/vad-policy-overlap-merge-large-300s-nosim-20260703T182326Z/whisper-progressive-proof-vad-policy-overlap-merge-large-300s-nosim-20260703T182326Z.jsonl"
+              },
+              "proof_log_vad_policy": "overlap_merge",
+              "quality": {},
+              "quality_computed": {},
+              "quality_mismatches": [],
+              "quality_reported": {},
+              "quality_sources": {},
+              "raw_stall_diagnostic_proof_log": {
+                "blockers": [],
+                "completed_seen": false,
+                "event_counts": {},
+                "exists": false,
+                "failures": [],
+                "invalid_json_lines": [],
+                "line_count": 0,
+                "path": "",
+                "placeholder_installed_seen": false,
+                "prewarm_completed_seen": false,
+                "requested_seen": false,
+                "review_snapshot_count": 0,
+                "simulated_edit_hash_matches": null,
+                "user_edit_simulated_count": 0
+              },
+              "simulate_user_edit": false,
+              "status": "ok",
+              "timing": {
+                "elapsed_sec": 23.833729028701782,
+                "first_visible_draft_latency_sec": 3.406421916675754,
+                "peak_memory_mb": 316.609375,
+                "process_rss_peak_bytes": 331988992.0,
+                "recognized_subtitle_count": 74.0,
+                "runtime_transcription_elapsed_sec": 5.619579374906607,
+                "runtime_window_elapsed_sec": 5.7267909166403115,
+                "whisper_real_time_factor": 0.39343060709809563
+              },
+              "transcript_scoring": {
+                "available": false,
+                "counts": {},
+                "method": "levenshtein_text_and_row_order_timestamp_alignment",
+                "metrics": {}
+              },
+              "vad_policy": "overlap_merge"
+            },
+            "vad_raw_windows": {
+              "analysis_summary_path": "",
+              "expected_vad_policy": "raw",
+              "hypothesis_timed_transcript_path": "",
+              "hypothesis_timed_transcript_sha256_actual": "",
+              "hypothesis_transcript_path": "",
+              "hypothesis_transcript_sha256_actual": "",
+              "identity": {
+                "audio_preprocessing_mode": "filter_off",
+                "clip_end_sec": 300.0,
+                "clip_start_sec": 0.0,
+                "device_id": "4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E",
+                "duration_sec": 300.0,
+                "language_code": "ko-KR",
+                "media_sha256": "86edf4faa9e7f8cf3111b152667dc70866d04116899740cd413cfd3c5da98680",
+                "model_id": "large_multilingual",
+                "runtime_variant": "openai_whisper-large-v3-v20240930_626MB"
+              },
+              "proof_log": {
+                "blockers": [
+                  "proof_log_missing"
+                ],
+                "completed_ok": false,
+                "exists": false,
+                "failures": [],
+                "path": ""
+              },
+              "proof_log_vad_policy": "",
+              "quality": {},
+              "quality_computed": {},
+              "quality_mismatches": [],
+              "quality_reported": {},
+              "quality_sources": {},
+              "raw_stall_diagnostic_proof_log": {
+                "blockers": [],
+                "completed_seen": false,
+                "event_counts": {
+                  "whisper_progressive_placeholder_timeline_installed": 1,
+                  "whisper_progressive_proof_prewarm_completed": 1,
+                  "whisper_progressive_proof_requested": 1,
+                  "whisper_progressive_proof_user_edit_simulated": 1,
+                  "whisper_progressive_review_snapshot": 25
+                },
+                "exists": true,
+                "failures": [],
+                "fragmentation_status": "pathological_window_count",
+                "generated_through_ratio": 0.226575,
+                "invalid_json_lines": [],
+                "last_event": "whisper_progressive_review_snapshot",
+                "last_status": "ok",
+                "last_timestamp": "2026-07-03T17:10:12.268Z",
+                "line_count": 29,
+                "max_generated_through_sec": 67.9725,
+                "max_planned_window_count": 134,
+                "max_progress_fraction": 0.226575,
+                "max_recognized_subtitle_count": 5,
+                "max_visible_draft_snapshot_count": 21,
+                "max_window_sequence": 25,
+                "observed_windows_per_generated_minute": 22.067747986318,
+                "path": "/Users/u_mo_c/Documents/taption/ios/Reports/WhisperProgressiveProof/vad-policy-raw-large-300s-20260703T170814Z/whisper-progressive-proof-vad-policy-raw-large-300s-20260703T170814Z.jsonl",
+                "placeholder_installed_seen": true,
+                "planned_windows_per_minute": 26.8,
+                "prewarm_completed_seen": true,
+                "remaining_window_count": 109,
+                "requested_duration_sec": 300.0,
+                "requested_seen": true,
+                "requested_status": "started",
+                "requested_vad_policy": "raw",
+                "requested_variant_id": "vad_raw_windows",
+                "review_snapshot_count": 25,
+                "simulate_user_edit_requested": true,
+                "simulated_edit_hash_matches": true,
+                "user_edit_simulated_count": 1,
+                "window_completion_ratio": 0.1865671641791045
+              },
+              "simulate_user_edit": null,
+              "status": "stalled_diagnostic",
+              "timing": {},
+              "transcript_scoring": {
+                "available": false,
+                "counts": {},
+                "method": "levenshtein_text_and_row_order_timestamp_alignment",
+                "metrics": {}
+              },
+              "vad_policy": "raw"
+            }
+          }
+        }
+      },
+      "id": "recognition-model-lifecycle-hardening",
+      "next_unblock_actions": [
+        "Run connected-iPad Medium manifest-accepted download proof.",
+        "Relaunch the app and prove Small/Medium/Large hydrate with no redownload.",
+        "Attach accepted reference transcript/timed transcript proof, rerun the same-media VAD benchmark, and pass audit_whisper_vad_benchmark.py."
+      ],
+      "safely_blocked": true,
+      "status": "blocked"
+    },
+    {
+      "accepted": false,
+      "blocked_reasons": [
+        "App Store Text for version 01.00.56 has not been created in App Store Connect",
+        "metadata/privacy/screenshots/review notes/pricing remain unverified account-side fields"
+      ],
+      "facts": {
+        "account_probe": {
+          "accepted": false,
+          "facts": {
+            "app_store_text_log_path": "/Users/u_mo_c/Documents/taption/ios/Reports/Logs/app-store-text-download-01.00.56-113.log",
+            "app_store_text_log_present": true,
+            "apple_id": "6776651515",
+            "blocked_reasons": [
+              "App Store Text for version 01.00.56 has not been created in App Store Connect",
+              "metadata/privacy/screenshots/review notes/pricing remain unverified account-side fields"
+            ],
+            "build": "113",
+            "build_log_has_failure": false,
+            "build_log_path": "/Users/u_mo_c/Documents/taption/ios/Reports/Logs/app-store-build-status-01.00.56-113.log",
+            "build_log_present": true,
+            "bundle_id": "com.taption.app",
+            "delivery_uuid": "81a21000-87df-4566-8dbc-d3ee2b989c4e",
+            "missing_account_fields": [
+              "metadata_verified",
+              "privacy_answers_verified",
+              "screenshots_verified",
+              "review_notes_verified",
+              "paid_pricing_tier_verified"
+            ],
+            "version": "01.00.56"
+          },
+          "findings": [],
+          "gates": {
+            "account_side_closeout_ready": false,
+            "account_side_fields_verified": false,
+            "app_store_text_log_or_excerpt_exists": true,
+            "app_store_text_version_created": false,
+            "app_store_text_version_missing_confirmed": true,
+            "build_status_log_confirms_valid": true,
+            "build_status_log_has_no_failure": true,
+            "build_status_summary_confirms_valid": true,
+            "delivery_uuid_present": true,
+            "probe_is_read_only": true,
+            "proof_loaded": true,
+            "testflight_build_valid": true
+          },
+          "notes": [
+            "TestFlight VALID is delivery proof only.",
+            "App Store metadata closeout remains blocked until version text and account-side fields are verified."
+          ],
+          "proof_path": "/Users/u_mo_c/Documents/taption/docs/validation_evidence/app_store_connect_account_probe_20260703.json",
+          "safely_blocked": true,
+          "status": "blocked"
+        },
+        "text_packet": {
+          "account_side_closeout_ready": false,
+          "build": "113",
+          "delivery_uuid": "81a21000-87df-4566-8dbc-d3ee2b989c4e",
+          "path": "/Users/u_mo_c/Documents/taption/docs/validation_evidence/app_store_text_submission_packet_20260703.json",
+          "ready_for_account_entry": true,
+          "version": "01.00.56"
+        }
+      },
+      "id": "app-store-closeout",
+      "next_unblock_actions": [
+        "Create App Store Text for version 01.00.56 in App Store Connect.",
+        "Paste the generated local account-entry packet values into App Store Connect.",
+        "Verify account-side metadata, privacy answers, screenshots, review notes, and paid pricing tier."
+      ],
+      "safely_blocked": true,
+      "status": "blocked"
+    },
+    {
+      "accepted": false,
+      "blocked_reasons": [
+        "connected_device_multiclip_touch_proof_missing"
+      ],
+      "facts": {
+        "connected_device_multiclip_touch_proof_present": false,
+        "design_has_core_gates": true,
+        "design_path": "/Users/u_mo_c/Documents/taption/docs/nle_engine/NLE_PROJECT_COMPATIBILITY_GATE_DESIGN_20260704.md",
+        "design_present": true,
+        "fcpxml_compatibility_report": {
+          "caption_text_status": "passed",
+          "caption_timing_status": "passed",
+          "clip_boundary_status": "passed",
+          "clip_order_status": "passed",
+          "format": "fcpxml",
+          "format_version": "1.10",
+          "generated_document_path": "/Users/u_mo_c/Documents/taption/docs/validation_evidence/nle_project_compatibility_fixture_20260704/TaptionProject/compatibility/taption_multiclip.fcpxml",
+          "generated_document_sha256": "fd65a520f01e73813b20258bf172b60fba9b572e5591403f12a5d2a162669792",
+          "loss_report": [],
+          "manual_app_import_status": "not_run_external_app_required",
+          "media_relink_status": "passed",
+          "round_trip_loss_count": 0,
+          "source_document_sha256": "60825f5e391805a0be6045b82aeedf49e5228851c88bb4fb561f2bf99ff0022b",
+          "timeline_timebase_status": "passed",
+          "validator_status": "passed"
+        },
+        "fcpxml_compatibility_report_present": true,
+        "local_gate_ready": true,
+        "report_path": "/Users/u_mo_c/Documents/taption/docs/validation_evidence/nle_project_compatibility_report_20260704.json",
+        "report_status": "local_reports_passed_device_touch_pending",
+        "taption_package_round_trip_report": {
+          "caption_text_status": "passed",
+          "caption_timing_status": "passed",
+          "clip_boundary_status": "passed",
+          "clip_order_status": "passed",
+          "format": "taption_native_package",
+          "format_version": "TaptionProjectPackage.v0",
+          "generated_document_sha256": "04c0b329fe4e657c4633bca7c8021e944d351dcfb5887be567861e0900d5cfec",
+          "loss_report": [],
+          "manual_app_import_status": "not_required_local_taption_fixture",
+          "media_relink_status": "passed",
+          "package_root": "/Users/u_mo_c/Documents/taption/docs/validation_evidence/nle_project_compatibility_fixture_20260704",
+          "round_trip_loss_count": 0,
+          "source_document_sha256": "60825f5e391805a0be6045b82aeedf49e5228851c88bb4fb561f2bf99ff0022b",
+          "timeline_timebase_status": "passed",
+          "validator_status": "passed"
+        },
+        "taption_package_round_trip_report_present": true
+      },
+      "id": "nle-project-compatibility-and-multiclip-editing",
+      "next_unblock_actions": [
+        "Capture connected-device touch proof for visible multiclip controls and the top/right X clip-delete route."
+      ],
+      "proof_boundary": [
+        "Local Taption package/FCPXML compatibility reports are local fixture gates.",
+        "They do not prove real Final Cut Pro import or connected-device multiclip touch interaction."
+      ],
+      "safely_blocked": true,
+      "status": "blocked"
+    },
+    {
+      "accepted": false,
+      "blocked_reasons": [
+        "low-end phone connected-device performance proof is missing",
+        "release target remains iPad-only by design"
+      ],
+      "facts": {
+        "accepted": false,
+        "evidence_path": "/Users/u_mo_c/Documents/taption/docs/validation_evidence/future_device_readiness_20260702.json",
+        "facts": {
+          "blocked_reasons": [
+            "low-end phone connected-device performance proof is missing",
+            "release target remains iPad-only by design"
+          ],
+          "missing_device_scope_phrases": [],
+          "required_before_iphone": {
+            "app_store_copy_markets_iphone": false,
+            "compact_width_layout_overflow_audit_present": true,
+            "ipad_portrait_keyboard_flow_connected_device_proof_present": true,
+            "ipad_portrait_touch_target_overlap_connected_device_proof_present": true,
+            "ipad_portrait_waveform_timeline_fit_connected_device_proof_present": true,
+            "low_end_phone_connected_device_performance_proof_present": false,
+            "low_memory_iphone_recognition_avplayer_peak_guard_present": true,
+            "release_target_includes_iphone": false
+          }
+        },
+        "findings": [
+          {
+            "actual": false,
+            "expected": true,
+            "gate": "low_end_phone_connected_device_performance_proof_present"
+          }
+        ],
+        "gates": {
+          "app_store_copy_does_not_market_iphone": true,
+          "blocked_reasons_present_when_blocked": true,
+          "compact_width_layout_overflow_audit_present": true,
+          "compact_width_layout_overflow_fixture_present": true,
+          "compatible_devices_defer_iphone": true,
+          "device_surface_release_scope_audit_present": true,
+          "ipad_portrait_keyboard_flow_connected_device_proof_present": true,
+          "ipad_portrait_touch_target_overlap_connected_device_proof_present": true,
+          "ipad_portrait_waveform_timeline_fit_connected_device_proof_present": true,
+          "iphone_target_change_not_allowed_while_blocked": true,
+          "json_loaded": true,
+          "low_end_phone_connected_device_performance_proof_present": false,
+          "low_memory_iphone_recognition_avplayer_peak_guard_fixture_present": true,
+          "low_memory_iphone_recognition_avplayer_peak_guard_present": true,
+          "low_tier_phone_resource_profile_test_present": true,
+          "phone_portrait_layout_fixture_present": true,
+          "release_scope_still_ipad_only": true,
+          "schema_valid": true,
+          "status_known": true
+        },
+        "notes": [
+          "Blocked is expected while the public release remains iPad-only and iPhone proof is incomplete.",
+          "Accepted must be true before changing the release target or public copy to iPhone support."
+        ],
+        "safely_blocked": true,
+        "status": "blocked"
+      },
+      "id": "ipad-portrait-refinement-and-iphone-support",
+      "next_unblock_actions": [
+        "Capture representative low-end phone connected-device performance proof with memory, thermal, battery, playback, and Recognition metrics.",
+        "Keep Release target device family iPad-only until the low-end phone proof passes."
+      ],
+      "safely_blocked": true,
+      "status": "blocked"
+    },
+    {
+      "accepted": false,
+      "blocked_reasons": [
+        "owner enablement decision is not present"
+      ],
+      "facts": {
+        "accepted": false,
+        "blocked_reasons": [
+          "owner enablement decision is not present"
+        ],
+        "connected_device_mitigation_proof": {
+          "analysis": "ios/Reports/WhisperProgressiveProof/high-tier-prepare-mitigation-dedicated-prewarm-20260703T121334Z/whisper-progressive-proof-analysis.json",
+          "date": "2026-07-03",
+          "device_id": "4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E",
+          "duration_sec": 300,
+          "media_path": "/Users/u_mo_c/Downloads/내 프로젝트 (5).MP4",
+          "metrics": {
+            "edit_responsiveness_p95_ms": 1.1494166683405638,
+            "failures": [],
+            "final_assembly_output_policy": "stt1_protected_stt2_vad_aligned_patch",
+            "final_assembly_status": "complete",
+            "final_assembly_stt2_selected_count": 62,
+            "memory_pressure_stage_end": "warning",
+            "playback_stutter_status": "measured_ok",
+            "resource_governor_throttled_during_recognition": true,
+            "scrub_stutter_status": "measured_ok",
+            "selected_source_behavior_status": "ok",
+            "selected_source_decision_count": 76,
+            "stt2_dedicated_prewarm_status": "ok",
+            "stt2_latency_sec": 77.93979083333397,
+            "stt2_model_id": "large_multilingual",
+            "stt2_prepare_elapsed_sec": 0.0006316249491646886,
+            "stt2_prepare_mitigation_policy": "dedicated_runtime_prewarm_cache_reuse",
+            "stt2_prepare_mitigation_status": "proof_dedicated_runtime_prewarm_reused",
+            "stt2_recognized_subtitle_count": 71,
+            "stt2_runtime_variant": "openai_whisper-large-v3-v20240930_626MB",
+            "stt2_selected_source_ratio": 0.8157894736842105,
+            "stt2_status": "complete",
+            "stt2_vad_alignment_max_error_sec": 0.0,
+            "stt2_vad_alignment_status": "ok",
+            "stt2_whisperkit_cache_hit": true,
+            "stt2_whisperkit_prepare_elapsed_sec": 1.3125012628734112e-05,
+            "thermal_state_max": "nominal"
+          },
+          "proof_dir": "ios/Reports/WhisperProgressiveProof/high-tier-prepare-mitigation-dedicated-prewarm-20260703T121334Z/",
+          "status": "passed"
+        },
+        "findings": [],
+        "gates": {
+          "bottom_menu_omits_stt2_accessibility_without_internal_gate": true,
+          "bottom_menu_uses_internal_build_gate": true,
+          "cold_large_prepare_latency_recorded": true,
+          "cold_large_prepare_mitigation_state_valid": true,
+          "connected_device_final_assembly_passed": true,
+          "editor_popup_uses_internal_build_gate": true,
+          "final_assembly_passed_hidden_internal": true,
+          "internal_allowed_test_present": true,
+          "popup_hides_stt2_controls_without_internal_gate": true,
+          "proof_stt2_benchmark_uses_dedicated_prewarm_runtime": true,
+          "release_rejection_test_present": true,
+          "remaining_limitations_keep_owner_enablement": true,
+          "remaining_limitations_keep_prepare_mitigation": true,
+          "source_mitigation_declares_no_public_exposure": true,
+          "source_mitigation_requires_connected_device_proof": true,
+          "stt2_dedicated_prewarm_lane_present": true,
+          "stt2_prepare_mitigation_fields_present": true,
+          "stt2_queued_ui_tests_present": true,
+          "stt2_regional_model_catalog_fail_closed": true,
+          "stt2_runtime_start_keeps_candidate_queued": true,
+          "stt2_toggle_uses_explicit_queued_ui": true,
+          "timeline_menu_hides_stt2_controls_by_default": true,
+          "view_model_rejects_public_stt2_toggle": true
+        },
+        "notes": [
+          "Blocked is expected until owner approval exists.",
+          "The public/default release path must stay single-model while this audit is blocked."
+        ],
+        "proof_path": "/Users/u_mo_c/Documents/taption/docs/validation_evidence/whisper_ensemble_mode_proof.json",
+        "safely_blocked": true,
+        "source_mitigation_policy": {
+          "connected_device_mitigation_proof_present": false,
+          "date": "2026-07-03",
+          "description": "Internal STT2 candidate UI now labels STT2 as queued and logs an explicit queued-UI mitigation field instead of showing STT2 as immediately on. It also starts a separate STT2 candidate prewarm lane with its own WhisperKit runtime when Large is installed, so the STT1 runtime/cache is not stolen by the queued STT2 prepare. Connected-device mitigation proof is tracked separately before any public/default exposure decision.",
+          "policy": "explicit_queued_ui_plus_deferred_dedicated_runtime_prewarm",
+          "public_default_exposure": false,
+          "source_gates": [
+            "stt2_prepare_mitigation_policy=explicit_queued_ui",
+            "stt2_prepare_mitigation_policy=deferred_dedicated_runtime_prewarm",
+            "stt2_prepare_mitigation_status=source_internal_stt2_prewarm_no_public_exposure"
+          ],
+          "status": "source_queued_ui_and_dedicated_stt2_prewarm_present"
+        },
+        "status": "blocked",
+        "stt2_prepare_elapsed_sec": 0.0006316249491646886,
+        "stt2_regional_catalog": {
+          "blocked_slot_count": 3,
+          "candidate_slot_count": 3,
+          "catalog_path": "/Users/u_mo_c/Documents/taption/docs/speech_stt/STT2_REGIONAL_MODEL_CATALOG.json",
+          "download_enabled_count": 0,
+          "failures": [],
+          "fully_proven_candidate_count": 0,
+          "public_default_exposure_count": 0,
+          "release_candidate_count": 0,
+          "selected_regional_count": 0,
+          "status": "pass",
+          "stt2_regional_catalog_fail_closed_ready": true
+        }
+      },
+      "id": "high-tier-stt1-stt2-vad-ensemble",
+      "next_unblock_actions": [
+        "Record owner enablement decision before exposing high-tier STT2 as public/default UI."
+      ],
+      "safely_blocked": true,
+      "status": "blocked"
+    },
+    {
+      "accepted": false,
+      "blocked_reasons": [
+        "model artifact license is not accepted",
+        "connected-device performance proof is missing",
+        "App Review and privacy wording are documented but not approved"
+      ],
+      "facts": {
+        "accepted": false,
+        "evidence_path": "/Users/u_mo_c/Documents/taption/docs/validation_evidence/rnnoise_source_model_acceptance_20260702.json",
+        "facts": {
+          "blocked_reasons": [
+            "model artifact license is not accepted",
+            "connected-device performance proof is missing",
+            "App Review and privacy wording are documented but not approved"
+          ],
+          "missing_app_review_wording_phrases": [],
+          "missing_privacy_wording_phrases": [],
+          "missing_source_notice_phrases": [],
+          "missing_update_policy_phrases": [],
+          "model": {
+            "artifact_byte_count": 58603099,
+            "artifact_checksum_sha256": "0a8755f8e2d834eff6a54714ecc7d75f9932e845df35f8b59bc52a7cfe6e8b37",
+            "artifact_contents": {
+              "models/rnnoise10Ga_12.pth": {
+                "byte_count": 11544286,
+                "checksum_sha256": "1f495605b553ce1f64643e3732249ede58a72c062f42c53e9f929bbd1b1ff31c"
+              },
+              "models/rnnoise10Gb_15.pth": {
+                "byte_count": 11544286,
+                "checksum_sha256": "ff1f6b2a63dcf3b74eff95a77d4deb1b75e26a3a7fa6e4921210086313f412ba"
+              },
+              "src/rnnoise_data.c": {
+                "byte_count": 78003012,
+                "checksum_sha256": "d6021b7697677c4d2274c912975e143765552b0e6f25500aa660fdb4a9849be5"
+              },
+              "src/rnnoise_data_little.c": {
+                "byte_count": 30121147,
+                "checksum_sha256": "eea1aa6fd8726d161876508a6f7d79022bf6ec82508660b4c1ac27c4f9b76c04"
+              }
+            },
+            "artifact_name": "rnnoise_data-0a8755f8e2d834eff6a54714ecc7d75f9932e845df35f8b59bc52a7cfe6e8b37.tar.gz",
+            "artifact_url": "https://media.xiph.org/rnnoise/models/rnnoise_data-0a8755f8e2d834eff6a54714ecc7d75f9932e845df35f8b59bc52a7cfe6e8b37.tar.gz",
+            "artifact_version": "0a8755f8e2d834eff6a54714ecc7d75f9932e845df35f8b59bc52a7cfe6e8b37",
+            "license": null,
+            "license_review": {
+              "artifact_review_report": "docs/validation_evidence/rnnoise_model_artifact_review_20260703.json",
+              "model_license_acceptance_status": "blocked_missing_separate_license",
+              "model_tarball_license_file_present": false,
+              "model_tarball_license_file_reviewed": true
+            },
+            "provenance": {
+              "artifact_checksum_verified_against_download": true,
+              "artifact_tarball_license_file_present": false,
+              "browsable_review_source_url": "https://github.com/xiph/rnnoise",
+              "download_script_model_version_contract_present": true,
+              "official_upstream_project_url": "https://gitlab.xiph.org/xiph/rnnoise",
+              "readme_states_model_files_downloaded_from_xiph": true,
+              "repository_license": "BSD-3-Clause"
+            },
+            "runtime_model_download_allowed": false
+          },
+          "model_artifact_review_report": {
+            "actual_byte_count": 58603099,
+            "actual_checksum_sha256": "0a8755f8e2d834eff6a54714ecc7d75f9932e845df35f8b59bc52a7cfe6e8b37",
+            "artifact_name": "rnnoise_data-0a8755f8e2d834eff6a54714ecc7d75f9932e845df35f8b59bc52a7cfe6e8b37.tar.gz",
+            "artifact_tarball_license_file_present": false,
+            "artifact_url": "https://media.xiph.org/rnnoise/models/rnnoise_data-0a8755f8e2d834eff6a54714ecc7d75f9932e845df35f8b59bc52a7cfe6e8b37.tar.gz",
+            "byte_count_verified": true,
+            "checksum_verified": true,
+            "expected_byte_count": 58603099,
+            "expected_checksum_sha256": "0a8755f8e2d834eff6a54714ecc7d75f9932e845df35f8b59bc52a7cfe6e8b37",
+            "file_member_count": 6,
+            "license_file_candidate_count": 0,
+            "license_file_candidate_paths": [],
+            "member_files": {
+              "models/rnnoise10Ga_12.pth": {
+                "byte_count": 11544286,
+                "checksum_sha256": "1f495605b553ce1f64643e3732249ede58a72c062f42c53e9f929bbd1b1ff31c"
+              },
+              "models/rnnoise10Gb_15.pth": {
+                "byte_count": 11544286,
+                "checksum_sha256": "ff1f6b2a63dcf3b74eff95a77d4deb1b75e26a3a7fa6e4921210086313f412ba"
+              },
+              "src/rnnoise_data.c": {
+                "byte_count": 78003012,
+                "checksum_sha256": "d6021b7697677c4d2274c912975e143765552b0e6f25500aa660fdb4a9849be5"
+              },
+              "src/rnnoise_data.h": {
+                "byte_count": 926,
+                "checksum_sha256": "09ff880bddd0fc74a2ae0e5ec6c8d65714031b08d0c3f672493acd9e189c5855"
+              },
+              "src/rnnoise_data_little.c": {
+                "byte_count": 30121147,
+                "checksum_sha256": "eea1aa6fd8726d161876508a6f7d79022bf6ec82508660b4c1ac27c4f9b76c04"
+              },
+              "src/rnnoise_data_little.h": {
+                "byte_count": 926,
+                "checksum_sha256": "09ff880bddd0fc74a2ae0e5ec6c8d65714031b08d0c3f672493acd9e189c5855"
+              }
+            },
+            "model_license_acceptance_status": "blocked_missing_separate_license",
+            "schema": "taption.rnnoise_model_artifact_review.v1",
+            "status": "license_file_absent_blocked"
+          },
+          "model_artifact_review_report_path": "/Users/u_mo_c/Documents/taption/docs/validation_evidence/rnnoise_model_artifact_review_20260703.json",
+          "model_license_review": {
+            "artifact_review_report": "docs/validation_evidence/rnnoise_model_artifact_review_20260703.json",
+            "model_license_acceptance_status": "blocked_missing_separate_license",
+            "model_tarball_license_file_present": false,
+            "model_tarball_license_file_reviewed": true
+          },
+          "source": {
+            "license": "BSD-3-Clause",
+            "notice_captured": true,
+            "reviewed_archive_byte_count": 93359,
+            "reviewed_archive_url": "https://github.com/xiph/rnnoise/archive/70f1d256acd4b34a572f999a05c87bf00b67730d.tar.gz",
+            "reviewed_source_commit": "70f1d256acd4b34a572f999a05c87bf00b67730d",
+            "reviewed_source_url": "https://github.com/xiph/rnnoise",
+            "source_checksum_sha256": "f61ee0b3f4c4cd337303e003d333357c5eaf25ef5d75a742109ee59e9a0a3932",
+            "upstream_url": "https://gitlab.xiph.org/xiph/rnnoise"
+          }
+        },
+        "findings": [
+          {
+            "actual": false,
+            "expected": true,
+            "gate": "model_license_named"
+          },
+          {
+            "actual": false,
+            "expected": true,
+            "gate": "app_review_wording_approved"
+          },
+          {
+            "actual": false,
+            "expected": true,
+            "gate": "privacy_wording_approved"
+          },
+          {
+            "actual": false,
+            "expected": true,
+            "gate": "connected_device_performance_proof_present"
+          },
+          {
+            "actual": false,
+            "expected": true,
+            "gate": "low_end_device_proof_present"
+          },
+          {
+            "actual": false,
+            "expected": true,
+            "gate": "playback_edit_responsiveness_proof_present"
+          }
+        ],
+        "gates": {
+          "app_review_wording_approved": false,
+          "app_review_wording_documented": true,
+          "app_target_integration_not_allowed_while_blocked": true,
+          "blocked_reasons_present_when_blocked": true,
+          "connected_device_performance_proof_present": false,
+          "delete_behavior_proof_present": true,
+          "json_loaded": true,
+          "low_end_device_proof_present": false,
+          "model_artifact_named": true,
+          "model_byte_count_pinned": true,
+          "model_checksum_pinned": true,
+          "model_license_missing_reviewed_when_blocked": true,
+          "model_license_named": false,
+          "model_official_xiph_provenance_documented": true,
+          "model_tarball_checksum_verified": true,
+          "model_tarball_license_absence_recorded": true,
+          "model_tarball_license_absence_report_verified": true,
+          "model_version_named": true,
+          "playback_edit_responsiveness_proof_present": false,
+          "privacy_wording_approved": false,
+          "privacy_wording_documented": true,
+          "runtime_model_download_disabled": true,
+          "schema_valid": true,
+          "source_checksum_pinned": true,
+          "source_commit_pinned": true,
+          "source_license_accepted": true,
+          "source_notice_captured": true,
+          "status_known": true,
+          "update_button_policy_documented": true,
+          "version_display_proof_present": true
+        },
+        "notes": [
+          "Blocked is the expected current state until source, model, lifecycle, App Review, and device proof are accepted.",
+          "Accepted must be true before RNNoise source/model code is linked into the app target."
+        ],
+        "safely_blocked": true,
+        "status": "blocked"
+      },
+      "id": "rnnoise-audio-noise-reduction",
+      "next_unblock_actions": [
+        "Attach reviewed RNNoise model artifact license and acceptance evidence.",
+        "Approve App Review/privacy wording for RNNoise.",
+        "Run connected-device and low-end-device performance proof without playback/edit regression."
+      ],
+      "safely_blocked": true,
+      "status": "blocked"
+    }
+  ],
+  "missing_audit_items": [],
+  "notes": [
+    "Blocked external gates are not completed action items.",
+    "This audit prevents local/source gates from being confused with account, device, owner, or license proof."
+  ],
+  "ready_for_device_proof_count": 0,
+  "safely_blocked_count": 10,
+  "schema": "taption.live_action_item_gates.v1",
+  "status": "blocked_external_gates",
+  "unaccounted_blockers": [],
+  "unexpected_items": []
+}

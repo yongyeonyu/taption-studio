@@ -46,10 +46,10 @@ evidence surfaces.
 - Connected iPad install/launch proof exists in `ios/Reports/Logs/device-build.log`,
   `ios/Reports/Logs/device-install.log`, and `ios/Reports/Logs/device-launch.log`;
   it is not owner-workflow keyboard-stuck closure proof.
-- The latest touch manual gate attempt is
-  `ios/Reports/Automation/20260706-062934-ipad-physical-two-finger-slice-manual-build114-*`;
-  app `01.00.57 (114)` reached strict `touch_keyboard_fixture` readiness for
-  session `196A1BFB-8A6A-454A-9C0E-E0A0396164C9`, and the touch surface was
+- The latest touch manual gate readiness smoke is
+  `ios/Reports/Automation/20260706-073711-ipad-physical-two-finger-slice-manual-build115-smoke-*`;
+  app `01.00.58 (115)` reached strict `touch_keyboard_fixture` readiness for
+  session `A1BF752A-35B4-4467-8804-C466B2D5E6CE`, and the touch surface was
   enabled, but no physical two-finger UITouch slice reached the app
   (`surface_enabled_no_uitouch`), so the live item remains open.
 - The latest touch manual gate harness hardening is
@@ -60,8 +60,8 @@ evidence surfaces.
   The smoke proved current-session readiness/stable copy, then correctly failed
   with `surface_enabled_no_uitouch` because no real two-finger drag was
   performed.
-- `docs/validation_evidence/live_action_item_gates_20260705.json` and
-  `docs/validation_evidence/live_action_item_runbook_20260705.md` now account
+- `docs/validation_evidence/live_action_item_gates_20260706.json` and
+  `docs/validation_evidence/live_action_item_runbook_20260706.md` now account
   for all `10` live queue items, including
   `manual-vad-cut-boundary-detection-ruler-snap-and-stt-alignment`.
 - The latest waveform loading fix is source/test/build plus iPad-log root-cause
@@ -108,6 +108,12 @@ evidence surfaces.
   duplicate trackpad slice visual no-op state/log writes. Focused NLE tests,
   focused trackpad/source tests, `git diff --check`, and generic iOS build
   passed. This is not closure proof for the physical two-finger UITouch gate.
+- The latest trackpad coordinate-cache optimization reuses
+  `TimelineFrameXCoordinateCache` inside `TimelineTrackpadView`, so trackpad
+  drag/double-tap/pinch layout paths share precomputed frame-X coordinates with
+  `TimelineViewportCanvas`. Focused `TimelineViewportLayoutTests` and
+  `NLEDragSkimmingPolicyTests` plus generic iOS build passed; physical
+  two-finger UITouch closure remains separate.
 - The latest standalone VAD optimization keeps manual VAD behavior intact while
   throttling speech-region progress through `WaveformProgressPublishPolicy` and
   moving standalone/background speech-region extraction priority to `.utility`.

@@ -31,6 +31,7 @@ struct TimelineTrackpadView: View {
     let onKeyboardNavigationTouchBegan: () -> Void
     let onKeyboardNavigationTouchEnded: () -> Void
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @Environment(\.displayScale) private var displayScale
 
     @State private var touchPoints: [TimelineTrackpadTouchPoint] = []
     @State private var isPlayheadMovementModeActive = false
@@ -40,18 +41,35 @@ struct TimelineTrackpadView: View {
     @State private var playheadDetailDragAnchor: (frame: Int, x: CGFloat)?
     @State private var playheadDragFrameJitterFilter = PlayheadDragFrameJitterFilter.immediateResponse()
     @State private var automationTwoFingerSliceReplayToken = 0
+    @StateObject private var frameXCacheOwner = TimelineFrameXCoordinateCacheOwner()
 
     var body: some View {
         GeometryReader { proxy in
             let touchSurfaceWidth = max(1, proxy.size.width)
             let viewportWidth = max(1, viewportWidthOverride ?? touchSurfaceWidth)
+            let resolvedTotalFrames = max(totalFrames, 1)
+            let contentWidth = zoomState.contentWidth(fitting: viewportWidth)
+            let frameXCache: TimelineFrameXCoordinateCache? = TimelineFrameXCoordinateCachePolicy.shouldResolveCache(
+                viewportWidth: viewportWidth,
+                totalFrames: resolvedTotalFrames
+            )
+                ? frameXCacheOwner.resolve(
+                    contentWidth: contentWidth,
+                    totalFrames: resolvedTotalFrames,
+                    displayScale: displayScale,
+                    isPlaying: isPlaying,
+                    surfaceRole: "timeline_trackpad"
+                )
+                : nil
             let layout = TimelineViewportLayout.make(
                 viewportWidth: viewportWidth,
                 currentFrame: videoState.currentFrame,
-                totalFrames: max(totalFrames, 1),
+                totalFrames: resolvedTotalFrames,
                 zoomState: zoomState,
                 viewportState: viewportState,
-                followsPlaybackCentered: followsPlaybackCentered
+                followsPlaybackCentered: followsPlaybackCentered,
+                displayScale: displayScale,
+                frameXCache: frameXCache
             )
 
             ZStack(alignment: .topLeading) {

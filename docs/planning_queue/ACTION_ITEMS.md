@@ -26,11 +26,11 @@
 - project: `ios/taption.xcodeproj`
 - scheme: `Taption`
 - bundle id: `com.taption.app`
-- latest local checkpoint: `01.00.57 (114)`
-- latest TestFlight result: build `114`, `VALID` / `INTERNAL_ONLY`, delivery UUID
-  `fa650498-94e4-4258-8ec3-1d86dbe40bad`
-- current release candidate: `01.00.57 (114)` archived/exported/uploaded from
-  current clean `main`; TestFlight build `114` is the latest delivery proof.
+- latest local checkpoint: `01.00.58 (115)`
+- latest TestFlight result: build `115`, `VALID` / `INTERNAL_ONLY`, delivery UUID
+  `3906a8cc-4e29-4228-932a-22f183b4ef95`
+- current release candidate: `01.00.58 (115)` archived/exported/uploaded from
+  clean `main`; TestFlight build `115` is the latest delivery proof.
 - latest connected-iPad NLE playback proof is
   `ios/Reports/NLEValidationMatrix/current-head-final-nle-playback-proof-20260702T152900Z-build108/`
   plus strict real-device proof gate
@@ -214,6 +214,25 @@
       `touch_trackpad_physical_slice_missing_hint=surface_enabled_no_uitouch`.
       This proves build `114` readiness and enabled hit-testing/slice surface,
       not the required physical UITouch slice.
+  14. `20260706-073711-ipad-physical-two-finger-slice-manual-build115-smoke`
+      installed and launched app `01.00.58` build `115`, staged the
+      `touch_keyboard_fixture`, and copied current app-container logs. Fixture
+      readiness passed for session `A1BF752A-35B4-4467-8804-C466B2D5E6CE`; the
+      trackpad surface was enabled
+      (`touch_trackpad_surface_two_finger_slice_enabled_count=3`), but
+      `touch_trackpad_sample_count=0`,
+      `input_touch_trackpad_drag_summary_record_count=0`, and
+      `touch_trackpad_physical_slice_missing_hint=surface_enabled_no_uitouch`
+      kept the physical gate open. This supersedes the build `114` smoke as the
+      latest readiness/enabled-surface proof, but it is not physical UITouch
+      closure proof.
+  15. `2026-07-06 KST` trackpad response optimization slice: the Timeline
+      Trackpad now resolves the same `TimelineFrameXCoordinateCache` signature
+      used by `TimelineViewportCanvas` and passes it into
+      `TimelineViewportLayout.make`, so drag/double-tap/pinch paths reuse
+      precomputed frame-X coordinates instead of recalculating per render.
+      Focused `TimelineViewportLayoutTests` and `NLEDragSkimmingPolicyTests`
+      passed on the iPad Pro 11-inch (M5) simulator; generic iOS build passed.
 - Remaining actions:
   1. Keep any future physical same-direction two-finger drag as a separate
      proof row if XCTest or manual production observation can emit real UITouch

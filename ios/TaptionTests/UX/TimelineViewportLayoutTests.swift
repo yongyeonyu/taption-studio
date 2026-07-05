@@ -131,6 +131,29 @@ struct TimelineViewportLayoutTests {
         #expect(store.rebuildCount == 2)
     }
 
+    @Test @MainActor func frameXCoordinateCacheOwnerReusesTrackpadSignature() {
+        let owner = TimelineFrameXCoordinateCacheOwner()
+
+        let first = owner.resolve(
+            contentWidth: 4_000,
+            totalFrames: 1_200,
+            displayScale: 2,
+            isPlaying: false,
+            surfaceRole: "timeline_trackpad"
+        )
+        let second = owner.resolve(
+            contentWidth: 4_000,
+            totalFrames: 1_200,
+            displayScale: 2,
+            isPlaying: false,
+            surfaceRole: "timeline_trackpad"
+        )
+
+        #expect(first.coordinateCount == second.coordinateCount)
+        #expect(first.contentX(forFrame: 600) == second.contentX(forFrame: 600))
+        #expect(owner.rebuildCount == 1)
+    }
+
     @Test func frameXCoordinateCachePolicySkipsPlaceholderGeometry() {
         #expect(!TimelineFrameXCoordinateCachePolicy.shouldResolveCache(viewportWidth: 1, totalFrames: 1_200))
         #expect(!TimelineFrameXCoordinateCachePolicy.shouldResolveCache(viewportWidth: 1_000, totalFrames: 1))

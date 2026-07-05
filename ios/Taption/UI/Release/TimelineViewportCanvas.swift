@@ -163,7 +163,7 @@ nonisolated enum TimelineFrameXCoordinateCachePolicy {
 }
 
 @MainActor
-private final class TimelineFrameXCoordinateCacheOwner: ObservableObject {
+final class TimelineFrameXCoordinateCacheOwner: ObservableObject {
     private var store = TimelineFrameXCoordinateCacheStore()
 
     func resolve(
