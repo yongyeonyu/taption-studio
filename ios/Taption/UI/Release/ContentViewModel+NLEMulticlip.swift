@@ -310,6 +310,8 @@ extension ContentViewModel {
         nleMultisourceCompositionGeneration += 1
         nleMultisourceCompositionTask?.cancel()
         nleMultisourceCompositionTask = nil
+        pendingNLEMultisourcePlaybackGeneration = nil
+        pendingNLEMultisourcePlaybackPreservesSelection = false
     }
 
     @discardableResult
@@ -1666,10 +1668,47 @@ extension ContentViewModel {
         return reattachedClipIDs.count
     }
 
+    @discardableResult
+    func scheduleNLEMultisourcePlayerRebuildForPlaybackIfNeeded(
+        preservingSelectionForEditing: Bool
+    ) -> Bool {
+        guard player == nil,
+              nleTimelineClips.count > 1,
+              videoState.totalFrames > 0 else {
+            return false
+        }
+        if let pendingGeneration = pendingNLEMultisourcePlaybackGeneration,
+           pendingGeneration == nleMultisourceCompositionGeneration,
+           nleMultisourceCompositionTask != nil {
+            pendingNLEMultisourcePlaybackPreservesSelection =
+                pendingNLEMultisourcePlaybackPreservesSelection || preservingSelectionForEditing
+            logAutomation(
+                "nle_multisource_composition_rebuild_playback_request_reused",
+                fields: [
+                    "reason": .string("playback_toggle_missing_player"),
+                    "generation": .int(pendingGeneration),
+                    "clip_count": .int(nleTimelineClips.count),
+                    "preserves_selection": .bool(pendingNLEMultisourcePlaybackPreservesSelection),
+                    "status": .string("pending")
+                ]
+            )
+            return true
+        }
+        scheduleNLEMultisourcePlayerRebuild(
+            reason: "playback_toggle_missing_player",
+            focusFrame: videoState.currentFrame,
+            startsPlaybackWhenReady: true,
+            preservingSelectionForEditingOnPlaybackStart: preservingSelectionForEditing
+        )
+        return true
+    }
+
     private func scheduleNLEMultisourcePlayerRebuild(
         reason: String,
         focusFrame: Int? = nil,
-        preservesExistingSpeechRanges: Bool = false
+        preservesExistingSpeechRanges: Bool = false,
+        startsPlaybackWhenReady: Bool = false,
+        preservingSelectionForEditingOnPlaybackStart: Bool = false
     ) {
         let clips = nleTimelineClips
         guard clips.count > 1 else { return }
@@ -1702,6 +1741,13 @@ extension ContentViewModel {
 
         nleMultisourceCompositionGeneration += 1
         let generation = nleMultisourceCompositionGeneration
+        if startsPlaybackWhenReady {
+            pendingNLEMultisourcePlaybackGeneration = generation
+            pendingNLEMultisourcePlaybackPreservesSelection = preservingSelectionForEditingOnPlaybackStart
+        } else {
+            pendingNLEMultisourcePlaybackGeneration = nil
+            pendingNLEMultisourcePlaybackPreservesSelection = false
+        }
         let timelineFPS = nleTimelinePrimaryFPS
         let runtimeAssets = nleRuntimeAssetByClipID
         let runtimeSourceURLs = Dictionary(
@@ -1784,8 +1830,11 @@ extension ContentViewModel {
                         waveformSourceID: "nle_multisource_composition",
                         waveformCacheKey: waveformCacheKey
                     )
+                    let completionTargetFrame = startsPlaybackWhenReady
+                        ? self.videoState.currentFrame
+                        : targetFrame
                     let clampedFrame = FrameClockSync.clampedFrame(
-                        targetFrame,
+                        completionTargetFrame,
                         totalFrames: self.videoState.totalFrames
                     )
                     self.seek(toFrame: clampedFrame, exact: true, clearsSelection: false)
@@ -1795,6 +1844,12 @@ extension ContentViewModel {
                         assetOverride: composition,
                         preservesExistingSpeechRanges: preservesExistingSpeechRanges
                     )
+                    if startsPlaybackWhenReady, self.player != nil {
+                        self.startPlaybackAfterNLEMultisourceRebuild(
+                            preservingSelectionForEditing: self.pendingNLEMultisourcePlaybackPreservesSelection
+                        )
+                    }
+                    self.clearPendingNLEMultisourcePlaybackRequest(generation: generation)
                     self.logAutomation(
                         "nle_multisource_composition_rebuild_completed",
                         fields: [
@@ -1809,6 +1864,7 @@ extension ContentViewModel {
                             "operation_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: startedAt)),
                             "composition_rebuild_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: startedAt)),
                             "is_player_ready": .bool(self.player != nil),
+                            "starts_playback_when_ready": .bool(startsPlaybackWhenReady),
                             "status": .string("ok")
                         ]
                     )
@@ -1831,9 +1887,47 @@ extension ContentViewModel {
                             "status": .string("error")
                         ]
                     )
+                    self.clearPendingNLEMultisourcePlaybackRequest(generation: generation)
                 }
             }
         }
+    }
+
+    private func clearPendingNLEMultisourcePlaybackRequest(generation: Int) {
+        guard pendingNLEMultisourcePlaybackGeneration == generation else { return }
+        pendingNLEMultisourcePlaybackGeneration = nil
+        pendingNLEMultisourcePlaybackPreservesSelection = false
+    }
+
+    private func startPlaybackAfterNLEMultisourceRebuild(preservingSelectionForEditing: Bool) {
+        guard player != nil, !isPlaying else { return }
+        let selectedBeforeToggle = selectedSubtitleID
+        let scrubPreviewWasActive = activeTimelineScrubPreviewFrame != nil
+        activeTimelineScrubPreviewFrame = nil
+        if !preservingSelectionForEditing {
+            selectedSubtitleID = nil
+        }
+        let postSTTStartup = isPostSTTPlaybackPublishThrottleActive
+        playbackController.play(
+            emitsStartupDiagnostic: !postSTTStartup,
+            startsImmediately: postSTTStartup
+        )
+        setPlaybackActive(true)
+        logAutomation(
+            "video_playback_toggled",
+            fields: [
+                "is_playing": .bool(isPlaying),
+                "playback_toggle_context": .string(
+                    preservingSelectionForEditing ? "subtitle_editing" : "normal"
+                ),
+                "preserved_editing_session": .bool(preservingSelectionForEditing),
+                "cleared_stale_scrub_preview": .bool(scrubPreviewWasActive),
+                "selected_before_toggle_id": .string(selectedBeforeToggle?.uuidString ?? ""),
+                "selected_after_toggle_id": .string(selectedSubtitleID?.uuidString ?? ""),
+                "active_subtitle_sync_source": .string("PlaybackSubtitleSync"),
+                "deferred_nle_player_rebuild": .bool(true)
+            ]
+        )
     }
 
     private func nleMultisourceExportDisplayName(clipCount: Int) -> String {

@@ -109,7 +109,15 @@ struct PlayheadSnapCandidateIndex: Equatable {
 
 extension ContentViewModel {
     func togglePlayback(preservingSelectionForEditing: Bool = false) {
-        guard player != nil else { return }
+        if player == nil, let controllerPlayer = playbackController.player {
+            player = controllerPlayer
+        }
+        guard player != nil else {
+            _ = scheduleNLEMultisourcePlayerRebuildForPlaybackIfNeeded(
+                preservingSelectionForEditing: preservingSelectionForEditing
+            )
+            return
+        }
         let selectedBeforeToggle = selectedSubtitleID
         let scrubPreviewWasActive = activeTimelineScrubPreviewFrame != nil
         if isPlaying {

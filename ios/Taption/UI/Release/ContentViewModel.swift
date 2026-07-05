@@ -301,6 +301,8 @@ final class ContentViewModel: ObservableObject {
     var nleResolvedSourceURLByKey: [String: URL] = [:]
     var nleMultisourceCompositionGeneration = 0
     var nleMultisourceCompositionTask: Task<Void, Never>?
+    var pendingNLEMultisourcePlaybackGeneration: Int?
+    var pendingNLEMultisourcePlaybackPreservesSelection = false
     var nlePhotoLibraryRuntimeReattachmentTask: Task<Void, Never>?
     private var progressObserver: Any?
     private var waveformProgressObserver: Any?
@@ -834,6 +836,8 @@ final class ContentViewModel: ObservableObject {
         waveformSpeechRegionDisplayProgressTask?.cancel()
         launchInterstitialTask?.cancel()
         nleMultisourceCompositionTask?.cancel()
+        pendingNLEMultisourcePlaybackGeneration = nil
+        pendingNLEMultisourcePlaybackPreservesSelection = false
         nlePhotoLibraryRuntimeReattachmentTask?.cancel()
         nleSecurityScopedSourceURLByKey.values.forEach { $0.stopAccessingSecurityScopedResource() }
         if let progressObserver = progressObserver {
@@ -1125,6 +1129,8 @@ final class ContentViewModel: ObservableObject {
         selectedVideoURL != nil
             || selectedPhotoLibraryVideoIdentifier != nil
             || player != nil
+            || playbackController.player != nil
+            || (nleTimelineClips.count > 1 && videoState.totalFrames > 0)
     }
 
     var isHomeScreen: Bool {
