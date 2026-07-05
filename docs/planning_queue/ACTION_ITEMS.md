@@ -113,10 +113,18 @@
      now keeps JSON output strict by moving the human summary line to stderr.
      Focused proof passed script/unit/generic-build gates; connected-device
      XCUITest proof remains blocked until host Automation Mode can be enabled.
+  4. `2026-07-05 KST` proof-contract hardening slice: real UIKit touch callbacks
+     now stamp timeline trackpad logs and two-finger slice editor traces with
+     `touch_event_source=ui_touch` and
+     `touch_surface_event_path=physical_uikit_callback`; the physical two-finger
+     analyzer gate now requires that marker and continues to reject internal
+     replay as physical proof. Focused analyzer tests passed, and the existing
+     replay report still passes the replay gate while failing the physical gate.
 - Remaining actions:
   1. Keep any future physical same-direction two-finger drag as a separate
      proof row if XCTest or manual production observation can emit real UITouch
-     evidence; do not merge it with the internal replay row.
+     evidence with `touch_event_source=ui_touch`; do not merge it with the
+     internal replay row.
   2. Rerun connected-iPad comprehensive proof with
      `--require-xcui-trackpad-two-finger-slice-proof` only after the physical body
      can emit current-session slice mode, visual, request, drag-summary, and

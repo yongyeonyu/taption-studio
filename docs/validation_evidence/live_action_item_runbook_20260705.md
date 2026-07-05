@@ -23,6 +23,10 @@ This runbook does not prove completion. It only lists the next evidence needed t
   - It does not prove touch latency, L-handle behavior, playback, or edit-mode UI correctness.
   - This also includes an explicitly labeled internal replay proof for two-finger slice; it is not counted as physical UITouch evidence.
   - Two-finger slice runner is internal replay-only; physical two-finger slice remains manual-required and is not counted as physical UITouch evidence.
+  - Current source now requires physical two-finger proof to include
+    `touch_event_source=ui_touch` and
+    `touch_surface_event_path=physical_uikit_callback`; absence of a replay
+    label alone is no longer accepted as physical proof.
 - Local command aids:
 ```bash
 /usr/bin/automationmodetool status

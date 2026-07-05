@@ -465,6 +465,9 @@ extension EditorCanvasView {
         ]
         if Self.isTrackpadTwoFingerSliceReplayContextActive {
             fields["touch_replay_source"] = .string("xcui_internal_two_finger_slice_replay")
+        } else if Self.isTrackpadPhysicalUITouchContextActive {
+            fields["touch_event_source"] = .string("ui_touch")
+            fields["touch_surface_event_path"] = .string("physical_uikit_callback")
         }
         logEditorInteractionTrace(
             action: "trackpad_two_finger_slice_visual",
@@ -561,6 +564,9 @@ extension EditorCanvasView {
         ]
         if Self.isTrackpadTwoFingerSliceReplayContextActive {
             fields["touch_replay_source"] = .string("xcui_internal_two_finger_slice_replay")
+        } else if Self.isTrackpadPhysicalUITouchContextActive {
+            fields["touch_event_source"] = .string("ui_touch")
+            fields["touch_surface_event_path"] = .string("physical_uikit_callback")
         }
         logEditorInteractionTrace(
             action: "trackpad_two_finger_slice",
@@ -693,6 +699,10 @@ extension EditorCanvasView {
 
     private static var isTrackpadTwoFingerSliceReplayContextActive: Bool {
         TimelineTrackpadAutomationProofContext.isTwoFingerSliceReplayActive
+    }
+
+    private static var isTrackpadPhysicalUITouchContextActive: Bool {
+        TimelineTrackpadAutomationProofContext.isPhysicalUITouchCallbackActive
     }
 
     func requestSubtitleSplit(segmentID: UUID, splitFrame: Int) {

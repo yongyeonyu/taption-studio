@@ -7511,6 +7511,8 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
                         "touch_count": 2,
                         "mode": "two_finger_slice",
                         "touch_window_kind": "two_finger_slice",
+                        "touch_event_source": "ui_touch",
+                        "touch_surface_event_path": "physical_uikit_callback",
                         "is_playing": False,
                     },
                     {
@@ -7520,6 +7522,8 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
                         "action": "trackpad_two_finger_slice_visual",
                         "phase": "changed",
                         "touch_window_kind": "two_finger_slice",
+                        "touch_event_source": "ui_touch",
+                        "touch_surface_event_path": "physical_uikit_callback",
                         "is_playing": False,
                     },
                     {
@@ -7529,6 +7533,8 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
                         "action": "trackpad_two_finger_slice",
                         "phase": "requested",
                         "touch_window_kind": "two_finger_slice",
+                        "touch_event_source": "ui_touch",
+                        "touch_surface_event_path": "physical_uikit_callback",
                         "is_playing": False,
                     },
                     {
@@ -7542,6 +7548,8 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
                         "model_commit_count_per_drag": 1,
                         "touch_down_elapsed_ms": 160,
                         "touch_window_kind": "two_finger_slice",
+                        "touch_event_source": "ui_touch",
+                        "touch_surface_event_path": "physical_uikit_callback",
                         "is_playing": False,
                     },
                 ],
@@ -7562,6 +7570,7 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
         self.assertIn('"xcui_trackpad_two_finger_slice_requested_count": 1', result.stdout)
         self.assertIn('"xcui_trackpad_two_finger_slice_drag_summary_count": 1', result.stdout)
         self.assertIn('"xcui_trackpad_two_finger_slice_model_commit_count": 1', result.stdout)
+        self.assertIn('"xcui_trackpad_two_finger_slice_physical_source_count": 4', result.stdout)
         self.assertIn('"xcui_trackpad_two_finger_slice_replay_source_count": 0', result.stdout)
 
     def test_xcui_trackpad_two_finger_slice_replay_proof_gate_passes(self) -> None:
@@ -7754,18 +7763,26 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
                 "touch_count": 2,
                 "mode": "two_finger_slice",
                 "touch_window_kind": "two_finger_slice",
+                "touch_event_source": "ui_touch",
+                "touch_surface_event_path": "physical_uikit_callback",
             },
             {
                 "event": "input_editor_trace",
                 "timestamp": now,
                 "automation_session_id": "session-two-finger-slice",
                 "action": "trackpad_two_finger_slice_visual",
+                "touch_window_kind": "two_finger_slice",
+                "touch_event_source": "ui_touch",
+                "touch_surface_event_path": "physical_uikit_callback",
             },
             {
                 "event": "input_editor_trace",
                 "timestamp": now,
                 "automation_session_id": "session-two-finger-slice",
                 "action": "trackpad_two_finger_slice",
+                "touch_window_kind": "two_finger_slice",
+                "touch_event_source": "ui_touch",
+                "touch_surface_event_path": "physical_uikit_callback",
             },
             {
                 "event": "input_touch_trackpad_drag_summary",
@@ -7777,8 +7794,25 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
                 "drag_mode": "two_finger_slice",
                 "model_commit_count_per_drag": 0,
                 "touch_window_kind": "two_finger_slice",
+                "touch_event_source": "ui_touch",
+                "touch_surface_event_path": "physical_uikit_callback",
             },
         ]
+
+        unmarked_records = [
+            {
+                key: (1 if key == "model_commit_count_per_drag" else value)
+                for key, value in record.items()
+                if key not in {"touch_event_source", "touch_surface_event_path"}
+            }
+            for record in base_records
+        ]
+        unmarked_result = run_with_input(unmarked_records)
+        self.assertNotEqual(unmarked_result.returncode, 0, unmarked_result.stdout)
+        self.assertIn(
+            "missing XCUITest trackpad two-finger slice physical UIKit touch source evidence",
+            unmarked_result.stdout,
+        )
 
         zero_commit_result = run_with_input(base_records)
         self.assertNotEqual(zero_commit_result.returncode, 0, zero_commit_result.stdout)

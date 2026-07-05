@@ -3,6 +3,7 @@ import UIKit
 
 enum TimelineTrackpadAutomationProofContext {
     private static let twoFingerSliceReplayKey = "taption.timelineTrackpad.twoFingerSliceReplay.active"
+    private static let physicalUITouchCallbackKey = "taption.timelineTrackpad.physicalUITouchCallback.active"
 
     static var isTwoFingerSliceReplayActive: Bool {
         get {
@@ -15,6 +16,26 @@ enum TimelineTrackpadAutomationProofContext {
                 Thread.current.threadDictionary.removeObject(forKey: twoFingerSliceReplayKey)
             }
         }
+    }
+
+    static var isPhysicalUITouchCallbackActive: Bool {
+        get {
+            Thread.current.threadDictionary[physicalUITouchCallbackKey] as? Bool == true
+        }
+        set {
+            if newValue {
+                Thread.current.threadDictionary[physicalUITouchCallbackKey] = true
+            } else {
+                Thread.current.threadDictionary.removeObject(forKey: physicalUITouchCallbackKey)
+            }
+        }
+    }
+
+    static func withPhysicalUITouchCallback(_ body: () -> Void) {
+        let wasActive = isPhysicalUITouchCallbackActive
+        isPhysicalUITouchCallbackActive = true
+        defer { isPhysicalUITouchCallbackActive = wasActive }
+        body()
     }
 }
 
@@ -420,6 +441,8 @@ struct TimelineTrackpadTouchSurface: UIViewRepresentable {
 final class TimelineTrackpadUIView: UIView {
     private static var doubleTapInterval: CFTimeInterval { TimelineTrackpadGesturePolicy.doubleTapInterval }
     private static var doubleTapMaximumDistance: CGFloat { TimelineTrackpadGesturePolicy.doubleTapMaximumDistance }
+    private static let physicalUITouchEventSource = "ui_touch"
+    private static let physicalUITouchEventPath = "physical_uikit_callback"
 
     enum SuppressedTouchSequence {
         case none
@@ -1135,7 +1158,9 @@ final class TimelineTrackpadUIView: UIView {
                 currentY: twoFingerLatestCentroid.y,
                 segmentTopY: twoFingerStartCentroid.y
             ) || SubtitleSegmentSliceGesture.isCommittedPlayheadDeleteSlice(translation: translation) {
-                onTwoFingerSliceTriggered()
+                TimelineTrackpadAutomationProofContext.withPhysicalUITouchCallback {
+                    onTwoFingerSliceTriggered()
+                }
                 recordModelCommitCallback()
             }
             resetTwoFingerSliceVisualOffset()
@@ -1151,17 +1176,21 @@ final class TimelineTrackpadUIView: UIView {
 
     private func emitTwoFingerSliceVisualOffset(currentCentroid: CGPoint? = nil) {
         logFirstPreviewLatencyIfNeeded(kind: "two_finger_slice_visual_offset")
-        onTwoFingerSliceVisualOffsetChanged(
-            TimelineTrackpadGesturePolicy.twoFingerSliceVisualOffsetY(
-                startCentroid: twoFingerStartCentroid,
-                currentCentroid: currentCentroid ?? twoFingerLatestCentroid
+        TimelineTrackpadAutomationProofContext.withPhysicalUITouchCallback {
+            onTwoFingerSliceVisualOffsetChanged(
+                TimelineTrackpadGesturePolicy.twoFingerSliceVisualOffsetY(
+                    startCentroid: twoFingerStartCentroid,
+                    currentCentroid: currentCentroid ?? twoFingerLatestCentroid
+                )
             )
-        )
+        }
         recordVisualDragCallback(countsAsModelCommit: false)
     }
 
     private func resetTwoFingerSliceVisualOffset() {
-        onTwoFingerSliceVisualOffsetChanged(0)
+        TimelineTrackpadAutomationProofContext.withPhysicalUITouchCallback {
+            onTwoFingerSliceVisualOffsetChanged(0)
+        }
     }
 
     private func scheduleSingleFingerPlayheadHoldLock() {
@@ -1374,21 +1403,23 @@ final class TimelineTrackpadUIView: UIView {
             || summaryTouchWindowKind == "pinch"
             ? "multi_touch"
             : "touch"
+        var fields = diagnostic.fields(
+            endedUptime: CACurrentMediaTime(),
+            phase: phase,
+            touchCount: summaryTouchCount,
+            mode: summaryMode,
+            inputKind: summaryInputKind,
+            screenMode: preservesKeyboardOnTouch ? "editor_text_editing" : "editor",
+            location: diagnosticTouchLocation(),
+            allowsTwoFingerSlice: allowsTwoFingerSlice,
+            preservesKeyboard: preservesKeyboardOnTouch,
+            isPlaying: isPlaying,
+            touchWindowKind: summaryTouchWindowKind
+        )
+        markPhysicalUITouchSource(&fields)
         InteractionDiagnosticsLogger.shared.log(
             "input_touch_trackpad_drag_summary",
-            fields: diagnostic.fields(
-                endedUptime: CACurrentMediaTime(),
-                phase: phase,
-                touchCount: summaryTouchCount,
-                mode: summaryMode,
-                inputKind: summaryInputKind,
-                screenMode: preservesKeyboardOnTouch ? "editor_text_editing" : "editor",
-                location: diagnosticTouchLocation(),
-                allowsTwoFingerSlice: allowsTwoFingerSlice,
-                preservesKeyboard: preservesKeyboardOnTouch,
-                isPlaying: isPlaying,
-                touchWindowKind: summaryTouchWindowKind
-            ),
+            fields: fields,
             flush: true
         )
     }
@@ -1400,7 +1431,7 @@ final class TimelineTrackpadUIView: UIView {
         flush: Bool = false
     ) {
         let location = diagnosticTouchLocation()
-        let fields = TimelineTrackpadLatencyDiagnostic.fields(
+        var fields = TimelineTrackpadLatencyDiagnostic.fields(
             sequenceID: touchLatencySequenceID,
             beganUptime: touchSequenceBeganUptime,
             now: CACurrentMediaTime(),
@@ -1418,6 +1449,7 @@ final class TimelineTrackpadUIView: UIView {
             isPlaying: isPlaying,
             touchWindowKind: touchWindowKind()
         )
+        markPhysicalUITouchSource(&fields)
         InteractionDiagnosticsLogger.shared.log(
             "input_touch_trackpad",
             fields: fields,
@@ -1427,7 +1459,7 @@ final class TimelineTrackpadUIView: UIView {
 
     private func logTouchMode(_ modeName: String, flush: Bool = false) {
         let location = diagnosticTouchLocation()
-        let fields = TimelineTrackpadLatencyDiagnostic.fields(
+        var fields = TimelineTrackpadLatencyDiagnostic.fields(
             sequenceID: touchLatencySequenceID,
             beganUptime: touchSequenceBeganUptime,
             now: CACurrentMediaTime(),
@@ -1445,6 +1477,7 @@ final class TimelineTrackpadUIView: UIView {
             isPlaying: isPlaying,
             touchWindowKind: touchWindowKind(for: modeName)
         )
+        markPhysicalUITouchSource(&fields)
         InteractionDiagnosticsLogger.shared.log(
             "input_touch_trackpad_mode",
             fields: fields,
@@ -1475,29 +1508,36 @@ final class TimelineTrackpadUIView: UIView {
         now: CFTimeInterval = CACurrentMediaTime()
     ) {
         let location = diagnosticTouchLocation()
+        var fields = TimelineTrackpadLatencyDiagnostic.fields(
+            sequenceID: touchLatencySequenceID,
+            beganUptime: touchSequenceBeganUptime,
+            now: now,
+            phase: "latency",
+            touchCount: activeTouches.count,
+            changedTouchCount: 0,
+            coalescedTouchCount: 0,
+            predictedTouchCount: 0,
+            mode: modeName,
+            inputKind: activeTouches.count >= 2 ? "multi_touch" : "touch",
+            screenMode: preservesKeyboardOnTouch ? "editor_text_editing" : "editor",
+            location: location,
+            allowsTwoFingerSlice: allowsTwoFingerSlice,
+            preservesKeyboard: preservesKeyboardOnTouch,
+            isPlaying: isPlaying,
+            touchWindowKind: touchWindowKind(for: modeName),
+            latencyKind: kind
+        )
+        markPhysicalUITouchSource(&fields)
         InteractionDiagnosticsLogger.shared.log(
             "input_touch_trackpad_latency",
-            fields: TimelineTrackpadLatencyDiagnostic.fields(
-                sequenceID: touchLatencySequenceID,
-                beganUptime: touchSequenceBeganUptime,
-                now: now,
-                phase: "latency",
-                touchCount: activeTouches.count,
-                changedTouchCount: 0,
-                coalescedTouchCount: 0,
-                predictedTouchCount: 0,
-                mode: modeName,
-                inputKind: activeTouches.count >= 2 ? "multi_touch" : "touch",
-                screenMode: preservesKeyboardOnTouch ? "editor_text_editing" : "editor",
-                location: location,
-                allowsTwoFingerSlice: allowsTwoFingerSlice,
-                preservesKeyboard: preservesKeyboardOnTouch,
-                isPlaying: isPlaying,
-                touchWindowKind: touchWindowKind(for: modeName),
-                latencyKind: kind
-            ),
+            fields: fields,
             flush: false
         )
+    }
+
+    private func markPhysicalUITouchSource(_ fields: inout [String: AutomationLogValue]) {
+        fields["touch_event_source"] = .string(Self.physicalUITouchEventSource)
+        fields["touch_surface_event_path"] = .string(Self.physicalUITouchEventPath)
     }
 
     private func touchWindowKind(for modeName: String? = nil) -> String {

@@ -8117,6 +8117,7 @@ def main() -> int:
     xcui_trackpad_two_finger_slice_requested_count = 0
     xcui_trackpad_two_finger_slice_drag_summary_count = 0
     xcui_trackpad_two_finger_slice_model_commit_count = 0
+    xcui_trackpad_two_finger_slice_physical_source_count = 0
     xcui_trackpad_two_finger_slice_replay_source_count = 0
     xcui_trackpad_two_finger_slice_replay_mode_count = 0
     xcui_trackpad_two_finger_slice_replay_visual_count = 0
@@ -8166,6 +8167,14 @@ def main() -> int:
             isinstance(source, str)
             and source == "xcui_internal_two_finger_slice_replay"
             and touch_window_kind(record) == "two_finger_slice"
+        )
+
+    def is_two_finger_slice_physical_uitouch(record: dict[str, Any]) -> bool:
+        return (
+            not is_two_finger_slice_replay(record)
+            and touch_window_kind(record) == "two_finger_slice"
+            and record.get("touch_event_source") == "ui_touch"
+            and record.get("touch_surface_event_path") == "physical_uikit_callback"
         )
 
     def touch_window_key(record: dict[str, Any]) -> str:
@@ -8290,7 +8299,8 @@ def main() -> int:
                         xcui_trackpad_two_finger_slice_replay_visual_count += 1
                     if action == "trackpad_two_finger_slice":
                         xcui_trackpad_two_finger_slice_replay_requested_count += 1
-                else:
+                elif is_two_finger_slice_physical_uitouch(record):
+                    xcui_trackpad_two_finger_slice_physical_source_count += 1
                     if action == "trackpad_two_finger_slice_visual":
                         xcui_trackpad_two_finger_slice_visual_count += 1
                     if action == "trackpad_two_finger_slice":
@@ -8368,7 +8378,8 @@ def main() -> int:
                         if is_two_finger_slice_replay(record):
                             xcui_trackpad_two_finger_slice_replay_source_count += 1
                             xcui_trackpad_two_finger_slice_replay_mode_count += 1
-                        else:
+                        elif is_two_finger_slice_physical_uitouch(record):
+                            xcui_trackpad_two_finger_slice_physical_source_count += 1
                             xcui_trackpad_two_finger_slice_mode_count += 1
             if event_name == "input_touch_trackpad_latency":
                 elapsed = numeric(record, "touch_down_elapsed_ms")
@@ -8447,13 +8458,14 @@ def main() -> int:
                     if is_two_finger_slice_replay(record):
                         xcui_trackpad_two_finger_slice_replay_source_count += 1
                         xcui_trackpad_two_finger_slice_replay_drag_summary_count += 1
-                    else:
+                    elif is_two_finger_slice_physical_uitouch(record):
+                        xcui_trackpad_two_finger_slice_physical_source_count += 1
                         xcui_trackpad_two_finger_slice_drag_summary_count += 1
                     model_commits = numeric(record, "model_commit_count_per_drag")
                     if model_commits is not None and model_commits > 0:
                         if is_two_finger_slice_replay(record):
                             xcui_trackpad_two_finger_slice_replay_model_commit_count += 1
-                        else:
+                        elif is_two_finger_slice_physical_uitouch(record):
                             xcui_trackpad_two_finger_slice_model_commit_count += 1
                 move_to_visual = numeric(record, "touch_move_to_visual_ms")
                 if move_to_visual is not None and move_to_visual >= 0:
@@ -8674,6 +8686,8 @@ def main() -> int:
         if xcui_subtitle_boundary_handle_drag_target_changed_count == 0:
             failures.append("missing XCUITest subtitle boundary handle target movement evidence")
     if args.require_xcui_trackpad_two_finger_slice_proof:
+        if xcui_trackpad_two_finger_slice_physical_source_count == 0:
+            failures.append("missing XCUITest trackpad two-finger slice physical UIKit touch source evidence")
         if xcui_trackpad_two_finger_slice_mode_count == 0:
             failures.append("missing XCUITest trackpad two-finger slice mode evidence")
         if xcui_trackpad_two_finger_slice_visual_count == 0:
@@ -10468,6 +10482,9 @@ def main() -> int:
         ),
         "xcui_trackpad_two_finger_slice_model_commit_count": (
             xcui_trackpad_two_finger_slice_model_commit_count
+        ),
+        "xcui_trackpad_two_finger_slice_physical_source_count": (
+            xcui_trackpad_two_finger_slice_physical_source_count
         ),
         "xcui_trackpad_two_finger_slice_replay_source_count": (
             xcui_trackpad_two_finger_slice_replay_source_count
