@@ -152,6 +152,11 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
                 "hypothesis_transcript_sha256": "a" * 64,
                 "hypothesis_transcript_status": "written",
                 "hypothesis_transcript_utf8_byte_count": 123,
+                "model_install_actual_byte_count": 987654321,
+                "model_install_actual_checksum": "c" * 64,
+                "model_install_checksum_algorithm": "sha256-directory-v1",
+                "model_install_local_path": "/private/var/mobile/Containers/Data/Application/Taption/Whisper/openai_whisper-medium",
+                "model_install_local_path_tail": "openai_whisper-medium",
                 "model_prepare_elapsed_sec": 0,
                 "one_line_violation_count": 0,
                 "prestart_prepare_elapsed_sec": 19.4,
@@ -1065,6 +1070,47 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
             "model_install_checksum_source_artifact_digest_expected_cached_install_info",
             payload["failures"],
         )
+
+    def test_model_install_manifest_fields_gate_accepts_candidate_fields(self) -> None:
+        result = self.run_analyzer(
+            self.proof_records(),
+            *self.strict_args(),
+            "--require-model-install-manifest-fields",
+        )
+
+        self.assertEqual(result.returncode, 0)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["model_install_checksum_algorithm"], "sha256-directory-v1")
+        self.assertEqual(payload["model_install_actual_checksum"], "c" * 64)
+        self.assertTrue(payload["model_install_actual_checksum_valid"])
+        self.assertEqual(payload["model_install_actual_byte_count"], 987654321)
+        self.assertEqual(payload["model_install_local_path_tail"], "openai_whisper-medium")
+
+    def test_model_install_manifest_fields_gate_rejects_missing_candidate_fields(self) -> None:
+        records = self.proof_records()
+        completed = records[5]
+        for key in (
+            "model_install_actual_byte_count",
+            "model_install_actual_checksum",
+            "model_install_checksum_algorithm",
+            "model_install_local_path",
+            "model_install_local_path_tail",
+        ):
+            completed.pop(key)
+
+        result = self.run_analyzer(
+            records,
+            *self.strict_args(),
+            "--require-model-install-manifest-fields",
+        )
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertIn("missing_model_install_actual_checksum", payload["failures"])
+        self.assertIn("missing_model_install_actual_byte_count", payload["failures"])
+        self.assertIn("missing_model_install_local_path", payload["failures"])
+        self.assertIn("missing_model_install_local_path_tail", payload["failures"])
+        self.assertIn("missing_model_install_checksum_algorithm", payload["failures"])
 
     def test_parallelism_gate_rejects_missing_resource_governor_throttle(self) -> None:
         records = self.proof_records()

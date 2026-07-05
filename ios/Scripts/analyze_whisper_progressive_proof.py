@@ -165,6 +165,7 @@ def main() -> int:
     parser.add_argument("--require-vad-runtime-evidence", action="store_true")
     parser.add_argument("--require-high-tier-final-assembly-selection-proof", action="store_true")
     parser.add_argument("--require-model-install-checksum-cache-hit", action="store_true")
+    parser.add_argument("--require-model-install-manifest-fields", action="store_true")
     parser.add_argument("--expect-vad-policy", choices=("disabled", "raw", "overlap_merge"))
     parser.add_argument("--min-snapshot-count", type=int, default=0)
     parser.add_argument("--min-progressive-update-count", type=int, default=0)
@@ -254,6 +255,25 @@ def main() -> int:
                 "model_install_checksum_source_"
                 f"{model_install_checksum_source}_expected_cached_install_info"
             )
+
+    model_install_actual_checksum = string_field(latest_completed, "model_install_actual_checksum")
+    model_install_actual_byte_count = (
+        numeric_int(latest_completed, "model_install_actual_byte_count") if latest_completed else None
+    )
+    model_install_local_path = string_field(latest_completed, "model_install_local_path")
+    model_install_local_path_tail = string_field(latest_completed, "model_install_local_path_tail")
+    model_install_checksum_algorithm = string_field(latest_completed, "model_install_checksum_algorithm")
+    if args.require_model_install_manifest_fields:
+        if not is_sha256_hex(model_install_actual_checksum):
+            failures.append("missing_model_install_actual_checksum")
+        if model_install_actual_byte_count is None or model_install_actual_byte_count <= 0:
+            failures.append("missing_model_install_actual_byte_count")
+        if not model_install_local_path:
+            failures.append("missing_model_install_local_path")
+        if not model_install_local_path_tail:
+            failures.append("missing_model_install_local_path_tail")
+        if model_install_checksum_algorithm != "sha256-directory-v1":
+            failures.append("missing_model_install_checksum_algorithm")
 
     requested_simulate_edit = any(field(record, "simulate_user_edit") is True for record in requested)
     requested_stt2_execute = any(
@@ -1115,6 +1135,12 @@ def main() -> int:
         "recognition_completed_count": len(recognition_completed),
         "model_install_checksum_source_event": model_install_checksum_source_event,
         "model_install_checksum_source": model_install_checksum_source,
+        "model_install_checksum_algorithm": model_install_checksum_algorithm,
+        "model_install_actual_checksum": model_install_actual_checksum,
+        "model_install_actual_checksum_valid": is_sha256_hex(model_install_actual_checksum),
+        "model_install_actual_byte_count": model_install_actual_byte_count,
+        "model_install_local_path": model_install_local_path,
+        "model_install_local_path_tail": model_install_local_path_tail,
         "completed_protected_row_count": numeric_int(latest_completed, "protected_row_count") if latest_completed else None,
         "completed_edited_text_hash_matched": completed_hash_matched,
         "progressive_update_count": progressive_update_count,

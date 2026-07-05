@@ -808,6 +808,10 @@ extension ContentViewModel {
             let proofResourceEnd = runtimeCacheReleased
                 ? Self.whisperProgressiveProofResourceSample()
                 : proofResourceBeforeCacheRelease
+            let modelInstallActualByteCount = try? WhisperRecognitionModelChecksum.byteCount(
+                for: modelURL,
+                excludingRelativePaths: [WhisperKitRecognitionRuntime.modelInstallInfoFilename]
+            )
             var fields: [String: AutomationLogValue] = [
                 "snapshot_count": .int(snapshotCount),
                 "visible_draft_snapshot_count": .int(visibleDraftSnapshotCount),
@@ -822,6 +826,11 @@ extension ContentViewModel {
                 "runtime_variant": .string(descriptor?.runtimeVariant ?? ""),
                 "model_prepare_elapsed_sec": .double(modelPrepareElapsed),
                 "model_install_checksum_source": .string(install.checksumSource ?? ""),
+                "model_install_checksum_algorithm": .string(WhisperRecognitionModelChecksum.algorithm),
+                "model_install_actual_checksum": .string(install.checksum ?? ""),
+                "model_install_actual_byte_count": .int(modelInstallActualByteCount ?? 0),
+                "model_install_local_path": .string(modelURL.path),
+                "model_install_local_path_tail": .string(modelURL.lastPathComponent),
                 "whisperkit_prepare_elapsed_sec": .double(whisperKitPrepare.elapsed),
                 "whisperkit_cache_hit": .bool(whisperKitPrepare.cacheHit),
                 "model_prepare_includes_whisperkit_load": .bool(!prewarmBeforeTimer),

@@ -21,7 +21,7 @@ nonisolated struct WhisperKitRecognitionComputePolicy: Equatable, Sendable {
 }
 
 actor WhisperKitRecognitionRuntime {
-    private static let modelInstallInfoFilename = "taption-model-install.json"
+    nonisolated static let modelInstallInfoFilename = "taption-model-install.json"
 
     private let store: WhisperRecognitionModelStore
     private var cachedModelFolderPath: String?
