@@ -1541,6 +1541,11 @@ extension ContentViewModelTests {
         let initialAvailability = try #require(model.selectedNLEClipMoveAvailability())
         #expect(initialAvailability.canMovePrevious == true)
         #expect(initialAvailability.canMoveNext == true)
+        model.waveformSpeechRanges = [
+            WaveformSpeechRange(start: 0.5, end: 1.0),
+            WaveformSpeechRange(start: 3.2, end: 3.6),
+            WaveformSpeechRange(start: 5.2, end: 5.6)
+        ]
 
         #expect(model.moveSelectedNLEClip(.previous))
 
@@ -1555,6 +1560,11 @@ extension ContentViewModelTests {
         #expect(model.selectedNLEClipID == "clip_1_second")
         #expect(model.videoState.totalFrames == 180)
         #expect(model.videoState.currentFrame == 0)
+        #expect(model.waveformSpeechRanges == [
+            WaveformSpeechRange(start: 0.2, end: 0.6),
+            WaveformSpeechRange(start: 2.5, end: 3.0),
+            WaveformSpeechRange(start: 5.2, end: 5.6)
+        ])
         let movedAvailability = try #require(model.selectedNLEClipMoveAvailability())
         #expect(movedAvailability.canMovePrevious == false)
         #expect(movedAvailability.canMoveNext == true)
@@ -1570,6 +1580,11 @@ extension ContentViewModelTests {
                 && fields["timeline_end_frame"] == .int(60)
                 && fields["timeline_total_frames"] == .int(180)
                 && fields["clip_count_after"] == .int(3)
+                && fields["vad_reused"] == .bool(true)
+                && fields["speech_range_count_before"] == .int(3)
+                && fields["speech_range_count_after"] == .int(3)
+                && fields["deleted_speech_range_count"] == .int(0)
+                && fields["shifted_speech_range_count"] == .int(2)
                 && hasNonnegativeOperationElapsed(fields)
                 && hasNonnegativeIntegerField("clip_move_elapsed_ms", in: fields)
         })
@@ -2012,6 +2027,128 @@ extension ContentViewModelTests {
         })
     }
 
+    @Test func selectedNLEClipAdjustmentTrimsVADRangesAndRecordsUndoSnapshot() throws {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "First.mov",
+            duration: 3,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Second.mov",
+            duration: 2,
+            fps: 30,
+            resolution: CGSize(width: 1280, height: 720)
+        )
+        let originalRanges = [
+            WaveformSpeechRange(start: 0.5, end: 1.0),
+            WaveformSpeechRange(start: 2.4, end: 2.8),
+            WaveformSpeechRange(start: 3.2, end: 3.8)
+        ]
+        model.waveformSpeechRanges = originalRanges
+        model.selectedNLEClipID = "clip_0_first"
+
+        #expect(
+            model.adjustSelectedNLEClip(
+                edge: .trailing,
+                direction: .shorten,
+                frameDelta: 30,
+                minimumFrameCount: 2
+            )
+        )
+
+        #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0, 90])
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [60, 150])
+        #expect(model.waveformSpeechRanges == [
+            WaveformSpeechRange(start: 0.5, end: 1.0),
+            WaveformSpeechRange(start: 3.2, end: 3.8)
+        ])
+        #expect(model.waveformSpeechRegionLoadState.accessibilityValue == "loaded 2 ranges Reused VAD")
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_clip_adjusted"
+                && fields["clip_id"] == .string("clip_0_first")
+                && fields["edge"] == .string("trailing")
+                && fields["direction"] == .string("shorten")
+                && fields["vad_reused"] == .bool(true)
+                && fields["speech_range_count_before"] == .int(3)
+                && fields["speech_range_count_after"] == .int(2)
+                && fields["deleted_speech_range_count"] == .int(1)
+                && fields["shifted_speech_range_count"] == .int(0)
+        })
+
+        #expect(model.undoSubtitleEdit())
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [90, 150])
+        #expect(model.waveformSpeechRanges == originalRanges)
+    }
+
+    @Test func selectedNLEClipLeadingLengthenRemapsVADRangesAndRecordsUndoSnapshot() throws {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "First.mov",
+            duration: 3,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Second.mov",
+            duration: 2,
+            fps: 30,
+            resolution: CGSize(width: 1280, height: 720)
+        )
+        #expect(model.splitNLEClip("clip_1_second", atFrame: 120))
+        let originalRanges = [
+            WaveformSpeechRange(start: 3.2, end: 3.5),
+            WaveformSpeechRange(start: 4.2, end: 4.6)
+        ]
+        model.waveformSpeechRanges = originalRanges
+
+        #expect(
+            model.adjustSelectedNLEClip(
+                edge: .leading,
+                direction: .lengthen,
+                frameDelta: 15,
+                minimumFrameCount: 2
+            )
+        )
+
+        #expect(model.nleTimelineClips.map(\.id) == ["clip_0_first", "clip_1_second", "clip_1_second_cut_120"])
+        #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0, 90, 120])
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [90, 120, 165])
+        #expect(model.nleTimelineClips[2].sourceStartFrame == 15)
+        #expect(model.nleTimelineClips[2].sourceEndFrame == 60)
+        #expect(model.waveformSpeechRanges == [
+            WaveformSpeechRange(start: 3.2, end: 3.5),
+            WaveformSpeechRange(start: 4.7, end: 5.1)
+        ])
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_clip_adjusted"
+                && fields["clip_id"] == .string("clip_1_second_cut_120")
+                && fields["edge"] == .string("leading")
+                && fields["direction"] == .string("lengthen")
+                && fields["vad_reused"] == .bool(true)
+                && fields["speech_range_count_before"] == .int(2)
+                && fields["speech_range_count_after"] == .int(2)
+                && fields["deleted_speech_range_count"] == .int(0)
+                && fields["shifted_speech_range_count"] == .int(1)
+        })
+
+        #expect(model.undoSubtitleEdit())
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [90, 120, 150])
+        #expect(model.nleTimelineClips[2].sourceStartFrame == 30)
+        #expect(model.waveformSpeechRanges == originalRanges)
+    }
+
     @Test func selectedNLEClipOverwriteProposalAppliesAndLogsLatency() throws {
         let recorder = AutomationEventRecorder()
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
@@ -2051,6 +2188,10 @@ extension ContentViewModelTests {
             )
         )
         #expect(proposal.allowsOverwrite)
+        model.waveformSpeechRanges = [
+            WaveformSpeechRange(start: 0.5, end: 1.0),
+            WaveformSpeechRange(start: 3.5, end: 4.0)
+        ]
 
         #expect(model.overwriteNLEClipProposal(proposal))
 
@@ -2059,6 +2200,7 @@ extension ContentViewModelTests {
         #expect(model.nleTimelineClips[0].timelineEndFrame == 150)
         #expect(model.nleTimelineClips[0].sourceEndFrame == 150)
         #expect(model.selectedNLEClipID == "clip_a")
+        #expect(model.waveformSpeechRanges == [WaveformSpeechRange(start: 0.5, end: 1.0)])
         #expect(recorder.events.contains { event, fields in
             event == "nle_clip_overwrite_applied"
                 && fields["clip_id"] == .string("clip_a")
@@ -2069,6 +2211,11 @@ extension ContentViewModelTests {
                 && fields["status"] == .string("ok")
                 && fields["timeline_total_frames"] == .int(150)
                 && fields["clip_count_after"] == .int(1)
+                && fields["vad_reused"] == .bool(true)
+                && fields["speech_range_count_before"] == .int(2)
+                && fields["speech_range_count_after"] == .int(1)
+                && fields["deleted_speech_range_count"] == .int(1)
+                && fields["shifted_speech_range_count"] == .int(0)
                 && hasNonnegativeOperationElapsed(fields)
                 && hasNonnegativeIntegerField("clip_merge_proposal_elapsed_ms", in: fields)
         })
@@ -2112,6 +2259,10 @@ extension ContentViewModelTests {
                 requestedFrameDelta: 11
             )
         )
+        model.waveformSpeechRanges = [
+            WaveformSpeechRange(start: 0.5, end: 1.0),
+            WaveformSpeechRange(start: 3.5, end: 4.0)
+        ]
 
         #expect(model.deleteNLEClipMergeProposal(proposal))
 
@@ -2119,6 +2270,7 @@ extension ContentViewModelTests {
         #expect(model.nleTimelineClips[0].timelineStartFrame == 0)
         #expect(model.nleTimelineClips[0].timelineEndFrame == 90)
         #expect(model.selectedNLEClipID == "clip_a")
+        #expect(model.waveformSpeechRanges == [WaveformSpeechRange(start: 0.5, end: 1.0)])
         #expect(recorder.events.contains { event, fields in
             event == "nle_clip_merge_proposal_deleted"
                 && fields["clip_id"] == .string("clip_a")
@@ -2129,6 +2281,11 @@ extension ContentViewModelTests {
                 && fields["status"] == .string("ok")
                 && fields["timeline_total_frames"] == .int(90)
                 && fields["clip_count_after"] == .int(1)
+                && fields["vad_reused"] == .bool(true)
+                && fields["speech_range_count_before"] == .int(2)
+                && fields["speech_range_count_after"] == .int(1)
+                && fields["deleted_speech_range_count"] == .int(1)
+                && fields["shifted_speech_range_count"] == .int(0)
                 && hasNonnegativeOperationElapsed(fields)
                 && hasNonnegativeIntegerField("clip_merge_proposal_elapsed_ms", in: fields)
         })
@@ -3085,6 +3242,10 @@ extension ContentViewModelTests {
 
         #expect(model.splitNLEClip("clip_1_second", atFrame: 120))
         #expect(model.selectedNLEClipID == "clip_1_second_cut_120")
+        model.waveformSpeechRanges = [
+            WaveformSpeechRange(start: 3.2, end: 3.5),
+            WaveformSpeechRange(start: 4.2, end: 4.6)
+        ]
         #expect(model.joinSelectedNLEClip(.previous))
 
         #expect(model.nleTimelineClips.map(\.id) == ["clip_0_first", "clip_1_second"])
@@ -3098,12 +3259,21 @@ extension ContentViewModelTests {
         #expect(model.videoState.totalFrames == 150)
         #expect(model.videoState.currentFrame == 120)
         #expect(model.videoState.sourceName == "2 clips")
+        #expect(model.waveformSpeechRanges == [
+            WaveformSpeechRange(start: 3.2, end: 3.5),
+            WaveformSpeechRange(start: 4.2, end: 4.6)
+        ])
         #expect(recorder.events.contains { event, fields in
             event == "nle_clip_joined"
                 && fields["kept_clip_id"] == .string("clip_1_second")
                 && fields["removed_clip_id"] == .string("clip_1_second_cut_120")
                 && fields["direction"] == .string("previous")
                 && fields["timeline_total_frames"] == .int(150)
+                && fields["vad_reused"] == .bool(true)
+                && fields["speech_range_count_before"] == .int(2)
+                && fields["speech_range_count_after"] == .int(2)
+                && fields["deleted_speech_range_count"] == .int(0)
+                && fields["shifted_speech_range_count"] == .int(0)
                 && hasNonnegativeOperationElapsed(fields)
                 && hasNonnegativeIntegerField("clip_join_elapsed_ms", in: fields)
         })

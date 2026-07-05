@@ -15,6 +15,34 @@
 
 ## 2026-07-05
 
+### `manual-vad-runtime-range-sync-for-nle-edits`
+
+- 이관: manual VAD runtime range synchronization for local NLE timeline edits is
+  closed from the live queue's implementation side. Existing runtime
+  `waveformSpeechRanges` now survive clip topology edits without rerunning VAD:
+  clip delete, previous-gap snap, split, trim/adjust, move,
+  overwrite/delete proposal routes, and same-source join either delete stale
+  ranges, shift ranges with moved clip content, or remap them by source time
+  into the new timeline position.
+- Implementation notes: `ContentViewModel+NLEMulticlip.swift` now has a shared
+  source-time remapper for speech ranges. Clip adjust/move/overwrite/delete
+  proposal/join routes call it before scheduling the multisource rebuild, and
+  those rebuilds pass `preservesExistingSpeechRanges: true` so the remapped VAD
+  overlay is not cleared by a waveform-only reload.
+- Proof: `git diff --check` passed; focused
+  `xcodebuild test -project taption.xcodeproj -scheme Taption -destination
+  'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+  -only-testing:TaptionTests/ContentViewModelTests/selectedNLEClipMoveReordersTimelineAndLogsLatency
+  -only-testing:TaptionTests/ContentViewModelTests/selectedNLEClipMergeProposalOverwriteExtendsKeptClipAndLogsLatency
+  -only-testing:TaptionTests/ContentViewModelTests/selectedNLEClipMergeProposalDeleteRemovesCoveredClipAndLogsLatency
+  -only-testing:TaptionTests/ContentViewModelTests/selectedNLEClipJoinHealsAdjacentSplitPiecesOnly
+  -only-testing:TaptionTests/ContentViewModelTests/selectedNLEClipAdjustmentTrimsVADRangesAndRecordsUndoSnapshot
+  -only-testing:TaptionTests/ContentViewModelTests/selectedNLEClipLeadingLengthenRemapsVADRangesAndRecordsUndoSnapshot
+  -quiet` passed. `python3 ios/Scripts/test_audit_live_action_item_gates.py`
+  also passed.
+- Remaining proof boundary: connected-iPad visual proof is still required before
+  claiming physical multiclip VAD overlay synchronization closure.
+
 ### `nle-selected-clip-gap-snap-and-subtitle-time-ripple`
 
 - 이관: selected NLE clip previous-gap snap is closed from the live queue. The

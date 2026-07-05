@@ -192,15 +192,21 @@
      VAD ranges and Recognition windows stay aligned.
   5. The VAD confirmation popup can open the existing advanced VAD settings
      screen without duplicating advanced settings state.
+  6. Runtime VAD speech ranges now follow local NLE timeline edits without
+     rerunning VAD: clip delete, previous-gap snap, split, trim/adjust, move,
+     overwrite/delete proposals, and same-source join all reuse, delete, shift,
+     or source-remap the existing speech ranges and preserve undo snapshots for
+     the routes that already participate in NLE edit history.
 - Remaining actions:
   1. Keep results runtime-only: populate waveform/timeline speech ranges for
      checking and snapping, but do not create subtitle rows or export data.
-  2. After clip delete, gap snap, or other NLE timeline edits, delete/shift/edit
-     the runtime VAD speech ranges with the same timing policy used for subtitle
-     rows so VAD overlays stay synchronized.
+  2. Capture connected-iPad visual proof that VAD overlays stay synchronized
+     after physical multiclip trim/move/delete routes, and that no subtitle rows
+     or export data are created by manual VAD itself.
 - Owner files:
   - `ios/Taption/UI/Release/ContentViewModel+MediaOpen.swift`
   - `ios/Taption/UI/Release/ContentViewModel+Waveform.swift`
+  - `ios/Taption/UI/Release/ContentViewModel+NLEMulticlip.swift`
   - `ios/Taption/UI/Common/SharedEditorBottomMenuViews.swift`
 
 ### `recognition-model-lifecycle-hardening`
