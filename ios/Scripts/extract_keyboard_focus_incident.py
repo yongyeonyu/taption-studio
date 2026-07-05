@@ -74,12 +74,16 @@ def is_keyboard_related(record: dict[str, Any]) -> bool:
     action = text_value(record, "action")
     phase = text_value(record, "phase")
     source = text_value(record, "source")
+    has_keyboard_state_field = any(field in record for field in KEYBOARD_FIELDS)
+    has_first_responder_field = any("first_responder" in key for key in record)
+    if event.startswith("beta_device_test_touch_keyboard") and not has_keyboard_state_field:
+        return False
     haystack = " ".join([event, action, phase, source]).lower()
     if "keyboard" in haystack or "text_focus" in haystack or "first_responder" in haystack:
         return True
-    if any(field in record for field in KEYBOARD_FIELDS):
+    if has_keyboard_state_field:
         return True
-    return any("first_responder" in key for key in record)
+    return has_first_responder_field
 
 
 def compact_record(record: dict[str, Any]) -> dict[str, Any]:
@@ -204,12 +208,56 @@ def summarize(records: list[dict[str, Any]], max_events: int) -> dict[str, Any]:
     }
 
 
+def session_id(record: dict[str, Any]) -> str:
+    value = record.get("automation_session_id")
+    return value if isinstance(value, str) else ""
+
+
+def latest_session_id(records: list[dict[str, Any]]) -> str:
+    latest_id = ""
+    latest_timestamp = ""
+    for record in records:
+        current_id = session_id(record)
+        if not current_id:
+            continue
+        timestamp = text_value(record, "timestamp")
+        if not latest_id or timestamp >= latest_timestamp:
+            latest_id = current_id
+            latest_timestamp = timestamp
+    return latest_id
+
+
+def session_counts(records: list[dict[str, Any]]) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for record in records:
+        current_id = session_id(record)
+        if not current_id:
+            continue
+        counts[current_id] = counts.get(current_id, 0) + 1
+    return counts
+
+
+def record_sort_key(record: dict[str, Any]) -> tuple[str, str, int]:
+    line_number = record.get("_line_number")
+    return (
+        text_value(record, "timestamp"),
+        text_value(record, "_source_path"),
+        line_number if isinstance(line_number, int) else 0,
+    )
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--latest", required=True, help="Automation latest.jsonl path")
     parser.add_argument("--input", help="Optional automation input.jsonl path")
     parser.add_argument("--output", help="Optional JSON output path")
     parser.add_argument("--max-events", type=int, default=80, help="Maximum compact events to keep")
+    parser.add_argument("--session-id", help="Only summarize records from this automation_session_id")
+    parser.add_argument(
+        "--latest-session",
+        action="store_true",
+        help="Only summarize the newest automation_session_id present in the logs",
+    )
     return parser.parse_args()
 
 
@@ -219,7 +267,20 @@ def main() -> int:
     if args.input:
         paths.append(Path(args.input))
     records = [record for path in paths for record in load_jsonl(path)]
+    records.sort(key=record_sort_key)
+    all_session_counts = session_counts(records)
+    selected_session_id = args.session_id or ""
+    if args.latest_session:
+        if selected_session_id:
+            raise SystemExit("--session-id and --latest-session are mutually exclusive")
+        selected_session_id = latest_session_id(records)
+    if selected_session_id:
+        records = [record for record in records if session_id(record) == selected_session_id]
     payload = summarize(records, max(0, args.max_events))
+    payload["session_filter"] = "latest" if args.latest_session else ("explicit" if args.session_id else "none")
+    payload["selected_session_id"] = selected_session_id
+    payload["session_count"] = len(all_session_counts)
+    payload["selected_session_record_count"] = len(records) if selected_session_id else None
     serialized = json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True)
     if args.output:
         Path(args.output).write_text(serialized + "\n", encoding="utf-8")

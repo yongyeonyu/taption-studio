@@ -62,6 +62,17 @@ def numeric_float(record, name) -> float | None:
     return None
 
 
+def waveform_partial_record_applies_render(record: dict[str, Any]) -> bool:
+    if field(record, "event") != "waveform_partial_loaded":
+        return False
+    if field(record, "render_applied") is False:
+        return False
+    if field(record, "render_applied") is True:
+        return True
+    cache_level_count = numeric_float(record, "cache_level_count")
+    return cache_level_count is not None and cache_level_count > 0
+
+
 def first_assertion(assertions: list[dict], name: str) -> dict | None:
     return next((record for record in assertions if field(record, "assertion") == name), None)
 
@@ -232,11 +243,18 @@ def main() -> int:
         record for _, record in records
         if field(record, "event") == "waveform_partial_loaded"
     ]
+    waveform_visible_partial_loaded_records = [
+        record for record in waveform_partial_loaded_records
+        if waveform_partial_record_applies_render(record)
+    ]
     waveform_loaded_records = [
         record for _, record in records
         if field(record, "event") == "waveform_loaded"
         and field(record, "status") in ("ok", "empty")
     ]
+    waveform_visible_or_final_loaded_records = (
+        waveform_visible_partial_loaded_records + waveform_loaded_records
+    )
     waveform_speech_region_load_started_records = [
         record for _, record in records
         if field(record, "event") == "waveform_speech_region_load_started"
@@ -260,7 +278,7 @@ def main() -> int:
         bool(waveform_auto_start_records)
         and bool(waveform_speech_region_load_started_records)
         and bool(waveform_load_started_records)
-        and bool(waveform_partial_loaded_records or waveform_loaded_records)
+        and bool(waveform_visible_or_final_loaded_records)
     )
     media_open_waveform_vad_auto_start_passed = (
         media_open_waveform_event_proof_passed
@@ -1027,8 +1045,8 @@ def main() -> int:
                 failures.append("missing_waveform_speech_region_load_started")
             if not waveform_load_started_records:
                 failures.append("missing_waveform_load_started")
-            if not waveform_partial_loaded_records and not waveform_loaded_records:
-                failures.append("missing_waveform_partial_or_final_loaded")
+            if not waveform_visible_or_final_loaded_records:
+                failures.append("missing_waveform_visible_or_final_loaded")
             if not media_open_waveform_vad_assertions:
                 failures.append("missing_assertion_media_open_waveform_vad_auto_start")
             else:
@@ -1108,6 +1126,7 @@ def main() -> int:
         "waveform_speech_region_load_started_count": len(waveform_speech_region_load_started_records),
         "waveform_load_started_count": len(waveform_load_started_records),
         "waveform_partial_loaded_count": len(waveform_partial_loaded_records),
+        "waveform_visible_partial_loaded_count": len(waveform_visible_partial_loaded_records),
         "waveform_loaded_count": len(waveform_loaded_records),
         "media_open_waveform_vad_auto_start_assertion_count": len(media_open_waveform_vad_assertions),
         "media_open_waveform_vad_auto_start_assertion_passed": media_open_waveform_vad_assertion_passed,

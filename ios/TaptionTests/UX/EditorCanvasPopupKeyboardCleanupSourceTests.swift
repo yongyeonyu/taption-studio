@@ -62,9 +62,63 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
         let source = try sourceFile("Taption/UI/Release/EditorCanvasView+Popups.swift")
 
         #expect(source.contains("func prepareNonTextPopupPresentation(_ popupName: String)"))
-        #expect(source.contains("releaseTransientEditingStateForNormalTimelineNavigationIfNeeded("))
+        #expect(source.contains("releaseStaleTextEditingStateForNonTextInteractionIfNeeded("))
         #expect(source.contains(#"reason: "non_text_popup_presentation:\(popupName)""#))
         #expect(source.contains(#"source: "popup""#))
+    }
+
+    @Test func staleEditingCleanupNormalizesEditingModeOnlyWithoutActiveTextInput() throws {
+        let source = try sourceFile("Taption/UI/Release/NormalMode/EditorCanvasView+NormalTimelineNavigation.swift")
+        let body = try sourceSlice(
+            source,
+            from: "func releaseStaleTextEditingStateForNonTextInteractionIfNeeded",
+            to: "func togglePlaybackFromNormalTimeline"
+        )
+
+        #expect(body.contains("guard !hasActiveTextEditingRegistrationForKeyboardPreservation else"))
+        #expect(source.contains("textInputNavigationController.isBoundaryDragKeyboardPreservationActive"))
+        #expect(body.contains("textInputNavigationController.releaseTransientStateForNormalTimelineNavigation("))
+        #expect(body.contains("cancelDeferredSubtitleEditTextFocus()"))
+        #expect(body.contains("subtitleEditTextFocusTargetID = nil"))
+        #expect(body.contains("editorMode = .normal(selectedID: previousSelectedID)"))
+        #expect(body.contains(#"action: "stale_text_editing_state_reset""#))
+        #expect(body.contains(#""cleared_subtitle_edit_focus_target": .bool(true)"#))
+    }
+
+    @Test func playbackStopAndFinishedScrubsReleaseStaleEditingBeforeFocusReacquisition() throws {
+        let keyboardSource = try sourceFile("Taption/UI/Release/EditorCanvasView+Keyboard.swift")
+        let navigationSource = try sourceFile("Taption/UI/Release/NormalMode/EditorCanvasView+NormalTimelineNavigation.swift")
+        let playbackBody = try sourceSlice(
+            keyboardSource,
+            from: "func handlePlaybackStateChangedForTimelineTextFocus",
+            to: "func activeTextEditingTransferTargetID"
+        )
+        let globalScrubBody = try sourceSlice(
+            navigationSource,
+            from: "self.suppressTimelineInlineTextFocusDuringUserNavigation = false",
+            to: "func scrubTrackpadPlayheadTimelineNavigation"
+        )
+        let trackpadScrubBody = try sourceSlice(
+            navigationSource,
+            from: "func scrubTrackpadPlayheadTimelineNavigation",
+            to: "private func logTimelineVisibleFollowSample"
+        )
+
+        try expect(
+            "releaseStaleTextEditingStateForNonTextInteractionIfNeeded(",
+            before: "prepareFastNavigationFocusAcquisition",
+            in: playbackBody
+        )
+        try expect(
+            "releaseStaleTextEditingStateForNonTextInteractionIfNeeded(",
+            before: #"self.synchronizeTimelineEditingTargetAfterPlayheadScrub(source: "global_canvas")"#,
+            in: globalScrubBody
+        )
+        try expect(
+            "releaseStaleTextEditingStateForNonTextInteractionIfNeeded(",
+            before: #"self.synchronizeTimelineEditingTargetAfterPlayheadScrub(source: "timeline_trackpad")"#,
+            in: trackpadScrubBody
+        )
     }
 
     @Test func explicitTimelineTextEditingClearsNavigationFocusSuppressionAfterPreparationAndSelection() throws {

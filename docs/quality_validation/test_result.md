@@ -181,11 +181,45 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
   - Latest hardening tightens that policy to max `8` partial publishes, minimum
     `2.0s` interval, and minimum `12%` progress delta; final `waveform_loaded`
     still publishes the full waveform/cache.
+  - Latest UI-cache hardening keeps partial waveform progress as progress-only
+    evidence: `WaveformAsyncLoader` progress notifications no longer build or
+    post low-resolution caches, and `ContentViewModel` logs at most `4`
+    progress samples per request with `render_applied=false`. The visible
+    `waveformPeaks` / `waveformCache` are replaced only by final
+    `waveform_loaded`, so incomplete zero-filled partial buffers no longer draw
+    as the full waveform.
+  - Analyzer hardening now treats `render_applied=false` partial rows as
+    progress-only evidence, not visible waveform proof. `waveform_first_visible`
+    and media-open waveform gates require a rendered partial or final
+    `waveform_loaded` record.
+  - Fresh device-inside log collection:
+    `ios/Reports/Automation/20260706-064655-waveform-current-device-log-latest.jsonl`
+    confirmed the affected long-project sessions were build `113` with partial
+    counts `159`, `207`, and worst-case `1787` before final load. Current build
+    `114` logs in the same artifact only covered short/no-audio fixtures, so
+    this proof is root-cause log evidence plus source/test/build proof, not a
+    fresh long-project build `114` visual proof.
   - Focused tests passed:
     `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/AudioWaveformExtractorTests -quiet`.
   - Focused loader/view-model tests passed:
-    `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/WaveformAsyncLoaderTests -only-testing:TaptionTests/ContentViewModelTests/waveformProgressNotificationShowsPartialCacheWhileStillLoading -quiet`.
+    `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/ContentViewModelTests/waveformProgressNotificationRecordsPartialWithoutReplacingVisibleCache -only-testing:TaptionTests/ContentViewModelTests/waveformProgressApplicationCapsNoisyPartialUpdates -only-testing:TaptionTests/AudioWaveformExtractorTests/testWaveformProgressPublishPolicyCapsDenseLongRunningSnapshots -only-testing:TaptionTests/AudioWaveformExtractorTests/testWaveformProgressPublishPolicyLeavesNearCompleteSnapshotForFinalLoadedResult -only-testing:TaptionTests/WaveformAsyncLoaderTests/testDetachedLoaderBuildsCacheWithInjectedExtractor -quiet`.
+  - Current connected-iPad focused waveform runtime tests passed:
+    `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'id=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E' -parallel-testing-enabled NO -only-testing:TaptionTests/ContentViewModelTests/waveformProgressNotificationRecordsPartialWithoutReplacingVisibleCache -only-testing:TaptionTests/ContentViewModelTests/waveformProgressApplicationCapsNoisyPartialUpdates -only-testing:TaptionTests/ContentViewModelTests/waveformLoadingStateCommitsAsyncCacheWithoutBlockingEditor -only-testing:TaptionTests/AudioWaveformExtractorTests/testWaveformProgressPublishPolicyCapsDenseLongRunningSnapshots -only-testing:TaptionTests/AudioWaveformExtractorTests/testWaveformProgressPublishPolicyLeavesNearCompleteSnapshotForFinalLoadedResult -only-testing:TaptionTests/WaveformAsyncLoaderTests/testDetachedLoaderBuildsCacheWithInjectedExtractor -quiet`.
+  - Earlier simulator attempts for
+    `ContentViewModelTests/waveformLoadingStateCommitsAsyncCacheWithoutBlockingEditor`
+    failed before test-body execution because the Simulator rejected app launch
+    with `Busy ("Application failed preflight checks")`; the same lifecycle test
+    is now covered by the connected-iPad focused test command above.
+  - Source-level keyboard cleanup guard passed on a fresh simulator:
+    `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Pro 11-inch (M5)' -parallel-testing-enabled NO -only-testing:TaptionTests/EditorCanvasPopupKeyboardCleanupSourceTests -quiet`.
+    Earlier reruns on `iPad Air 11-inch (M4)` failed before test-body execution
+    with `Busy ("Application failed preflight checks")`, so that simulator
+    launch failure is not counted as product-code proof.
   - `git diff --check` passed.
+  - Focused script/analyzer tests passed:
+    `python3 -m unittest ios/Scripts/test_analyze_nle_perceived_delay.py ios/Scripts/test_analyze_beta_device_test.py ios/Scripts/test_extract_keyboard_focus_incident.py`.
+  - Shell syntax passed:
+    `bash -n ios/Scripts/run_stt_prewarm_touch_overlap_xcui_device_test.sh`.
   - Generic iOS build passed:
     `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`.
   - Connected iPad install/launch passed for

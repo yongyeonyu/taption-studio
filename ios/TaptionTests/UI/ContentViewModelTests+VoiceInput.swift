@@ -300,16 +300,15 @@ extension ContentViewModelTests {
         #expect(model.waveformSpeechRegionLoadState == .loading(requestID: requestID, progress: 0.45))
     }
 
-    @Test func waveformProgressNotificationShowsPartialCacheWhileStillLoading() async {
-        let model = ContentViewModel(previewMode: false)
+    @Test func waveformProgressNotificationRecordsPartialWithoutReplacingVisibleCache() async {
+        var progressLogs: [[String: AutomationLogValue]] = []
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            if event == "waveform_partial_loaded" {
+                progressLogs.append(fields)
+            }
+        })
         let requestID = UUID()
         let waveform = WaveformPeakResult(waveform: [0.0, 0.35, 0.7, 0.2], duration: 4)
-        let cache = WaveformLowResolutionCache.build(
-            peaks: waveform.waveform,
-            duration: waveform.duration,
-            fps: 30,
-            sourceID: "partial-waveform.mp4"
-        )
         model.waveformRequestID = requestID
         model.videoState = VideoPresentationState(
             currentTime: 0,
@@ -328,18 +327,53 @@ extension ContentViewModelTests {
             userInfo: [
                 WaveformAsyncLoadProgressNotification.requestIDKey: requestID,
                 WaveformAsyncLoadProgressNotification.waveformKey: waveform,
-                WaveformAsyncLoadProgressNotification.cacheKey: cache,
                 WaveformAsyncLoadProgressNotification.elapsedMillisecondsKey: 80
             ]
         )
 
         await waitForViewModelTasks {
-            !model.waveformCache.isEmpty
+            !progressLogs.isEmpty
         }
 
-        #expect(model.waveformPeaks == waveform.waveform)
-        #expect(model.waveformCache.isEmpty == false)
+        #expect(model.waveformPeaks.isEmpty)
+        #expect(model.waveformCache.isEmpty)
         #expect(model.waveformLoadState.isLoading)
+        #expect(progressLogs.first?["render_applied"] == .bool(false))
+        #expect(progressLogs.first?["cache_level_count"] == .int(0))
+    }
+
+    @Test func waveformProgressApplicationCapsNoisyPartialUpdates() async {
+        var progressLogCount = 0
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, _ in
+            if event == "waveform_partial_loaded" {
+                progressLogCount += 1
+            }
+        })
+        let requestID = UUID()
+        let waveform = WaveformPeakResult(waveform: Array(repeating: Float(0.4), count: 64), duration: 10)
+        model.waveformRequestID = requestID
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 10,
+            currentFrame: 0,
+            totalFrames: 300,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "noisy-progress.mp4"
+        )
+        model.waveformLoadState = .loading(requestID: requestID)
+
+        for index in 0..<20 {
+            model.applyWaveformLoadProgress(
+                requestID: requestID,
+                waveform: waveform,
+                elapsedMilliseconds: index * 2_000
+            )
+        }
+
+        #expect(progressLogCount == WaveformProgressApplicationState.maximumProgressLogCount)
+        #expect(model.waveformPeaks.isEmpty)
+        #expect(model.waveformCache.isEmpty)
     }
 
     @Test func waveformSpeechRegionDisplayProgressTicksAndCompletesVisibly() async {

@@ -3,6 +3,38 @@ import Combine
 import AVFoundation
 import Photos
 
+struct WaveformProgressApplicationState: Equatable {
+    static let maximumProgressLogCount = 4
+    static let minimumElapsedDeltaMilliseconds = 2_000
+
+    private(set) var requestID: UUID?
+    private(set) var loggedProgressCount = 0
+    private(set) var lastLoggedElapsedMilliseconds = -2_000
+
+    mutating func reset(for requestID: UUID? = nil) {
+        self.requestID = requestID
+        loggedProgressCount = 0
+        lastLoggedElapsedMilliseconds = -Self.minimumElapsedDeltaMilliseconds
+    }
+
+    mutating func shouldRecordProgress(requestID incomingRequestID: UUID, elapsedMilliseconds: Int) -> Bool {
+        if requestID != incomingRequestID {
+            reset(for: incomingRequestID)
+        }
+        guard loggedProgressCount < Self.maximumProgressLogCount else {
+            return false
+        }
+        let elapsed = max(0, elapsedMilliseconds)
+        guard loggedProgressCount == 0 ||
+                elapsed - lastLoggedElapsedMilliseconds >= Self.minimumElapsedDeltaMilliseconds else {
+            return false
+        }
+        loggedProgressCount += 1
+        lastLoggedElapsedMilliseconds = elapsed
+        return true
+    }
+}
+
 // MARK: - Extension
 extension ContentViewModel {
         func reloadWaveformSpeechRegionsForCurrentMedia() {
@@ -142,6 +174,7 @@ extension ContentViewModel {
                 return
             }
             waveformLoadTask = nil
+            waveformProgressApplicationState.reset(for: result.requestID)
             if result.isCancelled {
                 waveformLoadState = .cancelled(requestID: result.requestID)
                 logAutomation(
@@ -199,31 +232,31 @@ extension ContentViewModel {
         func applyWaveformLoadProgress(
             requestID: UUID,
             waveform: WaveformPeakResult,
-            cache: WaveformLowResolutionCache,
             elapsedMilliseconds: Int
         ) {
             guard waveformRequestID == requestID,
                   waveformLoadState.isLoading,
-                  !cache.isEmpty else {
+                  !waveform.waveform.isEmpty,
+                  waveformProgressApplicationState.shouldRecordProgress(
+                    requestID: requestID,
+                    elapsedMilliseconds: elapsedMilliseconds
+                  ) else {
                 return
             }
-            waveformPeaks = waveform.waveform
-            waveformCache = cache.updatingDescriptor(
-                duration: videoState.durationFrameTime > 0 ? videoState.durationFrameTime : cache.descriptor.duration,
-                fps: videoState.fps,
-                sourceID: cache.descriptor.sourceID
-            )
-            let sourceID = waveformCache.descriptor.sourceID
+            let duration = videoState.durationFrameTime > 0
+                ? videoState.durationFrameTime
+                : waveform.duration
             logAutomation(
                 "waveform_partial_loaded",
                 fields: [
-                    "filename": .string(sourceID),
-                    "source": .string(sourceID),
-                    "peak_count": .int(waveformPeaks.count),
-                    "cache_level_count": .int(waveformCache.levels.count),
-                    "duration": .double(waveformCache.descriptor.duration),
+                    "filename": .string(videoState.sourceName),
+                    "source": .string(videoState.sourceName),
+                    "peak_count": .int(waveform.waveform.count),
+                    "cache_level_count": .int(0),
+                    "duration": .double(duration),
                     "elapsed_ms": .int(max(0, elapsedMilliseconds)),
                     "state": .string(waveformLoadState.accessibilityValue),
+                    "render_applied": .bool(false),
                     "status": .string("partial")
                 ]
             )
@@ -426,6 +459,7 @@ extension ContentViewModel {
             waveformLoadTask = nil
             waveformSpeechRegionCombinedLoadTask?.cancel()
             waveformSpeechRegionCombinedLoadTask = nil
+            waveformProgressApplicationState.reset()
             waveformSpeechRegionSession.cancel(resetRequestID: resetState)
             resetWaveformSpeechRegionDisplayProgress()
             if resetState {
@@ -438,6 +472,7 @@ extension ContentViewModel {
             cancelWaveformLoad(resetState: false)
             let requestID = UUID()
             waveformRequestID = requestID
+            waveformProgressApplicationState.reset(for: requestID)
             waveformPeaks = []
             waveformCache = .empty
             waveformLoadState = .loading(requestID: requestID)
@@ -462,6 +497,7 @@ extension ContentViewModel {
 
             let waveformRequestID = UUID()
             self.waveformRequestID = waveformRequestID
+            waveformProgressApplicationState.reset(for: waveformRequestID)
             let speechRegionRequestID: UUID? = nil
 
             waveformPeaks = []
@@ -602,6 +638,7 @@ extension ContentViewModel {
             cancelWaveformLoad(resetState: false)
             let waveformRequestID = UUID()
             self.waveformRequestID = waveformRequestID
+            waveformProgressApplicationState.reset(for: waveformRequestID)
             waveformPeaks = []
             waveformCache = .empty
             waveformLoadState = .loading(requestID: waveformRequestID)

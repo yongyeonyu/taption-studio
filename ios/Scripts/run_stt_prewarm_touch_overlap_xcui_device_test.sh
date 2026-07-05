@@ -6,7 +6,7 @@ PROJECT_PATH="$ROOT_DIR/taption.xcodeproj"
 SCHEME="${SCHEME:-Taption}"
 CONFIGURATION="${CONFIGURATION:-Debug}"
 BUNDLE_ID="${BUNDLE_ID:-com.taption.app}"
-MEDIA_PATH="${MEDIA_PATH:-/tmp/taption-heydealer-first180s.mp4}"
+MEDIA_PATH="${MEDIA_PATH:-}"
 MEDIA_FILENAME="${MEDIA_FILENAME:-taption-heydealer-first180s.mp4}"
 SUBTITLE_PATH="${SUBTITLE_PATH:-}"
 SUBTITLE_FILENAME="${SUBTITLE_FILENAME:-${MEDIA_FILENAME%.*}.srt}"
@@ -44,6 +44,47 @@ ANALYZE_STT_TOUCH_OVERLAP="${ANALYZE_STT_TOUCH_OVERLAP:-1}"
 REQUIRE_HOST_AUTOMATION_MODE_ENABLED="${REQUIRE_HOST_AUTOMATION_MODE_ENABLED:-1}"
 TEST_FILTER="${TEST_FILTER:-TaptionUITests/TaptionUITests/testPhysicalDeviceSTTInstalledSmallPrewarmOverlapsRealTrackpadDrag}"
 
+default_fixture_dirs=(
+  "$ROOT_DIR/Reports/BetaDeviceTest/c131-selected-publish-deferral-nle-20260702T002211Z-nle_playback_snap_on/device-test-output"
+  "$ROOT_DIR/Reports/BetaDeviceTest/20260705T104255Z-keyboard-stuck-postpatch/device-test-output"
+  "/tmp"
+)
+
+resolve_default_fixture_pair() {
+  local dir media subtitle
+  for dir in "${default_fixture_dirs[@]}"; do
+    media="$dir/taption-heydealer-first180s.mp4"
+    subtitle="$dir/taption-heydealer-first180s.srt"
+    if [[ -f "$media" && -f "$subtitle" ]]; then
+      printf '%s\n%s\n' "$media" "$subtitle"
+      return 0
+    fi
+  done
+  return 1
+}
+
+if [[ -z "$MEDIA_PATH" && -z "$SUBTITLE_PATH" ]]; then
+  mapfile -t default_fixture_pair < <(resolve_default_fixture_pair || true)
+  if [[ "${#default_fixture_pair[@]}" -eq 2 ]]; then
+    MEDIA_PATH="${default_fixture_pair[0]}"
+    SUBTITLE_PATH="${default_fixture_pair[1]}"
+  fi
+elif [[ -n "$MEDIA_PATH" && -z "$SUBTITLE_PATH" ]]; then
+  media_dir="$(dirname "$MEDIA_PATH")"
+  media_base="$(basename "$MEDIA_PATH")"
+  same_dir_subtitle="$media_dir/${media_base%.*}.srt"
+  if [[ -f "$same_dir_subtitle" ]]; then
+    SUBTITLE_PATH="$same_dir_subtitle"
+  fi
+elif [[ -z "$MEDIA_PATH" && -n "$SUBTITLE_PATH" ]]; then
+  subtitle_dir="$(dirname "$SUBTITLE_PATH")"
+  subtitle_base="$(basename "$SUBTITLE_PATH")"
+  same_dir_media="$subtitle_dir/${subtitle_base%.*}.mp4"
+  if [[ -f "$same_dir_media" ]]; then
+    MEDIA_PATH="$same_dir_media"
+  fi
+fi
+
 mkdir -p "$REPORT_DIR"
 
 # shellcheck disable=SC1091
@@ -57,7 +98,7 @@ if [[ -z "${DEVICE_ID:-}" ]]; then
 fi
 
 if [[ ! -f "$MEDIA_PATH" ]]; then
-  echo "MEDIA_PATH does not exist: $MEDIA_PATH" >&2
+  echo "MEDIA_PATH does not exist: ${MEDIA_PATH:-<unset>}" >&2
   exit 2
 fi
 

@@ -468,6 +468,7 @@ final class ContentViewModel: ObservableObject {
     var waveformLoadTask: Task<WaveformAsyncLoadResult, Never>?
     var waveformSpeechRegionCombinedLoadTask: Task<WaveformSpeechRegionCombinedLoadResult, Never>?
     var deferredWaveformStartTask: Task<Void, Never>?
+    var waveformProgressApplicationState = WaveformProgressApplicationState()
     var waveformSpeechRegionSession = WaveformSpeechRegionLoadSession()
     var waveformSpeechRegionDisplayProgressTask: Task<Void, Never>?
     var voiceScriptRecordingExportTask: Task<Void, Never>?
@@ -801,7 +802,6 @@ final class ContentViewModel: ObservableObject {
             guard let userInfo = notification.userInfo,
                   let requestID = userInfo[WaveformAsyncLoadProgressNotification.requestIDKey] as? UUID,
                   let waveform = userInfo[WaveformAsyncLoadProgressNotification.waveformKey] as? WaveformPeakResult,
-                  let cache = userInfo[WaveformAsyncLoadProgressNotification.cacheKey] as? WaveformLowResolutionCache,
                   let elapsedMilliseconds = userInfo[
                     WaveformAsyncLoadProgressNotification.elapsedMillisecondsKey
                   ] as? Int else { return }
@@ -809,7 +809,6 @@ final class ContentViewModel: ObservableObject {
                 self.applyWaveformLoadProgress(
                     requestID: requestID,
                     waveform: waveform,
-                    cache: cache,
                     elapsedMilliseconds: elapsedMilliseconds
                 )
             }

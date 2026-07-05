@@ -519,7 +519,7 @@ extension EditorCanvasView {
     }
 
     func prepareNonTextPopupPresentation(_ popupName: String) {
-        releaseTransientEditingStateForNormalTimelineNavigationIfNeeded(
+        releaseStaleTextEditingStateForNonTextInteractionIfNeeded(
             reason: "non_text_popup_presentation:\(popupName)",
             source: "popup"
         )

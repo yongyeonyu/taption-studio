@@ -1,6 +1,14 @@
 import SwiftUI
 
 extension EditorCanvasView {
+    private var hasActiveTextEditingRegistrationForKeyboardPreservation: Bool {
+        isSubtitleEditorTextFocused
+            || isTimelineSubtitleTextFocused
+            || textInputNavigationController.hasAnyActiveTextInputRegistration
+            || textInputNavigationController.hasFocusedTextInputRegistration
+            || textInputNavigationController.isBoundaryDragKeyboardPreservationActive
+    }
+
     func releaseTransientEditingStateForNormalTimelineNavigationIfNeeded(
         reason: String,
         source: String
@@ -21,6 +29,7 @@ extension EditorCanvasView {
             return
         }
         cancelDeferredSubtitleEditTextFocus()
+        subtitleEditTextFocusTargetID = nil
         suppressTimelineInlineTextFocusDuringUserNavigation = false
         keyboardHideBeganWithActiveTextInput = false
         keyboardWasVisibleDuringTextEditingSession = false
@@ -31,10 +40,58 @@ extension EditorCanvasView {
             fields: [
                 "reason": .string(reason),
                 "released_controller_state": .bool(releasedControllerState),
-                "had_suppressed_inline_focus": .bool(hadSuppressedInlineFocus)
+                "had_suppressed_inline_focus": .bool(hadSuppressedInlineFocus),
+                "cleared_subtitle_edit_focus_target": .bool(true)
             ],
             flush: true
         )
+    }
+
+    @discardableResult
+    func releaseStaleTextEditingStateForNonTextInteractionIfNeeded(
+        reason: String,
+        source: String
+    ) -> Bool {
+        guard editorMode.isEditing else {
+            releaseTransientEditingStateForNormalTimelineNavigationIfNeeded(
+                reason: reason,
+                source: source
+            )
+            return false
+        }
+        guard !hasActiveTextEditingRegistrationForKeyboardPreservation else {
+            return false
+        }
+
+        let previousMode = editorMode
+        let previousSelectedID = editorMode.selectedSubtitleID ?? selectedSubtitleID
+        let hadSuppressedInlineFocus = suppressTimelineInlineTextFocusDuringUserNavigation
+        let releasedControllerState =
+            textInputNavigationController.releaseTransientStateForNormalTimelineNavigation(
+                reason: reason
+            )
+        cancelDeferredSubtitleEditTextFocus()
+        subtitleEditTextFocusTargetID = nil
+        suppressTimelineInlineTextFocusDuringUserNavigation = false
+        keyboardHideBeganWithActiveTextInput = false
+        keyboardWasVisibleDuringTextEditingSession = false
+        editorMode = .normal(selectedID: previousSelectedID)
+        logEditorInteractionTrace(
+            action: "stale_text_editing_state_reset",
+            phase: "released",
+            source: source,
+            fields: [
+                "reason": .string(reason),
+                "released_controller_state": .bool(releasedControllerState),
+                "had_suppressed_inline_focus": .bool(hadSuppressedInlineFocus),
+                "previous_surface": .string(previousMode.activeEditingSession.map { "\($0.surface)" } ?? "normal"),
+                "previous_focus_state": .string(previousMode.activeEditingSession.map { "\($0.focusState)" } ?? ""),
+                "previous_selected_subtitle_id": .string(previousSelectedID?.uuidString ?? ""),
+                "cleared_subtitle_edit_focus_target": .bool(true)
+            ],
+            flush: true
+        )
+        return true
     }
 
     func togglePlaybackFromNormalTimeline(source: String = "timeline") {
@@ -115,6 +172,12 @@ extension EditorCanvasView {
             suppressTextEditingTransferForTimelineNavigationUntil = 0
             DispatchQueue.main.async {
                 self.suppressTimelineInlineTextFocusDuringUserNavigation = false
+                guard !self.releaseStaleTextEditingStateForNonTextInteractionIfNeeded(
+                    reason: "global_canvas_scrub_finished",
+                    source: "global_canvas"
+                ) else {
+                    return
+                }
                 self.synchronizeTimelineEditingTargetAfterPlayheadScrub(source: "global_canvas")
             }
         }
@@ -168,6 +231,12 @@ extension EditorCanvasView {
             suppressTextEditingTransferForTimelineNavigationUntil = 0
             DispatchQueue.main.async {
                 self.suppressTimelineInlineTextFocusDuringUserNavigation = false
+                guard !self.releaseStaleTextEditingStateForNonTextInteractionIfNeeded(
+                    reason: "trackpad_playhead_scrub_finished",
+                    source: "timeline_trackpad"
+                ) else {
+                    return
+                }
                 self.synchronizeTimelineEditingTargetAfterPlayheadScrub(source: "timeline_trackpad")
             }
         }

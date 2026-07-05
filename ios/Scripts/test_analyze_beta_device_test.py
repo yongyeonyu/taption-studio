@@ -318,7 +318,51 @@ class AnalyzeBetaDeviceTestTests(unittest.TestCase):
         self.assertEqual(payload["waveform_speech_region_load_started_count"], 1)
         self.assertEqual(payload["waveform_load_started_count"], 1)
         self.assertEqual(payload["waveform_partial_loaded_count"], 1)
+        self.assertEqual(payload["waveform_visible_partial_loaded_count"], 1)
         self.assertTrue(payload["media_open_waveform_vad_auto_start_required"])
+
+    def test_media_open_waveform_vad_auto_start_rejects_progress_only_partial(self) -> None:
+        result = self.run_analyzer([
+            {
+                "event": "waveform_speech_region_auto_start_requested",
+                "speech_region_request_id": "speech-region-request",
+                "status": "starting_on_media_open",
+                "waveform_request_id": "waveform-request",
+            },
+            {
+                "async": True,
+                "event": "waveform_speech_region_load_started",
+                "filename": "clip.mp4",
+                "status": "loading",
+            },
+            {
+                "async": True,
+                "event": "waveform_load_started",
+                "filename": "clip.mp4",
+                "status": "loading",
+            },
+            {
+                "cache_level_count": 0,
+                "duration": 12.0,
+                "elapsed_ms": 90,
+                "event": "waveform_partial_loaded",
+                "peak_count": 96,
+                "render_applied": False,
+                "status": "partial",
+            },
+            {
+                "event": "beta_device_test_completed",
+                "status": "ok",
+            },
+        ],
+            "--require-media-open-waveform-vad-auto-start",
+        )
+
+        self.assertEqual(result.returncode, 1)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["waveform_partial_loaded_count"], 1)
+        self.assertEqual(payload["waveform_visible_partial_loaded_count"], 0)
+        self.assertIn("missing_waveform_visible_or_final_loaded", payload["failures"])
 
     def test_media_open_waveform_vad_auto_start_accepts_state_assertion(self) -> None:
         result = self.run_analyzer([

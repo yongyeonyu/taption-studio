@@ -371,6 +371,12 @@ extension EditorCanvasView {
         guard !playing else { return }
         let hadSuppressedInlineFocus = suppressTimelineInlineTextFocusDuringUserNavigation
         suppressTimelineInlineTextFocusDuringUserNavigation = false
+        guard !releaseStaleTextEditingStateForNonTextInteractionIfNeeded(
+            reason: "playback_stop",
+            source: "playback"
+        ) else {
+            return
+        }
         let stopTargetID = editableTimelineTextTargetID(selectedSubtitleID) ?? editingTimelineSubtitleID
         guard let targetID = stopTargetID,
               !textInputNavigationController.hasPendingExplicitKeyboardHide else {

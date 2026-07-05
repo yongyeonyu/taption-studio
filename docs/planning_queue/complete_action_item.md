@@ -48,6 +48,33 @@
   session `FE066B1A-E48A-4313-86B2-A44166BFC867` loaded
   `taption-heydealer-first180s.mp4` with `2` partial publishes and final
   `waveform_loaded` at `2639ms`.
+  This is fixture/source-test proof for the fix path, not fresh build `114`
+  long-project visual proof for `내 프로젝트 (9).mp4`.
+- 추가 완료: iPad 로그 재점검
+  `ios/Reports/Automation/20260706-064655-waveform-current-device-log-latest.jsonl`
+  confirmed the original long-project sessions were build `113` and emitted
+  `159`, `207`, and worst-case `1787` partial waveform updates before final
+  load. The UI contract is now hardened one layer above the extractor:
+  waveform progress notifications no longer build low-resolution caches, and
+  `ContentViewModel` records bounded partial progress without replacing
+  `waveformPeaks` / `waveformCache`. Visible waveform cache replacement is
+  reserved for final `waveform_loaded`, preventing an incomplete zero-filled
+  partial buffer from being rendered as the full waveform.
+  The NLE and beta-device analyzers now also fail closed: `render_applied=false`
+  progress-only partial rows no longer satisfy `waveform_first_visible` or
+  media-open waveform proof.
+  This remains build `113` root-cause log evidence plus source/test/build
+  hardening; fresh build `114` long-project visual proof for
+  `내 프로젝트 (9).mp4` has not been captured in this slice.
+- 추가 검증: focused waveform progress tests passed for
+  `waveformProgressNotificationRecordsPartialWithoutReplacingVisibleCache`,
+  `waveformProgressApplicationCapsNoisyPartialUpdates`,
+  `waveformLoadingStateCommitsAsyncCacheWithoutBlockingEditor`,
+  the existing waveform publish-policy tests, and
+  `WaveformAsyncLoaderTests/testDetachedLoaderBuildsCacheWithInjectedExtractor`;
+  the current focused runtime set also passed on connected iPad
+  `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`. `git diff --check` and generic iOS
+  build also passed.
 - 완료: multi-source NLE player rebuild scheduling은 현재 player/export runtime
   및 waveform cache key가 요청 signature와 이미 일치하면 AV composition/player
   rebuild를 건너뛰고, trackpad slice visual은 같은 offset/active 상태의 중복

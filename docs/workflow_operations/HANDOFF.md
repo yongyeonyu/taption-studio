@@ -59,7 +59,8 @@ evidence surfaces.
   `docs/validation_evidence/live_action_item_runbook_20260705.md` now account
   for all `10` live queue items, including
   `manual-vad-cut-boundary-detection-ruler-snap-and-stt-alignment`.
-- The latest waveform loading fix is source/test/build/iPad-log proved: prepatch
+- The latest waveform loading fix is source/test/build plus iPad-log root-cause
+  proved: prepatch
   device session `203F3CCA-99E2-4267-A039-A0CC5A5CC5AD` emitted
   `waveform_partial_loaded` `1787` times and final loaded at `394507ms`; the
   patched progress-publish policy reduced postpatch iPad fixture runs to `3-4`
@@ -75,6 +76,20 @@ evidence surfaces.
   completed `basic_features` with `failures=[]`; session
   `FE066B1A-E48A-4313-86B2-A44166BFC867` emitted `2` partial publishes and
   final `waveform_loaded` at `2639ms`.
+- Latest waveform UI-cache hardening: fresh device-inside logs at
+  `ios/Reports/Automation/20260706-064655-waveform-current-device-log-latest.jsonl`
+  re-confirmed build `113` long-project partial churn (`159`, `207`, and
+  `1787` partial updates). `WaveformAsyncLoader` progress notifications now
+  avoid partial low-resolution cache builds, and `ContentViewModel` records
+  bounded progress-only rows without replacing `waveformPeaks` / `waveformCache`;
+  final `waveform_loaded` remains the only visible cache replacement. The NLE
+  and beta-device analyzers now reject `render_applied=false` partial rows as
+  visible waveform proof, so future gates require a rendered partial or final
+  `waveform_loaded`. Focused waveform/analyzer tests, the current connected-iPad
+  focused waveform runtime set, `git diff --check`, and generic iOS build
+  passed.
+  This is source/test/build plus iPad-log root-cause proof; a fresh build `114`
+  long-project visual proof is still separate if needed.
 - Current `01.00.57 (114)` iPad proof after the post-C145 speed slices is
   `ios/Reports/BetaDeviceTest/c148-highzoom-renderclock-24hz-text-visible-20260705T211252Z/`.
   It passed strict NLE text-visible analysis with `failures=[]`, CPU p95

@@ -459,22 +459,13 @@ enum WaveformSpeechRegionCombinedAsyncLoader {
         startedAt: Date
     ) -> @Sendable (WaveformPeakResult) -> Void {
         { waveform in
-            let result = WaveformAsyncLoader.makeResult(
-                requestID: request.waveformRequestID,
-                sourceID: request.sourceID,
-                durationHint: request.durationHint,
-                fps: request.fps,
-                waveform: waveform,
-                elapsedMilliseconds: elapsedMilliseconds(since: startedAt)
-            )
             NotificationCenter.default.post(
                 name: WaveformAsyncLoadProgressNotification.name,
                 object: nil,
                 userInfo: [
                     WaveformAsyncLoadProgressNotification.requestIDKey: request.waveformRequestID,
-                    WaveformAsyncLoadProgressNotification.waveformKey: result.waveform,
-                    WaveformAsyncLoadProgressNotification.cacheKey: result.cache,
-                    WaveformAsyncLoadProgressNotification.elapsedMillisecondsKey: result.elapsedMilliseconds
+                    WaveformAsyncLoadProgressNotification.waveformKey: waveform,
+                    WaveformAsyncLoadProgressNotification.elapsedMillisecondsKey: elapsedMilliseconds(since: startedAt)
                 ]
             )
         }
@@ -709,22 +700,13 @@ enum WaveformAsyncLoader {
         startedAt: Date
     ) -> @Sendable (WaveformPeakResult) -> Void {
         { waveform in
-            let result = makeResult(
-                requestID: requestID,
-                sourceID: sourceID,
-                durationHint: durationHint,
-                fps: fps,
-                waveform: waveform,
-                elapsedMilliseconds: elapsedMilliseconds(since: startedAt)
-            )
             NotificationCenter.default.post(
                 name: WaveformAsyncLoadProgressNotification.name,
                 object: nil,
                 userInfo: [
                     WaveformAsyncLoadProgressNotification.requestIDKey: requestID,
-                    WaveformAsyncLoadProgressNotification.waveformKey: result.waveform,
-                    WaveformAsyncLoadProgressNotification.cacheKey: result.cache,
-                    WaveformAsyncLoadProgressNotification.elapsedMillisecondsKey: result.elapsedMilliseconds
+                    WaveformAsyncLoadProgressNotification.waveformKey: waveform,
+                    WaveformAsyncLoadProgressNotification.elapsedMillisecondsKey: elapsedMilliseconds(since: startedAt)
                 ]
             )
         }

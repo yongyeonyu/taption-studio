@@ -317,6 +317,29 @@ def numeric_float(record: dict[str, Any], field_name: str) -> float | None:
     return None
 
 
+def waveform_visible_record(record: dict[str, Any]) -> bool:
+    event = record.get("event")
+    if event == "waveform_loaded" and record.get("status") in ("ok", "empty", None):
+        return True
+    if event != "waveform_partial_loaded":
+        return False
+    if record.get("render_applied") is False:
+        return False
+    if record.get("render_applied") is True:
+        return True
+    cache_level_count = numeric_float(record, "cache_level_count")
+    return cache_level_count is not None and cache_level_count > 0
+
+
+def matching_records(
+    records: list[dict[str, Any]],
+    required: RequiredEvent,
+) -> list[dict[str, Any]]:
+    if required.alias == "waveform_first_visible":
+        return [record for record in records if waveform_visible_record(record)]
+    return [record for record in records if record.get("event") == required.event]
+
+
 def percentile(values: list[float], fraction: float) -> float | None:
     if not values:
         return None
@@ -335,9 +358,13 @@ def event_summary(
     records: list[dict[str, Any]],
     required: RequiredEvent,
 ) -> dict[str, Any]:
-    matches = [record for record in records if record.get("event") == required.event]
+    matches = matching_records(records, required)
     summary: dict[str, Any] = {
-        "event": required.event,
+        "event": (
+            "waveform_partial_loaded_or_loaded"
+            if required.alias == "waveform_first_visible"
+            else required.event
+        ),
         "count": len(matches),
     }
     if required.elapsed_field:
@@ -404,7 +431,7 @@ def analyze(
     summaries: dict[str, Any] = {}
     for alias in required_aliases:
         required = REQUIRED_EVENTS[alias]
-        matches = [record for record in records if record.get("event") == required.event]
+        matches = matching_records(records, required)
         summaries[alias] = event_summary(records, required)
         if not matches:
             failures.append(f"missing_required_event_{alias}")

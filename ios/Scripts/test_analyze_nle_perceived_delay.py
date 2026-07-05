@@ -75,6 +75,8 @@ class AnalyzeNLEPerceivedDelayTests(unittest.TestCase):
                     {
                         "event": "waveform_partial_loaded",
                         "status": "partial",
+                        "render_applied": True,
+                        "cache_level_count": 1,
                         "elapsed_ms": 40,
                     },
                     {
@@ -203,7 +205,8 @@ class AnalyzeNLEPerceivedDelayTests(unittest.TestCase):
         self.assertEqual(payload["failures"], [])
         self.assertEqual(payload["summaries"]["clip_focus"]["elapsed_max_ms"], 4)
         self.assertEqual(payload["summaries"]["composition_rebuild"]["elapsed_p95_ms"], 55)
-        self.assertEqual(payload["summaries"]["waveform_first_visible"]["elapsed_max_ms"], 40)
+        self.assertEqual(payload["summaries"]["waveform_first_visible"]["elapsed_min_ms"], 40)
+        self.assertEqual(payload["summaries"]["waveform_first_visible"]["elapsed_max_ms"], 140)
         self.assertEqual(payload["summaries"]["combined_waveform_vad_load"]["elapsed_max_ms"], 82)
         self.assertEqual(
             payload["summaries"]["combined_waveform_vad_load"]["numeric_fields"]["range_count"]["max"],
@@ -469,7 +472,7 @@ class AnalyzeNLEPerceivedDelayTests(unittest.TestCase):
             payload["failures"],
         )
 
-    def test_waveform_first_visible_threshold_uses_earliest_partial(self) -> None:
+    def test_waveform_first_visible_threshold_ignores_progress_only_partial(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             log = self.write_log(
@@ -479,12 +482,46 @@ class AnalyzeNLEPerceivedDelayTests(unittest.TestCase):
                     {
                         "event": "waveform_partial_loaded",
                         "status": "partial",
+                        "render_applied": False,
+                        "cache_level_count": 0,
                         "elapsed_ms": 42,
                     },
                     {
                         "event": "waveform_partial_loaded",
                         "status": "partial",
+                        "render_applied": True,
+                        "cache_level_count": 1,
                         "elapsed_ms": 2672,
+                    },
+                ],
+            )
+            result = self.run_analyzer(
+                log,
+                "--require-event",
+                "waveform_first_visible",
+                "--max-waveform-elapsed-ms",
+                "3000",
+            )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["failures"], [])
+        self.assertEqual(payload["summaries"]["waveform_first_visible"]["elapsed_min_ms"], 2672)
+        self.assertEqual(payload["summaries"]["waveform_first_visible"]["elapsed_max_ms"], 2672)
+
+    def test_waveform_first_visible_rejects_progress_only_partial(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            log = self.write_log(
+                root,
+                "latest.jsonl",
+                [
+                    {
+                        "event": "waveform_partial_loaded",
+                        "status": "partial",
+                        "render_applied": False,
+                        "cache_level_count": 0,
+                        "elapsed_ms": 42,
                     },
                 ],
             )
@@ -496,11 +533,10 @@ class AnalyzeNLEPerceivedDelayTests(unittest.TestCase):
                 "1500",
             )
 
-        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertEqual(result.returncode, 5)
         payload = json.loads(result.stdout)
-        self.assertEqual(payload["failures"], [])
-        self.assertEqual(payload["summaries"]["waveform_first_visible"]["elapsed_min_ms"], 42)
-        self.assertEqual(payload["summaries"]["waveform_first_visible"]["elapsed_max_ms"], 2672)
+        self.assertIn("missing_required_event_waveform_first_visible", payload["failures"])
+        self.assertEqual(payload["summaries"]["waveform_first_visible"]["count"], 0)
 
     def test_rejects_combined_waveform_vad_speech_elapsed_threshold(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
