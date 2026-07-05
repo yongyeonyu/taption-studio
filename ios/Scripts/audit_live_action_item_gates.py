@@ -118,6 +118,18 @@ def latest_two_finger_slice_replay_report_dir(repo_root: Path) -> Path | None:
     return analysis.parent if analysis is not None else None
 
 
+def latest_keyboard_focus_incident(repo_root: Path) -> Path | None:
+    reports_root = repo_root / "ios/Reports/Automation"
+    candidates = [
+        path for pattern in ("*keyboard-focus-incident.json", "*/*keyboard-focus-incident.json")
+        for path in reports_root.glob(pattern)
+        if path.is_file()
+    ]
+    if not candidates:
+        return None
+    return max(candidates, key=lambda path: path.stat().st_mtime)
+
+
 def latest_report_file(report_dir: Path | None, *patterns: str) -> Path | None:
     if report_dir is None:
         return None
@@ -692,7 +704,25 @@ def static_blocked_item(
     }
 
 
-def keyboard_spurious_popup_item() -> dict[str, Any]:
+def keyboard_focus_incident_facts(path: Path | None) -> dict[str, Any]:
+    payload = load_dict(path)
+    present = bool(path and path.is_file() and payload)
+    return {
+        "present": present,
+        "path": str(path) if path else "",
+        "stuck_candidate": payload.get("stuck_candidate") if present else None,
+        "record_count": payload.get("record_count") if present else None,
+        "keyboard_record_count": payload.get("keyboard_record_count") if present else None,
+        "keyboard_visible_record_count": payload.get("keyboard_visible_record_count") if present else None,
+        "keyboard_height_max": payload.get("keyboard_height_max") if present else None,
+        "keyboard_retention_active_record_count": payload.get("keyboard_retention_active_record_count") if present else None,
+        "keyboard_hide_prevented_count": payload.get("keyboard_hide_prevented_count") if present else None,
+        "text_focus_event_count": payload.get("text_focus_event_count") if present else None,
+        "final_keyboard_visible": payload.get("final_keyboard_visible") if present else None,
+    }
+
+
+def keyboard_spurious_popup_item(keyboard_incident: dict[str, Any]) -> dict[str, Any]:
     return static_blocked_item(
         "ipad-keyboard-spurious-popup-stuck-dismissal",
         blocked_reasons=[
@@ -707,6 +737,9 @@ def keyboard_spurious_popup_item() -> dict[str, Any]:
         proof_boundary=[
             "Focused keyboard cleanup tests and install proof do not replace the missing owner-session stuck-keyboard log.",
         ],
+        facts={
+            "latest_keyboard_focus_incident": keyboard_incident,
+        },
     )
 
 def manual_vad_item() -> dict[str, Any]:
@@ -1020,7 +1053,9 @@ def audit(args: argparse.Namespace) -> dict[str, Any]:
             slice_replay_analysis=slice_replay_analysis,
             comprehensive_touch_analysis=comprehensive_touch_analysis,
         ),
-        keyboard_spurious_popup_item(),
+        keyboard_spurious_popup_item(
+            keyboard_focus_incident_facts(latest_keyboard_focus_incident(repo_root))
+        ),
         manual_vad_item(),
         recognition_item(repo_root),
         app_store_item(repo_root),

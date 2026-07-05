@@ -1350,18 +1350,21 @@ extension ContentViewModel {
         let speechRegionStartedOrAvailable = Self.betaDeviceTestSpeechRegionStartedOrAvailable(
             waveformSpeechRegionLoadState
         )
+        let speechRegionIdleOnMediaOpen = !speechRegionStartedOrAvailable
+            && waveformSpeechRanges.isEmpty
         let passed = editorInterfaceSettings.waveformVADEnabled
             && waveformStartedOrAvailable
-            && speechRegionStartedOrAvailable
+            && speechRegionIdleOnMediaOpen
         return (
             passed,
             [
-                "proof_kind": .string("state_route_plus_media_open_schedule"),
+                "proof_kind": .string("state_route_plus_media_open_idle"),
                 "vad_enabled": .bool(editorInterfaceSettings.waveformVADEnabled),
                 "waveform_state": .string(waveformLoadState.accessibilityValue),
                 "speech_region_state": .string(waveformSpeechRegionLoadState.accessibilityValue),
                 "waveform_started_or_available": .bool(waveformStartedOrAvailable),
                 "speech_region_started_or_available": .bool(speechRegionStartedOrAvailable),
+                "speech_region_idle_on_media_open": .bool(speechRegionIdleOnMediaOpen),
                 "waveform_peak_count": .int(waveformPeaks.count),
                 "waveform_cache_level_count": .int(waveformCache.levels.count),
                 "speech_region_range_count": .int(waveformSpeechRanges.count)

@@ -188,6 +188,7 @@ OWNER_RULES = [
             "ios/Taption/UI/Release/TimelineSubtitleSegmentVisuals.swift",
             "ios/Taption/UI/Release/EditorCanvasView+TimelineContextFactory.swift",
             "ios/Taption/UI/Release/ContentViewModel.swift",
+            "ios/Taption/UI/Release/ContentViewModel+NLEMulticlip.swift",
             "ios/Taption/UI/Release/ContentViewModel+Playback.swift",
             "ios/Taption/UI/Release/ContentViewModel+PlaybackTimeline.swift",
             "ios/Taption/UI/Release/ContentViewModel+SubtitleDrag.swift",

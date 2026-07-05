@@ -68,7 +68,7 @@ TERMINATE_AFTER_TEST="${TERMINATE_AFTER_TEST:-1}"
 DEBUG_AV_ONLY_CPU_PROBE="${TAPTION_DEBUG_C100_AV_ONLY_CPU_PROBE:-0}"
 
 if [[ "$TEST_PLAN" == "basic_features" && -z "${BETA_ANALYZER_ARGS:-}" ]]; then
-  BETA_ANALYZER_ARGS="--require-media-open-waveform-vad-auto-start --require-close-indicator-red-dim-visual-contract"
+  BETA_ANALYZER_ARGS="--require-media-open-waveform-vad-idle --require-close-indicator-red-dim-visual-contract"
 fi
 if [[ "$TEST_PLAN" == "stt_installed_small_prewarm" && -z "${BETA_ANALYZER_ARGS:-}" ]]; then
   expected_model_id="${WHISPER_MODEL_ID:-small_multilingual}"
@@ -82,7 +82,7 @@ if [[ "$TEST_PLAN" == "stt_model_lifecycle_relaunch" && -z "${BETA_ANALYZER_ARGS
   BETA_ANALYZER_ARGS="--require-whisper-model-lifecycle-post-relaunch"
 fi
 if [[ "$REQUIRED_INTERFACE_ORIENTATION" == "portrait" && ( "$TEST_PLAN" == "basic_features" || "$TEST_PLAN" == "device_regression" ) ]]; then
-  BETA_ANALYZER_ARGS="${BETA_ANALYZER_ARGS:-} --require-portrait-loaded-video-snapshot --require-portrait-media-open-waveform-vad-auto-start"
+  BETA_ANALYZER_ARGS="${BETA_ANALYZER_ARGS:-} --require-portrait-loaded-video-snapshot --require-portrait-media-open-waveform-vad-idle"
 fi
 if [[ "$REQUIRED_INTERFACE_ORIENTATION" == "portrait" && "$TEST_PLAN" == "real_device_basic_validation" && -z "${BETA_ANALYZER_ARGS:-}" ]]; then
   BETA_ANALYZER_ARGS="--require-portrait-real-device-keyboard-flow --require-portrait-touch-target-overlap-proof"

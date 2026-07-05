@@ -346,6 +346,68 @@ class AnalyzeBetaDeviceTestTests(unittest.TestCase):
         self.assertEqual(payload["media_open_waveform_vad_auto_start_assertion_count"], 1)
         self.assertTrue(payload["media_open_waveform_vad_auto_start_assertion_passed"])
 
+    def test_media_open_waveform_vad_idle_accepts_state_assertion(self) -> None:
+        result = self.run_analyzer([
+            {
+                "assertion": "media_open_waveform_vad_idle",
+                "event": "beta_device_test_assertion",
+                "proof_kind": "state_route_plus_media_open_idle",
+                "speech_region_idle_on_media_open": True,
+                "speech_region_range_count": 0,
+                "speech_region_started_or_available": False,
+                "speech_region_state": "idle",
+                "status": "ok",
+                "vad_enabled": True,
+                "waveform_started_or_available": True,
+                "waveform_state": "loading",
+            },
+            {
+                "event": "beta_device_test_completed",
+                "status": "ok",
+            },
+        ],
+            "--require-media-open-waveform-vad-idle",
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["media_open_waveform_vad_idle_assertion_count"], 1)
+        self.assertTrue(payload["media_open_waveform_vad_idle_assertion_passed"])
+        self.assertTrue(payload["media_open_waveform_vad_idle_passed"])
+
+    def test_media_open_waveform_vad_idle_rejects_auto_start(self) -> None:
+        result = self.run_analyzer([
+            {
+                "event": "waveform_speech_region_auto_start_requested",
+                "speech_region_request_id": "speech-region-request",
+                "status": "starting_on_media_open",
+                "waveform_request_id": "waveform-request",
+            },
+            {
+                "async": True,
+                "event": "waveform_speech_region_load_started",
+                "filename": "clip.mp4",
+                "status": "loading",
+            },
+            {
+                "async": True,
+                "event": "waveform_load_started",
+                "filename": "clip.mp4",
+                "status": "loading",
+            },
+            {
+                "event": "beta_device_test_completed",
+                "status": "ok",
+            },
+        ],
+            "--require-media-open-waveform-vad-idle",
+        )
+
+        self.assertEqual(result.returncode, 1)
+        payload = json.loads(result.stdout)
+        self.assertIn("unexpected_waveform_speech_region_auto_start_requested", payload["failures"])
+        self.assertIn("unexpected_waveform_speech_region_load_started", payload["failures"])
+
     def test_portrait_media_open_waveform_vad_auto_start_requires_portrait_and_vad(self) -> None:
         result = self.run_analyzer([
             self.visual_snapshot_record(),
@@ -372,6 +434,35 @@ class AnalyzeBetaDeviceTestTests(unittest.TestCase):
         payload = json.loads(result.stdout)
         self.assertTrue(payload["portrait_media_open_waveform_vad_auto_start_required"])
         self.assertTrue(payload["portrait_media_open_waveform_vad_auto_start_passed"])
+
+    def test_portrait_media_open_waveform_vad_idle_requires_portrait_and_idle(self) -> None:
+        result = self.run_analyzer([
+            self.visual_snapshot_record(),
+            {
+                "assertion": "media_open_waveform_vad_idle",
+                "event": "beta_device_test_assertion",
+                "proof_kind": "state_route_plus_media_open_idle",
+                "speech_region_idle_on_media_open": True,
+                "speech_region_range_count": 0,
+                "speech_region_started_or_available": False,
+                "speech_region_state": "idle",
+                "status": "ok",
+                "vad_enabled": True,
+                "waveform_started_or_available": True,
+                "waveform_state": "loading",
+            },
+            {
+                "event": "beta_device_test_completed",
+                "status": "ok",
+            },
+        ],
+            "--require-portrait-media-open-waveform-vad-idle",
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertTrue(payload["portrait_media_open_waveform_vad_idle_required"])
+        self.assertTrue(payload["portrait_media_open_waveform_vad_idle_passed"])
 
     def test_portrait_media_open_waveform_vad_auto_start_rejects_landscape_snapshot(self) -> None:
         result = self.run_analyzer([

@@ -186,6 +186,8 @@ def main() -> int:
     parser.add_argument("--require-portrait-loaded-video-snapshot", action="store_true")
     parser.add_argument("--require-media-open-waveform-vad-auto-start", action="store_true")
     parser.add_argument("--require-portrait-media-open-waveform-vad-auto-start", action="store_true")
+    parser.add_argument("--require-media-open-waveform-vad-idle", action="store_true")
+    parser.add_argument("--require-portrait-media-open-waveform-vad-idle", action="store_true")
     parser.add_argument("--require-portrait-real-device-keyboard-flow", action="store_true")
     parser.add_argument("--require-portrait-touch-target-overlap-proof", action="store_true")
     parser.add_argument("--required-media-filename-prefix")
@@ -243,6 +245,10 @@ def main() -> int:
         record for record in assertions
         if field(record, "assertion") == "media_open_waveform_vad_auto_start"
     ]
+    media_open_waveform_vad_idle_assertions = [
+        record for record in assertions
+        if field(record, "assertion") == "media_open_waveform_vad_idle"
+    ]
     media_open_waveform_vad_assertion_passed = any(
         field(record, "status") == "ok"
         and truthy(record, "vad_enabled")
@@ -260,9 +266,31 @@ def main() -> int:
         media_open_waveform_event_proof_passed
         or media_open_waveform_vad_assertion_passed
     )
+    media_open_waveform_vad_idle_assertion_passed = any(
+        field(record, "status") == "ok"
+        and truthy(record, "vad_enabled")
+        and truthy(record, "waveform_started_or_available")
+        and not truthy(record, "speech_region_started_or_available")
+        and truthy(record, "speech_region_idle_on_media_open")
+        and (numeric_float(record, "speech_region_range_count") or 0) == 0
+        for record in media_open_waveform_vad_idle_assertions
+    )
+    media_open_waveform_vad_idle_event_proof_passed = (
+        not waveform_auto_start_records
+        and not waveform_speech_region_load_started_records
+        and bool(waveform_load_started_records or waveform_partial_loaded_records or waveform_loaded_records)
+    )
+    media_open_waveform_vad_idle_passed = (
+        media_open_waveform_vad_idle_event_proof_passed
+        or media_open_waveform_vad_idle_assertion_passed
+    )
     portrait_media_open_waveform_vad_auto_start_passed = (
         bool(portrait_loaded_video_snapshots)
         and media_open_waveform_vad_auto_start_passed
+    )
+    portrait_media_open_waveform_vad_idle_passed = (
+        bool(portrait_loaded_video_snapshots)
+        and media_open_waveform_vad_idle_passed
     )
     portrait_real_device_keyboard_snapshots = [
         record
@@ -1013,6 +1041,26 @@ def main() -> int:
             failures.append("missing_portrait_basic_video_loaded_snapshot_for_waveform_vad")
         if not media_open_waveform_vad_auto_start_passed:
             failures.append("missing_portrait_media_open_waveform_vad_auto_start")
+    if args.require_media_open_waveform_vad_idle:
+        if not media_open_waveform_vad_idle_passed:
+            if waveform_auto_start_records:
+                failures.append("unexpected_waveform_speech_region_auto_start_requested")
+            if waveform_speech_region_load_started_records:
+                failures.append("unexpected_waveform_speech_region_load_started")
+            if not waveform_load_started_records and not waveform_partial_loaded_records and not waveform_loaded_records:
+                failures.append("missing_waveform_load_started")
+            if not media_open_waveform_vad_idle_assertions:
+                failures.append("missing_assertion_media_open_waveform_vad_idle")
+            else:
+                failures.append("media_open_waveform_vad_idle_assertion_failed")
+    if (
+        args.require_portrait_media_open_waveform_vad_idle
+        and not portrait_media_open_waveform_vad_idle_passed
+    ):
+        if not portrait_loaded_video_snapshots:
+            failures.append("missing_portrait_basic_video_loaded_snapshot_for_waveform_vad_idle")
+        if not media_open_waveform_vad_idle_passed:
+            failures.append("missing_portrait_media_open_waveform_vad_idle")
     if args.require_portrait_real_device_keyboard_flow and not portrait_real_device_keyboard_flow_passed:
         if not portrait_real_device_keyboard_snapshots:
             failures.append("missing_portrait_real_device_keyboard_snapshot")
@@ -1064,11 +1112,21 @@ def main() -> int:
         "media_open_waveform_vad_auto_start_assertion_count": len(media_open_waveform_vad_assertions),
         "media_open_waveform_vad_auto_start_assertion_passed": media_open_waveform_vad_assertion_passed,
         "media_open_waveform_vad_auto_start_required": args.require_media_open_waveform_vad_auto_start,
+        "media_open_waveform_vad_idle_assertion_count": len(media_open_waveform_vad_idle_assertions),
+        "media_open_waveform_vad_idle_assertion_passed": media_open_waveform_vad_idle_assertion_passed,
+        "media_open_waveform_vad_idle_required": args.require_media_open_waveform_vad_idle,
+        "media_open_waveform_vad_idle_passed": media_open_waveform_vad_idle_passed,
         "portrait_media_open_waveform_vad_auto_start_required": (
             args.require_portrait_media_open_waveform_vad_auto_start
         ),
         "portrait_media_open_waveform_vad_auto_start_passed": (
             portrait_media_open_waveform_vad_auto_start_passed
+        ),
+        "portrait_media_open_waveform_vad_idle_required": (
+            args.require_portrait_media_open_waveform_vad_idle
+        ),
+        "portrait_media_open_waveform_vad_idle_passed": (
+            portrait_media_open_waveform_vad_idle_passed
         ),
         "portrait_real_device_keyboard_flow_required": args.require_portrait_real_device_keyboard_flow,
         "portrait_real_device_keyboard_flow_passed": portrait_real_device_keyboard_flow_passed,

@@ -42,7 +42,7 @@ extension ContentViewModel {
         try? await Task.sleep(nanoseconds: 700_000_000)
         let mediaOpenWaveformVADProof = betaDeviceTestMediaOpenWaveformVADProof()
         logBetaDeviceTestAssertion(
-            "media_open_waveform_vad_auto_start",
+            "media_open_waveform_vad_idle",
             passed: mediaOpenWaveformVADProof.passed,
             fields: mediaOpenWaveformVADProof.fields,
             proofLogger: proofLogger

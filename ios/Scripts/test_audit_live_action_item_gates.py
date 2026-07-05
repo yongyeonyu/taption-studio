@@ -530,6 +530,57 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
             self.assertNotIn("ui-polish-file-info-exit-auto-caption-progress", items)
             self.assertNotIn("playhead-subtitle-preview-fluorescent-yellow-text", items)
 
+    def test_default_command_discovers_latest_keyboard_focus_incident(self) -> None:
+        reports_root = REPO_ROOT / "ios/Reports/Automation"
+        with tempfile.TemporaryDirectory(
+            prefix="unit-live-gate-keyboard-incident-",
+            dir=reports_root,
+        ) as temp:
+            report_dir = Path(temp)
+            incident_path = report_dir / "unit-keyboard-focus-incident.json"
+            incident_path.write_text(
+                json.dumps({
+                    "record_count": 12,
+                    "keyboard_record_count": 4,
+                    "keyboard_visible_record_count": 4,
+                    "keyboard_height_max": 344.0,
+                    "keyboard_retention_active_record_count": 2,
+                    "keyboard_hide_prevented_count": 1,
+                    "text_focus_event_count": 2,
+                    "final_keyboard_visible": True,
+                    "stuck_candidate": True,
+                }, sort_keys=True) + "\n",
+                encoding="utf-8",
+            )
+            output = report_dir / "live-gates.json"
+
+            completed = subprocess.run(
+                [
+                    sys.executable,
+                    str(SCRIPT),
+                    "--repo-root",
+                    str(REPO_ROOT),
+                    "--output",
+                    str(output),
+                    "--require-accounted",
+                ],
+                check=False,
+                text=True,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+            )
+
+            self.assertEqual(completed.returncode, 0, completed.stderr + completed.stdout)
+            payload = json.loads(output.read_text(encoding="utf-8"))
+            items = {item["id"]: item for item in payload["items"]}
+            incident = items["ipad-keyboard-spurious-popup-stuck-dismissal"]["facts"][
+                "latest_keyboard_focus_incident"
+            ]
+            self.assertTrue(incident["present"])
+            self.assertTrue(incident["stuck_candidate"])
+            self.assertEqual(incident["keyboard_visible_record_count"], 4)
+            self.assertEqual(incident["keyboard_height_max"], 344.0)
+
     def test_default_command_discovers_nested_comprehensive_timeout_report(self) -> None:
         reports_root = REPO_ROOT / "ios/Reports/BetaDeviceTest"
         with tempfile.TemporaryDirectory(

@@ -36,7 +36,8 @@ class ComprehensiveXCUIDeviceValidationRunnerTests(unittest.TestCase):
     def test_beta_device_default_analyzer_args_do_not_reintroduce_stale_navigation_flags(self) -> None:
         source = RUN_BETA_DEVICE_TEST.read_text(encoding="utf-8")
 
-        self.assertIn("--require-media-open-waveform-vad-auto-start", source)
+        self.assertIn("--require-media-open-waveform-vad-idle", source)
+        self.assertNotIn("--require-media-open-waveform-vad-auto-start", source)
         for flag in STALE_NAVIGATION_FLAGS:
             self.assertNotIn(flag, source)
 
