@@ -651,8 +651,9 @@ extension ContentViewModel {
         publishLivePlaybackPosition(state)
     }
 
-    private func publishLivePlaybackPosition(_ state: VideoPresentationState) {
+    func publishLivePlaybackPosition(_ state: VideoPresentationState) {
         let frame = max(0, state.currentFrame)
+        syncSelectedNLEClipWithPlaybackFrame(frame, reason: "playback_live_position")
         guard lastLivePlaybackPositionPublishFrame != frame else {
             return
         }
@@ -661,6 +662,30 @@ extension ContentViewModel {
             currentTime: state.currentTime,
             currentFrame: frame
         ))
+    }
+
+    func syncSelectedNLEClipWithPlaybackFrame(_ frame: Int, reason: String) {
+        guard isPlaying || playbackController.isPlaying,
+              nleTimelineClips.count > 1,
+              let syncedClipID = NLEMulticlipTimelinePlanner.syncedClipID(
+                at: frame,
+                in: nleTimelineClips
+              ),
+              syncedClipID != selectedNLEClipID else {
+            return
+        }
+        let previousClipID = selectedNLEClipID
+        selectedNLEClipID = syncedClipID
+        logAutomation(
+            "nle_playback_synced_clip_selected",
+            fields: [
+                "reason": .string(reason),
+                "playhead_frame": .int(frame),
+                "previous_clip_id": .string(previousClipID ?? ""),
+                "selected_clip_id": .string(syncedClipID),
+                "status": .string("selected")
+            ]
+        )
     }
 
     func shouldCoalescePlaybackPositionPublish(

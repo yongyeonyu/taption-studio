@@ -457,6 +457,109 @@ struct ContentViewModelTests {
         #expect(reviewFields.last?["live_accuracy_policy"] == .string("playback_visible_recognizing_rows"))
     }
 
+    @Test func whisperProgressivePublishDuringPlaybackUsesLiveSilentFrameForSelectionAndProjection() {
+        var publishedPositions: [(currentTime: TimeInterval, currentFrame: Int)] = []
+        var projectionFields: [[String: AutomationLogValue]] = []
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            if event == "whisper_progressive_playback_live_projection_refreshed" {
+                projectionFields.append(fields)
+            }
+        })
+        let liveID = UUID()
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080),
+            sourceName: "progressive-live-frame.mp4"
+        )
+        model.silentVideoState = VideoPresentationState(
+            currentTime: 2.5,
+            duration: 4,
+            currentFrame: 75,
+            totalFrames: 120,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080),
+            sourceName: "progressive-live-frame.mp4"
+        )
+        model.isPlaying = true
+        let cancellable = model.playTimePublisher
+            .sink { publishedPositions.append($0) }
+
+        model.applyWhisperProgressiveSnapshot(makeWhisperProgressiveSnapshotPacket(rows: [
+            WhisperRecognitionDraftRow(
+                id: liveID,
+                start: 2.0,
+                end: 3.0,
+                text: "live subtitle row",
+                state: .recognizing,
+                sourceWindowID: UUID()
+            )
+        ]))
+
+        withExtendedLifetime(cancellable) {
+            #expect(model.subtitles.map(\.id) == [liveID])
+            #expect(model.selectedSubtitleID == liveID)
+            #expect(model.activeSubtitleID == liveID)
+            #expect(publishedPositions.last?.currentFrame == 75)
+            #expect(projectionFields.last?["playhead_frame"] == .int(75))
+            #expect(projectionFields.last?["inserted_subtitle_count"] == .int(1))
+        }
+    }
+
+    @Test func livePlaybackPositionSelectsPlayheadSyncedNLEClipForGlobalCanvas() {
+        var clipSyncFields: [[String: AutomationLogValue]] = []
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            if event == "nle_playback_synced_clip_selected" {
+                clipSyncFields.append(fields)
+            }
+        })
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080),
+            sourceName: "2 clips"
+        )
+        model.silentVideoState = model.videoState
+        model.nleTimelineClips = [
+            makeNLERecognitionClip(
+                id: "clip_0_first",
+                order: 0,
+                sourcePath: "/tmp/first.mov",
+                startFrame: 0,
+                endFrame: 60,
+                sourceStartFrame: 0,
+                sourceEndFrame: 60,
+                sourceMediaFrameCount: 60
+            ),
+            makeNLERecognitionClip(
+                id: "clip_1_second",
+                order: 1,
+                sourcePath: "/tmp/second.mov",
+                startFrame: 60,
+                endFrame: 120,
+                sourceStartFrame: 0,
+                sourceEndFrame: 60,
+                sourceMediaFrameCount: 60
+            )
+        ]
+        model.selectedNLEClipID = "clip_0_first"
+        model.isPlaying = true
+
+        model.syncPlaybackState(currentTime: 2.5)
+
+        #expect(model.silentVideoState.currentFrame == 75)
+        #expect(model.videoState.currentFrame == 0)
+        #expect(model.selectedNLEClipID == "clip_1_second")
+        #expect(clipSyncFields.last?["playhead_frame"] == .int(75))
+        #expect(clipSyncFields.last?["selected_clip_id"] == .string("clip_1_second"))
+    }
+
     @Test func whisperProgressiveStartInstallsFullDurationSilencePlaceholder() {
         var placeholderFields: [[String: AutomationLogValue]] = []
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in

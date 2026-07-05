@@ -372,7 +372,7 @@ extension ContentViewModel {
         }
 
         let selectedBefore = selectedSubtitleID
-        let playheadFrameBefore = videoState.currentFrame
+        let playheadFrameBefore = whisperProgressiveCurrentPlaybackFrame()
         let plan = Self.makeWhisperProgressiveSnapshotApplyPlan(
             packet: packet,
             sourceLabel: sourceLabel,
@@ -456,7 +456,7 @@ extension ContentViewModel {
         }
 
         let selectedBefore = selectedSubtitleID
-        let playheadFrameBefore = videoState.currentFrame
+        let playheadFrameBefore = whisperProgressiveCurrentPlaybackFrame()
         let currentSubtitles = subtitles
         let protectedRangesByID = whisperProgressiveProtectedRanges
         let maintainsPlaceholderTimeline = whisperProgressiveRecognitionDuration != nil
@@ -661,6 +661,10 @@ extension ContentViewModel {
             fields.merge(runtimeFields, uniquingKeysWith: { _, new in new })
         }
         logAutomation("whisper_progressive_review_snapshot", fields: fields)
+        refreshPlaybackProjectionAfterWhisperProgressivePublishIfNeeded(
+            publishPatch: publishPatch,
+            playheadFrame: playheadFrameBefore
+        )
         whisperProgressiveLastAppliedSnapshotUptime = now
     }
 
@@ -845,6 +849,34 @@ extension ContentViewModel {
         isPlaying || playbackController.isPlaying
     }
 
+    private func whisperProgressiveCurrentPlaybackFrame() -> Int {
+        let state = (isPlaying || playbackController.isPlaying) ? silentVideoState : videoState
+        return FrameClockSync.clampedFrame(
+            state.currentFrame,
+            totalFrames: max(editableTimelineTotalFrames, state.totalFrames, 1)
+        )
+    }
+
+    private func refreshPlaybackProjectionAfterWhisperProgressivePublishIfNeeded(
+        publishPatch: WhisperProgressiveSubtitlePublishPatch,
+        playheadFrame: Int
+    ) {
+        guard isPlaying || playbackController.isPlaying else { return }
+        _ = syncPlaybackActiveSubtitleIfNeeded(currentFrame: playheadFrame)
+        publishLivePlaybackPosition(silentVideoState)
+        guard !publishPatch.isNoop else { return }
+        logAutomation(
+            "whisper_progressive_playback_live_projection_refreshed",
+            fields: [
+                "playhead_frame": .int(playheadFrame),
+                "changed_subtitle_count": .int(publishPatch.changedCount),
+                "inserted_subtitle_count": .int(publishPatch.insertedCount),
+                "removed_subtitle_count": .int(publishPatch.removedCount),
+                "status": .string("refreshed")
+            ]
+        )
+    }
+
     func replayLatestWhisperProgressiveSnapshotForPlaybackStartIfNeeded() {
         guard timelineDragSession == nil,
               shouldReplayWhisperProgressiveSnapshotForPlaybackStart(),
@@ -876,6 +908,8 @@ extension ContentViewModel {
 
     private func shouldReplayWhisperProgressiveSnapshotForPlaybackStart() -> Bool {
         whisperRecognitionMenuState.isRecognitionRunning
+            || whisperUserRecognitionTask != nil
+            || whisperProgressiveProofTask != nil
     }
 
     private func whisperProgressivePlaybackCoalesceInterval(

@@ -35,6 +35,10 @@ enum NLEClipStripVisualStyle {
         Color.black.opacity(0.92)
     }
 
+    static var filenameForeground: Color {
+        Color.white
+    }
+
     static var selectedStroke: Color {
         Color.black.opacity(0.56)
     }
@@ -1187,7 +1191,8 @@ struct NLEClipStripView: View {
             } label: {
                 Text(block.displayName)
                     .font(.system(size: 9, weight: .semibold, design: .rounded))
-                    .foregroundStyle(Color.white)
+                    .foregroundStyle(NLEClipStripVisualStyle.filenameForeground)
+                    .opacity(1)
                     .shadow(color: Color.black.opacity(0.95), radius: 1, x: 0, y: 0)
                     .shadow(color: Color.black.opacity(0.72), radius: 0, x: 0, y: 1)
                     .lineLimit(1)
