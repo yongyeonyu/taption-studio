@@ -32,6 +32,11 @@ evidence surfaces.
   `VALID` / `INTERNAL_ONLY`, delivery UUID
   `4a912ac7-9027-408e-8592-8e38db773bb0`. Latest public release tag remains
   `v01.00.19`.
+- Connected iPad install/launch proof for `01.00.59 (116)` exists in
+  `ios/Reports/Logs/device-build.log`, `ios/Reports/Logs/device-install.log`,
+  `ios/Reports/Logs/device-launch.log`, and app-container logs copied to
+  `ios/Reports/Automation/20260706-075947-ipad-build116-install-launch-*`.
+  The latest launch row is session `C30F39FC-D4FF-4531-B4D0-D73424D011D4`.
 - Commit `5912acaf2` is pushed to `origin/main` with the trackpad frame-X
   cache reuse optimization and 20260706 live gate evidence. The 01.00.59
   version/build bump and release note are the current closeout batch.

@@ -31,6 +31,10 @@
   `4a912ac7-9027-408e-8592-8e38db773bb0`
 - current release candidate: `01.00.59 (116)` archived/exported/uploaded;
   TestFlight build `116` is the latest delivery proof.
+- latest connected-iPad install/launch proof: app `01.00.59 (116)` installed
+  and launched on iPad `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`; app-container
+  logs copied to
+  `ios/Reports/Automation/20260706-075947-ipad-build116-install-launch-*`.
 - latest connected-iPad NLE playback proof is
   `ios/Reports/NLEValidationMatrix/current-head-final-nle-playback-proof-20260702T152900Z-build108/`
   plus strict real-device proof gate

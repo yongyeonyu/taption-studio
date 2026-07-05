@@ -45,6 +45,14 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     `ios/Reports/TestFlightExport/01.00.59-116/Taption.ipa` (`27M`,
     `26.8MB`), delivery UUID `4a912ac7-9027-408e-8592-8e38db773bb0`,
     App Store Connect `VALID` / `INTERNAL_ONLY`.
+  - Connected-iPad install/launch passed on
+    `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`:
+    `ios/Reports/Logs/device-build.log`,
+    `ios/Reports/Logs/device-install.log`, and
+    `ios/Reports/Logs/device-launch.log`. Fresh app-container logs copied to
+    `ios/Reports/Automation/20260706-075947-ipad-build116-install-launch-*`
+    include `app_launched`, version `01.00.59`, build `116`, session
+    `C30F39FC-D4FF-4531-B4D0-D73424D011D4`.
   - Binary-size observation:
     `docs/validation_evidence/release_binary_size_observations_01.00.59_116.json`;
     app bundle `43.2MB`, archive `98.9MB`, executable `42.2MB`, IPA sha256
