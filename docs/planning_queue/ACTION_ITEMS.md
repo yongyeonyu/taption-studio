@@ -162,11 +162,14 @@
 - Owner request: remove automatic VAD when files are loaded, then add a `VAD`
   menu immediately to the right of `Auto Caption` so speech-region detection
   starts only after the user opens a detailed VAD settings popup and confirms.
+- Current progress:
+  1. Automatic waveform speech-region detection is stopped for media open,
+     settings/default loads, and NLE multisource waveform reloads; waveform
+     loading remains automatic and speech ranges stay empty until explicit VAD.
+  2. A manual speech-region detection entry point exists for the current media;
+     bottom-menu button/popup wiring and Auto Caption preflight are still open.
 - Remaining actions:
-  1. Stop automatic VAD on media open, editor settings changes, saved-default
-     settings loads, and NLE multisource waveform reloads; keep automatic
-     waveform loading intact, but leave speech ranges empty until the owner runs
-     manual VAD or starts Auto Caption.
+  1. Wire the explicit VAD entry point to user-facing controls.
   2. Add a bottom-menu `VAD` button immediately after `Auto Caption`.
   3. Show a VAD settings popup before running detection; reuse the existing
      preset/custom/advanced VAD controls.

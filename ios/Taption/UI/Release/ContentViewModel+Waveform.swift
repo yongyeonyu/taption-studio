@@ -11,7 +11,21 @@ extension ContentViewModel {
 
         func reloadWaveformSpeechRegionsForCurrentMedia(reason: WaveformSpeechRegionReloadReason) {
             waveformSpeechRanges = []
-            if !editorInterfaceSettings.waveformVADEnabled {
+            waveformSpeechRegionSession.cancel(resetRequestID: true)
+            waveformSpeechRegionLoadState = .idle
+            resetWaveformSpeechRegionDisplayProgress()
+            logAutomation(
+                "waveform_speech_region_manual_required",
+                fields: [
+                    "reason": .string("\(reason)"),
+                    "status": .string("idle_until_explicit_vad")
+                ]
+            )
+        }
+
+        func startManualWaveformSpeechRegionDetection(reason: WaveformSpeechRegionReloadReason = .settingsChange) {
+            waveformSpeechRanges = []
+            guard editorInterfaceSettings.waveformVADEnabled else {
                 waveformSpeechRegionSession.cancel(resetRequestID: true)
                 waveformSpeechRegionLoadState = .idle
                 resetWaveformSpeechRegionDisplayProgress()
@@ -425,9 +439,7 @@ extension ContentViewModel {
 
             let waveformRequestID = UUID()
             self.waveformRequestID = waveformRequestID
-            let speechRegionRequestID: UUID? = editorInterfaceSettings.waveformVADEnabled
-                ? waveformSpeechRegionSession.beginRequest()
-                : nil
+            let speechRegionRequestID: UUID? = nil
 
             waveformPeaks = []
             waveformCache = .empty
@@ -568,9 +580,7 @@ extension ContentViewModel {
             waveformPeaks = []
             waveformCache = .empty
             waveformLoadState = .loading(requestID: waveformRequestID)
-            let speechRegionRequestID: UUID? = !preservesExistingSpeechRanges && editorInterfaceSettings.waveformVADEnabled
-                ? waveformSpeechRegionSession.beginRequest()
-                : nil
+            let speechRegionRequestID: UUID? = nil
             if preservesExistingSpeechRanges {
                 waveformSpeechRanges = preservedSpeechRanges
                 waveformSpeechRegionLoadState = preservedSpeechRanges.isEmpty

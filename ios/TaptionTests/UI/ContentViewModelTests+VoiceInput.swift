@@ -140,6 +140,11 @@ extension ContentViewModelTests {
 
         model.loadVideo(from: URL(fileURLWithPath: "/tmp/async_speech_regions.mp4"))
 
+        #expect(model.waveformSpeechRegionLoadState == .idle)
+        #expect(model.waveformSpeechRanges.isEmpty)
+        #expect(model.statusMessage == AppUIStrings.videoLoadedMessage("async_speech_regions.mp4"))
+
+        model.startManualWaveformSpeechRegionDetection()
         let isSpeechRegionLoading: Bool
         if case .loading = model.waveformSpeechRegionLoadState {
             isSpeechRegionLoading = true
@@ -147,8 +152,6 @@ extension ContentViewModelTests {
             isSpeechRegionLoading = false
         }
         #expect(isSpeechRegionLoading)
-        #expect(model.waveformSpeechRanges.isEmpty)
-        #expect(model.statusMessage == AppUIStrings.videoLoadedMessage("async_speech_regions.mp4"))
 
         await waitForViewModelTasks {
             model.waveformSpeechRanges == speechRanges
@@ -163,7 +166,7 @@ extension ContentViewModelTests {
         }
     }
 
-    @Test func videoLoadStartsWaveformSpeechRegionsWithoutWaitingForWaveform() async {
+    @Test func manualVADStartsWaveformSpeechRegionsWithoutWaitingForWaveform() async {
         let speechRanges = [
             WaveformSpeechRange(start: 0.5, end: 1.0),
             WaveformSpeechRange(start: 2.0, end: 2.4),
@@ -207,6 +210,10 @@ extension ContentViewModelTests {
 
         model.loadVideo(from: URL(fileURLWithPath: "/tmp/vad_independent_from_waveform.mp4"))
 
+        #expect(model.waveformSpeechRegionLoadState == .idle)
+        #expect(model.waveformSpeechRanges.isEmpty)
+
+        model.startManualWaveformSpeechRegionDetection()
         let didStartSpeechRegionLoad: Bool
         if case .loading = model.waveformSpeechRegionLoadState {
             didStartSpeechRegionLoad = true

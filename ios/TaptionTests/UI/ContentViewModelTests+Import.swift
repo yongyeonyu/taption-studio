@@ -1356,14 +1356,12 @@ extension ContentViewModelTests {
         #expect(model.waveformSpeechRanges == [WaveformSpeechRange(start: 0.2, end: 0.9)])
     }
 
-    @Test func nleMultisourceWaveformReloadUsesCombinedWaveformSpeechLoader() async throws {
+    @Test func nleMultisourceWaveformReloadSkipsAutomaticVAD() async throws {
         let recorder = AutomationEventRecorder()
-        var capturedRequest: WaveformSpeechRegionCombinedAssetLoadRequest?
-        var separateAssetLoaderCallCount = 0
+        var combinedLoaderCallCount = 0
         let model = ContentViewModel(
             previewMode: false,
             speechRegionAssetLoader: { request in
-                separateAssetLoaderCallCount += 1
                 return Task {
                     WaveformSpeechRegionLoadResult(
                         requestID: request.requestID,
@@ -1379,7 +1377,7 @@ extension ContentViewModelTests {
                 }
             },
             waveformSpeechRegionCombinedAssetLoader: { request in
-                capturedRequest = request
+                combinedLoaderCallCount += 1
                 return Task {
                     let waveform = WaveformAsyncLoader.makeResult(
                         requestID: request.waveformRequestID,
@@ -1433,27 +1431,16 @@ extension ContentViewModelTests {
             cacheKey: "nle|unit-test-cache"
         )
 
-        await waitForViewModelTasks(until: {
-            model.waveformPeaks == [0.2, 0.8, 0.4] && model.waveformSpeechRanges.count == 1
-        })
-
-        #expect(separateAssetLoaderCallCount == 0)
-        #expect(capturedRequest?.sourceID == "nle_multisource_composition")
-        #expect(capturedRequest?.cacheKey == "nle|unit-test-cache")
-        #expect(capturedRequest?.durationHint == 2)
+        #expect(combinedLoaderCallCount == 0)
+        #expect(model.waveformSpeechRanges.isEmpty)
+        #expect(model.waveformSpeechRegionLoadState == .idle)
         #expect(recorder.events.contains { event, fields in
             event == "nle_multisource_waveform_reload_requested"
-                && fields["load_mode"] == .string("combined_waveform_speech_region")
+                && fields["load_mode"] == .string("waveform_only")
                 && fields["cache_key"] == .string("nle|unit-test-cache")
-                && fields["vad_enabled"] == .bool(true)
+                && fields["vad_enabled"] == .bool(false)
+                && fields["speech_range_count"] == .int(0)
         })
-        #expect(recorder.events.contains { event, fields in
-            event == "nle_multisource_waveform_vad_combined_load_completed"
-                && fields["used_combined_reader"] == .bool(true)
-                && fields["peak_count"] == .int(3)
-                && fields["range_count"] == .int(1)
-                && fields["status"] == .string("ok")
-            })
     }
 
     @Test func nleMultisourceWaveformReloadCanPreserveExistingSpeechRangesWithoutVADReload() throws {
