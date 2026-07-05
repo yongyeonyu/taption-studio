@@ -27,6 +27,16 @@ nonisolated enum VideoCanvasResolutionPreset: String, CaseIterable, Codable, Equ
 
     var id: String { rawValue }
 
+    nonisolated static let menuPresets: [VideoCanvasResolutionPreset] = [
+        .source,
+        .sd480,
+        .hd720,
+        .fullHD1080,
+        .qhd1440,
+        .uhd4K,
+        .custom
+    ]
+
     @MainActor var title: String {
         switch self {
         case .source: return AppUIStrings.videoCanvasResolutionSourceTitle
@@ -214,16 +224,20 @@ nonisolated struct VideoCanvasDisplaySettings: Codable, Equatable, Sendable {
         "\(resolutionPreset.title) / \(aspectRatioPreset.title) / \(fitMethod.title)"
     }
 
+    nonisolated var appliesCustomSourceTransform: Bool {
+        fitMethod == .custom || fitMethod == .fill
+    }
+
     nonisolated var effectiveScaleX: CGFloat {
-        CGFloat(fitMethod == .custom ? linkedScale * scaleX : 1)
+        CGFloat(appliesCustomSourceTransform ? linkedScale * scaleX : 1)
     }
 
     nonisolated var effectiveScaleY: CGFloat {
-        CGFloat(fitMethod == .custom ? linkedScale * scaleY : 1)
+        CGFloat(appliesCustomSourceTransform ? linkedScale * scaleY : 1)
     }
 
     nonisolated var effectivePosition: CGPoint {
-        guard fitMethod == .custom else { return .zero }
+        guard appliesCustomSourceTransform else { return .zero }
         return CGPoint(x: positionX, y: positionY)
     }
 
@@ -322,7 +336,7 @@ enum VideoCanvasDisplayLayout {
             baseRect = guideRect
         }
 
-        guard settings.fitMethod == .custom else { return baseRect }
+        guard settings.appliesCustomSourceTransform else { return baseRect }
         let scaleX = settings.effectiveScaleX
         let scaleY = settings.effectiveScaleY
         let scaledSize = CGSize(width: baseRect.width * scaleX, height: baseRect.height * scaleY)
@@ -350,7 +364,7 @@ enum VideoCanvasDisplayLayout {
             baseRect = containerRect
         }
 
-        guard settings.fitMethod == .custom else { return baseRect }
+        guard settings.appliesCustomSourceTransform else { return baseRect }
         let scaleX = settings.effectiveScaleX
         let scaleY = settings.effectiveScaleY
         let scaledSize = CGSize(width: baseRect.width * scaleX, height: baseRect.height * scaleY)

@@ -78,9 +78,9 @@ final class LightweightPlayerLayerView: UIView {
         defer { CATransaction.commit() }
         playerLayer.videoGravity = Self.videoGravity(for: displaySettings.fitMethod)
         switch displaySettings.fitMethod {
-        case .fit, .fill, .actual, .stretch:
+        case .fit, .actual, .stretch:
             playerLayer.setAffineTransform(.identity)
-        case .custom:
+        case .fill, .custom:
             let scaleX = displaySettings.effectiveScaleX
             let scaleY = displaySettings.effectiveScaleY
             let position = displaySettings.effectivePosition

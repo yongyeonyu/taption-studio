@@ -179,6 +179,16 @@
      unification, subtitle-slice conflict, and clip-delete routes are ready; keep
      detailed logs for precise debugging instead of treating install success as
      behavior proof.
+  6. Evaluate non-NLE-engine acceleration ideas that can produce a large speed
+     jump even before or alongside a full `100% NLE` architecture pass:
+     retained CALayer/Metal-backed timeline surfaces for waveform/subtitle/global
+     canvas chrome, edit-time proxy frame snapshots for scrubbing instead of
+     live AV composition rebuilds, batched playhead/selection publishers with a
+     single render-clock owner, precomputed clip/waveform/subtitle layout
+     windows around the viewport, background-priority STT/VAD/waveform work
+     throttled by active touch/playback state, and a device log budget that
+     records p95 frame time, dropped frames, publish count, layout count, and
+     AVPlayer item rebuild count per interaction.
 - Owner files:
   - `ios/Taption/UI/Release/TimelineTrackpadView.swift`
   - `ios/Taption/UI/Release/TimelineTrackpadTouchSurface.swift`

@@ -252,6 +252,17 @@ struct VideoCanvasControlsMenuView: View {
     var compact = false
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Binding var isPresented: Bool
+    @State private var isCanvasSizeEditorPresented = false
+    @State private var isCustomAdjustEditorPresented = false
+    @State private var customWidthText = ""
+    @State private var customHeightText = ""
+    @State private var customAspectWidthText = ""
+    @State private var customAspectHeightText = ""
+    @State private var linkedScaleText = ""
+    @State private var scaleXText = ""
+    @State private var scaleYText = ""
+    @State private var positionXText = ""
+    @State private var positionYText = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: compact ? 6 : 8) {
@@ -266,6 +277,7 @@ struct VideoCanvasControlsMenuView: View {
         .fixedSize(horizontal: true, vertical: true)
         .allowsHitTesting(true)
         .contentShape(Rectangle())
+        .zIndex(isPresented ? 10_000 : 1)
     }
 
     private var canvasButton: some View {
@@ -301,24 +313,52 @@ struct VideoCanvasControlsMenuView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: compact ? 8 : 10) {
                 settingsSection(AppUIStrings.videoCanvasResolutionSectionTitle) {
-                    ForEach(VideoCanvasResolutionPreset.allCases) { preset in
-                        settingsButton(
-                            title: preset.title,
-                            systemImage: rowIcon(preset == settings.resolutionPreset)
-                        ) {
-                            update { $0.resolutionPreset = preset }
+                    ForEach(VideoCanvasResolutionPreset.menuPresets) { preset in
+                        if preset == .custom {
+                            HStack(spacing: compact ? 6 : 8) {
+                                settingsButton(
+                                    title: preset.title,
+                                    systemImage: rowIcon(preset == settings.resolutionPreset)
+                                ) {
+                                    update { $0.resolutionPreset = preset }
+                                }
+                                editButton(action: beginCanvasSizeEditor)
+                            }
+                        } else {
+                            settingsButton(
+                                title: preset.title,
+                                systemImage: rowIcon(preset == settings.resolutionPreset)
+                            ) {
+                                update { $0.resolutionPreset = preset }
+                            }
                         }
                     }
                 }
 
                 settingsSection(AppUIStrings.videoCanvasAspectSectionTitle) {
                     ForEach(VideoCanvasAspectRatioPreset.allCases) { preset in
-                        settingsButton(
-                            title: preset.title,
-                            systemImage: rowIcon(preset == settings.aspectRatioPreset)
-                        ) {
-                            update { $0.aspectRatioPreset = preset }
+                        if preset == .custom {
+                            HStack(spacing: compact ? 6 : 8) {
+                                settingsButton(
+                                    title: preset.title,
+                                    systemImage: rowIcon(preset == settings.aspectRatioPreset)
+                                ) {
+                                    update { $0.aspectRatioPreset = preset }
+                                }
+                                editButton(action: beginCanvasSizeEditor)
+                            }
+                        } else {
+                            settingsButton(
+                                title: preset.title,
+                                systemImage: rowIcon(preset == settings.aspectRatioPreset)
+                            ) {
+                                update { $0.aspectRatioPreset = preset }
+                            }
                         }
+                    }
+
+                    if isCanvasSizeEditorPresented {
+                        canvasSizeEditor
                     }
                 }
 
@@ -342,6 +382,8 @@ struct VideoCanvasControlsMenuView: View {
                             .minimumScaleFactor(0.78)
                             .frame(maxWidth: .infinity, alignment: .leading)
 
+                        editButton(action: beginCustomAdjustEditor)
+
                         Button {
                             applyAll()
                         } label: {
@@ -362,6 +404,10 @@ struct VideoCanvasControlsMenuView: View {
                         .accessibilityIdentifier("button.video.canvas_apply_all")
                     }
 
+                    if isCustomAdjustEditorPresented {
+                        customAdjustEditor
+                    }
+
                     settingsButton(title: AppUIStrings.videoCanvasResetTitle, systemImage: "arrow.counterclockwise") {
                         updateCustom { $0.resetCustomAdjust() }
                     }
@@ -369,19 +415,71 @@ struct VideoCanvasControlsMenuView: View {
             }
             .padding(compact ? 10 : 12)
         }
-        .frame(width: compact ? 250 : 292, height: compact ? 420 : 480)
+        .frame(width: compact ? 278 : 326, height: compact ? 430 : 510)
         .background(editorInterfaceSettings.palette.panelBackground)
         .overlay(
             RoundedRectangle(cornerRadius: 0)
                 .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
         )
         .accessibilityIdentifier("panel.video.canvas_settings")
+        .zIndex(10_001)
     }
 
     private var customAdjustSummaryText: String {
         let xText = offsetText(settings.positionX)
         let yText = offsetText(settings.positionY)
         return "Scale \(scaleText(settings.linkedScale)) / X \(xText) / Y \(yText)"
+    }
+
+    private var canvasSizeEditor: some View {
+        VStack(alignment: .leading, spacing: compact ? 6 : 8) {
+            Text(AppUIStrings.videoCanvasCanvasSizeTitle)
+                .font(.system(size: compact ? 10 : 11, weight: .bold))
+                .foregroundStyle(editorInterfaceSettings.palette.primaryText.opacity(0.86))
+
+            HStack(spacing: compact ? 6 : 8) {
+                numericField(AppUIStrings.videoCanvasWidthTitle, text: $customWidthText)
+                numericField(AppUIStrings.videoCanvasHeightTitle, text: $customHeightText)
+            }
+
+            HStack(spacing: compact ? 6 : 8) {
+                numericField(AppUIStrings.videoCanvasAspectWidthTitle, text: $customAspectWidthText)
+                numericField(AppUIStrings.videoCanvasAspectHeightTitle, text: $customAspectHeightText)
+            }
+
+            applyEditorButton(action: applyCanvasSizeEditor)
+        }
+        .padding(compact ? 7 : 8)
+        .background(Color.black.opacity(0.26))
+        .overlay(
+            RoundedRectangle(cornerRadius: 0)
+                .stroke(editorInterfaceSettings.palette.border.opacity(0.9), lineWidth: 1)
+        )
+        .accessibilityIdentifier("panel.video.canvas_size_editor")
+    }
+
+    private var customAdjustEditor: some View {
+        VStack(alignment: .leading, spacing: compact ? 6 : 8) {
+            HStack(spacing: compact ? 6 : 8) {
+                numericField(AppUIStrings.videoCanvasScaleTitle, text: $linkedScaleText, decimal: true)
+                numericField(AppUIStrings.videoCanvasScaleXTitle, text: $scaleXText, decimal: true)
+                numericField(AppUIStrings.videoCanvasScaleYTitle, text: $scaleYText, decimal: true)
+            }
+
+            HStack(spacing: compact ? 6 : 8) {
+                numericField(AppUIStrings.videoCanvasPositionXTitle, text: $positionXText, decimal: true)
+                numericField(AppUIStrings.videoCanvasPositionYTitle, text: $positionYText, decimal: true)
+            }
+
+            applyEditorButton(action: applyCustomAdjustEditor)
+        }
+        .padding(compact ? 7 : 8)
+        .background(Color.black.opacity(0.26))
+        .overlay(
+            RoundedRectangle(cornerRadius: 0)
+                .stroke(editorInterfaceSettings.palette.border.opacity(0.9), lineWidth: 1)
+        )
+        .accessibilityIdentifier("panel.video.canvas_adjust_editor")
     }
 
     private func settingsSection<Content: View>(
@@ -415,10 +513,74 @@ struct VideoCanvasControlsMenuView: View {
         .padding(.vertical, compact ? 4 : 5)
     }
 
+    private func editButton(action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(AppUIStrings.videoCanvasEditTitle)
+                .font(.system(size: compact ? 9 : 10, weight: .bold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .padding(.horizontal, compact ? 6 : 8)
+                .frame(height: compact ? 24 : 26)
+                .background(editorInterfaceSettings.palette.accentPrimaryStroke.opacity(0.16))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 0)
+                        .stroke(editorInterfaceSettings.palette.accentPrimaryStroke.opacity(0.66), lineWidth: 1)
+                )
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+        .accessibilityIdentifier("button.video.canvas_edit")
+    }
+
+    private func applyEditorButton(action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(AppUIStrings.videoCanvasApplyTitle)
+                .font(.system(size: compact ? 10 : 11, weight: .bold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.78)
+                .padding(.horizontal, compact ? 8 : 10)
+                .frame(height: compact ? 25 : 27)
+                .frame(maxWidth: .infinity)
+                .background(editorInterfaceSettings.palette.accentPrimaryStroke.opacity(0.18))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 0)
+                        .stroke(editorInterfaceSettings.palette.accentPrimaryStroke.opacity(0.72), lineWidth: 1)
+                )
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+    }
+
+    private func numericField(_ title: String, text: Binding<String>, decimal: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(.system(size: compact ? 8 : 9, weight: .semibold))
+                .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                .lineLimit(1)
+                .minimumScaleFactor(0.72)
+            TextField(title, text: text)
+                .font(.system(size: compact ? 10 : 11, weight: .semibold, design: .monospaced))
+                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                .keyboardType(decimal ? .decimalPad : .numberPad)
+                .textFieldStyle(.plain)
+                .padding(.horizontal, 5)
+                .frame(height: compact ? 24 : 26)
+                .background(Color.black.opacity(0.34))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 0)
+                        .stroke(editorInterfaceSettings.palette.border.opacity(0.86), lineWidth: 1)
+                )
+                .accessibilityIdentifier("field.video.canvas_\(title.lowercased().replacingOccurrences(of: " ", with: "_"))")
+        }
+        .frame(maxWidth: .infinity)
+    }
+
     private func update(_ mutate: (inout VideoCanvasDisplaySettings) -> Void) {
         var next = settings
         mutate(&next)
         isPresented = false
+        isCanvasSizeEditorPresented = false
+        isCustomAdjustEditorPresented = false
         AutomationLogger.shared.log(
             "video_canvas_settings_updated",
             fields: [
@@ -432,7 +594,9 @@ struct VideoCanvasControlsMenuView: View {
 
     private func updateCustom(_ mutate: (inout VideoCanvasDisplaySettings) -> Void) {
         update {
-            $0.fitMethod = .custom
+            if $0.fitMethod != .fill {
+                $0.fitMethod = .custom
+            }
             mutate(&$0)
         }
     }
@@ -452,6 +616,10 @@ struct VideoCanvasControlsMenuView: View {
 
     private func togglePresented() {
         isPresented.toggle()
+        if !isPresented {
+            isCanvasSizeEditorPresented = false
+            isCustomAdjustEditorPresented = false
+        }
         AutomationLogger.shared.log(
             "video_canvas_settings_presented",
             fields: [
@@ -472,6 +640,72 @@ struct VideoCanvasControlsMenuView: View {
 
     private func offsetText(_ value: Double) -> String {
         String(format: "%.1f", VideoCanvasDisplaySettings.clampedPosition(value))
+    }
+
+    private func beginCanvasSizeEditor() {
+        customWidthText = "\(settings.customWidth)"
+        customHeightText = "\(settings.customHeight)"
+        customAspectWidthText = "\(settings.customAspectWidth)"
+        customAspectHeightText = "\(settings.customAspectHeight)"
+        isCanvasSizeEditorPresented.toggle()
+        isCustomAdjustEditorPresented = false
+    }
+
+    private func beginCustomAdjustEditor() {
+        linkedScaleText = String(format: "%.2f", settings.linkedScale)
+        scaleXText = String(format: "%.2f", settings.scaleX)
+        scaleYText = String(format: "%.2f", settings.scaleY)
+        positionXText = String(format: "%.1f", settings.positionX)
+        positionYText = String(format: "%.1f", settings.positionY)
+        isCustomAdjustEditorPresented.toggle()
+        isCanvasSizeEditorPresented = false
+    }
+
+    private func applyCanvasSizeEditor() {
+        let nextWidth = parsedInt(customWidthText, defaultValue: settings.customWidth)
+        let nextHeight = parsedInt(customHeightText, defaultValue: settings.customHeight)
+        let nextAspectWidth = parsedInt(customAspectWidthText, defaultValue: settings.customAspectWidth)
+        let nextAspectHeight = parsedInt(customAspectHeightText, defaultValue: settings.customAspectHeight)
+        update {
+            $0.resolutionPreset = .custom
+            $0.aspectRatioPreset = .custom
+            $0.customWidth = nextWidth
+            $0.customHeight = nextHeight
+            $0.customAspectWidth = nextAspectWidth
+            $0.customAspectHeight = nextAspectHeight
+        }
+    }
+
+    private func applyCustomAdjustEditor() {
+        updateCustom {
+            $0.linkedScale = VideoCanvasDisplaySettings.clampedScale(
+                parsedDouble(linkedScaleText, defaultValue: settings.linkedScale)
+            )
+            $0.scaleX = VideoCanvasDisplaySettings.clampedScale(
+                parsedDouble(scaleXText, defaultValue: settings.scaleX)
+            )
+            $0.scaleY = VideoCanvasDisplaySettings.clampedScale(
+                parsedDouble(scaleYText, defaultValue: settings.scaleY)
+            )
+            $0.positionX = VideoCanvasDisplaySettings.clampedPosition(
+                parsedDouble(positionXText, defaultValue: settings.positionX)
+            )
+            $0.positionY = VideoCanvasDisplaySettings.clampedPosition(
+                parsedDouble(positionYText, defaultValue: settings.positionY)
+            )
+        }
+    }
+
+    private func parsedInt(_ text: String, defaultValue: Int) -> Int {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return max(1, Int(trimmed) ?? defaultValue)
+    }
+
+    private func parsedDouble(_ text: String, defaultValue: Double) -> Double {
+        let trimmed = text
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: ",", with: ".")
+        return Double(trimmed) ?? defaultValue
     }
 }
 

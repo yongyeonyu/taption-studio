@@ -148,8 +148,10 @@ struct VideoPlayerPanelView: View {
                         )
 
                         if isVideoLoaded && canvasGuideRect.width > 0 && canvasGuideRect.height > 0 {
-                            Rectangle()
-                                .stroke(Color.blue.opacity(0.50), lineWidth: 1)
+                            VideoCanvasGuideOverlay(
+                                showsFillMovementGuides: isCanvasAdjustModeActive
+                                    && videoCanvasDisplaySettings.fitMethod == .fill
+                            )
                                 .frame(width: canvasGuideRect.width, height: canvasGuideRect.height)
                                 .position(x: canvasGuideRect.midX, y: canvasGuideRect.midY)
                                 .allowsHitTesting(false)
@@ -377,7 +379,7 @@ struct VideoPlayerPanelView: View {
                         }
                         .padding(.top, compact ? 8 : 10)
                         .padding(.leading, compact ? 8 : 10)
-                        .zIndex(140)
+                        .zIndex(isCanvasControlsPresented ? 10_000 : 140)
                     }
                 }
                 .onChange(of: canAdjustVideoCanvas) { _, enabled in
@@ -721,6 +723,31 @@ private struct VideoCanvasAdjustModeButton: View {
     }
 }
 
+private struct VideoCanvasGuideOverlay: View {
+    let showsFillMovementGuides: Bool
+
+    var body: some View {
+        ZStack {
+            Rectangle()
+                .stroke(Color.blue.opacity(0.50), lineWidth: 1)
+
+            if showsFillMovementGuides {
+                GeometryReader { proxy in
+                    Path { path in
+                        let midX = proxy.size.width / 2
+                        let midY = proxy.size.height / 2
+                        path.move(to: CGPoint(x: midX, y: 0))
+                        path.addLine(to: CGPoint(x: midX, y: proxy.size.height))
+                        path.move(to: CGPoint(x: 0, y: midY))
+                        path.addLine(to: CGPoint(x: proxy.size.width, y: midY))
+                    }
+                    .stroke(Color.blue.opacity(0.32), style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
+                }
+            }
+        }
+    }
+}
+
 private struct VideoCanvasAdjustmentGestureLayer: View {
     let settings: VideoCanvasDisplaySettings
     let onUpdate: (VideoCanvasDisplaySettings) -> Void
@@ -780,7 +807,9 @@ private struct VideoCanvasAdjustmentGestureLayer: View {
 
     private func updateCustom(_ mutate: (inout VideoCanvasDisplaySettings) -> Void) {
         var next = settings
-        next.fitMethod = .custom
+        if next.fitMethod != .fill {
+            next.fitMethod = .custom
+        }
         mutate(&next)
         onUpdate(next)
     }

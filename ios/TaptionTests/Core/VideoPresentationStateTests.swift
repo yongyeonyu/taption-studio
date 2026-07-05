@@ -16,6 +16,18 @@ struct VideoPresentationStateTests {
         #expect(settings.positionY == 0)
         #expect(settings.isCustomAdjustIdentity)
         #expect(VideoCanvasResolutionPreset.allCases.contains(.socialVertical1080x1920))
+        #expect(VideoCanvasResolutionPreset.menuPresets == [
+            .source,
+            .sd480,
+            .hd720,
+            .fullHD1080,
+            .qhd1440,
+            .uhd4K,
+            .custom
+        ])
+        #expect(!VideoCanvasResolutionPreset.menuPresets.contains(.socialVertical1080x1920))
+        #expect(!VideoCanvasResolutionPreset.menuPresets.contains(.square1080))
+        #expect(!VideoCanvasResolutionPreset.menuPresets.contains(.ultrawide2560x1080))
         #expect(VideoCanvasAspectRatioPreset.allCases.contains(.ratio21x9))
         #expect(VideoCanvasFitMethod.allCases == [.fit, .fill, .stretch, .actual, .custom])
     }
@@ -104,6 +116,47 @@ struct VideoPresentationStateTests {
         #expect(adjustedSource.midY == identitySource.midY - 18)
         #expect(adjustedSource.width == identitySource.width * 1.4)
         #expect(adjustedSource.height == identitySource.height * 1.4)
+        #expect(VideoCanvasDisplayLayout.contentOverflowsContainer(contentRect: adjustedSource, containerRect: adjustedGuide))
+    }
+
+    @Test func videoCanvasFillGuideStaysFixedWhileAdjustmentMovesFilledSource() {
+        let sourceSize = CGSize(width: 1920, height: 1080)
+        let bounds = CGRect(x: 0, y: 0, width: 300, height: 300)
+        let adjustedFill = VideoCanvasDisplaySettings(
+            fitMethod: .fill,
+            linkedScale: 1.2,
+            positionX: -14,
+            positionY: 9
+        )
+        let identityFill = VideoCanvasDisplaySettings(fitMethod: .fill)
+
+        let adjustedGuide = VideoCanvasDisplayLayout.guideRect(
+            sourceSize: sourceSize,
+            containerRect: bounds,
+            settings: adjustedFill
+        )
+        let identityGuide = VideoCanvasDisplayLayout.guideRect(
+            sourceSize: sourceSize,
+            containerRect: bounds,
+            settings: identityFill
+        )
+        let adjustedSource = VideoCanvasDisplayLayout.adjustedSourceRect(
+            sourceSize: sourceSize,
+            guideRect: adjustedGuide,
+            settings: adjustedFill
+        )
+        let identitySource = VideoCanvasDisplayLayout.adjustedSourceRect(
+            sourceSize: sourceSize,
+            guideRect: identityGuide,
+            settings: identityFill
+        )
+
+        #expect(adjustedGuide == identityGuide)
+        #expect(adjustedSource != identitySource)
+        #expect(adjustedSource.midX == identitySource.midX - 14)
+        #expect(adjustedSource.midY == identitySource.midY + 9)
+        #expect(adjustedSource.width == identitySource.width * 1.2)
+        #expect(adjustedSource.height == identitySource.height * 1.2)
         #expect(VideoCanvasDisplayLayout.contentOverflowsContainer(contentRect: adjustedSource, containerRect: adjustedGuide))
     }
 
