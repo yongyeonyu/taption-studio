@@ -85,6 +85,35 @@ extension ContentViewModelTests {
         model.exitEditorSession()
     }
 
+    @Test func nleTimelineClipsKeepPlaybackTransportEnabledWithoutSingleSourceSelection() {
+        let model = ContentViewModel(previewMode: false)
+
+        #expect(model.isVideoLoaded == false)
+        model.nleTimelineClips = [
+            makeNLESaveClip(
+                id: "clip_0_first",
+                order: 0,
+                sourcePath: "/tmp/first.mov",
+                startFrame: 0,
+                endFrame: 90,
+                sourceStartFrame: 0,
+                sourceEndFrame: 90,
+                sourceMediaFrameCount: 90
+            )
+        ]
+
+        #expect(model.selectedVideoURL == nil)
+        #expect(model.selectedPhotoLibraryVideoIdentifier == nil)
+        #expect(model.player == nil)
+        #expect(model.isVideoLoaded == true)
+        #expect(model.isHomeScreen == false)
+
+        model.closeCurrentVideo(source: "test_nle_timeline_video_loaded")
+
+        #expect(model.nleTimelineClips.isEmpty)
+        #expect(model.isVideoLoaded == false)
+    }
+
     @Test func av1PromptBypassDoesNotTreatFixturePreloadAsImplicitSkip() {
         #expect(
             ContentViewModel.shouldBypassAV1Prompt(

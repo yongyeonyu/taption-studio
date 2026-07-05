@@ -1122,7 +1122,10 @@ final class ContentViewModel: ObservableObject {
     }
 
     var isVideoLoaded: Bool {
-        selectedVideoURL != nil || selectedPhotoLibraryVideoIdentifier != nil
+        selectedVideoURL != nil
+            || selectedPhotoLibraryVideoIdentifier != nil
+            || player != nil
+            || !nleTimelineClips.isEmpty
     }
 
     var isHomeScreen: Bool {
@@ -1132,6 +1135,7 @@ final class ContentViewModel: ObservableObject {
             && selectedSrtURL == nil
             && loadedAISSProjectURL == nil
             && projectEditableFinalTrackURL == nil
+            && nleTimelineClips.isEmpty
             && player == nil
             && subtitles.isEmpty
             && projectReferenceTracks.isEmpty
