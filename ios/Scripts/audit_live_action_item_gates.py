@@ -34,7 +34,6 @@ DEFAULT_WHISPER_VAD_BENCHMARK = Path("docs/speech_stt/whisper_vad_benchmark_2026
 LIVE_ORDER = [
     "touch-latency-procreate-class-input-pipeline",
     "ipad-keyboard-spurious-popup-stuck-dismissal",
-    "video-player-top-right-clip-delete-and-subtitle-cleanup",
     "nle-selected-clip-gap-snap-and-subtitle-time-ripple",
     "manual-vad-menu-and-explicit-speech-region-detection",
     "recognition-model-lifecycle-hardening",
@@ -711,85 +710,6 @@ def keyboard_spurious_popup_item() -> dict[str, Any]:
         ],
     )
 
-def video_player_clip_delete_item(repo_root: Path) -> dict[str, Any]:
-    video_panel_source = read_text(repo_root / "ios/Taption/UI/Release/VideoPlayerPanelView.swift")
-    view_model_source = read_text(repo_root / "ios/Taption/UI/Release/ContentViewModel+NLEMulticlip.swift")
-    subtitle_history_source = read_text(repo_root / "ios/Taption/UI/Release/ContentViewModel+SubtitleEdit.swift")
-    test_source = read_text(repo_root / "ios/TaptionTests/UI/ContentViewModelTests+Import.swift")
-    facts = {
-        "top_right_x_route_present": (
-            "clipDeletionConfirmation" in video_panel_source
-            and "topRightCloseActionButton" in video_panel_source
-            and "pendingClipDeletionConfirmation" in video_panel_source
-        ),
-        "destructive_confirmation_present": (
-            "VideoPlayerClipDeletionConfirmation" in video_panel_source
-            and "deleteNLEClipConfirmButtonTitle" in video_panel_source
-            and "role: .destructive" in video_panel_source
-        ),
-        "model_delete_gap_cleanup_present": (
-            "deleteFocusedNLEClipFromVideoPlayer" in view_model_source
-            and "applyNLETimelineGapCleanup" in view_model_source
-            and "deleted_speech_range_count" in view_model_source
-            and "shifted_subtitle_count" in view_model_source
-        ),
-        "undo_snapshot_with_subtitles_present": (
-            "beforeSubtitles" in subtitle_history_source
-            and "registerNLETimelineEdit(before: editSnapshotBefore, beforeSubtitles: subtitlesBefore)" in view_model_source
-        ),
-        "local_model_cleanup_test_present": (
-            "videoPlayerClipDeleteCleansSubtitlesSpeechRangesAndUndoSnapshot" in test_source
-        ),
-        "local_export_source_parity_test_present": (
-            "videoPlayerClipDeleteExportSourceMatchesGapClosedTimeline" in test_source
-            and "composition_video_segment_count" in test_source
-            and "SubtitleVideoExportRenderer.makePlan" in test_source
-        ),
-    }
-    local_proof_ready = all(facts.values())
-    if local_proof_ready:
-        return {
-            "id": "video-player-top-right-clip-delete-and-subtitle-cleanup",
-            "status": "blocked",
-            "accepted": False,
-            "safely_blocked": True,
-            "blocked_reasons": ["actual_burned_export_file_proof_missing"],
-            "next_unblock_actions": [
-                "Run a final burned-subtitle video export proof after clip delete and gap close, then inspect the produced video duration/segments and subtitle timing.",
-            ],
-            "facts": facts,
-            "proof_boundary": [
-                "Source and focused tests prove the top-right X route, destructive confirmation, selected/playhead target resolution, clip gap close, subtitle/VAD mechanical cleanup, undo snapshot, and export-source/plan parity.",
-                "They do not by themselves prove a completed CoreAnimation burn-in export file from BurnedSubtitleVideoExportRenderer.prepareAndRender.",
-            ],
-        }
-    blocked_reasons: list[str] = []
-    next_unblock_actions: list[str] = []
-    if not facts["top_right_x_route_present"] or not facts["destructive_confirmation_present"]:
-        blocked_reasons.append("video_player_top_right_clip_delete_not_implemented")
-        next_unblock_actions.append("Add the top-right current-video info widget plus adjacent destructive clip-delete X.")
-    if not facts["model_delete_gap_cleanup_present"] or not facts["undo_snapshot_with_subtitles_present"]:
-        blocked_reasons.append("clip_delete_gap_close_subtitle_vad_cleanup_not_proved")
-        next_unblock_actions.append(
-            "Delete the selected/current NLE clip, close the gap, shift subtitles/VAD ranges mechanically, and preserve undo/autosave safety."
-        )
-    if not facts["local_export_source_parity_test_present"]:
-        blocked_reasons.append("clip_delete_gap_close_export_parity_proof_missing")
-        next_unblock_actions.append("Verify export source and subtitle plan match the edited timeline after deletion and gap close.")
-    return {
-        "id": "video-player-top-right-clip-delete-and-subtitle-cleanup",
-        "status": "blocked",
-        "accepted": False,
-        "safely_blocked": True,
-        "blocked_reasons": blocked_reasons or ["actual_burned_export_file_proof_missing"],
-        "next_unblock_actions": next_unblock_actions or [
-            "Run a final burned-subtitle video export proof after clip delete and gap close."
-        ],
-        "facts": facts,
-        "proof_boundary": [],
-    }
-
-
 def nle_gap_snap_item() -> dict[str, Any]:
     return static_blocked_item(
         "nle-selected-clip-gap-snap-and-subtitle-time-ripple",
@@ -1113,7 +1033,6 @@ def audit(args: argparse.Namespace) -> dict[str, Any]:
             comprehensive_touch_analysis=comprehensive_touch_analysis,
         ),
         keyboard_spurious_popup_item(),
-        video_player_clip_delete_item(repo_root),
         nle_gap_snap_item(),
         manual_vad_item(),
         recognition_item(repo_root),

@@ -1212,6 +1212,90 @@ extension ContentViewModelTests {
         #expect(model.waveformSpeechRanges == [WaveformSpeechRange(start: 0.2, end: 0.9)])
     }
 
+    @Test func videoPlayerClipDeleteBurnedExportRendersGapClosedTimelineFile() async throws {
+        let recorder = AutomationEventRecorder()
+        let firstURL = temporaryNLEVideoURL(filename: "burned-delete-first.mov")
+        let secondURL = temporaryNLEVideoURL(filename: "burned-delete-second.mov")
+        try await makeTinyNLEVideo(at: firstURL, frameCount: 30)
+        try await makeTinyNLEVideo(at: secondURL, frameCount: 30)
+
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: firstURL.lastPathComponent,
+            sourceURL: firstURL,
+            runtimeAsset: AVURLAsset(url: firstURL),
+            duration: 1,
+            fps: 30,
+            resolution: CGSize(width: 160, height: 90)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: secondURL.lastPathComponent,
+            sourceURL: secondURL,
+            runtimeAsset: AVURLAsset(url: secondURL),
+            duration: 1,
+            fps: 30,
+            resolution: CGSize(width: 160, height: 90)
+        )
+        #expect(await waitForAutomationEvent(
+            recorder,
+            named: "nle_multisource_composition_rebuild_completed"
+        ))
+        model.subtitles = [
+            SubtitleSegment(index: 1, start: 0.1, end: 0.8, text: "removed"),
+            SubtitleSegment(index: 2, start: 1.2, end: 1.7, text: "burned one"),
+            SubtitleSegment(index: 3, start: 1.75, end: 1.95, text: "burned two")
+        ]
+        model.waveformSpeechRanges = [
+            WaveformSpeechRange(start: 0.2, end: 0.6),
+            WaveformSpeechRange(start: 1.2, end: 1.9)
+        ]
+
+        model.selectedNLEClipID = "clip_0_first"
+        #expect(model.deleteFocusedNLEClipFromVideoPlayer())
+        #expect(await waitForAutomationEvent(
+            recorder,
+            named: "nle_multisource_composition_rebuild_completed"
+        ))
+
+        let exportSource = try #require(model.burnedSubtitleVideoExportSource)
+        let exportSubtitles = model.correctedSubtitlesForCurrentFPS().filter { !$0.isGap }
+        #expect(exportSubtitles.map(\.text) == ["burned one", "burned two"])
+        #expect(abs((exportSubtitles.first?.start ?? -1) - 0.2) < 0.0001)
+
+        let progressRecorder = BurnedExportProgressRecorder()
+        let (outputURL, plan) = try await BurnedSubtitleVideoExportRenderer.prepareAndRender(
+            source: exportSource,
+            subtitles: exportSubtitles,
+            settings: .desktopDefault,
+            outputFormat: .mov,
+            fallbackBaseName: model.subtitleVideoExportBaseName,
+            fps: model.videoState.normalizedFPS,
+            reportProgress: { progress in
+                await progressRecorder.append(progress)
+            }
+        )
+        defer { try? FileManager.default.removeItem(at: outputURL.deletingLastPathComponent()) }
+
+        #expect(BurnedSubtitleVideoExportRenderer.outputFileIsUsable(outputURL))
+        let fileSize = try #require(
+            FileManager.default.attributesOfItem(atPath: outputURL.path)[.size] as? NSNumber
+        )
+        #expect(fileSize.int64Value > 0)
+        let renderedAsset = AVURLAsset(url: outputURL)
+        let renderedDuration = try await renderedAsset.load(.duration).seconds
+        let renderedVideoTracks = try await renderedAsset.loadTracks(withMediaType: .video)
+        #expect(renderedVideoTracks.count == 1)
+        #expect(abs(renderedDuration - 1.0) < 0.25)
+        #expect(abs(plan.duration - 1.0) < 0.05)
+        #expect(plan.outputFilename == "1 clip_자막입힘.mov")
+        #expect(await progressRecorder.hasSamples())
+        #expect(model.waveformSpeechRanges == [WaveformSpeechRange(start: 0.2, end: 0.9)])
+    }
+
     @Test func nleMultisourceWaveformReloadUsesCombinedWaveformSpeechLoader() async throws {
         let recorder = AutomationEventRecorder()
         var capturedRequest: WaveformSpeechRegionCombinedAssetLoadRequest?
@@ -3089,6 +3173,18 @@ private func waitForAutomationEvent(
         try? await Task.sleep(nanoseconds: 25_000_000)
     }
     return false
+}
+
+private actor BurnedExportProgressRecorder {
+    private var samples: [Double] = []
+
+    func append(_ sample: Double) {
+        samples.append(sample)
+    }
+
+    func hasSamples() -> Bool {
+        !samples.isEmpty
+    }
 }
 
 private func temporaryNLEVideoURL(filename: String) -> URL {

@@ -47,8 +47,8 @@
 
 ## Live Action Item Order
 
-- remaining live action item count: `11`
-- current active order: `1 / 11`
+- remaining live action item count: `10`
+- current active order: `1 / 10`
 - current active item: `touch-latency-procreate-class-input-pipeline`
 - Detailed completed proof context for the live queue moved to
   `docs/planning_queue/complete_action_item.md`; current executable evidence
@@ -58,43 +58,38 @@
      internal replay remains separate.
   2. iPad keyboard stuck dismissal: latest real-device logs must be captured and
      the unexpected keyboard popup that does not disappear must be fixed.
-  3. Video player clip delete: a separate top-right video-player `X` next to
-     the current-video info widget should delete the current NLE clip, close the
-     gap by pulling later timeline content forward, and mechanically clean
-     subtitle/VAD timing.
-  4. NLE gap snap: selected left-edge double tap/drag should close the previous
+  3. NLE gap snap: selected left-edge double tap/drag should close the previous
      clip gap and update subtitle timing without rerunning STT/VAD/Whisper.
-  5. Manual VAD menu: automatic VAD must stop, and speech-region detection
+  4. Manual VAD menu: automatic VAD must stop, and speech-region detection
      should run only after the owner opens the VAD popup and confirms.
-  6. Recognition model lifecycle: Medium manifest-accepted install/relaunch
+  5. Recognition model lifecycle: Medium manifest-accepted install/relaunch
      proof and VAD accuracy acceptance are still open; Medium must be fixed
      before release, using an alternate acceptable Medium model if the current
      model route remains unavailable.
-  7. App Store closeout: account-side App Store Text, metadata, privacy,
+  6. App Store closeout: account-side App Store Text, metadata, privacy,
      screenshots, review notes, and paid pricing are still unverified.
-  8. NLE compatibility: local Taption package/FCPXML compatibility gates pass;
+  7. NLE compatibility: local Taption package/FCPXML compatibility gates pass;
      LumaFusion/VLLO project formats stay blocked, and connected-device
      multiclip touch proof remains open.
-  9. iPhone support: low-end phone connected-device performance proof is still
+  8. iPhone support: low-end phone connected-device performance proof is still
      required before changing release target family.
-  10. High-tier STT1/STT2/VAD: STT2 regional-specialized models and the
+  9. High-tier STT1/STT2/VAD: STT2 regional-specialized models and the
      higher-tier ensemble are required follow-ups; accepted connected-device
      proof remains required before public/default exposure.
-  11. RNNoise: RNNoise implementation is required for the ensemble path; model
+  10. RNNoise: RNNoise implementation is required for the ensemble path; model
      license/App Review approval plus connected/low-end performance proof remain
      required before user-visible UI.
 - order:
   1. `touch-latency-procreate-class-input-pipeline`
   2. `ipad-keyboard-spurious-popup-stuck-dismissal`
-  3. `video-player-top-right-clip-delete-and-subtitle-cleanup`
-  4. `nle-selected-clip-gap-snap-and-subtitle-time-ripple`
-  5. `manual-vad-menu-and-explicit-speech-region-detection`
-  6. `recognition-model-lifecycle-hardening`
-  7. `app-store-closeout`
-  8. `nle-project-compatibility-and-multiclip-editing`
-  9. `ipad-portrait-refinement-and-iphone-support`
-  10. `high-tier-stt1-stt2-vad-ensemble`
-  11. `rnnoise-audio-noise-reduction`
+  3. `nle-selected-clip-gap-snap-and-subtitle-time-ripple`
+  4. `manual-vad-menu-and-explicit-speech-region-detection`
+  5. `recognition-model-lifecycle-hardening`
+  6. `app-store-closeout`
+  7. `nle-project-compatibility-and-multiclip-editing`
+  8. `ipad-portrait-refinement-and-iphone-support`
+  9. `high-tier-stt1-stt2-vad-ensemble`
+  10. `rnnoise-audio-noise-reduction`
 
 ## P0. Complete NLE / Playback Speed
 
@@ -162,43 +157,6 @@
   - `ios/Taption/UX/Release/KeyboardNavigationOverlayPolicy.swift`
   - `ios/Taption/UI/Release/SubtitleMultilineTextInputView.swift`
   - `ios/Taption/UI/Release/VideoTimelinePanels.swift`
-
-### `video-player-top-right-clip-delete-and-subtitle-cleanup`
-
-- Owner request: restore the clip delete `X` route, but place it in the video
-  player top-right area as a separate `X` next to the current video information
-  widget instead of returning it to the video player bottom. Deleting the current
-  clip should also mechanically clean up subtitles and any already-computed VAD
-  ranges for the removed clip range.
-- Remaining actions:
-  1. Add a video-player top-right current-video information widget plus a
-     separate adjacent `X`; keep the top-left video-player menu reserved for
-     project-wide resolution/aspect/fit controls.
-  2. Resolve the delete target as the selected NLE clip first, then the
-     playhead/current video clip when no explicit clip is selected; disable or
-     hide the action when no NLE clip target exists.
-  3. Show a destructive confirmation that names the target clip and summarizes
-     subtitle cleanup before applying the delete.
-  4. Delete the target clip through the NLE planner/model path, rebuild
-     multisource playback, preserve undo/autosave/progressive snapshot safety,
-     seek to a valid neighboring clip or timeline frame, and log the result.
-  5. Close the deleted clip gap by pulling later timeline content forward by the
-     removed duration.
-  6. Clean subtitles mechanically without rerunning Recognition, VAD, or
-     Whisper: remove subtitle rows that belong to the deleted clip range, then
-     recalculate and renumber remaining subtitle timing after the gap-close
-     shift.
-  7. If VAD speech ranges already exist, delete the ranges in the removed clip
-     span and shift/edit the remaining ranges with the same gap-close timing
-     policy.
-  8. Verify the exported final video/subtitle output matches the edited timeline:
-     the deleted clip is gone, later clips are pulled forward with no gap, and
-     subtitle/VAD timing reflects the same shift.
-- Owner files:
-  - `ios/Taption/UI/Release/VideoPlayerPanelView.swift`
-  - `ios/Taption/UI/Release/EditorCanvasView+Widgets.swift`
-  - `ios/Taption/UI/Release/ContentViewModel+NLEMulticlip.swift`
-  - `ios/Taption/Core/Common/Project/NLEMulticlipTimelinePlanner.swift`
 
 ### `nle-selected-clip-gap-snap-and-subtitle-time-ripple`
 

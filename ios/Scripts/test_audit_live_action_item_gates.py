@@ -96,8 +96,8 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
         self.assertEqual(payload["schema"], "taption.live_action_item_gates.v1")
         self.assertEqual(payload["status"], "blocked_external_gates")
         self.assertTrue(payload["all_local_gates_accounted"])
-        self.assertEqual(payload["item_count"], 11)
-        self.assertEqual(len(payload["action_items_order"]), 11)
+        self.assertEqual(payload["item_count"], 10)
+        self.assertEqual(len(payload["action_items_order"]), 10)
         self.assertEqual(payload["missing_audit_items"], [])
         self.assertEqual(payload["audit_items_not_in_action_items"], [])
         items = {item["id"]: item for item in payload["items"]}
@@ -132,6 +132,7 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
             items["ipad-keyboard-spurious-popup-stuck-dismissal"]["blocked_reasons"],
         )
         self.assertNotIn("timeline-zoom-window-duration-setting", items)
+        self.assertNotIn("video-player-top-right-clip-delete-and-subtitle-cleanup", items)
         for item_id in [
             "nle-selected-clip-gap-snap-and-subtitle-time-ripple",
             "manual-vad-menu-and-explicit-speech-region-detection",
@@ -140,19 +141,6 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
             self.assertTrue(items[item_id]["safely_blocked"])
             self.assertTrue(items[item_id]["next_unblock_actions"])
         self.assertNotIn("playhead-subtitle-preview-fluorescent-yellow-text", items)
-        self.assertEqual(
-            items["video-player-top-right-clip-delete-and-subtitle-cleanup"]["status"],
-            "blocked",
-        )
-        self.assertTrue(
-            items["video-player-top-right-clip-delete-and-subtitle-cleanup"]["facts"][
-                "local_export_source_parity_test_present"
-            ]
-        )
-        self.assertEqual(
-            items["video-player-top-right-clip-delete-and-subtitle-cleanup"]["blocked_reasons"],
-            ["actual_burned_export_file_proof_missing"],
-        )
         self.assertTrue(items["recognition-model-lifecycle-hardening"]["next_unblock_actions"])
         self.assertNotIn(
             "Attach a Taption-controlled Medium manifest entry",

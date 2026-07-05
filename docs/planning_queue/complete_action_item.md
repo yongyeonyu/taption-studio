@@ -15,6 +15,30 @@
 
 ## 2026-07-05
 
+### `video-player-top-right-clip-delete-and-subtitle-cleanup`
+
+- 이관: video-player top-right clip delete and subtitle cleanup is closed from
+  the live queue. The visible route, destructive confirmation, selected/current
+  NLE clip target resolution, gap-close delete, subtitle/VAD mechanical cleanup,
+  undo snapshot, and export source parity were already covered by focused
+  source/model tests; the remaining proof gap was the actual burned-subtitle
+  renderer output file.
+- Implementation notes: added focused proof
+  `videoPlayerClipDeleteBurnedExportRendersGapClosedTimelineFile`, which builds
+  two tiny NLE video sources, deletes the first clip through the video-player
+  route, verifies the remaining subtitles and speech ranges are shifted without
+  rerunning Recognition/VAD/Whisper, then calls
+  `BurnedSubtitleVideoExportRenderer.prepareAndRender` and verifies the rendered
+  output file is usable, has a video track, and keeps the gap-closed one-second
+  duration.
+- Proof: `git diff --check` passed; `python3 -m unittest
+  ios/Scripts/test_audit_live_action_item_gates.py -q` passed; focused
+  `xcodebuild test -project ios/taption.xcodeproj -scheme Taption -destination
+  'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+  -parallel-testing-enabled NO
+  -only-testing:TaptionTests/ContentViewModelTests/videoPlayerClipDeleteBurnedExportRendersGapClosedTimelineFile
+  -quiet` passed.
+
 ### `timeline-zoom-window-duration-setting`
 
 - 이관: `Zoom Window Duration` is closed from the live queue. The editor

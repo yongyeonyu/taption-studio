@@ -3,7 +3,6 @@
   "action_items_order": [
     "touch-latency-procreate-class-input-pipeline",
     "ipad-keyboard-spurious-popup-stuck-dismissal",
-    "video-player-top-right-clip-delete-and-subtitle-cleanup",
     "nle-selected-clip-gap-snap-and-subtitle-time-ripple",
     "manual-vad-menu-and-explicit-speech-region-detection",
     "recognition-model-lifecycle-hardening",
@@ -17,7 +16,6 @@
   "audit_item_order": [
     "touch-latency-procreate-class-input-pipeline",
     "ipad-keyboard-spurious-popup-stuck-dismissal",
-    "video-player-top-right-clip-delete-and-subtitle-cleanup",
     "nle-selected-clip-gap-snap-and-subtitle-time-ripple",
     "manual-vad-menu-and-explicit-speech-region-detection",
     "recognition-model-lifecycle-hardening",
@@ -28,7 +26,7 @@
     "rnnoise-audio-noise-reduction"
   ],
   "audit_items_not_in_action_items": [],
-  "item_count": 11,
+  "item_count": 10,
   "item_order_matches_action_items": true,
   "items": [
     {
@@ -201,30 +199,6 @@
       ],
       "proof_boundary": [
         "Focused keyboard cleanup tests and install proof do not replace the missing owner-session stuck-keyboard log."
-      ],
-      "safely_blocked": true,
-      "status": "blocked"
-    },
-    {
-      "accepted": false,
-      "blocked_reasons": [
-        "actual_burned_export_file_proof_missing"
-      ],
-      "facts": {
-        "destructive_confirmation_present": true,
-        "local_export_source_parity_test_present": true,
-        "local_model_cleanup_test_present": true,
-        "model_delete_gap_cleanup_present": true,
-        "top_right_x_route_present": true,
-        "undo_snapshot_with_subtitles_present": true
-      },
-      "id": "video-player-top-right-clip-delete-and-subtitle-cleanup",
-      "next_unblock_actions": [
-        "Run a final burned-subtitle video export proof after clip delete and gap close, then inspect the produced video duration/segments and subtitle timing."
-      ],
-      "proof_boundary": [
-        "Source and focused tests prove the top-right X route, destructive confirmation, selected/playhead target resolution, clip gap close, subtitle/VAD mechanical cleanup, undo snapshot, and export-source/plan parity.",
-        "They do not by themselves prove a completed CoreAnimation burn-in export file from BurnedSubtitleVideoExportRenderer.prepareAndRender."
       ],
       "safely_blocked": true,
       "status": "blocked"
@@ -1502,7 +1476,7 @@
     "This audit prevents local/source gates from being confused with account, device, owner, or license proof."
   ],
   "ready_for_device_proof_count": 0,
-  "safely_blocked_count": 11,
+  "safely_blocked_count": 10,
   "schema": "taption.live_action_item_gates.v1",
   "status": "blocked_external_gates",
   "unaccounted_blockers": [],
