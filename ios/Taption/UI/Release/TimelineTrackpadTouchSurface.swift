@@ -170,6 +170,7 @@ nonisolated struct TimelineTrackpadDragSummaryDiagnostic: Equatable {
     var latestMode = "none"
     var moveEventCount = 0
     var changedTouchCount = 0
+    var maxChangedTouchCount = 0
     var touchSampleCount = 0
     var coalescedTouchCount = 0
     var predictedTouchCount = 0
@@ -197,6 +198,7 @@ nonisolated struct TimelineTrackpadDragSummaryDiagnostic: Equatable {
     ) {
         moveEventCount += 1
         self.changedTouchCount += changedTouchCount
+        maxChangedTouchCount = max(maxChangedTouchCount, changedTouchCount)
         self.coalescedTouchCount += coalescedTouchCount
         self.predictedTouchCount += predictedTouchCount
         touchSampleCount += max(0, changedTouchCount) + max(0, coalescedTouchCount)
@@ -1335,20 +1337,30 @@ final class TimelineTrackpadUIView: UIView {
         guard let diagnostic = dragSummaryDiagnostic,
               diagnostic.shouldEmit
         else { return }
+        let summaryMode = mode == .none ? diagnostic.latestMode : String(describing: mode)
+        let summaryTouchWindowKind = touchWindowKind(for: summaryMode)
+        let summaryTouchCount = activeTouches.isEmpty
+            ? max(activeTouches.count, diagnostic.maxChangedTouchCount)
+            : activeTouches.count
+        let summaryInputKind = summaryTouchCount >= 2
+            || summaryTouchWindowKind == "two_finger_slice"
+            || summaryTouchWindowKind == "pinch"
+            ? "multi_touch"
+            : "touch"
         InteractionDiagnosticsLogger.shared.log(
             "input_touch_trackpad_drag_summary",
             fields: diagnostic.fields(
                 endedUptime: CACurrentMediaTime(),
                 phase: phase,
-                touchCount: activeTouches.count,
-                mode: String(describing: mode),
-                inputKind: activeTouches.count >= 2 ? "multi_touch" : "touch",
+                touchCount: summaryTouchCount,
+                mode: summaryMode,
+                inputKind: summaryInputKind,
                 screenMode: preservesKeyboardOnTouch ? "editor_text_editing" : "editor",
                 location: diagnosticTouchLocation(),
                 allowsTwoFingerSlice: allowsTwoFingerSlice,
                 preservesKeyboard: preservesKeyboardOnTouch,
                 isPlaying: isPlaying,
-                touchWindowKind: touchWindowKind()
+                touchWindowKind: summaryTouchWindowKind
             ),
             flush: true
         )

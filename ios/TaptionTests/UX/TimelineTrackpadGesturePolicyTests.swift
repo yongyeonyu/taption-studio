@@ -57,6 +57,7 @@ struct TimelineTrackpadGesturePolicyTests {
         #expect(fields["touch_sample_count"] == .int(5))
         #expect(fields["coalesced_touch_count"] == .int(3))
         #expect(fields["predicted_touch_count"] == .int(3))
+        #expect(diagnostic.maxChangedTouchCount == 1)
         #expect(fields["visual_callback_count_per_drag"] == .int(2))
         #expect(fields["model_commit_count_per_drag"] == .int(3))
         #expect(fields["snap_candidate_lookup_count"] == .int(0))
@@ -83,6 +84,39 @@ struct TimelineTrackpadGesturePolicyTests {
         #expect(visualCallbackGapMaxMS > 17.9)
         #expect(visualCallbackGapMaxMS < 18.1)
         #expect(Self.doubleValue(fields["touch_sample_rate_hz"]) ?? 0 > 249)
+    }
+
+    @Test func touchDragSummaryTracksMaxChangedTouchesSeparatelyFromAggregateCount() {
+        var diagnostic = TimelineTrackpadDragSummaryDiagnostic(
+            sequenceID: 43,
+            beganUptime: 200
+        )
+
+        diagnostic.recordMove(
+            changedTouchCount: 1,
+            coalescedTouchCount: 0,
+            predictedTouchCount: 0,
+            at: 200.010
+        )
+        diagnostic.recordMove(
+            changedTouchCount: 1,
+            coalescedTouchCount: 0,
+            predictedTouchCount: 0,
+            at: 200.020
+        )
+
+        #expect(diagnostic.changedTouchCount == 2)
+        #expect(diagnostic.maxChangedTouchCount == 1)
+
+        diagnostic.recordMove(
+            changedTouchCount: 2,
+            coalescedTouchCount: 0,
+            predictedTouchCount: 0,
+            at: 200.030
+        )
+
+        #expect(diagnostic.changedTouchCount == 4)
+        #expect(diagnostic.maxChangedTouchCount == 2)
     }
 
     @Test func touchLatencyDiagnosticFieldsExposeTimingAndPredictionCounters() {
