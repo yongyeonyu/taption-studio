@@ -458,6 +458,12 @@ extension EditorCanvasView {
 
     func updateTrackpadSliceVisualOffset(_ offsetY: CGFloat) {
         let nextOffsetY = offsetY
+        let nextIsActive = nextOffsetY != 0
+        guard nextOffsetY != trackpadSliceVisualOffsetY ||
+                isPlayheadSliceDragActive != nextIsActive ||
+                isPlayheadMovementVisualActive != nextIsActive else {
+            return
+        }
         if nextOffsetY != 0, trackpadSliceVisualOffsetY == 0 {
             handleTimelineUserNavigationStarted()
             onPausePlaybackForTimelineInteraction()
@@ -480,10 +486,9 @@ extension EditorCanvasView {
             flush: nextOffsetY == 0
         )
         trackpadSliceVisualOffsetY = nextOffsetY
-        
-        let isActive = nextOffsetY != 0
-        isPlayheadSliceDragActive = isActive
-        isPlayheadMovementVisualActive = isActive
+
+        isPlayheadSliceDragActive = nextIsActive
+        isPlayheadMovementVisualActive = nextIsActive
     }
 
     func cancelPendingSliceDraftInteractions() {

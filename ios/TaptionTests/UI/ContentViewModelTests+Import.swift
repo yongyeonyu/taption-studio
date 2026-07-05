@@ -2687,6 +2687,73 @@ extension ContentViewModelTests {
         }
     }
 
+    @Test func nleMultisourceCompositionSkipsRebuildWhenCurrentSignatureIsReady() async throws {
+        let recorder = AutomationEventRecorder()
+        let firstURL = temporaryNLEVideoURL(filename: "ready-signature-first.mov")
+        let secondURL = temporaryNLEVideoURL(filename: "ready-signature-second.mov")
+        try await makeTinyNLEVideo(at: firstURL, frameCount: 30)
+        try await makeTinyNLEVideo(at: secondURL, frameCount: 30)
+
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: firstURL.lastPathComponent,
+            sourceURL: firstURL,
+            runtimeAsset: AVURLAsset(url: firstURL),
+            duration: 1,
+            fps: 30,
+            resolution: CGSize(width: 160, height: 90)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: secondURL.lastPathComponent,
+            sourceURL: secondURL,
+            runtimeAsset: AVURLAsset(url: secondURL),
+            duration: 1,
+            fps: 30,
+            resolution: CGSize(width: 160, height: 90)
+        )
+
+        #expect(await waitForAutomationEvent(
+            recorder,
+            matching: { event, fields in
+                event == "nle_multisource_composition_rebuild_completed" &&
+                    fields["reason"] == .string("media_open")
+            }
+        ))
+
+        let rebuildStartCountBefore = recorder.events.filter { event, _ in
+            event == "nle_multisource_composition_rebuild_started"
+        }.count
+        let snapshot = model.currentNLETimelineEditSnapshot()
+        model.restoreNLETimelineEditSnapshot(snapshot, reason: "unit_same_signature_restore")
+
+        let skippedEvent = recorder.events.last { event, fields in
+            event == "nle_multisource_composition_rebuild_skipped" &&
+                fields["reason"] == .string("unit_same_signature_restore") &&
+                fields["status"] == .string("current_signature_ready")
+        }
+        #expect(skippedEvent?.1["clip_count"] == .int(2))
+        #expect(skippedEvent?.1["is_player_ready"] == .bool(true))
+        #expect(skippedEvent?.1["target_frame"] == .int(model.videoState.currentFrame))
+        #expect(skippedEvent?.1["preserves_existing_speech_ranges"] == .bool(true))
+        if case .string(let cacheKey)? = skippedEvent?.1["cache_key"] {
+            #expect(cacheKey.hasPrefix("nle|v2|timeline_fps=30000|"))
+            #expect(cacheKey.contains("id=clip_0_ready-signature-first"))
+            #expect(cacheKey.contains("id=clip_1_ready-signature-second"))
+        } else {
+            Issue.record("Expected ready-signature skip cache key.")
+        }
+        let rebuildStartCountAfter = recorder.events.filter { event, _ in
+            event == "nle_multisource_composition_rebuild_started"
+        }.count
+        #expect(rebuildStartCountAfter == rebuildStartCountBefore)
+        #expect(model.player != nil)
+    }
+
     @Test func nlePlaybackToggleRebuildsMissingMultisourcePlayerAndStartsPlayback() async throws {
         let recorder = AutomationEventRecorder()
         let firstURL = temporaryNLEVideoURL(filename: "playback-rebuild-first.mov")

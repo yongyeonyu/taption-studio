@@ -1958,6 +1958,42 @@ extension ContentViewModel {
     ) {
         let clips = nleTimelineClips
         guard clips.count > 1 else { return }
+        let timelineFPS = nleTimelinePrimaryFPS
+        let compositionCacheKey = Self.nleMultisourceWaveformCacheKey(
+            clips: clips,
+            timelineFPS: timelineFPS
+        )
+        if isNLEMultisourceCompositionReady(cacheKey: compositionCacheKey) {
+            let targetFrame = focusFrame ?? videoState.currentFrame
+            let clampedFrame = FrameClockSync.clampedFrame(
+                targetFrame,
+                totalFrames: max(videoState.totalFrames, nleTimelineTotalFrames)
+            )
+            if focusFrame != nil, clampedFrame != videoState.currentFrame {
+                seek(toFrame: clampedFrame, exact: true, clearsSelection: false)
+            }
+            if startsPlaybackWhenReady {
+                startPlaybackAfterNLEMultisourceRebuild(
+                    preservingSelectionForEditing: preservingSelectionForEditingOnPlaybackStart
+                )
+            }
+            pendingNLEMultisourcePlaybackGeneration = nil
+            pendingNLEMultisourcePlaybackPreservesSelection = false
+            logAutomation(
+                "nle_multisource_composition_rebuild_skipped",
+                fields: [
+                    "reason": .string(reason),
+                    "clip_count": .int(clips.count),
+                    "cache_key": .string(compositionCacheKey),
+                    "is_player_ready": .bool(player != nil),
+                    "target_frame": .int(clampedFrame),
+                    "starts_playback_when_ready": .bool(startsPlaybackWhenReady),
+                    "preserves_existing_speech_ranges": .bool(preservesExistingSpeechRanges),
+                    "status": .string("current_signature_ready")
+                ]
+            )
+            return
+        }
         loadedMediaRuntimeOverrides = LoadedMediaRuntimeOverrides(
             exportSource: nil,
             waveformSourceID: loadedMediaRuntimeOverrides?.waveformSourceID,
@@ -2004,7 +2040,6 @@ extension ContentViewModel {
             pendingNLEMultisourcePlaybackGeneration = nil
             pendingNLEMultisourcePlaybackPreservesSelection = false
         }
-        let timelineFPS = nleTimelinePrimaryFPS
         let runtimeAssets = nleRuntimeAssetByClipID
         let runtimeSourceURLs = Dictionary(
             uniqueKeysWithValues: clips.compactMap { clip -> (String, URL)? in
@@ -2067,10 +2102,7 @@ extension ContentViewModel {
                         return
                     }
                     self.prepareLoadedMediaPlayer(for: composition)
-                    let waveformCacheKey = Self.nleMultisourceWaveformCacheKey(
-                        clips: clips,
-                        timelineFPS: timelineFPS
-                    )
+                    let waveformCacheKey = compositionCacheKey
                     let exportDisplayName = self.nleMultisourceExportDisplayName(clipCount: clips.count)
                     let exportSourceID = Self.nleMultisourceExportSourceID(
                         clips: clips,
@@ -2158,6 +2190,16 @@ extension ContentViewModel {
                 }
             }
         }
+    }
+
+    private func isNLEMultisourceCompositionReady(cacheKey: String) -> Bool {
+        guard player != nil,
+              loadedMediaRuntimeOverrides?.waveformSourceID == "nle_multisource_composition",
+              loadedMediaRuntimeOverrides?.waveformCacheKey == cacheKey,
+              case .runtimeAsset = loadedMediaRuntimeOverrides?.exportSource else {
+            return false
+        }
+        return true
     }
 
     private func clearPendingNLEMultisourcePlaybackRequest(generation: Int) {

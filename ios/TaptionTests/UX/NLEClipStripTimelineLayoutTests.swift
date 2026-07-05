@@ -451,6 +451,24 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(nleSplit.lowerBound < subtitleSplit.lowerBound)
     }
 
+    @Test func trackpadSliceVisualOffsetSkipsDuplicateNoopUpdatesBeforeLogging() throws {
+        let source = try sourceText("Taption/UI/Release/EditorCanvasView+Actions.swift")
+        let updateSource = try sourceSlice(
+            in: source,
+            from: "func updateTrackpadSliceVisualOffset",
+            to: "func cancelPendingSliceDraftInteractions"
+        )
+
+        #expect(updateSource.contains("let nextIsActive = nextOffsetY != 0"))
+        #expect(updateSource.contains("guard nextOffsetY != trackpadSliceVisualOffsetY"))
+        #expect(updateSource.contains("isPlayheadSliceDragActive != nextIsActive"))
+        #expect(updateSource.contains("isPlayheadMovementVisualActive != nextIsActive"))
+        #expect(updateSource.contains("return"))
+        let noopGuard = try #require(updateSource.range(of: "guard nextOffsetY != trackpadSliceVisualOffsetY"))
+        let traceLog = try #require(updateSource.range(of: "logEditorInteractionTrace("))
+        #expect(noopGuard.lowerBound < traceLog.lowerBound)
+    }
+
     @Test func waveformAndSubtitleSurfacesSetSliceEditTarget() throws {
         let waveformSource = try sourceText("Taption/UI/Release/WaveformPanelView.swift")
         let subtitleSource = try sourceText("Taption/UI/Release/EditMode/EditorCanvasView+SubtitleSegmentEditMode.swift")

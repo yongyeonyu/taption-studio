@@ -59,6 +59,12 @@ evidence surfaces.
   `ios/Reports/BetaDeviceTest/waveform-progress-postpatch-20260706T0304Z/`,
   and
   `ios/Reports/Automation/20260706-030534-ipad-waveform-postpatch-alive-latest.jsonl`.
+- The latest touch/NLE response optimization skips redundant multi-source NLE
+  AV composition/player rebuilds when the current player/export runtime and
+  waveform cache key already match the requested clip/FPS signature, and skips
+  duplicate trackpad slice visual no-op state/log writes. Focused NLE tests,
+  focused trackpad/source tests, `git diff --check`, and generic iOS build
+  passed. This is not closure proof for the physical two-finger UITouch gate.
 - Device runtime behavior remains separate from release upload/install proof.
 - Current execution source of truth is `docs/planning_queue/ACTION_ITEMS.md`.
 - Historical release, NLE, STT, Jammini, and long handoff notes were compacted

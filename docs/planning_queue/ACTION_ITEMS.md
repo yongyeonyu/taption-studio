@@ -192,6 +192,17 @@
       `input_touch_trackpad_drag_summary_record_count=0`, and
       `xcui_trackpad_two_finger_slice_visual_count=0` because no real
       same-direction two-finger drag was performed.
+  12. `2026-07-06 KST` touch/NLE response optimization slice: current
+      multi-source NLE player rebuild scheduling now computes the ready
+      composition cache signature before clearing runtime overrides, skips the
+      AV composition/player rebuild when the current player/export runtime and
+      waveform cache key already match, preserves the requested focus frame, and
+      logs `nle_multisource_composition_rebuild_skipped` with
+      `status=current_signature_ready`. Trackpad slice visual updates now also
+      return before logging or mutating SwiftUI state when the requested offset
+      and active flags are unchanged. Focused tests and generic iOS build passed;
+      this is a latency/CPU reduction slice, not the missing physical UITouch
+      proof required to close this item.
 - Remaining actions:
   1. Keep any future physical same-direction two-finger drag as a separate
      proof row if XCTest or manual production observation can emit real UITouch
@@ -223,7 +234,10 @@
      windows around the viewport, background-priority STT/VAD/waveform work
      throttled by active touch/playback state, and a device log budget that
      records p95 frame time, dropped frames, publish count, layout count, and
-     AVPlayer item rebuild count per interaction.
+     AVPlayer item rebuild count per interaction. Next safe slices are a C131
+     retained visible-window precompute cache for subtitle render packets and a
+     standalone speech-region/VAD progress-priority throttle so background VAD
+     does not compete with active launch/playback/touch work.
 - Owner files:
   - `ios/Taption/UI/Release/TimelineTrackpadView.swift`
   - `ios/Taption/UI/Release/TimelineTrackpadTouchSurface.swift`
@@ -385,6 +399,11 @@
      `ios/Reports/BetaDeviceTest/waveform-progress-postpatch-20260706T0304Z/`
      and
      `ios/Reports/Automation/20260706-030534-ipad-waveform-postpatch-alive-latest.jsonl`.
+  10. Follow-up performance risk: standalone speech-region/VAD loading still has
+      a separate progress/priority path from the fixed visible waveform
+      extractor. Keep the next VAD optimization scoped to bounded progress
+      publishing and background utility priority first; do not remove the manual
+      VAD preflight behavior until connected-iPad VAD popup/overlay proof exists.
 - Remaining actions:
   1. Capture connected-iPad visual proof that media open does not automatically
      run VAD and the bottom VAD popup starts detection only after confirmation.

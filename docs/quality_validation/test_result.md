@@ -155,6 +155,25 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     `waveform_loaded` at `4223ms`. The immediate prior postpatch session
     `69D534FA-05C7-4B8B-979D-9CAF74D8B854` loaded the same fixture with `3`
     partial publishes and final `waveform_loaded` at `2485ms`.
+- latest touch/NLE response optimization proof:
+  - Multi-source NLE player rebuild scheduling now skips redundant AV
+    composition/player rebuilds when the current player/export runtime and
+    waveform cache key already match the requested clip/FPS signature, while
+    preserving the requested focus frame and logging
+    `nle_multisource_composition_rebuild_skipped` with
+    `status=current_signature_ready`.
+  - Trackpad slice visual updates now skip duplicate no-op offset/active-state
+    writes before editor trace logging or SwiftUI state mutation.
+  - `git diff --check` passed.
+  - Focused NLE tests passed:
+    `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'id=B400F9BC-C2E5-4F17-ABA7-3E104CB7D153' -only-testing:TaptionTests/ContentViewModelTests/nleMultisourceCompositionSkipsRebuildWhenCurrentSignatureIsReady -only-testing:TaptionTests/ContentViewModelTests/nleMultisourceCompositionRebuildsPlayerAfterSecondClipMetadata -only-testing:TaptionTests/ContentViewModelTests/nlePlaybackToggleRebuildsMissingMultisourcePlayerAndStartsPlayback -quiet`.
+  - Focused trackpad/source tests passed after clearing a simulator Busy launch
+    retry:
+    `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'id=B400F9BC-C2E5-4F17-ABA7-3E104CB7D153' -only-testing:TaptionTests/NLEClipStripTimelineLayoutTests/trackpadSliceVisualOffsetSkipsDuplicateNoopUpdatesBeforeLogging -only-testing:TaptionTests/NLEClipStripTimelineLayoutTests/twoFingerSliceKeepsSelectedNLEClipSplitBeforeSubtitleSplit -quiet`.
+  - Generic iOS build passed:
+    `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`.
+  - This is latency/CPU reduction proof only. The physical same-direction
+    two-finger UITouch proof remains open in `ACTION_ITEMS.md`.
 - latest NLE project graph model proof:
   - `NLEProjectGraphSnapshot` now builds deterministic project/media/clip/caption
     track/caption segment/cut nodes plus graph edges from AISS mapped fields or
