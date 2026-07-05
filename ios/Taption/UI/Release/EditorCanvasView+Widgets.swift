@@ -802,6 +802,8 @@ extension EditorCanvasView {
                     isSubtitleStylePopupPresented = false
                     isWhisperRecognitionPopupPresented = false
                     isWaveformVADPopupPresented = false
+                    editorSettingsInitialCategory = .control
+                    editorSettingsOpensWaveformVADAdvanced = false
                     isEditorSettingsPopupPresented = true
                 },
                 isVoiceEnabled: featureAccessSnapshot.voiceTools.isEnabled,

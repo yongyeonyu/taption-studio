@@ -4,6 +4,7 @@ struct WaveformVADRunPopupView: View {
     let settings: EditorInterfaceSettings
     let loadState: WaveformSpeechRegionLoadState
     let onApplyAndStart: (EditorInterfaceSettings) -> Void
+    let onOpenAdvanced: (EditorInterfaceSettings) -> Void
     let onDismiss: () -> Void
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
@@ -16,12 +17,14 @@ struct WaveformVADRunPopupView: View {
         settings: EditorInterfaceSettings,
         loadState: WaveformSpeechRegionLoadState,
         onApplyAndStart: @escaping (EditorInterfaceSettings) -> Void,
+        onOpenAdvanced: @escaping (EditorInterfaceSettings) -> Void,
         onDismiss: @escaping () -> Void
     ) {
         let normalized = settings.normalized
         self.settings = normalized
         self.loadState = loadState
         self.onApplyAndStart = onApplyAndStart
+        self.onOpenAdvanced = onOpenAdvanced
         self.onDismiss = onDismiss
         _draftEnabled = State(initialValue: normalized.waveformVADEnabled)
         _draftSelectionMode = State(initialValue: normalized.waveformVADSelectionMode)
@@ -188,6 +191,14 @@ struct WaveformVADRunPopupView: View {
                 isEnabled: true,
                 action: onDismiss
             )
+            footerButton(
+                title: uiText(AppUIStrings.settingsWaveformVADAdvancedTitle),
+                accessibilityID: "button.waveform_vad_run.advanced",
+                isProminent: false,
+                isEnabled: true
+            ) {
+                onOpenAdvanced(appliedSettings)
+            }
             footerButton(
                 title: uiText(AppUIStrings.settingsWaveformVADApplyAndStartTitle),
                 accessibilityID: "button.waveform_vad_run.apply_start",

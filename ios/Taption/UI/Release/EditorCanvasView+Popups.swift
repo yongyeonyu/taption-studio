@@ -495,6 +495,8 @@ extension EditorCanvasView {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
             isSubtitleStylePopupPresented = false
             isWhisperRecognitionPopupPresented = false
+            editorSettingsInitialCategory = .control
+            editorSettingsOpensWaveformVADAdvanced = false
             isEditorSettingsPopupPresented = true
         }
     }
@@ -736,6 +738,8 @@ extension EditorCanvasView {
                     showsDiagnosticsLogExport: AppEnvironment.adminModeOverride == true,
                     temporaryWorkspaceUsage: temporaryWorkspaceUsage,
                     waveformSpeechRegionLoadState: waveformSpeechRegionLoadState,
+                    initialCategory: editorSettingsInitialCategory,
+                    opensWaveformVADAdvancedOnAppear: editorSettingsOpensWaveformVADAdvanced,
                     onChange: onApplyEditorInterfaceSettings,
                     onRefreshUserDefault: onRefreshEditorInterfaceUserSettings,
                     onLoadUserDefault: onLoadEditorInterfaceUserSettings,
@@ -753,10 +757,14 @@ extension EditorCanvasView {
                     },
                     onOpenAdPrivacyOptions: {
                         isEditorSettingsPopupPresented = false
+                        editorSettingsInitialCategory = .control
+                        editorSettingsOpensWaveformVADAdvanced = false
                         onOpenAdPrivacyOptions()
                     },
                     onDismiss: {
                         isEditorSettingsPopupPresented = false
+                        editorSettingsInitialCategory = .control
+                        editorSettingsOpensWaveformVADAdvanced = false
                     }
                 )
             }
@@ -842,6 +850,13 @@ extension EditorCanvasView {
                         onApplyEditorInterfaceSettings(settings)
                         onStartWaveformVADDetection()
                         isWaveformVADPopupPresented = false
+                    },
+                    onOpenAdvanced: { settings in
+                        onApplyEditorInterfaceSettings(settings)
+                        isWaveformVADPopupPresented = false
+                        editorSettingsInitialCategory = .speech
+                        editorSettingsOpensWaveformVADAdvanced = true
+                        isEditorSettingsPopupPresented = true
                     },
                     onDismiss: {
                         isWaveformVADPopupPresented = false

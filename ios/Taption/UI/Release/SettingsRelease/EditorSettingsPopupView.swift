@@ -57,6 +57,8 @@ struct EditorSettingsPopupView: View {
     let showsDiagnosticsLogExport: Bool
     let temporaryWorkspaceUsage: TaptionTemporaryWorkspaceUsage
     let waveformSpeechRegionLoadState: WaveformSpeechRegionLoadState
+    let initialCategory: SettingsCategory
+    let opensWaveformVADAdvancedOnAppear: Bool
     let onChange: (EditorInterfaceSettings) -> Void
     let onRefreshUserDefault: () -> Void
     let onLoadUserDefault: () -> Void
@@ -85,6 +87,7 @@ struct EditorSettingsPopupView: View {
     @State var waveformVADDraftPresetLevel = EditorInterfaceSettings.defaultWaveformVADPresetLevel
     @State var waveformVADDraftSettings = WaveformVADSensitivitySettings.default
     @State var selectedCategory: SettingsCategory = .control
+    @State var didApplyInitialNavigation = false
 
     private var visibleCategories: [SettingsCategory] {
         if showsVoiceSettings {
@@ -240,6 +243,11 @@ struct EditorSettingsPopupView: View {
                 originalSettingsSnapshot = settings.normalized
             }
             restoreWaveformVADDraft(from: settings)
+            if !didApplyInitialNavigation {
+                selectedCategory = initialCategory
+                isWaveformVADAdvancedPresented = opensWaveformVADAdvancedOnAppear
+                didApplyInitialNavigation = true
+            }
             normalizeSelectedCategory()
         }
         .onChange(of: settings.normalized) { _, newValue in

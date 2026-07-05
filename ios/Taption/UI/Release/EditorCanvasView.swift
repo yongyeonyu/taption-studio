@@ -211,6 +211,8 @@ struct EditorCanvasView: View {
     @State var isEditorSettingsPopupPresented = false
     @State var isWhisperRecognitionPopupPresented = false
     @State var isWaveformVADPopupPresented = false
+    @State var editorSettingsInitialCategory: EditorSettingsPopupView.SettingsCategory = .control
+    @State var editorSettingsOpensWaveformVADAdvanced = false
     @State var premiumFeaturePrompt: PremiumFeature?
     @State var isVoiceInputPanelPresented = false
     @State var voiceInputBoundaryStartFrame: Int?

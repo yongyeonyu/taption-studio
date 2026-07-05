@@ -58,8 +58,9 @@
      internal replay remains separate.
   2. iPad keyboard stuck dismissal: latest real-device logs must be captured and
      the unexpected keyboard popup that does not disappear must be fixed.
-  3. Manual VAD menu: automatic VAD must stop, and speech-region detection
-     should run only after the owner opens the VAD popup and confirms.
+  3. Manual VAD menu: VAD now stays idle on load, the bottom-menu `VAD` popup
+     can start explicit detection, Auto Caption runs VAD preflight when needed,
+     and the popup can deep-link to the existing advanced VAD settings.
   4. Recognition model lifecycle: Medium manifest-accepted install/relaunch
      proof and VAD accuracy acceptance are still open; Medium must be fixed
      before release, using an alternate acceptable Medium model if the current
@@ -177,8 +178,9 @@
   1. Automatic waveform speech-region detection is stopped for media open,
      settings/default loads, and NLE multisource waveform reloads; waveform
      loading remains automatic and speech ranges stay empty until explicit VAD.
-  2. A manual speech-region detection entry point exists for the current media;
-     Auto Caption preflight is still open.
+  2. A manual speech-region detection entry point exists for the current media,
+     and Auto Caption preflight now runs explicit waveform VAD first when no
+     current speech ranges exist.
   3. Bottom-menu `VAD` now appears immediately after `Auto Caption` and opens a
      confirmation popup with VAD on/off, preset level, and preset/user-settings
      mode controls; `Apply & Start` applies the draft settings, clears stale
@@ -188,12 +190,12 @@
      exist, then Whisper's VAD window plan prefers those loaded waveform ranges
      over a separate shared-audio-cache VAD pass so the visible waveform/timeline
      VAD ranges and Recognition windows stay aligned.
+  5. The VAD confirmation popup can open the existing advanced VAD settings
+     screen without duplicating advanced settings state.
 - Remaining actions:
-  1. Expose or deep-link the existing advanced VAD controls from the dedicated
-     VAD confirmation popup without duplicating the advanced settings state.
-  2. Keep results runtime-only: populate waveform/timeline speech ranges for
+  1. Keep results runtime-only: populate waveform/timeline speech ranges for
      checking and snapping, but do not create subtitle rows or export data.
-  3. After clip delete, gap snap, or other NLE timeline edits, delete/shift/edit
+  2. After clip delete, gap snap, or other NLE timeline edits, delete/shift/edit
      the runtime VAD speech ranges with the same timing policy used for subtitle
      rows so VAD overlays stay synchronized.
 - Owner files:
