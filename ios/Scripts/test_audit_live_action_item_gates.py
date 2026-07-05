@@ -159,6 +159,15 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
             "Capture connected-iPad visual proof",
             " ".join(items["manual-vad-menu-and-explicit-speech-region-detection"]["next_unblock_actions"]),
         )
+        self.assertNotIn(
+            "runtime-only",
+            " ".join(items["manual-vad-menu-and-explicit-speech-region-detection"]["next_unblock_actions"]),
+        )
+        self.assertTrue(
+            items["manual-vad-menu-and-explicit-speech-region-detection"]["facts"][
+                "runtime_only_source_test"
+            ]["present"]
+        )
         self.assertNotIn("playhead-subtitle-preview-fluorescent-yellow-text", items)
         self.assertTrue(items["recognition-model-lifecycle-hardening"]["next_unblock_actions"])
         self.assertNotIn(

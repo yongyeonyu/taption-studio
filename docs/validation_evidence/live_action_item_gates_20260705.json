@@ -195,15 +195,28 @@
         "connected_ipad_manual_vad_visual_proof_missing",
         "connected_ipad_vad_overlay_edit_sync_proof_missing"
       ],
-      "facts": {},
+      "facts": {
+        "runtime_only_source_test": {
+          "missing_source_snippets": [],
+          "missing_test_snippets": [],
+          "present": true,
+          "source": "/Users/u_mo_c/Documents/taption/ios/Taption/UI/Release/ContentViewModel+Waveform.swift",
+          "source_only_commits_speech_ranges": true,
+          "test": "/Users/u_mo_c/Documents/taption/ios/TaptionTests/UI/ContentViewModelTests+VoiceInput.swift",
+          "test_empty_manual_vad_creates_no_display_or_srt_rows": true,
+          "test_preserves_export_rows": true,
+          "test_preserves_export_source": true,
+          "test_preserves_srt_export_content": true,
+          "test_preserves_subtitle_rows": true
+        }
+      },
       "id": "manual-vad-menu-and-explicit-speech-region-detection",
       "next_unblock_actions": [
         "Capture connected-iPad visual proof that media open does not automatically run VAD and the bottom VAD popup starts detection only after confirmation.",
-        "Capture connected-iPad trim/move/delete proof that VAD overlay bands stay aligned after physical multiclip edits.",
-        "Verify the manual VAD result remains runtime-only and does not create subtitle rows or export data by itself."
+        "Capture connected-iPad trim/move/delete proof that VAD overlay bands stay aligned after physical multiclip edits."
       ],
       "proof_boundary": [
-        "Local source/tests now cover manual VAD entry points and NLE runtime speech-range remapping.",
+        "Local source/tests now cover manual VAD entry points, runtime-only subtitle/export preservation, and NLE runtime speech-range remapping.",
         "They do not replace current connected-iPad visual proof for the actual VAD popup and physical multiclip edit routes."
       ],
       "safely_blocked": true,

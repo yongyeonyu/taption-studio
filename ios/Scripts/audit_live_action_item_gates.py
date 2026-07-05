@@ -752,22 +752,74 @@ def keyboard_spurious_popup_item(keyboard_incident: dict[str, Any]) -> dict[str,
         },
     )
 
-def manual_vad_item() -> dict[str, Any]:
+def audit_manual_vad_runtime_only(repo_root: Path) -> dict[str, Any]:
+    test_path = repo_root / "ios/TaptionTests/UI/ContentViewModelTests+VoiceInput.swift"
+    source_path = repo_root / "ios/Taption/UI/Release/ContentViewModel+Waveform.swift"
+    test_source = read_text(test_path)
+    source = read_text(source_path)
+    required_test_snippets = [
+        "subtitlesBeforeManualVAD",
+        "exportSourceBeforeManualVAD",
+        "exportRowsBeforeManualVAD",
+        "srtExportBeforeManualVAD",
+        "#expect(model.subtitles == subtitlesBeforeManualVAD)",
+        "#expect(model.burnedSubtitleVideoExportSource == exportSourceBeforeManualVAD)",
+        "#expect(model.correctedSubtitlesForCurrentFPS().filter { !$0.isGap } == exportRowsBeforeManualVAD)",
+        "#expect(model.srtExportContent(for: model.effectiveSRTSaveFormat) == srtExportBeforeManualVAD)",
+        "#expect(model.displayedSubtitles.isEmpty)",
+        ".trimmingCharacters(in: .whitespacesAndNewlines)",
+    ]
+    required_source_snippets = [
+        "func applyWaveformSpeechRegionLoadResult",
+        "waveformSpeechRanges = snapAndMergeSpeechRanges",
+        "waveformSpeechRegionLoadState = waveformSpeechRanges.isEmpty",
+    ]
+    missing_test_snippets = [
+        snippet for snippet in required_test_snippets if snippet not in test_source
+    ]
+    missing_source_snippets = [
+        snippet for snippet in required_source_snippets if snippet not in source
+    ]
+    return {
+        "source": str(source_path),
+        "test": str(test_path),
+        "source_only_commits_speech_ranges": not missing_source_snippets,
+        "test_preserves_subtitle_rows": "#expect(model.subtitles == subtitlesBeforeManualVAD)" in test_source,
+        "test_preserves_export_rows": "#expect(model.correctedSubtitlesForCurrentFPS().filter { !$0.isGap } == exportRowsBeforeManualVAD)" in test_source,
+        "test_preserves_export_source": "#expect(model.burnedSubtitleVideoExportSource == exportSourceBeforeManualVAD)" in test_source,
+        "test_preserves_srt_export_content": "#expect(model.srtExportContent(for: model.effectiveSRTSaveFormat) == srtExportBeforeManualVAD)" in test_source,
+        "test_empty_manual_vad_creates_no_display_or_srt_rows": "#expect(model.displayedSubtitles.isEmpty)" in test_source
+            and ".trimmingCharacters(in: .whitespacesAndNewlines)" in test_source,
+        "missing_source_snippets": missing_source_snippets,
+        "missing_test_snippets": missing_test_snippets,
+        "present": not missing_source_snippets and not missing_test_snippets,
+    }
+
+
+def manual_vad_item(repo_root: Path) -> dict[str, Any]:
+    runtime_only = audit_manual_vad_runtime_only(repo_root)
+    next_unblock_actions = [
+        "Capture connected-iPad visual proof that media open does not automatically run VAD and the bottom VAD popup starts detection only after confirmation.",
+        "Capture connected-iPad trim/move/delete proof that VAD overlay bands stay aligned after physical multiclip edits.",
+    ]
+    if not runtime_only["present"]:
+        next_unblock_actions.append(
+            "Verify the manual VAD result remains runtime-only and does not create subtitle rows or export data by itself."
+        )
     return static_blocked_item(
         "manual-vad-menu-and-explicit-speech-region-detection",
         blocked_reasons=[
             "connected_ipad_manual_vad_visual_proof_missing",
             "connected_ipad_vad_overlay_edit_sync_proof_missing",
         ],
-        next_unblock_actions=[
-            "Capture connected-iPad visual proof that media open does not automatically run VAD and the bottom VAD popup starts detection only after confirmation.",
-            "Capture connected-iPad trim/move/delete proof that VAD overlay bands stay aligned after physical multiclip edits.",
-            "Verify the manual VAD result remains runtime-only and does not create subtitle rows or export data by itself.",
-        ],
+        next_unblock_actions=next_unblock_actions,
         proof_boundary=[
-            "Local source/tests now cover manual VAD entry points and NLE runtime speech-range remapping.",
+            "Local source/tests now cover manual VAD entry points, runtime-only subtitle/export preservation, and NLE runtime speech-range remapping.",
             "They do not replace current connected-iPad visual proof for the actual VAD popup and physical multiclip edit routes.",
         ],
+        facts={
+            "runtime_only_source_test": runtime_only,
+        },
     )
 
 
@@ -1066,7 +1118,7 @@ def audit(args: argparse.Namespace) -> dict[str, Any]:
         keyboard_spurious_popup_item(
             keyboard_focus_incident_facts(latest_keyboard_focus_incident(repo_root))
         ),
-        manual_vad_item(),
+        manual_vad_item(repo_root),
         recognition_item(repo_root),
         app_store_item(repo_root),
         nle_project_compatibility_item(repo_root),

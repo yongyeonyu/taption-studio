@@ -285,12 +285,16 @@
      overwrite/delete proposals, and same-source join all reuse, delete, shift,
      or source-remap the existing speech ranges and preserve undo snapshots for
      the routes that already participate in NLE edit history.
+  7. Focused local coverage now locks manual VAD as runtime-only: speech-region
+     completion preserves existing subtitle rows, corrected export rows,
+     current SRT export content, and burned-video export source, and an empty
+     subtitle state still produces no displayed subtitles, corrected export
+     rows, or SRT content after manual VAD completes.
 - Remaining actions:
-  1. Keep results runtime-only: populate waveform/timeline speech ranges for
-     checking and snapping, but do not create subtitle rows or export data.
+  1. Capture connected-iPad visual proof that media open does not automatically
+     run VAD and the bottom VAD popup starts detection only after confirmation.
   2. Capture connected-iPad visual proof that VAD overlays stay synchronized
-     after physical multiclip trim/move/delete routes, and that no subtitle rows
-     or export data are created by manual VAD itself.
+     after physical multiclip trim/move/delete routes.
 - Owner files:
   - `ios/Taption/UI/Release/ContentViewModel+MediaOpen.swift`
   - `ios/Taption/UI/Release/ContentViewModel+Waveform.swift`

@@ -144,6 +144,14 @@ extension ContentViewModelTests {
         #expect(model.waveformSpeechRanges.isEmpty)
         #expect(model.statusMessage == AppUIStrings.videoLoadedMessage("async_speech_regions.mp4"))
 
+        model.subtitles = [
+            SubtitleSegment(index: 1, start: 0.1, end: 0.4, text: "Existing subtitle")
+        ]
+        let subtitlesBeforeManualVAD = model.subtitles
+        let exportSourceBeforeManualVAD = model.burnedSubtitleVideoExportSource
+        let exportRowsBeforeManualVAD = model.correctedSubtitlesForCurrentFPS().filter { !$0.isGap }
+        let srtExportBeforeManualVAD = model.srtExportContent(for: model.effectiveSRTSaveFormat)
+
         model.startManualWaveformSpeechRegionDetection()
         let isSpeechRegionLoading: Bool
         if case .loading = model.waveformSpeechRegionLoadState {
@@ -158,6 +166,10 @@ extension ContentViewModelTests {
         }
 
         #expect(model.waveformSpeechRanges == speechRanges)
+        #expect(model.subtitles == subtitlesBeforeManualVAD)
+        #expect(model.burnedSubtitleVideoExportSource == exportSourceBeforeManualVAD)
+        #expect(model.correctedSubtitlesForCurrentFPS().filter { !$0.isGap } == exportRowsBeforeManualVAD)
+        #expect(model.srtExportContent(for: model.effectiveSRTSaveFormat) == srtExportBeforeManualVAD)
         if case .loaded(_, let rangeCount, let detectorLabel) = model.waveformSpeechRegionLoadState {
             #expect(rangeCount == speechRanges.count)
             #expect(detectorLabel == "WebRTC VAD (BSD)")
@@ -225,6 +237,14 @@ extension ContentViewModelTests {
         await waitForViewModelTasks()
 
         #expect(model.waveformSpeechRanges == speechRanges)
+        #expect(model.subtitles.isEmpty)
+        #expect(model.displayedSubtitles.isEmpty)
+        #expect(model.correctedSubtitlesForCurrentFPS().filter { !$0.isGap }.isEmpty)
+        #expect(
+            model.srtExportContent(for: model.effectiveSRTSaveFormat)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .isEmpty
+        )
         if case .loaded(_, let rangeCount, let detectorLabel) = model.waveformSpeechRegionLoadState {
             #expect(rangeCount == speechRanges.count)
             #expect(detectorLabel == "WebRTC VAD (BSD)")

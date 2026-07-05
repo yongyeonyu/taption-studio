@@ -68,9 +68,8 @@ python3 ios/Scripts/extract_keyboard_focus_incident.py --latest <latest.jsonl> -
 - Next unblock actions:
   - Capture connected-iPad visual proof that media open does not automatically run VAD and the bottom VAD popup starts detection only after confirmation.
   - Capture connected-iPad trim/move/delete proof that VAD overlay bands stay aligned after physical multiclip edits.
-  - Verify the manual VAD result remains runtime-only and does not create subtitle rows or export data by itself.
 - Proof boundary:
-  - Local source/tests now cover manual VAD entry points and NLE runtime speech-range remapping.
+  - Local source/tests now cover manual VAD entry points, runtime-only subtitle/export preservation, and NLE runtime speech-range remapping.
   - They do not replace current connected-iPad visual proof for the actual VAD popup and physical multiclip edit routes.
 - Local command aids:
 ```bash
