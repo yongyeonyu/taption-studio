@@ -7,13 +7,16 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
 
 - date: `2026-07-06`
 - branch: `main`
-- app version/build: `01.00.56 (113)`
-- TestFlight: build `113` is `VALID` / `INTERNAL_ONLY`, delivery UUID
-  `81a21000-87df-4566-8dbc-d3ee2b989c4e`.
+- app version/build: `01.00.57 (114)`
+- latest TestFlight delivery: build `113` is `VALID` / `INTERNAL_ONLY`,
+  delivery UUID `81a21000-87df-4566-8dbc-d3ee2b989c4e`.
+- current release candidate: `01.00.57 (114)` pending archive/export/upload from
+  current clean `main`; until that upload completes, build `113` remains the
+  latest TestFlight delivery proof.
 - current execution source: `docs/planning_queue/ACTION_ITEMS.md`
-- latest release note: `docs/release_notes/RELEASE_v01.00.56.md`
-- latest release-preflight token: v01.00.56 release-gate hardening inclusion,
-  App Store Connect account probe, and TestFlight build `113` delivery.
+- latest release note: `docs/release_notes/RELEASE_v01.00.57.md`
+- latest release-preflight token: v01.00.57 current-head NLE/static-fill release
+  candidate validation; TestFlight delivery still build `113` until upload.
 - latest NLE behavior snapshot token: NLE C97 playback projection reuse lineage,
   C130 boundary-stress gate hardening, C129 playback deferral, C128 playback
   boundary snapshot, and playhead/widget guard proof.
@@ -30,7 +33,39 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
   `ios/Reports/BetaDeviceTest/portrait-keyboard-touch-basic-current-20260702T133923Z/`;
   current-head NLE behavior proof and representative AV1 route
   thermal/performance/cancel/retry proof remain separate open gates.
-- latest v01.00.56 release-preflight validation:
+- latest v01.00.57 release-candidate validation:
+  - `cd ios && Scripts/validate_version.sh` passed with
+    `Version OK: 01.00.57`.
+  - `git diff --check` passed.
+  - Focused connected-iPad render-clock/static-fill tests passed:
+    `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'id=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E' -parallel-testing-enabled NO -only-testing:TaptionTests/TimelinePlaybackRenderClockPublishPolicyTests -only-testing:TaptionTests/SegmentTimelineChromeStyleResolverTests/staticFillPrimitiveFactoryMatchesStaticResolverFillContract -only-testing:TaptionTests/TimelineRenderSurfaceStaticCacheTests/staticFillSurfaceCacheReusesSameInputResolutionFastPath -quiet`.
+  - Generic iOS build passed:
+    `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`.
+  - Connected-iPad strict NLE text-visible proof passed:
+    `ios/Reports/BetaDeviceTest/c148-highzoom-renderclock-24hz-text-visible-20260705T211252Z/`
+    completed with `failures=[]`, app `01.00.57 (114)`, CPU p95 `77.4`,
+    frame drops `0`, display/source/observer max `120/30/30`, C112 target
+    visual publish p95 `24.0Hz`, C112 visual publish p95 `20.86Hz`, and
+    waveform `partial/loaded` at `408ms/929ms`.
+  - C146/C147 same-build strict proof attempts
+    `ios/Reports/BetaDeviceTest/c146-static-fill-fastpath-text-visible-20260705T210602Z/`
+    and
+    `ios/Reports/BetaDeviceTest/c147-static-fill-signature-fastpath-text-visible-20260705T210956Z/`
+    installed and ran app `01.00.57 (114)` but failed the strict CPU gate at
+    `81.2` / `81.3`; this is the before/after boundary for the high-zoom 24Hz
+    render-clock policy.
+  - Connected-iPad device-inside log collection
+    `ios/Reports/Automation/20260706-055134-goal-continuation-current-device-log-*`
+    wrote keyboard incident summary
+    `ios/Reports/Automation/20260706-055134-goal-continuation-current-device-log-keyboard-focus.json`
+    with `final_keyboard_visible=false`, `final_keyboard_height=0.0`, and
+    `stuck_candidate=false`. This is current-log non-repro evidence, not
+    affected-workflow keyboard closure.
+  - Focused keyboard XCUITest attempt
+    `ios/Reports/BetaDeviceTest/20260706T0554-keyboard-stuck-focused-current/`
+    reached build-for-testing and copied app-container logs, but failed before
+    workflow execution with `Timed out while enabling automation mode`.
+- previous v01.00.56 release-preflight validation:
   - `cd ios && Scripts/validate_version.sh` passed with
     `Version OK: 01.00.56`.
   - `git diff --check` passed.

@@ -75,6 +75,35 @@
   C116/C119 cache miss/rebuild/fallback max `0/0/0`, C124 active-record ratio
   above gate, C137 track overlay active records `16`, and visual snapshots
   captured.
+- 완료: C146 static fill assembly fast path keeps the retained subtitle/timeline
+  surface on the same visual contract while removing per-block full chrome
+  resolver work from `SubtitleSegmentTrackStaticFillPrimitiveFactory`.
+  Static fill now pre-resolves the three static fill colors needed by the
+  retained canvas path (gap, merge-preview, inactive subtitle) and keeps
+  selection/active/editor fill in the dynamic overlay owner. This is a small
+  post-C145 NLE100/performance slice; the deeper retained CALayer/Metal surface
+  migration remains the next large owner.
+- 완료: C147/C148 follow-up reduced the remaining high-zoom CPU owner by
+  precomputing static fill color signatures, replacing the static fill surface
+  cache's repeated full string-array input signature with a numeric hash, and
+  capping high-zoom playback render-clock visual publishes at `24Hz`.
+- Proof: focused connected-iPad render-clock/static-fill tests passed:
+  `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'id=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E' -parallel-testing-enabled NO -only-testing:TaptionTests/TimelinePlaybackRenderClockPublishPolicyTests -only-testing:TaptionTests/SegmentTimelineChromeStyleResolverTests/staticFillPrimitiveFactoryMatchesStaticResolverFillContract -only-testing:TaptionTests/TimelineRenderSurfaceStaticCacheTests/staticFillSurfaceCacheReusesSameInputResolutionFastPath -quiet`.
+- Proof: connected-iPad strict NLE text-visible proof
+  `ios/Reports/BetaDeviceTest/c148-highzoom-renderclock-24hz-text-visible-20260705T211252Z/`
+  completed with `failures=[]`, app `01.00.57 (114)`, CPU p95 `77.4`, frame
+  drops `0`, display/source/observer max `120/30/30`, C112 target visual
+  publish p95 `24.0Hz`, and waveform `partial/loaded` at `408ms/929ms`.
+- Boundary: same-build C146/C147 strict proof attempts failed only the CPU gate
+  at `81.2` / `81.3`, which is the before/after evidence for the C148
+  render-clock policy. The original waveform root cause remains the prepatch
+  progress publish storm, not an audio decode failure.
+- Device-log boundary: latest connected-iPad app-container collection
+  `ios/Reports/Automation/20260706-055134-goal-continuation-current-device-log-*`
+  recorded `stuck_candidate=false` for keyboard, while focused XCUITest
+  `ios/Reports/BetaDeviceTest/20260706T0554-keyboard-stuck-focused-current/`
+  failed before workflow execution on host Automation Mode timeout. This keeps
+  keyboard closure open without inventing a code fix from non-repro logs.
 - 검증: focused Swift tests for waveform publish policy and C137 render packet
   diagnostics, C132 layout cache source wiring, `git diff --check`,
   `cd ios && Scripts/validate_version.sh`, generic iOS build, and connected

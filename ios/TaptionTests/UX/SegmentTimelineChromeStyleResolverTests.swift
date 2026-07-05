@@ -163,6 +163,57 @@ struct SegmentTimelineChromeStyleResolverTests {
         ))
     }
 
+    @Test func staticFillPrimitiveFactoryMatchesStaticResolverFillContract() {
+        let subtitle = SubtitleSegment(index: 1, start: 0, end: 1, text: "Hello")
+        let mergePreview = SubtitleSegment(index: 2, start: 1, end: 2, text: "Merge")
+        let gap = SubtitleSegment(index: 3, start: 2, end: 3, text: "", isGap: true)
+        let palette = EditorInterfaceSettings().palette
+        let renderBlocks = [
+            SegmentTimelineRenderBlock(
+                id: subtitle.id,
+                segment: subtitle,
+                rect: CGRect(x: 0, y: 0, width: 40, height: 20)
+            ),
+            SegmentTimelineRenderBlock(
+                id: mergePreview.id,
+                segment: mergePreview,
+                rect: CGRect(x: 40, y: 0, width: 40, height: 20)
+            ),
+            SegmentTimelineRenderBlock(
+                id: gap.id,
+                segment: gap,
+                rect: CGRect(x: 80, y: 0, width: 40, height: 20)
+            )
+        ]
+
+        let primitives = SubtitleSegmentTrackStaticFillPrimitiveFactory.primitives(
+            renderBlocks: renderBlocks,
+            overlappingSubtitleIDs: [subtitle.id],
+            boundaryDragAdjustedSegmentIDs: [subtitle.id],
+            longPressSelectedSegmentIDs: [subtitle.id],
+            mergePreviewCandidateSegmentIDs: [mergePreview.id],
+            usesWhiteMode: false,
+            palette: palette
+        )
+        let primitiveByID = Dictionary(uniqueKeysWithValues: primitives.map { ($0.id, $0) })
+
+        #expect(primitiveByID[subtitle.id]?.fillColorSignature == staticFillSignature(
+            for: subtitle,
+            mergePreviewCandidateSegmentIDs: [mergePreview.id],
+            palette: palette
+        ))
+        #expect(primitiveByID[mergePreview.id]?.fillColorSignature == staticFillSignature(
+            for: mergePreview,
+            mergePreviewCandidateSegmentIDs: [mergePreview.id],
+            palette: palette
+        ))
+        #expect(primitiveByID[gap.id]?.fillColorSignature == staticFillSignature(
+            for: gap,
+            mergePreviewCandidateSegmentIDs: [mergePreview.id],
+            palette: palette
+        ))
+    }
+
     @Test func staticFillRectPolicyPixelAlignsFractionalEdges() {
         let sourceRect = CGRect(x: 10.21, y: 20.37, width: 120.19, height: 42.23)
 
@@ -216,6 +267,44 @@ struct SegmentTimelineChromeStyleResolverTests {
 
     private func isPixelAligned(_ value: CGFloat, scale: CGFloat) -> Bool {
         abs(value * scale - (value * scale).rounded()) < 0.000_001
+    }
+
+    private func staticFillSignature(
+        for segment: SubtitleSegment,
+        mergePreviewCandidateSegmentIDs: Set<UUID>,
+        palette: EditorChromePalette
+    ) -> String {
+        let style = SegmentTimelineChromeStyleResolver.resolve(
+            segment: segment,
+            activeSubtitleID: nil,
+            selectedSubtitleID: nil,
+            editingSubtitleID: nil,
+            overlappingSubtitleIDs: [],
+            boundaryDragAdjustedSegmentIDs: [],
+            longPressSelectedSegmentIDs: [],
+            mergePreviewCandidateSegmentIDs: mergePreviewCandidateSegmentIDs,
+            palette: palette
+        )
+        let color = UIColor(style.fill).resolvedColor(with: UITraitCollection.current)
+        return rgbaSignature(color) + ":normal"
+    }
+
+    private func rgbaSignature(_ color: UIColor) -> String {
+        var red: CGFloat = 0
+        var green: CGFloat = 0
+        var blue: CGFloat = 0
+        var alpha: CGFloat = 0
+        guard color.getRed(&red, green: &green, blue: &blue, alpha: &alpha) else {
+            return "\(color.hash)"
+        }
+        return [
+            red,
+            green,
+            blue,
+            alpha
+        ]
+        .map { String(Int(($0 * 255).rounded())) }
+        .joined(separator: "-")
     }
 
     private func makeCanvasLayer(

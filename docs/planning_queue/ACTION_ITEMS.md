@@ -26,9 +26,12 @@
 - project: `ios/taption.xcodeproj`
 - scheme: `Taption`
 - bundle id: `com.taption.app`
-- latest local checkpoint: `01.00.56 (113)`
+- latest local checkpoint: `01.00.57 (114)`
 - latest TestFlight result: build `113`, `VALID` / `INTERNAL_ONLY`, delivery UUID
   `81a21000-87df-4566-8dbc-d3ee2b989c4e`
+- current release candidate: `01.00.57 (114)` pending archive/export/upload
+  from current clean `main`; until upload completes, TestFlight build `113` is
+  the latest delivery proof.
 - latest connected-iPad NLE playback proof is
   `ios/Reports/NLEValidationMatrix/current-head-final-nle-playback-proof-20260702T152900Z-build108/`
   plus strict real-device proof gate
@@ -194,18 +197,11 @@
       same-direction two-finger drag was performed.
   12. `2026-07-06 KST` latest speed/keyboard/waveform context: completed NLE
       response, waveform progress-publish, C132 cache, C117/playhead, C137
-      dense hit-test overlay, and C145 text-visible strict-gate slices have
-      moved to `docs/planning_queue/complete_action_item.md`. Fresh connected
-      iPad proof
-      `ios/Reports/BetaDeviceTest/c145-forward-text-window-midpoint-text-visible-20260705T204440Z/`
-      passed with `failures=[]`, CPU p95 `78.0`, frame drops `0`, C116/C119
-      cache miss/rebuild/fallback max `0/0/0`, visible/static max `65/68`, and
-      C132 lookup/hit/miss max `474/467/7`. Latest waveform max-8 iPad proof
-      `ios/Reports/BetaDeviceTest/waveform-progress-max8-20260705T201118Z/`
-      completed `basic_features` with `failures=[]`, partial publishes `2`,
-      and final `waveform_loaded=2639ms`. The live touch item remains open only
-      because the physical same-direction two-finger UITouch slice proof is
-      still missing.
+      dense hit-test overlay, C145 text-visible strict-gate, C146/C147 static
+      fill fast paths, and C148 high-zoom 24Hz render-clock slices have moved to
+      `docs/planning_queue/complete_action_item.md`. The live touch item remains
+      open only because current-session physical same-direction two-finger
+      UITouch slice proof is still missing.
 - Remaining actions:
   1. Keep any future physical same-direction two-finger drag as a separate
      proof row if XCTest or manual production observation can emit real UITouch
@@ -238,10 +234,11 @@
      dropped frames, publish count, layout count, and AVPlayer item rebuild count
      per interaction. Background standalone speech-region/VAD progress
      publishing, C132 retained visible-window subtitle layout caching, C117
-     boundary/playhead diagnostic fanout cleanup, C137 dense hit-test, and C145
-     text-visible strict gate cleanup have landed; remaining acceleration ideas
-     should start from fresh post-C145 proof rather than the older CPU-only
-     C137/C144 failures.
+     boundary/playhead diagnostic fanout cleanup, C137 dense hit-test, C145
+     text-visible strict gate cleanup, C146/C147 static fill fast paths, and
+     C148 high-zoom 24Hz render-clock policy have landed; remaining acceleration
+     ideas should start from fresh post-C148 proof rather than the older
+     CPU-only C137/C144 failures.
      Next optional speed slice is retained CALayer/Metal-backed timeline
      surfaces or another dense SwiftUI primitive reduction, but it is no longer
      required to close the current strict NLE text-visible gate. C117
@@ -320,6 +317,18 @@
      `ios/Reports/Logs/device-install.log`, and
      `ios/Reports/Logs/device-launch.log`. This is source/build/install proof,
      not affected-workflow keyboard-stuck closure proof.
+  8. `2026-07-06 KST` latest device-inside log collection copied the connected
+     iPad app-container logs to
+     `ios/Reports/Automation/20260706-055134-goal-continuation-current-device-log-*`.
+     `extract_keyboard_focus_incident.py` wrote
+     `ios/Reports/Automation/20260706-055134-goal-continuation-current-device-log-keyboard-focus.json`
+     with `final_keyboard_visible=false`, `final_keyboard_height=0.0`, and
+     `stuck_candidate=false`. Focused keyboard XCUITest rerun
+     `ios/Reports/BetaDeviceTest/20260706T0554-keyboard-stuck-focused-current/`
+     reached build-for-testing, but the UI runner failed before executing the
+     workflow with `Timed out while enabling automation mode`; collected logs
+     therefore remain non-repro/current-log evidence, not affected-workflow
+     closure proof.
 - Remaining actions:
   1. Capture the affected iPad's latest Taption log and narrow the event chain
      around `keyboard_visible`, `keyboard_height`,

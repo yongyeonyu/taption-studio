@@ -2284,26 +2284,44 @@ enum SubtitleSegmentTrackStaticFillPrimitiveFactory {
         usesWhiteMode: Bool,
         palette: EditorChromePalette
     ) -> [SegmentTimelineStaticFillPrimitive] {
-        renderBlocks.map { block in
-            let chromeStyle = SegmentTimelineChromeStyleResolver.resolve(
-                segment: block.segment,
-                activeSubtitleID: nil,
-                selectedSubtitleID: nil,
-                editingSubtitleID: nil,
-                overlappingSubtitleIDs: overlappingSubtitleIDs,
-                boundaryDragAdjustedSegmentIDs: boundaryDragAdjustedSegmentIDs,
-                longPressSelectedSegmentIDs: longPressSelectedSegmentIDs,
-                mergePreviewCandidateSegmentIDs: mergePreviewCandidateSegmentIDs,
-                palette: palette
-            )
-            let fillColor = UIColor(chromeStyle.fill).resolvedColor(with: UITraitCollection.current)
-            return SegmentTimelineStaticFillPrimitive(
+        let _ = overlappingSubtitleIDs
+        let _ = boundaryDragAdjustedSegmentIDs
+        let _ = longPressSelectedSegmentIDs
+        let traitCollection = UITraitCollection.current
+        let gapFillColor = UIColor(palette.panelBackgroundAlt.opacity(0.56))
+            .resolvedColor(with: traitCollection)
+        let mergePreviewFillColor = UIColor(palette.accentPrimary.opacity(0.50))
+            .resolvedColor(with: traitCollection)
+        let inactiveFillColor = UIColor(palette.inactiveSegmentFill)
+            .resolvedColor(with: traitCollection)
+        let signatureModeSuffix = usesWhiteMode ? ":white" : ":normal"
+        let gapFillSignature = gapFillColor.rgbaDiagnosticsSignature + signatureModeSuffix
+        let mergePreviewFillSignature = mergePreviewFillColor.rgbaDiagnosticsSignature + signatureModeSuffix
+        let inactiveFillSignature = inactiveFillColor.rgbaDiagnosticsSignature + signatureModeSuffix
+
+        var primitives: [SegmentTimelineStaticFillPrimitive] = []
+        primitives.reserveCapacity(renderBlocks.count)
+        for block in renderBlocks {
+            let fillColor: UIColor
+            let fillColorSignature: String
+            if block.segment.isGap {
+                fillColor = gapFillColor
+                fillColorSignature = gapFillSignature
+            } else if mergePreviewCandidateSegmentIDs.contains(block.id) {
+                fillColor = mergePreviewFillColor
+                fillColorSignature = mergePreviewFillSignature
+            } else {
+                fillColor = inactiveFillColor
+                fillColorSignature = inactiveFillSignature
+            }
+            primitives.append(SegmentTimelineStaticFillPrimitive(
                 id: block.id,
                 rect: block.rect,
                 fillColor: fillColor,
-                fillColorSignature: fillColor.rgbaDiagnosticsSignature + (usesWhiteMode ? ":white" : ":normal")
-            )
+                fillColorSignature: fillColorSignature
+            ))
         }
+        return primitives
     }
 }
 
@@ -2341,7 +2359,8 @@ final class SubtitleTimelineStaticFillSurfaceCache: ObservableObject {
 
     private struct ResolutionSignature: Equatable {
         let displayScaleMillis: Int
-        let primitiveKeys: [String]
+        let primitiveCount: Int
+        let primitiveHash: UInt64
     }
 
     private var cache: [CacheKey: CachedSurface] = [:]
@@ -2604,16 +2623,54 @@ final class SubtitleTimelineStaticFillSurfaceCache: ObservableObject {
         primitives: [SegmentTimelineStaticFillPrimitive],
         displayScale: CGFloat
     ) -> ResolutionSignature {
-        ResolutionSignature(
+        var hash: UInt64 = 14_695_981_039_346_656_037
+        Self.append(primitives.count, to: &hash)
+        for primitive in primitives {
+            Self.append(primitive.id, to: &hash)
+            Self.appendRoundedRect(primitive.rect, to: &hash)
+            Self.append(primitive.fillColorSignature, to: &hash)
+        }
+        return ResolutionSignature(
             displayScaleMillis: max(1, Int((displayScale * 1_000).rounded())),
-            primitiveKeys: primitives.map { primitive in
-                [
-                    primitive.id.uuidString,
-                    Self.roundedRectKey(primitive.rect),
-                    primitive.fillColorSignature
-                ].joined(separator: ":")
-            }
+            primitiveCount: primitives.count,
+            primitiveHash: hash
         )
+    }
+
+    private static func append(_ id: UUID, to hash: inout UInt64) {
+        var uuid = id.uuid
+        withUnsafeBytes(of: &uuid) { bytes in
+            for byte in bytes {
+                append(byte, to: &hash)
+            }
+        }
+        append(UInt8(0xff), to: &hash)
+    }
+
+    private static func appendRoundedRect(_ rect: CGRect, to hash: inout UInt64) {
+        append(Int((rect.minX * 100).rounded()), to: &hash)
+        append(Int((rect.minY * 100).rounded()), to: &hash)
+        append(Int((rect.width * 100).rounded()), to: &hash)
+        append(Int((rect.height * 100).rounded()), to: &hash)
+    }
+
+    private static func append(_ value: Int, to hash: inout UInt64) {
+        let value = UInt64(bitPattern: Int64(value))
+        for shift in stride(from: 0, through: 56, by: 8) {
+            append(UInt8(truncatingIfNeeded: value >> UInt64(shift)), to: &hash)
+        }
+    }
+
+    private static func append(_ value: String, to hash: inout UInt64) {
+        for byte in value.utf8 {
+            append(byte, to: &hash)
+        }
+        append(UInt8(0xff), to: &hash)
+    }
+
+    private static func append(_ byte: UInt8, to hash: inout UInt64) {
+        hash ^= UInt64(byte)
+        hash = hash &* 1_099_511_628_211
     }
 
     private static func roundedRectKey(_ rect: CGRect) -> String {

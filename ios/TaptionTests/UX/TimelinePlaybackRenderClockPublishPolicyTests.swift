@@ -16,7 +16,7 @@ struct TimelinePlaybackRenderClockPublishPolicyTests {
         #expect(delta < 0.04)
     }
 
-    @Test @MainActor func highZoomBudgetsPublishDeltaToSourceFrameCadence() {
+    @Test @MainActor func highZoomBudgetsPublishDeltaBelowSourceFrameCadence() {
         let delta = TimelinePlaybackRenderClockPublishPolicy.minimumTimeDeltaForPixelChange(
             viewportWidth: 1_200,
             zoomState: TimelineZoomState(scale: 4_800),
@@ -25,7 +25,8 @@ struct TimelinePlaybackRenderClockPublishPolicyTests {
             displayScale: 2
         )
 
-        #expect(abs(delta - (1.0 / 30.0)) < 0.000_1)
+        #expect(abs(delta - (1.0 / TimelinePlaybackRenderClockPublishPolicy.maximumHighZoomPublishRate)) < 0.000_1)
+        #expect(delta > (1.0 / 30.0))
         #expect(delta > TimelinePlaybackRenderClockPublishPolicy.minimumTimeDelta)
     }
 

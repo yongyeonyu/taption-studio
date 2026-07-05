@@ -11,7 +11,8 @@ lives in `docs/archive_legacy/live_doc_full_snapshots_20260628/HANDOFF_full.md`.
 - scheme: `Taption`
 - bundle id: `com.taption.app`
 - canonical branch: `main`
-- current TestFlight checkpoint: `01.00.56 (113)` / `VALID` / `INTERNAL_ONLY`
+- current local checkpoint: `01.00.57 (114)`
+- latest TestFlight checkpoint: `01.00.56 (113)` / `VALID` / `INTERNAL_ONLY`
 - latest release tag: `v01.00.19`
 - active execution queue: `docs/planning_queue/ACTION_ITEMS.md`
 - agent workflow router: `docs/workflow_operations/AGENT_HARNESS.md`
@@ -26,8 +27,10 @@ evidence surfaces.
 
 2026-07-06:
 
-- `01.00.56 (113)` TestFlight delivery is valid/internal-only; latest public
-  release tag remains `v01.00.19`.
+- `01.00.57 (114)` is the current local release candidate. TestFlight delivery
+  is still `01.00.56 (113)` / valid/internal-only until the new
+  archive/export/upload completes; latest public release tag remains
+  `v01.00.19`.
 - Commit `dfc006497` is pushed to `origin/main` after the edit-mode keyboard
   focus reacquisition/source fix, scrub seek throttle, and photo-library project
   runtime restore tests.
@@ -66,6 +69,13 @@ evidence surfaces.
   completed `basic_features` with `failures=[]`; session
   `FE066B1A-E48A-4313-86B2-A44166BFC867` emitted `2` partial publishes and
   final `waveform_loaded` at `2639ms`.
+- Current `01.00.57 (114)` iPad proof after the post-C145 speed slices is
+  `ios/Reports/BetaDeviceTest/c148-highzoom-renderclock-24hz-text-visible-20260705T211252Z/`.
+  It passed strict NLE text-visible analysis with `failures=[]`, CPU p95
+  `77.4`, frame drops `0`, display/source/observer max `120/30/30`, C112 target
+  visual publish p95 `24.0Hz`, and session waveform `partial/loaded` at
+  `408ms/929ms`. Same-build C146/C147 attempts failed only the strict CPU gate
+  at `81.2` / `81.3`, before the high-zoom 24Hz render-clock policy landed.
 - The latest touch/NLE response optimization skips redundant multi-source NLE
   AV composition/player rebuilds when the current player/export runtime and
   waveform cache key already match the requested clip/FPS signature, and skips
@@ -131,6 +141,18 @@ evidence surfaces.
   max `474/467/7`, and C137 track overlay active records `16`. The remaining
   live blocker in `ACTION_ITEMS.md` is the separate physical same-direction
   two-finger UITouch proof.
+- The latest C146 static fill assembly speed slice removes per-block full chrome
+  resolver work from `SubtitleSegmentTrackStaticFillPrimitiveFactory` by
+  pre-resolving static gap, merge-preview, and inactive subtitle fill colors for
+  the retained timeline surface. Focused connected-iPad unit proof passed:
+  `TaptionTests/SegmentTimelineChromeStyleResolverTests/staticFillPrimitiveFactoryMatchesStaticResolverFillContract`.
+- Latest device-inside keyboard/touch logs:
+  `ios/Reports/Automation/20260706-055134-goal-continuation-current-device-log-*`
+  show `stuck_candidate=false`, `final_keyboard_visible=false`, and
+  `final_keyboard_height=0.0`. Focused keyboard XCUITest
+  `ios/Reports/BetaDeviceTest/20260706T0554-keyboard-stuck-focused-current/`
+  failed before workflow execution on host Automation Mode timeout, so keyboard
+  closure remains open.
 - Device runtime behavior remains separate from release upload/install proof.
 - Current execution source of truth is `docs/planning_queue/ACTION_ITEMS.md`.
 - Historical release, NLE, STT, Jammini, and long handoff notes were compacted
@@ -169,7 +191,7 @@ Every meaningful handoff must state:
 - completed queue history: `docs/planning_queue/complete_action_item.md`
 - validation policy: `docs/quality_validation/VALIDATION.md`
 - generated evidence: `ios/Reports/`
-- release note: `docs/release_notes/RELEASE_v01.00.56.md`
+- release note: `docs/release_notes/RELEASE_v01.00.57.md`
 - historical archive: `docs/archive_legacy/`
 
 Do not copy long dated logs back into this file. Summarize the current truth and
