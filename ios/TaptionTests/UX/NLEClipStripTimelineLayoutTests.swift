@@ -75,6 +75,28 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(timelineSource.contains("(selectedAvailability?.previousGapFrames ?? 0) > 0"))
     }
 
+    @Test func waveformLoadingStateUsesFallbackTimelineImmediately() throws {
+        let waveformSource = try sourceText("Taption/UI/Release/WaveformPanelView.swift")
+        let viewModelSource = try sourceText("Taption/UI/Release/ContentViewModel+NLEMulticlip.swift")
+
+        #expect(waveformSource.contains("loadState.isLoading || loadState.usesFallbackTimeline"))
+        #expect(waveformSource.contains("WaveformFallbackTimelineView("))
+        #expect(waveformSource.contains("AppUIStrings.loadingWaveformMessage"))
+        #expect(waveformSource.contains("AppUIStrings.waveformFallbackMessage"))
+        #expect(viewModelSource.contains("beginNLEMultisourceWaveformPlaceholder(reason: reason, clipCount: clips.count)"))
+    }
+
+    @Test func videoCanvasMenuIsAboveKeyboardPreservingPlaybackOverlay() throws {
+        let panelSource = try sourceText("Taption/UI/Release/VideoPlayerPanelView.swift")
+        let overlaySource = try sourceText("Taption/UI/Release/VideoPlayerPanelOverlays.swift")
+        let playbackOverlayRange = try #require(panelSource.range(of: "VideoWidgetKeyboardPreservingTouchOverlay("))
+        let canvasMenuRange = try #require(panelSource.range(of: "VideoCanvasControlsMenuView("))
+
+        #expect(playbackOverlayRange.lowerBound < canvasMenuRange.lowerBound)
+        #expect(overlaySource.contains("\"video_canvas_menu_tapped\""))
+        #expect(overlaySource.contains("\"tap_delivered\""))
+    }
+
     @Test func viewportScrubOverlayAllowsExclusionRectsForNLETrimHandles() throws {
         let source = try sourceText("Taption/UI/Release/TimelineViewportCanvas.swift")
 
@@ -223,10 +245,16 @@ struct NLEClipStripTimelineLayoutTests {
             from: "Text(block.displayName)",
             to: ".background(Color.clear)"
         )
+        let segmentBoxSource = try sourceSlice(
+            in: waveformSource,
+            from: "private func nleClipSegmentBoxes(",
+            to: ".frame(width: layout.contentWidth, height: widgetHeight, alignment: .topLeading)"
+        )
 
         #expect(waveformSource.contains("Color.gray.opacity(block.isSelected ? 0.10 : 0.055)"))
         #expect(waveformSource.contains("widgetHeight: size.height"))
         #expect(waveformSource.contains("height: max(1, widgetHeight - 2)"))
+        #expect(!segmentBoxSource.contains(".stroke(Color.gray.opacity"))
         #expect(waveformSource.contains("selectedClipRange: sliceEditTarget == .clip ? selectedClipWaveformRange() : nil"))
         #expect(waveformSource.contains("playheadClipRange: sliceEditTarget == .clip"))
         #expect(waveformRenderSource.contains("selectedClipRange?.contains(columnTime) == true"))

@@ -431,6 +431,26 @@ extension ContentViewModel {
             }
         }
 
+        func beginNLEMultisourceWaveformPlaceholder(reason: String, clipCount: Int) {
+            cancelWaveformLoad(resetState: false)
+            let requestID = UUID()
+            waveformRequestID = requestID
+            waveformPeaks = []
+            waveformCache = .empty
+            waveformLoadState = .loading(requestID: requestID)
+            resetWaveformSpeechRegionDisplayProgress()
+            logAutomation(
+                "nle_multisource_waveform_placeholder_started",
+                fields: [
+                    "reason": .string(reason),
+                    "clip_count": .int(clipCount),
+                    "waveform_request_id": .string(requestID.uuidString),
+                    "timeline_total_frames": .int(max(videoState.totalFrames, nleTimelineTotalFrames)),
+                    "status": .string("fallback_visible")
+                ]
+            )
+        }
+
         func beginMediaLoadSession() -> MediaLoadSessionContext {
             let metadataRequestID = UUID()
             self.metadataRequestID = metadataRequestID

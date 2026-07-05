@@ -206,19 +206,17 @@ struct WaveformPanelView: View {
         ZStack(alignment: .topLeading) {
             Rectangle().fill(Color.clear)
             if cache.isEmpty {
-                if loadState.isLoading {
-                    Text(AppUIStrings.loadingWaveformMessage)
-                        .font(.system(size: 16, weight: .medium))
-                        .foregroundStyle(editorInterfaceSettings.palette.faintText)
-                        .frame(width: layout.viewportWidth, height: waveformHeight)
-                        .offset(x: -layout.contentOffsetX)
-                } else if loadState.usesFallbackTimeline {
+                if loadState.isLoading || loadState.usesFallbackTimeline {
                     WaveformFallbackTimelineView(
                         totalFrames: totalFrames,
                         fps: videoState.fps,
-                        layout: layout
+                        layout: layout,
+                        message: loadState.isLoading
+                            ? AppUIStrings.loadingWaveformMessage
+                            : AppUIStrings.waveformFallbackMessage
                     )
                     .frame(width: layout.viewportWidth, height: waveformHeight)
+                    .accessibilityValue(loadState.accessibilityValue)
                 } else {
                     Text(AppUIStrings.emptyWaveformMessage)
                         .font(.system(size: 16, weight: .medium))
@@ -447,10 +445,6 @@ struct WaveformPanelView: View {
                 let visualWidth = max(1, endX - startX)
                 RoundedRectangle(cornerRadius: 2, style: .continuous)
                     .fill(Color.gray.opacity(block.isSelected ? 0.10 : 0.055))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 2, style: .continuous)
-                            .stroke(Color.gray.opacity(block.isSelected ? 0.36 : 0.24), lineWidth: 1)
-                    )
                     .frame(width: visualWidth, height: max(1, widgetHeight - 2))
                     .position(x: startX + visualWidth / 2, y: widgetHeight / 2)
             }

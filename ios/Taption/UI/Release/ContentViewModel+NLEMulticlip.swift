@@ -1796,6 +1796,7 @@ extension ContentViewModel {
         let startedAt = ProcessInfo.processInfo.systemUptime
         let targetFrame = focusFrame ?? videoState.currentFrame
         nleMultisourceCompositionTask?.cancel()
+        beginNLEMultisourceWaveformPlaceholder(reason: reason, clipCount: clips.count)
         logAutomation(
             "nle_multisource_composition_rebuild_started",
             fields: [

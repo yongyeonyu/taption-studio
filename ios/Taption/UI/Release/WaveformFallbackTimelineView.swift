@@ -4,13 +4,20 @@ struct WaveformFallbackTimelineView: View {
     let totalFrames: Int
     let fps: Double
     let layout: TimelineViewportLayout?
+    let message: String
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.displayScale) private var displayScale
 
-    init(totalFrames: Int, fps: Double, layout: TimelineViewportLayout? = nil) {
+    init(
+        totalFrames: Int,
+        fps: Double,
+        layout: TimelineViewportLayout? = nil,
+        message: String = AppUIStrings.waveformFallbackMessage
+    ) {
         self.totalFrames = totalFrames
         self.fps = fps
         self.layout = layout
+        self.message = message
     }
 
     var body: some View {
@@ -23,7 +30,7 @@ struct WaveformFallbackTimelineView: View {
                 drawFallbackGrid(in: rect, context: context)
             }
 
-            Text(AppUIStrings.waveformFallbackMessage)
+            Text(message)
                 .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(editorInterfaceSettings.palette.faintText)
                 .lineLimit(2)
@@ -31,7 +38,7 @@ struct WaveformFallbackTimelineView: View {
                 .padding(.horizontal, 16)
                 .allowsHitTesting(false)
         }
-        .accessibilityLabel(AppUIStrings.waveformFallbackMessage)
+        .accessibilityLabel(message)
     }
 
     private func drawFallbackGrid(in rect: CGRect, context: GraphicsContext) {

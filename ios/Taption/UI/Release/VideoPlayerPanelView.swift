@@ -216,18 +216,6 @@ struct VideoPlayerPanelView: View {
                     }
                 }
                 .overlay(alignment: .topLeading) {
-                    if isVideoLoaded {
-                        VideoCanvasControlsMenuView(
-                            settings: videoCanvasDisplaySettings,
-                            onUpdate: onUpdateVideoCanvasDisplaySettings,
-                            compact: compact
-                        )
-                        .padding(.top, compact ? 8 : 10)
-                        .padding(.leading, compact ? 8 : 10)
-                        .zIndex(70)
-                    }
-                }
-                .overlay(alignment: .topLeading) {
                     Button(AppUIStrings.seekZeroTitle) {
                         onSeekZero()
                     }
@@ -283,6 +271,18 @@ struct VideoPlayerPanelView: View {
                         )
                         .frame(width: centerPlaybackHitRect.width, height: centerPlaybackHitRect.height)
                         .position(x: centerPlaybackHitRect.midX, y: centerPlaybackHitRect.midY)
+                    }
+                }
+                .overlay(alignment: .topLeading) {
+                    if isVideoLoaded {
+                        VideoCanvasControlsMenuView(
+                            settings: videoCanvasDisplaySettings,
+                            onUpdate: onUpdateVideoCanvasDisplaySettings,
+                            compact: compact
+                        )
+                        .padding(.top, compact ? 8 : 10)
+                        .padding(.leading, compact ? 8 : 10)
+                        .zIndex(70)
                     }
                 }
                 .overlay(alignment: .topTrailing) {
