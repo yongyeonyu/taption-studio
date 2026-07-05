@@ -30,50 +30,22 @@
     {
       "accepted": false,
       "blocked_reasons": [
-        "host_automation_mode_on_demand_timeout"
+        "host_automation_mode_on_demand_timeout",
+        "physical_two_finger_slice_manual_uitouch_proof_missing"
       ],
       "facts": {
         "comprehensive_xcui_touch_report": {
           "manual_physical_slice_gap": false,
-          "missing_or_failed_rows": [
-            "touch",
-            "drag",
-            "multi-touch",
-            "multi-touch drag/pinch",
-            "subtitle boundary handle",
-            "two-finger slice replay",
-            "touch windows playback split",
-            "keyboard input",
-            "UX scenario",
-            "UI screen/frame validation",
-            "source/log analyzer gates"
-          ],
-          "physical_two_finger_slice_status": "failed",
-          "present": true,
-          "report_path": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260705T0705-touch-latency-active-proof/comprehensive-xcui-device-validation-report.json",
-          "row_statuses": {
-            "UI screen/frame validation": "failed",
-            "UX scenario": "failed",
-            "app internal basic features": "failed",
-            "drag": "failed",
-            "keyboard input": "failed",
-            "multi-touch": "failed",
-            "multi-touch drag/pinch": "failed",
-            "source/log analyzer gates": "failed",
-            "subtitle boundary handle": "failed",
-            "touch": "failed",
-            "touch windows playback split": "failed",
-            "two-finger slice": "failed",
-            "two-finger slice replay": "failed"
-          },
-          "status": "failed",
+          "present": false,
+          "report_path": "",
+          "status": "",
           "touch_proof_passed": false
         },
         "device_lock": {
           "device_id": "",
-          "lock_state_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260705T0705-touch-latency-active-proof/touch_keyboard_lhandle/device-lock-state.log",
+          "lock_state_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260705T104255Z-keyboard-stuck-postpatch/device-lock-state.log",
           "locked": false,
-          "output_excerpt": "07:08:00 Acquired tunnel connection to device. 07:08:00 Acquired usage assertion. Current device lock state: • deviceIdentifier: 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E • passcodeRequired: false • unlockedSinceBoot: true",
+          "output_excerpt": "19:45:13 Acquired tunnel connection to device. 19:45:13 Acquired usage assertion. Current device lock state: • deviceIdentifier: 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E • passcodeRequired: false • unlockedSinceBoot: true",
           "passcode_required": false,
           "source": "log"
         },
@@ -83,8 +55,8 @@
           "automation_mode_enabled": false,
           "automation_mode_on_demand_allowed": true,
           "automation_mode_on_demand_timeout": true,
-          "automation_mode_on_demand_timeout_excerpt": "Writing result bundle at path: /Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260705T0705-touch-latency-active-proof/touch_keyboard_lhandle/xcui-device-test.xcresult 2026-07-05 07:09:08.256 xcodebuild[57888:10110956] IDETestOp",
-          "automation_mode_on_demand_timeout_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260705T0705-touch-latency-active-proof/touch_keyboard_lhandle/xcui-device-test.log",
+          "automation_mode_on_demand_timeout_excerpt": "Writing result bundle at path: /Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260705T104255Z-keyboard-stuck-postpatch/xcui-device-test.xcresult 2026-07-05 19:46:22.433 xcodebuild[82008:2001894] IDETestOperationsObserverDebug: ",
+          "automation_mode_on_demand_timeout_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260705T104255Z-keyboard-stuck-postpatch/xcui-device-test.log",
           "developer_tools_command": {},
           "developer_tools_security_disabled": false,
           "developer_tools_security_enabled": true,
@@ -92,11 +64,11 @@
           "live_command": {},
           "source": "log",
           "status_excerpt": "Automation Mode is disabled. This device DOES NOT REQUIRE user authentication to enable Automation Mode.",
-          "status_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260705T0705-touch-latency-active-proof/touch_keyboard_lhandle/host-automation-mode.log",
+          "status_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260705T104255Z-keyboard-stuck-postpatch/host-automation-mode.log",
           "status_log_exists": true
         },
         "touch_keyboard_lhandle_analysis": {
-          "analysis_path": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260705T0705-touch-latency-active-proof/touch_keyboard_lhandle/touch-keyboard-xcui-analysis.json",
+          "analysis_path": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260705T104255Z-keyboard-stuck-postpatch/touch-keyboard-xcui-analysis.json",
           "failures": [
             "missing touch latency evidence",
             "missing touch drag summary evidence",
@@ -164,7 +136,8 @@
       },
       "id": "touch-latency-procreate-class-input-pipeline",
       "next_unblock_actions": [
-        "Enable host Automation Mode explicitly with administrator authentication or restart macOS, then verify `/usr/bin/automationmodetool status` reports enabled before rerunning XCUITest."
+        "Enable host Automation Mode explicitly with administrator authentication or restart macOS, then verify `/usr/bin/automationmodetool status` reports enabled before rerunning XCUITest.",
+        "Capture real physical two-finger slice UITouch evidence with current-session mode, visual, request, drag-summary, and model-commit logs; keep internal replay evidence separate."
       ],
       "proof_boundary": [
         "This is preflight evidence only.",
@@ -181,7 +154,21 @@
         "affected_owner_session_taption_log_missing",
         "connected_ipad_stuck_keyboard_regression_proof_missing"
       ],
-      "facts": {},
+      "facts": {
+        "latest_keyboard_focus_incident": {
+          "final_keyboard_visible": false,
+          "keyboard_height_max": 0.0,
+          "keyboard_hide_prevented_count": 0,
+          "keyboard_record_count": 1514,
+          "keyboard_retention_active_record_count": 0,
+          "keyboard_visible_record_count": 0,
+          "path": "/Users/u_mo_c/Documents/taption/ios/Reports/Automation/20260705-212830-keyboard-focus-incident.json",
+          "present": true,
+          "record_count": 6115,
+          "stuck_candidate": false,
+          "text_focus_event_count": 0
+        }
+      },
       "id": "ipad-keyboard-spurious-popup-stuck-dismissal",
       "next_unblock_actions": [
         "Collect the affected iPad TaptionLogs payload or app-container automation log from the owner session.",

@@ -16,8 +16,10 @@ This runbook does not prove completion. It only lists the next evidence needed t
 - Safely blocked: `true`
 - Blocked reasons:
   - host_automation_mode_on_demand_timeout
+  - physical_two_finger_slice_manual_uitouch_proof_missing
 - Next unblock actions:
   - Enable host Automation Mode explicitly with administrator authentication or restart macOS, then verify `/usr/bin/automationmodetool status` reports enabled before rerunning XCUITest.
+  - Capture real physical two-finger slice UITouch evidence with current-session mode, visual, request, drag-summary, and model-commit logs; keep internal replay evidence separate.
 - Proof boundary:
   - This is preflight evidence only.
   - It does not prove touch latency, L-handle behavior, playback, or edit-mode UI correctness.

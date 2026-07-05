@@ -624,6 +624,12 @@ def xcui_item(
         blocked_reasons.append("connected_device_locked")
     elif lock_status["locked"] is None:
         blocked_reasons.append("connected_device_lock_state_not_checked")
+    touch_physical_slice_missing = (
+        item_id == "touch-latency-procreate-class-input-pipeline"
+        and comprehensive_touch_analysis.get("touch_proof_passed") is not True
+    )
+    if blocked and touch_physical_slice_missing:
+        blocked_reasons.append("physical_two_finger_slice_manual_uitouch_proof_missing")
     next_unblock_actions: list[str] = []
     if developer_tools_blocked:
         next_unblock_actions.append(
@@ -643,6 +649,10 @@ def xcui_item(
         next_unblock_actions.append("Unlock the connected iPad and keep it awake before starting the XCUITest proof.")
     elif lock_status["locked"] is None:
         next_unblock_actions.append("Run `xcrun devicectl device info lockState --device <UDID>` and attach the output.")
+    if touch_physical_slice_missing:
+        next_unblock_actions.append(
+            "Capture real physical two-finger slice UITouch evidence with current-session mode, visual, request, drag-summary, and model-commit logs; keep internal replay evidence separate."
+        )
     if ready:
         next_unblock_actions.append(f"Run the required device proof: {proof_requirement}.")
     proof_boundary = [

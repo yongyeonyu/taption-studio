@@ -113,6 +113,10 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
             "connected_device_lock_state_not_checked",
             items["touch-latency-procreate-class-input-pipeline"]["blocked_reasons"],
         )
+        self.assertIn(
+            "physical_two_finger_slice_manual_uitouch_proof_missing",
+            items["touch-latency-procreate-class-input-pipeline"]["blocked_reasons"],
+        )
         self.assertTrue(
             items["touch-latency-procreate-class-input-pipeline"]["facts"]["host_automation"][
                 "automation_mode_on_demand_allowed"
@@ -286,6 +290,10 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
             "host_automation_mode_on_demand_timeout",
             touch_item["blocked_reasons"],
         )
+        self.assertIn(
+            "physical_two_finger_slice_manual_uitouch_proof_missing",
+            touch_item["blocked_reasons"],
+        )
         self.assertTrue(
             any(
                 "verify `/usr/bin/automationmodetool status` reports enabled" in action
@@ -414,6 +422,12 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
         self.assertEqual(replay["physical_counts"]["model_commit"], 0)
         self.assertIn("internal replay proof", " ".join(touch_item["proof_boundary"]))
         self.assertIn("not counted as physical UITouch evidence", " ".join(touch_item["proof_boundary"]))
+        self.assertTrue(
+            any(
+                "Capture real physical two-finger slice UITouch evidence" in action
+                for action in touch_item["next_unblock_actions"]
+            )
+        )
 
     def test_comprehensive_touch_report_manual_slice_gap_is_safely_blocked(self) -> None:
         completed = run_audit(
@@ -648,6 +662,10 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
             self.assertEqual(touch_item["status"], "blocked")
             self.assertIn(
                 "host_automation_mode_on_demand_timeout",
+                touch_item["blocked_reasons"],
+            )
+            self.assertIn(
+                "physical_two_finger_slice_manual_uitouch_proof_missing",
                 touch_item["blocked_reasons"],
             )
             self.assertEqual(payload["ready_for_device_proof_count"], 0)

@@ -149,6 +149,15 @@
      the item remains blocked only by host Automation Mode
      `host_automation_mode_on_demand_timeout` and the still-missing physical
      same-direction two-finger UITouch slice proof.
+  9. `20260705-220034-ipad-physical-two-finger-slice-manual` reran the manual
+     physical gate after staging the paired `touch_keyboard_fixture` media on
+     connected iPad `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`; it correctly failed
+     without false completion because the current session still recorded
+     `touch_trackpad_sample_count=0`, `input_touch_trackpad_drag_summary_record_count=0`,
+     and all physical two-finger slice mode/visual/request/drag-summary/
+     model-commit counts as `0`. Stale older touch rows were excluded, so this
+     run keeps the gate open until a real same-direction two-finger trackpad
+     slice reaches the app.
 - Remaining actions:
   1. Keep any future physical same-direction two-finger drag as a separate
      proof row if XCTest or manual production observation can emit real UITouch
