@@ -260,9 +260,11 @@ extension ContentViewModel {
                 replaceSelectedPhotoLibraryVideo(with: photoLibraryVideoIdentifier)
                 applyProjectTimelineMetadata(mapped)
                 if !usesProjectNLETimeline {
-                    Task { [weak self] in
-                        await self?.handlePhotoLibraryVideoSelection(localIdentifier: photoLibraryVideoIdentifier)
-                    }
+                    restorePhotoLibraryVideoForProjectLoad(
+                        localIdentifier: photoLibraryVideoIdentifier,
+                        projectURL: url,
+                        projectDisplayName: mapped.mediaAsset?.displayName ?? mapped.title
+                    )
                 }
             } else {
                 applyProjectTimelineMetadata(mapped)
@@ -326,6 +328,104 @@ extension ContentViewModel {
                 ]
             )
         }
+    }
+
+    func restorePhotoLibraryVideoForProjectLoad(
+        localIdentifier: String,
+        projectURL: URL,
+        projectDisplayName: String
+    ) {
+        guard let identifier = localIdentifier
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .nilIfEmpty else {
+            return
+        }
+        let displayName = projectDisplayName
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .nilIfEmpty ?? AutomationLogger.pathTail(projectURL)
+        let requestID = UUID()
+        photoLibraryVideoLoadRequestID = requestID
+        mediaOpenPreparationTask?.cancel()
+        mediaOpenPreparationTask = nil
+        logAutomation(
+            "project_photo_video_restore_requested",
+            fields: [
+                "project": .string(AutomationLogger.pathTail(projectURL)),
+                "display_name": .string(displayName),
+                "source": .string("photo_library_project"),
+                "has_identifier": .bool(true),
+                "status": .string("requested")
+            ]
+        )
+
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                let video = try await self.photoLibraryVideoProjectLoader(identifier)
+                guard self.photoLibraryVideoLoadRequestID == requestID,
+                      self.selectedPhotoLibraryVideoIdentifier == identifier else {
+                    return
+                }
+                self.attachPhotoLibraryProjectVideo(
+                    video,
+                    requestedIdentifier: identifier,
+                    projectURL: projectURL
+                )
+            } catch {
+                guard self.photoLibraryVideoLoadRequestID == requestID else { return }
+                self.statusMessage = AppUIStrings.photoVideoOpenFailed(error.localizedDescription)
+                self.logAutomation(
+                    "project_photo_video_restore_failed",
+                    fields: [
+                        "project": .string(AutomationLogger.pathTail(projectURL)),
+                        "source": .string("photo_library_project"),
+                        "status": .string("error"),
+                        "reason": .string(error.localizedDescription)
+                    ]
+                )
+            }
+        }
+    }
+
+    private func attachPhotoLibraryProjectVideo(
+        _ video: PhotoLibraryVideoPlaybackAsset,
+        requestedIdentifier: String,
+        projectURL: URL
+    ) {
+        playbackController.clear()
+        player = nil
+        setPlaybackActive(false)
+        loadedMediaRuntimeOverrides = nil
+        pendingNLETimelineMediaOpen = nil
+        let loadSession = beginMediaLoadSession()
+        if videoState.sourceName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            videoState.sourceName = video.displayName
+        }
+        prepareLoadedMediaPlayerIfNeeded(
+            for: video.asset,
+            requestID: loadSession.metadataRequestID,
+            event: "project_photo_video_loaded",
+            filename: video.displayName,
+            playbackSource: "photos_project_restore",
+            source: "photo_library"
+        )
+        scheduleWaveformLoad(
+            from: video.asset,
+            sourceID: video.displayName,
+            cacheKey: "photo-library:\(requestedIdentifier)",
+            requestID: loadSession.waveformRequestID
+        )
+        logAutomation(
+            "project_photo_video_restored",
+            fields: [
+                "project": .string(AutomationLogger.pathTail(projectURL)),
+                "filename": .string(video.displayName),
+                "is_player_ready": .bool(player != nil),
+                "waveform_request_id": .string(loadSession.waveformRequestID.uuidString),
+                "source": .string("photo_library_project"),
+                "status": .string("ok")
+            ]
+        )
     }
 
     static func photoLibraryIdentifier(from url: URL) -> String? {

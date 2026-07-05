@@ -179,6 +179,7 @@ final class ContentViewModel: ObservableObject {
     @Published var videoCanvasDisplaySettings: VideoCanvasDisplaySettings
     @Published var subtitles: [SubtitleSegment] {
         didSet {
+            advanceSubtitleSourceRevision()
             invalidateSubtitleCaches()
         }
     }
@@ -438,6 +439,7 @@ final class ContentViewModel: ObservableObject {
     let speechRegionLoader: @MainActor @Sendable (WaveformSpeechRegionLoadRequest) -> Task<WaveformSpeechRegionLoadResult, Never>
     let speechRegionAssetLoader: @MainActor @Sendable (WaveformSpeechRegionAssetLoadRequest) -> Task<WaveformSpeechRegionLoadResult, Never>
     let waveformSpeechRegionCombinedAssetLoader: @MainActor @Sendable (WaveformSpeechRegionCombinedAssetLoadRequest) -> Task<WaveformSpeechRegionCombinedLoadResult, Never>
+    let photoLibraryVideoProjectLoader: @MainActor @Sendable (String) async throws -> PhotoLibraryVideoPlaybackAsset
     let playbackResourceSampler: @MainActor @Sendable () -> PlaybackResourceSample
     let removeAdsProductLoader: @Sendable () -> Task<RemoveAdsStoreKitProductLoadResult, Never>
     let removeAdsEntitlementPurchaser: @Sendable () -> Task<RemoveAdsStoreKitResult, Never>
@@ -503,6 +505,7 @@ final class ContentViewModel: ObservableObject {
     var voiceInputSpeechLastMeterUpdateUptime: TimeInterval?
     var selectedSubtitleLoopSegmentID: UUID?
     var selectedSubtitleLoopTimeRange: ClosedRange<TimeInterval>?
+    var subtitleSourceRevision = 0
     var timelineCache: TimelineCache?
     var playbackTimelineCacheSnapshot: TimelineCache?
     var playheadSnapCandidateCache: PlayheadSnapCandidateCache?
@@ -558,6 +561,9 @@ final class ContentViewModel: ObservableObject {
         speechRegionLoader: @escaping @MainActor @Sendable (WaveformSpeechRegionLoadRequest) -> Task<WaveformSpeechRegionLoadResult, Never> = WaveformSpeechRegionAsyncLoader.load,
         speechRegionAssetLoader: @escaping @MainActor @Sendable (WaveformSpeechRegionAssetLoadRequest) -> Task<WaveformSpeechRegionLoadResult, Never> = WaveformSpeechRegionAsyncLoader.load,
         waveformSpeechRegionCombinedAssetLoader: @escaping @MainActor @Sendable (WaveformSpeechRegionCombinedAssetLoadRequest) -> Task<WaveformSpeechRegionCombinedLoadResult, Never> = WaveformSpeechRegionCombinedAsyncLoader.load,
+        photoLibraryVideoProjectLoader: @escaping @MainActor @Sendable (String) async throws -> PhotoLibraryVideoPlaybackAsset = { identifier in
+            try await PhotoLibraryVideoPlaybackPipeline.load(localIdentifier: identifier)
+        },
         playbackResourceSampler: @escaping @MainActor @Sendable () -> PlaybackResourceSample = PlaybackResourceSampler.sample,
         appEnvironment: AppEnvironment = .current,
         productManager: ProductManager? = nil,
@@ -725,6 +731,7 @@ final class ContentViewModel: ObservableObject {
         self.speechRegionLoader = speechRegionLoader
         self.speechRegionAssetLoader = speechRegionAssetLoader
         self.waveformSpeechRegionCombinedAssetLoader = waveformSpeechRegionCombinedAssetLoader
+        self.photoLibraryVideoProjectLoader = photoLibraryVideoProjectLoader
         self.playbackResourceSampler = playbackResourceSampler
         self.removeAdsProductLoader = removeAdsProductLoader
         self.removeAdsEntitlementPurchaser = removeAdsEntitlementPurchaser
@@ -970,6 +977,10 @@ final class ContentViewModel: ObservableObject {
         subtitleIndexByIDCache = nil
     }
 
+    private func advanceSubtitleSourceRevision() {
+        subtitleSourceRevision = subtitleSourceRevision == Int.max ? 1 : subtitleSourceRevision + 1
+    }
+
     static func scriptEditableSegmentsSignature(for subtitles: [SubtitleSegment]) -> Int {
         let editableSubtitles = subtitles.filter { !$0.isGap }
         return timelineSourceFingerprint(for: editableSubtitles)
@@ -1007,11 +1018,14 @@ final class ContentViewModel: ObservableObject {
 
     func timelineDerivedState() -> TimelineCache {
         let sourceSubtitles = timelineSourceSubtitles()
+        let usesPreviewExamples = subtitles.isEmpty && previewMode
         let normalizedFPS = canvasVideoState.normalizedFPS
         let fpsSignature = Int((FrameClockSync.normalizeFPS(normalizedFPS) * 1_000).rounded())
         let expectedTotalFrames = max(1, canvasVideoState.totalFrames)
         let signature = TimelineCacheSignature(
-            sourceFingerprint: Self.timelineSourceFingerprint(for: sourceSubtitles),
+            sourceFingerprint: usesPreviewExamples
+                ? Self.timelineSourceFingerprint(for: sourceSubtitles)
+                : subtitleSourceRevision,
             fpsMilliframe: fpsSignature,
             totalFrames: expectedTotalFrames
         )

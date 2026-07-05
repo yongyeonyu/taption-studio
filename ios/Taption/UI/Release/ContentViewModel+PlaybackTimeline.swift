@@ -426,7 +426,7 @@ extension ContentViewModel {
     private func cachedPlayheadSnapCandidateIndex(fps: Double) -> PlayheadSnapCandidateIndex {
         flushDeferredPlayheadSnapCandidateRefreshIfNeeded(reason: "snap_candidate_lookup")
         let signature = PlayheadSnapCandidateIndex.Signature(
-            subtitleFingerprint: Self.timelineSourceFingerprint(for: subtitles),
+            subtitleFingerprint: subtitleSourceRevision,
             speechRangeFingerprint: Self.waveformSpeechRangeFingerprint(for: waveformSpeechRanges),
             fpsMilliframe: Int((FrameClockSync.normalizeFPS(fps) * 1_000).rounded())
         )

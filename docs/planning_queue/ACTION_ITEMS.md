@@ -47,8 +47,8 @@
 
 ## Live Action Item Order
 
-- remaining live action item count: `9`
-- current active order: `1 / 9`
+- remaining live action item count: `10`
+- current active order: `1 / 10`
 - current active item: `touch-latency-procreate-class-input-pipeline`
 - Detailed completed proof context for the live queue moved to
   `docs/planning_queue/complete_action_item.md`; current executable evidence
@@ -61,33 +61,38 @@
   3. Manual VAD menu: VAD now stays idle on load, the bottom-menu `VAD` popup
      can start explicit detection, Auto Caption runs VAD preflight when needed,
      and the popup can deep-link to the existing advanced VAD settings.
-  4. Recognition model lifecycle: Medium manifest-accepted install/relaunch
+  4. Manual VAD-linked cut boundaries: existing media-load cut candidate
+     background scan stays provisional, while manual VAD must also run precise
+     cut-boundary detection, persist editable boundaries, show ruler handles,
+     feed magnetic snapping, and force nearby Whisper subtitle edges to cuts.
+  5. Recognition model lifecycle: Medium manifest-accepted install/relaunch
      proof and VAD accuracy acceptance are still open; Medium must be fixed
      before release, using an alternate acceptable Medium model if the current
      model route remains unavailable.
-  5. App Store closeout: account-side App Store Text, metadata, privacy,
+  6. App Store closeout: account-side App Store Text, metadata, privacy,
      screenshots, review notes, and paid pricing are still unverified.
-  6. NLE compatibility: local Taption package/FCPXML compatibility gates pass;
+  7. NLE compatibility: local Taption package/FCPXML compatibility gates pass;
      LumaFusion/VLLO project formats stay blocked, and connected-device
      multiclip touch proof remains open.
-  7. iPhone support: low-end phone connected-device performance proof is still
+  8. iPhone support: low-end phone connected-device performance proof is still
      required before changing release target family.
-  8. High-tier STT1/STT2/VAD: STT2 regional-specialized models and the
+  9. High-tier STT1/STT2/VAD: STT2 regional-specialized models and the
      higher-tier ensemble are required follow-ups; accepted connected-device
      proof remains required before public/default exposure.
-  9. RNNoise: RNNoise implementation is required for the ensemble path; model
+  10. RNNoise: RNNoise implementation is required for the ensemble path; model
      license/App Review approval plus connected/low-end performance proof remain
      required before user-visible UI.
 - order:
   1. `touch-latency-procreate-class-input-pipeline`
   2. `ipad-keyboard-spurious-popup-stuck-dismissal`
   3. `manual-vad-menu-and-explicit-speech-region-detection`
-  4. `recognition-model-lifecycle-hardening`
-  5. `app-store-closeout`
-  6. `nle-project-compatibility-and-multiclip-editing`
-  7. `ipad-portrait-refinement-and-iphone-support`
-  8. `high-tier-stt1-stt2-vad-ensemble`
-  9. `rnnoise-audio-noise-reduction`
+  4. `manual-vad-cut-boundary-detection-ruler-snap-and-stt-alignment`
+  5. `recognition-model-lifecycle-hardening`
+  6. `app-store-closeout`
+  7. `nle-project-compatibility-and-multiclip-editing`
+  8. `ipad-portrait-refinement-and-iphone-support`
+  9. `high-tier-stt1-stt2-vad-ensemble`
+  10. `rnnoise-audio-noise-reduction`
 
 ## P0. Complete NLE / Playback Speed
 
@@ -331,6 +336,58 @@
   - `ios/Taption/UI/Release/ContentViewModel+Waveform.swift`
   - `ios/Taption/UI/Release/ContentViewModel+NLEMulticlip.swift`
   - `ios/Taption/UI/Common/SharedEditorBottomMenuViews.swift`
+
+### `manual-vad-cut-boundary-detection-ruler-snap-and-stt-alignment`
+
+- Owner request: when the user runs `VAD`, also run desktop-style cut-boundary
+  detection to find joined visual cuts precisely. Keep the existing background
+  cut candidate scan as a provisional helper, persist confirmed/editable cut
+  boundaries in the project, show them on the ruler with triangle handles, make
+  them magnetic snap targets, and force nearby Whisper STT subtitle starts/ends
+  to those cut frames.
+- Current evidence:
+  1. Taption already has `VideoCutBoundaryBackgroundDetector`,
+     `TimelineCutBoundaryCandidateStore`, project metadata read support for
+     `cut_boundaries` / `cut_boundary_provisional_boundaries`, and subtitle
+     snapping candidates for `cut_exact` and `cut_detected`.
+  2. Current local project/autosave save paths do not yet persist user-edited or
+     newly detected cut boundaries as editable project state.
+  3. Desktop reference semantics define a cut boundary as the transition from the
+     previous frame into the boundary frame; the iPad implementation must keep
+     exact fps/frame semantics to avoid one-frame drift.
+- Remaining actions:
+  1. Keep media-load background scan as provisional preview; when manual `VAD`
+     is confirmed, run precise cut-boundary detection in parallel with speech
+     VAD, update progress/logs, and merge without overwriting saved exact/user
+     boundaries.
+  2. Adapt the desktop cut-boundary algorithm for iPad with bounded source-fps
+     scout/refine, low-resolution visual features, local `n-2...n+2` exact-frame
+     verification, and camera-motion false-positive veto; treat audio/VAD only
+     as supporting evidence, not authority over visual cuts.
+  3. Persist cut boundaries separately from speech ranges/subtitles through
+     project save, autosave, and reopen; save detected boundaries as detected/
+     provisional until the user edits or confirms them, and save added/dragged
+     boundaries as exact.
+  4. Draw cut boundaries on the timeline ruler first: triangle handles above the
+     ruler, drag-to-adjust, long-press empty ruler -> `Add Boundary`, and
+     long-press existing handle -> delete.
+  5. Feed cut boundaries into magnetic snapping for subtitle boundary edits,
+     ruler/playhead navigation where applicable, and NLE clip/segment boundary
+     operations; keep `cut_exact` stronger than playhead/subtitle/VAD and
+     `cut_detected` above VAD.
+  6. During Whisper/STT subtitle publishing or post-processing, if a generated
+     subtitle start/end is within the existing subtitle snap threshold of a cut
+     boundary, force that edge to the cut frame without rerunning recognition
+     and without changing user-protected segments.
+- Owner files:
+  - `ios/Taption/Core/Release/Media/VideoCutBoundaryBackgroundDetector.swift`
+  - `ios/Taption/UI/Release/ContentViewModel+MediaOpen.swift`
+  - `ios/Taption/UI/Release/ContentViewModel+Waveform.swift`
+  - `ios/Taption/UI/Release/ContentViewModel+WhisperProgressiveRecognition.swift`
+  - `ios/Taption/Core/Common/Project/LocalAISSProjectStore.swift`
+  - `ios/Taption/Core/Common/Project/SubtitleAutosaveBackupStore.swift`
+  - `ios/Taption/UI/Release/TimelineRulerView.swift`
+  - `ios/Taption/UX/Release/SubtitleBoundarySnapping.swift`
 
 ### `recognition-model-lifecycle-hardening`
 

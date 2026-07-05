@@ -841,7 +841,7 @@ extension ContentViewModel {
     }
 
     var scriptEditableSegments: [SubtitleSegment] {
-        let signature = Self.scriptEditableSegmentsSignature(for: subtitles)
+        let signature = subtitleSourceRevision
         if let cache = scriptEditableSegmentsCache,
            cache.signature == signature {
             return cache.segments

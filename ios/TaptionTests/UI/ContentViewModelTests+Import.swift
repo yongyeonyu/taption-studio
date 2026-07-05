@@ -685,6 +685,109 @@ extension ContentViewModelTests {
         #expect(ContentViewModel.photoLibraryIdentifier(from: url) == "C44AF739-127D-572D-AD83-417C7E879045/L0/001")
     }
 
+    @Test func denseTimelineCacheUsesSubtitleRevisionForHotPathSignature() throws {
+        let model = ContentViewModel(previewMode: false)
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 120,
+            currentFrame: 0,
+            totalFrames: 3_600,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080),
+            sourceName: "dense.mov"
+        )
+        model.subtitles = (0..<500).map { index in
+            SubtitleSegment(
+                index: index + 1,
+                start: Double(index) * 0.2,
+                end: Double(index) * 0.2 + 0.1,
+                text: "Segment \(index)"
+            )
+        }
+
+        let first = model.timelineDerivedState()
+        let revision = model.subtitleSourceRevision
+        #expect(first.signature.sourceFingerprint == revision)
+
+        for _ in 0..<25 {
+            #expect(model.timelineDerivedState().signature == first.signature)
+        }
+
+        var updatedSubtitles = model.subtitles
+        updatedSubtitles[0] = SubtitleSegment(
+            index: 1,
+            start: 0,
+            end: 0.1,
+            text: "Updated segment"
+        )
+        model.subtitles = updatedSubtitles
+
+        let updated = model.timelineDerivedState()
+        #expect(updated.signature.sourceFingerprint == model.subtitleSourceRevision)
+        #expect(updated.signature.sourceFingerprint != revision)
+    }
+
+    @Test func importingPhotoLibraryAISSProjectRestoresVideoRuntimeWithoutReplacingProjectState() async throws {
+        let identifier = "C44AF739-127D-572D-AD83-417C7E879045/L0/001"
+        let fixture = try makeAISSProjectFixture()
+        var manifest = try String(contentsOf: fixture.projectURL, encoding: .utf8)
+        manifest = manifest.replacingOccurrences(
+            of: "\"primary_path\": \"project_video.mp4\",",
+            with: """
+            "primary_path": "ph://\(identifier)",
+                        "media_source": "photo_library",
+                        "photo_library_identifier": "\(identifier)",
+            """
+        )
+        manifest = manifest.replacingOccurrences(
+            of: "\"media_files\": [\"project_video.mp4\"]",
+            with: "\"media_files\": [\"ph://\(identifier)\"]"
+        )
+        try manifest.write(to: fixture.projectURL, atomically: true, encoding: .utf8)
+
+        let videoURL = temporaryNLEVideoURL(filename: "photo-project-restore.mov")
+        try await makeTinyNLEVideo(at: videoURL, frameCount: 12)
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(
+            previewMode: false,
+            photoLibraryVideoProjectLoader: { requestedIdentifier in
+                #expect(requestedIdentifier == identifier)
+                return PhotoLibraryVideoPlaybackAsset(
+                    localIdentifier: requestedIdentifier,
+                    displayName: "Photo Project Restore.mov",
+                    asset: AVURLAsset(url: videoURL)
+                )
+            },
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+
+        model.handleImportResult(.success([fixture.projectURL]))
+
+        #expect(model.selectedPhotoLibraryVideoIdentifier == identifier)
+        #expect(model.selectedVideoURL == nil)
+        #expect(model.subtitles.map(\.text) == ["Project final one", "Project final two"])
+        #expect(model.videoState.currentFrame == 15)
+        #expect(model.statusMessage == AppUIStrings.projectLoadedMessage("Project Fixture", subtitleCount: 2))
+        #expect(!recorder.events.contains { event, _ in event == "photo_video_open_requested" })
+        #expect(recorder.events.contains { event, fields in
+            event == "project_photo_video_restore_requested"
+                && fields["source"] == .string("photo_library_project")
+                && fields["status"] == .string("requested")
+        })
+
+        #expect(await waitForAutomationEvent(recorder, named: "project_photo_video_restored"))
+        #expect(model.selectedPhotoLibraryVideoIdentifier == identifier)
+        #expect(model.subtitles.map(\.text) == ["Project final one", "Project final two"])
+        #expect(model.videoState.currentFrame == 15)
+        #expect(recorder.events.contains { event, fields in
+            event == "project_photo_video_loaded"
+                && fields["playback_source"] == .string("photos_project_restore")
+                && fields["source"] == .string("photo_library")
+        })
+    }
+
     @Test func importingAISSProjectAppliesFinalTrackSpeakerMetadataSidecar() throws {
         let model = ContentViewModel(previewMode: false)
         let fixture = try makeAISSProjectFixture()
