@@ -253,14 +253,26 @@ struct VideoCanvasControlsMenuView: View {
     @State private var isPresented = false
 
     var body: some View {
+        VStack(alignment: .leading, spacing: compact ? 6 : 8) {
+            canvasButton
+            if isPresented {
+                canvasSettingsPopover
+                    .transition(.opacity)
+                    .zIndex(1)
+            }
+        }
+        .animation(.easeOut(duration: 0.12), value: isPresented)
+    }
+
+    private var canvasButton: some View {
         Button {
-            isPresented = true
+            isPresented.toggle()
             AutomationLogger.shared.log(
                 "video_canvas_settings_presented",
                 fields: [
                     "compact": .bool(compact),
                     "settings": .string(settings.summaryText),
-                    "status": .string("opened")
+                    "status": .string(isPresented ? "opened" : "closed")
                 ]
             )
         } label: {
@@ -279,11 +291,9 @@ struct VideoCanvasControlsMenuView: View {
                 RoundedRectangle(cornerRadius: 0)
                     .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
             )
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .popover(isPresented: $isPresented, arrowEdge: .top) {
-            canvasSettingsPopover
-        }
         .accessibilityLabel(settings.summaryText)
         .accessibilityIdentifier("button.video.canvas_settings")
     }
@@ -382,6 +392,11 @@ struct VideoCanvasControlsMenuView: View {
         }
         .frame(width: compact ? 250 : 292, height: compact ? 420 : 480)
         .background(editorInterfaceSettings.palette.panelBackground)
+        .overlay(
+            RoundedRectangle(cornerRadius: 0)
+                .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
+        )
+        .accessibilityIdentifier("panel.video.canvas_settings")
     }
 
     private func settingsSection<Content: View>(

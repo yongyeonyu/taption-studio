@@ -83,6 +83,8 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(waveformSource.contains("WaveformFallbackTimelineView("))
         #expect(waveformSource.contains("AppUIStrings.loadingWaveformMessage"))
         #expect(waveformSource.contains("AppUIStrings.waveformFallbackMessage"))
+        #expect(waveformSource.contains("WaveformPanelRenderIdentity"))
+        #expect(waveformSource.contains(".id(waveformRenderIdentity)"))
         #expect(viewModelSource.contains("beginNLEMultisourceWaveformPlaceholder(reason: reason, clipCount: clips.count)"))
     }
 
@@ -105,8 +107,9 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(panelSource.contains(".simultaneousGesture(phoneSourceStatusRevealGesture(isPhone: isPhone), including: .gesture)"))
         #expect(overlaySource.contains("\"video_canvas_settings_updated\""))
         #expect(overlaySource.contains("\"video_canvas_settings_presented\""))
-        #expect(overlaySource.contains(".popover(isPresented: $isPresented"))
+        #expect(overlaySource.contains("panel.video.canvas_settings"))
         #expect(!overlaySource.contains("Menu {"))
+        #expect(!overlaySource.contains(".popover(isPresented: $isPresented"))
     }
 
     @Test func viewportScrubOverlayAllowsExclusionRectsForNLETrimHandles() throws {

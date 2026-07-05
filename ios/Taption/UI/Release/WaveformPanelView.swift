@@ -45,6 +45,10 @@ struct WaveformPanelView: View {
     @State private var livePlaybackRefreshRevision = 0
 
     var body: some View {
+        let waveformRenderIdentity = WaveformPanelRenderIdentity(
+            cache: cache,
+            loadState: loadState
+        )
         BorderPanel(title: AppUIStrings.timelinePanelTitle, showsTitle: false) {
             GeometryReader { proxy in
                 let totalFrames = max(timelineTotalFrames, 1)
@@ -106,6 +110,7 @@ struct WaveformPanelView: View {
                                 totalFrames: totalFrames,
                                 waveformHeight: waveformPanelHeight
                             )
+                            .id(waveformRenderIdentity)
                         }
                         .zIndex(1)
 
@@ -450,5 +455,34 @@ struct WaveformPanelView: View {
             }
         }
         .frame(width: layout.contentWidth, height: widgetHeight, alignment: .topLeading)
+    }
+}
+
+nonisolated struct WaveformPanelRenderIdentity: Hashable, Sendable {
+    let sourceID: String
+    let durationMicros: Int64
+    let fpsMilliframe: Int64
+    let sourcePeakCount: Int
+    let levelPeakCounts: [Int]
+    let loadStateDescription: String
+
+    init(cache: WaveformLowResolutionCache, loadState: WaveformLoadState) {
+        sourceID = cache.descriptor.sourceID
+        durationMicros = Int64((cache.descriptor.duration * 1_000_000).rounded())
+        fpsMilliframe = Int64((cache.descriptor.fps * 1_000).rounded())
+        sourcePeakCount = cache.descriptor.sourcePeakCount
+        levelPeakCounts = cache.levels.map(\.peakCount)
+        switch loadState {
+        case .idle:
+            loadStateDescription = "idle"
+        case .loading:
+            loadStateDescription = "loading"
+        case .loaded(_, let peakCount, let cacheLevelCount):
+            loadStateDescription = "loaded:\(peakCount):\(cacheLevelCount)"
+        case .empty:
+            loadStateDescription = "empty"
+        case .cancelled:
+            loadStateDescription = "cancelled"
+        }
     }
 }
