@@ -193,18 +193,19 @@
       `xcui_trackpad_two_finger_slice_visual_count=0` because no real
       same-direction two-finger drag was performed.
   12. `2026-07-06 KST` latest speed/keyboard/waveform context: completed NLE
-      response, waveform progress-publish, C132 cache, C117/playhead, and C137
-      dense hit-test overlay slices have moved to
-      `docs/planning_queue/complete_action_item.md`. The live touch item remains
-      open because the physical same-direction two-finger UITouch slice proof is
-      still missing. The remaining NLE strict gate is now CPU-only:
-      latest C137 connected-iPad app-container proof
-      `ios/Reports/BetaDeviceTest/c137-track-hit-test-overlay-text-visible-20260705T195952Z/`
-      reduced hit-test-only primitives to max `1` and kept frame drops `0`, but
-      still failed `cpu_p95=81.4 > 80`. Latest waveform max-8 iPad proof
+      response, waveform progress-publish, C132 cache, C117/playhead, C137
+      dense hit-test overlay, and C145 text-visible strict-gate slices have
+      moved to `docs/planning_queue/complete_action_item.md`. Fresh connected
+      iPad proof
+      `ios/Reports/BetaDeviceTest/c145-forward-text-window-midpoint-text-visible-20260705T204440Z/`
+      passed with `failures=[]`, CPU p95 `78.0`, frame drops `0`, C116/C119
+      cache miss/rebuild/fallback max `0/0/0`, visible/static max `65/68`, and
+      C132 lookup/hit/miss max `474/467/7`. Latest waveform max-8 iPad proof
       `ios/Reports/BetaDeviceTest/waveform-progress-max8-20260705T201118Z/`
       completed `basic_features` with `failures=[]`, partial publishes `2`,
-      and final `waveform_loaded=2639ms`.
+      and final `waveform_loaded=2639ms`. The live touch item remains open only
+      because the physical same-direction two-finger UITouch slice proof is
+      still missing.
 - Remaining actions:
   1. Keep any future physical same-direction two-finger drag as a separate
      proof row if XCTest or manual production observation can emit real UITouch
@@ -237,13 +238,15 @@
      dropped frames, publish count, layout count, and AVPlayer item rebuild count
      per interaction. Background standalone speech-region/VAD progress
      publishing, C132 retained visible-window subtitle layout caching, C117
-     boundary/playhead diagnostic fanout cleanup, and C137 dense hit-test
-     overlay reduction are completed slices. Next safe speed slice is retained
-     CALayer/Metal-backed timeline surfaces or another dense SwiftUI primitive
-     reduction, based on the latest iPad run's remaining strict-gate failure
-     (`cpu_p95=81.4`, `c114_input_hit_test_primitive_count_max=32`, and C113
-     owner `dense_subtitle_track_primitives`). C117 sent/source and C114
-     hit-test-only primitive gates are no longer the active blockers.
+     boundary/playhead diagnostic fanout cleanup, C137 dense hit-test, and C145
+     text-visible strict gate cleanup have landed; remaining acceleration ideas
+     should start from fresh post-C145 proof rather than the older CPU-only
+     C137/C144 failures.
+     Next optional speed slice is retained CALayer/Metal-backed timeline
+     surfaces or another dense SwiftUI primitive reduction, but it is no longer
+     required to close the current strict NLE text-visible gate. C117
+     sent/source, C114 hit-test-only primitive, C116/C119 text cache, C124
+     pruning, and C132 layout cache gates are no longer active blockers.
 - Owner files:
   - `ios/Taption/UI/Release/TimelineTrackpadView.swift`
   - `ios/Taption/UI/Release/TimelineTrackpadTouchSurface.swift`

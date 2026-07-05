@@ -757,7 +757,7 @@ nonisolated enum SegmentTimelineDenseHitTestOverlayPolicy {
 }
 
 nonisolated enum SegmentTimelineDensePrimitiveReducerPolicy {
-    static let denseVisibleBlockThreshold = 64
+    static let denseVisibleBlockThreshold = 32
 
     static func isActive(
         isPlaying: Bool,

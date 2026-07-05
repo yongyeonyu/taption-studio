@@ -639,7 +639,7 @@ struct TimelineRenderSurfaceStaticCacheTests {
             SegmentTimelineDensePrimitiveReducerPolicy.isActive(
                 isPlaying: true,
                 usesLocalizedPlaybackVisualTransaction: true,
-                visibleBlockCount: 96,
+                visibleBlockCount: 32,
                 staticTextBlockCount: 0,
                 editingTextBlockCount: 0
             )
@@ -780,7 +780,7 @@ struct TimelineRenderSurfaceStaticCacheTests {
             !SegmentTimelineDensePrimitiveReducerPolicy.isActive(
                 isPlaying: true,
                 usesLocalizedPlaybackVisualTransaction: true,
-                visibleBlockCount: 63,
+                visibleBlockCount: 31,
                 staticTextBlockCount: 0,
                 editingTextBlockCount: 0
             )

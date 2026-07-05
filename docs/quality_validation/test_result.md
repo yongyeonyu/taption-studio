@@ -1039,6 +1039,19 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     `300/301`, tick max `61/61`, publish max `18/17`, CPU p95 `56.5/55.8`,
     frame drops `0/0`, playback cache rebuilds `0/0`, and widget width
     violations `0/0`.
+- `2026-07-06 KST` latest NLE text-visible strict gate proof:
+  `ios/Reports/BetaDeviceTest/c145-forward-text-window-midpoint-text-visible-20260705T204440Z/`
+  passed connected iPad `nle_playback` with failures `[]`. It recorded app
+  version/build `01.00.56 (113)`, session
+  `12E15B4E-12FE-4CE5-A3E1-CBEB76202367`, display/source/observer
+  `120.0/30.0/30.0`, frame drops `0`, CPU p95 `78.0`, visible/static subtitle
+  render max `65/68`, skipped render nodes max `64`, C116/C119 static text
+  cache miss/rebuild/fallback max `0/0/0`, C124 pruning active ratio above
+  gate, C125 prepared source max `22`, C132 lookup/hit/miss max `474/467/7`,
+  C137 track hit-test overlay active records `16`, and visual snapshots
+  captured. This supersedes the earlier C137/C144 CPU-only failures for the
+  strict text-visible NLE speed gate; physical two-finger UITouch proof remains
+  a separate live touch blocker.
 - current Recognition/STT conclusion:
   - The current local proof surface keeps live publishing accuracy-first:
     stable rows may publish progressively, while `.recognizing` rows stay hidden

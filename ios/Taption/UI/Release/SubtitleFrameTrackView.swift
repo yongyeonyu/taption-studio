@@ -56,7 +56,8 @@ private final class SubtitleSegmentRetainedRenderWindowCache: ObservableObject {
 }
 
 private final class SubtitleTimelineStaticTextSourceWindowCache: ObservableObject {
-    private static let retainedPlaybackViewportPaddingCount: CGFloat = 1
+    private static let retainedPlaybackTrailingViewportPaddingCount: CGFloat = 0.6
+    private static let retainedPlaybackLeadingViewportPaddingCount: CGFloat = 1.4
 
     private var retainedWindow: SegmentTimelineViewportStaticTextSourceWindow?
 
@@ -78,9 +79,10 @@ private final class SubtitleTimelineStaticTextSourceWindowCache: ObservableObjec
         }
 
         let resolvedViewportWidth = max(1, viewportWidth)
-        let padding = resolvedViewportWidth * Self.retainedPlaybackViewportPaddingCount
-        let minX = max(0, normalWindow.minX - padding)
-        let maxX = min(max(0, contentWidth), normalWindow.maxX + padding)
+        let trailingPadding = resolvedViewportWidth * Self.retainedPlaybackTrailingViewportPaddingCount
+        let leadingPadding = resolvedViewportWidth * Self.retainedPlaybackLeadingViewportPaddingCount
+        let minX = max(0, normalWindow.minX - trailingPadding)
+        let maxX = min(max(0, contentWidth), normalWindow.maxX + leadingPadding)
         let nextWindow = SegmentTimelineViewportStaticTextSourceWindow(
             minX: minX,
             maxX: max(minX, maxX)
@@ -434,7 +436,6 @@ private struct SubtitleFrameTrackLocalizedPlaybackVisualPrimitive: Identifiable,
 
 private struct SubtitleFrameTrackLocalizedPlaybackVisualLayer: View {
     let primitives: [SubtitleFrameTrackLocalizedPlaybackVisualPrimitive]
-    private let primitiveByID: [UUID: SubtitleFrameTrackLocalizedPlaybackVisualPrimitive]
     let sourceName: String
     let initialActiveSubtitleID: UUID?
     let selectedSubtitleID: UUID?
@@ -458,10 +459,6 @@ private struct SubtitleFrameTrackLocalizedPlaybackVisualLayer: View {
         mergePreviewCandidateSegmentIDs: Set<UUID>
     ) {
         self.primitives = primitives
-        self.primitiveByID = Dictionary(
-            primitives.map { ($0.id, $0) },
-            uniquingKeysWith: { first, _ in first }
-        )
         self.sourceName = sourceName
         self.initialActiveSubtitleID = initialActiveSubtitleID
         self.selectedSubtitleID = selectedSubtitleID
@@ -529,7 +526,9 @@ private struct SubtitleFrameTrackLocalizedPlaybackVisualLayer: View {
         if let selectedSubtitleID, selectedSubtitleID != activeSubtitleID {
             ids.append(selectedSubtitleID)
         }
-        return ids.compactMap { primitiveByID[$0] }
+        return ids.compactMap { id in
+            primitives.first { $0.id == id }
+        }
     }
 }
 
@@ -682,6 +681,14 @@ struct SubtitleFrameTrackView: View {
                 sourceFrameRanges: sourceFrameRangesForPreviewComparison,
                 previewFrameRanges: activeDragPreviewFrameRanges
             )
+            let usesLocalizedPlaybackVisualTransaction = context.isPlaying &&
+                !context.isSelectedSubtitleLoopPlaybackActive &&
+                context.editingSubtitleID == nil &&
+                gestureManager.activeBoundaryDragKey == nil &&
+                gestureManager.activeSegmentMoveDragKey == nil &&
+                gestureManager.activeSelectionMoveDragKey == nil
+            let renderedActiveSubtitleID = usesLocalizedPlaybackVisualTransaction ? nil : context.activeSubtitleID
+            let renderedSelectedSubtitleID = usesLocalizedPlaybackVisualTransaction ? nil : context.selectedSubtitleID
             let normalRenderFrameRange = SubtitleSegmentRenderWindow.visibleFrameRangeWithViewportPadding(
                 for: layout,
                 totalFrames: totalFrames
@@ -695,9 +702,14 @@ struct SubtitleFrameTrackView: View {
                     .prewarmsRetainedPlaybackWindow(for: layout)
             )
             let frameGeometry = layout.frameGeometry(totalFrames: totalFrames)
-            let pinnedIDs = pinnedSegmentIDs(
+            let baselinePinnedIDs = pinnedSegmentIDs(
                 extraPinnedSegmentIDs: renderedBoundaryDragAdjustedSegmentIDs
             )
+            let pinnedIDs: Set<UUID> = {
+                guard usesLocalizedPlaybackVisualTransaction else { return baselinePinnedIDs }
+                let playbackVisualIDs = Set([context.activeSubtitleID, context.selectedSubtitleID].compactMap { $0 })
+                return baselinePinnedIDs.subtracting(playbackVisualIDs)
+            }()
             let visibleLayoutResolution = visibleLayoutCache.resolve(
                 blocks: blocks,
                 blockLookup: blockCollection.blocksByID,
@@ -768,14 +780,6 @@ struct SubtitleFrameTrackView: View {
                 (gestureManager.activeBoundaryMergePreview?.coveredSegmentIDs ?? []) +
                 (context.subtitleMergeProposal?.coveredSegmentIDs ?? [])
             )
-            let usesLocalizedPlaybackVisualTransaction = context.isPlaying &&
-                !context.isSelectedSubtitleLoopPlaybackActive &&
-                context.editingSubtitleID == nil &&
-                gestureManager.activeBoundaryDragKey == nil &&
-                gestureManager.activeSegmentMoveDragKey == nil &&
-                gestureManager.activeSelectionMoveDragKey == nil
-            let renderedActiveSubtitleID = usesLocalizedPlaybackVisualTransaction ? nil : context.activeSubtitleID
-            let renderedSelectedSubtitleID = usesLocalizedPlaybackVisualTransaction ? nil : context.selectedSubtitleID
             let isSingleSegmentMoveActive = gestureManager.activeSegmentMoveDragKey != nil
             let isGapCandidateInSegmentMove = isSingleSegmentMoveActive
                 && gestureManager.segmentMoveSuppressesGapCandidateAttachment
@@ -1000,7 +1004,19 @@ struct SubtitleFrameTrackView: View {
                 mergePreviewCandidateSegmentIDs: renderedMergePreviewCandidateSegmentIDs,
                 usesWhiteMode: editorInterfaceSettings.whiteModeEnabled
             )
-            let localizedPlaybackVisualPrimitives: [SubtitleFrameTrackLocalizedPlaybackVisualPrimitive] = visibleBlockLayouts.map { blockLayout in
+            let localizedPlaybackSegmentIDs: Set<UUID> = {
+                guard usesLocalizedPlaybackVisualTransaction else { return [] }
+                var ids = Set<UUID>()
+                if let activeSubtitleID = context.activeSubtitleID {
+                    ids.insert(activeSubtitleID)
+                }
+                if let selectedSubtitleID = context.selectedSubtitleID {
+                    ids.insert(selectedSubtitleID)
+                }
+                return ids
+            }()
+            let localizedPlaybackVisualPrimitives: [SubtitleFrameTrackLocalizedPlaybackVisualPrimitive] = visibleBlockLayouts.compactMap { blockLayout in
+                guard localizedPlaybackSegmentIDs.contains(blockLayout.id) else { return nil }
                 let rect = SegmentTimelineDynamicFillOverlayPolicy.pixelAlignedOverlayRect(
                     x: blockLayout.block.segment.isGap ? blockLayout.startX : blockLayout.visualX,
                     centerY: segmentCenterY,

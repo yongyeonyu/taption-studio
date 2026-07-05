@@ -115,9 +115,22 @@ evidence surfaces.
   `c114_input_hit_test_preservation_violation_count_sum=0`,
   `c137_track_hit_test_overlay_target_count_max=64`,
   `c137_input_hit_test_primitive_reduction_count_max=63`, and frame drops `0`.
-  The full strict gate remains open only on `cpu_p95=81.4 > 80`; next CPU owner
-  is retained CALayer/Metal-backed timeline surfaces or remaining dense SwiftUI
-  primitive pressure.
+  The earlier full strict gate failed only on `cpu_p95=81.4 > 80`; this failure
+  is superseded by the C145 proof below.
+- The latest C145 text-visible NLE strict gate is closed on connected iPad:
+  `ios/Reports/BetaDeviceTest/c145-forward-text-window-midpoint-text-visible-20260705T204440Z/`.
+  Root cause after C137 was playback layout/source-window churn in
+  `SubtitleFrameTrackView`: active/selected subtitle IDs were still pinning the
+  visible layout cache key during localized playback, and symmetric static text
+  source retention could create row-10 C116/C119 cache misses. The fix excludes
+  localized playback active/selected IDs from layout pinned IDs, builds only
+  active/selected localized highlight primitives, and biases retained static
+  text source windows `0.6/1.4` viewport toward playback direction. Proof
+  recorded failures `[]`, CPU p95 `78.0`, frame drops `0`, visible/static max
+  `65/68`, C116/C119 miss/rebuild/fallback max `0/0/0`, C132 lookup/hit/miss
+  max `474/467/7`, and C137 track overlay active records `16`. The remaining
+  live blocker in `ACTION_ITEMS.md` is the separate physical same-direction
+  two-finger UITouch proof.
 - Device runtime behavior remains separate from release upload/install proof.
 - Current execution source of truth is `docs/planning_queue/ACTION_ITEMS.md`.
 - Historical release, NLE, STT, Jammini, and long handoff notes were compacted

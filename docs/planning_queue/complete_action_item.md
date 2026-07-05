@@ -60,12 +60,27 @@
   `c137_track_hit_test_overlay_target_count_max=64`,
   `c137_input_hit_test_primitive_reduction_count_max=63`, frame drops `0`을
   기록했다.
+- 완료: C145 strict text-visible speed gate는 C137 이후 남은 CPU owner를
+  `SubtitleFrameTrackView`의 playback layout/source-window churn으로 좁혀
+  닫았다. 재생 중 localized active/selected subtitle은 별도 visual layer가
+  담당하므로 visible layout cache key의 pinned IDs에서 제외했고, static text
+  source retention은 playback 진행 방향으로 `0.6/1.4` viewport bias를 둬
+  C116/C119 row-10 cache miss를 없앴다. Localized playback highlight layer도
+  retained window 전체가 아니라 active/selected primitive만 만든다.
+- Fresh connected-iPad proof:
+  `ios/Reports/BetaDeviceTest/c145-forward-text-window-midpoint-text-visible-20260705T204440Z/`
+  completed `nle_playback` with `failures=[]`, session
+  `12E15B4E-12FE-4CE5-A3E1-CBEB76202367`, CPU p95 `78.0`, frame drops `0`,
+  visible/static max `65/68`, C132 lookup/hit/miss max `474/467/7`,
+  C116/C119 cache miss/rebuild/fallback max `0/0/0`, C124 active-record ratio
+  above gate, C137 track overlay active records `16`, and visual snapshots
+  captured.
 - 검증: focused Swift tests for waveform publish policy and C137 render packet
-  diagnostics passed; `python3 -m unittest ios/Scripts/test_analyze_device_timeline_log.py
-  ios/Scripts/test_run_nle_text_visible_playback_probe.py` passed.
-- 남은 경계: C137 full text-visible gate still fails only
-  `cpu_p95=81.4 > 80`; physical same-direction two-finger UITouch proof also
-  remains open. These are live blockers, not completed claims.
+  diagnostics, C132 layout cache source wiring, `git diff --check`,
+  `cd ios && Scripts/validate_version.sh`, generic iOS build, and connected
+  iPad C145 proof passed. Earlier C137/C144 CPU-only failures are superseded by
+  C145. Physical same-direction two-finger UITouch proof remains open and is a
+  separate live touch blocker, not part of this completed NLE speed slice.
 
 ## 2026-07-05
 
