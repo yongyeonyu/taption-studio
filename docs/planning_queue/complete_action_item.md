@@ -15,6 +15,20 @@
 
 ## 2026-07-06
 
+### `v01.00.57 TestFlight internal release closeout`
+
+- 완료: `01.00.57 (114)` archive/export/upload를 current clean `main`에서
+  실행했고, App Store Connect processing이 `VALID` / `INTERNAL_ONLY`로
+  완료됐다.
+- Delivery proof: archive
+  `ios/Reports/Archives/Taption-01.00.57-114.xcarchive`, IPA
+  `ios/Reports/TestFlightExport/01.00.57-114/Taption.ipa` (`27M`), delivery
+  UUID `fa650498-94e4-4258-8ec3-1d86dbe40bad`.
+- Scope boundary: this closes internal TestFlight delivery for build `114`; it
+  does not close account-side App Store metadata/privacy/screenshots/pricing,
+  affected-workflow keyboard stuck proof, or physical same-direction two-finger
+  UITouch proof.
+
 ### `waveform-progress-and-nle-response-speed-slices`
 
 - 이관: 긴 영상에서 waveform이 한 번에 로딩되지 않고 partial 상태가 오래

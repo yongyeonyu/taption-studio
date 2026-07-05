@@ -27,11 +27,10 @@
 - scheme: `Taption`
 - bundle id: `com.taption.app`
 - latest local checkpoint: `01.00.57 (114)`
-- latest TestFlight result: build `113`, `VALID` / `INTERNAL_ONLY`, delivery UUID
-  `81a21000-87df-4566-8dbc-d3ee2b989c4e`
-- current release candidate: `01.00.57 (114)` pending archive/export/upload
-  from current clean `main`; until upload completes, TestFlight build `113` is
-  the latest delivery proof.
+- latest TestFlight result: build `114`, `VALID` / `INTERNAL_ONLY`, delivery UUID
+  `fa650498-94e4-4258-8ec3-1d86dbe40bad`
+- current release candidate: `01.00.57 (114)` archived/exported/uploaded from
+  current clean `main`; TestFlight build `114` is the latest delivery proof.
 - latest connected-iPad NLE playback proof is
   `ios/Reports/NLEValidationMatrix/current-head-final-nle-playback-proof-20260702T152900Z-build108/`
   plus strict real-device proof gate

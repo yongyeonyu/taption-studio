@@ -8,15 +8,15 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
 - date: `2026-07-06`
 - branch: `main`
 - app version/build: `01.00.57 (114)`
-- latest TestFlight delivery: build `113` is `VALID` / `INTERNAL_ONLY`,
-  delivery UUID `81a21000-87df-4566-8dbc-d3ee2b989c4e`.
-- current release candidate: `01.00.57 (114)` pending archive/export/upload from
-  current clean `main`; until that upload completes, build `113` remains the
-  latest TestFlight delivery proof.
+- latest TestFlight delivery: build `114` is `VALID` / `INTERNAL_ONLY`,
+  delivery UUID `fa650498-94e4-4258-8ec3-1d86dbe40bad`.
+- current release candidate: `01.00.57 (114)` was archived/exported/uploaded
+  from current clean `main`; build `114` is the latest TestFlight delivery
+  proof.
 - current execution source: `docs/planning_queue/ACTION_ITEMS.md`
 - latest release note: `docs/release_notes/RELEASE_v01.00.57.md`
 - latest release-preflight token: v01.00.57 current-head NLE/static-fill release
-  candidate validation; TestFlight delivery still build `113` until upload.
+  candidate validation and TestFlight build `114` delivery.
 - latest NLE behavior snapshot token: NLE C97 playback projection reuse lineage,
   C130 boundary-stress gate hardening, C129 playback deferral, C128 playback
   boundary snapshot, and playhead/widget guard proof.
@@ -41,6 +41,11 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'id=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E' -parallel-testing-enabled NO -only-testing:TaptionTests/TimelinePlaybackRenderClockPublishPolicyTests -only-testing:TaptionTests/SegmentTimelineChromeStyleResolverTests/staticFillPrimitiveFactoryMatchesStaticResolverFillContract -only-testing:TaptionTests/TimelineRenderSurfaceStaticCacheTests/staticFillSurfaceCacheReusesSameInputResolutionFastPath -quiet`.
   - Generic iOS build passed:
     `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`.
+  - TestFlight archive/export/upload passed:
+    archive `ios/Reports/Archives/Taption-01.00.57-114.xcarchive`, IPA
+    `ios/Reports/TestFlightExport/01.00.57-114/Taption.ipa` (`27M`), delivery
+    UUID `fa650498-94e4-4258-8ec3-1d86dbe40bad`, App Store Connect
+    `VALID` / `INTERNAL_ONLY`.
   - Connected-iPad strict NLE text-visible proof passed:
     `ios/Reports/BetaDeviceTest/c148-highzoom-renderclock-24hz-text-visible-20260705T211252Z/`
     completed with `failures=[]`, app `01.00.57 (114)`, CPU p95 `77.4`,

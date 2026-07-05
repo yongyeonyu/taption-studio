@@ -53,11 +53,14 @@ proof, and account-side App Store closeout as separate evidence surfaces.
 
 ## Release Delivery
 
-- Release archive pending:
+- Release archive passed:
   `ios/Reports/Archives/Taption-01.00.57-114.xcarchive`.
-- App Store Connect export pending:
+- App Store Connect export passed:
   `ios/Reports/TestFlightExport/01.00.57-114/Taption.ipa`.
-- TestFlight upload pending.
+- TestFlight upload passed. App Store Connect processing returned
+  `VALID` / `INTERNAL_ONLY` for build `114`; delivery UUID
+  `fa650498-94e4-4258-8ec3-1d86dbe40bad`.
+- IPA size: `27M`.
 
 ## Next Owner
 

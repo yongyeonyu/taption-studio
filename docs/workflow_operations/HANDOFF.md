@@ -12,7 +12,7 @@ lives in `docs/archive_legacy/live_doc_full_snapshots_20260628/HANDOFF_full.md`.
 - bundle id: `com.taption.app`
 - canonical branch: `main`
 - current local checkpoint: `01.00.57 (114)`
-- latest TestFlight checkpoint: `01.00.56 (113)` / `VALID` / `INTERNAL_ONLY`
+- latest TestFlight checkpoint: `01.00.57 (114)` / `VALID` / `INTERNAL_ONLY`
 - latest release tag: `v01.00.19`
 - active execution queue: `docs/planning_queue/ACTION_ITEMS.md`
 - agent workflow router: `docs/workflow_operations/AGENT_HARNESS.md`
@@ -27,10 +27,14 @@ evidence surfaces.
 
 2026-07-06:
 
-- `01.00.57 (114)` is the current local release candidate. TestFlight delivery
-  is still `01.00.56 (113)` / valid/internal-only until the new
-  archive/export/upload completes; latest public release tag remains
+- `01.00.57 (114)` is the current local and TestFlight checkpoint.
+  Archive/export/upload passed from clean `main`; App Store Connect processing
+  returned `VALID` / `INTERNAL_ONLY`, delivery UUID
+  `fa650498-94e4-4258-8ec3-1d86dbe40bad`. Latest public release tag remains
   `v01.00.19`.
+- Commit `3494fc9e3` is pushed to `origin/main` with the waveform/static-fill/
+  high-zoom render-clock optimization and `01.00.57 (114)` release-candidate
+  proof docs.
 - Commit `dfc006497` is pushed to `origin/main` after the edit-mode keyboard
   focus reacquisition/source fix, scrub seek throttle, and photo-library project
   runtime restore tests.
