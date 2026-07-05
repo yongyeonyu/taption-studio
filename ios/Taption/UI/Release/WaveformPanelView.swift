@@ -41,11 +41,13 @@ struct WaveformPanelView: View {
     ) -> Bool = { _, _ in false }
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @State private var livePlaybackFrame: Int?
+    @State private var livePlaybackRefreshRevision = 0
 
     var body: some View {
         BorderPanel(title: AppUIStrings.timelinePanelTitle, showsTitle: false) {
             GeometryReader { proxy in
                 let totalFrames = max(timelineTotalFrames, 1)
+                let livePlaybackRevision = livePlaybackRefreshRevision
                 let rulerHeight = TimelineWaveformPlayheadMetrics.scaledRulerHeight(verticalScale: verticalScale)
                 let rulerDividerHeight = TimelineWaveformPlayheadMetrics.rulerDividerHeight
                 let waveformPanelHeight = max(1, proxy.size.height - rulerHeight - rulerDividerHeight)
@@ -117,6 +119,9 @@ struct WaveformPanelView: View {
                     .frame(width: layout.contentWidth, height: size.height, alignment: .topLeading)
                     .contentShape(Rectangle())
                 }
+                .transaction { _ in
+                    _ = livePlaybackRevision
+                }
                 .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
             }
         }
@@ -137,8 +142,11 @@ struct WaveformPanelView: View {
                 timeInfo.currentFrame,
                 totalFrames: max(timelineTotalFrames, 1)
             )
-            guard livePlaybackFrame != frame else { return }
-            livePlaybackFrame = frame
+            if livePlaybackFrame == frame {
+                livePlaybackRefreshRevision &+= 1
+            } else {
+                livePlaybackFrame = frame
+            }
         }
         .onChange(of: isPlaying) { _, playing in
             if !playing {

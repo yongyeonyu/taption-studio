@@ -866,8 +866,12 @@ extension ContentViewModel {
         playheadFrame: Int
     ) {
         guard isPlaying || playbackController.isPlaying else { return }
-        _ = syncPlaybackActiveSubtitleIfNeeded(currentFrame: playheadFrame)
-        publishLivePlaybackPosition(silentVideoState)
+        let activeSubtitleChanged = syncPlaybackActiveSubtitleIfNeeded(currentFrame: playheadFrame)
+        publishLivePlaybackPosition(
+            silentVideoState,
+            force: activeSubtitleChanged || !publishPatch.isNoop,
+            reason: "whisper_progressive_snapshot_publish"
+        )
         guard !publishPatch.isNoop else { return }
         logAutomation(
             "whisper_progressive_playback_live_projection_refreshed",

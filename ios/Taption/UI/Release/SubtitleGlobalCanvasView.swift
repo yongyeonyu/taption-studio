@@ -21,10 +21,12 @@ struct SubtitleGlobalCanvasView: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @State private var isScrubGestureActive = false
     @State private var livePlaybackFrame: Int?
+    @State private var livePlaybackRefreshRevision = 0
 
     var body: some View {
         GeometryReader { proxy in
             let size = CGSize(width: max(1, proxy.size.width), height: max(1, proxy.size.height))
+            let livePlaybackRevision = livePlaybackRefreshRevision
             let resolvedCurrentFrame = currentFrameForRendering(totalFrames: totalFrames)
             let followsLivePlayback = followsPlaybackCentered || isPlaying || livePlaybackFrame != nil
             let previewFrame = SubtitleGlobalCanvasSnapshot.previewFrame(
@@ -48,6 +50,7 @@ struct SubtitleGlobalCanvasView: View {
             )
 
             Canvas(rendersAsynchronously: false) { context, canvasSize in
+                _ = livePlaybackRevision
                 draw(snapshot: snapshot, in: CGRect(origin: .zero, size: canvasSize), context: context)
             }
             .modifier(
@@ -76,8 +79,11 @@ struct SubtitleGlobalCanvasView: View {
         .frame(minHeight: 28)
         .onReceive(playTimePublisher) { timeInfo in
             let frame = FrameClockSync.clampedFrame(timeInfo.currentFrame, totalFrames: max(totalFrames, 1))
-            guard livePlaybackFrame != frame else { return }
-            livePlaybackFrame = frame
+            if livePlaybackFrame == frame {
+                livePlaybackRefreshRevision &+= 1
+            } else {
+                livePlaybackFrame = frame
+            }
         }
         .onChange(of: isPlaying) { _, playing in
             if !playing {

@@ -651,10 +651,14 @@ extension ContentViewModel {
         publishLivePlaybackPosition(state)
     }
 
-    func publishLivePlaybackPosition(_ state: VideoPresentationState) {
+    func publishLivePlaybackPosition(
+        _ state: VideoPresentationState,
+        force: Bool = false,
+        reason: String = "playback_live_position"
+    ) {
         let frame = max(0, state.currentFrame)
-        syncSelectedNLEClipWithPlaybackFrame(frame, reason: "playback_live_position")
-        guard lastLivePlaybackPositionPublishFrame != frame else {
+        let didSyncClip = syncSelectedNLEClipWithPlaybackFrame(frame, reason: reason)
+        guard force || didSyncClip || lastLivePlaybackPositionPublishFrame != frame else {
             return
         }
         lastLivePlaybackPositionPublishFrame = frame
@@ -664,7 +668,8 @@ extension ContentViewModel {
         ))
     }
 
-    func syncSelectedNLEClipWithPlaybackFrame(_ frame: Int, reason: String) {
+    @discardableResult
+    func syncSelectedNLEClipWithPlaybackFrame(_ frame: Int, reason: String) -> Bool {
         guard isPlaying || playbackController.isPlaying,
               nleTimelineClips.count > 1,
               let syncedClipID = NLEMulticlipTimelinePlanner.syncedClipID(
@@ -672,7 +677,7 @@ extension ContentViewModel {
                 in: nleTimelineClips
               ),
               syncedClipID != selectedNLEClipID else {
-            return
+            return false
         }
         let previousClipID = selectedNLEClipID
         selectedNLEClipID = syncedClipID
@@ -686,6 +691,7 @@ extension ContentViewModel {
                 "status": .string("selected")
             ]
         )
+        return true
     }
 
     func shouldCoalescePlaybackPositionPublish(
@@ -1352,7 +1358,7 @@ extension ContentViewModel {
         }
         isPlaying = playing
         if playing {
-            publishLivePlaybackPosition(videoState)
+            publishLivePlaybackPosition(videoState, force: true, reason: "playback_started")
             replayLatestWhisperProgressiveSnapshotForPlaybackStartIfNeeded()
         }
         updatePlaybackVisualPresentationAfterPlaybackStateChange(playing: playing)

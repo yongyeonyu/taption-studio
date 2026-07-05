@@ -509,6 +509,51 @@ struct ContentViewModelTests {
         }
     }
 
+    @Test func whisperProgressivePublishDuringPlaybackRepublishesSameFrameForLiveSurfaces() {
+        var publishedPositions: [(currentTime: TimeInterval, currentFrame: Int)] = []
+        let model = ContentViewModel(previewMode: false)
+        let liveID = UUID()
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080),
+            sourceName: "progressive-same-frame-live-refresh.mp4"
+        )
+        model.silentVideoState = VideoPresentationState(
+            currentTime: 2.5,
+            duration: 4,
+            currentFrame: 75,
+            totalFrames: 120,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080),
+            sourceName: "progressive-same-frame-live-refresh.mp4"
+        )
+        model.isPlaying = true
+        let cancellable = model.playTimePublisher
+            .sink { publishedPositions.append($0) }
+
+        model.publishLivePlaybackPosition(model.silentVideoState)
+        model.applyWhisperProgressiveSnapshot(makeWhisperProgressiveSnapshotPacket(rows: [
+            WhisperRecognitionDraftRow(
+                id: liveID,
+                start: 2.0,
+                end: 3.0,
+                text: "same frame live refresh",
+                state: .recognizing,
+                sourceWindowID: UUID()
+            )
+        ]))
+
+        withExtendedLifetime(cancellable) {
+            #expect(model.subtitles.map(\.id) == [liveID])
+            #expect(model.selectedSubtitleID == liveID)
+            #expect(publishedPositions.map(\.currentFrame) == [75, 75])
+        }
+    }
+
     @Test func livePlaybackPositionSelectsPlayheadSyncedNLEClipForGlobalCanvas() {
         var clipSyncFields: [[String: AutomationLogValue]] = []
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
@@ -558,6 +603,64 @@ struct ContentViewModelTests {
         #expect(model.selectedNLEClipID == "clip_1_second")
         #expect(clipSyncFields.last?["playhead_frame"] == .int(75))
         #expect(clipSyncFields.last?["selected_clip_id"] == .string("clip_1_second"))
+    }
+
+    @Test func livePlaybackPositionRepublishesSameFrameWhenClipSelectionChanges() {
+        var publishedPositions: [(currentTime: TimeInterval, currentFrame: Int)] = []
+        let model = ContentViewModel(previewMode: false)
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080),
+            sourceName: "2 clips"
+        )
+        model.silentVideoState = VideoPresentationState(
+            currentTime: 2.5,
+            duration: 4,
+            currentFrame: 75,
+            totalFrames: 120,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080),
+            sourceName: "2 clips"
+        )
+        model.nleTimelineClips = [
+            makeNLERecognitionClip(
+                id: "clip_0_first",
+                order: 0,
+                sourcePath: "/tmp/first.mov",
+                startFrame: 0,
+                endFrame: 60,
+                sourceStartFrame: 0,
+                sourceEndFrame: 60,
+                sourceMediaFrameCount: 60
+            ),
+            makeNLERecognitionClip(
+                id: "clip_1_second",
+                order: 1,
+                sourcePath: "/tmp/second.mov",
+                startFrame: 60,
+                endFrame: 120,
+                sourceStartFrame: 0,
+                sourceEndFrame: 60,
+                sourceMediaFrameCount: 60
+            )
+        ]
+        model.selectedNLEClipID = "clip_0_first"
+        model.isPlaying = true
+        let cancellable = model.playTimePublisher
+            .sink { publishedPositions.append($0) }
+
+        model.publishLivePlaybackPosition(model.silentVideoState)
+        model.selectedNLEClipID = "clip_0_first"
+        model.publishLivePlaybackPosition(model.silentVideoState)
+
+        withExtendedLifetime(cancellable) {
+            #expect(model.selectedNLEClipID == "clip_1_second")
+            #expect(publishedPositions.map(\.currentFrame) == [75, 75])
+        }
     }
 
     @Test func whisperProgressiveStartInstallsFullDurationSilencePlaceholder() {
