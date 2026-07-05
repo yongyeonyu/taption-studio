@@ -276,6 +276,12 @@ struct RecentProjectStore {
         return updated
     }
 
+    @discardableResult
+    func clear() -> [RecentProjectEntry] {
+        defaults.removeObject(forKey: storageKey)
+        return []
+    }
+
     func resolvedURL(for entry: RecentProjectEntry) -> URL {
         resolveBookmark(for: entry)?.url ?? storedURL(for: entry)
     }

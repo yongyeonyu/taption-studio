@@ -56,6 +56,9 @@ struct VideoPresentationStateTests {
             )
         )
         #expect(customRect == CGRect(x: -20, y: 43.75, width: 360, height: 202.5))
+        #expect(VideoCanvasDisplayLayout.contentOverflowsContainer(contentRect: fillRect, containerRect: bounds))
+        #expect(VideoCanvasDisplayLayout.contentOverflowsContainer(contentRect: customRect, containerRect: bounds))
+        #expect(!VideoCanvasDisplayLayout.contentOverflowsContainer(contentRect: fitRect, containerRect: bounds))
     }
 
     @Test func formatsPlayerLabelsLikeDesktopBar() {

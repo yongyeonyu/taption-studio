@@ -323,6 +323,27 @@ enum VideoCanvasDisplayLayout {
         )
     }
 
+    nonisolated static func contentOverflowsContainer(
+        contentRect: CGRect,
+        containerRect: CGRect,
+        tolerance: CGFloat = 0.5
+    ) -> Bool {
+        guard contentRect.width.isFinite,
+              contentRect.height.isFinite,
+              containerRect.width.isFinite,
+              containerRect.height.isFinite,
+              contentRect.width > 0,
+              contentRect.height > 0,
+              containerRect.width > 0,
+              containerRect.height > 0 else {
+            return false
+        }
+        return contentRect.minX < containerRect.minX - tolerance
+            || contentRect.minY < containerRect.minY - tolerance
+            || contentRect.maxX > containerRect.maxX + tolerance
+            || contentRect.maxY > containerRect.maxY + tolerance
+    }
+
     private nonisolated static func aspectFillRect(contentSize: CGSize, in bounds: CGRect) -> CGRect {
         guard bounds.width.isFinite,
               bounds.height.isFinite,

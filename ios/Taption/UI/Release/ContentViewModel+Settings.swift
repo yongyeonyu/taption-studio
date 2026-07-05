@@ -26,6 +26,29 @@ extension ContentViewModel {
             )
         }
 
+        func applyVideoCanvasDisplaySettingsToAllClips(_ settings: VideoCanvasDisplaySettings) {
+            if settings != videoCanvasDisplaySettings {
+                videoCanvasDisplaySettings = settings
+                refreshVideoCanvasDisplaySettingsUnsavedChanges()
+            }
+            statusMessage = AppUIStrings.videoCanvasAppliedAllMessage
+            logAutomation(
+                "video_canvas_display_settings_apply_all",
+                fields: [
+                    "resolution_preset": .string(settings.resolutionPreset.rawValue),
+                    "aspect_ratio_preset": .string(settings.aspectRatioPreset.rawValue),
+                    "fit_method": .string(settings.fitMethod.rawValue),
+                    "linked_scale": .double(settings.linkedScale),
+                    "scale_x": .double(settings.scaleX),
+                    "scale_y": .double(settings.scaleY),
+                    "position_x": .double(settings.positionX),
+                    "position_y": .double(settings.positionY),
+                    "clip_count": .int(max(1, nleTimelineClips.count)),
+                    "status": .string("ok")
+                ]
+            )
+        }
+
         func openHelp(topicID: String = "quick-start") {
             statusMessage = AppUIStrings.helpOpenedMessage
             logAutomation(

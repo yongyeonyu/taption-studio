@@ -102,6 +102,7 @@ struct NLEClipStripTimelineLayoutTests {
         let panelSource = try sourceText("Taption/UI/Release/VideoPlayerPanelView.swift")
         let overlaySource = try sourceText("Taption/UI/Release/VideoPlayerPanelOverlays.swift")
         let waveformSource = try sourceText("Taption/UI/Release/ContentViewModel+Waveform.swift")
+        let widgetsSource = try sourceText("Taption/UI/Release/EditorCanvasView+Widgets.swift")
         let playbackOverlayRange = try #require(panelSource.range(of: "VideoWidgetKeyboardPreservingTouchOverlay("))
         let globalKeyboardGestureRange = try #require(
             panelSource.range(
@@ -127,21 +128,34 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(!String(panelSource[canvasMenuRange.lowerBound...]).contains(".simultaneousGesture(keyboardPreservingTouchGesture)"))
         #expect(panelSource.contains(".simultaneousGesture(phoneSourceStatusRevealGesture(isPhone: isPhone), including: .gesture)"))
         #expect(panelSource.contains("@State private var isCanvasControlsPresented"))
-        #expect(panelSource.contains(".allowsHitTesting(!preservesKeyboardOnTouch && !isCanvasControlsPresented)"))
-        #expect(panelSource.contains("isActive: preservesKeyboardOnTouch && !isCanvasControlsPresented"))
+        #expect(panelSource.contains(".allowsHitTesting(!preservesKeyboardOnTouch && !isCanvasControlsPresented && !isCanvasAdjustModeActive)"))
+        #expect(panelSource.contains("isActive: preservesKeyboardOnTouch && !isCanvasControlsPresented && !isCanvasAdjustModeActive"))
         #expect(panelSource.contains("isPresented: canvasControlsPresentedBinding"))
+        #expect(panelSource.contains("VideoCanvasAdjustModeButton("))
+        #expect(panelSource.contains("VideoCanvasAdjustmentGestureLayer("))
+        #expect(panelSource.contains("VideoCanvasDisplayLayout.contentOverflowsContainer("))
+        #expect(panelSource.contains("private static func videoSafeContainerRect"))
+        #expect(panelSource.contains(".stroke(Color.blue.opacity(0.50), lineWidth: 1)"))
+        #expect(panelSource.contains(".frame(width: safeVideoRect.width, height: safeVideoRect.height)"))
+        #expect(widgetsSource.contains("onApplyVideoCanvasDisplaySettingsToAllClips: onApplyVideoCanvasDisplaySettingsToAllClips"))
         #expect(panelSource.contains("isCanvasControlsPresented = false"))
+        #expect(panelSource.contains("isCanvasAdjustModeActive = false"))
         #expect(panelSource.contains(".zIndex(140)"))
         #expect(waveformSource.contains("\"waveform_partial_loaded\""))
         #expect(waveformSource.contains("\"filename\": .string(sourceID)"))
         #expect(overlaySource.contains("\"video_canvas_settings_updated\""))
         #expect(overlaySource.contains("\"video_canvas_settings_presented\""))
+        #expect(overlaySource.contains("\"video_canvas_settings_apply_all_requested\""))
         #expect(overlaySource.contains("Button(action: {})"))
         #expect(overlaySource.contains(".highPriorityGesture(TapGesture().onEnded(togglePresented))"))
         #expect(overlaySource.contains("@Binding var isPresented"))
+        #expect(overlaySource.contains("let onApplyAll: (VideoCanvasDisplaySettings) -> Void"))
         #expect(overlaySource.contains(".buttonStyle(.plain)"))
         #expect(overlaySource.contains(".accessibilityAction(named: Text(AppUIStrings.videoCanvasMenuTitle), togglePresented)"))
         #expect(overlaySource.contains(".frame(minWidth: compact ? 96 : 112, minHeight: 44, alignment: .leading)"))
+        #expect(overlaySource.contains("button.video.canvas_apply_all"))
+        #expect(!overlaySource.contains("videoCanvasScaleUpTitle"))
+        #expect(!overlaySource.contains("videoCanvasMoveDownTitle"))
         #expect(panelSource.contains("let onPrepareNonTextPopupPresentation: (String) -> Void"))
         #expect(panelSource.contains(#"onPrepareNonTextPopupPresentation("video_canvas_settings")"#))
         #expect(panelSource.contains(#"onPrepareNonTextPopupPresentation("video_clip_delete_confirmation")"#))
@@ -283,6 +297,38 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(subtitleEditorSource.contains("playbackSubtitleID: subtitleEditorPlaybackTargetID"))
         #expect(subtitleEditorSource.contains("? .playback"))
         #expect(subtitleEditorSource.contains("scrollFollowSource: subtitleEditorEffectiveScrollFollowSource"))
+    }
+
+    @Test func editorCanvasUsesSingleNLETimelineSnapshotForPlaybackHotPath() throws {
+        let contentSource = try sourceText("Taption/ContentView.swift")
+        let viewModelSource = try sourceText("Taption/UI/Release/ContentViewModel.swift")
+        let canvasSource = try sourceText("Taption/UI/Release/EditorCanvasView.swift")
+        let widgetSource = try sourceText("Taption/UI/Release/EditorCanvasView+Widgets.swift")
+        let editorCanvasSource = try sourceSlice(
+            in: contentSource,
+            from: "private var editorCanvasView: some View",
+            to: "onOpenFiles: { model.presentFilePicker() }"
+        )
+
+        #expect(editorCanvasSource.contains("let timelineSnapshot = model.timelineDerivedState()"))
+        #expect(editorCanvasSource.contains("let activeSubtitleID = model.activeSubtitleID(using: timelineSnapshot)"))
+        #expect(editorCanvasSource.contains("let activeSubtitleText = model.activeSubtitleText("))
+        #expect(editorCanvasSource.contains("let activeSubtitleSegment = model.activeSubtitleSegment("))
+        #expect(editorCanvasSource.contains("activeSubtitleID: activeSubtitleID"))
+        #expect(editorCanvasSource.contains("editorSubtitles: timelineSnapshot.editorSubtitles"))
+        #expect(editorCanvasSource.contains("editorPanelSubtitles: model.editorPanelSubtitles(using: timelineSnapshot)"))
+        #expect(editorCanvasSource.contains("timelineSubtitles: timelineSnapshot.timelineSubtitles"))
+        #expect(editorCanvasSource.contains("overlappingSubtitleIDs: timelineSnapshot.overlappingSubtitleIDs"))
+        #expect(editorCanvasSource.contains("timelineTotalFrames: timelineSnapshot.timelineTotalFrames"))
+        #expect(editorCanvasSource.contains("timelineDuration: timelineSnapshot.timelineDurationFrameTime"))
+        #expect(editorCanvasSource.contains("activeSubtitleSegment: activeSubtitleSegment"))
+        #expect(viewModelSource.contains("func activeSubtitleID(using cache: TimelineCache) -> UUID?"))
+        #expect(viewModelSource.contains("func activeSubtitleSegment(using cache: TimelineCache) -> SubtitleSegment?"))
+        #expect(viewModelSource.contains("func activeSubtitleSegment(using cache: TimelineCache, activeSubtitleID: UUID?) -> SubtitleSegment?"))
+        #expect(viewModelSource.contains("cache.displayedSubtitleFrameIndex.segment(id: activeID)"))
+        #expect(canvasSource.contains("let activeSubtitleSegment: SubtitleSegment?"))
+        #expect(widgetSource.contains("activeSubtitleSegment: activeSubtitleSegment"))
+        #expect(!widgetSource.contains("editorSubtitles.first(where: { $0.id == id })"))
     }
 
     @Test func videoInfoPopupReceivesMulticlipTimelineClips() throws {

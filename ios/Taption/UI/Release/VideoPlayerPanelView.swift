@@ -51,6 +51,7 @@ struct VideoPlayerPanelView: View {
     let onSeekZero: () -> Void
     let onRequestFrameJump: () -> Void
     let onUpdateVideoCanvasDisplaySettings: (VideoCanvasDisplaySettings) -> Void
+    let onApplyVideoCanvasDisplaySettingsToAllClips: (VideoCanvasDisplaySettings) -> Void
     let onPrepareNonTextPopupPresentation: (String) -> Void
     let onRequestVideoInfo: () -> Void
     let clipDeletionConfirmation: VideoPlayerClipDeletionConfirmation?
@@ -70,6 +71,7 @@ struct VideoPlayerPanelView: View {
     @State private var sourceStatusVisibilitySequence = 0
     @State private var pendingClipDeletionConfirmation: VideoPlayerClipDeletionConfirmation?
     @State private var isCanvasControlsPresented = false
+    @State private var isCanvasAdjustModeActive = false
     private let volumeSliderInteractionWidth: CGFloat = 132
 
     var body: some View {
@@ -80,11 +82,18 @@ struct VideoPlayerPanelView: View {
                 let volumeSliderTrailingPadding: CGFloat = compact ? 8 : 16
                 let dismissExclusionWidth: CGFloat = volumeSliderTrailingPadding + volumeSliderInteractionWidth
                 let chromeStyle = editorInterfaceSettings.palette
+                let safeVideoRect = Self.videoSafeContainerRect(in: proxy.size, compact: compact)
+                let localVideoContainerRect = CGRect(origin: .zero, size: safeVideoRect.size)
                 let videoContentRect = VideoCanvasDisplayLayout.contentRect(
                     sourceSize: videoState.resolution,
-                    containerRect: CGRect(origin: .zero, size: proxy.size),
+                    containerRect: localVideoContainerRect,
                     settings: videoCanvasDisplaySettings
                 )
+                let videoContentOverflowsSafeArea = VideoCanvasDisplayLayout.contentOverflowsContainer(
+                    contentRect: videoContentRect,
+                    containerRect: localVideoContainerRect
+                )
+                let canAdjustVideoCanvas = videoContentOverflowsSafeArea || !videoCanvasDisplaySettings.isCustomAdjustIdentity
 
                 ZStack {
                     VideoWidgetEditingDismissOverlay(
@@ -99,32 +108,57 @@ struct VideoPlayerPanelView: View {
 
                     Rectangle()
                         .fill(chromeStyle.panelBackgroundAlt)
-                    if let player {
-                        LightweightVideoPlayerView(
-                            player: player,
-                            displaySettings: videoCanvasDisplaySettings
-                        )
-                            .clipped()
-                    } else if isVideoLoaded {
-                        Text(AppUIStrings.videoReadyMessage)
-                            .font(.system(size: 18, weight: .medium))
-                            .foregroundStyle(chromeStyle.secondaryText)
-                    } else {
-                        Text(AppUIStrings.emptyVideoMessage)
-                            .font(.system(size: 18, weight: .medium))
-                            .foregroundStyle(chromeStyle.secondaryText)
-                    }
 
-                    VideoPlayerLocalizedSubtitleOverlay(
-                        sourceName: videoState.sourceName,
-                        isPlaying: isPlaying,
-                        videoContentRect: videoContentRect,
-                        activeSubtitleText: activeSubtitleText,
-                        activeSubtitleSegment: activeSubtitleSegment,
-                        subtitleStyleSettings: subtitleStyleSettings,
-                        compact: compactOverlay,
-                        isPremiumActive: isPremiumActive
-                    )
+                    ZStack {
+                        Rectangle()
+                            .fill(chromeStyle.panelBackgroundAlt)
+
+                        if let player {
+                            LightweightVideoPlayerView(
+                                player: player,
+                                displaySettings: videoCanvasDisplaySettings
+                            )
+                            .clipped()
+                        } else if isVideoLoaded {
+                            Text(AppUIStrings.videoReadyMessage)
+                                .font(.system(size: 18, weight: .medium))
+                                .foregroundStyle(chromeStyle.secondaryText)
+                        } else {
+                            Text(AppUIStrings.emptyVideoMessage)
+                                .font(.system(size: 18, weight: .medium))
+                                .foregroundStyle(chromeStyle.secondaryText)
+                        }
+
+                        VideoPlayerLocalizedSubtitleOverlay(
+                            sourceName: videoState.sourceName,
+                            isPlaying: isPlaying,
+                            videoContentRect: videoContentRect,
+                            activeSubtitleText: activeSubtitleText,
+                            activeSubtitleSegment: activeSubtitleSegment,
+                            subtitleStyleSettings: subtitleStyleSettings,
+                            compact: compactOverlay,
+                            isPremiumActive: isPremiumActive
+                        )
+
+                        if isVideoLoaded && videoContentRect.width > 0 && videoContentRect.height > 0 {
+                            Rectangle()
+                                .stroke(Color.blue.opacity(0.50), lineWidth: 1)
+                                .frame(width: videoContentRect.width, height: videoContentRect.height)
+                                .position(x: videoContentRect.midX, y: videoContentRect.midY)
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                        }
+
+                        if isCanvasAdjustModeActive {
+                            VideoCanvasAdjustmentGestureLayer(
+                                settings: videoCanvasDisplaySettings,
+                                onUpdate: onUpdateVideoCanvasDisplaySettings
+                            )
+                        }
+                    }
+                    .frame(width: safeVideoRect.width, height: safeVideoRect.height)
+                    .position(x: safeVideoRect.midX, y: safeVideoRect.midY)
+                    .clipped()
 
                 }
                 .onChange(of: volume) { _, newValue in
@@ -186,7 +220,8 @@ struct VideoPlayerPanelView: View {
                 .overlay {
                     ZStack {
                         if isVideoLoaded && videoContentRect.width > 0 && videoContentRect.height > 0 {
-                            let centerPlaybackHitRect = VideoCenterPlaybackHitAreaPolicy.centeredRect(in: proxy.size)
+                            let centerPlaybackHitRect = VideoCenterPlaybackHitAreaPolicy.centeredRect(in: safeVideoRect.size)
+                                .offsetBy(dx: safeVideoRect.minX, dy: safeVideoRect.minY)
                             // Route A (SwiftUI Button): active when preservesKeyboardOnTouch == false
                             // (i.e. no text editing session is live). When route B (UIKit overlay
                             // below) takes over, allowsHitTesting(false) disables this button so
@@ -204,13 +239,14 @@ struct VideoPlayerPanelView: View {
                                 .onTapGesture(perform: handleCenterPlaybackToggle)
                             .simultaneousGesture(keyboardPreservingTouchGesture)
                             .disabled(!isVideoLoaded)
-                            .allowsHitTesting(!preservesKeyboardOnTouch && !isCanvasControlsPresented)
+                            .allowsHitTesting(!preservesKeyboardOnTouch && !isCanvasControlsPresented && !isCanvasAdjustModeActive)
                         }
 
                         if let symbolName = effectiveCenterOverlaySymbolName {
                             CenterPlaybackOverlayView(systemName: symbolName, compact: compact)
                                 .opacity(effectiveCenterOverlayOpacity)
                                 .scaleEffect(effectiveCenterOverlayScale)
+                                .position(x: safeVideoRect.midX, y: safeVideoRect.midY)
                                 .allowsHitTesting(false)
                                 .accessibilityHidden(true)
                                 .accessibilityIdentifier("overlay.video.center_playback")
@@ -258,7 +294,8 @@ struct VideoPlayerPanelView: View {
                 }
                 .overlay {
                     if isVideoLoaded && videoContentRect.width > 0 && videoContentRect.height > 0 {
-                        let centerPlaybackHitRect = VideoCenterPlaybackHitAreaPolicy.centeredRect(in: proxy.size)
+                        let centerPlaybackHitRect = VideoCenterPlaybackHitAreaPolicy.centeredRect(in: safeVideoRect.size)
+                            .offsetBy(dx: safeVideoRect.minX, dy: safeVideoRect.minY)
                         // Route B (UIKit overlay): active when preservesKeyboardOnTouch == true
                         // (text editing session live). isActive=false sets isUserInteractionEnabled=false
                         // so this overlay is completely inert in non-editing mode and route A owns the tap.
@@ -266,7 +303,7 @@ struct VideoPlayerPanelView: View {
                         // target UIKit views; use the AutomationLogger "video_center_playback_button_tapped"
                         // event with preserves_keyboard_on_touch=true to verify delivery on real device.
                         VideoWidgetKeyboardPreservingTouchOverlay(
-                            isActive: preservesKeyboardOnTouch && !isCanvasControlsPresented,
+                            isActive: preservesKeyboardOnTouch && !isCanvasControlsPresented && !isCanvasAdjustModeActive,
                             onTouchBegan: beginKeyboardPreservingTouchIfNeeded,
                             onTouchEnded: endKeyboardPreservingTouchIfNeeded,
                             onTap: handleCenterPlaybackToggle
@@ -315,19 +352,35 @@ struct VideoPlayerPanelView: View {
                 }
                 .overlay(alignment: .topLeading) {
                     if isVideoLoaded {
-                        VideoCanvasControlsMenuView(
-                            settings: videoCanvasDisplaySettings,
-                            onUpdate: onUpdateVideoCanvasDisplaySettings,
-                            compact: compact,
-                            isPresented: canvasControlsPresentedBinding
-                        )
+                        HStack(alignment: .top, spacing: compact ? 6 : 8) {
+                            VideoCanvasControlsMenuView(
+                                settings: videoCanvasDisplaySettings,
+                                onUpdate: onUpdateVideoCanvasDisplaySettings,
+                                onApplyAll: onApplyVideoCanvasDisplaySettingsToAllClips,
+                                compact: compact,
+                                isPresented: canvasControlsPresentedBinding
+                            )
+
+                            VideoCanvasAdjustModeButton(
+                                isEnabled: canAdjustVideoCanvas,
+                                isActive: isCanvasAdjustModeActive,
+                                compact: compact,
+                                onToggle: toggleCanvasAdjustMode
+                            )
+                        }
                         .padding(.top, compact ? 8 : 10)
                         .padding(.leading, compact ? 8 : 10)
                         .zIndex(140)
                     }
                 }
+                .onChange(of: canAdjustVideoCanvas) { _, enabled in
+                    if !enabled {
+                        isCanvasAdjustModeActive = false
+                    }
+                }
                 .onDisappear {
                     isCanvasControlsPresented = false
+                    isCanvasAdjustModeActive = false
                     endKeyboardPreservingTouchIfNeeded()
                     cancelPhoneSourceStatusVisibility()
                 }
@@ -344,6 +397,7 @@ struct VideoPlayerPanelView: View {
                 schedulePhoneSourceStatusAutoHideIfNeeded(reason: "video_loaded")
             } else {
                 isCanvasControlsPresented = false
+                isCanvasAdjustModeActive = false
                 cancelPhoneSourceStatusVisibility()
                 isPhoneSourceStatusVisible = false
             }
@@ -355,6 +409,7 @@ struct VideoPlayerPanelView: View {
         }
         .onChange(of: videoState.sourceName) { _, _ in
             isCanvasControlsPresented = false
+            isCanvasAdjustModeActive = false
             livePlaybackPosition = nil
             schedulePhoneSourceStatusAutoHideIfNeeded(reason: "source_changed")
         }
@@ -426,10 +481,40 @@ struct VideoPlayerPanelView: View {
             set: { nextValue in
                 if nextValue && !isCanvasControlsPresented {
                     onPrepareNonTextPopupPresentation("video_canvas_settings")
+                    isCanvasAdjustModeActive = false
                 }
                 isCanvasControlsPresented = nextValue
             }
         )
+    }
+
+    private func toggleCanvasAdjustMode() {
+        guard isVideoLoaded else { return }
+        isCanvasControlsPresented = false
+        isCanvasAdjustModeActive.toggle()
+        AutomationLogger.shared.log(
+            "video_canvas_adjust_mode_toggled",
+            fields: [
+                "active": .bool(isCanvasAdjustModeActive),
+                "settings": .string(videoCanvasDisplaySettings.summaryText),
+                "status": .string("ok")
+            ]
+        )
+    }
+
+    private static func videoSafeContainerRect(in size: CGSize, compact: Bool) -> CGRect {
+        guard size.width.isFinite,
+              size.height.isFinite,
+              size.width > 0,
+              size.height > 0 else {
+            return .zero
+        }
+        let preferredTopInset: CGFloat = compact ? 44 : 52
+        let preferredBottomInset: CGFloat = compact ? 48 : 54
+        let topInset = min(preferredTopInset, max(0, size.height * 0.24))
+        let bottomInset = min(preferredBottomInset, max(0, size.height * 0.24))
+        let height = max(1, size.height - topInset - bottomInset)
+        return CGRect(x: 0, y: topInset, width: size.width, height: height)
     }
 
     private static func sourceStatusWidth(containerWidth: CGFloat, compact: Bool) -> CGFloat {
@@ -579,4 +664,117 @@ struct VideoPlayerPanelView: View {
         }
     }
 
+}
+
+private struct VideoCanvasAdjustModeButton: View {
+    let isEnabled: Bool
+    let isActive: Bool
+    var compact = false
+    let onToggle: () -> Void
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+
+    var body: some View {
+        Button(action: onToggle) {
+            HStack(spacing: compact ? 4 : 6) {
+                Image(systemName: "hand.draw.fill")
+                    .font(.system(size: compact ? 12 : 13, weight: .bold))
+                Text(AppUIStrings.videoCanvasAdjustTitle)
+                    .font(.system(size: compact ? 10 : 11, weight: .bold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.76)
+            }
+            .foregroundStyle(foregroundColor)
+            .padding(.horizontal, compact ? 8 : 10)
+            .frame(height: compact ? 30 : 34)
+            .background(backgroundColor)
+            .overlay(
+                RoundedRectangle(cornerRadius: 0)
+                    .stroke(borderColor, lineWidth: 1)
+            )
+            .frame(minWidth: compact ? 84 : 96, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!isEnabled)
+        .opacity(isEnabled ? 1.0 : 0.42)
+        .accessibilityIdentifier("button.video.canvas_adjust")
+        .accessibilityLabel(AppUIStrings.videoCanvasAdjustTitle)
+    }
+
+    private var foregroundColor: Color {
+        isActive ? .white : editorInterfaceSettings.palette.primaryText.opacity(0.92)
+    }
+
+    private var backgroundColor: Color {
+        isActive ? Color.blue.opacity(0.72) : Color.black.opacity(0.50)
+    }
+
+    private var borderColor: Color {
+        isActive ? Color.blue.opacity(0.92) : editorInterfaceSettings.palette.border
+    }
+}
+
+private struct VideoCanvasAdjustmentGestureLayer: View {
+    let settings: VideoCanvasDisplaySettings
+    let onUpdate: (VideoCanvasDisplaySettings) -> Void
+    @State private var dragStartPosition: CGPoint?
+    @State private var pinchStartScale: Double?
+
+    var body: some View {
+        Rectangle()
+            .fill(Color.white.opacity(0.001))
+            .contentShape(Rectangle())
+            .simultaneousGesture(pinchGesture)
+            .gesture(dragGesture)
+            .accessibilityIdentifier("overlay.video.canvas_adjust")
+    }
+
+    private var pinchGesture: some Gesture {
+        MagnificationGesture(minimumScaleDelta: 0.01)
+            .onChanged { magnification in
+                if pinchStartScale == nil {
+                    pinchStartScale = settings.linkedScale
+                }
+                let baseScale = pinchStartScale ?? settings.linkedScale
+                updateCustom {
+                    $0.linkedScale = VideoCanvasDisplaySettings.clampedScale(baseScale * Double(magnification))
+                }
+            }
+            .onEnded { magnification in
+                let baseScale = pinchStartScale ?? settings.linkedScale
+                updateCustom {
+                    $0.linkedScale = VideoCanvasDisplaySettings.clampedScale(baseScale * Double(magnification))
+                }
+                pinchStartScale = nil
+            }
+    }
+
+    private var dragGesture: some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { value in
+                if dragStartPosition == nil {
+                    dragStartPosition = settings.effectivePosition
+                }
+                let basePosition = dragStartPosition ?? settings.effectivePosition
+                updateCustom {
+                    $0.positionX = VideoCanvasDisplaySettings.clampedPosition(Double(basePosition.x + value.translation.width))
+                    $0.positionY = VideoCanvasDisplaySettings.clampedPosition(Double(basePosition.y + value.translation.height))
+                }
+            }
+            .onEnded { value in
+                let basePosition = dragStartPosition ?? settings.effectivePosition
+                updateCustom {
+                    $0.positionX = VideoCanvasDisplaySettings.clampedPosition(Double(basePosition.x + value.translation.width))
+                    $0.positionY = VideoCanvasDisplaySettings.clampedPosition(Double(basePosition.y + value.translation.height))
+                }
+                dragStartPosition = nil
+            }
+    }
+
+    private func updateCustom(_ mutate: (inout VideoCanvasDisplaySettings) -> Void) {
+        var next = settings
+        next.fitMethod = .custom
+        mutate(&next)
+        onUpdate(next)
+    }
 }

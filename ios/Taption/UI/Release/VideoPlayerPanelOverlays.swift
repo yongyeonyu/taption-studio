@@ -248,6 +248,7 @@ struct CenterPlaybackOverlayView: View {
 struct VideoCanvasControlsMenuView: View {
     let settings: VideoCanvasDisplaySettings
     let onUpdate: (VideoCanvasDisplaySettings) -> Void
+    let onApplyAll: (VideoCanvasDisplaySettings) -> Void
     var compact = false
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Binding var isPresented: Bool
@@ -333,54 +334,34 @@ struct VideoCanvasControlsMenuView: View {
                 }
 
                 settingsSection(AppUIStrings.videoCanvasCustomAdjustSectionTitle) {
-                    settingsButton(
-                        title: "\(AppUIStrings.videoCanvasScaleUpTitle) \(scaleText(settings.linkedScale + 0.05))",
-                        systemImage: "plus.magnifyingglass"
-                    ) {
-                        updateCustom { $0.linkedScale = VideoCanvasDisplaySettings.clampedScale($0.linkedScale + 0.05) }
+                    HStack(alignment: .center, spacing: compact ? 8 : 10) {
+                        Text(customAdjustSummaryText)
+                            .font(.system(size: compact ? 10 : 11, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(editorInterfaceSettings.palette.primaryText.opacity(0.86))
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.78)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+
+                        Button {
+                            applyAll()
+                        } label: {
+                            Text(AppUIStrings.videoCanvasApplyAllTitle)
+                                .font(.system(size: compact ? 10 : 11, weight: .bold))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.78)
+                                .padding(.horizontal, compact ? 7 : 9)
+                                .frame(height: compact ? 26 : 28)
+                                .background(editorInterfaceSettings.palette.accentPrimaryStroke.opacity(0.18))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 0)
+                                        .stroke(editorInterfaceSettings.palette.accentPrimaryStroke.opacity(0.72), lineWidth: 1)
+                                )
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                        .accessibilityIdentifier("button.video.canvas_apply_all")
                     }
-                    settingsButton(
-                        title: "\(AppUIStrings.videoCanvasScaleDownTitle) \(scaleText(settings.linkedScale - 0.05))",
-                        systemImage: "minus.magnifyingglass"
-                    ) {
-                        updateCustom { $0.linkedScale = VideoCanvasDisplaySettings.clampedScale($0.linkedScale - 0.05) }
-                    }
-                    settingsButton(
-                        title: "\(AppUIStrings.videoCanvasScaleXUpTitle) \(scaleText(settings.scaleX + 0.05))",
-                        systemImage: "arrow.left.and.right"
-                    ) {
-                        updateCustom { $0.scaleX = VideoCanvasDisplaySettings.clampedScale($0.scaleX + 0.05) }
-                    }
-                    settingsButton(
-                        title: "\(AppUIStrings.videoCanvasScaleXDownTitle) \(scaleText(settings.scaleX - 0.05))",
-                        systemImage: "arrow.left.and.right"
-                    ) {
-                        updateCustom { $0.scaleX = VideoCanvasDisplaySettings.clampedScale($0.scaleX - 0.05) }
-                    }
-                    settingsButton(
-                        title: "\(AppUIStrings.videoCanvasScaleYUpTitle) \(scaleText(settings.scaleY + 0.05))",
-                        systemImage: "arrow.up.and.down"
-                    ) {
-                        updateCustom { $0.scaleY = VideoCanvasDisplaySettings.clampedScale($0.scaleY + 0.05) }
-                    }
-                    settingsButton(
-                        title: "\(AppUIStrings.videoCanvasScaleYDownTitle) \(scaleText(settings.scaleY - 0.05))",
-                        systemImage: "arrow.up.and.down"
-                    ) {
-                        updateCustom { $0.scaleY = VideoCanvasDisplaySettings.clampedScale($0.scaleY - 0.05) }
-                    }
-                    settingsButton(title: AppUIStrings.videoCanvasMoveLeftTitle, systemImage: "arrow.left") {
-                        updateCustom { $0.positionX = VideoCanvasDisplaySettings.clampedPosition($0.positionX - 12) }
-                    }
-                    settingsButton(title: AppUIStrings.videoCanvasMoveRightTitle, systemImage: "arrow.right") {
-                        updateCustom { $0.positionX = VideoCanvasDisplaySettings.clampedPosition($0.positionX + 12) }
-                    }
-                    settingsButton(title: AppUIStrings.videoCanvasMoveUpTitle, systemImage: "arrow.up") {
-                        updateCustom { $0.positionY = VideoCanvasDisplaySettings.clampedPosition($0.positionY - 12) }
-                    }
-                    settingsButton(title: AppUIStrings.videoCanvasMoveDownTitle, systemImage: "arrow.down") {
-                        updateCustom { $0.positionY = VideoCanvasDisplaySettings.clampedPosition($0.positionY + 12) }
-                    }
+
                     settingsButton(title: AppUIStrings.videoCanvasResetTitle, systemImage: "arrow.counterclockwise") {
                         updateCustom { $0.resetCustomAdjust() }
                     }
@@ -395,6 +376,12 @@ struct VideoCanvasControlsMenuView: View {
                 .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
         )
         .accessibilityIdentifier("panel.video.canvas_settings")
+    }
+
+    private var customAdjustSummaryText: String {
+        let xText = offsetText(settings.positionX)
+        let yText = offsetText(settings.positionY)
+        return "Scale \(scaleText(settings.linkedScale)) / X \(xText) / Y \(yText)"
     }
 
     private func settingsSection<Content: View>(
@@ -450,6 +437,19 @@ struct VideoCanvasControlsMenuView: View {
         }
     }
 
+    private func applyAll() {
+        isPresented = false
+        AutomationLogger.shared.log(
+            "video_canvas_settings_apply_all_requested",
+            fields: [
+                "compact": .bool(compact),
+                "settings": .string(settings.summaryText),
+                "status": .string("selected")
+            ]
+        )
+        onApplyAll(settings)
+    }
+
     private func togglePresented() {
         isPresented.toggle()
         AutomationLogger.shared.log(
@@ -468,6 +468,10 @@ struct VideoCanvasControlsMenuView: View {
 
     private func scaleText(_ value: Double) -> String {
         String(format: "%.2fx", VideoCanvasDisplaySettings.clampedScale(value))
+    }
+
+    private func offsetText(_ value: Double) -> String {
+        String(format: "%.1f", VideoCanvasDisplaySettings.clampedPosition(value))
     }
 }
 

@@ -1102,9 +1102,13 @@ final class ContentViewModel: ObservableObject {
     }
 
     var editorPanelSubtitles: [SubtitleSegment] {
+        return editorPanelSubtitles(using: timelineDerivedState())
+    }
+
+    func editorPanelSubtitles(using cache: TimelineCache) -> [SubtitleSegment] {
         return prioritizeErrorSegmentsForPanelDisplay(
-            timelineDerivedState().editorSubtitles,
-            overlappingSubtitleIDs: overlappingSubtitleIDs
+            cache.editorSubtitles,
+            overlappingSubtitleIDs: cache.overlappingSubtitleIDs
         )
     }
 
@@ -1168,22 +1172,48 @@ final class ContentViewModel: ObservableObject {
     }
 
     var activeSubtitleText: String {
+        let cache = timelineDerivedState()
+        return activeSubtitleText(using: cache, activeSubtitleID: activeSubtitleID(using: cache))
+    }
+
+    func activeSubtitleText(using cache: TimelineCache) -> String {
+        return activeSubtitleText(using: cache, activeSubtitleID: activeSubtitleID(using: cache))
+    }
+
+    func activeSubtitleText(using cache: TimelineCache, activeSubtitleID: UUID?) -> String {
         PlaybackSubtitleSync.activeSubtitleText(
-            in: displayedSubtitleFrameIndex,
+            in: cache.displayedSubtitleFrameIndex,
             activeSubtitleID: activeSubtitleID
         )
     }
 
     var activeSubtitleID: UUID? {
+        return activeSubtitleID(using: timelineDerivedState())
+    }
+
+    func activeSubtitleID(using cache: TimelineCache) -> UUID? {
         if isPlaying && hasPlaybackVisualActiveSubtitleState {
             return playbackVisualActiveSubtitleID
         }
         return PlaybackSubtitleSync.resolvedActiveSubtitleID(
-            in: displayedSubtitleFrameIndex,
+            in: cache.displayedSubtitleFrameIndex,
             currentFrame: videoState.currentFrame,
             selectedSubtitleID: selectedSubtitleID,
             isPlaying: isPlaying
         )
+    }
+
+    func activeSubtitleSegment(using cache: TimelineCache) -> SubtitleSegment? {
+        return activeSubtitleSegment(using: cache, activeSubtitleID: activeSubtitleID(using: cache))
+    }
+
+    func activeSubtitleSegment(using cache: TimelineCache, activeSubtitleID: UUID?) -> SubtitleSegment? {
+        guard let activeID = activeSubtitleID,
+              let segment = cache.displayedSubtitleFrameIndex.segment(id: activeID),
+              !segment.isGap else {
+            return nil
+        }
+        return segment
     }
 
     var voiceScriptRecordingFormat: VoiceSegmentSpeechRecordingFormat {
@@ -1633,6 +1663,7 @@ final class ContentViewModel: ObservableObject {
         AutomationLogger.shared.resetSilently()
         InteractionDiagnosticsLogger.shared.discardBufferedRecords()
         let removedUsage = (try? TaptionTemporaryWorkspace.clear()) ?? .empty
+        recentProjects = recentProjectStore.clear()
         temporaryWorkspaceUsage = TaptionTemporaryWorkspace.usage()
         statusMessage = AppUIStrings.temporaryStorageClearedMessage(
             bytes: ByteCountFormatter.string(
@@ -1640,6 +1671,16 @@ final class ContentViewModel: ObservableObject {
                 countStyle: .file
             ),
             fileCount: removedUsage.fileCount
+        )
+        logAutomation(
+            "temporary_workspace_cleared",
+            fields: [
+                "removed_byte_count": .int(Int(removedUsage.byteCount)),
+                "removed_file_count": .int(removedUsage.fileCount),
+                "recent_project_count": .int(recentProjects.count),
+                "recent_projects_cleared": .bool(true),
+                "status": .string("ok")
+            ]
         )
     }
 

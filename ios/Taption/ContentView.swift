@@ -348,19 +348,30 @@ struct ContentView: View {
 
     @ViewBuilder
     private var editorCanvasView: some View {
+        let timelineSnapshot = model.timelineDerivedState()
+        let activeSubtitleID = model.activeSubtitleID(using: timelineSnapshot)
+        let activeSubtitleText = model.activeSubtitleText(
+            using: timelineSnapshot,
+            activeSubtitleID: activeSubtitleID
+        )
+        let activeSubtitleSegment = model.activeSubtitleSegment(
+            using: timelineSnapshot,
+            activeSubtitleID: activeSubtitleID
+        )
+
         EditorCanvasView(
             playTimePublisher: model.playTimePublisher,
             statusMessage: model.statusMessage,
-            editorSubtitles: model.editorSubtitles,
-            editorPanelSubtitles: model.editorPanelSubtitles,
-            timelineSubtitles: model.timelineSubtitles,
-            activeSubtitleID: model.activeSubtitleID,
+            editorSubtitles: timelineSnapshot.editorSubtitles,
+            editorPanelSubtitles: model.editorPanelSubtitles(using: timelineSnapshot),
+            timelineSubtitles: timelineSnapshot.timelineSubtitles,
+            activeSubtitleID: activeSubtitleID,
             selectedSubtitleID: model.selectedSubtitleID,
             subtitleEditHistoryFocusTarget: model.subtitleEditHistoryFocusTarget,
-            overlappingSubtitleIDs: model.overlappingSubtitleIDs,
+            overlappingSubtitleIDs: timelineSnapshot.overlappingSubtitleIDs,
             unsavedSubtitleChanges: model.unsavedSubtitleChanges,
-            timelineTotalFrames: model.timelineTotalFrames,
-            timelineDuration: model.timelineDurationFrameTime,
+            timelineTotalFrames: timelineSnapshot.timelineTotalFrames,
+            timelineDuration: timelineSnapshot.timelineDurationFrameTime,
             isHomeScreen: model.isHomeScreen,
             recentProjects: model.recentProjects,
             homeBannerAdPresentation: model.homeBannerAdPresentation,
@@ -506,7 +517,8 @@ struct ContentView: View {
             playbackClockIsPlaying: model.isPlaying,
             isPlaying: model.playbackVisualIsPlaying,
             isSelectedSubtitleLoopPlaybackActive: model.isSelectedSubtitleLoopPlaybackActive,
-            activeSubtitleText: model.activeSubtitleText,
+            activeSubtitleText: activeSubtitleText,
+            activeSubtitleSegment: activeSubtitleSegment,
             onOpenFiles: { model.presentFilePicker() },
             onOpenVideo: {
                 Task { @MainActor in
@@ -533,6 +545,9 @@ struct ContentView: View {
             onSeekToFrame: { frame in model.jumpToFrame(frame) },
             onUpdateVideoCanvasDisplaySettings: { settings in
                 model.updateVideoCanvasDisplaySettings(settings)
+            },
+            onApplyVideoCanvasDisplaySettingsToAllClips: { settings in
+                model.applyVideoCanvasDisplaySettingsToAllClips(settings)
             },
             onSelectNLEClip: { clipID in
                 _ = model.focusNLEClip(clipID)

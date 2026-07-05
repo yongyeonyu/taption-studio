@@ -213,6 +213,25 @@ struct RecentProjectStoreTests {
         #expect(entries.first?.lastTemporarySaveAt == nil)
     }
 
+    @Test func clearRemovesStoredRecentProjects() throws {
+        let suiteName = "RecentProjectStoreTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let store = RecentProjectStore(defaults: defaults)
+        let directory = FileManager.default.temporaryDirectory
+            .appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let projectURL = directory.appending(path: "Clear Recent.aissproj")
+        try "{}".write(to: projectURL, atomically: true, encoding: .utf8)
+        _ = store.recordProject(url: projectURL)
+
+        let entries = store.clear()
+
+        #expect(entries.isEmpty)
+        #expect(store.load().isEmpty)
+        #expect(defaults.data(forKey: RecentProjectStore.defaultStorageKey) == nil)
+    }
+
     @Test func loadDefaultsLegacyEntriesToAISSProjectKind() throws {
         let suiteName = "RecentProjectStoreTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))

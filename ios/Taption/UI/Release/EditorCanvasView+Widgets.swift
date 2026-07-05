@@ -404,9 +404,7 @@ extension EditorCanvasView {
                 playTimePublisher: playTimePublisher,
                 activeSubtitleText: activeSubtitleText,
                 subtitleStyleSettings: effectiveSubtitleStyleSettings,
-                activeSubtitleSegment: activeSubtitleID.flatMap { id in
-                    editorSubtitles.first(where: { $0.id == id })
-                },
+                activeSubtitleSegment: activeSubtitleSegment,
                 isPremiumActive: isPremiumActive,
                 shouldInterceptEditingDismiss: false,
                 onDismissEditingTouch: {
@@ -425,6 +423,7 @@ extension EditorCanvasView {
                 onSeekZero: onSeekZero,
                 onRequestFrameJump: requestVideoFrameJump,
                 onUpdateVideoCanvasDisplaySettings: onUpdateVideoCanvasDisplaySettings,
+                onApplyVideoCanvasDisplaySettingsToAllClips: onApplyVideoCanvasDisplaySettingsToAllClips,
                 onPrepareNonTextPopupPresentation: prepareNonTextPopupPresentation,
                 onRequestVideoInfo: requestVideoInfo,
                 clipDeletionConfirmation: videoPlayerClipDeletionConfirmation,

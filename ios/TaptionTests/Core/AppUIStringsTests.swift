@@ -268,7 +268,12 @@ struct AppUIStringsTests {
         #expect(AppUIStrings.videoCanvasResolutionSectionTitle == "Resolution")
         #expect(AppUIStrings.videoCanvasAspectSectionTitle == "Aspect Ratio")
         #expect(AppUIStrings.videoCanvasFitSectionTitle == "Fit Method")
+        #expect(AppUIStrings.videoCanvasAdjustTitle == "Adjust")
+        #expect(AppUIStrings.videoCanvasApplyAllTitle == "Apply All")
         #expect(AppUIStrings.videoCanvasUpdatedMessage == "Video canvas updated.")
+        #expect(AppUIStrings.videoCanvasAppliedAllMessage == "Video canvas applied to all clips.")
+        #expect(AppUIStrings.settingsTemporaryStorageDetail.contains("clears Recent Projects"))
+        #expect(AppUIStrings.temporaryStorageClearedMessage(bytes: "128 MB", fileCount: 12) == "Temporary files and recent projects cleared: 128 MB across 12 files.")
     }
 
     @Test func projectBrowserAndSTTStringsStayActionable() {

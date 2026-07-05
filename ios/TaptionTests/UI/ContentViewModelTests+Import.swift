@@ -6,6 +6,41 @@ import UniformTypeIdentifiers
 import Testing
 @testable import Taption
 
+@MainActor
+struct ContentViewModelClearCacheTests {
+    @Test func clearTemporaryWorkspaceAlsoClearsRecentProjects() throws {
+        let suiteName = "ContentViewModelClearCacheTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let recentStore = RecentProjectStore(defaults: defaults)
+        let projectURL = FileManager.default.temporaryDirectory
+            .appending(path: UUID().uuidString, directoryHint: .notDirectory)
+            .appendingPathExtension("aissproj")
+        try "{}".write(to: projectURL, atomically: true, encoding: .utf8)
+        _ = recentStore.recordProject(url: projectURL)
+        var clearEventFields: [String: AutomationLogValue] = [:]
+        let model = ContentViewModel(
+            previewMode: false,
+            recentProjectStore: recentStore,
+            automationLogger: { event, fields in
+                if event == "temporary_workspace_cleared" {
+                    clearEventFields = fields
+                }
+            }
+        )
+
+        #expect(model.recentProjects.isEmpty == false)
+
+        model.clearTemporaryWorkspace()
+
+        #expect(model.recentProjects.isEmpty)
+        #expect(recentStore.load().isEmpty)
+        #expect(model.statusMessage.contains("recent projects cleared"))
+        #expect(clearEventFields["recent_projects_cleared"] == .bool(true))
+        #expect(clearEventFields["recent_project_count"] == .int(0))
+    }
+}
+
 extension ContentViewModelTests {
     @Test func manualAIReviewBundleUsesCurrentSubtitlesAndValidatesTextOnlyImport() throws {
         let firstID = UUID(uuidString: "00000000-0000-0000-0000-000000000301")!
