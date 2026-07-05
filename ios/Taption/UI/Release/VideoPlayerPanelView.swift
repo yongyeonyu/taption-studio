@@ -51,6 +51,7 @@ struct VideoPlayerPanelView: View {
     let onSeekZero: () -> Void
     let onRequestFrameJump: () -> Void
     let onUpdateVideoCanvasDisplaySettings: (VideoCanvasDisplaySettings) -> Void
+    let onPrepareNonTextPopupPresentation: (String) -> Void
     let onRequestVideoInfo: () -> Void
     let clipDeletionConfirmation: VideoPlayerClipDeletionConfirmation?
     let allowsVideoClose: Bool
@@ -318,7 +319,7 @@ struct VideoPlayerPanelView: View {
                             settings: videoCanvasDisplaySettings,
                             onUpdate: onUpdateVideoCanvasDisplaySettings,
                             compact: compact,
-                            isPresented: $isCanvasControlsPresented
+                            isPresented: canvasControlsPresentedBinding
                         )
                         .padding(.top, compact ? 8 : 10)
                         .padding(.leading, compact ? 8 : 10)
@@ -389,6 +390,7 @@ struct VideoPlayerPanelView: View {
     private func topRightCloseActionButton(palette: EditorChromePalette) -> some View {
         Button {
             if let clipDeletionConfirmation {
+                onPrepareNonTextPopupPresentation("video_clip_delete_confirmation")
                 pendingClipDeletionConfirmation = clipDeletionConfirmation
             } else {
                 onCloseVideo()
@@ -416,6 +418,18 @@ struct VideoPlayerPanelView: View {
 
     private var compactOverlay: Bool {
         UIScreen.main.bounds.width < 760
+    }
+
+    private var canvasControlsPresentedBinding: Binding<Bool> {
+        Binding(
+            get: { isCanvasControlsPresented },
+            set: { nextValue in
+                if nextValue && !isCanvasControlsPresented {
+                    onPrepareNonTextPopupPresentation("video_canvas_settings")
+                }
+                isCanvasControlsPresented = nextValue
+            }
+        )
     }
 
     private static func sourceStatusWidth(containerWidth: CGFloat, compact: Bool) -> CGFloat {

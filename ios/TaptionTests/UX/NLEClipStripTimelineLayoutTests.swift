@@ -110,6 +110,16 @@ struct NLEClipStripTimelineLayoutTests {
             )
         )
         let canvasMenuRange = try #require(panelSource.range(of: "VideoCanvasControlsMenuView("))
+        let canvasBindingSource = try sourceSlice(
+            in: panelSource,
+            from: "private var canvasControlsPresentedBinding",
+            to: "private static func sourceStatusWidth"
+        )
+        let clipDeleteButtonSource = try sourceSlice(
+            in: panelSource,
+            from: "private func topRightCloseActionButton",
+            to: "private var playbackPositionState"
+        )
 
         #expect(playbackOverlayRange.lowerBound < canvasMenuRange.lowerBound)
         #expect(playbackOverlayRange.lowerBound < globalKeyboardGestureRange.lowerBound)
@@ -119,7 +129,7 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(panelSource.contains("@State private var isCanvasControlsPresented"))
         #expect(panelSource.contains(".allowsHitTesting(!preservesKeyboardOnTouch && !isCanvasControlsPresented)"))
         #expect(panelSource.contains("isActive: preservesKeyboardOnTouch && !isCanvasControlsPresented"))
-        #expect(panelSource.contains("isPresented: $isCanvasControlsPresented"))
+        #expect(panelSource.contains("isPresented: canvasControlsPresentedBinding"))
         #expect(panelSource.contains("isCanvasControlsPresented = false"))
         #expect(panelSource.contains(".zIndex(140)"))
         #expect(waveformSource.contains("\"waveform_partial_loaded\""))
@@ -132,6 +142,12 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(overlaySource.contains(".buttonStyle(.plain)"))
         #expect(overlaySource.contains(".accessibilityAction(named: Text(AppUIStrings.videoCanvasMenuTitle), togglePresented)"))
         #expect(overlaySource.contains(".frame(minWidth: compact ? 96 : 112, minHeight: 44, alignment: .leading)"))
+        #expect(panelSource.contains("let onPrepareNonTextPopupPresentation: (String) -> Void"))
+        #expect(panelSource.contains(#"onPrepareNonTextPopupPresentation("video_canvas_settings")"#))
+        #expect(panelSource.contains(#"onPrepareNonTextPopupPresentation("video_clip_delete_confirmation")"#))
+        #expect(sourceOrder(in: String(canvasBindingSource), first: #"onPrepareNonTextPopupPresentation("video_canvas_settings")"#, second: "isCanvasControlsPresented = nextValue"))
+        #expect(sourceOrder(in: String(clipDeleteButtonSource), first: #"onPrepareNonTextPopupPresentation("video_clip_delete_confirmation")"#, second: "pendingClipDeletionConfirmation = clipDeletionConfirmation"))
+        #expect(!overlaySource.contains("let onPrepareNonTextPopupPresentation"))
         #expect(!overlaySource.contains("lastToggleUptime"))
         #expect(overlaySource.contains("panel.video.canvas_settings"))
         #expect(!overlaySource.contains("Menu {"))

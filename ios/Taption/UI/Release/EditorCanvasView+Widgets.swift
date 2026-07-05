@@ -425,6 +425,7 @@ extension EditorCanvasView {
                 onSeekZero: onSeekZero,
                 onRequestFrameJump: requestVideoFrameJump,
                 onUpdateVideoCanvasDisplaySettings: onUpdateVideoCanvasDisplaySettings,
+                onPrepareNonTextPopupPresentation: prepareNonTextPopupPresentation,
                 onRequestVideoInfo: requestVideoInfo,
                 clipDeletionConfirmation: videoPlayerClipDeletionConfirmation,
                 allowsVideoClose: allowsVideoPlayerClose,

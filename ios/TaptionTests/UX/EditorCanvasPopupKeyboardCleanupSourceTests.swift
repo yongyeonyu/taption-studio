@@ -6,6 +6,8 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
         let popupsSource = try sourceFile("Taption/UI/Release/EditorCanvasView+Popups.swift")
         let widgetsSource = try sourceFile("Taption/UI/Release/EditorCanvasView+Widgets.swift")
 
+        #expect(widgetsSource.contains("onPrepareNonTextPopupPresentation: prepareNonTextPopupPresentation"))
+
         for token in [
             #"prepareNonTextPopupPresentation("premium_feature")"#,
             #"prepareNonTextPopupPresentation("video_frame_jump")"#,
@@ -63,6 +65,15 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
         #expect(source.contains("releaseTransientEditingStateForNormalTimelineNavigationIfNeeded("))
         #expect(source.contains(#"reason: "non_text_popup_presentation:\(popupName)""#))
         #expect(source.contains(#"source: "popup""#))
+    }
+
+    @Test func waveformVADRunPopupDismissesFromScrimWithoutCancelButton() throws {
+        let source = try sourceFile("Taption/UI/Release/WaveformVADRunPopupView.swift")
+        let bodySource = try sourceSlice(source, from: "var body: some View", to: "private var header")
+
+        #expect(bodySource.contains(".onTapGesture(perform: onDismiss)"))
+        #expect(!source.contains("Text(\"Cancel\")"))
+        #expect(!source.contains("Button(\"Cancel\""))
     }
 
     private func sourceFile(_ relativePath: String) throws -> String {

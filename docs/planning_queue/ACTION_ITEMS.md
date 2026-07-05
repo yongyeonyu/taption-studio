@@ -151,14 +151,16 @@
   3. `2026-07-05 KST` implementation slice: non-text popup presentation now
      routes through the existing normal-timeline transient cleanup before
      publishing Premium, video frame jump, video info, STT Recognition, VAD,
-     Settings, and Caption popup state. The cleanup reuses
+     Settings, Caption, video-player Canvas settings, and top-right clip-delete
+     confirmation popup state. The cleanup reuses
      `releaseTransientEditingStateForNormalTimelineNavigationIfNeeded`, which
      preserves intentional active/focused text editing while cancelling stale
      pending focus acquisition and keyboard retention for non-editing popup
      transitions.
-  4. Focused proof passed for popup route source coverage, existing keyboard
-     transient cleanup behavior, Video Info edit-mode preservation, and generic
-     iOS build. Connected-iPad keyboard XCUITest gate
+  4. Focused proof passed for popup route source coverage, VAD popup
+     scrim-dismiss/no-Cancel-button source coverage, video-player popup cleanup
+     source coverage, existing keyboard transient cleanup behavior, Video Info
+     edit-mode preservation, and generic iOS build. Connected-iPad keyboard XCUITest gate
      `ios/Reports/BetaDeviceTest/20260705T104255Z-keyboard-stuck-postpatch/`
      reached build-for-testing and collected app-container logs, but the UI test
      runner failed before proof execution with
