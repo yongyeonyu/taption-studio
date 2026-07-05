@@ -11,8 +11,8 @@ lives in `docs/archive_legacy/live_doc_full_snapshots_20260628/HANDOFF_full.md`.
 - scheme: `Taption`
 - bundle id: `com.taption.app`
 - canonical branch: `main`
-- current local checkpoint: `01.00.58 (115)`
-- latest TestFlight checkpoint: `01.00.58 (115)` / `VALID` / `INTERNAL_ONLY`
+- current local checkpoint: `01.00.59 (116)`
+- latest TestFlight checkpoint: `01.00.59 (116)` / `VALID` / `INTERNAL_ONLY`
 - latest release tag: `v01.00.19`
 - active execution queue: `docs/planning_queue/ACTION_ITEMS.md`
 - agent workflow router: `docs/workflow_operations/AGENT_HARNESS.md`
@@ -27,12 +27,14 @@ evidence surfaces.
 
 2026-07-06:
 
-- `01.00.58 (115)` is the current local and TestFlight checkpoint.
-  Archive/export/upload passed from clean `main` release-code commit
-  `7ea9af05c`; App Store Connect processing returned `VALID` /
-  `INTERNAL_ONLY`, delivery UUID
-  `3906a8cc-4e29-4228-932a-22f183b4ef95`. Latest public release tag remains
+- `01.00.59 (116)` is the current local and TestFlight checkpoint.
+  Archive/export/upload passed; App Store Connect processing returned
+  `VALID` / `INTERNAL_ONLY`, delivery UUID
+  `4a912ac7-9027-408e-8592-8e38db773bb0`. Latest public release tag remains
   `v01.00.19`.
+- Commit `5912acaf2` is pushed to `origin/main` with the trackpad frame-X
+  cache reuse optimization and 20260706 live gate evidence. The 01.00.59
+  version/build bump and release note are the current closeout batch.
 - Commit `7ea9af05c` is pushed to `origin/main` with the `01.00.58 (115)`
   version/build bump and release note. Commit `c9b2af4f1` is pushed with the
   waveform progress rendering gate, analyzer hardening, atomic STT fixture

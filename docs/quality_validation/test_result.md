@@ -7,17 +7,15 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
 
 - date: `2026-07-06`
 - branch: `main`
-- app version/build: `01.00.58 (115)`
-- latest TestFlight delivery: build `115` is `VALID` / `INTERNAL_ONLY`,
-  delivery UUID `3906a8cc-4e29-4228-932a-22f183b4ef95`.
-- current release candidate: `01.00.58 (115)` was archived/exported/uploaded
-  from clean `main` release-code commit `7ea9af05c`; build `115` is the latest
-  TestFlight delivery proof.
+- app version/build: `01.00.59 (116)`
+- latest TestFlight delivery: build `116` is `VALID` / `INTERNAL_ONLY`,
+  delivery UUID `4a912ac7-9027-408e-8592-8e38db773bb0`.
+- current release candidate: `01.00.59 (116)` was archived/exported/uploaded;
+  build `116` is the latest TestFlight delivery proof.
 - current execution source: `docs/planning_queue/ACTION_ITEMS.md`
-- latest release note: `docs/release_notes/RELEASE_v01.00.58.md`
-- latest release-preflight token: v01.00.58 waveform progress rendering gate /
-  keyboard cleanup release candidate validation and TestFlight build `115`
-  delivery.
+- latest release note: `docs/release_notes/RELEASE_v01.00.59.md`
+- latest release-preflight token: v01.00.59 trackpad frame-X cache reuse
+  validation and TestFlight build `116` delivery.
 - latest NLE behavior snapshot token: NLE C97 playback projection reuse lineage,
   C130 boundary-stress gate hardening, C129 playback deferral, C128 playback
   boundary snapshot, and playhead/widget guard proof.
@@ -34,7 +32,24 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
   `ios/Reports/BetaDeviceTest/portrait-keyboard-touch-basic-current-20260702T133923Z/`;
   current-head NLE behavior proof and representative AV1 route
   thermal/performance/cancel/retry proof remain separate open gates.
-- latest v01.00.58 release-candidate validation:
+- latest v01.00.59 release-candidate validation:
+  - `cd ios && Scripts/validate_version.sh` passed with
+    `Version OK: 01.00.59`.
+  - `git diff --check` passed.
+  - Focused layout/cache and drag-mapping tests passed:
+    `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Pro 11-inch (M5)' -only-testing:TaptionTests/TimelineViewportLayoutTests -only-testing:TaptionTests/NLEDragSkimmingPolicyTests -quiet`.
+  - Generic iOS build passed:
+    `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`.
+  - TestFlight archive/export/upload passed:
+    archive `ios/Reports/Archives/Taption-01.00.59-116.xcarchive`, IPA
+    `ios/Reports/TestFlightExport/01.00.59-116/Taption.ipa` (`27M`,
+    `26.8MB`), delivery UUID `4a912ac7-9027-408e-8592-8e38db773bb0`,
+    App Store Connect `VALID` / `INTERNAL_ONLY`.
+  - Binary-size observation:
+    `docs/validation_evidence/release_binary_size_observations_01.00.59_116.json`;
+    app bundle `43.2MB`, archive `98.9MB`, executable `42.2MB`, IPA sha256
+    `3b53b634418026559b6cc6ea72ce13b3649d2debda9ebca3b2ac7a4d3d70c095`.
+- previous v01.00.58 release-candidate validation:
   - `cd ios && Scripts/validate_version.sh` passed with
     `Version OK: 01.00.58`.
   - `git diff --check` passed.
