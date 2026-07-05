@@ -11,6 +11,17 @@ import unittest
 
 
 SCRIPT = Path(__file__).with_name("audit_high_tier_ensemble_exposure_gate.py")
+REQUIRED_STT2_REGIONAL_PROOF = [
+    "commercial_use_license",
+    "model_artifact_checksum",
+    "model_artifact_byte_size",
+    "model_version",
+    "runtime_compatibility",
+    "privacy_app_review_wording",
+    "connected_device_performance",
+    "quality_beats_multilingual_default",
+    "app_language_selection",
+]
 
 
 def write(path: Path, text: str) -> None:
@@ -26,6 +37,78 @@ def run_audit(root: Path, *extra: str) -> subprocess.CompletedProcess[str]:
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
     )
+
+
+def stt2_regional_catalog() -> dict:
+    return {
+        "schema": "taption.stt2_regional_model_catalog.v1",
+        "description": "Fixture catalog.",
+        "default_fallback_model_id": "large_multilingual",
+        "owner_public_default_enablement": False,
+        "required_acceptance_proof_keys": REQUIRED_STT2_REGIONAL_PROOF,
+        "app_language_selection": [
+            {
+                "app_language_code": "ko",
+                "preferred_slot_id": "ko_specialized",
+                "fallback_model_id": "large_multilingual",
+            },
+            {
+                "app_language_code": "de",
+                "preferred_slot_id": "de_specialized",
+                "fallback_model_id": "large_multilingual",
+            },
+            {
+                "app_language_code": "*",
+                "preferred_slot_id": "multilingual_fallback",
+                "fallback_model_id": "large_multilingual",
+            },
+        ],
+        "candidate_slots": [
+            {
+                "id": "ko_specialized",
+                "language_code": "ko",
+                "display_name": "Korean-specialized STT2 slot",
+                "status": "blocked_pending_model_selection",
+                "selected_model_id": "",
+                "download_enabled": False,
+                "public_default_exposure": False,
+                "commercial_use_status": "not_selected",
+                "release_candidate": False,
+                "proof": {},
+                "blocker": "No Korean-specialized model selected.",
+            },
+            {
+                "id": "de_specialized",
+                "language_code": "de",
+                "display_name": "German-specialized STT2 slot",
+                "status": "blocked_pending_model_selection",
+                "selected_model_id": "",
+                "download_enabled": False,
+                "public_default_exposure": False,
+                "commercial_use_status": "not_selected",
+                "release_candidate": False,
+                "proof": {},
+                "blocker": "No German-specialized model selected.",
+            },
+            {
+                "id": "multilingual_fallback",
+                "language_code": "*",
+                "display_name": "Verified multilingual fallback",
+                "status": "verified_internal_fallback",
+                "selected_model_id": "large_multilingual",
+                "download_enabled": False,
+                "public_default_exposure": False,
+                "commercial_use_status": "existing_internal_model",
+                "release_candidate": False,
+                "proof": {
+                    "runtime_compatibility": True,
+                    "connected_device_performance": True,
+                    "app_language_selection": True,
+                },
+                "blocker": "Fallback stays internal.",
+            },
+        ],
+    }
 
 
 class HighTierEnsembleExposureGateTests(unittest.TestCase):
@@ -91,6 +174,10 @@ class HighTierEnsembleExposureGateTests(unittest.TestCase):
         write(
             root / "docs/validation_evidence/whisper_ensemble_mode_proof.json",
             json.dumps(proof),
+        )
+        write(
+            root / "docs/speech_stt/STT2_REGIONAL_MODEL_CATALOG.json",
+            json.dumps(stt2_regional_catalog()),
         )
         guard = (
             'guard appEnvironment.isInternalBuild else { "whisper_menu_stt2_candidate_toggle_ignored" "internal_only" }\n'
@@ -158,6 +245,7 @@ class HighTierEnsembleExposureGateTests(unittest.TestCase):
         self.assertEqual(payload["status"], "blocked")
         self.assertTrue(payload["safely_blocked"])
         self.assertIn("owner enablement decision is not present", payload["blocked_reasons"])
+        self.assertTrue(payload["gates"]["stt2_regional_model_catalog_fail_closed"])
 
     def test_missing_public_toggle_guard_fails(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
@@ -203,6 +291,26 @@ class HighTierEnsembleExposureGateTests(unittest.TestCase):
         gates = {finding["gate"] for finding in payload["findings"]}
         self.assertIn("source_mitigation_declares_no_public_exposure", gates)
         self.assertIn("source_mitigation_requires_connected_device_proof", gates)
+
+    def test_stt2_regional_catalog_must_stay_fail_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.make_repo(root)
+            catalog_path = root / "docs/speech_stt/STT2_REGIONAL_MODEL_CATALOG.json"
+            catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+            catalog["candidate_slots"][0]["download_enabled"] = True
+            catalog_path.write_text(json.dumps(catalog), encoding="utf-8")
+
+            completed = run_audit(root, "--require-blocked")
+
+        self.assertEqual(completed.returncode, 5)
+        payload = json.loads(completed.stdout)
+        self.assertEqual(payload["status"], "fail")
+        self.assertIn(
+            "stt2_regional_model_catalog_fail_closed",
+            {finding["gate"] for finding in payload["findings"]},
+        )
+        self.assertEqual(payload["stt2_regional_catalog"]["status"], "fail")
 
     def test_accepted_requires_public_exposure_gates_too(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

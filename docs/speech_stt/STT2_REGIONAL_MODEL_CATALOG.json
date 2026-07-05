@@ -1,0 +1,79 @@
+{
+  "schema": "taption.stt2_regional_model_catalog.v1",
+  "description": "Fail-closed planning catalog for regional STT2 model slots. These entries are not downloadable product models until every acceptance proof is present.",
+  "default_fallback_model_id": "large_multilingual",
+  "owner_public_default_enablement": false,
+  "required_acceptance_proof_keys": [
+    "commercial_use_license",
+    "model_artifact_checksum",
+    "model_artifact_byte_size",
+    "model_version",
+    "runtime_compatibility",
+    "privacy_app_review_wording",
+    "connected_device_performance",
+    "quality_beats_multilingual_default",
+    "app_language_selection"
+  ],
+  "app_language_selection": [
+    {
+      "app_language_code": "ko",
+      "preferred_slot_id": "ko_specialized",
+      "fallback_model_id": "large_multilingual"
+    },
+    {
+      "app_language_code": "de",
+      "preferred_slot_id": "de_specialized",
+      "fallback_model_id": "large_multilingual"
+    },
+    {
+      "app_language_code": "*",
+      "preferred_slot_id": "multilingual_fallback",
+      "fallback_model_id": "large_multilingual"
+    }
+  ],
+  "candidate_slots": [
+    {
+      "id": "ko_specialized",
+      "language_code": "ko",
+      "display_name": "Korean-specialized STT2 slot",
+      "status": "blocked_pending_model_selection",
+      "selected_model_id": "",
+      "download_enabled": false,
+      "public_default_exposure": false,
+      "commercial_use_status": "not_selected",
+      "release_candidate": false,
+      "proof": {},
+      "blocker": "No commercially safe Korean-specialized STT2 model artifact has been selected and proven."
+    },
+    {
+      "id": "de_specialized",
+      "language_code": "de",
+      "display_name": "German-specialized STT2 slot",
+      "status": "blocked_pending_model_selection",
+      "selected_model_id": "",
+      "download_enabled": false,
+      "public_default_exposure": false,
+      "commercial_use_status": "not_selected",
+      "release_candidate": false,
+      "proof": {},
+      "blocker": "No commercially safe German-specialized STT2 model artifact has been selected and proven."
+    },
+    {
+      "id": "multilingual_fallback",
+      "language_code": "*",
+      "display_name": "Verified multilingual fallback",
+      "status": "verified_internal_fallback",
+      "selected_model_id": "large_multilingual",
+      "download_enabled": false,
+      "public_default_exposure": false,
+      "commercial_use_status": "existing_internal_model",
+      "release_candidate": false,
+      "proof": {
+        "runtime_compatibility": true,
+        "connected_device_performance": true,
+        "app_language_selection": true
+      },
+      "blocker": "Fallback stays internal and does not expose regional STT2 downloads until owner approval and regional model proof are accepted."
+    }
+  ]
+}

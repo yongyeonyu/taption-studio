@@ -474,6 +474,15 @@
 - Keep single-model Recognition as default until the ensemble proof passes.
 - High-tier ensemble stays hidden/internal until connected-device
   memory/thermal/performance proof passes.
+- 2026-07-05 KST source slice: added
+  `docs/speech_stt/STT2_REGIONAL_MODEL_CATALOG.json` and a focused audit for
+  Korean/German regional STT2 slots. The catalog is fail-closed now:
+  downloads, release candidates, and public/default exposure remain `0` until
+  license/commercial-use, checksum, byte size, model version, runtime,
+  privacy/App Review wording, connected-device performance, quality-vs-default,
+  and app-language-selection proof are all accepted. The high-tier exposure
+  gate now requires this catalog to stay fail-closed while the owner enablement
+  decision is absent.
 - Remaining actions:
   1. Keep default Recognition on the single-model path until an explicit owner
      enablement decision says to expose the high-tier ensemble.

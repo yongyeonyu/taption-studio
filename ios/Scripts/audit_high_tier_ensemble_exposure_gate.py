@@ -9,8 +9,11 @@ from pathlib import Path
 import sys
 from typing import Any
 
+from audit_stt2_regional_model_catalog import analyze_catalog
+
 
 DEFAULT_PROOF = Path("docs/validation_evidence/whisper_ensemble_mode_proof.json")
+DEFAULT_STT2_REGIONAL_CATALOG = Path("docs/speech_stt/STT2_REGIONAL_MODEL_CATALOG.json")
 
 
 def load_json(path: Path) -> dict[str, Any]:
@@ -29,8 +32,17 @@ def has_all(text: str, tokens: list[str]) -> bool:
     return all(token in text for token in tokens)
 
 
-def analyze(repo_root: Path, proof_path: Path) -> dict[str, Any]:
+def analyze(
+    repo_root: Path,
+    proof_path: Path,
+    stt2_regional_catalog_path: Path | None = None,
+) -> dict[str, Any]:
     proof = load_json(proof_path)
+    if stt2_regional_catalog_path is None:
+        stt2_regional_catalog_path = repo_root / DEFAULT_STT2_REGIONAL_CATALOG
+    elif not stt2_regional_catalog_path.is_absolute():
+        stt2_regional_catalog_path = repo_root / stt2_regional_catalog_path
+    stt2_regional_catalog = analyze_catalog(stt2_regional_catalog_path)
     final_gate = proof.get("final_assembly_selection_gate")
     if not isinstance(final_gate, dict):
         final_gate = {}
@@ -215,6 +227,10 @@ def analyze(repo_root: Path, proof_path: Path) -> dict[str, Any]:
                 '"deferred_dedicated_runtime_prewarm"',
             ],
         ),
+        "stt2_regional_model_catalog_fail_closed": (
+            stt2_regional_catalog.get("status") == "pass"
+            and stt2_regional_catalog.get("stt2_regional_catalog_fail_closed_ready") is True
+        ),
     }
 
     exposure_gates_passed = all(gates.values())
@@ -240,6 +256,7 @@ def analyze(repo_root: Path, proof_path: Path) -> dict[str, Any]:
         "accepted": accepted,
         "safely_blocked": safely_blocked,
         "proof_path": str(proof_path),
+        "stt2_regional_catalog": stt2_regional_catalog,
         "stt2_prepare_elapsed_sec": stt2_prepare_elapsed,
         "gates": gates,
         "findings": findings,
@@ -270,6 +287,11 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo-root", default=".", help="Taption repository root")
     parser.add_argument("--proof", default=str(DEFAULT_PROOF), help="Ensemble proof JSON")
+    parser.add_argument(
+        "--stt2-regional-catalog",
+        default=str(DEFAULT_STT2_REGIONAL_CATALOG),
+        help="STT2 regional catalog JSON",
+    )
     parser.add_argument("--require-blocked", action="store_true")
     parser.add_argument("--require-accepted", action="store_true")
     return parser.parse_args()
@@ -281,7 +303,8 @@ def main() -> int:
     proof_path = Path(args.proof)
     if not proof_path.is_absolute():
         proof_path = repo_root / proof_path
-    result = analyze(repo_root, proof_path)
+    stt2_regional_catalog_path = Path(args.stt2_regional_catalog)
+    result = analyze(repo_root, proof_path, stt2_regional_catalog_path)
     print(json.dumps(result, indent=2, sort_keys=True))
     if args.require_blocked:
         return 0 if result["status"] == "blocked" and result["safely_blocked"] else 5
