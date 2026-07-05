@@ -454,6 +454,34 @@ enum TimelineViewportScrubPriority {
     case highPriority
 }
 
+private struct TimelineViewportContentInvalidationKey: Hashable {
+    let base: AnyHashable
+    let viewportWidthPixels: Int64
+    let viewportHeightPixels: Int64
+    let contentWidthPixels: Int64
+    let totalFrames: Int
+
+    init(
+        base: AnyHashable,
+        layout: TimelineViewportLayout,
+        size: CGSize,
+        totalFrames: Int,
+        displayScale: CGFloat
+    ) {
+        self.base = base
+        viewportWidthPixels = Self.quantized(size.width, displayScale: displayScale)
+        viewportHeightPixels = Self.quantized(size.height, displayScale: displayScale)
+        contentWidthPixels = Self.quantized(layout.contentWidth, displayScale: displayScale)
+        self.totalFrames = max(1, totalFrames)
+    }
+
+    private static func quantized(_ value: CGFloat, displayScale: CGFloat) -> Int64 {
+        guard value.isFinite else { return 0 }
+        let resolvedScale = displayScale.isFinite && displayScale > 0 ? displayScale : 1
+        return Int64((Double(value) * Double(resolvedScale)).rounded())
+    }
+}
+
 @MainActor
 private final class TimelinePlaybackRenderClockTargetProxy: NSObject {
     weak var target: TimelinePlaybackRenderClock?
@@ -1100,8 +1128,15 @@ struct TimelineViewportCanvas<Content: View>: View {
     @ViewBuilder
     private func invalidatingContent(layout: TimelineViewportLayout, size: CGSize) -> some View {
         if let contentInvalidationID {
+            let invalidationKey = TimelineViewportContentInvalidationKey(
+                base: contentInvalidationID,
+                layout: layout,
+                size: size,
+                totalFrames: totalFrames,
+                displayScale: displayScale
+            )
             content(layout, size)
-                .id(contentInvalidationID)
+                .id(invalidationKey)
         } else {
             content(layout, size)
         }

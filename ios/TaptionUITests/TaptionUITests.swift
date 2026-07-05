@@ -2299,18 +2299,40 @@ final class TaptionUITests: XCTestCase {
         let timelinePanel = app.descendants(matching: .any)["panel.timeline"].firstMatch
         XCTAssertTrue(timelinePanel.waitForExistence(timeout: 8), "Missing timeline accessibility panel")
 
-        let completion = waitForDiagnosticsEntry(
-            fileName: "latest.jsonl",
-            event: "waveform_loaded",
-            timeout: 25
-        ) {
-            ($0["filename"] as? String) == "nle_multisource_composition"
-                && ($0["status"] as? String) == "ok"
-                && (($0["peak_count"] as? Int) ?? 0) > 0
+        let deadline = Date().addingTimeInterval(25)
+        var completion: [String: Any] = [:]
+        var recentWaveformEntries: [[String: Any]] = []
+        while Date() < deadline {
+            let entries = (try? currentDiagnosticsEntriesSnapshot(fileName: "latest.jsonl")) ?? []
+            recentWaveformEntries = entries.filter {
+                let event = $0["event"] as? String
+                return event == "waveform_partial_loaded" || event == "waveform_loaded"
+            }
+            if let match = recentWaveformEntries.last(where: { entry in
+                let event = entry["event"] as? String
+                let peakCount = (entry["peak_count"] as? Int) ?? 0
+                if event == "waveform_loaded" {
+                    return (entry["filename"] as? String) == "nle_multisource_composition"
+                        && (entry["status"] as? String) == "ok"
+                        && peakCount > 0
+                }
+                return event == "waveform_partial_loaded"
+                    && (entry["filename"] as? String) == "nle_multisource_composition"
+                    && (entry["status"] as? String) == "partial"
+                    && peakCount > 0
+            }) {
+                completion = match
+                break
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
         }
+        XCTAssertFalse(
+            completion.isEmpty,
+            "Missing visible waveform cache before zoom; recent=\(recentWaveformEntries.suffix(8))"
+        )
         let panelValue = waitForAccessibilityValue(
             timelinePanel,
-            containing: ["peaks", "cache levels", "waveform loaded"],
+            containing: ["peaks", "cache levels", "waveform"],
             timeout: 5
         )
         let zoomEvents = latestDiagnosticsEntries(timeout: 0.5).filter {

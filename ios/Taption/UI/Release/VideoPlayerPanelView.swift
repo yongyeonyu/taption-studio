@@ -68,6 +68,7 @@ struct VideoPlayerPanelView: View {
     @State private var isPhoneSourceStatusVisible = true
     @State private var sourceStatusVisibilitySequence = 0
     @State private var pendingClipDeletionConfirmation: VideoPlayerClipDeletionConfirmation?
+    @State private var isCanvasControlsPresented = false
     private let volumeSliderInteractionWidth: CGFloat = 132
 
     var body: some View {
@@ -202,7 +203,7 @@ struct VideoPlayerPanelView: View {
                                 .onTapGesture(perform: handleCenterPlaybackToggle)
                             .simultaneousGesture(keyboardPreservingTouchGesture)
                             .disabled(!isVideoLoaded)
-                            .allowsHitTesting(!preservesKeyboardOnTouch)
+                            .allowsHitTesting(!preservesKeyboardOnTouch && !isCanvasControlsPresented)
                         }
 
                         if let symbolName = effectiveCenterOverlaySymbolName {
@@ -264,7 +265,7 @@ struct VideoPlayerPanelView: View {
                         // target UIKit views; use the AutomationLogger "video_center_playback_button_tapped"
                         // event with preserves_keyboard_on_touch=true to verify delivery on real device.
                         VideoWidgetKeyboardPreservingTouchOverlay(
-                            isActive: preservesKeyboardOnTouch,
+                            isActive: preservesKeyboardOnTouch && !isCanvasControlsPresented,
                             onTouchBegan: beginKeyboardPreservingTouchIfNeeded,
                             onTouchEnded: endKeyboardPreservingTouchIfNeeded,
                             onTap: handleCenterPlaybackToggle
@@ -275,18 +276,6 @@ struct VideoPlayerPanelView: View {
                 }
                 .simultaneousGesture(phoneSourceStatusRevealGesture(isPhone: isPhone), including: .gesture)
                 .simultaneousGesture(keyboardPreservingTouchGesture, including: .gesture)
-                .overlay(alignment: .topLeading) {
-                    if isVideoLoaded {
-                        VideoCanvasControlsMenuView(
-                            settings: videoCanvasDisplaySettings,
-                            onUpdate: onUpdateVideoCanvasDisplaySettings,
-                            compact: compact
-                        )
-                        .padding(.top, compact ? 8 : 10)
-                        .padding(.leading, compact ? 8 : 10)
-                        .zIndex(70)
-                    }
-                }
                 .overlay(alignment: .topTrailing) {
                     Group {
                         if isVideoLoaded,
@@ -323,7 +312,21 @@ struct VideoPlayerPanelView: View {
                     .padding(.trailing, compact ? 8 : 10)
                     .zIndex(70)
                 }
+                .overlay(alignment: .topLeading) {
+                    if isVideoLoaded {
+                        VideoCanvasControlsMenuView(
+                            settings: videoCanvasDisplaySettings,
+                            onUpdate: onUpdateVideoCanvasDisplaySettings,
+                            compact: compact,
+                            isPresented: $isCanvasControlsPresented
+                        )
+                        .padding(.top, compact ? 8 : 10)
+                        .padding(.leading, compact ? 8 : 10)
+                        .zIndex(140)
+                    }
+                }
                 .onDisappear {
+                    isCanvasControlsPresented = false
                     endKeyboardPreservingTouchIfNeeded()
                     cancelPhoneSourceStatusVisibility()
                 }
@@ -339,6 +342,7 @@ struct VideoPlayerPanelView: View {
             if loaded {
                 schedulePhoneSourceStatusAutoHideIfNeeded(reason: "video_loaded")
             } else {
+                isCanvasControlsPresented = false
                 cancelPhoneSourceStatusVisibility()
                 isPhoneSourceStatusVisible = false
             }
@@ -349,6 +353,7 @@ struct VideoPlayerPanelView: View {
             }
         }
         .onChange(of: videoState.sourceName) { _, _ in
+            isCanvasControlsPresented = false
             livePlaybackPosition = nil
             schedulePhoneSourceStatusAutoHideIfNeeded(reason: "source_changed")
         }

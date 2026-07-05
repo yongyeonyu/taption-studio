@@ -98,6 +98,7 @@ struct NLEClipStripTimelineLayoutTests {
     @Test func videoCanvasMenuIsAboveKeyboardPreservingPlaybackOverlay() throws {
         let panelSource = try sourceText("Taption/UI/Release/VideoPlayerPanelView.swift")
         let overlaySource = try sourceText("Taption/UI/Release/VideoPlayerPanelOverlays.swift")
+        let waveformSource = try sourceText("Taption/UI/Release/ContentViewModel+Waveform.swift")
         let playbackOverlayRange = try #require(panelSource.range(of: "VideoWidgetKeyboardPreservingTouchOverlay("))
         let globalKeyboardGestureRange = try #require(
             panelSource.range(
@@ -112,9 +113,18 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(globalKeyboardGestureRange.lowerBound < canvasMenuRange.lowerBound)
         #expect(!String(panelSource[canvasMenuRange.lowerBound...]).contains(".simultaneousGesture(keyboardPreservingTouchGesture)"))
         #expect(panelSource.contains(".simultaneousGesture(phoneSourceStatusRevealGesture(isPhone: isPhone), including: .gesture)"))
+        #expect(panelSource.contains("@State private var isCanvasControlsPresented"))
+        #expect(panelSource.contains(".allowsHitTesting(!preservesKeyboardOnTouch && !isCanvasControlsPresented)"))
+        #expect(panelSource.contains("isActive: preservesKeyboardOnTouch && !isCanvasControlsPresented"))
+        #expect(panelSource.contains("isPresented: $isCanvasControlsPresented"))
+        #expect(panelSource.contains("isCanvasControlsPresented = false"))
+        #expect(panelSource.contains(".zIndex(140)"))
+        #expect(waveformSource.contains("\"waveform_partial_loaded\""))
+        #expect(waveformSource.contains("\"filename\": .string(sourceID)"))
         #expect(overlaySource.contains("\"video_canvas_settings_updated\""))
         #expect(overlaySource.contains("\"video_canvas_settings_presented\""))
         #expect(overlaySource.contains("Button(action: togglePresented)"))
+        #expect(overlaySource.contains("@Binding var isPresented"))
         #expect(overlaySource.contains(".buttonStyle(.plain)"))
         #expect(overlaySource.contains(".frame(minWidth: compact ? 96 : 112, minHeight: 44, alignment: .leading)"))
         #expect(!overlaySource.contains(".highPriorityGesture(TapGesture().onEnded"))
@@ -133,8 +143,11 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(source.contains("override func point(inside point: CGPoint, with event: UIEvent?) -> Bool"))
         #expect(source.contains("return !touchExclusionRects.contains { $0.contains(point) }"))
         #expect(source.contains("contentInvalidationID: AnyHashable? = nil"))
+        #expect(source.contains("TimelineViewportContentInvalidationKey"))
+        #expect(source.contains("contentWidthPixels"))
+        #expect(!source.contains("contentOffsetXPixels"))
         #expect(source.contains("invalidatingContent(layout: layout, size: proxy.size)"))
-        #expect(source.contains(".id(contentInvalidationID)"))
+        #expect(source.contains(".id(invalidationKey)"))
     }
 
     @Test func globalCanvasShowsNLEClipSelectionDimming() throws {

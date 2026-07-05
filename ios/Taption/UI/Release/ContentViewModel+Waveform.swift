@@ -213,9 +213,12 @@ extension ContentViewModel {
                 fps: videoState.fps,
                 sourceID: cache.descriptor.sourceID
             )
+            let sourceID = waveformCache.descriptor.sourceID
             logAutomation(
                 "waveform_partial_loaded",
                 fields: [
+                    "filename": .string(sourceID),
+                    "source": .string(sourceID),
                     "peak_count": .int(waveformPeaks.count),
                     "cache_level_count": .int(waveformCache.levels.count),
                     "duration": .double(waveformCache.descriptor.duration),

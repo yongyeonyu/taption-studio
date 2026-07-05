@@ -250,7 +250,7 @@ struct VideoCanvasControlsMenuView: View {
     let onUpdate: (VideoCanvasDisplaySettings) -> Void
     var compact = false
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
-    @State private var isPresented = false
+    @Binding var isPresented: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: compact ? 6 : 8) {
@@ -264,6 +264,7 @@ struct VideoCanvasControlsMenuView: View {
         .animation(.easeOut(duration: 0.12), value: isPresented)
         .fixedSize(horizontal: true, vertical: true)
         .allowsHitTesting(true)
+        .contentShape(Rectangle())
     }
 
     private var canvasButton: some View {
