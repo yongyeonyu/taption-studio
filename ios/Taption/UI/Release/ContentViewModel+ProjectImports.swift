@@ -242,8 +242,10 @@ extension ContentViewModel {
 
             videoCanvasDisplaySettings = mapped.videoCanvasDisplaySettings
             let mediaURL = mapped.mediaAsset?.url
-            let photoLibraryVideoIdentifier = mapped.photoLibraryVideoIdentifier
-                ?? mediaURL.flatMap(Self.photoLibraryIdentifier(from:))
+            let photoLibraryVideoIdentifier = projectPhotoLibraryVideoIdentifier(
+                mapped: mapped,
+                mediaURL: mediaURL
+            )
             let usesProjectNLETimeline = mapped.mode.trimmingCharacters(in: .whitespacesAndNewlines)
                 .lowercased() == "multiclip" || mapped.clips.count > 1
 
@@ -259,11 +261,24 @@ extension ContentViewModel {
             } else if let photoLibraryVideoIdentifier {
                 replaceSelectedPhotoLibraryVideo(with: photoLibraryVideoIdentifier)
                 applyProjectTimelineMetadata(mapped)
-                if !usesProjectNLETimeline {
+                if shouldRestorePhotoLibraryVideoDirectlyForProjectLoad(
+                    mapped: mapped,
+                    usesProjectNLETimeline: usesProjectNLETimeline
+                ) {
                     restorePhotoLibraryVideoForProjectLoad(
                         localIdentifier: photoLibraryVideoIdentifier,
                         projectURL: url,
                         projectDisplayName: mapped.mediaAsset?.displayName ?? mapped.title
+                    )
+                } else {
+                    logAutomation(
+                        "project_photo_video_restore_deferred_to_nle",
+                        fields: [
+                            "project": .string(AutomationLogger.pathTail(url)),
+                            "clip_count": .int(mapped.clips.count),
+                            "source": .string("photo_library_project"),
+                            "status": .string("deferred")
+                        ]
                     )
                 }
             } else {
@@ -426,6 +441,38 @@ extension ContentViewModel {
                 "status": .string("ok")
             ]
         )
+    }
+
+    private func projectPhotoLibraryVideoIdentifier(
+        mapped: AISSProjectMappedFields,
+        mediaURL: URL?
+    ) -> String? {
+        if let identifier = mapped.photoLibraryVideoIdentifier?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .nilIfEmpty {
+            return identifier
+        }
+        if let identifier = mediaURL.flatMap(Self.photoLibraryIdentifier(from:)) {
+            return identifier
+        }
+        return mapped.clips.lazy.compactMap { clip in
+            clip.sourceURL.flatMap(Self.photoLibraryIdentifier(from:))
+        }.first
+    }
+
+    private func shouldRestorePhotoLibraryVideoDirectlyForProjectLoad(
+        mapped: AISSProjectMappedFields,
+        usesProjectNLETimeline: Bool
+    ) -> Bool {
+        guard usesProjectNLETimeline else { return true }
+        let videoClipCount = mapped.clips.filter { clip in
+            clip.kind == .video || clip.timelineTrackType == "video"
+        }.count
+        let photoVideoClipCount = mapped.clips.filter { clip in
+            (clip.kind == .video || clip.timelineTrackType == "video")
+                && clip.sourceURL.flatMap(Self.photoLibraryIdentifier(from:)) != nil
+        }.count
+        return videoClipCount <= 1 && photoVideoClipCount == 1
     }
 
     static func photoLibraryIdentifier(from url: URL) -> String? {

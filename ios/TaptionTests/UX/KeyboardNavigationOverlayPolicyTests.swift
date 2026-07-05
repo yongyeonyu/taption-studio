@@ -4,6 +4,67 @@ import Testing
 @testable import Taption
 
 struct KeyboardNavigationOverlayPolicyTests {
+    @Test func focusedTimelineSubtitleIDUsesExplicitTargetBeforeFallback() {
+        let explicitID = UUID()
+        let editingID = UUID()
+
+        #expect(
+            KeyboardNavigationOverlayPolicy.focusedTimelineSubtitleID(
+                explicitFocusTargetID: explicitID,
+                editingSubtitleID: editingID,
+                suppressesFocusAcquisition: true,
+                hasPendingExplicitKeyboardHide: true,
+                hasFocusedTextInputRegistration: true
+            ) == explicitID
+        )
+    }
+
+    @Test func focusedTimelineSubtitleIDFallsBackToEditingTargetWhenKeyboardNeedsReacquisition() {
+        let editingID = UUID()
+
+        #expect(
+            KeyboardNavigationOverlayPolicy.focusedTimelineSubtitleID(
+                explicitFocusTargetID: nil,
+                editingSubtitleID: editingID,
+                suppressesFocusAcquisition: false,
+                hasPendingExplicitKeyboardHide: false,
+                hasFocusedTextInputRegistration: false
+            ) == editingID
+        )
+    }
+
+    @Test func focusedTimelineSubtitleIDDoesNotFallbackDuringSuppressionHideOrExistingFocus() {
+        let editingID = UUID()
+
+        #expect(
+            KeyboardNavigationOverlayPolicy.focusedTimelineSubtitleID(
+                explicitFocusTargetID: nil,
+                editingSubtitleID: editingID,
+                suppressesFocusAcquisition: true,
+                hasPendingExplicitKeyboardHide: false,
+                hasFocusedTextInputRegistration: false
+            ) == nil
+        )
+        #expect(
+            KeyboardNavigationOverlayPolicy.focusedTimelineSubtitleID(
+                explicitFocusTargetID: nil,
+                editingSubtitleID: editingID,
+                suppressesFocusAcquisition: false,
+                hasPendingExplicitKeyboardHide: true,
+                hasFocusedTextInputRegistration: false
+            ) == nil
+        )
+        #expect(
+            KeyboardNavigationOverlayPolicy.focusedTimelineSubtitleID(
+                explicitFocusTargetID: nil,
+                editingSubtitleID: editingID,
+                suppressesFocusAcquisition: false,
+                hasPendingExplicitKeyboardHide: false,
+                hasFocusedTextInputRegistration: true
+            ) == nil
+        )
+    }
+
     @Test func forcedModeParsingAcceptsEditorAndTimelineHandles() {
         #expect(KeyboardNavigationOverlayMode(forcedEnvironmentValue: "subtitleEditor") == .subtitleEditor)
         #expect(KeyboardNavigationOverlayMode(forcedEnvironmentValue: "timeline") == .timeline)

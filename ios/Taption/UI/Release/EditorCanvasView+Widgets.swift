@@ -520,6 +520,14 @@ extension EditorCanvasView {
                 ?? (editingSubtitleEditorID != nil ? .subtitleEditor : nil)
             let hasKeyboardNavigationContext = resolvedKeyboardNavigationMode != nil
                 || textInputNavigationController.shouldRouteSpecialNavigationToTextEditing
+            let suppressesInlineTextFocusAcquisition = suppressTimelineInlineTextFocusDuringUserNavigation || isPlaying
+            let focusedTimelineSubtitleID = KeyboardNavigationOverlayPolicy.focusedTimelineSubtitleID(
+                explicitFocusTargetID: subtitleEditTextFocusTargetID,
+                editingSubtitleID: editingTimelineSubtitleID,
+                suppressesFocusAcquisition: suppressesInlineTextFocusAcquisition,
+                hasPendingExplicitKeyboardHide: textInputNavigationController.hasPendingExplicitKeyboardHide,
+                hasFocusedTextInputRegistration: textInputNavigationController.hasFocusedTextInputRegistration
+            )
             let surfaceMode = internalBuildConfiguration?.productSurfaceMode ?? .release
             let subtitleSegmentsSurfaceWidth = widgetFrame(
                 for: .subtitleSegments,
@@ -568,7 +576,7 @@ extension EditorCanvasView {
                     playbackClockIsPlaying: playbackClockIsPlaying,
                     isSelectedSubtitleLoopPlaybackActive: isSelectedSubtitleLoopPlaybackActive,
                     editingSubtitleID: editingTimelineSubtitleID,
-                    focusedEditingSubtitleID: subtitleEditTextFocusTargetID,
+                    focusedEditingSubtitleID: focusedTimelineSubtitleID,
                     editorUIMode: editorUIMode,
                     keepsTouchWidgetVisibleDuringEditing: isPortraitIntegratedEditMode,
                     isSoftwareKeyboardVisibleDuringEditing: keyboardHeight > 80 && hasKeyboardNavigationContext,
@@ -600,7 +608,7 @@ extension EditorCanvasView {
                     voiceInputLiveVADSessionState: voiceInputLiveVADSessionState,
                     voiceInputSpeechSessionState: voiceInputSpeechSessionState,
                     keyboardNavigationController: textInputNavigationController,
-                    suppressesInlineTextFocusAcquisition: suppressTimelineInlineTextFocusDuringUserNavigation || isPlaying,
+                    suppressesInlineTextFocusAcquisition: suppressesInlineTextFocusAcquisition,
                     zoomState: $timelineZoomState,
                     viewportState: $timelineViewportState
                 ),

@@ -320,7 +320,8 @@ extension ContentViewModel {
         finished: Bool,
         timelineIsExpanded: Bool = false,
         avoidEdgeSubtitleSelection: Bool = false,
-        bypassesVADSnapping: Bool = false
+        bypassesVADSnapping: Bool = false,
+        usesGlobalCanvasOverviewSeekThrottle: Bool = false
     ) {
         flushDeferredPlaybackTimelineCacheInvalidationIfNeeded(reason: "timeline_scrub_started")
         flushDeferredPlayheadSnapCandidateRefreshIfNeeded(reason: "timeline_scrub_started")
@@ -336,13 +337,19 @@ extension ContentViewModel {
         let now = ProcessInfo.processInfo.systemUptime
         let interval = TimelineScrubSeekPerformancePolicy.minimumPreviewInterval(
             videoDuration: videoState.durationFrameTime,
-            isTimelineExpanded: timelineIsExpanded
+            isTimelineExpanded: timelineIsExpanded,
+            isGlobalCanvasOverview: usesGlobalCanvasOverviewSeekThrottle
+        )
+        let minimumFrameDelta = TimelineScrubSeekPerformancePolicy.minimumPreviewFrameDelta(
+            fps: videoState.normalizedFPS,
+            isGlobalCanvasOverview: usesGlobalCanvasOverviewSeekThrottle
         )
         let shouldSeek = timelineNavigationSeekCoalescer.shouldSeek(
             frame: targetFrame,
             finished: finished,
             now: now,
-            minimumPreviewInterval: interval
+            minimumPreviewInterval: interval,
+            minimumPreviewFrameDelta: minimumFrameDelta
         )
         let exactSeek = PlaybackSeekPolicy.timelineScrubRequiresExactSeek(finished: finished)
         logAutomation(
@@ -358,6 +365,10 @@ extension ContentViewModel {
                 "seek_coalesced": .bool(!shouldSeek),
                 "exact_seek": .bool(shouldSeek && exactSeek),
                 "minimum_preview_interval_ms": .int(Int((interval * 1_000).rounded())),
+                "minimum_preview_frame_delta": .int(minimumFrameDelta),
+                "preview_seek_profile": .string(
+                    usesGlobalCanvasOverviewSeekThrottle ? "global_canvas_overview" : "default"
+                ),
                 "document_commit_count": .int(0),
                 "autosave_count": .int(0),
                 "undo_record_count": .int(0),
@@ -379,7 +390,11 @@ extension ContentViewModel {
                     "finished": .bool(finished),
                     "exact_seek": .bool(exactSeek),
                     "bypasses_vad_snapping": .bool(bypassesVADSnapping),
-                    "minimum_preview_interval_ms": .int(Int((interval * 1_000).rounded()))
+                    "minimum_preview_interval_ms": .int(Int((interval * 1_000).rounded())),
+                    "minimum_preview_frame_delta": .int(minimumFrameDelta),
+                    "preview_seek_profile": .string(
+                        usesGlobalCanvasOverviewSeekThrottle ? "global_canvas_overview" : "default"
+                    )
                 ]
             )
         }

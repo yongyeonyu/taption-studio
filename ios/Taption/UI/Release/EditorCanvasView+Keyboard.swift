@@ -849,6 +849,7 @@ extension EditorCanvasView {
             isGap: isGap
         )
         onPrepare()
+        suppressTimelineInlineTextFocusDuringUserNavigation = false
         cancelVoiceInputPanels()
         subtitleEditorScrollFollowSource = .editorSelection
         timelineNavigationFocusFrame = recenterSelection
@@ -859,6 +860,7 @@ extension EditorCanvasView {
         } else {
             onSelectSubtitle(segmentID)
         }
+        suppressTimelineInlineTextFocusDuringUserNavigation = false
         timelineSelectionFollowBehavior = .center
         timelineSelectionFocusToken = recenterSelection
             ? "\(focusTokenPrefix):\(segmentID.uuidString):\(UUID().uuidString)"

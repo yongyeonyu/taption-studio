@@ -137,7 +137,7 @@ struct EditorCanvasView: View {
     let onPausePlaybackForTimelineInteraction: () -> Void
     let onTimelineInteractionAnchorFrame: () -> Int
     let onScrubWaveformToFrame: (Int, Bool, Bool) -> Void
-    let onScrubTimelineNavigationToFrame: (Int, Bool, Bool, Bool, Bool) -> Void
+    let onScrubTimelineNavigationToFrame: (Int, Bool, Bool, Bool, Bool, Bool) -> Void
     let onSaveSRT: () -> Void
     let onExportFCPXML: (FinalCutProjectExportVideoMode) -> Void
     let onExportLuma: () -> Void

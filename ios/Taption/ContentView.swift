@@ -590,13 +590,20 @@ struct ContentView: View {
             onScrubWaveformToFrame: { frame, finished, timelineIsExpanded in
                 model.scrubWaveform(toFrame: frame, finished: finished, timelineIsExpanded: timelineIsExpanded)
             },
-            onScrubTimelineNavigationToFrame: { frame, finished, timelineIsExpanded, avoidEdgeSubtitleSelection, bypassesVADSnapping in
+            onScrubTimelineNavigationToFrame: {
+                frame,
+                finished,
+                timelineIsExpanded,
+                avoidEdgeSubtitleSelection,
+                bypassesVADSnapping,
+                usesGlobalCanvasOverviewSeekThrottle in
                 model.scrubTimelineNavigation(
                     toFrame: frame,
                     finished: finished,
                     timelineIsExpanded: timelineIsExpanded,
                     avoidEdgeSubtitleSelection: avoidEdgeSubtitleSelection,
-                    bypassesVADSnapping: bypassesVADSnapping
+                    bypassesVADSnapping: bypassesVADSnapping,
+                    usesGlobalCanvasOverviewSeekThrottle: usesGlobalCanvasOverviewSeekThrottle
                 )
             },
             onSaveSRT: { model.requestSRTExport() },

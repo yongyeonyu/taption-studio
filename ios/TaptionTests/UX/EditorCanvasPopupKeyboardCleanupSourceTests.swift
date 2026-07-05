@@ -67,6 +67,56 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
         #expect(source.contains(#"source: "popup""#))
     }
 
+    @Test func explicitTimelineTextEditingClearsNavigationFocusSuppressionAfterPreparationAndSelection() throws {
+        let source = try sourceFile("Taption/UI/Release/EditorCanvasView+Keyboard.swift")
+        let body = try sourceSlice(
+            source,
+            from: "func beginSubtitleTextEditingCommon",
+            to: "func moveKeyboardNavigationUp"
+        )
+        let afterPrepare = try sourceSlice(
+            body,
+            from: "onPrepare()",
+            to: "cancelVoiceInputPanels()"
+        )
+        let afterSelection = try sourceSlice(
+            body,
+            from: "if syncPlayback {",
+            to: "timelineSelectionFollowBehavior = .center"
+        )
+
+        #expect(afterPrepare.contains("suppressTimelineInlineTextFocusDuringUserNavigation = false"))
+        #expect(afterSelection.contains("onSelectSubtitleWithPlayhead(segmentID, nil)"))
+        #expect(afterSelection.contains("onSelectSubtitle(segmentID)"))
+        #expect(afterSelection.contains("suppressTimelineInlineTextFocusDuringUserNavigation = false"))
+        try expect(
+            "suppressTimelineInlineTextFocusDuringUserNavigation = false",
+            before: "editorMode = mode",
+            in: body
+        )
+    }
+
+    @Test func timelineContextUsesActiveEditingTargetAsPersistentFocusFallback() throws {
+        let factorySource = try sourceFile("Taption/UI/Release/EditorCanvasView+TimelineContextFactory.swift")
+        let widgetsSource = try sourceFile("Taption/UI/Release/EditorCanvasView+Widgets.swift")
+
+        for source in [factorySource, widgetsSource] {
+            #expect(source.contains("KeyboardNavigationOverlayPolicy.focusedTimelineSubtitleID("))
+            #expect(source.contains("explicitFocusTargetID: subtitleEditTextFocusTargetID"))
+            #expect(source.contains("editingSubtitleID: editingTimelineSubtitleID"))
+            #expect(source.contains("focusedEditingSubtitleID: focusedTimelineSubtitleID"))
+            #expect(source.contains("hasPendingExplicitKeyboardHide: textInputNavigationController.hasPendingExplicitKeyboardHide"))
+            #expect(source.contains("hasFocusedTextInputRegistration: textInputNavigationController.hasFocusedTextInputRegistration"))
+        }
+    }
+
+    @Test func subtitleEditorRowsDoNotGateKeyboardAcquisitionOnForceFocusOnly() throws {
+        let source = try sourceFile("Taption/UI/Release/SubtitleEditorRowComponents.swift")
+
+        #expect(source.contains("allowsFocusAcquisition: isEditingText && !shouldSuppressTextFocus"))
+        #expect(!source.contains("allowsFocusAcquisition: forceTextFocus && !shouldSuppressTextFocus"))
+    }
+
     @Test func waveformVADRunPopupDismissesFromScrimWithoutCancelButton() throws {
         let source = try sourceFile("Taption/UI/Release/WaveformVADRunPopupView.swift")
         let bodySource = try sourceSlice(source, from: "var body: some View", to: "private var header")

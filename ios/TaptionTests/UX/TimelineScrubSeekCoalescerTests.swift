@@ -39,6 +39,36 @@ struct TimelineScrubSeekCoalescerTests {
         #expect(abs(interval - (1.0 / TimelineScrubSeekPerformancePolicy.expandedHugeVideoPreviewFPS)) < 0.000001)
     }
 
+    @Test func globalCanvasOverviewUsesSlowerPreviewSeekCadenceAndFrameDelta() {
+        let overviewFPS = TimelineScrubSeekPerformancePolicy.previewFPS(
+            videoDuration: 5 * 60,
+            isTimelineExpanded: true,
+            isGlobalCanvasOverview: true,
+            displayFPS: 120
+        )
+        let longOverviewFPS = TimelineScrubSeekPerformancePolicy.previewFPS(
+            videoDuration: 20 * 60,
+            isTimelineExpanded: true,
+            isGlobalCanvasOverview: true,
+            displayFPS: 120
+        )
+        let interval = TimelineScrubSeekPerformancePolicy.minimumPreviewInterval(
+            videoDuration: 5 * 60,
+            isTimelineExpanded: true,
+            isGlobalCanvasOverview: true,
+            displayFPS: 120
+        )
+        let frameDelta = TimelineScrubSeekPerformancePolicy.minimumPreviewFrameDelta(
+            fps: 30,
+            isGlobalCanvasOverview: true
+        )
+
+        #expect(overviewFPS == TimelineScrubSeekPerformancePolicy.globalCanvasOverviewPreviewFPS)
+        #expect(longOverviewFPS == TimelineScrubSeekPerformancePolicy.globalCanvasOverviewLongVideoPreviewFPS)
+        #expect(abs(interval - (1.0 / TimelineScrubSeekPerformancePolicy.globalCanvasOverviewPreviewFPS)) < 0.000001)
+        #expect(frameDelta == 6)
+    }
+
     @Test func shortExpandedVideosKeepDefaultPreviewCadence() {
         let fps = TimelineScrubSeekPerformancePolicy.previewFPS(
             videoDuration: 5 * 60,
@@ -69,5 +99,35 @@ struct TimelineScrubSeekCoalescerTests {
         #expect(firstPreview)
         #expect(!skippedPreview)
         #expect(delayedPreview)
+    }
+
+    @Test func perCallFrameDeltaCanThrottleOverviewSeekWithoutBlockingFinishedSeek() {
+        var coalescer = TimelineScrubSeekCoalescer(minimumPreviewInterval: 0)
+
+        let firstPreview = coalescer.shouldSeek(frame: 100, finished: false, now: 1.0)
+        let skippedSmallMove = coalescer.shouldSeek(
+            frame: 104,
+            finished: false,
+            now: 1.2,
+            minimumPreviewFrameDelta: 6
+        )
+        let acceptedLargeMove = coalescer.shouldSeek(
+            frame: 106,
+            finished: false,
+            now: 1.3,
+            minimumPreviewFrameDelta: 6
+        )
+        let finishedSeek = coalescer.shouldSeek(
+            frame: 107,
+            finished: true,
+            now: 1.4,
+            minimumPreviewFrameDelta: 6
+        )
+
+        #expect(firstPreview)
+        #expect(!skippedSmallMove)
+        #expect(acceptedLargeMove)
+        #expect(finishedSeek)
+        #expect(coalescer.lastPreviewSeekFrame == nil)
     }
 }

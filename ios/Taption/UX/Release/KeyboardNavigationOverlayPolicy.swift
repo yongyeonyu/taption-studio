@@ -52,6 +52,24 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
         hasCurrentEditingTarget || controllerRoutesSpecialNavigationToTextEditing
     }
 
+    static func focusedTimelineSubtitleID(
+        explicitFocusTargetID: UUID?,
+        editingSubtitleID: UUID?,
+        suppressesFocusAcquisition: Bool,
+        hasPendingExplicitKeyboardHide: Bool,
+        hasFocusedTextInputRegistration: Bool
+    ) -> UUID? {
+        if let explicitFocusTargetID {
+            return explicitFocusTargetID
+        }
+        guard !suppressesFocusAcquisition,
+              !hasPendingExplicitKeyboardHide,
+              !hasFocusedTextInputRegistration else {
+            return nil
+        }
+        return editingSubtitleID
+    }
+
     static func shouldPreserveTimelineBlurForSameSegmentRefocus(
         selectedSubtitleID: UUID?,
         blurredSegmentID: UUID,

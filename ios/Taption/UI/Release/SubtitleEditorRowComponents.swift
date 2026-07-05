@@ -95,7 +95,7 @@ extension SubtitleEditorRowView {
                             },
                             onEscapePressed: onKeyboardEscapePressed,
                             onTabPressed: onTabPressed,
-                            allowsFocusAcquisition: forceTextFocus && !shouldSuppressTextFocus,
+                            allowsFocusAcquisition: isEditingText && !shouldSuppressTextFocus,
                             keepsKeyboardLocked: false
                         )
                             .frame(

@@ -13,14 +13,18 @@ struct TimelineScrubSeekCoalescer: Equatable, Sendable {
         frame: Int,
         finished: Bool,
         now: TimeInterval,
-        minimumPreviewInterval overrideMinimumPreviewInterval: TimeInterval? = nil
+        minimumPreviewInterval overrideMinimumPreviewInterval: TimeInterval? = nil,
+        minimumPreviewFrameDelta: Int = 1
     ) -> Bool {
         guard !finished else {
             reset()
             return true
         }
-        guard lastPreviewSeekFrame != frame else {
-            return false
+        if let lastPreviewSeekFrame {
+            let requiredFrameDelta = max(1, minimumPreviewFrameDelta)
+            guard abs(lastPreviewSeekFrame - frame) >= requiredFrameDelta else {
+                return false
+            }
         }
         guard let lastPreviewSeekTime else {
             record(frame: frame, now: now)
@@ -57,6 +61,8 @@ enum TimelineScrubSeekPerformancePolicy {
     static let expandedLongVideoPreviewFPS = 12.0
     static let expandedVeryLongVideoPreviewFPS = 8.0
     static let expandedHugeVideoPreviewFPS = 6.0
+    static let globalCanvasOverviewPreviewFPS = 6.0
+    static let globalCanvasOverviewLongVideoPreviewFPS = 4.0
     static let longVideoDuration: TimeInterval = 10 * 60
     static let veryLongVideoDuration: TimeInterval = 30 * 60
     static let hugeVideoDuration: TimeInterval = 60 * 60
@@ -64,11 +70,13 @@ enum TimelineScrubSeekPerformancePolicy {
     static func minimumPreviewInterval(
         videoDuration: TimeInterval,
         isTimelineExpanded: Bool,
+        isGlobalCanvasOverview: Bool = false,
         displayFPS: Int = PlaybackRefreshClock.supportedDisplayFPS()
     ) -> TimeInterval {
         1.0 / previewFPS(
             videoDuration: videoDuration,
             isTimelineExpanded: isTimelineExpanded,
+            isGlobalCanvasOverview: isGlobalCanvasOverview,
             displayFPS: displayFPS
         )
     }
@@ -76,14 +84,22 @@ enum TimelineScrubSeekPerformancePolicy {
     static func previewFPS(
         videoDuration: TimeInterval,
         isTimelineExpanded: Bool,
+        isGlobalCanvasOverview: Bool = false,
         displayFPS: Int = PlaybackRefreshClock.supportedDisplayFPS()
     ) -> Double {
         let displayBound = max(1.0, Double(PlaybackRefreshClock.normalizedDisplayFPS(displayFPS)))
+        let duration = videoDuration.isFinite ? max(0, videoDuration) : 0
+        if isGlobalCanvasOverview {
+            let fps = duration >= longVideoDuration
+                ? globalCanvasOverviewLongVideoPreviewFPS
+                : globalCanvasOverviewPreviewFPS
+            return min(fps, displayBound)
+        }
+
         guard isTimelineExpanded else {
             return min(defaultPreviewFPS, displayBound)
         }
 
-        let duration = videoDuration.isFinite ? max(0, videoDuration) : 0
         if duration >= hugeVideoDuration {
             return min(expandedHugeVideoPreviewFPS, displayBound)
         }
@@ -94,5 +110,14 @@ enum TimelineScrubSeekPerformancePolicy {
             return min(expandedLongVideoPreviewFPS, displayBound)
         }
         return min(defaultPreviewFPS, displayBound)
+    }
+
+    static func minimumPreviewFrameDelta(
+        fps: Double,
+        isGlobalCanvasOverview: Bool
+    ) -> Int {
+        guard isGlobalCanvasOverview else { return 1 }
+        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
+        return max(6, Int((normalizedFPS / globalCanvasOverviewPreviewFPS).rounded()))
     }
 }

@@ -788,6 +788,172 @@ extension ContentViewModelTests {
         })
     }
 
+    @Test func importingAISSProjectRestoresPhotoRuntimeFromTimelineClipSource() async throws {
+        let identifier = "C44AF739-127D-572D-AD83-417C7E879045/L0/001"
+        let fixture = try makeAISSProjectFixture()
+        var manifest = try String(contentsOf: fixture.projectURL, encoding: .utf8)
+        let encodedIdentifier = identifier.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed)
+            ?? identifier
+        manifest = manifest.replacingOccurrences(
+            of: "\"tracks\": []",
+            with: """
+            "tracks": [
+                      {
+                        "id": "video_track_0",
+                        "type": "video",
+                        "clips": [
+                          {
+                            "id": "clip_0_photo",
+                            "type": "video",
+                            "source_path": "ph://\(encodedIdentifier)",
+                            "timeline_start": 0,
+                            "timeline_end": 2,
+                            "timeline_start_frame": 0,
+                            "timeline_end_frame": 60,
+                            "source_start_frame": 0,
+                            "source_end_frame": 60,
+                            "source_duration": 2,
+                            "fps": 30,
+                            "width": 640,
+                            "height": 360,
+                            "source_frame_count": 60
+                          }
+                        ]
+                      }
+                    ]
+            """
+        )
+        try manifest.write(to: fixture.projectURL, atomically: true, encoding: .utf8)
+
+        let videoURL = temporaryNLEVideoURL(filename: "photo-clip-source-restore.mov")
+        try await makeTinyNLEVideo(at: videoURL, frameCount: 12)
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(
+            previewMode: false,
+            photoLibraryVideoProjectLoader: { requestedIdentifier in
+                #expect(requestedIdentifier == identifier)
+                return PhotoLibraryVideoPlaybackAsset(
+                    localIdentifier: requestedIdentifier,
+                    displayName: "Photo Clip Source Restore.mov",
+                    asset: AVURLAsset(url: videoURL)
+                )
+            },
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+
+        model.handleImportResult(.success([fixture.projectURL]))
+
+        #expect(model.selectedPhotoLibraryVideoIdentifier == identifier)
+        #expect(model.selectedVideoURL == nil)
+        #expect(model.subtitles.map(\.text) == ["Project final one", "Project final two"])
+        #expect(recorder.events.contains { event, fields in
+            event == "project_photo_video_restore_requested"
+                && fields["source"] == .string("photo_library_project")
+                && fields["status"] == .string("requested")
+        })
+        #expect(!recorder.events.contains { event, _ in
+            event == "project_photo_video_restore_deferred_to_nle"
+        })
+
+        #expect(await waitForAutomationEvent(recorder, named: "project_photo_video_restored"))
+        await waitForViewModelTasks()
+        #expect(model.videoState.totalFrames == 60)
+        #expect(model.videoState.currentFrame == 15)
+        #expect(model.videoState.sourceName == "Project Fixture")
+    }
+
+    @Test func importingMulticlipPhotoLibraryAISSProjectDefersDirectRuntimeRestoreToNLE() throws {
+        let firstIdentifier = "C44AF739-127D-572D-AD83-417C7E879045/L0/001"
+        let secondIdentifier = "C44AF739-127D-572D-AD83-417C7E879045/L0/002"
+        let fixture = try makeAISSProjectFixture()
+        var manifest = try String(contentsOf: fixture.projectURL, encoding: .utf8)
+        let encodedFirst = firstIdentifier.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed)
+            ?? firstIdentifier
+        let encodedSecond = secondIdentifier.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed)
+            ?? secondIdentifier
+        manifest = manifest.replacingOccurrences(of: #""mode": "single""#, with: #""mode": "multiclip""#)
+        manifest = manifest.replacingOccurrences(
+            of: "\"tracks\": []",
+            with: """
+            "tracks": [
+                      {
+                        "id": "video_track_0",
+                        "type": "video",
+                        "clips": [
+                          {
+                            "id": "clip_0_photo",
+                            "type": "video",
+                            "source_path": "ph://\(encodedFirst)",
+                            "timeline_start": 0,
+                            "timeline_end": 1,
+                            "timeline_start_frame": 0,
+                            "timeline_end_frame": 30,
+                            "source_start_frame": 0,
+                            "source_end_frame": 30,
+                            "source_duration": 1,
+                            "fps": 30,
+                            "width": 640,
+                            "height": 360,
+                            "source_frame_count": 30
+                          },
+                          {
+                            "id": "clip_1_photo",
+                            "type": "video",
+                            "source_path": "ph://\(encodedSecond)",
+                            "timeline_start": 1,
+                            "timeline_end": 2,
+                            "timeline_start_frame": 30,
+                            "timeline_end_frame": 60,
+                            "source_start_frame": 0,
+                            "source_end_frame": 30,
+                            "source_duration": 1,
+                            "fps": 30,
+                            "width": 640,
+                            "height": 360,
+                            "source_frame_count": 30
+                          }
+                        ]
+                      }
+                    ]
+            """
+        )
+        try manifest.write(to: fixture.projectURL, atomically: true, encoding: .utf8)
+
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(
+            previewMode: false,
+            photoLibraryVideoProjectLoader: { _ in
+                #expect(Bool(false), "Multiclip photo-library projects should defer direct restore to NLE")
+                return PhotoLibraryVideoPlaybackAsset(
+                    localIdentifier: firstIdentifier,
+                    displayName: "Unexpected Direct Restore.mov",
+                    asset: AVURLAsset(url: URL(fileURLWithPath: "/tmp/unexpected-direct-restore.mov"))
+                )
+            },
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+
+        model.handleImportResult(.success([fixture.projectURL]))
+
+        #expect(model.selectedPhotoLibraryVideoIdentifier == firstIdentifier)
+        #expect(model.selectedVideoURL == nil)
+        #expect(model.nleTimelineClips.map(\.id) == ["clip_0_photo", "clip_1_photo"])
+        #expect(recorder.events.contains { event, fields in
+            event == "project_photo_video_restore_deferred_to_nle"
+                && fields["source"] == .string("photo_library_project")
+                && fields["status"] == .string("deferred")
+                && fields["clip_count"] == .int(2)
+        })
+        #expect(!recorder.events.contains { event, _ in
+            event == "project_photo_video_restore_requested"
+                || event == "project_photo_video_restored"
+        })
+    }
+
     @Test func importingAISSProjectAppliesFinalTrackSpeakerMetadataSidecar() throws {
         let model = ContentViewModel(previewMode: false)
         let fixture = try makeAISSProjectFixture()

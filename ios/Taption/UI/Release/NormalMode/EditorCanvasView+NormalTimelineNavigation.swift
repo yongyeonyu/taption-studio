@@ -97,7 +97,8 @@ extension EditorCanvasView {
             finished,
             !timelineZoomState.isFitToView,
             false,
-            !NLEDragSkimmingPolicy.allowsVADSnapping(for: .globalCanvasDrag)
+            !NLEDragSkimmingPolicy.allowsVADSnapping(for: .globalCanvasDrag),
+            true
         )
         logTimelineVisibleFollowSample(
             source: "global_canvas",
@@ -149,7 +150,8 @@ extension EditorCanvasView {
             finished,
             !timelineZoomState.isFitToView,
             true,
-            !NLEDragSkimmingPolicy.allowsVADSnapping(for: .widgetPlayheadDrag)
+            !NLEDragSkimmingPolicy.allowsVADSnapping(for: .widgetPlayheadDrag),
+            false
         )
         logTimelineVisibleFollowSample(
             source: "timeline_trackpad",
