@@ -36,7 +36,7 @@ enum NLEClipStripVisualStyle {
     }
 
     static var filenameForeground: Color {
-        Color.white
+        Color(white: 1.0, opacity: 1.0)
     }
 
     static var selectedStroke: Color {

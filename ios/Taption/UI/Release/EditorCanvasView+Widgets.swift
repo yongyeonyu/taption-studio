@@ -201,7 +201,7 @@ extension EditorCanvasView {
             totalFrames: max(timelineTotalFrames, 1),
             zoomState: timelineZoomState,
             viewportState: timelineViewportState,
-            followsPlaybackCentered: isPlaying
+            followsPlaybackCentered: playbackClockIsPlaying
         )
         return TimelinePlayheadBridge(
             xPosition: waveformFrame.minX + viewportLayout.playheadScreenX,
@@ -242,7 +242,7 @@ extension EditorCanvasView {
                     totalFrames: timelineTotalFrames,
                     zoomState: timelineZoomState,
                     viewportState: timelineViewportState,
-                    followsPlaybackCentered: isPlaying
+                    followsPlaybackCentered: playbackClockIsPlaying
                 )
                 TimelinePlayheadOverlayView(
                     playheadBridge: playheadBridge,
@@ -260,7 +260,7 @@ extension EditorCanvasView {
                     sliceEditTarget: timelineSliceEditTarget,
                     playheadScrubLayout: playheadScrubLayout,
                     activeSubtitleText: activeSubtitleText,
-                    isPlaying: isPlaying,
+                    isPlaying: playbackClockIsPlaying,
                     onBeginSliceDrag: {
                         onPausePlaybackForTimelineInteraction()
                     },
@@ -470,8 +470,8 @@ extension EditorCanvasView {
                 videoState: videoState,
                 timelineTotalFrames: timelineTotalFrames,
                 timelineDuration: timelineDuration,
-                isPlaying: isPlaying,
-                followsPlaybackCentered: isPlaying,
+                isPlaying: playbackClockIsPlaying,
+                followsPlaybackCentered: playbackClockIsPlaying,
                 playheadVisualState: currentPlayheadVisualState,
                 onRequestFrameJump: requestVideoFrameJump,
                 zoomState: $timelineZoomState,

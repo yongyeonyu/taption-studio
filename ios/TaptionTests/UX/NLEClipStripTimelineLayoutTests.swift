@@ -19,6 +19,14 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(NLEClipStripVisualStyle.playheadFillHex == "#FFD84A")
     }
 
+    @Test func clipStripFilenameLabelStaysOpaqueWhite() throws {
+        let source = try sourceText("Taption/UI/Release/VideoTimelinePanels.swift")
+
+        #expect(source.contains("static var filenameForeground: Color"))
+        #expect(source.contains("Color(white: 1.0, opacity: 1.0)"))
+        #expect(source.contains(".foregroundStyle(NLEClipStripVisualStyle.filenameForeground)"))
+    }
+
     @Test func clipStripSourceKeepsTrimHandlesOnlyAndLongPressProposalPath() throws {
         let source = try sourceText("Taption/UI/Release/VideoTimelinePanels.swift")
 
@@ -95,6 +103,7 @@ struct NLEClipStripTimelineLayoutTests {
         let contentSource = try sourceText("Taption/ContentView.swift")
         let canvasSource = try sourceText("Taption/UI/Release/SubtitleGlobalCanvasView.swift")
         let panelSource = try sourceText("Taption/UI/Release/VideoTimelinePanels.swift")
+        let widgetSource = try sourceText("Taption/UI/Release/EditorCanvasView+Widgets.swift")
 
         #expect(contentSource.contains("playbackClockIsPlaying: model.isPlaying"))
         #expect(contentSource.contains("isPlaying: model.playbackVisualIsPlaying"))
@@ -113,6 +122,8 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(canvasSource.contains("livePlaybackFrame = nil"))
         #expect(panelSource.contains("playTimePublisher: context.playTimePublisher"))
         #expect(panelSource.contains("isPlaying: context.isPlaying"))
+        #expect(widgetSource.contains("isPlaying: playbackClockIsPlaying"))
+        #expect(widgetSource.contains("followsPlaybackCentered: playbackClockIsPlaying"))
         #expect(panelSource.contains("showsPlayheadIndicator: true"))
     }
 

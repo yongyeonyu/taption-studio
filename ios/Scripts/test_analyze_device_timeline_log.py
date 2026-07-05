@@ -3521,17 +3521,17 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
                         "automation_session_id": "session-c107b",
                         "is_playing": True,
                         "segment_id": "segment-a",
-                        "c107b_selection_sync_policy": "deferred_playback",
-                        "c107b_selected_subtitle_publish_deferred": True,
+                        "c107b_selection_sync_policy": "immediate",
+                        "c107b_selected_subtitle_publish_deferred": False,
                     },
                     {
                         "event": "swiftui_playback_publish_budget",
                         "timestamp": end.isoformat().replace("+00:00", "Z"),
                         "automation_session_id": "session-c107b",
                         "swiftui_publish_event_count": 0,
-                        "c107b_deferred_selected_subtitle_change_count": 1,
-                        "c107b_selected_subtitle_publish_count": 0,
-                        "c107b_has_pending_deferred_selected_subtitle": True,
+                        "c107b_deferred_selected_subtitle_change_count": 0,
+                        "c107b_selected_subtitle_publish_count": 1,
+                        "c107b_has_pending_deferred_selected_subtitle": False,
                     },
                 ],
             )
@@ -3557,10 +3557,10 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
             1,
         )
         self.assertEqual(payload["c107b_active_subtitle_sync_rate_per_second"], 0.1)
-        self.assertEqual(payload["c107b_playback_active_sync_deferred_count"], 1)
-        self.assertEqual(payload["c107b_deferred_selected_subtitle_change_count"], 1)
-        self.assertEqual(payload["c107b_selected_subtitle_publish_count"], 0)
-        self.assertEqual(payload["c107b_pending_deferred_selected_subtitle_record_count"], 1)
+        self.assertEqual(payload["c107b_playback_active_sync_deferred_count"], 0)
+        self.assertEqual(payload["c107b_deferred_selected_subtitle_change_count"], 0)
+        self.assertEqual(payload["c107b_selected_subtitle_publish_count"], 1)
+        self.assertEqual(payload["c107b_pending_deferred_selected_subtitle_record_count"], 0)
 
     def test_c107b_evidence_gate_rejects_missing_and_over_budget_records(self) -> None:
         start = datetime.now(timezone.utc)
@@ -3606,7 +3606,7 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
 
         self.assertEqual(result.returncode, 5)
         self.assertIn("missing C107b playhead widget diagnostic coalescing evidence", result.stdout)
-        self.assertIn("missing C107b selected-subtitle publish coalescing evidence", result.stdout)
+        self.assertIn("missing C107b selected-subtitle sync evidence", result.stdout)
         self.assertIn("C107b playhead widget placement rate too high value=0.2 max=0.1", result.stdout)
         self.assertIn("C107b active subtitle sync rate too high value=0.1 max=0.05", result.stdout)
 

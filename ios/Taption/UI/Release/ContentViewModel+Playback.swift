@@ -1167,8 +1167,7 @@ extension ContentViewModel {
     }
 
     var shouldDeferPlaybackSelectionSync: Bool {
-        isPlaying
-            && activeTimelineScrubPreviewFrame == nil
+        false
     }
 
     func shouldLogPlaybackActiveSubtitleSync(
@@ -1186,14 +1185,12 @@ extension ContentViewModel {
         projection: FrameClockSegmentProjection?,
         currentFrame: Int
     ) -> String {
-        guard shouldDeferPlaybackSelectionSync else {
-            return applyPlaybackSelectionSyncIfNeeded(
-                selectionIDForPlaybackSync(nextID: nextID, currentFrame: currentFrame)
-            )
-        }
-
         let playbackSelectionID = selectionIDForPlaybackSync(nextID: nextID, currentFrame: currentFrame)
         let selectionID = projection?.segment.isGap == true ? nil : playbackSelectionID
+        guard shouldDeferPlaybackSelectionSync else {
+            return applyPlaybackSelectionSyncIfNeeded(selectionID)
+        }
+
         return deferPlaybackSelectionSyncIfNeeded(selectionID)
     }
 

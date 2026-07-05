@@ -588,9 +588,11 @@ extension ContentViewModel {
         }
         whisperProgressivePlaceholderSegmentIDs = plan.placeholderSegmentIDs
         whisperProgressiveRecognizingSegmentIDs = plan.recognizingSegmentIDs
+        let playheadFrameAtApply = whisperProgressiveCurrentPlaybackFrame()
+        let preservesExistingSelection = !(isPlaying || playbackController.isPlaying)
         let selectionResolution = Self.whisperProgressiveSnapshotSelectionResolution(
-            selectedBefore: selectedBefore,
-            playheadFrame: playheadFrameBefore,
+            selectedBefore: preservesExistingSelection ? selectedBefore : nil,
+            playheadFrame: playheadFrameAtApply,
             fps: videoState.normalizedFPS,
             plan: plan
         )
@@ -627,11 +629,13 @@ extension ContentViewModel {
             "protected_row_count": .int(plan.protectedSegmentCount),
             "subtitle_count": .int(plan.merged.count),
             "selected_before": .string(selectedBefore?.uuidString ?? ""),
+            "selected_before_preserved": .bool(preservesExistingSelection),
             "selected_after": .string(selectedSubtitleID?.uuidString ?? ""),
             "selected_after_source": .string(selectionResolution.source),
             "selected_after_is_gap": .bool(selectionResolution.isGap),
             "selected_after_reason": .string(selectionResolution.reason),
             "playhead_frame_before": .int(playheadFrameBefore),
+            "playhead_frame_at_apply": .int(playheadFrameAtApply),
             "playhead_frame_after": .int(videoState.currentFrame),
             "snapshot_apply_mode": .string(applyMode),
             "snapshot_prepare_elapsed_ms": .double(preparationElapsed * 1_000),
@@ -663,7 +667,7 @@ extension ContentViewModel {
         logAutomation("whisper_progressive_review_snapshot", fields: fields)
         refreshPlaybackProjectionAfterWhisperProgressivePublishIfNeeded(
             publishPatch: publishPatch,
-            playheadFrame: playheadFrameBefore
+            playheadFrame: playheadFrameAtApply
         )
         whisperProgressiveLastAppliedSnapshotUptime = now
     }

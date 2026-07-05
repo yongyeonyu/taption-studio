@@ -6553,8 +6553,10 @@ def main() -> int:
         if (
             c107b_deferred_selected_subtitle_change_count == 0
             and c107b_playback_active_sync_deferred_count == 0
+            and c107b_selected_subtitle_publish_count == 0
+            and not c107b_selection_sync_policy_counts
         ):
-            failures.append("missing C107b selected-subtitle publish coalescing evidence")
+            failures.append("missing C107b selected-subtitle sync evidence")
         if c107b_playhead_widget_rate is None:
             failures.append("missing C107b playhead widget rate evidence")
         if c107b_active_subtitle_sync_rate is None:
