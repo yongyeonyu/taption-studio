@@ -201,6 +201,19 @@
       `docs/planning_queue/complete_action_item.md`. The live touch item remains
       open only because current-session physical same-direction two-finger
       UITouch slice proof is still missing.
+  13. `20260706-062934-ipad-physical-two-finger-slice-manual-build114` reran the
+      staged manual gate on app `01.00.57` build `114` after reinstall/launch.
+      Fixture readiness passed for current session
+      `196A1BFB-8A6A-454A-9C0E-E0A0396164C9` with `player_ready=true`,
+      `total_frames=5400`, and `subtitle_count=2`; logs were copied to
+      `ios/Reports/Automation/20260706-062934-ipad-physical-two-finger-slice-manual-build114-*`.
+      The current-session input log contained only layout/editor rows
+      (`input_touch_trackpad_surface_state=3`, `input_editor_trace=1`), with
+      `touch_trackpad_sample_count=0`,
+      `input_touch_trackpad_drag_summary_record_count=0`, and
+      `touch_trackpad_physical_slice_missing_hint=surface_enabled_no_uitouch`.
+      This proves build `114` readiness and enabled hit-testing/slice surface,
+      not the required physical UITouch slice.
 - Remaining actions:
   1. Keep any future physical same-direction two-finger drag as a separate
      proof row if XCTest or manual production observation can emit real UITouch

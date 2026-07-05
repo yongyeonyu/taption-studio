@@ -130,12 +130,16 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     logs, and exited nonzero as expected because the physical two-finger slice
     was not captured.
   - Evidence lives under
-    `ios/Reports/Automation/20260706-024714-ipad-physical-two-finger-slice-manual-*`.
-    The analyzer reported `touch_trackpad_surface_two_finger_slice_enabled_count=3`
-    but `touch_trackpad_physical_slice_missing_hint=surface_enabled_no_uitouch`,
-    `touch_drag_summary_record_count=0`, `input_touch_trackpad_latency_record_count=0`,
-    and all physical two-finger slice source/mode/visual/request/drag-summary/
-    model-commit counts `0`.
+    `ios/Reports/Automation/20260706-062934-ipad-physical-two-finger-slice-manual-build114-*`.
+    It ran app `01.00.57 (114)` and reached current-session fixture readiness
+    (`196A1BFB-8A6A-454A-9C0E-E0A0396164C9`, `player_ready=true`,
+    `total_frames=5400`, `subtitle_count=2`). The analyzer reported
+    `touch_trackpad_surface_two_finger_slice_enabled_count=3` but
+    `touch_trackpad_physical_slice_missing_hint=surface_enabled_no_uitouch`,
+    `touch_trackpad_sample_count=0`,
+    `input_touch_trackpad_drag_summary_record_count=0`, and all physical
+    two-finger slice source/mode/visual/request/drag-summary/model-commit
+    counts `0`.
   - This keeps `touch-latency-procreate-class-input-pipeline` open until a real
     same-direction two-finger trackpad drag reaches the app and produces current
     UITouch proof.

@@ -42,9 +42,11 @@ evidence surfaces.
   `ios/Reports/Logs/device-install.log`, and `ios/Reports/Logs/device-launch.log`;
   it is not owner-workflow keyboard-stuck closure proof.
 - The latest touch manual gate attempt is
-  `ios/Reports/Automation/20260706-024714-ipad-physical-two-finger-slice-manual-*`;
-  the touch surface was enabled, but no physical two-finger UITouch slice reached
-  the app, so the live item remains open.
+  `ios/Reports/Automation/20260706-062934-ipad-physical-two-finger-slice-manual-build114-*`;
+  app `01.00.57 (114)` reached strict `touch_keyboard_fixture` readiness for
+  session `196A1BFB-8A6A-454A-9C0E-E0A0396164C9`, and the touch surface was
+  enabled, but no physical two-finger UITouch slice reached the app
+  (`surface_enabled_no_uitouch`), so the live item remains open.
 - The latest touch manual gate harness hardening is
   `ios/Reports/Automation/20260706-031946-ipad-physical-two-finger-readiness-strict-smoke-*`;
   the gate now waits for strict current-launch fixture readiness, records the
