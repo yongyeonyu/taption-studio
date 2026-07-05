@@ -5,12 +5,13 @@ import UIKit
 struct LightweightVideoPlayerView: UIViewRepresentable {
     let player: AVPlayer
     var displaySettings: VideoCanvasDisplaySettings = .default
+    var renderTargetRect: CGRect? = nil
 
     func makeUIView(context: Context) -> LightweightPlayerLayerView {
         VideoPlaybackCodecRegistration.registerSupplementalDecodersForPlayback()
         let view = LightweightPlayerLayerView()
         view.playerLayer.player = player
-        view.apply(displaySettings)
+        view.apply(displaySettings, renderTargetRect: renderTargetRect)
         return view
     }
 
@@ -18,7 +19,7 @@ struct LightweightVideoPlayerView: UIViewRepresentable {
         if uiView.playerLayer.player !== player {
             uiView.playerLayer.player = player
         }
-        uiView.apply(displaySettings)
+        uiView.apply(displaySettings, renderTargetRect: renderTargetRect)
     }
 
     static func dismantleUIView(_ uiView: LightweightPlayerLayerView, coordinator: ()) {
@@ -28,6 +29,7 @@ struct LightweightVideoPlayerView: UIViewRepresentable {
 
 final class LightweightPlayerLayerView: UIView {
     let playerLayer = AVPlayerLayer()
+    private var renderTargetRect: CGRect?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -64,18 +66,16 @@ final class LightweightPlayerLayerView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        playerLayer.bounds = bounds
-        playerLayer.position = CGPoint(x: bounds.midX, y: bounds.midY)
-        CATransaction.commit()
+        updatePlayerLayerGeometry()
     }
 
-    func apply(_ displaySettings: VideoCanvasDisplaySettings) {
+    func apply(_ displaySettings: VideoCanvasDisplaySettings, renderTargetRect: CGRect? = nil) {
+        self.renderTargetRect = renderTargetRect?.standardized
         transform = .identity
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
+        updatePlayerLayerGeometry()
         playerLayer.videoGravity = Self.videoGravity(for: displaySettings.fitMethod)
         switch displaySettings.fitMethod {
         case .fit, .actual, .stretch:
@@ -90,6 +90,23 @@ final class LightweightPlayerLayerView: UIView {
             )
             .scaledBy(x: scaleX, y: scaleY))
         }
+    }
+
+    private func updatePlayerLayerGeometry() {
+        let targetRect = resolvedRenderTargetRect
+        playerLayer.bounds = CGRect(origin: .zero, size: targetRect.size)
+        playerLayer.position = CGPoint(x: targetRect.midX, y: targetRect.midY)
+    }
+
+    private var resolvedRenderTargetRect: CGRect {
+        guard let renderTargetRect,
+              renderTargetRect.width.isFinite,
+              renderTargetRect.height.isFinite,
+              renderTargetRect.width > 0,
+              renderTargetRect.height > 0 else {
+            return bounds
+        }
+        return renderTargetRect
     }
 
     static func videoGravity(for fitMethod: VideoCanvasFitMethod) -> AVLayerVideoGravity {

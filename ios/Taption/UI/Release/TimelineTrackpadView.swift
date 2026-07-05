@@ -154,6 +154,46 @@ struct TimelineTrackpadView: View {
                 .allowsHitTesting(interactionState.allowsTrackpadGestures)
                 touchPointLayer
             }
+            .onAppear {
+                logTrackpadSurfaceState(
+                    reason: "appear",
+                    size: proxy.size,
+                    touchSurfaceWidth: touchSurfaceWidth,
+                    viewportWidth: viewportWidth
+                )
+            }
+            .onChange(of: proxy.size) { _, nextSize in
+                logTrackpadSurfaceState(
+                    reason: "size_changed",
+                    size: nextSize,
+                    touchSurfaceWidth: touchSurfaceWidth,
+                    viewportWidth: viewportWidth
+                )
+            }
+            .onChange(of: interactionState) { _, _ in
+                logTrackpadSurfaceState(
+                    reason: "interaction_state_changed",
+                    size: proxy.size,
+                    touchSurfaceWidth: touchSurfaceWidth,
+                    viewportWidth: viewportWidth
+                )
+            }
+            .onChange(of: allowsTwoFingerSlice) { _, _ in
+                logTrackpadSurfaceState(
+                    reason: "slice_permission_changed",
+                    size: proxy.size,
+                    touchSurfaceWidth: touchSurfaceWidth,
+                    viewportWidth: viewportWidth
+                )
+            }
+            .onChange(of: preservesKeyboardOnTouch) { _, _ in
+                logTrackpadSurfaceState(
+                    reason: "keyboard_preservation_changed",
+                    size: proxy.size,
+                    touchSurfaceWidth: touchSurfaceWidth,
+                    viewportWidth: viewportWidth
+                )
+            }
             .overlay {
                 if showsBorder {
                     Rectangle()
@@ -204,6 +244,56 @@ struct TimelineTrackpadView: View {
 
     private static var showsAutomationTwoFingerSliceReplayControl: Bool {
         ProcessInfo.processInfo.environment["TAPTION_XCUI_TRACKPAD_TWO_FINGER_SLICE_REPLAY"] == "1"
+    }
+
+    private var surfaceState: String {
+        if !interactionState.allowsTrackpadGestures {
+            return "hit_testing_disabled"
+        }
+        if !allowsTwoFingerSlice {
+            return "slice_muted"
+        }
+        return "enabled"
+    }
+
+    private var surfaceDisableReason: String {
+        if !interactionState.allowsTrackpadGestures {
+            return "popup_presented"
+        }
+        if !allowsTwoFingerSlice && preservesKeyboardOnTouch {
+            return "keyboard_preserving_slice_disabled"
+        }
+        if !allowsTwoFingerSlice {
+            return "slice_disabled"
+        }
+        return "none"
+    }
+
+    private func logTrackpadSurfaceState(
+        reason: String,
+        size: CGSize,
+        touchSurfaceWidth: CGFloat,
+        viewportWidth: CGFloat
+    ) {
+        InteractionDiagnosticsLogger.shared.log(
+            "input_touch_trackpad_surface_state",
+            fields: [
+                "reason": .string(reason),
+                "screen": .string("editor"),
+                "input_kind": .string("ui_layout"),
+                "surface_state": .string(surfaceState),
+                "disable_reason": .string(surfaceDisableReason),
+                "allows_hit_testing": .bool(interactionState.allowsTrackpadGestures),
+                "allows_two_finger_slice": .bool(allowsTwoFingerSlice),
+                "preserves_keyboard": .bool(preservesKeyboardOnTouch),
+                "force_playhead_movement_mode": .bool(forcePlayheadMovementMode),
+                "surface_width": .double(Double(size.width)),
+                "surface_height": .double(Double(size.height)),
+                "touch_surface_width": .double(Double(touchSurfaceWidth)),
+                "viewport_width": .double(Double(viewportWidth))
+            ],
+            flush: true
+        )
     }
 
     private var touchPointLayer: some View {

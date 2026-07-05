@@ -2519,6 +2519,44 @@ struct ContentViewModelTests {
         ])
     }
 
+    @Test func photoLibraryAutoCaptionStartUsesPlayerAssetWhenSelectedVideoURLNil() {
+        var startedFields: [[String: AutomationLogValue]] = []
+        var rejectedFields: [[String: AutomationLogValue]] = []
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            if event == "whisper_menu_recognition_started" {
+                startedFields.append(fields)
+            }
+            if event == "whisper_menu_action_rejected" {
+                rejectedFields.append(fields)
+            }
+        })
+        let composition = AVMutableComposition()
+        model.player = AVPlayer(playerItem: AVPlayerItem(asset: composition))
+        model.selectedPhotoLibraryVideoIdentifier = "photos-local-id/L0/001"
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 12,
+            currentFrame: 0,
+            totalFrames: 360,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080),
+            sourceName: "Camera Roll Clip.mov"
+        )
+
+        model.startWhisperRecognition()
+        defer { model.stopWhisperRecognition() }
+
+        #expect(model.selectedVideoURL == nil)
+        #expect(model.whisperRecognitionMenuState.phase == .recognizing)
+        #expect(startedFields.last?["media_filename"] == .string("Camera Roll Clip.mov"))
+        #expect(startedFields.last?["recognition_media_source"] == .string("photo_library_player_asset"))
+        #expect(startedFields.last?["duration_sec"] == .double(12))
+        #expect(startedFields.last?["video_loaded_before_recognition"] == .bool(true))
+        #expect(!rejectedFields.contains { fields in
+            fields["reason"] == .string("missing_video")
+        })
+    }
+
     @Test func nleMultisourceAutoCaptionStartUsesPlayerCompositionWhenSelectedVideoURLNil() {
         var startedFields: [[String: AutomationLogValue]] = []
         var rejectedFields: [[String: AutomationLogValue]] = []

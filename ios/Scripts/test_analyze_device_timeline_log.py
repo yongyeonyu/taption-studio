@@ -7042,6 +7042,104 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
         self.assertIn("missing touch drag summary detail field model_commit_count_per_drag", result.stdout)
         self.assertIn("missing touch drag summary detail field swiftui_publish_count_per_drag", result.stdout)
 
+    def test_touch_trackpad_surface_state_reports_disabled_missing_physical_slice(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            temp_path = Path(temp)
+            latest = self.write_jsonl(
+                temp_path,
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-surface-disabled",
+                    }
+                ],
+            )
+            input_log = self.write_jsonl(
+                temp_path,
+                "input.jsonl",
+                [
+                    {
+                        "event": "input_touch_trackpad_surface_state",
+                        "timestamp": now,
+                        "automation_session_id": "session-surface-disabled",
+                        "surface_state": "hit_testing_disabled",
+                        "disable_reason": "popup_presented",
+                        "allows_hit_testing": False,
+                        "allows_two_finger_slice": True,
+                        "preserves_keyboard": False,
+                    }
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--input",
+                str(input_log),
+                "--require-fresh",
+                "--require-xcui-trackpad-two-finger-slice-proof",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        summary = self.parse_summary(result.stdout)
+        self.assertEqual(summary["input_touch_trackpad_surface_state_record_count"], 1)
+        self.assertEqual(summary["touch_trackpad_surface_state_counts"], {"hit_testing_disabled": 1})
+        self.assertEqual(summary["touch_trackpad_surface_disable_reason_counts"], {"popup_presented": 1})
+        self.assertEqual(summary["touch_trackpad_surface_hit_testing_enabled_count"], 0)
+        self.assertEqual(summary["touch_trackpad_physical_slice_missing_hint"], "surface_never_hit_testable")
+
+    def test_touch_trackpad_surface_state_reports_enabled_without_uitouch(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            temp_path = Path(temp)
+            latest = self.write_jsonl(
+                temp_path,
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-surface-enabled",
+                    }
+                ],
+            )
+            input_log = self.write_jsonl(
+                temp_path,
+                "input.jsonl",
+                [
+                    {
+                        "event": "input_touch_trackpad_surface_state",
+                        "timestamp": now,
+                        "automation_session_id": "session-surface-enabled",
+                        "surface_state": "enabled",
+                        "disable_reason": "none",
+                        "allows_hit_testing": True,
+                        "allows_two_finger_slice": True,
+                        "preserves_keyboard": False,
+                    }
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--input",
+                str(input_log),
+                "--require-fresh",
+                "--require-xcui-trackpad-two-finger-slice-proof",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        summary = self.parse_summary(result.stdout)
+        self.assertEqual(summary["input_touch_trackpad_surface_state_record_count"], 1)
+        self.assertEqual(summary["touch_trackpad_surface_hit_testing_enabled_count"], 1)
+        self.assertEqual(summary["touch_trackpad_surface_two_finger_slice_enabled_count"], 1)
+        self.assertEqual(summary["touch_trackpad_surface_latest_state"], "enabled")
+        self.assertEqual(summary["touch_trackpad_physical_slice_missing_hint"], "surface_enabled_no_uitouch")
+
     def test_timeline_visible_follow_summary_and_gate_pass(self) -> None:
         now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
         with tempfile.TemporaryDirectory() as temp:

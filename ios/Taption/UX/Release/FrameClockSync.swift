@@ -141,7 +141,7 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
 
         let normalizedCurrentFrame = max(0, currentFrame)
         if let firstEntry, normalizedCurrentFrame < firstEntry.lowerBound {
-            return firstEntry
+            return nil
         }
         if let lastEntry, normalizedCurrentFrame >= lastEntry.upperBound {
             return lastEntry

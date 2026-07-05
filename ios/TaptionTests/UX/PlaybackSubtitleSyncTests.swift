@@ -39,6 +39,26 @@ struct PlaybackSubtitleSyncTests {
         #expect(projection?.contains(frame: 60) == false)
     }
 
+    @Test func playbackBeforeFirstSubtitleStaysEmpty() {
+        let first = SubtitleSegment(index: 1, start: 1, end: 2, text: "First")
+        let second = SubtitleSegment(index: 2, start: 3, end: 4, text: "Second")
+        let subtitles = [first, second]
+        let index = FrameClockSegmentIndex(subtitles: subtitles, fps: 30)
+        let snapshot = PlaybackSubtitleSync.PlaybackBoundarySnapshot(
+            subtitles: subtitles,
+            fps: 30
+        )
+
+        #expect(PlaybackSubtitleSync.activeSubtitleID(in: subtitles, currentFrame: 0, fps: 30) == nil)
+        #expect(PlaybackSubtitleSync.activeSubtitleID(in: subtitles, currentFrame: 15, fps: 30) == nil)
+        #expect(PlaybackSubtitleSync.activeSubtitleID(in: index, currentFrame: 0) == nil)
+        #expect(PlaybackSubtitleSync.activeSubtitleID(in: index, currentFrame: 15) == nil)
+        #expect(PlaybackSubtitleSync.activeSubtitleProjection(in: snapshot, currentFrame: 0) == nil)
+        #expect(PlaybackSubtitleSync.activeSubtitleProjection(in: snapshot, currentFrame: 15) == nil)
+        #expect(PlaybackSubtitleSync.activeSubtitleText(in: index, activeSubtitleID: nil) == "")
+        #expect(PlaybackSubtitleSync.activeSubtitleID(in: index, currentFrame: 30) == first.id)
+    }
+
     @Test func frameIndexPreservesLinearSourceOrderForOverlaps() {
         let first = SubtitleSegment(index: 2, start: 0, end: 2, text: "First")
         let second = SubtitleSegment(index: 1, start: 0.5, end: 1.5, text: "Second")

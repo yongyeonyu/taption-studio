@@ -73,7 +73,10 @@ struct VideoPlayerPanelView: View {
     @State private var isCanvasControlsPresented = false
     @State private var isCanvasAdjustModeActive = false
     @State private var liveCanvasAdjustmentPreview: VideoCanvasDisplaySettings?
+    @State private var pendingCanvasAdjustmentCommitSettings: VideoCanvasDisplaySettings?
+    @State private var pendingCanvasAdjustmentCommitSequence = 0
     private let volumeSliderInteractionWidth: CGFloat = 132
+    private let canvasAdjustmentCommitDelay: TimeInterval = 0.10
 
     var body: some View {
         BorderPanel(title: AppUIStrings.videoPanelTitle, showsTitle: false, drawsBorder: false) {
@@ -112,9 +115,12 @@ struct VideoPlayerPanelView: View {
                 )
                 let committedCanAdjustVideoCanvas = committedVideoContentOverflowsSafeArea
                     || !videoCanvasDisplaySettings.isCustomAdjustIdentity
-                let videoPlayerRenderRect = isCanvasAdjustModeActive
-                    ? adjustedVideoContentRect
+                let videoPlayerHostRect = isCanvasAdjustModeActive
+                    ? localVideoContainerRect
                     : canvasGuideRect
+                let videoPlayerRenderTargetRect = isCanvasAdjustModeActive
+                    ? adjustedVideoContentRect
+                    : nil
                 let videoPlayerRenderSettings = isCanvasAdjustModeActive
                     ? VideoCanvasDisplaySettings(
                         resolutionPreset: activeVideoCanvasDisplaySettings.resolutionPreset,
@@ -149,10 +155,11 @@ struct VideoPlayerPanelView: View {
                         if let player {
                             LightweightVideoPlayerView(
                                 player: player,
-                                displaySettings: videoPlayerRenderSettings
+                                displaySettings: videoPlayerRenderSettings,
+                                renderTargetRect: videoPlayerRenderTargetRect
                             )
-                            .frame(width: videoPlayerRenderRect.width, height: videoPlayerRenderRect.height)
-                            .position(x: videoPlayerRenderRect.midX, y: videoPlayerRenderRect.midY)
+                            .frame(width: videoPlayerHostRect.width, height: videoPlayerHostRect.height)
+                            .position(x: videoPlayerHostRect.midX, y: videoPlayerHostRect.midY)
                             .clipped()
                         } else if isVideoLoaded {
                             Text(AppUIStrings.videoReadyMessage)
@@ -195,7 +202,7 @@ struct VideoPlayerPanelView: View {
                                     liveCanvasAdjustmentPreview = next
                                 },
                                 onCommit: { next in
-                                    onUpdateVideoCanvasDisplaySettings(next)
+                                    scheduleCanvasAdjustmentCommit(next)
                                 }
                             )
                         }
@@ -420,10 +427,12 @@ struct VideoPlayerPanelView: View {
                 .onChange(of: canAdjustVideoCanvas) { _, enabled in
                     if !enabled {
                         isCanvasAdjustModeActive = false
+                        cancelPendingCanvasAdjustmentCommit()
                         liveCanvasAdjustmentPreview = nil
                     }
                 }
                 .onDisappear {
+                    flushPendingCanvasAdjustmentCommit()
                     isCanvasControlsPresented = false
                     isCanvasAdjustModeActive = false
                     liveCanvasAdjustmentPreview = nil
@@ -454,6 +463,7 @@ struct VideoPlayerPanelView: View {
             }
         }
         .onChange(of: videoState.sourceName) { _, _ in
+            cancelPendingCanvasAdjustmentCommit()
             isCanvasControlsPresented = false
             isCanvasAdjustModeActive = false
             liveCanvasAdjustmentPreview = nil
@@ -531,6 +541,7 @@ struct VideoPlayerPanelView: View {
             set: { nextValue in
                 if nextValue && !isCanvasControlsPresented {
                     onPrepareNonTextPopupPresentation("video_canvas_settings")
+                    flushPendingCanvasAdjustmentCommit()
                     isCanvasAdjustModeActive = false
                     liveCanvasAdjustmentPreview = nil
                 }
@@ -544,6 +555,7 @@ struct VideoPlayerPanelView: View {
         isCanvasControlsPresented = false
         let nextValue = !isCanvasAdjustModeActive
         if !nextValue {
+            flushPendingCanvasAdjustmentCommit()
             liveCanvasAdjustmentPreview = nil
         }
         isCanvasAdjustModeActive = nextValue
@@ -555,6 +567,32 @@ struct VideoPlayerPanelView: View {
                 "status": .string("ok")
             ]
         )
+    }
+
+    private func scheduleCanvasAdjustmentCommit(_ settings: VideoCanvasDisplaySettings) {
+        pendingCanvasAdjustmentCommitSettings = settings
+        pendingCanvasAdjustmentCommitSequence += 1
+        let sequence = pendingCanvasAdjustmentCommitSequence
+        DispatchQueue.main.asyncAfter(deadline: .now() + canvasAdjustmentCommitDelay) {
+            guard pendingCanvasAdjustmentCommitSequence == sequence,
+                  let pendingSettings = pendingCanvasAdjustmentCommitSettings else {
+                return
+            }
+            pendingCanvasAdjustmentCommitSettings = nil
+            onUpdateVideoCanvasDisplaySettings(pendingSettings)
+        }
+    }
+
+    private func flushPendingCanvasAdjustmentCommit() {
+        pendingCanvasAdjustmentCommitSequence += 1
+        guard let pendingSettings = pendingCanvasAdjustmentCommitSettings else { return }
+        pendingCanvasAdjustmentCommitSettings = nil
+        onUpdateVideoCanvasDisplaySettings(pendingSettings)
+    }
+
+    private func cancelPendingCanvasAdjustmentCommit() {
+        pendingCanvasAdjustmentCommitSequence += 1
+        pendingCanvasAdjustmentCommitSettings = nil
     }
 
     private static func videoSafeContainerRect(in size: CGSize, compact: Bool) -> CGRect {
@@ -796,6 +834,7 @@ private struct VideoCanvasGuideOverlay: View {
 
 private struct VideoCanvasAdjustmentGestureLayer: View {
     private let dragAxisLockThreshold: CGFloat = 4
+    private let previewMinimumInterval: TimeInterval = 1.0 / 60.0
     let settings: VideoCanvasDisplaySettings
     let sourceSize: CGSize
     let guideRect: CGRect
@@ -805,6 +844,7 @@ private struct VideoCanvasAdjustmentGestureLayer: View {
     @State private var dragAxis: VideoCanvasAdjustmentDragAxis?
     @State private var pinchStartScale: Double?
     @State private var lastPreviewSettings: VideoCanvasDisplaySettings?
+    @State private var lastPreviewUptime: TimeInterval?
 
     var body: some View {
         Rectangle()
@@ -836,6 +876,7 @@ private struct VideoCanvasAdjustmentGestureLayer: View {
                 onCommit(next)
                 pinchStartScale = nil
                 lastPreviewSettings = nil
+                lastPreviewUptime = nil
             }
     }
 
@@ -873,6 +914,7 @@ private struct VideoCanvasAdjustmentGestureLayer: View {
                 dragStartPosition = nil
                 dragAxis = nil
                 lastPreviewSettings = nil
+                lastPreviewUptime = nil
             }
     }
 
@@ -887,6 +929,13 @@ private struct VideoCanvasAdjustmentGestureLayer: View {
 
     private func emitPreview(_ next: VideoCanvasDisplaySettings, force: Bool = false) {
         guard force || shouldEmitPreview(next) else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        if !force,
+           let lastPreviewUptime,
+           now - lastPreviewUptime < previewMinimumInterval {
+            return
+        }
+        lastPreviewUptime = now
         lastPreviewSettings = next
         onPreview(next)
     }

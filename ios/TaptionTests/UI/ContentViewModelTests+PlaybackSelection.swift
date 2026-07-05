@@ -36,6 +36,31 @@ extension ContentViewModelTests {
         #expect(model.activeSubtitleText == "Second")
     }
 
+    @Test func playbackBeforeDelayedFirstSubtitleKeepsActivePreviewEmpty() {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 1, end: 2, text: "First")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 3,
+            currentFrame: 0,
+            totalFrames: 90,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "delayed-first-subtitle.mp4"
+        )
+        model.subtitles = [first]
+        model.selectedSubtitleID = first.id
+        model.isPlaying = true
+
+        _ = model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 15)
+        #expect(model.activeSubtitleID == nil)
+        #expect(model.activeSubtitleText == "")
+
+        #expect(model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 30) == true)
+        #expect(model.activeSubtitleID == first.id)
+        #expect(model.activeSubtitleText == "First")
+    }
+
     @Test func globalCanvasTimelineNavigationKeepsSubtitleEditorFocusSynced() {
         let model = ContentViewModel(previewMode: false)
         let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")

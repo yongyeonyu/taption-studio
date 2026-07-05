@@ -94,4 +94,22 @@ struct LightweightVideoPlayerViewTests {
                     .scaledBy(x: 1.32, y: 1.08)
         )
     }
+
+    @Test func renderTargetRectMovesPlayerLayerInsideStableHostView() {
+        let view = LightweightPlayerLayerView()
+        view.frame = CGRect(x: 24, y: 40, width: 320, height: 240)
+        view.layoutIfNeeded()
+        let originalFrame = view.frame
+        let targetRect = CGRect(x: -80, y: 10, width: 480, height: 220)
+
+        view.apply(VideoCanvasDisplaySettings(fitMethod: .stretch), renderTargetRect: targetRect)
+
+        #expect(view.frame == originalFrame)
+        #expect(view.bounds == CGRect(x: 0, y: 0, width: 320, height: 240))
+        #expect(view.transform == .identity)
+        #expect(view.playerLayer.bounds == CGRect(origin: .zero, size: targetRect.size))
+        #expect(view.playerLayer.position == CGPoint(x: targetRect.midX, y: targetRect.midY))
+        #expect(view.playerLayer.videoGravity == .resize)
+        #expect(view.playerLayer.affineTransform() == .identity)
+    }
 }

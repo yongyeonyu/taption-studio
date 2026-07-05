@@ -81,7 +81,7 @@ enum PlaybackSubtitleSync {
 
             let normalizedCurrentFrame = max(0, currentFrame)
             if let firstProjection, normalizedCurrentFrame < firstProjection.lowerBound {
-                return firstProjection
+                return nil
             }
             if let lastProjection, normalizedCurrentFrame >= lastProjection.upperBound {
                 return lastProjection

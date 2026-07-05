@@ -8086,6 +8086,13 @@ def main() -> int:
     touch_drag_summary_windows: list[tuple[dt.datetime, dt.datetime]] = []
     touch_drag_summary_missing_window_duration = 0
     touch_drag_summary_non_touch_input_kind = 0
+    touch_trackpad_surface_state_records = 0
+    touch_trackpad_surface_state_counts: Counter[str] = Counter()
+    touch_trackpad_surface_disable_reason_counts: Counter[str] = Counter()
+    touch_trackpad_surface_hit_testing_enabled_count = 0
+    touch_trackpad_surface_two_finger_slice_enabled_count = 0
+    touch_trackpad_surface_latest_state = ""
+    touch_trackpad_surface_latest_disable_reason = ""
     timeline_visible_follow_sample_count = 0
     timeline_visible_follow_finished_count = 0
     timeline_visible_follow_dispatch_values: list[float] = []
@@ -8230,6 +8237,22 @@ def main() -> int:
                 if event_name == "input_touch_trackpad_drag_summary":
                     session_mismatch_touch_drag_summary_records += 1
                 continue
+            if event_name == "input_touch_trackpad_surface_state":
+                touch_trackpad_surface_state_records += 1
+                surface_state = record.get("surface_state")
+                if not isinstance(surface_state, str) or not surface_state:
+                    surface_state = "unknown"
+                disable_reason = record.get("disable_reason")
+                if not isinstance(disable_reason, str) or not disable_reason:
+                    disable_reason = "unknown"
+                touch_trackpad_surface_state_counts[surface_state] += 1
+                touch_trackpad_surface_disable_reason_counts[disable_reason] += 1
+                touch_trackpad_surface_latest_state = surface_state
+                touch_trackpad_surface_latest_disable_reason = disable_reason
+                if bool_value(record, "allows_hit_testing") is True:
+                    touch_trackpad_surface_hit_testing_enabled_count += 1
+                if bool_value(record, "allows_two_finger_slice") is True:
+                    touch_trackpad_surface_two_finger_slice_enabled_count += 1
             if event_name in {
                 "input_touch_trackpad",
                 "input_touch_trackpad_mode",
@@ -8800,6 +8823,19 @@ def main() -> int:
             f"value={touch_mode_lock_p95} "
             f"max={args.max_touch_mode_lock_p95_ms}"
         )
+
+    if xcui_trackpad_two_finger_slice_physical_source_count > 0:
+        touch_trackpad_physical_slice_missing_hint = "physical_slice_observed"
+    elif touch_trackpad_samples > 0 or touch_drag_summary_records > 0:
+        touch_trackpad_physical_slice_missing_hint = "uitouch_seen_no_physical_slice"
+    elif touch_trackpad_surface_state_records == 0:
+        touch_trackpad_physical_slice_missing_hint = "surface_state_missing"
+    elif touch_trackpad_surface_hit_testing_enabled_count == 0:
+        touch_trackpad_physical_slice_missing_hint = "surface_never_hit_testable"
+    elif touch_trackpad_surface_two_finger_slice_enabled_count == 0:
+        touch_trackpad_physical_slice_missing_hint = "slice_never_enabled"
+    else:
+        touch_trackpad_physical_slice_missing_hint = "surface_enabled_no_uitouch"
 
     summary = {
         "latest_path": str(latest_path),
@@ -10411,6 +10447,28 @@ def main() -> int:
         ),
         "touch_drag_summary_non_touch_input_kind_count": (
             touch_drag_summary_non_touch_input_kind
+        ),
+        "input_touch_trackpad_surface_state_record_count": (
+            touch_trackpad_surface_state_records
+        ),
+        "touch_trackpad_surface_state_counts": dict(
+            touch_trackpad_surface_state_counts
+        ),
+        "touch_trackpad_surface_disable_reason_counts": dict(
+            touch_trackpad_surface_disable_reason_counts
+        ),
+        "touch_trackpad_surface_hit_testing_enabled_count": (
+            touch_trackpad_surface_hit_testing_enabled_count
+        ),
+        "touch_trackpad_surface_two_finger_slice_enabled_count": (
+            touch_trackpad_surface_two_finger_slice_enabled_count
+        ),
+        "touch_trackpad_surface_latest_state": touch_trackpad_surface_latest_state,
+        "touch_trackpad_surface_latest_disable_reason": (
+            touch_trackpad_surface_latest_disable_reason
+        ),
+        "touch_trackpad_physical_slice_missing_hint": (
+            touch_trackpad_physical_slice_missing_hint
         ),
         "touch_drag_render_packet_sample_count": touch_drag_render_packet_sample_count,
         "touch_drag_retained_render_window_state_counts": dict(

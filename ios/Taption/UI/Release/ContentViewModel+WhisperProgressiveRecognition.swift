@@ -2228,6 +2228,23 @@ extension ContentViewModel {
             )
         }
 
+        if let selectedPhotoLibraryVideoIdentifier,
+           let asset = player?.currentItem?.asset {
+            let displayName = videoState.sourceName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                ? "Photos video"
+                : videoState.sourceName
+            return WhisperMenuRecognitionMediaSource(
+                mediaURL: URL(string: "taption-photos://selected-video/current")!,
+                displayName: displayName,
+                recognitionMediaSource: "photo_library_player_asset",
+                sharedAudioCacheSourceKey: [
+                    "photo_library",
+                    selectedPhotoLibraryVideoIdentifier
+                ].joined(separator: "|"),
+                playerAsset: asset
+            )
+        }
+
         return nil
     }
 
