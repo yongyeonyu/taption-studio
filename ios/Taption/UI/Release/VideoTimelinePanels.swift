@@ -491,6 +491,7 @@ struct SubtitleSegmentsPanelView: View {
                     dismissPortraitEditingForTouchpadInput()
                     callbacks.onUserNavigationStarted()
                 },
+                onTimelineInteractionAnchorFrame: callbacks.onTimelineInteractionAnchorFrame,
                 onKeyboardNavigationTouchBegan: callbacks.onKeyboardNavigationTouchBegan,
                 onKeyboardNavigationTouchEnded: callbacks.onKeyboardNavigationTouchEnded
             )

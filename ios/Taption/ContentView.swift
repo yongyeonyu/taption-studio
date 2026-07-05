@@ -586,6 +586,7 @@ struct ContentView: View {
             onCloseVideo: { model.closeCurrentVideo() },
             onDeleteNLEClipFromVideoPlayer: { model.deleteFocusedNLEClipFromVideoPlayer() },
             onPausePlaybackForTimelineInteraction: { model.pausePlaybackForTimelineInteraction() },
+            onTimelineInteractionAnchorFrame: { model.timelineInteractionAnchorFrame() },
             onScrubWaveformToFrame: { frame, finished, timelineIsExpanded in
                 model.scrubWaveform(toFrame: frame, finished: finished, timelineIsExpanded: timelineIsExpanded)
             },

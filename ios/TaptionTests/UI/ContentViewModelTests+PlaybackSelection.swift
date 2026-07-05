@@ -511,6 +511,37 @@ extension ContentViewModelTests {
         }
     }
 
+    @Test func timelineInteractionAnchorUsesLivePlaybackFrameBeforePausing() {
+        let model = ContentViewModel(previewMode: false)
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 30,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "playback-touch-anchor.mp4"
+        )
+        model.silentVideoState = VideoPresentationState(
+            currentTime: 2.5,
+            duration: 4,
+            currentFrame: 75,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "playback-touch-anchor.mp4"
+        )
+        model.isPlaying = true
+
+        #expect(model.timelineInteractionAnchorFrame() == 75)
+
+        model.pausePlaybackForTimelineInteraction()
+
+        #expect(model.isPlaying == false)
+        #expect(model.videoState.currentFrame == 75)
+        #expect(model.timelineInteractionAnchorFrame() == 75)
+    }
+
     @Test func playbackSelectionFollowsActiveSubtitleDuringSTTDeferral() {
         let model = ContentViewModel(previewMode: false)
         let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")

@@ -27,6 +27,7 @@ struct TimelineTrackpadView: View {
     let onPlayheadDragFrame: (Int, Bool) -> Void
     let onPlayheadMovementModeChanged: (Bool) -> Void
     let onUserNavigationStarted: () -> Void
+    let onTimelineInteractionAnchorFrame: () -> Int
     let onKeyboardNavigationTouchBegan: () -> Void
     let onKeyboardNavigationTouchEnded: () -> Void
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
@@ -320,12 +321,19 @@ struct TimelineTrackpadView: View {
         lastNotifiedFocusFrame = nil
         lastNotifiedFocusCommandFrame = nil
         panGlobalCanvasAnchor = (
-            frame: FrameClockSync.clampedFrame(videoState.currentFrame, totalFrames: max(totalFrames, 1)),
+            frame: resolvedTimelineInteractionAnchorFrame(),
             x: trackpadGlobalCanvasX(
                 for: location,
                 touchSurfaceWidth: touchSurfaceWidth,
                 layout: layout
             )
+        )
+    }
+
+    private func resolvedTimelineInteractionAnchorFrame() -> Int {
+        FrameClockSync.clampedFrame(
+            onTimelineInteractionAnchorFrame(),
+            totalFrames: max(totalFrames, 1)
         )
     }
 
@@ -388,7 +396,7 @@ struct TimelineTrackpadView: View {
     ) {
         onUserNavigationStarted()
         viewportState.releasePlaybackFollow()
-        let anchorFrame = FrameClockSync.clampedFrame(videoState.currentFrame, totalFrames: max(totalFrames, 1))
+        let anchorFrame = resolvedTimelineInteractionAnchorFrame()
         let targetX = TimelineTrackpadPanDirection.viewportX(
             forTouchX: location.x,
             touchWidth: touchSurfaceWidth,
@@ -442,7 +450,7 @@ struct TimelineTrackpadView: View {
             isInverted: editorInterfaceSettings.invertsTrackpadDirection
         )
         let anchor = playheadDetailDragAnchor ?? (
-            frame: FrameClockSync.clampedFrame(videoState.currentFrame, totalFrames: resolvedTotalFrames),
+            frame: resolvedTimelineInteractionAnchorFrame(),
             x: targetX
         )
         if playheadDetailDragAnchor == nil {
@@ -509,7 +517,7 @@ struct TimelineTrackpadView: View {
             layout: layout
         )
         let anchor = panGlobalCanvasAnchor ?? (
-            frame: FrameClockSync.clampedFrame(videoState.currentFrame, totalFrames: resolvedTotalFrames),
+            frame: resolvedTimelineInteractionAnchorFrame(),
             x: locationTargetX
         )
         let targetX = anchor.x + TimelineTrackpadPanDirection.viewportDelta(

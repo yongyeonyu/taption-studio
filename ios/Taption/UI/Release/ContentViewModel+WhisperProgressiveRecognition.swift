@@ -2110,7 +2110,8 @@ extension ContentViewModel {
                 recognitionSource: recognitionSource,
                 modelID: modelID,
                 duration: duration,
-                performanceProfile: performanceProfile
+                performanceProfile: performanceProfile,
+                fallbackDepth: 0
             )
         }
     }
@@ -3020,11 +3021,53 @@ extension ContentViewModel {
         }
     }
 
+    private func fallbackWhisperRecognitionModelID(
+        after error: Error,
+        failedModelID: WhisperRecognitionModelID,
+        fallbackDepth: Int
+    ) -> WhisperRecognitionModelID? {
+        guard fallbackDepth == 0,
+              failedModelID != .smallMultilingual,
+              Self.whisperRecognitionErrorCanFallbackToSmall(error),
+              whisperMenuModelIsReadyForRecognition(.smallMultilingual) || whisperMenuModelCanDownload(.smallMultilingual) else {
+            return nil
+        }
+        return .smallMultilingual
+    }
+
+    nonisolated private static func whisperRecognitionErrorCanFallbackToSmall(_ error: Error) -> Bool {
+        let message = String(describing: error).lowercased()
+        return message.contains("failed to build the model execution plan")
+            || message.contains("error code: -14")
+            || (message.contains("coreml") && message.contains("model.mil"))
+            || (message.contains("core ml") && message.contains("model.mil"))
+    }
+
+    private func fallbackWhisperRecognitionPerformanceProfile(
+        modelID: WhisperRecognitionModelID,
+        duration: TimeInterval
+    ) -> WhisperRecognitionPerformanceProfile {
+        let resourceProfile = DeviceResourceManager.currentProfile()
+        let liveProfile = WhisperRecognitionPerformanceProfile.progressiveProof(
+            for: resourceProfile,
+            modelID: modelID,
+            duration: duration
+        ).accuracyFirstLiveDraftPublishing(modelID: modelID)
+        return WhisperRecognitionResourceGovernor.governedProfile(
+            baseProfile: liveProfile,
+            modelID: modelID,
+            playbackActive: isPlaying || playbackController.isPlaying,
+            editActive: timelineDragSession != nil,
+            memoryPressureStage: PlaybackResourceSampler.memoryOnlySample().pressureStage
+        ).profile
+    }
+
     private func performWhisperMenuRecognition(
         recognitionSource: WhisperMenuRecognitionMediaSource,
         modelID: WhisperRecognitionModelID,
         duration: TimeInterval,
-        performanceProfile: WhisperRecognitionPerformanceProfile
+        performanceProfile: WhisperRecognitionPerformanceProfile,
+        fallbackDepth: Int
     ) async {
         let mediaURL = recognitionSource.mediaURL
         defer { whisperUserRecognitionTask = nil }
@@ -3321,6 +3364,78 @@ extension ContentViewModel {
                 fields: fields
             )
         } catch {
+            if let fallbackModelID = fallbackWhisperRecognitionModelID(
+                after: error,
+                failedModelID: modelID,
+                fallbackDepth: fallbackDepth
+            ) {
+                let failedInstallChecksum = await refreshWhisperMenuModelInstallInfoAfterPrepareIfAvailable(modelID: modelID)
+                let removedTemporaryRows = cleanupWhisperProgressiveTemporaryRows(reason: "model_runtime_fallback")
+                pendingWhisperProgressiveSnapshot = nil
+                latestWhisperProgressiveSnapshot = nil
+                whisperProgressiveRecognizingSegmentIDs.removeAll()
+                whisperProgressivePlaceholderSegmentIDs.removeAll()
+                whisperProgressiveRecognitionDuration = duration
+                let fallbackStartedUptime = ProcessInfo.processInfo.systemUptime
+                whisperProgressiveRecognitionStartUptime = fallbackStartedUptime
+                whisperProgressivePlaceholderInstalledUptime = nil
+                whisperProgressiveLastAppliedSnapshotUptime = nil
+                whisperProgressiveLatestRuntimeMetricFields = [:]
+                whisperProgressiveLatestVADMetricFields = [:]
+                pendingSpeechAutoCaptionReplacement = nil
+                let fallbackProfile = fallbackWhisperRecognitionPerformanceProfile(
+                    modelID: fallbackModelID,
+                    duration: duration
+                )
+                updateWhisperRecognitionMenuState(
+                    selectedModelID: fallbackModelID,
+                    phase: .recognizing,
+                    progressFraction: Self.whisperMenuInitialRecognitionProgress,
+                    detailText: "Auto Caption retrying with \(whisperMenuModelDisplayName(fallbackModelID))",
+                    ensembleIndicators: Self.whisperMenuEnsembleIndicators(stt1: .running, stt2: stt2Status, vad: .on)
+                )
+                statusMessage = "Auto Caption retrying with \(whisperMenuModelDisplayName(fallbackModelID))"
+                installWhisperProgressivePlaceholderTimeline(
+                    duration: duration,
+                    reason: "recognition_model_runtime_fallback",
+                    startedUptime: fallbackStartedUptime
+                )
+                var fields: [String: AutomationLogValue] = [
+                    "failed_model_id": .string(modelID.rawValue),
+                    "fallback_model_id": .string(fallbackModelID.rawValue),
+                    "checksum": .string(failedInstallChecksum.checksum),
+                    "model_install_checksum_source": .string(failedInstallChecksum.source),
+                    "error": .string(String(describing: error)),
+                    "removed_temporary_row_count": .int(removedTemporaryRows),
+                    "recognition_media_source": .string(recognitionSource.recognitionMediaSource),
+                    "media_filename": .string(recognitionSource.displayName),
+                    "fallback_depth": .int(fallbackDepth + 1),
+                    "status": .string("retrying")
+                ]
+                fields.merge(Self.whisperMenuEnsembleFields(stt1: .running, stt2: stt2Status, vad: .on), uniquingKeysWith: { _, new in new })
+                fields.merge(
+                    Self.whisperMenuRecognitionComputeFields(workerCount: fallbackProfile.transcriptionWorkerCount),
+                    uniquingKeysWith: { _, new in new }
+                )
+                let fallbackMemoryPressureStage = PlaybackResourceSampler.memoryOnlySample().pressureStage
+                fields.merge(
+                    await releaseWhisperRecognitionRuntimeCacheIfNeeded(
+                        modelURL: recognitionModelURL,
+                        memoryPressureStage: fallbackMemoryPressureStage,
+                        trigger: "recognition_model_runtime_fallback"
+                    ),
+                    uniquingKeysWith: { _, new in new }
+                )
+                logAutomation("whisper_menu_recognition_model_runtime_fallback", fields: fields)
+                await performWhisperMenuRecognition(
+                    recognitionSource: recognitionSource,
+                    modelID: fallbackModelID,
+                    duration: duration,
+                    performanceProfile: fallbackProfile,
+                    fallbackDepth: fallbackDepth + 1
+                )
+                return
+            }
             let failureInstallChecksum = await refreshWhisperMenuModelInstallInfoAfterPrepareIfAvailable(modelID: modelID)
             let removedTemporaryRows = cleanupWhisperProgressiveTemporaryRows(reason: "failed")
             updateWhisperRecognitionMenuState(

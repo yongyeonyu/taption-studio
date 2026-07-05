@@ -135,6 +135,7 @@ struct EditorCanvasView: View {
     let onCloseVideo: () -> Void
     let onDeleteNLEClipFromVideoPlayer: () -> Void
     let onPausePlaybackForTimelineInteraction: () -> Void
+    let onTimelineInteractionAnchorFrame: () -> Int
     let onScrubWaveformToFrame: (Int, Bool, Bool) -> Void
     let onScrubTimelineNavigationToFrame: (Int, Bool, Bool, Bool, Bool) -> Void
     let onSaveSRT: () -> Void

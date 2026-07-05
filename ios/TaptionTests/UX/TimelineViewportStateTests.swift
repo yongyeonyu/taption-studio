@@ -91,27 +91,27 @@ struct TimelineViewportStateTests {
         )
     }
 
-    @Test func trackpadPlayheadViewportXCanFlipDirectionFromSettings() {
+    @Test func trackpadTouchViewportXIgnoresInvertedDirectionForDirectTouch() {
         #expect(
             TimelineTrackpadPanDirection.viewportX(
                 forTouchX: 20,
                 viewportWidth: 240,
                 isInverted: true
-            ) == 220
+            ) == 20
         )
         #expect(
             TimelineTrackpadPanDirection.viewportX(
                 forTouchX: 0,
                 viewportWidth: 240,
                 isInverted: true
-            ) == 240
+            ) == 0
         )
         #expect(
             TimelineTrackpadPanDirection.viewportX(
                 forTouchX: 240,
                 viewportWidth: 240,
                 isInverted: true
-            ) == 0
+            ) == 240
         )
         #expect(
             TimelineTrackpadPanDirection.viewportX(

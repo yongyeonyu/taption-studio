@@ -45,6 +45,7 @@ struct TimelineLandscapeEditingTouchpadFrameView: View {
                     onPlayheadDragFrame: callbacks.onTrackpadPlayheadScrubToFrame,
                     onPlayheadMovementModeChanged: callbacks.onTrackpadPlayheadMovementModeChanged,
                     onUserNavigationStarted: callbacks.onUserNavigationStarted,
+                    onTimelineInteractionAnchorFrame: callbacks.onTimelineInteractionAnchorFrame,
                     onKeyboardNavigationTouchBegan: callbacks.onKeyboardNavigationTouchBegan,
                     onKeyboardNavigationTouchEnded: callbacks.onKeyboardNavigationTouchEnded
                 )

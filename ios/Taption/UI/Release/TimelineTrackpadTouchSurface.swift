@@ -60,7 +60,7 @@ enum TimelineTrackpadPanDirection {
     ) -> CGFloat {
         let resolvedViewportWidth = max(0, viewportWidth)
         let clampedTouchX = max(0, min(resolvedViewportWidth, touchX))
-        return isInverted ? resolvedViewportWidth - clampedTouchX : clampedTouchX
+        return clampedTouchX
     }
 
     static func logicalTranslation(

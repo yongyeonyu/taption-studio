@@ -238,6 +238,9 @@ extension EditorCanvasView {
     }
 
     func handleTimelineUserNavigationStarted(cancelsPendingTextEditingTransfer: Bool) {
+        if playbackClockIsPlaying {
+            onPausePlaybackForTimelineInteraction()
+        }
         let pendingTransferID = textInputNavigationController.pendingSubtitleEditorTransferTargetID
         let timelineEditingSegmentID = editingTimelineSubtitleID
             ?? textInputNavigationController.keyboardNavigationCurrentSegmentID(fallback: selectedSubtitleID)

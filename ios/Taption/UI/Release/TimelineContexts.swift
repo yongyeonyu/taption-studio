@@ -259,6 +259,7 @@ struct TimelineInteractionCallbacks {
     ) -> Bool
     let onTrackpadPlayheadMovementModeChanged: (Bool) -> Void
     let onUserNavigationStarted: () -> Void
+    let onTimelineInteractionAnchorFrame: () -> Int
     let onKeyboardNavigationTouchBegan: () -> Void
     let onKeyboardNavigationTouchEnded: () -> Void
     let onKeyboardNavigationEnter: () -> Void

@@ -675,6 +675,7 @@ extension EditorCanvasView {
                     onRequestNLEClipMergeProposal: requestSelectedNLEClipMergeProposal,
                     onTrackpadPlayheadMovementModeChanged: { isPlayheadMovementVisualActive = $0 },
                     onUserNavigationStarted: handleTimelineUserNavigationStarted,
+                    onTimelineInteractionAnchorFrame: onTimelineInteractionAnchorFrame,
                     onKeyboardNavigationTouchBegan: beginKeyboardNavigationInteraction,
                     onKeyboardNavigationTouchEnded: endKeyboardNavigationInteraction,
                     onKeyboardNavigationEnter: pressKeyboardNavigationEnter,

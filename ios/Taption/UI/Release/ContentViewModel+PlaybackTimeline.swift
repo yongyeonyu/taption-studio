@@ -205,7 +205,18 @@ extension ContentViewModel {
         setPlaybackActive(false)
         logAutomation(
             "video_playback_paused_for_timeline_interaction",
-            fields: ["display_fps": .int(PlaybackRefreshClock.supportedDisplayFPS())]
+            fields: [
+                "display_fps": .int(PlaybackRefreshClock.supportedDisplayFPS()),
+                "committed_frame": .int(videoState.currentFrame)
+            ]
+        )
+    }
+
+    func timelineInteractionAnchorFrame() -> Int {
+        let state = (isPlaying || playbackController.isPlaying) ? silentVideoState : videoState
+        return FrameClockSync.clampedFrame(
+            state.currentFrame,
+            totalFrames: max(1, timelineTotalFrames, state.totalFrames)
         )
     }
 
