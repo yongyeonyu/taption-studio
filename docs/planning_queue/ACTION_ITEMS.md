@@ -384,6 +384,21 @@
   4. Add focused tests and connected-iPad proof for Medium download rejection,
      manifest-accepted enablement, partial-download cleanup, storage-pressure
      rollback, and post-delete `extra_remaining_file_count=0`.
+- Current connected-iPad proof refresh:
+  1. `20260705T2320-medium-gate-current-head` ran the current opened iPad video
+     with `SKIP_BUILD=1` and `run_stt_medium_manifest_gate_beta_plan.sh`; the
+     analyzer passed the expected rejection gate with `failures=[]`,
+     `medium_manifest_download_rejection_record_count=1`,
+     `runtime_download_supported=false`, `manifest_gate_reason=medium_manifest_missing`,
+     `model_gate_reason=medium_manifest_missing`, and `download_task_present=false`.
+  2. `20260705T2320-medium-gate-current-head-relaunch` then ran
+     `run_stt_model_lifecycle_relaunch_beta_plan.sh` with `SKIP_BUILD=1`;
+     it restored `small_multilingual` and `large_multilingual` after hydrate,
+     recorded `stt_model_lifecycle_post_relaunch_download_event_count=0`, and
+     failed only because `medium_multilingual` remained missing. This confirms
+     the current connected iPad is not stuck on a partial Medium install; Medium
+     still needs manifest-accepted install proof before runtime download can be
+     enabled.
 - Mechanical release gate:
   - `STT_RELEASE_QUALITY_MATRIX.json` must keep
     `model_lifecycle_manifest_checksum_storage` failing until
