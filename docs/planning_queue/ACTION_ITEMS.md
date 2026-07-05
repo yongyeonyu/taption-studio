@@ -325,6 +325,10 @@
      Taption-controlled manifest entry is paired with actual connected-iPad
      post-relaunch no-redownload proof for the chosen Medium model
      (`medium_multilingual` or an accepted replacement Medium route).
+     Medium remains runtime-download unavailable. Keep Medium unavailable until a Taption-controlled manifest entry exists.
+     That manifest entry must have checksum, byte-count, connected-iPad
+     manifest-accepted download proof, and post-relaunch persistence proof for
+     the exact chosen Medium route.
   2. Do not enable Medium by only flipping `isRuntimeDownloadSupported`; the
      runtime gate must require manifest/checksum/download proof and reject
      stale or partial local cache folders.
