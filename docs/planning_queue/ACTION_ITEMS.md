@@ -163,6 +163,18 @@
      model-commit counts as `0`. Stale older touch rows were excluded, so this
      run keeps the gate open until a real same-direction two-finger trackpad
      slice reaches the app.
+  10. `20260706-024714-ipad-physical-two-finger-slice-manual` reran the staged
+      manual physical gate on pushed `main` after reinstall/launch. The fixture
+      reached `beta_device_test_completed` on app `01.00.56` build `113`, the
+      Timeline Trackpad touch surface was enabled (`touch_trackpad_surface_two_finger_slice_enabled_count=3`),
+      and logs were copied to
+      `ios/Reports/Automation/20260706-024714-ipad-physical-two-finger-slice-manual-*`.
+      The analyzer correctly failed with `touch_trackpad_physical_slice_missing_hint=surface_enabled_no_uitouch`,
+      `touch_drag_summary_record_count=0`,
+      `input_touch_trackpad_latency_record_count=0`, and all physical
+      two-finger slice source/mode/visual/request/drag-summary/model-commit
+      counts `0`. This proves the staging path and enabled surface, not the
+      required real UITouch gesture.
 - Remaining actions:
   1. Keep any future physical same-direction two-finger drag as a separate
      proof row if XCTest or manual production observation can emit real UITouch

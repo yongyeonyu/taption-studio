@@ -34,6 +34,10 @@ evidence surfaces.
 - Connected iPad install/launch proof exists in `ios/Reports/Logs/device-build.log`,
   `ios/Reports/Logs/device-install.log`, and `ios/Reports/Logs/device-launch.log`;
   it is not owner-workflow keyboard-stuck closure proof.
+- The latest touch manual gate attempt is
+  `ios/Reports/Automation/20260706-024714-ipad-physical-two-finger-slice-manual-*`;
+  the touch surface was enabled, but no physical two-finger UITouch slice reached
+  the app, so the live item remains open.
 - Device runtime behavior remains separate from release upload/install proof.
 - Current execution source of truth is `docs/planning_queue/ACTION_ITEMS.md`.
 - Historical release, NLE, STT, Jammini, and long handoff notes were compacted

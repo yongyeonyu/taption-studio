@@ -84,6 +84,21 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
   - This is source/test/build/install proof. The owner-reported
     stuck-keyboard workflow still requires current-session affected-path iPad
     log and runtime behavior proof before `ACTION_ITEMS.md` can be closed.
+- latest connected-iPad touch manual gate attempt:
+  - `INSTALL_AND_LAUNCH_FIRST=1 PREPARE_TOUCH_FIXTURE_FIRST=1 MANUAL_PROOF_WAIT_SECONDS=90 DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E Scripts/run_physical_two_finger_slice_manual_gate.sh`
+    installed/launched the app, staged the touch keyboard fixture, collected
+    logs, and exited nonzero as expected because the physical two-finger slice
+    was not captured.
+  - Evidence lives under
+    `ios/Reports/Automation/20260706-024714-ipad-physical-two-finger-slice-manual-*`.
+    The analyzer reported `touch_trackpad_surface_two_finger_slice_enabled_count=3`
+    but `touch_trackpad_physical_slice_missing_hint=surface_enabled_no_uitouch`,
+    `touch_drag_summary_record_count=0`, `input_touch_trackpad_latency_record_count=0`,
+    and all physical two-finger slice source/mode/visual/request/drag-summary/
+    model-commit counts `0`.
+  - This keeps `touch-latency-procreate-class-input-pipeline` open until a real
+    same-direction two-finger trackpad drag reaches the app and produces current
+    UITouch proof.
 - latest NLE project graph model proof:
   - `NLEProjectGraphSnapshot` now builds deterministic project/media/clip/caption
     track/caption segment/cut nodes plus graph edges from AISS mapped fields or
