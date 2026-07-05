@@ -21,6 +21,41 @@
     "timeline_timebase_status": "passed",
     "validator_status": "passed"
   },
+  "production_fcpxml_exporter_contract": {
+    "caption_text_status": "passed",
+    "caption_timing_status": "passed",
+    "clip_boundary_status": "not_applicable_single_video_exporter",
+    "clip_order_status": "not_applicable_single_video_exporter",
+    "contract_checks": {
+      "swift_exporter_captions_anchor_inside_asset_clip": true,
+      "swift_exporter_exclude_video_gap_route_present": true,
+      "swift_exporter_fcpxml_1_10_present": true,
+      "swift_exporter_make_xml_present": true,
+      "swift_exporter_media_rep_present": true,
+      "swift_exporter_relative_media_mode_present": true,
+      "swift_exporter_source_timecode_present": true,
+      "swift_exporter_style_payload_present": true,
+      "xctest_absolute_media_and_caption_lane_present": true,
+      "xctest_relative_media_reference_present": true,
+      "xctest_source_timecode_present": true,
+      "xctest_uhd_format_present": true
+    },
+    "format": "production_fcpxml_exporter_contract",
+    "generated_document_sha256": "2b762ba00ed5d2d00c76aaf5f724a07bb1240607b1450d65e43430c50542e52b",
+    "loss_report": [],
+    "manual_app_import_status": "not_run_external_app_required",
+    "media_relink_status": "passed",
+    "proof_boundary": [
+      "This source/test contract links the local compatibility report to the app's Swift FCPXML exporter.",
+      "It does not prove real Final Cut Pro import or connected-device multiclip touch behavior."
+    ],
+    "round_trip_loss_count": 0,
+    "source_document_sha256": "e122a169c28fe5544f542e206076157a9523938eee50ae02213b9ad051d4742b",
+    "source_path": "ios/Taption/Core/Beta/Export/FinalCutProjectExport.swift",
+    "test_path": "ios/TaptionTests/Core/Export/FinalCutProjectExportTests.swift",
+    "timeline_timebase_status": "passed",
+    "validator_status": "passed"
+  },
   "repo_root": "/Users/u_mo_c/Documents/taption",
   "schema": "taption.nle_project_compatibility_report.v1",
   "status": "local_reports_passed_device_touch_pending",

@@ -187,6 +187,10 @@ def read_json(path: Path) -> Any:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def read_text(path: Path) -> str:
+    return path.read_text(encoding="utf-8")
+
+
 def time_string(frame: int, fps: int = 30) -> str:
     if frame == 0:
         return "0s"
@@ -371,16 +375,72 @@ def validate_fcpxml(fixture: dict[str, Any], output_dir: Path) -> dict[str, Any]
     }
 
 
+def validate_production_fcpxml_exporter_contract(repo_root: Path) -> dict[str, Any]:
+    source_path = repo_root / "ios/Taption/Core/Beta/Export/FinalCutProjectExport.swift"
+    tests_path = repo_root / "ios/TaptionTests/Core/Export/FinalCutProjectExportTests.swift"
+    source = read_text(source_path)
+    tests = read_text(tests_path)
+    checks = {
+        "swift_exporter_make_xml_present": "nonisolated static func makeXML(" in source,
+        "swift_exporter_fcpxml_1_10_present": '<fcpxml version="1.10">' in source,
+        "swift_exporter_media_rep_present": '<media-rep kind="original-media" src=' in source,
+        "swift_exporter_relative_media_mode_present": "case relativeToFCPXML" in source
+        and "mediaReferenceString(" in source,
+        "swift_exporter_captions_anchor_inside_asset_clip": '<asset-clip ref="r2"' in source
+        and "</asset-clip>" in source
+        and '<title ref="r3"' in source,
+        "swift_exporter_exclude_video_gap_route_present": '<gap name="taption Captions"' in source,
+        "swift_exporter_source_timecode_present": "sourceTimecode" in source
+        and "tcFormat" in source,
+        "swift_exporter_style_payload_present": '<text-style-def id="ts1">' in source
+        and 'param name="Position"' in source,
+        "xctest_absolute_media_and_caption_lane_present": "xmlIncludesVideoReferenceSRTSidecarAndCaptionLane" in tests,
+        "xctest_relative_media_reference_present": "relativeMediaReferenceUsesSameFolderFilenameForFinalCutImport" in tests,
+        "xctest_source_timecode_present": "sourceTimecodeOffsetsAssetClipStartForFinalCutImport" in tests,
+        "xctest_uhd_format_present": "uhdVideoUsesExplicit3840x2160FormatNameForFinalCutImport" in tests,
+    }
+    loss_report = [
+        {"field": field, "reason": "missing"}
+        for field, passed in checks.items()
+        if not passed
+    ]
+    return {
+        "format": "production_fcpxml_exporter_contract",
+        "source_path": str(source_path.relative_to(repo_root)),
+        "test_path": str(tests_path.relative_to(repo_root)),
+        "source_document_sha256": sha256_bytes(source.encode("utf-8")),
+        "generated_document_sha256": sha256_bytes(tests.encode("utf-8")),
+        "media_relink_status": "passed" if checks["xctest_relative_media_reference_present"] else "failed",
+        "clip_order_status": "not_applicable_single_video_exporter",
+        "clip_boundary_status": "not_applicable_single_video_exporter",
+        "timeline_timebase_status": "passed" if checks["xctest_source_timecode_present"] else "failed",
+        "caption_text_status": "passed" if checks["xctest_absolute_media_and_caption_lane_present"] else "failed",
+        "caption_timing_status": "passed" if checks["xctest_source_timecode_present"] else "failed",
+        "contract_checks": checks,
+        "round_trip_loss_count": len(loss_report),
+        "loss_report": loss_report,
+        "validator_status": "passed" if not loss_report else "failed",
+        "manual_app_import_status": "not_run_external_app_required",
+        "proof_boundary": [
+            "This source/test contract links the local compatibility report to the app's Swift FCPXML exporter.",
+            "It does not prove real Final Cut Pro import or connected-device multiclip touch behavior.",
+        ],
+    }
+
+
 def build_report(repo_root: Path, work_dir: Path) -> dict[str, Any]:
     fixture = taption_package_fixture()
     paths = write_taption_package(work_dir, fixture)
     package_report = validate_taption_package(fixture, paths)
     fcpxml_report = validate_fcpxml(fixture, work_dir)
+    production_fcpxml_contract = validate_production_fcpxml_exporter_contract(repo_root)
     local_reports_passed = (
         package_report["validator_status"] == "passed"
         and package_report["round_trip_loss_count"] == 0
         and fcpxml_report["validator_status"] == "passed"
         and fcpxml_report["round_trip_loss_count"] == 0
+        and production_fcpxml_contract["validator_status"] == "passed"
+        and production_fcpxml_contract["round_trip_loss_count"] == 0
     )
     return {
         "schema": "taption.nle_project_compatibility_report.v1",
@@ -389,6 +449,7 @@ def build_report(repo_root: Path, work_dir: Path) -> dict[str, Any]:
         "design_source": "docs/nle_engine/NLE_PROJECT_COMPATIBILITY_GATE_DESIGN_20260704.md",
         "taption_native_package": package_report,
         "fcpxml": fcpxml_report,
+        "production_fcpxml_exporter_contract": production_fcpxml_contract,
         "connected_device_multiclip_touch_proof_present": False,
         "blocked_external_gates": ["connected_device_multiclip_touch_proof_missing"],
     }

@@ -64,6 +64,17 @@ class NLEProjectCompatibilityReportWriterTests(unittest.TestCase):
             payload["fcpxml"]["manual_app_import_status"],
             "not_run_external_app_required",
         )
+        production = payload["production_fcpxml_exporter_contract"]
+        self.assertEqual(production["validator_status"], "passed")
+        self.assertEqual(production["round_trip_loss_count"], 0)
+        self.assertEqual(
+            production["manual_app_import_status"],
+            "not_run_external_app_required",
+        )
+        self.assertTrue(production["contract_checks"]["swift_exporter_make_xml_present"])
+        self.assertTrue(production["contract_checks"]["xctest_relative_media_reference_present"])
+        self.assertTrue(production["contract_checks"]["xctest_source_timecode_present"])
+        self.assertTrue(production["contract_checks"]["xctest_uhd_format_present"])
 
 
 if __name__ == "__main__":

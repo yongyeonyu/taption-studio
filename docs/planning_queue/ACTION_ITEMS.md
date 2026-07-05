@@ -443,6 +443,13 @@
 - Local Taption package round-trip fixture/reporting and FCPXML compatibility
   reporting now pass at
   `docs/validation_evidence/nle_project_compatibility_report_20260704.json`.
+- 2026-07-05 KST source slice: the local NLE compatibility report now includes
+  a `production_fcpxml_exporter_contract` section that watches the app's Swift
+  `FinalCutProjectExport.makeXML` source and XCTest coverage for FCPXML 1.10,
+  relative media references, caption anchoring, source timecode, UHD format, and
+  exclude-video gap routing. This keeps the local report tied to the production
+  exporter contract without claiming real Final Cut Pro import or connected-iPad
+  multiclip touch proof.
 - Remaining actions:
   1. Keep LumaFusion `.lfpackage` and VLLO project compatibility blocked until
      official schema documentation, vendor permission, or accepted user-owned
