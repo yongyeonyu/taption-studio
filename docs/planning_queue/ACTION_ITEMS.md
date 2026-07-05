@@ -238,6 +238,17 @@
      `keyboard_retention_active_record_count=0`; this is current-session
      non-repro evidence, not closure for the owner-reported stuck-keyboard
      workflow.
+  6. `2026-07-05 23:13 KST` connected-iPad app-container log collection
+     produced
+     `ios/Reports/Automation/20260705-231307-goal-continuation-keyboard-vad-check-latest.jsonl`
+     and paired input log. `extract_keyboard_focus_incident.py` wrote
+     `ios/Reports/Automation/20260705-231307-goal-continuation-keyboard-vad-check-keyboard-focus.json`
+     with `stuck_candidate=false`, `final_keyboard_visible=false`,
+     `keyboard_visible_record_count=11`, `keyboard_height_max=320.0`,
+     `text_focus_event_count=44`, and
+     `keyboard_retention_active_record_count=64`; this shows the copied current
+     session ended with the keyboard dismissed, but it is still not the affected
+     owner-session stuck workflow.
 - Remaining actions:
   1. Capture the affected iPad's latest Taption log and narrow the event chain
      around `keyboard_visible`, `keyboard_height`,
@@ -300,6 +311,16 @@
      current SRT export content, and burned-video export source, and an empty
      subtitle state still produces no displayed subtitles, corrected export
      rows, or SRT content after manual VAD completes.
+  8. `2026-07-05 23:13 KST` connected-iPad app-container log collection
+     captured fresh multiclip waveform/VAD events: the initial
+     `file_picker_batch` multisource waveform reload had `vad_enabled=false`
+     and `speech_range_count=0`, while the same copied session later recorded
+     `waveform_speech_region_load_started`,
+     `whisper_menu_vad_preflight_requested`,
+     `waveform_speech_region_loaded`, and `whisper_menu_vad_completed` once.
+     This is useful runtime-log evidence that VAD was not auto-run on initial
+     file load and can run as preflight later, but it is not a connected-iPad
+     visual proof of the VAD popup or physical multiclip overlay sync.
 - Remaining actions:
   1. Capture connected-iPad visual proof that media open does not automatically
      run VAD and the bottom VAD popup starts detection only after confirmation.
