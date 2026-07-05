@@ -11,8 +11,8 @@ lives in `docs/archive_legacy/live_doc_full_snapshots_20260628/HANDOFF_full.md`.
 - scheme: `Taption`
 - bundle id: `com.taption.app`
 - canonical branch: `main`
-- current local checkpoint: `01.00.57 (114)`
-- latest TestFlight checkpoint: `01.00.57 (114)` / `VALID` / `INTERNAL_ONLY`
+- current local checkpoint: `01.00.58 (115)`
+- latest TestFlight checkpoint: `01.00.58 (115)` / `VALID` / `INTERNAL_ONLY`
 - latest release tag: `v01.00.19`
 - active execution queue: `docs/planning_queue/ACTION_ITEMS.md`
 - agent workflow router: `docs/workflow_operations/AGENT_HARNESS.md`
@@ -27,11 +27,16 @@ evidence surfaces.
 
 2026-07-06:
 
-- `01.00.57 (114)` is the current local and TestFlight checkpoint.
-  Archive/export/upload passed from clean `main`; App Store Connect processing
-  returned `VALID` / `INTERNAL_ONLY`, delivery UUID
-  `fa650498-94e4-4258-8ec3-1d86dbe40bad`. Latest public release tag remains
+- `01.00.58 (115)` is the current local and TestFlight checkpoint.
+  Archive/export/upload passed from clean `main` release-code commit
+  `7ea9af05c`; App Store Connect processing returned `VALID` /
+  `INTERNAL_ONLY`, delivery UUID
+  `3906a8cc-4e29-4228-932a-22f183b4ef95`. Latest public release tag remains
   `v01.00.19`.
+- Commit `7ea9af05c` is pushed to `origin/main` with the `01.00.58 (115)`
+  version/build bump and release note. Commit `c9b2af4f1` is pushed with the
+  waveform progress rendering gate, analyzer hardening, atomic STT fixture
+  fallback, and stale keyboard focus-target cleanup.
 - Commit `3494fc9e3` is pushed to `origin/main` with the waveform/static-fill/
   high-zoom render-clock optimization and `01.00.57 (114)` release-candidate
   proof docs.
@@ -212,7 +217,7 @@ Every meaningful handoff must state:
 - completed queue history: `docs/planning_queue/complete_action_item.md`
 - validation policy: `docs/quality_validation/VALIDATION.md`
 - generated evidence: `ios/Reports/`
-- release note: `docs/release_notes/RELEASE_v01.00.57.md`
+- release note: `docs/release_notes/RELEASE_v01.00.58.md`
 - historical archive: `docs/archive_legacy/`
 
 Do not copy long dated logs back into this file. Summarize the current truth and

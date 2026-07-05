@@ -47,9 +47,14 @@ as separate proof surfaces.
 
 ## Release Delivery
 
-- Release archive: pending.
-- App Store Connect export: pending.
-- TestFlight upload: pending.
+- Release archive passed:
+  `ios/Reports/Archives/Taption-01.00.58-115.xcarchive`.
+- App Store Connect export passed:
+  `ios/Reports/TestFlightExport/01.00.58-115/Taption.ipa`.
+- TestFlight upload passed. App Store Connect processing returned
+  `VALID` / `INTERNAL_ONLY` for build `115`; delivery UUID
+  `3906a8cc-4e29-4228-932a-22f183b4ef95`.
+- IPA size: `27M` (`26.8MB`); app bundle `43.2MB`; archive `98.9MB`.
 
 ## Next Owner
 
