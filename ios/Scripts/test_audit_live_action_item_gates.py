@@ -144,6 +144,17 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
         self.assertTrue(
             items["manual-vad-menu-and-explicit-speech-region-detection"]["next_unblock_actions"]
         )
+        self.assertEqual(
+            items["manual-vad-menu-and-explicit-speech-region-detection"]["blocked_reasons"],
+            [
+                "connected_ipad_manual_vad_visual_proof_missing",
+                "connected_ipad_vad_overlay_edit_sync_proof_missing",
+            ],
+        )
+        self.assertIn(
+            "Capture connected-iPad visual proof",
+            " ".join(items["manual-vad-menu-and-explicit-speech-region-detection"]["next_unblock_actions"]),
+        )
         self.assertNotIn("playhead-subtitle-preview-fluorescent-yellow-text", items)
         self.assertTrue(items["recognition-model-lifecycle-hardening"]["next_unblock_actions"])
         self.assertNotIn(

@@ -21,6 +21,8 @@ This runbook does not prove completion. It only lists the next evidence needed t
 - Proof boundary:
   - This is preflight evidence only.
   - It does not prove touch latency, L-handle behavior, playback, or edit-mode UI correctness.
+  - This also includes an explicitly labeled internal replay proof for two-finger slice; it is not counted as physical UITouch evidence.
+  - Two-finger slice runner is internal replay-only; physical two-finger slice remains manual-required and is not counted as physical UITouch evidence.
 - Local command aids:
 ```bash
 /usr/bin/automationmodetool status
@@ -58,18 +60,20 @@ python3 ios/Scripts/extract_keyboard_focus_incident.py --latest <latest.jsonl> -
 - Accepted: `false`
 - Safely blocked: `true`
 - Blocked reasons:
-  - automatic_vad_stop_policy_not_proved_current
-  - manual_vad_confirmed_detection_flow_not_proved
+  - connected_ipad_manual_vad_visual_proof_missing
+  - connected_ipad_vad_overlay_edit_sync_proof_missing
 - Next unblock actions:
-  - Prove file load and clip edit paths do not automatically run VAD.
-  - Run speech-region detection only after the owner opens the VAD popup and confirms.
-  - Verify Whisper starts VAD first only when Recognition needs speech regions and no VAD exists.
+  - Capture connected-iPad visual proof that media open does not automatically run VAD and the bottom VAD popup starts detection only after confirmation.
+  - Capture connected-iPad trim/move/delete proof that VAD overlay bands stay aligned after physical multiclip edits.
+  - Verify the manual VAD result remains runtime-only and does not create subtitle rows or export data by itself.
 - Proof boundary:
-  - none
+  - Local source/tests now cover manual VAD entry points and NLE runtime speech-range remapping.
+  - They do not replace current connected-iPad visual proof for the actual VAD popup and physical multiclip edit routes.
 - Local command aids:
 ```bash
-rg -n "VAD|speech region|Auto Caption|Whisper" ios/Taption ios/TaptionTests
-python3 ios/Scripts/audit_whisper_vad_benchmark.py --repo-root . --require-no-vad-accuracy-regression
+rg -n "VAD|speech region|Auto Caption|Whisper|vad_reused|waveform_only_preserving_speech_region" ios/Taption ios/TaptionTests
+DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E ios/Scripts/collect_device_automation_log.sh
+python3 ios/Scripts/audit_live_action_item_gates.py --repo-root . --require-accounted
 ```
 
 ## 4. `recognition-model-lifecycle-hardening`

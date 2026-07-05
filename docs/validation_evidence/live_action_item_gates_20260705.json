@@ -145,29 +145,21 @@
           "touch_retained_render_packet_proof_passed": false
         },
         "trackpad_two_finger_slice_replay_analysis": {
-          "analysis_path": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260705T001349Z-goal-touch-two-finger-replay/two-finger-slice-xcui-analysis.json",
-          "failures": [
-            "missing touch drag summary evidence",
-            "missing XCUITest trackpad two-finger slice replay mode evidence",
-            "missing XCUITest trackpad two-finger slice replay visual evidence",
-            "missing XCUITest trackpad two-finger slice replay request evidence",
-            "missing XCUITest trackpad two-finger slice replay drag summary evidence",
-            "missing XCUITest trackpad two-finger slice replay model commit evidence",
-            "missing XCUITest trackpad two-finger slice replay source evidence"
-          ],
+          "analysis_path": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260705T062754Z-touch-two-finger-replay-postpush/two-finger-slice-xcui-analysis.json",
+          "failures": [],
           "physical_counts": {
             "model_commit": 0
           },
           "present": true,
           "replay_counts": {
-            "drag_summary": 0,
-            "mode": 0,
-            "model_commit": 0,
-            "requested": 0,
-            "source": 0,
-            "visual": 0
+            "drag_summary": 1,
+            "mode": 2,
+            "model_commit": 1,
+            "requested": 1,
+            "source": 6,
+            "visual": 2
           },
-          "replay_proof_passed": false
+          "replay_proof_passed": true
         }
       },
       "id": "touch-latency-procreate-class-input-pipeline",
@@ -176,7 +168,8 @@
       ],
       "proof_boundary": [
         "This is preflight evidence only.",
-        "It does not prove touch latency, L-handle behavior, playback, or edit-mode UI correctness."
+        "It does not prove touch latency, L-handle behavior, playback, or edit-mode UI correctness.",
+        "This also includes an explicitly labeled internal replay proof for two-finger slice; it is not counted as physical UITouch evidence."
       ],
       "proof_requirement": "connected-iPad multitouch, boundary/slice handle, and playback-running/stopped touch proof",
       "safely_blocked": true,
@@ -204,17 +197,20 @@
     {
       "accepted": false,
       "blocked_reasons": [
-        "automatic_vad_stop_policy_not_proved_current",
-        "manual_vad_confirmed_detection_flow_not_proved"
+        "connected_ipad_manual_vad_visual_proof_missing",
+        "connected_ipad_vad_overlay_edit_sync_proof_missing"
       ],
       "facts": {},
       "id": "manual-vad-menu-and-explicit-speech-region-detection",
       "next_unblock_actions": [
-        "Prove file load and clip edit paths do not automatically run VAD.",
-        "Run speech-region detection only after the owner opens the VAD popup and confirms.",
-        "Verify Whisper starts VAD first only when Recognition needs speech regions and no VAD exists."
+        "Capture connected-iPad visual proof that media open does not automatically run VAD and the bottom VAD popup starts detection only after confirmation.",
+        "Capture connected-iPad trim/move/delete proof that VAD overlay bands stay aligned after physical multiclip edits.",
+        "Verify the manual VAD result remains runtime-only and does not create subtitle rows or export data by itself."
       ],
-      "proof_boundary": [],
+      "proof_boundary": [
+        "Local source/tests now cover manual VAD entry points and NLE runtime speech-range remapping.",
+        "They do not replace current connected-iPad visual proof for the actual VAD popup and physical multiclip edit routes."
+      ],
       "safely_blocked": true,
       "status": "blocked"
     },

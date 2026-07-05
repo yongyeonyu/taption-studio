@@ -713,13 +713,17 @@ def manual_vad_item() -> dict[str, Any]:
     return static_blocked_item(
         "manual-vad-menu-and-explicit-speech-region-detection",
         blocked_reasons=[
-            "automatic_vad_stop_policy_not_proved_current",
-            "manual_vad_confirmed_detection_flow_not_proved",
+            "connected_ipad_manual_vad_visual_proof_missing",
+            "connected_ipad_vad_overlay_edit_sync_proof_missing",
         ],
         next_unblock_actions=[
-            "Prove file load and clip edit paths do not automatically run VAD.",
-            "Run speech-region detection only after the owner opens the VAD popup and confirms.",
-            "Verify Whisper starts VAD first only when Recognition needs speech regions and no VAD exists.",
+            "Capture connected-iPad visual proof that media open does not automatically run VAD and the bottom VAD popup starts detection only after confirmation.",
+            "Capture connected-iPad trim/move/delete proof that VAD overlay bands stay aligned after physical multiclip edits.",
+            "Verify the manual VAD result remains runtime-only and does not create subtitle rows or export data by itself.",
+        ],
+        proof_boundary=[
+            "Local source/tests now cover manual VAD entry points and NLE runtime speech-range remapping.",
+            "They do not replace current connected-iPad visual proof for the actual VAD popup and physical multiclip edit routes.",
         ],
     )
 

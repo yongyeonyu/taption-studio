@@ -45,8 +45,9 @@ COMMANDS_BY_ITEM = {
         "cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests -quiet",
     ],
     "manual-vad-menu-and-explicit-speech-region-detection": [
-        "rg -n \"VAD|speech region|Auto Caption|Whisper\" ios/Taption ios/TaptionTests",
-        "python3 ios/Scripts/audit_whisper_vad_benchmark.py --repo-root . --require-no-vad-accuracy-regression",
+        "rg -n \"VAD|speech region|Auto Caption|Whisper|vad_reused|waveform_only_preserving_speech_region\" ios/Taption ios/TaptionTests",
+        "DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E ios/Scripts/collect_device_automation_log.sh",
+        "python3 ios/Scripts/audit_live_action_item_gates.py --repo-root . --require-accounted",
     ],
     "recognition-model-lifecycle-hardening": [
         "python3 ios/Scripts/audit_medium_model_enablement_gate.py --repo-root . --require-blocked",
