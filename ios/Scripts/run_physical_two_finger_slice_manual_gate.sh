@@ -13,5 +13,22 @@ fi
 export DEVICE_LABEL="${DEVICE_LABEL:-ipad-physical-two-finger-slice-manual}"
 export ANALYZE_NLE_TIMELINE_LOG=1
 export NLE_ANALYZER_ARGS="${NLE_ANALYZER_ARGS:---require-fresh --require-touch-drag-summary-evidence --require-touch-drag-summary-detail-fields --require-xcui-trackpad-two-finger-slice-proof}"
+MANUAL_PROOF_WAIT_SECONDS="${MANUAL_PROOF_WAIT_SECONDS:-30}"
+
+if [[ "${INSTALL_AND_LAUNCH_FIRST:-0}" == "1" ]]; then
+  DEVICE_ID="$DEVICE_ID" "$ROOT_DIR/Scripts/install_connected_device.sh"
+fi
+
+if [[ "$MANUAL_PROOF_WAIT_SECONDS" != "0" ]]; then
+  cat <<EOF
+Manual physical two-finger slice proof gate
+
+On the connected iPad, perform a real same-direction two-finger slice on the
+timeline trackpad now. Internal replay does not count for this gate.
+
+Collecting logs in ${MANUAL_PROOF_WAIT_SECONDS}s...
+EOF
+  sleep "$MANUAL_PROOF_WAIT_SECONDS"
+fi
 
 exec "$ROOT_DIR/Scripts/collect_device_automation_log.sh"

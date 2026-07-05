@@ -58,6 +58,7 @@ class LiveActionItemRunbookWriterTests(unittest.TestCase):
         self.assertIn("automationmodetool status", runbook)
         self.assertIn("ios/Scripts/run_multitouch_xcui_device_test.sh", runbook)
         self.assertIn("ios/Scripts/run_two_finger_slice_xcui_device_test.sh", runbook)
+        self.assertIn("MANUAL_PROOF_WAIT_SECONDS=30", runbook)
         self.assertIn("run_physical_two_finger_slice_manual_gate.sh", runbook)
         self.assertIn("`ipad-keyboard-spurious-popup-stuck-dismissal`", runbook)
         self.assertIn("extract_keyboard_focus_incident.py", runbook)
