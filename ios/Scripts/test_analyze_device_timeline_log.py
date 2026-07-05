@@ -8849,7 +8849,8 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
             )
 
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
-        payload = json.loads(result.stdout.split("\nnle_device_timeline_summary", 1)[0])
+        payload = json.loads(result.stdout)
+        self.assertIn("nle_device_timeline_summary", result.stderr)
         self.assertEqual(payload["subtitle_count_max"], 48.0)
         self.assertEqual(payload["used_paired_subtitle_record_count"], 1)
         self.assertEqual(payload["magnet_snapping_state_counts"], {"on": 1})
@@ -8934,7 +8935,8 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
             )
 
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
-        payload = json.loads(result.stdout.split("\nnle_device_timeline_summary", 1)[0])
+        payload = json.loads(result.stdout)
+        self.assertIn("nle_device_timeline_summary", result.stderr)
         self.assertEqual(payload["magnet_snapping_state_counts"], {"off": 1})
         self.assertEqual(payload["session_completion_event"], "beta_device_test_completed")
         self.assertEqual(payload["record_count_after_launch"], 3)

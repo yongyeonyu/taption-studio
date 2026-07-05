@@ -5640,6 +5640,11 @@ final class TaptionUITests: XCTestCase {
             .firstMatch
         let replayButton = app.buttons["button.trackpad.two_finger_slice_replay"].firstMatch
 
+        XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 12), "Missing screen.editor")
+        XCTAssertTrue(
+            app.descendants(matching: .any)["label.video.filename"].waitForExistence(timeout: 15),
+            "Missing video filename before two-finger slice replay"
+        )
         XCTAssertTrue(trackpad.waitForExistence(timeout: 30), "Missing timeline trackpad for physical two-finger slice replay proof")
         XCTAssertTrue(replayButton.waitForExistence(timeout: 10), "Missing two-finger slice replay trigger")
 

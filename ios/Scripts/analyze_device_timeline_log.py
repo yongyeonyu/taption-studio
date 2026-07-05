@@ -10616,7 +10616,8 @@ def main() -> int:
         f"boundary_crossings={playback_subtitle_boundary_crossings} "
         f"cpu_p95={summary['cpu_p95_percent']} "
         f"frame_drop_count={len(drop_values)} "
-        f"codec_route_records={codec_route_records}"
+        f"codec_route_records={codec_route_records}",
+        file=sys.stderr,
     )
     if failures:
         return 5

@@ -105,6 +105,14 @@
      all remained `0`, while replay counts stayed present. Keep this item open
      until a real manual production observation or XCTest body emits non-replay
      UITouch evidence.
+  3. `2026-07-05 KST` local implementation slice: two-finger slice visual
+     feedback now consumes coalesced/predicted `UIEvent` samples only for
+     preview latency, while model commit/split/delete decisions still use actual
+     `UITouch` state. The staged replay UITest now waits for video readiness
+     before tapping the replay trigger, and `analyze_device_timeline_log.py`
+     now keeps JSON output strict by moving the human summary line to stderr.
+     Focused proof passed script/unit/generic-build gates; connected-device
+     XCUITest proof remains blocked until host Automation Mode can be enabled.
 - Remaining actions:
   1. Keep any future physical same-direction two-finger drag as a separate
      proof row if XCTest or manual production observation can emit real UITouch

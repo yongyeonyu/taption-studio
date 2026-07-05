@@ -493,6 +493,7 @@ final class TimelineTrackpadUIView: UIView {
     private var didLogFirstPreviewLatency = false
     private var dragSummaryDiagnostic: TimelineTrackpadDragSummaryDiagnostic?
     private var currentMoveBeganUptime: CFTimeInterval?
+    private var projectedTwoFingerVisualSample: TwoFingerTouchSample?
     private var lastAutomationTwoFingerSliceReplayToken = 0
 
     override init(frame: CGRect) {
@@ -713,6 +714,10 @@ final class TimelineTrackpadUIView: UIView {
         for touch in touches {
             activeTouches[touch] = touch.location(in: self)
         }
+        projectedTwoFingerVisualSample = projectedTwoFingerSample(for: touches, event: event)
+        defer {
+            projectedTwoFingerVisualSample = nil
+        }
         refreshTouchPoints()
         if activeTouches.count >= 2 {
             handleTwoFingerMove()
@@ -809,13 +814,13 @@ final class TimelineTrackpadUIView: UIView {
         logTouchMode("two_finger_pending")
     }
 
-    private func beginTwoFingerSliceFromPending() {
+    private func beginTwoFingerSliceFromPending(initialVisualCentroid: CGPoint? = nil) {
         guard mode == .twoFingerPending else { return }
         finishCurrentMode()
         mode = .twoFingerSlice
         setPlayheadMovementModeActive(false)
         logTouchMode("two_finger_slice", flush: true)
-        emitTwoFingerSliceVisualOffset()
+        emitTwoFingerSliceVisualOffset(currentCentroid: initialVisualCentroid)
     }
 
     private func beginPinchFromPending() {
@@ -933,7 +938,7 @@ final class TimelineTrackpadUIView: UIView {
         case .twoFingerSlice:
             let sample = currentTwoFingerTouchSample()
             twoFingerLatestCentroid = sample.centroid
-            emitTwoFingerSliceVisualOffset()
+            emitTwoFingerSliceVisualOffset(currentCentroid: projectedTwoFingerVisualSample?.centroid)
         case .twoFingerPending:
             let sample = currentTwoFingerTouchSample()
             twoFingerLatestCentroid = sample.centroid
@@ -948,7 +953,7 @@ final class TimelineTrackpadUIView: UIView {
             case .pending:
                 break
             case .slice:
-                beginTwoFingerSliceFromPending()
+                beginTwoFingerSliceFromPending(initialVisualCentroid: projectedTwoFingerVisualSample?.centroid)
             case .pinch:
                 resetTwoFingerSliceVisualOffset()
                 beginPinchFromPending()
@@ -1144,12 +1149,12 @@ final class TimelineTrackpadUIView: UIView {
         }
     }
 
-    private func emitTwoFingerSliceVisualOffset() {
+    private func emitTwoFingerSliceVisualOffset(currentCentroid: CGPoint? = nil) {
         logFirstPreviewLatencyIfNeeded(kind: "two_finger_slice_visual_offset")
         onTwoFingerSliceVisualOffsetChanged(
             TimelineTrackpadGesturePolicy.twoFingerSliceVisualOffsetY(
                 startCentroid: twoFingerStartCentroid,
-                currentCentroid: twoFingerLatestCentroid
+                currentCentroid: currentCentroid ?? twoFingerLatestCentroid
             )
         )
         recordVisualDragCallback(countsAsModelCommit: false)
@@ -1226,6 +1231,28 @@ final class TimelineTrackpadUIView: UIView {
         let dy = points.0.y - points.1.y
         return TwoFingerTouchSample(
             centroid: CGPoint(x: (points.0.x + points.1.x) / 2, y: (points.0.y + points.1.y) / 2),
+            distance: hypot(dx, dy)
+        )
+    }
+
+    private func projectedTwoFingerSample(for touches: Set<UITouch>, event: UIEvent?) -> TwoFingerTouchSample? {
+        guard activeTouches.count >= 2 else { return nil }
+        var projectedTouches = activeTouches
+        for touch in touches {
+            if let predictedPoint = event?.predictedTouches(for: touch)?.last?.location(in: self) {
+                projectedTouches[touch] = predictedPoint
+            } else if let coalescedPoint = event?.coalescedTouches(for: touch)?.last?.location(in: self) {
+                projectedTouches[touch] = coalescedPoint
+            }
+        }
+        var iterator = projectedTouches.values.makeIterator()
+        guard let first = iterator.next(),
+              let second = iterator.next()
+        else { return nil }
+        let dx = first.x - second.x
+        let dy = first.y - second.y
+        return TwoFingerTouchSample(
+            centroid: CGPoint(x: (first.x + second.x) / 2, y: (first.y + second.y) / 2),
             distance: hypot(dx, dy)
         )
     }
