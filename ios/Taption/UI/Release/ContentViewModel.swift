@@ -1126,11 +1126,15 @@ final class ContentViewModel: ObservableObject {
     }
 
     var isVideoLoaded: Bool {
-        selectedVideoURL != nil
+        let nleTimelineTotalFrames = nleTimelineClips.map(\.timelineEndFrame).max() ?? 0
+        return selectedVideoURL != nil
             || selectedPhotoLibraryVideoIdentifier != nil
             || player != nil
             || playbackController.player != nil
-            || (nleTimelineClips.count > 1 && videoState.totalFrames > 0)
+            || (
+                nleTimelineClips.count > 1
+                    && max(videoState.totalFrames, nleTimelineTotalFrames) > 0
+            )
     }
 
     var isHomeScreen: Bool {

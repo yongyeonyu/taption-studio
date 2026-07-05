@@ -135,6 +135,10 @@ extension ContentViewModelTests {
 
         #expect(model.isVideoLoaded == true)
 
+        model.videoState = .empty
+
+        #expect(model.isVideoLoaded == true)
+
         model.player = AVPlayer(playerItem: AVPlayerItem(asset: AVMutableComposition()))
 
         #expect(model.isVideoLoaded == true)
