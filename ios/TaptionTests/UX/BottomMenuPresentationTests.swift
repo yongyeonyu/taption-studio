@@ -36,6 +36,15 @@ struct BottomMenuPresentationTests {
         #expect(BottomMenuItemPresentation.loweredTextOffsetY == 2)
     }
 
+    @Test func vadMenuFollowsAutoCaption() throws {
+        let allItems = BottomMenuItemID.allCases
+        let sttIndex = try #require(allItems.firstIndex(of: .stt))
+        let vadIndex = try #require(allItems.firstIndex(of: .vad))
+
+        #expect(vadIndex == sttIndex + 1)
+        #expect(BottomMenuItemID.vad.rawValue == "vad")
+    }
+
     @Test func progressBarKeepsSmallRecognitionProgressVisible() {
         #expect(BottomMenuProgressPresentation.barHeight == 4)
         #expect(BottomMenuProgressPresentation.progressUsesLayoutNeutralOverlay)

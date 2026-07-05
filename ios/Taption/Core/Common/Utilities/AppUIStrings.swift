@@ -76,6 +76,7 @@ enum AppUIStrings {
     static let settingsWaveformVADPresetTitle = "Preset"
     static let settingsWaveformVADPresetDetail = "0 is conservative and 20 is sensitive."
     static let settingsWaveformVADCustomTitle = "User Settings"
+    static let settingsWaveformVADApplyAndStartTitle = "Apply & Start"
     static let settingsWaveformVADAdvancedTitle = "Advanced"
     static let settingsWaveformVADAdvancedPanelTitle = "Advanced VAD Settings"
     static let settingsWaveformVADModeTitle = "VAD Mode"

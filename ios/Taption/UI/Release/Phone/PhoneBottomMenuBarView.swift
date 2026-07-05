@@ -19,6 +19,7 @@ struct PhoneBottomMenuBarView: View {
     let whisperRecognitionMenuState: WhisperRecognitionMenuState
     let showsSTT2CandidateControls: Bool
     let onSTTRecognitionMenu: () -> Void
+    let onVADMenu: () -> Void
     let onVoice: () -> Void
     let onSettings: () -> Void
     let isVoiceEnabled: Bool
@@ -204,6 +205,7 @@ struct PhoneBottomMenuBarView: View {
             }
             Button(uiText(AppUIStrings.styleMenuTitle, key: MainMenuTranslationKey.caption), action: onStyle)
             Button(uiText(AppUIStrings.sttMenuTitle, key: "menu.stt"), action: onSTTRecognitionMenu)
+            Button(uiText(AppUIStrings.settingsWaveformVADTitle), action: onVADMenu)
             Button(uiText(AppUIStrings.settingsMenuTitle, key: MainMenuTranslationKey.settings), action: onSettings)
             Button(uiText(AppUIStrings.helpMenuTitle, key: MainMenuTranslationKey.help), action: onHelp)
             Divider()

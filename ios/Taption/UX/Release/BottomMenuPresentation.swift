@@ -6,6 +6,7 @@ enum BottomMenuItemID: String, CaseIterable, Equatable {
     case openVideo
     case openProject
     case stt
+    case vad
     case voice
     case style
     case settings

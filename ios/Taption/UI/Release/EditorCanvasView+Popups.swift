@@ -834,6 +834,20 @@ extension EditorCanvasView {
                     }
                 )
             }
+            if isWaveformVADPopupPresented {
+                WaveformVADRunPopupView(
+                    settings: editorInterfaceSettings,
+                    loadState: waveformSpeechRegionLoadState,
+                    onApplyAndStart: { settings in
+                        onApplyEditorInterfaceSettings(settings)
+                        onStartWaveformVADDetection()
+                        isWaveformVADPopupPresented = false
+                    },
+                    onDismiss: {
+                        isWaveformVADPopupPresented = false
+                    }
+                )
+            }
             TouchWidgetEditPopupLayer(
                 subtitleSplitDraft: pendingSubtitleSplitDraft,
                 subtitleMergeProposal: pendingSubtitleMergeProposal,

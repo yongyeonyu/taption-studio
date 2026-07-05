@@ -411,6 +411,9 @@ struct ContentView: View {
             onStopWhisperRecognition: {
                 model.stopWhisperRecognition()
             },
+            onStartWaveformVADDetection: {
+                model.startManualWaveformSpeechRegionDetection(reason: .settingsChange)
+            },
             onSelectSubtitle: { segmentID in
                 model.selectSubtitle(segmentID)
             },

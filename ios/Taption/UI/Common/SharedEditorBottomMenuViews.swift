@@ -8,6 +8,7 @@ struct BottomMenuBarView: View {
     let whisperRecognitionMenuState: WhisperRecognitionMenuState
     let showsSTT2CandidateControls: Bool
     let onSTTRecognitionMenu: () -> Void
+    let onVADMenu: () -> Void
     let onVoice: () -> Void
     let onSettings: () -> Void
     let isVoiceEnabled: Bool
@@ -63,6 +64,7 @@ struct BottomMenuBarView: View {
                     whisperRecognitionMenuState: whisperRecognitionMenuState,
                     showsSTT2CandidateControls: showsSTT2CandidateControls,
                     onSTTRecognitionMenu: onSTTRecognitionMenu,
+                    onVADMenu: onVADMenu,
                     onVoice: onVoice,
                     onSettings: onSettings,
                     isVoiceEnabled: isVoiceEnabled,
@@ -98,6 +100,7 @@ struct BottomMenuBarView: View {
                     whisperRecognitionMenuState: whisperRecognitionMenuState,
                     showsSTT2CandidateControls: showsSTT2CandidateControls,
                     onSTTRecognitionMenu: onSTTRecognitionMenu,
+                    onVADMenu: onVADMenu,
                     onVoice: onVoice,
                     onSettings: onSettings,
                     isVoiceEnabled: isVoiceEnabled,

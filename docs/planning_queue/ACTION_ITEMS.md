@@ -178,20 +178,20 @@
      settings/default loads, and NLE multisource waveform reloads; waveform
      loading remains automatic and speech ranges stay empty until explicit VAD.
   2. A manual speech-region detection entry point exists for the current media;
-     bottom-menu button/popup wiring and Auto Caption preflight are still open.
+     Auto Caption preflight is still open.
+  3. Bottom-menu `VAD` now appears immediately after `Auto Caption` and opens a
+     confirmation popup with VAD on/off, preset level, and preset/user-settings
+     mode controls; `Apply & Start` applies the draft settings, clears stale
+     ranges through the manual entry point, starts explicit detection, and uses
+     the existing VAD progress overlay.
 - Remaining actions:
-  1. Wire the explicit VAD entry point to user-facing controls.
-  2. Add a bottom-menu `VAD` button immediately after `Auto Caption`.
-  3. Show a VAD settings popup before running detection; reuse the existing
-     preset/custom/advanced VAD controls.
-  4. Make `Apply & Start` save the selected VAD settings, clear stale speech
-     ranges, start explicit speech-region detection for the current media, and
-     display progress.
-  5. When Auto Caption / Whisper starts and no current VAD speech ranges exist,
+  1. Expose or deep-link the existing advanced VAD controls from the dedicated
+     VAD confirmation popup without duplicating the advanced settings state.
+  2. When Auto Caption / Whisper starts and no current VAD speech ranges exist,
      run VAD first, then continue Whisper/STT from those detected speech ranges.
-  6. Keep results runtime-only: populate waveform/timeline speech ranges for
+  3. Keep results runtime-only: populate waveform/timeline speech ranges for
      checking and snapping, but do not create subtitle rows or export data.
-  7. After clip delete, gap snap, or other NLE timeline edits, delete/shift/edit
+  4. After clip delete, gap snap, or other NLE timeline edits, delete/shift/edit
      the runtime VAD speech ranges with the same timing policy used for subtitle
      rows so VAD overlays stay synchronized.
 - Owner files:

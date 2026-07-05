@@ -42,6 +42,7 @@ struct EditorCanvasView: View {
     let onPrewarmWhisperRecognitionModel: () -> Void
     let onStartWhisperRecognition: () -> Void
     let onStopWhisperRecognition: () -> Void
+    let onStartWaveformVADDetection: () -> Void
     let onSelectSubtitle: (UUID) -> Void
     let onSelectSubtitleWithPlayhead: (UUID, Int?) -> Void
     let onAssignNextSpeaker: (UUID, Int?, Int?) -> Void
@@ -209,6 +210,7 @@ struct EditorCanvasView: View {
     @State var isSubtitleStylePopupPresented = false
     @State var isEditorSettingsPopupPresented = false
     @State var isWhisperRecognitionPopupPresented = false
+    @State var isWaveformVADPopupPresented = false
     @State var premiumFeaturePrompt: PremiumFeature?
     @State var isVoiceInputPanelPresented = false
     @State var voiceInputBoundaryStartFrame: Int?
@@ -528,6 +530,9 @@ struct EditorCanvasView: View {
         }
         if isWhisperRecognitionPopupPresented {
             return .stt
+        }
+        if isWaveformVADPopupPresented {
+            return .vad
         }
         if voiceScriptState.isActive
             || voiceInputSpeechSessionState != nil

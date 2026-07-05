@@ -760,8 +760,19 @@ extension EditorCanvasView {
                     activeSubtitleSelectionMove = nil
                     isEditorSettingsPopupPresented = false
                     isSubtitleStylePopupPresented = false
+                    isWaveformVADPopupPresented = false
                     onPrewarmWhisperRecognitionModel()
                     isWhisperRecognitionPopupPresented = true
+                },
+                onVADMenu: {
+                    cancelVoiceInputPanels()
+                    onStopVoiceScriptAuthoring()
+                    pendingSubtitleSelectionAction = nil
+                    activeSubtitleSelectionMove = nil
+                    isEditorSettingsPopupPresented = false
+                    isSubtitleStylePopupPresented = false
+                    isWhisperRecognitionPopupPresented = false
+                    isWaveformVADPopupPresented = true
                 },
                 onVoice: {
                     switch VoiceInputMenuContextResolver.primaryToolbarButtonAction(
@@ -790,6 +801,7 @@ extension EditorCanvasView {
                     activeSubtitleSelectionMove = nil
                     isSubtitleStylePopupPresented = false
                     isWhisperRecognitionPopupPresented = false
+                    isWaveformVADPopupPresented = false
                     isEditorSettingsPopupPresented = true
                 },
                 isVoiceEnabled: featureAccessSnapshot.voiceTools.isEnabled,
@@ -851,6 +863,7 @@ extension EditorCanvasView {
                     pendingSubtitleSelectionAction = nil
                     isEditorSettingsPopupPresented = false
                     isWhisperRecognitionPopupPresented = false
+                    isWaveformVADPopupPresented = false
                     isSubtitleStylePopupPresented = true
                 },
                 isPremiumActive: isPremiumActive,
@@ -864,6 +877,7 @@ extension EditorCanvasView {
                     isEditorSettingsPopupPresented = false
                     isSubtitleStylePopupPresented = false
                     isWhisperRecognitionPopupPresented = false
+                    isWaveformVADPopupPresented = false
                     onHelp()
                 },
                 onExit: {
@@ -873,6 +887,7 @@ extension EditorCanvasView {
                     isEditorSettingsPopupPresented = false
                     isSubtitleStylePopupPresented = false
                     isWhisperRecognitionPopupPresented = false
+                    isWaveformVADPopupPresented = false
                     onExit()
                 }
             )

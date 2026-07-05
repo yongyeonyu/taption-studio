@@ -19,6 +19,7 @@ struct PadBottomMenuBarView: View {
     let whisperRecognitionMenuState: WhisperRecognitionMenuState
     let showsSTT2CandidateControls: Bool
     let onSTTRecognitionMenu: () -> Void
+    let onVADMenu: () -> Void
     let onVoice: () -> Void
     let onSettings: () -> Void
     let isVoiceEnabled: Bool
@@ -225,6 +226,7 @@ struct PadBottomMenuBarView: View {
                 showsInlineProgress: BottomMenuProgressPresentation.showsInlineSTTProgress(isPhone: false),
                 onPresentMenu: onSTTRecognitionMenu
             )
+            footerButton(.vad, AppUIStrings.settingsWaveformVADTitle, action: onVADMenu)
             footerButton(.settings, AppUIStrings.settingsMenuTitle, translationKey: MainMenuTranslationKey.settings, action: onSettings)
             footerButton(.help, AppUIStrings.helpMenuTitle, translationKey: MainMenuTranslationKey.help, action: onHelp)
             footerButton(
