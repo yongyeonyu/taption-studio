@@ -116,6 +116,11 @@ struct NLEClipStripTimelineLayoutTests {
             from: "private var canvasControlsPresentedBinding",
             to: "private static func sourceStatusWidth"
         )
+        let canvasGuideSource = try sourceSlice(
+            in: panelSource,
+            from: "if isVideoLoaded && localVideoContainerRect.width > 0",
+            to: "if isCanvasAdjustModeActive"
+        )
         let clipDeleteButtonSource = try sourceSlice(
             in: panelSource,
             from: "private func topRightCloseActionButton",
@@ -137,6 +142,9 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(panelSource.contains("private static func videoSafeContainerRect"))
         #expect(panelSource.contains(".stroke(Color.blue.opacity(0.50), lineWidth: 1)"))
         #expect(panelSource.contains(".frame(width: safeVideoRect.width, height: safeVideoRect.height)"))
+        #expect(String(canvasGuideSource).contains(".frame(width: localVideoContainerRect.width, height: localVideoContainerRect.height)"))
+        #expect(String(canvasGuideSource).contains(".position(x: localVideoContainerRect.midX, y: localVideoContainerRect.midY)"))
+        #expect(!String(canvasGuideSource).contains("videoContentRect"))
         #expect(widgetsSource.contains("onApplyVideoCanvasDisplaySettingsToAllClips: onApplyVideoCanvasDisplaySettingsToAllClips"))
         #expect(panelSource.contains("isCanvasControlsPresented = false"))
         #expect(panelSource.contains("isCanvasAdjustModeActive = false"))

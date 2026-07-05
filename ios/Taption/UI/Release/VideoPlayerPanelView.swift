@@ -140,11 +140,11 @@ struct VideoPlayerPanelView: View {
                             isPremiumActive: isPremiumActive
                         )
 
-                        if isVideoLoaded && videoContentRect.width > 0 && videoContentRect.height > 0 {
+                        if isVideoLoaded && localVideoContainerRect.width > 0 && localVideoContainerRect.height > 0 {
                             Rectangle()
                                 .stroke(Color.blue.opacity(0.50), lineWidth: 1)
-                                .frame(width: videoContentRect.width, height: videoContentRect.height)
-                                .position(x: videoContentRect.midX, y: videoContentRect.midY)
+                                .frame(width: localVideoContainerRect.width, height: localVideoContainerRect.height)
+                                .position(x: localVideoContainerRect.midX, y: localVideoContainerRect.midY)
                                 .allowsHitTesting(false)
                                 .accessibilityHidden(true)
                         }
