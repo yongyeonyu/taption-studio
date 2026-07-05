@@ -42,10 +42,16 @@ extension EditorCanvasView {
     }
 
     func isEditingOrRetainingKeyboard(editorUIMode: EditorUIMode?) -> Bool {
-        editorUIMode?.isEditing
-            ?? (editorMode.isEditing
-                || isSubtitleEditorTextFocused
-                || isTimelineSubtitleTextFocused
-                || textInputNavigationController.shouldRouteSpecialNavigationToTextEditing)
+        let hasLiveTextInputRoute =
+            isSubtitleEditorTextFocused
+            || isTimelineSubtitleTextFocused
+            || textInputNavigationController.hasFocusedTextInputRegistration
+            || textInputNavigationController.hasAnyActiveTextInputRegistration
+            || textInputNavigationController.isKeyboardRetentionActive
+            || textInputNavigationController.shouldRouteSpecialNavigationToTextEditing
+        guard editorMode.isEditing || editorUIMode?.isEditing == true else {
+            return hasLiveTextInputRoute
+        }
+        return hasLiveTextInputRoute || keyboardHeight > 80
     }
 }

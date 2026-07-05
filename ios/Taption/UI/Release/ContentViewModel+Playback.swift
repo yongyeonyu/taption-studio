@@ -1173,7 +1173,9 @@ extension ContentViewModel {
     }
 
     var shouldDeferPlaybackSelectionSync: Bool {
-        false
+        isPlaying
+            && pendingPlaybackSelectionOverride == nil
+            && !isSelectedSubtitleLoopPlaybackActive
     }
 
     func shouldLogPlaybackActiveSubtitleSync(
