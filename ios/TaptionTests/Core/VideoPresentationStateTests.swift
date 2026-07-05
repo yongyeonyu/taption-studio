@@ -61,6 +61,52 @@ struct VideoPresentationStateTests {
         #expect(!VideoCanvasDisplayLayout.contentOverflowsContainer(contentRect: fitRect, containerRect: bounds))
     }
 
+    @Test func videoCanvasGuideStaysFixedWhileCustomAdjustmentMovesSource() {
+        let sourceSize = CGSize(width: 1920, height: 1080)
+        let bounds = CGRect(x: 0, y: 0, width: 300, height: 300)
+        let verticalCanvas = VideoCanvasDisplaySettings(
+            aspectRatioPreset: .ratio9x16,
+            fitMethod: .custom,
+            linkedScale: 1.4,
+            positionX: 24,
+            positionY: -18
+        )
+        let identityVerticalCanvas = VideoCanvasDisplaySettings(
+            aspectRatioPreset: .ratio9x16,
+            fitMethod: .custom
+        )
+
+        let adjustedGuide = VideoCanvasDisplayLayout.guideRect(
+            sourceSize: sourceSize,
+            containerRect: bounds,
+            settings: verticalCanvas
+        )
+        let identityGuide = VideoCanvasDisplayLayout.guideRect(
+            sourceSize: sourceSize,
+            containerRect: bounds,
+            settings: identityVerticalCanvas
+        )
+        let adjustedSource = VideoCanvasDisplayLayout.adjustedSourceRect(
+            sourceSize: sourceSize,
+            guideRect: adjustedGuide,
+            settings: verticalCanvas
+        )
+        let identitySource = VideoCanvasDisplayLayout.adjustedSourceRect(
+            sourceSize: sourceSize,
+            guideRect: identityGuide,
+            settings: identityVerticalCanvas
+        )
+
+        #expect(adjustedGuide == identityGuide)
+        #expect(adjustedGuide == CGRect(x: 65.625, y: 0, width: 168.75, height: 300))
+        #expect(adjustedSource != identitySource)
+        #expect(adjustedSource.midX == identitySource.midX + 24)
+        #expect(adjustedSource.midY == identitySource.midY - 18)
+        #expect(adjustedSource.width == identitySource.width * 1.4)
+        #expect(adjustedSource.height == identitySource.height * 1.4)
+        #expect(VideoCanvasDisplayLayout.contentOverflowsContainer(contentRect: adjustedSource, containerRect: adjustedGuide))
+    }
+
     @Test func formatsPlayerLabelsLikeDesktopBar() {
         let state = VideoPresentationState(
             currentTime: 666,

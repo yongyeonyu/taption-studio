@@ -84,14 +84,19 @@ struct VideoPlayerPanelView: View {
                 let chromeStyle = editorInterfaceSettings.palette
                 let safeVideoRect = Self.videoSafeContainerRect(in: proxy.size, compact: compact)
                 let localVideoContainerRect = CGRect(origin: .zero, size: safeVideoRect.size)
-                let videoContentRect = VideoCanvasDisplayLayout.contentRect(
+                let canvasGuideRect = VideoCanvasDisplayLayout.guideRect(
                     sourceSize: videoState.resolution,
                     containerRect: localVideoContainerRect,
                     settings: videoCanvasDisplaySettings
                 )
+                let adjustedVideoContentRect = VideoCanvasDisplayLayout.adjustedSourceRect(
+                    sourceSize: videoState.resolution,
+                    guideRect: canvasGuideRect,
+                    settings: videoCanvasDisplaySettings
+                )
                 let videoContentOverflowsSafeArea = VideoCanvasDisplayLayout.contentOverflowsContainer(
-                    contentRect: videoContentRect,
-                    containerRect: localVideoContainerRect
+                    contentRect: adjustedVideoContentRect,
+                    containerRect: canvasGuideRect
                 )
                 let canAdjustVideoCanvas = videoContentOverflowsSafeArea || !videoCanvasDisplaySettings.isCustomAdjustIdentity
 
@@ -118,6 +123,8 @@ struct VideoPlayerPanelView: View {
                                 player: player,
                                 displaySettings: videoCanvasDisplaySettings
                             )
+                            .frame(width: canvasGuideRect.width, height: canvasGuideRect.height)
+                            .position(x: canvasGuideRect.midX, y: canvasGuideRect.midY)
                             .clipped()
                         } else if isVideoLoaded {
                             Text(AppUIStrings.videoReadyMessage)
@@ -132,7 +139,7 @@ struct VideoPlayerPanelView: View {
                         VideoPlayerLocalizedSubtitleOverlay(
                             sourceName: videoState.sourceName,
                             isPlaying: isPlaying,
-                            videoContentRect: videoContentRect,
+                            videoContentRect: canvasGuideRect,
                             activeSubtitleText: activeSubtitleText,
                             activeSubtitleSegment: activeSubtitleSegment,
                             subtitleStyleSettings: subtitleStyleSettings,
@@ -140,11 +147,11 @@ struct VideoPlayerPanelView: View {
                             isPremiumActive: isPremiumActive
                         )
 
-                        if isVideoLoaded && localVideoContainerRect.width > 0 && localVideoContainerRect.height > 0 {
+                        if isVideoLoaded && canvasGuideRect.width > 0 && canvasGuideRect.height > 0 {
                             Rectangle()
                                 .stroke(Color.blue.opacity(0.50), lineWidth: 1)
-                                .frame(width: localVideoContainerRect.width, height: localVideoContainerRect.height)
-                                .position(x: localVideoContainerRect.midX, y: localVideoContainerRect.midY)
+                                .frame(width: canvasGuideRect.width, height: canvasGuideRect.height)
+                                .position(x: canvasGuideRect.midX, y: canvasGuideRect.midY)
                                 .allowsHitTesting(false)
                                 .accessibilityHidden(true)
                         }
@@ -219,7 +226,7 @@ struct VideoPlayerPanelView: View {
                 }
                 .overlay {
                     ZStack {
-                        if isVideoLoaded && videoContentRect.width > 0 && videoContentRect.height > 0 {
+                        if isVideoLoaded && canvasGuideRect.width > 0 && canvasGuideRect.height > 0 {
                             let centerPlaybackHitRect = VideoCenterPlaybackHitAreaPolicy.centeredRect(in: safeVideoRect.size)
                                 .offsetBy(dx: safeVideoRect.minX, dy: safeVideoRect.minY)
                             // Route A (SwiftUI Button): active when preservesKeyboardOnTouch == false
@@ -293,7 +300,7 @@ struct VideoPlayerPanelView: View {
                     }
                 }
                 .overlay {
-                    if isVideoLoaded && videoContentRect.width > 0 && videoContentRect.height > 0 {
+                    if isVideoLoaded && canvasGuideRect.width > 0 && canvasGuideRect.height > 0 {
                         let centerPlaybackHitRect = VideoCenterPlaybackHitAreaPolicy.centeredRect(in: safeVideoRect.size)
                             .offsetBy(dx: safeVideoRect.minX, dy: safeVideoRect.minY)
                         // Route B (UIKit overlay): active when preservesKeyboardOnTouch == true

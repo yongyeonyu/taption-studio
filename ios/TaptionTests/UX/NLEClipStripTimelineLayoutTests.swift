@@ -118,8 +118,18 @@ struct NLEClipStripTimelineLayoutTests {
         )
         let canvasGuideSource = try sourceSlice(
             in: panelSource,
-            from: "if isVideoLoaded && localVideoContainerRect.width > 0",
+            from: "if isVideoLoaded && canvasGuideRect.width > 0",
             to: "if isCanvasAdjustModeActive"
+        )
+        let playerViewSource = try sourceSlice(
+            in: panelSource,
+            from: "LightweightVideoPlayerView(",
+            to: "VideoPlayerLocalizedSubtitleOverlay("
+        )
+        let overflowSource = try sourceSlice(
+            in: panelSource,
+            from: "let videoContentOverflowsSafeArea = VideoCanvasDisplayLayout.contentOverflowsContainer(",
+            to: "let canAdjustVideoCanvas"
         )
         let clipDeleteButtonSource = try sourceSlice(
             in: panelSource,
@@ -138,13 +148,22 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(panelSource.contains("isPresented: canvasControlsPresentedBinding"))
         #expect(panelSource.contains("VideoCanvasAdjustModeButton("))
         #expect(panelSource.contains("VideoCanvasAdjustmentGestureLayer("))
+        #expect(panelSource.contains("let canvasGuideRect = VideoCanvasDisplayLayout.guideRect("))
+        #expect(panelSource.contains("let adjustedVideoContentRect = VideoCanvasDisplayLayout.adjustedSourceRect("))
+        #expect(!panelSource.contains("sourceVideoContentRect"))
         #expect(panelSource.contains("VideoCanvasDisplayLayout.contentOverflowsContainer("))
         #expect(panelSource.contains("private static func videoSafeContainerRect"))
         #expect(panelSource.contains(".stroke(Color.blue.opacity(0.50), lineWidth: 1)"))
         #expect(panelSource.contains(".frame(width: safeVideoRect.width, height: safeVideoRect.height)"))
-        #expect(String(canvasGuideSource).contains(".frame(width: localVideoContainerRect.width, height: localVideoContainerRect.height)"))
-        #expect(String(canvasGuideSource).contains(".position(x: localVideoContainerRect.midX, y: localVideoContainerRect.midY)"))
-        #expect(!String(canvasGuideSource).contains("videoContentRect"))
+        #expect(panelSource.contains("videoContentRect: canvasGuideRect"))
+        #expect(String(playerViewSource).contains(".frame(width: canvasGuideRect.width, height: canvasGuideRect.height)"))
+        #expect(String(playerViewSource).contains(".position(x: canvasGuideRect.midX, y: canvasGuideRect.midY)"))
+        #expect(!String(playerViewSource).contains("adjustedVideoContentRect"))
+        #expect(String(overflowSource).contains("contentRect: adjustedVideoContentRect"))
+        #expect(String(overflowSource).contains("containerRect: canvasGuideRect"))
+        #expect(String(canvasGuideSource).contains(".frame(width: canvasGuideRect.width, height: canvasGuideRect.height)"))
+        #expect(String(canvasGuideSource).contains(".position(x: canvasGuideRect.midX, y: canvasGuideRect.midY)"))
+        #expect(!String(canvasGuideSource).contains("adjustedVideoContentRect"))
         #expect(widgetsSource.contains("onApplyVideoCanvasDisplaySettingsToAllClips: onApplyVideoCanvasDisplaySettingsToAllClips"))
         #expect(panelSource.contains("isCanvasControlsPresented = false"))
         #expect(panelSource.contains("isCanvasAdjustModeActive = false"))

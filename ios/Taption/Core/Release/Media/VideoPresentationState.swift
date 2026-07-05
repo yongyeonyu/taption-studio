@@ -295,6 +295,45 @@ nonisolated struct VideoCanvasDisplaySettings: Codable, Equatable, Sendable {
 }
 
 enum VideoCanvasDisplayLayout {
+    nonisolated static func guideRect(
+        sourceSize: CGSize,
+        containerRect: CGRect,
+        settings: VideoCanvasDisplaySettings
+    ) -> CGRect {
+        let canvasSize = settings.canvasSize(sourceSize: sourceSize)
+        return SubtitleOverlayPresentationMetrics.aspectFitRect(contentSize: canvasSize, in: containerRect)
+    }
+
+    nonisolated static func adjustedSourceRect(
+        sourceSize: CGSize,
+        guideRect: CGRect,
+        settings: VideoCanvasDisplaySettings
+    ) -> CGRect {
+        let source = sourceSize.width > 0 && sourceSize.height > 0
+            ? sourceSize
+            : CGSize(width: 1920, height: 1080)
+        let baseRect: CGRect
+        switch settings.fitMethod {
+        case .fit, .actual, .custom:
+            baseRect = SubtitleOverlayPresentationMetrics.aspectFitRect(contentSize: source, in: guideRect)
+        case .fill:
+            baseRect = aspectFillRect(contentSize: source, in: guideRect)
+        case .stretch:
+            baseRect = guideRect
+        }
+
+        guard settings.fitMethod == .custom else { return baseRect }
+        let scaleX = settings.effectiveScaleX
+        let scaleY = settings.effectiveScaleY
+        let scaledSize = CGSize(width: baseRect.width * scaleX, height: baseRect.height * scaleY)
+        return CGRect(
+            x: baseRect.midX - scaledSize.width / 2 + settings.effectivePosition.x,
+            y: baseRect.midY - scaledSize.height / 2 + settings.effectivePosition.y,
+            width: scaledSize.width,
+            height: scaledSize.height
+        )
+    }
+
     nonisolated static func contentRect(
         sourceSize: CGSize,
         containerRect: CGRect,
