@@ -338,6 +338,29 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
   - This is source/test/build proof only; connected-iPad VAD popup visual proof,
     media-open no-auto-VAD visual proof, and multiclip overlay sync proof remain
     separate open gates.
+- latest manual VAD cut-boundary foundation proof:
+  - Explicit manual VAD now starts the existing provisional
+    `VideoCutBoundaryBackgroundDetector` alongside waveform speech-region
+    loading, cancels the older background candidate task for that request, and
+    merges detected frames into `TimelineCutBoundaryCandidateStore` without
+    replacing existing exact candidates.
+  - The candidate-store merge accepts the current timeline frame count, so an
+    empty store no longer clamps manual-VAD detected frames to frame `0`.
+    Automation source labels use `manual_vad_provisional_detection` because this
+    is not yet the precise desktop-style detector.
+  - `git diff --check` passed.
+  - Focused boundary/detector/ViewModel tests passed on connected iPad:
+    `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'id=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E' -parallel-testing-enabled NO -only-testing:TaptionTests/SubtitleBoundarySnappingTests -only-testing:TaptionTests/VideoCutBoundaryBackgroundDetectorTests -only-testing:TaptionTests/ContentViewModelTests/waveformSpeechRegionLoadingStateCommitsAsyncResultWithoutBlockingEditor -only-testing:TaptionTests/ContentViewModelTests/manualVADStartsWaveformSpeechRegionsWithoutWaitingForWaveform -quiet`.
+    Log: `ios/Reports/Logs/manual-vad-cut-boundary-focused-tests.log`.
+    Two preceding simulator reruns failed before test-body execution with
+    `Busy ("Application failed preflight checks")`, so they are not counted as
+    product-code failures.
+  - Generic iOS build passed:
+    `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`.
+    Log: `ios/Reports/Logs/manual-vad-cut-boundary-generic-ios-build.log`.
+  - This is source/test/build proof only. Project persistence, ruler handles,
+    magnetic snapping, precise visual cut refinement, Whisper edge alignment,
+    and connected-iPad visual proof remain open in `ACTION_ITEMS.md`.
 - latest C132 retained visible-window subtitle layout cache proof:
   - `SubtitleFrameTrackView` now reuses retained-window `visibleBlocks` and
     `VisibleBlockLayout` packets when the render window, pinned IDs, boundary

@@ -84,16 +84,17 @@ python3 ios/Scripts/audit_live_action_item_gates.py --repo-root . --require-acco
 - Accepted: `false`
 - Safely blocked: `true`
 - Blocked reasons:
-  - manual_vad_precise_cut_detection_not_implemented
+  - manual_vad_path_only_has_provisional_cut_candidate_merge
   - cut_boundaries_not_persisted_as_editable_project_state
   - ruler_cut_boundary_handle_and_snap_proof_missing
   - stt_cut_alignment_connected_ipad_proof_missing
 - Next unblock actions:
-  - Run precise cut-boundary detection when manual VAD is confirmed, without overwriting saved exact/user cut boundaries.
+  - Replace/extend the current manual-VAD provisional detector path with precise cut-boundary detection, without overwriting saved exact/user cut boundaries.
   - Persist detected/exact cut boundaries through project save, autosave, and reopen.
   - Add ruler triangle handles, drag/delete interactions, magnetic snapping, and STT boundary alignment proof.
 - Proof boundary:
-  - Existing background cut candidate sources and snap candidate names do not complete manual-VAD-triggered precise cut detection.
+  - Manual VAD now starts a provisional cut-candidate scan/merge foundation and preserves exact candidates.
+  - Existing provisional cut candidate sources and snap candidate names do not complete manual-VAD-triggered precise cut detection.
   - Completion requires project persistence, ruler UI, snapping, STT alignment, and connected-iPad proof.
 - Local command aids:
 ```bash

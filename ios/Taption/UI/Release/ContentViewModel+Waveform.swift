@@ -70,6 +70,12 @@ extension ContentViewModel {
                let sourceID = runtimeOverrides.waveformSourceID {
                 let requestID = waveformSpeechRegionSession.beginRequest()
                 waveformSpeechRegionLoadState = .loading(requestID: requestID, progress: 0.0)
+                startManualVADCutBoundaryDetectionIfPossible(
+                    asset: asset,
+                    sourceName: sourceID,
+                    requestID: requestID,
+                    reason: reason
+                )
                 scheduleWaveformSpeechRegionLoad(
                     from: asset,
                     sourceID: sourceID,
@@ -83,6 +89,12 @@ extension ContentViewModel {
             if let selectedVideoURL {
                 let requestID = waveformSpeechRegionSession.beginRequest()
                 waveformSpeechRegionLoadState = .loading(requestID: requestID, progress: 0.0)
+                startManualVADCutBoundaryDetectionIfPossible(
+                    asset: AVURLAsset(url: selectedVideoURL),
+                    sourceName: AutomationLogger.pathTail(selectedVideoURL),
+                    requestID: requestID,
+                    reason: reason
+                )
                 scheduleWaveformSpeechRegionLoad(
                     from: selectedVideoURL,
                     requestID: requestID,
@@ -99,6 +111,12 @@ extension ContentViewModel {
             let requestID = waveformSpeechRegionSession.beginRequest()
             waveformSpeechRegionLoadState = .loading(requestID: requestID, progress: 0.0)
             let sourceID = selectedPhotoLibraryVideoIdentifier ?? videoState.sourceName
+            startManualVADCutBoundaryDetectionIfPossible(
+                asset: asset,
+                sourceName: sourceID,
+                requestID: requestID,
+                reason: reason
+            )
             scheduleWaveformSpeechRegionLoad(
                 from: asset,
                 sourceID: sourceID,
@@ -106,6 +124,120 @@ extension ContentViewModel {
                 requestID: requestID,
                 reason: reason
             )
+        }
+
+        func startManualVADCutBoundaryDetectionIfPossible(
+            asset: AVAsset?,
+            sourceName: String,
+            requestID: UUID,
+            reason: WaveformSpeechRegionReloadReason
+        ) {
+            cancelBackgroundCutBoundaryDetection(reason: "manual_vad_scan_started")
+            let detectionSource = "manual_vad_provisional_detection"
+            let totalFrames = max(0, videoState.totalFrames)
+            let duration = videoState.durationFrameTime
+            guard let asset, totalFrames > 1, duration > 0 else {
+                cutBoundaryDetectionLastStatus = "manual_vad_skipped"
+                cutBoundaryDetectionLastSampleCount = 0
+                logAutomation(
+                    "cut_boundary_manual_vad_scan_skipped",
+                    fields: [
+                        "source": .string(detectionSource),
+                        "source_name": .string(sourceName),
+                        "reason": .string("\(reason)"),
+                        "total_frames": .int(totalFrames),
+                        "status": .string("missing_asset_or_empty_timeline")
+                    ]
+                )
+                return
+            }
+
+            cutBoundaryDetectionLastStatus = "manual_vad_started"
+            cutBoundaryDetectionLastSampleCount = 0
+            let fps = videoState.normalizedFPS
+            cutBoundaryDetectionTask = Task(priority: .utility) { [weak self] in
+                await MainActor.run { [weak self] in
+                    guard let self,
+                          self.waveformSpeechRegionSession.matches(requestID)
+                    else { return }
+                    self.logAutomation(
+                        "cut_boundary_manual_vad_scan_started",
+                        fields: [
+                            "source": .string(detectionSource),
+                            "source_name": .string(sourceName),
+                            "reason": .string("\(reason)"),
+                            "total_frames": .int(totalFrames),
+                            "fps": .double(fps),
+                            "duration_sec": .double(duration)
+                        ]
+                    )
+                }
+                guard !Task.isCancelled else { return }
+                let result = await VideoCutBoundaryBackgroundDetector.detect(
+                    in: asset,
+                    fps: fps,
+                    totalFrames: totalFrames,
+                    duration: duration
+                )
+                await MainActor.run { [weak self] in
+                    guard let self else { return }
+                    guard self.waveformSpeechRegionSession.matches(requestID),
+                          self.videoState.totalFrames == totalFrames
+                    else {
+                        self.cutBoundaryDetectionLastStatus = "manual_vad_stale"
+                        self.cutBoundaryDetectionLastSampleCount = result.sampleCount
+                        self.cutBoundaryDetectionTask = nil
+                        self.logAutomation(
+                            "cut_boundary_manual_vad_scan_stale",
+                            fields: [
+                                "source": .string(detectionSource),
+                                "source_name": .string(sourceName),
+                                "detected_frame_count": .int(result.frames.count),
+                                "sample_count": .int(result.sampleCount),
+                                "status": .string("stale_result_ignored")
+                            ]
+                        )
+                        return
+                    }
+
+                    let previousExactCount = self.timelineCutBoundaryCandidates.exactCount
+                    let store = self.timelineCutBoundaryCandidates.mergingDetected(
+                        frames: result.frames,
+                        totalFrames: totalFrames
+                    )
+                    self.timelineCutBoundaryCandidates = store
+                    let detectedFramesWereFound = !result.frames.isEmpty
+                    self.cutBoundaryDetectionLastStatus = detectedFramesWereFound ? "manual_vad_ok" : "manual_vad_empty_no_detected_cuts"
+                    self.cutBoundaryDetectionLastSampleCount = result.sampleCount
+                    self.logAutomation(
+                        "cut_boundary_manual_vad_scan_completed",
+                        fields: [
+                            "source": .string(detectionSource),
+                            "source_name": .string(sourceName),
+                            "reason": .string("\(reason)"),
+                            "detected_frame_count": .int(result.frames.count),
+                            "sample_count": .int(result.sampleCount),
+                            "elapsed_sec": .double(result.durationSeconds),
+                            "status": .string(detectedFramesWereFound ? "ok" : "empty_no_detected_cuts")
+                        ]
+                    )
+                    self.logAutomation(
+                        "cut_boundary_candidate_store_updated",
+                        fields: [
+                            "source": .string(detectionSource),
+                            "status": .string(detectedFramesWereFound ? "ok" : "empty_no_detected_cuts"),
+                            "total_frames": .int(totalFrames),
+                            "candidate_count": .int(store.count),
+                            "cut_exact_candidate_count": .int(store.exactCount),
+                            "cut_detected_candidate_count": .int(store.detectedCount),
+                            "sample_count": .int(result.sampleCount),
+                            "preserved_existing_exact_candidates": .bool(store.exactCount >= previousExactCount),
+                            "immutable_candidate_array": .bool(true)
+                        ]
+                    )
+                    self.cutBoundaryDetectionTask = nil
+                }
+            }
         }
 
         func startWaveformLoad(from url: URL, requestID: UUID) {

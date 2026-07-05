@@ -68,9 +68,10 @@
      can start explicit detection, Auto Caption runs VAD preflight when needed,
      and the popup can deep-link to the existing advanced VAD settings.
   4. Manual VAD-linked cut boundaries: existing media-load cut candidate
-     background scan stays provisional, while manual VAD must also run precise
-     cut-boundary detection, persist editable boundaries, show ruler handles,
-     feed magnetic snapping, and force nearby Whisper subtitle edges to cuts.
+     background scan stays provisional, and manual VAD now also triggers a
+     provisional cut-candidate scan/merge foundation, while precise cut-boundary
+     detection, editable persistence, ruler handles, magnetic snapping, and
+     Whisper edge forcing remain open.
   5. Recognition model lifecycle: Medium manifest-accepted install/relaunch
      proof and VAD accuracy acceptance are still open; Medium must be fixed
      before release, using an alternate acceptable Medium model if the current
@@ -497,11 +498,23 @@
   3. Desktop reference semantics define a cut boundary as the transition from the
      previous frame into the boundary frame; the iPad implementation must keep
      exact fps/frame semantics to avoid one-frame drift.
+  4. `2026-07-06 KST` local foundation slice: explicit manual VAD now cancels
+     the media-load background scan and starts the existing provisional
+     `VideoCutBoundaryBackgroundDetector` in parallel with waveform speech-region
+     loading. Detected frames are merged into
+     `TimelineCutBoundaryCandidateStore` with the current timeline frame count,
+     preserving saved/exact candidates and avoiding the empty-store
+     total-frame-zero clamp. Automation logs use
+     `manual_vad_provisional_detection` to avoid claiming precise detection.
+     Focused boundary/detector/ViewModel tests, `git diff --check`, and generic
+     iOS build passed. This does not close persistence, ruler handles, precise
+     desktop-style detection, Whisper edge alignment, or connected-iPad visual
+     proof.
 - Remaining actions:
-  1. Keep media-load background scan as provisional preview; when manual `VAD`
-     is confirmed, run precise cut-boundary detection in parallel with speech
-     VAD, update progress/logs, and merge without overwriting saved exact/user
-     boundaries.
+  1. Keep media-load and current manual-VAD scan results as provisional preview;
+     replace/extend the manual `VAD` path with precise desktop-style
+     cut-boundary detection, update progress/logs, and continue merging without
+     overwriting saved exact/user boundaries.
   2. Adapt the desktop cut-boundary algorithm for iPad with bounded source-fps
      scout/refine, low-resolution visual features, local `n-2...n+2` exact-frame
      verification, and camera-motion false-positive veto; treat audio/VAD only

@@ -127,6 +127,14 @@ evidence surfaces.
   Focused Core tests, focused VAD/ViewModel regression tests, `git diff --check`,
   and generic iOS build passed; connected-iPad VAD popup/overlay visual proof
   remains open.
+- The latest manual VAD cut-boundary foundation slice starts the existing
+  provisional `VideoCutBoundaryBackgroundDetector` when explicit manual VAD
+  begins, merges detected frames with the current timeline frame count, and
+  preserves existing exact candidates. Focused boundary/detector/ViewModel
+  tests, `git diff --check`, and generic iOS build passed. This is not item 4
+  closure: precise desktop-style cut detection, project/autosave persistence,
+  ruler handles, magnetic snapping, Whisper edge alignment, and connected-iPad
+  visual proof remain open in `ACTION_ITEMS.md`.
 - The latest C132 speed slice adds retained visible-window subtitle layout
   caching in `SubtitleFrameTrackView` and emits
   `c132_retained_visible_window_layout_cache_*` render-packet diagnostics.
