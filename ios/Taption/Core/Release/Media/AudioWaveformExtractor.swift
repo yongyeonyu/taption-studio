@@ -312,9 +312,18 @@ enum WaveformProgressPublishPolicy {
         state: inout WaveformProgressPublishState
     ) -> Bool {
         guard totalPeakCount > 0, completedPeakCount > 0 else { return false }
-        guard state.publishCount < maximumPublishCount else { return false }
-
         let fraction = min(1, max(0, Double(completedPeakCount) / Double(totalPeakCount)))
+        return shouldPublish(fraction: fraction, now: now, state: &state)
+    }
+
+    nonisolated static func shouldPublish(
+        fraction: Double,
+        now: TimeInterval,
+        state: inout WaveformProgressPublishState
+    ) -> Bool {
+        guard state.publishCount < maximumPublishCount else { return false }
+        let fraction = min(1, max(0, fraction))
+        guard fraction > 0 else { return false }
         guard fraction < nearCompletionFraction else { return false }
 
         if let lastPublishUptime = state.lastPublishUptime {

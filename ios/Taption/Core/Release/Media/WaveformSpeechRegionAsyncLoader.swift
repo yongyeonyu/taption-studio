@@ -21,6 +21,7 @@ actor WaveformAsyncSpeechRegionMemoizer {
     private var storage: [String: AudioSpeechRegionExtractionResult] = [:]
     private var accessOrder: [String] = []
     private var inFlight: [String: InFlightExtraction] = [:]
+    private static let extractionPriority: TaskPriority = .utility
 
     #if DEBUG
     func clear() {
@@ -64,7 +65,7 @@ actor WaveformAsyncSpeechRegionMemoizer {
             )
         }
         let extractionID = UUID()
-        let task = Task(priority: .userInitiated) {
+        let task = Task(priority: Self.extractionPriority) {
             await create()
         }
         inFlight[key] = InFlightExtraction(
@@ -191,6 +192,7 @@ enum WaveformSpeechRegionAsyncLoader {
     nonisolated private static let cacheSchema = "taption.waveform.speech_region_cache.v1"
     nonisolated private static let detectorLabel = "WebRTC VAD (BSD)"
     nonisolated private static let detectorSource = "webrtc_vad_bsd"
+    nonisolated private static let extractionPriority: TaskPriority = .utility
 
     nonisolated static func load(
         request: WaveformSpeechRegionLoadRequest
@@ -216,7 +218,7 @@ enum WaveformSpeechRegionAsyncLoader {
     nonisolated static func load(
         request: WaveformSpeechRegionAssetLoadRequest
     ) -> Task<WaveformSpeechRegionLoadResult, Never> {
-        Task(priority: .userInitiated) {
+        Task(priority: extractionPriority) {
             let start = Date()
             if Task.isCancelled {
                 return cancelledResult(
@@ -307,7 +309,7 @@ enum WaveformSpeechRegionAsyncLoader {
         request: WaveformSpeechRegionLoadRequest,
         extractor: @escaping @Sendable (URL) async -> AudioSpeechRegionExtractionResult
     ) -> Task<WaveformSpeechRegionLoadResult, Never> {
-        Task(priority: .userInitiated) {
+        Task(priority: extractionPriority) {
             let start = Date()
             if Task.isCancelled {
                 return cancelledResult(

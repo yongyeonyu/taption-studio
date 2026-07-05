@@ -361,6 +361,9 @@ enum AudioSpeechRegionExtractor {
         )
         detectedSegments.reserveCapacity(max(16, expectedEnergyFrameCapacity / 4))
         var processedDuration: TimeInterval = 0
+        var progressPublishState = WaveformProgressPublishState(
+            startUptime: ProcessInfo.processInfo.systemUptime
+        )
 
         while reader.status == .reading, !Task.isCancelled, let sampleBuffer = output.copyNextSampleBuffer() {
             try autoreleasepool {
@@ -376,8 +379,12 @@ enum AudioSpeechRegionExtractor {
                     detectedSegments.append(contentsOf: try prepared.detector.consume(samples: prepared.samples))
                     let frameDuration = Double(prepared.samples.count) / Double(prepared.detector.sampleRate)
                     processedDuration += frameDuration
-                    let progress = min(0.99, max(0.0, processedDuration / duration))
-                    onProgress?(progress)
+                    publishProgressIfNeeded(
+                        processedDuration: processedDuration,
+                        duration: duration,
+                        progressPublishState: &progressPublishState,
+                        onProgress: onProgress
+                    )
                 }
             }
         }
@@ -424,6 +431,39 @@ enum AudioSpeechRegionExtractor {
             detectorLabel: detector?.detectorLabel ?? VoiceInputWebRTCVADBackend.defaultDetectorLabel,
             detectorSource: detector?.detectorSource ?? VoiceInputWebRTCVADBackend.detectorSource
         )
+    }
+
+    static func shouldPublishProgress(
+        processedDuration: TimeInterval,
+        duration: TimeInterval,
+        now: TimeInterval,
+        state: inout WaveformProgressPublishState
+    ) -> Bool {
+        let progress = min(0.99, max(0.0, processedDuration / max(duration, 0.001)))
+        return WaveformProgressPublishPolicy.shouldPublish(
+            fraction: progress,
+            now: now,
+            state: &state
+        )
+    }
+
+    private static func publishProgressIfNeeded(
+        processedDuration: TimeInterval,
+        duration: TimeInterval,
+        progressPublishState: inout WaveformProgressPublishState,
+        onProgress: (@Sendable (Double) -> Void)?
+    ) {
+        guard let onProgress else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        guard shouldPublishProgress(
+            processedDuration: processedDuration,
+            duration: duration,
+            now: now,
+            state: &progressPublishState
+        ) else {
+            return
+        }
+        onProgress(min(0.99, max(0.0, processedDuration / max(duration, 0.001))))
     }
 
     private static func speechPCMOutputSettings() -> [String: Any] {

@@ -40,6 +40,15 @@ final class WaveformSpeechRegionAsyncLoaderTests: XCTestCase {
         XCTAssertEqual(result.extraction.detectorLabel, "WebRTC VAD")
     }
 
+    func testStandaloneSpeechRegionTasksDeclareUtilityPriority() throws {
+        let source = try sourceText("Taption/Core/Release/Media/WaveformSpeechRegionAsyncLoader.swift")
+
+        XCTAssertTrue(source.contains("private static let extractionPriority: TaskPriority = .utility"))
+        XCTAssertTrue(source.contains("Task(priority: Self.extractionPriority)"))
+        XCTAssertTrue(source.contains("Task(priority: extractionPriority)"))
+        XCTAssertFalse(source.contains("Task(priority: .userInitiated)"))
+    }
+
     func testCancelledLoaderReturnsCancelledEmptySpeechExtraction() async {
         let ignoredRange = WaveformSpeechRange(start: 0, end: 1)
         let request = WaveformSpeechRegionLoadRequest(
@@ -349,4 +358,15 @@ private actor SpeechRegionInvocationCounter {
     func currentValue() -> Int {
         value
     }
+}
+
+private func sourceText(_ path: String) throws -> String {
+    let iosRoot = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent()
+        .deletingLastPathComponent()
+        .deletingLastPathComponent()
+    return try String(
+        contentsOf: iosRoot.appendingPathComponent(path),
+        encoding: .utf8
+    )
 }

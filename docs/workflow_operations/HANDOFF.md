@@ -65,6 +65,12 @@ evidence surfaces.
   duplicate trackpad slice visual no-op state/log writes. Focused NLE tests,
   focused trackpad/source tests, `git diff --check`, and generic iOS build
   passed. This is not closure proof for the physical two-finger UITouch gate.
+- The latest standalone VAD optimization keeps manual VAD behavior intact while
+  throttling speech-region progress through `WaveformProgressPublishPolicy` and
+  moving standalone/background speech-region extraction priority to `.utility`.
+  Focused Core tests, focused VAD/ViewModel regression tests, `git diff --check`,
+  and generic iOS build passed; connected-iPad VAD popup/overlay visual proof
+  remains open.
 - Device runtime behavior remains separate from release upload/install proof.
 - Current execution source of truth is `docs/planning_queue/ACTION_ITEMS.md`.
 - Historical release, NLE, STT, Jammini, and long handoff notes were compacted

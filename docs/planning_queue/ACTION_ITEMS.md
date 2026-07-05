@@ -230,14 +230,13 @@
      retained CALayer/Metal-backed timeline surfaces for waveform/subtitle/global
      canvas chrome, edit-time proxy frame snapshots for scrubbing instead of
      live AV composition rebuilds, batched playhead/selection publishers with a
-     single render-clock owner, precomputed clip/waveform/subtitle layout
-     windows around the viewport, background-priority STT/VAD/waveform work
-     throttled by active touch/playback state, and a device log budget that
-     records p95 frame time, dropped frames, publish count, layout count, and
-     AVPlayer item rebuild count per interaction. Next safe slices are a C131
-     retained visible-window precompute cache for subtitle render packets and a
-     standalone speech-region/VAD progress-priority throttle so background VAD
-     does not compete with active launch/playback/touch work.
+     single render-clock owner, precomputed clip/waveform/subtitle layout windows
+     around the viewport, and a device log budget that records p95 frame time,
+     dropped frames, publish count, layout count, and AVPlayer item rebuild count
+     per interaction. Background standalone speech-region/VAD progress publishing
+     and priority throttling is now addressed as a source/test/build slice; next
+     safe speed slice is a C131 retained visible-window precompute cache for
+     subtitle render packets.
 - Owner files:
   - `ios/Taption/UI/Release/TimelineTrackpadView.swift`
   - `ios/Taption/UI/Release/TimelineTrackpadTouchSurface.swift`
@@ -399,11 +398,22 @@
      `ios/Reports/BetaDeviceTest/waveform-progress-postpatch-20260706T0304Z/`
      and
      `ios/Reports/Automation/20260706-030534-ipad-waveform-postpatch-alive-latest.jsonl`.
-  10. Follow-up performance risk: standalone speech-region/VAD loading still has
-      a separate progress/priority path from the fixed visible waveform
-      extractor. Keep the next VAD optimization scoped to bounded progress
-      publishing and background utility priority first; do not remove the manual
-      VAD preflight behavior until connected-iPad VAD popup/overlay proof exists.
+  10. Earlier follow-up performance risk: standalone speech-region/VAD loading
+      had a separate progress/priority path from the fixed visible waveform
+      extractor. The next implementation slice must keep any optimization below
+      the loader/extractor layer; do not remove the manual VAD preflight behavior
+      until connected-iPad VAD popup/overlay proof exists.
+  11. `2026-07-06 KST` standalone VAD progress/priority optimization slice:
+      `AudioSpeechRegionExtractor` now shares the bounded
+      `WaveformProgressPublishPolicy` for speech-region progress, so standalone
+      VAD no longer publishes progress on every decoded sample buffer.
+      `WaveformSpeechRegionAsyncLoader` and its shared memoized extraction task
+      now declare `.utility` priority, keeping background VAD from competing as
+      aggressively with active launch/playback/touch work. Focused Core tests,
+      VAD/ViewModel regression tests, `git diff --check`, and generic iOS build
+      passed. This is source/test/build proof only; connected-iPad VAD popup,
+      media-open no-auto-VAD visual behavior, and multiclip overlay sync proof
+      remain open.
 - Remaining actions:
   1. Capture connected-iPad visual proof that media open does not automatically
      run VAD and the bottom VAD popup starts detection only after confirmation.

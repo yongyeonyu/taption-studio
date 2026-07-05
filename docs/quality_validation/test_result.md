@@ -174,6 +174,25 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`.
   - This is latency/CPU reduction proof only. The physical same-direction
     two-finger UITouch proof remains open in `ACTION_ITEMS.md`.
+- latest standalone VAD progress/priority optimization proof:
+  - `AudioSpeechRegionExtractor` now shares `WaveformProgressPublishPolicy` for
+    standalone speech-region progress instead of publishing on every decoded
+    sample buffer.
+  - `WaveformSpeechRegionAsyncLoader` and the shared speech-region memoizer now
+    declare `.utility` extraction priority for background VAD work.
+  - `git diff --check` passed.
+  - `cd ios && Scripts/validate_version.sh` passed with
+    `Version OK: 01.00.56`.
+  - Focused Core tests passed:
+    `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'id=B400F9BC-C2E5-4F17-ABA7-3E104CB7D153' -only-testing:TaptionTests/AudioSpeechRegionExtractorTests -only-testing:TaptionTests/WaveformSpeechRegionAsyncLoaderTests -only-testing:TaptionTests/AudioWaveformExtractorTests/testWaveformProgressPublishPolicyCapsDenseLongRunningSnapshots -only-testing:TaptionTests/AudioWaveformExtractorTests/testWaveformProgressPublishPolicyLeavesNearCompleteSnapshotForFinalLoadedResult -quiet`.
+  - Focused VAD/ViewModel regression tests passed after clearing a simulator
+    Busy launch retry:
+    `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'id=B400F9BC-C2E5-4F17-ABA7-3E104CB7D153' -only-testing:TaptionTests/ContentViewModelTests/waveformSpeechRegionLoadingStateCommitsAsyncResultWithoutBlockingEditor -only-testing:TaptionTests/ContentViewModelTests/manualVADStartsWaveformSpeechRegionsWithoutWaitingForWaveform -only-testing:TaptionTests/ContentViewModelTests/waveformSpeechRegionProgressNotificationUpdatesLoadState -only-testing:TaptionTests/ContentViewModelTests/nleMultisourceWaveformReloadSkipsAutomaticVAD -only-testing:TaptionTests/ContentViewModelTests/autoCaptionStartsWaveformVADPreflightWhenRangesAreMissing -only-testing:TaptionTests/ContentViewModelTests/whisperVADPlanPrefersLoadedWaveformRangesOverSharedAudioCache -quiet`.
+  - Generic iOS build passed:
+    `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`.
+  - This is source/test/build proof only; connected-iPad VAD popup visual proof,
+    media-open no-auto-VAD visual proof, and multiclip overlay sync proof remain
+    separate open gates.
 - latest NLE project graph model proof:
   - `NLEProjectGraphSnapshot` now builds deterministic project/media/clip/caption
     track/caption segment/cut nodes plus graph edges from AISS mapped fields or

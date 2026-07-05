@@ -189,6 +189,45 @@ final class AudioSpeechRegionExtractorTests: XCTestCase {
         XCTAssertEqual(refined, energyRanges)
     }
 
+    func testSpeechProgressPublishPolicyCapsDenseStandaloneVADUpdates() {
+        var state = WaveformProgressPublishState(startUptime: 50)
+        var publishedFractions: [Double] = []
+        let duration = 120.0
+
+        for step in 1...1_000 {
+            let processedDuration = Double(step) * 0.12
+            if AudioSpeechRegionExtractor.shouldPublishProgress(
+                processedDuration: processedDuration,
+                duration: duration,
+                now: 50 + processedDuration,
+                state: &state
+            ) {
+                publishedFractions.append(min(0.99, processedDuration / duration))
+            }
+        }
+
+        XCTAssertLessThanOrEqual(
+            publishedFractions.count,
+            WaveformProgressPublishPolicy.maximumPublishCount
+        )
+        XCTAssertGreaterThan(publishedFractions.count, 0)
+        XCTAssertTrue(publishedFractions.allSatisfy { $0 < WaveformProgressPublishPolicy.nearCompletionFraction })
+    }
+
+    func testSpeechProgressPublishPolicyLeavesNearCompleteUpdateForLoadedState() {
+        var state = WaveformProgressPublishState(startUptime: 0)
+
+        let shouldPublish = AudioSpeechRegionExtractor.shouldPublishProgress(
+            processedDuration: 119.0,
+            duration: 120.0,
+            now: 10,
+            state: &state
+        )
+
+        XCTAssertFalse(shouldPublish)
+        XCTAssertEqual(state.publishCount, 0)
+    }
+
     func testNoAudioFallbackFixtureReturnsNoSpeechRanges() {
         let fixtureURL = URL(fileURLWithPath: "/Users/u_mo_c/Documents/taption/ios/Reports/Fixtures/no_audio_fallback_8s.mp4")
         let expectation = expectation(description: "no-audio fixture extraction")
