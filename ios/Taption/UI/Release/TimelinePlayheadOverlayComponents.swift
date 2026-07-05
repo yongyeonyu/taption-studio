@@ -375,7 +375,7 @@ struct TimelinePlayheadOverlayView: View {
             expectedRailMinY: sliceEditTarget == .clip ? waveformWidgetFrame.minY : subtitleSegmentsWidgetFrame.minY,
             expectedRailMaxY: sliceEditTarget == .clip ? waveformWidgetFrame.maxY : subtitleSegmentsWidgetFrame.maxY,
             dragIntent: dragIntent,
-            visualPositionSource: sliceEditTarget == .clip ? "clip_slice_target" : "subtitle_slice_target",
+            visualPositionSource: "base_visible_playhead",
             liveProjectionX: liveProjectedBridge.xPosition,
             liveProjectionVisualPositionSuppressed: isLiveProjectionActive
         )

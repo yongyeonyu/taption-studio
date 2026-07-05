@@ -225,6 +225,44 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     runtime-log evidence. Physical same-direction UITouch proof, the full
     text-visible strict performance gate, and App Store/TestFlight release proof
     remain separate open gates.
+- latest C117/playhead source and diagnostic-fanout cleanup proof:
+  - `ContentViewModel` now suppresses playback boundary-position publishes during
+    active playback boundary transactions while still publishing live playback
+    frame state. Timeline playhead placement diagnostics now emit
+    `base_visible_playhead`, static fill surface resolution reuses identical
+    input surfaces, inactive boundary-handle reset diagnostics are skipped during
+    playback, and clean playback playhead-widget reappears are sampled instead
+    of logging every subtitle boundary.
+  - Focused Swift tests passed:
+    `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'id=B400F9BC-C2E5-4F17-ABA7-3E104CB7D153' -parallel-testing-enabled NO -only-testing:TaptionTests/TimelineRenderPerformanceTuningTests -only-testing:TaptionTests/SubtitleSegmentEditingPresentationPolicyTests -only-testing:TaptionTests/PlayheadVisualStateTests -only-testing:TaptionTests/TimelineRenderSurfaceStaticCacheTests/staticFillSurfaceCacheReusesSameInputResolutionFastPath -only-testing:TaptionTests/ContentViewModelTests/playbackBoundaryTransactionLocalizesVisualActiveSubtitleWithoutVideoStatePublish -only-testing:TaptionTests/ContentViewModelTests/playbackBoundaryReducerBypassesDuringTimelineDragSession -quiet`.
+  - Focused policy regression tests passed:
+    `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'id=B400F9BC-C2E5-4F17-ABA7-3E104CB7D153' -parallel-testing-enabled NO -only-testing:TaptionTests/PlayheadVisualStateTests/playheadWidgetPlacementDiagnosticsCoalesceOnlyCleanPlaybackMovement -only-testing:TaptionTests/SubtitleSegmentEditingPresentationPolicyTests/boundaryHandleLifecycleResetDiagnosticsSkipInactivePlaybackResets -quiet`.
+  - Closeout validation passed:
+    `git diff --check`.
+  - `cd ios && Scripts/validate_version.sh` passed with
+    `Version OK: 01.00.56`.
+  - Focused analyzer/runner tests passed:
+    `python3 -m unittest ios/Scripts/test_analyze_device_timeline_log.py ios/Scripts/test_run_nle_text_visible_playback_probe.py`
+    (`159` tests).
+  - Generic iOS build passed:
+    `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`.
+  - Fresh connected-iPad proof
+    `ios/Reports/BetaDeviceTest/c133-static-fill-fastpath-text-visible-20260705T192617Z/`
+    fixed the C117/source strict gates with C117 sent max `0`, playhead source
+    `base_visible_playhead:73`, waveform counts `1/1/1`, frame drops `0`, and
+    only `cpu_p95=88.0 > 80` left.
+  - Latest connected-iPad proof
+    `ios/Reports/BetaDeviceTest/c136-playhead-clean-reappear-throttle-text-visible-20260705T194034Z/`
+    reduced `playhead_time_widget_placement_sample_count` from `73` to `10`,
+    reduced `c107_session_record_count` from `253` to `190`, kept waveform
+    current-session counts `waveform_load_started/partial/loaded` at `1/1/1`,
+    kept C117 sent max `0`, kept playhead source counts
+    `base_visible_playhead:10`, had frame drops `0`, and now fails only the full
+    strict CPU gate with `cpu_p95=86.5 > 80`.
+  - This proves the C117/playhead source/diagnostic-fanout cleanup on source,
+    focused tests, and connected-iPad runtime logs. Full NLE performance proof
+    remains open because CPU p95 is still above budget; the latest owner signal
+    is dense SwiftUI primitive/hit-test pressure rather than C117/source fanout.
 - latest NLE project graph model proof:
   - `NLEProjectGraphSnapshot` now builds deterministic project/media/clip/caption
     track/caption segment/cut nodes plus graph edges from AISS mapped fields or

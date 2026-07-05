@@ -237,6 +237,10 @@ struct SubtitleBoundaryArrowHandleView: View {
     }
 
     private func resetInteractionState() {
+        let shouldLogReset = BoundaryHandleLifecycleDiagnosticsPolicy.shouldLogReset(
+            isPlaying: isPlaying,
+            hadInteractionState: hasActiveInteractionState
+        )
         longPressWorkItem?.cancel()
         longPressWorkItem = nil
         dragTouchOffsetX = nil
@@ -247,8 +251,21 @@ struct SubtitleBoundaryArrowHandleView: View {
         isHovered = false
         didSelectByTouch = false
         localIsMovingMode = false
-        logHandleInteraction(phase: "reset", behavior: nil, targetFrame: nil, flush: true)
+        if shouldLogReset {
+            logHandleInteraction(phase: "reset", behavior: nil, targetFrame: nil, flush: true)
+        }
         endKeyboardPreservingTouchIfNeeded()
+    }
+
+    private var hasActiveInteractionState: Bool {
+        dragTouchOffsetX != nil ||
+            isTouchActive ||
+            isReleaseGraceActive ||
+            isHovered ||
+            didSelectByTouch ||
+            localIsMovingMode ||
+            longPressWorkItem != nil ||
+            didBeginKeyboardPreservingTouch
     }
 
     private func beginKeyboardPreservingTouchIfNeeded() {
@@ -524,14 +541,28 @@ struct DiamondHandleView: View {
     }
 
     private func resetInteractionState() {
+        let shouldLogReset = BoundaryHandleLifecycleDiagnosticsPolicy.shouldLogReset(
+            isPlaying: isPlaying,
+            hadInteractionState: hasActiveInteractionState
+        )
         dragTouchOffsetX = nil
         dragTouchOffsetSource = ""
         isTouchActive = false
         isReleaseGraceActive = false
         releaseGraceToken = UUID()
         isHovered = false
-        logHandleInteraction(phase: "reset", targetFrame: nil, flush: true)
+        if shouldLogReset {
+            logHandleInteraction(phase: "reset", targetFrame: nil, flush: true)
+        }
         endKeyboardPreservingTouchIfNeeded()
+    }
+
+    private var hasActiveInteractionState: Bool {
+        dragTouchOffsetX != nil ||
+            isTouchActive ||
+            isReleaseGraceActive ||
+            isHovered ||
+            didBeginKeyboardPreservingTouch
     }
 
     private func beginKeyboardPreservingTouchIfNeeded() {
@@ -644,6 +675,12 @@ enum BoundaryHandleInteractionTuning {
     static let releaseGraceDuration: TimeInterval = 0.18
     static let mergeProposalPauseDuration: TimeInterval = 0.60
     static let mergeProposalPauseSnapDistance: Int = 4
+}
+
+nonisolated enum BoundaryHandleLifecycleDiagnosticsPolicy {
+    static func shouldLogReset(isPlaying: Bool, hadInteractionState: Bool) -> Bool {
+        hadInteractionState || !isPlaying
+    }
 }
 
 struct DesktopLikeDiamondView: View {

@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import Testing
+import UIKit
 
 @testable import Taption
 
@@ -194,6 +195,37 @@ struct TimelineRenderSurfaceStaticCacheTests {
             signature: ready,
             contentWidth: 1_200
         ))
+    }
+
+    @Test @MainActor func staticFillSurfaceCacheReusesSameInputResolutionFastPath() {
+        let segmentID = UUID()
+        let cache = SubtitleTimelineStaticFillSurfaceCache()
+        let primitive = SegmentTimelineStaticFillPrimitive(
+            id: segmentID,
+            rect: CGRect(x: 20, y: 10, width: 140, height: 44),
+            fillColor: .systemBlue,
+            fillColorSignature: "blue"
+        )
+
+        let first = cache.resolveSurfaces(primitives: [primitive], displayScale: 2)
+        let second = cache.resolveSurfaces(primitives: [primitive], displayScale: 2)
+        let moved = SegmentTimelineStaticFillPrimitive(
+            id: segmentID,
+            rect: CGRect(x: 21, y: 10, width: 140, height: 44),
+            fillColor: .systemBlue,
+            fillColorSignature: "blue"
+        )
+        let third = cache.resolveSurfaces(primitives: [moved], displayScale: 2)
+
+        #expect(first.rebuildCount == 1)
+        #expect(first.missCount == 1)
+        #expect(second.surfaces == first.surfaces)
+        #expect(second.lookupCount == first.surfaces.count)
+        #expect(second.hitCount == first.surfaces.count)
+        #expect(second.missCount == 0)
+        #expect(second.rebuildCount == 0)
+        #expect(third.stabilityKey != second.stabilityKey)
+        #expect(third.rebuildCount == 1)
     }
 
     @Test func staticSubtitleSurfaceDiagnosticsExposeStableLogFields() {

@@ -2246,7 +2246,14 @@ final class SubtitleTimelineStaticFillSurfaceCache: ObservableObject {
         let surface: SegmentTimelineStaticFillSurface
     }
 
+    private struct ResolutionSignature: Equatable {
+        let displayScaleMillis: Int
+        let primitiveKeys: [String]
+    }
+
     private var cache: [CacheKey: CachedSurface] = [:]
+    private var lastResolutionSignature: ResolutionSignature?
+    private var lastResolution: SubtitleTimelineStaticFillSurfaceResolution?
 
     func resolveSurfaces(
         primitives: [SegmentTimelineStaticFillPrimitive],
@@ -2254,6 +2261,8 @@ final class SubtitleTimelineStaticFillSurfaceCache: ObservableObject {
     ) -> SubtitleTimelineStaticFillSurfaceResolution {
         guard !primitives.isEmpty else {
             cache.removeAll(keepingCapacity: true)
+            lastResolutionSignature = nil
+            lastResolution = nil
             return SubtitleTimelineStaticFillSurfaceResolution(
                 surfaces: [],
                 sourcePrimitiveCount: 0,
@@ -2268,6 +2277,26 @@ final class SubtitleTimelineStaticFillSurfaceCache: ObservableObject {
         }
 
         let scale = max(1, displayScale)
+        let signature = resolutionSignature(
+            primitives: primitives,
+            displayScale: scale
+        )
+        if signature == lastResolutionSignature,
+           let lastResolution,
+           !lastResolution.surfaces.isEmpty {
+            let lookupCount = lastResolution.surfaces.count
+            return SubtitleTimelineStaticFillSurfaceResolution(
+                surfaces: lastResolution.surfaces,
+                sourcePrimitiveCount: primitives.count,
+                lookupCount: lookupCount,
+                hitCount: lookupCount,
+                missCount: 0,
+                rebuildCount: 0,
+                fallbackRenderCount: 0,
+                evictionCount: 0,
+                stabilityKey: lastResolution.stabilityKey
+            )
+        }
         let pageWidth = max(
             1,
             CGFloat(Self.maxSurfacePhysicalPixelWidth) / scale
@@ -2330,7 +2359,7 @@ final class SubtitleTimelineStaticFillSurfaceCache: ObservableObject {
 
         let evictionCount = retainOnly(activeKeys)
         let fallbackCount = fallbackRenderCount > 0 ? lookupCount : 0
-        return SubtitleTimelineStaticFillSurfaceResolution(
+        let resolution = SubtitleTimelineStaticFillSurfaceResolution(
             surfaces: fallbackRenderCount > 0 ? [] : surfaces,
             sourcePrimitiveCount: primitives.count,
             lookupCount: lookupCount,
@@ -2341,6 +2370,14 @@ final class SubtitleTimelineStaticFillSurfaceCache: ObservableObject {
             evictionCount: evictionCount,
             stabilityKey: stabilityKey(for: activeKeys)
         )
+        if fallbackRenderCount > 0 {
+            lastResolutionSignature = nil
+            lastResolution = nil
+        } else {
+            lastResolutionSignature = signature
+            lastResolution = resolution
+        }
+        return resolution
     }
 
     private static func pagePrimitives(
@@ -2468,6 +2505,22 @@ final class SubtitleTimelineStaticFillSurfaceCache: ObservableObject {
         let first = orderedIDs.first?.prefix(16) ?? "none"
         let last = orderedIDs.last?.prefix(16) ?? "none"
         return "\(orderedIDs.count):\(first):\(last)"
+    }
+
+    private func resolutionSignature(
+        primitives: [SegmentTimelineStaticFillPrimitive],
+        displayScale: CGFloat
+    ) -> ResolutionSignature {
+        ResolutionSignature(
+            displayScaleMillis: max(1, Int((displayScale * 1_000).rounded())),
+            primitiveKeys: primitives.map { primitive in
+                [
+                    primitive.id.uuidString,
+                    Self.roundedRectKey(primitive.rect),
+                    primitive.fillColorSignature
+                ].joined(separator: ":")
+            }
+        )
     }
 
     private static func roundedRectKey(_ rect: CGRect) -> String {

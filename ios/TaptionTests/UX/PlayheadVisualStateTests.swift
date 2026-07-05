@@ -155,7 +155,25 @@ struct PlayheadVisualStateTests {
                 layoutSignatureChanged: false,
                 isPlaying: true,
                 isFailure: false,
-                elapsedSinceLastLog: 0.25
+                elapsedSinceLastLog: 1.0
+            )
+        )
+        #expect(
+            !PlayheadWidgetPlacementDiagnosticPolicy.shouldLog(
+                signatureChanged: true,
+                layoutSignatureChanged: true,
+                isPlaying: true,
+                isFailure: false,
+                elapsedSinceLastLog: nil
+            )
+        )
+        #expect(
+            !PlayheadWidgetPlacementDiagnosticPolicy.shouldLog(
+                signatureChanged: true,
+                layoutSignatureChanged: true,
+                isPlaying: true,
+                isFailure: false,
+                elapsedSinceLastLog: 1.0
             )
         )
         #expect(
@@ -164,7 +182,7 @@ struct PlayheadVisualStateTests {
                 layoutSignatureChanged: false,
                 isPlaying: true,
                 isFailure: false,
-                elapsedSinceLastLog: 1.0
+                elapsedSinceLastLog: 2.0
             )
         )
         #expect(
@@ -191,7 +209,7 @@ struct PlayheadVisualStateTests {
                 layoutSignatureChanged: true,
                 isPlaying: true,
                 isFailure: false,
-                elapsedSinceLastLog: 0.1
+                elapsedSinceLastLog: 2.0
             )
         )
     }

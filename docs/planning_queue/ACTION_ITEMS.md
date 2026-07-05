@@ -232,6 +232,26 @@
       widget source contract), so this row proves C132 runtime-log evidence only;
       it does not close the full NLE performance gate or physical same-direction
       UITouch proof.
+  15. `2026-07-06 KST` C117/playhead source and diagnostic-fanout cleanup:
+      C117 playback boundary position publishes are now suppressed during active
+      playback boundary transactions without losing live frame publishing, and
+      playhead placement diagnostics again report `base_visible_playhead`.
+      Static fill surface resolution now reuses identical input surfaces,
+      inactive boundary-handle lifecycle reset logs are skipped while playing,
+      and clean playback playhead-widget reappears are coalesced instead of
+      logging every subtitle boundary. Focused Swift tests passed for C117
+      boundary publish suppression, drag-session bypass, static fill reuse,
+      boundary reset logging, and playhead diagnostic sampling. Fresh
+      connected-iPad proofs: `c133-static-fill-fastpath-text-visible-20260705T192617Z/`
+      fixed C117/source with only `cpu_p95=88.0` left; latest
+      `c136-playhead-clean-reappear-throttle-text-visible-20260705T194034Z/`
+      reduced `playhead_time_widget_placement_sample_count` from `73` to `10`,
+      reduced `c107_session_record_count` from `253` to `190`, kept waveform
+      current-session counts at `1/1/1`, kept C117 sent max at `0`, reported
+      playhead source counts `base_visible_playhead:10`, had frame drops `0`,
+      and now fails only `cpu_p95=86.5 > 80`. This keeps full NLE performance
+      and physical UITouch proof open; next CPU owner is dense SwiftUI
+      primitive/hit-test pressure.
 - Remaining actions:
   1. Keep any future physical same-direction two-finger drag as a separate
      proof row if XCTest or manual production observation can emit real UITouch
@@ -263,13 +283,16 @@
      around the viewport, and a device log budget that records p95 frame time,
      dropped frames, publish count, layout count, and AVPlayer item rebuild count
      per interaction. Background standalone speech-region/VAD progress publishing
-     and priority throttling is now addressed as a source/test/build slice, and
-     C132 retained visible-window subtitle layout caching is now source/test/build
-     and focused connected-iPad runtime-log proved. Next safe speed slice is the
-     full text-visible strict-gate cleanup shown by the same iPad run
-     (`cpu_p95=92.9`, C117 sent count `2`, playhead widget source contract) or a
-     deeper retained render-packet cache above static text/fill surface
-     resolution.
+     and priority throttling is now addressed as a source/test/build slice; C132
+     retained visible-window subtitle layout caching is source/test/build and
+     focused connected-iPad runtime-log proved; and C117 boundary publish,
+     playhead source, and diagnostic fanout cleanup is source/test plus
+     connected-iPad runtime-log proved. Next safe speed slice is dense SwiftUI
+     primitive/hit-test pressure or retained CALayer/Metal-backed timeline
+     surfaces, based on the latest iPad run's remaining strict-gate failure
+     (`cpu_p95=86.5`, `c114_input_hit_test_primitive_count_max=66`, and C113
+     owner `dense_subtitle_track_primitives`). C117 sent/source gates are no
+     longer the active blockers.
 - Owner files:
   - `ios/Taption/UI/Release/TimelineTrackpadView.swift`
   - `ios/Taption/UI/Release/TimelineTrackpadTouchSurface.swift`

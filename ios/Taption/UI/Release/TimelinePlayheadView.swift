@@ -191,7 +191,7 @@ enum PlayheadPlacementTransactionDiagnosticPolicy {
 }
 
 enum PlayheadWidgetPlacementDiagnosticPolicy {
-    static let playbackOKSampleInterval: TimeInterval = 1.0
+    static let playbackOKSampleInterval: TimeInterval = 2.0
 
     static func shouldLog(
         signatureChanged: Bool,
@@ -201,8 +201,9 @@ enum PlayheadWidgetPlacementDiagnosticPolicy {
         elapsedSinceLastLog: TimeInterval?
     ) -> Bool {
         guard signatureChanged else { return false }
-        if !isPlaying || isFailure || layoutSignatureChanged { return true }
-        guard let elapsedSinceLastLog else { return true }
+        if !isPlaying || isFailure { return true }
+        guard let elapsedSinceLastLog else { return false }
+        if layoutSignatureChanged { return elapsedSinceLastLog >= playbackOKSampleInterval }
         return elapsedSinceLastLog >= playbackOKSampleInterval
     }
 }

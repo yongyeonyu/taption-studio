@@ -85,6 +85,18 @@ evidence surfaces.
   still failed separate strict gates (`cpu_p95=92.9`, C117 sent count `2`,
   playhead widget source contract), so full NLE performance proof and physical
   UITouch proof remain open.
+- The latest C117/playhead cleanup suppresses playback boundary-position fanout
+  during active playback boundary transactions, restores playhead placement
+  diagnostics to `base_visible_playhead`, reuses identical static fill surface
+  inputs, skips inactive boundary-handle reset diagnostics during playback, and
+  samples clean playhead-widget reappears instead of logging every subtitle
+  boundary. Fresh iPad proof at
+  `ios/Reports/BetaDeviceTest/c136-playhead-clean-reappear-throttle-text-visible-20260705T194034Z/`
+  keeps waveform session counts `1/1/1`, C117 sent max `0`, playhead source
+  `base_visible_playhead:10`, frame drops `0`, and reduces playhead-widget
+  placement logs from `73` to `10`; the full gate now fails only
+  `cpu_p95=86.5 > 80`. Next CPU owner is dense SwiftUI primitive/hit-test
+  pressure, not C117/source fanout.
 - Device runtime behavior remains separate from release upload/install proof.
 - Current execution source of truth is `docs/planning_queue/ACTION_ITEMS.md`.
 - Historical release, NLE, STT, Jammini, and long handoff notes were compacted

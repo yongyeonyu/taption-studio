@@ -616,6 +616,20 @@ extension ContentViewModel {
         if isBoundaryTransaction {
             playbackBoundaryPositionPublishAttemptCount += 1
         }
+        if shouldSuppressBoundaryPlaybackPositionPublish(
+            activeSubtitleChanged: activeSubtitleChanged,
+            isBoundaryTransaction: isBoundaryTransaction
+        ) {
+            publishLivePlaybackPosition(state)
+            playbackPositionPublishCoalescedCount += 1
+            playbackBoundaryPositionPublishCoalescedCount += 1
+            playbackBoundaryPositionPublishSuppressedCount += 1
+            if state.currentTime.isFinite {
+                lastPlaybackBoundaryPositionSuppressionTime = state.currentTime
+            }
+            playbackLastSyncWasBoundaryTransaction = false
+            return
+        }
         if shouldCoalescePlaybackPositionPublish(
             state,
             activeSubtitleChanged: activeSubtitleChanged,
@@ -649,6 +663,21 @@ extension ContentViewModel {
             playbackBoundaryPositionPublishSentCount += 1
         }
         publishLivePlaybackPosition(state)
+    }
+
+    func shouldSuppressBoundaryPlaybackPositionPublish(
+        activeSubtitleChanged: Bool,
+        isBoundaryTransaction: Bool
+    ) -> Bool {
+        guard activeSubtitleChanged,
+              isBoundaryTransaction,
+              isPlaying,
+              activeTimelineScrubPreviewFrame == nil,
+              timelineDragSession == nil,
+              !isSelectedSubtitleLoopPlaybackActive else {
+            return false
+        }
+        return true
     }
 
     func publishLivePlaybackPosition(

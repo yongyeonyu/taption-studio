@@ -67,4 +67,25 @@ struct SubtitleSegmentEditingPresentationPolicyTests {
             ) == false
         )
     }
+
+    @Test func boundaryHandleLifecycleResetDiagnosticsSkipInactivePlaybackResets() {
+        #expect(
+            BoundaryHandleLifecycleDiagnosticsPolicy.shouldLogReset(
+                isPlaying: true,
+                hadInteractionState: false
+            ) == false
+        )
+        #expect(
+            BoundaryHandleLifecycleDiagnosticsPolicy.shouldLogReset(
+                isPlaying: true,
+                hadInteractionState: true
+            )
+        )
+        #expect(
+            BoundaryHandleLifecycleDiagnosticsPolicy.shouldLogReset(
+                isPlaying: false,
+                hadInteractionState: false
+            )
+        )
+    }
 }
