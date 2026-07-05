@@ -848,6 +848,26 @@ nonisolated struct SegmentTimelineViewportLayerClipDiagnostics: Equatable {
     }
 }
 
+nonisolated struct SegmentTimelineVisibleLayoutPrecomputeDiagnostics {
+    static let zero = SegmentTimelineVisibleLayoutPrecomputeDiagnostics(
+        isActive: false,
+        lookupCount: 0,
+        hitCount: 0,
+        missCount: 0,
+        cacheHit: false,
+        blockCount: 0,
+        retainedFrameSpan: 0
+    )
+
+    let isActive: Bool
+    let lookupCount: Int
+    let hitCount: Int
+    let missCount: Int
+    let cacheHit: Bool
+    let blockCount: Int
+    let retainedFrameSpan: Int
+}
+
 nonisolated enum SegmentTimelineRenderPacketDiagnostics {
     static func fields(
         reason: String,
@@ -880,6 +900,7 @@ nonisolated enum SegmentTimelineRenderPacketDiagnostics {
         viewportLayerClipDiagnostics: SegmentTimelineViewportLayerClipDiagnostics = .zero,
         staticFillSurfaceDiagnostics: SegmentTimelineStaticFillSurfaceDiagnostics = .zero,
         viewportStaticFillSurfacePruningDiagnostics: SegmentTimelineViewportStaticFillSurfacePruningDiagnostics = .zero,
+        visibleLayoutPrecomputeDiagnostics: SegmentTimelineVisibleLayoutPrecomputeDiagnostics = .zero,
         surfaceRole: String = "subtitle_frame_track"
     ) -> [String: AutomationLogValue] {
         let windowLower = max(0, renderFrameRange?.lowerBound ?? 0)
@@ -970,6 +991,27 @@ nonisolated enum SegmentTimelineRenderPacketDiagnostics {
             "c104_retained_render_window_cache_hit": .bool(retainedRenderWindowCacheHit),
             "c104_static_render_signature_id": .string(stableSignatureID),
             "c104_render_packet_stability_key": .string(stableKey),
+            "is_c132_retained_visible_window_layout_cache_active": .bool(
+                visibleLayoutPrecomputeDiagnostics.isActive
+            ),
+            "c132_retained_visible_window_layout_cache_lookup_count": .int(
+                max(0, visibleLayoutPrecomputeDiagnostics.lookupCount)
+            ),
+            "c132_retained_visible_window_layout_cache_hit_count": .int(
+                max(0, visibleLayoutPrecomputeDiagnostics.hitCount)
+            ),
+            "c132_retained_visible_window_layout_cache_miss_count": .int(
+                max(0, visibleLayoutPrecomputeDiagnostics.missCount)
+            ),
+            "c132_retained_visible_window_layout_cache_hit": .bool(
+                visibleLayoutPrecomputeDiagnostics.cacheHit
+            ),
+            "c132_retained_visible_window_layout_cache_block_count": .int(
+                max(0, visibleLayoutPrecomputeDiagnostics.blockCount)
+            ),
+            "c132_retained_visible_window_layout_cache_frame_span": .int(
+                max(0, visibleLayoutPrecomputeDiagnostics.retainedFrameSpan)
+            ),
             "c105_text_measurement_static_block_count": .int(max(0, textLayoutDiagnostics.staticTextBlockCount)),
             "c105_text_measurement_editing_block_count": .int(max(0, textLayoutDiagnostics.editingTextBlockCount)),
             "c105_text_measurement_line_count": .int(max(0, textLayoutDiagnostics.visibleTextLineCount)),

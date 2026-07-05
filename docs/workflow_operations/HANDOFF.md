@@ -71,6 +71,12 @@ evidence surfaces.
   Focused Core tests, focused VAD/ViewModel regression tests, `git diff --check`,
   and generic iOS build passed; connected-iPad VAD popup/overlay visual proof
   remains open.
+- The latest C132 speed slice adds retained visible-window subtitle layout
+  caching in `SubtitleFrameTrackView` and emits
+  `c132_retained_visible_window_layout_cache_*` render-packet diagnostics.
+  Focused render-window/static-cache/source tests, `git diff --check`,
+  `validate_version.sh`, and generic iOS build passed; connected-iPad C132
+  runtime-log proof and physical UITouch proof remain open.
 - Device runtime behavior remains separate from release upload/install proof.
 - Current execution source of truth is `docs/planning_queue/ACTION_ITEMS.md`.
 - Historical release, NLE, STT, Jammini, and long handoff notes were compacted

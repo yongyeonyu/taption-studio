@@ -193,6 +193,24 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
   - This is source/test/build proof only; connected-iPad VAD popup visual proof,
     media-open no-auto-VAD visual proof, and multiclip overlay sync proof remain
     separate open gates.
+- latest C132 retained visible-window subtitle layout cache proof:
+  - `SubtitleFrameTrackView` now reuses retained-window `visibleBlocks` and
+    `VisibleBlockLayout` packets when the render window, pinned IDs, boundary
+    handles, content geometry, and visible block signature stay stable.
+  - Render packet diagnostics now expose
+    `c132_retained_visible_window_layout_cache_*` lookup/hit/miss/block-count/
+    frame-span fields.
+  - `git diff --check` passed.
+  - `cd ios && Scripts/validate_version.sh` passed with
+    `Version OK: 01.00.56`.
+  - Focused render-window/static-cache tests passed after clearing a simulator
+    Busy launch retry:
+    `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'id=B400F9BC-C2E5-4F17-ABA7-3E104CB7D153' -parallel-testing-enabled NO -only-testing:TaptionTests/NLEClipStripTimelineLayoutTests/subtitleFrameTrackUsesC132VisibleLayoutCacheBeforeRenderBlocks -only-testing:TaptionTests/TimelineRenderSurfaceStaticCacheTests/renderPacketDiagnosticsExposeAnalyzerFields -only-testing:TaptionTests/SubtitleSegmentRenderWindowTests -only-testing:TaptionTests/SegmentTimelineChromeStyleResolverTests -quiet`.
+  - Generic iOS build passed:
+    `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`.
+  - This is source/test/build proof only. Connected-iPad C132 runtime-log proof,
+    physical same-direction UITouch proof, and App Store/TestFlight release proof
+    remain separate open gates.
 - latest NLE project graph model proof:
   - `NLEProjectGraphSnapshot` now builds deterministic project/media/clip/caption
     track/caption segment/cut nodes plus graph edges from AISS mapped fields or

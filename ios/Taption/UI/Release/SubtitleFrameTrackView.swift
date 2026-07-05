@@ -146,6 +146,245 @@ private struct SubtitleTimelineStaticTextSourceResolution {
     let diagnostics: SegmentTimelineViewportStaticTextSourcePruningDiagnostics
 }
 
+private struct SubtitleFrameTrackVisibleLayoutResolution {
+    let visibleBlocks: [SegmentTimelineBlock]
+    let visibleBlockLayouts: [SubtitleFrameTrackView.VisibleBlockLayout]
+    let diagnostics: SegmentTimelineVisibleLayoutPrecomputeDiagnostics
+}
+
+private struct SubtitleFrameTrackVisibleLayoutCacheKey: Equatable {
+    let lowerFrame: Int
+    let upperFrame: Int
+    let totalFrames: Int
+    let contentWidth: CGFloat
+    let segmentBlockHeight: CGFloat
+    let arrowWidth: CGFloat
+    let diamondSize: CGFloat
+    let pinnedIDs: Set<UUID>
+    let attachedDiamondHandleKeys: Set<SubtitleBoundaryHandleKey>
+}
+
+private struct SubtitleFrameTrackVisibleLayoutBlockSignature: Equatable {
+    let id: UUID
+    let segment: SubtitleSegment
+    let startFrame: Int
+    let endFrame: Int
+}
+
+private final class SubtitleFrameTrackVisibleLayoutCache: ObservableObject {
+    private var lastKey: SubtitleFrameTrackVisibleLayoutCacheKey?
+    private var lastSignature: [SubtitleFrameTrackVisibleLayoutBlockSignature] = []
+    private var lastVisibleBlocks: [SegmentTimelineBlock] = []
+    private var lastVisibleBlockLayouts: [SubtitleFrameTrackView.VisibleBlockLayout] = []
+    private var lookupCount = 0
+    private var hitCount = 0
+    private var missCount = 0
+
+    func resolve(
+        blocks: [SegmentTimelineBlock],
+        blockLookup: [UUID: SegmentTimelineBlock],
+        pinnedIDs: Set<UUID>,
+        attachedDiamondHandleKeys: Set<SubtitleBoundaryHandleKey>,
+        frameGeometry: TimelineViewportFrameGeometry,
+        renderFrameRange: ClosedRange<Int>,
+        totalFrames: Int,
+        segmentBlockHeight: CGFloat,
+        arrowSize: CGSize,
+        diamondSize: CGFloat,
+        isRetainedWindow: Bool
+    ) -> SubtitleFrameTrackVisibleLayoutResolution {
+        lookupCount += 1
+        let key = SubtitleFrameTrackVisibleLayoutCacheKey(
+            lowerFrame: renderFrameRange.lowerBound,
+            upperFrame: renderFrameRange.upperBound,
+            totalFrames: totalFrames,
+            contentWidth: frameGeometry.contentWidth,
+            segmentBlockHeight: segmentBlockHeight,
+            arrowWidth: arrowSize.width,
+            diamondSize: diamondSize,
+            pinnedIDs: pinnedIDs,
+            attachedDiamondHandleKeys: attachedDiamondHandleKeys
+        )
+        let visibleRange = SubtitleSegmentRenderWindow.visibleBlockIndexRange(
+            count: blocks.count,
+            lowerBoundFrame: renderFrameRange.lowerBound,
+            upperBoundFrame: renderFrameRange.upperBound,
+            startFrameAt: { blocks[$0].startFrame },
+            endFrameAt: { blocks[$0].endFrame }
+        )
+        let candidateVisibleBlocks = visibleBlocks(
+            blocks: blocks,
+            blockLookup: blockLookup,
+            visibleRange: visibleRange,
+            pinnedIDs: pinnedIDs
+        )
+        let signature = visibleLayoutSignature(from: candidateVisibleBlocks)
+
+        if key == lastKey, signature == lastSignature {
+            hitCount += 1
+            return SubtitleFrameTrackVisibleLayoutResolution(
+                visibleBlocks: lastVisibleBlocks,
+                visibleBlockLayouts: lastVisibleBlockLayouts,
+                diagnostics: diagnostics(
+                    cacheHit: true,
+                    blockCount: lastVisibleBlockLayouts.count,
+                    retainedFrameSpan: max(0, renderFrameRange.upperBound - renderFrameRange.lowerBound),
+                    isRetainedWindow: isRetainedWindow
+                )
+            )
+        }
+
+        missCount += 1
+        let visibleBlockLayouts = candidateVisibleBlocks.map { block in
+            visibleBlockLayout(
+                for: block,
+                frameGeometry: frameGeometry,
+                attachedDiamondHandleKeys: attachedDiamondHandleKeys,
+                arrowSize: arrowSize,
+                diamondSize: diamondSize
+            )
+        }
+        lastKey = key
+        lastSignature = signature
+        lastVisibleBlocks = candidateVisibleBlocks
+        lastVisibleBlockLayouts = visibleBlockLayouts
+        return SubtitleFrameTrackVisibleLayoutResolution(
+            visibleBlocks: candidateVisibleBlocks,
+            visibleBlockLayouts: visibleBlockLayouts,
+            diagnostics: diagnostics(
+                cacheHit: false,
+                blockCount: visibleBlockLayouts.count,
+                retainedFrameSpan: max(0, renderFrameRange.upperBound - renderFrameRange.lowerBound),
+                isRetainedWindow: isRetainedWindow
+            )
+        )
+    }
+
+    private func diagnostics(
+        cacheHit: Bool,
+        blockCount: Int,
+        retainedFrameSpan: Int,
+        isRetainedWindow: Bool
+    ) -> SegmentTimelineVisibleLayoutPrecomputeDiagnostics {
+        SegmentTimelineVisibleLayoutPrecomputeDiagnostics(
+            isActive: true,
+            lookupCount: lookupCount,
+            hitCount: hitCount,
+            missCount: missCount,
+            cacheHit: cacheHit,
+            blockCount: blockCount,
+            retainedFrameSpan: isRetainedWindow ? retainedFrameSpan : 0
+        )
+    }
+
+    private func visibleLayoutSignature(
+        from visibleBlocks: [SegmentTimelineBlock]
+    ) -> [SubtitleFrameTrackVisibleLayoutBlockSignature] {
+        visibleBlocks.map {
+            SubtitleFrameTrackVisibleLayoutBlockSignature(
+                id: $0.id,
+                segment: $0.segment,
+                startFrame: $0.startFrame,
+                endFrame: $0.endFrame
+            )
+        }
+    }
+
+    private func visibleBlocks(
+        blocks: [SegmentTimelineBlock],
+        blockLookup: [UUID: SegmentTimelineBlock],
+        visibleRange: ClosedRange<Int>?,
+        pinnedIDs: Set<UUID>
+    ) -> [SegmentTimelineBlock] {
+        var visible: [SegmentTimelineBlock] = []
+        if let visibleRange {
+            visible.reserveCapacity(visibleRange.count)
+            visible.append(contentsOf: blocks[visibleRange])
+        }
+        guard !pinnedIDs.isEmpty else { return visible }
+
+        var visibleIDs = Set<UUID>()
+        visibleIDs.reserveCapacity(visible.count)
+        for block in visible {
+            visibleIDs.insert(block.segment.id)
+        }
+        for pinnedID in pinnedIDs where !visibleIDs.contains(pinnedID) {
+            if let pinnedBlock = blockLookup[pinnedID] {
+                insertPinnedBlock(pinnedBlock, into: &visible, visibleIDs: &visibleIDs)
+            }
+        }
+        return visible
+    }
+
+    private func insertPinnedBlock(
+        _ pinnedBlock: SegmentTimelineBlock,
+        into visible: inout [SegmentTimelineBlock],
+        visibleIDs: inout Set<UUID>
+    ) {
+        guard !visibleIDs.contains(pinnedBlock.segment.id) else { return }
+        let insertionIndex = insertionIndexForBlock(pinnedBlock, in: visible)
+        visible.insert(pinnedBlock, at: insertionIndex)
+        visibleIDs.insert(pinnedBlock.segment.id)
+    }
+
+    private func insertionIndexForBlock(
+        _ block: SegmentTimelineBlock,
+        in visible: [SegmentTimelineBlock]
+    ) -> Int {
+        guard !visible.isEmpty else { return 0 }
+        var low = 0
+        var high = visible.count
+        while low < high {
+            let mid = (low + high) / 2
+            let current = visible[mid]
+            if current.startFrame < block.startFrame ||
+                (current.startFrame == block.startFrame && current.endFrame <= block.endFrame) {
+                low = mid + 1
+            } else {
+                high = mid
+            }
+        }
+        return low
+    }
+
+    private func visibleBlockLayout(
+        for block: SegmentTimelineBlock,
+        frameGeometry: TimelineViewportFrameGeometry,
+        attachedDiamondHandleKeys: Set<SubtitleBoundaryHandleKey>,
+        arrowSize: CGSize,
+        diamondSize: CGFloat
+    ) -> SubtitleFrameTrackView.VisibleBlockLayout {
+        let startX = frameGeometry.xPosition(frame: block.startFrame)
+        let endX = frameGeometry.xPosition(frame: block.endFrame)
+        let showsStartDiamond = attachedDiamondHandleKeys.contains(
+            SubtitleBoundaryHandleKey(segmentID: block.segment.id, edge: .start)
+        )
+        let showsEndDiamond = attachedDiamondHandleKeys.contains(
+            SubtitleBoundaryHandleKey(segmentID: block.segment.id, edge: .end)
+        )
+        let chromeLayout = SegmentTimelineBlockChromeLayoutPolicy.resolve(
+            startX: startX,
+            endX: endX,
+            arrowWidth: arrowSize.width,
+            diamondSize: diamondSize
+        )
+        return SubtitleFrameTrackView.VisibleBlockLayout(
+            id: block.id,
+            block: block,
+            startX: startX,
+            endX: endX,
+            width: chromeLayout.width,
+            visualX: chromeLayout.visualX,
+            visualWidth: chromeLayout.visualWidth,
+            arrowInset: chromeLayout.arrowInset,
+            arrowStackOffset: chromeLayout.arrowStackOffset,
+            arrowStackShift: chromeLayout.arrowStackShift,
+            showsStartDiamond: showsStartDiamond,
+            showsEndDiamond: showsEndDiamond
+        )
+    }
+}
+
 private struct SubtitleFrameTrackDynamicFillOverlayPrimitive: Identifiable, Equatable {
     let id: UUID
     let segment: SubtitleSegment
@@ -311,6 +550,7 @@ struct SubtitleFrameTrackView: View {
     @State private var lastRenderPacketSampleUptime: TimeInterval = 0
     @State private var renderPacketSampleCount = 0
     @StateObject private var retainedRenderWindowCache = SubtitleSegmentRetainedRenderWindowCache()
+    @StateObject private var visibleLayoutCache = SubtitleFrameTrackVisibleLayoutCache()
     @StateObject private var staticTextSourceWindowCache = SubtitleTimelineStaticTextSourceWindowCache()
     @StateObject private var displayLineCache = SubtitleTimelineDisplayLineCache()
     @StateObject private var staticTextRasterCache = SubtitleTimelineStaticTextRasterCache()
@@ -454,49 +694,27 @@ struct SubtitleFrameTrackView: View {
                 prewarmsRetainedPlaybackWindow: SubtitleSegmentRenderWindow
                     .prewarmsRetainedPlaybackWindow(for: layout)
             )
-            let visibleBlocks = visibleTimelineBlocks(
-                blocks,
-                blockLookup: blockCollection.blocksByID,
-                pinnedIDs: pinnedSegmentIDs(
-                    extraPinnedSegmentIDs: renderedBoundaryDragAdjustedSegmentIDs
-                ),
-                layout: layout,
-                totalFrames: totalFrames,
-                renderFrameRange: retainedRenderWindow.frameRange
-            )
             let frameGeometry = layout.frameGeometry(totalFrames: totalFrames)
-            let visibleBlockLayouts = visibleBlocks.map { block in
-                let startX = frameGeometry.xPosition(frame: block.startFrame)
-                let endX = frameGeometry.xPosition(frame: block.endFrame)
-                let showsStartDiamond = attachedDiamondHandleKeys.contains(
-                    SubtitleBoundaryHandleKey(segmentID: block.segment.id, edge: .start)
-                )
-                let showsEndDiamond = attachedDiamondHandleKeys.contains(
-                    SubtitleBoundaryHandleKey(segmentID: block.segment.id, edge: .end)
-                )
-                let chromeLayout = SegmentTimelineBlockChromeLayoutPolicy.resolve(
-                    startX: startX,
-                    endX: endX,
-                    arrowWidth: arrowSize.width,
-                    diamondSize: diamondSize
-                )
-                return VisibleBlockLayout(
-                    id: block.id,
-                    block: block,
-                    startX: startX,
-                    endX: endX,
-                    width: chromeLayout.width,
-                    visualX: chromeLayout.visualX,
-                    visualWidth: chromeLayout.visualWidth,
-                    arrowInset: chromeLayout.arrowInset,
-                    arrowStackOffset: chromeLayout.arrowStackOffset,
-                    arrowStackShift: chromeLayout.arrowStackShift,
-                    showsStartDiamond: showsStartDiamond,
-                    showsEndDiamond: showsEndDiamond
-                )
-            }
+            let pinnedIDs = pinnedSegmentIDs(
+                extraPinnedSegmentIDs: renderedBoundaryDragAdjustedSegmentIDs
+            )
+            let visibleLayoutResolution = visibleLayoutCache.resolve(
+                blocks: blocks,
+                blockLookup: blockCollection.blocksByID,
+                pinnedIDs: pinnedIDs,
+                attachedDiamondHandleKeys: attachedDiamondHandleKeys,
+                frameGeometry: frameGeometry,
+                renderFrameRange: retainedRenderWindow.frameRange,
+                totalFrames: totalFrames,
+                segmentBlockHeight: segmentBlockHeight,
+                arrowSize: arrowSize,
+                diamondSize: diamondSize,
+                isRetainedWindow: retainedRenderWindow.isRetained
+            )
+            let visibleBlocks = visibleLayoutResolution.visibleBlocks
+            let visibleBlockLayouts = visibleLayoutResolution.visibleBlockLayouts
             let visibleRealBlockLayouts = visibleBlockLayouts
-            let visibleRealBlocks = visibleRealBlockLayouts.map(\.block)
+            let visibleRealBlocks = visibleBlocks
             let visibleTimeRange = layout.visibleTimeRange(duration: context.videoState.durationFrameTime)
             let visibleDurationSeconds = max(0, visibleTimeRange.upperBound - visibleTimeRange.lowerBound)
             let showsSegmentBoundaryArrows = visibleDurationSeconds <= BoundaryHandleInteractionTuning.maxVisibleDurationForArrows
@@ -1707,6 +1925,7 @@ struct SubtitleFrameTrackView: View {
                     viewportLayerClipDiagnostics: viewportLayerClipDiagnostics,
                     staticFillSurfaceDiagnostics: staticFillSurfaceDiagnostics,
                     viewportStaticFillSurfacePruningDiagnostics: viewportStaticFillSurfacePruningDiagnostics,
+                    visibleLayoutPrecomputeDiagnostics: visibleLayoutResolution.diagnostics,
                     contentWidth: layout.contentWidth,
                     isPlaying: context.isPlaying,
                     retainedPlaybackWindow: retainedRenderWindow.isRetained,
@@ -1772,6 +1991,7 @@ struct SubtitleFrameTrackView: View {
                     viewportLayerClipDiagnostics: viewportLayerClipDiagnostics,
                     staticFillSurfaceDiagnostics: staticFillSurfaceDiagnostics,
                     viewportStaticFillSurfacePruningDiagnostics: viewportStaticFillSurfacePruningDiagnostics,
+                    visibleLayoutPrecomputeDiagnostics: visibleLayoutResolution.diagnostics,
                     contentWidth: layout.contentWidth,
                     isPlaying: context.isPlaying,
                     retainedPlaybackWindow: retainedRenderWindow.isRetained,
@@ -1802,6 +2022,7 @@ struct SubtitleFrameTrackView: View {
                     viewportLayerClipDiagnostics: viewportLayerClipDiagnostics,
                     staticFillSurfaceDiagnostics: staticFillSurfaceDiagnostics,
                     viewportStaticFillSurfacePruningDiagnostics: viewportStaticFillSurfacePruningDiagnostics,
+                    visibleLayoutPrecomputeDiagnostics: visibleLayoutResolution.diagnostics,
                     contentWidth: layout.contentWidth,
                     isPlaying: context.isPlaying,
                     retainedPlaybackWindow: retainedRenderWindow.isRetained,
@@ -1968,6 +2189,7 @@ struct SubtitleFrameTrackView: View {
         viewportLayerClipDiagnostics: SegmentTimelineViewportLayerClipDiagnostics,
         staticFillSurfaceDiagnostics: SegmentTimelineStaticFillSurfaceDiagnostics,
         viewportStaticFillSurfacePruningDiagnostics: SegmentTimelineViewportStaticFillSurfacePruningDiagnostics,
+        visibleLayoutPrecomputeDiagnostics: SegmentTimelineVisibleLayoutPrecomputeDiagnostics,
         contentWidth: CGFloat,
         isPlaying: Bool,
         retainedPlaybackWindow: Bool,
@@ -2017,6 +2239,7 @@ struct SubtitleFrameTrackView: View {
                 viewportLayerClipDiagnostics: viewportLayerClipDiagnostics,
                 staticFillSurfaceDiagnostics: staticFillSurfaceDiagnostics,
                 viewportStaticFillSurfacePruningDiagnostics: viewportStaticFillSurfacePruningDiagnostics,
+                visibleLayoutPrecomputeDiagnostics: visibleLayoutPrecomputeDiagnostics,
                 surfaceRole: "subtitle_frame_track"
             )
         )

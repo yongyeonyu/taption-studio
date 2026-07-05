@@ -203,6 +203,16 @@
       and active flags are unchanged. Focused tests and generic iOS build passed;
       this is a latency/CPU reduction slice, not the missing physical UITouch
       proof required to close this item.
+  13. `2026-07-06 KST` C132 retained visible-window subtitle layout cache slice:
+      `SubtitleFrameTrackView` now reuses the retained visible window's
+      `visibleBlocks` and `VisibleBlockLayout` packet when the render window,
+      pinned IDs, boundary handle set, and visible block signature are stable.
+      Render packet diagnostics now emit `c132_retained_visible_window_layout_cache_*`
+      fields for lookup/hit/miss/block-count/frame-span evidence. Focused
+      render-window/static-cache/source tests, `git diff --check`,
+      `validate_version.sh`, and generic iOS build passed. This is source/test/
+      build proof only; it does not close physical same-direction UITouch proof
+      or connected-iPad runtime cache evidence.
 - Remaining actions:
   1. Keep any future physical same-direction two-finger drag as a separate
      proof row if XCTest or manual production observation can emit real UITouch
@@ -234,9 +244,11 @@
      around the viewport, and a device log budget that records p95 frame time,
      dropped frames, publish count, layout count, and AVPlayer item rebuild count
      per interaction. Background standalone speech-region/VAD progress publishing
-     and priority throttling is now addressed as a source/test/build slice; next
-     safe speed slice is a C131 retained visible-window precompute cache for
-     subtitle render packets.
+     and priority throttling is now addressed as a source/test/build slice, and
+     C132 retained visible-window subtitle layout caching is now source/test/build
+     proved. Next safe speed slice is connected-iPad C132 runtime-log analyzer
+     gating or a deeper retained render-packet cache above static text/fill
+     surface resolution.
 - Owner files:
   - `ios/Taption/UI/Release/TimelineTrackpadView.swift`
   - `ios/Taption/UI/Release/TimelineTrackpadTouchSurface.swift`

@@ -369,6 +369,15 @@ struct TimelineRenderSurfaceStaticCacheTests {
                 drawnSurfaceCount: 1,
                 viewportMinX: 64_000,
                 viewportMaxX: 65_366
+            ),
+            visibleLayoutPrecomputeDiagnostics: SegmentTimelineVisibleLayoutPrecomputeDiagnostics(
+                isActive: true,
+                lookupCount: 7,
+                hitCount: 5,
+                missCount: 2,
+                cacheHit: true,
+                blockCount: 96,
+                retainedFrameSpan: 120
             )
         )
 
@@ -398,6 +407,13 @@ struct TimelineRenderSurfaceStaticCacheTests {
         #expect(fields["c104_retained_render_window_cache_hit"] == .bool(true))
         #expect(fields["c104_static_render_signature_id"] == .string(signatureID))
         #expect(fields["c104_render_packet_stability_key"] == .string("100:220:1:457:\(signatureID)"))
+        #expect(fields["is_c132_retained_visible_window_layout_cache_active"] == .bool(true))
+        #expect(fields["c132_retained_visible_window_layout_cache_lookup_count"] == .int(7))
+        #expect(fields["c132_retained_visible_window_layout_cache_hit_count"] == .int(5))
+        #expect(fields["c132_retained_visible_window_layout_cache_miss_count"] == .int(2))
+        #expect(fields["c132_retained_visible_window_layout_cache_hit"] == .bool(true))
+        #expect(fields["c132_retained_visible_window_layout_cache_block_count"] == .int(96))
+        #expect(fields["c132_retained_visible_window_layout_cache_frame_span"] == .int(120))
         #expect(fields["c105_text_measurement_static_block_count"] == .int(1))
         #expect(fields["c105_text_measurement_editing_block_count"] == .int(0))
         #expect(fields["c105_text_measurement_line_count"] == .int(2))
