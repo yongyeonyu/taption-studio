@@ -38,6 +38,15 @@ evidence surfaces.
   `ios/Reports/Automation/20260706-024714-ipad-physical-two-finger-slice-manual-*`;
   the touch surface was enabled, but no physical two-finger UITouch slice reached
   the app, so the live item remains open.
+- The latest waveform loading fix is source/test/build/iPad-log proved: prepatch
+  device session `203F3CCA-99E2-4267-A039-A0CC5A5CC5AD` emitted
+  `waveform_partial_loaded` `1787` times and final loaded at `394507ms`; the
+  patched progress-publish policy reduced postpatch iPad fixture runs to `3-4`
+  partial publishes with final loaded at `2485ms` / `4223ms`. See
+  `ios/Reports/Automation/20260706-025612-ipad-waveform-fresh-latest.jsonl`,
+  `ios/Reports/BetaDeviceTest/waveform-progress-postpatch-20260706T0304Z/`,
+  and
+  `ios/Reports/Automation/20260706-030534-ipad-waveform-postpatch-alive-latest.jsonl`.
 - Device runtime behavior remains separate from release upload/install proof.
 - Current execution source of truth is `docs/planning_queue/ACTION_ITEMS.md`.
 - Historical release, NLE, STT, Jammini, and long handoff notes were compacted

@@ -350,6 +350,23 @@
      This is useful runtime-log evidence that VAD was not auto-run on initial
      file load and can run as preflight later, but it is not a connected-iPad
      visual proof of the VAD popup or physical multiclip overlay sync.
+  9. `2026-07-06 03:05 KST` connected-iPad app-container logs closed the
+     waveform progress-publish root cause for the owner-reported "waveform does
+     not load in one pass" symptom. The prepatch session
+     `203F3CCA-99E2-4267-A039-A0CC5A5CC5AD` in
+     `ios/Reports/Automation/20260706-025612-ipad-waveform-fresh-latest.jsonl`
+     emitted `waveform_partial_loaded` `1787` times for
+     `내 프로젝트 (9).mp4` before final `waveform_loaded` at `394507ms`.
+     `AudioWaveformExtractor` and `AudioWaveformSpeechExtractor` now share a
+     bounded progress-publish policy, so large preallocated waveform/cache
+     snapshots are no longer rebuilt and posted every `0.12s`. Postpatch iPad
+     fixture sessions `69D534FA-05C7-4B8B-979D-9CAF74D8B854` and
+     `8C0D07CC-234C-4AD1-A4BA-764CBBD14E81` loaded
+     `taption-heydealer-first180s.mp4` with only `3-4` partial publishes and
+     final `waveform_loaded` at `2485ms` / `4223ms`; evidence is in
+     `ios/Reports/BetaDeviceTest/waveform-progress-postpatch-20260706T0304Z/`
+     and
+     `ios/Reports/Automation/20260706-030534-ipad-waveform-postpatch-alive-latest.jsonl`.
 - Remaining actions:
   1. Capture connected-iPad visual proof that media open does not automatically
      run VAD and the bottom VAD popup starts detection only after confirmation.

@@ -99,6 +99,37 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
   - This keeps `touch-latency-procreate-class-input-pipeline` open until a real
     same-direction two-finger trackpad drag reaches the app and produces current
     UITouch proof.
+- latest connected-iPad waveform loading optimization proof:
+  - Owner-reported symptom: waveform did not appear to load in one pass.
+  - iPad app-container logs, not simulator logs, identified the root cause:
+    prepatch session `203F3CCA-99E2-4267-A039-A0CC5A5CC5AD` in
+    `ios/Reports/Automation/20260706-025612-ipad-waveform-fresh-latest.jsonl`
+    emitted `waveform_partial_loaded` `1787` times for `내 프로젝트 (9).mp4`
+    and reached final `waveform_loaded` at `394507ms`.
+  - `AudioWaveformExtractor` and `AudioWaveformSpeechExtractor` now share a
+    bounded progress-publish policy, replacing the prior `0.12s` full
+    waveform/cache snapshot publish loop.
+  - Focused tests passed:
+    `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/AudioWaveformExtractorTests -quiet`.
+  - Focused loader/view-model tests passed:
+    `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/WaveformAsyncLoaderTests -only-testing:TaptionTests/ContentViewModelTests/waveformProgressNotificationShowsPartialCacheWhileStillLoading -quiet`.
+  - `git diff --check` passed.
+  - Generic iOS build passed:
+    `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`.
+  - Connected iPad install/launch passed for
+    `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E` with
+    `ios/Reports/Logs/device-build.log`,
+    `ios/Reports/Logs/device-install.log`, and
+    `ios/Reports/Logs/device-launch.log`.
+  - Postpatch iPad fixture evidence:
+    `ios/Reports/BetaDeviceTest/waveform-progress-postpatch-20260706T0304Z/`
+    completed `basic_features` with `failures=[]`; raw app-container log
+    `ios/Reports/Automation/20260706-030534-ipad-waveform-postpatch-alive-latest.jsonl`
+    shows session `8C0D07CC-234C-4AD1-A4BA-764CBBD14E81` loaded
+    `taption-heydealer-first180s.mp4` with `4` partial publishes and final
+    `waveform_loaded` at `4223ms`. The immediate prior postpatch session
+    `69D534FA-05C7-4B8B-979D-9CAF74D8B854` loaded the same fixture with `3`
+    partial publishes and final `waveform_loaded` at `2485ms`.
 - latest NLE project graph model proof:
   - `NLEProjectGraphSnapshot` now builds deterministic project/media/clip/caption
     track/caption segment/cut nodes plus graph edges from AISS mapped fields or

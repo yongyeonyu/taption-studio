@@ -7,8 +7,6 @@ enum AudioWaveformExtractor {
         let frameStride: Int
     }
 
-    private static let progressPublishInterval: TimeInterval = 0.12
-
     static func load(
         from url: URL,
         progressHandler: (@Sendable (WaveformPeakResult) -> Void)? = nil
@@ -81,10 +79,12 @@ enum AudioWaveformExtractor {
         let points = max(1, Int(duration * Double(extractionPolicy.pointsPerSecond)))
         var peaks = Array(repeating: Float(0), count: points)
         var sampleIndex = 0
-        var lastProgressPublishUptime: TimeInterval?
+        var progressPublishState = WaveformProgressPublishState(
+            startUptime: ProcessInfo.processInfo.systemUptime
+        )
 
         while reader.status == .reading, !Task.isCancelled, let sampleBuffer = output.copyNextSampleBuffer() {
-            autoreleasepool {
+            let samplesPerPoint = autoreleasepool {
                 appendPeaks(
                     from: sampleBuffer,
                     into: &peaks,
@@ -95,8 +95,10 @@ enum AudioWaveformExtractor {
             publishProgressIfNeeded(
                 peaks: peaks,
                 duration: duration,
+                totalPeakCount: points,
+                completedPeakCount: samplesPerPoint.map { sampleIndex / max(1, $0) } ?? 0,
                 sampleIndex: sampleIndex,
-                lastProgressPublishUptime: &lastProgressPublishUptime,
+                progressPublishState: &progressPublishState,
                 progressHandler: progressHandler
             )
         }
@@ -114,17 +116,22 @@ enum AudioWaveformExtractor {
     private static func publishProgressIfNeeded(
         peaks: [Float],
         duration: TimeInterval,
+        totalPeakCount: Int,
+        completedPeakCount: Int,
         sampleIndex: Int,
-        lastProgressPublishUptime: inout TimeInterval?,
+        progressPublishState: inout WaveformProgressPublishState,
         progressHandler: (@Sendable (WaveformPeakResult) -> Void)?
     ) {
         guard let progressHandler, sampleIndex > 0 else { return }
         let now = ProcessInfo.processInfo.systemUptime
-        if let lastProgressPublishUptime,
-           now - lastProgressPublishUptime < progressPublishInterval {
+        guard WaveformProgressPublishPolicy.shouldPublish(
+            totalPeakCount: totalPeakCount,
+            completedPeakCount: completedPeakCount,
+            now: now,
+            state: &progressPublishState
+        ) else {
             return
         }
-        lastProgressPublishUptime = now
         progressHandler(WaveformPeakResult(waveform: peaks, duration: duration))
     }
 
@@ -143,8 +150,8 @@ enum AudioWaveformExtractor {
         into peaks: inout [Float],
         sampleIndex: inout Int,
         extractionPolicy: ExtractionPolicy
-    ) {
-        guard let blockBuffer = CMSampleBufferGetDataBuffer(sampleBuffer) else { return }
+    ) -> Int? {
+        guard let blockBuffer = CMSampleBufferGetDataBuffer(sampleBuffer) else { return nil }
         var length = 0
         var totalLength = 0
         var dataPointer: UnsafeMutablePointer<CChar>? = nil
@@ -157,7 +164,9 @@ enum AudioWaveformExtractor {
             dataPointerOut: &dataPointer
         )
 
-        guard status == noErr, let rawPointer = dataPointer, totalLength >= MemoryLayout<Int16>.size else { return }
+        guard status == noErr, let rawPointer = dataPointer, totalLength >= MemoryLayout<Int16>.size else {
+            return nil
+        }
         let channelCount = max(1, channelCount(for: sampleBuffer))
         let resolvedSamplesPerPoint = Self.samplesPerPoint(
             sampleRate: sampleRate(for: sampleBuffer),
@@ -175,6 +184,7 @@ enum AudioWaveformExtractor {
                 frameStride: extractionPolicy.frameStride
             )
         }
+        return resolvedSamplesPerPoint
     }
 
     static func appendLinearPCMSamples(
@@ -263,6 +273,64 @@ enum AudioWaveformExtractor {
     }
 }
 
+nonisolated struct WaveformProgressPublishState: Equatable, Sendable {
+    let startUptime: TimeInterval
+    var lastPublishUptime: TimeInterval?
+    var lastPublishedFraction: Double
+    var publishCount: Int
+
+    nonisolated init(
+        startUptime: TimeInterval,
+        lastPublishUptime: TimeInterval? = nil,
+        lastPublishedFraction: Double = 0,
+        publishCount: Int = 0
+    ) {
+        self.startUptime = max(0, startUptime)
+        self.lastPublishUptime = lastPublishUptime
+        self.lastPublishedFraction = min(1, max(0, lastPublishedFraction))
+        self.publishCount = max(0, publishCount)
+    }
+
+    nonisolated mutating func recordPublish(now: TimeInterval, fraction: Double) {
+        lastPublishUptime = max(0, now)
+        lastPublishedFraction = min(1, max(lastPublishedFraction, fraction))
+        publishCount += 1
+    }
+}
+
+enum WaveformProgressPublishPolicy {
+    nonisolated static let firstPublishDelay: TimeInterval = 0.75
+    nonisolated static let minimumInterval: TimeInterval = 1.0
+    nonisolated static let minimumFractionDelta: Double = 0.05
+    nonisolated static let nearCompletionFraction: Double = 0.985
+    nonisolated static let maximumPublishCount = 20
+
+    nonisolated static func shouldPublish(
+        totalPeakCount: Int,
+        completedPeakCount: Int,
+        now: TimeInterval,
+        state: inout WaveformProgressPublishState
+    ) -> Bool {
+        guard totalPeakCount > 0, completedPeakCount > 0 else { return false }
+        guard state.publishCount < maximumPublishCount else { return false }
+
+        let fraction = min(1, max(0, Double(completedPeakCount) / Double(totalPeakCount)))
+        guard fraction < nearCompletionFraction else { return false }
+
+        if let lastPublishUptime = state.lastPublishUptime {
+            guard now - lastPublishUptime >= minimumInterval else { return false }
+            guard fraction - state.lastPublishedFraction >= minimumFractionDelta else { return false }
+        } else {
+            guard now - state.startUptime >= firstPublishDelay || fraction >= minimumFractionDelta else {
+                return false
+            }
+        }
+
+        state.recordPublish(now: now, fraction: fraction)
+        return true
+    }
+}
+
 nonisolated struct AudioWaveformSpeechExtractionResult: Equatable, Sendable {
     let waveform: WaveformPeakResult
     let speech: AudioSpeechRegionExtractionResult
@@ -270,7 +338,6 @@ nonisolated struct AudioWaveformSpeechExtractionResult: Equatable, Sendable {
 
 enum AudioWaveformSpeechExtractor {
     private static let preferredSampleRate = 16_000
-    private static let progressPublishInterval: TimeInterval = 0.12
 
     static func load(
         from asset: AVAsset,
@@ -361,7 +428,9 @@ enum AudioWaveformSpeechExtractor {
         detectorSamples.reserveCapacity(max(0, Int(duration * Double(preferredSampleRate))))
         var detectorSampleRate = preferredSampleRate
         var processedSampleCount = 0
-        var lastProgressPublishUptime: TimeInterval?
+        var progressPublishState = WaveformProgressPublishState(
+            startUptime: ProcessInfo.processInfo.systemUptime
+        )
 
         while reader.status == .reading,
               !Task.isCancelled,
@@ -376,7 +445,7 @@ enum AudioWaveformSpeechExtractor {
                     detectorSamples: &detectorSamples,
                     detectorSampleRate: &detectorSampleRate,
                     processedSampleCount: &processedSampleCount,
-                    lastProgressPublishUptime: &lastProgressPublishUptime,
+                    progressPublishState: &progressPublishState,
                     waveformProgressHandler: waveformProgressHandler,
                     speechProgressHandler: speechProgressHandler
                 )
@@ -433,7 +502,7 @@ enum AudioWaveformSpeechExtractor {
         detectorSamples: inout [Int16],
         detectorSampleRate: inout Int,
         processedSampleCount: inout Int,
-        lastProgressPublishUptime: inout TimeInterval?,
+        progressPublishState: inout WaveformProgressPublishState,
         waveformProgressHandler: (@Sendable (WaveformPeakResult) -> Void)?,
         speechProgressHandler: (@Sendable (Double) -> Void)?
     ) {
@@ -486,9 +555,11 @@ enum AudioWaveformSpeechExtractor {
         publishProgressIfNeeded(
             peaks: peaks,
             duration: duration,
+            totalPeakCount: peaks.count,
+            completedPeakCount: waveformSampleIndex / max(1, samplesPerPoint),
             processedSampleCount: processedSampleCount,
             sampleRate: sampleRate,
-            lastProgressPublishUptime: &lastProgressPublishUptime,
+            progressPublishState: &progressPublishState,
             waveformProgressHandler: waveformProgressHandler,
             speechProgressHandler: speechProgressHandler
         )
@@ -497,19 +568,24 @@ enum AudioWaveformSpeechExtractor {
     private static func publishProgressIfNeeded(
         peaks: [Float],
         duration: TimeInterval,
+        totalPeakCount: Int,
+        completedPeakCount: Int,
         processedSampleCount: Int,
         sampleRate: Int,
-        lastProgressPublishUptime: inout TimeInterval?,
+        progressPublishState: inout WaveformProgressPublishState,
         waveformProgressHandler: (@Sendable (WaveformPeakResult) -> Void)?,
         speechProgressHandler: (@Sendable (Double) -> Void)?
     ) {
         guard processedSampleCount > 0 else { return }
         let now = ProcessInfo.processInfo.systemUptime
-        if let lastProgressPublishUptime,
-           now - lastProgressPublishUptime < progressPublishInterval {
+        guard WaveformProgressPublishPolicy.shouldPublish(
+            totalPeakCount: totalPeakCount,
+            completedPeakCount: completedPeakCount,
+            now: now,
+            state: &progressPublishState
+        ) else {
             return
         }
-        lastProgressPublishUptime = now
         waveformProgressHandler?(WaveformPeakResult(waveform: peaks, duration: duration))
         let processedDuration = Double(processedSampleCount) / Double(max(1, sampleRate))
         speechProgressHandler?(min(0.99, max(0, processedDuration / max(duration, 0.001))))

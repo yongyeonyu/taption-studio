@@ -98,6 +98,48 @@ final class AudioWaveformExtractorTests: XCTestCase {
         XCTAssertEqual(policy.frameStride, 4)
     }
 
+    func testWaveformProgressPublishPolicyCapsDenseLongRunningSnapshots() {
+        var state = WaveformProgressPublishState(startUptime: 100)
+        var publishedFractions: [Double] = []
+
+        for step in 1...1_000 {
+            let now = 100 + (Double(step) * 0.12)
+            if WaveformProgressPublishPolicy.shouldPublish(
+                totalPeakCount: 1_000,
+                completedPeakCount: step,
+                now: now,
+                state: &state
+            ) {
+                publishedFractions.append(Double(step) / 1_000)
+            }
+        }
+
+        XCTAssertLessThanOrEqual(
+            publishedFractions.count,
+            WaveformProgressPublishPolicy.maximumPublishCount
+        )
+        XCTAssertGreaterThan(publishedFractions.count, 0)
+        XCTAssertTrue(publishedFractions.allSatisfy { $0 < WaveformProgressPublishPolicy.nearCompletionFraction })
+        XCTAssertGreaterThanOrEqual(
+            publishedFractions.last ?? 0,
+            WaveformProgressPublishPolicy.minimumFractionDelta
+        )
+    }
+
+    func testWaveformProgressPublishPolicyLeavesNearCompleteSnapshotForFinalLoadedResult() {
+        var state = WaveformProgressPublishState(startUptime: 0)
+
+        let shouldPublish = WaveformProgressPublishPolicy.shouldPublish(
+            totalPeakCount: 1_000,
+            completedPeakCount: 990,
+            now: 10,
+            state: &state
+        )
+
+        XCTAssertFalse(shouldPublish)
+        XCTAssertEqual(state.publishCount, 0)
+    }
+
     func testCombinedWaveformKeepsEmptySpeechWhenVADDetectorFails() {
         let result = AudioWaveformSpeechExtractor.speechResultForCombinedWaveform(
             fromMonoPCMInt16: [1, 2, 3],
