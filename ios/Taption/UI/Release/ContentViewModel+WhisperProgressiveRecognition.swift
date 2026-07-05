@@ -2068,6 +2068,11 @@ extension ContentViewModel {
             "progress_visible": .bool(true),
             "status": .string("started")
         ]
+        let vadPreflightStatus = startWhisperRecognitionWaveformVADPreflightIfNeeded(
+            recognitionSource: recognitionSource,
+            duration: duration
+        )
+        fields["vad_preflight_status"] = .string(vadPreflightStatus)
         fields.merge(whisperMenuModelAvailabilityFields(modelID), uniquingKeysWith: { _, new in new })
         fields.merge(Self.whisperMenuEnsembleFields(stt1: .running, stt2: stt2Status, vad: .running), uniquingKeysWith: { _, new in new })
         fields.merge(
@@ -2108,6 +2113,88 @@ extension ContentViewModel {
                 performanceProfile: performanceProfile
             )
         }
+    }
+
+    @discardableResult
+    private func startWhisperRecognitionWaveformVADPreflightIfNeeded(
+        recognitionSource: WhisperMenuRecognitionMediaSource,
+        duration: TimeInterval
+    ) -> String {
+        let cachedRanges = Self.whisperRecognitionVADSpeechRanges(
+            from: waveformSpeechRanges,
+            duration: duration
+        )
+        if !cachedRanges.isEmpty {
+            logAutomation(
+                "whisper_menu_vad_preflight_skipped",
+                fields: [
+                    "vad_preflight_status": .string("cached_ranges"),
+                    "range_count": .int(cachedRanges.count),
+                    "status": .string("skipped")
+                ]
+            )
+            return "cached_ranges"
+        }
+
+        if case .loading = waveformSpeechRegionLoadState,
+           waveformSpeechRegionSession.loadTask != nil {
+            logAutomation(
+                "whisper_menu_vad_preflight_skipped",
+                fields: [
+                    "vad_preflight_status": .string("existing_task"),
+                    "status": .string("skipped")
+                ]
+            )
+            return "existing_task"
+        }
+
+        guard editorInterfaceSettings.waveformVADEnabled else {
+            logAutomation(
+                "whisper_menu_vad_preflight_skipped",
+                fields: [
+                    "vad_preflight_status": .string("disabled"),
+                    "status": .string("skipped")
+                ]
+            )
+            return "disabled"
+        }
+
+        let hasResolvedMedia = recognitionSource.playerAsset != nil
+            || (
+                recognitionSource.mediaURL.isFileURL
+                && FileManager.default.fileExists(atPath: recognitionSource.mediaURL.path)
+            )
+        guard hasResolvedMedia else {
+            logAutomation(
+                "whisper_menu_vad_preflight_skipped",
+                fields: [
+                    "vad_preflight_status": .string("missing_media"),
+                    "media_filename": .string(recognitionSource.displayName),
+                    "recognition_media_source": .string(recognitionSource.recognitionMediaSource),
+                    "status": .string("skipped")
+                ]
+            )
+            return "missing_media"
+        }
+
+        startManualWaveformSpeechRegionDetection(reason: .recognitionPreflight)
+        let status: String
+        if case .loading = waveformSpeechRegionLoadState,
+           waveformSpeechRegionSession.loadTask != nil {
+            status = "started"
+        } else {
+            status = "unavailable"
+        }
+        logAutomation(
+            "whisper_menu_vad_preflight_requested",
+            fields: [
+                "vad_preflight_status": .string(status),
+                "media_filename": .string(recognitionSource.displayName),
+                "recognition_media_source": .string(recognitionSource.recognitionMediaSource),
+                "status": .string(status)
+            ]
+        )
+        return status
     }
 
     private func currentWhisperMenuRecognitionSource() -> WhisperMenuRecognitionMediaSource? {
@@ -3327,33 +3414,30 @@ extension ContentViewModel {
         sharedClipAudioCache: WhisperRecognitionSharedClipAudioCache? = nil,
         vadWindowPolicy: WhisperRecognitionVADWindowPolicyID = .productionDefault
     ) async -> WhisperRecognitionVADWindowPlan {
-        if sharedClipAudioCache == nil {
-            let cachedRanges = Self.whisperRecognitionVADSpeechRanges(
-                from: waveformSpeechRanges,
-                duration: duration
+        let cachedRanges = Self.whisperRecognitionVADSpeechRanges(
+            from: waveformSpeechRanges,
+            duration: duration
+        )
+        if !cachedRanges.isEmpty {
+            let plan = Self.whisperRecognitionVADWindowPlan(
+                source: "waveform_loaded_ranges",
+                rawRanges: waveformSpeechRanges,
+                speechRanges: cachedRanges,
+                duration: duration,
+                elapsed: 0,
+                detectorLabel: "Waveform VAD",
+                detectorSource: "waveform_cache",
+                usesSharedClipAudioCache: false,
+                sharedClipAudioCacheElapsed: 0,
+                vadWindowPolicy: vadWindowPolicy
             )
-            if !cachedRanges.isEmpty {
-                let plan = Self.whisperRecognitionVADWindowPlan(
-                    source: "waveform_loaded_ranges",
-                    rawRanges: waveformSpeechRanges,
-                    speechRanges: cachedRanges,
-                    duration: duration,
-                    elapsed: 0,
-                    detectorLabel: "Waveform VAD",
-                    detectorSource: "waveform_cache",
-                    usesSharedClipAudioCache: false,
-                    sharedClipAudioCacheElapsed: 0,
-                    vadWindowPolicy: vadWindowPolicy
-                )
-                let fields = Self.whisperRecognitionVADFields(plan)
-                whisperProgressiveLatestVADMetricFields = fields
-                logAutomation("whisper_menu_vad_completed", fields: fields)
-                return plan
-            }
+            let fields = Self.whisperRecognitionVADFields(plan)
+            whisperProgressiveLatestVADMetricFields = fields
+            logAutomation("whisper_menu_vad_completed", fields: fields)
+            return plan
         }
 
-        if sharedClipAudioCache == nil,
-           case .loading = waveformSpeechRegionLoadState,
+        if case .loading = waveformSpeechRegionLoadState,
            let existingTask = waveformSpeechRegionSession.loadTask {
             logAutomation(
                 "whisper_menu_vad_started",

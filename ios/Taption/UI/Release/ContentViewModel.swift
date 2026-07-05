@@ -42,6 +42,7 @@ final class ContentViewModel: ObservableObject {
     enum WaveformSpeechRegionReloadReason {
         case mediaOpen
         case settingsChange
+        case recognitionPreflight
     }
 
     struct PendingCompanionFolderImport: Equatable {

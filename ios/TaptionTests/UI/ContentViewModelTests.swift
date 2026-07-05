@@ -2388,6 +2388,137 @@ struct ContentViewModelTests {
         #expect(startedFields.last?["battery_state"] != nil)
     }
 
+    @Test func autoCaptionStartsWaveformVADPreflightWhenRangesAreMissing() async throws {
+        let mediaURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("auto_caption_vad_preflight.mp4")
+        try Data([0, 1, 2, 3]).write(to: mediaURL, options: .atomic)
+        defer { try? FileManager.default.removeItem(at: mediaURL) }
+
+        let speechRanges = [
+            WaveformSpeechRange(start: 0.5, end: 1.0),
+            WaveformSpeechRange(start: 1.5, end: 2.0),
+        ]
+        var startedFields: [[String: AutomationLogValue]] = []
+        var preflightFields: [[String: AutomationLogValue]] = []
+        let model = ContentViewModel(
+            previewMode: false,
+            speechRegionLoader: { request in
+                let requestID = request.requestID
+                return Task.detached(priority: .utility) {
+                    WaveformSpeechRegionLoadResult(
+                        requestID: requestID,
+                        extraction: AudioSpeechRegionExtractionResult(
+                            speechRanges: speechRanges,
+                            duration: 3,
+                            detectorLabel: "WebRTC VAD (BSD)",
+                            detectorSource: "webrtc_vad_bsd"
+                        ),
+                        elapsedMilliseconds: 5,
+                        isCancelled: false
+                    )
+                }
+            },
+            automationLogger: { event, fields in
+                if event == "whisper_menu_recognition_started" {
+                    startedFields.append(fields)
+                }
+                if event == "whisper_menu_vad_preflight_requested" {
+                    preflightFields.append(fields)
+                }
+            }
+        )
+        model.selectedVideoURL = mediaURL
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 3,
+            currentFrame: 0,
+            totalFrames: 90,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080),
+            sourceName: mediaURL.lastPathComponent
+        )
+
+        model.startWhisperRecognition()
+        defer { model.stopWhisperRecognition() }
+
+        await waitForViewModelTasks {
+            model.waveformSpeechRanges == speechRanges
+        }
+
+        #expect(model.waveformSpeechRanges == speechRanges)
+        #expect(preflightFields.last?["vad_preflight_status"] == .string("started"))
+        #expect(preflightFields.last?["recognition_media_source"] == .string("file_url"))
+        #expect(startedFields.last?["vad_preflight_status"] == .string("started"))
+        if case .loaded(_, let rangeCount, let detectorLabel) = model.waveformSpeechRegionLoadState {
+            #expect(rangeCount == speechRanges.count)
+            #expect(detectorLabel == "WebRTC VAD (BSD)")
+        } else {
+            Issue.record("Expected Auto Caption VAD preflight to load waveform speech ranges.")
+        }
+    }
+
+    @Test func whisperVADPlanPrefersLoadedWaveformRangesOverSharedAudioCache() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("waveform_vad_plan_cache_\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let mediaURL = root.appendingPathComponent("source.mp4")
+        let rawURL = root.appendingPathComponent("raw.caf")
+        let processedURL = root.appendingPathComponent("processed.caf")
+        try Data([1, 2, 3]).write(to: mediaURL)
+        try Data([4, 5, 6]).write(to: rawURL)
+        try Data([7, 8, 9]).write(to: processedURL)
+
+        let model = ContentViewModel(previewMode: false)
+        model.waveformSpeechRanges = [
+            WaveformSpeechRange(start: 0.5, end: 1.0),
+            WaveformSpeechRange(start: 1.5, end: 2.0),
+        ]
+        let sharedClipAudioCache = WhisperRecognitionSharedClipAudioCache(
+            audioResult: WhisperRecognitionAudioExtractionResult(
+                sourceMediaURL: mediaURL,
+                rawAudioURL: rawURL,
+                audioURL: processedURL,
+                sourceStartTime: 0,
+                requestedDuration: 3,
+                outputFileType: "caf",
+                outputSampleRate: 16_000,
+                channelCount: 1,
+                preprocessingMetrics: WhisperRecognitionAudioProcessingMetrics(
+                    mode: .denoisePlusClearVoice,
+                    denoiseApplied: true,
+                    clearVoiceApplied: true,
+                    inputRMSDBFS: -30,
+                    outputRMSDBFS: -21,
+                    inputPeakDBFS: -8,
+                    outputPeakDBFS: -4,
+                    targetSpeechRMSDBFS: -21,
+                    peakCeilingDBFS: -1,
+                    noiseGateThresholdDBFS: -45,
+                    appliedGainDB: 3,
+                    limiterGuardApplied: false,
+                    processedAudioChanged: true
+                )
+            ),
+            elapsed: 0.25
+        )
+
+        let plan = await model.prepareWhisperRecognitionVADWindowPlan(
+            mediaURL: mediaURL,
+            duration: 3,
+            sharedClipAudioCache: sharedClipAudioCache
+        )
+
+        #expect(plan.source == "waveform_loaded_ranges")
+        #expect(plan.detectorSource == "waveform_cache")
+        #expect(!plan.usesSharedClipAudioCache)
+        #expect(plan.sharedClipAudioCacheElapsed == 0)
+        #expect(plan.speechRanges == [
+            RecognitionTimeRange(start: 0.5, end: 1.0),
+            RecognitionTimeRange(start: 1.5, end: 2.0),
+        ])
+    }
+
     @Test func nleMultisourceAutoCaptionStartUsesPlayerCompositionWhenSelectedVideoURLNil() {
         var startedFields: [[String: AutomationLogValue]] = []
         var rejectedFields: [[String: AutomationLogValue]] = []

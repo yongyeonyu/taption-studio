@@ -559,6 +559,8 @@ extension ContentViewModel {
                 delay = VideoPreviewPerformancePolicy.deferredWaveformSpeechRegionLoadDelayNanoseconds
             case .settingsChange:
                 delay = 80_000_000
+            case .recognitionPreflight:
+                delay = 0
             }
             if delay == 0 {
                 operation()

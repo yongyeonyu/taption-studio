@@ -184,14 +184,16 @@
      mode controls; `Apply & Start` applies the draft settings, clears stale
      ranges through the manual entry point, starts explicit detection, and uses
      the existing VAD progress overlay.
+  4. Auto Caption now starts waveform VAD preflight when no current speech ranges
+     exist, then Whisper's VAD window plan prefers those loaded waveform ranges
+     over a separate shared-audio-cache VAD pass so the visible waveform/timeline
+     VAD ranges and Recognition windows stay aligned.
 - Remaining actions:
   1. Expose or deep-link the existing advanced VAD controls from the dedicated
      VAD confirmation popup without duplicating the advanced settings state.
-  2. When Auto Caption / Whisper starts and no current VAD speech ranges exist,
-     run VAD first, then continue Whisper/STT from those detected speech ranges.
-  3. Keep results runtime-only: populate waveform/timeline speech ranges for
+  2. Keep results runtime-only: populate waveform/timeline speech ranges for
      checking and snapping, but do not create subtitle rows or export data.
-  4. After clip delete, gap snap, or other NLE timeline edits, delete/shift/edit
+  3. After clip delete, gap snap, or other NLE timeline edits, delete/shift/edit
      the runtime VAD speech ranges with the same timing policy used for subtitle
      rows so VAD overlays stay synchronized.
 - Owner files:
