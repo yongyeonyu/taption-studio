@@ -273,6 +273,18 @@ extension ContentViewModel {
             clips.contains { $0.id == id } ? id : nil
         } ?? clips.first?.id
         pendingNLETimelineMediaOpen = nil
+        let presentationClip = selectedNLEClipID.flatMap { selectedID in
+            clips.first { $0.id == selectedID }
+        } ?? clips.first
+        let focusFrame = presentationClip?.timelineStartFrame
+            ?? FrameClockSync.clampedFrame(videoState.currentFrame, totalFrames: nleTimelineTotalFrames)
+        refreshNLETimelinePresentation(
+            focusFrame: focusFrame,
+            sourceName: presentationClip?.displayName ?? videoState.sourceName,
+            resolution: presentationClip?.sourceSize ?? videoState.resolution,
+            details: videoState.details,
+            sourceTimecode: videoState.sourceTimecode
+        )
         scheduleNLEMultisourcePlayerRebuild(reason: "project_metadata")
         scheduleNLEPhotoLibraryRuntimeReattachmentIfNeeded(reason: "project_metadata")
         logAutomation(
@@ -312,6 +324,8 @@ extension ContentViewModel {
         nleMultisourceCompositionTask = nil
         pendingNLEMultisourcePlaybackGeneration = nil
         pendingNLEMultisourcePlaybackPreservesSelection = false
+        pendingNLEMultisourcePlaybackAfterRuntimeReattach = false
+        pendingNLEMultisourcePlaybackAfterRuntimeReattachPreservesSelection = false
     }
 
     @discardableResult
@@ -1649,7 +1663,16 @@ extension ContentViewModel {
         }
 
         if !reattachedClipIDs.isEmpty {
-            scheduleNLEMultisourcePlayerRebuild(reason: "photo_library_runtime_reattached")
+            let startsPendingPlayback = pendingNLEMultisourcePlaybackAfterRuntimeReattach
+            let preservesSelection = pendingNLEMultisourcePlaybackAfterRuntimeReattachPreservesSelection
+            pendingNLEMultisourcePlaybackAfterRuntimeReattach = false
+            pendingNLEMultisourcePlaybackAfterRuntimeReattachPreservesSelection = false
+            scheduleNLEMultisourcePlayerRebuild(
+                reason: "photo_library_runtime_reattached",
+                focusFrame: videoState.currentFrame,
+                startsPlaybackWhenReady: startsPendingPlayback,
+                preservingSelectionForEditingOnPlaybackStart: preservesSelection
+            )
         }
         logAutomation(
             "nle_photo_library_runtime_reattachment_completed",
@@ -1674,7 +1697,7 @@ extension ContentViewModel {
     ) -> Bool {
         guard player == nil,
               nleTimelineClips.count > 1,
-              videoState.totalFrames > 0 else {
+              max(videoState.totalFrames, nleTimelineTotalFrames) > 0 else {
             return false
         }
         if let pendingGeneration = pendingNLEMultisourcePlaybackGeneration,
@@ -1727,12 +1750,22 @@ extension ContentViewModel {
             return clip.id
         }
         guard missingClipIDs.isEmpty else {
+            if startsPlaybackWhenReady {
+                pendingNLEMultisourcePlaybackAfterRuntimeReattach = true
+                pendingNLEMultisourcePlaybackAfterRuntimeReattachPreservesSelection =
+                    pendingNLEMultisourcePlaybackAfterRuntimeReattachPreservesSelection
+                    || preservingSelectionForEditingOnPlaybackStart
+            }
             logAutomation(
                 "nle_multisource_composition_rebuild_skipped",
                 fields: [
                     "reason": .string(reason),
                     "clip_count": .int(clips.count),
                     "missing_clip_ids": .string(missingClipIDs.joined(separator: ",")),
+                    "starts_playback_when_ready": .bool(startsPlaybackWhenReady),
+                    "pending_playback_after_runtime_reattach": .bool(
+                        pendingNLEMultisourcePlaybackAfterRuntimeReattach
+                    ),
                     "status": .string("missing_runtime_asset")
                 ]
             )
@@ -1830,12 +1863,22 @@ extension ContentViewModel {
                         waveformSourceID: "nle_multisource_composition",
                         waveformCacheKey: waveformCacheKey
                     )
+                    if self.videoState.totalFrames <= 0, self.nleTimelineTotalFrames > 0 {
+                        self.refreshNLETimelinePresentation(
+                            focusFrame: targetFrame,
+                            sourceName: exportDisplayName,
+                            resolution: clips.first?.sourceSize ?? self.videoState.resolution,
+                            details: self.videoState.details,
+                            sourceTimecode: self.videoState.sourceTimecode
+                        )
+                    }
+                    let completionTotalFrames = max(self.videoState.totalFrames, self.nleTimelineTotalFrames)
                     let completionTargetFrame = startsPlaybackWhenReady
                         ? self.videoState.currentFrame
                         : targetFrame
                     let clampedFrame = FrameClockSync.clampedFrame(
                         completionTargetFrame,
-                        totalFrames: self.videoState.totalFrames
+                        totalFrames: completionTotalFrames
                     )
                     self.seek(toFrame: clampedFrame, exact: true, clearsSelection: false)
                     self.reloadWaveformAndSpeechRegionsForNLEMultisourceComposition(

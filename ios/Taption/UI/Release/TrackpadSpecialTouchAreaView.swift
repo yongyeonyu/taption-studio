@@ -626,7 +626,11 @@ private extension TrackpadSpecialTouchAreaView {
             }
             return nil
         }()
-        let isInteractionEnabled = enabled || shouldPreserveEditingKeyboardOnPress
+        let isInteractionEnabled = descriptor.action.isInteractionEnabled(
+            baseEnabled: enabled,
+            isVideoLoaded: isVideoLoaded,
+            preservesKeyboardOnPress: shouldPreserveEditingKeyboardOnPress
+        )
         let isVerticalKeyboardTransfer: Bool = {
             switch descriptor.action {
             case .previous, .next:
@@ -708,6 +712,25 @@ enum TrackpadScriptAction: Equatable {
     case repeatPlayback
     case restart
     case recordToggle
+}
+
+extension TrackpadScriptAction {
+    var requiresLoadedVideo: Bool {
+        switch self {
+        case .playback, .repeatPlayback:
+            return true
+        case .previous, .next, .cursorLeft, .cursorRight, .restart, .recordToggle:
+            return false
+        }
+    }
+
+    func isInteractionEnabled(
+        baseEnabled: Bool,
+        isVideoLoaded: Bool,
+        preservesKeyboardOnPress: Bool
+    ) -> Bool {
+        (baseEnabled && (!requiresLoadedVideo || isVideoLoaded)) || preservesKeyboardOnPress
+    }
 }
 
 struct TrackpadScriptKeyDescriptor: Identifiable, Equatable {

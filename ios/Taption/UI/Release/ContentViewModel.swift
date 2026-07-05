@@ -303,6 +303,8 @@ final class ContentViewModel: ObservableObject {
     var nleMultisourceCompositionTask: Task<Void, Never>?
     var pendingNLEMultisourcePlaybackGeneration: Int?
     var pendingNLEMultisourcePlaybackPreservesSelection = false
+    var pendingNLEMultisourcePlaybackAfterRuntimeReattach = false
+    var pendingNLEMultisourcePlaybackAfterRuntimeReattachPreservesSelection = false
     var nlePhotoLibraryRuntimeReattachmentTask: Task<Void, Never>?
     private var progressObserver: Any?
     private var waveformProgressObserver: Any?
@@ -838,6 +840,8 @@ final class ContentViewModel: ObservableObject {
         nleMultisourceCompositionTask?.cancel()
         pendingNLEMultisourcePlaybackGeneration = nil
         pendingNLEMultisourcePlaybackPreservesSelection = false
+        pendingNLEMultisourcePlaybackAfterRuntimeReattach = false
+        pendingNLEMultisourcePlaybackAfterRuntimeReattachPreservesSelection = false
         nlePhotoLibraryRuntimeReattachmentTask?.cancel()
         nleSecurityScopedSourceURLByKey.values.forEach { $0.stopAccessingSecurityScopedResource() }
         if let progressObserver = progressObserver {
@@ -1118,7 +1122,11 @@ final class ContentViewModel: ObservableObject {
     }
 
     var editableTimelineTotalFrames: Int {
-        max(timelineTotalFrames, videoState.totalFrames)
+        max(timelineTotalFrames, videoState.totalFrames, nleTimelineTotalFrames)
+    }
+
+    var nleTimelineTotalFrames: Int {
+        nleTimelineClips.map(\.timelineEndFrame).max() ?? 0
     }
 
     var canvasVideoState: VideoPresentationState {
@@ -1126,7 +1134,6 @@ final class ContentViewModel: ObservableObject {
     }
 
     var isVideoLoaded: Bool {
-        let nleTimelineTotalFrames = nleTimelineClips.map(\.timelineEndFrame).max() ?? 0
         return selectedVideoURL != nil
             || selectedPhotoLibraryVideoIdentifier != nil
             || player != nil

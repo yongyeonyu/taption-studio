@@ -2314,6 +2314,122 @@ extension ContentViewModelTests {
         #expect(playbackRebuildStartCount == 1)
     }
 
+    @Test func nlePlaybackToggleRebuildsMissingMultisourcePlayerWhenVideoStateIsEmpty() async throws {
+        let recorder = AutomationEventRecorder()
+        let firstURL = temporaryNLEVideoURL(filename: "playback-rebuild-empty-state-first.mov")
+        let secondURL = temporaryNLEVideoURL(filename: "playback-rebuild-empty-state-second.mov")
+        try await makeTinyNLEVideo(at: firstURL, frameCount: 30)
+        try await makeTinyNLEVideo(at: secondURL, frameCount: 30)
+
+        let model = await MainActor.run {
+            ContentViewModel(previewMode: false, automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            })
+        }
+
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: firstURL.lastPathComponent,
+            sourceURL: firstURL,
+            runtimeAsset: AVURLAsset(url: firstURL),
+            duration: 1,
+            fps: 30,
+            resolution: CGSize(width: 160, height: 90)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: secondURL.lastPathComponent,
+            sourceURL: secondURL,
+            runtimeAsset: AVURLAsset(url: secondURL),
+            duration: 1,
+            fps: 30,
+            resolution: CGSize(width: 160, height: 90)
+        )
+
+        #expect(await waitForAutomationEvent(
+            recorder,
+            matching: { event, fields in
+                event == "nle_multisource_composition_rebuild_completed" &&
+                    fields["reason"] == .string("media_open")
+            }
+        ))
+
+        await MainActor.run {
+            model.playbackController.clear()
+            model.player = nil
+            model.videoState = .empty
+            model.setPlaybackActive(false)
+            #expect(model.isVideoLoaded)
+            model.togglePlayback()
+        }
+
+        #expect(await waitForAutomationEvent(
+            recorder,
+            matching: { event, fields in
+                event == "nle_multisource_composition_rebuild_completed" &&
+                    fields["reason"] == .string("playback_toggle_missing_player") &&
+                    fields["starts_playback_when_ready"] == .bool(true) &&
+                    fields["is_player_ready"] == .bool(true)
+            }
+        ))
+        await MainActor.run {
+            #expect(model.player != nil)
+            #expect(model.isPlaying)
+            #expect(model.videoState.totalFrames == 60)
+            #expect(model.silentVideoState.totalFrames == 60)
+            #expect(model.timelineTotalFrames == 60)
+        }
+    }
+
+    @Test func replaceNLETimelineRestoresPresentationBeforeProjectMetadataRebuild() {
+        let model = ContentViewModel(previewMode: false)
+        let firstClip = AISSProjectMappedClip(
+            id: "clip_restore_first",
+            order: 0,
+            kind: .video,
+            sourceURL: nil,
+            displayName: "Restore First.mov",
+            timelineStartFrame: 0,
+            timelineEndFrame: 30,
+            timelineStart: 0,
+            timelineEnd: 1,
+            sourceFrameCount: 30,
+            sourceDuration: 1,
+            fps: 30,
+            sourceSize: CGSize(width: 1280, height: 720)
+        )
+        let secondClip = AISSProjectMappedClip(
+            id: "clip_restore_second",
+            order: 1,
+            kind: .video,
+            sourceURL: nil,
+            displayName: "Restore Second.mov",
+            timelineStartFrame: 30,
+            timelineEndFrame: 75,
+            timelineStart: 1,
+            timelineEnd: 2.5,
+            sourceFrameCount: 45,
+            sourceDuration: 1.5,
+            fps: 30,
+            sourceSize: CGSize(width: 1920, height: 1080)
+        )
+
+        model.videoState = .empty
+        model.replaceNLETimeline(
+            with: [firstClip, secondClip],
+            selectedClipID: secondClip.id,
+            primaryFPS: 30
+        )
+
+        #expect(model.selectedNLEClipID == secondClip.id)
+        #expect(model.videoState.totalFrames == 75)
+        #expect(model.videoState.currentFrame == secondClip.timelineStartFrame)
+        #expect(model.videoState.sourceName == "2 clips")
+        #expect(model.videoState.resolution == CGSize(width: 1920, height: 1080))
+        #expect(model.silentVideoState.totalFrames == 75)
+        #expect(model.isVideoLoaded)
+    }
+
     @Test func photoLibraryNLEMetadataOpenPersistsClipSourceIdentity() throws {
         let model = ContentViewModel(previewMode: false)
         let requestID = UUID()
@@ -2764,6 +2880,80 @@ extension ContentViewModelTests {
         }
         #expect(rebuildEvent?.1["clip_count"] == .int(2))
         #expect(rebuildEvent?.1["is_player_ready"] == .bool(true))
+    }
+
+    @Test func photoLibraryRuntimeReattachmentHonorsPendingPlaybackTap() async throws {
+        let recorder = AutomationEventRecorder()
+        let firstURL = temporaryNLEVideoURL(filename: "photo-pending-playback-first.mov")
+        let secondURL = temporaryNLEVideoURL(filename: "photo-pending-playback-second.mov")
+        try await makeTinyNLEVideo(at: firstURL, frameCount: 30)
+        try await makeTinyNLEVideo(at: secondURL, frameCount: 30)
+
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        model.replaceNLETimeline(
+            with: [
+                makeNLEPhotoClip(
+                    id: "clip_photo_first",
+                    order: 0,
+                    identifier: "photo-local-first",
+                    startFrame: 0,
+                    endFrame: 30
+                ),
+                makeNLEPhotoClip(
+                    id: "clip_photo_second",
+                    order: 1,
+                    identifier: "photo-local-second",
+                    startFrame: 30,
+                    endFrame: 60
+                )
+            ],
+            selectedClipID: "clip_photo_first",
+            primaryFPS: 30
+        )
+        model.nlePhotoLibraryRuntimeReattachmentTask?.cancel()
+        model.nlePhotoLibraryRuntimeReattachmentTask = nil
+
+        #expect(model.isVideoLoaded)
+        model.togglePlayback()
+
+        let skippedEvent = recorder.events.last { event, fields in
+            event == "nle_multisource_composition_rebuild_skipped" &&
+                fields["reason"] == .string("playback_toggle_missing_player")
+        }
+        #expect(skippedEvent?.1["pending_playback_after_runtime_reattach"] == .bool(true))
+
+        let reattachedCount = await model.reattachNLEPhotoLibraryRuntimeAssets(
+            reason: "unit_test"
+        ) { identifier in
+            let assetURL = identifier == "photo-local-first" ? firstURL : secondURL
+            return PhotoLibraryVideoPlaybackAsset(
+                localIdentifier: identifier,
+                displayName: "\(identifier).mov",
+                asset: AVURLAsset(url: assetURL)
+            )
+        }
+
+        #expect(reattachedCount == 2)
+        #expect(await waitForAutomationEvent(
+            recorder,
+            matching: { event, fields in
+                event == "nle_multisource_composition_rebuild_completed" &&
+                    fields["reason"] == .string("photo_library_runtime_reattached") &&
+                    fields["starts_playback_when_ready"] == .bool(true) &&
+                    fields["is_player_ready"] == .bool(true)
+            }
+        ))
+        #expect(await waitForAutomationEvent(
+            recorder,
+            matching: { event, fields in
+                event == "video_playback_toggled" &&
+                    fields["deferred_nle_player_rebuild"] == .bool(true) &&
+                    fields["is_playing"] == .bool(true)
+            }
+        ))
+        #expect(model.isPlaying)
     }
 
     @Test func nleMultisourceWaveformCacheKeyTracksSourceAndTimelineFingerprint() throws {
