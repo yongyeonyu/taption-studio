@@ -38,6 +38,22 @@ evidence surfaces.
   observation is
   `docs/validation_evidence/release_binary_size_observations_01.00.63_120.json`.
   Connected-iPad install/launch was not rerun for this upload.
+- Latest simulator runtime speed slice: C166 fixes the player source-FPS
+  handoff so metadata/NLE composition playback passes `videoState.normalizedFPS`
+  into `VideoPlaybackUXController.preparePlayer`; this prevents `clear()` from
+  leaving 30fps playback on display-cadence time observation. The latest
+  simulator runtime log
+  `ios/Reports/Automation/UITests/tmp/TaptionTemporaryWorkspace/Diagnostics/Automation/uitest/TaptionUITests-testNLEPlaybackPublishLogsBudgetForcedFixture/F278B4BC-FF56-4D12-8C9D-B91970533104/latest.jsonl`
+  passed `analyze_nle_perceived_delay.py --require-event playback_publish
+  --require-event interaction_frame_budget --max-frame-time-p95-ms 250` with
+  `failures=[]`. C165 -> C166 max comparison: `frame_sample_count 113 -> 58`,
+  `active_subtitle_projection_reuse_count 113 -> 58`,
+  `c109_playback_position_publish_coalesced_count 71 -> 36`,
+  `playback_position_publish_skip_count 21 -> 1`, `observer_fps=30`,
+  `display_fps=60`, and `dropped_video_frames=0`. Focused unit, UITest,
+  analyzer unit regression, and generic iOS build passed. KPD
+  `20260706T110245Z-cpd` recommended in-flight composition cache-key
+  coalescing; keep that as a next candidate, not as completed C166 work.
 - Latest simulator runtime measurement proof: C165 extends
   `TaptionUITests/TaptionUITests/testNLEPlaybackPublishLogsBudgetForcedFixture`
   to wait for C164 fields on `swiftui_playback_publish_budget` with

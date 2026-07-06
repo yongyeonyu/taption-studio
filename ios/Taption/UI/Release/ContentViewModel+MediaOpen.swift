@@ -518,9 +518,13 @@ extension ContentViewModel {
         }
     
         func prepareLoadedMediaPlayer(for asset: AVAsset) {
+            let sourceFPS = videoState.totalFrames > 0
+                ? videoState.normalizedFPS
+                : nil
             player = playbackController.preparePlayer(
                 for: asset,
                 disablePlayer: ProcessInfo.processInfo.environment["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] == "1",
+                sourceFPS: sourceFPS,
                 onTimeUpdate: { [weak self] currentTime, _ in
                     Task { @MainActor in
                         guard let self else { return }

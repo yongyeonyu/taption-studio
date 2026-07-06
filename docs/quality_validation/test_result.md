@@ -16,8 +16,48 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
 - latest release note: `docs/release_notes/RELEASE_v01.00.63.md`
 - latest release-preflight token: v01.00.63 editor interaction,
   clip-boundary snap, album-project restore, fullscreen/global-canvas
-  responsiveness fixes, C165 frame-budget runtime proof, and TestFlight build
+  responsiveness fixes, C166 observer source-FPS restore, and TestFlight build
   `120` delivery.
+- latest C166 playback observer source-FPS validation:
+  - Scope: `prepareLoadedMediaPlayer(for:)` now passes source/timeline FPS to
+    `VideoPlaybackUXController.preparePlayer` once metadata/NLE composition
+    state is available, so `clear()` no longer leaves 30fps playback on display
+    cadence. `swiftui_playback_publish_budget` now logs `observer_fps` and
+    `display_fps`, and `interaction_frame_budget` requires both numeric fields.
+  - Playback analyzer unit regression passed:
+    `python3 -m unittest ios/Scripts/test_analyze_nle_perceived_delay.py`
+    (`25` tests).
+  - Focused simulator test passed on `iPad Air 11-inch (M4)`:
+    `xcodebuild test -project taption.xcodeproj -scheme Taption -destination
+    'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+    -only-testing:TaptionTests/ContentViewModelTests/playbackTickCoalescesDuplicateLivePositionFramePublisher
+    -quiet`.
+  - Simulator UITest passed:
+    `TEST_FILTER=TaptionUITests/TaptionUITests/testNLEPlaybackPublishLogsBudgetForcedFixture
+    Scripts/run_ui_tests.sh`.
+  - Runtime log:
+    `ios/Reports/Automation/UITests/tmp/TaptionTemporaryWorkspace/Diagnostics/Automation/uitest/TaptionUITests-testNLEPlaybackPublishLogsBudgetForcedFixture/F278B4BC-FF56-4D12-8C9D-B91970533104/latest.jsonl`.
+  - Analyzer on that runtime log passed with `failures=[]`:
+    `python3 ios/Scripts/analyze_nle_perceived_delay.py --log <latest.jsonl>
+    --require-event playback_publish --require-event interaction_frame_budget
+    --max-frame-time-p95-ms 250`.
+  - C165 -> C166 simulator max comparison:
+    `frame_sample_count 113 -> 58`,
+    `active_subtitle_projection_reuse_count 113 -> 58`,
+    `c109_playback_position_publish_coalesced_count 71 -> 36`,
+    `playback_position_publish_skip_count 21 -> 1`, `observer_fps=30`,
+    `display_fps=60`, and `dropped_video_frames=0`.
+  - Generic iOS build passed:
+    `xcodebuild -project taption.xcodeproj -scheme Taption -destination
+    'generic/platform=iOS' build -quiet`.
+  - KPD `20260706T110245Z-cpd` recommended in-flight composition cache-key
+    coalescing; this batch instead fixes the directly observed source-FPS
+    handoff root cause and leaves coalescing as a next rebuild-reduction
+    candidate.
+  - This is source/simulator/runtime/build proof only; connected-iPad touch
+    feel, physical UITouch proof, measured iPad CADisplayLink/vsync frame time,
+    true layoutSubviews counting, and in-flight rebuild coalescing remain
+    separate.
 - latest C165 playback frame-budget runtime validation:
   - Scope: `TaptionUITests/TaptionUITests/testNLEPlaybackPublishLogsBudgetForcedFixture`
     now waits for C164 fields on the existing `swiftui_playback_publish_budget`

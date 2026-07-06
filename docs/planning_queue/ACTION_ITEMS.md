@@ -155,7 +155,19 @@
      `frame_time_max_ms max=59.11`, `playback_position_publish_count max=21`,
      `dropped_video_frames max=0`, `avplayer_item_rebuild_count max=2`. This is
      simulator runtime proof only, not iPad touch/feel closure.
-  8. `20260706-073711-ipad-physical-two-finger-slice-manual-build115-smoke`
+  8. `2026-07-06 KST` C166 fixed the player source-FPS handoff so 30fps
+     metadata/NLE composition playback no longer reinstalls the periodic time
+     observer at display cadence after `VideoPlaybackUXController.clear()`.
+     Latest simulator runtime log:
+     `ios/Reports/Automation/UITests/tmp/TaptionTemporaryWorkspace/Diagnostics/Automation/uitest/TaptionUITests-testNLEPlaybackPublishLogsBudgetForcedFixture/F278B4BC-FF56-4D12-8C9D-B91970533104/latest.jsonl`;
+     analyzer `failures=[]`, `observer_fps=30`, `display_fps=60`,
+     `frame_sample_count max=58` vs C165 `113`,
+     `active_subtitle_projection_reuse_count max=58` vs C165 `113`,
+     `c109_playback_position_publish_coalesced_count max=36` vs C165 `71`,
+     `playback_position_publish_skip_count max=1` vs C165 `21`, and
+     `dropped_video_frames max=0`. This is simulator runtime/build proof only,
+     not iPad touch/feel closure.
+  9. `20260706-073711-ipad-physical-two-finger-slice-manual-build115-smoke`
       installed and launched app `01.00.58` build `115`, staged the
       `touch_keyboard_fixture`, and copied current app-container logs. Fixture
       readiness passed for session `A1BF752A-35B4-4467-8804-C466B2D5E6CE`; the
@@ -191,14 +203,15 @@
      behavior proof.
   6. Evaluate remaining non-NLE-engine acceleration ideas that can produce a
      large speed jump before or alongside a full `100% NLE` architecture pass.
-     Completed source/simulator/build/runtime slices through C165 are archived in
+     Completed source/simulator/build/runtime slices through C166 are archived in
      `complete_action_item.md`; they are no longer live blockers. Use the fresh
      `interaction_frame_budget` / `swiftui_playback_publish_budget` fields
      before choosing retained CALayer/Metal-backed timeline surfaces, edit-time
      proxy frame snapshots for scrubbing, CADisplayLink/vsync frame timing,
-     true layoutSubviews counting, or another primitive reduction. C117
-     sent/source, C114 hit-test-only primitive, C116/C119 text cache, C124
-     pruning, and C132 layout cache gates are no longer active blockers.
+     true layoutSubviews counting, in-flight composition rebuild coalescing, or
+     another primitive reduction. C117 sent/source, C114 hit-test-only
+     primitive, C116/C119 text cache, C124 pruning, and C132 layout cache gates
+     are no longer active blockers.
   7. For the waveform/VAD cache slice, keep the closure gate separate from
      physical UITouch closure: install the dirty source on device and capture a
      reload session whose app-container logs contain `cache_hit=true` with

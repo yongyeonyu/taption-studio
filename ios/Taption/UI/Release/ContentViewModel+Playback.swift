@@ -1643,6 +1643,12 @@ extension ContentViewModel {
         fields["frame_time_max_ms"] = .double(frameIntervalMaxMS)
         fields["frame_sample_count"] = .int(max(0, frameIntervalSampleCount))
         fields["frame_time_source"] = .string(frameTimeSource)
+        fields["observer_fps"] = .int(
+            PlaybackRefreshClock.observerFPS(
+                forSourceFPS: silentVideoState.normalizedFPS
+            )
+        )
+        fields["display_fps"] = .int(PlaybackRefreshClock.supportedDisplayFPS())
         fields["dropped_video_frames"] = .int(max(0, latestPlaybackDroppedVideoFrames))
         fields["frame_drop_counter_source"] = .string(droppedFrameSource)
         fields["layout_count"] = .int(max(0, playbackSwiftUIPublishEventCount))

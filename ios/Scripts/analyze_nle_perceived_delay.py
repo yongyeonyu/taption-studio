@@ -159,6 +159,8 @@ REQUIRED_EVENTS: dict[str, RequiredEvent] = {
             "frame_time_p95_ms",
             "frame_time_max_ms",
             "frame_sample_count",
+            "observer_fps",
+            "display_fps",
             "dropped_video_frames",
             "playback_position_publish_count",
             "layout_count",

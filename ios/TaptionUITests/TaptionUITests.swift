@@ -2454,6 +2454,8 @@ final class TaptionUITests: XCTestCase {
                 && (self.diagnosticsDouble($0["frame_time_p95_ms"]) ?? -1) >= 0
                 && (self.diagnosticsDouble($0["frame_time_max_ms"]) ?? -1) >= 0
                 && (($0["frame_time_source"] as? String) == "playback_time_observer_callback_interval")
+                && (($0["observer_fps"] as? Int) ?? Int.max) <= 30
+                && (($0["display_fps"] as? Int) ?? 0) >= (($0["observer_fps"] as? Int) ?? Int.max)
                 && (($0["dropped_video_frames"] as? Int) ?? -1) >= 0
                 && (($0["frame_drop_counter_source"] as? String) != nil)
                 && (($0["layout_count"] as? Int) ?? -1) >= 0

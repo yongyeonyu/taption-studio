@@ -15,6 +15,50 @@
 
 ## 2026-07-06
 
+### `C166 playback observer source-FPS restore`
+
+- 완료: `prepareLoadedMediaPlayer(for:)`가 `VideoPlaybackUXController`에
+  `sourceFPS`를 넘기지 않아, `clear()` 이후 source FPS가 nil이 되고 30fps
+  timeline/composition도 display cadence(시뮬레이터 60fps)로 periodic time
+  observer를 재설치하던 문제를 수정했다. Metadata가 아직 없으면 기존처럼
+  display cadence를 사용하고, metadata/NLE composition이 준비된 뒤에는
+  `videoState.normalizedFPS`를 넘겨 source/timeline cadence로 observer를
+  설치한다.
+- 완료: `swiftui_playback_publish_budget`에 `observer_fps`와 `display_fps`
+  필드를 추가해 runtime budget에서 observer cadence가 source/timeline FPS로
+  내려갔는지 직접 확인할 수 있게 했다. Analyzer
+  `interaction_frame_budget` alias도 두 필드를 numeric field로 요구한다.
+- 검증: `python3 -m unittest ios/Scripts/test_analyze_nle_perceived_delay.py`
+  통과 (`25` tests). Focused simulator test 통과:
+  `xcodebuild test -project taption.xcodeproj -scheme Taption -destination
+  'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+  -only-testing:TaptionTests/ContentViewModelTests/playbackTickCoalescesDuplicateLivePositionFramePublisher
+  -quiet`. Simulator UITest 통과:
+  `TEST_FILTER=TaptionUITests/TaptionUITests/testNLEPlaybackPublishLogsBudgetForcedFixture
+  Scripts/run_ui_tests.sh`. Generic iOS build 통과:
+  `xcodebuild -project taption.xcodeproj -scheme Taption -destination
+  'generic/platform=iOS' build -quiet`.
+- 검증: 최신 runtime log
+  `ios/Reports/Automation/UITests/tmp/TaptionTemporaryWorkspace/Diagnostics/Automation/uitest/TaptionUITests-testNLEPlaybackPublishLogsBudgetForcedFixture/F278B4BC-FF56-4D12-8C9D-B91970533104/latest.jsonl`
+  를 analyzer로 확인했고 `failures=[]`:
+  `python3 ios/Scripts/analyze_nle_perceived_delay.py --log <latest.jsonl>
+  --require-event playback_publish --require-event interaction_frame_budget
+  --max-frame-time-p95-ms 250`. C165 대비 runtime max는
+  `frame_sample_count 113 -> 58`,
+  `active_subtitle_projection_reuse_count 113 -> 58`,
+  `c109_playback_position_publish_coalesced_count 71 -> 36`,
+  `playback_position_publish_skip_count 21 -> 1`,
+  `observer_fps=30`, `display_fps=60`, `playback_position_publish_count=21`,
+  `dropped_video_frames=0`였다.
+- 크피디 판정: `20260706T110245Z-cpd` handoff는 in-flight composition
+  cache-key coalescing을 권고했다. Dex는 더 직접적인 원인인 source-FPS
+  미전달을 이번 배치에 수정채택했고, 크피디의 coalescing 제안은 다음
+  rebuild-reduction 후보로 보류했다.
+- 남은 게이트: this is source/simulator/runtime/build proof only. It does not
+  close physical same-direction two-finger UITouch proof, connected-iPad
+  drag/touch feel proof, measured iPad CADisplayLink/vsync frame time, true
+  layoutSubviews counting, or in-flight composition rebuild coalescing.
+
 ### `C165 playback frame budget runtime UI gate`
 
 - 완료: `TaptionUITests/TaptionUITests/testNLEPlaybackPublishLogsBudgetForcedFixture`
