@@ -38,11 +38,12 @@ class AppStoreConnectAccountProbeAuditTests(unittest.TestCase):
         text_created: bool = False,
         all_fields: bool = False,
         build_log_valid: bool = True,
+        write_build_log: bool = True,
     ) -> Path:
         build_log = root / "ios/Reports/Logs/build.log"
         text_log = root / "ios/Reports/Logs/text.log"
         delivery_uuid = "1e2015b1-f9dc-43dd-b762-c4a298afdade"
-        if build_log_valid:
+        if write_build_log and build_log_valid:
             write(
                 build_log,
                 "\n".join([
@@ -53,7 +54,7 @@ class AppStoreConnectAccountProbeAuditTests(unittest.TestCase):
                     "altool_build_status_rc=0",
                 ]),
             )
-        else:
+        elif write_build_log:
             write(
                 build_log,
                 "\n".join([
@@ -120,6 +121,7 @@ class AppStoreConnectAccountProbeAuditTests(unittest.TestCase):
         self.assertEqual(payload["status"], "blocked")
         self.assertTrue(payload["safely_blocked"])
         self.assertFalse(payload["gates"]["app_store_text_version_created"])
+        self.assertTrue(payload["gates"]["build_status_tracked_evidence_confirms_valid"])
 
     def test_missing_version_text_blocks_even_when_build_is_valid(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
@@ -132,6 +134,21 @@ class AppStoreConnectAccountProbeAuditTests(unittest.TestCase):
         self.assertEqual(payload["status"], "blocked")
         self.assertIn("metadata_verified", payload["facts"]["missing_account_fields"])
 
+    def test_missing_ignored_build_log_uses_tracked_summary_excerpt(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            proof = self.make_probe(root, write_build_log=False)
+            completed = run_audit(root, "--proof", str(proof), "--require-blocked")
+
+        self.assertEqual(completed.returncode, 0, completed.stderr + completed.stdout)
+        payload = json.loads(completed.stdout)
+        self.assertEqual(payload["status"], "blocked")
+        self.assertTrue(payload["safely_blocked"])
+        self.assertFalse(payload["gates"]["build_status_log_confirms_valid"])
+        self.assertTrue(payload["gates"]["build_status_summary_confirms_valid"])
+        self.assertTrue(payload["gates"]["build_status_tracked_evidence_confirms_valid"])
+        self.assertFalse(payload["facts"]["build_log_present"])
+
     def test_failed_build_status_log_is_not_accepted_from_summary_excerpt(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -142,6 +159,7 @@ class AppStoreConnectAccountProbeAuditTests(unittest.TestCase):
         payload = json.loads(completed.stdout)
         self.assertEqual(payload["status"], "fail")
         self.assertFalse(payload["gates"]["build_status_log_confirms_valid"])
+        self.assertFalse(payload["gates"]["build_status_tracked_evidence_confirms_valid"])
         self.assertFalse(payload["gates"]["build_status_log_has_no_failure"])
         self.assertTrue(payload["gates"]["build_status_summary_confirms_valid"])
 

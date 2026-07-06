@@ -103,6 +103,14 @@ def analyze(repo_root: Path, proof_path: Path) -> dict[str, Any]:
             "altool_build_status_rc=1",
         ]
     )
+    build_status_tracked_evidence_confirms_valid = (
+        build_status_log_confirms_valid
+        or (
+            not build_log
+            and build_status_summary_confirms_valid
+            and build_status_fields_confirm_valid
+        )
+    )
 
     gates = {
         "proof_loaded": True,
@@ -110,6 +118,7 @@ def analyze(repo_root: Path, proof_path: Path) -> dict[str, Any]:
         "delivery_uuid_present": bool(delivery_uuid),
         "build_status_log_confirms_valid": build_status_log_confirms_valid,
         "build_status_summary_confirms_valid": build_status_summary_confirms_valid,
+        "build_status_tracked_evidence_confirms_valid": build_status_tracked_evidence_confirms_valid,
         "build_status_log_has_no_failure": not build_status_log_has_failure,
         "testflight_build_valid": build_status_fields_confirm_valid,
         "app_store_text_log_or_excerpt_exists": bool(text_log or text_failure_excerpt),
@@ -120,7 +129,7 @@ def analyze(repo_root: Path, proof_path: Path) -> dict[str, Any]:
     }
 
     accepted = (
-        gates["build_status_log_confirms_valid"]
+        gates["build_status_tracked_evidence_confirms_valid"]
         and gates["build_status_log_has_no_failure"]
         and gates["testflight_build_valid"]
         and gates["app_store_text_version_created"]
@@ -129,7 +138,7 @@ def analyze(repo_root: Path, proof_path: Path) -> dict[str, Any]:
     )
     safely_blocked = (
         gates["probe_is_read_only"]
-        and gates["build_status_log_confirms_valid"]
+        and gates["build_status_tracked_evidence_confirms_valid"]
         and gates["build_status_log_has_no_failure"]
         and gates["testflight_build_valid"]
         and gates["app_store_text_version_missing_confirmed"]
@@ -144,6 +153,7 @@ def analyze(repo_root: Path, proof_path: Path) -> dict[str, Any]:
             "app_store_text_version_created",
             "account_side_fields_verified",
             "account_side_closeout_ready",
+            "build_status_log_confirms_valid",
             "build_status_summary_confirms_valid",
         }
         and value is not True
