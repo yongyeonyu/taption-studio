@@ -203,7 +203,16 @@
       cancelling and rebuilding the same composition from scratch. Focused
       simulator tests and generic iOS build passed; this is source/simulator/
       build proof only, not physical UITouch closure.
-  12. `20260706-073711-ipad-physical-two-finger-slice-manual-build115-smoke`
+  12. `2026-07-06 KST` C170 added CADisplayLink target-timestamp frame timing
+      instrumentation to the existing timeline playback render-clock budget.
+      `timeline_playback_tick_coalescing_budget` now includes `vsync_*` fields
+      for sample count, p95/max interval, expected interval, jitter, and
+      inferred dropped-frame count, while keeping existing
+      `swiftui_playback_publish_budget` proxy frame-time fields separate.
+      Focused simulator test and generic iOS build passed; this is measurement
+      instrumentation only, not physical touch closure or an accepted iPad
+      threshold.
+  13. `20260706-073711-ipad-physical-two-finger-slice-manual-build115-smoke`
       installed and launched app `01.00.58` build `115`, staged the
       `touch_keyboard_fixture`, and copied current app-container logs. Fixture
       readiness passed for session `A1BF752A-35B4-4467-8804-C466B2D5E6CE`; the
@@ -243,8 +252,8 @@
      `complete_action_item.md`; they are no longer live blockers. Use the fresh
      `interaction_frame_budget` / `swiftui_playback_publish_budget` fields
      before choosing retained CALayer/Metal-backed timeline surfaces, edit-time
-     proxy frame snapshots for scrubbing, CADisplayLink/vsync frame timing,
-     true layoutSubviews counting, or another primitive reduction. C117 sent/source, C114 hit-test-only
+     proxy frame snapshots for scrubbing, true layoutSubviews counting, or
+     another primitive reduction. C117 sent/source, C114 hit-test-only
      primitive, C116/C119 text cache, C124 pruning, and C132 layout cache gates
      are no longer active blockers.
   7. For the waveform/VAD cache slice, keep the closure gate separate from

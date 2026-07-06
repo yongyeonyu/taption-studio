@@ -514,6 +514,7 @@ private final class TimelinePlaybackRenderClock: ObservableObject {
     private var playbackTickDispatchCount = 0
     private var playbackSourceSyncSkipCount = 0
     private var lastPlaybackTickBudgetLogUptime: TimeInterval = 0
+    private var playbackVSyncFrameTiming = PlaybackVSyncFrameTimingAccumulator()
     private var diagnosticsSurfaceRole = "timeline_viewport_canvas"
     private var diagnosticsZoomScale: Double = 1
     private var diagnosticsViewportWidth: CGFloat = 0
@@ -659,6 +660,7 @@ private final class TimelinePlaybackRenderClock: ObservableObject {
     }
 
     func displayLinkDidTick(_ displayLink: CADisplayLink) {
+        playbackVSyncFrameTiming.record(timestamp: displayLink.targetTimestamp)
         guard hasAnchor else { return }
         let elapsed = max(0, displayLink.targetTimestamp - anchorUptime)
         let boundedElapsed = min(elapsed, maximumPredictionLead)
@@ -691,6 +693,7 @@ private final class TimelinePlaybackRenderClock: ObservableObject {
         displayLink?.invalidate()
         displayLink = nil
         targetProxy = nil
+        playbackVSyncFrameTiming.reset()
     }
 
     private func updateInterpolatedTime(
@@ -767,52 +770,57 @@ private final class TimelinePlaybackRenderClock: ObservableObject {
         let c118OwnerCandidate = isC118HighZoomBudgetActive
             ? "high_zoom_render_clock_budgeted"
             : "not_active"
+        let vsyncFrameTiming = playbackVSyncFrameTiming.consumeSnapshot(
+            preferredDisplayFPS: preferredDisplayFPS
+        )
+        var fields: [String: AutomationLogValue] = [
+            "surface_role": .string(diagnosticsSurfaceRole),
+            "follows_playback_centered": .bool(diagnosticsFollowsPlaybackCentered),
+            "is_playback_tick_coalescing_active": .bool(threshold > TimelinePlaybackRenderClockPublishPolicy.minimumTimeDelta),
+            "timeline_playback_tick_skip_count": .int(max(0, playbackTickSkipCount + playbackSourceSyncSkipCount)),
+            "timeline_playback_tick_dispatch_count": .int(max(0, playbackTickDispatchCount)),
+            "timeline_playback_display_tick_skip_count": .int(max(0, playbackTickSkipCount)),
+            "timeline_playback_display_tick_dispatch_count": .int(max(0, playbackTickDispatchCount)),
+            "timeline_playback_source_sync_skip_count": .int(max(0, playbackSourceSyncSkipCount)),
+            "minimum_publish_time_delta_sec": .double(threshold),
+            "preferred_display_fps": .int(preferredDisplayFPS),
+            "is_c112_tick_scheduler_evidence_active": .bool(true),
+            "is_c112_display_tick_skip_expected_by_pixel_threshold": .bool(isExpectedDisplaySkip),
+            "c112_tick_budget_sample_duration_ms": .double(sampleDuration * 1_000),
+            "c112_display_link_tick_count": .int(displayTickCount),
+            "c112_display_link_tick_rate_hz": .double(displayTickRate),
+            "c112_visual_publish_rate_hz": .double(visualPublishRate),
+            "c112_target_visual_publish_rate_hz": .double(publishRateCeiling),
+            "c112_observed_tick_skip_ratio": .double(observedSkipRatio),
+            "c112_expected_tick_skip_ratio": .double(expectedSkipRatio),
+            "c112_display_tick_interval_ms": .double(1_000 / max(1, Double(preferredDisplayFPS))),
+            "c112_publish_delta_target_ms": .double(threshold * 1_000),
+            "is_c117_render_clock_surface_evidence_active": .bool(true),
+            "c117_timeline_zoom_scale": .double(diagnosticsZoomScale),
+            "c117_viewport_width": .double(Self.round2(Double(diagnosticsViewportWidth))),
+            "c117_content_width": .double(Self.round2(Double(diagnosticsContentWidth))),
+            "c117_render_clock_body_publish_count": .int(max(0, playbackTickDispatchCount)),
+            "c117_render_clock_skipped_by_pixel_threshold_count": .int(max(0, playbackTickSkipCount)),
+            "c117_render_clock_source_sync_skip_count": .int(max(0, playbackSourceSyncSkipCount)),
+            "c117_render_clock_publish_rate_hz": .double(visualPublishRate),
+            "c117_compositor_owner_candidate": .string(c117OwnerCandidate),
+            "is_c118_high_zoom_render_clock_budget_active": .bool(isC118HighZoomBudgetActive),
+            "c118_render_clock_min_publish_delta_ms": .double(threshold * 1_000),
+            "c118_render_clock_source_frame_delta_ms": .double(sourceFrameDelta * 1_000),
+            "c118_render_clock_target_publish_rate_hz": .double(
+                TimelinePlaybackRenderClockPublishPolicy.visualPublishRateCeiling(
+                    displayFPS: preferredDisplayFPS,
+                    minimumPublishTimeDelta: threshold
+                )
+            ),
+            "c118_render_clock_publish_rate_hz": .double(visualPublishRate),
+            "c118_render_clock_owner_candidate": .string(c118OwnerCandidate),
+            "status": .string("ok")
+        ]
+        fields.merge(vsyncFrameTiming.fields) { _, new in new }
         AutomationLogger.shared.log(
             "timeline_playback_tick_coalescing_budget",
-            fields: [
-                "surface_role": .string(diagnosticsSurfaceRole),
-                "follows_playback_centered": .bool(diagnosticsFollowsPlaybackCentered),
-                "is_playback_tick_coalescing_active": .bool(threshold > TimelinePlaybackRenderClockPublishPolicy.minimumTimeDelta),
-                "timeline_playback_tick_skip_count": .int(max(0, playbackTickSkipCount + playbackSourceSyncSkipCount)),
-                "timeline_playback_tick_dispatch_count": .int(max(0, playbackTickDispatchCount)),
-                "timeline_playback_display_tick_skip_count": .int(max(0, playbackTickSkipCount)),
-                "timeline_playback_display_tick_dispatch_count": .int(max(0, playbackTickDispatchCount)),
-                "timeline_playback_source_sync_skip_count": .int(max(0, playbackSourceSyncSkipCount)),
-                "minimum_publish_time_delta_sec": .double(threshold),
-                "preferred_display_fps": .int(preferredDisplayFPS),
-                "is_c112_tick_scheduler_evidence_active": .bool(true),
-                "is_c112_display_tick_skip_expected_by_pixel_threshold": .bool(isExpectedDisplaySkip),
-                "c112_tick_budget_sample_duration_ms": .double(sampleDuration * 1_000),
-                "c112_display_link_tick_count": .int(displayTickCount),
-                "c112_display_link_tick_rate_hz": .double(displayTickRate),
-                "c112_visual_publish_rate_hz": .double(visualPublishRate),
-                "c112_target_visual_publish_rate_hz": .double(publishRateCeiling),
-                "c112_observed_tick_skip_ratio": .double(observedSkipRatio),
-                "c112_expected_tick_skip_ratio": .double(expectedSkipRatio),
-                "c112_display_tick_interval_ms": .double(1_000 / max(1, Double(preferredDisplayFPS))),
-                "c112_publish_delta_target_ms": .double(threshold * 1_000),
-                "is_c117_render_clock_surface_evidence_active": .bool(true),
-                "c117_timeline_zoom_scale": .double(diagnosticsZoomScale),
-                "c117_viewport_width": .double(Self.round2(Double(diagnosticsViewportWidth))),
-                "c117_content_width": .double(Self.round2(Double(diagnosticsContentWidth))),
-                "c117_render_clock_body_publish_count": .int(max(0, playbackTickDispatchCount)),
-                "c117_render_clock_skipped_by_pixel_threshold_count": .int(max(0, playbackTickSkipCount)),
-                "c117_render_clock_source_sync_skip_count": .int(max(0, playbackSourceSyncSkipCount)),
-                "c117_render_clock_publish_rate_hz": .double(visualPublishRate),
-                "c117_compositor_owner_candidate": .string(c117OwnerCandidate),
-                "is_c118_high_zoom_render_clock_budget_active": .bool(isC118HighZoomBudgetActive),
-                "c118_render_clock_min_publish_delta_ms": .double(threshold * 1_000),
-                "c118_render_clock_source_frame_delta_ms": .double(sourceFrameDelta * 1_000),
-                "c118_render_clock_target_publish_rate_hz": .double(
-                    TimelinePlaybackRenderClockPublishPolicy.visualPublishRateCeiling(
-                        displayFPS: preferredDisplayFPS,
-                        minimumPublishTimeDelta: threshold
-                    )
-                ),
-                "c118_render_clock_publish_rate_hz": .double(visualPublishRate),
-                "c118_render_clock_owner_candidate": .string(c118OwnerCandidate),
-                "status": .string("ok")
-            ]
+            fields: fields
         )
         playbackTickSkipCount = 0
         playbackTickDispatchCount = 0

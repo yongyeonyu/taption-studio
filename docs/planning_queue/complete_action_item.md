@@ -15,6 +15,39 @@
 
 ## 2026-07-06
 
+### `C170 CADisplayLink vsync frame timing instrumentation`
+
+- 완료: timeline playback render clock의 기존 CADisplayLink에서
+  `targetTimestamp` interval을 bounded sample로 모아
+  `timeline_playback_tick_coalescing_budget`에 `vsync_*` fields를 additive로
+  기록하게 했다. 추가 필드는 sample count, p95/max interval, expected interval,
+  jitter, inferred dropped-frame count, and source/counter labels다.
+- 완료: 기존 `swiftui_playback_publish_budget`의
+  `playback_time_observer_callback_interval` proxy frame-time과 새 vsync 실측
+  필드를 분리해 false confidence를 줄였다. Analyzer hard gate는 아직 연결하지
+  않고 관찰 필드만 추가했다.
+- Owner files:
+  `ios/Taption/UI/Release/TimelineViewportCanvas.swift`,
+  `ios/Taption/UX/Release/PlaybackPerformanceMonitor.swift`,
+  `ios/TaptionTests/UX/PlaybackPerformanceMonitorTests.swift`.
+- 크피디 판정:
+  `docs/agent_communication/sentinel/handoffs/20260706T115216Z-cpd-c170-cadisplaylink-vsync-frame-timing-instrument.md`
+  를 수정채택했다. 크피디는 실측 지점이 protected
+  `TimelineViewportCanvas.swift`의 CADisplayLink뿐이라고 지적했고, Dex는
+  additive-only instrumentation으로 그 지점을 사용했다.
+- 검증: focused simulator test 통과:
+  `xcodebuild test -project ios/taption.xcodeproj -scheme Taption -destination
+  'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+  -only-testing:TaptionTests/PlaybackPerformanceMonitorTests/vsyncFrameTimingAccumulatorReportsCADisplayLinkBudgetFields
+  -quiet`.
+- 검증: `git diff --check` 통과, generic iOS build 통과:
+  `xcodebuild -project ios/taption.xcodeproj -scheme Taption -destination
+  'generic/platform=iOS' build -quiet`.
+- 남은 게이트: this opens the real vsync measurement surface but does not set
+  an accepted threshold, prove connected-iPad touch feel, or replace the physical
+  two-finger UITouch proof. Fresh connected-iPad logs are still required to use
+  the new `vsync_*` fields as behavior evidence.
+
 ### `P2 NLE undocumented project format gate`
 
 - 완료: NLE compatibility report에 `undocumented_project_format_gates`를
@@ -80,8 +113,8 @@
   'generic/platform=iOS' build -quiet`.
 - 남은 게이트: this is NLE composition scheduling source/simulator/build proof
   only. It does not close physical touch latency, measured connected-iPad
-  frame-time, CADisplayLink/vsync instrumentation, or the full NLE100
-  architecture objective.
+  frame-time thresholds, physical UITouch proof, or the full NLE100 architecture
+  objective.
 
 ### `C168 album project split Photos runtime restore`
 

@@ -18,6 +18,22 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
   clip-boundary snap, album-project restore, fullscreen/global-canvas
   responsiveness fixes, C166 observer source-FPS restore, C167 source-FPS
   budget audit hardening, and TestFlight build `120` delivery.
+- latest C170 CADisplayLink/vsync frame timing validation:
+  - Scope: `TimelinePlaybackRenderClock` now records CADisplayLink
+    `targetTimestamp` intervals and adds `vsync_*` fields to
+    `timeline_playback_tick_coalescing_budget`: sample count, p95/max interval,
+    expected interval, jitter, inferred dropped-frame count, and source labels.
+  - CPD review packet:
+    `docs/agent_communication/sentinel/handoffs/20260706T115216Z-cpd-c170-cadisplaylink-vsync-frame-timing-instrument.md`
+    was 수정채택.
+  - Focused simulator test passed on `iPad Air 11-inch (M4)`:
+    `vsyncFrameTimingAccumulatorReportsCADisplayLinkBudgetFields`.
+  - `git diff --check` passed.
+  - Generic iOS build passed:
+    `xcodebuild -project ios/taption.xcodeproj -scheme Taption -destination
+    'generic/platform=iOS' build -quiet`.
+  - This is source/simulator/build instrumentation proof. It does not claim a
+    connected-iPad vsync threshold, physical touch feel, or UITouch closure.
 - latest P2 NLE undocumented project format gate validation:
   - Scope: `docs/validation_evidence/nle_project_compatibility_report_20260704.json`
     now records LumaFusion `.lfpackage` and VLLO native project formats as

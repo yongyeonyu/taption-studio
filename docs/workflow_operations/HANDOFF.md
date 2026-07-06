@@ -27,6 +27,16 @@ evidence surfaces.
 
 2026-07-06:
 
+- Latest frame-timing instrumentation slice: C170 adds CADisplayLink
+  `targetTimestamp` interval measurement to the existing timeline playback
+  render-clock budget. `timeline_playback_tick_coalescing_budget` now carries
+  `vsync_*` sample/p95/max/expected/jitter/inferred-drop fields while
+  `swiftui_playback_publish_budget` remains labeled as playback time-observer
+  proxy timing. CPD packet
+  `docs/agent_communication/sentinel/handoffs/20260706T115216Z-cpd-c170-cadisplaylink-vsync-frame-timing-instrument.md`
+  was 수정채택. Focused simulator test, `git diff --check`, and generic iOS
+  build passed. This is instrumentation proof only; connected-iPad vsync
+  threshold proof remains separate.
 - Latest NLE compatibility reporting slice: the local compatibility report now
   includes `undocumented_project_format_gates` that keep LumaFusion `.lfpackage`
   and VLLO native project compatibility explicitly blocked unless documented

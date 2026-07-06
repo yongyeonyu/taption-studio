@@ -176,4 +176,32 @@ struct PlaybackPerformanceMonitorTests {
         #expect(fields["source"] == .string("ios_mach"))
         #expect(fields["status"] == .string("ok"))
     }
+
+    @Test func vsyncFrameTimingAccumulatorReportsCADisplayLinkBudgetFields() {
+        var accumulator = PlaybackVSyncFrameTimingAccumulator()
+        accumulator.record(timestamp: 0.000)
+        accumulator.record(timestamp: 0.0083)
+        accumulator.record(timestamp: 0.0166)
+        accumulator.record(timestamp: 0.0416)
+        accumulator.record(timestamp: 0.0499)
+
+        let snapshot = accumulator.consumeSnapshot(preferredDisplayFPS: 120)
+        #expect(snapshot.sampleCount == 4)
+        #expect(snapshot.frameTimeP95Milliseconds == 25.0)
+        #expect(snapshot.frameTimeMaxMilliseconds == 25.0)
+        #expect(snapshot.targetFrameTimeMilliseconds == 8.33)
+        #expect(snapshot.overBudgetCount == 1)
+        #expect(snapshot.jitterMilliseconds == 16.67)
+        #expect(snapshot.fields["is_c170_cadisplaylink_frame_timing_active"] == .bool(true))
+        #expect(snapshot.fields["vsync_frame_interval_source"] == .string("cadisplaylink_target_timestamp"))
+        #expect(snapshot.fields["vsync_frame_sample_count"] == .int(4))
+        #expect(snapshot.fields["vsync_dropped_frame_count"] == .int(1))
+        #expect(snapshot.fields["vsync_dropped_frame_counter_source"] == .string("inferred_from_tick_interval"))
+
+        let consumed = accumulator.snapshot(preferredDisplayFPS: 120)
+        #expect(consumed.sampleCount == 0)
+        #expect(consumed.frameTimeP95Milliseconds == 0)
+        #expect(consumed.overBudgetCount == 0)
+        #expect(consumed.jitterMilliseconds == 0)
+    }
 }
