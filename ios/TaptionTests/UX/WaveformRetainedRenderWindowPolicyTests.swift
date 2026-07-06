@@ -51,6 +51,38 @@ final class WaveformRetainedRenderWindowPolicyTests: XCTestCase {
         XCTAssertEqual(window.timeRange.upperBound, 100, accuracy: 0.000_001)
     }
 
+    func testWindowIsStableWhileScrollingInsideOnePage() throws {
+        let base = try XCTUnwrap(
+            WaveformRetainedRenderWindowPolicy.window(
+                contentOffsetX: -5_000,
+                viewportWidth: 1_000,
+                contentWidth: 100_000,
+                duration: 600
+            )
+        )
+        // Any offset inside the same page must reuse the identical window so
+        // playback scrolling never re-renders the waveform mid-page.
+        for offset in stride(from: -5_000.0, to: -5_999.0, by: -111.0) {
+            let window = WaveformRetainedRenderWindowPolicy.window(
+                contentOffsetX: CGFloat(offset),
+                viewportWidth: 1_000,
+                contentWidth: 100_000,
+                duration: 600
+            )
+            XCTAssertEqual(window, base, "offset \(offset) must stay on the same page window")
+        }
+        let next = try XCTUnwrap(
+            WaveformRetainedRenderWindowPolicy.window(
+                contentOffsetX: -6_000,
+                viewportWidth: 1_000,
+                contentWidth: 100_000,
+                duration: 600
+            )
+        )
+        XCTAssertNotEqual(next, base)
+        XCTAssertEqual(next.startX, base.startX + 1_000)
+    }
+
     func testDegenerateInputsFallBackToLegacyRendering() {
         XCTAssertNil(
             WaveformRetainedRenderWindowPolicy.window(
