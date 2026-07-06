@@ -153,63 +153,68 @@ struct EditorSettingsPopupView: View {
                     }
                 }
 
-            VStack(alignment: .leading, spacing: 8) {
-                header
+            ZStack(alignment: .topLeading) {
+                Rectangle()
+                    .fill(Color.clear)
+                    .accessibilityIdentifier("panel.settings")
 
-                // Category Tab Selector
-                HStack(spacing: Metrics.categoryTabSpacing) {
-                    ForEach(visibleCategories) { cat in
-                        Button(action: {
-                            selectedCategory = cat
-                        }) {
-                            VStack(spacing: 4) {
-                                Text(cat.localLabel(using: appUILocalization))
-                                    .font(.system(size: 13, weight: activeCategory == cat ? .bold : .medium))
-                                    .foregroundStyle(activeCategory == cat ? chromeStyle.accentPrimary : chromeStyle.mutedText)
+                VStack(alignment: .leading, spacing: 8) {
+                    header
 
-                                Rectangle()
-                                    .fill(activeCategory == cat ? chromeStyle.accentPrimary : Color.clear)
-                                    .frame(height: 2)
+                    // Category Tab Selector
+                    HStack(spacing: Metrics.categoryTabSpacing) {
+                        ForEach(visibleCategories) { cat in
+                            Button(action: {
+                                selectedCategory = cat
+                            }) {
+                                VStack(spacing: 4) {
+                                    Text(cat.localLabel(using: appUILocalization))
+                                        .font(.system(size: 13, weight: activeCategory == cat ? .bold : .medium))
+                                        .foregroundStyle(activeCategory == cat ? chromeStyle.accentPrimary : chromeStyle.mutedText)
+
+                                    Rectangle()
+                                        .fill(activeCategory == cat ? chromeStyle.accentPrimary : Color.clear)
+                                        .frame(height: 2)
+                                }
                             }
+                            .buttonStyle(.plain)
+                            .frame(width: categoryTabWidth)
+                            .accessibilityIdentifier("button.settings.category.\(cat.rawValue)")
                         }
-                        .buttonStyle(.plain)
-                        .frame(width: categoryTabWidth)
-                        .accessibilityIdentifier("button.settings.category.\(cat.rawValue)")
                     }
-                }
-                .frame(maxWidth: .infinity, alignment: .center)
-                .padding(.bottom, 4)
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .padding(.bottom, 4)
 
-                ScrollView {
-                    switch normalizedSelectedCategory {
-                        case .control:
-                            controlCategoryContent
-                        case .display:
-                            displayCategoryContent
-                        case .speech:
-                            speechCategoryContent
-                        case .system:
-                            systemCategoryContent
+                    ScrollView {
+                        switch normalizedSelectedCategory {
+                            case .control:
+                                controlCategoryContent
+                            case .display:
+                                displayCategoryContent
+                            case .speech:
+                                speechCategoryContent
+                            case .system:
+                                systemCategoryContent
+                        }
                     }
-                }
-                .frame(maxWidth: .infinity, alignment: .top)
-                .frame(height: tabContentHeight, alignment: .top)
-                .clipped()
+                    .frame(maxWidth: .infinity, alignment: .top)
+                    .frame(height: tabContentHeight, alignment: .top)
+                    .clipped()
 
-                /*
-                 CORE UX HOLD: Silence Removal is intentionally disabled for now.
-                 삭제 금지: keep the full settings row commented so the feature can return intact later.
-                 silenceRemovalRow
-                 */
-                Spacer(minLength: 0)
-                footer
+                    /*
+                     CORE UX HOLD: Silence Removal is intentionally disabled for now.
+                     삭제 금지: keep the full settings row commented so the feature can return intact later.
+                     silenceRemovalRow
+                     */
+                    Spacer(minLength: 0)
+                    footer
+                }
+                .padding(5)
             }
-            .padding(5)
             .frame(width: popupWidth, height: popupHeight, alignment: .topLeading)
             .background(chromeStyle.popupBackground)
             .overlay(RoundedRectangle(cornerRadius: 0).stroke(chromeStyle.popupBorder, lineWidth: 1))
             .shadow(color: chromeStyle.badgeShadow, radius: 22, x: 0, y: 12)
-            .accessibilityIdentifier("panel.settings")
 
             if let activeInfoPopup {
                 infoPopupOverlay(activeInfoPopup)

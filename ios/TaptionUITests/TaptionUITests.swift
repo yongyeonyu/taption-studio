@@ -2660,13 +2660,13 @@ final class TaptionUITests: XCTestCase {
         settingsButton.tap()
 
         let settingsPanel = app.descendants(matching: .any)["panel.settings"]
-        let defaultButton = app.buttons["button.settings.default"]
-        let loadButton = app.buttons["button.settings.load_user_default"]
-        let saveButton = app.buttons["button.settings.save_user_default"]
+        let defaultButton = app.descendants(matching: .any)["button.settings.default"]
+        let loadButton = app.descendants(matching: .any)["button.settings.load_user_default"]
+        let saveButton = app.descendants(matching: .any)["button.settings.save_user_default"]
         XCTAssertTrue(settingsPanel.waitForExistence(timeout: 8), "Missing settings panel")
-        XCTAssertTrue(defaultButton.exists, "Missing settings Default footer button")
-        XCTAssertTrue(loadButton.exists, "Missing settings Load footer button")
-        XCTAssertTrue(saveButton.exists, "Missing settings Save footer button")
+        XCTAssertTrue(defaultButton.waitForExistence(timeout: 3), "Missing settings Default footer button")
+        XCTAssertTrue(loadButton.waitForExistence(timeout: 3), "Missing settings Load footer button")
+        XCTAssertTrue(saveButton.waitForExistence(timeout: 3), "Missing settings Save footer button")
 
         let basePanelFrame = settingsPanel.frame
         let baseDefaultFrame = defaultButton.frame
