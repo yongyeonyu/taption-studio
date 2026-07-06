@@ -38,6 +38,19 @@ evidence surfaces.
   observation is
   `docs/validation_evidence/release_binary_size_observations_01.00.63_120.json`.
   Connected-iPad install/launch was not rerun for this upload.
+- Latest simulator runtime audit hardening slice: C167 adds `source_fps` to
+  `swiftui_playback_publish_budget` and makes the analyzer, focused Swift test,
+  and UITest runtime condition require the source/observer/display FPS trio.
+  Latest simulator runtime log
+  `ios/Reports/Automation/UITests/tmp/TaptionTemporaryWorkspace/Diagnostics/Automation/uitest/TaptionUITests-testNLEPlaybackPublishLogsBudgetForcedFixture/A7317883-8A14-4C6E-A8FF-CE49DFE0B0C1/latest.jsonl`
+  passed `analyze_nle_perceived_delay.py --require-event playback_publish
+  --require-event interaction_frame_budget --max-frame-time-p95-ms 250` with
+  `failures=[]`: `source_fps=30`, `observer_fps=30`, `display_fps=60`,
+  `frame_sample_count max=59`, `playback_position_publish_count max=21`,
+  `layout_count max=0`, `avplayer_item_rebuild_count max=2`, and
+  `dropped_video_frames=0`. Focused unit, UITest, analyzer unit regression,
+  `git diff --check`, and generic iOS build passed. This is observability/test
+  hardening only, not connected-iPad touch/feel or CADisplayLink/vsync proof.
 - Latest simulator runtime speed slice: C166 fixes the player source-FPS
   handoff so metadata/NLE composition playback passes `videoState.normalizedFPS`
   into `VideoPlaybackUXController.preparePlayer`; this prevents `clear()` from

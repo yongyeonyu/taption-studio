@@ -1643,9 +1643,11 @@ extension ContentViewModel {
         fields["frame_time_max_ms"] = .double(frameIntervalMaxMS)
         fields["frame_sample_count"] = .int(max(0, frameIntervalSampleCount))
         fields["frame_time_source"] = .string(frameTimeSource)
+        let sourceFPS = silentVideoState.normalizedFPS
+        fields["source_fps"] = .double((sourceFPS * 100).rounded() / 100)
         fields["observer_fps"] = .int(
             PlaybackRefreshClock.observerFPS(
-                forSourceFPS: silentVideoState.normalizedFPS
+                forSourceFPS: sourceFPS
             )
         )
         fields["display_fps"] = .int(PlaybackRefreshClock.supportedDisplayFPS())

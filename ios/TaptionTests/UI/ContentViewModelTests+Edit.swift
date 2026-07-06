@@ -1697,6 +1697,7 @@ extension ContentViewModelTests {
             #expect(budgetEvents.last?["c117_boundary_position_publish_suppressed_count"] == .int(0))
             #expect(budgetEvents.last?["frame_sample_count"] == .int(4))
             #expect(budgetEvents.last?["frame_time_source"] == .string("playback_time_observer_callback_interval"))
+            #expect(budgetEvents.last?["source_fps"] == .double(30))
             #expect(budgetEvents.last?["observer_fps"] == .int(30))
             #expect(budgetEvents.last?["display_fps"] != nil)
             #expect(budgetEvents.last?["dropped_video_frames"] == .int(2))

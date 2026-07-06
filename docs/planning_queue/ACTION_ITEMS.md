@@ -167,7 +167,19 @@
      `playback_position_publish_skip_count max=1` vs C165 `21`, and
      `dropped_video_frames max=0`. This is simulator runtime/build proof only,
      not iPad touch/feel closure.
-  9. `20260706-073711-ipad-physical-two-finger-slice-manual-build115-smoke`
+  9. `2026-07-06 KST` C167 hardened the same budget proof by adding
+     `source_fps` to `swiftui_playback_publish_budget` and making
+     `interaction_frame_budget`, focused Swift coverage, and UITest runtime
+     conditions require the source/observer/display FPS trio. Latest simulator
+     runtime log:
+     `ios/Reports/Automation/UITests/tmp/TaptionTemporaryWorkspace/Diagnostics/Automation/uitest/TaptionUITests-testNLEPlaybackPublishLogsBudgetForcedFixture/A7317883-8A14-4C6E-A8FF-CE49DFE0B0C1/latest.jsonl`;
+     analyzer `failures=[]`, `source_fps=30`, `observer_fps=30`,
+     `display_fps=60`, `frame_sample_count max=59`,
+     `playback_position_publish_count max=21`, `layout_count max=0`,
+     `avplayer_item_rebuild_count max=2`, and `dropped_video_frames=0`.
+     This is observability/test hardening only, not a new iPad touch/feel
+     closure.
+  10. `20260706-073711-ipad-physical-two-finger-slice-manual-build115-smoke`
       installed and launched app `01.00.58` build `115`, staged the
       `touch_keyboard_fixture`, and copied current app-container logs. Fixture
       readiness passed for session `A1BF752A-35B4-4467-8804-C466B2D5E6CE`; the
@@ -203,7 +215,7 @@
      behavior proof.
   6. Evaluate remaining non-NLE-engine acceleration ideas that can produce a
      large speed jump before or alongside a full `100% NLE` architecture pass.
-     Completed source/simulator/build/runtime slices through C166 are archived in
+     Completed source/simulator/build/runtime slices through C167 are archived in
      `complete_action_item.md`; they are no longer live blockers. Use the fresh
      `interaction_frame_budget` / `swiftui_playback_publish_budget` fields
      before choosing retained CALayer/Metal-backed timeline surfaces, edit-time

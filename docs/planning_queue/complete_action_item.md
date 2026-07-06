@@ -15,6 +15,42 @@
 
 ## 2026-07-06
 
+### `C167 playback budget source-FPS audit field`
+
+- 완료: 코드리뷰 중 `swiftui_playback_publish_budget`의 `observer_fps`가 어떤
+  source cadence에서 계산됐는지 같은 event만으로 audit하기 어렵다는 빈틈을
+  확인했다. Budget event에 `source_fps`를 additive로 추가하고, observer FPS
+  계산도 같은 `sourceFPS` local value를 사용하게 정리했다.
+- 완료: `interaction_frame_budget` analyzer alias가 `source_fps`를 numeric
+  field로 요구하게 했고, focused Swift test와 UITest runtime condition도
+  `source_fps` 존재를 확인하도록 보강했다.
+- 검증: `python3 -m unittest ios/Scripts/test_analyze_nle_perceived_delay.py`
+  통과 (`25` tests). Focused simulator test 통과:
+  `xcodebuild test -project taption.xcodeproj -scheme Taption -destination
+  'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+  -only-testing:TaptionTests/ContentViewModelTests/playbackTickCoalescesDuplicateLivePositionFramePublisher
+  -quiet`. Simulator UITest 통과:
+  `TEST_FILTER=TaptionUITests/TaptionUITests/testNLEPlaybackPublishLogsBudgetForcedFixture
+  ios/Scripts/run_ui_tests.sh`. Generic iOS build 통과:
+  `xcodebuild -project ios/taption.xcodeproj -scheme Taption -destination
+  'generic/platform=iOS' build -quiet`.
+- 검증: 최신 runtime log
+  `ios/Reports/Automation/UITests/tmp/TaptionTemporaryWorkspace/Diagnostics/Automation/uitest/TaptionUITests-testNLEPlaybackPublishLogsBudgetForcedFixture/A7317883-8A14-4C6E-A8FF-CE49DFE0B0C1/latest.jsonl`
+  를 analyzer로 확인했고 `failures=[]`:
+  `python3 ios/Scripts/analyze_nle_perceived_delay.py --log <latest.jsonl>
+  --require-event playback_publish --require-event interaction_frame_budget
+  --max-frame-time-p95-ms 250`. Runtime summary included `source_fps=30`,
+  `observer_fps=30`, `display_fps=60`, `frame_sample_count max=59`,
+  `playback_position_publish_count max=21`, `layout_count max=0`,
+  `avplayer_item_rebuild_count max=2`, and `dropped_video_frames=0`.
+- 크피디 판정: post-C166 review delegation was attempted but produced no
+  handoff file after repeated polls, so Dex stopped the stuck delegate process
+  and proceeded with the local review finding above.
+- 남은 게이트: this is observability/test hardening only. It does not claim a
+  new frame-time improvement, connected-iPad drag/touch feel proof, physical
+  UITouch proof, measured iPad CADisplayLink/vsync frame time, or in-flight
+  composition rebuild coalescing.
+
 ### `C166 playback observer source-FPS restore`
 
 - 완료: `prepareLoadedMediaPlayer(for:)`가 `VideoPlaybackUXController`에
