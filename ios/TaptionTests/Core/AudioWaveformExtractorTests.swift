@@ -47,6 +47,31 @@ final class AudioWaveformExtractorTests: XCTestCase {
         XCTAssertEqual(peaks[3], abs(Float(16_000) / Float(Int16.max)), accuracy: 0.0001)
     }
 
+    func testAppendLinearPCMSamplesUsesVectorizedBucketPeakAcrossStereoFrames() {
+        var peaks = Array(repeating: Float(0), count: 2)
+        var sampleIndex = 0
+        let stereoFrames: [Int16] = [
+            1_000, -2_000,
+            -9_000, 300,
+            4_000, -5_000,
+            -1_000, 16_000
+        ]
+
+        stereoFrames.withUnsafeBufferPointer { samples in
+            AudioWaveformExtractor.appendLinearPCMSamples(
+                samples,
+                channelCount: 2,
+                into: &peaks,
+                sampleIndex: &sampleIndex,
+                samplesPerPoint: 2
+            )
+        }
+
+        XCTAssertEqual(sampleIndex, 4)
+        XCTAssertEqual(peaks[0], abs(Float(-9_000) / Float(Int16.max)), accuracy: 0.0001)
+        XCTAssertEqual(peaks[1], abs(Float(16_000) / Float(Int16.max)), accuracy: 0.0001)
+    }
+
     func testAppendLinearPCMSamplesSkipsFramesWhenStrideIsRaised() {
         var peaks = Array(repeating: Float(0), count: 2)
         var sampleIndex = 0
@@ -71,6 +96,66 @@ final class AudioWaveformExtractorTests: XCTestCase {
         XCTAssertEqual(sampleIndex, 4)
         XCTAssertEqual(peaks[0], abs(Float(2_000) / Float(Int16.max)), accuracy: 0.0001)
         XCTAssertEqual(peaks[1], abs(Float(4_000) / Float(Int16.max)), accuracy: 0.0001)
+    }
+
+    func testAppendLinearPCMSamplesKeepsStridedStereoFramesOutOfSkippedBuckets() {
+        var peaks = Array(repeating: Float(0), count: 2)
+        var sampleIndex = 0
+        let stereoFrames: [Int16] = [
+            2_000, -1_000,
+            30_000, -30_000,
+            -12_000, 4_000,
+            22_000, -22_000,
+            -6_000, 1_000,
+            25_000, -25_000,
+            8_000, -18_000,
+            27_000, -27_000
+        ]
+
+        stereoFrames.withUnsafeBufferPointer { samples in
+            AudioWaveformExtractor.appendLinearPCMSamples(
+                samples,
+                channelCount: 2,
+                into: &peaks,
+                sampleIndex: &sampleIndex,
+                samplesPerPoint: 4,
+                frameStride: 2
+            )
+        }
+
+        XCTAssertEqual(sampleIndex, 8)
+        XCTAssertEqual(peaks[0], abs(Float(-12_000) / Float(Int16.max)), accuracy: 0.0001)
+        XCTAssertEqual(peaks[1], abs(Float(-18_000) / Float(Int16.max)), accuracy: 0.0001)
+    }
+
+    func testAppendLinearPCMSamplesContinuesPartialBucketAcrossBuffers() {
+        var peaks = Array(repeating: Float(0), count: 2)
+        var sampleIndex = 0
+        let firstBuffer: [Int16] = [1_000, -2_000]
+        let secondBuffer: [Int16] = [8_000, -4_000, 3_000, -12_000]
+
+        firstBuffer.withUnsafeBufferPointer { samples in
+            AudioWaveformExtractor.appendLinearPCMSamples(
+                samples,
+                channelCount: 1,
+                into: &peaks,
+                sampleIndex: &sampleIndex,
+                samplesPerPoint: 3
+            )
+        }
+        secondBuffer.withUnsafeBufferPointer { samples in
+            AudioWaveformExtractor.appendLinearPCMSamples(
+                samples,
+                channelCount: 1,
+                into: &peaks,
+                sampleIndex: &sampleIndex,
+                samplesPerPoint: 3
+            )
+        }
+
+        XCTAssertEqual(sampleIndex, 6)
+        XCTAssertEqual(peaks[0], abs(Float(8_000) / Float(Int16.max)), accuracy: 0.0001)
+        XCTAssertEqual(peaks[1], abs(Float(-12_000) / Float(Int16.max)), accuracy: 0.0001)
     }
 
     func testCurrentExtractionPolicyUsesDeviceProfileTuning() {

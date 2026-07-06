@@ -1,4 +1,5 @@
 @preconcurrency import AVFoundation
+import Accelerate
 import Foundation
 
 enum AudioWaveformExtractor {
@@ -202,30 +203,146 @@ enum AudioWaveformExtractor {
 
         var currentPeakIndex = sampleIndex / samplesPerPoint
         var framesInCurrentPoint = sampleIndex % samplesPerPoint
+        var stridedSamples: [Int16] = []
+        var floatSamples: [Float] = []
 
         var frameIndex = 0
         while frameIndex < frameCount {
-            let baseIndex = frameIndex * resolvedChannelCount
-            var peakValue: Float = 0
-            for channelOffset in 0..<resolvedChannelCount {
-                let sample = samples[baseIndex + channelOffset]
-                let normalized = abs(Float(sample) / Float(Int16.max))
-                if normalized.isFinite {
-                    peakValue = max(peakValue, normalized)
-                }
-            }
-
             guard currentPeakIndex < peaks.count else { break }
+            let framesUntilPointBoundary = max(1, samplesPerPoint - framesInCurrentPoint)
+            let selectedFramesInPoint = min(
+                selectedFrameCount(
+                    remainingFrameCount: frameCount - frameIndex,
+                    frameStride: resolvedFrameStride
+                ),
+                ceilDiv(framesUntilPointBoundary, resolvedFrameStride)
+            )
+            let peakValue = peakMagnitude(
+                samples,
+                frameIndex: frameIndex,
+                selectedFrameCount: selectedFramesInPoint,
+                channelCount: resolvedChannelCount,
+                frameStride: resolvedFrameStride,
+                stridedSamples: &stridedSamples,
+                floatSamples: &floatSamples
+            )
             peaks[currentPeakIndex] = max(peaks[currentPeakIndex], peakValue)
 
-            framesInCurrentPoint += resolvedFrameStride
+            let consumedFrameDistance = selectedFramesInPoint * resolvedFrameStride
+            framesInCurrentPoint += consumedFrameDistance
             if framesInCurrentPoint >= samplesPerPoint {
                 framesInCurrentPoint %= samplesPerPoint
                 currentPeakIndex += 1
             }
-            sampleIndex += resolvedFrameStride
-            frameIndex += resolvedFrameStride
+            sampleIndex += consumedFrameDistance
+            frameIndex += consumedFrameDistance
         }
+    }
+
+    private static func peakMagnitude(
+        _ samples: UnsafeBufferPointer<Int16>,
+        frameIndex: Int,
+        selectedFrameCount: Int,
+        channelCount: Int,
+        frameStride: Int,
+        stridedSamples: inout [Int16],
+        floatSamples: inout [Float]
+    ) -> Float {
+        guard selectedFrameCount > 0 else { return 0 }
+        let resolvedChannelCount = max(1, channelCount)
+        let resolvedFrameStride = max(1, frameStride)
+        let baseIndex = frameIndex * resolvedChannelCount
+
+        if resolvedFrameStride == 1 {
+            return normalizedPeakMagnitude(
+                samples.baseAddress?.advanced(by: baseIndex),
+                sampleCount: selectedFrameCount * resolvedChannelCount,
+                floatSamples: &floatSamples
+            )
+        }
+
+        if resolvedChannelCount == 1 {
+            return normalizedPeakMagnitude(
+                samples.baseAddress?.advanced(by: baseIndex),
+                sampleCount: selectedFrameCount,
+                stride: resolvedFrameStride,
+                floatSamples: &floatSamples
+            )
+        }
+
+        stridedSamples.removeAll(keepingCapacity: true)
+        stridedSamples.reserveCapacity(selectedFrameCount * resolvedChannelCount)
+        for selectedFrameIndex in 0..<selectedFrameCount {
+            let frameBaseIndex = baseIndex + (selectedFrameIndex * resolvedFrameStride * resolvedChannelCount)
+            for channelOffset in 0..<resolvedChannelCount {
+                stridedSamples.append(samples[frameBaseIndex + channelOffset])
+            }
+        }
+        return stridedSamples.withUnsafeBufferPointer { selectedSamples in
+            normalizedPeakMagnitude(
+                selectedSamples.baseAddress,
+                sampleCount: selectedSamples.count,
+                floatSamples: &floatSamples
+            )
+        }
+    }
+
+    private static func normalizedPeakMagnitude(
+        _ samples: UnsafePointer<Int16>?,
+        sampleCount: Int,
+        stride: Int = 1,
+        floatSamples: inout [Float]
+    ) -> Float {
+        guard let samples, sampleCount > 0 else { return 0 }
+        resizeScratch(&floatSamples, count: sampleCount)
+        var peak = Float(0)
+        floatSamples.withUnsafeMutableBufferPointer { convertedSamples in
+            guard let convertedBaseAddress = convertedSamples.baseAddress else { return }
+            vDSP_vflt16(
+                samples,
+                vDSP_Stride(max(1, stride)),
+                convertedBaseAddress,
+                1,
+                vDSP_Length(sampleCount)
+            )
+            var scale = Float(1) / Float(Int16.max)
+            vDSP_vsmul(
+                convertedBaseAddress,
+                1,
+                &scale,
+                convertedBaseAddress,
+                1,
+                vDSP_Length(sampleCount)
+            )
+            vDSP_maxmgv(
+                convertedBaseAddress,
+                1,
+                &peak,
+                vDSP_Length(sampleCount)
+            )
+        }
+        return peak.isFinite ? peak : 0
+    }
+
+    private static func resizeScratch(_ scratch: inout [Float], count: Int) {
+        if scratch.count < count {
+            scratch.append(contentsOf: repeatElement(0, count: count - scratch.count))
+        } else if scratch.count > count {
+            scratch.removeLast(scratch.count - count)
+        }
+    }
+
+    private static func selectedFrameCount(
+        remainingFrameCount: Int,
+        frameStride: Int
+    ) -> Int {
+        guard remainingFrameCount > 0 else { return 0 }
+        return ((remainingFrameCount - 1) / max(1, frameStride)) + 1
+    }
+
+    private static func ceilDiv(_ value: Int, _ divisor: Int) -> Int {
+        guard value > 0 else { return 0 }
+        return ((value - 1) / max(1, divisor)) + 1
     }
 
     static func samplesPerPoint(
