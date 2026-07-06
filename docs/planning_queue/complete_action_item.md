@@ -546,10 +546,16 @@
 - 완료: clip-target upward gesture still supports direct clip split in clip edit
   mode, and direct playhead handle clip split now also requests subtitle timing
   alignment.
+- 완료: selected subtitle boundary fallback now routes the upward playhead handle
+  to the same `Subtitle Delete` / `Clip Split` menu even when no immediate
+  subtitle split target exists. The target priority is subtitle split target,
+  silence target, then selected subtitle fallback, while `Clip Split` availability
+  still uses the existing selected/synced NLE clip check.
 - Owner files:
   `ios/Taption/UI/Release/EditorCanvasView+Actions.swift`,
   `ios/Taption/UI/Release/EditorCanvasView+Popups.swift`,
   `ios/Taption/UI/Release/EditorCanvasView+Widgets.swift`,
+  `ios/Taption/UI/Release/TimelinePlayheadOverlayComponents.swift`,
   `ios/Taption/UI/Release/TimelinePlayheadView.swift`,
   `ios/Taption/UI/Release/TouchWidgetPopupViews.swift`,
   `ios/Taption/Core/Common/Utilities/AppUIStrings.swift`,
@@ -561,6 +567,11 @@
   `TaptionTests/NLEClipStripTimelineLayoutTests/twoFingerSliceKeepsSelectedNLEClipSplitBeforeSubtitleSplit`.
 - 검증: `git diff --check` 통과, generic iOS build 통과, connected iPad
   install/launch 통과.
+- 검증: follow-up `899c5c3cf` passed focused
+  `TaptionTests/NLEClipStripTimelineLayoutTests` on the available simulator and
+  passed generic iOS `build-for-testing`. The connected iPad source-guard class
+  run was not used as proof because the device test bundle failed the source-file
+  guard class broadly before app behavior could be evaluated.
 - 남은 게이트: connected-iPad manual interaction proof is still useful before
   treating the UX as fully closed, but source/build/install proof is complete.
 

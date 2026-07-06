@@ -168,6 +168,7 @@ struct TimelinePlayheadOverlayView: View {
     let timelineSubtitles: [SubtitleSegment]
     let nleTimelineClips: [AISSProjectMappedClip]
     let selectedNLEClipID: String?
+    let selectedSubtitleID: UUID?
     let currentPlayheadVisualState: PlayheadVisualState
     let showsBridgeLine: Bool
     let trackpadSliceVisualOffsetY: CGFloat
@@ -321,6 +322,10 @@ struct TimelinePlayheadOverlayView: View {
             fps: videoState.normalizedFPS
         ) {
             let clipTarget = playheadClipSliceTarget(playheadFrame: positionFrame)
+            let actionTarget = playheadSliceActionTarget(
+                targets: targets,
+                playheadFrame: positionFrame
+            )
             PlayheadInteractiveSliceOverlay(
                 xPosition: positionBridge.xPosition,
                 ovalHandleVisualState: currentPlayheadVisualState,
@@ -336,6 +341,7 @@ struct TimelinePlayheadOverlayView: View {
                 editTarget: sliceEditTarget,
                 target: sliceEditTarget == .subtitle ? targets.slice : nil,
                 silenceTarget: sliceEditTarget == .subtitle ? targets.silence : nil,
+                actionTarget: sliceEditTarget == .subtitle ? actionTarget : nil,
                 clipTarget: sliceEditTarget == .clip ? clipTarget : nil,
                 onBeginSliceDrag: onBeginSliceDrag,
                 onSliceDragActivityChanged: onSliceDragActivityChanged,
@@ -357,6 +363,26 @@ struct TimelinePlayheadOverlayView: View {
                 onSliceDragOffsetChanged: onSliceDragOffsetChanged
             )
         }
+    }
+
+    private func playheadSliceActionTarget(
+        targets: (slice: PlayheadSliceTarget?, silence: PlayheadSilenceTarget?),
+        playheadFrame: Int
+    ) -> PlayheadSliceTarget? {
+        if let slice = targets.slice {
+            return slice
+        }
+        if let silence = targets.silence {
+            return PlayheadSliceTarget(
+                segmentID: silence.silenceSegment.id,
+                splitFrame: silence.playheadFrame
+            )
+        }
+        guard let selectedSubtitleID,
+              timelineSubtitles.contains(where: { $0.id == selectedSubtitleID }) else {
+            return nil
+        }
+        return PlayheadSliceTarget(segmentID: selectedSubtitleID, splitFrame: playheadFrame)
     }
 
     private func playheadPlacementDiagnostics(

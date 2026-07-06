@@ -552,10 +552,23 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(upwardOverlaySource.contains("onCommitClipSlice(clipTarget)"))
         #expect(upwardOverlaySource.contains("case .subtitle:"))
         #expect(upwardOverlaySource.contains("onCommitDelete(target.segmentID, target.splitFrame)"))
+        #expect(upwardOverlaySource.contains("onCommitDelete(actionTarget.segmentID, actionTarget.splitFrame)"))
+
+        let overlayComponentsSource = try sourceText("Taption/UI/Release/TimelinePlayheadOverlayComponents.swift")
+        let actionTargetSource = try sourceSlice(
+            in: overlayComponentsSource,
+            from: "private func playheadSliceActionTarget(",
+            to: "private func playheadPlacementDiagnostics"
+        )
+        #expect(actionTargetSource.contains("targets.slice"))
+        #expect(actionTargetSource.contains("targets.silence"))
+        #expect(actionTargetSource.contains("selectedSubtitleID"))
+        #expect(actionTargetSource.contains("timelineSubtitles.contains"))
 
         let widgetSource = try sourceText("Taption/UI/Release/EditorCanvasView+Widgets.swift")
         #expect(widgetSource.contains("requestPlayheadSliceActionMenu("))
         #expect(widgetSource.contains("alignsSubtitleTiming: true"))
+        #expect(widgetSource.contains("selectedSubtitleID: selectedSubtitleID"))
 
         let popupSource = try sourceText("Taption/UI/Release/TouchWidgetPopupViews.swift")
         #expect(popupSource.contains("popup.playhead_slice_actions"))
@@ -564,6 +577,15 @@ struct NLEClipStripTimelineLayoutTests {
 
         let popupActionSource = try sourceText("Taption/UI/Release/EditorCanvasView+Popups.swift")
         #expect(popupActionSource.contains("fields[\"status\"] = .string(\"requested\")"))
+
+        let actionSourceForSplit = try sourceSlice(
+            in: actionSource,
+            from: "func requestNLEClipSplitFromPlayhead(",
+            to: "func requestPlayheadSliceActionMenu("
+        )
+        #expect(actionSourceForSplit.contains("let didSplit = onSplitNLEClip"))
+        #expect(actionSourceForSplit.contains("if didSplit"))
+        #expect(actionSourceForSplit.contains("handleTabPressed(source: \"\\(source)_subtitle_timing_alignment\")"))
 
         let helpSource = try sourceText("Taption/Core/Common/Help/HelpLanguage.swift")
         #expect(helpSource.contains("subtitle slice target to choose Subtitle Delete or Clip Split"))

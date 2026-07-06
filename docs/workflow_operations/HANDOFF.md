@@ -61,9 +61,11 @@ evidence surfaces.
   display links now use device maximum display FPS with a high preferred
   minimum instead of the old min-30 demotion. Upward subtitle/playhead handle
   gestures now present a `Subtitle Delete` / `Clip Split` menu, and clip split
-  reuses the existing Tab/current-playhead subtitle timing alignment path.
-  Focused connected-iPad tests, generic iOS build, `git diff --check`, and
-  connected-iPad install/launch passed. This is source/build/install proof; the
+  reuses the existing Tab/current-playhead subtitle timing alignment path. A
+  follow-up selected-subtitle boundary fallback keeps that same menu available
+  when the playhead handle has no immediate subtitle split target. Focused
+  source-guard tests, generic iOS build, `git diff --check`, and connected-iPad
+  install/launch passed. This is source/build/install proof; the
   Photos live item still requires a same-project connected-iPad reopen success
   log before closure.
 - Latest external-keyboard regression diagnostic slice: Dex adopted CPD packet

@@ -775,6 +775,7 @@ struct PlayheadInteractiveSliceOverlay: View {
     let editTarget: TimelineSliceEditTarget
     let target: PlayheadSliceTarget?
     let silenceTarget: PlayheadSilenceTarget?
+    let actionTarget: PlayheadSliceTarget?
     let clipTarget: PlayheadClipSliceTarget?
     let onBeginSliceDrag: () -> Void
     let onSliceDragActivityChanged: (Bool) -> Void
@@ -937,7 +938,7 @@ struct PlayheadInteractiveSliceOverlay: View {
         case .clip:
             return clipTarget != nil
         case .subtitle:
-            return target != nil || silenceTarget != nil
+            return target != nil || silenceTarget != nil || actionTarget != nil
         }
     }
 
@@ -1018,6 +1019,9 @@ struct PlayheadInteractiveSliceOverlay: View {
                                 return
                             } else if let silenceTarget {
                                 onCommitDelete(silenceTarget.silenceSegment.id, silenceTarget.playheadFrame)
+                                return
+                            } else if let actionTarget {
+                                onCommitDelete(actionTarget.segmentID, actionTarget.splitFrame)
                                 return
                             }
                         }

@@ -254,6 +254,7 @@ extension EditorCanvasView {
                     timelineSubtitles: timelineSubtitles,
                     nleTimelineClips: nleTimelineClips,
                     selectedNLEClipID: selectedNLEClipID,
+                    selectedSubtitleID: selectedSubtitleID,
                     currentPlayheadVisualState: currentPlayheadVisualState,
                     showsBridgeLine: !isPlayheadSliceDragActive,
                     trackpadSliceVisualOffsetY: trackpadSliceVisualOffsetY,
