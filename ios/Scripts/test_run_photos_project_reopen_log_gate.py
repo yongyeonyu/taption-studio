@@ -113,7 +113,7 @@ class PhotosProjectReopenLogGateWrapperTests(unittest.TestCase):
             result = self.run_gate(output_dir=output_dir, collect_script=collect_script)
 
             self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
-            self.assertIn("classification: passed", result.stdout)
+            self.assertIn("classification: passed_multiclip_nle_ready", result.stdout)
             self.assertIn("Analyzer exit status: 0", result.stdout)
             self.assertIn("DEVICE_ID=fixture-device", env_log.read_text(encoding="utf-8"))
             self.assertIn("DEVICE_LABEL=photos-project-reopen-proof", env_log.read_text(encoding="utf-8"))
@@ -121,6 +121,30 @@ class PhotosProjectReopenLogGateWrapperTests(unittest.TestCase):
             self.assertTrue(
                 (output_dir / "20260707-030000-photos-project-reopen-proof-latest-photos-project-reopen-analysis.json").exists()
             )
+
+    def test_successful_single_clip_project_reopen_reports_direct_ready(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            output_dir = Path(temp) / "automation"
+            collect_script = self.write_collect_script(
+                Path(temp) / "collect.sh",
+                textwrap.dedent(
+                    """
+                    cat > "$OUTPUT_DIR/20260707-030500-${DEVICE_LABEL}-latest.jsonl" <<'JSONL'
+                    {"event":"recent_project_opened","automation_session_id":"launch-session","project_open_trace_id":"single-reopen","timestamp_ms":1000,"status":"requested"}
+                    {"event":"project_loaded","automation_session_id":"launch-session","project_open_trace_id":"single-reopen","timestamp_ms":1010,"status":"ok"}
+                    {"event":"project_photo_video_restore_requested","automation_session_id":"launch-session","project_open_trace_id":"single-reopen","timestamp_ms":1020,"source":"photo_library_project","status":"requested"}
+                    {"event":"project_photo_video_loaded","automation_session_id":"launch-session","project_open_trace_id":"single-reopen","timestamp_ms":1040,"source":"photo_library","playback_source":"photos_project_restore","status":"ok","is_player_ready":true}
+                    {"event":"project_photo_video_restored","automation_session_id":"launch-session","project_open_trace_id":"single-reopen","timestamp_ms":1055,"source":"photo_library_project","status":"no_nle_video_clips","runtime_attachment_status":"no_nle_video_clips","is_player_ready":true,"nle_runtime_attached_clip_count":0,"nle_video_clip_count":0}
+                    {"event":"project_photo_video_player_ready","automation_session_id":"launch-session","project_open_trace_id":"single-reopen","timestamp_ms":1140,"source":"photo_library_project","status":"ready","player_ready":true,"item_status":"ready_to_play"}
+                    JSONL
+                    : > "$OUTPUT_DIR/20260707-030500-${DEVICE_LABEL}-input.jsonl"
+                    """
+                ).strip(),
+            )
+            result = self.run_gate(output_dir=output_dir, collect_script=collect_script)
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertIn("classification: passed_single_clip_direct_ready", result.stdout)
 
     def test_no_current_reopen_attempt_blocks(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
