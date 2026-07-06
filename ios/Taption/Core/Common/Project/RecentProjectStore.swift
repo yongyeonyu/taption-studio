@@ -145,7 +145,7 @@ struct RecentProjectStore {
                 displayName: project.url.deletingPathExtension().lastPathComponent,
                 path: path,
                 bookmarkData: existing?.bookmarkData ?? makeBookmarkData(for: project.url),
-                lastOpenedAt: max(existing?.lastOpenedAt ?? project.modifiedAt, project.modifiedAt),
+                lastOpenedAt: existing?.lastOpenedAt ?? project.modifiedAt,
                 sourceKind: .aissProject,
                 autosaveContext: existing?.autosaveContext,
                 lastTemporarySaveAt: existing?.lastTemporarySaveAt

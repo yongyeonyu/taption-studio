@@ -92,7 +92,7 @@ enum AV1ImageGeneratorHEVCTranscoder {
 
                 let presentationTime = CMTimeMultiply(
                     configuration.frameDuration,
-                    multiplier: Int32(frameIndex)
+                    multiplier: Int32(clamping: frameIndex)
                 )
                 if presentationTime.seconds >= durationSeconds + configuration.frameDuration.seconds {
                     break

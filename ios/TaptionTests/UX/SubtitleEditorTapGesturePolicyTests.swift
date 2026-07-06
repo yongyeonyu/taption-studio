@@ -82,7 +82,7 @@ struct SubtitleEditorTapGesturePolicyTests {
         #expect(intent == .beginTextEditing)
     }
 
-    @Test func singleTapOnGapRowChromeTransfersEditingWhenAnotherSessionIsActive() {
+    @Test func singleTapOnGapRowChromeSelectsWhenAnotherSessionIsActive() {
         let intent = SubtitleEditorTapGesturePolicy.intent(
             target: .rowChrome,
             tapCount: 1,
@@ -91,7 +91,7 @@ struct SubtitleEditorTapGesturePolicyTests {
             hasActiveEditingSession: true
         )
 
-        #expect(intent == .beginTextEditing)
+        #expect(intent == .select)
     }
 
     @Test func timeTagAccessoryRequestsTimingEditWhenNoEditingSessionExists() {

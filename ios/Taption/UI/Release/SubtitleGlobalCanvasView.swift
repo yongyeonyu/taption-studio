@@ -22,6 +22,7 @@ struct SubtitleGlobalCanvasView: View {
     @State private var isScrubGestureActive = false
     @State private var livePlaybackFrame: Int?
     @State private var livePlaybackRefreshRevision = 0
+    @StateObject private var snapshotGeometryCache = SubtitleGlobalCanvasSnapshotGeometryCacheOwner()
 
     var body: some View {
         GeometryReader { proxy in
@@ -35,13 +36,16 @@ struct SubtitleGlobalCanvasView: View {
                 totalFrames: totalFrames,
                 followsPlaybackCentered: followsLivePlayback
             )
-            let snapshot = SubtitleGlobalCanvasSnapshot.make(
+            let geometry = snapshotGeometryCache.geometry(
                 subtitles: subtitles,
-                currentFrame: previewFrame,
                 totalFrames: totalFrames,
                 fps: videoState.normalizedFPS,
                 overlappingSubtitleIDs: overlappingSubtitleIDs,
-                nleTimelineClips: nleTimelineClips,
+                nleTimelineClips: nleTimelineClips
+            )
+            let snapshot = SubtitleGlobalCanvasSnapshot.make(
+                geometry: geometry,
+                currentFrame: previewFrame,
                 selectedNLEClipID: selectedNLEClipID,
                 zoomState: zoomState,
                 viewportState: viewportState,

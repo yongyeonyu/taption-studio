@@ -1,4 +1,5 @@
 import CoreGraphics
+import Combine
 import Foundation
 
 enum SubtitleGlobalCanvasLane: String, Equatable, Sendable {
@@ -24,6 +25,23 @@ struct SubtitleGlobalCanvasClipOverlay: Identifiable, Equatable, Sendable {
     let startFraction: Double
     let endFraction: Double
     let isSelected: Bool
+}
+
+struct SubtitleGlobalCanvasGeometry: Equatable, Sendable {
+    let totalFrames: Int
+    let silenceSegments: [SubtitleGlobalCanvasSegment]
+    let subtitleSegments: [SubtitleGlobalCanvasSegment]
+    let overlapCount: Int
+    let segments: [SubtitleGlobalCanvasSegment]
+    fileprivate let clipOverlays: [SubtitleGlobalCanvasClipOverlayGeometry]
+}
+
+fileprivate struct SubtitleGlobalCanvasClipOverlayGeometry: Identifiable, Equatable, Sendable {
+    let id: String
+    let startFrame: Int
+    let endFrame: Int
+    let startFraction: Double
+    let endFraction: Double
 }
 
 struct SubtitleGlobalCanvasSnapshot: Equatable, Sendable {
@@ -63,10 +81,65 @@ struct SubtitleGlobalCanvasSnapshot: Equatable, Sendable {
         viewportWidth: CGFloat,
         followsPlaybackCentered: Bool
     ) -> SubtitleGlobalCanvasSnapshot {
+        let geometry = makeGeometry(
+            subtitles: subtitles,
+            totalFrames: requestedTotalFrames,
+            fps: fps,
+            overlappingSubtitleIDs: overlappingSubtitleIDs,
+            nleTimelineClips: nleTimelineClips
+        )
+        return make(
+            geometry: geometry,
+            currentFrame: currentFrame,
+            selectedNLEClipID: selectedNLEClipID,
+            zoomState: zoomState,
+            viewportState: viewportState,
+            viewportWidth: viewportWidth,
+            followsPlaybackCentered: followsPlaybackCentered
+        )
+    }
+
+    static func makeGeometry(
+        subtitles: [SubtitleSegment],
+        totalFrames requestedTotalFrames: Int,
+        fps: Double,
+        overlappingSubtitleIDs: Set<UUID>,
+        nleTimelineClips: [AISSProjectMappedClip] = []
+    ) -> SubtitleGlobalCanvasGeometry {
         let normalizedFPS = FrameClockSync.normalizeFPS(fps)
         let inferredTotalFrames = FrameClockSync.maxUpperFrame(for: subtitles, fps: normalizedFPS)
         let inferredClipTotalFrames = nleTimelineClips.map(\.timelineEndFrame).max() ?? 0
         let totalFrames = max(1, requestedTotalFrames, inferredTotalFrames, inferredClipTotalFrames)
+        let built = segmentsByLane(
+            from: subtitles,
+            fps: normalizedFPS,
+            totalFrames: totalFrames,
+            overlappingSubtitleIDs: overlappingSubtitleIDs
+        )
+        let clipOverlayGeometry = clipOverlayGeometry(
+            from: nleTimelineClips,
+            totalFrames: totalFrames
+        )
+        return SubtitleGlobalCanvasGeometry(
+            totalFrames: totalFrames,
+            silenceSegments: built.silenceSegments,
+            subtitleSegments: built.subtitleSegments,
+            overlapCount: built.overlapCount,
+            segments: built.allSegments,
+            clipOverlays: clipOverlayGeometry
+        )
+    }
+
+    static func make(
+        geometry: SubtitleGlobalCanvasGeometry,
+        currentFrame: Int,
+        selectedNLEClipID: String?,
+        zoomState: TimelineZoomState,
+        viewportState: TimelineViewportState,
+        viewportWidth: CGFloat,
+        followsPlaybackCentered: Bool
+    ) -> SubtitleGlobalCanvasSnapshot {
+        let totalFrames = geometry.totalFrames
         let playheadFrame = FrameClockSync.clampedFrame(currentFrame, totalFrames: totalFrames)
         let viewportFractions = visibleViewportFractions(
             currentFrame: playheadFrame,
@@ -76,34 +149,24 @@ struct SubtitleGlobalCanvasSnapshot: Equatable, Sendable {
             viewportWidth: viewportWidth,
             followsPlaybackCentered: followsPlaybackCentered
         )
-        let built = segmentsByLane(
-            from: subtitles,
-            fps: normalizedFPS,
-            totalFrames: totalFrames,
-            overlappingSubtitleIDs: overlappingSubtitleIDs
-        )
-        let playheadClipID = NLEMulticlipTimelinePlanner.syncedClipID(
+        let playheadClipID = syncedClipID(
             at: playheadFrame,
-            in: nleTimelineClips
+            in: geometry.clipOverlays
         )
         let activeClipID = followsPlaybackCentered
             ? playheadClipID
             : playheadClipID ?? selectedNLEClipID
-        let clipOverlays = clipOverlays(
-            from: nleTimelineClips,
-            activeClipID: activeClipID,
-            totalFrames: totalFrames
-        )
+        let clipOverlays = clipOverlays(from: geometry.clipOverlays, activeClipID: activeClipID)
         return SubtitleGlobalCanvasSnapshot(
             totalFrames: totalFrames,
             playheadFrame: playheadFrame,
             playheadFraction: fraction(for: playheadFrame, totalFrames: totalFrames),
             viewportStartFraction: viewportFractions.start,
             viewportEndFraction: viewportFractions.end,
-            silenceSegments: built.silenceSegments,
-            subtitleSegments: built.subtitleSegments,
-            overlapCount: built.overlapCount,
-            segments: built.allSegments,
+            silenceSegments: geometry.silenceSegments,
+            subtitleSegments: geometry.subtitleSegments,
+            overlapCount: geometry.overlapCount,
+            segments: geometry.segments,
             clipOverlays: clipOverlays
         )
     }
@@ -242,31 +305,164 @@ struct SubtitleGlobalCanvasSnapshot: Equatable, Sendable {
             }
     }
 
-    private static func clipOverlays(
+    private static func clipOverlayGeometry(
         from clips: [AISSProjectMappedClip],
-        activeClipID: String?,
         totalFrames: Int
-    ) -> [SubtitleGlobalCanvasClipOverlay] {
+    ) -> [SubtitleGlobalCanvasClipOverlayGeometry] {
         let blocks = NLEMulticlipTimelinePlanner.clipStripBlocks(
             for: clips,
             totalFrames: totalFrames,
-            selectedClipID: activeClipID
+            selectedClipID: nil
         )
         guard blocks.count > 1 else { return [] }
         return blocks.map { block in
-            SubtitleGlobalCanvasClipOverlay(
+            SubtitleGlobalCanvasClipOverlayGeometry(
                 id: block.id,
                 startFrame: block.timelineStartFrame,
                 endFrame: block.timelineEndFrame,
                 startFraction: fraction(for: block.timelineStartFrame, totalFrames: totalFrames),
-                endFraction: fraction(for: block.timelineEndFrame, totalFrames: totalFrames),
-                isSelected: block.isSelected
+                endFraction: fraction(for: block.timelineEndFrame, totalFrames: totalFrames)
             )
         }
+    }
+
+    private static func clipOverlays(
+        from geometry: [SubtitleGlobalCanvasClipOverlayGeometry],
+        activeClipID: String?
+    ) -> [SubtitleGlobalCanvasClipOverlay] {
+        geometry.map { overlay in
+            SubtitleGlobalCanvasClipOverlay(
+                id: overlay.id,
+                startFrame: overlay.startFrame,
+                endFrame: overlay.endFrame,
+                startFraction: overlay.startFraction,
+                endFraction: overlay.endFraction,
+                isSelected: overlay.id == activeClipID
+            )
+        }
+    }
+
+    private static func syncedClipID(
+        at frame: Int,
+        in geometry: [SubtitleGlobalCanvasClipOverlayGeometry]
+    ) -> String? {
+        geometry.first { clip in
+            frame >= clip.startFrame && frame < clip.endFrame
+        }?.id ?? geometry.last(where: { $0.endFrame == frame })?.id
     }
 
     private static func fraction(for frame: Int, totalFrames: Int) -> Double {
         guard totalFrames > 0 else { return 0 }
         return max(0, min(1, Double(frame) / Double(totalFrames)))
+    }
+}
+
+@MainActor
+final class SubtitleGlobalCanvasSnapshotGeometryCacheOwner: ObservableObject {
+    private var cachedSignature: SubtitleGlobalCanvasGeometrySignature?
+    private var cachedGeometry: SubtitleGlobalCanvasGeometry?
+    private(set) var hitCount = 0
+    private(set) var rebuildCount = 0
+
+    func geometry(
+        subtitles: [SubtitleSegment],
+        totalFrames: Int,
+        fps: Double,
+        overlappingSubtitleIDs: Set<UUID>,
+        nleTimelineClips: [AISSProjectMappedClip]
+    ) -> SubtitleGlobalCanvasGeometry {
+        let signature = SubtitleGlobalCanvasGeometrySignature(
+            subtitles: subtitles,
+            totalFrames: totalFrames,
+            fps: fps,
+            overlappingSubtitleIDs: overlappingSubtitleIDs,
+            nleTimelineClips: nleTimelineClips
+        )
+        if cachedSignature == signature, let cachedGeometry {
+            hitCount &+= 1
+            return cachedGeometry
+        }
+
+        let geometry = SubtitleGlobalCanvasSnapshot.makeGeometry(
+            subtitles: subtitles,
+            totalFrames: totalFrames,
+            fps: fps,
+            overlappingSubtitleIDs: overlappingSubtitleIDs,
+            nleTimelineClips: nleTimelineClips
+        )
+        cachedSignature = signature
+        cachedGeometry = geometry
+        rebuildCount &+= 1
+        return geometry
+    }
+
+    func reset() {
+        cachedSignature = nil
+        cachedGeometry = nil
+        hitCount = 0
+        rebuildCount = 0
+    }
+}
+
+private nonisolated struct SubtitleGlobalCanvasGeometrySignature: Hashable, Sendable {
+    private let subtitles: [SubtitleSignature]
+    private let totalFrames: Int
+    private let fpsMilliframe: Int64
+    private let overlappingSubtitleIDs: [UUID]
+    private let clips: [ClipSignature]
+
+    init(
+        subtitles: [SubtitleSegment],
+        totalFrames: Int,
+        fps: Double,
+        overlappingSubtitleIDs: Set<UUID>,
+        nleTimelineClips: [AISSProjectMappedClip]
+    ) {
+        self.subtitles = subtitles.map(SubtitleSignature.init)
+        self.totalFrames = totalFrames
+        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
+        fpsMilliframe = Int64((normalizedFPS * 1_000).rounded())
+        self.overlappingSubtitleIDs = overlappingSubtitleIDs.sorted { lhs, rhs in
+            lhs.uuidString < rhs.uuidString
+        }
+        clips = nleTimelineClips.map(ClipSignature.init)
+    }
+
+    private nonisolated struct SubtitleSignature: Hashable, Sendable {
+        let id: UUID
+        let index: Int
+        let startMicros: Int64
+        let endMicros: Int64
+        let isGap: Bool
+
+        init(_ subtitle: SubtitleSegment) {
+            id = subtitle.id
+            index = subtitle.index
+            startMicros = Int64((subtitle.start * 1_000_000).rounded())
+            endMicros = Int64((subtitle.end * 1_000_000).rounded())
+            isGap = subtitle.isGap
+        }
+    }
+
+    private nonisolated struct ClipSignature: Hashable, Sendable {
+        let id: String
+        let timelineTrackID: String
+        let timelineTrackType: String
+        let timelineTrackOrder: Int
+        let order: Int
+        let kindRawValue: String
+        let timelineStartFrame: Int
+        let timelineEndFrame: Int
+
+        init(_ clip: AISSProjectMappedClip) {
+            id = clip.id
+            timelineTrackID = clip.timelineTrackID
+            timelineTrackType = clip.timelineTrackType
+            timelineTrackOrder = clip.timelineTrackOrder
+            order = clip.order
+            kindRawValue = clip.kind.rawValue
+            timelineStartFrame = clip.timelineStartFrame
+            timelineEndFrame = clip.timelineEndFrame
+        }
     }
 }

@@ -111,48 +111,15 @@
   1. `20260705T062754Z-touch-two-finger-replay-postpush` connected-iPad
      XCUITest internal replay passed with analyzer `failures: []`; replay counts
      were mode `2`, visual `2`, request `1`, drag summary `1`, model commit
-     `1`, and replay source `6`.
+     `1`, and replay source `6`. This remains a replay anchor only, not
+     physical proof.
   2. `20260705-153310-touch-physical-two-finger-postpush-check` physical gate
      copied fresh app-container logs and intentionally failed the physical
      requirement: mode/visual/request/drag-summary/model-commit physical counts
      all remained `0`, while replay counts stayed present. Keep this item open
      until a real manual production observation or XCTest body emits non-replay
      UITouch evidence.
-  3. `2026-07-05 KST` local implementation slice: two-finger slice visual
-     feedback now consumes coalesced/predicted `UIEvent` samples only for
-     preview latency, while model commit/split/delete decisions still use actual
-     `UITouch` state. The staged replay UITest now waits for video readiness
-     before tapping the replay trigger, and `analyze_device_timeline_log.py`
-     now keeps JSON output strict by moving the human summary line to stderr.
-     Focused proof passed script/unit/generic-build gates; connected-device
-     XCUITest proof remains blocked until host Automation Mode can be enabled.
-  4. `2026-07-05 KST` proof-contract hardening slice: real UIKit touch callbacks
-     now stamp timeline trackpad logs and two-finger slice editor traces with
-     `touch_event_source=ui_touch` and
-     `touch_surface_event_path=physical_uikit_callback`; the physical two-finger
-     analyzer gate now requires that marker and continues to reject internal
-     replay as physical proof. Focused analyzer tests passed, and the existing
-     replay report still passes the replay gate while failing the physical gate.
-  5. `20260705-201425-touch-physical-two-finger-ui-touch-20260705-201340`
-     manual physical gate copied fresh app-container logs from app version
-     `01.00.56` build `113` and correctly failed because no current-session
-     timeline trackpad touch reached the app: touch samples, latency rows, drag
-     summaries, and all physical two-finger slice mode/visual/request/summary/
-     model-commit counts were `0`; stale older touch rows were excluded.
-  6. `2026-07-05 KST` manual gate hardening slice: the physical two-finger
-     manual gate can now stage the existing touch-keyboard beta fixture, copy
-     the paired video/subtitle into the app container, and relaunch Taption with
-     `TAPTION_BETA_DEVICE_TEST_PLAN=touch_keyboard_fixture` before the manual
-     wait window, so the next attempt starts from an editor/timeline/trackpad
-     state instead of a plain app launch.
-  7. `20260705-202651-ipad-physical-two-finger-slice-manual` connected-iPad
-     staged-fixture smoke passed with analyzer `failures: []` on app
-     `01.00.56` build `113`; the beta fixture reached
-     `beta_device_test_completed`, loaded the paired SRT with subtitle count
-     `2`, and produced fresh app-container automation logs. This proves the
-     manual gate preparation path only; the physical two-finger drag itself was
-     not attempted in that 0-second smoke and remains open.
-  8. `2026-07-05 KST` continuation check on `main` commit `48fc2d98e` installed
+  3. `2026-07-05 KST` continuation check on `main` commit `48fc2d98e` installed
      and launched the current build on connected iPad
      `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`, collected fresh app-container
      automation/input logs under
@@ -162,65 +129,15 @@
      the item remains blocked only by host Automation Mode
      `host_automation_mode_on_demand_timeout` and the still-missing physical
      same-direction two-finger UITouch slice proof.
-  9. `20260705-220034-ipad-physical-two-finger-slice-manual` reran the manual
-     physical gate after staging the paired `touch_keyboard_fixture` media on
-     connected iPad `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`; it correctly failed
-     without false completion because the current session still recorded
-     `touch_trackpad_sample_count=0`, `input_touch_trackpad_drag_summary_record_count=0`,
-     and all physical two-finger slice mode/visual/request/drag-summary/
-     model-commit counts as `0`. Stale older touch rows were excluded, so this
-     run keeps the gate open until a real same-direction two-finger trackpad
-     slice reaches the app.
-  10. `20260706-024714-ipad-physical-two-finger-slice-manual` reran the staged
-      manual physical gate on pushed `main` after reinstall/launch. The fixture
-      reached `beta_device_test_completed` on app `01.00.56` build `113`, the
-      Timeline Trackpad touch surface was enabled (`touch_trackpad_surface_two_finger_slice_enabled_count=3`),
-      and logs were copied to
-      `ios/Reports/Automation/20260706-024714-ipad-physical-two-finger-slice-manual-*`.
-      The analyzer correctly failed with `touch_trackpad_physical_slice_missing_hint=surface_enabled_no_uitouch`,
-      `touch_drag_summary_record_count=0`,
-      `input_touch_trackpad_latency_record_count=0`, and all physical
-      two-finger slice source/mode/visual/request/drag-summary/model-commit
-      counts `0`. This proves the staging path and enabled surface, not the
-      required real UITouch gesture.
-  11. `2026-07-06 KST` manual proof harness hardening slice: the staged physical
-      gate now waits for a strict current-launch `touch_keyboard_fixture`
-      readiness row before opening the manual window (`workflow=touch_keyboard_fixture`,
-      `status=ok`, `player_ready=true`, positive `total_frames` and
-      `subtitle_count`), prints manual-window start/deadline/collect timestamps,
-      and enables a second stable-copy pass before analysis. The analyzer also
-      no longer counts a physical-marked zero-offset visual reset as slice
-      visual proof; physical visual evidence now requires
-      `trackpad_two_finger_slice_visual`, `phase=changed`, and nonzero
-      `offset_y`. Connected-iPad smoke
-      `20260706-031946-ipad-physical-two-finger-readiness-strict-smoke` proved
-      readiness for current session `AF7A22C7-E810-405E-AC70-33D1E8A3B6CD`
-      and stable-copy collection, then correctly failed with
-      `touch_trackpad_physical_slice_missing_hint=surface_enabled_no_uitouch`,
-      `input_touch_trackpad_drag_summary_record_count=0`, and
-      `xcui_trackpad_two_finger_slice_visual_count=0` because no real
-      same-direction two-finger drag was performed.
-  12. `2026-07-06 KST` latest speed/keyboard/waveform context: completed NLE
+  4. `2026-07-06 KST` latest speed/keyboard/waveform context: completed NLE
       response, waveform progress-publish, C132 cache, C117/playhead, C137
       dense hit-test overlay, C145 text-visible strict-gate, C146/C147 static
-      fill fast paths, and C148 high-zoom 24Hz render-clock slices have moved to
+      fill fast paths, C148 high-zoom 24Hz render-clock, waveform/NLE cache
+      slices, and completed touch-harness hardening slices have moved to
       `docs/planning_queue/complete_action_item.md`. The live touch item remains
       open only because current-session physical same-direction two-finger
       UITouch slice proof is still missing.
-  13. `20260706-062934-ipad-physical-two-finger-slice-manual-build114` reran the
-      staged manual gate on app `01.00.57` build `114` after reinstall/launch.
-      Fixture readiness passed for current session
-      `196A1BFB-8A6A-454A-9C0E-E0A0396164C9` with `player_ready=true`,
-      `total_frames=5400`, and `subtitle_count=2`; logs were copied to
-      `ios/Reports/Automation/20260706-062934-ipad-physical-two-finger-slice-manual-build114-*`.
-      The current-session input log contained only layout/editor rows
-      (`input_touch_trackpad_surface_state=3`, `input_editor_trace=1`), with
-      `touch_trackpad_sample_count=0`,
-      `input_touch_trackpad_drag_summary_record_count=0`, and
-      `touch_trackpad_physical_slice_missing_hint=surface_enabled_no_uitouch`.
-      This proves build `114` readiness and enabled hit-testing/slice surface,
-      not the required physical UITouch slice.
-  14. `20260706-073711-ipad-physical-two-finger-slice-manual-build115-smoke`
+  5. `20260706-073711-ipad-physical-two-finger-slice-manual-build115-smoke`
       installed and launched app `01.00.58` build `115`, staged the
       `touch_keyboard_fixture`, and copied current app-container logs. Fixture
       readiness passed for session `A1BF752A-35B4-4467-8804-C466B2D5E6CE`; the
@@ -232,92 +149,6 @@
       kept the physical gate open. This supersedes the build `114` smoke as the
       latest readiness/enabled-surface proof, but it is not physical UITouch
       closure proof.
-  15. `2026-07-06 KST` trackpad response optimization slice: the Timeline
-      Trackpad now resolves the same `TimelineFrameXCoordinateCache` signature
-      used by `TimelineViewportCanvas` and passes it into
-      `TimelineViewportLayout.make`, so drag/double-tap/pinch paths reuse
-      precomputed frame-X coordinates instead of recalculating per render.
-      Focused `TimelineViewportLayoutTests` and `NLEDragSkimmingPolicyTests`
-      passed on the iPad Pro 11-inch (M5) simulator; generic iOS build passed.
-  16. `2026-07-06 KST` dirty-source two-finger/tab-timing hardening slice:
-      physical `TimelineTrackpadTouchSurface` two-finger tap completion now
-      waits until all active touches end, and both the touch-surface and
-      `TimelineTrackpadView` callback guard `allowsTwoFingerSlice` before
-      routing a slice. Tab Timing diagnostics now classify physical two-finger
-      taps as `touch_window_kind=two_finger_tap` and stamp physical UIKit
-      callback fields, so future logs can distinguish missing touch delivery
-      from policy rejection. Focused trackpad/timing tests passed in
-      `ios/Reports/Logs/dirty-keyboard-trackpad-focused-tests.log`; generic iOS
-      build passed before the later waveform cache patch and the final generic
-      build also passed. The connected-iPad logs copied at
-      `ios/Reports/Automation/20260706-084121-ipad-keyboard-trackpad-precommit-existing-app-*`
-      are from the already installed build `116`, not this dirty source, so
-      physical UITouch closure remains open.
-  17. `2026-07-06 KST` 3-agent review plus NLE waveform render micro-cache
-      slice: Peirce confirmed touch/keyboard closure remains externally blocked
-      by missing physical UITouch / affected-workflow proof; Leibniz recommended
-      VAD/speech-region disk caching as the next subtitle-generation speed
-      slice; Gauss confirmed device-inside log collection is safe but current
-      HEAD install proof remains blocked by iPad staging storage. Locally,
-      `WaveformPanelView` now computes
-      `NLEMulticlipTimelinePlanner.clipStripBlocks` once per render pass and
-      shares the block list between the waveform overlay and widget segment
-      boxes, removing duplicate filter/sort/map work on the high-frequency
-      waveform/timeline render path. Source check, focused
-      `NLEClipStripTimelineLayoutTests/unifiedClipOverlayUsesWhiteLabelsGrayBoxesAndSelectedWaveformTint`,
-      `build-for-testing`, and generic iOS build passed. Fresh device logs
-      copied at
-      `ios/Reports/Automation/20260706-090158-goal-continuation-device-inside-log-postcache-*`
-      are from installed build `116` and contain no `cache_hit/cache_source`
-      fields, so they remain device-inside state evidence only.
-  18. `2026-07-06 KST` KPD-assisted NLE 100 transition-structure slice:
-      `docs/agent_communication/scripts/cpd_delegate.sh` now routes Claude Code
-      as local delegate `크피디`, and the physical handoff
-      `docs/agent_communication/sentinel/handoffs/20260706T002412Z-cpd-nle-100-transition-structure-audit.md`
-      was classified as `수정채택`. The adopted structure is owner-boundary
-      based rather than a broad rewrite: waveform/VAD extraction and disk cache
-      live under MediaSessionOwner, priority policy is a PlaybackClockOwner
-      adjacent decision, waveform/cut-boundary orchestration in
-      `ContentViewModel+Waveform.swift` crosses TimelineDocumentOwner and
-      DiagnosticsOwner, and physical two-finger UITouch proof remains a separate
-      TimelineInteractionOwner gate. This keeps the current dirty
-      waveform/cache slice aligned with the `100% NLE` direction without
-      claiming full NLE architecture completion.
-  19. `2026-07-06 KST` VAD/speech-region persistent cache speed slice:
-      non-empty speech-region detections now persist in a bounded
-      caches-directory store keyed by the existing media/NLE speech-region
-      logical cache key, rehydrate the in-memory memoizer on disk hit, and emit
-      `cache_hit/cache_source` on `waveform_speech_region_loaded`. The combined
-      waveform+speech reader also records `combined_memory` / `combined_disk`
-      provenance through top-level, waveform, and speech-region log fields.
-      Empty VAD results are not stored in memory or disk, avoiding sticky
-      transient no-range failures. `git diff --check`, generic iOS build, and
-      simulator test-target `build-for-testing` passed. Focused runtime
-      execution is not claimed because repeated simulator runs were blocked
-      before test-body execution by `FBSOpenApplicationServiceErrorDomain` /
-      `Busy` preflight.
-      Fresh device-inside logs at
-      `ios/Reports/Automation/20260706-092006-ipad-device-inside-*` are from
-      installed build `116`, not this source slice.
-  20. `2026-07-06 KST` KPD-assisted NLE clip-strip cross-render memoization
-      slice: `WaveformPanelView` now owns an
-      `NLEClipStripBlockCacheOwner` `StateObject` and reuses
-      `NLEMulticlipTimelinePlanner.clipStripBlocks` output across playback /
-      layout reevaluations when the clip id, track, order, kind, display name,
-      timeline frame range, `totalFrames`, and selected clip signature are
-      unchanged. The cache still rebuilds on visible timeline signature changes,
-      so selection tint, labels, and timeline fractions cannot go stale. KPD
-      handoffs
-      `docs/agent_communication/sentinel/handoffs/20260706T004330Z-cpd-touch-latency-and-nle-responsiveness-next-slice-.md`
-      and
-      `docs/agent_communication/sentinel/handoffs/20260706T004547Z-cpd-device-inside-log-proof-gate-review.md`
-      were adopted with modification: this is simulator/source/build proof only,
-      not current-HEAD connected-iPad runtime proof. Validation passed:
-      `git diff --check`, focused simulator method tests for the clip-strip
-      cache/source contract, and generic iOS build. A class-wide
-      `NLEMulticlipTimelinePlannerTests` attempt still failed the pre-existing
-      `snappingSelectedClipToPreviousGapMovesOnlySelectedClipAndPreservesSourceRange`
-      test, which is outside this cache slice.
 - Remaining actions:
   1. Keep any future physical same-direction two-finger drag as a separate
      proof row if XCTest or manual production observation can emit real UITouch

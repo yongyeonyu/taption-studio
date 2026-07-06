@@ -43,8 +43,10 @@ struct VideoFrameJumpDraftState: Equatable {
         replacesOnNextDigit
     }
 
+    private static let maxFrameTextDigits = 15
+
     mutating func updateFrameText(_ text: String) {
-        frameText = text.filter { $0.isNumber }
+        frameText = String(text.filter { $0.isNumber }.prefix(Self.maxFrameTextDigits))
         replacesOnNextDigit = false
     }
 
@@ -52,7 +54,7 @@ struct VideoFrameJumpDraftState: Equatable {
         guard (0...9).contains(digit) else { return }
         if replacesOnNextDigit || frameText.isEmpty {
             frameText = String(digit)
-        } else {
+        } else if frameText.count < Self.maxFrameTextDigits {
             frameText.append(String(digit))
         }
         replacesOnNextDigit = false

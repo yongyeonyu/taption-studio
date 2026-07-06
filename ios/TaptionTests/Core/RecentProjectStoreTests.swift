@@ -113,7 +113,7 @@ struct RecentProjectStoreTests {
         #expect(store.load() == entries)
     }
 
-    @Test func mergeManagedProjectsToleratesDuplicateStoredIDs() throws {
+    @Test func mergeManagedProjectsToleratesDuplicateStoredIDsWithoutRefreshingRecency() throws {
         let suiteName = "RecentProjectStoreTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
@@ -151,7 +151,7 @@ struct RecentProjectStoreTests {
 
         #expect(entries.count == 1)
         #expect(entries.first?.path == path)
-        #expect(entries.first?.lastOpenedAt == Date(timeIntervalSince1970: 3))
+        #expect(entries.first?.lastOpenedAt == Date(timeIntervalSince1970: 2))
     }
 
     @Test func recordMediaSessionUsesSubtitleAndPhotoIdentifierIdentity() throws {

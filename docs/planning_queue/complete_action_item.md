@@ -29,6 +29,42 @@
   affected-workflow keyboard stuck proof, or physical same-direction two-finger
   UITouch proof.
 
+### `touch-latency-proof-harness-and-cache-cleanup`
+
+- 이관: touch-latency live item에서 이미 검증된 harness/source slices를
+  `ACTION_ITEMS.md`에서 제거하고 여기에 보존했다. Completed slices include:
+  coalesced/predicted `UIEvent` preview-only visual feedback while model
+  commit/split/delete still uses real `UITouch`; `touch_event_source=ui_touch`
+  and `touch_surface_event_path=physical_uikit_callback` proof-contract markers;
+  touch-keyboard fixture staging before the manual proof window; strict
+  current-launch readiness gating plus nonzero changed-phase visual proof
+  requirements; `TimelineFrameXCoordinateCache` reuse for trackpad
+  drag/double-tap/pinch paths; physical two-finger tap completion waiting for
+  all active touches to end; and Tab Timing `two_finger_tap` classification.
+- 이관: superseded negative physical-gate attempts from build `113` and build
+  `114` were compressed out of the live queue. They remain useful false-proof
+  history because they correctly recorded enabled staging/readiness but zero
+  `UITouch` samples or drag summaries, proving fixture readiness without
+  closing the physical same-direction two-finger slice gate. The latest live
+  readiness anchor left in `ACTION_ITEMS.md` is build `115`.
+- 이관: KPD NLE-100 transition-structure audit remains classified as
+  `수정채택`: waveform/VAD extraction and disk cache live under
+  MediaSessionOwner, priority policy is PlaybackClockOwner-adjacent, and
+  physical two-finger UITouch proof remains a TimelineInteractionOwner gate.
+  This is architecture routing context, not touch proof closure.
+- 추가 완료: small UX hardening already present in the worktree was kept and
+  covered by source/test-target proof: gap row single-tap transfer remains
+  selection-only while another text session is active, frame jump input caps
+  numeric length, split preview preserves an intentionally empty left preview
+  text, voice-script recording moves archive a source artifact if the target
+  already has one, timeline render deferral state uses a lock around shared
+  uptime gates, AISS clip mapping enforces a minimum one-frame end, diagnostic
+  appenders close file handles with `defer`, AV1 transcoders clamp frame-index
+  conversion to `Int32`, and paired boundary move capacity now uses the
+  move-specific capacity helper. Focused owner runtime execution hit simulator
+  `FBSOpenApplicationServiceErrorDomain` / `Busy` before test-body execution;
+  simulator `build-for-testing` and generic iOS build passed.
+
 ### `waveform-progress-and-nle-response-speed-slices`
 
 - 이관: 긴 영상에서 waveform이 한 번에 로딩되지 않고 partial 상태가 오래
@@ -171,6 +207,25 @@
   same-type extension file can compile. Validation shared the same final proof:
   focused simulator method tests for the clip-strip cache/source contract,
   `git diff --check`, and generic iOS build passed.
+- 추가 완료: `2026-07-06 KST` KPD post-C148 review selected C149 global-canvas
+  geometry memoization as the next simulator-feasible NLE responsiveness slice.
+  `SubtitleGlobalCanvasView` now reuses
+  `SubtitleGlobalCanvasSnapshotGeometryCacheOwner` for subtitle/clip geometry
+  across playback/layout reevaluations and composes only playhead, viewport, and
+  active clip selection per frame. The cache signature covers subtitle id/index/
+  start/end/gap, fps, requested total frames, overlapping subtitle IDs, and NLE
+  clip identity/track/order/kind/frame ranges. Focused simulator
+  `SubtitleGlobalCanvasSnapshotTests` passed. This is source/simulator proof
+  only; it does not close physical UITouch proof.
+- 같은 closeout 배치의 작은 UX/source-safety hardening도 완료로 보관한다:
+  managed-folder scan이 기존 recent-project recency를 갱신하지 않도록 유지,
+  gap-row active-edit single tap selection-only, empty left split-preview
+  preservation, frame-jump digit cap, voice-script move-conflict archive,
+  diagnostic handle close, AV1 frame-index clamping, paired-boundary move
+  capacity, AISS clip min end-frame mapping, timeline render deferral lock
+  protection. Focused `RecentProjectStoreTests`, generic iOS build, and
+  simulator build-for-testing 증거로 닫았고, simulator runtime 일부는
+  `Busy` 환경 오류 때문에 별도 open risk로 남겼다.
 - 완료: C132 retained visible-window subtitle layout cache와 analyzer/runtime-log
   gate를 추가했다. 최신 focused C132 proof는
   `ios/Reports/BetaDeviceTest/c132-retained-visible-layout-cache-text-visible-20260705T191217Z/`

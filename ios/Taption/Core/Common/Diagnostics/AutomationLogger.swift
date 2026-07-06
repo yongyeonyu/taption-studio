@@ -120,9 +120,9 @@ final class AutomationLogger: @unchecked Sendable {
 
             if FileManager.default.fileExists(atPath: outputURL.path) {
                 let handle = try FileHandle(forWritingTo: outputURL)
+                defer { try? handle.close() }
                 try handle.seekToEnd()
                 try handle.write(contentsOf: data)
-                try handle.close()
             } else {
                 try data.write(to: outputURL, options: .atomic)
             }

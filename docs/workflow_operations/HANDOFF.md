@@ -281,6 +281,23 @@ evidence surfaces.
   `ContentViewModelTests+WhisperProgressive.swift`. Generic iOS build passes
   after widening the three cross-file Whisper progressive helpers from
   file-private to module-internal.
+- Latest simulator-feasible NLE responsiveness slice is C149 global-canvas
+  geometry memoization. `SubtitleGlobalCanvasView` now reuses
+  `SubtitleGlobalCanvasSnapshotGeometryCacheOwner` for subtitle/clip geometry
+  across playback/layout reevaluations, then composes playhead, viewport, and
+  active clip selection per frame. Proof passed `git diff --check`, focused
+  simulator `SubtitleGlobalCanvasSnapshotTests`, NLE perceived-delay analyzer
+  tests, and generic iOS build. No current-HEAD iPad runtime proof is claimed;
+  physical same-direction two-finger UITouch proof remains the live touch gate.
+- The same closeout includes small source/test-target UX hardening around gap
+  row tap policy, frame-jump digit caps, split-preview empty text, voice-script
+  artifact move conflicts, lock-protected timeline render deferral gates,
+  AISS minimum clip end-frame mapping, diagnostic file-handle close, AV1
+  frame-index clamping, and paired boundary move capacity. Focused owner test
+  execution was blocked before test-body execution by simulator `Busy`;
+  simulator `build-for-testing` passed, so the new tests compile but runtime
+  execution remains environment-limited. A later focused `RecentProjectStoreTests`
+  run passed for the managed-folder recency preservation change.
 - Device runtime behavior remains separate from release upload/install proof.
 - Current execution source of truth is `docs/planning_queue/ACTION_ITEMS.md`.
 - Historical release, NLE, STT, Jammini, and long handoff notes were compacted

@@ -1381,6 +1381,29 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
   Generic iOS build initially exposed three cross-file `private` helper access
   blockers in the split Whisper extension; those helpers are now module-internal
   and the generic build passes.
+- `2026-07-06 KST` C149 global-canvas geometry memoization validation:
+  `SubtitleGlobalCanvasView` now caches subtitle/clip geometry through
+  `SubtitleGlobalCanvasSnapshotGeometryCacheOwner` and composes only playhead,
+  viewport, and active clip selection per playback/layout reevaluation. Passed
+  `git diff --check`, focused simulator
+  `TaptionTests/SubtitleGlobalCanvasSnapshotTests`, `python3 -m unittest
+  ios/Scripts/test_analyze_nle_perceived_delay.py` (`24` tests), and generic
+  iOS build. This is simulator/source/build proof only; the physical
+  same-direction two-finger UITouch gate remains open.
+- Same build batch also includes small UX hardening already present in the
+  worktree: gap row single-tap transfer stays selection-only while another text
+  session is active, frame-jump text input caps numeric length, split preview
+  preserves an intentionally empty left preview, voice-script recording moves
+  archive the source artifact when the target already has one, and timeline
+  render deferral state reads/writes are lock-protected. It also preserves
+  existing recent-project recency during managed-folder scans. It includes
+  source-safety hardening for AISS clip minimum end-frame mapping, diagnostic
+  file-handle close, AV1 frame-index clamping, and paired boundary move
+  capacity. Focused `RecentProjectStoreTests` passed. Focused owner runtime
+  execution was attempted but the simulator
+  failed before test-body execution with
+  `FBSOpenApplicationServiceErrorDomain` / `Busy`; generic iOS build and
+  simulator `build-for-testing` passed.
 
 ## Active Proof Rules
 

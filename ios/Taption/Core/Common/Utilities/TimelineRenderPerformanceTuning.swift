@@ -14,6 +14,7 @@ nonisolated enum TimelineRenderPerformanceTuning {
     nonisolated static let postSTTPlaybackRenderClockDisplayFPS = 30
     nonisolated static let postSTTPlaybackRenderClockStartDelay: TimeInterval = 0
     nonisolated static let postSTTPlaybackVisualActivationDelay: TimeInterval = 0
+    private static let deferralStateLock = NSLock()
     nonisolated(unsafe) private static var subtitleStaticRenderDiagnosticsSuppressedUntilUptime: TimeInterval = 0
     nonisolated(unsafe) private static var playbackRenderClockThrottledUntilUptime: TimeInterval = 0
     nonisolated(unsafe) private static var playbackRenderClockDeferredUntilUptime: TimeInterval = 0
@@ -27,7 +28,10 @@ nonisolated enum TimelineRenderPerformanceTuning {
     }
 
     nonisolated static var usesSubtitleStaticRenderDiagnosticsLogging: Bool {
-        guard ProcessInfo.processInfo.systemUptime >= subtitleStaticRenderDiagnosticsSuppressedUntilUptime else {
+        deferralStateLock.lock()
+        let suppressedUntil = subtitleStaticRenderDiagnosticsSuppressedUntilUptime
+        deferralStateLock.unlock()
+        guard ProcessInfo.processInfo.systemUptime >= suppressedUntil else {
             return false
         }
         return boolValue(
@@ -37,43 +41,57 @@ nonisolated enum TimelineRenderPerformanceTuning {
     }
 
     nonisolated static func suppressSubtitleStaticRenderDiagnostics(until uptime: TimeInterval) {
+        deferralStateLock.lock()
         subtitleStaticRenderDiagnosticsSuppressedUntilUptime = max(
             subtitleStaticRenderDiagnosticsSuppressedUntilUptime,
             uptime
         )
+        deferralStateLock.unlock()
     }
 
     nonisolated static func throttlePlaybackRenderClock(until uptime: TimeInterval) {
+        deferralStateLock.lock()
         playbackRenderClockThrottledUntilUptime = max(
             playbackRenderClockThrottledUntilUptime,
             uptime
         )
+        deferralStateLock.unlock()
     }
 
     nonisolated static func deferPlaybackRenderClockStart(until uptime: TimeInterval) {
+        deferralStateLock.lock()
         playbackRenderClockDeferredUntilUptime = max(
             playbackRenderClockDeferredUntilUptime,
             uptime
         )
+        deferralStateLock.unlock()
     }
 
     nonisolated static func shouldDeferPlaybackRenderClockStart(
         now: TimeInterval = ProcessInfo.processInfo.systemUptime
     ) -> Bool {
-        now < playbackRenderClockDeferredUntilUptime
+        deferralStateLock.lock()
+        let deferredUntil = playbackRenderClockDeferredUntilUptime
+        deferralStateLock.unlock()
+        return now < deferredUntil
     }
 
     nonisolated static func deferPlaybackTimeUpdates(until uptime: TimeInterval) {
+        deferralStateLock.lock()
         playbackTimeUpdatesDeferredUntilUptime = max(
             playbackTimeUpdatesDeferredUntilUptime,
             uptime
         )
+        deferralStateLock.unlock()
     }
 
     nonisolated static func shouldDeferPlaybackTimeUpdates(
         now: TimeInterval = ProcessInfo.processInfo.systemUptime
     ) -> Bool {
-        now < playbackTimeUpdatesDeferredUntilUptime
+        deferralStateLock.lock()
+        let deferredUntil = playbackTimeUpdatesDeferredUntilUptime
+        deferralStateLock.unlock()
+        return now < deferredUntil
     }
 
     nonisolated static func playbackRenderClockDisplayFPS(
@@ -81,7 +99,10 @@ nonisolated enum TimelineRenderPerformanceTuning {
         now: TimeInterval = ProcessInfo.processInfo.systemUptime
     ) -> Int {
         let normalizedBase = max(1, baseDisplayFPS)
-        guard now < playbackRenderClockThrottledUntilUptime else {
+        deferralStateLock.lock()
+        let throttledUntil = playbackRenderClockThrottledUntilUptime
+        deferralStateLock.unlock()
+        guard now < throttledUntil else {
             return normalizedBase
         }
         return max(1, min(normalizedBase, postSTTPlaybackRenderClockDisplayFPS))

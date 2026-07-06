@@ -32,7 +32,7 @@ struct SubtitleSegmentSplitPreview: Equatable, Sendable {
             index: current.index,
             start: FrameClockSync.time(for: startFrame, fps: normalizedFPS),
             end: FrameClockSync.time(for: splitFrame, fps: normalizedFPS),
-            text: preview.leftText.isEmpty ? current.text : preview.leftText,
+            text: preview.leftText,
             speaker: current.speaker,
             speakerLineAssignments: current.speakerLineAssignments,
             isGap: false,

@@ -28,6 +28,18 @@ struct VideoFrameJumpDraftStateTests {
         #expect(draft.canCommit == false)
     }
 
+    @Test func textInputCapsFrameDigits() {
+        var draft = VideoFrameJumpDraftState(currentFrame: 0, totalFrames: 999_999, fps: 30)
+
+        draft.updateFrameText("12345678901234567890")
+        #expect(draft.frameText == "123456789012345")
+
+        for _ in 0..<10 {
+            draft.enterDigit(9)
+        }
+        #expect(draft.frameText == "123456789012345")
+    }
+
     @Test func firstDigitReplacesSelectedCurrentFrameAndLaterDigitsAppend() {
         var draft = VideoFrameJumpDraftState(currentFrame: 123, totalFrames: 300, fps: 30)
 

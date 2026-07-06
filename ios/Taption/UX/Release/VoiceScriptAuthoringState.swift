@@ -117,6 +117,8 @@ nonisolated struct VoiceScriptAuthoringState: Equatable, Sendable {
         if let artifact = recordingArtifactsBySegmentID.removeValue(forKey: sourceID) {
             if recordingArtifactsBySegmentID[targetID] == nil {
                 recordingArtifactsBySegmentID[targetID] = artifact
+            } else {
+                archivedRecordingArtifactsBySegmentID[targetID, default: []].append(artifact)
             }
         }
 

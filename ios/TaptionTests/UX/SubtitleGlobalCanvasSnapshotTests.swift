@@ -239,6 +239,108 @@ struct SubtitleGlobalCanvasSnapshotTests {
         #expect(snapshot.playheadFrame == 120)
         #expect(snapshot.clipOverlays.map(\.isSelected) == [false, true])
     }
+
+    @Test @MainActor func geometryCacheReusesSubtitleAndClipGeometryAcrossPlayheadFrames() {
+        let cache = SubtitleGlobalCanvasSnapshotGeometryCacheOwner()
+        let subtitle = SubtitleSegment(index: 1, start: 0, end: 3, text: "A")
+        let clips = [
+            makeClip(id: "clip_0_first", order: 0, startFrame: 0, endFrame: 90),
+            makeClip(id: "clip_1_second", order: 1, startFrame: 90, endFrame: 180)
+        ]
+
+        let firstGeometry = cache.geometry(
+            subtitles: [subtitle],
+            totalFrames: 180,
+            fps: 30,
+            overlappingSubtitleIDs: [],
+            nleTimelineClips: clips
+        )
+        let firstSnapshot = SubtitleGlobalCanvasSnapshot.make(
+            geometry: firstGeometry,
+            currentFrame: 30,
+            selectedNLEClipID: "clip_0_first",
+            zoomState: TimelineZoomState(scale: 4),
+            viewportState: TimelineViewportState(contentOffsetX: -450),
+            viewportWidth: 900,
+            followsPlaybackCentered: true
+        )
+        let secondGeometry = cache.geometry(
+            subtitles: [subtitle],
+            totalFrames: 180,
+            fps: 30,
+            overlappingSubtitleIDs: [],
+            nleTimelineClips: clips
+        )
+        let secondSnapshot = SubtitleGlobalCanvasSnapshot.make(
+            geometry: secondGeometry,
+            currentFrame: 120,
+            selectedNLEClipID: "clip_0_first",
+            zoomState: TimelineZoomState(scale: 4),
+            viewportState: TimelineViewportState(contentOffsetX: -450),
+            viewportWidth: 900,
+            followsPlaybackCentered: true
+        )
+
+        #expect(firstGeometry == secondGeometry)
+        #expect(firstSnapshot.segments == secondSnapshot.segments)
+        #expect(firstSnapshot.playheadFrame == 30)
+        #expect(secondSnapshot.playheadFrame == 120)
+        #expect(firstSnapshot.viewportStartFraction != secondSnapshot.viewportStartFraction)
+        #expect(firstSnapshot.clipOverlays.map(\.isSelected) == [true, false])
+        #expect(secondSnapshot.clipOverlays.map(\.isSelected) == [false, true])
+        #expect(cache.rebuildCount == 1)
+        #expect(cache.hitCount == 1)
+    }
+
+    @Test @MainActor func geometryCacheRebuildsWhenSubtitleOrClipGeometryChanges() {
+        let cache = SubtitleGlobalCanvasSnapshotGeometryCacheOwner()
+        let subtitleID = UUID(uuidString: "AAAAAAAA-BBBB-CCCC-DDDD-000000000001")!
+        let subtitle = SubtitleSegment(id: subtitleID, index: 1, start: 0, end: 3, text: "A")
+        let movedSubtitle = SubtitleSegment(id: subtitleID, index: 1, start: 1, end: 4, text: "A")
+        let clips = [
+            makeClip(id: "clip_0_first", order: 0, startFrame: 0, endFrame: 90),
+            makeClip(id: "clip_1_second", order: 1, startFrame: 90, endFrame: 180)
+        ]
+        let trimmedClips = [
+            makeClip(id: "clip_0_first", order: 0, startFrame: 0, endFrame: 60),
+            makeClip(id: "clip_1_second", order: 1, startFrame: 90, endFrame: 180)
+        ]
+
+        _ = cache.geometry(
+            subtitles: [subtitle],
+            totalFrames: 180,
+            fps: 30,
+            overlappingSubtitleIDs: [],
+            nleTimelineClips: clips
+        )
+        _ = cache.geometry(
+            subtitles: [movedSubtitle],
+            totalFrames: 180,
+            fps: 30,
+            overlappingSubtitleIDs: [],
+            nleTimelineClips: clips
+        )
+        let rebuiltForClip = cache.geometry(
+            subtitles: [movedSubtitle],
+            totalFrames: 180,
+            fps: 30,
+            overlappingSubtitleIDs: [],
+            nleTimelineClips: trimmedClips
+        )
+        let snapshot = SubtitleGlobalCanvasSnapshot.make(
+            geometry: rebuiltForClip,
+            currentFrame: 30,
+            selectedNLEClipID: nil,
+            zoomState: TimelineZoomState(),
+            viewportState: TimelineViewportState(),
+            viewportWidth: 900,
+            followsPlaybackCentered: false
+        )
+
+        #expect(snapshot.clipOverlays[0].endFrame == 60)
+        #expect(cache.rebuildCount == 3)
+        #expect(cache.hitCount == 0)
+    }
 }
 
 private struct LaneMarker: Equatable {

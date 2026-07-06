@@ -173,6 +173,26 @@ struct SubtitleTimelineRowsTests {
         #expect(rows[1].text == "world")
     }
 
+    @Test func subtitleSplitPreviewAllowsEmptyLeftPreviewText() {
+        let segment = SubtitleSegment(index: 1, start: 1.0, end: 3.0, text: "Original")
+        let previewRightID = UUID()
+        let rows = SubtitleSegmentSplitPreview.rows(
+            from: [segment],
+            preview: SubtitleSegmentSplitPreview(
+                segmentID: segment.id,
+                previewRightSegmentID: previewRightID,
+                splitFrame: 60,
+                leftText: "",
+                rightText: "Right"
+            ),
+            fps: 30
+        )
+
+        #expect(rows.count == 2)
+        #expect(rows[0].text == "")
+        #expect(rows[1].text == "Right")
+    }
+
     @Test func subtitleMergeProposalMatchesDesktopLeftArrowCoveringPreviousSegment() {
         let previous = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Previous")
         let current = SubtitleSegment(index: 2, start: 1.0, end: 2.0, text: "Current")

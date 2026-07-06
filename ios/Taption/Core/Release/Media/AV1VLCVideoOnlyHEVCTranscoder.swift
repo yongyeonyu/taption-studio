@@ -433,7 +433,7 @@ private final class AV1VLCFrameWriterContext: @unchecked Sendable {
             let frameIndex = currentFrameCountStorage
             stateLock.unlock()
 
-            let presentationTime = CMTimeMultiply(frameDuration, multiplier: Int32(frameIndex))
+            let presentationTime = CMTimeMultiply(frameDuration, multiplier: Int32(clamping: frameIndex))
             guard adaptor.append(pixelBuffer, withPresentationTime: presentationTime) else {
                 let error = writer.error ?? NSError(
                     domain: "AV1Transcoder",

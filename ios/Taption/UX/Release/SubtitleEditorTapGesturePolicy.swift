@@ -29,6 +29,7 @@ nonisolated enum SubtitleEditorTapGesturePolicy {
 
         if tapCount == 1 {
             if hasActiveEditingSession,
+               !isGap,
                target == .rowChrome || target == .subtitleText {
                 return .beginTextEditing
             }

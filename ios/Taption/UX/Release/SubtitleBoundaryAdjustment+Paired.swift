@@ -94,7 +94,7 @@ extension SubtitleBoundaryAdjustment {
                     attachedPreviousIndex = index - 1
                 }
             }
-            let lowerFrame = minimumFrameCapacity(before: index, minimumFrames: neighborMinimumFrames)
+            let lowerFrame = moveMinimumFrameCapacity(rows: rows, before: index, minimumFrames: neighborMinimumFrames)
             let upperFrame = currentEndFrame - minimumFrames
             guard upperFrame >= lowerFrame else {
                 return ResolvedFrameAdjustment(rows: rows, ranges: ranges, didAdjust: false)
@@ -141,11 +141,13 @@ extension SubtitleBoundaryAdjustment {
                 }
             }
             let lowerFrame = currentStartFrame + minimumFrames
-            let upperFrame = maximumFrameWithTrailingCapacity(
-                after: index,
-                totalFrames: resolvedTotalFrames,
-                rowCount: rows.count,
-                minimumFrames: neighborMinimumFrames
+            let upperFrame = max(
+                0,
+                resolvedTotalFrames - moveMinimumFrameCapacity(
+                    rows: rows,
+                    after: index,
+                    minimumFrames: neighborMinimumFrames
+                )
             )
             guard upperFrame >= lowerFrame else {
                 return ResolvedFrameAdjustment(rows: rows, ranges: ranges, didAdjust: false)

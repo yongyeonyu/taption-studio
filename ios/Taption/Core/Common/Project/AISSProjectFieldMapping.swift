@@ -227,7 +227,8 @@ private nonisolated enum AISSProjectFieldMapper {
             ? clip.timelineStartFrame
             : frame(for: clip.timelineStart, fps: projectFPS)
         let derivedEndFrame = frame(for: clip.timelineEnd, fps: projectFPS)
-        let endFrame = clip.timelineEndFrame > startFrame ? clip.timelineEndFrame : max(startFrame, derivedEndFrame)
+        let rawEndFrame = clip.timelineEndFrame > startFrame ? clip.timelineEndFrame : derivedEndFrame
+        let endFrame = max(startFrame + 1, rawEndFrame)
         let sourceStartFrame = clip.sourceStartFrame >= 0
             ? clip.sourceStartFrame
             : max(0, frame(for: clip.sourceStart, fps: fps))

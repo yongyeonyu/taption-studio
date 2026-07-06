@@ -83,6 +83,43 @@ struct VoiceScriptAuthoringStateTests {
         #expect(FileManager.default.fileExists(atPath: sourceURL.path) == false)
     }
 
+    @Test func movingRecordingArchivesSourceWhenTargetAlreadyHasArtifact() {
+        let sourceID = UUID()
+        let targetID = UUID()
+        let sourceArtifact = VoiceScriptRecordingArtifact(
+            temporaryFileURL: URL(fileURLWithPath: "/tmp/source.m4a"),
+            transcript: "Source",
+            recordedDuration: 1.0,
+            formatRawValue: "m4a",
+            recordedAt: Date(timeIntervalSince1970: 0)
+        )
+        let targetArtifact = VoiceScriptRecordingArtifact(
+            temporaryFileURL: URL(fileURLWithPath: "/tmp/target.m4a"),
+            transcript: "Target",
+            recordedDuration: 2.0,
+            formatRawValue: "m4a",
+            recordedAt: Date(timeIntervalSince1970: 1)
+        )
+        var state = VoiceScriptAuthoringState(
+            isActive: true,
+            selectedSegmentID: sourceID,
+            recordingSegmentID: nil,
+            recordedSegmentIDs: [sourceID, targetID],
+            recordingArtifactsBySegmentID: [
+                sourceID: sourceArtifact,
+                targetID: targetArtifact
+            ]
+        )
+
+        state.moveRecording(from: sourceID, to: targetID)
+
+        #expect(state.recordingArtifactsBySegmentID[sourceID] == nil)
+        #expect(state.recordingArtifactsBySegmentID[targetID] == targetArtifact)
+        #expect(state.archivedRecordingArtifactsBySegmentID[targetID] == [sourceArtifact])
+        #expect(state.recordedSegmentIDs.contains(sourceID) == false)
+        #expect(state.recordedSegmentIDs.contains(targetID))
+    }
+
     @Test func recordingExportItemsFollowSubtitleOrderAndSequentialFileNames() {
         let firstID = UUID()
         let secondID = UUID()
