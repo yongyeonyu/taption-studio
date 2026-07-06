@@ -20,6 +20,9 @@ nonisolated struct AISSProjectDocument: Equatable, Sendable {
     let editorState: AISSProjectEditorState
     let cutBoundaries: [AISSProjectCutBoundary]
     let provisionalCutBoundaries: [AISSProjectCutBoundary]
+    // Owner-approved commercial-NLE UX candidate: user timeline markers.
+    // Additive, backward-compatible: older readers simply ignore the key.
+    let markers: [AISSProjectMarker]
 
     nonisolated var usesExternalSubtitleStorage: Bool {
         subtitles.storage == "external_srt" || assetStorage?.mode == "external_srt"
@@ -129,6 +132,19 @@ nonisolated struct AISSProjectCutBoundary: Codable, Equatable, Sendable {
     let status: String
 }
 
+/// Owner-approved commercial-NLE UX candidate: a persisted user timeline
+/// marker (bookmark). Distinct from analysis-derived cut boundaries.
+nonisolated struct AISSProjectMarker: Codable, Equatable, Sendable {
+    static let defaultColor = "#FF9F0A"
+
+    let id: String
+    let frame: Int
+    let time: TimeInterval
+    let fps: Double
+    let label: String
+    let color: String
+}
+
 nonisolated struct AISSProjectSubtitles: Equatable, Sendable {
     let srtPath: String
     let storage: String
@@ -200,6 +216,11 @@ enum AISSProjectReader {
             editorState: editorStateDictionary,
             primaryFPS: timeline.primaryFPS
         )
+        let markers = markers(
+            from: root,
+            editorState: editorStateDictionary,
+            primaryFPS: timeline.primaryFPS
+        )
 
         return AISSProjectDocument(
             sourceURL: sourceURL,
@@ -215,7 +236,8 @@ enum AISSProjectReader {
             assetStorage: assetStorage,
             editorState: editorState,
             cutBoundaries: cutBoundaryPayload.confirmed,
-            provisionalCutBoundaries: cutBoundaryPayload.provisional
+            provisionalCutBoundaries: cutBoundaryPayload.provisional,
+            markers: markers
         )
     }
 
@@ -481,6 +503,65 @@ enum AISSProjectReader {
             }
             return lhs.frame < rhs.frame
         }
+    }
+
+    // Owner-approved commercial-NLE UX candidate: user timeline markers.
+    // Parses `analysis.markers` (falling back to editor_state) the same way
+    // cut boundaries are read; missing key yields an empty list.
+    private static func markers(
+        from root: [String: Any],
+        editorState: [String: Any],
+        primaryFPS: Double
+    ) -> [AISSProjectMarker] {
+        let rootAnalysis = dictionary(root["analysis"])
+        let editorAnalysis = dictionary(editorState["analysis"])
+        let rows = firstArray(
+            rootAnalysis["markers"],
+            editorAnalysis["markers"]
+        )
+        var result: [AISSProjectMarker] = []
+        var seenFrames: Set<Int> = []
+        for rowValue in rows {
+            let row = dictionary(rowValue)
+            guard !row.isEmpty else { continue }
+            let fps = normalizedFPS(
+                firstPositiveDouble(
+                    double(row["frame_rate"]),
+                    double(row["fps"]),
+                    primaryFPS
+                )
+            )
+            let frame = firstPositiveInt(
+                int(row["frame"]),
+                int(row["timeline_frame"]),
+                frame(
+                    for: firstPositiveDouble(
+                        double(row["time"]),
+                        double(row["timeline_sec"])
+                    ),
+                    fps: fps
+                )
+            )
+            guard frame >= 0, !seenFrames.contains(frame) else { continue }
+            seenFrames.insert(frame)
+            let time = firstPositiveDouble(
+                double(row["time"]),
+                double(row["timeline_sec"]),
+                Double(frame) / fps
+            )
+            let rawID = firstNonEmptyString(row["id"])
+            result.append(
+                AISSProjectMarker(
+                    id: rawID.isEmpty ? "marker-\(frame)" : rawID,
+                    frame: frame,
+                    time: time,
+                    fps: fps,
+                    label: string(row["label"]),
+                    color: string(row["color"], default: AISSProjectMarker.defaultColor)
+                )
+            )
+        }
+        return result.sorted { $0.frame < $1.frame }
     }
 
     private static func dictionary(_ value: Any?) -> [String: Any] {

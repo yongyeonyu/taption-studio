@@ -27,6 +27,8 @@ struct WaveformPanelView: View {
     var onClipSliceEditTargetActivated: () -> Void = {}
     var onClipSliceEditTargetFocusedAtFrame: (Int?) -> Void = { _ in }
     var nleTimelineClips: [AISSProjectMappedClip] = []
+    // Owner-approved commercial-NLE UX candidate: user timeline markers.
+    var timelineMarkers: [TimelineMarker] = []
     var selectedNLEClipID: String?
     var onSelectNLEClip: (String) -> Void = { _ in }
     var onMoveSelectedNLEClip: (NLEMulticlipTimelinePlanner.ClipMoveDirection) -> Bool = { _ in false }
@@ -243,7 +245,8 @@ struct WaveformPanelView: View {
                         startX: frameWindow.startX,
                         width: frameWindow.width,
                         frameRange: frameWindow.frameRange
-                    )
+                    ),
+                    markers: timelineMarkers
                 )
                 .frame(width: frameWindow.width, height: rulerHeight)
                 DividerLine()
@@ -257,7 +260,8 @@ struct WaveformPanelView: View {
                 TimelineRulerView(
                     videoState: videoState,
                     totalFrames: totalFrames,
-                    layout: layout
+                    layout: layout,
+                    markers: timelineMarkers
                 )
                 .frame(width: layout.viewportWidth, height: rulerHeight)
                 DividerLine()

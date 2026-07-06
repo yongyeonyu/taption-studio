@@ -127,6 +127,8 @@ nonisolated struct AISSProjectMappedFields: Equatable, Sendable {
     let selectedNLEClipID: String?
     let videoCanvasDisplaySettings: VideoCanvasDisplaySettings
     let cutBoundaries: [AISSProjectCutBoundary]
+    // Owner-approved commercial-NLE UX candidate: user timeline markers.
+    let markers: [AISSProjectMarker]
     let timelineState: TimelineState
     let subtitleStorage: String
     let subtitleSRTPath: String
@@ -198,6 +200,7 @@ private nonisolated enum AISSProjectFieldMapper {
             selectedNLEClipID: selectedNLEClipID(in: document, mappedClips: mappedClips),
             videoCanvasDisplaySettings: document.editorState.videoCanvasDisplaySettings,
             cutBoundaries: sortedCutBoundaries(document.cutBoundaries + document.provisionalCutBoundaries),
+            markers: document.markers.sorted { $0.frame < $1.frame },
             timelineState: TimelineState(
                 playheadTime: time(for: playheadFrame, fps: fps),
                 visibleStartTime: 0,

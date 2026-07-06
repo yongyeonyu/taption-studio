@@ -508,6 +508,7 @@ extension EditorCanvasView {
                     )
                 },
                 nleTimelineClips: nleTimelineClips,
+                timelineMarkers: timelineMarkers,
                 selectedNLEClipID: selectedNLEClipID,
                 onSelectNLEClip: onSelectNLEClip,
                 onMoveSelectedNLEClip: onMoveSelectedNLEClip,

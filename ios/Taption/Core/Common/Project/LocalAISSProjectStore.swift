@@ -17,6 +17,8 @@ struct LocalAISSProjectSaveRequest {
     let selectedNLEClipID: String?
     let nleTimelinePrimaryFPS: Double?
     let cutBoundaries: [AISSProjectCutBoundary]
+    // Owner-approved commercial-NLE UX candidate: user timeline markers.
+    let markers: [AISSProjectMarker]
 
     init(
         projectName: String,
@@ -33,7 +35,8 @@ struct LocalAISSProjectSaveRequest {
         nleTimelineClips: [AISSProjectMappedClip] = [],
         selectedNLEClipID: String? = nil,
         nleTimelinePrimaryFPS: Double? = nil,
-        cutBoundaries: [AISSProjectCutBoundary] = []
+        cutBoundaries: [AISSProjectCutBoundary] = [],
+        markers: [AISSProjectMarker] = []
     ) {
         self.projectName = projectName
         self.subtitles = subtitles
@@ -50,6 +53,7 @@ struct LocalAISSProjectSaveRequest {
         self.selectedNLEClipID = selectedNLEClipID
         self.nleTimelinePrimaryFPS = nleTimelinePrimaryFPS
         self.cutBoundaries = cutBoundaries
+        self.markers = markers
     }
 }
 
@@ -270,7 +274,9 @@ struct LocalAISSProjectStore {
             "cut_boundary_schema": "cut_boundary.v1",
             "cut_boundaries": cutBoundaryPayload.confirmed,
             "cut_boundary_provisional_schema": "cut_boundary.provisional.v1",
-            "cut_boundary_provisional_boundaries": cutBoundaryPayload.provisional
+            "cut_boundary_provisional_boundaries": cutBoundaryPayload.provisional,
+            "marker_schema": "marker.v1",
+            "markers": markerPayload(for: request.markers, fps: fps, totalFrames: totalFrames)
         ]
         let mediaFiles = hasNLETimeline
             ? orderedUnique(nleClips.map(sourcePath).filter { !$0.isEmpty })
@@ -385,7 +391,7 @@ struct LocalAISSProjectStore {
         var confirmed: [[String: Any]] = []
         var provisional: [[String: Any]] = []
         let resolvedFPS = FrameClockSync.normalizeFPS(fps)
-        let resolvedTotalFrames = max(0, totalFrames)
+        let resolvedTotalFrames = max(1, totalFrames)
         for boundary in boundaries.sorted(by: cutBoundarySort) {
             let frame = FrameClockSync.clampedFrame(boundary.frame, totalFrames: resolvedTotalFrames)
             guard frame > 0, frame < resolvedTotalFrames else { continue }
@@ -431,6 +437,39 @@ struct LocalAISSProjectStore {
             return lhs.kind.rawValue < rhs.kind.rawValue
         }
         return lhs.frame < rhs.frame
+    }
+
+    // Owner-approved commercial-NLE UX candidate: user timeline markers.
+    private func markerPayload(
+        for markers: [AISSProjectMarker],
+        fps: Double,
+        totalFrames: Int
+    ) -> [[String: Any]] {
+        let resolvedFPS = FrameClockSync.normalizeFPS(fps)
+        let resolvedTotalFrames = max(0, totalFrames)
+        var seenFrames = Set<Int>()
+        var rows: [[String: Any]] = []
+        for marker in markers.sorted(by: { $0.frame < $1.frame }) {
+            let frame = FrameClockSync.clampedFrame(marker.frame, totalFrames: resolvedTotalFrames)
+            guard !seenFrames.contains(frame) else { continue }
+            seenFrames.insert(frame)
+            let markerFPS = FrameClockSync.normalizeFPS(marker.fps > 0 ? marker.fps : resolvedFPS)
+            let time = marker.time > 0
+                ? marker.time
+                : FrameClockSync.time(for: frame, fps: markerFPS)
+            rows.append([
+                "id": nonEmpty(marker.id) ?? "marker-\(frame)",
+                "frame": frame,
+                "timeline_frame": frame,
+                "time": time,
+                "timeline_sec": time,
+                "fps": markerFPS,
+                "frame_rate": markerFPS,
+                "label": marker.label,
+                "color": nonEmpty(marker.color) ?? AISSProjectMarker.defaultColor
+            ])
+        }
+        return rows
     }
 
     private func fallbackTimelineTracks(

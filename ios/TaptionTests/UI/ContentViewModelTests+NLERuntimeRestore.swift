@@ -520,6 +520,26 @@ extension ContentViewModelTests {
         #expect(attachedEvent?.1["unidentified_photo_clip_id_root_count"] == .int(1))
     }
 
+    @Test func nleClipIDDiagnosticSummaryBoundsDeepCutLineageLogs() {
+        let ids = [
+            "clip_0_001",
+            "clip_0_001_cut_3269",
+            "clip_0_001_cut_3269_cut_3589_cut_3862_cut_4154_cut_5160",
+            "clip_0_001_cut_3269_cut_3589_cut_3862_cut_4154_cut_5570"
+        ]
+
+        let summary = ContentViewModel.nleClipIDDiagnosticSummary(
+            ids,
+            sampleLimit: 3,
+            maxIDLength: 32
+        )
+
+        #expect(summary.contains("clip_0_001"))
+        #expect(summary.contains("cut_5160"))
+        #expect(summary.contains("+1_more"))
+        #expect(summary.count < ids.joined(separator: ",").count)
+    }
+
     @Test func restoredFileBackedNLETimelineReattachesRuntimeAssetsForComposition() async throws {
         let recorder = AutomationEventRecorder()
         let firstURL = temporaryNLEVideoURL(filename: "restored-first.mov")
@@ -1003,6 +1023,71 @@ extension ContentViewModelTests {
         #expect(model.statusMessage == AppUIStrings.photoVideoOpenFailed(
             PhotoLibraryVideoPlaybackPipelineError.assetNotFound.localizedDescription
         ))
+    }
+
+    @Test func photoLibraryRuntimeReattachmentUsesProjectLevelFallbackForStaleSplitClipIdentifiers() async throws {
+        let recorder = AutomationEventRecorder()
+        let projectIdentifier = "C44AF739-127D-572D-AD83-417C7E879045/L0/001"
+        let projectURL = temporaryNLEVideoURL(filename: "photo-project-level-fallback.mov")
+        try await makeTinyNLEVideo(at: projectURL, frameCount: 60)
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        model.selectedPhotoLibraryVideoIdentifier = projectIdentifier
+        model.replaceNLETimeline(
+            with: [
+                makeNLEPhotoClip(
+                    id: "clip_0_001",
+                    order: 0,
+                    identifier: "stale-project-slice-1/L0/001",
+                    startFrame: 0,
+                    endFrame: 30
+                ),
+                makeNLEPhotoClip(
+                    id: "clip_0_001_cut_3269",
+                    order: 1,
+                    identifier: "stale-project-slice-2/L0/001",
+                    startFrame: 30,
+                    endFrame: 60
+                )
+            ],
+            selectedClipID: "clip_0_001",
+            primaryFPS: 30
+        )
+        model.nlePhotoLibraryRuntimeReattachmentTask?.cancel()
+        model.nlePhotoLibraryRuntimeReattachmentTask = nil
+
+        let reattachedCount = await model.reattachNLEPhotoLibraryRuntimeAssets(
+            reason: "unit_test_project_level_fallback"
+        ) { identifier in
+            guard ContentViewModel.photoLibraryIdentifiersMatch(identifier, projectIdentifier) else {
+                throw PhotoLibraryVideoPlaybackPipelineError.assetNotFound
+            }
+            return PhotoLibraryVideoPlaybackAsset(
+                localIdentifier: identifier,
+                displayName: "Project Level Fallback.mov",
+                asset: AVURLAsset(url: projectURL)
+            )
+        }
+
+        #expect(reattachedCount == 2)
+        #expect(model.nleRuntimeAssetByClipID["clip_0_001"] != nil)
+        #expect(model.nleRuntimeAssetByClipID["clip_0_001_cut_3269"] != nil)
+        let attachedEvent = recorder.events.last { event, fields in
+            event == "nle_photo_library_runtime_asset_attached" &&
+                fields["reason"] == .string("photo_library_project_level_reattach_fallback")
+        }
+        #expect(attachedEvent?.1["attached_clip_count"] == .int(2))
+        #expect(attachedEvent?.1["unidentified_photo_clip_id_root_count"] == .int(1))
+        let reattachEvent = recorder.events.last { $0.0 == "nle_photo_library_runtime_reattachment_completed" }
+        #expect(reattachEvent?.1["reason"] == .string("unit_test_project_level_fallback"))
+        #expect(reattachEvent?.1["reattached_clip_count"] == .int(0))
+        #expect(reattachEvent?.1["failed_clip_count"] == .int(2))
+        #expect(reattachEvent?.1["project_level_fallback_attached_clip_count"] == .int(2))
+        #expect(reattachEvent?.1["status"] == .string("recovered_project_level_fallback"))
+        #expect(!recorder.events.contains { event, _ in
+            event == "nle_photo_library_runtime_reattachment_recovery_needed"
+        })
     }
 
     @Test func photoLibraryRuntimeReattachmentHonorsPendingPlaybackTap() async throws {

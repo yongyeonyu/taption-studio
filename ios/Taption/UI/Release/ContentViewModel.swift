@@ -281,6 +281,8 @@ final class ContentViewModel: ObservableObject {
             invalidatePlayheadSnapCandidateCache(defersDuringActivePlayback: true)
         }
     }
+    // Owner-approved commercial-NLE UX candidate: user timeline markers.
+    @Published var timelineMarkers: TimelineMarkerStore = .empty
     @Published var waveformSpeechRegionLoadState: WaveformSpeechRegionLoadState
     @Published var waveformSpeechRegionDisplayProgress: Double
     @Published var isPlayheadSnapped: Bool = false
@@ -422,6 +424,9 @@ final class ContentViewModel: ObservableObject {
     var hasUnsavedNLETimelineChanges = false
     var savedCutBoundaries: [AISSProjectCutBoundary]
     var hasUnsavedCutBoundaryChanges = false
+    // Owner-approved commercial-NLE UX candidate: user timeline markers.
+    var savedMarkers: [AISSProjectMarker] = []
+    var hasUnsavedMarkerChanges = false
     var savedVideoCanvasDisplaySettings: VideoCanvasDisplaySettings
     var hasUnsavedVideoCanvasDisplaySettingsChanges = false
     var srtExportStatusBeforeRequest: String?
@@ -1367,6 +1372,7 @@ final class ContentViewModel: ObservableObject {
             || hasUnsavedSubtitleStyleChanges
             || hasUnsavedNLETimelineChanges
             || hasUnsavedCutBoundaryChanges
+            || hasUnsavedMarkerChanges
             || hasUnsavedVideoCanvasDisplaySettingsChanges
     }
 

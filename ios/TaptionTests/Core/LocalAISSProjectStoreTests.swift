@@ -302,6 +302,48 @@ struct LocalAISSProjectStoreTests {
         #expect(document.mappedFields().cutBoundaries.map(\.frame) == [12, 24])
     }
 
+    @Test func savesTimelineMarkersInManifestAnalysisPayload() throws {
+        let projectDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("local-project-store-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("project", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: projectDirectory.deletingLastPathComponent()) }
+
+        let store = LocalAISSProjectStore(projectDirectoryURL: projectDirectory)
+        let result = try store.save(
+            makeSaveRequest(
+                projectName: "Marker Save",
+                text: "Marker line",
+                markers: [
+                    AISSProjectMarker(
+                        id: "marker-late",
+                        frame: 24,
+                        time: 0.8,
+                        fps: 30,
+                        label: "Late",
+                        color: "#00FF00"
+                    ),
+                    AISSProjectMarker(
+                        id: "marker-early",
+                        frame: 6,
+                        time: 0.2,
+                        fps: 30,
+                        label: "Early",
+                        color: ""
+                    )
+                ]
+            )
+        )
+
+        let document = try AISSProjectReader.load(from: result.projectURL)
+        #expect(document.markers.map(\.id) == ["marker-early", "marker-late"])
+        #expect(document.markers.map(\.frame) == [6, 24])
+        #expect(document.markers.map(\.label) == ["Early", "Late"])
+        #expect(document.markers.map(\.color) == [AISSProjectMarker.defaultColor, "#00FF00"])
+        let mapped = document.mappedFields()
+        #expect(mapped.markers.map(\.id) == ["marker-early", "marker-late"])
+        #expect(mapped.markers.map(\.frame) == [6, 24])
+    }
+
     private func makeSaveRequest(
         projectName: String,
         text: String,
@@ -310,7 +352,8 @@ struct LocalAISSProjectStoreTests {
         nleTimelineClips: [AISSProjectMappedClip] = [],
         selectedNLEClipID: String? = nil,
         nleTimelinePrimaryFPS: Double? = nil,
-        cutBoundaries: [AISSProjectCutBoundary] = []
+        cutBoundaries: [AISSProjectCutBoundary] = [],
+        markers: [AISSProjectMarker] = []
     ) -> LocalAISSProjectSaveRequest {
         LocalAISSProjectSaveRequest(
             projectName: projectName,
@@ -336,7 +379,8 @@ struct LocalAISSProjectStoreTests {
             nleTimelineClips: nleTimelineClips,
             selectedNLEClipID: selectedNLEClipID,
             nleTimelinePrimaryFPS: nleTimelinePrimaryFPS,
-            cutBoundaries: cutBoundaries
+            cutBoundaries: cutBoundaries,
+            markers: markers
         )
     }
 

@@ -4,7 +4,7 @@ import Testing
 struct KeyboardShortcutReferenceTests {
     @Test func catalogCoversEveryHandledShortcutGroup() {
         let sectionIDs = Set(KeyboardShortcutReference.sections.map(\.id))
-        #expect(sectionIDs == ["playback", "navigation", "editing", "boundary_adjust"])
+        #expect(sectionIDs == ["playback", "navigation", "editing", "markers", "boundary_adjust"])
     }
 
     @Test func everyEntryHasKeysAndALabel() {
@@ -23,7 +23,7 @@ struct KeyboardShortcutReferenceTests {
     }
 
     @Test func catalogGuardsAgainstAccidentalTruncation() {
-        // Playback(1) + Navigation(3) + Editing(2) + Boundary(2) = 8.
-        #expect(KeyboardShortcutReference.totalEntryCount == 8)
+        // Playback(1) + Navigation(3) + Editing(2) + Markers(2) + Boundary(2) = 10.
+        #expect(KeyboardShortcutReference.totalEntryCount == 10)
     }
 }

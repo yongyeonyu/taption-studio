@@ -87,6 +87,25 @@ nonisolated struct KeyboardShortcutReference: Equatable, Sendable {
             ]
         ),
         Section(
+            id: "markers",
+            localizationKey: "shortcuts.section.markers",
+            fallbackTitle: "Markers",
+            entries: [
+                Entry(
+                    id: "toggle_marker",
+                    keys: ["M"],
+                    localizationKey: "shortcuts.toggle_marker",
+                    fallbackLabel: "Add / remove a marker at the playhead"
+                ),
+                Entry(
+                    id: "jump_marker",
+                    keys: ["[", "]"],
+                    localizationKey: "shortcuts.jump_marker",
+                    fallbackLabel: "Jump to the previous / next marker"
+                )
+            ]
+        ),
+        Section(
             id: "boundary_adjust",
             localizationKey: "shortcuts.section.boundary_adjust",
             fallbackTitle: "Adjust boundaries",

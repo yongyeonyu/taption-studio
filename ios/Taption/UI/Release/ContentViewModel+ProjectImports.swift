@@ -313,7 +313,8 @@ extension ContentViewModel {
                     nleTimelineClips: nleTimelineClips,
                     selectedNLEClipID: selectedNLEClipID,
                     nleTimelinePrimaryFPS: nleTimelinePrimaryFPS,
-                    cutBoundaries: currentProjectCutBoundariesForPersistence()
+                    cutBoundaries: currentProjectCutBoundariesForPersistence(),
+                    markers: currentProjectMarkersForPersistence()
                 )
             )
             replaceSelectedSrtURL(with: result.finalSRTURL)
@@ -801,7 +802,9 @@ extension ContentViewModel {
             reason: "photo_library_project_runtime_attached",
             attachesUnidentifiedPhotoClips: true,
             unidentifiedPhotoClipSourceIdentities: projectLevelPhotoRuntimeSourceIdentitiesForDirectRestore(),
-            unidentifiedPhotoClipIDRoots: projectLevelPhotoRuntimeClipIDRootsForDirectRestore(),
+            unidentifiedPhotoClipIDRoots: projectLevelPhotoRuntimeClipIDRootsForDirectRestore(
+                expectedIdentifier: requestedIdentifier
+            ),
             projectOpenTraceContext: projectOpenTraceContext
         )
         let projectVideoClipCount = nleTimelineClips.filter { clip in
@@ -1008,7 +1011,10 @@ extension ContentViewModel {
             return true
         }
         let projectPhotoSourceIdentities = Self.projectLevelPhotoRuntimeSourceIdentitiesForDirectRestore(in: videoClips)
-        let projectPhotoClipIDRoots = Self.projectLevelPhotoRuntimeClipIDRootsForDirectRestore(in: videoClips)
+        let projectPhotoClipIDRoots = Self.projectLevelPhotoRuntimeClipIDRootsForDirectRestore(
+            in: videoClips,
+            expectedIdentifier: photoLibraryVideoIdentifier
+        )
         let photoVideoIdentifiers = videoClips.compactMap { clip in
             clip.sourceURL
                 .flatMap(Self.photoLibraryIdentifier(from:))
@@ -1068,7 +1074,13 @@ extension ContentViewModel {
             if photoLibraryIdentifiersMatch(identifier, expectedIdentifier) {
                 return true
             }
-            guard let root = projectLocalPhotoIdentifierRoot(for: identifier) else {
+            if let root = projectLocalPhotoIdentifierRoot(for: identifier) {
+                return allowedClipIDRoots.contains(root)
+            }
+            // Stale real-format Photos identifier (asset re-picked or library
+            // re-synced after the clips were split): the only remaining
+            // restore identity is the clip-ID split lineage.
+            guard let root = projectRuntimeSplitRootIdentity(for: clip.id) else {
                 return false
             }
             return allowedClipIDRoots.contains(root)
@@ -1121,8 +1133,13 @@ extension ContentViewModel {
         Self.projectLevelPhotoRuntimeSourceIdentitiesForDirectRestore(in: nleTimelineClips)
     }
 
-    private func projectLevelPhotoRuntimeClipIDRootsForDirectRestore() -> Set<String> {
-        Self.projectLevelPhotoRuntimeClipIDRootsForDirectRestore(in: nleTimelineClips)
+    private func projectLevelPhotoRuntimeClipIDRootsForDirectRestore(
+        expectedIdentifier: String? = nil
+    ) -> Set<String> {
+        Self.projectLevelPhotoRuntimeClipIDRootsForDirectRestore(
+            in: nleTimelineClips,
+            expectedIdentifier: expectedIdentifier
+        )
     }
 
     private static func projectLevelPhotoRuntimeSourceIdentitiesForDirectRestore(
@@ -1137,14 +1154,52 @@ extension ContentViewModel {
     }
 
     private static func projectLevelPhotoRuntimeClipIDRootsForDirectRestore(
-        in clips: [AISSProjectMappedClip]
+        in clips: [AISSProjectMappedClip],
+        expectedIdentifier: String? = nil
     ) -> Set<String> {
         var splitRoots = Set(clips.compactMap { clip -> String? in
             guard isUnidentifiedVideoClip(clip) else { return nil }
             return Self.projectRuntimeSplitRootIdentity(for: clip.id)
         })
         splitRoots.formUnion(projectLocalPhotoIdentifierRoots(in: clips))
+        splitRoots.formUnion(stalePhotoVideoClipIDRoots(in: clips, expectedIdentifier: expectedIdentifier))
         return splitRoots.count == 1 ? splitRoots : []
+    }
+
+    /// Split-root identities of video clips saved with a real-format Photos
+    /// identifier that no longer matches the project-level identifier (the
+    /// asset was re-picked or the library re-synced after the clips were
+    /// split, leaving every clip with a `ph://` source that fetches nothing).
+    /// Such clips can only be restored through their clip-ID split lineage,
+    /// and only when no clip that does match the project-level identifier
+    /// belongs to a different lineage — otherwise a second Photos source
+    /// could be overwritten with the wrong video.
+    private static func stalePhotoVideoClipIDRoots(
+        in clips: [AISSProjectMappedClip],
+        expectedIdentifier: String?
+    ) -> Set<String> {
+        guard let expectedIdentifier = normalizedPhotoLibraryIdentifier(expectedIdentifier) else {
+            return []
+        }
+        var staleRoots: Set<String> = []
+        var matchingRoots: Set<String> = []
+        for clip in clips {
+            guard clip.kind == .video || clip.timelineTrackType == "video",
+                  let identifier = clip.sourceURL.flatMap(photoLibraryIdentifier(from:)) else {
+                continue
+            }
+            guard let root = projectRuntimeSplitRootIdentity(for: clip.id) else { return [] }
+            if photoLibraryIdentifiersMatch(identifier, expectedIdentifier) {
+                matchingRoots.insert(root)
+            } else if projectLocalPhotoIdentifierRoot(for: identifier) == nil {
+                staleRoots.insert(root)
+            }
+        }
+        guard staleRoots.count == 1,
+              matchingRoots.subtracting(staleRoots).isEmpty else {
+            return []
+        }
+        return staleRoots
     }
 
     private static func videoClipsUseOnlyProjectLocalPhotoIdentifiers(
@@ -1456,6 +1511,8 @@ extension ContentViewModel {
                 )
                 refreshCutBoundaryUnsavedChanges()
             }
+            applyLoadedProjectMarkers(env.markers)
+            refreshMarkerUnsavedChanges()
             logAutomation(
                 "nle_multiclip_autosave_restored",
                 fields: [
@@ -1504,6 +1561,79 @@ extension ContentViewModel {
                 status: kind == .exact ? "confirmed" : "provisional"
             )
         }
+    }
+
+    // MARK: - Owner-approved commercial-NLE UX candidate: user timeline markers
+
+    /// Serializes the in-memory marker store to the persisted project shape.
+    func currentProjectMarkersForPersistence() -> [AISSProjectMarker] {
+        let fps = FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS)
+        let totalFrames = max(1, videoState.totalFrames)
+        return timelineMarkers.markers.map { marker in
+            let frame = FrameClockSync.clampedFrame(marker.frame, totalFrames: totalFrames)
+            return AISSProjectMarker(
+                id: marker.id,
+                frame: frame,
+                time: FrameClockSync.time(for: frame, fps: fps),
+                fps: fps,
+                label: marker.label,
+                color: marker.colorHex
+            )
+        }
+    }
+
+    /// Rebuilds the in-memory marker store from a loaded project.
+    func applyLoadedProjectMarkers(_ markers: [AISSProjectMarker]) {
+        timelineMarkers = TimelineMarkerStore(
+            markers: markers.map { marker in
+                TimelineMarker(
+                    id: marker.id,
+                    frame: marker.frame,
+                    label: marker.label,
+                    colorHex: marker.color.isEmpty ? TimelineMarker.defaultColorHex : marker.color
+                )
+            }
+        )
+    }
+
+    /// Drops a marker at the current playhead (or removes the one already
+    /// sitting there — a toggle), then flags the edit for autosave.
+    func toggleMarkerAtPlayhead() {
+        let frame = videoState.currentFrame
+        let totalFrames = max(1, videoState.totalFrames)
+        if let existing = timelineMarkers.nearestMarker(to: frame, maximumDistance: 0) {
+            timelineMarkers = timelineMarkers.removing(id: existing.id)
+            logAutomation("timeline_marker_removed", fields: ["frame": .int(frame)])
+        } else {
+            timelineMarkers = timelineMarkers.adding(
+                frame: frame,
+                id: "marker-\(frame)-\(timelineMarkers.count + 1)",
+                totalFrames: totalFrames
+            )
+            logAutomation("timeline_marker_added", fields: ["frame": .int(frame)])
+        }
+        refreshMarkerUnsavedChanges()
+    }
+
+    func removeMarker(id: String) {
+        guard timelineMarkers.marker(withID: id) != nil else { return }
+        timelineMarkers = timelineMarkers.removing(id: id)
+        logAutomation("timeline_marker_removed", fields: ["marker_id": .string(id)])
+        refreshMarkerUnsavedChanges()
+    }
+
+    func jumpToMarker(id: String) {
+        guard let marker = timelineMarkers.marker(withID: id) else { return }
+        jumpToFrame(marker.frame)
+    }
+
+    func jumpToAdjacentMarker(forward: Bool) {
+        let frame = videoState.currentFrame
+        let target = forward
+            ? timelineMarkers.markerAfter(frame: frame)
+            : timelineMarkers.markerBefore(frame: frame)
+        guard let target else { return }
+        jumpToFrame(target.frame)
     }
 }
 

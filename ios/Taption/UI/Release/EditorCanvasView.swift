@@ -71,6 +71,10 @@ struct EditorCanvasView: View {
     let waveformSpeechRegionDisplayProgress: Double
     let waveformSpeechRanges: [WaveformSpeechRange]
     let timelineCutBoundaryCandidates: TimelineCutBoundaryCandidateStore
+    // Owner-approved commercial-NLE UX candidate: user timeline markers.
+    var timelineMarkers: [TimelineMarker] = []
+    var onToggleTimelineMarker: () -> Void = {}
+    var onJumpToAdjacentTimelineMarker: (_ forward: Bool) -> Void = { _ in }
     let nleTimelineClips: [AISSProjectMappedClip]
     let selectedNLEClipID: String?
     let isPlayheadSnapped: Bool
@@ -947,7 +951,9 @@ struct EditorCanvasView: View {
             onStepFrame: stepFrameForKeyboardShortcut,
             onMoveUp: moveUpForKeyboardShortcut,
             onMoveDown: moveDownForKeyboardShortcut,
-            onTabPressed: { handleTabPressed(source: "keyboard_tab") }
+            onTabPressed: { handleTabPressed(source: "keyboard_tab") },
+            onToggleMarker: onToggleTimelineMarker,
+            onJumpToAdjacentMarker: onJumpToAdjacentTimelineMarker
         )
         .frame(width: 1, height: 1)
         .allowsHitTesting(false)

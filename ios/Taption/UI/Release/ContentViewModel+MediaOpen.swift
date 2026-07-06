@@ -299,6 +299,7 @@ extension ContentViewModel {
             }
             snapSpeechRangesToFPS(fps)
             timelineCutBoundaryCandidates = .empty
+            timelineMarkers = .empty
             logAutomation(
                 "cut_boundary_candidate_store_updated",
                 fields: [
@@ -370,6 +371,7 @@ extension ContentViewModel {
                 primaryFPS: fps
             )
             timelineCutBoundaryCandidates = cutBoundaryStore
+            applyLoadedProjectMarkers(mappedFields.markers)
             logAutomation(
                 "cut_boundary_candidate_store_updated",
                 fields: [

@@ -299,6 +299,7 @@ extension ContentViewModel {
         waveformSpeechRanges = []
         waveformCache = .empty
         timelineCutBoundaryCandidates = .empty
+        timelineMarkers = .empty
         videoState = .empty
         metadataRequestID = UUID()
         waveformRequestID = UUID()

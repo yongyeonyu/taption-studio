@@ -2146,12 +2146,24 @@ extension ContentViewModel {
             }
         }
         if Task.isCancelled { return reattachedClipIDs.count }
+        var projectLevelFallbackAttachedCount = 0
+        if reattachedClipIDs.isEmpty,
+           !failedClipIDs.isEmpty,
+           failureReasons.allSatisfy({ $0 == "asset_not_found" }) {
+            projectLevelFallbackAttachedCount = await attachProjectLevelPhotoAssetAfterReattachFailure(
+                failedClipIDs: failedClipIDs,
+                failedIdentifiers: targets.map(\.identifier),
+                loadAsset: loadAsset,
+                projectOpenTraceContext: projectOpenTraceContext
+            )
+        }
         routePhotoLibraryReattachFailureIfNeeded(
             failureReasons: failureReasons,
-            reattachedCount: reattachedClipIDs.count,
+            reattachedCount: reattachedClipIDs.count + projectLevelFallbackAttachedCount,
             context: "nle_runtime_reattachment"
         )
 
+        let recoveredClipCount = reattachedClipIDs.count + projectLevelFallbackAttachedCount
         if !reattachedClipIDs.isEmpty {
             let startsPendingPlayback = pendingNLEMultisourcePlaybackAfterRuntimeReattach
             let preservesSelection = pendingNLEMultisourcePlaybackAfterRuntimeReattachPreservesSelection
@@ -2182,14 +2194,70 @@ extension ContentViewModel {
                 ),
                 "operation_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
                 "photo_library_reattach_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
+                "project_level_fallback_attached_clip_count": .int(projectLevelFallbackAttachedCount),
                 "status": .string(
-                    reattachedClipIDs.count == targets.count
-                        ? "ok"
-                        : (reattachedClipIDs.isEmpty ? "failed" : "partial")
+                    projectLevelFallbackAttachedCount > 0
+                        ? "recovered_project_level_fallback"
+                        : (recoveredClipCount == targets.count
+                            ? "ok"
+                            : (reattachedClipIDs.isEmpty ? "failed" : "partial"))
                 )
             ], context: projectOpenTraceContext)
         )
-        return reattachedClipIDs.count
+        return recoveredClipCount
+    }
+
+    /// Last-resort project reopen recovery: every per-clip Photos identifier
+    /// failed to fetch (`asset_not_found`) even though a project-level
+    /// identifier is selected. Album projects saved with stale per-clip
+    /// `ph://` sources hit this after the asset was re-picked or the library
+    /// re-synced; the project-level identifier is then the only identity that
+    /// still resolves, so load it once and fan it out across the failed clips
+    /// when they all belong to one split-clip family.
+    private func attachProjectLevelPhotoAssetAfterReattachFailure(
+        failedClipIDs: [String],
+        failedIdentifiers: [String],
+        loadAsset: (String) async throws -> PhotoLibraryVideoPlaybackAsset,
+        projectOpenTraceContext: ProjectOpenTraceContext?
+    ) async -> Int {
+        let trimmedProjectIdentifier = selectedPhotoLibraryVideoIdentifier?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !trimmedProjectIdentifier.isEmpty else { return 0 }
+        let projectIdentifier = trimmedProjectIdentifier
+        // The per-clip identifiers just failed; retrying the same identity at
+        // the project level cannot succeed.
+        guard !failedIdentifiers.contains(where: {
+            Self.photoLibraryIdentifiersMatch($0, projectIdentifier)
+        }) else {
+            return 0
+        }
+        let failedClipRoots = Set(failedClipIDs.compactMap {
+            Self.projectRuntimeSplitRootIdentity(for: $0)
+        })
+        guard failedClipRoots.count == 1 else { return 0 }
+        do {
+            let video = try await loadAsset(projectIdentifier)
+            guard !Task.isCancelled else { return 0 }
+            return attachNLEPhotoLibraryRuntimeAsset(
+                video.asset,
+                requestedIdentifier: projectIdentifier,
+                reason: "photo_library_project_level_reattach_fallback",
+                attachesUnidentifiedPhotoClips: true,
+                unidentifiedPhotoClipIDRoots: failedClipRoots,
+                projectOpenTraceContext: projectOpenTraceContext
+            )
+        } catch {
+            logAutomation(
+                "nle_photo_library_project_level_reattach_fallback_failed",
+                fields: fieldsWithProjectOpenTrace([
+                    "context": .string("nle_runtime_reattachment"),
+                    "failed_clip_count": .int(failedClipIDs.count),
+                    "status": .string("error"),
+                    "reason": .string(Self.photoLibraryReattachFailureReason(for: error))
+                ], context: projectOpenTraceContext)
+            )
+            return 0
+        }
     }
 
     /// Compact, bounded representation of a clip-ID list for diagnostic logs.
@@ -2300,7 +2368,8 @@ extension ContentViewModel {
                         allowedClipIDRoots: unidentifiedPhotoClipIDRoots
                     )
                     : Self.canAttachProjectLocalPhotoIdentifierClip(
-                        clipIdentifierCandidates,
+                        clip,
+                        identifierCandidates: clipIdentifierCandidates,
                         allowedClipIDRoots: unidentifiedPhotoClipIDRoots
                     )
             } else {
@@ -2394,14 +2463,23 @@ extension ContentViewModel {
     }
 
     private static func canAttachProjectLocalPhotoIdentifierClip(
-        _ identifierCandidates: Set<String>,
+        _ clip: AISSProjectMappedClip,
+        identifierCandidates: Set<String>,
         allowedClipIDRoots: Set<String>
     ) -> Bool {
         guard !allowedClipIDRoots.isEmpty else { return false }
-        return identifierCandidates.contains { identifier in
+        if identifierCandidates.contains(where: { identifier in
             guard let root = projectLocalPhotoIdentifierRoot(for: identifier) else { return false }
             return allowedClipIDRoots.contains(root)
+        }) {
+            return true
         }
+        // Stale real-format Photos identifier: the clip's identifier fetches
+        // nothing, so its split lineage is the remaining restore identity.
+        // Callers only pass a non-empty root set after collapsing the project
+        // to a single trusted split family.
+        guard let clipIDRoot = projectRuntimeSplitRootIdentity(for: clip.id) else { return false }
+        return allowedClipIDRoots.contains(clipIDRoot)
     }
 
     @discardableResult

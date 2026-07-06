@@ -60,6 +60,7 @@ extension ContentViewModel {
             selectedNLEClipID: selectedNLEClipID,
             nleTimelinePrimaryFPS: nleTimelinePrimaryFPS,
             cutBoundaries: currentProjectCutBoundariesForPersistence(),
+            markers: currentProjectMarkersForPersistence(),
             videoCanvasDisplaySettings: videoCanvasDisplaySettings
         )
 

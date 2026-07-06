@@ -17,6 +17,9 @@ struct GlobalKeyboardShortcutView: UIViewRepresentable {
     var onMoveUp: () -> Void
     var onMoveDown: () -> Void
     var onTabPressed: () -> Void
+    // Owner-approved commercial-NLE UX candidate: user timeline markers.
+    var onToggleMarker: () -> Void = {}
+    var onJumpToAdjacentMarker: (_ forward: Bool) -> Void = { _ in }
 
     func makeUIView(context: Context) -> GlobalKeyboardShortcutResponder {
         let view = GlobalKeyboardShortcutResponder()
@@ -37,6 +40,8 @@ struct GlobalKeyboardShortcutView: UIViewRepresentable {
         uiView.onMoveUp = onMoveUp
         uiView.onMoveDown = onMoveDown
         uiView.onTabPressed = onTabPressed
+        uiView.onToggleMarker = onToggleMarker
+        uiView.onJumpToAdjacentMarker = onJumpToAdjacentMarker
 
         DispatchQueue.main.async {
             uiView.applyRepresentableFocusPolicy()
@@ -119,6 +124,9 @@ final class GlobalKeyboardShortcutResponder: UIView {
     var onMoveUp: (() -> Void)?
     var onMoveDown: (() -> Void)?
     var onTabPressed: (() -> Void)?
+    // Owner-approved commercial-NLE UX candidate: user timeline markers.
+    var onToggleMarker: (() -> Void)?
+    var onJumpToAdjacentMarker: ((_ forward: Bool) -> Void)?
     var isEditingText = false
     var editorModeDescription = "unknown"
     var firstResponderProbe: () -> GlobalKeyboardFirstResponderProbe = {
@@ -292,6 +300,23 @@ final class GlobalKeyboardShortcutResponder: UIView {
         if keyCode == .keyboardTab {
             onTabPressed?()
             return .handled("tab")
+        }
+
+        // Owner-approved commercial-NLE UX candidate: user timeline markers.
+        if keyCode == .keyboardM {
+            stopRepeat()
+            onToggleMarker?()
+            return .handled("toggle_marker")
+        }
+        if keyCode == .keyboardOpenBracket {
+            stopRepeat()
+            onJumpToAdjacentMarker?(false)
+            return .handled("jump_previous_marker")
+        }
+        if keyCode == .keyboardCloseBracket {
+            stopRepeat()
+            onJumpToAdjacentMarker?(true)
+            return .handled("jump_next_marker")
         }
 
         let hasNoRelevantModifiers = modifiers.intersection([.shift, .control, .alternate, .command]).isEmpty
