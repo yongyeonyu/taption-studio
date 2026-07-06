@@ -97,13 +97,13 @@ class PhotosProjectReopenLogGateWrapperTests(unittest.TestCase):
                     f"""
                     printf 'DEVICE_ID=%s\\nDEVICE_LABEL=%s\\nSTABLE_LOG_COPY=%s\\n' "$DEVICE_ID" "$DEVICE_LABEL" "$STABLE_LOG_COPY" > {env_log}
                     cat > "$OUTPUT_DIR/20260707-030000-${{DEVICE_LABEL}}-latest.jsonl" <<'JSONL'
-                    {{"event":"recent_project_opened","automation_session_id":"project-reopen","timestamp_ms":1000,"status":"requested"}}
-                    {{"event":"project_loaded","automation_session_id":"project-reopen","timestamp_ms":1010,"status":"ok"}}
-                    {{"event":"project_photo_video_restore_requested","automation_session_id":"project-reopen","timestamp_ms":1020,"source":"photo_library_project","status":"requested"}}
-                    {{"event":"project_photo_video_loaded","automation_session_id":"project-reopen","timestamp_ms":1040,"source":"photo_library","playback_source":"photos_project_restore","status":"ok","is_player_ready":true}}
-                    {{"event":"project_photo_video_restored","automation_session_id":"project-reopen","timestamp_ms":1055,"source":"photo_library_project","status":"ok","is_player_ready":true,"nle_runtime_attached_clip_count":2,"nle_video_clip_count":2}}
-                    {{"event":"nle_photo_library_runtime_asset_attached","automation_session_id":"project-reopen","timestamp_ms":1070,"status":"ok","attached_clip_count":2}}
-                    {{"event":"nle_multisource_composition_rebuild_completed","automation_session_id":"project-reopen","timestamp_ms":1130,"status":"ok","is_player_ready":true,"item_status":"ready_to_play","composition_rebuild_elapsed_ms":40}}
+                    {{"event":"recent_project_opened","automation_session_id":"launch-session","project_open_trace_id":"project-reopen","timestamp_ms":1000,"status":"requested"}}
+                    {{"event":"project_loaded","automation_session_id":"launch-session","project_open_trace_id":"project-reopen","timestamp_ms":1010,"status":"ok"}}
+                    {{"event":"project_photo_video_restore_requested","automation_session_id":"launch-session","project_open_trace_id":"project-reopen","timestamp_ms":1020,"source":"photo_library_project","status":"requested"}}
+                    {{"event":"project_photo_video_loaded","automation_session_id":"launch-session","project_open_trace_id":"project-reopen","timestamp_ms":1040,"source":"photo_library","playback_source":"photos_project_restore","status":"ok","is_player_ready":true}}
+                    {{"event":"project_photo_video_restored","automation_session_id":"launch-session","project_open_trace_id":"project-reopen","timestamp_ms":1055,"source":"photo_library_project","status":"ok","is_player_ready":true,"nle_runtime_attached_clip_count":2,"nle_video_clip_count":2}}
+                    {{"event":"nle_photo_library_runtime_asset_attached","automation_session_id":"launch-session","project_open_trace_id":"project-reopen","timestamp_ms":1070,"status":"ok","attached_clip_count":2}}
+                    {{"event":"nle_multisource_composition_rebuild_completed","automation_session_id":"launch-session","project_open_trace_id":"project-reopen","timestamp_ms":1130,"status":"ok","is_player_ready":true,"item_status":"ready_to_play","composition_rebuild_elapsed_ms":40}}
                     JSONL
                     : > "$OUTPUT_DIR/20260707-030000-${{DEVICE_LABEL}}-input.jsonl"
                     """

@@ -21,11 +21,6 @@ TRACE_ID_FIELDS = (
     "open_trace_id",
 )
 
-SESSION_ID_FIELDS = (
-    "automation_session_id",
-    "session_id",
-)
-
 NUMERIC_TIMESTAMP_FIELDS = (
     "timestamp_ms",
     "event_time_ms",
@@ -95,6 +90,7 @@ EVENT_ALIAS_NAMES: dict[str, tuple[str, ...]] = {
     "photo_video_batch_loaded": ("photo_video_batch_loaded",),
     "photo_video_open_failed": ("photo_video_open_failed",),
     "beta_device_test_player_ready": ("beta_device_test_player_ready",),
+    "nle_multisource_player_ready": ("nle_multisource_player_ready",),
 }
 
 
@@ -221,11 +217,15 @@ def timestamp_ms(record: dict[str, Any]) -> float | None:
 
 
 def trace_id(record: dict[str, Any]) -> str | None:
-    for field in TRACE_ID_FIELDS + SESSION_ID_FIELDS:
+    for field in TRACE_ID_FIELDS:
         value = record.get(field)
         if isinstance(value, str) and value:
             return value
     return None
+
+
+def project_open_trace_id(record: dict[str, Any]) -> str | None:
+    return trace_id(record)
 
 
 def alias_for_event_name(event_name: str) -> str:
@@ -333,6 +333,7 @@ def compact_event(event: LogEvent | None) -> dict[str, Any] | None:
         "time_control_status",
         "reason_for_waiting",
         "playback_source",
+        "project_open_trace_id",
     )
     fields = {field: event.record[field] for field in keep_fields if field in event.record}
     return {
@@ -406,6 +407,9 @@ def chain_step_events(events: list[LogEvent]) -> dict[str, LogEvent | None]:
     composition_complete = first_event(events, "composition_rebuild_completed")
     player_event = composition_complete if player_ready(composition_complete) else None
     if player_event is None:
+        nle_player_event = first_event(events, "nle_multisource_player_ready")
+        player_event = nle_player_event if player_ready(nle_player_event) else None
+    if player_event is None:
         beta_player_event = first_event(events, "beta_device_test_player_ready")
         player_event = beta_player_event if player_ready(beta_player_event) else None
     return {
@@ -451,6 +455,22 @@ def classify_failure(events: list[LogEvent], steps: dict[str, LogEvent | None]) 
 
     if "photo_library_limited_picker_presented" in names:
         failures.append("manual_photos_limited_picker_required")
+
+    trace_ids: list[str] = []
+    missing_trace_steps: list[str] = []
+    for step_name in REQUIRED_PROJECT_REOPEN_CHAIN:
+        event = steps.get(step_name)
+        if event is None:
+            continue
+        event_trace_id = project_open_trace_id(event.record)
+        if event_trace_id:
+            trace_ids.append(event_trace_id)
+        else:
+            missing_trace_steps.append(step_name)
+    if missing_trace_steps:
+        failures.append("missing_per_reopen_project_open_trace_id")
+    elif len(set(trace_ids)) > 1:
+        failures.append("mixed_project_open_trace_ids")
 
     if steps["project_photo_video_restore_requested"] is None and steps["project_loaded"] is not None:
         failures.append("ph_identifier_mapping_missing")
@@ -499,7 +519,12 @@ def classify_failure(events: list[LogEvent], steps: dict[str, LogEvent | None]) 
         failures.append("composition_rebuild_failed")
 
     completed = steps["composition_rebuild_completed"]
-    if completed is not None and player_object_present(completed) and not player_ready(completed):
+    if (
+        completed is not None
+        and steps["player_ready"] is None
+        and player_object_present(completed)
+        and not player_ready(completed)
+    ):
         failures.append("player_not_ready_after_composition_rebuild")
 
     if completed is None and not any(
@@ -564,6 +589,15 @@ def classify_project_reopen(events: list[LogEvent]) -> dict[str, Any]:
     steps = chain_step_events(events)
     missing_steps = missing_chain_steps(steps)
     primary_failure, failures = classify_failure(events, steps)
+    has_project_reopen_activity = (
+        has_project_file_open(events)
+        or has_recent_project_open(events)
+        or has_autosave_recovery(events)
+    )
+    has_reopen_trace_id = any(event.trace_id for event in events)
+    if has_project_reopen_activity and not has_reopen_trace_id:
+        failures.append("project_open_trace_id_missing")
+        primary_failure = "project_open_trace_id_missing"
     success = not missing_steps and not failures
     if success:
         status = "passed"
@@ -582,6 +616,8 @@ def classify_project_reopen(events: list[LogEvent]) -> dict[str, Any]:
         "failure_classes": [] if success else failures,
         "missing_required_steps": [] if success else missing_steps,
         "required_chain": list(REQUIRED_PROJECT_REOPEN_CHAIN),
+        "requires_project_open_trace_id": True,
+        "project_open_trace_id_present": has_reopen_trace_id,
         "steps": {
             step: compact_event(event)
             for step, event in steps.items()
@@ -628,6 +664,7 @@ def analyze(
             "direct_picker_success_closes_project_reopen": False,
             "simulator_source_or_build_closes_project_reopen": False,
             "requires_connected_ipad_project_reopen_logs": True,
+            "requires_project_open_trace_id": True,
             "manual_photos_selection_required_when_automation_cannot_drive_picker": (
                 status == "manual_required"
             ),

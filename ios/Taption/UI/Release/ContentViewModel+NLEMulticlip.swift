@@ -2090,9 +2090,13 @@ extension ContentViewModel {
 
     private func scheduleNLEPhotoLibraryRuntimeReattachmentIfNeeded(reason: String) {
         guard !nlePhotoLibraryRuntimeReattachmentTargets().isEmpty else { return }
+        let projectOpenTraceContext = currentProjectOpenTraceContext()
         nlePhotoLibraryRuntimeReattachmentTask?.cancel()
-        nlePhotoLibraryRuntimeReattachmentTask = Task { @MainActor [weak self] in
-            await self?.reattachNLEPhotoLibraryRuntimeAssets(reason: reason)
+        nlePhotoLibraryRuntimeReattachmentTask = Task { @MainActor [weak self, projectOpenTraceContext] in
+            await self?.reattachNLEPhotoLibraryRuntimeAssets(
+                reason: reason,
+                projectOpenTraceContext: projectOpenTraceContext
+            )
         }
     }
 
@@ -2110,6 +2114,7 @@ extension ContentViewModel {
     @discardableResult
     func reattachNLEPhotoLibraryRuntimeAssets(
         reason: String,
+        projectOpenTraceContext: ProjectOpenTraceContext? = nil,
         loadAsset: @escaping (String) async throws -> PhotoLibraryVideoPlaybackAsset = { identifier in
             try await PhotoLibraryVideoPlaybackPipeline.load(localIdentifier: identifier)
         }
@@ -2156,12 +2161,13 @@ extension ContentViewModel {
                 reason: "photo_library_runtime_reattached",
                 focusFrame: videoState.currentFrame,
                 startsPlaybackWhenReady: startsPendingPlayback,
-                preservingSelectionForEditingOnPlaybackStart: preservesSelection
+                preservingSelectionForEditingOnPlaybackStart: preservesSelection,
+                projectOpenTraceContext: projectOpenTraceContext
             )
         }
         logAutomation(
             "nle_photo_library_runtime_reattachment_completed",
-            fields: [
+            fields: fieldsWithProjectOpenTrace([
                 "reason": .string(reason),
                 "requested_clip_count": .int(targets.count),
                 "reattached_clip_count": .int(reattachedClipIDs.count),
@@ -2181,7 +2187,7 @@ extension ContentViewModel {
                         ? "ok"
                         : (reattachedClipIDs.isEmpty ? "failed" : "partial")
                 )
-            ]
+            ], context: projectOpenTraceContext)
         )
         return reattachedClipIDs.count
     }
@@ -2245,7 +2251,8 @@ extension ContentViewModel {
         reason: String,
         attachesUnidentifiedPhotoClips: Bool = false,
         unidentifiedPhotoClipSourceIdentities: Set<String> = [],
-        unidentifiedPhotoClipIDRoots: Set<String> = []
+        unidentifiedPhotoClipIDRoots: Set<String> = [],
+        projectOpenTraceContext: ProjectOpenTraceContext? = nil
     ) -> Int {
         let candidateIdentifiers = Self.normalizedPhotoLibraryIdentifierCandidates(from: requestedIdentifier)
         guard !candidateIdentifiers.isEmpty else { return 0 }
@@ -2282,11 +2289,12 @@ extension ContentViewModel {
         nlePhotoLibraryRuntimeReattachmentTask = nil
         scheduleNLEMultisourcePlayerRebuild(
             reason: reason,
-            focusFrame: videoState.currentFrame
+            focusFrame: videoState.currentFrame,
+            projectOpenTraceContext: projectOpenTraceContext
         )
         logAutomation(
             "nle_photo_library_runtime_asset_attached",
-            fields: [
+            fields: fieldsWithProjectOpenTrace([
                 "reason": .string(reason),
                 "requested_identifier_present": .bool(true),
                 "attached_clip_count": .int(attachedClipIDs.count),
@@ -2295,7 +2303,7 @@ extension ContentViewModel {
                 "unidentified_photo_clip_source_identity_count": .int(unidentifiedPhotoClipSourceIdentities.count),
                 "unidentified_photo_clip_id_root_count": .int(unidentifiedPhotoClipIDRoots.count),
                 "status": .string("ok")
-            ]
+            ], context: projectOpenTraceContext)
         )
         return attachedClipIDs.count
     }
@@ -2313,6 +2321,21 @@ extension ContentViewModel {
             return "failed"
         case .unknown?:
             return "unknown"
+        case nil:
+            return "none"
+        @unknown default:
+            return "unknown"
+        }
+    }
+
+    private static func nlePlayerTimeControlStatus(_ status: AVPlayer.TimeControlStatus?) -> String {
+        switch status {
+        case .paused?:
+            return "paused"
+        case .waitingToPlayAtSpecifiedRate?:
+            return "waiting"
+        case .playing?:
+            return "playing"
         case nil:
             return "none"
         @unknown default:
@@ -2377,7 +2400,8 @@ extension ContentViewModel {
         focusFrame: Int? = nil,
         preservesExistingSpeechRanges: Bool = false,
         startsPlaybackWhenReady: Bool = false,
-        preservingSelectionForEditingOnPlaybackStart: Bool = false
+        preservingSelectionForEditingOnPlaybackStart: Bool = false,
+        projectOpenTraceContext: ProjectOpenTraceContext? = nil
     ) {
         let clips = nleTimelineClips
         guard clips.count > 1 else { return }
@@ -2404,7 +2428,7 @@ extension ContentViewModel {
             pendingNLEMultisourcePlaybackPreservesSelection = false
             logAutomation(
                 "nle_multisource_composition_rebuild_skipped",
-                fields: [
+                fields: fieldsWithProjectOpenTrace([
                     "reason": .string(reason),
                     "clip_count": .int(clips.count),
                     "cache_key": .string(compositionCacheKey),
@@ -2413,7 +2437,7 @@ extension ContentViewModel {
                     "starts_playback_when_ready": .bool(startsPlaybackWhenReady),
                     "preserves_existing_speech_ranges": .bool(preservesExistingSpeechRanges),
                     "status": .string("current_signature_ready")
-                ]
+                ], context: projectOpenTraceContext)
             )
             return
         }
@@ -2440,7 +2464,7 @@ extension ContentViewModel {
             }
             logAutomation(
                 "nle_multisource_composition_rebuild_skipped",
-                fields: [
+                fields: fieldsWithProjectOpenTrace([
                     "reason": .string(reason),
                     "clip_count": .int(clips.count),
                     "missing_clip_ids": .string(missingClipIDs.joined(separator: ",")),
@@ -2449,7 +2473,7 @@ extension ContentViewModel {
                         pendingNLEMultisourcePlaybackAfterRuntimeReattach
                     ),
                     "status": .string("missing_runtime_asset")
-                ]
+                ], context: projectOpenTraceContext)
             )
             return
         }
@@ -2468,6 +2492,9 @@ extension ContentViewModel {
             inFlight.preservingSelectionForEditingOnPlaybackStart =
                 inFlight.preservingSelectionForEditingOnPlaybackStart
                 || preservingSelectionForEditingOnPlaybackStart
+            if inFlight.projectOpenTraceContext == nil {
+                inFlight.projectOpenTraceContext = projectOpenTraceContext
+            }
             nleMultisourceCompositionInFlightRequest = inFlight
             if inFlight.startsPlaybackWhenReady {
                 pendingNLEMultisourcePlaybackGeneration = inFlight.generation
@@ -2477,7 +2504,7 @@ extension ContentViewModel {
             }
             logAutomation(
                 "nle_multisource_composition_rebuild_request_coalesced",
-                fields: [
+                fields: fieldsWithProjectOpenTrace([
                     "reason": .string(reason),
                     "coalesced_into_reason": .string(inFlight.reason),
                     "generation": .int(inFlight.generation),
@@ -2489,7 +2516,7 @@ extension ContentViewModel {
                     "preserves_selection": .bool(inFlight.preservingSelectionForEditingOnPlaybackStart),
                     "preserves_existing_speech_ranges": .bool(inFlight.preservesExistingSpeechRanges),
                     "status": .string("pending")
-                ]
+                ], context: inFlight.projectOpenTraceContext)
             )
             return
         }
@@ -2523,18 +2550,19 @@ extension ContentViewModel {
             targetFrame: targetFrame,
             preservesExistingSpeechRanges: preservesExistingSpeechRanges,
             startsPlaybackWhenReady: startsPlaybackWhenReady,
-            preservingSelectionForEditingOnPlaybackStart: preservingSelectionForEditingOnPlaybackStart
+            preservingSelectionForEditingOnPlaybackStart: preservingSelectionForEditingOnPlaybackStart,
+            projectOpenTraceContext: projectOpenTraceContext
         )
         beginNLEMultisourceWaveformPlaceholder(reason: reason, clipCount: clips.count)
         logAutomation(
             "nle_multisource_composition_rebuild_started",
-            fields: [
+            fields: fieldsWithProjectOpenTrace([
                 "reason": .string(reason),
                 "generation": .int(generation),
                 "clip_count": .int(clips.count),
                 "target_frame": .int(targetFrame),
                 "status": .string("started")
-            ]
+            ], context: projectOpenTraceContext)
         )
         nleMultisourceCompositionTask = Task { [weak self] in
             do {
@@ -2562,13 +2590,13 @@ extension ContentViewModel {
                     guard self.nleMultisourceCompositionGeneration == generation else {
                         self.logAutomation(
                             "nle_multisource_composition_rebuild_stale",
-                            fields: [
+                            fields: self.fieldsWithProjectOpenTrace([
                                 "reason": .string(reason),
                                 "generation": .int(generation),
                                 "current_generation": .int(self.nleMultisourceCompositionGeneration),
                                 "clip_count": .int(clips.count),
                                 "status": .string("stale_result_ignored")
-                            ]
+                            ], context: projectOpenTraceContext)
                         )
                         self.clearNLEMultisourceCompositionInFlightRequest(generation: generation)
                         return
@@ -2581,6 +2609,8 @@ extension ContentViewModel {
                     let completionStartsPlaybackWhenReady = request?.startsPlaybackWhenReady ?? startsPlaybackWhenReady
                     let completionPreservesExistingSpeechRanges =
                         request?.preservesExistingSpeechRanges ?? preservesExistingSpeechRanges
+                    let completionProjectOpenTraceContext =
+                        request?.projectOpenTraceContext ?? projectOpenTraceContext
                     self.prepareLoadedMediaPlayer(for: composition)
                     let waveformCacheKey = compositionCacheKey
                     let exportDisplayName = self.nleMultisourceExportDisplayName(clipCount: clips.count)
@@ -2633,7 +2663,7 @@ extension ContentViewModel {
                     self.nleMultisourceCompositionTask = nil
                     self.logAutomation(
                         "nle_multisource_composition_rebuild_completed",
-                        fields: [
+                        fields: self.fieldsWithProjectOpenTrace([
                             "reason": .string(completionReason),
                             "generation": .int(generation),
                             "clip_count": .int(clips.count),
@@ -2648,7 +2678,14 @@ extension ContentViewModel {
                             "item_status": .string(Self.nlePlayerItemStatus(self.player?.currentItem?.status)),
                             "starts_playback_when_ready": .bool(completionStartsPlaybackWhenReady),
                             "status": .string("ok")
-                        ]
+                        ], context: completionProjectOpenTraceContext)
+                    )
+                    self.logNLEMultisourcePlayerReadyWhenAvailable(
+                        generation: generation,
+                        reason: completionReason,
+                        clipCount: clips.count,
+                        targetFrame: clampedFrame,
+                        projectOpenTraceContext: completionProjectOpenTraceContext
                     )
                 }
             } catch {
@@ -2659,7 +2696,7 @@ extension ContentViewModel {
                     }
                     self.logAutomation(
                         "nle_multisource_composition_rebuild_failed",
-                        fields: [
+                        fields: self.fieldsWithProjectOpenTrace([
                             "reason": .string(reason),
                             "generation": .int(generation),
                             "clip_count": .int(clips.count),
@@ -2667,13 +2704,108 @@ extension ContentViewModel {
                             "composition_rebuild_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: startedAt)),
                             "error": .string(error.localizedDescription),
                             "status": .string("error")
-                        ]
+                        ], context: projectOpenTraceContext)
                     )
                     self.clearPendingNLEMultisourcePlaybackRequest(generation: generation)
                     self.clearNLEMultisourceCompositionInFlightRequest(generation: generation)
                     self.nleMultisourceCompositionTask = nil
                 }
             }
+        }
+    }
+
+    private func logNLEMultisourcePlayerReadyWhenAvailable(
+        generation: Int,
+        reason: String,
+        clipCount: Int,
+        targetFrame: Int,
+        projectOpenTraceContext: ProjectOpenTraceContext?
+    ) {
+        guard let item = player?.currentItem else { return }
+
+        func logReadiness(itemStatus: String, attempt: Int, status: String) {
+            logAutomation(
+                "nle_multisource_player_ready",
+                fields: fieldsWithProjectOpenTrace([
+                    "reason": .string(reason),
+                    "generation": .int(generation),
+                    "clip_count": .int(clipCount),
+                    "target_frame": .int(targetFrame),
+                    "is_player_ready": .bool(player != nil),
+                    "player_ready": .bool(itemStatus == "ready_to_play"),
+                    "item_status": .string(itemStatus),
+                    "time_control_status": .string(Self.nlePlayerTimeControlStatus(player?.timeControlStatus)),
+                    "reason_for_waiting": .string(player?.reasonForWaitingToPlay?.rawValue ?? "none"),
+                    "ready_probe_attempt": .int(attempt),
+                    "status": .string(status)
+                ], context: projectOpenTraceContext)
+            )
+        }
+
+        let initialStatus = Self.nlePlayerItemStatus(item.status)
+        if initialStatus != "unknown" {
+            logReadiness(
+                itemStatus: initialStatus,
+                attempt: 0,
+                status: initialStatus == "ready_to_play" ? "ready" : "not_ready"
+            )
+            return
+        }
+
+        Task { @MainActor [weak self, weak item] in
+            for attempt in 1...10 {
+                try? await Task.sleep(nanoseconds: 100_000_000)
+                guard let self,
+                      let item,
+                      self.nleMultisourceCompositionGeneration == generation,
+                      self.player?.currentItem === item else {
+                    return
+                }
+                let itemStatus = Self.nlePlayerItemStatus(item.status)
+                if itemStatus != "unknown" {
+                    self.logAutomation(
+                        "nle_multisource_player_ready",
+                        fields: self.fieldsWithProjectOpenTrace([
+                            "reason": .string(reason),
+                            "generation": .int(generation),
+                            "clip_count": .int(clipCount),
+                            "target_frame": .int(targetFrame),
+                            "is_player_ready": .bool(self.player != nil),
+                            "player_ready": .bool(itemStatus == "ready_to_play"),
+                            "item_status": .string(itemStatus),
+                            "time_control_status": .string(Self.nlePlayerTimeControlStatus(self.player?.timeControlStatus)),
+                            "reason_for_waiting": .string(self.player?.reasonForWaitingToPlay?.rawValue ?? "none"),
+                            "ready_probe_attempt": .int(attempt),
+                            "status": .string(itemStatus == "ready_to_play" ? "ready" : "not_ready")
+                        ], context: projectOpenTraceContext)
+                    )
+                    return
+                }
+            }
+
+            guard let self,
+                  let item,
+                  self.nleMultisourceCompositionGeneration == generation,
+                  self.player?.currentItem === item else {
+                return
+            }
+            let itemStatus = Self.nlePlayerItemStatus(item.status)
+            self.logAutomation(
+                "nle_multisource_player_ready",
+                fields: self.fieldsWithProjectOpenTrace([
+                    "reason": .string(reason),
+                    "generation": .int(generation),
+                    "clip_count": .int(clipCount),
+                    "target_frame": .int(targetFrame),
+                    "is_player_ready": .bool(self.player != nil),
+                    "player_ready": .bool(itemStatus == "ready_to_play"),
+                    "item_status": .string(itemStatus),
+                    "time_control_status": .string(Self.nlePlayerTimeControlStatus(self.player?.timeControlStatus)),
+                    "reason_for_waiting": .string(self.player?.reasonForWaitingToPlay?.rawValue ?? "none"),
+                    "ready_probe_attempt": .int(10),
+                    "status": .string("timeout")
+                ], context: projectOpenTraceContext)
+            )
         }
     }
 

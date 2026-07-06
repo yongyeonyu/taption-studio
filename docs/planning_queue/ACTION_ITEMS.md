@@ -79,7 +79,10 @@
      frame-drop gates are measured separately from seek cadence.
   1. Touch latency: physical two-finger slice UITouch proof is still required;
      internal replay remains separate. Physical UITouch evidence is now
-     scheduled to be captured during the render-engine gesture slice.
+     scheduled to be captured during the render-engine gesture slice. The live
+     audit now requires the comprehensive physical two-finger slice row to carry
+     `touch_event_source=ui_touch` before this item can be accepted, preventing
+     replay/synthetic rows from closing the physical UITouch gate.
   2. Project open time-to-interactive and tap feedback: immediate project-row
      pressed feedback is now implemented as a local/install slice; project open
      must still stop blocking first interaction on synchronous project/SRT/
@@ -774,6 +777,10 @@
      under one `project_open_trace_id`. This is source/focused-test proof only;
      the live item still needs real connected-iPad timing logs and progressive
      loading work.
+  6. The first progressive source slice now defers file-backed project media
+     attach until after shell/subtitle-paint timing markers are recorded. This
+     is a narrow media-attach scheduling cut, not full background project
+     parsing/autosave/bookmark migration.
 - Remaining actions:
   1. Use the new measurement gate to compare current vs progressive project open
      on at least one large subtitle/reference project and one Photos-backed
@@ -781,10 +788,11 @@
      subtitle paint, media attach, waveform defer, and full open completion.
   2. Split project open into a commercial-app-style progressive path:
      immediately acknowledge the row tap, dismiss or collapse the browser,
-     present an interactive editor shell/loading state, then parse the project
-     manifest, editable SRT, reference tracks, sidecar metadata, autosave backup,
-     and bookmark/security-scope resolution off the main reaction path. Only the
-     final small state application should hop back to the main actor.
+     present an interactive editor shell/loading state, then continue moving the
+     remaining heavy pieces of project manifest parsing, editable SRT/reference
+     track reads, sidecar metadata, autosave backup, and bookmark/security-scope
+     resolution off the main reaction path. The current source slice only moved
+     file-backed media attach behind the shell markers.
   3. Keep reference tracks, waveform/VAD/cut-boundary work, model warmups, and
      heavy autosave environment restore out of the initial time-to-interactive
      path unless the owner explicitly opens that surface. Remove duplicate
@@ -985,6 +993,10 @@
      paths. When hardware keyboard is connected, those synthetic height/lift
      paths need a separate gate so the editor does not switch into the
      software-keyboard layout.
+  4. The keyboard focus matrix classifier now rejects shortcut-responder-only
+     first responder evidence for this lane. Inline no-lift proof must show a
+     real text-edit owner or focused text commit, so a global shortcut responder
+     cannot be mistaken for editable cursor/text ownership.
 - Required behavior:
   1. With a real external keyboard connected, tapping edit mode enters the
      selected subtitle's yellow edit visual state and blinking cursor state on
@@ -1290,6 +1302,18 @@
   `AVPlayerItem.status` sampled synchronously at composition rebuild can be
   `unknown`; successful proof must include a same-reopen `ready_to_play` sample
   captured after the item actually reaches ready, not just `player != nil`.
+- Gate hardening (`2026-07-07`): `analyze_photos_project_reopen_log.py` now
+  rejects project reopen chains that only share `automation_session_id` /
+  `session_id`; project-file/recent/autosave reopen proof must carry an explicit
+  `project_open_trace_id` (or compatible project-open trace field) so unrelated
+  attempts in one launch cannot be stitched into a false pass.
+- Source trace/readiness follow-up (`2026-07-07`): project-open trace context now
+  propagates through Photos project restore, NLE runtime asset attach,
+  multisource composition rebuild, and the delayed
+  `nle_multisource_player_ready` probe. The probe records the same reopen trace
+  plus `AVPlayerItem.status`, time-control status, waiting reason, and attempt
+  count so current-session logs can prove `ready_to_play` for the same reopen
+  rather than reusing a launch-level player-ready sample.
 - Evidence anchors to inspect before implementation:
   `ios/Taption/UI/Release/ContentViewModel+ProjectImports.swift`
   (`loadAISSProject`, `restorePhotoLibraryVideoForProjectLoad`,

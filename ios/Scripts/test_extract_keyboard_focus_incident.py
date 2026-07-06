@@ -320,6 +320,47 @@ class KeyboardFocusIncidentExtractionTests(unittest.TestCase):
             payload["keyboard_focus_matrix_requirement"]["failed_lanes"],
         )
 
+    def test_hardware_keyboard_inline_does_not_pass_from_shortcut_responder_owner(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            latest = Path(temp) / "latest.jsonl"
+            write_jsonl(latest, [
+                {
+                    "automation_session_id": "hardware-shortcut-only",
+                    "event": "input_first_responder_probe",
+                    "timestamp": "2026-07-05T00:00:01Z",
+                    "hardware_keyboard_present": True,
+                    "keyboard_height": 0,
+                    "applied_keyboard_height": 0,
+                    "shortcut_responder_is_first_responder": True,
+                    "resolved_owner": "shortcut_responder",
+                },
+            ])
+
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    str(SCRIPT),
+                    "--latest",
+                    str(latest),
+                    "--latest-session",
+                    "--require-keyboard-focus-matrix",
+                ],
+                check=False,
+                text=True,
+                stdout=subprocess.PIPE,
+            )
+            payload = json.loads(result.stdout)
+
+        hardware_lane = payload["keyboard_focus_matrix"]["hardware_keyboard_inline_no_software_lift"]
+        self.assertEqual(result.returncode, 4)
+        self.assertEqual(hardware_lane["status"], "failed_first_responder_or_focus_missing")
+        self.assertTrue(hardware_lane["pass_fail_fields"]["shortcut_responder_owner_observed"])
+        self.assertFalse(hardware_lane["pass_fail_fields"]["text_edit_first_responder_owner_observed"])
+        self.assertIn(
+            "hardware_keyboard_inline_no_software_lift",
+            payload["keyboard_focus_matrix_requirement"]["failed_lanes"],
+        )
+
     def test_external_keyboard_route_restore_classifies_route_pass(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             latest = Path(temp) / "latest.jsonl"

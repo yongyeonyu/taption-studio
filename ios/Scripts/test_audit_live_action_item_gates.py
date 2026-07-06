@@ -656,6 +656,82 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
         )
         self.assertIn("manual_required", " ".join(touch_item["proof_boundary"]))
 
+    def test_comprehensive_touch_report_requires_physical_ui_touch_source(self) -> None:
+        completed = run_audit(
+            "Automation Mode is disabled.\n"
+            "This device DOES NOT REQUIRE user authentication to enable Automation Mode.\n",
+            "--require-accounted",
+            lock_state_text="passcodeRequired: false\nlocked: false\n",
+            developer_tools_status_text="Developer mode is currently enabled.\n",
+            comprehensive_report={
+                "status": "passed",
+                "features": [
+                    {"feature": "touch", "status": "passed"},
+                    {"feature": "drag", "status": "passed"},
+                    {"feature": "multi-touch", "status": "passed"},
+                    {"feature": "multi-touch drag/pinch", "status": "passed"},
+                    {"feature": "subtitle boundary handle", "status": "passed"},
+                    {"feature": "two-finger slice", "status": "passed"},
+                    {"feature": "two-finger slice replay", "status": "passed"},
+                    {"feature": "touch windows playback split", "status": "passed"},
+                    {"feature": "keyboard input", "status": "passed"},
+                    {"feature": "UX scenario", "status": "passed"},
+                    {"feature": "UI screen/frame validation", "status": "passed"},
+                    {"feature": "source/log analyzer gates", "status": "passed"},
+                ],
+            },
+        )
+
+        self.assertEqual(completed.returncode, 0, completed.stderr + completed.stdout)
+        payload = json.loads(completed.stdout)
+        items = {item["id"]: item for item in payload["items"]}
+        touch_report = items["touch-latency-procreate-class-input-pipeline"]["facts"][
+            "comprehensive_xcui_touch_report"
+        ]
+        self.assertEqual(payload["accepted_count"], 0)
+        self.assertFalse(touch_report["touch_proof_passed"])
+        self.assertFalse(touch_report["physical_two_finger_slice_source_verified"])
+        self.assertEqual(touch_report["physical_two_finger_slice_touch_event_source"], "")
+
+    def test_comprehensive_touch_report_accepts_only_physical_ui_touch_slice(self) -> None:
+        completed = run_audit(
+            "Automation Mode is disabled.\n"
+            "This device DOES NOT REQUIRE user authentication to enable Automation Mode.\n",
+            "--require-accounted",
+            lock_state_text="passcodeRequired: false\nlocked: false\n",
+            developer_tools_status_text="Developer mode is currently enabled.\n",
+            comprehensive_report={
+                "status": "passed",
+                "features": [
+                    {"feature": "touch", "status": "passed"},
+                    {"feature": "drag", "status": "passed"},
+                    {"feature": "multi-touch", "status": "passed"},
+                    {"feature": "multi-touch drag/pinch", "status": "passed"},
+                    {"feature": "subtitle boundary handle", "status": "passed"},
+                    {"feature": "two-finger slice", "status": "passed", "touch_event_source": "ui_touch"},
+                    {"feature": "two-finger slice replay", "status": "passed"},
+                    {"feature": "touch windows playback split", "status": "passed"},
+                    {"feature": "keyboard input", "status": "passed"},
+                    {"feature": "UX scenario", "status": "passed"},
+                    {"feature": "UI screen/frame validation", "status": "passed"},
+                    {"feature": "source/log analyzer gates", "status": "passed"},
+                ],
+            },
+        )
+
+        self.assertEqual(completed.returncode, 0, completed.stderr + completed.stdout)
+        payload = json.loads(completed.stdout)
+        items = {item["id"]: item for item in payload["items"]}
+        touch_item = items["touch-latency-procreate-class-input-pipeline"]
+        self.assertEqual(touch_item["status"], "accepted")
+        self.assertTrue(touch_item["accepted"])
+        self.assertEqual(payload["accepted_count"], 1)
+        self.assertTrue(
+            touch_item["facts"]["comprehensive_xcui_touch_report"][
+                "physical_two_finger_slice_source_verified"
+            ]
+        )
+
     def test_default_command_discovers_latest_touch_keyboard_report(self) -> None:
         reports_root = REPO_ROOT / "ios/Reports/BetaDeviceTest"
         with tempfile.TemporaryDirectory(

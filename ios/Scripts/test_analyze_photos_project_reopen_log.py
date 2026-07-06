@@ -24,7 +24,8 @@ def success_rows(trace_id: str = "project-reopen", start_ms: int = 1000) -> list
     def row(event: str, offset_ms: int, **fields: object) -> dict[str, object]:
         return {
             "event": event,
-            "automation_session_id": trace_id,
+            "automation_session_id": "launch-session",
+            "project_open_trace_id": trace_id,
             "timestamp_ms": start_ms + offset_ms,
             **fields,
         }
@@ -113,6 +114,7 @@ class PhotosProjectReopenLogAnalyzerTests(unittest.TestCase):
             rows.append({
                 "event": "photo_library_access_checked",
                 "automation_session_id": "project-reopen",
+                "project_open_trace_id": "project-reopen",
                 "timestamp_ms": 1030,
                 "context": "project_photo_video_restore",
                 "status_resolved": "denied",
@@ -120,6 +122,7 @@ class PhotosProjectReopenLogAnalyzerTests(unittest.TestCase):
             rows.append({
                 "event": "project_photo_video_restore_failed",
                 "automation_session_id": "project-reopen",
+                "project_open_trace_id": "project-reopen",
                 "timestamp_ms": 1040,
                 "status": "error",
                 "reason": "Photo Library permission denied.",
@@ -139,7 +142,13 @@ class PhotosProjectReopenLogAnalyzerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             log = Path(temp) / "mapping.jsonl"
             write_jsonl(log, [
-                {"event": "project_loaded", "automation_session_id": "mapping", "timestamp_ms": 1000, "status": "ok"},
+                {
+                    "event": "project_loaded",
+                    "automation_session_id": "mapping",
+                    "project_open_trace_id": "mapping",
+                    "timestamp_ms": 1000,
+                    "status": "ok",
+                },
             ])
             result = self.run_analyzer(log, "--latest-trace")
 
@@ -179,6 +188,7 @@ class PhotosProjectReopenLogAnalyzerTests(unittest.TestCase):
             rows.append({
                 "event": "nle_photo_library_runtime_reattachment_completed",
                 "automation_session_id": "project-reopen",
+                "project_open_trace_id": "project-reopen",
                 "timestamp_ms": 1075,
                 "status": "failed",
                 "requested_clip_count": 2,
@@ -189,6 +199,7 @@ class PhotosProjectReopenLogAnalyzerTests(unittest.TestCase):
             rows.append({
                 "event": "nle_photo_library_runtime_reattachment_recovery_needed",
                 "automation_session_id": "project-reopen",
+                "project_open_trace_id": "project-reopen",
                 "timestamp_ms": 1080,
                 "status": "missing_photo_asset",
             })
@@ -214,6 +225,7 @@ class PhotosProjectReopenLogAnalyzerTests(unittest.TestCase):
             rows.append({
                 "event": "nle_multisource_composition_rebuild_skipped",
                 "automation_session_id": "project-reopen",
+                "project_open_trace_id": "project-reopen",
                 "timestamp_ms": 1110,
                 "status": "missing_runtime_asset",
                 "missing_clip_ids": "clip_a,clip_b",
@@ -257,6 +269,43 @@ class PhotosProjectReopenLogAnalyzerTests(unittest.TestCase):
         self.assertIn("player_not_ready_after_composition_rebuild", payload["failures"])
         self.assertIn("player_ready", payload["project_reopen_matrix"]["missing_required_steps"])
 
+    def test_post_rebuild_player_ready_event_can_close_ready_step(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            log = Path(temp) / "post-ready.jsonl"
+            rows = success_rows()
+            for row in rows:
+                if row["event"] == "nle_multisource_composition_rebuild_completed":
+                    row["item_status"] = "unknown"
+            rows.append({
+                "event": "nle_multisource_player_ready",
+                "automation_session_id": "launch-session",
+                "project_open_trace_id": "project-reopen",
+                "timestamp_ms": 1140,
+                "status": "ready",
+                "player_ready": True,
+                "item_status": "ready_to_play",
+            })
+            write_jsonl(log, rows)
+            result = self.run_analyzer(log, "--latest-trace")
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["project_reopen_matrix"]["status"], "passed")
+
+    def test_launch_session_id_without_project_open_trace_is_not_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            log = Path(temp) / "session-only.jsonl"
+            rows = success_rows()
+            for row in rows:
+                row.pop("project_open_trace_id", None)
+                row["automation_session_id"] = "launch-session"
+            write_jsonl(log, rows)
+            result = self.run_analyzer(log, "--latest-trace")
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertIn("missing_per_reopen_project_open_trace_id", payload["failures"])
+
     def test_latest_trace_ignores_stale_direct_picker_control(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             log = Path(temp) / "latest.jsonl"
@@ -276,10 +325,10 @@ class PhotosProjectReopenLogAnalyzerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             log = Path(temp) / "manual.jsonl"
             rows = [
-                {"event": "project_loaded", "automation_session_id": "manual", "timestamp_ms": 1000, "status": "ok"},
-                {"event": "project_photo_video_restore_requested", "automation_session_id": "manual", "timestamp_ms": 1010, "status": "requested"},
-                {"event": "project_photo_video_restore_failed", "automation_session_id": "manual", "timestamp_ms": 1020, "status": "error", "reason": "Selected Photos video was not found."},
-                {"event": "photo_library_limited_picker_presented", "automation_session_id": "manual", "timestamp_ms": 1030, "context": "project_photo_video_restore"},
+                {"event": "project_loaded", "automation_session_id": "manual", "project_open_trace_id": "manual", "timestamp_ms": 1000, "status": "ok"},
+                {"event": "project_photo_video_restore_requested", "automation_session_id": "manual", "project_open_trace_id": "manual", "timestamp_ms": 1010, "status": "requested"},
+                {"event": "project_photo_video_restore_failed", "automation_session_id": "manual", "project_open_trace_id": "manual", "timestamp_ms": 1020, "status": "error", "reason": "Selected Photos video was not found."},
+                {"event": "photo_library_limited_picker_presented", "automation_session_id": "manual", "project_open_trace_id": "manual", "timestamp_ms": 1030, "context": "project_photo_video_restore"},
             ]
             write_jsonl(log, rows)
             result = self.run_analyzer(log, "--latest-trace")
@@ -290,6 +339,21 @@ class PhotosProjectReopenLogAnalyzerTests(unittest.TestCase):
         self.assertTrue(
             payload["proof_boundary"]["manual_photos_selection_required_when_automation_cannot_drive_picker"]
         )
+
+    def test_session_scoped_project_chain_without_reopen_trace_is_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            log = Path(temp) / "session-only.jsonl"
+            rows = success_rows()
+            for row in rows:
+                row.pop("project_open_trace_id", None)
+            write_jsonl(log, rows)
+            result = self.run_analyzer(log, "--latest-trace")
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertIn("project_open_trace_id_missing", payload["failures"])
+        self.assertFalse(payload["project_reopen_matrix"]["project_open_trace_id_present"])
+        self.assertTrue(payload["project_reopen_matrix"]["requires_project_open_trace_id"])
 
 
 if __name__ == "__main__":

@@ -72,6 +72,74 @@
   thresholded connected-iPad timing proof, and row pressed-feedback visual/feel
   proof before closure.
 
+### `project-open-file-backed-media-attach-defer`
+
+- 완료: 보조3 progressive project-open slice를 Dex가 검토해 수정채택했다.
+  File-backed `.aissproj` opens now publish the editor shell / subtitle paint
+  timing markers before loading the referenced media player. The media attach
+  request is held as a pending URL and started only after
+  `project_shell_interactive` / `project_subtitles_first_painted` have been
+  recorded for that open.
+- 완료: this narrows the first progressive-loading cut to media attach
+  scheduling only. Project manifest/SRT/reference parsing, bookmark resolution,
+  and autosave restore are still on the remaining live path until later
+  thresholded proof says otherwise.
+- Owner files:
+  `ios/Taption/UI/Release/ContentViewModel+ProjectImports.swift`,
+  `ios/TaptionTests/UI/ContentViewModelTests+Import.swift`.
+- 검증:
+  - Connected-iPad focused tests passed:
+    `TaptionTests/ContentViewModelTests/openingRecentFileBackedAISSProjectDefersMediaAttachUntilShellInteractive`
+    and
+    `TaptionTests/ContentViewModelTests/openingRecentAISSProjectEmitsCompleteProjectOpenTimingTrace`.
+  - `git diff --check` 통과.
+  - Generic iOS build-for-testing 통과. Existing unrelated Swift 6
+    actor-isolation warnings in `SubtitleMergeProposalActionMenuStateTests.swift`
+    still appear.
+- 남은 게이트: this does not close project-open perceived speed. The live item
+  still needs same-device timing logs with explicit thresholds and a large
+  project / Photos-backed project comparison.
+
+### `photos-project-reopen-per-trace-ready-sample`
+
+- 완료: 보조1 Photos reopen trace/readiness slice를 Dex가 검토해 수정채택했다.
+  Project-open trace context now propagates into Photos project restore logs,
+  NLE Photos runtime reattachment logs, NLE multisource composition rebuild logs,
+  and the follow-up player-ready probe.
+- 완료: `nle_multisource_player_ready` is emitted after the composition rebuild
+  with the same `project_open_trace_id` and records
+  `AVPlayerItem.status`, `time_control_status`, waiting reason, attempt count,
+  and `player_ready`. If the item status is initially `unknown`, the app polls
+  briefly before logging ready / not-ready / timeout so the analyzer can require
+  a same-reopen `ready_to_play` sample.
+- Owner files:
+  `ios/Taption/UI/Release/ContentViewModel.swift`,
+  `ios/Taption/UI/Release/ContentViewModel+ProjectImports.swift`,
+  `ios/Taption/UI/Release/ContentViewModel+NLEMulticlip.swift`,
+  `ios/Taption/UI/Release/ContentViewModel+MediaOpen.swift`,
+  `ios/TaptionTests/UI/ContentViewModelTests+Import.swift`.
+- 검증:
+  - Connected-iPad focused Photos/NLE tests passed:
+    `importingPhotoLibraryAISSProjectRestoresVideoRuntimeWithoutReplacingProjectState`,
+    `openingRecentPhotoLibraryAISSProjectRestoresAlbumVideoRuntime`,
+    `importingSplitPhotoLibraryAISSProjectRestoresSharedAlbumRuntimeToAllClips`,
+    `importingProjectLevelPhotoLibraryAISSProjectRestoresNestedCutClipIDsWithStaleSources`,
+    `photoLibraryProjectRuntimeReattachmentDoesNotAppendDuplicateClip`, and
+    `photoLibraryRuntimeReattachmentReportsMissingAssetFailureWithoutFalseOK`.
+  - Script gate batch passed:
+    `python3 -m unittest ios/Scripts/test_analyze_photos_project_reopen_log.py
+    ios/Scripts/test_run_photos_project_reopen_log_gate.py
+    ios/Scripts/test_audit_live_action_item_gates.py
+    ios/Scripts/test_extract_keyboard_focus_incident.py` (`48 tests`).
+  - `python3 ios/Scripts/audit_live_action_item_gates.py --repo-root .
+    --require-accounted` passed with `16` items, `accepted_count=0`,
+    `safely_blocked_count=16`.
+  - Generic iOS build-for-testing passed.
+- 남은 게이트: this provides source/focused-test and fail-closed analyzer
+  readiness only. The live Photos reopen item still requires a same-session
+  connected-iPad album-backed project-file or recent-project reopen log with
+  video/player ready and playback proof.
+
 ### `settings-modal-generous-unified-tab-size` local frame slice
 
 - 완료: 보조2 branch `codex/settings-modal-unified-frame` /
@@ -144,6 +212,66 @@
 - 남은 게이트: this proves local responder dispatch logic only. The live
   external-keyboard regression item still requires route-by-route proof with a
   real external keyboard on the connected iPad.
+
+### `keyboard-focus-matrix-hardware-owner-strictness`
+
+- 완료: 보조2 scripts-only classifier slice를 Dex가 검토해 수정채택했다.
+  `hardware_keyboard_inline_no_software_lift` proof lane no longer accepts the
+  global shortcut responder as a valid text-edit owner by itself.
+- 완료: the hardware-keyboard inline no-lift lane now requires focused text
+  commit evidence or a text-edit owner first responder: active text view,
+  keyboard-retention text field, or retention field. A shortcut-responder-only
+  first responder is reported separately so it cannot false-pass inline edit
+  proof.
+- Owner files:
+  `ios/Scripts/extract_keyboard_focus_incident.py`,
+  `ios/Scripts/test_extract_keyboard_focus_incident.py`.
+- 검증:
+  - `python3 -m unittest ios/Scripts/test_extract_keyboard_focus_incident.py`
+    통과 (`13 tests`).
+  - `python3 -m py_compile ios/Scripts/extract_keyboard_focus_incident.py
+    ios/Scripts/test_extract_keyboard_focus_incident.py` 통과.
+  - `git diff --check -- ios/Scripts/extract_keyboard_focus_incident.py
+    ios/Scripts/test_extract_keyboard_focus_incident.py` 통과.
+- 남은 게이트: connected-iPad proof with a real external keyboard is still
+  required. Logs must show hardware keyboard present, software/applied keyboard
+  height below the lift threshold, and real text-view/retention/focused-commit
+  ownership for the same edit route.
+
+### `proof-false-ok-gate-hardening`
+
+- 완료: CPD handoff
+  `docs/agent_communication/sentinel/handoffs/20260706T183559Z-cpd-action_items-proof-boundary-review-after-aaa59d2.md`
+  was received and Dex adopted the two highest-risk false-ok blockers.
+- 완료: touch-latency live audit can no longer accept a comprehensive physical
+  two-finger slice row from status text alone. The row must explicitly report
+  `touch_event_source=ui_touch`; otherwise the physical UITouch proof remains
+  open even when the report says `status=passed`.
+- 완료: Photos project reopen analyzer no longer groups project reopen chains by
+  launch-scoped `automation_session_id` / `session_id`. Project-file, recent, or
+  autosave reopen proof must include a per-reopen trace field such as
+  `project_open_trace_id`; otherwise the analyzer fails with
+  `project_open_trace_id_missing`.
+- Owner files:
+  `ios/Scripts/audit_live_action_item_gates.py`,
+  `ios/Scripts/test_audit_live_action_item_gates.py`,
+  `ios/Scripts/analyze_photos_project_reopen_log.py`,
+  `ios/Scripts/test_analyze_photos_project_reopen_log.py`,
+  `docs/agent_communication/sentinel/handoff.md`,
+  `docs/agent_communication/sentinel/handoffs/20260706T183559Z-cpd-action_items-proof-boundary-review-after-aaa59d2.md`.
+- 검증:
+  - `python3 -m unittest ios/Scripts/test_analyze_photos_project_reopen_log.py
+    ios/Scripts/test_audit_live_action_item_gates.py` 통과 (`26 tests`).
+  - `python3 -m py_compile ios/Scripts/analyze_photos_project_reopen_log.py
+    ios/Scripts/test_analyze_photos_project_reopen_log.py
+    ios/Scripts/audit_live_action_item_gates.py
+    ios/Scripts/test_audit_live_action_item_gates.py` 통과.
+  - `python3 ios/Scripts/audit_live_action_item_gates.py --repo-root .
+    --require-accounted` 통과: `16` items, `accepted_count=0`,
+    `safely_blocked_count=16`.
+- 남은 게이트: this closes only false-ok audit/analyzer hardening. It does not
+  provide the physical two-finger UITouch proof or the same-session album-backed
+  project reopen proof.
 
 ### `cpd-opencut-render-architecture-deep-dive`
 

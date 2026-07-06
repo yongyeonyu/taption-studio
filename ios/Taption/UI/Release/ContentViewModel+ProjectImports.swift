@@ -252,19 +252,39 @@ extension ContentViewModel {
         projectOpenTimingTrace = nil
     }
 
+    func currentProjectOpenTraceContext() -> ProjectOpenTraceContext? {
+        projectOpenTimingTrace.map(ProjectOpenTraceContext.init(trace:))
+    }
+
+    func projectOpenTraceFields(
+        _ context: ProjectOpenTraceContext?
+    ) -> [String: AutomationLogValue] {
+        guard let context else { return [:] }
+        return [
+            "project_open_trace_id": .string(context.traceID),
+            "project_open_entry_id": .string(context.entryID),
+            "project_open_path": .string(context.projectPath),
+            "project_open_display_name": .string(context.displayName),
+            "project_open_surface": .string(context.surface),
+            "source_kind": .string(context.sourceKind)
+        ]
+    }
+
+    func fieldsWithProjectOpenTrace(
+        _ fields: [String: AutomationLogValue],
+        context: ProjectOpenTraceContext?
+    ) -> [String: AutomationLogValue] {
+        var resolvedFields = fields
+        resolvedFields.merge(projectOpenTraceFields(context)) { _, new in new }
+        return resolvedFields
+    }
+
     private func logProjectOpenTimingEvent(
         _ event: String,
         fields: [String: AutomationLogValue]
     ) {
         guard let trace = projectOpenTimingTrace else { return }
-        var resolvedFields: [String: AutomationLogValue] = [
-            "project_open_trace_id": .string(trace.traceID),
-            "project_open_entry_id": .string(trace.entryID),
-            "project_open_path": .string(trace.projectPath),
-            "project_open_display_name": .string(trace.displayName),
-            "project_open_surface": .string(trace.surface),
-            "source_kind": .string(trace.sourceKind)
-        ]
+        var resolvedFields = projectOpenTraceFields(ProjectOpenTraceContext(trace: trace))
         for (key, value) in fields {
             resolvedFields[key] = value
         }
@@ -520,6 +540,7 @@ extension ContentViewModel {
             let usesProjectNLETimeline = mapped.mode.trimmingCharacters(in: .whitespacesAndNewlines)
                 .lowercased() == "multiclip" || mapped.clips.count > 1
             var pendingPhotoLibraryProjectRestore: (identifier: String, displayName: String)?
+            var pendingFileProjectMediaLoadURL: URL?
             var projectOpenRuntimeMediaWillAttach = false
             var projectOpenNoRuntimeMediaReason = "metadata_only"
 
@@ -532,7 +553,7 @@ extension ContentViewModel {
                     projectOpenNoRuntimeMediaReason = "nle_timeline_selection_only"
                 } else {
                     projectOpenRuntimeMediaWillAttach = true
-                    loadVideo(from: mediaURL)
+                    pendingFileProjectMediaLoadURL = mediaURL
                 }
             } else if let photoLibraryVideoIdentifier {
                 // Owner-requested access algorithm: confirm/request Photos
@@ -558,12 +579,12 @@ extension ContentViewModel {
                     projectOpenNoRuntimeMediaReason = "photo_library_restore_deferred_to_nle"
                     logAutomation(
                         "project_photo_video_restore_deferred_to_nle",
-                        fields: [
+                        fields: fieldsWithProjectOpenTrace([
                             "project": .string(AutomationLogger.pathTail(url)),
                             "clip_count": .int(mapped.clips.count),
                             "source": .string("photo_library_project"),
                             "status": .string("deferred")
-                        ]
+                        ], context: currentProjectOpenTraceContext())
                     )
                 }
             } else {
@@ -603,12 +624,16 @@ extension ContentViewModel {
                 projectURL: url,
                 subtitleCount: subtitles.count
             )
+            if let pendingFileProjectMediaLoadURL {
+                loadVideo(from: pendingFileProjectMediaLoadURL)
+                statusMessage = AppUIStrings.projectLoadedMessage(displayTitle, subtitleCount: subtitles.count)
+            }
             if !projectOpenRuntimeMediaWillAttach {
                 markProjectOpenNoRuntimeMediaIfNeeded(reason: projectOpenNoRuntimeMediaReason)
             }
             logAutomation(
                 "project_loaded",
-                fields: [
+                fields: fieldsWithProjectOpenTrace([
                     "filename": .string(AutomationLogger.pathTail(url)),
                     "title": .string(mapped.title),
                     "final_srt": .string(AutomationLogger.pathTail(result.trackURL)),
@@ -619,7 +644,7 @@ extension ContentViewModel {
                     "total_frames": .int(mapped.totalFrames),
                     "last_playhead_frame": .int(mapped.lastPlayheadFrame),
                     "status": .string("ok")
-                ]
+                ], context: currentProjectOpenTraceContext())
             )
             if let pendingPhotoLibraryProjectRestore {
                 restorePhotoLibraryVideoForProjectLoad(
@@ -640,11 +665,11 @@ extension ContentViewModel {
             statusMessage = AppUIStrings.projectLoadFailed(error.localizedDescription)
             logAutomation(
                 "project_load_failed",
-                fields: [
+                fields: fieldsWithProjectOpenTrace([
                     "filename": .string(AutomationLogger.pathTail(url)),
                     "status": .string("error"),
                     "reason": .string(error.localizedDescription)
-                ]
+                ], context: currentProjectOpenTraceContext())
             )
         }
     }
@@ -663,21 +688,23 @@ extension ContentViewModel {
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .nilIfEmpty ?? AutomationLogger.pathTail(projectURL)
         let requestID = UUID()
+        let traceContext = currentProjectOpenTraceContext()
+        photoLibraryProjectRestoreTraceContext = traceContext
         photoLibraryVideoLoadRequestID = requestID
         mediaOpenPreparationTask?.cancel()
         mediaOpenPreparationTask = nil
         logAutomation(
             "project_photo_video_restore_requested",
-            fields: [
+            fields: fieldsWithProjectOpenTrace([
                 "project": .string(AutomationLogger.pathTail(projectURL)),
                 "display_name": .string(displayName),
                 "source": .string("photo_library_project"),
                 "has_identifier": .bool(true),
                 "status": .string("requested")
-            ]
+            ], context: traceContext)
         )
 
-        Task { @MainActor [weak self] in
+        Task { @MainActor [weak self, traceContext] in
             guard let self else { return }
             do {
                 let video = try await self.photoLibraryVideoProjectLoader(identifier)
@@ -691,19 +718,20 @@ extension ContentViewModel {
                 self.attachPhotoLibraryProjectVideo(
                     video,
                     requestedIdentifier: identifier,
-                    projectURL: projectURL
+                    projectURL: projectURL,
+                    projectOpenTraceContext: traceContext
                 )
             } catch {
                 guard self.photoLibraryVideoLoadRequestID == requestID else { return }
                 self.statusMessage = AppUIStrings.photoVideoOpenFailed(error.localizedDescription)
                 self.logAutomation(
                     "project_photo_video_restore_failed",
-                    fields: [
+                    fields: self.fieldsWithProjectOpenTrace([
                         "project": .string(AutomationLogger.pathTail(projectURL)),
                         "source": .string("photo_library_project"),
                         "status": .string("error"),
                         "reason": .string(error.localizedDescription)
-                    ]
+                    ], context: traceContext)
                 )
                 self.routePhotoLibraryProjectRestoreFailureIfNeeded(error)
             }
@@ -725,8 +753,10 @@ extension ContentViewModel {
     private func attachPhotoLibraryProjectVideo(
         _ video: PhotoLibraryVideoPlaybackAsset,
         requestedIdentifier: String,
-        projectURL: URL
+        projectURL: URL,
+        projectOpenTraceContext: ProjectOpenTraceContext?
     ) {
+        photoLibraryProjectRestoreTraceContext = projectOpenTraceContext
         playbackController.clear()
         player = nil
         setPlaybackActive(false)
@@ -736,13 +766,23 @@ extension ContentViewModel {
         if videoState.sourceName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             videoState.sourceName = video.displayName
         }
+        markProjectOpenMediaAttachStartedIfNeeded(
+            source: "photos_project_restore",
+            requestID: loadSession.metadataRequestID
+        )
         prepareLoadedMediaPlayerIfNeeded(
             for: video.asset,
             requestID: loadSession.metadataRequestID,
             event: "project_photo_video_loaded",
             filename: video.displayName,
             playbackSource: "photos_project_restore",
-            source: "photo_library"
+            source: "photo_library",
+            additionalFields: projectOpenTraceFields(projectOpenTraceContext)
+        )
+        markProjectOpenMediaAttachReadyIfNeeded(
+            source: "photos_project_restore",
+            requestID: loadSession.metadataRequestID,
+            status: Self.projectPhotoPlayerItemStatus(player?.currentItem?.status)
         )
         scheduleWaveformLoad(
             from: video.asset,
@@ -750,13 +790,18 @@ extension ContentViewModel {
             cacheKey: "photo-library:\(requestedIdentifier)",
             requestID: loadSession.waveformRequestID
         )
+        markProjectOpenWaveformDeferredStartedIfNeeded(
+            requestID: loadSession.waveformRequestID,
+            status: "scheduled"
+        )
         let attachedClipCount = attachNLEPhotoLibraryRuntimeAsset(
             video.asset,
             requestedIdentifier: requestedIdentifier,
             reason: "photo_library_project_runtime_attached",
             attachesUnidentifiedPhotoClips: true,
             unidentifiedPhotoClipSourceIdentities: projectLevelPhotoRuntimeSourceIdentitiesForDirectRestore(),
-            unidentifiedPhotoClipIDRoots: projectLevelPhotoRuntimeClipIDRootsForDirectRestore()
+            unidentifiedPhotoClipIDRoots: projectLevelPhotoRuntimeClipIDRootsForDirectRestore(),
+            projectOpenTraceContext: projectOpenTraceContext
         )
         let projectVideoClipCount = nleTimelineClips.filter { clip in
             clip.kind == .video || clip.timelineTrackType == "video"
@@ -766,7 +811,7 @@ extension ContentViewModel {
             : (attachedClipCount == 0 ? "failed_runtime_attach" : "partial_runtime_attach")
         logAutomation(
             "project_photo_video_restored",
-            fields: [
+            fields: fieldsWithProjectOpenTrace([
                 "project": .string(AutomationLogger.pathTail(projectURL)),
                 "filename": .string(video.displayName),
                 "is_player_ready": .bool(player != nil),
@@ -778,7 +823,7 @@ extension ContentViewModel {
                 "waveform_request_id": .string(loadSession.waveformRequestID.uuidString),
                 "source": .string("photo_library_project"),
                 "status": .string(runtimeAttachmentStatus)
-            ]
+            ], context: projectOpenTraceContext)
         )
     }
 
@@ -1053,10 +1098,10 @@ extension ContentViewModel {
 
         logAutomation(
             "recent_project_opened",
-            fields: [
+            fields: fieldsWithProjectOpenTrace([
                 "filename": .string(entry.displayName),
                 "status": .string("requested")
-            ]
+            ], context: currentProjectOpenTraceContext())
         )
         loadAISSProject(from: access.url)
         restoreRecentAutosaveNLETimelineIfAvailable(for: entry)

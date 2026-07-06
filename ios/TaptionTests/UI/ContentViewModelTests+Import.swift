@@ -942,6 +942,27 @@ extension ContentViewModelTests {
         #expect(model.subtitles.map(\.text) == ["Project final one", "Project final two"])
         #expect(recorder.events.filter { $0.0 == "project_photo_video_restore_requested" }.count >= 2)
         #expect(recorder.events.filter { $0.0 == "project_photo_video_restored" }.count >= 2)
+        let tracedEvents = recorder.events.filter { _, fields in
+            if case .string? = fields["project_open_trace_id"] {
+                return true
+            }
+            return false
+        }
+        let traceIDs = Set(tracedEvents.compactMap { _, fields -> String? in
+            if case .string(let traceID)? = fields["project_open_trace_id"] {
+                return traceID
+            }
+            return nil
+        })
+        #expect(traceIDs.count == 1)
+        let tracedEventNames = Set(tracedEvents.map(\.0))
+        #expect([
+            "recent_project_opened",
+            "project_loaded",
+            "project_photo_video_restore_requested",
+            "project_photo_video_loaded",
+            "project_photo_video_restored"
+        ].allSatisfy { tracedEventNames.contains($0) })
     }
 
     @Test func importingAISSProjectRestoresPhotoRuntimeFromTimelineClipSource() async throws {
@@ -1904,6 +1925,53 @@ extension ContentViewModelTests {
         #expect(completeEvent.1["status"] == .string("ok"))
         let waveformEvent = try #require(timingEvents.first { $0.0 == "waveform_deferred_started" })
         #expect(waveformEvent.1["status"] == .string("not_scheduled_no_runtime_media"))
+    }
+
+    @Test func openingRecentFileBackedAISSProjectDefersMediaAttachUntilShellInteractive() throws {
+        let suiteName = "ContentViewModelTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let recentProjectStore = RecentProjectStore(defaults: defaults)
+        let fixture = try makeAISSProjectFixture()
+        let mediaURL = fixture.projectURL.deletingLastPathComponent()
+            .appending(path: "project_video.mp4")
+        #expect(FileManager.default.createFile(atPath: mediaURL.path(), contents: Data()))
+        _ = recentProjectStore.recordProject(url: fixture.projectURL)
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(
+            previewMode: false,
+            recentProjectStore: recentProjectStore,
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+        let recent = try #require(model.recentProjects.first)
+        let requiredEvents = [
+            "project_row_touch_down",
+            "project_browser_dismiss_started",
+            "project_shell_interactive",
+            "project_subtitles_first_painted",
+            "media_attach_started",
+            "media_attach_ready",
+            "waveform_deferred_started",
+            "project_open_complete"
+        ]
+
+        model.recordProjectRowTouchDown(recent, surface: "home_recent")
+        model.openRecentProject(recent)
+
+        let timingEvents = recorder.events.filter { event, _ in
+            requiredEvents.contains(event)
+        }
+        #expect(timingEvents.map { $0.0 } == requiredEvents)
+        let allEventNames = recorder.events.map(\.0)
+        let shellIndex = try #require(allEventNames.firstIndex(of: "project_shell_interactive"))
+        let mediaAttachIndex = try #require(allEventNames.firstIndex(of: "media_attach_started"))
+        let videoLoadedIndex = try #require(allEventNames.firstIndex(of: "video_loaded"))
+        #expect(shellIndex < mediaAttachIndex)
+        #expect(shellIndex < videoLoadedIndex)
+        #expect(model.selectedVideoURL?.standardizedFileURL.path == mediaURL.standardizedFileURL.path)
+        #expect(model.statusMessage == AppUIStrings.projectLoadedMessage("Project Fixture", subtitleCount: 2))
     }
 
     @Test func loadingPhotoVideoThenSRTRecordsMixedMediaSessionAsRecent() async throws {

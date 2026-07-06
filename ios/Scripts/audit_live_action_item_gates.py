@@ -411,6 +411,7 @@ def comprehensive_touch_report_analysis(path: Path | None) -> dict[str, Any]:
 
     rows = payload.get("features")
     row_statuses: dict[str, str] = {}
+    row_fields: dict[str, dict[str, Any]] = {}
     if isinstance(rows, list):
         for row in rows:
             if not isinstance(row, dict):
@@ -418,6 +419,7 @@ def comprehensive_touch_report_analysis(path: Path | None) -> dict[str, Any]:
             feature = str(row.get("feature") or "")
             if feature:
                 row_statuses[feature] = str(row.get("status") or "")
+                row_fields[feature] = row
 
     required_passed_rows = [
         "touch",
@@ -437,6 +439,13 @@ def comprehensive_touch_report_analysis(path: Path | None) -> dict[str, Any]:
         if row_statuses.get(row) != "passed"
     ]
     physical_slice_status = row_statuses.get("two-finger slice", "")
+    physical_slice_row = row_fields.get("two-finger slice", {})
+    physical_slice_touch_event_source = str(
+        physical_slice_row.get("touch_event_source")
+        or physical_slice_row.get("event_source")
+        or ""
+    )
+    physical_slice_source_verified = physical_slice_touch_event_source == "ui_touch"
     manual_gap = (
         payload.get("status") == "passed_with_manual_physical_slice_gap"
         and physical_slice_status == "manual_required"
@@ -445,6 +454,7 @@ def comprehensive_touch_report_analysis(path: Path | None) -> dict[str, Any]:
     touch_proof_passed = (
         payload.get("status") == "passed"
         and physical_slice_status == "passed"
+        and physical_slice_source_verified
         and not missing_or_failed_rows
     )
     return {
@@ -454,6 +464,8 @@ def comprehensive_touch_report_analysis(path: Path | None) -> dict[str, Any]:
         "row_statuses": row_statuses,
         "missing_or_failed_rows": missing_or_failed_rows,
         "physical_two_finger_slice_status": physical_slice_status,
+        "physical_two_finger_slice_touch_event_source": physical_slice_touch_event_source,
+        "physical_two_finger_slice_source_verified": physical_slice_source_verified,
         "touch_proof_passed": touch_proof_passed,
         "manual_physical_slice_gap": manual_gap,
     }

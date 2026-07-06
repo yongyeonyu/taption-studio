@@ -160,6 +160,24 @@ final class ContentViewModel: ObservableObject {
         var didLogOpenComplete = false
     }
 
+    struct ProjectOpenTraceContext {
+        let traceID: String
+        let entryID: String
+        let projectPath: String
+        let displayName: String
+        let sourceKind: String
+        let surface: String
+
+        init(trace: ProjectOpenTimingTrace) {
+            traceID = trace.traceID
+            entryID = trace.entryID
+            projectPath = trace.projectPath
+            displayName = trace.displayName
+            sourceKind = trace.sourceKind
+            surface = trace.surface
+        }
+    }
+
     enum NLELoadedMediaTimelineSource: Equatable {
         case file(URL)
         case photoLibrary(String)
@@ -180,6 +198,7 @@ final class ContentViewModel: ObservableObject {
         var preservesExistingSpeechRanges: Bool
         var startsPlaybackWhenReady: Bool
         var preservingSelectionForEditingOnPlaybackStart: Bool
+        var projectOpenTraceContext: ProjectOpenTraceContext?
     }
 
     struct NLEBatchMediaOpenDraft {
@@ -516,6 +535,7 @@ final class ContentViewModel: ObservableObject {
     var metadataLoadTask: Task<Void, Never>?
     var cutBoundaryDetectionTask: Task<Void, Never>?
     var projectOpenTimingTrace: ProjectOpenTimingTrace?
+    var photoLibraryProjectRestoreTraceContext: ProjectOpenTraceContext?
     var cutBoundaryDetectionLastStatus = "idle"
     var cutBoundaryDetectionLastSampleCount = 0
     var launchInterstitialTask: Task<Void, Never>?

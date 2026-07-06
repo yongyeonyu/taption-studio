@@ -551,7 +551,8 @@ extension ContentViewModel {
             event: String,
             filename: String,
             playbackSource: String,
-            source: String? = nil
+            source: String? = nil,
+            additionalFields: [String: AutomationLogValue] = [:]
         ) {
             var fields: [String: AutomationLogValue] = [
                 "filename": .string(filename),
@@ -562,6 +563,7 @@ extension ContentViewModel {
             if let source {
                 fields["source"] = .string(source)
             }
+            fields.merge(additionalFields) { _, new in new }
             logAutomation(event, fields: fields)
         }
     
@@ -571,7 +573,8 @@ extension ContentViewModel {
             event: String,
             filename: String,
             playbackSource: String,
-            source: String? = nil
+            source: String? = nil,
+            additionalFields: [String: AutomationLogValue] = [:]
         ) {
             let apply: @MainActor () -> Void = { [weak self] in
                 guard let self else { return }
@@ -580,7 +583,8 @@ extension ContentViewModel {
                     event: event,
                     filename: filename,
                     playbackSource: playbackSource,
-                    source: source
+                    source: source,
+                    additionalFields: additionalFields
                 )
             }
     

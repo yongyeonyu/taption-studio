@@ -48,6 +48,12 @@ FIRST_RESPONDER_FIELDS = (
     "retention_field_is_first_responder",
 )
 
+TEXT_EDIT_FIRST_RESPONDER_FIELDS = (
+    "active_text_view_is_first_responder",
+    "keyboard_retention_text_field_is_first_responder",
+    "retention_field_is_first_responder",
+)
+
 
 def load_jsonl(path: Path) -> Iterable[dict[str, Any]]:
     with path.open("r", encoding="utf-8") as handle:
@@ -214,6 +220,10 @@ def has_first_responder_owner(record: dict[str, Any]) -> bool:
     return any(bool_value(record.get(field)) for field in FIRST_RESPONDER_FIELDS)
 
 
+def has_text_edit_first_responder_owner(record: dict[str, Any]) -> bool:
+    return any(bool_value(record.get(field)) for field in TEXT_EDIT_FIRST_RESPONDER_FIELDS)
+
+
 def is_explicit_hide_record(record: dict[str, Any]) -> bool:
     haystack = record_haystack(record)
     return (
@@ -269,6 +279,9 @@ def classify_keyboard_focus_matrix(
     first_responder_owner_records = [
         record for record in keyboard_records if has_first_responder_owner(record)
     ]
+    text_edit_first_responder_owner_records = [
+        record for record in keyboard_records if has_text_edit_first_responder_owner(record)
+    ]
     keyboard_input_records = [
         record for record in keyboard_records if is_keyboard_input_record(record)
     ]
@@ -314,7 +327,7 @@ def classify_keyboard_focus_matrix(
     if hardware_keyboard_records:
         if software_lift_seen:
             hardware_status = "failed_software_keyboard_lift"
-        elif focus_committed or first_responder_owner_records:
+        elif focus_committed or text_edit_first_responder_owner_records:
             hardware_status = "passed_no_software_lift_first_responder_alive"
         else:
             hardware_status = "failed_first_responder_or_focus_missing"
@@ -386,10 +399,15 @@ def classify_keyboard_focus_matrix(
                 "software_lift_seen": software_lift_seen,
                 "max_keyboard_or_applied_height": max_height,
                 "focus_committed": focus_committed,
-                "first_responder_owner_observed": bool(first_responder_owner_records),
+                "text_edit_first_responder_owner_observed": bool(text_edit_first_responder_owner_records),
+                "shortcut_responder_owner_observed": any(
+                    bool_value(record.get("shortcut_responder_is_first_responder"))
+                    for record in first_responder_owner_records
+                ),
             },
             {
                 "hardware_keyboard_record_count": len(hardware_keyboard_records),
+                "text_edit_first_responder_owner_record_count": len(text_edit_first_responder_owner_records),
                 "first_responder_owner_record_count": len(first_responder_owner_records),
             },
         ),
