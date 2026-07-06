@@ -49,6 +49,7 @@ final class TimelineTrackHostUIView: UIView {
     private let playheadLayer = CALayer()
     private var configuredTopY: CGFloat = 0
     private var configuredHeight: CGFloat = 0
+    private var frameInputSampleCount: UInt64 = 0
     var onDismantle: (() -> Void)?
 
     override init(frame: CGRect) {
@@ -85,6 +86,7 @@ final class TimelineTrackHostUIView: UIView {
     func applyFrame(snapshot: TimelineSnapshot, frameInput: TimelineFrameInput) {
         let x = frameInput.playheadScreenX(snapshot: snapshot)
         let visible = x >= 0 && x <= frameInput.viewportWidth && snapshot.totalFrames > 0
+        frameInputSampleCount &+= 1
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         playheadLayer.isHidden = !visible
@@ -92,5 +94,31 @@ final class TimelineTrackHostUIView: UIView {
             playheadLayer.position = CGPoint(x: x, y: configuredTopY)
         }
         CATransaction.commit()
+        logEngineProfileIfNeeded(visible: visible, frameInput: frameInput)
+    }
+
+    private func logEngineProfileIfNeeded(visible: Bool, frameInput: TimelineFrameInput) {
+        guard frameInputSampleCount == 1 || frameInputSampleCount.isMultiple(of: 60) else {
+            return
+        }
+        let sampleCount = frameInputSampleCount > UInt64(Int.max)
+            ? Int.max
+            : Int(frameInputSampleCount)
+        AutomationLogger.shared.log(
+            "timeline_engine_profile_sample",
+            fields: [
+                "timeline_render_backend": .string("calayer"),
+                "surface_role": .string("playhead_layer"),
+                "layer_node_count": .int(1),
+                "layer_pool_reuse_count": .int(1),
+                "tile_cache_hit_count": .int(0),
+                "tile_cache_miss_count": .int(0),
+                "frame_input_sample_count": .int(sampleCount),
+                "display_fps": .int(PlaybackRefreshClock.supportedDisplayFPS()),
+                "playhead_frame": .int(frameInput.playheadFrame),
+                "visible": .bool(visible),
+                "status": .string("ok")
+            ]
+        )
     }
 }

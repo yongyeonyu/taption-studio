@@ -53,8 +53,8 @@
 
 ## Live Action Item Order
 
-- remaining live action item count: `12`
-- current active order: `1 / 12`
+- remaining live action item count: `14`
+- current active order: `1 / 14`
 - current active item: `nle-render-engine-restructure-retained-surfaces`
 - Detailed completed proof context for the live queue moved to
   `docs/planning_queue/complete_action_item.md`; current executable evidence
@@ -75,93 +75,79 @@
   1. Touch latency: physical two-finger slice UITouch proof is still required;
      internal replay remains separate. Physical UITouch evidence is now
      scheduled to be captured during the render-engine gesture slice.
-  2. iPad keyboard stuck dismissal: a focus-reacquisition source fix is pushed,
+  2. Project open time-to-interactive and tap feedback: project browser rows
+     need immediate pressed visual feedback, and project open must stop blocking
+     first interaction on synchronous project/SRT/reference parsing. Keep this
+     separate from Photos album restore correctness and launch-path proof.
+  3. iPad keyboard stuck dismissal: a focus-reacquisition source fix is pushed,
      but affected-workflow real-device logs and closure proof are still required.
-  3. Manual VAD menu: VAD now stays idle on load, the bottom-menu `VAD` popup
+  4. Hardware-keyboard inline subtitle edit mode: when an external keyboard is
+     connected, edit mode must enter the yellow/cursor subtitle edit state
+     without presenting software-keyboard layout lift.
+  5. Manual VAD menu: VAD now stays idle on load, the bottom-menu `VAD` popup
      can start explicit detection, Auto Caption runs VAD preflight when needed,
      and the popup can deep-link to the existing advanced VAD settings.
-  4. Manual VAD-linked cut boundaries: existing media-load cut candidate
+  6. Manual VAD-linked cut boundaries: existing media-load cut candidate
      background scan stays provisional, and manual VAD now also triggers a
      provisional cut-candidate scan/merge foundation. Current runtime
      candidates persist through local project save and autosave env, while
      precise cut-boundary detection, ruler edit handles, magnetic snapping, and
      Whisper edge forcing remain open.
-  5. Recognition model lifecycle: Medium manifest-accepted install/relaunch
-     proof and VAD accuracy acceptance are still open; choosing an alternate
-     acceptable Medium model is an owner/product decision if the current model
-     route remains unavailable.
-  6. Photos album project reopen: C168 closed the source/simulator/build side
+  7. Recognition model lifecycle: Medium manifest-accepted install/relaunch
+     proof and VAD accuracy acceptance are still open; Dex may choose an
+     acceptable Medium replacement by quality/capacity constraints if the
+     current route remains unavailable.
+  8. Photos album project reopen: C168 closed the source/simulator/build side
      of shared Photos-backed split-clip restore, but the owner now reports that
      reopening an album-backed project file no longer loads the video. Fresh
      connected-iPad manual reopen behavior proof and recovery routing are live.
-  7. App Store closeout: tracked TestFlight VALID probe summaries are accepted
+  9. App Store closeout: tracked TestFlight VALID probe summaries are accepted
      when ignored local logs are absent, but account-side App Store Text,
      metadata, privacy, screenshots, review notes, and paid pricing are
      owner/account decisions and remain unverified.
-  8. NLE compatibility: local Taption package/FCPXML compatibility gates pass;
-     LumaFusion/VLLO project formats stay blocked, and connected-device
-     multiclip touch proof remains open.
-  9. iPhone support: Release `TARGETED_DEVICE_FAMILY` is now audited against
-     the evidence JSON; low-end phone connected-device performance proof and an
-     owner release-scope decision are required before changing release target
-     family.
-  10. High-tier STT1/STT2/VAD: split-source audit false-fails are fixed and the
-     public/default STT2 path remains blocked by owner enablement.
-  11. RNNoise: required blocked reasons are now structurally enforced; model
-     license/App Review approval plus connected/low-end performance proof remain
-     required before user-visible UI.
+  10. NLE compatibility: local Taption package/FCPXML compatibility gates pass;
+      owner approved attempting LumaFusion/VLLO native-format work despite
+      missing public docs, connected-device multiclip touch proof remains open,
+      and commercial cut-edit clip-length affordance needs staged proof.
+  11. iPhone support: Release target expansion to iPhone is owner-approved now;
+      low-end phone connected-device performance proof is still required before
+      public release confidence.
+  12. High-tier STT1/STT2/VAD: split-source audit false-fails are fixed; owner
+      approved public/default exposure once internal proof passes.
+  13. RNNoise: owner approved proceeding from prototype/source review; connected/
+      low-end performance and artifact evidence remain required proof surfaces.
 - order:
   1. `nle-render-engine-restructure-retained-surfaces`
   2. `touch-latency-procreate-class-input-pipeline`
-  3. `ipad-keyboard-spurious-popup-stuck-dismissal`
-  4. `manual-vad-menu-and-explicit-speech-region-detection`
-  5. `manual-vad-cut-boundary-detection-ruler-snap-and-stt-alignment`
-  6. `recognition-model-lifecycle-hardening`
-  7. `photos-album-project-reopen-video-restore-regression`
-  8. `app-store-closeout`
-  9. `nle-project-compatibility-and-multiclip-editing`
-  10. `ipad-portrait-refinement-and-iphone-support`
-  11. `high-tier-stt1-stt2-vad-ensemble`
-  12. `rnnoise-audio-noise-reduction`
+  3. `project-open-time-to-interactive-and-browser-tap-feedback`
+  4. `ipad-keyboard-spurious-popup-stuck-dismissal`
+  5. `hardware-keyboard-inline-subtitle-edit-mode`
+  6. `manual-vad-menu-and-explicit-speech-region-detection`
+  7. `manual-vad-cut-boundary-detection-ruler-snap-and-stt-alignment`
+  8. `recognition-model-lifecycle-hardening`
+  9. `photos-album-project-reopen-video-restore-regression`
+  10. `app-store-closeout`
+  11. `nle-project-compatibility-and-multiclip-editing`
+  12. `ipad-portrait-refinement-and-iphone-support`
+  13. `high-tier-stt1-stt2-vad-ensemble`
+  14. `rnnoise-audio-noise-reduction`
 
 ## 대표님 확인 필요 / Owner Decision Queue
 
 - These are not delegated implementation tasks. Keep them blocked until the
   owner/account/legal decision is explicit, then route the resulting
   implementation/proof back into the live item above.
-- `owner-decision-retained-engine-release-policy`: decide when the retained
-  engine/spine/surface flag may move from default-off local proof to internal
-  TestFlight default-on or public default-on. Required proof before approval:
-  flag-on connected-iPad 120Hz/119Hz+ display-fps sample, frame drops `0`,
-  flag-on CPU <= flag-off, screenshot parity, and rollback still available.
-- `owner-decision-retained-engine-metal-threshold`: decide the measured miss
-  threshold that authorizes a Metal phase after the CALayer retained-surface
-  end-state. Metal must not start while it would keep two long-lived rendering
-  paths alive without device evidence.
-- `owner-decision-dense-subtitle-aggregation`: approve or reject the visible
-  tradeoff where non-active dense subtitle spans render as aggregate strips in
-  fullscreen timelines. Required boundary: aggregate is paint-only, individual
-  segment hit-testing/accessibility remain intact, and active/selected/edited/
-  handle-target spans promote to detail without model mutation.
 - `owner-account-app-store-closeout`: create/verify App Store Connect app
   version text, metadata, privacy answers, screenshots, review notes, and paid
   pricing tier from the actual account UI.
-- `owner-decision-high-tier-stt2-public-exposure`: decide whether STT2 /
-  high-tier STT+VAD ensemble can be exposed publicly or by default. Until then,
-  single-model Recognition remains the default path.
-- `owner-decision-medium-model-route`: if the current Medium route remains
-  unavailable, choose an acceptable replacement Medium model only with
-  Taption-controlled manifest/checksum/byte-count and connected-iPad
-  post-relaunch persistence proof.
-- `owner-decision-iphone-release-target`: keep Release iPad-only until the
-  owner approves iPhone target expansion and low-end phone connected-device
-  performance proof exists.
-- `owner-decision-rnnoise-license-app-review`: accept the RNNoise model
-  artifact license/App Review/privacy wording route, or choose a replacement
-  artifact before any user-visible integration.
-- `owner-decision-lumafusion-vllo-native-project-formats`: keep LumaFusion
-  `.lfpackage` and VLLO native formats blocked unless documented schema,
-  vendor permission, or accepted user-owned export samples are provided.
+- Resolved owner decisions recorded on `2026-07-06`:
+  retained engine release/Metal/dense-aggregation decisions stay in the live
+  implementation item; Dex may choose an acceptable Medium replacement by
+  quality/capacity constraints; LumaFusion/VLLO native-format implementation
+  attempts are approved despite missing public docs; iPhone target expansion is
+  approved now; high-tier STT2/STT+VAD public/default exposure is approved after
+  internal proof; RNNoise may proceed from prototype/source review. These are no
+  longer blocked as owner-decision items, but their live proof gates still apply.
 
 ## P0. Complete NLE / Playback Speed
 
@@ -348,18 +334,57 @@
        the same clip, gesture path, cache state, and device tier for
        aggregate-on/off comparison before claiming the UI policy improved
        fullscreen drag/touch response.
-  6. Input pipeline: GestureIntent sampled at vsync into FrameInput;
-     coalesced/predicted touches (extend the proven
-     `TimelineTrackpadTouchSurface` pattern); recognizers on the host view;
-     read-only binary-search hit-testing against sorted snapshot arrays
-     (may land earlier); port `TimelineSubtitleSegmentTouchSelectionPolicy`
-     / `SubtitleFrameTrackGestureManager` policy structs VERBATIM (their
-     pure tests are the only automated coverage of proofed gesture areas);
-     drag preview rides FrameInput -> delete `TimelineDragPreviewClock`.
-     Capture touch-timestamp -> os_signpost touch-to-photon intervals here:
-     this produces the physical two-finger UITouch evidence blocking live
-     item `touch-latency-procreate-class-input-pipeline` (simulator drags
-     are inadmissible per waste ledger).
+     - Commercial clip-length staged affordance dependency (`2026-07-06` owner
+       intake, CPD reviewed): do not add a separate SwiftUI `@State` color
+       machine to timeline surfaces before the retained highlight/handle layer
+       and slice 6a input mailbox land. The visual implementation for NLE clip
+       length editing must route inactive gray -> arrow-tapped armed state ->
+       dragging/editing state as paint-only retained-layer mutations, with no
+       clip-length model mutation until drag commit. Treat this as dependent on
+       subtitle-track sub-slice 5 (`highlight-as-single-mutation` and
+       `drag/handles`) plus slice 6a touch-to-photon proof; if any prototype
+       lands earlier, it must sit behind a launch-resolved flag with a deletion
+       manifest.
+  6. Input pipeline:
+     - Slice 6a input fast-path (`2026-07-06` owner intake, may land before
+       subtitle-track slice 5): treat the reported slow touch reaction as a
+       touch-to-photon problem, not a gesture-recognizer-only bug. Use only
+       public UIKit input APIs: direct `UITouch` / `UIEvent` callbacks on the
+       host view, `coalescedTouches(for:)` for catch-up samples, and
+       `predictedTouches(for:)` for lead samples. Do not pursue private raw
+       touch APIs. First add an os_signpost/CADisplayLink measurement gate for
+       hardware touch timestamp -> first retained-layer visual change. Then
+       route playhead drag, viewport offset, and drag preview visual feedback
+       through the single `TimelineRenderClock` / `FrameInput` mailbox into
+       retained CALayer transforms, bypassing SwiftUI `@Published` / `.offset`
+       relayout for the preview path. Keep model commits, undo/history, and
+       final subtitle mutations debounced behind the immediate visual ack.
+       `TimelineDragPreviewClock` deletion is allowed only after two
+       consecutive connected-iPad fast-path passes.
+     - Continue the broader input pipeline after 6a: GestureIntent sampled at
+       vsync into FrameInput; recognizers on the host view; read-only
+       binary-search hit-testing against sorted snapshot arrays; port
+       `TimelineSubtitleSegmentTouchSelectionPolicy` /
+       `SubtitleFrameTrackGestureManager` policy structs VERBATIM (their pure
+       tests are the only automated coverage of proofed gesture areas).
+       Capture touch-timestamp -> os_signpost touch-to-photon intervals here:
+       this produces the physical two-finger UITouch evidence blocking live
+       item `touch-latency-procreate-class-input-pipeline` (simulator drags are
+       inadmissible per waste ledger).
+     - Slice 6a acceptance: same connected iPad, same clip, same gesture path,
+       same cache state, and same device tier must show fast-path on/off
+       improvement for playhead drag and same-direction two-finger slice:
+       lower touch-to-photon p95, physical `touch_event_source=ui_touch`
+       evidence, no visual parity drift, no model mutation before commit, and
+       no increase in SwiftUI publish/fan-out counters.
+       Owner distribution hint: Dex owner = input fast-path implementation,
+       deletion manifest, and connected-device proof; 보조1 = public UIKit
+       touch API / coalesced-predicted sample audit; 보조2 = FrameInput mailbox
+       and snapshot hit-test test plan; 보조3 = connected-iPad touch-to-photon
+       proof checklist; 크PD = file-scoped review of touch publish path,
+       model-mutation boundary, and `TimelineDragPreviewClock` deletion gate;
+       device proof = connected iPad; release proof = none until two device
+       passes.
   7. Fan-out teardown, one publisher per PR, in fan-out order, each deletion
      preceded by measured publish-count-zero device evidence
      (`swiftui_playback_publish_budget` counters): playTimePublisher's 7
@@ -525,12 +550,122 @@
      `waveform_speech_region_loaded cache_hit=true cache_source=disk` and, for
      the combined reader, `nle_multisource_waveform_vad_combined_load_completed`
      with `cache_source=combined_disk` / `speech_region_cache_source=combined_disk`.
+  10. Coordinate with render-engine slice 6a input fast-path for the commercial
+      app-grade response target: physical UITouch collection alone does not
+      close this item unless the same connected-iPad run also proves immediate
+      retained-layer visual feedback for playhead drag / two-finger slice,
+      consumes coalesced and predicted touch samples in the visual preview
+      path, keeps model commits debounced behind the preview, and improves
+      touch-to-photon p95 without raising SwiftUI publish/fan-out counters.
 - Owner files:
   - `ios/Taption/UI/Release/TimelineTrackpadView.swift`
   - `ios/Taption/UI/Release/TimelineTrackpadTouchSurface.swift`
   - `ios/Taption/UX/Release/TimelineTrackpadGesturePolicy.swift`
   - `ios/Taption/UX/Release/TimelineTrackpadCompletionPolicy.swift`
   - `ios/Taption/UX/Release/TimelineViewportState.swift`
+  - `ios/Taption/UX/Release/TimelineRenderClock.swift`
+  - `ios/Taption/UX/Release/TimelineSnapshot.swift`
+  - `ios/Taption/UI/Release/TimelineTrackHostView.swift`
+
+### `project-open-time-to-interactive-and-browser-tap-feedback`
+
+- Owner report (`2026-07-06` owner intake): loading a project feels too slow
+  compared with commercial editing apps. Also, from the bottom `Project` menu,
+  tapping a project row in the popup should immediately show that the row was
+  pressed, for example with a background fill/pressed animation, before or while
+  the project opens.
+- Scope boundary:
+  1. This item is project-open perceived speed and project-browser tactile
+     feedback. It does not close the separate
+     `photos-album-project-reopen-video-restore-regression` correctness item:
+     album-backed projects still need real video restore/recovery proof.
+  2. This item is not a generic app-launch item and not a timeline render-engine
+     item. Media player metadata, waveform, VAD, and cut-boundary work should
+     stay deferred/asynchronous unless measurement proves they are on the open
+     critical path.
+- Current evidence / root hypotheses:
+  1. `ContentViewModel+ProjectImports.loadAISSProject(from:)` runs as a
+     main-actor synchronous path: project manifest read/parse, editable
+     `final.srt` load, reference-track reads, SRT parsing, subtitle
+     normalization, sidecar metadata application, frame quantization repair,
+     auto-repair, recent-project recording, and optional Photos restore routing
+     are all chained before the user sees the loaded editor state.
+  2. `ContentView.projectBrowserSheet` dismisses the project browser and calls
+     `openRecentProject(entry)` in the same tap closure, so synchronous project
+     load work can collide with sheet dismissal animation and make the tap feel
+     ignored or frozen.
+  3. `RecentProjectStore.resolvedAccess(for:)` resolves bookmarks
+     synchronously, and autosave restore helpers can decode large backup/env
+     payloads during open. Media-session autosave routes should avoid decoding
+     the same backup twice.
+  4. `ProjectBrowserView` and `HomeRecentProjectsView` project rows use plain
+     buttons; there is no shared pressed-state style, background fill, or
+     selected/opening row state to prove touch-down feedback.
+- Remaining actions:
+  1. Add a project-open measurement gate before tuning: capture
+     `project_row_touch_down`, `project_browser_dismiss_started`,
+     `project_shell_interactive`, `project_subtitles_first_painted`,
+     `media_attach_started/ready`, `waveform_deferred_started`, and
+     `project_open_complete` timestamps so tap -> first interactive editor shell
+     and tap -> first subtitle paint are separated from full media/waveform/VAD
+     readiness.
+  2. Split project open into a commercial-app-style progressive path:
+     immediately acknowledge the row tap, dismiss or collapse the browser,
+     present an interactive editor shell/loading state, then parse the project
+     manifest, editable SRT, reference tracks, sidecar metadata, autosave backup,
+     and bookmark/security-scope resolution off the main reaction path. Only the
+     final small state application should hop back to the main actor.
+  3. Keep reference tracks, waveform/VAD/cut-boundary work, model warmups, and
+     heavy autosave environment restore out of the initial time-to-interactive
+     path unless the owner explicitly opens that surface. Remove duplicate
+     autosave backup decodes and preserve security-scoped resource lifetime
+     until the background parse/apply phase is done.
+  4. Add pressed feedback to `ProjectBrowserView` and home recent-project rows:
+     use a shared row `ButtonStyle` or equivalent row state that reads the
+     pressed/opening project ID and paints an immediate animated background fill
+     / stroke-opacity change / subtle scale or opacity change on touch-down.
+     This is paint-only: no change to `onOpenProject` semantics, no new user
+     text, no model mutation before the open request, and accessibility labels
+     / identifiers must stay stable.
+  5. If the tap would otherwise dismiss the sheet too quickly for the feedback
+     to be visible, keep a minimal opening-row visual acknowledgement long
+     enough for the user to see the press without adding avoidable open latency.
+- Validation gate:
+  1. Focused tests prove background project parsing / autosave restore produce
+     the same subtitles, style settings, project metadata, NLE clips,
+     cut-boundaries, and security-scope behavior as the current synchronous
+     path.
+  2. Performance proof compares current vs progressive project open on at least
+     one large subtitle/reference project and one Photos-backed project:
+     tap -> interactive shell, tap -> first subtitle paint, main-thread stall
+     time, and full open completion must be logged separately.
+  3. UI proof shows `ProjectBrowserView` row touch-down fills/animates the row,
+     touch-up/release reverts or transitions to opening state, and the same
+     works for `HomeRecentProjectsView`; VoiceOver labels and existing
+     accessibility identifiers remain unchanged.
+  4. Connected-iPad proof is required before closing because the owner reports
+     perceived slowness/touch feedback on device. Simulator/source tests alone
+     cannot close this item.
+- Suggested distribution:
+  - Dex owner: measurement gate, progressive project-open implementation,
+    pressed-row feedback implementation, focused tests, and connected-device
+    proof.
+  - 보조1: background parse/autosave single-decode test plan and parity matrix.
+  - 보조2: project-open timing signpost/analyzer fields and device checklist.
+  - 보조3: project browser/home recent-row pressed-state visual QA.
+  - 크PD: file-scoped review of main-thread parsing boundary,
+    security-scoped-resource lifetime, background-to-main state apply boundary,
+    and row pressed-style no-model-mutation boundary.
+  - device proof: required on connected iPad.
+  - release proof: none until behavior proof is closed; no TestFlight task.
+- Owner files:
+  - `ios/Taption/UI/Release/ContentViewModel+ProjectImports.swift`
+  - `ios/Taption/Core/Common/Project/AISSProjectEditableTrackLoader.swift`
+  - `ios/Taption/Core/Common/Project/AISSProjectReader.swift`
+  - `ios/Taption/Core/Common/Project/LocalAISSProjectStore.swift`
+  - `ios/Taption/Core/Common/Project/RecentProjectStore.swift`
+  - `ios/Taption/UI/Common/SharedEditorHomeViews.swift`
+  - `ios/Taption/ContentView.swift`
 
 ### `ipad-keyboard-spurious-popup-stuck-dismissal`
 
@@ -574,6 +709,86 @@
   - `ios/Taption/UX/Release/EditorTextInputNavigationController.swift`
   - `ios/Taption/UX/Release/KeyboardNavigationOverlayPolicy.swift`
   - `ios/Taption/UI/Release/SubtitleMultilineTextInputView.swift`
+  - `ios/Taption/UI/Release/VideoTimelinePanels.swift`
+
+### `hardware-keyboard-inline-subtitle-edit-mode`
+
+- Owner request (`2026-07-06` owner intake): when an external hardware keyboard
+  is connected, pressing edit mode must not bring up the software keyboard or
+  its lifted/avoidance layout. Instead, the current editor surface should enter
+  subtitle text edit state in place: the subtitle segment turns yellow and the
+  edit cursor blinks, so hardware-keyboard typing can begin without the canvas
+  jumping.
+- Relationship to nearby keyboard item:
+  1. This is not the same bug as
+     `ipad-keyboard-spurious-popup-stuck-dismissal`, which tracks software
+     keyboard pop-up/dismissal failures. This item is a hardware-keyboard UX
+     route and should stay separate, while sharing owner files and proof logs.
+  2. Keep the existing software-keyboard path unchanged when no external
+     keyboard is connected.
+- Current evidence / root hypotheses from CPD review:
+  1. Hardware keyboard detection currently appears only in orientation policy
+     via `GCKeyboard.coalesced`; edit-mode entry, text-focus acquisition, and
+     keyboard-avoidance layout do not yet branch on hardware keyboard presence.
+  2. Edit entry flows through `beginSubtitleTextEditingCommon` -> deferred text
+     focus -> `SubtitleMultilineTextInputView.becomeFirstResponder()`. For the
+     requested blinking cursor and hardware typing, first responder should stay
+     alive; the suppression target is software keyboard presentation and
+     synthesized layout lift, not text focus itself.
+  3. Layout lift can be driven by `keyboardHeight` and synthetic
+     `KeyboardNavigationOverlayPolicy.simulatedKeyboardHeight` preservation
+     paths. When hardware keyboard is connected, those synthetic height/lift
+     paths need a separate gate so the editor does not switch into the
+     software-keyboard layout.
+- Required behavior:
+  1. With a real external keyboard connected, tapping edit mode enters the
+     selected subtitle's yellow edit visual state and blinking cursor state on
+     the current editor/canvas layout without software keyboard appearance,
+     simulated keyboard height, or bottom safe-area/avoidance jump.
+  2. Hardware keyboard typing, arrows/shortcut navigation, LOCK/continuous
+     editing, subtitle editor transfer, and keyboard-retention navigation remain
+     functional because first responder/text input is still active.
+  3. Without an external keyboard, the existing software keyboard and avoidance
+     layout behavior remains intact.
+  4. Mid-session connect/disconnect must be handled: connecting a hardware
+     keyboard suppresses software-keyboard lift for future edit entry, and
+     disconnecting returns to the software-keyboard path.
+  5. If the iPad assistant/shortcut bar still consumes space or looks like a
+     software-keyboard remnant, evaluate clearing `inputAssistantItem` groups as
+     a narrow follow-up; do not hide useful hardware-keyboard input state without
+     visual proof.
+- Validation gate:
+  1. Connected iPad with a real Magic Keyboard or Bluetooth keyboard: edit entry
+     shows yellow subtitle edit state plus blinking cursor, `keyboard_height`
+     stays below the software-keyboard threshold or is not synthetically lifted,
+     and no software keyboard/avoidance layout appears.
+  2. Hardware keyboard disconnected control run: same edit entry still shows the
+     software keyboard and expected layout lift, proving the touch-only path did
+     not regress.
+  3. Mid-session connect/disconnect proof covers edit entry after each state
+     change and preserves text input/navigation.
+  4. Logs must include hardware-keyboard state, `keyboard_frame`,
+     `keyboard_height`, `keyboard_visible`, `text_focus`, and
+     `input_text_navigation_lifecycle` phases; simulator Cmd-K can be a local
+     approximation but cannot close the item without real-device hardware proof.
+- Suggested distribution:
+  - Dex owner: hardware-keyboard state gate, focus/lift policy patch, focused
+    tests, and connected-device proof.
+  - 보조1: `GCKeyboard` connect/disconnect and orientation-policy reuse audit.
+  - 보조2: keyboard-height/simulated-lift policy test matrix.
+  - 보조3: real-iPad external-keyboard visual/log proof checklist.
+  - 크PD: read-only review of first-responder preserved / software-lift
+    suppressed boundary and no-regression path for touch-only editing.
+  - device proof: required with real external keyboard.
+  - release proof: none until device behavior proof is closed.
+- Owner files:
+  - `ios/Taption/UI/Release/EditorCanvasView+Keyboard.swift`
+  - `ios/Taption/UI/Release/EditMode/EditorCanvasView+SubtitleSegmentEditMode.swift`
+  - `ios/Taption/UX/Release/EditorTextInputNavigationController.swift`
+  - `ios/Taption/UX/Release/KeyboardNavigationOverlayPolicy.swift`
+  - `ios/Taption/UI/Release/SubtitleMultilineTextInputView.swift`
+  - `ios/Taption/UX/Release/SubtitleEditModeCoordinator.swift`
+  - `ios/Taption/Core/Common/Utilities/TaptionOrientationPolicy.swift`
   - `ios/Taption/UI/Release/VideoTimelinePanels.swift`
 
 ## P0. Recognition / Whisper / STT
@@ -629,11 +844,25 @@
      `docs/planning_queue/complete_action_item.md`. The live work starts at
      precise desktop-style detection, editable ruler UI, magnetic snapping,
      Whisper edge forcing, and connected-iPad visual proof.
+  5. Desktop reference is a two-stage pioneer/follower path: scene/packet/
+     visual scouts emit `refine_pending` provisional rows, candidate fusion
+     clusters them, and strict visual verification owns promotion/rejection.
+     Audio/VAD can support a boundary but must not authorize a hard cut without
+     visual/scene confirmation.
 - Remaining actions:
   1. Keep media-load and current manual-VAD scan results as provisional preview;
      replace/extend the manual `VAD` path with precise desktop-style
      cut-boundary detection, update progress/logs, and continue merging without
      overwriting saved exact/user boundaries.
+     - VAD-triggered desktop parity sub-slice (`2026-07-06` owner intake):
+       when the user confirms `VAD`, run a video-frame pioneer -> follower
+       cut-boundary pass, not an audio-only pass. The iPad scout may emit
+       `refine_pending` provisional rows from bounded source-fps scene/visual
+       analysis; the follower promotes only confirmed visual cuts to Taption's
+       exact boundary model after gray adjacent/window rollback, color-average,
+       dense-flow motion rejection, and same-scene/fade veto checks. Keep
+       `timeline_frame` canonical and derive seconds as frame/fps from the real
+       AVAsset source fps; do not fall back to 30 fps when source fps is known.
   2. Adapt the desktop cut-boundary algorithm for iPad with bounded source-fps
      scout/refine, low-resolution visual features, local `n-2...n+2` exact-frame
      verification, and camera-motion false-positive veto; treat audio/VAD only
@@ -653,6 +882,30 @@
      subtitle start/end is within the existing subtitle snap threshold of a cut
      boundary, force that edge to the cut frame without rerunning recognition
      and without changing user-protected segments.
+- Validation gate:
+  1. Focused planner/runtime tests prove `VAD` confirmation produces a
+     provisional preview first, then follower-confirmed exact cut rows, without
+     overwriting saved exact/user boundaries.
+  2. Frame semantics proof confirms the boundary frame is the first post-cut
+     frame and `timeline_sec == timeline_frame / source_fps`, including a
+     non-30-fps clip such as 59.94 fps to block 2x drift.
+  3. Visual robustness proof covers at least one true hard cut and one camera
+     pan/zoom/fade clip where dense-flow or same-scene/fade veto prevents false
+     positives.
+  4. Connected-iPad proof shows one manual `VAD` run emitting candidate,
+     confirmed, rejected, and merge/non-overwrite log rows, plus visible ruler
+     readiness when the ruler slice lands.
+- Suggested distribution:
+  - Dex owner: iPad detector wiring, persistence merge, focused tests, and
+    connected-device proof.
+  - 보조1: desktop parity audit for pioneer/follower sources and frame
+    semantics.
+  - 보조2: Swift/AVAsset source-fps and exact-frame verification test plan.
+  - 보조3: connected-iPad manual `VAD` + cut-boundary proof checklist.
+  - 크PD: read-only final review of threshold authority, audio/VAD support-only
+    boundary, and no-overwrite merge behavior.
+  - device proof: required on connected iPad.
+  - release proof: none until the behavior proof is closed; no TestFlight task.
 - Owner files:
   - `ios/Taption/Core/Release/Media/VideoCutBoundaryBackgroundDetector.swift`
   - `ios/Taption/UI/Release/ContentViewModel+MediaOpen.swift`
@@ -665,13 +918,18 @@
 
 ### `recognition-model-lifecycle-hardening`
 
+- Owner decision (`2026-07-06`): if the current Medium route remains
+  unavailable, Dex may choose an acceptable replacement Medium model by quality,
+  capacity, license/commercial-use fit, and on-device resource constraints. Do
+  not wait for a separate owner decision, but do not enable Medium without the
+  manifest/checksum/download/relaunch proof below.
 - Remaining actions:
   1. Run connected-iPad post-relaunch persistence proof for Medium after a clean,
      manifest-accepted install. Small and Large now have connected-iPad
      no-redownload proof, but the full Small/Medium/Large gate remains open until
      Medium is present. Medium must be fixed before release; if the current
-     Medium model route keeps failing, connect an alternate acceptable Medium
-     model instead, but keep the gate blocked until Taption-controlled
+     Medium model route keeps failing, Dex may connect an alternate acceptable
+     Medium model instead, but keep the gate blocked until Taption-controlled
      manifest/checksum/download/relaunch proof exists for that exact model.
   2. Add accepted remote-download behavior before public release. Local partial-folder,
      checksum-mismatch repair, storage-pressure cleanup, and download-failure
@@ -698,7 +956,7 @@
 - Medium unavailable improvement plan:
   1. Fix Medium availability before release. Keep Medium unavailable only until a
      Taption-controlled manifest entry is paired with actual connected-iPad
-     post-relaunch no-redownload proof for the chosen Medium model
+     post-relaunch no-redownload proof for the chosen or Dex-selected Medium model
      (`medium_multilingual` or an accepted replacement Medium route).
      Medium remains runtime-download unavailable. Keep Medium unavailable until a Taption-controlled manifest entry exists.
      That manifest entry must have checksum, byte-count, connected-iPad
@@ -865,23 +1123,69 @@
   multiclip touch proof.
 - 2026-07-06 KST source slice: the local NLE compatibility report now includes
   `undocumented_project_format_gates` for LumaFusion `.lfpackage` and VLLO
-  native project formats. Both remain explicitly
-  `blocked_undocumented_project_format`; Taption may use rendered video, SRT
-  sidecar, or FCPXML sidecar workflows, but native project compatibility stays
-  blocked until documented schema, vendor permission, or accepted user-owned
-  export samples exist.
+  native project formats. Owner decision now approves attempting native-format
+  implementation despite missing public docs, but compatibility must still be
+  treated as unproven until Taption can validate against documented schema,
+  vendor permission, or accepted user-owned export samples.
 - Remaining actions:
-  1. Keep LumaFusion `.lfpackage` and VLLO project compatibility blocked until
-     official schema documentation, vendor permission, or accepted user-owned
-     sample evidence exists; do not synthesize private project bundles.
+  1. Attempt LumaFusion `.lfpackage` and VLLO native project compatibility as a
+     bounded feasibility lane despite missing public schema. Prefer official
+     documentation, vendor permission, or accepted user-owned export samples when
+     available; do not claim compatibility or synthesize private project bundles
+     without real sample/schema evidence.
   2. Capture one batched connected-device touch proof for visible multiclip
      controls, unified waveform/clip movement, subtitle slice after clip
      gestures, and the video-player top-right `X` / clip-delete route before
      treating simulator UI proof as physical interaction closure. Preserve
      precise per-route logs for debugging.
+  3. Add commercial cut-edit clip-length UX as a staged interaction gate, not a
+     separate top-level item:
+     - Scope: NLE clip length/trim affordance first. If subtitle-segment
+       boundary length editing should share the same language, route that
+       separately through `SubtitleBoundaryDragging` and the ruler/cut-boundary
+       handle item instead of silently changing both owners in one patch.
+     - Required state flow: inactive/unarmed trim affordance is gray and
+       non-mutating; tapping the arrow arms that edge and gives a clear active
+       state; dragging changes to the move/editing state using the existing
+       yellow drag language; commit happens only on drag completion.
+     - Implementation boundary: reuse/extend existing arrow and handle assets
+       (`SegmentTimelineBlockView+Gestures`, `TimelineDiamondHandleView`,
+       `SubtitleFrameTrackView`, `VideoTimelinePanels`) and centralize the
+       state owner in the NLE/gesture policy path rather than scattering per-row
+       color state. The armed state is paint-only and must not write undo,
+       autosave, or clip model fields.
+     - Palette note: gray and yellow match existing inactive/drag semantics.
+       Purple for armed state is owner-requested but overlaps existing silence
+       region language, so the implementation brief must either prove it is not
+       ambiguous in the relevant surfaces or request an owner palette decision
+       before final UI closeout.
+     - Snap/cut-edit integration: drag commit should respect source-fps frame
+       semantics, clip adjustment availability, merge/overwrite proposal
+       routing, and future exact cut-boundary magnetic snapping. No second
+       handle language should compete with the ruler triangle/cut-boundary
+       handles.
+     - Accessibility: color may not be the only signal. The armed/editing
+       states need shape/handle change or equivalent non-color cue plus English
+       VoiceOver/accessibility state without changing existing identifiers.
+     - Validation gate: focused planner/state tests for inactive -> armed ->
+       editing -> commit, proving armed does not mutate clip length; non-30-fps
+       frame-semantics proof; connected-iPad visual proof of gray/armed/yellow
+       states with touch-to-photon timing and no extra SwiftUI publish/fan-out;
+       accessibility proof for color-independent state announcement.
+     - Suggested distribution: Dex owner = staged trim semantics, retained-layer
+       visual integration, tests, and device proof; 보조1 = NLE adjustment/merge
+       state test matrix; 보조2 = frame semantics and cut-boundary snapping
+       checklist; 보조3 = connected-iPad visual/accessibility proof checklist;
+       크PD = read-only review of no-mutation armed state and retained-engine
+       dependency; device proof = required; release proof = none until behavior
+       proof is closed.
 
 ### `ipad-portrait-refinement-and-iphone-support`
 
+- Owner decision (`2026-07-06`): include iPhone in the Release target now. This
+  moves the item from owner-scope decision to implementation/proof, while
+  low-end iPhone performance and layout validation remain required before public
+  release confidence.
 - shared frame assembly
 - bottom safe-area / keyboard flow proof
 - iPhone portrait reuse
@@ -889,16 +1193,19 @@
 - low-memory iPhone Recognition/AVPlayer peak guard
 - touch-target and 2D gesture arbitration proof
 - Remaining actions:
-  1. Capture low-end phone connected-device performance proof before changing
-     the Release target device family.
+  1. Change the Release target path to include iPhone, then capture low-end phone
+     connected-device performance, memory, layout overflow, keyboard flow, and
+     touch-target proof before treating the expanded target as release-ready.
 
 ### `high-tier-stt1-stt2-vad-ensemble`
 
 - Product direction: add STT2 regional-specialized models and implement the
   higher-tier STT/VAD/RNNoise ensemble path. This is not discarded as
-  post-release optional polish, but public/default exposure remains gated by
-  license, quality, and connected-device proof.
-- Keep single-model Recognition as default until the ensemble proof passes.
+  post-release optional polish. Owner decision now allows public/default
+  exposure after internal proof passes, but that proof still includes license,
+  quality, connected-device performance, and privacy/App Review evidence.
+- Keep single-model Recognition as default until the internal ensemble proof
+  passes.
 - High-tier ensemble stays hidden/internal until connected-device
   memory/thermal/performance proof passes.
 - 2026-07-05 KST source slice: added
@@ -907,15 +1214,13 @@
   downloads, release candidates, and public/default exposure remain `0` until
   license/commercial-use, checksum, byte size, model version, runtime,
   privacy/App Review wording, connected-device performance, quality-vs-default,
-  and app-language-selection proof are all accepted. The high-tier exposure
-  gate now requires this catalog to stay fail-closed while the owner enablement
-  decision is absent.
+  and app-language-selection proof are all accepted.
 - Remaining actions:
-  1. Keep default Recognition on the single-model path until an explicit owner
-     enablement decision says to expose the high-tier ensemble.
-  2. If the owner approves public/default high-tier exposure, rerun the
-     connected-device mitigation proof on the target build/media before
-     enabling it for users.
+  1. Keep default Recognition on the single-model path until internal high-tier
+     proof passes; after that, owner approval is no longer a separate blocker
+     for public/default exposure.
+  2. Rerun the connected-device mitigation proof on the target build/media before
+     enabling high-tier STT2/STT+VAD for users.
   3. Build a separate STT2 model list/download surface. STT2 must add
      regional/language-specialized models where they beat the multilingual
      default for the user's app language, and candidates must be
@@ -932,6 +1237,10 @@
 
 ### `rnnoise-audio-noise-reduction`
 
+- Owner decision (`2026-07-06`): proceed from prototype/source review without a
+  separate owner license/App Review approval blocker. Keep model artifact
+  provenance, privacy wording, and low-end device behavior visible as proof
+  surfaces before any release closeout.
 - license check
 - bridge/wrapper design
 - AVAssetReader/Writer proof
@@ -939,14 +1248,15 @@
 - release/premium surface decision
 - Remaining actions:
   1. Replace the test-target prototype with a reviewed hidden/internal
-     source/model wrapper only after the source/model acceptance audit reports
-     `accepted`.
+     source/model wrapper after the prototype/source review reports acceptable
+     implementation risk.
   2. Replace the prototype processor with reviewed RNNoise source/model
      processing and prove it preserves the existing shared-cache manifest
      contract with duration/sample drift bounds.
   3. Integrate RNNoise into the higher-tier ensemble path after the wrapper and
      processing proof are accepted; keep the user-visible route gated until
-     license/App Review/performance proof passes.
+     prototype/source review, model artifact evidence, and performance proof
+     pass.
   4. Add low-end iPad/iPhone CPU, memory, thermal, battery, Recognition latency,
      and playback/edit responsiveness proof before any user-visible UI.
   5. Add accepted model license proof before shipping. Model name/version/

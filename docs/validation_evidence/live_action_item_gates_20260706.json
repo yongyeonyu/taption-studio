@@ -3,7 +3,9 @@
   "action_items_order": [
     "nle-render-engine-restructure-retained-surfaces",
     "touch-latency-procreate-class-input-pipeline",
+    "project-open-time-to-interactive-and-browser-tap-feedback",
     "ipad-keyboard-spurious-popup-stuck-dismissal",
+    "hardware-keyboard-inline-subtitle-edit-mode",
     "manual-vad-menu-and-explicit-speech-region-detection",
     "manual-vad-cut-boundary-detection-ruler-snap-and-stt-alignment",
     "recognition-model-lifecycle-hardening",
@@ -18,7 +20,9 @@
   "audit_item_order": [
     "nle-render-engine-restructure-retained-surfaces",
     "touch-latency-procreate-class-input-pipeline",
+    "project-open-time-to-interactive-and-browser-tap-feedback",
     "ipad-keyboard-spurious-popup-stuck-dismissal",
+    "hardware-keyboard-inline-subtitle-edit-mode",
     "manual-vad-menu-and-explicit-speech-region-detection",
     "manual-vad-cut-boundary-detection-ruler-snap-and-stt-alignment",
     "recognition-model-lifecycle-hardening",
@@ -30,7 +34,7 @@
     "rnnoise-audio-noise-reduction"
   ],
   "audit_items_not_in_action_items": [],
-  "item_count": 12,
+  "item_count": 14,
   "item_order_matches_action_items": true,
   "items": [
     {
@@ -222,6 +226,40 @@
     {
       "accepted": false,
       "blocked_reasons": [
+        "project_open_timing_gate_missing",
+        "project_browser_pressed_feedback_missing",
+        "connected_ipad_project_open_proof_missing"
+      ],
+      "facts": {
+        "owner_report_present": true,
+        "requires_connected_ipad_proof": true,
+        "source_presence": {
+          "content_view": true,
+          "editable_track_loader": true,
+          "local_project_store": true,
+          "project_imports": true,
+          "project_reader": true,
+          "recent_project_store": true,
+          "shared_home_views": true
+        }
+      },
+      "id": "project-open-time-to-interactive-and-browser-tap-feedback",
+      "next_unblock_actions": [
+        "Add a project-open timing gate that separates tap-to-shell, first subtitle paint, media readiness, and full project-open completion.",
+        "Move heavy project parsing, reference-track loading, autosave restore, and media/waveform/VAD work off the initial tap reaction path.",
+        "Add immediate pressed/opening feedback to project browser and home recent-project rows without changing open semantics.",
+        "Capture connected-iPad proof for perceived project-open latency and row tap feedback before closing the item."
+      ],
+      "proof_boundary": [
+        "This item tracks perceived project-open speed and tactile row feedback.",
+        "It does not close Photos album video restore correctness, app launch, or timeline render-engine proof."
+      ],
+      "safely_blocked": true,
+      "status": "blocked"
+    },
+    {
+      "accepted": false,
+      "blocked_reasons": [
         "affected_owner_session_taption_log_missing",
         "connected_ipad_stuck_keyboard_regression_proof_missing"
       ],
@@ -248,6 +286,38 @@
       ],
       "proof_boundary": [
         "Focused keyboard cleanup tests and install proof do not replace the missing owner-session stuck-keyboard log."
+      ],
+      "safely_blocked": true,
+      "status": "blocked"
+    },
+    {
+      "accepted": false,
+      "blocked_reasons": [
+        "hardware_keyboard_soft_keyboard_suppression_not_implemented",
+        "hardware_keyboard_avoidance_lift_gate_missing",
+        "connected_ipad_external_keyboard_proof_missing"
+      ],
+      "facts": {
+        "owner_report_present": true,
+        "requires_real_external_keyboard_device_proof": true,
+        "source_presence": {
+          "edit_mode_coordinator": true,
+          "keyboard_canvas": true,
+          "keyboard_navigation_policy": true,
+          "orientation_policy": true,
+          "subtitle_edit_mode": true,
+          "text_input": true
+        }
+      },
+      "id": "hardware-keyboard-inline-subtitle-edit-mode",
+      "next_unblock_actions": [
+        "Add a hardware-keyboard-aware subtitle edit path that keeps first responder/cursor input but suppresses software-keyboard layout lift.",
+        "Gate simulated keyboard-height preservation and keyboard avoidance so external-keyboard editing does not raise the timeline canvas.",
+        "Capture connected-iPad proof with a real external keyboard, plus a no-hardware-keyboard control run that preserves current software-keyboard behavior."
+      ],
+      "proof_boundary": [
+        "This is a hardware-keyboard editing UX item, not the stuck software-keyboard dismissal bug.",
+        "Implementation must keep first responder active for cursor/text input while suppressing only software-keyboard presentation and layout lift."
       ],
       "safely_blocked": true,
       "status": "blocked"
@@ -1677,7 +1747,7 @@
     "This audit prevents local/source gates from being confused with account, device, owner, or license proof."
   ],
   "ready_for_device_proof_count": 0,
-  "safely_blocked_count": 12,
+  "safely_blocked_count": 14,
   "schema": "taption.live_action_item_gates.v1",
   "status": "blocked_external_gates",
   "unaccounted_blockers": [],

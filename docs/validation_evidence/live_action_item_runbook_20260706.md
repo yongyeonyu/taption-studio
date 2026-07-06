@@ -3,8 +3,8 @@
 - Source evidence: `/Users/u_mo_c/Documents/taption/docs/validation_evidence/live_action_item_gates_20260706.json`
 - Gate status: `blocked_external_gates`
 - All local gates accounted: `true`
-- Accepted count: `0` / `11`
-- Safely blocked count: `11` / `11`
+- Accepted count: `0` / `13`
+- Safely blocked count: `13` / `13`
 - Ready-for-device-proof count: `0`
 
 This runbook does not prove completion. It only lists the next evidence needed to move each remaining item.
@@ -61,7 +61,31 @@ ios/Scripts/run_two_finger_slice_xcui_device_test.sh
 INSTALL_AND_LAUNCH_FIRST=1 PREPARE_TOUCH_FIXTURE_FIRST=1 FIXTURE_READY_TIMEOUT_SECONDS=30 MANUAL_PROOF_WAIT_SECONDS=90 POST_MANUAL_GESTURE_SETTLE_SECONDS=2 DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E ios/Scripts/run_physical_two_finger_slice_manual_gate.sh
 ```
 
-## 3. `ipad-keyboard-spurious-popup-stuck-dismissal`
+## 3. `project-open-time-to-interactive-and-browser-tap-feedback`
+
+- Status: `blocked`
+- Accepted: `false`
+- Safely blocked: `true`
+- Blocked reasons:
+  - project_open_timing_gate_missing
+  - project_browser_pressed_feedback_missing
+  - connected_ipad_project_open_proof_missing
+- Next unblock actions:
+  - Add a project-open timing gate that separates tap-to-shell, first subtitle paint, media readiness, and full project-open completion.
+  - Move heavy project parsing, reference-track loading, autosave restore, and media/waveform/VAD work off the initial tap reaction path.
+  - Add immediate pressed/opening feedback to project browser and home recent-project rows without changing open semantics.
+  - Capture connected-iPad proof for perceived project-open latency and row tap feedback before closing the item.
+- Proof boundary:
+  - This item tracks perceived project-open speed and tactile row feedback.
+  - It does not close Photos album video restore correctness, app launch, or timeline render-engine proof.
+- Local command aids:
+```bash
+rg -n "openRecentProject|projectBrowserSheet|loadAISSProject|RecentProjectStore|ProjectBrowserView|HomeRecentProjectsView" ios/Taption ios/TaptionTests
+python3 ios/Scripts/audit_live_action_item_gates.py --repo-root . --require-accounted
+DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E ios/Scripts/collect_device_automation_log.sh
+```
+
+## 4. `ipad-keyboard-spurious-popup-stuck-dismissal`
 
 - Status: `blocked`
 - Accepted: `false`
@@ -82,7 +106,7 @@ DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E ios/Scripts/collect_device_automa
 python3 ios/Scripts/extract_keyboard_focus_incident.py --latest <latest.jsonl> --input <input.jsonl>
 ```
 
-## 4. `manual-vad-menu-and-explicit-speech-region-detection`
+## 5. `manual-vad-menu-and-explicit-speech-region-detection`
 
 - Status: `blocked`
 - Accepted: `false`
@@ -103,7 +127,7 @@ DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E ios/Scripts/collect_device_automa
 python3 ios/Scripts/audit_live_action_item_gates.py --repo-root . --require-accounted
 ```
 
-## 5. `manual-vad-cut-boundary-detection-ruler-snap-and-stt-alignment`
+## 6. `manual-vad-cut-boundary-detection-ruler-snap-and-stt-alignment`
 
 - Status: `blocked`
 - Accepted: `false`
@@ -127,7 +151,7 @@ python3 ios/Scripts/audit_live_action_item_gates.py --repo-root . --require-acco
 cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests -quiet
 ```
 
-## 6. `recognition-model-lifecycle-hardening`
+## 7. `recognition-model-lifecycle-hardening`
 
 - Status: `blocked`
 - Accepted: `false`
@@ -150,16 +174,38 @@ ios/Scripts/run_stt_medium_manifest_gate_beta_plan.sh
 ios/Scripts/run_stt_model_lifecycle_relaunch_beta_plan.sh
 ```
 
-## 7. `app-store-closeout`
+## 8. `photos-album-project-reopen-video-restore-regression`
 
 - Status: `blocked`
 - Accepted: `false`
 - Safely blocked: `true`
 - Blocked reasons:
-  - App Store Text for version 01.00.56 has not been created in App Store Connect
+  - connected_ipad_album_project_reopen_proof_missing
+  - photos_project_restore_recovery_routing_unverified
+- Next unblock actions:
+  - Collect fresh connected-iPad logs for reopening a project backed by a Photos album video.
+  - Separate Photos permission/limited-library failure from saved ph:// identifier mapping and NLE runtime reattachment failures.
+  - Patch only after the current-session failure chain is known, then prove project reopen restores video playback on device.
+- Proof boundary:
+  - C168 source/simulator/build proof does not close this owner-reported album project reopen regression.
+  - Direct Photos picker success does not replace project-file, recent-project, or autosave reopen proof.
+- Local command aids:
+```bash
+rg -n "project_photo_video|photoLibraryIdentifier|ph://|nle_photo_library_runtime|missing_runtime_asset" ios/Taption ios/TaptionTests ios/Reports/Automation
+DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E ios/Scripts/collect_device_automation_log.sh
+python3 ios/Scripts/audit_live_action_item_gates.py --repo-root . --require-accounted
+```
+
+## 9. `app-store-closeout`
+
+- Status: `blocked`
+- Accepted: `false`
+- Safely blocked: `true`
+- Blocked reasons:
+  - App Store Text for version 01.00.63 has not been created in App Store Connect
   - metadata/privacy/screenshots/review notes/pricing remain unverified account-side fields
 - Next unblock actions:
-  - Create App Store Text for version 01.00.56 in App Store Connect.
+  - Create App Store Text for version 01.00.63 in App Store Connect.
   - Paste the generated local account-entry packet values into App Store Connect.
   - Verify account-side metadata, privacy answers, screenshots, review notes, and paid pricing tier.
 - Proof boundary:
@@ -170,7 +216,7 @@ python3 ios/Scripts/write_app_store_text_submission_packet.py --repo-root . --re
 python3 ios/Scripts/audit_app_store_connect_account_probe.py --repo-root . --require-blocked
 ```
 
-## 8. `nle-project-compatibility-and-multiclip-editing`
+## 10. `nle-project-compatibility-and-multiclip-editing`
 
 - Status: `blocked`
 - Accepted: `false`
@@ -190,7 +236,7 @@ python3 ios/Scripts/audit_live_action_item_gates.py --repo-root . --require-acco
 cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/NLEProjectGraphSnapshotTests -quiet
 ```
 
-## 9. `ipad-portrait-refinement-and-iphone-support`
+## 11. `ipad-portrait-refinement-and-iphone-support`
 
 - Status: `blocked`
 - Accepted: `false`
@@ -209,7 +255,7 @@ python3 ios/Scripts/audit_future_device_readiness.py --repo-root . --require-blo
 python3 ios/Scripts/audit_device_surface_release_scope.py --repo-root . --require-pass
 ```
 
-## 10. `high-tier-stt1-stt2-vad-ensemble`
+## 12. `high-tier-stt1-stt2-vad-ensemble`
 
 - Status: `blocked`
 - Accepted: `false`
@@ -226,7 +272,7 @@ python3 ios/Scripts/audit_high_tier_ensemble_exposure_gate.py --repo-root . --re
 ios/Scripts/run_whisper_progressive_device_proof.sh
 ```
 
-## 11. `rnnoise-audio-noise-reduction`
+## 13. `rnnoise-audio-noise-reduction`
 
 - Status: `blocked`
 - Accepted: `false`

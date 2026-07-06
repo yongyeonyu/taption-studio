@@ -96,8 +96,8 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
         self.assertEqual(payload["schema"], "taption.live_action_item_gates.v1")
         self.assertEqual(payload["status"], "blocked_external_gates")
         self.assertTrue(payload["all_local_gates_accounted"])
-        self.assertEqual(payload["item_count"], 12)
-        self.assertEqual(len(payload["action_items_order"]), 12)
+        self.assertEqual(payload["item_count"], 14)
+        self.assertEqual(len(payload["action_items_order"]), 14)
         self.assertEqual(payload["missing_audit_items"], [])
         self.assertEqual(payload["audit_items_not_in_action_items"], [])
         items = {item["id"]: item for item in payload["items"]}
@@ -177,6 +177,17 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
         )
         self.assertTrue(items["touch-latency-procreate-class-input-pipeline"]["next_unblock_actions"])
         self.assertEqual(
+            items["project-open-time-to-interactive-and-browser-tap-feedback"]["status"],
+            "blocked",
+        )
+        self.assertTrue(
+            items["project-open-time-to-interactive-and-browser-tap-feedback"]["safely_blocked"]
+        )
+        self.assertIn(
+            "project_open_timing_gate_missing",
+            items["project-open-time-to-interactive-and-browser-tap-feedback"]["blocked_reasons"],
+        )
+        self.assertEqual(
             items["recognition-model-lifecycle-hardening"]["status"],
             "blocked",
         )
@@ -187,6 +198,17 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
         self.assertIn(
             "connected_ipad_stuck_keyboard_regression_proof_missing",
             items["ipad-keyboard-spurious-popup-stuck-dismissal"]["blocked_reasons"],
+        )
+        self.assertEqual(
+            items["hardware-keyboard-inline-subtitle-edit-mode"]["status"],
+            "blocked",
+        )
+        self.assertTrue(
+            items["hardware-keyboard-inline-subtitle-edit-mode"]["safely_blocked"]
+        )
+        self.assertIn(
+            "hardware_keyboard_soft_keyboard_suppression_not_implemented",
+            items["hardware-keyboard-inline-subtitle-edit-mode"]["blocked_reasons"],
         )
         self.assertNotIn("timeline-zoom-window-duration-setting", items)
         self.assertNotIn("video-player-top-right-clip-delete-and-subtitle-cleanup", items)

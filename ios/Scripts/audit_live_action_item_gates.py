@@ -34,7 +34,9 @@ DEFAULT_WHISPER_VAD_BENCHMARK = Path("docs/speech_stt/whisper_vad_benchmark_2026
 LIVE_ORDER = [
     "nle-render-engine-restructure-retained-surfaces",
     "touch-latency-procreate-class-input-pipeline",
+    "project-open-time-to-interactive-and-browser-tap-feedback",
     "ipad-keyboard-spurious-popup-stuck-dismissal",
+    "hardware-keyboard-inline-subtitle-edit-mode",
     "manual-vad-menu-and-explicit-speech-region-detection",
     "manual-vad-cut-boundary-detection-ruler-snap-and-stt-alignment",
     "recognition-model-lifecycle-hardening",
@@ -937,6 +939,90 @@ def keyboard_spurious_popup_item(keyboard_incident: dict[str, Any]) -> dict[str,
         },
     )
 
+
+def hardware_keyboard_inline_subtitle_edit_mode_item(repo_root: Path) -> dict[str, Any]:
+    source_paths = {
+        "keyboard_canvas": repo_root / "ios/Taption/UI/Release/EditorCanvasView+Keyboard.swift",
+        "subtitle_edit_mode": repo_root / "ios/Taption/UI/Release/EditMode/EditorCanvasView+SubtitleSegmentEditMode.swift",
+        "text_input": repo_root / "ios/Taption/UI/Release/SubtitleMultilineTextInputView.swift",
+        "edit_mode_coordinator": repo_root / "ios/Taption/UX/Release/SubtitleEditModeCoordinator.swift",
+        "keyboard_navigation_policy": repo_root / "ios/Taption/UX/Release/KeyboardNavigationOverlayPolicy.swift",
+        "orientation_policy": repo_root / "ios/Taption/Core/Common/Utilities/TaptionOrientationPolicy.swift",
+    }
+    source_presence = {name: path.is_file() for name, path in source_paths.items()}
+    action_item_present = "hardware-keyboard-inline-subtitle-edit-mode" in action_items_live_order(repo_root)
+    safely_blocked = action_item_present and all(source_presence.values())
+    return {
+        "id": "hardware-keyboard-inline-subtitle-edit-mode",
+        "status": "blocked" if safely_blocked else "fail",
+        "accepted": False,
+        "safely_blocked": safely_blocked,
+        "blocked_reasons": [
+            "hardware_keyboard_soft_keyboard_suppression_not_implemented",
+            "hardware_keyboard_avoidance_lift_gate_missing",
+            "connected_ipad_external_keyboard_proof_missing",
+        ],
+        "next_unblock_actions": [
+            "Add a hardware-keyboard-aware subtitle edit path that keeps first responder/cursor input but suppresses software-keyboard layout lift.",
+            "Gate simulated keyboard-height preservation and keyboard avoidance so external-keyboard editing does not raise the timeline canvas.",
+            "Capture connected-iPad proof with a real external keyboard, plus a no-hardware-keyboard control run that preserves current software-keyboard behavior.",
+        ],
+        "proof_boundary": [
+            "This is a hardware-keyboard editing UX item, not the stuck software-keyboard dismissal bug.",
+            "Implementation must keep first responder active for cursor/text input while suppressing only software-keyboard presentation and layout lift.",
+        ],
+        "facts": {
+            "owner_report_present": action_item_present,
+            "source_presence": source_presence,
+            "requires_real_external_keyboard_device_proof": True,
+        },
+    }
+
+
+def project_open_time_to_interactive_item(repo_root: Path) -> dict[str, Any]:
+    source_paths = {
+        "project_imports": repo_root / "ios/Taption/UI/Release/ContentViewModel+ProjectImports.swift",
+        "editable_track_loader": repo_root / "ios/Taption/Core/Common/Project/AISSProjectEditableTrackLoader.swift",
+        "project_reader": repo_root / "ios/Taption/Core/Common/Project/AISSProjectReader.swift",
+        "local_project_store": repo_root / "ios/Taption/Core/Common/Project/LocalAISSProjectStore.swift",
+        "recent_project_store": repo_root / "ios/Taption/Core/Common/Project/RecentProjectStore.swift",
+        "shared_home_views": repo_root / "ios/Taption/UI/Common/SharedEditorHomeViews.swift",
+        "content_view": repo_root / "ios/Taption/ContentView.swift",
+    }
+    source_presence = {name: path.is_file() for name, path in source_paths.items()}
+    action_item_present = (
+        "project-open-time-to-interactive-and-browser-tap-feedback"
+        in action_items_live_order(repo_root)
+    )
+    safely_blocked = action_item_present and all(source_presence.values())
+    return {
+        "id": "project-open-time-to-interactive-and-browser-tap-feedback",
+        "status": "blocked" if safely_blocked else "fail",
+        "accepted": False,
+        "safely_blocked": safely_blocked,
+        "blocked_reasons": [
+            "project_open_timing_gate_missing",
+            "project_browser_pressed_feedback_missing",
+            "connected_ipad_project_open_proof_missing",
+        ],
+        "next_unblock_actions": [
+            "Add a project-open timing gate that separates tap-to-shell, first subtitle paint, media readiness, and full project-open completion.",
+            "Move heavy project parsing, reference-track loading, autosave restore, and media/waveform/VAD work off the initial tap reaction path.",
+            "Add immediate pressed/opening feedback to project browser and home recent-project rows without changing open semantics.",
+            "Capture connected-iPad proof for perceived project-open latency and row tap feedback before closing the item.",
+        ],
+        "proof_boundary": [
+            "This item tracks perceived project-open speed and tactile row feedback.",
+            "It does not close Photos album video restore correctness, app launch, or timeline render-engine proof.",
+        ],
+        "facts": {
+            "owner_report_present": action_item_present,
+            "source_presence": source_presence,
+            "requires_connected_ipad_proof": True,
+        },
+    }
+
+
 def audit_manual_vad_runtime_only(repo_root: Path) -> dict[str, Any]:
     test_path = repo_root / "ios/TaptionTests/UI/ContentViewModelTests+VoiceInput.swift"
     source_path = repo_root / "ios/Taption/UI/Release/ContentViewModel+Waveform.swift"
@@ -1422,9 +1508,11 @@ def audit(args: argparse.Namespace) -> dict[str, Any]:
             slice_replay_analysis=slice_replay_analysis,
             comprehensive_touch_analysis=comprehensive_touch_analysis,
         ),
+        project_open_time_to_interactive_item(repo_root),
         keyboard_spurious_popup_item(
             keyboard_focus_incident_facts(latest_keyboard_focus_incident(repo_root))
         ),
+        hardware_keyboard_inline_subtitle_edit_mode_item(repo_root),
         manual_vad_item(repo_root),
         manual_vad_cut_boundary_item(repo_root),
         recognition_item(repo_root),

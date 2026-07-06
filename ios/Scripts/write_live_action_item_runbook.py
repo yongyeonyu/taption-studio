@@ -31,10 +31,21 @@ COMMANDS_BY_ITEM = {
         "ios/Scripts/run_two_finger_slice_xcui_device_test.sh",
         "INSTALL_AND_LAUNCH_FIRST=1 PREPARE_TOUCH_FIXTURE_FIRST=1 FIXTURE_READY_TIMEOUT_SECONDS=30 MANUAL_PROOF_WAIT_SECONDS=90 POST_MANUAL_GESTURE_SETTLE_SECONDS=2 DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E ios/Scripts/run_physical_two_finger_slice_manual_gate.sh",
     ],
+    "project-open-time-to-interactive-and-browser-tap-feedback": [
+        "rg -n \"openRecentProject|projectBrowserSheet|loadAISSProject|RecentProjectStore|ProjectBrowserView|HomeRecentProjectsView\" ios/Taption ios/TaptionTests",
+        "python3 ios/Scripts/audit_live_action_item_gates.py --repo-root . --require-accounted",
+        "DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E ios/Scripts/collect_device_automation_log.sh",
+    ],
     "ipad-keyboard-spurious-popup-stuck-dismissal": [
         "find \"$HOME/Library/Mobile Documents\" -path '*TaptionLogs/TaptionLogs-*.txt' -type f -print0 2>/dev/null | xargs -0 ls -t | head -1",
         "DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E ios/Scripts/collect_device_automation_log.sh",
         "python3 ios/Scripts/extract_keyboard_focus_incident.py --latest <latest.jsonl> --input <input.jsonl>",
+    ],
+    "hardware-keyboard-inline-subtitle-edit-mode": [
+        "rg -n \"GCKeyboard|keyboardHeight|simulatedKeyboardHeight|becomeFirstResponder|SubtitleEditModeCoordinator\" ios/Taption ios/TaptionTests",
+        "find \"$HOME/Library/Mobile Documents\" -path '*TaptionLogs/TaptionLogs-*.txt' -type f -print0 2>/dev/null | xargs -0 ls -t | head -1",
+        "DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E ios/Scripts/collect_device_automation_log.sh",
+        "python3 ios/Scripts/audit_live_action_item_gates.py --repo-root . --require-accounted",
     ],
     "video-player-canvas-resolution-aspect-fit-controls": [
         "rg -n \"VideoPresentationState|VideoPlayerPanelView|LightweightVideoPlayerView\" ios/Taption ios/TaptionTests",
