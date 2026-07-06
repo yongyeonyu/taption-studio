@@ -18,6 +18,30 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
   clip-boundary snap, album-project restore, fullscreen/global-canvas
   responsiveness fixes, C166 observer source-FPS restore, C167 source-FPS
   budget audit hardening, and TestFlight build `120` delivery.
+- latest external-keyboard regression diagnostic slice:
+  - Scope: `GlobalKeyboardShortcutResponder` now logs
+    `input_keyboard_responder_lifecycle` and `input_first_responder_probe` so
+    missing key input can be classified as first-responder acquisition failure,
+    host/window loss, editor-mode resignation, keyboard-retention interception,
+    or an explicitly render-spine-enabled session.
+  - Scope: `EditorCanvasView` now passes editor-mode and text-input responder
+    diagnostics into the shortcut responder and records hardware-keyboard
+    presence plus retained-spine flag state on editor-canvas appear.
+  - Focused connected-iPad test passed:
+    `xcodebuild test -project ios/taption.xcodeproj -scheme Taption
+    -destination 'platform=iOS,id=00008112-000964980E45401E'
+    -derivedDataPath ios/build/DeviceFocusedTestDerivedData-external-keyboard-responder
+    -parallel-testing-enabled NO
+    -only-testing:TaptionTests/GlobalKeyboardShortcutResponderTests -quiet`.
+  - Generic iOS build passed:
+    `xcodebuild -project ios/taption.xcodeproj -scheme Taption -destination
+    'generic/platform=iOS'
+    -derivedDataPath ios/build/GenericBuildDerivedData-external-keyboard-responder
+    COMPILER_INDEX_STORE_ENABLE=NO build -quiet`.
+  - `git diff --check` passed.
+  - This is local source/test/build proof only; `restore-external-keyboard-input-regression`
+    remains open until real external-keyboard route logs on connected iPad cover
+    the full segment/timeline and editor text-mode route lists.
 - latest NLE slice-0 local prerequisite consolidation:
   - Scope: `AutomationLogger` now reuses a cached ISO8601 formatter and a
     retained append file handle; reset paths close the retained handle before

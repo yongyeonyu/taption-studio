@@ -1,4 +1,5 @@
 import AVKit
+import GameController
 import SwiftUI
 import UIKit
 import Combine
@@ -924,6 +925,18 @@ struct EditorCanvasView: View {
     private var globalKeyboardShortcutOverlay: some View {
         GlobalKeyboardShortcutView(
             isEditing: editorMode.isEditing,
+            editorModeDescription: editorMode.keyboardShortcutDiagnosticsDescription,
+            firstResponderProbe: {
+                GlobalKeyboardFirstResponderProbe(
+                    shortcutResponderIsFirstResponder: false,
+                    retentionFieldIsFirstResponder:
+                        textInputNavigationController.keyboardRetentionTextFieldIsFirstResponderForDiagnostics,
+                    activeTextViewIsFirstResponder:
+                        textInputNavigationController.activeTextViewIsFirstResponderForDiagnostics,
+                    isKeyboardRetentionActive:
+                        textInputNavigationController.isKeyboardRetentionActive
+                )
+            },
             onPlayPause: onTogglePlayback,
             onDeleteSelected: deleteSelectedSubtitleForKeyboardShortcut,
             onEditSelected: editSelectedSubtitleForKeyboardShortcut,
@@ -987,6 +1000,15 @@ struct EditorCanvasView: View {
         if !editorMode.isEditing {
             editorMode = .normal(selectedID: selectedSubtitleID)
         }
+        logEditorInteractionTrace(
+            action: "editor_canvas",
+            phase: "appeared",
+            source: "view_lifecycle",
+            fields: [
+                "render_spine_enabled": .bool(TimelineRenderSpinePolicy.isEnabled),
+                "hardware_keyboard_present": .bool(GCKeyboard.coalesced != nil)
+            ]
+        )
         timelineInteraction.zoomToScale(timelineZoomScale)
     }
 

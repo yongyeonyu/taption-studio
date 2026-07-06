@@ -228,3 +228,25 @@ nonisolated public enum EditorMode: Equatable {
         )
     }
 }
+
+extension EditorMode {
+    var keyboardShortcutDiagnosticsDescription: String {
+        switch self {
+        case .normal:
+            return "normal"
+        case .editing(let session):
+            let surface: String
+            switch session.surface {
+            case .timeline:
+                surface = "editing_timeline"
+            case .subtitleEditor:
+                surface = "editing_subtitle_editor"
+            }
+            return [
+                surface,
+                "focus=\(session.focusState)",
+                "keyboard_navigation=\(session.isKeyboardNavigationActive ? 1 : 0)"
+            ].joined(separator: "|")
+        }
+    }
+}

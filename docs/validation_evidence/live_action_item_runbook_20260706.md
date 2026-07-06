@@ -67,11 +67,11 @@ INSTALL_AND_LAUNCH_FIRST=1 PREPARE_TOUCH_FIXTURE_FIRST=1 FIXTURE_READY_TIMEOUT_S
 - Accepted: `false`
 - Safely blocked: `true`
 - Blocked reasons:
-  - project_open_timing_gate_missing
+  - project_open_timing_instrumentation_missing
   - project_browser_pressed_feedback_missing
   - connected_ipad_project_open_proof_missing
 - Next unblock actions:
-  - Add a project-open timing gate that separates tap-to-shell, first subtitle paint, media readiness, and full project-open completion.
+  - Instrument project-open automation timestamps for tap-down, browser dismissal, interactive shell, first subtitle paint, media attach, waveform defer, and full open completion.
   - Move heavy project parsing, reference-track loading, autosave restore, and media/waveform/VAD work off the initial tap reaction path.
   - Add immediate pressed/opening feedback to project browser and home recent-project rows without changing open semantics.
   - Capture connected-iPad proof for perceived project-open latency and row tap feedback before closing the item.

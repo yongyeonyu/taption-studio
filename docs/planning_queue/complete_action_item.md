@@ -15,6 +15,40 @@
 
 ## 2026-07-06
 
+### `restore-external-keyboard-input-regression` local diagnostic slice
+
+- 완료: `GlobalKeyboardShortcutResponder`에
+  `input_keyboard_responder_lifecycle` logging을 추가해 shortcut responder의
+  window attach/detach, become/resign attempt, first-responder result,
+  `is_editing`, editor-mode description, and skip reason을 current-session
+  app-container logs에서 볼 수 있게 했다.
+- 완료: `input_first_responder_probe` logging을 추가해 shortcut responder,
+  keyboard-retention hidden field, active text view 중 누가 first responder를
+  잡고 있는지 `resolved_owner`로 분류한다.
+- 완료: `EditorCanvasView`가 shortcut responder에 editor-mode description과
+  text-input/retention first-responder diagnostics를 주입하고, editor-canvas
+  appear 시 hardware-keyboard presence와 `AISS_NLE_RENDER_SPINE` 상태를
+  기록한다.
+- 완료: `GlobalKeyboardShortcutResponderTests`가 Space, F2, Ctrl+Delete, Tab,
+  Left/Right/Up/Down plain arrow route, modifier-arrow boundary route, repeat
+  stop, focus-decision, and first-responder owner resolution을 검증한다.
+- 검증:
+  - `git diff --check` 통과.
+  - `xcodebuild test -project ios/taption.xcodeproj -scheme Taption
+    -destination 'platform=iOS,id=00008112-000964980E45401E'
+    -derivedDataPath ios/build/DeviceFocusedTestDerivedData-external-keyboard-responder
+    -parallel-testing-enabled NO
+    -only-testing:TaptionTests/GlobalKeyboardShortcutResponderTests -quiet`
+    통과.
+  - `xcodebuild -project ios/taption.xcodeproj -scheme Taption -destination
+    'generic/platform=iOS'
+    -derivedDataPath ios/build/GenericBuildDerivedData-external-keyboard-responder
+    COMPILER_INDEX_STORE_ENABLE=NO build -quiet` 통과.
+- 남은 게이트: real external keyboard connected-iPad route-by-route proof는
+  아직 없다. Live item remains open until segment/timeline and editor text-mode
+  routes are exercised on the physical iPad and classified with the new log
+  fields.
+
 ### `P0 NLE slice-0 local prerequisite consolidation`
 
 - 완료: `AutomationLogger` hot path가 cached `ISO8601DateFormatter`와 retained

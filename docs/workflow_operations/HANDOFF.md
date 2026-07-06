@@ -27,6 +27,13 @@ evidence surfaces.
 
 2026-07-06:
 
+- Latest external-keyboard regression diagnostic slice: Dex adopted CPD packet
+  `docs/agent_communication/sentinel/handoffs/20260706T150435Z-cpd-external-keyboard-regression-first-responder-ins.md`
+  and added shortcut responder lifecycle / first-responder owner probe logging
+  plus focused responder route tests. Connected-iPad focused test
+  `TaptionTests/GlobalKeyboardShortcutResponderTests`, generic iOS build, and
+  `git diff --check` passed. This is local source/test/build proof only; the
+  live item still needs real external-keyboard route-by-route iPad logs.
 - Latest integration-manager consolidation: Dex verified the CPD route with
   `cpd_delegate.sh --status` (`status=ready`) and a successful physical
   `--probe` handoff, then integrated the current non-overlap support lanes:

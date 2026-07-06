@@ -3,6 +3,10 @@ import UIKit
 
 struct GlobalKeyboardShortcutView: UIViewRepresentable {
     let isEditing: Bool
+    let editorModeDescription: String
+    var firstResponderProbe: () -> GlobalKeyboardFirstResponderProbe = {
+        .unavailable
+    }
 
     var onPlayPause: () -> Void
     var onDeleteSelected: () -> Void
@@ -22,6 +26,8 @@ struct GlobalKeyboardShortcutView: UIViewRepresentable {
 
     func updateUIView(_ uiView: GlobalKeyboardShortcutResponder, context: Context) {
         uiView.isEditingText = isEditing
+        uiView.editorModeDescription = editorModeDescription
+        uiView.firstResponderProbe = firstResponderProbe
         uiView.onPlayPause = onPlayPause
         uiView.onDeleteSelected = onDeleteSelected
         uiView.onEditSelected = onEditSelected
@@ -32,24 +38,52 @@ struct GlobalKeyboardShortcutView: UIViewRepresentable {
         uiView.onMoveDown = onMoveDown
         uiView.onTabPressed = onTabPressed
 
-        if !isEditing {
-            DispatchQueue.main.async {
-                if !uiView.isFirstResponder && uiView.window != nil {
-                    uiView.becomeFirstResponder()
-                }
-            }
-        } else {
-            DispatchQueue.main.async {
-                if uiView.isFirstResponder {
-                    _ = uiView.resignFirstResponder()
-                }
-            }
+        DispatchQueue.main.async {
+            uiView.applyRepresentableFocusPolicy()
         }
     }
 
     static func dismantleUIView(_ uiView: GlobalKeyboardShortcutResponder, coordinator: ()) {
         uiView.tearDownForDismantle()
     }
+}
+
+struct GlobalKeyboardFirstResponderProbe: Equatable {
+    var shortcutResponderIsFirstResponder: Bool
+    var retentionFieldIsFirstResponder: Bool
+    var activeTextViewIsFirstResponder: Bool
+    var isKeyboardRetentionActive: Bool
+
+    static let unavailable = Self(
+        shortcutResponderIsFirstResponder: false,
+        retentionFieldIsFirstResponder: false,
+        activeTextViewIsFirstResponder: false,
+        isKeyboardRetentionActive: false
+    )
+
+    var resolvedOwner: String {
+        if shortcutResponderIsFirstResponder {
+            return "shortcut"
+        }
+        if retentionFieldIsFirstResponder {
+            return "retention_field"
+        }
+        if activeTextViewIsFirstResponder {
+            return "text_view"
+        }
+        return "none_or_system"
+    }
+}
+
+enum GlobalKeyboardShortcutFocusDecision: Equatable {
+    case become
+    case resign
+    case skip(reason: String)
+}
+
+enum GlobalKeyboardShortcutDispatchResult: Equatable {
+    case handled(String)
+    case ignored
 }
 
 final class GlobalKeyboardShortcutResponder: UIView {
@@ -63,9 +97,14 @@ final class GlobalKeyboardShortcutResponder: UIView {
     var onMoveDown: (() -> Void)?
     var onTabPressed: (() -> Void)?
     var isEditingText = false
+    var editorModeDescription = "unknown"
+    var firstResponderProbe: () -> GlobalKeyboardFirstResponderProbe = {
+        .unavailable
+    }
 
     private var activeArrowKey: UIKeyboardHIDUsage?
     private var repeatTimer: Timer?
+    private var lastLifecycleSignature: String?
 
     override var canBecomeFirstResponder: Bool {
         return true
@@ -78,6 +117,7 @@ final class GlobalKeyboardShortcutResponder: UIView {
     }
 
     @objc private func spacebarPressed() {
+        logFirstResponderProbe(trigger: "space_key_command")
         logKeyboardInput(keyName: "space", keyCode: nil, modifiers: [], phase: "pressed")
         onPlayPause?()
     }
@@ -89,15 +129,26 @@ final class GlobalKeyboardShortcutResponder: UIView {
     override func didMoveToWindow() {
         super.didMoveToWindow()
         if window != nil {
-            becomeFirstResponder()
+            logKeyboardResponderLifecycle(phase: "window_attached")
+            attemptBecomeFirstResponder(source: "did_move_to_window")
         } else {
+            logKeyboardResponderLifecycle(phase: "window_detached")
             stopRepeat()
         }
     }
 
     override func resignFirstResponder() -> Bool {
         stopRepeat()
-        return super.resignFirstResponder()
+        let wasFirstResponder = isFirstResponder
+        let result = super.resignFirstResponder()
+        logKeyboardResponderLifecycle(
+            phase: "resign_attempt",
+            wasFirstResponderOverride: wasFirstResponder,
+            resignResult: result,
+            skipReason: "",
+            flush: true
+        )
+        return result
     }
 
     private func stopRepeat() {
@@ -108,7 +159,199 @@ final class GlobalKeyboardShortcutResponder: UIView {
 
     func tearDownForDismantle() {
         stopRepeat()
+        logKeyboardResponderLifecycle(phase: "dismantled", flush: true)
         clearCallbacks()
+    }
+
+    func applyRepresentableFocusPolicy() {
+        switch Self.focusDecision(
+            isEditing: isEditingText,
+            hasWindow: window != nil,
+            isFirstResponder: isFirstResponder
+        ) {
+        case .become:
+            attemptBecomeFirstResponder(source: "representable_update")
+        case .resign:
+            _ = resignFirstResponder()
+        case .skip(let reason):
+            logKeyboardResponderLifecycle(
+                phase: "become_attempt",
+                source: "representable_update",
+                skipReason: reason
+            )
+        }
+    }
+
+    static func focusDecision(
+        isEditing: Bool,
+        hasWindow: Bool,
+        isFirstResponder: Bool
+    ) -> GlobalKeyboardShortcutFocusDecision {
+        if isEditing {
+            return isFirstResponder ? .resign : .skip(reason: "is_editing")
+        }
+        guard hasWindow else {
+            return .skip(reason: "no_window")
+        }
+        return isFirstResponder ? .skip(reason: "already_first_responder") : .become
+    }
+
+    @discardableResult
+    func handleShortcutKeyBegan(
+        keyName: String,
+        keyCode: UIKeyboardHIDUsage,
+        modifiers: UIKeyModifierFlags
+    ) -> GlobalKeyboardShortcutDispatchResult {
+        logFirstResponderProbe(trigger: "presses_began")
+        logKeyboardInput(
+            keyName: keyName,
+            keyCode: keyCode,
+            modifiers: modifiers,
+            phase: "began"
+        )
+
+        if keyCode == .keyboardDeleteOrBackspace || keyCode == .keyboardDeleteForward {
+            if modifiers.contains(.control) {
+                onDeleteSelected?()
+                return .handled("delete_selected")
+            }
+        }
+
+        if keyCode == .keyboardF2 {
+            onEditSelected?()
+            return .handled("edit_selected")
+        }
+
+        if keyCode == .keyboardTab {
+            onTabPressed?()
+            return .handled("tab")
+        }
+
+        let hasNoRelevantModifiers = modifiers.intersection([.shift, .control, .alternate, .command]).isEmpty
+
+        if keyCode == .keyboardLeftArrow {
+            if modifiers.contains(.control) || modifiers.contains(.command) {
+                stopRepeat()
+                onAdjustStart?(false)
+                return .handled("adjust_start_pull")
+            } else if modifiers.contains(.alternate) {
+                stopRepeat()
+                onAdjustEnd?(false)
+                return .handled("adjust_end_pull")
+            } else if modifiers.contains(.shift) {
+                stopRepeat()
+                onAdjustStart?(false)
+                return .handled("adjust_start_pull")
+            } else if hasNoRelevantModifiers {
+                if activeArrowKey != .keyboardLeftArrow {
+                    activeArrowKey = .keyboardLeftArrow
+                    logKeyboardInput(
+                        keyName: "left_arrow",
+                        keyCode: keyCode,
+                        modifiers: modifiers,
+                        phase: "repeat_started"
+                    )
+                    onStepFrame?(-1)
+                    startRepeatTimer(for: .keyboardLeftArrow) { [weak self] in
+                        self?.onStepFrame?(-1)
+                    }
+                }
+                return .handled("step_frame_left")
+            }
+        }
+
+        if keyCode == .keyboardRightArrow {
+            if modifiers.contains(.control) || modifiers.contains(.command) {
+                stopRepeat()
+                onAdjustStart?(true)
+                return .handled("adjust_start_push")
+            } else if modifiers.contains(.alternate) {
+                stopRepeat()
+                onAdjustEnd?(true)
+                return .handled("adjust_end_push")
+            } else if modifiers.contains(.shift) {
+                stopRepeat()
+                onAdjustStart?(true)
+                return .handled("adjust_start_push")
+            } else if hasNoRelevantModifiers {
+                if activeArrowKey != .keyboardRightArrow {
+                    activeArrowKey = .keyboardRightArrow
+                    logKeyboardInput(
+                        keyName: "right_arrow",
+                        keyCode: keyCode,
+                        modifiers: modifiers,
+                        phase: "repeat_started"
+                    )
+                    onStepFrame?(1)
+                    startRepeatTimer(for: .keyboardRightArrow) { [weak self] in
+                        self?.onStepFrame?(1)
+                    }
+                }
+                return .handled("step_frame_right")
+            }
+        }
+
+        if keyCode == .keyboardUpArrow {
+            if hasNoRelevantModifiers {
+                if activeArrowKey != .keyboardUpArrow {
+                    activeArrowKey = .keyboardUpArrow
+                    logKeyboardInput(
+                        keyName: "up_arrow",
+                        keyCode: keyCode,
+                        modifiers: modifiers,
+                        phase: "repeat_started"
+                    )
+                    onMoveUp?()
+                    startRepeatTimer(for: .keyboardUpArrow) { [weak self] in
+                        self?.onMoveUp?()
+                    }
+                }
+                return .handled("move_up")
+            }
+        }
+
+        if keyCode == .keyboardDownArrow {
+            if hasNoRelevantModifiers {
+                if activeArrowKey != .keyboardDownArrow {
+                    activeArrowKey = .keyboardDownArrow
+                    logKeyboardInput(
+                        keyName: "down_arrow",
+                        keyCode: keyCode,
+                        modifiers: modifiers,
+                        phase: "repeat_started"
+                    )
+                    onMoveDown?()
+                    startRepeatTimer(for: .keyboardDownArrow) { [weak self] in
+                        self?.onMoveDown?()
+                    }
+                }
+                return .handled("move_down")
+            }
+        }
+
+        return .ignored
+    }
+
+    func handleShortcutKeyEnded(
+        keyName: String,
+        keyCode: UIKeyboardHIDUsage,
+        modifiers: UIKeyModifierFlags,
+        phase: String
+    ) {
+        logKeyboardInput(
+            keyName: keyName,
+            keyCode: keyCode,
+            modifiers: modifiers,
+            phase: phase,
+            flush: true
+        )
+        if keyCode == activeArrowKey {
+            stopRepeat()
+        }
+    }
+
+    func triggerSpacebarShortcutForTesting() {
+        spacebarPressed()
     }
 
     private func clearCallbacks() {
@@ -145,112 +388,15 @@ final class GlobalKeyboardShortcutResponder: UIView {
 
         let keyCode = key.keyCode
         let modifiers = key.modifierFlags
-        logKeyboardInput(
-            keyName: Self.keyName(for: key),
-            keyCode: keyCode,
-            modifiers: modifiers,
-            phase: "began"
-        )
 
         // Spacebar is handled via keyCommands to avoid getting swallowed by system views.
-
-        if keyCode == .keyboardDeleteOrBackspace || keyCode == .keyboardDeleteForward {
-            if modifiers.contains(.control) {
-                onDeleteSelected?()
-                return
-            }
-        }
-
-        if keyCode == .keyboardF2 {
-            onEditSelected?()
+        let result = handleShortcutKeyBegan(
+            keyName: Self.keyName(for: key),
+            keyCode: keyCode,
+            modifiers: modifiers
+        )
+        if result != .ignored {
             return
-        }
-
-        if keyCode == .keyboardTab {
-            onTabPressed?()
-            return
-        }
-
-        let hasNoRelevantModifiers = modifiers.intersection([.shift, .control, .alternate, .command]).isEmpty
-
-        if keyCode == .keyboardLeftArrow {
-            if modifiers.contains(.control) || modifiers.contains(.command) {
-                stopRepeat()
-                onAdjustStart?(false) // pull start (left)
-                return
-            } else if modifiers.contains(.alternate) {
-                stopRepeat()
-                onAdjustEnd?(false) // pull end (left)
-                return
-            } else if modifiers.contains(.shift) {
-                stopRepeat()
-                onAdjustStart?(false)
-                return
-            } else if hasNoRelevantModifiers {
-                if activeArrowKey != .keyboardLeftArrow {
-                    activeArrowKey = .keyboardLeftArrow
-                    logKeyboardInput(keyName: "left_arrow", keyCode: keyCode, modifiers: modifiers, phase: "repeat_started")
-                    onStepFrame?(-1)
-                    startRepeatTimer(for: .keyboardLeftArrow) { [weak self] in
-                        self?.onStepFrame?(-1)
-                    }
-                }
-                return
-            }
-        }
-
-        if keyCode == .keyboardRightArrow {
-            if modifiers.contains(.control) || modifiers.contains(.command) {
-                stopRepeat()
-                onAdjustStart?(true) // push start (right)
-                return
-            } else if modifiers.contains(.alternate) {
-                stopRepeat()
-                onAdjustEnd?(true) // push end (right)
-                return
-            } else if modifiers.contains(.shift) {
-                stopRepeat()
-                onAdjustStart?(true)
-                return
-            } else if hasNoRelevantModifiers {
-                if activeArrowKey != .keyboardRightArrow {
-                    activeArrowKey = .keyboardRightArrow
-                    logKeyboardInput(keyName: "right_arrow", keyCode: keyCode, modifiers: modifiers, phase: "repeat_started")
-                    onStepFrame?(1)
-                    startRepeatTimer(for: .keyboardRightArrow) { [weak self] in
-                        self?.onStepFrame?(1)
-                    }
-                }
-                return
-            }
-        }
-
-        if keyCode == .keyboardUpArrow {
-            if hasNoRelevantModifiers {
-                if activeArrowKey != .keyboardUpArrow {
-                    activeArrowKey = .keyboardUpArrow
-                    logKeyboardInput(keyName: "up_arrow", keyCode: keyCode, modifiers: modifiers, phase: "repeat_started")
-                    onMoveUp?()
-                    startRepeatTimer(for: .keyboardUpArrow) { [weak self] in
-                        self?.onMoveUp?()
-                    }
-                }
-                return
-            }
-        }
-
-        if keyCode == .keyboardDownArrow {
-            if hasNoRelevantModifiers {
-                if activeArrowKey != .keyboardDownArrow {
-                    activeArrowKey = .keyboardDownArrow
-                    logKeyboardInput(keyName: "down_arrow", keyCode: keyCode, modifiers: modifiers, phase: "repeat_started")
-                    onMoveDown?()
-                    startRepeatTimer(for: .keyboardDownArrow) { [weak self] in
-                        self?.onMoveDown?()
-                    }
-                }
-                return
-            }
         }
 
         super.pressesBegan(presses, with: event)
@@ -260,16 +406,12 @@ final class GlobalKeyboardShortcutResponder: UIView {
         for press in presses {
             if let key = press.key {
                 let keyCode = key.keyCode
-                logKeyboardInput(
+                handleShortcutKeyEnded(
                     keyName: Self.keyName(for: key),
                     keyCode: keyCode,
                     modifiers: key.modifierFlags,
-                    phase: "ended",
-                    flush: true
+                    phase: "ended"
                 )
-                if keyCode == activeArrowKey {
-                    stopRepeat()
-                }
             }
         }
         super.pressesEnded(presses, with: event)
@@ -279,19 +421,115 @@ final class GlobalKeyboardShortcutResponder: UIView {
         for press in presses {
             if let key = press.key {
                 let keyCode = key.keyCode
-                logKeyboardInput(
+                handleShortcutKeyEnded(
                     keyName: Self.keyName(for: key),
                     keyCode: keyCode,
                     modifiers: key.modifierFlags,
-                    phase: "cancelled",
-                    flush: true
+                    phase: "cancelled"
                 )
-                if keyCode == activeArrowKey {
-                    stopRepeat()
-                }
             }
         }
         super.pressesCancelled(presses, with: event)
+    }
+
+    private func attemptBecomeFirstResponder(source: String) {
+        if isFirstResponder {
+            logKeyboardResponderLifecycle(
+                phase: "become_attempt",
+                source: source,
+                skipReason: "already_first_responder"
+            )
+            return
+        }
+        guard window != nil else {
+            logKeyboardResponderLifecycle(
+                phase: "become_attempt",
+                source: source,
+                skipReason: "no_window"
+            )
+            return
+        }
+        logFirstResponderProbe(trigger: "become_attempt")
+        let wasFirstResponder = isFirstResponder
+        let result = becomeFirstResponder()
+        logKeyboardResponderLifecycle(
+            phase: "become_attempt",
+            source: source,
+            wasFirstResponderOverride: wasFirstResponder,
+            becomeResult: result,
+            skipReason: "",
+            flush: true
+        )
+    }
+
+    private func logKeyboardResponderLifecycle(
+        phase: String,
+        source: String = "",
+        wasFirstResponderOverride: Bool? = nil,
+        becomeResult: Bool? = nil,
+        resignResult: Bool? = nil,
+        skipReason: String = "",
+        flush: Bool = false
+    ) {
+        let wasFirstResponder = wasFirstResponderOverride ?? isFirstResponder
+        let signature = [
+            phase,
+            "\(window != nil)",
+            "\(canBecomeFirstResponder)",
+            "\(wasFirstResponder)",
+            "\(isEditingText)",
+            editorModeDescription,
+            source,
+            skipReason,
+            becomeResult.map { "\($0)" } ?? "",
+            resignResult.map { "\($0)" } ?? ""
+        ].joined(separator: "|")
+        guard flush || signature != lastLifecycleSignature else { return }
+        lastLifecycleSignature = signature
+
+        var fields: [String: AutomationLogValue] = [
+            "phase": .string(phase),
+            "screen": .string("editor"),
+            "input_kind": .string("keyboard"),
+            "window_attached": .bool(window != nil),
+            "can_become_first_responder": .bool(canBecomeFirstResponder),
+            "was_first_responder": .bool(wasFirstResponder),
+            "is_editing": .bool(isEditingText),
+            "editor_mode": .string(editorModeDescription),
+            "source": .string(source),
+            "skip_reason": .string(skipReason)
+        ]
+        if let becomeResult {
+            fields["become_first_responder_result"] = .bool(becomeResult)
+        }
+        if let resignResult {
+            fields["resign_first_responder_result"] = .bool(resignResult)
+        }
+        InteractionDiagnosticsLogger.shared.log(
+            "input_keyboard_responder_lifecycle",
+            fields: fields,
+            flush: flush
+        )
+    }
+
+    private func logFirstResponderProbe(trigger: String, flush: Bool = false) {
+        var probe = firstResponderProbe()
+        probe.shortcutResponderIsFirstResponder = isFirstResponder
+        InteractionDiagnosticsLogger.shared.log(
+            "input_first_responder_probe",
+            fields: [
+                "trigger": .string(trigger),
+                "screen": .string("editor"),
+                "input_kind": .string("keyboard"),
+                "shortcut_responder_is_first_responder": .bool(probe.shortcutResponderIsFirstResponder),
+                "retention_field_is_first_responder": .bool(probe.retentionFieldIsFirstResponder),
+                "active_text_view_is_first_responder": .bool(probe.activeTextViewIsFirstResponder),
+                "is_keyboard_retention_active": .bool(probe.isKeyboardRetentionActive),
+                "is_editing": .bool(isEditingText),
+                "resolved_owner": .string(probe.resolvedOwner)
+            ],
+            flush: flush
+        )
     }
 
     private func logKeyboardInput(

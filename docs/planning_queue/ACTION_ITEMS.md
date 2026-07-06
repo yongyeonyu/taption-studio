@@ -737,20 +737,27 @@
      or editor-mode routing on the actual iPad responder chain.
   3. Render-spine work is default-off and likely not the default-path cause
      unless `AISS_NLE_RENDER_SPINE=1` was present in the affected session.
+  4. Local diagnostic slice landed on `2026-07-06`: shortcut responder lifecycle,
+     first-responder owner probe, editor-mode description, hardware-keyboard
+     presence, and render-spine state are now logged. Focused responder route
+     dispatch tests and generic iOS build passed, including a connected-iPad
+     focused test run. This is not physical keyboard behavior proof.
 - Remaining actions:
   1. Reproduce on connected iPad with a real external keyboard and collect
-     current-session iCloud/app-container logs before patching. Distinguish
-     first-responder starvation, host responder-chain loss, editor-mode
-     resignation, and optional render-spine interception.
+     current-session iCloud/app-container logs using the new
+     `input_keyboard_responder_lifecycle` and `input_first_responder_probe`
+     fields. Distinguish first-responder starvation, host responder-chain loss,
+     editor-mode resignation, keyboard-retention interception, and optional
+     render-spine-enabled sessions.
   2. Restore segment/timeline mode routes: Space play/pause, F2 text edit,
      Ctrl+Delete selected delete, Left/Right frame step/repeat, Up/Down subtitle
      row movement/repeat, Shift+Left/Right start adjustment, Ctrl/Alt+Left/Right
      end adjustment, Tab boundary align, and Escape edit exit.
   3. Restore editor text mode routes: Shift+Enter newline, Enter commit,
      Up/Down subtitle-row transfer/repeat, and Left/Right cursor movement.
-  4. Add a host/integration-level regression guard for overlay mounting and
-     first-responder acquisition; existing pure responder tests do not prove the
-     shipped device responder chain.
+  4. Add a host/integration-level regression guard for overlay mounting if real
+     device logs classify the fault as host/window/responder-chain loss. The
+     current local guard covers responder decisions and route dispatch only.
   5. Cross-check the fix against hardware-inline and stuck-keyboard items so
      no new first-responder resign path breaks text input or keyboard retention.
 - Validation gate:
