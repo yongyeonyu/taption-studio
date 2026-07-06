@@ -33,6 +33,15 @@
 - 완료: slice-0 screenshot parity tooling이 추가됐다:
   `ios/Scripts/compare_screenshots.py`,
   `ios/Scripts/run_screenshot_diff_gate.sh`, and related tests.
+- 완료: actual simulator screenshot capture pass를
+  `nle_multiclip_editor_default` forced fixture로 수행했다. 첫 4초 delay
+  baseline은 launch white frame이라 setup failure로 폐기했고, 8초 안정
+  baseline/candidate에서 `diff_pixel_count=0`, `diff_ratio=0.0`,
+  `max_channel_delta=0`으로 통과했다. Tracked summary:
+  `docs/validation_evidence/nle_screenshot_diff_capture_20260706.json`;
+  local ignored artifacts:
+  `ios/Reports/ScreenshotDiff/baselines/nle_multiclip_editor_default.png` and
+  `ios/Reports/ScreenshotDiff/runs/20260706-220048-nle_multiclip_editor_default/`.
 - 크피디 통신 확인: `cpd_delegate.sh --status` returned `status=ready`, and
   `cpd_delegate.sh --probe` created a physical handoff packet successfully.
 - 검증:
@@ -50,8 +59,8 @@
   - `xcodebuild -project ios/taption.xcodeproj -scheme Taption -destination
     'generic/platform=iOS' build -quiet` 통과.
   - `git diff --check` 통과.
-- 남은 게이트: this is local source/test/build proof only. It does not close
-  retained-surface implementation, actual screenshot captures, connected-iPad
+- 남은 게이트: this is local source/test/build/simulator visual fixture proof
+  only. It does not close retained-surface implementation, connected-iPad
   120Hz/CPU proof, touch-to-photon proof, or the remaining
   `timeline_drag_preview_updated` payload/sink guard.
 
@@ -117,10 +126,11 @@
   `all_local_gates_accounted=True`).
 - 검증: `python3 ios/Scripts/screenshot_diff_harness.py --help` smoke 통과.
 - 검증: `git diff --check` 통과.
-- 남은 게이트: this lands only runbook/evidence accounting and the screenshot
-  diff harness prerequisite. It does not capture simulator screenshots, prove
-  retained surfaces, implement the render engine, or provide connected-iPad
-  behavior proof.
+- 남은 게이트: this entry lands only runbook/evidence accounting and the
+  screenshot diff harness prerequisite. The later actual capture summary is in
+  `P0 NLE slice-0 local prerequisite consolidation`. It does not prove retained
+  surfaces, implement the render engine, or provide connected-iPad behavior
+  proof.
 
 ### `P2 live action gate audit consolidation`
 

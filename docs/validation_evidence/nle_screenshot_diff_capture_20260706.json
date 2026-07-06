@@ -1,0 +1,63 @@
+{
+  "baseline": {
+    "height": 1139,
+    "path": "ios/Reports/ScreenshotDiff/baselines/nle_multiclip_editor_default.png",
+    "sha256": "7dd2db332d421521d6c92dcdf53533f589bad82e99be45e188d7b1de1751762b",
+    "width": 1640
+  },
+  "candidate": {
+    "height": 1139,
+    "path": "ios/Reports/ScreenshotDiff/runs/20260706-220048-nle_multiclip_editor_default/candidate.png",
+    "sha256": "7dd2db332d421521d6c92dcdf53533f589bad82e99be45e188d7b1de1751762b",
+    "width": 1640
+  },
+  "capture": {
+    "copy_video_fixture_for_snapshot": true,
+    "disable_player_for_snapshot": true,
+    "force_nle_multiclip_fixture": true,
+    "preload_local_fixture_for_snapshot": true,
+    "scenario": "nle_multiclip_editor_default",
+    "simulator_name": "iPad Air 11-inch (M4)",
+    "snapshot_delay_seconds": 8
+  },
+  "compare_report": {
+    "diff_bounding_box": null,
+    "diff_pixel_count": 0,
+    "diff_ratio": 0.0,
+    "max_channel_delta": 0,
+    "max_diff_ratio": 0.0,
+    "path": "ios/Reports/ScreenshotDiff/runs/20260706-220048-nle_multiclip_editor_default/report.json",
+    "pixel_count": 1867960,
+    "status": "pass",
+    "tolerance": 0
+  },
+  "date": "2026-07-06",
+  "harness_report": {
+    "channel_tolerance": 0,
+    "compared_pixel_count": 1867960,
+    "different_pixel_count": 0,
+    "different_pixel_ratio": 0.0,
+    "failures": [],
+    "ignored_pixel_count": 0,
+    "max_channel_delta": 0,
+    "max_channel_delta_allowed": 0,
+    "max_different_pixel_ratio": 0.0,
+    "mean_absolute_channel_delta": 0.0,
+    "path": "ios/Reports/ScreenshotDiff/runs/20260706-220048-nle_multiclip_editor_default/harness-report.json",
+    "schema": "taption.simulator_screenshot_diff.v1",
+    "status": "pass"
+  },
+  "initial_attempt": {
+    "path": "ios/Reports/ScreenshotDiff/runs/20260706-215954-nle_multiclip_editor_default/report.json",
+    "result": "failed_expected_setup",
+    "snapshot_delay_seconds": 4,
+    "summary": "The first baseline attempt captured an initial blank launch frame, so the accepted pass uses an 8 second stable-frame delay."
+  },
+  "proof_boundary": [
+    "This is simulator visual parity proof for the current NLE multiclip forced fixture only.",
+    "Reports/ScreenshotDiff PNG artifacts are local ignored evidence; this tracked file records the pass/fail metrics and hashes.",
+    "This does not prove retained-surface implementation or connected-iPad responsiveness."
+  ],
+  "schema": "taption.nle_screenshot_diff_capture.v1",
+  "status": "pass"
+}

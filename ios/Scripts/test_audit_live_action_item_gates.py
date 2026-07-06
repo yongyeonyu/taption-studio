@@ -113,11 +113,21 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
             items["nle-render-engine-restructure-retained-surfaces"]["blocked_reasons"],
         )
         self.assertIn(
-            "slice0_remaining_flag_capture_and_diagnostic_guard_missing",
+            "slice0_remaining_flag_diagnostic_and_cache_freeze_missing",
             items["nle-render-engine-restructure-retained-surfaces"]["blocked_reasons"],
+        )
+        nle_facts = items["nle-render-engine-restructure-retained-surfaces"]["facts"]
+        self.assertTrue(nle_facts["simulator_screenshot_capture"]["accepted"])
+        self.assertEqual(
+            nle_facts["simulator_screenshot_capture"]["compare_diff_pixel_count"],
+            0,
         )
         self.assertNotIn(
             "vDSP waveform extraction",
+            " ".join(items["nle-render-engine-restructure-retained-surfaces"]["next_unblock_actions"]),
+        )
+        self.assertNotIn(
+            "actual screenshot captures",
             " ".join(items["nle-render-engine-restructure-retained-surfaces"]["next_unblock_actions"]),
         )
         self.assertEqual(

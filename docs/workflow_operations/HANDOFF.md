@@ -36,9 +36,13 @@ evidence surfaces.
   passed (`57 tests`), focused simulator tests passed for
   `AudioWaveformExtractorTests`, `AutomationLoggerTests`, and
   `TimelineScrubSeekCoalescerTests`; generic iOS build and `git diff --check`
-  passed. Remaining NLE slice-0 work is launch flag freeze, actual screenshot
-  captures, the remaining `timeline_drag_preview_updated` payload/sink guard,
-  and C1xx cache-lane freeze.
+  passed. Actual simulator screenshot parity also passed for
+  `nle_multiclip_editor_default` with `diff_pixel_count=0`, `diff_ratio=0.0`,
+  and schema-v1 harness `different_pixel_count=0`; tracked summary:
+  `docs/validation_evidence/nle_screenshot_diff_capture_20260706.json`.
+  Remaining NLE slice-0 work is launch flag freeze, the remaining
+  `timeline_drag_preview_updated` payload/sink guard, and C1xx cache-lane
+  freeze.
 - Latest fullscreen/global-canvas scrub responsiveness slice: mid-scrub seeks
   now use AVPlayer completion-based in-flight coalescing through
   `VideoPlaybackUXController.scrubSeek`, and global-canvas overview scrub no
@@ -55,8 +59,10 @@ evidence surfaces.
   `test_write_live_action_item_runbook.py`,
   `test_screenshot_diff_harness.py`, and
   `test_audit_live_action_item_gates.py`; live audit `--require-accounted`,
-  screenshot harness `--help`, and `git diff --check` passed. This does not
-  capture screenshots, implement retained surfaces, or prove iPad behavior.
+  screenshot harness `--help`, and `git diff --check` passed. This entry covers
+  harness landing only; the latest actual screenshot capture summary is
+  recorded above. It does not implement retained surfaces or prove iPad
+  behavior.
 - Latest live action gate audit consolidation: main now accounts all 11 live
   items, including the new
   `nle-render-engine-restructure-retained-surfaces` item. Future-device Release

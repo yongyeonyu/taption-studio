@@ -33,6 +33,14 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     zero-height / missing text-focus commit classification fields.
   - Scope: screenshot parity tooling is available through
     `compare_screenshots.py` and `run_screenshot_diff_gate.sh`.
+  - Scope: actual simulator screenshot parity was captured for
+    `nle_multiclip_editor_default` on `iPad Air 11-inch (M4)`. The first
+    4-second baseline captured a blank launch frame and was discarded as setup
+    failure; the accepted 8-second stable-frame pass produced
+    `diff_pixel_count=0`, `diff_ratio=0.0`, `max_channel_delta=0`, and schema
+    v1 harness `different_pixel_count=0`. Tracked summary:
+    `docs/validation_evidence/nle_screenshot_diff_capture_20260706.json`;
+    local ignored artifacts are under `ios/Reports/ScreenshotDiff/`.
   - CPD route proof: `cpd_delegate.sh --status` returned `status=ready`, and
     `cpd_delegate.sh --probe` produced a physical handoff packet.
   - Focused script tests passed (`57 tests`):
@@ -47,8 +55,8 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     `xcodebuild -project ios/taption.xcodeproj -scheme Taption -destination
     'generic/platform=iOS' build -quiet`.
   - `git diff --check` passed.
-  - This is local source/test/build proof only; actual screenshot captures,
-    connected-iPad NLE responsiveness proof, and retained-surface migration
+  - This is local source/test/build plus simulator visual fixture proof only;
+    connected-iPad NLE responsiveness proof and retained-surface migration
     remain separate.
 - latest fullscreen/global-canvas scrub seek coalescing validation:
   - Scope: fullscreen/global-canvas overview scrub now uses AVPlayer
@@ -85,7 +93,8 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     `safely_blocked_count=11`.
   - `python3 ios/Scripts/screenshot_diff_harness.py --help` smoke passed.
   - `git diff --check` passed.
-  - This is scripts/docs proof only; it does not capture screenshots, prove
+  - This entry is scripts/docs proof for the harness landing only; the latest
+    actual screenshot capture summary is recorded above. It does not prove
     retained surfaces, alter app Swift/UI, or replace connected-iPad behavior
     proof.
 - latest live action gate audit consolidation:

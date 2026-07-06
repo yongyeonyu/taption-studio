@@ -716,28 +716,69 @@ def static_blocked_item(
     }
 
 
-def nle_render_engine_restructure_item() -> dict[str, Any]:
+def nle_screenshot_capture_facts(repo_root: Path) -> dict[str, Any]:
+    path = repo_root / "docs/validation_evidence/nle_screenshot_diff_capture_20260706.json"
+    payload = load_dict(path)
+    present = bool(path.is_file() and payload)
+    compare_report = payload.get("compare_report") if present else None
+    harness_report = payload.get("harness_report") if present else None
+    capture = payload.get("capture") if present else None
+    accepted = (
+        present
+        and payload.get("status") == "pass"
+        and isinstance(compare_report, dict)
+        and compare_report.get("status") == "pass"
+        and compare_report.get("diff_pixel_count") == 0
+        and isinstance(harness_report, dict)
+        and harness_report.get("status") == "pass"
+        and harness_report.get("different_pixel_count") == 0
+    )
+    return {
+        "accepted": accepted,
+        "present": present,
+        "path": str(path),
+        "scenario": capture.get("scenario") if isinstance(capture, dict) else None,
+        "snapshot_delay_seconds": capture.get("snapshot_delay_seconds") if isinstance(capture, dict) else None,
+        "compare_status": compare_report.get("status") if isinstance(compare_report, dict) else None,
+        "compare_diff_pixel_count": compare_report.get("diff_pixel_count") if isinstance(compare_report, dict) else None,
+        "compare_diff_ratio": compare_report.get("diff_ratio") if isinstance(compare_report, dict) else None,
+        "harness_status": harness_report.get("status") if isinstance(harness_report, dict) else None,
+        "harness_different_pixel_count": harness_report.get("different_pixel_count") if isinstance(harness_report, dict) else None,
+    }
+
+
+def nle_render_engine_restructure_item(repo_root: Path) -> dict[str, Any]:
+    screenshot_capture = nle_screenshot_capture_facts(repo_root)
+    remaining_slice0 = [
+        "launch-resolved flag freeze",
+        "timeline_drag_preview_updated payload/sink guard",
+        "C1xx cache-lane freeze",
+    ]
+    if not screenshot_capture["accepted"]:
+        remaining_slice0.insert(1, "actual simulator screenshot capture")
     return static_blocked_item(
         "nle-render-engine-restructure-retained-surfaces",
         blocked_reasons=[
-            "slice0_remaining_flag_capture_and_diagnostic_guard_missing",
+            "slice0_remaining_flag_diagnostic_and_cache_freeze_missing",
             "slice1_connected_ipad_go_no_go_proof_missing",
             "retained_surface_migration_not_implemented",
         ],
         next_unblock_actions=[
-            "Finish remaining slice-0 gates: launch-resolved flag freeze, actual screenshot captures, timeline_drag_preview_updated payload/sink guard, and C1xx cache-lane freeze.",
+            f"Finish remaining slice-0 gates: {', '.join(remaining_slice0)}.",
             "Run the slice-1 connected-iPad go/no-go proof for single render clock plus retained playhead layer at zoom > 1.",
             "Keep legacy SwiftUI/cached surfaces until each retained-surface slice has two consecutive connected-device passes.",
         ],
         proof_boundary=[
             "This item is an owner-approved render-architecture program, not a completed performance proof.",
             "Blocked is expected until the remaining slice-0 gates and the slice-1 device go/no-go proof exist.",
+            "Simulator screenshot parity is visual fixture proof only and does not replace connected-iPad behavior proof.",
         ],
         facts={
             "target_architecture": "single_render_clock_snapshot_retained_surfaces",
             "initial_backend": "CoreAnimation retained CALayers",
             "metal_phase": "deferred_until_calayer_budget_miss",
             "requires_connected_ipad_go_no_go": True,
+            "simulator_screenshot_capture": screenshot_capture,
         },
     )
 
@@ -1213,7 +1254,7 @@ def audit(args: argparse.Namespace) -> dict[str, Any]:
         resolve(repo_root, args.comprehensive_report) or comprehensive_report_file(report_dir)
     )
     items = [
-        nle_render_engine_restructure_item(),
+        nle_render_engine_restructure_item(repo_root),
         xcui_item(
             "touch-latency-procreate-class-input-pipeline",
             host_status,

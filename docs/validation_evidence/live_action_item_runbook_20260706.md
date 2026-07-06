@@ -15,16 +15,17 @@ This runbook does not prove completion. It only lists the next evidence needed t
 - Accepted: `false`
 - Safely blocked: `true`
 - Blocked reasons:
-  - slice0_pre_engine_prerequisites_not_landed
+  - slice0_remaining_flag_diagnostic_and_cache_freeze_missing
   - slice1_connected_ipad_go_no_go_proof_missing
   - retained_surface_migration_not_implemented
 - Next unblock actions:
-  - Land slice-0 prerequisites: async diagnostics logging, vDSP waveform extraction, launch-resolved flags, analyzer engine profiles, screenshot diff harness, and hot-path cache-lane freeze.
+  - Finish remaining slice-0 gates: launch-resolved flag freeze, timeline_drag_preview_updated payload/sink guard, C1xx cache-lane freeze.
   - Run the slice-1 connected-iPad go/no-go proof for single render clock plus retained playhead layer at zoom > 1.
   - Keep legacy SwiftUI/cached surfaces until each retained-surface slice has two consecutive connected-device passes.
 - Proof boundary:
   - This item is an owner-approved render-architecture program, not a completed performance proof.
-  - Blocked is expected until slice-0 prerequisites and the slice-1 device go/no-go proof exist.
+  - Blocked is expected until the remaining slice-0 gates and the slice-1 device go/no-go proof exist.
+  - Simulator screenshot parity is visual fixture proof only and does not replace connected-iPad behavior proof.
 - Local command aids:
 ```bash
 python3 ios/Scripts/audit_live_action_item_gates.py --repo-root . --require-accounted

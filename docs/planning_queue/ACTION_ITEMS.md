@@ -64,11 +64,12 @@
      now accounts this item as safely blocked. Slice-0 local prerequisites now
      landed: screenshot diff harness/parity scripts, AutomationLogger hot-path
      retained-handle hardening, vDSP waveform extraction, retained-engine
-     analyzer profile, and fullscreen scrub seek coalescing. Remaining slice-0
-     blockers are launch-resolved flag freeze, actual screenshot captures, the
-     remaining `timeline_drag_preview_updated` payload/sink guard, and C1xx
-     cache-lane freeze before the spine slice; go/no-go is the slice-1 device
-     proof (120Hz playhead at zoom>1 with flag-on CPU <= flag-off).
+     analyzer profile, fullscreen scrub seek coalescing, and the actual
+     simulator screenshot parity capture. Remaining slice-0 blockers are
+     launch-resolved flag freeze, the remaining
+     `timeline_drag_preview_updated` payload/sink guard, and C1xx cache-lane
+     freeze before the spine slice; go/no-go is the slice-1 device proof
+     (120Hz playhead at zoom>1 with flag-on CPU <= flag-off).
   1. Touch latency: physical two-finger slice UITouch proof is still required;
      internal replay remains separate. Physical UITouch evidence is now
      scheduled to be captured during the render-engine gesture slice.
@@ -218,9 +219,6 @@
      support pieces moved to `complete_action_item.md`):
      - Launch-resolved frozen flag struct (getenv read once at launch; no
        per-check NSLock+getenv).
-     - Actual simulator screenshot capture pass using the landed
-       screenshot-diff harness/parity scripts; pixel parity is the first visual
-       slice acceptance bar.
      - FREEZE the parallel C1xx cache/memoization lane the moment the spine
        lands (C149-C152 added four more caches on 2026-07-06 alone) —
        teardown targets must not grow underneath the migration.
