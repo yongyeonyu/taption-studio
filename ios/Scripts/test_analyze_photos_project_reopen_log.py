@@ -1,0 +1,272 @@
+#!/usr/bin/env python3
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+
+SCRIPT = Path(__file__).with_name("analyze_photos_project_reopen_log.py")
+
+
+def write_jsonl(path: Path, rows: list[dict[str, object]]) -> None:
+    path.write_text(
+        "".join(json.dumps(row, sort_keys=True) + "\n" for row in rows),
+        encoding="utf-8",
+    )
+
+
+def success_rows(trace_id: str = "project-reopen", start_ms: int = 1000) -> list[dict[str, object]]:
+    def row(event: str, offset_ms: int, **fields: object) -> dict[str, object]:
+        return {
+            "event": event,
+            "automation_session_id": trace_id,
+            "timestamp_ms": start_ms + offset_ms,
+            **fields,
+        }
+
+    return [
+        row("recent_project_opened", 0, status="requested"),
+        row("project_loaded", 10, status="ok"),
+        row("project_photo_video_restore_requested", 20, source="photo_library_project", status="requested"),
+        row("project_photo_video_loaded", 40, source="photo_library", playback_source="photos_project_restore", status="ok", is_player_ready=True),
+        row("project_photo_video_restored", 55, source="photo_library_project", status="ok", is_player_ready=True, nle_runtime_attached_clip_count=2, nle_video_clip_count=2),
+        row("nle_photo_library_runtime_asset_attached", 70, status="ok", attached_clip_count=2),
+        row("nle_multiclip_autosave_restored", 80, status="ok", source_kind="project"),
+        row("nle_multisource_composition_rebuild_started", 90, status="started"),
+        row("nle_multisource_composition_rebuild_completed", 130, status="ok", is_player_ready=True, composition_rebuild_elapsed_ms=40),
+    ]
+
+
+class PhotosProjectReopenLogAnalyzerTests(unittest.TestCase):
+    def run_analyzer(self, log: Path, *args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [sys.executable, str(SCRIPT), "--log", str(log), *args],
+            check=False,
+            text=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+
+    def test_passes_full_project_reopen_chain(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            log = Path(temp) / "photos-project.jsonl"
+            write_jsonl(log, success_rows())
+            result = self.run_analyzer(log, "--latest-trace")
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["schema"], "taption.photos_project_reopen_log.v1")
+        self.assertEqual(payload["status"], "passed")
+        self.assertEqual(payload["failures"], [])
+        self.assertEqual(payload["project_reopen_matrix"]["status"], "passed")
+        self.assertFalse(payload["proof_boundary"]["direct_picker_success_closes_project_reopen"])
+        self.assertEqual(
+            payload["reopen_type_matrix"]["recent_project_open"]["status"],
+            "observed",
+        )
+        self.assertEqual(
+            payload["reopen_type_matrix"]["autosave_recovery"]["status"],
+            "observed",
+        )
+
+    def test_direct_picker_success_is_control_only_not_reopen_closure(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            log = Path(temp) / "picker.jsonl"
+            write_jsonl(log, [
+                {"event": "photo_video_open_requested", "automation_session_id": "picker", "timestamp_ms": 1000, "status": "requested"},
+                {"event": "photo_video_loaded", "automation_session_id": "picker", "timestamp_ms": 1100, "status": "ok", "is_player_ready": True},
+            ])
+            result = self.run_analyzer(log, "--latest-trace")
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["status"], "control_only_not_project_reopen")
+        self.assertIn("direct_photos_picker_control_only", payload["failures"])
+        self.assertEqual(
+            payload["reopen_type_matrix"]["direct_photos_picker_control"]["status"],
+            "control_passed_not_reopen_closure",
+        )
+
+    def test_permission_failure_classifies_photos_permission(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            log = Path(temp) / "permission.jsonl"
+            rows = success_rows()
+            rows = [row for row in rows if row["event"] not in {
+                "project_photo_video_loaded",
+                "project_photo_video_restored",
+                "nle_photo_library_runtime_asset_attached",
+                "nle_multisource_composition_rebuild_started",
+                "nle_multisource_composition_rebuild_completed",
+            }]
+            rows.append({
+                "event": "photo_library_access_checked",
+                "automation_session_id": "project-reopen",
+                "timestamp_ms": 1030,
+                "context": "project_photo_video_restore",
+                "status_resolved": "denied",
+            })
+            rows.append({
+                "event": "project_photo_video_restore_failed",
+                "automation_session_id": "project-reopen",
+                "timestamp_ms": 1040,
+                "status": "error",
+                "reason": "Photo Library permission denied.",
+            })
+            write_jsonl(log, rows)
+            result = self.run_analyzer(log, "--latest-trace")
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["status"], "failed")
+        self.assertEqual(
+            payload["project_reopen_matrix"]["primary_failure_class"],
+            "photos_permission_blocked",
+        )
+
+    def test_missing_project_restore_request_classifies_ph_identifier_mapping(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            log = Path(temp) / "mapping.jsonl"
+            write_jsonl(log, [
+                {"event": "project_loaded", "automation_session_id": "mapping", "timestamp_ms": 1000, "status": "ok"},
+            ])
+            result = self.run_analyzer(log, "--latest-trace")
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertIn("ph_identifier_mapping_missing", payload["failures"])
+        self.assertIn(
+            "project_photo_video_restore_requested",
+            payload["project_reopen_matrix"]["missing_required_steps"],
+        )
+
+    def test_project_level_runtime_attach_failure_is_separate_from_load(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            log = Path(temp) / "project-attach.jsonl"
+            rows = success_rows()
+            for row in rows:
+                if row["event"] == "project_photo_video_restored":
+                    row["status"] = "partial_runtime_attach"
+                    row["nle_runtime_attached_clip_count"] = 1
+                    row["nle_video_clip_count"] = 2
+            rows = [
+                row for row in rows
+                if row["event"] != "nle_multisource_composition_rebuild_completed"
+            ]
+            write_jsonl(log, rows)
+            result = self.run_analyzer(log, "--latest-trace")
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertIn("project_runtime_asset_attach_failed", payload["failures"])
+
+    def test_per_clip_reattach_failure_classifies_asset_missing(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            log = Path(temp) / "reattach.jsonl"
+            rows = success_rows()
+            rows = [row for row in rows if row["event"] != "nle_photo_library_runtime_asset_attached"]
+            rows.append({
+                "event": "nle_photo_library_runtime_reattachment_completed",
+                "automation_session_id": "project-reopen",
+                "timestamp_ms": 1075,
+                "status": "failed",
+                "requested_clip_count": 2,
+                "reattached_clip_count": 0,
+                "failed_clip_count": 2,
+                "failure_reasons": "asset_not_found,asset_not_found",
+            })
+            rows.append({
+                "event": "nle_photo_library_runtime_reattachment_recovery_needed",
+                "automation_session_id": "project-reopen",
+                "timestamp_ms": 1080,
+                "status": "missing_photo_asset",
+            })
+            rows = [
+                row for row in rows
+                if row["event"] != "nle_multisource_composition_rebuild_completed"
+            ]
+            write_jsonl(log, rows)
+            result = self.run_analyzer(log, "--latest-trace")
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertIn("photos_limited_library_or_asset_missing", payload["failures"])
+
+    def test_composition_missing_runtime_asset_failure_is_explicit(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            log = Path(temp) / "composition.jsonl"
+            rows = success_rows()
+            rows = [
+                row for row in rows
+                if row["event"] != "nle_multisource_composition_rebuild_completed"
+            ]
+            rows.append({
+                "event": "nle_multisource_composition_rebuild_skipped",
+                "automation_session_id": "project-reopen",
+                "timestamp_ms": 1110,
+                "status": "missing_runtime_asset",
+                "missing_clip_ids": "clip_a,clip_b",
+            })
+            write_jsonl(log, rows)
+            result = self.run_analyzer(log, "--latest-trace")
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertIn("composition_rebuild_blocked_missing_runtime_asset", payload["failures"])
+
+    def test_player_not_ready_after_rebuild_is_not_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            log = Path(temp) / "player.jsonl"
+            rows = success_rows()
+            for row in rows:
+                if row["event"] == "nle_multisource_composition_rebuild_completed":
+                    row["is_player_ready"] = False
+            write_jsonl(log, rows)
+            result = self.run_analyzer(log, "--latest-trace")
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertIn("player_not_ready_after_composition_rebuild", payload["failures"])
+        self.assertIn("player_ready", payload["project_reopen_matrix"]["missing_required_steps"])
+
+    def test_latest_trace_ignores_stale_direct_picker_control(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            log = Path(temp) / "latest.jsonl"
+            write_jsonl(log, [
+                {"event": "photo_video_open_requested", "automation_session_id": "old", "timestamp_ms": 10},
+                {"event": "photo_video_loaded", "automation_session_id": "old", "timestamp_ms": 20, "is_player_ready": True},
+                *success_rows(trace_id="new", start_ms=1000),
+            ])
+            result = self.run_analyzer(log, "--latest-trace")
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["selected_trace_id"], "new")
+        self.assertEqual(payload["status"], "passed")
+
+    def test_limited_picker_marks_manual_required(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            log = Path(temp) / "manual.jsonl"
+            rows = [
+                {"event": "project_loaded", "automation_session_id": "manual", "timestamp_ms": 1000, "status": "ok"},
+                {"event": "project_photo_video_restore_requested", "automation_session_id": "manual", "timestamp_ms": 1010, "status": "requested"},
+                {"event": "project_photo_video_restore_failed", "automation_session_id": "manual", "timestamp_ms": 1020, "status": "error", "reason": "Selected Photos video was not found."},
+                {"event": "photo_library_limited_picker_presented", "automation_session_id": "manual", "timestamp_ms": 1030, "context": "project_photo_video_restore"},
+            ]
+            write_jsonl(log, rows)
+            result = self.run_analyzer(log, "--latest-trace")
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["status"], "manual_required")
+        self.assertTrue(
+            payload["proof_boundary"]["manual_photos_selection_required_when_automation_cannot_drive_picker"]
+        )
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
