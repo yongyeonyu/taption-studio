@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-07-03T20:35:36+09:00",
+  "generated_at": "2026-07-06T23:12:00+09:00",
   "probe_mode": "read_only",
   "apple_id": "6776651515",
   "bundle_id": "com.taption.app",
   "platform": "ios",
-  "version": "01.00.56",
-  "build": "113",
-  "delivery_uuid": "81a21000-87df-4566-8dbc-d3ee2b989c4e",
+  "version": "01.00.63",
+  "build": "120",
+  "delivery_uuid": "11eede48-f022-43b7-83f5-6949bc34aa99",
   "build_status": {
     "status": "VALID",
     "import_status": "VALID",
@@ -15,15 +15,15 @@
     "is_on_app_store_connect": true,
     "query_method": "delivery_id",
     "command_exit_code": 0,
-    "rechecked_at": "2026-07-03T20:35:36+09:00",
-    "log_path": "ios/Reports/Logs/app-store-build-status-01.00.56-113.log",
-    "summary_excerpt": "BUILD-STATUS: VALID; DELIVERY-UUID: 81a21000-87df-4566-8dbc-d3ee2b989c4e; IMPORT-STATUS: VALID; IS-ON-APP-STORE-CONNECT: true; BUILD-AUDIENCE-TYPE: INTERNAL_ONLY"
+    "rechecked_at": "2026-07-06T23:12:00+09:00",
+    "log_path": "ios/Reports/Logs/app-store-build-status-01.00.63-120.log",
+    "summary_excerpt": "BUILD-STATUS: VALID; DELIVERY-UUID: 11eede48-f022-43b7-83f5-6949bc34aa99; IMPORT-STATUS: VALID; IS-ON-APP-STORE-CONNECT: true; BUILD-AUDIENCE-TYPE: INTERNAL_ONLY"
   },
   "app_store_text_download": {
     "status": "failed_version_not_created",
     "version_text_created": false,
-    "log_path": "ios/Reports/Logs/app-store-text-download-01.00.56-113.log",
-    "failure_excerpt": "Failed to get App Store Text for appleID 6776651515, version 01.00.56 and iOS App. Verify that App Store Text for this version has been created."
+    "log_path": "ios/Reports/Logs/app-store-text-download-01.00.63-120.log",
+    "failure_excerpt": "Failed to get App Store Text for appleID 6776651515, version 01.00.63 and iOS App. Verify that App Store Text for this version has been created."
   },
   "account_side_fields": {
     "metadata_verified": false,
@@ -34,7 +34,7 @@
   },
   "account_side_closeout_ready": false,
   "blocked_reasons": [
-    "App Store Text for version 01.00.56 has not been created in App Store Connect",
+    "App Store Text for version 01.00.63 has not been created in App Store Connect",
     "metadata/privacy/screenshots/review notes/pricing remain unverified account-side fields"
   ],
   "proof_boundary": [

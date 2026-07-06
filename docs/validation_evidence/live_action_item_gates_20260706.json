@@ -7,6 +7,7 @@
     "manual-vad-menu-and-explicit-speech-region-detection",
     "manual-vad-cut-boundary-detection-ruler-snap-and-stt-alignment",
     "recognition-model-lifecycle-hardening",
+    "photos-album-project-reopen-video-restore-regression",
     "app-store-closeout",
     "nle-project-compatibility-and-multiclip-editing",
     "ipad-portrait-refinement-and-iphone-support",
@@ -21,6 +22,7 @@
     "manual-vad-menu-and-explicit-speech-region-detection",
     "manual-vad-cut-boundary-detection-ruler-snap-and-stt-alignment",
     "recognition-model-lifecycle-hardening",
+    "photos-album-project-reopen-video-restore-regression",
     "app-store-closeout",
     "nle-project-compatibility-and-multiclip-editing",
     "ipad-portrait-refinement-and-iphone-support",
@@ -28,7 +30,7 @@
     "rnnoise-audio-noise-reduction"
   ],
   "audit_items_not_in_action_items": [],
-  "item_count": 11,
+  "item_count": 12,
   "item_order_matches_action_items": true,
   "items": [
     {
@@ -1038,26 +1040,59 @@
     {
       "accepted": false,
       "blocked_reasons": [
-        "App Store Text for version 01.00.56 has not been created in App Store Connect",
+        "connected_ipad_album_project_reopen_proof_missing",
+        "photos_project_restore_recovery_routing_unverified"
+      ],
+      "facts": {
+        "owner_report_present": true,
+        "requires_current_session_connected_ipad_logs": true,
+        "source_presence": {
+          "field_mapping": true,
+          "nle_multiclip": true,
+          "photo_pipeline": true,
+          "project_imports": true,
+          "project_store": true
+        }
+      },
+      "id": "photos-album-project-reopen-video-restore-regression",
+      "next_unblock_actions": [
+        "Collect fresh connected-iPad logs for reopening a project backed by a Photos album video.",
+        "Separate Photos permission/limited-library failure from saved ph:// identifier mapping and NLE runtime reattachment failures.",
+        "Patch only after the current-session failure chain is known, then prove project reopen restores video playback on device."
+      ],
+      "proof_boundary": [
+        "C168 source/simulator/build proof does not close this owner-reported album project reopen regression.",
+        "Direct Photos picker success does not replace project-file, recent-project, or autosave reopen proof."
+      ],
+      "safely_blocked": true,
+      "status": "blocked"
+    },
+    {
+      "accepted": false,
+      "blocked_reasons": [
+        "App Store Text for version 01.00.63 has not been created in App Store Connect",
         "metadata/privacy/screenshots/review notes/pricing remain unverified account-side fields"
       ],
       "facts": {
         "account_probe": {
           "accepted": false,
           "facts": {
-            "app_store_text_log_path": "/Users/u_mo_c/Documents/taption/ios/Reports/Logs/app-store-text-download-01.00.56-113.log",
-            "app_store_text_log_present": true,
+            "app_store_text_log_path": "/Users/u_mo_c/Documents/taption/ios/Reports/Logs/app-store-text-download-01.00.63-120.log",
+            "app_store_text_log_present": false,
             "apple_id": "6776651515",
             "blocked_reasons": [
-              "App Store Text for version 01.00.56 has not been created in App Store Connect",
+              "App Store Text for version 01.00.63 has not been created in App Store Connect",
               "metadata/privacy/screenshots/review notes/pricing remain unverified account-side fields"
             ],
-            "build": "113",
+            "build": "120",
             "build_log_has_failure": false,
-            "build_log_path": "/Users/u_mo_c/Documents/taption/ios/Reports/Logs/app-store-build-status-01.00.56-113.log",
-            "build_log_present": true,
+            "build_log_path": "/Users/u_mo_c/Documents/taption/ios/Reports/Logs/app-store-build-status-01.00.63-120.log",
+            "build_log_present": false,
             "bundle_id": "com.taption.app",
-            "delivery_uuid": "81a21000-87df-4566-8dbc-d3ee2b989c4e",
+            "current_build": "120",
+            "current_version": "01.00.63",
+            "current_version_target_path": "/Users/u_mo_c/Documents/taption/ios/taption.xcodeproj/project.pbxproj",
+            "delivery_uuid": "11eede48-f022-43b7-83f5-6949bc34aa99",
             "missing_account_fields": [
               "metadata_verified",
               "privacy_answers_verified",
@@ -1065,7 +1100,8 @@
               "review_notes_verified",
               "paid_pricing_tier_verified"
             ],
-            "version": "01.00.56"
+            "proof_matches_current_version_target": true,
+            "version": "01.00.63"
           },
           "findings": [],
           "gates": {
@@ -1074,17 +1110,20 @@
             "app_store_text_log_or_excerpt_exists": true,
             "app_store_text_version_created": false,
             "app_store_text_version_missing_confirmed": true,
-            "build_status_log_confirms_valid": true,
+            "build_status_log_confirms_valid": false,
             "build_status_log_has_no_failure": true,
             "build_status_summary_confirms_valid": true,
             "build_status_tracked_evidence_confirms_valid": true,
+            "current_version_target_detected": true,
             "delivery_uuid_present": true,
             "probe_is_read_only": true,
             "proof_loaded": true,
+            "proof_matches_current_version_target": true,
             "testflight_build_valid": true
           },
           "notes": [
             "TestFlight VALID is delivery proof only.",
+            "Account-side closeout evidence must match the current local version and build target.",
             "App Store metadata closeout remains blocked until version text and account-side fields are verified."
           ],
           "proof_path": "/Users/u_mo_c/Documents/taption/docs/validation_evidence/app_store_connect_account_probe_20260703.json",
@@ -1093,16 +1132,16 @@
         },
         "text_packet": {
           "account_side_closeout_ready": false,
-          "build": "113",
-          "delivery_uuid": "81a21000-87df-4566-8dbc-d3ee2b989c4e",
+          "build": "120",
+          "delivery_uuid": "11eede48-f022-43b7-83f5-6949bc34aa99",
           "path": "/Users/u_mo_c/Documents/taption/docs/validation_evidence/app_store_text_submission_packet_20260703.json",
           "ready_for_account_entry": true,
-          "version": "01.00.56"
+          "version": "01.00.63"
         }
       },
       "id": "app-store-closeout",
       "next_unblock_actions": [
-        "Create App Store Text for version 01.00.56 in App Store Connect.",
+        "Create App Store Text for version 01.00.63 in App Store Connect.",
         "Paste the generated local account-entry packet values into App Store Connect.",
         "Verify account-side metadata, privacy answers, screenshots, review notes, and paid pricing tier."
       ],
@@ -1638,7 +1677,7 @@
     "This audit prevents local/source gates from being confused with account, device, owner, or license proof."
   ],
   "ready_for_device_proof_count": 0,
-  "safely_blocked_count": 11,
+  "safely_blocked_count": 12,
   "schema": "taption.live_action_item_gates.v1",
   "status": "blocked_external_gates",
   "unaccounted_blockers": [],

@@ -96,8 +96,8 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
         self.assertEqual(payload["schema"], "taption.live_action_item_gates.v1")
         self.assertEqual(payload["status"], "blocked_external_gates")
         self.assertTrue(payload["all_local_gates_accounted"])
-        self.assertEqual(payload["item_count"], 11)
-        self.assertEqual(len(payload["action_items_order"]), 11)
+        self.assertEqual(payload["item_count"], 12)
+        self.assertEqual(len(payload["action_items_order"]), 12)
         self.assertEqual(payload["missing_audit_items"], [])
         self.assertEqual(payload["audit_items_not_in_action_items"], [])
         items = {item["id"]: item for item in payload["items"]}
@@ -249,6 +249,22 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
         self.assertIn(
             "whisper_vad_benchmark",
             items["recognition-model-lifecycle-hardening"]["facts"],
+        )
+        self.assertEqual(
+            items["photos-album-project-reopen-video-restore-regression"]["status"],
+            "blocked",
+        )
+        self.assertTrue(
+            items["photos-album-project-reopen-video-restore-regression"]["safely_blocked"]
+        )
+        self.assertIn(
+            "connected_ipad_album_project_reopen_proof_missing",
+            items["photos-album-project-reopen-video-restore-regression"]["blocked_reasons"],
+        )
+        self.assertTrue(
+            items["photos-album-project-reopen-video-restore-regression"]["facts"][
+                "requires_current_session_connected_ipad_logs"
+            ]
         )
         self.assertEqual(
             items["high-tier-stt1-stt2-vad-ensemble"]["blocked_reasons"],

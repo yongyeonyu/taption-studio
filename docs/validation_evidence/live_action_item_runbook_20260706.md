@@ -29,6 +29,7 @@ This runbook does not prove completion. It only lists the next evidence needed t
 python3 ios/Scripts/audit_live_action_item_gates.py --repo-root . --require-accounted
 python3 ios/Scripts/write_live_action_item_runbook.py --repo-root . --input docs/validation_evidence/live_action_item_gates_20260706.json --output docs/validation_evidence/live_action_item_runbook_20260706.md --require-accounted
 python3 ios/Scripts/screenshot_diff_harness.py --help
+DRY_RUN=1 DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E ios/Scripts/run_nle_retained_engine_playhead_probe.sh
 python3 -m unittest ios/Scripts/test_audit_live_action_item_gates.py ios/Scripts/test_write_live_action_item_runbook.py ios/Scripts/test_screenshot_diff_harness.py
 rg -n "retained|render engine|surface|TimelineViewportCanvas|WaveformPanelView" ios/Taption ios/TaptionTests docs/planning_queue/ACTION_ITEMS.md
 ```

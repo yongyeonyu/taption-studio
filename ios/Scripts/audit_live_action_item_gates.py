@@ -38,6 +38,7 @@ LIVE_ORDER = [
     "manual-vad-menu-and-explicit-speech-region-detection",
     "manual-vad-cut-boundary-detection-ruler-snap-and-stt-alignment",
     "recognition-model-lifecycle-hardening",
+    "photos-album-project-reopen-video-restore-regression",
     "app-store-closeout",
     "nle-project-compatibility-and-multiclip-editing",
     "ipad-portrait-refinement-and-iphone-support",
@@ -1102,6 +1103,7 @@ def app_store_item(repo_root: Path) -> dict[str, Any]:
     packet_ready = packet.get("ready_for_account_entry") is True
     accepted = account["accepted"] is True
     safely_blocked = account["safely_blocked"] is True and packet_ready
+    current_version = account.get("facts", {}).get("current_version") or account.get("facts", {}).get("version") or "current version"
     return {
         "id": "app-store-closeout",
         "status": "accepted" if accepted else ("blocked" if safely_blocked else "fail"),
@@ -1109,7 +1111,7 @@ def app_store_item(repo_root: Path) -> dict[str, Any]:
         "safely_blocked": safely_blocked,
         "blocked_reasons": [] if accepted else account.get("facts", {}).get("blocked_reasons", []),
         "next_unblock_actions": [] if accepted else [
-            "Create App Store Text for version 01.00.56 in App Store Connect.",
+            f"Create App Store Text for version {current_version} in App Store Connect.",
             "Paste the generated local account-entry packet values into App Store Connect.",
             "Verify account-side metadata, privacy answers, screenshots, review notes, and paid pricing tier.",
         ],
@@ -1123,6 +1125,44 @@ def app_store_item(repo_root: Path) -> dict[str, Any]:
                 "delivery_uuid": packet.get("delivery_uuid"),
                 "account_side_closeout_ready": packet.get("account_side_closeout_ready"),
             },
+        },
+    }
+
+
+def photos_album_project_reopen_item(repo_root: Path) -> dict[str, Any]:
+    source_paths = {
+        "project_imports": repo_root / "ios/Taption/UI/Release/ContentViewModel+ProjectImports.swift",
+        "nle_multiclip": repo_root / "ios/Taption/UI/Release/ContentViewModel+NLEMulticlip.swift",
+        "photo_pipeline": repo_root / "ios/Taption/Core/Release/Media/PhotoLibraryVideoPlaybackPipeline.swift",
+        "project_store": repo_root / "ios/Taption/Core/Common/Project/LocalAISSProjectStore.swift",
+        "field_mapping": repo_root / "ios/Taption/Core/Common/Project/AISSProjectFieldMapping.swift",
+    }
+    source_presence = {name: path.is_file() for name, path in source_paths.items()}
+    action_item_present = "photos-album-project-reopen-video-restore-regression" in action_items_live_order(repo_root)
+    safely_blocked = action_item_present and all(source_presence.values())
+    blocked_reasons = [
+        "connected_ipad_album_project_reopen_proof_missing",
+        "photos_project_restore_recovery_routing_unverified",
+    ]
+    return {
+        "id": "photos-album-project-reopen-video-restore-regression",
+        "status": "blocked" if safely_blocked else "fail",
+        "accepted": False,
+        "safely_blocked": safely_blocked,
+        "blocked_reasons": blocked_reasons,
+        "next_unblock_actions": [
+            "Collect fresh connected-iPad logs for reopening a project backed by a Photos album video.",
+            "Separate Photos permission/limited-library failure from saved ph:// identifier mapping and NLE runtime reattachment failures.",
+            "Patch only after the current-session failure chain is known, then prove project reopen restores video playback on device.",
+        ],
+        "proof_boundary": [
+            "C168 source/simulator/build proof does not close this owner-reported album project reopen regression.",
+            "Direct Photos picker success does not replace project-file, recent-project, or autosave reopen proof.",
+        ],
+        "facts": {
+            "owner_report_present": action_item_present,
+            "source_presence": source_presence,
+            "requires_current_session_connected_ipad_logs": True,
         },
     }
 
@@ -1388,6 +1428,7 @@ def audit(args: argparse.Namespace) -> dict[str, Any]:
         manual_vad_item(repo_root),
         manual_vad_cut_boundary_item(repo_root),
         recognition_item(repo_root),
+        photos_album_project_reopen_item(repo_root),
         app_store_item(repo_root),
         nle_project_compatibility_item(repo_root),
         future_device_item(repo_root),

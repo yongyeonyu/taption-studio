@@ -53,8 +53,8 @@
 
 ## Live Action Item Order
 
-- remaining live action item count: `11`
-- current active order: `1 / 11`
+- remaining live action item count: `12`
+- current active order: `1 / 12`
 - current active item: `nle-render-engine-restructure-retained-surfaces`
 - Detailed completed proof context for the live queue moved to
   `docs/planning_queue/complete_action_item.md`; current executable evidence
@@ -90,20 +90,24 @@
      proof and VAD accuracy acceptance are still open; choosing an alternate
      acceptable Medium model is an owner/product decision if the current model
      route remains unavailable.
-  6. App Store closeout: tracked TestFlight VALID probe summaries are accepted
+  6. Photos album project reopen: C168 closed the source/simulator/build side
+     of shared Photos-backed split-clip restore, but the owner now reports that
+     reopening an album-backed project file no longer loads the video. Fresh
+     connected-iPad manual reopen behavior proof and recovery routing are live.
+  7. App Store closeout: tracked TestFlight VALID probe summaries are accepted
      when ignored local logs are absent, but account-side App Store Text,
      metadata, privacy, screenshots, review notes, and paid pricing are
      owner/account decisions and remain unverified.
-  7. NLE compatibility: local Taption package/FCPXML compatibility gates pass;
+  8. NLE compatibility: local Taption package/FCPXML compatibility gates pass;
      LumaFusion/VLLO project formats stay blocked, and connected-device
      multiclip touch proof remains open.
-  8. iPhone support: Release `TARGETED_DEVICE_FAMILY` is now audited against
+  9. iPhone support: Release `TARGETED_DEVICE_FAMILY` is now audited against
      the evidence JSON; low-end phone connected-device performance proof and an
      owner release-scope decision are required before changing release target
      family.
-  9. High-tier STT1/STT2/VAD: split-source audit false-fails are fixed and the
+  10. High-tier STT1/STT2/VAD: split-source audit false-fails are fixed and the
      public/default STT2 path remains blocked by owner enablement.
-  10. RNNoise: required blocked reasons are now structurally enforced; model
+  11. RNNoise: required blocked reasons are now structurally enforced; model
      license/App Review approval plus connected/low-end performance proof remain
      required before user-visible UI.
 - order:
@@ -113,11 +117,12 @@
   4. `manual-vad-menu-and-explicit-speech-region-detection`
   5. `manual-vad-cut-boundary-detection-ruler-snap-and-stt-alignment`
   6. `recognition-model-lifecycle-hardening`
-  7. `app-store-closeout`
-  8. `nle-project-compatibility-and-multiclip-editing`
-  9. `ipad-portrait-refinement-and-iphone-support`
-  10. `high-tier-stt1-stt2-vad-ensemble`
-  11. `rnnoise-audio-noise-reduction`
+  7. `photos-album-project-reopen-video-restore-regression`
+  8. `app-store-closeout`
+  9. `nle-project-compatibility-and-multiclip-editing`
+  10. `ipad-portrait-refinement-and-iphone-support`
+  11. `high-tier-stt1-stt2-vad-ensemble`
+  12. `rnnoise-audio-noise-reduction`
 
 ## 대표님 확인 필요 / Owner Decision Queue
 
@@ -742,6 +747,88 @@
     silently drifting back to private Application Support-only storage.
 
 ## P0. Real-Device Automatic Validation
+
+### `photos-album-project-reopen-video-restore-regression`
+
+- Owner report (`2026-07-06 KST`): when a project was created from a video in
+  Photos/album, reopening the project file does not load the video anymore.
+  Earlier code handled this flow. If Photos permission is required on app
+  launch or project open, the app should request it and then restore the media
+  instead of leaving the project open with no video.
+- Relationship to completed work: `C168 album project split Photos runtime
+  restore` in `docs/planning_queue/complete_action_item.md` closed the
+  source/simulator/build side for shared Photos-backed split clips, but it
+  explicitly left fresh connected-iPad install/download and manual reopen of
+  the album-backed project as the behavior proof surface. This item reopens
+  that proof surface as live because the owner reports the behavior still
+  fails.
+- Evidence anchors to inspect before implementation:
+  `ios/Taption/UI/Release/ContentViewModel+ProjectImports.swift`
+  (`loadAISSProject`, `restorePhotoLibraryVideoForProjectLoad`,
+  `project_photo_video_restore_requested`, `project_photo_video_loaded`,
+  `project_photo_video_restored`),
+  `ios/Taption/UI/Release/ContentViewModel+NLEMulticlip.swift`
+  (`reattachNLEPhotoLibraryRuntimeAssets`,
+  `routePhotoLibraryReattachFailureIfNeeded`,
+  `nle_photo_library_runtime_reattachment_completed`),
+  `ios/Taption/Core/Release/Media/PhotoLibraryVideoPlaybackPipeline.swift`
+  (`ensureReadAccess`, limited/authorized/denied handling), and
+  `ios/Taption/Core/Common/Project/LocalAISSProjectStore.swift` /
+  `AISSProjectFieldMapping.swift` (`ph://` media descriptor and
+  `photoLibraryIdentifier` mapping).
+- Root hypotheses to separate with logs before patching:
+  1. Project-open Photos permission/limited-library access is not completed
+     before restore or NLE runtime reattachment runs.
+  2. `not_authorized`, `asset_not_found`, or `av_asset_unavailable` is routed
+     only to a status message or NLE-only recovery path, so the project appears
+     open but video stays missing.
+  3. Saved `photoLibraryIdentifier` / `ph://` source identity does not survive
+     project mapping into `selectedPhotoLibraryVideoIdentifier`, direct project
+     restore, and per-clip NLE runtime asset attachment.
+  4. Direct restore handles one shared Photos identifier, but a split/multiclip
+     reopen path still falls through to `missing_runtime_asset` before the
+     restored `AVAsset` is attached to every relevant clip.
+- Required behavior:
+  1. Cold launch -> open an album-backed `.aissproj` should either restore the
+     Photos video or present the correct recovery UI. No silent
+     open-without-video state is acceptable.
+  2. If Photos status is `.notDetermined`, project open must request Photos
+     read access before declaring restore failure. If `.limited` and the saved
+     asset is missing, present the limited-library picker/recovery path. If
+     `.denied`/`.restricted`, present the existing Settings recovery prompt.
+  3. Success logs must form a complete chain:
+     `project_loaded` -> `project_photo_video_restore_requested` ->
+     `project_photo_video_loaded`/`project_photo_video_restored` ->
+     `nle_photo_library_runtime_asset_attached` or
+     `nle_photo_library_runtime_reattachment_completed` ->
+     `nle_multisource_composition_rebuild_completed` with player ready.
+  4. Failure logs must preserve exact reason fields (`not_authorized`,
+     `asset_not_found`, `av_asset_unavailable`, `photokit_error`,
+     `missing_runtime_asset`) and route to user-visible recovery instead of
+     being swallowed.
+- Validation gate:
+  1. Focused source tests for project-open Photos permission outcomes:
+     authorized, not-determined grant, denied/restricted, limited missing
+     asset, and shared split-clip identifier restore.
+  2. Connected-iPad proof using a real album-backed project file after fresh
+     install/launch: capture app-container/iCloud logs for the success chain
+     above and confirm video player readiness, waveform scheduling, NLE runtime
+     asset attachment, and playback start.
+  3. Regression proof must distinguish project file open, recent-project open,
+     autosave recovery, and direct Photos picker open. The direct picker path
+     passing does not close this item by itself.
+- Dex owner: diagnose, patch, focused tests, and connected-iPad proof.
+- Dex 확인: do not close on simulator/source/build alone; close only after
+  current-session real-device project reopen logs show restored video playback.
+- 보조1: inspect project mapping / saved `ph://` identifier continuity.
+- 보조2: review permission and limited-library recovery test matrix.
+- 보조3: prepare connected-iPad manual reopen checklist and log expectations.
+- 크PD: read-only review of the final failure-routing boundary after Dex has
+  fresh logs; earlier CPD attempts for this intake question ended without a
+  usable handoff (`aborted_streaming` / `tool_use`).
+- device proof: required.
+- release proof: none until the behavior proof is closed; this is not an App
+  Store/TestFlight upload task.
 
 ## P1. Release-Adjacent Backlog
 
