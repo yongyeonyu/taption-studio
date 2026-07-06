@@ -73,8 +73,12 @@ evidence surfaces.
   and added shortcut responder lifecycle / first-responder owner probe logging
   plus focused responder route tests. Connected-iPad focused test
   `TaptionTests/GlobalKeyboardShortcutResponderTests`, generic iOS build, and
-  `git diff --check` passed. This is local source/test/build proof only; the
-  live item still needs real external-keyboard route-by-route iPad logs.
+  `git diff --check` passed. The keyboard focus extractor also now has a
+  route-by-route `external_keyboard_route_restore` matrix and
+  `--require-matrix-lane` gate, so one generic keyboard event cannot close the
+  whole external-keyboard route proof. This is local source/test/build proof
+  only; the live item still needs real external-keyboard route-by-route iPad
+  logs.
 - Latest integration-manager consolidation: Dex verified the CPD route with
   `cpd_delegate.sh --status` (`status=ready`) and a successful physical
   `--probe` handoff, then integrated the current non-overlap support lanes:

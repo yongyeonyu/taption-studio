@@ -921,6 +921,10 @@
      Ctrl+Delete, Tab, plain arrow movement/repeat, modifier-arrow boundary
      adjustment, and repeat stop/reset. Production routing is unchanged; real
      external-keyboard device proof remains the blocker.
+  6. The keyboard focus extractor now exposes a route-by-route
+     `external_keyboard_route_restore` matrix and a `--require-matrix-lane`
+     gate. It no longer accepts one generic keyboard event as proof for the
+     whole segment/timeline route set.
 - Remaining actions:
   1. Reproduce on connected iPad with a real external keyboard and collect
      current-session iCloud/app-container logs using the new
@@ -942,7 +946,9 @@
 - Validation gate:
   1. Connected-iPad proof with a real external keyboard covers every route in
      the segment/timeline and editor-text mode checklists; a single "keyboard
-     works" result is not enough.
+     works" result is not enough. Run the extractor with
+     `--require-keyboard-focus-matrix --require-matrix-lane
+     external_keyboard_route_restore` for the segment/timeline route proof.
   2. Logs must include `input_keyboard`, `text_focus`,
      `input_text_navigation_lifecycle`, editor-mode state, first-responder
      acquisition/release, and hardware-keyboard state fields sufficient to

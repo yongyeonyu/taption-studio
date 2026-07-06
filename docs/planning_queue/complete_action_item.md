@@ -303,6 +303,34 @@
   height below the lift threshold, and real text-view/retention/focused-commit
   ownership for the same edit route.
 
+### `external-keyboard-route-matrix-proof-gate`
+
+- 완료: 보조3 branch `codex/keyboard-proof-readiness` /
+  commit `df8c73c83dc47776994977b4bd29aad645bafde8`를 Dex가 검토해
+  main에 `cherry-pick -x`로 취합했다.
+- 완료: `extract_keyboard_focus_incident.py` now classifies
+  `external_keyboard_route_restore` by required route, so a single Space or
+  generic `input_keyboard` sample cannot close the shipped external-keyboard
+  regression proof.
+- 완료: required route coverage now includes Space, F2, Ctrl+Delete, Tab,
+  no-modifier Left/Right/Up/Down repeat start and stop, start-boundary modifier
+  Left/Right, and end-boundary modifier Left/Right.
+- 완료: `--require-matrix-lane` can require item-specific proof lanes such as
+  `external_keyboard_route_restore`, `hardware_keyboard_inline_no_software_lift`,
+  or `explicit_keyboard_hide`.
+- Owner files:
+  `ios/Scripts/extract_keyboard_focus_incident.py`,
+  `ios/Scripts/test_extract_keyboard_focus_incident.py`.
+- 검증:
+  - `python3 -m unittest ios/Scripts/test_extract_keyboard_focus_incident.py`
+    통과 (`15 tests`).
+  - `git diff --check HEAD~1..HEAD` 통과.
+  - live action gate remains accounted: `blocked_external_gates`,
+    `item_count=16`, `accepted_count=0`, `safely_blocked_count=16`.
+- 남은 게이트: this is classifier/readiness proof only. Physical connected-iPad
+  proof with a real external keyboard must still collect current-session logs
+  and pass the route-specific extractor gate before the live item can close.
+
 ### `proof-false-ok-gate-hardening`
 
 - 완료: CPD handoff

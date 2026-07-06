@@ -54,6 +54,25 @@ TEXT_EDIT_FIRST_RESPONDER_FIELDS = (
     "retention_field_is_first_responder",
 )
 
+REQUIRED_EXTERNAL_KEYBOARD_ROUTES = (
+    "space_play_pause",
+    "f2_edit_selected",
+    "ctrl_delete_selected",
+    "tab_route",
+    "left_frame_step_repeat_started",
+    "right_frame_step_repeat_started",
+    "up_move_repeat_started",
+    "down_move_repeat_started",
+    "left_arrow_repeat_stopped",
+    "right_arrow_repeat_stopped",
+    "up_arrow_repeat_stopped",
+    "down_arrow_repeat_stopped",
+    "start_boundary_adjust_left",
+    "start_boundary_adjust_right",
+    "end_boundary_adjust_left",
+    "end_boundary_adjust_right",
+)
+
 
 def load_jsonl(path: Path) -> Iterable[dict[str, Any]]:
     with path.open("r", encoding="utf-8") as handle:
@@ -108,6 +127,106 @@ def keyboard_height_values(record: dict[str, Any]) -> list[float]:
 
 def has_zero_keyboard_height(record: dict[str, Any]) -> bool:
     return any(value == 0 for value in keyboard_height_values(record))
+
+
+def normalized_key(record: dict[str, Any]) -> str:
+    value = text_value(record, "key").strip().lower()
+    if value == " ":
+        return "space"
+    normalized = value.replace(" ", "_").replace("-", "_")
+    if normalized in {"←", "left", "left_arrow"} or "leftarrow" in normalized:
+        return "left_arrow"
+    if normalized in {"→", "right", "right_arrow"} or "rightarrow" in normalized:
+        return "right_arrow"
+    if normalized in {"↑", "up", "up_arrow"} or "uparrow" in normalized:
+        return "up_arrow"
+    if normalized in {"↓", "down", "down_arrow"} or "downarrow" in normalized:
+        return "down_arrow"
+    if normalized in {"delete", "backspace", "forward_delete", "delete_or_backspace"}:
+        return normalized
+    if normalized in {"tab", "\\t"}:
+        return "tab"
+    return normalized
+
+
+def modifier_tokens(record: dict[str, Any]) -> set[str]:
+    value = record.get("modifiers")
+    if isinstance(value, str):
+        raw_tokens = value.replace("|", ",").replace("+", ",").split(",")
+    elif isinstance(value, list):
+        raw_tokens = [str(token) for token in value]
+    else:
+        raw_tokens = []
+    return {
+        token.strip().lower()
+        for token in raw_tokens
+        if token.strip() and token.strip().lower() != "none"
+    }
+
+
+def phase_value(record: dict[str, Any]) -> str:
+    return text_value(record, "phase").strip().lower()
+
+
+def has_no_modifiers(record: dict[str, Any]) -> bool:
+    return not modifier_tokens(record)
+
+
+def has_any_modifier(record: dict[str, Any], candidates: set[str]) -> bool:
+    return bool(modifier_tokens(record).intersection(candidates))
+
+
+def route_event_counts(records: list[dict[str, Any]]) -> dict[str, int]:
+    counts = dict.fromkeys(REQUIRED_EXTERNAL_KEYBOARD_ROUTES, 0)
+    for record in records:
+        key = normalized_key(record)
+        phase = phase_value(record)
+        no_modifiers = has_no_modifiers(record)
+        if key == "space" and no_modifiers and phase in {"pressed", "began"}:
+            counts["space_play_pause"] += 1
+        if key == "f2" and no_modifiers and phase == "began":
+            counts["f2_edit_selected"] += 1
+        if key in {"delete", "backspace", "forward_delete", "delete_or_backspace"} and has_any_modifier(record, {"control"}):
+            counts["ctrl_delete_selected"] += 1
+        if key == "tab" and no_modifiers and phase == "began":
+            counts["tab_route"] += 1
+        if key == "left_arrow" and no_modifiers and phase == "repeat_started":
+            counts["left_frame_step_repeat_started"] += 1
+        if key == "right_arrow" and no_modifiers and phase == "repeat_started":
+            counts["right_frame_step_repeat_started"] += 1
+        if key == "up_arrow" and no_modifiers and phase == "repeat_started":
+            counts["up_move_repeat_started"] += 1
+        if key == "down_arrow" and no_modifiers and phase == "repeat_started":
+            counts["down_move_repeat_started"] += 1
+        if key == "left_arrow" and no_modifiers and phase in {"ended", "cancelled"}:
+            counts["left_arrow_repeat_stopped"] += 1
+        if key == "right_arrow" and no_modifiers and phase in {"ended", "cancelled"}:
+            counts["right_arrow_repeat_stopped"] += 1
+        if key == "up_arrow" and no_modifiers and phase in {"ended", "cancelled"}:
+            counts["up_arrow_repeat_stopped"] += 1
+        if key == "down_arrow" and no_modifiers and phase in {"ended", "cancelled"}:
+            counts["down_arrow_repeat_stopped"] += 1
+        if key == "left_arrow" and phase == "began" and has_any_modifier(record, {"shift", "control", "command"}):
+            counts["start_boundary_adjust_left"] += 1
+        if key == "right_arrow" and phase == "began" and has_any_modifier(record, {"shift", "control", "command"}):
+            counts["start_boundary_adjust_right"] += 1
+        if key == "left_arrow" and phase == "began" and has_any_modifier(record, {"alternate", "option"}):
+            counts["end_boundary_adjust_left"] += 1
+        if key == "right_arrow" and phase == "began" and has_any_modifier(record, {"alternate", "option"}):
+            counts["end_boundary_adjust_right"] += 1
+    return {key: value for key, value in counts.items() if isinstance(value, int)}
+
+
+def external_keyboard_route_coverage(records: list[dict[str, Any]]) -> dict[str, Any]:
+    counts = route_event_counts(records)
+    observed = [route for route, count in counts.items() if count > 0]
+    missing = [route for route in REQUIRED_EXTERNAL_KEYBOARD_ROUTES if counts.get(route, 0) == 0]
+    return {
+        "required_routes": list(REQUIRED_EXTERNAL_KEYBOARD_ROUTES),
+        "observed_routes": observed,
+        "missing_routes": missing,
+        "route_event_counts": counts,
+    }
 
 
 def record_haystack(record: dict[str, Any]) -> str:
@@ -294,6 +413,8 @@ def classify_keyboard_focus_matrix(
     text_navigation_lifecycle_records = [
         record for record in keyboard_records if is_text_navigation_lifecycle_record(record)
     ]
+    route_coverage = external_keyboard_route_coverage(keyboard_input_records)
+    missing_routes = route_coverage["missing_routes"]
 
     height_values = [
         value
@@ -335,13 +456,16 @@ def classify_keyboard_focus_matrix(
         hardware_status = "not_observed"
 
     if keyboard_input_records or responder_lifecycle_records:
-        if (
-            keyboard_input_records
-            and responder_lifecycle_records
-            and first_responder_probe_records
-            and (text_navigation_lifecycle_records or first_responder_owner_records)
-        ):
+        external_route_chain_observed = (
+            bool(keyboard_input_records)
+            and bool(responder_lifecycle_records)
+            and bool(first_responder_probe_records)
+            and bool(text_navigation_lifecycle_records or first_responder_owner_records)
+        )
+        if external_route_chain_observed and not missing_routes:
             external_route_status = "passed_route_observed"
+        elif external_route_chain_observed:
+            external_route_status = "failed_required_routes_missing"
         else:
             external_route_status = "failed_route_incomplete"
     else:
@@ -424,18 +548,26 @@ def classify_keyboard_focus_matrix(
                 "responder_lifecycle_observed": bool(responder_lifecycle_records),
                 "first_responder_probe_observed": bool(first_responder_probe_records),
                 "text_navigation_lifecycle_observed": bool(text_navigation_lifecycle_records),
+                "required_routes": route_coverage["required_routes"],
+                "observed_routes": route_coverage["observed_routes"],
+                "missing_routes": missing_routes,
             },
             {
                 "input_keyboard_count": len(keyboard_input_records),
                 "responder_lifecycle_count": len(responder_lifecycle_records),
                 "first_responder_probe_count": len(first_responder_probe_records),
                 "text_navigation_lifecycle_count": len(text_navigation_lifecycle_records),
+                "route_event_counts": route_coverage["route_event_counts"],
             },
         ),
     }
 
 
-def keyboard_focus_matrix_requirement(matrix: dict[str, dict[str, Any]]) -> dict[str, Any]:
+def keyboard_focus_matrix_requirement(
+    matrix: dict[str, dict[str, Any]],
+    required_lanes: list[str] | None = None,
+) -> dict[str, Any]:
+    required_lanes = required_lanes or []
     failed = [
         name
         for name, lane in matrix.items()
@@ -446,12 +578,21 @@ def keyboard_focus_matrix_requirement(matrix: dict[str, dict[str, Any]]) -> dict
         for name, lane in matrix.items()
         if text_value(lane, "status").startswith("passed_")
     ]
+    required_lane_failures = [
+        f"{name}:{matrix.get(name, {}).get('status', 'missing_lane')}"
+        for name in required_lanes
+        if name not in passed
+    ]
+    has_required_lane_pass = not required_lanes or not required_lane_failures
     return {
-        "status": "accepted" if passed and not failed else "blocked",
+        "status": "accepted" if passed and has_required_lane_pass and not failed else "blocked",
         "passed_lanes": passed,
         "failed_lanes": failed,
+        "required_lanes": required_lanes,
+        "required_lane_failures": required_lane_failures,
         "blocked_reasons": (
             [f"{name}:{matrix[name]['status']}" for name in failed]
+            + required_lane_failures
             + ([] if passed else ["no_keyboard_focus_matrix_lane_passed"])
         ),
     }
@@ -625,6 +766,15 @@ def parse_args() -> argparse.Namespace:
             "and no observed lane failed."
         ),
     )
+    parser.add_argument(
+        "--require-matrix-lane",
+        action="append",
+        default=[],
+        help=(
+            "Require a specific keyboard/focus matrix lane to pass. Can be "
+            "repeated for item-specific external-keyboard or dismissal proof."
+        ),
+    )
     return parser.parse_args()
 
 
@@ -649,8 +799,11 @@ def main() -> int:
     payload["session_count"] = len(all_session_counts)
     payload["selected_session_record_count"] = len(records) if selected_session_id else None
     exit_code = 0
-    if args.require_keyboard_focus_matrix:
-        requirement = keyboard_focus_matrix_requirement(payload["keyboard_focus_matrix"])
+    if args.require_keyboard_focus_matrix or args.require_matrix_lane:
+        requirement = keyboard_focus_matrix_requirement(
+            payload["keyboard_focus_matrix"],
+            args.require_matrix_lane,
+        )
         payload["keyboard_focus_matrix_requirement"] = requirement
         if requirement["status"] != "accepted":
             exit_code = 4

@@ -370,13 +370,165 @@ class KeyboardFocusIncidentExtractionTests(unittest.TestCase):
                     "event": "input_keyboard",
                     "timestamp": "2026-07-05T00:00:01Z",
                     "key": "space",
+                    "modifiers": "none",
+                    "phase": "pressed",
+                    "input_kind": "keyboard",
+                    "is_text_editing": False,
+                },
+                {
+                    "automation_session_id": "external-route",
+                    "event": "input_keyboard",
+                    "timestamp": "2026-07-05T00:00:01.100Z",
+                    "key": "f2",
+                    "modifiers": "none",
+                    "phase": "began",
+                    "input_kind": "keyboard",
+                    "is_text_editing": False,
+                },
+                {
+                    "automation_session_id": "external-route",
+                    "event": "input_keyboard",
+                    "timestamp": "2026-07-05T00:00:01.200Z",
+                    "key": "delete",
+                    "modifiers": "control",
+                    "phase": "began",
+                    "input_kind": "keyboard",
+                    "is_text_editing": False,
+                },
+                {
+                    "automation_session_id": "external-route",
+                    "event": "input_keyboard",
+                    "timestamp": "2026-07-05T00:00:01.300Z",
+                    "key": "tab",
+                    "modifiers": "none",
+                    "phase": "began",
+                    "input_kind": "keyboard",
+                    "is_text_editing": False,
+                },
+                {
+                    "automation_session_id": "external-route",
+                    "event": "input_keyboard",
+                    "timestamp": "2026-07-05T00:00:01.400Z",
+                    "key": "left_arrow",
+                    "modifiers": "none",
+                    "phase": "repeat_started",
+                    "input_kind": "keyboard",
+                    "is_text_editing": False,
+                },
+                {
+                    "automation_session_id": "external-route",
+                    "event": "input_keyboard",
+                    "timestamp": "2026-07-05T00:00:01.500Z",
+                    "key": "left_arrow",
+                    "modifiers": "none",
+                    "phase": "ended",
+                    "input_kind": "keyboard",
+                    "is_text_editing": False,
+                },
+                {
+                    "automation_session_id": "external-route",
+                    "event": "input_keyboard",
+                    "timestamp": "2026-07-05T00:00:01.600Z",
+                    "key": "right_arrow",
+                    "modifiers": "none",
+                    "phase": "repeat_started",
+                    "input_kind": "keyboard",
+                    "is_text_editing": False,
+                },
+                {
+                    "automation_session_id": "external-route",
+                    "event": "input_keyboard",
+                    "timestamp": "2026-07-05T00:00:01.700Z",
+                    "key": "right_arrow",
+                    "modifiers": "none",
+                    "phase": "cancelled",
+                    "input_kind": "keyboard",
+                    "is_text_editing": False,
+                },
+                {
+                    "automation_session_id": "external-route",
+                    "event": "input_keyboard",
+                    "timestamp": "2026-07-05T00:00:01.800Z",
+                    "key": "up_arrow",
+                    "modifiers": "none",
+                    "phase": "repeat_started",
+                    "input_kind": "keyboard",
+                    "is_text_editing": False,
+                },
+                {
+                    "automation_session_id": "external-route",
+                    "event": "input_keyboard",
+                    "timestamp": "2026-07-05T00:00:01.900Z",
+                    "key": "up_arrow",
+                    "modifiers": "none",
+                    "phase": "ended",
+                    "input_kind": "keyboard",
+                    "is_text_editing": False,
+                },
+                {
+                    "automation_session_id": "external-route",
+                    "event": "input_keyboard",
+                    "timestamp": "2026-07-05T00:00:02.000Z",
+                    "key": "down_arrow",
+                    "modifiers": "none",
+                    "phase": "repeat_started",
+                    "input_kind": "keyboard",
+                    "is_text_editing": False,
+                },
+                {
+                    "automation_session_id": "external-route",
+                    "event": "input_keyboard",
+                    "timestamp": "2026-07-05T00:00:02.100Z",
+                    "key": "down_arrow",
+                    "modifiers": "none",
+                    "phase": "cancelled",
+                    "input_kind": "keyboard",
+                    "is_text_editing": False,
+                },
+                {
+                    "automation_session_id": "external-route",
+                    "event": "input_keyboard",
+                    "timestamp": "2026-07-05T00:00:02.200Z",
+                    "key": "left_arrow",
+                    "modifiers": "shift",
+                    "phase": "began",
+                    "input_kind": "keyboard",
+                    "is_text_editing": False,
+                },
+                {
+                    "automation_session_id": "external-route",
+                    "event": "input_keyboard",
+                    "timestamp": "2026-07-05T00:00:02.300Z",
+                    "key": "right_arrow",
+                    "modifiers": "command",
+                    "phase": "began",
+                    "input_kind": "keyboard",
+                    "is_text_editing": False,
+                },
+                {
+                    "automation_session_id": "external-route",
+                    "event": "input_keyboard",
+                    "timestamp": "2026-07-05T00:00:02.400Z",
+                    "key": "left_arrow",
+                    "modifiers": "alternate",
+                    "phase": "began",
+                    "input_kind": "keyboard",
+                    "is_text_editing": False,
+                },
+                {
+                    "automation_session_id": "external-route",
+                    "event": "input_keyboard",
+                    "timestamp": "2026-07-05T00:00:02.500Z",
+                    "key": "right_arrow",
+                    "modifiers": "alternate",
+                    "phase": "began",
                     "input_kind": "keyboard",
                     "is_text_editing": False,
                 },
                 {
                     "automation_session_id": "external-route",
                     "event": "input_keyboard_responder_lifecycle",
-                    "timestamp": "2026-07-05T00:00:02Z",
+                    "timestamp": "2026-07-05T00:00:03Z",
                     "phase": "become_first_responder",
                     "input_kind": "keyboard",
                     "become_first_responder_result": True,
@@ -384,7 +536,7 @@ class KeyboardFocusIncidentExtractionTests(unittest.TestCase):
                 {
                     "automation_session_id": "external-route",
                     "event": "input_first_responder_probe",
-                    "timestamp": "2026-07-05T00:00:03Z",
+                    "timestamp": "2026-07-05T00:00:04Z",
                     "input_kind": "keyboard",
                     "shortcut_responder_is_first_responder": True,
                     "resolved_owner": "shortcut_responder",
@@ -392,7 +544,7 @@ class KeyboardFocusIncidentExtractionTests(unittest.TestCase):
                 {
                     "automation_session_id": "external-route",
                     "event": "input_text_navigation_lifecycle",
-                    "timestamp": "2026-07-05T00:00:04Z",
+                    "timestamp": "2026-07-05T00:00:05Z",
                     "phase": "keyboard_retention_first_responder_claimed",
                     "input_kind": "keyboard",
                     "active_text_view_is_first_responder": True,
@@ -418,6 +570,114 @@ class KeyboardFocusIncidentExtractionTests(unittest.TestCase):
             payload["keyboard_focus_matrix"]["external_keyboard_route_restore"]["status"],
             "passed_route_observed",
         )
+        route_fields = payload["keyboard_focus_matrix"]["external_keyboard_route_restore"]["pass_fail_fields"]
+        self.assertEqual(route_fields["missing_routes"], [])
+        self.assertIn("space_play_pause", route_fields["observed_routes"])
+        self.assertIn("end_boundary_adjust_right", route_fields["observed_routes"])
+
+    def test_external_keyboard_route_restore_fails_when_required_routes_are_missing(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            latest = Path(temp) / "latest.jsonl"
+            write_jsonl(latest, [
+                {
+                    "automation_session_id": "external-route-partial",
+                    "event": "input_keyboard",
+                    "timestamp": "2026-07-05T00:00:01Z",
+                    "key": "space",
+                    "modifiers": "none",
+                    "phase": "pressed",
+                    "input_kind": "keyboard",
+                    "is_text_editing": False,
+                },
+                {
+                    "automation_session_id": "external-route-partial",
+                    "event": "input_keyboard_responder_lifecycle",
+                    "timestamp": "2026-07-05T00:00:02Z",
+                    "phase": "become_first_responder",
+                    "input_kind": "keyboard",
+                    "become_first_responder_result": True,
+                },
+                {
+                    "automation_session_id": "external-route-partial",
+                    "event": "input_first_responder_probe",
+                    "timestamp": "2026-07-05T00:00:03Z",
+                    "input_kind": "keyboard",
+                    "shortcut_responder_is_first_responder": True,
+                    "resolved_owner": "shortcut_responder",
+                },
+                {
+                    "automation_session_id": "external-route-partial",
+                    "event": "input_text_navigation_lifecycle",
+                    "timestamp": "2026-07-05T00:00:04Z",
+                    "phase": "keyboard_retention_first_responder_claimed",
+                    "input_kind": "keyboard",
+                    "active_text_view_is_first_responder": True,
+                },
+            ])
+
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    str(SCRIPT),
+                    "--latest",
+                    str(latest),
+                    "--latest-session",
+                    "--require-keyboard-focus-matrix",
+                ],
+                check=False,
+                text=True,
+                stdout=subprocess.PIPE,
+            )
+            payload = json.loads(result.stdout)
+
+        route_lane = payload["keyboard_focus_matrix"]["external_keyboard_route_restore"]
+        self.assertEqual(result.returncode, 4)
+        self.assertEqual(route_lane["status"], "failed_required_routes_missing")
+        self.assertIn("f2_edit_selected", route_lane["pass_fail_fields"]["missing_routes"])
+        self.assertIn("left_frame_step_repeat_started", route_lane["pass_fail_fields"]["missing_routes"])
+        self.assertIn(
+            "external_keyboard_route_restore",
+            payload["keyboard_focus_matrix_requirement"]["failed_lanes"],
+        )
+
+    def test_required_matrix_lane_fails_when_requested_lane_is_not_observed(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            latest = Path(temp) / "latest.jsonl"
+            write_jsonl(latest, [
+                {
+                    "automation_session_id": "committed-only",
+                    "event": "text_focus_focused_committed",
+                    "action": "text_focus",
+                    "phase": "focused_committed",
+                    "timestamp": "2026-07-05T00:00:01Z",
+                    "keyboard_height": 0,
+                    "keyboard_visible": False,
+                    "text_focus_event_is_focused": True,
+                    "active_text_view_is_first_responder": True,
+                },
+            ])
+
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    str(SCRIPT),
+                    "--latest",
+                    str(latest),
+                    "--latest-session",
+                    "--require-matrix-lane",
+                    "external_keyboard_route_restore",
+                ],
+                check=False,
+                text=True,
+                stdout=subprocess.PIPE,
+            )
+            payload = json.loads(result.stdout)
+
+        requirement = payload["keyboard_focus_matrix_requirement"]
+        self.assertEqual(result.returncode, 4)
+        self.assertEqual(requirement["status"], "blocked")
+        self.assertIn("software_keyboard_edit_mode_flicker_stabilization", requirement["passed_lanes"])
+        self.assertIn("external_keyboard_route_restore:not_observed", requirement["required_lane_failures"])
 
     def test_writes_output_file(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
