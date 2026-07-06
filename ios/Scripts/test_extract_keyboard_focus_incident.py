@@ -88,7 +88,82 @@ class KeyboardFocusIncidentExtractionTests(unittest.TestCase):
         self.assertEqual(payload["first_responder_record_count"], 2)
         self.assertTrue(payload["final_keyboard_visible"])
         self.assertTrue(payload["stuck_candidate"])
+        self.assertEqual(payload["keyboard_height_zero_record_count"], 0)
+        self.assertFalse(payload["keyboard_collapse_candidate"])
         self.assertEqual(len(payload["events"]), 2)
+
+    def test_keyboard_collapse_candidate_when_height_zero_and_focus_uncommitted(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            latest = Path(temp) / "latest.jsonl"
+            write_jsonl(latest, [
+                {
+                    "automation_session_id": "collapse",
+                    "event": "keyboard_edit_entry_requested",
+                    "action": "text_focus",
+                    "phase": "focus_acquisition_scheduled",
+                    "timestamp": "2026-07-05T00:00:01Z",
+                    "keyboard_height": 0,
+                    "keyboard_visible": False,
+                    "keyboard_focus_acquisition_pending": True,
+                },
+                {
+                    "automation_session_id": "collapse",
+                    "event": "input_text_focus",
+                    "action": "text_focus",
+                    "phase": "focus_acquisition_scheduled",
+                    "timestamp": "2026-07-05T00:00:02Z",
+                    "keyboard_height": 0,
+                    "applied_keyboard_height": 0,
+                    "keyboard_visible": False,
+                    "keyboard_focus_acquisition_pending": True,
+                },
+            ])
+
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT), "--latest", str(latest), "--latest-session"],
+                check=True,
+                text=True,
+                stdout=subprocess.PIPE,
+            )
+            payload = json.loads(result.stdout)
+
+        self.assertEqual(payload["keyboard_record_count"], 2)
+        self.assertEqual(payload["keyboard_visible_record_count"], 0)
+        self.assertEqual(payload["keyboard_height_zero_record_count"], 2)
+        self.assertEqual(payload["text_focus_event_count"], 2)
+        self.assertEqual(payload["text_focus_focused_committed_count"], 0)
+        self.assertTrue(payload["keyboard_focus_commit_missing"])
+        self.assertTrue(payload["keyboard_collapse_candidate"])
+        self.assertFalse(payload["stuck_candidate"])
+
+    def test_committed_focus_is_not_keyboard_collapse_candidate(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            latest = Path(temp) / "latest.jsonl"
+            write_jsonl(latest, [
+                {
+                    "automation_session_id": "committed",
+                    "event": "text_focus_focused_committed",
+                    "action": "text_focus",
+                    "phase": "focused_committed",
+                    "timestamp": "2026-07-05T00:00:01Z",
+                    "keyboard_height": 0,
+                    "keyboard_visible": False,
+                    "text_focus_event_is_focused": True,
+                },
+            ])
+
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT), "--latest", str(latest), "--latest-session"],
+                check=True,
+                text=True,
+                stdout=subprocess.PIPE,
+            )
+            payload = json.loads(result.stdout)
+
+        self.assertEqual(payload["keyboard_height_zero_record_count"], 1)
+        self.assertEqual(payload["text_focus_focused_committed_count"], 1)
+        self.assertFalse(payload["keyboard_focus_commit_missing"])
+        self.assertFalse(payload["keyboard_collapse_candidate"])
 
     def test_writes_output_file(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

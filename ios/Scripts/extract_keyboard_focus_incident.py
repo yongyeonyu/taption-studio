@@ -26,6 +26,12 @@ KEYBOARD_FIELDS = (
     "keyboard_current_navigation_id",
 )
 
+KEYBOARD_HEIGHT_FIELDS = (
+    "keyboard_height",
+    "notification_keyboard_height",
+    "applied_keyboard_height",
+)
+
 
 def load_jsonl(path: Path) -> Iterable[dict[str, Any]]:
     with path.open("r", encoding="utf-8") as handle:
@@ -67,6 +73,40 @@ def numeric_value(value: Any) -> float | None:
         except ValueError:
             return None
     return None
+
+
+def keyboard_height_values(record: dict[str, Any]) -> list[float]:
+    return [
+        value
+        for field in KEYBOARD_HEIGHT_FIELDS
+        for value in [numeric_value(record.get(field))]
+        if value is not None
+    ]
+
+
+def has_zero_keyboard_height(record: dict[str, Any]) -> bool:
+    return any(value == 0 for value in keyboard_height_values(record))
+
+
+def is_text_focus_record(record: dict[str, Any]) -> bool:
+    return "text_focus" in " ".join([
+        text_value(record, "event"),
+        text_value(record, "action"),
+        text_value(record, "phase"),
+    ]).lower()
+
+
+def is_text_focus_focused_commit(record: dict[str, Any]) -> bool:
+    haystack = " ".join([
+        text_value(record, "event"),
+        text_value(record, "action"),
+        text_value(record, "phase"),
+    ]).lower()
+    if "uncommit" in haystack or "commit_missing" in haystack or "missing_commit" in haystack:
+        return False
+    if "text_focus" not in haystack or "commit" not in haystack:
+        return False
+    return bool_value(record.get("text_focus_event_is_focused")) or "focused" in haystack
 
 
 def is_keyboard_related(record: dict[str, Any]) -> bool:
@@ -146,11 +186,11 @@ def summarize(records: list[dict[str, Any]], max_events: int) -> dict[str, Any]:
     ]
     text_focus_records = [
         record for record in keyboard_records
-        if "text_focus" in " ".join([
-            text_value(record, "event"),
-            text_value(record, "action"),
-            text_value(record, "phase"),
-        ]).lower()
+        if is_text_focus_record(record)
+    ]
+    text_focus_focused_commit_records = [
+        record for record in text_focus_records
+        if is_text_focus_focused_commit(record)
     ]
     retention_records = [
         record for record in keyboard_records
@@ -169,17 +209,29 @@ def summarize(records: list[dict[str, Any]], max_events: int) -> dict[str, Any]:
     ]
     final_keyboard_record = keyboard_records[-1] if keyboard_records else None
     final_height = numeric_value(final_keyboard_record.get("keyboard_height")) if final_keyboard_record else None
+    final_height_values = keyboard_height_values(final_keyboard_record) if final_keyboard_record else []
+    final_zero_height = any(value == 0 for value in final_height_values)
     final_visible = False
     if final_keyboard_record:
         final_visible = bool_value(final_keyboard_record.get("keyboard_visible")) or (
             final_height is not None and final_height > 80
         )
+    keyboard_focus_commit_missing = bool(text_focus_records) and not text_focus_focused_commit_records
+    keyboard_collapse_candidate = (
+        final_keyboard_record is not None
+        and final_zero_height
+        and not final_visible
+        and keyboard_focus_commit_missing
+    )
 
     return {
         "record_count": len(records),
         "keyboard_record_count": len(keyboard_records),
         "keyboard_visible_record_count": len(keyboard_visible_records),
         "keyboard_height_max": max(keyboard_heights) if keyboard_heights else None,
+        "keyboard_height_zero_record_count": sum(
+            1 for record in keyboard_records if has_zero_keyboard_height(record)
+        ),
         "keyboard_hide_event_count": len(keyboard_hide_records),
         "keyboard_hide_prevented_count": sum(
             1 for record in keyboard_hide_records if bool_value(record.get("keyboard_hide_prevented"))
@@ -188,6 +240,7 @@ def summarize(records: list[dict[str, Any]], max_events: int) -> dict[str, Any]:
         "text_focus_focused_count": sum(
             1 for record in text_focus_records if bool_value(record.get("text_focus_event_is_focused"))
         ),
+        "text_focus_focused_committed_count": len(text_focus_focused_commit_records),
         "text_focus_blurred_count": sum(
             1
             for record in text_focus_records
@@ -199,6 +252,8 @@ def summarize(records: list[dict[str, Any]], max_events: int) -> dict[str, Any]:
         "first_responder_record_count": len(first_responder_records),
         "final_keyboard_visible": final_visible,
         "final_keyboard_height": final_height,
+        "keyboard_focus_commit_missing": keyboard_focus_commit_missing,
+        "keyboard_collapse_candidate": keyboard_collapse_candidate,
         "stuck_candidate": final_visible and (
             bool_value(final_keyboard_record.get("keyboard_retention_active")) if final_keyboard_record else False
         ),
