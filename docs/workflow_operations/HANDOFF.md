@@ -38,6 +38,14 @@ evidence surfaces.
   observation is
   `docs/validation_evidence/release_binary_size_observations_01.00.63_120.json`.
   Connected-iPad install/launch was not rerun for this upload.
+- Latest simulator-feasible editor interaction slice: C162 makes selected NLE
+  clip boundaries magnet-snap to nearby subtitle edges and exact cut/NLE clip
+  boundaries during trim/lengthen before the planner applies the delta. It also
+  logs requested delta vs applied snap delta in `nle_clip_adjusted`. `git diff
+  --check`, focused `ContentViewModelTests` NLE clip-boundary snap tests,
+  adjacent NLE split/adjust tests on `iPad Air 11-inch (M4)`, and generic iOS
+  build passed. This does not close connected-iPad drag/touch feel proof or
+  physical UITouch gates.
 - Latest simulator-feasible NLE / subtitle-generation speed slice: C161 avoids
   redundant fit-to-view global-canvas viewport reset/publish churn when the
   viewport is already settled at fit, and collapses progressive Whisper

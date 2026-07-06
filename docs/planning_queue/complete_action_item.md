@@ -15,6 +15,39 @@
 
 ## 2026-07-06
 
+### `C162 NLE clip boundary magnetic snap`
+
+- 완료: selected NLE clip trim/lengthen 조정 시 planner 호출 전 예상 클립
+  boundary frame을 자막 edge, timeline/cut 후보, 기존 NLE clip boundary
+  후보에 대해 magnetic snap으로 보정한다. 기존 split 시 주변 자막 edge가 새
+  clip boundary에 붙는 방향에 더해, 반대로 clip boundary도 가까운
+  subtitle/cut/clip boundary에 붙도록 했다.
+- 완료: `nle_clip_adjusted` automation log에 `requested_frame_delta`,
+  `clip_boundary_snapped`, `clip_boundary_snap_frame`,
+  `clip_boundary_snap_kind`를 추가해 사용자 입력 delta와 snap 후 적용 delta를
+  분리해서 볼 수 있게 했다.
+- 검증: `git diff --check` 통과. Focused simulator tests 통과:
+  `xcodebuild test -project taption.xcodeproj -scheme Taption -destination
+  'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+  -only-testing:TaptionTests/ContentViewModelTests/selectedNLEClipTrailingTrimSnapsClipBoundaryToNearbySubtitleEdge
+  -only-testing:TaptionTests/ContentViewModelTests/selectedNLEClipTrailingLengthenSnapsClipBoundaryToNextClipBoundary
+  -quiet`. Existing adjacent NLE tests 통과:
+  `xcodebuild test -project taption.xcodeproj -scheme Taption -destination
+  'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+  -only-testing:TaptionTests/ContentViewModelTests/nleClipSplitSnapsNearbySubtitleEdgesToNewClipBoundaryAndUndoRestores
+  -only-testing:TaptionTests/ContentViewModelTests/selectedNLEClipAdjustmentTrimsVADRangesAndRecordsUndoSnapshot
+  -only-testing:TaptionTests/ContentViewModelTests/selectedNLEClipSplitCutsManifestClipAtPlayhead
+  -only-testing:TaptionTests/ContentViewModelTests/selectedNLEClipSplitReusesVADRangesAndRecordsUndoSnapshot
+  -quiet`. Generic iOS build 통과:
+  `xcodebuild -project taption.xcodeproj -scheme Taption -destination
+  'generic/platform=iOS' build -quiet`.
+- 참고: broad `ContentViewModelTests` class-level run은 Swift Testing/Xcode
+  selection에서 모든 test명을 실패 목록으로 뱉는 형태로 종료되어 proof로
+  쓰지 않았다. 변경 영향권은 위 focused simulator tests로 확인했다.
+- 남은 게이트: this is source/simulator/build proof only. It does not close
+  connected-iPad touch/drag feel proof, physical two-finger UITouch proof,
+  album-project manual proof, or connected-device NLE runtime proof.
+
 ### `C161 global-canvas fit-to-view and Whisper diagnostic pass reduction`
 
 - 완료: fit-to-view 글로벌 캔버스 scrub 중 timeline content가 viewport에 이미

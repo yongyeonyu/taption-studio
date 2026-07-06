@@ -1166,6 +1166,98 @@ extension ContentViewModelTests {
         #expect(model.subtitles.map(\.id) == [leftID, rightID])
     }
 
+    @Test func selectedNLEClipTrailingTrimSnapsClipBoundaryToNearbySubtitleEdge() throws {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Single.mov",
+            duration: 4,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        model.subtitles = [
+            SubtitleSegment(
+                index: 1,
+                start: FrameClockSync.time(for: 30, fps: 30),
+                end: FrameClockSync.time(for: 60, fps: 30),
+                text: "subtitle edge"
+            )
+        ]
+        model.selectedNLEClipID = "clip_0_single"
+
+        #expect(
+            model.adjustSelectedNLEClip(
+                edge: .trailing,
+                direction: .shorten,
+                frameDelta: 55,
+                minimumFrameCount: 2
+            )
+        )
+
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [60])
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_clip_adjusted"
+                && fields["clip_id"] == .string("clip_0_single")
+                && fields["edge"] == .string("trailing")
+                && fields["direction"] == .string("shorten")
+                && fields["requested_frame_delta"] == .int(55)
+                && fields["applied_frame_delta"] == .int(60)
+                && fields["clip_boundary_snapped"] == .bool(true)
+                && fields["clip_boundary_snap_frame"] == .int(60)
+                && fields["clip_boundary_snap_kind"] == .string("subtitle")
+        })
+    }
+
+    @Test func selectedNLEClipTrailingLengthenSnapsClipBoundaryToNextClipBoundary() throws {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Single.mov",
+            duration: 4,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        #expect(model.splitNLEClip("clip_0_single", atFrame: 90))
+        model.selectedNLEClipID = "clip_0_single"
+        #expect(
+            model.adjustSelectedNLEClip(
+                edge: .trailing,
+                direction: .shorten,
+                frameDelta: 30,
+                minimumFrameCount: 2
+            )
+        )
+
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [60, 120])
+        #expect(
+            model.adjustSelectedNLEClip(
+                edge: .trailing,
+                direction: .lengthen,
+                frameDelta: 25,
+                minimumFrameCount: 2
+            )
+        )
+
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [90, 120])
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_clip_adjusted"
+                && fields["clip_id"] == .string("clip_0_single")
+                && fields["edge"] == .string("trailing")
+                && fields["direction"] == .string("lengthen")
+                && fields["requested_frame_delta"] == .int(25)
+                && fields["applied_frame_delta"] == .int(30)
+                && fields["clip_boundary_snapped"] == .bool(true)
+                && fields["clip_boundary_snap_frame"] == .int(90)
+                && fields["clip_boundary_snap_kind"] == .string("cut_exact")
+        })
+    }
+
     @Test func selectedNLEClipSplitReusesVADRangesAndRecordsUndoSnapshot() throws {
         let recorder = AutomationEventRecorder()
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in

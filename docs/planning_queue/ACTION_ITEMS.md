@@ -142,7 +142,13 @@
       `docs/planning_queue/complete_action_item.md`. The live touch item remains
       open only because current-session physical same-direction two-finger
       UITouch slice proof is still missing.
-  5. `20260706-073711-ipad-physical-two-finger-slice-manual-build115-smoke`
+  5. `2026-07-06 KST` C162 completed the simulator/build-proven editor
+     interaction slice where selected NLE clip boundaries magnet-snap to nearby
+     subtitle edges and exact cut/NLE clip boundaries during trim/lengthen.
+     This complements the existing split path where nearby subtitle edges snap
+     to a new clip boundary. It is not connected-iPad drag/touch feel closure
+     proof.
+  6. `20260706-073711-ipad-physical-two-finger-slice-manual-build115-smoke`
       installed and launched app `01.00.58` build `115`, staged the
       `touch_keyboard_fixture`, and copied current app-container logs. Fixture
       readiness passed for session `A1BF752A-35B4-4467-8804-C466B2D5E6CE`; the

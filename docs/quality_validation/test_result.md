@@ -17,6 +17,38 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
 - latest release-preflight token: v01.00.63 editor interaction,
   clip-boundary snap, album-project restore, fullscreen/global-canvas
   responsiveness fixes, and TestFlight build `120` delivery.
+- latest C162 NLE clip boundary snap validation:
+  - Scope: selected NLE clip trim/lengthen now resolves the requested boundary
+    frame through the same magnetic snap candidate set used for subtitle/cut
+    boundaries, so clip boundaries can snap to nearby subtitle edges and exact
+    NLE clip/cut boundaries before the timeline planner applies the delta.
+  - `nle_clip_adjusted` now logs `requested_frame_delta`,
+    `clip_boundary_snapped`, `clip_boundary_snap_frame`, and
+    `clip_boundary_snap_kind` separately from `applied_frame_delta`.
+  - `git diff --check` passed.
+  - Focused simulator tests passed on `iPad Air 11-inch (M4)`:
+    `xcodebuild test -project taption.xcodeproj -scheme Taption -destination
+    'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+    -only-testing:TaptionTests/ContentViewModelTests/selectedNLEClipTrailingTrimSnapsClipBoundaryToNearbySubtitleEdge
+    -only-testing:TaptionTests/ContentViewModelTests/selectedNLEClipTrailingLengthenSnapsClipBoundaryToNextClipBoundary
+    -quiet`.
+  - Existing adjacent NLE tests passed on `iPad Air 11-inch (M4)`:
+    `xcodebuild test -project taption.xcodeproj -scheme Taption -destination
+    'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+    -only-testing:TaptionTests/ContentViewModelTests/nleClipSplitSnapsNearbySubtitleEdgesToNewClipBoundaryAndUndoRestores
+    -only-testing:TaptionTests/ContentViewModelTests/selectedNLEClipAdjustmentTrimsVADRangesAndRecordsUndoSnapshot
+    -only-testing:TaptionTests/ContentViewModelTests/selectedNLEClipSplitCutsManifestClipAtPlayhead
+    -only-testing:TaptionTests/ContentViewModelTests/selectedNLEClipSplitReusesVADRangesAndRecordsUndoSnapshot
+    -quiet`.
+  - Generic iOS build passed:
+    `xcodebuild -project taption.xcodeproj -scheme Taption -destination
+    'generic/platform=iOS' build -quiet`.
+  - A broad `ContentViewModelTests` class-level selection was attempted but
+    exited with Xcode/Swift Testing listing every test name as failed; it is not
+    counted as product proof. The changed NLE paths are covered by the focused
+    tests above.
+  - This is source/simulator/build proof only; connected-iPad drag/touch feel
+    proof and physical UITouch proof remain separate.
 - latest C161 global-canvas / Whisper diagnostic pass validation:
   - Scope: fit-to-view global-canvas scrub now avoids redundant
     `TimelineViewportState` reset/publish churn when the viewport is already

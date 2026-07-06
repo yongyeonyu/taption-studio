@@ -1305,6 +1305,16 @@ extension ContentViewModel {
         return true
     }
 
+    private struct NLEClipBoundarySnapResolution {
+        let frameDelta: Int
+        let snapFrame: Int?
+        let snapKind: String?
+
+        var didSnap: Bool {
+            snapFrame != nil
+        }
+    }
+
     @discardableResult
     func adjustSelectedNLEClip(
         edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
@@ -1313,12 +1323,41 @@ extension ContentViewModel {
         minimumFrameCount: Int = 1
     ) -> Bool {
         let operationStartedAt = ProcessInfo.processInfo.systemUptime
+        let selectedClip = selectedNLEClipID.flatMap { selectedID in
+            nleTimelineClips.first(where: { $0.id == selectedID })
+        }
+        let selectedAvailability = selectedNLEClipID.flatMap { selectedID in
+            NLEMulticlipTimelinePlanner.adjustmentAvailability(
+                for: selectedID,
+                in: nleTimelineClips,
+                timelineFPS: nleTimelinePrimaryFPS,
+                minimumFrameCount: minimumFrameCount
+            )
+        }
+        let snapResolution: NLEClipBoundarySnapResolution
+        if let selectedClip, let selectedAvailability {
+            snapResolution = resolvedNLEClipBoundarySnap(
+                clip: selectedClip,
+                availability: selectedAvailability,
+                edge: edge,
+                direction: direction,
+                requestedFrameDelta: frameDelta,
+                minimumFrameCount: minimumFrameCount
+            )
+        } else {
+            snapResolution = NLEClipBoundarySnapResolution(
+                frameDelta: frameDelta,
+                snapFrame: nil,
+                snapKind: nil
+            )
+        }
+
         guard let selectedNLEClipID,
               let result = NLEMulticlipTimelinePlanner.adjustingClip(
                 clipID: selectedNLEClipID,
                 edge: edge,
                 direction: direction,
-                frameDelta: frameDelta,
+                frameDelta: snapResolution.frameDelta,
                 in: nleTimelineClips,
                 timelineFPS: nleTimelinePrimaryFPS,
                 minimumFrameCount: minimumFrameCount
@@ -1373,7 +1412,11 @@ extension ContentViewModel {
                 "clip_id": .string(result.clipID),
                 "edge": .string("\(result.edge)"),
                 "direction": .string("\(result.direction)"),
+                "requested_frame_delta": .int(frameDelta),
                 "applied_frame_delta": .int(result.appliedFrameDelta),
+                "clip_boundary_snapped": .bool(snapResolution.didSnap),
+                "clip_boundary_snap_frame": .int(snapResolution.snapFrame ?? -1),
+                "clip_boundary_snap_kind": .string(snapResolution.snapKind ?? ""),
                 "timeline_start_frame": .int(result.timelineStartFrame),
                 "timeline_end_frame": .int(result.timelineEndFrame),
                 "timeline_total_frames": .int(result.timelineTotalFrames),
@@ -1388,6 +1431,129 @@ extension ContentViewModel {
             ]
         )
         return true
+    }
+
+    private func resolvedNLEClipBoundarySnap(
+        clip: AISSProjectMappedClip,
+        availability: NLEMulticlipTimelinePlanner.ClipAdjustmentAvailability,
+        edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
+        direction: NLEMulticlipTimelinePlanner.ClipAdjustmentDirection,
+        requestedFrameDelta: Int,
+        minimumFrameCount: Int
+    ) -> NLEClipBoundarySnapResolution {
+        let fallback = NLEClipBoundarySnapResolution(
+            frameDelta: requestedFrameDelta,
+            snapFrame: nil,
+            snapKind: nil
+        )
+        guard requestedFrameDelta > 0,
+              editorInterfaceSettings.enableMagnetSnapping else {
+            return fallback
+        }
+
+        let currentStart = clip.timelineStartFrame
+        let currentEnd = clip.timelineEndFrame
+        let minimumFrames = max(1, minimumFrameCount)
+        let normalizedFPS = FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS)
+        let boundaryRange: ClosedRange<Int>
+        let requestedBoundaryFrame: Int
+
+        switch (edge, direction) {
+        case (.leading, .shorten):
+            let maximumDelta = max(0, currentEnd - currentStart - minimumFrames)
+            let requestedDelta = min(requestedFrameDelta, maximumDelta)
+            guard requestedDelta > 0 else { return fallback }
+            requestedBoundaryFrame = currentStart + requestedDelta
+            boundaryRange = (currentStart + 1)...(currentEnd - minimumFrames)
+        case (.trailing, .shorten):
+            let maximumDelta = max(0, currentEnd - currentStart - minimumFrames)
+            let requestedDelta = min(requestedFrameDelta, maximumDelta)
+            guard requestedDelta > 0 else { return fallback }
+            requestedBoundaryFrame = currentEnd - requestedDelta
+            boundaryRange = (currentStart + minimumFrames)...(currentEnd - 1)
+        case (.leading, .lengthen):
+            let movableGapFrames = max(0, availability.previousGapFrames)
+            guard movableGapFrames > 0 else { return fallback }
+            let requestedDelta = min(requestedFrameDelta, movableGapFrames)
+            guard requestedDelta > 0 else { return fallback }
+            requestedBoundaryFrame = currentStart - requestedDelta
+            boundaryRange = (currentStart - movableGapFrames)...(currentStart - 1)
+        case (.trailing, .lengthen):
+            let sourceAvailableFrames = nleTimelineFrameCount(
+                sourceFrameCount: max(0, clip.sourceMediaFrameCount - clip.sourceEndFrame),
+                sourceFPS: clip.fps,
+                timelineFPS: normalizedFPS
+            )
+            guard sourceAvailableFrames > 0 else { return fallback }
+            let requestedDelta = min(requestedFrameDelta, sourceAvailableFrames)
+            guard requestedDelta > 0 else { return fallback }
+            requestedBoundaryFrame = currentEnd + requestedDelta
+            boundaryRange = (currentEnd + 1)...(currentEnd + sourceAvailableFrames)
+        }
+
+        let totalFrames = max(
+            videoState.totalFrames,
+            nleTimelineClips.map(\.timelineEndFrame).max() ?? 0,
+            boundaryRange.upperBound
+        )
+        let candidates = SubtitleBoundarySnapping.candidates(
+            from: subtitles,
+            fps: normalizedFPS,
+            totalFrames: totalFrames,
+            excluding: UUID(),
+            cutCandidates: timelineCutBoundaryCandidates
+        )
+        let result = SubtitleBoundarySnapping.snapResult(
+            requestedFrame: requestedBoundaryFrame,
+            candidates: candidates,
+            fps: normalizedFPS,
+            minimumFrame: boundaryRange.lowerBound,
+            maximumFrame: boundaryRange.upperBound,
+            excludedOriginalFrames: Set([currentStart, currentEnd]),
+            enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
+            magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
+        )
+        guard result.didSnap else {
+            return fallback
+        }
+
+        let snappedDelta: Int
+        switch (edge, direction) {
+        case (.leading, .shorten):
+            snappedDelta = result.snappedFrame - currentStart
+        case (.trailing, .shorten):
+            snappedDelta = currentEnd - result.snappedFrame
+        case (.leading, .lengthen):
+            snappedDelta = currentStart - result.snappedFrame
+        case (.trailing, .lengthen):
+            snappedDelta = result.snappedFrame - currentEnd
+        }
+        guard snappedDelta > 0 else {
+            return fallback
+        }
+        return NLEClipBoundarySnapResolution(
+            frameDelta: snappedDelta,
+            snapFrame: result.snappedFrame,
+            snapKind: result.candidate?.kind
+        )
+    }
+
+    private func nleTimelineFrameCount(
+        sourceFrameCount: Int,
+        sourceFPS: Double,
+        timelineFPS: Double
+    ) -> Int {
+        let sourceDuration = FrameClockSync.time(
+            for: max(0, sourceFrameCount),
+            fps: FrameClockSync.normalizeFPS(sourceFPS)
+        )
+        return max(
+            0,
+            FrameClockSync.frameCount(
+                duration: sourceDuration,
+                fps: FrameClockSync.normalizeFPS(timelineFPS)
+            )
+        )
     }
 
     @discardableResult
