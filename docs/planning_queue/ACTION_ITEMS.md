@@ -1346,6 +1346,16 @@
 
 ## P2. Post-Release Roadmap
 
+- Deferred non-live candidate intake (`2026-07-07`): CPD proposed a clean-room
+  SRT sidecar + original-video passthrough export path inspired only by the
+  general "copy when no burn-in/re-encode is required" idea from public video
+  tooling. Dex classification is deferred/non-live: useful as a future export
+  performance candidate, but not part of the current 15-item live queue and not
+  allowed to import external code/scripts. Promotion would need an owner request,
+  AVAssetExportSession passthrough feasibility proof, codec/container fallback
+  policy, and UX proof that users understand they are exporting sidecar SRT plus
+  source video rather than a burned-in subtitle video.
+
 ### `nle-project-compatibility-and-multiclip-editing`
 
 - Direction: keep Taption's NLE path moving toward a video-editing program, not
@@ -1442,9 +1452,11 @@
 
 - Product direction: add STT2 regional-specialized models and implement the
   higher-tier STT/VAD/RNNoise ensemble path. This is not discarded as
-  post-release optional polish. Owner decision now allows public/default
-  exposure after internal proof passes, but that proof still includes license,
-  quality, connected-device performance, and privacy/App Review evidence.
+  post-release optional polish. Owner direction allows continuing toward
+  public/default exposure after internal proof passes, but the machine-readable
+  enablement evidence remains fail-closed until license, quality,
+  connected-device performance, privacy/App Review, and final owner enablement
+  are recorded in `docs/validation_evidence/whisper_ensemble_mode_proof.json`.
 - Keep single-model Recognition as default until the internal ensemble proof
   passes.
 - High-tier ensemble stays hidden/internal until connected-device
@@ -1458,8 +1470,9 @@
   and app-language-selection proof are all accepted.
 - Remaining actions:
   1. Keep default Recognition on the single-model path until internal high-tier
-     proof passes; after that, owner approval is no longer a separate blocker
-     for public/default exposure.
+     proof passes; do not flip `owner_enablement_decision_present` or expose
+     high-tier STT2/STT+VAD until the final proof record and owner enablement
+     entry exist in the validation evidence.
   2. Rerun the connected-device mitigation proof on the target build/media before
      enabling high-tier STT2/STT+VAD for users.
   3. Build a separate STT2 model list/download surface. STT2 must add

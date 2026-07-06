@@ -15,6 +15,41 @@
 
 ## 2026-07-07
 
+### `cpd-high-tier-stt-owner-decision-evidence-audit`
+
+- 완료: 크PD read-only audit
+  `docs/agent_communication/sentinel/handoffs/20260706T172154Z-cpd-action_items-high-tier-stt-owner-decision-audit-.md`
+  를 회수했다. Runtime evidence
+  `docs/agent_communication/runtime/cpd/20260706T172154Z-cpd.json` records
+  `terminal_reason=completed`, `stop_reason=end_turn`, and
+  `duration_ms=137630`.
+- Dex 판정: 채택. The remaining high-tier STT blocked reason is not an audit
+  bug; it is a doc/evidence mismatch. `ACTION_ITEMS.md` had conditional owner
+  language, while `docs/validation_evidence/whisper_ensemble_mode_proof.json`
+  still keeps `owner_enablement_decision_present=false` and related remaining
+  limitations. The audit correctly reads machine-readable evidence first.
+- 완료: `ACTION_ITEMS.md` now clarifies that high-tier public/default exposure
+  remains fail-closed until license, quality, connected-device performance,
+  privacy/App Review, and final owner enablement are recorded in the validation
+  evidence. No evidence field was flipped.
+- Boundary: this closes only the mismatch diagnosis and queue wording. It does
+  not enable high-tier STT2/STT+VAD, does not prove regional model licenses or
+  quality, and does not close the connected-device proof.
+
+### `cleanroom-passthrough-export-candidate-intake`
+
+- 완료: CPD candidate handoff
+  `docs/agent_communication/sentinel/handoffs/20260706T172103Z-cpd-cleanroom-passthrough-export-candidate.md`
+  was received as a clean-room idea for SRT sidecar + original-video passthrough
+  export.
+- Dex 판정: 보류 / non-live candidate. The idea may become a future export
+  performance lane, but it is not part of the current 15-item live queue and no
+  external code/scripts are imported. Promotion requires an owner request,
+  AVAssetExportSession passthrough feasibility proof, codec/container fallback
+  policy, and UX proof for sidecar-SRT vs burned-in-video expectations.
+- Boundary: no app code changed, no export route implemented, and no release or
+  connected-device proof is claimed.
+
 ### `cpd-capcut-opencut-public-reference-review`
 
 - 완료: 크PD broad review를 충분히 기다린 결과
