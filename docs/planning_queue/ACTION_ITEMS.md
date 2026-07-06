@@ -431,6 +431,10 @@
      detachment watchdog in the following slice (playhead X and viewport
      offset derive from the same snapshot in the same CATransaction —
      desync becomes impossible by construction).
+     CPD proof-boundary follow-up (`2026-07-07`): the retained playhead proof
+     wrapper now plans/runs paired flag-off and flag-on device probes by
+     default and compares their device analyzer summaries. The flag-on
+     candidate fails closed if its CPU p95 exceeds the flag-off baseline.
   2. Waveform CGImage tile layers (source-space keys; delete
      `WaveformColumnRenderCache` FNV fingerprint + `.id()` Canvas teardown
      path after proof).

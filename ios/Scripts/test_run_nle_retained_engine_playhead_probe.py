@@ -32,7 +32,7 @@ class NLERetainedEnginePlayheadProbeTests(unittest.TestCase):
 
         self.assertEqual(result.returncode, 0, result.stderr)
 
-    def test_dry_run_plans_flag_on_device_and_retained_engine_analyzer(self) -> None:
+    def test_dry_run_plans_flag_off_and_flag_on_device_comparison(self) -> None:
         result = subprocess.run(
             [
                 "env",
@@ -49,6 +49,9 @@ class NLERetainedEnginePlayheadProbeTests(unittest.TestCase):
 
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
         expected_version, expected_build = current_project_version()
+        self.assertIn("RUN_ID=nle-retained-engine-dry-run-flag-off", result.stdout)
+        self.assertIn("RUN_ID=nle-retained-engine-dry-run-flag-on", result.stdout)
+        self.assertIn("AISS_NLE_RENDER_SPINE=0", result.stdout)
         self.assertIn("AISS_NLE_RENDER_SPINE=1", result.stdout)
         self.assertIn("ANALYZE_NLE_TIMELINE_LOG=1", result.stdout)
         self.assertIn("TEST_PLAN=nle_playback", result.stdout)
@@ -65,6 +68,33 @@ class NLERetainedEnginePlayheadProbeTests(unittest.TestCase):
         self.assertIn("--gate-profile retained-engine-v1", result.stdout)
         self.assertIn("--max-frame-time-p95-ms 16.7", result.stdout)
         self.assertIn("retained-engine-playhead-analysis.json", result.stdout)
+        self.assertIn("compare_nle_retained_engine_playhead_proof.py", result.stdout)
+        self.assertIn("--baseline-device-summary", result.stdout)
+        self.assertIn("--candidate-device-summary", result.stdout)
+        self.assertIn("--cpu-tolerance-percent 0", result.stdout)
+        self.assertIn("retained-engine-playhead-comparison.json", result.stdout)
+
+    def test_dry_run_can_plan_legacy_single_flag_on_probe(self) -> None:
+        result = subprocess.run(
+            [
+                "env",
+                "DRY_RUN=1",
+                "DEVICE_ID=test-ipad",
+                "RUN_FLAG_OFF_BASELINE=0",
+                "RUN_ID=nle-retained-engine-single",
+                str(SCRIPT),
+            ],
+            cwd=REPO_ROOT,
+            check=False,
+            text=True,
+            capture_output=True,
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertIn("RUN_ID=nle-retained-engine-single", result.stdout)
+        self.assertIn("AISS_NLE_RENDER_SPINE=1", result.stdout)
+        self.assertNotIn("AISS_NLE_RENDER_SPINE=0", result.stdout)
+        self.assertNotIn("compare_nle_retained_engine_playhead_proof.py", result.stdout)
 
     def test_dry_run_honors_threshold_overrides(self) -> None:
         result = subprocess.run(
@@ -75,6 +105,7 @@ class NLERetainedEnginePlayheadProbeTests(unittest.TestCase):
                 "RETAINED_ENGINE_MIN_DISPLAY_FPS=120",
                 "RETAINED_ENGINE_CPU_P95_MAX=64",
                 "RETAINED_ENGINE_FRAME_TIME_P95_MAX_MS=12.5",
+                "RETAINED_ENGINE_CPU_BASELINE_TOLERANCE_PERCENT=1.5",
                 str(SCRIPT),
             ],
             cwd=REPO_ROOT,
@@ -87,6 +118,7 @@ class NLERetainedEnginePlayheadProbeTests(unittest.TestCase):
         self.assertIn("--min-display-fps 120", result.stdout)
         self.assertIn("--max-cpu-p95 64", result.stdout)
         self.assertIn("--max-frame-time-p95-ms 12.5", result.stdout)
+        self.assertIn("--cpu-tolerance-percent 1.5", result.stdout)
 
     def test_device_id_is_required_without_dry_run(self) -> None:
         result = subprocess.run(

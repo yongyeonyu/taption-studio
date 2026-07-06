@@ -167,6 +167,44 @@
   project-file/recent/autosave reopen log carrying the per-reopen trace and
   same-trace `nle_multisource_player_ready`.
 
+### `retained-playhead-proof-baseline-comparison-gate`
+
+- 완료: CPD handoff
+  `docs/agent_communication/sentinel/handoffs/20260706T190215Z-cpd-group-a-retained-render-spine-touch-physical-pro.md`
+  was received and Dex adopted the highest-priority retained-engine proof gap:
+  the slice-1 wrapper previously ran only a flag-on candidate and did not prove
+  `flag-on CPU <= flag-off`.
+- 완료: `run_nle_retained_engine_playhead_probe.sh` now defaults to paired
+  flag-off / flag-on device runs. It writes separate baseline/candidate report
+  directories, runs the retained-engine perceived-delay analyzer for each, and
+  calls `compare_nle_retained_engine_playhead_proof.py` to fail closed when
+  candidate CPU p95 exceeds the baseline CPU p95.
+- 완료: the legacy single flag-on probe remains available with
+  `RUN_FLAG_OFF_BASELINE=0`, but the default proof path is now paired
+  comparison.
+- Owner files:
+  `ios/Scripts/run_nle_retained_engine_playhead_probe.sh`,
+  `ios/Scripts/compare_nle_retained_engine_playhead_proof.py`,
+  `ios/Scripts/test_run_nle_retained_engine_playhead_probe.py`,
+  `ios/Scripts/test_compare_nle_retained_engine_playhead_proof.py`,
+  `docs/agent_communication/sentinel/handoff.md`,
+  `docs/agent_communication/sentinel/handoffs/20260706T190215Z-cpd-group-a-retained-render-spine-touch-physical-pro.md`.
+- 검증:
+  - `python3 -m unittest ios/Scripts/test_compare_nle_retained_engine_playhead_proof.py
+    ios/Scripts/test_run_nle_retained_engine_playhead_probe.py` 통과
+    (`10 tests`).
+  - `bash -n ios/Scripts/run_nle_retained_engine_playhead_probe.sh` 통과.
+  - `python3 -m py_compile ios/Scripts/compare_nle_retained_engine_playhead_proof.py
+    ios/Scripts/test_compare_nle_retained_engine_playhead_proof.py
+    ios/Scripts/test_run_nle_retained_engine_playhead_probe.py` 통과.
+  - `git diff --check` 통과.
+- 남은 게이트: this is wrapper/analyzer proof hardening only. Slice-1 is still
+  not closed until connected-iPad paired flag-off/flag-on runs pass with
+  retained playhead evidence, display/frame/drop gates, and the CPU comparison.
+  CPD also noted that XCUITest-synthesized UITouch can still look like UIKit
+  callback provenance; Dex must keep physical/manual provenance separate when
+  implementing the future touch input fast path.
+
 ### `settings-modal-generous-unified-tab-size` local frame slice
 
 - 완료: 보조2 branch `codex/settings-modal-unified-frame` /

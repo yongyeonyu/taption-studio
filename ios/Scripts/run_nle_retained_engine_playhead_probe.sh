@@ -19,6 +19,11 @@ DEVICE_ID="${DEVICE_ID:-}"
 MEDIA_PATH="${MEDIA_PATH:-/Users/u_mo_c/Downloads/ai_subtitle_studio/.codex_work/bench/subtitle_bench_60s_1080p.mp4}"
 RUN_ID="${RUN_ID:-nle-retained-engine-playhead-$(date -u +%Y%m%dT%H%M%SZ)}"
 REPORT_DIR="${REPORT_DIR:-$ROOT_DIR/Reports/BetaDeviceTest/$RUN_ID}"
+RUN_FLAG_OFF_BASELINE="${RUN_FLAG_OFF_BASELINE:-1}"
+BASELINE_RUN_ID="${BASELINE_RUN_ID:-${RUN_ID}-flag-off}"
+CANDIDATE_RUN_ID="${CANDIDATE_RUN_ID:-${RUN_ID}-flag-on}"
+BASELINE_REPORT_DIR="${BASELINE_REPORT_DIR:-$REPORT_DIR/flag-off}"
+CANDIDATE_REPORT_DIR="${CANDIDATE_REPORT_DIR:-$REPORT_DIR/flag-on}"
 EXPECTED_APP_VERSION="${EXPECTED_APP_VERSION:-$DEFAULT_EXPECTED_APP_VERSION}"
 EXPECTED_APP_BUILD="${EXPECTED_APP_BUILD:-$DEFAULT_EXPECTED_APP_BUILD}"
 TEXT_VISIBLE_PLAYBACK_ZOOM_SCALE="${TEXT_VISIBLE_PLAYBACK_ZOOM_SCALE:-100}"
@@ -29,6 +34,7 @@ FORCE_MAGNET_SNAPPING="${FORCE_MAGNET_SNAPPING:-1}"
 RETAINED_ENGINE_MIN_DISPLAY_FPS="${RETAINED_ENGINE_MIN_DISPLAY_FPS:-119}"
 RETAINED_ENGINE_CPU_P95_MAX="${RETAINED_ENGINE_CPU_P95_MAX:-80}"
 RETAINED_ENGINE_FRAME_TIME_P95_MAX_MS="${RETAINED_ENGINE_FRAME_TIME_P95_MAX_MS:-16.7}"
+RETAINED_ENGINE_CPU_BASELINE_TOLERANCE_PERCENT="${RETAINED_ENGINE_CPU_BASELINE_TOLERANCE_PERCENT:-0}"
 DRY_RUN="${DRY_RUN:-0}"
 SKIP_BUILD="${SKIP_BUILD:-0}"
 
@@ -50,37 +56,91 @@ NLE_DEVICE_ANALYZER_ARGS=(
   --max-cpu-p95 "$RETAINED_ENGINE_CPU_P95_MAX"
 )
 
-PERCEIVED_ANALYZER_ARGS=(
-  --log "$REPORT_DIR/automation-latest.jsonl"
-  --gate-profile retained-engine-v1
-  --max-frame-time-p95-ms "$RETAINED_ENGINE_FRAME_TIME_P95_MAX_MS"
-  --summary "$REPORT_DIR/retained-engine-playhead-analysis.json"
-)
+build_command_env() {
+  local run_id="$1"
+  local report_dir="$2"
+  local render_spine="$3"
+  local proof_log_filename="$4"
+  COMMAND_ENV=(
+    "DEVICE_ID=$DEVICE_ID"
+    "RUN_ID=$run_id"
+    "TEST_PLAN=nle_playback"
+    "MEDIA_PATH=$MEDIA_PATH"
+    "REPORT_DIR=$report_dir"
+    "PROOF_LOG_FILENAME=$proof_log_filename"
+    "STAGE_DENSE_SUBTITLE=1"
+    "DENSE_SUBTITLE_COUNT=$DENSE_SUBTITLE_COUNT"
+    "FORCE_MAGNET_SNAPPING=$FORCE_MAGNET_SNAPPING"
+    "TEXT_VISIBLE_PLAYBACK_ZOOM_SCALE=$TEXT_VISIBLE_PLAYBACK_ZOOM_SCALE"
+    "AISS_NLE_RENDER_SPINE=$render_spine"
+    "ANALYZE_NLE_TIMELINE_LOG=1"
+    "SKIP_BUILD=$SKIP_BUILD"
+    "BETA_ANALYZER_ARGS=--min-subtitle-count $DENSE_SUBTITLE_MIN_COUNT"
+    "NLE_ANALYZER_ARGS=${NLE_DEVICE_ANALYZER_ARGS[*]}"
+  )
+}
 
-COMMAND_ENV=(
-  "DEVICE_ID=$DEVICE_ID"
-  "RUN_ID=$RUN_ID"
-  "TEST_PLAN=nle_playback"
-  "MEDIA_PATH=$MEDIA_PATH"
-  "REPORT_DIR=$REPORT_DIR"
-  "PROOF_LOG_FILENAME=beta-device-test-nle-retained-engine-playhead.jsonl"
-  "STAGE_DENSE_SUBTITLE=1"
-  "DENSE_SUBTITLE_COUNT=$DENSE_SUBTITLE_COUNT"
-  "FORCE_MAGNET_SNAPPING=$FORCE_MAGNET_SNAPPING"
-  "TEXT_VISIBLE_PLAYBACK_ZOOM_SCALE=$TEXT_VISIBLE_PLAYBACK_ZOOM_SCALE"
-  "AISS_NLE_RENDER_SPINE=1"
-  "ANALYZE_NLE_TIMELINE_LOG=1"
-  "SKIP_BUILD=$SKIP_BUILD"
-  "BETA_ANALYZER_ARGS=--min-subtitle-count $DENSE_SUBTITLE_MIN_COUNT"
-  "NLE_ANALYZER_ARGS=${NLE_DEVICE_ANALYZER_ARGS[*]}"
-)
+build_perceived_analyzer_args() {
+  local report_dir="$1"
+  PERCEIVED_ANALYZER_ARGS=(
+    --log "$report_dir/automation-latest.jsonl"
+    --gate-profile retained-engine-v1
+    --max-frame-time-p95-ms "$RETAINED_ENGINE_FRAME_TIME_P95_MAX_MS"
+    --summary "$report_dir/retained-engine-playhead-analysis.json"
+  )
+}
 
-if [[ "$DRY_RUN" == "1" ]]; then
+print_probe_command() {
+  local run_id="$1"
+  local report_dir="$2"
+  local render_spine="$3"
+  local proof_log_filename="$4"
+  build_command_env "$run_id" "$report_dir" "$render_spine" "$proof_log_filename"
   printf '%s ' "${COMMAND_ENV[@]}"
   printf '%s\n' "$ROOT_DIR/Scripts/run_beta_device_test.sh"
+  build_perceived_analyzer_args "$report_dir"
   printf 'python3 %s/Scripts/analyze_nle_perceived_delay.py ' "$ROOT_DIR"
   printf '%q ' "${PERCEIVED_ANALYZER_ARGS[@]}"
   printf '\n'
+}
+
+run_probe() {
+  local run_id="$1"
+  local report_dir="$2"
+  local render_spine="$3"
+  local proof_log_filename="$4"
+  build_command_env "$run_id" "$report_dir" "$render_spine" "$proof_log_filename"
+  env "${COMMAND_ENV[@]}" "$ROOT_DIR/Scripts/run_beta_device_test.sh"
+  build_perceived_analyzer_args "$report_dir"
+  python3 "$ROOT_DIR/Scripts/analyze_nle_perceived_delay.py" "${PERCEIVED_ANALYZER_ARGS[@]}"
+}
+
+if [[ "$DRY_RUN" == "1" ]]; then
+  if [[ "$RUN_FLAG_OFF_BASELINE" == "1" ]]; then
+    print_probe_command \
+      "$BASELINE_RUN_ID" \
+      "$BASELINE_REPORT_DIR" \
+      "0" \
+      "beta-device-test-nle-retained-engine-playhead-flag-off.jsonl"
+    print_probe_command \
+      "$CANDIDATE_RUN_ID" \
+      "$CANDIDATE_REPORT_DIR" \
+      "1" \
+      "beta-device-test-nle-retained-engine-playhead-flag-on.jsonl"
+    printf 'python3 %s/Scripts/compare_nle_retained_engine_playhead_proof.py ' "$ROOT_DIR"
+    printf '%q ' \
+      --baseline-device-summary "$BASELINE_REPORT_DIR/nle-device-timeline-analysis.txt" \
+      --candidate-device-summary "$CANDIDATE_REPORT_DIR/nle-device-timeline-analysis.txt" \
+      --cpu-tolerance-percent "$RETAINED_ENGINE_CPU_BASELINE_TOLERANCE_PERCENT" \
+      --summary "$REPORT_DIR/retained-engine-playhead-comparison.json"
+    printf '\n'
+  else
+    print_probe_command \
+      "$RUN_ID" \
+      "$REPORT_DIR" \
+      "1" \
+      "beta-device-test-nle-retained-engine-playhead.jsonl"
+  fi
   exit 0
 fi
 
@@ -89,5 +149,26 @@ if [[ -z "$DEVICE_ID" ]]; then
   exit 2
 fi
 
-env "${COMMAND_ENV[@]}" "$ROOT_DIR/Scripts/run_beta_device_test.sh"
-python3 "$ROOT_DIR/Scripts/analyze_nle_perceived_delay.py" "${PERCEIVED_ANALYZER_ARGS[@]}"
+if [[ "$RUN_FLAG_OFF_BASELINE" == "1" ]]; then
+  run_probe \
+    "$BASELINE_RUN_ID" \
+    "$BASELINE_REPORT_DIR" \
+    "0" \
+    "beta-device-test-nle-retained-engine-playhead-flag-off.jsonl"
+  run_probe \
+    "$CANDIDATE_RUN_ID" \
+    "$CANDIDATE_REPORT_DIR" \
+    "1" \
+    "beta-device-test-nle-retained-engine-playhead-flag-on.jsonl"
+  python3 "$ROOT_DIR/Scripts/compare_nle_retained_engine_playhead_proof.py" \
+    --baseline-device-summary "$BASELINE_REPORT_DIR/nle-device-timeline-analysis.txt" \
+    --candidate-device-summary "$CANDIDATE_REPORT_DIR/nle-device-timeline-analysis.txt" \
+    --cpu-tolerance-percent "$RETAINED_ENGINE_CPU_BASELINE_TOLERANCE_PERCENT" \
+    --summary "$REPORT_DIR/retained-engine-playhead-comparison.json"
+else
+  run_probe \
+    "$RUN_ID" \
+    "$REPORT_DIR" \
+    "1" \
+    "beta-device-test-nle-retained-engine-playhead.jsonl"
+fi
