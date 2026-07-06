@@ -834,6 +834,116 @@ extension ContentViewModel {
                 "status": .string(runtimeAttachmentStatus)
             ], context: projectOpenTraceContext)
         )
+        if projectVideoClipCount <= 1 {
+            logProjectPhotoVideoPlayerReadyWhenAvailable(
+                projectURL: projectURL,
+                filename: video.displayName,
+                requestID: loadSession.metadataRequestID,
+                projectVideoClipCount: projectVideoClipCount,
+                attachedClipCount: attachedClipCount,
+                projectOpenTraceContext: projectOpenTraceContext
+            )
+        }
+    }
+
+    private func logProjectPhotoVideoPlayerReadyWhenAvailable(
+        projectURL: URL,
+        filename: String,
+        requestID: UUID,
+        projectVideoClipCount: Int,
+        attachedClipCount: Int,
+        projectOpenTraceContext: ProjectOpenTraceContext?
+    ) {
+        guard let item = player?.currentItem else { return }
+
+        func logReadiness(itemStatus: String, attempt: Int, status: String) {
+            logAutomation(
+                "project_photo_video_player_ready",
+                fields: fieldsWithProjectOpenTrace([
+                    "project": .string(AutomationLogger.pathTail(projectURL)),
+                    "filename": .string(filename),
+                    "request_id": .string(requestID.uuidString),
+                    "source": .string("photo_library_project"),
+                    "nle_video_clip_count": .int(projectVideoClipCount),
+                    "nle_runtime_attached_clip_count": .int(attachedClipCount),
+                    "is_player_ready": .bool(player != nil),
+                    "player_ready": .bool(itemStatus == "ready_to_play"),
+                    "item_status": .string(itemStatus),
+                    "time_control_status": .string(Self.projectPhotoTimeControlStatus(player?.timeControlStatus)),
+                    "reason_for_waiting": .string(player?.reasonForWaitingToPlay?.rawValue ?? "none"),
+                    "ready_probe_attempt": .int(attempt),
+                    "status": .string(status)
+                ], context: projectOpenTraceContext)
+            )
+        }
+
+        let initialStatus = Self.projectPhotoPlayerItemStatus(item.status)
+        if initialStatus != "unknown" {
+            logReadiness(
+                itemStatus: initialStatus,
+                attempt: 0,
+                status: initialStatus == "ready_to_play" ? "ready" : "not_ready"
+            )
+            return
+        }
+
+        Task { @MainActor [weak self, weak item] in
+            for attempt in 1...10 {
+                try? await Task.sleep(nanoseconds: 100_000_000)
+                guard let self,
+                      let item,
+                      self.player?.currentItem === item else {
+                    return
+                }
+                let itemStatus = Self.projectPhotoPlayerItemStatus(item.status)
+                if itemStatus != "unknown" {
+                    self.logAutomation(
+                        "project_photo_video_player_ready",
+                        fields: self.fieldsWithProjectOpenTrace([
+                            "project": .string(AutomationLogger.pathTail(projectURL)),
+                            "filename": .string(filename),
+                            "request_id": .string(requestID.uuidString),
+                            "source": .string("photo_library_project"),
+                            "nle_video_clip_count": .int(projectVideoClipCount),
+                            "nle_runtime_attached_clip_count": .int(attachedClipCount),
+                            "is_player_ready": .bool(self.player != nil),
+                            "player_ready": .bool(itemStatus == "ready_to_play"),
+                            "item_status": .string(itemStatus),
+                            "time_control_status": .string(Self.projectPhotoTimeControlStatus(self.player?.timeControlStatus)),
+                            "reason_for_waiting": .string(self.player?.reasonForWaitingToPlay?.rawValue ?? "none"),
+                            "ready_probe_attempt": .int(attempt),
+                            "status": .string(itemStatus == "ready_to_play" ? "ready" : "not_ready")
+                        ], context: projectOpenTraceContext)
+                    )
+                    return
+                }
+            }
+
+            guard let self,
+                  let item,
+                  self.player?.currentItem === item else {
+                return
+            }
+            let itemStatus = Self.projectPhotoPlayerItemStatus(item.status)
+            self.logAutomation(
+                "project_photo_video_player_ready",
+                fields: self.fieldsWithProjectOpenTrace([
+                    "project": .string(AutomationLogger.pathTail(projectURL)),
+                    "filename": .string(filename),
+                    "request_id": .string(requestID.uuidString),
+                    "source": .string("photo_library_project"),
+                    "nle_video_clip_count": .int(projectVideoClipCount),
+                    "nle_runtime_attached_clip_count": .int(attachedClipCount),
+                    "is_player_ready": .bool(self.player != nil),
+                    "player_ready": .bool(itemStatus == "ready_to_play"),
+                    "item_status": .string(itemStatus),
+                    "time_control_status": .string(Self.projectPhotoTimeControlStatus(self.player?.timeControlStatus)),
+                    "reason_for_waiting": .string(self.player?.reasonForWaitingToPlay?.rawValue ?? "none"),
+                    "ready_probe_attempt": .int(10),
+                    "status": .string("timeout")
+                ], context: projectOpenTraceContext)
+            )
+        }
     }
 
     private static func projectPhotoPlayerItemStatus(_ status: AVPlayerItem.Status?) -> String {

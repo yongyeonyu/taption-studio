@@ -62,6 +62,14 @@ REQUIRED_PROJECT_REOPEN_CHAIN = (
     "player_ready",
 )
 
+DIRECT_PROJECT_REOPEN_CHAIN = (
+    "project_loaded",
+    "project_photo_video_restore_requested",
+    "project_photo_video_loaded",
+    "project_photo_video_restored",
+    "player_ready",
+)
+
 EVENT_ALIAS_NAMES: dict[str, tuple[str, ...]] = {
     "project_loaded": ("project_loaded",),
     "project_photo_video_restore_requested": ("project_photo_video_restore_requested",),
@@ -91,6 +99,7 @@ EVENT_ALIAS_NAMES: dict[str, tuple[str, ...]] = {
     "photo_video_open_failed": ("photo_video_open_failed",),
     "beta_device_test_player_ready": ("beta_device_test_player_ready",),
     "nle_multisource_player_ready": ("nle_multisource_player_ready",),
+    "project_photo_video_player_ready": ("project_photo_video_player_ready",),
 }
 
 
@@ -395,8 +404,10 @@ def chain_step_events(events: list[LogEvent]) -> dict[str, LogEvent | None]:
         or first_event(events, "nle_photo_library_runtime_reattachment_completed")
     )
     composition_complete = first_event(events, "composition_rebuild_completed")
-    nle_player_event = first_event(events, "nle_multisource_player_ready")
-    player_event = nle_player_event if player_ready(nle_player_event) else None
+    player_event = first_ready_event(events, "nle_multisource_player_ready") or first_ready_event(
+        events,
+        "project_photo_video_player_ready",
+    )
     return {
         "project_loaded": first_event(events, "project_loaded"),
         "project_photo_video_restore_requested": first_event(events, "project_photo_video_restore_requested"),
@@ -408,11 +419,39 @@ def chain_step_events(events: list[LogEvent]) -> dict[str, LogEvent | None]:
     }
 
 
-def missing_chain_steps(steps: dict[str, LogEvent | None]) -> list[str]:
-    return [step for step in REQUIRED_PROJECT_REOPEN_CHAIN if steps.get(step) is None]
+def first_ready_event(events: list[LogEvent], alias: str) -> LogEvent | None:
+    for event in events_for_alias(events, alias):
+        if player_ready(event):
+            return event
+    return None
 
 
-def classify_failure(events: list[LogEvent], steps: dict[str, LogEvent | None]) -> tuple[str, list[str]]:
+def restored_nle_video_clip_count(steps: dict[str, LogEvent | None]) -> int | None:
+    restored = steps.get("project_photo_video_restored")
+    if restored is None:
+        return None
+    return int_value(restored.record.get("nle_video_clip_count"))
+
+
+def required_chain_for_steps(steps: dict[str, LogEvent | None]) -> tuple[str, ...]:
+    video_count = restored_nle_video_clip_count(steps)
+    if video_count is not None and video_count <= 1:
+        return DIRECT_PROJECT_REOPEN_CHAIN
+    return REQUIRED_PROJECT_REOPEN_CHAIN
+
+
+def missing_chain_steps(
+    steps: dict[str, LogEvent | None],
+    required_chain: tuple[str, ...],
+) -> list[str]:
+    return [step for step in required_chain if steps.get(step) is None]
+
+
+def classify_failure(
+    events: list[LogEvent],
+    steps: dict[str, LogEvent | None],
+    required_chain: tuple[str, ...],
+) -> tuple[str, list[str]]:
     failures: list[str] = []
     names = event_names(events)
 
@@ -443,7 +482,7 @@ def classify_failure(events: list[LogEvent], steps: dict[str, LogEvent | None]) 
 
     trace_ids: list[str] = []
     missing_trace_steps: list[str] = []
-    for step_name in REQUIRED_PROJECT_REOPEN_CHAIN:
+    for step_name in required_chain:
         event = steps.get(step_name)
         if event is None:
             continue
@@ -504,6 +543,7 @@ def classify_failure(events: list[LogEvent], steps: dict[str, LogEvent | None]) 
         failures.append("composition_rebuild_failed")
 
     completed = steps["composition_rebuild_completed"]
+    requires_multisource_ready = "composition_rebuild_completed" in required_chain
     if completed is not None and steps["player_ready"] is None:
         nle_player_event = first_event(events, "nle_multisource_player_ready")
         if nle_player_event is None:
@@ -511,13 +551,20 @@ def classify_failure(events: list[LogEvent], steps: dict[str, LogEvent | None]) 
         else:
             failures.append("player_not_ready_after_composition_rebuild")
 
-    if completed is None and not any(
+    if requires_multisource_ready and completed is None and not any(
         failure.startswith("composition_rebuild") for failure in failures
     ):
         failures.append("composition_rebuild_missing")
 
+    if not requires_multisource_ready and steps["player_ready"] is None:
+        direct_player_event = first_event(events, "project_photo_video_player_ready")
+        if direct_player_event is None:
+            failures.append("project_photo_video_player_ready_missing")
+        else:
+            failures.append("player_not_ready_after_direct_restore")
+
     if not failures:
-        for step in missing_chain_steps(steps):
+        for step in missing_chain_steps(steps, required_chain):
             failures.append(f"missing_{step}")
 
     primary = failures[0] if failures else "none"
@@ -571,8 +618,9 @@ def classify_reopen_type_lanes(events: list[LogEvent]) -> dict[str, Any]:
 
 def classify_project_reopen(events: list[LogEvent]) -> dict[str, Any]:
     steps = chain_step_events(events)
-    missing_steps = missing_chain_steps(steps)
-    primary_failure, failures = classify_failure(events, steps)
+    required_chain = required_chain_for_steps(steps)
+    missing_steps = missing_chain_steps(steps, required_chain)
+    primary_failure, failures = classify_failure(events, steps, required_chain)
     has_project_reopen_activity = (
         has_project_file_open(events)
         or has_recent_project_open(events)
@@ -599,9 +647,10 @@ def classify_project_reopen(events: list[LogEvent]) -> dict[str, Any]:
         "primary_failure_class": "none" if success else primary_failure,
         "failure_classes": [] if success else failures,
         "missing_required_steps": [] if success else missing_steps,
-        "required_chain": list(REQUIRED_PROJECT_REOPEN_CHAIN),
+        "required_chain": list(required_chain),
         "requires_project_open_trace_id": True,
-        "requires_nle_multisource_player_ready": True,
+        "requires_nle_multisource_player_ready": required_chain == REQUIRED_PROJECT_REOPEN_CHAIN,
+        "requires_project_photo_video_player_ready": required_chain == DIRECT_PROJECT_REOPEN_CHAIN,
         "project_open_trace_id_present": has_reopen_trace_id,
         "steps": {
             step: compact_event(event)
@@ -650,7 +699,10 @@ def analyze(
             "simulator_source_or_build_closes_project_reopen": False,
             "requires_connected_ipad_project_reopen_logs": True,
             "requires_project_open_trace_id": True,
-            "requires_nle_multisource_player_ready": True,
+            "requires_nle_multisource_player_ready": matrix["requires_nle_multisource_player_ready"],
+            "requires_project_photo_video_player_ready": matrix[
+                "requires_project_photo_video_player_ready"
+            ],
             "manual_photos_selection_required_when_automation_cannot_drive_picker": (
                 status == "manual_required"
             ),

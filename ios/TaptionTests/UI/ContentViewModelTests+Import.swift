@@ -778,6 +778,15 @@ extension ContentViewModelTests {
         })
 
         #expect(await waitForAutomationEvent(recorder, named: "project_photo_video_restored"))
+        #expect(await waitForAutomationEvent(
+            recorder,
+            matching: { event, fields in
+                event == "project_photo_video_player_ready" &&
+                    fields["source"] == .string("photo_library_project") &&
+                    fields["item_status"] == .string("ready_to_play") &&
+                    fields["player_ready"] == .bool(true)
+            }
+        ))
         #expect(model.selectedPhotoLibraryVideoIdentifier == identifier)
         #expect(model.subtitles.map(\.text) == ["Project final one", "Project final two"])
         #expect(model.videoState.currentFrame == 15)

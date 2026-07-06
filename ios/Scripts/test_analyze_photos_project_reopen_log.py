@@ -57,6 +57,45 @@ def success_rows(trace_id: str = "project-reopen", start_ms: int = 1000) -> list
     ]
 
 
+def direct_restore_success_rows(
+    trace_id: str = "single-project-reopen",
+    start_ms: int = 1000,
+) -> list[dict[str, object]]:
+    def row(event: str, offset_ms: int, **fields: object) -> dict[str, object]:
+        return {
+            "event": event,
+            "automation_session_id": "launch-session",
+            "project_open_trace_id": trace_id,
+            "timestamp_ms": start_ms + offset_ms,
+            **fields,
+        }
+
+    return [
+        row("recent_project_opened", 0, status="requested"),
+        row("project_loaded", 10, status="ok"),
+        row("project_photo_video_restore_requested", 20, source="photo_library_project", status="requested"),
+        row("project_photo_video_loaded", 40, source="photo_library", playback_source="photos_project_restore", status="ok", is_player_ready=True),
+        row(
+            "project_photo_video_restored",
+            55,
+            source="photo_library_project",
+            status="no_nle_video_clips",
+            runtime_attachment_status="no_nle_video_clips",
+            is_player_ready=True,
+            nle_runtime_attached_clip_count=0,
+            nle_video_clip_count=0,
+        ),
+        row(
+            "project_photo_video_player_ready",
+            140,
+            source="photo_library_project",
+            status="ready",
+            player_ready=True,
+            item_status="ready_to_play",
+        ),
+    ]
+
+
 class PhotosProjectReopenLogAnalyzerTests(unittest.TestCase):
     def run_analyzer(self, log: Path, *args: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
@@ -90,6 +129,48 @@ class PhotosProjectReopenLogAnalyzerTests(unittest.TestCase):
             payload["reopen_type_matrix"]["autosave_recovery"]["status"],
             "observed",
         )
+
+    def test_passes_direct_single_clip_project_reopen_chain(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            log = Path(temp) / "photos-single-project.jsonl"
+            write_jsonl(log, direct_restore_success_rows())
+            result = self.run_analyzer(log, "--latest-trace")
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        matrix = payload["project_reopen_matrix"]
+        self.assertEqual(payload["status"], "passed")
+        self.assertEqual(matrix["status"], "passed")
+        self.assertEqual(
+            matrix["required_chain"],
+            [
+                "project_loaded",
+                "project_photo_video_restore_requested",
+                "project_photo_video_loaded",
+                "project_photo_video_restored",
+                "player_ready",
+            ],
+        )
+        self.assertFalse(matrix["requires_nle_multisource_player_ready"])
+        self.assertTrue(matrix["requires_project_photo_video_player_ready"])
+        self.assertFalse(payload["proof_boundary"]["requires_nle_multisource_player_ready"])
+        self.assertTrue(payload["proof_boundary"]["requires_project_photo_video_player_ready"])
+
+    def test_direct_single_clip_reopen_requires_direct_ready_probe(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            log = Path(temp) / "photos-single-project-missing-ready.jsonl"
+            rows = [
+                row
+                for row in direct_restore_success_rows()
+                if row["event"] != "project_photo_video_player_ready"
+            ]
+            write_jsonl(log, rows)
+            result = self.run_analyzer(log, "--latest-trace")
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertIn("project_photo_video_player_ready_missing", payload["failures"])
+        self.assertIn("player_ready", payload["project_reopen_matrix"]["missing_required_steps"])
 
     def test_direct_picker_success_is_control_only_not_reopen_closure(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
