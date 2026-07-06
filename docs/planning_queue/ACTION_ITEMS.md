@@ -53,8 +53,8 @@
 
 ## Live Action Item Order
 
-- remaining live action item count: `15`
-- current active order: `1 / 15`
+- remaining live action item count: `16`
+- current active order: `1 / 16`
 - current active item: `nle-render-engine-restructure-retained-surfaces`
 - Detailed completed proof context for the live queue moved to
   `docs/planning_queue/complete_action_item.md`; current executable evidence
@@ -135,6 +135,7 @@
   13. `ipad-portrait-refinement-and-iphone-support`
   14. `high-tier-stt1-stt2-vad-ensemble`
   15. `rnnoise-audio-noise-reduction`
+  16. `commercial-nle-editing-ux-adoption`
 
 ## Execution Grouping / Agent Distribution
 
@@ -1528,3 +1529,60 @@
      review is now explicit and found no separate model license file, so legal /
      App Review must accept that surface or a replacement model artifact before
      release.
+
+### `commercial-nle-editing-ux-adoption`
+
+- Owner request (`2026-07-07 KST`): actively adopt UI/UX patterns that a
+  video-editing app is expected to have, referencing commercial NLEs and
+  OpenCut (MIT). This is an explicit owner UI/UX direction, so the normal
+  "UI/UX only on owner request" rule is satisfied for this item. Clean-room
+  only: reference the interaction pattern, never import external code
+  (AGENTS.md external-source boundary).
+- Current baseline (already implemented — do NOT re-build):
+  - Boundary/VAD magnetic snapping + snap visual feedback
+    (`SubtitleBoundarySnapping`, `SubtitleMagneticPauseLock`,
+    `SubtitleBoundarySnapFeedback`).
+  - Segment split/merge, selection move, long-press merge, slice gesture.
+  - Multi-finger undo/redo, trackpad gesture policy, zoom state, scrub-seek
+    coalescing.
+  - Keyboard shortcuts (`GlobalKeyboardShortcutView`, `KeyboardConfig`),
+    hardware-keyboard inline edit (separate live item).
+- Reference candidates (gaps vs commercial NLE / OpenCut v0.3.0, clean-room):
+  1. Drag edge auto-scroll: while dragging a segment/clip/boundary near a
+     viewport edge, auto-scroll the timeline at a rate scaling with edge
+     proximity (OpenCut `use-edge-auto-scroll.ts`: edgeThreshold≈100px, rAF
+     loop). We have no edge auto-scroll — long timelines can't drag a segment
+     past the visible window. High practical value on iPad.
+  2. Standing snap indicator: a full-height vertical guide line drawn at the
+     active snap target during a drag (OpenCut `snap-indicator.tsx` +
+     `use-snap-indicator-position`). We flash boundary snap feedback but have
+     no persistent "you will land here" guide line across the track height.
+  3. Timeline markers / user bookmarks: user-placed markers on the ruler,
+     jump-to-marker, marker notes (OpenCut `bookmarks`, `move/remove/toggle-
+     bookmark` commands). Distinct from VAD cut candidates. Standard NLE
+     navigation aid.
+  4. Ripple edit: deleting/moving a segment optionally pulls following
+     segments to close the gap (OpenCut `lib/ripple/*`: compute/apply/shift).
+     We have gap handling but no explicit ripple mode.
+  5. Keyboard shortcuts help dialog: a discoverable overlay listing all
+     shortcuts (OpenCut `shortcuts-dialog.tsx`). We have shortcuts but no
+     in-app cheat sheet.
+  6. Context actions on segment: a long-press/right-edge action menu
+     surfacing split/merge/delete/marker in one place (OpenCut
+     `context-menu.tsx`). We expose these via separate gestures only.
+  7. Playhead auto-scroll page-jump (cross-ref render deep-dive
+     `20260706T172704Z` B1): re-center on viewport exit instead of continuous
+     per-tick centering — low-end CPU win, matches FCP/Premiere page-scroll.
+- Constraints / gates:
+  - Every item is a visible UI/UX change: land behind an owner-approved
+    behavior, preserve unrelated interaction, pixel-parity where a legacy
+    surface stays. Manager verdict (채택/수정채택/보류/폐기) per item.
+  - Items 1-2 touch `TimelineViewportState` / trackpad surfaces (owner-
+    protected) — bounded per-item grant + manager gate before starting.
+  - Sequence by value/risk: (1) edge auto-scroll and (2) snap indicator are
+    highest value / lowest risk; (3) markers and (4) ripple are larger
+    features; (5) shortcuts dialog and (6) context menu are additive.
+- Dex owner: final integration, verdict, device proof, release.
+- 병렬 목표: items are independent; KPD can take (1)/(2) as bounded UI
+  slices once the render-engine lane reaches a pause point, on manager
+  assignment.
