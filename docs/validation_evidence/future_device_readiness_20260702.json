@@ -15,6 +15,15 @@
     "low_memory_iphone_recognition_avplayer_peak_guard_present": true,
     "low_tier_phone_resource_profile_test_present": true
   },
+  "release_target_family_audit": {
+    "project": "ios/taption.xcodeproj/project.pbxproj",
+    "app_bundle_identifier": "com.taption.app",
+    "debug_targeted_device_family": "1,2",
+    "release_targeted_device_family": "2",
+    "release_target_is_ipad_only": true,
+    "release_target_includes_iphone": false,
+    "policy": "Release target must remain iPad-only until low-end phone connected-device performance proof passes."
+  },
   "required_before_iphone": {
     "ipad_portrait_keyboard_flow_connected_device_proof_present": true,
     "ipad_portrait_waveform_timeline_fit_connected_device_proof_present": true,
