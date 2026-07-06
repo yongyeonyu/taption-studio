@@ -18,6 +18,18 @@ def write(path: Path, text: str) -> None:
     path.write_text(text, encoding="utf-8")
 
 
+def write_project_target(root: Path, version: str, build: str) -> None:
+    write(
+        root / "ios/taption.xcodeproj/project.pbxproj",
+        "\n".join([
+            "buildSettings = {",
+            f"  CURRENT_PROJECT_VERSION = {build};",
+            f"  MARKETING_VERSION = {version};",
+            "};",
+        ]),
+    )
+
+
 def run_audit(root: Path, *extra: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [sys.executable, str(SCRIPT), "--repo-root", str(root), *extra],
@@ -39,7 +51,10 @@ class AppStoreConnectAccountProbeAuditTests(unittest.TestCase):
         all_fields: bool = False,
         build_log_valid: bool = True,
         write_build_log: bool = True,
+        project_version: str | None = None,
+        project_build: str | None = None,
     ) -> Path:
+        write_project_target(root, project_version or version, project_build or build)
         build_log = root / "ios/Reports/Logs/build.log"
         text_log = root / "ios/Reports/Logs/text.log"
         delivery_uuid = "1e2015b1-f9dc-43dd-b762-c4a298afdade"
@@ -113,13 +128,26 @@ class AppStoreConnectAccountProbeAuditTests(unittest.TestCase):
         )
         return proof
 
-    def test_current_probe_is_safely_blocked_when_version_text_is_missing(self) -> None:
-        completed = run_audit(Path(__file__).resolve().parents[2], "--require-blocked")
+    def test_current_probe_fails_closed_when_account_probe_targets_stale_version(self) -> None:
+        completed = run_audit(Path(__file__).resolve().parents[2])
 
-        self.assertEqual(completed.returncode, 0, completed.stderr + completed.stdout)
+        self.assertEqual(completed.returncode, 5, completed.stderr + completed.stdout)
         payload = json.loads(completed.stdout)
-        self.assertEqual(payload["status"], "blocked")
-        self.assertTrue(payload["safely_blocked"])
+        self.assertEqual(payload["status"], "fail")
+        self.assertFalse(payload["safely_blocked"])
+        self.assertEqual(payload["facts"]["version"], "01.00.56")
+        self.assertEqual(payload["facts"]["build"], "113")
+        self.assertEqual(payload["facts"]["current_version"], "01.00.63")
+        self.assertEqual(payload["facts"]["current_build"], "120")
+        self.assertFalse(payload["gates"]["proof_matches_current_version_target"])
+        self.assertEqual(
+            payload["findings"],
+            [{
+                "gate": "proof_matches_current_version_target",
+                "expected": {"version": "01.00.63", "build": "120"},
+                "actual": {"version": "01.00.56", "build": "113"},
+            }],
+        )
         self.assertFalse(payload["gates"]["app_store_text_version_created"])
         self.assertTrue(payload["gates"]["build_status_tracked_evidence_confirms_valid"])
 
@@ -133,6 +161,35 @@ class AppStoreConnectAccountProbeAuditTests(unittest.TestCase):
         payload = json.loads(completed.stdout)
         self.assertEqual(payload["status"], "blocked")
         self.assertIn("metadata_verified", payload["facts"]["missing_account_fields"])
+        self.assertTrue(payload["gates"]["proof_matches_current_version_target"])
+
+    def test_stale_version_text_probe_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            proof = self.make_probe(
+                root,
+                version="01.00.56",
+                build="113",
+                project_version="01.00.63",
+                project_build="120",
+            )
+            completed = run_audit(root, "--proof", str(proof))
+
+        self.assertEqual(completed.returncode, 5, completed.stderr + completed.stdout)
+        payload = json.loads(completed.stdout)
+        self.assertEqual(payload["status"], "fail")
+        self.assertFalse(payload["safely_blocked"])
+        self.assertFalse(payload["gates"]["proof_matches_current_version_target"])
+        self.assertEqual(payload["facts"]["current_version"], "01.00.63")
+        self.assertEqual(payload["facts"]["current_build"], "120")
+        self.assertIn(
+            {
+                "gate": "proof_matches_current_version_target",
+                "expected": {"version": "01.00.63", "build": "120"},
+                "actual": {"version": "01.00.56", "build": "113"},
+            },
+            payload["findings"],
+        )
 
     def test_missing_ignored_build_log_uses_tracked_summary_excerpt(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

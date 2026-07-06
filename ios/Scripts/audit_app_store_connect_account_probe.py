@@ -5,12 +5,14 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 from pathlib import Path
 import sys
 from typing import Any
 
 
 DEFAULT_PROOF = Path("docs/validation_evidence/app_store_connect_account_probe_20260703.json")
+DEFAULT_PROJECT_FILE = Path("ios/taption.xcodeproj/project.pbxproj")
 
 
 def load_json(path: Path) -> dict[str, Any]:
@@ -35,8 +37,32 @@ def resolve_path(repo_root: Path, value: Any) -> Path:
     return path if path.is_absolute() else repo_root / path
 
 
+def unique_project_setting(project_text: str, name: str) -> str:
+    values = {
+        match.group(1).strip().strip('"')
+        for match in re.finditer(rf"\b{re.escape(name)}\s*=\s*([^;]+);", project_text)
+    }
+    if len(values) == 1:
+        return next(iter(values))
+    return ""
+
+
+def current_project_target(repo_root: Path) -> dict[str, Any]:
+    project_path = repo_root / DEFAULT_PROJECT_FILE
+    project_text = read_text(project_path)
+    version = unique_project_setting(project_text, "MARKETING_VERSION") if project_text else ""
+    build = unique_project_setting(project_text, "CURRENT_PROJECT_VERSION") if project_text else ""
+    return {
+        "version": version,
+        "build": build,
+        "path": str(project_path),
+        "detected": bool(version and build),
+    }
+
+
 def analyze(repo_root: Path, proof_path: Path) -> dict[str, Any]:
     proof = load_json(proof_path)
+    current_target = current_project_target(repo_root)
     build_status = proof.get("build_status")
     if not isinstance(build_status, dict):
         build_status = {}
@@ -53,8 +79,14 @@ def analyze(repo_root: Path, proof_path: Path) -> dict[str, Any]:
     text_log = read_text(text_log_path)
     delivery_uuid = str(proof.get("delivery_uuid") or "")
     version = str(proof.get("version") or "")
+    build = str(proof.get("build") or "")
     build_summary = str(build_status.get("summary_excerpt") or "")
     text_failure_excerpt = str(app_store_text.get("failure_excerpt") or "")
+    proof_matches_current_target = (
+        current_target["detected"]
+        and version == current_target["version"]
+        and build == current_target["build"]
+    )
 
     required_account_fields = [
         "metadata_verified",
@@ -114,6 +146,8 @@ def analyze(repo_root: Path, proof_path: Path) -> dict[str, Any]:
 
     gates = {
         "proof_loaded": True,
+        "current_version_target_detected": current_target["detected"],
+        "proof_matches_current_version_target": proof_matches_current_target,
         "probe_is_read_only": proof.get("probe_mode") == "read_only",
         "delivery_uuid_present": bool(delivery_uuid),
         "build_status_log_confirms_valid": build_status_log_confirms_valid,
@@ -129,7 +163,8 @@ def analyze(repo_root: Path, proof_path: Path) -> dict[str, Any]:
     }
 
     accepted = (
-        gates["build_status_tracked_evidence_confirms_valid"]
+        gates["proof_matches_current_version_target"]
+        and gates["build_status_tracked_evidence_confirms_valid"]
         and gates["build_status_log_has_no_failure"]
         and gates["testflight_build_valid"]
         and gates["app_store_text_version_created"]
@@ -138,6 +173,7 @@ def analyze(repo_root: Path, proof_path: Path) -> dict[str, Any]:
     )
     safely_blocked = (
         gates["probe_is_read_only"]
+        and gates["proof_matches_current_version_target"]
         and gates["build_status_tracked_evidence_confirms_valid"]
         and gates["build_status_log_has_no_failure"]
         and gates["testflight_build_valid"]
@@ -155,9 +191,22 @@ def analyze(repo_root: Path, proof_path: Path) -> dict[str, Any]:
             "account_side_closeout_ready",
             "build_status_log_confirms_valid",
             "build_status_summary_confirms_valid",
+            "proof_matches_current_version_target",
         }
         and value is not True
     ]
+    if current_target["detected"] and not proof_matches_current_target:
+        findings.append({
+            "gate": "proof_matches_current_version_target",
+            "expected": {
+                "version": current_target["version"],
+                "build": current_target["build"],
+            },
+            "actual": {
+                "version": version,
+                "build": build,
+            },
+        })
     if accepted and status != "accepted":
         findings.append({"gate": "accepted_state", "expected": "accepted", "actual": status})
 
@@ -172,7 +221,11 @@ def analyze(repo_root: Path, proof_path: Path) -> dict[str, Any]:
             "apple_id": proof.get("apple_id"),
             "bundle_id": proof.get("bundle_id"),
             "version": proof.get("version"),
-            "build": proof.get("build"),
+            "build": build,
+            "current_version": current_target["version"],
+            "current_build": current_target["build"],
+            "current_version_target_path": current_target["path"],
+            "proof_matches_current_version_target": proof_matches_current_target,
             "delivery_uuid": delivery_uuid,
             "build_log_path": str(build_log_path),
             "build_log_present": bool(build_log),
@@ -184,6 +237,7 @@ def analyze(repo_root: Path, proof_path: Path) -> dict[str, Any]:
         },
         "notes": [
             "TestFlight VALID is delivery proof only.",
+            "Account-side closeout evidence must match the current local version and build target.",
             "App Store metadata closeout remains blocked until version text and account-side fields are verified.",
         ],
     }
