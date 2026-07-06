@@ -3,8 +3,8 @@
 - Source evidence: `/Users/u_mo_c/Documents/taption/docs/validation_evidence/live_action_item_gates_20260706.json`
 - Gate status: `blocked_external_gates`
 - All local gates accounted: `true`
-- Accepted count: `0` / `14`
-- Safely blocked count: `14` / `14`
+- Accepted count: `0` / `15`
+- Safely blocked count: `15` / `15`
 - Ready-for-device-proof count: `0`
 
 This runbook does not prove completion. It only lists the next evidence needed to move each remaining item.
@@ -81,6 +81,8 @@ INSTALL_AND_LAUNCH_FIRST=1 PREPARE_TOUCH_FIXTURE_FIRST=1 FIXTURE_READY_TIMEOUT_S
 - Local command aids:
 ```bash
 rg -n "openRecentProject|projectBrowserSheet|loadAISSProject|RecentProjectStore|ProjectBrowserView|HomeRecentProjectsView" ios/Taption ios/TaptionTests
+python3 ios/Scripts/analyze_project_open_timing.py --log <project-open.jsonl> --latest-trace --max-browser-dismiss-start-ms 50 --max-tap-to-shell-ms 500 --max-tap-to-first-subtitle-paint-ms 1000 --summary docs/validation_evidence/project_open_timing_<date>.json
+python3 -m unittest ios/Scripts/test_analyze_project_open_timing.py
 python3 ios/Scripts/audit_live_action_item_gates.py --repo-root . --require-accounted
 DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E ios/Scripts/collect_device_automation_log.sh
 ```
@@ -106,7 +108,32 @@ DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E ios/Scripts/collect_device_automa
 python3 ios/Scripts/extract_keyboard_focus_incident.py --latest <latest.jsonl> --input <input.jsonl>
 ```
 
-## 5. `hardware-keyboard-inline-subtitle-edit-mode`
+## 5. `restore-external-keyboard-input-regression`
+
+- Status: `blocked`
+- Accepted: `false`
+- Safely blocked: `true`
+- Blocked reasons:
+  - external_keyboard_current_session_repro_log_missing
+  - external_keyboard_route_restore_not_implemented
+  - connected_ipad_external_keyboard_route_proof_missing
+- Next unblock actions:
+  - Reproduce the vanished external-keyboard routes on connected iPad with a real keyboard and collect current-session logs before patching.
+  - Restore segment/timeline shortcut routing and editor text-mode keyboard routing without breaking first-responder ownership.
+  - Add host/integration-level regression coverage for overlay mounting and first-responder acquisition.
+  - Capture connected-iPad proof for every external-keyboard route in both segment/timeline and text-edit modes.
+- Proof boundary:
+  - This is a regression-restoration item for previously shipped external keyboard input.
+  - It must land before the new hardware-keyboard no-layout-lift UX so first-responder behavior is not accidentally suppressed.
+- Local command aids:
+```bash
+rg -n "GlobalKeyboardShortcutView|KeyboardRetentionResponderView|EditorTextInputNavigationController|pressesBegan|input_keyboard" ios/Taption ios/TaptionTests
+find "$HOME/Library/Mobile Documents" -path '*TaptionLogs/TaptionLogs-*.txt' -type f -print0 2>/dev/null | xargs -0 ls -t | head -1
+DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E ios/Scripts/collect_device_automation_log.sh
+python3 ios/Scripts/audit_live_action_item_gates.py --repo-root . --require-accounted
+```
+
+## 6. `hardware-keyboard-inline-subtitle-edit-mode`
 
 - Status: `blocked`
 - Accepted: `false`
@@ -130,7 +157,7 @@ DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E ios/Scripts/collect_device_automa
 python3 ios/Scripts/audit_live_action_item_gates.py --repo-root . --require-accounted
 ```
 
-## 6. `manual-vad-menu-and-explicit-speech-region-detection`
+## 7. `manual-vad-menu-and-explicit-speech-region-detection`
 
 - Status: `blocked`
 - Accepted: `false`
@@ -151,7 +178,7 @@ DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E ios/Scripts/collect_device_automa
 python3 ios/Scripts/audit_live_action_item_gates.py --repo-root . --require-accounted
 ```
 
-## 7. `manual-vad-cut-boundary-detection-ruler-snap-and-stt-alignment`
+## 8. `manual-vad-cut-boundary-detection-ruler-snap-and-stt-alignment`
 
 - Status: `blocked`
 - Accepted: `false`
@@ -175,7 +202,7 @@ python3 ios/Scripts/audit_live_action_item_gates.py --repo-root . --require-acco
 cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests -quiet
 ```
 
-## 8. `recognition-model-lifecycle-hardening`
+## 9. `recognition-model-lifecycle-hardening`
 
 - Status: `blocked`
 - Accepted: `false`
@@ -198,7 +225,7 @@ ios/Scripts/run_stt_medium_manifest_gate_beta_plan.sh
 ios/Scripts/run_stt_model_lifecycle_relaunch_beta_plan.sh
 ```
 
-## 9. `photos-album-project-reopen-video-restore-regression`
+## 10. `photos-album-project-reopen-video-restore-regression`
 
 - Status: `blocked`
 - Accepted: `false`
@@ -220,7 +247,7 @@ DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E ios/Scripts/collect_device_automa
 python3 ios/Scripts/audit_live_action_item_gates.py --repo-root . --require-accounted
 ```
 
-## 10. `app-store-closeout`
+## 11. `app-store-closeout`
 
 - Status: `blocked`
 - Accepted: `false`
@@ -240,7 +267,7 @@ python3 ios/Scripts/write_app_store_text_submission_packet.py --repo-root . --re
 python3 ios/Scripts/audit_app_store_connect_account_probe.py --repo-root . --require-blocked
 ```
 
-## 11. `nle-project-compatibility-and-multiclip-editing`
+## 12. `nle-project-compatibility-and-multiclip-editing`
 
 - Status: `blocked`
 - Accepted: `false`
@@ -260,7 +287,7 @@ python3 ios/Scripts/audit_live_action_item_gates.py --repo-root . --require-acco
 cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/NLEProjectGraphSnapshotTests -quiet
 ```
 
-## 12. `ipad-portrait-refinement-and-iphone-support`
+## 13. `ipad-portrait-refinement-and-iphone-support`
 
 - Status: `blocked`
 - Accepted: `false`
@@ -279,7 +306,7 @@ python3 ios/Scripts/audit_future_device_readiness.py --repo-root . --require-blo
 python3 ios/Scripts/audit_device_surface_release_scope.py --repo-root . --require-pass
 ```
 
-## 13. `high-tier-stt1-stt2-vad-ensemble`
+## 14. `high-tier-stt1-stt2-vad-ensemble`
 
 - Status: `blocked`
 - Accepted: `false`
@@ -296,7 +323,7 @@ python3 ios/Scripts/audit_high_tier_ensemble_exposure_gate.py --repo-root . --re
 ios/Scripts/run_whisper_progressive_device_proof.sh
 ```
 
-## 14. `rnnoise-audio-noise-reduction`
+## 15. `rnnoise-audio-noise-reduction`
 
 - Status: `blocked`
 - Accepted: `false`

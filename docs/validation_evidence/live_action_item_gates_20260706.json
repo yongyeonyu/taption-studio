@@ -228,18 +228,21 @@
     {
       "accepted": false,
       "blocked_reasons": [
-        "project_open_timing_gate_missing",
+        "project_open_timing_instrumentation_missing",
         "project_browser_pressed_feedback_missing",
         "connected_ipad_project_open_proof_missing"
       ],
       "facts": {
         "owner_report_present": true,
+        "project_open_timing_gate_present": true,
         "requires_connected_ipad_proof": true,
         "source_presence": {
           "content_view": true,
           "editable_track_loader": true,
           "local_project_store": true,
           "project_imports": true,
+          "project_open_timing_analyzer": true,
+          "project_open_timing_analyzer_tests": true,
           "project_reader": true,
           "recent_project_store": true,
           "shared_home_views": true
@@ -247,7 +250,7 @@
       },
       "id": "project-open-time-to-interactive-and-browser-tap-feedback",
       "next_unblock_actions": [
-        "Add a project-open timing gate that separates tap-to-shell, first subtitle paint, media readiness, and full project-open completion.",
+        "Instrument project-open automation timestamps for tap-down, browser dismissal, interactive shell, first subtitle paint, media attach, waveform defer, and full open completion.",
         "Move heavy project parsing, reference-track loading, autosave restore, and media/waveform/VAD work off the initial tap reaction path.",
         "Add immediate pressed/opening feedback to project browser and home recent-project rows without changing open semantics.",
         "Capture connected-iPad proof for perceived project-open latency and row tap feedback before closing the item."
