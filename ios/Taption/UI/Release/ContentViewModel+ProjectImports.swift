@@ -624,6 +624,7 @@ extension ContentViewModel {
                 projectURL: url,
                 subtitleCount: subtitles.count
             )
+            let projectLoadedTraceContext = currentProjectOpenTraceContext()
             if let pendingFileProjectMediaLoadURL {
                 loadVideo(from: pendingFileProjectMediaLoadURL)
                 statusMessage = AppUIStrings.projectLoadedMessage(displayTitle, subtitleCount: subtitles.count)
@@ -644,7 +645,7 @@ extension ContentViewModel {
                     "total_frames": .int(mapped.totalFrames),
                     "last_playhead_frame": .int(mapped.lastPlayheadFrame),
                     "status": .string("ok")
-                ], context: currentProjectOpenTraceContext())
+                ], context: projectLoadedTraceContext)
             )
             if let pendingPhotoLibraryProjectRestore {
                 restorePhotoLibraryVideoForProjectLoad(
@@ -1006,17 +1007,30 @@ extension ContentViewModel {
         if videoClipCount == 0, photoLibraryVideoIdentifier != nil {
             return true
         }
+        let projectPhotoSourceIdentities = Self.projectLevelPhotoRuntimeSourceIdentitiesForDirectRestore(in: videoClips)
+        let projectPhotoClipIDRoots = Self.projectLevelPhotoRuntimeClipIDRootsForDirectRestore(in: videoClips)
         let photoVideoIdentifiers = videoClips.compactMap { clip in
             clip.sourceURL
                 .flatMap(Self.photoLibraryIdentifier(from:))
                 .flatMap(Self.normalizedPhotoLibraryIdentifier)
         }
         let photoVideoClipCount = photoVideoIdentifiers.count
+        if let expectedIdentifier = Self.normalizedPhotoLibraryIdentifier(photoLibraryVideoIdentifier),
+           videoClips.allSatisfy({
+               Self.canRestoreClipFromProjectLevelPhoto(
+                   $0,
+                   expectedIdentifier: expectedIdentifier,
+                   allowedSourceIdentities: projectPhotoSourceIdentities,
+                   allowedClipIDRoots: projectPhotoClipIDRoots
+               )
+           }) {
+            return true
+        }
         if videoClipCount > 0,
            photoVideoClipCount == 0,
            Self.normalizedPhotoLibraryIdentifier(photoLibraryVideoIdentifier) != nil {
-            return !Self.projectLevelPhotoRuntimeSourceIdentitiesForDirectRestore(in: videoClips).isEmpty ||
-                !Self.projectLevelPhotoRuntimeClipIDRootsForDirectRestore(in: videoClips).isEmpty
+            return !projectPhotoSourceIdentities.isEmpty ||
+                !projectPhotoClipIDRoots.isEmpty
         }
         if videoClipCount > 0,
            photoVideoClipCount == videoClipCount,
@@ -1026,7 +1040,7 @@ extension ContentViewModel {
                videoClips,
                expectedIdentifier: expectedIdentifier
            ) {
-            return !Self.projectLevelPhotoRuntimeClipIDRootsForDirectRestore(in: videoClips).isEmpty
+            return !projectPhotoClipIDRoots.isEmpty
         }
         if videoClipCount <= 1 && photoVideoClipCount == 1 {
             return true
@@ -1039,6 +1053,37 @@ extension ContentViewModel {
         return photoVideoIdentifiers.allSatisfy {
             Self.photoLibraryIdentifiersMatch($0, expectedIdentifier)
         }
+    }
+
+    private static func canRestoreClipFromProjectLevelPhoto(
+        _ clip: AISSProjectMappedClip,
+        expectedIdentifier: String,
+        allowedSourceIdentities: Set<String>,
+        allowedClipIDRoots: Set<String>
+    ) -> Bool {
+        guard clip.kind == .video || clip.timelineTrackType == "video" else {
+            return true
+        }
+        if let identifier = clip.sourceURL.flatMap(photoLibraryIdentifier(from:)) {
+            if photoLibraryIdentifiersMatch(identifier, expectedIdentifier) {
+                return true
+            }
+            guard let root = projectLocalPhotoIdentifierRoot(for: identifier) else {
+                return false
+            }
+            return allowedClipIDRoots.contains(root)
+        }
+        guard isUnidentifiedVideoClip(clip) else {
+            return false
+        }
+        if let sourceURL = clip.sourceURL,
+           allowedSourceIdentities.contains(runtimeSourceIdentity(for: sourceURL)) {
+            return true
+        }
+        guard let root = projectRuntimeSplitRootIdentity(for: clip.id) else {
+            return false
+        }
+        return allowedClipIDRoots.contains(root)
     }
 
     private static func normalizedPhotoLibraryIdentifier(_ identifier: String?) -> String? {
