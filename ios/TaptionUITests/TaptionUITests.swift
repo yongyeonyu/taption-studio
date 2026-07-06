@@ -2652,6 +2652,63 @@ final class TaptionUITests: XCTestCase {
     }
 
     @MainActor
+    func testSettingsPopupKeepsStableFrameAcrossCategories() throws {
+        let app = launchAppWithLocalFixture()
+
+        let settingsButton = app.buttons[settingsTitle]
+        XCTAssertTrue(settingsButton.waitForExistence(timeout: 8), "Missing Settings button")
+        settingsButton.tap()
+
+        let settingsPanel = app.descendants(matching: .any)["panel.settings"]
+        let defaultButton = app.buttons["button.settings.default"]
+        let loadButton = app.buttons["button.settings.load_user_default"]
+        let saveButton = app.buttons["button.settings.save_user_default"]
+        XCTAssertTrue(settingsPanel.waitForExistence(timeout: 8), "Missing settings panel")
+        XCTAssertTrue(defaultButton.exists, "Missing settings Default footer button")
+        XCTAssertTrue(loadButton.exists, "Missing settings Load footer button")
+        XCTAssertTrue(saveButton.exists, "Missing settings Save footer button")
+
+        let basePanelFrame = settingsPanel.frame
+        let baseDefaultFrame = defaultButton.frame
+        let baseLoadFrame = loadButton.frame
+        let baseSaveFrame = saveButton.frame
+
+        let categoryChecks: [(buttonID: String, representativeID: String)] = [
+            ("button.settings.category.control", "slider.settings.zoom_window_duration"),
+            ("button.settings.category.display", "slider.settings.text_size"),
+            ("button.settings.category.speech", "button.settings.waveform_vad.advanced"),
+            ("button.settings.category.system", "picker.settings.voice_input_locale")
+        ]
+
+        for check in categoryChecks {
+            let categoryButton = app.buttons[check.buttonID]
+            if !categoryButton.exists {
+                continue
+            }
+            categoryButton.tap()
+
+            let representative = app.descendants(matching: .any)[check.representativeID]
+            XCTAssertTrue(representative.waitForExistence(timeout: 2), "Missing representative control for \(check.buttonID)")
+            XCTAssertTrue(
+                settingsPanel.frame.insetBy(dx: 1, dy: 1).contains(representative.frame),
+                "\(check.representativeID) should be visible inside the settings panel without scrolling"
+            )
+
+            assertStableFrame(settingsPanel.frame, basePanelFrame, label: "\(check.buttonID) panel")
+            assertStableFrame(defaultButton.frame, baseDefaultFrame, label: "\(check.buttonID) default footer")
+            assertStableFrame(loadButton.frame, baseLoadFrame, label: "\(check.buttonID) load footer")
+            assertStableFrame(saveButton.frame, baseSaveFrame, label: "\(check.buttonID) save footer")
+        }
+    }
+
+    private func assertStableFrame(_ actual: CGRect, _ expected: CGRect, label: String) {
+        XCTAssertEqual(actual.minX, expected.minX, accuracy: 0.5, "\(label) minX changed")
+        XCTAssertEqual(actual.minY, expected.minY, accuracy: 0.5, "\(label) minY changed")
+        XCTAssertEqual(actual.width, expected.width, accuracy: 0.5, "\(label) width changed")
+        XCTAssertEqual(actual.height, expected.height, accuracy: 0.5, "\(label) height changed")
+    }
+
+    @MainActor
     func testSubtitleStylePopupKeepsStableFrameAcrossTabsAndDismissesOutsideTap() throws {
         let app = launchAppWithLocalFixture()
 

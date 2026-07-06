@@ -17,10 +17,14 @@ struct EditorSettingsPopupView: View {
         static let stepButtonHeight: CGFloat = 24
         static let valueBadgeHeight: CGFloat = 24
         static let footerButtonHeight: CGFloat = 29
-        static let compactPopupMaxWidth: CGFloat = 360
-        static let regularPopupMaxWidth: CGFloat = 520
+        static let compactPopupWidth: CGFloat = 360
+        static let regularPopupWidth: CGFloat = 640
+        static let compactPopupHeight: CGFloat = 520
+        static let regularPopupHeight: CGFloat = 560
+        static let compactTabContentHeight: CGFloat = 366
+        static let regularTabContentHeight: CGFloat = 420
         static let compactCategoryTabWidth: CGFloat = 68
-        static let regularCategoryTabWidth: CGFloat = 82
+        static let regularCategoryTabWidth: CGFloat = 96
         static let categoryTabSpacing: CGFloat = 8
     }
 
@@ -111,6 +115,26 @@ struct EditorSettingsPopupView: View {
         }
     }
 
+    private var usesCompactPopupLayout: Bool {
+        horizontalSizeClass == .compact
+    }
+
+    private var popupWidth: CGFloat {
+        usesCompactPopupLayout ? Metrics.compactPopupWidth : Metrics.regularPopupWidth
+    }
+
+    private var popupHeight: CGFloat {
+        usesCompactPopupLayout ? Metrics.compactPopupHeight : Metrics.regularPopupHeight
+    }
+
+    private var tabContentHeight: CGFloat {
+        usesCompactPopupLayout ? Metrics.compactTabContentHeight : Metrics.regularTabContentHeight
+    }
+
+    private var categoryTabWidth: CGFloat {
+        usesCompactPopupLayout ? Metrics.compactCategoryTabWidth : Metrics.regularCategoryTabWidth
+    }
+
     var body: some View {
         let chromeStyle = editorInterfaceSettings.palette
         let activeCategory = normalizedSelectedCategory
@@ -147,11 +171,8 @@ struct EditorSettingsPopupView: View {
                             }
                         }
                         .buttonStyle(.plain)
-                        .frame(
-                            width: horizontalSizeClass == .compact
-                                ? Metrics.compactCategoryTabWidth
-                                : Metrics.regularCategoryTabWidth
-                        )
+                        .frame(width: categoryTabWidth)
+                        .accessibilityIdentifier("button.settings.category.\(cat.rawValue)")
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .center)
@@ -169,25 +190,24 @@ struct EditorSettingsPopupView: View {
                             systemCategoryContent
                     }
                 }
-                    .frame(maxWidth: .infinity, alignment: .top)
-                .frame(maxHeight: 280)
+                .frame(maxWidth: .infinity, alignment: .top)
+                .frame(height: tabContentHeight, alignment: .top)
+                .clipped()
 
                 /*
                  CORE UX HOLD: Silence Removal is intentionally disabled for now.
                  삭제 금지: keep the full settings row commented so the feature can return intact later.
                  silenceRemovalRow
                  */
+                Spacer(minLength: 0)
                 footer
             }
             .padding(5)
-            .frame(
-                maxWidth: horizontalSizeClass == .compact
-                    ? Metrics.compactPopupMaxWidth
-                    : Metrics.regularPopupMaxWidth
-            )
+            .frame(width: popupWidth, height: popupHeight, alignment: .topLeading)
             .background(chromeStyle.popupBackground)
             .overlay(RoundedRectangle(cornerRadius: 0).stroke(chromeStyle.popupBorder, lineWidth: 1))
             .shadow(color: chromeStyle.badgeShadow, radius: 22, x: 0, y: 12)
+            .accessibilityIdentifier("panel.settings")
 
             if let activeInfoPopup {
                 infoPopupOverlay(activeInfoPopup)
