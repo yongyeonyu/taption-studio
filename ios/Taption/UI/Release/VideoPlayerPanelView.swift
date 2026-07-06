@@ -66,7 +66,6 @@ struct VideoPlayerPanelView: View {
     @State private var volume: Float = 1.0
     @State private var isVolumeInteracting = false
     @State private var isKeyboardPreservingTouchActive = false
-    @State private var livePlaybackPosition: (currentTime: TimeInterval, currentFrame: Int)?
     @State private var isPhoneSourceStatusVisible = true
     @State private var sourceStatusVisibilitySequence = 0
     @State private var pendingClipDeletionConfirmation: VideoPlayerClipDeletionConfirmation?
@@ -316,15 +315,16 @@ struct VideoPlayerPanelView: View {
                 }
                 .overlay(alignment: .bottomLeading) {
                     if isVideoLoaded {
-                        let positionState = playbackPositionState
-                        Button(action: onRequestFrameJump) {
-                            PlaybackPositionBadgeView(
-                                timeText: positionState.timeText,
-                                frameText: positionState.frameText,
-                                compact: compact
-                            )
-                        }
-                        .buttonStyle(.plain)
+                        // Leaf view owns the per-frame playback subscription so
+                        // the whole video panel body no longer re-evaluates on
+                        // every playback tick.
+                        LivePlaybackPositionBadge(
+                            videoState: videoState,
+                            playTimePublisher: playTimePublisher,
+                            isPlaying: isPlaying,
+                            compact: compact,
+                            onRequestFrameJump: onRequestFrameJump
+                        )
                         .padding(.leading, compact ? 8 : 10)
                         .padding(.bottom, compact ? 8 : 10)
                     }
@@ -444,9 +444,6 @@ struct VideoPlayerPanelView: View {
         .onAppear {
             schedulePhoneSourceStatusAutoHideIfNeeded(reason: "appear")
         }
-        .onReceive(playTimePublisher) { position in
-            livePlaybackPosition = position
-        }
         .onChange(of: isVideoLoaded) { _, loaded in
             if loaded {
                 schedulePhoneSourceStatusAutoHideIfNeeded(reason: "video_loaded")
@@ -457,17 +454,11 @@ struct VideoPlayerPanelView: View {
                 isPhoneSourceStatusVisible = false
             }
         }
-        .onChange(of: videoState.currentFrame) { _, _ in
-            if !isPlaying {
-                livePlaybackPosition = nil
-            }
-        }
         .onChange(of: videoState.sourceName) { _, _ in
             cancelPendingCanvasAdjustmentCommit()
             isCanvasControlsPresented = false
             isCanvasAdjustModeActive = false
             liveCanvasAdjustmentPreview = nil
-            livePlaybackPosition = nil
             schedulePhoneSourceStatusAutoHideIfNeeded(reason: "source_changed")
         }
         .onChange(of: videoCanvasDisplaySettings) { _, _ in
@@ -521,14 +512,6 @@ struct VideoPlayerPanelView: View {
                 : AppUIStrings.deleteNLEClipButtonTitle
         )
         .accessibilityIdentifier("button.video.close")
-    }
-
-    private var playbackPositionState: VideoPresentationState {
-        guard let livePlaybackPosition else { return videoState }
-        var state = videoState
-        state.currentTime = livePlaybackPosition.currentTime
-        state.currentFrame = max(0, livePlaybackPosition.currentFrame)
-        return state
     }
 
     private var compactOverlay: Bool {

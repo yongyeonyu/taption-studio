@@ -44,6 +44,7 @@ struct WaveformPanelView: View {
     @Environment(\.displayScale) private var displayScale
     @State private var livePlaybackFrame: Int?
     @State private var livePlaybackRefreshRevision = 0
+    @State private var playbackTickScratch = PlaybackTickScratchBox()
     @StateObject private var nleClipStripBlockCache = NLEClipStripBlockCacheOwner()
 
     var body: some View {
@@ -168,13 +169,27 @@ struct WaveformPanelView: View {
             )
             if livePlaybackFrame == frame {
                 livePlaybackRefreshRevision &+= 1
-            } else {
+                return
+            }
+            guard PlaybackTickLeafIsolationPolicy.isEnabled else {
                 livePlaybackFrame = frame
+                return
+            }
+            // The live playback frame only drives the NLE clip highlight, so
+            // the panel body needs to re-evaluate only at clip crossings.
+            if let updateFrame = PlaybackTickLeafIsolationPolicy.clipHighlightUpdateFrame(
+                clampedFrame: frame,
+                clips: nleTimelineClips,
+                previousClipID: &playbackTickScratch.lastClipID,
+                hasStoredFrame: livePlaybackFrame != nil
+            ) {
+                livePlaybackFrame = updateFrame
             }
         }
         .onChange(of: isPlaying) { _, playing in
             if !playing {
                 livePlaybackFrame = nil
+                playbackTickScratch.reset()
             }
         }
         .onChange(of: videoState.currentFrame) { _, newFrame in
@@ -189,12 +204,15 @@ struct WaveformPanelView: View {
         }
         .onChange(of: videoState.sourceName) { _, _ in
             livePlaybackFrame = nil
+            playbackTickScratch.reset()
         }
         .onChange(of: timelineTotalFrames) { _, _ in
             livePlaybackFrame = nil
+            playbackTickScratch.reset()
         }
         .onDisappear {
             livePlaybackFrame = nil
+            playbackTickScratch.reset()
         }
     }
 

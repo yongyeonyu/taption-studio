@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 import UIKit
 
@@ -706,6 +707,48 @@ struct VideoCanvasControlsMenuView: View {
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .replacingOccurrences(of: ",", with: ".")
         return Double(trimmed) ?? defaultValue
+    }
+}
+
+/// Leaf badge that owns the per-frame playback subscription so only this
+/// small view re-evaluates on playback ticks, not the whole video panel.
+struct LivePlaybackPositionBadge: View {
+    let videoState: VideoPresentationState
+    let playTimePublisher: PassthroughSubject<(currentTime: TimeInterval, currentFrame: Int), Never>
+    let isPlaying: Bool
+    var compact = false
+    let onRequestFrameJump: () -> Void
+    @State private var livePlaybackPosition: (currentTime: TimeInterval, currentFrame: Int)?
+
+    var body: some View {
+        let positionState = playbackPositionState
+        Button(action: onRequestFrameJump) {
+            PlaybackPositionBadgeView(
+                timeText: positionState.timeText,
+                frameText: positionState.frameText,
+                compact: compact
+            )
+        }
+        .buttonStyle(.plain)
+        .onReceive(playTimePublisher) { position in
+            livePlaybackPosition = position
+        }
+        .onChange(of: videoState.currentFrame) { _, _ in
+            if !isPlaying {
+                livePlaybackPosition = nil
+            }
+        }
+        .onChange(of: videoState.sourceName) { _, _ in
+            livePlaybackPosition = nil
+        }
+    }
+
+    private var playbackPositionState: VideoPresentationState {
+        guard let livePlaybackPosition else { return videoState }
+        var state = videoState
+        state.currentTime = livePlaybackPosition.currentTime
+        state.currentFrame = max(0, livePlaybackPosition.currentFrame)
+        return state
     }
 }
 

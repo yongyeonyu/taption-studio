@@ -19,15 +19,18 @@ struct SubtitleGlobalCanvasView: View {
     let onUserNavigationStarted: () -> Void
     let onScrubFrame: (Int, Bool) -> Void
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @Environment(\.displayScale) private var displayScale
     @State private var isScrubGestureActive = false
     @State private var livePlaybackFrame: Int?
     @State private var livePlaybackRefreshRevision = 0
+    @State private var playbackTickScratch = PlaybackTickScratchBox()
     @StateObject private var snapshotGeometryCache = SubtitleGlobalCanvasSnapshotGeometryCacheOwner()
 
     var body: some View {
         GeometryReader { proxy in
             let size = CGSize(width: max(1, proxy.size.width), height: max(1, proxy.size.height))
             let livePlaybackRevision = livePlaybackRefreshRevision
+            let _ = self.updatePlaybackTickScratchViewport(width: size.width)
             let resolvedCurrentFrame = currentFrameForRendering(totalFrames: totalFrames)
             let followsLivePlayback = followsPlaybackCentered || isPlaying || livePlaybackFrame != nil
             let previewFrame = SubtitleGlobalCanvasSnapshot.previewFrame(
@@ -85,13 +88,29 @@ struct SubtitleGlobalCanvasView: View {
             let frame = FrameClockSync.clampedFrame(timeInfo.currentFrame, totalFrames: max(totalFrames, 1))
             if livePlaybackFrame == frame {
                 livePlaybackRefreshRevision &+= 1
-            } else {
+                return
+            }
+            guard PlaybackTickLeafIsolationPolicy.isEnabled else {
+                livePlaybackFrame = frame
+                return
+            }
+            // The mini-map playhead marker only needs a body re-evaluation
+            // when it moves by at least one device pixel.
+            let bucket = PlaybackTickLeafIsolationPolicy.globalCanvasMarkerBucket(
+                frame: frame,
+                totalFrames: totalFrames,
+                viewportWidth: playbackTickScratch.viewportWidth,
+                displayScale: playbackTickScratch.displayScale
+            )
+            if bucket != playbackTickScratch.lastMarkerBucket || livePlaybackFrame == nil {
+                playbackTickScratch.lastMarkerBucket = bucket
                 livePlaybackFrame = frame
             }
         }
         .onChange(of: isPlaying) { _, playing in
             if !playing {
                 livePlaybackFrame = nil
+                playbackTickScratch.reset()
             }
         }
         .onChange(of: videoState.currentFrame) { _, newFrame in
@@ -103,14 +122,22 @@ struct SubtitleGlobalCanvasView: View {
         }
         .onChange(of: videoState.sourceName) { _, _ in
             livePlaybackFrame = nil
+            playbackTickScratch.reset()
         }
         .onChange(of: totalFrames) { _, _ in
             livePlaybackFrame = nil
+            playbackTickScratch.reset()
         }
         .onDisappear {
             isScrubGestureActive = false
             livePlaybackFrame = nil
+            playbackTickScratch.reset()
         }
+    }
+
+    private func updatePlaybackTickScratchViewport(width: CGFloat) {
+        playbackTickScratch.viewportWidth = width
+        playbackTickScratch.displayScale = displayScale
     }
 
     private func currentFrameForRendering(totalFrames: Int) -> Int {
