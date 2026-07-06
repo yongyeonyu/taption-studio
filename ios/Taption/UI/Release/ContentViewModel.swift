@@ -728,7 +728,7 @@ final class ContentViewModel: ObservableObject {
         self.voiceScriptState = VoiceScriptAuthoringState()
         self.subtitleImportRepairPrompt = nil
         self.subtitleSpeakerSavePrompt = nil
-        self.temporaryWorkspaceUsage = TaptionTemporaryWorkspace.usage()
+        self.temporaryWorkspaceUsage = .empty
         let forcedRecentProjects = Self.forcedRecentProjectsFromEnvironment()
         self.recentProjects = forcedRecentProjects.isEmpty
             ? resolvedRecentProjectStore.load()

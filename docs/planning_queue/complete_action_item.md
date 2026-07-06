@@ -15,6 +15,26 @@
 
 ## 2026-07-06
 
+### `C157 launch-path temporary-workspace usage scan deferral`
+
+- 완료: `ContentViewModel.init`에서 `TaptionTemporaryWorkspace.usage()` 파일
+  트리 스캔을 제거하고 초기값을 `.empty`로 바꿨다. 임시 작업공간 사용량은
+  Settings 팝업을 실제로 열 때 세 진입점에서 `onRefreshTemporaryWorkspaceUsage()`
+  를 먼저 호출해 갱신한다.
+- Scope: app launch / first editor render hot path에서 설정 화면 전용 파일
+  시스템 스캔을 뺐다. Clear Temporary Workspace, manual refresh, diagnostics
+  package export 후 usage refresh 경로는 그대로 유지한다.
+- 검증: `git diff --check` 통과. Focused simulator source test 통과:
+  `xcodebuild test -project taption.xcodeproj -scheme Taption -destination
+  'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+  -only-testing:TaptionTests/EditorCanvasPopupKeyboardCleanupSourceTests
+  -derivedDataPath /tmp/taption-c157-launch-usage-dd -quiet`. Generic iOS build
+  통과: `xcodebuild -project taption.xcodeproj -scheme Taption -destination
+  'generic/platform=iOS' -derivedDataPath
+  /tmp/taption-c157-launch-usage-build-dd CODE_SIGNING_ALLOWED=NO build -quiet`.
+- 남은 게이트: this does not claim measured cold-launch p95 or connected-iPad
+  behavior proof; it is a source/build-validated launch hot-path reduction.
+
 ### `C156 waveform NLE clip-segment Canvas primitive collapse`
 
 - 완료: waveform widget의 NLE clip-segment box 레이어를 block별

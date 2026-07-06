@@ -817,6 +817,7 @@ extension EditorCanvasView {
                     isWaveformVADPopupPresented = false
                     editorSettingsInitialCategory = .control
                     editorSettingsOpensWaveformVADAdvanced = false
+                    onRefreshTemporaryWorkspaceUsage()
                     isEditorSettingsPopupPresented = true
                 },
                 isVoiceEnabled: featureAccessSnapshot.voiceTools.isEnabled,

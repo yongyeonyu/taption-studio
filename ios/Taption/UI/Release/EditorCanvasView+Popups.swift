@@ -503,6 +503,7 @@ extension EditorCanvasView {
             isWhisperRecognitionPopupPresented = false
             editorSettingsInitialCategory = .control
             editorSettingsOpensWaveformVADAdvanced = false
+            onRefreshTemporaryWorkspaceUsage()
             isEditorSettingsPopupPresented = true
         }
     }
@@ -870,6 +871,7 @@ extension EditorCanvasView {
                         isWaveformVADPopupPresented = false
                         editorSettingsInitialCategory = .speech
                         editorSettingsOpensWaveformVADAdvanced = true
+                        onRefreshTemporaryWorkspaceUsage()
                         isEditorSettingsPopupPresented = true
                     },
                     onDismiss: {

@@ -46,6 +46,13 @@ evidence surfaces.
   `TaptionTests/NLEClipStripTimelineLayoutTests` on `iPad Air 11-inch (M4)`,
   and generic iOS build passed. This does not close physical UITouch or
   connected-iPad CPU p95 gates.
+- Latest launch hot-path slice: C157 removed
+  `TaptionTemporaryWorkspace.usage()` from `ContentViewModel.init`, starts the
+  model with `.empty` temporary usage, and refreshes usage immediately before
+  Settings popup presentation. `git diff --check`, focused
+  `TaptionTests/EditorCanvasPopupKeyboardCleanupSourceTests` on
+  `iPad Air 11-inch (M4)`, and generic iOS build passed. Measured cold-launch
+  p95 is still not claimed.
 - Connected iPad install/launch proof for `01.00.59 (116)` exists in
   `ios/Reports/Logs/device-build.log`, `ios/Reports/Logs/device-install.log`,
   `ios/Reports/Logs/device-launch.log`, and app-container logs copied to

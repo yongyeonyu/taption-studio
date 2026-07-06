@@ -197,6 +197,38 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
         #expect(!source.contains("Button(\"Cancel\""))
     }
 
+    @Test func temporaryWorkspaceUsageScanIsDeferredUntilSettingsPresentation() throws {
+        let viewModelSource = try sourceFile("Taption/UI/Release/ContentViewModel.swift")
+        let popupsSource = try sourceFile("Taption/UI/Release/EditorCanvasView+Popups.swift")
+        let widgetsSource = try sourceFile("Taption/UI/Release/EditorCanvasView+Widgets.swift")
+        let initSource = try sourceSlice(
+            viewModelSource,
+            from: "init(\n        previewMode: Bool = false",
+            to: "let forcedRecentProjects = Self.forcedRecentProjectsFromEnvironment()"
+        )
+        let forcedSettingsSource = try sourceSlice(
+            popupsSource,
+            from: "func requestForcedEditorSettingsPopupIfNeeded",
+            to: "func requestForcedSubtitleStylePopupIfNeeded"
+        )
+        let waveformVADAdvancedSource = try sourceSlice(
+            popupsSource,
+            from: "onOpenAdvanced: { settings in",
+            to: "onDismiss:"
+        )
+        let settingsButtonSource = try sourceSlice(
+            widgetsSource,
+            from: "onSettings: {",
+            to: "isVoiceEnabled:"
+        )
+
+        #expect(initSource.contains("self.temporaryWorkspaceUsage = .empty"))
+        #expect(!initSource.contains("TaptionTemporaryWorkspace.usage()"))
+        try expect("onRefreshTemporaryWorkspaceUsage()", before: "isEditorSettingsPopupPresented = true", in: forcedSettingsSource)
+        try expect("onRefreshTemporaryWorkspaceUsage()", before: "isEditorSettingsPopupPresented = true", in: waveformVADAdvancedSource)
+        try expect("onRefreshTemporaryWorkspaceUsage()", before: "isEditorSettingsPopupPresented = true", in: settingsButtonSource)
+    }
+
     private func sourceFile(_ relativePath: String) throws -> String {
         let testFileURL = URL(fileURLWithPath: #filePath)
         let iosRoot = testFileURL
