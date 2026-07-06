@@ -1253,6 +1253,20 @@ struct TimelineViewportCanvas<Content: View>: View {
         guard followsPlaybackCentered, !zoomState.isFitToView else {
             return false
         }
+        // Owner-approved commercial-NLE UX candidate: page-jump follow. When
+        // enabled, the viewport stays put while the playhead crosses the safe
+        // band and only re-scrolls on band exit (low-end CPU win — no per-tick
+        // offset writes). Legacy continuous centering stays the default until
+        // the manager device-proofs the flag.
+        if TimelinePlaybackFollowPolicy.usesPageJumpFollow {
+            viewportState.followPlayheadPageJump(
+                viewportWidth: layout.viewportWidth,
+                contentWidth: layout.contentWidth,
+                playheadContentX: layout.playheadContentX,
+                displayScale: displayScale
+            )
+            return true
+        }
         viewportState.followPlayheadCentered(
             viewportWidth: layout.viewportWidth,
             contentWidth: layout.contentWidth,

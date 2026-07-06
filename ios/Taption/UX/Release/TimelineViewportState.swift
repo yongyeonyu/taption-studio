@@ -151,6 +151,38 @@ struct TimelineViewportState: Equatable, Sendable {
         previousNaturalPlaybackScreenX = playheadContentX + contentOffsetX
     }
 
+    /// Page-jump playback follow (owner-approved commercial-NLE candidate):
+    /// leaves the viewport still while the playhead is inside the safe band
+    /// and only re-scrolls when it reaches a band edge, jumping so the
+    /// playhead lands back at the leading inset. Returns true when a jump was
+    /// applied. See [[TimelinePlaybackFollowPolicy]].
+    @discardableResult
+    mutating func followPlayheadPageJump(
+        viewportWidth: CGFloat,
+        contentWidth: CGFloat,
+        playheadContentX: CGFloat,
+        displayScale: CGFloat = 0
+    ) -> Bool {
+        guard let jumpOffset = TimelinePlaybackFollowPolicy.pageJumpContentOffset(
+            viewportWidth: viewportWidth,
+            contentWidth: contentWidth,
+            currentContentOffsetX: contentOffsetX,
+            playheadContentX: playheadContentX
+        ) else {
+            // Still inside the safe band: keep the current offset but hold the
+            // playback-follow lock so releasing playback persists this frame.
+            isPlaybackCenterLocked = true
+            previousNaturalPlaybackScreenX = playheadContentX + contentOffsetX
+            return false
+        }
+        let newOffset = Self.pixelAlignedContentOffset(jumpOffset, displayScale: displayScale)
+        contentOffsetX = newOffset
+        panStartContentOffsetX = newOffset
+        isPlaybackCenterLocked = true
+        previousNaturalPlaybackScreenX = playheadContentX + newOffset
+        return true
+    }
+
     mutating func centerOnContentX(
         viewportWidth: CGFloat,
         contentWidth: CGFloat,
