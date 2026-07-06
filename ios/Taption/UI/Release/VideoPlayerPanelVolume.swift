@@ -16,6 +16,8 @@ final class SystemVolumeBridge {
     private let volumeSetBaseDelay: TimeInterval = 0.12
     private let volumeSetMaxDelay: TimeInterval = 1.0
     private var queuedVolumeSetRequests = [(id: String, volume: Float)]()
+    private let maxWarmupAttempts = 12
+    private var warmupInFlight = false
 
     private init() {
         volumeView.alpha = 0.0001
@@ -55,7 +57,44 @@ final class SystemVolumeBridge {
     @MainActor
     func warmupIfNeeded() {
         guard !Self.isDisabledForCurrentProcess else { return }
-        _ = ensureVolumeSlider()
+        // MPVolumeView instantiates its embedded UISlider lazily, a few run-loop
+        // turns after it is added to a window. A single synchronous search on
+        // `.onAppear` therefore fails every time, leaving the bridge cold until
+        // the user's first drag (which then pays the retry latency itself).
+        // Retry with backoff so the slider is warm before any interaction.
+        guard cachedSystemVolumeSlider == nil else { return }
+        guard !warmupInFlight else { return }
+        warmupInFlight = true
+        warmup(attempt: 1)
+    }
+
+    @MainActor
+    private func warmup(attempt: Int) {
+        if ensureVolumeSlider(logSearchFailure: false) != nil {
+            warmupInFlight = false
+            return
+        }
+
+        guard attempt < maxWarmupAttempts else {
+            warmupInFlight = false
+            AutomationLogger.shared.log(
+                "system_volume_bridge_warmup_gave_up",
+                fields: [
+                    "attempts": .int(attempt),
+                    "subview_count": .int(volumeView.subviews.count)
+                ]
+            )
+            return
+        }
+
+        DispatchQueue.main.asyncAfter(
+            deadline: .now() + min(volumeSetMaxDelay, volumeSetBaseDelay * Double(attempt))
+        ) { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.warmup(attempt: attempt + 1)
+            }
+        }
     }
 
     private static var isDisabledForCurrentProcess: Bool {
@@ -125,7 +164,7 @@ final class SystemVolumeBridge {
     }
 
     @MainActor
-    private func ensureVolumeSlider() -> UISlider? {
+    private func ensureVolumeSlider(logSearchFailure: Bool = true) -> UISlider? {
         let currentKeyWindow = Self.keyWindow()
         if let currentKeyWindow, volumeView.window != currentKeyWindow {
             AutomationLogger.shared.log(
@@ -164,13 +203,15 @@ final class SystemVolumeBridge {
         volumeView.layoutIfNeeded()
 
         guard let slider = findSlider(in: volumeView) else {
-            AutomationLogger.shared.log(
-                "system_volume_bridge_slider_search_failed",
-                fields: [
-                    "subview_count": .int(volumeView.subviews.count),
-                    "slider_view": .string(String(describing: type(of: volumeView)))
-                ]
-            )
+            if logSearchFailure {
+                AutomationLogger.shared.log(
+                    "system_volume_bridge_slider_search_failed",
+                    fields: [
+                        "subview_count": .int(volumeView.subviews.count),
+                        "slider_view": .string(String(describing: type(of: volumeView)))
+                    ]
+                )
+            }
             return nil
         }
 

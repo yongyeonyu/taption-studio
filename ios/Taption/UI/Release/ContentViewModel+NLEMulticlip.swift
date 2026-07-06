@@ -2172,8 +2172,8 @@ extension ContentViewModel {
                 "requested_clip_count": .int(targets.count),
                 "reattached_clip_count": .int(reattachedClipIDs.count),
                 "failed_clip_count": .int(failedClipIDs.count),
-                "reattached_clip_ids": .string(reattachedClipIDs.joined(separator: ",")),
-                "failed_clip_ids": .string(failedClipIDs.joined(separator: ",")),
+                "reattached_clip_ids": .string(Self.nleClipIDDiagnosticSummary(reattachedClipIDs)),
+                "failed_clip_ids": .string(Self.nleClipIDDiagnosticSummary(failedClipIDs)),
                 "failure_reasons": .string(failureReasons.joined(separator: ",")),
                 "photo_access_status": .string(
                     Self.photoLibraryAccessOutcome(
@@ -2190,6 +2190,33 @@ extension ContentViewModel {
             ], context: projectOpenTraceContext)
         )
         return reattachedClipIDs.count
+    }
+
+    /// Compact, bounded representation of a clip-ID list for diagnostic logs.
+    ///
+    /// NLE clip IDs encode their full cut lineage
+    /// (`clip_0_001_cut_3269_cut_3589_…`), so a raw `joined(",")` of dozens of
+    /// deeply-cut clips can exceed 30 KB on a single log line and bloats the
+    /// automation journal (multi-MB). This keeps a bounded sample, shortening
+    /// each long ID to `head…tail` so both the base clip and the most recent
+    /// cut stay visible, and reports how many were elided.
+    static func nleClipIDDiagnosticSummary(
+        _ ids: [String],
+        sampleLimit: Int = 8,
+        maxIDLength: Int = 48
+    ) -> String {
+        guard !ids.isEmpty else { return "" }
+        let sample = ids.prefix(sampleLimit).map { id -> String in
+            guard id.count > maxIDLength else { return id }
+            let head = id.prefix(max(0, maxIDLength - 12))
+            let tail = id.suffix(9)
+            return "\(head)…\(tail)"
+        }
+        var summary = sample.joined(separator: ",")
+        if ids.count > sampleLimit {
+            summary += ",+\(ids.count - sampleLimit)_more"
+        }
+        return summary
     }
 
     static func photoLibraryReattachFailureReason(for error: Error) -> String {
@@ -2304,7 +2331,7 @@ extension ContentViewModel {
                 "reason": .string(reason),
                 "requested_identifier_present": .bool(true),
                 "attached_clip_count": .int(attachedClipIDs.count),
-                "attached_clip_ids": .string(attachedClipIDs.joined(separator: ",")),
+                "attached_clip_ids": .string(Self.nleClipIDDiagnosticSummary(attachedClipIDs)),
                 "attached_unidentified_photo_clips": .bool(attachesUnidentifiedPhotoClips),
                 "unidentified_photo_clip_source_identity_count": .int(unidentifiedPhotoClipSourceIdentities.count),
                 "unidentified_photo_clip_id_root_count": .int(unidentifiedPhotoClipIDRoots.count),
@@ -2484,7 +2511,8 @@ extension ContentViewModel {
                 fields: fieldsWithProjectOpenTrace([
                     "reason": .string(reason),
                     "clip_count": .int(clips.count),
-                    "missing_clip_ids": .string(missingClipIDs.joined(separator: ",")),
+                    "missing_clip_ids": .string(Self.nleClipIDDiagnosticSummary(missingClipIDs)),
+                    "missing_clip_count": .int(missingClipIDs.count),
                     "starts_playback_when_ready": .bool(startsPlaybackWhenReady),
                     "pending_playback_after_runtime_reattach": .bool(
                         pendingNLEMultisourcePlaybackAfterRuntimeReattach
