@@ -335,6 +335,20 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(prewarmSource.contains("\"post_stt_playback_time_updates_deferred\": .bool(false)"))
     }
 
+    @Test func globalCanvasFitToViewScrubAvoidsRedundantViewportResetPublish() throws {
+        let canvasSource = try sourceText("Taption/UI/Release/SubtitleGlobalCanvasView.swift")
+        let navigateSource = try sourceSlice(
+            in: canvasSource,
+            from: "private func navigate(",
+            to: "private func draw(snapshot:"
+        )
+
+        #expect(navigateSource.contains("if contentWidth > max(1, width)"))
+        #expect(navigateSource.contains("viewportState.centerOnFrame("))
+        #expect(navigateSource.contains("else if !viewportState.isSettledAtFit"))
+        #expect(navigateSource.contains("viewportState.resetToFit()"))
+    }
+
     @Test func triangleZoomUsesConfiguredWindowDuration() throws {
         let panelSource = try sourceText("Taption/UI/Release/VideoTimelinePanels.swift")
         let landscapeSource = try sourceText("Taption/UI/Release/TimelineLandscapeEditingFrameControls.swift")

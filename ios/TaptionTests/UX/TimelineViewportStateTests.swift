@@ -532,6 +532,29 @@ struct TimelineViewportStateTests {
         #expect(state.contentOffsetX == 0)
     }
 
+    @Test func fitToViewResetReportsSettledStateForNoOpGlobalCanvasScrubs() {
+        var state = TimelineViewportState()
+
+        #expect(state.isSettledAtFit)
+        state.resetToFit()
+        #expect(state.isSettledAtFit)
+
+        state.followPlayheadCentered(
+            viewportWidth: 1_000,
+            contentWidth: 4_000,
+            playheadContentX: 2_000
+        )
+        #expect(!state.isSettledAtFit)
+
+        state.centerOnFrame(
+            1_000,
+            totalFrames: 4_000,
+            viewportWidth: 1_000,
+            contentWidth: 1_000
+        )
+        #expect(state.isSettledAtFit)
+    }
+
     @Test func centeringSelectedContentReleasesPlaybackFollowState() {
         var state = TimelineViewportState(contentOffsetX: -900)
         state.followPlayheadNaturally(

@@ -15,6 +15,35 @@
 
 ## 2026-07-06
 
+### `C161 global-canvas fit-to-view and Whisper diagnostic pass reduction`
+
+- 완료: fit-to-view 글로벌 캔버스 scrub 중 timeline content가 viewport에 이미
+  맞는 상태이면 `TimelineViewportState`를 다시 reset/publish하지 않도록
+  `isSettledAtFit` guard를 추가했다. Zoomed timeline에서는 기존
+  `centerOnFrame` 경로를 유지하고, fit-to-view에서는 실제 reset이 필요한
+  경우에만 `resetToFit()`을 호출한다.
+- 완료: progressive Whisper snapshot apply plan의 로그 진단 카운터
+  `oneLineViolationCount`, `shortDurationRowCount`, `longDurationRowCount`를
+  각각 별도 `filter`로 세던 3-pass 구조에서
+  `WhisperProgressiveGeneratedSegmentDiagnosticStats` 단일 pass 누산으로
+  바꿨다. 로그 필드 의미는 유지하고 snapshot packet마다 generated segment를
+  반복 순회하던 비용을 줄인다.
+- 검증: `git diff --check` 통과. Focused simulator tests 통과:
+  `xcodebuild test -project taption.xcodeproj -scheme Taption -destination
+  'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+  -only-testing:TaptionTests/TimelineViewportStateTests/fitToViewResetReportsSettledStateForNoOpGlobalCanvasScrubs
+  -only-testing:TaptionTests/NLEClipStripTimelineLayoutTests/globalCanvasFitToViewScrubAvoidsRedundantViewportResetPublish
+  -only-testing:TaptionTests/ContentViewModelTests/whisperProgressiveSnapshotApplyPlanUsesSingleRowStatsPassAndSortedProtectedRanges
+  -quiet`. Generic iOS build 통과:
+  `xcodebuild -project taption.xcodeproj -scheme Taption -destination
+  'generic/platform=iOS' build -quiet`. Playback analyzer unit regression 통과:
+  `python3 -m unittest ios/Scripts/test_analyze_nle_perceived_delay.py`
+  (`24` tests).
+- 남은 게이트: this is source/simulator/build proof only. It does not close
+  physical same-direction two-finger UITouch proof, connected-iPad
+  drag/touch/runtime proof, measured cold-launch p95, or connected-device
+  Recognition latency / STT quality proof.
+
 ### `C159 progressive Whisper snapshot apply row-stats fast path`
 
 - 완료: progressive Whisper subtitle publish hot path에서 snapshot rows를

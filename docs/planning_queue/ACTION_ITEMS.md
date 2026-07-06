@@ -26,11 +26,11 @@
 - project: `ios/taption.xcodeproj`
 - scheme: `Taption`
 - bundle id: `com.taption.app`
-- latest local checkpoint: `01.00.62 (119)`
-- latest TestFlight result: build `119`, `VALID` / `INTERNAL_ONLY`, delivery UUID
-  `383ebe2a-b5bf-4993-9df5-dbee6c8e0c40`
-- current release candidate: `01.00.62 (119)` archived/exported/uploaded;
-  TestFlight build `119` is the latest delivery proof.
+- latest local checkpoint: `01.00.63 (120)`
+- latest TestFlight result: build `120`, `VALID` / `INTERNAL_ONLY`, delivery UUID
+  `11eede48-f022-43b7-83f5-6949bc34aa99`
+- current release candidate: `01.00.63 (120)` archived/exported/uploaded;
+  TestFlight build `120` is the latest delivery proof.
 - latest connected-iPad install/launch proof: app `01.00.59 (116)` installed
   and launched on iPad `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`; app-container
   logs copied to
@@ -196,13 +196,15 @@
      pass memoization, and C156 waveform NLE clip-segment Canvas primitive
      collapse, and C157 launch-path temporary-workspace usage scan deferral have
      landed. C158 launch-path built-in subtitle font normalization now bypasses
-     custom font catalog reload/registration, and C159 progressive Whisper
-     snapshot apply now uses one row-stats pass plus sorted protected-range
-     short-circuiting. Remaining acceleration ideas should start from fresh
-     post-C159 proof rather than the older CPU-only C137/C144 failures.
-     Next optional speed slice is retained CALayer/Metal-backed timeline
-     surfaces or a fresh post-C159 primitive reduction, but it is no longer
-     required to close the current strict NLE text-visible gate. C117
+     custom font catalog reload/registration, C159 progressive Whisper snapshot
+     apply now uses one row-stats pass plus sorted protected-range
+     short-circuiting, and C161 now avoids fit-to-view global-canvas viewport
+     reset publish churn while collapsing progressive Whisper generated-segment
+     diagnostics from three passes to one pass. Remaining acceleration ideas
+     should start from fresh post-C161 proof rather than the older CPU-only
+     C137/C144 failures. Next optional speed slice is retained CALayer/Metal-
+     backed timeline surfaces or a fresh post-C161 primitive reduction, but it
+     is no longer required to close the current strict NLE text-visible gate. C117
      sent/source, C114 hit-test-only primitive, C116/C119 text cache, C124
      pruning, and C132 layout cache gates are no longer active blockers.
   7. For the waveform/VAD cache slice, keep the closure gate separate from

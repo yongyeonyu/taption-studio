@@ -19,6 +19,13 @@ struct TimelineViewportState: Equatable, Sendable {
         self.previousNaturalPlaybackScreenX = nil
     }
 
+    var isSettledAtFit: Bool {
+        contentOffsetX == 0
+            && panStartContentOffsetX == 0
+            && !isPlaybackCenterLocked
+            && previousNaturalPlaybackScreenX == nil
+    }
+
     mutating func beginPan(resolvedContentOffsetX: CGFloat) {
         releasePlaybackFollow()
         let resolvedOffset = Self.clampedFinite(resolvedContentOffsetX)
@@ -94,6 +101,7 @@ struct TimelineViewportState: Equatable, Sendable {
     }
 
     mutating func resetToFit() {
+        guard !isSettledAtFit else { return }
         releasePlaybackFollow()
         contentOffsetX = 0
         panStartContentOffsetX = 0

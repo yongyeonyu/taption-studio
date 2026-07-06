@@ -28,6 +28,12 @@ nonisolated private struct WhisperProgressiveSnapshotApplyPlan: Sendable {
     let longDurationRowCount: Int
 }
 
+nonisolated private struct WhisperProgressiveGeneratedSegmentDiagnosticStats: Sendable {
+    var oneLineViolationCount = 0
+    var shortDurationRowCount = 0
+    var longDurationRowCount = 0
+}
+
 nonisolated private struct WhisperProgressiveSnapshotRowStats: Sendable {
     let recognizingRowIDs: Set<UUID>
     let stableDraftRowCount: Int
@@ -1213,6 +1219,7 @@ extension ContentViewModel {
         let recognizingSegmentIDs = rowStats.recognizingRowIDs
             .intersection(currentIDs)
             .subtracting(Set(protectedRangesByID.keys))
+        let diagnosticStats = whisperProgressiveGeneratedSegmentDiagnosticStats(generatedSegments)
 
         return WhisperProgressiveSnapshotApplyPlan(
             merged: merged,
@@ -1227,9 +1234,9 @@ extension ContentViewModel {
             hiddenRecognizingRowCount: hiddenRecognizingRowCount,
             liveAccuracyPolicy: liveAccuracyPolicy,
             placeholderGapCoverage: coverageDuration(of: placeholderSegments),
-            oneLineViolationCount: oneLineViolationCount(in: generatedSegments),
-            shortDurationRowCount: shortDurationRowCount(in: generatedSegments),
-            longDurationRowCount: longDurationRowCount(in: generatedSegments)
+            oneLineViolationCount: diagnosticStats.oneLineViolationCount,
+            shortDurationRowCount: diagnosticStats.shortDurationRowCount,
+            longDurationRowCount: diagnosticStats.longDurationRowCount
         )
     }
 
@@ -1398,18 +1405,25 @@ extension ContentViewModel {
         return max(0, installed - start)
     }
 
-    nonisolated private static func oneLineViolationCount(in segments: [SubtitleSegment]) -> Int {
-        segments.filter { $0.text.contains("\n") || $0.text.contains("\r") }.count
-    }
-
-    nonisolated private static func shortDurationRowCount(in segments: [SubtitleSegment]) -> Int {
+    nonisolated private static func whisperProgressiveGeneratedSegmentDiagnosticStats(
+        _ segments: [SubtitleSegment]
+    ) -> WhisperProgressiveGeneratedSegmentDiagnosticStats {
         let minimumDuration = WhisperSubtitlePackagingProfile.koreanInitial.minDurationSec
-        return segments.filter { $0.end - $0.start < minimumDuration - 0.001 }.count
-    }
-
-    nonisolated private static func longDurationRowCount(in segments: [SubtitleSegment]) -> Int {
         let maximumDuration = WhisperSubtitlePackagingProfile.koreanInitial.hardMaxDurationSec
-        return segments.filter { $0.end - $0.start > maximumDuration + 0.001 }.count
+        var stats = WhisperProgressiveGeneratedSegmentDiagnosticStats()
+        for segment in segments {
+            if segment.text.contains("\n") || segment.text.contains("\r") {
+                stats.oneLineViolationCount += 1
+            }
+            let duration = segment.end - segment.start
+            if duration < minimumDuration - 0.001 {
+                stats.shortDurationRowCount += 1
+            }
+            if duration > maximumDuration + 0.001 {
+                stats.longDurationRowCount += 1
+            }
+        }
+        return stats
     }
 
     nonisolated private static func whisperProgressiveSnapshotRowStats(

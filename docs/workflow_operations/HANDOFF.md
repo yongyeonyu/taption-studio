@@ -11,8 +11,8 @@ lives in `docs/archive_legacy/live_doc_full_snapshots_20260628/HANDOFF_full.md`.
 - scheme: `Taption`
 - bundle id: `com.taption.app`
 - canonical branch: `main`
-- current local checkpoint: `01.00.62 (119)`
-- latest TestFlight checkpoint: `01.00.62 (119)` / `VALID` / `INTERNAL_ONLY`
+- current local checkpoint: `01.00.63 (120)`
+- latest TestFlight checkpoint: `01.00.63 (120)` / `VALID` / `INTERNAL_ONLY`
 - latest release tag: `v01.00.19`
 - active execution queue: `docs/planning_queue/ACTION_ITEMS.md`
 - agent workflow router: `docs/workflow_operations/AGENT_HARNESS.md`
@@ -27,17 +27,25 @@ evidence surfaces.
 
 2026-07-06:
 
-- `01.00.62 (119)` is the current local and TestFlight checkpoint.
+- `01.00.63 (120)` is the current local and TestFlight checkpoint.
   Archive/export/upload passed; App Store Connect processing returned
   `VALID` / `INTERNAL_ONLY`, delivery UUID
-  `383ebe2a-b5bf-4993-9df5-dbee6c8e0c40`. Latest public release tag remains
+  `11eede48-f022-43b7-83f5-6949bc34aa99`. Latest public release tag remains
   `v01.00.19`.
 - Archive/export artifacts are
-  `ios/Reports/Archives/Taption-01.00.62-119.xcarchive` and
-  `ios/Reports/TestFlightExport/01.00.62-119/Taption.ipa`; binary-size
+  `ios/Reports/Archives/Taption-01.00.63-120.xcarchive` and
+  `ios/Reports/TestFlightExport/01.00.63-120/Taption.ipa`; binary-size
   observation is
-  `docs/validation_evidence/release_binary_size_observations_01.00.62_119.json`.
+  `docs/validation_evidence/release_binary_size_observations_01.00.63_120.json`.
   Connected-iPad install/launch was not rerun for this upload.
+- Latest simulator-feasible NLE / subtitle-generation speed slice: C161 avoids
+  redundant fit-to-view global-canvas viewport reset/publish churn when the
+  viewport is already settled at fit, and collapses progressive Whisper
+  generated-segment diagnostics from three passes to one pass. `git diff
+  --check`, focused simulator tests on `iPad Air 11-inch (M4)`, generic iOS
+  build, and `python3 -m unittest ios/Scripts/test_analyze_nle_perceived_delay.py`
+  (`24` tests) passed. This does not close physical UITouch, connected-iPad
+  runtime drag/touch, or Recognition latency gates.
 - Latest simulator-feasible speed slice: C156 collapsed
   `WaveformPanelView.nleClipSegmentBoxes` from per-block SwiftUI
   `RoundedRectangle` fill/overlay primitives into a single Canvas render path

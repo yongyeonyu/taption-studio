@@ -17,6 +17,27 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
 - latest release-preflight token: v01.00.63 editor interaction,
   clip-boundary snap, album-project restore, fullscreen/global-canvas
   responsiveness fixes, and TestFlight build `120` delivery.
+- latest C161 global-canvas / Whisper diagnostic pass validation:
+  - Scope: fit-to-view global-canvas scrub now avoids redundant
+    `TimelineViewportState` reset/publish churn when the viewport is already
+    settled at fit, and progressive Whisper generated-segment diagnostics now
+    compute one-line, short-duration, and long-duration counts in one pass.
+  - `git diff --check` passed.
+  - Focused simulator tests passed on `iPad Air 11-inch (M4)`:
+    `xcodebuild test -project taption.xcodeproj -scheme Taption -destination
+    'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+    -only-testing:TaptionTests/TimelineViewportStateTests/fitToViewResetReportsSettledStateForNoOpGlobalCanvasScrubs
+    -only-testing:TaptionTests/NLEClipStripTimelineLayoutTests/globalCanvasFitToViewScrubAvoidsRedundantViewportResetPublish
+    -only-testing:TaptionTests/ContentViewModelTests/whisperProgressiveSnapshotApplyPlanUsesSingleRowStatsPassAndSortedProtectedRanges
+    -quiet`.
+  - Generic iOS build passed:
+    `xcodebuild -project taption.xcodeproj -scheme Taption -destination
+    'generic/platform=iOS' build -quiet`.
+  - Playback analyzer unit regression passed:
+    `python3 -m unittest ios/Scripts/test_analyze_nle_perceived_delay.py`
+    (`24` tests).
+  - This is source/simulator/build proof only; connected-iPad drag/touch
+    runtime proof and Recognition latency / STT quality proof remain separate.
 - latest v01.00.63 release-candidate validation:
   - `cd ios && Scripts/validate_version.sh` passed with
     `Version OK: 01.00.63`.

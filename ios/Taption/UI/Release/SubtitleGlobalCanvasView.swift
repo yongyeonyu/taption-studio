@@ -183,12 +183,16 @@ struct SubtitleGlobalCanvasView: View {
     ) {
         let targetFrame = snapshot.frame(atViewportX: x, width: width)
         let contentWidth = zoomState.contentWidth(fitting: width)
-        viewportState.centerOnFrame(
-            targetFrame,
-            totalFrames: snapshot.totalFrames,
-            viewportWidth: width,
-            contentWidth: contentWidth
-        )
+        if contentWidth > max(1, width) {
+            viewportState.centerOnFrame(
+                targetFrame,
+                totalFrames: snapshot.totalFrames,
+                viewportWidth: width,
+                contentWidth: contentWidth
+            )
+        } else if !viewportState.isSettledAtFit {
+            viewportState.resetToFit()
+        }
         onScrubFrame(targetFrame, finished)
     }
 
