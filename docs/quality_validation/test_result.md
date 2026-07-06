@@ -18,6 +18,22 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
   clip-boundary snap, album-project restore, fullscreen/global-canvas
   responsiveness fixes, C166 observer source-FPS restore, C167 source-FPS
   budget audit hardening, and TestFlight build `120` delivery.
+- latest live action gate audit consolidation:
+  - Scope: accounted the new NLE render-engine restructure queue item and
+    integrated future-device target-family, STT blocked-gate, RNNoise
+    blocked-reason, and App Store account-probe audit hardening.
+  - Related audit unittest batch passed (`82 tests`):
+    `python3 -m unittest ios/Scripts/test_audit_future_device_readiness.py ios/Scripts/test_audit_high_tier_ensemble_exposure_gate.py ios/Scripts/test_audit_medium_model_enablement_gate.py ios/Scripts/test_audit_stt2_regional_model_catalog.py ios/Scripts/test_audit_whisper_vad_benchmark.py ios/Scripts/test_audit_rnnoise_release_surface.py ios/Scripts/test_audit_rnnoise_source_model_acceptance.py ios/Scripts/test_inspect_rnnoise_model_artifact.py ios/Scripts/test_audit_app_store_connect_account_probe.py ios/Scripts/test_audit_live_action_item_gates.py`.
+  - Live audit passed:
+    `python3 ios/Scripts/audit_live_action_item_gates.py --repo-root .
+    --require-accounted`; result `status=blocked_external_gates`,
+    `all_local_gates_accounted=True`, `item_count=11`,
+    `safely_blocked_count=11`, `accepted_count=0`,
+    `ready_for_device_proof_count=0`.
+  - `git diff --check` passed.
+  - This is scripts/docs audit proof only; it does not claim new app binary,
+    connected-iPad behavior, App Store account-side completion, STT2 public
+    exposure approval, or RNNoise device/license acceptance.
 - latest C170 CADisplayLink/vsync frame timing validation:
   - Scope: `TimelinePlaybackRenderClock` now records CADisplayLink
     `targetTimestamp` intervals and adds `vsync_*` fields to

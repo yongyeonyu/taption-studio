@@ -15,6 +15,55 @@
 
 ## 2026-07-06
 
+### `P2 live action gate audit consolidation`
+
+- 완료: main live queue에 새로 추가된
+  `nle-render-engine-restructure-retained-surfaces`를
+  `audit_live_action_item_gates.py`의 accounted item으로 추가했다. 현재 상태는
+  slice-0 prerequisites, slice-1 connected-iPad go/no-go proof, and retained
+  surface migration이 없어서 safely blocked다.
+- 완료: future-device gate가 실제 Xcode Release
+  `TARGETED_DEVICE_FAMILY`를 읽고 evidence JSON의
+  `release_target_includes_iphone`과 대조한다. 현재 Release target은 `2`
+  / iPad-only이며 low-end phone connected-device performance proof 전까지
+  iPhone target 변경은 blocked다.
+- 완료: high-tier STT/STT2/VAD audit가 split owner files
+  (`ContentViewModel+WhisperMenuRecognition.swift`, base
+  `ContentViewModel.swift`, split UI tests)을 따라가게 했다. STT2 source/audit
+  false-fails는 제거됐고 public/default exposure는 owner enablement 없이는
+  계속 blocked다.
+- 완료: RNNoise acceptance audit가 현재 blocked state에 model artifact
+  license, connected-device performance proof, App Review/privacy approval
+  blocker 세 가지를 모두 구조적으로 요구한다.
+- 완료: App Store account probe audit가 ignored local build logs가 없는 clean
+  checkout에서도 tracked read-only probe summary와 structured VALID fields가
+  일치하면 TestFlight VALID 증거를 인정한다. 실제 실패 build log가 있으면
+  summary fallback으로 덮지 않는다.
+- Owner files:
+  `ios/Scripts/audit_live_action_item_gates.py`,
+  `ios/Scripts/test_audit_live_action_item_gates.py`,
+  `ios/Scripts/audit_future_device_readiness.py`,
+  `ios/Scripts/test_audit_future_device_readiness.py`,
+  `ios/Scripts/audit_high_tier_ensemble_exposure_gate.py`,
+  `ios/Scripts/audit_whisper_vad_benchmark.py`,
+  `ios/Scripts/audit_rnnoise_source_model_acceptance.py`,
+  `ios/Scripts/test_audit_rnnoise_source_model_acceptance.py`,
+  `ios/Scripts/audit_app_store_connect_account_probe.py`,
+  `ios/Scripts/test_audit_app_store_connect_account_probe.py`.
+- 검증: related audit unittest batch 통과:
+  `python3 -m unittest ios/Scripts/test_audit_future_device_readiness.py ios/Scripts/test_audit_high_tier_ensemble_exposure_gate.py ios/Scripts/test_audit_medium_model_enablement_gate.py ios/Scripts/test_audit_stt2_regional_model_catalog.py ios/Scripts/test_audit_whisper_vad_benchmark.py ios/Scripts/test_audit_rnnoise_release_surface.py ios/Scripts/test_audit_rnnoise_source_model_acceptance.py ios/Scripts/test_inspect_rnnoise_model_artifact.py ios/Scripts/test_audit_app_store_connect_account_probe.py ios/Scripts/test_audit_live_action_item_gates.py`
+  (`82 tests`).
+- 검증: `python3 ios/Scripts/audit_live_action_item_gates.py --repo-root .
+  --require-accounted` 통과. Result:
+  `status=blocked_external_gates`, `all_local_gates_accounted=True`,
+  `item_count=11`, `safely_blocked_count=11`, `accepted_count=0`,
+  `ready_for_device_proof_count=0`.
+- 검증: `git diff --check` 통과.
+- 남은 게이트: this is local audit/accounting hardening only. It does not close
+  NLE slice-1 device proof, touch proof, App Store account-side closeout,
+  low-end phone proof, public/default STT2 owner approval, or RNNoise license /
+  device / App Review acceptance.
+
 ### `C170 CADisplayLink vsync frame timing instrumentation`
 
 - 완료: timeline playback render clock의 기존 CADisplayLink에서

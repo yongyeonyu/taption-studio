@@ -27,6 +27,18 @@ evidence surfaces.
 
 2026-07-06:
 
+- Latest live action gate audit consolidation: main now accounts all 11 live
+  items, including the new
+  `nle-render-engine-restructure-retained-surfaces` item. Future-device Release
+  target-family auditing, high-tier STT split-source audit hardening, RNNoise
+  required blocked reasons, and App Store tracked-probe fallback were integrated.
+  Related audit unittest batch passed (`82 tests`), `git diff --check` passed,
+  and `python3 ios/Scripts/audit_live_action_item_gates.py --repo-root .
+  --require-accounted` passed with `status=blocked_external_gates`,
+  `all_local_gates_accounted=True`, `item_count=11`, and
+  `safely_blocked_count=11`. This is scripts/docs audit proof only; it does not
+  close device UX behavior, App Store account-side work, public STT2 exposure,
+  low-end phone proof, or RNNoise acceptance.
 - Latest frame-timing instrumentation slice: C170 adds CADisplayLink
   `targetTimestamp` interval measurement to the existing timeline playback
   render-clock budget. `timeline_playback_tick_coalescing_budget` now carries

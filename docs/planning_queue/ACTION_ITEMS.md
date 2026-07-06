@@ -60,7 +60,8 @@
   `docs/planning_queue/complete_action_item.md`; current executable evidence
   remains under `docs/validation_evidence/` and `ios/Reports/`.
 - Current blockers by item:
-  0. NLE render engine restructure: owner-approved full teardown; slice-0
+  0. NLE render engine restructure: owner-approved full teardown; live audit
+     now accounts this item as safely blocked. Slice-0
      prerequisites (async logger, vDSP extraction, flag freeze, analyzer
      gate-profile fork, screenshot-diff harness, C1xx cache-lane freeze) must
      land before the spine slice; go/no-go is the slice-1 device proof
@@ -83,17 +84,19 @@
      proof and VAD accuracy acceptance are still open; Medium must be fixed
      before release, using an alternate acceptable Medium model if the current
      model route remains unavailable.
-  6. App Store closeout: account-side App Store Text, metadata, privacy,
-     screenshots, review notes, and paid pricing are still unverified.
+  6. App Store closeout: tracked TestFlight VALID probe summaries are accepted
+     when ignored local logs are absent, but account-side App Store Text,
+     metadata, privacy, screenshots, review notes, and paid pricing are still
+     unverified.
   7. NLE compatibility: local Taption package/FCPXML compatibility gates pass;
      LumaFusion/VLLO project formats stay blocked, and connected-device
      multiclip touch proof remains open.
-  8. iPhone support: low-end phone connected-device performance proof is still
-     required before changing release target family.
-  9. High-tier STT1/STT2/VAD: STT2 regional-specialized models and the
-     higher-tier ensemble are required follow-ups; accepted connected-device
-     proof remains required before public/default exposure.
-  10. RNNoise: RNNoise implementation is required for the ensemble path; model
+  8. iPhone support: Release `TARGETED_DEVICE_FAMILY` is now audited against
+     the evidence JSON; low-end phone connected-device performance proof is
+     still required before changing release target family.
+  9. High-tier STT1/STT2/VAD: split-source audit false-fails are fixed and the
+     public/default STT2 path remains blocked by owner enablement.
+  10. RNNoise: required blocked reasons are now structurally enforced; model
      license/App Review approval plus connected/low-end performance proof remain
      required before user-visible UI.
 - order:
