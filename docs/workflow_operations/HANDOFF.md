@@ -53,6 +53,13 @@ evidence surfaces.
   `TaptionTests/EditorCanvasPopupKeyboardCleanupSourceTests` on
   `iPad Air 11-inch (M4)`, and generic iOS build passed. Measured cold-launch
   p95 is still not claimed.
+- Latest launch hot-path slice: C158 makes built-in subtitle font normalization
+  bypass `CustomFontLibraryCatalog.registeredSnapshot()` and removes
+  `registeredSnapshot(forceReload: true)` from `ContentViewModel.init`.
+  `git diff --check`, focused `TaptionTests/CustomFontLibraryStoreTests` on
+  `iPad Air 11-inch (M4)`, and generic iOS build passed after clearing
+  generated `/tmp/taption-*dd` DerivedData from an initial no-space retry.
+  Measured cold-launch p95 is still not claimed.
 - Connected iPad install/launch proof for `01.00.59 (116)` exists in
   `ios/Reports/Logs/device-build.log`, `ios/Reports/Logs/device-install.log`,
   `ios/Reports/Logs/device-launch.log`, and app-container logs copied to

@@ -54,7 +54,17 @@ nonisolated enum SubtitleStyleFontCatalog: Sendable {
     }
 
     nonisolated static func normalizedFamily(_ value: String) -> String {
-        normalizedFamily(value, customSnapshot: CustomFontLibraryCatalog.registeredSnapshot())
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            return defaultFontFamily
+        }
+        guard !families.contains(trimmed) else {
+            return trimmed
+        }
+        return normalizedFamily(
+            trimmed,
+            customSnapshot: CustomFontLibraryCatalog.registeredSnapshot()
+        )
     }
 
     nonisolated static func normalizedFamily(

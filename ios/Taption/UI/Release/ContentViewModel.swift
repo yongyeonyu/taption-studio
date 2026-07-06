@@ -626,7 +626,6 @@ final class ContentViewModel: ObservableObject {
         let resolvedEditorInterfaceSettingsStore = editorInterfaceSettingsStore ?? EditorInterfaceSettingsStore()
         let resolvedEditorInterfaceUserSettingsStore = editorInterfaceUserSettingsStore ?? EditorInterfaceUserSettingsStore()
         let resolvedSubtitleStyleUserSettingsStore = subtitleStyleUserSettingsStore ?? SubtitleStyleUserSettingsStore()
-        _ = CustomFontLibraryCatalog.registeredSnapshot(forceReload: true)
         let initialSubtitleStyleSettings = Self.initialSubtitleStyleSettings(
             defaultSettings: subtitleStyleSettings,
             using: resolvedSubtitleStyleUserSettingsStore,

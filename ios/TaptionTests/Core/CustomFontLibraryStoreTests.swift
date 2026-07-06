@@ -84,4 +84,60 @@ struct CustomFontLibraryStoreTests {
             ) == "CreatorDisplay-Regular"
         )
     }
+
+    @Test func styleFontCatalogDoesNotNeedCustomSnapshotForBuiltInFamilies() throws {
+        #expect(SubtitleStyleFontCatalog.normalizedFamily(" Helvetica Neue ") == "Helvetica Neue")
+        #expect(SubtitleStyleFontCatalog.normalizedFamily(" ") == SubtitleStyleFontCatalog.defaultFontFamily)
+
+        let source = try sourceText("Taption/Core/Common/Models/SubtitleStyleSettings.swift")
+        let body = try sourceSlice(
+            in: source,
+            from: "nonisolated static func normalizedFamily(_ value: String) -> String",
+            to: "nonisolated static func normalizedFamily(\n        _ value: String,"
+        )
+
+        try expect(
+            "guard !families.contains(trimmed) else",
+            before: "CustomFontLibraryCatalog.registeredSnapshot()",
+            in: body
+        )
+    }
+
+    @Test func contentViewModelInitDoesNotForceCustomFontCatalogReload() throws {
+        let source = try sourceText("Taption/UI/Release/ContentViewModel.swift")
+        let initSource = try sourceSlice(
+            in: source,
+            from: "init(\n        previewMode: Bool = false",
+            to: "let initialSubtitleStyleSettings = Self.initialSubtitleStyleSettings("
+        )
+
+        #expect(!initSource.contains("CustomFontLibraryCatalog.registeredSnapshot(forceReload: true)"))
+    }
+
+    private func sourceText(_ path: String) throws -> String {
+        let iosRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        return try String(
+            contentsOf: iosRoot.appendingPathComponent(path),
+            encoding: .utf8
+        )
+    }
+
+    private func sourceSlice(
+        in source: String,
+        from startNeedle: String,
+        to endNeedle: String
+    ) throws -> Substring {
+        let start = try #require(source.range(of: startNeedle))
+        let end = try #require(source.range(of: endNeedle, range: start.upperBound..<source.endIndex))
+        return source[start.lowerBound..<end.lowerBound]
+    }
+
+    private func expect(_ earlier: String, before later: String, in source: Substring) throws {
+        let earlierRange = try #require(source.range(of: earlier))
+        let laterRange = try #require(source.range(of: later))
+        #expect(earlierRange.lowerBound < laterRange.lowerBound)
+    }
 }

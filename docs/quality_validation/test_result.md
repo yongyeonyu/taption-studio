@@ -16,6 +16,25 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
 - latest release note: `docs/release_notes/RELEASE_v01.00.62.md`
 - latest release-preflight token: v01.00.62 post-01.00.61 editor
   responsiveness fixes and TestFlight build `119` delivery.
+- latest C158 launch-path built-in subtitle font normalization validation:
+  - Scope: built-in subtitle font normalization now returns without touching
+    `CustomFontLibraryCatalog.registeredSnapshot()`, and `ContentViewModel.init`
+    no longer forces `registeredSnapshot(forceReload: true)`.
+  - `git diff --check` passed.
+  - Focused simulator test passed on `iPad Air 11-inch (M4)`:
+    `xcodebuild test -project taption.xcodeproj -scheme Taption -destination
+    'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+    -only-testing:TaptionTests/CustomFontLibraryStoreTests -derivedDataPath
+    /tmp/taption-c158-font-launch-dd -quiet`.
+  - Generic iOS build first failed from `/tmp` generated DerivedData exhaustion
+    (`No space left on device`); after removing generated `/tmp/taption-*dd`
+    build directories, the same generic build passed:
+    `xcodebuild -project taption.xcodeproj -scheme Taption -destination
+    'generic/platform=iOS' -derivedDataPath
+    /tmp/taption-c158-font-launch-build-dd CODE_SIGNING_ALLOWED=NO build
+    -quiet`.
+  - Measured cold-launch p95 / connected-iPad behavior proof is not claimed for
+    this source/build-validated hot-path reduction.
 - latest C157 launch-path temporary-workspace usage validation:
   - Scope: `ContentViewModel.init` now starts `temporaryWorkspaceUsage` at
     `.empty` and defers `TaptionTemporaryWorkspace.usage()` until Settings popup

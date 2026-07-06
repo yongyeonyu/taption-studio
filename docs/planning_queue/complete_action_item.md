@@ -15,6 +15,29 @@
 
 ## 2026-07-06
 
+### `C158 launch-path built-in subtitle font normalization bypass`
+
+- 완료: built-in subtitle font family normalization이 custom font catalog를
+  무조건 등록/스캔하지 않도록 `SubtitleStyleFontCatalog.normalizedFamily(_:)`
+  를 조정했다. 빈 값과 built-in family는 즉시 반환하고, custom font 후보일
+  때만 `CustomFontLibraryCatalog.registeredSnapshot()`을 호출한다.
+- 완료: `ContentViewModel.init`의
+  `CustomFontLibraryCatalog.registeredSnapshot(forceReload: true)` 강제 reload를
+  제거했다. 기본/내장 폰트 설정의 앱 launch path는 custom font library 파일
+  스캔/폰트 등록을 건너뛴다.
+- 검증: `git diff --check` 통과. Focused simulator test 통과:
+  `xcodebuild test -project taption.xcodeproj -scheme Taption -destination
+  'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+  -only-testing:TaptionTests/CustomFontLibraryStoreTests -derivedDataPath
+  /tmp/taption-c158-font-launch-dd -quiet`. Generic iOS build는 첫 시도에서
+  `/tmp` generated DerivedData 공간 부족으로 실패했고, `/tmp/taption-*dd`
+  생성물을 정리한 뒤 같은 명령이 통과했다:
+  `xcodebuild -project taption.xcodeproj -scheme Taption -destination
+  'generic/platform=iOS' -derivedDataPath /tmp/taption-c158-font-launch-build-dd
+  CODE_SIGNING_ALLOWED=NO build -quiet`.
+- 남은 게이트: measured cold-launch p95 and connected-iPad behavior proof are
+  not claimed here.
+
 ### `C157 launch-path temporary-workspace usage scan deferral`
 
 - 완료: `ContentViewModel.init`에서 `TaptionTemporaryWorkspace.usage()` 파일
