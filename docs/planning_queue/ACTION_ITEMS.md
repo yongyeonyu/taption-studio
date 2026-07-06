@@ -1618,15 +1618,30 @@
   - Keyboard shortcuts (`GlobalKeyboardShortcutView`, `KeyboardConfig`),
     hardware-keyboard inline edit (separate live item).
 - Reference candidates (gaps vs commercial NLE / OpenCut v0.3.0, clean-room):
-  1. Drag edge auto-scroll: while dragging a segment/clip/boundary near a
-     viewport edge, auto-scroll the timeline at a rate scaling with edge
-     proximity (OpenCut `use-edge-auto-scroll.ts`: edgeThreshold≈100px, rAF
-     loop). We have no edge auto-scroll — long timelines can't drag a segment
-     past the visible window. High practical value on iPad.
-  2. Standing snap indicator: a full-height vertical guide line drawn at the
-     active snap target during a drag (OpenCut `snap-indicator.tsx` +
-     `use-snap-indicator-position`). We flash boundary snap feedback but have
-     no persistent "you will land here" guide line across the track height.
+  1. **[LANDED — owner "후보 1,2 승인. 실행", commit `cc47305db`]** Drag edge auto-scroll: while dragging a segment/clip/boundary near a viewport
+     edge, auto-scroll the timeline at a rate scaling with edge proximity
+     (OpenCut `use-edge-auto-scroll.ts`: edgeThreshold≈100px, rAF loop,
+     clean-room reference only). Implemented as
+     `TimelineDragEdgeAutoScrollPolicy` (pure velocity policy) +
+     `TimelineDragEdgeAutoScrollClock` (CADisplayLink driver, same
+     begin/end-scoped lifecycle as `TimelineDragPreviewClock`) +
+     `TimelineViewportState.nudgeContentOffset` + a
+     `TimelineDragEdgeAutoScrollModifier` wired into
+     `SubtitleFrameTrackView`. Source of truth is the gesture manager's
+     already-published drag target frame (boundary/segment-move/
+     selection-move), not raw touch pixels, so the translation-based drag
+     contracts are untouched. Proof: isolated build OK,
+     `TimelineDragEdgeAutoScrollPolicyTests` (4) +
+     regression suite (97 tests across viewport/snap policies) pass.
+     Connected-iPad physical drag confirmation not yet done.
+  2. **[LANDED — owner "후보 1,2 승인. 실행", commit `cc47305db`]** Standing snap indicator: a full-height vertical guide line drawn at the active
+     snap target during a drag (OpenCut `snap-indicator.tsx` +
+     `use-snap-indicator-position`, clean-room reference only). We already
+     held the feedback state for the duration of a snap (not a timed
+     flash); the only gap was visual — `SubtitleBoundarySnapFeedbackView`
+     was drawn at single-row height. Changed to span the full track height
+     (`topY: 0, bottomY: size.height`) so it reads as a persistent
+     "you will land here" guide line, matching commercial NLE snap guides.
   3. Timeline markers / user bookmarks: user-placed markers on the ruler,
      jump-to-marker, marker notes (OpenCut `bookmarks`, `move/remove/toggle-
      bookmark` commands). Distinct from VAD cut candidates. Standard NLE
