@@ -261,6 +261,13 @@ extension ContentViewModel {
                     loadVideo(from: mediaURL)
                 }
             } else if let photoLibraryVideoIdentifier {
+                // Owner-requested access algorithm: confirm/request Photos
+                // permission the moment a photo-library project opens so a
+                // denied/limited library surfaces recovery UI instead of a
+                // silently broken project.
+                Task { @MainActor [weak self] in
+                    await self?.ensurePhotoLibraryReadAccess(context: "project_open")
+                }
                 replaceSelectedPhotoLibraryVideo(with: photoLibraryVideoIdentifier)
                 applyProjectTimelineMetadata(mapped)
                 if shouldRestorePhotoLibraryVideoDirectlyForProjectLoad(

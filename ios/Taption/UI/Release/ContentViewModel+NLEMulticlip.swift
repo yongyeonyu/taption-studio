@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import Photos
 
 private struct NLEClipDeletionTargetResolution {
     let clip: AISSProjectMappedClip?
@@ -2119,12 +2120,14 @@ extension ContentViewModel {
 
         var reattachedClipIDs: [String] = []
         var failedClipIDs: [String] = []
+        var failureReasons: [String] = []
         for target in targets {
             if Task.isCancelled { break }
             do {
                 let video = try await loadAsset(target.identifier)
                 guard nleTimelineClips.contains(where: { $0.id == target.clipID }) else {
                     failedClipIDs.append(target.clipID)
+                    failureReasons.append("clip_removed")
                     continue
                 }
                 nleRuntimeAssetByClipID[target.clipID] = video.asset
@@ -2134,8 +2137,14 @@ extension ContentViewModel {
                 reattachedClipIDs.append(target.clipID)
             } catch {
                 failedClipIDs.append(target.clipID)
+                failureReasons.append(Self.photoLibraryReattachFailureReason(for: error))
             }
         }
+        routePhotoLibraryReattachFailureIfNeeded(
+            failureReasons: failureReasons,
+            reattachedCount: reattachedClipIDs.count,
+            context: "nle_runtime_reattachment"
+        )
 
         if !reattachedClipIDs.isEmpty {
             let startsPendingPlayback = pendingNLEMultisourcePlaybackAfterRuntimeReattach
@@ -2158,12 +2167,51 @@ extension ContentViewModel {
                 "failed_clip_count": .int(failedClipIDs.count),
                 "reattached_clip_ids": .string(reattachedClipIDs.joined(separator: ",")),
                 "failed_clip_ids": .string(failedClipIDs.joined(separator: ",")),
+                "failure_reasons": .string(failureReasons.joined(separator: ",")),
+                "photo_access_status": .string(
+                    Self.photoLibraryAccessOutcome(
+                        for: PHPhotoLibrary.authorizationStatus(for: .readWrite)
+                    ).rawValue
+                ),
                 "operation_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
                 "photo_library_reattach_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
                 "status": .string(failedClipIDs.isEmpty ? "ok" : "partial")
             ]
         )
         return reattachedClipIDs.count
+    }
+
+    static func photoLibraryReattachFailureReason(for error: Error) -> String {
+        guard let pipelineError = error as? PhotoLibraryVideoPlaybackPipelineError else {
+            return "load_failed"
+        }
+        switch pipelineError {
+        case .missingIdentifier: return "missing_identifier"
+        case .assetNotFound: return "asset_not_found"
+        case .requestCancelled: return "request_cancelled"
+        case .avAssetUnavailable: return "av_asset_unavailable"
+        case .notAuthorized: return "not_authorized"
+        case .photoKit: return "photokit_error"
+        }
+    }
+
+    /// Owner-reported regression: album-video projects silently failed to
+    /// reattach with no user-visible cause. Route the two actionable failure
+    /// classes to their recovery UI.
+    func routePhotoLibraryReattachFailureIfNeeded(
+        failureReasons: [String],
+        reattachedCount: Int,
+        context: String
+    ) {
+        guard reattachedCount == 0, !failureReasons.isEmpty else { return }
+        if failureReasons.contains("not_authorized") {
+            presentPhotoLibraryAccessDeniedPrompt(context: context)
+            return
+        }
+        if failureReasons.contains("asset_not_found"),
+           PHPhotoLibrary.authorizationStatus(for: .readWrite) == .limited {
+            presentPhotoLimitedLibraryPickerForMissingAssets(context: context)
+        }
     }
 
     @discardableResult

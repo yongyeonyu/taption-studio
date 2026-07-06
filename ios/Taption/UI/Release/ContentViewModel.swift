@@ -197,6 +197,7 @@ final class ContentViewModel: ObservableObject {
     @Published var isImportPickerPresented = false
     @Published var isProjectBrowserPresented = false
     @Published var isCompanionAccessPickerPresented = false
+    @Published var photoLibraryAccessDeniedPromptContext: String?
     @Published var statusMessage: String
     @Published var isPlaying = false
     @Published var playbackVisualIsPlaying = false

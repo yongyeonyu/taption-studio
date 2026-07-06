@@ -171,6 +171,19 @@ struct ContentView: View {
         return appUILocalization.text(AppUIStrings.lumaProjectChooseOverlayPromptTitle)
     }
 
+    private var lumaTrackPromptPresentedBinding: Binding<Bool> {
+        Binding(
+            get: { model.lumaTrackPrompt != nil },
+            set: dismissLumaTrackPromptIfNeeded
+        )
+    }
+
+    private func dismissLumaTrackPromptIfNeeded(_ isPresented: Bool) {
+        if !isPresented {
+            model.cancelLumaTrackPrompt()
+        }
+    }
+
     private func lumaPromptMessage(for prompt: LumaProjectTrackPromptState) -> String {
         let lead: String
         if prompt.options.count == 1 {
@@ -197,11 +210,23 @@ struct ContentView: View {
         }
     }
 
+    private var photoLibraryAccessDeniedPromptBinding: Binding<Bool> {
+        Binding(
+            get: { model.photoLibraryAccessDeniedPromptContext != nil },
+            set: { presented in
+                if !presented {
+                    model.photoLibraryAccessDeniedPromptContext = nil
+                }
+            }
+        )
+    }
+
     private func handleOnAppear() {
         if FirstPublicReleasePolicy.allowsAdConsentSurfaces(environment: model.appEnvironment.environment) {
             adConsentManager.refreshConsentStatusIfNeeded()
         }
         model.onAppear()
+        model.checkPhotoLibraryAccessAtLaunchIfNeeded()
         applyAppUILanguage(currentAppLanguage)
         presentForcedHelpIfNeeded()
     }
@@ -261,14 +286,7 @@ struct ContentView: View {
                 }
                 .confirmationDialog(
                     lumaPromptTitle,
-                    isPresented: Binding(
-                        get: { model.lumaTrackPrompt != nil },
-                        set: { isPresented in
-                            if !isPresented {
-                                model.cancelLumaTrackPrompt()
-                            }
-                        }
-                    ),
+                    isPresented: lumaTrackPromptPresentedBinding,
                     titleVisibility: .visible,
                     presenting: model.lumaTrackPrompt
                 ) { prompt in
@@ -293,6 +311,19 @@ struct ContentView: View {
                     Button(appUILocalization.text(AppUIStrings.subtitleStyleCancelTitle), role: .cancel) {}
                 } message: {
                     Text(appUILocalization.text(AppUIStrings.lumaExportConfirmMessage))
+                }
+                .alert(
+                    appUILocalization.text(AppUIStrings.photoLibraryAccessDeniedAlertTitle),
+                    isPresented: photoLibraryAccessDeniedPromptBinding
+                ) {
+                    Button(appUILocalization.text(AppUIStrings.photoLibraryAccessOpenSettingsButton)) {
+                        model.openPhotoLibraryAccessSettings()
+                    }
+                    Button(appUILocalization.text(AppUIStrings.subtitleStyleCancelTitle), role: .cancel) {
+                        model.photoLibraryAccessDeniedPromptContext = nil
+                    }
+                } message: {
+                    Text(appUILocalization.text(AppUIStrings.photoLibraryAccessDeniedAlertMessage))
                 }
                 .photosPicker(
                     isPresented: model.previewMode ? .constant(false) : $isPhotoVideoPickerPresented,
