@@ -111,6 +111,246 @@
 
 ## P0. Complete NLE / Playback Speed
 
+### `nle-render-engine-restructure-retained-surfaces`
+
+- Owner request (`2026-07-06 KST`): the app still stutters after the C-series
+  checkpoints and the slice 1-6 leaf-isolation work. The owner explicitly
+  approved a full render-architecture teardown ("구조를 갈아 엎어서라도") with
+  the target: Final Cut Pro / LumaFusion-class responsiveness — fast on
+  low-end iPads, locked 120Hz on ProMotion devices. The owner also explicitly
+  requested (a) an enforceable wrapper/helper-minimization directive against
+  AI-coding layer accretion, and (b) concrete hardware-utilization work. For
+  THIS item only, the owner grant covers the normally protected timeline
+  files (`TimelineViewportCanvas.swift`, `TimelineViewportState.swift`,
+  `SubtitleFrameTrackView.swift`, trackpad surfaces, segment visuals); pixel
+  parity is still mandatory (no visible UI/UX change without a separate
+  owner request).
+- Symptom: whole-screen jank during playback, pan/pinch, and global-canvas
+  drag on hardware where heavier NLE apps are smooth.
+- Root-cause audit (verified at current HEAD, `2026-07-06` multi-agent audit;
+  anchor on symbols, not line numbers — the files churn):
+  1. Zero retained/GPU surfaces. Every timeline surface (waveform, ruler,
+     clip boxes, mini-map, segment chrome, static-text tiles) is an
+     immediate-mode SwiftUI `Canvas` CPU-rasterized on the main thread with
+     `rendersAsynchronously: false`; the only CALayer in the app is the
+     `AVPlayerLayer`. Scrolling is `.offset(x:)` re-layout — a NEW body
+     evaluation and tree diff per visual change, not a layer transform. This
+     is the structural reason 120Hz is unreachable: the per-frame unit of
+     work is "rebuild, diff, re-rasterize a view tree" where an NLE's is
+     "update a transform".
+  2. Three unsynchronized CADisplayLinks (two `TimelinePlaybackRenderClock`
+     instances — waveform panel + subtitle track — plus
+     `TimelineDragPreviewClock` during drags), each publishing `@Published`
+     per device-pixel of motion, each re-evaluating its entire
+     `GeometryReader`/content pipeline (the subtitle track closure is a
+     ~1,500-line layout/cache/text pass), twice per frame, unsynchronized.
+     `TimelinePlaybackRenderClockPublishPolicy` caps high zoom at 24Hz — a
+     workaround for CPU-bound drawing, not a fix.
+  3. Fan-out: `playTimePublisher` has 7 live subscribers; a fresh
+     `Task { @MainActor }` is allocated per observer tick
+     (`ContentViewModel+MediaOpen`); gesture ticks publish through
+     `TimelineInteractionStateStore` whose reader fences wrap essentially
+     the whole editor in `AnyView`-erased closures; `ContentViewModel` is an
+     81-`@Published` monolith.
+  4. The C1xx accretion pyramid: ~19 cache/policy/owner types and ~287
+     unique c1XX identifiers sit on the hot path; many burn CPU building
+     signature structs/dictionaries per body evaluation just to CHECK their
+     cache. The subtitle track alone owns 9 `@StateObject` caches plus the
+     C110/C111 shadow bus, dense-primitive reducer, c137 hit-test overlay,
+     and a 4-layer `TimelineFrameXCoordinateCache` stack that materializes a
+     `(0...totalFrames)` coordinate array.
+  5. Main-thread diagnostics tax: `AutomationLogger` synchronously allocates
+     an `ISO8601DateFormatter` per call and does open/seek/write/close file
+     I/O per event on the calling thread across ~5 diagnostic streams with
+     40-70-field dictionaries; per-tick diagnostic structs/strings are built
+     even when nothing is logged.
+  6. Hardware idle: zero Metal, zero Accelerate/vDSP anywhere (waveform
+     extraction is a scalar Int16 walk; `DeviceResourceManager` degrades low
+     tier to 48pts/stride-4 purely to mask that cost); no `drawingGroup`;
+     async-canvas flags default off; `CAFrameRateRange(minimum: 30, ...)`
+     invites ProMotion demotion.
+- Target end-state (the three-domain engine; backend-agnostic seam):
+  1. `TimelineSnapshot`: immutable, versioned document/geometry model built
+     OFF-MAIN only on edits (documentVersion bump from existing mutation
+     funcs — no undo/command-queue rework). Replaces the per-eval signature
+     economy: caches become unnecessary when geometry is rebuilt only on
+     documentVersion change. Memory O(segments), never O(frames).
+  2. `TimelineRenderClock`: ONE CADisplayLink
+     (`preferredFrameRateRange(minimum: 80, maximum: 120, preferred: 120)`
+     on ProMotion; tier-capped strictly by `DeviceResourceManager` profile so
+     120Hz proof devices are never capped) samples AVPlayer time READ-ONLY
+     via `CMTimebase` on the item timebase plus latest gesture state, and
+     emits a POD `FrameInput` (time, offset, scale, dragOverlay) — no
+     Combine, no SwiftUI invalidation on the hot path. The source-FPS
+     AVPlayer periodic observer stays EXACTLY as-is for model bookkeeping
+     (NLE_GOAL_PROTOCOL non-negotiable).
+  3. Retained CALayer surfaces hosted in UIKit behind the EXISTING
+     `TimelineViewportCanvas` ~30-param init facade (both call sites —
+     waveform panel, subtitle track — stay untouched): scroll = container
+     layer bounds/transform mutation inside a `CATransaction` with implicit
+     animations disabled (CoreAnimation server-side); playhead = 1px
+     transform-moved layer; waveform = background-rendered CGImage tile
+     layers keyed in SOURCE space (existing invariant), NSCache byte-cost
+     limit + memory-warning flush; ruler = tile strips + pre-baked
+     digit/timestamp bitmap table; subtitle track = pooled CALayers reusing
+     the EXISTING TextKit raster path verbatim for pixel parity (no SDF/glyph
+     atlas — open-vocabulary CJK); selection/highlight = single layer
+     mutation (obsoletes the C110/C111 bus).
+  4. Metal is a phase-3 backend upgrade behind the same (Snapshot,
+     FrameInput) seam — one `CAMetalLayer` per panel, `CAMetalDisplayLink`,
+     instanced segment quads in persistent `MTLBuffer`s, waveform zoom-bucket
+     texture pyramid, TextKit-sourced tile atlas — pursued ONLY if the
+     CALayer end-state misses the ratcheted CPU budget on-device. The
+     measured bottleneck today is CPU, not GPU; whole-strip Metal is the
+     longest two-parallel-paths bridge and never gates any deletion.
+- Slice plan (each behind a launch-resolved flag, device-gated, legacy path +
+  its caches + their unit tests + their analyzer gate requirements deleted
+  together in the slice AFTER two consecutive device passes — never
+  wholesale, never while the rollback flag still points at a cache-dependent
+  SwiftUI path):
+  0. Pre-engine prerequisites (independent, land now):
+     - `AutomationLogger`/`InteractionDiagnosticsLogger` async rewrite:
+       cached formatter, retained file handles, utility-QoS ring-buffer
+       drain; dry-run `analyze_nle_perceived_delay.py` and both probe
+       scripts against new-logger output; keep the C167-mandated
+       `source_fps`/`observer_fps`/`display_fps` trio byte-compatible.
+     - vDSP/Accelerate waveform extraction (`AudioWaveformExtractor`
+       scalar walk -> `vDSP` min/max stride kernels) with golden-file
+       epsilon tests on the existing `AudioWaveformExtractorTests` /
+       `WaveformPeaksTests` scaffolding. Fact: current tiers are 96/72/48
+       pts at stride 2/2/4 — measure low-tier import CPU BEFORE removing
+       tier degradation.
+     - Launch-resolved frozen flag struct (getenv read once at launch; no
+       per-check NSLock+getenv).
+     - Versioned analyzer gate profiles as a named scripts deliverable: the
+       device probes hard-require C1xx cache evidence
+       (`--min-c115...`, `--max-c116...`, c103/c104/c117-c125/c132/c137
+       flags), so every surface-migration slice ships a forked "engine
+       profile" of requirements (layer-node count, pool reuse, tile
+       hit/miss) or the gate fails closed and the slice is unprovable.
+     - Simulator screenshot-diff harness (none exists in TaptionTests):
+       required before the first visual slice; pixel parity is the
+       acceptance bar.
+     - FREEZE the parallel C1xx cache/memoization lane the moment the spine
+       lands (C149-C152 added four more caches on 2026-07-06 alone) —
+       teardown targets must not grow underneath the migration.
+     - F2 fix: `timeline_drag_preview_updated` builds its diagnostic
+       dictionary on every touch-move regardless of `shouldSeek` — guard or
+       ring-buffer it. (F1 fit-to-view seek throttle is ALREADY FIXED —
+       `usesOverviewSeekThrottle = true` — do not re-solve; waste-ledger
+       rule. The waveform progress-publish storm and mini-map per-segment
+       Path fills are also already fixed — C163 batched lane paths.)
+  1. Spine proving slice (go/no-go for the whole program):
+     `TimelineSnapshot` builder + single `TimelineRenderClock` + FrameInput
+     mailbox driving ONLY a new playhead CALayer behind a flag; legacy
+     clocks untouched. Device proof: 120Hz playhead motion at zoom>1
+     (currently capped 24Hz by C112/C148 policy) with flag-on CPU <=
+     flag-off on the connected-iPad text-visible probe. Delete the playhead
+     detachment watchdog in the following slice (playhead X and viewport
+     offset derive from the same snapshot in the same CATransaction —
+     desync becomes impossible by construction).
+  2. Waveform CGImage tile layers (source-space keys; delete
+     `WaveformColumnRenderCache` FNV fingerprint + `.id()` Canvas teardown
+     path after proof).
+  3. Ruler tile strips + digit/timestamp pre-render table (delete
+     `TimelineRulerRenderDataCache` dual live/retained paths + two static
+     LRUs after proof).
+  4. Mini-map layers (baseline is post-C163 batched paths; this slice also
+     owns deleting the fresh C149 `SubtitleGlobalCanvasSnapshotGeometryCacheOwner`).
+  5. Subtitle track pooled CALayer scene LAST (it owns the measured 77.4%
+     text-visible headline but is highest parity risk). Sub-slices: static
+     chrome -> highlight-as-single-mutation -> drag/handles. Prerequisites
+     in the same PR chain: behavioral geometry tests on the scene builder;
+     owner-approved rewrite of source-literal tests (e.g.
+     `NLEClipStripTimelineLayoutTests` pins cache source text); engine
+     analyzer profile replacing the c103/c104/c115/c116/c119/c122-c125/
+     c132/c137 gate requirements. Then delete: the 9 `@StateObject` caches,
+     C110/C111 shadow bus, dense-primitive reducer, c137 overlay, the
+     4-layer FrameXCoordinateCache stack (both instantiation sites incl.
+     trackpad), and the 4 near-duplicate DiamondHandleView copies.
+  6. Input pipeline: GestureIntent sampled at vsync into FrameInput;
+     coalesced/predicted touches (extend the proven
+     `TimelineTrackpadTouchSurface` pattern); recognizers on the host view;
+     read-only binary-search hit-testing against sorted snapshot arrays
+     (may land earlier); port `TimelineSubtitleSegmentTouchSelectionPolicy`
+     / `SubtitleFrameTrackGestureManager` policy structs VERBATIM (their
+     pure tests are the only automated coverage of proofed gesture areas);
+     drag preview rides FrameInput -> delete `TimelineDragPreviewClock`.
+     Capture touch-timestamp -> os_signpost touch-to-photon intervals here:
+     this produces the physical two-finger UITouch evidence blocking live
+     item `touch-latency-procreate-class-input-pipeline` (simulator drags
+     are inadmissible per waste ledger).
+  7. Fan-out teardown, one publisher per PR, in fan-out order, each deletion
+     preceded by measured publish-count-zero device evidence
+     (`swiftui_playback_publish_budget` counters): playTimePublisher's 7
+     subscribers -> 0; interaction-store fences narrowed; AnyView removal
+     from the widget host; `PlaybackSessionModel` (~10 props) split out of
+     the 81-`@Published` monolith. Removal with zero counts — not
+     coalescing that measures skipped_count=0 (anti-C102/C103 lesson).
+  8. Closeout: ratchet `TEXT_VISIBLE_CPU_P95_MAX` 80 -> 40 only after two
+     consecutive passing device runs on the new subtitle-track path
+     (separate owner-approved scripts-only PR); decide Metal phase-3 by
+     measured budget; delete remaining bridge flags.
+- Wrapper/helper minimization directive (owner-mandated, binding for all
+  engine work and all future hot-path changes):
+  1. A new type (cache/policy/owner/wrapper/helper) may be added on the
+     render hot path ONLY with a deletion-manifest entry naming the existing
+     layers it replaces; manifest approval by Dex, no mechanical ratio.
+  2. Zero per-frame heap allocation on the render hot path (no per-tick
+     Task/dictionary/string/array construction), enforced by an
+     XCTMemoryMetric zero-growth test per surface.
+  3. Diagnostics are compiled off the hot path: os_signpost + POD ring
+     buffer; verbose paths DEBUG-only; no diagnostic struct/string built
+     unless its sink is enabled.
+  4. No `AnyView` on hot paths; no new `@Published`/`@StateObject` cache on
+     timeline surfaces (grep CI gate).
+  5. Legacy path deleted in the slice immediately following its device
+     proof — parallel old/new paths may not coexist past one slice.
+  6. Existing source-literal tests are grandfathered per-area: each is
+     removed only in the same PR that lands its behavioral replacement,
+     with owner approval.
+- Hardware utilization checklist (fold into the slices above):
+  - CoreAnimation server-side scroll (bounds/transform mutation, batched
+    CATransaction, implicit animations disabled) instead of `.offset`
+    re-layout.
+  - ProMotion pacing: `preferredFrameRateRange(min 80, max 120, preferred
+    120)`; remove min-30 ranges that invite demotion; idle-pause the link
+    (keep emitting display-fps evidence during probe windows so
+    `--min-display-fps 119` still passes).
+  - `CMTimebase` read-only sampling for inter-frame playhead interpolation.
+  - Accelerate/vDSP for waveform peaks; consider vImage for tile scaling.
+  - Background TextKit rasterization into NSCache (byte-cost limits +
+    memory-warning flush); pre-baked digit/timestamp bitmaps for ruler.
+  - Coalesced + predicted touches on all timeline gestures; vsync-aligned
+    input application.
+  - os_signpost intervals + MetricKit for touch-to-photon and frame-time
+    evidence; true-vsync frame_time from CADisplayLink timestamps.
+  - `DeviceResourceManager` tier -> quality profile (tile resolution,
+    waveform density, fps cap) — caps keyed strictly off tier; low-end
+    gets fewer pixels, never a different architecture.
+  - AVPlayerLayer stays the video path; MediaCodecRouteOwner seam untouched.
+- Dex owner: entire item (implementation, device proof, deletions).
+- Dex 확인: slice-1 go/no-go device proof before any teardown; each surface
+  deletion after two consecutive device passes; gate-profile fork approval.
+- Jammini owner: none (support-slice reviews only, on request).
+- Jammini 승인 필요: none.
+- 병렬 목표: slice-0 items are parallelizable (logger, vDSP, harness,
+  profiles); surfaces migrate strictly in the listed order afterward.
+- Owner files (initial): `ios/Taption/UX/Release/TimelineInteractionState.swift`,
+  `ios/Taption/UI/Release/TimelineViewportCanvas.swift`,
+  `ios/Taption/UX/Release/TimelineViewportState.swift`,
+  `ios/Taption/UI/Release/SubtitleFrameTrackView.swift`,
+  `ios/Taption/UI/Release/WaveformPanelView.swift`,
+  `ios/Taption/UI/Release/DetailedWaveformView.swift`,
+  `ios/Taption/UI/Release/TimelineRulerView.swift`,
+  `ios/Taption/UI/Release/SubtitleGlobalCanvasView.swift`,
+  `ios/Taption/Core/Common/Diagnostics/AutomationLogger.swift`,
+  `ios/Taption/Core/Release/Media/AudioWaveformExtractor.swift`,
+  new `ios/Taption/UX/Release/TimelineSnapshot.swift`,
+  new `ios/Taption/UX/Release/TimelineRenderClock.swift`,
+  new `ios/Taption/UI/Release/TimelineTrackHostView.swift`,
+  `ios/Scripts/*` analyzer gate profiles.
+
 ### `touch-latency-procreate-class-input-pipeline`
 
 - Symptom: touch response feels slow during editing.
