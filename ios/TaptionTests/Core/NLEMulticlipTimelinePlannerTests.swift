@@ -155,6 +155,48 @@ struct NLEMulticlipTimelinePlannerTests {
         #expect(blocks.map(\.isSelected) == [false, true])
     }
 
+    @Test @MainActor func clipStripBlockCacheReusesBlocksForUnchangedSignature() {
+        let cache = NLEClipStripBlockCacheOwner()
+        let clips = [
+            mappedClip(id: "clip_a", order: 0, startFrame: 0, endFrame: 90, displayName: "A.mov"),
+            mappedClip(id: "clip_b", order: 1, startFrame: 90, endFrame: 150, displayName: "B.mov")
+        ]
+
+        let first = cache.blocks(for: clips, totalFrames: 150, selectedClipID: "clip_b")
+        let second = cache.blocks(for: clips, totalFrames: 150, selectedClipID: "clip_b")
+
+        #expect(first == second)
+        #expect(cache.rebuildCount == 1)
+        #expect(cache.hitCount == 1)
+    }
+
+    @Test @MainActor func clipStripBlockCacheRebuildsForVisibleTimelineSignatureChanges() {
+        let cache = NLEClipStripBlockCacheOwner()
+        let clips = [
+            mappedClip(id: "clip_a", order: 0, startFrame: 0, endFrame: 90, displayName: "A.mov"),
+            mappedClip(id: "clip_b", order: 1, startFrame: 90, endFrame: 150, displayName: "B.mov")
+        ]
+
+        let unselected = cache.blocks(for: clips, totalFrames: 150, selectedClipID: nil)
+        let selected = cache.blocks(for: clips, totalFrames: 150, selectedClipID: "clip_b")
+        let widerTimeline = cache.blocks(for: clips, totalFrames: 300, selectedClipID: "clip_b")
+        let renamed = cache.blocks(
+            for: [
+                mappedClip(id: "clip_a", order: 0, startFrame: 0, endFrame: 90, displayName: "A2.mov"),
+                mappedClip(id: "clip_b", order: 1, startFrame: 90, endFrame: 150, displayName: "B.mov")
+            ],
+            totalFrames: 300,
+            selectedClipID: "clip_b"
+        )
+
+        #expect(unselected.map(\.isSelected) == [false, false])
+        #expect(selected.map(\.isSelected) == [false, true])
+        #expect(widerTimeline[0].widthFraction == 0.3)
+        #expect(renamed.map(\.displayName) == ["A2.mov", "B.mov"])
+        #expect(cache.rebuildCount == 4)
+        #expect(cache.hitCount == 0)
+    }
+
     @Test func deletingClipUsesSelectedOrPlayheadSyncedClipAndClosesGap() throws {
         let clips = [
             mappedClip(id: "clip_a", order: 0, startFrame: 0, endFrame: 90),

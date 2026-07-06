@@ -1,0 +1,1434 @@
+import AVFoundation
+import CoreGraphics
+import CoreVideo
+import Foundation
+import UniformTypeIdentifiers
+import Testing
+@testable import Taption
+
+@MainActor
+extension ContentViewModelTests {
+    @Test func mediaMetadataOpenAppendsNLETimelineManifestAndFocusesNewClip() throws {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        let firstRequestID = UUID()
+        model.metadataRequestID = firstRequestID
+        model.beginPendingNLETimelineMediaOpen(
+            requestID: firstRequestID,
+            source: .file(URL(fileURLWithPath: "/tmp/First.mov")),
+            sourceName: "First.mov"
+        )
+        model.applyVideoMetadata(
+            VideoFileMetadata(
+                duration: 3,
+                fps: 30,
+                resolution: CGSize(width: 1920, height: 1080),
+                details: .empty,
+                sourceTimecode: nil
+            ),
+            sourceName: "First.mov"
+        )
+
+        #expect(model.nleTimelinePrimaryFPS == 30)
+        #expect(model.nleTimelineClips.map(\.id) == ["clip_0_first"])
+        #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0])
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [90])
+        #expect(model.selectedNLEClipID == "clip_0_first")
+        #expect(model.videoState.totalFrames == 90)
+
+        let secondRequestID = UUID()
+        model.metadataRequestID = secondRequestID
+        model.beginPendingNLETimelineMediaOpen(
+            requestID: secondRequestID,
+            source: .file(URL(fileURLWithPath: "/tmp/Second.mov")),
+            sourceName: "Second.mov"
+        )
+        model.applyVideoMetadata(
+            VideoFileMetadata(
+                duration: 2,
+                fps: 24,
+                resolution: CGSize(width: 1280, height: 720),
+                details: .empty,
+                sourceTimecode: nil
+            ),
+            sourceName: "Second.mov"
+        )
+
+        #expect(model.nleTimelinePrimaryFPS == 30)
+        #expect(model.nleTimelineClips.map(\.id) == ["clip_0_first", "clip_1_second"])
+        #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0, 90])
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [90, 150])
+        #expect(model.nleTimelineClips[1].sourceFrameCount == 48)
+        #expect(model.selectedNLEClipID == "clip_1_second")
+        #expect(model.videoState.totalFrames == 150)
+        #expect(model.videoState.currentFrame == 90)
+        #expect(model.videoState.sourceName == "2 clips")
+        #expect(model.timelineCutBoundaryCandidates.count > 0)
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_multiclip_timeline_updated"
+                && fields["mode"] == .string("append")
+                && fields["clip_count"] == .int(2)
+                && fields["selected_clip_id"] == .string("clip_1_second")
+                && hasNonnegativeOperationElapsed(fields)
+                && hasNonnegativeIntegerField("multiclip_import_elapsed_ms", in: fields)
+        })
+
+        #expect(model.focusNLEClip("clip_0_first"))
+        #expect(model.selectedNLEClipID == "clip_0_first")
+        #expect(model.videoState.currentFrame == 0)
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_clip_focus_changed"
+                && fields["clip_id"] == .string("clip_0_first")
+                && hasNonnegativeOperationElapsed(fields)
+                && hasNonnegativeIntegerField("clip_focus_elapsed_ms", in: fields)
+        })
+        #expect(model.moveSelectedNLEClipFocus(.next))
+        #expect(model.selectedNLEClipID == "clip_1_second")
+        #expect(model.videoState.currentFrame == 90)
+        #expect(model.moveSelectedNLEClipFocus(.next))
+        #expect(model.selectedNLEClipID == "clip_1_second")
+
+        model.selectedNLEClipID = "missing_clip"
+        model.videoState.currentFrame = 10_000
+        model.closeVideoOrDeleteFocusedNLEClip()
+        #expect(model.nleTimelineClips.map(\.id) == ["clip_0_first", "clip_1_second"])
+        #expect(model.player != nil)
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_clip_delete_ignored"
+                && fields["status"] == .string("no_selected_or_playhead_synced_clip")
+                && fields["target_resolution"] == .string("none")
+                && fields["clip_count"] == .int(2)
+                && hasNonnegativeOperationElapsed(fields)
+                && hasNonnegativeIntegerField("clip_delete_elapsed_ms", in: fields)
+        })
+
+        model.selectedNLEClipID = "missing_clip"
+        model.seek(toFrame: 100, exact: true, clearsSelection: false)
+        model.closeVideoOrDeleteFocusedNLEClip()
+
+        #expect(model.nleTimelineClips.map(\.id) == ["clip_0_first"])
+        #expect(model.selectedNLEClipID == "clip_0_first")
+        #expect(model.videoState.totalFrames == 90)
+        #expect(model.videoState.currentFrame == 0)
+        #expect(model.videoState.sourceName == "First.mov")
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_clip_deleted"
+                && fields["deleted_clip_id"] == .string("clip_1_second")
+                && fields["target_resolution"] == .string("playhead_synced_clip")
+                && fields["clip_count_after"] == .int(1)
+                && fields["focus_frame"] == .int(0)
+                && hasNonnegativeOperationElapsed(fields)
+                && hasNonnegativeIntegerField("clip_delete_elapsed_ms", in: fields)
+        })
+    }
+
+    @Test func videoCloseButtonDeletesSelectedClipBeforePlayheadSyncedClip() throws {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "First.mov",
+            duration: 3,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Second.mov",
+            duration: 2,
+            fps: 30,
+            resolution: CGSize(width: 1280, height: 720)
+        )
+
+        model.selectedNLEClipID = "clip_0_first"
+        model.seek(toFrame: 100, exact: true, clearsSelection: false)
+        model.closeVideoOrDeleteFocusedNLEClip()
+
+        #expect(model.nleTimelineClips.map(\.id) == ["clip_1_second"])
+        #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0])
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [60])
+        #expect(model.selectedNLEClipID == "clip_1_second")
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_clip_deleted"
+                && fields["source"] == .string("video_player_close_button")
+                && fields["deleted_clip_id"] == .string("clip_0_first")
+                && fields["selected_clip_id_after"] == .string("clip_1_second")
+                && fields["target_resolution"] == .string("selected_clip")
+                && fields["clip_count_after"] == .int(1)
+                && hasNonnegativeOperationElapsed(fields)
+                && hasNonnegativeIntegerField("clip_delete_elapsed_ms", in: fields)
+        })
+    }
+
+    @Test func videoCloseButtonDeletesPlayheadSyncedClipWhenNoClipIsSelected() throws {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "First.mov",
+            duration: 3,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Second.mov",
+            duration: 2,
+            fps: 30,
+            resolution: CGSize(width: 1280, height: 720)
+        )
+
+        model.selectedNLEClipID = nil
+        model.seek(toFrame: 100, exact: true, clearsSelection: false)
+        model.closeVideoOrDeleteFocusedNLEClip()
+
+        #expect(model.nleTimelineClips.map(\.id) == ["clip_0_first"])
+        #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0])
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [90])
+        #expect(model.selectedNLEClipID == "clip_0_first")
+        #expect(model.player != nil)
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_clip_deleted"
+                && fields["source"] == .string("video_player_close_button")
+                && fields["deleted_clip_id"] == .string("clip_1_second")
+                && fields["playhead_synced_clip_id"] == .string("clip_1_second")
+                && fields["target_resolution"] == .string("playhead_synced_clip")
+                && fields["clip_count_after"] == .int(1)
+                && fields["focus_frame"] == .int(0)
+                && hasNonnegativeOperationElapsed(fields)
+                && hasNonnegativeIntegerField("clip_delete_elapsed_ms", in: fields)
+        })
+        #expect(!recorder.events.contains { event, _ in
+            event == "video_closed"
+        })
+    }
+
+    @Test func videoPlayerClipDeleteCleansSubtitlesSpeechRangesAndUndoSnapshot() throws {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "First.mov",
+            duration: 3,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Second.mov",
+            duration: 2,
+            fps: 30,
+            resolution: CGSize(width: 1280, height: 720)
+        )
+        let firstSubtitleID = UUID()
+        let shiftedSubtitleID = UUID()
+        model.subtitles = [
+            SubtitleSegment(id: firstSubtitleID, index: 1, start: 0.2, end: 0.8, text: "first one"),
+            SubtitleSegment(index: 2, start: 2.4, end: 2.9, text: "first two"),
+            SubtitleSegment(id: shiftedSubtitleID, index: 3, start: 3.2, end: 3.8, text: "second one"),
+            SubtitleSegment(index: 4, start: 4.1, end: 4.8, text: "second two")
+        ]
+        model.selectedSubtitleID = firstSubtitleID
+        model.waveformSpeechRanges = [
+            WaveformSpeechRange(start: 0.3, end: 1.0),
+            WaveformSpeechRange(start: 2.9, end: 3.1),
+            WaveformSpeechRange(start: 3.3, end: 3.7),
+            WaveformSpeechRange(start: 4.0, end: 4.4)
+        ]
+
+        model.selectedNLEClipID = "clip_0_first"
+        let confirmation = try #require(model.currentNLEClipDeletionConfirmation())
+        #expect(confirmation.clipName == "First.mov")
+        #expect(confirmation.subtitleCleanupCount == 2)
+        #expect(confirmation.speechRangeCleanupCount == 2)
+
+        #expect(model.deleteFocusedNLEClipFromVideoPlayer())
+
+        #expect(model.nleTimelineClips.map(\.id) == ["clip_1_second"])
+        #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0])
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [60])
+        #expect(model.selectedNLEClipID == "clip_1_second")
+        #expect(model.selectedSubtitleID == nil)
+        #expect(model.subtitles.map(\.text) == ["second one", "second two"])
+        #expect(model.subtitles.map(\.index) == [1, 2])
+        #expect(model.subtitles.first?.id == shiftedSubtitleID)
+        #expect(abs(model.subtitles[0].start - 0.2) < 0.0001)
+        #expect(abs(model.subtitles[0].end - 0.8) < 0.0001)
+        #expect(abs(model.subtitles[1].start - 1.1) < 0.0001)
+        #expect(abs(model.subtitles[1].end - 1.8) < 0.0001)
+        #expect(model.waveformSpeechRanges.count == 2)
+        #expect(abs(model.waveformSpeechRanges[0].start - 0.3) < 0.0001)
+        #expect(abs(model.waveformSpeechRanges[0].end - 0.7) < 0.0001)
+        #expect(abs(model.waveformSpeechRanges[1].start - 1.0) < 0.0001)
+        #expect(abs(model.waveformSpeechRanges[1].end - 1.4) < 0.0001)
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_clip_deleted"
+                && fields["source"] == .string("video_player_clip_delete_button")
+                && fields["deleted_clip_id"] == .string("clip_0_first")
+                && fields["deleted_subtitle_count"] == .int(2)
+                && fields["shifted_subtitle_count"] == .int(2)
+                && fields["deleted_speech_range_count"] == .int(2)
+                && fields["shifted_speech_range_count"] == .int(2)
+                && fields["removed_duration_ms"] == .int(3000)
+                && hasNonnegativeOperationElapsed(fields)
+        })
+
+        #expect(model.undoSubtitleEdit())
+        #expect(model.nleTimelineClips.map(\.id) == ["clip_0_first", "clip_1_second"])
+        #expect(model.waveformSpeechRanges == [
+            WaveformSpeechRange(start: 0.3, end: 1.0),
+            WaveformSpeechRange(start: 2.9, end: 3.1),
+            WaveformSpeechRange(start: 3.3, end: 3.7),
+            WaveformSpeechRange(start: 4.0, end: 4.4)
+        ])
+        #expect(model.subtitles.map(\.text) == ["first one", "first two", "second one", "second two"])
+    }
+
+    @Test func videoPlayerClipDeleteExportSourceMatchesGapClosedTimeline() async throws {
+        let recorder = AutomationEventRecorder()
+        let firstURL = temporaryNLEVideoURL(filename: "delete-export-first.mov")
+        let secondURL = temporaryNLEVideoURL(filename: "delete-export-second.mov")
+        try await makeTinyNLEVideo(at: firstURL, frameCount: 30)
+        try await makeTinyNLEVideo(at: secondURL, frameCount: 30)
+
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: firstURL.lastPathComponent,
+            sourceURL: firstURL,
+            runtimeAsset: AVURLAsset(url: firstURL),
+            duration: 1,
+            fps: 30,
+            resolution: CGSize(width: 160, height: 90)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: secondURL.lastPathComponent,
+            sourceURL: secondURL,
+            runtimeAsset: AVURLAsset(url: secondURL),
+            duration: 1,
+            fps: 30,
+            resolution: CGSize(width: 160, height: 90)
+        )
+        #expect(await waitForAutomationEvent(
+            recorder,
+            named: "nle_multisource_composition_rebuild_completed"
+        ))
+        model.subtitles = [
+            SubtitleSegment(index: 1, start: 0.1, end: 0.8, text: "removed"),
+            SubtitleSegment(index: 2, start: 1.2, end: 1.7, text: "export one"),
+            SubtitleSegment(index: 3, start: 1.75, end: 1.95, text: "export two")
+        ]
+        model.waveformSpeechRanges = [
+            WaveformSpeechRange(start: 0.2, end: 0.6),
+            WaveformSpeechRange(start: 1.2, end: 1.9)
+        ]
+
+        model.selectedNLEClipID = "clip_0_first"
+        #expect(model.deleteFocusedNLEClipFromVideoPlayer())
+        #expect(await waitForAutomationEvent(
+            recorder,
+            named: "nle_multisource_composition_rebuild_completed"
+        ))
+
+        let rebuildEvent = recorder.events.last { event, fields in
+            event == "nle_multisource_composition_rebuild_completed" &&
+                fields["reason"] == .string("clip_delete")
+        }
+        #expect(rebuildEvent?.1["clip_count"] == .int(1))
+        #expect(rebuildEvent?.1["timeline_track_count"] == .int(1))
+        #expect(rebuildEvent?.1["composition_video_track_count"] == .int(1))
+        #expect(rebuildEvent?.1["composition_video_segment_count"] == .int(1))
+        #expect(rebuildEvent?.1["is_player_ready"] == .bool(true))
+
+        guard case .runtimeAsset(let runtimeAsset)? = model.burnedSubtitleVideoExportSource else {
+            Issue.record("Expected gap-closed runtime composition as export source after clip delete.")
+            return
+        }
+        let exportVideoTracks = try await runtimeAsset.asset.loadTracks(withMediaType: .video)
+        let exportVideoTrack = try #require(exportVideoTracks.first)
+        let exportSegments = try await exportVideoTrack.load(.segments)
+        #expect(exportSegments.count == 1)
+        let exportDuration = try await runtimeAsset.asset.load(.duration).seconds
+        #expect(abs(exportDuration - 1.0) < 0.05)
+        #expect(runtimeAsset.displayName == "1 clip")
+        #expect(!runtimeAsset.sourceID.contains("clip_0_first"))
+        #expect(runtimeAsset.sourceID.contains("clip_1_second"))
+
+        let exportSubtitles = model.correctedSubtitlesForCurrentFPS().filter { !$0.isGap }
+        #expect(exportSubtitles.map(\.text) == ["export one", "export two"])
+        #expect(abs((exportSubtitles.first?.start ?? -1) - 0.2) < 0.0001)
+        #expect(abs((exportSubtitles.first?.end ?? -1) - 0.7) < 0.0001)
+        let exportPlan = try SubtitleVideoExportRenderer.makePlan(
+            subtitles: exportSubtitles,
+            settings: .desktopDefault,
+            outputFormat: .mov,
+            widthMode: .matchLoadedVideo,
+            customWidth: nil,
+            loadedVideoWidth: model.subtitleVideoExportLoadedVideoWidth,
+            sourceDisplayName: runtimeAsset.displayName,
+            fallbackBaseName: model.subtitleVideoExportBaseName,
+            fps: model.videoState.normalizedFPS
+        )
+        #expect(exportPlan.totalFrames >= 28)
+        #expect(exportPlan.outputFilename == "1 clip_자막.mov")
+        #expect(model.waveformSpeechRanges == [WaveformSpeechRange(start: 0.2, end: 0.9)])
+    }
+
+    @Test func videoPlayerClipDeleteBurnedExportRendersGapClosedTimelineFile() async throws {
+        let recorder = AutomationEventRecorder()
+        let firstURL = temporaryNLEVideoURL(filename: "burned-delete-first.mov")
+        let secondURL = temporaryNLEVideoURL(filename: "burned-delete-second.mov")
+        try await makeTinyNLEVideo(at: firstURL, frameCount: 30)
+        try await makeTinyNLEVideo(at: secondURL, frameCount: 30)
+
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: firstURL.lastPathComponent,
+            sourceURL: firstURL,
+            runtimeAsset: AVURLAsset(url: firstURL),
+            duration: 1,
+            fps: 30,
+            resolution: CGSize(width: 160, height: 90)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: secondURL.lastPathComponent,
+            sourceURL: secondURL,
+            runtimeAsset: AVURLAsset(url: secondURL),
+            duration: 1,
+            fps: 30,
+            resolution: CGSize(width: 160, height: 90)
+        )
+        #expect(await waitForAutomationEvent(
+            recorder,
+            named: "nle_multisource_composition_rebuild_completed"
+        ))
+        model.subtitles = [
+            SubtitleSegment(index: 1, start: 0.1, end: 0.8, text: "removed"),
+            SubtitleSegment(index: 2, start: 1.2, end: 1.7, text: "burned one"),
+            SubtitleSegment(index: 3, start: 1.75, end: 1.95, text: "burned two")
+        ]
+        model.waveformSpeechRanges = [
+            WaveformSpeechRange(start: 0.2, end: 0.6),
+            WaveformSpeechRange(start: 1.2, end: 1.9)
+        ]
+
+        model.selectedNLEClipID = "clip_0_first"
+        #expect(model.deleteFocusedNLEClipFromVideoPlayer())
+        #expect(await waitForAutomationEvent(
+            recorder,
+            named: "nle_multisource_composition_rebuild_completed"
+        ))
+
+        let exportSource = try #require(model.burnedSubtitleVideoExportSource)
+        let exportSubtitles = model.correctedSubtitlesForCurrentFPS().filter { !$0.isGap }
+        #expect(exportSubtitles.map(\.text) == ["burned one", "burned two"])
+        #expect(abs((exportSubtitles.first?.start ?? -1) - 0.2) < 0.0001)
+
+        let progressRecorder = BurnedExportProgressRecorder()
+        let (outputURL, plan) = try await BurnedSubtitleVideoExportRenderer.prepareAndRender(
+            source: exportSource,
+            subtitles: exportSubtitles,
+            settings: .desktopDefault,
+            outputFormat: .mov,
+            fallbackBaseName: model.subtitleVideoExportBaseName,
+            fps: model.videoState.normalizedFPS,
+            reportProgress: { progress in
+                await progressRecorder.append(progress)
+            }
+        )
+        defer { try? FileManager.default.removeItem(at: outputURL.deletingLastPathComponent()) }
+
+        #expect(BurnedSubtitleVideoExportRenderer.outputFileIsUsable(outputURL))
+        let fileSize = try #require(
+            FileManager.default.attributesOfItem(atPath: outputURL.path)[.size] as? NSNumber
+        )
+        #expect(fileSize.int64Value > 0)
+        let renderedAsset = AVURLAsset(url: outputURL)
+        let renderedDuration = try await renderedAsset.load(.duration).seconds
+        let renderedVideoTracks = try await renderedAsset.loadTracks(withMediaType: .video)
+        #expect(renderedVideoTracks.count == 1)
+        #expect(abs(renderedDuration - 1.0) < 0.25)
+        #expect(abs(plan.duration - 1.0) < 0.05)
+        #expect(plan.outputFilename == "1 clip_자막입힘.mov")
+        #expect(await progressRecorder.hasSamples())
+        #expect(model.waveformSpeechRanges == [WaveformSpeechRange(start: 0.2, end: 0.9)])
+    }
+
+    @Test func nleMultisourceWaveformReloadSkipsAutomaticVAD() async throws {
+        let recorder = AutomationEventRecorder()
+        var combinedLoaderCallCount = 0
+        let model = ContentViewModel(
+            previewMode: false,
+            speechRegionAssetLoader: { request in
+                return Task {
+                    WaveformSpeechRegionLoadResult(
+                        requestID: request.requestID,
+                        extraction: AudioSpeechRegionExtractionResult(
+                            speechRanges: [],
+                            duration: request.durationHint ?? 0,
+                            detectorLabel: "unexpected",
+                            detectorSource: "unexpected"
+                        ),
+                        elapsedMilliseconds: 0,
+                        isCancelled: false
+                    )
+                }
+            },
+            waveformSpeechRegionCombinedAssetLoader: { request in
+                combinedLoaderCallCount += 1
+                return Task {
+                    let waveform = WaveformAsyncLoader.makeResult(
+                        requestID: request.waveformRequestID,
+                        sourceID: request.sourceID,
+                        durationHint: request.durationHint,
+                        fps: request.fps,
+                        waveform: WaveformPeakResult(waveform: [0.2, 0.8, 0.4], duration: 2),
+                        elapsedMilliseconds: 6
+                    )
+                    let speechRegion = WaveformSpeechRegionLoadResult(
+                        requestID: request.speechRegionRequestID,
+                        extraction: AudioSpeechRegionExtractionResult(
+                            speechRanges: [WaveformSpeechRange(start: 0.2, end: 0.9)],
+                            duration: 2,
+                            detectorLabel: "WebRTC VAD (BSD)",
+                            detectorSource: "webrtc_vad_bsd"
+                        ),
+                        elapsedMilliseconds: 6,
+                        isCancelled: false
+                    )
+                    return WaveformSpeechRegionCombinedLoadResult(
+                        waveform: waveform,
+                        speechRegion: speechRegion,
+                        usedCombinedReader: true,
+                        cacheHit: false
+                    )
+                }
+            },
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 2,
+            currentFrame: 0,
+            totalFrames: 60,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080),
+            sourceName: "2 clips"
+        )
+        model.player = AVPlayer(playerItem: AVPlayerItem(asset: AVMutableComposition()))
+        model.loadedMediaRuntimeOverrides = ContentViewModel.LoadedMediaRuntimeOverrides(
+            exportSource: nil,
+            waveformSourceID: "nle_multisource_composition",
+            waveformCacheKey: "nle|unit-test-cache"
+        )
+
+        model.reloadWaveformAndSpeechRegionsForNLEMultisourceComposition(
+            reason: "unit_test",
+            cacheKey: "nle|unit-test-cache"
+        )
+
+        #expect(combinedLoaderCallCount == 0)
+        #expect(model.waveformSpeechRanges.isEmpty)
+        #expect(model.waveformSpeechRegionLoadState == .idle)
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_multisource_waveform_reload_requested"
+                && fields["load_mode"] == .string("waveform_only")
+                && fields["cache_key"] == .string("nle|unit-test-cache")
+                && fields["vad_enabled"] == .bool(false)
+                && fields["speech_range_count"] == .int(0)
+        })
+    }
+
+    @Test func nleMultisourceWaveformReloadCanPreserveExistingSpeechRangesWithoutVADReload() throws {
+        let recorder = AutomationEventRecorder()
+        var combinedLoaderCallCount = 0
+        let model = ContentViewModel(
+            previewMode: false,
+            waveformSpeechRegionCombinedAssetLoader: { request in
+                combinedLoaderCallCount += 1
+                return Task {
+                    WaveformSpeechRegionCombinedLoadResult(
+                        waveform: WaveformAsyncLoader.makeResult(
+                            requestID: request.waveformRequestID,
+                            sourceID: request.sourceID,
+                            durationHint: request.durationHint,
+                            fps: request.fps,
+                            waveform: WaveformPeakResult(waveform: [], duration: 0),
+                            elapsedMilliseconds: 0
+                        ),
+                        speechRegion: WaveformSpeechRegionLoadResult(
+                            requestID: request.speechRegionRequestID,
+                            extraction: AudioSpeechRegionExtractionResult(
+                                speechRanges: [],
+                                duration: 0,
+                                detectorLabel: "unexpected",
+                                detectorSource: "unexpected"
+                            ),
+                            elapsedMilliseconds: 0,
+                            isCancelled: false
+                        ),
+                        usedCombinedReader: true,
+                        cacheHit: false
+                    )
+                }
+            },
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+        let preservedRanges = [WaveformSpeechRange(start: 0.3, end: 1.4)]
+        model.waveformSpeechRanges = preservedRanges
+        model.player = AVPlayer(playerItem: AVPlayerItem(asset: AVMutableComposition()))
+        model.loadedMediaRuntimeOverrides = ContentViewModel.LoadedMediaRuntimeOverrides(
+            exportSource: nil,
+            waveformSourceID: "nle_multisource_composition",
+            waveformCacheKey: "nle|preserve-vad"
+        )
+
+        model.reloadWaveformAndSpeechRegionsForNLEMultisourceComposition(
+            reason: "clip_split",
+            cacheKey: "nle|preserve-vad",
+            preservesExistingSpeechRanges: true
+        )
+
+        #expect(combinedLoaderCallCount == 0)
+        #expect(model.waveformSpeechRanges == preservedRanges)
+        #expect(model.waveformSpeechRegionLoadState.accessibilityValue == "loaded 1 ranges Reused VAD")
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_multisource_waveform_reload_requested"
+                && fields["load_mode"] == .string("waveform_only_preserving_speech_region")
+                && fields["vad_reused"] == .bool(true)
+                && fields["speech_range_count"] == .int(1)
+                && fields["vad_enabled"] == .bool(false)
+        })
+    }
+
+    @Test func selectedNLEClipMoveReordersAdjacentClipAndLogsLatency() throws {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "First.mov",
+            duration: 3,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Second.mov",
+            duration: 2,
+            fps: 24,
+            resolution: CGSize(width: 1280, height: 720)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Third.mov",
+            duration: 1,
+            fps: 30,
+            resolution: CGSize(width: 960, height: 540)
+        )
+        #expect(model.focusNLEClip("clip_1_second"))
+        let initialAvailability = try #require(model.selectedNLEClipMoveAvailability())
+        #expect(initialAvailability.canMovePrevious == true)
+        #expect(initialAvailability.canMoveNext == true)
+        model.waveformSpeechRanges = [
+            WaveformSpeechRange(start: 0.5, end: 1.0),
+            WaveformSpeechRange(start: 3.2, end: 3.6),
+            WaveformSpeechRange(start: 5.2, end: 5.6)
+        ]
+
+        #expect(model.moveSelectedNLEClip(.previous))
+
+        #expect(model.nleTimelineClips.map(\.id) == ["clip_1_second", "clip_0_first", "clip_2_third"])
+        #expect(model.nleTimelineClips.map(\.order) == [0, 1, 2])
+        #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0, 60, 150])
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [60, 150, 180])
+        #expect(model.nleTimelineClips[0].sourceStartFrame == 0)
+        #expect(model.nleTimelineClips[0].sourceEndFrame == 48)
+        #expect(model.nleTimelineClips[1].sourceStartFrame == 0)
+        #expect(model.nleTimelineClips[1].sourceEndFrame == 90)
+        #expect(model.selectedNLEClipID == "clip_1_second")
+        #expect(model.videoState.totalFrames == 180)
+        #expect(model.videoState.currentFrame == 0)
+        #expect(model.waveformSpeechRanges == [
+            WaveformSpeechRange(start: 0.2, end: 0.6),
+            WaveformSpeechRange(start: 2.5, end: 3.0),
+            WaveformSpeechRange(start: 5.2, end: 5.6)
+        ])
+        let movedAvailability = try #require(model.selectedNLEClipMoveAvailability())
+        #expect(movedAvailability.canMovePrevious == false)
+        #expect(movedAvailability.canMoveNext == true)
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_clip_moved"
+                && fields["clip_id"] == .string("clip_1_second")
+                && fields["moved_clip_id"] == .string("clip_1_second")
+                && fields["displaced_clip_id"] == .string("clip_0_first")
+                && fields["direction"] == .string("previous")
+                && fields["from_index"] == .int(1)
+                && fields["to_index"] == .int(0)
+                && fields["timeline_start_frame"] == .int(0)
+                && fields["timeline_end_frame"] == .int(60)
+                && fields["timeline_total_frames"] == .int(180)
+                && fields["clip_count_after"] == .int(3)
+                && fields["vad_reused"] == .bool(true)
+                && fields["speech_range_count_before"] == .int(3)
+                && fields["speech_range_count_after"] == .int(3)
+                && fields["deleted_speech_range_count"] == .int(0)
+                && fields["shifted_speech_range_count"] == .int(2)
+                && hasNonnegativeOperationElapsed(fields)
+                && hasNonnegativeIntegerField("clip_move_elapsed_ms", in: fields)
+        })
+
+        #expect(model.moveSelectedNLEClip(.previous) == false)
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_clip_move_ignored"
+                && fields["clip_id"] == .string("clip_1_second")
+                && fields["direction"] == .string("previous")
+                && hasNonnegativeOperationElapsed(fields)
+                && hasNonnegativeIntegerField("clip_move_elapsed_ms", in: fields)
+        })
+    }
+
+    @Test func selectedNLEClipGapSnapRipplesSubtitlesSpeechRangesAndUndoSnapshot() throws {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "First.mov",
+            duration: 3,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Second.mov",
+            duration: 2,
+            fps: 30,
+            resolution: CGSize(width: 1280, height: 720)
+        )
+        let removedSubtitleID = UUID()
+        model.subtitles = [
+            SubtitleSegment(index: 1, start: 0.4, end: 0.9, text: "first"),
+            SubtitleSegment(id: removedSubtitleID, index: 2, start: 2.2, end: 2.8, text: "gap"),
+            SubtitleSegment(index: 3, start: 3.2, end: 3.8, text: "selected"),
+            SubtitleSegment(index: 4, start: 5.1, end: 5.5, text: "after selected")
+        ]
+        model.selectedSubtitleID = removedSubtitleID
+        model.waveformSpeechRanges = [
+            WaveformSpeechRange(start: 0.5, end: 1.0),
+            WaveformSpeechRange(start: 2.2, end: 2.6),
+            WaveformSpeechRange(start: 3.1, end: 3.6),
+            WaveformSpeechRange(start: 5.2, end: 5.5)
+        ]
+
+        #expect(model.focusNLEClip("clip_0_first"))
+        #expect(model.adjustSelectedNLEClip(edge: .trailing, direction: .shorten, frameDelta: 30))
+        #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0, 90])
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [60, 150])
+        #expect(model.focusNLEClip("clip_1_second"))
+
+        #expect(model.closeSelectedNLEClipPreviousGap(source: "test_gap_snap"))
+
+        #expect(model.nleTimelineClips.map(\.id) == ["clip_0_first", "clip_1_second"])
+        #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0, 60])
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [60, 120])
+        #expect(model.nleTimelineClips[1].sourceStartFrame == 0)
+        #expect(model.nleTimelineClips[1].sourceEndFrame == 60)
+        #expect(model.selectedNLEClipID == "clip_1_second")
+        #expect(model.selectedSubtitleID == nil)
+        #expect(model.subtitles.map(\.text) == ["first", "selected", "after selected"])
+        #expect(model.subtitles.map(\.index) == [1, 2, 3])
+        #expect(abs(model.subtitles[1].start - 2.2) < 0.0001)
+        #expect(abs(model.subtitles[1].end - 2.8) < 0.0001)
+        #expect(abs(model.subtitles[2].start - 5.1) < 0.0001)
+        #expect(model.waveformSpeechRanges == [
+            WaveformSpeechRange(start: 0.5, end: 1.0),
+            WaveformSpeechRange(start: 2.1, end: 2.6),
+            WaveformSpeechRange(start: 5.2, end: 5.5)
+        ])
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_clip_gap_snapped"
+                && fields["source"] == .string("test_gap_snap")
+                && fields["clip_id"] == .string("clip_1_second")
+                && fields["previous_clip_id"] == .string("clip_0_first")
+                && fields["removed_gap_start_frame"] == .int(60)
+                && fields["removed_gap_end_frame"] == .int(90)
+                && fields["removed_gap_frame_count"] == .int(30)
+                && fields["deleted_subtitle_count"] == .int(1)
+                && fields["shifted_subtitle_count"] == .int(1)
+                && fields["deleted_speech_range_count"] == .int(1)
+                && fields["shifted_speech_range_count"] == .int(1)
+                && fields["vad_reused"] == .bool(true)
+                && hasNonnegativeOperationElapsed(fields)
+                && hasNonnegativeIntegerField("clip_gap_snap_elapsed_ms", in: fields)
+        })
+
+        #expect(model.undoSubtitleEdit())
+        #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0, 90])
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [60, 150])
+        #expect(model.subtitles.map(\.text) == ["first", "gap", "selected", "after selected"])
+        #expect(model.waveformSpeechRanges == [
+            WaveformSpeechRange(start: 0.5, end: 1.0),
+            WaveformSpeechRange(start: 2.2, end: 2.6),
+            WaveformSpeechRange(start: 3.1, end: 3.6),
+            WaveformSpeechRange(start: 5.2, end: 5.5)
+        ])
+    }
+
+    @Test func selectedNLEClipGapSnapSaveReopenAndBurnedExportMatchClosedTimeline() async throws {
+        let localProject = makeLocalProjectStore()
+        defer { try? FileManager.default.removeItem(at: localProject.directory.deletingLastPathComponent()) }
+        let recorder = AutomationEventRecorder()
+        let firstURL = temporaryNLEVideoURL(filename: "gap-snap-first.mov")
+        let secondURL = temporaryNLEVideoURL(filename: "gap-snap-second.mov")
+        try await makeTinyNLEVideo(at: firstURL, frameCount: 30)
+        try await makeTinyNLEVideo(at: secondURL, frameCount: 30)
+
+        let model = ContentViewModel(
+            previewMode: false,
+            localProjectStore: localProject.store,
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: firstURL.lastPathComponent,
+            sourceURL: firstURL,
+            runtimeAsset: AVURLAsset(url: firstURL),
+            duration: 1,
+            fps: 30,
+            resolution: CGSize(width: 160, height: 90)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: secondURL.lastPathComponent,
+            sourceURL: secondURL,
+            runtimeAsset: AVURLAsset(url: secondURL),
+            duration: 1,
+            fps: 30,
+            resolution: CGSize(width: 160, height: 90)
+        )
+        #expect(await waitForAutomationEvent(
+            recorder,
+            matching: { event, fields in
+                event == "nle_multisource_composition_rebuild_completed" &&
+                    fields["reason"] == .string("media_open")
+            }
+        ))
+        model.subtitles = [
+            SubtitleSegment(index: 1, start: 0.2, end: 0.5, text: "first"),
+            SubtitleSegment(index: 2, start: 0.75, end: 0.85, text: "gap"),
+            SubtitleSegment(index: 3, start: 1.1, end: 1.4, text: "selected")
+        ]
+        model.waveformSpeechRanges = [
+            WaveformSpeechRange(start: 0.2, end: 0.5),
+            WaveformSpeechRange(start: 0.75, end: 0.85),
+            WaveformSpeechRange(start: 1.1, end: 1.4)
+        ]
+
+        #expect(model.focusNLEClip("clip_0_first"))
+        #expect(model.adjustSelectedNLEClip(edge: .trailing, direction: .shorten, frameDelta: 10))
+        #expect(model.focusNLEClip("clip_1_second"))
+        #expect(model.closeSelectedNLEClipPreviousGap(source: "test_gap_snap_export"))
+        #expect(await waitForAutomationEvent(
+            recorder,
+            matching: { event, fields in
+                event == "nle_multisource_composition_rebuild_completed" &&
+                    fields["reason"] == .string("clip_gap_snap")
+            }
+        ))
+
+        #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0, 20])
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [20, 50])
+        #expect(model.nleTimelineClips.map(\.sourceStartFrame) == [0, 0])
+        #expect(model.nleTimelineClips.map(\.sourceEndFrame) == [20, 30])
+        #expect(model.subtitles.map(\.text) == ["first", "selected"])
+        #expect(abs(model.subtitles[1].start - (23.0 / 30.0)) < 0.001)
+        #expect(abs(model.subtitles[1].end - (32.0 / 30.0)) < 0.001)
+        #expect(model.waveformSpeechRanges.count == 2)
+        #expect(abs(model.waveformSpeechRanges[1].start - (23.0 / 30.0)) < 0.001)
+        #expect(abs(model.waveformSpeechRanges[1].end - (32.0 / 30.0)) < 0.001)
+
+        guard case .runtimeAsset(let runtimeAsset)? = model.burnedSubtitleVideoExportSource else {
+            Issue.record("Expected gap-snapped runtime composition as export source.")
+            return
+        }
+        let exportDuration = try await runtimeAsset.asset.load(.duration).seconds
+        #expect(abs(exportDuration - (50.0 / 30.0)) < 0.05)
+        let exportVideoTracks = try await runtimeAsset.asset.loadTracks(withMediaType: .video)
+        let exportVideoTrack = try #require(exportVideoTracks.first)
+        let exportSegments = try await exportVideoTrack.load(.segments)
+        #expect(exportSegments.count == 2)
+        #expect(runtimeAsset.sourceID.contains("clip_0_first:0-20:0-20:30"))
+        #expect(runtimeAsset.sourceID.contains("clip_1_second:20-50:0-30:30"))
+
+        let exportSubtitles = model.correctedSubtitlesForCurrentFPS().filter { !$0.isGap }
+        let progressRecorder = BurnedExportProgressRecorder()
+        let (outputURL, plan) = try await BurnedSubtitleVideoExportRenderer.prepareAndRender(
+            source: .runtimeAsset(runtimeAsset),
+            subtitles: exportSubtitles,
+            settings: .desktopDefault,
+            outputFormat: .mov,
+            fallbackBaseName: model.subtitleVideoExportBaseName,
+            fps: model.videoState.normalizedFPS,
+            reportProgress: { progress in
+                await progressRecorder.append(progress)
+            }
+        )
+        defer { try? FileManager.default.removeItem(at: outputURL.deletingLastPathComponent()) }
+
+        #expect(BurnedSubtitleVideoExportRenderer.outputFileIsUsable(outputURL))
+        let renderedAsset = AVURLAsset(url: outputURL)
+        let renderedDuration = try await renderedAsset.load(.duration).seconds
+        let renderedVideoTracks = try await renderedAsset.loadTracks(withMediaType: .video)
+        #expect(renderedVideoTracks.count == 1)
+        #expect(abs(renderedDuration - (50.0 / 30.0)) < 0.25)
+        #expect(abs(plan.duration - (50.0 / 30.0)) < 0.05)
+        #expect(await progressRecorder.hasSamples())
+
+        let result = try #require(
+            model.saveCurrentLocalProjectSnapshot(reason: "nle_gap_snap_roundtrip_test", updatesStatus: false)
+        )
+        let loaded = try AISSProjectEditableTrackLoader.loadEditableFinalTrack(from: result.projectURL)
+        #expect(loaded.mappedFields.clips.map(\.id) == ["clip_0_first", "clip_1_second"])
+        #expect(loaded.mappedFields.clips.map(\.timelineStartFrame) == [0, 20])
+        #expect(loaded.mappedFields.clips.map(\.timelineEndFrame) == [20, 50])
+        #expect(loaded.mappedFields.clips.map(\.sourceStartFrame) == [0, 0])
+        #expect(loaded.mappedFields.clips.map(\.sourceEndFrame) == [20, 30])
+        #expect(loaded.mappedFields.selectedNLEClipID == "clip_1_second")
+
+        let reopenedRecorder = AutomationEventRecorder()
+        let reopened = ContentViewModel(
+            previewMode: false,
+            localProjectStore: localProject.store,
+            automationLogger: { event, fields in
+                reopenedRecorder.append(event, fields: fields)
+            }
+        )
+        reopened.loadAISSProject(from: result.projectURL)
+        #expect(reopened.nleTimelineClips.map(\.timelineStartFrame) == [0, 20])
+        #expect(reopened.nleTimelineClips.map(\.timelineEndFrame) == [20, 50])
+        #expect(reopened.nleTimelineClips.map(\.sourceEndFrame) == [20, 30])
+        #expect(reopened.selectedNLEClipID == "clip_1_second")
+        #expect(reopened.subtitles.map(\.text) == ["first", "selected"])
+        #expect(await waitForAutomationEvent(
+            reopenedRecorder,
+            matching: { event, fields in
+                event == "nle_multisource_composition_rebuild_completed" &&
+                    fields["reason"] == .string("project_metadata")
+            }
+        ))
+    }
+
+    @Test func selectedNLEClipSplitCutsSingleManifestClipAtPlayhead() throws {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Single.mov",
+            duration: 4,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+
+        let originalClipID = try #require(model.nleTimelineClips.first?.id)
+        let rightClipID = "\(originalClipID)_cut_60"
+
+        #expect(model.splitNLEClip(originalClipID, atFrame: 60))
+
+        #expect(model.nleTimelineClips.map(\.id) == [originalClipID, rightClipID])
+        #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0, 60])
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [60, 120])
+        #expect(model.selectedNLEClipID == rightClipID)
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_clip_split"
+                && fields["clip_id"] == .string(originalClipID)
+                && fields["right_clip_id"] == .string(rightClipID)
+                && fields["split_frame"] == .int(60)
+                && fields["clip_count_after"] == .int(2)
+        })
+    }
+
+    @Test func selectedNLEClipSplitCutsManifestClipAtPlayhead() throws {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "First.mov",
+            duration: 3,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Second.mov",
+            duration: 2,
+            fps: 24,
+            resolution: CGSize(width: 1280, height: 720)
+        )
+
+        #expect(model.splitNLEClip("clip_1_second", atFrame: 120))
+
+        #expect(model.nleTimelineClips.map(\.id) == ["clip_0_first", "clip_1_second", "clip_1_second_cut_120"])
+        #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0, 90, 120])
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [90, 120, 150])
+        #expect(model.nleTimelineClips.map(\.order) == [0, 1, 2])
+        #expect(model.nleTimelineClips[1].sourceFrameCount == 24)
+        #expect(model.nleTimelineClips[2].sourceFrameCount == 24)
+        #expect(model.nleTimelineClips[1].sourceStartFrame == 0)
+        #expect(model.nleTimelineClips[1].sourceEndFrame == 24)
+        #expect(model.nleTimelineClips[2].sourceStartFrame == 24)
+        #expect(model.nleTimelineClips[2].sourceEndFrame == 48)
+        #expect(model.selectedNLEClipID == "clip_1_second_cut_120")
+        #expect(model.videoState.totalFrames == 150)
+        #expect(model.videoState.currentFrame == 120)
+        #expect(model.videoState.sourceName == "3 clips")
+        #expect(model.timelineCutBoundaryCandidates.count > 0)
+        let availability = try #require(model.selectedNLEClipAdjustmentAvailability(minimumFrameCount: 2))
+        #expect(availability.clipID == "clip_1_second_cut_120")
+        #expect(availability.canShortenLeading == true)
+        #expect(availability.canShortenTrailing == true)
+        #expect(availability.canLengthenLeading == true)
+        #expect(availability.canLengthenTrailing == false)
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_clip_split"
+                && fields["clip_id"] == .string("clip_1_second")
+                && fields["right_clip_id"] == .string("clip_1_second_cut_120")
+                && fields["split_frame"] == .int(120)
+                && fields["clip_count_after"] == .int(3)
+                && hasNonnegativeOperationElapsed(fields)
+                && hasNonnegativeIntegerField("clip_split_elapsed_ms", in: fields)
+        })
+
+        #expect(
+            model.adjustSelectedNLEClip(
+                edge: .trailing,
+                direction: .shorten,
+                frameDelta: 10,
+                minimumFrameCount: 2
+            )
+        )
+        #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0, 90, 120])
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [90, 120, 140])
+        #expect(model.videoState.totalFrames == 140)
+        #expect(model.videoState.currentFrame == 120)
+
+        #expect(
+            model.adjustSelectedNLEClip(
+                edge: .leading,
+                direction: .shorten,
+                frameDelta: 10,
+                minimumFrameCount: 2
+            )
+        )
+        #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0, 90, 130])
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [90, 120, 140])
+        #expect(model.videoState.currentFrame == 130)
+        #expect(model.selectedNLEClipAdjustmentAvailability(minimumFrameCount: 2)?.canLengthenLeading == true)
+
+        #expect(
+            model.adjustSelectedNLEClip(
+                edge: .leading,
+                direction: .lengthen,
+                frameDelta: 50,
+                minimumFrameCount: 2
+            )
+        )
+        #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0, 90, 120])
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [90, 120, 170])
+        #expect(model.nleTimelineClips[2].sourceStartFrame == 0)
+        #expect(model.nleTimelineClips[2].sourceEndFrame == 40)
+        #expect(model.videoState.currentFrame == 130)
+        #expect(
+            model.adjustSelectedNLEClip(
+                edge: .trailing,
+                direction: .lengthen,
+                frameDelta: 1,
+                minimumFrameCount: 2
+            )
+        )
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [90, 120, 171])
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_clip_adjusted"
+                && fields["clip_id"] == .string("clip_1_second_cut_120")
+                && fields["edge"] == .string("trailing")
+                && fields["direction"] == .string("shorten")
+                && fields["applied_frame_delta"] == .int(10)
+                && hasNonnegativeOperationElapsed(fields)
+                && hasNonnegativeIntegerField("clip_trim_adjust_elapsed_ms", in: fields)
+        })
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_clip_adjusted"
+                && fields["clip_id"] == .string("clip_1_second_cut_120")
+                && fields["edge"] == .string("trailing")
+                && fields["direction"] == .string("lengthen")
+                && fields["applied_frame_delta"] == .int(1)
+                && hasNonnegativeOperationElapsed(fields)
+                && hasNonnegativeIntegerField("clip_trim_adjust_elapsed_ms", in: fields)
+        })
+
+        #expect(model.splitNLEClip("clip_1_second", atFrame: 90) == false)
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_clip_split_ignored"
+                && fields["clip_id"] == .string("clip_1_second")
+                && fields["split_frame"] == .int(90)
+                && hasNonnegativeOperationElapsed(fields)
+                && hasNonnegativeIntegerField("clip_split_elapsed_ms", in: fields)
+        })
+    }
+
+    @Test func selectedNLEClipSplitReusesVADRangesAndRecordsUndoSnapshot() throws {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "First.mov",
+            duration: 3,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Second.mov",
+            duration: 2,
+            fps: 24,
+            resolution: CGSize(width: 1280, height: 720)
+        )
+        let originalRanges = [
+            WaveformSpeechRange(start: 0.2, end: 4.6),
+            WaveformSpeechRange(start: 4.8, end: 5.0)
+        ]
+        model.waveformSpeechRanges = originalRanges
+
+        #expect(model.splitNLEClip("clip_1_second", atFrame: 120))
+
+        let splitRanges = [
+            WaveformSpeechRange(start: 0.2, end: 4.0),
+            WaveformSpeechRange(start: 4.0, end: 4.6),
+            WaveformSpeechRange(start: 4.8, end: 5.0)
+        ]
+        #expect(model.waveformSpeechRanges == splitRanges)
+        #expect(model.waveformSpeechRegionLoadState.accessibilityValue == "loaded 3 ranges Reused VAD")
+        #expect(model.canUndoSubtitleEdit == true)
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_clip_split"
+                && fields["vad_reused"] == .bool(true)
+                && fields["speech_range_count_before"] == .int(2)
+                && fields["speech_range_count_after"] == .int(3)
+        })
+
+        #expect(model.undoSubtitleEdit())
+        #expect(model.nleTimelineClips.map(\.id) == ["clip_0_first", "clip_1_second"])
+        #expect(model.selectedNLEClipID == "clip_1_second")
+        #expect(model.waveformSpeechRanges == originalRanges)
+        #expect(model.canRedoSubtitleEdit == true)
+        #expect(recorder.events.contains { event, fields in
+            event == "subtitle_edit_undone"
+                && fields["restored_nle_snapshot"] == .bool(true)
+                && fields["nle_clip_count"] == .int(2)
+        })
+
+        #expect(model.redoSubtitleEdit())
+        #expect(model.nleTimelineClips.map(\.id) == ["clip_0_first", "clip_1_second", "clip_1_second_cut_120"])
+        #expect(model.selectedNLEClipID == "clip_1_second_cut_120")
+        #expect(model.waveformSpeechRanges == splitRanges)
+        #expect(recorder.events.contains { event, fields in
+            event == "subtitle_edit_redone"
+                && fields["restored_nle_snapshot"] == .bool(true)
+                && fields["nle_clip_count"] == .int(3)
+        })
+    }
+
+    @Test func selectedNLEClipAdjustmentTrimsVADRangesAndRecordsUndoSnapshot() throws {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "First.mov",
+            duration: 3,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Second.mov",
+            duration: 2,
+            fps: 30,
+            resolution: CGSize(width: 1280, height: 720)
+        )
+        let originalRanges = [
+            WaveformSpeechRange(start: 0.5, end: 1.0),
+            WaveformSpeechRange(start: 2.4, end: 2.8),
+            WaveformSpeechRange(start: 3.2, end: 3.8)
+        ]
+        model.waveformSpeechRanges = originalRanges
+        model.selectedNLEClipID = "clip_0_first"
+
+        #expect(
+            model.adjustSelectedNLEClip(
+                edge: .trailing,
+                direction: .shorten,
+                frameDelta: 30,
+                minimumFrameCount: 2
+            )
+        )
+
+        #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0, 90])
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [60, 150])
+        #expect(model.waveformSpeechRanges == [
+            WaveformSpeechRange(start: 0.5, end: 1.0),
+            WaveformSpeechRange(start: 3.2, end: 3.8)
+        ])
+        #expect(model.waveformSpeechRegionLoadState.accessibilityValue == "loaded 2 ranges Reused VAD")
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_clip_adjusted"
+                && fields["clip_id"] == .string("clip_0_first")
+                && fields["edge"] == .string("trailing")
+                && fields["direction"] == .string("shorten")
+                && fields["vad_reused"] == .bool(true)
+                && fields["speech_range_count_before"] == .int(3)
+                && fields["speech_range_count_after"] == .int(2)
+                && fields["deleted_speech_range_count"] == .int(1)
+                && fields["shifted_speech_range_count"] == .int(0)
+        })
+
+        #expect(model.undoSubtitleEdit())
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [90, 150])
+        #expect(model.waveformSpeechRanges == originalRanges)
+    }
+
+    @Test func selectedNLEClipLeadingLengthenRemapsVADRangesAndRecordsUndoSnapshot() throws {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "First.mov",
+            duration: 3,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Second.mov",
+            duration: 2,
+            fps: 30,
+            resolution: CGSize(width: 1280, height: 720)
+        )
+        #expect(model.splitNLEClip("clip_1_second", atFrame: 120))
+        let originalRanges = [
+            WaveformSpeechRange(start: 3.2, end: 3.5),
+            WaveformSpeechRange(start: 4.2, end: 4.6)
+        ]
+        model.waveformSpeechRanges = originalRanges
+
+        #expect(
+            model.adjustSelectedNLEClip(
+                edge: .leading,
+                direction: .lengthen,
+                frameDelta: 15,
+                minimumFrameCount: 2
+            )
+        )
+
+        #expect(model.nleTimelineClips.map(\.id) == ["clip_0_first", "clip_1_second", "clip_1_second_cut_120"])
+        #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0, 90, 120])
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [90, 120, 165])
+        #expect(model.nleTimelineClips[2].sourceStartFrame == 15)
+        #expect(model.nleTimelineClips[2].sourceEndFrame == 60)
+        #expect(model.waveformSpeechRanges == [
+            WaveformSpeechRange(start: 3.2, end: 3.5),
+            WaveformSpeechRange(start: 4.7, end: 5.1)
+        ])
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_clip_adjusted"
+                && fields["clip_id"] == .string("clip_1_second_cut_120")
+                && fields["edge"] == .string("leading")
+                && fields["direction"] == .string("lengthen")
+                && fields["vad_reused"] == .bool(true)
+                && fields["speech_range_count_before"] == .int(2)
+                && fields["speech_range_count_after"] == .int(2)
+                && fields["deleted_speech_range_count"] == .int(0)
+                && fields["shifted_speech_range_count"] == .int(1)
+        })
+
+        #expect(model.undoSubtitleEdit())
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [90, 120, 150])
+        #expect(model.nleTimelineClips[2].sourceStartFrame == 30)
+        #expect(model.waveformSpeechRanges == originalRanges)
+    }
+
+    @Test func selectedNLEClipOverwriteProposalAppliesAndLogsLatency() throws {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        model.replaceNLETimeline(
+            with: [
+                makeNLESaveClip(
+                    id: "clip_a",
+                    order: 0,
+                    sourcePath: "/tmp/A.mov",
+                    startFrame: 0,
+                    endFrame: 90,
+                    sourceStartFrame: 0,
+                    sourceEndFrame: 90,
+                    sourceMediaFrameCount: 180
+                ),
+                makeNLESaveClip(
+                    id: "clip_b",
+                    order: 1,
+                    sourcePath: "/tmp/B.mov",
+                    startFrame: 100,
+                    endFrame: 150,
+                    sourceStartFrame: 0,
+                    sourceEndFrame: 50,
+                    sourceMediaFrameCount: 50
+                )
+            ],
+            selectedClipID: "clip_a",
+            primaryFPS: 30
+        )
+
+        let proposal = try #require(
+            model.selectedNLEClipMergeProposal(
+                edge: .trailing,
+                requestedFrameDelta: 11
+            )
+        )
+        #expect(proposal.allowsOverwrite)
+        model.waveformSpeechRanges = [
+            WaveformSpeechRange(start: 0.5, end: 1.0),
+            WaveformSpeechRange(start: 3.5, end: 4.0)
+        ]
+
+        #expect(model.overwriteNLEClipProposal(proposal))
+
+        #expect(model.nleTimelineClips.map(\.id) == ["clip_a"])
+        #expect(model.nleTimelineClips[0].timelineStartFrame == 0)
+        #expect(model.nleTimelineClips[0].timelineEndFrame == 150)
+        #expect(model.nleTimelineClips[0].sourceEndFrame == 150)
+        #expect(model.selectedNLEClipID == "clip_a")
+        #expect(model.waveformSpeechRanges == [WaveformSpeechRange(start: 0.5, end: 1.0)])
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_clip_overwrite_applied"
+                && fields["clip_id"] == .string("clip_a")
+                && fields["covered_clip_id"] == .string("clip_b")
+                && fields["kept_clip_id"] == .string("clip_a")
+                && fields["removed_clip_id"] == .string("clip_b")
+                && fields["action"] == .string("overwrite")
+                && fields["status"] == .string("ok")
+                && fields["timeline_total_frames"] == .int(150)
+                && fields["clip_count_after"] == .int(1)
+                && fields["vad_reused"] == .bool(true)
+                && fields["speech_range_count_before"] == .int(2)
+                && fields["speech_range_count_after"] == .int(1)
+                && fields["deleted_speech_range_count"] == .int(1)
+                && fields["shifted_speech_range_count"] == .int(0)
+                && hasNonnegativeOperationElapsed(fields)
+                && hasNonnegativeIntegerField("clip_merge_proposal_elapsed_ms", in: fields)
+        })
+    }
+
+    @Test func selectedNLEClipMergeProposalDeleteRemovesCoveredClipAndLogsLatency() throws {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        model.replaceNLETimeline(
+            with: [
+                makeNLESaveClip(
+                    id: "clip_a",
+                    order: 0,
+                    sourcePath: "/tmp/A.mov",
+                    startFrame: 0,
+                    endFrame: 90,
+                    sourceStartFrame: 0,
+                    sourceEndFrame: 90,
+                    sourceMediaFrameCount: 180
+                ),
+                makeNLESaveClip(
+                    id: "clip_b",
+                    order: 1,
+                    sourcePath: "/tmp/B.mov",
+                    startFrame: 100,
+                    endFrame: 150,
+                    sourceStartFrame: 0,
+                    sourceEndFrame: 50,
+                    sourceMediaFrameCount: 50
+                )
+            ],
+            selectedClipID: "clip_a",
+            primaryFPS: 30
+        )
+
+        let proposal = try #require(
+            model.selectedNLEClipMergeProposal(
+                edge: .trailing,
+                requestedFrameDelta: 11
+            )
+        )
+        model.waveformSpeechRanges = [
+            WaveformSpeechRange(start: 0.5, end: 1.0),
+            WaveformSpeechRange(start: 3.5, end: 4.0)
+        ]
+
+        #expect(model.deleteNLEClipMergeProposal(proposal))
+
+        #expect(model.nleTimelineClips.map(\.id) == ["clip_a"])
+        #expect(model.nleTimelineClips[0].timelineStartFrame == 0)
+        #expect(model.nleTimelineClips[0].timelineEndFrame == 90)
+        #expect(model.selectedNLEClipID == "clip_a")
+        #expect(model.waveformSpeechRanges == [WaveformSpeechRange(start: 0.5, end: 1.0)])
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_clip_merge_proposal_deleted"
+                && fields["clip_id"] == .string("clip_a")
+                && fields["covered_clip_id"] == .string("clip_b")
+                && fields["deleted_clip_id"] == .string("clip_b")
+                && fields["selected_clip_id_after"] == .string("clip_a")
+                && fields["action"] == .string("delete")
+                && fields["status"] == .string("ok")
+                && fields["timeline_total_frames"] == .int(90)
+                && fields["clip_count_after"] == .int(1)
+                && fields["vad_reused"] == .bool(true)
+                && fields["speech_range_count_before"] == .int(2)
+                && fields["speech_range_count_after"] == .int(1)
+                && fields["deleted_speech_range_count"] == .int(1)
+                && fields["shifted_speech_range_count"] == .int(0)
+                && hasNonnegativeOperationElapsed(fields)
+                && hasNonnegativeIntegerField("clip_merge_proposal_elapsed_ms", in: fields)
+        })
+    }
+
+}

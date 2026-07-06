@@ -291,12 +291,33 @@
       waveform+speech reader also records `combined_memory` / `combined_disk`
       provenance through top-level, waveform, and speech-region log fields.
       Empty VAD results are not stored in memory or disk, avoiding sticky
-      transient no-range failures. `git diff --check`, focused
-      `WaveformSpeechRegionAsyncLoaderTests`, `WaveformAsyncLoaderTests`,
-      ViewModel waveform/VAD/NLE reload tests, and generic iOS build passed.
+      transient no-range failures. `git diff --check`, generic iOS build, and
+      simulator test-target `build-for-testing` passed. Focused runtime
+      execution is not claimed because repeated simulator runs were blocked
+      before test-body execution by `FBSOpenApplicationServiceErrorDomain` /
+      `Busy` preflight.
       Fresh device-inside logs at
       `ios/Reports/Automation/20260706-092006-ipad-device-inside-*` are from
       installed build `116`, not this source slice.
+  20. `2026-07-06 KST` KPD-assisted NLE clip-strip cross-render memoization
+      slice: `WaveformPanelView` now owns an
+      `NLEClipStripBlockCacheOwner` `StateObject` and reuses
+      `NLEMulticlipTimelinePlanner.clipStripBlocks` output across playback /
+      layout reevaluations when the clip id, track, order, kind, display name,
+      timeline frame range, `totalFrames`, and selected clip signature are
+      unchanged. The cache still rebuilds on visible timeline signature changes,
+      so selection tint, labels, and timeline fractions cannot go stale. KPD
+      handoffs
+      `docs/agent_communication/sentinel/handoffs/20260706T004330Z-cpd-touch-latency-and-nle-responsiveness-next-slice-.md`
+      and
+      `docs/agent_communication/sentinel/handoffs/20260706T004547Z-cpd-device-inside-log-proof-gate-review.md`
+      were adopted with modification: this is simulator/source/build proof only,
+      not current-HEAD connected-iPad runtime proof. Validation passed:
+      `git diff --check`, focused simulator method tests for the clip-strip
+      cache/source contract, and generic iOS build. A class-wide
+      `NLEMulticlipTimelinePlannerTests` attempt still failed the pre-existing
+      `snappingSelectedClipToPreviousGapMovesOnlySelectedClipAndPreservesSourceRange`
+      test, which is outside this cache slice.
 - Remaining actions:
   1. Keep any future physical same-direction two-finger drag as a separate
      proof row if XCTest or manual production observation can emit real UITouch

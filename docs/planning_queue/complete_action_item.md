@@ -145,6 +145,32 @@
   `build-for-testing`, and generic iOS build passed. Device logs copied at
   `ios/Reports/Automation/20260706-090158-goal-continuation-device-inside-log-postcache-*`
   are from installed build `116`, not this source slice.
+- 추가 완료: `WaveformPanelView` now memoizes clip-strip blocks across render
+  reevaluations with `NLEClipStripBlockCacheOwner`. The cache signature includes
+  visible clip identity, track, order, kind, display name, timeline frame range,
+  `totalFrames`, and selected clip ID, so high-frequency playback/layout
+  refreshes reuse the same block array while selection, label, or frame changes
+  still rebuild immediately. This follows the KPD recommendation in
+  `docs/agent_communication/sentinel/handoffs/20260706T004330Z-cpd-touch-latency-and-nle-responsiveness-next-slice-.md`.
+  Validation passed: `git diff --check`, focused simulator method tests
+  `NLEMulticlipTimelinePlannerTests/clipStripBlocksResolveTimelineFractionsAndSelection`,
+  `clipStripBlockCacheReusesBlocksForUnchangedSignature`,
+  `clipStripBlockCacheRebuildsForVisibleTimelineSignatureChanges`, and
+  `NLEClipStripTimelineLayoutTests/unifiedClipOverlayUsesWhiteLabelsGrayBoxesAndSelectedWaveformTint`,
+  plus generic iOS build. A wider class run still fails the pre-existing
+  `snappingSelectedClipToPreviousGapMovesOnlySelectedClipAndPreservesSourceRange`
+  test; no current-HEAD connected-iPad runtime proof is claimed because the iPad
+  is not connected for this slice.
+- 추가 정리: KPD long-file audit follow-up split the Whisper menu recognition
+  extension out to `ContentViewModel+WhisperMenuRecognition.swift` and moved
+  large `ContentViewModelTests` groups into focused support files for NLE clip
+  editing, NLE runtime restore, Whisper menu, Whisper progressive, and shared
+  NLE test helpers. The split is intended as a compile-surface/refactor cleanup;
+  the only behavior-adjacent code adjustment was widening three previously
+  file-private progressive Whisper helpers to module-internal so the new
+  same-type extension file can compile. Validation shared the same final proof:
+  focused simulator method tests for the clip-strip cache/source contract,
+  `git diff --check`, and generic iOS build passed.
 - 완료: C132 retained visible-window subtitle layout cache와 analyzer/runtime-log
   gate를 추가했다. 최신 focused C132 proof는
   `ios/Reports/BetaDeviceTest/c132-retained-visible-layout-cache-text-visible-20260705T191217Z/`

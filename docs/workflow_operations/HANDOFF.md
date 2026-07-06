@@ -254,6 +254,27 @@ evidence surfaces.
   `ios/Reports/BetaDeviceTest/20260706T0554-keyboard-stuck-focused-current/`
   failed before workflow execution on host Automation Mode timeout, so keyboard
   closure remains open.
+- The latest NLE/waveform responsiveness slice adds cross-render memoization for
+  `NLEMulticlipTimelinePlanner.clipStripBlocks` in `WaveformPanelView` through
+  `NLEClipStripBlockCacheOwner`. The cache reuses unchanged clip signatures
+  across playback/layout reevaluations and rebuilds on selection, label, frame,
+  track, kind, or `totalFrames` changes. Validation passed `git diff --check`,
+  focused simulator method tests for the cache/source contract, and generic iOS
+  build. A wider planner class run still fails the pre-existing
+  `snappingSelectedClipToPreviousGapMovesOnlySelectedClipAndPreservesSourceRange`
+  test; no current-HEAD connected-iPad runtime proof is claimed because the iPad
+  is not connected.
+- KPD long-file cleanup is partially adopted in the current source tree:
+  Whisper menu recognition now lives in
+  `ios/Taption/UI/Release/ContentViewModel+WhisperMenuRecognition.swift`, and
+  large `ContentViewModelTests` groups are split across
+  `ContentViewModelTests+NLEClipEditing.swift`,
+  `ContentViewModelTests+NLERuntimeRestore.swift`,
+  `ContentViewModelTests+NLETestHelpers.swift`,
+  `ContentViewModelTests+WhisperMenu.swift`, and
+  `ContentViewModelTests+WhisperProgressive.swift`. Generic iOS build passes
+  after widening the three cross-file Whisper progressive helpers from
+  file-private to module-internal.
 - Device runtime behavior remains separate from release upload/install proof.
 - Current execution source of truth is `docs/planning_queue/ACTION_ITEMS.md`.
 - Historical release, NLE, STT, Jammini, and long handoff notes were compacted

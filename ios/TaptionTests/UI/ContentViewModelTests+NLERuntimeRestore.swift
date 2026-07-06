@@ -1,0 +1,1605 @@
+import AVFoundation
+import CoreGraphics
+import CoreVideo
+import Foundation
+import UniformTypeIdentifiers
+import Testing
+@testable import Taption
+
+@MainActor
+extension ContentViewModelTests {
+    @Test func nleMultisourceCompositionRebuildsPlayerAfterSecondClipMetadata() async throws {
+        let recorder = AutomationEventRecorder()
+        let firstURL = temporaryNLEVideoURL(filename: "first.mov")
+        let secondURL = temporaryNLEVideoURL(filename: "second.mov")
+        try await makeTinyNLEVideo(at: firstURL, frameCount: 30)
+        try await makeTinyNLEVideo(at: secondURL, frameCount: 30)
+
+        let model = await MainActor.run {
+            ContentViewModel(previewMode: false, automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            })
+        }
+
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: firstURL.lastPathComponent,
+            sourceURL: firstURL,
+            runtimeAsset: AVURLAsset(url: firstURL),
+            duration: 1,
+            fps: 30,
+            resolution: CGSize(width: 160, height: 90)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: secondURL.lastPathComponent,
+            sourceURL: secondURL,
+            runtimeAsset: AVURLAsset(url: secondURL),
+            duration: 1,
+            fps: 30,
+            resolution: CGSize(width: 160, height: 90)
+        )
+
+        let completed = await waitForAutomationEvent(
+            recorder,
+            named: "nle_multisource_composition_rebuild_completed"
+        )
+        #expect(completed)
+        let event = recorder.events.last { event, fields in
+            event == "nle_multisource_composition_rebuild_completed" &&
+                fields["reason"] == .string("media_open")
+        }
+        #expect(event?.1["clip_count"] == .int(2))
+        #expect(event?.1["timeline_track_count"] == .int(1))
+        #expect(event?.1["composition_video_track_count"] == .int(1))
+        #expect(event?.1["composition_video_segment_count"] == .int(2))
+        #expect(event?.1["is_player_ready"] == .bool(true))
+        #expect(hasNonnegativeIntegerField("composition_rebuild_elapsed_ms", in: event?.1 ?? [:]))
+        let waveformReloadEvent = recorder.events.last { event, fields in
+            event == "nle_multisource_waveform_reload_requested" &&
+                fields["reason"] == .string("media_open")
+        }
+        #expect(waveformReloadEvent?.1["source_id"] == .string("nle_multisource_composition"))
+        guard case .string(let waveformCacheKey)? = waveformReloadEvent?.1["cache_key"] else {
+            Issue.record("Expected NLE waveform cache key.")
+            return
+        }
+        #expect(waveformCacheKey.hasPrefix("nle|v2|timeline_fps=30000|"))
+        #expect(waveformCacheKey.contains("id=clip_0_first"))
+        #expect(waveformCacheKey.contains("id=clip_1_second"))
+        #expect(waveformCacheKey.contains("timeline=0-30"))
+        #expect(waveformCacheKey.contains("timeline=30-60"))
+        #expect(waveformReloadEvent?.1["status"] == .string("starting_on_composition"))
+
+        await MainActor.run {
+            let playerAsset = model.player?.currentItem?.asset
+            #expect(playerAsset is AVMutableComposition)
+            if case .runtimeAsset(let runtimeAsset)? = model.burnedSubtitleVideoExportSource {
+                if let playerAsset {
+                    #expect(runtimeAsset.asset === playerAsset)
+                } else {
+                    Issue.record("Expected prepared player asset for NLE export source.")
+                }
+                #expect(runtimeAsset.asset is AVMutableComposition)
+                #expect(runtimeAsset.displayName == "2 clips")
+                #expect(runtimeAsset.sourceID.contains("clip_0_first"))
+                #expect(runtimeAsset.sourceID.contains("clip_1_second"))
+            } else {
+                Issue.record("Expected NLE runtime asset export source after composition rebuild.")
+            }
+            #expect(model.videoState.totalFrames == 60)
+            #expect(model.videoState.currentFrame == 30)
+
+            model.selectedVideoURL = firstURL
+            model.loadedMediaRuntimeOverrides = ContentViewModel.LoadedMediaRuntimeOverrides(
+                exportSource: nil,
+                waveformSourceID: "nle_multisource_composition",
+                waveformCacheKey: waveformCacheKey
+            )
+            #expect(model.burnedSubtitleVideoExportSource == nil)
+        }
+    }
+
+    @Test func nleMultisourceCompositionSkipsRebuildWhenCurrentSignatureIsReady() async throws {
+        let recorder = AutomationEventRecorder()
+        let firstURL = temporaryNLEVideoURL(filename: "ready-signature-first.mov")
+        let secondURL = temporaryNLEVideoURL(filename: "ready-signature-second.mov")
+        try await makeTinyNLEVideo(at: firstURL, frameCount: 30)
+        try await makeTinyNLEVideo(at: secondURL, frameCount: 30)
+
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: firstURL.lastPathComponent,
+            sourceURL: firstURL,
+            runtimeAsset: AVURLAsset(url: firstURL),
+            duration: 1,
+            fps: 30,
+            resolution: CGSize(width: 160, height: 90)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: secondURL.lastPathComponent,
+            sourceURL: secondURL,
+            runtimeAsset: AVURLAsset(url: secondURL),
+            duration: 1,
+            fps: 30,
+            resolution: CGSize(width: 160, height: 90)
+        )
+
+        #expect(await waitForAutomationEvent(
+            recorder,
+            matching: { event, fields in
+                event == "nle_multisource_composition_rebuild_completed" &&
+                    fields["reason"] == .string("media_open")
+            }
+        ))
+
+        let rebuildStartCountBefore = recorder.events.filter { event, _ in
+            event == "nle_multisource_composition_rebuild_started"
+        }.count
+        let snapshot = model.currentNLETimelineEditSnapshot()
+        model.restoreNLETimelineEditSnapshot(snapshot, reason: "unit_same_signature_restore")
+
+        let skippedEvent = recorder.events.last { event, fields in
+            event == "nle_multisource_composition_rebuild_skipped" &&
+                fields["reason"] == .string("unit_same_signature_restore") &&
+                fields["status"] == .string("current_signature_ready")
+        }
+        #expect(skippedEvent?.1["clip_count"] == .int(2))
+        #expect(skippedEvent?.1["is_player_ready"] == .bool(true))
+        #expect(skippedEvent?.1["target_frame"] == .int(model.videoState.currentFrame))
+        #expect(skippedEvent?.1["preserves_existing_speech_ranges"] == .bool(true))
+        if case .string(let cacheKey)? = skippedEvent?.1["cache_key"] {
+            #expect(cacheKey.hasPrefix("nle|v2|timeline_fps=30000|"))
+            #expect(cacheKey.contains("id=clip_0_ready-signature-first"))
+            #expect(cacheKey.contains("id=clip_1_ready-signature-second"))
+        } else {
+            Issue.record("Expected ready-signature skip cache key.")
+        }
+        let rebuildStartCountAfter = recorder.events.filter { event, _ in
+            event == "nle_multisource_composition_rebuild_started"
+        }.count
+        #expect(rebuildStartCountAfter == rebuildStartCountBefore)
+        #expect(model.player != nil)
+    }
+
+    @Test func nlePlaybackToggleRebuildsMissingMultisourcePlayerAndStartsPlayback() async throws {
+        let recorder = AutomationEventRecorder()
+        let firstURL = temporaryNLEVideoURL(filename: "playback-rebuild-first.mov")
+        let secondURL = temporaryNLEVideoURL(filename: "playback-rebuild-second.mov")
+        try await makeTinyNLEVideo(at: firstURL, frameCount: 30)
+        try await makeTinyNLEVideo(at: secondURL, frameCount: 30)
+
+        let model = await MainActor.run {
+            ContentViewModel(previewMode: false, automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            })
+        }
+
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: firstURL.lastPathComponent,
+            sourceURL: firstURL,
+            runtimeAsset: AVURLAsset(url: firstURL),
+            duration: 1,
+            fps: 30,
+            resolution: CGSize(width: 160, height: 90)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: secondURL.lastPathComponent,
+            sourceURL: secondURL,
+            runtimeAsset: AVURLAsset(url: secondURL),
+            duration: 1,
+            fps: 30,
+            resolution: CGSize(width: 160, height: 90)
+        )
+
+        #expect(await waitForAutomationEvent(
+            recorder,
+            matching: { event, fields in
+                event == "nle_multisource_composition_rebuild_completed" &&
+                    fields["reason"] == .string("media_open")
+            }
+        ))
+
+        await MainActor.run {
+            #expect(model.player != nil)
+            model.playbackController.clear()
+            model.player = nil
+            model.setPlaybackActive(false)
+            #expect(model.isVideoLoaded)
+            model.togglePlayback()
+            model.seek(toFrame: 12, exact: true, clearsSelection: false)
+            model.togglePlayback()
+        }
+
+        #expect(await waitForAutomationEvent(
+            recorder,
+            matching: { event, fields in
+                event == "nle_multisource_composition_rebuild_playback_request_reused" &&
+                    fields["reason"] == .string("playback_toggle_missing_player") &&
+                    fields["status"] == .string("pending")
+            }
+        ))
+        #expect(await waitForAutomationEvent(
+            recorder,
+            matching: { event, fields in
+                event == "nle_multisource_composition_rebuild_completed" &&
+                    fields["reason"] == .string("playback_toggle_missing_player") &&
+                    fields["starts_playback_when_ready"] == .bool(true) &&
+                    fields["target_frame"] == .int(12) &&
+                    fields["is_player_ready"] == .bool(true)
+            }
+        ))
+        #expect(await waitForAutomationEvent(
+            recorder,
+            matching: { event, fields in
+                event == "video_playback_toggled" &&
+                    fields["deferred_nle_player_rebuild"] == .bool(true) &&
+                    fields["is_playing"] == .bool(true)
+            }
+        ))
+        await MainActor.run {
+            #expect(model.player != nil)
+            #expect(model.isPlaying)
+        }
+        let playbackRebuildStartCount = recorder.events.filter { event, fields in
+            event == "nle_multisource_composition_rebuild_started" &&
+                fields["reason"] == .string("playback_toggle_missing_player")
+        }.count
+        #expect(playbackRebuildStartCount == 1)
+    }
+
+    @Test func nlePlaybackToggleRebuildsMissingMultisourcePlayerWhenVideoStateIsEmpty() async throws {
+        let recorder = AutomationEventRecorder()
+        let firstURL = temporaryNLEVideoURL(filename: "playback-rebuild-empty-state-first.mov")
+        let secondURL = temporaryNLEVideoURL(filename: "playback-rebuild-empty-state-second.mov")
+        try await makeTinyNLEVideo(at: firstURL, frameCount: 30)
+        try await makeTinyNLEVideo(at: secondURL, frameCount: 30)
+
+        let model = await MainActor.run {
+            ContentViewModel(previewMode: false, automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            })
+        }
+
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: firstURL.lastPathComponent,
+            sourceURL: firstURL,
+            runtimeAsset: AVURLAsset(url: firstURL),
+            duration: 1,
+            fps: 30,
+            resolution: CGSize(width: 160, height: 90)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: secondURL.lastPathComponent,
+            sourceURL: secondURL,
+            runtimeAsset: AVURLAsset(url: secondURL),
+            duration: 1,
+            fps: 30,
+            resolution: CGSize(width: 160, height: 90)
+        )
+
+        #expect(await waitForAutomationEvent(
+            recorder,
+            matching: { event, fields in
+                event == "nle_multisource_composition_rebuild_completed" &&
+                    fields["reason"] == .string("media_open")
+            }
+        ))
+
+        await MainActor.run {
+            model.playbackController.clear()
+            model.player = nil
+            model.videoState = .empty
+            model.setPlaybackActive(false)
+            #expect(model.isVideoLoaded)
+            model.togglePlayback()
+        }
+
+        #expect(await waitForAutomationEvent(
+            recorder,
+            matching: { event, fields in
+                event == "nle_multisource_composition_rebuild_completed" &&
+                    fields["reason"] == .string("playback_toggle_missing_player") &&
+                    fields["starts_playback_when_ready"] == .bool(true) &&
+                    fields["is_player_ready"] == .bool(true)
+            }
+        ))
+        await MainActor.run {
+            #expect(model.player != nil)
+            #expect(model.isPlaying)
+            #expect(model.videoState.totalFrames == 60)
+            #expect(model.silentVideoState.totalFrames == 60)
+            #expect(model.timelineTotalFrames == 60)
+        }
+    }
+
+    @Test func replaceNLETimelineRestoresPresentationBeforeProjectMetadataRebuild() {
+        let model = ContentViewModel(previewMode: false)
+        let firstClip = AISSProjectMappedClip(
+            id: "clip_restore_first",
+            order: 0,
+            kind: .video,
+            sourceURL: nil,
+            displayName: "Restore First.mov",
+            timelineStartFrame: 0,
+            timelineEndFrame: 30,
+            timelineStart: 0,
+            timelineEnd: 1,
+            sourceFrameCount: 30,
+            sourceDuration: 1,
+            fps: 30,
+            sourceSize: CGSize(width: 1280, height: 720)
+        )
+        let secondClip = AISSProjectMappedClip(
+            id: "clip_restore_second",
+            order: 1,
+            kind: .video,
+            sourceURL: nil,
+            displayName: "Restore Second.mov",
+            timelineStartFrame: 30,
+            timelineEndFrame: 75,
+            timelineStart: 1,
+            timelineEnd: 2.5,
+            sourceFrameCount: 45,
+            sourceDuration: 1.5,
+            fps: 30,
+            sourceSize: CGSize(width: 1920, height: 1080)
+        )
+
+        model.videoState = .empty
+        model.replaceNLETimeline(
+            with: [firstClip, secondClip],
+            selectedClipID: secondClip.id,
+            primaryFPS: 30
+        )
+
+        #expect(model.selectedNLEClipID == secondClip.id)
+        #expect(model.videoState.totalFrames == 75)
+        #expect(model.videoState.currentFrame == secondClip.timelineStartFrame)
+        #expect(model.videoState.sourceName == "2 clips")
+        #expect(model.videoState.resolution == CGSize(width: 1920, height: 1080))
+        #expect(model.silentVideoState.totalFrames == 75)
+        #expect(model.isVideoLoaded)
+    }
+
+    @Test func photoLibraryNLEMetadataOpenPersistsClipSourceIdentity() throws {
+        let model = ContentViewModel(previewMode: false)
+        let requestID = UUID()
+        model.metadataRequestID = requestID
+        model.beginPendingNLETimelineMediaOpen(
+            requestID: requestID,
+            source: .photoLibrary("photos-local-id/L0/001"),
+            sourceName: "Camera Roll.mov",
+            runtimeAsset: AVMutableComposition()
+        )
+        model.applyVideoMetadata(
+            VideoFileMetadata(
+                duration: 2,
+                fps: 30,
+                resolution: CGSize(width: 1920, height: 1080),
+                details: .empty,
+                sourceTimecode: nil
+            ),
+            sourceName: "Camera Roll.mov"
+        )
+
+        let clip = try #require(model.nleTimelineClips.first)
+        #expect(model.nleTimelineClips.count == 1)
+        #expect(clip.sourceURL?.scheme?.lowercased() == "ph")
+        #expect(ContentViewModel.photoLibraryIdentifier(from: try #require(clip.sourceURL)) == "photos-local-id/L0/001")
+        #expect(model.nleRuntimeAssetByClipID[clip.id] != nil)
+    }
+
+    @Test func restoredFileBackedNLETimelineReattachesRuntimeAssetsForComposition() async throws {
+        let recorder = AutomationEventRecorder()
+        let firstURL = temporaryNLEVideoURL(filename: "restored-first.mov")
+        let secondURL = temporaryNLEVideoURL(filename: "restored-second.mov")
+        try await makeTinyNLEVideo(at: firstURL, frameCount: 30)
+        try await makeTinyNLEVideo(at: secondURL, frameCount: 30)
+
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        model.replaceNLETimeline(
+            with: [
+                makeNLESaveClip(
+                    id: "clip_0_first",
+                    order: 0,
+                    sourcePath: firstURL.path,
+                    startFrame: 0,
+                    endFrame: 30,
+                    sourceStartFrame: 0,
+                    sourceEndFrame: 30,
+                    sourceMediaFrameCount: 30
+                ),
+                makeNLESaveClip(
+                    id: "clip_1_second",
+                    order: 1,
+                    sourcePath: secondURL.path,
+                    startFrame: 30,
+                    endFrame: 60,
+                    sourceStartFrame: 0,
+                    sourceEndFrame: 30,
+                    sourceMediaFrameCount: 30
+                )
+            ],
+            selectedClipID: "clip_0_first",
+            primaryFPS: 30
+        )
+
+        #expect(model.nleRuntimeAssetByClipID["clip_0_first"] != nil)
+        #expect(model.nleRuntimeAssetByClipID["clip_1_second"] != nil)
+        #expect(!recorder.events.contains { event, fields in
+            event == "nle_multisource_composition_rebuild_skipped" &&
+                fields["status"] == .string("missing_runtime_asset")
+        })
+        let completed = await waitForAutomationEvent(
+            recorder,
+            named: "nle_multisource_composition_rebuild_completed"
+        )
+        #expect(completed)
+        let event = recorder.events.last { event, fields in
+            event == "nle_multisource_composition_rebuild_completed" &&
+                fields["reason"] == .string("project_metadata")
+        }
+        #expect(event?.1["clip_count"] == .int(2))
+        #expect(event?.1["is_player_ready"] == .bool(true))
+    }
+
+    @Test func restoredParallelTrackNLETimelineRebuildsSeparateCompositionTracks() async throws {
+        let recorder = AutomationEventRecorder()
+        let baseURL = temporaryNLEVideoURL(filename: "parallel-base.mov")
+        let overlayURL = temporaryNLEVideoURL(filename: "parallel-overlay.mov")
+        try await makeTinyNLEVideo(at: baseURL, frameCount: 30)
+        try await makeTinyNLEVideo(at: overlayURL, frameCount: 30)
+
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        model.replaceNLETimeline(
+            with: [
+                makeNLESaveClip(
+                    id: "clip_base",
+                    order: 0,
+                    sourcePath: baseURL.path,
+                    timelineTrackID: "video_track_0",
+                    timelineTrackOrder: 0,
+                    startFrame: 0,
+                    endFrame: 30,
+                    sourceStartFrame: 0,
+                    sourceEndFrame: 30,
+                    sourceMediaFrameCount: 30
+                ),
+                makeNLESaveClip(
+                    id: "clip_overlay",
+                    order: 1,
+                    sourcePath: overlayURL.path,
+                    timelineTrackID: "video_track_1",
+                    timelineTrackOrder: 1,
+                    startFrame: 0,
+                    endFrame: 30,
+                    sourceStartFrame: 0,
+                    sourceEndFrame: 30,
+                    sourceMediaFrameCount: 30
+                )
+            ],
+            selectedClipID: "clip_overlay",
+            primaryFPS: 30
+        )
+
+        let completed = await waitForAutomationEvent(
+            recorder,
+            named: "nle_multisource_composition_rebuild_completed"
+        )
+        #expect(completed)
+        let event = recorder.events.last { event, fields in
+            event == "nle_multisource_composition_rebuild_completed" &&
+                fields["reason"] == .string("project_metadata")
+        }
+        #expect(event?.1["clip_count"] == .int(2))
+        #expect(event?.1["timeline_track_count"] == .int(2))
+        #expect(event?.1["composition_video_track_count"] == .int(2))
+        #expect(event?.1["composition_video_segment_count"] == .int(2))
+        #expect(event?.1["is_player_ready"] == .bool(true))
+    }
+
+    @Test func fileMediaOpenRecordsNLESourceAccess() throws {
+        let suiteName = "ContentViewModelNLESourceAccessTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let sourceAccessStore = NLESourceAccessStore(defaults: defaults)
+        let sourceURL = temporaryNLEVideoURL(filename: "source-access-open.mov")
+        try FileManager.default.createDirectory(
+            at: sourceURL.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        try Data("source-access-open".utf8).write(to: sourceURL)
+
+        let model = ContentViewModel(
+            previewMode: false,
+            nleSourceAccessStore: sourceAccessStore
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: sourceURL.lastPathComponent,
+            sourceURL: sourceURL,
+            duration: 1,
+            fps: 30,
+            resolution: CGSize(width: 160, height: 90)
+        )
+
+        let sourceKey = NLESourceAccessStore.sourceKey(for: sourceURL)
+        #expect(sourceAccessStore.entry(forSourceKey: sourceKey)?.path == sourceURL.standardizedFileURL.path)
+        #expect(model.nleClipSourceKeyByID.values.contains(sourceKey))
+        #expect(model.nleResolvedSourceURLByKey[sourceKey]?.standardizedFileURL.path == sourceURL.standardizedFileURL.path)
+    }
+
+    @Test func staleFileBackedNLETimelineUsesStoredSourceAccess() async throws {
+        let suiteName = "ContentViewModelNLESourceAccessTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let sourceAccessStore = NLESourceAccessStore(defaults: defaults)
+        let recorder = AutomationEventRecorder()
+        let firstLiveURL = temporaryNLEVideoURL(filename: "live-first.mov")
+        let secondLiveURL = temporaryNLEVideoURL(filename: "live-second.mov")
+        try await makeTinyNLEVideo(at: firstLiveURL, frameCount: 30)
+        try await makeTinyNLEVideo(at: secondLiveURL, frameCount: 30)
+        let firstStaleURL = firstLiveURL.deletingLastPathComponent().appendingPathComponent("stale-first.mov")
+        let secondStaleURL = secondLiveURL.deletingLastPathComponent().appendingPathComponent("stale-second.mov")
+        let firstSourceKey = NLESourceAccessStore.sourceKey(for: firstStaleURL)
+        let secondSourceKey = NLESourceAccessStore.sourceKey(for: secondStaleURL)
+        _ = sourceAccessStore.recordSource(url: firstLiveURL, sourceKey: firstSourceKey)
+        _ = sourceAccessStore.recordSource(url: secondLiveURL, sourceKey: secondSourceKey)
+
+        let model = ContentViewModel(
+            previewMode: false,
+            nleSourceAccessStore: sourceAccessStore,
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+        model.replaceNLETimeline(
+            with: [
+                makeNLESaveClip(
+                    id: "clip_0_first",
+                    order: 0,
+                    sourcePath: firstStaleURL.path,
+                    startFrame: 0,
+                    endFrame: 30,
+                    sourceStartFrame: 0,
+                    sourceEndFrame: 30,
+                    sourceMediaFrameCount: 30
+                ),
+                makeNLESaveClip(
+                    id: "clip_1_second",
+                    order: 1,
+                    sourcePath: secondStaleURL.path,
+                    startFrame: 30,
+                    endFrame: 60,
+                    sourceStartFrame: 0,
+                    sourceEndFrame: 30,
+                    sourceMediaFrameCount: 30
+                )
+            ],
+            selectedClipID: "clip_0_first",
+            primaryFPS: 30
+        )
+
+        #expect(model.nleRuntimeAssetByClipID["clip_0_first"] != nil)
+        #expect(model.nleRuntimeAssetByClipID["clip_1_second"] != nil)
+        #expect(model.nleResolvedSourceURLByKey[firstSourceKey]?.standardizedFileURL.path == firstLiveURL.standardizedFileURL.path)
+        #expect(model.nleResolvedSourceURLByKey[secondSourceKey]?.standardizedFileURL.path == secondLiveURL.standardizedFileURL.path)
+        #expect(!recorder.events.contains { event, fields in
+            event == "nle_multisource_composition_rebuild_skipped" &&
+                fields["status"] == .string("missing_runtime_asset")
+        })
+        let completed = await waitForAutomationEvent(
+            recorder,
+            named: "nle_multisource_composition_rebuild_completed"
+        )
+        #expect(completed)
+    }
+
+    @Test func openingRecentMediaSessionRestoresStaleFileBackedNLETimelineUsingStoredSourceAccess() async throws {
+        let recentSuiteName = "ContentViewModelRecentMediaNLESourceAccessTests.\(UUID().uuidString)"
+        let recentDefaults = try #require(UserDefaults(suiteName: recentSuiteName))
+        defer { recentDefaults.removePersistentDomain(forName: recentSuiteName) }
+        let sourceSuiteName = "ContentViewModelRecentMediaNLESourceAccessSources.\(UUID().uuidString)"
+        let sourceDefaults = try #require(UserDefaults(suiteName: sourceSuiteName))
+        defer { sourceDefaults.removePersistentDomain(forName: sourceSuiteName) }
+        let recentStore = RecentProjectStore(defaults: recentDefaults)
+        let sourceAccessStore = NLESourceAccessStore(defaults: sourceDefaults)
+        let autosaveStore = SubtitleAutosaveBackupStore(baseDirectoryURL: makeAutosaveDirectory())
+        let recorder = AutomationEventRecorder()
+        let srtFixture = try makePairedFixture(stem: "recent_media_nle_source_access")
+        let firstLiveURL = temporaryNLEVideoURL(filename: "recent-live-first.mov")
+        let secondLiveURL = temporaryNLEVideoURL(filename: "recent-live-second.mov")
+        try await makeTinyNLEVideo(at: firstLiveURL, frameCount: 30)
+        try await makeTinyNLEVideo(at: secondLiveURL, frameCount: 30)
+        let firstStaleURL = firstLiveURL.deletingLastPathComponent().appendingPathComponent("recent-stale-first.mov")
+        let secondStaleURL = secondLiveURL.deletingLastPathComponent().appendingPathComponent("recent-stale-second.mov")
+        let firstSourceKey = NLESourceAccessStore.sourceKey(for: firstStaleURL)
+        let secondSourceKey = NLESourceAccessStore.sourceKey(for: secondStaleURL)
+        _ = sourceAccessStore.recordSource(url: firstLiveURL, sourceKey: firstSourceKey)
+        _ = sourceAccessStore.recordSource(url: secondLiveURL, sourceKey: secondSourceKey)
+
+        let context = SubtitleAutosaveBackupContext(
+            displayStem: "Recent NLE Source Access",
+            rawIdentity: "recent-nle-source-access-\(UUID().uuidString)"
+        )
+        let autosavedClips = [
+            makeNLESaveClip(
+                id: "clip_0_first",
+                order: 0,
+                sourcePath: firstStaleURL.path,
+                startFrame: 0,
+                endFrame: 30,
+                sourceStartFrame: 0,
+                sourceEndFrame: 30,
+                sourceMediaFrameCount: 30
+            ),
+            makeNLESaveClip(
+                id: "clip_1_second",
+                order: 1,
+                sourcePath: secondStaleURL.path,
+                startFrame: 30,
+                endFrame: 60,
+                sourceStartFrame: 0,
+                sourceEndFrame: 30,
+                sourceMediaFrameCount: 30
+            )
+        ]
+        let savedAt = Date(timeIntervalSince1970: 1_987_654_321)
+        _ = try autosaveStore.writeBackup(
+            for: context,
+            metadata: SubtitleAutosaveBackupMetadata(
+                savedAt: savedAt,
+                trigger: "recent_media_nle_source_access_test",
+                sourceDisplayName: "Recent NLE Source Access",
+                subtitleCount: 1,
+                changedSegmentCount: 0,
+                projectPath: nil,
+                subtitlePath: srtFixture.srtURL.standardizedFileURL.path,
+                videoPath: firstLiveURL.standardizedFileURL.path,
+                photoLibraryVideoIdentifier: nil,
+                subtitleMetadata: nil
+            ),
+            srtContent: "",
+            env: SubtitleAutosaveBackupEnvironment(
+                playheadFrame: 30,
+                zoomScale: 1,
+                editHistory: nil,
+                nleTimelineClips: autosavedClips,
+                selectedNLEClipID: "clip_1_second",
+                nleTimelinePrimaryFPS: 30
+            )
+        )
+        _ = recentStore.recordMediaSession(
+            subtitleURL: srtFixture.srtURL,
+            videoURL: firstLiveURL,
+            photoLibraryVideoIdentifier: nil,
+            displayName: "Recent NLE Source Access",
+            autosaveContext: context,
+            lastTemporarySaveAt: savedAt,
+            now: Date(timeIntervalSince1970: 1_987_654_322)
+        )
+
+        let model = ContentViewModel(
+            previewMode: false,
+            recentProjectStore: recentStore,
+            nleSourceAccessStore: sourceAccessStore,
+            subtitleAutosaveBackupStore: autosaveStore,
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+        let entry = try #require(model.recentProjects.first)
+        #expect(entry.sourceKind == RecentProjectSourceKind.mediaSession)
+
+        model.openRecentProject(entry)
+        await waitForViewModelTasks(until: {
+            recorder.events.contains { event, fields in
+                event == "nle_multisource_composition_rebuild_completed"
+                    && fields["reason"] == .string("project_metadata")
+            }
+        })
+        await waitForViewModelTasks()
+
+        #expect(model.loadedAISSProjectURL == nil)
+        #expect(model.selectedSrtURL?.standardizedFileURL.path == srtFixture.srtURL.standardizedFileURL.path)
+        #expect(model.selectedVideoURL?.standardizedFileURL.path == firstLiveURL.standardizedFileURL.path)
+        #expect(model.nleTimelineClips.map { $0.id } == ["clip_0_first", "clip_1_second"])
+        #expect(model.nleTimelineClips.map { $0.timelineStartFrame } == [0, 30])
+        #expect(model.nleTimelineClips.map { $0.timelineEndFrame } == [30, 60])
+        #expect(model.selectedNLEClipID == "clip_1_second")
+        #expect(model.nleRuntimeAssetByClipID["clip_0_first"] != nil)
+        #expect(model.nleRuntimeAssetByClipID["clip_1_second"] != nil)
+        #expect(model.nleResolvedSourceURLByKey[firstSourceKey]?.standardizedFileURL.path == firstLiveURL.standardizedFileURL.path)
+        #expect(model.nleResolvedSourceURLByKey[secondSourceKey]?.standardizedFileURL.path == secondLiveURL.standardizedFileURL.path)
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_multiclip_autosave_restored"
+                && fields["source_kind"] == .string("media_session")
+                && fields["clip_count"] == .int(2)
+                && fields["selected_clip_id"] == .string("clip_1_second")
+                && hasNonnegativeIntegerField("nle_multiclip_autosave_restore_elapsed_ms", in: fields)
+        })
+        let rebuildEvent = recorder.events.last { event, fields in
+            event == "nle_multisource_composition_rebuild_completed" &&
+                fields["reason"] == .string("project_metadata")
+        }
+        #expect(rebuildEvent?.1["clip_count"] == .int(2))
+        #expect(rebuildEvent?.1["timeline_track_count"] == .int(1))
+        #expect(rebuildEvent?.1["composition_video_track_count"] == .int(1))
+        #expect(rebuildEvent?.1["composition_video_segment_count"] == .int(2))
+        #expect(rebuildEvent?.1["is_player_ready"] == .bool(true))
+        #expect(!recorder.events.contains { event, fields in
+            event == "nle_multisource_composition_rebuild_skipped" &&
+                fields["status"] == .string("missing_runtime_asset")
+        })
+        #expect(!recorder.events.contains { event, fields in
+            event == "nle_multiclip_timeline_updated" &&
+                fields["source"] == .string("media_open")
+        })
+        #expect(!recorder.events.contains { event, _ in
+            event == "video_loaded"
+        })
+    }
+
+    @Test func photoLibraryProjectRuntimeReattachmentDoesNotAppendDuplicateClip() async throws {
+        let recorder = AutomationEventRecorder()
+        let firstURL = temporaryNLEVideoURL(filename: "photo-first.mov")
+        let secondURL = temporaryNLEVideoURL(filename: "photo-second.mov")
+        try await makeTinyNLEVideo(at: firstURL, frameCount: 30)
+        try await makeTinyNLEVideo(at: secondURL, frameCount: 30)
+
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        model.replaceNLETimeline(
+            with: [
+                makeNLEPhotoClip(
+                    id: "clip_photo_first",
+                    order: 0,
+                    identifier: "photo-local-first",
+                    startFrame: 0,
+                    endFrame: 30
+                ),
+                makeNLEPhotoClip(
+                    id: "clip_photo_second",
+                    order: 1,
+                    identifier: "photo-local-second",
+                    startFrame: 30,
+                    endFrame: 60
+                )
+            ],
+            selectedClipID: "clip_photo_first",
+            primaryFPS: 30
+        )
+        model.nlePhotoLibraryRuntimeReattachmentTask?.cancel()
+        model.nlePhotoLibraryRuntimeReattachmentTask = nil
+
+        let reattachedCount = await model.reattachNLEPhotoLibraryRuntimeAssets(
+            reason: "unit_test"
+        ) { identifier in
+            let assetURL = identifier == "photo-local-first" ? firstURL : secondURL
+            return PhotoLibraryVideoPlaybackAsset(
+                localIdentifier: identifier,
+                displayName: "\(identifier).mov",
+                asset: AVURLAsset(url: assetURL)
+            )
+        }
+
+        #expect(reattachedCount == 2)
+        #expect(model.nleTimelineClips.map(\.id) == ["clip_photo_first", "clip_photo_second"])
+        #expect(model.nleRuntimeAssetByClipID["clip_photo_first"] != nil)
+        #expect(model.nleRuntimeAssetByClipID["clip_photo_second"] != nil)
+        let reattachEvent = recorder.events.last { $0.0 == "nle_photo_library_runtime_reattachment_completed" }
+        #expect(reattachEvent?.1["reason"] == .string("unit_test"))
+        #expect(reattachEvent?.1["requested_clip_count"] == .int(2))
+        #expect(reattachEvent?.1["reattached_clip_count"] == .int(2))
+        #expect(reattachEvent?.1["failed_clip_count"] == .int(0))
+        #expect(reattachEvent?.1["status"] == .string("ok"))
+        #expect(hasNonnegativeIntegerField("photo_library_reattach_elapsed_ms", in: reattachEvent?.1 ?? [:]))
+
+        let completed = await waitForAutomationEvent(
+            recorder,
+            named: "nle_multisource_composition_rebuild_completed"
+        )
+        #expect(completed)
+        let rebuildEvent = recorder.events.last { event, fields in
+            event == "nle_multisource_composition_rebuild_completed" &&
+                fields["reason"] == .string("photo_library_runtime_reattached")
+        }
+        #expect(rebuildEvent?.1["clip_count"] == .int(2))
+        #expect(rebuildEvent?.1["is_player_ready"] == .bool(true))
+    }
+
+    @Test func photoLibraryRuntimeReattachmentHonorsPendingPlaybackTap() async throws {
+        let recorder = AutomationEventRecorder()
+        let firstURL = temporaryNLEVideoURL(filename: "photo-pending-playback-first.mov")
+        let secondURL = temporaryNLEVideoURL(filename: "photo-pending-playback-second.mov")
+        try await makeTinyNLEVideo(at: firstURL, frameCount: 30)
+        try await makeTinyNLEVideo(at: secondURL, frameCount: 30)
+
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        model.replaceNLETimeline(
+            with: [
+                makeNLEPhotoClip(
+                    id: "clip_photo_first",
+                    order: 0,
+                    identifier: "photo-local-first",
+                    startFrame: 0,
+                    endFrame: 30
+                ),
+                makeNLEPhotoClip(
+                    id: "clip_photo_second",
+                    order: 1,
+                    identifier: "photo-local-second",
+                    startFrame: 30,
+                    endFrame: 60
+                )
+            ],
+            selectedClipID: "clip_photo_first",
+            primaryFPS: 30
+        )
+        model.nlePhotoLibraryRuntimeReattachmentTask?.cancel()
+        model.nlePhotoLibraryRuntimeReattachmentTask = nil
+
+        #expect(model.isVideoLoaded)
+        model.togglePlayback()
+
+        let skippedEvent = recorder.events.last { event, fields in
+            event == "nle_multisource_composition_rebuild_skipped" &&
+                fields["reason"] == .string("playback_toggle_missing_player")
+        }
+        #expect(skippedEvent?.1["pending_playback_after_runtime_reattach"] == .bool(true))
+
+        let reattachedCount = await model.reattachNLEPhotoLibraryRuntimeAssets(
+            reason: "unit_test"
+        ) { identifier in
+            let assetURL = identifier == "photo-local-first" ? firstURL : secondURL
+            return PhotoLibraryVideoPlaybackAsset(
+                localIdentifier: identifier,
+                displayName: "\(identifier).mov",
+                asset: AVURLAsset(url: assetURL)
+            )
+        }
+
+        #expect(reattachedCount == 2)
+        #expect(await waitForAutomationEvent(
+            recorder,
+            matching: { event, fields in
+                event == "nle_multisource_composition_rebuild_completed" &&
+                    fields["reason"] == .string("photo_library_runtime_reattached") &&
+                    fields["starts_playback_when_ready"] == .bool(true) &&
+                    fields["is_player_ready"] == .bool(true)
+            }
+        ))
+        #expect(await waitForAutomationEvent(
+            recorder,
+            matching: { event, fields in
+                event == "video_playback_toggled" &&
+                    fields["deferred_nle_player_rebuild"] == .bool(true) &&
+                    fields["is_playing"] == .bool(true)
+            }
+        ))
+        #expect(model.isPlaying)
+    }
+
+    @Test func nleMultisourceWaveformCacheKeyTracksSourceAndTimelineFingerprint() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("NLEWaveformCacheKeyTests", isDirectory: true)
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer {
+            try? FileManager.default.removeItem(at: root)
+        }
+        let firstURL = root.appendingPathComponent("first.mov")
+        let secondURL = root.appendingPathComponent("second.mov")
+        try Data("first-video".utf8).write(to: firstURL)
+        try Data("second-video".utf8).write(to: secondURL)
+
+        let firstClip = makeNLESaveClip(
+            id: "clip_0_first",
+            order: 0,
+            sourcePath: firstURL.path,
+            startFrame: 0,
+            endFrame: 90,
+            sourceStartFrame: 0,
+            sourceEndFrame: 90,
+            sourceMediaFrameCount: 120
+        )
+        let secondClip = makeNLESaveClip(
+            id: "clip_1_second",
+            order: 1,
+            sourcePath: secondURL.path,
+            startFrame: 90,
+            endFrame: 150,
+            sourceStartFrame: 0,
+            sourceEndFrame: 60,
+            sourceMediaFrameCount: 120,
+            fps: 24
+        )
+        let clips = [firstClip, secondClip]
+        let baseKey = ContentViewModel.nleMultisourceWaveformCacheKey(
+            clips: clips,
+            timelineFPS: 30
+        )
+
+        #expect(baseKey == ContentViewModel.nleMultisourceWaveformCacheKey(clips: clips, timelineFPS: 30))
+        #expect(baseKey.hasPrefix("nle|v2|timeline_fps=30000|"))
+        #expect(baseKey.contains("id=clip_0_first"))
+        #expect(baseKey.contains("timeline=0-90"))
+        #expect(baseKey.contains("source=0-90-120"))
+        #expect(baseKey.contains("source_fps=30000"))
+        #expect(baseKey.contains("first.mov"))
+
+        let sourceTrimmedKey = ContentViewModel.nleMultisourceWaveformCacheKey(
+            clips: [
+                makeNLESaveClip(
+                    id: "clip_0_first",
+                    order: 0,
+                    sourcePath: firstURL.path,
+                    startFrame: 0,
+                    endFrame: 90,
+                    sourceStartFrame: 10,
+                    sourceEndFrame: 100,
+                    sourceMediaFrameCount: 120
+                ),
+                secondClip
+            ],
+            timelineFPS: 30
+        )
+        let timelineMovedKey = ContentViewModel.nleMultisourceWaveformCacheKey(
+            clips: [
+                makeNLESaveClip(
+                    id: "clip_0_first",
+                    order: 0,
+                    sourcePath: firstURL.path,
+                    startFrame: 15,
+                    endFrame: 105,
+                    sourceStartFrame: 0,
+                    sourceEndFrame: 90,
+                    sourceMediaFrameCount: 120
+                ),
+                secondClip
+            ],
+            timelineFPS: 30
+        )
+        let fileChangedKey = ContentViewModel.nleMultisourceWaveformCacheKey(
+            clips: [
+                makeNLESaveClip(
+                    id: "clip_0_first",
+                    order: 0,
+                    sourcePath: secondURL.path,
+                    startFrame: 0,
+                    endFrame: 90,
+                    sourceStartFrame: 0,
+                    sourceEndFrame: 90,
+                    sourceMediaFrameCount: 120
+                ),
+                secondClip
+            ],
+            timelineFPS: 30
+        )
+        let timelineFPSChangedKey = ContentViewModel.nleMultisourceWaveformCacheKey(
+            clips: clips,
+            timelineFPS: 24
+        )
+
+        #expect(sourceTrimmedKey != baseKey)
+        #expect(timelineMovedKey != baseKey)
+        #expect(fileChangedKey != baseKey)
+        #expect(timelineFPSChangedKey != baseKey)
+    }
+
+    @Test func selectedNLEClipJoinHealsAdjacentSplitPiecesOnly() throws {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "First.mov",
+            duration: 3,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Second.mov",
+            duration: 2,
+            fps: 24,
+            resolution: CGSize(width: 1280, height: 720)
+        )
+
+        #expect(model.splitNLEClip("clip_1_second", atFrame: 120))
+        #expect(model.selectedNLEClipID == "clip_1_second_cut_120")
+        model.waveformSpeechRanges = [
+            WaveformSpeechRange(start: 3.2, end: 3.5),
+            WaveformSpeechRange(start: 4.2, end: 4.6)
+        ]
+        #expect(model.joinSelectedNLEClip(.previous))
+
+        #expect(model.nleTimelineClips.map(\.id) == ["clip_0_first", "clip_1_second"])
+        #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0, 90])
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [90, 150])
+        #expect(model.nleTimelineClips.map(\.order) == [0, 1])
+        #expect(model.nleTimelineClips[1].sourceFrameCount == 48)
+        #expect(model.nleTimelineClips[1].sourceStartFrame == 0)
+        #expect(model.nleTimelineClips[1].sourceEndFrame == 48)
+        #expect(model.selectedNLEClipID == "clip_1_second")
+        #expect(model.videoState.totalFrames == 150)
+        #expect(model.videoState.currentFrame == 120)
+        #expect(model.videoState.sourceName == "2 clips")
+        #expect(model.waveformSpeechRanges == [
+            WaveformSpeechRange(start: 3.2, end: 3.5),
+            WaveformSpeechRange(start: 4.2, end: 4.6)
+        ])
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_clip_joined"
+                && fields["kept_clip_id"] == .string("clip_1_second")
+                && fields["removed_clip_id"] == .string("clip_1_second_cut_120")
+                && fields["direction"] == .string("previous")
+                && fields["timeline_total_frames"] == .int(150)
+                && fields["vad_reused"] == .bool(true)
+                && fields["speech_range_count_before"] == .int(2)
+                && fields["speech_range_count_after"] == .int(2)
+                && fields["deleted_speech_range_count"] == .int(0)
+                && fields["shifted_speech_range_count"] == .int(0)
+                && hasNonnegativeOperationElapsed(fields)
+                && hasNonnegativeIntegerField("clip_join_elapsed_ms", in: fields)
+        })
+
+        #expect(model.joinSelectedNLEClip(.previous) == false)
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_clip_join_ignored"
+                && fields["clip_id"] == .string("clip_1_second")
+                && fields["direction"] == .string("previous")
+                && hasNonnegativeOperationElapsed(fields)
+                && hasNonnegativeIntegerField("clip_join_elapsed_ms", in: fields)
+        })
+    }
+
+    @Test func localProjectSavePersistsCurrentNLETimelineManifest() throws {
+        let localProject = makeLocalProjectStore()
+        defer { try? FileManager.default.removeItem(at: localProject.directory.deletingLastPathComponent()) }
+        let model = ContentViewModel(
+            previewMode: false,
+            localProjectStore: localProject.store
+        )
+        model.subtitles = [
+            SubtitleSegment(index: 1, start: 0, end: 1.5, text: "Saved multiclip")
+        ]
+        model.videoState = VideoPresentationState(
+            currentTime: 4,
+            duration: 5,
+            currentFrame: 120,
+            totalFrames: 150,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080),
+            sourceName: "2 clips"
+        )
+        model.nleTimelinePrimaryFPS = 30
+        model.nleTimelineClips = [
+            makeNLESaveClip(
+                id: "clip_0_first",
+                order: 0,
+                sourcePath: "/tmp/First.mov",
+                startFrame: 0,
+                endFrame: 90,
+                sourceStartFrame: 0,
+                sourceEndFrame: 90,
+                sourceMediaFrameCount: 90
+            ),
+            makeNLESaveClip(
+                id: "clip_1_second_cut_120",
+                order: 1,
+                sourcePath: "/tmp/Second.mov",
+                startFrame: 90,
+                endFrame: 120,
+                sourceStartFrame: 24,
+                sourceEndFrame: 54,
+                sourceMediaFrameCount: 120,
+                fps: 24
+            )
+        ]
+        model.selectedNLEClipID = "clip_1_second_cut_120"
+        model.updateVideoCanvasDisplaySettings(
+            VideoCanvasDisplaySettings(
+                resolutionPreset: .socialVertical1080x1920,
+                aspectRatioPreset: .ratio9x16,
+                fitMethod: .custom,
+                linkedScale: 1.1,
+                scaleX: 0.95,
+                scaleY: 1.05,
+                positionX: 18,
+                positionY: -6
+            )
+        )
+
+        let result = try #require(
+            model.saveCurrentLocalProjectSnapshot(reason: "nle_multiclip_test", updatesStatus: false)
+        )
+        let loaded = try AISSProjectEditableTrackLoader.loadEditableFinalTrack(from: result.projectURL)
+
+        #expect(loaded.mappedFields.mode == "multiclip")
+        #expect(loaded.mappedFields.clips.map(\.id) == ["clip_0_first", "clip_1_second_cut_120"])
+        #expect(loaded.mappedFields.clips.map(\.timelineStartFrame) == [0, 90])
+        #expect(loaded.mappedFields.clips.map(\.timelineEndFrame) == [90, 120])
+        #expect(loaded.mappedFields.clips.map(\.sourceStartFrame) == [0, 24])
+        #expect(loaded.mappedFields.clips.map(\.sourceEndFrame) == [90, 54])
+        #expect(loaded.mappedFields.selectedNLEClipID == "clip_1_second_cut_120")
+        #expect(loaded.mappedFields.videoCanvasDisplaySettings.resolutionPreset == .socialVertical1080x1920)
+        #expect(loaded.mappedFields.videoCanvasDisplaySettings.aspectRatioPreset == .ratio9x16)
+        #expect(loaded.mappedFields.videoCanvasDisplaySettings.fitMethod == .custom)
+        #expect(loaded.mappedFields.videoCanvasDisplaySettings.linkedScale == 1.1)
+        #expect(loaded.mappedFields.videoCanvasDisplaySettings.positionX == 18)
+        #expect(loaded.mappedFields.videoCanvasDisplaySettings.positionY == -6)
+
+        let reopened = ContentViewModel(
+            previewMode: false,
+            localProjectStore: localProject.store
+        )
+        reopened.loadAISSProject(from: result.projectURL)
+        #expect(reopened.nleTimelineClips.map(\.id) == ["clip_0_first", "clip_1_second_cut_120"])
+        #expect(reopened.nleTimelineClips.map(\.timelineStartFrame) == [0, 90])
+        #expect(reopened.nleTimelineClips.map(\.timelineEndFrame) == [90, 120])
+        #expect(reopened.nleTimelineClips.map(\.sourceStartFrame) == [0, 24])
+        #expect(reopened.nleTimelineClips.map(\.sourceEndFrame) == [90, 54])
+        #expect(reopened.selectedNLEClipID == "clip_1_second_cut_120")
+        #expect(reopened.videoCanvasDisplaySettings == loaded.mappedFields.videoCanvasDisplaySettings)
+    }
+
+    @Test func localProjectSaveReopenRestoresEditedNLETimelineAndRebuildsComposition() async throws {
+        let localProject = makeLocalProjectStore()
+        defer { try? FileManager.default.removeItem(at: localProject.directory.deletingLastPathComponent()) }
+        let firstURL = temporaryNLEVideoURL(filename: "roundtrip-first.mov")
+        let secondURL = temporaryNLEVideoURL(filename: "roundtrip-second.mov")
+        try await makeTinyNLEVideo(at: firstURL, frameCount: 60)
+        try await makeTinyNLEVideo(at: secondURL, frameCount: 60)
+
+        let model = ContentViewModel(
+            previewMode: false,
+            localProjectStore: localProject.store
+        )
+        model.subtitles = [
+            SubtitleSegment(index: 1, start: 0, end: 1.5, text: "Round trip subtitle")
+        ]
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: firstURL.lastPathComponent,
+            sourceURL: firstURL,
+            runtimeAsset: AVURLAsset(url: firstURL),
+            duration: 2,
+            fps: 30,
+            resolution: CGSize(width: 160, height: 90)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: secondURL.lastPathComponent,
+            sourceURL: secondURL,
+            runtimeAsset: AVURLAsset(url: secondURL),
+            duration: 2,
+            fps: 30,
+            resolution: CGSize(width: 160, height: 90)
+        )
+        #expect(model.focusNLEClip("clip_0_first"))
+        #expect(model.splitNLEClip("clip_0_first", atFrame: 30))
+        #expect(model.selectedNLEClipID == "clip_0_first_cut_30")
+        #expect(
+            model.adjustSelectedNLEClip(
+                edge: .trailing,
+                direction: .shorten,
+                frameDelta: 5,
+                minimumFrameCount: 2
+            )
+        )
+
+        let expectedIDs = ["clip_0_first", "clip_0_first_cut_30", "clip_1_second"]
+        #expect(model.nleTimelineClips.map(\.id) == expectedIDs)
+        #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0, 30, 60])
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [30, 55, 120])
+        #expect(model.nleTimelineClips.map(\.sourceStartFrame) == [0, 30, 0])
+        #expect(model.nleTimelineClips.map(\.sourceEndFrame) == [30, 55, 60])
+
+        let result = try #require(
+            model.saveCurrentLocalProjectSnapshot(reason: "nle_roundtrip_test", updatesStatus: false)
+        )
+        let loaded = try AISSProjectEditableTrackLoader.loadEditableFinalTrack(from: result.projectURL)
+        #expect(loaded.mappedFields.clips.map(\.id) == expectedIDs)
+        #expect(loaded.mappedFields.selectedNLEClipID == "clip_0_first_cut_30")
+
+        let reopenedRecorder = AutomationEventRecorder()
+        let reopened = ContentViewModel(
+            previewMode: false,
+            localProjectStore: localProject.store,
+            automationLogger: { event, fields in
+                reopenedRecorder.append(event, fields: fields)
+            }
+        )
+        reopened.loadAISSProject(from: result.projectURL)
+
+        #expect(reopened.nleTimelineClips.map(\.id) == expectedIDs)
+        #expect(reopened.nleTimelineClips.map(\.timelineStartFrame) == [0, 30, 60])
+        #expect(reopened.nleTimelineClips.map(\.timelineEndFrame) == [30, 55, 120])
+        #expect(reopened.nleTimelineClips.map(\.sourceStartFrame) == [0, 30, 0])
+        #expect(reopened.nleTimelineClips.map(\.sourceEndFrame) == [30, 55, 60])
+        #expect(reopened.selectedNLEClipID == "clip_0_first_cut_30")
+        #expect(reopened.selectedVideoURL?.standardizedFileURL == firstURL.standardizedFileURL)
+        #expect(reopened.nleRuntimeAssetByClipID.keys.sorted() == expectedIDs)
+        #expect(reopenedRecorder.events.contains { event, fields in
+            event == "nle_multiclip_timeline_updated"
+                && fields["source"] == .string("project_metadata")
+                && fields["mode"] == .string("replace_project_timeline")
+                && fields["clip_count"] == .int(3)
+                && fields["selected_clip_id"] == .string("clip_0_first_cut_30")
+        })
+        #expect(!reopenedRecorder.events.contains { event, fields in
+            event == "nle_multiclip_timeline_updated"
+                && fields["source"] == .string("media_open")
+        })
+        #expect(!reopenedRecorder.events.contains { event, _ in
+            event == "video_loaded"
+        })
+        #expect(!reopenedRecorder.events.contains { event, fields in
+            event == "nle_multisource_composition_rebuild_skipped" &&
+                fields["status"] == .string("missing_runtime_asset")
+        })
+
+        let completed = await waitForAutomationEvent(
+            reopenedRecorder,
+            named: "nle_multisource_composition_rebuild_completed"
+        )
+        #expect(completed)
+        let rebuildEvent = reopenedRecorder.events.last { event, fields in
+            event == "nle_multisource_composition_rebuild_completed" &&
+                fields["reason"] == .string("project_metadata")
+        }
+        #expect(rebuildEvent?.1["clip_count"] == .int(3))
+        #expect(rebuildEvent?.1["timeline_track_count"] == .int(1))
+        #expect(rebuildEvent?.1["composition_video_track_count"] == .int(1))
+        #expect(rebuildEvent?.1["composition_video_segment_count"] == .int(4))
+        #expect(rebuildEvent?.1["is_player_ready"] == .bool(true))
+        #expect(hasNonnegativeIntegerField("composition_rebuild_elapsed_ms", in: rebuildEvent?.1 ?? [:]))
+        #expect(!reopenedRecorder.events.contains { event, fields in
+            event == "nle_multisource_composition_rebuild_completed" &&
+                fields["reason"] == .string("media_open")
+        })
+
+        let waveformReloadEvent = reopenedRecorder.events.last { event, fields in
+            event == "nle_multisource_waveform_reload_requested" &&
+                fields["reason"] == .string("project_metadata")
+        }
+        #expect(waveformReloadEvent?.1["source_id"] == .string("nle_multisource_composition"))
+    }
+
+    @Test func nleTimelineChangesWriteAutosaveEnvironmentWithoutSubtitleEdits() async throws {
+        let backupDirectory = makeAutosaveDirectory()
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(
+            previewMode: false,
+            subtitleAutosaveBackupStore: SubtitleAutosaveBackupStore(baseDirectoryURL: backupDirectory),
+            subtitleAutosaveDebounceInterval: 0,
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "First.mov",
+            duration: 3,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Second.mov",
+            duration: 2,
+            fps: 24,
+            resolution: CGSize(width: 1280, height: 720)
+        )
+
+        await waitForViewModelTasks(until: {
+            recorder.events.contains { event, fields in
+                event == "subtitle_autosave_backup_saved"
+                    && fields["nle_clip_count"] == .int(2)
+                    && fields["selected_nle_clip_id"] == .string("clip_1_second")
+            }
+        })
+
+        var files = autosaveFiles(in: backupDirectory)
+        var envURL = try #require(files.envURL)
+        var metadataURL = try #require(files.metadataURL)
+        var env = try loadAutosaveEnvironment(from: envURL)
+        let metadata = try loadAutosaveMetadata(from: metadataURL)
+
+        #expect(metadata.subtitleCount == 0)
+        #expect(metadata.changedSegmentCount == 0)
+        #expect(env.nleTimelinePrimaryFPS == 30)
+        #expect(env.nleTimelineClips.map(\.id) == ["clip_0_first", "clip_1_second"])
+        #expect(env.nleTimelineClips.map(\.timelineStartFrame) == [0, 90])
+        #expect(env.nleTimelineClips.map(\.timelineEndFrame) == [90, 150])
+        #expect(env.selectedNLEClipID == "clip_1_second")
+        #expect(env.videoCanvasDisplaySettings == .default)
+        #expect(env.hasVideoCanvasDisplaySettingsPayload)
+
+        #expect(model.focusNLEClip("clip_0_first"))
+        await waitForViewModelTasks(until: {
+            guard let envURL = autosaveFiles(in: backupDirectory).envURL,
+                  let focusedEnv = try? loadAutosaveEnvironment(from: envURL) else {
+                return false
+            }
+            return focusedEnv.selectedNLEClipID == "clip_0_first"
+        })
+
+        files = autosaveFiles(in: backupDirectory)
+        envURL = try #require(files.envURL)
+        metadataURL = try #require(files.metadataURL)
+        env = try loadAutosaveEnvironment(from: envURL)
+        _ = try loadAutosaveMetadata(from: metadataURL)
+        #expect(env.nleTimelineClips.map(\.id) == ["clip_0_first", "clip_1_second"])
+        #expect(env.selectedNLEClipID == "clip_0_first")
+    }
+
+    @Test func cutBoundaryChangesWriteAutosaveEnvironmentWithoutSubtitleEdits() async throws {
+        let backupDirectory = makeAutosaveDirectory()
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(
+            previewMode: false,
+            subtitleAutosaveBackupStore: SubtitleAutosaveBackupStore(baseDirectoryURL: backupDirectory),
+            subtitleAutosaveDebounceInterval: 0,
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080),
+            sourceName: "BoundaryAutosave.mov"
+        )
+        model.resetSubtitleSaveBaseline()
+
+        model.timelineCutBoundaryCandidates = TimelineCutBoundaryCandidateStore(
+            candidates: [
+                TimelineCutBoundaryCandidate(frame: 45, kind: .exact),
+                TimelineCutBoundaryCandidate(frame: 90, kind: .detected)
+            ],
+            totalFrames: 120
+        )
+        model.refreshCutBoundaryUnsavedChanges()
+
+        await waitForViewModelTasks(until: {
+            recorder.events.contains { event, fields in
+                event == "subtitle_autosave_backup_saved"
+                    && fields["cut_boundary_count"] == .int(2)
+            }
+        })
+
+        let envURL = try #require(autosaveFiles(in: backupDirectory).envURL)
+        let env = try loadAutosaveEnvironment(from: envURL)
+        #expect(env.hasCutBoundaryPayload)
+        #expect(env.cutBoundaries.map(\.frame) == [45, 90])
+        #expect(env.cutBoundaries.map(\.kind) == [.exact, .detected])
+        #expect(env.cutBoundaries.map(\.status) == ["confirmed", "provisional"])
+    }
+
+    @Test func autosaveEnvironmentDecodesLegacyPayloadWithoutNLEFields() throws {
+        let data = Data(
+            """
+            {
+              "playheadFrame" : 42,
+              "zoomScale" : 1.5
+            }
+            """.utf8
+        )
+        let env = try JSONDecoder().decode(SubtitleAutosaveBackupEnvironment.self, from: data)
+
+        #expect(env.playheadFrame == 42)
+        #expect(env.zoomScale == 1.5)
+        #expect(env.editHistory == nil)
+        #expect(env.nleTimelineClips.isEmpty)
+        #expect(env.selectedNLEClipID == nil)
+        #expect(env.nleTimelinePrimaryFPS == nil)
+        #expect(env.cutBoundaries.isEmpty)
+        #expect(!env.hasCutBoundaryPayload)
+        #expect(env.videoCanvasDisplaySettings == .default)
+        #expect(!env.hasVideoCanvasDisplaySettingsPayload)
+    }
+
+    @Test func openingRecentProjectAppliesAutosavedNLETimelineOverSavedManifest() throws {
+        let localProject = makeLocalProjectStore()
+        defer { try? FileManager.default.removeItem(at: localProject.directory.deletingLastPathComponent()) }
+        let backupDirectory = makeAutosaveDirectory()
+        let autosaveStore = SubtitleAutosaveBackupStore(baseDirectoryURL: backupDirectory)
+        let recentSuiteName = "ContentViewModelTests.\(UUID().uuidString)"
+        let recentDefaults = try #require(UserDefaults(suiteName: recentSuiteName))
+        defer { recentDefaults.removePersistentDomain(forName: recentSuiteName) }
+        let recentStore = RecentProjectStore(defaults: recentDefaults)
+        let savedModel = ContentViewModel(
+            previewMode: false,
+            recentProjectStore: recentStore,
+            localProjectStore: localProject.store
+        )
+        savedModel.subtitles = [
+            SubtitleSegment(index: 1, start: 0, end: 1.5, text: "Saved manifest clip")
+        ]
+        savedModel.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 3,
+            currentFrame: 0,
+            totalFrames: 90,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080),
+            sourceName: "First.mov"
+        )
+        savedModel.nleTimelinePrimaryFPS = 30
+        savedModel.nleTimelineClips = [
+            makeNLESaveClip(
+                id: "clip_0_first",
+                order: 0,
+                sourcePath: "/tmp/First.mov",
+                startFrame: 0,
+                endFrame: 90,
+                sourceStartFrame: 0,
+                sourceEndFrame: 90,
+                sourceMediaFrameCount: 90
+            )
+        ]
+        savedModel.selectedNLEClipID = "clip_0_first"
+
+        let result = try #require(
+            savedModel.saveCurrentLocalProjectSnapshot(reason: "recent_autosave_baseline", updatesStatus: false)
+        )
+        let context = SubtitleAutosaveBackupStore.projectContext(for: result.projectURL)
+        let autosavedClips = [
+            makeNLESaveClip(
+                id: "clip_0_first",
+                order: 0,
+                sourcePath: "/tmp/First.mov",
+                startFrame: 0,
+                endFrame: 90,
+                sourceStartFrame: 0,
+                sourceEndFrame: 90,
+                sourceMediaFrameCount: 90
+            ),
+            makeNLESaveClip(
+                id: "clip_1_second",
+                order: 1,
+                sourcePath: "/tmp/Second.mov",
+                startFrame: 90,
+                endFrame: 150,
+                sourceStartFrame: 0,
+                sourceEndFrame: 48,
+                sourceMediaFrameCount: 48,
+                fps: 24
+            )
+        ]
+        let savedAt = Date(timeIntervalSince1970: 1_234)
+        _ = try autosaveStore.writeBackup(
+            for: context,
+            metadata: SubtitleAutosaveBackupMetadata(
+                savedAt: savedAt,
+                trigger: "recent_autosave_test",
+                sourceDisplayName: result.projectURL.lastPathComponent,
+                subtitleCount: 1,
+                changedSegmentCount: 0,
+                projectPath: result.projectURL.standardizedFileURL.path,
+                subtitlePath: result.finalSRTURL.standardizedFileURL.path,
+                videoPath: nil,
+                photoLibraryVideoIdentifier: nil,
+                subtitleMetadata: nil
+            ),
+            srtContent: "",
+            env: SubtitleAutosaveBackupEnvironment(
+                playheadFrame: 90,
+                zoomScale: 1,
+                editHistory: nil,
+                nleTimelineClips: autosavedClips,
+                selectedNLEClipID: "clip_1_second",
+                nleTimelinePrimaryFPS: 30
+            )
+        )
+        _ = recentStore.recordProject(
+            url: result.projectURL,
+            autosaveContext: context,
+            lastTemporarySaveAt: savedAt
+        )
+
+        let recorder = AutomationEventRecorder()
+        let reopened = ContentViewModel(
+            previewMode: false,
+            recentProjectStore: recentStore,
+            localProjectStore: localProject.store,
+            subtitleAutosaveBackupStore: autosaveStore,
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+        let entry = try #require(recentStore.load().first)
+        reopened.openRecentProject(entry)
+
+        #expect(reopened.nleTimelineClips.map { $0.id } == ["clip_0_first", "clip_1_second"])
+        #expect(reopened.nleTimelineClips.map { $0.timelineStartFrame } == [0, 90])
+        #expect(reopened.nleTimelineClips.map { $0.timelineEndFrame } == [90, 150])
+        #expect(reopened.selectedNLEClipID == "clip_1_second")
+        #expect(reopened.hasUnsavedNLETimelineChanges)
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_multiclip_autosave_restored"
+                && fields["clip_count"] == .int(2)
+                && fields["selected_clip_id"] == .string("clip_1_second")
+                && hasNonnegativeIntegerField("nle_multiclip_autosave_restore_elapsed_ms", in: fields)
+        })
+    }
+
+    @Test func savingImportedAISSProjectAfterAdGateUpdatesOnlyFinalTrack() async throws {
+        let recorder = AutomationEventRecorder()
+        let localProject = makeLocalProjectStore()
+        defer { try? FileManager.default.removeItem(at: localProject.directory.deletingLastPathComponent()) }
+        let model = ContentViewModel(
+            previewMode: false,
+            localProjectStore: localProject.store,
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+        let fixture = try makeAISSProjectFixture()
+        let beforeSTT1 = try String(contentsOf: fixture.stt1URL, encoding: .utf8)
+        let beforeSTT2 = try String(contentsOf: fixture.stt2URL, encoding: .utf8)
+
+        model.handleImportResult(.success([fixture.projectURL]))
+        let firstID = try #require(model.subtitles.first?.id)
+        model.updateSubtitleText(for: firstID, to: "Mobile final saved")
+
+        model.requestSRTExport()
+        #expect(model.srtExportAdGatePresentation?.placement == .srtExport)
+        model.continueSRTExportAfterAdGate()
+        await waitForViewModelTasks()
+
+        let savedFinal = try String(contentsOf: fixture.finalSRTURL, encoding: .utf8)
+        let afterSTT1 = try String(contentsOf: fixture.stt1URL, encoding: .utf8)
+        let afterSTT2 = try String(contentsOf: fixture.stt2URL, encoding: .utf8)
+        #expect(savedFinal.contains("Mobile final saved"))
+        #expect(savedFinal.contains("Project final one") == false)
+        #expect(afterSTT1 == beforeSTT1)
+        #expect(afterSTT2 == beforeSTT2)
+        #expect(model.isSRTExportPresented == false)
+        #expect(model.srtExportAdGatePresentation == nil)
+        let localProjectURL = try #require(model.loadedAISSProjectURL)
+        let localFinalURL = try #require(model.projectEditableFinalTrackURL)
+        #expect(localProjectURL.deletingLastPathComponent().standardizedFileURL.path == localProject.directory.standardizedFileURL.path)
+        #expect(localProjectURL.lastPathComponent == "Project Fixture.aissproj")
+        #expect(localFinalURL.lastPathComponent == "final.srt")
+        #expect(model.selectedSrtURL?.standardizedFileURL.path == localFinalURL.standardizedFileURL.path)
+        #expect(model.recentProjects.first?.path == localProjectURL.standardizedFileURL.path)
+        #expect(model.statusMessage == AppUIStrings.localProjectSavedMessage("Project Fixture.aissproj"))
+        let localLoaded = try AISSProjectEditableTrackLoader.loadEditableFinalTrack(from: localProjectURL)
+        #expect(localLoaded.subtitles.map(\.text) == ["Mobile final saved", "Project final two"])
+        #expect(localLoaded.referenceTracks.map(\.source) == ["STT1", "STT2"])
+        #expect(model.unsavedSubtitleChanges.isEmpty)
+        #expect(model.projectReferenceTracks.map(\.source) == ["STT1", "STT2"])
+        let saveEvent = recorder.events.first { $0.0 == "aiss_project_final_srt_saved" }
+        #expect(saveEvent?.1["filename"] == .string("final.srt"))
+        #expect(saveEvent?.1["subtitle_count"] == .int(2))
+        #expect(saveEvent?.1["reference_track_count"] == .int(2))
+        #expect(saveEvent?.1["status"] == .string("ok"))
+        let localSaveEvent = recorder.events.first { $0.0 == "local_project_saved" }
+        #expect(localSaveEvent?.1["reason"] == .string("project_final_track_save"))
+    }
+}

@@ -44,6 +44,7 @@ struct WaveformPanelView: View {
     @Environment(\.displayScale) private var displayScale
     @State private var livePlaybackFrame: Int?
     @State private var livePlaybackRefreshRevision = 0
+    @StateObject private var nleClipStripBlockCache = NLEClipStripBlockCacheOwner()
 
     var body: some View {
         let waveformRenderIdentity = WaveformPanelRenderIdentity(
@@ -106,7 +107,7 @@ struct WaveformPanelView: View {
                     contentInvalidationID: AnyHashable(waveformRenderIdentity),
                     playTimePublisher: playTimePublisher
                 ) { layout, size in
-                    let nleClipBlocks = NLEMulticlipTimelinePlanner.clipStripBlocks(
+                    let nleClipBlocks = nleClipStripBlockCache.blocks(
                         for: nleTimelineClips,
                         totalFrames: totalFrames,
                         selectedClipID: selectedNLEClipID
@@ -466,6 +467,87 @@ struct WaveformPanelView: View {
             }
         }
         .frame(width: layout.contentWidth, height: widgetHeight, alignment: .topLeading)
+    }
+}
+
+@MainActor
+final class NLEClipStripBlockCacheOwner: ObservableObject {
+    private var cachedSignature: NLEClipStripBlockCacheSignature?
+    private var cachedBlocks: [NLEMulticlipTimelinePlanner.ClipStripBlock] = []
+    private(set) var hitCount = 0
+    private(set) var rebuildCount = 0
+
+    func blocks(
+        for clips: [AISSProjectMappedClip],
+        totalFrames: Int,
+        selectedClipID: String?
+    ) -> [NLEMulticlipTimelinePlanner.ClipStripBlock] {
+        let signature = NLEClipStripBlockCacheSignature(
+            clips: clips,
+            totalFrames: totalFrames,
+            selectedClipID: selectedClipID
+        )
+        if cachedSignature == signature {
+            hitCount &+= 1
+            return cachedBlocks
+        }
+
+        let blocks = NLEMulticlipTimelinePlanner.clipStripBlocks(
+            for: clips,
+            totalFrames: totalFrames,
+            selectedClipID: selectedClipID
+        )
+        cachedSignature = signature
+        cachedBlocks = blocks
+        rebuildCount &+= 1
+        return blocks
+    }
+
+    func reset() {
+        cachedSignature = nil
+        cachedBlocks = []
+        hitCount = 0
+        rebuildCount = 0
+    }
+}
+
+private nonisolated struct NLEClipStripBlockCacheSignature: Hashable, Sendable {
+    private let totalFrames: Int
+    private let selectedClipID: String?
+    private let clips: [ClipSignature]
+
+    init(
+        clips: [AISSProjectMappedClip],
+        totalFrames: Int,
+        selectedClipID: String?
+    ) {
+        self.totalFrames = totalFrames
+        self.selectedClipID = selectedClipID
+        self.clips = clips.map(ClipSignature.init)
+    }
+
+    private nonisolated struct ClipSignature: Hashable, Sendable {
+        let id: String
+        let timelineTrackID: String
+        let timelineTrackType: String
+        let timelineTrackOrder: Int
+        let order: Int
+        let kindRawValue: String
+        let displayName: String
+        let timelineStartFrame: Int
+        let timelineEndFrame: Int
+
+        init(_ clip: AISSProjectMappedClip) {
+            id = clip.id
+            timelineTrackID = clip.timelineTrackID
+            timelineTrackType = clip.timelineTrackType
+            timelineTrackOrder = clip.timelineTrackOrder
+            order = clip.order
+            kindRawValue = clip.kind.rawValue
+            displayName = clip.displayName
+            timelineStartFrame = clip.timelineStartFrame
+            timelineEndFrame = clip.timelineEndFrame
+        }
     }
 }
 

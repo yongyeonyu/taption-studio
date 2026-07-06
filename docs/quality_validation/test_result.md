@@ -1364,6 +1364,28 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     and `ios/Reports/Logs/device-launch.log`.
 - release-vs-behavior note: archive/export/upload and TestFlight VALID are
   delivery proof, not current connected-iPad behavior proof.
+- `2026-07-06 KST` NLE clip-strip cross-render memoization validation:
+  `WaveformPanelView` now routes clip-strip blocks through
+  `NLEClipStripBlockCacheOwner` and reuses unchanged clip signatures across
+  render reevaluations. Passed `git diff --check`, focused simulator method
+  tests for
+  `NLEMulticlipTimelinePlannerTests/clipStripBlocksResolveTimelineFractionsAndSelection`,
+  `clipStripBlockCacheReusesBlocksForUnchangedSignature`,
+  `clipStripBlockCacheRebuildsForVisibleTimelineSignatureChanges`, and
+  `NLEClipStripTimelineLayoutTests/unifiedClipOverlayUsesWhiteLabelsGrayBoxesAndSelectedWaveformTint`,
+  plus `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption
+  -destination 'generic/platform=iOS' build -quiet`. A broader
+  `NLEMulticlipTimelinePlannerTests` class run still fails the pre-existing
+  `snappingSelectedClipToPreviousGapMovesOnlySelectedClipAndPreservesSourceRange`
+  test; this slice has no current-HEAD connected-iPad runtime proof because the
+  iPad is not connected.
+- Same final validation also covers the KPD long-file split currently in the
+  worktree: Whisper menu recognition moved to
+  `ContentViewModel+WhisperMenuRecognition.swift`, and large
+  `ContentViewModelTests` groups moved into focused extension/helper files.
+  Generic iOS build initially exposed three cross-file `private` helper access
+  blockers in the split Whisper extension; those helpers are now module-internal
+  and the generic build passes.
 
 ## Active Proof Rules
 
