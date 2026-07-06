@@ -313,6 +313,15 @@
   owner request).
 - Symptom: whole-screen jank during playback, pan/pinch, and global-canvas
   drag on hardware where heavier NLE apps are smooth.
+- Clean-room external architecture reference (`2026-07-07`): CPD's OpenCut
+  v0.3.0 render-architecture deep dive supports the existing retained-spine
+  direction: a plain playback/render clock outside the reactive store,
+  wall-clock anchored extrapolation, frame-grid snapping, direct playhead node
+  mutation, and immutable scene graph rebuilds only on edits. This is direction
+  validation only. The proposed page-jump auto-scroll alternative would be a
+  visible follow-playhead UX change and remains deferred until the owner
+  explicitly approves that behavior; it must not be folded into the retained
+  spine as an invisible optimization.
 - Root-cause audit (verified at current HEAD, `2026-07-06` multi-agent audit;
   anchor on symbols, not line numbers — the files churn):
   1. Zero retained/GPU surfaces. Every timeline surface (waveform, ruler,

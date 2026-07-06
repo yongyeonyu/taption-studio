@@ -15,6 +15,25 @@
 
 ## 2026-07-07
 
+### `cpd-opencut-render-architecture-deep-dive`
+
+- 완료: CPD clean-room deep dive
+  `docs/agent_communication/sentinel/handoffs/20260706T172704Z-cpd-opencut-render-arch-deep-dive.md`
+  was received for OpenCut v0.3.0 render architecture versus Taption's retained
+  NLE spine.
+- Dex 판정: 수정채택. The architecture comparison supports the existing
+  retained-spine direction: a plain render/playback clock outside reactive
+  state, wall-clock anchored extrapolation, frame-grid snapping, direct playhead
+  node/layer mutation, and immutable scene graph rebuilds on edits. No external
+  code or platform-specific implementation is imported.
+- Dex 판정: the proposed page-jump auto-scroll alternative is deferred because
+  it is a visible follow-playhead UX behavior change, not an invisible
+  optimization. It requires explicit owner approval and separate connected-iPad
+  proof before any implementation.
+- Boundary: this closes only the clean-room architecture review. It does not
+  implement the retained spine, does not alter `TimelineViewportState`, and does
+  not close the 120Hz/device proof gate.
+
 ### `cpd-high-tier-stt-owner-decision-evidence-audit`
 
 - 완료: 크PD read-only audit
