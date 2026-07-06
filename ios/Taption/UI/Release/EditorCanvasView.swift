@@ -202,6 +202,7 @@ struct EditorCanvasView: View {
     @State var subtitleEditorScrollFollowSource: SubtitleEditorScrollFollowSource = .none
     @State var timelineZoomState = TimelineZoomState()
     @State var timelineViewportState = TimelineViewportState()
+    @State private var pendingZoomScalePropagation: Task<Void, Never>?
     @State var pendingSubtitleSplitDraft: SubtitleSplitDraftState?
     @State var pendingSilencePlayheadAddDraft: SilencePlayheadAddDraftState?
     @State var pendingSubtitleMergeProposal: SubtitleSegmentMergeProposal?
@@ -826,6 +827,15 @@ struct EditorCanvasView: View {
             keyboardWasVisibleDuringTextEditingSession = false
             textInputNavigationController.clear()
             textInputNavigationController.clearLifecycleCallbacks()
+            // Flush any debounced zoom publish so the final pinch scale is
+            // never lost to autosave/persistence when the editor closes.
+            if pendingZoomScalePropagation != nil {
+                pendingZoomScalePropagation?.cancel()
+                pendingZoomScalePropagation = nil
+                if timelineZoomScale != timelineZoomState.scale {
+                    onTimelineZoomScaleChanged(timelineZoomState.scale)
+                }
+            }
         }
         .onChange(of: timelineSubtitles.count) { _, _ in
             requestForcedPopupFixturesIfNeeded()
@@ -882,7 +892,17 @@ struct EditorCanvasView: View {
         }
         .onChange(of: timelineZoomState) { _, newValue in
             if timelineZoomScale != newValue.scale {
-                onTimelineZoomScaleChanged(newValue.scale)
+                // Live rendering reads the local timelineZoomState; the view
+                // model copy only feeds persistence/autosave. Debouncing the
+                // publish keeps pinch ticks from re-evaluating the whole
+                // screen through the observable view model on every frame.
+                let scale = newValue.scale
+                pendingZoomScalePropagation?.cancel()
+                pendingZoomScalePropagation = Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 200_000_000)
+                    guard !Task.isCancelled else { return }
+                    onTimelineZoomScaleChanged(scale)
+                }
             }
         }
         .onChange(of: timelineZoomScale) { _, newValue in
