@@ -33,6 +33,7 @@ struct PadBottomMenuBarView: View {
     let onJumpBackward: () -> Void
     let onStepBackwardFrame: () -> Void
     let onTogglePlayback: () -> Void
+    let onTabTiming: () -> Void
     let onStepForwardFrame: () -> Void
     let onJumpForward: () -> Void
     let onSaveSRT: () -> Void
@@ -53,7 +54,7 @@ struct PadBottomMenuBarView: View {
 
     private let transportButtonSize: CGFloat = 62 * 0.7
     private let transportIconSize: CGFloat = 44 * 0.7
-    private let transportReservedWidth: CGFloat = 362 * 0.7
+    private let transportReservedWidth: CGFloat = 430 * 0.7
     private let transportVerticalLift: CGFloat = 12 * 0.7 + 12
     private let transportHorizontalSpacing: CGFloat = 6 * 0.7
     private let landscapeKeyboardEditingTransportScale: CGFloat = 0.9
@@ -113,6 +114,7 @@ struct PadBottomMenuBarView: View {
                     onJumpBackward: onJumpBackward,
                     onStepBackwardFrame: onStepBackwardFrame,
                     onTogglePlayback: onTogglePlayback,
+                    onTabTiming: onTabTiming,
                     onStepForwardFrame: onStepForwardFrame,
                     onJumpForward: onJumpForward
                 )

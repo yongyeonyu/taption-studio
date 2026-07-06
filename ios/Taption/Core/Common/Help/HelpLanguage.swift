@@ -434,7 +434,7 @@ enum HelpLanguage: String, CaseIterable, Identifiable, Equatable {
         case "help-playhead-slide-2":
             return "Swipe the green playhead handle upward to instantly delete the selected subtitle segment."
         case "help-playhead-slide-3":
-            return "Swipe the green playhead handle downward to split the subtitle card into two at the current playhead position."
+            return "Swipe the green playhead handle downward to align the nearest subtitle edge to the current playhead."
         // help-touch-widget
         case "help-touch-widget-slide-1":
             return "Pinch or spread two fingers on the touch widget to zoom, and scrub horizontally to scroll the timeline."
@@ -473,7 +473,7 @@ enum HelpLanguage: String, CaseIterable, Identifiable, Equatable {
         case "help-shortcuts-slide-2":
             return "Press Space to play/pause or F2 to enter text editing mode when an external keyboard is connected."
         case "help-shortcuts-slide-3":
-            return "Press Tab on an external keyboard to automatically align the nearest subtitle boundary to the current playhead."
+            return "Press Tab on an external keyboard, or tap I beside playback, to align the nearest subtitle boundary to the current playhead."
         case "help-shortcuts-slide-4":
             return "Use left/right arrows on an external keyboard to scrub frames, and up/down arrows to navigate between subtitles."
         case "help-shortcuts-slide-5":

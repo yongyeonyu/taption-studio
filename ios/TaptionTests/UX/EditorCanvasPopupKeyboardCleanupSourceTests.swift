@@ -121,7 +121,7 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
         )
     }
 
-    @Test func globalCanvasFitToViewScrubBypassesOverviewSeekThrottle() throws {
+    @Test func globalCanvasScrubAlwaysUsesOverviewSeekThrottle() throws {
         let source = try sourceFile("Taption/UI/Release/NormalMode/EditorCanvasView+NormalTimelineNavigation.swift")
         let body = try sourceSlice(
             source,
@@ -129,7 +129,7 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
             to: "func scrubTrackpadPlayheadTimelineNavigation"
         )
 
-        #expect(body.contains("let usesOverviewSeekThrottle = !timelineZoomState.isFitToView"))
+        #expect(body.contains("let usesOverviewSeekThrottle = true"))
         #expect(body.contains(#""uses_overview_seek_throttle": .bool(usesOverviewSeekThrottle)"#))
         try expect(
             "!NLEDragSkimmingPolicy.allowsVADSnapping(for: .globalCanvasDrag)",

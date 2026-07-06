@@ -296,6 +296,9 @@ extension EditorCanvasView {
                             source: "playhead_slice_handle"
                         )
                     },
+                    requestSubtitleTimingAlignment: {
+                        requestTrackpadTabTiming(source: "playhead_handle_single_finger_slice")
+                    },
                     onSliceDragOffsetChanged: { offset in
                         updateTrackpadSliceVisualOffset(offset)
                     },
@@ -474,8 +477,8 @@ extension EditorCanvasView {
                 followsPlaybackCentered: playbackClockIsPlaying,
                 playheadVisualState: currentPlayheadVisualState,
                 onRequestFrameJump: requestVideoFrameJump,
-                zoomState: $timelineZoomState,
-                viewportState: $timelineViewportState,
+                zoomState: timelineInteraction.zoomStateBinding,
+                viewportState: timelineInteraction.viewportStateBinding,
                 onUserNavigationStarted: handleTimelineUserNavigationStarted,
                 onPlayheadScrubActivityChanged: { isPlayheadMovementVisualActive = $0 },
                 onScrubToFrame: { frame, finished in
@@ -609,8 +612,8 @@ extension EditorCanvasView {
                     voiceInputSpeechSessionState: voiceInputSpeechSessionState,
                     keyboardNavigationController: textInputNavigationController,
                     suppressesInlineTextFocusAcquisition: suppressesInlineTextFocusAcquisition,
-                    zoomState: $timelineZoomState,
-                    viewportState: $timelineViewportState
+                    zoomState: timelineInteraction.zoomStateBinding,
+                    viewportState: timelineInteraction.viewportStateBinding
                 ),
                 callbacks: TimelineInteractionCallbacks(
                     onTouchSelectSubtitleSegment: touchSelectTimelineSubtitleSegment,
@@ -841,6 +844,9 @@ extension EditorCanvasView {
                     } else {
                         togglePlaybackFromNormalTimeline(source: "video_widget")
                     }
+                },
+                onTabTiming: {
+                    requestTrackpadTabTiming(source: "main_playback_transport")
                 },
                 onStepForwardFrame: onStepForwardFrame,
                 onJumpForward: onJumpForward,

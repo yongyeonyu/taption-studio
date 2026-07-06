@@ -200,9 +200,23 @@ struct EditorCanvasView: View {
     @State var timelineSelectionFollowBehavior: TimelineSelectionFollowBehavior = .center
     @State var timelineNavigationFocusFrame: Int?
     @State var subtitleEditorScrollFollowSource: SubtitleEditorScrollFollowSource = .none
-    @State var timelineZoomState = TimelineZoomState()
-    @State var timelineViewportState = TimelineViewportState()
-    @State private var pendingZoomScalePropagation: Task<Void, Never>?
+    // NLE interaction-state owner: gesture ticks publish through this
+    // reference store and re-evaluate only the TimelineInteractionReader
+    // fences, not the whole editor root body.
+    @State var timelineInteraction = TimelineInteractionStateStore()
+
+    /// Non-reactive convenience accessors: value sites keep their existing
+    /// spelling, reads are always fresh through the reference store, and the
+    /// root body takes no SwiftUI dependency on gesture-tick churn.
+    var timelineZoomState: TimelineZoomState {
+        get { timelineInteraction.zoomState }
+        nonmutating set { timelineInteraction.zoomState = newValue }
+    }
+
+    var timelineViewportState: TimelineViewportState {
+        get { timelineInteraction.viewportState }
+        nonmutating set { timelineInteraction.viewportState = newValue }
+    }
     @State var pendingSubtitleSplitDraft: SubtitleSplitDraftState?
     @State var pendingSilencePlayheadAddDraft: SilencePlayheadAddDraftState?
     @State var pendingSubtitleMergeProposal: SubtitleSegmentMergeProposal?
@@ -628,11 +642,13 @@ struct EditorCanvasView: View {
                             .frame(width: proxy.size.width, height: topReservedHeight)
                     }
 
-                    landscapeEditingFrameSurface(
-                        layout: landscapeEditingFrameLayout,
-                        specs: specs,
-                        containerHeight: proxy.size.height
-                    )
+                    TimelineInteractionReader(store: timelineInteraction) {
+                        landscapeEditingFrameSurface(
+                            layout: landscapeEditingFrameLayout,
+                            specs: specs,
+                            containerHeight: proxy.size.height
+                        )
+                    }
                 } else {
                     VStack(spacing: 0) {
                         if topReservedHeight > 0 {
@@ -640,20 +656,22 @@ struct EditorCanvasView: View {
                                 .frame(height: topReservedHeight)
                         }
 
-                        EditorWidgetHostView(specs: widgetSpecs) { spec in
-                            AnyView(
-                                widgetView(
-                                    for: spec.kind,
-                                    editorUIMode: editorUIMode,
-                                    padLandscapeLayout: padLandscapeLayout,
-                                    specs: specs,
-                                    renderedSpecs: widgetSpecs,
-                                    topReservedHeight: topReservedHeight,
-                                    containerHeight: proxy.size.height
+                        TimelineInteractionReader(store: timelineInteraction) {
+                            EditorWidgetHostView(specs: widgetSpecs) { spec in
+                                AnyView(
+                                    widgetView(
+                                        for: spec.kind,
+                                        editorUIMode: editorUIMode,
+                                        padLandscapeLayout: padLandscapeLayout,
+                                        specs: specs,
+                                        renderedSpecs: widgetSpecs,
+                                        topReservedHeight: topReservedHeight,
+                                        containerHeight: proxy.size.height
+                                    )
                                 )
-                            )
+                            }
+                            .frame(width: layoutSize.width, height: layoutSize.height)
                         }
-                        .frame(width: layoutSize.width, height: layoutSize.height)
                     }
                 }
                 BetaDeviceTestProbeView(requestID: betaDeviceTestEditModeProbeRequestID) { requestID in
@@ -671,15 +689,17 @@ struct EditorCanvasView: View {
             }
             .overlay(alignment: .topLeading) {
                 if landscapeEditingFrameLayout == nil {
-                    editorWidgetOverlay(
-                        waveformWidgetFrame: waveformWidgetFrame,
-                        subtitleSegmentsWidgetFrame: subtitleSegmentsWidgetFrame,
-                        bottomMenuWidgetFrame: bottomMenuWidgetFrame,
-                        editorUIMode: editorUIMode,
-                        padLandscapeLayout: padLandscapeLayout,
-                        topReservedHeight: topReservedHeight,
-                        containerHeight: proxy.size.height
-                    )
+                    TimelineInteractionReader(store: timelineInteraction) {
+                        editorWidgetOverlay(
+                            waveformWidgetFrame: waveformWidgetFrame,
+                            subtitleSegmentsWidgetFrame: subtitleSegmentsWidgetFrame,
+                            bottomMenuWidgetFrame: bottomMenuWidgetFrame,
+                            editorUIMode: editorUIMode,
+                            padLandscapeLayout: padLandscapeLayout,
+                            topReservedHeight: topReservedHeight,
+                            containerHeight: proxy.size.height
+                        )
+                    }
                 }
             }
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .top)
@@ -692,7 +712,11 @@ struct EditorCanvasView: View {
                 )
             }
             .overlay {
-                popupOverlays()
+                // Popup availability reads zoom state (e.g. fit-to-view
+                // guards), so popups sit inside the interaction fence too.
+                TimelineInteractionReader(store: timelineInteraction) {
+                    popupOverlays()
+                }
             }
             .overlay {
                 outsideEditorPanelDismissOverlay(subtitleSegmentsWidgetFrame: activeSubtitleSegmentsWidgetFrame)
@@ -745,56 +769,7 @@ struct EditorCanvasView: View {
                 .accessibilityHidden(true)
         }
         .overlay {
-            GlobalKeyboardShortcutView(
-                isEditing: editorMode.isEditing,
-                onPlayPause: onTogglePlayback,
-                onDeleteSelected: {
-                    if let selectedID = selectedSubtitleID {
-                        onDeleteSubtitleRow(selectedID)
-                    }
-                },
-                onEditSelected: {
-                    if let selectedID = selectedSubtitleID {
-                        beginSubtitleEditorTextEditing(selectedID)
-                    }
-                },
-                onAdjustStart: { push in
-                    if let selectedID = selectedSubtitleID {
-                        adjustSegmentStart(segmentID: selectedID, push: push)
-                    }
-                },
-                onAdjustEnd: { push in
-                    if let selectedID = selectedSubtitleID {
-                        adjustSegmentEnd(segmentID: selectedID, push: push)
-                    }
-                },
-                onStepFrame: { steps in
-                    if steps < 0 {
-                        onStepBackwardFrame()
-                    } else {
-                        onStepForwardFrame()
-                    }
-                },
-                onMoveUp: {
-                    if editorMode.isEditing {
-                        moveKeyboardNavigationUp()
-                    } else {
-                        selectAdjacentSubtitle(direction: .up)
-                    }
-                },
-                onMoveDown: {
-                    if editorMode.isEditing {
-                        moveKeyboardNavigationDown()
-                    } else {
-                        selectAdjacentSubtitle(direction: .down)
-                    }
-                },
-                onTabPressed: {
-                    handleTabPressed(source: "keyboard_tab")
-                }
-            )
-            .frame(width: 1, height: 1)
-            .allowsHitTesting(false)
+            globalKeyboardShortcutOverlay
         }
         .ignoresSafeArea(.container, edges: .bottom)
         .modifier(
@@ -811,32 +786,8 @@ struct EditorCanvasView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
             finalizeKeyboardDismissIfNeeded()
         }
-        .onAppear {
-            requestForcedPopupFixturesIfNeeded()
-            if !editorMode.isEditing {
-                editorMode = .normal(selectedID: selectedSubtitleID)
-            }
-            timelineZoomState.zoomToScale(timelineZoomScale)
-        }
-        .onDisappear {
-            cancelDeferredSubtitleEditTextFocus()
-            subtitleEditTextFocusTargetID = nil
-            preservedPendingTimelineFocusSegmentID = nil
-            preservedPendingTimelineFocusUptime = 0
-            keyboardHideBeganWithActiveTextInput = false
-            keyboardWasVisibleDuringTextEditingSession = false
-            textInputNavigationController.clear()
-            textInputNavigationController.clearLifecycleCallbacks()
-            // Flush any debounced zoom publish so the final pinch scale is
-            // never lost to autosave/persistence when the editor closes.
-            if pendingZoomScalePropagation != nil {
-                pendingZoomScalePropagation?.cancel()
-                pendingZoomScalePropagation = nil
-                if timelineZoomScale != timelineZoomState.scale {
-                    onTimelineZoomScaleChanged(timelineZoomState.scale)
-                }
-            }
-        }
+        .onAppear(perform: handleEditorCanvasAppear)
+        .onDisappear(perform: handleEditorCanvasDisappear)
         .onChange(of: timelineSubtitles.count) { _, _ in
             requestForcedPopupFixturesIfNeeded()
         }
@@ -890,24 +841,14 @@ struct EditorCanvasView: View {
                 )
             }
         }
-        .onChange(of: timelineZoomState) { _, newValue in
-            if timelineZoomScale != newValue.scale {
-                // Live rendering reads the local timelineZoomState; the view
-                // model copy only feeds persistence/autosave. Debouncing the
-                // publish keeps pinch ticks from re-evaluating the whole
-                // screen through the observable view model on every frame.
-                let scale = newValue.scale
-                pendingZoomScalePropagation?.cancel()
-                pendingZoomScalePropagation = Task { @MainActor in
-                    try? await Task.sleep(nanoseconds: 200_000_000)
-                    guard !Task.isCancelled else { return }
-                    onTimelineZoomScaleChanged(scale)
-                }
-            }
-        }
+        // The root body takes no dependency on the interaction store, so
+        // zoom sync listens to the store's publisher directly. The closure
+        // only schedules the store-owned debounce (no root @State writes),
+        // keeping pinch ticks from re-evaluating the editor root.
+        .onReceive(timelineInteraction.zoomStateDistinctPublisher, perform: handleTimelineZoomStateTick)
         .onChange(of: timelineZoomScale) { _, newValue in
-            if timelineZoomState.scale != newValue {
-                timelineZoomState.zoomToScale(newValue)
+            if timelineInteraction.zoomState.scale != newValue {
+                timelineInteraction.zoomToScale(newValue)
             }
         }
         .diagnosticsLogSharePresentation(
@@ -978,6 +919,102 @@ struct EditorCanvasView: View {
         textInputNavigationController.onKeyboardRetentionTextInput = { segmentID, text in
             self.handleKeyboardRetentionTextInput(segmentID: segmentID, text: text)
         }
+    }
+
+    private var globalKeyboardShortcutOverlay: some View {
+        GlobalKeyboardShortcutView(
+            isEditing: editorMode.isEditing,
+            onPlayPause: onTogglePlayback,
+            onDeleteSelected: deleteSelectedSubtitleForKeyboardShortcut,
+            onEditSelected: editSelectedSubtitleForKeyboardShortcut,
+            onAdjustStart: adjustSelectedSubtitleStartForKeyboardShortcut,
+            onAdjustEnd: adjustSelectedSubtitleEndForKeyboardShortcut,
+            onStepFrame: stepFrameForKeyboardShortcut,
+            onMoveUp: moveUpForKeyboardShortcut,
+            onMoveDown: moveDownForKeyboardShortcut,
+            onTabPressed: { handleTabPressed(source: "keyboard_tab") }
+        )
+        .frame(width: 1, height: 1)
+        .allowsHitTesting(false)
+    }
+
+    private func deleteSelectedSubtitleForKeyboardShortcut() {
+        guard let selectedID = selectedSubtitleID else { return }
+        onDeleteSubtitleRow(selectedID)
+    }
+
+    private func editSelectedSubtitleForKeyboardShortcut() {
+        guard let selectedID = selectedSubtitleID else { return }
+        beginSubtitleEditorTextEditing(selectedID)
+    }
+
+    private func adjustSelectedSubtitleStartForKeyboardShortcut(push: Bool) {
+        guard let selectedID = selectedSubtitleID else { return }
+        adjustSegmentStart(segmentID: selectedID, push: push)
+    }
+
+    private func adjustSelectedSubtitleEndForKeyboardShortcut(push: Bool) {
+        guard let selectedID = selectedSubtitleID else { return }
+        adjustSegmentEnd(segmentID: selectedID, push: push)
+    }
+
+    private func stepFrameForKeyboardShortcut(steps: Int) {
+        if steps < 0 {
+            onStepBackwardFrame()
+        } else {
+            onStepForwardFrame()
+        }
+    }
+
+    private func moveUpForKeyboardShortcut() {
+        if editorMode.isEditing {
+            moveKeyboardNavigationUp()
+        } else {
+            selectAdjacentSubtitle(direction: .up)
+        }
+    }
+
+    private func moveDownForKeyboardShortcut() {
+        if editorMode.isEditing {
+            moveKeyboardNavigationDown()
+        } else {
+            selectAdjacentSubtitle(direction: .down)
+        }
+    }
+
+    private func handleEditorCanvasAppear() {
+        requestForcedPopupFixturesIfNeeded()
+        if !editorMode.isEditing {
+            editorMode = .normal(selectedID: selectedSubtitleID)
+        }
+        timelineInteraction.zoomToScale(timelineZoomScale)
+    }
+
+    private func handleTimelineZoomStateTick(_ newValue: TimelineZoomState) {
+        timelineInteraction.scheduleZoomScalePropagation(
+            scale: newValue.scale,
+            publishedScale: timelineZoomScale,
+            onSettled: { scale in
+                onTimelineZoomScaleChanged(scale)
+            }
+        )
+    }
+
+    private func handleEditorCanvasDisappear() {
+        cancelDeferredSubtitleEditTextFocus()
+        subtitleEditTextFocusTargetID = nil
+        preservedPendingTimelineFocusSegmentID = nil
+        preservedPendingTimelineFocusUptime = 0
+        keyboardHideBeganWithActiveTextInput = false
+        keyboardWasVisibleDuringTextEditingSession = false
+        textInputNavigationController.clear()
+        textInputNavigationController.clearLifecycleCallbacks()
+        timelineInteraction.flushZoomScalePropagation(
+            publishedScale: timelineZoomScale,
+            onSettled: { scale in
+                onTimelineZoomScaleChanged(scale)
+            }
+        )
     }
 
     private func handleKeyboardWillHide() {

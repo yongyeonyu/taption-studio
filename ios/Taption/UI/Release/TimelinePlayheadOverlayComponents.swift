@@ -184,6 +184,7 @@ struct TimelinePlayheadOverlayView: View {
     let requestSilencePlayheadAdd: (SubtitleSegment, Int) -> Void
     let requestSubtitleDelete: (UUID) -> Void
     let requestNLEClipSplit: (String, Int) -> Void
+    let requestSubtitleTimingAlignment: () -> Void
     let onSliceDragOffsetChanged: (CGFloat) -> Void
     let onRequestFrameJump: () -> Void
     var waveformVerticalScale: CGFloat = 1
@@ -341,11 +342,11 @@ struct TimelinePlayheadOverlayView: View {
                 onBeginPlayheadScrub: onBeginPlayheadScrub,
                 onPlayheadScrubActivityChanged: onPlayheadScrubActivityChanged,
                 onScrubPlayheadFrame: onScrubPlayheadFrame,
-                onCommitSlice: { target in
-                    requestSubtitleSplit(target.segmentID, target.splitFrame)
+                onCommitSlice: { _ in
+                    requestSubtitleTimingAlignment()
                 },
-                onCommitSilenceAdd: { target in
-                    requestSilencePlayheadAdd(target.silenceSegment, target.playheadFrame)
+                onCommitSilenceAdd: { _ in
+                    requestSubtitleTimingAlignment()
                 },
                 onCommitClipSlice: { target in
                     requestNLEClipSplit(target.clipID, target.splitFrame)

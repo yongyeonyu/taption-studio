@@ -33,6 +33,7 @@ struct PhoneBottomMenuBarView: View {
     let onJumpBackward: () -> Void
     let onStepBackwardFrame: () -> Void
     let onTogglePlayback: () -> Void
+    let onTabTiming: () -> Void
     let onStepForwardFrame: () -> Void
     let onJumpForward: () -> Void
     let onSaveSRT: () -> Void
@@ -61,8 +62,8 @@ struct PhoneBottomMenuBarView: View {
     private let expandedBarBottomPadding: CGFloat = 4 + 12
     private let compactMenuBottomPadding: CGFloat = 4 + 12
     private let expandedMenuBottomPadding: CGFloat = 4 + 12
-    private let compactTransportReserveWidth: CGFloat = 338 * 0.7
-    private let expandedTransportReserveWidth: CGFloat = 362 * 0.7
+    private let compactTransportReserveWidth: CGFloat = 406 * 0.7
+    private let expandedTransportReserveWidth: CGFloat = 430 * 0.7
     private let compactTransportVerticalLift: CGFloat = 8 * 0.7 + 12
     private let expandedTransportVerticalLift: CGFloat = 12 * 0.7 + 12
     private let compactTransportHorizontalSpacing: CGFloat = 5 * 0.7
@@ -113,6 +114,7 @@ struct PhoneBottomMenuBarView: View {
                             onJumpBackward: onJumpBackward,
                             onStepBackwardFrame: onStepBackwardFrame,
                             onTogglePlayback: onTogglePlayback,
+                            onTabTiming: onTabTiming,
                             onStepForwardFrame: onStepForwardFrame,
                             onJumpForward: onJumpForward
                         )
@@ -142,6 +144,7 @@ struct PhoneBottomMenuBarView: View {
                             onJumpBackward: onJumpBackward,
                             onStepBackwardFrame: onStepBackwardFrame,
                             onTogglePlayback: onTogglePlayback,
+                            onTabTiming: onTabTiming,
                             onStepForwardFrame: onStepForwardFrame,
                             onJumpForward: onJumpForward
                         )

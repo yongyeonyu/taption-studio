@@ -788,6 +788,70 @@ extension ContentViewModelTests {
         })
     }
 
+    @Test func openingRecentPhotoLibraryAISSProjectRestoresAlbumVideoRuntime() async throws {
+        let suiteName = "ContentViewModelTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let identifier = "C44AF739-127D-572D-AD83-417C7E879045/L0/001"
+        let fixture = try makeAISSProjectFixture()
+        var manifest = try String(contentsOf: fixture.projectURL, encoding: .utf8)
+        manifest = manifest.replacingOccurrences(
+            of: "\"primary_path\": \"project_video.mp4\",",
+            with: """
+            "primary_path": "ph://\(identifier)",
+                        "media_source": "photo_library",
+                        "photo_library_identifier": "\(identifier)",
+            """
+        )
+        manifest = manifest.replacingOccurrences(
+            of: "\"media_files\": [\"project_video.mp4\"]",
+            with: "\"media_files\": [\"ph://\(identifier)\"]"
+        )
+        try manifest.write(to: fixture.projectURL, atomically: true, encoding: .utf8)
+
+        let videoURL = temporaryNLEVideoURL(filename: "recent-photo-project-restore.mov")
+        try await makeTinyNLEVideo(at: videoURL, frameCount: 12)
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(
+            previewMode: false,
+            photoLibraryVideoProjectLoader: { requestedIdentifier in
+                #expect(requestedIdentifier == identifier)
+                return PhotoLibraryVideoPlaybackAsset(
+                    localIdentifier: requestedIdentifier,
+                    displayName: "Recent Photo Project Restore.mov",
+                    asset: AVURLAsset(url: videoURL)
+                )
+            },
+            recentProjectStore: RecentProjectStore(defaults: defaults),
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+
+        model.handleImportResult(.success([fixture.projectURL]))
+        await waitForViewModelTasks(until: {
+            recorder.events.filter { $0.0 == "project_photo_video_restored" }.count >= 1
+        })
+
+        let recent = try #require(model.recentProjects.first)
+        #expect(model.selectedPhotoLibraryVideoIdentifier == identifier)
+        #expect(model.selectedVideoURL == nil)
+        #expect(model.loadedAISSProjectURL?.standardizedFileURL.path == fixture.projectURL.standardizedFileURL.path)
+
+        model.exitEditorSession()
+        model.openRecentProject(recent)
+        await waitForViewModelTasks(until: {
+            recorder.events.filter { $0.0 == "project_photo_video_restored" }.count >= 2
+        })
+
+        #expect(model.selectedPhotoLibraryVideoIdentifier == identifier)
+        #expect(model.selectedVideoURL == nil)
+        #expect(model.loadedAISSProjectURL?.standardizedFileURL.path == fixture.projectURL.standardizedFileURL.path)
+        #expect(model.subtitles.map(\.text) == ["Project final one", "Project final two"])
+        #expect(recorder.events.filter { $0.0 == "project_photo_video_restore_requested" }.count >= 2)
+        #expect(recorder.events.filter { $0.0 == "project_photo_video_restored" }.count >= 2)
+    }
+
     @Test func importingAISSProjectRestoresPhotoRuntimeFromTimelineClipSource() async throws {
         let identifier = "C44AF739-127D-572D-AD83-417C7E879045/L0/001"
         let fixture = try makeAISSProjectFixture()

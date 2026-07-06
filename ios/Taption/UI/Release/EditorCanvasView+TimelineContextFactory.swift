@@ -107,8 +107,8 @@ extension EditorCanvasView {
             voiceInputSpeechSessionState: voiceInputSpeechSessionState,
             keyboardNavigationController: textInputNavigationController,
             suppressesInlineTextFocusAcquisition: suppressesInlineTextFocusAcquisition,
-            zoomState: $timelineZoomState,
-            viewportState: $timelineViewportState
+            zoomState: timelineInteraction.zoomStateBinding,
+            viewportState: timelineInteraction.viewportStateBinding
         )
     }
 

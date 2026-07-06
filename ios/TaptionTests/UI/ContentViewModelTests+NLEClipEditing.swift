@@ -1103,6 +1103,69 @@ extension ContentViewModelTests {
         })
     }
 
+    @Test func nleClipSplitSnapsNearbySubtitleEdgesToNewClipBoundaryAndUndoRestores() throws {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "First.mov",
+            duration: 3,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Second.mov",
+            duration: 2,
+            fps: 30,
+            resolution: CGSize(width: 1280, height: 720)
+        )
+        let leftID = UUID()
+        let rightID = UUID()
+        model.subtitles = [
+            SubtitleSegment(
+                id: leftID,
+                index: 1,
+                start: FrameClockSync.time(for: 110, fps: 30),
+                end: FrameClockSync.time(for: 118, fps: 30),
+                text: "left edge"
+            ),
+            SubtitleSegment(
+                id: rightID,
+                index: 2,
+                start: FrameClockSync.time(for: 122, fps: 30),
+                end: FrameClockSync.time(for: 135, fps: 30),
+                text: "right edge"
+            )
+        ]
+
+        #expect(model.splitNLEClip("clip_1_second", atFrame: 120))
+
+        let rangesAfterSplit = model.subtitles.map {
+            FrameClockSync.segmentFrameRange(for: $0, fps: model.videoState.normalizedFPS)
+        }
+        #expect(rangesAfterSplit.map(\.lowerBound) == [110, 120])
+        #expect(rangesAfterSplit.map(\.upperBound) == [120, 135])
+        #expect(model.timelineCutBoundaryCandidates.nearestCandidate(to: 120, maximumDistance: 0)?.kind == .exact)
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_clip_split"
+                && fields["split_frame"] == .int(120)
+                && fields["snapped_subtitle_edge_count"] == .int(2)
+        })
+
+        #expect(model.undoSubtitleEdit())
+
+        #expect(model.nleTimelineClips.map(\.id) == ["clip_0_first", "clip_1_second"])
+        let rangesAfterUndo = model.subtitles.map {
+            FrameClockSync.segmentFrameRange(for: $0, fps: model.videoState.normalizedFPS)
+        }
+        #expect(rangesAfterUndo.map(\.lowerBound) == [110, 122])
+        #expect(rangesAfterUndo.map(\.upperBound) == [118, 135])
+        #expect(model.subtitles.map(\.id) == [leftID, rightID])
+    }
+
     @Test func selectedNLEClipSplitReusesVADRangesAndRecordsUndoSnapshot() throws {
         let recorder = AutomationEventRecorder()
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in

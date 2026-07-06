@@ -249,6 +249,7 @@ extension ContentViewModel {
             )
             let usesProjectNLETimeline = mapped.mode.trimmingCharacters(in: .whitespacesAndNewlines)
                 .lowercased() == "multiclip" || mapped.clips.count > 1
+            var pendingPhotoLibraryProjectRestore: (identifier: String, displayName: String)?
 
             if let mediaURL,
                mediaURL.scheme?.lowercased() != "ph",
@@ -266,10 +267,9 @@ extension ContentViewModel {
                     mapped: mapped,
                     usesProjectNLETimeline: usesProjectNLETimeline
                 ) {
-                    restorePhotoLibraryVideoForProjectLoad(
-                        localIdentifier: photoLibraryVideoIdentifier,
-                        projectURL: url,
-                        projectDisplayName: mapped.mediaAsset?.displayName ?? mapped.title
+                    pendingPhotoLibraryProjectRestore = (
+                        photoLibraryVideoIdentifier,
+                        mapped.mediaAsset?.displayName ?? mapped.title
                     )
                 } else {
                     logAutomation(
@@ -325,6 +325,13 @@ extension ContentViewModel {
                     "status": .string("ok")
                 ]
             )
+            if let pendingPhotoLibraryProjectRestore {
+                restorePhotoLibraryVideoForProjectLoad(
+                    localIdentifier: pendingPhotoLibraryProjectRestore.identifier,
+                    projectURL: url,
+                    projectDisplayName: pendingPhotoLibraryProjectRestore.displayName
+                )
+            }
             logAutomation(
                 "recent_project_recorded",
                 fields: [

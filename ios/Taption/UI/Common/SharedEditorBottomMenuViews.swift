@@ -22,6 +22,7 @@ struct BottomMenuBarView: View {
     let onJumpBackward: () -> Void
     let onStepBackwardFrame: () -> Void
     let onTogglePlayback: () -> Void
+    let onTabTiming: () -> Void
     let onStepForwardFrame: () -> Void
     let onJumpForward: () -> Void
     let onSaveSRT: () -> Void
@@ -45,8 +46,8 @@ struct BottomMenuBarView: View {
     private let expandedBarVerticalPadding: CGFloat = 2
     private let compactBarBottomPadding: CGFloat = 1
     private let expandedBarBottomPadding: CGFloat = 1
-    private let compactTransportReserveWidth: CGFloat = 338 * 0.7
-    private let expandedTransportReserveWidth: CGFloat = 362 * 0.7
+    private let compactTransportReserveWidth: CGFloat = 406 * 0.7
+    private let expandedTransportReserveWidth: CGFloat = 430 * 0.7
     private let compactTransportVerticalLift: CGFloat = 8 * 0.7
     private let expandedTransportVerticalLift: CGFloat = 12 * 0.7
     private let compactTransportHorizontalSpacing: CGFloat = 5 * 0.7
@@ -78,6 +79,7 @@ struct BottomMenuBarView: View {
                     onJumpBackward: onJumpBackward,
                     onStepBackwardFrame: onStepBackwardFrame,
                     onTogglePlayback: onTogglePlayback,
+                    onTabTiming: onTabTiming,
                     onStepForwardFrame: onStepForwardFrame,
                     onJumpForward: onJumpForward,
                     onSaveSRT: onSaveSRT,
@@ -114,6 +116,7 @@ struct BottomMenuBarView: View {
                     onJumpBackward: onJumpBackward,
                     onStepBackwardFrame: onStepBackwardFrame,
                     onTogglePlayback: onTogglePlayback,
+                    onTabTiming: onTabTiming,
                     onStepForwardFrame: onStepForwardFrame,
                     onJumpForward: onJumpForward,
                     onSaveSRT: onSaveSRT,
@@ -635,6 +638,7 @@ struct FooterVideoTransportControlsView: View {
     let onJumpBackward: () -> Void
     let onStepBackwardFrame: () -> Void
     let onTogglePlayback: () -> Void
+    let onTabTiming: () -> Void
     let onStepForwardFrame: () -> Void
     let onJumpForward: () -> Void
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
@@ -682,6 +686,22 @@ struct FooterVideoTransportControlsView: View {
                 iconFontSize: iconFontSize,
                 iconScale: 0.70,
                 action: onTogglePlayback
+            )
+            VideoTransportButton(
+                title: "I",
+                symbolName: nil,
+                accessibilityID: "button.video.tabTiming",
+                isEnabled: isVideoLoaded,
+                accentColor: Color.playheadAccent(
+                    for: .moving,
+                    whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
+                ),
+                showsAccent: false,
+                compact: compact,
+                size: size ?? (compact ? 30 : 32),
+                iconFontSize: iconFontSize,
+                iconScale: 0.72,
+                action: onTabTiming
             )
             VideoTransportButton(
                 title: ">",

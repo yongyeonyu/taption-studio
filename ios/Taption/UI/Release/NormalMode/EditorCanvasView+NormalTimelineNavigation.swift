@@ -123,7 +123,7 @@ extension EditorCanvasView {
         let beforeViewportOffsetX = timelineViewportState.contentOffsetX
         let beforeNavigationFocusFrame = timelineNavigationFocusFrame
         let beforeScrollFollowSource = subtitleEditorScrollFollowSource
-        let usesOverviewSeekThrottle = !timelineZoomState.isFitToView
+        let usesOverviewSeekThrottle = true
         releaseTransientEditingStateForNormalTimelineNavigationIfNeeded(
             reason: "global_canvas_scrub",
             source: "global_canvas"

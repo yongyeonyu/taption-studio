@@ -63,14 +63,14 @@ taption keeps user-selected subtitle and video files on device unless the user s
         "First public release configuration is paid upfront with no separate in-app ad-removal product.",
         "First public release policy suppresses banner, interstitial, rewarded, export-gate, ATT, and ad-consent surfaces.",
         "On-device Auto Caption is included in the paid app; model resources are static, checksum-oriented local ML resource files, not executable code, and are removable from the Auto Caption menu.",
-        "Auto Caption and editing must not interrupt playback, dragging, playhead split, text editing, or active rendering.",
+        "Auto Caption and editing must not interrupt playback, dragging, playhead timing adjustment, text editing, or active rendering.",
         "The app does not upload user media, subtitle text, waveform data, Auto Caption drafts, or local diagnostics in the current build."
     ]
 
     static let screenshotCaptions = [
         "Edit SRT subtitles on a frame-based timeline.",
         "Trim segments with arrows, diamonds, snap points, and trackpad zoom.",
-        "Pull the playhead down to split timing before dividing subtitle text.",
+        "Pull the playhead down to align the nearest subtitle timing edge.",
         "Keep video preview, waveform, editor, and playhead in sync.",
         "Style subtitle overlays with touch-friendly controls.",
         "Open matching subtitle and video files together."

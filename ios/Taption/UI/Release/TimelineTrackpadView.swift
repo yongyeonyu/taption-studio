@@ -136,7 +136,7 @@ struct TimelineTrackpadView: View {
                     onTwoFingerTapTriggered: {
                         guard allowsTwoFingerSlice else { return }
                         onUserNavigationStarted()
-                        onTwoFingerTapTriggered()
+                        // Two-finger taps are reserved for the app-wide undo gesture layer.
                     },
                     onTwoFingerSliceVisualOffsetChanged: onTwoFingerSliceVisualOffsetChanged,
                     onPinchBegan: {

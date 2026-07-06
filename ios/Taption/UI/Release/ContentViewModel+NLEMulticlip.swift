@@ -572,12 +572,16 @@ extension ContentViewModel {
 
         let editSnapshotBefore = currentNLETimelineEditSnapshot()
         let previousClips = nleTimelineClips
+        let subtitlesBefore = subtitles
         let speechRangeCountBefore = waveformSpeechRanges.count
         reconcileNLERuntimeAssets(previousClips: previousClips, updatedClips: result.clips)
         nleTimelineClips = result.clips
         selectedNLEClipID = result.rightClipID
         let speechRangeCountAfter = splitWaveformSpeechRanges(atTimelineFrame: result.splitFrame)
-        registerNLETimelineEdit(before: editSnapshotBefore)
+        let snappedSubtitleEdgeCount = snapSubtitleEdgesToNLEClipBoundary(
+            atTimelineFrame: result.splitFrame
+        )
+        registerNLETimelineEdit(before: editSnapshotBefore, beforeSubtitles: subtitlesBefore)
         refreshNLETimelineUnsavedChanges()
         refreshNLETimelinePresentation(
             focusFrame: result.splitFrame,
@@ -603,12 +607,77 @@ extension ContentViewModel {
                 "vad_reused": .bool(true),
                 "speech_range_count_before": .int(speechRangeCountBefore),
                 "speech_range_count_after": .int(speechRangeCountAfter),
+                "snapped_subtitle_edge_count": .int(snappedSubtitleEdgeCount),
                 "operation_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
                 "clip_split_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
                 "status": .string("ok")
             ]
         )
         return true
+    }
+
+    @discardableResult
+    private func snapSubtitleEdgesToNLEClipBoundary(atTimelineFrame boundaryFrame: Int) -> Int {
+        guard !subtitles.isEmpty else { return 0 }
+        let fps = FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS)
+        let totalFrames = max(
+            videoState.totalFrames,
+            nleTimelineClips.map(\.timelineEndFrame).max() ?? 0,
+            boundaryFrame
+        )
+        guard totalFrames > 1 else { return 0 }
+        let boundary = FrameClockSync.clampedFrame(boundaryFrame, totalFrames: totalFrames)
+        let snapThreshold = SubtitleBoundarySnapping.snapThresholdFrames(
+            fps: fps,
+            magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
+        )
+        let minimumFrames = max(1, FrameClockSync.frame(for: 0.1, fps: fps, mode: .ceil))
+        var snappedEdgeCount = 0
+        var updated: [SubtitleSegment] = []
+        updated.reserveCapacity(subtitles.count)
+
+        for segment in subtitles {
+            guard !segment.isGap else {
+                updated.append(segment)
+                continue
+            }
+
+            let range = FrameClockSync.segmentFrameRange(for: segment, fps: fps)
+            var startFrame = range.lowerBound
+            var endFrame = range.upperBound
+
+            if startFrame != boundary,
+               abs(startFrame - boundary) <= snapThreshold,
+               boundary <= endFrame - minimumFrames {
+                startFrame = boundary
+                snappedEdgeCount += 1
+            }
+            if endFrame != boundary,
+               abs(endFrame - boundary) <= snapThreshold,
+               boundary >= startFrame + minimumFrames {
+                endFrame = boundary
+                snappedEdgeCount += 1
+            }
+
+            if startFrame != range.lowerBound || endFrame != range.upperBound {
+                updated.append(
+                    segment.updatingTiming(
+                        start: FrameClockSync.time(for: startFrame, fps: fps),
+                        end: FrameClockSync.time(for: endFrame, fps: fps)
+                    )
+                )
+            } else {
+                updated.append(segment)
+            }
+        }
+
+        guard snappedEdgeCount > 0 else { return 0 }
+        subtitles = SubtitleTimelineRows.renumber(updated)
+        if let selectedSubtitleID,
+           !subtitles.contains(where: { $0.id == selectedSubtitleID }) {
+            self.selectedSubtitleID = nil
+        }
+        return snappedEdgeCount
     }
 
     private func nleClipSplitIgnoredReason(clipID: String, splitFrame: Int) -> String {

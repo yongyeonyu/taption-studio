@@ -182,8 +182,8 @@ extension EditorCanvasView {
                     followsPlaybackCentered: isPlaying,
                     playheadVisualState: currentPlayheadVisualState,
                     onRequestFrameJump: requestVideoFrameJump,
-                    zoomState: $timelineZoomState,
-                    viewportState: $timelineViewportState,
+                    zoomState: timelineInteraction.zoomStateBinding,
+                    viewportState: timelineInteraction.viewportStateBinding,
                     onUserNavigationStarted: handleTimelineUserNavigationStarted,
                     onPlayheadScrubActivityChanged: { isPlayheadMovementVisualActive = $0 },
                     onScrubToFrame: { frame, finished in
@@ -276,7 +276,7 @@ extension EditorCanvasView {
         GeometryReader { proxy in
             let transportButtonSize: CGFloat = 62 * 0.7
             let transportIconSize: CGFloat = 44 * 0.7
-            let transportReservedWidth: CGFloat = 362 * 0.7
+            let transportReservedWidth: CGFloat = 430 * 0.7
             let transportHorizontalSpacing: CGFloat = 6 * 0.7
 
             FooterVideoTransportControlsView(
@@ -295,6 +295,9 @@ extension EditorCanvasView {
                 },
                 onStepBackwardFrame: onStepBackwardFrame,
                 onTogglePlayback: togglePlaybackFromSubtitleEditingTimeline,
+                onTabTiming: {
+                    requestTrackpadTabTiming(source: "main_playback_transport")
+                },
                 onStepForwardFrame: onStepForwardFrame,
                 onJumpForward: {
                     handleLandscapeEditingPlaybackBoundaryJump(

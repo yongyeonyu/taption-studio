@@ -16,6 +16,34 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
 - latest release note: `docs/release_notes/RELEASE_v01.00.62.md`
 - latest release-preflight token: v01.00.62 post-01.00.61 editor
   responsiveness fixes and TestFlight build `119` delivery.
+- latest C160 editor interaction / album-project restore validation:
+  - Scope: two-finger tap no longer triggers trackpad tab-timing, the main
+    playback transport now owns the `I` timing-align button, single-finger
+    playhead-handle slice routes to subtitle/diamond timing alignment, NLE clip
+    split snaps nearby subtitle edges to the new clip boundary, playhead snap
+    candidates include NLE clip boundaries, photo-library `.aissproj` restore is
+    deferred until project state is applied, and fullscreen/global-canvas drag
+    uses the overview seek throttle plus a reference-owned timeline interaction
+    state store.
+  - `git diff --check` passed.
+  - Focused simulator tests passed on `iPad Air 11-inch (M4)`:
+    `xcodebuild test -project taption.xcodeproj -scheme Taption -destination
+    'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+    -only-testing:TaptionTests/ContentViewModelTests/nleClipSplitSnapsNearbySubtitleEdgesToNewClipBoundaryAndUndoRestores
+    -only-testing:TaptionTests/ContentViewModelTests/openingRecentPhotoLibraryAISSProjectRestoresAlbumVideoRuntime
+    -only-testing:TaptionTests/ContentViewModelTests/playheadSnapCandidateIndexIncludesNLEClipBoundaries
+    -only-testing:TaptionTests/ContentViewModelTests/playheadSnapCandidateCacheInvalidatesWhenNLEClipBoundariesChange
+    -only-testing:TaptionTests/EditorCanvasPopupKeyboardCleanupSourceTests/globalCanvasScrubAlwaysUsesOverviewSeekThrottle
+    -quiet`.
+  - Focused store tests passed on `iPad Air 11-inch (M4)`:
+    `xcodebuild test -project taption.xcodeproj -scheme Taption -destination
+    'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+    -only-testing:TaptionTests/TimelineInteractionStateStoreTests -quiet`.
+  - Generic iOS build passed:
+    `xcodebuild -project taption.xcodeproj -scheme Taption -destination
+    'generic/platform=iOS' build -quiet`.
+  - This is source/simulator/build proof only; no new connected-iPad runtime
+    drag/touch/photo-library manual proof or TestFlight delivery is claimed.
 - latest C159 progressive Whisper snapshot apply validation:
   - Scope: progressive Whisper snapshot apply now computes stable/recognizing
     row counts and recognizing row IDs with one `WhisperProgressiveSnapshotRowStats`

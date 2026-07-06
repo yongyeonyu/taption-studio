@@ -11,6 +11,7 @@ struct PlayheadSnapCandidateIndex: Equatable {
     struct Signature: Equatable {
         let subtitleFingerprint: Int
         let speechRangeFingerprint: Int
+        let clipBoundaryFingerprint: Int
         let fpsMilliframe: Int
     }
 
@@ -24,11 +25,12 @@ struct PlayheadSnapCandidateIndex: Equatable {
     static func make(
         speechRanges: [WaveformSpeechRange],
         subtitles: [SubtitleSegment],
+        nleClips: [AISSProjectMappedClip] = [],
         fps: Double
     ) -> PlayheadSnapCandidateIndex {
         let normalizedFPS = FrameClockSync.normalizeFPS(fps)
         var ordered: [Candidate] = []
-        ordered.reserveCapacity((speechRanges.count + subtitles.count) * 2)
+        ordered.reserveCapacity((speechRanges.count + subtitles.count + nleClips.count) * 2)
         var order = 0
 
         for range in speechRanges {
@@ -52,6 +54,19 @@ struct PlayheadSnapCandidateIndex: Equatable {
             order += 1
             ordered.append(Candidate(
                 frame: FrameClockSync.frame(for: subtitle.end, fps: normalizedFPS, mode: .nearest),
+                order: order
+            ))
+            order += 1
+        }
+
+        for clip in nleClips {
+            ordered.append(Candidate(
+                frame: max(0, clip.timelineStartFrame),
+                order: order
+            ))
+            order += 1
+            ordered.append(Candidate(
+                frame: max(0, clip.timelineEndFrame),
                 order: order
             ))
             order += 1
@@ -443,6 +458,7 @@ extension ContentViewModel {
         let signature = PlayheadSnapCandidateIndex.Signature(
             subtitleFingerprint: subtitleSourceRevision,
             speechRangeFingerprint: Self.waveformSpeechRangeFingerprint(for: waveformSpeechRanges),
+            clipBoundaryFingerprint: Self.nleClipBoundaryFingerprint(for: nleTimelineClips),
             fpsMilliframe: Int((FrameClockSync.normalizeFPS(fps) * 1_000).rounded())
         )
         if let cached = playheadSnapCandidateCache,
@@ -452,6 +468,7 @@ extension ContentViewModel {
         let index = PlayheadSnapCandidateIndex.make(
             speechRanges: waveformSpeechRanges,
             subtitles: subtitles,
+            nleClips: nleTimelineClips,
             fps: fps
         )
         playheadSnapCandidateCache = PlayheadSnapCandidateCache(
@@ -467,6 +484,17 @@ extension ContentViewModel {
         for range in ranges {
             hasher.combine(range.start.bitPattern)
             hasher.combine(range.end.bitPattern)
+        }
+        return hasher.finalize()
+    }
+
+    static func nleClipBoundaryFingerprint(for clips: [AISSProjectMappedClip]) -> Int {
+        var hasher = Hasher()
+        hasher.combine(clips.count)
+        for clip in clips {
+            hasher.combine(clip.id)
+            hasher.combine(clip.timelineStartFrame)
+            hasher.combine(clip.timelineEndFrame)
         }
         return hasher.finalize()
     }

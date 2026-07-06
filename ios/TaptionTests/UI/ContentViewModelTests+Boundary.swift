@@ -719,6 +719,40 @@ extension ContentViewModelTests {
         #expect(tiedIndex.nearestFrame(to: 100, threshold: 9) == nil)
     }
 
+    @Test func playheadSnapCandidateIndexIncludesNLEClipBoundaries() {
+        let index = PlayheadSnapCandidateIndex.make(
+            speechRanges: [],
+            subtitles: [],
+            nleClips: [
+                makeNLESaveClip(
+                    id: "clip_0_first",
+                    order: 0,
+                    sourcePath: "/tmp/first.mov",
+                    startFrame: 0,
+                    endFrame: 60,
+                    sourceStartFrame: 0,
+                    sourceEndFrame: 60,
+                    sourceMediaFrameCount: 60
+                ),
+                makeNLESaveClip(
+                    id: "clip_1_second",
+                    order: 1,
+                    sourcePath: "/tmp/second.mov",
+                    startFrame: 60,
+                    endFrame: 120,
+                    sourceStartFrame: 0,
+                    sourceEndFrame: 60,
+                    sourceMediaFrameCount: 60
+                )
+            ],
+            fps: 30
+        )
+
+        #expect(index.nearestFrame(to: 58, threshold: 3) == 60)
+        #expect(index.nearestFrame(to: 123, threshold: 3) == 120)
+        #expect(index.nearestFrame(to: 54, threshold: 3) == nil)
+    }
+
     @Test func playheadSnapCandidateCacheInvalidatesWhenSpeechRangesChange() {
         let model = ContentViewModel(previewMode: false)
         model.videoState = VideoPresentationState(
@@ -738,6 +772,51 @@ extension ContentViewModelTests {
 
         model.waveformSpeechRanges = [WaveformSpeechRange(start: 4.0, end: 5.0)]
         model.scrubWaveform(toFrame: 58, finished: false)
+
+        #expect(model.videoState.currentFrame == 58)
+    }
+
+    @Test func playheadSnapCandidateCacheInvalidatesWhenNLEClipBoundariesChange() {
+        let model = ContentViewModel(previewMode: false)
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 6,
+            currentFrame: 0,
+            totalFrames: 180,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "clip-boundary-cache-test.mp4"
+        )
+        model.nleTimelineClips = [
+            makeNLESaveClip(
+                id: "clip_0_first",
+                order: 0,
+                sourcePath: "/tmp/first.mov",
+                startFrame: 0,
+                endFrame: 60,
+                sourceStartFrame: 0,
+                sourceEndFrame: 60,
+                sourceMediaFrameCount: 60
+            )
+        ]
+
+        model.scrubWaveform(toFrame: 58, finished: true)
+
+        #expect(model.videoState.currentFrame == 60)
+
+        model.nleTimelineClips = [
+            makeNLESaveClip(
+                id: "clip_0_first",
+                order: 0,
+                sourcePath: "/tmp/first.mov",
+                startFrame: 0,
+                endFrame: 120,
+                sourceStartFrame: 0,
+                sourceEndFrame: 120,
+                sourceMediaFrameCount: 120
+            )
+        ]
+        model.scrubWaveform(toFrame: 58, finished: true)
 
         #expect(model.videoState.currentFrame == 58)
     }

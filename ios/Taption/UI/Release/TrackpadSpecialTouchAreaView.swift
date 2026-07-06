@@ -232,13 +232,6 @@ struct TrackpadSpecialTouchAreaView: View {
                     action: .playback
                 ),
                 TrackpadScriptKeyDescriptor(
-                    id: "tab_timing",
-                    systemName: "cursorarrow",
-                    accessibilityID: "button.trackpad.special.tab_timing",
-                    accessibilityLabel: AppUIStrings.timelineTrackpadSpecialTabTimingTitle,
-                    action: .tabTiming
-                ),
-                TrackpadScriptKeyDescriptor(
                     id: "repeat",
                     systemName: isSelectedSubtitleLoopPlaybackActive ? "repeat.circle.fill" : "repeat",
                     accessibilityID: "button.trackpad.special.repeat",
