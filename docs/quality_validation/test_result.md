@@ -20,12 +20,14 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
   - KPD/Claude Code route passed `cpd_delegate.sh --status` and produced
     `docs/agent_communication/sentinel/handoffs/20260706T002412Z-cpd-nle-100-transition-structure-audit.md`.
   - `git diff --check` passed.
-  - Focused waveform/VAD cache loader tests passed:
-    `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Pro 11-inch (M5)' -derivedDataPath /tmp/taption-deriveddata-nle100-waveform -parallel-testing-enabled NO -only-testing:TaptionTests/WaveformSpeechRegionAsyncLoaderTests -only-testing:TaptionTests/WaveformAsyncLoaderTests -quiet`.
-  - Focused ViewModel waveform/VAD/NLE reload tests passed:
-    `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Pro 11-inch (M5)' -derivedDataPath /tmp/taption-deriveddata-nle100-viewmodel -parallel-testing-enabled NO -only-testing:TaptionTests/ContentViewModelTests/waveformSpeechRegionLoadingStateCommitsAsyncResultWithoutBlockingEditor -only-testing:TaptionTests/ContentViewModelTests/manualVADStartsWaveformSpeechRegionsWithoutWaitingForWaveform -only-testing:TaptionTests/ContentViewModelTests/waveformSpeechRegionProgressNotificationUpdatesLoadState -only-testing:TaptionTests/ContentViewModelTests/nleMultisourceWaveformReloadSkipsAutomaticVAD -only-testing:TaptionTests/ContentViewModelTests/nleMultisourceWaveformReloadCanPreserveExistingSpeechRangesWithoutVADReload -only-testing:TaptionTests/ContentViewModelTests/autoCaptionStartsWaveformVADPreflightWhenRangesAreMissing -only-testing:TaptionTests/ContentViewModelTests/whisperVADPlanPrefersLoadedWaveformRangesOverSharedAudioCache -quiet`.
   - Generic iOS build passed:
-    `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' -derivedDataPath /tmp/taption-deriveddata-nle100-generic build -quiet`.
+    `ios/Reports/Logs/vad-speech-region-cache-generic-ios-build.log`.
+  - Simulator test-target compile passed:
+    `ios/Reports/Logs/vad-speech-region-cache-build-for-testing.log`.
+  - Focused runtime execution is not claimed because repeated simulator runs
+    failed before test-body execution with `FBSOpenApplicationServiceErrorDomain`
+    / `Busy`; latest saved log:
+    `ios/Reports/Logs/vad-speech-region-cache-focused-inflight-test.log`.
   - This is source/test/build proof only. Fresh connected-iPad behavior proof
     for dirty waveform/VAD cache provenance and physical UITouch closure remain
     separate gates in `docs/planning_queue/ACTION_ITEMS.md`.
@@ -109,10 +111,11 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     speech-region results. The combined waveform+speech reader reports
     `combined_memory` / `combined_disk` through top-level, waveform, and
     speech-region diagnostics.
-  - `git diff --check`, focused `WaveformSpeechRegionAsyncLoaderTests`,
-    focused `WaveformAsyncLoaderTests`, focused ViewModel waveform/VAD/NLE reload
-    tests, and generic iOS build passed in the KPD/NLE 100 transition validation
-    batch above.
+  - `git diff --check`, generic iOS build, and simulator test-target
+    `build-for-testing` passed in the KPD/NLE 100 transition validation batch
+    above. Focused runtime execution is not claimed because the simulator
+    runner failed before test-body execution with `FBSOpenApplicationServiceErrorDomain`
+    / `Busy`.
   - Fresh current-HEAD connected-iPad runtime proof remains open until device
     staging storage is freed and same-media relaunch/reopen logs show
     `cache_hit=true` with `cache_source=disk` or `combined_disk`.
