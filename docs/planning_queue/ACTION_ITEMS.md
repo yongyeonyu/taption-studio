@@ -1642,22 +1642,35 @@
      was drawn at single-row height. Changed to span the full track height
      (`topY: 0, bottomY: size.height`) so it reads as a persistent
      "you will land here" guide line, matching commercial NLE snap guides.
-  3. Timeline markers / user bookmarks: user-placed markers on the ruler,
-     jump-to-marker, marker notes (OpenCut `bookmarks`, `move/remove/toggle-
-     bookmark` commands). Distinct from VAD cut candidates. Standard NLE
-     navigation aid.
+  3. **[LANDED — owner "후보 3~7 승인", commit `d99fb0849`]** Timeline
+     markers / user bookmarks: user-placed markers on the ruler,
+     jump-to-marker (OpenCut `bookmarks` command set, clean-room). Persisted
+     through the full project round-trip as an additive backward-compatible
+     `analysis.markers` array (reader/writer/field-mapper/autosave). Pure
+     `TimelineMarkerStore` + ContentViewModel add/remove/jump/prev-next with
+     unsaved-change tracking, ruler pin indicators, hardware-keyboard entry
+     points (M toggle, `[`/`]` jump) in the shortcuts cheat sheet. Ruler
+     pin tap-to-jump deferred (scrub-gesture contention).
   4. Ripple edit: deleting/moving a segment optionally pulls following
      segments to close the gap (OpenCut `lib/ripple/*`: compute/apply/shift).
-     We have gap handling but no explicit ripple mode.
-  5. Keyboard shortcuts help dialog: a discoverable overlay listing all
-     shortcuts (OpenCut `shortcuts-dialog.tsx`). We have shortcuts but no
-     in-app cheat sheet.
+     We have gap handling but no explicit ripple mode. **High-risk (edit
+     contract change) — owner confirmation of approach pending before start.**
+  5. **[LANDED — owner "후보 3~7 승인", commit `ba0209933`]** Keyboard
+     shortcuts help dialog: data-driven `KeyboardShortcutReference` catalog
+     (single source of truth) + `KeyboardShortcutsHelpView` overlay, entry
+     point in Settings > System (OpenCut `shortcuts-dialog`, clean-room).
   6. Context actions on segment: a long-press/right-edge action menu
      surfacing split/merge/delete/marker in one place (OpenCut
      `context-menu.tsx`). We expose these via separate gestures only.
-  7. Playhead auto-scroll page-jump (cross-ref render deep-dive
-     `20260706T172704Z` B1): re-center on viewport exit instead of continuous
-     per-tick centering — low-end CPU win, matches FCP/Premiere page-scroll.
+     **In progress — reusing existing popup pattern (not SwiftUI
+     `.contextMenu`, which triple-conflicts with long-press-merge / UIKit
+     recognizer / trackpad).**
+  7. **[LANDED — owner "후보 3~7 승인", commit `685e02533`]** Playhead
+     auto-scroll page-jump: `TimelinePlaybackFollowPolicy` (launch-frozen
+     flag `AISS_TIMELINE_PAGE_JUMP_FOLLOW`, default off / dark) +
+     `followPlayheadPageJump`, re-center only on safe-band exit instead of
+     continuous per-tick centering — low-end CPU win. Manager device-proofs
+     the flag before flipping on.
 - Constraints / gates:
   - Every item is a visible UI/UX change: land behind an owner-approved
     behavior, preserve unrelated interaction, pixel-parity where a legacy
