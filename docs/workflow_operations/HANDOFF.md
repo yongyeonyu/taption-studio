@@ -102,6 +102,21 @@ evidence surfaces.
   passed.
   This is source/test/build plus iPad-log root-cause proof; a fresh build `114`
   long-project visual proof is still separate if needed.
+- Latest waveform persistent-cache hardening: copied iPad app-container logs
+  from the currently installed build `116` at
+  `ios/Reports/Automation/20260706-084121-ipad-keyboard-trackpad-precommit-existing-app-latest.jsonl`
+  showed repeated completed waveform extraction for the same long project after
+  the partial-publish fix (`32` starts / `32` loads overall; repeated
+  `내 프로젝트 (9).mp4` final load times `12540ms`, `9565ms`, `9337ms`).
+  `WaveformAsyncLoader` now writes non-empty peak arrays to a bounded
+  caches-directory store keyed by the existing waveform cache key, rehydrates
+  memory from disk, and logs `cache_hit` / `cache_source` on
+  `waveform_loaded`. Generic iOS build and `build-for-testing` passed. Focused
+  simulator execution was blocked before test-body execution by simulator
+  `Busy` preflight on two iPad simulator destinations, so the new disk-cache
+  unit test is compiled but not runtime-executed in this snapshot. Fresh dirty
+  build iPad runtime proof is also not claimed because the connected device
+  still needs free staging space before reinstall.
 - Current `01.00.57 (114)` iPad proof after the post-C145 speed slices is
   `ios/Reports/BetaDeviceTest/c148-highzoom-renderclock-24hz-text-visible-20260705T211252Z/`.
   It passed strict NLE text-visible analysis with `failures=[]`, CPU p95
@@ -121,6 +136,18 @@ evidence surfaces.
   `TimelineViewportCanvas`. Focused `TimelineViewportLayoutTests` and
   `NLEDragSkimmingPolicyTests` plus generic iOS build passed; physical
   two-finger UITouch closure remains separate.
+- The latest dirty keyboard/trackpad/tab-timing hardening keeps this same proof
+  boundary: two-finger tap completion now waits for all active touches, physical
+  two-finger tap diagnostics classify `touch_window_kind=two_finger_tap`, slice
+  routing checks `allowsTwoFingerSlice`, keyboard-navigation Enter does not
+  reacquire focus while timeline text editing is already active, Tab Timing
+  merge popup presentation cleans non-text popup state first, and nearest-edge
+  Tab Timing fallback ignores far-away subtitle edges. Focused tests passed in
+  `ios/Reports/Logs/dirty-keyboard-trackpad-focused-tests.log`; generic iOS
+  build passed. Copied iPad logs
+  `ios/Reports/Automation/20260706-084121-ipad-keyboard-trackpad-precommit-existing-app-*`
+  are from the installed build `116`, not dirty-build behavior proof, and the
+  connected iPad still needs free staging space before reinstall.
 - The latest standalone VAD optimization keeps manual VAD behavior intact while
   throttling speech-region progress through `WaveformProgressPublishPolicy` and
   moving standalone/background speech-region extraction priority to `.utility`.

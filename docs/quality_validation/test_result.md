@@ -57,6 +57,46 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     `docs/validation_evidence/release_binary_size_observations_01.00.59_116.json`;
     app bundle `43.2MB`, archive `98.9MB`, executable `42.2MB`, IPA sha256
     `3b53b634418026559b6cc6ea72ce13b3649d2debda9ebca3b2ac7a4d3d70c095`.
+- latest waveform persistent-cache source/build validation:
+  - Connected-iPad app-container logs copied from the installed app at
+    `ios/Reports/Automation/20260706-084121-ipad-keyboard-trackpad-precommit-existing-app-latest.jsonl`
+    show repeated waveform extraction after the previous partial-publish fix:
+    `32` `waveform_load_started`, `32` `waveform_loaded`, and `2192`
+    historical `waveform_partial_loaded` rows. The repeated long project
+    `내 프로젝트 (9).mp4` still ended at `12540ms`, `9565ms`, and `9337ms`
+    in later sessions, which points to process-only waveform memoization.
+  - `WaveformAsyncLoader` now persists non-empty peak arrays to a capped
+    caches-directory store and exposes `cache_hit` / `cache_source` through
+    `waveform_loaded` logs. Expected proof after reinstall/reopen is
+    `cache_source=disk` for the repeated same file/photo/NLE cache key.
+  - Generic iOS build passed:
+    `ios/Reports/Logs/waveform-persistent-cache-generic-ios-build.log`.
+  - Test bundle compile passed:
+    `ios/Reports/Logs/waveform-persistent-cache-build-for-testing.log`.
+  - Focused `WaveformAsyncLoaderTests` execution was attempted on iPad Pro
+    11-inch (M5) and iPad Air 11-inch (M4) simulators, but each post-build run
+    failed before test-body execution with Simulator
+    `FBSOpenApplicationServiceErrorDomain` / `Busy` preflight. This is recorded
+    in `ios/Reports/Logs/waveform-persistent-cache-focused-tests-rerun.log`
+    and `ios/Reports/Logs/waveform-persistent-cache-focused-tests-ipad-air.log`
+    as launch noise, not a test assertion failure.
+  - Fresh connected-iPad runtime proof of the dirty build is not claimed here:
+    the latest install attempt remains blocked by device staging storage
+    (`ios/Reports/Logs/cut-boundary-persistence-focused-tests-ipad-storage-blocked.log`).
+- latest dirty keyboard/trackpad/tab-timing source validation:
+  - Focused simulator tests passed:
+    `ios/Reports/Logs/dirty-keyboard-trackpad-focused-tests.log`. Covered
+    selected NLE clip split source shape, Timeline Trackpad two-finger policy,
+    popup keyboard cleanup source guard, subtitle boundary overwrite/tolerance,
+    and Tab Timing near/far fallback behavior.
+  - Generic iOS build passed before the waveform persistent-cache patch:
+    `ios/Reports/Logs/dirty-keyboard-trackpad-generic-ios-build.log`; final
+    generic iOS build also passed in
+    `ios/Reports/Logs/waveform-persistent-cache-generic-ios-build.log`.
+  - Connected-iPad logs copied to
+    `ios/Reports/Automation/20260706-084121-ipad-keyboard-trackpad-precommit-existing-app-*`
+    were collected from the already installed app `01.00.59 (116)`. They are
+    current device-inside state evidence only, not dirty-build behavior proof.
 - previous v01.00.58 release-candidate validation:
   - `cd ios && Scripts/validate_version.sh` passed with
     `Version OK: 01.00.58`.

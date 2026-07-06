@@ -690,8 +690,8 @@ struct ContentView: View {
             onAdjustSubtitleBoundary: { segmentID, edge, targetFrame in
                 return model.adjustSubtitleBoundary(segmentID: segmentID, edge: edge, targetFrame: targetFrame)
             },
-            onTabPressed: {
-                model.handleTabShortcutPressed()
+            onTabPressed: { source in
+                model.handleTabShortcutPressed(source: source)
             },
             timelineZoomScale: model.timelineZoomScale,
             onTimelineZoomScaleChanged: { scale in

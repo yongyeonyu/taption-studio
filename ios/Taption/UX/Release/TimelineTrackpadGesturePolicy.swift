@@ -28,6 +28,9 @@ nonisolated enum TimelineTrackpadGesturePolicy {
     static let twoFingerSliceTranslationThreshold: CGFloat = 14
     static let twoFingerSliceVerticalDominanceRatio: CGFloat = 1.8
     static let twoFingerSliceMaximumScaleDelta: CGFloat = 0.06
+    static let twoFingerTapMaximumDuration: TimeInterval = 0.30
+    static let twoFingerTapMaximumCentroidTravel: CGFloat = 10
+    static let twoFingerTapMaximumDistanceDelta: CGFloat = 8
     static let postMultiTouchDoubleTapSuppressionWindow: TimeInterval = 0.32
     static let singleFingerPanHighVelocityThreshold: CGFloat = 24
     static let singleFingerPlayheadHoldDeadZone: CGFloat = 12
@@ -158,6 +161,23 @@ nonisolated enum TimelineTrackpadGesturePolicy {
         }
 
         return .pending
+    }
+
+    static func isTwoFingerTap(
+        startCentroid: CGPoint,
+        currentCentroid: CGPoint,
+        startDistance: CGFloat,
+        currentDistance: CGFloat,
+        elapsedTime: TimeInterval,
+        maximumDuration: TimeInterval = Self.twoFingerTapMaximumDuration,
+        maximumCentroidTravel: CGFloat = Self.twoFingerTapMaximumCentroidTravel,
+        maximumDistanceDelta: CGFloat = Self.twoFingerTapMaximumDistanceDelta
+    ) -> Bool {
+        guard elapsedTime <= maximumDuration else { return false }
+        let centroidTravelSquared = startCentroid.squaredDistance(to: currentCentroid)
+        let maximumCentroidTravelSquared = maximumCentroidTravel * maximumCentroidTravel
+        guard centroidTravelSquared <= maximumCentroidTravelSquared else { return false }
+        return abs(currentDistance - startDistance) <= maximumDistanceDelta
     }
 
     static func panTranslationWhenPromotingFromPending(

@@ -473,6 +473,15 @@ struct SubtitleSegmentsPanelView: View {
                     dismissPortraitEditingForTouchpadInput()
                     callbacks.onTrackpadTwoFingerSliceTriggered()
                 },
+                onTwoFingerTapTriggered: {
+                    guard TimelineTrackpadGesturePolicy.shouldRouteTwoFingerSliceCallbacks(
+                        isEditingSubtitle: context.isTimelineTextEditingOrPreservingKeyboard
+                    ) else {
+                        return
+                    }
+                    dismissPortraitEditingForTouchpadInput()
+                    callbacks.onTrackpadTwoFingerTapTriggered("trackpad_two_finger_tap")
+                },
                 onTwoFingerSliceVisualOffsetChanged: { offset in
                     guard TimelineTrackpadGesturePolicy.shouldRouteTwoFingerSliceCallbacks(
                         isEditingSubtitle: context.isTimelineTextEditingOrPreservingKeyboard
@@ -535,6 +544,11 @@ struct SubtitleSegmentsPanelView: View {
                     isEditingText: routesSpecialNavigationToTextEditing,
                     onTogglePlayback: togglePlaybackFromSpecialArea,
                     onToggleSelectedSubtitleLoopPlayback: toggleSelectedSubtitleLoopPlaybackFromSpecialArea,
+                    onTabTiming: {
+                        dismissPortraitEditingForTouchpadInput()
+                        callbacks.onTrackpadTwoFingerTapTriggered("trackpad_special_button")
+                        logTrackpadSpecialAction("tab_timing")
+                    },
                     onScriptPrevious: {
                         triggerSpecialPrevious()
                     },
@@ -735,6 +749,11 @@ struct SubtitleSegmentsPanelView: View {
             isEditingText: routesSpecialNavigationToTextEditing,
             onTogglePlayback: togglePlaybackFromSpecialArea,
             onToggleSelectedSubtitleLoopPlayback: toggleSelectedSubtitleLoopPlaybackFromSpecialArea,
+            onTabTiming: {
+                dismissPortraitEditingForTouchpadInput()
+                callbacks.onTrackpadTwoFingerTapTriggered("trackpad_special_button")
+                logTrackpadSpecialAction("tab_timing")
+            },
             onScriptPrevious: {
                 triggerSpecialPrevious()
             },

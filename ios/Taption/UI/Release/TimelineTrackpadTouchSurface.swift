@@ -379,6 +379,7 @@ struct TimelineTrackpadTouchSurface: UIViewRepresentable {
     let allowsTwoFingerSlice: Bool
     let isPlaying: Bool
     let onTwoFingerSliceTriggered: () -> Void
+    let onTwoFingerTapTriggered: () -> Void
     let onTwoFingerSliceVisualOffsetChanged: (CGFloat) -> Void
     let onPinchBegan: () -> Void
     let onPinchChanged: (CGFloat) -> Void
@@ -419,6 +420,7 @@ struct TimelineTrackpadTouchSurface: UIViewRepresentable {
         view.allowsTwoFingerSlice = allowsTwoFingerSlice
         view.isPlaying = isPlaying
         view.onTwoFingerSliceTriggered = onTwoFingerSliceTriggered
+        view.onTwoFingerTapTriggered = onTwoFingerTapTriggered
         view.onTwoFingerSliceVisualOffsetChanged = onTwoFingerSliceVisualOffsetChanged
         view.onPinchBegan = onPinchBegan
         view.onPinchChanged = onPinchChanged
@@ -477,6 +479,7 @@ final class TimelineTrackpadUIView: UIView {
     var allowsTwoFingerSlice = true
     var isPlaying = false
     var onTwoFingerSliceTriggered: () -> Void = {}
+    var onTwoFingerTapTriggered: () -> Void = {}
     var onTwoFingerSliceVisualOffsetChanged: (CGFloat) -> Void = { _ in }
     var onPinchBegan: () -> Void = {}
     var onPinchChanged: (CGFloat) -> Void = { _ in }
@@ -497,6 +500,7 @@ final class TimelineTrackpadUIView: UIView {
     private var lastPinchMagnification: CGFloat = 1
     private var twoFingerStartCentroid: CGPoint = .zero
     private var twoFingerLatestCentroid: CGPoint = .zero
+    private var twoFingerStartTimestamp: CFTimeInterval = 0
     private var singleFingerStartTimestamp: CFTimeInterval = 0
     private var singleFingerPlayheadHoldWorkItem: DispatchWorkItem?
     private var lastPlayheadDragLocation: CGPoint = .zero
@@ -831,6 +835,7 @@ final class TimelineTrackpadUIView: UIView {
         pinchStartDistance = max(1, sample.distance)
         twoFingerStartCentroid = sample.centroid
         twoFingerLatestCentroid = twoFingerStartCentroid
+        twoFingerStartTimestamp = CACurrentMediaTime()
         resetTwoFingerSliceVisualOffset()
         lastPinchMagnification = 1
         didEmitPlayheadDragChange = false
@@ -1000,7 +1005,9 @@ final class TimelineTrackpadUIView: UIView {
             return
         }
         updateSingleTapCandidateIfNeeded()
-        finishCurrentMode()
+        let endingAllActiveTouches = touches.allSatisfy { activeTouches[$0] != nil }
+            && touches.count >= activeTouches.count
+        finishCurrentMode(endingAllActiveTouches: endingAllActiveTouches)
         for touch in touches {
             activeTouches.removeValue(forKey: touch)
             startTouchPoints.removeValue(forKey: touch)
@@ -1131,7 +1138,7 @@ final class TimelineTrackpadUIView: UIView {
         lastSingleTapLocation = location
     }
 
-    private func finishCurrentMode() {
+    private func finishCurrentMode(endingAllActiveTouches: Bool = true) {
         switch mode {
         case .pan:
             onPanEnded(lastPanTranslationX, currentSingleTouchPoint() ?? lastPanLocation)
@@ -1168,10 +1175,36 @@ final class TimelineTrackpadUIView: UIView {
         case .singleFingerPending:
             cancelSingleFingerPlayheadHoldLock()
             setPlayheadMovementModeActive(false)
-        case .twoFingerPending, .none:
+        case .twoFingerPending:
+            if endingAllActiveTouches {
+                finishTwoFingerTapIfNeeded()
+            }
+            resetTwoFingerSliceVisualOffset()
+            setPlayheadMovementModeActive(false)
+        case .none:
             resetTwoFingerSliceVisualOffset()
             setPlayheadMovementModeActive(false)
         }
+    }
+
+    private func finishTwoFingerTapIfNeeded() {
+        guard allowsTwoFingerSlice else { return }
+        let sample = currentTwoFingerTouchSample()
+        let elapsedTime = max(0, CACurrentMediaTime() - twoFingerStartTimestamp)
+        guard TimelineTrackpadGesturePolicy.isTwoFingerTap(
+            startCentroid: twoFingerStartCentroid,
+            currentCentroid: sample.centroid,
+            startDistance: pinchStartDistance,
+            currentDistance: sample.distance,
+            elapsedTime: elapsedTime
+        ) else {
+            return
+        }
+        TimelineTrackpadAutomationProofContext.withPhysicalUITouchCallback {
+            onTwoFingerTapTriggered()
+        }
+        logTouchMode("two_finger_tap", flush: true)
+        recordModelCommitCallback()
     }
 
     private func emitTwoFingerSliceVisualOffset(currentCentroid: CGPoint? = nil) {
@@ -1551,6 +1584,9 @@ final class TimelineTrackpadUIView: UIView {
         }
         if normalized.contains("twofinger") && normalized.contains("slice") {
             return "two_finger_slice"
+        }
+        if normalized.contains("twofinger") && normalized.contains("tap") {
+            return "two_finger_tap"
         }
         if normalized.contains("playhead") {
             return "playhead_drag"

@@ -23,6 +23,7 @@ struct TimelineTrackpadView: View {
     let onTrackpadFocusFrameChanged: (Int, Bool) -> Void
     let onTrackpadDoubleTap: (Int) -> Void
     let onTwoFingerSliceTriggered: () -> Void
+    let onTwoFingerTapTriggered: () -> Void
     let onTwoFingerSliceVisualOffsetChanged: (CGFloat) -> Void
     let onPlayheadDragFrame: (Int, Bool) -> Void
     let onPlayheadMovementModeChanged: (Bool) -> Void
@@ -131,6 +132,11 @@ struct TimelineTrackpadView: View {
                     onTwoFingerSliceTriggered: {
                         onUserNavigationStarted()
                         onTwoFingerSliceTriggered()
+                    },
+                    onTwoFingerTapTriggered: {
+                        guard allowsTwoFingerSlice else { return }
+                        onUserNavigationStarted()
+                        onTwoFingerTapTriggered()
                     },
                     onTwoFingerSliceVisualOffsetChanged: onTwoFingerSliceVisualOffsetChanged,
                     onPinchBegan: {

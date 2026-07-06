@@ -197,7 +197,9 @@ extension ContentViewModelTests {
                         waveform: WaveformPeakResult(waveform: [], duration: durationHint ?? 0),
                         cache: .empty,
                         elapsedMilliseconds: 0,
-                        isCancelled: true
+                        isCancelled: true,
+                        cacheHit: false,
+                        cacheSource: "cancelled"
                     )
                 }
             },

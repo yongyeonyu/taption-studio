@@ -75,6 +75,38 @@
   the current focused runtime set also passed on connected iPad
   `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`. `git diff --check` and generic iOS
   build also passed.
+- 추가 완료: iPad app-container logs copied from the installed build `116`
+  session at
+  `ios/Reports/Automation/20260706-084121-ipad-keyboard-trackpad-precommit-existing-app-latest.jsonl`
+  showed a different remaining waveform cost after the partial-publish storm
+  fix: the log contains `32` `waveform_load_started` / `32`
+  `waveform_loaded` rows and `2192` bounded historical partial rows. The same
+  long project file `내 프로젝트 (9).mp4` was still extracted in later sessions
+  with final `waveform_loaded` elapsed times of `12540ms`, `9565ms`, and
+  `9337ms`, proving that completed waveform peaks were only memoized in the
+  current process and were lost across app relaunch/session restart.
+- 완료: `WaveformAsyncLoader` now persists non-empty waveform peak arrays in a
+  capped caches-directory binary store keyed by the existing file/photo/NLE
+  waveform cache key. A disk hit rehydrates the in-memory memoizer and returns
+  `cache_hit=true`, `cache_source=disk`; same-process hits return
+  `cache_source=memory`. `ContentViewModel` now emits `cache_hit` and
+  `cache_source` on `waveform_loaded`, so the next iPad log can prove whether a
+  repeated long-project open avoided re-extraction. The cache is limited to
+  `24` files / `96MB` and ignores empty waveform failures to avoid pinning a
+  bad no-audio or failed extraction result.
+- 추가 검증: `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption
+  -destination 'generic/platform=iOS' build -quiet` passed with log
+  `ios/Reports/Logs/waveform-persistent-cache-generic-ios-build.log`.
+  `cd ios && xcodebuild build-for-testing -project taption.xcodeproj -scheme
+  Taption -destination 'generic/platform=iOS Simulator' -quiet` passed with log
+  `ios/Reports/Logs/waveform-persistent-cache-build-for-testing.log`. Focused
+  `WaveformAsyncLoaderTests` now includes a disk-cache reuse test, but three
+  post-build execution attempts were blocked before test-body execution by
+  Simulator `FBSOpenApplicationServiceErrorDomain` / `Busy` preflight on both
+  iPad Pro 11-inch (M5) and iPad Air 11-inch (M4); this is runner launch noise,
+  not an assertion failure. Fresh installed-iPad proof of `cache_source=disk`
+  remains a separate runtime gate because the connected device currently lacks
+  enough free staging space for a new install.
 - 완료: multi-source NLE player rebuild scheduling은 현재 player/export runtime
   및 waveform cache key가 요청 signature와 이미 일치하면 AV composition/player
   rebuild를 건너뛰고, trackpad slice visual은 같은 offset/active 상태의 중복

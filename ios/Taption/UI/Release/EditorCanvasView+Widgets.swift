@@ -674,6 +674,7 @@ extension EditorCanvasView {
                         beginTrackpadSubtitleTextEditing(at: frame)
                     },
                     onTrackpadTwoFingerSliceTriggered: requestTrackpadTwoFingerSlice,
+                    onTrackpadTwoFingerTapTriggered: requestTrackpadTabTiming,
                     onTrackpadTwoFingerSliceVisualOffsetChanged: updateTrackpadSliceVisualOffset,
                     onTrackpadPlayheadScrubToFrame: scrubTrackpadPlayheadTimelineNavigation,
                     onSelectNLEClip: onSelectNLEClip,

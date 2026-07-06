@@ -1203,7 +1203,7 @@ extension EditorCanvasView {
     }
 
     func pressKeyboardNavigationEnter() {
-        guard effectiveKeyboardNavigationMode != nil else {
+        guard let mode = effectiveKeyboardNavigationMode else {
             logEditorInteractionTrace(
                 action: "keyboard_navigation",
                 phase: "enter_no_mode",
@@ -1222,6 +1222,41 @@ extension EditorCanvasView {
             )
             textInputNavigationController.endKeyboardNavigationInteraction()
             preserveKeyboardForLockedEditingIfNeeded()
+            return
+        }
+        let isAlreadyEditingTimelineText =
+            editingTimelineSubtitleID != nil
+            || isTimelineSubtitleTextFocused
+            || textInputNavigationController.hasAnyActiveTextInputRegistration
+            || textInputNavigationController.shouldRouteSpecialNavigationToTextEditing
+        if mode == .timeline,
+           !isAlreadyEditingTimelineText,
+           let targetID = editableTimelineTextTargetID(
+            textInputNavigationController.keyboardNavigationCurrentSegmentID(
+                fallback: editingTimelineSubtitleID ?? selectedSubtitleID ?? activeSubtitleID
+            )
+           ) {
+            textInputNavigationController.prepareFastNavigationFocusAcquisition(to: targetID)
+            subtitleEditTextFocusTargetID = targetID
+            editorMode = .editingTimeline(
+                segmentID: targetID,
+                selectedID: targetID,
+                focusState: .pendingAcquisition,
+                isKeyboardNavigationActive: textInputNavigationController.isKeyboardNavigationInteractionActive
+            )
+            scheduleDeferredSubtitleEditTextFocus(to: targetID)
+            logEditorInteractionTrace(
+                action: "keyboard_navigation",
+                phase: "enter_focus_requested",
+                source: "keyboard_navigation",
+                fields: [
+                    "target_segment_id": .string(targetID.uuidString),
+                    "keyboard_edit_entry_requested": .bool(true),
+                    "focus_acquisition_scheduled": .bool(true)
+                ],
+                flush: true
+            )
+            textInputNavigationController.endKeyboardNavigationInteraction()
             return
         }
         logEditorInteractionTrace(

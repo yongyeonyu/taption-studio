@@ -163,6 +163,7 @@ struct SubtitleSegmentMergeProposal: Identifiable, Equatable, Sendable {
             var coveredSegmentIDs = sourceRows
                 .map(\.id)
                 .filter { $0 != segmentID && !previewIDs.contains($0) }
+            let boundaryToleranceFrames = 1
             if coveredSegmentIDs.isEmpty,
                let sourceIndex = sourceRows.firstIndex(where: { $0.id == segmentID }),
                let keepRange = previewRanges[segmentID],
@@ -173,7 +174,7 @@ struct SubtitleSegmentMergeProposal: Identifiable, Equatable, Sendable {
                         let previous = sourceRows[sourceIndex - 1]
                         if let previousRange = sourceRanges[previous.id],
                            previousRange.upperBound < sourceRange.lowerBound,
-                           keepRange.lowerBound < previousRange.upperBound {
+                           keepRange.lowerBound <= previousRange.upperBound + boundaryToleranceFrames {
                             coveredSegmentIDs = [previous.id]
                         }
                     }
@@ -182,7 +183,7 @@ struct SubtitleSegmentMergeProposal: Identifiable, Equatable, Sendable {
                         let next = sourceRows[sourceIndex + 1]
                         if let nextRange = sourceRanges[next.id],
                            nextRange.lowerBound > sourceRange.upperBound,
-                           keepRange.upperBound > nextRange.lowerBound {
+                           keepRange.upperBound >= nextRange.lowerBound - boundaryToleranceFrames {
                             coveredSegmentIDs = [next.id]
                         }
                     }

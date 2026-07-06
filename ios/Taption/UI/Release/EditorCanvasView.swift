@@ -172,7 +172,7 @@ struct EditorCanvasView: View {
     let onHelp: () -> Void
     let onExit: () -> Void
     let onAdjustSubtitleBoundary: (UUID, SubtitleBoundaryEdge, Int) -> SubtitleSegmentMergeProposal?
-    let onTabPressed: () -> SubtitleSegmentMergeProposal?
+    let onTabPressed: (String) -> SubtitleSegmentMergeProposal?
     let timelineZoomScale: Double
     let onTimelineZoomScaleChanged: (Double) -> Void
     let onPlayheadSnapChanged: (Bool) -> Void
@@ -789,7 +789,7 @@ struct EditorCanvasView: View {
                     }
                 },
                 onTabPressed: {
-                    handleTabPressed()
+                    handleTabPressed(source: "keyboard_tab")
                 }
             )
             .frame(width: 1, height: 1)
@@ -1442,8 +1442,8 @@ struct EditorCanvasView: View {
         }
     }
 
-    private func handleTabPressed() {
-        if let proposal = onTabPressed() {
+    func handleTabPressed(source: String) {
+        if let proposal = onTabPressed(source) {
             requestSubtitleMergeProposal(proposal)
         }
     }

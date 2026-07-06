@@ -559,6 +559,9 @@ extension ContentViewModel {
                 fields: [
                     "clip_id": .string(clipID),
                     "split_frame": .int(splitFrame),
+                    "ignore_reason": .string(
+                        nleClipSplitIgnoredReason(clipID: clipID, splitFrame: splitFrame)
+                    ),
                     "operation_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
                     "clip_split_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
                     "status": .string("unavailable")
@@ -606,6 +609,19 @@ extension ContentViewModel {
             ]
         )
         return true
+    }
+
+    private func nleClipSplitIgnoredReason(clipID: String, splitFrame: Int) -> String {
+        guard let clip = nleTimelineClips.first(where: { $0.id == clipID }) else {
+            return "unknown_clip"
+        }
+        guard clip.sourceEndFrame - clip.sourceStartFrame >= 2 else {
+            return "source_too_short"
+        }
+        if splitFrame <= clip.timelineStartFrame || splitFrame >= clip.timelineEndFrame {
+            return "outside_clip_bounds"
+        }
+        return "unavailable"
     }
 
     func currentNLETimelineEditSnapshot() -> NLETimelineEditSnapshot {

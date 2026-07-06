@@ -757,15 +757,113 @@ extension ContentViewModelTests {
         #expect(proposal1 == nil)
         #expect(model.subtitles.first(where: { $0.id == first.id })?.end == 1.5)
 
-        // 2. Reaching the exact far edge of the gap (frame 60) should just delete the silence gap and attach.
-        // Only moving past that boundary should hand off to the merge / overwrite / delete popup contract.
+        // 2. Reaching the exact far edge of the gap now hands off to the
+        // overwrite UI/UX contract instead of silently attaching.
         let proposal2 = model.adjustSubtitleBoundary(segmentID: first.id, edge: .end, targetFrame: 60)
-        #expect(proposal2 == nil)
-        #expect(model.subtitles.first(where: { $0.id == first.id })?.end == 2.0)
+        #expect(proposal2?.coveredSegmentIDs == [second.id])
+        #expect(proposal2?.allowsOverwrite == true)
+        #expect(model.subtitles.first(where: { $0.id == first.id })?.end == 1.5)
 
         let proposal3 = model.adjustSubtitleBoundary(segmentID: first.id, edge: .end, targetFrame: 61)
-        #expect(proposal3 == nil)
-        #expect(model.subtitles.first(where: { $0.id == first.id })?.end == 2.0)
+        #expect(proposal3?.coveredSegmentIDs == [second.id])
+        #expect(proposal3?.allowsOverwrite == true)
+        #expect(model.subtitles.first(where: { $0.id == first.id })?.end == 1.5)
+    }
+
+    @Test func adjustSubtitleBoundaryExactPreviousEndRequestsOverwritePopup() {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "First")
+        let second = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Second")
+        model.subtitles = [first, second]
+
+        let proposal = model.adjustSubtitleBoundary(segmentID: second.id, edge: .start, targetFrame: 30)
+
+        #expect(proposal?.coveredSegmentIDs == [first.id])
+        #expect(proposal?.target == .previous)
+        #expect(proposal?.allowsOverwrite == true)
+        #expect(model.subtitles.first(where: { $0.id == second.id })?.start == 2.0)
+    }
+
+    @Test func adjustSubtitleBoundaryNearPreviousEndRequestsOverwritePopupWithinOneFrameTolerance() {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "First")
+        let second = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Second")
+        model.subtitles = [first, second]
+
+        let proposal = model.adjustSubtitleBoundary(segmentID: second.id, edge: .start, targetFrame: 31)
+
+        #expect(proposal?.coveredSegmentIDs == [first.id])
+        #expect(proposal?.target == .previous)
+        #expect(proposal?.allowsOverwrite == true)
+        #expect(model.subtitles.first(where: { $0.id == second.id })?.start == 2.0)
+    }
+
+    @Test func tabTimingPrioritizesNearbyDiamondOverSelectedSegment() {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "First")
+        let second = SubtitleSegment(index: 2, start: 1.0, end: 2.0, text: "Second")
+        let third = SubtitleSegment(index: 3, start: 4.0, end: 5.0, text: "Selected")
+        model.subtitles = [first, second, third]
+        model.selectedSubtitleID = third.id
+        model.videoState = VideoPresentationState(
+            currentTime: 32.0 / 30.0,
+            duration: 6,
+            currentFrame: 32,
+            totalFrames: 180,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "tab-diamond.mp4"
+        )
+
+        let proposal = model.handleTabShortcutPressed(source: "unit_test")
+
+        #expect(proposal == nil)
+        #expect(model.subtitles.first(where: { $0.id == first.id })?.end == 32.0 / 30.0)
+        #expect(model.subtitles.first(where: { $0.id == second.id })?.start == 32.0 / 30.0)
+        #expect(model.selectedSubtitleID == first.id || model.selectedSubtitleID == second.id)
+    }
+
+    @Test func tabTimingExtendsNearestSegmentInsideGap() {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "First")
+        let second = SubtitleSegment(index: 2, start: 3.0, end: 4.0, text: "Second")
+        model.subtitles = [first, second]
+        model.videoState = VideoPresentationState(
+            currentTime: 1.5,
+            duration: 5,
+            currentFrame: 45,
+            totalFrames: 150,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "tab-gap.mp4"
+        )
+
+        let proposal = model.handleTabShortcutPressed(source: "unit_test")
+
+        #expect(proposal == nil)
+        #expect(model.subtitles.first(where: { $0.id == first.id })?.end == 1.5)
+        #expect(model.subtitles.first(where: { $0.id == second.id })?.start == 3.0)
+    }
+
+    @Test func tabTimingIgnoresFarAwayNearestSegmentEdge() {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "First")
+        let second = SubtitleSegment(index: 2, start: 8.0, end: 9.0, text: "Second")
+        model.subtitles = [first, second]
+        model.videoState = VideoPresentationState(
+            currentTime: 4.5,
+            duration: 10,
+            currentFrame: 135,
+            totalFrames: 300,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "tab-far-gap.mp4"
+        )
+
+        let proposal = model.handleTabShortcutPressed(source: "unit_test")
+
+        #expect(proposal == nil)
+        #expect(model.subtitles == [first, second])
     }
 
     @Test func adjustFirstSegmentStartAndLastSegmentEndBoundaryViaKeyboardShortcutSuccess() {

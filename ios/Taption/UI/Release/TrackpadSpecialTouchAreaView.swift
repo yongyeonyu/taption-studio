@@ -98,6 +98,7 @@ struct TrackpadSpecialTouchAreaView: View {
     let isEditingText: Bool
     let onTogglePlayback: () -> Void
     let onToggleSelectedSubtitleLoopPlayback: () -> Void
+    let onTabTiming: () -> Void
     let onScriptPrevious: () -> Void
     let onScriptNext: () -> Void
     let onCursorLeft: () -> Void
@@ -229,6 +230,13 @@ struct TrackpadSpecialTouchAreaView: View {
                     accessibilityID: "button.trackpad.special.playback",
                     accessibilityLabel: AppUIStrings.timelineTrackpadSpecialPlaybackTitle,
                     action: .playback
+                ),
+                TrackpadScriptKeyDescriptor(
+                    id: "tab_timing",
+                    systemName: "cursorarrow",
+                    accessibilityID: "button.trackpad.special.tab_timing",
+                    accessibilityLabel: AppUIStrings.timelineTrackpadSpecialTabTimingTitle,
+                    action: .tabTiming
                 ),
                 TrackpadScriptKeyDescriptor(
                     id: "repeat",
@@ -613,7 +621,7 @@ private extension TrackpadSpecialTouchAreaView {
             switch descriptor.action {
             case .previous, .next, .cursorLeft, .cursorRight:
                 return true
-            case .playback, .repeatPlayback, .restart, .recordToggle:
+            case .playback, .repeatPlayback, .tabTiming, .restart, .recordToggle:
                 return false
             }
         }()
@@ -635,7 +643,7 @@ private extension TrackpadSpecialTouchAreaView {
             switch descriptor.action {
             case .previous, .next:
                 return true
-            case .cursorLeft, .cursorRight, .playback, .repeatPlayback, .restart, .recordToggle:
+            case .cursorLeft, .cursorRight, .playback, .repeatPlayback, .tabTiming, .restart, .recordToggle:
                 return false
             }
         }()
@@ -695,6 +703,8 @@ private extension TrackpadSpecialTouchAreaView {
             onTogglePlayback()
         case .repeatPlayback:
             onToggleSelectedSubtitleLoopPlayback()
+        case .tabTiming:
+            onTabTiming()
         case .restart:
             onScriptRestart()
         case .recordToggle:
@@ -710,6 +720,7 @@ enum TrackpadScriptAction: Equatable {
     case cursorRight
     case playback
     case repeatPlayback
+    case tabTiming
     case restart
     case recordToggle
 }
@@ -717,7 +728,7 @@ enum TrackpadScriptAction: Equatable {
 extension TrackpadScriptAction {
     var requiresLoadedVideo: Bool {
         switch self {
-        case .playback, .repeatPlayback:
+        case .playback, .repeatPlayback, .tabTiming:
             return true
         case .previous, .next, .cursorLeft, .cursorRight, .restart, .recordToggle:
             return false

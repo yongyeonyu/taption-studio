@@ -607,10 +607,11 @@ extension EditorCanvasView {
         switch timelineSliceEditTarget {
         case .clip:
             if requestSelectedNLEClipSplitIfAvailable(playheadFrame: playheadFrame) {
-                trackpadSliceVisualOffsetY = 0
-                isPlayheadSliceDragActive = false
-                isPlayheadMovementVisualActive = false
+                // Split success is handled by the model; visual cleanup is shared with ignored attempts.
             }
+            trackpadSliceVisualOffsetY = 0
+            isPlayheadSliceDragActive = false
+            isPlayheadMovementVisualActive = false
             return
         case .subtitle:
             break
@@ -633,13 +634,48 @@ extension EditorCanvasView {
         }
     }
 
+    func requestTrackpadTabTiming(source: String) {
+        guard isVideoLoaded, timelineTotalFrames > 0 else { return }
+        let playheadFrame = FrameClockSync.clampedFrame(
+            videoState.currentFrame,
+            totalFrames: timelineTotalFrames
+        )
+        var fields: [String: AutomationLogValue] = [
+            "playhead_frame": .int(playheadFrame),
+            "slice_edit_target": .string(timelineSliceEditTarget.rawValue),
+            "touch_window_kind": .string("two_finger_tap")
+        ]
+        if Self.isTrackpadPhysicalUITouchContextActive {
+            fields["touch_event_source"] = .string("ui_touch")
+            fields["touch_surface_event_path"] = .string("physical_uikit_callback")
+        }
+        logEditorInteractionTrace(
+            action: "trackpad_two_finger_tab_timing",
+            phase: "requested",
+            source: source,
+            fields: fields,
+            flush: true
+        )
+        handleTabPressed(source: source)
+    }
+
     private func requestSelectedNLEClipSplitIfAvailable(playheadFrame: Int) -> Bool {
-        guard nleTimelineClips.count > 1 else {
+        guard !nleTimelineClips.isEmpty else {
+            logNLEClipSplitIgnored(
+                playheadFrame: playheadFrame,
+                reason: "no_timeline_clips",
+                selectedClipID: selectedNLEClipID,
+                syncedClipID: nil
+            )
             return false
         }
         let selectedSplitClipID = selectedNLEClipID.flatMap { clipID in
             splittableNLEClipID(clipID, playheadFrame: playheadFrame)
         }
+        let syncedClipID = NLEMulticlipTimelinePlanner.syncedClipID(
+            at: playheadFrame,
+            in: nleTimelineClips
+        )
         let syncedSplitClipID = NLEMulticlipTimelinePlanner.syncedClipID(
             at: playheadFrame,
             in: nleTimelineClips
@@ -647,6 +683,20 @@ extension EditorCanvasView {
             splittableNLEClipID(clipID, playheadFrame: playheadFrame)
         }
         guard let splitClipID = selectedSplitClipID ?? syncedSplitClipID else {
+            let reason: String
+            if syncedClipID == nil {
+                reason = "no_clip_at_playhead"
+            } else if selectedNLEClipID != nil && selectedSplitClipID == nil {
+                reason = "selected_or_synced_clip_not_splittable"
+            } else {
+                reason = "synced_clip_not_splittable"
+            }
+            logNLEClipSplitIgnored(
+                playheadFrame: playheadFrame,
+                reason: reason,
+                selectedClipID: selectedNLEClipID,
+                syncedClipID: syncedClipID
+            )
             return false
         }
         if splitClipID != selectedNLEClipID {
@@ -657,6 +707,27 @@ extension EditorCanvasView {
             clipID: splitClipID,
             playheadFrame: playheadFrame,
             source: "timeline_trackpad"
+        )
+    }
+
+    private func logNLEClipSplitIgnored(
+        playheadFrame: Int,
+        reason: String,
+        selectedClipID: String?,
+        syncedClipID: String?
+    ) {
+        logEditorInteractionTrace(
+            action: "nle_clip_split",
+            phase: "ignored",
+            source: "timeline_trackpad",
+            fields: [
+                "playhead_frame": .int(playheadFrame),
+                "slice_edit_target": .string(TimelineSliceEditTarget.clip.rawValue),
+                "selected_clip_id": .string(selectedClipID ?? ""),
+                "playhead_synced_clip_id": .string(syncedClipID ?? ""),
+                "ignore_reason": .string(reason)
+            ],
+            flush: true
         )
     }
 

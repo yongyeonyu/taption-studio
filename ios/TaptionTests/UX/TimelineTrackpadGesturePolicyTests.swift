@@ -232,6 +232,39 @@ struct TimelineTrackpadGesturePolicyTests {
         #expect(decision == .pending)
     }
 
+    @Test func shortStillTwoFingerGestureQualifiesAsTapTimingCommand() {
+        #expect(
+            TimelineTrackpadGesturePolicy.isTwoFingerTap(
+                startCentroid: CGPoint(x: 120, y: 40),
+                currentCentroid: CGPoint(x: 124, y: 43),
+                startDistance: 96,
+                currentDistance: 99,
+                elapsedTime: 0.18
+            )
+        )
+    }
+
+    @Test func twoFingerTapRejectsVerticalSliceMotionAndSlowHold() {
+        #expect(
+            !TimelineTrackpadGesturePolicy.isTwoFingerTap(
+                startCentroid: CGPoint(x: 120, y: 40),
+                currentCentroid: CGPoint(x: 123, y: 58),
+                startDistance: 96,
+                currentDistance: 101,
+                elapsedTime: 0.18
+            )
+        )
+        #expect(
+            !TimelineTrackpadGesturePolicy.isTwoFingerTap(
+                startCentroid: CGPoint(x: 120, y: 40),
+                currentCentroid: CGPoint(x: 121, y: 41),
+                startDistance: 96,
+                currentDistance: 97,
+                elapsedTime: 0.45
+            )
+        )
+    }
+
     @Test func modestTwoFingerScaleChangeNowStartsPinchSooner() {
         let decision = TimelineTrackpadGesturePolicy.twoFingerDecision(
             startCentroid: CGPoint(x: 120, y: 40),

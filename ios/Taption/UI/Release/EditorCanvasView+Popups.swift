@@ -105,6 +105,7 @@ extension EditorCanvasView {
     }
 
     func requestSubtitleMergeProposal(_ proposal: SubtitleSegmentMergeProposal) {
+        prepareNonTextPopupPresentation("subtitle_merge_proposal")
         handleTimelineUserNavigationStarted()
         cancelVoiceInputPanels()
         onCancelSubtitleBoundaryDrag()

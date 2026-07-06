@@ -64,7 +64,10 @@ resolve_default_fixture_pair() {
 }
 
 if [[ -z "$MEDIA_PATH" && -z "$SUBTITLE_PATH" ]]; then
-  mapfile -t default_fixture_pair < <(resolve_default_fixture_pair || true)
+  default_fixture_pair=()
+  while IFS= read -r default_fixture_item; do
+    default_fixture_pair+=("$default_fixture_item")
+  done < <(resolve_default_fixture_pair || true)
   if [[ "${#default_fixture_pair[@]}" -eq 2 ]]; then
     MEDIA_PATH="${default_fixture_pair[0]}"
     SUBTITLE_PATH="${default_fixture_pair[1]}"

@@ -235,6 +235,16 @@ extension EditorCanvasView {
             )
             return
         }
+        logEditorInteractionTrace(
+            action: "text_focus",
+            phase: "keyboard_edit_entry_requested",
+            source: "timeline",
+            fields: [
+                "target_segment_id": .string(segmentID.uuidString),
+                "request_stage": .string("immediate")
+            ],
+            flush: true
+        )
         textInputNavigationController.prepareFastNavigationFocusAcquisition(to: segmentID)
         subtitleEditTextFocusTargetID = segmentID
         scheduleDeferredSubtitleEditTextFocus(to: segmentID)
@@ -242,6 +252,13 @@ extension EditorCanvasView {
 
     func scheduleDeferredSubtitleEditTextFocus(to segmentID: UUID) {
         pendingSubtitleEditTextFocusTask?.cancel()
+        logEditorInteractionTrace(
+            action: "text_focus",
+            phase: "focus_acquisition_scheduled",
+            source: "timeline",
+            fields: ["target_segment_id": .string(segmentID.uuidString)],
+            flush: true
+        )
         pendingSubtitleEditTextFocusTask = Task { @MainActor in
             try? await Task.sleep(nanoseconds: SubtitleEditModeCoordinator.deferredFocusDelayNanoseconds)
             guard !Task.isCancelled,

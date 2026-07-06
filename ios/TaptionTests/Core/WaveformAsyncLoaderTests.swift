@@ -86,8 +86,60 @@ final class WaveformAsyncLoaderTests: XCTestCase {
         let invocationCount = await counter.currentValue()
         XCTAssertEqual(invocationCount, 1)
         XCTAssertEqual(first.waveform.waveform, [0.1, 0.9, 0.2])
+        XCTAssertFalse(first.cacheHit)
+        XCTAssertEqual(first.cacheSource, "extracted")
         XCTAssertEqual(second.waveform.waveform, [0.1, 0.9, 0.2])
+        XCTAssertTrue(second.cacheHit)
+        XCTAssertEqual(second.cacheSource, "memory")
         XCTAssertEqual(second.cache.descriptor.sourceID, tempURL.lastPathComponent)
+    }
+
+    func testDetachedLoaderReusesPersistedWaveformAfterMemoryCacheReset() async throws {
+        await WaveformAsyncLoader.resetWaveformPeakCachesForTesting()
+        let tempURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+            .appendingPathExtension("mp4")
+        try Data("waveform-disk-cache".utf8).write(to: tempURL)
+        defer {
+            try? FileManager.default.removeItem(at: tempURL)
+        }
+
+        let counter = InvocationCounter()
+        let firstRequest = WaveformAsyncLoadRequest(
+            requestID: UUID(),
+            url: tempURL,
+            sourceID: tempURL.lastPathComponent,
+            durationHint: 4,
+            fps: 30
+        )
+        let secondRequest = WaveformAsyncLoadRequest(
+            requestID: UUID(),
+            url: tempURL,
+            sourceID: tempURL.lastPathComponent,
+            durationHint: 4,
+            fps: 30
+        )
+
+        let first = await WaveformAsyncLoader.load(request: firstRequest) { _ in
+            await counter.increment()
+            return WaveformPeakResult(waveform: [0.1, 0.9, 0.2], duration: 4)
+        }.value
+        await WaveformAsyncLoader.resetWaveformPeakCachesForTesting(includeDisk: false)
+        let second = await WaveformAsyncLoader.load(request: secondRequest) { _ in
+            await counter.increment()
+            return WaveformPeakResult(waveform: [0.3, 0.7, 0.4], duration: 4)
+        }.value
+
+        let invocationCount = await counter.currentValue()
+        XCTAssertEqual(invocationCount, 1)
+        XCTAssertEqual(first.waveform.waveform, [0.1, 0.9, 0.2])
+        XCTAssertFalse(first.cacheHit)
+        XCTAssertEqual(first.cacheSource, "extracted")
+        XCTAssertEqual(second.waveform.waveform, [0.1, 0.9, 0.2])
+        XCTAssertTrue(second.cacheHit)
+        XCTAssertEqual(second.cacheSource, "disk")
+
+        await WaveformAsyncLoader.resetWaveformPeakCachesForTesting()
     }
 
     func testDetachedLoaderSharesInflightWaveformExtractionForSameFile() async throws {

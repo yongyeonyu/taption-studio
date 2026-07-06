@@ -34,6 +34,14 @@ struct TimelineLandscapeEditingTouchpadFrameView: View {
                         }
                         callbacks.onTrackpadTwoFingerSliceTriggered()
                     },
+                    onTwoFingerTapTriggered: {
+                        guard TimelineTrackpadGesturePolicy.shouldRouteTwoFingerSliceCallbacks(
+                            isEditingSubtitle: context.isTimelineTextEditingOrPreservingKeyboard
+                        ) else {
+                            return
+                        }
+                        callbacks.onTrackpadTwoFingerTapTriggered("landscape_trackpad_two_finger_tap")
+                    },
                     onTwoFingerSliceVisualOffsetChanged: { offset in
                         guard TimelineTrackpadGesturePolicy.shouldRouteTwoFingerSliceCallbacks(
                             isEditingSubtitle: context.isTimelineTextEditingOrPreservingKeyboard
@@ -292,6 +300,10 @@ struct TimelineLandscapeEditingSpecialButtonsFrameView: View {
                 callbacks.togglePlayback(for: context.interactionMode)
             },
             onToggleSelectedSubtitleLoopPlayback: callbacks.onToggleSelectedSubtitleLoopPlayback,
+            onTabTiming: {
+                callbacks.onTrackpadTwoFingerTapTriggered("trackpad_special_button")
+                logSpecialAction("tab_timing")
+            },
             onScriptPrevious: {
                 callbacks.onKeyboardNavigationMoveUp()
                 logSpecialAction("edit_previous")

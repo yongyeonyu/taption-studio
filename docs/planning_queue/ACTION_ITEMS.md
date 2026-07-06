@@ -239,6 +239,20 @@
       precomputed frame-X coordinates instead of recalculating per render.
       Focused `TimelineViewportLayoutTests` and `NLEDragSkimmingPolicyTests`
       passed on the iPad Pro 11-inch (M5) simulator; generic iOS build passed.
+  16. `2026-07-06 KST` dirty-source two-finger/tab-timing hardening slice:
+      physical `TimelineTrackpadTouchSurface` two-finger tap completion now
+      waits until all active touches end, and both the touch-surface and
+      `TimelineTrackpadView` callback guard `allowsTwoFingerSlice` before
+      routing a slice. Tab Timing diagnostics now classify physical two-finger
+      taps as `touch_window_kind=two_finger_tap` and stamp physical UIKit
+      callback fields, so future logs can distinguish missing touch delivery
+      from policy rejection. Focused trackpad/timing tests passed in
+      `ios/Reports/Logs/dirty-keyboard-trackpad-focused-tests.log`; generic iOS
+      build passed before the later waveform cache patch and the final generic
+      build also passed. The connected-iPad logs copied at
+      `ios/Reports/Automation/20260706-084121-ipad-keyboard-trackpad-precommit-existing-app-*`
+      are from the already installed build `116`, not this dirty source, so
+      physical UITouch closure remains open.
 - Remaining actions:
   1. Keep any future physical same-direction two-finger drag as a separate
      proof row if XCTest or manual production observation can emit real UITouch
@@ -366,6 +380,17 @@
      workflow with `Timed out while enabling automation mode`; collected logs
      therefore remain non-repro/current-log evidence, not affected-workflow
      closure proof.
+  9. `2026-07-06 KST` dirty-source keyboard/tab-timing cleanup slice: timeline
+     keyboard-navigation Enter now treats an already active timeline text edit
+     as editing and dismisses/commits instead of reacquiring focus; Tab Timing
+     merge proposal presentation now runs non-text popup cleanup first; and the
+     nearest-segment Tab Timing fallback is capped to a short local distance so
+     a far-away subtitle edge is not mutated. Focused tests passed in
+     `ios/Reports/Logs/dirty-keyboard-trackpad-focused-tests.log`; generic iOS
+     build passed. Device logs copied at
+     `ios/Reports/Automation/20260706-084121-ipad-keyboard-trackpad-precommit-existing-app-*`
+     are useful existing-app state only, not affected-workflow closure for this
+     dirty source.
 - Remaining actions:
   1. Capture the affected iPad's latest Taption log and narrow the event chain
      around `keyboard_visible`, `keyboard_height`,

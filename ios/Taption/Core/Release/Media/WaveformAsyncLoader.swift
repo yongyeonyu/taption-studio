@@ -1,4 +1,5 @@
 import AVFoundation
+import CryptoKit
 import Foundation
 
 private actor WaveformAsyncPeakMemoizer {
@@ -31,12 +32,19 @@ private actor WaveformAsyncPeakMemoizer {
     }
 
     func store(_ result: WaveformPeakResult, for key: String) {
+        guard !result.waveform.isEmpty else { return }
         storage[key] = result
         touch(key)
         while accessOrder.count > Self.maxEntries {
             let removedKey = accessOrder.removeFirst()
             storage.removeValue(forKey: removedKey)
         }
+    }
+
+    func removeAll() {
+        storage.removeAll()
+        accessOrder.removeAll()
+        inFlight.removeAll()
     }
 
     func extractionTask(
@@ -95,6 +103,193 @@ private actor WaveformAsyncPeakMemoizer {
     private func touch(_ key: String) {
         accessOrder.removeAll { $0 == key }
         accessOrder.append(key)
+    }
+}
+
+private struct WaveformCachedPeakResult: Sendable {
+    let waveform: WaveformPeakResult
+    let source: String
+}
+
+private nonisolated enum WaveformPeakDiskCache {
+    private static let folderName = "TaptionWaveformPeakCache"
+    private static let schema = "taption.waveform.peak_cache.v1"
+    private static let magic = Data("TPWFPEAK1".utf8)
+    private static let fileExtension = "tpwf"
+    private static let maximumPeakCount = WaveformPeaks.maxDisplayPoints
+    private static let maximumStoredFiles = 24
+    private static let maximumStoredBytes = 96 * 1024 * 1024
+
+    private struct Header: Codable {
+        let schema: String
+        let key: String
+        let duration: TimeInterval
+        let peakCount: Int
+    }
+
+    static func load(for key: String) -> WaveformPeakResult? {
+        guard let url = fileURL(for: key),
+              let data = try? Data(contentsOf: url, options: .mappedIfSafe),
+              data.count >= magic.count + MemoryLayout<UInt32>.size,
+              data.prefix(magic.count) == magic
+        else {
+            return nil
+        }
+
+        var offset = magic.count
+        guard let headerLength = readUInt32(from: data, offset: offset) else { return nil }
+        offset += MemoryLayout<UInt32>.size
+        let resolvedHeaderLength = Int(headerLength)
+        guard resolvedHeaderLength > 0,
+              data.count >= offset + resolvedHeaderLength
+        else {
+            return nil
+        }
+
+        let headerData = data[offset..<(offset + resolvedHeaderLength)]
+        offset += resolvedHeaderLength
+        guard let header = try? JSONDecoder().decode(Header.self, from: Data(headerData)),
+              header.schema == schema,
+              header.key == key,
+              header.duration.isFinite,
+              header.duration > 0,
+              header.peakCount > 0,
+              header.peakCount <= maximumPeakCount,
+              data.count >= offset + header.peakCount * MemoryLayout<UInt32>.size
+        else {
+            return nil
+        }
+
+        var peaks: [Float] = []
+        peaks.reserveCapacity(header.peakCount)
+        for index in 0..<header.peakCount {
+            let peakOffset = offset + index * MemoryLayout<UInt32>.size
+            guard let rawValue = readUInt32(from: data, offset: peakOffset) else {
+                return nil
+            }
+            let peak = Float(bitPattern: rawValue)
+            peaks.append(peak.isFinite ? max(0, min(1, peak)) : 0)
+        }
+
+        touch(url)
+        return WaveformPeakResult(waveform: peaks, duration: header.duration)
+    }
+
+    static func store(_ result: WaveformPeakResult, for key: String) {
+        guard !result.waveform.isEmpty,
+              result.waveform.count <= maximumPeakCount,
+              result.duration.isFinite,
+              result.duration > 0,
+              let url = fileURL(for: key),
+              let directory = cacheDirectory()
+        else {
+            return
+        }
+
+        let persistedPeaks = result.waveform.map { peak in
+            guard peak.isFinite else { return Float(0) }
+            return max(Float(0), min(Float(1), abs(peak)))
+        }
+        let header = Header(
+            schema: schema,
+            key: key,
+            duration: result.duration,
+            peakCount: persistedPeaks.count
+        )
+        guard let headerData = try? JSONEncoder().encode(header) else {
+            return
+        }
+
+        var data = Data()
+        data.reserveCapacity(
+            magic.count + MemoryLayout<UInt32>.size + headerData.count + persistedPeaks.count * MemoryLayout<UInt32>.size
+        )
+        data.append(magic)
+        appendUInt32(UInt32(headerData.count), to: &data)
+        data.append(headerData)
+        for peak in persistedPeaks {
+            appendUInt32(peak.bitPattern, to: &data)
+        }
+
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try data.write(to: url, options: .atomic)
+            prune(in: directory)
+        } catch {
+            try? FileManager.default.removeItem(at: url)
+        }
+    }
+
+    static func removeAll() {
+        guard let directory = cacheDirectory() else { return }
+        try? FileManager.default.removeItem(at: directory)
+    }
+
+    private static func cacheDirectory() -> URL? {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
+            .appendingPathComponent(folderName, isDirectory: true)
+    }
+
+    private static func fileURL(for key: String) -> URL? {
+        cacheDirectory()?.appendingPathComponent(hashedFilename(for: key)).appendingPathExtension(fileExtension)
+    }
+
+    private static func hashedFilename(for key: String) -> String {
+        let digest = SHA256.hash(data: Data(key.utf8))
+        return digest.map { String(format: "%02x", $0) }.joined()
+    }
+
+    private static func touch(_ url: URL) {
+        try? FileManager.default.setAttributes(
+            [.modificationDate: Date()],
+            ofItemAtPath: url.path
+        )
+    }
+
+    private static func prune(in directory: URL) {
+        guard let files = try? FileManager.default.contentsOfDirectory(
+            at: directory,
+            includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey],
+            options: [.skipsHiddenFiles]
+        ) else {
+            return
+        }
+
+        var entries: [(url: URL, modifiedAt: Date, size: Int)] = files.compactMap { url in
+            guard url.pathExtension == fileExtension,
+                  let values = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
+            else {
+                return nil
+            }
+            return (url, values.contentModificationDate ?? .distantPast, values.fileSize ?? 0)
+        }
+        entries.sort { $0.modifiedAt > $1.modifiedAt }
+
+        var totalBytes = 0
+        for (index, entry) in entries.enumerated() {
+            totalBytes += max(0, entry.size)
+            if index >= maximumStoredFiles || totalBytes > maximumStoredBytes {
+                try? FileManager.default.removeItem(at: entry.url)
+            }
+        }
+    }
+
+    private static func appendUInt32(_ value: UInt32, to data: inout Data) {
+        var littleEndian = value.littleEndian
+        withUnsafeBytes(of: &littleEndian) { buffer in
+            data.append(buffer.bindMemory(to: UInt8.self))
+        }
+    }
+
+    private static func readUInt32(from data: Data, offset: Int) -> UInt32? {
+        guard offset >= 0, data.count >= offset + MemoryLayout<UInt32>.size else {
+            return nil
+        }
+        var rawValue: UInt32 = 0
+        _ = withUnsafeMutableBytes(of: &rawValue) { buffer in
+            data.copyBytes(to: buffer, from: offset..<(offset + MemoryLayout<UInt32>.size))
+        }
+        return UInt32(littleEndian: rawValue)
     }
 }
 
@@ -188,6 +383,8 @@ nonisolated struct WaveformAsyncLoadResult: Equatable, Sendable {
     let cache: WaveformLowResolutionCache
     let elapsedMilliseconds: Int
     let isCancelled: Bool
+    let cacheHit: Bool
+    let cacheSource: String
 }
 
 nonisolated enum WaveformAsyncLoadProgressNotification {
@@ -408,7 +605,9 @@ enum WaveformSpeechRegionCombinedAsyncLoader {
             durationHint: request.durationHint,
             fps: request.fps,
             waveform: extraction.waveform,
-            elapsedMilliseconds: elapsedMilliseconds
+            elapsedMilliseconds: elapsedMilliseconds,
+            cacheHit: cacheHit,
+            cacheSource: cacheHit ? "combined_memory" : "combined_extracted"
         )
         let speechRegion = WaveformSpeechRegionLoadResult(
             requestID: request.speechRegionRequestID,
@@ -436,7 +635,9 @@ enum WaveformSpeechRegionCombinedAsyncLoader {
                 waveform: WaveformPeakResult(waveform: [], duration: duration),
                 cache: .empty,
                 elapsedMilliseconds: elapsed,
-                isCancelled: true
+                isCancelled: true,
+                cacheHit: false,
+                cacheSource: "cancelled"
             ),
             speechRegion: WaveformSpeechRegionLoadResult(
                 requestID: request.speechRegionRequestID,
@@ -549,8 +750,10 @@ enum WaveformAsyncLoader {
                     sourceID: request.sourceID,
                     durationHint: request.durationHint,
                     fps: request.fps,
-                    waveform: cached,
-                    elapsedMilliseconds: elapsedMilliseconds(since: start)
+                    waveform: cached.waveform,
+                    elapsedMilliseconds: elapsedMilliseconds(since: start),
+                    cacheHit: true,
+                    cacheSource: cached.source
                 )
             }
 
@@ -604,6 +807,7 @@ enum WaveformAsyncLoader {
                 )
             }
             await WaveformAsyncPeakMemoizer.shared.storeCompletedResult(waveform, for: sharedTask)
+            WaveformPeakDiskCache.store(waveform, for: sharedTask.key)
             return makeResult(
                 requestID: request.requestID,
                 sourceID: request.sourceID,
@@ -640,8 +844,10 @@ enum WaveformAsyncLoader {
             if let cached = await cachedWaveform(for: request) {
                 return makeResult(
                     for: request,
-                    waveform: cached,
-                    elapsedMilliseconds: elapsedMilliseconds(since: start)
+                    waveform: cached.waveform,
+                    elapsedMilliseconds: elapsedMilliseconds(since: start),
+                    cacheHit: true,
+                    cacheSource: cached.source
                 )
             }
 
@@ -684,6 +890,7 @@ enum WaveformAsyncLoader {
                 return cancelledResult(for: request, startedAt: start)
             }
             await WaveformAsyncPeakMemoizer.shared.storeCompletedResult(waveform, for: sharedTask)
+            WaveformPeakDiskCache.store(waveform, for: sharedTask.key)
             return makeResult(
                 for: request,
                 waveform: waveform,
@@ -715,7 +922,9 @@ enum WaveformAsyncLoader {
     nonisolated static func makeResult(
         for request: WaveformAsyncLoadRequest,
         waveform: WaveformPeakResult,
-        elapsedMilliseconds: Int
+        elapsedMilliseconds: Int,
+        cacheHit: Bool = false,
+        cacheSource: String = "extracted"
     ) -> WaveformAsyncLoadResult {
         makeResult(
             requestID: request.requestID,
@@ -723,7 +932,9 @@ enum WaveformAsyncLoader {
             durationHint: request.durationHint,
             fps: request.fps,
             waveform: waveform,
-            elapsedMilliseconds: elapsedMilliseconds
+            elapsedMilliseconds: elapsedMilliseconds,
+            cacheHit: cacheHit,
+            cacheSource: cacheSource
         )
     }
 
@@ -733,7 +944,9 @@ enum WaveformAsyncLoader {
         durationHint: TimeInterval?,
         fps: Double,
         waveform: WaveformPeakResult,
-        elapsedMilliseconds: Int
+        elapsedMilliseconds: Int,
+        cacheHit: Bool = false,
+        cacheSource: String = "extracted"
     ) -> WaveformAsyncLoadResult {
         let duration = durationHint.flatMap { $0 > 0 ? $0 : nil } ?? waveform.duration
         let cache = WaveformLowResolutionCache.build(
@@ -747,7 +960,9 @@ enum WaveformAsyncLoader {
             waveform: waveform,
             cache: cache,
             elapsedMilliseconds: max(0, elapsedMilliseconds),
-            isCancelled: false
+            isCancelled: false,
+            cacheHit: cacheHit,
+            cacheSource: cacheSource
         )
     }
 
@@ -769,7 +984,9 @@ enum WaveformAsyncLoader {
             waveform: WaveformPeakResult(waveform: [], duration: durationHint ?? 0),
             cache: .empty,
             elapsedMilliseconds: elapsedMilliseconds(since: startedAt),
-            isCancelled: true
+            isCancelled: true,
+            cacheHit: false,
+            cacheSource: "cancelled"
         )
     }
 
@@ -792,20 +1009,33 @@ enum WaveformAsyncLoader {
 
     private nonisolated static func cachedWaveform(
         for request: WaveformAsyncLoadRequest
-    ) async -> WaveformPeakResult? {
+    ) async -> WaveformCachedPeakResult? {
         guard let cacheKey = cacheKey(for: request.url) else {
             return nil
         }
-        return await WaveformAsyncPeakMemoizer.shared.result(for: cacheKey)
+        return await cachedWaveform(for: cacheKey)
     }
 
     private nonisolated static func cachedWaveform(
         for request: WaveformAsyncAssetLoadRequest
-    ) async -> WaveformPeakResult? {
+    ) async -> WaveformCachedPeakResult? {
         guard let cacheKey = resolvedCacheKey(for: request) else {
             return nil
         }
-        return await WaveformAsyncPeakMemoizer.shared.result(for: cacheKey)
+        return await cachedWaveform(for: cacheKey)
+    }
+
+    private nonisolated static func cachedWaveform(
+        for cacheKey: String
+    ) async -> WaveformCachedPeakResult? {
+        if let cached = await WaveformAsyncPeakMemoizer.shared.result(for: cacheKey) {
+            return WaveformCachedPeakResult(waveform: cached, source: "memory")
+        }
+        guard let persisted = WaveformPeakDiskCache.load(for: cacheKey) else {
+            return nil
+        }
+        await WaveformAsyncPeakMemoizer.shared.store(persisted, for: cacheKey)
+        return WaveformCachedPeakResult(waveform: persisted, source: "disk")
     }
 
     private nonisolated static func resolvedCacheKey(
@@ -837,5 +1067,12 @@ enum WaveformAsyncLoader {
         base: String
     ) -> String {
         base
+    }
+
+    nonisolated static func resetWaveformPeakCachesForTesting(includeDisk: Bool = true) async {
+        await WaveformAsyncPeakMemoizer.shared.removeAll()
+        if includeDisk {
+            WaveformPeakDiskCache.removeAll()
+        }
     }
 }
