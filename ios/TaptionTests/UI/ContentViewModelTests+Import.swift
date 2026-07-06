@@ -788,6 +788,98 @@ extension ContentViewModelTests {
         })
     }
 
+    @Test func photoLibraryProjectRestoreLimitedMissingAssetPresentsLimitedPicker() async throws {
+        let identifier = "C44AF739-127D-572D-AD83-417C7E879045/L0/001"
+        let projectURL = FileManager.default.temporaryDirectory
+            .appending(path: "Limited Missing Photo Project.aissproj")
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(
+            previewMode: false,
+            photoLibraryVideoProjectLoader: { requestedIdentifier in
+                #expect(requestedIdentifier == identifier)
+                throw PhotoLibraryVideoPlaybackPipelineError.assetNotFound
+            },
+            photoLibraryAccessOutcomeProvider: { .limited },
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+
+        model.restorePhotoLibraryVideoForProjectLoad(
+            localIdentifier: identifier,
+            projectURL: projectURL,
+            projectDisplayName: "Limited Missing Photo Project"
+        )
+
+        #expect(await waitForAutomationEvent(recorder, named: "photo_library_limited_picker_presented"))
+        let failedEvent = recorder.events.last { event, _ in event == "project_photo_video_restore_failed" }
+        #expect(failedEvent?.1["reason"] == .string("Selected Photos video was not found."))
+        let pickerEvent = recorder.events.last { event, _ in event == "photo_library_limited_picker_presented" }
+        #expect(pickerEvent?.1["context"] == .string("project_photo_video_restore"))
+        #expect(model.statusMessage == AppUIStrings.photoLibraryLimitedSelectionMessage)
+        #expect(model.photoLibraryAccessDeniedPromptContext == nil)
+    }
+
+    @Test func photoLibraryProjectRestoreAuthorizedMissingAssetKeepsMissingMediaFailure() async throws {
+        let identifier = "C44AF739-127D-572D-AD83-417C7E879045/L0/001"
+        let projectURL = FileManager.default.temporaryDirectory
+            .appending(path: "Authorized Missing Photo Project.aissproj")
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(
+            previewMode: false,
+            photoLibraryVideoProjectLoader: { requestedIdentifier in
+                #expect(requestedIdentifier == identifier)
+                throw PhotoLibraryVideoPlaybackPipelineError.assetNotFound
+            },
+            photoLibraryAccessOutcomeProvider: { .granted },
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+
+        model.restorePhotoLibraryVideoForProjectLoad(
+            localIdentifier: identifier,
+            projectURL: projectURL,
+            projectDisplayName: "Authorized Missing Photo Project"
+        )
+
+        #expect(await waitForAutomationEvent(recorder, named: "project_photo_video_restore_failed"))
+        await waitForViewModelTasks()
+        #expect(!recorder.events.contains { event, _ in event == "photo_library_limited_picker_presented" })
+        #expect(model.photoLibraryAccessDeniedPromptContext == nil)
+        #expect(model.statusMessage == AppUIStrings.photoVideoOpenFailed("Selected Photos video was not found."))
+    }
+
+    @Test func photoLibraryProjectRestoreNotAuthorizedPresentsSettingsPrompt() async throws {
+        let identifier = "C44AF739-127D-572D-AD83-417C7E879045/L0/001"
+        let projectURL = FileManager.default.temporaryDirectory
+            .appending(path: "Denied Photo Project.aissproj")
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(
+            previewMode: false,
+            photoLibraryVideoProjectLoader: { requestedIdentifier in
+                #expect(requestedIdentifier == identifier)
+                throw PhotoLibraryVideoPlaybackPipelineError.notAuthorized
+            },
+            photoLibraryAccessOutcomeProvider: { .denied },
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+
+        model.restorePhotoLibraryVideoForProjectLoad(
+            localIdentifier: identifier,
+            projectURL: projectURL,
+            projectDisplayName: "Denied Photo Project"
+        )
+
+        #expect(await waitForAutomationEvent(recorder, named: "project_photo_video_restore_failed"))
+        await waitForViewModelTasks()
+        #expect(!recorder.events.contains { event, _ in event == "photo_library_limited_picker_presented" })
+        #expect(model.photoLibraryAccessDeniedPromptContext == "project_photo_video_restore")
+        #expect(model.statusMessage == AppUIStrings.photoLibraryAccessDeniedStatusMessage)
+    }
+
     @Test func openingRecentPhotoLibraryAISSProjectRestoresAlbumVideoRuntime() async throws {
         let suiteName = "ContentViewModelTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))

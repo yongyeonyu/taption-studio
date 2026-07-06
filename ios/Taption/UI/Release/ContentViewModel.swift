@@ -463,6 +463,7 @@ final class ContentViewModel: ObservableObject {
     let speechRegionAssetLoader: @MainActor @Sendable (WaveformSpeechRegionAssetLoadRequest) -> Task<WaveformSpeechRegionLoadResult, Never>
     let waveformSpeechRegionCombinedAssetLoader: @MainActor @Sendable (WaveformSpeechRegionCombinedAssetLoadRequest) -> Task<WaveformSpeechRegionCombinedLoadResult, Never>
     let photoLibraryVideoProjectLoader: @MainActor @Sendable (String) async throws -> PhotoLibraryVideoPlaybackAsset
+    let photoLibraryAccessOutcomeProvider: @MainActor @Sendable () -> PhotoLibraryAccessOutcome
     let playbackResourceSampler: @MainActor @Sendable () -> PlaybackResourceSample
     let removeAdsProductLoader: @Sendable () -> Task<RemoveAdsStoreKitProductLoadResult, Never>
     let removeAdsEntitlementPurchaser: @Sendable () -> Task<RemoveAdsStoreKitResult, Never>
@@ -590,6 +591,7 @@ final class ContentViewModel: ObservableObject {
         photoLibraryVideoProjectLoader: @escaping @MainActor @Sendable (String) async throws -> PhotoLibraryVideoPlaybackAsset = { identifier in
             try await PhotoLibraryVideoPlaybackPipeline.load(localIdentifier: identifier)
         },
+        photoLibraryAccessOutcomeProvider: @escaping @MainActor @Sendable () -> PhotoLibraryAccessOutcome = ContentViewModel.currentPhotoLibraryAccessOutcome,
         playbackResourceSampler: @escaping @MainActor @Sendable () -> PlaybackResourceSample = PlaybackResourceSampler.sample,
         appEnvironment: AppEnvironment = .current,
         productManager: ProductManager? = nil,
@@ -758,6 +760,7 @@ final class ContentViewModel: ObservableObject {
         self.speechRegionAssetLoader = speechRegionAssetLoader
         self.waveformSpeechRegionCombinedAssetLoader = waveformSpeechRegionCombinedAssetLoader
         self.photoLibraryVideoProjectLoader = photoLibraryVideoProjectLoader
+        self.photoLibraryAccessOutcomeProvider = photoLibraryAccessOutcomeProvider
         self.playbackResourceSampler = playbackResourceSampler
         self.removeAdsProductLoader = removeAdsProductLoader
         self.removeAdsEntitlementPurchaser = removeAdsEntitlementPurchaser

@@ -21,6 +21,10 @@ enum PhotoLibraryAccessOutcome: String, Equatable, Sendable {
 }
 
 extension ContentViewModel {
+    static func currentPhotoLibraryAccessOutcome() -> PhotoLibraryAccessOutcome {
+        photoLibraryAccessOutcome(for: PHPhotoLibrary.authorizationStatus(for: .readWrite))
+    }
+
     @discardableResult
     func ensurePhotoLibraryReadAccess(context: String) async -> PhotoLibraryAccessOutcome {
         let before = PHPhotoLibrary.authorizationStatus(for: .readWrite)
@@ -87,7 +91,7 @@ extension ContentViewModel {
     /// so present the system limited-library picker to let them add the
     /// missing videos without leaving the app.
     func presentPhotoLimitedLibraryPickerForMissingAssets(context: String) {
-        guard PHPhotoLibrary.authorizationStatus(for: .readWrite) == .limited else { return }
+        guard photoLibraryAccessOutcomeProvider() == .limited else { return }
         statusMessage = AppUIStrings.photoLibraryLimitedSelectionMessage
         logAutomation(
             "photo_library_limited_picker_presented",

@@ -414,7 +414,20 @@ extension ContentViewModel {
                         "reason": .string(error.localizedDescription)
                     ]
                 )
+                self.routePhotoLibraryProjectRestoreFailureIfNeeded(error)
             }
+        }
+    }
+
+    private func routePhotoLibraryProjectRestoreFailureIfNeeded(_ error: Error) {
+        guard let pipelineError = error as? PhotoLibraryVideoPlaybackPipelineError else { return }
+        switch pipelineError {
+        case .notAuthorized:
+            presentPhotoLibraryAccessDeniedPrompt(context: "project_photo_video_restore")
+        case .assetNotFound:
+            presentPhotoLimitedLibraryPickerForMissingAssets(context: "project_photo_video_restore")
+        case .missingIdentifier, .requestCancelled, .avAssetUnavailable, .photoKit:
+            break
         }
     }
 
