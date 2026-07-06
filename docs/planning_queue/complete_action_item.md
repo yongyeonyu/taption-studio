@@ -107,6 +107,30 @@
   not an assertion failure. Fresh installed-iPad proof of `cache_source=disk`
   remains a separate runtime gate because the connected device currently lacks
   enough free staging space for a new install.
+- 완료: VAD/speech-region extraction now has the same persistent-cache shape:
+  non-empty `AudioSpeechRegionExtractionResult` ranges are stored in
+  `Caches/TaptionWaveformSpeechRegionCache` under the existing
+  media/NLE speech-region cache key, disk hits rehydrate the in-memory memoizer,
+  and `WaveformSpeechRegionLoadResult` reports `cache_hit/cache_source` as
+  `memory`, `disk`, `extracted`, or `cancelled`. Empty VAD results are skipped
+  in both memory and disk caches so transient no-range failures do not stick for
+  the session. URL keys now keep subsecond modification time precision.
+- 완료: the combined waveform+speech reader also has a bounded
+  `TaptionWaveformSpeechRegionCombinedCache` store for non-empty combined
+  results and reports `combined_memory` / `combined_disk` through
+  `nle_multisource_waveform_vad_combined_load_completed`,
+  `waveform_cache_source`, and `speech_region_cache_source`. This is source
+  cache reuse for extraction speed; timeline edits still must not write edited
+  speech ranges back into source-space disk cache entries.
+- 추가 검증: `git diff --check`, generic iOS build, and simulator
+  `build-for-testing` passed after the VAD cache patch. Focused runtime
+  execution is not claimed because repeated simulator runs were blocked before
+  test-body execution by `FBSOpenApplicationServiceErrorDomain` / `Busy`
+  preflight. Fresh device-inside logs copied at
+  `ios/Reports/Automation/20260706-092006-ipad-device-inside-*` are installed
+  build `116` baseline evidence only; current-HEAD iPad runtime proof still
+  requires freeing staging storage and proving `cache_source=disk` /
+  `combined_disk` on a fresh install.
 - 완료: multi-source NLE player rebuild scheduling은 현재 player/export runtime
   및 waveform cache key가 요청 signature와 이미 일치하면 AV composition/player
   rebuild를 건너뛰고, trackpad slice visual은 같은 offset/active 상태의 중복

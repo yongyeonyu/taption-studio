@@ -542,6 +542,8 @@ extension ContentViewModel {
                     "elapsed_ms": .int(result.elapsedMilliseconds),
                     "detector_label": .string(result.extraction.detectorLabel),
                     "detector_source": .string(result.extraction.detectorSource),
+                    "cache_hit": .bool(result.cacheHit),
+                    "cache_source": .string(result.cacheSource),
                     "state": .string(waveformSpeechRegionLoadState.accessibilityValue),
                     "status": .string(waveformSpeechRanges.isEmpty ? "empty" : "ok")
                 ]
@@ -579,8 +581,11 @@ extension ContentViewModel {
                     "range_count": .int(result.speechRegion.extraction.speechRanges.count),
                     "detector_source": .string(result.speechRegion.extraction.detectorSource),
                     "cache_hit": .bool(result.cacheHit),
+                    "cache_source": .string(result.cacheSource),
                     "waveform_cache_hit": .bool(result.waveform.cacheHit),
                     "waveform_cache_source": .string(result.waveform.cacheSource),
+                    "speech_region_cache_hit": .bool(result.speechRegion.cacheHit),
+                    "speech_region_cache_source": .string(result.speechRegion.cacheSource),
                     "used_combined_reader": .bool(result.usedCombinedReader),
                     "cancelled_waveform": .bool(result.waveform.isCancelled),
                     "cancelled_speech_region": .bool(result.speechRegion.isCancelled),

@@ -16,6 +16,21 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
 - latest release note: `docs/release_notes/RELEASE_v01.00.59.md`
 - latest release-preflight token: v01.00.59 trackpad frame-X cache reuse
   validation and TestFlight build `116` delivery.
+- latest KPD/NLE 100 transition-structure source validation:
+  - KPD/Claude Code route passed `cpd_delegate.sh --status` and produced
+    `docs/agent_communication/sentinel/handoffs/20260706T002412Z-cpd-nle-100-transition-structure-audit.md`.
+  - `git diff --check` passed.
+  - Generic iOS build passed:
+    `ios/Reports/Logs/vad-speech-region-cache-generic-ios-build.log`.
+  - Simulator test-target compile passed:
+    `ios/Reports/Logs/vad-speech-region-cache-build-for-testing.log`.
+  - Focused runtime execution is not claimed because repeated simulator runs
+    failed before test-body execution with `FBSOpenApplicationServiceErrorDomain`
+    / `Busy`; latest saved log:
+    `ios/Reports/Logs/vad-speech-region-cache-focused-inflight-test.log`.
+  - This is source/test/build proof only. Fresh connected-iPad behavior proof
+    for dirty waveform/VAD cache provenance and physical UITouch closure remain
+    separate gates in `docs/planning_queue/ACTION_ITEMS.md`.
 - latest NLE behavior snapshot token: NLE C97 playback projection reuse lineage,
   C130 boundary-stress gate hardening, C129 playback deferral, C128 playback
   boundary snapshot, and playhead/widget guard proof.
@@ -83,6 +98,27 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
   - Fresh connected-iPad runtime proof of the dirty build is not claimed here:
     the latest install attempt remains blocked by device staging storage
     (`ios/Reports/Logs/cut-boundary-persistence-focused-tests-ipad-storage-blocked.log`).
+- latest VAD/speech-region persistent-cache source/build validation:
+  - Device-inside baseline logs copied from installed build `116` at
+    `ios/Reports/Automation/20260706-092006-ipad-device-inside-*` show `32`
+    `waveform_load_started`, `32` `waveform_loaded`, `2192`
+    `waveform_partial_loaded`, and one `waveform_speech_region_loaded` event.
+    They contain no new VAD cache provenance fields and do not prove this source
+    patch.
+  - `WaveformSpeechRegionAsyncLoader` now persists non-empty speech ranges in a
+    bounded caches-directory store, rehydrates memory on disk hit, skips empty
+    VAD results in memory/disk, and reports `cache_hit/cache_source` on
+    speech-region results. The combined waveform+speech reader reports
+    `combined_memory` / `combined_disk` through top-level, waveform, and
+    speech-region diagnostics.
+  - `git diff --check`, generic iOS build, and simulator test-target
+    `build-for-testing` passed in the KPD/NLE 100 transition validation batch
+    above. Focused runtime execution is not claimed because the simulator
+    runner failed before test-body execution with `FBSOpenApplicationServiceErrorDomain`
+    / `Busy`.
+  - Fresh current-HEAD connected-iPad runtime proof remains open until device
+    staging storage is freed and same-media relaunch/reopen logs show
+    `cache_hit=true` with `cache_source=disk` or `combined_disk`.
 - latest dirty keyboard/trackpad/tab-timing source validation:
   - Focused simulator tests passed:
     `ios/Reports/Logs/dirty-keyboard-trackpad-focused-tests.log`. Covered

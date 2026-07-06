@@ -5,11 +5,11 @@ import XCTest
 final class WaveformSpeechRegionAsyncLoaderTests: XCTestCase {
     override func setUp() async throws {
         try await super.setUp()
-        await WaveformAsyncSpeechRegionMemoizer.shared.clear()
+        await WaveformSpeechRegionAsyncLoader.resetSpeechRegionCachesForTesting()
     }
 
     override func tearDown() async throws {
-        await WaveformAsyncSpeechRegionMemoizer.shared.clear()
+        await WaveformSpeechRegionAsyncLoader.resetSpeechRegionCachesForTesting()
         try await super.tearDown()
     }
 
@@ -123,8 +123,124 @@ final class WaveformSpeechRegionAsyncLoaderTests: XCTestCase {
         let invocationCount = await counter.currentValue()
         XCTAssertEqual(invocationCount, 1)
         XCTAssertEqual(first.extraction.speechRanges, [expectedRange])
+        XCTAssertFalse(first.cacheHit)
+        XCTAssertEqual(first.cacheSource, "extracted")
         XCTAssertEqual(second.extraction.speechRanges, [expectedRange])
         XCTAssertEqual(second.extraction.detectorSource, "libfvad")
+        XCTAssertTrue(second.cacheHit)
+        XCTAssertEqual(second.cacheSource, "memory")
+    }
+
+    func testDetachedLoaderReusesPersistedSpeechRegionsAfterMemoryCacheReset() async throws {
+        let expectedRange = WaveformSpeechRange(start: 0.2, end: 0.9)
+        let tempURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+            .appendingPathExtension("mp4")
+        try Data("speech-region-disk-cache".utf8).write(to: tempURL)
+        defer {
+            try? FileManager.default.removeItem(at: tempURL)
+        }
+
+        let counter = SpeechRegionInvocationCounter()
+        let firstRequest = WaveformSpeechRegionLoadRequest(
+            requestID: UUID(),
+            url: tempURL,
+            sourceID: tempURL.lastPathComponent,
+            durationHint: 4
+        )
+        let secondRequest = WaveformSpeechRegionLoadRequest(
+            requestID: UUID(),
+            url: tempURL,
+            sourceID: tempURL.lastPathComponent,
+            durationHint: 4
+        )
+
+        let first = await WaveformSpeechRegionAsyncLoader.load(request: firstRequest) { _ in
+            await counter.increment()
+            return AudioSpeechRegionExtractionResult(
+                speechRanges: [expectedRange],
+                duration: 4,
+                detectorLabel: "WebRTC VAD",
+                detectorSource: "libfvad"
+            )
+        }.value
+        await WaveformSpeechRegionAsyncLoader.resetSpeechRegionCachesForTesting(includeDisk: false)
+        let second = await WaveformSpeechRegionAsyncLoader.load(request: secondRequest) { _ in
+            await counter.increment()
+            return AudioSpeechRegionExtractionResult(
+                speechRanges: [WaveformSpeechRange(start: 8, end: 9)],
+                duration: 4,
+                detectorLabel: "WebRTC VAD",
+                detectorSource: "libfvad"
+            )
+        }.value
+
+        let invocationCount = await counter.currentValue()
+        XCTAssertEqual(invocationCount, 1)
+        XCTAssertEqual(first.extraction.speechRanges, [expectedRange])
+        XCTAssertFalse(first.cacheHit)
+        XCTAssertEqual(first.cacheSource, "extracted")
+        XCTAssertEqual(second.extraction.speechRanges, [expectedRange])
+        XCTAssertTrue(second.cacheHit)
+        XCTAssertEqual(second.cacheSource, "disk")
+    }
+
+    func testDetachedLoaderDoesNotPersistEmptySpeechRegions() async throws {
+        let tempURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+            .appendingPathExtension("mp4")
+        try Data("speech-region-empty-disk-cache".utf8).write(to: tempURL)
+        defer {
+            try? FileManager.default.removeItem(at: tempURL)
+        }
+
+        let counter = SpeechRegionInvocationCounter()
+        let request = WaveformSpeechRegionLoadRequest(
+            requestID: UUID(),
+            url: tempURL,
+            sourceID: tempURL.lastPathComponent,
+            durationHint: 4
+        )
+
+        let first = await WaveformSpeechRegionAsyncLoader.load(request: request) { _ in
+            await counter.increment()
+            return AudioSpeechRegionExtractionResult(
+                speechRanges: [],
+                duration: 4,
+                detectorLabel: "WebRTC VAD",
+                detectorSource: "libfvad"
+            )
+        }.value
+        let second = await WaveformSpeechRegionAsyncLoader.load(request: request) { _ in
+            await counter.increment()
+            return AudioSpeechRegionExtractionResult(
+                speechRanges: [],
+                duration: 4,
+                detectorLabel: "WebRTC VAD",
+                detectorSource: "libfvad"
+            )
+        }.value
+        await WaveformSpeechRegionAsyncLoader.resetSpeechRegionCachesForTesting(includeDisk: false)
+        let third = await WaveformSpeechRegionAsyncLoader.load(request: request) { _ in
+            await counter.increment()
+            return AudioSpeechRegionExtractionResult(
+                speechRanges: [WaveformSpeechRange(start: 0.4, end: 0.9)],
+                duration: 4,
+                detectorLabel: "WebRTC VAD",
+                detectorSource: "libfvad"
+            )
+        }.value
+
+        let invocationCount = await counter.currentValue()
+        XCTAssertEqual(invocationCount, 3)
+        XCTAssertTrue(first.extraction.speechRanges.isEmpty)
+        XCTAssertTrue(second.extraction.speechRanges.isEmpty)
+        XCTAssertFalse(first.cacheHit)
+        XCTAssertFalse(second.cacheHit)
+        XCTAssertEqual(second.cacheSource, "extracted")
+        XCTAssertFalse(third.cacheHit)
+        XCTAssertEqual(third.cacheSource, "extracted")
+        XCTAssertEqual(third.extraction.speechRanges, [WaveformSpeechRange(start: 0.4, end: 0.9)])
     }
 
     func testDetachedLoaderDeduplicatesConcurrentInFlightSpeechExtractionForSameFile() async throws {
@@ -138,6 +254,7 @@ final class WaveformSpeechRegionAsyncLoaderTests: XCTestCase {
         }
 
         let counter = SpeechRegionInvocationCounter()
+        let pause = SpeechRegionAsyncPause()
         let firstRequest = WaveformSpeechRegionLoadRequest(
             requestID: UUID(),
             url: tempURL,
@@ -153,7 +270,7 @@ final class WaveformSpeechRegionAsyncLoaderTests: XCTestCase {
 
         let firstTask = WaveformSpeechRegionAsyncLoader.load(request: firstRequest) { _ in
             await counter.increment()
-            try? await Task.sleep(nanoseconds: 500_000_000)
+            await pause.wait()
             return AudioSpeechRegionExtractionResult(
                 speechRanges: [expectedRange],
                 duration: 5,
@@ -161,8 +278,18 @@ final class WaveformSpeechRegionAsyncLoaderTests: XCTestCase {
                 detectorSource: "libfvad"
             )
         }
+        while true {
+            let startedCount = await counter.currentValue()
+            let waiterCount = await pause.waiterCount()
+            if startedCount >= 1, waiterCount >= 1 {
+                break
+            }
+            await Task.yield()
+        }
+
         let secondTask = WaveformSpeechRegionAsyncLoader.load(request: secondRequest) { _ in
             await counter.increment()
+            await pause.wait()
             return AudioSpeechRegionExtractionResult(
                 speechRanges: [WaveformSpeechRange(start: 9, end: 10)],
                 duration: 5,
@@ -171,17 +298,72 @@ final class WaveformSpeechRegionAsyncLoaderTests: XCTestCase {
             )
         }
 
-        async let first = firstTask.value
-        async let second = secondTask.value
-        let (firstResult, secondResult) = await (first, second)
+        await Task.yield()
+        await pause.resume()
+
+        let firstResult = await firstTask.value
+        let secondResult = await secondTask.value
 
         let invocationCount = await counter.currentValue()
         XCTAssertEqual(invocationCount, 1)
-        XCTAssertEqual(firstResult.extraction.speechRanges, secondResult.extraction.speechRanges)
-        XCTAssertTrue(
-            firstResult.extraction.speechRanges == [expectedRange]
-                || firstResult.extraction.speechRanges == [WaveformSpeechRange(start: 9, end: 10)]
+        XCTAssertEqual(firstResult.extraction.speechRanges, [expectedRange])
+        XCTAssertEqual(secondResult.extraction.speechRanges, [expectedRange])
+    }
+
+    func testDetachedLoaderInvalidatesPersistedSpeechRegionsForSensitivityChanges() async throws {
+        let firstRange = WaveformSpeechRange(start: 0.2, end: 0.9)
+        let secondRange = WaveformSpeechRange(start: 1.0, end: 1.4)
+        let tempURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+            .appendingPathExtension("mp4")
+        try Data("speech-region-sensitivity-cache".utf8).write(to: tempURL)
+        defer {
+            try? FileManager.default.removeItem(at: tempURL)
+        }
+
+        let counter = SpeechRegionInvocationCounter()
+        let firstRequest = WaveformSpeechRegionLoadRequest(
+            requestID: UUID(),
+            url: tempURL,
+            sourceID: tempURL.lastPathComponent,
+            durationHint: 4,
+            sensitivitySettings: .preset(level: 4)
         )
+        let secondRequest = WaveformSpeechRegionLoadRequest(
+            requestID: UUID(),
+            url: tempURL,
+            sourceID: tempURL.lastPathComponent,
+            durationHint: 4,
+            sensitivitySettings: .preset(level: 18)
+        )
+
+        let first = await WaveformSpeechRegionAsyncLoader.load(request: firstRequest) { _ in
+            await counter.increment()
+            return AudioSpeechRegionExtractionResult(
+                speechRanges: [firstRange],
+                duration: 4,
+                detectorLabel: "WebRTC VAD",
+                detectorSource: "libfvad"
+            )
+        }.value
+        await WaveformSpeechRegionAsyncLoader.resetSpeechRegionCachesForTesting(includeDisk: false)
+        let second = await WaveformSpeechRegionAsyncLoader.load(request: secondRequest) { _ in
+            await counter.increment()
+            return AudioSpeechRegionExtractionResult(
+                speechRanges: [secondRange],
+                duration: 4,
+                detectorLabel: "WebRTC VAD",
+                detectorSource: "libfvad"
+            )
+        }.value
+
+        let invocationCount = await counter.currentValue()
+        XCTAssertEqual(invocationCount, 2)
+        XCTAssertEqual(first.extraction.speechRanges, [firstRange])
+        XCTAssertFalse(first.cacheHit)
+        XCTAssertEqual(second.extraction.speechRanges, [secondRange])
+        XCTAssertFalse(second.cacheHit)
+        XCTAssertEqual(second.cacheSource, "extracted")
     }
 
     func testCancelledSharedInflightSpeechExtractionDoesNotPopulateCache() async throws {
@@ -343,8 +525,10 @@ final class WaveformSpeechRegionAsyncLoaderTests: XCTestCase {
         }.value
 
         let finalInvocationCount = await counter.currentValue()
-        XCTAssertEqual(finalInvocationCount, 10)
-        XCTAssertEqual(secondAfterEviction.extraction.speechRanges, [secondReloadRange])
+        XCTAssertEqual(finalInvocationCount, 9)
+        XCTAssertEqual(secondAfterEviction.extraction.speechRanges, [WaveformSpeechRange(start: 1, end: 1.5)])
+        XCTAssertTrue(secondAfterEviction.cacheHit)
+        XCTAssertEqual(secondAfterEviction.cacheSource, "disk")
     }
 }
 
@@ -357,6 +541,30 @@ private actor SpeechRegionInvocationCounter {
 
     func currentValue() -> Int {
         value
+    }
+}
+
+private actor SpeechRegionAsyncPause {
+    private var continuations: [CheckedContinuation<Void, Never>] = []
+    private var isReleased = false
+
+    func wait() async {
+        guard !isReleased else { return }
+        await withCheckedContinuation { continuation in
+            continuations.append(continuation)
+        }
+    }
+
+    func resume() {
+        guard !isReleased else { return }
+        isReleased = true
+        let pending = continuations
+        continuations.removeAll()
+        pending.forEach { $0.resume() }
+    }
+
+    func waiterCount() -> Int {
+        continuations.count
     }
 }
 

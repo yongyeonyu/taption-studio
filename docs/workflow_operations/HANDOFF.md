@@ -159,8 +159,11 @@ evidence surfaces.
   were copied to
   `ios/Reports/Automation/20260706-090158-goal-continuation-device-inside-log-postcache-*`;
   they are installed build `116` logs and are not current-HEAD runtime proof.
-  Three read-only subagents were closed after review; the next recommended
-  subtitle-generation speed slice is persistent VAD/speech-region caching.
+  Three read-only subagents were closed after review. Persistent
+  VAD/speech-region caching has since been implemented locally; the next gate is
+  freeing iPad staging storage, installing current HEAD, and proving
+  `cache_hit=true` with `cache_source=disk` / `combined_disk` in app-container
+  logs after repeated same-media reopen or relaunch.
 - The latest standalone VAD optimization keeps manual VAD behavior intact while
   throttling speech-region progress through `WaveformProgressPublishPolicy` and
   moving standalone/background speech-region extraction priority to `.utility`.

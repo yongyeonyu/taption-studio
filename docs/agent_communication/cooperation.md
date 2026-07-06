@@ -10,7 +10,10 @@ archived at
   pushes, release steps, and owner-facing reports.
 - Jammini/Antigravity owns bounded support only: code search, file-scoped
   review, QA skepticism, UI/workflow drafts, and handoff prep.
-- Jammini output is advisory until Dex reads it and marks it as
+- KPD/Claude Code is a local bounded support delegate routed through
+  `docs/agent_communication/scripts/cpd_delegate.sh`. It returns stdout to the
+  Dex wrapper, which writes the physical handoff file.
+- Jammini and KPD output is advisory until Dex reads it and marks it as
   `채택`, `수정채택`, `보류`, or `폐기`.
 
 ## Default Flow
@@ -19,10 +22,11 @@ archived at
    owner files.
 2. For non-trivial work, Dex delegates a narrow support slice first unless there
    is a clear reason to keep it direct.
-3. Jammini writes a physical packet under
+3. Jammini or the KPD wrapper writes a physical packet under
    `docs/agent_communication/sentinel/handoffs/*.md`.
-4. Jammini prepends a pointer to `docs/agent_communication/sentinel/handoff.md`
-   without overwriting existing content.
+4. The delegate route prepends a pointer to
+   `docs/agent_communication/sentinel/handoff.md` without overwriting existing
+   content.
 5. Dex inspects the handoff file, classifies it, implements or edits as needed,
    then verifies.
 
@@ -48,7 +52,8 @@ Taption-specific defaults:
 
 ## Signals
 
-Jammini chat signals are useful but not authoritative.
+Jammini chat signals are useful but not authoritative. KPD has no chat route by
+default; its stdout is captured into a physical handoff file.
 
 - Allowed short signals: `ACK`, `WORKING`, `DONE`, `BLOCKED`.
 - Reliable source of truth: physical handoff files.
@@ -80,6 +85,9 @@ docs/agent_communication/scripts/jammini_watchdog.sh --handoff-probe
 docs/agent_communication/scripts/jammini_delegate.sh --bootstrap --dry-run
 docs/agent_communication/scripts/jammini_delegate.sh --role 서린 --scope "changed files" --request "false confidence risk만 검토"
 docs/agent_communication/scripts/jammini_delegate.sh --stop
+docs/agent_communication/scripts/cpd_delegate.sh --status
+docs/agent_communication/scripts/cpd_delegate.sh --probe
+docs/agent_communication/scripts/cpd_delegate.sh --role 크피디 --scope "changed files" --request "false confidence risk만 검토"
 ```
 
 `--bootstrap --dry-run` only renders the prompt. It is not route proof. Use

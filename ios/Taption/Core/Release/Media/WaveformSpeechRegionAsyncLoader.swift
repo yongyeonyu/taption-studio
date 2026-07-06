@@ -1,4 +1,5 @@
 import AVFoundation
+import CryptoKit
 import Foundation
 
 actor WaveformAsyncSpeechRegionMemoizer {
@@ -23,12 +24,16 @@ actor WaveformAsyncSpeechRegionMemoizer {
     private var inFlight: [String: InFlightExtraction] = [:]
     private static let extractionPriority: TaskPriority = .utility
 
-    #if DEBUG
-    func clear() {
+    func removeAll() {
         inFlight.values.forEach { $0.task.cancel() }
         storage.removeAll()
         accessOrder.removeAll()
         inFlight.removeAll()
+    }
+
+    #if DEBUG
+    func clear() {
+        removeAll()
     }
     #endif
 
@@ -41,6 +46,7 @@ actor WaveformAsyncSpeechRegionMemoizer {
     }
 
     func store(_ result: AudioSpeechRegionExtractionResult, for key: String) {
+        guard !result.speechRanges.isEmpty else { return }
         storage[key] = result
         touch(key)
         while accessOrder.count > Self.maxEntries {
@@ -94,20 +100,193 @@ actor WaveformAsyncSpeechRegionMemoizer {
         existing.task.cancel()
     }
 
+    @discardableResult
     func storeCompletedResult(
         _ result: AudioSpeechRegionExtractionResult,
         for sharedTask: SharedTask
-    ) {
+    ) -> Bool {
         guard let existing = inFlight[sharedTask.key], existing.id == sharedTask.extractionID else {
-            return
+            return false
         }
         store(result, for: sharedTask.key)
         inFlight.removeValue(forKey: sharedTask.key)
+        return true
     }
 
     private func touch(_ key: String) {
         accessOrder.removeAll { $0 == key }
         accessOrder.append(key)
+    }
+}
+
+private struct WaveformCachedSpeechRegionResult: Sendable {
+    let extraction: AudioSpeechRegionExtractionResult
+    let source: String
+}
+
+private nonisolated enum WaveformSpeechRegionDiskCache {
+    private static let folderName = "TaptionWaveformSpeechRegionCache"
+    private static let schema = "taption.waveform.speech_region_disk_cache.v1"
+    private static let fileExtension = "tpvad"
+    private static let maximumRangeCount = 100_000
+    private static let maximumStoredFiles = 24
+    private static let maximumStoredBytes = 16 * 1024 * 1024
+
+    private struct Payload: Codable {
+        let schema: String
+        let key: String
+        let duration: TimeInterval
+        let detectorLabel: String
+        let detectorSource: String
+        let speechRanges: [WaveformSpeechRange]
+    }
+
+    static func load(for key: String) -> AudioSpeechRegionExtractionResult? {
+        guard let url = fileURL(for: key),
+              let data = try? Data(contentsOf: url, options: .mappedIfSafe),
+              data.count <= maximumStoredBytes,
+              let payload = try? JSONDecoder().decode(Payload.self, from: data),
+              payload.schema == schema,
+              payload.key == key,
+              payload.duration.isFinite,
+              payload.duration > 0,
+              !payload.detectorLabel.isEmpty,
+              !payload.detectorSource.isEmpty,
+              !payload.speechRanges.isEmpty,
+              payload.speechRanges.count <= maximumRangeCount
+        else {
+            return nil
+        }
+
+        let ranges = sanitizedRanges(payload.speechRanges, duration: payload.duration)
+        guard !ranges.isEmpty else {
+            return nil
+        }
+
+        touch(url)
+        return AudioSpeechRegionExtractionResult(
+            speechRanges: ranges,
+            duration: payload.duration,
+            detectorLabel: payload.detectorLabel,
+            detectorSource: payload.detectorSource
+        )
+    }
+
+    static func store(_ result: AudioSpeechRegionExtractionResult, for key: String) {
+        guard result.duration.isFinite,
+              result.duration > 0,
+              let url = fileURL(for: key),
+              let directory = cacheDirectory()
+        else {
+            return
+        }
+        let ranges = sanitizedRanges(result.speechRanges, duration: result.duration)
+        guard !ranges.isEmpty,
+              ranges.count <= maximumRangeCount
+        else {
+            return
+        }
+
+        let payload = Payload(
+            schema: schema,
+            key: key,
+            duration: result.duration,
+            detectorLabel: result.detectorLabel,
+            detectorSource: result.detectorSource,
+            speechRanges: ranges
+        )
+        guard let data = try? JSONEncoder().encode(payload),
+              data.count <= maximumStoredBytes
+        else {
+            return
+        }
+
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try data.write(to: url, options: .atomic)
+            prune(in: directory)
+        } catch {
+            try? FileManager.default.removeItem(at: url)
+        }
+    }
+
+    static func removeAll() {
+        guard let directory = cacheDirectory() else { return }
+        try? FileManager.default.removeItem(at: directory)
+    }
+
+    private static func sanitizedRanges(
+        _ ranges: [WaveformSpeechRange],
+        duration: TimeInterval
+    ) -> [WaveformSpeechRange] {
+        guard duration.isFinite, duration > 0 else {
+            return []
+        }
+        var sanitized: [WaveformSpeechRange] = []
+        sanitized.reserveCapacity(min(ranges.count, maximumRangeCount))
+        for range in ranges.prefix(maximumRangeCount) {
+            guard range.start.isFinite,
+                  range.end.isFinite
+            else {
+                continue
+            }
+            let start = max(0, min(duration, range.start))
+            let end = max(0, min(duration, range.end))
+            guard end > start else {
+                continue
+            }
+            sanitized.append(WaveformSpeechRange(start: start, end: end))
+        }
+        return sanitized
+    }
+
+    private static func cacheDirectory() -> URL? {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
+            .appendingPathComponent(folderName, isDirectory: true)
+    }
+
+    private static func fileURL(for key: String) -> URL? {
+        cacheDirectory()?.appendingPathComponent(hashedFilename(for: key)).appendingPathExtension(fileExtension)
+    }
+
+    private static func hashedFilename(for key: String) -> String {
+        let digest = SHA256.hash(data: Data(key.utf8))
+        return digest.map { String(format: "%02x", $0) }.joined()
+    }
+
+    private static func touch(_ url: URL) {
+        try? FileManager.default.setAttributes(
+            [.modificationDate: Date()],
+            ofItemAtPath: url.path
+        )
+    }
+
+    private static func prune(in directory: URL) {
+        guard let files = try? FileManager.default.contentsOfDirectory(
+            at: directory,
+            includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey],
+            options: [.skipsHiddenFiles]
+        ) else {
+            return
+        }
+
+        var entries: [(url: URL, modifiedAt: Date, size: Int)] = files.compactMap { url in
+            guard url.pathExtension == fileExtension,
+                  let values = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
+            else {
+                return nil
+            }
+            return (url, values.contentModificationDate ?? .distantPast, values.fileSize ?? 0)
+        }
+        entries.sort { $0.modifiedAt > $1.modifiedAt }
+
+        var totalBytes = 0
+        for (index, entry) in entries.enumerated() {
+            totalBytes += max(0, entry.size)
+            if index >= maximumStoredFiles || totalBytes > maximumStoredBytes {
+                try? FileManager.default.removeItem(at: entry.url)
+            }
+        }
     }
 }
 
@@ -186,6 +365,24 @@ nonisolated struct WaveformSpeechRegionLoadResult: Equatable, Sendable {
     let extraction: AudioSpeechRegionExtractionResult
     let elapsedMilliseconds: Int
     let isCancelled: Bool
+    let cacheHit: Bool
+    let cacheSource: String
+
+    init(
+        requestID: UUID,
+        extraction: AudioSpeechRegionExtractionResult,
+        elapsedMilliseconds: Int,
+        isCancelled: Bool,
+        cacheHit: Bool = false,
+        cacheSource: String = "extracted"
+    ) {
+        self.requestID = requestID
+        self.extraction = extraction
+        self.elapsedMilliseconds = elapsedMilliseconds
+        self.isCancelled = isCancelled
+        self.cacheHit = cacheHit
+        self.cacheSource = cacheSource
+    }
 }
 
 enum WaveformSpeechRegionAsyncLoader {
@@ -231,9 +428,11 @@ enum WaveformSpeechRegionAsyncLoader {
             if let cached = await cachedSpeechRegions(for: request) {
                 return WaveformSpeechRegionLoadResult(
                     requestID: request.requestID,
-                    extraction: cached,
+                    extraction: cached.extraction,
                     elapsedMilliseconds: elapsedMilliseconds(since: start),
-                    isCancelled: false
+                    isCancelled: false,
+                    cacheHit: true,
+                    cacheSource: cached.source
                 )
             }
 
@@ -292,10 +491,13 @@ enum WaveformSpeechRegionAsyncLoader {
                     startedAt: start
                 )
             }
-            await WaveformAsyncSpeechRegionMemoizer.shared.storeCompletedResult(
+            let stored = await WaveformAsyncSpeechRegionMemoizer.shared.storeCompletedResult(
                 extraction,
                 for: sharedTask
             )
+            if stored {
+                WaveformSpeechRegionDiskCache.store(extraction, for: sharedTask.key)
+            }
             return WaveformSpeechRegionLoadResult(
                 requestID: request.requestID,
                 extraction: extraction,
@@ -322,9 +524,11 @@ enum WaveformSpeechRegionAsyncLoader {
             if let cached = await cachedSpeechRegions(for: request) {
                 return WaveformSpeechRegionLoadResult(
                     requestID: request.requestID,
-                    extraction: cached,
+                    extraction: cached.extraction,
                     elapsedMilliseconds: elapsedMilliseconds(since: start),
-                    isCancelled: false
+                    isCancelled: false,
+                    cacheHit: true,
+                    cacheSource: cached.source
                 )
             }
 
@@ -361,10 +565,13 @@ enum WaveformSpeechRegionAsyncLoader {
                     startedAt: start
                 )
             }
-            await WaveformAsyncSpeechRegionMemoizer.shared.storeCompletedResult(
+            let stored = await WaveformAsyncSpeechRegionMemoizer.shared.storeCompletedResult(
                 extraction,
                 for: sharedTask
             )
+            if stored {
+                WaveformSpeechRegionDiskCache.store(extraction, for: sharedTask.key)
+            }
             return WaveformSpeechRegionLoadResult(
                 requestID: request.requestID,
                 extraction: extraction,
@@ -388,13 +595,15 @@ enum WaveformSpeechRegionAsyncLoader {
                 detectorSource: detectorSource
             ),
             elapsedMilliseconds: elapsedMilliseconds(since: startedAt),
-            isCancelled: true
+            isCancelled: true,
+            cacheHit: false,
+            cacheSource: "cancelled"
         )
     }
 
     private nonisolated static func cachedSpeechRegions(
         for request: WaveformSpeechRegionLoadRequest
-    ) async -> AudioSpeechRegionExtractionResult? {
+    ) async -> WaveformCachedSpeechRegionResult? {
         guard let cacheKey = cacheKey(
             for: request.url,
             durationHint: request.durationHint,
@@ -402,16 +611,29 @@ enum WaveformSpeechRegionAsyncLoader {
         ) else {
             return nil
         }
-        return await WaveformAsyncSpeechRegionMemoizer.shared.result(for: cacheKey)
+        return await cachedSpeechRegions(for: cacheKey)
     }
 
     private nonisolated static func cachedSpeechRegions(
         for request: WaveformSpeechRegionAssetLoadRequest
-    ) async -> AudioSpeechRegionExtractionResult? {
+    ) async -> WaveformCachedSpeechRegionResult? {
         guard let cacheKey = resolvedCacheKey(for: request) else {
             return nil
         }
-        return await WaveformAsyncSpeechRegionMemoizer.shared.result(for: cacheKey)
+        return await cachedSpeechRegions(for: cacheKey)
+    }
+
+    private nonisolated static func cachedSpeechRegions(
+        for cacheKey: String
+    ) async -> WaveformCachedSpeechRegionResult? {
+        if let cached = await WaveformAsyncSpeechRegionMemoizer.shared.result(for: cacheKey) {
+            return WaveformCachedSpeechRegionResult(extraction: cached, source: "memory")
+        }
+        guard let persisted = WaveformSpeechRegionDiskCache.load(for: cacheKey) else {
+            return nil
+        }
+        await WaveformAsyncSpeechRegionMemoizer.shared.store(persisted, for: cacheKey)
+        return WaveformCachedSpeechRegionResult(extraction: persisted, source: "disk")
     }
 
     private nonisolated static func resolvedCacheKey(
@@ -438,12 +660,15 @@ enum WaveformSpeechRegionAsyncLoader {
         }
         let resourceValues = try? fileURL.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
         let fileSize = resourceValues?.fileSize ?? 0
-        let modifiedAt = Int((resourceValues?.contentModificationDate?.timeIntervalSince1970 ?? 0).rounded())
+        let modifiedAt = String(
+            format: "%.6f",
+            resourceValues?.contentModificationDate?.timeIntervalSince1970 ?? 0
+        )
         let base = [
             "file",
             fileURL.path,
             String(fileSize),
-            String(modifiedAt)
+            modifiedAt
         ].joined(separator: "|")
         return memoizedCacheKey(
             base: base,
@@ -483,5 +708,12 @@ enum WaveformSpeechRegionAsyncLoader {
 
     private nonisolated static func elapsedMilliseconds(since start: Date) -> Int {
         max(0, Int(Date().timeIntervalSince(start) * 1000))
+    }
+
+    nonisolated static func resetSpeechRegionCachesForTesting(includeDisk: Bool = true) async {
+        await WaveformAsyncSpeechRegionMemoizer.shared.removeAll()
+        if includeDisk {
+            WaveformSpeechRegionDiskCache.removeAll()
+        }
     }
 }

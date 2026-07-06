@@ -14,6 +14,10 @@
   - media identity, loaded asset metadata, source FPS update path
 - `ios/Taption/UI/Release/ContentViewModel+Import.swift`
 - `ios/Taption/UI/Release/ContentViewModel+ProjectImports.swift`
+- `ios/Taption/Core/Release/Media/WaveformAsyncLoader.swift`
+- `ios/Taption/Core/Release/Media/WaveformSpeechRegionAsyncLoader.swift`
+  - source-space waveform/VAD extraction, memory/disk cache, and cache-source
+    diagnostics feeding NLE timeline surfaces
 
 ### PlaybackClockOwner
 - `ios/Taption/UX/Release/PlaybackRefreshClock.swift`
@@ -28,6 +32,10 @@
 ### TimelineRenderSurfaceOwner
 - `ios/Taption/UI/Release/TimelineViewportCanvas.swift`
   - viewport layout, display-link visual clock, waveform/timeline surface
+- `ios/Taption/UI/Release/ContentViewModel+Waveform.swift`
+  - cross-owner waveform orchestration; cache/extraction belongs to
+    MediaSessionOwner, displayed waveform/speech ranges feed render/document
+    owners, and automation rows belong to DiagnosticsOwner
 - `ios/Taption/UI/Release/SegmentTimelineBlockView.swift`
   - subtitle segment block fallback surface and hit/label composition
 - `ios/Taption/UI/Release/SegmentTimelineChromeStyleResolver.swift`

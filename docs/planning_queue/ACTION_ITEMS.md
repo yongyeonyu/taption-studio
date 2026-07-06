@@ -270,6 +270,33 @@
       `ios/Reports/Automation/20260706-090158-goal-continuation-device-inside-log-postcache-*`
       are from installed build `116` and contain no `cache_hit/cache_source`
       fields, so they remain device-inside state evidence only.
+  18. `2026-07-06 KST` KPD-assisted NLE 100 transition-structure slice:
+      `docs/agent_communication/scripts/cpd_delegate.sh` now routes Claude Code
+      as local delegate `크피디`, and the physical handoff
+      `docs/agent_communication/sentinel/handoffs/20260706T002412Z-cpd-nle-100-transition-structure-audit.md`
+      was classified as `수정채택`. The adopted structure is owner-boundary
+      based rather than a broad rewrite: waveform/VAD extraction and disk cache
+      live under MediaSessionOwner, priority policy is a PlaybackClockOwner
+      adjacent decision, waveform/cut-boundary orchestration in
+      `ContentViewModel+Waveform.swift` crosses TimelineDocumentOwner and
+      DiagnosticsOwner, and physical two-finger UITouch proof remains a separate
+      TimelineInteractionOwner gate. This keeps the current dirty
+      waveform/cache slice aligned with the `100% NLE` direction without
+      claiming full NLE architecture completion.
+  19. `2026-07-06 KST` VAD/speech-region persistent cache speed slice:
+      non-empty speech-region detections now persist in a bounded
+      caches-directory store keyed by the existing media/NLE speech-region
+      logical cache key, rehydrate the in-memory memoizer on disk hit, and emit
+      `cache_hit/cache_source` on `waveform_speech_region_loaded`. The combined
+      waveform+speech reader also records `combined_memory` / `combined_disk`
+      provenance through top-level, waveform, and speech-region log fields.
+      Empty VAD results are not stored in memory or disk, avoiding sticky
+      transient no-range failures. `git diff --check`, focused
+      `WaveformSpeechRegionAsyncLoaderTests`, `WaveformAsyncLoaderTests`,
+      ViewModel waveform/VAD/NLE reload tests, and generic iOS build passed.
+      Fresh device-inside logs at
+      `ios/Reports/Automation/20260706-092006-ipad-device-inside-*` are from
+      installed build `116`, not this source slice.
 - Remaining actions:
   1. Keep any future physical same-direction two-finger drag as a separate
      proof row if XCTest or manual production observation can emit real UITouch
@@ -312,6 +339,21 @@
      required to close the current strict NLE text-visible gate. C117
      sent/source, C114 hit-test-only primitive, C116/C119 text cache, C124
      pruning, and C132 layout cache gates are no longer active blockers.
+  7. For the waveform/VAD cache slice, keep the closure gate separate from
+     physical UITouch closure: install the dirty source on device and capture a
+     reload session whose app-container logs contain `cache_hit=true` with
+     `cache_source` equal to `disk`, `memory`, `combined_disk`, or
+     `combined_memory`. Treat installed-build `116` logs without these fields
+     as device-inside state evidence only.
+  8. Preserve the source-space / timeline-space invariant for NLE cache work:
+     source-media waveform/VAD disk caches may feed timeline rendering and
+     Recognition preflight, but timeline edits such as clip trim/move/delete
+     must not write edited ranges back into source-space disk cache entries.
+  9. After freeing iPad staging space, install current HEAD and run the same
+     media twice or relaunch/reopen to prove current-source runtime reuse with
+     `waveform_speech_region_loaded cache_hit=true cache_source=disk` and, for
+     the combined reader, `nle_multisource_waveform_vad_combined_load_completed`
+     with `cache_source=combined_disk` / `speech_region_cache_source=combined_disk`.
 - Owner files:
   - `ios/Taption/UI/Release/TimelineTrackpadView.swift`
   - `ios/Taption/UI/Release/TimelineTrackpadTouchSurface.swift`

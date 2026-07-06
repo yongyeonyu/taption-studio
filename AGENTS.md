@@ -35,18 +35,18 @@
   - 첫 공개 릴리즈는 `iPad landscape + iPad portrait integrated edit mode`로 본다. 다음 device roadmap은 `iPhone support`다. 성능/해상도/메모리 정책은 `DeviceResourceManager`에 먼저 반영하고, 지원 기기 문서는 `docs/project_reference/COMPATIBLE_DEVICES.md`를 source of truth로 유지한다.
 
 ## 현재 작업 스냅샷
-- 기준 날짜: `2026-06-29`
+- 기준 날짜: `2026-07-06`
 - canonical branch: `main`
 - current working branch는 항상 `git status --short --branch`로 확인한다.
 - canonical project identity:
   - project: `ios/taption.xcodeproj`
   - scheme: `Taption`
   - bundle id: `com.taption.app`
-  - 현재 로컬/iPad 동작 체크포인트는 `01.00.40 (96)`이다.
-  - latest shipped/TestFlight release: `v01.00.19` / build `75`
-  - latest local/device behavior checkpoint: current `main` `01.00.40 (96)` C125/C126 viewport static text source pruning and high-zoom retained render-window checkpoint
+  - 현재 로컬/TestFlight 체크포인트는 `01.00.59 (116)`이다.
+  - latest shipped/TestFlight release: `01.00.59` / build `116` (`VALID` / `INTERNAL_ONLY`)
+  - latest local/device behavior checkpoint는 `docs/planning_queue/ACTION_ITEMS.md`의 current context와 live item rows를 우선한다.
   - latest release tag: `v01.00.19`
-  - TestFlight build `75` is `VALID` / `INTERNAL_ONLY`, delivery UUID `7919fed2-fa94-433b-8ee8-44d4b6384376`.
+  - TestFlight build `116` is `VALID` / `INTERNAL_ONLY`, delivery UUID `4a912ac7-9027-408e-8592-8e38db773bb0`.
   - connected iPad `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E` install / launch proof가 있다.
   - `01.00.19 (75)`는 docs/action queue cleanup, Debug/Beta real-device validation harness, and TestFlight closeout checkpoint다.
   - `01.00.20 (76)`는 C107b playback publish coalescing local/iPad behavior checkpoint이며, TestFlight upload는 아직 별도 실행하지 않았다.
@@ -70,9 +70,10 @@
   - `01.00.38 (94)`는 C123 viewport static canvas surface pruning local/iPad behavior checkpoint이며, TestFlight upload는 아직 별도 실행하지 않았다.
   - `01.00.39 (95)`는 C124 viewport static text surface pruning local/iPad behavior checkpoint이며, TestFlight upload는 아직 별도 실행하지 않았다.
   - `01.00.40 (96)`는 C125/C126 viewport static text source pruning and high-zoom retained render-window local/iPad behavior checkpoint이며, TestFlight upload는 아직 별도 실행하지 않았다.
+  - `01.00.59 (116)`는 current release-candidate/TestFlight checkpoint이며, live NLE/touch/waveform truth는 `docs/planning_queue/ACTION_ITEMS.md`와 `docs/quality_validation/test_result.md`의 최신 rows를 따른다.
   - **최근 완료 세션**: 2026-06-27 기준으로 세션 #115 (Whisper C04 backend alternatives micro-spike review)가 완료되어 sentinel handoff 파일이 제출되었습니다. 덱스 판정은 수정채택이며, same-clip backend proof fields와 release/App Review/privacy blocker 기록은 반영했고 Apple SpeechAnalyzer native API spike, memory peak logging, 실제 third-party package integration은 후속으로 보류했습니다.
-  - 최신 실기기 runtime truth는 `01.00.40 (96)` C125/C126 viewport static text source pruning and high-zoom retained render-window proof다: changed-feature `c126-highzoom-retained-window-changed-feature-20260629T090929Z`에서 `basic_features`와 dense snap-on `nle_playback`이 통과했고, high-zoom text-visible proof `c126-highzoom-retained-window-text-visible-final-20260629T090704Z`도 통과했다. 핵심 fields는 failures `[]`, display/source/observer `120/30/30`, frame drops `0`, CPU p95 `63.2`, visible render nodes max `66`, skipped render nodes max `64`, render packet samples `16`, C125 prepared source max `22`, C125 skipped ratio max `0.47`, cache miss/rebuild/fallback max `0/0/0`, bounded playback cache rebuild events `2`, playhead/widget violations `0`, and visual snapshots captured이다. If more high-zoom NLE CPU work is needed, choose the next owner from fresh post-C126 proof.
-  - latest UI regression proof는 `01.00.40 (96)` C126/playhead live-projection and widget-width guard proof다. Earlier playhead/widget restoration proof remains available at `playhead-widget-contract-20260629-r2`, `playhead-widget-contract-20260629-r2-editor_workflow`, and `playhead-placement-raw-proof-20260629T0830Z`.
+  - 최신 연결 iPad install/launch truth는 `01.00.59 (116)` 기준이다. 최신 connected-iPad NLE playback proof는 build `108` 계열 report로 남아 있고, dirty waveform/cache source의 fresh device behavior proof는 아직 별도다. 세부 proof surface는 `docs/planning_queue/ACTION_ITEMS.md`와 `docs/quality_validation/test_result.md`를 따른다.
+  - latest UI regression proof는 `docs/quality_validation/test_result.md`의 최신 validation rows를 우선한다. Earlier playhead/widget restoration proof remains available at `playhead-widget-contract-20260629-r2`, `playhead-widget-contract-20260629-r2-editor_workflow`, and `playhead-placement-raw-proof-20260629T0830Z`.
   - latest simulator-feasible NLE perceived-delay gate는 `2026-07-04` playback-start analyzer proof다. `ios/Scripts/analyze_nle_perceived_delay.py`의 `playback_start` alias는 기존 `whisper_progressive_proof_completed` aggregate를 사용해 `proof_simulated_edit_seek_playback_toggle`, `playback_stutter_status=measured_ok`, playback start command sample, frame-progress sample, progressed playback result, and `playback_toggle_start_command_p95_ms <= 33.4`를 요구한다. Focused proof는 `python3 -m unittest ios/Scripts/test_analyze_nle_perceived_delay.py` 23 tests 통과이며, 이는 local/simulator 분석기 게이트이고 connected-device playback/touch proof와는 별개다.
   - TestFlight `VALID`와 iPad install/launch는 배포/실행 증거일 뿐 behavior proof가 아니다. 새 keyboard/popup/playback/NLE 회귀는 최신 `ios/Reports/Automation/*-input.jsonl`, app-container/iCloud logs, 사용자 artifact를 먼저 확인한다.
   - 구현 우선순위는 여전히 `docs/planning_queue/ACTION_ITEMS.md`가 source of truth다.
@@ -87,6 +88,11 @@
   - QA 체크리스트
   - UI/workflow draft
   - 문서 / handoff 초안
+- `크피디`는 Claude Code CLI 쪽 bounded support delegate다.
+  - 로컬 실행 파일은 기본적으로 `$HOME/.local/bin/claude`를 사용한다.
+  - `docs/agent_communication/scripts/cpd_delegate.sh`가 일감을 stdin으로 전달하고, stdout 결과를 물리 handoff 파일로 회수한다.
+  - 기본 허용 tool은 `Read,Grep,Glob`이며 `Bash,Edit,Write`는 막는다. 크피디는 직접 파일 수정 owner가 아니다.
+  - Jammini/Antigravity 라우팅이 끊겼거나 사용자가 Claude Code/KPD를 명시하면 크피디에게 bounded support slice를 맡길 수 있다.
 - `한결`, `서린`, `유진` 관점은 필요할 때 잼민이에게 role로 붙인다.
   - `한결`: architecture / rollback / state ownership
   - `서린`: QA / false confidence / fixture truth
@@ -104,6 +110,7 @@
 - 잼민이는 놀리면 안 된다. 잼민이 대화가 idle 상태로 보이거나 현재 owner task가 비어 있으면, 덱스는 `docs/agent_communication/scripts/jammini_watchdog.sh`로 상태를 확인하고 품질 개선 숙제를 계속 발급한다.
 - 잼민이(서브에이전트 포함)는 덱스(Codex)로부터 일감(Task)을 수신하거나 작업을 위임받으면, 해당 사실과 구체적인 일감 내용을 즉시 이 활성 루트 대화 세션에 기록(Log)하여 사용자에게 알려야 한다. (사용자가 협업 상황을 명확히 알 수 있도록 함)
 - **물리 파일 Handoff 우선**: 잼민이 산출물의 source of truth는 `docs/agent_communication/sentinel/handoffs/*.md` 개별 파일이다. 대화창 `ACK/WORKING`은 참고용이며, 덱스는 파일을 직접 회수해 `채택 / 수정채택 / 보류 / 폐기`로 판정한다.
+- **크피디 물리 Handoff**: 크피디 산출물도 같은 `docs/agent_communication/sentinel/handoffs/*.md` 개별 파일이 source of truth다. 덱스 wrapper가 저장한 파일만 신뢰하고, 크피디 JSON/runtime 로그는 보조 증거로만 본다.
 - 잼민이는 active task가 있는 동안 recurring timer, self-spawned heartbeat job, 30초 idle ping을 만들면 안 된다.
 - 잼민이 진행 신호는 `ACK / WORKING / DONE / BLOCKED`만 짧게 남긴다. 정말 idle이고 bounded task가 하나도 없을 때만 10분 이상 간격으로 새 일감을 요청한다.
 - 첫 신호는 가능하면 사용자가 바로 알아볼 수 있는 한 줄이어야 한다. 기본 형식은 `ACK | 역할 | 범위`지만, 현재 자동 chat ACK는 참고용이다.
@@ -128,6 +135,9 @@ docs/agent_communication/scripts/jammini_delegate.sh --stop
 docs/agent_communication/scripts/jammini_watchdog.sh --status
 docs/agent_communication/scripts/jammini_watchdog.sh --once
 docs/agent_communication/scripts/jammini_watchdog.sh --watch --interval-seconds 30
+docs/agent_communication/scripts/cpd_delegate.sh --status
+docs/agent_communication/scripts/cpd_delegate.sh --probe
+docs/agent_communication/scripts/cpd_delegate.sh --role 크피디 --scope "changed files" --request "false confidence risk만 검토"
 ```
 
 ## 현재 로컬 hotfix 배치
