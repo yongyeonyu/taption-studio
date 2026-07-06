@@ -184,6 +184,82 @@ struct LocalAISSProjectStoreTests {
         #expect(mapped.clips.map(\.sourceEndFrame) == [90, 54])
     }
 
+    @Test func savesSplitPhotoLibraryMulticlipManifestWithPHClipSources() throws {
+        let projectDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("local-project-store-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("project", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: projectDirectory.deletingLastPathComponent()) }
+
+        let identifier = "C44AF739-127D-572D-AD83-417C7E879045/L0/001"
+        let encodedIdentifier = identifier.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed)
+            ?? identifier
+        let photoURL = try #require(URL(string: "ph://\(encodedIdentifier)"))
+        let expectedPHPath = photoURL.absoluteString
+        let store = LocalAISSProjectStore(projectDirectoryURL: projectDirectory)
+        let clips = [
+            mappedNLEClip(
+                id: "clip_0_photo",
+                order: 0,
+                sourceURL: photoURL,
+                displayName: "Album Clip.mov",
+                startFrame: 0,
+                endFrame: 30,
+                sourceStartFrame: 0,
+                sourceEndFrame: 30,
+                sourceMediaFrameCount: 60
+            ),
+            mappedNLEClip(
+                id: "clip_1_photo",
+                order: 1,
+                sourceURL: photoURL,
+                displayName: "Album Clip.mov",
+                startFrame: 30,
+                endFrame: 60,
+                sourceStartFrame: 30,
+                sourceEndFrame: 60,
+                sourceMediaFrameCount: 60
+            )
+        ]
+
+        let result = try store.save(
+            makeSaveRequest(
+                projectName: "Split Photo Project",
+                text: "Split photo line",
+                selectedPhotoLibraryVideoIdentifier: identifier,
+                selectedPhotoLibraryVideoDisplayName: "Album Clip.mov",
+                nleTimelineClips: clips,
+                selectedNLEClipID: "clip_1_photo",
+                nleTimelinePrimaryFPS: 30
+            )
+        )
+
+        let document = try AISSProjectReader.load(from: result.projectURL)
+        #expect(document.mode == "multiclip")
+        #expect(document.video.mediaSource == "photo_library")
+        #expect(document.video.photoLibraryIdentifier == identifier)
+        #expect(document.video.primaryPath == expectedPHPath)
+        #expect(document.video.displayName == "Album Clip.mov")
+        #expect(document.editorState.mediaFiles == [expectedPHPath])
+        #expect(document.editorState.selectedNLEClipID == "clip_1_photo")
+        #expect(document.timeline.clips.map(\.id) == ["clip_0_photo", "clip_1_photo"])
+        #expect(document.timeline.clips.map(\.sourcePath) == [expectedPHPath, expectedPHPath])
+
+        let mapped = document.mappedFields()
+        #expect(mapped.photoLibraryVideoIdentifier == identifier)
+        #expect(mapped.mediaAsset?.url?.scheme == "ph")
+        #expect(mapped.mediaAsset?.url?.absoluteString == expectedPHPath)
+        #expect(mapped.selectedNLEClipID == "clip_1_photo")
+        #expect(mapped.clips.compactMap { $0.sourceURL?.scheme } == ["ph", "ph"])
+        #expect(mapped.clips.compactMap { $0.sourceURL?.absoluteString } == [expectedPHPath, expectedPHPath])
+        #expect(mapped.clips.map(\.sourceStartFrame) == [0, 30])
+        #expect(mapped.clips.map(\.sourceEndFrame) == [30, 60])
+        #expect(mapped.clips.allSatisfy { clip in
+            PhotoLibraryVideoPlaybackPipeline
+                .candidateLocalIdentifiers(from: clip.sourceURL?.absoluteString)
+                .contains(identifier)
+        })
+    }
+
     @Test func savesCutBoundariesInManifestAnalysisPayload() throws {
         let projectDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent("local-project-store-\(UUID().uuidString)", isDirectory: true)
@@ -229,6 +305,8 @@ struct LocalAISSProjectStoreTests {
     private func makeSaveRequest(
         projectName: String,
         text: String,
+        selectedPhotoLibraryVideoIdentifier: String? = nil,
+        selectedPhotoLibraryVideoDisplayName: String? = nil,
         nleTimelineClips: [AISSProjectMappedClip] = [],
         selectedNLEClipID: String? = nil,
         nleTimelinePrimaryFPS: Double? = nil,
@@ -252,8 +330,8 @@ struct LocalAISSProjectStoreTests {
                 sourceName: "\(projectName).mov"
             ),
             selectedVideoURL: nil,
-            selectedPhotoLibraryVideoIdentifier: nil,
-            selectedPhotoLibraryVideoDisplayName: nil,
+            selectedPhotoLibraryVideoIdentifier: selectedPhotoLibraryVideoIdentifier,
+            selectedPhotoLibraryVideoDisplayName: selectedPhotoLibraryVideoDisplayName,
             existingProjectURL: nil,
             nleTimelineClips: nleTimelineClips,
             selectedNLEClipID: selectedNLEClipID,
@@ -273,6 +351,32 @@ struct LocalAISSProjectStoreTests {
         sourceMediaFrameCount: Int,
         fps: Double = 30
     ) -> AISSProjectMappedClip {
+        mappedNLEClip(
+            id: id,
+            order: order,
+            sourceURL: URL(fileURLWithPath: sourcePath),
+            displayName: URL(fileURLWithPath: sourcePath).lastPathComponent,
+            startFrame: startFrame,
+            endFrame: endFrame,
+            sourceStartFrame: sourceStartFrame,
+            sourceEndFrame: sourceEndFrame,
+            sourceMediaFrameCount: sourceMediaFrameCount,
+            fps: fps
+        )
+    }
+
+    private func mappedNLEClip(
+        id: String,
+        order: Int,
+        sourceURL: URL,
+        displayName: String,
+        startFrame: Int,
+        endFrame: Int,
+        sourceStartFrame: Int,
+        sourceEndFrame: Int,
+        sourceMediaFrameCount: Int,
+        fps: Double = 30
+    ) -> AISSProjectMappedClip {
         let timelineFPS = 30.0
         let sourceFrameCount = max(1, sourceEndFrame - sourceStartFrame)
         return AISSProjectMappedClip(
@@ -282,8 +386,8 @@ struct LocalAISSProjectStoreTests {
             timelineTrackOrder: 0,
             order: order,
             kind: .video,
-            sourceURL: URL(fileURLWithPath: sourcePath),
-            displayName: URL(fileURLWithPath: sourcePath).lastPathComponent,
+            sourceURL: sourceURL,
+            displayName: displayName,
             timelineStartFrame: startFrame,
             timelineEndFrame: endFrame,
             timelineStart: FrameClockSync.time(for: startFrame, fps: timelineFPS),
