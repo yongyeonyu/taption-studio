@@ -86,6 +86,29 @@ enum GlobalKeyboardShortcutDispatchResult: Equatable {
     case ignored
 }
 
+struct GlobalKeyboardShortcutRouteInput: Equatable {
+    let keyName: String
+    let keyCode: UIKeyboardHIDUsage
+    let modifiers: UIKeyModifierFlags
+}
+
+enum GlobalKeyboardShortcutRoutePhase: Equatable {
+    case began
+    case ended
+    case cancelled
+
+    var logPhase: String {
+        switch self {
+        case .began:
+            return "began"
+        case .ended:
+            return "ended"
+        case .cancelled:
+            return "cancelled"
+        }
+    }
+}
+
 final class GlobalKeyboardShortcutResponder: UIView {
     var onPlayPause: (() -> Void)?
     var onDeleteSelected: (() -> Void)?
@@ -105,6 +128,10 @@ final class GlobalKeyboardShortcutResponder: UIView {
     private var activeArrowKey: UIKeyboardHIDUsage?
     private var repeatTimer: Timer?
     private var lastLifecycleSignature: String?
+
+    var activeShortcutRepeatKeyForTesting: UIKeyboardHIDUsage? {
+        activeArrowKey
+    }
 
     override var canBecomeFirstResponder: Bool {
         return true
@@ -199,6 +226,37 @@ final class GlobalKeyboardShortcutResponder: UIView {
             return .skip(reason: "no_window")
         }
         return isFirstResponder ? .skip(reason: "already_first_responder") : .become
+    }
+
+    @discardableResult
+    func dispatchShortcutRouteForTesting(
+        _ route: GlobalKeyboardShortcutRouteInput,
+        phase: GlobalKeyboardShortcutRoutePhase
+    ) -> GlobalKeyboardShortcutDispatchResult {
+        dispatchShortcutRoute(route, phase: phase)
+    }
+
+    @discardableResult
+    private func dispatchShortcutRoute(
+        _ route: GlobalKeyboardShortcutRouteInput,
+        phase: GlobalKeyboardShortcutRoutePhase
+    ) -> GlobalKeyboardShortcutDispatchResult {
+        switch phase {
+        case .began:
+            return handleShortcutKeyBegan(
+                keyName: route.keyName,
+                keyCode: route.keyCode,
+                modifiers: route.modifiers
+            )
+        case .ended, .cancelled:
+            handleShortcutKeyEnded(
+                keyName: route.keyName,
+                keyCode: route.keyCode,
+                modifiers: route.modifiers,
+                phase: phase.logPhase
+            )
+            return .ignored
+        }
     }
 
     @discardableResult
@@ -395,15 +453,8 @@ final class GlobalKeyboardShortcutResponder: UIView {
             return
         }
 
-        let keyCode = key.keyCode
-        let modifiers = key.modifierFlags
-
         // Spacebar is handled via keyCommands to avoid getting swallowed by system views.
-        let result = handleShortcutKeyBegan(
-            keyName: Self.keyName(for: key),
-            keyCode: keyCode,
-            modifiers: modifiers
-        )
+        let result = dispatchShortcutRoute(Self.routeInput(for: key), phase: .began)
         if result != .ignored {
             return
         }
@@ -414,13 +465,7 @@ final class GlobalKeyboardShortcutResponder: UIView {
     override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         for press in presses {
             if let key = press.key {
-                let keyCode = key.keyCode
-                handleShortcutKeyEnded(
-                    keyName: Self.keyName(for: key),
-                    keyCode: keyCode,
-                    modifiers: key.modifierFlags,
-                    phase: "ended"
-                )
+                dispatchShortcutRoute(Self.routeInput(for: key), phase: .ended)
             }
         }
         super.pressesEnded(presses, with: event)
@@ -429,13 +474,7 @@ final class GlobalKeyboardShortcutResponder: UIView {
     override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         for press in presses {
             if let key = press.key {
-                let keyCode = key.keyCode
-                handleShortcutKeyEnded(
-                    keyName: Self.keyName(for: key),
-                    keyCode: keyCode,
-                    modifiers: key.modifierFlags,
-                    phase: "cancelled"
-                )
+                dispatchShortcutRoute(Self.routeInput(for: key), phase: .cancelled)
             }
         }
         super.pressesCancelled(presses, with: event)
@@ -581,5 +620,13 @@ final class GlobalKeyboardShortcutResponder: UIView {
             ? key.characters
             : key.charactersIgnoringModifiers
         return name.isEmpty ? "unknown" : name
+    }
+
+    private static func routeInput(for key: UIKey) -> GlobalKeyboardShortcutRouteInput {
+        GlobalKeyboardShortcutRouteInput(
+            keyName: keyName(for: key),
+            keyCode: key.keyCode,
+            modifiers: key.modifierFlags
+        )
     }
 }

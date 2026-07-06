@@ -111,6 +111,114 @@ struct GlobalKeyboardShortcutResponderTests {
         #expect(playPauseCount == 1)
     }
 
+    @Test func syntheticPressRouteSeamCoversKeyboardDispatchTable() {
+        let responder = GlobalKeyboardShortcutResponder()
+        var playPauseCount = 0
+        var deleteCount = 0
+        var editCount = 0
+        var tabCount = 0
+        var frameSteps: [Int] = []
+        var verticalMoves: [String] = []
+        var startAdjustments: [Bool] = []
+        var endAdjustments: [Bool] = []
+        responder.onPlayPause = { playPauseCount += 1 }
+        responder.onDeleteSelected = { deleteCount += 1 }
+        responder.onEditSelected = { editCount += 1 }
+        responder.onTabPressed = { tabCount += 1 }
+        responder.onStepFrame = { frameSteps.append($0) }
+        responder.onMoveUp = { verticalMoves.append("up") }
+        responder.onMoveDown = { verticalMoves.append("down") }
+        responder.onAdjustStart = { startAdjustments.append($0) }
+        responder.onAdjustEnd = { endAdjustments.append($0) }
+
+        #expect(
+            responder.keyCommands?.contains { command in
+                command.input == " " && command.modifierFlags.isEmpty
+            } == true
+        )
+        responder.triggerSpacebarShortcutForTesting()
+        #expect(playPauseCount == 1)
+
+        #expect(begin(responder, "f2", .keyboardF2) == .handled("edit_selected"))
+        #expect(begin(responder, "delete", .keyboardDeleteOrBackspace, [.control]) == .handled("delete_selected"))
+        #expect(begin(responder, "forward_delete", .keyboardDeleteForward, [.control]) == .handled("delete_selected"))
+        #expect(begin(responder, "tab", .keyboardTab) == .handled("tab"))
+        #expect(editCount == 1)
+        #expect(deleteCount == 2)
+        #expect(tabCount == 1)
+
+        #expect(begin(responder, "left", .keyboardLeftArrow) == .handled("step_frame_left"))
+        #expect(responder.activeShortcutRepeatKeyForTesting == .keyboardLeftArrow)
+        #expect(begin(responder, "left", .keyboardLeftArrow) == .handled("step_frame_left"))
+        #expect(frameSteps == [-1])
+        #expect(end(responder, "left", .keyboardLeftArrow) == .ignored)
+        #expect(responder.activeShortcutRepeatKeyForTesting == nil)
+
+        #expect(begin(responder, "right", .keyboardRightArrow) == .handled("step_frame_right"))
+        #expect(responder.activeShortcutRepeatKeyForTesting == .keyboardRightArrow)
+        #expect(begin(responder, "right", .keyboardRightArrow) == .handled("step_frame_right"))
+        #expect(frameSteps == [-1, 1])
+        #expect(cancel(responder, "right", .keyboardRightArrow) == .ignored)
+        #expect(responder.activeShortcutRepeatKeyForTesting == nil)
+
+        #expect(begin(responder, "up", .keyboardUpArrow) == .handled("move_up"))
+        #expect(responder.activeShortcutRepeatKeyForTesting == .keyboardUpArrow)
+        #expect(begin(responder, "up", .keyboardUpArrow) == .handled("move_up"))
+        #expect(verticalMoves == ["up"])
+        #expect(end(responder, "up", .keyboardUpArrow) == .ignored)
+        #expect(responder.activeShortcutRepeatKeyForTesting == nil)
+
+        #expect(begin(responder, "down", .keyboardDownArrow) == .handled("move_down"))
+        #expect(responder.activeShortcutRepeatKeyForTesting == .keyboardDownArrow)
+        #expect(begin(responder, "down", .keyboardDownArrow) == .handled("move_down"))
+        #expect(verticalMoves == ["up", "down"])
+        #expect(cancel(responder, "down", .keyboardDownArrow) == .ignored)
+        #expect(responder.activeShortcutRepeatKeyForTesting == nil)
+
+        #expect(begin(responder, "left", .keyboardLeftArrow, [.control]) == .handled("adjust_start_pull"))
+        #expect(responder.activeShortcutRepeatKeyForTesting == nil)
+        #expect(begin(responder, "right", .keyboardRightArrow, [.control]) == .handled("adjust_start_push"))
+        #expect(responder.activeShortcutRepeatKeyForTesting == nil)
+        #expect(begin(responder, "left", .keyboardLeftArrow, [.command]) == .handled("adjust_start_pull"))
+        #expect(responder.activeShortcutRepeatKeyForTesting == nil)
+        #expect(begin(responder, "right", .keyboardRightArrow, [.command]) == .handled("adjust_start_push"))
+        #expect(responder.activeShortcutRepeatKeyForTesting == nil)
+        #expect(begin(responder, "left", .keyboardLeftArrow, [.shift]) == .handled("adjust_start_pull"))
+        #expect(responder.activeShortcutRepeatKeyForTesting == nil)
+        #expect(begin(responder, "right", .keyboardRightArrow, [.shift]) == .handled("adjust_start_push"))
+        #expect(responder.activeShortcutRepeatKeyForTesting == nil)
+        #expect(begin(responder, "left", .keyboardLeftArrow, [.alternate]) == .handled("adjust_end_pull"))
+        #expect(responder.activeShortcutRepeatKeyForTesting == nil)
+        #expect(begin(responder, "right", .keyboardRightArrow, [.alternate]) == .handled("adjust_end_push"))
+        #expect(responder.activeShortcutRepeatKeyForTesting == nil)
+        #expect(startAdjustments == [false, true, false, true, false, true])
+        #expect(endAdjustments == [false, true])
+        #expect(frameSteps == [-1, 1])
+        #expect(verticalMoves == ["up", "down"])
+
+        responder.isEditingText = true
+        #expect(responder.keyCommands == nil)
+        responder.triggerSpacebarShortcutForTesting()
+        #expect(begin(responder, "f2", .keyboardF2) == .ignored)
+        #expect(begin(responder, "delete", .keyboardDeleteOrBackspace, [.control]) == .ignored)
+        #expect(begin(responder, "tab", .keyboardTab) == .ignored)
+        #expect(begin(responder, "left", .keyboardLeftArrow) == .ignored)
+        #expect(begin(responder, "right", .keyboardRightArrow, [.control]) == .ignored)
+        #expect(begin(responder, "up", .keyboardUpArrow) == .ignored)
+        #expect(begin(responder, "down", .keyboardDownArrow) == .ignored)
+        #expect(responder.activeShortcutRepeatKeyForTesting == nil)
+        #expect(playPauseCount == 1)
+        #expect(editCount == 1)
+        #expect(deleteCount == 2)
+        #expect(tabCount == 1)
+        #expect(frameSteps == [-1, 1])
+        #expect(verticalMoves == ["up", "down"])
+        #expect(startAdjustments == [false, true, false, true, false, true])
+        #expect(endAdjustments == [false, true])
+
+        responder.tearDownForDismantle()
+    }
+
     @Test func editingModeDisablesGlobalShortcutDispatchAndResetsRepeat() {
         let responder = GlobalKeyboardShortcutResponder()
         var playPauseCount = 0
@@ -503,5 +611,53 @@ struct GlobalKeyboardShortcutResponderTests {
         #expect(frameSteps == [-1, -1, -1, 1, 1])
         #expect(verticalMoves == ["up", "up", "up", "down", "down"])
         responder.tearDownForDismantle()
+    }
+
+    private func begin(
+        _ responder: GlobalKeyboardShortcutResponder,
+        _ keyName: String,
+        _ keyCode: UIKeyboardHIDUsage,
+        _ modifiers: UIKeyModifierFlags = []
+    ) -> GlobalKeyboardShortcutDispatchResult {
+        responder.dispatchShortcutRouteForTesting(
+            GlobalKeyboardShortcutRouteInput(
+                keyName: keyName,
+                keyCode: keyCode,
+                modifiers: modifiers
+            ),
+            phase: .began
+        )
+    }
+
+    private func end(
+        _ responder: GlobalKeyboardShortcutResponder,
+        _ keyName: String,
+        _ keyCode: UIKeyboardHIDUsage,
+        _ modifiers: UIKeyModifierFlags = []
+    ) -> GlobalKeyboardShortcutDispatchResult {
+        responder.dispatchShortcutRouteForTesting(
+            GlobalKeyboardShortcutRouteInput(
+                keyName: keyName,
+                keyCode: keyCode,
+                modifiers: modifiers
+            ),
+            phase: .ended
+        )
+    }
+
+    private func cancel(
+        _ responder: GlobalKeyboardShortcutResponder,
+        _ keyName: String,
+        _ keyCode: UIKeyboardHIDUsage,
+        _ modifiers: UIKeyModifierFlags = []
+    ) -> GlobalKeyboardShortcutDispatchResult {
+        responder.dispatchShortcutRouteForTesting(
+            GlobalKeyboardShortcutRouteInput(
+                keyName: keyName,
+                keyCode: keyCode,
+                modifiers: modifiers
+            ),
+            phase: .cancelled
+        )
     }
 }
