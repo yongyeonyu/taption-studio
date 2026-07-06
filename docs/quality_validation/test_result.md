@@ -7,15 +7,15 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
 
 - date: `2026-07-06`
 - branch: `main`
-- app version/build: `01.00.61 (118)`
-- latest TestFlight delivery: build `118` is `VALID` / `INTERNAL_ONLY`,
-  delivery UUID `2bf83985-935a-4d82-801e-aba68dc51e5a`.
-- current release candidate: `01.00.61 (118)` was archived/exported/uploaded;
-  build `118` is the latest TestFlight delivery proof.
+- app version/build: `01.00.62 (119)`
+- latest TestFlight delivery: build `119` is `VALID` / `INTERNAL_ONLY`,
+  delivery UUID `383ebe2a-b5bf-4993-9df5-dbee6c8e0c40`.
+- current release candidate: `01.00.62 (119)` was archived/exported/uploaded;
+  build `119` is the latest TestFlight delivery proof.
 - current execution source: `docs/planning_queue/ACTION_ITEMS.md`
-- latest release note: `docs/release_notes/RELEASE_v01.00.61.md`
-- latest release-preflight token: v01.00.61 current editor stabilization,
-  waveform clip-segment border, and TestFlight build `118` delivery.
+- latest release note: `docs/release_notes/RELEASE_v01.00.62.md`
+- latest release-preflight token: v01.00.62 post-01.00.61 editor
+  responsiveness fixes and TestFlight build `119` delivery.
 - latest KPD/NLE 100 transition-structure source validation:
   - KPD/Claude Code route passed `cpd_delegate.sh --status` and produced
     `docs/agent_communication/sentinel/handoffs/20260706T002412Z-cpd-nle-100-transition-structure-audit.md`.
@@ -47,7 +47,27 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
   `ios/Reports/BetaDeviceTest/portrait-keyboard-touch-basic-current-20260702T133923Z/`;
   current-head NLE behavior proof and representative AV1 route
   thermal/performance/cancel/retry proof remain separate open gates.
-- latest v01.00.61 release-candidate validation:
+- latest v01.00.62 release-candidate validation:
+  - `cd ios && Scripts/validate_version.sh` passed with
+    `Version OK: 01.00.62`.
+  - `git diff --check` passed.
+  - Generic iOS compile build passed with SwiftPM package fetch isolated
+    through a temporary HOME and code signing disabled for compile-only
+    validation:
+    `HOME=/tmp/taption-xcode-home-010062-119 xcodebuild -project ios/taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' -derivedDataPath /tmp/taption-010062-119-package-dd -disableAutomaticPackageResolution -onlyUsePackageVersionsFromResolvedFile -skipPackagePluginValidation -skipMacroValidation CODE_SIGNING_ALLOWED=NO build -quiet`.
+  - TestFlight archive/export/upload passed:
+    archive `ios/Reports/Archives/Taption-01.00.62-119.xcarchive`, IPA
+    `ios/Reports/TestFlightExport/01.00.62-119/Taption.ipa` (`27M`,
+    `27.0MB`), delivery UUID `383ebe2a-b5bf-4993-9df5-dbee6c8e0c40`,
+    App Store Connect `VALID` / `INTERNAL_ONLY`.
+  - Connected-iPad install/launch was not rerun for this TestFlight upload;
+    build delivery and connected-device runtime behavior remain separate proof
+    surfaces.
+  - Binary-size observation:
+    `docs/validation_evidence/release_binary_size_observations_01.00.62_119.json`;
+    app bundle `43.4MB`, archive `99.7MB`, executable `42.4MB`, IPA sha256
+    `790779e201d7128281015f2734e9dc98acb15404a3c775e57cbe46af3a10c318`.
+- previous v01.00.61 release-candidate validation:
   - `cd ios && Scripts/validate_version.sh` passed with
     `Version OK: 01.00.61`.
   - `git diff --check` passed.
