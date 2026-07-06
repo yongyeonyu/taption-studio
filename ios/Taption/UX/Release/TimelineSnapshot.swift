@@ -1,0 +1,112 @@
+import CoreGraphics
+import Foundation
+
+/// Slice-1 spine of `nle-render-engine-restructure-retained-surfaces`.
+///
+/// An immutable, versioned snapshot of everything the timeline render
+/// surfaces need from the document: segment/clip geometry in the frame
+/// domain plus the timeline extent. Rebuilt (off-main allowed — pure value
+/// types) only when the document actually changes; render surfaces consume
+/// `(TimelineSnapshot, TimelineFrameInput)` per vsync without touching the
+/// observable document model.
+///
+/// Memory contract: O(segments + clips). Never O(frames) — no per-frame
+/// coordinate tables (see the `TimelineFrameXCoordinateCache` anti-pattern
+/// this replaces in later slices).
+nonisolated struct TimelineSnapshot: Equatable, Sendable {
+    nonisolated struct Segment: Equatable, Sendable {
+        let id: UUID
+        let startFrame: Int
+        let endFrame: Int
+        let isGap: Bool
+    }
+
+    nonisolated struct Clip: Equatable, Sendable {
+        let id: String
+        let startFrame: Int
+        let endFrame: Int
+    }
+
+    /// Monotonic document version; surfaces use it to decide whether their
+    /// retained geometry is stale.
+    let documentVersion: UInt64
+    let totalFrames: Int
+    let fps: Double
+    let segments: [Segment]
+    let clips: [Clip]
+
+    static let empty = TimelineSnapshot(
+        documentVersion: 0,
+        totalFrames: 0,
+        fps: 30,
+        segments: [],
+        clips: []
+    )
+
+    /// Content x-position for a frame given a content width — the single
+    /// coordinate mapping every surface shares (no cached tables).
+    func contentX(forFrame frame: Int, contentWidth: CGFloat) -> CGFloat {
+        guard totalFrames > 0, contentWidth > 0 else { return 0 }
+        let clamped = min(max(0, frame), totalFrames)
+        return contentWidth * CGFloat(clamped) / CGFloat(totalFrames)
+    }
+
+    nonisolated static func build(
+        documentVersion: UInt64,
+        subtitles: [SubtitleSegment],
+        clips: [AISSProjectMappedClip],
+        totalFrames: Int,
+        fps: Double
+    ) -> TimelineSnapshot {
+        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
+        let resolvedTotalFrames = max(0, totalFrames)
+        let segmentRows = subtitles.map { segment in
+            Segment(
+                id: segment.id,
+                startFrame: FrameClockSync.frame(for: segment.start, fps: normalizedFPS, mode: .floor),
+                endFrame: FrameClockSync.frame(for: segment.end, fps: normalizedFPS, mode: .ceil),
+                isGap: segment.isGap
+            )
+        }
+        let clipRows = clips.map { clip in
+            Clip(
+                id: clip.id,
+                startFrame: max(0, clip.timelineStartFrame),
+                endFrame: max(0, clip.timelineEndFrame)
+            )
+        }
+        return TimelineSnapshot(
+            documentVersion: documentVersion,
+            totalFrames: resolvedTotalFrames,
+            fps: normalizedFPS,
+            segments: segmentRows,
+            clips: clipRows
+        )
+    }
+}
+
+/// POD per-vsync input sampled by the single render clock: playhead time,
+/// viewport transform, and nothing else. No reference types, no closures —
+/// surfaces must be able to consume it with zero heap allocation.
+nonisolated struct TimelineFrameInput: Equatable, Sendable {
+    let playheadTime: TimeInterval
+    let playheadFrame: Int
+    let contentOffsetX: CGFloat
+    let contentWidth: CGFloat
+    let viewportWidth: CGFloat
+    let isPlaying: Bool
+
+    static let zero = TimelineFrameInput(
+        playheadTime: 0,
+        playheadFrame: 0,
+        contentOffsetX: 0,
+        contentWidth: 0,
+        viewportWidth: 0,
+        isPlaying: false
+    )
+
+    /// Screen-space playhead x for the current viewport transform.
+    func playheadScreenX(snapshot: TimelineSnapshot) -> CGFloat {
+        snapshot.contentX(forFrame: playheadFrame, contentWidth: contentWidth) + contentOffsetX
+    }
+}

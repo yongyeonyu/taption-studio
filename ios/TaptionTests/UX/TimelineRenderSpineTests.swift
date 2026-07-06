@@ -1,0 +1,185 @@
+import XCTest
+@testable import Taption
+
+@MainActor
+final class TimelineRenderSpineTests: XCTestCase {
+    // MARK: - TimelineSnapshot
+
+    func testSnapshotBuildMapsSegmentsAndClipsToFrameDomain() {
+        let subtitleA = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "A")
+        let gap = SubtitleSegment(index: 2, start: 1.0, end: 2.0, text: "", isGap: true)
+        let clip = AISSProjectMappedClip(
+            id: "clip_1",
+            order: 0,
+            kind: .video,
+            sourceURL: URL(fileURLWithPath: "/tmp/a.mp4"),
+            displayName: "a",
+            timelineStartFrame: 0,
+            timelineEndFrame: 60,
+            timelineStart: 0,
+            timelineEnd: 2,
+            sourceFrameCount: 60,
+            sourceDuration: 2,
+            fps: 30,
+            sourceSize: nil
+        )
+
+        let snapshot = TimelineSnapshot.build(
+            documentVersion: 7,
+            subtitles: [subtitleA, gap],
+            clips: [clip],
+            totalFrames: 60,
+            fps: 30
+        )
+
+        XCTAssertEqual(snapshot.documentVersion, 7)
+        XCTAssertEqual(snapshot.totalFrames, 60)
+        XCTAssertEqual(snapshot.segments.count, 2)
+        XCTAssertEqual(snapshot.segments[0].startFrame, 0)
+        XCTAssertEqual(snapshot.segments[0].endFrame, 30)
+        XCTAssertFalse(snapshot.segments[0].isGap)
+        XCTAssertTrue(snapshot.segments[1].isGap)
+        XCTAssertEqual(snapshot.clips, [
+            TimelineSnapshot.Clip(id: "clip_1", startFrame: 0, endFrame: 60)
+        ])
+    }
+
+    func testSnapshotContentXIsProportionalAndClamped() {
+        let snapshot = TimelineSnapshot(
+            documentVersion: 1,
+            totalFrames: 100,
+            fps: 30,
+            segments: [],
+            clips: []
+        )
+        XCTAssertEqual(snapshot.contentX(forFrame: 0, contentWidth: 1_000), 0)
+        XCTAssertEqual(snapshot.contentX(forFrame: 50, contentWidth: 1_000), 500)
+        XCTAssertEqual(snapshot.contentX(forFrame: 100, contentWidth: 1_000), 1_000)
+        XCTAssertEqual(snapshot.contentX(forFrame: 250, contentWidth: 1_000), 1_000, "over-range frame clamps")
+        XCTAssertEqual(snapshot.contentX(forFrame: -5, contentWidth: 1_000), 0, "negative frame clamps")
+        XCTAssertEqual(TimelineSnapshot.empty.contentX(forFrame: 10, contentWidth: 1_000), 0, "empty snapshot is stable")
+    }
+
+    func testFrameInputPlayheadScreenXAppliesViewportTransform() {
+        let snapshot = TimelineSnapshot(
+            documentVersion: 1,
+            totalFrames: 100,
+            fps: 30,
+            segments: [],
+            clips: []
+        )
+        let input = TimelineFrameInput(
+            playheadTime: 1,
+            playheadFrame: 50,
+            contentOffsetX: -200,
+            contentWidth: 1_000,
+            viewportWidth: 600,
+            isPlaying: true
+        )
+        XCTAssertEqual(input.playheadScreenX(snapshot: snapshot), 300)
+    }
+
+    // MARK: - TimelineRenderClock
+
+    func testClockPausedTickUsesFallbackTimeAndEmitsOnce() {
+        let clock = TimelineRenderClock()
+        var received: [TimelineFrameInput] = []
+        clock.setConsumer { _, input in received.append(input) }
+        clock.updateSnapshot(
+            TimelineSnapshot(documentVersion: 1, totalFrames: 300, fps: 30, segments: [], clips: [])
+        )
+
+        clock.updateViewport(
+            contentOffsetX: -10,
+            contentWidth: 900,
+            viewportWidth: 400,
+            fallbackTime: 2.0,
+            isPlaying: false
+        )
+
+        XCTAssertEqual(received.count, 1, "paused update settles with exactly one tick")
+        XCTAssertEqual(received[0].playheadTime, 2.0)
+        XCTAssertEqual(received[0].playheadFrame, 60)
+        XCTAssertEqual(received[0].contentOffsetX, -10)
+        XCTAssertFalse(received[0].isPlaying)
+    }
+
+    func testClockWithoutPlayerFallsBackWhilePlaying() {
+        let clock = TimelineRenderClock()
+        var received: [TimelineFrameInput] = []
+        clock.setConsumer { _, input in received.append(input) }
+        clock.updateSnapshot(
+            TimelineSnapshot(documentVersion: 1, totalFrames: 300, fps: 30, segments: [], clips: [])
+        )
+
+        clock.updateViewport(
+            contentOffsetX: 0,
+            contentWidth: 900,
+            viewportWidth: 400,
+            fallbackTime: 4.5,
+            isPlaying: true
+        )
+        // Display link ticks are async; pause immediately and verify the
+        // settle tick sampled the fallback time (no attached player).
+        clock.updateViewport(
+            contentOffsetX: 0,
+            contentWidth: 900,
+            viewportWidth: 400,
+            fallbackTime: 4.5,
+            isPlaying: false
+        )
+
+        XCTAssertGreaterThanOrEqual(received.count, 1)
+        XCTAssertEqual(received.last?.playheadTime, 4.5)
+        XCTAssertEqual(received.last?.playheadFrame, 135)
+    }
+
+    func testSpineFlagDefaultsOff() {
+        XCTAssertFalse(TimelineRenderSpinePolicy.defaultIsEnabled)
+        XCTAssertFalse(TimelineRenderSpinePolicy.isEnabled, "proving slice must ship dark")
+    }
+
+    // MARK: - TimelineTrackHostUIView
+
+    func testHostViewMovesPlayheadLayerByTransformOnly() {
+        let view = TimelineTrackHostUIView()
+        view.configurePlayhead(color: .red, topY: 12, height: 100)
+        let snapshot = TimelineSnapshot(
+            documentVersion: 1,
+            totalFrames: 100,
+            fps: 30,
+            segments: [],
+            clips: []
+        )
+
+        view.applyFrame(
+            snapshot: snapshot,
+            frameInput: TimelineFrameInput(
+                playheadTime: 1,
+                playheadFrame: 50,
+                contentOffsetX: 0,
+                contentWidth: 800,
+                viewportWidth: 800,
+                isPlaying: true
+            )
+        )
+        let playhead = view.layer.sublayers?.first
+        XCTAssertEqual(playhead?.isHidden, false)
+        XCTAssertEqual(playhead?.position.x, 400)
+        XCTAssertEqual(playhead?.position.y, 12)
+
+        // Off-viewport frame hides the layer instead of drawing outside.
+        view.applyFrame(
+            snapshot: snapshot,
+            frameInput: TimelineFrameInput(
+                playheadTime: 3,
+                playheadFrame: 100,
+                contentOffsetX: -600,
+                contentWidth: 800,
+                viewportWidth: 100,
+                isPlaying: true
+            )
+        )
+        XCTAssertEqual(playhead?.isHidden, true)
+    }
+}
