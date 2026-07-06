@@ -1527,7 +1527,9 @@ extension ContentViewModelTests {
         })
         #expect(await waitForAutomationEvent(recorder, named: "project_photo_video_restored"))
         let restoredEvent = recorder.events.last { event, _ in event == "project_photo_video_restored" }
-        #expect(restoredEvent?.1["status"] == .string("ok"))
+        #expect(restoredEvent?.1["status"] == .string("runtime_assets_attached"))
+        #expect(restoredEvent?.1["runtime_attachment_status"] == .string("runtime_assets_attached"))
+        #expect(restoredEvent?.1["project_reopen_proof_status"] == .string("requires_nle_multisource_player_ready"))
         #expect(restoredEvent?.1["nle_runtime_attached_clip_count"] == .int(3))
         #expect(model.nleRuntimeAssetByClipID["clip_0_001"] != nil)
         #expect(model.nleRuntimeAssetByClipID["clip_0_001_cut_3269"] != nil)

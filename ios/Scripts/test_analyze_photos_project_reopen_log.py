@@ -327,6 +327,23 @@ class PhotosProjectReopenLogAnalyzerTests(unittest.TestCase):
         self.assertIn("nle_multisource_player_ready_missing", payload["failures"])
         self.assertIn("player_ready", payload["project_reopen_matrix"]["missing_required_steps"])
 
+    def test_restored_ok_and_composition_ready_still_requires_ready_player_item(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            log = Path(temp) / "not-ready-player-item.jsonl"
+            rows = success_rows()
+            for row in rows:
+                if row["event"] == "nle_multisource_player_ready":
+                    row["status"] = "not_ready"
+                    row["player_ready"] = True
+                    row["item_status"] = "unknown"
+            write_jsonl(log, rows)
+            result = self.run_analyzer(log, "--latest-trace")
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertIn("player_not_ready_after_composition_rebuild", payload["failures"])
+        self.assertEqual(payload["project_reopen_matrix"]["status"], "failed")
+
     def test_launch_session_id_without_project_open_trace_is_not_closed(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             log = Path(temp) / "session-only.jsonl"

@@ -806,9 +806,16 @@ extension ContentViewModel {
         let projectVideoClipCount = nleTimelineClips.filter { clip in
             clip.kind == .video || clip.timelineTrackType == "video"
         }.count
-        let runtimeAttachmentStatus = projectVideoClipCount == 0 || attachedClipCount == projectVideoClipCount
-            ? "ok"
-            : (attachedClipCount == 0 ? "failed_runtime_attach" : "partial_runtime_attach")
+        let runtimeAttachmentStatus: String
+        if projectVideoClipCount == 0 {
+            runtimeAttachmentStatus = "no_nle_video_clips"
+        } else if attachedClipCount == projectVideoClipCount {
+            runtimeAttachmentStatus = "runtime_assets_attached"
+        } else if attachedClipCount == 0 {
+            runtimeAttachmentStatus = "failed_runtime_attach"
+        } else {
+            runtimeAttachmentStatus = "partial_runtime_attach"
+        }
         logAutomation(
             "project_photo_video_restored",
             fields: fieldsWithProjectOpenTrace([
@@ -822,6 +829,8 @@ extension ContentViewModel {
                 "nle_video_clip_count": .int(projectVideoClipCount),
                 "waveform_request_id": .string(loadSession.waveformRequestID.uuidString),
                 "source": .string("photo_library_project"),
+                "project_reopen_proof_status": .string("requires_nle_multisource_player_ready"),
+                "runtime_attachment_status": .string(runtimeAttachmentStatus),
                 "status": .string(runtimeAttachmentStatus)
             ], context: projectOpenTraceContext)
         )
