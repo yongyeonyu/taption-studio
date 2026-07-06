@@ -1416,6 +1416,29 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
   `TaptionTests/WaveformSpeechOverlayMergeCacheTests`, and generic iOS build.
   This remains source/simulator/build proof only; no current-HEAD connected-iPad
   runtime proof is claimed.
+- `2026-07-06 KST` C151 NLE synced clip lookup / playback-tick leaf isolation
+  validation: `NLEMulticlipTimelinePlanner.SyncedClipIndex` preserves the
+  existing synced-clip boundary/gap/filter contract while allowing
+  `ContentViewModel` to reuse the ordered clip lookup during playback. The same
+  local closeout train moves per-frame playback tick state to leaf consumers
+  for the video position badge, waveform clip highlight, and global-canvas
+  marker.
+  Passed `git diff --check`, targeted simulator tests on `iPad (A16)` for
+  `NLEMulticlipTimelinePlannerTests/syncedClipIndexPreservesBoundaryGapAndVideoFilterContract`,
+  `NLEMulticlipTimelinePlannerTests/syncedClipIndexDetectsTimelineChangesBeforeReuse`,
+  and `PlaybackTickLeafIsolationPolicyTests`, plus generic iOS build. The
+  `iPad Air 11-inch (M4)` simulator compiled but failed launch with
+  `FBSOpenApplicationServiceErrorDomain` / `Busy`; the prior failing snap test
+  passed when rerun in isolation. This is source/simulator/build proof only; no
+  current-HEAD connected-iPad runtime proof is claimed.
+- `2026-07-06 KST` C152 waveform retained render window validation:
+  `WaveformPanelView` now renders `DetailedWaveformView` into a page-aligned
+  content-space window with one viewport page of margin on both sides, so scroll
+  ticks can move the retained waveform through the parent offset instead of
+  changing the visible time range on every tick. Passed `git diff --check`,
+  targeted simulator `TaptionTests/WaveformRetainedRenderWindowPolicyTests` on
+  `iPad (A16)`, and generic iOS build. This is source/simulator/build proof
+  only; no current-HEAD connected-iPad runtime proof is claimed.
 
 ## Active Proof Rules
 

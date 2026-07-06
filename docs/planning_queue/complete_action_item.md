@@ -230,6 +230,32 @@
   `WaveformSpeechOverlayMergeCacheTests`, plus generic iOS build. This is
   source/simulator/build proof only; it does not close physical UITouch proof or
   device `cache_hit=true` waveform/VAD reload proof.
+- 추가 완료: `2026-07-06 KST` KPD post-C150 review selected C151 NLE synced
+  clip lookup caching as the next simulator-feasible NLE responsiveness slice.
+  `NLEMulticlipTimelinePlanner.SyncedClipIndex` now builds the video clip
+  filter/sort once for reusable synced-clip lookup, and `ContentViewModel`
+  caches that index until `nleTimelineClips` changes so playback-frame clip
+  sync no longer rebuilds the ordered clip list per tick. The same local
+  closeout train also isolates playback-tick state into leaf views/policies:
+  the video panel time/frame badge owns its playback subscription, waveform
+  clip highlight updates publish only on clip crossings, and the global-canvas
+  mini-map marker publishes only when its device-pixel bucket changes. Passed
+  `git diff --check`, targeted simulator tests for the new synced-index cases
+  and `PlaybackTickLeafIsolationPolicyTests` on `iPad (A16)`, and generic iOS
+  build. A prior `iPad Air 11-inch (M4)` focused run compiled but hit
+  `FBSOpenApplicationServiceErrorDomain` / `Busy`; no current-HEAD connected
+  iPad runtime proof is claimed. This does not close physical UITouch proof or
+  device `cache_hit=true` waveform/VAD reload proof.
+- 추가 완료: `2026-07-06 KST` C152 retained waveform render window reduces
+  scroll-time waveform canvas churn. `WaveformPanelView` now renders
+  `DetailedWaveformView` into a page-aligned content-space window with one
+  viewport page of margin on both sides, so ordinary scroll ticks move the
+  retained window via parent offset instead of changing the waveform view input
+  range every tick. `AISS_WAVEFORM_RETAINED_WINDOW=0` restores the legacy
+  viewport-pinned path. Passed `git diff --check`, targeted simulator
+  `WaveformRetainedRenderWindowPolicyTests` on `iPad (A16)`, and generic iOS
+  build. This is source/simulator/build proof only; no current-HEAD connected
+  iPad runtime proof is claimed.
 - 같은 closeout 배치의 작은 UX/source-safety hardening도 완료로 보관한다:
   managed-folder scan이 기존 recent-project recency를 갱신하지 않도록 유지,
   gap-row active-edit single tap selection-only, empty left split-preview

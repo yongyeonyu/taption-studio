@@ -281,23 +281,24 @@ evidence surfaces.
   `ContentViewModelTests+WhisperProgressive.swift`. Generic iOS build passes
   after widening the three cross-file Whisper progressive helpers from
   file-private to module-internal.
-- Latest simulator-feasible waveform/NLE responsiveness slice is C150 waveform
-  render-signature dedup. `DetailedWaveformView` now computes waveform column
-  width and `WaveformColumnRenderSignature` once per body pass and passes that
-  same signature into `WaveformColumnRenderCache`, preserving Canvas
-  `.id(renderSignature)` identity while removing a duplicate hot-path
-  signature/fingerprint rebuild. Proof passed `git diff --check`, focused
-  simulator waveform render/layout/overlay tests, and generic iOS build. No
-  current-HEAD iPad runtime proof is claimed; physical same-direction
-  two-finger UITouch proof remains the live touch gate.
-- Previous simulator-feasible NLE responsiveness slice was C149 global-canvas
-  geometry memoization. `SubtitleGlobalCanvasView` now reuses
-  `SubtitleGlobalCanvasSnapshotGeometryCacheOwner` for subtitle/clip geometry
-  across playback/layout reevaluations, then composes playhead, viewport, and
-  active clip selection per frame. Proof passed `git diff --check`, focused
-  simulator `SubtitleGlobalCanvasSnapshotTests`, NLE perceived-delay analyzer
-  tests, and generic iOS build. No current-HEAD iPad runtime proof is claimed;
-  physical same-direction two-finger UITouch proof remains the live touch gate.
+- Latest simulator-feasible waveform/NLE responsiveness slice is C152 waveform
+  retained render window. `WaveformPanelView` now renders `DetailedWaveformView`
+  into a page-aligned content-space window with one viewport page of margin on
+  both sides, so scroll ticks can move the retained waveform via the parent
+  offset instead of changing the waveform visible range every tick. Proof passed
+  `git diff --check`, targeted simulator `WaveformRetainedRenderWindowPolicyTests`
+  on `iPad (A16)`, and generic iOS build. No current-HEAD iPad runtime proof is
+  claimed; physical same-direction two-finger UITouch proof remains the live
+  touch gate.
+- Previous simulator-feasible waveform/NLE responsiveness slice was C151 NLE
+  synced clip lookup / playback-tick leaf isolation. Planner synced-clip lookup
+  now has a reusable `SyncedClipIndex`, `ContentViewModel` reuses it during
+  playback until `nleTimelineClips` changes, and playback tick state is isolated
+  to leaf consumers for the video position badge, waveform clip highlight, and
+  global-canvas marker. Proof passed `git diff --check`, targeted simulator
+  tests on `iPad (A16)`, and generic iOS build. No current-HEAD iPad runtime
+  proof is claimed; physical same-direction two-finger UITouch proof remains the
+  live touch gate.
 - The same closeout includes small source/test-target UX hardening around gap
   row tap policy, frame-jump digit caps, split-preview empty text, voice-script
   artifact move conflicts, lock-protected timeline render deferral gates,

@@ -252,6 +252,60 @@ struct NLEMulticlipTimelinePlannerTests {
         #expect(result.timelineTotalFrames == 180)
     }
 
+    @Test func syncedClipIndexPreservesBoundaryGapAndVideoFilterContract() {
+        let clips = [
+            mappedClip(id: "clip_b", order: 1, startFrame: 100, endFrame: 150, displayName: "B.mov"),
+            mappedClip(
+                id: "subtitle_track",
+                order: 2,
+                startFrame: 20,
+                endFrame: 80,
+                displayName: "Subs.srt",
+                trackType: "subtitle",
+                kind: .subtitle
+            ),
+            mappedClip(id: "clip_a", order: 0, startFrame: 0, endFrame: 90, displayName: "A.mov"),
+            mappedClip(
+                id: "audio_on_video_track",
+                order: 3,
+                startFrame: 160,
+                endFrame: 180,
+                displayName: "Audio.mov",
+                trackType: "video",
+                kind: .audio
+            )
+        ]
+        let index = NLEMulticlipTimelinePlanner.SyncedClipIndex(clips: clips)
+
+        #expect(index.clipCount == 3)
+        #expect(index.matches(clips: clips))
+        #expect(index.syncedClipID(at: 10) == "clip_a")
+        #expect(index.syncedClipID(at: 90) == "clip_a")
+        #expect(index.syncedClipID(at: 95) == nil)
+        #expect(index.syncedClipID(at: 100) == "clip_b")
+        #expect(index.syncedClipID(at: 150) == "clip_b")
+        #expect(index.syncedClipID(at: 170) == "audio_on_video_track")
+        #expect(NLEMulticlipTimelinePlanner.syncedClipID(at: 170, in: clips) == "audio_on_video_track")
+    }
+
+    @Test func syncedClipIndexDetectsTimelineChangesBeforeReuse() {
+        let clips = [
+            mappedClip(id: "clip_a", order: 0, startFrame: 0, endFrame: 90),
+            mappedClip(id: "clip_b", order: 1, startFrame: 90, endFrame: 150)
+        ]
+        let index = NLEMulticlipTimelinePlanner.SyncedClipIndex(clips: clips)
+        let moved = [
+            mappedClip(id: "clip_a", order: 0, startFrame: 0, endFrame: 120),
+            mappedClip(id: "clip_b", order: 1, startFrame: 120, endFrame: 180)
+        ]
+
+        #expect(index.syncedClipID(at: 100) == "clip_b")
+        #expect(!index.matches(clips: moved))
+        let movedIndex = NLEMulticlipTimelinePlanner.SyncedClipIndex(clips: moved)
+        #expect(movedIndex.matches(clips: moved))
+        #expect(movedIndex.syncedClipID(at: 100) == "clip_a")
+    }
+
     @Test func movingClipReordersAdjacentSameTrackClipsAndPreservesSourceRanges() throws {
         let clips = [
             mappedClip(id: "clip_a", order: 0, startFrame: 0, endFrame: 90, displayName: "A.mov", sourceStartFrame: 10, sourceMediaFrameCount: 160),
@@ -795,7 +849,9 @@ private func mappedClip(
     displayName: String = "Clip.mov",
     fps: Double = 30,
     trackID: String = "video_track_0",
+    trackType: String = "video",
     trackOrder: Int = 0,
+    kind: MediaAssetKind = .video,
     sourceStartFrame: Int = 0,
     sourceMediaFrameCount: Int? = nil
 ) -> AISSProjectMappedClip {
@@ -804,10 +860,10 @@ private func mappedClip(
     return AISSProjectMappedClip(
         id: id,
         timelineTrackID: trackID,
-        timelineTrackType: "video",
+        timelineTrackType: trackType,
         timelineTrackOrder: trackOrder,
         order: order,
-        kind: .video,
+        kind: kind,
         sourceURL: URL(fileURLWithPath: "/tmp/\(displayName)"),
         displayName: displayName,
         timelineStartFrame: startFrame,

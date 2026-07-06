@@ -170,6 +170,7 @@ final class ContentViewModel: ObservableObject {
     @Published var nleTimelineClips: [AISSProjectMappedClip] {
         didSet {
             guard nleTimelineClips != oldValue else { return }
+            nleSyncedClipIndex = nil
             invalidateTimelineCache(defersPlaybackSnapshotDuringActivePlayback: true)
             invalidatePlayheadSnapCandidateCache(defersDuringActivePlayback: true)
         }
@@ -512,6 +513,7 @@ final class ContentViewModel: ObservableObject {
     var timelineCache: TimelineCache?
     var playbackTimelineCacheSnapshot: TimelineCache?
     var playheadSnapCandidateCache: PlayheadSnapCandidateCache?
+    var nleSyncedClipIndex: NLEMulticlipTimelinePlanner.SyncedClipIndex?
     var dismissedSubtitleImportRepairFingerprint: Int?
     var needsPostMetadataImportedSubtitleNormalization = false
     var subtitleAutosaveTask: Task<Void, Never>?

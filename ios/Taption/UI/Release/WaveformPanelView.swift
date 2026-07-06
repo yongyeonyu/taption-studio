@@ -274,20 +274,46 @@ struct WaveformPanelView: View {
                 // * extend beyond the video duration. Always use the true audio   *
                 // * duration (cache.descriptor.duration) here.                    *
                 // *****************************************************************
-                DetailedWaveformView(
-                    cache: cache,
-                    speechRanges: speechRanges,
-                    visibleRange: layout.visibleTimeRange(duration: timelineDuration),
-                    waveformDuration: cache.descriptor.duration,
-                    selectedClipRange: sliceEditTarget == .clip ? selectedClipWaveformRange() : nil,
-                    playheadClipRange: sliceEditTarget == .clip
-                        ? playheadClipWaveformRange(
-                            currentFrame: currentPlaybackFrameForHighlight(totalFrames: totalFrames)
-                        )
-                        : nil
-                )
-                .frame(width: layout.viewportWidth, height: waveformHeight)
-                .offset(x: -layout.contentOffsetX)
+                if WaveformRetainedRenderWindowPolicy.isEnabled,
+                   let renderWindow = WaveformRetainedRenderWindowPolicy.window(
+                        contentOffsetX: layout.contentOffsetX,
+                        viewportWidth: layout.viewportWidth,
+                        contentWidth: layout.contentWidth,
+                        duration: timelineDuration
+                   ) {
+                    // Retained window: placed in content space so the parent's
+                    // scroll offset carries it; inputs change only when the
+                    // window slides to a new page or zoom/geometry changes.
+                    DetailedWaveformView(
+                        cache: cache,
+                        speechRanges: speechRanges,
+                        visibleRange: renderWindow.timeRange,
+                        waveformDuration: cache.descriptor.duration,
+                        selectedClipRange: sliceEditTarget == .clip ? selectedClipWaveformRange() : nil,
+                        playheadClipRange: sliceEditTarget == .clip
+                            ? playheadClipWaveformRange(
+                                currentFrame: currentPlaybackFrameForHighlight(totalFrames: totalFrames)
+                            )
+                            : nil
+                    )
+                    .frame(width: renderWindow.width, height: waveformHeight)
+                    .offset(x: renderWindow.startX)
+                } else {
+                    DetailedWaveformView(
+                        cache: cache,
+                        speechRanges: speechRanges,
+                        visibleRange: layout.visibleTimeRange(duration: timelineDuration),
+                        waveformDuration: cache.descriptor.duration,
+                        selectedClipRange: sliceEditTarget == .clip ? selectedClipWaveformRange() : nil,
+                        playheadClipRange: sliceEditTarget == .clip
+                            ? playheadClipWaveformRange(
+                                currentFrame: currentPlaybackFrameForHighlight(totalFrames: totalFrames)
+                            )
+                            : nil
+                    )
+                    .frame(width: layout.viewportWidth, height: waveformHeight)
+                    .offset(x: -layout.contentOffsetX)
+                }
             }
             nleClipOverlay(
                 blocks: nleClipBlocks,

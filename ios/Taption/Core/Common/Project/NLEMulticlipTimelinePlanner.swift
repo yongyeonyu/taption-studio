@@ -68,6 +68,75 @@ nonisolated enum NLEMulticlipTimelinePlanner {
         let isSelected: Bool
     }
 
+    nonisolated struct SyncedClipIndex: Equatable, Sendable {
+        private let signature: [ClipSignature]
+        private let orderedClips: [ClipWindow]
+
+        nonisolated init(clips: [AISSProjectMappedClip]) {
+            signature = Self.signature(for: clips)
+            orderedClips = Self.orderedVideoClipWindows(from: clips)
+        }
+
+        nonisolated var clipCount: Int {
+            orderedClips.count
+        }
+
+        nonisolated func matches(clips: [AISSProjectMappedClip]) -> Bool {
+            signature == Self.signature(for: clips)
+        }
+
+        nonisolated func syncedClipID(at frame: Int) -> String? {
+            orderedClips.first { clip in
+                frame >= clip.timelineStartFrame && frame < clip.timelineEndFrame
+            }?.id ?? orderedClips.last(where: { $0.timelineEndFrame == frame })?.id
+        }
+
+        private nonisolated static func signature(for clips: [AISSProjectMappedClip]) -> [ClipSignature] {
+            clips.map(ClipSignature.init)
+        }
+
+        private nonisolated static func orderedVideoClipWindows(
+            from clips: [AISSProjectMappedClip]
+        ) -> [ClipWindow] {
+            clips
+                .filter(isVideoTimelineClip)
+                .sorted(by: syncedClipSort)
+                .map(ClipWindow.init)
+        }
+
+        private nonisolated struct ClipSignature: Equatable, Sendable {
+            let id: String
+            let kindRawValue: String
+            let timelineTrackID: String
+            let timelineTrackType: String
+            let timelineTrackOrder: Int
+            let timelineStartFrame: Int
+            let timelineEndFrame: Int
+
+            nonisolated init(_ clip: AISSProjectMappedClip) {
+                id = clip.id
+                kindRawValue = clip.kind.rawValue
+                timelineTrackID = clip.timelineTrackID
+                timelineTrackType = clip.timelineTrackType
+                timelineTrackOrder = clip.timelineTrackOrder
+                timelineStartFrame = clip.timelineStartFrame
+                timelineEndFrame = clip.timelineEndFrame
+            }
+        }
+
+        private nonisolated struct ClipWindow: Equatable, Sendable {
+            let id: String
+            let timelineStartFrame: Int
+            let timelineEndFrame: Int
+
+            nonisolated init(_ clip: AISSProjectMappedClip) {
+                id = clip.id
+                timelineStartFrame = clip.timelineStartFrame
+                timelineEndFrame = clip.timelineEndFrame
+            }
+        }
+    }
+
     nonisolated struct ClipDeletionResult: Equatable, Sendable {
         let deletedClipID: String
         let clips: [AISSProjectMappedClip]
@@ -347,17 +416,7 @@ nonisolated enum NLEMulticlipTimelinePlanner {
         at frame: Int,
         in clips: [AISSProjectMappedClip]
     ) -> String? {
-        let ordered = clips
-            .filter { $0.kind == .video || $0.timelineTrackType == "video" }
-            .sorted { lhs, rhs in
-                if lhs.timelineStartFrame == rhs.timelineStartFrame {
-                    return lhs.timelineEndFrame < rhs.timelineEndFrame
-                }
-                return lhs.timelineStartFrame < rhs.timelineStartFrame
-            }
-        return ordered.first { clip in
-            frame >= clip.timelineStartFrame && frame < clip.timelineEndFrame
-        }?.id ?? ordered.last(where: { $0.timelineEndFrame == frame })?.id
+        SyncedClipIndex(clips: clips).syncedClipID(at: frame)
     }
 
     nonisolated static func clipDeletionTargetID(
@@ -1077,6 +1136,20 @@ nonisolated enum NLEMulticlipTimelinePlanner {
                 }
                 return lhs.timelineStartFrame < rhs.timelineStartFrame
             }
+    }
+
+    private nonisolated static func isVideoTimelineClip(_ clip: AISSProjectMappedClip) -> Bool {
+        clip.kind == .video || clip.timelineTrackType == "video"
+    }
+
+    private nonisolated static func syncedClipSort(
+        lhs: AISSProjectMappedClip,
+        rhs: AISSProjectMappedClip
+    ) -> Bool {
+        if lhs.timelineStartFrame == rhs.timelineStartFrame {
+            return lhs.timelineEndFrame < rhs.timelineEndFrame
+        }
+        return lhs.timelineStartFrame < rhs.timelineStartFrame
     }
 
     private nonisolated static func timelineSort(

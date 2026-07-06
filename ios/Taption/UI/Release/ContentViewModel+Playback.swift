@@ -701,10 +701,7 @@ extension ContentViewModel {
     func syncSelectedNLEClipWithPlaybackFrame(_ frame: Int, reason: String) -> Bool {
         guard isPlaying || playbackController.isPlaying,
               nleTimelineClips.count > 1,
-              let syncedClipID = NLEMulticlipTimelinePlanner.syncedClipID(
-                at: frame,
-                in: nleTimelineClips
-              ),
+              let syncedClipID = syncedNLEClipID(at: frame),
               syncedClipID != selectedNLEClipID else {
             return false
         }
@@ -721,6 +718,17 @@ extension ContentViewModel {
             ]
         )
         return true
+    }
+
+    func syncedNLEClipID(at frame: Int) -> String? {
+        guard nleTimelineClips.count > 1 else { return nil }
+        if let index = nleSyncedClipIndex,
+           index.matches(clips: nleTimelineClips) {
+            return index.syncedClipID(at: frame)
+        }
+        let index = NLEMulticlipTimelinePlanner.SyncedClipIndex(clips: nleTimelineClips)
+        nleSyncedClipIndex = index
+        return index.syncedClipID(at: frame)
     }
 
     func shouldCoalescePlaybackPositionPublish(
