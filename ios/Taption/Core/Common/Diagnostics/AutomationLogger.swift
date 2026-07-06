@@ -47,17 +47,29 @@ nonisolated struct AutomationLogRecord: Encodable, Sendable {
 final class AutomationLogger: @unchecked Sendable {
     static let shared = AutomationLogger(outputURL: AutomationLogger.defaultOutputURL())
     private static let sessionID = UUID().uuidString
+    private static let timestampFormatterLock = NSLock()
+    private static let timestampFormatter: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter
+    }()
 
     private let outputURL: URL
     private let clock: () -> Date
     private let lock = NSLock()
     private let encoder: JSONEncoder
+    private var fileHandle: FileHandle?
+    private var directoryPrepared = false
 
     init(outputURL: URL, clock: @escaping () -> Date = Date.init) {
         self.outputURL = outputURL
         self.clock = clock
         self.encoder = JSONEncoder()
         self.encoder.outputFormatting = [.sortedKeys]
+    }
+
+    deinit {
+        try? fileHandle?.close()
     }
 
     var logURL: URL {
@@ -80,6 +92,8 @@ final class AutomationLogger: @unchecked Sendable {
     func reset() throws {
         lock.lock()
         defer { lock.unlock() }
+        try closeFileHandleLocked()
+        directoryPrepared = false
         try prepareDirectory()
         try Data().write(to: outputURL, options: .atomic)
     }
@@ -87,6 +101,8 @@ final class AutomationLogger: @unchecked Sendable {
     func resetSilently() {
         lock.lock()
         defer { lock.unlock() }
+        try? closeFileHandleLocked()
+        directoryPrepared = false
         try? FileManager.default.removeItem(at: outputURL)
     }
 
@@ -118,14 +134,8 @@ final class AutomationLogger: @unchecked Sendable {
             var data = try encoder.encode(record)
             data.append(0x0A)
 
-            if FileManager.default.fileExists(atPath: outputURL.path) {
-                let handle = try FileHandle(forWritingTo: outputURL)
-                defer { try? handle.close() }
-                try handle.seekToEnd()
-                try handle.write(contentsOf: data)
-            } else {
-                try data.write(to: outputURL, options: .atomic)
-            }
+            let handle = try fileHandleForAppendingLocked()
+            try handle.write(contentsOf: data)
         } catch {
             #if DEBUG
             automationLoggerDiagnostics.error("AutomationLogger failed: \(error.localizedDescription, privacy: .public)")
@@ -134,17 +144,47 @@ final class AutomationLogger: @unchecked Sendable {
     }
 
     private func prepareDirectory() throws {
+        guard !directoryPrepared else { return }
         let directory = outputURL.deletingLastPathComponent()
         try FileManager.default.createDirectory(
             at: directory,
             withIntermediateDirectories: true
         )
+        directoryPrepared = true
+    }
+
+    private func fileHandleForAppendingLocked() throws -> FileHandle {
+        if let fileHandle {
+            return fileHandle
+        }
+
+        if !FileManager.default.fileExists(atPath: outputURL.path) {
+            if !FileManager.default.createFile(atPath: outputURL.path, contents: nil) {
+                directoryPrepared = false
+                try prepareDirectory()
+                if !FileManager.default.createFile(atPath: outputURL.path, contents: nil) {
+                    throw CocoaError(.fileWriteUnknown)
+                }
+            }
+        }
+
+        let handle = try FileHandle(forWritingTo: outputURL)
+        try handle.seekToEnd()
+        fileHandle = handle
+        return handle
+    }
+
+    private func closeFileHandleLocked() throws {
+        if let fileHandle {
+            try fileHandle.close()
+            self.fileHandle = nil
+        }
     }
 
     static func timestampString(from date: Date) -> String {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return formatter.string(from: date)
+        timestampFormatterLock.lock()
+        defer { timestampFormatterLock.unlock() }
+        return timestampFormatter.string(from: date)
     }
 }
 

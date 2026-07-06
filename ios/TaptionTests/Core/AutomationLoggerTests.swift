@@ -67,6 +67,19 @@ struct AutomationLoggerTests {
         #expect(lines[1].contains(#""event":"screen_viewed""#))
     }
 
+    @Test func resetTruncatesLogAfterRetainedAppendHandleWasOpened() throws {
+        let url = temporaryLogURL()
+        let logger = AutomationLogger(outputURL: url)
+
+        logger.log("before_reset")
+        try logger.reset()
+        logger.log("after_reset")
+
+        let records = try readRecords(from: url)
+        #expect(records.count == 1)
+        #expect(records[0]["event"] as? String == "after_reset")
+    }
+
     @Test func pathTailKeepsOnlyFilename() {
         let url = URL(fileURLWithPath: "/Users/example/private/movie.srt")
         #expect(AutomationLogger.pathTail(url) == "movie.srt")
