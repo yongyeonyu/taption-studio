@@ -15,16 +15,14 @@ This runbook does not prove completion. It only lists the next evidence needed t
 - Accepted: `false`
 - Safely blocked: `true`
 - Blocked reasons:
-  - slice0_remaining_cache_lane_freeze_missing
   - slice1_connected_ipad_go_no_go_proof_missing
   - retained_surface_migration_not_implemented
 - Next unblock actions:
-  - Finish remaining slice-0 gates: C1xx cache-lane freeze.
   - Run the slice-1 connected-iPad go/no-go proof for single render clock plus retained playhead layer at zoom > 1.
   - Keep legacy SwiftUI/cached surfaces until each retained-surface slice has two consecutive connected-device passes.
 - Proof boundary:
   - This item is an owner-approved render-architecture program, not a completed performance proof.
-  - Blocked is expected until the remaining slice-0 gates and the slice-1 device go/no-go proof exist.
+  - Blocked is expected until the retained-surface migration and slice-1 device go/no-go proof exist.
   - Simulator screenshot parity is visual fixture proof only and does not replace connected-iPad behavior proof.
 - Local command aids:
 ```bash

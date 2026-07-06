@@ -58,6 +58,21 @@
   `columnMode`를 default-injected parameter로 받아 테스트가 in-process
   `setenv` 대신 직접 mode를 주입하도록 바뀌었다. Tracked summary:
   `docs/validation_evidence/launch_resolved_flag_freeze_20260706.json`.
+- 완료: C1xx cache-lane freeze source audit gate를 닫았다. 보조 개발 채팅1
+  branch `codex/nle-cache-lane-freeze-audit` / commit
+  `a494bef4b36d959d3dfe3320ee61b65514eea588`를 `cherry-pick -x`로
+  취합했다. Gate는 timeline/waveform/subtitle-track/global-canvas/ruler/
+  viewport visual cache/memo/signature owner baseline을 고정하고, 새
+  hot-path cache owner/test file 추가를 fail-closed로 막으며, product/source
+  caches(`Core/Release/Media`, `Core/Release/Speech`, `Core/Common/Help`)는
+  스캔하되 freeze 대상에서 제외한다. Tracked summary:
+  `docs/validation_evidence/nle_cache_lane_freeze_20260706.json`.
+- 완료: retained-engine slice-1 dark spine을 착지했다. 크피디 executor lane
+  commit `337cfc4da`는 기존 파일 수정 없이 `TimelineSnapshot`,
+  `TimelineFrameInput`, `TimelineRenderClock`, `TimelineTrackHostView`와
+  `TimelineRenderSpineTests`를 추가했다. `AISS_NLE_RENDER_SPINE`은
+  launch-frozen default off라 shipping path는 legacy 그대로이며, 이 proof는
+  host/spine compile and focused-test proof only다.
 - 크피디 통신 확인: `cpd_delegate.sh --status` returned `status=ready`, and
   `cpd_delegate.sh --probe` created a physical handoff packet successfully.
 - 크피디 수정채택: latest launch-freeze handoff
@@ -81,8 +96,8 @@
     'generic/platform=iOS' build -quiet` 통과.
   - `git diff --check` 통과.
 - 남은 게이트: this is local source/test/build/simulator visual fixture proof
-  only. It does not close C1xx cache-lane freeze, retained-surface
-  implementation, connected-iPad 120Hz/CPU proof, or touch-to-photon proof.
+  only. It does not close retained-surface flag-on integration,
+  connected-iPad 120Hz/CPU proof, or touch-to-photon proof.
 
 ### `P0 fullscreen scrub seek coalescing`
 

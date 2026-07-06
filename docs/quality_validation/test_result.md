@@ -56,6 +56,16 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     longer use in-process `setenv`; column mode is injected directly. Tracked
     summary:
     `docs/validation_evidence/launch_resolved_flag_freeze_20260706.json`.
+  - Scope: C1xx cache-lane freeze source audit is now tracked by
+    `docs/validation_evidence/nle_cache_lane_freeze_20260706.json`; current
+    baseline counts are 84 owner keys / 88 owner instances and 8 cache tests,
+    with product/source caches scanned but excluded from timeline visual
+    freeze failures.
+  - Scope: retained-engine slice-1 dark spine landed with new
+    `TimelineSnapshot` / `TimelineFrameInput`, `TimelineRenderClock`,
+    `TimelineTrackHostView`, and `TimelineRenderSpineTests`. The flag
+    `AISS_NLE_RENDER_SPINE` defaults off, so this is local compile/focused-test
+    proof and not connected-iPad retained-surface behavior proof.
   - CPD route proof: `cpd_delegate.sh --status` returned `status=ready`, and
     `cpd_delegate.sh --probe` produced a physical handoff packet.
   - Focused script tests passed (`57 tests`):
@@ -72,6 +82,11 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     `WaveformLowResolutionCacheTests`,
     `PlaybackTickLeafIsolationPolicyTests`, and
     `WaveformRetainedRenderWindowPolicyTests`.
+  - Retained-spine focused simulator test passed on `iPad Air 11-inch (M4)`:
+    `TimelineRenderSpineTests`.
+  - Cache-freeze focused script test passed:
+    `python3 -m unittest ios/Scripts/test_audit_nle_cache_lane_freeze.py`
+    (`8 tests`); standalone audit, py_compile, and JSON validation passed.
   - Analyzer tests passed:
     `python3 -m unittest ios/Scripts/test_analyze_nle_perceived_delay.py`
     (`28 tests`).

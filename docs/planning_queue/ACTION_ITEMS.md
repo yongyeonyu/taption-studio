@@ -66,10 +66,10 @@
      retained-handle hardening, vDSP waveform extraction, retained-engine
      analyzer profile, fullscreen scrub seek coalescing, and the actual
      simulator screenshot parity capture, `timeline_drag_preview_updated`
-     payload/sink guard, and launch-resolved flag freeze. Remaining slice-0
-     blocker is C1xx cache-lane freeze before the spine slice; go/no-go is the
-     slice-1 device proof (120Hz playhead at zoom>1 with flag-on CPU <=
-     flag-off).
+     payload/sink guard, launch-resolved flag freeze, and C1xx cache-lane
+     freeze. Slice-0 local gates are now closed; go/no-go is the slice-1
+     retained-surface/device proof (120Hz playhead at zoom>1 with flag-on CPU
+     <= flag-off).
   1. Touch latency: physical two-finger slice UITouch proof is still required;
      internal replay remains separate. Physical UITouch evidence is now
      scheduled to be captured during the render-engine gesture slice.
@@ -217,9 +217,6 @@
   SwiftUI path):
   0. Pre-engine prerequisites (remaining live work only; completed slice-0
      support pieces moved to `complete_action_item.md`):
-     - FREEZE the parallel C1xx cache/memoization lane the moment the spine
-       lands (C149-C152 added four more caches on 2026-07-06 alone) —
-       teardown targets must not grow underneath the migration.
      - If device proof still shows diagnostic I/O pressure, finish the broader
        `InteractionDiagnosticsLogger` ring-buffer / utility-QoS drain follow-up
        without changing automation log schema.
@@ -251,6 +248,45 @@
      C110/C111 shadow bus, dense-primitive reducer, c137 overlay, the
      4-layer FrameXCoordinateCache stack (both instantiation sites incl.
      trackpad), and the 4 near-duplicate DiamondHandleView copies.
+     - Fullscreen dense-subtitle aggregation (`2026-07-06` owner intake):
+       when fullscreen timeline navigation/scrub is slow and subtitle
+       segments are too dense to inspect individually, do NOT draw every
+       segment as a full detail object. Add a paint-only aggregate strip pass
+       that coalesces adjacent visible subtitle spans into merged rect/layer
+       runs while preserving active/hover/edit-target segments as detail
+       layers. Desktop source-app parity anchor:
+       `/Users/u_mo_c/Downloads/ai_subtitle_studio/ui/timeline/paint_passes.py`
+       `build_aggregate_vector_subtitle_paint_plan(...)` plus
+       `/Users/u_mo_c/Downloads/ai_subtitle_studio/ui/timeline/timeline_paint.py`
+       `_draw_vector_subtitle_strips(...)`; roughcut paint also has
+       `coalesce_roughcut_paint_markers(...)`. Acceptance: the dense mode is
+       visual-only, never mutates subtitle model rows, never hides the active
+       or hovered segment, and has a focused planner test plus fullscreen
+       device proof comparing aggregate-on vs aggregate-off navigation cost.
+       Owner distribution hint: Dex owner = retained subtitle-track scene
+       implementation/proof; 보조1 = desktop parity audit; 보조2 = scene
+       builder/test plan; 보조3 = fullscreen device-proof checklist; 크PD =
+       file-scoped review of aggregate threshold and model-mutation boundary;
+       device proof = connected iPad fullscreen scrub/navigation; release
+       proof = none until the retained subtitle-track slice passes twice.
+       Root-cause/fix path to record in the implementation brief: treat the
+       observed drag/touch delay as touch-to-photon delay until proven
+       otherwise, with the leading hypothesis that fullscreen dense timelines
+       force too much post-touch work: every gesture tick can fan out through
+       SwiftUI/Canvas re-evaluation, multiple render clocks, per-visible
+       subtitle detail drawing, cache-signature checks, and non-snapshot
+       hit-testing. The fix is NOT a gesture-only patch: (a) measure
+       touch-down/move -> first visual-change with os_signpost/CADisplayLink
+       timestamps; (b) choose dense mode from visible pixel density
+       (`pps`, zoom, visible segment count, min segment width) and route
+       non-active segments to aggregate rect/layer runs; (c) keep active,
+       hovered, selected, edited, and handle-target segments on the detail
+       path; (d) drive fullscreen drag through the single
+       `TimelineRenderClock` / `FrameInput` mailbox and retained layer
+       transforms; (e) move hit-testing to sorted `TimelineSnapshot` arrays
+       with binary search; (f) prove aggregate-on lowers fullscreen
+       scrub/navigation CPU and touch-to-photon p95 without changing visual
+       parity outside intentionally aggregated dense spans.
   6. Input pipeline: GestureIntent sampled at vsync into FrameInput;
      coalesced/predicted touches (extend the proven
      `TimelineTrackpadTouchSurface` pattern); recognizers on the host view;

@@ -812,34 +812,77 @@ def launch_resolved_flag_freeze_facts(repo_root: Path) -> dict[str, Any]:
     }
 
 
+def nle_cache_lane_freeze_facts(repo_root: Path) -> dict[str, Any]:
+    path = repo_root / "docs/validation_evidence/nle_cache_lane_freeze_20260706.json"
+    payload = load_dict(path)
+    present = bool(path.is_file() and payload)
+    gates = payload.get("gates") if present else None
+    facts = payload.get("facts") if present else None
+    findings = payload.get("findings") if present else None
+    accepted = (
+        present
+        and payload.get("status") == "pass"
+        and isinstance(gates, dict)
+        and gates.get("timeline_visual_source_cache_lane_frozen") is True
+        and gates.get("timeline_visual_cache_tests_frozen") is True
+        and gates.get("product_source_caches_scanned_but_excluded_from_freeze") is True
+        and gates.get("deletion_only_changes_allowed") is True
+        and isinstance(findings, list)
+        and not findings
+    )
+    return {
+        "accepted": accepted,
+        "present": present,
+        "path": str(path),
+        "status": payload.get("status") if present else None,
+        "finding_count": len(findings) if isinstance(findings, list) else None,
+        "baseline_source_owner_key_count": (
+            facts.get("baseline_source_owner_key_count") if isinstance(facts, dict) else None
+        ),
+        "current_timeline_visual_source_owner_key_count": (
+            facts.get("current_timeline_visual_source_owner_key_count") if isinstance(facts, dict) else None
+        ),
+        "product_source_cache_owner_count": (
+            facts.get("product_source_cache_owner_count") if isinstance(facts, dict) else None
+        ),
+    }
+
+
 def nle_render_engine_restructure_item(repo_root: Path) -> dict[str, Any]:
     screenshot_capture = nle_screenshot_capture_facts(repo_root)
     drag_preview_guard = timeline_drag_preview_payload_guard_facts(repo_root)
     launch_flag_freeze = launch_resolved_flag_freeze_facts(repo_root)
-    remaining_slice0 = [
-        "C1xx cache-lane freeze",
-    ]
+    cache_lane_freeze = nle_cache_lane_freeze_facts(repo_root)
+    remaining_slice0 = []
     if not launch_flag_freeze["accepted"]:
-        remaining_slice0.insert(0, "launch-resolved flag freeze")
+        remaining_slice0.append("launch-resolved flag freeze")
+    if not cache_lane_freeze["accepted"]:
+        remaining_slice0.append("C1xx cache-lane freeze")
     if not screenshot_capture["accepted"]:
-        remaining_slice0.insert(1, "actual simulator screenshot capture")
+        remaining_slice0.append("actual simulator screenshot capture")
     if not drag_preview_guard["accepted"]:
-        remaining_slice0.insert(1, "timeline_drag_preview_updated payload/sink guard")
+        remaining_slice0.append("timeline_drag_preview_updated payload/sink guard")
+    blocked_reasons = [
+        "slice1_connected_ipad_go_no_go_proof_missing",
+        "retained_surface_migration_not_implemented",
+    ]
+    next_unblock_actions = [
+        "Run the slice-1 connected-iPad go/no-go proof for single render clock plus retained playhead layer at zoom > 1.",
+        "Keep legacy SwiftUI/cached surfaces until each retained-surface slice has two consecutive connected-device passes.",
+    ]
+    if remaining_slice0:
+        blocked_reasons.insert(0, "slice0_remaining_local_gates_missing")
+        next_unblock_actions.insert(
+            0,
+            f"Finish remaining slice-0 gates: {', '.join(remaining_slice0)}.",
+        )
     return static_blocked_item(
         "nle-render-engine-restructure-retained-surfaces",
-        blocked_reasons=[
-            "slice0_remaining_cache_lane_freeze_missing",
-            "slice1_connected_ipad_go_no_go_proof_missing",
-            "retained_surface_migration_not_implemented",
-        ],
-        next_unblock_actions=[
-            f"Finish remaining slice-0 gates: {', '.join(remaining_slice0)}.",
-            "Run the slice-1 connected-iPad go/no-go proof for single render clock plus retained playhead layer at zoom > 1.",
-            "Keep legacy SwiftUI/cached surfaces until each retained-surface slice has two consecutive connected-device passes.",
-        ],
+        blocked_reasons=blocked_reasons,
+        next_unblock_actions=next_unblock_actions,
         proof_boundary=[
             "This item is an owner-approved render-architecture program, not a completed performance proof.",
-            "Blocked is expected until the remaining slice-0 gates and the slice-1 device go/no-go proof exist.",
+            "Blocked is expected until the retained-surface migration and slice-1 device go/no-go proof exist.",
             "Simulator screenshot parity is visual fixture proof only and does not replace connected-iPad behavior proof.",
         ],
         facts={
@@ -850,6 +893,7 @@ def nle_render_engine_restructure_item(repo_root: Path) -> dict[str, Any]:
             "simulator_screenshot_capture": screenshot_capture,
             "timeline_drag_preview_payload_guard": drag_preview_guard,
             "launch_resolved_flag_freeze": launch_flag_freeze,
+            "nle_cache_lane_freeze": cache_lane_freeze,
         },
     )
 

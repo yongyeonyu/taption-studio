@@ -49,7 +49,14 @@ evidence surfaces.
   under lock, and `WaveformLowResolutionCacheTests` inject column mode directly
   instead of relying on in-process `setenv`; tracked summary:
   `docs/validation_evidence/launch_resolved_flag_freeze_20260706.json`.
-  Remaining NLE slice-0 work is C1xx cache-lane freeze.
+  The C1xx cache-lane freeze audit is also closed: source/test baseline
+  evidence in `docs/validation_evidence/nle_cache_lane_freeze_20260706.json`
+  now fails closed on new timeline visual cache/memo/signature owners while
+  excluding product/source caches. The retained-engine dark spine also landed
+  behind `AISS_NLE_RENDER_SPINE` default-off with new `TimelineSnapshot`,
+  `TimelineRenderClock`, `TimelineTrackHostView`, and `TimelineRenderSpineTests`.
+  Slice-0 local gates are closed; remaining NLE proof is retained-surface
+  integration plus connected-iPad 120Hz/CPU go/no-go.
 - Latest fullscreen/global-canvas scrub responsiveness slice: mid-scrub seeks
   now use AVPlayer completion-based in-flight coalescing through
   `VideoPlaybackUXController.scrubSeek`, and global-canvas overview scrub no
