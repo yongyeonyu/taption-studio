@@ -1337,7 +1337,12 @@ extension ContentViewModel {
         seek(toFrame: targetFrame, exact: exact)
     }
 
-    func seek(toFrame frame: Int, exact: Bool = false, clearsSelection: Bool = true) {
+    func seek(
+        toFrame frame: Int,
+        exact: Bool = false,
+        clearsSelection: Bool = true,
+        usesScrubCoalescing: Bool = false
+    ) {
         if clearsSelection {
             selectedSubtitleID = nil
             pendingPlaybackSelectionOverride = nil
@@ -1353,7 +1358,13 @@ extension ContentViewModel {
         lastExplicitSeekUptime = ProcessInfo.processInfo.systemUptime
         lastExplicitSeekFrame = targetState.currentFrame
         silentVideoState = targetState
-        playbackController.seek(to: cmTime, tolerance: tolerance, cancelsPendingSeeks: true)
+        if usesScrubCoalescing {
+            // Mid-scrub: completion-coalesced tolerance seek keeps the video
+            // preview tracking the finger at device decode speed.
+            playbackController.scrubSeek(to: cmTime, tolerance: tolerance)
+        } else {
+            playbackController.seek(to: cmTime, tolerance: tolerance, cancelsPendingSeeks: true)
+        }
         resetPlaybackPositionPublisher()
         setPlaybackActive(playbackController.isPlaying)
         _ = syncPlaybackActiveSubtitleIfNeeded(currentFrame: targetState.currentFrame)

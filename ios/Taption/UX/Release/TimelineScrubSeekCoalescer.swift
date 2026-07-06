@@ -61,8 +61,13 @@ enum TimelineScrubSeekPerformancePolicy {
     static let expandedLongVideoPreviewFPS = 12.0
     static let expandedVeryLongVideoPreviewFPS = 8.0
     static let expandedHugeVideoPreviewFPS = 6.0
-    static let globalCanvasOverviewPreviewFPS = 6.0
-    static let globalCanvasOverviewLongVideoPreviewFPS = 4.0
+    // Owner-reported fullscreen scrub regression fix: the 6/4 fps hard caps
+    // made fit-to-view scrubbing update the video only ~4-6x/sec. The real
+    // seek governor is now completion-based in-flight coalescing in
+    // VideoPlaybackUXController.scrubSeek, so these interval caps act only
+    // as an upper-bound safety net matching the default scrub cadence.
+    static let globalCanvasOverviewPreviewFPS = 30.0
+    static let globalCanvasOverviewLongVideoPreviewFPS = 15.0
     static let longVideoDuration: TimeInterval = 10 * 60
     static let veryLongVideoDuration: TimeInterval = 30 * 60
     static let hugeVideoDuration: TimeInterval = 60 * 60
@@ -116,8 +121,12 @@ enum TimelineScrubSeekPerformancePolicy {
         fps: Double,
         isGlobalCanvasOverview: Bool
     ) -> Int {
-        guard isGlobalCanvasOverview else { return 1 }
-        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
-        return max(6, Int((normalizedFPS / globalCanvasOverviewPreviewFPS).rounded()))
+        // Every visually meaningful frame move may seek; in-flight
+        // coalescing (not a coarse frame delta) absorbs decode pressure.
+        // The old overview delta of >= 6-10 frames made the fullscreen
+        // scrub preview visibly skip.
+        _ = isGlobalCanvasOverview
+        _ = fps
+        return 1
     }
 }

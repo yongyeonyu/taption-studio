@@ -396,7 +396,8 @@ extension ContentViewModel {
             seek(
                 toFrame: targetFrame,
                 exact: exactSeek,
-                clearsSelection: false
+                clearsSelection: false,
+                usesScrubCoalescing: !finished
             )
             logAutomation(
                 "timeline_drag_seek_performed",

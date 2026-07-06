@@ -132,8 +132,48 @@ final class VideoPlaybackUXController {
         if cancelsPendingSeeks {
             player?.currentItem?.cancelPendingSeeks()
         }
+        resetScrubSeekCoalescing()
         player?.seek(to: time, toleranceBefore: tolerance, toleranceAfter: tolerance)
         pause()
+    }
+
+    // MARK: - Scrub seek (in-flight coalescing)
+
+    /// Owner-reported fullscreen scrub fix: instead of a fixed low-rate
+    /// interval throttle (which made fit-to-view scrubbing update the video
+    /// only ~4x/sec), scrub seeks coalesce on seek COMPLETION — while one
+    /// seek is decoding, only the latest requested frame is kept pending and
+    /// is issued the moment the player finishes. Low-end devices therefore
+    /// self-throttle to their decode speed and ProMotion devices track the
+    /// finger at full rate.
+    private var isScrubSeekInFlight = false
+    private var pendingScrubSeek: (time: CMTime, tolerance: CMTime)?
+
+    func scrubSeek(to time: CMTime, tolerance: CMTime) {
+        guard let player else { return }
+        if isScrubSeekInFlight {
+            pendingScrubSeek = (time, tolerance)
+            return
+        }
+        isScrubSeekInFlight = true
+        player.seek(to: time, toleranceBefore: tolerance, toleranceAfter: tolerance) { [weak self] _ in
+            DispatchQueue.main.async { [weak self] in
+                self?.finishScrubSeek()
+            }
+        }
+        pause()
+    }
+
+    private func finishScrubSeek() {
+        isScrubSeekInFlight = false
+        guard let next = pendingScrubSeek else { return }
+        pendingScrubSeek = nil
+        scrubSeek(to: next.time, tolerance: next.tolerance)
+    }
+
+    func resetScrubSeekCoalescing() {
+        isScrubSeekInFlight = false
+        pendingScrubSeek = nil
     }
 
     func seekForLoop(to time: CMTime, tolerance: CMTime, cancelsPendingSeeks: Bool = true) {
@@ -177,6 +217,7 @@ final class VideoPlaybackUXController {
     func clear() {
         pause()
         tearDownObservers()
+        resetScrubSeekCoalescing()
         player = nil
         isPlaying = false
         sourceFPS = nil

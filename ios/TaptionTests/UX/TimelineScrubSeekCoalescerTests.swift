@@ -39,7 +39,7 @@ struct TimelineScrubSeekCoalescerTests {
         #expect(abs(interval - (1.0 / TimelineScrubSeekPerformancePolicy.expandedHugeVideoPreviewFPS)) < 0.000001)
     }
 
-    @Test func globalCanvasOverviewUsesSlowerPreviewSeekCadenceAndFrameDelta() {
+    @Test func globalCanvasOverviewKeepsDefaultCadenceWithoutFrameSkip() {
         let overviewFPS = TimelineScrubSeekPerformancePolicy.previewFPS(
             videoDuration: 5 * 60,
             isTimelineExpanded: true,
@@ -66,7 +66,13 @@ struct TimelineScrubSeekCoalescerTests {
         #expect(overviewFPS == TimelineScrubSeekPerformancePolicy.globalCanvasOverviewPreviewFPS)
         #expect(longOverviewFPS == TimelineScrubSeekPerformancePolicy.globalCanvasOverviewLongVideoPreviewFPS)
         #expect(abs(interval - (1.0 / TimelineScrubSeekPerformancePolicy.globalCanvasOverviewPreviewFPS)) < 0.000001)
-        #expect(frameDelta == 6)
+        // Owner-reported fullscreen scrub regression: the overview interval
+        // cap must stay at/above the default scrub cadence, and the frame
+        // delta must never skip visually meaningful moves — completion-based
+        // in-flight coalescing (VideoPlaybackUXController.scrubSeek) is the
+        // real decode-pressure governor.
+        #expect(TimelineScrubSeekPerformancePolicy.globalCanvasOverviewPreviewFPS >= TimelineScrubSeekPerformancePolicy.defaultPreviewFPS)
+        #expect(frameDelta == 1)
     }
 
     @Test func shortExpandedVideosKeepDefaultPreviewCadence() {
