@@ -15,6 +15,50 @@
 
 ## 2026-07-07
 
+### `integration-manager-agent-distribution-and-device-harness`
+
+- 완료: `ACTION_ITEMS.md`에 Dex integration-manager 운영 섹션을 추가해
+  남은 live items를 Group A-F로 묶고, 보조 개발 채팅1/2/3/크PD의
+  non-overlap 역할, Jammini/Antigravity 제외 원칙, connected-iPad proof
+  boundary, group closeout 조건을 기록했다. 이 섹션은 live item count를
+  늘리지 않는 execution addendum이며, gate audit의 15개 live item 상태를
+  유지한다.
+- 완료: 보조1 branch `codex/keyboard-focus-log-classifier` commit
+  `debdc8a89`를 cherry-pick해 `extract_keyboard_focus_incident.py`에
+  additive `keyboard_focus_matrix` output과
+  `--require-keyboard-focus-matrix` fail-closed mode를 추가했다. Matrix는
+  software-keyboard edit flicker, explicit keyboard hide, hardware-keyboard
+  no software-lift, external-keyboard route restore를 별도 lane으로
+  분리한다.
+- 완료: 보조2 branch `codex/xcui-device-harness` commit `35d939e71`을
+  cherry-pick해 connected physical iPad가 있을 때만 TaptionUITests/XCUITest
+  command manifest를 만들고, iPad가 없으면 `skipped_no_connected_ipad`로
+  exit 0 하는 script harness를 추가했다. The manifest explicitly keeps
+  `simulator_substituted=false` so simulator UITest cannot be mistaken for
+  connected-iPad behavior proof.
+- Owner files:
+  `docs/planning_queue/ACTION_ITEMS.md`,
+  `ios/Scripts/extract_keyboard_focus_incident.py`,
+  `ios/Scripts/test_extract_keyboard_focus_incident.py`,
+  `ios/Scripts/run_connected_ipad_taption_ui_tests.py`,
+  `ios/Scripts/test_run_connected_ipad_taption_ui_tests.py`.
+- 검증:
+  `python3 -m unittest ios/Scripts/test_extract_keyboard_focus_incident.py ios/Scripts/test_run_connected_ipad_taption_ui_tests.py`
+  passed (`17 tests`).
+- 검증: connected-iPad dry-run smoke passed:
+  `ios/Scripts/run_connected_ipad_taption_ui_tests.py --dry-run --run-id connected-ipad-taption-ui-tests-root-smoke --manifest-path /tmp/connected-ipad-taption-ui-tests-root-smoke.json`;
+  current iPad was detected, manifest status was `command_available`,
+  destination was `platform=iOS,id=00008112-000964980E45401E`, and
+  `simulator_substituted=false`.
+- 검증: `git diff --check` passed and
+  `python3 ios/Scripts/audit_live_action_item_gates.py --repo-root . --require-accounted`
+  reported `blocked_external_gates`, `item_count=15`,
+  `safely_blocked_count=15`, `all_local_gates_accounted=True`.
+- Proof boundary: this closes only manager distribution docs and scripts/test
+  harness readiness. It does not implement the keyboard UX fixes, run a real
+  external-keyboard proof, execute the XCUITest harness, or close any connected-
+  iPad behavior item.
+
 ### `photos-album-project-reopen-video-restore-regression` project-level restore slice
 
 - 완료: 최신 connected-iPad app-container diagnostic log

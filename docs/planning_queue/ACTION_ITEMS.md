@@ -136,6 +136,82 @@
   14. `high-tier-stt1-stt2-vad-ensemble`
   15. `rnnoise-audio-noise-reduction`
 
+## Execution Grouping / Agent Distribution
+
+- Manager rule (`2026-07-07 KST`): Dex is the final integration owner for all
+  live items. 보조 개발 채팅1, 보조 개발 채팅2, 보조 개발 채팅3, and 크PD may
+  work in parallel only on bounded, non-overlapping scopes. Jammini/Antigravity
+  is out of scope because tokens are unavailable; do not ask any agent to find
+  or use Jammini/Antigravity.
+- Agent output is advisory until Dex reviews it. Dex must classify each handoff
+  as adopted, adopted-with-modifications, deferred, or rejected before merging
+  it into main, docs, tests, or proof ledgers.
+- Group completion requires Dex final review, focused tests, generic iOS build,
+  connected-iPad proof when the item is device-gated, main commit/push, and
+  iPad install/download before moving any live work to
+  `complete_action_item.md`.
+- Current execution groups:
+  - Group A, performance spine + touch latency:
+    `nle-render-engine-restructure-retained-surfaces` and
+    `touch-latency-procreate-class-input-pipeline`.
+    Dex owns retained-engine/input implementation and connected-device proof;
+    보조1 audits UIKit/coalesced/predicted touch and source parity; 보조2 owns
+    snapshot/FrameInput/test matrix lanes; 보조3 owns connected-iPad
+    touch-to-photon and 120Hz proof checklists; 크PD owns heavy read-only
+    architecture, publish/fan-out, and false-confidence review.
+  - Group B, keyboard/focus:
+    `ipad-keyboard-spurious-popup-stuck-dismissal`,
+    `restore-external-keyboard-input-regression`, and
+    `hardware-keyboard-inline-subtitle-edit-mode`. Restore shipped external
+    keyboard routes first, then layer inline hardware-keyboard edit behavior,
+    then prove software-keyboard hide/stability regressions. Device proof must
+    include real external keyboard and no-hardware control runs.
+  - Group C, VAD/cut/silence:
+    `manual-vad-menu-and-explicit-speech-region-detection` and
+    `manual-vad-cut-boundary-detection-ruler-snap-and-stt-alignment`, including
+    the VAD-menu video cut-boundary option and silence-overwrite bypass
+    follow-up. Keep audio VAD, visual cut-boundary authority, ruler handles,
+    magnetic snapping, and STT edge alignment as distinct proof surfaces.
+  - Group D, project-open + Photos album reopen:
+    `project-open-time-to-interactive-and-browser-tap-feedback` and
+    `photos-album-project-reopen-video-restore-regression`. Photos album
+    restore correctness is P0 and must land before treating progressive
+    project-open responsiveness as closed. Direct Photos picker success is only
+    a control, not project reopen closure.
+  - Group E, NLE multiclip editing + playback clip operations:
+    `nle-project-compatibility-and-multiclip-editing`, including staged clip
+    length affordance, playhead slice action menu, upward-handle clip split, and
+    main playback scissors cut at current playhead. Visual affordances remain
+    dependent on retained/input proof where noted; model-side split tests can
+    proceed independently.
+  - Group F, editor layout/interaction:
+    double-tap selected-subtitle centering before edit focus and edit-mode video
+    player resize pushing main playback controls. Keep these as layout/navigation
+    work with no model mutation; coordinate with Group B when keyboard lift
+    geometry is touched.
+- Independent tracks are not part of the first parallel fan-out unless Dex
+  explicitly opens them: `recognition-model-lifecycle-hardening`,
+  `app-store-closeout`, `ipad-portrait-refinement-and-iphone-support`,
+  `high-tier-stt1-stt2-vad-ensemble`, and `rnnoise-audio-noise-reduction`.
+
+## Connected-iPad Validation Harness Addendum
+
+- Cross-cutting validation item (`connected-ipad-taption-uitests-validation-
+  harness`): when a connected iPad is detected, the validation loop for any
+  device-gated group must include the Taption UI test app / `TaptionUITests` /
+  XCUITest harness when that harness can exercise the relevant path. If no iPad
+  is connected, record `skipped_no_connected_ipad`; do not silently substitute
+  simulator UITest proof for connected-iPad behavior proof.
+- XCUITest can cover fixture setup, project open flows, screenshot/log capture,
+  taps, simple drags, and scripted UI state checks. It does not replace manual
+  physical multi-touch, real external keyboard, owner feel checks, or
+  touch-to-photon performance proof when those are the acceptance gates.
+- Suggested owner split: Dex owns harness/script gating and report fields;
+  보조1 audits scheme/script coverage; 보조2 adds skip/fail-closed analyzer or
+  script tests; 보조3 maintains connected-iPad UI test proof checklists; 크PD
+  reviews false-confidence and device-proof boundaries. Release proof remains
+  separate from behavior proof.
+
 ## 대표님 확인 필요 / Owner Decision Queue
 
 - These are not delegated implementation tasks. Keep them blocked until the

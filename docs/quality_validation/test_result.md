@@ -62,6 +62,36 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     `photos-album-project-reopen-video-restore-regression` live item remains
     open until the same album-backed project is reopened successfully on the
     connected iPad and current-session logs show restored video playback.
+- latest integration-manager / connected-iPad validation harness slice:
+  - Scope: `ACTION_ITEMS.md` now includes execution grouping for Dex-managed
+    Group A-F fan-out across 보조 개발 채팅1/2/3 and 크PD, plus the explicit
+    rule that Jammini/Antigravity is not used while tokens are unavailable.
+    The new grouping is an execution addendum and does not change the live item
+    count.
+  - Scope: `extract_keyboard_focus_incident.py` now emits additive
+    `keyboard_focus_matrix` lanes for software-keyboard edit-mode flicker,
+    explicit keyboard hide, hardware-keyboard no software-lift, and external
+    keyboard route restoration, with a fail-closed
+    `--require-keyboard-focus-matrix` mode for current log proof.
+  - Scope: `run_connected_ipad_taption_ui_tests.py` adds a physical-iPad-only
+    TaptionUITests/XCUITest harness manifest. When a connected iPad is present,
+    dry-run reports the concrete `xcodebuild test` command; when no iPad is
+    present, it records `skipped_no_connected_ipad` and never substitutes the
+    simulator.
+  - Script tests passed:
+    `python3 -m unittest ios/Scripts/test_extract_keyboard_focus_incident.py ios/Scripts/test_run_connected_ipad_taption_ui_tests.py`
+    (`17 tests`).
+  - Connected-iPad harness dry-run passed with
+    `ios/Scripts/run_connected_ipad_taption_ui_tests.py --dry-run --run-id connected-ipad-taption-ui-tests-root-smoke --manifest-path /tmp/connected-ipad-taption-ui-tests-root-smoke.json`;
+    manifest status was `command_available`, the destination used
+    `platform=iOS,id=00008112-000964980E45401E`, and
+    `simulator_substituted=false`.
+  - `git diff --check` passed and live action gate audit remained accounted:
+    `blocked_external_gates`, `item_count=15`,
+    `safely_blocked_count=15`, `all_local_gates_accounted=True`.
+  - Proof boundary: this is scripts/docs/harness readiness only. It does not
+    execute a real XCUITest proof run and does not close physical multi-touch,
+    real external-keyboard, manual feel, or connected-iPad behavior gates.
 - latest external-keyboard regression diagnostic slice:
   - Scope: `GlobalKeyboardShortcutResponder` now logs
     `input_keyboard_responder_lifecycle` and `input_first_responder_probe` so

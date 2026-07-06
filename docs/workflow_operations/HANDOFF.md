@@ -25,6 +25,20 @@ evidence surfaces.
 
 ## Latest Repository Note
 
+2026-07-07:
+
+- Latest integration-manager / validation harness slice: Dex added
+  `ACTION_ITEMS.md` execution grouping for Group A-F fan-out across 보조 개발
+  채팅1/2/3 and 크PD, with Jammini/Antigravity explicitly excluded while tokens
+  are unavailable. 보조1's keyboard focus classifier branch and 보조2's
+  connected-iPad TaptionUITests harness branch were adopted. Script tests passed
+  (`17 tests`), connected-iPad harness dry-run detected iPad
+  `00008112-000964980E45401E` and produced an xcodebuild command with
+  `simulator_substituted=false`, `git diff --check` passed, and live gate audit
+  remained `blocked_external_gates` with 15 accounted safely blocked items.
+  This is manager/docs/scripts readiness only; it does not close physical
+  keyboard, multi-touch, manual feel, or behavior proof items.
+
 2026-07-06:
 
 - Latest Photos project / refresh-rate / slice-action source slice: Dex used
