@@ -47,24 +47,29 @@ struct DetailedWaveformView: View {
                 )
             }
             let columnRenderMaxHeight = 14
+            let waveformColumnWidth = waveformRect.map {
+                max(1, Int(($0.width * CGFloat(editorInterfaceSettings.waveformColumnWidthMultiplier)).rounded(.up)))
+            }
             let renderSignature = layout.flatMap { layout -> WaveformColumnRenderSignature? in
-                guard let waveformRect else { return nil }
+                guard let waveformColumnWidth else { return nil }
                 return WaveformColumnRenderSignature(
                     cache: cache,
-                    width: max(1, Int((waveformRect.width * CGFloat(editorInterfaceSettings.waveformColumnWidthMultiplier)).rounded(.up))),
+                    width: waveformColumnWidth,
                     visibleStart: layout.sampleStart,
                     visibleEnd: layout.sampleEnd,
                     maxHeight: columnRenderMaxHeight
                 )
             }
             let columns = layout.flatMap { layout -> [WaveformCacheColumn]? in
-                guard let waveformRect else { return nil }
+                guard let waveformColumnWidth,
+                      let renderSignature else { return nil }
                 return columnRenderCache.columns(
                     cache: cache,
-                    width: max(1, Int((waveformRect.width * CGFloat(editorInterfaceSettings.waveformColumnWidthMultiplier)).rounded(.up))),
+                    width: waveformColumnWidth,
                     visibleStart: layout.sampleStart,
                     visibleEnd: layout.sampleEnd,
-                    maxHeight: columnRenderMaxHeight
+                    maxHeight: columnRenderMaxHeight,
+                    signature: renderSignature
                 )
             } ?? []
             Canvas(rendersAsynchronously: TimelineRenderPerformanceTuning.usesAsyncWaveformCanvas) { context, _ in

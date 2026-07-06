@@ -1404,6 +1404,18 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
   failed before test-body execution with
   `FBSOpenApplicationServiceErrorDomain` / `Busy`; generic iOS build and
   simulator `build-for-testing` passed.
+- `2026-07-06 KST` C150 waveform render-signature dedup validation:
+  `DetailedWaveformView` now computes waveform column width and
+  `WaveformColumnRenderSignature` once and passes the same signature to
+  `WaveformColumnRenderCache`, preserving the `.id(renderSignature)` value while
+  removing the duplicate signature/fingerprint build from the hot waveform
+  render path. Passed `git diff --check`, focused simulator
+  `TaptionTests/WaveformColumnRenderCacheTests`,
+  `TaptionTests/WaveformVisibleRegionLayoutTests`,
+  `TaptionTests/WaveformSpeechOverlayLayoutTests`,
+  `TaptionTests/WaveformSpeechOverlayMergeCacheTests`, and generic iOS build.
+  This remains source/simulator/build proof only; no current-HEAD connected-iPad
+  runtime proof is claimed.
 
 ## Active Proof Rules
 

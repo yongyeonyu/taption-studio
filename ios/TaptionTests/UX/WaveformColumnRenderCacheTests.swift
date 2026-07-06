@@ -111,6 +111,72 @@ final class WaveformColumnRenderCacheTests: XCTestCase {
         XCTAssertEqual(Set([first, second]).count, 2)
     }
 
+    @MainActor
+    func testPrecomputedSignaturePathReusesColumnsWithoutSecondSignatureRebuild() {
+        let renderCache = WaveformColumnRenderCache()
+        let waveformCache = makeWaveformCache()
+        let signature = WaveformColumnRenderSignature(
+            cache: waveformCache,
+            width: 320,
+            visibleStart: 1,
+            visibleEnd: 8,
+            maxHeight: 14
+        )
+
+        let first = renderCache.columns(
+            cache: waveformCache,
+            width: 320,
+            visibleStart: 1,
+            visibleEnd: 8,
+            maxHeight: 14,
+            signature: signature
+        )
+        let second = renderCache.columns(
+            cache: waveformCache,
+            width: 320,
+            visibleStart: 1,
+            visibleEnd: 8,
+            maxHeight: 14,
+            signature: signature
+        )
+
+        XCTAssertEqual(first, second)
+        XCTAssertEqual(renderCache.rebuildCount, 1)
+    }
+
+    @MainActor
+    func testPrecomputedSignatureMatchesLegacyColumnPath() {
+        let waveformCache = makeWaveformCache()
+        let legacyCache = WaveformColumnRenderCache()
+        let precomputedCache = WaveformColumnRenderCache()
+        let signature = WaveformColumnRenderSignature(
+            cache: waveformCache,
+            width: 320,
+            visibleStart: 1,
+            visibleEnd: 8,
+            maxHeight: 14
+        )
+
+        let legacy = legacyCache.columns(
+            cache: waveformCache,
+            width: 320,
+            visibleStart: 1,
+            visibleEnd: 8,
+            maxHeight: 14
+        )
+        let precomputed = precomputedCache.columns(
+            cache: waveformCache,
+            width: 320,
+            visibleStart: 1,
+            visibleEnd: 8,
+            maxHeight: 14,
+            signature: signature
+        )
+
+        XCTAssertEqual(precomputed, legacy)
+        XCTAssertEqual(precomputedCache.rebuildCount, legacyCache.rebuildCount)
+    }
+
     func testWaveformPanelRenderIdentityChangesWhenPeakContentChangesWithSameDescriptorShape() {
         let progressCache = makeWaveformCache(
             peaks: Array(repeating: 0, count: 1_200),

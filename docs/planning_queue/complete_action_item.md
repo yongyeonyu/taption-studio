@@ -217,6 +217,19 @@
   clip identity/track/order/kind/frame ranges. Focused simulator
   `SubtitleGlobalCanvasSnapshotTests` passed. This is source/simulator proof
   only; it does not close physical UITouch proof.
+- 추가 완료: `2026-07-06 KST` KPD post-C149 review selected C150 waveform
+  render-signature dedup as the next simulator-feasible waveform responsiveness
+  slice. `DetailedWaveformView` now computes waveform column width and
+  `WaveformColumnRenderSignature` once per body pass, reuses that exact
+  signature for both `.id(renderSignature)` and `WaveformColumnRenderCache`
+  lookup, and avoids rebuilding the signature/fingerprint a second time inside
+  the hot render path. `WaveformColumnRenderCache` keeps the legacy API and adds
+  a precomputed-signature path so cache equality semantics stay unchanged.
+  Passed `git diff --check`, focused simulator `WaveformColumnRenderCacheTests`,
+  `WaveformVisibleRegionLayoutTests`, `WaveformSpeechOverlayLayoutTests`, and
+  `WaveformSpeechOverlayMergeCacheTests`, plus generic iOS build. This is
+  source/simulator/build proof only; it does not close physical UITouch proof or
+  device `cache_hit=true` waveform/VAD reload proof.
 - 같은 closeout 배치의 작은 UX/source-safety hardening도 완료로 보관한다:
   managed-folder scan이 기존 recent-project recency를 갱신하지 않도록 유지,
   gap-row active-edit single tap selection-only, empty left split-preview

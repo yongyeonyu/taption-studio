@@ -96,6 +96,24 @@ final class WaveformColumnRenderCache: ObservableObject {
             visibleEnd: visibleEnd,
             maxHeight: maxHeight
         )
+        return columns(
+            cache: cache,
+            width: width,
+            visibleStart: visibleStart,
+            visibleEnd: visibleEnd,
+            maxHeight: maxHeight,
+            signature: signature
+        )
+    }
+
+    func columns(
+        cache: WaveformLowResolutionCache,
+        width: Int,
+        visibleStart: TimeInterval,
+        visibleEnd: TimeInterval,
+        maxHeight: Int,
+        signature: WaveformColumnRenderSignature
+    ) -> [WaveformCacheColumn] {
         if signature == lastSignature {
             return lastColumns
         }
