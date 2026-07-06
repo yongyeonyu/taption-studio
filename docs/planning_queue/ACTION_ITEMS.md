@@ -1314,6 +1314,10 @@
   plus `AVPlayerItem.status`, time-control status, waiting reason, and attempt
   count so current-session logs can prove `ready_to_play` for the same reopen
   rather than reusing a launch-level player-ready sample.
+- Gate hardening follow-up (`2026-07-07`): the Photos reopen analyzer now
+  requires an explicit same-trace `nle_multisource_player_ready` event for the
+  `player_ready` chain step. A ready-looking
+  `nle_multisource_composition_rebuild_completed` row is not enough by itself.
 - Evidence anchors to inspect before implementation:
   `ios/Taption/UI/Release/ContentViewModel+ProjectImports.swift`
   (`loadAISSProject`, `restorePhotoLibraryVideoForProjectLoad`,

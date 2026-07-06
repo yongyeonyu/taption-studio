@@ -140,6 +140,33 @@
   connected-iPad album-backed project-file or recent-project reopen log with
   video/player ready and playback proof.
 
+### `photos-project-reopen-nle-player-ready-gate`
+
+- 완료: 보조1 branch `codex/project-open-proof-readiness` /
+  commit `fffeca6cba38726786f98a7dba64c285169af698`를 Dex가 검토해
+  `cherry-pick -x`로 취합했다.
+- 완료: Photos project reopen analyzer now requires explicit same-trace
+  `nle_multisource_player_ready` for the `player_ready` proof step.
+  `nle_multisource_composition_rebuild_completed` with ready-looking item
+  fields no longer closes the reopen proof by itself.
+- 완료: wrapper tests now cover both session-id-only reopen chains and full
+  reopen chains missing the post-rebuild NLE player-ready marker.
+- Owner files:
+  `ios/Scripts/analyze_photos_project_reopen_log.py`,
+  `ios/Scripts/test_analyze_photos_project_reopen_log.py`,
+  `ios/Scripts/test_run_photos_project_reopen_log_gate.py`.
+- 검증:
+  - `python3 -m unittest ios/Scripts/test_analyze_photos_project_reopen_log.py
+    ios/Scripts/test_run_photos_project_reopen_log_gate.py` 통과 (`24 tests`).
+  - `python3 ios/Scripts/audit_live_action_item_gates.py --repo-root .
+    --require-accounted` 통과: `16` items, `accepted_count=0`,
+    `safely_blocked_count=16`.
+  - `git diff --check HEAD~1..HEAD` 통과.
+- 남은 게이트: this is scripts/tests readiness only. It does not close the
+  Photos reopen live item without a fresh connected-iPad album-backed
+  project-file/recent/autosave reopen log carrying the per-reopen trace and
+  same-trace `nle_multisource_player_ready`.
+
 ### `settings-modal-generous-unified-tab-size` local frame slice
 
 - 완료: 보조2 branch `codex/settings-modal-unified-frame` /

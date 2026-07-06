@@ -47,6 +47,13 @@ def success_rows(trace_id: str = "project-reopen", start_ms: int = 1000) -> list
             item_status="ready_to_play",
             composition_rebuild_elapsed_ms=40
         ),
+        row(
+            "nle_multisource_player_ready",
+            140,
+            status="ready",
+            player_ready=True,
+            item_status="ready_to_play",
+        ),
     ]
 
 
@@ -72,6 +79,8 @@ class PhotosProjectReopenLogAnalyzerTests(unittest.TestCase):
         self.assertEqual(payload["status"], "passed")
         self.assertEqual(payload["failures"], [])
         self.assertEqual(payload["project_reopen_matrix"]["status"], "passed")
+        self.assertTrue(payload["project_reopen_matrix"]["requires_nle_multisource_player_ready"])
+        self.assertTrue(payload["proof_boundary"]["requires_nle_multisource_player_ready"])
         self.assertFalse(payload["proof_boundary"]["direct_picker_success_closes_project_reopen"])
         self.assertEqual(
             payload["reopen_type_matrix"]["recent_project_open"]["status"],
@@ -242,7 +251,10 @@ class PhotosProjectReopenLogAnalyzerTests(unittest.TestCase):
             log = Path(temp) / "player.jsonl"
             rows = success_rows()
             for row in rows:
-                if row["event"] == "nle_multisource_composition_rebuild_completed":
+                if row["event"] in {
+                    "nle_multisource_composition_rebuild_completed",
+                    "nle_multisource_player_ready",
+                }:
                     row["is_player_ready"] = True
                     row["item_status"] = "failed"
             write_jsonl(log, rows)
@@ -258,7 +270,10 @@ class PhotosProjectReopenLogAnalyzerTests(unittest.TestCase):
             log = Path(temp) / "player-object-only.jsonl"
             rows = success_rows()
             for row in rows:
-                if row["event"] == "nle_multisource_composition_rebuild_completed":
+                if row["event"] in {
+                    "nle_multisource_composition_rebuild_completed",
+                    "nle_multisource_player_ready",
+                }:
                     row.pop("item_status", None)
                     row["is_player_ready"] = True
             write_jsonl(log, rows)
@@ -272,7 +287,11 @@ class PhotosProjectReopenLogAnalyzerTests(unittest.TestCase):
     def test_post_rebuild_player_ready_event_can_close_ready_step(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             log = Path(temp) / "post-ready.jsonl"
-            rows = success_rows()
+            rows = [
+                row
+                for row in success_rows()
+                if row["event"] != "nle_multisource_player_ready"
+            ]
             for row in rows:
                 if row["event"] == "nle_multisource_composition_rebuild_completed":
                     row["item_status"] = "unknown"
@@ -291,6 +310,22 @@ class PhotosProjectReopenLogAnalyzerTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
         payload = json.loads(result.stdout)
         self.assertEqual(payload["project_reopen_matrix"]["status"], "passed")
+
+    def test_ready_composition_without_nle_player_ready_event_is_not_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            log = Path(temp) / "missing-nle-player-ready.jsonl"
+            rows = [
+                row
+                for row in success_rows()
+                if row["event"] != "nle_multisource_player_ready"
+            ]
+            write_jsonl(log, rows)
+            result = self.run_analyzer(log, "--latest-trace")
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertIn("nle_multisource_player_ready_missing", payload["failures"])
+        self.assertIn("player_ready", payload["project_reopen_matrix"]["missing_required_steps"])
 
     def test_launch_session_id_without_project_open_trace_is_not_closed(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

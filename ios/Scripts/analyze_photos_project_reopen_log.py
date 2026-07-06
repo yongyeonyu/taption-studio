@@ -365,16 +365,6 @@ def player_ready(event: LogEvent | None) -> bool:
     return False
 
 
-def player_object_present(event: LogEvent | None) -> bool:
-    if event is None:
-        return False
-    return (
-        bool_value(event.record.get("is_player_ready"))
-        or bool_value(event.record.get("player_ready"))
-        or bool_value(event.record.get("ui_player_ready"))
-    )
-
-
 def event_names(events: list[LogEvent]) -> set[str]:
     return {event.event_name for event in events}
 
@@ -405,13 +395,8 @@ def chain_step_events(events: list[LogEvent]) -> dict[str, LogEvent | None]:
         or first_event(events, "nle_photo_library_runtime_reattachment_completed")
     )
     composition_complete = first_event(events, "composition_rebuild_completed")
-    player_event = composition_complete if player_ready(composition_complete) else None
-    if player_event is None:
-        nle_player_event = first_event(events, "nle_multisource_player_ready")
-        player_event = nle_player_event if player_ready(nle_player_event) else None
-    if player_event is None:
-        beta_player_event = first_event(events, "beta_device_test_player_ready")
-        player_event = beta_player_event if player_ready(beta_player_event) else None
+    nle_player_event = first_event(events, "nle_multisource_player_ready")
+    player_event = nle_player_event if player_ready(nle_player_event) else None
     return {
         "project_loaded": first_event(events, "project_loaded"),
         "project_photo_video_restore_requested": first_event(events, "project_photo_video_restore_requested"),
@@ -519,13 +504,12 @@ def classify_failure(events: list[LogEvent], steps: dict[str, LogEvent | None]) 
         failures.append("composition_rebuild_failed")
 
     completed = steps["composition_rebuild_completed"]
-    if (
-        completed is not None
-        and steps["player_ready"] is None
-        and player_object_present(completed)
-        and not player_ready(completed)
-    ):
-        failures.append("player_not_ready_after_composition_rebuild")
+    if completed is not None and steps["player_ready"] is None:
+        nle_player_event = first_event(events, "nle_multisource_player_ready")
+        if nle_player_event is None:
+            failures.append("nle_multisource_player_ready_missing")
+        else:
+            failures.append("player_not_ready_after_composition_rebuild")
 
     if completed is None and not any(
         failure.startswith("composition_rebuild") for failure in failures
@@ -617,6 +601,7 @@ def classify_project_reopen(events: list[LogEvent]) -> dict[str, Any]:
         "missing_required_steps": [] if success else missing_steps,
         "required_chain": list(REQUIRED_PROJECT_REOPEN_CHAIN),
         "requires_project_open_trace_id": True,
+        "requires_nle_multisource_player_ready": True,
         "project_open_trace_id_present": has_reopen_trace_id,
         "steps": {
             step: compact_event(event)
@@ -665,6 +650,7 @@ def analyze(
             "simulator_source_or_build_closes_project_reopen": False,
             "requires_connected_ipad_project_reopen_logs": True,
             "requires_project_open_trace_id": True,
+            "requires_nle_multisource_player_ready": True,
             "manual_photos_selection_required_when_automation_cannot_drive_picker": (
                 status == "manual_required"
             ),

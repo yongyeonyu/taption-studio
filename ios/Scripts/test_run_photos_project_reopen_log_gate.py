@@ -104,6 +104,7 @@ class PhotosProjectReopenLogGateWrapperTests(unittest.TestCase):
                     {{"event":"project_photo_video_restored","automation_session_id":"launch-session","project_open_trace_id":"project-reopen","timestamp_ms":1055,"source":"photo_library_project","status":"ok","is_player_ready":true,"nle_runtime_attached_clip_count":2,"nle_video_clip_count":2}}
                     {{"event":"nle_photo_library_runtime_asset_attached","automation_session_id":"launch-session","project_open_trace_id":"project-reopen","timestamp_ms":1070,"status":"ok","attached_clip_count":2}}
                     {{"event":"nle_multisource_composition_rebuild_completed","automation_session_id":"launch-session","project_open_trace_id":"project-reopen","timestamp_ms":1130,"status":"ok","is_player_ready":true,"item_status":"ready_to_play","composition_rebuild_elapsed_ms":40}}
+                    {{"event":"nle_multisource_player_ready","automation_session_id":"launch-session","project_open_trace_id":"project-reopen","timestamp_ms":1140,"status":"ready","player_ready":true,"item_status":"ready_to_play"}}
                     JSONL
                     : > "$OUTPUT_DIR/20260707-030000-${{DEVICE_LABEL}}-input.jsonl"
                     """
@@ -177,6 +178,57 @@ class PhotosProjectReopenLogGateWrapperTests(unittest.TestCase):
 
         self.assertEqual(result.returncode, 4, result.stderr + result.stdout)
         self.assertIn("No fresh interaction input log", result.stderr)
+
+    def test_session_id_only_reopen_chain_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            output_dir = Path(temp) / "automation"
+            collect_script = self.write_collect_script(
+                Path(temp) / "collect.sh",
+                textwrap.dedent(
+                    """
+                    cat > "$OUTPUT_DIR/20260707-034000-${DEVICE_LABEL}-latest.jsonl" <<'JSONL'
+                    {"event":"recent_project_opened","automation_session_id":"launch-session","timestamp_ms":1000,"status":"requested"}
+                    {"event":"project_loaded","automation_session_id":"launch-session","timestamp_ms":1010,"status":"ok"}
+                    {"event":"project_photo_video_restore_requested","automation_session_id":"launch-session","timestamp_ms":1020,"source":"photo_library_project","status":"requested"}
+                    {"event":"project_photo_video_loaded","automation_session_id":"launch-session","timestamp_ms":1040,"source":"photo_library","playback_source":"photos_project_restore","status":"ok","is_player_ready":true}
+                    {"event":"project_photo_video_restored","automation_session_id":"launch-session","timestamp_ms":1055,"source":"photo_library_project","status":"ok","is_player_ready":true,"nle_runtime_attached_clip_count":2,"nle_video_clip_count":2}
+                    {"event":"nle_photo_library_runtime_asset_attached","automation_session_id":"launch-session","timestamp_ms":1070,"status":"ok","attached_clip_count":2}
+                    {"event":"nle_multisource_composition_rebuild_completed","automation_session_id":"launch-session","timestamp_ms":1130,"status":"ok","is_player_ready":true,"item_status":"ready_to_play","composition_rebuild_elapsed_ms":40}
+                    {"event":"nle_multisource_player_ready","automation_session_id":"launch-session","timestamp_ms":1140,"status":"ready","player_ready":true,"item_status":"ready_to_play"}
+                    JSONL
+                    : > "$OUTPUT_DIR/20260707-034000-${DEVICE_LABEL}-input.jsonl"
+                    """
+                ).strip(),
+            )
+            result = self.run_gate(output_dir=output_dir, collect_script=collect_script)
+
+        self.assertEqual(result.returncode, 5, result.stderr + result.stdout)
+        self.assertIn("failed_project_open_trace_id_missing", result.stdout)
+
+    def test_missing_nle_player_ready_marker_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            output_dir = Path(temp) / "automation"
+            collect_script = self.write_collect_script(
+                Path(temp) / "collect.sh",
+                textwrap.dedent(
+                    """
+                    cat > "$OUTPUT_DIR/20260707-035000-${DEVICE_LABEL}-latest.jsonl" <<'JSONL'
+                    {"event":"recent_project_opened","automation_session_id":"launch-session","project_open_trace_id":"project-reopen","timestamp_ms":1000,"status":"requested"}
+                    {"event":"project_loaded","automation_session_id":"launch-session","project_open_trace_id":"project-reopen","timestamp_ms":1010,"status":"ok"}
+                    {"event":"project_photo_video_restore_requested","automation_session_id":"launch-session","project_open_trace_id":"project-reopen","timestamp_ms":1020,"source":"photo_library_project","status":"requested"}
+                    {"event":"project_photo_video_loaded","automation_session_id":"launch-session","project_open_trace_id":"project-reopen","timestamp_ms":1040,"source":"photo_library","playback_source":"photos_project_restore","status":"ok","is_player_ready":true}
+                    {"event":"project_photo_video_restored","automation_session_id":"launch-session","project_open_trace_id":"project-reopen","timestamp_ms":1055,"source":"photo_library_project","status":"ok","is_player_ready":true,"nle_runtime_attached_clip_count":2,"nle_video_clip_count":2}
+                    {"event":"nle_photo_library_runtime_asset_attached","automation_session_id":"launch-session","project_open_trace_id":"project-reopen","timestamp_ms":1070,"status":"ok","attached_clip_count":2}
+                    {"event":"nle_multisource_composition_rebuild_completed","automation_session_id":"launch-session","project_open_trace_id":"project-reopen","timestamp_ms":1130,"status":"ok","is_player_ready":true,"item_status":"ready_to_play","composition_rebuild_elapsed_ms":40}
+                    JSONL
+                    : > "$OUTPUT_DIR/20260707-035000-${DEVICE_LABEL}-input.jsonl"
+                    """
+                ).strip(),
+            )
+            result = self.run_gate(output_dir=output_dir, collect_script=collect_script)
+
+        self.assertEqual(result.returncode, 5, result.stderr + result.stdout)
+        self.assertIn("failed_nle_multisource_player_ready_missing", result.stdout)
 
 
 if __name__ == "__main__":
