@@ -1664,6 +1664,21 @@ extension ContentViewModelTests {
         model.syncPlaybackState(currentTime: 1.02)
         model.syncPlaybackState(currentTime: 1.02)
         model.syncPlaybackState(currentTime: 1.08)
+        model.logPlaybackDiagnosticEvent(
+            VideoPlaybackDiagnosticEvent(
+                reason: "access_log",
+                timeControlStatus: "playing",
+                reasonForWaitingToPlay: "none",
+                isPlaybackBufferEmpty: false,
+                isPlaybackLikelyToKeepUp: true,
+                isPlaybackBufferFull: false,
+                sourceFPS: 30,
+                observerFPS: 30,
+                droppedVideoFrames: 2,
+                stallCount: nil,
+                observedBitrate: nil
+            )
+        )
         model.logPlaybackSwiftUIPublishBudgetSample()
 
         withExtendedLifetime(cancellable) {
@@ -1680,6 +1695,24 @@ extension ContentViewModelTests {
             #expect(budgetEvents.last?["c117_playback_position_publish_count"] == .int(2))
             #expect(budgetEvents.last?["c117_boundary_position_publish_attempt_count"] == .int(0))
             #expect(budgetEvents.last?["c117_boundary_position_publish_suppressed_count"] == .int(0))
+            #expect(budgetEvents.last?["frame_sample_count"] == .int(4))
+            #expect(budgetEvents.last?["frame_time_source"] == .string("playback_time_observer_callback_interval"))
+            #expect(budgetEvents.last?["dropped_video_frames"] == .int(2))
+            #expect(budgetEvents.last?["frame_drop_counter_source"] == .string("avplayer_access_log_latest"))
+            #expect(budgetEvents.last?["layout_count"] == .int(0))
+            #expect(budgetEvents.last?["layout_count_source"] == .string("swiftui_publish_pass_proxy"))
+            #expect(budgetEvents.last?["avplayer_item_rebuild_count"] == .int(0))
+            #expect(budgetEvents.last?["avplayer_item_rebuild_count_source"] == .string("video_playback_ux_controller"))
+            if case .double(let frameTimeP95)? = budgetEvents.last?["frame_time_p95_ms"] {
+                #expect(frameTimeP95 >= 0)
+            } else {
+                #expect(Bool(false))
+            }
+            if case .double(let frameTimeMax)? = budgetEvents.last?["frame_time_max_ms"] {
+                #expect(frameTimeMax >= 0)
+            } else {
+                #expect(Bool(false))
+            }
         }
     }
 

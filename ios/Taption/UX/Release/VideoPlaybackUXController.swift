@@ -18,6 +18,7 @@ struct VideoPlaybackDiagnosticEvent: Equatable, Sendable {
 final class VideoPlaybackUXController {
     private(set) var player: AVPlayer?
     private(set) var isPlaying = false
+    private(set) var playerItemRebuildCount = 0
     private var timeObserverToken: Any?
     private let timeObserverQueue = DispatchQueue(
         label: "com.taption.playback.time-observer",
@@ -76,12 +77,19 @@ final class VideoPlaybackUXController {
         self.onTimeUpdate = onTimeUpdate
         self.onPlaybackDiagnostic = onPlaybackDiagnostic
         let newPlayer = Self.makeLightweightPlayer(for: asset)
+        playerItemRebuildCount += 1
         player = newPlayer
         installObservers(
             for: newPlayer,
             onPlaybackEnded: onPlaybackEnded
         )
         return newPlayer
+    }
+
+    func consumePlayerItemRebuildCount() -> Int {
+        let count = playerItemRebuildCount
+        playerItemRebuildCount = 0
+        return count
     }
 
     func play(

@@ -15,6 +15,46 @@
 
 ## 2026-07-06
 
+### `C164 per-interaction playback frame budget instrumentation`
+
+- 완료: 기존 `swiftui_playback_publish_budget` automation event에 playback
+  interaction budget fields를 additive로 붙였다. 새 fields는
+  `frame_time_p95_ms`, `frame_time_max_ms`, `frame_sample_count`,
+  `dropped_video_frames`, `layout_count`, `avplayer_item_rebuild_count`와 각
+  source label이다.
+- 완료: frame timing은 playback time-observer callback 간격의 bounded sample
+  p95/max로 기록한다. 이는 CADisplayLink/vsync 실측이 아니라 현재 playback
+  position delivery cadence proxy임을 `frame_time_source`에 명시한다.
+  `layout_count`도 SwiftUI publish-pass proxy로 명시해 실제 layoutSubviews
+  카운터와 혼동하지 않게 했다.
+- 완료: `VideoPlaybackUXController`가 실제 `AVPlayerItem` 생성 횟수를
+  consume 가능한 카운터로 노출해 budget window별
+  `avplayer_item_rebuild_count`를 남긴다. 최신 access-log dropped-frame 값은
+  같은 budget window 안에서만 `dropped_video_frames`로 반영하고 샘플 후
+  초기화한다.
+- 완료: `ios/Scripts/analyze_nle_perceived_delay.py`에
+  `interaction_frame_budget` alias를 추가했다. 이 alias는 기존
+  `swiftui_playback_publish_budget` event의 frame/publish/layout/rebuild
+  필드를 검증하며, `--max-frame-time-p95-ms` threshold를 지원한다.
+- 검증: `python3 -m py_compile ios/Scripts/analyze_nle_perceived_delay.py`
+  통과. `python3 -m unittest ios/Scripts/test_analyze_nle_perceived_delay.py`
+  통과 (`25` tests). Focused simulator test 통과:
+  `xcodebuild test -project taption.xcodeproj -scheme Taption -destination
+  'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+  -only-testing:TaptionTests/ContentViewModelTests/playbackTickCoalescesDuplicateLivePositionFramePublisher
+  -quiet`. `git diff --check` 통과. Generic iOS build 통과:
+  `xcodebuild -project taption.xcodeproj -scheme Taption -destination
+  'generic/platform=iOS' build -quiet`.
+- 크피디 판정: `20260706T104618Z-cpd` handoff는 신규 event 대신 기존
+  `swiftui_playback_publish_budget` 확장을 권장했다. Dex는 이를
+  수정채택했다. 다만 AVPlayer rebuild는 실제 `AVPlayerItem` 단위가 더
+  정확하므로 controller-side counter를 유지했다.
+- 남은 게이트: this is source/simulator/build proof only. It does not close
+  physical same-direction two-finger UITouch proof, connected-iPad drag/touch
+  feel proof, measured CADisplayLink/vsync frame time, true layoutSubviews
+  counting, retained CALayer/Metal transition, proxy-frame scrub, or
+  connected-device Recognition latency / STT quality proof.
+
 ### `C163 global-canvas segment path batching`
 
 - 완료: `SubtitleGlobalCanvasView.drawSegments`가 segment마다 `Path(rect)`를

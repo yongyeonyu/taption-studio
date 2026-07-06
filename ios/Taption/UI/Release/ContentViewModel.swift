@@ -409,6 +409,10 @@ final class ContentViewModel: ObservableObject {
     var lastPlaybackPositionPublishTime: TimeInterval?
     var postSTTPlaybackPublishThrottleUntilUptime: TimeInterval?
     var postSTTPlaybackTimeUpdateDeferredUntilUptime: TimeInterval?
+    var playbackFrameIntervalSamplesMS: [Double] = []
+    var playbackLastFrameIntervalSampleUptime: TimeInterval?
+    var latestPlaybackDroppedVideoFrames = 0
+    var hasLatestPlaybackDroppedVideoFrames = false
     var playbackPositionPublishCount = 0
     var playbackPositionPublishSkipCount = 0
     var playbackPositionPublishCoalescedCount = 0

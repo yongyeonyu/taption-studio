@@ -141,7 +141,13 @@
      This complements the existing split path where nearby subtitle edges snap
      to a new clip boundary. It is not connected-iPad drag/touch feel closure
      proof.
-  6. `20260706-073711-ipad-physical-two-finger-slice-manual-build115-smoke`
+  6. `2026-07-06 KST` C164 added simulator/build-proven per-interaction playback
+     frame-budget instrumentation to existing `swiftui_playback_publish_budget`
+     logs: playback time-observer p95/max proxy, dropped-frame access-log window
+     value, publish count, SwiftUI publish-pass layout proxy, and actual
+     `AVPlayerItem` rebuild count. This is measurement scaffolding only; it is
+     not physical touch closure or measured CADisplayLink/vsync proof.
+  7. `20260706-073711-ipad-physical-two-finger-slice-manual-build115-smoke`
       installed and launched app `01.00.58` build `115`, staged the
       `touch_keyboard_fixture`, and copied current app-container logs. Fixture
       readiness passed for session `A1BF752A-35B4-4467-8804-C466B2D5E6CE`; the
@@ -177,15 +183,14 @@
      behavior proof.
   6. Evaluate remaining non-NLE-engine acceleration ideas that can produce a
      large speed jump before or alongside a full `100% NLE` architecture pass.
-     Completed source/simulator/build slices through C163 are archived in
-     `complete_action_item.md`; they are no longer live blockers. The next
-     simulator-feasible slice should add a per-interaction frame budget log for
-     p95 frame time, dropped frames, publish count, layout count, and AVPlayer
-     item rebuild count. Use that fresh budget before choosing retained
-     CALayer/Metal-backed timeline surfaces, edit-time proxy frame snapshots for
-     scrubbing, or another primitive reduction. C117 sent/source, C114
-     hit-test-only primitive, C116/C119 text cache, C124 pruning, and C132
-     layout cache gates are no longer active blockers.
+     Completed source/simulator/build slices through C164 are archived in
+     `complete_action_item.md`; they are no longer live blockers. Use the fresh
+     `interaction_frame_budget` / `swiftui_playback_publish_budget` fields
+     before choosing retained CALayer/Metal-backed timeline surfaces, edit-time
+     proxy frame snapshots for scrubbing, CADisplayLink/vsync frame timing,
+     true layoutSubviews counting, or another primitive reduction. C117
+     sent/source, C114 hit-test-only primitive, C116/C119 text cache, C124
+     pruning, and C132 layout cache gates are no longer active blockers.
   7. For the waveform/VAD cache slice, keep the closure gate separate from
      physical UITouch closure: install the dirty source on device and capture a
      reload session whose app-container logs contain `cache_hit=true` with

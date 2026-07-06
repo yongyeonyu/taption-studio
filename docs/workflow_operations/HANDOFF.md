@@ -38,6 +38,18 @@ evidence surfaces.
   observation is
   `docs/validation_evidence/release_binary_size_observations_01.00.63_120.json`.
   Connected-iPad install/launch was not rerun for this upload.
+- Latest simulator-feasible measurement slice: C164 extends the existing
+  `swiftui_playback_publish_budget` event with per-interaction playback frame
+  budget fields: playback time-observer callback p95/max proxy, sample count,
+  dropped-frame access-log window value, SwiftUI publish-pass layout proxy, and
+  actual `AVPlayerItem` rebuild count. The analyzer now supports
+  `interaction_frame_budget` and optional `--max-frame-time-p95-ms`. `git diff
+  --check`, focused `ContentViewModelTests` playback budget test on `iPad Air
+  11-inch (M4)`, generic iOS build, and
+  `python3 -m unittest ios/Scripts/test_analyze_nle_perceived_delay.py` (`25`
+  tests) passed. This does not claim CADisplayLink/vsync frame time, true
+  layoutSubviews counting, connected-iPad touch feel, or physical UITouch
+  proof.
 - Latest simulator-feasible speed slice: C163 batches global-canvas
   subtitle/silence segment drawing into lane-level regular/overlap fill and
   stroke paths instead of per-segment `Path(rect)` calls. `git diff --check`,

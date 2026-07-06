@@ -121,6 +121,12 @@ class AnalyzeNLEPerceivedDelayTests(unittest.TestCase):
                         "c111_budget_root_active_subtitle_publish_suppressed_count": 1,
                         "c111_budget_visual_transaction_bus_publish_count": 1,
                         "c128_playback_boundary_snapshot_lookup_ms_max": 0.006,
+                        "frame_time_p95_ms": 12.5,
+                        "frame_time_max_ms": 14.0,
+                        "frame_sample_count": 4,
+                        "dropped_video_frames": 0,
+                        "layout_count": 0,
+                        "avplayer_item_rebuild_count": 0,
                     },
                     {
                         "event": "whisper_progressive_proof_completed",
@@ -187,6 +193,8 @@ class AnalyzeNLEPerceivedDelayTests(unittest.TestCase):
                 "--require-event",
                 "playback_start",
                 "--require-event",
+                "interaction_frame_budget",
+                "--require-event",
                 "timeline_drag",
                 "--max-operation-elapsed-ms",
                 "100",
@@ -198,6 +206,8 @@ class AnalyzeNLEPerceivedDelayTests(unittest.TestCase):
                 "200",
                 "--max-playback-start-command-p95-ms",
                 "33.4",
+                "--max-frame-time-p95-ms",
+                "16.7",
             )
 
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
@@ -223,6 +233,10 @@ class AnalyzeNLEPerceivedDelayTests(unittest.TestCase):
         self.assertEqual(
             payload["summaries"]["playback_start"]["numeric_fields"]["playback_toggle_start_command_p95_ms"]["max"],
             9.5,
+        )
+        self.assertEqual(
+            payload["summaries"]["interaction_frame_budget"]["numeric_fields"]["frame_time_p95_ms"]["max"],
+            12.5,
         )
         self.assertEqual(payload["summaries"]["timeline_drag"]["elapsed_max_ms"], 2)
         self.assertEqual(
@@ -284,6 +298,41 @@ class AnalyzeNLEPerceivedDelayTests(unittest.TestCase):
         payload = json.loads(result.stdout)
         self.assertIn(
             "clip_delete_clip_delete_elapsed_ms_too_high_value_350_max_120",
+            payload["failures"],
+        )
+
+    def test_rejects_interaction_frame_budget_threshold_violation(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            log = self.write_log(
+                root,
+                "latest.jsonl",
+                [
+                    {
+                        "event": "swiftui_playback_publish_budget",
+                        "status": "ok",
+                        "frame_time_p95_ms": 41,
+                        "frame_time_max_ms": 48,
+                        "frame_sample_count": 8,
+                        "dropped_video_frames": 0,
+                        "playback_position_publish_count": 2,
+                        "layout_count": 0,
+                        "avplayer_item_rebuild_count": 0,
+                    }
+                ],
+            )
+            result = self.run_analyzer(
+                log,
+                "--require-event",
+                "interaction_frame_budget",
+                "--max-frame-time-p95-ms",
+                "16.7",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertIn(
+            "interaction_frame_budget_frame_time_p95_ms_too_high_value_41_max_16.7",
             payload["failures"],
         )
 

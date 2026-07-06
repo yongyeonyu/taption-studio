@@ -152,6 +152,19 @@ REQUIRED_EVENTS: dict[str, RequiredEvent] = {
             "playback_frame_progressed_count",
         ),
     ),
+    "interaction_frame_budget": RequiredEvent(
+        alias="interaction_frame_budget",
+        event="swiftui_playback_publish_budget",
+        numeric_fields=(
+            "frame_time_p95_ms",
+            "frame_time_max_ms",
+            "frame_sample_count",
+            "dropped_video_frames",
+            "playback_position_publish_count",
+            "layout_count",
+            "avplayer_item_rebuild_count",
+        ),
+    ),
     "timeline_drag": RequiredEvent(
         alias="timeline_drag",
         event="input_touch_trackpad_drag_summary",
@@ -414,6 +427,7 @@ def analyze(
     max_waveform_elapsed_ms: float | None,
     max_vad_elapsed_ms: float | None,
     max_playback_start_command_p95_ms: float | None,
+    max_frame_time_p95_ms: float | None,
     max_recognition_placeholder_latency_sec: float | None,
     max_recognition_first_visible_draft_latency_sec: float | None,
     max_recognition_snapshot_publish_elapsed_ms: float | None,
@@ -547,6 +561,20 @@ def analyze(
                             f"playback_start_{field_name}_too_low_"
                             f"value_{fmt_number(max_value)}_min_{fmt_number(float(threshold))}"
                         )
+        if alias == "interaction_frame_budget" and max_frame_time_p95_ms is not None:
+            frame_p95_values = [
+                value
+                for record in matches
+                if (value := numeric_float(record, "frame_time_p95_ms")) is not None
+            ]
+            if frame_p95_values:
+                max_value = max(frame_p95_values)
+                if max_value > max_frame_time_p95_ms:
+                    failures.append(
+                        "interaction_frame_budget_frame_time_p95_ms_too_high_"
+                        f"value_{fmt_number(max_value)}_max_"
+                        f"{fmt_number(float(max_frame_time_p95_ms))}"
+                    )
         if alias == "composition_topology":
             for record in matches:
                 timeline_track_count = numeric_float(record, "timeline_track_count")
@@ -680,6 +708,12 @@ def main() -> int:
     parser.add_argument("--max-waveform-elapsed-ms", type=float)
     parser.add_argument("--max-vad-elapsed-ms", type=float)
     parser.add_argument("--max-playback-start-command-p95-ms", type=float)
+    parser.add_argument(
+        "--max-frame-time-p95-ms",
+        "--max-interaction-frame-p95-ms",
+        dest="max_frame_time_p95_ms",
+        type=float,
+    )
     parser.add_argument("--max-recognition-placeholder-latency-sec", type=float)
     parser.add_argument("--max-recognition-first-visible-draft-latency-sec", type=float)
     parser.add_argument("--max-recognition-snapshot-publish-elapsed-ms", type=float)
@@ -694,6 +728,7 @@ def main() -> int:
         max_waveform_elapsed_ms=args.max_waveform_elapsed_ms,
         max_vad_elapsed_ms=args.max_vad_elapsed_ms,
         max_playback_start_command_p95_ms=args.max_playback_start_command_p95_ms,
+        max_frame_time_p95_ms=args.max_frame_time_p95_ms,
         max_recognition_placeholder_latency_sec=args.max_recognition_placeholder_latency_sec,
         max_recognition_first_visible_draft_latency_sec=args.max_recognition_first_visible_draft_latency_sec,
         max_recognition_snapshot_publish_elapsed_ms=args.max_recognition_snapshot_publish_elapsed_ms,

@@ -443,6 +443,7 @@ extension ContentViewModel {
     }
 
     func syncPlaybackState(currentTime: TimeInterval) {
+        recordPlaybackFrameIntervalSample()
         if isPlayheadSnapped {
             isPlayheadSnapped = false
         }
@@ -1595,6 +1596,65 @@ extension ContentViewModel {
         logPlaybackSwiftUIPublishBudgetSample()
     }
 
+    func recordPlaybackFrameIntervalSample(now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+        guard isPlaying || playbackController.isPlaying else {
+            playbackLastFrameIntervalSampleUptime = nil
+            return
+        }
+        defer {
+            playbackLastFrameIntervalSampleUptime = now
+        }
+        guard let previousUptime = playbackLastFrameIntervalSampleUptime else { return }
+        let elapsedMS = (now - previousUptime) * 1_000
+        guard elapsedMS.isFinite, elapsedMS >= 0 else { return }
+        playbackFrameIntervalSamplesMS.append(elapsedMS)
+        let sampleLimit = 240
+        if playbackFrameIntervalSamplesMS.count > sampleLimit {
+            playbackFrameIntervalSamplesMS.removeFirst(playbackFrameIntervalSamplesMS.count - sampleLimit)
+        }
+    }
+
+    func playbackFrameIntervalP95Milliseconds() -> Double {
+        let samples = playbackFrameIntervalSamplesMS.filter { $0.isFinite && $0 >= 0 }
+        guard !samples.isEmpty else { return 0 }
+        let ordered = samples.sorted()
+        let index = max(0, min(ordered.count - 1, Int(ceil(Double(ordered.count) * 0.95)) - 1))
+        return (ordered[index] * 100).rounded() / 100
+    }
+
+    func playbackFrameIntervalMaxMilliseconds() -> Double {
+        let samples = playbackFrameIntervalSamplesMS.filter { $0.isFinite && $0 >= 0 }
+        guard let maxValue = samples.max() else { return 0 }
+        return (maxValue * 100).rounded() / 100
+    }
+
+    func appendInteractionFrameBudgetFields(to fields: inout [String: AutomationLogValue]) {
+        let frameIntervalSampleCount = playbackFrameIntervalSamplesMS.count
+        let frameIntervalP95MS = playbackFrameIntervalP95Milliseconds()
+        let frameIntervalMaxMS = playbackFrameIntervalMaxMilliseconds()
+        let frameTimeSource = frameIntervalSampleCount > 0
+            ? "playback_time_observer_callback_interval"
+            : "not_sampled"
+        let droppedFrameSource = hasLatestPlaybackDroppedVideoFrames
+            ? "avplayer_access_log_latest"
+            : "not_sampled"
+        fields["interaction_kind"] = .string(isPlaying || playbackController.isPlaying ? "playback" : "idle")
+        fields["frame_time_p95_ms"] = .double(frameIntervalP95MS)
+        fields["frame_time_max_ms"] = .double(frameIntervalMaxMS)
+        fields["frame_sample_count"] = .int(max(0, frameIntervalSampleCount))
+        fields["frame_time_source"] = .string(frameTimeSource)
+        fields["dropped_video_frames"] = .int(max(0, latestPlaybackDroppedVideoFrames))
+        fields["frame_drop_counter_source"] = .string(droppedFrameSource)
+        fields["layout_count"] = .int(max(0, playbackSwiftUIPublishEventCount))
+        fields["layout_count_source"] = .string("swiftui_publish_pass_proxy")
+        fields["avplayer_item_rebuild_count"] = .int(max(0, playbackController.consumePlayerItemRebuildCount()))
+        fields["avplayer_item_rebuild_count_source"] = .string("video_playback_ux_controller")
+        playbackFrameIntervalSamplesMS.removeAll(keepingCapacity: true)
+        playbackLastFrameIntervalSampleUptime = nil
+        latestPlaybackDroppedVideoFrames = 0
+        hasLatestPlaybackDroppedVideoFrames = false
+    }
+
     func logPlaybackSwiftUIPublishBudgetSample() {
         let activeSubtitleProjectionReuseCount = max(0, playbackActiveSubtitleProjectionReuseCount)
         var fields: [String: AutomationLogValue] = [
@@ -1678,6 +1738,7 @@ extension ContentViewModel {
         #if DEBUG
         fields["debug_av_only_cpu_probe_tick_count"] = .int(max(0, playbackDebugAVOnlyCPUProbeTickCount))
         #endif
+        appendInteractionFrameBudgetFields(to: &fields)
         logAutomation("swiftui_playback_publish_budget", fields: fields)
         playbackSwiftUIPublishEventCount = 0
         playbackActiveSubtitleProjectionReuseCount = 0
@@ -1736,6 +1797,8 @@ extension ContentViewModel {
             fields["source_fps"] = .double(sourceFPS)
         }
         if let droppedVideoFrames = event.droppedVideoFrames {
+            latestPlaybackDroppedVideoFrames = max(0, droppedVideoFrames)
+            hasLatestPlaybackDroppedVideoFrames = true
             fields["dropped_video_frames"] = .int(droppedVideoFrames)
         }
         if let stallCount = event.stallCount {

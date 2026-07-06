@@ -16,7 +16,34 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
 - latest release note: `docs/release_notes/RELEASE_v01.00.63.md`
 - latest release-preflight token: v01.00.63 editor interaction,
   clip-boundary snap, album-project restore, fullscreen/global-canvas
-  responsiveness fixes, and TestFlight build `120` delivery.
+  responsiveness fixes, C164 frame-budget instrumentation, and TestFlight build
+  `120` delivery.
+- latest C164 per-interaction playback frame-budget validation:
+  - Scope: existing `swiftui_playback_publish_budget` logs now include
+    playback time-observer callback p95/max proxy fields, sample count,
+    dropped-frame access-log window value, SwiftUI publish-pass layout proxy,
+    and actual `AVPlayerItem` rebuild count. The analyzer has a new
+    `interaction_frame_budget` alias over that existing event plus optional
+    `--max-frame-time-p95-ms`.
+  - `python3 -m py_compile ios/Scripts/analyze_nle_perceived_delay.py` passed.
+  - Playback analyzer unit regression passed:
+    `python3 -m unittest ios/Scripts/test_analyze_nle_perceived_delay.py`
+    (`25` tests).
+  - Focused simulator test passed on `iPad Air 11-inch (M4)`:
+    `xcodebuild test -project taption.xcodeproj -scheme Taption -destination
+    'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+    -only-testing:TaptionTests/ContentViewModelTests/playbackTickCoalescesDuplicateLivePositionFramePublisher
+    -quiet`.
+  - `git diff --check` passed.
+  - Generic iOS build passed:
+    `xcodebuild -project taption.xcodeproj -scheme Taption -destination
+    'generic/platform=iOS' build -quiet`.
+  - KPD `20260706T104618Z-cpd` recommended additive fields on the existing
+    `swiftui_playback_publish_budget` event; this patch follows that, with an
+    actual `AVPlayerItem` rebuild counter for finer granularity.
+  - This is source/simulator/build proof only; connected-iPad touch feel,
+    physical UITouch proof, measured CADisplayLink/vsync frame time, and true
+    layoutSubviews counting remain separate.
 - latest C163 global-canvas primitive batching validation:
   - Scope: `SubtitleGlobalCanvasView.drawSegments` now batches regular and
     overlap segment fill/stroke into lane-level paths instead of issuing
