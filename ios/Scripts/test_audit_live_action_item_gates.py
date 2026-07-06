@@ -113,7 +113,7 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
             items["nle-render-engine-restructure-retained-surfaces"]["blocked_reasons"],
         )
         self.assertIn(
-            "slice0_remaining_launch_flag_and_cache_freeze_missing",
+            "slice0_remaining_cache_lane_freeze_missing",
             items["nle-render-engine-restructure-retained-surfaces"]["blocked_reasons"],
         )
         nle_facts = items["nle-render-engine-restructure-retained-surfaces"]["facts"]
@@ -127,6 +127,11 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
             nle_facts["timeline_drag_preview_payload_guard"]["event_schema_changed"],
             False,
         )
+        self.assertTrue(nle_facts["launch_resolved_flag_freeze"]["accepted"])
+        self.assertEqual(
+            nle_facts["launch_resolved_flag_freeze"]["setenv_false_confidence_removed"],
+            True,
+        )
         self.assertNotIn(
             "vDSP waveform extraction",
             " ".join(items["nle-render-engine-restructure-retained-surfaces"]["next_unblock_actions"]),
@@ -137,6 +142,10 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
         )
         self.assertNotIn(
             "timeline_drag_preview_updated payload/sink guard",
+            " ".join(items["nle-render-engine-restructure-retained-surfaces"]["next_unblock_actions"]),
+        )
+        self.assertNotIn(
+            "launch-resolved flag freeze",
             " ".join(items["nle-render-engine-restructure-retained-surfaces"]["next_unblock_actions"]),
         )
         self.assertEqual(

@@ -44,7 +44,12 @@ evidence surfaces.
   coalesced moves count locally and only the next actual seek emits the preview
   payload with `coalesced_preview_count`; tracked summary:
   `docs/validation_evidence/timeline_drag_preview_payload_guard_20260706.json`.
-  Remaining NLE slice-0 work is launch flag freeze and C1xx cache-lane freeze.
+  The launch-resolved flag freeze is also closed: targeted NLE/render rollback
+  flags are static once-init values, runtime deferral setpoints remain mutable
+  under lock, and `WaveformLowResolutionCacheTests` inject column mode directly
+  instead of relying on in-process `setenv`; tracked summary:
+  `docs/validation_evidence/launch_resolved_flag_freeze_20260706.json`.
+  Remaining NLE slice-0 work is C1xx cache-lane freeze.
 - Latest fullscreen/global-canvas scrub responsiveness slice: mid-scrub seeks
   now use AVPlayer completion-based in-flight coalescing through
   `VideoPlaybackUXController.scrubSeek`, and global-canvas overview scrub no

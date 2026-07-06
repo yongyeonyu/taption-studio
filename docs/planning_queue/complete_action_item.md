@@ -49,8 +49,22 @@
   lazy fields overload를 추가해 logging sink가 꺼진 경로에서는 payload builder가
   실행되지 않는다. Tracked summary:
   `docs/validation_evidence/timeline_drag_preview_payload_guard_20260706.json`.
+- 완료: launch-resolved flag freeze를 닫았다. NLE/render rollback flags
+  (`TimelineRenderPerformanceTuning` env-derived flags,
+  `PlaybackTickLeafIsolationPolicy.isEnabled`,
+  `WaveformRetainedRenderWindowPolicy.isEnabled`)는 static once-init으로
+  launch-resolved되고, Whisper/render-clock deferral setpoints는 mutable
+  lock-protected runtime state로 유지했다. `WaveformLowResolutionCache`는
+  `columnMode`를 default-injected parameter로 받아 테스트가 in-process
+  `setenv` 대신 직접 mode를 주입하도록 바뀌었다. Tracked summary:
+  `docs/validation_evidence/launch_resolved_flag_freeze_20260706.json`.
 - 크피디 통신 확인: `cpd_delegate.sh --status` returned `status=ready`, and
   `cpd_delegate.sh --probe` created a physical handoff packet successfully.
+- 크피디 수정채택: latest launch-freeze handoff
+  `docs/agent_communication/sentinel/handoffs/20260706T131631Z-cpd-nle-slice-0-next-implementation-launch-resolved-.md`
+  recommended in-place static-let freeze over a separate `ResolvedFlags`
+  struct, sibling policy inclusion, and `WaveformLowResolutionCacheTests`
+  setenv removal; Dex adopted those boundaries.
 - 검증:
   - `python3 -m unittest ios/Scripts/test_extract_keyboard_focus_incident.py ios/Scripts/test_analyze_nle_perceived_delay.py ios/Scripts/test_compare_screenshots.py ios/Scripts/test_audit_live_action_item_gates.py ios/Scripts/test_write_nle_project_compatibility_report.py`
     통과 (`57 tests`).
@@ -67,9 +81,8 @@
     'generic/platform=iOS' build -quiet` 통과.
   - `git diff --check` 통과.
 - 남은 게이트: this is local source/test/build/simulator visual fixture proof
-  only. It does not close launch-resolved flag freeze, C1xx cache-lane freeze,
-  retained-surface implementation, connected-iPad 120Hz/CPU proof, or
-  touch-to-photon proof.
+  only. It does not close C1xx cache-lane freeze, retained-surface
+  implementation, connected-iPad 120Hz/CPU proof, or touch-to-photon proof.
 
 ### `P0 fullscreen scrub seek coalescing`
 

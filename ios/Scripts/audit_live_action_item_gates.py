@@ -773,13 +773,54 @@ def timeline_drag_preview_payload_guard_facts(repo_root: Path) -> dict[str, Any]
     }
 
 
+def launch_resolved_flag_freeze_facts(repo_root: Path) -> dict[str, Any]:
+    path = repo_root / "docs/validation_evidence/launch_resolved_flag_freeze_20260706.json"
+    payload = load_dict(path)
+    present = bool(path.is_file() and payload)
+    verification = payload.get("verification") if present else None
+    focused_swift_tests = verification.get("focused_swift_tests") if isinstance(verification, dict) else None
+    focused_tests_pass = (
+        isinstance(focused_swift_tests, list)
+        and bool(focused_swift_tests)
+        and all(isinstance(test, dict) and test.get("result") == "pass" for test in focused_swift_tests)
+    )
+    analyzer_tests = verification.get("analyzer_tests") if isinstance(verification, dict) else None
+    generic_ios_build = verification.get("generic_ios_build") if isinstance(verification, dict) else None
+    implementation = payload.get("implementation") if present else None
+    accepted = (
+        present
+        and payload.get("status") == "pass"
+        and focused_tests_pass
+        and isinstance(analyzer_tests, dict)
+        and analyzer_tests.get("result") == "pass"
+        and isinstance(generic_ios_build, dict)
+        and generic_ios_build.get("result") == "pass"
+        and isinstance(implementation, dict)
+        and implementation.get("setenv_false_confidence_removed") is True
+        and implementation.get("waveform_column_mode_injected_for_tests") is True
+    )
+    return {
+        "accepted": accepted,
+        "present": present,
+        "path": str(path),
+        "focused_swift_tests_pass": focused_tests_pass,
+        "analyzer_tests_result": analyzer_tests.get("result") if isinstance(analyzer_tests, dict) else None,
+        "generic_ios_build_result": generic_ios_build.get("result") if isinstance(generic_ios_build, dict) else None,
+        "setenv_false_confidence_removed": (
+            implementation.get("setenv_false_confidence_removed") if isinstance(implementation, dict) else None
+        ),
+    }
+
+
 def nle_render_engine_restructure_item(repo_root: Path) -> dict[str, Any]:
     screenshot_capture = nle_screenshot_capture_facts(repo_root)
     drag_preview_guard = timeline_drag_preview_payload_guard_facts(repo_root)
+    launch_flag_freeze = launch_resolved_flag_freeze_facts(repo_root)
     remaining_slice0 = [
-        "launch-resolved flag freeze",
         "C1xx cache-lane freeze",
     ]
+    if not launch_flag_freeze["accepted"]:
+        remaining_slice0.insert(0, "launch-resolved flag freeze")
     if not screenshot_capture["accepted"]:
         remaining_slice0.insert(1, "actual simulator screenshot capture")
     if not drag_preview_guard["accepted"]:
@@ -787,7 +828,7 @@ def nle_render_engine_restructure_item(repo_root: Path) -> dict[str, Any]:
     return static_blocked_item(
         "nle-render-engine-restructure-retained-surfaces",
         blocked_reasons=[
-            "slice0_remaining_launch_flag_and_cache_freeze_missing",
+            "slice0_remaining_cache_lane_freeze_missing",
             "slice1_connected_ipad_go_no_go_proof_missing",
             "retained_surface_migration_not_implemented",
         ],
@@ -808,6 +849,7 @@ def nle_render_engine_restructure_item(repo_root: Path) -> dict[str, Any]:
             "requires_connected_ipad_go_no_go": True,
             "simulator_screenshot_capture": screenshot_capture,
             "timeline_drag_preview_payload_guard": drag_preview_guard,
+            "launch_resolved_flag_freeze": launch_flag_freeze,
         },
     )
 

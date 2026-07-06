@@ -48,6 +48,14 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     has a lazy fields overload so payload construction is skipped when the
     automation sink is gated off. Tracked summary:
     `docs/validation_evidence/timeline_drag_preview_payload_guard_20260706.json`.
+  - Scope: launch-resolved flag freeze now reads targeted NLE/render rollback
+    env flags once via static initialization: `TimelineRenderPerformanceTuning`
+    pure env flags, `PlaybackTickLeafIsolationPolicy.isEnabled`, and
+    `WaveformRetainedRenderWindowPolicy.isEnabled`. Runtime deferral setpoints
+    remain mutable under their lock. `WaveformLowResolutionCacheTests` no
+    longer use in-process `setenv`; column mode is injected directly. Tracked
+    summary:
+    `docs/validation_evidence/launch_resolved_flag_freeze_20260706.json`.
   - CPD route proof: `cpd_delegate.sh --status` returned `status=ready`, and
     `cpd_delegate.sh --probe` produced a physical handoff packet.
   - Focused script tests passed (`57 tests`):
@@ -59,6 +67,11 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     `AudioWaveformExtractorTests`, `AutomationLoggerTests`,
     `TimelineScrubSeekCoalescerTests`, and
     `ContentViewModelTests/timelineDragSkimmingLogsPreviewAndSeekWithoutDocumentMutation`.
+  - Launch-freeze focused simulator tests passed on `iPad Air 11-inch (M4)`:
+    `TimelineRenderPerformanceTuningTests`,
+    `WaveformLowResolutionCacheTests`,
+    `PlaybackTickLeafIsolationPolicyTests`, and
+    `WaveformRetainedRenderWindowPolicyTests`.
   - Analyzer tests passed:
     `python3 -m unittest ios/Scripts/test_analyze_nle_perceived_delay.py`
     (`28 tests`).
