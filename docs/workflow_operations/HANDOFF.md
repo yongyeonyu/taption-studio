@@ -27,6 +27,26 @@ evidence surfaces.
 
 2026-07-06:
 
+- Latest integration-manager consolidation: Dex verified the CPD route with
+  `cpd_delegate.sh --status` (`status=ready`) and a successful physical
+  `--probe` handoff, then integrated the current non-overlap support lanes:
+  AutomationLogger retained-handle hot-path hardening, waveform vDSP bucket
+  extraction, retained-engine analyzer gate profiles, keyboard zero-height
+  incident classification, and screenshot parity tooling. Focused script tests
+  passed (`57 tests`), focused simulator tests passed for
+  `AudioWaveformExtractorTests`, `AutomationLoggerTests`, and
+  `TimelineScrubSeekCoalescerTests`; generic iOS build and `git diff --check`
+  passed. Remaining NLE slice-0 work is launch flag freeze, actual screenshot
+  captures, the remaining `timeline_drag_preview_updated` payload/sink guard,
+  and C1xx cache-lane freeze.
+- Latest fullscreen/global-canvas scrub responsiveness slice: mid-scrub seeks
+  now use AVPlayer completion-based in-flight coalescing through
+  `VideoPlaybackUXController.scrubSeek`, and global-canvas overview scrub no
+  longer uses the old 6/4fps plus coarse frame-delta skip path. Focused tests
+  passed for `TimelineScrubSeekCoalescerTests` and
+  `ContentViewModelTests/timelineDragSkimmingLogsPreviewAndSeekWithoutDocumentMutation`;
+  generic iOS build and `git diff --check` passed. This is not connected-iPad
+  feel proof or retained-surface proof.
 - Latest NLE render-engine slice-0 support refresh: runbook writer defaults now
   target the 20260706 live gate/runbook, the tracked live gate evidence/runbook
   were regenerated for the current 11-item queue, and

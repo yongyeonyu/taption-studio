@@ -61,12 +61,14 @@
   remains under `docs/validation_evidence/` and `ios/Reports/`.
 - Current blockers by item:
   0. NLE render engine restructure: owner-approved full teardown; live audit
-     now accounts this item as safely blocked. The simulator screenshot-diff
-     harness prerequisite is landed, but slice-0 still needs async logger, vDSP
-     extraction, flag freeze, analyzer gate-profile fork, actual screenshot
-     captures, and C1xx cache-lane freeze before the spine slice; go/no-go is
-     the slice-1 device proof (120Hz playhead at zoom>1 with flag-on CPU <=
-     flag-off).
+     now accounts this item as safely blocked. Slice-0 local prerequisites now
+     landed: screenshot diff harness/parity scripts, AutomationLogger hot-path
+     retained-handle hardening, vDSP waveform extraction, retained-engine
+     analyzer profile, and fullscreen scrub seek coalescing. Remaining slice-0
+     blockers are launch-resolved flag freeze, actual screenshot captures, the
+     remaining `timeline_drag_preview_updated` payload/sink guard, and C1xx
+     cache-lane freeze before the spine slice; go/no-go is the slice-1 device
+     proof (120Hz playhead at zoom>1 with flag-on CPU <= flag-off).
   1. Touch latency: physical two-finger slice UITouch proof is still required;
      internal replay remains separate. Physical UITouch evidence is now
      scheduled to be captured during the render-engine gesture slice.
@@ -212,38 +214,23 @@
   together in the slice AFTER two consecutive device passes — never
   wholesale, never while the rollback flag still points at a cache-dependent
   SwiftUI path):
-  0. Pre-engine prerequisites (independent, land now):
-     - `AutomationLogger`/`InteractionDiagnosticsLogger` async rewrite:
-       cached formatter, retained file handles, utility-QoS ring-buffer
-       drain; dry-run `analyze_nle_perceived_delay.py` and both probe
-       scripts against new-logger output; keep the C167-mandated
-       `source_fps`/`observer_fps`/`display_fps` trio byte-compatible.
-     - vDSP/Accelerate waveform extraction (`AudioWaveformExtractor`
-       scalar walk -> `vDSP` min/max stride kernels) with golden-file
-       epsilon tests on the existing `AudioWaveformExtractorTests` /
-       `WaveformPeaksTests` scaffolding. Fact: current tiers are 96/72/48
-       pts at stride 2/2/4 — measure low-tier import CPU BEFORE removing
-       tier degradation.
+  0. Pre-engine prerequisites (remaining live work only; completed slice-0
+     support pieces moved to `complete_action_item.md`):
      - Launch-resolved frozen flag struct (getenv read once at launch; no
        per-check NSLock+getenv).
-     - Versioned analyzer gate profiles as a named scripts deliverable: the
-       device probes hard-require C1xx cache evidence
-       (`--min-c115...`, `--max-c116...`, c103/c104/c117-c125/c132/c137
-       flags), so every surface-migration slice ships a forked "engine
-       profile" of requirements (layer-node count, pool reuse, tile
-       hit/miss) or the gate fails closed and the slice is unprovable.
-     - Simulator screenshot-diff harness (none exists in TaptionTests):
-       required before the first visual slice; pixel parity is the
-       acceptance bar.
+     - Actual simulator screenshot capture pass using the landed
+       screenshot-diff harness/parity scripts; pixel parity is the first visual
+       slice acceptance bar.
      - FREEZE the parallel C1xx cache/memoization lane the moment the spine
        lands (C149-C152 added four more caches on 2026-07-06 alone) —
        teardown targets must not grow underneath the migration.
-     - F2 fix: `timeline_drag_preview_updated` builds its diagnostic
-       dictionary on every touch-move regardless of `shouldSeek` — guard or
-       ring-buffer it. (F1 fit-to-view seek throttle is ALREADY FIXED —
-       `usesOverviewSeekThrottle = true` — do not re-solve; waste-ledger
-       rule. The waveform progress-publish storm and mini-map per-segment
-       Path fills are also already fixed — C163 batched lane paths.)
+     - Remaining diagnostic payload/sink guard: `timeline_drag_preview_updated`
+       still builds its diagnostic dictionary on every touch-move regardless
+       of `shouldSeek`; guard or ring-buffer the payload itself. The underlying
+       `AutomationLogger` formatter/file-handle hot path is already hardened.
+     - If device proof still shows diagnostic I/O pressure, finish the broader
+       `InteractionDiagnosticsLogger` ring-buffer / utility-QoS drain follow-up
+       without changing automation log schema.
   1. Spine proving slice (go/no-go for the whole program):
      `TimelineSnapshot` builder + single `TimelineRenderClock` + FrameInput
      mailbox driving ONLY a new playhead CALayer behind a flag; legacy

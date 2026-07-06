@@ -15,6 +15,76 @@
 
 ## 2026-07-06
 
+### `P0 NLE slice-0 local prerequisite consolidation`
+
+- 완료: `AutomationLogger` hot path가 cached `ISO8601DateFormatter`와 retained
+  append `FileHandle`을 재사용하게 되어 tick당 formatter allocation 및
+  open/seek/write/close 비용을 제거했다. `reset()` / `resetSilently()`는
+  retained handle을 닫은 뒤 truncate/remove한다.
+- 완료: `AudioWaveformExtractor.appendLinearPCMSamples`의 bucket peak extraction을
+  Accelerate/vDSP 기반 Int16 -> Float conversion, scaling, max-magnitude
+  reduction으로 전환했다. `sampleIndex`, `samplesPerPoint`, channel max,
+  `frameStride` semantics는 유지하고 scratch buffers를 재사용한다.
+- 완료: NLE perceived-delay analyzer에 `--gate-profile
+  {legacy-c1xx-v1,retained-engine-v1}`를 추가했다. Retained-engine profile은
+  layer backend/profile evidence가 없으면 fail-closed된다.
+- 완료: keyboard focus incident extractor가 keyboard height zero +
+  text-focus commit missing signature를 additive fields로 분류한다.
+- 완료: slice-0 screenshot parity tooling이 추가됐다:
+  `ios/Scripts/compare_screenshots.py`,
+  `ios/Scripts/run_screenshot_diff_gate.sh`, and related tests.
+- 크피디 통신 확인: `cpd_delegate.sh --status` returned `status=ready`, and
+  `cpd_delegate.sh --probe` created a physical handoff packet successfully.
+- 검증:
+  - `python3 -m unittest ios/Scripts/test_extract_keyboard_focus_incident.py ios/Scripts/test_analyze_nle_perceived_delay.py ios/Scripts/test_compare_screenshots.py ios/Scripts/test_audit_live_action_item_gates.py ios/Scripts/test_write_nle_project_compatibility_report.py`
+    통과 (`57 tests`).
+  - `xcodebuild test -project ios/taption.xcodeproj -scheme Taption
+    -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+    -only-testing:TaptionTests/AudioWaveformExtractorTests -quiet` 통과.
+  - `xcodebuild test -project ios/taption.xcodeproj -scheme Taption
+    -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+    -only-testing:TaptionTests/AutomationLoggerTests -quiet` 통과.
+  - `xcodebuild test -project ios/taption.xcodeproj -scheme Taption
+    -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+    -only-testing:TaptionTests/TimelineScrubSeekCoalescerTests -quiet` 통과.
+  - `xcodebuild -project ios/taption.xcodeproj -scheme Taption -destination
+    'generic/platform=iOS' build -quiet` 통과.
+  - `git diff --check` 통과.
+- 남은 게이트: this is local source/test/build proof only. It does not close
+  retained-surface implementation, actual screenshot captures, connected-iPad
+  120Hz/CPU proof, touch-to-photon proof, or the remaining
+  `timeline_drag_preview_updated` payload/sink guard.
+
+### `P0 fullscreen scrub seek coalescing`
+
+- 완료: fullscreen/global-canvas overview scrub 중 6/4fps hard cap과 frame
+  delta skip으로 video preview가 손가락을 늦게 따라오던 path를 completion-based
+  in-flight seek coalescing으로 바꿨다. Drag 중에는 latest requested seek만
+  pending으로 보관하고 AVPlayer seek completion 뒤 즉시 이어서 발행한다.
+- 완료: `TimelineScrubSeekPerformancePolicy`의 global-canvas overview cadence를
+  default scrub cadence에 맞추고, frame delta guard는 1로 낮춰 시각적으로
+  의미 있는 frame move를 건너뛰지 않게 했다.
+- 완료: 일반 explicit seek path는 pending scrub seek state를 reset하고,
+  `clear()`도 scrub coalescing state를 reset한다.
+- Owner files:
+  `ios/Taption/UI/Release/ContentViewModel+Playback.swift`,
+  `ios/Taption/UI/Release/ContentViewModel+PlaybackTimeline.swift`,
+  `ios/Taption/UX/Release/TimelineScrubSeekCoalescer.swift`,
+  `ios/Taption/UX/Release/VideoPlaybackUXController.swift`.
+- 검증: focused simulator tests 통과:
+  `xcodebuild test -project ios/taption.xcodeproj -scheme Taption -destination
+  'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+  -only-testing:TaptionTests/TimelineScrubSeekCoalescerTests -quiet`,
+  and
+  `-only-testing:TaptionTests/ContentViewModelTests/timelineDragSkimmingLogsPreviewAndSeekWithoutDocumentMutation`.
+- 검증: generic iOS build 통과:
+  `xcodebuild -project ios/taption.xcodeproj -scheme Taption -destination
+  'generic/platform=iOS' build -quiet`.
+- 검증: `git diff --check` 통과.
+- 남은 게이트: this is source/simulator/build proof only. It does not replace
+  connected-iPad feel proof, touch-to-photon proof, or retained-surface render
+  engine slice-1 go/no-go.
+
 ### `P0 NLE render-engine slice-0 runbook and screenshot-diff prerequisites`
 
 - 완료: `write_live_action_item_runbook.py`의 기본 input/output을

@@ -18,6 +18,54 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
   clip-boundary snap, album-project restore, fullscreen/global-canvas
   responsiveness fixes, C166 observer source-FPS restore, C167 source-FPS
   budget audit hardening, and TestFlight build `120` delivery.
+- latest NLE slice-0 local prerequisite consolidation:
+  - Scope: `AutomationLogger` now reuses a cached ISO8601 formatter and a
+    retained append file handle; reset paths close the retained handle before
+    truncation/removal.
+  - Scope: `AudioWaveformExtractor.appendLinearPCMSamples` now uses
+    Accelerate/vDSP for Int16 conversion, scaling, and max-magnitude bucket
+    reduction while preserving existing `sampleIndex`, `samplesPerPoint`,
+    channel, and `frameStride` semantics.
+  - Scope: `analyze_nle_perceived_delay.py` now supports
+    `--gate-profile {legacy-c1xx-v1,retained-engine-v1}` and fails closed when
+    retained-engine evidence is absent.
+  - Scope: `extract_keyboard_focus_incident.py` now exposes keyboard
+    zero-height / missing text-focus commit classification fields.
+  - Scope: screenshot parity tooling is available through
+    `compare_screenshots.py` and `run_screenshot_diff_gate.sh`.
+  - CPD route proof: `cpd_delegate.sh --status` returned `status=ready`, and
+    `cpd_delegate.sh --probe` produced a physical handoff packet.
+  - Focused script tests passed (`57 tests`):
+    `test_extract_keyboard_focus_incident.py`,
+    `test_analyze_nle_perceived_delay.py`, `test_compare_screenshots.py`,
+    `test_audit_live_action_item_gates.py`, and
+    `test_write_nle_project_compatibility_report.py`.
+  - Focused simulator tests passed on `iPad Air 11-inch (M4)`:
+    `AudioWaveformExtractorTests`, `AutomationLoggerTests`, and
+    `TimelineScrubSeekCoalescerTests`.
+  - Generic iOS build passed:
+    `xcodebuild -project ios/taption.xcodeproj -scheme Taption -destination
+    'generic/platform=iOS' build -quiet`.
+  - `git diff --check` passed.
+  - This is local source/test/build proof only; actual screenshot captures,
+    connected-iPad NLE responsiveness proof, and retained-surface migration
+    remain separate.
+- latest fullscreen/global-canvas scrub seek coalescing validation:
+  - Scope: fullscreen/global-canvas overview scrub now uses AVPlayer
+    completion-based in-flight coalescing for mid-scrub seeks, keeping only the
+    latest pending seek while a decode seek is in flight.
+  - Scope: global-canvas overview preview cadence now matches the default scrub
+    cadence safety net and no longer skips visually meaningful frame moves via a
+    coarse frame-delta guard.
+  - Focused simulator tests passed on `iPad Air 11-inch (M4)`:
+    `TimelineScrubSeekCoalescerTests` and
+    `ContentViewModelTests/timelineDragSkimmingLogsPreviewAndSeekWithoutDocumentMutation`.
+  - Generic iOS build passed:
+    `xcodebuild -project ios/taption.xcodeproj -scheme Taption -destination
+    'generic/platform=iOS' build -quiet`.
+  - `git diff --check` passed.
+  - This is source/simulator/build proof only; connected-iPad scrub feel and
+    retained-surface render-engine proof remain separate.
 - latest NLE render-engine slice-0 runbook/screenshot-diff validation:
   - Scope: `write_live_action_item_runbook.py` now targets the 20260706 live
     gate/runbook by default and includes command aids for
