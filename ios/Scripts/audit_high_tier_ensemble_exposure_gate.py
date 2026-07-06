@@ -28,6 +28,16 @@ def read_text(path: Path) -> str:
     return path.read_text(encoding="utf-8")
 
 
+def read_existing_texts(paths: list[Path]) -> str:
+    chunks: list[str] = []
+    for path in paths:
+        try:
+            chunks.append(read_text(path))
+        except FileNotFoundError:
+            continue
+    return "\n".join(chunks)
+
+
 def has_all(text: str, tokens: list[str]) -> bool:
     return all(token in text for token in tokens)
 
@@ -66,8 +76,12 @@ def analyze(
     if not isinstance(source_mitigation, dict):
         source_mitigation = {}
 
-    content_view_model = read_text(
-        repo_root / "ios/Taption/UI/Release/ContentViewModel+WhisperProgressiveRecognition.swift"
+    content_view_model = read_existing_texts(
+        [
+            repo_root / "ios/Taption/UI/Release/ContentViewModel+WhisperProgressiveRecognition.swift",
+            repo_root / "ios/Taption/UI/Release/ContentViewModel+WhisperMenuRecognition.swift",
+            repo_root / "ios/Taption/UI/Release/ContentViewModel.swift",
+        ]
     )
     progressive_proof = read_text(
         repo_root / "ios/Taption/UI/Release/ContentViewModel+WhisperProgressiveProof.swift"
@@ -76,7 +90,13 @@ def analyze(
     popups = read_text(repo_root / "ios/Taption/UI/Release/EditorCanvasView+Popups.swift")
     widgets = read_text(repo_root / "ios/Taption/UI/Release/EditorCanvasView+Widgets.swift")
     timeline = read_text(repo_root / "ios/Taption/UI/Release/VideoTimelinePanels.swift")
-    tests = read_text(repo_root / "ios/TaptionTests/UI/ContentViewModelTests.swift")
+    tests = read_existing_texts(
+        [
+            repo_root / "ios/TaptionTests/UI/ContentViewModelTests.swift",
+            repo_root / "ios/TaptionTests/UI/ContentViewModelTests+WhisperMenu.swift",
+            repo_root / "ios/TaptionTests/UI/ContentViewModelTests+WhisperProgressive.swift",
+        ]
+    )
 
     mitigation_prepare_elapsed = mitigation_metrics.get("stt2_prepare_elapsed_sec")
     if not isinstance(mitigation_prepare_elapsed, (int, float)):
@@ -159,6 +179,7 @@ def analyze(
                 '"whisper_menu_stt2_candidate_prewarm_started"',
                 '"deferred_dedicated_runtime_prewarm"',
                 '"source_internal_stt2_prewarm_no_public_exposure"',
+                '"source_internal_stt2_prewarm_skipped"',
             ],
         ),
         "proof_stt2_benchmark_uses_dedicated_prewarm_runtime": has_all(

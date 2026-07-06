@@ -187,7 +187,8 @@ class HighTierEnsembleExposureGateTests(unittest.TestCase):
             '"stt2_prepare_mitigation_policy" "explicit_queued_ui" "source_ui_queue_only_no_public_exposure"\n'
             'whisperSTT2CandidatePrewarmRuntime prewarmWhisperSTT2CandidateModelIfAvailable '
             '"whisper_menu_stt2_candidate_prewarm_started" "deferred_dedicated_runtime_prewarm" '
-            '"source_internal_stt2_prewarm_no_public_exposure"\n'
+            '"source_internal_stt2_prewarm_no_public_exposure" '
+            '"source_internal_stt2_prewarm_skipped"\n'
             if public_toggle_guard
             else '"whisper_menu_stt2_candidate_toggled"'
         )

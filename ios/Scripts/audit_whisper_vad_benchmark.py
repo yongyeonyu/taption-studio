@@ -21,6 +21,7 @@ VAD_VARIANTS = (
     "vad_raw_windows",
     "vad_overlap_merge_windows",
 )
+COMPLETE_VARIANT_STATUSES = {"ok", "accepted", "complete"}
 IDENTITY_FIELDS = (
     "media_sha256",
     "duration_sec",
@@ -680,6 +681,8 @@ def audit(repo_root: Path, manifest_path: Path) -> dict[str, Any]:
             "blockers": [],
         }
 
+    manifest_status = str(manifest.get("status") or "")
+    manifest_declares_blocked = manifest_status.startswith("blocked")
     entries, duplicate_ids = variant_entries(manifest)
     variants = dict(entries)
     if duplicate_ids:
@@ -758,6 +761,10 @@ def audit(repo_root: Path, manifest_path: Path) -> dict[str, Any]:
         raw_stall_diagnostic_proof_log = inspect_raw_stall_diagnostic_proof_log(
             raw_stall_diagnostic_proof_log_path
         )
+        variant_claims_complete = (
+            variant_status in COMPLETE_VARIANT_STATUSES
+            and not manifest_declares_blocked
+        )
         expected_policy = expected_vad_policy(variant_id)
         row_policy = first_policy_value(variant, summary)
         proof_log_record = proof_log.get("completed_record") if isinstance(proof_log.get("completed_record"), dict) else {}
@@ -772,11 +779,11 @@ def audit(repo_root: Path, manifest_path: Path) -> dict[str, Any]:
                 policy_issues.append("proof_log_vad_policy_missing")
             elif row_policy and proof_log_policy != row_policy:
                 policy_issues.append("proof_log_vad_policy_mismatch")
-        if variant_status in {"ok", "accepted", "complete"}:
+        if variant_claims_complete:
             failures.extend(f"{variant_id}:{issue}" for issue in policy_issues)
         else:
             blockers.extend(f"{variant_id}:{issue}" for issue in policy_issues)
-        if variant_status in {"ok", "accepted", "complete"}:
+        if variant_claims_complete:
             failures.extend(f"{variant_id}:{failure}" for failure in proof_log["failures"])
             blockers.extend(f"{variant_id}:{blocker}" for blocker in proof_log["blockers"])
             if not proof_log["completed_ok"]:
@@ -790,7 +797,7 @@ def audit(repo_root: Path, manifest_path: Path) -> dict[str, Any]:
             variant.get("hypothesis_transcript_sha256"),
             label=f"{variant_id}_hypothesis_transcript",
         )
-        if variant_status in {"ok", "accepted", "complete"}:
+        if variant_claims_complete:
             failures.extend(transcript_failures)
             blockers.extend(transcript_blockers)
         else:
@@ -802,7 +809,7 @@ def audit(repo_root: Path, manifest_path: Path) -> dict[str, Any]:
             variant.get("hypothesis_timed_transcript_sha256"),
             label=f"{variant_id}_hypothesis_timed_transcript",
         )
-        if variant_status in {"ok", "accepted", "complete"}:
+        if variant_claims_complete:
             failures.extend(timed_transcript_failures)
             blockers.extend(timed_transcript_blockers)
         else:
@@ -827,7 +834,7 @@ def audit(repo_root: Path, manifest_path: Path) -> dict[str, Any]:
                 if simulate_user_edit is None
                 else "simulate_user_edit_not_false"
             )
-            if variant_status in {"ok", "accepted", "complete"}:
+            if variant_claims_complete:
                 failures.append(f"{variant_id}:{issue}")
             else:
                 blockers.append(f"{variant_id}:{issue}")
@@ -866,7 +873,7 @@ def audit(repo_root: Path, manifest_path: Path) -> dict[str, Any]:
                             "tolerance": METRIC_MISMATCH_TOLERANCE,
                         }
                     )
-                    if variant_status in {"ok", "accepted", "complete"}:
+                    if variant_claims_complete:
                         failures.append(f"{variant_id}:{mismatch}")
                     else:
                         blockers.append(f"{variant_id}:{mismatch}")
@@ -918,7 +925,7 @@ def audit(repo_root: Path, manifest_path: Path) -> dict[str, Any]:
                 vad_issues.append("runtime_vad_elapsed_sec_not_positive")
             if vad_segments is None or vad_segments <= 0:
                 vad_issues.append("vad_segment_count_not_positive")
-            if variant_status in {"ok", "accepted", "complete"}:
+            if variant_claims_complete:
                 failures.extend(f"{variant_id}:{issue}" for issue in vad_issues)
             else:
                 blockers.extend(f"{variant_id}:{issue}" for issue in vad_issues)
