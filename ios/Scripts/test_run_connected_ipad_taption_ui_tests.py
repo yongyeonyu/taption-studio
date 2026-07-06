@@ -11,6 +11,7 @@ import unittest
 
 SCRIPT = Path(__file__).with_name("run_connected_ipad_taption_ui_tests.py")
 REPO_ROOT = Path(__file__).resolve().parents[2]
+RECOVERY_COMMAND_FRAGMENT = "enable_xcui_host_automation.sh"
 
 
 def write_device_fixture(path: Path, devices: list[dict]) -> None:
@@ -74,6 +75,11 @@ def iphone_device() -> dict:
     }
 
 
+def write_text_fixture(path: Path, text: str) -> Path:
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
 class ConnectedIPadTaptionUITestRunnerTests(unittest.TestCase):
     def run_script(self, *args: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
@@ -106,6 +112,8 @@ class ConnectedIPadTaptionUITestRunnerTests(unittest.TestCase):
         self.assertFalse(payload["command_available"])
         self.assertFalse(payload["ui_test_harness_required_for_applicable_proof"])
         self.assertIsNone(payload["command"])
+        self.assertEqual(payload["automation_preflight_status"], "not_required_no_connected_ipad")
+        self.assertEqual(payload["automation_mode_status"], "not_checked")
         self.assertNotIn("iOS Simulator", result.stdout)
 
     def test_connected_ipad_dry_run_records_xcuitest_command_with_hardware_udid(self) -> None:
@@ -145,6 +153,13 @@ class ConnectedIPadTaptionUITestRunnerTests(unittest.TestCase):
             command,
         )
         self.assertNotIn("platform=iOS Simulator", payload["command_text"])
+        self.assertEqual(payload["automation_preflight_status"], "dry_run_not_executed")
+        self.assertEqual(payload["automation_mode_status"], "not_checked")
+        self.assertIn("host-developer-tools-security.log", payload["host_developer_tools_security_log"])
+        self.assertIn("host-automation-mode.log", payload["host_automation_mode_log"])
+        self.assertIn("host-automation-mode-preflight.json", payload["host_automation_preflight_json"])
+        self.assertIn("DevToolsSecurity -status", payload["host_automation_preflight"]["developer_tools_command_text"])
+        self.assertIn("automationmodetool status", payload["host_automation_preflight"]["automation_mode_command_text"])
 
     def test_requested_ipad_identifier_selects_matching_device(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
@@ -206,6 +221,118 @@ class ConnectedIPadTaptionUITestRunnerTests(unittest.TestCase):
         self.assertIn("real external keyboard", source)
         self.assertIn("manual feel proof", source)
         self.assertIn("simulator_substituted", source)
+
+    def test_developer_tools_security_disabled_fails_fast_before_xcodebuild(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            temp_path = Path(temp)
+            fixture = temp_path / "devices.json"
+            manifest = temp_path / "manifest.json"
+            developer_tools_log = write_text_fixture(
+                temp_path / "developer-tools.log",
+                "Developer mode is currently disabled.\n",
+            )
+            automation_mode_log = write_text_fixture(
+                temp_path / "automation-mode.log",
+                "Automation Mode is enabled.\n",
+            )
+            write_device_fixture(fixture, [ipad_device()])
+
+            result = self.run_script(
+                "--device-list-json",
+                str(fixture),
+                "--manifest-path",
+                str(manifest),
+                "--developer-tools-status-log",
+                str(developer_tools_log),
+                "--automation-mode-status-log",
+                str(automation_mode_log),
+            )
+            payload = json.loads(manifest.read_text(encoding="utf-8"))
+
+        self.assertEqual(result.returncode, 4)
+        self.assertEqual(payload["status"], "skipped_host_automation_preflight")
+        self.assertEqual(payload["automation_preflight_status"], "blocked")
+        self.assertEqual(payload["host_automation_preflight"]["reason"], "host_developer_tools_security_disabled")
+        self.assertIsNone(payload["command"])
+        self.assertFalse(payload["command_available"])
+        self.assertIn(RECOVERY_COMMAND_FRAGMENT, payload["host_automation_preflight"]["recovery_command"])
+
+    def test_automation_mode_disabled_with_auth_required_fails_fast(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            temp_path = Path(temp)
+            fixture = temp_path / "devices.json"
+            manifest = temp_path / "manifest.json"
+            developer_tools_log = write_text_fixture(
+                temp_path / "developer-tools.log",
+                "Developer mode is currently enabled.\n",
+            )
+            automation_mode_log = write_text_fixture(
+                temp_path / "automation-mode.log",
+                "Automation Mode is disabled.\n",
+            )
+            write_device_fixture(fixture, [ipad_device()])
+
+            result = self.run_script(
+                "--device-list-json",
+                str(fixture),
+                "--manifest-path",
+                str(manifest),
+                "--developer-tools-status-log",
+                str(developer_tools_log),
+                "--automation-mode-status-log",
+                str(automation_mode_log),
+            )
+            payload = json.loads(manifest.read_text(encoding="utf-8"))
+
+        self.assertEqual(result.returncode, 4)
+        self.assertEqual(payload["status"], "skipped_host_automation_preflight")
+        self.assertEqual(payload["automation_preflight_status"], "blocked")
+        self.assertEqual(payload["automation_mode_status"], "disabled_authentication_required")
+        self.assertEqual(
+            payload["host_automation_preflight"]["reason"],
+            "host_automation_mode_disabled_authentication_required",
+        )
+        self.assertIsNone(payload["command"])
+
+    def test_automation_mode_disabled_with_auth_bypass_warns_without_failing_dry_run(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            temp_path = Path(temp)
+            fixture = temp_path / "devices.json"
+            manifest = temp_path / "manifest.json"
+            developer_tools_log = write_text_fixture(
+                temp_path / "developer-tools.log",
+                "Developer mode is currently enabled.\n",
+            )
+            automation_mode_log = write_text_fixture(
+                temp_path / "automation-mode.log",
+                "Automation Mode is disabled.\n"
+                "This device DOES NOT REQUIRE user authentication to enable Automation Mode.\n",
+            )
+            write_device_fixture(fixture, [ipad_device()])
+
+            result = self.run_script(
+                "--device-list-json",
+                str(fixture),
+                "--manifest-path",
+                str(manifest),
+                "--developer-tools-status-log",
+                str(developer_tools_log),
+                "--automation-mode-status-log",
+                str(automation_mode_log),
+                "--dry-run",
+            )
+            payload = json.loads(manifest.read_text(encoding="utf-8"))
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertEqual(payload["status"], "command_available")
+        self.assertEqual(payload["automation_preflight_status"], "preflight_needed")
+        self.assertEqual(payload["automation_mode_status"], "disabled_auth_bypass_on_demand")
+        self.assertEqual(
+            payload["host_automation_preflight"]["reason"],
+            "host_automation_mode_disabled_auth_bypass_on_demand",
+        )
+        self.assertTrue(payload["host_automation_preflight"]["should_run_xcodebuild"])
+        self.assertIn("xcodebuild", payload["command"])
 
 
 if __name__ == "__main__":

@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -21,9 +22,13 @@ DEFAULT_TEST_FILTERS = [
 PROOF_BOUNDARY = [
     "This harness runs TaptionUITests/XCUITest on a connected physical iPad only.",
     "status=skipped_no_connected_ipad is a recorded skip, not simulator proof.",
+    "Host Automation Mode preflight must pass or warn before xcodebuild starts.",
+    "status=skipped_host_automation_preflight is host readiness failure, not app UX proof.",
     "XCUITest can collect fixture, log, screenshot, tap, and drag proof.",
     "XCUITest does not replace physical multi-touch, real external keyboard, or manual feel proof.",
 ]
+
+RECOVERY_COMMAND = "ios/Scripts/enable_xcui_host_automation.sh"
 
 
 def run_command(command: list[str], cwd: Path, output_path: Path | None = None) -> dict[str, Any]:
@@ -43,6 +48,227 @@ def run_command(command: list[str], cwd: Path, output_path: Path | None = None) 
         "stdout": completed.stdout,
         "stderr": completed.stderr,
         "output_path": str(output_path) if output_path else None,
+    }
+
+
+def copy_text_or_run_command(
+    *,
+    fixture_path: Path | None,
+    command: list[str],
+    cwd: Path,
+    output_path: Path,
+    dry_run: bool,
+) -> dict[str, Any]:
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    if fixture_path is not None:
+        text = fixture_path.read_text(encoding="utf-8")
+        output_path.write_text(text, encoding="utf-8")
+        return {
+            "command": command,
+            "command_text": quote_shell(command),
+            "exit_code": 0,
+            "output_path": str(output_path),
+            "fixture_path": str(fixture_path),
+            "dry_run_skipped": False,
+            "stdout": text,
+            "stderr": "",
+        }
+    if dry_run:
+        return {
+            "command": command,
+            "command_text": quote_shell(command),
+            "exit_code": None,
+            "output_path": str(output_path),
+            "fixture_path": None,
+            "dry_run_skipped": True,
+            "stdout": "",
+            "stderr": "",
+        }
+    return run_command(command, cwd, output_path)
+
+
+def read_text(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return ""
+
+
+def write_json(path: Path, payload: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+
+def classify_developer_tools_status(text: str) -> dict[str, Any]:
+    lower = text.lower()
+    enabled = "developer mode is currently enabled" in lower
+    disabled = "developer mode is currently disabled" in lower
+    return {
+        "developer_tools_security_enabled": enabled,
+        "developer_tools_security_disabled": disabled,
+        "developer_tools_status_excerpt": " ".join(text.split())[:240],
+    }
+
+
+def classify_automation_mode_status(text: str) -> dict[str, Any]:
+    lower = text.lower()
+    disabled = "automation mode is disabled" in lower
+    enabled = "automation mode is enabled" in lower and not disabled
+    auth_bypass = "does not require user authentication" in lower
+    if enabled:
+        status = "enabled"
+    elif disabled and auth_bypass:
+        status = "disabled_auth_bypass_on_demand"
+    elif disabled:
+        status = "disabled_authentication_required"
+    elif text.strip():
+        status = "unknown"
+    else:
+        status = "not_checked"
+    return {
+        "automation_mode_status": status,
+        "automation_mode_enabled": enabled,
+        "automation_mode_disabled": disabled,
+        "authentication_bypass_enabled": auth_bypass,
+        "automation_mode_status_excerpt": " ".join(text.split())[:240],
+    }
+
+
+def run_host_automation_preflight(
+    *,
+    repo_root: Path,
+    report_dir: Path,
+    args: argparse.Namespace,
+    required: bool,
+) -> dict[str, Any]:
+    developer_tools_log = report_dir / "host-developer-tools-security.log"
+    automation_mode_log = report_dir / "host-automation-mode.log"
+    preflight_json = report_dir / "host-automation-mode-preflight.json"
+    preflight_analysis_json = report_dir / "host-automation-mode-preflight-analysis.json"
+    developer_tools_command = ["/usr/sbin/DevToolsSecurity", "-status"]
+    automation_mode_tool = shutil.which("automationmodetool") or "/usr/bin/automationmodetool"
+    automation_mode_command = [automation_mode_tool, "status"]
+
+    base_payload: dict[str, Any] = {
+        "required": required,
+        "host_developer_tools_security_log": str(developer_tools_log),
+        "host_automation_mode_log": str(automation_mode_log),
+        "host_automation_preflight_json": str(preflight_json),
+        "host_automation_preflight_analysis_json": str(preflight_analysis_json),
+        "developer_tools_command": developer_tools_command,
+        "developer_tools_command_text": quote_shell(developer_tools_command),
+        "automation_mode_command": automation_mode_command,
+        "automation_mode_command_text": quote_shell(automation_mode_command),
+        "recovery_command": RECOVERY_COMMAND,
+        "should_run_xcodebuild": True,
+    }
+
+    if not required:
+        preflight_payload = {
+            "status": "skipped",
+            "reason": "not_required_no_connected_ipad",
+            "tool_available": bool(shutil.which("automationmodetool")),
+            "require_enabled": False,
+        }
+        write_json(preflight_json, preflight_payload)
+        return {
+            **base_payload,
+            **preflight_payload,
+            "automation_preflight_status": "not_required_no_connected_ipad",
+            "automation_mode_status": "not_checked",
+        }
+
+    developer_result = copy_text_or_run_command(
+        fixture_path=args.developer_tools_status_log,
+        command=developer_tools_command,
+        cwd=repo_root,
+        output_path=developer_tools_log,
+        dry_run=args.dry_run,
+    )
+    automation_result = copy_text_or_run_command(
+        fixture_path=args.automation_mode_status_log,
+        command=automation_mode_command,
+        cwd=repo_root,
+        output_path=automation_mode_log,
+        dry_run=args.dry_run,
+    )
+
+    if args.dry_run and args.developer_tools_status_log is None and args.automation_mode_status_log is None:
+        preflight_payload = {
+            "status": "dry_run_not_executed",
+            "reason": "dry_run_preflight_commands_recorded",
+            "tool_available": bool(shutil.which("automationmodetool")),
+            "require_enabled": False,
+        }
+        write_json(preflight_json, preflight_payload)
+        return {
+            **base_payload,
+            **preflight_payload,
+            "developer_tools_result": developer_result,
+            "automation_mode_result": automation_result,
+            "automation_preflight_status": "dry_run_not_executed",
+            "automation_mode_status": "not_checked",
+        }
+
+    developer_flags = classify_developer_tools_status(read_text(developer_tools_log))
+    automation_flags = classify_automation_mode_status(read_text(automation_mode_log))
+    status = "ready"
+    reason = "host_automation_mode_available"
+    should_run_xcodebuild = True
+    if developer_flags["developer_tools_security_disabled"]:
+        status = "blocked"
+        reason = "host_developer_tools_security_disabled"
+        should_run_xcodebuild = False
+    elif automation_flags["automation_mode_status"] == "disabled_authentication_required":
+        status = "blocked"
+        reason = "host_automation_mode_disabled_authentication_required"
+        should_run_xcodebuild = False
+    elif automation_flags["automation_mode_status"] == "disabled_auth_bypass_on_demand":
+        status = "warning"
+        reason = "host_automation_mode_disabled_auth_bypass_on_demand"
+    elif not automation_flags["automation_mode_enabled"]:
+        status = "blocked"
+        reason = "host_automation_mode_status_missing_or_unknown"
+        should_run_xcodebuild = False
+
+    preflight_payload = {
+        "status": status,
+        "reason": reason,
+        "tool_available": bool(shutil.which("automationmodetool")),
+        "require_enabled": False,
+        **developer_flags,
+        **automation_flags,
+    }
+    write_json(preflight_json, preflight_payload)
+
+    audit_command = [
+        sys.executable,
+        str(repo_root / "ios/Scripts/audit_xcui_automation_mode_preflight.py"),
+        "--report-dir",
+        str(report_dir),
+        "--summary",
+        str(preflight_analysis_json),
+    ]
+    audit_result = run_command(audit_command, repo_root, None)
+    if not preflight_analysis_json.exists() and audit_result["stdout"]:
+        preflight_analysis_json.write_text(audit_result["stdout"], encoding="utf-8")
+
+    preflight_status = "ready"
+    if status == "blocked":
+        preflight_status = "blocked"
+    elif status == "warning":
+        preflight_status = "preflight_needed"
+
+    return {
+        **base_payload,
+        **preflight_payload,
+        "developer_tools_result": developer_result,
+        "automation_mode_result": automation_result,
+        "audit_command": audit_command,
+        "audit_command_text": quote_shell(audit_command),
+        "audit_exit_code": audit_result["exit_code"],
+        "automation_preflight_status": preflight_status,
+        "should_run_xcodebuild": should_run_xcodebuild,
     }
 
 
@@ -221,6 +447,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--result-bundle-path", type=Path)
     parser.add_argument("--xcodebuild-log-path", type=Path)
     parser.add_argument("--test-filter", action="append", default=[])
+    parser.add_argument("--developer-tools-status-log", type=Path)
+    parser.add_argument("--automation-mode-status-log", type=Path)
     parser.add_argument("--dry-run", action="store_true")
     return parser
 
@@ -247,6 +475,12 @@ def main() -> int:
     exit_code = 0
     destination_id: str | None = None
     selected_summary = summarize_device(selected_device) if selected_device else None
+    host_automation_preflight = run_host_automation_preflight(
+        repo_root=repo_root,
+        report_dir=report_dir,
+        args=args,
+        required=connected_ipad_present,
+    )
 
     if connected_ipad_present:
         device_identifier = selected_device.get("identifier")
@@ -257,6 +491,9 @@ def main() -> int:
         if destination_id is None:
             status = "device_destination_unavailable"
             exit_code = 2
+        elif not host_automation_preflight["should_run_xcodebuild"]:
+            status = "skipped_host_automation_preflight"
+            exit_code = 4
         else:
             command = build_xcodebuild_command(ios_root, args, report_dir, destination_id)
             if args.dry_run:
@@ -290,6 +527,15 @@ def main() -> int:
         "command_text": quote_shell(command) if command else None,
         "xcodebuild_log_path": str(xcodebuild_log_path) if command else None,
         "xcodebuild_exit_code": xcode_result["exit_code"] if xcode_result else None,
+        "host_developer_tools_security_log": host_automation_preflight["host_developer_tools_security_log"],
+        "host_automation_mode_log": host_automation_preflight["host_automation_mode_log"],
+        "host_automation_preflight_json": host_automation_preflight["host_automation_preflight_json"],
+        "host_automation_preflight_analysis_json": host_automation_preflight[
+            "host_automation_preflight_analysis_json"
+        ],
+        "automation_mode_status": host_automation_preflight["automation_mode_status"],
+        "automation_preflight_status": host_automation_preflight["automation_preflight_status"],
+        "host_automation_preflight": host_automation_preflight,
         "proof_boundary": PROOF_BOUNDARY,
     }
     write_manifest(manifest_path, payload)
