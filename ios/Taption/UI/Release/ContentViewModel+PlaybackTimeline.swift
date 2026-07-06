@@ -367,32 +367,40 @@ extension ContentViewModel {
             minimumPreviewFrameDelta: minimumFrameDelta
         )
         let exactSeek = PlaybackSeekPolicy.timelineScrubRequiresExactSeek(finished: finished)
-        logAutomation(
-            "timeline_drag_preview_updated",
-            fields: [
-                "raw_frame": .int(rawFrame),
-                "target_frame": .int(targetFrame),
-                "finished": .bool(finished),
-                "timeline_is_expanded": .bool(timelineIsExpanded),
-                "bypasses_vad_snapping": .bool(bypassesVADSnapping),
-                "preview_frame_active": .bool(activeTimelineScrubPreviewFrame != nil),
-                "will_seek": .bool(shouldSeek),
-                "seek_coalesced": .bool(!shouldSeek),
-                "exact_seek": .bool(shouldSeek && exactSeek),
-                "minimum_preview_interval_ms": .int(Int((interval * 1_000).rounded())),
-                "minimum_preview_frame_delta": .int(minimumFrameDelta),
-                "preview_seek_profile": .string(
-                    usesGlobalCanvasOverviewSeekThrottle ? "global_canvas_overview" : "default"
-                ),
-                "document_commit_count": .int(0),
-                "autosave_count": .int(0),
-                "undo_record_count": .int(0),
-                "index_rebuild_count": .int(0),
-                "video_decode_count": .int(0),
-                "cut_analysis_count": .int(0)
-            ]
-        )
+        if !shouldSeek {
+            timelineNavigationCoalescedPreviewCount += 1
+        }
         if shouldSeek {
+            let coalescedPreviewCount = timelineNavigationCoalescedPreviewCount
+            timelineNavigationCoalescedPreviewCount = 0
+            logAutomation(
+                "timeline_drag_preview_updated",
+                fields: {
+                    [
+                        "raw_frame": .int(rawFrame),
+                        "target_frame": .int(targetFrame),
+                        "finished": .bool(finished),
+                        "timeline_is_expanded": .bool(timelineIsExpanded),
+                        "bypasses_vad_snapping": .bool(bypassesVADSnapping),
+                        "preview_frame_active": .bool(activeTimelineScrubPreviewFrame != nil),
+                        "will_seek": .bool(true),
+                        "seek_coalesced": .bool(false),
+                        "coalesced_preview_count": .int(coalescedPreviewCount),
+                        "exact_seek": .bool(exactSeek),
+                        "minimum_preview_interval_ms": .int(Int((interval * 1_000).rounded())),
+                        "minimum_preview_frame_delta": .int(minimumFrameDelta),
+                        "preview_seek_profile": .string(
+                            usesGlobalCanvasOverviewSeekThrottle ? "global_canvas_overview" : "default"
+                        ),
+                        "document_commit_count": .int(0),
+                        "autosave_count": .int(0),
+                        "undo_record_count": .int(0),
+                        "index_rebuild_count": .int(0),
+                        "video_decode_count": .int(0),
+                        "cut_analysis_count": .int(0)
+                    ]
+                }
+            )
             seek(
                 toFrame: targetFrame,
                 exact: exactSeek,
@@ -406,6 +414,7 @@ extension ContentViewModel {
                     "finished": .bool(finished),
                     "exact_seek": .bool(exactSeek),
                     "bypasses_vad_snapping": .bool(bypassesVADSnapping),
+                    "coalesced_preview_count": .int(coalescedPreviewCount),
                     "minimum_preview_interval_ms": .int(Int((interval * 1_000).rounded())),
                     "minimum_preview_frame_delta": .int(minimumFrameDelta),
                     "preview_seek_profile": .string(

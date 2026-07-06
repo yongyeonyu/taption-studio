@@ -113,7 +113,7 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
             items["nle-render-engine-restructure-retained-surfaces"]["blocked_reasons"],
         )
         self.assertIn(
-            "slice0_remaining_flag_diagnostic_and_cache_freeze_missing",
+            "slice0_remaining_launch_flag_and_cache_freeze_missing",
             items["nle-render-engine-restructure-retained-surfaces"]["blocked_reasons"],
         )
         nle_facts = items["nle-render-engine-restructure-retained-surfaces"]["facts"]
@@ -122,12 +122,21 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
             nle_facts["simulator_screenshot_capture"]["compare_diff_pixel_count"],
             0,
         )
+        self.assertTrue(nle_facts["timeline_drag_preview_payload_guard"]["accepted"])
+        self.assertEqual(
+            nle_facts["timeline_drag_preview_payload_guard"]["event_schema_changed"],
+            False,
+        )
         self.assertNotIn(
             "vDSP waveform extraction",
             " ".join(items["nle-render-engine-restructure-retained-surfaces"]["next_unblock_actions"]),
         )
         self.assertNotIn(
             "actual screenshot captures",
+            " ".join(items["nle-render-engine-restructure-retained-surfaces"]["next_unblock_actions"]),
+        )
+        self.assertNotIn(
+            "timeline_drag_preview_updated payload/sink guard",
             " ".join(items["nle-render-engine-restructure-retained-surfaces"]["next_unblock_actions"]),
         )
         self.assertEqual(

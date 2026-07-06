@@ -40,9 +40,11 @@ evidence surfaces.
   `nle_multiclip_editor_default` with `diff_pixel_count=0`, `diff_ratio=0.0`,
   and schema-v1 harness `different_pixel_count=0`; tracked summary:
   `docs/validation_evidence/nle_screenshot_diff_capture_20260706.json`.
-  Remaining NLE slice-0 work is launch flag freeze, the remaining
-  `timeline_drag_preview_updated` payload/sink guard, and C1xx cache-lane
-  freeze.
+  The `timeline_drag_preview_updated` payload/sink guard is also closed:
+  coalesced moves count locally and only the next actual seek emits the preview
+  payload with `coalesced_preview_count`; tracked summary:
+  `docs/validation_evidence/timeline_drag_preview_payload_guard_20260706.json`.
+  Remaining NLE slice-0 work is launch flag freeze and C1xx cache-lane freeze.
 - Latest fullscreen/global-canvas scrub responsiveness slice: mid-scrub seeks
   now use AVPlayer completion-based in-flight coalescing through
   `VideoPlaybackUXController.scrubSeek`, and global-canvas overview scrub no

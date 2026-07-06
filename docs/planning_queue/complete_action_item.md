@@ -42,6 +42,13 @@
   local ignored artifacts:
   `ios/Reports/ScreenshotDiff/baselines/nle_multiclip_editor_default.png` and
   `ios/Reports/ScreenshotDiff/runs/20260706-220048-nle_multiclip_editor_default/`.
+- 완료: `timeline_drag_preview_updated` payload/sink guard를 닫았다. Coalesced
+  preview move는 `timelineNavigationCoalescedPreviewCount`만 증가시키고
+  이벤트/딕셔너리 payload를 만들지 않으며, 실제 seek가 발생하는 frame에서
+  기존 event schema와 `coalesced_preview_count`를 함께 기록한다. `logAutomation`
+  lazy fields overload를 추가해 logging sink가 꺼진 경로에서는 payload builder가
+  실행되지 않는다. Tracked summary:
+  `docs/validation_evidence/timeline_drag_preview_payload_guard_20260706.json`.
 - 크피디 통신 확인: `cpd_delegate.sh --status` returned `status=ready`, and
   `cpd_delegate.sh --probe` created a physical handoff packet successfully.
 - 검증:
@@ -60,9 +67,9 @@
     'generic/platform=iOS' build -quiet` 통과.
   - `git diff --check` 통과.
 - 남은 게이트: this is local source/test/build/simulator visual fixture proof
-  only. It does not close retained-surface implementation, connected-iPad
-  120Hz/CPU proof, touch-to-photon proof, or the remaining
-  `timeline_drag_preview_updated` payload/sink guard.
+  only. It does not close launch-resolved flag freeze, C1xx cache-lane freeze,
+  retained-surface implementation, connected-iPad 120Hz/CPU proof, or
+  touch-to-photon proof.
 
 ### `P0 fullscreen scrub seek coalescing`
 

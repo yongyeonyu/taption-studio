@@ -747,19 +747,47 @@ def nle_screenshot_capture_facts(repo_root: Path) -> dict[str, Any]:
     }
 
 
+def timeline_drag_preview_payload_guard_facts(repo_root: Path) -> dict[str, Any]:
+    path = repo_root / "docs/validation_evidence/timeline_drag_preview_payload_guard_20260706.json"
+    payload = load_dict(path)
+    present = bool(path.is_file() and payload)
+    verification = payload.get("verification") if present else None
+    focused_swift_test = verification.get("focused_swift_test") if isinstance(verification, dict) else None
+    analyzer_tests = verification.get("analyzer_tests") if isinstance(verification, dict) else None
+    accepted = (
+        present
+        and payload.get("status") == "pass"
+        and isinstance(focused_swift_test, dict)
+        and focused_swift_test.get("result") == "pass"
+        and isinstance(analyzer_tests, dict)
+        and analyzer_tests.get("result") == "pass"
+    )
+    return {
+        "accepted": accepted,
+        "present": present,
+        "path": str(path),
+        "focused_swift_test_result": focused_swift_test.get("result") if isinstance(focused_swift_test, dict) else None,
+        "analyzer_tests_result": analyzer_tests.get("result") if isinstance(analyzer_tests, dict) else None,
+        "event_schema_changed": payload.get("implementation", {}).get("event_schema_changed") if present else None,
+        "lazy_payload_builder": payload.get("implementation", {}).get("lazy_payload_builder") if present else None,
+    }
+
+
 def nle_render_engine_restructure_item(repo_root: Path) -> dict[str, Any]:
     screenshot_capture = nle_screenshot_capture_facts(repo_root)
+    drag_preview_guard = timeline_drag_preview_payload_guard_facts(repo_root)
     remaining_slice0 = [
         "launch-resolved flag freeze",
-        "timeline_drag_preview_updated payload/sink guard",
         "C1xx cache-lane freeze",
     ]
     if not screenshot_capture["accepted"]:
         remaining_slice0.insert(1, "actual simulator screenshot capture")
+    if not drag_preview_guard["accepted"]:
+        remaining_slice0.insert(1, "timeline_drag_preview_updated payload/sink guard")
     return static_blocked_item(
         "nle-render-engine-restructure-retained-surfaces",
         blocked_reasons=[
-            "slice0_remaining_flag_diagnostic_and_cache_freeze_missing",
+            "slice0_remaining_launch_flag_and_cache_freeze_missing",
             "slice1_connected_ipad_go_no_go_proof_missing",
             "retained_surface_migration_not_implemented",
         ],
@@ -779,6 +807,7 @@ def nle_render_engine_restructure_item(repo_root: Path) -> dict[str, Any]:
             "metal_phase": "deferred_until_calayer_budget_miss",
             "requires_connected_ipad_go_no_go": True,
             "simulator_screenshot_capture": screenshot_capture,
+            "timeline_drag_preview_payload_guard": drag_preview_guard,
         },
     )
 

@@ -1,0 +1,39 @@
+{
+  "date": "2026-07-06",
+  "implementation": {
+    "coalesced_preview_behavior": "coalesced moves increment timelineNavigationCoalescedPreviewCount without emitting timeline_drag_preview_updated",
+    "event_schema_changed": false,
+    "lazy_payload_builder": true,
+    "owner_files": [
+      "ios/Taption/UI/Release/ContentViewModel.swift",
+      "ios/Taption/UI/Release/ContentViewModel+Import.swift",
+      "ios/Taption/UI/Release/ContentViewModel+PlaybackTimeline.swift",
+      "ios/TaptionTests/UI/ContentViewModelTests+Boundary.swift"
+    ]
+  },
+  "proof_boundary": [
+    "This closes only the timeline_drag_preview_updated payload/sink guard slice.",
+    "It does not close launch-resolved flag freeze, C1xx cache-lane freeze, retained-surface implementation, or connected-iPad go/no-go proof."
+  ],
+  "schema": "taption.timeline_drag_preview_payload_guard.v1",
+  "status": "pass",
+  "verification": {
+    "analyzer_tests": {
+      "command": "python3 -m unittest ios/Scripts/test_analyze_nle_perceived_delay.py",
+      "result": "pass",
+      "test_count": 28
+    },
+    "focused_swift_test": {
+      "command": "xcodebuild test -project ios/taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/ContentViewModelTests/timelineDragSkimmingLogsPreviewAndSeekWithoutDocumentMutation -quiet",
+      "result": "pass"
+    },
+    "git_diff_check": {
+      "command": "git diff --check",
+      "result": "pass"
+    },
+    "generic_ios_build": {
+      "command": "xcodebuild -project ios/taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet",
+      "result": "pass"
+    }
+  }
+}

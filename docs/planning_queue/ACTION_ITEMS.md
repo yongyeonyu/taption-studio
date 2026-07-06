@@ -66,10 +66,9 @@
      retained-handle hardening, vDSP waveform extraction, retained-engine
      analyzer profile, fullscreen scrub seek coalescing, and the actual
      simulator screenshot parity capture. Remaining slice-0 blockers are
-     launch-resolved flag freeze, the remaining
-     `timeline_drag_preview_updated` payload/sink guard, and C1xx cache-lane
-     freeze before the spine slice; go/no-go is the slice-1 device proof
-     (120Hz playhead at zoom>1 with flag-on CPU <= flag-off).
+     launch-resolved flag freeze and C1xx cache-lane freeze before the spine
+     slice; go/no-go is the slice-1 device proof (120Hz playhead at zoom>1
+     with flag-on CPU <= flag-off).
   1. Touch latency: physical two-finger slice UITouch proof is still required;
      internal replay remains separate. Physical UITouch evidence is now
      scheduled to be captured during the render-engine gesture slice.
@@ -222,10 +221,6 @@
      - FREEZE the parallel C1xx cache/memoization lane the moment the spine
        lands (C149-C152 added four more caches on 2026-07-06 alone) —
        teardown targets must not grow underneath the migration.
-     - Remaining diagnostic payload/sink guard: `timeline_drag_preview_updated`
-       still builds its diagnostic dictionary on every touch-move regardless
-       of `shouldSeek`; guard or ring-buffer the payload itself. The underlying
-       `AutomationLogger` formatter/file-handle hot path is already hardened.
      - If device proof still shows diagnostic I/O pressure, finish the broader
        `InteractionDiagnosticsLogger` ring-buffer / utility-QoS drain follow-up
        without changing automation log schema.

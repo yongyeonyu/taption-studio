@@ -871,16 +871,25 @@ extension ContentViewModel {
             canRedoSubtitleEdit = false
             subtitleEditHistoryFocusTarget = nil
         }
-    
+
         func baseName(for url: URL) -> String {
             PairedFileResolver.companionGroupKey(for: url)
         }
-    
+
+        var shouldEmitAutomationLog: Bool {
+            !previewMode || Self.isRunningUnderXCTest
+        }
+
         func logAutomation(_ event: String, fields: [String: AutomationLogValue] = [:]) {
-            guard !previewMode || NSClassFromString("XCTestCase") != nil || ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil else { return }
+            guard shouldEmitAutomationLog else { return }
             automationLogger(event, fields)
         }
-    
+
+        func logAutomation(_ event: String, fields buildFields: () -> [String: AutomationLogValue]) {
+            guard shouldEmitAutomationLog else { return }
+            automationLogger(event, buildFields())
+        }
+
         static var previewWaveformPeaks: [Float] {
             WaveformPeaks.normalize([0.18, 0.72, 0.28, 0.58, 0.34, 0.82, 0.25, 0.66, 0.31, 0.92, 0.42])
         }

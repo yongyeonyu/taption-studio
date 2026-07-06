@@ -34,7 +34,7 @@
     {
       "accepted": false,
       "blocked_reasons": [
-        "slice0_remaining_flag_diagnostic_and_cache_freeze_missing",
+        "slice0_remaining_launch_flag_and_cache_freeze_missing",
         "slice1_connected_ipad_go_no_go_proof_missing",
         "retained_surface_migration_not_implemented"
       ],
@@ -54,11 +54,20 @@
           "scenario": "nle_multiclip_editor_default",
           "snapshot_delay_seconds": 8
         },
-        "target_architecture": "single_render_clock_snapshot_retained_surfaces"
+        "target_architecture": "single_render_clock_snapshot_retained_surfaces",
+        "timeline_drag_preview_payload_guard": {
+          "accepted": true,
+          "analyzer_tests_result": "pass",
+          "event_schema_changed": false,
+          "focused_swift_test_result": "pass",
+          "lazy_payload_builder": true,
+          "path": "/Users/u_mo_c/Documents/taption/docs/validation_evidence/timeline_drag_preview_payload_guard_20260706.json",
+          "present": true
+        }
       },
       "id": "nle-render-engine-restructure-retained-surfaces",
       "next_unblock_actions": [
-        "Finish remaining slice-0 gates: launch-resolved flag freeze, timeline_drag_preview_updated payload/sink guard, C1xx cache-lane freeze.",
+        "Finish remaining slice-0 gates: launch-resolved flag freeze, C1xx cache-lane freeze.",
         "Run the slice-1 connected-iPad go/no-go proof for single render clock plus retained playhead layer at zoom > 1.",
         "Keep legacy SwiftUI/cached surfaces until each retained-surface slice has two consecutive connected-device passes."
       ],

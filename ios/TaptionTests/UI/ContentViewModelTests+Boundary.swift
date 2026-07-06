@@ -691,7 +691,7 @@ extension ContentViewModelTests {
 
         let previewEvents = events.filter { $0.event == "timeline_drag_preview_updated" }
         let seekEvents = events.filter { $0.event == "timeline_drag_seek_performed" }
-        #expect(previewEvents.count == 3)
+        #expect(previewEvents.count == 2)
         #expect(seekEvents.count == 2)
         #expect(previewEvents.allSatisfy { $0.fields["document_commit_count"] == .int(0) })
         #expect(previewEvents.allSatisfy { $0.fields["autosave_count"] == .int(0) })
@@ -700,9 +700,11 @@ extension ContentViewModelTests {
         #expect(previewEvents.allSatisfy { $0.fields["video_decode_count"] == .int(0) })
         #expect(previewEvents.allSatisfy { $0.fields["cut_analysis_count"] == .int(0) })
         #expect(previewEvents[0].fields["bypasses_vad_snapping"] == .bool(true))
-        #expect(previewEvents[1].fields["seek_coalesced"] == .bool(true))
+        #expect(previewEvents[0].fields["coalesced_preview_count"] == .int(0))
+        #expect(previewEvents[1].fields["seek_coalesced"] == .bool(false))
+        #expect(previewEvents[1].fields["coalesced_preview_count"] == .int(1))
         #expect(seekEvents.contains { $0.fields["finished"] == .bool(false) && $0.fields["exact_seek"] == .bool(false) })
-        #expect(seekEvents.contains { $0.fields["finished"] == .bool(true) && $0.fields["exact_seek"] == .bool(true) })
+        #expect(seekEvents.contains { $0.fields["finished"] == .bool(true) && $0.fields["exact_seek"] == .bool(true) && $0.fields["coalesced_preview_count"] == .int(1) })
         #expect(events.contains { $0.event == "timeline_navigation_scrubbed" })
         #expect(model.subtitles == [segment])
         #expect(model.canUndoSubtitleEdit == false)

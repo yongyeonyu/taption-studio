@@ -41,6 +41,13 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     v1 harness `different_pixel_count=0`. Tracked summary:
     `docs/validation_evidence/nle_screenshot_diff_capture_20260706.json`;
     local ignored artifacts are under `ios/Reports/ScreenshotDiff/`.
+  - Scope: `timeline_drag_preview_updated` no longer builds/logs a full
+    preview payload for coalesced touch moves. Coalesced moves increment
+    `timelineNavigationCoalescedPreviewCount`; the next actual seek emits the
+    existing event schema plus `coalesced_preview_count`. `logAutomation` now
+    has a lazy fields overload so payload construction is skipped when the
+    automation sink is gated off. Tracked summary:
+    `docs/validation_evidence/timeline_drag_preview_payload_guard_20260706.json`.
   - CPD route proof: `cpd_delegate.sh --status` returned `status=ready`, and
     `cpd_delegate.sh --probe` produced a physical handoff packet.
   - Focused script tests passed (`57 tests`):
@@ -49,8 +56,12 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     `test_audit_live_action_item_gates.py`, and
     `test_write_nle_project_compatibility_report.py`.
   - Focused simulator tests passed on `iPad Air 11-inch (M4)`:
-    `AudioWaveformExtractorTests`, `AutomationLoggerTests`, and
-    `TimelineScrubSeekCoalescerTests`.
+    `AudioWaveformExtractorTests`, `AutomationLoggerTests`,
+    `TimelineScrubSeekCoalescerTests`, and
+    `ContentViewModelTests/timelineDragSkimmingLogsPreviewAndSeekWithoutDocumentMutation`.
+  - Analyzer tests passed:
+    `python3 -m unittest ios/Scripts/test_analyze_nle_perceived_delay.py`
+    (`28 tests`).
   - Generic iOS build passed:
     `xcodebuild -project ios/taption.xcodeproj -scheme Taption -destination
     'generic/platform=iOS' build -quiet`.

@@ -9,6 +9,10 @@ import UniformTypeIdentifiers
 final class ContentViewModel: ObservableObject {
 
     static let selectedSubtitleLoopRestartEpsilon: TimeInterval = 0.02
+    static let isRunningUnderXCTest = (
+        NSClassFromString("XCTestCase") != nil ||
+        ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+    )
     #if DEBUG
     static var adminModeOverrideResetEnabledInTests = false
     #endif
@@ -499,6 +503,7 @@ final class ContentViewModel: ObservableObject {
     var playbackPerformanceMonitor = PlaybackPerformanceMonitor()
     var waveformSeekCoalescer = TimelineScrubSeekCoalescer()
     var timelineNavigationSeekCoalescer = TimelineScrubSeekCoalescer()
+    var timelineNavigationCoalescedPreviewCount = 0
     var activeTimelineScrubPreviewFrame: Int?
     var photoLibraryVideoLoadRequestID = UUID()
     var removeAdsEntitlementRestoreTask: Task<Void, Never>?
