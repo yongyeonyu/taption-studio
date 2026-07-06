@@ -59,7 +59,8 @@
 - Detailed completed proof context for the live queue moved to
   `docs/planning_queue/complete_action_item.md`; current executable evidence
   remains under `docs/validation_evidence/` and `ios/Reports/`.
-- Current blockers by item:
+- Current blockers by item (0-based blocker index; maps to the order list
+  below by `index + 1`):
   0. NLE render engine restructure: owner-approved full teardown; live audit
      now accounts this item as safely blocked. Slice-0 local prerequisites now
      landed: screenshot diff harness/parity scripts, AutomationLogger hot-path
@@ -67,9 +68,10 @@
      analyzer profile, fullscreen scrub seek coalescing, and the actual
      simulator screenshot parity capture, `timeline_drag_preview_updated`
      payload/sink guard, launch-resolved flag freeze, and C1xx cache-lane
-     freeze. Slice-0 local gates are now closed; go/no-go is the slice-1
-     retained-surface/device proof (120Hz playhead at zoom>1 with flag-on CPU
-     <= flag-off).
+     freeze. Slice-0 local gates are now closed except for the device-conditional
+     diagnostics drain follow-up if slice-1 proof still shows diagnostic I/O
+     pressure; go/no-go is the slice-1 retained-surface/device proof (120Hz
+     playhead at zoom>1 with flag-on CPU <= flag-off).
   1. Touch latency: physical two-finger slice UITouch proof is still required;
      internal replay remains separate. Physical UITouch evidence is now
      scheduled to be captured during the render-engine gesture slice.
@@ -85,19 +87,20 @@
      precise cut-boundary detection, ruler edit handles, magnetic snapping, and
      Whisper edge forcing remain open.
   5. Recognition model lifecycle: Medium manifest-accepted install/relaunch
-     proof and VAD accuracy acceptance are still open; Medium must be fixed
-     before release, using an alternate acceptable Medium model if the current
-     model route remains unavailable.
+     proof and VAD accuracy acceptance are still open; choosing an alternate
+     acceptable Medium model is an owner/product decision if the current model
+     route remains unavailable.
   6. App Store closeout: tracked TestFlight VALID probe summaries are accepted
      when ignored local logs are absent, but account-side App Store Text,
-     metadata, privacy, screenshots, review notes, and paid pricing are still
-     unverified.
+     metadata, privacy, screenshots, review notes, and paid pricing are
+     owner/account decisions and remain unverified.
   7. NLE compatibility: local Taption package/FCPXML compatibility gates pass;
      LumaFusion/VLLO project formats stay blocked, and connected-device
      multiclip touch proof remains open.
   8. iPhone support: Release `TARGETED_DEVICE_FAMILY` is now audited against
-     the evidence JSON; low-end phone connected-device performance proof is
-     still required before changing release target family.
+     the evidence JSON; low-end phone connected-device performance proof and an
+     owner release-scope decision are required before changing release target
+     family.
   9. High-tier STT1/STT2/VAD: split-source audit false-fails are fixed and the
      public/default STT2 path remains blocked by owner enablement.
   10. RNNoise: required blocked reasons are now structurally enforced; model
@@ -115,6 +118,45 @@
   9. `ipad-portrait-refinement-and-iphone-support`
   10. `high-tier-stt1-stt2-vad-ensemble`
   11. `rnnoise-audio-noise-reduction`
+
+## 대표님 확인 필요 / Owner Decision Queue
+
+- These are not delegated implementation tasks. Keep them blocked until the
+  owner/account/legal decision is explicit, then route the resulting
+  implementation/proof back into the live item above.
+- `owner-decision-retained-engine-release-policy`: decide when the retained
+  engine/spine/surface flag may move from default-off local proof to internal
+  TestFlight default-on or public default-on. Required proof before approval:
+  flag-on connected-iPad 120Hz/119Hz+ display-fps sample, frame drops `0`,
+  flag-on CPU <= flag-off, screenshot parity, and rollback still available.
+- `owner-decision-retained-engine-metal-threshold`: decide the measured miss
+  threshold that authorizes a Metal phase after the CALayer retained-surface
+  end-state. Metal must not start while it would keep two long-lived rendering
+  paths alive without device evidence.
+- `owner-decision-dense-subtitle-aggregation`: approve or reject the visible
+  tradeoff where non-active dense subtitle spans render as aggregate strips in
+  fullscreen timelines. Required boundary: aggregate is paint-only, individual
+  segment hit-testing/accessibility remain intact, and active/selected/edited/
+  handle-target spans promote to detail without model mutation.
+- `owner-account-app-store-closeout`: create/verify App Store Connect app
+  version text, metadata, privacy answers, screenshots, review notes, and paid
+  pricing tier from the actual account UI.
+- `owner-decision-high-tier-stt2-public-exposure`: decide whether STT2 /
+  high-tier STT+VAD ensemble can be exposed publicly or by default. Until then,
+  single-model Recognition remains the default path.
+- `owner-decision-medium-model-route`: if the current Medium route remains
+  unavailable, choose an acceptable replacement Medium model only with
+  Taption-controlled manifest/checksum/byte-count and connected-iPad
+  post-relaunch persistence proof.
+- `owner-decision-iphone-release-target`: keep Release iPad-only until the
+  owner approves iPhone target expansion and low-end phone connected-device
+  performance proof exists.
+- `owner-decision-rnnoise-license-app-review`: accept the RNNoise model
+  artifact license/App Review/privacy wording route, or choose a replacement
+  artifact before any user-visible integration.
+- `owner-decision-lumafusion-vllo-native-project-formats`: keep LumaFusion
+  `.lfpackage` and VLLO native formats blocked unless documented schema,
+  vendor permission, or accepted user-owned export samples are provided.
 
 ## P0. Complete NLE / Playback Speed
 
@@ -287,6 +329,20 @@
        with binary search; (f) prove aggregate-on lowers fullscreen
        scrub/navigation CPU and touch-to-photon p95 without changing visual
        parity outside intentionally aggregated dense spans.
+       CPD review additions (`20260706T135054Z-cpd`, accepted with
+       modifications): before starting aggregation, promote the
+       touch-down/move -> first visual-change os_signpost/CADisplayLink
+       measurement to a go/no-go gate so dense detail drawing is proven to be
+       a material contributor rather than assuming it. Dense-mode switching
+       must use hysteresis/debounce so `pps`/zoom/visible-count thresholds do
+       not thrash between aggregate/detail during scrub. Aggregate spans must
+       remain paint-only: tap/drag/hit-test still resolves to the correct
+       individual segment from `TimelineSnapshot`, selected/edited segments
+       promote to detail without a visible pop, and VoiceOver/accessibility
+       elements for individual segments are preserved. Device proof must fix
+       the same clip, gesture path, cache state, and device tier for
+       aggregate-on/off comparison before claiming the UI policy improved
+       fullscreen drag/touch response.
   6. Input pipeline: GestureIntent sampled at vsync into FrameInput;
      coalesced/predicted touches (extend the proven
      `TimelineTrackpadTouchSurface` pattern); recognizers on the host view;
@@ -401,86 +457,11 @@
       to `docs/planning_queue/complete_action_item.md`. The live touch item
       remains open only because current-session physical same-direction
       two-finger UITouch slice proof is still missing.
-  5. `2026-07-06 KST` C162 completed the simulator/build-proven editor
-     interaction slice where selected NLE clip boundaries magnet-snap to nearby
-     subtitle edges and exact cut/NLE clip boundaries during trim/lengthen.
-     This complements the existing split path where nearby subtitle edges snap
-     to a new clip boundary. It is not connected-iPad drag/touch feel closure
-     proof.
-  6. `2026-07-06 KST` C164 added simulator/build-proven per-interaction playback
-     frame-budget instrumentation to existing `swiftui_playback_publish_budget`
-     logs: playback time-observer p95/max proxy, dropped-frame access-log window
-     value, publish count, SwiftUI publish-pass layout proxy, and actual
-     `AVPlayerItem` rebuild count. This is measurement scaffolding only; it is
-     not physical touch closure or measured CADisplayLink/vsync proof.
-  7. `2026-07-06 KST` C165 added runtime UITest coverage for those budget fields
-     and confirmed the simulator log with analyzer `failures=[]`. Latest runtime
-     sample:
-     `ios/Reports/Automation/UITests/tmp/TaptionTemporaryWorkspace/Diagnostics/Automation/uitest/TaptionUITests-testNLEPlaybackPublishLogsBudgetForcedFixture/77C5EE82-948C-43DF-B7D5-917102F5144D/latest.jsonl`;
-     `frame_sample_count max=113`, `frame_time_p95_ms max=24.51`,
-     `frame_time_max_ms max=59.11`, `playback_position_publish_count max=21`,
-     `dropped_video_frames max=0`, `avplayer_item_rebuild_count max=2`. This is
-     simulator runtime proof only, not iPad touch/feel closure.
-  8. `2026-07-06 KST` C166 fixed the player source-FPS handoff so 30fps
-     metadata/NLE composition playback no longer reinstalls the periodic time
-     observer at display cadence after `VideoPlaybackUXController.clear()`.
-     Latest simulator runtime log:
-     `ios/Reports/Automation/UITests/tmp/TaptionTemporaryWorkspace/Diagnostics/Automation/uitest/TaptionUITests-testNLEPlaybackPublishLogsBudgetForcedFixture/F278B4BC-FF56-4D12-8C9D-B91970533104/latest.jsonl`;
-     analyzer `failures=[]`, `observer_fps=30`, `display_fps=60`,
-     `frame_sample_count max=58` vs C165 `113`,
-     `active_subtitle_projection_reuse_count max=58` vs C165 `113`,
-     `c109_playback_position_publish_coalesced_count max=36` vs C165 `71`,
-     `playback_position_publish_skip_count max=1` vs C165 `21`, and
-     `dropped_video_frames max=0`. This is simulator runtime/build proof only,
-     not iPad touch/feel closure.
-  9. `2026-07-06 KST` C167 hardened the same budget proof by adding
-     `source_fps` to `swiftui_playback_publish_budget` and making
-     `interaction_frame_budget`, focused Swift coverage, and UITest runtime
-     conditions require the source/observer/display FPS trio. Latest simulator
-     runtime log:
-     `ios/Reports/Automation/UITests/tmp/TaptionTemporaryWorkspace/Diagnostics/Automation/uitest/TaptionUITests-testNLEPlaybackPublishLogsBudgetForcedFixture/A7317883-8A14-4C6E-A8FF-CE49DFE0B0C1/latest.jsonl`;
-     analyzer `failures=[]`, `source_fps=30`, `observer_fps=30`,
-     `display_fps=60`, `frame_sample_count max=59`,
-     `playback_position_publish_count max=21`, `layout_count max=0`,
-     `avplayer_item_rebuild_count max=2`, and `dropped_video_frames=0`.
-     This is observability/test hardening only, not a new iPad touch/feel
-     closure.
-  10. `2026-07-06 KST` C168 fixed the album project restore path for split
-      NLE clips that all point to the same Photos asset. Real iPad app-container
-      log
-      `ios/Reports/Automation/20260706-202921-ipad-album-project-restore-check-latest.jsonl`
-      showed `BMW iX3` opening as `project_loaded` while
-      `nle_multisource_composition_rebuild_skipped` reported
-      `missing_runtime_asset` for 8 clips, direct project Photos restore was
-      deferred to NLE, and
-      `nle_photo_library_runtime_reattachment_completed` ended `partial` with
-      `reattached_clip_count=0` / `failed_clip_count=8`. The source fix now
-      allows the direct Photos project restore when all video clips share the
-      same album identifier and attaches that AVAsset to every matching NLE
-      clip runtime entry before rebuilding the multisource player. Focused
-      simulator tests and generic iOS build passed; this is source/simulator/
-      build proof until the freshly installed iPad app is manually reopened on
-      the album-backed project.
-  11. `2026-07-06 KST` C169 added in-flight NLE multisource composition rebuild
-      coalescing. While a same-signature composition is already building, later
-      playback/import/runtime-attachment schedule requests now reuse the active
-      generation, merge playback/focus/speech-preservation intent, and log
-      `nle_multisource_composition_rebuild_request_coalesced` instead of
-      cancelling and rebuilding the same composition from scratch. Focused
-      simulator tests and generic iOS build passed; this is source/simulator/
-      build proof only, not physical UITouch closure.
-  12. `2026-07-06 KST` C170 added CADisplayLink target-timestamp frame timing
-      instrumentation to the existing timeline playback render-clock budget.
-      `timeline_playback_tick_coalescing_budget` now includes `vsync_*` fields
-      for sample count, p95/max interval, expected interval, jitter, and
-      inferred dropped-frame count, while keeping existing
-      `swiftui_playback_publish_budget` proxy frame-time fields separate.
-      Focused simulator test, generic iOS build, and connected-iPad
-      install/launch/log-copy proof passed; copied app-container logs did not
-      yet contain a fresh `vsync_*` playback sample, so this is measurement
-      instrumentation/install proof only, not physical touch closure or an
-      accepted iPad threshold.
-  13. `20260706-073711-ipad-physical-two-finger-slice-manual-build115-smoke`
+  5. Completed C162/C164-C170 source, simulator, build, install, album restore,
+     coalescing, and frame-timing instrumentation history has moved to
+     `docs/planning_queue/complete_action_item.md`. It remains context only;
+     the live blocker is still the current-session physical UITouch proof.
+  6. `20260706-073711-ipad-physical-two-finger-slice-manual-build115-smoke`
       installed and launched app `01.00.58` build `115`, staged the
       `touch_keyboard_fixture`, and copied current app-container logs. Fixture
       readiness passed for session `A1BF752A-35B4-4467-8804-C466B2D5E6CE`; the
@@ -516,7 +497,7 @@
      behavior proof.
   6. Evaluate remaining non-NLE-engine acceleration ideas that can produce a
      large speed jump before or alongside a full `100% NLE` architecture pass.
-     Completed source/simulator/build/runtime slices through C169 are archived in
+     Completed source/simulator/build/runtime slices through C170 are archived in
      `complete_action_item.md`; they are no longer live blockers. Use the fresh
      `interaction_frame_budget` / `swiftui_playback_publish_budget` fields
      before choosing retained CALayer/Metal-backed timeline surfaces, edit-time
@@ -559,82 +540,11 @@
   2. Latest local device automation logs contain keyboard/text-focus diagnostic
      fields, but they are not enough to prove the specific stuck-keyboard
      incident without the owner-session log.
-  3. `2026-07-05 KST` implementation slice: non-text popup presentation now
-     routes through the existing normal-timeline transient cleanup before
-     publishing Premium, video frame jump, video info, STT Recognition, VAD,
-     Settings, Caption, video-player Canvas settings, and top-right clip-delete
-     confirmation popup state. The cleanup reuses
-     `releaseTransientEditingStateForNormalTimelineNavigationIfNeeded`, which
-     preserves intentional active/focused text editing while cancelling stale
-     pending focus acquisition and keyboard retention for non-editing popup
-     transitions.
-  4. Focused proof passed for popup route source coverage, VAD popup
-     scrim-dismiss/no-Cancel-button source coverage, video-player popup cleanup
-     source coverage, existing keyboard transient cleanup behavior, Video Info
-     edit-mode preservation, and generic iOS build. Connected-iPad keyboard XCUITest gate
-     `ios/Reports/BetaDeviceTest/20260705T104255Z-keyboard-stuck-postpatch/`
-     reached build-for-testing and collected app-container logs, but the UI test
-     runner failed before proof execution with
-     `Timed out while enabling automation mode`; collected logs still reported
-     `stuck_candidate=false`, `keyboard_visible_record_count=0`, and
-     `keyboard_retention_active_record_count=0`.
-  5. `2026-07-05 KST` latest connected-iPad app-container log collection after
-     reinstall/launch produced
-     `ios/Reports/Automation/20260705-212830-4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E-latest.jsonl`
-     and paired input log. `extract_keyboard_focus_incident.py` wrote
-     `ios/Reports/Automation/20260705-212830-keyboard-focus-incident.json` with
-     `stuck_candidate=false`, `keyboard_visible_record_count=0`,
-     `keyboard_height_max=0.0`, `text_focus_event_count=0`, and
-     `keyboard_retention_active_record_count=0`; this is current-session
-     non-repro evidence, not closure for the owner-reported stuck-keyboard
-     workflow.
-  6. `2026-07-05 23:13 KST` connected-iPad app-container log collection
-     produced
-     `ios/Reports/Automation/20260705-231307-goal-continuation-keyboard-vad-check-latest.jsonl`
-     and paired input log. `extract_keyboard_focus_incident.py` wrote
-     `ios/Reports/Automation/20260705-231307-goal-continuation-keyboard-vad-check-keyboard-focus.json`
-     with `stuck_candidate=false`, `final_keyboard_visible=false`,
-     `keyboard_visible_record_count=11`, `keyboard_height_max=320.0`,
-     `text_focus_event_count=44`, and
-     `keyboard_retention_active_record_count=64`; this shows the copied current
-     session ended with the keyboard dismissed, but it is still not the affected
-     owner-session stuck workflow.
-  7. `2026-07-06 KST` source fix/review slice pushed as `dfc006497` on
-     `origin/main`: explicit subtitle text editing now clears stale
-     navigation-focus suppression before editor mode publication; both timeline
-     context paths route `focusedEditingSubtitleID` through
-     `KeyboardNavigationOverlayPolicy.focusedTimelineSubtitleID(...)`; subtitle
-     row focus acquisition is gated by active text editing rather than a one-shot
-     force-focus flag. Focused tests passed for the keyboard policy/source guard,
-     editor text-input navigation, import runtime restore, and timeline scrub
-     coalescing paths; generic iOS build passed. Connected iPad install/launch
-     also succeeded with `ios/Reports/Logs/device-build.log`,
-     `ios/Reports/Logs/device-install.log`, and
-     `ios/Reports/Logs/device-launch.log`. This is source/build/install proof,
-     not affected-workflow keyboard-stuck closure proof.
-  8. `2026-07-06 KST` latest device-inside log collection copied the connected
-     iPad app-container logs to
-     `ios/Reports/Automation/20260706-055134-goal-continuation-current-device-log-*`.
-     `extract_keyboard_focus_incident.py` wrote
-     `ios/Reports/Automation/20260706-055134-goal-continuation-current-device-log-keyboard-focus.json`
-     with `final_keyboard_visible=false`, `final_keyboard_height=0.0`, and
-     `stuck_candidate=false`. Focused keyboard XCUITest rerun
-     `ios/Reports/BetaDeviceTest/20260706T0554-keyboard-stuck-focused-current/`
-     reached build-for-testing, but the UI runner failed before executing the
-     workflow with `Timed out while enabling automation mode`; collected logs
-     therefore remain non-repro/current-log evidence, not affected-workflow
-     closure proof.
-  9. `2026-07-06 KST` dirty-source keyboard/tab-timing cleanup slice: timeline
-     keyboard-navigation Enter now treats an already active timeline text edit
-     as editing and dismisses/commits instead of reacquiring focus; Tab Timing
-     merge proposal presentation now runs non-text popup cleanup first; and the
-     nearest-segment Tab Timing fallback is capped to a short local distance so
-     a far-away subtitle edge is not mutated. Focused tests passed in
-     `ios/Reports/Logs/dirty-keyboard-trackpad-focused-tests.log`; generic iOS
-     build passed. Device logs copied at
-     `ios/Reports/Automation/20260706-084121-ipad-keyboard-trackpad-precommit-existing-app-*`
-     are useful existing-app state only, not affected-workflow closure for this
-     dirty source.
+  3. Completed popup cleanup, focus reacquisition fixes, keyboard extractor
+     improvements, focused tests, generic builds, and non-repro/current-session
+     log collections have moved to `docs/planning_queue/complete_action_item.md`.
+     They are source/build/log context only; they do not replace the missing
+     affected owner-session stuck-keyboard workflow proof.
 - Remaining actions:
   1. Capture the affected iPad's latest Taption log and narrow the event chain
      around `keyboard_visible`, `keyboard_height`,
@@ -669,90 +579,17 @@
   menu immediately to the right of `Auto Caption` so speech-region detection
   starts only after the user opens a detailed VAD settings popup and confirms.
 - Current progress:
-  1. Automatic waveform speech-region detection is stopped for media open,
-     settings/default loads, and NLE multisource waveform reloads; waveform
-     loading remains automatic and speech ranges stay empty until explicit VAD.
-  2. A manual speech-region detection entry point exists for the current media,
-     and Auto Caption preflight now runs explicit waveform VAD first when no
-     current speech ranges exist.
-  3. Bottom-menu `VAD` now appears immediately after `Auto Caption` and opens a
-     confirmation popup with VAD on/off, preset level, and preset/user-settings
-     mode controls; `Apply & Start` applies the draft settings, clears stale
-     ranges through the manual entry point, starts explicit detection, and uses
-     the existing VAD progress overlay.
-  4. Auto Caption now starts waveform VAD preflight when no current speech ranges
-     exist, then Whisper's VAD window plan prefers those loaded waveform ranges
-     over a separate shared-audio-cache VAD pass so the visible waveform/timeline
-     VAD ranges and Recognition windows stay aligned.
-  5. The VAD confirmation popup can open the existing advanced VAD settings
-     screen without duplicating advanced settings state.
-  6. Runtime VAD speech ranges now follow local NLE timeline edits without
-     rerunning VAD: clip delete, previous-gap snap, split, trim/adjust, move,
-     overwrite/delete proposals, and same-source join all reuse, delete, shift,
-     or source-remap the existing speech ranges and preserve undo snapshots for
-     the routes that already participate in NLE edit history.
-  7. Focused local coverage now locks manual VAD as runtime-only: speech-region
-     completion preserves existing subtitle rows, corrected export rows,
-     current SRT export content, and burned-video export source, and an empty
-     subtitle state still produces no displayed subtitles, corrected export
-     rows, or SRT content after manual VAD completes.
-  8. `2026-07-05 23:13 KST` connected-iPad app-container log collection
-     captured fresh multiclip waveform/VAD events: the initial
-     `file_picker_batch` multisource waveform reload had `vad_enabled=false`
-     and `speech_range_count=0`, while the same copied session later recorded
-     `waveform_speech_region_load_started`,
-     `whisper_menu_vad_preflight_requested`,
-     `waveform_speech_region_loaded`, and `whisper_menu_vad_completed` once.
-     This is useful runtime-log evidence that VAD was not auto-run on initial
-     file load and can run as preflight later, but it is not a connected-iPad
-     visual proof of the VAD popup or physical multiclip overlay sync.
-  9. `2026-07-06 03:05 KST` connected-iPad app-container logs closed the
-     waveform progress-publish root cause for the owner-reported "waveform does
-     not load in one pass" symptom. The prepatch session
-     `203F3CCA-99E2-4267-A039-A0CC5A5CC5AD` in
-     `ios/Reports/Automation/20260706-025612-ipad-waveform-fresh-latest.jsonl`
-     emitted `waveform_partial_loaded` `1787` times for
-     `내 프로젝트 (9).mp4` before final `waveform_loaded` at `394507ms`.
-     `AudioWaveformExtractor` and `AudioWaveformSpeechExtractor` now share a
-     bounded progress-publish policy, so large preallocated waveform/cache
-     snapshots are no longer rebuilt and posted every `0.12s`. Postpatch iPad
-     fixture sessions `69D534FA-05C7-4B8B-979D-9CAF74D8B854` and
-     `8C0D07CC-234C-4AD1-A4BA-764CBBD14E81` loaded
-     `taption-heydealer-first180s.mp4` with only `3-4` partial publishes and
-     final `waveform_loaded` at `2485ms` / `4223ms`; evidence is in
-     `ios/Reports/BetaDeviceTest/waveform-progress-postpatch-20260706T0304Z/`
-     and
-     `ios/Reports/Automation/20260706-030534-ipad-waveform-postpatch-alive-latest.jsonl`.
-     Follow-up `2026-07-06 12:xx KST` log review found the remaining visual
-     delay mechanism: copied iPad app-container logs
-     `ios/Reports/Automation/20260705-180551-ipad-waveform-canvas-content-invalidation-latest.jsonl`
-     had valid full-size partial peaks (`34429`) within `58-84ms`, while
-     visible cache replacement still waited until final `waveform_loaded`
-     around `3.6-4.0s`. `ContentViewModel.applyWaveformLoadProgress` now
-     builds/applies a bounded visible `WaveformLowResolutionCache` from valid
-     partial peaks while keeping `waveformLoadState` in `.loading`; partial rows
-     report `render_applied=true` and final `waveform_loaded` still closes the
-     load. Current iCloud `TaptionLogs` had no fresh log beyond `.DS_Store`, and
-     direct device collect failed because the iPad was unavailable
-     (`CoreDeviceError 1011`), so this closeout is source/simulator/build plus
-     previously copied iPad app-container log evidence, not fresh device install
-     behavior proof.
-  10. Earlier follow-up performance risk: standalone speech-region/VAD loading
-      had a separate progress/priority path from the fixed visible waveform
-      extractor. The next implementation slice must keep any optimization below
-      the loader/extractor layer; do not remove the manual VAD preflight behavior
-      until connected-iPad VAD popup/overlay proof exists.
-  11. `2026-07-06 KST` standalone VAD progress/priority optimization slice:
-      `AudioSpeechRegionExtractor` now shares the bounded
-      `WaveformProgressPublishPolicy` for speech-region progress, so standalone
-      VAD no longer publishes progress on every decoded sample buffer.
-      `WaveformSpeechRegionAsyncLoader` and its shared memoized extraction task
-      now declare `.utility` priority, keeping background VAD from competing as
-      aggressively with active launch/playback/touch work. Focused Core tests,
-      VAD/ViewModel regression tests, `git diff --check`, and generic iOS build
-      passed. This is source/test/build proof only; connected-iPad VAD popup,
-      media-open no-auto-VAD visual behavior, and multiclip overlay sync proof
-      remain open.
+  1. Manual VAD source work is implemented locally: media open no longer starts
+     speech-region detection automatically, the bottom-menu `VAD` popup starts
+     explicit detection after confirmation, Auto Caption can run VAD preflight
+     when needed, and runtime VAD speech ranges follow local NLE edits.
+  2. Completed waveform/VAD progress-publish, visible partial-cache application,
+     runtime-only export guards, and standalone VAD priority/publish
+     optimization history has moved to
+     `docs/planning_queue/complete_action_item.md`.
+  3. Remaining blockers are connected-iPad visual proof only: prove no-auto-VAD
+     on media open, prove the popup starts detection only after confirmation,
+     and prove overlays stay synchronized after physical multiclip edits.
 - Remaining actions:
   1. Capture connected-iPad visual proof that media open does not automatically
      run VAD and the bottom VAD popup starts detection only after confirmation.
@@ -782,28 +619,11 @@
   3. Desktop reference semantics define a cut boundary as the transition from the
      previous frame into the boundary frame; the iPad implementation must keep
      exact fps/frame semantics to avoid one-frame drift.
-  4. `2026-07-06 KST` local foundation slice: explicit manual VAD now cancels
-     the media-load background scan and starts the existing provisional
-     `VideoCutBoundaryBackgroundDetector` in parallel with waveform speech-region
-     loading. Detected frames are merged into
-     `TimelineCutBoundaryCandidateStore` with the current timeline frame count,
-     preserving saved/exact candidates and avoiding the empty-store
-     total-frame-zero clamp. Automation logs use
-     `manual_vad_provisional_detection` to avoid claiming precise detection.
-     Focused boundary/detector/ViewModel tests, `git diff --check`, and generic
-     iOS build passed. This does not close ruler-created/user-edited exact
-     boundary persistence, ruler handles, precise desktop-style detection,
-     Whisper edge alignment, or connected-iPad visual proof.
-  5. `2026-07-06 KST` persistence foundation slice: current
-     `TimelineCutBoundaryCandidateStore` candidates now serialize into local
-     `.aissproj` `analysis.cut_boundaries` /
-     `analysis.cut_boundary_provisional_boundaries`, write into autosave env,
-     restore from recent-project autosave, and dirty autosave when manual VAD
-     changes only cut boundaries. Focused project/autosave/boundary tests and
-     generic iOS build passed. Connected-iPad focused test execution was
-     blocked before test-body execution by device storage
-     `No space left on device`, not by product assertions. Ruler-created or
-     user-dragged exact boundary persistence still needs the ruler UI slice.
+  4. Completed manual-VAD provisional cut scan and cut-boundary persistence
+     foundation history has moved to
+     `docs/planning_queue/complete_action_item.md`. The live work starts at
+     precise desktop-style detection, editable ruler UI, magnetic snapping,
+     Whisper edge forcing, and connected-iPad visual proof.
 - Remaining actions:
   1. Keep media-load and current manual-VAD scan results as provisional preview;
      replace/extend the manual `VAD` path with precise desktop-style
@@ -931,7 +751,7 @@
   notes, open-source notices, and build-number bump.
 - Any future build-number bump requires `cd ios && Scripts/validate_version.sh`.
 - Remaining actions:
-  1. Create or verify the App Store Connect app version text for `01.00.56`,
+  1. Create or verify the App Store Connect app version text for `01.00.63`,
      then verify metadata, privacy answers, screenshots, review notes, and paid
      pricing tier from the actual account UI before release. Local source copy
      and TestFlight delivery are audited, but account-side fields are still not

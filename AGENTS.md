@@ -46,12 +46,12 @@
   - project: `ios/taption.xcodeproj`
   - scheme: `Taption`
   - bundle id: `com.taption.app`
-  - 현재 로컬/TestFlight 체크포인트는 `01.00.59 (116)`이다.
-  - latest shipped/TestFlight release: `01.00.59` / build `116` (`VALID` / `INTERNAL_ONLY`)
+  - 현재 로컬/TestFlight 체크포인트는 `01.00.63 (120)`이다.
+  - latest shipped/TestFlight release: `01.00.63` / build `120` (`VALID` / `INTERNAL_ONLY`)
   - latest local/device behavior checkpoint는 `docs/planning_queue/ACTION_ITEMS.md`의 current context와 live item rows를 우선한다.
   - latest release tag: `v01.00.19`
-  - TestFlight build `116` is `VALID` / `INTERNAL_ONLY`, delivery UUID `4a912ac7-9027-408e-8592-8e38db773bb0`.
-  - connected iPad `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E` install / launch proof가 있다.
+  - TestFlight build `120` is `VALID` / `INTERNAL_ONLY`, delivery UUID `11eede48-f022-43b7-83f5-6949bc34aa99`.
+  - connected iPad `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E` install / launch proof는 app `01.00.59 (116)` 기준으로 남아 있다.
   - `01.00.19 (75)`는 docs/action queue cleanup, Debug/Beta real-device validation harness, and TestFlight closeout checkpoint다.
   - `01.00.20 (76)`는 C107b playback publish coalescing local/iPad behavior checkpoint이며, TestFlight upload는 아직 별도 실행하지 않았다.
   - `01.00.21 (77)`는 C108 boundary transaction proof local/iPad behavior checkpoint이며, TestFlight upload는 아직 별도 실행하지 않았다.
@@ -74,7 +74,7 @@
   - `01.00.38 (94)`는 C123 viewport static canvas surface pruning local/iPad behavior checkpoint이며, TestFlight upload는 아직 별도 실행하지 않았다.
   - `01.00.39 (95)`는 C124 viewport static text surface pruning local/iPad behavior checkpoint이며, TestFlight upload는 아직 별도 실행하지 않았다.
   - `01.00.40 (96)`는 C125/C126 viewport static text source pruning and high-zoom retained render-window local/iPad behavior checkpoint이며, TestFlight upload는 아직 별도 실행하지 않았다.
-  - `01.00.59 (116)`는 current release-candidate/TestFlight checkpoint이며, live NLE/touch/waveform truth는 `docs/planning_queue/ACTION_ITEMS.md`와 `docs/quality_validation/test_result.md`의 최신 rows를 따른다.
+  - `01.00.63 (120)`는 current release-candidate/TestFlight checkpoint이며, live NLE/touch/waveform truth는 `docs/planning_queue/ACTION_ITEMS.md`와 `docs/quality_validation/test_result.md`의 최신 rows를 따른다.
   - **최근 완료 세션**: 2026-06-27 기준으로 세션 #115 (Whisper C04 backend alternatives micro-spike review)가 완료되어 sentinel handoff 파일이 제출되었습니다. 덱스 판정은 수정채택이며, same-clip backend proof fields와 release/App Review/privacy blocker 기록은 반영했고 Apple SpeechAnalyzer native API spike, memory peak logging, 실제 third-party package integration은 후속으로 보류했습니다.
   - 최신 연결 iPad install/launch truth는 `01.00.59 (116)` 기준이다. 최신 connected-iPad NLE playback proof는 build `108` 계열 report로 남아 있고, dirty waveform/cache source의 fresh device behavior proof는 아직 별도다. 세부 proof surface는 `docs/planning_queue/ACTION_ITEMS.md`와 `docs/quality_validation/test_result.md`를 따른다.
   - latest UI regression proof는 `docs/quality_validation/test_result.md`의 최신 validation rows를 우선한다. Earlier playhead/widget restoration proof remains available at `playhead-widget-contract-20260629-r2`, `playhead-widget-contract-20260629-r2-editor_workflow`, and `playhead-placement-raw-proof-20260629T0830Z`.
@@ -214,12 +214,11 @@ docs/agent_communication/scripts/cpd_delegate.sh --role 크피디 --scope "chang
   - install/launch: `ios/Reports/Logs/device-build.log`, `ios/Reports/Logs/device-install.log`, `ios/Reports/Logs/device-launch.log`
 - 최신 UI regression proof는 `01.00.40 (96)` 빌드 위의 C126/playhead live-projection detachment guard proof다.
   - 핵심 fields: time widget applied width min `108.0`, measured max `100.5`, subtitle preview applied width min `240.0`, subtitle preview measured max `227.5`, applied-below-measured `0/0`, handle-line desync max `0.0px`, grip-line desync max `0.0px`, handle rail violation `0`, idle grip detach `0`, current-session detachment event `0`.
-- TestFlight delivery proof는 여전히 build `75` 기준이다:
-  - archive: `ios/Reports/Archives/Taption-01.00.19-75.xcarchive`
-  - export: `ios/Reports/TestFlightExport/01.00.19-75/Taption.ipa`
-  - upload log: `ios/Reports/Logs/testflight-upload-01.00.19-75.log`
-  - delivery UUID: `7919fed2-fa94-433b-8ee8-44d4b6384376`
-- 이전 01.00.13 build 48은 edit-mode 안정성 비교용 과거 reference로 유지한다. active local/device behavior truth는 `01.00.40 (96)`이며, latest TestFlight accepted build는 `01.00.19 (75)`이다.
+- TestFlight delivery proof는 build `120` 기준이다:
+  - archive: `ios/Reports/Archives/Taption-01.00.63-120.xcarchive`
+  - export: `ios/Reports/TestFlightExport/01.00.63-120/Taption.ipa`
+  - delivery UUID: `11eede48-f022-43b7-83f5-6949bc34aa99`
+- 이전 01.00.13 build 48은 edit-mode 안정성 비교용 과거 reference로 유지한다. active local/device behavior truth는 각 live item의 최신 connected-iPad proof를 따르며, latest TestFlight accepted build는 `01.00.63 (120)`이다.
 - build/install/upload proof와 실제 UX behavior proof는 분리한다. 사용자가 keyboard hide, overwrite popup, playback hitch, playhead/editor cursor sync 문제를 새로 보고하면 최신 direct iPad automation/input log와 artifact를 먼저 본다.
 - 남은 큰 제품 결정은 paid App Store metadata/privacy/screenshot closeout, iPad portrait refinement, iPhone roadmap이다.
 

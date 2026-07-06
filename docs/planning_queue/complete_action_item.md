@@ -99,6 +99,41 @@
   only. It does not close retained-surface flag-on integration,
   connected-iPad 120Hz/CPU proof, or touch-to-photon proof.
 
+### `P0 live queue sub-bullet compression`
+
+- 완료/이관: `ACTION_ITEMS.md` live queue는 `2026-07-06` 기준 gate JSON에서
+  11개 item 모두 `blocked/safely_blocked`라 item 단위 완료 이관은 하지 않았다.
+  대신 live 본문 안에 남아 있던 완료 서브게이트만 이 문서로 압축 이관하고,
+  `ACTION_ITEMS.md`에는 남은 구현/proof/owner-decision blocker만 유지했다.
+- `touch-latency-procreate-class-input-pipeline`: C162 selected NLE
+  clip-boundary snap, C164 playback frame-budget instrumentation, C165 runtime
+  UITest budget coverage, C166 source-FPS observer handoff fix, C167
+  source/observer/display FPS trio hardening, C168 album project restore for
+  shared Photos-backed split clips, C169 NLE multisource rebuild coalescing, and
+  C170 CADisplayLink target-timestamp frame timing instrumentation are archived
+  as source/simulator/build/install instrumentation history. They do not close
+  the remaining physical same-direction two-finger UITouch proof.
+- `ipad-keyboard-spurious-popup-stuck-dismissal`: popup-route transient cleanup,
+  keyboard focus reacquisition source fixes, keyboard extractor improvements,
+  focused tests, generic builds, and non-repro/current-session app-container log
+  collections are archived as source/build/log context. They do not close the
+  missing affected owner-session stuck-keyboard workflow proof.
+- `manual-vad-menu-and-explicit-speech-region-detection`: manual VAD menu,
+  no-auto-VAD load path, Auto Caption VAD preflight, waveform/Recognition range
+  alignment, NLE edit range remapping, runtime-only export guards, waveform
+  progress publish optimization, and standalone VAD progress/priority
+  optimization are archived as local/source/runtime proof. The item remains live
+  only for connected-iPad visual proof of explicit VAD popup behavior and
+  overlay sync after physical multiclip edits.
+- `manual-vad-cut-boundary-detection-ruler-snap-and-stt-alignment`: manual-VAD
+  provisional cut scan and cut-boundary persistence foundations are archived.
+  Precise desktop-style detection, editable ruler handles, magnetic snapping,
+  Whisper edge alignment, and connected-iPad visual proof remain live.
+- Proof boundary: build/install/TestFlight/local analyzer/simulator proof is
+  still not equivalent to connected-iPad behavior proof or owner/account/legal
+  approval. The owner-decision queue in `ACTION_ITEMS.md` records those
+  explicit external decisions separately.
+
 ### `P0 fullscreen scrub seek coalescing`
 
 - 완료: fullscreen/global-canvas overview scrub 중 6/4fps hard cap과 frame
