@@ -1,9 +1,20 @@
 import SwiftUI
 
+/// Slice-4 retained ruler window: content-space position/width and frame
+/// range for `TimelineRulerView` to render, decoupled from the live scroll
+/// offset. `nil` from the caller falls back to legacy viewport-pinned
+/// rendering.
+struct TimelineRulerRetainedWindow: Equatable {
+    let startX: CGFloat
+    let width: CGFloat
+    let frameRange: ClosedRange<Int>
+}
+
 struct TimelineRulerView: View {
     let videoState: VideoPresentationState
     let totalFrames: Int
     let layout: TimelineViewportLayout
+    var retainedWindow: TimelineRulerRetainedWindow?
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.displayScale) private var displayScale
     @StateObject private var renderCache = TimelineRulerRenderDataCache()
@@ -13,13 +24,26 @@ struct TimelineRulerView: View {
             let totalFrames = max(totalFrames, 1)
             let fps = videoState.normalizedFPS
             let width = max(proxy.size.width, 1)
-            let renderData = renderCache.renderData(
-                videoState: videoState,
-                totalFrames: totalFrames,
-                layout: layout,
-                width: width,
-                displayScale: displayScale
-            )
+            let renderData: TimelineRulerRenderData = {
+                if let retainedWindow {
+                    return renderCache.retainedRenderData(
+                        videoState: videoState,
+                        totalFrames: totalFrames,
+                        layout: layout,
+                        windowStartX: retainedWindow.startX,
+                        windowWidth: max(retainedWindow.width, 1),
+                        windowFrameRange: retainedWindow.frameRange,
+                        displayScale: displayScale
+                    )
+                }
+                return renderCache.renderData(
+                    videoState: videoState,
+                    totalFrames: totalFrames,
+                    layout: layout,
+                    width: width,
+                    displayScale: displayScale
+                )
+            }()
             ZStack(alignment: .topLeading) {
                 Rectangle().fill(editorInterfaceSettings.palette.panelBackground)
                 Canvas(rendersAsynchronously: TimelineRenderPerformanceTuning.usesAsyncTimelineRulerCanvas) { context, size in

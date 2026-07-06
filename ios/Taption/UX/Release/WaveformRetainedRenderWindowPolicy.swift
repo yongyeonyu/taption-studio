@@ -49,21 +49,68 @@ nonisolated enum WaveformRetainedRenderWindowPolicy {
         contentWidth: CGFloat,
         duration: TimeInterval
     ) -> WaveformRetainedRenderWindow? {
+        guard duration.isFinite, duration > 0,
+              let pixels = pixelWindow(
+                contentOffsetX: contentOffsetX,
+                viewportWidth: viewportWidth,
+                contentWidth: contentWidth
+              ) else {
+            return nil
+        }
+
+        let startTime = duration * Double(pixels.startX / contentWidth)
+        let endTime = duration * Double((pixels.startX + pixels.width) / contentWidth)
+        guard startTime.isFinite, endTime.isFinite, endTime > startTime else {
+            return nil
+        }
+        return WaveformRetainedRenderWindow(
+            startX: pixels.startX,
+            width: pixels.width,
+            timeRange: startTime...endTime
+        )
+    }
+
+    /// Same page-aligned window in the frame domain, for consumers (e.g. the
+    /// timeline ruler) whose render data is keyed by frame rather than time.
+    nonisolated static func frameWindow(
+        contentOffsetX: CGFloat,
+        viewportWidth: CGFloat,
+        contentWidth: CGFloat,
+        totalFrames: Int
+    ) -> (startX: CGFloat, width: CGFloat, frameRange: ClosedRange<Int>)? {
+        let resolvedTotalFrames = max(1, totalFrames)
+        guard let pixels = pixelWindow(
+            contentOffsetX: contentOffsetX,
+            viewportWidth: viewportWidth,
+            contentWidth: contentWidth
+        ) else {
+            return nil
+        }
+
+        let startFrame = Int((Double(resolvedTotalFrames) * Double(pixels.startX / contentWidth)).rounded(.down))
+        let endFrame = Int((Double(resolvedTotalFrames) * Double((pixels.startX + pixels.width) / contentWidth)).rounded(.up))
+        let clampedStart = min(max(0, startFrame), resolvedTotalFrames)
+        let clampedEnd = max(clampedStart + 1, min(resolvedTotalFrames, endFrame))
+        return (pixels.startX, pixels.width, clampedStart...clampedEnd)
+    }
+
+    /// Shared page-aligned pixel window in content space, or `nil` when the
+    /// viewport/content geometry is degenerate.
+    private nonisolated static func pixelWindow(
+        contentOffsetX: CGFloat,
+        viewportWidth: CGFloat,
+        contentWidth: CGFloat
+    ) -> (startX: CGFloat, width: CGFloat)? {
         guard viewportWidth.isFinite, viewportWidth > 0,
               contentWidth.isFinite, contentWidth > 0,
-              contentOffsetX.isFinite,
-              duration.isFinite, duration > 0 else {
+              contentOffsetX.isFinite else {
             return nil
         }
 
         // Low zoom: the whole strip fits inside one window; render it all
         // once and never re-render on scroll.
         if contentWidth <= viewportWidth * pagesPerWindow {
-            return WaveformRetainedRenderWindow(
-                startX: 0,
-                width: contentWidth,
-                timeRange: 0...duration
-            )
+            return (0, contentWidth)
         }
 
         let visibleLeft = min(max(0, -contentOffsetX), contentWidth)
@@ -75,16 +122,6 @@ nonisolated enum WaveformRetainedRenderWindowPolicy {
         )
         let width = min(contentWidth - startX, viewportWidth * pagesPerWindow)
         guard width > 0 else { return nil }
-
-        let startTime = duration * Double(startX / contentWidth)
-        let endTime = duration * Double((startX + width) / contentWidth)
-        guard startTime.isFinite, endTime.isFinite, endTime > startTime else {
-            return nil
-        }
-        return WaveformRetainedRenderWindow(
-            startX: startX,
-            width: width,
-            timeRange: startTime...endTime
-        )
+        return (startX, width)
     }
 }

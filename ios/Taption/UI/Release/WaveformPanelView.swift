@@ -217,27 +217,58 @@ struct WaveformPanelView: View {
         }
     }
 
+    @ViewBuilder
     private func rulerLayer(
         layout: TimelineViewportLayout,
         totalFrames: Int,
         rulerHeight: CGFloat,
         dividerHeight: CGFloat
     ) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            TimelineRulerView(
-                videoState: videoState,
-                totalFrames: totalFrames,
-                layout: layout
-            )
-            .frame(width: layout.viewportWidth, height: rulerHeight)
-            DividerLine()
-                .frame(height: dividerHeight)
+        if WaveformRetainedRenderWindowPolicy.isEnabled,
+           let frameWindow = WaveformRetainedRenderWindowPolicy.frameWindow(
+                contentOffsetX: layout.contentOffsetX,
+                viewportWidth: layout.viewportWidth,
+                contentWidth: layout.contentWidth,
+                totalFrames: totalFrames
+           ) {
+            // Retained window: placed in content space so the parent's
+            // scroll offset carries it; ticks re-render only when the
+            // window slides to a new page, not on every scroll tick.
+            VStack(alignment: .leading, spacing: 0) {
+                TimelineRulerView(
+                    videoState: videoState,
+                    totalFrames: totalFrames,
+                    layout: layout,
+                    retainedWindow: TimelineRulerRetainedWindow(
+                        startX: frameWindow.startX,
+                        width: frameWindow.width,
+                        frameRange: frameWindow.frameRange
+                    )
+                )
+                .frame(width: frameWindow.width, height: rulerHeight)
+                DividerLine()
+                    .frame(height: dividerHeight)
+            }
+            .frame(width: frameWindow.width, height: rulerHeight + dividerHeight, alignment: .leading)
+            .offset(x: frameWindow.startX)
+            .frame(width: layout.contentWidth, height: rulerHeight + dividerHeight, alignment: .leading)
+        } else {
+            VStack(alignment: .leading, spacing: 0) {
+                TimelineRulerView(
+                    videoState: videoState,
+                    totalFrames: totalFrames,
+                    layout: layout
+                )
+                .frame(width: layout.viewportWidth, height: rulerHeight)
+                DividerLine()
+                    .frame(height: dividerHeight)
+            }
+            .frame(width: layout.viewportWidth, height: rulerHeight + dividerHeight, alignment: .leading)
+            // 삭제 금지: zoom/pan 중에도 ruler header는 visible viewport에 고정되어야 한다.
+            // 이 보정을 지우면 확대 시 ruler가 content offset에 밀려 사라져 보인다.
+            .offset(x: -layout.contentOffsetX)
+            .frame(width: layout.contentWidth, height: rulerHeight + dividerHeight, alignment: .leading)
         }
-        .frame(width: layout.viewportWidth, height: rulerHeight + dividerHeight, alignment: .leading)
-        // 삭제 금지: zoom/pan 중에도 ruler header는 visible viewport에 고정되어야 한다.
-        // 이 보정을 지우면 확대 시 ruler가 content offset에 밀려 사라져 보인다.
-        .offset(x: -layout.contentOffsetX)
-        .frame(width: layout.contentWidth, height: rulerHeight + dividerHeight, alignment: .leading)
     }
 
     private func waveformLayer(

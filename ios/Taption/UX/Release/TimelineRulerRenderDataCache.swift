@@ -53,6 +53,37 @@ nonisolated struct TimelineRulerRenderSignature: Equatable, Sendable {
     }
 }
 
+/// Slice-4 retained ruler render signature: keyed by the retained window's
+/// content-space position/width rather than the live scroll offset, so
+/// scrolling within the same window does not invalidate the cache.
+nonisolated struct TimelineRulerRetainedRenderSignature: Equatable, Sendable {
+    let windowStartXPixels: Int
+    let windowWidthPixels: Int
+    let totalFrames: Int
+    let fpsMilliframe: Int64
+    let displayScaleMilli: Int
+
+    init(
+        windowStartX: CGFloat,
+        windowWidth: CGFloat,
+        totalFrames: Int,
+        fps: Double,
+        displayScale: CGFloat
+    ) {
+        let scale = max(displayScale, 1)
+        windowStartXPixels = Self.pixelSignature(windowStartX, scale: scale)
+        windowWidthPixels = Self.pixelSignature(windowWidth, scale: scale)
+        self.totalFrames = max(1, totalFrames)
+        fpsMilliframe = Int64((FrameClockSync.normalizeFPS(fps) * 1_000).rounded())
+        displayScaleMilli = Int((scale * 1_000).rounded())
+    }
+
+    private static func pixelSignature(_ value: CGFloat, scale: CGFloat) -> Int {
+        guard value.isFinite else { return 0 }
+        return Int((value * scale).rounded())
+    }
+}
+
 @MainActor
 final class TimelineRulerRenderDataCache: ObservableObject {
     private var lastSignature: TimelineRulerRenderSignature?
@@ -164,6 +195,179 @@ final class TimelineRulerRenderDataCache: ObservableObject {
         lastRenderData = data
         rebuildCount += 1
         return data
+    }
+
+    private var lastRetainedSignature: TimelineRulerRetainedRenderSignature?
+    private var lastRetainedRenderData = TimelineRulerRenderData(
+        frameTickPixelPositions: [],
+        secondTickPixelPositions: [],
+        secondMarks: [],
+        resolvedSecondLabels: []
+    )
+    private(set) var retainedRebuildCount = 0
+
+    /// Slice-4 retained-window variant: ticks are positioned relative to a
+    /// page-aligned content-space window (not the live scroll offset), so
+    /// scrolling within the window reuses the cached render data instead of
+    /// rebuilding every tick.
+    func retainedRenderData(
+        videoState: VideoPresentationState,
+        totalFrames: Int,
+        layout: TimelineViewportLayout,
+        windowStartX: CGFloat,
+        windowWidth: CGFloat,
+        windowFrameRange: ClosedRange<Int>,
+        displayScale: CGFloat
+    ) -> TimelineRulerRenderData {
+        let resolvedTotalFrames = max(totalFrames, 1)
+        let fps = videoState.normalizedFPS
+        let startFrame = FrameClockSync.clampedFrame(windowFrameRange.lowerBound, totalFrames: resolvedTotalFrames)
+        let endFrame = max(
+            startFrame + 1,
+            FrameClockSync.clampedFrame(windowFrameRange.upperBound, totalFrames: resolvedTotalFrames)
+        )
+        let rulerRange = startFrame...endFrame
+        let signature = TimelineRulerRetainedRenderSignature(
+            windowStartX: windowStartX,
+            windowWidth: windowWidth,
+            totalFrames: resolvedTotalFrames,
+            fps: fps,
+            displayScale: displayScale
+        )
+        if signature == lastRetainedSignature {
+            return lastRetainedRenderData
+        }
+
+        let frameTickFrames = TimelineRulerTickPolicy.frameTickFrames(
+            visibleFrameRange: rulerRange,
+            totalFrames: resolvedTotalFrames,
+            fps: fps,
+            width: windowWidth
+        )
+        let secondMarks = TimelineRulerTickPolicy.secondMarks(
+            visibleFrameRange: rulerRange,
+            fps: fps,
+            width: windowWidth
+        )
+        let labelSecondStep = TimelineRulerTickPolicy.labelSecondStep(
+            visibleFrameRange: rulerRange,
+            fps: fps,
+            width: windowWidth
+        )
+        let firstVisibleSecond = secondMarks.first ?? 0
+        let lastVisibleSecond = secondMarks.last ?? firstVisibleSecond
+        let frameTickPixelPositions = Self.uniqueWindowPixelPositions(
+            for: frameTickFrames,
+            totalFrames: resolvedTotalFrames,
+            windowStartX: windowStartX,
+            windowWidth: windowWidth,
+            layout: layout
+        )
+        let secondMarkRenderData: [TimelineRulerSecondMarkRenderData] = secondMarks.map { second in
+            let frame = TimelineRulerTickPolicy.secondMarkFrame(
+                second: second,
+                fps: fps,
+                totalFrames: resolvedTotalFrames
+            )
+            let x = Self.clampedWindowX(
+                frame: frame,
+                totalFrames: resolvedTotalFrames,
+                windowStartX: windowStartX,
+                windowWidth: windowWidth,
+                layout: layout
+            )
+            return TimelineRulerSecondMarkRenderData(
+                second: second,
+                frame: frame,
+                x: x,
+                showsLabel: TimelineRulerTickPolicy.shouldShowSecondLabel(
+                    second: second,
+                    firstVisibleSecond: firstVisibleSecond,
+                    lastVisibleSecond: lastVisibleSecond,
+                    labelStep: labelSecondStep
+                )
+            )
+        }
+        let labelCandidates = secondMarkRenderData
+            .filter(\.showsLabel)
+            .map { TimelineRulerTickPolicy.SecondLabelCandidate(second: $0.second, x: $0.x) }
+        let resolvedSecondLabels = TimelineRulerTickPolicy.resolvedSecondLabels(
+            candidates: labelCandidates
+        )
+        let secondTickPixelPositions = Self.uniquePixelPositions(
+            forXValues: secondMarkRenderData.map(\.x),
+            width: windowWidth
+        )
+        let data = TimelineRulerRenderData(
+            frameTickPixelPositions: frameTickPixelPositions.isEmpty ? [0, windowWidth] : frameTickPixelPositions,
+            secondTickPixelPositions: secondTickPixelPositions.isEmpty ? [0, windowWidth] : secondTickPixelPositions,
+            secondMarks: secondMarkRenderData,
+            resolvedSecondLabels: resolvedSecondLabels
+        )
+        lastRetainedSignature = signature
+        lastRetainedRenderData = data
+        retainedRebuildCount += 1
+        return data
+    }
+
+    private static func uniqueWindowPixelPositions(
+        for frames: [Int],
+        totalFrames: Int,
+        windowStartX: CGFloat,
+        windowWidth: CGFloat,
+        layout: TimelineViewportLayout
+    ) -> [CGFloat] {
+        var pixels: [CGFloat] = []
+        pixels.reserveCapacity(frames.count)
+        var lastPixel: Int?
+        let minPixel = -1
+        let maxPixel = Int(windowWidth.rounded(.up)) + 1
+
+        for frame in frames {
+            let x = resolvedWindowX(
+                frame: frame,
+                totalFrames: totalFrames,
+                windowStartX: windowStartX,
+                layout: layout
+            )
+            guard x.isFinite else { continue }
+            let pixel = Int(x.rounded())
+            guard pixel >= minPixel && pixel <= maxPixel else { continue }
+            guard lastPixel != pixel else { continue }
+            pixels.append(CGFloat(pixel))
+            lastPixel = pixel
+        }
+
+        return pixels
+    }
+
+    private static func clampedWindowX(
+        frame: Int,
+        totalFrames: Int,
+        windowStartX: CGFloat,
+        windowWidth: CGFloat,
+        layout: TimelineViewportLayout
+    ) -> CGFloat {
+        let x = resolvedWindowX(
+            frame: frame,
+            totalFrames: totalFrames,
+            windowStartX: windowStartX,
+            layout: layout
+        )
+        guard x.isFinite else { return windowWidth / 2 }
+        return min(windowWidth - 1, max(1, x))
+    }
+
+    /// Frame position relative to the retained window's content-space
+    /// origin — i.e. offset-free content x, unlike `resolvedViewportX` which
+    /// bakes in the live scroll offset.
+    private static func resolvedWindowX(
+        frame: Int,
+        totalFrames: Int,
+        windowStartX: CGFloat,
+        layout: TimelineViewportLayout
+    ) -> CGFloat {
+        layout.contentX(frame: frame, totalFrames: totalFrames) - windowStartX
     }
 
     private static func uniquePixelPositions(
