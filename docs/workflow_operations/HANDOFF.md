@@ -38,6 +38,19 @@ evidence surfaces.
   observation is
   `docs/validation_evidence/release_binary_size_observations_01.00.63_120.json`.
   Connected-iPad install/launch was not rerun for this upload.
+- Latest simulator runtime measurement proof: C165 extends
+  `TaptionUITests/TaptionUITests/testNLEPlaybackPublishLogsBudgetForcedFixture`
+  to wait for C164 fields on `swiftui_playback_publish_budget` with
+  `frame_sample_count >= 1`. The generated runtime log
+  `ios/Reports/Automation/UITests/tmp/TaptionTemporaryWorkspace/Diagnostics/Automation/uitest/TaptionUITests-testNLEPlaybackPublishLogsBudgetForcedFixture/77C5EE82-948C-43DF-B7D5-917102F5144D/latest.jsonl`
+  passed `analyze_nle_perceived_delay.py --require-event playback_publish
+  --require-event interaction_frame_budget --max-frame-time-p95-ms 250` with
+  `failures=[]`. Observed simulator max values: `frame_sample_count=113`,
+  `frame_time_p95_ms=24.51`, `frame_time_max_ms=59.11`,
+  `playback_position_publish_count=21`, `dropped_video_frames=0`,
+  `avplayer_item_rebuild_count=2`. This does not claim connected-iPad touch
+  feel, physical UITouch, CADisplayLink/vsync frame time, or true
+  layoutSubviews counting.
 - Latest simulator-feasible measurement slice: C164 extends the existing
   `swiftui_playback_publish_budget` event with per-interaction playback frame
   budget fields: playback time-observer callback p95/max proxy, sample count,

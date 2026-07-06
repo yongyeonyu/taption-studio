@@ -15,6 +15,31 @@
 
 ## 2026-07-06
 
+### `C165 playback frame budget runtime UI gate`
+
+- 완료: `TaptionUITests/TaptionUITests/testNLEPlaybackPublishLogsBudgetForcedFixture`
+  가 기존 `swiftui_playback_publish_budget` runtime log에서 C164 frame-budget
+  fields를 직접 기다리도록 확장했다. 특히 첫 start budget event가
+  `frame_sample_count=0`일 수 있어, UITest는
+  `frame_sample_count >= 1`과
+  `frame_time_source=playback_time_observer_callback_interval`인 실제 playback
+  callback cadence sample을 기다린다.
+- 검증: simulator UITest 통과:
+  `TEST_FILTER=TaptionUITests/TaptionUITests/testNLEPlaybackPublishLogsBudgetForcedFixture
+  Scripts/run_ui_tests.sh`. 생성 로그:
+  `ios/Reports/Automation/UITests/tmp/TaptionTemporaryWorkspace/Diagnostics/Automation/uitest/TaptionUITests-testNLEPlaybackPublishLogsBudgetForcedFixture/77C5EE82-948C-43DF-B7D5-917102F5144D/latest.jsonl`.
+- 검증: 같은 runtime log를 analyzer로 확인했고 `failures=[]`:
+  `python3 ios/Scripts/analyze_nle_perceived_delay.py --log <latest.jsonl>
+  --require-event playback_publish --require-event interaction_frame_budget
+  --max-frame-time-p95-ms 250`. 측정값은
+  `frame_sample_count max=113`, `frame_time_p95_ms max=24.51`,
+  `frame_time_max_ms max=59.11`, `playback_position_publish_count max=21`,
+  `dropped_video_frames max=0`, `avplayer_item_rebuild_count max=2`였다.
+- 남은 게이트: this is simulator runtime proof only. It does not close
+  physical same-direction two-finger UITouch proof, connected-iPad drag/touch
+  feel proof, measured iPad CADisplayLink/vsync frame time, or true
+  layoutSubviews counting.
+
 ### `C164 per-interaction playback frame budget instrumentation`
 
 - 완료: 기존 `swiftui_playback_publish_budget` automation event에 playback

@@ -147,7 +147,15 @@
      value, publish count, SwiftUI publish-pass layout proxy, and actual
      `AVPlayerItem` rebuild count. This is measurement scaffolding only; it is
      not physical touch closure or measured CADisplayLink/vsync proof.
-  7. `20260706-073711-ipad-physical-two-finger-slice-manual-build115-smoke`
+  7. `2026-07-06 KST` C165 added runtime UITest coverage for those budget fields
+     and confirmed the simulator log with analyzer `failures=[]`. Latest runtime
+     sample:
+     `ios/Reports/Automation/UITests/tmp/TaptionTemporaryWorkspace/Diagnostics/Automation/uitest/TaptionUITests-testNLEPlaybackPublishLogsBudgetForcedFixture/77C5EE82-948C-43DF-B7D5-917102F5144D/latest.jsonl`;
+     `frame_sample_count max=113`, `frame_time_p95_ms max=24.51`,
+     `frame_time_max_ms max=59.11`, `playback_position_publish_count max=21`,
+     `dropped_video_frames max=0`, `avplayer_item_rebuild_count max=2`. This is
+     simulator runtime proof only, not iPad touch/feel closure.
+  8. `20260706-073711-ipad-physical-two-finger-slice-manual-build115-smoke`
       installed and launched app `01.00.58` build `115`, staged the
       `touch_keyboard_fixture`, and copied current app-container logs. Fixture
       readiness passed for session `A1BF752A-35B4-4467-8804-C466B2D5E6CE`; the
@@ -183,7 +191,7 @@
      behavior proof.
   6. Evaluate remaining non-NLE-engine acceleration ideas that can produce a
      large speed jump before or alongside a full `100% NLE` architecture pass.
-     Completed source/simulator/build slices through C164 are archived in
+     Completed source/simulator/build/runtime slices through C165 are archived in
      `complete_action_item.md`; they are no longer live blockers. Use the fresh
      `interaction_frame_budget` / `swiftui_playback_publish_budget` fields
      before choosing retained CALayer/Metal-backed timeline surfaces, edit-time

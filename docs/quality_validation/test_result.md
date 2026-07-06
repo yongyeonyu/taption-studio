@@ -16,8 +16,29 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
 - latest release note: `docs/release_notes/RELEASE_v01.00.63.md`
 - latest release-preflight token: v01.00.63 editor interaction,
   clip-boundary snap, album-project restore, fullscreen/global-canvas
-  responsiveness fixes, C164 frame-budget instrumentation, and TestFlight build
+  responsiveness fixes, C165 frame-budget runtime proof, and TestFlight build
   `120` delivery.
+- latest C165 playback frame-budget runtime validation:
+  - Scope: `TaptionUITests/TaptionUITests/testNLEPlaybackPublishLogsBudgetForcedFixture`
+    now waits for C164 fields on the existing `swiftui_playback_publish_budget`
+    runtime event with `frame_sample_count >= 1` and
+    `frame_time_source=playback_time_observer_callback_interval`.
+  - Simulator UITest passed:
+    `TEST_FILTER=TaptionUITests/TaptionUITests/testNLEPlaybackPublishLogsBudgetForcedFixture
+    Scripts/run_ui_tests.sh`.
+  - Runtime log:
+    `ios/Reports/Automation/UITests/tmp/TaptionTemporaryWorkspace/Diagnostics/Automation/uitest/TaptionUITests-testNLEPlaybackPublishLogsBudgetForcedFixture/77C5EE82-948C-43DF-B7D5-917102F5144D/latest.jsonl`.
+  - Analyzer on that runtime log passed with `failures=[]`:
+    `python3 ios/Scripts/analyze_nle_perceived_delay.py --log <latest.jsonl>
+    --require-event playback_publish --require-event interaction_frame_budget
+    --max-frame-time-p95-ms 250`.
+  - Observed simulator budget summary:
+    `frame_sample_count max=113`, `frame_time_p95_ms max=24.51`,
+    `frame_time_max_ms max=59.11`, `playback_position_publish_count max=21`,
+    `dropped_video_frames max=0`, `avplayer_item_rebuild_count max=2`.
+  - This is simulator runtime proof only; connected-iPad drag/touch feel,
+    physical UITouch proof, measured iPad CADisplayLink/vsync frame time, and
+    true layoutSubviews counting remain separate.
 - latest C164 per-interaction playback frame-budget validation:
   - Scope: existing `swiftui_playback_publish_budget` logs now include
     playback time-observer callback p95/max proxy fields, sample count,

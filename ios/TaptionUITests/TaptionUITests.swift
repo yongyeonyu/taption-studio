@@ -2450,6 +2450,16 @@ final class TaptionUITests: XCTestCase {
                 && (($0["c117_boundary_position_publish_sent_count"] as? Int) ?? Int.max) <= 1
                 && (($0["c111_budget_visual_transaction_bus_publish_count"] as? Int) ?? -1) >= 0
                 && (($0["c111_budget_visual_transaction_bus_publish_count"] as? Int) ?? Int.max) <= 1
+                && (($0["frame_sample_count"] as? Int) ?? -1) >= 1
+                && (self.diagnosticsDouble($0["frame_time_p95_ms"]) ?? -1) >= 0
+                && (self.diagnosticsDouble($0["frame_time_max_ms"]) ?? -1) >= 0
+                && (($0["frame_time_source"] as? String) == "playback_time_observer_callback_interval")
+                && (($0["dropped_video_frames"] as? Int) ?? -1) >= 0
+                && (($0["frame_drop_counter_source"] as? String) != nil)
+                && (($0["layout_count"] as? Int) ?? -1) >= 0
+                && (($0["layout_count_source"] as? String) == "swiftui_publish_pass_proxy")
+                && (($0["avplayer_item_rebuild_count"] as? Int) ?? -1) >= 0
+                && (($0["avplayer_item_rebuild_count_source"] as? String) == "video_playback_ux_controller")
         }
     }
 
