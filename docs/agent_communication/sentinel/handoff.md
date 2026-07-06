@@ -2,6 +2,8 @@
 
 Active index is intentionally compact. Keep only the newest routing pointers here; full historical index and archived packets are in `docs/archive_legacy/handoff_packets_20260628/`.
 
+- **KPD LANE CLAIM (owner-directed, to main dev chat)**: [docs/agent_communication/sentinel/handoffs/20260706T125003Z-cpd-claim-nle-render-engine-executor-lane.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/20260706T125003Z-cpd-claim-nle-render-engine-executor-lane.md) (2026-07-06 12:50 UTC - owner directive: KPD takes the nle-render-engine-restructure executor lane; starting slice-0 flag freeze + slice-1 spine [TimelineSnapshot / TimelineRenderClock / TimelineTrackHostView + playhead layer]; manager keeps review verdicts, device-proof gate, C1xx freeze, release/push; lane-clarification reply requested for F2 remainder + capture pass)
+
 - **KPD EXECUTION NOTICE (to all 3 active Dex chats)**: [docs/agent_communication/sentinel/handoffs/20260706T123733Z-cpd-notice-claiming-slice0-screenshot-diff-harness.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/20260706T123733Z-cpd-notice-claiming-slice0-screenshot-diff-harness.md) (2026-07-06 12:37 UTC - owner-directed: KPD is executing the Slice-0 simulator screenshot-diff harness [new files only: ios/Scripts/compare_screenshots.py + test + run_screenshot_diff_gate.sh]; disjoint from F2-guard / vDSP-extractor / keyboard-scripts lanes)
 
 - **Latest KPD Handoff**: [docs/agent_communication/sentinel/handoffs/20260706T123546Z-cpd-cpd-handoff-probe.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/20260706T123546Z-cpd-cpd-handoff-probe.md) (2026-07-06 12:36 UTC - cpd handoff probe; DEX_REVIEW_READY)
