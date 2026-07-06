@@ -7,15 +7,35 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
 
 - date: `2026-07-06`
 - branch: `main`
-- app version/build: `01.00.62 (119)`
-- latest TestFlight delivery: build `119` is `VALID` / `INTERNAL_ONLY`,
-  delivery UUID `383ebe2a-b5bf-4993-9df5-dbee6c8e0c40`.
-- current release candidate: `01.00.62 (119)` was archived/exported/uploaded;
-  build `119` is the latest TestFlight delivery proof.
+- app version/build: `01.00.63 (120)`
+- latest TestFlight delivery: build `120` is `VALID` / `INTERNAL_ONLY`,
+  delivery UUID `11eede48-f022-43b7-83f5-6949bc34aa99`.
+- current release candidate: `01.00.63 (120)` was archived/exported/uploaded;
+  build `120` is the latest TestFlight delivery proof.
 - current execution source: `docs/planning_queue/ACTION_ITEMS.md`
-- latest release note: `docs/release_notes/RELEASE_v01.00.62.md`
-- latest release-preflight token: v01.00.62 post-01.00.61 editor
-  responsiveness fixes and TestFlight build `119` delivery.
+- latest release note: `docs/release_notes/RELEASE_v01.00.63.md`
+- latest release-preflight token: v01.00.63 editor interaction,
+  clip-boundary snap, album-project restore, fullscreen/global-canvas
+  responsiveness fixes, and TestFlight build `120` delivery.
+- latest v01.00.63 release-candidate validation:
+  - `cd ios && Scripts/validate_version.sh` passed with
+    `Version OK: 01.00.63`.
+  - `git diff --check` passed.
+  - Release archive passed with signing enabled:
+    `ios/Reports/Archives/Taption-01.00.63-120.xcarchive`.
+  - App Store Connect export passed:
+    `ios/Reports/TestFlightExport/01.00.63-120/Taption.ipa`.
+  - TestFlight upload passed. App Store Connect processing returned
+    `VALID` / `INTERNAL_ONLY` for build `120`; delivery UUID
+    `11eede48-f022-43b7-83f5-6949bc34aa99`.
+  - IPA size: `27M` (`27.0MB`); app bundle `43.4MB`; archive `99.9MB`;
+    executable `42.5MB`; IPA sha256
+    `2bdaea3649de97fa4606876d9f9383908c13aaaed7671a224c7099231824cfbc`.
+    Size evidence:
+    `docs/validation_evidence/release_binary_size_observations_01.00.63_120.json`;
+    versioned duplicate of the latest generic size observation file.
+  - This is TestFlight delivery proof only; connected-iPad runtime drag/touch
+    and album-project manual proof remain separate.
 - latest C160 editor interaction / album-project restore validation:
   - Scope: two-finger tap no longer triggers trackpad tab-timing, the main
     playback transport now owns the `I` timing-align button, single-finger
@@ -42,8 +62,10 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
   - Generic iOS build passed:
     `xcodebuild -project taption.xcodeproj -scheme Taption -destination
     'generic/platform=iOS' build -quiet`.
-  - This is source/simulator/build proof only; no new connected-iPad runtime
-    drag/touch/photo-library manual proof or TestFlight delivery is claimed.
+  - This is source/simulator/build proof for the changed behavior; connected-iPad
+    runtime drag/touch/photo-library manual proof remains separate. The
+    v01.00.63 TestFlight delivery above proves distribution only, not runtime
+    behavior.
 - latest C159 progressive Whisper snapshot apply validation:
   - Scope: progressive Whisper snapshot apply now computes stable/recognizing
     row counts and recognizing row IDs with one `WhisperProgressiveSnapshotRowStats`
