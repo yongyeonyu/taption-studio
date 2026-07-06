@@ -866,6 +866,11 @@ struct TimelineViewportCanvas<Content: View>: View {
     @State private var isPlayheadScrubbing = false
     @State private var localPlayheadFrame: Double = 0
     @StateObject private var playbackRenderClock = TimelinePlaybackRenderClock()
+    // Slice-1 spine (owner-approved facade integration): the single engine
+    // render clock drives the retained playhead layer when
+    // AISS_NLE_RENDER_SPINE is on. Plain @State holder — the clock never
+    // publishes into SwiftUI; ticks mutate the host's CALayer directly.
+    @State private var spineRenderClock = TimelineRenderClock()
     @StateObject private var frameXCacheOwner = TimelineFrameXCoordinateCacheOwner()
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.displayScale) private var displayScale
@@ -967,7 +972,25 @@ struct TimelineViewportCanvas<Content: View>: View {
                     .frame(width: layout.contentWidth, height: proxy.size.height)
                     .offset(x: layout.contentOffsetX)
 
-                if videoState.totalFrames > 0, layout.isPlayheadVisible {
+                if TimelineRenderSpinePolicy.isEnabled {
+                    // Engine path (dark by default): retained CALayer playhead
+                    // moved per vsync by the single spine render clock — no
+                    // SwiftUI body work per tick.
+                    TimelineTrackHostView(
+                        renderClock: spineRenderClock,
+                        playheadColor: UIColor(
+                            Color.playheadAccent(
+                                for: isPlayheadScrubbing ? .moving : playheadVisualState,
+                                whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
+                            )
+                        ),
+                        playheadTopY: 0,
+                        playheadHeight: playheadLineEndY ?? proxy.size.height
+                    )
+                    .frame(width: proxy.size.width, height: proxy.size.height)
+                    .allowsHitTesting(false)
+                    .zIndex(100)
+                } else if videoState.totalFrames > 0, layout.isPlayheadVisible {
                     TimelineViewportLocalizedPlayheadView(
                         xPosition: layout.playheadScreenX,
                         circleY: circleY,
@@ -1110,6 +1133,7 @@ struct TimelineViewportCanvas<Content: View>: View {
             }
             .onDisappear {
                 playbackRenderClock.stop()
+                spineRenderClock.setConsumer(nil)
                 if isPlayheadScrubbing {
                     onPlayheadScrubActivityChanged?(false)
                 }
@@ -1122,6 +1146,28 @@ struct TimelineViewportCanvas<Content: View>: View {
                 var updatedState = videoState
                 updatedState.currentTime = timeInfo.currentTime
                 updatedState.currentFrame = timeInfo.currentFrame
+                if TimelineRenderSpinePolicy.isEnabled {
+                    // Spine path: hand the anchor time + viewport transform
+                    // to the single engine clock; it extrapolates between
+                    // these model-rate anchors per vsync and mutates the
+                    // retained playhead layer directly.
+                    spineRenderClock.updateSnapshot(
+                        TimelineSnapshot(
+                            documentVersion: 0,
+                            totalFrames: max(1, totalFrames),
+                            fps: videoState.normalizedFPS,
+                            segments: [],
+                            clips: []
+                        )
+                    )
+                    spineRenderClock.updateViewport(
+                        contentOffsetX: layout.contentOffsetX,
+                        contentWidth: layout.contentWidth,
+                        viewportWidth: layout.viewportWidth,
+                        fallbackTime: timeInfo.currentTime,
+                        isPlaying: followsPlaybackCentered && !isPlayheadScrubbing
+                    )
+                }
                 configurePlaybackRenderClock(viewportWidth: layout.viewportWidth)
                 let shouldStartRenderClock = !TimelineRenderPerformanceTuning.shouldDeferPlaybackRenderClockStart()
                 playbackRenderClock.sync(

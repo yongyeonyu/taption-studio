@@ -29,6 +29,7 @@ final class TimelineRenderClock {
     private var viewportWidth: CGFloat = 0
     private var isPlaying = false
     private var fallbackTime: TimeInterval = 0
+    private var anchorUptime: TimeInterval = 0
     private var consumer: FrameConsumer?
     private(set) var tickCount: UInt64 = 0
 
@@ -63,6 +64,7 @@ final class TimelineRenderClock {
         self.contentWidth = contentWidth
         self.viewportWidth = viewportWidth
         self.fallbackTime = fallbackTime
+        self.anchorUptime = ProcessInfo.processInfo.systemUptime
         self.isPlaying = isPlaying
         if isPlaying {
             start()
@@ -124,16 +126,24 @@ final class TimelineRenderClock {
         )
     }
 
-    /// Read-only inter-frame time: the item timebase interpolates between
-    /// the source-FPS observer callbacks without touching the observer.
+    /// Read-only inter-frame time. Preferred source is the item timebase
+    /// (`CMTimebaseGetTime` — interpolates between source-FPS observer
+    /// callbacks without touching the observer). When no player is attached
+    /// (facade integration slice), the last anchor time is extrapolated by
+    /// wall-clock uptime while playing — the same technique the legacy
+    /// render clock uses.
     private func currentSampledTime() -> TimeInterval {
-        guard isPlaying,
-              let timebase = player?.currentItem?.timebase else {
+        guard isPlaying else {
             return fallbackTime
         }
-        let time = CMTimebaseGetTime(timebase)
-        guard time.isNumeric else { return fallbackTime }
-        return time.seconds
+        if let timebase = player?.currentItem?.timebase {
+            let time = CMTimebaseGetTime(timebase)
+            if time.isNumeric {
+                return time.seconds
+            }
+        }
+        let elapsed = ProcessInfo.processInfo.systemUptime - anchorUptime
+        return fallbackTime + max(0, elapsed)
     }
 }
 

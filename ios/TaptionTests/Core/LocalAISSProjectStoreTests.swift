@@ -246,8 +246,8 @@ struct LocalAISSProjectStoreTests {
 
         let mapped = document.mappedFields()
         #expect(mapped.photoLibraryVideoIdentifier == identifier)
-        #expect(mapped.mediaAsset?.url?.scheme == "ph")
-        #expect(mapped.mediaAsset?.url?.absoluteString == expectedPHPath)
+        #expect(mapped.mediaAsset?.url.scheme == "ph")
+        #expect(mapped.mediaAsset?.url.absoluteString == expectedPHPath)
         #expect(mapped.selectedNLEClipID == "clip_1_photo")
         #expect(mapped.clips.compactMap { $0.sourceURL?.scheme } == ["ph", "ph"])
         #expect(mapped.clips.compactMap { $0.sourceURL?.absoluteString } == [expectedPHPath, expectedPHPath])
