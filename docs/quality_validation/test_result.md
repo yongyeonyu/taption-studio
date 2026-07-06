@@ -1448,6 +1448,16 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
   `TaptionTests/NLEClipStripTimelineLayoutTests` on `iPad (A16)`, and generic
   iOS build. This is source/simulator/build proof only; no current-HEAD
   connected-iPad runtime proof is claimed.
+- `2026-07-06 KST` C154 subtitle frame-track block collection memoization
+  validation: `SubtitleFrameTrackView` now caches the pre-canvas
+  `timelineBlocks(...)` result and attached boundary-diamond key set with a
+  signature covering display subtitles, fps, total frames, override frame
+  ranges, split preview, forced selection-move preview ranges, and magnet
+  snapping strength. Passed `git diff --check`, targeted simulator
+  `TaptionTests/SubtitleFrameTrackBlockCollectionCacheTests`, source guard
+  `TaptionTests/NLEClipStripTimelineLayoutTests` on `iPad (A16)`, and generic
+  iOS build. This is source/simulator/build proof only; no current-HEAD
+  connected-iPad runtime proof is claimed.
 
 ## Active Proof Rules
 

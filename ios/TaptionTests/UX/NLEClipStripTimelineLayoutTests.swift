@@ -494,6 +494,28 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(cacheResolve.lowerBound < renderBlocks.lowerBound)
     }
 
+    @Test func subtitleFrameTrackUsesC154BlockCollectionCacheBeforeVisibleLayout() throws {
+        let source = try sourceText("Taption/UI/Release/SubtitleFrameTrackView.swift")
+        let bodySource = try sourceSlice(
+            in: source,
+            from: "let displayFrameRanges =",
+            to: "let viewportOverdrawDiagnostics"
+        )
+
+        #expect(source.contains("@StateObject private var blockCollectionCache"))
+        #expect(source.contains("final class SubtitleFrameTrackBlockCollectionCache"))
+        #expect(bodySource.contains("let blockCollectionResolution = blockCollectionCache.resolve("))
+        #expect(bodySource.contains("let blockCollection = blockCollectionResolution.blockCollection"))
+        #expect(bodySource.contains("let attachedDiamondHandleKeys = blockCollectionResolution.attachedDiamondHandleKeys"))
+        let blockCollectionResolve = try #require(
+            bodySource.range(of: "let blockCollectionResolution = blockCollectionCache.resolve(")
+        )
+        let visibleLayoutResolve = try #require(
+            bodySource.range(of: "let visibleLayoutResolution = visibleLayoutCache.resolve(")
+        )
+        #expect(blockCollectionResolve.lowerBound < visibleLayoutResolve.lowerBound)
+    }
+
     @Test func waveformAndSubtitleSurfacesSetSliceEditTarget() throws {
         let waveformSource = try sourceText("Taption/UI/Release/WaveformPanelView.swift")
         let subtitleSource = try sourceText("Taption/UI/Release/EditMode/EditorCanvasView+SubtitleSegmentEditMode.swift")

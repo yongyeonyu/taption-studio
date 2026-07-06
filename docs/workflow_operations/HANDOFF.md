@@ -281,16 +281,26 @@ evidence surfaces.
   `ContentViewModelTests+WhisperProgressive.swift`. Generic iOS build passes
   after widening the three cross-file Whisper progressive helpers from
   file-private to module-internal.
-- Latest simulator-feasible waveform/NLE responsiveness slice is C153 NLE clip
-  availability memoization. `WaveformPanelView` now caches selected-clip
+- Latest simulator-feasible waveform/NLE responsiveness slice is C154 subtitle
+  frame-track block collection memoization. `SubtitleFrameTrackView` now caches
+  the pre-canvas `timelineBlocks(...)` result and attached boundary-diamond key
+  set across unchanged subtitle/preview/frame-range inputs, reducing repeated
+  full subtitle-track rebuild work during static, scroll, layout, and selection
+  body reevaluations. Proof passed `git diff --check`, targeted simulator
+  `SubtitleFrameTrackBlockCollectionCacheTests`, source guard
+  `NLEClipStripTimelineLayoutTests` on `iPad (A16)`, and generic iOS build. No
+  current-HEAD iPad runtime proof is claimed; physical same-direction two-finger
+  UITouch proof remains the live touch gate.
+- Previous simulator-feasible waveform/NLE responsiveness slice was C153 NLE clip
+  availability memoization. `WaveformPanelView` caches selected-clip
   adjustment/move availability with a source-aware signature, avoiding repeated
   planner filter/sort work during scroll/zoom/layout/selection body
   reevaluations when clip topology and source ranges are unchanged. Proof passed
-  `git diff --check`, targeted simulator `NLEClipAvailabilityCacheTests`,
-  source guard `NLEClipStripTimelineLayoutTests` on `iPad (A16)`, and generic
-  iOS build. No current-HEAD iPad runtime proof is claimed; physical
-  same-direction two-finger UITouch proof remains the live touch gate.
-- Previous simulator-feasible waveform/NLE responsiveness slice was C152
+  `git diff --check`, targeted simulator `NLEClipAvailabilityCacheTests`, source
+  guard `NLEClipStripTimelineLayoutTests` on `iPad (A16)`, and generic iOS build.
+  No current-HEAD iPad runtime proof is claimed; physical same-direction
+  two-finger UITouch proof remains the live touch gate.
+- Earlier simulator-feasible waveform/NLE responsiveness slice was C152
   waveform retained render window. `WaveformPanelView` now renders
   `DetailedWaveformView` into a page-aligned content-space window with one
   viewport page of margin on both sides, so scroll ticks can move the retained

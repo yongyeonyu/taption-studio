@@ -270,6 +270,20 @@
   `NLEClipStripTimelineLayoutTests` on `iPad (A16)`, and generic iOS build.
   This is source/simulator/build proof only; no current-HEAD connected-iPad
   runtime, physical UITouch, or device `cache_hit=true` proof is claimed.
+- 추가 완료: `2026-07-06 KST` KPD post-C153 review selected C154 subtitle
+  frame-track block collection memoization as the next simulator-feasible
+  responsiveness slice. `SubtitleFrameTrackView` now keeps
+  `SubtitleFrameTrackBlockCollectionCache` beside the visible-layout cache, so
+  unchanged subtitle/preview/frame-range inputs reuse the pre-canvas
+  `timelineBlocks(...)` collection and attached boundary-diamond key set across
+  static, scroll, layout, and selection body reevaluations. The signature covers
+  display subtitle rows, fps, total frames, display override frame ranges, split
+  preview, forced selection-move preview ranges, and magnet snapping strength.
+  Passed `git diff --check`, targeted simulator
+  `SubtitleFrameTrackBlockCollectionCacheTests`, source guard
+  `NLEClipStripTimelineLayoutTests` on `iPad (A16)`, and generic iOS build. This
+  is source/simulator/build proof only; no current-HEAD connected-iPad runtime,
+  physical UITouch, or device `cache_hit=true` proof is claimed.
 - 같은 closeout 배치의 작은 UX/source-safety hardening도 완료로 보관한다:
   managed-folder scan이 기존 recent-project recency를 갱신하지 않도록 유지,
   gap-row active-edit single tap selection-only, empty left split-preview

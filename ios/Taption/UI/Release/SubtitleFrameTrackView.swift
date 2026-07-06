@@ -154,6 +154,103 @@ private struct SubtitleFrameTrackVisibleLayoutResolution {
     let diagnostics: SegmentTimelineVisibleLayoutPrecomputeDiagnostics
 }
 
+struct SubtitleFrameTrackBlockCollectionCachePayload {
+    let blockCollection: SegmentTimelineBlockCollection
+    let attachedDiamondHandleKeys: Set<SubtitleBoundaryHandleKey>
+}
+
+struct SubtitleFrameTrackBlockCollectionResolution {
+    let blockCollection: SegmentTimelineBlockCollection
+    let attachedDiamondHandleKeys: Set<SubtitleBoundaryHandleKey>
+    let cacheHit: Bool
+}
+
+private struct SubtitleFrameTrackBoundaryFrameRangeSignature: Equatable {
+    let segmentID: UUID
+    let startFrame: Int
+    let endFrame: Int
+}
+
+private struct SubtitleFrameTrackBlockCollectionSignature: Equatable {
+    let displaySubtitles: [SubtitleSegment]
+    let totalFrames: Int
+    let fpsMilliframe: Int64
+    let displayFrameRanges: [SubtitleFrameTrackBoundaryFrameRangeSignature]?
+    let splitPreview: SubtitleSegmentSplitPreview?
+    let forcedSelectionMovePreviewFrameRanges: [SubtitleFrameTrackBoundaryFrameRangeSignature]?
+    let magnetSnappingStrengthStep: Int
+}
+
+final class SubtitleFrameTrackBlockCollectionCache: ObservableObject {
+    private var lastSignature: SubtitleFrameTrackBlockCollectionSignature?
+    private var lastPayload: SubtitleFrameTrackBlockCollectionCachePayload?
+    private(set) var lookupCount = 0
+    private(set) var hitCount = 0
+    private(set) var rebuildCount = 0
+
+    func resolve(
+        displaySubtitles: [SubtitleSegment],
+        totalFrames: Int,
+        fps: Double,
+        displayFrameRanges: [UUID: SubtitleBoundaryFrameRange]?,
+        splitPreview: SubtitleSegmentSplitPreview?,
+        forcedSelectionMovePreviewFrameRanges: [UUID: SubtitleBoundaryFrameRange]?,
+        magnetSnappingStrengthStep: Int,
+        build: () -> SubtitleFrameTrackBlockCollectionCachePayload
+    ) -> SubtitleFrameTrackBlockCollectionResolution {
+        lookupCount += 1
+        let signature = SubtitleFrameTrackBlockCollectionSignature(
+            displaySubtitles: displaySubtitles,
+            totalFrames: totalFrames,
+            fpsMilliframe: Self.fpsMilliframe(fps),
+            displayFrameRanges: Self.frameRangeSignature(from: displayFrameRanges),
+            splitPreview: splitPreview,
+            forcedSelectionMovePreviewFrameRanges: Self.frameRangeSignature(
+                from: forcedSelectionMovePreviewFrameRanges
+            ),
+            magnetSnappingStrengthStep: magnetSnappingStrengthStep
+        )
+
+        if signature == lastSignature, let lastPayload {
+            hitCount += 1
+            return SubtitleFrameTrackBlockCollectionResolution(
+                blockCollection: lastPayload.blockCollection,
+                attachedDiamondHandleKeys: lastPayload.attachedDiamondHandleKeys,
+                cacheHit: true
+            )
+        }
+
+        rebuildCount += 1
+        let payload = build()
+        lastSignature = signature
+        lastPayload = payload
+        return SubtitleFrameTrackBlockCollectionResolution(
+            blockCollection: payload.blockCollection,
+            attachedDiamondHandleKeys: payload.attachedDiamondHandleKeys,
+            cacheHit: false
+        )
+    }
+
+    private static func fpsMilliframe(_ fps: Double) -> Int64 {
+        Int64((FrameClockSync.normalizeFPS(fps) * 1_000).rounded())
+    }
+
+    private static func frameRangeSignature(
+        from ranges: [UUID: SubtitleBoundaryFrameRange]?
+    ) -> [SubtitleFrameTrackBoundaryFrameRangeSignature]? {
+        ranges?.map { segmentID, range in
+            SubtitleFrameTrackBoundaryFrameRangeSignature(
+                segmentID: segmentID,
+                startFrame: range.startFrame,
+                endFrame: range.endFrame
+            )
+        }
+        .sorted { lhs, rhs in
+            lhs.segmentID.uuidString < rhs.segmentID.uuidString
+        }
+    }
+}
+
 private struct SubtitleFrameTrackVisibleLayoutCacheKey: Equatable {
     let lowerFrame: Int
     let upperFrame: Int
@@ -549,6 +646,7 @@ struct SubtitleFrameTrackView: View {
     @State private var lastRenderPacketSampleUptime: TimeInterval = 0
     @State private var renderPacketSampleCount = 0
     @StateObject private var retainedRenderWindowCache = SubtitleSegmentRetainedRenderWindowCache()
+    @StateObject private var blockCollectionCache = SubtitleFrameTrackBlockCollectionCache()
     @StateObject private var visibleLayoutCache = SubtitleFrameTrackVisibleLayoutCache()
     @StateObject private var staticTextSourceWindowCache = SubtitleTimelineStaticTextSourceWindowCache()
     @StateObject private var displayLineCache = SubtitleTimelineDisplayLineCache()
@@ -603,18 +701,34 @@ struct SubtitleFrameTrackView: View {
         let displayFrameRanges = isBoundaryWholeMovePreview
             ? forcedSelectionMovePreviewFrameRanges
             : (gestureManager.boundaryDragPreviewFrameRanges ?? forcedSelectionMovePreviewFrameRanges)
-        let blockCollection = timelineBlocks(
-            for: displaySubtitles,
+        let blockCollectionResolution = blockCollectionCache.resolve(
+            displaySubtitles: displaySubtitles,
             totalFrames: totalFrames,
             fps: fps,
-            frameRanges: displayFrameRanges
-        )
+            displayFrameRanges: displayFrameRanges,
+            splitPreview: context.splitPreview,
+            forcedSelectionMovePreviewFrameRanges: forcedSelectionMovePreviewFrameRanges,
+            magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
+        ) {
+            let blockCollection = timelineBlocks(
+                for: displaySubtitles,
+                totalFrames: totalFrames,
+                fps: fps,
+                frameRanges: displayFrameRanges
+            )
+            let attachedDiamondHandleKeys = SubtitleBoundaryAdjustment.attachedBoundaryHandleKeys(
+                from: displaySubtitles,
+                fps: fps,
+                frameRanges: displayFrameRanges
+            )
+            return SubtitleFrameTrackBlockCollectionCachePayload(
+                blockCollection: blockCollection,
+                attachedDiamondHandleKeys: attachedDiamondHandleKeys
+            )
+        }
+        let blockCollection = blockCollectionResolution.blockCollection
         let blocks = blockCollection.blocks
-        let attachedDiamondHandleKeys = SubtitleBoundaryAdjustment.attachedBoundaryHandleKeys(
-            from: displaySubtitles,
-            fps: fps,
-            frameRanges: displayFrameRanges
-        )
+        let attachedDiamondHandleKeys = blockCollectionResolution.attachedDiamondHandleKeys
         let focusedCenterFrame = focusedCenterFrame(
             in: blockCollection.blocksByID,
             totalFrames: totalFrames
