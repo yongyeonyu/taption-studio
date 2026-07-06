@@ -39,7 +39,7 @@ class LiveActionItemRunbookWriterTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             output = Path(temp) / "runbook.md"
             completed = run_writer(
-                REPO_ROOT / "docs/validation_evidence/live_action_item_gates_20260705.json",
+                REPO_ROOT / "docs/validation_evidence/live_action_item_gates_20260706.json",
                 output,
                 "--require-accounted",
             )
@@ -151,6 +151,49 @@ class LiveActionItemRunbookWriterTests(unittest.TestCase):
         self.assertIn("`ipad-keyboard-spurious-popup-stuck-dismissal`", runbook)
         self.assertIn("extract_keyboard_focus_incident.py", runbook)
         self.assertIn("TaptionLogs-*.txt", runbook)
+
+    def test_nle_render_engine_item_lists_runbook_and_audit_commands(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            input_path = Path(temp) / "gate.json"
+            output = Path(temp) / "runbook.md"
+            input_path.write_text(
+                json.dumps({
+                    "schema": "taption.live_action_item_gates.v1",
+                    "status": "blocked_external_gates",
+                    "all_local_gates_accounted": True,
+                    "accepted_count": 0,
+                    "item_count": 1,
+                    "safely_blocked_count": 1,
+                    "ready_for_device_proof_count": 0,
+                    "items": [
+                        {
+                            "id": "nle-render-engine-restructure-retained-surfaces",
+                            "status": "blocked",
+                            "accepted": False,
+                            "safely_blocked": True,
+                            "blocked_reasons": [
+                                "slice0_pre_engine_prerequisites_not_landed",
+                                "retained_surface_migration_not_implemented",
+                            ],
+                            "next_unblock_actions": [
+                                "Keep the retained-surface migration blocked until the pre-engine proof lands."
+                            ],
+                        }
+                    ],
+                }),
+                encoding="utf-8",
+            )
+
+            completed = run_writer(input_path, output, "--require-accounted")
+            runbook = output.read_text(encoding="utf-8")
+
+        self.assertEqual(completed.returncode, 0, completed.stderr + completed.stdout)
+        self.assertIn("`nle-render-engine-restructure-retained-surfaces`", runbook)
+        self.assertIn("slice0_pre_engine_prerequisites_not_landed", runbook)
+        self.assertIn("write_live_action_item_runbook.py", runbook)
+        self.assertIn("test_write_live_action_item_runbook.py", runbook)
+        self.assertIn("TimelineViewportCanvas", runbook)
+        self.assertNotIn("No local command suggestion is registered", runbook)
 
 
 if __name__ == "__main__":
