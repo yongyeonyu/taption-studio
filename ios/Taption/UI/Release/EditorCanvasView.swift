@@ -1155,6 +1155,7 @@ struct EditorCanvasView: View {
             textInputNavigationController.pendingSubtitleEditorTransferTargetID != nil
         let hasRecentKeyboardPreservingTouch =
             textInputNavigationController.hasRecentKeyboardPreservingTouch(maximumAge: 0.8)
+        let isHardwareKeyboardActive = GCKeyboard.coalesced != nil
         let preservesKeyboardForNavigationHide =
             KeyboardNavigationOverlayPolicy.shouldPreserveKeyboardHideForNavigationFocus(
                 isKeyboardRetentionActive: textInputNavigationController.isKeyboardRetentionActive,
@@ -1168,6 +1169,7 @@ struct EditorCanvasView: View {
             || textInputNavigationController.isKeyboardRetentionActive
         let shouldDismissEditing = KeyboardNavigationOverlayPolicy.shouldDismissEditingOnSoftwareKeyboardHide(
             keyboardHeight: keyboardHeight,
+            isHardwareKeyboardActive: isHardwareKeyboardActive,
             isFloatingNavigationInteractionActive: textInputNavigationController.isKeyboardNavigationInteractionActive,
             isKeyboardRetentionActive: textInputNavigationController.isKeyboardRetentionActive,
             isKeyboardPersistenceLocked: keepsKeyboardLockedDuringTextEditing,
@@ -1210,6 +1212,7 @@ struct EditorCanvasView: View {
         let focusedHideTreatedAsExplicit =
             hasEditingSession
             && hasFocusedTextInput
+            && !isHardwareKeyboardActive
             && !textInputNavigationController.isKeyboardNavigationInteractionActive
             && !hasPendingSubtitleEditorTransfer
             && !isBlockingFocusAcquisition
@@ -1265,6 +1268,7 @@ struct EditorCanvasView: View {
                     "timeline_viewport_offset_x": .double(Double(timelineViewportState.contentOffsetX)),
                     "keyboard_height_before_hide_decision": .double(Double(keyboardHeightBeforeDecision)),
                     "keyboard_height_after_hide_decision": .double(Double(keyboardHeight)),
+                    "hardware_keyboard_present": .bool(isHardwareKeyboardActive),
                     "has_focus_preservation_blocker": .bool(hasFocusPreservationBlocker),
                     "has_pending_explicit_keyboard_hide": .bool(hasPendingExplicitKeyboardHide),
                     "blocking_focus_acquisition_for_keyboard_hide": .bool(isBlockingFocusAcquisition),
@@ -1320,6 +1324,7 @@ struct EditorCanvasView: View {
                 "keyboard_hide_began_with_active_text_input": .bool(keyboardHideBeganWithActiveTextInput),
                 "should_dismiss_editing": .bool(shouldDismissEditing || focusedHideTreatedAsExplicit),
                 "focused_hide_treated_as_explicit": .bool(focusedHideTreatedAsExplicit),
+                "hardware_keyboard_present": .bool(isHardwareKeyboardActive),
                 "has_focus_preservation_blocker": .bool(hasFocusPreservationBlocker),
                 "has_pending_explicit_keyboard_hide": .bool(hasPendingExplicitKeyboardHide),
                 "has_pending_subtitle_editor_transfer": .bool(hasPendingSubtitleEditorTransfer),
@@ -1432,6 +1437,7 @@ struct EditorCanvasView: View {
             return
         }
         let shouldFinalize = KeyboardNavigationOverlayPolicy.shouldFinalizeEditingOnSoftwareKeyboardDidHide(
+            isHardwareKeyboardActive: GCKeyboard.coalesced != nil,
             isKeyboardRetentionActive: textInputNavigationController.isKeyboardRetentionActive,
             isKeyboardPersistenceLocked: keepsKeyboardLockedDuringTextEditing,
             hasPendingSubtitleEditorTransfer: textInputNavigationController.pendingSubtitleEditorTransferTargetID != nil,
@@ -1451,6 +1457,7 @@ struct EditorCanvasView: View {
                 "keyboard_hide_began_with_active_text_input": .bool(keyboardHideBeganWithActiveTextInput),
                 "keyboard_was_visible_during_text_editing": .bool(keyboardWasVisibleDuringTextEditingSession),
                 "should_finalize_editing": .bool(shouldFinalize),
+                "hardware_keyboard_present": .bool(GCKeyboard.coalesced != nil),
                 "has_pending_explicit_keyboard_hide": .bool(
                     textInputNavigationController.hasPendingExplicitKeyboardHide
                 ),

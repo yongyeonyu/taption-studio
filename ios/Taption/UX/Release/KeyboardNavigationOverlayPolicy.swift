@@ -603,6 +603,7 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
 
     static func shouldDismissEditingOnSoftwareKeyboardHide(
         keyboardHeight: CGFloat,
+        isHardwareKeyboardActive: Bool = false,
         isFloatingNavigationInteractionActive: Bool,
         isKeyboardRetentionActive: Bool,
         isKeyboardPersistenceLocked: Bool,
@@ -623,6 +624,11 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
         }
         if hasPendingExplicitKeyboardHide {
             return editingSubtitleEditorID != nil || editingTimelineSubtitleID != nil
+        }
+        if isHardwareKeyboardActive,
+           keyboardHeight <= 80,
+           editingSubtitleEditorID != nil || editingTimelineSubtitleID != nil {
+            return false
         }
         let isNavigationFocusAcquisition = shouldPreserveKeyboardHideForNavigationFocus(
             isKeyboardRetentionActive: isKeyboardRetentionActive,
@@ -682,6 +688,7 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
     }
 
     static func shouldFinalizeEditingOnSoftwareKeyboardDidHide(
+        isHardwareKeyboardActive: Bool = false,
         isKeyboardRetentionActive: Bool,
         isKeyboardPersistenceLocked: Bool,
         hasPendingSubtitleEditorTransfer: Bool,
@@ -703,6 +710,7 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
                 || keyboardWasVisibleDuringTextEditingSession
                 || hasPendingExplicitKeyboardHide
             )
+            && (!isHardwareKeyboardActive || hasPendingExplicitKeyboardHide)
             && (editingSubtitleEditorID != nil || editingTimelineSubtitleID != nil)
     }
 }

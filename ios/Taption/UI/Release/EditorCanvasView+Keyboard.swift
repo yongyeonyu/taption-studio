@@ -1,3 +1,4 @@
+import GameController
 import SwiftUI
 
 extension EditorCanvasView {
@@ -632,6 +633,7 @@ extension EditorCanvasView {
         }
         let shouldDismissEditing = KeyboardNavigationOverlayPolicy.shouldDismissEditingOnSoftwareKeyboardHide(
             keyboardHeight: keyboardHeight,
+            isHardwareKeyboardActive: GCKeyboard.coalesced != nil,
             isFloatingNavigationInteractionActive: textInputNavigationController.isKeyboardNavigationInteractionActive,
             isKeyboardRetentionActive: textInputNavigationController.isKeyboardRetentionActive,
             isKeyboardPersistenceLocked: keepsKeyboardLockedDuringTextEditing,
@@ -649,6 +651,7 @@ extension EditorCanvasView {
             !shouldDismissEditing
             && keyboardWasVisibleDuringTextEditingSession
             && hasEditingSession
+            && GCKeyboard.coalesced == nil
             && !textInputNavigationController.isKeyboardNavigationInteractionActive
             && !textInputNavigationController.isKeyboardRetentionActive
             && textInputNavigationController.pendingSubtitleEditorTransferTargetID == nil

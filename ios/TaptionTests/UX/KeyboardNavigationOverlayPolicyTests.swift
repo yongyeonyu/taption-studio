@@ -952,6 +952,70 @@ struct KeyboardNavigationOverlayPolicyTests {
         )
     }
 
+    @Test func hardwareKeyboardZeroHeightNotificationPreservesInlineEditingSession() {
+        #expect(
+            !KeyboardNavigationOverlayPolicy.shouldDismissEditingOnSoftwareKeyboardHide(
+                keyboardHeight: 0,
+                isHardwareKeyboardActive: true,
+                isFloatingNavigationInteractionActive: false,
+                isKeyboardRetentionActive: false,
+                isKeyboardPersistenceLocked: false,
+                hasPendingSubtitleEditorTransfer: false,
+                isBlockingFocusAcquisitionForKeyboardHide: false,
+                isSubtitleEditorTextFocused: false,
+                isTimelineSubtitleTextFocused: false,
+                editingSubtitleEditorID: nil,
+                editingTimelineSubtitleID: UUID()
+            )
+        )
+        #expect(
+            !KeyboardNavigationOverlayPolicy.shouldDismissEditingOnSoftwareKeyboardHide(
+                keyboardHeight: 80,
+                isHardwareKeyboardActive: true,
+                isFloatingNavigationInteractionActive: false,
+                isKeyboardRetentionActive: false,
+                isKeyboardPersistenceLocked: false,
+                hasPendingSubtitleEditorTransfer: false,
+                isBlockingFocusAcquisitionForKeyboardHide: false,
+                isSubtitleEditorTextFocused: false,
+                isTimelineSubtitleTextFocused: false,
+                editingSubtitleEditorID: UUID(),
+                editingTimelineSubtitleID: nil
+            )
+        )
+        #expect(
+            KeyboardNavigationOverlayPolicy.shouldDismissEditingOnSoftwareKeyboardHide(
+                keyboardHeight: 0,
+                isHardwareKeyboardActive: true,
+                isFloatingNavigationInteractionActive: false,
+                isKeyboardRetentionActive: false,
+                isKeyboardPersistenceLocked: false,
+                hasPendingSubtitleEditorTransfer: false,
+                isBlockingFocusAcquisitionForKeyboardHide: false,
+                hasPendingExplicitKeyboardHide: true,
+                isSubtitleEditorTextFocused: false,
+                isTimelineSubtitleTextFocused: false,
+                editingSubtitleEditorID: nil,
+                editingTimelineSubtitleID: UUID()
+            )
+        )
+        #expect(
+            KeyboardNavigationOverlayPolicy.shouldDismissEditingOnSoftwareKeyboardHide(
+                keyboardHeight: 120,
+                isHardwareKeyboardActive: true,
+                isFloatingNavigationInteractionActive: false,
+                isKeyboardRetentionActive: false,
+                isKeyboardPersistenceLocked: false,
+                hasPendingSubtitleEditorTransfer: false,
+                isBlockingFocusAcquisitionForKeyboardHide: false,
+                isSubtitleEditorTextFocused: false,
+                isTimelineSubtitleTextFocused: false,
+                editingSubtitleEditorID: nil,
+                editingTimelineSubtitleID: UUID()
+            )
+        )
+    }
+
     @Test func softwareKeyboardDidHideFinalizesEditingEvenIfFocusFlagHasNotBlurredYet() {
         #expect(
             KeyboardNavigationOverlayPolicy.shouldFinalizeEditingOnSoftwareKeyboardDidHide(
@@ -1059,6 +1123,38 @@ struct KeyboardNavigationOverlayPolicyTests {
                 keyboardHideBeganWithActiveTextInput: true,
                 editingSubtitleEditorID: UUID(),
                 editingTimelineSubtitleID: nil
+            )
+        )
+    }
+
+    @Test func hardwareKeyboardDidHideNotificationDoesNotFinalizeInlineEditingWithoutExplicitHide() {
+        #expect(
+            !KeyboardNavigationOverlayPolicy.shouldFinalizeEditingOnSoftwareKeyboardDidHide(
+                isHardwareKeyboardActive: true,
+                isKeyboardRetentionActive: false,
+                isKeyboardPersistenceLocked: false,
+                hasPendingSubtitleEditorTransfer: false,
+                isBlockingFocusAcquisitionForKeyboardHide: false,
+                hasActiveTextInputRegistration: false,
+                keyboardHideBeganWithActiveTextInput: true,
+                keyboardWasVisibleDuringTextEditingSession: true,
+                editingSubtitleEditorID: nil,
+                editingTimelineSubtitleID: UUID()
+            )
+        )
+        #expect(
+            KeyboardNavigationOverlayPolicy.shouldFinalizeEditingOnSoftwareKeyboardDidHide(
+                isHardwareKeyboardActive: true,
+                isKeyboardRetentionActive: false,
+                isKeyboardPersistenceLocked: false,
+                hasPendingSubtitleEditorTransfer: false,
+                isBlockingFocusAcquisitionForKeyboardHide: false,
+                hasPendingExplicitKeyboardHide: true,
+                hasActiveTextInputRegistration: true,
+                keyboardHideBeganWithActiveTextInput: false,
+                keyboardWasVisibleDuringTextEditingSession: true,
+                editingSubtitleEditorID: nil,
+                editingTimelineSubtitleID: UUID()
             )
         )
     }
