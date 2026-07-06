@@ -14,30 +14,34 @@ nonisolated enum TimelineRenderPerformanceTuning {
     nonisolated static let postSTTPlaybackRenderClockDisplayFPS = 30
     nonisolated static let postSTTPlaybackRenderClockStartDelay: TimeInterval = 0
     nonisolated static let postSTTPlaybackVisualActivationDelay: TimeInterval = 0
+
     private static let deferralStateLock = NSLock()
     nonisolated(unsafe) private static var subtitleStaticRenderDiagnosticsSuppressedUntilUptime: TimeInterval = 0
     nonisolated(unsafe) private static var playbackRenderClockThrottledUntilUptime: TimeInterval = 0
     nonisolated(unsafe) private static var playbackRenderClockDeferredUntilUptime: TimeInterval = 0
     nonisolated(unsafe) private static var playbackTimeUpdatesDeferredUntilUptime: TimeInterval = 0
 
-    nonisolated static var usesSubtitleSegmentDrawingGroup: Bool {
-        boolValue(
-            name: "AISS_SUBTITLE_SEGMENT_DRAWING_GROUP",
-            defaultValue: defaultUsesSubtitleSegmentDrawingGroup
-        )
-    }
+    nonisolated static let usesSubtitleSegmentDrawingGroup = boolValue(
+        name: "AISS_SUBTITLE_SEGMENT_DRAWING_GROUP",
+        defaultValue: defaultUsesSubtitleSegmentDrawingGroup
+    )
 
+    private nonisolated static let envUsesSubtitleStaticRenderDiagnosticsLogging = boolValue(
+        name: "AISS_SUBTITLE_STATIC_RENDER_DIAGNOSTICS",
+        defaultValue: defaultUsesSubtitleStaticRenderDiagnosticsLogging
+    )
+
+    /// Hybrid gate: frozen env flag AND the runtime suppression setpoint
+    /// (Whisper prewarm suppresses diagnostics for a window; that half stays
+    /// behind the cross-thread lock by design).
     nonisolated static var usesSubtitleStaticRenderDiagnosticsLogging: Bool {
+        guard envUsesSubtitleStaticRenderDiagnosticsLogging else {
+            return false
+        }
         deferralStateLock.lock()
         let suppressedUntil = subtitleStaticRenderDiagnosticsSuppressedUntilUptime
         deferralStateLock.unlock()
-        guard ProcessInfo.processInfo.systemUptime >= suppressedUntil else {
-            return false
-        }
-        return boolValue(
-            name: "AISS_SUBTITLE_STATIC_RENDER_DIAGNOSTICS",
-            defaultValue: defaultUsesSubtitleStaticRenderDiagnosticsLogging
-        )
+        return ProcessInfo.processInfo.systemUptime >= suppressedUntil
     }
 
     nonisolated static func suppressSubtitleStaticRenderDiagnostics(until uptime: TimeInterval) {
@@ -108,35 +112,29 @@ nonisolated enum TimelineRenderPerformanceTuning {
         return max(1, min(normalizedBase, postSTTPlaybackRenderClockDisplayFPS))
     }
 
-    nonisolated static var usesAsyncWaveformCanvas: Bool {
-        boolValue(
-            name: "AISS_ASYNC_WAVEFORM_CANVAS",
-            defaultValue: defaultUsesAsyncWaveformCanvas
-        )
-    }
+    nonisolated static let usesAsyncWaveformCanvas = boolValue(
+        name: "AISS_ASYNC_WAVEFORM_CANVAS",
+        defaultValue: defaultUsesAsyncWaveformCanvas
+    )
 
-    nonisolated static var usesAsyncTimelineRulerCanvas: Bool {
-        boolValue(
-            name: "AISS_ASYNC_TIMELINE_RULER_CANVAS",
-            defaultValue: defaultUsesAsyncTimelineRulerCanvas
-        )
-    }
+    nonisolated static let usesAsyncTimelineRulerCanvas = boolValue(
+        name: "AISS_ASYNC_TIMELINE_RULER_CANVAS",
+        defaultValue: defaultUsesAsyncTimelineRulerCanvas
+    )
 
-    nonisolated static var subtitleRenderWindowMarginFactor: Double {
-        doubleValue(
-            name: "AISS_SUBTITLE_RENDER_MARGIN_FACTOR",
-            defaultValue: 0.28,
-            range: 0.2...0.8
-        )
-    }
+    nonisolated static let subtitleRenderWindowMarginFactor = doubleValue(
+        name: "AISS_SUBTITLE_RENDER_MARGIN_FACTOR",
+        defaultValue: 0.28,
+        range: 0.2...0.8
+    )
 
-    nonisolated static var waveformColumnMode: WaveformColumnMode {
+    nonisolated static let waveformColumnMode: WaveformColumnMode = {
         guard let rawValue = environmentValue("AISS_WAVEFORM_COLUMNS_MODE"),
               let mode = WaveformColumnMode(rawValue: rawValue) else {
             return .optimized
         }
         return mode
-    }
+    }()
 
     private nonisolated static func boolValue(name: String, defaultValue: Bool) -> Bool {
         guard let rawValue = environmentValue(name) else {

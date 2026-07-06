@@ -16,7 +16,10 @@ import Foundation
 nonisolated enum PlaybackTickLeafIsolationPolicy {
     nonisolated static let defaultIsEnabled = true
 
-    nonisolated static var isEnabled: Bool {
+    /// Slice-0a launch-resolved freeze: this flag is consumed inside
+    /// playback-tick handlers, so it is parsed from the environment exactly
+    /// once (static let once-init) instead of per tick.
+    nonisolated static let isEnabled: Bool = {
         guard let rawValue = getenv("AISS_PLAYBACK_TICK_LEAF_ISOLATION") else {
             return defaultIsEnabled
         }
@@ -28,7 +31,7 @@ nonisolated enum PlaybackTickLeafIsolationPolicy {
         default:
             return defaultIsEnabled
         }
-    }
+    }()
 
     /// Returns the frame to store for the waveform clip-highlight state, or
     /// `nil` when the stored state does not need to change for this tick.

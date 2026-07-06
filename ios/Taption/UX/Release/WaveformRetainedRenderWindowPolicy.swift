@@ -27,7 +27,10 @@ nonisolated enum WaveformRetainedRenderWindowPolicy {
     /// One page of margin on each side of the visible page.
     nonisolated static let pagesPerWindow: CGFloat = 3
 
-    nonisolated static var isEnabled: Bool {
+    /// Slice-0a launch-resolved freeze: consumed in render bodies / scroll
+    /// paths, so parsed from the environment exactly once (static let
+    /// once-init) instead of per evaluation.
+    nonisolated static let isEnabled: Bool = {
         guard let rawValue = getenv("AISS_WAVEFORM_RETAINED_WINDOW") else {
             return defaultIsEnabled
         }
@@ -39,7 +42,7 @@ nonisolated enum WaveformRetainedRenderWindowPolicy {
         default:
             return defaultIsEnabled
         }
-    }
+    }()
 
     /// Computes the page-aligned retained window, or `nil` when the inputs
     /// are degenerate and the caller should fall back to legacy rendering.

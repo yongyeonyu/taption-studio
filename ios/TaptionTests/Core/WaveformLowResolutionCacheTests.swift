@@ -100,7 +100,7 @@ final class WaveformLowResolutionCacheTests: XCTestCase {
             sourceID: "benchmark.mov",
             maxLevels: 8
         )
-        let baseline = withWaveformColumnMode("baseline") {
+        let baseline = withWaveformColumnMode("baseline") { mode in
             cache.columns(
                 width: 1_366,
                 visibleStart: 33.2,
@@ -109,10 +109,11 @@ final class WaveformLowResolutionCacheTests: XCTestCase {
                 speechRanges: [
                     WaveformSpeechRange(start: 34, end: 36.4),
                     WaveformSpeechRange(start: 39.5, end: 41.1)
-                ]
+                ],
+                mode: mode
             )
         }
-        let optimized = withWaveformColumnMode("optimized") {
+        let optimized = withWaveformColumnMode("optimized") { mode in
             cache.columns(
                 width: 1_366,
                 visibleStart: 33.2,
@@ -121,7 +122,8 @@ final class WaveformLowResolutionCacheTests: XCTestCase {
                 speechRanges: [
                     WaveformSpeechRange(start: 34, end: 36.4),
                     WaveformSpeechRange(start: 39.5, end: 41.1)
-                ]
+                ],
+                mode: mode
             )
         }
 
@@ -143,22 +145,24 @@ final class WaveformLowResolutionCacheTests: XCTestCase {
             WaveformSpeechRange(start: start, end: min(120, start + 0.62))
         }
 
-        let legacyOptimized = withWaveformColumnMode("optimized_legacy") {
+        let legacyOptimized = withWaveformColumnMode("optimized_legacy") { mode in
             cache.columns(
                 width: 1_366,
                 visibleStart: 17.8,
                 visibleEnd: 41.3,
                 maxHeight: 14,
-                speechRanges: speechRanges
+                speechRanges: speechRanges,
+                mode: mode
             )
         }
-        let optimized = withWaveformColumnMode("optimized") {
+        let optimized = withWaveformColumnMode("optimized") { mode in
             cache.columns(
                 width: 1_366,
                 visibleStart: 17.8,
                 visibleEnd: 41.3,
                 maxHeight: 14,
-                speechRanges: speechRanges
+                speechRanges: speechRanges,
+                mode: mode
             )
         }
 
@@ -183,25 +187,27 @@ final class WaveformLowResolutionCacheTests: XCTestCase {
         let width = 2_048
         let iterations = 120
         let baselineMS = benchmarkMilliseconds {
-            withWaveformColumnMode("baseline") {
+            withWaveformColumnMode("baseline") { mode in
                 for offset in 0..<iterations {
                     _ = cache.columns(
                         width: width,
                         visibleStart: Double(offset) * 0.25,
                         visibleEnd: Double(offset) * 0.25 + 10,
-                        maxHeight: 14
+                        maxHeight: 14,
+                        mode: mode
                     )
                 }
             }
         }
         let optimizedMS = benchmarkMilliseconds {
-            withWaveformColumnMode("optimized") {
+            withWaveformColumnMode("optimized") { mode in
                 for offset in 0..<iterations {
                     _ = cache.columns(
                         width: width,
                         visibleStart: Double(offset) * 0.25,
                         visibleEnd: Double(offset) * 0.25 + 10,
-                        maxHeight: 14
+                        maxHeight: 14,
+                        mode: mode
                     )
                 }
             }
@@ -233,27 +239,29 @@ final class WaveformLowResolutionCacheTests: XCTestCase {
         let width = 2_048
         let iterations = 120
         let legacyMS = benchmarkMilliseconds {
-            withWaveformColumnMode("optimized_legacy") {
+            withWaveformColumnMode("optimized_legacy") { mode in
                 for offset in 0..<iterations {
                     _ = cache.columns(
                         width: width,
                         visibleStart: Double(offset) * 0.25,
                         visibleEnd: Double(offset) * 0.25 + 10,
                         maxHeight: 14,
-                        speechRanges: speechRanges
+                        speechRanges: speechRanges,
+                        mode: mode
                     )
                 }
             }
         }
         let optimizedMS = benchmarkMilliseconds {
-            withWaveformColumnMode("optimized") {
+            withWaveformColumnMode("optimized") { mode in
                 for offset in 0..<iterations {
                     _ = cache.columns(
                         width: width,
                         visibleStart: Double(offset) * 0.25,
                         visibleEnd: Double(offset) * 0.25 + 10,
                         maxHeight: 14,
-                        speechRanges: speechRanges
+                        speechRanges: speechRanges,
+                        mode: mode
                     )
                 }
             }
@@ -264,18 +272,17 @@ final class WaveformLowResolutionCacheTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(optimizedMS, 0)
     }
 
-    private func withWaveformColumnMode<T>(_ mode: String, _ body: () -> T) -> T {
-        let key = "AISS_WAVEFORM_COLUMNS_MODE"
-        let previous = ProcessInfo.processInfo.environment[key]
-        setenv(key, mode, 1)
-        defer {
-            if let previous {
-                setenv(key, previous, 1)
-            } else {
-                unsetenv(key)
-            }
+    // Slice-0a: the columns-mode flag is launch-frozen (static let), so an
+    // in-process setenv would silently no-op and turn these parity/benchmark
+    // tests into false confidence. The mode is injected directly instead.
+    private func withWaveformColumnMode<T>(
+        _ mode: String,
+        _ body: (TimelineRenderPerformanceTuning.WaveformColumnMode) -> T
+    ) -> T {
+        guard let resolved = TimelineRenderPerformanceTuning.WaveformColumnMode(rawValue: mode) else {
+            fatalError("unknown waveform column mode: \(mode)")
         }
-        return body()
+        return body(resolved)
     }
 
     private func benchmarkMilliseconds(_ body: () -> Void) -> Double {

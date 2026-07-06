@@ -137,9 +137,13 @@ nonisolated struct WaveformLowResolutionCache: Equatable, Sendable {
         visibleStart: TimeInterval = 0,
         visibleEnd: TimeInterval? = nil,
         maxHeight: Int = 14,
-        speechRanges: [WaveformSpeechRange] = []
+        speechRanges: [WaveformSpeechRange] = [],
+        // Injectable for tests: the flag is launch-frozen (slice-0a), so
+        // in-process setenv can no longer steer this path.
+        mode: TimelineRenderPerformanceTuning.WaveformColumnMode =
+            TimelineRenderPerformanceTuning.waveformColumnMode
     ) -> [WaveformCacheColumn] {
-        if TimelineRenderPerformanceTuning.waveformColumnMode == .baseline {
+        if mode == .baseline {
             return baselineColumns(
                 width: width,
                 visibleStart: visibleStart,
@@ -148,7 +152,7 @@ nonisolated struct WaveformLowResolutionCache: Equatable, Sendable {
                 speechRanges: speechRanges
             )
         }
-        if TimelineRenderPerformanceTuning.waveformColumnMode == .optimizedLegacy {
+        if mode == .optimizedLegacy {
             return optimizedLegacyColumns(
                 width: width,
                 visibleStart: visibleStart,
