@@ -259,6 +259,14 @@ struct TimelinePlayheadOverlayView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .onReceive(playTimePublisher) { position in
+            // Every rendered value here (bridge position, diagnostics,
+            // slice-target scan, time/frame text) is frame-quantized, not
+            // sub-frame interpolated, so ticks that land on the same frame
+            // produce byte-identical output. Skipping same-frame writes
+            // avoids re-evaluating this whole body (including an O(subtitle
+            // count) slice-target scan) at the raw player-tick rate, which
+            // can be several times the source frame rate.
+            guard livePlaybackPosition?.currentFrame != position.currentFrame else { return }
             livePlaybackPosition = position
         }
         .onChange(of: videoState.currentFrame) { _, newFrame in
