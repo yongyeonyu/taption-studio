@@ -146,6 +146,28 @@
 - Agent output is advisory until Dex reviews it. Dex must classify each handoff
   as adopted, adopted-with-modifications, deferred, or rejected before merging
   it into main, docs, tests, or proof ledgers.
+- CPD realtime handoff health (`cpd-realtime-handoff-health-and-timeout-routing`)
+  is an agent-ops action, not an app feature. Dex must run `cpd_delegate.sh
+  --status` before CPD work and `--probe` when CPD responsiveness is in
+  question. If a CPD request returns no `DEX_REVIEW_READY` handoff, returns
+  `aborted_streaming` / `tool_use`, creates an empty handoff, or stalls on a
+  broad task, Dex must immediately mark that slice stalled and redistribute it
+  to 보조1/보조2/보조3 or shrink it to a single-file CPD question. The physical
+  handoff file under `docs/agent_communication/sentinel/handoffs/*.md` remains
+  the source of truth; live chat/runtime JSON is only supporting evidence.
+- CPD health proof requires at least two sample tasks showing status/probe,
+  bounded delegate request, handoff file creation, timeout/stall fallback when
+  applicable, and Dex classification. Current probe anchor:
+  `docs/agent_communication/sentinel/handoffs/20260706T164900Z-cpd-cpd-handoff-probe.md`
+  completed successfully in about 23 seconds, proving the route is alive while
+  leaving broad-review timeout behavior as the open reliability work.
+- CPD review anchor
+  `docs/agent_communication/sentinel/handoffs/20260706T165109Z-cpd-docs-agent_communication-scripts-cpd_delegate.sh.md`
+  confirms that `cpd_delegate.sh` is synchronous request/capture/write, has no
+  built-in timeout/watchdog, and should be treated as point-in-time
+  `--status`/`--probe` health only. Dex must define timeout from outside the
+  wrapper for broad tasks; absent handoff file or missing leading
+  `DEX_REVIEW_READY` means no-response/stalled, not a valid advisory result.
 - Group completion requires Dex final review, focused tests, generic iOS build,
   connected-iPad proof when the item is device-gated, main commit/push, and
   iPad install/download before moving any live work to
@@ -186,9 +208,10 @@
     proceed independently.
   - Group F, editor layout/interaction:
     double-tap selected-subtitle centering before edit focus and edit-mode video
-    player resize pushing main playback controls. Keep these as layout/navigation
-    work with no model mutation; coordinate with Group B when keyboard lift
-    geometry is touched.
+    player resize pushing main playback controls, plus
+    `settings-modal-generous-unified-tab-size`. Keep these as
+    layout/navigation work with no model mutation; coordinate with Group B when
+    keyboard lift geometry is touched.
 - Independent tracks are not part of the first parallel fan-out unless Dex
   explicitly opens them: `recognition-model-lifecycle-hardening`,
   `app-store-closeout`, `ipad-portrait-refinement-and-iphone-support`,
@@ -211,6 +234,30 @@
   script tests; 보조3 maintains connected-iPad UI test proof checklists; 크PD
   reviews false-confidence and device-proof boundaries. Release proof remains
   separate from behavior proof.
+
+## P0. UI / Editor Interaction Follow-ups
+
+- This is the Group F follow-up bucket. It does not change the live-count gate
+  until Dex opens a specific slice as the active implementation target.
+- `double-tap-edit-centers-selected-subtitle-before-focus`: when a subtitle is
+  selected and the owner double-taps to edit, center that selected subtitle in
+  the editor/timeline before focus acquisition so the edit cursor appears in
+  the expected place. Keep model state unchanged except for the normal edit
+  entry/focus path.
+- `edit-mode-video-player-resize-pushes-main-playback-controls`: when the
+  edit-mode video player is resized, push the main playback controls/layout
+  predictably instead of overlapping or leaving controls in an awkward position.
+  Coordinate with keyboard-lift geometry if touched.
+- `settings-modal-generous-unified-tab-size`: enlarge the settings modal so
+  current default iPad landscape/portrait content does not need vertical
+  scrolling, and use the same width/height across every settings tab. Tab
+  switching must not resize or jump the modal. Dynamic Type, small viewport, or
+  safe-area pressure may keep a `ScrollView` fallback, but default-size content
+  should fit without clipping. Primary controls such as Apply/Close must remain
+  visible or pinned in a stable footer.
+- Validation gate: connected-iPad visual/layout proof for every settings tab,
+  frame delta `0` across tab switches, no text clipping, no accidental settings
+  model mutation, and accessibility labels/identifiers preserved.
 
 ## 대표님 확인 필요 / Owner Decision Queue
 
@@ -1239,6 +1286,17 @@
   3. Regression proof must distinguish project file open, recent-project open,
      autosave recovery, and direct Photos picker open. The direct picker path
      passing does not close this item by itself.
+  4. Automated iPad log-debug gate (`photos-album-project-reopen-automated-ipad-
+     log-debug-gate`): when connected iPad automation can drive the flow, run a
+     project-file/recent/autosave/direct-picker matrix through TaptionUITests or
+     the narrowest available device harness, then collect app-container/iCloud
+     logs from that same session. The gate must classify Photos permission /
+     limited-library state, `ph://` / `photoLibraryIdentifier` mapping,
+     project-level restore, per-clip runtime `AVAsset` attachment, composition
+     rebuild, player readiness, and the exact failure reason when the chain
+     breaks. If automation cannot perform a required manual Photos selection,
+     record that part as manual-required rather than treating the direct picker
+     control as project reopen proof.
 - Dex owner: diagnose, patch, focused tests, and connected-iPad proof.
 - Dex 확인: do not close on simulator/source/build alone; close only after
   current-session real-device project reopen logs show restored video playback.
