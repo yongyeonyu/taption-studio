@@ -1031,6 +1031,10 @@ def project_open_time_to_interactive_item(repo_root: Path) -> dict[str, Any]:
         "recent_project_store": repo_root / "ios/Taption/Core/Common/Project/RecentProjectStore.swift",
         "shared_home_views": repo_root / "ios/Taption/UI/Common/SharedEditorHomeViews.swift",
         "content_view": repo_root / "ios/Taption/ContentView.swift",
+        "waveform": repo_root / "ios/Taption/UI/Release/ContentViewModel+Waveform.swift",
+        "content_view_model_import_tests": (
+            repo_root / "ios/TaptionTests/UI/ContentViewModelTests+Import.swift"
+        ),
         "project_open_timing_analyzer": repo_root / "ios/Scripts/analyze_project_open_timing.py",
         "project_open_timing_analyzer_tests": (
             repo_root / "ios/Scripts/test_analyze_project_open_timing.py"
@@ -1055,11 +1059,38 @@ def project_open_time_to_interactive_item(repo_root: Path) -> dict[str, Any]:
             "button.project_browser.",
         )
     )
+    project_imports_source = read_text(source_paths["project_imports"])
+    content_view_source = read_text(source_paths["content_view"])
+    waveform_source = read_text(source_paths["waveform"])
+    import_tests_source = read_text(source_paths["content_view_model_import_tests"])
+    required_timing_events = (
+        "project_row_touch_down",
+        "project_browser_dismiss_started",
+        "project_shell_interactive",
+        "project_subtitles_first_painted",
+        "media_attach_started",
+        "media_attach_ready",
+        "waveform_deferred_started",
+        "project_open_complete",
+    )
+    project_open_timing_instrumentation_present = (
+        timing_gate_present
+        and all(event in project_imports_source for event in required_timing_events)
+        and "recordProjectRowTouchDown" in content_view_source
+        and "recordProjectBrowserDismissStarted" in content_view_source
+        and "projectOpenRowTouchDownHandler" in shared_home_source
+        and "markProjectOpenWaveformDeferredStartedIfNeeded" in waveform_source
+        and "openingRecentAISSProjectEmitsCompleteProjectOpenTimingTrace" in import_tests_source
+    )
     blocked_reasons = [
         (
-            "project_open_timing_instrumentation_missing"
-            if timing_gate_present
-            else "project_open_timing_gate_missing"
+            "project_open_progressive_loading_not_implemented"
+            if project_open_timing_instrumentation_present
+            else (
+                "project_open_timing_instrumentation_missing"
+                if timing_gate_present
+                else "project_open_timing_gate_missing"
+            )
         ),
         "connected_ipad_project_open_proof_missing",
     ]
@@ -1070,17 +1101,19 @@ def project_open_time_to_interactive_item(repo_root: Path) -> dict[str, Any]:
         if timing_gate_present
         else "Add a project-open timing gate that separates tap-to-shell, first subtitle paint, media readiness, and full project-open completion."
     )
+    project_open_next_unblock_actions = [
+        "Move heavy project parsing, reference-track loading, autosave restore, and media/waveform/VAD work off the initial tap reaction path.",
+        "Capture connected-iPad proof for perceived project-open latency and row tap feedback before closing the item.",
+    ]
+    if not project_open_timing_instrumentation_present:
+        project_open_next_unblock_actions.insert(0, first_unblock_action)
     return {
         "id": "project-open-time-to-interactive-and-browser-tap-feedback",
         "status": "blocked" if safely_blocked else "fail",
         "accepted": False,
         "safely_blocked": safely_blocked,
         "blocked_reasons": blocked_reasons,
-        "next_unblock_actions": [
-            first_unblock_action,
-            "Move heavy project parsing, reference-track loading, autosave restore, and media/waveform/VAD work off the initial tap reaction path.",
-            "Capture connected-iPad proof for perceived project-open latency and row tap feedback before closing the item.",
-        ],
+        "next_unblock_actions": project_open_next_unblock_actions,
         "proof_boundary": [
             "This item tracks perceived project-open speed and tactile row feedback.",
             "It does not close Photos album video restore correctness, app launch, or timeline render-engine proof.",
@@ -1089,6 +1122,7 @@ def project_open_time_to_interactive_item(repo_root: Path) -> dict[str, Any]:
             "owner_report_present": action_item_present,
             "source_presence": source_presence,
             "project_open_timing_gate_present": timing_gate_present,
+            "project_open_timing_instrumentation_present": project_open_timing_instrumentation_present,
             "project_browser_pressed_feedback_present": pressed_feedback_present,
             "requires_connected_ipad_proof": True,
         },

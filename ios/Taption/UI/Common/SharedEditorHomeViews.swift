@@ -1,8 +1,21 @@
 import SwiftUI
 
+private struct ProjectOpenRowTouchDownHandlerKey: EnvironmentKey {
+    static let defaultValue: (RecentProjectEntry, String) -> Void = { _, _ in }
+}
+
+extension EnvironmentValues {
+    var projectOpenRowTouchDownHandler: (RecentProjectEntry, String) -> Void {
+        get { self[ProjectOpenRowTouchDownHandlerKey.self] }
+        set { self[ProjectOpenRowTouchDownHandlerKey.self] = newValue }
+    }
+}
+
 struct HomeRecentProjectsView: View {
     let entries: [RecentProjectEntry]
     let onOpenProject: (RecentProjectEntry) -> Void
+
+    @Environment(\.projectOpenRowTouchDownHandler) private var projectOpenRowTouchDownHandler
 
     var body: some View {
         let visibleEntries = Array(entries.prefix(5).enumerated())
@@ -63,7 +76,10 @@ struct HomeRecentProjectsView: View {
                     .buttonStyle(
                         ProjectCardPressedFeedbackButtonStyle(
                             cornerRadius: 6,
-                            tint: Color.cyan.opacity(index == 0 ? 0.95 : 0.72)
+                            tint: Color.cyan.opacity(index == 0 ? 0.95 : 0.72),
+                            onPressStarted: {
+                                projectOpenRowTouchDownHandler(entry, "home_recent")
+                            }
                         )
                     )
                     .accessibilityLabel(AppUIStrings.openRecentProjectAccessibility(entry.displayName))
@@ -85,6 +101,8 @@ struct ProjectBrowserView: View {
     let onDeleteProject: (RecentProjectEntry) -> Void
     let onImportProjectFile: () -> Void
     let onDismiss: () -> Void
+
+    @Environment(\.projectOpenRowTouchDownHandler) private var projectOpenRowTouchDownHandler
 
     var body: some View {
         NavigationStack {
@@ -144,7 +162,10 @@ struct ProjectBrowserView: View {
                             .buttonStyle(
                                 ProjectCardPressedFeedbackButtonStyle(
                                     cornerRadius: 8,
-                                    tint: Color.accentColor
+                                    tint: Color.accentColor,
+                                    onPressStarted: {
+                                        projectOpenRowTouchDownHandler(entry, "project_browser")
+                                    }
                                 )
                             )
                             .accessibilityLabel(AppUIStrings.openManagedProjectAccessibility(entry.displayName))
@@ -179,6 +200,7 @@ struct ProjectBrowserView: View {
 private struct ProjectCardPressedFeedbackButtonStyle: ButtonStyle {
     let cornerRadius: CGFloat
     let tint: Color
+    let onPressStarted: () -> Void
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -192,6 +214,11 @@ private struct ProjectCardPressedFeedbackButtonStyle: ButtonStyle {
             .overlay {
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                     .stroke(tint.opacity(configuration.isPressed ? 0.45 : 0), lineWidth: 1)
+            }
+            .onChange(of: configuration.isPressed) { _, isPressed in
+                if isPressed {
+                    onPressStarted()
+                }
             }
             .animation(.easeOut(duration: 0.08), value: configuration.isPressed)
     }

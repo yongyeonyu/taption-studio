@@ -111,6 +111,7 @@ final class GlobalKeyboardShortcutResponder: UIView {
     }
 
     override var keyCommands: [UIKeyCommand]? {
+        guard !isEditingText else { return nil }
         return [
             UIKeyCommand(input: " ", modifierFlags: [], action: #selector(spacebarPressed))
         ]
@@ -119,6 +120,10 @@ final class GlobalKeyboardShortcutResponder: UIView {
     @objc private func spacebarPressed() {
         logFirstResponderProbe(trigger: "space_key_command")
         logKeyboardInput(keyName: "space", keyCode: nil, modifiers: [], phase: "pressed")
+        guard !isEditingText else {
+            stopRepeat()
+            return
+        }
         onPlayPause?()
     }
 
@@ -209,6 +214,10 @@ final class GlobalKeyboardShortcutResponder: UIView {
             modifiers: modifiers,
             phase: "began"
         )
+        guard !isEditingText else {
+            stopRepeat()
+            return .ignored
+        }
 
         if keyCode == .keyboardDeleteOrBackspace || keyCode == .keyboardDeleteForward {
             if modifiers.contains(.control) {

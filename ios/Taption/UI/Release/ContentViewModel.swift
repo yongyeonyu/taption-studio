@@ -143,6 +143,23 @@ final class ContentViewModel: ObservableObject {
         }
     }
 
+    struct ProjectOpenTimingTrace {
+        let traceID: String
+        let entryID: String
+        let projectPath: String
+        let displayName: String
+        let sourceKind: String
+        let surface: String
+        let createdUptime: TimeInterval
+        var didLogBrowserDismissStarted = false
+        var didLogShellInteractive = false
+        var didLogSubtitlesFirstPainted = false
+        var didLogMediaAttachStarted = false
+        var didLogMediaAttachReady = false
+        var didLogWaveformDeferredStarted = false
+        var didLogOpenComplete = false
+    }
+
     enum NLELoadedMediaTimelineSource: Equatable {
         case file(URL)
         case photoLibrary(String)
@@ -498,6 +515,7 @@ final class ContentViewModel: ObservableObject {
     var voiceScriptRecordingExportTask: Task<Void, Never>?
     var metadataLoadTask: Task<Void, Never>?
     var cutBoundaryDetectionTask: Task<Void, Never>?
+    var projectOpenTimingTrace: ProjectOpenTimingTrace?
     var cutBoundaryDetectionLastStatus = "idle"
     var cutBoundaryDetectionLastSampleCount = 0
     var launchInterstitialTask: Task<Void, Never>?

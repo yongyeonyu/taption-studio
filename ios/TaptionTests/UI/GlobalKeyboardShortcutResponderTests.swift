@@ -111,6 +111,127 @@ struct GlobalKeyboardShortcutResponderTests {
         #expect(playPauseCount == 1)
     }
 
+    @Test func editingModeDisablesGlobalShortcutDispatchAndResetsRepeat() {
+        let responder = GlobalKeyboardShortcutResponder()
+        var playPauseCount = 0
+        var deleteCount = 0
+        var editCount = 0
+        var tabCount = 0
+        var frameSteps: [Int] = []
+        var verticalMoves: [String] = []
+        var startAdjustments: [Bool] = []
+        var endAdjustments: [Bool] = []
+        responder.onPlayPause = { playPauseCount += 1 }
+        responder.onDeleteSelected = { deleteCount += 1 }
+        responder.onEditSelected = { editCount += 1 }
+        responder.onTabPressed = { tabCount += 1 }
+        responder.onStepFrame = { frameSteps.append($0) }
+        responder.onMoveUp = { verticalMoves.append("up") }
+        responder.onMoveDown = { verticalMoves.append("down") }
+        responder.onAdjustStart = { startAdjustments.append($0) }
+        responder.onAdjustEnd = { endAdjustments.append($0) }
+
+        #expect(
+            responder.handleShortcutKeyBegan(
+                keyName: "left",
+                keyCode: .keyboardLeftArrow,
+                modifiers: []
+            ) == .handled("step_frame_left")
+        )
+        #expect(
+            responder.handleShortcutKeyBegan(
+                keyName: "left",
+                keyCode: .keyboardLeftArrow,
+                modifiers: []
+            ) == .handled("step_frame_left")
+        )
+        #expect(frameSteps == [-1])
+
+        responder.isEditingText = true
+        #expect(
+            responder.keyCommands?.contains { command in
+                command.input == " " && command.modifierFlags.isEmpty
+            } != true
+        )
+        responder.triggerSpacebarShortcutForTesting()
+        #expect(
+            responder.handleShortcutKeyBegan(
+                keyName: "delete",
+                keyCode: .keyboardDeleteOrBackspace,
+                modifiers: [.control]
+            ) == .ignored
+        )
+        #expect(
+            responder.handleShortcutKeyBegan(
+                keyName: "f2",
+                keyCode: .keyboardF2,
+                modifiers: []
+            ) == .ignored
+        )
+        #expect(
+            responder.handleShortcutKeyBegan(
+                keyName: "tab",
+                keyCode: .keyboardTab,
+                modifiers: []
+            ) == .ignored
+        )
+        #expect(
+            responder.handleShortcutKeyBegan(
+                keyName: "right",
+                keyCode: .keyboardRightArrow,
+                modifiers: []
+            ) == .ignored
+        )
+        #expect(
+            responder.handleShortcutKeyBegan(
+                keyName: "up",
+                keyCode: .keyboardUpArrow,
+                modifiers: []
+            ) == .ignored
+        )
+        #expect(
+            responder.handleShortcutKeyBegan(
+                keyName: "down",
+                keyCode: .keyboardDownArrow,
+                modifiers: []
+            ) == .ignored
+        )
+        #expect(
+            responder.handleShortcutKeyBegan(
+                keyName: "left",
+                keyCode: .keyboardLeftArrow,
+                modifiers: [.shift]
+            ) == .ignored
+        )
+        #expect(
+            responder.handleShortcutKeyBegan(
+                keyName: "right",
+                keyCode: .keyboardRightArrow,
+                modifiers: [.alternate]
+            ) == .ignored
+        )
+
+        #expect(playPauseCount == 0)
+        #expect(deleteCount == 0)
+        #expect(editCount == 0)
+        #expect(tabCount == 0)
+        #expect(frameSteps == [-1])
+        #expect(verticalMoves.isEmpty)
+        #expect(startAdjustments.isEmpty)
+        #expect(endAdjustments.isEmpty)
+
+        responder.isEditingText = false
+        #expect(
+            responder.handleShortcutKeyBegan(
+                keyName: "left",
+                keyCode: .keyboardLeftArrow,
+                modifiers: []
+            ) == .handled("step_frame_left")
+        )
+        #expect(frameSteps == [-1, -1])
+        responder.tearDownForDismantle()
+    }
+
     @Test func dispatchesDiscreteShortcutRoutes() {
         let responder = GlobalKeyboardShortcutResponder()
         var deleteCount = 0

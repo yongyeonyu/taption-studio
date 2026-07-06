@@ -1856,6 +1856,56 @@ extension ContentViewModelTests {
         #expect(recorder.events.contains { $0.0 == "recent_project_opened" })
     }
 
+    @Test func openingRecentAISSProjectEmitsCompleteProjectOpenTimingTrace() throws {
+        let suiteName = "ContentViewModelTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let recentProjectStore = RecentProjectStore(defaults: defaults)
+        let fixture = try makeAISSProjectFixture()
+        _ = recentProjectStore.recordProject(url: fixture.projectURL)
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(
+            previewMode: false,
+            recentProjectStore: recentProjectStore,
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+        let recent = try #require(model.recentProjects.first)
+        let requiredEvents = [
+            "project_row_touch_down",
+            "project_browser_dismiss_started",
+            "project_shell_interactive",
+            "project_subtitles_first_painted",
+            "media_attach_started",
+            "media_attach_ready",
+            "waveform_deferred_started",
+            "project_open_complete"
+        ]
+
+        model.recordProjectRowTouchDown(recent, surface: "home_recent")
+        model.openRecentProject(recent)
+
+        let timingEvents = recorder.events.filter { event, _ in
+            requiredEvents.contains(event)
+        }
+        #expect(timingEvents.map { $0.0 } == requiredEvents)
+        let traceIDs = Set(timingEvents.compactMap { _, fields -> String? in
+            if case .string(let traceID)? = fields["project_open_trace_id"] {
+                return traceID
+            }
+            return nil
+        })
+        #expect(traceIDs.count == 1)
+        #expect(timingEvents.allSatisfy { _, fields in
+            fields["project_open_display_name"] == .string("Project Fixture")
+        })
+        let completeEvent = try #require(timingEvents.last)
+        #expect(completeEvent.1["status"] == .string("ok"))
+        let waveformEvent = try #require(timingEvents.first { $0.0 == "waveform_deferred_started" })
+        #expect(waveformEvent.1["status"] == .string("not_scheduled_no_runtime_media"))
+    }
+
     @Test func loadingPhotoVideoThenSRTRecordsMixedMediaSessionAsRecent() async throws {
         let suiteName = "ContentViewModelTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))

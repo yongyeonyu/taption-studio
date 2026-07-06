@@ -139,6 +139,7 @@ struct ContentView: View {
         ProjectBrowserView(
             entries: model.projectBrowserEntries,
             onOpenProject: { entry in
+                model.recordProjectBrowserDismissStarted(for: entry, surface: "project_browser")
                 model.dismissProjectBrowser()
                 model.openRecentProject(entry)
             },
@@ -155,6 +156,9 @@ struct ContentView: View {
                 model.dismissProjectBrowser()
             }
         )
+        .environment(\.projectOpenRowTouchDownHandler) { entry, surface in
+            model.recordProjectRowTouchDown(entry, surface: surface)
+        }
     }
 
 
@@ -235,6 +239,9 @@ struct ContentView: View {
         NavigationStack {
             mainViewContent
                 .environment(\.appUILocalization, appUILocalization)
+                .environment(\.projectOpenRowTouchDownHandler) { entry, surface in
+                    model.recordProjectRowTouchDown(entry, surface: surface)
+                }
                 .toolbar(.hidden, for: .navigationBar)
                 .background(Color.black)
                 .overlay { launchOverlay }

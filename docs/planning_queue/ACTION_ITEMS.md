@@ -72,13 +72,19 @@
      diagnostics drain follow-up if slice-1 proof still shows diagnostic I/O
      pressure; go/no-go is the slice-1 retained-surface/device proof (120Hz
      playhead at zoom>1 with flag-on CPU <= flag-off).
+     Dex/CPD proof-boundary note: the `489fd31d6` scrub seek cadence change is
+     only an AVPlayer preview/seek-cadence fix, not retained-surface render
+     engine proof. Do not close slice-1 on 120Hz scrub feel or display-fps
+     samples unless the retained playhead/surface flag-on path, CPU p95, and
+     frame-drop gates are measured separately from seek cadence.
   1. Touch latency: physical two-finger slice UITouch proof is still required;
      internal replay remains separate. Physical UITouch evidence is now
      scheduled to be captured during the render-engine gesture slice.
-  2. Project open time-to-interactive and tap feedback: project browser rows
-     need immediate pressed visual feedback, and project open must stop blocking
-     first interaction on synchronous project/SRT/reference parsing. Keep this
-     separate from Photos album restore correctness and launch-path proof.
+  2. Project open time-to-interactive and tap feedback: immediate project-row
+     pressed feedback is now implemented as a local/install slice; project open
+     must still stop blocking first interaction on synchronous project/SRT/
+     reference parsing. Keep this separate from Photos album restore
+     correctness and launch-path proof.
   3. iPad keyboard stuck dismissal: a focus-reacquisition source fix is pushed,
      but affected-workflow real-device logs and closure proof are still required.
   4. Restore external keyboard input regression: previously shipped hardware
@@ -758,17 +764,21 @@
      synchronously, and autosave restore helpers can decode large backup/env
      payloads during open. Media-session autosave routes should avoid decoding
      the same backup twice.
-  4. `ProjectBrowserView` and `HomeRecentProjectsView` project rows use plain
-     buttons; there is no shared pressed-state style, background fill, or
-     selected/opening row state to prove touch-down feedback.
+  4. `ProjectBrowserView` and `HomeRecentProjectsView` now have shared
+     pressed-state row paint and stable project-browser row identifiers. The
+     remaining UX proof is connected-iPad visual/timing evidence, not source
+     implementation.
+  5. Local project-open timing instrumentation now emits the analyzer-required
+     project row touch-down, browser dismissal, shell interactive, first
+     subtitle paint, media attach, waveform defer, and open-complete events
+     under one `project_open_trace_id`. This is source/focused-test proof only;
+     the live item still needs real connected-iPad timing logs and progressive
+     loading work.
 - Remaining actions:
-  1. Add a project-open measurement gate before tuning: capture
-     `project_row_touch_down`, `project_browser_dismiss_started`,
-     `project_shell_interactive`, `project_subtitles_first_painted`,
-     `media_attach_started/ready`, `waveform_deferred_started`, and
-     `project_open_complete` timestamps so tap -> first interactive editor shell
-     and tap -> first subtitle paint are separated from full media/waveform/VAD
-     readiness.
+  1. Use the new measurement gate to compare current vs progressive project open
+     on at least one large subtitle/reference project and one Photos-backed
+     project, with explicit `--max-*` thresholds for tap -> shell, tap -> first
+     subtitle paint, media attach, waveform defer, and full open completion.
   2. Split project open into a commercial-app-style progressive path:
      immediately acknowledge the row tap, dismiss or collapse the browser,
      present an interactive editor shell/loading state, then parse the project
@@ -780,16 +790,10 @@
      path unless the owner explicitly opens that surface. Remove duplicate
      autosave backup decodes and preserve security-scoped resource lifetime
      until the background parse/apply phase is done.
-  4. Add pressed feedback to `ProjectBrowserView` and home recent-project rows:
-     use a shared row `ButtonStyle` or equivalent row state that reads the
-     pressed/opening project ID and paints an immediate animated background fill
-     / stroke-opacity change / subtle scale or opacity change on touch-down.
-     This is paint-only: no change to `onOpenProject` semantics, no new user
-     text, no model mutation before the open request, and accessibility labels
-     / identifiers must stay stable.
-  5. If the tap would otherwise dismiss the sheet too quickly for the feedback
-     to be visible, keep a minimal opening-row visual acknowledgement long
-     enough for the user to see the press without adding avoidable open latency.
+  4. If measurement shows the tap still appears ignored because the project
+     browser dismiss/open transition immediately covers the pressed paint,
+     adjust only the paint/transition proof path without delaying
+     `onOpenProject` or mutating model state before the open request.
 - Validation gate:
   1. Focused tests prove background project parsing / autosave restore produce
      the same subtitles, style settings, project metadata, NLE clips,
@@ -802,17 +806,20 @@
   3. UI proof shows `ProjectBrowserView` row touch-down fills/animates the row,
      touch-up/release reverts or transitions to opening state, and the same
      works for `HomeRecentProjectsView`; VoiceOver labels and existing
-     accessibility identifiers remain unchanged.
+     accessibility identifiers remain unchanged. The source/build/install slice
+     is complete, but connected-iPad visual/feel proof is still required.
   4. Connected-iPad proof is required before closing because the owner reports
      perceived slowness/touch feedback on device. Simulator/source tests alone
-     cannot close this item.
+     cannot close this item. Analyzer runs must use current app-emitted
+     `project_open_trace_id` rows and explicit `--max-*` thresholds; existence-
+     only synthetic logs are not proof.
 - Suggested distribution:
   - Dex owner: measurement gate, progressive project-open implementation,
-    pressed-row feedback implementation, focused tests, and connected-device
-    proof.
+    focused tests, and connected-device proof.
   - 보조1: background parse/autosave single-decode test plan and parity matrix.
   - 보조2: project-open timing signpost/analyzer fields and device checklist.
-  - 보조3: project browser/home recent-row pressed-state visual QA.
+  - 보조3: connected-iPad project browser/home recent-row pressed-state visual
+    QA and proof checklist.
   - 크PD: file-scoped review of main-thread parsing boundary,
     security-scoped-resource lifetime, background-to-main state apply boundary,
     and row pressed-style no-model-mutation boundary.
@@ -1262,12 +1269,27 @@
   log chain as project-level Photos restore deferring to NLE reattach and
   failing all clips with `asset_not_found` while Photos access was `granted`.
   The source fix now allows project-level Photos restore for split/multiclip
-  clips that lack per-clip `ph://` source URLs, attaches the restored `AVAsset`
-  to unidentified project-photo video clips, and removes the cancelled false-ok
-  reattach log. This is recorded in
+  clips that lack per-clip `ph://` source URLs, including nested cut clip IDs
+  with stale per-clip source paths, attaches the restored `AVAsset` to
+  unidentified project-photo video clips, and removes the cancelled false-ok
+  reattach log. The log gate now requires `AVPlayerItem` readiness instead of
+  accepting `player != nil` as proof. This is recorded in
   `docs/planning_queue/complete_action_item.md` as a completed local/install
   slice; the live item remains open until the same album-backed project reopens
   successfully on the connected iPad with current-session playback logs.
+- 2026-07-07 post-install gate: after installing commit `489fd31d6`, Dex ran
+  `Scripts/run_photos_project_reopen_log_gate.sh` against the connected iPad.
+  The wrapper collected current app-container logs and classified them as
+  `blocked_no_current_reopen_attempt`: the installed app launched, but no
+  current-session project-file/recent/autosave reopen attempt was present in
+  the logs. Treat this as missing behavior proof, not as a failed hotfix.
+- CPD proof-boundary note (`2026-07-07`): app-wide
+  `automation_session_id` is launch-scoped, not reopen-scoped. Closing this item
+  requires a per-reopen trace id stamped through the project load, Photos
+  restore, runtime asset attach, composition rebuild, and player-ready events.
+  `AVPlayerItem.status` sampled synchronously at composition rebuild can be
+  `unknown`; successful proof must include a same-reopen `ready_to_play` sample
+  captured after the item actually reaches ready, not just `player != nil`.
 - Evidence anchors to inspect before implementation:
   `ios/Taption/UI/Release/ContentViewModel+ProjectImports.swift`
   (`loadAISSProject`, `restorePhotoLibraryVideoForProjectLoad`,
@@ -1307,7 +1329,9 @@
      `project_photo_video_loaded`/`project_photo_video_restored` ->
      `nle_photo_library_runtime_asset_attached` or
      `nle_photo_library_runtime_reattachment_completed` ->
-     `nle_multisource_composition_rebuild_completed` with player ready.
+     `nle_multisource_composition_rebuild_completed` with player ready, all
+     tied to the same per-reopen trace id and a post-ready
+     `AVPlayerItem.status=ready_to_play` sample.
   4. Failure logs must preserve exact reason fields (`not_authorized`,
      `asset_not_found`, `av_asset_unavailable`, `photokit_error`,
      `missing_runtime_asset`) and route to user-visible recovery instead of

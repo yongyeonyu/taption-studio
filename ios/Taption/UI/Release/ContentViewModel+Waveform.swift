@@ -657,6 +657,10 @@ extension ContentViewModel {
             waveformSpeechRegionLoadState = .idle
             resetWaveformSpeechRegionDisplayProgress()
 
+            markProjectOpenMediaAttachStartedIfNeeded(
+                source: "media_load_session",
+                requestID: metadataRequestID
+            )
             return MediaLoadSessionContext(
                 metadataRequestID: metadataRequestID,
                 waveformRequestID: waveformRequestID,
@@ -670,6 +674,10 @@ extension ContentViewModel {
             cacheKey: String? = nil,
             requestID: UUID
         ) {
+            markProjectOpenMediaAttachReadyIfNeeded(
+                source: "asset_waveform_schedule",
+                requestID: metadataRequestID
+            )
             scheduleDeferredWaveformStart(requestID: requestID) { [weak self] in
                 self?.startWaveformLoad(
                     from: asset,
@@ -700,6 +708,10 @@ extension ContentViewModel {
         }
 
         func scheduleWaveformLoad(from url: URL, requestID: UUID) {
+            markProjectOpenMediaAttachReadyIfNeeded(
+                source: "file_waveform_schedule",
+                requestID: metadataRequestID
+            )
             scheduleDeferredWaveformStart(requestID: requestID) { [weak self] in
                 self?.startWaveformLoad(from: url, requestID: requestID)
             }
@@ -711,6 +723,10 @@ extension ContentViewModel {
         ) {
             deferredWaveformStartTask?.cancel()
             let delay = VideoPreviewPerformancePolicy.deferredWaveformLoadDelayNanoseconds
+            markProjectOpenWaveformDeferredStartedIfNeeded(
+                requestID: requestID,
+                delayNanoseconds: delay
+            )
             if delay == 0 {
                 operation()
                 return

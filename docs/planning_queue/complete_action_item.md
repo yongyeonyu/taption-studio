@@ -15,6 +15,63 @@
 
 ## 2026-07-07
 
+### `project-card-pressed-feedback-animation`
+
+- 완료: 보조2 branch `codex/project-card-pressed-feedback`의 bounded UI slice를
+  Dex가 검토/수정채택해 main commit `489fd31d6`에 통합했다.
+  `HomeRecentProjectsView` and `ProjectBrowserView` now share
+  `ProjectCardPressedFeedbackButtonStyle`, driven by SwiftUI
+  `configuration.isPressed`.
+- 완료: touch-down visual state is paint-only: scale `0.985`, opacity `0.92`,
+  tinted fill opacity `0.12`, tinted border opacity `0.45`, and
+  `easeOut(0.08s)`. Existing open semantics stay unchanged; no user-facing text
+  or model mutation was added before `onOpenProject`.
+- 완료: project browser rows gained stable additive identifiers
+  `button.project_browser.<index>` for future connected-iPad tap/visual proof.
+- Owner files:
+  `ios/Taption/UI/Common/SharedEditorHomeViews.swift`,
+  `ios/Scripts/audit_live_action_item_gates.py`,
+  `ios/Scripts/test_audit_live_action_item_gates.py`.
+- 검증: `python3 -m unittest ios/Scripts/test_audit_live_action_item_gates.py`
+  passed as part of the script gate batch, `git diff --check` passed, generic
+  iOS build-for-testing passed, and connected iPad install/launch passed for
+  `489fd31d6`.
+- 남은 게이트: connected-iPad visual/feel proof for project-row touch-down is
+  still part of the live `project-open-time-to-interactive-and-browser-tap-
+  feedback` item. This local source/build/install slice does not close project
+  open TTI.
+
+### `project-open-time-to-interactive-instrumentation-slice`
+
+- 완료: 보조1 D-1 최소 instrumentation slice를 Dex가 검토/수정채택했다.
+  Project row touch-down starts a `project_open_trace_id`, and the app now emits
+  `project_row_touch_down`, `project_browser_dismiss_started`,
+  `project_shell_interactive`, `project_subtitles_first_painted`,
+  `media_attach_started`, `media_attach_ready`, `waveform_deferred_started`, and
+  `project_open_complete` under the same trace.
+- 완료: `project_open_complete` is emitted only after browser dismissal, shell,
+  first subtitle paint, media attach, media ready, and waveform-defer facts have
+  all been logged. No-runtime-media project opens log explicit no-runtime
+  media/waveform facts so the analyzer can distinguish metadata-only opens.
+- Owner files:
+  `ios/Taption/ContentView.swift`,
+  `ios/Taption/UI/Common/SharedEditorHomeViews.swift`,
+  `ios/Taption/UI/Release/ContentViewModel.swift`,
+  `ios/Taption/UI/Release/ContentViewModel+ProjectImports.swift`,
+  `ios/Taption/UI/Release/ContentViewModel+Waveform.swift`,
+  `ios/TaptionTests/UI/ContentViewModelTests+Import.swift`,
+  `ios/Scripts/audit_live_action_item_gates.py`,
+  `ios/Scripts/test_audit_live_action_item_gates.py`.
+- 검증: `python3 -m unittest ios/Scripts/test_analyze_project_open_timing.py`
+  passed (`8 tests`).
+- 검증: connected-iPad focused tests passed for
+  `TaptionTests/ContentViewModelTests/openingRecentAISSProjectEmitsCompleteProjectOpenTimingTrace`
+  and `TaptionTests/GlobalKeyboardShortcutResponderTests`.
+- 남은 게이트: this closes production emission/focused-test instrumentation
+  only. The live item still needs progressive background loading, explicit
+  thresholded connected-iPad timing proof, and row pressed-feedback visual/feel
+  proof before closure.
+
 ### `settings-modal-generous-unified-tab-size` local frame slice
 
 - 완료: 보조2 branch `codex/settings-modal-unified-frame` /
@@ -42,6 +99,25 @@
   settings item remains open until device visual/layout proof captures every
   settings tab with stable frame and no clipping.
 
+### `cpd-group-a-d-proof-boundary-review`
+
+- 완료: CPD handoff
+  `docs/agent_communication/sentinel/handoffs/20260706T181204Z-cpd-action_items-group-a-d-proof-boundary-and-false-.md`
+  was received and adopted as read-only proof-boundary review for Group A/D.
+- 채택한 판단:
+  - `analyze_project_open_timing.py` is not proof until the app emits the
+    required production events with per-open trace ids and explicit thresholds.
+  - Photos reopen cannot be closed by launch-scoped `automation_session_id` or
+    `player != nil`; the success chain needs a per-reopen trace id and a
+    same-reopen `AVPlayerItem.status=ready_to_play` sample after the player item
+    actually reaches ready.
+  - `489fd31d6` max-refresh scrub cadence improves seek preview cadence but is
+    not retained-engine slice-1 proof. Retained-surface closure still requires
+    flag-on/off connected-iPad CPU/frame/drop/display-fps evidence separated
+    from seek-cadence behavior.
+- Dex action: the live ACTION_ITEMS proof boundaries were updated with these
+  constraints. No production code was changed by CPD.
+
 ### `global-keyboard-responder-dispatch-route-tests`
 
 - 완료: 보조3 branch `codex/global-keyboard-responder-seam` /
@@ -53,6 +129,12 @@
   Ctrl+ForwardDelete delete, Tab, Left/Right/Up/Down plain arrows,
   Shift/Control/Command start-boundary arrows, Alt end-boundary arrows, and
   repeat suppression / ended-cancelled reset behavior.
+- 완료: follow-up local guard adds production defensive checks so global
+  keyboard commands return no key commands and ignore dispatch while
+  `isEditingText == true`. This records the current product boundary:
+  visible text-edit mode owns text keys through the text view/retention paths;
+  segment/timeline global shortcuts are for non-text-edit mode unless the owner
+  explicitly changes that UX contract later.
 - 검증:
   - `git diff --check HEAD~1..HEAD` 통과.
   - `xcodebuild test -project ios/taption.xcodeproj -scheme Taption
@@ -205,20 +287,38 @@
 - 완료: project-level Photos identifier가 있고 split/multiclip video clips가
   `ph://` source URL을 보존하지 못한 경우에도 direct project Photos restore를
   허용하고, 복원된 `AVAsset`을 matching 또는 unidentified project-photo video
-  clips에 붙이도록 했다. Fallback attach는 unidentified video clips가 모두
-  같은 source identity를 가리킬 때만 허용해 mixed-source project에 같은
-  Photos asset을 과하게 붙이지 않도록 제한했다.
+  clips에 붙이도록 했다. Follow-up commit `489fd31d6` extended this to the
+  owner-reported BMW/iX3-style shape where nested cut clip IDs such as
+  `clip_0_001_cut_...` carry stale per-clip source paths: the fallback direct
+  restore is allowed only when all unidentified project-photo video clips share
+  the same split/root clip identity, preserving the mixed-source guard.
 - 완료: cancelled Photos runtime reattach work는 completion log를 남기지
   않으며, completion status는 requested target 전체가 reattached 되었을 때만
   `ok`가 된다. Full-access `asset_not_found` 실패는 limited-library-only
   분기에서 조용히 빠지지 않고 user-visible missing-photo status/log를 남긴다.
   Direct project restore log도 player는 준비됐지만 NLE runtime clip attach가
   불완전하면 `failed_runtime_attach` 또는 `partial_runtime_attach`를 남긴다.
+- 완료: Photos reopen log proof was hardened after CPD review. The analyzer no
+  longer accepts `player != nil` / `is_player_ready=true` as closure by itself;
+  it now requires `item_status=ready_to_play` from the composition/player-ready
+  evidence. `nle_multisource_composition_rebuild_completed`,
+  `project_photo_video_restored`, and beta device player-ready fields now carry
+  AVPlayer item/time-control status so failed/unknown player items cannot close
+  the live item by accident.
+- 완료: 보조1 wrapper `run_photos_project_reopen_log_gate.sh` was adopted into
+  main. It collects connected-iPad app-container logs with `STABLE_LOG_COPY=1`,
+  runs `analyze_photos_project_reopen_log.py --latest-trace`, and explicitly
+  blocks `blocked_no_current_reopen_attempt` and direct-picker-only proof.
 - Owner files:
   `ios/Taption/UI/Release/ContentViewModel+ProjectImports.swift`,
   `ios/Taption/UI/Release/ContentViewModel+NLEMulticlip.swift`,
+  `ios/Taption/test/BetaDeviceTestRunner.swift`,
+  `ios/Scripts/analyze_photos_project_reopen_log.py`,
+  `ios/Scripts/run_photos_project_reopen_log_gate.sh`,
   `ios/TaptionTests/UI/ContentViewModelTests+Import.swift`,
-  `ios/TaptionTests/UI/ContentViewModelTests+NLERuntimeRestore.swift`.
+  `ios/TaptionTests/UI/ContentViewModelTests+NLERuntimeRestore.swift`,
+  `ios/Scripts/test_analyze_photos_project_reopen_log.py`,
+  `ios/Scripts/test_run_photos_project_reopen_log_gate.py`.
 - 검증: connected-iPad focused tests 통과:
   `TaptionTests/ContentViewModelTests/importingProjectLevelPhotoLibraryAISSProjectRestoresSplitClipsWithoutPHSourcePaths`,
   `TaptionTests/ContentViewModelTests/importingProjectLevelPhotoLibraryAISSProjectDefersMixedUnidentifiedVideoSources`,
@@ -227,6 +327,16 @@
   `TaptionTests/ContentViewModelTests/importingPhotoLibraryAISSProjectRestoresPHClipsWithNonVideoTypeLabels`.
 - 검증: `git diff --check` 통과, generic iOS build 통과, connected iPad
   install/launch 통과.
+- 검증: follow-up `489fd31d6` ran connected-iPad focused tests for nested cut
+  project-level Photos restore, mixed unidentified-source deferral, existing
+  project-level cut-derived split clips, scrub cadence tests, and playhead split
+  menu/alignment guards. Script gates passed (`30 tests`), generic iOS
+  build-for-testing passed, and connected iPad install/launch passed.
+- 검증: post-install wrapper run
+  `Reports/Automation/20260707-031218-photos-project-reopen-after-489fd31d-*`
+  classified the current logs as `blocked_no_current_reopen_attempt`, because
+  no current-session project/recent/autosave reopen attempt had occurred after
+  install. This is missing behavior proof, not a failed hotfix.
 - 남은 게이트: this does not close the live item. The same album-backed project
   must be reopened on the connected iPad after install, and current-session logs
   must show the full success chain through restored video playback.
