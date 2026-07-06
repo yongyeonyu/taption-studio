@@ -12,6 +12,7 @@ from typing import Any, Iterable
 KEYBOARD_FIELDS = (
     "keyboard_height",
     "keyboard_visible",
+    "hardware_keyboard_present",
     "keyboard_retention_active",
     "keyboard_has_pending_explicit_hide",
     "keyboard_has_active_registration",
@@ -30,6 +31,21 @@ KEYBOARD_HEIGHT_FIELDS = (
     "keyboard_height",
     "notification_keyboard_height",
     "applied_keyboard_height",
+    "keyboard_height_before_hide_decision",
+    "keyboard_height_after_hide_decision",
+)
+
+HARDWARE_KEYBOARD_FIELDS = (
+    "hardware_keyboard_present",
+    "external_keyboard_present",
+    "has_hardware_keyboard",
+)
+
+FIRST_RESPONDER_FIELDS = (
+    "active_text_view_is_first_responder",
+    "keyboard_retention_text_field_is_first_responder",
+    "shortcut_responder_is_first_responder",
+    "retention_field_is_first_responder",
 )
 
 
@@ -88,20 +104,22 @@ def has_zero_keyboard_height(record: dict[str, Any]) -> bool:
     return any(value == 0 for value in keyboard_height_values(record))
 
 
-def is_text_focus_record(record: dict[str, Any]) -> bool:
-    return "text_focus" in " ".join([
+def record_haystack(record: dict[str, Any]) -> str:
+    return " ".join([
         text_value(record, "event"),
         text_value(record, "action"),
         text_value(record, "phase"),
+        text_value(record, "source"),
+        text_value(record, "trigger"),
     ]).lower()
+
+
+def is_text_focus_record(record: dict[str, Any]) -> bool:
+    return "text_focus" in record_haystack(record)
 
 
 def is_text_focus_focused_commit(record: dict[str, Any]) -> bool:
-    haystack = " ".join([
-        text_value(record, "event"),
-        text_value(record, "action"),
-        text_value(record, "phase"),
-    ]).lower()
+    haystack = record_haystack(record)
     if "uncommit" in haystack or "commit_missing" in haystack or "missing_commit" in haystack:
         return False
     if "text_focus" not in haystack or "commit" not in haystack:
@@ -118,7 +136,7 @@ def is_keyboard_related(record: dict[str, Any]) -> bool:
     has_first_responder_field = any("first_responder" in key for key in record)
     if event.startswith("beta_device_test_touch_keyboard") and not has_keyboard_state_field:
         return False
-    haystack = " ".join([event, action, phase, source]).lower()
+    haystack = record_haystack(record)
     if "keyboard" in haystack or "text_focus" in haystack or "first_responder" in haystack:
         return True
     if has_keyboard_state_field:
@@ -136,17 +154,29 @@ def compact_record(record: dict[str, Any]) -> dict[str, Any]:
         "phase",
         "source",
         "screen_mode",
+        "input_kind",
+        "key",
+        "modifiers",
+        "is_text_editing",
+        "is_editing",
         "editor_mode_kind",
+        "editor_mode",
         "keyboard_height",
         "keyboard_visible",
+        "hardware_keyboard_present",
         "notification_keyboard_height",
         "applied_keyboard_height",
+        "keyboard_height_before_hide_decision",
+        "keyboard_height_after_hide_decision",
         "keyboard_hide_prevented",
         "keyboard_retention_active",
         "keyboard_has_pending_explicit_hide",
+        "has_pending_explicit_keyboard_hide",
         "keyboard_has_active_registration",
         "keyboard_has_focused_registration",
         "keyboard_focus_acquisition_pending",
+        "focus_acquisition_scheduled",
+        "keyboard_edit_entry_requested",
         "keyboard_pending_transfer_id",
         "keyboard_resign_shield_id",
         "keyboard_current_navigation_id",
@@ -157,10 +187,256 @@ def compact_record(record: dict[str, Any]) -> dict[str, Any]:
         "text_focus_has_pending_explicit_hide",
         "text_focus_has_active_registration_for_target",
         "is_keyboard_retention_active",
+        "shortcut_responder_is_first_responder",
+        "retention_field_is_first_responder",
         "active_text_view_is_first_responder",
         "keyboard_retention_text_field_is_first_responder",
+        "resolved_owner",
     ]
     return {key: record[key] for key in keep_keys if key in record}
+
+
+def is_keyboard_edit_entry_record(record: dict[str, Any]) -> bool:
+    haystack = record_haystack(record)
+    return (
+        "keyboard_edit_entry_requested" in haystack
+        or bool_value(record.get("keyboard_edit_entry_requested"))
+        or bool_value(record.get("focus_acquisition_scheduled"))
+        or "enter_focus_requested" in haystack
+    )
+
+
+def has_hardware_keyboard(record: dict[str, Any]) -> bool:
+    return any(bool_value(record.get(field)) for field in HARDWARE_KEYBOARD_FIELDS)
+
+
+def has_first_responder_owner(record: dict[str, Any]) -> bool:
+    return any(bool_value(record.get(field)) for field in FIRST_RESPONDER_FIELDS)
+
+
+def is_explicit_hide_record(record: dict[str, Any]) -> bool:
+    haystack = record_haystack(record)
+    return (
+        bool_value(record.get("keyboard_has_pending_explicit_hide"))
+        or bool_value(record.get("text_focus_has_pending_explicit_hide"))
+        or bool_value(record.get("has_pending_explicit_keyboard_hide"))
+        or "explicit_keyboard_hide" in haystack
+    )
+
+
+def is_keyboard_input_record(record: dict[str, Any]) -> bool:
+    return text_value(record, "event") == "input_keyboard"
+
+
+def is_keyboard_responder_lifecycle_record(record: dict[str, Any]) -> bool:
+    return text_value(record, "event") == "input_keyboard_responder_lifecycle"
+
+
+def is_first_responder_probe_record(record: dict[str, Any]) -> bool:
+    return text_value(record, "event") == "input_first_responder_probe"
+
+
+def is_text_navigation_lifecycle_record(record: dict[str, Any]) -> bool:
+    return text_value(record, "event") == "input_text_navigation_lifecycle"
+
+
+def matrix_lane(
+    status: str,
+    required_fields: list[str],
+    pass_fail_fields: dict[str, Any],
+    evidence_counts: dict[str, int],
+) -> dict[str, Any]:
+    return {
+        "status": status,
+        "required_fields": required_fields,
+        "pass_fail_fields": pass_fail_fields,
+        "evidence_counts": evidence_counts,
+    }
+
+
+def classify_keyboard_focus_matrix(
+    keyboard_records: list[dict[str, Any]],
+    keyboard_visible_records: list[dict[str, Any]],
+    keyboard_hide_records: list[dict[str, Any]],
+    text_focus_records: list[dict[str, Any]],
+    text_focus_focused_commit_records: list[dict[str, Any]],
+    final_visible: bool,
+    keyboard_collapse_candidate: bool,
+) -> dict[str, dict[str, Any]]:
+    edit_entry_records = [record for record in keyboard_records if is_keyboard_edit_entry_record(record)]
+    explicit_hide_records = [record for record in keyboard_records if is_explicit_hide_record(record)]
+    hardware_keyboard_records = [record for record in keyboard_records if has_hardware_keyboard(record)]
+    first_responder_owner_records = [
+        record for record in keyboard_records if has_first_responder_owner(record)
+    ]
+    keyboard_input_records = [
+        record for record in keyboard_records if is_keyboard_input_record(record)
+    ]
+    responder_lifecycle_records = [
+        record for record in keyboard_records if is_keyboard_responder_lifecycle_record(record)
+    ]
+    first_responder_probe_records = [
+        record for record in keyboard_records if is_first_responder_probe_record(record)
+    ]
+    text_navigation_lifecycle_records = [
+        record for record in keyboard_records if is_text_navigation_lifecycle_record(record)
+    ]
+
+    height_values = [
+        value
+        for record in keyboard_records
+        for value in keyboard_height_values(record)
+    ]
+    max_height = max(height_values) if height_values else None
+    software_lift_seen = max_height is not None and max_height > 80
+    focus_committed = bool(text_focus_focused_commit_records)
+
+    if edit_entry_records or text_focus_records:
+        if keyboard_collapse_candidate:
+            software_status = "failed_focus_uncommitted_zero_height"
+        elif keyboard_visible_records or focus_committed:
+            software_status = "passed_visible_or_committed"
+        else:
+            software_status = "failed_no_visible_keyboard_or_focus_commit"
+    else:
+        software_status = "not_observed"
+
+    if explicit_hide_records or keyboard_hide_records:
+        if final_visible:
+            explicit_hide_status = "failed_keyboard_still_visible"
+        elif any(bool_value(record.get("keyboard_hide_prevented")) for record in keyboard_hide_records):
+            explicit_hide_status = "failed_hide_prevented"
+        else:
+            explicit_hide_status = "passed_hidden"
+    else:
+        explicit_hide_status = "not_observed"
+
+    if hardware_keyboard_records:
+        if software_lift_seen:
+            hardware_status = "failed_software_keyboard_lift"
+        elif focus_committed or first_responder_owner_records:
+            hardware_status = "passed_no_software_lift_first_responder_alive"
+        else:
+            hardware_status = "failed_first_responder_or_focus_missing"
+    else:
+        hardware_status = "not_observed"
+
+    if keyboard_input_records or responder_lifecycle_records:
+        if (
+            keyboard_input_records
+            and responder_lifecycle_records
+            and first_responder_probe_records
+            and (text_navigation_lifecycle_records or first_responder_owner_records)
+        ):
+            external_route_status = "passed_route_observed"
+        else:
+            external_route_status = "failed_route_incomplete"
+    else:
+        external_route_status = "not_observed"
+
+    return {
+        "software_keyboard_edit_mode_flicker_stabilization": matrix_lane(
+            software_status,
+            [
+                "keyboard_edit_entry_requested",
+                "focus_acquisition_scheduled",
+                "keyboard_height|keyboard_visible",
+                "text_focus_focused_committed",
+            ],
+            {
+                "keyboard_collapse_candidate": keyboard_collapse_candidate,
+                "focus_committed": focus_committed,
+                "software_keyboard_visible": bool(keyboard_visible_records),
+            },
+            {
+                "edit_entry_record_count": len(edit_entry_records),
+                "text_focus_event_count": len(text_focus_records),
+                "text_focus_focused_committed_count": len(text_focus_focused_commit_records),
+                "keyboard_visible_record_count": len(keyboard_visible_records),
+            },
+        ),
+        "explicit_keyboard_hide": matrix_lane(
+            explicit_hide_status,
+            [
+                "keyboard_has_pending_explicit_hide|has_pending_explicit_keyboard_hide",
+                "keyboard_hide_prevented",
+                "final_keyboard_visible",
+            ],
+            {
+                "final_keyboard_visible": final_visible,
+                "hide_prevented": any(
+                    bool_value(record.get("keyboard_hide_prevented"))
+                    for record in keyboard_hide_records
+                ),
+            },
+            {
+                "explicit_hide_record_count": len(explicit_hide_records),
+                "keyboard_hide_event_count": len(keyboard_hide_records),
+            },
+        ),
+        "hardware_keyboard_inline_no_software_lift": matrix_lane(
+            hardware_status,
+            [
+                "hardware_keyboard_present",
+                "keyboard_height|applied_keyboard_height",
+                "text_focus_focused_committed|first_responder",
+            ],
+            {
+                "hardware_keyboard_observed": bool(hardware_keyboard_records),
+                "software_lift_seen": software_lift_seen,
+                "max_keyboard_or_applied_height": max_height,
+                "focus_committed": focus_committed,
+                "first_responder_owner_observed": bool(first_responder_owner_records),
+            },
+            {
+                "hardware_keyboard_record_count": len(hardware_keyboard_records),
+                "first_responder_owner_record_count": len(first_responder_owner_records),
+            },
+        ),
+        "external_keyboard_route_restore": matrix_lane(
+            external_route_status,
+            [
+                "input_keyboard",
+                "input_keyboard_responder_lifecycle",
+                "input_first_responder_probe",
+                "input_text_navigation_lifecycle|first_responder",
+            ],
+            {
+                "keyboard_input_observed": bool(keyboard_input_records),
+                "responder_lifecycle_observed": bool(responder_lifecycle_records),
+                "first_responder_probe_observed": bool(first_responder_probe_records),
+                "text_navigation_lifecycle_observed": bool(text_navigation_lifecycle_records),
+            },
+            {
+                "input_keyboard_count": len(keyboard_input_records),
+                "responder_lifecycle_count": len(responder_lifecycle_records),
+                "first_responder_probe_count": len(first_responder_probe_records),
+                "text_navigation_lifecycle_count": len(text_navigation_lifecycle_records),
+            },
+        ),
+    }
+
+
+def keyboard_focus_matrix_requirement(matrix: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    failed = [
+        name
+        for name, lane in matrix.items()
+        if text_value(lane, "status").startswith("failed_")
+    ]
+    passed = [
+        name
+        for name, lane in matrix.items()
+        if text_value(lane, "status").startswith("passed_")
+    ]
+    return {
+        "status": "accepted" if passed and not failed else "blocked",
+        "passed_lanes": passed,
+        "failed_lanes": failed,
+        "blocked_reasons": (
+            [f"{name}:{matrix[name]['status']}" for name in failed]
+            + ([] if passed else ["no_keyboard_focus_matrix_lane_passed"])
+        ),
+    }
 
 
 def summarize(records: list[dict[str, Any]], max_events: int) -> dict[str, Any]:
@@ -223,6 +499,15 @@ def summarize(records: list[dict[str, Any]], max_events: int) -> dict[str, Any]:
         and not final_visible
         and keyboard_focus_commit_missing
     )
+    keyboard_focus_matrix = classify_keyboard_focus_matrix(
+        keyboard_records=keyboard_records,
+        keyboard_visible_records=keyboard_visible_records,
+        keyboard_hide_records=keyboard_hide_records,
+        text_focus_records=text_focus_records,
+        text_focus_focused_commit_records=text_focus_focused_commit_records,
+        final_visible=final_visible,
+        keyboard_collapse_candidate=keyboard_collapse_candidate,
+    )
 
     return {
         "record_count": len(records),
@@ -254,6 +539,7 @@ def summarize(records: list[dict[str, Any]], max_events: int) -> dict[str, Any]:
         "final_keyboard_height": final_height,
         "keyboard_focus_commit_missing": keyboard_focus_commit_missing,
         "keyboard_collapse_candidate": keyboard_collapse_candidate,
+        "keyboard_focus_matrix": keyboard_focus_matrix,
         "stuck_candidate": final_visible and (
             bool_value(final_keyboard_record.get("keyboard_retention_active")) if final_keyboard_record else False
         ),
@@ -313,6 +599,14 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="Only summarize the newest automation_session_id present in the logs",
     )
+    parser.add_argument(
+        "--require-keyboard-focus-matrix",
+        action="store_true",
+        help=(
+            "Exit non-zero unless at least one keyboard/focus matrix lane passed "
+            "and no observed lane failed."
+        ),
+    )
     return parser.parse_args()
 
 
@@ -336,12 +630,18 @@ def main() -> int:
     payload["selected_session_id"] = selected_session_id
     payload["session_count"] = len(all_session_counts)
     payload["selected_session_record_count"] = len(records) if selected_session_id else None
+    exit_code = 0
+    if args.require_keyboard_focus_matrix:
+        requirement = keyboard_focus_matrix_requirement(payload["keyboard_focus_matrix"])
+        payload["keyboard_focus_matrix_requirement"] = requirement
+        if requirement["status"] != "accepted":
+            exit_code = 4
     serialized = json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True)
     if args.output:
         Path(args.output).write_text(serialized + "\n", encoding="utf-8")
     else:
         print(serialized)
-    return 0
+    return exit_code
 
 
 if __name__ == "__main__":

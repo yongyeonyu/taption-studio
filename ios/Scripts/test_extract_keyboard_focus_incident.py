@@ -134,6 +134,11 @@ class KeyboardFocusIncidentExtractionTests(unittest.TestCase):
         self.assertEqual(payload["text_focus_focused_committed_count"], 0)
         self.assertTrue(payload["keyboard_focus_commit_missing"])
         self.assertTrue(payload["keyboard_collapse_candidate"])
+        matrix = payload["keyboard_focus_matrix"]
+        self.assertEqual(
+            matrix["software_keyboard_edit_mode_flicker_stabilization"]["status"],
+            "failed_focus_uncommitted_zero_height",
+        )
         self.assertFalse(payload["stuck_candidate"])
 
     def test_committed_focus_is_not_keyboard_collapse_candidate(self) -> None:
@@ -164,6 +169,214 @@ class KeyboardFocusIncidentExtractionTests(unittest.TestCase):
         self.assertEqual(payload["text_focus_focused_committed_count"], 1)
         self.assertFalse(payload["keyboard_focus_commit_missing"])
         self.assertFalse(payload["keyboard_collapse_candidate"])
+        self.assertEqual(
+            payload["keyboard_focus_matrix"]["software_keyboard_edit_mode_flicker_stabilization"]["status"],
+            "passed_visible_or_committed",
+        )
+
+    def test_explicit_keyboard_hide_classifies_hidden_pass(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            latest = Path(temp) / "latest.jsonl"
+            write_jsonl(latest, [
+                {
+                    "automation_session_id": "explicit-hide",
+                    "event": "input_text_navigation_lifecycle",
+                    "timestamp": "2026-07-05T00:00:01Z",
+                    "keyboard_height": 320,
+                    "keyboard_visible": True,
+                    "has_pending_explicit_keyboard_hide": True,
+                },
+                {
+                    "automation_session_id": "explicit-hide",
+                    "event": "input_editor_trace",
+                    "action": "keyboard_hide",
+                    "phase": "frame_hide",
+                    "timestamp": "2026-07-05T00:00:02Z",
+                    "keyboard_height": 0,
+                    "keyboard_visible": False,
+                    "keyboard_has_pending_explicit_hide": True,
+                },
+            ])
+
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    str(SCRIPT),
+                    "--latest",
+                    str(latest),
+                    "--latest-session",
+                    "--require-keyboard-focus-matrix",
+                ],
+                check=True,
+                text=True,
+                stdout=subprocess.PIPE,
+            )
+            payload = json.loads(result.stdout)
+
+        matrix = payload["keyboard_focus_matrix"]
+        self.assertEqual(matrix["explicit_keyboard_hide"]["status"], "passed_hidden")
+        self.assertEqual(payload["keyboard_focus_matrix_requirement"]["status"], "accepted")
+
+    def test_hardware_keyboard_inline_no_lift_classifies_focus_alive_pass(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            latest = Path(temp) / "latest.jsonl"
+            write_jsonl(latest, [
+                {
+                    "automation_session_id": "hardware-inline",
+                    "event": "input_editor_trace",
+                    "action": "editor_canvas",
+                    "phase": "appeared",
+                    "timestamp": "2026-07-05T00:00:01Z",
+                    "hardware_keyboard_present": True,
+                    "keyboard_height": 0,
+                    "applied_keyboard_height": 0,
+                },
+                {
+                    "automation_session_id": "hardware-inline",
+                    "event": "keyboard_edit_entry_requested",
+                    "action": "text_focus",
+                    "phase": "focus_acquisition_scheduled",
+                    "timestamp": "2026-07-05T00:00:02Z",
+                    "hardware_keyboard_present": True,
+                    "keyboard_height": 0,
+                    "keyboard_visible": False,
+                    "focus_acquisition_scheduled": True,
+                },
+                {
+                    "automation_session_id": "hardware-inline",
+                    "event": "text_focus_focused_committed",
+                    "action": "text_focus",
+                    "phase": "focused_committed",
+                    "timestamp": "2026-07-05T00:00:03Z",
+                    "hardware_keyboard_present": True,
+                    "keyboard_height": 0,
+                    "keyboard_visible": False,
+                    "text_focus_event_is_focused": True,
+                    "active_text_view_is_first_responder": True,
+                },
+            ])
+
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    str(SCRIPT),
+                    "--latest",
+                    str(latest),
+                    "--latest-session",
+                    "--require-keyboard-focus-matrix",
+                ],
+                check=True,
+                text=True,
+                stdout=subprocess.PIPE,
+            )
+            payload = json.loads(result.stdout)
+
+        hardware_lane = payload["keyboard_focus_matrix"]["hardware_keyboard_inline_no_software_lift"]
+        self.assertEqual(
+            hardware_lane["status"],
+            "passed_no_software_lift_first_responder_alive",
+        )
+        self.assertFalse(hardware_lane["pass_fail_fields"]["software_lift_seen"])
+
+    def test_hardware_keyboard_inline_fails_on_software_lift(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            latest = Path(temp) / "latest.jsonl"
+            write_jsonl(latest, [
+                {
+                    "automation_session_id": "hardware-lift",
+                    "event": "input_editor_trace",
+                    "action": "keyboard_frame",
+                    "phase": "preserved_locked_editing",
+                    "timestamp": "2026-07-05T00:00:01Z",
+                    "hardware_keyboard_present": True,
+                    "keyboard_height": 344,
+                    "applied_keyboard_height": 344,
+                    "active_text_view_is_first_responder": True,
+                },
+            ])
+
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    str(SCRIPT),
+                    "--latest",
+                    str(latest),
+                    "--latest-session",
+                    "--require-keyboard-focus-matrix",
+                ],
+                check=False,
+                text=True,
+                stdout=subprocess.PIPE,
+            )
+            payload = json.loads(result.stdout)
+
+        self.assertEqual(result.returncode, 4)
+        self.assertEqual(
+            payload["keyboard_focus_matrix"]["hardware_keyboard_inline_no_software_lift"]["status"],
+            "failed_software_keyboard_lift",
+        )
+        self.assertIn(
+            "hardware_keyboard_inline_no_software_lift",
+            payload["keyboard_focus_matrix_requirement"]["failed_lanes"],
+        )
+
+    def test_external_keyboard_route_restore_classifies_route_pass(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            latest = Path(temp) / "latest.jsonl"
+            write_jsonl(latest, [
+                {
+                    "automation_session_id": "external-route",
+                    "event": "input_keyboard",
+                    "timestamp": "2026-07-05T00:00:01Z",
+                    "key": "space",
+                    "input_kind": "keyboard",
+                    "is_text_editing": False,
+                },
+                {
+                    "automation_session_id": "external-route",
+                    "event": "input_keyboard_responder_lifecycle",
+                    "timestamp": "2026-07-05T00:00:02Z",
+                    "phase": "become_first_responder",
+                    "input_kind": "keyboard",
+                    "become_first_responder_result": True,
+                },
+                {
+                    "automation_session_id": "external-route",
+                    "event": "input_first_responder_probe",
+                    "timestamp": "2026-07-05T00:00:03Z",
+                    "input_kind": "keyboard",
+                    "shortcut_responder_is_first_responder": True,
+                    "resolved_owner": "shortcut_responder",
+                },
+                {
+                    "automation_session_id": "external-route",
+                    "event": "input_text_navigation_lifecycle",
+                    "timestamp": "2026-07-05T00:00:04Z",
+                    "phase": "keyboard_retention_first_responder_claimed",
+                    "input_kind": "keyboard",
+                    "active_text_view_is_first_responder": True,
+                },
+            ])
+
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    str(SCRIPT),
+                    "--latest",
+                    str(latest),
+                    "--latest-session",
+                    "--require-keyboard-focus-matrix",
+                ],
+                check=True,
+                text=True,
+                stdout=subprocess.PIPE,
+            )
+            payload = json.loads(result.stdout)
+
+        self.assertEqual(
+            payload["keyboard_focus_matrix"]["external_keyboard_route_restore"]["status"],
+            "passed_route_observed",
+        )
 
     def test_writes_output_file(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
