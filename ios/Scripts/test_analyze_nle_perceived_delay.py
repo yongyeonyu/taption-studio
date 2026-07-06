@@ -342,6 +342,155 @@ class AnalyzeNLEPerceivedDelayTests(unittest.TestCase):
             payload["failures"],
         )
 
+    def test_retained_engine_gate_profile_requires_layer_tile_and_frame_input_evidence(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            log = self.write_log(
+                root,
+                "engine.jsonl",
+                [
+                    {
+                        "event": "timeline_engine_profile_sample",
+                        "status": "ok",
+                        "timeline_render_backend": "calayer",
+                        "surface_role": "playhead_layer",
+                        "layer_node_count": 3,
+                        "layer_pool_reuse_count": 2,
+                        "tile_cache_hit_count": 4,
+                        "tile_cache_miss_count": 1,
+                        "frame_input_sample_count": 12,
+                        "display_fps": 120,
+                    },
+                    {
+                        "event": "swiftui_playback_publish_budget",
+                        "status": "ok",
+                        "frame_time_p95_ms": 12.5,
+                        "frame_time_max_ms": 15.0,
+                        "frame_sample_count": 12,
+                        "source_fps": 30.0,
+                        "observer_fps": 30,
+                        "display_fps": 120,
+                        "dropped_video_frames": 0,
+                        "playback_position_publish_count": 2,
+                        "layout_count": 0,
+                        "avplayer_item_rebuild_count": 0,
+                    },
+                ],
+            )
+            result = self.run_analyzer(
+                log,
+                "--gate-profile",
+                "retained-engine-v1",
+                "--max-frame-time-p95-ms",
+                "16.7",
+            )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["gate_profile"], "retained-engine-v1")
+        self.assertEqual(
+            payload["required_events"],
+            ["engine_render_profile", "interaction_frame_budget"],
+        )
+        self.assertEqual(payload["failures"], [])
+        self.assertEqual(
+            payload["summaries"]["engine_render_profile"]["numeric_fields"]["layer_node_count"]["max"],
+            3,
+        )
+
+    def test_retained_engine_gate_profile_fails_closed_on_swiftui_or_missing_tile_fields(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            log = self.write_log(
+                root,
+                "engine.jsonl",
+                [
+                    {
+                        "event": "timeline_engine_profile_sample",
+                        "status": "ok",
+                        "timeline_render_backend": "swiftui",
+                        "surface_role": "playhead_layer",
+                        "layer_node_count": 0,
+                        "layer_pool_reuse_count": 1,
+                        "tile_cache_hit_count": 0,
+                        "frame_input_sample_count": 0,
+                        "display_fps": 120,
+                    },
+                    {
+                        "event": "swiftui_playback_publish_budget",
+                        "status": "ok",
+                        "frame_time_p95_ms": 12.5,
+                        "frame_time_max_ms": 15.0,
+                        "frame_sample_count": 12,
+                        "source_fps": 30.0,
+                        "observer_fps": 30,
+                        "display_fps": 120,
+                        "dropped_video_frames": 0,
+                        "playback_position_publish_count": 2,
+                        "layout_count": 0,
+                        "avplayer_item_rebuild_count": 0,
+                    },
+                ],
+            )
+            result = self.run_analyzer(log, "--gate-profile", "retained-engine-v1")
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertIn(
+            "missing_allowed_value_engine_render_profile_timeline_render_backend_calayer_or_metal",
+            payload["failures"],
+        )
+        self.assertIn(
+            "missing_numeric_field_engine_render_profile_tile_cache_miss_count",
+            payload["failures"],
+        )
+        self.assertIn(
+            "engine_render_profile_layer_node_count_too_low_value_0_min_1",
+            payload["failures"],
+        )
+        self.assertIn(
+            "engine_render_profile_frame_input_sample_count_too_low_value_0_min_1",
+            payload["failures"],
+        )
+
+    def test_legacy_c1xx_gate_profile_keeps_playback_cache_contract(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            log = self.write_log(
+                root,
+                "legacy.jsonl",
+                [
+                    {
+                        "event": "swiftui_playback_publish_budget",
+                        "status": "ok",
+                        "frame_time_p95_ms": 12.5,
+                        "frame_time_max_ms": 15.0,
+                        "frame_sample_count": 12,
+                        "source_fps": 30.0,
+                        "observer_fps": 30,
+                        "display_fps": 120,
+                        "dropped_video_frames": 0,
+                        "playback_position_publish_count": 2,
+                        "layout_count": 0,
+                        "avplayer_item_rebuild_count": 0,
+                    },
+                ],
+            )
+            result = self.run_analyzer(log, "--gate-profile", "legacy-c1xx-v1")
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["gate_profile"], "legacy-c1xx-v1")
+        self.assertEqual(
+            payload["required_events"],
+            ["playback_publish", "playback_start", "interaction_frame_budget"],
+        )
+        self.assertIn(
+            "missing_required_value_playback_publish_is_playing_true",
+            payload["failures"],
+        )
+        self.assertIn("missing_required_event_playback_start", payload["failures"])
+
     def test_rejects_clip_delete_without_selected_or_playhead_synced_target(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

@@ -21,6 +21,13 @@ class RequiredEvent:
     numeric_fields: tuple[str, ...] = ()
 
 
+@dataclass(frozen=True)
+class GateProfile:
+    name: str
+    required_aliases: tuple[str, ...]
+    description: str
+
+
 REQUIRED_EVENTS: dict[str, RequiredEvent] = {
     "multiclip_import": RequiredEvent(
         alias="multiclip_import",
@@ -168,6 +175,20 @@ REQUIRED_EVENTS: dict[str, RequiredEvent] = {
             "avplayer_item_rebuild_count",
         ),
     ),
+    "engine_render_profile": RequiredEvent(
+        alias="engine_render_profile",
+        event="timeline_engine_profile_sample",
+        required_fields=("surface_role",),
+        allowed_values=(("timeline_render_backend", ("calayer", "metal")),),
+        numeric_fields=(
+            "layer_node_count",
+            "layer_pool_reuse_count",
+            "tile_cache_hit_count",
+            "tile_cache_miss_count",
+            "frame_input_sample_count",
+            "display_fps",
+        ),
+    ),
     "timeline_drag": RequiredEvent(
         alias="timeline_drag",
         event="input_touch_trackpad_drag_summary",
@@ -261,6 +282,26 @@ REQUIRED_EVENTS: dict[str, RequiredEvent] = {
     ),
 }
 
+GATE_PROFILES: dict[str, GateProfile] = {
+    "legacy-c1xx-v1": GateProfile(
+        name="legacy-c1xx-v1",
+        required_aliases=(
+            "playback_publish",
+            "playback_start",
+            "interaction_frame_budget",
+        ),
+        description="SwiftUI/C1xx cache-lane playback budget profile.",
+    ),
+    "retained-engine-v1": GateProfile(
+        name="retained-engine-v1",
+        required_aliases=(
+            "engine_render_profile",
+            "interaction_frame_budget",
+        ),
+        description="Retained-surface engine profile for layer/tile/frame-input evidence.",
+    ),
+}
+
 PLAYBACK_PUBLISH_MAX_THRESHOLDS: dict[str, float] = {
     "swiftui_publish_event_count": 0,
     "playback_position_publish_count": 32,
@@ -292,6 +333,11 @@ PLAYBACK_START_MIN_THRESHOLDS: dict[str, float] = {
 }
 
 DEFAULT_PLAYBACK_START_COMMAND_P95_MS = 33.4
+
+ENGINE_RENDER_PROFILE_MIN_THRESHOLDS: dict[str, float] = {
+    "layer_node_count": 1,
+    "frame_input_sample_count": 1,
+}
 
 
 def iter_records(paths: list[Path]):
@@ -425,6 +471,7 @@ def analyze(
     paths: list[Path],
     required_aliases: list[str],
     *,
+    gate_profile: str | None = None,
     max_operation_elapsed_ms: float | None,
     max_composition_rebuild_elapsed_ms: float | None,
     max_waveform_elapsed_ms: float | None,
@@ -578,6 +625,20 @@ def analyze(
                         f"value_{fmt_number(max_value)}_max_"
                         f"{fmt_number(float(max_frame_time_p95_ms))}"
                     )
+        if alias == "engine_render_profile":
+            for field_name, threshold in ENGINE_RENDER_PROFILE_MIN_THRESHOLDS.items():
+                values = [
+                    value
+                    for record in matches
+                    if (value := numeric_float(record, field_name)) is not None
+                ]
+                if values:
+                    max_value = max(values)
+                    if max_value < threshold:
+                        failures.append(
+                            f"engine_render_profile_{field_name}_too_low_"
+                            f"value_{fmt_number(max_value)}_min_{fmt_number(float(threshold))}"
+                        )
         if alias == "composition_topology":
             for record in matches:
                 timeline_track_count = numeric_float(record, "timeline_track_count")
@@ -687,12 +748,24 @@ def analyze(
     return {
         "status": "ok" if not failures else "failed",
         "failures": failures,
+        "gate_profile": gate_profile or "manual",
+        "gate_profile_required_events": (
+            list(GATE_PROFILES[gate_profile].required_aliases) if gate_profile else []
+        ),
         "log_paths": [str(path) for path in paths],
         "record_count": len(records),
         "invalid_json_record_count": len(invalid_json),
         "required_events": required_aliases,
         "summaries": summaries,
     }
+
+
+def resolve_required_aliases(gate_profile: str | None, explicit_aliases: list[str]) -> list[str]:
+    required_aliases: list[str] = []
+    if gate_profile:
+        required_aliases.extend(GATE_PROFILES[gate_profile].required_aliases)
+    required_aliases.extend(explicit_aliases)
+    return list(dict.fromkeys(required_aliases))
 
 
 def main() -> int:
@@ -705,6 +778,11 @@ def main() -> int:
         action="append",
         default=[],
         choices=sorted(REQUIRED_EVENTS),
+    )
+    parser.add_argument(
+        "--gate-profile",
+        choices=sorted(GATE_PROFILES),
+        help="Named required-event profile for versioned NLE evidence gates.",
     )
     parser.add_argument("--max-operation-elapsed-ms", type=float)
     parser.add_argument("--max-composition-rebuild-elapsed-ms", type=float)
@@ -722,10 +800,12 @@ def main() -> int:
     parser.add_argument("--max-recognition-snapshot-publish-elapsed-ms", type=float)
     parser.add_argument("--summary", type=Path)
     args = parser.parse_args()
+    required_aliases = resolve_required_aliases(args.gate_profile, args.require_event)
 
     payload = analyze(
         args.log,
-        args.require_event,
+        required_aliases,
+        gate_profile=args.gate_profile,
         max_operation_elapsed_ms=args.max_operation_elapsed_ms,
         max_composition_rebuild_elapsed_ms=args.max_composition_rebuild_elapsed_ms,
         max_waveform_elapsed_ms=args.max_waveform_elapsed_ms,
