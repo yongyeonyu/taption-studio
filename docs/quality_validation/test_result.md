@@ -32,8 +32,14 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
   - Generic iOS build passed:
     `xcodebuild -project ios/taption.xcodeproj -scheme Taption -destination
     'generic/platform=iOS' build -quiet`.
-  - This is source/simulator/build instrumentation proof. It does not claim a
-    connected-iPad vsync threshold, physical touch feel, or UITouch closure.
+  - Connected-iPad install/launch passed on
+    `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`; app-container logs were copied to
+    `ios/Reports/Automation/20260706-205911-c170-vsync-frame-timing-install-latest.jsonl`
+    and `...-input.jsonl`. Those copied logs do not yet contain a fresh
+    `vsync_*` playback sample.
+  - This is source/simulator/build plus install/log-copy instrumentation proof.
+    It does not claim a connected-iPad vsync threshold, physical touch feel, or
+    UITouch closure.
 - latest P2 NLE undocumented project format gate validation:
   - Scope: `docs/validation_evidence/nle_project_compatibility_report_20260704.json`
     now records LumaFusion `.lfpackage` and VLLO native project formats as

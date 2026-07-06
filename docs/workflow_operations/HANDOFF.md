@@ -35,8 +35,11 @@ evidence surfaces.
   proxy timing. CPD packet
   `docs/agent_communication/sentinel/handoffs/20260706T115216Z-cpd-c170-cadisplaylink-vsync-frame-timing-instrument.md`
   was 수정채택. Focused simulator test, `git diff --check`, and generic iOS
-  build passed. This is instrumentation proof only; connected-iPad vsync
-  threshold proof remains separate.
+  build passed. Connected-iPad install/launch and app-container log copy passed
+  under `ios/Reports/Automation/20260706-205911-c170-vsync-frame-timing-install-*`,
+  but no fresh `vsync_*` playback sample was present in that copied log. This is
+  instrumentation/install proof only; connected-iPad vsync threshold proof
+  remains separate.
 - Latest NLE compatibility reporting slice: the local compatibility report now
   includes `undocumented_project_format_gates` that keep LumaFusion `.lfpackage`
   and VLLO native project compatibility explicitly blocked unless documented

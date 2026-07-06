@@ -43,6 +43,15 @@
 - 검증: `git diff --check` 통과, generic iOS build 통과:
   `xcodebuild -project ios/taption.xcodeproj -scheme Taption -destination
   'generic/platform=iOS' build -quiet`.
+- 실기기: connected iPad `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
+  install/launch passed after commit `ad59d5abb`; evidence logs:
+  `ios/Reports/Logs/device-build.log`,
+  `ios/Reports/Logs/device-install.log`, and
+  `ios/Reports/Logs/device-launch.log`. App-container logs were copied to
+  `ios/Reports/Automation/20260706-205911-c170-vsync-frame-timing-install-latest.jsonl`
+  and `...-input.jsonl`; that copied log did not yet include fresh `vsync_*`
+  fields because no current post-install playback render-clock sample was
+  captured.
 - 남은 게이트: this opens the real vsync measurement surface but does not set
   an accepted threshold, prove connected-iPad touch feel, or replace the physical
   two-finger UITouch proof. Fresh connected-iPad logs are still required to use

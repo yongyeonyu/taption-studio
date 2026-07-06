@@ -53,15 +53,21 @@
 
 ## Live Action Item Order
 
-- remaining live action item count: `10`
-- current active order: `1 / 10`
-- current active item: `touch-latency-procreate-class-input-pipeline`
+- remaining live action item count: `11`
+- current active order: `1 / 11`
+- current active item: `nle-render-engine-restructure-retained-surfaces`
 - Detailed completed proof context for the live queue moved to
   `docs/planning_queue/complete_action_item.md`; current executable evidence
   remains under `docs/validation_evidence/` and `ios/Reports/`.
 - Current blockers by item:
+  0. NLE render engine restructure: owner-approved full teardown; slice-0
+     prerequisites (async logger, vDSP extraction, flag freeze, analyzer
+     gate-profile fork, screenshot-diff harness, C1xx cache-lane freeze) must
+     land before the spine slice; go/no-go is the slice-1 device proof
+     (120Hz playhead at zoom>1 with flag-on CPU <= flag-off).
   1. Touch latency: physical two-finger slice UITouch proof is still required;
-     internal replay remains separate.
+     internal replay remains separate. Physical UITouch evidence is now
+     scheduled to be captured during the render-engine gesture slice.
   2. iPad keyboard stuck dismissal: a focus-reacquisition source fix is pushed,
      but affected-workflow real-device logs and closure proof are still required.
   3. Manual VAD menu: VAD now stays idle on load, the bottom-menu `VAD` popup
@@ -91,16 +97,17 @@
      license/App Review approval plus connected/low-end performance proof remain
      required before user-visible UI.
 - order:
-  1. `touch-latency-procreate-class-input-pipeline`
-  2. `ipad-keyboard-spurious-popup-stuck-dismissal`
-  3. `manual-vad-menu-and-explicit-speech-region-detection`
-  4. `manual-vad-cut-boundary-detection-ruler-snap-and-stt-alignment`
-  5. `recognition-model-lifecycle-hardening`
-  6. `app-store-closeout`
-  7. `nle-project-compatibility-and-multiclip-editing`
-  8. `ipad-portrait-refinement-and-iphone-support`
-  9. `high-tier-stt1-stt2-vad-ensemble`
-  10. `rnnoise-audio-noise-reduction`
+  1. `nle-render-engine-restructure-retained-surfaces`
+  2. `touch-latency-procreate-class-input-pipeline`
+  3. `ipad-keyboard-spurious-popup-stuck-dismissal`
+  4. `manual-vad-menu-and-explicit-speech-region-detection`
+  5. `manual-vad-cut-boundary-detection-ruler-snap-and-stt-alignment`
+  6. `recognition-model-lifecycle-hardening`
+  7. `app-store-closeout`
+  8. `nle-project-compatibility-and-multiclip-editing`
+  9. `ipad-portrait-refinement-and-iphone-support`
+  10. `high-tier-stt1-stt2-vad-ensemble`
+  11. `rnnoise-audio-noise-reduction`
 
 ## P0. Complete NLE / Playback Speed
 
@@ -209,9 +216,11 @@
       for sample count, p95/max interval, expected interval, jitter, and
       inferred dropped-frame count, while keeping existing
       `swiftui_playback_publish_budget` proxy frame-time fields separate.
-      Focused simulator test and generic iOS build passed; this is measurement
-      instrumentation only, not physical touch closure or an accepted iPad
-      threshold.
+      Focused simulator test, generic iOS build, and connected-iPad
+      install/launch/log-copy proof passed; copied app-container logs did not
+      yet contain a fresh `vsync_*` playback sample, so this is measurement
+      instrumentation/install proof only, not physical touch closure or an
+      accepted iPad threshold.
   13. `20260706-073711-ipad-physical-two-finger-slice-manual-build115-smoke`
       installed and launched app `01.00.58` build `115`, staged the
       `touch_keyboard_fixture`, and copied current app-container logs. Fixture
