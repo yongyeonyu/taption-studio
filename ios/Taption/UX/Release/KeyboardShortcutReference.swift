@@ -1,0 +1,115 @@
+import Foundation
+
+/// Owner-approved commercial-NLE UX candidate: keyboard shortcuts help.
+///
+/// Pure, testable catalog of every hardware-keyboard shortcut the editor
+/// actually handles (see `GlobalKeyboardShortcutResponder`). The help
+/// overlay renders this catalog; keeping it as data (not hardcoded in the
+/// view) means the cheat sheet can never silently drift from a single
+/// source of truth. Clean-room reference to OpenCut's `shortcuts-dialog`
+/// pattern — a discoverable list — with no code imported.
+nonisolated struct KeyboardShortcutReference: Equatable, Sendable {
+    /// One shortcut row: the key caps to render plus a localizable label.
+    nonisolated struct Entry: Equatable, Sendable, Identifiable {
+        let id: String
+        /// Key caps rendered left-to-right (e.g. `["⌃", "⌫"]`).
+        let keys: [String]
+        let localizationKey: String
+        let fallbackLabel: String
+    }
+
+    /// A titled group of shortcut rows.
+    nonisolated struct Section: Equatable, Sendable, Identifiable {
+        let id: String
+        let localizationKey: String
+        let fallbackTitle: String
+        let entries: [Entry]
+    }
+
+    /// The catalog rendered by the help overlay, grouped by intent. Mirrors
+    /// the exact key handling in `GlobalKeyboardShortcutResponder`.
+    nonisolated static let sections: [Section] = [
+        Section(
+            id: "playback",
+            localizationKey: "shortcuts.section.playback",
+            fallbackTitle: "Playback",
+            entries: [
+                Entry(
+                    id: "play_pause",
+                    keys: ["Space"],
+                    localizationKey: "shortcuts.play_pause",
+                    fallbackLabel: "Play / Pause"
+                )
+            ]
+        ),
+        Section(
+            id: "navigation",
+            localizationKey: "shortcuts.section.navigation",
+            fallbackTitle: "Navigation",
+            entries: [
+                Entry(
+                    id: "step_frame",
+                    keys: ["←", "→"],
+                    localizationKey: "shortcuts.step_frame",
+                    fallbackLabel: "Step one frame back / forward (hold to repeat)"
+                ),
+                Entry(
+                    id: "move_subtitle",
+                    keys: ["↑", "↓"],
+                    localizationKey: "shortcuts.move_subtitle",
+                    fallbackLabel: "Select previous / next subtitle (hold to repeat)"
+                ),
+                Entry(
+                    id: "snap_boundary",
+                    keys: ["Tab"],
+                    localizationKey: "shortcuts.snap_boundary",
+                    fallbackLabel: "Snap the playhead to the nearest boundary"
+                )
+            ]
+        ),
+        Section(
+            id: "editing",
+            localizationKey: "shortcuts.section.editing",
+            fallbackTitle: "Editing",
+            entries: [
+                Entry(
+                    id: "edit_text",
+                    keys: ["F2"],
+                    localizationKey: "shortcuts.edit_text",
+                    fallbackLabel: "Edit the selected subtitle text"
+                ),
+                Entry(
+                    id: "delete_subtitle",
+                    keys: ["⌃", "⌫"],
+                    localizationKey: "shortcuts.delete_subtitle",
+                    fallbackLabel: "Delete the selected subtitle"
+                )
+            ]
+        ),
+        Section(
+            id: "boundary_adjust",
+            localizationKey: "shortcuts.section.boundary_adjust",
+            fallbackTitle: "Adjust boundaries",
+            entries: [
+                Entry(
+                    id: "adjust_start",
+                    keys: ["⌘", "←", "→"],
+                    localizationKey: "shortcuts.adjust_start",
+                    fallbackLabel: "Pull in / push out the subtitle start (⌘ or ⇧ + arrows)"
+                ),
+                Entry(
+                    id: "adjust_end",
+                    keys: ["⌥", "←", "→"],
+                    localizationKey: "shortcuts.adjust_end",
+                    fallbackLabel: "Pull in / push out the subtitle end (⌥ + arrows)"
+                )
+            ]
+        )
+    ]
+
+    /// Flattened entry count — used by tests to guard the catalog against
+    /// accidental truncation.
+    nonisolated static var totalEntryCount: Int {
+        sections.reduce(0) { $0 + $1.entries.count }
+    }
+}

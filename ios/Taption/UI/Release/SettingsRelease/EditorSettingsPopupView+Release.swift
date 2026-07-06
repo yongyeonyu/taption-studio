@@ -569,12 +569,42 @@ extension EditorSettingsPopupView {
 
     var systemCategoryContent: some View {
         VStack(alignment: .leading, spacing: Metrics.rowSpacing) {
+            keyboardShortcutsRow
             voiceInputLocaleRow
             temporaryStorageRow
             diagnosticsLogExportRow
             adPrivacyOptionsRow
             speakerSettingsSection
             videoExportSettingsSection
+        }
+    }
+
+    // Owner-approved commercial-NLE UX candidate: keyboard shortcuts help.
+    // A discoverable entry point that opens the shortcut cheat-sheet overlay.
+    var keyboardShortcutsRow: some View {
+        menuSettingRow(
+            title: uiText(AppUIStrings.shortcutsHelpRowTitle),
+            detail: uiText(AppUIStrings.shortcutsHelpRowDetail)
+        ) {
+            Button {
+                isKeyboardShortcutsHelpPresented = true
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "keyboard")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(editorInterfaceSettings.palette.accentPrimaryStroke)
+
+                    Text(uiText(AppUIStrings.shortcutsHelpRowAction))
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                }
+                .padding(.horizontal, 10)
+                .frame(height: 32)
+                .background(editorInterfaceSettings.palette.subtleControlFill)
+                .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("button.settings.keyboard_shortcuts")
         }
     }
 }
