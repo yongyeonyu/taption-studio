@@ -138,6 +138,56 @@ private final class SubtitleTimelineDisplayLineCache: ObservableObject {
     }
 }
 
+/// Owner-approved commercial-NLE UX candidate: while a boundary/segment
+/// drag's target frame sits near the visible edge, nudge the viewport
+/// toward it via a display-link-driven clock instead of forcing the user
+/// to release and re-grab. The clock only runs while a drag session is
+/// active (see `TimelineDragEdgeAutoScrollClock`).
+private struct TimelineDragEdgeAutoScrollModifier: ViewModifier {
+    let clock: TimelineDragEdgeAutoScrollClock
+    let isActive: Bool
+    let layout: TimelineViewportLayout
+    let totalFrames: Int
+    let targetFrame: Int?
+    let viewportState: Binding<TimelineViewportState>
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: isActive) { _, active in
+                refreshTick()
+                if active {
+                    clock.start()
+                } else {
+                    clock.stop()
+                }
+            }
+            .onChange(of: layout) { _, _ in refreshTick() }
+            .onChange(of: targetFrame) { _, _ in refreshTick() }
+            .onDisappear { clock.stop() }
+    }
+
+    private func refreshTick() {
+        clock.configure { dt in
+            guard let targetFrame else { return }
+            let dragScreenX = layout.xPosition(frame: targetFrame, totalFrames: totalFrames) + layout.contentOffsetX
+            let velocity = TimelineDragEdgeAutoScrollPolicy.contentOffsetVelocity(
+                dragScreenX: dragScreenX,
+                viewportWidth: layout.viewportWidth
+            )
+            guard velocity != 0 else { return }
+            var transaction = Transaction(animation: nil)
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                viewportState.wrappedValue.nudgeContentOffset(
+                    by: velocity * CGFloat(dt),
+                    viewportWidth: layout.viewportWidth,
+                    contentWidth: layout.contentWidth
+                )
+            }
+        }
+    }
+}
+
 struct SubtitleTimelineTextLayoutPass {
     let diagnostics: SegmentTimelineTextLayoutDiagnostics
     let displayLinesBySegmentID: [UUID: [String]]
@@ -638,6 +688,7 @@ struct SubtitleFrameTrackView: View {
     @Environment(\.displayScale) private var displayScale
     
     @StateObject var gestureManager = SubtitleFrameTrackGestureManager()
+    @State private var dragEdgeAutoScrollClock = TimelineDragEdgeAutoScrollClock()
     @State private var isSweepGestureAllowed = true
     @State var editModeSegmentPanAnchor: SubtitleEditModeSegmentPan.Anchor?
     @State var editModeSegmentPanLastFrame: Int?
@@ -845,6 +896,20 @@ struct SubtitleFrameTrackView: View {
             let visibleTimeRange = layout.visibleTimeRange(duration: context.videoState.durationFrameTime)
             let visibleDurationSeconds = max(0, visibleTimeRange.upperBound - visibleTimeRange.lowerBound)
             let showsSegmentBoundaryArrows = visibleDurationSeconds <= BoundaryHandleInteractionTuning.maxVisibleDurationForArrows
+            // Owner-approved commercial-NLE UX candidate: drag edge
+            // auto-scroll. The target frame already published by the
+            // gesture manager (not raw touch pixels) is the source of
+            // truth so this never touches the boundary/segment-move
+            // translation contracts above.
+            let dragEdgeAutoScrollTargetFrame: Int? = {
+                if gestureManager.activeBoundaryDragKey != nil {
+                    return gestureManager.activeBoundaryDragFrame
+                }
+                if gestureManager.activeSegmentMoveDragKey != nil || gestureManager.activeSelectionMoveDragKey != nil {
+                    return gestureManager.segmentMoveInsertionCursorFrame
+                }
+                return nil
+            }()
             let renderedSnapFeedback = gestureManager.activeBoundarySnapFeedback ?? gestureManager.forcedBoundarySnapFeedback(
                 in: visibleRealBlocks,
                 totalFrames: totalFrames
@@ -1757,10 +1822,15 @@ struct SubtitleFrameTrackView: View {
                 // Temporarily hide the yellow move preview box until the move-mode
                 // preview contract is redesigned and re-enabled.
                 if let snapFeedbackFrame = renderedSnapFeedbackFrame {
+                    // Owner-approved commercial-NLE UX candidate: standing
+                    // snap indicator. Spans the full track height (not just
+                    // the dragged row) so the guide reads as a persistent
+                    // magnetic line, matching commercial NLE snap guides,
+                    // instead of a single-row flash.
                     SubtitleBoundarySnapFeedbackView(
                         xPosition: layout.xPosition(frame: snapFeedbackFrame, totalFrames: totalFrames),
-                        topY: segmentCenterY - segmentBlockHeight / 2,
-                        bottomY: segmentCenterY + segmentBlockHeight / 2
+                        topY: 0,
+                        bottomY: size.height
                     )
                     .zIndex(14)
                 }
@@ -2225,6 +2295,16 @@ struct SubtitleFrameTrackView: View {
                 let snapped = newValue?.candidateKind == "playhead"
                 callbacks.onPlayheadSnapChanged(snapped)
             }
+            .modifier(
+                TimelineDragEdgeAutoScrollModifier(
+                    clock: dragEdgeAutoScrollClock,
+                    isActive: dragEdgeAutoScrollTargetFrame != nil,
+                    layout: layout,
+                    totalFrames: totalFrames,
+                    targetFrame: dragEdgeAutoScrollTargetFrame,
+                    viewportState: context.viewportState
+                )
+            )
         }
     }
 

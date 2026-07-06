@@ -689,4 +689,31 @@ struct TimelineViewportStateTests {
         #expect(state.isPlaybackCenterLocked == true)
         #expect(CGFloat(2000.25) + state.contentOffsetX == 499.75)
     }
+
+    @Test func nudgeContentOffsetAppliesDeltaAndUpdatesPanAnchor() {
+        var state = TimelineViewportState(contentOffsetX: -500)
+
+        state.nudgeContentOffset(
+            by: -120,
+            viewportWidth: 1_000,
+            contentWidth: 4_000
+        )
+
+        #expect(state.contentOffsetX == -620)
+        #expect(state.panStartContentOffsetX == -620)
+        #expect(state.isPlaybackCenterLocked == false)
+    }
+
+    @Test func nudgeContentOffsetClampsToScrollableBounds() {
+        var state = TimelineViewportState(contentOffsetX: -3_300)
+
+        state.nudgeContentOffset(
+            by: -500,
+            viewportWidth: 1_000,
+            contentWidth: 4_000
+        )
+
+        #expect(state.contentOffsetX == -3_500)
+        #expect(state.panStartContentOffsetX == -3_500)
+    }
 }
