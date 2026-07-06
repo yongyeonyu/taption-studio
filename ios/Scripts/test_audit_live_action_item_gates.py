@@ -96,11 +96,22 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
         self.assertEqual(payload["schema"], "taption.live_action_item_gates.v1")
         self.assertEqual(payload["status"], "blocked_external_gates")
         self.assertTrue(payload["all_local_gates_accounted"])
-        self.assertEqual(payload["item_count"], 10)
-        self.assertEqual(len(payload["action_items_order"]), 10)
+        self.assertEqual(payload["item_count"], 11)
+        self.assertEqual(len(payload["action_items_order"]), 11)
         self.assertEqual(payload["missing_audit_items"], [])
         self.assertEqual(payload["audit_items_not_in_action_items"], [])
         items = {item["id"]: item for item in payload["items"]}
+        self.assertEqual(
+            items["nle-render-engine-restructure-retained-surfaces"]["status"],
+            "blocked",
+        )
+        self.assertTrue(
+            items["nle-render-engine-restructure-retained-surfaces"]["safely_blocked"]
+        )
+        self.assertIn(
+            "slice1_connected_ipad_go_no_go_proof_missing",
+            items["nle-render-engine-restructure-retained-surfaces"]["blocked_reasons"],
+        )
         self.assertEqual(
             items["touch-latency-procreate-class-input-pipeline"]["status"],
             "blocked",

@@ -32,6 +32,7 @@ DEFAULT_WHISPER_VAD_BENCHMARK = Path("docs/speech_stt/whisper_vad_benchmark_2026
 
 
 LIVE_ORDER = [
+    "nle-render-engine-restructure-retained-surfaces",
     "touch-latency-procreate-class-input-pipeline",
     "ipad-keyboard-spurious-popup-stuck-dismissal",
     "manual-vad-menu-and-explicit-speech-region-detection",
@@ -715,6 +716,32 @@ def static_blocked_item(
     }
 
 
+def nle_render_engine_restructure_item() -> dict[str, Any]:
+    return static_blocked_item(
+        "nle-render-engine-restructure-retained-surfaces",
+        blocked_reasons=[
+            "slice0_pre_engine_prerequisites_not_landed",
+            "slice1_connected_ipad_go_no_go_proof_missing",
+            "retained_surface_migration_not_implemented",
+        ],
+        next_unblock_actions=[
+            "Land slice-0 prerequisites: async diagnostics logging, vDSP waveform extraction, launch-resolved flags, analyzer engine profiles, screenshot diff harness, and hot-path cache-lane freeze.",
+            "Run the slice-1 connected-iPad go/no-go proof for single render clock plus retained playhead layer at zoom > 1.",
+            "Keep legacy SwiftUI/cached surfaces until each retained-surface slice has two consecutive connected-device passes.",
+        ],
+        proof_boundary=[
+            "This item is an owner-approved render-architecture program, not a completed performance proof.",
+            "Blocked is expected until slice-0 prerequisites and the slice-1 device go/no-go proof exist.",
+        ],
+        facts={
+            "target_architecture": "single_render_clock_snapshot_retained_surfaces",
+            "initial_backend": "CoreAnimation retained CALayers",
+            "metal_phase": "deferred_until_calayer_budget_miss",
+            "requires_connected_ipad_go_no_go": True,
+        },
+    )
+
+
 def keyboard_focus_incident_facts(path: Path | None) -> dict[str, Any]:
     payload = load_dict(path)
     present = bool(path and path.is_file() and payload)
@@ -1186,6 +1213,7 @@ def audit(args: argparse.Namespace) -> dict[str, Any]:
         resolve(repo_root, args.comprehensive_report) or comprehensive_report_file(report_dir)
     )
     items = [
+        nle_render_engine_restructure_item(),
         xcui_item(
             "touch-latency-procreate-class-input-pipeline",
             host_status,
