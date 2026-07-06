@@ -111,6 +111,16 @@
   및 waveform cache key가 요청 signature와 이미 일치하면 AV composition/player
   rebuild를 건너뛰고, trackpad slice visual은 같은 offset/active 상태의 중복
   SwiftUI state/log write를 생략한다.
+- 완료: Waveform/NLE clip-strip render path now computes
+  `NLEMulticlipTimelinePlanner.clipStripBlocks` once per `WaveformPanelView`
+  render pass and reuses that block list for both the waveform clip overlay and
+  widget segment boxes. This removes duplicate clip filter/sort/map work from a
+  high-frequency playback/timeline surface without changing the visual contract
+  or the live playback refresh contract. Focused source check,
+  `NLEClipStripTimelineLayoutTests/unifiedClipOverlayUsesWhiteLabelsGrayBoxesAndSelectedWaveformTint`,
+  `build-for-testing`, and generic iOS build passed. Device logs copied at
+  `ios/Reports/Automation/20260706-090158-goal-continuation-device-inside-log-postcache-*`
+  are from installed build `116`, not this source slice.
 - 완료: C132 retained visible-window subtitle layout cache와 analyzer/runtime-log
   gate를 추가했다. 최신 focused C132 proof는
   `ios/Reports/BetaDeviceTest/c132-retained-visible-layout-cache-text-visible-20260705T191217Z/`

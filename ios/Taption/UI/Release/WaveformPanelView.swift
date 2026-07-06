@@ -106,6 +106,11 @@ struct WaveformPanelView: View {
                     contentInvalidationID: AnyHashable(waveformRenderIdentity),
                     playTimePublisher: playTimePublisher
                 ) { layout, size in
+                    let nleClipBlocks = NLEMulticlipTimelinePlanner.clipStripBlocks(
+                        for: nleTimelineClips,
+                        totalFrames: totalFrames,
+                        selectedClipID: selectedNLEClipID
+                    )
                     ZStack(alignment: .topLeading) {
                         VStack(alignment: .leading, spacing: 0) {
                             rulerLayer(
@@ -117,13 +122,15 @@ struct WaveformPanelView: View {
                             waveformLayer(
                                 layout: layout,
                                 totalFrames: totalFrames,
-                                waveformHeight: waveformPanelHeight
+                                waveformHeight: waveformPanelHeight,
+                                nleClipBlocks: nleClipBlocks
                             )
                             .id(waveformRenderIdentity)
                         }
                         .zIndex(1)
 
                         nleClipWidgetSegmentBoxes(
+                            blocks: nleClipBlocks,
                             layout: layout,
                             totalFrames: totalFrames,
                             widgetHeight: size.height
@@ -216,7 +223,8 @@ struct WaveformPanelView: View {
     private func waveformLayer(
         layout: TimelineViewportLayout,
         totalFrames: Int,
-        waveformHeight: CGFloat
+        waveformHeight: CGFloat,
+        nleClipBlocks: [NLEMulticlipTimelinePlanner.ClipStripBlock]
     ) -> some View {
         ZStack(alignment: .topLeading) {
             Rectangle().fill(Color.clear)
@@ -263,6 +271,7 @@ struct WaveformPanelView: View {
                 .offset(x: -layout.contentOffsetX)
             }
             nleClipOverlay(
+                blocks: nleClipBlocks,
                 layout: layout,
                 totalFrames: totalFrames,
                 waveformHeight: waveformHeight
@@ -273,15 +282,11 @@ struct WaveformPanelView: View {
 
     @ViewBuilder
     private func nleClipOverlay(
+        blocks: [NLEMulticlipTimelinePlanner.ClipStripBlock],
         layout: TimelineViewportLayout,
         totalFrames: Int,
         waveformHeight: CGFloat
     ) -> some View {
-        let blocks = NLEMulticlipTimelinePlanner.clipStripBlocks(
-            for: nleTimelineClips,
-            totalFrames: totalFrames,
-            selectedClipID: selectedNLEClipID
-        )
         if blocks.count > 1 {
             let resolvedTotalFrames = max(totalFrames, blocks.map(\.timelineEndFrame).max() ?? 1)
             let selectedAvailability = selectedNLEClipID.flatMap { clipID in
@@ -337,15 +342,11 @@ struct WaveformPanelView: View {
 
     @ViewBuilder
     private func nleClipWidgetSegmentBoxes(
+        blocks: [NLEMulticlipTimelinePlanner.ClipStripBlock],
         layout: TimelineViewportLayout,
         totalFrames: Int,
         widgetHeight: CGFloat
     ) -> some View {
-        let blocks = NLEMulticlipTimelinePlanner.clipStripBlocks(
-            for: nleTimelineClips,
-            totalFrames: totalFrames,
-            selectedClipID: selectedNLEClipID
-        )
         if blocks.count > 1 {
             let resolvedTotalFrames = max(totalFrames, blocks.map(\.timelineEndFrame).max() ?? 1)
             nleClipSegmentBoxes(

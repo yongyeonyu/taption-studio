@@ -148,6 +148,19 @@ evidence surfaces.
   `ios/Reports/Automation/20260706-084121-ipad-keyboard-trackpad-precommit-existing-app-*`
   are from the installed build `116`, not dirty-build behavior proof, and the
   connected iPad still needs free staging space before reinstall.
+- The latest NLE waveform render micro-cache slice computes
+  `NLEMulticlipTimelinePlanner.clipStripBlocks` once per `WaveformPanelView`
+  render pass and shares the resulting blocks across the waveform overlay and
+  widget segment boxes. This keeps the existing live playback refresh contract
+  while removing duplicate filter/sort/map work from the high-frequency
+  waveform/timeline surface. Focused source check, focused
+  `NLEClipStripTimelineLayoutTests` execution,
+  `build-for-testing`, and generic iOS build passed. Fresh device-inside logs
+  were copied to
+  `ios/Reports/Automation/20260706-090158-goal-continuation-device-inside-log-postcache-*`;
+  they are installed build `116` logs and are not current-HEAD runtime proof.
+  Three read-only subagents were closed after review; the next recommended
+  subtitle-generation speed slice is persistent VAD/speech-region caching.
 - The latest standalone VAD optimization keeps manual VAD behavior intact while
   throttling speech-region progress through `WaveformProgressPublishPolicy` and
   moving standalone/background speech-region extraction priority to `.utility`.

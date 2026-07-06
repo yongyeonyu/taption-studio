@@ -97,6 +97,29 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     `ios/Reports/Automation/20260706-084121-ipad-keyboard-trackpad-precommit-existing-app-*`
     were collected from the already installed app `01.00.59 (116)`. They are
     current device-inside state evidence only, not dirty-build behavior proof.
+- latest NLE waveform clip-block sharing validation:
+  - Three read-only subagents were used before closeout: Peirce reviewed
+    touch/keyboard proof gaps, Leibniz recommended VAD/speech-region disk cache
+    as the next subtitle-generation speed slice, and Gauss reviewed safe
+    device-inside log collection plus the current iPad storage blocker.
+  - `WaveformPanelView` now computes NLE clip-strip blocks once per render pass
+    and shares them between the waveform overlay and widget segment boxes,
+    avoiding duplicate clip filter/sort/map work on the waveform/timeline
+    surface.
+  - Source check passed:
+    `python3` assertion that `WaveformPanelView.swift` contains exactly one
+    `NLEMulticlipTimelinePlanner.clipStripBlocks(` call.
+  - Focused simulator test passed:
+    `ios/Reports/Logs/nle-waveform-clip-block-share-focused-test.log`.
+  - Test bundle compile passed:
+    `ios/Reports/Logs/nle-waveform-clip-block-share-build-for-testing.log`.
+  - Generic iOS build passed:
+    `ios/Reports/Logs/nle-waveform-clip-block-share-generic-ios-build.log`.
+  - Device-inside log collection passed without install/delete:
+    `ios/Reports/Automation/20260706-090158-goal-continuation-device-inside-log-postcache-*`.
+    These logs are still installed build `116` state evidence only and contain
+    `0` `cache_hit/cache_source` rows, so they do not prove current-HEAD
+    waveform disk-cache runtime behavior.
 - previous v01.00.58 release-candidate validation:
   - `cd ios && Scripts/validate_version.sh` passed with
     `Version OK: 01.00.58`.

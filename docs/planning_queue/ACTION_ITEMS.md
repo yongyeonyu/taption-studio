@@ -253,6 +253,23 @@
       `ios/Reports/Automation/20260706-084121-ipad-keyboard-trackpad-precommit-existing-app-*`
       are from the already installed build `116`, not this dirty source, so
       physical UITouch closure remains open.
+  17. `2026-07-06 KST` 3-agent review plus NLE waveform render micro-cache
+      slice: Peirce confirmed touch/keyboard closure remains externally blocked
+      by missing physical UITouch / affected-workflow proof; Leibniz recommended
+      VAD/speech-region disk caching as the next subtitle-generation speed
+      slice; Gauss confirmed device-inside log collection is safe but current
+      HEAD install proof remains blocked by iPad staging storage. Locally,
+      `WaveformPanelView` now computes
+      `NLEMulticlipTimelinePlanner.clipStripBlocks` once per render pass and
+      shares the block list between the waveform overlay and widget segment
+      boxes, removing duplicate filter/sort/map work on the high-frequency
+      waveform/timeline render path. Source check, focused
+      `NLEClipStripTimelineLayoutTests/unifiedClipOverlayUsesWhiteLabelsGrayBoxesAndSelectedWaveformTint`,
+      `build-for-testing`, and generic iOS build passed. Fresh device logs
+      copied at
+      `ios/Reports/Automation/20260706-090158-goal-continuation-device-inside-log-postcache-*`
+      are from installed build `116` and contain no `cache_hit/cache_source`
+      fields, so they remain device-inside state evidence only.
 - Remaining actions:
   1. Keep any future physical same-direction two-finger drag as a separate
      proof row if XCTest or manual production observation can emit real UITouch
