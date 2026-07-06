@@ -15,6 +15,54 @@
 
 ## 2026-07-07
 
+### `settings-modal-generous-unified-tab-size` local frame slice
+
+- 완료: 보조2 branch `codex/settings-modal-unified-frame` /
+  commit `5a2265faae61bcadda02939804f13b99fd82d976`를 Dex가 검토해
+  main에 `cherry-pick -x`로 취합했다.
+- 완료: `EditorSettingsPopupView`가 adaptive max-width panel에서 fixed panel
+  sizing으로 전환됐다. Default iPad regular layout은 width `640`, height
+  `560`, tab content height `420`을 사용하고, compact fallback은 width
+  `360`, height `520`, tab content height `366`을 사용한다. Footer remains
+  outside the ScrollView with a stable pinned frame.
+- 완료: settings category buttons now expose stable accessibility identifiers
+  `button.settings.category.control`, `.display`, `.speech`, `.system`, and the
+  measured panel exposes `panel.settings`.
+- 완료: `TaptionUITests/TaptionUITests/testSettingsPopupKeepsStableFrameAcrossCategories`
+  was added to assert stable panel/footer frames across visible categories and
+  representative controls for Control, Display, Speech, and System tabs.
+- 검증:
+  - `git diff --check origin/main..HEAD` 통과.
+  - `xcodebuild build-for-testing -project ios/taption.xcodeproj -scheme
+    Taption -destination 'generic/platform=iOS' COMPILER_INDEX_STORE_ENABLE=NO
+    -quiet` 통과. Existing unrelated Swift 6 actor-isolation warnings in
+    `SubtitleMergeProposalActionMenuStateTests.swift` still appear.
+- 남은 게이트: connected-iPad focused UITest attempt failed before behavior
+  proof because the test runner timed out while enabling UI Automation. The live
+  settings item remains open until device visual/layout proof captures every
+  settings tab with stable frame and no clipping.
+
+### `global-keyboard-responder-dispatch-route-tests`
+
+- 완료: 보조3 branch `codex/global-keyboard-responder-seam` /
+  commit `820604f8a89f584acd75c2e5e2d10efe99adb88b`를 Dex가 검토해 main에
+  `cherry-pick -x`로 취합했다.
+- 완료: production source changes 없이
+  `GlobalKeyboardShortcutResponderTests` coverage를 확장했다. Covered routes:
+  Space play/pause command exposure, F2 edit entry, Ctrl+Backspace /
+  Ctrl+ForwardDelete delete, Tab, Left/Right/Up/Down plain arrows,
+  Shift/Control/Command start-boundary arrows, Alt end-boundary arrows, and
+  repeat suppression / ended-cancelled reset behavior.
+- 검증:
+  - `git diff --check HEAD~1..HEAD` 통과.
+  - `xcodebuild test -project ios/taption.xcodeproj -scheme Taption
+    -destination 'id=00008112-000964980E45401E'
+    -only-testing:TaptionTests/GlobalKeyboardShortcutResponderTests -quiet`
+    통과.
+- 남은 게이트: this proves local responder dispatch logic only. The live
+  external-keyboard regression item still requires route-by-route proof with a
+  real external keyboard on the connected iPad.
+
 ### `cpd-opencut-render-architecture-deep-dive`
 
 - 완료: CPD clean-room deep dive

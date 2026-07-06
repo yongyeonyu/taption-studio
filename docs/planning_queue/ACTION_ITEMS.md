@@ -275,6 +275,10 @@
   safe-area pressure may keep a `ScrollView` fallback, but default-size content
   should fit without clipping. Primary controls such as Apply/Close must remain
   visible or pinned in a stable footer.
+- Current local slice (`2026-07-07`): settings panel fixed frame and category
+  identifiers landed with a focused UITest and generic build-for-testing proof.
+  Connected-iPad UITest proof is still open because the first device attempt
+  timed out while enabling UI Automation, before app behavior was exercised.
 - Validation gate: connected-iPad visual/layout proof for every settings tab,
   frame delta `0` across tab switches, no text clipping, no accidental settings
   model mutation, and accessibility labels/identifiers preserved.
@@ -894,6 +898,10 @@
      presence, and render-spine state are now logged. Focused responder route
      dispatch tests and generic iOS build passed, including a connected-iPad
      focused test run. This is not physical keyboard behavior proof.
+  5. Additional route-dispatch coverage landed on `2026-07-07` for Space, F2,
+     Ctrl+Delete, Tab, plain arrow movement/repeat, modifier-arrow boundary
+     adjustment, and repeat stop/reset. Production routing is unchanged; real
+     external-keyboard device proof remains the blocker.
 - Remaining actions:
   1. Reproduce on connected iPad with a real external keyboard and collect
      current-session iCloud/app-container logs using the new

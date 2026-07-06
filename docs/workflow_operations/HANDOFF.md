@@ -27,6 +27,15 @@ evidence surfaces.
 
 2026-07-07:
 
+- Latest editor interaction integration slice: Dex adopted 보조3's
+  `codex/global-keyboard-responder-seam` route-dispatch tests and 보조2's
+  `codex/settings-modal-unified-frame` settings panel frame work. The keyboard
+  responder focused test passed on connected iPad
+  `00008112-000964980E45401E`; settings `build-for-testing` for generic iOS
+  passed. The focused settings UITest did not produce behavior proof because
+  UI Automation timed out while enabling automation mode on the device. Live
+  external-keyboard and settings visual/layout items remain open for
+  real-device proof.
 - Latest integration-manager / validation harness slice: Dex added
   `ACTION_ITEMS.md` execution grouping for Group A-F fan-out across 보조 개발
   채팅1/2/3 and 크PD, with Jammini/Antigravity explicitly excluded while tokens

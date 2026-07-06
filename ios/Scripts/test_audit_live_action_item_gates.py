@@ -96,8 +96,8 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
         self.assertEqual(payload["schema"], "taption.live_action_item_gates.v1")
         self.assertEqual(payload["status"], "blocked_external_gates")
         self.assertTrue(payload["all_local_gates_accounted"])
-        self.assertEqual(payload["item_count"], 15)
-        self.assertEqual(len(payload["action_items_order"]), 15)
+        self.assertEqual(payload["item_count"], 16)
+        self.assertEqual(len(payload["action_items_order"]), 16)
         self.assertEqual(payload["missing_audit_items"], [])
         self.assertEqual(payload["audit_items_not_in_action_items"], [])
         items = {item["id"]: item for item in payload["items"]}
@@ -360,6 +360,25 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
         self.assertEqual(
             nle_format_gates["vllo_project"]["status"],
             "blocked_undocumented_project_format",
+        )
+        self.assertEqual(
+            items["commercial-nle-editing-ux-adoption"]["status"],
+            "blocked",
+        )
+        self.assertTrue(
+            items["commercial-nle-editing-ux-adoption"]["safely_blocked"]
+        )
+        self.assertIn(
+            "commercial_nle_uiux_slices_not_implemented",
+            items["commercial-nle-editing-ux-adoption"]["blocked_reasons"],
+        )
+        self.assertTrue(
+            items["commercial-nle-editing-ux-adoption"]["facts"][
+                "candidate_marker_presence"
+            ]["edge_auto_scroll_candidate"]
+        )
+        self.assertTrue(
+            items["commercial-nle-editing-ux-adoption"]["facts"]["clean_room_only"]
         )
 
     def test_enabled_automation_marks_physical_items_ready_for_device_proof(self) -> None:

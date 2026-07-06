@@ -47,6 +47,7 @@ LIVE_ORDER = [
     "ipad-portrait-refinement-and-iphone-support",
     "high-tier-stt1-stt2-vad-ensemble",
     "rnnoise-audio-noise-reduction",
+    "commercial-nle-editing-ux-adoption",
 ]
 
 
@@ -1513,6 +1514,53 @@ def rnnoise_item(repo_root: Path) -> dict[str, Any]:
     }
 
 
+def commercial_nle_editing_ux_adoption_item(repo_root: Path) -> dict[str, Any]:
+    action_text = read_text(repo_root / "docs/planning_queue/ACTION_ITEMS.md")
+    item_id = "commercial-nle-editing-ux-adoption"
+    action_item_present = item_id in action_items_live_order(repo_root)
+    expected_markers = {
+        "edge_auto_scroll_candidate": "Drag edge auto-scroll",
+        "standing_snap_indicator_candidate": "Standing snap indicator",
+        "timeline_markers_candidate": "Timeline markers",
+        "ripple_edit_candidate": "Ripple edit",
+        "shortcuts_dialog_candidate": "Keyboard shortcuts help dialog",
+        "context_actions_candidate": "Context actions on segment",
+        "playhead_page_jump_candidate": "Playhead auto-scroll page-jump",
+        "clean_room_boundary": "Clean-room",
+    }
+    marker_presence = {
+        key: marker in action_text
+        for key, marker in expected_markers.items()
+    }
+    safely_blocked = action_item_present and all(marker_presence.values())
+    return {
+        "id": item_id,
+        "status": "blocked" if safely_blocked else "fail",
+        "accepted": False,
+        "safely_blocked": safely_blocked,
+        "blocked_reasons": [
+            "commercial_nle_uiux_slices_not_implemented",
+            "owner_per_slice_verdict_missing",
+            "connected_ipad_ux_proof_missing",
+        ],
+        "next_unblock_actions": [
+            "Choose one owner-approved commercial-NLE UI/UX slice, starting with edge auto-scroll or standing snap indicator.",
+            "Implement the selected slice clean-room without importing external code.",
+            "Capture focused tests plus connected-iPad visual/touch proof before moving any candidate out of blocked state.",
+        ],
+        "proof_boundary": [
+            "This is an owner-approved UI/UX adoption backlog item, not completed implementation.",
+            "External projects may be used only as clean-room interaction references; no external code or private format behavior is imported.",
+            "Each visible behavior needs its own owner verdict and connected-iPad proof.",
+        ],
+        "facts": {
+            "owner_request_present": action_item_present,
+            "candidate_marker_presence": marker_presence,
+            "clean_room_only": marker_presence["clean_room_boundary"],
+        },
+    }
+
+
 def audit(args: argparse.Namespace) -> dict[str, Any]:
     repo_root = Path(args.repo_root).resolve()
     report_dir = resolve(repo_root, args.report_dir)
@@ -1584,6 +1632,7 @@ def audit(args: argparse.Namespace) -> dict[str, Any]:
         future_device_item(repo_root),
         high_tier_item(repo_root),
         rnnoise_item(repo_root),
+        commercial_nle_editing_ux_adoption_item(repo_root),
     ]
     unexpected = [
         item for item in items
