@@ -1439,6 +1439,15 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
   targeted simulator `TaptionTests/WaveformRetainedRenderWindowPolicyTests` on
   `iPad (A16)`, and generic iOS build. This is source/simulator/build proof
   only; no current-HEAD connected-iPad runtime proof is claimed.
+- `2026-07-06 KST` C153 NLE clip availability memoization validation:
+  `WaveformPanelView` now caches selected-clip adjustment/move availability with
+  a source-aware signature so scroll/zoom/layout/selection body reevaluations no
+  longer re-run the planner filter/sort path when clip topology, selected clip,
+  FPS, and source ranges are unchanged. Passed `git diff --check`, targeted
+  simulator `TaptionTests/NLEClipAvailabilityCacheTests`, source guard
+  `TaptionTests/NLEClipStripTimelineLayoutTests` on `iPad (A16)`, and generic
+  iOS build. This is source/simulator/build proof only; no current-HEAD
+  connected-iPad runtime proof is claimed.
 
 ## Active Proof Rules
 

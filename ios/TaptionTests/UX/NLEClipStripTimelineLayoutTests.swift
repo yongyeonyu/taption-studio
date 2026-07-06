@@ -134,7 +134,7 @@ struct NLEClipStripTimelineLayoutTests {
         let clipDeleteButtonSource = try sourceSlice(
             in: panelSource,
             from: "private func topRightCloseActionButton",
-            to: "private var playbackPositionState"
+            to: "private var compactOverlay"
         )
 
         #expect(playbackOverlayRange.lowerBound < canvasMenuRange.lowerBound)
@@ -302,7 +302,7 @@ struct NLEClipStripTimelineLayoutTests {
         )
         let prewarmSource = try sourceSlice(
             in: recognitionSource,
-            from: "private func prewarmWhisperPostRecognitionPlaybackTimelineCache",
+            from: "func prewarmWhisperPostRecognitionPlaybackTimelineCache",
             to: "private func shouldCoalesceWhisperProgressiveSnapshotDuringPlayback"
         )
 

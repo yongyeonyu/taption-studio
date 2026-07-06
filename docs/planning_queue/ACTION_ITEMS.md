@@ -135,8 +135,8 @@
       fill fast paths, C148 high-zoom 24Hz render-clock, C149 global-canvas
       geometry memoization, C150 waveform signature dedup, C151 NLE synced
       clip lookup / playback-tick leaf isolation, C152 waveform retained render
-      window, waveform/NLE cache slices, and completed touch-harness hardening
-      slices have moved to
+      window, C153 NLE clip availability memoization, waveform/NLE cache slices,
+      and completed touch-harness hardening slices have moved to
       `docs/planning_queue/complete_action_item.md`. The live touch item remains
       open only because current-session physical same-direction two-finger
       UITouch slice proof is still missing.
@@ -188,9 +188,9 @@
      text-visible strict gate cleanup, C146/C147 static fill fast paths, C148
      high-zoom 24Hz render-clock policy, C149 global-canvas geometry
      memoization, C150 waveform render-signature dedup, C151 NLE synced clip
-     lookup / playback-tick leaf isolation, and C152 waveform retained render
-     window have landed; remaining acceleration ideas should start from fresh
-     post-C152 proof rather
+     lookup / playback-tick leaf isolation, C152 waveform retained render
+     window, and C153 NLE clip availability memoization have landed; remaining
+     acceleration ideas should start from fresh post-C153 proof rather
      than the older CPU-only C137/C144 failures.
      Next optional speed slice is retained CALayer/Metal-backed timeline
      surfaces or another dense SwiftUI primitive reduction, but it is no longer

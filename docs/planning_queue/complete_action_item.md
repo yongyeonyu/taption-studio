@@ -256,6 +256,20 @@
   `WaveformRetainedRenderWindowPolicyTests` on `iPad (A16)`, and generic iOS
   build. This is source/simulator/build proof only; no current-HEAD connected
   iPad runtime proof is claimed.
+- 추가 완료: `2026-07-06 KST` KPD post-C152 review selected C153 NLE clip
+  availability memoization as the next simulator-feasible responsiveness slice.
+  `WaveformPanelView` now keeps a `NLEClipAvailabilityCacheOwner` next to the
+  existing clip-strip block cache, so selected-clip adjustment/move availability
+  reuses the planner result across scroll/zoom/layout/selection body
+  reevaluations until selected clip, timeline FPS, minimum frame count, or any
+  clip timeline/source signature changes. The signature intentionally covers all
+  clips, source URL/display name, source start/end/media frame counts, per-clip
+  FPS, timeline track/order/kind, and selected clip ID rather than reusing the
+  visual block signature. Passed `git diff --check`, targeted simulator
+  `NLEClipAvailabilityCacheTests`, source guard
+  `NLEClipStripTimelineLayoutTests` on `iPad (A16)`, and generic iOS build.
+  This is source/simulator/build proof only; no current-HEAD connected-iPad
+  runtime, physical UITouch, or device `cache_hit=true` proof is claimed.
 - 같은 closeout 배치의 작은 UX/source-safety hardening도 완료로 보관한다:
   managed-folder scan이 기존 recent-project recency를 갱신하지 않도록 유지,
   gap-row active-edit single tap selection-only, empty left split-preview

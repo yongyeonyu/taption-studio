@@ -46,6 +46,7 @@ struct WaveformPanelView: View {
     @State private var livePlaybackRefreshRevision = 0
     @State private var playbackTickScratch = PlaybackTickScratchBox()
     @StateObject private var nleClipStripBlockCache = NLEClipStripBlockCacheOwner()
+    @StateObject private var nleClipAvailabilityCache = NLEClipAvailabilityCacheOwner()
 
     var body: some View {
         let waveformRenderIdentity = WaveformPanelRenderIdentity(
@@ -334,25 +335,17 @@ struct WaveformPanelView: View {
     ) -> some View {
         if blocks.count > 1 {
             let resolvedTotalFrames = max(totalFrames, blocks.map(\.timelineEndFrame).max() ?? 1)
-            let selectedAvailability = selectedNLEClipID.flatMap { clipID in
-                NLEMulticlipTimelinePlanner.adjustmentAvailability(
-                    for: clipID,
-                    in: nleTimelineClips,
-                    timelineFPS: videoState.normalizedFPS,
-                    minimumFrameCount: 1
-                )
-            }
-            let moveAvailability = selectedNLEClipID.flatMap { clipID in
-                NLEMulticlipTimelinePlanner.moveAvailability(
-                    for: clipID,
-                    in: nleTimelineClips
-                )
-            }
+            let availability = nleClipAvailabilityCache.availability(
+                for: nleTimelineClips,
+                selectedClipID: selectedNLEClipID,
+                timelineFPS: videoState.normalizedFPS,
+                minimumFrameCount: 1
+            )
             ZStack(alignment: .topLeading) {
                 NLEClipStripView(
                     blocks: blocks,
-                    selectedAvailability: selectedAvailability,
-                    moveAvailability: moveAvailability,
+                    selectedAvailability: availability.selectedAvailability,
+                    moveAvailability: availability.moveAvailability,
                     totalFrames: resolvedTotalFrames,
                     layout: layout,
                     onSelectClip: { clipID in
@@ -591,6 +584,129 @@ private nonisolated struct NLEClipStripBlockCacheSignature: Hashable, Sendable {
             displayName = clip.displayName
             timelineStartFrame = clip.timelineStartFrame
             timelineEndFrame = clip.timelineEndFrame
+        }
+    }
+}
+
+@MainActor
+final class NLEClipAvailabilityCacheOwner: ObservableObject {
+    private var cachedSignature: NLEClipAvailabilityCacheSignature?
+    private var cachedAvailability = NLEClipAvailabilityCacheResult.empty
+    private(set) var hitCount = 0
+    private(set) var rebuildCount = 0
+
+    func availability(
+        for clips: [AISSProjectMappedClip],
+        selectedClipID: String?,
+        timelineFPS: Double,
+        minimumFrameCount: Int
+    ) -> NLEClipAvailabilityCacheResult {
+        let signature = NLEClipAvailabilityCacheSignature(
+            clips: clips,
+            selectedClipID: selectedClipID,
+            timelineFPS: timelineFPS,
+            minimumFrameCount: minimumFrameCount
+        )
+        if cachedSignature == signature {
+            hitCount &+= 1
+            return cachedAvailability
+        }
+
+        let selectedAvailability = selectedClipID.flatMap { clipID in
+            NLEMulticlipTimelinePlanner.adjustmentAvailability(
+                for: clipID,
+                in: clips,
+                timelineFPS: timelineFPS,
+                minimumFrameCount: minimumFrameCount
+            )
+        }
+        let moveAvailability = selectedClipID.flatMap { clipID in
+            NLEMulticlipTimelinePlanner.moveAvailability(
+                for: clipID,
+                in: clips
+            )
+        }
+        let result = NLEClipAvailabilityCacheResult(
+            selectedAvailability: selectedAvailability,
+            moveAvailability: moveAvailability
+        )
+        cachedSignature = signature
+        cachedAvailability = result
+        rebuildCount &+= 1
+        return result
+    }
+
+    func reset() {
+        cachedSignature = nil
+        cachedAvailability = .empty
+        hitCount = 0
+        rebuildCount = 0
+    }
+}
+
+nonisolated struct NLEClipAvailabilityCacheResult: Equatable, Sendable {
+    static let empty = NLEClipAvailabilityCacheResult(
+        selectedAvailability: nil,
+        moveAvailability: nil
+    )
+
+    let selectedAvailability: NLEMulticlipTimelinePlanner.ClipAdjustmentAvailability?
+    let moveAvailability: NLEMulticlipTimelinePlanner.ClipMoveAvailability?
+}
+
+private nonisolated struct NLEClipAvailabilityCacheSignature: Hashable, Sendable {
+    private let selectedClipID: String?
+    private let timelineFPSMilliframe: Int64
+    private let minimumFrameCount: Int
+    private let clips: [ClipSignature]
+
+    init(
+        clips: [AISSProjectMappedClip],
+        selectedClipID: String?,
+        timelineFPS: Double,
+        minimumFrameCount: Int
+    ) {
+        self.selectedClipID = selectedClipID
+        self.timelineFPSMilliframe = Self.fpsMilliframe(timelineFPS)
+        self.minimumFrameCount = max(1, minimumFrameCount)
+        self.clips = clips.map(ClipSignature.init)
+    }
+
+    private nonisolated static func fpsMilliframe(_ fps: Double) -> Int64 {
+        Int64((FrameClockSync.normalizeFPS(fps) * 1_000).rounded())
+    }
+
+    private nonisolated struct ClipSignature: Hashable, Sendable {
+        let id: String
+        let timelineTrackID: String
+        let timelineTrackType: String
+        let timelineTrackOrder: Int
+        let order: Int
+        let kindRawValue: String
+        let displayName: String
+        let sourceURLPath: String
+        let timelineStartFrame: Int
+        let timelineEndFrame: Int
+        let sourceStartFrame: Int
+        let sourceEndFrame: Int
+        let sourceMediaFrameCount: Int
+        let fpsMilliframe: Int64
+
+        init(_ clip: AISSProjectMappedClip) {
+            id = clip.id
+            timelineTrackID = clip.timelineTrackID
+            timelineTrackType = clip.timelineTrackType
+            timelineTrackOrder = clip.timelineTrackOrder
+            order = clip.order
+            kindRawValue = clip.kind.rawValue
+            displayName = clip.displayName
+            sourceURLPath = clip.sourceURL?.standardizedFileURL.path ?? ""
+            timelineStartFrame = clip.timelineStartFrame
+            timelineEndFrame = clip.timelineEndFrame
+            sourceStartFrame = clip.sourceStartFrame
+            sourceEndFrame = clip.sourceEndFrame
+            sourceMediaFrameCount = clip.sourceMediaFrameCount
+            fpsMilliframe = NLEClipAvailabilityCacheSignature.fpsMilliframe(clip.fps)
         }
     }
 }
