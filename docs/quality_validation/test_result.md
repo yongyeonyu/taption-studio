@@ -7,15 +7,15 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
 
 - date: `2026-07-06`
 - branch: `main`
-- app version/build: `01.00.60 (117)`
-- latest TestFlight delivery: build `117` is `VALID` / `INTERNAL_ONLY`,
-  delivery UUID `43cb503f-c925-4bd3-87dd-d6040141e4c2`.
-- current release candidate: `01.00.60 (117)` was archived/exported/uploaded;
-  build `117` is the latest TestFlight delivery proof.
+- app version/build: `01.00.61 (118)`
+- latest TestFlight delivery: build `118` is `VALID` / `INTERNAL_ONLY`,
+  delivery UUID `2bf83985-935a-4d82-801e-aba68dc51e5a`.
+- current release candidate: `01.00.61 (118)` was archived/exported/uploaded;
+  build `118` is the latest TestFlight delivery proof.
 - current execution source: `docs/planning_queue/ACTION_ITEMS.md`
-- latest release note: `docs/release_notes/RELEASE_v01.00.60.md`
-- latest release-preflight token: v01.00.60 post-build-116 NLE/cache/refactor
-  validation and TestFlight build `117` delivery.
+- latest release note: `docs/release_notes/RELEASE_v01.00.61.md`
+- latest release-preflight token: v01.00.61 current editor stabilization,
+  waveform clip-segment border, and TestFlight build `118` delivery.
 - latest KPD/NLE 100 transition-structure source validation:
   - KPD/Claude Code route passed `cpd_delegate.sh --status` and produced
     `docs/agent_communication/sentinel/handoffs/20260706T002412Z-cpd-nle-100-transition-structure-audit.md`.
@@ -47,7 +47,27 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
   `ios/Reports/BetaDeviceTest/portrait-keyboard-touch-basic-current-20260702T133923Z/`;
   current-head NLE behavior proof and representative AV1 route
   thermal/performance/cancel/retry proof remain separate open gates.
-- latest v01.00.60 release-candidate validation:
+- latest v01.00.61 release-candidate validation:
+  - `cd ios && Scripts/validate_version.sh` passed with
+    `Version OK: 01.00.61`.
+  - `git diff --check` passed.
+  - Generic iOS build passed with SwiftPM package fetch isolated through a
+    temporary HOME to avoid a local keychain credential lookup hang, then reused
+    the resolved package artifact cache:
+    `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' -derivedDataPath /tmp/taption-010061-118-package-dd -disableAutomaticPackageResolution -onlyUsePackageVersionsFromResolvedFile -skipPackagePluginValidation -skipMacroValidation build -quiet`.
+  - TestFlight archive/export/upload passed:
+    archive `ios/Reports/Archives/Taption-01.00.61-118.xcarchive`, IPA
+    `ios/Reports/TestFlightExport/01.00.61-118/Taption.ipa` (`27M`,
+    `27.0MB`), delivery UUID `2bf83985-935a-4d82-801e-aba68dc51e5a`,
+    App Store Connect `VALID` / `INTERNAL_ONLY`.
+  - Connected-iPad install/launch was not rerun for this TestFlight upload;
+    build delivery and connected-device runtime behavior remain separate proof
+    surfaces.
+  - Binary-size observation:
+    `docs/validation_evidence/release_binary_size_observations_01.00.61_118.json`;
+    app bundle `43.4MB`, archive `99.6MB`, executable `42.4MB`, IPA sha256
+    `cbda628f361ebec534f9f3f1e8afc2edf7cc8d2fc0afeefddee08aebfd181868`.
+- previous v01.00.60 release-candidate validation:
   - `cd ios && Scripts/validate_version.sh` passed with
     `Version OK: 01.00.60`.
   - `git diff --check` passed.
@@ -93,6 +113,23 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
   - Fresh connected-iPad runtime proof of the dirty build is not claimed here:
     the latest install attempt remains blocked by device staging storage
     (`ios/Reports/Logs/cut-boundary-persistence-focused-tests-ipad-storage-blocked.log`).
+- latest waveform partial visible-cache validation:
+  - Copied iPad app-container log
+    `ios/Reports/Automation/20260705-180551-ipad-waveform-canvas-content-invalidation-latest.jsonl`
+    showed valid partial peaks (`34429`) arriving within `58-84ms`, while final
+    visible closeout waited for `waveform_loaded` around `3.6-4.0s`.
+  - `ContentViewModel.applyWaveformLoadProgress` now builds/applies a bounded
+    visible `WaveformLowResolutionCache` from valid partial peaks and logs
+    `render_applied=true`; final `waveform_loaded` still closes the request.
+  - Passed `git diff --check`.
+  - Focused simulator tests passed on `iPad (A16)`:
+    `ContentViewModelTests/waveformProgressNotificationAppliesPartialToVisibleCacheWhileLoading`
+    and `ContentViewModelTests/waveformProgressApplicationCapsNoisyPartialUpdates`.
+  - Generic iOS build passed:
+    `xcodebuild -project ios/taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' -derivedDataPath /tmp/taption-waveform-generic-dd build -quiet`.
+  - Fresh connected-iPad collection was not available: iCloud `TaptionLogs`
+    contained only `.DS_Store`, and `collect_device_automation_log.sh` failed
+    with `CoreDeviceError 1011` because the iPad was unavailable.
 - latest VAD/speech-region persistent-cache source/build validation:
   - Device-inside baseline logs copied from installed build `116` at
     `ios/Reports/Automation/20260706-092006-ipad-device-inside-*` show `32`

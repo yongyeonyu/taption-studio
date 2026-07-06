@@ -239,8 +239,7 @@ extension EditorCanvasView {
         if let videoSlot = layout.slot(for: .videoPlayer) {
             let handleFrame = EditorLayoutLHandleTouchTarget.landscapeEditingFrame(
                 anchoredAt: EditorLayoutLHandleTouchTarget.landscapeEditingVisibleCorner(
-                    videoFrame: videoSlot.frame,
-                    keyboardTopY: layout.keyboardTopY
+                    videoFrame: videoSlot.frame
                 ),
                 containerSize: layout.containerSize
             )

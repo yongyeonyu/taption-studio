@@ -108,8 +108,7 @@ struct EditorFrameLayoutTests {
         let videoSlot = try #require(layout.slot(for: .videoPlayer))
         let videoFrame = videoSlot.frame
         let visibleCornerTarget = EditorLayoutLHandleTouchTarget.landscapeEditingVisibleCorner(
-            videoFrame: videoFrame,
-            keyboardTopY: layout.keyboardTopY
+            videoFrame: videoFrame
         )
         let touchFrame = EditorLayoutLHandleTouchTarget.landscapeEditingFrame(
             anchoredAt: visibleCornerTarget,
@@ -143,7 +142,7 @@ struct EditorFrameLayoutTests {
         )
 
         #expect(visibleCorner == visibleCornerTarget)
-        #expect(visibleCorner.y < videoFrame.maxY)
+        #expect(visibleCorner.y == videoFrame.maxY)
         #expect(touchFrame.contains(visibleCorner))
         #expect(touchFrame.contains(verticalStrokePoint))
         #expect(touchFrame.contains(horizontalStrokePoint))

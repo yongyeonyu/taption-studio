@@ -284,6 +284,26 @@
   `NLEClipStripTimelineLayoutTests` on `iPad (A16)`, and generic iOS build. This
   is source/simulator/build proof only; no current-HEAD connected-iPad runtime,
   physical UITouch, or device `cache_hit=true` proof is claimed.
+- 추가 완료: `2026-07-06 KST` KPD post-C154 review selected C155 subtitle
+  static-text-source resolution + text-layout-pass memoization as the next
+  simulator-feasible responsiveness slice. `SubtitleFrameTrackView` now reuses a
+  one-entry `SubtitleFrameTrackTextLayoutPassCache` for the paired
+  `staticTextSourceResolution(...)` and `textLayoutPass(for:)` transforms when
+  visible layouts, source window, critical IDs, editing ID, text scale, and phone
+  simplification inputs are unchanged. Passed `git diff --check`, targeted
+  simulator `SubtitleFrameTrackTextLayoutPassCacheTests` on `iPad (A16)`, and
+  generic iOS build. This is source/simulator/build proof only; no current-HEAD
+  connected-iPad runtime or physical UITouch proof is claimed.
+- 추가 완료: `2026-07-06 KST` waveform partial visible-cache follow-up. Copied
+  iPad app-container logs showed valid partial waveform peaks were available
+  within `58-84ms`, but the visible cache stayed empty until final
+  `waveform_loaded` around `3.6-4.0s`. `ContentViewModel.applyWaveformLoadProgress`
+  now applies valid partial peaks to the visible waveform cache while preserving
+  the loading state until the final result. Passed `git diff --check`, focused
+  simulator `ContentViewModelTests` waveform progress tests on `iPad (A16)`, and
+  generic iOS build. Fresh iPad collection was unavailable in this session, so
+  this is source/simulator/build plus previously copied iPad app-container log
+  evidence.
 - 같은 closeout 배치의 작은 UX/source-safety hardening도 완료로 보관한다:
   managed-folder scan이 기존 recent-project recency를 갱신하지 않도록 유지,
   gap-row active-edit single tap selection-only, empty left split-preview

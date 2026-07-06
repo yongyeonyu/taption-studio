@@ -121,6 +121,23 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
         )
     }
 
+    @Test func globalCanvasFitToViewScrubBypassesOverviewSeekThrottle() throws {
+        let source = try sourceFile("Taption/UI/Release/NormalMode/EditorCanvasView+NormalTimelineNavigation.swift")
+        let body = try sourceSlice(
+            source,
+            from: "func scrubGlobalCanvasTimelineNavigation",
+            to: "func scrubTrackpadPlayheadTimelineNavigation"
+        )
+
+        #expect(body.contains("let usesOverviewSeekThrottle = !timelineZoomState.isFitToView"))
+        #expect(body.contains(#""uses_overview_seek_throttle": .bool(usesOverviewSeekThrottle)"#))
+        try expect(
+            "!NLEDragSkimmingPolicy.allowsVADSnapping(for: .globalCanvasDrag)",
+            before: "usesOverviewSeekThrottle\n        )",
+            in: body
+        )
+    }
+
     @Test func explicitTimelineTextEditingClearsNavigationFocusSuppressionAfterPreparationAndSelection() throws {
         let source = try sourceFile("Taption/UI/Release/EditorCanvasView+Keyboard.swift")
         let body = try sourceSlice(

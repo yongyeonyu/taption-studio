@@ -864,6 +864,50 @@ extension ContentViewModelTests {
         #expect(model.videoState.sourceName == "Project Fixture")
     }
 
+    @Test func importingPhotoLibraryAISSProjectNormalizesExplicitPHIdentifier() async throws {
+        let identifier = "C44AF739-127D-572D-AD83-417C7E879045/L0/001"
+        let encodedIdentifier = identifier.addingPercentEncoding(withAllowedCharacters: .alphanumerics)
+            ?? identifier
+        let fixture = try makeAISSProjectFixture()
+        var manifest = try String(contentsOf: fixture.projectURL, encoding: .utf8)
+        manifest = manifest.replacingOccurrences(
+            of: "\"primary_path\": \"project_video.mp4\",",
+            with: """
+            "primary_path": "ph://\(identifier)",
+                        "media_source": "photo_library",
+                        "photo_library_identifier": "ph://\(encodedIdentifier)",
+            """
+        )
+        manifest = manifest.replacingOccurrences(
+            of: "\"media_files\": [\"project_video.mp4\"]",
+            with: "\"media_files\": [\"ph://\(identifier)\"]"
+        )
+        try manifest.write(to: fixture.projectURL, atomically: true, encoding: .utf8)
+
+        let videoURL = temporaryNLEVideoURL(filename: "photo-project-normalized-restore.mov")
+        try await makeTinyNLEVideo(at: videoURL, frameCount: 12)
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(
+            previewMode: false,
+            photoLibraryVideoProjectLoader: { requestedIdentifier in
+                #expect(requestedIdentifier == identifier)
+                return PhotoLibraryVideoPlaybackAsset(
+                    localIdentifier: requestedIdentifier,
+                    displayName: "Photo Project Normalized Restore.mov",
+                    asset: AVURLAsset(url: videoURL)
+                )
+            },
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+
+        model.handleImportResult(.success([fixture.projectURL]))
+
+        #expect(model.selectedPhotoLibraryVideoIdentifier == identifier)
+        #expect(await waitForAutomationEvent(recorder, named: "project_photo_video_restored"))
+    }
+
     @Test func importingMulticlipPhotoLibraryAISSProjectDefersDirectRuntimeRestoreToNLE() throws {
         let firstIdentifier = "C44AF739-127D-572D-AD83-417C7E879045/L0/001"
         let secondIdentifier = "C44AF739-127D-572D-AD83-417C7E879045/L0/002"

@@ -285,6 +285,28 @@ struct TimelineViewportStateTests {
         #expect(abs(current - baseline) < 0.0001)
     }
 
+    @Test func trackpadFitToViewNavigationUsesFasterSensitivityMultiplier() {
+        let base = TimelineTrackpadPanDirection.navigationFractionDelta(
+            forTouchTranslation: 100,
+            touchWidth: 400,
+            sensitivity: TimelineTrackpadView.globalCanvasPanSensitivity
+                * TimelineTrackpadPanDirection.navigationSensitivityMultiplier(isFitToView: false)
+        )
+        let fitToView = TimelineTrackpadPanDirection.navigationFractionDelta(
+            forTouchTranslation: 100,
+            touchWidth: 400,
+            sensitivity: TimelineTrackpadView.globalCanvasPanSensitivity
+                * TimelineTrackpadPanDirection.navigationSensitivityMultiplier(isFitToView: true)
+        )
+
+        #expect(TimelineTrackpadPanDirection.navigationSensitivityMultiplier(isFitToView: false) == 1)
+        #expect(
+            TimelineTrackpadPanDirection.navigationSensitivityMultiplier(isFitToView: true)
+                == TimelineTrackpadPanDirection.fitToViewNavigationSensitivityMultiplier
+        )
+        #expect(abs(fitToView - base * 1.5) < 0.0001)
+    }
+
     @Test func trackpadFocusKeepsMovingTowardVisibleLeftEdgeAfterViewportPinsLeft() {
         let focusFrame = TimelineViewportState.trackpadFocusFrame(
             panStartContentOffsetX: 0,

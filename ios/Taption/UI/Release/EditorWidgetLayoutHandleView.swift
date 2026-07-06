@@ -4,7 +4,6 @@ nonisolated enum EditorLayoutLHandleTouchTarget {
     static let topmostZIndex: Double = 10_000
     static let landscapeEditingDragSensitivity: CGFloat = 1.55
     static let nearbyNoStealMargin: CGFloat = 28
-    static let landscapeEditingKeyboardAvoidanceInset: CGFloat = 32
     static let invisibleHitAreaOpacity = 0.011
     static let visibleSize = CGSize(
         width: EditorLayoutSplitHandleMetrics.handleSize,
@@ -39,13 +38,10 @@ nonisolated enum EditorLayoutLHandleTouchTarget {
         return CGRect(origin: origin, size: landscapeEditingSize)
     }
 
-    static func landscapeEditingVisibleCorner(
-        videoFrame: CGRect,
-        keyboardTopY: CGFloat
-    ) -> CGPoint {
+    static func landscapeEditingVisibleCorner(videoFrame: CGRect) -> CGPoint {
         CGPoint(
             x: videoFrame.minX,
-            y: min(videoFrame.maxY, keyboardTopY) - landscapeEditingKeyboardAvoidanceInset
+            y: videoFrame.maxY
         )
     }
 

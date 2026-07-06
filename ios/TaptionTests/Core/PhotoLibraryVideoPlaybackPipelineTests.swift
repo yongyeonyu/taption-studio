@@ -21,6 +21,17 @@ struct PhotoLibraryVideoPlaybackPipelineTests {
         }
     }
 
+    @Test func photoLibraryIdentifierCandidatesNormalizeProjectURLForms() {
+        let identifier = "C44AF739-127D-572D-AD83-417C7E879045/L0/001"
+        let encodedIdentifier = identifier.addingPercentEncoding(withAllowedCharacters: .alphanumerics)
+            ?? identifier
+
+        #expect(PhotoLibraryVideoPlaybackPipeline.candidateLocalIdentifiers(from: identifier) == [identifier])
+        #expect(PhotoLibraryVideoPlaybackPipeline.candidateLocalIdentifiers(from: encodedIdentifier).contains(identifier))
+        #expect(PhotoLibraryVideoPlaybackPipeline.candidateLocalIdentifiers(from: "ph://\(identifier)").contains(identifier))
+        #expect(PhotoLibraryVideoPlaybackPipeline.candidateLocalIdentifiers(from: "ph://\(encodedIdentifier)").contains(identifier))
+    }
+
     @Test func phoneAndNonHighProfilesPreferFastPhotoDelivery() {
         let phoneProfile = DeviceResourceProfile(
             idiom: .phone,

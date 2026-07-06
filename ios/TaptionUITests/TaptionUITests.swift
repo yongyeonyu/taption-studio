@@ -1298,7 +1298,7 @@ final class TaptionUITests: XCTestCase {
 
         let expectedVisibleCorner = CGPoint(
             x: videoFrame.frame.minX,
-            y: min(videoFrame.frame.maxY, keyboard.frame.minY) - 32
+            y: videoFrame.frame.maxY
         )
         let actualVisibleCorner = CGPoint(
             x: handle.frame.minX + 24,
@@ -1340,7 +1340,7 @@ final class TaptionUITests: XCTestCase {
         XCTAssertLessThanOrEqual(
             abs(actualVisibleCorner.y - expectedVisibleCorner.y),
             accuracy,
-            "\(step) visible ㄴ-handle corner should align with the keyboard-safe video bottom: \(debug)",
+            "\(step) visible ㄴ-handle corner should align with the video player bottom: \(debug)",
             file: file,
             line: line
         )

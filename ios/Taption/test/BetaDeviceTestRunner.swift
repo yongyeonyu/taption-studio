@@ -1469,8 +1469,7 @@ extension ContentViewModel {
 
         let editingFrame = EditorLayoutLHandleTouchTarget.landscapeEditingFrame(
             anchoredAt: EditorLayoutLHandleTouchTarget.landscapeEditingVisibleCorner(
-                videoFrame: editingVideoFrame,
-                keyboardTopY: editingLayout.keyboardTopY
+                videoFrame: editingVideoFrame
             ),
             containerSize: editingLayout.containerSize
         )
@@ -1527,8 +1526,7 @@ extension ContentViewModel {
         let editingNearbyNoSteal = !editingFrame.contains(editingOutsideLeadingPoint)
             && !editingFrame.contains(editingOutsideTrailingPoint)
         let editingVisibleCornerTarget = EditorLayoutLHandleTouchTarget.landscapeEditingVisibleCorner(
-            videoFrame: editingVideoFrame,
-            keyboardTopY: editingLayout.keyboardTopY
+            videoFrame: editingVideoFrame
         )
         let editingAnchorCorrect = abs(editingCorner.x - editingVisibleCornerTarget.x) < 0.5
             && abs(editingCorner.y - editingVisibleCornerTarget.y) < 0.5

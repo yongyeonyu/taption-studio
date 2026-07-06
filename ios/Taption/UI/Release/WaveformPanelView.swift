@@ -497,9 +497,15 @@ struct WaveformPanelView: View {
                     viewportWidth: layout.viewportWidth
                 )
                 let visualWidth = max(1, endX - startX)
+                let clipSegmentHeight = max(1, widgetHeight - 2)
+                let clipSegmentBorderLineWidth = 1 / max(displayScale, 1)
                 RoundedRectangle(cornerRadius: 2, style: .continuous)
                     .fill(Color.gray.opacity(block.isSelected ? 0.10 : 0.055))
-                    .frame(width: visualWidth, height: max(1, widgetHeight - 2))
+                    .frame(width: visualWidth, height: clipSegmentHeight)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 2, style: .continuous)
+                            .stroke(Color.blue.opacity(0.5), lineWidth: clipSegmentBorderLineWidth)
+                    }
                     .position(x: startX + visualWidth / 2, y: widgetHeight / 2)
             }
         }

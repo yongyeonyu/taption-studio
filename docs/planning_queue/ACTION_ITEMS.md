@@ -26,11 +26,11 @@
 - project: `ios/taption.xcodeproj`
 - scheme: `Taption`
 - bundle id: `com.taption.app`
-- latest local checkpoint: `01.00.60 (117)`
-- latest TestFlight result: build `117`, `VALID` / `INTERNAL_ONLY`, delivery UUID
-  `43cb503f-c925-4bd3-87dd-d6040141e4c2`
-- current release candidate: `01.00.60 (117)` archived/exported/uploaded;
-  TestFlight build `117` is the latest delivery proof.
+- latest local checkpoint: `01.00.61 (118)`
+- latest TestFlight result: build `118`, `VALID` / `INTERNAL_ONLY`, delivery UUID
+  `2bf83985-935a-4d82-801e-aba68dc51e5a`
+- current release candidate: `01.00.61 (118)` archived/exported/uploaded;
+  TestFlight build `118` is the latest delivery proof.
 - latest connected-iPad install/launch proof: app `01.00.59 (116)` installed
   and launched on iPad `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`; app-container
   logs copied to
@@ -136,8 +136,9 @@
       geometry memoization, C150 waveform signature dedup, C151 NLE synced
       clip lookup / playback-tick leaf isolation, C152 waveform retained render
       window, C153 NLE clip availability memoization, C154 subtitle frame-track
-      block collection memoization, waveform/NLE cache slices, and completed
-      touch-harness hardening slices have moved to
+      block collection memoization, C155 subtitle text-layout-pass memoization,
+      waveform partial visible-cache application, waveform/NLE cache slices, and
+      completed touch-harness hardening slices have moved to
       `docs/planning_queue/complete_action_item.md`. The live touch item remains
       open only because current-session physical same-direction two-finger
       UITouch slice proof is still missing.
@@ -190,9 +191,10 @@
      high-zoom 24Hz render-clock policy, C149 global-canvas geometry
      memoization, C150 waveform render-signature dedup, C151 NLE synced clip
      lookup / playback-tick leaf isolation, C152 waveform retained render
-     window, C153 NLE clip availability memoization, and C154 subtitle
-     frame-track block collection memoization have landed; remaining
-     acceleration ideas should start from fresh post-C154 proof rather
+     window, C153 NLE clip availability memoization, C154 subtitle
+     frame-track block collection memoization, and C155 subtitle text-layout
+     pass memoization have landed; remaining acceleration ideas should start
+     from fresh post-C155 proof rather
      than the older CPU-only C137/C144 failures.
      Next optional speed slice is retained CALayer/Metal-backed timeline
      surfaces or another dense SwiftUI primitive reduction, but it is no longer
@@ -398,6 +400,20 @@
      `ios/Reports/BetaDeviceTest/waveform-progress-postpatch-20260706T0304Z/`
      and
      `ios/Reports/Automation/20260706-030534-ipad-waveform-postpatch-alive-latest.jsonl`.
+     Follow-up `2026-07-06 12:xx KST` log review found the remaining visual
+     delay mechanism: copied iPad app-container logs
+     `ios/Reports/Automation/20260705-180551-ipad-waveform-canvas-content-invalidation-latest.jsonl`
+     had valid full-size partial peaks (`34429`) within `58-84ms`, while
+     visible cache replacement still waited until final `waveform_loaded`
+     around `3.6-4.0s`. `ContentViewModel.applyWaveformLoadProgress` now
+     builds/applies a bounded visible `WaveformLowResolutionCache` from valid
+     partial peaks while keeping `waveformLoadState` in `.loading`; partial rows
+     report `render_applied=true` and final `waveform_loaded` still closes the
+     load. Current iCloud `TaptionLogs` had no fresh log beyond `.DS_Store`, and
+     direct device collect failed because the iPad was unavailable
+     (`CoreDeviceError 1011`), so this closeout is source/simulator/build plus
+     previously copied iPad app-container log evidence, not fresh device install
+     behavior proof.
   10. Earlier follow-up performance risk: standalone speech-region/VAD loading
       had a separate progress/priority path from the fixed visible waveform
       extractor. The next implementation slice must keep any optimization below

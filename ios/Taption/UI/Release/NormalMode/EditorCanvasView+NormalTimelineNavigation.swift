@@ -123,6 +123,7 @@ extension EditorCanvasView {
         let beforeViewportOffsetX = timelineViewportState.contentOffsetX
         let beforeNavigationFocusFrame = timelineNavigationFocusFrame
         let beforeScrollFollowSource = subtitleEditorScrollFollowSource
+        let usesOverviewSeekThrottle = !timelineZoomState.isFitToView
         releaseTransientEditingStateForNormalTimelineNavigationIfNeeded(
             reason: "global_canvas_scrub",
             source: "global_canvas"
@@ -138,6 +139,7 @@ extension EditorCanvasView {
                 "target_frame": .int(frame),
                 "finished": .bool(finished),
                 "uses_zoomed_viewport": .bool(!timelineZoomState.isFitToView),
+                "uses_overview_seek_throttle": .bool(usesOverviewSeekThrottle),
                 "nle_drag_surface": .string("global_canvas_mini_overview"),
                 "frame_mapping": .string("overview_fraction")
             ],
@@ -155,7 +157,7 @@ extension EditorCanvasView {
             !timelineZoomState.isFitToView,
             false,
             !NLEDragSkimmingPolicy.allowsVADSnapping(for: .globalCanvasDrag),
-            true
+            usesOverviewSeekThrottle
         )
         logTimelineVisibleFollowSample(
             source: "global_canvas",

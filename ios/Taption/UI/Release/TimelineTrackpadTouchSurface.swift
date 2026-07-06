@@ -45,6 +45,12 @@ struct TimelineTrackpadTouchPoint: Identifiable, Equatable {
 }
 
 enum TimelineTrackpadPanDirection {
+    static let fitToViewNavigationSensitivityMultiplier: CGFloat = 1.5
+
+    static func navigationSensitivityMultiplier(isFitToView: Bool) -> CGFloat {
+        isFitToView ? fitToViewNavigationSensitivityMultiplier : 1
+    }
+
     static func viewportTranslation(
         forTouchTranslation translationX: CGFloat,
         isInverted: Bool = false

@@ -11,8 +11,8 @@ lives in `docs/archive_legacy/live_doc_full_snapshots_20260628/HANDOFF_full.md`.
 - scheme: `Taption`
 - bundle id: `com.taption.app`
 - canonical branch: `main`
-- current local checkpoint: `01.00.60 (117)`
-- latest TestFlight checkpoint: `01.00.60 (117)` / `VALID` / `INTERNAL_ONLY`
+- current local checkpoint: `01.00.61 (118)`
+- latest TestFlight checkpoint: `01.00.61 (118)` / `VALID` / `INTERNAL_ONLY`
 - latest release tag: `v01.00.19`
 - active execution queue: `docs/planning_queue/ACTION_ITEMS.md`
 - agent workflow router: `docs/workflow_operations/AGENT_HARNESS.md`
@@ -27,16 +27,16 @@ evidence surfaces.
 
 2026-07-06:
 
-- `01.00.60 (117)` is the current local and TestFlight checkpoint.
+- `01.00.61 (118)` is the current local and TestFlight checkpoint.
   Archive/export/upload passed; App Store Connect processing returned
   `VALID` / `INTERNAL_ONLY`, delivery UUID
-  `43cb503f-c925-4bd3-87dd-d6040141e4c2`. Latest public release tag remains
+  `2bf83985-935a-4d82-801e-aba68dc51e5a`. Latest public release tag remains
   `v01.00.19`.
 - Archive/export artifacts are
-  `ios/Reports/Archives/Taption-01.00.60-117.xcarchive` and
-  `ios/Reports/TestFlightExport/01.00.60-117/Taption.ipa`; binary-size
+  `ios/Reports/Archives/Taption-01.00.61-118.xcarchive` and
+  `ios/Reports/TestFlightExport/01.00.61-118/Taption.ipa`; binary-size
   observation is
-  `docs/validation_evidence/release_binary_size_observations_01.00.60_117.json`.
+  `docs/validation_evidence/release_binary_size_observations_01.00.61_118.json`.
   Connected-iPad install/launch was not rerun for this upload.
 - Connected iPad install/launch proof for `01.00.59 (116)` exists in
   `ios/Reports/Logs/device-build.log`, `ios/Reports/Logs/device-install.log`,
@@ -94,20 +94,19 @@ evidence surfaces.
   completed `basic_features` with `failures=[]`; session
   `FE066B1A-E48A-4313-86B2-A44166BFC867` emitted `2` partial publishes and
   final `waveform_loaded` at `2639ms`.
-- Latest waveform UI-cache hardening: fresh device-inside logs at
-  `ios/Reports/Automation/20260706-064655-waveform-current-device-log-latest.jsonl`
-  re-confirmed build `113` long-project partial churn (`159`, `207`, and
-  `1787` partial updates). `WaveformAsyncLoader` progress notifications now
-  avoid partial low-resolution cache builds, and `ContentViewModel` records
-  bounded progress-only rows without replacing `waveformPeaks` / `waveformCache`;
-  final `waveform_loaded` remains the only visible cache replacement. The NLE
-  and beta-device analyzers now reject `render_applied=false` partial rows as
-  visible waveform proof, so future gates require a rendered partial or final
-  `waveform_loaded`. Focused waveform/analyzer tests, the current connected-iPad
-  focused waveform runtime set, `git diff --check`, and generic iOS build
-  passed.
-  This is source/test/build plus iPad-log root-cause proof; a fresh build `114`
-  long-project visual proof is still separate if needed.
+- Latest waveform UI-cache hardening follow-up: copied iPad app-container logs
+  at
+  `ios/Reports/Automation/20260705-180551-ipad-waveform-canvas-content-invalidation-latest.jsonl`
+  show the remaining delay mechanism after progress throttling: valid partial
+  peak arrays were available within `58-84ms`, but the visible waveform cache
+  stayed empty until final `waveform_loaded` around `3.6-4.0s`. The current
+  source now applies valid partial peaks to `waveformPeaks` / `waveformCache`
+  immediately while keeping `waveformLoadState` in `.loading`; final
+  `waveform_loaded` still closes the request. `git diff --check`, focused
+  `ContentViewModelTests` waveform progress tests, C155 focused cache tests, and
+  generic iOS build passed. Fresh iPad collection was not available in this
+  session: iCloud `TaptionLogs` contained no fresh file beyond `.DS_Store`, and
+  direct app-container collect failed with `CoreDeviceError 1011`.
 - Latest waveform persistent-cache hardening: copied iPad app-container logs
   from the currently installed build `116` at
   `ios/Reports/Automation/20260706-084121-ipad-keyboard-trackpad-precommit-existing-app-latest.jsonl`

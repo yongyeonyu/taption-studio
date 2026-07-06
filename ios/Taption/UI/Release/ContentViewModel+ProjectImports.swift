@@ -448,9 +448,7 @@ extension ContentViewModel {
         mapped: AISSProjectMappedFields,
         mediaURL: URL?
     ) -> String? {
-        if let identifier = mapped.photoLibraryVideoIdentifier?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .nilIfEmpty {
+        if let identifier = Self.normalizedPhotoLibraryIdentifier(mapped.photoLibraryVideoIdentifier) {
             return identifier
         }
         if let identifier = mediaURL.flatMap(Self.photoLibraryIdentifier(from:)) {
@@ -474,6 +472,12 @@ extension ContentViewModel {
                 && clip.sourceURL.flatMap(Self.photoLibraryIdentifier(from:)) != nil
         }.count
         return videoClipCount <= 1 && photoVideoClipCount == 1
+    }
+
+    private static func normalizedPhotoLibraryIdentifier(_ identifier: String?) -> String? {
+        PhotoLibraryVideoPlaybackPipeline
+            .candidateLocalIdentifiers(from: identifier)
+            .last { !$0.lowercased().hasPrefix("ph://") }
     }
 
     static func photoLibraryIdentifier(from url: URL) -> String? {

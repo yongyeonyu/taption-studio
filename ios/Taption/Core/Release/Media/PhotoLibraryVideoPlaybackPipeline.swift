@@ -37,23 +37,70 @@ enum PhotoLibraryVideoPlaybackPipelineError: Error, Equatable, LocalizedError {
 
 enum PhotoLibraryVideoPlaybackPipeline {
     static func load(localIdentifier: String?) async throws -> PhotoLibraryVideoPlaybackAsset {
-        guard let localIdentifier, !localIdentifier.isEmpty else {
+        let candidateIdentifiers = candidateLocalIdentifiers(from: localIdentifier)
+        guard !candidateIdentifiers.isEmpty else {
             throw PhotoLibraryVideoPlaybackPipelineError.missingIdentifier
         }
 
         try await ensureReadAccess()
-        let fetchResult = PHAsset.fetchAssets(withLocalIdentifiers: [localIdentifier], options: nil)
-        guard let asset = fetchResult.firstObject else {
+        guard let asset = firstAvailableAsset(localIdentifiers: candidateIdentifiers) else {
             throw PhotoLibraryVideoPlaybackPipelineError.assetNotFound
         }
 
         let displayName = displayName(for: asset)
         let avAsset = try await requestAVAsset(for: asset)
         return PhotoLibraryVideoPlaybackAsset(
-            localIdentifier: localIdentifier,
+            localIdentifier: asset.localIdentifier,
             displayName: displayName,
             asset: avAsset
         )
+    }
+
+    static func candidateLocalIdentifiers(from localIdentifier: String?) -> [String] {
+        guard let localIdentifier else { return [] }
+        let trimmed = localIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return [] }
+
+        var candidates: [String] = []
+        func append(_ value: String?) {
+            guard let value else { return }
+            let normalized = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !normalized.isEmpty, !candidates.contains(normalized) else { return }
+            candidates.append(normalized)
+        }
+
+        append(trimmed)
+        append(trimmed.removingPercentEncoding)
+
+        let lowercased = trimmed.lowercased()
+        if lowercased.hasPrefix("ph://") {
+            let raw = String(trimmed.dropFirst("ph://".count))
+            append(raw)
+            append(raw.removingPercentEncoding)
+        }
+
+        if let url = URL(string: trimmed),
+           url.scheme?.lowercased() == "ph" {
+            let raw = "\(url.host ?? "")\(url.path)"
+            append(raw)
+            append(raw.removingPercentEncoding)
+            if let components = URLComponents(url: url, resolvingAgainstBaseURL: false) {
+                append(components.percentEncodedHost.map { "\($0)\(components.percentEncodedPath)" })
+                append(components.host.map { "\($0)\(components.path)" })
+            }
+        }
+
+        return candidates
+    }
+
+    private static func firstAvailableAsset(localIdentifiers: [String]) -> PHAsset? {
+        for identifier in localIdentifiers {
+            let fetchResult = PHAsset.fetchAssets(withLocalIdentifiers: [identifier], options: nil)
+            if let asset = fetchResult.firstObject {
+                return asset
+            }
+        }
+        return nil
     }
 
     static func ensureReadAccess() async throws {

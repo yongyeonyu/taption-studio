@@ -551,6 +551,8 @@ struct TimelineTrackpadView: View {
             isInverted: editorInterfaceSettings.invertsTrackpadDirection
         )
         let dampenedScale = pow(zoomState.scale, 0.75)
+        let fitToViewSensitivityMultiplier = TimelineTrackpadPanDirection
+            .navigationSensitivityMultiplier(isFitToView: zoomState.isFitToView)
         let targetFrame = NLEDragSkimmingPolicy.translatedFrame(
             anchorFrame: anchor.frame,
             viewportTranslationX: targetX - anchor.x,
@@ -559,6 +561,7 @@ struct TimelineTrackpadView: View {
             dampedTouchWidth: layout.viewportWidth * dampenedScale,
             sensitivity: Self.globalCanvasPanSensitivity
                 * editorInterfaceSettings.trackpadHorizontalSensitivityMultiplier
+                * fitToViewSensitivityMultiplier
                 * zoomSensitivityMultiplier,
             surface: .widgetPlayheadDrag
         )

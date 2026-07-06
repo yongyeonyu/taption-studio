@@ -381,17 +381,25 @@ extension ContentViewModel {
             let duration = videoState.durationFrameTime > 0
                 ? videoState.durationFrameTime
                 : waveform.duration
+            let progressCache = WaveformLowResolutionCache.build(
+                peaks: waveform.waveform,
+                duration: duration,
+                fps: videoState.fps,
+                sourceID: videoState.sourceName.isEmpty ? "waveform_progress" : videoState.sourceName
+            )
+            waveformPeaks = waveform.waveform
+            waveformCache = progressCache
             logAutomation(
                 "waveform_partial_loaded",
                 fields: [
                     "filename": .string(videoState.sourceName),
                     "source": .string(videoState.sourceName),
                     "peak_count": .int(waveform.waveform.count),
-                    "cache_level_count": .int(0),
+                    "cache_level_count": .int(progressCache.levels.count),
                     "duration": .double(duration),
                     "elapsed_ms": .int(max(0, elapsedMilliseconds)),
                     "state": .string(waveformLoadState.accessibilityValue),
-                    "render_applied": .bool(false),
+                    "render_applied": .bool(!progressCache.isEmpty),
                     "status": .string("partial")
                 ]
             )

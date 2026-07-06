@@ -302,7 +302,7 @@ extension ContentViewModelTests {
         #expect(model.waveformSpeechRegionLoadState == .loading(requestID: requestID, progress: 0.45))
     }
 
-    @Test func waveformProgressNotificationRecordsPartialWithoutReplacingVisibleCache() async {
+    @Test func waveformProgressNotificationAppliesPartialToVisibleCacheWhileLoading() async {
         var progressLogs: [[String: AutomationLogValue]] = []
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
             if event == "waveform_partial_loaded" {
@@ -337,11 +337,12 @@ extension ContentViewModelTests {
             !progressLogs.isEmpty
         }
 
-        #expect(model.waveformPeaks.isEmpty)
-        #expect(model.waveformCache.isEmpty)
+        #expect(model.waveformPeaks == waveform.waveform)
+        #expect(model.waveformCache.isEmpty == false)
+        #expect(model.waveformCache.levels.count > 0)
         #expect(model.waveformLoadState.isLoading)
-        #expect(progressLogs.first?["render_applied"] == .bool(false))
-        #expect(progressLogs.first?["cache_level_count"] == .int(0))
+        #expect(progressLogs.first?["render_applied"] == .bool(true))
+        #expect(progressLogs.first?["cache_level_count"] == .int(model.waveformCache.levels.count))
     }
 
     @Test func waveformProgressApplicationCapsNoisyPartialUpdates() async {
@@ -374,8 +375,9 @@ extension ContentViewModelTests {
         }
 
         #expect(progressLogCount == WaveformProgressApplicationState.maximumProgressLogCount)
-        #expect(model.waveformPeaks.isEmpty)
-        #expect(model.waveformCache.isEmpty)
+        #expect(model.waveformPeaks == waveform.waveform)
+        #expect(model.waveformCache.isEmpty == false)
+        #expect(model.waveformLoadState.isLoading)
     }
 
     @Test func waveformSpeechRegionDisplayProgressTicksAndCompletesVisibly() async {

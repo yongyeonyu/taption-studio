@@ -138,12 +138,12 @@ private final class SubtitleTimelineDisplayLineCache: ObservableObject {
     }
 }
 
-private struct SubtitleTimelineTextLayoutPass {
+struct SubtitleTimelineTextLayoutPass {
     let diagnostics: SegmentTimelineTextLayoutDiagnostics
     let displayLinesBySegmentID: [UUID: [String]]
 }
 
-private struct SubtitleTimelineStaticTextSourceResolution {
+struct SubtitleTimelineStaticTextSourceResolution {
     let blockLayouts: [SubtitleFrameTrackView.VisibleBlockLayout]
     let diagnostics: SegmentTimelineViewportStaticTextSourcePruningDiagnostics
 }
@@ -648,6 +648,7 @@ struct SubtitleFrameTrackView: View {
     @StateObject private var retainedRenderWindowCache = SubtitleSegmentRetainedRenderWindowCache()
     @StateObject private var blockCollectionCache = SubtitleFrameTrackBlockCollectionCache()
     @StateObject private var visibleLayoutCache = SubtitleFrameTrackVisibleLayoutCache()
+    @StateObject private var textLayoutPassCache = SubtitleFrameTrackTextLayoutPassCache()
     @StateObject private var staticTextSourceWindowCache = SubtitleTimelineStaticTextSourceWindowCache()
     @StateObject private var displayLineCache = SubtitleTimelineDisplayLineCache()
     @StateObject private var staticTextRasterCache = SubtitleTimelineStaticTextRasterCache()
@@ -1103,13 +1104,15 @@ struct SubtitleFrameTrackView: View {
                 contentWidth: layout.contentWidth,
                 retainsDuringPlayback: context.isPlaying
             )
-            let c125StaticTextSourceResolution = staticTextSourceResolution(
-                for: visibleBlockLayouts,
+            let textLayoutPassCacheResolution = cachedTextLayoutPassResolution(
+                visibleBlockLayouts: visibleBlockLayouts,
                 sourceWindow: c125StaticTextSourceWindow,
-                criticalSegmentIDs: c114InteractionCriticalSegmentIDs
+                criticalSegmentIDs: c114InteractionCriticalSegmentIDs,
+                timelineFontSize: EditorTextScaleMetrics.timelineFontSize(for: editorInterfaceSettings)
             )
-            let textLayoutPass = textLayoutPass(for: c125StaticTextSourceResolution.blockLayouts)
-            let textLayoutDiagnostics = textLayoutPass.diagnostics
+            let c125StaticTextSourceResolution = textLayoutPassCacheResolution.staticTextSourceResolution
+            let resolvedTextLayoutPass = textLayoutPassCacheResolution.textLayoutPass
+            let textLayoutDiagnostics = resolvedTextLayoutPass.diagnostics
             let staticRenderSignature = SegmentTimelineStaticRenderSignature.make(
                 renderBlocks: visibleRenderBlocks,
                 activeSubtitleID: renderedActiveSubtitleID,
@@ -1232,7 +1235,7 @@ struct SubtitleFrameTrackView: View {
                 let segment = blockLayout.block.segment
                 guard !segment.isGap,
                       !c116StaticTextLayerExclusionIDs.contains(segment.id),
-                      let displayLines = textLayoutPass.displayLinesBySegmentID[segment.id] else {
+                      let displayLines = resolvedTextLayoutPass.displayLinesBySegmentID[segment.id] else {
                     return nil
                 }
                 let displayWidth = max(1, blockLayout.visualWidth)
@@ -1591,7 +1594,7 @@ struct SubtitleFrameTrackView: View {
                         isLongPressSelected: isLongPressSelectedBlock,
                         isOverlappingSegment: isOverlappingSegmentBlock,
                         isBoundaryDragAdjustedSegment: isBoundaryDragAdjustedSegmentBlock,
-                        staticDisplayLines: textLayoutPass.displayLinesBySegmentID[segmentID],
+                        staticDisplayLines: resolvedTextLayoutPass.displayLinesBySegmentID[segmentID],
                         usesRetainedStaticTextLayer: c116StaticTextLayerSegmentIDs.contains(segmentID),
                         onTouchSelectSegment: callbacks.onTouchSelectSubtitleSegment,
                         onSelectSegment: handleSelectSegment,
@@ -2316,6 +2319,35 @@ struct SubtitleFrameTrackView: View {
                 viewportMaxX: sourceWindow.maxX
             )
         )
+    }
+
+    private func cachedTextLayoutPassResolution(
+        visibleBlockLayouts: [VisibleBlockLayout],
+        sourceWindow: SegmentTimelineViewportStaticTextSourceWindow,
+        criticalSegmentIDs: Set<UUID>,
+        timelineFontSize: CGFloat
+    ) -> SubtitleFrameTrackTextLayoutPassCacheResolution {
+        textLayoutPassCache.resolve(
+            visibleBlockLayouts: visibleBlockLayouts,
+            sourceWindow: sourceWindow,
+            criticalSegmentIDs: criticalSegmentIDs,
+            editingSubtitleID: context.editingSubtitleID,
+            timelineFontSize: timelineFontSize,
+            usesAggressivePhoneSegmentSimplification: { displayWidth in
+                usesAggressivePhoneSegmentSimplification(displayWidth: displayWidth)
+            }
+        ) {
+            let sourceResolution = staticTextSourceResolution(
+                for: visibleBlockLayouts,
+                sourceWindow: sourceWindow,
+                criticalSegmentIDs: criticalSegmentIDs
+            )
+            let pass = textLayoutPass(for: sourceResolution.blockLayouts)
+            return SubtitleFrameTrackTextLayoutPassCachePayload(
+                staticTextSourceResolution: sourceResolution,
+                textLayoutPass: pass
+            )
+        }
     }
 
     private func recordStaticRenderSurfaceRebuildIfNeeded(

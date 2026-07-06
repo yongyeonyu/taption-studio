@@ -59,6 +59,8 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(waveformSource.contains("private func nleClipWidgetSegmentBoxes("))
         #expect(waveformSource.contains("NLEClipStripView("))
         #expect(waveformSource.contains("nleClipSegmentBoxes("))
+        #expect(waveformSource.contains("clipSegmentBorderLineWidth = 1 / max(displayScale, 1)"))
+        #expect(waveformSource.contains("Color.blue.opacity(0.5)"))
         #expect(waveformSource.contains("selectedClipWaveformRange()"))
         #expect(waveformSource.contains("scrubGesturePriority: .highPriority"))
         #expect(waveformSource.contains("scrubTouchExclusionRects: { layout, size in"))
@@ -409,7 +411,8 @@ struct NLEClipStripTimelineLayoutTests {
 
         #expect(waveformSource.contains("Color.gray.opacity(block.isSelected ? 0.10 : 0.055)"))
         #expect(waveformSource.contains("widgetHeight: size.height"))
-        #expect(waveformSource.contains("height: max(1, widgetHeight - 2)"))
+        #expect(waveformSource.contains("clipSegmentHeight = max(1, widgetHeight - 2)"))
+        #expect(waveformSource.contains(".stroke(Color.blue.opacity(0.5), lineWidth: clipSegmentBorderLineWidth)"))
         #expect(waveformSource.contains("@StateObject private var nleClipStripBlockCache = NLEClipStripBlockCacheOwner()"))
         #expect(waveformSource.contains("let nleClipBlocks = nleClipStripBlockCache.blocks("))
         #expect(waveformSource.contains("waveformHeight: waveformPanelHeight,\n                                nleClipBlocks: nleClipBlocks"))
