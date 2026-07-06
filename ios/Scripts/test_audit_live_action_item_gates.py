@@ -112,6 +112,14 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
             "slice1_connected_ipad_go_no_go_proof_missing",
             items["nle-render-engine-restructure-retained-surfaces"]["blocked_reasons"],
         )
+        self.assertIn(
+            "slice0_remaining_flag_capture_and_diagnostic_guard_missing",
+            items["nle-render-engine-restructure-retained-surfaces"]["blocked_reasons"],
+        )
+        self.assertNotIn(
+            "vDSP waveform extraction",
+            " ".join(items["nle-render-engine-restructure-retained-surfaces"]["next_unblock_actions"]),
+        )
         self.assertEqual(
             items["touch-latency-procreate-class-input-pipeline"]["status"],
             "blocked",

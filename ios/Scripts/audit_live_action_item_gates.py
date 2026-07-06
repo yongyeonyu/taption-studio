@@ -720,18 +720,18 @@ def nle_render_engine_restructure_item() -> dict[str, Any]:
     return static_blocked_item(
         "nle-render-engine-restructure-retained-surfaces",
         blocked_reasons=[
-            "slice0_pre_engine_prerequisites_not_landed",
+            "slice0_remaining_flag_capture_and_diagnostic_guard_missing",
             "slice1_connected_ipad_go_no_go_proof_missing",
             "retained_surface_migration_not_implemented",
         ],
         next_unblock_actions=[
-            "Land slice-0 prerequisites: async diagnostics logging, vDSP waveform extraction, launch-resolved flags, analyzer engine profiles, screenshot diff harness, and hot-path cache-lane freeze.",
+            "Finish remaining slice-0 gates: launch-resolved flag freeze, actual screenshot captures, timeline_drag_preview_updated payload/sink guard, and C1xx cache-lane freeze.",
             "Run the slice-1 connected-iPad go/no-go proof for single render clock plus retained playhead layer at zoom > 1.",
             "Keep legacy SwiftUI/cached surfaces until each retained-surface slice has two consecutive connected-device passes.",
         ],
         proof_boundary=[
             "This item is an owner-approved render-architecture program, not a completed performance proof.",
-            "Blocked is expected until slice-0 prerequisites and the slice-1 device go/no-go proof exist.",
+            "Blocked is expected until the remaining slice-0 gates and the slice-1 device go/no-go proof exist.",
         ],
         facts={
             "target_architecture": "single_render_clock_snapshot_retained_surfaces",
