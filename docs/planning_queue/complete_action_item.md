@@ -15,6 +15,36 @@
 
 ## 2026-07-07
 
+### `cpd-capcut-opencut-public-reference-review`
+
+- 완료: 크PD broad review를 충분히 기다린 결과
+  `docs/agent_communication/sentinel/handoffs/20260706T171227Z-cpd-capcut-opencut-public-repo-applicability-review-.md`
+  가 `DEX_REVIEW_READY`로 생성됐다. Runtime evidence
+  `docs/agent_communication/runtime/cpd/20260706T171227Z-cpd.json` records
+  `terminal_reason=completed`, `stop_reason=end_turn`, and
+  `duration_ms=250998`, so the earlier two-minute cutoff is no longer treated
+  as enough for broad CPD review.
+- Dex 판정: 수정채택. The review is adopted only as clean-room concept
+  guidance: Group C may consider subtitle-gap / duplicate-take ideas as an
+  audio/subtitle auxiliary heuristic, Group E may use track/segment/material and
+  source/target timerange shapes to cross-check Taption timeline invariants, and
+  validation harness work may remember schema round-trip / keyframe-drift
+  cautions.
+- Dex 판정: Group D project-open / Photos album reopen gets no applicable
+  external-repo candidate from this review; it remains governed by Taption
+  internal logs, project restore code, and connected-iPad reopen proof.
+- Boundary: no public repo code, scripts, prompts, or proprietary file-format
+  behavior was imported. CapCut/JianYing draft/native-format compatibility is
+  not a Taption goal from this review, and undocumented/private project bundle
+  synthesis remains disallowed.
+- Owner files:
+  `docs/planning_queue/ACTION_ITEMS.md`,
+  `docs/agent_communication/sentinel/handoff.md`,
+  `docs/agent_communication/sentinel/handoffs/20260706T171227Z-cpd-capcut-opencut-public-repo-applicability-review-.md`.
+- Proof boundary: this closes only the CPD reference review and routing
+  classification. It does not implement any Group C/E feature, does not change
+  app code, and does not close any connected-device behavior proof.
+
 ### `integration-manager-agent-distribution-and-device-harness`
 
 - 완료: `ACTION_ITEMS.md`에 Dex integration-manager 운영 섹션을 추가해

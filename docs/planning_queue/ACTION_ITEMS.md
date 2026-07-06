@@ -151,10 +151,13 @@
   --status` before CPD work and `--probe` when CPD responsiveness is in
   question. If a CPD request returns no `DEX_REVIEW_READY` handoff, returns
   `aborted_streaming` / `tool_use`, creates an empty handoff, or stalls on a
-  broad task, Dex must immediately mark that slice stalled and redistribute it
-  to 보조1/보조2/보조3 or shrink it to a single-file CPD question. The physical
-  handoff file under `docs/agent_communication/sentinel/handoffs/*.md` remains
-  the source of truth; live chat/runtime JSON is only supporting evidence.
+  broad task after the agreed wait window, Dex must mark that slice stalled and
+  redistribute it to 보조1/보조2/보조3 or shrink it to a single-file CPD
+  question. Do not cut broad CPD reviews at the two-minute mark; wait at least
+  five minutes, or until the wrapper finishes, unless the task is blocking a
+  release-critical action that must be rerouted. The physical handoff file under
+  `docs/agent_communication/sentinel/handoffs/*.md` remains the source of truth;
+  live chat/runtime JSON is only supporting evidence.
 - CPD health proof requires at least two sample tasks showing status/probe,
   bounded delegate request, handoff file creation, timeout/stall fallback when
   applicable, and Dex classification. Current probe anchor:
@@ -168,6 +171,16 @@
   `--status`/`--probe` health only. Dex must define timeout from outside the
   wrapper for broad tasks; absent handoff file or missing leading
   `DEX_REVIEW_READY` means no-response/stalled, not a valid advisory result.
+- CPD reference review anchor
+  `docs/agent_communication/sentinel/handoffs/20260706T171227Z-cpd-capcut-opencut-public-repo-applicability-review-.md`
+  is adopted-with-modifications as a clean-room reference only. It does not add
+  a new live item and does not authorize importing code/scripts, reverse
+  engineering CapCut/JianYing project formats, or claiming compatibility with
+  proprietary/undocumented formats. Group D project-open / Photos reopen has no
+  applicable external-repo candidate from this review; keep that work on Taption
+  internal logs and app code. Usable concepts are limited to Group C audio/
+  subtitle auxiliary heuristics, Group E timeline source/target invariants, and
+  validation harness cautions.
 - Group completion requires Dex final review, focused tests, generic iOS build,
   connected-iPad proof when the item is device-gated, main commit/push, and
   iPad install/download before moving any live work to
@@ -194,6 +207,9 @@
     the VAD-menu video cut-boundary option and silence-overwrite bypass
     follow-up. Keep audio VAD, visual cut-boundary authority, ruler handles,
     magnetic snapping, and STT edge alignment as distinct proof surfaces.
+    Clean-room external reference, if used: subtitle-gap silence / duplicate
+    take collapse heuristics may inform an audio/subtitle auxiliary lane only;
+    they must not replace visual cut-boundary authority.
   - Group D, project-open + Photos album reopen:
     `project-open-time-to-interactive-and-browser-tap-feedback` and
     `photos-album-project-reopen-video-restore-regression`. Photos album
@@ -205,7 +221,10 @@
     length affordance, playhead slice action menu, upward-handle clip split, and
     main playback scissors cut at current playhead. Visual affordances remain
     dependent on retained/input proof where noted; model-side split tests can
-    proceed independently.
+    proceed independently. Clean-room external reference, if used: track ->
+    segment -> material and source/target timerange shapes may cross-check
+    Taption timeline snapshot invariants only; proprietary CapCut/JianYing
+    format compatibility remains out of scope.
   - Group F, editor layout/interaction:
     double-tap selected-subtitle centering before edit focus and edit-mode video
     player resize pushing main playback controls, plus
