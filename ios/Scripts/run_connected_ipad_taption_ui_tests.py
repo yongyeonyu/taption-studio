@@ -1,0 +1,301 @@
+#!/usr/bin/env python3
+"""Run or plan TaptionUITests only when a connected physical iPad is available."""
+
+from __future__ import annotations
+
+import argparse
+from datetime import UTC, datetime
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+from typing import Any
+
+
+DEFAULT_TEST_FILTERS = [
+    "TaptionUITests/TaptionUITests/testEditorAutomationIdentifiersExist",
+]
+
+PROOF_BOUNDARY = [
+    "This harness runs TaptionUITests/XCUITest on a connected physical iPad only.",
+    "status=skipped_no_connected_ipad is a recorded skip, not simulator proof.",
+    "XCUITest can collect fixture, log, screenshot, tap, and drag proof.",
+    "XCUITest does not replace physical multi-touch, real external keyboard, or manual feel proof.",
+]
+
+
+def run_command(command: list[str], cwd: Path, output_path: Path | None = None) -> dict[str, Any]:
+    completed = subprocess.run(
+        command,
+        cwd=cwd,
+        check=False,
+        text=True,
+        capture_output=True,
+    )
+    if output_path is not None:
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        output_path.write_text(completed.stdout + completed.stderr, encoding="utf-8")
+    return {
+        "command": command,
+        "exit_code": completed.returncode,
+        "stdout": completed.stdout,
+        "stderr": completed.stderr,
+        "output_path": str(output_path) if output_path else None,
+    }
+
+
+def load_device_list(repo_root: Path, report_dir: Path, fixture_json: Path | None) -> dict[str, Any]:
+    if fixture_json is not None:
+        return {
+            "status": "fixture",
+            "command": None,
+            "exit_code": 0,
+            "json_path": str(fixture_json),
+            "log_path": None,
+            "payload": json.loads(fixture_json.read_text(encoding="utf-8")),
+        }
+
+    with tempfile.NamedTemporaryFile(prefix="taption-devices-", suffix=".json", delete=False) as json_file:
+        json_path = Path(json_file.name)
+    log_path = report_dir / "devicectl-list-devices.log"
+    command = [
+        "xcrun",
+        "devicectl",
+        "list",
+        "devices",
+        "--json-output",
+        str(json_path),
+        "--log-output",
+        str(log_path),
+        "--quiet",
+    ]
+    result = run_command(command, repo_root)
+    payload: dict[str, Any] = {}
+    if json_path.exists() and json_path.stat().st_size > 0:
+        payload = json.loads(json_path.read_text(encoding="utf-8"))
+    return {
+        "status": "loaded" if result["exit_code"] == 0 else "failed",
+        "command": command,
+        "exit_code": result["exit_code"],
+        "json_path": str(json_path),
+        "log_path": str(log_path),
+        "stdout": result["stdout"],
+        "stderr": result["stderr"],
+        "payload": payload,
+    }
+
+
+def hardware_value(device: dict[str, Any], key: str) -> str:
+    value = device.get("hardwareProperties", {}).get(key)
+    return value if isinstance(value, str) else ""
+
+
+def device_name(device: dict[str, Any]) -> str:
+    value = device.get("deviceProperties", {}).get("name")
+    return value if isinstance(value, str) else ""
+
+
+def is_physical_ipad(device: dict[str, Any]) -> bool:
+    hardware = device.get("hardwareProperties", {})
+    device_type = hardware.get("deviceType")
+    marketing_name = hardware.get("marketingName")
+    reality = hardware.get("reality")
+    platform = hardware.get("platform")
+    is_ipad = device_type == "iPad" or (
+        isinstance(marketing_name, str) and "iPad" in marketing_name
+    )
+    is_physical = reality in (None, "", "physical")
+    return is_ipad and is_physical and platform in (None, "", "iOS", "iPadOS")
+
+
+def summarize_device(device: dict[str, Any]) -> dict[str, Any]:
+    hardware = device.get("hardwareProperties", {})
+    connection = device.get("connectionProperties", {})
+    identifier = device.get("identifier")
+    udid = hardware.get("udid")
+    return {
+        "identifier": identifier if isinstance(identifier, str) else None,
+        "hardware_udid": udid if isinstance(udid, str) else None,
+        "name": device_name(device),
+        "device_type": hardware.get("deviceType"),
+        "marketing_name": hardware.get("marketingName"),
+        "platform": hardware.get("platform"),
+        "reality": hardware.get("reality"),
+        "pairing_state": connection.get("pairingState"),
+        "transport_type": connection.get("transportType"),
+    }
+
+
+def select_connected_ipad(
+    payload: dict[str, Any],
+    requested_device_id: str | None,
+) -> tuple[dict[str, Any] | None, dict[str, Any]]:
+    devices = payload.get("result", {}).get("devices", [])
+    if not isinstance(devices, list):
+        devices = []
+    ipad_devices = [device for device in devices if isinstance(device, dict) and is_physical_ipad(device)]
+    if requested_device_id:
+        selected = next(
+            (
+                device
+                for device in ipad_devices
+                if device.get("identifier") == requested_device_id
+                or hardware_value(device, "udid") == requested_device_id
+            ),
+            None,
+        )
+        return selected, {
+            "status": "requested_available" if selected else "requested_unavailable",
+            "requested_device_id": requested_device_id,
+            "physical_ipad_count": len(ipad_devices),
+            "available_ipads": [summarize_device(device) for device in ipad_devices],
+        }
+
+    selected = ipad_devices[0] if ipad_devices else None
+    return selected, {
+        "status": "available" if selected else "skipped_no_connected_ipad",
+        "physical_ipad_count": len(ipad_devices),
+        "available_ipads": [summarize_device(device) for device in ipad_devices],
+    }
+
+
+def quote_shell(command: list[str]) -> str:
+    return " ".join(subprocess.list2cmdline([part]) for part in command)
+
+
+def build_xcodebuild_command(
+    ios_root: Path,
+    args: argparse.Namespace,
+    report_dir: Path,
+    destination_id: str,
+) -> list[str]:
+    result_bundle = args.result_bundle_path or report_dir / "taption-ui-tests.xcresult"
+    derived_data_path = args.derived_data_path or ios_root / "build/ConnectedIPadTaptionUITestsDerivedData"
+    command = [
+        "xcodebuild",
+        "test",
+        "-project",
+        str(ios_root / "taption.xcodeproj"),
+        "-scheme",
+        args.scheme,
+        "-configuration",
+        args.configuration,
+        "-destination",
+        f"platform=iOS,id={destination_id}",
+        "-derivedDataPath",
+        str(derived_data_path),
+        "-parallel-testing-enabled",
+        "NO",
+        "-resultBundlePath",
+        str(result_bundle),
+    ]
+    for test_filter in args.test_filter:
+        command.append(f"-only-testing:{test_filter}")
+    return command
+
+
+def current_git_sha(repo_root: Path) -> str:
+    result = run_command(["git", "-C", str(repo_root), "rev-parse", "HEAD"], repo_root)
+    return result["stdout"].strip() if result["exit_code"] == 0 else ""
+
+
+def write_manifest(path: Path, payload: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--repo-root", type=Path, default=Path(__file__).resolve().parents[2])
+    parser.add_argument("--run-id")
+    parser.add_argument("--report-dir", type=Path)
+    parser.add_argument("--manifest-path", type=Path)
+    parser.add_argument("--device-list-json", type=Path)
+    parser.add_argument("--device-id", default=os.environ.get("DEVICE_ID"))
+    parser.add_argument("--xcode-destination-id")
+    parser.add_argument("--scheme", default=os.environ.get("SCHEME", "Taption"))
+    parser.add_argument("--configuration", default=os.environ.get("CONFIGURATION", "Debug"))
+    parser.add_argument("--derived-data-path", type=Path)
+    parser.add_argument("--result-bundle-path", type=Path)
+    parser.add_argument("--xcodebuild-log-path", type=Path)
+    parser.add_argument("--test-filter", action="append", default=[])
+    parser.add_argument("--dry-run", action="store_true")
+    return parser
+
+
+def main() -> int:
+    args = build_parser().parse_args()
+    repo_root = args.repo_root.resolve()
+    ios_root = repo_root / "ios"
+    run_id = args.run_id or f"{datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')}-connected-ipad-taption-ui-tests"
+    report_dir = args.report_dir or ios_root / "Reports/BetaDeviceTest" / run_id
+    manifest_path = args.manifest_path or report_dir / "connected-ipad-taption-ui-tests.json"
+    xcodebuild_log_path = args.xcodebuild_log_path or report_dir / "taption-ui-tests-xcodebuild.log"
+    report_dir.mkdir(parents=True, exist_ok=True)
+    if not args.test_filter:
+        args.test_filter = list(DEFAULT_TEST_FILTERS)
+
+    device_list = load_device_list(repo_root, report_dir, args.device_list_json)
+    selected_device, device_check = select_connected_ipad(device_list["payload"], args.device_id)
+    connected_ipad_present = selected_device is not None
+
+    command: list[str] | None = None
+    xcode_result: dict[str, Any] | None = None
+    status = "skipped_no_connected_ipad"
+    exit_code = 0
+    destination_id: str | None = None
+    selected_summary = summarize_device(selected_device) if selected_device else None
+
+    if connected_ipad_present:
+        device_identifier = selected_device.get("identifier")
+        hardware_udid = hardware_value(selected_device, "udid")
+        destination_id = args.xcode_destination_id or hardware_udid or (
+            device_identifier if isinstance(device_identifier, str) else None
+        )
+        if destination_id is None:
+            status = "device_destination_unavailable"
+            exit_code = 2
+        else:
+            command = build_xcodebuild_command(ios_root, args, report_dir, destination_id)
+            if args.dry_run:
+                status = "command_available"
+            else:
+                xcode_result = run_command(command, repo_root, xcodebuild_log_path)
+                status = "passed" if xcode_result["exit_code"] == 0 else "failed"
+                exit_code = int(xcode_result["exit_code"])
+
+    payload = {
+        "schema_version": 1,
+        "run_id": run_id,
+        "git_sha": current_git_sha(repo_root),
+        "status": status,
+        "dry_run": args.dry_run,
+        "connected_ipad_present": connected_ipad_present,
+        "simulator_substituted": False,
+        "ui_test_harness_required_for_applicable_proof": connected_ipad_present,
+        "command_available": command is not None,
+        "selected_device": selected_summary,
+        "xcode_destination_id": destination_id,
+        "test_filters": args.test_filter,
+        "device_list": {
+            "status": device_list["status"],
+            "exit_code": device_list["exit_code"],
+            "json_path": device_list["json_path"],
+            "log_path": device_list["log_path"],
+        },
+        "device_check": device_check,
+        "command": command,
+        "command_text": quote_shell(command) if command else None,
+        "xcodebuild_log_path": str(xcodebuild_log_path) if command else None,
+        "xcodebuild_exit_code": xcode_result["exit_code"] if xcode_result else None,
+        "proof_boundary": PROOF_BOUNDARY,
+    }
+    write_manifest(manifest_path, payload)
+    print(json.dumps(payload, indent=2, sort_keys=True))
+    return exit_code
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
