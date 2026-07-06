@@ -679,6 +679,13 @@
   exclude-video gap routing. This keeps the local report tied to the production
   exporter contract without claiming real Final Cut Pro import or connected-iPad
   multiclip touch proof.
+- 2026-07-06 KST source slice: the local NLE compatibility report now includes
+  `undocumented_project_format_gates` for LumaFusion `.lfpackage` and VLLO
+  native project formats. Both remain explicitly
+  `blocked_undocumented_project_format`; Taption may use rendered video, SRT
+  sidecar, or FCPXML sidecar workflows, but native project compatibility stays
+  blocked until documented schema, vendor permission, or accepted user-owned
+  export samples exist.
 - Remaining actions:
   1. Keep LumaFusion `.lfpackage` and VLLO project compatibility blocked until
      official schema documentation, vendor permission, or accepted user-owned

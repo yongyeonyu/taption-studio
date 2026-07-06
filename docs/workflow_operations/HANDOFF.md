@@ -27,6 +27,14 @@ evidence surfaces.
 
 2026-07-06:
 
+- Latest NLE compatibility reporting slice: the local compatibility report now
+  includes `undocumented_project_format_gates` that keep LumaFusion `.lfpackage`
+  and VLLO native project compatibility explicitly blocked unless documented
+  schema, vendor permission, or accepted user-owned export samples exist. The
+  report writer focused test passed, NLE-specific audit assertions passed, and
+  full live-action audit remains red only due unrelated high-tier STT gates plus
+  existing live blockers. This does not close connected-device multiclip touch
+  proof.
 - Latest simulator-feasible NLE speed slice: C169 adds in-flight multisource
   composition rebuild coalescing. Same-signature rebuild requests now merge into
   the active generation through `NLEMultisourceCompositionInFlightRequest`,

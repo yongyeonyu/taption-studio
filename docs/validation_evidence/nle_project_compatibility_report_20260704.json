@@ -75,5 +75,39 @@
     "source_document_sha256": "60825f5e391805a0be6045b82aeedf49e5228851c88bb4fb561f2bf99ff0022b",
     "timeline_timebase_status": "passed",
     "validator_status": "passed"
+  },
+  "undocumented_project_format_gates": {
+    "lumafusion_lfpackage": {
+      "allowed_workflows": [
+        "rendered_video",
+        "srt_sidecar",
+        "fcpxml_sidecar"
+      ],
+      "format": "lumafusion_lfpackage",
+      "native_project_compatibility_claimed": false,
+      "private_bundle_synthesis_allowed": false,
+      "required_to_unblock": [
+        "documented_schema",
+        "vendor_permission",
+        "accepted_user_owned_export_samples"
+      ],
+      "status": "blocked_undocumented_project_format"
+    },
+    "vllo_project": {
+      "allowed_workflows": [
+        "rendered_video",
+        "srt_sidecar",
+        "fcpxml_sidecar"
+      ],
+      "format": "vllo_project",
+      "native_project_compatibility_claimed": false,
+      "private_bundle_synthesis_allowed": false,
+      "required_to_unblock": [
+        "documented_schema",
+        "vendor_permission",
+        "accepted_user_owned_export_samples"
+      ],
+      "status": "blocked_undocumented_project_format"
+    }
   }
 }

@@ -75,6 +75,21 @@ class NLEProjectCompatibilityReportWriterTests(unittest.TestCase):
         self.assertTrue(production["contract_checks"]["xctest_relative_media_reference_present"])
         self.assertTrue(production["contract_checks"]["xctest_source_timecode_present"])
         self.assertTrue(production["contract_checks"]["xctest_uhd_format_present"])
+        format_gates = payload["undocumented_project_format_gates"]
+        for gate_name in ["lumafusion_lfpackage", "vllo_project"]:
+            gate = format_gates[gate_name]
+            self.assertEqual(gate["status"], "blocked_undocumented_project_format")
+            self.assertFalse(gate["native_project_compatibility_claimed"])
+            self.assertFalse(gate["private_bundle_synthesis_allowed"])
+            self.assertEqual(gate["allowed_workflows"], ["rendered_video", "srt_sidecar", "fcpxml_sidecar"])
+            self.assertEqual(
+                gate["required_to_unblock"],
+                [
+                    "documented_schema",
+                    "vendor_permission",
+                    "accepted_user_owned_export_samples",
+                ],
+            )
 
 
 if __name__ == "__main__":

@@ -964,6 +964,9 @@ def nle_project_compatibility_item(repo_root: Path) -> dict[str, Any]:
     report = load_dict(report_path)
     package_report = report.get("taption_native_package") if isinstance(report, dict) else {}
     fcpxml_report = report.get("fcpxml") if isinstance(report, dict) else {}
+    undocumented_project_format_gates = (
+        report.get("undocumented_project_format_gates") if isinstance(report, dict) else {}
+    )
 
     def local_report_passed(section: Any) -> bool:
         return (
@@ -980,6 +983,33 @@ def nle_project_compatibility_item(repo_root: Path) -> dict[str, Any]:
 
     package_report_present = local_report_passed(package_report)
     fcpxml_report_present = local_report_passed(fcpxml_report)
+
+    def undocumented_project_format_blocks_present(value: Any) -> bool:
+        if not isinstance(value, dict):
+            return False
+        expected_workflows = ["rendered_video", "srt_sidecar", "fcpxml_sidecar"]
+        required_to_unblock = [
+            "documented_schema",
+            "vendor_permission",
+            "accepted_user_owned_export_samples",
+        ]
+        for gate_name in ["lumafusion_lfpackage", "vllo_project"]:
+            gate = value.get(gate_name)
+            if not isinstance(gate, dict):
+                return False
+            if gate.get("status") != "blocked_undocumented_project_format":
+                return False
+            if gate.get("native_project_compatibility_claimed") is not False:
+                return False
+            if gate.get("private_bundle_synthesis_allowed") is not False:
+                return False
+            if gate.get("allowed_workflows") != expected_workflows:
+                return False
+            if gate.get("required_to_unblock") != required_to_unblock:
+                return False
+        return True
+
+    format_blocks_present = undocumented_project_format_blocks_present(undocumented_project_format_gates)
     connected_touch_proof_present = bool(
         isinstance(report, dict)
         and report.get("connected_device_multiclip_touch_proof_present")
@@ -1000,17 +1030,33 @@ def nle_project_compatibility_item(repo_root: Path) -> dict[str, Any]:
         next_unblock_actions.append(
             "Implement FCPXML compatibility reporting for media relinking, clip order, clip boundaries, timebase, caption text/timing, and round-trip loss."
         )
+    if not format_blocks_present:
+        blocked_reasons.append("undocumented_project_format_blocks_missing")
+        next_unblock_actions.append(
+            "Record blocked_undocumented_project_format gates for LumaFusion .lfpackage and VLLO project formats before claiming native project compatibility."
+        )
     if not connected_touch_proof_present:
         blocked_reasons.append("connected_device_multiclip_touch_proof_missing")
         next_unblock_actions.append(
             "Capture connected-device touch proof for visible multiclip controls and the top/right X clip-delete route."
         )
-    accepted = local_gate_ready and package_report_present and fcpxml_report_present and connected_touch_proof_present
+    accepted = (
+        local_gate_ready
+        and package_report_present
+        and fcpxml_report_present
+        and format_blocks_present
+        and connected_touch_proof_present
+    )
     return {
         "id": "nle-project-compatibility-and-multiclip-editing",
         "status": "accepted" if accepted else "blocked",
         "accepted": accepted,
-        "safely_blocked": local_gate_ready and package_report_present and fcpxml_report_present,
+        "safely_blocked": (
+            local_gate_ready
+            and package_report_present
+            and fcpxml_report_present
+            and format_blocks_present
+        ),
         "blocked_reasons": blocked_reasons,
         "next_unblock_actions": next_unblock_actions,
         "facts": {
@@ -1022,12 +1068,19 @@ def nle_project_compatibility_item(repo_root: Path) -> dict[str, Any]:
             "report_status": report.get("status") if isinstance(report, dict) else "",
             "taption_package_round_trip_report_present": package_report_present,
             "fcpxml_compatibility_report_present": fcpxml_report_present,
+            "undocumented_project_format_blocks_present": format_blocks_present,
             "connected_device_multiclip_touch_proof_present": connected_touch_proof_present,
             "taption_package_round_trip_report": package_report if isinstance(package_report, dict) else {},
             "fcpxml_compatibility_report": fcpxml_report if isinstance(fcpxml_report, dict) else {},
+            "undocumented_project_format_gates": (
+                undocumented_project_format_gates
+                if isinstance(undocumented_project_format_gates, dict)
+                else {}
+            ),
         },
         "proof_boundary": [
             "Local Taption package/FCPXML compatibility reports are local fixture gates.",
+            "LumaFusion .lfpackage and VLLO native project compatibility remain blocked undocumented formats.",
             "They do not prove real Final Cut Pro import or connected-device multiclip touch interaction.",
         ],
     }

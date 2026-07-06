@@ -428,6 +428,30 @@ def validate_production_fcpxml_exporter_contract(repo_root: Path) -> dict[str, A
     }
 
 
+def undocumented_project_format_gates() -> dict[str, Any]:
+    common = {
+        "status": "blocked_undocumented_project_format",
+        "native_project_compatibility_claimed": False,
+        "private_bundle_synthesis_allowed": False,
+        "allowed_workflows": ["rendered_video", "srt_sidecar", "fcpxml_sidecar"],
+        "required_to_unblock": [
+            "documented_schema",
+            "vendor_permission",
+            "accepted_user_owned_export_samples",
+        ],
+    }
+    return {
+        "lumafusion_lfpackage": {
+            **common,
+            "format": "lumafusion_lfpackage",
+        },
+        "vllo_project": {
+            **common,
+            "format": "vllo_project",
+        },
+    }
+
+
 def build_report(repo_root: Path, work_dir: Path) -> dict[str, Any]:
     fixture = taption_package_fixture()
     paths = write_taption_package(work_dir, fixture)
@@ -450,6 +474,7 @@ def build_report(repo_root: Path, work_dir: Path) -> dict[str, Any]:
         "taption_native_package": package_report,
         "fcpxml": fcpxml_report,
         "production_fcpxml_exporter_contract": production_fcpxml_contract,
+        "undocumented_project_format_gates": undocumented_project_format_gates(),
         "connected_device_multiclip_touch_proof_present": False,
         "blocked_external_gates": ["connected_device_multiclip_touch_proof_missing"],
     }

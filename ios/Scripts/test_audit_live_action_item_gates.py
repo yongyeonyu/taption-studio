@@ -234,6 +234,22 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
                 "fcpxml_compatibility_report_present"
             ]
         )
+        self.assertTrue(
+            items["nle-project-compatibility-and-multiclip-editing"]["facts"][
+                "undocumented_project_format_blocks_present"
+            ]
+        )
+        nle_format_gates = items["nle-project-compatibility-and-multiclip-editing"]["facts"][
+            "undocumented_project_format_gates"
+        ]
+        self.assertEqual(
+            nle_format_gates["lumafusion_lfpackage"]["status"],
+            "blocked_undocumented_project_format",
+        )
+        self.assertEqual(
+            nle_format_gates["vllo_project"]["status"],
+            "blocked_undocumented_project_format",
+        )
 
     def test_enabled_automation_marks_physical_items_ready_for_device_proof(self) -> None:
         completed = run_audit(

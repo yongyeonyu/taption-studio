@@ -18,6 +18,22 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
   clip-boundary snap, album-project restore, fullscreen/global-canvas
   responsiveness fixes, C166 observer source-FPS restore, C167 source-FPS
   budget audit hardening, and TestFlight build `120` delivery.
+- latest P2 NLE undocumented project format gate validation:
+  - Scope: `docs/validation_evidence/nle_project_compatibility_report_20260704.json`
+    now records LumaFusion `.lfpackage` and VLLO native project formats as
+    `blocked_undocumented_project_format`, with native compatibility claims and
+    private bundle synthesis disabled. Allowed workflows remain rendered video,
+    SRT sidecar, and FCPXML sidecar until documented schema, vendor permission,
+    or accepted user-owned export samples exist.
+  - Focused report writer test passed:
+    `python3 -m unittest ios/Scripts/test_write_nle_project_compatibility_report.py`.
+  - NLE-specific audit assertions passed on current main: undocumented format
+    blocks are present and the NLE item still has only
+    `connected_device_multiclip_touch_proof_missing` as its blocked reason.
+  - Full `test_audit_live_action_item_gates.py` remains red because unrelated
+    `high-tier-stt1-stt2-vad-ensemble` gates are still expected-failing in the
+    current live queue.
+  - `git diff --check` passed.
 - latest C169 NLE multisource in-flight rebuild coalescing validation:
   - Scope: `scheduleNLEMultisourcePlayerRebuild` now tracks the active
     composition cache key and generation. Same-signature schedule requests while

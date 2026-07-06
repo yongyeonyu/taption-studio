@@ -15,6 +15,34 @@
 
 ## 2026-07-06
 
+### `P2 NLE undocumented project format gate`
+
+- 완료: NLE compatibility report에 `undocumented_project_format_gates`를
+  추가해 LumaFusion `.lfpackage`와 VLLO native project formats를 구조적으로
+  `blocked_undocumented_project_format` 상태로 고정했다. Native project
+  compatibility claim과 private bundle synthesis는 false이며, 허용 경로는
+  rendered video, SRT sidecar, FCPXML sidecar로 제한된다.
+- 완료: `audit_live_action_item_gates.py`가 이 blocked gate 구조를 요구하게
+  했고, 없으면 `undocumented_project_format_blocks_missing`으로 NLE compatibility
+  item을 막는다. 현재 NLE item의 남은 blocked reason은 기존
+  `connected_device_multiclip_touch_proof_missing` 하나다.
+- Owner files:
+  `docs/validation_evidence/nle_project_compatibility_report_20260704.json`,
+  `ios/Scripts/write_nle_project_compatibility_report.py`,
+  `ios/Scripts/test_write_nle_project_compatibility_report.py`,
+  `ios/Scripts/audit_live_action_item_gates.py`,
+  `ios/Scripts/test_audit_live_action_item_gates.py`.
+- 검증: `python3 -m unittest ios/Scripts/test_write_nle_project_compatibility_report.py`
+  통과. `git diff --check` 통과.
+- 검증: current main audit JSON에서 NLE-specific assertions 통과:
+  `undocumented_project_format_blocks_present=True`, LumaFusion/VLLO status
+  `blocked_undocumented_project_format`, native compatibility claimed false,
+  private bundle synthesis allowed false, and NLE blocked reasons remained only
+  `connected_device_multiclip_touch_proof_missing`.
+- 남은 게이트: this closes only the undocumented-format blocked-reporting
+  sub-action. The full NLE compatibility item remains open until connected-device
+  multiclip touch proof exists.
+
 ### `C169 NLE multisource in-flight rebuild coalescing`
 
 - 완료: `scheduleNLEMultisourcePlayerRebuild`가 같은 NLE composition
