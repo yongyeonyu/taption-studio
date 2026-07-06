@@ -101,6 +101,11 @@ struct GlobalKeyboardShortcutResponderTests {
         var playPauseCount = 0
         responder.onPlayPause = { playPauseCount += 1 }
 
+        #expect(
+            responder.keyCommands?.contains { command in
+                command.input == " " && command.modifierFlags.isEmpty
+            } == true
+        )
         responder.triggerSpacebarShortcutForTesting()
 
         #expect(playPauseCount == 1)
@@ -136,8 +141,15 @@ struct GlobalKeyboardShortcutResponderTests {
                 modifiers: []
             ) == .handled("tab")
         )
+        #expect(
+            responder.handleShortcutKeyBegan(
+                keyName: "forward_delete",
+                keyCode: .keyboardDeleteForward,
+                modifiers: [.control]
+            ) == .handled("delete_selected")
+        )
 
-        #expect(deleteCount == 1)
+        #expect(deleteCount == 2)
         #expect(editCount == 1)
         #expect(tabCount == 1)
     }
@@ -177,8 +189,22 @@ struct GlobalKeyboardShortcutResponderTests {
                 modifiers: [.alternate]
             ) == .handled("adjust_end_push")
         )
+        #expect(
+            responder.handleShortcutKeyBegan(
+                keyName: "left",
+                keyCode: .keyboardLeftArrow,
+                modifiers: [.command]
+            ) == .handled("adjust_start_pull")
+        )
+        #expect(
+            responder.handleShortcutKeyBegan(
+                keyName: "right",
+                keyCode: .keyboardRightArrow,
+                modifiers: [.command]
+            ) == .handled("adjust_start_push")
+        )
 
-        #expect(startAdjustments == [false, true])
+        #expect(startAdjustments == [false, true, false, true])
         #expect(endAdjustments == [false, true])
     }
 
@@ -214,14 +240,99 @@ struct GlobalKeyboardShortcutResponderTests {
         )
         #expect(
             responder.handleShortcutKeyBegan(
+                keyName: "left",
+                keyCode: .keyboardLeftArrow,
+                modifiers: []
+            ) == .handled("step_frame_left")
+        )
+        #expect(frameSteps == [-1, -1])
+        responder.handleShortcutKeyEnded(
+            keyName: "left",
+            keyCode: .keyboardLeftArrow,
+            modifiers: [],
+            phase: "cancelled"
+        )
+        #expect(
+            responder.handleShortcutKeyBegan(
+                keyName: "left",
+                keyCode: .keyboardLeftArrow,
+                modifiers: []
+            ) == .handled("step_frame_left")
+        )
+        #expect(frameSteps == [-1, -1, -1])
+        responder.handleShortcutKeyEnded(
+            keyName: "left",
+            keyCode: .keyboardLeftArrow,
+            modifiers: [],
+            phase: "ended"
+        )
+        #expect(
+            responder.handleShortcutKeyBegan(
                 keyName: "right",
                 keyCode: .keyboardRightArrow,
                 modifiers: []
             ) == .handled("step_frame_right")
         )
+        #expect(
+            responder.handleShortcutKeyBegan(
+                keyName: "right",
+                keyCode: .keyboardRightArrow,
+                modifiers: []
+            ) == .handled("step_frame_right")
+        )
+        #expect(frameSteps == [-1, -1, -1, 1])
         responder.handleShortcutKeyEnded(
             keyName: "right",
             keyCode: .keyboardRightArrow,
+            modifiers: [],
+            phase: "cancelled"
+        )
+        #expect(
+            responder.handleShortcutKeyBegan(
+                keyName: "right",
+                keyCode: .keyboardRightArrow,
+                modifiers: []
+            ) == .handled("step_frame_right")
+        )
+        #expect(frameSteps == [-1, -1, -1, 1, 1])
+        responder.handleShortcutKeyEnded(
+            keyName: "right",
+            keyCode: .keyboardRightArrow,
+            modifiers: [],
+            phase: "ended"
+        )
+        #expect(
+            responder.handleShortcutKeyBegan(
+                keyName: "up",
+                keyCode: .keyboardUpArrow,
+                modifiers: []
+            ) == .handled("move_up")
+        )
+        #expect(
+            responder.handleShortcutKeyBegan(
+                keyName: "up",
+                keyCode: .keyboardUpArrow,
+                modifiers: []
+            ) == .handled("move_up")
+        )
+        #expect(verticalMoves == ["up"])
+        responder.handleShortcutKeyEnded(
+            keyName: "up",
+            keyCode: .keyboardUpArrow,
+            modifiers: [],
+            phase: "ended"
+        )
+        #expect(
+            responder.handleShortcutKeyBegan(
+                keyName: "up",
+                keyCode: .keyboardUpArrow,
+                modifiers: []
+            ) == .handled("move_up")
+        )
+        #expect(verticalMoves == ["up", "up"])
+        responder.handleShortcutKeyEnded(
+            keyName: "up",
+            keyCode: .keyboardUpArrow,
             modifiers: [],
             phase: "cancelled"
         )
@@ -232,6 +343,7 @@ struct GlobalKeyboardShortcutResponderTests {
                 modifiers: []
             ) == .handled("move_up")
         )
+        #expect(verticalMoves == ["up", "up", "up"])
         responder.handleShortcutKeyEnded(
             keyName: "up",
             keyCode: .keyboardUpArrow,
@@ -245,9 +357,30 @@ struct GlobalKeyboardShortcutResponderTests {
                 modifiers: []
             ) == .handled("move_down")
         )
+        #expect(
+            responder.handleShortcutKeyBegan(
+                keyName: "down",
+                keyCode: .keyboardDownArrow,
+                modifiers: []
+            ) == .handled("move_down")
+        )
+        #expect(verticalMoves == ["up", "up", "up", "down"])
+        responder.handleShortcutKeyEnded(
+            keyName: "down",
+            keyCode: .keyboardDownArrow,
+            modifiers: [],
+            phase: "cancelled"
+        )
+        #expect(
+            responder.handleShortcutKeyBegan(
+                keyName: "down",
+                keyCode: .keyboardDownArrow,
+                modifiers: []
+            ) == .handled("move_down")
+        )
 
-        #expect(frameSteps == [-1, 1])
-        #expect(verticalMoves == ["up", "down"])
+        #expect(frameSteps == [-1, -1, -1, 1, 1])
+        #expect(verticalMoves == ["up", "up", "up", "down", "down"])
         responder.tearDownForDismantle()
     }
 }
