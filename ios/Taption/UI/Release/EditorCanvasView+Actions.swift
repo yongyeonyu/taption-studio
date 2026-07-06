@@ -494,6 +494,7 @@ extension EditorCanvasView {
     func cancelPendingSliceDraftInteractions() {
         pendingSubtitleSplitDraft = nil
         pendingSilencePlayheadAddDraft = nil
+        pendingPlayheadSliceAction = nil
         trackpadSliceVisualOffsetY = 0
         isPlayheadSliceDragActive = false
         isPlayheadMovementVisualActive = false
@@ -585,18 +586,18 @@ extension EditorCanvasView {
         )
         let playheadFrame = FrameClockSync.clampedFrame(videoState.currentFrame, totalFrames: timelineTotalFrames)
         if trackpadSliceVisualOffsetY <= -34 {
-            if timelineSliceEditTarget == .subtitle {
-                if let targets = resolvePlayheadSliceTargets(
-                    timelineSubtitles: timelineSubtitles,
+            if let targetSegmentID = upwardPlayheadSliceActionSegmentID(playheadFrame: playheadFrame) {
+                requestPlayheadSliceActionMenu(
+                    segmentID: targetSegmentID,
                     playheadFrame: playheadFrame,
-                    fps: videoState.normalizedFPS
-                ) {
-                    if let slice = targets.slice {
-                        requestSubtitleDelete(segmentID: slice.segmentID)
-                    } else if let silence = targets.silence {
-                        requestSubtitleDelete(segmentID: silence.silenceSegment.id)
-                    }
-                }
+                    source: "timeline_trackpad_upward_handle"
+                )
+            } else if timelineSliceEditTarget == .clip {
+                _ = requestSelectedNLEClipSplitIfAvailable(
+                    playheadFrame: playheadFrame,
+                    source: "timeline_trackpad_upward_handle",
+                    alignsSubtitleTiming: true
+                )
             }
             trackpadSliceVisualOffsetY = 0
             isPlayheadSliceDragActive = false
@@ -659,13 +660,18 @@ extension EditorCanvasView {
         handleTabPressed(source: source)
     }
 
-    private func requestSelectedNLEClipSplitIfAvailable(playheadFrame: Int) -> Bool {
+    func requestSelectedNLEClipSplitIfAvailable(
+        playheadFrame: Int,
+        source: String = "timeline_trackpad",
+        alignsSubtitleTiming: Bool = false
+    ) -> Bool {
         guard !nleTimelineClips.isEmpty else {
             logNLEClipSplitIgnored(
                 playheadFrame: playheadFrame,
                 reason: "no_timeline_clips",
                 selectedClipID: selectedNLEClipID,
-                syncedClipID: nil
+                syncedClipID: nil,
+                source: source
             )
             return false
         }
@@ -695,7 +701,8 @@ extension EditorCanvasView {
                 playheadFrame: playheadFrame,
                 reason: reason,
                 selectedClipID: selectedNLEClipID,
-                syncedClipID: syncedClipID
+                syncedClipID: syncedClipID,
+                source: source
             )
             return false
         }
@@ -706,20 +713,36 @@ extension EditorCanvasView {
         return requestNLEClipSplitFromPlayhead(
             clipID: splitClipID,
             playheadFrame: playheadFrame,
-            source: "timeline_trackpad"
+            source: source,
+            alignsSubtitleTiming: alignsSubtitleTiming
         )
+    }
+
+    func canSplitSelectedNLEClipAtPlayhead(playheadFrame: Int) -> Bool {
+        guard !nleTimelineClips.isEmpty else { return false }
+        let selectedSplitClipID = selectedNLEClipID.flatMap { clipID in
+            splittableNLEClipID(clipID, playheadFrame: playheadFrame)
+        }
+        if selectedSplitClipID != nil { return true }
+        return NLEMulticlipTimelinePlanner.syncedClipID(
+            at: playheadFrame,
+            in: nleTimelineClips
+        ).flatMap { clipID in
+            splittableNLEClipID(clipID, playheadFrame: playheadFrame)
+        } != nil
     }
 
     private func logNLEClipSplitIgnored(
         playheadFrame: Int,
         reason: String,
         selectedClipID: String?,
-        syncedClipID: String?
+        syncedClipID: String?,
+        source: String = "timeline_trackpad"
     ) {
         logEditorInteractionTrace(
             action: "nle_clip_split",
             phase: "ignored",
-            source: "timeline_trackpad",
+            source: source,
             fields: [
                 "playhead_frame": .int(playheadFrame),
                 "slice_edit_target": .string(TimelineSliceEditTarget.clip.rawValue),
@@ -747,7 +770,8 @@ extension EditorCanvasView {
     func requestNLEClipSplitFromPlayhead(
         clipID: String,
         playheadFrame: Int,
-        source: String
+        source: String,
+        alignsSubtitleTiming: Bool = false
     ) -> Bool {
         onPausePlaybackForTimelineInteraction()
         handleTimelineUserNavigationStarted()
@@ -772,8 +796,53 @@ extension EditorCanvasView {
                 ],
                 flush: true
             )
+            if alignsSubtitleTiming {
+                handleTabPressed(source: "\(source)_subtitle_timing_alignment")
+            }
         }
         return didSplit
+    }
+
+    func requestPlayheadSliceActionMenu(segmentID: UUID, playheadFrame: Int, source: String) {
+        onPausePlaybackForTimelineInteraction()
+        handleTimelineUserNavigationStarted()
+        cancelSubtitleSplitPopup()
+        cancelSilencePlayheadAddPopup()
+        cancelSubtitleMergeProposalPopup()
+        cancelSubtitleSelectionActionPopup()
+        cancelNLEClipMergeProposalPopup()
+        pendingPlayheadSliceAction = PlayheadSliceActionState(
+            segmentID: segmentID,
+            playheadFrame: playheadFrame,
+            canSplitClip: canSplitSelectedNLEClipAtPlayhead(playheadFrame: playheadFrame)
+        )
+        logEditorInteractionTrace(
+            action: "playhead_slice_action_menu",
+            phase: "presented",
+            source: source,
+            fields: [
+                "target_segment_id": .string(segmentID.uuidString),
+                "playhead_frame": .int(playheadFrame),
+                "can_split_clip": .bool(canSplitSelectedNLEClipAtPlayhead(playheadFrame: playheadFrame))
+            ],
+            flush: true
+        )
+    }
+
+    private func upwardPlayheadSliceActionSegmentID(playheadFrame: Int) -> UUID? {
+        if let targets = resolvePlayheadSliceTargets(
+            timelineSubtitles: timelineSubtitles,
+            playheadFrame: playheadFrame,
+            fps: videoState.normalizedFPS
+        ) {
+            if let slice = targets.slice {
+                return slice.segmentID
+            }
+            if let silence = targets.silence {
+                return silence.silenceSegment.id
+            }
+        }
+        return selectedSubtitleID
     }
 
     private static var isTrackpadTwoFingerSliceReplayContextActive: Bool {

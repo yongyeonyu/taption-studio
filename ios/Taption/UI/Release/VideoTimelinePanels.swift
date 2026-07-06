@@ -1830,8 +1830,13 @@ final class TimelineDragPreviewClock: ObservableObject {
             selector: #selector(TimelineDragPreviewClockTargetProxy.displayLinkDidTick)
         )
         if #available(iOS 15.0, *) {
-            let fps = Float(PlaybackRefreshClock.normalizedDisplayFPS(displayFPS))
-            link.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: fps, preferred: fps)
+            let resolvedDisplayFPS = PlaybackRefreshClock.normalizedDisplayFPS(displayFPS)
+            let fps = Float(resolvedDisplayFPS)
+            link.preferredFrameRateRange = CAFrameRateRange(
+                minimum: Float(PlaybackRefreshClock.preferredFrameRateMinimum(forDisplayFPS: resolvedDisplayFPS)),
+                maximum: fps,
+                preferred: fps
+            )
         } else {
             link.preferredFramesPerSecond = PlaybackRefreshClock.normalizedDisplayFPS(displayFPS)
         }
@@ -1842,8 +1847,13 @@ final class TimelineDragPreviewClock: ObservableObject {
     private func updateDisplayLinkFrameRate() {
         guard let displayLink else { return }
         if #available(iOS 15.0, *) {
-            let fps = Float(PlaybackRefreshClock.normalizedDisplayFPS(displayFPS))
-            displayLink.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: fps, preferred: fps)
+            let resolvedDisplayFPS = PlaybackRefreshClock.normalizedDisplayFPS(displayFPS)
+            let fps = Float(resolvedDisplayFPS)
+            displayLink.preferredFrameRateRange = CAFrameRateRange(
+                minimum: Float(PlaybackRefreshClock.preferredFrameRateMinimum(forDisplayFPS: resolvedDisplayFPS)),
+                maximum: fps,
+                preferred: fps
+            )
         } else {
             displayLink.preferredFramesPerSecond = PlaybackRefreshClock.normalizedDisplayFPS(displayFPS)
         }

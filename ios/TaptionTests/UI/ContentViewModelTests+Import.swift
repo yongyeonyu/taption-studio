@@ -1169,6 +1169,292 @@ extension ContentViewModelTests {
         ))
     }
 
+    @Test func importingProjectLevelPhotoLibraryAISSProjectRestoresSplitClipsWithoutPHSourcePaths() async throws {
+        let identifier = "C44AF739-127D-572D-AD83-417C7E879045/L0/001"
+        let encodedIdentifier = identifier.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed)
+            ?? identifier
+        let fixture = try makeAISSProjectFixture()
+        var manifest = try String(contentsOf: fixture.projectURL, encoding: .utf8)
+        manifest = manifest.replacingOccurrences(of: #""mode": "single""#, with: #""mode": "multiclip""#)
+        manifest = manifest.replacingOccurrences(
+            of: "\"primary_path\": \"project_video.mp4\",",
+            with: """
+            "primary_path": "ph://\(encodedIdentifier)",
+                        "media_source": "photo_library",
+                        "photo_library_identifier": "\(identifier)",
+            """
+        )
+        manifest = manifest.replacingOccurrences(
+            of: "\"tracks\": []",
+            with: """
+            "tracks": [
+                      {
+                        "id": "video_track_0",
+                        "type": "video",
+                        "clips": [
+                          {
+                            "id": "clip_0_photo",
+                            "type": "video",
+                            "source_path": "project_video.mp4",
+                            "timeline_start": 0,
+                            "timeline_end": 1,
+                            "timeline_start_frame": 0,
+                            "timeline_end_frame": 30,
+                            "source_start_frame": 0,
+                            "source_end_frame": 30,
+                            "source_duration": 1,
+                            "fps": 30,
+                            "width": 640,
+                            "height": 360,
+                            "source_frame_count": 30
+                          },
+                          {
+                            "id": "clip_1_photo",
+                            "type": "video",
+                            "source_path": "project_video.mp4",
+                            "timeline_start": 1,
+                            "timeline_end": 2,
+                            "timeline_start_frame": 30,
+                            "timeline_end_frame": 60,
+                            "source_start_frame": 30,
+                            "source_end_frame": 60,
+                            "source_duration": 1,
+                            "fps": 30,
+                            "width": 640,
+                            "height": 360,
+                            "source_frame_count": 30,
+                            "source_media_frame_count": 60
+                          }
+                        ]
+                      }
+                    ]
+            """
+        )
+        try manifest.write(to: fixture.projectURL, atomically: true, encoding: .utf8)
+
+        let videoURL = temporaryNLEVideoURL(filename: "project-level-photo-split-runtime.mov")
+        try await makeTinyNLEVideo(at: videoURL, frameCount: 60)
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(
+            previewMode: false,
+            photoLibraryVideoProjectLoader: { requestedIdentifier in
+                #expect(requestedIdentifier == identifier)
+                return PhotoLibraryVideoPlaybackAsset(
+                    localIdentifier: requestedIdentifier,
+                    displayName: "Project Level Photo Split Runtime.mov",
+                    asset: AVURLAsset(url: videoURL)
+                )
+            },
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+
+        model.handleImportResult(.success([fixture.projectURL]))
+
+        #expect(model.selectedPhotoLibraryVideoIdentifier == identifier)
+        #expect(model.nleTimelineClips.map(\.id) == ["clip_0_photo", "clip_1_photo"])
+        #expect(model.nleTimelineClips.allSatisfy { $0.sourceURL?.scheme?.lowercased() != "ph" })
+        #expect(!recorder.events.contains { event, _ in
+            event == "project_photo_video_restore_deferred_to_nle"
+        })
+        #expect(await waitForAutomationEvent(recorder, named: "project_photo_video_restored"))
+        let restoredEvent = recorder.events.last { event, _ in event == "project_photo_video_restored" }
+        #expect(restoredEvent?.1["nle_runtime_attached_clip_count"] == .int(2))
+        #expect(model.nleRuntimeAssetByClipID["clip_0_photo"] != nil)
+        #expect(model.nleRuntimeAssetByClipID["clip_1_photo"] != nil)
+        #expect(await waitForAutomationEvent(
+            recorder,
+            matching: { event, fields in
+                event == "nle_multisource_composition_rebuild_completed" &&
+                    fields["reason"] == .string("photo_library_project_runtime_attached") &&
+                    fields["clip_count"] == .int(2) &&
+                    fields["is_player_ready"] == .bool(true)
+            }
+        ))
+    }
+
+    @Test func importingProjectLevelPhotoLibraryAISSProjectDefersMixedUnidentifiedVideoSources() throws {
+        let identifier = "C44AF739-127D-572D-AD83-417C7E879045/L0/001"
+        let encodedIdentifier = identifier.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed)
+            ?? identifier
+        let fixture = try makeAISSProjectFixture()
+        var manifest = try String(contentsOf: fixture.projectURL, encoding: .utf8)
+        manifest = manifest.replacingOccurrences(of: #""mode": "single""#, with: #""mode": "multiclip""#)
+        manifest = manifest.replacingOccurrences(
+            of: "\"primary_path\": \"project_video.mp4\",",
+            with: """
+            "primary_path": "ph://\(encodedIdentifier)",
+                        "media_source": "photo_library",
+                        "photo_library_identifier": "\(identifier)",
+            """
+        )
+        manifest = manifest.replacingOccurrences(
+            of: "\"tracks\": []",
+            with: """
+            "tracks": [
+                      {
+                        "id": "video_track_0",
+                        "type": "video",
+                        "clips": [
+                          {
+                            "id": "clip_0_photo",
+                            "type": "video",
+                            "source_path": "project_video.mp4",
+                            "timeline_start": 0,
+                            "timeline_end": 1,
+                            "timeline_start_frame": 0,
+                            "timeline_end_frame": 30,
+                            "source_start_frame": 0,
+                            "source_end_frame": 30,
+                            "source_duration": 1,
+                            "fps": 30,
+                            "width": 640,
+                            "height": 360,
+                            "source_frame_count": 30
+                          },
+                          {
+                            "id": "clip_1_other_file",
+                            "type": "video",
+                            "source_path": "other_video.mov",
+                            "timeline_start": 1,
+                            "timeline_end": 2,
+                            "timeline_start_frame": 30,
+                            "timeline_end_frame": 60,
+                            "source_start_frame": 30,
+                            "source_end_frame": 60,
+                            "source_duration": 1,
+                            "fps": 30,
+                            "width": 640,
+                            "height": 360,
+                            "source_frame_count": 30
+                          }
+                        ]
+                      }
+                    ]
+            """
+        )
+        try manifest.write(to: fixture.projectURL, atomically: true, encoding: .utf8)
+
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(
+            previewMode: false,
+            photoLibraryVideoProjectLoader: { _ in
+                Issue.record("Mixed unidentified video sources should not use project-level direct Photos restore")
+                throw PhotoLibraryVideoPlaybackPipelineError.requestCancelled
+            },
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+
+        model.handleImportResult(.success([fixture.projectURL]))
+
+        #expect(model.selectedPhotoLibraryVideoIdentifier == identifier)
+        #expect(model.nleTimelineClips.map(\.id) == ["clip_0_photo", "clip_1_other_file"])
+        #expect(recorder.events.contains { event, _ in
+            event == "project_photo_video_restore_deferred_to_nle"
+        })
+        #expect(!recorder.events.contains { event, _ in
+            event == "project_photo_video_restored"
+        })
+        #expect(model.nleRuntimeAssetByClipID.isEmpty)
+    }
+
+    @Test func importingPhotoLibraryAISSProjectRestoresPHClipsWithNonVideoTypeLabels() async throws {
+        let identifier = "C44AF739-127D-572D-AD83-417C7E879045/L0/001"
+        let encodedIdentifier = identifier.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed)
+            ?? identifier
+        let fixture = try makeAISSProjectFixture()
+        var manifest = try String(contentsOf: fixture.projectURL, encoding: .utf8)
+        manifest = manifest.replacingOccurrences(of: #""mode": "single""#, with: #""mode": "multiclip""#)
+        manifest = manifest.replacingOccurrences(
+            of: "\"primary_path\": \"project_video.mp4\",",
+            with: """
+            "primary_path": "ph://\(encodedIdentifier)",
+                        "media_source": "photo_library",
+                        "photo_library_identifier": "\(identifier)",
+            """
+        )
+        manifest = manifest.replacingOccurrences(
+            of: "\"tracks\": []",
+            with: """
+            "tracks": [
+                      {
+                        "id": "photo_track_0",
+                        "type": "media",
+                        "clips": [
+                          {
+                            "id": "clip_0_photo",
+                            "type": "photo",
+                            "source_path": "ph://\(encodedIdentifier)",
+                            "timeline_start": 0,
+                            "timeline_end": 1,
+                            "timeline_start_frame": 0,
+                            "timeline_end_frame": 30,
+                            "source_start_frame": 0,
+                            "source_end_frame": 30,
+                            "source_duration": 1,
+                            "fps": 30,
+                            "width": 640,
+                            "height": 360,
+                            "source_frame_count": 60
+                          },
+                          {
+                            "id": "clip_1_photo",
+                            "type": "photo",
+                            "source_path": "ph://\(encodedIdentifier)",
+                            "timeline_start": 1,
+                            "timeline_end": 2,
+                            "timeline_start_frame": 30,
+                            "timeline_end_frame": 60,
+                            "source_start_frame": 30,
+                            "source_end_frame": 60,
+                            "source_duration": 1,
+                            "fps": 30,
+                            "width": 640,
+                            "height": 360,
+                            "source_frame_count": 60
+                          }
+                        ]
+                      }
+                    ]
+            """
+        )
+        try manifest.write(to: fixture.projectURL, atomically: true, encoding: .utf8)
+
+        let videoURL = temporaryNLEVideoURL(filename: "photo-project-runtime-nonvideo-labels.mov")
+        try await makeTinyNLEVideo(at: videoURL, frameCount: 60)
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(
+            previewMode: false,
+            photoLibraryVideoProjectLoader: { requestedIdentifier in
+                #expect(requestedIdentifier == identifier)
+                return PhotoLibraryVideoPlaybackAsset(
+                    localIdentifier: requestedIdentifier,
+                    displayName: "Photo Project Runtime Nonvideo Labels.mov",
+                    asset: AVURLAsset(url: videoURL)
+                )
+            },
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+
+        model.handleImportResult(.success([fixture.projectURL]))
+
+        #expect(model.selectedPhotoLibraryVideoIdentifier == identifier)
+        #expect(model.nleTimelineClips.map(\.id) == ["clip_0_photo", "clip_1_photo"])
+        #expect(!recorder.events.contains { event, _ in
+            event == "project_photo_video_restore_deferred_to_nle"
+        })
+        #expect(await waitForAutomationEvent(recorder, named: "project_photo_video_restored"))
+        let restoredEvent = recorder.events.last { event, _ in event == "project_photo_video_restored" }
+        #expect(restoredEvent?.1["nle_runtime_attached_clip_count"] == .int(2))
+        #expect(model.nleRuntimeAssetByClipID["clip_0_photo"] != nil)
+        #expect(model.nleRuntimeAssetByClipID["clip_1_photo"] != nil)
+    }
+
     @Test func importingMulticlipPhotoLibraryAISSProjectDefersDirectRuntimeRestoreToNLE() throws {
         let firstIdentifier = "C44AF739-127D-572D-AD83-417C7E879045/L0/001"
         let secondIdentifier = "C44AF739-127D-572D-AD83-417C7E879045/L0/002"

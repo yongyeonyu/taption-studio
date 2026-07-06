@@ -784,7 +784,7 @@ struct PlayheadInteractiveSliceOverlay: View {
     let onCommitSlice: (PlayheadSliceTarget) -> Void
     let onCommitSilenceAdd: (PlayheadSilenceTarget) -> Void
     let onCommitClipSlice: (PlayheadClipSliceTarget) -> Void
-    let onCommitDelete: (UUID) -> Void
+    let onCommitDelete: (UUID, Int) -> Void
     let onSliceDragOffsetChanged: (CGFloat) -> Void
 
     @State private var isDragging = false
@@ -1005,15 +1005,21 @@ struct PlayheadInteractiveSliceOverlay: View {
                         }
                     }
 
-                    if editTarget == .subtitle,
-                       value.translation.height <= -34,
-                       abs(value.translation.height) > abs(value.translation.width) * 1.2 {
-                        if let targetSegmentID = target?.segmentID {
-                            onCommitDelete(targetSegmentID)
-                            return
-                        } else if let silenceSegmentID = silenceTarget?.silenceSegment.id {
-                            onCommitDelete(silenceSegmentID)
-                            return
+                    if SubtitleSegmentSliceGesture.isCommittedPlayheadDeleteSlice(translation: value.translation) {
+                        switch editTarget {
+                        case .clip:
+                            if let clipTarget {
+                                onCommitClipSlice(clipTarget)
+                                return
+                            }
+                        case .subtitle:
+                            if let target {
+                                onCommitDelete(target.segmentID, target.splitFrame)
+                                return
+                            } else if let silenceTarget {
+                                onCommitDelete(silenceTarget.silenceSegment.id, silenceTarget.playheadFrame)
+                                return
+                            }
                         }
                     }
 

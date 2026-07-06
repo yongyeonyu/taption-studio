@@ -222,6 +222,7 @@ struct EditorCanvasView: View {
     @State var pendingSilencePlayheadAddDraft: SilencePlayheadAddDraftState?
     @State var pendingSubtitleMergeProposal: SubtitleSegmentMergeProposal?
     @State var pendingSubtitleSelectionAction: SubtitleSegmentSelectionActionState?
+    @State var pendingPlayheadSliceAction: PlayheadSliceActionState?
     @State var pendingNLEClipMergeProposal: NLEMulticlipTimelinePlanner.ClipMergeProposal?
     @State var activeSubtitleSelectionMove: SubtitleSegmentSelectionActionState?
     @State var pendingVideoFrameJumpDraft: VideoFrameJumpDraftState?
@@ -528,6 +529,7 @@ struct EditorCanvasView: View {
             && pendingSilencePlayheadAddDraft == nil
             && pendingSubtitleMergeProposal == nil
             && pendingSubtitleSelectionAction == nil
+            && pendingPlayheadSliceAction == nil
             && pendingNLEClipMergeProposal == nil
             && !isSubtitleStylePopupPresented
             && !isWhisperRecognitionPopupPresented

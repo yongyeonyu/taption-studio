@@ -36,38 +36,15 @@ struct PlaybackRefreshClockTests {
         #expect(PlaybackRefreshClock.observerFPS(forSourceFPS: 0, displayFPS: 60) == 60)
     }
 
-    @Test func energyAwareDisplayFPSKeepsFullRefreshOnlyWhenResourcesAreHealthy() {
-        #expect(
-            PlaybackRefreshClock.energyAwareDisplayFPS(
-                120,
-                lowPowerModeEnabled: false,
-                thermalState: .nominal,
-                performanceTier: .high
-            ) == 120
-        )
-        #expect(
-            PlaybackRefreshClock.energyAwareDisplayFPS(
-                120,
-                lowPowerModeEnabled: true,
-                thermalState: .nominal,
-                performanceTier: .high
-            ) == PlaybackRefreshClock.energySavingDisplayFPS
-        )
-        #expect(
-            PlaybackRefreshClock.energyAwareDisplayFPS(
-                120,
-                lowPowerModeEnabled: false,
-                thermalState: .serious,
-                performanceTier: .high
-            ) == PlaybackRefreshClock.energySavingDisplayFPS
-        )
-        #expect(
-            PlaybackRefreshClock.energyAwareDisplayFPS(
-                120,
-                lowPowerModeEnabled: false,
-                thermalState: .nominal,
-                performanceTier: .low
-            ) == PlaybackRefreshClock.energySavingDisplayFPS
-        )
+    @Test func displayFPSUsesDeviceMaximumWithoutEnergyDemotion() {
+        #expect(PlaybackRefreshClock.displayFPSForDeviceMaximum(120) == 120)
+        #expect(PlaybackRefreshClock.displayFPSForDeviceMaximum(60) == 60)
+        #expect(PlaybackRefreshClock.displayFPSForDeviceMaximum(0) == PlaybackRefreshClock.fallbackDisplayFPS)
+    }
+
+    @Test func preferredFrameRateMinimumAvoidsThirtyHertzDemotionOnHighRefreshDisplays() {
+        #expect(PlaybackRefreshClock.preferredFrameRateMinimum(forDisplayFPS: 120) == 80)
+        #expect(PlaybackRefreshClock.preferredFrameRateMinimum(forDisplayFPS: 60) == 60)
+        #expect(PlaybackRefreshClock.preferredFrameRateMinimum(forDisplayFPS: 30) == 30)
     }
 }

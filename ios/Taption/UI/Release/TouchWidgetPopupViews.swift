@@ -68,10 +68,30 @@ struct TouchWidgetPopupPlacementPolicy: Equatable, Sendable {
     }
 }
 
+struct PlayheadSliceActionState: Identifiable, Equatable, Sendable {
+    let id: UUID
+    let segmentID: UUID
+    let playheadFrame: Int
+    let canSplitClip: Bool
+
+    init(
+        segmentID: UUID,
+        playheadFrame: Int,
+        canSplitClip: Bool,
+        id: UUID = UUID()
+    ) {
+        self.id = id
+        self.segmentID = segmentID
+        self.playheadFrame = playheadFrame
+        self.canSplitClip = canSplitClip
+    }
+}
+
 struct TouchWidgetEditPopupLayer: View {
     let subtitleSplitDraft: SubtitleSplitDraftState?
     let subtitleMergeProposal: SubtitleSegmentMergeProposal?
     let subtitleSelectionActionState: SubtitleSegmentSelectionActionState?
+    let playheadSliceActionState: PlayheadSliceActionState?
     let nleClipMergeProposal: NLEMulticlipTimelinePlanner.ClipMergeProposal?
     let keyboardHeight: CGFloat
     let placementSource: String
@@ -87,6 +107,9 @@ struct TouchWidgetEditPopupLayer: View {
     let onConfirmSubtitleSelectionMerge: (SubtitleMergeStyle) -> Void
     let onConfirmSubtitleSelectionOverwrite: () -> Void
     let onConfirmDeleteSubtitleSelection: () -> Void
+    let onCancelPlayheadSliceAction: () -> Void
+    let onConfirmPlayheadSliceSubtitleDelete: () -> Void
+    let onConfirmPlayheadSliceClipSplit: () -> Void
     let onCancelNLEClipMergeProposal: () -> Void
     let onConfirmNLEClipMerge: () -> Void
     let onConfirmDeleteNLEClipMergeProposal: () -> Void
@@ -95,6 +118,7 @@ struct TouchWidgetEditPopupLayer: View {
         subtitleSplitDraft != nil
             || subtitleMergeProposal != nil
             || subtitleSelectionActionState != nil
+            || playheadSliceActionState != nil
             || nleClipMergeProposal != nil
     }
 
@@ -141,6 +165,20 @@ struct TouchWidgetEditPopupLayer: View {
                     onMerge: onConfirmSubtitleSelectionMerge,
                     onOverwrite: onConfirmSubtitleSelectionOverwrite,
                     onDelete: onConfirmDeleteSubtitleSelection
+                )
+            }
+        } else if let actionState = playheadSliceActionState {
+            TouchWidgetPopupContainer(
+                kind: "playhead_slice_action",
+                keyboardHeight: keyboardHeight,
+                placementSource: placementSource,
+                logsLayout: logsLayout,
+                onCancel: onCancelPlayheadSliceAction
+            ) {
+                PlayheadSliceActionPopupView(
+                    actionState: actionState,
+                    onDeleteSubtitle: onConfirmPlayheadSliceSubtitleDelete,
+                    onSplitClip: onConfirmPlayheadSliceClipSplit
                 )
             }
         } else if let proposal = nleClipMergeProposal {
@@ -579,6 +617,39 @@ struct SubtitleSelectionActionMenuState: Equatable, Sendable {
             overwriteEnabled: selection.allowsOverwrite,
             deleteEnabled: !selection.orderedDeleteSegmentIDs.isEmpty
         )
+    }
+}
+
+struct PlayheadSliceActionPopupView: View {
+    let actionState: PlayheadSliceActionState
+    let onDeleteSubtitle: () -> Void
+    let onSplitClip: () -> Void
+
+    var body: some View {
+        VStack(spacing: 8) {
+            SubtitleActionGridButton(
+                title: AppUIStrings.playheadSliceActionDeleteSubtitleTitle,
+                background: Color(red: 1.0, green: 0.24, blue: 0.32).opacity(0.92),
+                enabled: true,
+                accessibilityID: "button.playhead_slice_action.delete_subtitle",
+                action: onDeleteSubtitle
+            )
+            SubtitleActionGridButton(
+                title: AppUIStrings.playheadSliceActionSplitClipTitle,
+                background: Color.cyan.opacity(0.95),
+                enabled: actionState.canSplitClip,
+                accessibilityID: "button.playhead_slice_action.split_clip",
+                action: onSplitClip
+            )
+        }
+        .padding(16)
+        .frame(maxWidth: 320)
+        .background(Color(red: 0.035, green: 0.038, blue: 0.042))
+        .overlay(RoundedRectangle(cornerRadius: 0).stroke(Color.cyan.opacity(0.74), lineWidth: 1))
+        .shadow(color: Color.black.opacity(0.5), radius: 18, x: 0, y: 10)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("popup.playhead_slice_actions")
     }
 }
 

@@ -117,6 +117,7 @@ extension EditorCanvasView {
         pendingVideoFrameJumpDraft = nil
         pendingSubtitleMergeProposal = proposal
         pendingSubtitleSelectionAction = nil
+        pendingPlayheadSliceAction = nil
         pendingNLEClipMergeProposal = nil
         activeSubtitleSelectionMove = nil
         AutomationLogger.shared.log(
@@ -137,6 +138,7 @@ extension EditorCanvasView {
         pendingVideoFrameJumpDraft = nil
         editorMode = .normal(selectedID: selection.anchorSegmentID)
         pendingSubtitleSelectionAction = selection
+        pendingPlayheadSliceAction = nil
         pendingNLEClipMergeProposal = nil
         activeSubtitleSelectionMove = nil
         AutomationLogger.shared.log(
@@ -182,6 +184,7 @@ extension EditorCanvasView {
         pendingSilencePlayheadAddDraft = nil
         pendingSubtitleMergeProposal = nil
         pendingSubtitleSelectionAction = nil
+        pendingPlayheadSliceAction = nil
         activeSubtitleSelectionMove = nil
         pendingVideoFrameJumpDraft = nil
         editorMode = .normal(selectedID: selectedSubtitleID)
@@ -202,6 +205,7 @@ extension EditorCanvasView {
         pendingSilencePlayheadAddDraft = nil
         pendingSubtitleMergeProposal = nil
         pendingSubtitleSelectionAction = nil
+        pendingPlayheadSliceAction = nil
         pendingNLEClipMergeProposal = nil
         activeSubtitleSelectionMove = nil
         pendingVideoFrameJumpDraft = nil
@@ -605,6 +609,16 @@ extension EditorCanvasView {
         pendingSubtitleSelectionAction = nil
     }
 
+    func cancelPlayheadSliceActionMenu() {
+        if let actionState = pendingPlayheadSliceAction {
+            AutomationLogger.shared.log(
+                "playhead_slice_action_menu_cancelled",
+                fields: playheadSliceActionFields(actionState)
+            )
+        }
+        pendingPlayheadSliceAction = nil
+    }
+
     func cancelNLEClipMergeProposalPopup() {
         if let proposal = pendingNLEClipMergeProposal {
             AutomationLogger.shared.log(
@@ -613,6 +627,38 @@ extension EditorCanvasView {
             )
         }
         pendingNLEClipMergeProposal = nil
+    }
+
+    func confirmPlayheadSliceSubtitleDelete() {
+        guard let actionState = pendingPlayheadSliceAction else { return }
+        var fields = playheadSliceActionFields(actionState)
+        fields["action"] = .string("delete_subtitle")
+        fields["status"] = .string("requested")
+        AutomationLogger.shared.log("playhead_slice_action_menu_confirmed", fields: fields)
+        pendingPlayheadSliceAction = nil
+        requestSubtitleDelete(segmentID: actionState.segmentID)
+    }
+
+    func confirmPlayheadSliceClipSplit() {
+        guard let actionState = pendingPlayheadSliceAction else { return }
+        var fields = playheadSliceActionFields(actionState)
+        fields["action"] = .string("split_clip")
+        fields["status"] = .string("requested")
+        AutomationLogger.shared.log("playhead_slice_action_menu_confirmed", fields: fields)
+        pendingPlayheadSliceAction = nil
+        _ = requestSelectedNLEClipSplitIfAvailable(
+            playheadFrame: actionState.playheadFrame,
+            source: "playhead_slice_action_menu",
+            alignsSubtitleTiming: true
+        )
+    }
+
+    func playheadSliceActionFields(_ actionState: PlayheadSliceActionState) -> [String: AutomationLogValue] {
+        [
+            "target_segment_id": .string(actionState.segmentID.uuidString),
+            "playhead_frame": .int(actionState.playheadFrame),
+            "can_split_clip": .bool(actionState.canSplitClip)
+        ]
     }
 
     func confirmNLEClipMergeProposal() {
@@ -694,6 +740,7 @@ extension EditorCanvasView {
         cancelSilencePlayheadAddPopup()
         cancelSubtitleMergeProposalPopup()
         cancelSubtitleSelectionActionPopup()
+        cancelPlayheadSliceActionMenu()
         cancelNLEClipMergeProposalPopup()
         cancelSubtitleSelectionMove()
         onPausePlaybackForTimelineInteraction()
@@ -883,6 +930,7 @@ extension EditorCanvasView {
                 subtitleSplitDraft: pendingSubtitleSplitDraft,
                 subtitleMergeProposal: pendingSubtitleMergeProposal,
                 subtitleSelectionActionState: pendingSubtitleSelectionAction,
+                playheadSliceActionState: pendingPlayheadSliceAction,
                 nleClipMergeProposal: pendingNLEClipMergeProposal,
                 keyboardHeight: keyboardHeight,
                 placementSource: "editor_root",
@@ -898,6 +946,9 @@ extension EditorCanvasView {
                 onConfirmSubtitleSelectionMerge: confirmSubtitleSelectionMerge,
                 onConfirmSubtitleSelectionOverwrite: confirmSubtitleSelectionOverwrite,
                 onConfirmDeleteSubtitleSelection: confirmDeleteSubtitleSelection,
+                onCancelPlayheadSliceAction: cancelPlayheadSliceActionMenu,
+                onConfirmPlayheadSliceSubtitleDelete: confirmPlayheadSliceSubtitleDelete,
+                onConfirmPlayheadSliceClipSplit: confirmPlayheadSliceClipSplit,
                 onCancelNLEClipMergeProposal: cancelNLEClipMergeProposalPopup,
                 onConfirmNLEClipMerge: confirmNLEClipMergeProposal,
                 onConfirmDeleteNLEClipMergeProposal: confirmDeleteNLEClipMergeProposal

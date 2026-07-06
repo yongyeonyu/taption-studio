@@ -285,15 +285,20 @@ extension EditorCanvasView {
                     requestSilencePlayheadAdd: { silence, playheadFrame in
                         requestSilencePlayheadAdd(silence: silence, playheadFrame: playheadFrame)
                     },
-                    requestSubtitleDelete: { segmentID in
-                        requestSubtitleDelete(segmentID: segmentID)
+                    requestSubtitleDelete: { segmentID, playheadFrame in
+                        requestPlayheadSliceActionMenu(
+                            segmentID: segmentID,
+                            playheadFrame: playheadFrame,
+                            source: "playhead_slice_handle"
+                        )
                     },
                     requestNLEClipSplit: { clipID, splitFrame in
                         activateClipSliceEditTarget(source: "playhead_slice_handle")
                         _ = requestNLEClipSplitFromPlayhead(
                             clipID: clipID,
                             playheadFrame: splitFrame,
-                            source: "playhead_slice_handle"
+                            source: "playhead_slice_handle",
+                            alignsSubtitleTiming: true
                         )
                     },
                     requestSubtitleTimingAlignment: {

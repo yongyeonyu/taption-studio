@@ -669,10 +669,11 @@ private final class TimelinePlaybackRenderClock: ObservableObject {
     }
 
     private var frameRateRange: CAFrameRateRange {
-        CAFrameRateRange(
-            minimum: Float(PlaybackRefreshClock.minimumDisplayFPS),
-            maximum: Float(preferredDisplayFPS),
-            preferred: Float(preferredDisplayFPS)
+        let displayFPS = PlaybackRefreshClock.normalizedDisplayFPS(preferredDisplayFPS)
+        return CAFrameRateRange(
+            minimum: Float(PlaybackRefreshClock.preferredFrameRateMinimum(forDisplayFPS: displayFPS)),
+            maximum: Float(displayFPS),
+            preferred: Float(displayFPS)
         )
     }
 

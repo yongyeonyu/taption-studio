@@ -394,7 +394,10 @@ extension ContentViewModel {
             do {
                 let video = try await self.photoLibraryVideoProjectLoader(identifier)
                 guard self.photoLibraryVideoLoadRequestID == requestID,
-                      self.selectedPhotoLibraryVideoIdentifier == identifier else {
+                      Self.photoLibraryIdentifiersMatch(
+                        self.selectedPhotoLibraryVideoIdentifier,
+                        identifier
+                      ) else {
                     return
                 }
                 self.attachPhotoLibraryProjectVideo(
@@ -462,8 +465,16 @@ extension ContentViewModel {
         let attachedClipCount = attachNLEPhotoLibraryRuntimeAsset(
             video.asset,
             requestedIdentifier: requestedIdentifier,
-            reason: "photo_library_project_runtime_attached"
+            reason: "photo_library_project_runtime_attached",
+            attachesUnidentifiedPhotoClips: true,
+            unidentifiedPhotoClipSourceIdentities: projectLevelPhotoRuntimeSourceIdentitiesForDirectRestore()
         )
+        let projectVideoClipCount = nleTimelineClips.filter { clip in
+            clip.kind == .video || clip.timelineTrackType == "video"
+        }.count
+        let runtimeAttachmentStatus = projectVideoClipCount == 0 || attachedClipCount == projectVideoClipCount
+            ? "ok"
+            : (attachedClipCount == 0 ? "failed_runtime_attach" : "partial_runtime_attach")
         logAutomation(
             "project_photo_video_restored",
             fields: [
@@ -471,9 +482,10 @@ extension ContentViewModel {
                 "filename": .string(video.displayName),
                 "is_player_ready": .bool(player != nil),
                 "nle_runtime_attached_clip_count": .int(attachedClipCount),
+                "nle_video_clip_count": .int(projectVideoClipCount),
                 "waveform_request_id": .string(loadSession.waveformRequestID.uuidString),
                 "source": .string("photo_library_project"),
-                "status": .string("ok")
+                "status": .string(runtimeAttachmentStatus)
             ]
         )
     }
@@ -500,15 +512,25 @@ extension ContentViewModel {
     ) -> Bool {
         guard usesProjectNLETimeline else { return true }
         let videoClips = mapped.clips.filter { clip in
-            clip.kind == .video || clip.timelineTrackType == "video"
+            clip.kind == .video ||
+                clip.timelineTrackType == "video" ||
+                clip.sourceURL?.scheme?.lowercased() == "ph"
         }
         let videoClipCount = videoClips.count
+        if videoClipCount == 0, photoLibraryVideoIdentifier != nil {
+            return true
+        }
         let photoVideoIdentifiers = videoClips.compactMap { clip in
             clip.sourceURL
                 .flatMap(Self.photoLibraryIdentifier(from:))
                 .flatMap(Self.normalizedPhotoLibraryIdentifier)
         }
         let photoVideoClipCount = photoVideoIdentifiers.count
+        if videoClipCount > 0,
+           photoVideoClipCount == 0,
+           Self.normalizedPhotoLibraryIdentifier(photoLibraryVideoIdentifier) != nil {
+            return Self.unidentifiedVideoClipSourceIdentities(in: videoClips).count == 1
+        }
         if videoClipCount <= 1 && photoVideoClipCount == 1 {
             return true
         }
@@ -517,13 +539,71 @@ extension ContentViewModel {
               let expectedIdentifier = Self.normalizedPhotoLibraryIdentifier(photoLibraryVideoIdentifier) else {
             return false
         }
-        return Set(photoVideoIdentifiers) == [expectedIdentifier]
+        return photoVideoIdentifiers.allSatisfy {
+            Self.photoLibraryIdentifiersMatch($0, expectedIdentifier)
+        }
     }
 
     private static func normalizedPhotoLibraryIdentifier(_ identifier: String?) -> String? {
-        PhotoLibraryVideoPlaybackPipeline
+        guard let candidate = PhotoLibraryVideoPlaybackPipeline
             .candidateLocalIdentifiers(from: identifier)
-            .last { !$0.lowercased().hasPrefix("ph://") }
+            .reversed()
+            .first(where: { !$0.lowercased().hasPrefix("ph://") }) else {
+            return nil
+        }
+        return (candidate.removingPercentEncoding ?? candidate)
+            .precomposedStringWithCanonicalMapping
+    }
+
+    static func normalizedPhotoLibraryIdentifierCandidates(from identifier: String?) -> Set<String> {
+        Set(
+            PhotoLibraryVideoPlaybackPipeline
+                .candidateLocalIdentifiers(from: identifier)
+                .compactMap { candidate -> String? in
+                    guard !candidate.lowercased().hasPrefix("ph://") else { return nil }
+                    let normalized = (candidate.removingPercentEncoding ?? candidate)
+                        .trimmingCharacters(in: .whitespacesAndNewlines)
+                        .precomposedStringWithCanonicalMapping
+                    return normalized.isEmpty ? nil : normalized
+                }
+        )
+    }
+
+    static func photoLibraryIdentifiersMatch(_ lhs: String?, _ rhs: String?) -> Bool {
+        let left = normalizedPhotoLibraryIdentifierCandidates(from: lhs)
+        let right = normalizedPhotoLibraryIdentifierCandidates(from: rhs)
+        return !left.isEmpty && !right.isEmpty && !left.isDisjoint(with: right)
+    }
+
+    private func projectLevelPhotoRuntimeSourceIdentitiesForDirectRestore() -> Set<String> {
+        let sourceIdentities = Self.unidentifiedVideoClipSourceIdentities(in: nleTimelineClips)
+        return sourceIdentities.count == 1 ? sourceIdentities : []
+    }
+
+    private static func unidentifiedVideoClipSourceIdentities(
+        in clips: [AISSProjectMappedClip]
+    ) -> Set<String> {
+        Set(clips.compactMap { clip in
+            guard isUnidentifiedVideoClip(clip),
+                  let sourceURL = clip.sourceURL else {
+                return nil
+            }
+            return runtimeSourceIdentity(for: sourceURL)
+        })
+    }
+
+    static func isUnidentifiedVideoClip(_ clip: AISSProjectMappedClip) -> Bool {
+        guard clip.kind == .video || clip.timelineTrackType == "video" else { return false }
+        guard clip.sourceURL?.scheme?.lowercased() != "ph" else { return false }
+        return normalizedPhotoLibraryIdentifierCandidates(
+            from: clip.sourceURL.flatMap(photoLibraryIdentifier(from:))
+        ).isEmpty
+    }
+
+    static func runtimeSourceIdentity(for url: URL) -> String {
+        let value = url.isFileURL ? url.standardizedFileURL.path : url.absoluteString
+        return value.trimmingCharacters(in: .whitespacesAndNewlines)
+            .precomposedStringWithCanonicalMapping
     }
 
     static func photoLibraryIdentifier(from url: URL) -> String? {

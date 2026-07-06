@@ -1098,6 +1098,16 @@
   the album-backed project as the behavior proof surface. This item reopens
   that proof surface as live because the owner reports the behavior still
   fails.
+- 2026-07-07 KST source/build/install follow-up: Dex diagnosed the latest iPad
+  log chain as project-level Photos restore deferring to NLE reattach and
+  failing all clips with `asset_not_found` while Photos access was `granted`.
+  The source fix now allows project-level Photos restore for split/multiclip
+  clips that lack per-clip `ph://` source URLs, attaches the restored `AVAsset`
+  to unidentified project-photo video clips, and removes the cancelled false-ok
+  reattach log. This is recorded in
+  `docs/planning_queue/complete_action_item.md` as a completed local/install
+  slice; the live item remains open until the same album-backed project reopens
+  successfully on the connected iPad with current-session playback logs.
 - Evidence anchors to inspect before implementation:
   `ios/Taption/UI/Release/ContentViewModel+ProjectImports.swift`
   (`loadAISSProject`, `restorePhotoLibraryVideoForProjectLoad`,

@@ -9,22 +9,21 @@ enum PlaybackRefreshClock {
     static let fallbackDisplayFPS = 60
     static let minimumObserverFPS = 1
     static let minimumDisplayFPS = 30
+    static let preferredMinimumDisplayFPS = 80
     static let maximumDisplayFPS = 240
-    static let energySavingDisplayFPS = 30
 
     static func supportedDisplayFPS(
-        profile: DeviceResourceProfile = DeviceResourceManager.currentProfile()
+        profile _: DeviceResourceProfile = DeviceResourceManager.currentProfile()
     ) -> Int {
         #if canImport(UIKit)
-        return energyAwareDisplayFPS(
-            UIScreen.main.maximumFramesPerSecond,
-            lowPowerModeEnabled: profile.lowPowerModeEnabled,
-            thermalState: profile.thermalState,
-            performanceTier: profile.performanceTier
-        )
+        return displayFPSForDeviceMaximum(UIScreen.main.maximumFramesPerSecond)
         #else
         return fallbackDisplayFPS
         #endif
+    }
+
+    static func displayFPSForDeviceMaximum(_ fps: Int) -> Int {
+        normalizedDisplayFPS(fps)
     }
 
     static func normalizedDisplayFPS(_ fps: Int) -> Int {
@@ -34,20 +33,9 @@ enum PlaybackRefreshClock {
         return min(maximumDisplayFPS, max(minimumDisplayFPS, fps))
     }
 
-    static func energyAwareDisplayFPS(
-        _ fps: Int,
-        lowPowerModeEnabled: Bool,
-        thermalState: ProcessInfo.ThermalState,
-        performanceTier: DevicePerformanceTier
-    ) -> Int {
-        let normalized = normalizedDisplayFPS(fps)
-        guard lowPowerModeEnabled
-                || thermalState == .serious
-                || thermalState == .critical
-                || performanceTier == .low else {
-            return normalized
-        }
-        return min(normalized, energySavingDisplayFPS)
+    static func preferredFrameRateMinimum(forDisplayFPS displayFPS: Int) -> Int {
+        let normalized = normalizedDisplayFPS(displayFPS)
+        return min(preferredMinimumDisplayFPS, normalized)
     }
 
     static func observerInterval(forDisplayFPS displayFPS: Int = supportedDisplayFPS()) -> CMTime {

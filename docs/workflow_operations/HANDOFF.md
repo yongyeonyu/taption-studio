@@ -27,6 +27,22 @@ evidence surfaces.
 
 2026-07-06:
 
+- Latest Photos project / refresh-rate / slice-action source slice: Dex used
+  latest connected-iPad app-container logs to trace the album-project failure to
+  project-level Photos restore deferring into NLE runtime reattach with
+  `asset_not_found` under granted Photos access, plus a cancelled false-ok
+  reattach row. Source now restores project-level Photos assets for split
+  timelines whose clips lack per-clip `ph://` URLs, attaches that runtime asset
+  to unidentified project-photo video clips, avoids false-ok cancelled reattach
+  logging, and surfaces full-access missing-asset failures. Timeline/playback
+  display links now use device maximum display FPS with a high preferred
+  minimum instead of the old min-30 demotion. Upward subtitle/playhead handle
+  gestures now present a `Subtitle Delete` / `Clip Split` menu, and clip split
+  reuses the existing Tab/current-playhead subtitle timing alignment path.
+  Focused connected-iPad tests, generic iOS build, `git diff --check`, and
+  connected-iPad install/launch passed. This is source/build/install proof; the
+  Photos live item still requires a same-project connected-iPad reopen success
+  log before closure.
 - Latest external-keyboard regression diagnostic slice: Dex adopted CPD packet
   `docs/agent_communication/sentinel/handoffs/20260706T150435Z-cpd-external-keyboard-regression-first-responder-ins.md`
   and added shortcut responder lifecycle / first-responder owner probe logging

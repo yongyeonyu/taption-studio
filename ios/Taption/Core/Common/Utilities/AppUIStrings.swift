@@ -262,6 +262,8 @@ enum AppUIStrings {
     static let segmentSelectionActionOverwriteTitle = "Overwrite"
     static let segmentSelectionActionMoveTitle = "Move"
     static let segmentSelectionActionDeleteTitle = "Delete"
+    static let playheadSliceActionDeleteSubtitleTitle = "Subtitle Delete"
+    static let playheadSliceActionSplitClipTitle = "Clip Split"
     static let segmentBoundaryAdjustedMessage = "Segment boundary adjusted."
     static let subtitleSegmentMovedMessage = "Subtitle segment moved."
     static let subtitleSegmentsMergedMessage = "Subtitle segments merged."

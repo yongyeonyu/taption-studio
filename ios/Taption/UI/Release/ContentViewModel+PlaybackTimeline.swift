@@ -423,10 +423,14 @@ extension ContentViewModel {
                 ]
             )
         }
-        syncTimelineNavigationSelection(
-            targetFrame: targetFrame,
-            allowEdgeFallback: !avoidEdgeSubtitleSelection
-        )
+        let shouldSyncNavigationSelection =
+            shouldSeek || finished || !usesGlobalCanvasOverviewSeekThrottle
+        if shouldSyncNavigationSelection {
+            syncTimelineNavigationSelection(
+                targetFrame: targetFrame,
+                allowEdgeFallback: !avoidEdgeSubtitleSelection
+            )
+        }
         if finished {
             logAutomation(
                 "timeline_navigation_scrubbed",

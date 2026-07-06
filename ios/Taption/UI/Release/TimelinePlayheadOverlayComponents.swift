@@ -182,7 +182,7 @@ struct TimelinePlayheadOverlayView: View {
     let onScrubPlayheadFrame: (Int, Bool) -> Void
     let requestSubtitleSplit: (UUID, Int) -> Void
     let requestSilencePlayheadAdd: (SubtitleSegment, Int) -> Void
-    let requestSubtitleDelete: (UUID) -> Void
+    let requestSubtitleDelete: (UUID, Int) -> Void
     let requestNLEClipSplit: (String, Int) -> Void
     let requestSubtitleTimingAlignment: () -> Void
     let onSliceDragOffsetChanged: (CGFloat) -> Void
@@ -351,8 +351,8 @@ struct TimelinePlayheadOverlayView: View {
                 onCommitClipSlice: { target in
                     requestNLEClipSplit(target.clipID, target.splitFrame)
                 },
-                onCommitDelete: { segmentID in
-                    requestSubtitleDelete(segmentID)
+                onCommitDelete: { segmentID, playheadFrame in
+                    requestSubtitleDelete(segmentID, playheadFrame)
                 },
                 onSliceDragOffsetChanged: onSliceDragOffsetChanged
             )

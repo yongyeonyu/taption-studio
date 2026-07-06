@@ -13,6 +13,99 @@
   `docs/archive_legacy/history_ledgers_20260628/complete_action_item_complete.md`로
   분리 이관했다.
 
+## 2026-07-07
+
+### `photos-album-project-reopen-video-restore-regression` project-level restore slice
+
+- 완료: 최신 connected-iPad app-container diagnostic log
+  `ios/Reports/Automation/20260707-004501-album-project-picker-stutter-latest-latest.jsonl`
+  에서 앨범 프로젝트 reopen 실패가
+  `project_photo_video_restore_deferred_to_nle` 이후
+  `nle_photo_library_runtime_reattachment_completed`의
+  `failure_reasons=asset_not_found`, `photo_access_status=granted`로 끝나는
+  경로임을 확인했다. 같은 구간에서 취소된 reattach task가
+  `reattached_clip_count=0`인데 `status=ok`로 찍히는 false-ok 로그도
+  확인했다.
+- 완료: project-level Photos identifier가 있고 split/multiclip video clips가
+  `ph://` source URL을 보존하지 못한 경우에도 direct project Photos restore를
+  허용하고, 복원된 `AVAsset`을 matching 또는 unidentified project-photo video
+  clips에 붙이도록 했다. Fallback attach는 unidentified video clips가 모두
+  같은 source identity를 가리킬 때만 허용해 mixed-source project에 같은
+  Photos asset을 과하게 붙이지 않도록 제한했다.
+- 완료: cancelled Photos runtime reattach work는 completion log를 남기지
+  않으며, completion status는 requested target 전체가 reattached 되었을 때만
+  `ok`가 된다. Full-access `asset_not_found` 실패는 limited-library-only
+  분기에서 조용히 빠지지 않고 user-visible missing-photo status/log를 남긴다.
+  Direct project restore log도 player는 준비됐지만 NLE runtime clip attach가
+  불완전하면 `failed_runtime_attach` 또는 `partial_runtime_attach`를 남긴다.
+- Owner files:
+  `ios/Taption/UI/Release/ContentViewModel+ProjectImports.swift`,
+  `ios/Taption/UI/Release/ContentViewModel+NLEMulticlip.swift`,
+  `ios/TaptionTests/UI/ContentViewModelTests+Import.swift`,
+  `ios/TaptionTests/UI/ContentViewModelTests+NLERuntimeRestore.swift`.
+- 검증: connected-iPad focused tests 통과:
+  `TaptionTests/ContentViewModelTests/importingProjectLevelPhotoLibraryAISSProjectRestoresSplitClipsWithoutPHSourcePaths`,
+  `TaptionTests/ContentViewModelTests/importingProjectLevelPhotoLibraryAISSProjectDefersMixedUnidentifiedVideoSources`,
+  `TaptionTests/ContentViewModelTests/photoLibraryRuntimeReattachmentReportsMissingAssetFailureWithoutFalseOK`,
+  and
+  `TaptionTests/ContentViewModelTests/importingPhotoLibraryAISSProjectRestoresPHClipsWithNonVideoTypeLabels`.
+- 검증: `git diff --check` 통과, generic iOS build 통과, connected iPad
+  install/launch 통과.
+- 남은 게이트: this does not close the live item. The same album-backed project
+  must be reopened on the connected iPad after install, and current-session logs
+  must show the full success chain through restored video playback.
+
+### `playhead-slice-action-menu-and-clip-split-alignment`
+
+- 완료: subtitle/playhead handle upward gesture no longer deletes the selected
+  subtitle immediately. It presents a popup with `Subtitle Delete` first and
+  `Clip Split` second.
+- 완료: popup `Clip Split` routes through selected/synced NLE clip split and then
+  reuses the existing Tab/current-playhead subtitle timing alignment path so the
+  subtitle moves within the same behavior range as the existing alignment
+  command.
+- 완료: clip-target upward gesture still supports direct clip split in clip edit
+  mode, and direct playhead handle clip split now also requests subtitle timing
+  alignment.
+- Owner files:
+  `ios/Taption/UI/Release/EditorCanvasView+Actions.swift`,
+  `ios/Taption/UI/Release/EditorCanvasView+Popups.swift`,
+  `ios/Taption/UI/Release/EditorCanvasView+Widgets.swift`,
+  `ios/Taption/UI/Release/TimelinePlayheadView.swift`,
+  `ios/Taption/UI/Release/TouchWidgetPopupViews.swift`,
+  `ios/Taption/Core/Common/Utilities/AppUIStrings.swift`,
+  `ios/Taption/Core/Common/Help/HelpLanguage.swift`,
+  `ios/TaptionTests/UX/NLEClipStripTimelineLayoutTests.swift`.
+- 검증: connected-iPad focused source-guard tests 통과:
+  `TaptionTests/NLEClipStripTimelineLayoutTests/upwardHandleSlicePresentsDeleteOrClipSplitMenu`
+  and
+  `TaptionTests/NLEClipStripTimelineLayoutTests/twoFingerSliceKeepsSelectedNLEClipSplitBeforeSubtitleSplit`.
+- 검증: `git diff --check` 통과, generic iOS build 통과, connected iPad
+  install/launch 통과.
+- 남은 게이트: connected-iPad manual interaction proof is still useful before
+  treating the UX as fully closed, but source/build/install proof is complete.
+
+### `display-refresh-rate-demotion-removal`
+
+- 완료: playback/timeline render clocks no longer use low-power/thermal/low-tier
+  demotion to force 30 Hz for the editor timeline path. They resolve to the
+  device maximum display refresh rate and use a high preferred minimum
+  (`80` for 120 Hz displays, clamped to the display maximum for 60/30 Hz).
+- 완료: `TimelineDragPreviewClock`, `TimelinePlaybackRenderClock`, and
+  `TimelineRenderClock` use `PlaybackRefreshClock.preferredFrameRateMinimum`
+  instead of hard-coded `minimum: 30`.
+- Owner files:
+  `ios/Taption/UX/Release/PlaybackRefreshClock.swift`,
+  `ios/Taption/UX/Release/TimelineRenderClock.swift`,
+  `ios/Taption/UI/Release/TimelineViewportCanvas.swift`,
+  `ios/Taption/UI/Release/VideoTimelinePanels.swift`,
+  `ios/TaptionTests/UX/PlaybackRefreshClockTests.swift`.
+- 검증: `git diff --check` 통과, generic iOS build 통과, connected iPad
+  install/launch 통과.
+- 남은 게이트: this removes the known 30 Hz cap from the touched clocks, but
+  picker/project-open perceived stutter still needs current-session iPad timing
+  logs to prove the user-visible hitch is gone.
+
 ## 2026-07-06
 
 ### `restore-external-keyboard-input-regression` local diagnostic slice

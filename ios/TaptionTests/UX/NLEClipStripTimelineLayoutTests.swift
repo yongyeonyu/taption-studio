@@ -519,6 +519,45 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(nleSplit.lowerBound < subtitleSplit.lowerBound)
     }
 
+    @Test func upwardHandleSlicePresentsDeleteOrClipSplitMenu() throws {
+        let actionSource = try sourceText("Taption/UI/Release/EditorCanvasView+Actions.swift")
+        let upwardTrackpadSource = try sourceSlice(
+            in: actionSource,
+            from: "if trackpadSliceVisualOffsetY <= -34",
+            to: "trackpadSliceVisualOffsetY = 0"
+        )
+        #expect(upwardTrackpadSource.contains("requestPlayheadSliceActionMenu("))
+        #expect(upwardTrackpadSource.contains("upwardPlayheadSliceActionSegmentID(playheadFrame: playheadFrame)"))
+        #expect(upwardTrackpadSource.contains("source: \"timeline_trackpad_upward_handle\""))
+        #expect(upwardTrackpadSource.contains("alignsSubtitleTiming: true"))
+
+        let overlaySource = try sourceText("Taption/UI/Release/TimelinePlayheadView.swift")
+        let upwardOverlaySource = try sourceSlice(
+            in: overlaySource,
+            from: "if SubtitleSegmentSliceGesture.isCommittedPlayheadDeleteSlice",
+            to: "guard SubtitleSegmentSliceGesture.isCommittedPlayheadSlice"
+        )
+        #expect(upwardOverlaySource.contains("case .clip:"))
+        #expect(upwardOverlaySource.contains("onCommitClipSlice(clipTarget)"))
+        #expect(upwardOverlaySource.contains("case .subtitle:"))
+        #expect(upwardOverlaySource.contains("onCommitDelete(target.segmentID, target.splitFrame)"))
+
+        let widgetSource = try sourceText("Taption/UI/Release/EditorCanvasView+Widgets.swift")
+        #expect(widgetSource.contains("requestPlayheadSliceActionMenu("))
+        #expect(widgetSource.contains("alignsSubtitleTiming: true"))
+
+        let popupSource = try sourceText("Taption/UI/Release/TouchWidgetPopupViews.swift")
+        #expect(popupSource.contains("popup.playhead_slice_actions"))
+        #expect(popupSource.contains("button.playhead_slice_action.delete_subtitle"))
+        #expect(popupSource.contains("button.playhead_slice_action.split_clip"))
+
+        let popupActionSource = try sourceText("Taption/UI/Release/EditorCanvasView+Popups.swift")
+        #expect(popupActionSource.contains("fields[\"status\"] = .string(\"requested\")"))
+
+        let helpSource = try sourceText("Taption/Core/Common/Help/HelpLanguage.swift")
+        #expect(helpSource.contains("subtitle slice target to choose Subtitle Delete or Clip Split"))
+    }
+
     @Test func trackpadSliceVisualOffsetSkipsDuplicateNoopUpdatesBeforeLogging() throws {
         let source = try sourceText("Taption/UI/Release/EditorCanvasView+Actions.swift")
         let updateSource = try sourceSlice(

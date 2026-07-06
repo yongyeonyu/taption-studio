@@ -2140,6 +2140,7 @@ extension ContentViewModel {
                 failureReasons.append(Self.photoLibraryReattachFailureReason(for: error))
             }
         }
+        if Task.isCancelled { return reattachedClipIDs.count }
         routePhotoLibraryReattachFailureIfNeeded(
             failureReasons: failureReasons,
             reattachedCount: reattachedClipIDs.count,
@@ -2175,7 +2176,11 @@ extension ContentViewModel {
                 ),
                 "operation_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
                 "photo_library_reattach_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
-                "status": .string(failedClipIDs.isEmpty ? "ok" : "partial")
+                "status": .string(
+                    reattachedClipIDs.count == targets.count
+                        ? "ok"
+                        : (reattachedClipIDs.isEmpty ? "failed" : "partial")
+                )
             ]
         )
         return reattachedClipIDs.count
@@ -2211,6 +2216,25 @@ extension ContentViewModel {
         if failureReasons.contains("asset_not_found"),
            PHPhotoLibrary.authorizationStatus(for: .readWrite) == .limited {
             presentPhotoLimitedLibraryPickerForMissingAssets(context: context)
+            return
+        }
+        if failureReasons.contains("asset_not_found") {
+            statusMessage = AppUIStrings.photoVideoOpenFailed(
+                PhotoLibraryVideoPlaybackPipelineError.assetNotFound.localizedDescription
+            )
+            logAutomation(
+                "nle_photo_library_runtime_reattachment_recovery_needed",
+                fields: [
+                    "context": .string(context),
+                    "failure_reasons": .string(failureReasons.joined(separator: ",")),
+                    "photo_access_status": .string(
+                        Self.photoLibraryAccessOutcome(
+                            for: PHPhotoLibrary.authorizationStatus(for: .readWrite)
+                        ).rawValue
+                    ),
+                    "status": .string("missing_photo_asset")
+                ]
+            )
         }
     }
 
@@ -2218,25 +2242,36 @@ extension ContentViewModel {
     func attachNLEPhotoLibraryRuntimeAsset(
         _ asset: AVAsset,
         requestedIdentifier: String,
-        reason: String
+        reason: String,
+        attachesUnidentifiedPhotoClips: Bool = false,
+        unidentifiedPhotoClipSourceIdentities: Set<String> = []
     ) -> Int {
-        let candidateIdentifiers = Set(
-            PhotoLibraryVideoPlaybackPipeline
-                .candidateLocalIdentifiers(from: requestedIdentifier)
-                .map { $0.precomposedStringWithCanonicalMapping }
-        )
+        let candidateIdentifiers = Self.normalizedPhotoLibraryIdentifierCandidates(from: requestedIdentifier)
         guard !candidateIdentifiers.isEmpty else { return 0 }
 
         var attachedClipIDs: [String] = []
         for clip in nleTimelineClips {
-            guard let sourceURL = clip.sourceURL,
-                  let clipIdentifier = Self.photoLibraryIdentifier(from: sourceURL)?
-                    .precomposedStringWithCanonicalMapping,
-                  candidateIdentifiers.contains(clipIdentifier) else {
+            let clipIdentifierCandidates = Self.normalizedPhotoLibraryIdentifierCandidates(
+                from: clip.sourceURL.flatMap(Self.photoLibraryIdentifier(from:))
+            )
+            let hasMatchingPhotoIdentifier = !clipIdentifierCandidates.isEmpty &&
+                !candidateIdentifiers.isDisjoint(with: clipIdentifierCandidates)
+            let shouldAttachUnidentifiedProjectPhotoClip =
+                attachesUnidentifiedPhotoClips &&
+                clipIdentifierCandidates.isEmpty &&
+                Self.isNLEVideoRuntimeClip(clip) &&
+                Self.canAttachUnidentifiedProjectPhotoClip(
+                    clip,
+                    allowedSourceIdentities: unidentifiedPhotoClipSourceIdentities
+                )
+            guard hasMatchingPhotoIdentifier || shouldAttachUnidentifiedProjectPhotoClip else {
                 continue
             }
+            if let sourceURL = clip.sourceURL,
+               !sourceURL.absoluteString.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                registerNLERuntimeSourceLease(sourceURL: sourceURL, for: clip.id)
+            }
             nleRuntimeAssetByClipID[clip.id] = asset
-            registerNLERuntimeSourceLease(sourceURL: sourceURL, for: clip.id)
             attachedClipIDs.append(clip.id)
         }
         guard !attachedClipIDs.isEmpty else { return 0 }
@@ -2254,10 +2289,28 @@ extension ContentViewModel {
                 "requested_identifier_present": .bool(true),
                 "attached_clip_count": .int(attachedClipIDs.count),
                 "attached_clip_ids": .string(attachedClipIDs.joined(separator: ",")),
+                "attached_unidentified_photo_clips": .bool(attachesUnidentifiedPhotoClips),
+                "unidentified_photo_clip_source_identity_count": .int(unidentifiedPhotoClipSourceIdentities.count),
                 "status": .string("ok")
             ]
         )
         return attachedClipIDs.count
+    }
+
+    private static func isNLEVideoRuntimeClip(_ clip: AISSProjectMappedClip) -> Bool {
+        clip.kind == .video ||
+            clip.timelineTrackType == "video"
+    }
+
+    private static func canAttachUnidentifiedProjectPhotoClip(
+        _ clip: AISSProjectMappedClip,
+        allowedSourceIdentities: Set<String>
+    ) -> Bool {
+        guard !allowedSourceIdentities.isEmpty,
+              let sourceURL = clip.sourceURL else {
+            return false
+        }
+        return allowedSourceIdentities.contains(runtimeSourceIdentity(for: sourceURL))
     }
 
     @discardableResult

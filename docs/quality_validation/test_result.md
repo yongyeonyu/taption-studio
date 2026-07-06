@@ -5,7 +5,7 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
 
 ## Current Verification Snapshot
 
-- date: `2026-07-06`
+- date: `2026-07-07`
 - branch: `main`
 - app version/build: `01.00.63 (120)`
 - latest TestFlight delivery: build `120` is `VALID` / `INTERNAL_ONLY`,
@@ -18,6 +18,50 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
   clip-boundary snap, album-project restore, fullscreen/global-canvas
   responsiveness fixes, C166 observer source-FPS restore, C167 source-FPS
   budget audit hardening, and TestFlight build `120` delivery.
+- latest Photos project / refresh-rate / slice-action source slice:
+  - Scope: album-backed project restore now accepts project-level Photos
+    identifiers for split/multiclip timelines whose video clips do not preserve
+    `ph://` source paths, attaches the restored project `AVAsset` to matching
+    or unidentified project-photo video clips, and avoids logging cancelled
+    reattach work as a false `ok` completion.
+  - Scope: full-access `asset_not_found` reattach failures now produce a
+    user-visible missing-photo status/log instead of silently returning through
+    the limited-library-only recovery branch.
+  - Scope: playback/timeline display links now resolve to the device maximum
+    refresh rate and use a high frame-rate floor instead of the old 30 Hz
+    demotion range for drag/playback render clocks.
+  - Scope: upward playhead/subtitle handle gestures now present a
+    `Subtitle Delete` / `Clip Split` menu. The `Clip Split` action routes
+    through the same subtitle timing alignment path as the existing Tab/current
+    playhead alignment behavior.
+  - Evidence source: latest connected-iPad diagnostic log
+    `ios/Reports/Automation/20260707-004501-album-project-picker-stutter-latest-latest.jsonl`
+    showed the pre-fix chain
+    `project_photo_video_restore_deferred_to_nle` ->
+    `nle_photo_library_runtime_reattachment_completed` with
+    `failure_reasons=asset_not_found` and `photo_access_status=granted`, plus a
+    cancelled false-ok reattach row.
+  - Focused connected-iPad tests passed:
+    `TaptionTests/ContentViewModelTests/importingProjectLevelPhotoLibraryAISSProjectRestoresSplitClipsWithoutPHSourcePaths`,
+    `TaptionTests/ContentViewModelTests/importingProjectLevelPhotoLibraryAISSProjectDefersMixedUnidentifiedVideoSources`,
+    `TaptionTests/ContentViewModelTests/importingPhotoLibraryAISSProjectRestoresPHClipsWithNonVideoTypeLabels`,
+    `TaptionTests/ContentViewModelTests/photoLibraryRuntimeReattachmentReportsMissingAssetFailureWithoutFalseOK`,
+    `TaptionTests/NLEClipStripTimelineLayoutTests/upwardHandleSlicePresentsDeleteOrClipSplitMenu`,
+    and
+    `TaptionTests/NLEClipStripTimelineLayoutTests/twoFingerSliceKeepsSelectedNLEClipSplitBeforeSubtitleSplit`.
+  - Generic iOS build passed with
+    `xcodebuild -project ios/taption.xcodeproj -scheme Taption -destination
+    'generic/platform=iOS' -derivedDataPath
+    ios/build/GenericBuildDerivedData-slice-action-menu
+    COMPILER_INDEX_STORE_ENABLE=NO build -quiet`.
+  - Connected iPad install/launch passed on
+    `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`; logs:
+    `ios/Reports/Logs/device-install.log`,
+    `ios/Reports/Logs/device-launch.log`.
+  - Proof boundary: this is source/focused-test/build/install proof. The
+    `photos-album-project-reopen-video-restore-regression` live item remains
+    open until the same album-backed project is reopened successfully on the
+    connected iPad and current-session logs show restored video playback.
 - latest external-keyboard regression diagnostic slice:
   - Scope: `GlobalKeyboardShortcutResponder` now logs
     `input_keyboard_responder_lifecycle` and `input_first_responder_probe` so

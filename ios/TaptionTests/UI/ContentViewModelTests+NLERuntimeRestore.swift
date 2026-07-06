@@ -884,6 +884,67 @@ extension ContentViewModelTests {
         #expect(rebuildEvent?.1["is_player_ready"] == .bool(true))
     }
 
+    @Test func photoLibraryRuntimeReattachmentReportsMissingAssetFailureWithoutFalseOK() async throws {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        model.replaceNLETimeline(
+            with: [
+                makeNLEPhotoClip(
+                    id: "clip_photo_first",
+                    order: 0,
+                    identifier: "photo-local-first",
+                    startFrame: 0,
+                    endFrame: 30
+                ),
+                makeNLEPhotoClip(
+                    id: "clip_photo_second",
+                    order: 1,
+                    identifier: "photo-local-second",
+                    startFrame: 30,
+                    endFrame: 60
+                )
+            ],
+            selectedClipID: "clip_photo_first",
+            primaryFPS: 30
+        )
+        model.nlePhotoLibraryRuntimeReattachmentTask?.cancel()
+        model.nlePhotoLibraryRuntimeReattachmentTask = nil
+
+        let reattachedCount = await model.reattachNLEPhotoLibraryRuntimeAssets(
+            reason: "unit_test_missing_asset"
+        ) { _ in
+            throw PhotoLibraryVideoPlaybackPipelineError.assetNotFound
+        }
+
+        #expect(reattachedCount == 0)
+        #expect(model.nleRuntimeAssetByClipID.isEmpty)
+        let reattachEvent = recorder.events.last { $0.0 == "nle_photo_library_runtime_reattachment_completed" }
+        #expect(reattachEvent?.1["reason"] == .string("unit_test_missing_asset"))
+        #expect(reattachEvent?.1["requested_clip_count"] == .int(2))
+        #expect(reattachEvent?.1["reattached_clip_count"] == .int(0))
+        #expect(reattachEvent?.1["failed_clip_count"] == .int(2))
+        #expect(reattachEvent?.1["status"] == .string("failed"))
+        guard case .string(let reasons)? = reattachEvent?.1["failure_reasons"] else {
+            Issue.record("Expected asset-not-found failure reasons.")
+            return
+        }
+        #expect(reasons.split(separator: ",").allSatisfy { $0 == "asset_not_found" })
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_photo_library_runtime_reattachment_recovery_needed" &&
+                fields["status"] == .string("missing_photo_asset") &&
+                fields["failure_reasons"] == .string("asset_not_found,asset_not_found")
+        })
+        #expect(!recorder.events.contains { event, fields in
+            event == "nle_multisource_composition_rebuild_completed" &&
+                fields["reason"] == .string("photo_library_runtime_reattached")
+        })
+        #expect(model.statusMessage == AppUIStrings.photoVideoOpenFailed(
+            PhotoLibraryVideoPlaybackPipelineError.assetNotFound.localizedDescription
+        ))
+    }
+
     @Test func photoLibraryRuntimeReattachmentHonorsPendingPlaybackTap() async throws {
         let recorder = AutomationEventRecorder()
         let firstURL = temporaryNLEVideoURL(filename: "photo-pending-playback-first.mov")

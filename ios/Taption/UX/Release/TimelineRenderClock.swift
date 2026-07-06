@@ -83,12 +83,14 @@ final class TimelineRenderClock {
             target: TimelineRenderClockTargetProxy(target: self),
             selector: #selector(TimelineRenderClockTargetProxy.displayLinkDidTick)
         )
-        let maxFPS = Float(PlaybackRefreshClock.supportedDisplayFPS())
+        let displayFPS = PlaybackRefreshClock.supportedDisplayFPS()
+        let maxFPS = Float(displayFPS)
+        let minFPS = Float(PlaybackRefreshClock.preferredFrameRateMinimum(forDisplayFPS: displayFPS))
         // ProMotion pacing: prefer the full display rate with a floor high
         // enough that CoreAnimation does not demote us mid-scroll (the old
         // min-30 ranges invited demotion).
         link.preferredFrameRateRange = CAFrameRateRange(
-            minimum: min(80, maxFPS),
+            minimum: minFPS,
             maximum: maxFPS,
             preferred: maxFPS
         )
