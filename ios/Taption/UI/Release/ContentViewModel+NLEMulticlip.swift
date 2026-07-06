@@ -2264,16 +2264,22 @@ extension ContentViewModel {
             )
             let hasMatchingPhotoIdentifier = !clipIdentifierCandidates.isEmpty &&
                 !candidateIdentifiers.isDisjoint(with: clipIdentifierCandidates)
-            let shouldAttachUnidentifiedProjectPhotoClip =
-                attachesUnidentifiedPhotoClips &&
-                clipIdentifierCandidates.isEmpty &&
-                Self.isNLEVideoRuntimeClip(clip) &&
-                Self.canAttachUnidentifiedProjectPhotoClip(
-                    clip,
-                    allowedSourceIdentities: unidentifiedPhotoClipSourceIdentities,
-                    allowedClipIDRoots: unidentifiedPhotoClipIDRoots
-                )
-            guard hasMatchingPhotoIdentifier || shouldAttachUnidentifiedProjectPhotoClip else {
+            let shouldAttachProjectPhotoClip: Bool
+            if attachesUnidentifiedPhotoClips && Self.isNLEVideoRuntimeClip(clip) {
+                shouldAttachProjectPhotoClip = clipIdentifierCandidates.isEmpty
+                    ? Self.canAttachUnidentifiedProjectPhotoClip(
+                        clip,
+                        allowedSourceIdentities: unidentifiedPhotoClipSourceIdentities,
+                        allowedClipIDRoots: unidentifiedPhotoClipIDRoots
+                    )
+                    : Self.canAttachProjectLocalPhotoIdentifierClip(
+                        clipIdentifierCandidates,
+                        allowedClipIDRoots: unidentifiedPhotoClipIDRoots
+                    )
+            } else {
+                shouldAttachProjectPhotoClip = false
+            }
+            guard hasMatchingPhotoIdentifier || shouldAttachProjectPhotoClip else {
                 continue
             }
             if let sourceURL = clip.sourceURL,
@@ -2358,6 +2364,17 @@ extension ContentViewModel {
             return false
         }
         return allowedClipIDRoots.contains(clipIDRoot)
+    }
+
+    private static func canAttachProjectLocalPhotoIdentifierClip(
+        _ identifierCandidates: Set<String>,
+        allowedClipIDRoots: Set<String>
+    ) -> Bool {
+        guard !allowedClipIDRoots.isEmpty else { return false }
+        return identifierCandidates.contains { identifier in
+            guard let root = projectLocalPhotoIdentifierRoot(for: identifier) else { return false }
+            return allowedClipIDRoots.contains(root)
+        }
     }
 
     @discardableResult

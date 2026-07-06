@@ -899,6 +899,16 @@ extension ContentViewModel {
             return !Self.projectLevelPhotoRuntimeSourceIdentitiesForDirectRestore(in: videoClips).isEmpty ||
                 !Self.projectLevelPhotoRuntimeClipIDRootsForDirectRestore(in: videoClips).isEmpty
         }
+        if videoClipCount > 0,
+           photoVideoClipCount == videoClipCount,
+           let expectedIdentifier = Self.normalizedPhotoLibraryIdentifier(photoLibraryVideoIdentifier),
+           !photoVideoIdentifiers.allSatisfy({ Self.photoLibraryIdentifiersMatch($0, expectedIdentifier) }),
+           Self.videoClipsUseOnlyProjectLocalPhotoIdentifiers(
+               videoClips,
+               expectedIdentifier: expectedIdentifier
+           ) {
+            return !Self.projectLevelPhotoRuntimeClipIDRootsForDirectRestore(in: videoClips).isEmpty
+        }
         if videoClipCount <= 1 && photoVideoClipCount == 1 {
             return true
         }
@@ -965,11 +975,40 @@ extension ContentViewModel {
     private static func projectLevelPhotoRuntimeClipIDRootsForDirectRestore(
         in clips: [AISSProjectMappedClip]
     ) -> Set<String> {
-        let splitRoots = Set(clips.compactMap { clip -> String? in
+        var splitRoots = Set(clips.compactMap { clip -> String? in
             guard isUnidentifiedVideoClip(clip) else { return nil }
             return Self.projectRuntimeSplitRootIdentity(for: clip.id)
         })
+        splitRoots.formUnion(projectLocalPhotoIdentifierRoots(in: clips))
         return splitRoots.count == 1 ? splitRoots : []
+    }
+
+    private static func videoClipsUseOnlyProjectLocalPhotoIdentifiers(
+        _ clips: [AISSProjectMappedClip],
+        expectedIdentifier: String
+    ) -> Bool {
+        clips.allSatisfy { clip in
+            guard clip.kind == .video || clip.timelineTrackType == "video" else { return true }
+            guard let identifier = clip.sourceURL.flatMap(photoLibraryIdentifier(from:)) else {
+                return false
+            }
+            if photoLibraryIdentifiersMatch(identifier, expectedIdentifier) {
+                return true
+            }
+            return projectLocalPhotoIdentifierRoot(for: identifier) != nil
+        }
+    }
+
+    private static func projectLocalPhotoIdentifierRoots(
+        in clips: [AISSProjectMappedClip]
+    ) -> Set<String> {
+        Set(clips.compactMap { clip -> String? in
+            guard clip.kind == .video || clip.timelineTrackType == "video",
+                  let identifier = clip.sourceURL.flatMap(photoLibraryIdentifier(from:)) else {
+                return nil
+            }
+            return projectLocalPhotoIdentifierRoot(for: identifier)
+        })
     }
 
     private static func unidentifiedVideoClipSourceIdentities(
@@ -1011,6 +1050,13 @@ extension ContentViewModel {
         }
         guard !root.isEmpty else { return nil }
         return pathExtension.isEmpty ? root : "\(root).\(pathExtension)"
+    }
+
+    static func projectLocalPhotoIdentifierRoot(for identifier: String) -> String? {
+        let trimmed = identifier.trimmingCharacters(in: .whitespacesAndNewlines)
+            .precomposedStringWithCanonicalMapping
+        guard trimmed.hasPrefix("clip_") || trimmed.contains("_cut_") else { return nil }
+        return projectRuntimeSplitRootIdentity(for: trimmed)
     }
 
     static func photoLibraryIdentifier(from url: URL) -> String? {

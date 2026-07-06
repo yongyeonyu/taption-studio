@@ -650,12 +650,31 @@ extension ContentViewModel {
             waveformProgressApplicationState.reset(for: waveformRequestID)
             let speechRegionRequestID: UUID? = nil
 
-            waveformPeaks = []
-            waveformCache = .empty
+            let preservesProjectOpenWaveformSurface = shouldPreserveProjectOpenWaveformSurfaceForMediaLoad()
+            let priorWaveformPeakCount = waveformPeaks.count
+            let priorWaveformCacheLevelCount = waveformCache.levels.count
+            if !preservesProjectOpenWaveformSurface {
+                waveformPeaks = []
+                waveformCache = .empty
+            }
             waveformLoadState = .loading(requestID: waveformRequestID)
-            waveformSpeechRanges = []
-            waveformSpeechRegionLoadState = .idle
-            resetWaveformSpeechRegionDisplayProgress()
+            if !preservesProjectOpenWaveformSurface {
+                waveformSpeechRanges = []
+                waveformSpeechRegionLoadState = .idle
+                resetWaveformSpeechRegionDisplayProgress()
+            }
+            if preservesProjectOpenWaveformSurface {
+                logAutomation(
+                    "project_open_waveform_surface_preserved",
+                    fields: fieldsWithProjectOpenTrace([
+                        "waveform_request_id": .string(waveformRequestID.uuidString),
+                        "prior_waveform_peak_count": .int(priorWaveformPeakCount),
+                        "prior_waveform_cache_level_count": .int(priorWaveformCacheLevelCount),
+                        "prior_speech_range_count": .int(waveformSpeechRanges.count),
+                        "status": .string("preserved_until_deferred_start")
+                    ], context: currentProjectOpenTraceContext())
+                )
+            }
 
             markProjectOpenMediaAttachStartedIfNeeded(
                 source: "media_load_session",
@@ -666,6 +685,14 @@ extension ContentViewModel {
                 waveformRequestID: waveformRequestID,
                 speechRegionRequestID: speechRegionRequestID
             )
+        }
+
+        func shouldPreserveProjectOpenWaveformSurfaceForMediaLoad() -> Bool {
+            guard let trace = projectOpenTimingTrace else { return false }
+            return trace.didLogShellInteractive &&
+                trace.didLogSubtitlesFirstPainted &&
+                !trace.didLogOpenComplete &&
+                (!waveformPeaks.isEmpty || !waveformCache.isEmpty || !waveformSpeechRanges.isEmpty)
         }
 
         func scheduleWaveformLoad(

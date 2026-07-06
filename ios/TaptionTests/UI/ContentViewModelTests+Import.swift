@@ -1421,6 +1421,128 @@ extension ContentViewModelTests {
         ))
     }
 
+    @Test func importingProjectLevelPhotoLibraryAISSProjectRestoresProjectLocalPHClipIdentifiers() async throws {
+        let identifier = "C44AF739-127D-572D-AD83-417C7E879045/L0/001"
+        let encodedIdentifier = identifier.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed)
+            ?? identifier
+        let fixture = try makeAISSProjectFixture()
+        var manifest = try String(contentsOf: fixture.projectURL, encoding: .utf8)
+        manifest = manifest.replacingOccurrences(of: #""mode": "single""#, with: #""mode": "multiclip""#)
+        manifest = manifest.replacingOccurrences(
+            of: "\"primary_path\": \"project_video.mp4\",",
+            with: """
+            "primary_path": "ph://\(encodedIdentifier)",
+                        "media_source": "photo_library",
+                        "photo_library_identifier": "\(identifier)",
+            """
+        )
+        manifest = manifest.replacingOccurrences(
+            of: "\"tracks\": []",
+            with: """
+            "tracks": [
+                      {
+                        "id": "video_track_0",
+                        "type": "video",
+                        "clips": [
+                          {
+                            "id": "clip_0_001",
+                            "type": "video",
+                            "source_path": "ph://clip_0_001",
+                            "timeline_start": 0,
+                            "timeline_end": 1,
+                            "timeline_start_frame": 0,
+                            "timeline_end_frame": 30,
+                            "source_start_frame": 0,
+                            "source_end_frame": 30,
+                            "source_duration": 1,
+                            "fps": 30,
+                            "width": 640,
+                            "height": 360,
+                            "source_frame_count": 90
+                          },
+                          {
+                            "id": "clip_0_001_cut_3269",
+                            "type": "video",
+                            "source_path": "ph://clip_0_001_cut_3269",
+                            "timeline_start": 1,
+                            "timeline_end": 2,
+                            "timeline_start_frame": 30,
+                            "timeline_end_frame": 60,
+                            "source_start_frame": 30,
+                            "source_end_frame": 60,
+                            "source_duration": 1,
+                            "fps": 30,
+                            "width": 640,
+                            "height": 360,
+                            "source_frame_count": 90
+                          },
+                          {
+                            "id": "clip_0_001_cut_3269_cut_3589",
+                            "type": "video",
+                            "source_path": "ph://clip_0_001_cut_3269_cut_3589",
+                            "timeline_start": 2,
+                            "timeline_end": 3,
+                            "timeline_start_frame": 60,
+                            "timeline_end_frame": 90,
+                            "source_start_frame": 60,
+                            "source_end_frame": 90,
+                            "source_duration": 1,
+                            "fps": 30,
+                            "width": 640,
+                            "height": 360,
+                            "source_frame_count": 90,
+                            "source_media_frame_count": 90
+                          }
+                        ]
+                      }
+                    ]
+            """
+        )
+        try manifest.write(to: fixture.projectURL, atomically: true, encoding: .utf8)
+
+        let videoURL = temporaryNLEVideoURL(filename: "project-local-ph-runtime.mov")
+        try await makeTinyNLEVideo(at: videoURL, frameCount: 90)
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(
+            previewMode: false,
+            photoLibraryVideoProjectLoader: { requestedIdentifier in
+                #expect(requestedIdentifier == identifier)
+                return PhotoLibraryVideoPlaybackAsset(
+                    localIdentifier: requestedIdentifier,
+                    displayName: "Project Local PH Runtime.mov",
+                    asset: AVURLAsset(url: videoURL)
+                )
+            },
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+
+        model.handleImportResult(.success([fixture.projectURL]))
+
+        #expect(model.selectedPhotoLibraryVideoIdentifier == identifier)
+        #expect(model.nleTimelineClips.map { $0.sourceURL?.scheme?.lowercased() } == ["ph", "ph", "ph"])
+        #expect(!recorder.events.contains { event, _ in
+            event == "project_photo_video_restore_deferred_to_nle"
+        })
+        #expect(await waitForAutomationEvent(recorder, named: "project_photo_video_restored"))
+        let restoredEvent = recorder.events.last { event, _ in event == "project_photo_video_restored" }
+        #expect(restoredEvent?.1["status"] == .string("ok"))
+        #expect(restoredEvent?.1["nle_runtime_attached_clip_count"] == .int(3))
+        #expect(model.nleRuntimeAssetByClipID["clip_0_001"] != nil)
+        #expect(model.nleRuntimeAssetByClipID["clip_0_001_cut_3269"] != nil)
+        #expect(model.nleRuntimeAssetByClipID["clip_0_001_cut_3269_cut_3589"] != nil)
+        #expect(await waitForAutomationEvent(
+            recorder,
+            matching: { event, fields in
+                event == "nle_multisource_composition_rebuild_completed" &&
+                    fields["reason"] == .string("photo_library_project_runtime_attached") &&
+                    fields["clip_count"] == .int(3) &&
+                    fields["is_player_ready"] == .bool(true)
+            }
+        ))
+    }
+
     @Test func importingProjectLevelPhotoLibraryAISSProjectRestoresNestedCutClipIDsWithStaleSources() async throws {
         let identifier = "C44AF739-127D-572D-AD83-417C7E879045/L0/001"
         let encodedIdentifier = identifier.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed)
@@ -1972,6 +2094,55 @@ extension ContentViewModelTests {
         #expect(shellIndex < videoLoadedIndex)
         #expect(model.selectedVideoURL?.standardizedFileURL.path == mediaURL.standardizedFileURL.path)
         #expect(model.statusMessage == AppUIStrings.projectLoadedMessage("Project Fixture", subtitleCount: 2))
+    }
+
+    @Test func openingRecentFileBackedAISSProjectPreservesWaveformSurfaceUntilDeferredLoadStarts() throws {
+        let suiteName = "ContentViewModelTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let recentProjectStore = RecentProjectStore(defaults: defaults)
+        let fixture = try makeAISSProjectFixture()
+        let mediaURL = fixture.projectURL.deletingLastPathComponent()
+            .appending(path: "project_video.mp4")
+        #expect(FileManager.default.createFile(atPath: mediaURL.path(), contents: Data()))
+        _ = recentProjectStore.recordProject(url: fixture.projectURL)
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(
+            previewMode: false,
+            recentProjectStore: recentProjectStore,
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+        let previousPeaks: [Float] = [0.1, 0.3, 0.8, 0.2]
+        model.waveformPeaks = previousPeaks
+        model.waveformCache = WaveformLowResolutionCache.build(
+            peaks: previousPeaks,
+            duration: 1,
+            fps: 30,
+            sourceID: "previous-project"
+        )
+        model.waveformSpeechRanges = [WaveformSpeechRange(start: 0.1, end: 0.4)]
+        let recent = try #require(model.recentProjects.first)
+
+        model.recordProjectRowTouchDown(recent, surface: "home_recent")
+        model.openRecentProject(recent)
+
+        #expect(model.waveformPeaks == previousPeaks)
+        #expect(!model.waveformCache.isEmpty)
+        #expect(model.waveformSpeechRanges == [WaveformSpeechRange(start: 0.1, end: 0.4)])
+        let preserveEvent = try #require(recorder.events.last { event, _ in
+            event == "project_open_waveform_surface_preserved"
+        })
+        #expect(preserveEvent.1["prior_waveform_peak_count"] == .int(previousPeaks.count))
+        #expect(preserveEvent.1["prior_waveform_cache_level_count"] == .int(model.waveformCache.levels.count))
+        #expect(preserveEvent.1["prior_speech_range_count"] == .int(1))
+        let allEventNames = recorder.events.map(\.0)
+        let shellIndex = try #require(allEventNames.firstIndex(of: "project_shell_interactive"))
+        let preserveIndex = try #require(allEventNames.firstIndex(of: "project_open_waveform_surface_preserved"))
+        let waveformDeferredIndex = try #require(allEventNames.firstIndex(of: "waveform_deferred_started"))
+        #expect(shellIndex < preserveIndex)
+        #expect(preserveIndex < waveformDeferredIndex)
     }
 
     @Test func loadingPhotoVideoThenSRTRecordsMixedMediaSessionAsRecent() async throws {
