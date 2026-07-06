@@ -460,6 +460,66 @@ extension ContentViewModelTests {
         #expect(model.nleRuntimeAssetByClipID[clip.id] != nil)
     }
 
+    @Test func projectPhotoRuntimeFanoutDoesNotAttachUnrelatedFileBackedClips() {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        model.nleTimelineClips = [
+            makeNLESaveClip(
+                id: "clip_0_001",
+                order: 0,
+                sourcePath: "/tmp/project-local/clip_0_001.mov",
+                startFrame: 0,
+                endFrame: 30,
+                sourceStartFrame: 0,
+                sourceEndFrame: 30,
+                sourceMediaFrameCount: 90
+            ),
+            makeNLESaveClip(
+                id: "clip_0_001_cut_3269",
+                order: 1,
+                sourcePath: "/tmp/project-local/clip_0_001_cut_3269.mov",
+                startFrame: 30,
+                endFrame: 60,
+                sourceStartFrame: 30,
+                sourceEndFrame: 60,
+                sourceMediaFrameCount: 90
+            ),
+            makeNLESaveClip(
+                id: "clip_9_unrelated_file",
+                order: 2,
+                sourcePath: "/tmp/project-local/unrelated_file.mov",
+                startFrame: 60,
+                endFrame: 90,
+                sourceStartFrame: 0,
+                sourceEndFrame: 30,
+                sourceMediaFrameCount: 30
+            )
+        ]
+
+        let attachedCount = model.attachNLEPhotoLibraryRuntimeAsset(
+            AVMutableComposition(),
+            requestedIdentifier: "C44AF739-127D-572D-AD83-417C7E879045/L0/001",
+            reason: "unit_project_photo_fanout",
+            attachesUnidentifiedPhotoClips: true,
+            unidentifiedPhotoClipIDRoots: ["clip_0_001"]
+        )
+
+        #expect(attachedCount == 2)
+        #expect(model.nleRuntimeAssetByClipID["clip_0_001"] != nil)
+        #expect(model.nleRuntimeAssetByClipID["clip_0_001_cut_3269"] != nil)
+        #expect(model.nleRuntimeAssetByClipID["clip_9_unrelated_file"] == nil)
+        let attachedEvent = recorder.events.last { event, fields in
+            event == "nle_photo_library_runtime_asset_attached" &&
+                fields["reason"] == .string("unit_project_photo_fanout")
+        }
+        #expect(attachedEvent?.1["attached_clip_count"] == .int(2))
+        #expect(attachedEvent?.1["attached_clip_ids"] == .string("clip_0_001,clip_0_001_cut_3269"))
+        #expect(attachedEvent?.1["attached_unidentified_photo_clips"] == .bool(true))
+        #expect(attachedEvent?.1["unidentified_photo_clip_id_root_count"] == .int(1))
+    }
+
     @Test func restoredFileBackedNLETimelineReattachesRuntimeAssetsForComposition() async throws {
         let recorder = AutomationEventRecorder()
         let firstURL = temporaryNLEVideoURL(filename: "restored-first.mov")
