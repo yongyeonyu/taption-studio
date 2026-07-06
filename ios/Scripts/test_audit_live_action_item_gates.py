@@ -184,8 +184,17 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
             items["project-open-time-to-interactive-and-browser-tap-feedback"]["safely_blocked"]
         )
         self.assertIn(
+            "project_open_timing_instrumentation_missing",
+            items["project-open-time-to-interactive-and-browser-tap-feedback"]["blocked_reasons"],
+        )
+        self.assertNotIn(
             "project_open_timing_gate_missing",
             items["project-open-time-to-interactive-and-browser-tap-feedback"]["blocked_reasons"],
+        )
+        self.assertTrue(
+            items["project-open-time-to-interactive-and-browser-tap-feedback"]["facts"][
+                "project_open_timing_gate_present"
+            ]
         )
         self.assertEqual(
             items["recognition-model-lifecycle-hardening"]["status"],

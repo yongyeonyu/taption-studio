@@ -33,6 +33,8 @@ COMMANDS_BY_ITEM = {
     ],
     "project-open-time-to-interactive-and-browser-tap-feedback": [
         "rg -n \"openRecentProject|projectBrowserSheet|loadAISSProject|RecentProjectStore|ProjectBrowserView|HomeRecentProjectsView\" ios/Taption ios/TaptionTests",
+        "python3 ios/Scripts/analyze_project_open_timing.py --log <project-open.jsonl> --latest-trace --max-browser-dismiss-start-ms 50 --max-tap-to-shell-ms 500 --max-tap-to-first-subtitle-paint-ms 1000 --summary docs/validation_evidence/project_open_timing_<date>.json",
+        "python3 -m unittest ios/Scripts/test_analyze_project_open_timing.py",
         "python3 ios/Scripts/audit_live_action_item_gates.py --repo-root . --require-accounted",
         "DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E ios/Scripts/collect_device_automation_log.sh",
     ],

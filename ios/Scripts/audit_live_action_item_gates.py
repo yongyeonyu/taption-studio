@@ -1030,6 +1030,10 @@ def project_open_time_to_interactive_item(repo_root: Path) -> dict[str, Any]:
         "recent_project_store": repo_root / "ios/Taption/Core/Common/Project/RecentProjectStore.swift",
         "shared_home_views": repo_root / "ios/Taption/UI/Common/SharedEditorHomeViews.swift",
         "content_view": repo_root / "ios/Taption/ContentView.swift",
+        "project_open_timing_analyzer": repo_root / "ios/Scripts/analyze_project_open_timing.py",
+        "project_open_timing_analyzer_tests": (
+            repo_root / "ios/Scripts/test_analyze_project_open_timing.py"
+        ),
     }
     source_presence = {name: path.is_file() for name, path in source_paths.items()}
     action_item_present = (
@@ -1037,18 +1041,32 @@ def project_open_time_to_interactive_item(repo_root: Path) -> dict[str, Any]:
         in action_items_live_order(repo_root)
     )
     safely_blocked = action_item_present and all(source_presence.values())
+    timing_gate_present = (
+        source_presence["project_open_timing_analyzer"]
+        and source_presence["project_open_timing_analyzer_tests"]
+    )
+    blocked_reasons = [
+        (
+            "project_open_timing_instrumentation_missing"
+            if timing_gate_present
+            else "project_open_timing_gate_missing"
+        ),
+        "project_browser_pressed_feedback_missing",
+        "connected_ipad_project_open_proof_missing",
+    ]
+    first_unblock_action = (
+        "Instrument project-open automation timestamps for tap-down, browser dismissal, interactive shell, first subtitle paint, media attach, waveform defer, and full open completion."
+        if timing_gate_present
+        else "Add a project-open timing gate that separates tap-to-shell, first subtitle paint, media readiness, and full project-open completion."
+    )
     return {
         "id": "project-open-time-to-interactive-and-browser-tap-feedback",
         "status": "blocked" if safely_blocked else "fail",
         "accepted": False,
         "safely_blocked": safely_blocked,
-        "blocked_reasons": [
-            "project_open_timing_gate_missing",
-            "project_browser_pressed_feedback_missing",
-            "connected_ipad_project_open_proof_missing",
-        ],
+        "blocked_reasons": blocked_reasons,
         "next_unblock_actions": [
-            "Add a project-open timing gate that separates tap-to-shell, first subtitle paint, media readiness, and full project-open completion.",
+            first_unblock_action,
             "Move heavy project parsing, reference-track loading, autosave restore, and media/waveform/VAD work off the initial tap reaction path.",
             "Add immediate pressed/opening feedback to project browser and home recent-project rows without changing open semantics.",
             "Capture connected-iPad proof for perceived project-open latency and row tap feedback before closing the item.",
@@ -1060,6 +1078,7 @@ def project_open_time_to_interactive_item(repo_root: Path) -> dict[str, Any]:
         "facts": {
             "owner_report_present": action_item_present,
             "source_presence": source_presence,
+            "project_open_timing_gate_present": timing_gate_present,
             "requires_connected_ipad_proof": True,
         },
     }
