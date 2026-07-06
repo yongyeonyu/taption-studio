@@ -255,6 +255,67 @@ extension ContentViewModelTests {
         #expect(playbackRebuildStartCount == 1)
     }
 
+    @Test func nlePlaybackRequestCoalescesWithInFlightMediaOpenRebuild() async throws {
+        let recorder = AutomationEventRecorder()
+        let firstURL = temporaryNLEVideoURL(filename: "inflight-coalesce-first.mov")
+        let secondURL = temporaryNLEVideoURL(filename: "inflight-coalesce-second.mov")
+        try await makeTinyNLEVideo(at: firstURL, frameCount: 30)
+        try await makeTinyNLEVideo(at: secondURL, frameCount: 30)
+
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: firstURL.lastPathComponent,
+            sourceURL: firstURL,
+            runtimeAsset: AVURLAsset(url: firstURL),
+            duration: 1,
+            fps: 30,
+            resolution: CGSize(width: 160, height: 90)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: secondURL.lastPathComponent,
+            sourceURL: secondURL,
+            runtimeAsset: AVURLAsset(url: secondURL),
+            duration: 1,
+            fps: 30,
+            resolution: CGSize(width: 160, height: 90)
+        )
+
+        #expect(model.scheduleNLEMultisourcePlayerRebuildForPlaybackIfNeeded(
+            preservingSelectionForEditing: true
+        ))
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_multisource_composition_rebuild_request_coalesced" &&
+                fields["reason"] == .string("playback_toggle_missing_player") &&
+                fields["coalesced_into_reason"] == .string("media_open") &&
+                fields["starts_playback_when_ready"] == .bool(true) &&
+                fields["preserves_selection"] == .bool(true) &&
+                fields["status"] == .string("pending")
+        })
+
+        #expect(await waitForAutomationEvent(
+            recorder,
+            matching: { event, fields in
+                event == "nle_multisource_composition_rebuild_completed" &&
+                    fields["reason"] == .string("media_open") &&
+                    fields["starts_playback_when_ready"] == .bool(true) &&
+                    fields["is_player_ready"] == .bool(true)
+            }
+        ))
+        #expect(recorder.events.filter { event, _ in
+            event == "nle_multisource_composition_rebuild_started"
+        }.count == 1)
+        #expect(recorder.events.filter { event, _ in
+            event == "nle_multisource_composition_rebuild_completed"
+        }.count == 1)
+        #expect(model.player != nil)
+        #expect(model.isPlaying)
+    }
+
     @Test func nlePlaybackToggleRebuildsMissingMultisourcePlayerWhenVideoStateIsEmpty() async throws {
         let recorder = AutomationEventRecorder()
         let firstURL = temporaryNLEVideoURL(filename: "playback-rebuild-empty-state-first.mov")

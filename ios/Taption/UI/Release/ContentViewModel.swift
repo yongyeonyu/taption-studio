@@ -151,6 +151,16 @@ final class ContentViewModel: ObservableObject {
         let runtimeAsset: AVAsset?
     }
 
+    struct NLEMultisourceCompositionInFlightRequest {
+        let generation: Int
+        let cacheKey: String
+        let reason: String
+        var targetFrame: Int
+        var preservesExistingSpeechRanges: Bool
+        var startsPlaybackWhenReady: Bool
+        var preservingSelectionForEditingOnPlaybackStart: Bool
+    }
+
     struct NLEBatchMediaOpenDraft {
         let source: NLELoadedMediaTimelineSource
         let displayName: String
@@ -310,6 +320,7 @@ final class ContentViewModel: ObservableObject {
     var nleResolvedSourceURLByKey: [String: URL] = [:]
     var nleMultisourceCompositionGeneration = 0
     var nleMultisourceCompositionTask: Task<Void, Never>?
+    var nleMultisourceCompositionInFlightRequest: NLEMultisourceCompositionInFlightRequest?
     var pendingNLEMultisourcePlaybackGeneration: Int?
     var pendingNLEMultisourcePlaybackPreservesSelection = false
     var pendingNLEMultisourcePlaybackAfterRuntimeReattach = false
@@ -859,6 +870,7 @@ final class ContentViewModel: ObservableObject {
         waveformSpeechRegionDisplayProgressTask?.cancel()
         launchInterstitialTask?.cancel()
         nleMultisourceCompositionTask?.cancel()
+        nleMultisourceCompositionInFlightRequest = nil
         pendingNLEMultisourcePlaybackGeneration = nil
         pendingNLEMultisourcePlaybackPreservesSelection = false
         pendingNLEMultisourcePlaybackAfterRuntimeReattach = false

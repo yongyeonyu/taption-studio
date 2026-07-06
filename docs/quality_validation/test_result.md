@@ -18,6 +18,26 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
   clip-boundary snap, album-project restore, fullscreen/global-canvas
   responsiveness fixes, C166 observer source-FPS restore, C167 source-FPS
   budget audit hardening, and TestFlight build `120` delivery.
+- latest C169 NLE multisource in-flight rebuild coalescing validation:
+  - Scope: `scheduleNLEMultisourcePlayerRebuild` now tracks the active
+    composition cache key and generation. Same-signature schedule requests while
+    a build is already in flight merge playback/focus/speech intent and emit
+    `nle_multisource_composition_rebuild_request_coalesced` instead of
+    cancelling and rebuilding the same composition.
+  - CPD review packet:
+    `docs/agent_communication/sentinel/handoffs/20260706T114102Z-cpd-nle-multisource-rebuild-coalescing-c169.md`
+    was 수정채택.
+  - Focused simulator tests passed on `iPad Air 11-inch (M4)`:
+    `nlePlaybackRequestCoalescesWithInFlightMediaOpenRebuild`,
+    `nlePlaybackToggleRebuildsMissingMultisourcePlayerAndStartsPlayback`,
+    `nleMultisourceCompositionRebuildsPlayerAfterSecondClipMetadata`, and
+    `nleMultisourceCompositionSkipsRebuildWhenCurrentSignatureIsReady`.
+  - `git diff --check` passed.
+  - Generic iOS build passed:
+    `xcodebuild -project ios/taption.xcodeproj -scheme Taption -destination
+    'generic/platform=iOS' build -quiet`.
+  - This is source/simulator/build proof only; connected-iPad touch feel and
+    measured frame-time proof remain separate.
 - latest C168 album project split Photos runtime restore validation:
   - Scope: album-backed AISS/NLE projects whose split video clips all point to
     the same Photos local identifier now restore the project Photos asset
@@ -75,8 +95,7 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     'generic/platform=iOS' build -quiet`.
   - This is source/simulator/runtime/build proof only; connected-iPad touch
     feel, physical UITouch proof, measured iPad CADisplayLink/vsync frame time,
-    true layoutSubviews counting, and in-flight rebuild coalescing remain
-    separate.
+    and true layoutSubviews counting remain separate.
 - latest C166 playback observer source-FPS validation:
   - Scope: `prepareLoadedMediaPlayer(for:)` now passes source/timeline FPS to
     `VideoPlaybackUXController.preparePlayer` once metadata/NLE composition

@@ -195,7 +195,15 @@
       simulator tests and generic iOS build passed; this is source/simulator/
       build proof until the freshly installed iPad app is manually reopened on
       the album-backed project.
-  11. `20260706-073711-ipad-physical-two-finger-slice-manual-build115-smoke`
+  11. `2026-07-06 KST` C169 added in-flight NLE multisource composition rebuild
+      coalescing. While a same-signature composition is already building, later
+      playback/import/runtime-attachment schedule requests now reuse the active
+      generation, merge playback/focus/speech-preservation intent, and log
+      `nle_multisource_composition_rebuild_request_coalesced` instead of
+      cancelling and rebuilding the same composition from scratch. Focused
+      simulator tests and generic iOS build passed; this is source/simulator/
+      build proof only, not physical UITouch closure.
+  12. `20260706-073711-ipad-physical-two-finger-slice-manual-build115-smoke`
       installed and launched app `01.00.58` build `115`, staged the
       `touch_keyboard_fixture`, and copied current app-container logs. Fixture
       readiness passed for session `A1BF752A-35B4-4467-8804-C466B2D5E6CE`; the
@@ -231,13 +239,12 @@
      behavior proof.
   6. Evaluate remaining non-NLE-engine acceleration ideas that can produce a
      large speed jump before or alongside a full `100% NLE` architecture pass.
-     Completed source/simulator/build/runtime slices through C167 are archived in
+     Completed source/simulator/build/runtime slices through C169 are archived in
      `complete_action_item.md`; they are no longer live blockers. Use the fresh
      `interaction_frame_budget` / `swiftui_playback_publish_budget` fields
      before choosing retained CALayer/Metal-backed timeline surfaces, edit-time
      proxy frame snapshots for scrubbing, CADisplayLink/vsync frame timing,
-     true layoutSubviews counting, in-flight composition rebuild coalescing, or
-     another primitive reduction. C117 sent/source, C114 hit-test-only
+     true layoutSubviews counting, or another primitive reduction. C117 sent/source, C114 hit-test-only
      primitive, C116/C119 text cache, C124 pruning, and C132 layout cache gates
      are no longer active blockers.
   7. For the waveform/VAD cache slice, keep the closure gate separate from

@@ -322,6 +322,7 @@ extension ContentViewModel {
         nleMultisourceCompositionGeneration += 1
         nleMultisourceCompositionTask?.cancel()
         nleMultisourceCompositionTask = nil
+        nleMultisourceCompositionInFlightRequest = nil
         pendingNLEMultisourcePlaybackGeneration = nil
         pendingNLEMultisourcePlaybackPreservesSelection = false
         pendingNLEMultisourcePlaybackAfterRuntimeReattach = false
@@ -2328,6 +2329,46 @@ extension ContentViewModel {
             return
         }
 
+        let targetFrame = focusFrame ?? videoState.currentFrame
+        if var inFlight = nleMultisourceCompositionInFlightRequest,
+           inFlight.cacheKey == compositionCacheKey,
+           inFlight.generation == nleMultisourceCompositionGeneration,
+           nleMultisourceCompositionTask != nil {
+            let previousTargetFrame = inFlight.targetFrame
+            inFlight.targetFrame = targetFrame
+            inFlight.preservesExistingSpeechRanges =
+                inFlight.preservesExistingSpeechRanges || preservesExistingSpeechRanges
+            inFlight.startsPlaybackWhenReady =
+                inFlight.startsPlaybackWhenReady || startsPlaybackWhenReady
+            inFlight.preservingSelectionForEditingOnPlaybackStart =
+                inFlight.preservingSelectionForEditingOnPlaybackStart
+                || preservingSelectionForEditingOnPlaybackStart
+            nleMultisourceCompositionInFlightRequest = inFlight
+            if inFlight.startsPlaybackWhenReady {
+                pendingNLEMultisourcePlaybackGeneration = inFlight.generation
+                pendingNLEMultisourcePlaybackPreservesSelection =
+                    pendingNLEMultisourcePlaybackPreservesSelection
+                    || inFlight.preservingSelectionForEditingOnPlaybackStart
+            }
+            logAutomation(
+                "nle_multisource_composition_rebuild_request_coalesced",
+                fields: [
+                    "reason": .string(reason),
+                    "coalesced_into_reason": .string(inFlight.reason),
+                    "generation": .int(inFlight.generation),
+                    "clip_count": .int(clips.count),
+                    "cache_key": .string(compositionCacheKey),
+                    "previous_target_frame": .int(previousTargetFrame),
+                    "target_frame": .int(targetFrame),
+                    "starts_playback_when_ready": .bool(inFlight.startsPlaybackWhenReady),
+                    "preserves_selection": .bool(inFlight.preservingSelectionForEditingOnPlaybackStart),
+                    "preserves_existing_speech_ranges": .bool(inFlight.preservesExistingSpeechRanges),
+                    "status": .string("pending")
+                ]
+            )
+            return
+        }
+
         nleMultisourceCompositionGeneration += 1
         let generation = nleMultisourceCompositionGeneration
         if startsPlaybackWhenReady {
@@ -2349,8 +2390,16 @@ extension ContentViewModel {
             videoClips.map { "\($0.timelineTrackType)|\($0.timelineTrackOrder)|\($0.timelineTrackID)" }
         ).count
         let startedAt = ProcessInfo.processInfo.systemUptime
-        let targetFrame = focusFrame ?? videoState.currentFrame
         nleMultisourceCompositionTask?.cancel()
+        nleMultisourceCompositionInFlightRequest = NLEMultisourceCompositionInFlightRequest(
+            generation: generation,
+            cacheKey: compositionCacheKey,
+            reason: reason,
+            targetFrame: targetFrame,
+            preservesExistingSpeechRanges: preservesExistingSpeechRanges,
+            startsPlaybackWhenReady: startsPlaybackWhenReady,
+            preservingSelectionForEditingOnPlaybackStart: preservingSelectionForEditingOnPlaybackStart
+        )
         beginNLEMultisourceWaveformPlaceholder(reason: reason, clipCount: clips.count)
         logAutomation(
             "nle_multisource_composition_rebuild_started",
@@ -2396,8 +2445,17 @@ extension ContentViewModel {
                                 "status": .string("stale_result_ignored")
                             ]
                         )
+                        self.clearNLEMultisourceCompositionInFlightRequest(generation: generation)
                         return
                     }
+                    let request = self.nleMultisourceCompositionInFlightRequest?.generation == generation
+                        ? self.nleMultisourceCompositionInFlightRequest
+                        : nil
+                    let completionReason = request?.reason ?? reason
+                    let completionTargetFrame = request?.targetFrame ?? targetFrame
+                    let completionStartsPlaybackWhenReady = request?.startsPlaybackWhenReady ?? startsPlaybackWhenReady
+                    let completionPreservesExistingSpeechRanges =
+                        request?.preservesExistingSpeechRanges ?? preservesExistingSpeechRanges
                     self.prepareLoadedMediaPlayer(for: composition)
                     let waveformCacheKey = compositionCacheKey
                     let exportDisplayName = self.nleMultisourceExportDisplayName(clipCount: clips.count)
@@ -2418,7 +2476,7 @@ extension ContentViewModel {
                     )
                     if self.videoState.totalFrames <= 0, self.nleTimelineTotalFrames > 0 {
                         self.refreshNLETimelinePresentation(
-                            focusFrame: targetFrame,
+                            focusFrame: completionTargetFrame,
                             sourceName: exportDisplayName,
                             resolution: clips.first?.sourceSize ?? self.videoState.resolution,
                             details: self.videoState.details,
@@ -2426,30 +2484,32 @@ extension ContentViewModel {
                         )
                     }
                     let completionTotalFrames = max(self.videoState.totalFrames, self.nleTimelineTotalFrames)
-                    let completionTargetFrame = startsPlaybackWhenReady
+                    let effectiveCompletionFrame = completionStartsPlaybackWhenReady
                         ? self.videoState.currentFrame
-                        : targetFrame
+                        : completionTargetFrame
                     let clampedFrame = FrameClockSync.clampedFrame(
-                        completionTargetFrame,
+                        effectiveCompletionFrame,
                         totalFrames: completionTotalFrames
                     )
                     self.seek(toFrame: clampedFrame, exact: true, clearsSelection: false)
                     self.reloadWaveformAndSpeechRegionsForNLEMultisourceComposition(
-                        reason: reason,
+                        reason: completionReason,
                         cacheKey: waveformCacheKey,
                         assetOverride: composition,
-                        preservesExistingSpeechRanges: preservesExistingSpeechRanges
+                        preservesExistingSpeechRanges: completionPreservesExistingSpeechRanges
                     )
-                    if startsPlaybackWhenReady, self.player != nil {
+                    if completionStartsPlaybackWhenReady, self.player != nil {
                         self.startPlaybackAfterNLEMultisourceRebuild(
                             preservingSelectionForEditing: self.pendingNLEMultisourcePlaybackPreservesSelection
                         )
                     }
                     self.clearPendingNLEMultisourcePlaybackRequest(generation: generation)
+                    self.clearNLEMultisourceCompositionInFlightRequest(generation: generation)
+                    self.nleMultisourceCompositionTask = nil
                     self.logAutomation(
                         "nle_multisource_composition_rebuild_completed",
                         fields: [
-                            "reason": .string(reason),
+                            "reason": .string(completionReason),
                             "generation": .int(generation),
                             "clip_count": .int(clips.count),
                             "timeline_track_count": .int(timelineTrackCount),
@@ -2460,7 +2520,7 @@ extension ContentViewModel {
                             "operation_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: startedAt)),
                             "composition_rebuild_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: startedAt)),
                             "is_player_ready": .bool(self.player != nil),
-                            "starts_playback_when_ready": .bool(startsPlaybackWhenReady),
+                            "starts_playback_when_ready": .bool(completionStartsPlaybackWhenReady),
                             "status": .string("ok")
                         ]
                     )
@@ -2484,6 +2544,8 @@ extension ContentViewModel {
                         ]
                     )
                     self.clearPendingNLEMultisourcePlaybackRequest(generation: generation)
+                    self.clearNLEMultisourceCompositionInFlightRequest(generation: generation)
+                    self.nleMultisourceCompositionTask = nil
                 }
             }
         }
@@ -2503,6 +2565,11 @@ extension ContentViewModel {
         guard pendingNLEMultisourcePlaybackGeneration == generation else { return }
         pendingNLEMultisourcePlaybackGeneration = nil
         pendingNLEMultisourcePlaybackPreservesSelection = false
+    }
+
+    private func clearNLEMultisourceCompositionInFlightRequest(generation: Int) {
+        guard nleMultisourceCompositionInFlightRequest?.generation == generation else { return }
+        nleMultisourceCompositionInFlightRequest = nil
     }
 
     private func startPlaybackAfterNLEMultisourceRebuild(preservingSelectionForEditing: Bool) {

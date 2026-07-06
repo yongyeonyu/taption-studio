@@ -27,6 +27,17 @@ evidence surfaces.
 
 2026-07-06:
 
+- Latest simulator-feasible NLE speed slice: C169 adds in-flight multisource
+  composition rebuild coalescing. Same-signature rebuild requests now merge into
+  the active generation through `NLEMultisourceCompositionInFlightRequest`,
+  preserving playback/focus/speech intent and logging
+  `nle_multisource_composition_rebuild_request_coalesced` instead of cancelling
+  and rebuilding the same composition. CPD packet
+  `docs/agent_communication/sentinel/handoffs/20260706T114102Z-cpd-nle-multisource-rebuild-coalescing-c169.md`
+  was 수정채택. Focused simulator tests for in-flight media-open/playback
+  coalescing, existing playback rebuild reuse, base multisource rebuild, and
+  ready-signature skip passed; `git diff --check` and generic iOS build passed.
+  This is source/simulator/build proof only, not physical UITouch closure.
 - Latest source/simulator/build fix slice: C168 album project split Photos
   runtime restore. Connected-iPad app-container log
   `ios/Reports/Automation/20260706-202921-ipad-album-project-restore-check-latest.jsonl`

@@ -15,6 +15,46 @@
 
 ## 2026-07-06
 
+### `C169 NLE multisource in-flight rebuild coalescing`
+
+- 완료: `scheduleNLEMultisourcePlayerRebuild`가 같은 NLE composition
+  signature를 이미 빌드 중일 때도 generation을 올리고 기존 Task를 cancel한 뒤
+  동일 composition을 처음부터 다시 빌드하던 hot path를 막았다. 새
+  `NLEMultisourceCompositionInFlightRequest` state가 in-flight cache key,
+  generation, focus frame, playback start, selection-preservation, and
+  speech-range preservation intent를 보관한다.
+- 완료: 같은 `nleMultisourceWaveformCacheKey`에 대한 후속 schedule 요청은
+  `nle_multisource_composition_rebuild_request_coalesced`를 기록하고 active
+  generation에 의도를 병합한다. 다른 signature의 실제 clip edit/split/move는
+  기존처럼 latest-wins cancel/restart path를 유지한다.
+- Owner files:
+  `ios/Taption/UI/Release/ContentViewModel.swift`,
+  `ios/Taption/UI/Release/ContentViewModel+NLEMulticlip.swift`,
+  `ios/TaptionTests/UI/ContentViewModelTests+NLERuntimeRestore.swift`.
+- 크피디 판정: `docs/agent_communication/sentinel/handoffs/20260706T114102Z-cpd-nle-multisource-rebuild-coalescing-c169.md`
+  를 수정채택했다. 크피디는 read-only로 F1/F2 same-cacheKey in-flight 중복
+  rebuild를 지적했고, Dex는 단일 cacheKey string보다 조금 더 명시적인
+  in-flight request state로 구현했다.
+- 검증: focused simulator tests 통과:
+  `xcodebuild test -project ios/taption.xcodeproj -scheme Taption -destination
+  'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+  -only-testing:TaptionTests/ContentViewModelTests/nlePlaybackRequestCoalescesWithInFlightMediaOpenRebuild
+  -quiet`,
+  `xcodebuild test -project ios/taption.xcodeproj -scheme Taption -destination
+  'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+  -only-testing:TaptionTests/ContentViewModelTests/nlePlaybackToggleRebuildsMissingMultisourcePlayerAndStartsPlayback
+  -quiet`,
+  and the paired base/ready-skip run for
+  `nleMultisourceCompositionRebuildsPlayerAfterSecondClipMetadata` and
+  `nleMultisourceCompositionSkipsRebuildWhenCurrentSignatureIsReady`.
+- 검증: `git diff --check` 통과, generic iOS build 통과:
+  `xcodebuild -project ios/taption.xcodeproj -scheme Taption -destination
+  'generic/platform=iOS' build -quiet`.
+- 남은 게이트: this is NLE composition scheduling source/simulator/build proof
+  only. It does not close physical touch latency, measured connected-iPad
+  frame-time, CADisplayLink/vsync instrumentation, or the full NLE100
+  architecture objective.
+
 ### `C168 album project split Photos runtime restore`
 
 - 완료: connected iPad app-container log
