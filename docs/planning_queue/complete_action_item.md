@@ -15,6 +15,48 @@
 
 ## 2026-07-06
 
+### `C168 album project split Photos runtime restore`
+
+- 완료: connected iPad app-container log
+  `ios/Reports/Automation/20260706-202921-ipad-album-project-restore-check-latest.jsonl`
+  에서 앨범 기반 프로젝트 `BMW iX3`가 `project_loaded`까지는 성공하지만,
+  NLE rebuild는 `missing_runtime_asset`으로 skip되고 Photos runtime
+  reattachment가 `requested_clip_count=8`, `reattached_clip_count=0`,
+  `failed_clip_count=8`, `status=partial`로 끝나는 것을 확인했다. 현재
+  iCloud `TaptionLogs` 업로드는 없어 app-container log를 근거로 사용했다.
+- 완료: split된 NLE video clips가 모두 같은 Photos local identifier를
+  가리키는 경우 direct project Photos restore를 허용하고, 그 복원된
+  `AVAsset`을 같은 identifier를 가진 모든 NLE clip runtime asset entry에
+  붙인 뒤 multisource player rebuild를 예약하게 수정했다. 서로 다른 Photos
+  identifiers를 가진 multiclip은 기존처럼 NLE reattach path로 남긴다.
+- Owner files:
+  `ios/Taption/UI/Release/ContentViewModel+ProjectImports.swift`,
+  `ios/Taption/UI/Release/ContentViewModel+NLEMulticlip.swift`,
+  `ios/TaptionTests/UI/ContentViewModelTests+Import.swift`.
+- 검증: focused simulator tests 통과:
+  `xcodebuild test -project ios/taption.xcodeproj -scheme Taption -destination
+  'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+  -only-testing:TaptionTests/ContentViewModelTests/importingSplitPhotoLibraryAISSProjectRestoresSharedAlbumRuntimeToAllClips
+  -quiet`,
+  `xcodebuild test -project ios/taption.xcodeproj -scheme Taption -destination
+  'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+  -only-testing:TaptionTests/ContentViewModelTests/importingMulticlipPhotoLibraryAISSProjectDefersDirectRuntimeRestoreToNLE
+  -quiet`,
+  and
+  `xcodebuild test -project ios/taption.xcodeproj -scheme Taption -destination
+  'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+  -only-testing:TaptionTests/ContentViewModelTests/importingPhotoLibraryAISSProjectRestoresVideoRuntimeWithoutReplacingProjectState
+  -quiet`.
+- 검증: `git diff --check` 통과, generic iOS build 통과:
+  `xcodebuild -project ios/taption.xcodeproj -scheme Taption -destination
+  'generic/platform=iOS' build -quiet`.
+- 크피디 판정: review delegation was attempted for the changed files, but the
+  delegate session ended with `aborted_streaming` / `tool_use` and produced no
+  handoff file; Dex proceeded with local diff review and the focused proof above.
+- 남은 게이트: this closes the source/simulator/build side of the album-project
+  runtime-attachment bug. Fresh connected-iPad install/download and manual reopen
+  of the album-backed project remain the behavior proof surface.
+
 ### `C167 playback budget source-FPS audit field`
 
 - 완료: 코드리뷰 중 `swiftui_playback_publish_budget`의 `observer_fps`가 어떤

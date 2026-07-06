@@ -27,6 +27,18 @@ evidence surfaces.
 
 2026-07-06:
 
+- Latest source/simulator/build fix slice: C168 album project split Photos
+  runtime restore. Connected-iPad app-container log
+  `ios/Reports/Automation/20260706-202921-ipad-album-project-restore-check-latest.jsonl`
+  showed album project `BMW iX3` loading while NLE rebuild skipped with
+  `missing_runtime_asset` and Photos runtime reattachment failed all 8 split
+  clips. The source fix allows direct Photos project restore when all NLE video
+  clips share the same Photos local identifier, attaches the restored `AVAsset`
+  to every matching NLE clip runtime entry, and schedules the multisource player
+  rebuild. Focused simulator tests for same-identifier split restore,
+  different-identifier defer behavior, and single Photos project restore passed;
+  `git diff --check` and generic iOS build passed. Fresh iPad install/download
+  and manual album-project reopen remain the behavior proof surface.
 - `01.00.63 (120)` is the current local and TestFlight checkpoint.
   Archive/export/upload passed; App Store Connect processing returned
   `VALID` / `INTERNAL_ONLY`, delivery UUID

@@ -179,7 +179,23 @@
      `avplayer_item_rebuild_count max=2`, and `dropped_video_frames=0`.
      This is observability/test hardening only, not a new iPad touch/feel
      closure.
-  10. `20260706-073711-ipad-physical-two-finger-slice-manual-build115-smoke`
+  10. `2026-07-06 KST` C168 fixed the album project restore path for split
+      NLE clips that all point to the same Photos asset. Real iPad app-container
+      log
+      `ios/Reports/Automation/20260706-202921-ipad-album-project-restore-check-latest.jsonl`
+      showed `BMW iX3` opening as `project_loaded` while
+      `nle_multisource_composition_rebuild_skipped` reported
+      `missing_runtime_asset` for 8 clips, direct project Photos restore was
+      deferred to NLE, and
+      `nle_photo_library_runtime_reattachment_completed` ended `partial` with
+      `reattached_clip_count=0` / `failed_clip_count=8`. The source fix now
+      allows the direct Photos project restore when all video clips share the
+      same album identifier and attaches that AVAsset to every matching NLE
+      clip runtime entry before rebuilding the multisource player. Focused
+      simulator tests and generic iOS build passed; this is source/simulator/
+      build proof until the freshly installed iPad app is manually reopened on
+      the album-backed project.
+  11. `20260706-073711-ipad-physical-two-finger-slice-manual-build115-smoke`
       installed and launched app `01.00.58` build `115`, staged the
       `touch_keyboard_fixture`, and copied current app-container logs. Fixture
       readiness passed for session `A1BF752A-35B4-4467-8804-C466B2D5E6CE`; the

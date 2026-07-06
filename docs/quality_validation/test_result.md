@@ -18,6 +18,31 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
   clip-boundary snap, album-project restore, fullscreen/global-canvas
   responsiveness fixes, C166 observer source-FPS restore, C167 source-FPS
   budget audit hardening, and TestFlight build `120` delivery.
+- latest C168 album project split Photos runtime restore validation:
+  - Scope: album-backed AISS/NLE projects whose split video clips all point to
+    the same Photos local identifier now restore the project Photos asset
+    directly and attach that `AVAsset` to every matching NLE runtime clip before
+    rebuilding the multisource player.
+  - Connected-iPad diagnostic source:
+    `ios/Reports/Automation/20260706-202921-ipad-album-project-restore-check-latest.jsonl`.
+    The failing session loaded `BMW iX3`, then logged
+    `nle_multisource_composition_rebuild_skipped` with
+    `status=missing_runtime_asset`, `project_photo_video_restore_deferred_to_nle`,
+    and `nle_photo_library_runtime_reattachment_completed` with
+    `requested_clip_count=8`, `reattached_clip_count=0`,
+    `failed_clip_count=8`, `status=partial`.
+  - Focused simulator tests passed on `iPad Air 11-inch (M4)`:
+    `importingSplitPhotoLibraryAISSProjectRestoresSharedAlbumRuntimeToAllClips`,
+    `importingMulticlipPhotoLibraryAISSProjectDefersDirectRuntimeRestoreToNLE`,
+    and
+    `importingPhotoLibraryAISSProjectRestoresVideoRuntimeWithoutReplacingProjectState`.
+  - `git diff --check` passed.
+  - Generic iOS build passed:
+    `xcodebuild -project ios/taption.xcodeproj -scheme Taption -destination
+    'generic/platform=iOS' build -quiet`.
+  - This is source/simulator/build proof plus pre-fix connected-iPad diagnostic
+    evidence. Fresh installed-iPad reopen of the album project remains separate
+    behavior proof.
 - latest C167 playback budget source-FPS audit validation:
   - Scope: `swiftui_playback_publish_budget` now logs `source_fps` alongside
     `observer_fps` and `display_fps`, so the runtime budget event can prove

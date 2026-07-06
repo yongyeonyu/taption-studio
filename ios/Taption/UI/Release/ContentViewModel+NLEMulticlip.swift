@@ -2166,6 +2166,52 @@ extension ContentViewModel {
     }
 
     @discardableResult
+    func attachNLEPhotoLibraryRuntimeAsset(
+        _ asset: AVAsset,
+        requestedIdentifier: String,
+        reason: String
+    ) -> Int {
+        let candidateIdentifiers = Set(
+            PhotoLibraryVideoPlaybackPipeline
+                .candidateLocalIdentifiers(from: requestedIdentifier)
+                .map { $0.precomposedStringWithCanonicalMapping }
+        )
+        guard !candidateIdentifiers.isEmpty else { return 0 }
+
+        var attachedClipIDs: [String] = []
+        for clip in nleTimelineClips {
+            guard let sourceURL = clip.sourceURL,
+                  let clipIdentifier = Self.photoLibraryIdentifier(from: sourceURL)?
+                    .precomposedStringWithCanonicalMapping,
+                  candidateIdentifiers.contains(clipIdentifier) else {
+                continue
+            }
+            nleRuntimeAssetByClipID[clip.id] = asset
+            registerNLERuntimeSourceLease(sourceURL: sourceURL, for: clip.id)
+            attachedClipIDs.append(clip.id)
+        }
+        guard !attachedClipIDs.isEmpty else { return 0 }
+
+        nlePhotoLibraryRuntimeReattachmentTask?.cancel()
+        nlePhotoLibraryRuntimeReattachmentTask = nil
+        scheduleNLEMultisourcePlayerRebuild(
+            reason: reason,
+            focusFrame: videoState.currentFrame
+        )
+        logAutomation(
+            "nle_photo_library_runtime_asset_attached",
+            fields: [
+                "reason": .string(reason),
+                "requested_identifier_present": .bool(true),
+                "attached_clip_count": .int(attachedClipIDs.count),
+                "attached_clip_ids": .string(attachedClipIDs.joined(separator: ",")),
+                "status": .string("ok")
+            ]
+        )
+        return attachedClipIDs.count
+    }
+
+    @discardableResult
     func scheduleNLEMultisourcePlayerRebuildForPlaybackIfNeeded(
         preservingSelectionForEditing: Bool
     ) -> Bool {

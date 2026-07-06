@@ -265,7 +265,8 @@ extension ContentViewModel {
                 applyProjectTimelineMetadata(mapped)
                 if shouldRestorePhotoLibraryVideoDirectlyForProjectLoad(
                     mapped: mapped,
-                    usesProjectNLETimeline: usesProjectNLETimeline
+                    usesProjectNLETimeline: usesProjectNLETimeline,
+                    photoLibraryVideoIdentifier: photoLibraryVideoIdentifier
                 ) {
                     pendingPhotoLibraryProjectRestore = (
                         photoLibraryVideoIdentifier,
@@ -438,12 +439,18 @@ extension ContentViewModel {
             cacheKey: "photo-library:\(requestedIdentifier)",
             requestID: loadSession.waveformRequestID
         )
+        let attachedClipCount = attachNLEPhotoLibraryRuntimeAsset(
+            video.asset,
+            requestedIdentifier: requestedIdentifier,
+            reason: "photo_library_project_runtime_attached"
+        )
         logAutomation(
             "project_photo_video_restored",
             fields: [
                 "project": .string(AutomationLogger.pathTail(projectURL)),
                 "filename": .string(video.displayName),
                 "is_player_ready": .bool(player != nil),
+                "nle_runtime_attached_clip_count": .int(attachedClipCount),
                 "waveform_request_id": .string(loadSession.waveformRequestID.uuidString),
                 "source": .string("photo_library_project"),
                 "status": .string("ok")
@@ -468,17 +475,29 @@ extension ContentViewModel {
 
     private func shouldRestorePhotoLibraryVideoDirectlyForProjectLoad(
         mapped: AISSProjectMappedFields,
-        usesProjectNLETimeline: Bool
+        usesProjectNLETimeline: Bool,
+        photoLibraryVideoIdentifier: String?
     ) -> Bool {
         guard usesProjectNLETimeline else { return true }
-        let videoClipCount = mapped.clips.filter { clip in
+        let videoClips = mapped.clips.filter { clip in
             clip.kind == .video || clip.timelineTrackType == "video"
-        }.count
-        let photoVideoClipCount = mapped.clips.filter { clip in
-            (clip.kind == .video || clip.timelineTrackType == "video")
-                && clip.sourceURL.flatMap(Self.photoLibraryIdentifier(from:)) != nil
-        }.count
-        return videoClipCount <= 1 && photoVideoClipCount == 1
+        }
+        let videoClipCount = videoClips.count
+        let photoVideoIdentifiers = videoClips.compactMap { clip in
+            clip.sourceURL
+                .flatMap(Self.photoLibraryIdentifier(from:))
+                .flatMap(Self.normalizedPhotoLibraryIdentifier)
+        }
+        let photoVideoClipCount = photoVideoIdentifiers.count
+        if videoClipCount <= 1 && photoVideoClipCount == 1 {
+            return true
+        }
+        guard videoClipCount > 1,
+              photoVideoClipCount == videoClipCount,
+              let expectedIdentifier = Self.normalizedPhotoLibraryIdentifier(photoLibraryVideoIdentifier) else {
+            return false
+        }
+        return Set(photoVideoIdentifiers) == [expectedIdentifier]
     }
 
     private static func normalizedPhotoLibraryIdentifier(_ identifier: String?) -> String? {
