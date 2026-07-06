@@ -15,6 +15,27 @@
 
 ## 2026-07-06
 
+### `C156 waveform NLE clip-segment Canvas primitive collapse`
+
+- 완료: waveform widget의 NLE clip-segment box 레이어를 block별
+  `RoundedRectangle` / overlay `stroke` 반복에서 단일 SwiftUI `Canvas` draw
+  path로 전환했다. 선택/비선택 dimming은 각각 gray `0.10` / `0.055`로
+  유지하고, 분리 확인용 blue `0.5` opacity 1-pixel border도 유지했다.
+- Scope: `NLEClipStripBlockCacheOwner` / C153 계산 캐시는 그대로 두고,
+  `WaveformPanelView.nleClipSegmentBoxes`의 렌더 primitive 수만 줄인
+  post-C155 speed slice다. Trim handle hit-test exclusion은 별도 경로라 이
+  레이어는 계속 `.allowsHitTesting(false)`이다.
+- 검증: `git diff --check` 통과. Focused simulator test 통과:
+  `xcodebuild test -project taption.xcodeproj -scheme Taption -destination
+  'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+  -only-testing:TaptionTests/NLEClipStripTimelineLayoutTests -derivedDataPath
+  /tmp/taption-c156-clip-canvas-dd -quiet`. Generic iOS build 통과:
+  `xcodebuild -project taption.xcodeproj -scheme Taption -destination
+  'generic/platform=iOS' -derivedDataPath
+  /tmp/taption-c156-clip-canvas-build-dd CODE_SIGNING_ALLOWED=NO build -quiet`.
+- 남은 게이트: this does not close physical same-direction two-finger UITouch
+  proof, connected-iPad CPU p95 proof, or waveform/VAD disk-cache runtime proof.
+
 ### `v01.00.57 TestFlight internal release closeout`
 
 - 완료: `01.00.57 (114)` archive/export/upload를 current clean `main`에서

@@ -11,8 +11,8 @@ lives in `docs/archive_legacy/live_doc_full_snapshots_20260628/HANDOFF_full.md`.
 - scheme: `Taption`
 - bundle id: `com.taption.app`
 - canonical branch: `main`
-- current local checkpoint: `01.00.61 (118)`
-- latest TestFlight checkpoint: `01.00.61 (118)` / `VALID` / `INTERNAL_ONLY`
+- current local checkpoint: `01.00.62 (119)`
+- latest TestFlight checkpoint: `01.00.62 (119)` / `VALID` / `INTERNAL_ONLY`
 - latest release tag: `v01.00.19`
 - active execution queue: `docs/planning_queue/ACTION_ITEMS.md`
 - agent workflow router: `docs/workflow_operations/AGENT_HARNESS.md`
@@ -27,17 +27,25 @@ evidence surfaces.
 
 2026-07-06:
 
-- `01.00.61 (118)` is the current local and TestFlight checkpoint.
+- `01.00.62 (119)` is the current local and TestFlight checkpoint.
   Archive/export/upload passed; App Store Connect processing returned
   `VALID` / `INTERNAL_ONLY`, delivery UUID
-  `2bf83985-935a-4d82-801e-aba68dc51e5a`. Latest public release tag remains
+  `383ebe2a-b5bf-4993-9df5-dbee6c8e0c40`. Latest public release tag remains
   `v01.00.19`.
 - Archive/export artifacts are
-  `ios/Reports/Archives/Taption-01.00.61-118.xcarchive` and
-  `ios/Reports/TestFlightExport/01.00.61-118/Taption.ipa`; binary-size
+  `ios/Reports/Archives/Taption-01.00.62-119.xcarchive` and
+  `ios/Reports/TestFlightExport/01.00.62-119/Taption.ipa`; binary-size
   observation is
-  `docs/validation_evidence/release_binary_size_observations_01.00.61_118.json`.
+  `docs/validation_evidence/release_binary_size_observations_01.00.62_119.json`.
   Connected-iPad install/launch was not rerun for this upload.
+- Latest simulator-feasible speed slice: C156 collapsed
+  `WaveformPanelView.nleClipSegmentBoxes` from per-block SwiftUI
+  `RoundedRectangle` fill/overlay primitives into a single Canvas render path
+  while preserving the gray dimming and blue 50% opacity 1-pixel segment
+  border. `git diff --check`, focused
+  `TaptionTests/NLEClipStripTimelineLayoutTests` on `iPad Air 11-inch (M4)`,
+  and generic iOS build passed. This does not close physical UITouch or
+  connected-iPad CPU p95 gates.
 - Connected iPad install/launch proof for `01.00.59 (116)` exists in
   `ios/Reports/Logs/device-build.log`, `ios/Reports/Logs/device-install.log`,
   `ios/Reports/Logs/device-launch.log`, and app-container logs copied to

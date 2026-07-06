@@ -26,11 +26,11 @@
 - project: `ios/taption.xcodeproj`
 - scheme: `Taption`
 - bundle id: `com.taption.app`
-- latest local checkpoint: `01.00.61 (118)`
-- latest TestFlight result: build `118`, `VALID` / `INTERNAL_ONLY`, delivery UUID
-  `2bf83985-935a-4d82-801e-aba68dc51e5a`
-- current release candidate: `01.00.61 (118)` archived/exported/uploaded;
-  TestFlight build `118` is the latest delivery proof.
+- latest local checkpoint: `01.00.62 (119)`
+- latest TestFlight result: build `119`, `VALID` / `INTERNAL_ONLY`, delivery UUID
+  `383ebe2a-b5bf-4993-9df5-dbee6c8e0c40`
+- current release candidate: `01.00.62 (119)` archived/exported/uploaded;
+  TestFlight build `119` is the latest delivery proof.
 - latest connected-iPad install/launch proof: app `01.00.59 (116)` installed
   and launched on iPad `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`; app-container
   logs copied to
@@ -193,11 +193,11 @@
      lookup / playback-tick leaf isolation, C152 waveform retained render
      window, C153 NLE clip availability memoization, C154 subtitle
      frame-track block collection memoization, and C155 subtitle text-layout
-     pass memoization have landed; remaining acceleration ideas should start
-     from fresh post-C155 proof rather
-     than the older CPU-only C137/C144 failures.
+     pass memoization, and C156 waveform NLE clip-segment Canvas primitive
+     collapse have landed; remaining acceleration ideas should start from fresh
+     post-C156 proof rather than the older CPU-only C137/C144 failures.
      Next optional speed slice is retained CALayer/Metal-backed timeline
-     surfaces or another dense SwiftUI primitive reduction, but it is no longer
+     surfaces or a fresh post-C156 primitive reduction, but it is no longer
      required to close the current strict NLE text-visible gate. C117
      sent/source, C114 hit-test-only primitive, C116/C119 text cache, C124
      pruning, and C132 layout cache gates are no longer active blockers.

@@ -513,8 +513,16 @@ struct WaveformPanelView: View {
         layout: TimelineViewportLayout,
         widgetHeight: CGFloat
     ) -> some View {
-        ZStack(alignment: .topLeading) {
-            ForEach(blocks) { block in
+        Canvas(rendersAsynchronously: TimelineRenderPerformanceTuning.usesAsyncWaveformCanvas) { context, _ in
+            let clipSegmentHeight = max(1, widgetHeight - 2)
+            let clipSegmentBorderLineWidth = 1 / max(displayScale, 1)
+            let segmentY = max(0, (widgetHeight - clipSegmentHeight) / 2)
+            let cornerSize = CGSize(width: 2, height: 2)
+            var regularFillPath = Path()
+            var selectedFillPath = Path()
+            var strokePath = Path()
+
+            for block in blocks {
                 let startX = NLEClipStripTimelineLayout.contentX(
                     forFrame: block.timelineStartFrame,
                     totalFrames: totalFrames,
@@ -528,17 +536,32 @@ struct WaveformPanelView: View {
                     viewportWidth: layout.viewportWidth
                 )
                 let visualWidth = max(1, endX - startX)
-                let clipSegmentHeight = max(1, widgetHeight - 2)
-                let clipSegmentBorderLineWidth = 1 / max(displayScale, 1)
-                RoundedRectangle(cornerRadius: 2, style: .continuous)
-                    .fill(Color.gray.opacity(block.isSelected ? 0.10 : 0.055))
-                    .frame(width: visualWidth, height: clipSegmentHeight)
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 2, style: .continuous)
-                            .stroke(Color.blue.opacity(0.5), lineWidth: clipSegmentBorderLineWidth)
-                    }
-                    .position(x: startX + visualWidth / 2, y: widgetHeight / 2)
+                let fillRect = TimelineCanvasPixelAlignmentPolicy.pixelAlignedRect(
+                    CGRect(x: startX, y: segmentY, width: visualWidth, height: clipSegmentHeight),
+                    displayScale: displayScale
+                )
+                let strokeRect = fillRect.insetBy(
+                    dx: clipSegmentBorderLineWidth / 2,
+                    dy: clipSegmentBorderLineWidth / 2
+                )
+                guard fillRect.width > 0,
+                      fillRect.height > 0,
+                      strokeRect.width > 0,
+                      strokeRect.height > 0 else {
+                    continue
+                }
+
+                if block.isSelected {
+                    selectedFillPath.addRoundedRect(in: fillRect, cornerSize: cornerSize, style: .continuous)
+                } else {
+                    regularFillPath.addRoundedRect(in: fillRect, cornerSize: cornerSize, style: .continuous)
+                }
+                strokePath.addRoundedRect(in: strokeRect, cornerSize: cornerSize, style: .continuous)
             }
+
+            context.fill(regularFillPath, with: .color(Color.gray.opacity(0.055)))
+            context.fill(selectedFillPath, with: .color(Color.gray.opacity(0.10)))
+            context.stroke(strokePath, with: .color(Color.blue.opacity(0.5)), lineWidth: clipSegmentBorderLineWidth)
         }
         .frame(width: layout.contentWidth, height: widgetHeight, alignment: .topLeading)
     }

@@ -16,6 +16,24 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
 - latest release note: `docs/release_notes/RELEASE_v01.00.62.md`
 - latest release-preflight token: v01.00.62 post-01.00.61 editor
   responsiveness fixes and TestFlight build `119` delivery.
+- latest C156 NLE clip-segment Canvas primitive validation:
+  - Scope: `WaveformPanelView.nleClipSegmentBoxes` now renders multiclip
+    segment fills/strokes through one SwiftUI `Canvas` instead of per-block
+    `RoundedRectangle` fill/overlay primitives. The blue 50% opacity 1-pixel
+    separation border remains.
+  - `git diff --check` passed.
+  - Focused simulator test passed on `iPad Air 11-inch (M4)`:
+    `xcodebuild test -project taption.xcodeproj -scheme Taption -destination
+    'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+    -only-testing:TaptionTests/NLEClipStripTimelineLayoutTests -derivedDataPath
+    /tmp/taption-c156-clip-canvas-dd -quiet`.
+  - Generic iOS build passed:
+    `xcodebuild -project taption.xcodeproj -scheme Taption -destination
+    'generic/platform=iOS' -derivedDataPath
+    /tmp/taption-c156-clip-canvas-build-dd CODE_SIGNING_ALLOWED=NO build
+    -quiet`.
+  - Connected-iPad physical UITouch / CPU p95 proof is not claimed for this
+    simulator-feasible source/render slice.
 - latest KPD/NLE 100 transition-structure source validation:
   - KPD/Claude Code route passed `cpd_delegate.sh --status` and produced
     `docs/agent_communication/sentinel/handoffs/20260706T002412Z-cpd-nle-100-transition-structure-audit.md`.

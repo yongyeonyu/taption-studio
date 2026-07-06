@@ -61,6 +61,7 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(waveformSource.contains("nleClipSegmentBoxes("))
         #expect(waveformSource.contains("clipSegmentBorderLineWidth = 1 / max(displayScale, 1)"))
         #expect(waveformSource.contains("Color.blue.opacity(0.5)"))
+        #expect(waveformSource.contains("TimelineRenderPerformanceTuning.usesAsyncWaveformCanvas"))
         #expect(waveformSource.contains("selectedClipWaveformRange()"))
         #expect(waveformSource.contains("scrubGesturePriority: .highPriority"))
         #expect(waveformSource.contains("scrubTouchExclusionRects: { layout, size in"))
@@ -75,6 +76,25 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(timelineSource.contains("onClosePreviousGap(\"nle_clip_leading_double_tap\")"))
         #expect(timelineSource.contains("onClosePreviousGap(\"nle_clip_leading_drag_snap\")"))
         #expect(timelineSource.contains("(selectedAvailability?.previousGapFrames ?? 0) > 0"))
+    }
+
+    @Test func waveformClipSegmentBoxesRenderAsSingleCanvasPrimitive() throws {
+        let source = try sourceText("Taption/UI/Release/WaveformPanelView.swift")
+        let segmentBoxSource = try sourceSlice(
+            in: source,
+            from: "private func nleClipSegmentBoxes(",
+            to: "@MainActor"
+        )
+
+        #expect(segmentBoxSource.contains("Canvas(rendersAsynchronously: TimelineRenderPerformanceTuning.usesAsyncWaveformCanvas)"))
+        #expect(segmentBoxSource.contains("var regularFillPath = Path()"))
+        #expect(segmentBoxSource.contains("var selectedFillPath = Path()"))
+        #expect(segmentBoxSource.contains("var strokePath = Path()"))
+        #expect(segmentBoxSource.contains("context.fill(regularFillPath, with: .color(Color.gray.opacity(0.055)))"))
+        #expect(segmentBoxSource.contains("context.fill(selectedFillPath, with: .color(Color.gray.opacity(0.10)))"))
+        #expect(segmentBoxSource.contains("context.stroke(strokePath, with: .color(Color.blue.opacity(0.5)), lineWidth: clipSegmentBorderLineWidth)"))
+        #expect(!segmentBoxSource.contains("ForEach(blocks)"))
+        #expect(!segmentBoxSource.contains("RoundedRectangle("))
     }
 
     @Test func waveformLoadingStateUsesFallbackTimelineImmediately() throws {
@@ -409,10 +429,11 @@ struct NLEClipStripTimelineLayoutTests {
             to: ".frame(width: layout.contentWidth, height: widgetHeight, alignment: .topLeading)"
         )
 
-        #expect(waveformSource.contains("Color.gray.opacity(block.isSelected ? 0.10 : 0.055)"))
+        #expect(waveformSource.contains("context.fill(regularFillPath, with: .color(Color.gray.opacity(0.055)))"))
+        #expect(waveformSource.contains("context.fill(selectedFillPath, with: .color(Color.gray.opacity(0.10)))"))
         #expect(waveformSource.contains("widgetHeight: size.height"))
         #expect(waveformSource.contains("clipSegmentHeight = max(1, widgetHeight - 2)"))
-        #expect(waveformSource.contains(".stroke(Color.blue.opacity(0.5), lineWidth: clipSegmentBorderLineWidth)"))
+        #expect(waveformSource.contains("context.stroke(strokePath, with: .color(Color.blue.opacity(0.5)), lineWidth: clipSegmentBorderLineWidth)"))
         #expect(waveformSource.contains("@StateObject private var nleClipStripBlockCache = NLEClipStripBlockCacheOwner()"))
         #expect(waveformSource.contains("let nleClipBlocks = nleClipStripBlockCache.blocks("))
         #expect(waveformSource.contains("waveformHeight: waveformPanelHeight,\n                                nleClipBlocks: nleClipBlocks"))
