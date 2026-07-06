@@ -196,10 +196,12 @@
      pass memoization, and C156 waveform NLE clip-segment Canvas primitive
      collapse, and C157 launch-path temporary-workspace usage scan deferral have
      landed. C158 launch-path built-in subtitle font normalization now bypasses
-     custom font catalog reload/registration. Remaining acceleration ideas should start from fresh post-C158
-     proof rather than the older CPU-only C137/C144 failures.
+     custom font catalog reload/registration, and C159 progressive Whisper
+     snapshot apply now uses one row-stats pass plus sorted protected-range
+     short-circuiting. Remaining acceleration ideas should start from fresh
+     post-C159 proof rather than the older CPU-only C137/C144 failures.
      Next optional speed slice is retained CALayer/Metal-backed timeline
-     surfaces or a fresh post-C158 primitive reduction, but it is no longer
+     surfaces or a fresh post-C159 primitive reduction, but it is no longer
      required to close the current strict NLE text-visible gate. C117
      sent/source, C114 hit-test-only primitive, C116/C119 text cache, C124
      pruning, and C132 layout cache gates are no longer active blockers.

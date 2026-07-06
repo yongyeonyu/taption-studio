@@ -15,6 +15,30 @@
 
 ## 2026-07-06
 
+### `C159 progressive Whisper snapshot apply row-stats fast path`
+
+- 완료: progressive Whisper subtitle publish hot path에서 snapshot rows를
+  여러 번 훑던 `visibleWhisperDraftRowCount` / recognizing row-ID 계산을
+  `WhisperProgressiveSnapshotRowStats` 단일 pass로 합쳤다. Stable draft count,
+  recognizing count, recognizing row IDs를 한 번의 row scan에서 만든다.
+- 완료: user-edited/protected generated row filtering은 protected ranges를
+  start/end 기준으로 정렬하고, segment 이후 range에 도달하면 즉시 break하는
+  `protectedRangesOverlap` helper로 바꿨다. 긴 progressive run에서 protected
+  range가 늘어나도 불필요한 full range scan을 줄인다.
+- 검증: `git diff --check` 통과. Focused simulator tests 통과:
+  `xcodebuild test -project taption.xcodeproj -scheme Taption -destination
+  'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+  -only-testing:TaptionTests/ContentViewModelTests/whisperProgressiveSnapshotApplyPlanUsesSingleRowStatsPassAndSortedProtectedRanges
+  -only-testing:TaptionTests/ContentViewModelTests/whisperProgressiveUserEditSuppressesLaterOverlappingNewIDRows
+  -derivedDataPath /tmp/taption-c159-whisper-progressive-dd CODE_SIGNING_ALLOWED=NO
+  -quiet`. Generic iOS build 통과:
+  `xcodebuild -project taption.xcodeproj -scheme Taption -destination
+  'generic/platform=iOS' -derivedDataPath /tmp/taption-c159-whisper-progressive-build-dd
+  CODE_SIGNING_ALLOWED=NO build -quiet`.
+- 남은 게이트: this is source/simulator/build proof for subtitle-generation
+  publish throughput. It does not claim connected-iPad Recognition latency,
+  heartbeat p95, or final STT accuracy proof.
+
 ### `C158 launch-path built-in subtitle font normalization bypass`
 
 - 완료: built-in subtitle font family normalization이 custom font catalog를

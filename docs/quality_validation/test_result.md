@@ -16,6 +16,26 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
 - latest release note: `docs/release_notes/RELEASE_v01.00.62.md`
 - latest release-preflight token: v01.00.62 post-01.00.61 editor
   responsiveness fixes and TestFlight build `119` delivery.
+- latest C159 progressive Whisper snapshot apply validation:
+  - Scope: progressive Whisper snapshot apply now computes stable/recognizing
+    row counts and recognizing row IDs with one `WhisperProgressiveSnapshotRowStats`
+    pass, and filters protected generated rows through sorted protected ranges
+    with early exit.
+  - `git diff --check` passed.
+  - Focused simulator tests passed on `iPad Air 11-inch (M4)`:
+    `xcodebuild test -project taption.xcodeproj -scheme Taption -destination
+    'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+    -only-testing:TaptionTests/ContentViewModelTests/whisperProgressiveSnapshotApplyPlanUsesSingleRowStatsPassAndSortedProtectedRanges
+    -only-testing:TaptionTests/ContentViewModelTests/whisperProgressiveUserEditSuppressesLaterOverlappingNewIDRows
+    -derivedDataPath /tmp/taption-c159-whisper-progressive-dd
+    CODE_SIGNING_ALLOWED=NO -quiet`.
+  - Generic iOS build passed:
+    `xcodebuild -project taption.xcodeproj -scheme Taption -destination
+    'generic/platform=iOS' -derivedDataPath
+    /tmp/taption-c159-whisper-progressive-build-dd CODE_SIGNING_ALLOWED=NO
+    build -quiet`.
+  - Connected-iPad Recognition latency / heartbeat p95 / final STT accuracy is
+    not claimed for this source/simulator/build throughput slice.
 - latest C158 launch-path built-in subtitle font normalization validation:
   - Scope: built-in subtitle font normalization now returns without touching
     `CustomFontLibraryCatalog.registeredSnapshot()`, and `ContentViewModel.init`

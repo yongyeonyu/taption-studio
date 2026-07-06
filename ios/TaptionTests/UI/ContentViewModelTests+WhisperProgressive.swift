@@ -1487,4 +1487,57 @@ extension ContentViewModelTests {
         #expect(model.whisperProgressiveProtectedRanges[model.subtitles[1].id] == RecognitionTimeRange(start: 3, end: 6))
     }
 
+    @Test func whisperProgressiveSnapshotApplyPlanUsesSingleRowStatsPassAndSortedProtectedRanges() throws {
+        let source = try sourceText("Taption/UI/Release/ContentViewModel+WhisperProgressiveRecognition.swift")
+        let planSource = try sourceSlice(
+            in: source,
+            from: "nonisolated private static func makeWhisperProgressiveSnapshotApplyPlan",
+            to: "nonisolated private static func subtitleSegments("
+        )
+        let rowStatsSource = try sourceSlice(
+            in: source,
+            from: "nonisolated private static func whisperProgressiveSnapshotRowStats",
+            to: "nonisolated private static func protectedRangesOverlap"
+        )
+        let overlapSource = try sourceSlice(
+            in: source,
+            from: "nonisolated private static func protectedRangesOverlap",
+            to: "nonisolated private static func rangesOverlap"
+        )
+
+        #expect(source.contains("nonisolated private struct WhisperProgressiveSnapshotRowStats"))
+        #expect(planSource.contains("let rowStats = whisperProgressiveSnapshotRowStats(packet.snapshot)"))
+        #expect(planSource.contains("let stableDraftRowCount = rowStats.stableDraftRowCount"))
+        #expect(planSource.contains("let recognizingDraftRowCount = rowStats.recognizingDraftRowCount"))
+        #expect(planSource.contains("rowStats.recognizingRowIDs"))
+        #expect(planSource.contains("protectedRangesByID.values.sorted"))
+        #expect(planSource.contains("protectedRangesOverlap(segment, protectedRanges)"))
+        #expect(!planSource.contains("visibleWhisperDraftRowCount("))
+        #expect(!planSource.contains("Set(packet.snapshot.rows.compactMap"))
+        #expect(rowStatsSource.contains("for row in snapshot.rows"))
+        #expect(rowStatsSource.contains("recognizingRowIDs.insert(row.id)"))
+        #expect(overlapSource.contains("if range.end <= segment.start { continue }"))
+        #expect(overlapSource.contains("if range.start >= segment.end { return false }"))
+    }
+
+    private func sourceText(_ path: String) throws -> String {
+        let iosRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        return try String(
+            contentsOf: iosRoot.appendingPathComponent(path),
+            encoding: .utf8
+        )
+    }
+
+    private func sourceSlice(
+        in source: String,
+        from startNeedle: String,
+        to endNeedle: String
+    ) throws -> Substring {
+        let start = try #require(source.range(of: startNeedle))
+        let end = try #require(source.range(of: endNeedle, range: start.upperBound..<source.endIndex))
+        return source[start.lowerBound..<end.lowerBound]
+    }
 }

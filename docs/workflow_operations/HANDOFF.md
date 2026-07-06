@@ -60,6 +60,13 @@ evidence surfaces.
   `iPad Air 11-inch (M4)`, and generic iOS build passed after clearing
   generated `/tmp/taption-*dd` DerivedData from an initial no-space retry.
   Measured cold-launch p95 is still not claimed.
+- Latest subtitle-generation throughput slice: C159 reduces progressive
+  Whisper snapshot apply work by deriving stable/recognizing row counts and
+  recognizing row IDs in one row-stats pass, then using sorted protected ranges
+  with early exit for overlap filtering. `git diff --check`, focused
+  `ContentViewModelTests` progressive Whisper tests on `iPad Air 11-inch (M4)`,
+  and generic iOS build passed. Connected-iPad Recognition latency and heartbeat
+  p95 are still not claimed.
 - Connected iPad install/launch proof for `01.00.59 (116)` exists in
   `ios/Reports/Logs/device-build.log`, `ios/Reports/Logs/device-install.log`,
   `ios/Reports/Logs/device-launch.log`, and app-container logs copied to

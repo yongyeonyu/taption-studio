@@ -28,6 +28,12 @@ nonisolated private struct WhisperProgressiveSnapshotApplyPlan: Sendable {
     let longDurationRowCount: Int
 }
 
+nonisolated private struct WhisperProgressiveSnapshotRowStats: Sendable {
+    let recognizingRowIDs: Set<UUID>
+    let stableDraftRowCount: Int
+    let recognizingDraftRowCount: Int
+}
+
 nonisolated private struct WhisperProgressiveSnapshotSelectionResolution: Sendable {
     let segmentID: UUID?
     let source: String
@@ -1158,7 +1164,11 @@ extension ContentViewModel {
         let protectedSegments = currentSubtitles.filter { segment in
             protectedRangesByID[segment.id] != nil
         }
-        let protectedRanges = Array(protectedRangesByID.values)
+        let protectedRanges = protectedRangesByID.values.sorted { lhs, rhs in
+            if lhs.start != rhs.start { return lhs.start < rhs.start }
+            return lhs.end < rhs.end
+        }
+        let rowStats = whisperProgressiveSnapshotRowStats(packet.snapshot)
         let generatedSegments = subtitleSegments(
             from: packet.snapshot,
             sourceLabel: sourceLabel,
@@ -1166,24 +1176,10 @@ extension ContentViewModel {
         )
         .filter { segment in
             guard protectedRangesByID[segment.id] == nil else { return false }
-            return !protectedRanges.contains { rangesOverlap(segment, $0) }
+            return !protectedRangesOverlap(segment, protectedRanges)
         }
-        let recognizingRowIDs = Set(packet.snapshot.rows.compactMap { row -> UUID? in
-            guard row.state == .recognizing,
-                  !row.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            else {
-                return nil
-            }
-            return row.id
-        })
-        let stableDraftRowCount = visibleWhisperDraftRowCount(
-            in: packet.snapshot,
-            matching: [.stableDraft, .userEdited, .finalized]
-        )
-        let recognizingDraftRowCount = visibleWhisperDraftRowCount(
-            in: packet.snapshot,
-            matching: [.recognizing]
-        )
+        let stableDraftRowCount = rowStats.stableDraftRowCount
+        let recognizingDraftRowCount = rowStats.recognizingDraftRowCount
         let publishedRecognizingRowCount = publishesRecognizingRows ? recognizingDraftRowCount : 0
         let hiddenRecognizingRowCount = max(0, recognizingDraftRowCount - publishedRecognizingRowCount)
         let liveAccuracyPolicy = publishesRecognizingRows
@@ -1214,7 +1210,7 @@ extension ContentViewModel {
                 .filter { $0.isGap && $0.source == whisperProgressivePlaceholderSourceLabel }
                 .map(\.id)
         )
-        let recognizingSegmentIDs = recognizingRowIDs
+        let recognizingSegmentIDs = rowStats.recognizingRowIDs
             .intersection(currentIDs)
             .subtracting(Set(protectedRangesByID.keys))
 
@@ -1416,14 +1412,45 @@ extension ContentViewModel {
         return segments.filter { $0.end - $0.start > maximumDuration + 0.001 }.count
     }
 
-    nonisolated private static func visibleWhisperDraftRowCount(
-        in snapshot: WhisperRecognitionDraftTimelineSnapshot,
-        matching states: Set<WhisperRecognitionDraftState>
-    ) -> Int {
-        snapshot.rows.filter { row in
-            states.contains(row.state)
-                && !row.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        }.count
+    nonisolated private static func whisperProgressiveSnapshotRowStats(
+        _ snapshot: WhisperRecognitionDraftTimelineSnapshot
+    ) -> WhisperProgressiveSnapshotRowStats {
+        var recognizingRowIDs = Set<UUID>()
+        var stableDraftRowCount = 0
+        var recognizingDraftRowCount = 0
+
+        for row in snapshot.rows {
+            guard !row.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                continue
+            }
+            switch row.state {
+            case .stableDraft, .userEdited, .finalized:
+                stableDraftRowCount += 1
+            case .recognizing:
+                recognizingDraftRowCount += 1
+                recognizingRowIDs.insert(row.id)
+            case .pending, .failedRange:
+                break
+            }
+        }
+
+        return WhisperProgressiveSnapshotRowStats(
+            recognizingRowIDs: recognizingRowIDs,
+            stableDraftRowCount: stableDraftRowCount,
+            recognizingDraftRowCount: recognizingDraftRowCount
+        )
+    }
+
+    nonisolated private static func protectedRangesOverlap(
+        _ segment: SubtitleSegment,
+        _ protectedRanges: [RecognitionTimeRange]
+    ) -> Bool {
+        for range in protectedRanges {
+            if range.end <= segment.start { continue }
+            if range.start >= segment.end { return false }
+            if rangesOverlap(segment, range) { return true }
+        }
+        return false
     }
 
     nonisolated private static func rangesOverlap(
