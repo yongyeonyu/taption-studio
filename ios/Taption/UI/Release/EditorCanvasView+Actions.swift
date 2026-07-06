@@ -663,7 +663,7 @@ extension EditorCanvasView {
     func requestSelectedNLEClipSplitIfAvailable(
         playheadFrame: Int,
         source: String = "timeline_trackpad",
-        alignsSubtitleTiming: Bool = false
+        alignsSubtitleTiming: Bool = true
     ) -> Bool {
         guard !nleTimelineClips.isEmpty else {
             logNLEClipSplitIgnored(

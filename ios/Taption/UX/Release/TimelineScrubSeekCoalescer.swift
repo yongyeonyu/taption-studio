@@ -5,7 +5,7 @@ struct TimelineScrubSeekCoalescer: Equatable, Sendable {
     private(set) var lastPreviewSeekFrame: Int?
     private var lastPreviewSeekTime: TimeInterval?
 
-    init(minimumPreviewInterval: TimeInterval = 1.0 / 30.0) {
+    init(minimumPreviewInterval: TimeInterval = 1.0 / Double(PlaybackRefreshClock.supportedDisplayFPS())) {
         self.minimumPreviewInterval = max(0, minimumPreviewInterval)
     }
 
@@ -57,17 +57,15 @@ struct TimelineScrubSeekCoalescer: Equatable, Sendable {
 }
 
 enum TimelineScrubSeekPerformancePolicy {
-    static let defaultPreviewFPS = 30.0
+    static let defaultPreviewFPS = Double(PlaybackRefreshClock.maximumDisplayFPS)
     static let expandedLongVideoPreviewFPS = 12.0
     static let expandedVeryLongVideoPreviewFPS = 8.0
     static let expandedHugeVideoPreviewFPS = 6.0
-    // Owner-reported fullscreen scrub regression fix: the 6/4 fps hard caps
-    // made fit-to-view scrubbing update the video only ~4-6x/sec. The real
-    // seek governor is now completion-based in-flight coalescing in
-    // VideoPlaybackUXController.scrubSeek, so these interval caps act only
-    // as an upper-bound safety net matching the default scrub cadence.
-    static let globalCanvasOverviewPreviewFPS = 30.0
-    static let globalCanvasOverviewLongVideoPreviewFPS = 15.0
+    // Owner-reported fullscreen scrub regression fix: fit/global-canvas
+    // scrubbing should pace to the panel's maximum refresh rate. Decode
+    // pressure is handled by in-flight seek coalescing, not a 30 Hz cap.
+    static let globalCanvasOverviewPreviewFPS = Double(PlaybackRefreshClock.maximumDisplayFPS)
+    static let globalCanvasOverviewLongVideoPreviewFPS = Double(PlaybackRefreshClock.maximumDisplayFPS)
     static let longVideoDuration: TimeInterval = 10 * 60
     static let veryLongVideoDuration: TimeInterval = 30 * 60
     static let hugeVideoDuration: TimeInterval = 60 * 60

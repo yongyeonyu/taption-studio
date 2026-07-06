@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 
 extension ContentViewModel {
@@ -482,6 +483,9 @@ extension ContentViewModel {
                 "project": .string(AutomationLogger.pathTail(projectURL)),
                 "filename": .string(video.displayName),
                 "is_player_ready": .bool(player != nil),
+                "item_status": .string(Self.projectPhotoPlayerItemStatus(player?.currentItem?.status)),
+                "time_control_status": .string(Self.projectPhotoTimeControlStatus(player?.timeControlStatus)),
+                "reason_for_waiting": .string(player?.reasonForWaitingToPlay?.rawValue ?? "none"),
                 "nle_runtime_attached_clip_count": .int(attachedClipCount),
                 "nle_video_clip_count": .int(projectVideoClipCount),
                 "waveform_request_id": .string(loadSession.waveformRequestID.uuidString),
@@ -489,6 +493,36 @@ extension ContentViewModel {
                 "status": .string(runtimeAttachmentStatus)
             ]
         )
+    }
+
+    private static func projectPhotoPlayerItemStatus(_ status: AVPlayerItem.Status?) -> String {
+        switch status {
+        case .readyToPlay?:
+            return "ready_to_play"
+        case .failed?:
+            return "failed"
+        case .unknown?:
+            return "unknown"
+        case nil:
+            return "none"
+        @unknown default:
+            return "unknown"
+        }
+    }
+
+    private static func projectPhotoTimeControlStatus(_ status: AVPlayer.TimeControlStatus?) -> String {
+        switch status {
+        case .paused?:
+            return "paused"
+        case .waitingToPlayAtSpecifiedRate?:
+            return "waiting"
+        case .playing?:
+            return "playing"
+        case nil:
+            return "none"
+        @unknown default:
+            return "unknown"
+        }
     }
 
     private func projectPhotoLibraryVideoIdentifier(
@@ -599,7 +633,6 @@ extension ContentViewModel {
     private static func projectLevelPhotoRuntimeClipIDRootsForDirectRestore(
         in clips: [AISSProjectMappedClip]
     ) -> Set<String> {
-        guard Self.unidentifiedVideoClipSourceIdentities(in: clips).isEmpty else { return [] }
         let splitRoots = Set(clips.compactMap { clip -> String? in
             guard isUnidentifiedVideoClip(clip) else { return nil }
             return Self.projectRuntimeSplitRootIdentity(for: clip.id)

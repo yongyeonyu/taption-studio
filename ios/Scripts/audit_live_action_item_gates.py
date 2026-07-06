@@ -1046,15 +1046,25 @@ def project_open_time_to_interactive_item(repo_root: Path) -> dict[str, Any]:
         source_presence["project_open_timing_analyzer"]
         and source_presence["project_open_timing_analyzer_tests"]
     )
+    shared_home_source = read_text(source_paths["shared_home_views"])
+    pressed_feedback_present = all(
+        snippet in shared_home_source
+        for snippet in (
+            "ProjectCardPressedFeedbackButtonStyle",
+            "configuration.isPressed",
+            "button.project_browser.",
+        )
+    )
     blocked_reasons = [
         (
             "project_open_timing_instrumentation_missing"
             if timing_gate_present
             else "project_open_timing_gate_missing"
         ),
-        "project_browser_pressed_feedback_missing",
         "connected_ipad_project_open_proof_missing",
     ]
+    if not pressed_feedback_present:
+        blocked_reasons.insert(1, "project_browser_pressed_feedback_missing")
     first_unblock_action = (
         "Instrument project-open automation timestamps for tap-down, browser dismissal, interactive shell, first subtitle paint, media attach, waveform defer, and full open completion."
         if timing_gate_present
@@ -1069,7 +1079,6 @@ def project_open_time_to_interactive_item(repo_root: Path) -> dict[str, Any]:
         "next_unblock_actions": [
             first_unblock_action,
             "Move heavy project parsing, reference-track loading, autosave restore, and media/waveform/VAD work off the initial tap reaction path.",
-            "Add immediate pressed/opening feedback to project browser and home recent-project rows without changing open semantics.",
             "Capture connected-iPad proof for perceived project-open latency and row tap feedback before closing the item.",
         ],
         "proof_boundary": [
@@ -1080,6 +1089,7 @@ def project_open_time_to_interactive_item(repo_root: Path) -> dict[str, Any]:
             "owner_report_present": action_item_present,
             "source_presence": source_presence,
             "project_open_timing_gate_present": timing_gate_present,
+            "project_browser_pressed_feedback_present": pressed_feedback_present,
             "requires_connected_ipad_proof": True,
         },
     }

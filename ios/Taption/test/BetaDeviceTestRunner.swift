@@ -2239,12 +2239,13 @@ extension ContentViewModel {
             ]
         }
         let item = player.currentItem
+        let itemStatus = Self.betaDeviceTestItemStatus(item?.status)
         var fields: [String: AutomationLogValue] = [
-            "player_ready": .bool(true),
+            "player_ready": .bool(itemStatus == "ready_to_play"),
             "player_rate": .double(Double(player.rate)),
             "time_control_status": .string(Self.betaDeviceTestTimeControlStatus(player.timeControlStatus)),
             "reason_for_waiting": .string(player.reasonForWaitingToPlay?.rawValue ?? "none"),
-            "item_status": .string(Self.betaDeviceTestItemStatus(item?.status)),
+            "item_status": .string(itemStatus),
             "item_buffer_empty": .bool(item?.isPlaybackBufferEmpty ?? false),
             "item_likely_to_keep_up": .bool(item?.isPlaybackLikelyToKeepUp ?? false),
             "item_buffer_full": .bool(item?.isPlaybackBufferFull ?? false)

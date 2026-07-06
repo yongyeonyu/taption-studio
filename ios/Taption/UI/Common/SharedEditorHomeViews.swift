@@ -60,7 +60,12 @@ struct HomeRecentProjectsView: View {
                                 .stroke(Color.cyan.opacity(index == 0 ? 0.55 : 0.22), lineWidth: 1)
                         )
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(
+                        ProjectCardPressedFeedbackButtonStyle(
+                            cornerRadius: 6,
+                            tint: Color.cyan.opacity(index == 0 ? 0.95 : 0.72)
+                        )
+                    )
                     .accessibilityLabel(AppUIStrings.openRecentProjectAccessibility(entry.displayName))
                     .accessibilityIdentifier("button.recent_project.\(index)")
                 }
@@ -97,7 +102,7 @@ struct ProjectBrowserView: View {
                     }
                 } else {
                     Section {
-                        ForEach(entries) { entry in
+                        ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
                             Button {
                                 onOpenProject(entry)
                             } label: {
@@ -134,10 +139,16 @@ struct ProjectBrowserView: View {
                                         .font(.system(size: 12, weight: .bold))
                                         .foregroundStyle(.tertiary)
                                 }
-                                .frame(minHeight: 48)
+                                .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(
+                                ProjectCardPressedFeedbackButtonStyle(
+                                    cornerRadius: 8,
+                                    tint: Color.accentColor
+                                )
+                            )
                             .accessibilityLabel(AppUIStrings.openManagedProjectAccessibility(entry.displayName))
+                            .accessibilityIdentifier("button.project_browser.\(index)")
                             .swipeActions(edge: .leading, allowsFullSwipe: false) {
                                 Button(role: .destructive) {
                                     onDeleteProject(entry)
@@ -162,6 +173,27 @@ struct ProjectBrowserView: View {
             }
         }
         .accessibilityIdentifier("sheet.project_browser")
+    }
+}
+
+private struct ProjectCardPressedFeedbackButtonStyle: ButtonStyle {
+    let cornerRadius: CGFloat
+    let tint: Color
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .contentShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            .scaleEffect(configuration.isPressed ? 0.985 : 1)
+            .opacity(configuration.isPressed ? 0.92 : 1)
+            .background {
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .fill(tint.opacity(configuration.isPressed ? 0.12 : 0))
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .stroke(tint.opacity(configuration.isPressed ? 0.45 : 0), lineWidth: 1)
+            }
+            .animation(.easeOut(duration: 0.08), value: configuration.isPressed)
     }
 }
 

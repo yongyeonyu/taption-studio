@@ -519,6 +519,17 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(nleSplit.lowerBound < subtitleSplit.lowerBound)
     }
 
+    @Test func nleClipSplitDefaultsToSubtitleTimingAlignment() throws {
+        let source = try sourceText("Taption/UI/Release/EditorCanvasView+Actions.swift")
+        let splitFunctionSource = try sourceSlice(
+            in: source,
+            from: "func requestSelectedNLEClipSplitIfAvailable(",
+            to: "private func logNLEClipSplitIgnored"
+        )
+        #expect(splitFunctionSource.contains("alignsSubtitleTiming: Bool = true"))
+        #expect(splitFunctionSource.contains("alignsSubtitleTiming: alignsSubtitleTiming"))
+    }
+
     @Test func upwardHandleSlicePresentsDeleteOrClipSplitMenu() throws {
         let actionSource = try sourceText("Taption/UI/Release/EditorCanvasView+Actions.swift")
         let upwardTrackpadSource = try sourceSlice(

@@ -34,12 +34,12 @@ struct TimelineScrubSeekCoalescerTests {
             displayFPS: 120
         )
 
-        #expect(fitFPS == TimelineScrubSeekPerformancePolicy.defaultPreviewFPS)
+        #expect(fitFPS == 120)
         #expect(expandedFPS == TimelineScrubSeekPerformancePolicy.expandedHugeVideoPreviewFPS)
         #expect(abs(interval - (1.0 / TimelineScrubSeekPerformancePolicy.expandedHugeVideoPreviewFPS)) < 0.000001)
     }
 
-    @Test func globalCanvasOverviewKeepsDefaultCadenceWithoutFrameSkip() {
+    @Test func globalCanvasOverviewUsesDisplayCadenceWithoutFrameSkip() {
         let overviewFPS = TimelineScrubSeekPerformancePolicy.previewFPS(
             videoDuration: 5 * 60,
             isTimelineExpanded: true,
@@ -63,14 +63,14 @@ struct TimelineScrubSeekCoalescerTests {
             isGlobalCanvasOverview: true
         )
 
-        #expect(overviewFPS == TimelineScrubSeekPerformancePolicy.globalCanvasOverviewPreviewFPS)
-        #expect(longOverviewFPS == TimelineScrubSeekPerformancePolicy.globalCanvasOverviewLongVideoPreviewFPS)
-        #expect(abs(interval - (1.0 / TimelineScrubSeekPerformancePolicy.globalCanvasOverviewPreviewFPS)) < 0.000001)
+        #expect(overviewFPS == 120)
+        #expect(longOverviewFPS == 120)
+        #expect(abs(interval - (1.0 / 120.0)) < 0.000001)
         // Owner-reported fullscreen scrub regression: the overview interval
-        // cap must stay at/above the default scrub cadence, and the frame
-        // delta must never skip visually meaningful moves — completion-based
-        // in-flight coalescing (VideoPlaybackUXController.scrubSeek) is the
-        // real decode-pressure governor.
+        // cap must follow the display cadence, and the frame delta must
+        // never skip visually meaningful moves — completion-based in-flight
+        // coalescing (VideoPlaybackUXController.scrubSeek) is the real
+        // decode-pressure governor.
         #expect(TimelineScrubSeekPerformancePolicy.globalCanvasOverviewPreviewFPS >= TimelineScrubSeekPerformancePolicy.defaultPreviewFPS)
         #expect(frameDelta == 1)
     }
@@ -82,7 +82,7 @@ struct TimelineScrubSeekCoalescerTests {
             displayFPS: 60
         )
 
-        #expect(fps == TimelineScrubSeekPerformancePolicy.defaultPreviewFPS)
+        #expect(fps == 60)
     }
 
     @Test func perCallIntervalCanThrottleWithoutRecreatingCoalescer() {

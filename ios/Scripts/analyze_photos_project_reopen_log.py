@@ -329,6 +329,9 @@ def compact_event(event: LogEvent | None) -> dict[str, Any] | None:
         "is_player_ready",
         "player_ready",
         "ui_player_ready",
+        "item_status",
+        "time_control_status",
+        "reason_for_waiting",
         "playback_source",
     )
     fields = {field: event.record[field] for field in keep_fields if field in event.record}
@@ -351,6 +354,17 @@ def successful_status(event: LogEvent | None) -> bool:
 
 
 def player_ready(event: LogEvent | None) -> bool:
+    if event is None:
+        return False
+    item_status = text_value(event.record, "item_status")
+    if item_status:
+        return item_status in {"ready_to_play", "readyToPlay", "ready"}
+    # Without AVPlayerItem status, player != nil is not strong enough to
+    # prove the album-backed project video actually became playable.
+    return False
+
+
+def player_object_present(event: LogEvent | None) -> bool:
     if event is None:
         return False
     return (
@@ -392,7 +406,8 @@ def chain_step_events(events: list[LogEvent]) -> dict[str, LogEvent | None]:
     composition_complete = first_event(events, "composition_rebuild_completed")
     player_event = composition_complete if player_ready(composition_complete) else None
     if player_event is None:
-        player_event = first_event(events, "beta_device_test_player_ready")
+        beta_player_event = first_event(events, "beta_device_test_player_ready")
+        player_event = beta_player_event if player_ready(beta_player_event) else None
     return {
         "project_loaded": first_event(events, "project_loaded"),
         "project_photo_video_restore_requested": first_event(events, "project_photo_video_restore_requested"),
@@ -484,7 +499,7 @@ def classify_failure(events: list[LogEvent], steps: dict[str, LogEvent | None]) 
         failures.append("composition_rebuild_failed")
 
     completed = steps["composition_rebuild_completed"]
-    if completed is not None and not player_ready(completed):
+    if completed is not None and player_object_present(completed) and not player_ready(completed):
         failures.append("player_not_ready_after_composition_rebuild")
 
     if completed is None and not any(

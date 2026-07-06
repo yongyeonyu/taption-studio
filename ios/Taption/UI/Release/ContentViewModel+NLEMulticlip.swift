@@ -2305,6 +2305,21 @@ extension ContentViewModel {
             clip.timelineTrackType == "video"
     }
 
+    private static func nlePlayerItemStatus(_ status: AVPlayerItem.Status?) -> String {
+        switch status {
+        case .readyToPlay?:
+            return "ready_to_play"
+        case .failed?:
+            return "failed"
+        case .unknown?:
+            return "unknown"
+        case nil:
+            return "none"
+        @unknown default:
+            return "unknown"
+        }
+    }
+
     private static func canAttachUnidentifiedProjectPhotoClip(
         _ clip: AISSProjectMappedClip,
         allowedSourceIdentities: Set<String>,
@@ -2630,6 +2645,7 @@ extension ContentViewModel {
                             "operation_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: startedAt)),
                             "composition_rebuild_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: startedAt)),
                             "is_player_ready": .bool(self.player != nil),
+                            "item_status": .string(Self.nlePlayerItemStatus(self.player?.currentItem?.status)),
                             "starts_playback_when_ready": .bool(completionStartsPlaybackWhenReady),
                             "status": .string("ok")
                         ]

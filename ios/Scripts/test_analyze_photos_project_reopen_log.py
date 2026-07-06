@@ -38,7 +38,14 @@ def success_rows(trace_id: str = "project-reopen", start_ms: int = 1000) -> list
         row("nle_photo_library_runtime_asset_attached", 70, status="ok", attached_clip_count=2),
         row("nle_multiclip_autosave_restored", 80, status="ok", source_kind="project"),
         row("nle_multisource_composition_rebuild_started", 90, status="started"),
-        row("nle_multisource_composition_rebuild_completed", 130, status="ok", is_player_ready=True, composition_rebuild_elapsed_ms=40),
+        row(
+            "nle_multisource_composition_rebuild_completed",
+            130,
+            status="ok",
+            is_player_ready=True,
+            item_status="ready_to_play",
+            composition_rebuild_elapsed_ms=40
+        ),
     ]
 
 
@@ -224,7 +231,24 @@ class PhotosProjectReopenLogAnalyzerTests(unittest.TestCase):
             rows = success_rows()
             for row in rows:
                 if row["event"] == "nle_multisource_composition_rebuild_completed":
-                    row["is_player_ready"] = False
+                    row["is_player_ready"] = True
+                    row["item_status"] = "failed"
+            write_jsonl(log, rows)
+            result = self.run_analyzer(log, "--latest-trace")
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertIn("player_not_ready_after_composition_rebuild", payload["failures"])
+        self.assertIn("player_ready", payload["project_reopen_matrix"]["missing_required_steps"])
+
+    def test_player_object_without_ready_item_status_is_not_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            log = Path(temp) / "player-object-only.jsonl"
+            rows = success_rows()
+            for row in rows:
+                if row["event"] == "nle_multisource_composition_rebuild_completed":
+                    row.pop("item_status", None)
+                    row["is_player_ready"] = True
             write_jsonl(log, rows)
             result = self.run_analyzer(log, "--latest-trace")
 

@@ -191,9 +191,18 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
             "project_open_timing_gate_missing",
             items["project-open-time-to-interactive-and-browser-tap-feedback"]["blocked_reasons"],
         )
+        self.assertNotIn(
+            "project_browser_pressed_feedback_missing",
+            items["project-open-time-to-interactive-and-browser-tap-feedback"]["blocked_reasons"],
+        )
         self.assertTrue(
             items["project-open-time-to-interactive-and-browser-tap-feedback"]["facts"][
                 "project_open_timing_gate_present"
+            ]
+        )
+        self.assertTrue(
+            items["project-open-time-to-interactive-and-browser-tap-feedback"]["facts"][
+                "project_browser_pressed_feedback_present"
             ]
         )
         self.assertEqual(
