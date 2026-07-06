@@ -56,13 +56,9 @@ enum PlaybackRefreshClock {
     }
 
     static func observerFPS(
-        forSourceFPS sourceFPS: Double?,
+        forSourceFPS _: Double?,
         displayFPS: Int = supportedDisplayFPS()
     ) -> Int {
-        guard let sourceFPS, sourceFPS.isFinite, sourceFPS > 0 else {
-            return observerFPS(forDisplayFPS: displayFPS)
-        }
-        let roundedSourceFPS = Int(sourceFPS.rounded(.toNearestOrAwayFromZero))
-        return min(maximumDisplayFPS, max(minimumObserverFPS, roundedSourceFPS))
+        observerFPS(forDisplayFPS: displayFPS)
     }
 }

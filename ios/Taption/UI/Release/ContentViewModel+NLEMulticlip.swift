@@ -2244,7 +2244,8 @@ extension ContentViewModel {
         requestedIdentifier: String,
         reason: String,
         attachesUnidentifiedPhotoClips: Bool = false,
-        unidentifiedPhotoClipSourceIdentities: Set<String> = []
+        unidentifiedPhotoClipSourceIdentities: Set<String> = [],
+        unidentifiedPhotoClipIDRoots: Set<String> = []
     ) -> Int {
         let candidateIdentifiers = Self.normalizedPhotoLibraryIdentifierCandidates(from: requestedIdentifier)
         guard !candidateIdentifiers.isEmpty else { return 0 }
@@ -2262,7 +2263,8 @@ extension ContentViewModel {
                 Self.isNLEVideoRuntimeClip(clip) &&
                 Self.canAttachUnidentifiedProjectPhotoClip(
                     clip,
-                    allowedSourceIdentities: unidentifiedPhotoClipSourceIdentities
+                    allowedSourceIdentities: unidentifiedPhotoClipSourceIdentities,
+                    allowedClipIDRoots: unidentifiedPhotoClipIDRoots
                 )
             guard hasMatchingPhotoIdentifier || shouldAttachUnidentifiedProjectPhotoClip else {
                 continue
@@ -2291,6 +2293,7 @@ extension ContentViewModel {
                 "attached_clip_ids": .string(attachedClipIDs.joined(separator: ",")),
                 "attached_unidentified_photo_clips": .bool(attachesUnidentifiedPhotoClips),
                 "unidentified_photo_clip_source_identity_count": .int(unidentifiedPhotoClipSourceIdentities.count),
+                "unidentified_photo_clip_id_root_count": .int(unidentifiedPhotoClipIDRoots.count),
                 "status": .string("ok")
             ]
         )
@@ -2304,13 +2307,19 @@ extension ContentViewModel {
 
     private static func canAttachUnidentifiedProjectPhotoClip(
         _ clip: AISSProjectMappedClip,
-        allowedSourceIdentities: Set<String>
+        allowedSourceIdentities: Set<String>,
+        allowedClipIDRoots: Set<String>
     ) -> Bool {
-        guard !allowedSourceIdentities.isEmpty,
-              let sourceURL = clip.sourceURL else {
+        if !allowedSourceIdentities.isEmpty,
+           let sourceURL = clip.sourceURL,
+           allowedSourceIdentities.contains(runtimeSourceIdentity(for: sourceURL)) {
+            return true
+        }
+        guard !allowedClipIDRoots.isEmpty,
+              let clipIDRoot = projectRuntimeSplitRootIdentity(for: clip.id) else {
             return false
         }
-        return allowedSourceIdentities.contains(runtimeSourceIdentity(for: sourceURL))
+        return allowedClipIDRoots.contains(clipIDRoot)
     }
 
     @discardableResult

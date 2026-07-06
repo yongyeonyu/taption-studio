@@ -18,17 +18,18 @@ struct PlaybackRefreshClockTests {
         #expect(abs(interval.seconds - (1.0 / 120.0)) < 0.000001)
     }
 
-    @Test func observerIntervalUsesSourceCadenceWhenSourceFPSIsKnown() {
+    @Test func observerIntervalUsesDisplayCadenceWhenSourceFPSIsKnown() {
         let interval = PlaybackRefreshClock.observerInterval(forSourceFPS: 29.97, displayFPS: 120)
 
-        #expect(abs(interval.seconds - (1.0 / 30.0)) < 0.000001)
+        #expect(abs(interval.seconds - (1.0 / 120.0)) < 0.000001)
     }
 
-    @Test func observerFPSUsesSourceCadenceWhenSourceFPSIsKnown() {
-        #expect(PlaybackRefreshClock.observerFPS(forSourceFPS: 23.976, displayFPS: 120) == 24)
-        #expect(PlaybackRefreshClock.observerFPS(forSourceFPS: 29.97, displayFPS: 120) == 30)
-        #expect(PlaybackRefreshClock.observerFPS(forSourceFPS: 59.94, displayFPS: 120) == 60)
+    @Test func observerFPSUsesDisplayCadenceWhenSourceFPSIsKnown() {
+        #expect(PlaybackRefreshClock.observerFPS(forSourceFPS: 23.976, displayFPS: 120) == 120)
+        #expect(PlaybackRefreshClock.observerFPS(forSourceFPS: 29.97, displayFPS: 120) == 120)
+        #expect(PlaybackRefreshClock.observerFPS(forSourceFPS: 59.94, displayFPS: 120) == 120)
         #expect(PlaybackRefreshClock.observerFPS(forSourceFPS: 120, displayFPS: 120) == 120)
+        #expect(PlaybackRefreshClock.observerFPS(forSourceFPS: 120, displayFPS: 60) == 60)
     }
 
     @Test func observerFPSFallsBackToDisplayCadenceWhenSourceFPSIsUnknown() {

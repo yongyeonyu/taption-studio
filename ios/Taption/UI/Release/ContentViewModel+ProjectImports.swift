@@ -467,7 +467,8 @@ extension ContentViewModel {
             requestedIdentifier: requestedIdentifier,
             reason: "photo_library_project_runtime_attached",
             attachesUnidentifiedPhotoClips: true,
-            unidentifiedPhotoClipSourceIdentities: projectLevelPhotoRuntimeSourceIdentitiesForDirectRestore()
+            unidentifiedPhotoClipSourceIdentities: projectLevelPhotoRuntimeSourceIdentitiesForDirectRestore(),
+            unidentifiedPhotoClipIDRoots: projectLevelPhotoRuntimeClipIDRootsForDirectRestore()
         )
         let projectVideoClipCount = nleTimelineClips.filter { clip in
             clip.kind == .video || clip.timelineTrackType == "video"
@@ -529,7 +530,8 @@ extension ContentViewModel {
         if videoClipCount > 0,
            photoVideoClipCount == 0,
            Self.normalizedPhotoLibraryIdentifier(photoLibraryVideoIdentifier) != nil {
-            return Self.unidentifiedVideoClipSourceIdentities(in: videoClips).count == 1
+            return !Self.projectLevelPhotoRuntimeSourceIdentitiesForDirectRestore(in: videoClips).isEmpty ||
+                !Self.projectLevelPhotoRuntimeClipIDRootsForDirectRestore(in: videoClips).isEmpty
         }
         if videoClipCount <= 1 && photoVideoClipCount == 1 {
             return true
@@ -576,8 +578,33 @@ extension ContentViewModel {
     }
 
     private func projectLevelPhotoRuntimeSourceIdentitiesForDirectRestore() -> Set<String> {
-        let sourceIdentities = Self.unidentifiedVideoClipSourceIdentities(in: nleTimelineClips)
-        return sourceIdentities.count == 1 ? sourceIdentities : []
+        Self.projectLevelPhotoRuntimeSourceIdentitiesForDirectRestore(in: nleTimelineClips)
+    }
+
+    private func projectLevelPhotoRuntimeClipIDRootsForDirectRestore() -> Set<String> {
+        Self.projectLevelPhotoRuntimeClipIDRootsForDirectRestore(in: nleTimelineClips)
+    }
+
+    private static func projectLevelPhotoRuntimeSourceIdentitiesForDirectRestore(
+        in clips: [AISSProjectMappedClip]
+    ) -> Set<String> {
+        let sourceIdentities = Self.unidentifiedVideoClipSourceIdentities(in: clips)
+        if sourceIdentities.count <= 1 {
+            return sourceIdentities
+        }
+        let splitRoots = Set(sourceIdentities.compactMap(Self.projectRuntimeSplitRootIdentity))
+        return splitRoots.count == 1 ? sourceIdentities : []
+    }
+
+    private static func projectLevelPhotoRuntimeClipIDRootsForDirectRestore(
+        in clips: [AISSProjectMappedClip]
+    ) -> Set<String> {
+        guard Self.unidentifiedVideoClipSourceIdentities(in: clips).isEmpty else { return [] }
+        let splitRoots = Set(clips.compactMap { clip -> String? in
+            guard isUnidentifiedVideoClip(clip) else { return nil }
+            return Self.projectRuntimeSplitRootIdentity(for: clip.id)
+        })
+        return splitRoots.count == 1 ? splitRoots : []
     }
 
     private static func unidentifiedVideoClipSourceIdentities(
@@ -604,6 +631,21 @@ extension ContentViewModel {
         let value = url.isFileURL ? url.standardizedFileURL.path : url.absoluteString
         return value.trimmingCharacters(in: .whitespacesAndNewlines)
             .precomposedStringWithCanonicalMapping
+    }
+
+    static func projectRuntimeSplitRootIdentity(for identity: String) -> String? {
+        let trimmed = identity.trimmingCharacters(in: .whitespacesAndNewlines)
+            .precomposedStringWithCanonicalMapping
+        guard !trimmed.isEmpty else { return nil }
+
+        let nsValue = trimmed as NSString
+        let pathExtension = nsValue.pathExtension
+        var root = pathExtension.isEmpty ? trimmed : nsValue.deletingPathExtension
+        while let cutRange = root.range(of: #"_cut_[0-9]+$"#, options: .regularExpression) {
+            root.removeSubrange(cutRange)
+        }
+        guard !root.isEmpty else { return nil }
+        return pathExtension.isEmpty ? root : "\(root).\(pathExtension)"
     }
 
     static func photoLibraryIdentifier(from url: URL) -> String? {
