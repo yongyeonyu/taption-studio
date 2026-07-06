@@ -45,6 +45,11 @@ REQUIRED_PRIVACY_WORDING_PHRASES = [
     "Taption does not collect or transmit source video, source audio, denoised audio, or generated model cache files for RNNoise processing.",
     "Delete removes RNNoise-owned model/cache files only.",
 ]
+REQUIRED_BLOCKED_REASONS = [
+    "model artifact license is not accepted",
+    "connected-device performance proof is missing",
+    "App Review and privacy wording are documented but not approved",
+]
 
 
 def read_text(path: Path) -> str:
@@ -140,6 +145,13 @@ def audit(evidence_path: Path, repo_root: Path) -> dict[str, Any]:
         "blocked_reasons_present_when_blocked": (
             field(evidence, "status") != "blocked"
             or (isinstance(blocked_reasons, list) and len(blocked_reasons) > 0)
+        ),
+        "blocked_reasons_cover_current_blockers": (
+            field(evidence, "status") != "blocked"
+            or (
+                isinstance(blocked_reasons, list)
+                and all(reason in blocked_reasons for reason in REQUIRED_BLOCKED_REASONS)
+            )
         ),
         "source_commit_pinned": commit_hash(field(evidence, "source.reviewed_source_commit")),
         "source_checksum_pinned": sha256(field(evidence, "source.source_checksum_sha256")),
@@ -275,6 +287,7 @@ def audit(evidence_path: Path, repo_root: Path) -> dict[str, Any]:
         and gates["schema_valid"]
         and gates["app_target_integration_not_allowed_while_blocked"]
         and gates["blocked_reasons_present_when_blocked"]
+        and gates["blocked_reasons_cover_current_blockers"]
         and gates["model_license_missing_reviewed_when_blocked"]
         and gates["model_official_xiph_provenance_documented"]
         and gates["model_tarball_checksum_verified"]
@@ -302,6 +315,7 @@ def audit(evidence_path: Path, repo_root: Path) -> dict[str, Any]:
             "model_artifact_review_report_path": (
                 str(artifact_review_report_path) if artifact_review_report_path else ""
             ),
+            "required_blocked_reasons": REQUIRED_BLOCKED_REASONS,
             "blocked_reasons": blocked_reasons if isinstance(blocked_reasons, list) else [],
             "missing_update_policy_phrases": missing_update_policy_phrases,
             "missing_source_notice_phrases": missing_source_notice_phrases,
