@@ -5,6 +5,7 @@
     "touch-latency-procreate-class-input-pipeline",
     "project-open-time-to-interactive-and-browser-tap-feedback",
     "ipad-keyboard-spurious-popup-stuck-dismissal",
+    "restore-external-keyboard-input-regression",
     "hardware-keyboard-inline-subtitle-edit-mode",
     "manual-vad-menu-and-explicit-speech-region-detection",
     "manual-vad-cut-boundary-detection-ruler-snap-and-stt-alignment",
@@ -22,6 +23,7 @@
     "touch-latency-procreate-class-input-pipeline",
     "project-open-time-to-interactive-and-browser-tap-feedback",
     "ipad-keyboard-spurious-popup-stuck-dismissal",
+    "restore-external-keyboard-input-regression",
     "hardware-keyboard-inline-subtitle-edit-mode",
     "manual-vad-menu-and-explicit-speech-region-detection",
     "manual-vad-cut-boundary-detection-ruler-snap-and-stt-alignment",
@@ -34,7 +36,7 @@
     "rnnoise-audio-noise-reduction"
   ],
   "audit_items_not_in_action_items": [],
-  "item_count": 14,
+  "item_count": 15,
   "item_order_matches_action_items": true,
   "items": [
     {
@@ -286,6 +288,40 @@
       ],
       "proof_boundary": [
         "Focused keyboard cleanup tests and install proof do not replace the missing owner-session stuck-keyboard log."
+      ],
+      "safely_blocked": true,
+      "status": "blocked"
+    },
+    {
+      "accepted": false,
+      "blocked_reasons": [
+        "external_keyboard_current_session_repro_log_missing",
+        "external_keyboard_route_restore_not_implemented",
+        "connected_ipad_external_keyboard_route_proof_missing"
+      ],
+      "facts": {
+        "owner_report_present": true,
+        "requires_real_external_keyboard_device_proof": true,
+        "source_presence": {
+          "editor_canvas": true,
+          "global_shortcut": true,
+          "keyboard_canvas": true,
+          "keyboard_retention": true,
+          "subtitle_edit_mode": true,
+          "text_input": true,
+          "text_navigation": true
+        }
+      },
+      "id": "restore-external-keyboard-input-regression",
+      "next_unblock_actions": [
+        "Reproduce the vanished external-keyboard routes on connected iPad with a real keyboard and collect current-session logs before patching.",
+        "Restore segment/timeline shortcut routing and editor text-mode keyboard routing without breaking first-responder ownership.",
+        "Add host/integration-level regression coverage for overlay mounting and first-responder acquisition.",
+        "Capture connected-iPad proof for every external-keyboard route in both segment/timeline and text-edit modes."
+      ],
+      "proof_boundary": [
+        "This is a regression-restoration item for previously shipped external keyboard input.",
+        "It must land before the new hardware-keyboard no-layout-lift UX so first-responder behavior is not accidentally suppressed."
       ],
       "safely_blocked": true,
       "status": "blocked"
@@ -1747,7 +1783,7 @@
     "This audit prevents local/source gates from being confused with account, device, owner, or license proof."
   ],
   "ready_for_device_proof_count": 0,
-  "safely_blocked_count": 14,
+  "safely_blocked_count": 15,
   "schema": "taption.live_action_item_gates.v1",
   "status": "blocked_external_gates",
   "unaccounted_blockers": [],

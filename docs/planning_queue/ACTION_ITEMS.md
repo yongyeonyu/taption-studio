@@ -53,8 +53,8 @@
 
 ## Live Action Item Order
 
-- remaining live action item count: `14`
-- current active order: `1 / 14`
+- remaining live action item count: `15`
+- current active order: `1 / 15`
 - current active item: `nle-render-engine-restructure-retained-surfaces`
 - Detailed completed proof context for the live queue moved to
   `docs/planning_queue/complete_action_item.md`; current executable evidence
@@ -81,56 +81,60 @@
      separate from Photos album restore correctness and launch-path proof.
   3. iPad keyboard stuck dismissal: a focus-reacquisition source fix is pushed,
      but affected-workflow real-device logs and closure proof are still required.
-  4. Hardware-keyboard inline subtitle edit mode: when an external keyboard is
+  4. Restore external keyboard input regression: previously shipped hardware
+     keyboard shortcuts/text edit routes must be reproduced and restored before
+     the new hardware-keyboard inline no-layout-lift UX is layered on top.
+  5. Hardware-keyboard inline subtitle edit mode: when an external keyboard is
      connected, edit mode must enter the yellow/cursor subtitle edit state
      without presenting software-keyboard layout lift.
-  5. Manual VAD menu: VAD now stays idle on load, the bottom-menu `VAD` popup
+  6. Manual VAD menu: VAD now stays idle on load, the bottom-menu `VAD` popup
      can start explicit detection, Auto Caption runs VAD preflight when needed,
      and the popup can deep-link to the existing advanced VAD settings.
-  6. Manual VAD-linked cut boundaries: existing media-load cut candidate
+  7. Manual VAD-linked cut boundaries: existing media-load cut candidate
      background scan stays provisional, and manual VAD now also triggers a
      provisional cut-candidate scan/merge foundation. Current runtime
      candidates persist through local project save and autosave env, while
      precise cut-boundary detection, ruler edit handles, magnetic snapping, and
      Whisper edge forcing remain open.
-  7. Recognition model lifecycle: Medium manifest-accepted install/relaunch
+  8. Recognition model lifecycle: Medium manifest-accepted install/relaunch
      proof and VAD accuracy acceptance are still open; Dex may choose an
      acceptable Medium replacement by quality/capacity constraints if the
      current route remains unavailable.
-  8. Photos album project reopen: C168 closed the source/simulator/build side
+  9. Photos album project reopen: C168 closed the source/simulator/build side
      of shared Photos-backed split-clip restore, but the owner now reports that
      reopening an album-backed project file no longer loads the video. Fresh
      connected-iPad manual reopen behavior proof and recovery routing are live.
-  9. App Store closeout: tracked TestFlight VALID probe summaries are accepted
+  10. App Store closeout: tracked TestFlight VALID probe summaries are accepted
      when ignored local logs are absent, but account-side App Store Text,
      metadata, privacy, screenshots, review notes, and paid pricing are
      owner/account decisions and remain unverified.
-  10. NLE compatibility: local Taption package/FCPXML compatibility gates pass;
+  11. NLE compatibility: local Taption package/FCPXML compatibility gates pass;
       owner approved attempting LumaFusion/VLLO native-format work despite
       missing public docs, connected-device multiclip touch proof remains open,
       and commercial cut-edit clip-length affordance needs staged proof.
-  11. iPhone support: Release target expansion to iPhone is owner-approved now;
+  12. iPhone support: Release target expansion to iPhone is owner-approved now;
       low-end phone connected-device performance proof is still required before
       public release confidence.
-  12. High-tier STT1/STT2/VAD: split-source audit false-fails are fixed; owner
+  13. High-tier STT1/STT2/VAD: split-source audit false-fails are fixed; owner
       approved public/default exposure once internal proof passes.
-  13. RNNoise: owner approved proceeding from prototype/source review; connected/
+  14. RNNoise: owner approved proceeding from prototype/source review; connected/
       low-end performance and artifact evidence remain required proof surfaces.
 - order:
   1. `nle-render-engine-restructure-retained-surfaces`
   2. `touch-latency-procreate-class-input-pipeline`
   3. `project-open-time-to-interactive-and-browser-tap-feedback`
   4. `ipad-keyboard-spurious-popup-stuck-dismissal`
-  5. `hardware-keyboard-inline-subtitle-edit-mode`
-  6. `manual-vad-menu-and-explicit-speech-region-detection`
-  7. `manual-vad-cut-boundary-detection-ruler-snap-and-stt-alignment`
-  8. `recognition-model-lifecycle-hardening`
-  9. `photos-album-project-reopen-video-restore-regression`
-  10. `app-store-closeout`
-  11. `nle-project-compatibility-and-multiclip-editing`
-  12. `ipad-portrait-refinement-and-iphone-support`
-  13. `high-tier-stt1-stt2-vad-ensemble`
-  14. `rnnoise-audio-noise-reduction`
+  5. `restore-external-keyboard-input-regression`
+  6. `hardware-keyboard-inline-subtitle-edit-mode`
+  7. `manual-vad-menu-and-explicit-speech-region-detection`
+  8. `manual-vad-cut-boundary-detection-ruler-snap-and-stt-alignment`
+  9. `recognition-model-lifecycle-hardening`
+  10. `photos-album-project-reopen-video-restore-regression`
+  11. `app-store-closeout`
+  12. `nle-project-compatibility-and-multiclip-editing`
+  13. `ipad-portrait-refinement-and-iphone-support`
+  14. `high-tier-stt1-stt2-vad-ensemble`
+  15. `rnnoise-audio-noise-reduction`
 
 ## 대표님 확인 필요 / Owner Decision Queue
 
@@ -710,6 +714,73 @@
   - `ios/Taption/UX/Release/KeyboardNavigationOverlayPolicy.swift`
   - `ios/Taption/UI/Release/SubtitleMultilineTextInputView.swift`
   - `ios/Taption/UI/Release/VideoTimelinePanels.swift`
+
+### `restore-external-keyboard-input-regression`
+
+- Owner report (`2026-07-06` owner intake, CPD reviewed): external keyboard
+  input scenarios that used to work have vanished/regressed. This is a shipped
+  behavior restoration item, not a new layout-lift UX feature.
+- Scope boundary:
+  1. Keep this separate from `hardware-keyboard-inline-subtitle-edit-mode`.
+     Restore the previous external-keyboard input routes first, then layer the
+     new no-software-keyboard-layout-lift behavior on top.
+  2. Keep this separate from `ipad-keyboard-spurious-popup-stuck-dismissal`.
+     The stuck-keyboard item tracks unwanted software-keyboard popup/dismissal;
+     this item tracks keyboard shortcut/text-input routing and first-responder
+     ownership.
+- Current evidence / root hypotheses:
+  1. Existing infrastructure is still present: `GlobalKeyboardShortcutView`,
+     `KeyboardRetentionResponderView`, `EditorTextInputNavigationController`,
+     and subtitle text input handlers remain wired into the editor surface.
+  2. Unit tests can stay green while real keyboard input fails because the
+     missing layer is likely first-responder acquisition, overlay host mounting,
+     or editor-mode routing on the actual iPad responder chain.
+  3. Render-spine work is default-off and likely not the default-path cause
+     unless `AISS_NLE_RENDER_SPINE=1` was present in the affected session.
+- Remaining actions:
+  1. Reproduce on connected iPad with a real external keyboard and collect
+     current-session iCloud/app-container logs before patching. Distinguish
+     first-responder starvation, host responder-chain loss, editor-mode
+     resignation, and optional render-spine interception.
+  2. Restore segment/timeline mode routes: Space play/pause, F2 text edit,
+     Ctrl+Delete selected delete, Left/Right frame step/repeat, Up/Down subtitle
+     row movement/repeat, Shift+Left/Right start adjustment, Ctrl/Alt+Left/Right
+     end adjustment, Tab boundary align, and Escape edit exit.
+  3. Restore editor text mode routes: Shift+Enter newline, Enter commit,
+     Up/Down subtitle-row transfer/repeat, and Left/Right cursor movement.
+  4. Add a host/integration-level regression guard for overlay mounting and
+     first-responder acquisition; existing pure responder tests do not prove the
+     shipped device responder chain.
+  5. Cross-check the fix against hardware-inline and stuck-keyboard items so
+     no new first-responder resign path breaks text input or keyboard retention.
+- Validation gate:
+  1. Connected-iPad proof with a real external keyboard covers every route in
+     the segment/timeline and editor-text mode checklists; a single "keyboard
+     works" result is not enough.
+  2. Logs must include `input_keyboard`, `text_focus`,
+     `input_text_navigation_lifecycle`, editor-mode state, first-responder
+     acquisition/release, and hardware-keyboard state fields sufficient to
+     classify the root cause.
+  3. Simulator Cmd-K can help local triage but cannot close the item without
+     physical external-keyboard proof.
+- Suggested distribution:
+  - Dex owner: device repro, root-cause fix, responder-chain integration guard,
+    and connected-device proof.
+  - 보조1: route checklist/source audit for segment/timeline shortcut paths.
+  - 보조2: editor text-mode first-responder and text navigation test plan.
+  - 보조3: connected-iPad real external-keyboard proof checklist.
+  - 크PD: read-only review of first-responder starvation, overlay mounting, and
+    editor-mode resign candidates.
+  - device proof: required with real external keyboard.
+  - release proof: none until device behavior proof is closed.
+- Owner files:
+  - `ios/Taption/UI/Release/GlobalKeyboardShortcutView.swift`
+  - `ios/Taption/UI/Release/KeyboardRetentionResponderView.swift`
+  - `ios/Taption/UX/Release/EditorTextInputNavigationController.swift`
+  - `ios/Taption/UI/Release/SubtitleMultilineTextInputView.swift`
+  - `ios/Taption/UI/Release/EditorCanvasView.swift`
+  - `ios/Taption/UI/Release/EditMode/EditorCanvasView+SubtitleSegmentEditMode.swift`
+  - `ios/Taption/UI/Release/EditorCanvasView+Keyboard.swift`
 
 ### `hardware-keyboard-inline-subtitle-edit-mode`
 

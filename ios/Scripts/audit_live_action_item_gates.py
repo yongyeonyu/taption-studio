@@ -36,6 +36,7 @@ LIVE_ORDER = [
     "touch-latency-procreate-class-input-pipeline",
     "project-open-time-to-interactive-and-browser-tap-feedback",
     "ipad-keyboard-spurious-popup-stuck-dismissal",
+    "restore-external-keyboard-input-regression",
     "hardware-keyboard-inline-subtitle-edit-mode",
     "manual-vad-menu-and-explicit-speech-region-detection",
     "manual-vad-cut-boundary-detection-ruler-snap-and-stt-alignment",
@@ -940,6 +941,47 @@ def keyboard_spurious_popup_item(keyboard_incident: dict[str, Any]) -> dict[str,
     )
 
 
+def restore_external_keyboard_input_regression_item(repo_root: Path) -> dict[str, Any]:
+    source_paths = {
+        "global_shortcut": repo_root / "ios/Taption/UI/Release/GlobalKeyboardShortcutView.swift",
+        "keyboard_retention": repo_root / "ios/Taption/UI/Release/KeyboardRetentionResponderView.swift",
+        "text_navigation": repo_root / "ios/Taption/UX/Release/EditorTextInputNavigationController.swift",
+        "text_input": repo_root / "ios/Taption/UI/Release/SubtitleMultilineTextInputView.swift",
+        "editor_canvas": repo_root / "ios/Taption/UI/Release/EditorCanvasView.swift",
+        "subtitle_edit_mode": repo_root / "ios/Taption/UI/Release/EditMode/EditorCanvasView+SubtitleSegmentEditMode.swift",
+        "keyboard_canvas": repo_root / "ios/Taption/UI/Release/EditorCanvasView+Keyboard.swift",
+    }
+    source_presence = {name: path.is_file() for name, path in source_paths.items()}
+    action_item_present = "restore-external-keyboard-input-regression" in action_items_live_order(repo_root)
+    safely_blocked = action_item_present and all(source_presence.values())
+    return {
+        "id": "restore-external-keyboard-input-regression",
+        "status": "blocked" if safely_blocked else "fail",
+        "accepted": False,
+        "safely_blocked": safely_blocked,
+        "blocked_reasons": [
+            "external_keyboard_current_session_repro_log_missing",
+            "external_keyboard_route_restore_not_implemented",
+            "connected_ipad_external_keyboard_route_proof_missing",
+        ],
+        "next_unblock_actions": [
+            "Reproduce the vanished external-keyboard routes on connected iPad with a real keyboard and collect current-session logs before patching.",
+            "Restore segment/timeline shortcut routing and editor text-mode keyboard routing without breaking first-responder ownership.",
+            "Add host/integration-level regression coverage for overlay mounting and first-responder acquisition.",
+            "Capture connected-iPad proof for every external-keyboard route in both segment/timeline and text-edit modes.",
+        ],
+        "proof_boundary": [
+            "This is a regression-restoration item for previously shipped external keyboard input.",
+            "It must land before the new hardware-keyboard no-layout-lift UX so first-responder behavior is not accidentally suppressed.",
+        ],
+        "facts": {
+            "owner_report_present": action_item_present,
+            "source_presence": source_presence,
+            "requires_real_external_keyboard_device_proof": True,
+        },
+    }
+
+
 def hardware_keyboard_inline_subtitle_edit_mode_item(repo_root: Path) -> dict[str, Any]:
     source_paths = {
         "keyboard_canvas": repo_root / "ios/Taption/UI/Release/EditorCanvasView+Keyboard.swift",
@@ -1512,6 +1554,7 @@ def audit(args: argparse.Namespace) -> dict[str, Any]:
         keyboard_spurious_popup_item(
             keyboard_focus_incident_facts(latest_keyboard_focus_incident(repo_root))
         ),
+        restore_external_keyboard_input_regression_item(repo_root),
         hardware_keyboard_inline_subtitle_edit_mode_item(repo_root),
         manual_vad_item(repo_root),
         manual_vad_cut_boundary_item(repo_root),

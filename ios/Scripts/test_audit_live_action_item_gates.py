@@ -96,8 +96,8 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
         self.assertEqual(payload["schema"], "taption.live_action_item_gates.v1")
         self.assertEqual(payload["status"], "blocked_external_gates")
         self.assertTrue(payload["all_local_gates_accounted"])
-        self.assertEqual(payload["item_count"], 14)
-        self.assertEqual(len(payload["action_items_order"]), 14)
+        self.assertEqual(payload["item_count"], 15)
+        self.assertEqual(len(payload["action_items_order"]), 15)
         self.assertEqual(payload["missing_audit_items"], [])
         self.assertEqual(payload["audit_items_not_in_action_items"], [])
         items = {item["id"]: item for item in payload["items"]}
@@ -198,6 +198,17 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
         self.assertIn(
             "connected_ipad_stuck_keyboard_regression_proof_missing",
             items["ipad-keyboard-spurious-popup-stuck-dismissal"]["blocked_reasons"],
+        )
+        self.assertEqual(
+            items["restore-external-keyboard-input-regression"]["status"],
+            "blocked",
+        )
+        self.assertTrue(
+            items["restore-external-keyboard-input-regression"]["safely_blocked"]
+        )
+        self.assertIn(
+            "external_keyboard_route_restore_not_implemented",
+            items["restore-external-keyboard-input-regression"]["blocked_reasons"],
         )
         self.assertEqual(
             items["hardware-keyboard-inline-subtitle-edit-mode"]["status"],

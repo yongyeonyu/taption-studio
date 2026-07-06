@@ -41,6 +41,12 @@ COMMANDS_BY_ITEM = {
         "DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E ios/Scripts/collect_device_automation_log.sh",
         "python3 ios/Scripts/extract_keyboard_focus_incident.py --latest <latest.jsonl> --input <input.jsonl>",
     ],
+    "restore-external-keyboard-input-regression": [
+        "rg -n \"GlobalKeyboardShortcutView|KeyboardRetentionResponderView|EditorTextInputNavigationController|pressesBegan|input_keyboard\" ios/Taption ios/TaptionTests",
+        "find \"$HOME/Library/Mobile Documents\" -path '*TaptionLogs/TaptionLogs-*.txt' -type f -print0 2>/dev/null | xargs -0 ls -t | head -1",
+        "DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E ios/Scripts/collect_device_automation_log.sh",
+        "python3 ios/Scripts/audit_live_action_item_gates.py --repo-root . --require-accounted",
+    ],
     "hardware-keyboard-inline-subtitle-edit-mode": [
         "rg -n \"GCKeyboard|keyboardHeight|simulatedKeyboardHeight|becomeFirstResponder|SubtitleEditModeCoordinator\" ios/Taption ios/TaptionTests",
         "find \"$HOME/Library/Mobile Documents\" -path '*TaptionLogs/TaptionLogs-*.txt' -type f -print0 2>/dev/null | xargs -0 ls -t | head -1",
