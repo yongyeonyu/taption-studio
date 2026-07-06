@@ -11,8 +11,8 @@ lives in `docs/archive_legacy/live_doc_full_snapshots_20260628/HANDOFF_full.md`.
 - scheme: `Taption`
 - bundle id: `com.taption.app`
 - canonical branch: `main`
-- current local checkpoint: `01.00.59 (116)`
-- latest TestFlight checkpoint: `01.00.59 (116)` / `VALID` / `INTERNAL_ONLY`
+- current local checkpoint: `01.00.60 (117)`
+- latest TestFlight checkpoint: `01.00.60 (117)` / `VALID` / `INTERNAL_ONLY`
 - latest release tag: `v01.00.19`
 - active execution queue: `docs/planning_queue/ACTION_ITEMS.md`
 - agent workflow router: `docs/workflow_operations/AGENT_HARNESS.md`
@@ -27,11 +27,17 @@ evidence surfaces.
 
 2026-07-06:
 
-- `01.00.59 (116)` is the current local and TestFlight checkpoint.
+- `01.00.60 (117)` is the current local and TestFlight checkpoint.
   Archive/export/upload passed; App Store Connect processing returned
   `VALID` / `INTERNAL_ONLY`, delivery UUID
-  `4a912ac7-9027-408e-8592-8e38db773bb0`. Latest public release tag remains
+  `43cb503f-c925-4bd3-87dd-d6040141e4c2`. Latest public release tag remains
   `v01.00.19`.
+- Archive/export artifacts are
+  `ios/Reports/Archives/Taption-01.00.60-117.xcarchive` and
+  `ios/Reports/TestFlightExport/01.00.60-117/Taption.ipa`; binary-size
+  observation is
+  `docs/validation_evidence/release_binary_size_observations_01.00.60_117.json`.
+  Connected-iPad install/launch was not rerun for this upload.
 - Connected iPad install/launch proof for `01.00.59 (116)` exists in
   `ios/Reports/Logs/device-build.log`, `ios/Reports/Logs/device-install.log`,
   `ios/Reports/Logs/device-launch.log`, and app-container logs copied to

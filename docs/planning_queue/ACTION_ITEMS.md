@@ -26,11 +26,11 @@
 - project: `ios/taption.xcodeproj`
 - scheme: `Taption`
 - bundle id: `com.taption.app`
-- latest local checkpoint: `01.00.59 (116)`
-- latest TestFlight result: build `116`, `VALID` / `INTERNAL_ONLY`, delivery UUID
-  `4a912ac7-9027-408e-8592-8e38db773bb0`
-- current release candidate: `01.00.59 (116)` archived/exported/uploaded;
-  TestFlight build `116` is the latest delivery proof.
+- latest local checkpoint: `01.00.60 (117)`
+- latest TestFlight result: build `117`, `VALID` / `INTERNAL_ONLY`, delivery UUID
+  `43cb503f-c925-4bd3-87dd-d6040141e4c2`
+- current release candidate: `01.00.60 (117)` archived/exported/uploaded;
+  TestFlight build `117` is the latest delivery proof.
 - latest connected-iPad install/launch proof: app `01.00.59 (116)` installed
   and launched on iPad `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`; app-container
   logs copied to

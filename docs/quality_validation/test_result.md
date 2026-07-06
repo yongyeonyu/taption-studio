@@ -7,15 +7,15 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
 
 - date: `2026-07-06`
 - branch: `main`
-- app version/build: `01.00.59 (116)`
-- latest TestFlight delivery: build `116` is `VALID` / `INTERNAL_ONLY`,
-  delivery UUID `4a912ac7-9027-408e-8592-8e38db773bb0`.
-- current release candidate: `01.00.59 (116)` was archived/exported/uploaded;
-  build `116` is the latest TestFlight delivery proof.
+- app version/build: `01.00.60 (117)`
+- latest TestFlight delivery: build `117` is `VALID` / `INTERNAL_ONLY`,
+  delivery UUID `43cb503f-c925-4bd3-87dd-d6040141e4c2`.
+- current release candidate: `01.00.60 (117)` was archived/exported/uploaded;
+  build `117` is the latest TestFlight delivery proof.
 - current execution source: `docs/planning_queue/ACTION_ITEMS.md`
-- latest release note: `docs/release_notes/RELEASE_v01.00.59.md`
-- latest release-preflight token: v01.00.59 trackpad frame-X cache reuse
-  validation and TestFlight build `116` delivery.
+- latest release note: `docs/release_notes/RELEASE_v01.00.60.md`
+- latest release-preflight token: v01.00.60 post-build-116 NLE/cache/refactor
+  validation and TestFlight build `117` delivery.
 - latest KPD/NLE 100 transition-structure source validation:
   - KPD/Claude Code route passed `cpd_delegate.sh --status` and produced
     `docs/agent_communication/sentinel/handoffs/20260706T002412Z-cpd-nle-100-transition-structure-audit.md`.
@@ -47,31 +47,26 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
   `ios/Reports/BetaDeviceTest/portrait-keyboard-touch-basic-current-20260702T133923Z/`;
   current-head NLE behavior proof and representative AV1 route
   thermal/performance/cancel/retry proof remain separate open gates.
-- latest v01.00.59 release-candidate validation:
+- latest v01.00.60 release-candidate validation:
   - `cd ios && Scripts/validate_version.sh` passed with
-    `Version OK: 01.00.59`.
+    `Version OK: 01.00.60`.
   - `git diff --check` passed.
-  - Focused layout/cache and drag-mapping tests passed:
-    `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Pro 11-inch (M5)' -only-testing:TaptionTests/TimelineViewportLayoutTests -only-testing:TaptionTests/NLEDragSkimmingPolicyTests -quiet`.
+  - Test target compile passed:
+    `cd ios && xcodebuild build-for-testing -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Pro 11-inch (M5)' -quiet`.
   - Generic iOS build passed:
     `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`.
   - TestFlight archive/export/upload passed:
-    archive `ios/Reports/Archives/Taption-01.00.59-116.xcarchive`, IPA
-    `ios/Reports/TestFlightExport/01.00.59-116/Taption.ipa` (`27M`,
-    `26.8MB`), delivery UUID `4a912ac7-9027-408e-8592-8e38db773bb0`,
+    archive `ios/Reports/Archives/Taption-01.00.60-117.xcarchive`, IPA
+    `ios/Reports/TestFlightExport/01.00.60-117/Taption.ipa` (`27M`,
+    `26.9MB`), delivery UUID `43cb503f-c925-4bd3-87dd-d6040141e4c2`,
     App Store Connect `VALID` / `INTERNAL_ONLY`.
-  - Connected-iPad install/launch passed on
-    `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`:
-    `ios/Reports/Logs/device-build.log`,
-    `ios/Reports/Logs/device-install.log`, and
-    `ios/Reports/Logs/device-launch.log`. Fresh app-container logs copied to
-    `ios/Reports/Automation/20260706-075947-ipad-build116-install-launch-*`
-    include `app_launched`, version `01.00.59`, build `116`, session
-    `C30F39FC-D4FF-4531-B4D0-D73424D011D4`.
+  - Connected-iPad install/launch was not rerun for this TestFlight upload;
+    build delivery and connected-device runtime behavior remain separate proof
+    surfaces.
   - Binary-size observation:
-    `docs/validation_evidence/release_binary_size_observations_01.00.59_116.json`;
-    app bundle `43.2MB`, archive `98.9MB`, executable `42.2MB`, IPA sha256
-    `3b53b634418026559b6cc6ea72ce13b3649d2debda9ebca3b2ac7a4d3d70c095`.
+    `docs/validation_evidence/release_binary_size_observations_01.00.60_117.json`;
+    app bundle `43.3MB`, archive `99.3MB`, executable `42.3MB`, IPA sha256
+    `098a7f205bb8f595b7c59755e72986643c4ffcfc77da4fa6830d7a5eda5207c7`.
 - latest waveform persistent-cache source/build validation:
   - Connected-iPad app-container logs copied from the installed app at
     `ios/Reports/Automation/20260706-084121-ipad-keyboard-trackpad-precommit-existing-app-latest.jsonl`
