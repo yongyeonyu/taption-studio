@@ -18,6 +18,28 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
   clip-boundary snap, album-project restore, fullscreen/global-canvas
   responsiveness fixes, C166 observer source-FPS restore, C167 source-FPS
   budget audit hardening, and TestFlight build `120` delivery.
+- latest NLE render-engine slice-0 runbook/screenshot-diff validation:
+  - Scope: `write_live_action_item_runbook.py` now targets the 20260706 live
+    gate/runbook by default and includes command aids for
+    `nle-render-engine-restructure-retained-surfaces`.
+  - Scope: `docs/validation_evidence/live_action_item_gates_20260706.json` and
+    `docs/validation_evidence/live_action_item_runbook_20260706.md` were
+    regenerated from the current 11-item live gate.
+  - Scope: `ios/Scripts/screenshot_diff_harness.py` adds a dependency-free
+    simulator screenshot PNG diff harness for the retained-surface visual parity
+    prerequisite.
+  - Focused tests passed (`21 tests`):
+    `python3 -m unittest ios/Scripts/test_write_live_action_item_runbook.py ios/Scripts/test_screenshot_diff_harness.py ios/Scripts/test_audit_live_action_item_gates.py`.
+  - Live audit passed:
+    `python3 ios/Scripts/audit_live_action_item_gates.py --repo-root .
+    --require-accounted`; result `status=blocked_external_gates`,
+    `all_local_gates_accounted=True`, `item_count=11`,
+    `safely_blocked_count=11`.
+  - `python3 ios/Scripts/screenshot_diff_harness.py --help` smoke passed.
+  - `git diff --check` passed.
+  - This is scripts/docs proof only; it does not capture screenshots, prove
+    retained surfaces, alter app Swift/UI, or replace connected-iPad behavior
+    proof.
 - latest live action gate audit consolidation:
   - Scope: accounted the new NLE render-engine restructure queue item and
     integrated future-device target-family, STT blocked-gate, RNNoise

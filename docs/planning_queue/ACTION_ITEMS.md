@@ -61,11 +61,12 @@
   remains under `docs/validation_evidence/` and `ios/Reports/`.
 - Current blockers by item:
   0. NLE render engine restructure: owner-approved full teardown; live audit
-     now accounts this item as safely blocked. Slice-0
-     prerequisites (async logger, vDSP extraction, flag freeze, analyzer
-     gate-profile fork, screenshot-diff harness, C1xx cache-lane freeze) must
-     land before the spine slice; go/no-go is the slice-1 device proof
-     (120Hz playhead at zoom>1 with flag-on CPU <= flag-off).
+     now accounts this item as safely blocked. The simulator screenshot-diff
+     harness prerequisite is landed, but slice-0 still needs async logger, vDSP
+     extraction, flag freeze, analyzer gate-profile fork, actual screenshot
+     captures, and C1xx cache-lane freeze before the spine slice; go/no-go is
+     the slice-1 device proof (120Hz playhead at zoom>1 with flag-on CPU <=
+     flag-off).
   1. Touch latency: physical two-finger slice UITouch proof is still required;
      internal replay remains separate. Physical UITouch evidence is now
      scheduled to be captured during the render-engine gesture slice.

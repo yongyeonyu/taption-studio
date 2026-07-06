@@ -15,6 +15,43 @@
 
 ## 2026-07-06
 
+### `P0 NLE render-engine slice-0 runbook and screenshot-diff prerequisites`
+
+- 완료: `write_live_action_item_runbook.py`의 기본 input/output을
+  `docs/validation_evidence/live_action_item_gates_20260706.json` /
+  `docs/validation_evidence/live_action_item_runbook_20260706.md`로 갱신하고,
+  새 `nle-render-engine-restructure-retained-surfaces` item에 local command
+  aids를 연결했다.
+- 완료: `docs/validation_evidence/live_action_item_gates_20260706.json`와
+  `docs/validation_evidence/live_action_item_runbook_20260706.md`를 현재
+  11-item live gate 기준으로 재생성했다. Result:
+  `status=blocked_external_gates`, `all_local_gates_accounted=True`,
+  `item_count=11`, `safely_blocked_count=11`, `accepted_count=0`,
+  `ready_for_device_proof_count=0`.
+- 완료: simulator screenshot PNG baseline/candidate diff harness를 추가했다.
+  Schema는 `taption.simulator_screenshot_diff.v1`이며 sha256, dimensions,
+  compared/ignored/different pixels, ratio, max channel delta, mean absolute
+  channel delta, ignore rects, and failures를 JSON으로 출력한다. Pillow 같은
+  runtime dependency 없이 8-bit RGB/RGBA non-interlaced PNG를 자체 decode한다.
+- Owner files:
+  `ios/Scripts/write_live_action_item_runbook.py`,
+  `ios/Scripts/test_write_live_action_item_runbook.py`,
+  `ios/Scripts/screenshot_diff_harness.py`,
+  `ios/Scripts/test_screenshot_diff_harness.py`,
+  `docs/validation_evidence/live_action_item_gates_20260706.json`,
+  `docs/validation_evidence/live_action_item_runbook_20260706.md`.
+- 검증: `python3 -m unittest ios/Scripts/test_write_live_action_item_runbook.py ios/Scripts/test_screenshot_diff_harness.py ios/Scripts/test_audit_live_action_item_gates.py`
+  통과 (`21 tests`).
+- 검증: `python3 ios/Scripts/audit_live_action_item_gates.py --repo-root .
+  --require-accounted` 통과 (`item_count=11`,
+  `all_local_gates_accounted=True`).
+- 검증: `python3 ios/Scripts/screenshot_diff_harness.py --help` smoke 통과.
+- 검증: `git diff --check` 통과.
+- 남은 게이트: this lands only runbook/evidence accounting and the screenshot
+  diff harness prerequisite. It does not capture simulator screenshots, prove
+  retained surfaces, implement the render engine, or provide connected-iPad
+  behavior proof.
+
 ### `P2 live action gate audit consolidation`
 
 - 완료: main live queue에 새로 추가된

@@ -27,6 +27,16 @@ evidence surfaces.
 
 2026-07-06:
 
+- Latest NLE render-engine slice-0 support refresh: runbook writer defaults now
+  target the 20260706 live gate/runbook, the tracked live gate evidence/runbook
+  were regenerated for the current 11-item queue, and
+  `ios/Scripts/screenshot_diff_harness.py` adds a dependency-free simulator PNG
+  diff harness for visual parity gates. Focused tests passed (`21 tests`):
+  `test_write_live_action_item_runbook.py`,
+  `test_screenshot_diff_harness.py`, and
+  `test_audit_live_action_item_gates.py`; live audit `--require-accounted`,
+  screenshot harness `--help`, and `git diff --check` passed. This does not
+  capture screenshots, implement retained surfaces, or prove iPad behavior.
 - Latest live action gate audit consolidation: main now accounts all 11 live
   items, including the new
   `nle-render-engine-restructure-retained-surfaces` item. Future-device Release

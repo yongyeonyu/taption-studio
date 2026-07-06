@@ -49,9 +49,11 @@ class LiveActionItemRunbookWriterTests(unittest.TestCase):
 
         self.assertIn("# Taption Live Action Item Runbook", runbook)
         self.assertIn("`blocked_external_gates`", runbook)
-        self.assertIn("Accepted count: `0` / `10`", runbook)
-        self.assertIn("Safely blocked count: `10` / `10`", runbook)
+        self.assertIn("Accepted count: `0` / `11`", runbook)
+        self.assertIn("Safely blocked count: `11` / `11`", runbook)
         self.assertIn("Ready-for-device-proof count: `0`", runbook)
+        self.assertIn("`nle-render-engine-restructure-retained-surfaces`", runbook)
+        self.assertIn("screenshot_diff_harness.py", runbook)
         self.assertIn("`touch-latency-procreate-class-input-pipeline`", runbook)
         self.assertIn("Status: `blocked`", runbook)
         self.assertIn("host_automation_mode_on_demand_timeout", runbook)
@@ -192,6 +194,7 @@ class LiveActionItemRunbookWriterTests(unittest.TestCase):
         self.assertIn("slice0_pre_engine_prerequisites_not_landed", runbook)
         self.assertIn("write_live_action_item_runbook.py", runbook)
         self.assertIn("test_write_live_action_item_runbook.py", runbook)
+        self.assertIn("screenshot_diff_harness.py", runbook)
         self.assertIn("TimelineViewportCanvas", runbook)
         self.assertNotIn("No local command suggestion is registered", runbook)
 

@@ -3,13 +3,38 @@
 - Source evidence: `/Users/u_mo_c/Documents/taption/docs/validation_evidence/live_action_item_gates_20260706.json`
 - Gate status: `blocked_external_gates`
 - All local gates accounted: `true`
-- Accepted count: `0` / `10`
-- Safely blocked count: `10` / `10`
+- Accepted count: `0` / `11`
+- Safely blocked count: `11` / `11`
 - Ready-for-device-proof count: `0`
 
 This runbook does not prove completion. It only lists the next evidence needed to move each remaining item.
 
-## 1. `touch-latency-procreate-class-input-pipeline`
+## 1. `nle-render-engine-restructure-retained-surfaces`
+
+- Status: `blocked`
+- Accepted: `false`
+- Safely blocked: `true`
+- Blocked reasons:
+  - slice0_pre_engine_prerequisites_not_landed
+  - slice1_connected_ipad_go_no_go_proof_missing
+  - retained_surface_migration_not_implemented
+- Next unblock actions:
+  - Land slice-0 prerequisites: async diagnostics logging, vDSP waveform extraction, launch-resolved flags, analyzer engine profiles, screenshot diff harness, and hot-path cache-lane freeze.
+  - Run the slice-1 connected-iPad go/no-go proof for single render clock plus retained playhead layer at zoom > 1.
+  - Keep legacy SwiftUI/cached surfaces until each retained-surface slice has two consecutive connected-device passes.
+- Proof boundary:
+  - This item is an owner-approved render-architecture program, not a completed performance proof.
+  - Blocked is expected until slice-0 prerequisites and the slice-1 device go/no-go proof exist.
+- Local command aids:
+```bash
+python3 ios/Scripts/audit_live_action_item_gates.py --repo-root . --require-accounted
+python3 ios/Scripts/write_live_action_item_runbook.py --repo-root . --input docs/validation_evidence/live_action_item_gates_20260706.json --output docs/validation_evidence/live_action_item_runbook_20260706.md --require-accounted
+python3 ios/Scripts/screenshot_diff_harness.py --help
+python3 -m unittest ios/Scripts/test_audit_live_action_item_gates.py ios/Scripts/test_write_live_action_item_runbook.py ios/Scripts/test_screenshot_diff_harness.py
+rg -n "retained|render engine|surface|TimelineViewportCanvas|WaveformPanelView" ios/Taption ios/TaptionTests docs/planning_queue/ACTION_ITEMS.md
+```
+
+## 2. `touch-latency-procreate-class-input-pipeline`
 
 - Status: `blocked`
 - Accepted: `false`
@@ -26,9 +51,6 @@ This runbook does not prove completion. It only lists the next evidence needed t
   - This also includes an explicitly labeled internal replay proof for two-finger slice; it is not counted as physical UITouch evidence.
   - Two-finger slice runner is internal replay-only; physical two-finger slice remains manual-required and is not counted as physical UITouch evidence.
   - Physical two-finger proof must include `touch_event_source=ui_touch` and `touch_surface_event_path=physical_uikit_callback`; absence of a replay label alone is not accepted as physical proof.
-  - Latest local NLE waveform render micro-cache work shares clip-strip blocks
-    inside `WaveformPanelView`, but it is not physical UITouch proof and does
-    not change this external proof requirement.
 - Local command aids:
 ```bash
 /usr/bin/automationmodetool status
@@ -39,7 +61,7 @@ ios/Scripts/run_two_finger_slice_xcui_device_test.sh
 INSTALL_AND_LAUNCH_FIRST=1 PREPARE_TOUCH_FIXTURE_FIRST=1 FIXTURE_READY_TIMEOUT_SECONDS=30 MANUAL_PROOF_WAIT_SECONDS=90 POST_MANUAL_GESTURE_SETTLE_SECONDS=2 DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E ios/Scripts/run_physical_two_finger_slice_manual_gate.sh
 ```
 
-## 2. `ipad-keyboard-spurious-popup-stuck-dismissal`
+## 3. `ipad-keyboard-spurious-popup-stuck-dismissal`
 
 - Status: `blocked`
 - Accepted: `false`
@@ -60,7 +82,7 @@ DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E ios/Scripts/collect_device_automa
 python3 ios/Scripts/extract_keyboard_focus_incident.py --latest <latest.jsonl> --input <input.jsonl>
 ```
 
-## 3. `manual-vad-menu-and-explicit-speech-region-detection`
+## 4. `manual-vad-menu-and-explicit-speech-region-detection`
 
 - Status: `blocked`
 - Accepted: `false`
@@ -81,25 +103,23 @@ DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E ios/Scripts/collect_device_automa
 python3 ios/Scripts/audit_live_action_item_gates.py --repo-root . --require-accounted
 ```
 
-## 4. `manual-vad-cut-boundary-detection-ruler-snap-and-stt-alignment`
+## 5. `manual-vad-cut-boundary-detection-ruler-snap-and-stt-alignment`
 
 - Status: `blocked`
 - Accepted: `false`
 - Safely blocked: `true`
 - Blocked reasons:
-  - manual_vad_path_only_has_provisional_cut_candidate_merge
-  - ruler_created_user_dragged_exact_boundary_persistence_proof_missing
+  - manual_vad_precise_cut_detection_not_implemented
+  - cut_boundaries_not_persisted_as_editable_project_state
   - ruler_cut_boundary_handle_and_snap_proof_missing
   - stt_cut_alignment_connected_ipad_proof_missing
 - Next unblock actions:
-  - Replace/extend the current manual-VAD provisional detector path with precise cut-boundary detection, without overwriting saved exact/user cut boundaries.
-  - Extend persistence to ruler-created/user-dragged exact boundaries after the ruler UI exists.
+  - Run precise cut-boundary detection when manual VAD is confirmed, without overwriting saved exact/user cut boundaries.
+  - Persist detected/exact cut boundaries through project save, autosave, and reopen.
   - Add ruler triangle handles, drag/delete interactions, magnetic snapping, and STT boundary alignment proof.
 - Proof boundary:
-  - Manual VAD now starts a provisional cut-candidate scan/merge foundation and preserves exact candidates.
-  - Current runtime exact/detected candidates persist through local project save, autosave env, and recent autosave restore.
-  - Existing provisional cut candidate sources and snap candidate names do not complete manual-VAD-triggered precise cut detection.
-  - Completion requires ruler/user exact-boundary persistence, ruler UI, snapping, STT alignment, and connected-iPad proof.
+  - Existing background cut candidate sources and snap candidate names do not complete manual-VAD-triggered precise cut detection.
+  - Completion requires project persistence, ruler UI, snapping, STT alignment, and connected-iPad proof.
 - Local command aids:
 ```bash
 rg -n "VideoCutBoundary|cut_boundary|cut_exact|cut_detected|SubtitleBoundarySnapping" ios/Taption ios/TaptionTests
@@ -107,7 +127,7 @@ python3 ios/Scripts/audit_live_action_item_gates.py --repo-root . --require-acco
 cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests -quiet
 ```
 
-## 5. `recognition-model-lifecycle-hardening`
+## 6. `recognition-model-lifecycle-hardening`
 
 - Status: `blocked`
 - Accepted: `false`
@@ -130,7 +150,7 @@ ios/Scripts/run_stt_medium_manifest_gate_beta_plan.sh
 ios/Scripts/run_stt_model_lifecycle_relaunch_beta_plan.sh
 ```
 
-## 6. `app-store-closeout`
+## 7. `app-store-closeout`
 
 - Status: `blocked`
 - Accepted: `false`
@@ -150,7 +170,7 @@ python3 ios/Scripts/write_app_store_text_submission_packet.py --repo-root . --re
 python3 ios/Scripts/audit_app_store_connect_account_probe.py --repo-root . --require-blocked
 ```
 
-## 7. `nle-project-compatibility-and-multiclip-editing`
+## 8. `nle-project-compatibility-and-multiclip-editing`
 
 - Status: `blocked`
 - Accepted: `false`
@@ -161,6 +181,7 @@ python3 ios/Scripts/audit_app_store_connect_account_probe.py --repo-root . --req
   - Capture connected-device touch proof for visible multiclip controls and the top/right X clip-delete route.
 - Proof boundary:
   - Local Taption package/FCPXML compatibility reports are local fixture gates.
+  - LumaFusion .lfpackage and VLLO native project compatibility remain blocked undocumented formats.
   - They do not prove real Final Cut Pro import or connected-device multiclip touch interaction.
 - Local command aids:
 ```bash
@@ -169,7 +190,7 @@ python3 ios/Scripts/audit_live_action_item_gates.py --repo-root . --require-acco
 cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/NLEProjectGraphSnapshotTests -quiet
 ```
 
-## 8. `ipad-portrait-refinement-and-iphone-support`
+## 9. `ipad-portrait-refinement-and-iphone-support`
 
 - Status: `blocked`
 - Accepted: `false`
@@ -188,7 +209,7 @@ python3 ios/Scripts/audit_future_device_readiness.py --repo-root . --require-blo
 python3 ios/Scripts/audit_device_surface_release_scope.py --repo-root . --require-pass
 ```
 
-## 9. `high-tier-stt1-stt2-vad-ensemble`
+## 10. `high-tier-stt1-stt2-vad-ensemble`
 
 - Status: `blocked`
 - Accepted: `false`
@@ -205,7 +226,7 @@ python3 ios/Scripts/audit_high_tier_ensemble_exposure_gate.py --repo-root . --re
 ios/Scripts/run_whisper_progressive_device_proof.sh
 ```
 
-## 10. `rnnoise-audio-noise-reduction`
+## 11. `rnnoise-audio-noise-reduction`
 
 - Status: `blocked`
 - Accepted: `false`

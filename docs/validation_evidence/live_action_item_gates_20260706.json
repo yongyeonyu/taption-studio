@@ -1,6 +1,7 @@
 {
   "accepted_count": 0,
   "action_items_order": [
+    "nle-render-engine-restructure-retained-surfaces",
     "touch-latency-procreate-class-input-pipeline",
     "ipad-keyboard-spurious-popup-stuck-dismissal",
     "manual-vad-menu-and-explicit-speech-region-detection",
@@ -14,6 +15,7 @@
   ],
   "all_local_gates_accounted": true,
   "audit_item_order": [
+    "nle-render-engine-restructure-retained-surfaces",
     "touch-latency-procreate-class-input-pipeline",
     "ipad-keyboard-spurious-popup-stuck-dismissal",
     "manual-vad-menu-and-explicit-speech-region-detection",
@@ -26,9 +28,35 @@
     "rnnoise-audio-noise-reduction"
   ],
   "audit_items_not_in_action_items": [],
-  "item_count": 10,
+  "item_count": 11,
   "item_order_matches_action_items": true,
   "items": [
+    {
+      "accepted": false,
+      "blocked_reasons": [
+        "slice0_pre_engine_prerequisites_not_landed",
+        "slice1_connected_ipad_go_no_go_proof_missing",
+        "retained_surface_migration_not_implemented"
+      ],
+      "facts": {
+        "initial_backend": "CoreAnimation retained CALayers",
+        "metal_phase": "deferred_until_calayer_budget_miss",
+        "requires_connected_ipad_go_no_go": true,
+        "target_architecture": "single_render_clock_snapshot_retained_surfaces"
+      },
+      "id": "nle-render-engine-restructure-retained-surfaces",
+      "next_unblock_actions": [
+        "Land slice-0 prerequisites: async diagnostics logging, vDSP waveform extraction, launch-resolved flags, analyzer engine profiles, screenshot diff harness, and hot-path cache-lane freeze.",
+        "Run the slice-1 connected-iPad go/no-go proof for single render clock plus retained playhead layer at zoom > 1.",
+        "Keep legacy SwiftUI/cached surfaces until each retained-surface slice has two consecutive connected-device passes."
+      ],
+      "proof_boundary": [
+        "This item is an owner-approved render-architecture program, not a completed performance proof.",
+        "Blocked is expected until slice-0 prerequisites and the slice-1 device go/no-go proof exist."
+      ],
+      "safely_blocked": true,
+      "status": "blocked"
+    },
     {
       "accepted": false,
       "blocked_reasons": [
@@ -1010,6 +1038,7 @@
             "build_status_log_confirms_valid": true,
             "build_status_log_has_no_failure": true,
             "build_status_summary_confirms_valid": true,
+            "build_status_tracked_evidence_confirms_valid": true,
             "delivery_uuid_present": true,
             "probe_is_read_only": true,
             "proof_loaded": true,
@@ -1089,7 +1118,42 @@
           "timeline_timebase_status": "passed",
           "validator_status": "passed"
         },
-        "taption_package_round_trip_report_present": true
+        "taption_package_round_trip_report_present": true,
+        "undocumented_project_format_blocks_present": true,
+        "undocumented_project_format_gates": {
+          "lumafusion_lfpackage": {
+            "allowed_workflows": [
+              "rendered_video",
+              "srt_sidecar",
+              "fcpxml_sidecar"
+            ],
+            "format": "lumafusion_lfpackage",
+            "native_project_compatibility_claimed": false,
+            "private_bundle_synthesis_allowed": false,
+            "required_to_unblock": [
+              "documented_schema",
+              "vendor_permission",
+              "accepted_user_owned_export_samples"
+            ],
+            "status": "blocked_undocumented_project_format"
+          },
+          "vllo_project": {
+            "allowed_workflows": [
+              "rendered_video",
+              "srt_sidecar",
+              "fcpxml_sidecar"
+            ],
+            "format": "vllo_project",
+            "native_project_compatibility_claimed": false,
+            "private_bundle_synthesis_allowed": false,
+            "required_to_unblock": [
+              "documented_schema",
+              "vendor_permission",
+              "accepted_user_owned_export_samples"
+            ],
+            "status": "blocked_undocumented_project_format"
+          }
+        }
       },
       "id": "nle-project-compatibility-and-multiclip-editing",
       "next_unblock_actions": [
@@ -1097,6 +1161,7 @@
       ],
       "proof_boundary": [
         "Local Taption package/FCPXML compatibility reports are local fixture gates.",
+        "LumaFusion .lfpackage and VLLO native project compatibility remain blocked undocumented formats.",
         "They do not prove real Final Cut Pro import or connected-device multiclip touch interaction."
       ],
       "safely_blocked": true,
@@ -1126,6 +1191,34 @@
             "low_end_phone_connected_device_performance_proof_present": false,
             "low_memory_iphone_recognition_avplayer_peak_guard_present": true,
             "release_target_includes_iphone": false
+          },
+          "targeted_device_family": {
+            "Debug": {
+              "families": [
+                "iPhone",
+                "iPad"
+              ],
+              "family_ids": [
+                "1",
+                "2"
+              ],
+              "includes_ipad": true,
+              "includes_iphone": true,
+              "ipad_only": false,
+              "raw": "\"1,2\""
+            },
+            "Release": {
+              "families": [
+                "iPad"
+              ],
+              "family_ids": [
+                "2"
+              ],
+              "includes_ipad": true,
+              "includes_iphone": false,
+              "ipad_only": true,
+              "raw": "2"
+            }
           }
         },
         "findings": [
@@ -1148,11 +1241,15 @@
           "iphone_target_change_not_allowed_while_blocked": true,
           "json_loaded": true,
           "low_end_phone_connected_device_performance_proof_present": false,
+          "low_end_phone_proof_required_before_release_iphone_target": true,
           "low_memory_iphone_recognition_avplayer_peak_guard_fixture_present": true,
           "low_memory_iphone_recognition_avplayer_peak_guard_present": true,
           "low_tier_phone_resource_profile_test_present": true,
           "phone_portrait_layout_fixture_present": true,
+          "project_release_target_family_present": true,
           "release_scope_still_ipad_only": true,
+          "release_target_family_ipad_only_while_blocked": true,
+          "release_target_family_matches_evidence": true,
           "schema_valid": true,
           "status_known": true
         },
@@ -1398,6 +1495,11 @@
             "model_tarball_license_file_present": false,
             "model_tarball_license_file_reviewed": true
           },
+          "required_blocked_reasons": [
+            "model artifact license is not accepted",
+            "connected-device performance proof is missing",
+            "App Review and privacy wording are documented but not approved"
+          ],
           "source": {
             "license": "BSD-3-Clause",
             "notice_captured": true,
@@ -1445,6 +1547,7 @@
           "app_review_wording_approved": false,
           "app_review_wording_documented": true,
           "app_target_integration_not_allowed_while_blocked": true,
+          "blocked_reasons_cover_current_blockers": true,
           "blocked_reasons_present_when_blocked": true,
           "connected_device_performance_proof_present": false,
           "delete_behavior_proof_present": true,
@@ -1496,7 +1599,7 @@
     "This audit prevents local/source gates from being confused with account, device, owner, or license proof."
   ],
   "ready_for_device_proof_count": 0,
-  "safely_blocked_count": 10,
+  "safely_blocked_count": 11,
   "schema": "taption.live_action_item_gates.v1",
   "status": "blocked_external_gates",
   "unaccounted_blockers": [],
