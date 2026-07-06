@@ -17,6 +17,33 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
 - latest release-preflight token: v01.00.63 editor interaction,
   clip-boundary snap, album-project restore, fullscreen/global-canvas
   responsiveness fixes, and TestFlight build `120` delivery.
+- latest C163 global-canvas primitive batching validation:
+  - Scope: `SubtitleGlobalCanvasView.drawSegments` now batches regular and
+    overlap segment fill/stroke into lane-level paths instead of issuing
+    per-segment `Path(rect)` fill/stroke calls. This reduces global-canvas
+    primitive pressure while preserving existing visual semantics.
+  - `git diff --check` passed.
+  - Focused simulator test passed on `iPad Air 11-inch (M4)`:
+    `xcodebuild test -project taption.xcodeproj -scheme Taption -destination
+    'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+    -only-testing:TaptionTests/NLEClipStripTimelineLayoutTests/globalCanvasSegmentDrawingBatchesLanePaths
+    -quiet`.
+  - Adjacent focused suite passed on `iPad Air 11-inch (M4)`:
+    `xcodebuild test -project taption.xcodeproj -scheme Taption -destination
+    'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+    -only-testing:TaptionTests/NLEClipStripTimelineLayoutTests -quiet`.
+  - Generic iOS build passed:
+    `xcodebuild -project taption.xcodeproj -scheme Taption -destination
+    'generic/platform=iOS' build -quiet`.
+  - Playback analyzer unit regression passed:
+    `python3 -m unittest ios/Scripts/test_analyze_nle_perceived_delay.py`
+    (`24` tests).
+  - KPD `20260706T103902Z-cpd` recommended per-interaction frame-budget
+    instrumentation as the next measurement slice; this C163 patch is the
+    smaller fresh primitive-reduction slice and does not replace that next
+    instrumentation gate.
+  - This is source/simulator/build proof only; connected-iPad drag/touch feel,
+    physical UITouch proof, and measured iPad frame budget remain separate.
 - latest C162 NLE clip boundary snap validation:
   - Scope: selected NLE clip trim/lengthen now resolves the requested boundary
     frame through the same magnetic snap candidate set used for subtitle/cut

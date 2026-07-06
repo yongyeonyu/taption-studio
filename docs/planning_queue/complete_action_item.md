@@ -15,6 +15,39 @@
 
 ## 2026-07-06
 
+### `C163 global-canvas segment path batching`
+
+- 완료: `SubtitleGlobalCanvasView.drawSegments`가 segment마다 `Path(rect)`를
+  만들어 fill/stroke하던 구조를 lane별 batched `Path` 네 개
+  (`regularFillPath`, `regularStrokePath`, `overlapFillPath`,
+  `overlapStrokePath`)로 바꿨다. 일반 segment와 overlap segment를 각각
+  한 번씩 fill/stroke하므로 global canvas의 subtitle/silence lane primitive
+  pressure를 줄인다.
+- 완료: overlap segment는 regular segment 이후에 batched fill/stroke하여
+  겹침 강조가 일반 segment에 묻히지 않도록 했다. UI 문구/상호작용 semantics
+  변경은 없다.
+- 검증: `git diff --check` 통과. Focused simulator test 통과:
+  `xcodebuild test -project taption.xcodeproj -scheme Taption -destination
+  'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+  -only-testing:TaptionTests/NLEClipStripTimelineLayoutTests/globalCanvasSegmentDrawingBatchesLanePaths
+  -quiet`. Adjacent focused suite 통과:
+  `xcodebuild test -project taption.xcodeproj -scheme Taption -destination
+  'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+  -only-testing:TaptionTests/NLEClipStripTimelineLayoutTests -quiet`.
+  Generic iOS build 통과:
+  `xcodebuild -project taption.xcodeproj -scheme Taption -destination
+  'generic/platform=iOS' build -quiet`. Playback analyzer unit regression 통과:
+  `python3 -m unittest ios/Scripts/test_analyze_nle_perceived_delay.py`
+  (`24` tests).
+- 크피디 판정: `20260706T103902Z-cpd` handoff는 per-interaction frame-budget
+  instrumentation을 우선 추천했다. 이번 배치는 ACTION_ITEMS #1 #6의
+  "fresh post-C161 primitive reduction"에 해당하는 수정채택으로 처리하고,
+  frame-budget instrumentation은 다음 simulator-feasible slice로 유지한다.
+- 남은 게이트: this is source/simulator/build proof only. It does not close
+  physical same-direction two-finger UITouch proof, connected-iPad drag/touch
+  runtime proof, measured iPad frame budget, retained CALayer/Metal transition,
+  or connected-device Recognition latency / STT quality proof.
+
 ### `C162 NLE clip boundary magnetic snap`
 
 - 완료: selected NLE clip trim/lengthen 조정 시 planner 호출 전 예상 클립

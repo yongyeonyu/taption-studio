@@ -282,6 +282,30 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(panelSource.contains("selectedNLEClipID: context.selectedNLEClipID"))
     }
 
+    @Test func globalCanvasSegmentDrawingBatchesLanePaths() throws {
+        let canvasSource = try sourceText("Taption/UI/Release/SubtitleGlobalCanvasView.swift")
+        let drawSegmentsSource = try sourceSlice(
+            in: canvasSource,
+            from: "private func drawSegments(",
+            to: "private func drawViewport("
+        )
+
+        #expect(drawSegmentsSource.contains("var regularFillPath = Path()"))
+        #expect(drawSegmentsSource.contains("var regularStrokePath = Path()"))
+        #expect(drawSegmentsSource.contains("var overlapFillPath = Path()"))
+        #expect(drawSegmentsSource.contains("var overlapStrokePath = Path()"))
+        #expect(drawSegmentsSource.contains("regularFillPath.addRect(rect)"))
+        #expect(drawSegmentsSource.contains("regularStrokePath.addRect(rect)"))
+        #expect(drawSegmentsSource.contains("overlapFillPath.addRect(rect)"))
+        #expect(drawSegmentsSource.contains("overlapStrokePath.addRect(rect)"))
+        #expect(drawSegmentsSource.contains("context.fill(regularFillPath, with: .color(fill))"))
+        #expect(drawSegmentsSource.contains("context.stroke(regularStrokePath, with: .color(stroke), lineWidth: 1)"))
+        #expect(drawSegmentsSource.contains("context.fill(overlapFillPath, with: .color(overlapFill))"))
+        #expect(drawSegmentsSource.contains("context.stroke(overlapStrokePath, with: .color(overlapStroke), lineWidth: 1.4)"))
+        #expect(!drawSegmentsSource.contains("context.fill(Path(rect)"))
+        #expect(!drawSegmentsSource.contains("context.stroke(Path(rect)"))
+    }
+
     @Test func globalCanvasPlayheadUsesPlaybackPublisherDuringPlayback() throws {
         let contentSource = try sourceText("Taption/ContentView.swift")
         let canvasSource = try sourceText("Taption/UI/Release/SubtitleGlobalCanvasView.swift")

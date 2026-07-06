@@ -276,6 +276,15 @@ struct SubtitleGlobalCanvasView: View {
         stroke: Color,
         context: GraphicsContext
     ) {
+        var regularFillPath = Path()
+        var regularStrokePath = Path()
+        var overlapFillPath = Path()
+        var overlapStrokePath = Path()
+        var hasRegularFill = false
+        var hasRegularStroke = false
+        var hasOverlapFill = false
+        var hasOverlapStroke = false
+
         for segment in segments {
             let startX = laneRect.minX + laneRect.width * CGFloat(segment.startFraction)
             let endX = laneRect.minX + laneRect.width * CGFloat(segment.endFraction)
@@ -286,12 +295,35 @@ struct SubtitleGlobalCanvasView: View {
                 width: min(width, max(1, laneRect.maxX - startX)),
                 height: max(1, laneRect.height - 4)
             )
-            let resolvedFill = segment.isOverlapping ? overlapFill : fill
-            let resolvedStroke = segment.isOverlapping ? overlapStroke : stroke
-            context.fill(Path(rect), with: .color(resolvedFill))
-            if rect.width > 1 {
-                context.stroke(Path(rect), with: .color(resolvedStroke), lineWidth: segment.isOverlapping ? 1.4 : 1)
+
+            if segment.isOverlapping {
+                overlapFillPath.addRect(rect)
+                hasOverlapFill = true
+                if rect.width > 1 {
+                    overlapStrokePath.addRect(rect)
+                    hasOverlapStroke = true
+                }
+            } else {
+                regularFillPath.addRect(rect)
+                hasRegularFill = true
+                if rect.width > 1 {
+                    regularStrokePath.addRect(rect)
+                    hasRegularStroke = true
+                }
             }
+        }
+
+        if hasRegularFill {
+            context.fill(regularFillPath, with: .color(fill))
+        }
+        if hasRegularStroke {
+            context.stroke(regularStrokePath, with: .color(stroke), lineWidth: 1)
+        }
+        if hasOverlapFill {
+            context.fill(overlapFillPath, with: .color(overlapFill))
+        }
+        if hasOverlapStroke {
+            context.stroke(overlapStrokePath, with: .color(overlapStroke), lineWidth: 1.4)
         }
     }
 

@@ -38,6 +38,15 @@ evidence surfaces.
   observation is
   `docs/validation_evidence/release_binary_size_observations_01.00.63_120.json`.
   Connected-iPad install/launch was not rerun for this upload.
+- Latest simulator-feasible speed slice: C163 batches global-canvas
+  subtitle/silence segment drawing into lane-level regular/overlap fill and
+  stroke paths instead of per-segment `Path(rect)` calls. `git diff --check`,
+  focused and adjacent `NLEClipStripTimelineLayoutTests` on `iPad Air 11-inch
+  (M4)`, generic iOS build, and
+  `python3 -m unittest ios/Scripts/test_analyze_nle_perceived_delay.py` (`24`
+  tests) passed. KPD `20260706T103902Z-cpd` recommended per-interaction frame
+  budget instrumentation as the next measurement slice before retained
+  CALayer/Metal or proxy-frame scrub work.
 - Latest simulator-feasible editor interaction slice: C162 makes selected NLE
   clip boundaries magnet-snap to nearby subtitle edges and exact cut/NLE clip
   boundaries during trim/lengthen before the planner applies the delta. It also

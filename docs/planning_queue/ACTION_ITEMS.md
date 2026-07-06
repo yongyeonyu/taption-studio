@@ -129,19 +129,12 @@
      the item remains blocked only by host Automation Mode
      `host_automation_mode_on_demand_timeout` and the still-missing physical
      same-direction two-finger UITouch slice proof.
-  4. `2026-07-06 KST` latest speed/keyboard/waveform context: completed NLE
-      response, waveform progress-publish, C132 cache, C117/playhead, C137
-      dense hit-test overlay, C145 text-visible strict-gate, C146/C147 static
-      fill fast paths, C148 high-zoom 24Hz render-clock, C149 global-canvas
-      geometry memoization, C150 waveform signature dedup, C151 NLE synced
-      clip lookup / playback-tick leaf isolation, C152 waveform retained render
-      window, C153 NLE clip availability memoization, C154 subtitle frame-track
-      block collection memoization, C155 subtitle text-layout-pass memoization,
-      waveform partial visible-cache application, waveform/NLE cache slices, and
-      completed touch-harness hardening slices have moved to
-      `docs/planning_queue/complete_action_item.md`. The live touch item remains
-      open only because current-session physical same-direction two-finger
-      UITouch slice proof is still missing.
+  4. `2026-07-06 KST` latest speed/keyboard/waveform context: completed
+      C-series NLE response, waveform/cache, launch-path, subtitle-generation,
+      global-canvas, and touch-harness hardening slices through C163 have moved
+      to `docs/planning_queue/complete_action_item.md`. The live touch item
+      remains open only because current-session physical same-direction
+      two-finger UITouch slice proof is still missing.
   5. `2026-07-06 KST` C162 completed the simulator/build-proven editor
      interaction slice where selected NLE clip boundaries magnet-snap to nearby
      subtitle edges and exact cut/NLE clip boundaries during trim/lengthen.
@@ -182,37 +175,17 @@
      unification, subtitle-slice conflict, and clip-delete routes are ready; keep
      detailed logs for precise debugging instead of treating install success as
      behavior proof.
-  6. Evaluate non-NLE-engine acceleration ideas that can produce a large speed
-     jump even before or alongside a full `100% NLE` architecture pass:
-     retained CALayer/Metal-backed timeline surfaces for waveform/subtitle/global
-     canvas chrome, edit-time proxy frame snapshots for scrubbing instead of
-     live AV composition rebuilds, batched playhead/selection publishers with a
-     single render-clock owner, precomputed clip/waveform/subtitle layout windows
-     around the viewport, and a device log budget that records p95 frame time,
-     dropped frames, publish count, layout count, and AVPlayer item rebuild count
-     per interaction. Background standalone speech-region/VAD progress
-     publishing, C132 retained visible-window subtitle layout caching, C117
-     boundary/playhead diagnostic fanout cleanup, C137 dense hit-test, C145
-     text-visible strict gate cleanup, C146/C147 static fill fast paths, C148
-     high-zoom 24Hz render-clock policy, C149 global-canvas geometry
-     memoization, C150 waveform render-signature dedup, C151 NLE synced clip
-     lookup / playback-tick leaf isolation, C152 waveform retained render
-     window, C153 NLE clip availability memoization, C154 subtitle
-     frame-track block collection memoization, and C155 subtitle text-layout
-     pass memoization, and C156 waveform NLE clip-segment Canvas primitive
-     collapse, and C157 launch-path temporary-workspace usage scan deferral have
-     landed. C158 launch-path built-in subtitle font normalization now bypasses
-     custom font catalog reload/registration, C159 progressive Whisper snapshot
-     apply now uses one row-stats pass plus sorted protected-range
-     short-circuiting, and C161 now avoids fit-to-view global-canvas viewport
-     reset publish churn while collapsing progressive Whisper generated-segment
-     diagnostics from three passes to one pass. Remaining acceleration ideas
-     should start from fresh post-C161 proof rather than the older CPU-only
-     C137/C144 failures. Next optional speed slice is retained CALayer/Metal-
-     backed timeline surfaces or a fresh post-C161 primitive reduction, but it
-     is no longer required to close the current strict NLE text-visible gate. C117
-     sent/source, C114 hit-test-only primitive, C116/C119 text cache, C124
-     pruning, and C132 layout cache gates are no longer active blockers.
+  6. Evaluate remaining non-NLE-engine acceleration ideas that can produce a
+     large speed jump before or alongside a full `100% NLE` architecture pass.
+     Completed source/simulator/build slices through C163 are archived in
+     `complete_action_item.md`; they are no longer live blockers. The next
+     simulator-feasible slice should add a per-interaction frame budget log for
+     p95 frame time, dropped frames, publish count, layout count, and AVPlayer
+     item rebuild count. Use that fresh budget before choosing retained
+     CALayer/Metal-backed timeline surfaces, edit-time proxy frame snapshots for
+     scrubbing, or another primitive reduction. C117 sent/source, C114
+     hit-test-only primitive, C116/C119 text cache, C124 pruning, and C132
+     layout cache gates are no longer active blockers.
   7. For the waveform/VAD cache slice, keep the closure gate separate from
      physical UITouch closure: install the dirty source on device and capture a
      reload session whose app-container logs contain `cache_hit=true` with
