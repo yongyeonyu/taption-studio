@@ -377,6 +377,20 @@
     source-literal test rewrites) — do it at higher reasoning effort with
     device proof, not rushed. Cutover stays gated on Dex spine + Group
     C/D/E landing + device proof.
+  - **KPD subtitle-track scene started (`2026-07-07`, pushed
+    `origin/kpd/nle-overhaul-lane-a`):** owner directed "go big on the
+    subtitle track" at raised effort. Deep pipeline investigation done;
+    slice-4 seam (`SubtitleTrackRetainedScenePolicy`, flag
+    `AISS_SUBTITLE_TRACK_RETAINED_SCENE`, `af46d78b3`) + **slice-4a static
+    chrome** (`eaf7a4a2f`) landed: the already-baked static fill + static
+    text composited-surface CGImages host on pooled CALayers
+    (`SubtitleTrackRetainedSurfaceSceneView`), consumed verbatim (TextKit
+    untouched → CJK parity); per-block/tile vector fallback + all dynamic
+    layers (highlight bus, dynamic fill, chrome, handles) stay legacy.
+    Dark/additive. Remaining sub-slices: highlight-as-single-mutation, then
+    drag/handles, then vector/tile-fallback conversion + cache/analyzer-gate
+    teardown at cutover. Device parity/CPU proof (flag-on) required before
+    any default-on.
   - **Living dev doc:**
     `docs/nle_engine/NLE_RETAINED_SURFACE_OVERHAUL_LANE_A_CHECKPOINT_20260707.md`
     — retained-tile design pattern, slice ledger, non-overlap protocol,

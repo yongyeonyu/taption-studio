@@ -63,6 +63,27 @@ Each surface follows the same shape:
 | 1 | waveform tile preflight (baseline+bars) | `AISS_WAVEFORM_RETAINED_TILES` | `df76b8d61` | dark, pushed |
 | 2 | waveform tile **parity** (clip colors, speech bands, `waveformRect` placement) | (same) | `5ec456494` | dark, pushed |
 | 3 | ruler tile (ticks + timestamp labels) | `AISS_RULER_RETAINED_TILES` | `f62b1248b` | dark, pushed |
+| 4-seam | subtitle-track scene flag/policy | `AISS_SUBTITLE_TRACK_RETAINED_SCENE` | `af46d78b3` | dark, pushed |
+| 4a | subtitle **static-chrome** retained surfaces (fill + static text composited CGImages → pooled CALayers) | (`+_STATIC_CHROME`) | `eaf7a4a2f` | dark, pushed |
+
+### Subtitle-track scene (slice 4) — how 4a works
+
+Investigation (`SubtitleFrameTrackView.swift:1562+`) confirmed the two static
+layers already blit ALREADY-baked CGImage surfaces:
+`SubtitleSegmentTrackViewportStaticCanvasLayer` (fill, `:1564`) ←
+`viewportStaticFillSurfaces` and `SubtitleSegmentTrackStaticTextLayer`
+(text, `:1606`) ← `viewportStaticTextSurfaces`. Surface POD is
+`{id, rect, cgImage, scale, cacheKey}` (`SegmentTimelineBlock.swift:64`,
+`SegmentTimelineChromeStyleResolver.swift:1807`). Slice 4a hosts those SAME
+CGImages on pooled `CALayer`s (`SubtitleTrackRetainedSurfaceSceneView`,
+`RetainedSurfaceTile`), diffed by `cacheKey`, mutated inside a
+`CATransaction` with actions disabled. Consumed verbatim — the TextKit
+`renderTile` path (`:1990`, hardcoded `topInset=6`, `lineAdvance=fontSize+3`,
+`edgeInset`) is untouched, preserving open-vocabulary CJK pixel parity. The
+per-block vector fill + per-tile text fallback (empty-surface case for
+segments wider than the 12288px composite cap) and ALL dynamic layers
+(playback-highlight bus, dynamic fill, chrome borders, diamond/arrow
+handles) stay on the legacy path.
 
 Files:
 - `Taption/UX/Release/WaveformRetainedTilePolicy.swift`,
