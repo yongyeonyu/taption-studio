@@ -2,13 +2,11 @@ import Foundation
 
 /// ipad-keyboard-spurious-popup-stuck-dismissal
 ///
-/// Pure, `nonisolated` mirror of the inline `keyboardWillHideContext` string
-/// ladder in `EditorCanvasView.handleKeyboardWillHide()`. This is an additive
-/// seam: the runtime hub still owns the branching today, and Dex swaps this
-/// classifier in later. Because it is a characterization mirror, the branch
-/// precedence AND the emitted string values MUST match the inline ladder
-/// exactly — do not "improve" the ordering or rename the outputs here without
-/// changing the hub in lockstep.
+/// Pure, `nonisolated` classifier for the `keyboardWillHideContext` diagnostic
+/// emitted from `EditorCanvasView.handleKeyboardWillHide()`. Because this
+/// replaced an inline characterization ladder, the branch precedence AND the
+/// emitted string values MUST stay byte-stable unless the hub logging contract
+/// changes in lockstep.
 ///
 /// Inline ladder being mirrored (precedence top-to-bottom):
 ///   1. willHideBoundaryDragKeyboardPreservationActive       -> "boundary_drag_active"

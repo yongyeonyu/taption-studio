@@ -1054,20 +1054,20 @@ struct EditorCanvasView: View {
             return
         }
         keyboardHideEventCount += 1
-        let willHideBoundaryDragKeyboardPreservationActive =
+        let boundaryDragKeyboardPreservationActive =
             textInputNavigationController.isBoundaryDragKeyboardPreservationActive
-        let keyboardWillHideContext: String
-        if willHideBoundaryDragKeyboardPreservationActive {
-            keyboardWillHideContext = "boundary_drag_active"
-        } else if textInputNavigationController.activeTextViewIsFirstResponderForDiagnostics {
-            keyboardWillHideContext = "active_text_view_first_responder"
-        } else if textInputNavigationController.keyboardRetentionTextFieldIsFirstResponderForDiagnostics {
-            keyboardWillHideContext = "keyboard_retention_text_field_first_responder"
-        } else if textInputNavigationController.hasAnyActiveTextInputRegistration {
-            keyboardWillHideContext = "active_text_view_registered_not_first_responder"
-        } else {
-            keyboardWillHideContext = "none"
-        }
+        let activeTextViewIsFirstResponder =
+            textInputNavigationController.activeTextViewIsFirstResponderForDiagnostics
+        let keyboardRetentionTextFieldIsFirstResponder =
+            textInputNavigationController.keyboardRetentionTextFieldIsFirstResponderForDiagnostics
+        let hasAnyActiveTextInputRegistration =
+            textInputNavigationController.hasAnyActiveTextInputRegistration
+        let keyboardWillHideContext = KeyboardHideContextClassifier.classify(
+            boundaryDragKeyboardPreservationActive: boundaryDragKeyboardPreservationActive,
+            activeTextViewIsFirstResponder: activeTextViewIsFirstResponder,
+            keyboardRetentionTextFieldIsFirstResponder: keyboardRetentionTextFieldIsFirstResponder,
+            hasAnyActiveTextInputRegistration: hasAnyActiveTextInputRegistration
+        ).rawValue
         let editingSessionTargetID =
             editingTimelineSubtitleID
             ?? editingSubtitleEditorID
@@ -1080,8 +1080,8 @@ struct EditorCanvasView: View {
             "editing_session_target_id=\(editingSessionTargetID?.uuidString ?? "")",
             "active_text_input_segment_id=\(textInputNavigationController.activeSegmentID?.uuidString ?? "")",
             "visible_text_input_available=\(visibleTextInputAvailable ? 1 : 0)",
-            "active_text_view_first_responder=\(textInputNavigationController.activeTextViewIsFirstResponderForDiagnostics ? 1 : 0)",
-            "retention_text_field_first_responder=\(textInputNavigationController.keyboardRetentionTextFieldIsFirstResponderForDiagnostics ? 1 : 0)",
+            "active_text_view_first_responder=\(activeTextViewIsFirstResponder ? 1 : 0)",
+            "retention_text_field_first_responder=\(keyboardRetentionTextFieldIsFirstResponder ? 1 : 0)",
             "timeline_viewport_offset_x=\(Double(timelineViewportState.contentOffsetX))"
         ].joined(separator: "|")
         logEditorInteractionTrace(
@@ -1100,26 +1100,22 @@ struct EditorCanvasView: View {
                     textInputNavigationController.activeSegmentID?.uuidString ?? ""
                 ),
                 "timeline_viewport_offset_x": .double(Double(timelineViewportState.contentOffsetX)),
-                "active_text_view_is_first_responder": .bool(
-                    textInputNavigationController.activeTextViewIsFirstResponderForDiagnostics
-                ),
+                "active_text_view_is_first_responder": .bool(activeTextViewIsFirstResponder),
                 "active_text_view_window_attached": .bool(
                     textInputNavigationController.activeTextViewIsWindowAttachedForDiagnostics
                 ),
                 "keyboard_retention_text_field_is_first_responder": .bool(
-                    textInputNavigationController.keyboardRetentionTextFieldIsFirstResponderForDiagnostics
+                    keyboardRetentionTextFieldIsFirstResponder
                 ),
                 "keyboard_retention_text_field_window_attached": .bool(
                     textInputNavigationController.keyboardRetentionTextFieldIsWindowAttachedForDiagnostics
                 ),
                 "keyboard_retention_active": .bool(textInputNavigationController.isKeyboardRetentionActive),
-                "boundary_drag_keyboard_preservation_active": .bool(willHideBoundaryDragKeyboardPreservationActive),
+                "boundary_drag_keyboard_preservation_active": .bool(boundaryDragKeyboardPreservationActive),
                 "boundary_preservation_elapsed_ms": .int(
                     textInputNavigationController.boundaryDragKeyboardPreservationElapsedMillisecondsForDiagnostics
                 ),
-                "has_active_text_input_registration": .bool(
-                    textInputNavigationController.hasAnyActiveTextInputRegistration
-                ),
+                "has_active_text_input_registration": .bool(hasAnyActiveTextInputRegistration),
                 "has_focused_text_input_registration": .bool(
                     textInputNavigationController.hasFocusedTextInputRegistration
                 )

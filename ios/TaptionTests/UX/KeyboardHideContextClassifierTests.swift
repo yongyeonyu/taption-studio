@@ -4,12 +4,11 @@ import Testing
 
 /// ipad-keyboard-spurious-popup-stuck-dismissal
 ///
-/// Characterization coverage for `KeyboardHideContextClassifier`, the additive
-/// pure mirror of the inline `keyboardWillHideContext` string ladder in
+/// Characterization coverage for `KeyboardHideContextClassifier`, the pure
+/// owner of the `keyboardWillHideContext` string emitted from
 /// `EditorCanvasView.handleKeyboardWillHide()`. These tests assert the
-/// classifier reproduces the ladder's precedence and string outputs EXACTLY
-/// across the full boolean cross-product, so that when Dex swaps the classifier
-/// into the hub the emitted diagnostics do not drift.
+/// classifier preserves the former ladder's precedence and string outputs
+/// EXACTLY across the full boolean cross-product.
 struct KeyboardHideContextClassifierTests {
     /// Independent, hand-transcribed reference of the inline ladder. Any
     /// divergence between this reference and the classifier fails the
@@ -133,5 +132,39 @@ struct KeyboardHideContextClassifierTests {
                 == "active_text_view_registered_not_first_responder"
         )
         #expect(KeyboardHideContextClassifier.Context.none.rawValue == "none")
+    }
+
+    @Test func editorCanvasKeyboardHideDelegatesContextClassificationToClassifier() throws {
+        let source = try sourceText("Taption/UI/Release/EditorCanvasView.swift")
+        let body = try sourceSlice(
+            in: source,
+            from: "private func handleKeyboardWillHide()",
+            to: "private func finalizeKeyboardDismissIfNeeded()"
+        )
+
+        #expect(body.contains("KeyboardHideContextClassifier.classify("))
+        #expect(body.contains(").rawValue"))
+        #expect(!body.contains("let willHideBoundaryDragKeyboardPreservationActive"))
+    }
+
+    private func sourceText(_ path: String) throws -> String {
+        let iosRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        return try String(
+            contentsOf: iosRoot.appendingPathComponent(path),
+            encoding: .utf8
+        )
+    }
+
+    private func sourceSlice(
+        in source: String,
+        from startNeedle: String,
+        to endNeedle: String
+    ) throws -> Substring {
+        let start = try #require(source.range(of: startNeedle))
+        let end = try #require(source.range(of: endNeedle, range: start.upperBound..<source.endIndex))
+        return source[start.lowerBound..<end.lowerBound]
     }
 }
