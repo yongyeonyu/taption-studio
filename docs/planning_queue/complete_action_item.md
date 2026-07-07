@@ -33,6 +33,11 @@
   -only-testing:TaptionTests/NLEClipTrimStagedInteractionPolicyTests
   -only-testing:TaptionTests/NLEClipStripTimelineLayoutTests -quiet` and passed
   after fixing the source-guard helper type.
+- 실기기 delivery proof: connected iPad `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
+  build/install/launch passed via `Scripts/install_connected_device.sh`. Logs:
+  `ios/Reports/Logs/device-build.log`,
+  `ios/Reports/Logs/device-install.log`, and
+  `ios/Reports/Logs/device-launch.log`.
 - Proof boundary: source/focused-test proof only. Connected-iPad visual proof of
   gray/armed/yellow states, accessibility inspection, and touch-to-photon feel
   proof remain live before the staged affordance can close.
