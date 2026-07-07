@@ -1085,6 +1085,15 @@ extension ContentViewModelTests {
         #expect(reattachEvent?.1["failed_clip_count"] == .int(2))
         #expect(reattachEvent?.1["project_level_fallback_attached_clip_count"] == .int(2))
         #expect(reattachEvent?.1["status"] == .string("recovered_project_level_fallback"))
+        #expect(await waitForAutomationEvent(
+            recorder,
+            matching: { event, fields in
+                event == "nle_multisource_composition_rebuild_completed" &&
+                    fields["reason"] == .string("photo_library_runtime_reattached") &&
+                    fields["clip_count"] == .int(2) &&
+                    fields["is_player_ready"] == .bool(true)
+            }
+        ))
         #expect(!recorder.events.contains { event, _ in
             event == "nle_photo_library_runtime_reattachment_recovery_needed"
         })

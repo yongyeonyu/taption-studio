@@ -454,6 +454,60 @@ class PhotosProjectReopenLogAnalyzerTests(unittest.TestCase):
         self.assertEqual(payload["selected_trace_id"], "new")
         self.assertEqual(payload["status"], "passed")
 
+    def test_latest_trace_ignores_project_trace_before_latest_app_launch(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            log = Path(temp) / "stale-project-before-launch.jsonl"
+            write_jsonl(log, [
+                *success_rows(trace_id="old-project", start_ms=1000),
+                {
+                    "event": "app_launched",
+                    "automation_session_id": "fresh-launch",
+                    "timestamp_ms": 5000,
+                    "status": "ok",
+                },
+            ])
+            result = self.run_analyzer(log, "--latest-trace")
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["status"], "not_observed")
+        self.assertIn("no_current_project_reopen_attempt", payload["failures"])
+        self.assertIsNone(payload["selected_trace_id"])
+        self.assertEqual(payload["selected_event_count"], 0)
+        self.assertEqual(payload["latest_app_launch_timestamp_ms"], 5000)
+        self.assertEqual(
+            payload["stale_trace_ids_ignored_after_latest_app_launch"],
+            ["old-project"],
+        )
+        self.assertEqual(
+            payload["reopen_type_matrix"]["recent_project_open"]["status"],
+            "not_observed",
+        )
+
+    def test_latest_trace_accepts_project_trace_after_latest_app_launch(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            log = Path(temp) / "fresh-project-after-launch.jsonl"
+            write_jsonl(log, [
+                *success_rows(trace_id="old-project", start_ms=1000),
+                {
+                    "event": "app_launched",
+                    "automation_session_id": "fresh-launch",
+                    "timestamp_ms": 5000,
+                    "status": "ok",
+                },
+                *success_rows(trace_id="fresh-project", start_ms=6000),
+            ])
+            result = self.run_analyzer(log, "--latest-trace")
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["selected_trace_id"], "fresh-project")
+        self.assertEqual(payload["status"], "passed")
+        self.assertEqual(
+            payload["stale_trace_ids_ignored_after_latest_app_launch"],
+            ["old-project"],
+        )
+
     def test_limited_picker_marks_manual_required(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             log = Path(temp) / "manual.jsonl"

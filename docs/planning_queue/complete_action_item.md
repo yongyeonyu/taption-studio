@@ -15,12 +15,15 @@
 
 ## 2026-07-07
 
-### `photos-album-project-reopen-video-restore-regression`
+### `photos-album-project-reopen-video-restore-regression` attempted closeout (retracted)
 
-- 종료 방식: owner 지시(`2026-07-07`)로 live queue에서 종료. 소스 근본원인
-  수정 + 포커스 테스트 8/8 통과까지가 이 세션의 증거이며, connected-iPad
-  현재 세션 reopen behavior proof는 이 세션에서 재실행하지 않았다(아래 남은
-  게이트 참조).
+- Dex correction (`2026-07-07`): 이 항목은 완료가 아니다. CPD/owner-directed
+  closeout 시도는 최신 connected-iPad same-session reopen proof 없이 작성됐고,
+  Dex follow-up에서 `20260707-090511-photos-project-reopen-after-9b6c78591`
+  실패 trace가 최신 app launch 이전 stale trace임을 확인했다. Live queue는
+  `ACTION_ITEMS.md`에 복구했다.
+- 이 archive entry는 닫힌 항목이 아니라, 해당 closeout 시도에서 수집된
+  원인/소스 수정/남은 게이트 기록으로만 보존한다.
 - 확정 근본 원인 (KPD 멀티에이전트 분석, 23-agent 워크플로우 + 적대적 검증):
   1. 앨범 프로젝트 저장 파일의 클립별 `source_path`가 **더 이상 Photos에서
      해석되지 않는 stale 실형식 `ph://` 식별자**를 그대로 유지한 채(분할 클립은
@@ -63,7 +66,7 @@
   `photoLibraryRuntimeReattachmentUsesProjectLevelFallbackForStaleSplitClipIdentifiers`
   신규 3종 + 기존 mixed restore/defer, missing-asset honesty, duplicate-clip,
   unrelated-file fanout 회귀 5종. 신규 테스트는 KPD/Dex 동시 세션 공동 작성).
-- 남은 게이트 (후속, live item 아님 — owner 지시로 큐에서 제거):
+- 남은 게이트 (live item으로 복구됨):
   1. connected-iPad에서 실제 BMW iX3.aissproj reopen 후 현재 세션
      `project_open_trace_id` 체인 + `nle_multisource_player_ready`
      `ready_to_play` proof 캡처 (`Scripts/run_photos_project_reopen_log_gate.sh`).

@@ -216,10 +216,9 @@
     take collapse heuristics may inform an audio/subtitle auxiliary lane only;
     they must not replace visual cut-boundary authority.
   - Group D, project-open:
-    `project-open-time-to-interactive-and-browser-tap-feedback`. Photos album
-    reopen video restore correctness closed on `2026-07-07` (owner-directed;
-    see `complete_action_item.md`
-    `photos-album-project-reopen-video-restore-regression`). Keep its
+    `project-open-time-to-interactive-and-browser-tap-feedback` and
+    `photos-album-project-reopen-video-restore-regression`. Keep project-open
+    speed/pressed feedback separate from album-backed restore correctness. Keep
     stale-identifier restore/fallback regression tests green when touching
     project open, and keep treating direct Photos picker success as only a
     control.
@@ -737,6 +736,38 @@
   - `ios/Taption/UX/Release/TimelineSnapshot.swift`
   - `ios/Taption/UI/Release/TimelineTrackHostView.swift`
 
+### `photos-album-project-reopen-video-restore-regression`
+
+- Owner report (`2026-07-06`/`2026-07-07` owner intake): album-backed `.aissproj`
+  projects such as `BMW iX3.aissproj` still fail to reopen their Photos video,
+  while manually choosing the same video through the Photos picker can succeed.
+- Current source status:
+  1. Project-level/stale per-clip `ph://` restore and mixed-source fan-out
+     guards exist in source/tests.
+  2. `2026-07-07` Dex follow-up found the copied BMW project shape:
+     project-level `photo_library_identifier` differs from the per-clip
+     `ph://` source, with 62 video split clips under one `clip_0_001` lineage.
+  3. The latest collected failing trace
+     `20260707-090511-photos-project-reopen-after-9b6c78591` was stale relative
+     to the latest app launch, so it cannot be used as current-build behavior
+     failure or closure.
+- Current implementation follow-up:
+  1. Photos reopen analyzer must ignore project-open traces older than the
+     latest `app_launched` event when using `--latest-trace`.
+  2. If per-clip Photos reattach fails but project-level fallback successfully
+     attaches runtime assets, NLE multisource composition rebuild must still be
+     scheduled and reach `nle_multisource_player_ready`.
+- Remaining proof gate:
+  1. Install/launch the current main build on connected iPad
+     `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`.
+  2. Reopen the real BMW iX3 album-backed project from project/recent path,
+     not direct Photos picker.
+  3. Run `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E DEVICE_LABEL=photos-project-reopen-proof Scripts/run_photos_project_reopen_log_gate.sh`.
+  4. Accept only `passed_multiclip_nle_ready` or `passed_single_clip_direct_ready`
+     with same-trace `ready_to_play`. `blocked_no_current_reopen_attempt` means
+     the project was not reopened after the latest launch; direct picker success
+     remains control-only.
+
 ### `project-open-time-to-interactive-and-browser-tap-feedback`
 
 - Owner report (`2026-07-06` owner intake): loading a project feels too slow
@@ -746,10 +777,8 @@
   the project opens.
 - Scope boundary:
   1. This item is project-open perceived speed and project-browser tactile
-     feedback. Album-backed project video restore correctness was closed
-     separately on `2026-07-07` (`complete_action_item.md`
-     `photos-album-project-reopen-video-restore-regression`); do not reopen it
-     from this item.
+     feedback. Album-backed project video restore correctness is a separate
+     live item; do not close it from project-open timing or direct picker proof.
   2. This item is not a generic app-launch item and not a timeline render-engine
      item. Media player metadata, waveform, VAD, and cut-boundary work should
      stay deferred/asynchronous unless measurement proves they are on the open

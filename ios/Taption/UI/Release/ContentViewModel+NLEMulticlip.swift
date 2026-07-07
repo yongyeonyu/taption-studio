@@ -2164,7 +2164,7 @@ extension ContentViewModel {
         )
 
         let recoveredClipCount = reattachedClipIDs.count + projectLevelFallbackAttachedCount
-        if !reattachedClipIDs.isEmpty {
+        if recoveredClipCount > 0 {
             let startsPendingPlayback = pendingNLEMultisourcePlaybackAfterRuntimeReattach
             let preservesSelection = pendingNLEMultisourcePlaybackAfterRuntimeReattachPreservesSelection
             pendingNLEMultisourcePlaybackAfterRuntimeReattach = false

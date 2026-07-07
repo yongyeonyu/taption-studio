@@ -52,6 +52,10 @@ DIRECT_PICKER_CONTROL_EVENTS = (
     "photo_video_batch_loaded",
 )
 
+APP_LAUNCH_EVENTS = (
+    "app_launched",
+)
+
 REQUIRED_PROJECT_REOPEN_CHAIN = (
     "project_loaded",
     "project_photo_video_restore_requested",
@@ -274,7 +278,7 @@ def select_events(
     *,
     requested_trace_id: str | None,
     latest_trace: bool,
-) -> tuple[list[LogEvent], str | None, dict[str, int]]:
+) -> tuple[list[LogEvent], str | None, dict[str, int], float | None, list[str]]:
     trace_counts: dict[str, int] = {}
     for event in events:
         if event.trace_id:
@@ -285,9 +289,18 @@ def select_events(
             [event for event in events if event.trace_id == requested_trace_id],
             requested_trace_id,
             trace_counts,
+            None,
+            [],
         )
 
     if latest_trace and trace_counts:
+        launch_timestamps = [
+            event.timestamp_ms
+            for event in events
+            if event.event_name in APP_LAUNCH_EVENTS and is_valid_timestamp(event.timestamp_ms)
+        ]
+        latest_app_launch_timestamp = max(launch_timestamps) if launch_timestamps else None
+
         def latest_timestamp(candidate: str) -> float:
             values = [
                 event.timestamp_ms
@@ -296,10 +309,29 @@ def select_events(
             ]
             return max(values) if values else float("-inf")
 
-        latest_id = max(trace_counts, key=latest_timestamp)
-        return [event for event in events if event.trace_id == latest_id], latest_id, trace_counts
+        candidate_trace_ids = list(trace_counts)
+        stale_trace_ids: list[str] = []
+        if latest_app_launch_timestamp is not None:
+            fresh_trace_ids = []
+            for candidate in candidate_trace_ids:
+                if latest_timestamp(candidate) >= latest_app_launch_timestamp:
+                    fresh_trace_ids.append(candidate)
+                else:
+                    stale_trace_ids.append(candidate)
+            candidate_trace_ids = fresh_trace_ids
+            if not candidate_trace_ids:
+                return [], None, trace_counts, latest_app_launch_timestamp, stale_trace_ids
 
-    return events, None, trace_counts
+        latest_id = max(candidate_trace_ids, key=latest_timestamp)
+        return (
+            [event for event in events if event.trace_id == latest_id],
+            latest_id,
+            trace_counts,
+            latest_app_launch_timestamp,
+            stale_trace_ids,
+        )
+
+    return events, None, trace_counts, None, []
 
 
 def first_event(events: list[LogEvent], alias: str) -> LogEvent | None:
@@ -620,12 +652,28 @@ def classify_project_reopen(events: list[LogEvent]) -> dict[str, Any]:
     steps = chain_step_events(events)
     required_chain = required_chain_for_steps(steps)
     missing_steps = missing_chain_steps(steps, required_chain)
-    primary_failure, failures = classify_failure(events, steps, required_chain)
     has_project_reopen_activity = (
         has_project_file_open(events)
         or has_recent_project_open(events)
         or has_autosave_recovery(events)
     )
+    if not has_project_reopen_activity and not has_direct_picker_control(events):
+        return {
+            "status": "not_observed",
+            "primary_failure_class": "no_current_project_reopen_attempt",
+            "failure_classes": ["no_current_project_reopen_attempt"],
+            "missing_required_steps": missing_steps,
+            "required_chain": list(required_chain),
+            "requires_project_open_trace_id": True,
+            "requires_nle_multisource_player_ready": required_chain == REQUIRED_PROJECT_REOPEN_CHAIN,
+            "requires_project_photo_video_player_ready": required_chain == DIRECT_PROJECT_REOPEN_CHAIN,
+            "project_open_trace_id_present": False,
+            "steps": {
+                step: compact_event(event)
+                for step, event in steps.items()
+            },
+        }
+    primary_failure, failures = classify_failure(events, steps, required_chain)
     has_reopen_trace_id = any(event.trace_id for event in events)
     if has_project_reopen_activity and not has_reopen_trace_id:
         failures.append("project_open_trace_id_missing")
@@ -668,7 +716,13 @@ def analyze(
 ) -> dict[str, Any]:
     records, invalid_json = load_jsonl(paths)
     all_events = records_to_events(records)
-    selected_events, selected_trace_id, trace_counts = select_events(
+    (
+        selected_events,
+        selected_trace_id,
+        trace_counts,
+        latest_app_launch_timestamp_ms,
+        stale_trace_ids,
+    ) = select_events(
         all_events,
         requested_trace_id=trace_id_filter,
         latest_trace=latest_trace,
@@ -712,6 +766,8 @@ def analyze(
         "event_count": len(all_events),
         "selected_event_count": len(selected_events),
         "selected_trace_id": selected_trace_id,
+        "latest_app_launch_timestamp_ms": latest_app_launch_timestamp_ms,
+        "stale_trace_ids_ignored_after_latest_app_launch": stale_trace_ids,
         "trace_counts": trace_counts,
         "invalid_json_record_count": len(invalid_json),
         "invalid_json_records": [
