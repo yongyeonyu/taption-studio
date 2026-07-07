@@ -29,7 +29,6 @@ final class TaptionUITests: XCTestCase {
     private let helpTitle = "Help"
     private let exitTitle = "Exit"
     private let seekZeroTitle = "Zero"
-    private static let expectedNLEClipControlFrameDelta = 5
     private var currentDiagnosticsStartDate: Date?
     private var currentDiagnosticsRootURL: URL?
 
@@ -1731,22 +1730,12 @@ final class TaptionUITests: XCTestCase {
         let selectedClip = app.descendants(matching: .any)["button.nle_clip.\(selectedClipID)"].firstMatch
         XCTAssertTrue(selectedClip.waitForExistence(timeout: 8), "Missing selected NLE clip button")
 
-        let leadingLengthen = app.buttons["button.nle_clip.leading.lengthen"].firstMatch
-        let trailingLengthen = app.buttons["button.nle_clip.trailing.lengthen"].firstMatch
-        let trailingShorten = app.buttons["button.nle_clip.trailing.shorten"].firstMatch
-        let leadingShorten = app.buttons["button.nle_clip.leading.shorten"].firstMatch
-        let movePrevious = app.buttons["button.nle_clip.move.previous"].firstMatch
-        let moveNext = app.buttons["button.nle_clip.move.next"].firstMatch
-        XCTAssertTrue(leadingLengthen.waitForExistence(timeout: 8), "Missing leading lengthen arrow")
-        XCTAssertTrue(trailingLengthen.waitForExistence(timeout: 8), "Missing trailing lengthen arrow")
-        XCTAssertTrue(trailingShorten.waitForExistence(timeout: 8), "Missing trailing shorten arrow")
-        XCTAssertTrue(leadingShorten.waitForExistence(timeout: 8), "Missing leading shorten arrow")
-        XCTAssertTrue(movePrevious.waitForExistence(timeout: 8), "Missing previous-clip move arrow")
-        XCTAssertTrue(moveNext.waitForExistence(timeout: 8), "Missing next-clip move arrow")
-        XCTAssertFalse(leadingLengthen.isEnabled, "Leading lengthen should be disabled at the start of the timeline")
-        XCTAssertTrue(trailingLengthen.isEnabled, "Trailing lengthen should open the collision popup for the split fixture")
-        XCTAssertFalse(movePrevious.isEnabled, "Previous-clip move arrow should be disabled for the first selected clip")
-        XCTAssertTrue(moveNext.isEnabled, "Next-clip move arrow should be enabled for the first selected clip")
+        let leadingHandle = app.descendants(matching: .any)["handle.nle_clip.leading.trim"].firstMatch
+        let trailingHandle = app.descendants(matching: .any)["handle.nle_clip.trailing.trim"].firstMatch
+        XCTAssertTrue(leadingHandle.waitForExistence(timeout: 8), "Missing leading trim handle")
+        XCTAssertTrue(trailingHandle.waitForExistence(timeout: 8), "Missing trailing trim handle")
+        XCTAssertTrue((leadingHandle.value as? String)?.contains("Inactive") == true, "Leading trim handle should start inactive")
+        XCTAssertTrue((trailingHandle.value as? String)?.contains("Inactive") == true, "Trailing trim handle should start inactive")
 
         let mergeButton = app.buttons["button.nle_clip_merge.merge"].firstMatch
         let overwriteButton = app.buttons["button.nle_clip_merge.overwrite"].firstMatch
@@ -1912,43 +1901,31 @@ final class TaptionUITests: XCTestCase {
     }
 
     @MainActor
-    func testNLEClipLengthenTapPresentsMergePopupForcedFixture() throws {
-        let app = launchAppWithLocalFixture(
+    func testNLEClipTrimHandleTapArmsStagedStateForcedFixture() throws {
+        let app = launchAppWithStagedBetaDeviceFixture(
             extraEnvironment: [
-                "AISS_FORCE_NLE_MULTICLIP_FIXTURE": "1"
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
+                "AISS_FORCE_NLE_MULTICLIP_FIXTURE": "1",
+                "TAPTION_BETA_DEVICE_TEST_PLAN": "touch_keyboard_fixture",
+                "TAPTION_BETA_DEVICE_TEST_DURATION": "12",
+                "TAPTION_BETA_DEVICE_TEST_VISUAL_SNAPSHOTS": "0"
             ]
         )
 
         XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 8), "Missing screen.editor")
-        _ = waitForDiagnosticsEntry(
-            fileName: "latest.jsonl",
-            event: "nle_multiclip_forced_fixture",
-            timeout: 12
-        ) {
-            ($0["status"] as? String) == "ok"
-                && ($0["clip_count"] as? Int) == 2
-        }
+        XCTAssertTrue(app.descendants(matching: .any)["strip.nle_clips"].waitForExistence(timeout: 20), "Missing NLE clip strip")
 
         let popupPanel = app.descendants(matching: .any)["panel.touch_widget_popup"].firstMatch
         XCTAssertFalse(popupPanel.exists, "NLE clip merge popup should not be forced before tapping lengthen")
-        let trailingLengthen = app.buttons["button.nle_clip.trailing.lengthen"].firstMatch
-        XCTAssertTrue(trailingLengthen.waitForExistence(timeout: 8), "Missing trailing lengthen arrow")
-        XCTAssertTrue(trailingLengthen.isEnabled, "Trailing lengthen should be enabled for the split fixture")
-        trailingLengthen.tap()
+        let trailingHandle = app.descendants(matching: .any)["handle.nle_clip.trailing.trim"].firstMatch
+        XCTAssertTrue(trailingHandle.waitForExistence(timeout: 8), "Missing trailing trim handle")
+        XCTAssertTrue((trailingHandle.value as? String)?.contains("Inactive") == true, "Trailing trim handle should start inactive")
+        trailingHandle.tap()
 
-        _ = waitForDiagnosticsEntry(
-            fileName: "latest.jsonl",
-            event: "nle_clip_merge_proposal_popup_presented",
-            timeout: 8
-        ) {
-            ($0["target"] as? String) == "next"
-                && ($0["edge"] as? String) == "trailing"
-                && ($0["allows_merge"] as? Bool) == true
-        }
-
-        XCTAssertTrue(app.buttons["button.nle_clip_merge.merge"].waitForExistence(timeout: 8), "Missing NLE clip merge button")
-        XCTAssertTrue(app.buttons["button.nle_clip_merge.overwrite"].waitForExistence(timeout: 5), "Missing NLE clip overwrite button")
-        XCTAssertTrue(app.buttons["button.nle_clip_merge.delete"].waitForExistence(timeout: 5), "Missing NLE clip delete button")
+        let armedPredicate = NSPredicate(format: "value CONTAINS %@", "Armed")
+        expectation(for: armedPredicate, evaluatedWith: trailingHandle)
+        waitForExpectations(timeout: 5)
+        XCTAssertFalse(popupPanel.exists, "Tapping the staged trim handle should arm the edge without opening merge actions")
     }
 
     @MainActor
@@ -2108,10 +2085,13 @@ final class TaptionUITests: XCTestCase {
             return
         }
 
-        let moveNext = app.buttons["button.nle_clip.move.next"].firstMatch
-        XCTAssertTrue(moveNext.waitForExistence(timeout: 8), "Missing next-clip move arrow")
-        XCTAssertTrue(moveNext.isEnabled, "Next-clip move arrow should be enabled for the left fixture clip")
-        moveNext.tap()
+        let leftClipButton = app.descendants(matching: .any)["button.nle_clip.\(leftClipID)"].firstMatch
+        XCTAssertTrue(leftClipButton.waitForExistence(timeout: 8), "Missing selected left NLE clip button")
+        leftClipButton.coordinate(withNormalizedOffset: CGVector(dx: 0.50, dy: 0.50))
+            .press(
+                forDuration: 0.05,
+                thenDragTo: leftClipButton.coordinate(withNormalizedOffset: CGVector(dx: 1.45, dy: 0.50))
+            )
 
         _ = waitForDiagnosticsEntry(
             fileName: "latest.jsonl",
@@ -2153,10 +2133,15 @@ final class TaptionUITests: XCTestCase {
             return
         }
 
-        let trailingShorten = app.buttons["button.nle_clip.trailing.shorten"].firstMatch
-        XCTAssertTrue(trailingShorten.waitForExistence(timeout: 8), "Missing trailing shorten arrow")
-        XCTAssertTrue(trailingShorten.isEnabled, "Trailing shorten arrow should be enabled for the left fixture clip")
-        trailingShorten.tap()
+        let leftClipButton = app.descendants(matching: .any)["button.nle_clip.\(leftClipID)"].firstMatch
+        let trailingHandle = app.descendants(matching: .any)["handle.nle_clip.trailing.trim"].firstMatch
+        XCTAssertTrue(leftClipButton.waitForExistence(timeout: 8), "Missing selected left NLE clip button")
+        XCTAssertTrue(trailingHandle.waitForExistence(timeout: 8), "Missing trailing trim handle")
+        trailingHandle.coordinate(withNormalizedOffset: CGVector(dx: 0.50, dy: 0.50))
+            .press(
+                forDuration: 0.05,
+                thenDragTo: leftClipButton.coordinate(withNormalizedOffset: CGVector(dx: 0.60, dy: 0.50))
+            )
 
         _ = waitForDiagnosticsEntry(
             fileName: "latest.jsonl",
@@ -2167,9 +2152,9 @@ final class TaptionUITests: XCTestCase {
                 && ($0["clip_id"] as? String) == leftClipID
                 && ($0["edge"] as? String) == "trailing"
                 && ($0["direction"] as? String) == "shorten"
-                && ($0["applied_frame_delta"] as? Int) == Self.expectedNLEClipControlFrameDelta
+                && (($0["applied_frame_delta"] as? Int) ?? 0) > 0
                 && ($0["timeline_start_frame"] as? Int) == 0
-                && ($0["timeline_end_frame"] as? Int) == splitFrame - Self.expectedNLEClipControlFrameDelta
+                && (($0["timeline_end_frame"] as? Int) ?? splitFrame) < splitFrame
                 && ($0["timeline_total_frames"] as? Int) == timelineTotalFrames
                 && (($0["clip_trim_adjust_elapsed_ms"] as? Int) ?? -1) >= 0
         }

@@ -446,6 +446,11 @@ extension ContentViewModel {
             subtitles = Self.betaDeviceTestSubtitles(duration: duration)
         }
         selectedSubtitleID = subtitles.first?.id
+        prepareForcedNLEMulticlipFixtureIfNeeded(
+            mediaURL: mediaURL,
+            duration: duration,
+            fps: fps
+        )
         let mediaLoadSession = beginMediaLoadSession()
         scheduleWaveformLoad(from: mediaURL, requestID: mediaLoadSession.waveformRequestID)
         if let speechRegionRequestID = mediaLoadSession.speechRegionRequestID {
@@ -480,6 +485,39 @@ extension ContentViewModel {
             usedPairedSubtitle: pairedSubtitles?.isEmpty == false,
             subtitleCount: subtitles.count,
             subtitleSource: pairedSubtitles?.isEmpty == false ? "paired_srt" : "synthetic"
+        )
+    }
+
+    func prepareForcedNLEMulticlipFixtureIfNeeded(
+        mediaURL: URL,
+        duration: TimeInterval,
+        fps: Double
+    ) {
+        let environment = ProcessInfo.processInfo.environment
+        guard environment["AISS_FORCE_NLE_MULTICLIP_FIXTURE"] == "1",
+              nleTimelineClips.isEmpty else {
+            return
+        }
+
+        let requestID = UUID()
+        let runtimeAsset = Self.previewAsset(for: mediaURL)
+        let metadata = VideoFileMetadata(
+            duration: duration,
+            fps: fps,
+            resolution: videoState.resolution,
+            details: .empty,
+            sourceTimecode: nil
+        )
+        beginPendingNLETimelineMediaOpen(
+            requestID: requestID,
+            source: .file(mediaURL),
+            sourceName: mediaURL.lastPathComponent,
+            runtimeAsset: runtimeAsset
+        )
+        applyPendingNLETimelineMediaOpenIfNeeded(
+            requestID: requestID,
+            metadata: metadata,
+            sourceName: mediaURL.lastPathComponent
         )
     }
 

@@ -38,9 +38,26 @@
   `ios/Reports/Logs/device-build.log`,
   `ios/Reports/Logs/device-install.log`, and
   `ios/Reports/Logs/device-launch.log`.
-- Proof boundary: source/focused-test proof only. Connected-iPad visual proof of
-  gray/armed/yellow states, accessibility inspection, and touch-to-photon feel
-  proof remain live before the staged affordance can close.
+- 연결 iPad focused XCUITest proof: Dex aligned stale NLE clip UITests with the
+  staged handle identifiers and added a DEBUG/BetaDevice-only staged-media NLE
+  fixture hook so physical-device XCUITest does not rely on host-local media
+  paths. `RUN_ID=nle-staged-trim-arm-proof-20260707T1415
+  TEST_FILTER=TaptionUITests/TaptionUITests/testNLEClipTrimHandleTapArmsStagedStateForcedFixture
+  Scripts/run_stt_prewarm_touch_overlap_xcui_device_test.sh` passed on the
+  connected iPad. `xcresulttool` summary: passed tests `1`, failed tests `0`,
+  device `소설가유모씨의 iPad` / `iPad Pro (12.9-inch) (6th generation)`.
+  Evidence:
+  `ios/Reports/BetaDeviceTest/nle-staged-trim-arm-proof-20260707T1415/xcui-device-test.xcresult`,
+  `ios/Reports/BetaDeviceTest/nle-staged-trim-arm-proof-20260707T1415/xcui-device-test.log`,
+  and automation logs under
+  `ios/Reports/BetaDeviceTest/nle-staged-trim-arm-proof-20260707T1415/automation/`.
+  Same-session automation log shows staged media `nle_multiclip_timeline_updated`
+  `mode=replace_initial`, `nle_multiclip_forced_fixture status=ok clip_count=2`,
+  and `beta_device_test_touch_keyboard_fixture_ready status=ok`.
+- Proof boundary: source/focused-test proof and one connected-iPad tap-to-arm
+  accessibility-state proof are complete. Drag-to-yellow preview,
+  drag-end commit, touch-to-photon feel, and retained-layer publish/fan-out proof
+  remain live before the staged affordance can close.
 
 ### `nle-project-compatibility-and-multiclip-editing` staged trim policy source slice
 

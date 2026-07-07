@@ -1433,6 +1433,14 @@
   English accessibility value for inactive/armed/editing state. Connected-iPad
   visual/touch/accessibility proof is still required before closing the live
   staged affordance.
+- 2026-07-07 KST connected-iPad focused proof: staged trim tap-to-arm XCUITest
+  now passes on physical iPad after aligning the proof path with staged device
+  media instead of host-local fixture paths. Evidence:
+  `ios/Reports/BetaDeviceTest/nle-staged-trim-arm-proof-20260707T1415/`.
+  Same-session logs show staged media NLE fixture creation and `clip_count=2`.
+  This proves the handle can be tapped to reach `Armed` accessibility state; it
+  does not yet close drag-to-yellow preview, drag-end commit, touch-to-photon
+  feel, or retained-layer publish/fan-out proof.
 - Remaining actions:
   1. Attempt LumaFusion `.lfpackage` and VLLO native project compatibility as a
      bounded feasibility lane despite missing public schema. Prefer official
