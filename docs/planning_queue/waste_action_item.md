@@ -8,6 +8,19 @@
 
 ## Discarded
 
+### `retained_tile_calayer_overlay_as_performance_fix`
+- 결과: connected-iPad proof에서 retained-tile flag-on CPU p95가 flag-off보다
+  악화됐다 (`93.9 -> 97.8`). CALayer retained tiles가 기존 SwiftUI path를
+  제거하지 못하고 함께 존재해 오버헤드만 추가했다.
+- 추가 실패: CJK subtitle parity와 large-segment fallback parity가 구조적으로
+  실패했다. Retained CALayer vs SwiftUI Canvas/Text byte-identical parity는
+  목표로 삼지 않는다.
+- 결론: 폐기. Waveform/ruler/subtitle-static retained-tile lane은 negative
+  evidence로 보존하되 main에 병합하거나 default-on하지 않는다.
+- 대체: CPU 타깃은 already-cached rasterization이 아니라 reactive SwiftUI body
+  re-evaluation, signature/fan-out cost, single render clock, FrameInput
+  mailbox, and retained-spine isolation이다.
+
 ### `keyboard_layout_only_snapshot_as_keyboard_proof`
 - 결과: 실제 소프트 키보드 증거가 아니었다
 - 결론: 폐기

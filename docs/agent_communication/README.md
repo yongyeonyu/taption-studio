@@ -18,6 +18,7 @@ delegate 라우팅을 함께 관리한다.
 ## Current Entry Points
 
 ```bash
+docs/agent_communication/scripts/dex_agent_status.sh
 docs/agent_communication/scripts/jammini_watchdog.sh --status
 docs/agent_communication/scripts/jammini_delegate.sh --bootstrap --dry-run
 docs/agent_communication/scripts/jammini_delegate.sh --role 서린 --scope "changed files" --request "false confidence risk만 검토"
@@ -25,6 +26,16 @@ docs/agent_communication/scripts/cpd_delegate.sh --status
 docs/agent_communication/scripts/cpd_delegate.sh --probe
 docs/agent_communication/scripts/cpd_delegate.sh --role 크피디 --scope "changed files" --request "false confidence risk만 검토"
 ```
+
+Dex-managed Codex helper threads use app-level tools, not shell commands:
+
+```text
+codex_app.send_message_to_thread(threadId: <worker-thread-id>, prompt: <packet>)
+codex_app.read_thread(threadId: <worker-thread-id>, turnLimit: 8)
+```
+
+See `DEX_AGENT_ROUTING.md` for worker thread ids, the packet template, and the
+official send/receive loop.
 
 Legacy wrappers remain under `ios/Scripts/` so older repo automation can keep
 working, but the source files live here.

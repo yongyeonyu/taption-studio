@@ -15,6 +15,56 @@
 
 ## 2026-07-07
 
+### `action-items-live-development-regroup`
+
+- 완료: `ACTION_ITEMS.md`를 live development queue 중심으로 재정리했다.
+  기존 15개 live count에서 source-complete/proof-only/account-only 항목을
+  분리하고, 실제 개발이 남은 항목만 12개로 다시 그룹화했다.
+- 완료: `manual-vad-menu-and-explicit-speech-region-detection`은 source가 이미
+  구현된 상태라 live development count에서 제외하고 validation-only queue로
+  이동했다.
+- 완료: `commercial-nle-editing-ux-adoption` 후보 1-7, marker persistence,
+  context menu, split-frame/F7-adjacent policy, staged-trim source slices는
+  source-complete로 정리하고, 남은 connected-iPad UX proof는
+  `nle-project-compatibility-and-multiclip-editing` validation surface로
+  접었다.
+- 완료: `app-store-closeout`은 제품 개발 항목이 아니라 account/release queue로
+  분리했다.
+- 완료: retained-tile CALayer experiment는 device evidence로 falsified되어
+  `waste_action_item.md`에 반복 금지 항목으로 이동했다.
+- Proof boundary: 이 항목은 문서 큐 정리다. 제품 코드, release binary,
+  connected-device behavior는 변경하지 않았다.
+
+### `manual-vad-menu-and-explicit-speech-region-detection` source implementation
+
+- 완료: media open no longer auto-runs VAD; the bottom `VAD` popup starts
+  explicit detection only after confirmation; Auto Caption can run VAD preflight
+  when needed; runtime VAD ranges follow local NLE edits.
+- 남은 작업: connected-iPad visual proof only. This remaining proof is tracked
+  in `ACTION_ITEMS.md` Validation-Only Queue instead of the live development
+  count.
+
+### `commercial-nle-editing-ux-adoption` source candidates 1-7
+
+- 완료: owner-approved commercial NLE clean-room source candidates landed:
+  drag edge auto-scroll, standing snap indicator, timeline markers/bookmarks,
+  ripple delete-only dark flag, keyboard shortcuts help dialog, editor-row
+  context actions, and playhead page-jump follow flag.
+- 완료: marker persistence and related local/source compatibility gates are in
+  place; staged trim policy and source wiring are archived separately below.
+- 남은 작업: candidate-specific connected-iPad drag/trim/ripple/accessibility
+  proof only, now tracked under
+  `nle-project-compatibility-and-multiclip-editing`.
+
+### `keyboard-focus-proof-infrastructure` local/source slices
+
+- 완료: external keyboard route diagnostics, responder route test seam, matrix
+  classifier, and hardware-keyboard zero-height policy proof infrastructure are
+  source/test ready.
+- 남은 작업: real external-keyboard connected-iPad route proof and inline
+  no-software-lift proof. These remain live development/proof items in
+  `ACTION_ITEMS.md` because physical logs may still open source fixes.
+
 ### `nle-project-compatibility-and-multiclip-editing` staged trim source wiring slice
 
 - 완료: Dex가 `VideoTimelinePanels` selected NLE clip trim handles에 staged
