@@ -639,6 +639,16 @@ extension ContentViewModel {
 
         let rows = SubtitleTimelineRows.renumber(subtitles)
         let ranges = SubtitleBoundaryAdjustment.frameRangesByID(from: rows, fps: fps)
+        if applyTabTimingSilenceBridgeIfNeeded(
+            source: source,
+            rows: rows,
+            ranges: ranges,
+            playheadFrame: playheadFrame,
+            fps: fps
+        ) {
+            return nil
+        }
+
         guard let target = Self.resolveTabTimingTarget(
             rows: rows,
             ranges: ranges,
@@ -702,6 +712,113 @@ private extension ContentViewModel {
         let behavior: SubtitleBoundaryDragBehavior
         let reason: String
         let distanceFrames: Int
+    }
+
+    struct TabTimingSilenceBridge {
+        let rows: [SubtitleSegment]
+        let leftSegmentID: UUID
+        let rightSegmentID: UUID
+        let removedGapIDs: [UUID]
+    }
+
+    func applyTabTimingSilenceBridgeIfNeeded(
+        source: String,
+        rows: [SubtitleSegment],
+        ranges: [UUID: SubtitleBoundaryFrameRange],
+        playheadFrame: Int,
+        fps: Double
+    ) -> Bool {
+        guard let bridge = Self.tabTimingSilenceBridge(
+            rows: rows,
+            ranges: ranges,
+            playheadFrame: playheadFrame,
+            fps: fps
+        ) else {
+            return false
+        }
+
+        let before = subtitles
+        guard bridge.rows != before else { return false }
+
+        subtitles = bridge.rows
+        selectedSubtitleID = bridge.leftSegmentID
+        registerSubtitleEdit(before: before)
+        statusMessage = AppUIStrings.segmentBoundaryAdjustedMessage
+        logAutomation(
+            "subtitle_tab_timing_requested",
+            fields: [
+                "source": .string(source),
+                "target_segment_id": .string(bridge.leftSegmentID.uuidString),
+                "target_edge": .string(SubtitleBoundaryEdge.end.rawValue),
+                "target_behavior": .string(SubtitleBoundaryDragBehavior.pairedBoundary.rawValue),
+                "target_reason": .string("silence_bridge"),
+                "playhead_frame": .int(playheadFrame),
+                "distance_frames": .int(0)
+            ]
+        )
+        logAutomation(
+            "subtitle_tab_timing_silence_bridge_applied",
+            fields: [
+                "source": .string(source),
+                "left_segment_id": .string(bridge.leftSegmentID.uuidString),
+                "right_segment_id": .string(bridge.rightSegmentID.uuidString),
+                "removed_gap_ids": .string(AutomationLogger.idList(bridge.removedGapIDs)),
+                "removed_gap_count": .int(bridge.removedGapIDs.count),
+                "playhead_frame": .int(playheadFrame),
+                "before_count": .int(before.count),
+                "after_count": .int(bridge.rows.count),
+                "status": .string("ok")
+            ]
+        )
+        return true
+    }
+
+    static func tabTimingSilenceBridge(
+        rows: [SubtitleSegment],
+        ranges: [UUID: SubtitleBoundaryFrameRange],
+        playheadFrame: Int,
+        fps: Double
+    ) -> TabTimingSilenceBridge? {
+        guard rows.contains(where: \.isGap) else { return nil }
+        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
+        var leftIndex: Int?
+
+        for index in rows.indices {
+            if rows[index].isGap { continue }
+
+            if let left = leftIndex {
+                let gapRange = (left + 1)..<index
+                let gapRows = rows[gapRange].filter(\.isGap)
+                if !gapRows.isEmpty,
+                   let leftFrameRange = ranges[rows[left].id],
+                   let rightFrameRange = ranges[rows[index].id],
+                   leftFrameRange.endFrame <= playheadFrame,
+                   playheadFrame <= rightFrameRange.startFrame {
+                    let playheadTime = FrameClockSync.time(for: playheadFrame, fps: normalizedFPS)
+                    let gapIDs = Set(gapRows.map(\.id))
+                    let adjusted = rows.compactMap { segment -> SubtitleSegment? in
+                        if gapIDs.contains(segment.id) {
+                            return nil
+                        }
+                        if segment.id == rows[left].id {
+                            return segment.updatingTiming(start: segment.start, end: playheadTime)
+                        }
+                        if segment.id == rows[index].id {
+                            return segment.updatingTiming(start: playheadTime, end: segment.end)
+                        }
+                        return segment
+                    }
+                    return TabTimingSilenceBridge(
+                        rows: SubtitleTimelineRows.renumber(adjusted),
+                        leftSegmentID: rows[left].id,
+                        rightSegmentID: rows[index].id,
+                        removedGapIDs: gapRows.map(\.id)
+                    )
+                }
+            }
+            leftIndex = index
+        }
+        return nil
     }
 
     static func resolveTabTimingTarget(

@@ -926,6 +926,40 @@ extension ContentViewModelTests {
         #expect(model.subtitles.first(where: { $0.id == second.id })?.start == 3.0)
     }
 
+    @Test func tabTimingDeletesSilenceSegmentAndAttachesNeighboringSubtitlesAtPlayhead() {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "First")
+        let silence = SubtitleSegment(
+            index: 2,
+            start: 1.0,
+            end: 3.0,
+            text: "",
+            isGap: true,
+            source: SubtitleTimelineRows.silenceSource
+        )
+        let second = SubtitleSegment(index: 3, start: 3.0, end: 4.0, text: "Second")
+        model.subtitles = [first, silence, second]
+        model.videoState = VideoPresentationState(
+            currentTime: 1.5,
+            duration: 5,
+            currentFrame: 45,
+            totalFrames: 150,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "tab-silence-bridge.mp4"
+        )
+
+        let proposal = model.handleTabShortcutPressed(source: "unit_test")
+
+        #expect(proposal == nil)
+        #expect(model.subtitles.count == 2)
+        #expect(model.subtitles.contains(where: \.isGap) == false)
+        #expect(model.subtitles.first(where: { $0.id == first.id })?.end == 1.5)
+        #expect(model.subtitles.first(where: { $0.id == second.id })?.start == 1.5)
+        #expect(model.selectedSubtitleID == first.id)
+        #expect(model.canUndoSubtitleEdit == true)
+    }
+
     @Test func tabTimingIgnoresFarAwayNearestSegmentEdge() {
         let model = ContentViewModel(previewMode: false)
         let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "First")
