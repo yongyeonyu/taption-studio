@@ -157,6 +157,9 @@
   - `ios/Taption/UI/Release/EditorCanvasView.swift`
   - `ios/Scripts/*` retained-engine proof gates
 - Performance technique backlog (OSS + 상용 리서치 유래, 후보):
+  - ✅ 랜딩된 순수 KPD seam (Dex가 배선): `TimelineIntervalIndex`(L1/L3, O(log n) 컬링/히트테스트, 9e37221b4);
+    `SingleSlotMailbox`(B1/J5, per-tick Task 할당 제거 mailbox, 3b1dc265e);
+    `TimelineRenderChunkPlanner`(F3/F4/N7, 청크 사전렌더+샤딩 export, 83a205f4f). 전부 focused 테스트 green.
   근거 문서 `docs/nle_engine/PERF_TECHNIQUE_RESEARCH_20260708.md` (상용/Apple·WWDC/Zed +
   SwiftUI·Metal + Blender/Kdenlive/Shotcut/Olive/MLT/Remotion/OpenCut 종합). 전부 후보 —
   적용은 Dex 렌더-코어 + connected-iPad device proof, 벤치는
