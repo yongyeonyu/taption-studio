@@ -1,0 +1,56 @@
+{
+  "schema": "taption.nle_retained_spine_clock_health.v1",
+  "status": "source_slice_landed_device_proof_pending",
+  "date": "2026-07-07",
+  "commit": "3510fc9f2d39ada8bd022804f97fc1090752747a",
+  "action_item": "nle-render-engine-restructure-retained-surfaces",
+  "scope": {
+    "lane": "Lane A retained render engine",
+    "dark_flag": "AISS_NLE_RENDER_SPINE",
+    "default_path_changed": false,
+    "legacy_path_deleted": false,
+    "device_behavior_claimed": false
+  },
+  "changed_files": [
+    "ios/Taption/UX/Release/TimelineRenderClock.swift",
+    "ios/Taption/UI/Release/TimelineTrackHostView.swift",
+    "ios/TaptionTests/UX/TimelineRenderSpineTests.swift"
+  ],
+  "implemented": [
+    "timeline_render_clock_health retained-spine clock telemetry",
+    "timeline_engine_profile_sample snapshot attribution fields",
+    "non-finite retained playhead layer-position guard",
+    "focused retained-spine tests for paused clock health and non-finite host input"
+  ],
+  "validation": [
+    {
+      "command": "git diff --check",
+      "status": "pass"
+    },
+    {
+      "command": "xcodebuild test -project ios/taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,id=A5C810F9-20A8-46B7-B4BF-8AF3399D00C1' -only-testing:TaptionTests/TimelineRenderSpineTests -resultBundlePath /tmp/root-timeline-render-spine.xcresult -quiet",
+      "status": "pass",
+      "passed_tests": 9,
+      "failed_tests": 0,
+      "skipped_tests": 0
+    },
+    {
+      "command": "xcodebuild build-for-testing -project ios/taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' COMPILER_INDEX_STORE_ENABLE=NO -quiet",
+      "status": "pass"
+    }
+  ],
+  "proof_boundary": [
+    "This evidence proves only source/test/build readiness for the retained-spine clock/host instrumentation slice.",
+    "It does not prove connected-iPad 120Hz retained playhead behavior.",
+    "It does not prove flag-on CPU p95 <= flag-off CPU p95.",
+    "It does not close the retained render engine action item."
+  ],
+  "remaining_required_gate": {
+    "device": "connected iPad",
+    "flag_off_on_pair": true,
+    "requires_zoom_gt_1": true,
+    "requires_display_fps_gte": 119,
+    "requires_frame_drops": 0,
+    "requires_flag_on_cpu_p95_lte_flag_off": true
+  }
+}
