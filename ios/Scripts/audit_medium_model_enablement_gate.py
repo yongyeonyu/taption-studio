@@ -52,11 +52,92 @@ def medium_runtime_download_supported(skeleton_text: str) -> bool | None:
     return descriptor_match.group(1) == "true"
 
 
+_PLACEHOLDER_DESCRIPTOR_TOKENS = {
+    "",
+    "tbd",
+    "todo",
+    "pending",
+    "placeholder",
+    "changeme",
+    "unknown",
+    "none",
+    "null",
+    "n/a",
+}
+
+
+def _is_non_placeholder_descriptor_value(value: str | None) -> bool:
+    """A descriptor string field counts only if it is present, non-empty,
+    not a known placeholder token, and not an all-zero digest."""
+    if value is None:
+        return False
+    normalized = value.strip()
+    if not normalized:
+        return False
+    if normalized.lower() in _PLACEHOLDER_DESCRIPTOR_TOKENS:
+        return False
+    stripped = normalized.replace("-", "").replace("_", "")
+    if stripped and set(stripped) <= {"0"}:
+        return False
+    return True
+
+
+def _medium_descriptor_block(catalog_text: str) -> str | None:
+    match = re.search(
+        r"id:\s*\.mediumMultilingual\b.*?(?=\n\s*id:\s*\.|\Z)",
+        catalog_text,
+        flags=re.DOTALL,
+    )
+    return match.group(0) if match else None
+
+
+def _descriptor_string_field(block: str, field: str) -> str | None:
+    match = re.search(
+        rf"(?<![A-Za-z0-9]){re.escape(field)}:\s*\"([^\"]*)\"",
+        block,
+    )
+    return match.group(1) if match else None
+
+
+def _descriptor_int_field(block: str, field: str) -> int | None:
+    match = re.search(
+        rf"(?<![A-Za-z0-9]){re.escape(field)}:\s*(-?[0-9][0-9_]*)",
+        block,
+    )
+    if not match:
+        return None
+    try:
+        return int(match.group(1).replace("_", ""))
+    except ValueError:
+        return None
+
+
+def medium_descriptor_checksum_fields_present(catalog_text: str) -> bool:
+    """Return True only when the Medium (mediumMultilingual) descriptor carries
+    non-placeholder ``checksum`` and ``checksumAlgorithm`` strings together with a
+    positive ``expectedByteCount``. Empty/placeholder checksum fields or a
+    non-positive byte count return False so that a flipped
+    ``isRuntimeDownloadSupported`` can never reach the accepted state."""
+    block = _medium_descriptor_block(catalog_text)
+    if block is None:
+        return False
+    checksum = _descriptor_string_field(block, "checksum")
+    checksum_algorithm = _descriptor_string_field(block, "checksumAlgorithm")
+    expected_byte_count = _descriptor_int_field(block, "expectedByteCount")
+    return (
+        _is_non_placeholder_descriptor_value(checksum)
+        and _is_non_placeholder_descriptor_value(checksum_algorithm)
+        and expected_byte_count is not None
+        and expected_byte_count > 0
+    )
+
+
 def audit(repo_root: Path, evidence_path: Path) -> dict[str, Any]:
     repo_root = repo_root.resolve()
     evidence = load_json(evidence_path)
     catalog_text = read_text(repo_root / MODEL_CATALOG_PATH)
     runtime_supported = medium_runtime_download_supported(catalog_text)
+    medium_checksum_fields_present = medium_descriptor_checksum_fields_present(catalog_text)
     manifest_download_proof = (
         json_field(evidence, "manifest.connected_ipad_manifest_accepted_download_proof_present")
         is True
@@ -114,6 +195,9 @@ def audit(repo_root: Path, evidence_path: Path) -> dict[str, Any]:
         "runtime_enabled_requires_post_relaunch_all_models_proof": (
             runtime_supported is not True or relaunch_all_models_proof
         ),
+        "runtime_enabled_requires_medium_descriptor_checksum_fields": (
+            runtime_supported is not True or medium_checksum_fields_present
+        ),
         "blocked_evidence_keeps_runtime_disabled": (
             evidence_allows_medium or runtime_supported is False
         ),
@@ -134,6 +218,7 @@ def audit(repo_root: Path, evidence_path: Path) -> dict[str, Any]:
         and gates["medium_descriptor_found"]
         and runtime_supported is True
         and evidence_allows_medium
+        and medium_checksum_fields_present
     )
     return {
         "status": "accepted" if accepted else ("blocked" if safely_blocked else "fail"),
@@ -143,6 +228,7 @@ def audit(repo_root: Path, evidence_path: Path) -> dict[str, Any]:
         "model_catalog_path": str(repo_root / MODEL_CATALOG_PATH),
         "facts": {
             "medium_runtime_download_supported": runtime_supported,
+            "medium_descriptor_checksum_fields_present": medium_checksum_fields_present,
             "taption_controlled_manifest_entry_present": taption_manifest_entry_present,
             "expected_checksum_proof_present": expected_checksum_proof,
             "expected_byte_count_proof_present": expected_byte_count_proof,
@@ -157,6 +243,7 @@ def audit(repo_root: Path, evidence_path: Path) -> dict[str, Any]:
         "notes": [
             "Medium must not be enabled by flipping isRuntimeDownloadSupported alone.",
             "Accepted requires local Taption manifest/checksum/byte-count/code proof, connected-iPad manifest-accepted download proof, and post-relaunch Small/Medium/Large no-redownload proof.",
+            "Accepted also requires the Medium descriptor itself to carry non-placeholder checksum/checksumAlgorithm and a positive expectedByteCount.",
         ],
     }
 

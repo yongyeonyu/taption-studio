@@ -35,6 +35,9 @@ class RNNoiseReleaseSurfaceAuditTests(unittest.TestCase):
         package_resolved_text: str = '{"pins":[],"version":3}',
         app_source: str = "",
         public_copy: str = "Paid upfront on-device Auto Caption.",
+        write_acceptance_evidence: bool = True,
+        acceptance_status: str = "blocked",
+        acceptance_integration_allowed: bool = False,
     ) -> None:
         policy_path = root / "docs/product_behavior/RNNOISE_AUDIO_NOISE_REDUCTION_REVIEW.md"
         policy_path.parent.mkdir(parents=True, exist_ok=True)
@@ -63,6 +66,23 @@ class RNNoiseReleaseSurfaceAuditTests(unittest.TestCase):
             copy_path = root / relative_path
             copy_path.parent.mkdir(parents=True, exist_ok=True)
             copy_path.write_text(public_copy, encoding="utf-8")
+
+        if write_acceptance_evidence:
+            evidence_path = (
+                root
+                / "docs/validation_evidence/rnnoise_source_model_acceptance_20260702.json"
+            )
+            evidence_path.parent.mkdir(parents=True, exist_ok=True)
+            evidence_path.write_text(
+                json.dumps(
+                    {
+                        "schema": "taption.rnnoise_source_model_acceptance.v1",
+                        "status": acceptance_status,
+                        "app_target_integration_allowed": acceptance_integration_allowed,
+                    }
+                ),
+                encoding="utf-8",
+            )
 
     @staticmethod
     def default_policy_text() -> str:
@@ -142,6 +162,52 @@ class RNNoiseReleaseSurfaceAuditTests(unittest.TestCase):
         self.assertEqual(completed.returncode, 5)
         result = json.loads(completed.stdout)
         self.assertFalse(result["gates"]["rnnoise_hidden_internal_policy_documented"])
+
+    def test_acceptance_evidence_integration_allowed_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_fixture_repo(root, acceptance_integration_allowed=True)
+
+            completed = run_audit_for_repo(root, "--require-pass")
+
+        self.assertEqual(completed.returncode, 5)
+        result = json.loads(completed.stdout)
+        self.assertFalse(result["gates"]["rnnoise_acceptance_evidence_blocked"])
+        self.assertTrue(result["gates"]["no_rnnoise_app_target_runtime_surface"])
+
+    def test_acceptance_evidence_status_not_blocked_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_fixture_repo(root, acceptance_status="accepted")
+
+            completed = run_audit_for_repo(root, "--require-pass")
+
+        self.assertEqual(completed.returncode, 5)
+        result = json.loads(completed.stdout)
+        self.assertFalse(result["gates"]["rnnoise_acceptance_evidence_blocked"])
+
+    def test_missing_acceptance_evidence_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_fixture_repo(root, write_acceptance_evidence=False)
+
+            completed = run_audit_for_repo(root, "--require-pass")
+
+        self.assertEqual(completed.returncode, 5)
+        result = json.loads(completed.stdout)
+        self.assertFalse(result["gates"]["rnnoise_acceptance_evidence_blocked"])
+
+    def test_leaked_token_still_fails_with_blocked_evidence(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_fixture_repo(root, app_source="let processor = RNNoiseProcessor()")
+
+            completed = run_audit_for_repo(root, "--require-pass")
+
+        self.assertEqual(completed.returncode, 5)
+        result = json.loads(completed.stdout)
+        self.assertFalse(result["gates"]["no_rnnoise_app_target_runtime_surface"])
+        self.assertTrue(result["gates"]["rnnoise_acceptance_evidence_blocked"])
 
 
 if __name__ == "__main__":

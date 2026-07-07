@@ -126,6 +126,57 @@ class STT2RegionalModelCatalogAuditTests(unittest.TestCase):
         self.assertEqual(payload["release_candidate_count"], 1)
         self.assertEqual(payload["public_default_exposure_count"], 0)
 
+    def test_blocked_regional_slot_with_selected_model_id_blocks(self) -> None:
+        catalog = self.load_current()
+        # ko_specialized keeps its blocked_pending_model_selection status but is
+        # handed a non-empty selection with incomplete proof keys.
+        catalog["candidate_slots"][0]["selected_model_id"] = "ko_candidate"
+        catalog["candidate_slots"][0]["proof"] = {"model_version": True}
+        with tempfile.TemporaryDirectory() as temp:
+            path = write_catalog(Path(temp), catalog)
+
+            completed = run_audit(path, "--require-pass")
+
+        self.assertEqual(completed.returncode, 5)
+        payload = json.loads(completed.stdout)
+        failures = {failure["gate"] for failure in payload["failures"]}
+        self.assertIn("ko_specialized.blocked_selected_model_id_empty", failures)
+        self.assertIn("ko_specialized.blocked_proof_keys_absent", failures)
+
+    def test_blocked_regional_slot_with_proof_key_blocks(self) -> None:
+        catalog = self.load_current()
+        # de_specialized stays blocked but leaks a truthy acceptance proof key.
+        catalog["candidate_slots"][1]["proof"] = {"commercial_use_license": True}
+        with tempfile.TemporaryDirectory() as temp:
+            path = write_catalog(Path(temp), catalog)
+
+            completed = run_audit(path, "--require-pass")
+
+        self.assertEqual(completed.returncode, 5)
+        payload = json.loads(completed.stdout)
+        failures = {failure["gate"] for failure in payload["failures"]}
+        self.assertIn("de_specialized.blocked_proof_keys_absent", failures)
+
+    def test_language_fallback_must_resolve_to_large_multilingual(self) -> None:
+        catalog = self.load_current()
+        # No regional slot is accepted, yet the ko selection would resolve to a
+        # non-default fallback model.
+        for row in catalog["app_language_selection"]:
+            if row["app_language_code"] == "ko":
+                row["fallback_model_id"] = "ko_regional_unreviewed"
+        with tempfile.TemporaryDirectory() as temp:
+            path = write_catalog(Path(temp), catalog)
+
+            completed = run_audit(path, "--require-pass")
+
+        self.assertEqual(completed.returncode, 5)
+        payload = json.loads(completed.stdout)
+        failures = {failure["gate"] for failure in payload["failures"]}
+        self.assertIn(
+            "app_language_selection.ko.resolved_model_until_regional_accepted",
+            failures,
+        )
+
     def test_public_default_exposure_is_never_implicit(self) -> None:
         catalog = self.load_current()
         catalog["candidate_slots"][0]["public_default_exposure"] = True
