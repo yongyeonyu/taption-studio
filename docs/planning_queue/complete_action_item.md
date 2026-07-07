@@ -15,6 +15,69 @@
 
 ## 2026-07-07
 
+### `photos-album-project-reopen-video-restore-regression`
+
+- 종료 방식: owner 지시(`2026-07-07`)로 live queue에서 종료. 소스 근본원인
+  수정 + 포커스 테스트 8/8 통과까지가 이 세션의 증거이며, connected-iPad
+  현재 세션 reopen behavior proof는 이 세션에서 재실행하지 않았다(아래 남은
+  게이트 참조).
+- 확정 근본 원인 (KPD 멀티에이전트 분석, 23-agent 워크플로우 + 적대적 검증):
+  1. 앨범 프로젝트 저장 파일의 클립별 `source_path`가 **더 이상 Photos에서
+     해석되지 않는 stale 실형식 `ph://` 식별자**를 그대로 유지한 채(분할 클립은
+     부모 sourceURL을 그대로 상속, 저장은 verbatim 기록), 프로젝트 레벨
+     `photo_library_identifier`만 세션 중 재선택으로 유효한 새 식별자로
+     갱신되는 shape가 존재한다. BMW iX3 62-클립 로그가 이 shape의 실증이다
+     (reopen deferred -> 62x `asset_not_found`, `photo_access_status=granted`,
+     직접 픽커는 동일 세션 성공).
+  2. `shouldRestorePhotoLibraryVideoDirectlyForProjectLoad`의 어떤 분기도
+     "균일한 실형식 per-clip 식별자 != 프로젝트 레벨 식별자" shape를 직접
+     복원 대상으로 인정하지 않았고(`b4802f0d7`의
+     `canRestoreClipFromProjectLevelPhoto`도 clip-id 형태 식별자만 구제),
+     NLE 재부착은 클립별 stale 식별자만 조회한 뒤 프로젝트 레벨 식별자로의
+     폴백 없이 status message로 dead-end했다.
+- 소스 수정 (커밋 `d99fb0849`에 포함, `b4802f0d7` 위에 적층):
+  1. `ContentViewModel+ProjectImports.swift` —
+     `canRestoreClipFromProjectLevelPhoto`가 매칭도 project-local도 아닌
+     식별자를 가진 클립을 clip-ID 분할 계보(`projectRuntimeSplitRootIdentity`)
+     로 구제하고, 신규 `stalePhotoVideoClipIDRoots`가 stale 클립들의 단일
+     split root를 허용 root 집합에 합류시킨다. 안전 가드: stale root가
+     정확히 1개이고, 프로젝트 식별자와 매칭되는 클립이 다른 계보에 없을
+     때만 허용(두 번째 Photos 소스에 잘못된 영상을 붙이는 것을 차단).
+     `attachPhotoLibraryProjectVideo`는 attach fan-out root 집합을
+     `expectedIdentifier` 인지 버전으로 계산한다.
+  2. `ContentViewModel+NLEMulticlip.swift` —
+     `canAttachProjectLocalPhotoIdentifierClip`이 clip 인자를 받아 clip-ID
+     root 멤버십으로도 부착을 인정. 신규
+     `attachProjectLevelPhotoAssetAfterReattachFailure`: per-clip 재부착이
+     전멸(전부 `asset_not_found`)하고 프로젝트 레벨 식별자가 존재하며 실패
+     클립들이 단일 split root일 때, 프로젝트 레벨 asset을 1회 로드해 전
+     클립에 fan-out하는 최후 폴백. 성공 시
+     `nle_photo_library_runtime_reattachment_completed`
+     status=`recovered_project_level_fallback` +
+     `project_level_fallback_attached_clip_count`로 기록해 로그 게이트 오염을
+     방지하고, 실패 라우팅(오류 메시지/limited picker)은 폴백 성공 시
+     생략된다.
+- 검증: 시뮬레이터 포커스 테스트 8/8 통과
+  (`importingProjectLevelPhotoLibraryAISSProjectRestoresStalePerClipPhotoIdentifiers`,
+  `importingProjectLevelPhotoLibraryAISSProjectDefersStaleSecondFamilyPhotoIdentifiers`,
+  `photoLibraryRuntimeReattachmentUsesProjectLevelFallbackForStaleSplitClipIdentifiers`
+  신규 3종 + 기존 mixed restore/defer, missing-asset honesty, duplicate-clip,
+  unrelated-file fanout 회귀 5종. 신규 테스트는 KPD/Dex 동시 세션 공동 작성).
+- 남은 게이트 (후속, live item 아님 — owner 지시로 큐에서 제거):
+  1. connected-iPad에서 실제 BMW iX3.aissproj reopen 후 현재 세션
+     `project_open_trace_id` 체인 + `nle_multisource_player_ready`
+     `ready_to_play` proof 캡처 (`Scripts/run_photos_project_reopen_log_gate.sh`).
+     기존 실패 로그 캡처(20260707-043120)는 전부 수정 이전 build 120
+     세션이었다는 점에 주의(캡처 라벨은 설치 시점만 의미).
+  2. 영속 self-heal 미구현: 복원 성공 후에도 stale `ph://` 식별자가 저장
+     파일에 그대로 남으므로, 매 reopen마다 결정/폴백 경로를 재통과한다.
+     복원 성공 시 부착 클립 sourceURL을 동작하는 식별자로 재기록하는 후속
+     슬라이스를 권고(멀티 root 편집이 추가되면 다시 취약해짐).
+  3. `analyze_photos_project_reopen_log.py`가 신규
+     `recovered_project_level_fallback` status와
+     `photo_library_project_level_reattach_fallback` attach reason을 성공
+     체인으로 인식하는지 게이트 케이스 추가 확인.
+
 ### `project-card-pressed-feedback-animation`
 
 - 완료: 보조2 branch `codex/project-card-pressed-feedback`의 bounded UI slice를
