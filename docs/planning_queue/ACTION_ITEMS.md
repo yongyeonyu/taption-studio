@@ -1163,6 +1163,11 @@
      clusters them, and strict visual verification owns promotion/rejection.
      Audio/VAD can support a boundary but must not authorize a hard cut without
      visual/scene confirmation.
+  6. `2026-07-07` Dex/CPD no-overwrite guard: media-open low-resolution
+     prescan now merges detected candidates into the existing store instead of
+     replacing saved/project-loaded `cut_exact` candidates. This protects the
+     persistence foundation only; precise desktop-style detection, ruler
+     handles, STT edge forcing, and connected-iPad visual proof remain open.
 - Remaining actions:
   1. Keep media-load and current manual-VAD scan results as provisional preview;
      replace/extend the manual `VAD` path with precise desktop-style

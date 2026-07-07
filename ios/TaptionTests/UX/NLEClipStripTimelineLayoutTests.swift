@@ -120,6 +120,20 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(viewModelSource.contains("beginNLEMultisourceWaveformPlaceholder(reason: reason, clipCount: clips.count)"))
     }
 
+    @Test func mediaOpenCutBoundaryPrescanMergesWithoutReplacingExactCandidates() throws {
+        let source = try sourceText("Taption/UI/Release/ContentViewModel+MediaOpen.swift")
+        let body = try sourceSlice(
+            in: source,
+            from: "let result = await VideoCutBoundaryBackgroundDetector.detect(",
+            to: "self.cutBoundaryDetectionTask = nil"
+        )
+
+        #expect(body.contains("let previousExactCount = self.timelineCutBoundaryCandidates.exactCount"))
+        #expect(body.contains("self.timelineCutBoundaryCandidates.mergingDetected("))
+        #expect(body.contains(#""preserved_existing_exact_candidates": .bool(store.exactCount >= previousExactCount)"#))
+        #expect(!body.contains("TimelineCutBoundaryCandidateStore.detected("))
+    }
+
     @Test func videoCanvasMenuIsAboveKeyboardPreservingPlaybackOverlay() throws {
         let panelSource = try sourceText("Taption/UI/Release/VideoPlayerPanelView.swift")
         let overlaySource = try sourceText("Taption/UI/Release/VideoPlayerPanelOverlays.swift")
