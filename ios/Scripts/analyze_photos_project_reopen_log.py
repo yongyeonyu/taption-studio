@@ -388,17 +388,21 @@ def compact_event(event: LogEvent | None) -> dict[str, Any] | None:
     }
 
 
-def successful_status(event: LogEvent | None) -> bool:
+SUCCESS_STATUSES = {
+    "ok",
+    "requested",
+    "current_signature_ready",
+    "recovered_project_level_fallback",
+}
+
+
+def successful_status(event: LogEvent | None, *, allow_missing_status: bool = False) -> bool:
     if event is None:
         return False
     status = text_value(event.record, "status")
-    return status in {
-        "",
-        "ok",
-        "requested",
-        "current_signature_ready",
-        "recovered_project_level_fallback",
-    }
+    if not status:
+        return allow_missing_status
+    return status in SUCCESS_STATUSES
 
 
 def player_ready(event: LogEvent | None) -> bool:
@@ -481,8 +485,15 @@ def event_occurs_after(candidate: LogEvent, reference: LogEvent) -> bool:
 
 def has_successful_composition_rebuild_after(events: list[LogEvent], reference: LogEvent) -> bool:
     return any(
-        event_occurs_after(event, reference) and successful_status(event)
+        event_occurs_after(event, reference) and successful_status(event, allow_missing_status=True)
         for event in events_for_alias(events, "composition_rebuild_completed")
+    )
+
+
+def has_project_level_fallback_recovery(events: list[LogEvent]) -> bool:
+    return any(
+        text_value(event.record, "status") == "recovered_project_level_fallback"
+        for event in events_for_alias(events, "nle_photo_library_runtime_reattachment_completed")
     )
 
 
@@ -681,6 +692,7 @@ def classify_project_reopen(events: list[LogEvent]) -> dict[str, Any]:
     steps = chain_step_events(events)
     required_chain = required_chain_for_steps(steps)
     missing_steps = missing_chain_steps(steps, required_chain)
+    recovered_project_level_fallback = has_project_level_fallback_recovery(events)
     has_project_reopen_activity = (
         has_project_file_open(events)
         or has_recent_project_open(events)
@@ -696,6 +708,7 @@ def classify_project_reopen(events: list[LogEvent]) -> dict[str, Any]:
             "requires_project_open_trace_id": True,
             "requires_nle_multisource_player_ready": required_chain == REQUIRED_PROJECT_REOPEN_CHAIN,
             "requires_project_photo_video_player_ready": required_chain == DIRECT_PROJECT_REOPEN_CHAIN,
+            "recovered_project_level_fallback_observed": recovered_project_level_fallback,
             "project_open_trace_id_present": False,
             "steps": {
                 step: compact_event(event)
@@ -728,6 +741,12 @@ def classify_project_reopen(events: list[LogEvent]) -> dict[str, Any]:
         "requires_project_open_trace_id": True,
         "requires_nle_multisource_player_ready": required_chain == REQUIRED_PROJECT_REOPEN_CHAIN,
         "requires_project_photo_video_player_ready": required_chain == DIRECT_PROJECT_REOPEN_CHAIN,
+        "recovered_project_level_fallback_observed": recovered_project_level_fallback,
+        "success_mode": (
+            "recovered_project_level_fallback"
+            if success and recovered_project_level_fallback
+            else ("direct_project_restore" if success and required_chain == DIRECT_PROJECT_REOPEN_CHAIN else ("multiclip_nle_ready" if success else "none"))
+        ),
         "project_open_trace_id_present": has_reopen_trace_id,
         "steps": {
             step: compact_event(event)
@@ -786,6 +805,15 @@ def analyze(
             "requires_project_photo_video_player_ready": matrix[
                 "requires_project_photo_video_player_ready"
             ],
+            "recovered_project_level_fallback_observed": matrix[
+                "recovered_project_level_fallback_observed"
+            ],
+            "pre_heal_source_project_required_for_fallback_recovery_proof": matrix[
+                "recovered_project_level_fallback_observed"
+            ],
+            "recovered_project_level_fallback_requires_per_clip_visual_proof": matrix[
+                "recovered_project_level_fallback_observed"
+            ],
             "manual_photos_selection_required_when_automation_cannot_drive_picker": (
                 status == "manual_required"
             ),
@@ -815,6 +843,7 @@ def analyze(
             "Start with a connected iPad app-container automation log capture.",
             "Run project-file open, recent-project open, autosave recovery, and direct Photos picker control separately.",
             "For project reopen closure, require the full project->Photos restore->runtime asset->composition rebuild->player ready chain.",
+            "When recovered_project_level_fallback is observed, use a pre-heal project copy and keep per-clip visual proof separate from player-ready restore proof.",
             "If Photos picker selection cannot be automated, mark manual-required and collect the post-selection app-container log.",
         ],
     }

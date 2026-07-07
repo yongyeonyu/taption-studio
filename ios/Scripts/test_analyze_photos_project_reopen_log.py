@@ -183,6 +183,11 @@ class PhotosProjectReopenLogAnalyzerTests(unittest.TestCase):
         self.assertEqual(payload["status"], "passed")
         self.assertEqual(payload["failures"], [])
         self.assertEqual(payload["project_reopen_matrix"]["status"], "passed")
+        self.assertEqual(payload["project_reopen_matrix"]["success_mode"], "recovered_project_level_fallback")
+        self.assertTrue(payload["project_reopen_matrix"]["recovered_project_level_fallback_observed"])
+        self.assertTrue(payload["proof_boundary"]["recovered_project_level_fallback_observed"])
+        self.assertTrue(payload["proof_boundary"]["pre_heal_source_project_required_for_fallback_recovery_proof"])
+        self.assertTrue(payload["proof_boundary"]["recovered_project_level_fallback_requires_per_clip_visual_proof"])
 
     def test_recovered_skip_uses_timestamp_order_across_logs(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
@@ -218,6 +223,29 @@ class PhotosProjectReopenLogAnalyzerTests(unittest.TestCase):
         payload = json.loads(result.stdout)
         self.assertEqual(payload["status"], "passed")
         self.assertEqual(payload["failures"], [])
+
+    def test_missing_runtime_skip_accepts_statusless_completed_alias_only(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            log = Path(temp) / "statusless-completed.jsonl"
+            rows = success_rows()
+            rows.insert(2, {
+                "event": "nle_multisource_composition_rebuild_skipped",
+                "automation_session_id": "launch-session",
+                "project_open_trace_id": "project-reopen",
+                "timestamp_ms": 1012,
+                "status": "missing_runtime_asset",
+                "missing_clip_ids": "clip_0_001,clip_0_001_cut_3269",
+            })
+            for row in rows:
+                if row["event"] == "nle_multisource_composition_rebuild_completed":
+                    row.pop("status", None)
+            write_jsonl(log, rows)
+            result = self.run_analyzer(log, "--latest-trace")
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["status"], "passed")
+        self.assertEqual(payload["project_reopen_matrix"]["success_mode"], "multiclip_nle_ready")
 
     def test_passes_direct_single_clip_project_reopen_chain(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

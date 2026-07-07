@@ -769,13 +769,19 @@
 - Remaining proof gate:
   1. Install/launch the current main build on connected iPad
      `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`.
-  2. Reopen the real BMW iX3 album-backed project from project/recent path,
-     not direct Photos picker.
+  2. Reopen a pre-heal copy of the real BMW iX3 album-backed project from
+     project/recent path, not direct Photos picker. Do not use a copy that was
+     already saved/autosaved after `nle_photo_clip_source_identifier_healed`,
+     because that no longer proves stale per-clip `ph://` recovery.
   3. Run `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E DEVICE_LABEL=photos-project-reopen-proof Scripts/run_photos_project_reopen_log_gate.sh`.
   4. Accept only `passed_multiclip_nle_ready` or `passed_single_clip_direct_ready`
      with same-trace `ready_to_play`. `blocked_no_current_reopen_attempt` means
      the project was not reopened after the latest launch; direct picker success
      remains control-only.
+  5. If the accepted run uses `recovered_project_level_fallback`, treat that as
+     Photos restore/player-ready proof only. Per-clip visual/timeline correctness
+     remains a separate proof surface and must not be inferred from fallback
+     player readiness alone.
 
 ### `project-open-time-to-interactive-and-browser-tap-feedback`
 
