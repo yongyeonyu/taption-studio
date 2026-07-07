@@ -459,7 +459,9 @@ extension ContentViewModelTests {
         #expect(model.canUndoSubtitleEdit)
     }
 
-    @Test func deleteSubtitleRowOnGeneratedSilenceSegmentAbsorbsGapIntoNeighborSubtitles() {
+    @Test func deleteSubtitleRowOnGeneratedSilenceSegmentRippleClosesGapPullingRightNeighborLeft() {
+        // Owner-directed: 무음 삭제 시 양옆 자막이 있으면 리플로 닫는다. 왼쪽
+        // 자막은 고정, 오른쪽 자막을 무음 길이만큼 앞으로 당겨 왼쪽 끝에 붙인다.
         let model = ContentViewModel(previewMode: false)
         let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "First")
         let second = SubtitleSegment(index: 2, start: 3.0, end: 4.0, text: "Second")
@@ -486,12 +488,61 @@ extension ContentViewModelTests {
 
         let updatedFirst = model.subtitles.first(where: { $0.id == first.id })
         let updatedSecond = model.subtitles.first(where: { $0.id == second.id })
-        #expect(updatedFirst.map { FrameClockSync.segmentFrameRange(for: $0, fps: 30).upperBound } == 60)
-        #expect(updatedSecond.map { FrameClockSync.segmentFrameRange(for: $0, fps: 30).lowerBound } == 60)
+        // Left subtitle unchanged; right subtitle pulled left by the 2.0s gap so
+        // it now abuts the left subtitle's end and its own duration is preserved.
+        #expect(updatedFirst.map { FrameClockSync.segmentFrameRange(for: $0, fps: 30).upperBound } == 30)
+        #expect(updatedSecond.map { FrameClockSync.segmentFrameRange(for: $0, fps: 30).lowerBound } == 30)
+        #expect(updatedSecond.map { FrameClockSync.segmentFrameRange(for: $0, fps: 30).upperBound } == 60)
         #expect(model.timelineSubtitles.filter(\.isGap).isEmpty)
         #expect(model.selectedSubtitleID == nil)
         #expect(model.statusMessage == AppUIStrings.silenceSegmentDeletedMessage)
         #expect(model.canUndoSubtitleEdit)
+    }
+
+    @Test func deleteGeneratedSilenceSegmentRippleShiftsAllLaterSegmentsPreservingSpacing() {
+        // Segments after the right neighbour also shift left by the gap, keeping
+        // the spacing between them ("나머지 뒤 간격은 유지").
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "First")
+        let second = SubtitleSegment(index: 2, start: 3.0, end: 4.0, text: "Second")
+        let third = SubtitleSegment(index: 3, start: 5.0, end: 6.0, text: "Third")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 7,
+            currentFrame: 0,
+            totalFrames: 210,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "gap-delete-ripple.mp4"
+        )
+        model.subtitles = [first, second, third]
+
+        let gap = model.timelineSubtitles.first { segment in
+            segment.isGap && abs(segment.start - 1.0) < 0.0001 && abs(segment.end - 3.0) < 0.0001
+        }
+        #expect(gap != nil)
+
+        if let gap {
+            model.deleteSilenceSegment(gap)
+        }
+
+        let updatedSecond = model.subtitles.first(where: { $0.id == second.id })
+        let updatedThird = model.subtitles.first(where: { $0.id == third.id })
+        // second: [3,4] -> [1,2]; third: [5,6] -> [3,4]. The 1.0s spacing between
+        // second and third is preserved as a single gap.
+        #expect(updatedSecond?.start == 1.0)
+        #expect(updatedSecond?.end == 2.0)
+        #expect(updatedThird?.start == 3.0)
+        #expect(updatedThird?.end == 4.0)
+        let remainingGaps = model.timelineSubtitles.filter(\.isGap).map {
+            FrameClockSync.segmentFrameRange(for: $0, fps: 30)
+        }
+        // The 1.0s silence between second and third is preserved (frames 60–90).
+        // (A trailing gap after the shifted third may also remain since the video
+        // length is unchanged; only the inter-subtitle spacing must be intact.)
+        #expect(remainingGaps.contains(60...90))
+        #expect(!remainingGaps.contains { $0.lowerBound < 30 })
+        #expect(model.statusMessage == AppUIStrings.silenceSegmentDeletedMessage)
     }
 
     @Test func deleteSilenceSegmentKeepsAdjacentGapMergeBehaviorAfterSplit() {

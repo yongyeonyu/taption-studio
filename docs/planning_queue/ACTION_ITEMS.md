@@ -1540,7 +1540,10 @@
      subtitle delete, following segments shift earlier by the deleted span
      before removal so the hole closes. Segment-move ripple intentionally
      remains out of scope; legacy simple-delete stays default. Clean-room
-     reference only to OpenCut `lib/ripple`.
+     reference only to OpenCut `lib/ripple`. Generated silence-gap delete now
+     closes the gap by keeping the left subtitle fixed and pulling the right
+     subtitle plus later subtitles left by the gap span, preserving subtitle
+     durations and later inter-subtitle spacing.
   5. **[LANDED — owner "후보 3~7 승인", commit `ba0209933`]** Keyboard
      shortcuts help dialog: data-driven `KeyboardShortcutReference` catalog
      (single source of truth) + `KeyboardShortcutsHelpView` overlay, entry
