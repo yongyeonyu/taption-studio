@@ -762,6 +762,10 @@
      and rewrites project-level fallback-attached clip `sourceURL`s to the
      working Photos identifier so the next save/autosave does not keep stale
      per-clip `ph://` identities.
+  4. `2026-07-07` fallback rebuild guard now lets the outer
+     `photo_library_runtime_reattached` rebuild own the post-fallback player
+     refresh, so the project-level fallback attach cannot preempt the ready
+     proof with a same-signature intermediate rebuild.
 - Remaining proof gate:
   1. Install/launch the current main build on connected iPad
      `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`.
