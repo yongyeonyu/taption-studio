@@ -117,10 +117,45 @@ build green.
 ## Proof gates
 
 - Local (per slice): policy/parity focused tests + generic iOS build.
-- Device (Dex, later): flag-on (`=1`) connected-iPad visual parity, CPU /
-  render logs, scrub/playback comparison on the NLE retained-engine proof
-  lane. Flag-on candidate fails closed if CPU p95 exceeds the flag-off
-  baseline.
+- Device (Dex): flag-on (`=1`) connected-iPad visual parity, CPU / render
+  logs, scrub/playback comparison on the NLE retained-engine proof lane.
+
+### Parity gate — REVISED 2026-07-07 (Dex adopted Option I)
+
+Byte-identical pixel parity (`channel_tolerance=0`,
+`max_different_pixel_ratio=0.0`) is **retired** — a retained `CALayer`
+compositing a CGImage and a SwiftUI `Canvas`/`Text` rasterizing the same
+content use different pipelines (AA / resampling / color), so exact parity
+is structurally unachievable even when the SAME CGImage is reused (proven:
+subtitle static chrome showed 0.83% diff reusing the exact surface; a
+frame-pixel-align "fix" made it worse and was reverted, `4710455f9`).
+Root-cause evidence: the real differences are imperceptible
+(`mean_absolute_channel_delta ≈ 0.04/255`).
+
+New perceptual parity criteria:
+- overall `different_pixel_ratio <= 1.0%`
+- `mean_absolute_channel_delta <= 0.10/255`
+- `max_channel_delta` is NOT a solo fail; but a large-area color/position
+  shift IS a fail
+- the diff mask must be limited to waveform / ruler / text edge AA
+- FAIL on: segment/block position change, text baseline shift, clipping
+  change, large-segment fallback change, CJK glyph-shape change
+- subtitle static chrome additionally needs a CJK-fixture + large-segment
+  fallback visual pass
+
+### Two prerequisite gates before ANY dynamic sub-slice (Dex)
+
+1. **CPU/render p95 proof unblock.** The app-container automation logs are
+   too large for CoreDevice copy (`input.jsonl` ~183 MB, `latest.jsonl`
+   ~36 MB, socket timeout). Needs proof-session-scoped log copy OR log
+   rotate. Until unblocked the overhaul's actual value (CPU) is unmeasured.
+2. **CJK-fixture parity.** English-only dense subtitles do not close the
+   subtitle retained-scene parity (CJK glyph shape is a fail criterion).
+
+Performance verdict rule: retained surfaces continue only if flag-on CPU/
+render p95 `<=` flag-off. No CPU win (or worse) → waveform/ruler retained
+are defer/abandon candidates; the subtitle track needs CJK + large-fallback
+visual parity AND a CPU win together before the next dynamic layer.
 
 ## Cutover
 

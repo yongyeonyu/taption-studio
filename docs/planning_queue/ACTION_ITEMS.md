@@ -391,6 +391,20 @@
     drag/handles, then vector/tile-fallback conversion + cache/analyzer-gate
     teardown at cutover. Device parity/CPU proof (flag-on) required before
     any default-on.
+  - **Parity gate REVISED (`2026-07-07`, Dex adopted Option I):**
+    byte-identical pixel parity retired (structurally unachievable for
+    retained CALayer vs SwiftUI Canvas; diffs imperceptible, mean
+    0.04/255). New perceptual gate: `different_pixel_ratio <= 1.0%`,
+    `mean_absolute_channel_delta <= 0.10/255`, diff mask limited to
+    waveform/ruler/text-edge AA; FAIL on position/baseline/clipping/
+    large-fallback/CJK-glyph shifts. Lane `4710455f9` accepted (subtitle
+    frame-align reverted, waveform pixel-align kept, byte-identical
+    patching stopped). **Two prerequisite gates before ANY dynamic
+    sub-slice: (1) CPU/render p95 proof unblock (automation logs too big
+    for CoreDevice copy — needs session-scoped copy or log rotate); (2)
+    CJK-fixture subtitle parity.** Retained surfaces continue only if
+    flag-on CPU p95 <= flag-off; no CPU win => waveform/ruler retained
+    defer/abandon candidates.
   - **Living dev doc:**
     `docs/nle_engine/NLE_RETAINED_SURFACE_OVERHAUL_LANE_A_CHECKPOINT_20260707.md`
     — retained-tile design pattern, slice ledger, non-overlap protocol,
