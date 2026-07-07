@@ -293,10 +293,34 @@
     Taption -destination 'generic/platform=iOS' COMPILER_INDEX_STORE_ENABLE=NO
     -quiet` 통과. Existing unrelated Swift 6 actor-isolation warnings in
     `SubtitleMergeProposalActionMenuStateTests.swift` still appear.
-- 남은 게이트: connected-iPad focused UITest attempt failed before behavior
-  proof because the test runner timed out while enabling UI Automation. The live
-  settings item remains open until device visual/layout proof captures every
-  settings tab with stable frame and no clipping.
+
+### `settings-modal-generous-unified-tab-size` connected-iPad proof closeout
+
+- 완료: Dex가 current `origin/main` (`f3a8bd774`)에서 connected iPad
+  `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E` 대상으로 settings unified-frame
+  UITest proof를 실행해 통과시켰다.
+- 완료: prior device failure root cause였던 `panel.settings` accessibility
+  marker collision은 main의 `9b6c78591` (`Stabilize settings modal proof
+  identifiers`)로 이미 반영되어 있었다. Branch `a1c04c0d0`은 patch-
+  equivalent라 중복 cherry-pick하지 않았다.
+- 검증:
+  - `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E
+    RUN_ID=20260707T-current-main-settings-modal-proof
+    Scripts/run_settings_modal_unified_frame_proof.sh` 통과.
+  - Manifest:
+    `ios/Reports/BetaDeviceTest/20260707T-current-main-settings-modal-proof/connected-ipad-taption-ui-tests.json`
+  - Manifest facts: `status=passed`, `connected_ipad_present=true`,
+    `simulator_substituted=false`, `xcodebuild_exit_code=0`,
+    `test_filters=[TaptionUITests/TaptionUITests/testSettingsPopupKeepsStableFrameAcrossCategories]`.
+  - Host preflight was warning-only and did not block proof:
+    `automation_preflight_status=preflight_needed`,
+    `automation_mode_status=disabled_auth_bypass_on_demand`,
+    Developer Tools Security enabled.
+- Evidence summary:
+  `docs/validation_evidence/settings_modal_unified_frame_connected_ipad_20260707.json`
+- Proof boundary: this closes the settings modal fixed-frame/tab-switch proof.
+  It does not claim broad Dynamic Type completion, small split-view completion,
+  or unrelated editor settings model behavior.
 
 ### `cpd-group-a-d-proof-boundary-review`
 

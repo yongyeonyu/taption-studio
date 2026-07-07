@@ -281,20 +281,6 @@
   edit-mode video player is resized, push the main playback controls/layout
   predictably instead of overlapping or leaving controls in an awkward position.
   Coordinate with keyboard-lift geometry if touched.
-- `settings-modal-generous-unified-tab-size`: enlarge the settings modal so
-  current default iPad landscape/portrait content does not need vertical
-  scrolling, and use the same width/height across every settings tab. Tab
-  switching must not resize or jump the modal. Dynamic Type, small viewport, or
-  safe-area pressure may keep a `ScrollView` fallback, but default-size content
-  should fit without clipping. Primary controls such as Apply/Close must remain
-  visible or pinned in a stable footer.
-- Current local slice (`2026-07-07`): settings panel fixed frame and category
-  identifiers landed with a focused UITest and generic build-for-testing proof.
-  Connected-iPad UITest proof is still open because the first device attempt
-  timed out while enabling UI Automation, before app behavior was exercised.
-- Validation gate: connected-iPad visual/layout proof for every settings tab,
-  frame delta `0` across tab switches, no text clipping, no accidental settings
-  model mutation, and accessibility labels/identifiers preserved.
 
 ## 대표님 확인 필요 / Owner Decision Queue
 

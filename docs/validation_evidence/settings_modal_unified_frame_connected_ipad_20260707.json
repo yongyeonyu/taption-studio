@@ -1,0 +1,38 @@
+{
+  "schema": "taption.settings_modal_unified_frame_connected_ipad.v1",
+  "date": "2026-07-07",
+  "status": "pass",
+  "git_sha": "f3a8bd77452835c33923f80a7ace6fe193849781",
+  "device": {
+    "device_id": "4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E",
+    "xcode_destination_id": "00008112-000964980E45401E",
+    "device_type": "iPad",
+    "model": "iPad Pro (12.9-inch) (6th generation)",
+    "connected_ipad_present": true,
+    "simulator_substituted": false
+  },
+  "run": {
+    "run_id": "20260707T-current-main-settings-modal-proof",
+    "command": "DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E RUN_ID=20260707T-current-main-settings-modal-proof Scripts/run_settings_modal_unified_frame_proof.sh",
+    "manifest": "ios/Reports/BetaDeviceTest/20260707T-current-main-settings-modal-proof/connected-ipad-taption-ui-tests.json",
+    "test_filter": "TaptionUITests/TaptionUITests/testSettingsPopupKeepsStableFrameAcrossCategories",
+    "xcodebuild_exit_code": 0,
+    "proof_gate_output": "Settings modal unified-frame proof gate accepted."
+  },
+  "host_preflight": {
+    "automation_preflight_status": "preflight_needed",
+    "automation_mode_status": "disabled_auth_bypass_on_demand",
+    "developer_tools_security_enabled": true,
+    "host_preflight_warning_only": true
+  },
+  "accepted_scope": [
+    "settings panel marker and footer/category accessibility identifiers are present on connected iPad",
+    "settings modal panel frame and footer frame remain stable across visible categories",
+    "default connected-iPad settings tab proof uses TaptionUITests without simulator substitution"
+  ],
+  "proof_boundary": [
+    "This closes the connected-iPad settings modal unified-frame proof.",
+    "This does not claim broad Dynamic Type, small split-view, or unrelated settings model behavior.",
+    "XCUITest proof does not replace manual feel proof for unrelated touch/keyboard items."
+  ]
+}
