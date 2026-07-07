@@ -78,6 +78,21 @@
    에서 갱신 (앱 문구는 영어).
 5. 완료 시 결론 우선 closeout + 이 파일에 판정 기록.
 
+## 진행 상태 (2026-07-07T15:40Z 갱신 — Stage 1 완료)
+
+- **owner 재지시**: 대표님이 이 구현을 매니저(Claude Code 채팅)에게 직접 수행하도록 변경했다. 덱스는 이 문서를 구현 지시가 아니라 **컨텍스트 공유 + 충돌 회피 공지**로 읽을 것.
+- Stage 1 완료 (매니저 워크트리 dirty, 커밋 대기):
+  - `FixedCenterPlayheadScrollPolicy.defaultIsEnabled` false→true (env `AISS_FIXED_CENTER_PLAYHEAD=0` kill-switch 유지)
+  - legacy 뷰포트 계약 테스트 9건에 `usesFixedCenterPlayhead: false` 명시 (TimelineViewportLayoutTests / PlayheadVisualStateTests / SubtitleSegmentRenderWindowTests)
+  - 신규 기본 계약 테스트 5건 추가 (기본 중앙 고정, t=0/end 여백, fit 중앙 고정)
+  - TimelineRenderSpineTests 3건을 fixed-center 계약으로 갱신 (paused-tick 중앙 파생 offset, 플레이헤드 상시 가시/중앙 고정, non-finite offset에도 기하 안전)
+- 검증 증거:
+  - focused suites green: FixedCenter/ViewportLayout/DragSkimming/RulerCache/ZoomState/PlayheadVisual/RenderWindow 132 tests + Settings/Monetization/Spine 57 tests
+  - 전체 TaptionTests A/B: flag-ON 554 fail vs 진짜 legacy 기저 558 fail — **결정적 회귀 3건(spine, 수정 완료) 외 순수 회귀 0건**. 대량 실패(~550)는 iPhone 17 Pro 시뮬 destination + 동시 세션 dirty 워크트리에서 flag와 무관하게 재현되는 사전 파손/크래시 캐스케이드 (예: ContentViewModelTests+Monetization.swift:258 배열 인덱스 크래시가 스위트 전체를 동반 실패시킴)
+  - generic simulator build 성공 (`ios/Reports/Logs/build-simulator.log`)
+- 남은 게이트: 연결 iPad 실기기 시각/조작 proof (owner 확인 대기), 이후 Stage 2 legacy follow 경로 제거(연속 센터링/page-jump/viewport pan)
+- **덱스 충돌 주의**: 다음 파일들이 매니저 dirty이므로 `git add -A`/일괄 커밋 금지 — `ios/Taption/UX/Release/FixedCenterPlayheadScrollPolicy.swift`, `ios/TaptionTests/UX/FixedCenterPlayheadScrollPolicyTests.swift`, `ios/TaptionTests/UX/TimelineViewportLayoutTests.swift`, `ios/TaptionTests/UX/PlayheadVisualStateTests.swift`, `ios/TaptionTests/UI/SubtitleSegmentRenderWindowTests.swift`, `ios/TaptionTests/UX/TimelineRenderSpineTests.swift`
+
 ## 금지 사항
 
 - 대표님 재확인 없이 기본 on 전환 커밋 금지 (계획 승인과 별개).
