@@ -24,9 +24,45 @@ POST_MANUAL_GESTURE_SETTLE_SECONDS="${POST_MANUAL_GESTURE_SETTLE_SECONDS:-2}"
 INTERACTIVE_MANUAL_PROOF="${INTERACTIVE_MANUAL_PROOF:-auto}"
 STABLE_LOG_COPY="${STABLE_LOG_COPY:-1}"
 STABLE_LOG_COPY_DELAY_SECONDS="${STABLE_LOG_COPY_DELAY_SECONDS:-1}"
+DRY_RUN="${DRY_RUN:-0}"
+DEVICE_ID="${DEVICE_ID:-}"
+MANUAL_PROOF_WAIT_SECONDS="${MANUAL_PROOF_WAIT_SECONDS:-90}"
 
-if [[ -z "${DEVICE_ID:-}" ]]; then
-  echo "DEVICE_ID is not set. Connected devices:" >&2
+if [[ "$DRY_RUN" == "1" ]]; then
+  dry_run_device_id="${DEVICE_ID:-<DEVICE_ID>}"
+  cat <<EOF
+DRY_RUN physical two-finger slice manual gate
+
+No device copy, app launch, manual wait, or log collection will run.
+
+Planned configuration:
+  DEVICE_ID=${dry_run_device_id}
+  BUNDLE_ID=${BUNDLE_ID}
+  MEDIA_PATH=${MEDIA_PATH}
+  SUBTITLE_PATH=${SUBTITLE_PATH}
+  PROOF_LOG_FILENAME=${PROOF_LOG_FILENAME}
+  REMOTE_TEST_DIR=${REMOTE_TEST_DIR}
+  PREPARE_TOUCH_FIXTURE_FIRST=${PREPARE_TOUCH_FIXTURE_FIRST}
+  INSTALL_AND_LAUNCH_FIRST=${INSTALL_AND_LAUNCH_FIRST:-0}
+  FIXTURE_READY_TIMEOUT_SECONDS=${FIXTURE_READY_TIMEOUT_SECONDS}
+  MANUAL_PROOF_WAIT_SECONDS=${MANUAL_PROOF_WAIT_SECONDS}
+  POST_MANUAL_GESTURE_SETTLE_SECONDS=${POST_MANUAL_GESTURE_SETTLE_SECONDS}
+
+Would run, if not dry:
+  DEVICE_ID=${dry_run_device_id} ${ROOT_DIR}/Scripts/install_connected_device.sh   # only when INSTALL_AND_LAUNCH_FIRST=1
+  xcrun devicectl device copy to --device ${dry_run_device_id} --domain-type appDataContainer --domain-identifier ${BUNDLE_ID} --destination ${REMOTE_TEST_DIR}
+  xcrun devicectl device process launch --device ${dry_run_device_id} --terminate-existing ${BUNDLE_ID}
+  ${ROOT_DIR}/Scripts/collect_device_automation_log.sh
+
+Acceptance still requires current-session UITouch logs with:
+  touch_event_source=ui_touch
+  touch_surface_event_path=physical_uikit_callback
+EOF
+  exit 0
+fi
+
+if [[ -z "$DEVICE_ID" ]]; then
+  echo "DEVICE_ID is required unless DRY_RUN=1. Connected devices:" >&2
   xcrun devicectl list devices >&2 || true
   echo "Run again after setting DEVICE_ID to the connected iPad." >&2
   exit 2
@@ -37,7 +73,6 @@ export ANALYZE_NLE_TIMELINE_LOG=1
 export NLE_ANALYZER_ARGS="${NLE_ANALYZER_ARGS:---require-fresh --require-touch-drag-summary-evidence --require-touch-drag-summary-detail-fields --require-xcui-trackpad-two-finger-slice-proof}"
 export STABLE_LOG_COPY
 export STABLE_LOG_COPY_DELAY_SECONDS
-MANUAL_PROOF_WAIT_SECONDS="${MANUAL_PROOF_WAIT_SECONDS:-90}"
 
 mkdir -p "$LOG_DIR"
 

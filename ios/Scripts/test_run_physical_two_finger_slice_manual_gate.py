@@ -46,6 +46,38 @@ class PhysicalTwoFingerSliceManualGateScriptTests(unittest.TestCase):
         self.assertIn("touch_event_source=ui_touch", source)
         self.assertIn("touch_surface_event_path=physical_uikit_callback", source)
 
+    def test_dry_run_exits_before_device_or_fixture_work(self) -> None:
+        result = subprocess.run(
+            [
+                "env",
+                "DRY_RUN=1",
+                "MEDIA_PATH=/tmp/taption-missing-video.mp4",
+                "SUBTITLE_PATH=/tmp/taption-missing-subtitle.srt",
+                str(SCRIPT),
+            ],
+            check=False,
+            text=True,
+            capture_output=True,
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertIn("DRY_RUN physical two-finger slice manual gate", result.stdout)
+        self.assertIn("No device copy, app launch, manual wait, or log collection will run", result.stdout)
+        self.assertIn("DEVICE_ID=<DEVICE_ID>", result.stdout)
+        self.assertIn("touch_event_source=ui_touch", result.stdout)
+        self.assertIn("touch_surface_event_path=physical_uikit_callback", result.stdout)
+
+    def test_device_id_is_required_unless_dry_run(self) -> None:
+        result = subprocess.run(
+            [str(SCRIPT)],
+            check=False,
+            text=True,
+            capture_output=True,
+        )
+
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("DEVICE_ID is required unless DRY_RUN=1", result.stderr)
+
     def test_manual_gate_supports_interactive_collection_and_flush_settle(self) -> None:
         source = SCRIPT.read_text(encoding="utf-8")
 
