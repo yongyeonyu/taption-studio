@@ -12,6 +12,7 @@ import unittest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = REPO_ROOT / "ios/Scripts/write_app_store_text_submission_packet.py"
+DEFAULT_ACCOUNT_PROBE = REPO_ROOT / "docs/validation_evidence/app_store_connect_account_probe_20260703.json"
 
 
 def run_writer(root: Path, output: Path, *extra: str) -> subprocess.CompletedProcess[str]:
@@ -40,10 +41,11 @@ class AppStoreTextSubmissionPacketWriterTests(unittest.TestCase):
 
             self.assertEqual(completed.returncode, 0, completed.stderr + completed.stdout)
             packet = json.loads(output.read_text(encoding="utf-8"))
+            account_probe = json.loads(DEFAULT_ACCOUNT_PROBE.read_text(encoding="utf-8"))
 
         self.assertEqual(packet["schema"], "taption.app_store_text_submission_packet.v1")
-        self.assertEqual(packet["version"], "01.00.56")
-        self.assertEqual(packet["build"], "113")
+        self.assertEqual(packet["version"], account_probe["version"])
+        self.assertEqual(packet["build"], account_probe["build"])
         self.assertEqual(packet["bundle_id"], "com.taption.app")
         self.assertEqual(packet["metadata"]["marketing_url"], "https://github.com/yongyeonyu/taption-support")
         self.assertEqual(packet["metadata"]["support_url"], "https://github.com/yongyeonyu/taption-support")

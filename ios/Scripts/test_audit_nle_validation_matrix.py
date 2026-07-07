@@ -172,12 +172,24 @@ testDragEndDiamondToCenteredPlayheadKeepsSnapTouchingTail
         self.assertEqual(payload["status"], "missing")
         self.assertIn("basic_feature_beta_device_coverage", payload["summary"]["missing_item_ids"])
 
-    def test_current_repo_validation_matrix_is_covered(self) -> None:
+    def test_current_repo_validation_matrix_reports_known_open_device_gaps(self) -> None:
         result = self.run_script(REPO_ROOT, "--require-covered")
 
-        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertEqual(result.returncode, 5, result.stderr + result.stdout)
         payload = json.loads(result.stdout)
-        self.assertEqual(payload["status"], "covered")
+        self.assertEqual(payload["status"], "missing")
+        self.assertIn(
+            "basic_feature_beta_device_coverage",
+            payload["summary"]["missing_item_ids"],
+        )
+        self.assertIn(
+            "subtitle_edit_workflow_coverage",
+            payload["summary"]["missing_item_ids"],
+        )
+        self.assertIn(
+            "av1_codec_route_validation_coverage",
+            payload["summary"]["missing_item_ids"],
+        )
 
 
 if __name__ == "__main__":

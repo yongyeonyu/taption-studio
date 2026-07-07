@@ -17,9 +17,9 @@
     "Paste review notes and verify reviewer-facing Auto Caption/privacy/ad-surface wording."
   ],
   "budget_violations": [],
-  "build": "120",
+  "build": "121",
   "bundle_id": "com.taption.app",
-  "delivery_uuid": "11eede48-f022-43b7-83f5-6949bc34aa99",
+  "delivery_uuid": "18992a06-fe29-4f75-8ad4-b54335018996",
   "field_lengths": {
     "app_name": 14,
     "description": 1762,
@@ -152,5 +152,5 @@
   "sku": "taption-ios-001",
   "source_path": "ios/Taption/Core/Common/AppStore/AppStoreProductPageCopy.swift",
   "source_sha256": "eec1b571a0c85c3b529d56007197d89acc4e26766aa1bcb13f024b1afea4447a",
-  "version": "01.00.63"
+  "version": "01.00.64"
 }

@@ -7,17 +7,39 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
 
 - date: `2026-07-07`
 - branch: `main`
-- app version/build: `01.00.63 (120)`
-- latest TestFlight delivery: build `120` is `VALID` / `INTERNAL_ONLY`,
-  delivery UUID `11eede48-f022-43b7-83f5-6949bc34aa99`.
-- current release candidate: `01.00.63 (120)` was archived/exported/uploaded;
-  build `120` is the latest TestFlight delivery proof.
+- app version/build: `01.00.64 (121)`
+- latest TestFlight delivery: build `121` is `VALID` / `INTERNAL_ONLY`,
+  delivery UUID `18992a06-fe29-4f75-8ad4-b54335018996`.
+- current release candidate: `01.00.64 (121)` was archived/exported/uploaded;
+  build `121` is the latest TestFlight delivery proof.
 - current execution source: `docs/planning_queue/ACTION_ITEMS.md`
-- latest release note: `docs/release_notes/RELEASE_v01.00.63.md`
-- latest release-preflight token: v01.00.63 editor interaction,
-  clip-boundary snap, album-project restore, fullscreen/global-canvas
-  responsiveness fixes, C166 observer source-FPS restore, C167 source-FPS
-  budget audit hardening, and TestFlight build `120` delivery.
+- latest release note: `docs/release_notes/RELEASE_v01.00.64.md`
+- latest release-preflight token: v01.00.64 commercial-NLE source integration,
+  marker persistence, context-menu/F7 split-frame policy, manual VAD
+  cut-boundary source work, staged trim source/proof slices, Photos reopen
+  closeout hygiene, retained-spine health/proof-wrapper hardening, and
+  TestFlight build `121` delivery.
+- latest v01.00.64 release-candidate validation:
+  - KPD full current-HEAD review returned 수정채택 with no release-blocking
+    findings:
+    `docs/agent_communication/sentinel/handoffs/20260707T070506Z-cpd-current-main-head-full-review-before-release.md`.
+  - `Scripts/validate_version.sh` passed with `Version OK: 01.00.64`.
+  - `git diff --check` passed.
+  - Focused retained/version/live-gate script tests passed, and full script
+    discovery passed: `python3 -m unittest discover ios/Scripts -p 'test_*.py'`
+    (`690 tests`).
+  - Focused simulator tests passed:
+    `TaptionTests/TimelineRenderSpineTests` and
+    `TaptionTests/NLEClipTrimStagedInteractionPolicyTests`.
+  - Generic iOS build passed with `COMPILER_INDEX_STORE_ENABLE=NO`.
+  - Release archive/export/upload passed:
+    `ios/Reports/Archives/Taption-01.00.64-121.xcarchive`,
+    `ios/Reports/TestFlightExport/01.00.64-121/Taption.ipa`, delivery UUID
+    `18992a06-fe29-4f75-8ad4-b54335018996`.
+  - Software codec release gate passed; App Store account probe is safely
+    blocked for account-side text/metadata, not stale.
+  - Binary size evidence:
+    `docs/validation_evidence/release_binary_size_observations_01.00.64_121.json`.
 - latest Photos project / refresh-rate / slice-action source slice:
   - Scope: album-backed project restore now accepts project-level Photos
     identifiers for split/multiclip timelines whose video clips do not preserve
@@ -58,10 +80,11 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`; logs:
     `ios/Reports/Logs/device-install.log`,
     `ios/Reports/Logs/device-launch.log`.
-  - Proof boundary: this is source/focused-test/build/install proof. The
-    `photos-album-project-reopen-video-restore-regression` live item remains
-    open until the same album-backed project is reopened successfully on the
-    connected iPad and current-session logs show restored video playback.
+  - Closeout boundary: `photos-album-project-reopen-video-restore-regression`
+    is closed in `docs/planning_queue/complete_action_item.md` as
+    `CLOSED — owner device-confirmed` after owner direct iPad confirmation.
+    Formal same-trace log capture remains optional follow-up evidence, not a
+    live-item blocker.
 - latest integration-manager / connected-iPad validation harness slice:
   - Scope: `ACTION_ITEMS.md` now includes execution grouping for Dex-managed
     Group A-F fan-out across 보조 개발 채팅1/2/3 and 크PD, plus the explicit

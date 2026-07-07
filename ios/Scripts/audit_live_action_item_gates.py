@@ -41,7 +41,6 @@ DEFAULT_WHISPER_VAD_BENCHMARK = Path("docs/speech_stt/whisper_vad_benchmark_2026
 LIVE_ORDER = [
     "nle-render-engine-restructure-retained-surfaces",
     "touch-latency-procreate-class-input-pipeline",
-    "photos-album-project-reopen-video-restore-regression",
     "project-open-time-to-interactive-and-browser-tap-feedback",
     "ipad-keyboard-spurious-popup-stuck-dismissal",
     "restore-external-keyboard-input-regression",
@@ -1796,7 +1795,6 @@ def audit(args: argparse.Namespace) -> dict[str, Any]:
             slice_replay_analysis=slice_replay_analysis,
             comprehensive_touch_analysis=comprehensive_touch_analysis,
         ),
-        photos_album_project_reopen_item(repo_root),
         project_open_time_to_interactive_item(repo_root),
         keyboard_spurious_popup_item(
             keyboard_focus_incident_facts(latest_keyboard_focus_incident(repo_root))
