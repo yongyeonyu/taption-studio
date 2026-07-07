@@ -1910,6 +1910,16 @@ extension ContentViewModelTests {
         #expect(model.nleRuntimeAssetByClipID["clip_0_001"] != nil)
         #expect(model.nleRuntimeAssetByClipID["clip_0_001_cut_3269"] != nil)
         #expect(model.nleRuntimeAssetByClipID["clip_0_001_cut_3269_cut_3589"] != nil)
+        // Persistence self-heal: the stale per-clip identifiers must be
+        // rewritten to the identifier that actually restored, so the next
+        // save round-trips a resolvable identity.
+        let healedURL = URL(string: "ph://\(encodedIdentifier)")
+        #expect(model.nleTimelineClips.allSatisfy { $0.sourceURL == healedURL })
+        let healedEvent = recorder.events.last { event, _ in
+            event == "nle_photo_clip_source_identifier_healed"
+        }
+        #expect(healedEvent?.1["healed_clip_count"] == .int(3))
+        #expect(model.hasUnsavedNLETimelineChanges)
     }
 
     @Test func importingProjectLevelPhotoLibraryAISSProjectDefersStaleSecondFamilyPhotoIdentifiers() throws {

@@ -66,20 +66,35 @@
   `photoLibraryRuntimeReattachmentUsesProjectLevelFallbackForStaleSplitClipIdentifiers`
   신규 3종 + 기존 mixed restore/defer, missing-asset honesty, duplicate-clip,
   unrelated-file fanout 회귀 5종. 신규 테스트는 KPD/Dex 동시 세션 공동 작성).
-- 남은 게이트 (live item으로 복구됨):
-  1. connected-iPad에서 실제 BMW iX3.aissproj reopen 후 현재 세션
+- 남은 게이트 처리 현황 (`2026-07-07` 후속 세션; live item은 Dex가
+  `ACTION_ITEMS.md`에 복구):
+  1. [live 유지] connected-iPad에서 실제 BMW iX3.aissproj reopen 후 현재 세션
      `project_open_trace_id` 체인 + `nle_multisource_player_ready`
      `ready_to_play` proof 캡처 (`Scripts/run_photos_project_reopen_log_gate.sh`).
      기존 실패 로그 캡처(20260707-043120)는 전부 수정 이전 build 120
-     세션이었다는 점에 주의(캡처 라벨은 설치 시점만 의미).
-  2. 영속 self-heal 미구현: 복원 성공 후에도 stale `ph://` 식별자가 저장
-     파일에 그대로 남으므로, 매 reopen마다 결정/폴백 경로를 재통과한다.
-     복원 성공 시 부착 클립 sourceURL을 동작하는 식별자로 재기록하는 후속
-     슬라이스를 권고(멀티 root 편집이 추가되면 다시 취약해짐).
-  3. `analyze_photos_project_reopen_log.py`가 신규
-     `recovered_project_level_fallback` status와
-     `photo_library_project_level_reattach_fallback` attach reason을 성공
-     체인으로 인식하는지 게이트 케이스 추가 확인.
+     세션이었다는 점에 주의(캡처 라벨은 설치 시점만 의미). 참고: owner가
+     `2026-07-07` 실기기에서 "이제 된다"로 동작을 직접 확인했다 — formal
+     same-trace log gate proof만 남은 상태다.
+  2. [완료] 영속 self-heal: `attachNLEPhotoLibraryRuntimeAsset`가 프로젝트
+     레벨 identity로 부착한 클립(식별자 비매칭 클립)의 sourceURL을 실제
+     복원된 식별자 `ph://` URL로 재기록하고
+     (`healNLEPhotoClipSourceIdentifiers`),
+     `refreshNLETimelineUnsavedChanges()`로 autosave/save가 치유된 식별자를
+     round-trip하게 했다. `nle_photo_clip_source_identifier_healed` 이벤트와
+     attach 이벤트의 `healed_source_identifier_clip_count` 필드로 관찰한다.
+     stale 복원/폴백 테스트에 healed sourceURL 단언 추가, 포커스 테스트
+     9/9 통과 (별개의 pre-existing main 실패 1건은 아래 참고).
+  3. [완료] 분석기 게이트: `analyze_photos_project_reopen_log.py`가
+     `recovered_project_level_fallback`를 성공 status로 인정하고, 복원 전
+     항상 선행되는 이른 `composition_rebuild_skipped(missing_runtime_asset)`
+     는 같은 체인에서 이후 rebuild가 성공하면 실패로 분류하지 않는다
+     (성공 체인 영구 false-fail 방지). `test_analyze_photos_project_reopen_log`
+     19/19 통과.
+  - 참고 (별개 이슈): `localProjectSaveReopenRestoresEditedNLETimelineAnd
+    RebuildsComposition` 테스트는 `c4d8960ce`(2026-07-06)부터 main에서
+    기대 clip id(`clip_0_first`)와 실제 생성 id(`clip_0_roundtrip_first`)가
+    어긋나 실패한다. clip id는 프로젝트 파일에 영속되므로 단순 기대값
+    수정 전에 id 안정성 회귀 여부를 덱스가 판정해야 한다.
 
 ### `project-card-pressed-feedback-animation`
 
