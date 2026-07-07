@@ -85,7 +85,10 @@ final class TimelineTrackHostUIView: UIView {
     /// transaction. Must stay allocation-free.
     func applyFrame(snapshot: TimelineSnapshot, frameInput: TimelineFrameInput) {
         let x = frameInput.playheadScreenX(snapshot: snapshot)
-        let visible = x >= 0 && x <= frameInput.viewportWidth && snapshot.totalFrames > 0
+        let visible = x.isFinite
+            && x >= 0
+            && x <= frameInput.viewportWidth
+            && snapshot.totalFrames > 0
         frameInputSampleCount &+= 1
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -94,16 +97,23 @@ final class TimelineTrackHostUIView: UIView {
             playheadLayer.position = CGPoint(x: x, y: configuredTopY)
         }
         CATransaction.commit()
-        logEngineProfileIfNeeded(visible: visible, frameInput: frameInput)
+        logEngineProfileIfNeeded(visible: visible, snapshot: snapshot, frameInput: frameInput)
     }
 
-    private func logEngineProfileIfNeeded(visible: Bool, frameInput: TimelineFrameInput) {
+    private func logEngineProfileIfNeeded(
+        visible: Bool,
+        snapshot: TimelineSnapshot,
+        frameInput: TimelineFrameInput
+    ) {
         guard frameInputSampleCount == 1 || frameInputSampleCount.isMultiple(of: 60) else {
             return
         }
         let sampleCount = frameInputSampleCount > UInt64(Int.max)
             ? Int.max
             : Int(frameInputSampleCount)
+        let documentVersion = snapshot.documentVersion > UInt64(Int.max)
+            ? Int.max
+            : Int(snapshot.documentVersion)
         AutomationLogger.shared.log(
             "timeline_engine_profile_sample",
             fields: [
@@ -116,6 +126,11 @@ final class TimelineTrackHostUIView: UIView {
                 "frame_input_sample_count": .int(sampleCount),
                 "display_fps": .int(PlaybackRefreshClock.supportedDisplayFPS()),
                 "playhead_frame": .int(frameInput.playheadFrame),
+                "document_version": .int(documentVersion),
+                "snapshot_total_frames": .int(snapshot.totalFrames),
+                "snapshot_fps": .double(snapshot.fps),
+                "snapshot_segment_count": .int(snapshot.segments.count),
+                "snapshot_clip_count": .int(snapshot.clips.count),
                 "visible": .bool(visible),
                 "status": .string("ok")
             ]

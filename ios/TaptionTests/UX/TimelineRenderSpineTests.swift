@@ -134,6 +134,29 @@ final class TimelineRenderSpineTests: XCTestCase {
         XCTAssertEqual(received.last?.playheadFrame, 135)
     }
 
+    func testClockHealthCountersStartCleanAndPausedTickDoesNotCountLate() {
+        let clock = TimelineRenderClock()
+        clock.setConsumer { _, _ in }
+        clock.updateSnapshot(
+            TimelineSnapshot(documentVersion: 1, totalFrames: 300, fps: 30, segments: [], clips: [])
+        )
+
+        XCTAssertEqual(clock.lateTickCount, 0)
+        XCTAssertEqual(clock.maxTickGapMs, 0)
+
+        clock.updateViewport(
+            contentOffsetX: 0,
+            contentWidth: 900,
+            viewportWidth: 400,
+            fallbackTime: 1.0,
+            isPlaying: false
+        )
+
+        XCTAssertGreaterThanOrEqual(clock.tickCount, 1)
+        XCTAssertEqual(clock.lateTickCount, 0, "paused settle tick is never late")
+        XCTAssertEqual(clock.maxTickGapMs, 0, "paused settle tick records no gap")
+    }
+
     func testSpineFlagDefaultsOff() {
         XCTAssertFalse(TimelineRenderSpinePolicy.defaultIsEnabled)
         XCTAssertFalse(TimelineRenderSpinePolicy.isEnabled, "proving slice must ship dark")
@@ -181,5 +204,32 @@ final class TimelineRenderSpineTests: XCTestCase {
             )
         )
         XCTAssertEqual(playhead?.isHidden, true)
+    }
+
+    func testHostViewHidesPlayheadForNonFiniteScreenX() {
+        let view = TimelineTrackHostUIView()
+        view.configurePlayhead(color: .red, topY: 8, height: 100)
+        let snapshot = TimelineSnapshot(
+            documentVersion: 1,
+            totalFrames: 100,
+            fps: 30,
+            segments: [],
+            clips: []
+        )
+
+        view.applyFrame(
+            snapshot: snapshot,
+            frameInput: TimelineFrameInput(
+                playheadTime: 1,
+                playheadFrame: 50,
+                contentOffsetX: .infinity,
+                contentWidth: 800,
+                viewportWidth: 800,
+                isPlaying: true
+            )
+        )
+        let playhead = view.layer.sublayers?.first
+        XCTAssertEqual(playhead?.isHidden, true, "non-finite screen x hides instead of corrupting geometry")
+        XCTAssertTrue(playhead?.position.x.isFinite ?? false, "layer position never becomes non-finite")
     }
 }

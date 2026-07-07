@@ -33,6 +33,18 @@ final class TimelineRenderClock {
     private var consumer: FrameConsumer?
     private(set) var tickCount: UInt64 = 0
 
+    // Dark-path-only clock health telemetry. This clock only runs behind
+    // AISS_NLE_RENDER_SPINE (default off). Keep per-tick work to scalar math;
+    // dictionary allocation happens only in the cadence-gated log flush.
+    private let displayFPS = PlaybackRefreshClock.supportedDisplayFPS()
+    private var lastTickUptime: TimeInterval = 0
+    private(set) var lateTickCount: UInt64 = 0
+    private(set) var maxTickGapMs: Double = 0
+
+    private var expectedTickIntervalMs: Double {
+        1_000.0 / Double(max(1, displayFPS))
+    }
+
     deinit {
         displayLink?.invalidate()
     }
@@ -79,6 +91,9 @@ final class TimelineRenderClock {
 
     private func start() {
         guard displayLink == nil else { return }
+        // Fresh timing anchor so the paused gap does not register as a late
+        // tick when playback resumes.
+        lastTickUptime = 0
         let link = CADisplayLink(
             target: TimelineRenderClockTargetProxy(target: self),
             selector: #selector(TimelineRenderClockTargetProxy.displayLinkDidTick)
@@ -115,6 +130,9 @@ final class TimelineRenderClock {
             totalFrames: max(1, snapshot.totalFrames)
         )
         tickCount &+= 1
+        if isPlaying {
+            recordTickHealth()
+        }
         consumer(
             snapshot,
             TimelineFrameInput(
@@ -126,6 +144,42 @@ final class TimelineRenderClock {
                 isPlaying: isPlaying
             )
         )
+        logClockHealthIfNeeded()
+    }
+
+    private func recordTickHealth() {
+        let now = ProcessInfo.processInfo.systemUptime
+        defer { lastTickUptime = now }
+        guard lastTickUptime > 0 else { return }
+        let gapMs = (now - lastTickUptime) * 1_000.0
+        guard gapMs.isFinite, gapMs >= 0 else { return }
+        if gapMs > maxTickGapMs {
+            maxTickGapMs = gapMs
+        }
+        if gapMs > expectedTickIntervalMs * 1.5 {
+            lateTickCount &+= 1
+        }
+    }
+
+    private func logClockHealthIfNeeded() {
+        guard TimelineRenderSpinePolicy.isEnabled else { return }
+        guard tickCount == 1 || tickCount.isMultiple(of: 60) else { return }
+        AutomationLogger.shared.log(
+            "timeline_render_clock_health",
+            fields: [
+                "tick_count": .int(Self.clampedInt(tickCount)),
+                "late_tick_count": .int(Self.clampedInt(lateTickCount)),
+                "max_tick_gap_ms": .double(maxTickGapMs),
+                "expected_tick_interval_ms": .double(expectedTickIntervalMs),
+                "is_playing": .bool(isPlaying),
+                "display_fps": .int(displayFPS),
+                "status": .string("ok")
+            ]
+        )
+    }
+
+    private static func clampedInt(_ value: UInt64) -> Int {
+        value > UInt64(Int.max) ? Int.max : Int(value)
     }
 
     /// Read-only inter-frame time. Preferred source is the item timebase
