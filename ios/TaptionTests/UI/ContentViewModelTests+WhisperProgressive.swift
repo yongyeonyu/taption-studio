@@ -1450,6 +1450,108 @@ extension ContentViewModelTests {
         #expect(model.whisperProgressiveProtectedRanges[originalID] == RecognitionTimeRange(start: 9, end: 15))
     }
 
+    @Test func whisperProgressiveCutBoundarySnapAlignsGeneratedEdgesAndPreservesProtectedRows() throws {
+        var reviewFields: [[String: AutomationLogValue]] = []
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            if event == "whisper_progressive_review_snapshot" {
+                reviewFields.append(fields)
+            }
+        })
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 10,
+            currentFrame: 0,
+            totalFrames: 300,
+            fps: 30,
+            resolution: CGSize(width: 640, height: 360),
+            sourceName: "fixture.mp4"
+        )
+        model.timelineCutBoundaryCandidates = .exact(frames: [60, 150, 210, 240], totalFrames: 300)
+
+        let protectedID = UUID()
+        model.applyWhisperProgressiveSnapshot(makeWhisperProgressiveSnapshotPacket(rows: [
+            WhisperRecognitionDraftRow(
+                id: protectedID,
+                start: 7.0,
+                end: 8.0,
+                text: "machine protected",
+                state: .stableDraft,
+                sourceWindowID: UUID()
+            )
+        ]))
+        model.updateSubtitleText(for: protectedID, to: "owner protected")
+
+        let generatedID = UUID()
+        let overlappingGeneratedID = UUID()
+        model.applyWhisperProgressiveSnapshot(makeWhisperProgressiveSnapshotPacket(rows: [
+            WhisperRecognitionDraftRow(
+                id: generatedID,
+                start: 1.90,
+                end: 5.08,
+                text: "align me",
+                state: .stableDraft,
+                sourceWindowID: UUID()
+            ),
+            WhisperRecognitionDraftRow(
+                id: overlappingGeneratedID,
+                start: 6.95,
+                end: 8.05,
+                text: "do not overwrite protected",
+                state: .stableDraft,
+                sourceWindowID: UUID()
+            )
+        ], sequence: 2))
+
+        let generated = try #require(model.subtitles.first { $0.id == generatedID })
+        let protected = try #require(model.subtitles.first { $0.id == protectedID })
+        #expect(generated.start == FrameClockSync.time(for: 60, fps: 30))
+        #expect(generated.end == FrameClockSync.time(for: 150, fps: 30))
+        #expect(protected.text == "owner protected")
+        #expect(protected.start == 7.0)
+        #expect(protected.end == 8.0)
+        #expect(model.subtitles.contains { $0.id == overlappingGeneratedID } == false)
+        #expect(model.whisperProgressiveProtectedRanges[protectedID] == RecognitionTimeRange(start: 7.0, end: 8.0))
+        #expect(reviewFields.last?["cut_boundary_snapped_edge_count"] == .int(2))
+        #expect(reviewFields.last?["cut_boundary_edge_alignment_policy"] == .string("generated_rows_exact_cut_only"))
+    }
+
+    @Test func whisperProgressiveCutBoundarySnapUsesSourceFPSForNonThirtyFPS() throws {
+        var reviewFields: [[String: AutomationLogValue]] = []
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            if event == "whisper_progressive_review_snapshot" {
+                reviewFields.append(fields)
+            }
+        })
+        let fps = 59.94
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 10,
+            currentFrame: 0,
+            totalFrames: 600,
+            fps: fps,
+            resolution: CGSize(width: 640, height: 360),
+            sourceName: "fixture-5994.mp4"
+        )
+        model.timelineCutBoundaryCandidates = .exact(frames: [120, 300], totalFrames: 600)
+
+        let generatedID = UUID()
+        model.applyWhisperProgressiveSnapshot(makeWhisperProgressiveSnapshotPacket(rows: [
+            WhisperRecognitionDraftRow(
+                id: generatedID,
+                start: FrameClockSync.time(for: 117, fps: fps),
+                end: FrameClockSync.time(for: 303, fps: fps),
+                text: "align at source fps",
+                state: .stableDraft,
+                sourceWindowID: UUID()
+            )
+        ]))
+
+        let generated = try #require(model.subtitles.first { $0.id == generatedID })
+        #expect(generated.start == FrameClockSync.time(for: 120, fps: fps))
+        #expect(generated.end == FrameClockSync.time(for: 300, fps: fps))
+        #expect(reviewFields.last?["cut_boundary_snapped_edge_count"] == .int(2))
+    }
+
     @Test func whisperProgressiveSplitProtectsDerivedRows() {
         let model = ContentViewModel(previewMode: false)
         model.videoState = VideoPresentationState(
@@ -1508,7 +1610,11 @@ extension ContentViewModelTests {
         #expect(source.contains("nonisolated private struct WhisperProgressiveSnapshotRowStats"))
         #expect(source.contains("nonisolated private struct WhisperProgressiveGeneratedSegmentDiagnosticStats"))
         #expect(planSource.contains("let rowStats = whisperProgressiveSnapshotRowStats(packet.snapshot)"))
-        #expect(planSource.contains("let diagnosticStats = whisperProgressiveGeneratedSegmentDiagnosticStats(generatedSegments)"))
+        #expect(planSource.contains("let cutBoundaryAlignedGeneratedSegments = snapWhisperGeneratedSubtitleEdgesToCutBoundaries("))
+        #expect(planSource.contains("let visibleGeneratedSegments = cutBoundaryAlignedGeneratedSegments.segments"))
+        #expect(planSource.contains("let cutBoundarySnappedEdgeCount = visibleGeneratedSegments.reduce"))
+        #expect(planSource.contains("snappedEdgeCountsByID[segment.id]"))
+        #expect(planSource.contains("let diagnosticStats = whisperProgressiveGeneratedSegmentDiagnosticStats(visibleGeneratedSegments)"))
         #expect(planSource.contains("let stableDraftRowCount = rowStats.stableDraftRowCount"))
         #expect(planSource.contains("let recognizingDraftRowCount = rowStats.recognizingDraftRowCount"))
         #expect(planSource.contains("rowStats.recognizingRowIDs"))

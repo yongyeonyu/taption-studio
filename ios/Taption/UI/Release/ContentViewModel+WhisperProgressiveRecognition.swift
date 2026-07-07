@@ -26,6 +26,7 @@ nonisolated private struct WhisperProgressiveSnapshotApplyPlan: Sendable {
     let oneLineViolationCount: Int
     let shortDurationRowCount: Int
     let longDurationRowCount: Int
+    let cutBoundarySnappedEdgeCount: Int
 }
 
 nonisolated private struct WhisperProgressiveGeneratedSegmentDiagnosticStats: Sendable {
@@ -395,6 +396,9 @@ extension ContentViewModel {
             recognitionDuration: whisperProgressiveRecognitionDuration,
             fallbackDuration: videoState.duration,
             fps: videoState.normalizedFPS,
+            totalFrames: videoState.totalFrames,
+            cutCandidates: timelineCutBoundaryCandidates,
+            magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep,
             publishesRecognizingRows: shouldPublishWhisperProgressiveRecognizingRowsDuringPlayback()
         )
         applyWhisperProgressiveSnapshotPlan(
@@ -476,6 +480,9 @@ extension ContentViewModel {
         let recognitionDuration = whisperProgressiveRecognitionDuration
         let fallbackDuration = videoState.duration
         let fps = videoState.normalizedFPS
+        let totalFrames = videoState.totalFrames
+        let cutCandidates = timelineCutBoundaryCandidates
+        let magnetSnappingStrengthStep = editorInterfaceSettings.magnetSnappingStrengthStep
         let publishesRecognizingRows = shouldPublishWhisperProgressiveRecognizingRowsDuringPlayback()
         let preparationStarted = ProcessInfo.processInfo.systemUptime
         let plan = await Task.detached(priority: .utility) {
@@ -488,6 +495,9 @@ extension ContentViewModel {
                 recognitionDuration: recognitionDuration,
                 fallbackDuration: fallbackDuration,
                 fps: fps,
+                totalFrames: totalFrames,
+                cutCandidates: cutCandidates,
+                magnetSnappingStrengthStep: magnetSnappingStrengthStep,
                 publishesRecognizingRows: publishesRecognizingRows
             )
         }.value
@@ -553,6 +563,9 @@ extension ContentViewModel {
                     recognitionDuration: recognitionDuration,
                     fallbackDuration: fallbackDuration,
                     fps: fps,
+                    totalFrames: totalFrames,
+                    cutCandidates: cutCandidates,
+                    magnetSnappingStrengthStep: magnetSnappingStrengthStep,
                     publishesRecognizingRows: finalPublishesRecognizingRows
                 )
             }.value
@@ -638,6 +651,8 @@ extension ContentViewModel {
             "one_line_violation_count": .int(plan.oneLineViolationCount),
             "short_duration_row_count": .int(plan.shortDurationRowCount),
             "long_duration_row_count": .int(plan.longDurationRowCount),
+            "cut_boundary_snapped_edge_count": .int(plan.cutBoundarySnappedEdgeCount),
+            "cut_boundary_edge_alignment_policy": .string("generated_rows_exact_cut_only"),
             "protected_row_count": .int(plan.protectedSegmentCount),
             "subtitle_count": .int(plan.merged.count),
             "selected_before": .string(selectedBefore?.uuidString ?? ""),
@@ -1165,6 +1180,9 @@ extension ContentViewModel {
         recognitionDuration: TimeInterval?,
         fallbackDuration: TimeInterval,
         fps: Double,
+        totalFrames: Int,
+        cutCandidates: TimelineCutBoundaryCandidateStore,
+        magnetSnappingStrengthStep: Int,
         publishesRecognizingRows: Bool
     ) -> WhisperProgressiveSnapshotApplyPlan {
         let protectedSegments = currentSubtitles.filter { segment in
@@ -1180,9 +1198,20 @@ extension ContentViewModel {
             sourceLabel: sourceLabel,
             includesRecognizingRows: publishesRecognizingRows
         )
-        .filter { segment in
-            guard protectedRangesByID[segment.id] == nil else { return false }
-            return !protectedRangesOverlap(segment, protectedRanges)
+        let cutBoundaryAlignedGeneratedSegments = snapWhisperGeneratedSubtitleEdgesToCutBoundaries(
+            generatedSegments,
+            cutCandidates: cutCandidates,
+            fps: fps,
+            totalFrames: totalFrames,
+            magnetSnappingStrengthStep: magnetSnappingStrengthStep
+        )
+        let visibleGeneratedSegments = cutBoundaryAlignedGeneratedSegments.segments
+            .filter { segment in
+                guard protectedRangesByID[segment.id] == nil else { return false }
+                return !protectedRangesOverlap(segment, protectedRanges)
+            }
+        let cutBoundarySnappedEdgeCount = visibleGeneratedSegments.reduce(0) { partialResult, segment in
+            partialResult + (cutBoundaryAlignedGeneratedSegments.snappedEdgeCountsByID[segment.id] ?? 0)
         }
         let stableDraftRowCount = rowStats.stableDraftRowCount
         let recognizingDraftRowCount = rowStats.recognizingDraftRowCount
@@ -1191,7 +1220,7 @@ extension ContentViewModel {
         let liveAccuracyPolicy = publishesRecognizingRows
             ? "playback_visible_recognizing_rows"
             : "stable_rows_only"
-        let recognizedSegments = (generatedSegments + protectedSegments).sorted { lhs, rhs in
+        let recognizedSegments = (visibleGeneratedSegments + protectedSegments).sorted { lhs, rhs in
             if lhs.start != rhs.start { return lhs.start < rhs.start }
             if lhs.end != rhs.end { return lhs.end < rhs.end }
             return lhs.id.uuidString < rhs.id.uuidString
@@ -1219,13 +1248,13 @@ extension ContentViewModel {
         let recognizingSegmentIDs = rowStats.recognizingRowIDs
             .intersection(currentIDs)
             .subtracting(Set(protectedRangesByID.keys))
-        let diagnosticStats = whisperProgressiveGeneratedSegmentDiagnosticStats(generatedSegments)
+        let diagnosticStats = whisperProgressiveGeneratedSegmentDiagnosticStats(visibleGeneratedSegments)
 
         return WhisperProgressiveSnapshotApplyPlan(
             merged: merged,
             placeholderSegmentIDs: placeholderSegmentIDs,
             recognizingSegmentIDs: recognizingSegmentIDs,
-            generatedSegmentCount: generatedSegments.count,
+            generatedSegmentCount: visibleGeneratedSegments.count,
             recognizedSubtitleCount: recognizedSegments.filter { !$0.isGap }.count,
             protectedSegmentCount: protectedSegments.count,
             stableDraftRowCount: stableDraftRowCount,
@@ -1236,8 +1265,92 @@ extension ContentViewModel {
             placeholderGapCoverage: coverageDuration(of: placeholderSegments),
             oneLineViolationCount: diagnosticStats.oneLineViolationCount,
             shortDurationRowCount: diagnosticStats.shortDurationRowCount,
-            longDurationRowCount: diagnosticStats.longDurationRowCount
+            longDurationRowCount: diagnosticStats.longDurationRowCount,
+            cutBoundarySnappedEdgeCount: cutBoundarySnappedEdgeCount
         )
+    }
+
+    nonisolated private static func snapWhisperGeneratedSubtitleEdgesToCutBoundaries(
+        _ segments: [SubtitleSegment],
+        cutCandidates: TimelineCutBoundaryCandidateStore,
+        fps: Double,
+        totalFrames: Int,
+        magnetSnappingStrengthStep: Int
+    ) -> (segments: [SubtitleSegment], snappedEdgeCountsByID: [UUID: Int]) {
+        let exactCutCandidates = TimelineCutBoundaryCandidateStore(
+            candidates: cutCandidates.candidates.filter { $0.kind == .exact },
+            totalFrames: max(totalFrames, cutCandidates.totalFrames)
+        )
+        guard !exactCutCandidates.isEmpty else {
+            return (segments, [:])
+        }
+
+        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
+        let resolvedTotalFrames = max(1, exactCutCandidates.totalFrames, totalFrames)
+        let threshold = whisperProgressiveCutBoundarySnapThresholdFrames(
+            fps: normalizedFPS,
+            magnetSnappingStrengthStep: magnetSnappingStrengthStep
+        )
+        var snappedEdgeCountsByID: [UUID: Int] = [:]
+        let snappedSegments = segments.map { segment in
+            let originalStartFrame = FrameClockSync.clampedFrame(
+                FrameClockSync.frame(for: segment.start, fps: normalizedFPS),
+                totalFrames: resolvedTotalFrames
+            )
+            let originalEndFrame = FrameClockSync.clampedFrame(
+                FrameClockSync.frame(for: segment.end, fps: normalizedFPS),
+                totalFrames: resolvedTotalFrames
+            )
+            guard originalEndFrame > originalStartFrame else {
+                return segment
+            }
+
+            var snappedStartFrame = originalStartFrame
+            var snappedEndFrame = originalEndFrame
+            if let nearestStart = exactCutCandidates.nearestCandidate(
+                to: originalStartFrame,
+                maximumDistance: threshold
+            ), nearestStart.frame < originalEndFrame {
+                snappedStartFrame = nearestStart.frame
+            }
+            if let nearestEnd = exactCutCandidates.nearestCandidate(
+                to: originalEndFrame,
+                maximumDistance: threshold
+            ), nearestEnd.frame > snappedStartFrame {
+                snappedEndFrame = nearestEnd.frame
+            }
+            guard snappedEndFrame > snappedStartFrame else {
+                return segment
+            }
+            let didSnapStart = snappedStartFrame != originalStartFrame
+            let didSnapEnd = snappedEndFrame != originalEndFrame
+            guard didSnapStart || didSnapEnd else {
+                return segment
+            }
+            snappedEdgeCountsByID[segment.id] = (didSnapStart ? 1 : 0) + (didSnapEnd ? 1 : 0)
+            return SubtitleSegment(
+                id: segment.id,
+                index: segment.index,
+                start: FrameClockSync.time(for: snappedStartFrame, fps: normalizedFPS),
+                end: FrameClockSync.time(for: snappedEndFrame, fps: normalizedFPS),
+                text: segment.text,
+                speaker: segment.speaker,
+                speakerLineAssignments: segment.speakerLineAssignments,
+                isGap: segment.isGap,
+                source: segment.source
+            )
+        }
+        return (snappedSegments, snappedEdgeCountsByID)
+    }
+
+    nonisolated private static func whisperProgressiveCutBoundarySnapThresholdFrames(
+        fps: Double,
+        magnetSnappingStrengthStep: Int
+    ) -> Int {
+        let baseThreshold = max(6, Int((FrameClockSync.normalizeFPS(fps) * 0.098).rounded()))
+        let clampedStep = min(max(magnetSnappingStrengthStep, -15), 5)
+        let multiplier = 1 + Double(clampedStep) * 0.1
+        return max(1, Int((Double(baseThreshold) * multiplier).rounded()))
     }
 
     nonisolated private static func subtitleSegments(

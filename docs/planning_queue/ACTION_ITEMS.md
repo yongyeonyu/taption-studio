@@ -1168,6 +1168,12 @@
      replacing saved/project-loaded `cut_exact` candidates. This protects the
      persistence foundation only; precise desktop-style detection, ruler
      handles, STT edge forcing, and connected-iPad visual proof remain open.
+  7. `2026-07-07` Dex STT publish slice: progressive Whisper generated-row
+     starts/ends now snap to nearby exact cut boundaries before protected-row
+     overlap filtering, with `cut_boundary_snapped_edge_count` counted only for
+     published/generated rows. Focused source/runtime tests include a 59.94-fps
+     frame semantics case and generic iOS build passes; detected/provisional cut
+     policy, ruler handles, and connected-iPad visual proof remain open.
 - Remaining actions:
   1. Keep media-load and current manual-VAD scan results as provisional preview;
      replace/extend the manual `VAD` path with precise desktop-style
@@ -1201,6 +1207,8 @@
      subtitle start/end is within the existing subtitle snap threshold of a cut
      boundary, force that edge to the cut frame without rerunning recognition
      and without changing user-protected segments.
+     - Local exact-cut slice landed for progressive Whisper generated rows only;
+       keep device proof and detected/provisional boundary policy open.
 - Validation gate:
   1. Focused planner/runtime tests prove `VAD` confirmation produces a
      provisional preview first, then follower-confirmed exact cut rows, without
