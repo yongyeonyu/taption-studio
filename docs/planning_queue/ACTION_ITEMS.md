@@ -459,7 +459,11 @@
      CPD proof-boundary follow-up (`2026-07-07`): the retained playhead proof
      wrapper now plans/runs paired flag-off and flag-on device probes by
      default and compares their device analyzer summaries. The flag-on
-     candidate fails closed if its CPU p95 exceeds the flag-off baseline.
+     candidate fails closed if its CPU p95 exceeds the flag-off baseline; Dex
+     follow-up (`2026-07-07`) split the perceived-delay analyzer profiles so
+     the flag-off baseline uses the baseline-safe `legacy-c1xx-v1` profile and
+     the flag-on candidate alone must satisfy `retained-engine-v1` layer/frame
+     evidence.
      Dex/KPD source slice (`3510fc9f2` + `5f8fd1cbc`, `2026-07-07`):
      retained-spine clock/host instrumentation landed as source/test proof
      only. The slice adds `timeline_render_clock_health`, retained host

@@ -1,0 +1,44 @@
+{
+  "schema": "taption.nle_retained_engine_playhead_probe_profile_split.v1",
+  "status": "script_slice_landed_device_proof_pending",
+  "date": "2026-07-07",
+  "action_item": "nle-render-engine-restructure-retained-surfaces",
+  "scope": {
+    "script": "ios/Scripts/run_nle_retained_engine_playhead_probe.sh",
+    "baseline_flag": "AISS_NLE_RENDER_SPINE=0",
+    "candidate_flag": "AISS_NLE_RENDER_SPINE=1",
+    "device_behavior_claimed": false
+  },
+  "implemented": [
+    "Flag-off baseline perceived-delay analysis now uses RETAINED_ENGINE_BASELINE_GATE_PROFILE, default legacy-c1xx-v1.",
+    "Flag-on candidate perceived-delay analysis now uses RETAINED_ENGINE_CANDIDATE_GATE_PROFILE, default retained-engine-v1.",
+    "Dry-run tests pin paired flag-off/flag-on command shape and gate profile overrides."
+  ],
+  "validation": [
+    {
+      "command": "bash -n ios/Scripts/run_nle_retained_engine_playhead_probe.sh",
+      "status": "pass"
+    },
+    {
+      "command": "python3 -m unittest ios/Scripts/test_run_nle_retained_engine_playhead_probe.py",
+      "status": "pass",
+      "tests": 7
+    },
+    {
+      "command": "env DRY_RUN=1 DEVICE_ID=test-ipad RUN_ID=nle-retained-engine-smoke ios/Scripts/run_nle_retained_engine_playhead_probe.sh | rg -- '--gate-profile (legacy-c1xx-v1|retained-engine-v1)|AISS_NLE_RENDER_SPINE=0|AISS_NLE_RENDER_SPINE=1|compare_nle_retained_engine_playhead_proof'",
+      "status": "pass"
+    }
+  ],
+  "proof_boundary": [
+    "This evidence proves only wrapper command readiness.",
+    "It does not run the connected-iPad retained-engine proof.",
+    "It does not prove 120Hz playhead behavior, frame drops, or CPU p95 comparison."
+  ],
+  "remaining_required_gate": {
+    "device": "connected iPad",
+    "run_wrapper": "DEVICE_ID=<connected-ipad> ios/Scripts/run_nle_retained_engine_playhead_probe.sh",
+    "requires_display_fps_gte": 119,
+    "requires_frame_drops": 0,
+    "requires_flag_on_cpu_p95_lte_flag_off": true
+  }
+}

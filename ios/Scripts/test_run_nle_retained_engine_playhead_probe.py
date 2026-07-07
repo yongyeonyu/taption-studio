@@ -65,6 +65,7 @@ class NLERetainedEnginePlayheadProbeTests(unittest.TestCase):
         self.assertIn("--max-frame-drop-count 0", result.stdout)
         self.assertIn("--max-cpu-p95 80", result.stdout)
         self.assertIn("analyze_nle_perceived_delay.py", result.stdout)
+        self.assertIn("--gate-profile legacy-c1xx-v1", result.stdout)
         self.assertIn("--gate-profile retained-engine-v1", result.stdout)
         self.assertIn("--max-frame-time-p95-ms 16.7", result.stdout)
         self.assertIn("retained-engine-playhead-analysis.json", result.stdout)
@@ -119,6 +120,26 @@ class NLERetainedEnginePlayheadProbeTests(unittest.TestCase):
         self.assertIn("--max-cpu-p95 64", result.stdout)
         self.assertIn("--max-frame-time-p95-ms 12.5", result.stdout)
         self.assertIn("--cpu-tolerance-percent 1.5", result.stdout)
+
+    def test_dry_run_honors_gate_profile_overrides(self) -> None:
+        result = subprocess.run(
+            [
+                "env",
+                "DRY_RUN=1",
+                "DEVICE_ID=test-ipad",
+                "RETAINED_ENGINE_BASELINE_GATE_PROFILE=legacy-c1xx-v2",
+                "RETAINED_ENGINE_CANDIDATE_GATE_PROFILE=retained-engine-v2",
+                str(SCRIPT),
+            ],
+            cwd=REPO_ROOT,
+            check=False,
+            text=True,
+            capture_output=True,
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertIn("--gate-profile legacy-c1xx-v2", result.stdout)
+        self.assertIn("--gate-profile retained-engine-v2", result.stdout)
 
     def test_device_id_is_required_without_dry_run(self) -> None:
         result = subprocess.run(

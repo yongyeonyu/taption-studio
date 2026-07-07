@@ -35,6 +35,8 @@ RETAINED_ENGINE_MIN_DISPLAY_FPS="${RETAINED_ENGINE_MIN_DISPLAY_FPS:-119}"
 RETAINED_ENGINE_CPU_P95_MAX="${RETAINED_ENGINE_CPU_P95_MAX:-80}"
 RETAINED_ENGINE_FRAME_TIME_P95_MAX_MS="${RETAINED_ENGINE_FRAME_TIME_P95_MAX_MS:-16.7}"
 RETAINED_ENGINE_CPU_BASELINE_TOLERANCE_PERCENT="${RETAINED_ENGINE_CPU_BASELINE_TOLERANCE_PERCENT:-0}"
+RETAINED_ENGINE_BASELINE_GATE_PROFILE="${RETAINED_ENGINE_BASELINE_GATE_PROFILE:-legacy-c1xx-v1}"
+RETAINED_ENGINE_CANDIDATE_GATE_PROFILE="${RETAINED_ENGINE_CANDIDATE_GATE_PROFILE:-retained-engine-v1}"
 DRY_RUN="${DRY_RUN:-0}"
 SKIP_BUILD="${SKIP_BUILD:-0}"
 
@@ -82,9 +84,10 @@ build_command_env() {
 
 build_perceived_analyzer_args() {
   local report_dir="$1"
+  local gate_profile="$2"
   PERCEIVED_ANALYZER_ARGS=(
     --log "$report_dir/automation-latest.jsonl"
-    --gate-profile retained-engine-v1
+    --gate-profile "$gate_profile"
     --max-frame-time-p95-ms "$RETAINED_ENGINE_FRAME_TIME_P95_MAX_MS"
     --summary "$report_dir/retained-engine-playhead-analysis.json"
   )
@@ -95,10 +98,11 @@ print_probe_command() {
   local report_dir="$2"
   local render_spine="$3"
   local proof_log_filename="$4"
+  local gate_profile="$5"
   build_command_env "$run_id" "$report_dir" "$render_spine" "$proof_log_filename"
   printf '%s ' "${COMMAND_ENV[@]}"
   printf '%s\n' "$ROOT_DIR/Scripts/run_beta_device_test.sh"
-  build_perceived_analyzer_args "$report_dir"
+  build_perceived_analyzer_args "$report_dir" "$gate_profile"
   printf 'python3 %s/Scripts/analyze_nle_perceived_delay.py ' "$ROOT_DIR"
   printf '%q ' "${PERCEIVED_ANALYZER_ARGS[@]}"
   printf '\n'
@@ -109,9 +113,10 @@ run_probe() {
   local report_dir="$2"
   local render_spine="$3"
   local proof_log_filename="$4"
+  local gate_profile="$5"
   build_command_env "$run_id" "$report_dir" "$render_spine" "$proof_log_filename"
   env "${COMMAND_ENV[@]}" "$ROOT_DIR/Scripts/run_beta_device_test.sh"
-  build_perceived_analyzer_args "$report_dir"
+  build_perceived_analyzer_args "$report_dir" "$gate_profile"
   python3 "$ROOT_DIR/Scripts/analyze_nle_perceived_delay.py" "${PERCEIVED_ANALYZER_ARGS[@]}"
 }
 
@@ -121,12 +126,14 @@ if [[ "$DRY_RUN" == "1" ]]; then
       "$BASELINE_RUN_ID" \
       "$BASELINE_REPORT_DIR" \
       "0" \
-      "beta-device-test-nle-retained-engine-playhead-flag-off.jsonl"
+      "beta-device-test-nle-retained-engine-playhead-flag-off.jsonl" \
+      "$RETAINED_ENGINE_BASELINE_GATE_PROFILE"
     print_probe_command \
       "$CANDIDATE_RUN_ID" \
       "$CANDIDATE_REPORT_DIR" \
       "1" \
-      "beta-device-test-nle-retained-engine-playhead-flag-on.jsonl"
+      "beta-device-test-nle-retained-engine-playhead-flag-on.jsonl" \
+      "$RETAINED_ENGINE_CANDIDATE_GATE_PROFILE"
     printf 'python3 %s/Scripts/compare_nle_retained_engine_playhead_proof.py ' "$ROOT_DIR"
     printf '%q ' \
       --baseline-device-summary "$BASELINE_REPORT_DIR/nle-device-timeline-analysis.txt" \
@@ -139,7 +146,8 @@ if [[ "$DRY_RUN" == "1" ]]; then
       "$RUN_ID" \
       "$REPORT_DIR" \
       "1" \
-      "beta-device-test-nle-retained-engine-playhead.jsonl"
+      "beta-device-test-nle-retained-engine-playhead.jsonl" \
+      "$RETAINED_ENGINE_CANDIDATE_GATE_PROFILE"
   fi
   exit 0
 fi
@@ -154,12 +162,14 @@ if [[ "$RUN_FLAG_OFF_BASELINE" == "1" ]]; then
     "$BASELINE_RUN_ID" \
     "$BASELINE_REPORT_DIR" \
     "0" \
-    "beta-device-test-nle-retained-engine-playhead-flag-off.jsonl"
+    "beta-device-test-nle-retained-engine-playhead-flag-off.jsonl" \
+    "$RETAINED_ENGINE_BASELINE_GATE_PROFILE"
   run_probe \
     "$CANDIDATE_RUN_ID" \
     "$CANDIDATE_REPORT_DIR" \
     "1" \
-    "beta-device-test-nle-retained-engine-playhead-flag-on.jsonl"
+    "beta-device-test-nle-retained-engine-playhead-flag-on.jsonl" \
+    "$RETAINED_ENGINE_CANDIDATE_GATE_PROFILE"
   python3 "$ROOT_DIR/Scripts/compare_nle_retained_engine_playhead_proof.py" \
     --baseline-device-summary "$BASELINE_REPORT_DIR/nle-device-timeline-analysis.txt" \
     --candidate-device-summary "$CANDIDATE_REPORT_DIR/nle-device-timeline-analysis.txt" \
@@ -170,5 +180,6 @@ else
     "$RUN_ID" \
     "$REPORT_DIR" \
     "1" \
-    "beta-device-test-nle-retained-engine-playhead.jsonl"
+    "beta-device-test-nle-retained-engine-playhead.jsonl" \
+    "$RETAINED_ENGINE_CANDIDATE_GATE_PROFILE"
 fi
