@@ -7,7 +7,11 @@ import Foundation
 /// translates under that fixed playhead, so waveform, subtitle track, ruler,
 /// and retained render-spine consumers can share one center-derived offset.
 nonisolated enum FixedCenterPlayheadScrollPolicy {
-    nonisolated static let defaultIsEnabled = false
+    /// Owner-approved 2026-07-07: fixed-center is the product default
+    /// (LumaFusion-style pan-as-scrub). `AISS_FIXED_CENTER_PLAYHEAD=0` stays
+    /// available as a temporary kill-switch until legacy follow paths are
+    /// removed.
+    nonisolated static let defaultIsEnabled = true
 
     nonisolated static let isEnabled: Bool = {
         guard let rawValue = getenv("AISS_FIXED_CENTER_PLAYHEAD") else {

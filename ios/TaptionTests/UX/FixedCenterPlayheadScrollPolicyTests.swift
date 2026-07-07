@@ -79,9 +79,11 @@ struct FixedCenterPlayheadScrollPolicyTests {
         #expect(abs(time - 4) < 0.0001)
     }
 
-    @Test func darkFlagDefaultsOff() {
-        #expect(FixedCenterPlayheadScrollPolicy.defaultIsEnabled == false)
-        #expect(FixedCenterPlayheadScrollPolicy.isEnabled == false)
+    @Test func fixedCenterIsProductDefault() {
+        // Owner-approved 2026-07-07: fixed-center playhead is the default;
+        // the env var remains only as a temporary kill-switch.
+        #expect(FixedCenterPlayheadScrollPolicy.defaultIsEnabled == true)
+        #expect(FixedCenterPlayheadScrollPolicy.isEnabled == true)
     }
 
     @Test func viewportLayoutUsesCenteredPlayheadWhenExplicitlyEnabled() {
