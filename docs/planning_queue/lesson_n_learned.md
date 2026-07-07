@@ -138,6 +138,28 @@ Compact repeat-mistake ledger. Full historical text is archived at
   않는다. 중앙 playback hit layer를 XCUITest용 accessibility button으로 되살리지
   말고, center coordinate tap 또는 `video_center_playback_button_tapped` 로그로
   검증한다.
+- 2026-07-07 KST (Photos album reopen 회귀, `d99fb0849`로 해소): Photos-backed
+  프로젝트의 per-clip `ph://` 식별자는 **stale 실형식 식별자**일 수 있다
+  (분할 클립은 부모 sourceURL을 verbatim 상속, 저장도 verbatim; 프로젝트 레벨
+  식별자만 세션 중 재선택으로 갱신되면 둘이 갈라진다). 복원 결정 트리를
+  shape 열거로만 넓히면 새 shape마다 회귀가 반복되므로, per-clip 재부착이
+  전멸(전부 `asset_not_found`)하면 프로젝트 레벨 식별자로 1회 로드해 단일
+  split-root 클립들에 fan-out하는 폴백(`recovered_project_level_fallback`)을
+  최후 안전망으로 유지한다. 단, 프로젝트 식별자와 매칭되는 클립이 다른
+  계보에 있으면 fan-out하지 않는다(엉뚱한 영상 부착 방지).
+- `asset_not_found` + `photo_access_status=granted` 조합은 권한 문제가 아니라
+  식별자 continuity 문제로 먼저 본다. 같은 세션의 직접 Photos 픽커 성공은
+  Photos 파이프라인 대조군일 뿐 프로젝트 reopen 증거가 아니다.
+- 기기 로그 캡처의 파일명 라벨(예: `after-489fd31d`, `post-a409c9d`)은 설치
+  시점만 의미한다. 로그 안 reopen 세션이 실제로 어느 빌드에서 돌았는지
+  (`app_launched`의 build 필드, 세션 타임스탬프 vs 커밋 타임스탬프)를 대조하기
+  전에는 그 캡처로 수정 성공/실패를 판정하지 않는다. Photos reopen 건은 세
+  캡처 모두 수정 이전 build 120 세션이어서 세 차례 hotfix가 pre-fix 로그로
+  평가될 뻔했다.
+- swift-testing(@Test) 함수 단위 `-only-testing`은 괄호 포함 셀렉터
+  (`.../testName()`)여야 매칭된다. 괄호가 없으면 0개 테스트가 돌면서 exit 0
+  으로 끝나 false-pass처럼 보이므로, focused test는 xcresult의
+  passed/total 수까지 확인하고 닫는다.
 
 ## NLE Proof Rules
 
