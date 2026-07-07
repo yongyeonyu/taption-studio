@@ -863,14 +863,12 @@ extension EditorCanvasView {
         case .splitAtPlayhead:
             let fps = videoState.normalizedFPS
             let startFrame = FrameClockSync.frame(for: segment.start, fps: fps, mode: .nearest)
-            let endFrame = max(startFrame + 2, FrameClockSync.frame(for: segment.end, fps: fps, mode: .nearest))
-            let playhead = videoState.currentFrame
-            // Split at the playhead when it sits strictly inside the segment,
-            // otherwise fall back to the segment midpoint so the action always
-            // produces a valid two-way split.
-            let splitFrame = (playhead > startFrame && playhead < endFrame)
-                ? playhead
-                : (startFrame + endFrame) / 2
+            let endFrame = FrameClockSync.frame(for: segment.end, fps: fps, mode: .nearest)
+            let splitFrame = SubtitleSegmentContextMenuPolicy.splitFrame(
+                startFrame: startFrame,
+                endFrame: endFrame,
+                playheadFrame: videoState.currentFrame
+            )
             requestSubtitleSplit(segmentID: segment.id, splitFrame: splitFrame)
         case .addMarker:
             let fps = videoState.normalizedFPS
