@@ -216,6 +216,72 @@ struct SubtitleFrameTrackGestureManagerTests {
         #expect(finishedTargetFrame == 2100)
     }
 
+    @Test func finishBoundaryDragAcrossSingleGapToNextSubtitleSnapsWithoutOverwritePopup() {
+        var finishedTargetFrame: Int?
+        var finishedEdge: SubtitleBoundaryEdge?
+        var didRequestMergeProposal = false
+        let manager = SubtitleFrameTrackGestureManager()
+        manager.callbacks = Self.callbacks(
+            onFinishSubtitleBoundaryDrag: { _, edge, _, targetFrame in
+                finishedEdge = edge
+                finishedTargetFrame = targetFrame
+            },
+            onRequestSubtitleMergeProposal: { _ in
+                didRequestMergeProposal = true
+            }
+        )
+        let current = SubtitleSegment(index: 1, start: 18.40, end: 19.60, text: "Current")
+        let next = SubtitleSegment(index: 2, start: 20.57, end: 21.50, text: "Next")
+        let timelineRows = SubtitleTimelineRows.rows(
+            for: [current, next],
+            duration: 23.0,
+            fps: 100,
+            includeLeading: false,
+            includeTrailing: false
+        )
+        let videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 23,
+            currentFrame: 0,
+            totalFrames: 2300,
+            fps: 100,
+            resolution: .zero,
+            sourceName: "single-gap-close.mp4"
+        )
+
+        manager.beginBoundaryDrag(
+            segmentID: current.id,
+            edge: .end,
+            behavior: .singleEdge,
+            subtitles: timelineRows,
+            videoState: videoState
+        )
+        manager.updateBoundaryDrag(
+            segmentID: current.id,
+            edge: .end,
+            behavior: .singleEdge,
+            targetFrame: 2056,
+            subtitles: timelineRows,
+            videoState: videoState,
+            totalFrames: 2300,
+            enableMagnetSnapping: true
+        )
+        manager.finishBoundaryDrag(
+            segmentID: current.id,
+            edge: .end,
+            behavior: .singleEdge,
+            targetFrame: 2056,
+            subtitles: timelineRows,
+            videoState: videoState,
+            totalFrames: 2300,
+            enableMagnetSnapping: true
+        )
+
+        #expect(didRequestMergeProposal == false)
+        #expect(finishedEdge == .end)
+        #expect(finishedTargetFrame == 2057)
+    }
+
     @Test func finishBoundaryDragDoesNotSnapOneFrameOvershootWhenMagnetSnappingIsDisabled() {
         let current = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Current")
         let next = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Next")

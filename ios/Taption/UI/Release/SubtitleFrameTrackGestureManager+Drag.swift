@@ -472,17 +472,21 @@ extension SubtitleFrameTrackGestureManager {
             finalTargetFrame = insertionCursorFrame
             finalTargetSource = "segment_move_cursor_frame"
         }
-        let releaseProposal = SubtitleSegmentMergeProposal.resolveForDrag(
-            from: source,
-            segmentID: segmentID,
-            edge: edge,
-            behavior: behavior,
-            targetFrame: finalTargetFrame,
-            fps: videoState.normalizedFPS,
-            totalFrames: totalFrames,
-            enableMagnetSnapping: enableMagnetSnapping,
-            magnetSnappingStrengthStep: magnetSnappingStrengthStep
-        )
+        let usesSingleGapAttachment =
+            singleGapAttachmentFrame != nil && finalTargetSource == "single_gap_attachment"
+        let releaseProposal = usesSingleGapAttachment
+            ? nil
+            : SubtitleSegmentMergeProposal.resolveForDrag(
+                from: source,
+                segmentID: segmentID,
+                edge: edge,
+                behavior: behavior,
+                targetFrame: finalTargetFrame,
+                fps: videoState.normalizedFPS,
+                totalFrames: totalFrames,
+                enableMagnetSnapping: enableMagnetSnapping,
+                magnetSnappingStrengthStep: magnetSnappingStrengthStep
+            )
         var fields = baseBoundaryDragFields(
             segmentID: segmentID,
             edge: edge,
