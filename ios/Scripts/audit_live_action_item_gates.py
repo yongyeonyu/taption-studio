@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 from typing import Any
@@ -18,6 +19,12 @@ from audit_whisper_vad_benchmark import audit as audit_whisper_vad
 from audit_rnnoise_source_model_acceptance import audit as audit_rnnoise
 from audit_whisper_model_storage_surface import analyze as analyze_whisper_storage
 from audit_xcui_automation_mode_preflight import classify_status, load_json, read_text
+
+
+def find_phrase_ignoring_whitespace(text: str, phrase: str) -> int:
+    pattern = r"\s+".join(re.escape(part) for part in phrase.split())
+    match = re.search(pattern, text)
+    return match.start() if match else -1
 
 
 DEFAULT_ACCOUNT_PROBE = Path("docs/validation_evidence/app_store_connect_account_probe_20260703.json")
@@ -1584,14 +1591,14 @@ def commercial_nle_editing_ux_adoption_item(repo_root: Path) -> dict[str, Any]:
         "playhead_page_jump": "auto-scroll page-jump",
     }
     marker_presence = {
-        f"{key}_candidate": marker in action_text
+        f"{key}_candidate": find_phrase_ignoring_whitespace(action_text, marker) != -1
         for key, marker in candidate_markers.items()
     }
     clean_room_only = "Clean-room" in action_text or "clean-room" in action_text
     marker_presence["clean_room_boundary"] = clean_room_only
     candidate_status = {}
     for key, marker in candidate_markers.items():
-        marker_index = action_text.find(marker)
+        marker_index = find_phrase_ignoring_whitespace(action_text, marker)
         if marker_index == -1:
             candidate_status[key] = "missing"
             continue
@@ -1641,7 +1648,7 @@ def commercial_nle_editing_ux_adoption_item(repo_root: Path) -> dict[str, Any]:
         "blocked_reasons": blocked_reasons,
         "next_unblock_actions": [
             "Capture connected-iPad visual/touch proof for the landed commercial-NLE UI/UX slices before closing this item.",
-            "Resolve the owner-deferred context-actions trigger before implementing that slice.",
+            "Run the context-actions route through the same connected-iPad proof as the other landed slices.",
             "Keep per-slice owner verdicts and rollback/default-off flags distinct from implementation commits.",
         ],
         "proof_boundary": [

@@ -402,7 +402,7 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
             "commercial_nle_uiux_slices_still_in_progress",
             items["commercial-nle-editing-ux-adoption"]["blocked_reasons"],
         )
-        self.assertIn(
+        self.assertNotIn(
             "commercial_nle_uiux_slices_owner_deferred",
             items["commercial-nle-editing-ux-adoption"]["blocked_reasons"],
         )
@@ -431,13 +431,13 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
             items["commercial-nle-editing-ux-adoption"]["facts"][
                 "candidate_status"
             ]["context_actions"],
-            "deferred",
+            "landed",
         )
         self.assertEqual(
             items["commercial-nle-editing-ux-adoption"]["facts"][
                 "deferred_candidates"
             ],
-            ["context_actions"],
+            [],
         )
         self.assertTrue(
             items["commercial-nle-editing-ux-adoption"]["facts"]["clean_room_only"]
