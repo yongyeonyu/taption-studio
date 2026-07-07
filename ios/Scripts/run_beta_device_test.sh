@@ -61,6 +61,10 @@ INPUT_LOG_COPY_PATH="$REPORT_DIR/automation-input.jsonl"
 PROOF_TIMEOUT_SECONDS="${PROOF_TIMEOUT_SECONDS:-150}"
 PROOF_POLL_SECONDS="${PROOF_POLL_SECONDS:-3}"
 PROOF_LOG_COPY_TIMEOUT_SECONDS="${PROOF_LOG_COPY_TIMEOUT_SECONDS:-12}"
+AUTOMATION_LOG_COPY_TIMEOUT_SECONDS="${AUTOMATION_LOG_COPY_TIMEOUT_SECONDS:-60}"
+AUTOMATION_LOG_COPY_RETRIES="${AUTOMATION_LOG_COPY_RETRIES:-3}"
+AUTOMATION_LOG_STABLE_COPY="${AUTOMATION_LOG_STABLE_COPY:-0}"
+AUTOMATION_LOG_STABLE_COPY_DELAY_SECONDS="${AUTOMATION_LOG_STABLE_COPY_DELAY_SECONDS:-1}"
 VISUAL_SNAPSHOTS="${VISUAL_SNAPSHOTS:-1}"
 ANALYZE_BETA_DEVICE_TEST="${ANALYZE_BETA_DEVICE_TEST:-1}"
 ANALYZE_NLE_TIMELINE_LOG="${ANALYZE_NLE_TIMELINE_LOG:-0}"
@@ -379,6 +383,26 @@ xcrun devicectl device copy from \
   >"$REPORT_DIR/device-copy-test-output.out" 2>"$REPORT_DIR/device-copy-test-output.err" || true
 echo "output_dir=$OUTPUT_COPY_DIR"
 
+jsonl_file_is_readable() {
+  local path="$1"
+  [[ -s "$path" ]] || return 1
+  python3 - "$path" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+try:
+    lines = path.read_text(encoding="utf-8").splitlines()
+    if not lines:
+        raise ValueError("empty jsonl")
+    for line in lines:
+        json.loads(line)
+except Exception:
+    raise SystemExit(1)
+PY
+}
+
 copy_optional_app_file() {
   local label="$1"
   local source_path="$2"
@@ -386,20 +410,55 @@ copy_optional_app_file() {
   local stdout_path="$4"
   local stderr_path="$5"
   local json_path="$6"
+  local attempt=1
 
-  rm -f "$destination_path"
-  if xcrun devicectl device copy from \
-      --timeout "$PROOF_LOG_COPY_TIMEOUT_SECONDS" \
-      --device "$DEVICE_ID" \
-      --domain-type appDataContainer \
-      --domain-identifier "$BUNDLE_ID" \
-      --source "$source_path" \
-      --destination "$destination_path" \
-      --json-output "$json_path" \
-      >"$stdout_path" 2>"$stderr_path"; then
-    echo "$label=$destination_path"
-    return 0
-  fi
+  rm -f "$stdout_path" "$stderr_path" "$json_path" "$destination_path" "$destination_path.stable"
+  while (( attempt <= AUTOMATION_LOG_COPY_RETRIES )); do
+    echo "attempt=$attempt source=$source_path" >>"$stdout_path"
+    rm -f "$destination_path"
+    if xcrun devicectl device copy from \
+        --timeout "$AUTOMATION_LOG_COPY_TIMEOUT_SECONDS" \
+        --device "$DEVICE_ID" \
+        --domain-type appDataContainer \
+        --domain-identifier "$BUNDLE_ID" \
+        --source "$source_path" \
+        --destination "$destination_path" \
+        --json-output "$json_path" \
+        >>"$stdout_path" 2>>"$stderr_path"; then
+      if jsonl_file_is_readable "$destination_path"; then
+        if [[ "$AUTOMATION_LOG_STABLE_COPY" == "1" ]]; then
+          sleep "$AUTOMATION_LOG_STABLE_COPY_DELAY_SECONDS"
+          rm -f "$destination_path.stable"
+          if xcrun devicectl device copy from \
+              --timeout "$AUTOMATION_LOG_COPY_TIMEOUT_SECONDS" \
+              --device "$DEVICE_ID" \
+              --domain-type appDataContainer \
+              --domain-identifier "$BUNDLE_ID" \
+              --source "$source_path" \
+              --destination "$destination_path.stable" \
+              --json-output "${json_path%.json}-stable.json" \
+              >>"$stdout_path" 2>>"$stderr_path" && jsonl_file_is_readable "$destination_path.stable"; then
+            mv -f "$destination_path.stable" "$destination_path"
+          else
+            rm -f "$destination_path.stable"
+            echo "$label stable copy failed; using first non-empty copy" >>"$stderr_path"
+          fi
+        fi
+        echo "$label=$destination_path"
+        return 0
+      fi
+      echo "$label copy attempt $attempt produced an empty file: $source_path" >>"$stderr_path"
+    else
+      if jsonl_file_is_readable "$destination_path"; then
+        echo "$label copy attempt $attempt exited nonzero but produced readable JSONL; accepting fallback" >>"$stderr_path"
+        echo "$label=$destination_path"
+        return 0
+      fi
+      echo "$label copy attempt $attempt failed: $source_path" >>"$stderr_path"
+    fi
+    attempt=$((attempt + 1))
+    sleep 1
+  done
   echo "$label=missing"
   return 1
 }

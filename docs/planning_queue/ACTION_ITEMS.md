@@ -472,6 +472,16 @@
      `TimelineRenderSpineTests` passes 10/10 and generic build-for-testing
      passes. This does **not** close slice-1 until the connected-iPad paired
      flag-off/flag-on 120Hz + CPU/frame-drop gate passes.
+     Dex proof-wrapper hardening (`2026-07-07`): the first connected-iPad
+     paired proof attempt reached flag-off `beta_device_test_completed`, but
+     CoreDevice automation-log copy failed before flag-on/comparison. A retry
+     showed flag-off latest JSONL could be produced even when `devicectl`
+     exited nonzero, and also exposed that candidate-only observer/CPU gates
+     were being applied to the legacy flag-off baseline. The wrapper now uses
+     stable/retry JSONL copy, accepts only readable non-empty JSONL fallback,
+     and separates baseline device gates from candidate retained-engine
+     gates. This is still wrapper/readiness proof only; a fresh full paired
+     flag-off/flag-on run is required before slice-1 go/no-go.
   2. Waveform CGImage tile layers (source-space keys; delete
      `WaveformColumnRenderCache` FNV fingerprint + `.id()` Canvas teardown
      path after proof).

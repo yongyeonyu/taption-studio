@@ -54,6 +54,9 @@ class NLERetainedEnginePlayheadProbeTests(unittest.TestCase):
         self.assertIn("AISS_NLE_RENDER_SPINE=0", result.stdout)
         self.assertIn("AISS_NLE_RENDER_SPINE=1", result.stdout)
         self.assertIn("ANALYZE_NLE_TIMELINE_LOG=1", result.stdout)
+        self.assertIn("AUTOMATION_LOG_COPY_TIMEOUT_SECONDS=60", result.stdout)
+        self.assertIn("AUTOMATION_LOG_COPY_RETRIES=3", result.stdout)
+        self.assertIn("AUTOMATION_LOG_STABLE_COPY=1", result.stdout)
         self.assertIn("TEST_PLAN=nle_playback", result.stdout)
         self.assertIn("STAGE_DENSE_SUBTITLE=1", result.stdout)
         self.assertIn("TEXT_VISIBLE_PLAYBACK_ZOOM_SCALE=100", result.stdout)
@@ -74,6 +77,18 @@ class NLERetainedEnginePlayheadProbeTests(unittest.TestCase):
         self.assertIn("--candidate-device-summary", result.stdout)
         self.assertIn("--cpu-tolerance-percent 0", result.stdout)
         self.assertIn("retained-engine-playhead-comparison.json", result.stdout)
+        flag_off_command = next(
+            line for line in result.stdout.splitlines() if "RUN_ID=nle-retained-engine-dry-run-flag-off" in line
+        )
+        flag_on_command = next(
+            line for line in result.stdout.splitlines() if "RUN_ID=nle-retained-engine-dry-run-flag-on" in line
+        )
+        self.assertNotIn("--require-observer-source-bound", flag_off_command)
+        self.assertNotIn("--require-display-observer-decoupled", flag_off_command)
+        self.assertNotIn("--max-cpu-p95 80", flag_off_command)
+        self.assertIn("--require-observer-source-bound", flag_on_command)
+        self.assertIn("--require-display-observer-decoupled", flag_on_command)
+        self.assertIn("--max-cpu-p95 80", flag_on_command)
 
     def test_dry_run_can_plan_legacy_single_flag_on_probe(self) -> None:
         result = subprocess.run(
@@ -159,6 +174,18 @@ class NLERetainedEnginePlayheadProbeTests(unittest.TestCase):
         self.assertIn('NLE_RENDER_SPINE="${AISS_NLE_RENDER_SPINE:-0}"', text)
         self.assertIn('"AISS_NLE_RENDER_SPINE":"%s"', text)
         self.assertIn('"$NLE_RENDER_SPINE"', text)
+
+    def test_beta_device_runner_retries_non_empty_automation_log_copy(self) -> None:
+        text = BETA_DEVICE_SCRIPT.read_text(encoding="utf-8")
+
+        self.assertIn('AUTOMATION_LOG_COPY_TIMEOUT_SECONDS="${AUTOMATION_LOG_COPY_TIMEOUT_SECONDS:-60}"', text)
+        self.assertIn('AUTOMATION_LOG_COPY_RETRIES="${AUTOMATION_LOG_COPY_RETRIES:-3}"', text)
+        self.assertIn('AUTOMATION_LOG_STABLE_COPY="${AUTOMATION_LOG_STABLE_COPY:-0}"', text)
+        self.assertIn("while (( attempt <= AUTOMATION_LOG_COPY_RETRIES )); do", text)
+        self.assertIn('--timeout "$AUTOMATION_LOG_COPY_TIMEOUT_SECONDS"', text)
+        self.assertIn("jsonl_file_is_readable", text)
+        self.assertIn("exited nonzero but produced readable JSONL", text)
+        self.assertIn("produced an empty file", text)
 
 
 if __name__ == "__main__":
