@@ -170,6 +170,23 @@ extension ContentViewModel {
 
         let before = subtitles
         let deletedIndex = subtitles[index].index
+        // Owner-approved commercial-NLE UX candidate: ripple-delete (opt-in,
+        // delete-only). Shift following segments earlier by the deleted span
+        // *before* removing it so the hole closes; default-off contract keeps
+        // the legacy simple remove.
+        var rippleApplied = false
+        if TimelineRippleEditPolicy.usesRippleOnDelete,
+           let delta = TimelineRippleEditPolicy.deleteRippleDelta(
+               deletedStart: targetSegment.start,
+               deletedEnd: targetSegment.end
+           ) {
+            applyRippleShift(
+                toFollowingSegments: &subtitles,
+                startingAfterIndex: index,
+                delta: delta
+            )
+            rippleApplied = true
+        }
         subtitles.remove(at: index)
         subtitles = renumberSubtitleSegments(subtitles)
         clearSubtitleTransientState(for: segmentID)
@@ -180,6 +197,7 @@ extension ContentViewModel {
             fields: [
                 "index": .int(deletedIndex),
                 "remaining_count": .int(subtitles.count),
+                "ripple_applied": .bool(rippleApplied),
                 "status": .string("ok")
             ]
         )
