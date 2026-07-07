@@ -728,10 +728,12 @@ extension ContentViewModel {
                     }
 
                     let previousExactCount = self.timelineCutBoundaryCandidates.exactCount
+                    let previousExactFrames = self.timelineCutBoundaryCandidates.exactFrames
                     let store = self.timelineCutBoundaryCandidates.mergingDetected(
                         frames: result.frames,
                         totalFrames: totalFrames
                     )
+                    let preservedExistingExactFrames = previousExactFrames.isSubset(of: store.exactFrames)
                     self.timelineCutBoundaryCandidates = store
                     self.cutBoundaryDetectionLastStatus = store.isEmpty ? "empty_no_detected_cuts" : "ok"
                     self.cutBoundaryDetectionLastSampleCount = result.sampleCount
@@ -758,6 +760,7 @@ extension ContentViewModel {
                             "cut_detected_candidate_count": .int(store.detectedCount),
                             "sample_count": .int(result.sampleCount),
                             "preserved_existing_exact_candidates": .bool(store.exactCount >= previousExactCount),
+                            "preserved_existing_exact_candidate_frames": .bool(preservedExistingExactFrames),
                             "immutable_candidate_array": .bool(true),
                             "drag_time_analysis_count": .int(0)
                         ]

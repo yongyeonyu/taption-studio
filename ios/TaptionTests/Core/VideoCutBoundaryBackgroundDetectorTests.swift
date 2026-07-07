@@ -172,6 +172,43 @@ final class VideoCutBoundaryBackgroundDetectorTests: XCTestCase {
         XCTAssertEqual(result.timelineSeconds, 4.0, accuracy: 0.000_001)
     }
 
+    func testDetectionResultSeparatesConfirmedPendingAndRejectedCandidates() {
+        let result = VideoCutBoundaryDetectionResult(
+            frames: [45, 90, 135],
+            sampleCount: 12,
+            verificationSampleCount: 9,
+            verificationResults: [
+                VideoCutBoundaryVerificationResult(
+                    frame: 45,
+                    provisionalFrame: 45,
+                    timelineSeconds: 1.5,
+                    status: .confirmed,
+                    rejectionReason: nil
+                ),
+                VideoCutBoundaryVerificationResult(
+                    frame: 90,
+                    provisionalFrame: 90,
+                    timelineSeconds: 3,
+                    status: .refinePending,
+                    rejectionReason: nil
+                ),
+                VideoCutBoundaryVerificationResult(
+                    frame: 135,
+                    provisionalFrame: 135,
+                    timelineSeconds: 4.5,
+                    status: .rejected,
+                    rejectionReason: .sameSceneVeto
+                )
+            ],
+            durationSeconds: 0.25
+        )
+
+        XCTAssertEqual(result.confirmedFrames, [45])
+        XCTAssertEqual(result.refinePendingFrames, [90])
+        XCTAssertEqual(result.rejectedResults.map(\.frame), [135])
+        XCTAssertEqual(result.verificationSampleCount, 9)
+    }
+
     private func sample(
         frame: Int,
         luma: Double,

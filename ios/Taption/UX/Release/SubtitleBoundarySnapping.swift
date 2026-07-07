@@ -93,6 +93,12 @@ nonisolated struct TimelineCutBoundaryCandidateStore: Equatable, Sendable {
         candidates.filter { $0.kind == .exact }.count
     }
 
+    var exactFrames: Set<Int> {
+        Set(candidates.compactMap { candidate in
+            candidate.kind == .exact ? candidate.frame : nil
+        })
+    }
+
     var detectedCount: Int {
         candidates.filter { $0.kind == .detected }.count
     }
@@ -101,6 +107,16 @@ nonisolated struct TimelineCutBoundaryCandidateStore: Equatable, Sendable {
         TimelineCutBoundaryCandidateStore(
             candidates: candidates + additionalCandidates,
             totalFrames: totalFrames
+        )
+    }
+
+    func merging(
+        _ additionalCandidates: [TimelineCutBoundaryCandidate],
+        totalFrames: Int
+    ) -> TimelineCutBoundaryCandidateStore {
+        TimelineCutBoundaryCandidateStore(
+            candidates: candidates + additionalCandidates,
+            totalFrames: max(self.totalFrames, totalFrames)
         )
     }
 

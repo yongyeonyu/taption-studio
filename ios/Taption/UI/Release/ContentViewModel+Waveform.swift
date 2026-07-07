@@ -201,14 +201,50 @@ extension ContentViewModel {
                     }
 
                     let previousExactCount = self.timelineCutBoundaryCandidates.exactCount
-                    let store = self.timelineCutBoundaryCandidates.mergingDetected(
-                        frames: result.frames,
+                    let previousExactFrames = self.timelineCutBoundaryCandidates.exactFrames
+                    let confirmedFrames = result.confirmedFrames
+                    let refinePendingFrames = result.refinePendingFrames
+                    let rejectedResults = result.rejectedResults
+                    for verification in result.verificationResults {
+                        var fields: [String: AutomationLogValue] = [
+                            "source": .string("manual_vad_precise_detection"),
+                            "detector_stage": .string("follower"),
+                            "source_name": .string(sourceName),
+                            "status": .string(verification.status.rawValue),
+                            "timeline_frame": .int(verification.frame),
+                            "provisional_frame": .int(verification.provisionalFrame),
+                            "timeline_sec": .double(verification.timelineSeconds),
+                            "source_fps": .double(fps),
+                            "total_frames": .int(totalFrames)
+                        ]
+                        if let rejectionReason = verification.rejectionReason {
+                            fields["rejection_reason"] = .string(rejectionReason.rawValue)
+                        }
+                        self.logAutomation("cut_boundary_manual_vad_candidate_verified", fields: fields)
+                    }
+                    let verifiedCandidates = confirmedFrames.map {
+                        TimelineCutBoundaryCandidate(frame: $0, kind: .exact)
+                    } + refinePendingFrames.map {
+                        TimelineCutBoundaryCandidate(frame: $0, kind: .detected)
+                    }
+                    let store = self.timelineCutBoundaryCandidates.merging(
+                        verifiedCandidates,
                         totalFrames: totalFrames
                     )
+                    let preservedExistingExactFrames = previousExactFrames.isSubset(of: store.exactFrames)
                     self.timelineCutBoundaryCandidates = store
                     self.refreshCutBoundaryUnsavedChanges()
                     let detectedFramesWereFound = !result.frames.isEmpty
-                    self.cutBoundaryDetectionLastStatus = detectedFramesWereFound ? "manual_vad_ok" : "manual_vad_empty_no_detected_cuts"
+                    let verifiedFramesWereMerged = !verifiedCandidates.isEmpty
+                    let completionStatus: String
+                    if !detectedFramesWereFound {
+                        completionStatus = "empty_no_detected_cuts"
+                    } else if verifiedFramesWereMerged {
+                        completionStatus = "ok"
+                    } else {
+                        completionStatus = "rejected_no_confirmed_cuts"
+                    }
+                    self.cutBoundaryDetectionLastStatus = "manual_vad_\(completionStatus)"
                     self.cutBoundaryDetectionLastSampleCount = result.sampleCount
                     self.logAutomation(
                         "cut_boundary_manual_vad_scan_completed",
@@ -217,22 +253,31 @@ extension ContentViewModel {
                             "source_name": .string(sourceName),
                             "reason": .string("\(reason)"),
                             "detected_frame_count": .int(result.frames.count),
+                            "confirmed_frame_count": .int(confirmedFrames.count),
+                            "refine_pending_frame_count": .int(refinePendingFrames.count),
+                            "rejected_frame_count": .int(rejectedResults.count),
                             "sample_count": .int(result.sampleCount),
+                            "verification_sample_count": .int(result.verificationSampleCount),
                             "elapsed_sec": .double(result.durationSeconds),
-                            "status": .string(detectedFramesWereFound ? "ok" : "empty_no_detected_cuts")
+                            "status": .string(completionStatus)
                         ]
                     )
                     self.logAutomation(
                         "cut_boundary_candidate_store_updated",
                         fields: [
                             "source": .string(detectionSource),
-                            "status": .string(detectedFramesWereFound ? "ok" : "empty_no_detected_cuts"),
+                            "status": .string(completionStatus),
                             "total_frames": .int(totalFrames),
                             "candidate_count": .int(store.count),
                             "cut_exact_candidate_count": .int(store.exactCount),
                             "cut_detected_candidate_count": .int(store.detectedCount),
+                            "confirmed_frame_count": .int(confirmedFrames.count),
+                            "refine_pending_frame_count": .int(refinePendingFrames.count),
+                            "rejected_frame_count": .int(rejectedResults.count),
                             "sample_count": .int(result.sampleCount),
+                            "verification_sample_count": .int(result.verificationSampleCount),
                             "preserved_existing_exact_candidates": .bool(store.exactCount >= previousExactCount),
+                            "preserved_existing_exact_candidate_frames": .bool(preservedExistingExactFrames),
                             "immutable_candidate_array": .bool(true)
                         ]
                     )

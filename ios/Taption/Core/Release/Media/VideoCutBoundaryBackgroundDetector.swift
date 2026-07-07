@@ -19,7 +19,25 @@ nonisolated struct VideoCutBoundaryDetectionSample: Equatable, Sendable {
 nonisolated struct VideoCutBoundaryDetectionResult: Equatable, Sendable {
     let frames: [Int]
     let sampleCount: Int
+    let verificationSampleCount: Int
+    let verificationResults: [VideoCutBoundaryVerificationResult]
     let durationSeconds: TimeInterval
+
+    var confirmedFrames: [Int] {
+        verificationResults.compactMap { result in
+            result.status == .confirmed ? result.frame : nil
+        }
+    }
+
+    var refinePendingFrames: [Int] {
+        verificationResults.compactMap { result in
+            result.status == .refinePending ? result.frame : nil
+        }
+    }
+
+    var rejectedResults: [VideoCutBoundaryVerificationResult] {
+        verificationResults.filter { $0.status == .rejected }
+    }
 }
 
 nonisolated struct VideoCutBoundaryVerificationResult: Equatable, Sendable {
@@ -37,6 +55,7 @@ nonisolated struct VideoCutBoundaryVerificationResult: Equatable, Sendable {
     }
 
     let frame: Int
+    let provisionalFrame: Int
     let timelineSeconds: Double
     let status: Status
     let rejectionReason: RejectionReason?
@@ -109,6 +128,7 @@ nonisolated enum VideoCutBoundaryVerificationPolicy {
         let fps = FrameClockSync.normalizeFPS(sourceFPS)
         let pending = VideoCutBoundaryVerificationResult(
             frame: clampedFrame,
+            provisionalFrame: clampedFrame,
             timelineSeconds: Double(clampedFrame) / fps,
             status: .refinePending,
             rejectionReason: nil
@@ -152,6 +172,7 @@ nonisolated enum VideoCutBoundaryVerificationPolicy {
         ) in
             VideoCutBoundaryVerificationResult(
                 frame: resolvedFrame,
+                provisionalFrame: clampedFrame,
                 timelineSeconds: timelineSeconds,
                 status: status,
                 rejectionReason: reason
@@ -245,20 +266,43 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
     ) async -> VideoCutBoundaryDetectionResult {
         let started = Date()
         guard totalFrames > 1, duration > 0, maximumSampleCount >= 2 else {
-            return VideoCutBoundaryDetectionResult(frames: [], sampleCount: 0, durationSeconds: 0)
+            return VideoCutBoundaryDetectionResult(
+                frames: [],
+                sampleCount: 0,
+                verificationSampleCount: 0,
+                verificationResults: [],
+                durationSeconds: 0
+            )
         }
 
+        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
         let times = sampleTimes(duration: duration, maximumSampleCount: maximumSampleCount)
-        let samples = await imageSamples(from: asset, times: times, fps: FrameClockSync.normalizeFPS(fps))
-        let minimumDistance = max(12, Int((FrameClockSync.normalizeFPS(fps) * 0.45).rounded()))
+        let samples = await imageSamples(from: asset, times: times, fps: normalizedFPS)
+        let minimumDistance = max(12, Int((normalizedFPS * 0.45).rounded()))
         let frames = VideoCutBoundaryDetectionPolicy.detectedFrames(
             from: samples,
             totalFrames: totalFrames,
             minimumDistanceFrames: minimumDistance
         )
+        let verificationSamples = await exactFrameVerificationSamples(
+            from: asset,
+            provisionalFrames: frames,
+            fps: normalizedFPS,
+            totalFrames: totalFrames
+        )
+        let verificationResults = frames.map { frame in
+            VideoCutBoundaryVerificationPolicy.verify(
+                provisionalFrame: frame,
+                samples: verificationSamples.filter { abs($0.frame - frame) <= 2 },
+                sourceFPS: normalizedFPS,
+                totalFrames: totalFrames
+            )
+        }
         return VideoCutBoundaryDetectionResult(
             frames: frames,
             sampleCount: samples.count,
+            verificationSampleCount: verificationSamples.count,
+            verificationResults: verificationResults,
             durationSeconds: Date().timeIntervalSince(started)
         )
     }
@@ -272,17 +316,44 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
         }
     }
 
+    private static func exactFrameVerificationSamples(
+        from asset: AVAsset,
+        provisionalFrames: [Int],
+        fps: Double,
+        totalFrames: Int,
+        searchRadiusFrames: Int = 2
+    ) async -> [VideoCutBoundaryDetectionSample] {
+        guard !provisionalFrames.isEmpty, totalFrames > 1 else { return [] }
+        let clampedMaxFrame = max(0, totalFrames - 1)
+        let frames = Set(provisionalFrames.flatMap { frame in
+            let center = min(max(1, frame), clampedMaxFrame)
+            return (center - searchRadiusFrames)...(center + searchRadiusFrames)
+        }.map { min(max(0, $0), clampedMaxFrame) })
+        let times = frames.sorted().map { frame in
+            NSValue(time: CMTime(seconds: Double(frame) / fps, preferredTimescale: 60_000))
+        }
+        return await imageSamples(
+            from: asset,
+            times: times,
+            fps: fps,
+            requestedTimeToleranceBefore: .zero,
+            requestedTimeToleranceAfter: .zero
+        )
+    }
+
     private static func imageSamples(
         from asset: AVAsset,
         times: [NSValue],
-        fps: Double
+        fps: Double,
+        requestedTimeToleranceBefore: CMTime = CMTime(seconds: 0.08, preferredTimescale: 600),
+        requestedTimeToleranceAfter: CMTime = CMTime(seconds: 0.08, preferredTimescale: 600)
     ) async -> [VideoCutBoundaryDetectionSample] {
         await withCheckedContinuation { continuation in
             let generator = AVAssetImageGenerator(asset: asset)
             generator.appliesPreferredTrackTransform = true
             generator.maximumSize = CGSize(width: 144, height: 81)
-            generator.requestedTimeToleranceBefore = CMTime(seconds: 0.08, preferredTimescale: 600)
-            generator.requestedTimeToleranceAfter = CMTime(seconds: 0.08, preferredTimescale: 600)
+            generator.requestedTimeToleranceBefore = requestedTimeToleranceBefore
+            generator.requestedTimeToleranceAfter = requestedTimeToleranceAfter
 
             let lock = NSLock()
             var remaining = times.count

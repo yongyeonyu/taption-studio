@@ -35,6 +35,31 @@
   the policy before exact promotion, and ruler handles, magnetic snapping, and
   connected-iPad visual proof remain live in `ACTION_ITEMS.md`.
 
+### `manual-vad-cut-boundary-detection-ruler-snap-and-stt-alignment` runtime follower wiring slice
+
+- 완료: Dex가 manual `VAD` cut-boundary runtime completion을 follower
+  verification result 기준으로 연결했다. `VideoCutBoundaryBackgroundDetector`
+  now performs a low-resolution scout first, then samples exact frames around
+  each provisional candidate for `VideoCutBoundaryVerificationPolicy`.
+- 완료: manual `VAD` completion now merges confirmed follower rows as
+  `cut_exact`, keeps `refine_pending` rows as `cut_detected`, and logs/drops
+  rejected rows from the candidate store. Per-candidate logs use
+  `cut_boundary_manual_vad_candidate_verified` with
+  `source=manual_vad_precise_detection`, `detector_stage=follower`,
+  `timeline_frame`, `provisional_frame`, `timeline_sec`, `source_fps`,
+  `status`, and optional `rejection_reason`.
+- 완료: no-overwrite proof fields now include frame-set preservation:
+  `preserved_existing_exact_candidate_frames`, in addition to the older count
+  monotonicity field, for both manual `VAD` and background prescan store-update
+  logs.
+- 완료: focused tests cover detection-result separation, mixed exact/detected
+  store merging, and source guards proving manual `VAD` no longer merges raw
+  detector frames directly.
+- Proof boundary: source/focused-test proof only. Connected-iPad manual `VAD`
+  logs must still prove real candidate, confirmed, rejected, refine-pending,
+  no-overwrite, and source-fps behavior. Ruler triangle handles, magnetic
+  snapping beyond subtitle boundaries, and ruler/device visual proof remain live.
+
 ### `photos-album-project-reopen-video-restore-regression` attempted closeout (retracted)
 
 - Dex correction (`2026-07-07`): 이 항목은 완료가 아니다. CPD/owner-directed

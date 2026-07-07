@@ -1199,11 +1199,21 @@
      insufficient visual delta, and unsampled pending candidates.
      This is source/test readiness only; the manual VAD runtime still has to
      route provisional candidates through this policy before exact promotion.
+  9. `2026-07-07` Dex runtime wiring slice: manual `VAD` cut-boundary completion
+     now uses exact-frame follower samples from the detector result before
+     merging candidates. Confirmed follower rows merge as `cut_exact`,
+     `refine_pending` rows remain `cut_detected`, rejected rows are logged and
+     dropped from the candidate store, and both manual `VAD` and background
+     prescan logs now include frame-set preservation proof for existing exact
+     candidates, not only count monotonicity. This remains source/focused-test
+     proof; connected-iPad manual `VAD` logs still have to prove real candidate,
+     confirmed, rejected, merge/no-overwrite, and source-fps behavior.
 - Remaining actions:
-  1. Keep media-load and current manual-VAD scan results as provisional preview;
-     route the manual `VAD` path through the new follower verification policy
-     before any detected candidate is promoted to exact, update progress/logs,
-     and continue merging without overwriting saved exact/user boundaries.
+  1. Keep media-open low-resolution prescan as provisional preview and use
+     manual `VAD` follower verification logs as the runtime detector authority;
+     continue hardening device proof and runtime fixtures so confirmed exact,
+     rejected veto, refine-pending preview, and existing exact/user boundary
+     preservation are proven by behavior, not only source/focused tests.
      - VAD-triggered desktop parity sub-slice (`2026-07-06` owner intake):
        when the user confirms `VAD`, run a video-frame pioneer -> follower
        cut-boundary pass, not an audio-only pass. The iPad scout may emit

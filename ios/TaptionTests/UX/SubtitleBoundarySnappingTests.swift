@@ -40,6 +40,25 @@ struct SubtitleBoundarySnappingTests {
         #expect(store.candidates.map(\.kind) == [.detected, .detected])
     }
 
+    @Test func cutBoundaryCandidateStoreMergesVerifiedExactAndPendingDetectedFrames() {
+        let store = TimelineCutBoundaryCandidateStore.exact(frames: [45], totalFrames: 120)
+            .merging(
+                [
+                    TimelineCutBoundaryCandidate(frame: 45, kind: .detected),
+                    TimelineCutBoundaryCandidate(frame: 90, kind: .exact),
+                    TimelineCutBoundaryCandidate(frame: 135, kind: .detected)
+                ],
+                totalFrames: 180
+            )
+
+        #expect(store.totalFrames == 180)
+        #expect(store.candidates.map(\.frame) == [45, 90, 135])
+        #expect(store.candidates.map(\.kind) == [.exact, .exact, .detected])
+        #expect(store.exactCount == 2)
+        #expect(store.exactFrames == Set([45, 90]))
+        #expect(store.detectedCount == 1)
+    }
+
     @Test func projectMetadataCandidateStoreMergesClipAndSidecarCutBoundaries() {
         let clips = [
             AISSProjectMappedClip(
