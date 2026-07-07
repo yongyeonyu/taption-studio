@@ -83,52 +83,48 @@
      audit now requires the comprehensive physical two-finger slice row to carry
      `touch_event_source=ui_touch` before this item can be accepted, preventing
      replay/synthetic rows from closing the physical UITouch gate.
-  2. Photos album project reopen: source fallback/rebuild hardening is on main,
-     but the item remains live until a current-session connected-iPad reopen of
-     the real BMW iX3 album-backed project passes the same-trace player-ready
-     log gate. Direct Photos picker success remains control-only.
-  3. Project open time-to-interactive and tap feedback: immediate project-row
+  2. Project open time-to-interactive and tap feedback: immediate project-row
      pressed feedback is now implemented as a local/install slice; project open
      must still stop blocking first interaction on synchronous project/SRT/
      reference parsing. Keep this separate from Photos album restore
      correctness and launch-path proof.
-  4. iPad keyboard stuck dismissal: a focus-reacquisition source fix is pushed,
+  3. iPad keyboard stuck dismissal: a focus-reacquisition source fix is pushed,
      but affected-workflow real-device logs and closure proof are still required.
-  5. Restore external keyboard input regression: previously shipped hardware
+  4. Restore external keyboard input regression: previously shipped hardware
      keyboard shortcuts/text edit routes must be reproduced and restored before
      the new hardware-keyboard inline no-layout-lift UX is layered on top.
-  6. Hardware-keyboard inline subtitle edit mode: when an external keyboard is
+  5. Hardware-keyboard inline subtitle edit mode: when an external keyboard is
      connected, edit mode must enter the yellow/cursor subtitle edit state
      without presenting software-keyboard layout lift.
-  7. Manual VAD menu: VAD now stays idle on load, the bottom-menu `VAD` popup
+  6. Manual VAD menu: VAD now stays idle on load, the bottom-menu `VAD` popup
      can start explicit detection, Auto Caption runs VAD preflight when needed,
      and the popup can deep-link to the existing advanced VAD settings.
-  8. Manual VAD-linked cut boundaries: existing media-load cut candidate
+  7. Manual VAD-linked cut boundaries: existing media-load cut candidate
      background scan stays provisional, and manual VAD now also triggers a
      provisional cut-candidate scan/merge foundation. Current runtime
      candidates persist through local project save and autosave env, while
      precise cut-boundary detection, ruler edit handles, magnetic snapping, and
      Whisper edge forcing remain open.
-  9. Recognition model lifecycle: Medium manifest-accepted install/relaunch
+  8. Recognition model lifecycle: Medium manifest-accepted install/relaunch
      proof and VAD accuracy acceptance are still open; Dex may choose an
      acceptable Medium replacement by quality/capacity constraints if the
      current route remains unavailable.
-  10. App Store closeout: tracked TestFlight VALID probe summaries are accepted
+  9. App Store closeout: tracked TestFlight VALID probe summaries are accepted
      when ignored local logs are absent, but account-side App Store Text,
      metadata, privacy, screenshots, review notes, and paid pricing are
      owner/account decisions and remain unverified.
-  11. NLE compatibility: local Taption package/FCPXML compatibility gates pass;
+  10. NLE compatibility: local Taption package/FCPXML compatibility gates pass;
       owner approved attempting LumaFusion/VLLO native-format work despite
       missing public docs, connected-device multiclip touch proof remains open,
       and commercial cut-edit clip-length affordance needs staged proof.
-  12. iPhone support: Release target expansion to iPhone is owner-approved now;
+  11. iPhone support: Release target expansion to iPhone is owner-approved now;
       low-end phone connected-device performance proof is still required before
       public release confidence.
-  13. High-tier STT1/STT2/VAD: split-source audit false-fails are fixed; owner
+  12. High-tier STT1/STT2/VAD: split-source audit false-fails are fixed; owner
       approved public/default exposure once internal proof passes.
-  14. RNNoise: owner approved proceeding from prototype/source review; connected/
+  13. RNNoise: owner approved proceeding from prototype/source review; connected/
       low-end performance and artifact evidence remain required proof surfaces.
-  15. Commercial NLE editing UX adoption: several clean-room interaction
+  14. Commercial NLE editing UX adoption: several clean-room interaction
       candidates have landed, but connected-device drag/trim/ripple behavior
       proof and the remaining staged clip-operation gates are still open.
       Handoff wording such as "all 7 candidates done" means source slices landed
@@ -137,20 +133,19 @@
 - order:
   1. `nle-render-engine-restructure-retained-surfaces`
   2. `touch-latency-procreate-class-input-pipeline`
-  3. `photos-album-project-reopen-video-restore-regression`
-  4. `project-open-time-to-interactive-and-browser-tap-feedback`
-  5. `ipad-keyboard-spurious-popup-stuck-dismissal`
-  6. `restore-external-keyboard-input-regression`
-  7. `hardware-keyboard-inline-subtitle-edit-mode`
-  8. `manual-vad-menu-and-explicit-speech-region-detection`
-  9. `manual-vad-cut-boundary-detection-ruler-snap-and-stt-alignment`
-  10. `recognition-model-lifecycle-hardening`
-  11. `app-store-closeout`
-  12. `nle-project-compatibility-and-multiclip-editing`
-  13. `ipad-portrait-refinement-and-iphone-support`
-  14. `high-tier-stt1-stt2-vad-ensemble`
-  15. `rnnoise-audio-noise-reduction`
-  16. `commercial-nle-editing-ux-adoption`
+  3. `project-open-time-to-interactive-and-browser-tap-feedback`
+  4. `ipad-keyboard-spurious-popup-stuck-dismissal`
+  5. `restore-external-keyboard-input-regression`
+  6. `hardware-keyboard-inline-subtitle-edit-mode`
+  7. `manual-vad-menu-and-explicit-speech-region-detection`
+  8. `manual-vad-cut-boundary-detection-ruler-snap-and-stt-alignment`
+  9. `recognition-model-lifecycle-hardening`
+  10. `app-store-closeout`
+  11. `nle-project-compatibility-and-multiclip-editing`
+  12. `ipad-portrait-refinement-and-iphone-support`
+  13. `high-tier-stt1-stt2-vad-ensemble`
+  14. `rnnoise-audio-noise-reduction`
+  15. `commercial-nle-editing-ux-adoption`
 
 ## Execution Grouping / Agent Distribution
 
@@ -227,12 +222,12 @@
     take collapse heuristics may inform an audio/subtitle auxiliary lane only;
     they must not replace visual cut-boundary authority.
   - Group D, project-open:
-    `project-open-time-to-interactive-and-browser-tap-feedback` and
-    `photos-album-project-reopen-video-restore-regression`. Keep project-open
-    speed/pressed feedback separate from album-backed restore correctness. Keep
-    stale-identifier restore/fallback regression tests green when touching
-    project open, and keep treating direct Photos picker success as only a
-    control.
+    `project-open-time-to-interactive-and-browser-tap-feedback`. Album-backed
+    Photos reopen video restore was closed on `2026-07-07` by direct owner
+    device confirmation ("이제 된다" / A안 강행); see `complete_action_item.md`.
+    Keep the stale-identifier restore/fallback regression tests green when
+    touching project open, and keep treating direct Photos picker success as
+    only a control.
   - Group E, NLE multiclip editing + playback clip operations:
     `nle-project-compatibility-and-multiclip-editing`, including staged clip
     length affordance, playhead slice action menu, upward-handle clip split, and
@@ -738,68 +733,6 @@
   - `ios/Taption/UX/Release/TimelineRenderClock.swift`
   - `ios/Taption/UX/Release/TimelineSnapshot.swift`
   - `ios/Taption/UI/Release/TimelineTrackHostView.swift`
-
-### `photos-album-project-reopen-video-restore-regression`
-
-- Owner report (`2026-07-06`/`2026-07-07` owner intake): album-backed `.aissproj`
-  projects such as `BMW iX3.aissproj` still fail to reopen their Photos video,
-  while manually choosing the same video through the Photos picker can succeed.
-  `2026-07-07` intake repeated that the saved project file still does not open
-  its album video, so the remaining gate must prove the actual project reopen
-  route rather than the direct picker control path.
-- Current source status:
-  1. Project-level/stale per-clip `ph://` restore and mixed-source fan-out
-     guards exist in source/tests.
-  2. `2026-07-07` Dex follow-up found the copied BMW project shape:
-     project-level `photo_library_identifier` differs from the per-clip
-     `ph://` source, with 62 video split clips under one `clip_0_001` lineage.
-  3. The latest collected failing trace
-     `20260707-090511-photos-project-reopen-after-9b6c78591` was stale relative
-     to the latest app launch, so it cannot be used as current-build behavior
-     failure or closure.
-- Current implementation follow-up:
-  1. Photos reopen analyzer must ignore project-open traces older than the
-     latest `app_launched` event when using `--latest-trace`.
-  2. If per-clip Photos reattach fails but project-level fallback successfully
-     attaches runtime assets, NLE multisource composition rebuild must still be
-     scheduled and reach `nle_multisource_player_ready`.
-  3. `2026-07-07` source hardening now treats early missing-runtime-asset
-     composition skips as recovered only when a later successful rebuild exists,
-     and rewrites project-level fallback-attached clip `sourceURL`s to the
-     working Photos identifier so the next save/autosave does not keep stale
-     per-clip `ph://` identities.
-  4. `2026-07-07` fallback rebuild guard now lets the outer
-     `photo_library_runtime_reattached` rebuild own the post-fallback player
-     refresh, so the project-level fallback attach cannot preempt the ready
-     proof with a same-signature intermediate rebuild.
-- Remaining proof gate:
-  1. Install/launch the current main build on connected iPad
-     `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`.
-  2. Reopen a pre-heal copy of the real BMW iX3 album-backed project from
-     all real reopen paths that can regress: project file open, recent project
-     open, and autosave recovery. Do not use direct Photos picker as closure,
-     and do not use a copy that was already saved/autosaved after
-     `nle_photo_clip_source_identifier_healed`, because that no longer proves
-     stale per-clip `ph://` recovery.
-  3. Run `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E DEVICE_LABEL=photos-project-reopen-proof Scripts/run_photos_project_reopen_log_gate.sh`.
-  4. Accept only `passed_multiclip_nle_ready` or `passed_single_clip_direct_ready`
-     with same-trace `ready_to_play`, then start playback once to prove the
-     restored player is usable. The same `project_open_trace_id` must cover
-     `project_loaded` -> `project_photo_video_restore_requested` ->
-     `project_photo_video_loaded/restored` or an exact failure reason ->
-     runtime attach/reattach -> multisource composition rebuild ->
-     `nle_multisource_player_ready`.
-  5. Classify failures explicitly as `no_current_reopen_attempt`,
-     `missing_trace_id`, `not_authorized`, `limited_missing_asset`,
-     `asset_not_found`, `av_asset_unavailable`, `missing_runtime_asset`,
-     `player_not_ready`, `chain_mismatch`, or `no_recovery_ui`. If logs have no
-     reopen attempt after the latest launch, treat the run as an automation/manual
-     flow miss, not as a hotfix failure. Direct picker success remains
-     control-only.
-  6. If the accepted run uses `recovered_project_level_fallback`, treat that as
-     Photos restore/player-ready proof only. Per-clip visual/timeline correctness
-     remains a separate proof surface and must not be inferred from fallback
-     player readiness alone.
 
 ### `project-open-time-to-interactive-and-browser-tap-feedback`
 

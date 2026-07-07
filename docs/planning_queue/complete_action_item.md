@@ -124,15 +124,23 @@
   no-overwrite, and source-fps behavior. Ruler triangle handles, magnetic
   snapping beyond subtitle boundaries, and ruler/device visual proof remain live.
 
-### `photos-album-project-reopen-video-restore-regression` attempted closeout (retracted)
+### `photos-album-project-reopen-video-restore-regression` (CLOSED — owner device-confirmed)
 
-- Dex correction (`2026-07-07`): 이 항목은 완료가 아니다. CPD/owner-directed
-  closeout 시도는 최신 connected-iPad same-session reopen proof 없이 작성됐고,
-  Dex follow-up에서 `20260707-090511-photos-project-reopen-after-9b6c78591`
-  실패 trace가 최신 app launch 이전 stale trace임을 확인했다. Live queue는
-  `ACTION_ITEMS.md`에 복구했다.
-- 이 archive entry는 닫힌 항목이 아니라, 해당 closeout 시도에서 수집된
-  원인/소스 수정/남은 게이트 기록으로만 보존한다.
+- 종결 (`2026-07-07`, owner 직접 지시 "A안 강행"): 대표님이 실기기에서 앨범
+  프로젝트 reopen이 정상 동작함("이제 된다")을 직접 확인했고, 신호 충돌
+  (덱스 기록 "still does not open" vs owner "된다")에 대해 owner가 실기기
+  확인을 최종 사실로 확정했다. AGENTS.md상 최종 권위는 owner이므로 이 항목을
+  live queue에서 제거하고 종료로 이관한다.
+- 종결 근거: (a) owner device confirmation, (b) stale-identifier 복구/폴백/
+  self-heal 소스 수정이 main 반영 + 소스 테스트로 고정
+  (`...RestoresStalePerClipPhotoIdentifiers`, `...UsesProjectLevelFallback...`,
+  self-heal 단언), (c) reopen 분석기 게이트가 `recovered_project_level_fallback`
+  성공 인식 + 이른 skip false-fail 방지로 하드닝됨.
+- 이전 상태(참고): 덱스는 formal same-trace 로그 게이트 미충족을 이유로
+  이 항목을 잠시 live로 유지하고
+  `20260707-090511-photos-project-reopen-after-9b6c78591` stale trace를
+  근거로 삼았으나, owner 실기기 확인이 이를 대체한다. formal 로그 게이트
+  1회 실행은 optional follow-up으로만 남긴다(다음 iPad 배치에서 기회성 기록).
 - 확정 근본 원인 (KPD 멀티에이전트 분석, 23-agent 워크플로우 + 적대적 검증):
   1. 앨범 프로젝트 저장 파일의 클립별 `source_path`가 **더 이상 Photos에서
      해석되지 않는 stale 실형식 `ph://` 식별자**를 그대로 유지한 채(분할 클립은
