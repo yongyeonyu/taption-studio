@@ -183,15 +183,15 @@
   `photoLibraryRuntimeReattachmentUsesProjectLevelFallbackForStaleSplitClipIdentifiers`
   신규 3종 + 기존 mixed restore/defer, missing-asset honesty, duplicate-clip,
   unrelated-file fanout 회귀 5종. 신규 테스트는 KPD/Dex 동시 세션 공동 작성).
-- 남은 게이트 처리 현황 (`2026-07-07` 후속 세션; live item은 Dex가
-  `ACTION_ITEMS.md`에 복구):
-  1. [live 유지] connected-iPad에서 실제 BMW iX3.aissproj reopen 후 현재 세션
-     `project_open_trace_id` 체인 + `nle_multisource_player_ready`
+- 처리 현황 (`2026-07-07`; owner device confirmation "이제 된다" + "A안 강행"
+  지시로 종결. 아래 1번은 종결 사유가 아니라 optional proof-ledger 위생 항목):
+  1. [optional follow-up] connected-iPad에서 실제 BMW iX3.aissproj reopen 후
+     현재 세션 `project_open_trace_id` 체인 + `nle_multisource_player_ready`
      `ready_to_play` proof 캡처 (`Scripts/run_photos_project_reopen_log_gate.sh`).
-     기존 실패 로그 캡처(20260707-043120)는 전부 수정 이전 build 120
-     세션이었다는 점에 주의(캡처 라벨은 설치 시점만 의미). 참고: owner가
-     `2026-07-07` 실기기에서 "이제 된다"로 동작을 직접 확인했다 — formal
-     same-trace log gate proof만 남은 상태다.
+     기존 실패 로그 캡처(20260707-043120, 20260707-090511)는 전부 수정 이전
+     build 또는 stale trace(`no_current_project_reopen_attempt`)라 현재 빌드
+     동작 증거가 아니다(캡처 라벨은 설치 시점만 의미). owner 실기기 확인이
+     이미 있으므로 이 log gate는 재현 시 기록용으로만 1회 돌린다.
   2. [완료] 영속 self-heal: `attachNLEPhotoLibraryRuntimeAsset`가 프로젝트
      레벨 identity로 부착한 클립(식별자 비매칭 클립)의 sourceURL을 실제
      복원된 식별자 `ph://` URL로 재기록하고

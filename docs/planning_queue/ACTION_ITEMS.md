@@ -53,8 +53,8 @@
 
 ## Live Action Item Order
 
-- remaining live action item count: `16`
-- current active order: `1 / 16`
+- remaining live action item count: `15`
+- current active order: `1 / 15`
 - current active item: `nle-render-engine-restructure-retained-surfaces`
 - Detailed completed proof context for the live queue moved to
   `docs/planning_queue/complete_action_item.md`; current executable evidence
