@@ -1548,9 +1548,11 @@
   6. Context actions on segment: a long-press/right-edge action menu
      surfacing split/merge/delete/marker in one place (OpenCut
      `context-menu.tsx`). We expose these via separate gestures only.
-     **In progress — reusing existing popup pattern (not SwiftUI
-     `.contextMenu`, which triple-conflicts with long-press-merge / UIKit
-     recognizer / trackpad).**
+     **Owner-deferred**: SwiftUI `.contextMenu` triple-conflicts with
+     long-press-merge / UIKit recognizer / trackpad gesture policy, so the
+     trigger choice (selected segment `...` button, trackpad two-finger tap,
+     or another explicit affordance) needs a separate owner UX decision before
+     implementation.
   7. **[LANDED — owner "후보 3~7 승인", commit `685e02533`]** Playhead
      auto-scroll page-jump: `TimelinePlaybackFollowPolicy` (launch-frozen
      flag `AISS_TIMELINE_PAGE_JUMP_FOLLOW`, default off / dark) +

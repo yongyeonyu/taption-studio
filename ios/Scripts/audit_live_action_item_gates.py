@@ -1598,6 +1598,8 @@ def commercial_nle_editing_ux_adoption_item(repo_root: Path) -> dict[str, Any]:
         candidate_window = action_text[max(0, marker_index - 220): marker_index + 260]
         if "[LANDED" in candidate_window:
             candidate_status[key] = "landed"
+        elif "Owner-deferred" in candidate_window or "owner-deferred" in candidate_window:
+            candidate_status[key] = "deferred"
         elif "In progress" in candidate_window or "in progress" in candidate_window:
             candidate_status[key] = "in_progress"
         else:
@@ -1612,11 +1614,18 @@ def commercial_nle_editing_ux_adoption_item(repo_root: Path) -> dict[str, Any]:
         for key, status in candidate_status.items()
         if status == "in_progress"
     ]
+    deferred_candidates = [
+        key
+        for key, status in candidate_status.items()
+        if status == "deferred"
+    ]
     blocked_reasons = []
     if landed_candidate_count == 0:
         blocked_reasons.append("commercial_nle_uiux_slices_not_implemented")
     if in_progress_candidates:
         blocked_reasons.append("commercial_nle_uiux_slices_still_in_progress")
+    if deferred_candidates:
+        blocked_reasons.append("commercial_nle_uiux_slices_owner_deferred")
     blocked_reasons.append("connected_ipad_ux_proof_missing")
     safely_blocked = (
         action_item_present
@@ -1632,7 +1641,7 @@ def commercial_nle_editing_ux_adoption_item(repo_root: Path) -> dict[str, Any]:
         "blocked_reasons": blocked_reasons,
         "next_unblock_actions": [
             "Capture connected-iPad visual/touch proof for the landed commercial-NLE UI/UX slices before closing this item.",
-            "Finish the remaining context-actions slice using the existing popup pattern, clean-room, if still wanted.",
+            "Resolve the owner-deferred context-actions trigger before implementing that slice.",
             "Keep per-slice owner verdicts and rollback/default-off flags distinct from implementation commits.",
         ],
         "proof_boundary": [
@@ -1646,6 +1655,7 @@ def commercial_nle_editing_ux_adoption_item(repo_root: Path) -> dict[str, Any]:
             "candidate_status": candidate_status,
             "landed_candidate_count": landed_candidate_count,
             "in_progress_candidates": in_progress_candidates,
+            "deferred_candidates": deferred_candidates,
             "clean_room_only": clean_room_only,
         },
     }
