@@ -40,6 +40,23 @@ def project_open_rows(trace_id: str = "open-1", start_ms: float = 1000) -> list[
     ]
 
 
+def project_open_rows_with(
+    offset_overrides: dict[str, float],
+    *,
+    trace_id: str = "open-1",
+    start_ms: float = 1000,
+    extra_fields: dict[str, object] | None = None,
+) -> list[dict[str, object]]:
+    rows = project_open_rows(trace_id=trace_id, start_ms=start_ms)
+    for row in rows:
+        event = row["event"]
+        if event in offset_overrides:
+            row["timestamp_ms"] = start_ms + offset_overrides[event]
+        if extra_fields:
+            row.update(extra_fields)
+    return rows
+
+
 class ProjectOpenTimingAnalyzerTests(unittest.TestCase):
     def run_analyzer(self, log: Path, *args: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
@@ -240,6 +257,133 @@ class ProjectOpenTimingAnalyzerTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
         self.assertEqual(payload["status"], "pass")
         self.assertEqual(payload["durations_ms"]["tap_to_project_open_complete_ms"], 360)
+
+
+    def test_scenario_large_subtitle_reference_passes_within_budget(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            log = Path(temp) / "project-open.jsonl"
+            write_jsonl(log, project_open_rows())
+            result = self.run_analyzer(log, "--scenario", "large_subtitle_reference")
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["status"], "pass")
+        self.assertEqual(payload["scenario"], "large_subtitle_reference")
+        self.assertEqual(payload["scenario_source"], "flag")
+        # The scenario budget populates the effective thresholds.
+        self.assertEqual(payload["thresholds_ms"]["tap_to_shell_interactive_ms"], 150)
+        self.assertEqual(
+            payload["thresholds_ms"]["tap_to_first_subtitle_paint_ms"], 400
+        )
+
+    def test_scenario_photos_backed_passes_within_budget(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            log = Path(temp) / "project-open.jsonl"
+            write_jsonl(log, project_open_rows())
+            result = self.run_analyzer(log, "--scenario", "photos_backed")
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["status"], "pass")
+        self.assertEqual(payload["scenario"], "photos_backed")
+        self.assertEqual(payload["thresholds_ms"]["media_attach_duration_ms"], 600)
+
+    def test_scenario_large_subtitle_reference_fails_stage_over_budget(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            log = Path(temp) / "project-open.jsonl"
+            rows = project_open_rows_with(
+                {"project_subtitles_first_painted": 450, "project_open_complete": 520}
+            )
+            write_jsonl(log, rows)
+            result = self.run_analyzer(log, "--scenario", "large_subtitle_reference")
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["status"], "fail")
+        self.assertIn(
+            "tap_to_first_subtitle_paint_ms_too_high_value_450_max_400",
+            payload["failures"],
+        )
+
+    def test_scenario_matrix_distinguishes_first_paint_budget(self) -> None:
+        # first paint at +350ms is within the large_subtitle budget (400) but
+        # over the photos_backed budget (300): one fixture, two verdicts.
+        with tempfile.TemporaryDirectory() as temp:
+            log = Path(temp) / "project-open.jsonl"
+            write_jsonl(log, project_open_rows_with({"project_subtitles_first_painted": 350}))
+
+            large = self.run_analyzer(log, "--scenario", "large_subtitle_reference")
+            photos = self.run_analyzer(log, "--scenario", "photos_backed")
+
+        self.assertEqual(large.returncode, 0, large.stderr + large.stdout)
+        self.assertEqual(json.loads(large.stdout)["status"], "pass")
+
+        self.assertEqual(photos.returncode, 5)
+        self.assertIn(
+            "tap_to_first_subtitle_paint_ms_too_high_value_350_max_300",
+            json.loads(photos.stdout)["failures"],
+        )
+
+    def test_scenario_selected_from_input_field(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            log = Path(temp) / "project-open.jsonl"
+            rows = project_open_rows_with(
+                {}, extra_fields={"project_open_scenario": "photos_backed"}
+            )
+            write_jsonl(log, rows)
+            result = self.run_analyzer(log)
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["scenario"], "photos_backed")
+        self.assertEqual(payload["scenario_source"], "input")
+        self.assertEqual(payload["thresholds_ms"]["tap_to_shell_interactive_ms"], 180)
+
+    def test_unknown_scenario_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            log = Path(temp) / "project-open.jsonl"
+            write_jsonl(log, project_open_rows())
+            result = self.run_analyzer(log, "--scenario", "made_up_scenario")
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertIn(
+            "unknown_project_open_scenario_made_up_scenario",
+            payload["failures"],
+        )
+
+    def test_explicit_flag_overrides_scenario_budget(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            log = Path(temp) / "project-open.jsonl"
+            write_jsonl(log, project_open_rows())
+            result = self.run_analyzer(
+                log,
+                "--scenario",
+                "large_subtitle_reference",
+                "--max-tap-to-shell-ms",
+                "60",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["thresholds_ms"]["tap_to_shell_interactive_ms"], 60)
+        self.assertIn(
+            "tap_to_shell_interactive_ms_too_high_value_80_max_60",
+            payload["failures"],
+        )
+
+    def test_no_scenario_preserves_single_run_behavior(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            log = Path(temp) / "project-open.jsonl"
+            write_jsonl(log, project_open_rows())
+            result = self.run_analyzer(log)
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertIsNone(payload["scenario"])
+        self.assertIsNone(payload["scenario_source"])
+        # With no scenario and no --max-* flags, every stage threshold stays None.
+        self.assertTrue(all(value is None for value in payload["thresholds_ms"].values()))
 
 
 if __name__ == "__main__":
