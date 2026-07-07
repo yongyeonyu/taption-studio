@@ -71,6 +71,66 @@ APP_LAUNCH_EVENTS = (
     "app_launched",
 )
 
+# Two-scenario threshold matrix. Each scenario supplies its own per-stage
+# tap-to-shell and first-paint budgets (plus the surrounding stage budgets) so
+# Dex's device gate is one command per scenario:
+#   --scenario large_subtitle_reference   (a large reference subtitle set:
+#       heavier first paint, still-fast interactive shell)
+#   --scenario photos_backed              (Photos-library-backed media:
+#       heavier media attach, moderate first paint)
+# Explicit --max-* flags always override the scenario budget for that stage, so
+# the pre-existing single-run behavior (no scenario, thresholds from flags) is
+# unchanged.
+SCENARIO_THRESHOLDS: dict[str, dict[str, float]] = {
+    "large_subtitle_reference": {
+        "tap_to_browser_dismiss_started_ms": 40.0,
+        "tap_to_shell_interactive_ms": 150.0,
+        "tap_to_first_subtitle_paint_ms": 400.0,
+        "media_attach_duration_ms": 250.0,
+        "tap_to_project_open_complete_ms": 900.0,
+    },
+    "photos_backed": {
+        "tap_to_browser_dismiss_started_ms": 40.0,
+        "tap_to_shell_interactive_ms": 180.0,
+        "tap_to_first_subtitle_paint_ms": 300.0,
+        "media_attach_duration_ms": 600.0,
+        "tap_to_project_open_complete_ms": 1200.0,
+    },
+}
+
+SCENARIO_FIELDS = (
+    "project_open_scenario",
+    "scenario",
+)
+
+
+def resolve_scenario(
+    records: list[dict[str, Any]],
+    scenario_flag: str | None,
+) -> tuple[str | None, str | None, list[str]]:
+    """Resolve the active scenario from the --scenario flag or an input field.
+
+    Returns (scenario, source, distinct_input_values). ``source`` is "flag" when
+    the flag selected it, "input" when a scenario field in the log selected it,
+    or None when no scenario is active. ``distinct_input_values`` reports every
+    distinct scenario value seen in the log so callers can flag ambiguity.
+    """
+
+    distinct: list[str] = []
+    for record in records:
+        for field in SCENARIO_FIELDS:
+            value = record.get(field)
+            if isinstance(value, str) and value and value not in distinct:
+                distinct.append(value)
+
+    if scenario_flag is not None:
+        return scenario_flag, "flag", distinct
+
+    if len(distinct) == 1:
+        return distinct[0], "input", distinct
+
+    return None, None, distinct
+
 
 @dataclass(frozen=True)
 class InvalidJSONLine:
@@ -358,6 +418,7 @@ def analyze(
     max_media_attach_duration_ms: float | None = None,
     max_tap_to_project_open_complete_ms: float | None = None,
     require_deferred_work_after_shell: bool = False,
+    scenario: str | None = None,
 ) -> dict[str, Any]:
     records, invalid_json = load_jsonl(paths)
     events = project_open_events(records)
@@ -370,6 +431,21 @@ def analyze(
     )
     events_by_alias = first_event_by_alias(selected_events)
     failures: list[str] = []
+
+    resolved_scenario, scenario_source, scenario_input_values = resolve_scenario(
+        records, scenario
+    )
+    if scenario is None and len(scenario_input_values) > 1:
+        failures.append(
+            "ambiguous_project_open_scenario_" + "_".join(sorted(scenario_input_values))
+        )
+        resolved_scenario = None
+        scenario_source = None
+    if resolved_scenario is not None and resolved_scenario not in SCENARIO_THRESHOLDS:
+        failures.append(f"unknown_project_open_scenario_{resolved_scenario}")
+        resolved_scenario = None
+        scenario_source = None
+    scenario_budget = SCENARIO_THRESHOLDS.get(resolved_scenario or "", {})
 
     if invalid_json and not allow_invalid_json:
         failures.append(f"invalid_json_record_count_{len(invalid_json)}")
@@ -447,12 +523,23 @@ def analyze(
         ),
     }
 
-    thresholds = {
+    explicit_thresholds = {
         "tap_to_browser_dismiss_started_ms": max_browser_dismiss_start_ms,
         "tap_to_shell_interactive_ms": max_tap_to_shell_ms,
         "tap_to_first_subtitle_paint_ms": max_tap_to_first_subtitle_paint_ms,
         "media_attach_duration_ms": max_media_attach_duration_ms,
         "tap_to_project_open_complete_ms": max_tap_to_project_open_complete_ms,
+    }
+    # Effective threshold per stage: an explicit --max-* flag always wins;
+    # otherwise fall back to the selected scenario's budget (or None when no
+    # scenario is active, which preserves the original single-run behavior).
+    thresholds = {
+        name: (
+            explicit_value
+            if explicit_value is not None
+            else scenario_budget.get(name)
+        )
+        for name, explicit_value in explicit_thresholds.items()
     }
     for name, threshold in thresholds.items():
         failure = threshold_failure(name, durations.get(name), threshold)
@@ -495,6 +582,11 @@ def analyze(
         "event_offsets": event_offsets,
         "durations_ms": durations,
         "thresholds_ms": thresholds,
+        "explicit_thresholds_ms": explicit_thresholds,
+        "scenario": resolved_scenario,
+        "scenario_source": scenario_source,
+        "scenario_thresholds_ms": scenario_budget or None,
+        "available_scenarios": sorted(SCENARIO_THRESHOLDS),
         "require_deferred_work_after_shell": require_deferred_work_after_shell,
     }
 
@@ -509,6 +601,16 @@ def main() -> int:
     )
     parser.add_argument("--log", action="append", required=True, type=Path)
     parser.add_argument("--trace-id")
+    parser.add_argument(
+        "--scenario",
+        help=(
+            "Select a scenario threshold budget: "
+            + ", ".join(sorted(SCENARIO_THRESHOLDS))
+            + ". When omitted, a scenario may be read from a "
+            "project_open_scenario/scenario field in the log. Explicit --max-* "
+            "flags override the scenario budget for that stage."
+        ),
+    )
     parser.add_argument("--latest-trace", action="store_true")
     parser.add_argument("--allow-invalid-json", action="store_true")
     parser.add_argument("--max-browser-dismiss-start-ms", type=float)
@@ -531,6 +633,7 @@ def main() -> int:
         max_media_attach_duration_ms=args.max_media_attach_duration_ms,
         max_tap_to_project_open_complete_ms=args.max_tap_to_project_open_complete_ms,
         require_deferred_work_after_shell=args.require_deferred_work_after_shell,
+        scenario=args.scenario,
     )
     output = json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True)
     print(output)

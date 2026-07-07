@@ -230,7 +230,7 @@ extension ContentViewModelTests {
         })
     }
 
-    @Test func internalBuildUnavailableSRTExportAdRetriesWithSampleInterstitial() async {
+    @Test func internalBuildUnavailableSRTExportAdRetriesWithSampleInterstitial() async throws {
         let recorder = AutomationEventRecorder()
         let adProbe = SequencedAdMobAdServingProbe(statuses: [.unavailable, .completed])
         let model = ContentViewModel(
@@ -252,7 +252,7 @@ extension ContentViewModelTests {
         await waitForViewModelTasks(until: { model.isSRTExportPresented })
 
         let requests = adProbe.requests
-        #expect(requests.count == 2)
+        try #require(requests.count == 2)
         #expect(requests[0].adUnit?.adUnitID == AdMobRuntimeConfiguration.current().saveInterstitialAdUnitID)
         #expect(requests[0].adUnit?.isTestUnit == false)
         #expect(requests[1].adUnit?.adUnitID == AdMobRuntimeConfiguration.sampleInterstitialAdUnitID)
@@ -297,7 +297,7 @@ extension ContentViewModelTests {
         })
     }
 
-    @Test func internalBuildUnavailableSubtitleVideoExportAdRetriesWithSampleRewardedAd() async {
+    @Test func internalBuildUnavailableSubtitleVideoExportAdRetriesWithSampleRewardedAd() async throws {
         let recorder = AutomationEventRecorder()
         let adProbe = SequencedAdMobAdServingProbe(statuses: [.unavailable, .completed])
         let model = ContentViewModel(
@@ -326,7 +326,7 @@ extension ContentViewModelTests {
         })
 
         let requests = adProbe.requests
-        #expect(requests.count == 2)
+        try #require(requests.count == 2)
         #expect(requests[0].adUnit?.adUnitID == AdMobRuntimeConfiguration.current().rewardedExportAdUnitID)
         #expect(requests[0].adUnit?.isTestUnit == false)
         #expect(requests[1].adUnit?.adUnitID == AdMobRuntimeConfiguration.sampleRewardedExportAdUnitID)
@@ -1451,7 +1451,7 @@ extension ContentViewModelTests {
         #expect(launchAdResult != nil)
     }
 
-    @Test func onAppearLaunchInterstitialRetriesWithInternalSampleInterstitialOnUnavailable() async {
+    @Test func onAppearLaunchInterstitialRetriesWithInternalSampleInterstitialOnUnavailable() async throws {
         let recorder = AutomationEventRecorder()
         let adProbe = SequencedAdMobAdServingProbe(statuses: [.unavailable, .completed])
         let model = ContentViewModel(
@@ -1477,7 +1477,7 @@ extension ContentViewModelTests {
         })
 
         let requests = adProbe.requests
-        #expect(requests.count == 2)
+        try #require(requests.count == 2)
         #expect(requests[0].adUnit?.adUnitID == AdMobRuntimeConfiguration.current().saveInterstitialAdUnitID)
         #expect(requests[0].adUnit?.isTestUnit == false)
         #expect(requests[1].adUnit?.adUnitID == AdMobRuntimeConfiguration.sampleInterstitialAdUnitID)

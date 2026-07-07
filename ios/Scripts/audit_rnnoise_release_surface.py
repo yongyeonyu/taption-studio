@@ -13,6 +13,9 @@ from typing import Any
 
 POLICY_PATH = Path("docs/product_behavior/RNNOISE_AUDIO_NOISE_REDUCTION_REVIEW.md")
 
+ACCEPTANCE_EVIDENCE_DIR = Path("docs/validation_evidence")
+ACCEPTANCE_EVIDENCE_GLOB = "rnnoise_source_model_acceptance_*.json"
+
 PACKAGE_SURFACE_PATHS = [
     Path("ios/taption.xcodeproj/project.pbxproj"),
     Path("ios/taption.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"),
@@ -85,7 +88,8 @@ def iter_source_files(root: Path) -> list[Path]:
 
 
 def token_hits(text: str, tokens: list[str]) -> list[str]:
-    return sorted(token for token in tokens if token in text)
+    lowered_text = text.lower()
+    return sorted(token for token in tokens if token.lower() in lowered_text)
 
 
 def pattern_hits(text: str, patterns: list[str]) -> list[str]:
@@ -133,6 +137,59 @@ def scan_public_copy(repo_root: Path) -> dict[str, list[str]]:
     return hits
 
 
+def scan_acceptance_evidence(repo_root: Path) -> dict[str, Any]:
+    """Cross-check every RNNoise source/model acceptance evidence JSON so that
+    the release-surface guard fails closed unless the acceptance record still
+    reports ``status == "blocked"`` and ``app_target_integration_allowed`` is
+    False. A missing/unreadable evidence file is itself a fail-closed violation
+    (the blocked state can no longer be verified)."""
+    evidence_dir = repo_root / ACCEPTANCE_EVIDENCE_DIR
+    matches = (
+        sorted(evidence_dir.glob(ACCEPTANCE_EVIDENCE_GLOB))
+        if evidence_dir.exists()
+        else []
+    )
+    files: list[dict[str, Any]] = []
+    violations: list[dict[str, Any]] = []
+    for path in matches:
+        relative = str(path.relative_to(repo_root))
+        try:
+            payload: Any = json.loads(read_text(path))
+        except json.JSONDecodeError:
+            payload = None
+        if not isinstance(payload, dict):
+            violations.append({"path": relative, "reason": "unreadable_or_non_object"})
+            continue
+        status = payload.get("status")
+        integration_allowed = payload.get("app_target_integration_allowed")
+        files.append(
+            {
+                "path": relative,
+                "status": status,
+                "app_target_integration_allowed": integration_allowed,
+            }
+        )
+        if status != "blocked":
+            violations.append(
+                {"path": relative, "field": "status", "expected": "blocked", "actual": status}
+            )
+        if integration_allowed is not False:
+            violations.append(
+                {
+                    "path": relative,
+                    "field": "app_target_integration_allowed",
+                    "expected": False,
+                    "actual": integration_allowed,
+                }
+            )
+    return {
+        "matched_paths": [str(path.relative_to(repo_root)) for path in matches],
+        "files": files,
+        "violations": violations,
+        "found": bool(matches),
+    }
+
+
 def audit(repo_root: Path) -> dict[str, Any]:
     repo_root = repo_root.resolve()
     policy_text = read_text(repo_root / POLICY_PATH)
@@ -145,6 +202,7 @@ def audit(repo_root: Path) -> dict[str, Any]:
     package_hits = scan_package_surface(repo_root)
     app_source_hits = scan_app_source_surface(repo_root)
     public_copy_hits = scan_public_copy(repo_root)
+    acceptance_evidence = scan_acceptance_evidence(repo_root)
 
     gates = {
         "policy_document_present": bool(policy_text),
@@ -152,6 +210,9 @@ def audit(repo_root: Path) -> dict[str, Any]:
         "no_rnnoise_package_or_project_link": not package_hits,
         "no_rnnoise_app_target_runtime_surface": not app_source_hits,
         "no_rnnoise_public_copy_surface": not public_copy_hits,
+        "rnnoise_acceptance_evidence_blocked": (
+            acceptance_evidence["found"] and not acceptance_evidence["violations"]
+        ),
     }
 
     findings: list[dict[str, Any]] = []
@@ -171,6 +232,15 @@ def audit(repo_root: Path) -> dict[str, Any]:
         findings.append({"gate": "no_rnnoise_app_target_runtime_surface", "hits": app_source_hits})
     if public_copy_hits:
         findings.append({"gate": "no_rnnoise_public_copy_surface", "hits": public_copy_hits})
+    if not gates["rnnoise_acceptance_evidence_blocked"]:
+        findings.append(
+            {
+                "gate": "rnnoise_acceptance_evidence_blocked",
+                "found": acceptance_evidence["found"],
+                "matched_paths": acceptance_evidence["matched_paths"],
+                "violations": acceptance_evidence["violations"],
+            }
+        )
 
     passed = all(gates.values())
     return {
@@ -187,10 +257,14 @@ def audit(repo_root: Path) -> dict[str, Any]:
             "app_source_hits": app_source_hits,
             "public_copy_hits": public_copy_hits,
             "missing_policy_phrases": missing_policy_phrases,
+            "acceptance_evidence_paths": acceptance_evidence["matched_paths"],
+            "acceptance_evidence_files": acceptance_evidence["files"],
+            "acceptance_evidence_violations": acceptance_evidence["violations"],
         },
         "notes": [
             "This is a release-surface guard; it does not implement RNNoise.",
             "The future wrapper spike should stay outside the app target until source, model, performance, and App Review proof are accepted.",
+            "Fail-closed: the RNNoise source/model acceptance evidence JSON must still report status=blocked and app_target_integration_allowed=false.",
         ],
     }
 
@@ -210,7 +284,9 @@ def main() -> int:
     args = parse_args()
     result = audit(Path(args.repo_root))
     print(json.dumps(result, indent=2, sort_keys=True))
-    if args.require_pass and not result["rnnoise_release_surface_ready"]:
+    # Fail closed by default (consistent with the other release gates): a
+    # violation must exit non-zero even if a caller forgot --require-pass.
+    if not result["rnnoise_release_surface_ready"]:
         return 5
     return 0
 
