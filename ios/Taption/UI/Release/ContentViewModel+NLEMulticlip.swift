@@ -2244,6 +2244,7 @@ extension ContentViewModel {
                 reason: "photo_library_project_level_reattach_fallback",
                 attachesUnidentifiedPhotoClips: true,
                 unidentifiedPhotoClipIDRoots: failedClipRoots,
+                schedulesPlayerRebuild: false,
                 projectOpenTraceContext: projectOpenTraceContext
             )
         } catch {
@@ -2347,6 +2348,10 @@ extension ContentViewModel {
         attachesUnidentifiedPhotoClips: Bool = false,
         unidentifiedPhotoClipSourceIdentities: Set<String> = [],
         unidentifiedPhotoClipIDRoots: Set<String> = [],
+        // The reattach fallback schedules its own rebuild afterwards with the
+        // pending-playback flags; a second same-signature schedule here would
+        // preempt it and drop the photo_library_runtime_reattached rebuild.
+        schedulesPlayerRebuild: Bool = true,
         projectOpenTraceContext: ProjectOpenTraceContext? = nil
     ) -> Int {
         let candidateIdentifiers = Self.normalizedPhotoLibraryIdentifierCandidates(from: requestedIdentifier)
@@ -2398,11 +2403,13 @@ extension ContentViewModel {
         )
         nlePhotoLibraryRuntimeReattachmentTask?.cancel()
         nlePhotoLibraryRuntimeReattachmentTask = nil
-        scheduleNLEMultisourcePlayerRebuild(
-            reason: reason,
-            focusFrame: videoState.currentFrame,
-            projectOpenTraceContext: projectOpenTraceContext
-        )
+        if schedulesPlayerRebuild {
+            scheduleNLEMultisourcePlayerRebuild(
+                reason: reason,
+                focusFrame: videoState.currentFrame,
+                projectOpenTraceContext: projectOpenTraceContext
+            )
+        }
         logAutomation(
             "nle_photo_library_runtime_asset_attached",
             fields: fieldsWithProjectOpenTrace([
