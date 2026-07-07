@@ -301,6 +301,43 @@
 
 ### `nle-render-engine-restructure-retained-surfaces`
 
+- **Owner escalation (`2026-07-07 KST`) — TOP PRIORITY, full structural
+  overhaul program.** The owner reconfirmed this as the single highest
+  priority ("이거 전체 구조를 갈아 엎는 걸 최우선") and broadened it from the
+  render engine alone into a **two-lane structural overhaul**, to be
+  **executed by 크피디(KPD)** (owner is asking Dex to delegate this lane to
+  KPD, not keep KPD as file-scoped reviewer for it):
+  - **Lane A — retained render engine (this item's existing body).** Complete
+    the `TimelineSnapshot` + single `TimelineRenderClock` + retained CALayer
+    surfaces per the slice plan below. Already behind the dark flag
+    `AISS_NLE_RENDER_SPINE`.
+  - **Lane B — `ContentViewModel` decomposition (strangler-fig).** The
+    monolith is 33 extension files / ~27,185 lines / 83 `@Published` (audit
+    #3). Do NOT big-bang it. Carve ONE domain store at a time (e.g. export,
+    markers, undo/history — the quiet extensions) behind clear seams, leaving
+    the legacy VM reads intact until each store is proven. **Never touch the
+    extensions Dex is live in now** (`ContentViewModel+MediaOpen`,
+    `+Waveform`, `+WhisperProgressiveRecognition`, `+NLEMulticlip`) until
+    those in-flight lanes land and a coordination window opens.
+  - **Non-overlap execution mechanism (mandatory while Dex is active):**
+    (1) work in an **isolated git worktree** so Dex's uncommitted tree is
+    never clobbered; (2) land **additively behind dark flags** — legacy
+    immediate-mode + legacy VM reads stay alive, so there is no destructive
+    overwrite; the real rip-out (deleting the legacy render path / swapping VM
+    reads) happens only in a **coordinated cutover window** after device proof
+    AND after Dex's in-flight lanes (Group C VAD cut boundary, Group E staged
+    trim, Group D Photos, Whisper edge) have landed; (3) **file-lane scoping**
+    — Lane A touches render-engine files only (`TimelineRenderClock`,
+    `TimelineTrackHostView`, `TimelineSnapshot`, `TimelineViewportCanvas`,
+    `SubtitleFrameTrackView`, `TimelineRulerView`, `WaveformPanelView`); the
+    one shared file `VideoTimelinePanels.swift` gets a single flag-branch line
+    only. Post a `KPD_LANE_CLAIM` packet declaring the exact file lane before
+    starting each slice so Dex can steer clear.
+  - Sequencing: **Lane A first** (biggest perf win, near-zero Dex overlap),
+    Lane B incrementally after / alongside from quiet extensions. This
+    supersedes the older "크PD = file-scoped review only" distribution hint
+    below for this program: for this overhaul KPD is the executor.
+
 - Owner request (`2026-07-06 KST`): the app still stutters after the C-series
   checkpoints and the slice 1-6 leaf-isolation work. The owner explicitly
   approved a full render-architecture teardown ("구조를 갈아 엎어서라도") with
@@ -780,11 +817,23 @@
      background `projectOpenLoadTask` before applying the already-loaded result
      on the main actor. This is source/focused-test proof only; it does not
      close connected-iPad perceived latency.
+  7. `2026-07-07` Dex wrapper slice: `run_project_open_timing_log_gate.sh`
+     now collects connected-iPad app-container logs and runs
+     `analyze_project_open_timing.py` with explicit threshold env vars. This
+     prevents existence-only timing logs from being accepted as closure, but it
+     does not provide the required large-project / Photos-backed device proof.
 - Remaining actions:
   1. Use the new measurement gate to compare current vs progressive project open
      on at least one large subtitle/reference project and one Photos-backed
      project, with explicit `--max-*` thresholds for tap -> shell, tap -> first
      subtitle paint, media attach, waveform defer, and full open completion.
+     - Wrapper command shape:
+       `DEVICE_ID=<connected-ipad-id> MAX_BROWSER_DISMISS_START_MS=150
+       MAX_TAP_TO_SHELL_MS=500 MAX_TAP_TO_FIRST_SUBTITLE_PAINT_MS=1000
+       MAX_MEDIA_ATTACH_DURATION_MS=2000
+       MAX_TAP_TO_PROJECT_OPEN_COMPLETE_MS=4000
+       ios/Scripts/run_project_open_timing_log_gate.sh`. Threshold values are
+       closure decisions and must be chosen explicitly for the proof run.
   2. Continue hardening the commercial-app-style progressive path only if the
      connected-iPad timing gate still shows tap-to-shell or first-paint misses:
      the next likely candidates are sidecar metadata, autosave backup restore,
