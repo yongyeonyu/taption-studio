@@ -114,6 +114,98 @@ enum GlobalKeyboardShortcutRoutePhase: Equatable {
     }
 }
 
+/// Pure, `UIView`-free classifier for the key-began routing decision.
+///
+/// This mirrors the exact branch structure that `handleShortcutKeyBegan`
+/// used to inline, so the key -> route mapping can be exercised in tests
+/// without instantiating `GlobalKeyboardShortcutResponder`.
+///
+/// `activeRepeatKey` is part of the begin-handler's input surface (the
+/// responder consults it to decide whether an arrow press should fire and
+/// (re)start its repeat timer). The pure route decision is intentionally
+/// invariant to it -- a held arrow still classifies as the same route -- so
+/// the responder keeps the stateful repeat gating as a side effect while the
+/// route name stays verifiable here.
+nonisolated enum GlobalKeyboardShortcutRouteClassifier {
+    static func route(
+        input: GlobalKeyboardShortcutRouteInput,
+        isEditing: Bool,
+        activeRepeatKey: UIKeyboardHIDUsage?
+    ) -> GlobalKeyboardShortcutDispatchResult {
+        guard !isEditing else {
+            return .ignored
+        }
+
+        let keyCode = input.keyCode
+        let modifiers = input.modifiers
+
+        if keyCode == .keyboardDeleteOrBackspace || keyCode == .keyboardDeleteForward {
+            if modifiers.contains(.control) {
+                return .handled("delete_selected")
+            }
+        }
+
+        if keyCode == .keyboardF2 {
+            return .handled("edit_selected")
+        }
+
+        if keyCode == .keyboardTab {
+            return .handled("tab")
+        }
+
+        // Owner-approved commercial-NLE UX candidate: user timeline markers.
+        if keyCode == .keyboardM {
+            return .handled("toggle_marker")
+        }
+        if keyCode == .keyboardOpenBracket {
+            return .handled("jump_previous_marker")
+        }
+        if keyCode == .keyboardCloseBracket {
+            return .handled("jump_next_marker")
+        }
+
+        let hasNoRelevantModifiers = modifiers.intersection([.shift, .control, .alternate, .command]).isEmpty
+
+        if keyCode == .keyboardLeftArrow {
+            if modifiers.contains(.control) || modifiers.contains(.command) {
+                return .handled("adjust_start_pull")
+            } else if modifiers.contains(.alternate) {
+                return .handled("adjust_end_pull")
+            } else if modifiers.contains(.shift) {
+                return .handled("adjust_start_pull")
+            } else if hasNoRelevantModifiers {
+                return .handled("step_frame_left")
+            }
+        }
+
+        if keyCode == .keyboardRightArrow {
+            if modifiers.contains(.control) || modifiers.contains(.command) {
+                return .handled("adjust_start_push")
+            } else if modifiers.contains(.alternate) {
+                return .handled("adjust_end_push")
+            } else if modifiers.contains(.shift) {
+                return .handled("adjust_start_push")
+            } else if hasNoRelevantModifiers {
+                return .handled("step_frame_right")
+            }
+        }
+
+        if keyCode == .keyboardUpArrow {
+            if hasNoRelevantModifiers {
+                return .handled("move_up")
+            }
+        }
+
+        if keyCode == .keyboardDownArrow {
+            if hasNoRelevantModifiers {
+                return .handled("move_down")
+            }
+        }
+
+        return .ignored
+    }
+}
+
 final class GlobalKeyboardShortcutResponder: UIView {
     var onPlayPause: (() -> Void)?
     var onDeleteSelected: (() -> Void)?
@@ -280,148 +372,118 @@ final class GlobalKeyboardShortcutResponder: UIView {
             modifiers: modifiers,
             phase: "began"
         )
+        let result = GlobalKeyboardShortcutRouteClassifier.route(
+            input: GlobalKeyboardShortcutRouteInput(
+                keyName: keyName,
+                keyCode: keyCode,
+                modifiers: modifiers
+            ),
+            isEditing: isEditingText,
+            activeRepeatKey: activeArrowKey
+        )
+
         guard !isEditingText else {
             stopRepeat()
-            return .ignored
+            return result
         }
 
-        if keyCode == .keyboardDeleteOrBackspace || keyCode == .keyboardDeleteForward {
-            if modifiers.contains(.control) {
-                onDeleteSelected?()
-                return .handled("delete_selected")
-            }
-        }
+        applyShortcutRouteResult(result, keyCode: keyCode, modifiers: modifiers)
+        return result
+    }
 
-        if keyCode == .keyboardF2 {
+    private func applyShortcutRouteResult(
+        _ result: GlobalKeyboardShortcutDispatchResult,
+        keyCode: UIKeyboardHIDUsage,
+        modifiers: UIKeyModifierFlags
+    ) {
+        guard case .handled(let action) = result else { return }
+        switch action {
+        case "delete_selected":
+            onDeleteSelected?()
+        case "edit_selected":
             onEditSelected?()
-            return .handled("edit_selected")
-        }
-
-        if keyCode == .keyboardTab {
+        case "tab":
             onTabPressed?()
-            return .handled("tab")
-        }
-
         // Owner-approved commercial-NLE UX candidate: user timeline markers.
-        if keyCode == .keyboardM {
+        case "toggle_marker":
             stopRepeat()
             onToggleMarker?()
-            return .handled("toggle_marker")
-        }
-        if keyCode == .keyboardOpenBracket {
+        case "jump_previous_marker":
             stopRepeat()
             onJumpToAdjacentMarker?(false)
-            return .handled("jump_previous_marker")
-        }
-        if keyCode == .keyboardCloseBracket {
+        case "jump_next_marker":
             stopRepeat()
             onJumpToAdjacentMarker?(true)
-            return .handled("jump_next_marker")
-        }
-
-        let hasNoRelevantModifiers = modifiers.intersection([.shift, .control, .alternate, .command]).isEmpty
-
-        if keyCode == .keyboardLeftArrow {
-            if modifiers.contains(.control) || modifiers.contains(.command) {
-                stopRepeat()
-                onAdjustStart?(false)
-                return .handled("adjust_start_pull")
-            } else if modifiers.contains(.alternate) {
-                stopRepeat()
-                onAdjustEnd?(false)
-                return .handled("adjust_end_pull")
-            } else if modifiers.contains(.shift) {
-                stopRepeat()
-                onAdjustStart?(false)
-                return .handled("adjust_start_pull")
-            } else if hasNoRelevantModifiers {
-                if activeArrowKey != .keyboardLeftArrow {
-                    activeArrowKey = .keyboardLeftArrow
-                    logKeyboardInput(
-                        keyName: "left_arrow",
-                        keyCode: keyCode,
-                        modifiers: modifiers,
-                        phase: "repeat_started"
-                    )
-                    onStepFrame?(-1)
-                    startRepeatTimer(for: .keyboardLeftArrow) { [weak self] in
-                        self?.onStepFrame?(-1)
-                    }
-                }
-                return .handled("step_frame_left")
+        case "adjust_start_pull":
+            stopRepeat()
+            onAdjustStart?(false)
+        case "adjust_start_push":
+            stopRepeat()
+            onAdjustStart?(true)
+        case "adjust_end_pull":
+            stopRepeat()
+            onAdjustEnd?(false)
+        case "adjust_end_push":
+            stopRepeat()
+            onAdjustEnd?(true)
+        case "step_frame_left":
+            beginArrowRepeatIfNeeded(
+                .keyboardLeftArrow,
+                logKeyName: "left_arrow",
+                keyCode: keyCode,
+                modifiers: modifiers
+            ) { [weak self] in
+                self?.onStepFrame?(-1)
             }
-        }
-
-        if keyCode == .keyboardRightArrow {
-            if modifiers.contains(.control) || modifiers.contains(.command) {
-                stopRepeat()
-                onAdjustStart?(true)
-                return .handled("adjust_start_push")
-            } else if modifiers.contains(.alternate) {
-                stopRepeat()
-                onAdjustEnd?(true)
-                return .handled("adjust_end_push")
-            } else if modifiers.contains(.shift) {
-                stopRepeat()
-                onAdjustStart?(true)
-                return .handled("adjust_start_push")
-            } else if hasNoRelevantModifiers {
-                if activeArrowKey != .keyboardRightArrow {
-                    activeArrowKey = .keyboardRightArrow
-                    logKeyboardInput(
-                        keyName: "right_arrow",
-                        keyCode: keyCode,
-                        modifiers: modifiers,
-                        phase: "repeat_started"
-                    )
-                    onStepFrame?(1)
-                    startRepeatTimer(for: .keyboardRightArrow) { [weak self] in
-                        self?.onStepFrame?(1)
-                    }
-                }
-                return .handled("step_frame_right")
+        case "step_frame_right":
+            beginArrowRepeatIfNeeded(
+                .keyboardRightArrow,
+                logKeyName: "right_arrow",
+                keyCode: keyCode,
+                modifiers: modifiers
+            ) { [weak self] in
+                self?.onStepFrame?(1)
             }
-        }
-
-        if keyCode == .keyboardUpArrow {
-            if hasNoRelevantModifiers {
-                if activeArrowKey != .keyboardUpArrow {
-                    activeArrowKey = .keyboardUpArrow
-                    logKeyboardInput(
-                        keyName: "up_arrow",
-                        keyCode: keyCode,
-                        modifiers: modifiers,
-                        phase: "repeat_started"
-                    )
-                    onMoveUp?()
-                    startRepeatTimer(for: .keyboardUpArrow) { [weak self] in
-                        self?.onMoveUp?()
-                    }
-                }
-                return .handled("move_up")
+        case "move_up":
+            beginArrowRepeatIfNeeded(
+                .keyboardUpArrow,
+                logKeyName: "up_arrow",
+                keyCode: keyCode,
+                modifiers: modifiers
+            ) { [weak self] in
+                self?.onMoveUp?()
             }
-        }
-
-        if keyCode == .keyboardDownArrow {
-            if hasNoRelevantModifiers {
-                if activeArrowKey != .keyboardDownArrow {
-                    activeArrowKey = .keyboardDownArrow
-                    logKeyboardInput(
-                        keyName: "down_arrow",
-                        keyCode: keyCode,
-                        modifiers: modifiers,
-                        phase: "repeat_started"
-                    )
-                    onMoveDown?()
-                    startRepeatTimer(for: .keyboardDownArrow) { [weak self] in
-                        self?.onMoveDown?()
-                    }
-                }
-                return .handled("move_down")
+        case "move_down":
+            beginArrowRepeatIfNeeded(
+                .keyboardDownArrow,
+                logKeyName: "down_arrow",
+                keyCode: keyCode,
+                modifiers: modifiers
+            ) { [weak self] in
+                self?.onMoveDown?()
             }
+        default:
+            break
         }
+    }
 
-        return .ignored
+    private func beginArrowRepeatIfNeeded(
+        _ arrowKey: UIKeyboardHIDUsage,
+        logKeyName: String,
+        keyCode: UIKeyboardHIDUsage,
+        modifiers: UIKeyModifierFlags,
+        action: @escaping () -> Void
+    ) {
+        guard activeArrowKey != arrowKey else { return }
+        activeArrowKey = arrowKey
+        logKeyboardInput(
+            keyName: logKeyName,
+            keyCode: keyCode,
+            modifiers: modifiers,
+            phase: "repeat_started"
+        )
+        action()
+        startRepeatTimer(for: arrowKey, action: action)
     }
 
     func handleShortcutKeyEnded(
