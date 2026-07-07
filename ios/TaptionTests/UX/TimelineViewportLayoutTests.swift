@@ -250,12 +250,17 @@ struct TimelineViewportLayoutTests {
         #expect(abs(cached.playheadScreenX - uncached.playheadScreenX) < 0.001)
     }
 
+    // Legacy-path contract (kill-switch only): fixed-center playhead is the
+    // product default since 2026-07-07, so legacy viewport semantics are
+    // pinned with `usesFixedCenterPlayhead: false` until the legacy follow
+    // paths are removed.
     @Test func fitModeKeepsTimelineCoordinatesAlignedToViewport() {
         let layout = TimelineViewportLayout.make(
             viewportWidth: 1_000,
             currentFrame: 300,
             totalFrames: 1_200,
-            zoomState: TimelineZoomState(scale: 1)
+            zoomState: TimelineZoomState(scale: 1),
+            usesFixedCenterPlayhead: false
         )
 
         #expect(layout.contentWidth == 1_000)
@@ -271,7 +276,8 @@ struct TimelineViewportLayoutTests {
             currentFrame: 300,
             totalFrames: 1_200,
             zoomState: TimelineZoomState(scale: 4),
-            viewportState: TimelineViewportState(contentOffsetX: -180)
+            viewportState: TimelineViewportState(contentOffsetX: -180),
+            usesFixedCenterPlayhead: false
         )
 
         #expect(layout.contentWidth == 4_000)
@@ -287,7 +293,8 @@ struct TimelineViewportLayoutTests {
             currentFrame: 300,
             totalFrames: 1_200,
             zoomState: TimelineZoomState(scale: 4),
-            viewportState: TimelineViewportState(contentOffsetX: -3_000)
+            viewportState: TimelineViewportState(contentOffsetX: -3_000),
+            usesFixedCenterPlayhead: false
         )
 
         #expect(layout.contentWidth == 4_000)
@@ -442,7 +449,8 @@ struct TimelineViewportLayoutTests {
             currentFrame: 250,
             totalFrames: 1_000,
             zoomState: TimelineZoomState(scale: 4),
-            viewportState: TimelineViewportState(contentOffsetX: -503.5)
+            viewportState: TimelineViewportState(contentOffsetX: -503.5),
+            usesFixedCenterPlayhead: false
         )
 
         #expect(layout.viewportX(frame: 125, totalFrames: 1_000) == -3.5)
@@ -521,7 +529,8 @@ struct TimelineViewportLayoutTests {
             currentFrame: 365,
             totalFrames: 1_000,
             zoomState: TimelineZoomState(scale: 4),
-            viewportState: viewportState
+            viewportState: viewportState,
+            usesFixedCenterPlayhead: false
         )
 
         #expect(layout.contentOffsetX == -680)
@@ -544,7 +553,8 @@ struct TimelineViewportLayoutTests {
             currentFrame: 117,
             totalFrames: 1_000,
             zoomState: TimelineZoomState(scale: 4),
-            viewportState: viewportState
+            viewportState: viewportState,
+            usesFixedCenterPlayhead: false
         )
 
         #expect(layout.contentOffsetX == -320)

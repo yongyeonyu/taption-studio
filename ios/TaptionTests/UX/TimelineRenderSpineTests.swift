@@ -100,7 +100,11 @@ final class TimelineRenderSpineTests: XCTestCase {
         XCTAssertEqual(received.count, 1, "paused update settles with exactly one tick")
         XCTAssertEqual(received[0].playheadTime, 2.0)
         XCTAssertEqual(received[0].playheadFrame, 60)
-        XCTAssertEqual(received[0].contentOffsetX, -10)
+        // Fixed-center product default: the sampled offset is derived from the
+        // fallback time, not passed through. duration = 300/30 = 10s,
+        // pointsPerSecond = 900/10 = 90, centeredPlayheadX = 400/2 = 200,
+        // offset = 200 - 2.0 * 90 = 20.
+        XCTAssertEqual(received[0].contentOffsetX, 20)
         XCTAssertFalse(received[0].isPlaying)
     }
 
@@ -215,7 +219,9 @@ final class TimelineRenderSpineTests: XCTestCase {
         XCTAssertEqual(playhead?.position.x, 400)
         XCTAssertEqual(playhead?.position.y, 12)
 
-        // Off-viewport frame hides the layer instead of drawing outside.
+        // Fixed-center product default: the playhead is pinned to viewport
+        // center and never leaves the screen, so it stays visible at
+        // viewportWidth / 2 for any content offset.
         view.applyFrame(
             snapshot: snapshot,
             frameInput: TimelineFrameInput(
@@ -227,7 +233,8 @@ final class TimelineRenderSpineTests: XCTestCase {
                 isPlaying: true
             )
         )
-        XCTAssertEqual(playhead?.isHidden, true)
+        XCTAssertEqual(playhead?.isHidden, false)
+        XCTAssertEqual(playhead?.position.x, 50)
     }
 
     func testHostViewHidesPlayheadForNonFiniteScreenX() {
@@ -253,7 +260,11 @@ final class TimelineRenderSpineTests: XCTestCase {
             )
         )
         let playhead = view.layer.sublayers?.first
-        XCTAssertEqual(playhead?.isHidden, true, "non-finite screen x hides instead of corrupting geometry")
+        // Fixed-center product default: the screen x is viewport-center
+        // derived, so a non-finite content offset can never corrupt the
+        // playhead geometry — it stays visible at the finite center.
+        XCTAssertEqual(playhead?.isHidden, false, "center-pinned playhead stays visible; geometry never corrupts")
+        XCTAssertEqual(playhead?.position.x, 400)
         XCTAssertTrue(playhead?.position.x.isFinite ?? false, "layer position never becomes non-finite")
     }
 }

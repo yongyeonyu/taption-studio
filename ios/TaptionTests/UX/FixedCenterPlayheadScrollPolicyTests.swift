@@ -102,6 +102,66 @@ struct FixedCenterPlayheadScrollPolicyTests {
         #expect(layout.isPlayheadVisible)
     }
 
+    @Test func viewportLayoutPinsCenterByDefaultIgnoringManualViewportOffset() {
+        // Default-path contract: no explicit flag argument — the product
+        // default must pin the playhead to viewport center regardless of any
+        // legacy viewport offset state.
+        let layout = TimelineViewportLayout.make(
+            viewportWidth: 1_000,
+            currentFrame: 250,
+            totalFrames: 1_000,
+            zoomState: TimelineZoomState(scale: 4),
+            viewportState: TimelineViewportState(contentOffsetX: -3_000)
+        )
+
+        #expect(layout.playheadScreenX == 500)
+        #expect(layout.contentOffsetX == 500 - layout.playheadContentX)
+        #expect(layout.isPlayheadVisible)
+    }
+
+    @Test func mediaStartShowsLeadingBlankPaddingWithPlayheadStillCentered() {
+        // Owner decision: at t=0 the playhead stays centered and the timeline
+        // shows half a viewport of blank leading padding (LumaFusion-style).
+        let layout = TimelineViewportLayout.make(
+            viewportWidth: 1_000,
+            currentFrame: 0,
+            totalFrames: 1_000,
+            zoomState: TimelineZoomState(scale: 4)
+        )
+
+        #expect(layout.playheadScreenX == 500)
+        #expect(layout.contentOffsetX == 500)
+    }
+
+    @Test func mediaEndShowsTrailingBlankPaddingWithPlayheadStillCentered() {
+        let layout = TimelineViewportLayout.make(
+            viewportWidth: 1_000,
+            currentFrame: 1_000,
+            totalFrames: 1_000,
+            zoomState: TimelineZoomState(scale: 4)
+        )
+
+        #expect(layout.playheadScreenX == 500)
+        // Content end (4_000) sits at the centered playhead: offset places
+        // the last content point at screen center, leaving trailing blank.
+        #expect(abs(layout.contentOffsetX - (500 - layout.playheadContentX)) < 0.001)
+        #expect(abs(layout.contentOffsetX - (-3_500)) < 0.001)
+    }
+
+    @Test func fitZoomAlsoPinsPlayheadToCenterByDefault() {
+        // Owner decision: fit-to-view no longer bypasses fixed-center — the
+        // minimum-zoom state scrolls content under the centered playhead too.
+        let layout = TimelineViewportLayout.make(
+            viewportWidth: 1_000,
+            currentFrame: 300,
+            totalFrames: 1_200,
+            zoomState: TimelineZoomState(scale: 1)
+        )
+
+        #expect(layout.playheadScreenX == 500)
+        #expect(layout.contentOffsetX == 500 - layout.playheadContentX)
+    }
+
     @Test func viewportLayoutKeepsLegacyOffsetWhenFixedCenterDisabled() {
         let layout = TimelineViewportLayout.make(
             viewportWidth: 1_000,

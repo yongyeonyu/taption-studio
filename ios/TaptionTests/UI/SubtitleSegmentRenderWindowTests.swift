@@ -17,13 +17,17 @@ struct SubtitleSegmentRenderWindowTests {
         #expect(padMargin > phoneMargin)
     }
 
+    // Legacy-path contract (kill-switch only): fixed-center playhead is the
+    // product default since 2026-07-07; manual viewport offsets only apply
+    // with `usesFixedCenterPlayhead: false`.
     @Test func visibleWindowUsesViewportOffsetWithMargin() {
         let layout = TimelineViewportLayout.make(
             viewportWidth: 1_000,
             currentFrame: 4_036,
             totalFrames: 10_000,
             zoomState: TimelineZoomState(scale: 10),
-            viewportState: TimelineViewportState(contentOffsetX: -4_000)
+            viewportState: TimelineViewportState(contentOffsetX: -4_000),
+            usesFixedCenterPlayhead: false
         )
 
         let bounds = SubtitleSegmentRenderWindow.bounds(for: layout, margin: 120)
@@ -171,7 +175,8 @@ struct SubtitleSegmentRenderWindowTests {
             currentFrame: 4_036,
             totalFrames: 10_000,
             zoomState: TimelineZoomState(scale: 10),
-            viewportState: TimelineViewportState(contentOffsetX: -4_000)
+            viewportState: TimelineViewportState(contentOffsetX: -4_000),
+            usesFixedCenterPlayhead: false
         )
 
         #expect(SubtitleSegmentRenderWindow.intersects(
