@@ -1559,14 +1559,15 @@
      shortcuts help dialog: data-driven `KeyboardShortcutReference` catalog
      (single source of truth) + `KeyboardShortcutsHelpView` overlay, entry
      point in Settings > System (OpenCut `shortcuts-dialog`, clean-room).
-  6. Context actions on segment: a long-press/right-edge action menu
-     surfacing split/merge/delete/marker in one place (OpenCut
-     `context-menu.tsx`). We expose these via separate gestures only.
-     **Owner-deferred**: SwiftUI `.contextMenu` triple-conflicts with
-     long-press-merge / UIKit recognizer / trackpad gesture policy, so the
-     trigger choice (selected segment `...` button, trackpad two-finger tap,
-     or another explicit affordance) needs a separate owner UX decision before
-     implementation.
+  6. **[LANDED — owner "후보6 진행", commit `30fe64cc0`]** Context actions
+     on segment: a `.contextMenu` on the subtitle EDITOR list rows (a
+     non-gesture-contested surface — the timeline block was avoided because
+     long-press there is owned by merge-drag / UIKit recognizer / trackpad,
+     a documented triple-conflict) surfacing Split at playhead / Add marker
+     / Delete in one place, dispatched via a single enum callback to
+     existing flows. Real subtitle rows only, no-op during text editing.
+     Merge-with-next left as a follow-up (proposal/drag flow). Clean-room
+     reference to OpenCut `context-menu.tsx`.
   7. **[LANDED — owner "후보 3~7 승인", commit `685e02533`]** Playhead
      auto-scroll page-jump: `TimelinePlaybackFollowPolicy` (launch-frozen
      flag `AISS_TIMELINE_PAGE_JUMP_FOLLOW`, default off / dark) +
