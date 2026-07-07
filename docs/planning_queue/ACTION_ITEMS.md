@@ -744,6 +744,9 @@
 - Owner report (`2026-07-06`/`2026-07-07` owner intake): album-backed `.aissproj`
   projects such as `BMW iX3.aissproj` still fail to reopen their Photos video,
   while manually choosing the same video through the Photos picker can succeed.
+  `2026-07-07` intake repeated that the saved project file still does not open
+  its album video, so the remaining gate must prove the actual project reopen
+  route rather than the direct picker control path.
 - Current source status:
   1. Project-level/stale per-clip `ph://` restore and mixed-source fan-out
      guards exist in source/tests.
@@ -773,15 +776,27 @@
   1. Install/launch the current main build on connected iPad
      `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`.
   2. Reopen a pre-heal copy of the real BMW iX3 album-backed project from
-     project/recent path, not direct Photos picker. Do not use a copy that was
-     already saved/autosaved after `nle_photo_clip_source_identifier_healed`,
-     because that no longer proves stale per-clip `ph://` recovery.
+     all real reopen paths that can regress: project file open, recent project
+     open, and autosave recovery. Do not use direct Photos picker as closure,
+     and do not use a copy that was already saved/autosaved after
+     `nle_photo_clip_source_identifier_healed`, because that no longer proves
+     stale per-clip `ph://` recovery.
   3. Run `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E DEVICE_LABEL=photos-project-reopen-proof Scripts/run_photos_project_reopen_log_gate.sh`.
   4. Accept only `passed_multiclip_nle_ready` or `passed_single_clip_direct_ready`
-     with same-trace `ready_to_play`. `blocked_no_current_reopen_attempt` means
-     the project was not reopened after the latest launch; direct picker success
-     remains control-only.
-  5. If the accepted run uses `recovered_project_level_fallback`, treat that as
+     with same-trace `ready_to_play`, then start playback once to prove the
+     restored player is usable. The same `project_open_trace_id` must cover
+     `project_loaded` -> `project_photo_video_restore_requested` ->
+     `project_photo_video_loaded/restored` or an exact failure reason ->
+     runtime attach/reattach -> multisource composition rebuild ->
+     `nle_multisource_player_ready`.
+  5. Classify failures explicitly as `no_current_reopen_attempt`,
+     `missing_trace_id`, `not_authorized`, `limited_missing_asset`,
+     `asset_not_found`, `av_asset_unavailable`, `missing_runtime_asset`,
+     `player_not_ready`, `chain_mismatch`, or `no_recovery_ui`. If logs have no
+     reopen attempt after the latest launch, treat the run as an automation/manual
+     flow miss, not as a hotfix failure. Direct picker success remains
+     control-only.
+  6. If the accepted run uses `recovered_project_level_fallback`, treat that as
      Photos restore/player-ready proof only. Per-clip visual/timeline correctness
      remains a separate proof surface and must not be inferred from fallback
      player readiness alone.
