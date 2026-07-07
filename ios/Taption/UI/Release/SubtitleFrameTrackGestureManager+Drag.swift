@@ -472,6 +472,13 @@ extension SubtitleFrameTrackGestureManager {
             finalTargetFrame = insertionCursorFrame
             finalTargetSource = "segment_move_cursor_frame"
         }
+        // Deletion/overwrite popups are only for real overwritten subtitle
+        // segments. When the release lands on a single silence-gap close
+        // (finalTargetFrame == the gap-attachment boundary of the neighbouring
+        // real subtitle), the drag must finish as a plain snap-extend that
+        // ignores the silence gap — never a 덮치기/overwrite proposal. This
+        // mirrors the preview path's `singleGapAttachmentFrame == nil` gating
+        // so preview and release agree.
         let usesSingleGapAttachment =
             singleGapAttachmentFrame != nil && finalTargetSource == "single_gap_attachment"
         let releaseProposal = usesSingleGapAttachment

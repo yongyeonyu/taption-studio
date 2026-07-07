@@ -217,6 +217,11 @@ struct SubtitleFrameTrackGestureManagerTests {
     }
 
     @Test func finishBoundaryDragAcrossSingleGapToNextSubtitleSnapsWithoutOverwritePopup() {
+        // User scenario: extend a subtitle's end past the following silence gap
+        // up to the next subtitle. The silence gap must be ignored and the edge
+        // must snap-extend to the next subtitle's start — never a 덮치기/overwrite
+        // popup. Regression for the release path not mirroring the preview path's
+        // single-gap-attachment gating.
         var finishedTargetFrame: Int?
         var finishedEdge: SubtitleBoundaryEdge?
         var didRequestMergeProposal = false
@@ -256,6 +261,8 @@ struct SubtitleFrameTrackGestureManagerTests {
             subtitles: timelineRows,
             videoState: videoState
         )
+        // Release one frame shy of the next subtitle's start (2057), inside the
+        // single-gap attachment snap distance.
         manager.updateBoundaryDrag(
             segmentID: current.id,
             edge: .end,
