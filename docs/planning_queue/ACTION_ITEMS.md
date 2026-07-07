@@ -156,6 +156,27 @@
   - `ios/Taption/UI/Release/WaveformPanelView.swift`
   - `ios/Taption/UI/Release/EditorCanvasView.swift`
   - `ios/Scripts/*` retained-engine proof gates
+- Performance technique backlog (OSS + 상용 리서치 유래, 후보):
+  근거 문서 `docs/nle_engine/PERF_TECHNIQUE_RESEARCH_20260708.md` (상용/Apple·WWDC/Zed +
+  SwiftUI·Metal + Blender/Kdenlive/Shotcut/Olive/MLT/Remotion/OpenCut 종합). 전부 후보 —
+  적용은 Dex 렌더-코어 + connected-iPad device proof, 벤치는
+  `ios/Scripts/analyze_reactive_body_reeval_cost.py`로 flag-off/on 검증. ROI 순:
+  1. 계측 baseline: Instruments SwiftUI(cause-and-effect / Long View Body Updates) + `Self._printChanges()`.
+  2. reeval 감소(저위험·최고 직접타): 서명/캐시키 계산을 `body` 밖 모델로 hoist(A1);
+     `ObservableObject`→`@Observable`(A2); 서브뷰 struct 추출(A3); `Equatable`+커스텀 `==`로 무거운 서명 skip(A4);
+     뷰당 최소 입력·메서드참조(A5); `onReceive` leaf 격리로 Combine fan-out 축소(A6); `AnyView` 회피·안정 ID(A7).
+  3. 클록 통합: per-tick `Task{@MainActor}`→단일 `CADisplayLink`+사전할당 mailbox(B1);
+     플레이헤드를 vsync `targetTimestamp` 보간·periodic observer는 coarse+background(B2);
+     단일 vsync 클록 `preferredFrameRateRange(120)`(B3); off-main 계산 1-hop(B5); 런루프 배칭(B6).
+  4. retained 핫패스: `Canvas`+`TimelineView`(C1) 또는 `UIViewRepresentable`+CALayer transform 이동(C3);
+     `drawingGroup()`(C2)/`shouldRasterize`(C4)/`CATiledLayer`(C5) 선택.
+  5. 미디어 캐시: 파형 mipmap peak 피라미드(D2) + 백그라운드 영속 썸네일/파형(D3); decoder 세션 풀링(D6);
+     decoded↔composited 다층 프레임 캐시(D5); proxy 미디어(D1, 고비트레이트 최대 레버).
+  6. 터치: predicted touches(E1) + coalesced touches(E2).
+  7. 구조: 순수 타임라인 데이터모델(F1) → 결정론적 frame-number 클록(F2/F4) → 플레이헤드 앞 prefetch/청크 캐시(F3).
+  8. Metal(C6/C7/D7 = VideoToolbox→CVMetalTextureCache→Metal 합성): 비디오 프리뷰 표면 한정, CALayer/Canvas가
+     120Hz 못 낼 때만.
+  - 반복 원칙(전 에디터 공통): 프레임 드롭하는 렌더-스레드 분리 / decoded·composited 캐시 분리 / time-range 무효화.
 
 ### `touch-latency-procreate-class-input-pipeline`
 
