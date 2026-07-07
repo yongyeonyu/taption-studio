@@ -2,6 +2,23 @@ import SwiftUI
 import QuartzCore
 import UIKit
 
+/// Policy for centering a subtitle in the editor list *before* it acquires text
+/// focus on a double-tap edit. The parent publishes the edit target through
+/// `visibleTarget` immediately (reason `.editingSubtitleEditor`) while the actual
+/// first-responder focus is deferred, so centering that target instantly (rather
+/// than animating) guarantees the row is centered before the keyboard/caret
+/// appears — avoiding the "focus first, then jump" glitch. Pure + `nonisolated`
+/// so the decision is unit-testable without the view.
+nonisolated enum SubtitleEditorFocusCenteringPolicy {
+    /// True when this visible-target request is a subtitle-editor edit entry that
+    /// must be centered instantly (before focus) rather than animated into view.
+    static func centersImmediatelyBeforeFocus(
+        reason: SubtitleEditorVisibleTargetRequest.Reason
+    ) -> Bool {
+        reason == .editingSubtitleEditor
+    }
+}
+
 struct SubtitleEditorPanelView: View {
     let subtitles: [SubtitleSegment]
     let activeSubtitleID: UUID?
@@ -109,13 +126,21 @@ struct SubtitleEditorPanelView: View {
                                             scrollViewportHeight = height
                                         }
                                         .onChange(of: visibleTarget) { _, newValue in
-                                            guard let targetID = newValue?.id else { return }
+                                            guard let newValue else { return }
+                                            // Double-tap edit centers the selected subtitle before focus:
+                                            // center the edit target instantly so it settles ahead of the
+                                            // deferred first-responder focus, instead of animating into
+                                            // place after the keyboard already appeared.
+                                            let centersBeforeFocus = SubtitleEditorFocusCenteringPolicy
+                                                .centersImmediatelyBeforeFocus(reason: newValue.reason)
                                             scrollTo(
-                                                id: targetID,
-                                                animated: SubtitleEditorScrollFollowPolicy.shouldAnimateSelectionFollow(
-                                                    source: scrollFollowSource
-                                                ),
-                                                source: scrollFollowSource,
+                                                id: newValue.id,
+                                                animated: centersBeforeFocus
+                                                    ? false
+                                                    : SubtitleEditorScrollFollowPolicy.shouldAnimateSelectionFollow(
+                                                        source: scrollFollowSource
+                                                    ),
+                                                source: centersBeforeFocus ? .editorSelection : scrollFollowSource,
                                                 proxy: proxy
                                             )
                                         }

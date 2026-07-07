@@ -66,6 +66,10 @@ final class AutomationLogger: @unchecked Sendable {
         self.clock = clock
         self.encoder = JSONEncoder()
         self.encoder.outputFormatting = [.sortedKeys]
+        // Proof-session log reset (dark, default off): keeps latest.jsonl
+        // session-scoped so the CoreDevice CPU/render proof copy doesn't time
+        // out on an accumulated multi-session log.
+        ProofSessionLogResetPolicy.truncateIfEnabled(outputURL)
     }
 
     deinit {

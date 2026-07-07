@@ -291,6 +291,44 @@ struct EditorWidgetLayoutTests {
         #expect(adjustedSegments.maxY <= adjustedBottomMenu.minY)
     }
 
+    @Test func externalKeyboardEditingClampsPlayerResizeOutOfTransportControls() throws {
+        // External-keyboard editing: low keyboard height, so no software lift.
+        // A large player resize pushes the lifted segments anchor beyond the
+        // visible container; without an upper bound the top player/subtitle
+        // panel grows down over the main transport (bottomMenu) controls.
+        let subtitleEditorFrame = CGRect(x: 0, y: 0, width: 720, height: 344)
+        let videoPlayerFrame = CGRect(x: 722, y: 0, width: 478, height: 344)
+        let waveformFrame = CGRect(x: 0, y: 344, width: 1200, height: 96)
+        // minY well past the visible bottom = an aggressive player resize.
+        let liftedSegmentsFrame = CGRect(x: 0, y: 900, width: 1200, height: 90)
+        let bottomMenuFrame = CGRect(x: 0, y: 756, width: 1200, height: 44)
+
+        let frames = EditorWidgetLayoutBuilder.keyboardEditingFrames(
+            containerHeight: 800,
+            keyboardHeight: 0,
+            topReservedHeight: 0,
+            liftedSegmentsFrame: liftedSegmentsFrame,
+            subtitleEditorFrame: subtitleEditorFrame,
+            videoPlayerFrame: videoPlayerFrame,
+            waveformFrame: waveformFrame,
+            bottomMenuFrame: bottomMenuFrame
+        )
+        let adjustedEditor = try #require(frames[.subtitleEditor])
+        let adjustedVideo = try #require(frames[.videoPlayer])
+        let adjustedSegments = try #require(frames[.subtitleSegments])
+        let adjustedBottomMenu = try #require(frames[.bottomMenu])
+
+        // The transport controls stay pinned to the visible bottom...
+        #expect(adjustedBottomMenu.maxY == 800)
+        // ...and the resized player/subtitle-editor panels never grow into them.
+        #expect(adjustedVideo.maxY <= adjustedBottomMenu.minY)
+        #expect(adjustedEditor.maxY <= adjustedBottomMenu.minY)
+        #expect(adjustedEditor.height == adjustedVideo.height)
+        // Segments keep at least their reserved minimum and stay above transport.
+        #expect(adjustedSegments.maxY <= adjustedBottomMenu.minY)
+        #expect(adjustedSegments.height >= 1)
+    }
+
     @Test func landscapeKeyboardEditingFramesNeverCompressWaveformWhenKeyboardCrowdsTopPanels() throws {
         let subtitleEditorFrame = CGRect(x: 0, y: 0, width: 720, height: 344)
         let videoPlayerFrame = CGRect(x: 722, y: 0, width: 478, height: 344)

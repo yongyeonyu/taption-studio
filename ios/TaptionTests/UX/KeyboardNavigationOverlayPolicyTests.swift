@@ -700,6 +700,64 @@ struct KeyboardNavigationOverlayPolicyTests {
         )
     }
 
+    /// hardware-keyboard-inline-subtitle-edit-mode acceptance, on the exact
+    /// function that renders the lift: with a hardware keyboard connected the OS
+    /// only ever raises a low accessory/shortcut bar (<=80pt), which must NOT
+    /// lift the subtitle track, while a real software keyboard (>80pt) must.
+    /// The existing lift test only probes 0 and 320 — this pins the low-but-
+    /// nonzero accessory-bar band (1...80) and the 80/81 boundary that separates
+    /// "hardware present, no synthetic lift" from "software keyboard, lift".
+    @Test func subtitleSegmentsKeyboardLiftSuppressedForHardwareAccessoryBarHeights() {
+        let editingID = UUID()
+        // Hardware accessory-bar band + boundary: no lift.
+        for accessoryBarHeight in [CGFloat(1), 40, 55, 80] {
+            #expect(
+                KeyboardNavigationOverlayPolicy.subtitleSegmentsKeyboardLiftInset(
+                    keyboardHeight: accessoryBarHeight,
+                    isSubtitleEditorTextFocused: false,
+                    editingSubtitleEditorID: nil,
+                    isTimelineSubtitleTextFocused: false,
+                    editingTimelineSubtitleID: editingID
+                ) == 0
+            )
+        }
+        // Just past the boundary and full software keyboard: lift == height.
+        for softwareKeyboardHeight in [CGFloat(81), 216, 320] {
+            #expect(
+                KeyboardNavigationOverlayPolicy.subtitleSegmentsKeyboardLiftInset(
+                    keyboardHeight: softwareKeyboardHeight,
+                    isSubtitleEditorTextFocused: false,
+                    editingSubtitleEditorID: nil,
+                    isTimelineSubtitleTextFocused: false,
+                    editingTimelineSubtitleID: editingID
+                ) == softwareKeyboardHeight
+            )
+        }
+    }
+
+    /// Pairs the lift-geometry check above with the preservation seam at the
+    /// same accessory-bar height: a hardware keyboard reporting a mid-band
+    /// height (55pt) while a timeline subtitle is being edited must keep the
+    /// inline editing session (yellow cursor) rather than dismiss it. Existing
+    /// coverage only exercised 0 and 80; this fills the interior of the band.
+    @Test func hardwareKeyboardAccessoryBarHeightPreservesInlineEditingSession() {
+        #expect(
+            !KeyboardNavigationOverlayPolicy.shouldDismissEditingOnSoftwareKeyboardHide(
+                keyboardHeight: 55,
+                isHardwareKeyboardActive: true,
+                isFloatingNavigationInteractionActive: false,
+                isKeyboardRetentionActive: false,
+                isKeyboardPersistenceLocked: false,
+                hasPendingSubtitleEditorTransfer: false,
+                isBlockingFocusAcquisitionForKeyboardHide: false,
+                isSubtitleEditorTextFocused: false,
+                isTimelineSubtitleTextFocused: false,
+                editingSubtitleEditorID: nil,
+                editingTimelineSubtitleID: UUID()
+            )
+        )
+    }
+
     @Test func subtitleSegmentsKeyboardLiftMovesTrackFrameAboveKeyboard() {
         let frame = CGRect(x: 24, y: 520, width: 900, height: 210)
         let trackHeight: CGFloat = 72
@@ -763,6 +821,32 @@ struct KeyboardNavigationOverlayPolicyTests {
         #expect(clamped.minY == frame.minY)
         #expect(clamped.height == 132)
         #expect(clamped.maxY == 632)
+    }
+
+    /// ipad-keyboard-spurious-popup-stuck-dismissal: the keyboard-persistence
+    /// LOCK guard must protect LOCK/continuous editing from a spurious dismissal
+    /// on a software-keyboard hide notification. The baseline below
+    /// (`softwareKeyboardHideDismissesOnlyActiveTextEditingSessions`, first case)
+    /// dismisses (`true`) for an active editing session at height 320 with the
+    /// lock off; flipping ONLY `isKeyboardPersistenceLocked` to true must make it
+    /// NOT dismiss. The lock was previously only exercised together with
+    /// `isSubtitleEditorTextFocused: true`, which also returns false, so the
+    /// lock's own effect was never isolated — this pins the L619-621 guard.
+    @Test func keyboardPersistenceLockAlonePreventsSpuriousDismissal() {
+        #expect(
+            !KeyboardNavigationOverlayPolicy.shouldDismissEditingOnSoftwareKeyboardHide(
+                keyboardHeight: 320,
+                isFloatingNavigationInteractionActive: false,
+                isKeyboardRetentionActive: false,
+                isKeyboardPersistenceLocked: true,
+                hasPendingSubtitleEditorTransfer: false,
+                isBlockingFocusAcquisitionForKeyboardHide: false,
+                isSubtitleEditorTextFocused: false,
+                isTimelineSubtitleTextFocused: false,
+                editingSubtitleEditorID: UUID(),
+                editingTimelineSubtitleID: nil
+            )
+        )
     }
 
     @Test func softwareKeyboardHideDismissesOnlyActiveTextEditingSessions() {

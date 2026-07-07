@@ -27,6 +27,10 @@ final class InteractionDiagnosticsLogger: @unchecked Sendable {
         self.lastFlushDate = clock()
         self.encoder = JSONEncoder()
         self.encoder.outputFormatting = [.sortedKeys]
+        // Proof-session log reset (dark, default off): keeps input.jsonl
+        // session-scoped so the CoreDevice CPU/render proof copy doesn't time
+        // out on an accumulated multi-session log.
+        ProofSessionLogResetPolicy.truncateIfEnabled(outputURL)
     }
 
     var logURL: URL {

@@ -97,13 +97,37 @@ extension EditorWidgetLayoutBuilder {
         let waveformHeight = waveformFrame.height
             * (usesLandscapeEditingDensity ? EditorWaveformLayoutMetrics.landscapeKeyboardEditingWaveformHeightScale : 1)
         let minimumTopPanelHeight: CGFloat = usesLandscapeEditingDensity ? 44 : 1
-        let topPanelHeight = max(minimumTopPanelHeight, availableTopHeight - waveformHeight)
-        let topPanelY = topReservedHeight
-        let waveformY = topPanelY + topPanelHeight
         let visibleBottom = max(topReservedHeight + 1, containerHeight - max(0, keyboardHeight))
         let bottomHeight = usesLandscapeEditingDensity
             ? EditorWaveformLayoutMetrics.landscapeKeyboardEditingBottomMenuHeight
             : min(bottomMenuFrame.height, max(36, visibleBottom - topReservedHeight))
+        let unclampedTopPanelHeight = max(minimumTopPanelHeight, availableTopHeight - waveformHeight)
+        // External-keyboard editing (keyboardHeight <= 80) drives the top
+        // player/subtitle-editor height from the resize anchor; without an upper
+        // bound a large player resize (segments anchor past the visible bottom)
+        // grows the top panel + waveform down over the transport (bottomMenu)
+        // controls. Bound the top panel so waveform.maxY stays at or above the
+        // transport top, reserving only waveform + spacing (segments still floor
+        // to their existing minimum, so the normal compressed-segments layout is
+        // unchanged and this is a no-op unless the resize would actually overlap).
+        // Landscape density keeps its existing behavior (its video explicitly
+        // extends to the transport top, so no overlap and no clamp).
+        let topPanelHeight: CGFloat
+        if usesLandscapeEditingDensity {
+            topPanelHeight = unclampedTopPanelHeight
+        } else {
+            let maximumTopPanelHeight = max(
+                minimumTopPanelHeight,
+                visibleBottom
+                    - topReservedHeight
+                    - bottomHeight
+                    - waveformHeight
+                    - EditorWaveformLayoutMetrics.subtitleSegmentsTopSpacing
+            )
+            topPanelHeight = min(unclampedTopPanelHeight, maximumTopPanelHeight)
+        }
+        let topPanelY = topReservedHeight
+        let waveformY = topPanelY + topPanelHeight
         let bottomMenuY = max(topReservedHeight, visibleBottom - bottomHeight)
         let subtitleSegmentsY = min(
             liftedSegmentsFrame.minY,

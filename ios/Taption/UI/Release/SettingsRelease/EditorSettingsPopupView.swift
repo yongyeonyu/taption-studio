@@ -23,8 +23,11 @@ struct EditorSettingsPopupView: View {
         static let regularPopupHeight: CGFloat = 560
         static let compactTabContentHeight: CGFloat = 366
         static let regularTabContentHeight: CGFloat = 420
-        static let compactCategoryTabWidth: CGFloat = 68
-        static let regularCategoryTabWidth: CGFloat = 96
+        // Unified, generous category tab sizing: every tab shares one roomy
+        // minimum width and expands equally to fill the selector row, so the
+        // tabs read as one consistent set in both compact and regular popups
+        // instead of the old 68/96 size-class split.
+        static let categoryTabMinWidth: CGFloat = 80
         static let categoryTabSpacing: CGFloat = 8
     }
 
@@ -133,10 +136,6 @@ struct EditorSettingsPopupView: View {
         usesCompactPopupLayout ? Metrics.compactTabContentHeight : Metrics.regularTabContentHeight
     }
 
-    private var categoryTabWidth: CGFloat {
-        usesCompactPopupLayout ? Metrics.compactCategoryTabWidth : Metrics.regularCategoryTabWidth
-    }
-
     var body: some View {
         let chromeStyle = editorInterfaceSettings.palette
         let activeCategory = normalizedSelectedCategory
@@ -178,7 +177,7 @@ struct EditorSettingsPopupView: View {
                                 }
                             }
                             .buttonStyle(.plain)
-                            .frame(width: categoryTabWidth)
+                            .frame(minWidth: Metrics.categoryTabMinWidth, maxWidth: .infinity)
                             .accessibilityIdentifier("button.settings.category.\(cat.rawValue)")
                         }
                     }
