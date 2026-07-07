@@ -1,0 +1,17 @@
+Command:
+xcrun devicectl device info lockState --device 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E
+
+Captured: 2026-07-07
+Purpose: touch-latency-procreate-class-input-pipeline connected-device preflight only.
+
+Output:
+10:22:21  Acquired tunnel connection to device.
+10:22:21  Acquired usage assertion.
+Current device lock state:
+* deviceIdentifier: 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E
+* passcodeRequired: false
+* unlockedSinceBoot: true
+
+Proof boundary:
+This only proves the connected iPad lock-state preflight for device-proof readiness.
+It does not prove touch latency, physical two-finger slicing, playback, keyboard, or editor UX behavior.

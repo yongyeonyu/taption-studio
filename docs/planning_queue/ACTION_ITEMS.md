@@ -666,6 +666,12 @@
       kept the physical gate open. This supersedes the build `114` smoke as the
       latest readiness/enabled-surface proof, but it is not physical UITouch
       closure proof.
+  7. `2026-07-07 KST` current main lock-state preflight captured
+     `docs/validation_evidence/connected_ipad_device_lock_state_20260707.log`;
+     `audit_live_action_item_gates.py` now auto-discovers this tracked evidence
+     and removes the lock-state preflight blocker. This is not touch behavior
+     proof; the current-session physical same-direction two-finger UITouch slice
+     proof remains the live blocker.
 - Remaining actions:
   1. Keep any future physical same-direction two-finger drag as a separate
      proof row if XCTest or manual production observation can emit real UITouch

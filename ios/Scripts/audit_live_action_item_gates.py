@@ -1684,6 +1684,7 @@ def audit(args: argparse.Namespace) -> dict[str, Any]:
     device_lock_state_log = (
         resolve(repo_root, args.device_lock_state_log)
         or latest_report_file(report_dir, "device-lock-state*.log")
+        or latest_file(repo_root / "docs/validation_evidence", "connected_ipad_device_lock_state_*.log")
     )
     host_status = host_automation_status(
         repo_root,

@@ -156,19 +156,27 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
         )
         self.assertEqual(
             items["touch-latency-procreate-class-input-pipeline"]["status"],
-            "blocked",
+            "ready_for_device_proof",
         )
         self.assertNotIn(
             "host_automation_mode_disabled",
             items["touch-latency-procreate-class-input-pipeline"]["blocked_reasons"],
         )
-        self.assertIn(
+        self.assertNotIn(
             "connected_device_lock_state_not_checked",
             items["touch-latency-procreate-class-input-pipeline"]["blocked_reasons"],
         )
+        self.assertEqual(
+            items["touch-latency-procreate-class-input-pipeline"]["facts"]["device_lock"][
+                "source"
+            ],
+            "log",
+        )
         self.assertIn(
-            "physical_two_finger_slice_manual_uitouch_proof_missing",
-            items["touch-latency-procreate-class-input-pipeline"]["blocked_reasons"],
+            "connected_ipad_device_lock_state_20260707.log",
+            items["touch-latency-procreate-class-input-pipeline"]["facts"]["device_lock"][
+                "lock_state_log"
+            ],
         )
         self.assertTrue(
             items["touch-latency-procreate-class-input-pipeline"]["facts"]["host_automation"][
