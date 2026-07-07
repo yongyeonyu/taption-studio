@@ -377,6 +377,11 @@
     source-literal test rewrites) — do it at higher reasoning effort with
     device proof, not rushed. Cutover stays gated on Dex spine + Group
     C/D/E landing + device proof.
+  - **Living dev doc:**
+    `docs/nle_engine/NLE_RETAINED_SURFACE_OVERHAUL_LANE_A_CHECKPOINT_20260707.md`
+    — retained-tile design pattern, slice ledger, non-overlap protocol,
+    remaining surfaces, proof/cutover gates. Any agent picking up the lane
+    reads this first.
 
 - Owner request (`2026-07-06 KST`): the app still stutters after the C-series
   checkpoints and the slice 1-6 leaf-isolation work. The owner explicitly

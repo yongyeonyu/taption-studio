@@ -1,0 +1,109 @@
+# NLE Retained-Surface Overhaul — Lane A Checkpoint (2026-07-07)
+
+Living dev doc for the KPD-owned render-engine overhaul
+(`nle-render-engine-restructure-retained-surfaces`, ACTION_ITEMS order 1).
+Captures the retained-surface design + slice progress so any agent can pick
+up the lane. Cross-refs: `NLE_GOAL_PROTOCOL.md` (model-bookkeeping owner is
+untouched), `optimize.md`, OpenCut deep-dive handoff `20260706T172704Z`.
+
+## Program shape
+
+Two-lane strangler-fig overhaul, KPD executor (owner escalation 2026-07-07):
+
+- **Lane A — retained render engine.** Replace immediate-mode SwiftUI
+  `Canvas` surfaces (re-rasterized + tree-diffed per signature change) with
+  retained `CALayer` surfaces whose `contents` is a background-rendered
+  CGImage reused verbatim while the tile identity is unchanged. Scroll =
+  layer transform carried by the parent content-space offset.
+- **Lane B — `ContentViewModel` decomposition** (33 files / ~27k lines / 83
+  `@Published`). Incremental, quiet-extensions-first. **Currently blocked**
+  by Dex in-flight extensions (`+MediaOpen/+Waveform/
+  +WhisperProgressiveRecognition/+NLEMulticlip`).
+
+### Non-overlap protocol (mandatory)
+
+- Work only in the **isolated worktree** `kpd/nle-overhaul-lane-a`
+  (`/Users/u_mo_c/Documents/taption-kpd-lane-a`). Commit + push each slice
+  immediately. **Never leave uncommitted work in the main working tree** — a
+  release (`01.00.64 build 121`, `bf81a1a87`) clean-checkout wiped a first
+  slice-1 attempt mid-edit (main is NOT quiescent; dozens of active codex
+  worktrees).
+- Every slice is **dark/additive** behind a launch-frozen flag; legacy path
+  stays shipped. No `main` merge, no legacy deletion, no default-on, no
+  cutover until device proof + Dex in-flight lanes land + a coordinated
+  window.
+- File-lane scoping: touch only the slice's retained-tile files + policy
+  tests + the host view's flag-branch wiring. Stay off Dex hot zones
+  (spine 3 files, `ios/Scripts`, `ContentViewModel*`, Group C/D/E).
+
+## Retained-tile design pattern (reusable)
+
+Each surface follows the same shape:
+
+1. **Policy** `XxxRetainedTilePolicy` — launch-frozen `isEnabled` flag
+   (`getenv`, default off) + POD render spec(s), `Equatable`/`Sendable`.
+2. **Tile identity** — a key of `(contentSignatureHash, widthPixels,
+   heightPixels)`; `needsRerender(previous, next)` is `previous != next`.
+   Clip highlights / overlays that move independently of the column
+   signature fold into the content hash.
+3. **UIViewRepresentable + UIView host** — owns one `CALayer`; on
+   `configure`/`layoutSubviews`, renders the spec into a CGImage via
+   `UIGraphicsImageRenderer` ONLY when the tile key changed, then sets
+   `layer.contents` inside a `CATransaction` with implicit actions disabled.
+4. **SwiftUI wrapper** resolves the same signature-keyed model the legacy
+   view used (parity) and builds the POD spec.
+5. **Host view flag-branch** — `if Policy.isEnabled { RetainedTile } else {
+   legacy Canvas }`, wired at the existing call sites; unrelated overlays
+   (marker pins, background, dividers) stay as SwiftUI.
+
+## Lane A slice progress
+
+| slice | surface | flag | commit | status |
+| --- | --- | --- | --- | --- |
+| 1 | waveform tile preflight (baseline+bars) | `AISS_WAVEFORM_RETAINED_TILES` | `df76b8d61` | dark, pushed |
+| 2 | waveform tile **parity** (clip colors, speech bands, `waveformRect` placement) | (same) | `5ec456494` | dark, pushed |
+| 3 | ruler tile (ticks + timestamp labels) | `AISS_RULER_RETAINED_TILES` | `f62b1248b` | dark, pushed |
+
+Files:
+- `Taption/UX/Release/WaveformRetainedTilePolicy.swift`,
+  `Taption/UI/Release/WaveformRetainedTileView.swift`
+- `Taption/UX/Release/TimelineRulerRetainedTilePolicy.swift`,
+  `Taption/UI/Release/TimelineRulerRetainedTileView.swift`
+- flag-branches in `Taption/UI/Release/WaveformPanelView.swift` and
+  `Taption/UI/Release/TimelineRulerView.swift`
+- tests: `TaptionTests/UX/WaveformRetainedTilePolicyTests.swift`,
+  `TaptionTests/UX/TimelineRulerRetainedTilePolicyTests.swift`
+
+Local proof: 13 policy/parity/spec tests + isolated-worktree generic-iOS
+build green.
+
+## Remaining Lane A (not low-effort)
+
+1. **Mini-map / global canvas** (`SubtitleGlobalCanvasView`) — segment
+   drawing; medium risk. A `SubtitleGlobalCanvasSnapshot` geometry cache
+   (C149) already exists to key the tile.
+2. **Subtitle-track pooled-CALayer scene** — the measured 77.4%
+   text-visible headline AND the highest parity risk (per ACTION_ITEMS: the
+   LAST slice). Prerequisites in the same PR chain: behavioral geometry
+   tests on the scene builder, owner-approved rewrite of source-literal
+   tests (e.g. `NLEClipStripTimelineLayoutTests`), engine analyzer profile
+   replacing the c103/c104/c115/c116/c119/c122–c125/c132/c137 gate
+   requirements. Sub-slices: static chrome → highlight-as-single-mutation →
+   drag/handles. Reuse the EXISTING TextKit raster path verbatim for CJK
+   pixel parity (no SDF/glyph atlas). **High reasoning effort + device
+   proof required; do not rush.**
+
+## Proof gates
+
+- Local (per slice): policy/parity focused tests + generic iOS build.
+- Device (Dex, later): flag-on (`=1`) connected-iPad visual parity, CPU /
+  render logs, scrub/playback comparison on the NLE retained-engine proof
+  lane. Flag-on candidate fails closed if CPU p95 exceeds the flag-off
+  baseline.
+
+## Cutover
+
+Not open. Legacy deletion / `main` merge / default-on happens only after
+device proof passes AND Dex retained-spine health + Group C VAD cut-boundary
++ Group D project-open/Photos + Group E staged trim + Whisper boundary lanes
+land, in a coordinated window.
