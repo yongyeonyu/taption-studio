@@ -15,6 +15,19 @@
 
 ## 2026-07-07
 
+### `kpd-action-item-execution-pass-and-mainland`
+
+- 완료(source): 12개 ACTION_ITEM 전부의 KPD 비-device 실행분을 main에 랜딩
+  (`08333689c → 2d5b111fe`). fail-closed 게이트/분석기 7종(unittest 64 green) +
+  Swift 슬라이스 5종(build green, 79 focused 테스트) + monetization 스위트
+  crash-safety(캐스케이드 진원 제거) + perf 오버홀 로드맵 + version 01.00.65(122).
+- 완료(품질): 별도 코드리뷰 통과 — route classifier 추출 byte-identical,
+  순수 정책 CLEAN, rnnoise 게이트 fail-closed 기본 + case-insensitive 반영.
+- Proof boundary: 각 항목 **device-proof 직전까지 전진**. 잔여(connected-iPad
+  물리 proof + 배선 + default-on/cutover + 릴리즈 archive/upload)는 Dex/오너
+  소유로 `20260707T170126Z-kpd-mainland-handoff-and-dex-continuation-prompt.md`에
+  인수인계. 제품 런타임 동작은 device proof 통과 전까지 미확정.
+
 ### `action-items-live-development-regroup`
 
 - 완료: `ACTION_ITEMS.md`를 live development queue 중심으로 재정리했다.
