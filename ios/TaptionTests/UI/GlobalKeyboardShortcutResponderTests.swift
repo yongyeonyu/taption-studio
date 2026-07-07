@@ -613,6 +613,90 @@ struct GlobalKeyboardShortcutResponderTests {
         responder.tearDownForDismantle()
     }
 
+    @Test func routeClassifierCoversFullDispatchMatrixWithoutUIView() {
+        // Discrete routes.
+        #expect(classify(.keyboardDeleteOrBackspace, [.control]) == .handled("delete_selected"))
+        #expect(classify(.keyboardDeleteForward, [.control]) == .handled("delete_selected"))
+        #expect(classify(.keyboardDeleteOrBackspace) == .ignored)
+        #expect(classify(.keyboardDeleteForward) == .ignored)
+        #expect(classify(.keyboardF2) == .handled("edit_selected"))
+        #expect(classify(.keyboardF2, [.shift]) == .handled("edit_selected"))
+        #expect(classify(.keyboardTab) == .handled("tab"))
+        #expect(classify(.keyboardM) == .handled("toggle_marker"))
+        #expect(classify(.keyboardOpenBracket) == .handled("jump_previous_marker"))
+        #expect(classify(.keyboardCloseBracket) == .handled("jump_next_marker"))
+
+        // Left-arrow modifier matrix (control/command win, then alternate, then shift).
+        #expect(classify(.keyboardLeftArrow, [.control]) == .handled("adjust_start_pull"))
+        #expect(classify(.keyboardLeftArrow, [.command]) == .handled("adjust_start_pull"))
+        #expect(classify(.keyboardLeftArrow, [.shift]) == .handled("adjust_start_pull"))
+        #expect(classify(.keyboardLeftArrow, [.alternate]) == .handled("adjust_end_pull"))
+        #expect(classify(.keyboardLeftArrow) == .handled("step_frame_left"))
+        #expect(classify(.keyboardLeftArrow, [.control, .shift]) == .handled("adjust_start_pull"))
+        #expect(classify(.keyboardLeftArrow, [.alternate, .shift]) == .handled("adjust_end_pull"))
+
+        // Right-arrow modifier matrix.
+        #expect(classify(.keyboardRightArrow, [.control]) == .handled("adjust_start_push"))
+        #expect(classify(.keyboardRightArrow, [.command]) == .handled("adjust_start_push"))
+        #expect(classify(.keyboardRightArrow, [.shift]) == .handled("adjust_start_push"))
+        #expect(classify(.keyboardRightArrow, [.alternate]) == .handled("adjust_end_push"))
+        #expect(classify(.keyboardRightArrow) == .handled("step_frame_right"))
+        #expect(classify(.keyboardRightArrow, [.control, .command]) == .handled("adjust_start_push"))
+
+        // Up/Down only respond to unmodified presses; any relevant modifier is ignored.
+        #expect(classify(.keyboardUpArrow) == .handled("move_up"))
+        #expect(classify(.keyboardDownArrow) == .handled("move_down"))
+        #expect(classify(.keyboardUpArrow, [.shift]) == .ignored)
+        #expect(classify(.keyboardUpArrow, [.control]) == .ignored)
+        #expect(classify(.keyboardUpArrow, [.command]) == .ignored)
+        #expect(classify(.keyboardUpArrow, [.alternate]) == .ignored)
+        #expect(classify(.keyboardDownArrow, [.shift]) == .ignored)
+        #expect(classify(.keyboardDownArrow, [.control]) == .ignored)
+
+        // Unmapped keys fall through to ignored.
+        #expect(classify(.keyboardA) == .ignored)
+        #expect(classify(.keyboardReturnOrEnter) == .ignored)
+
+        // Repeat-key state never changes the route decision (repeat gating is a responder side effect).
+        #expect(classify(.keyboardLeftArrow, activeRepeatKey: .keyboardLeftArrow) == .handled("step_frame_left"))
+        #expect(classify(.keyboardLeftArrow, activeRepeatKey: .keyboardRightArrow) == .handled("step_frame_left"))
+        #expect(classify(.keyboardRightArrow, activeRepeatKey: .keyboardRightArrow) == .handled("step_frame_right"))
+        #expect(classify(.keyboardUpArrow, activeRepeatKey: .keyboardUpArrow) == .handled("move_up"))
+        #expect(classify(.keyboardDownArrow, activeRepeatKey: .keyboardDownArrow) == .handled("move_down"))
+        #expect(classify(.keyboardLeftArrow, [.control], activeRepeatKey: .keyboardLeftArrow) == .handled("adjust_start_pull"))
+
+        // Editing mode suppresses every route regardless of key, modifiers, or repeat state.
+        #expect(classify(.keyboardDeleteOrBackspace, [.control], isEditing: true) == .ignored)
+        #expect(classify(.keyboardF2, isEditing: true) == .ignored)
+        #expect(classify(.keyboardTab, isEditing: true) == .ignored)
+        #expect(classify(.keyboardM, isEditing: true) == .ignored)
+        #expect(classify(.keyboardOpenBracket, isEditing: true) == .ignored)
+        #expect(classify(.keyboardCloseBracket, isEditing: true) == .ignored)
+        #expect(classify(.keyboardLeftArrow, isEditing: true) == .ignored)
+        #expect(classify(.keyboardRightArrow, [.control], isEditing: true) == .ignored)
+        #expect(classify(.keyboardUpArrow, isEditing: true) == .ignored)
+        #expect(classify(.keyboardDownArrow, isEditing: true) == .ignored)
+        #expect(classify(.keyboardLeftArrow, isEditing: true, activeRepeatKey: .keyboardLeftArrow) == .ignored)
+    }
+
+    private func classify(
+        _ keyCode: UIKeyboardHIDUsage,
+        _ modifiers: UIKeyModifierFlags = [],
+        isEditing: Bool = false,
+        activeRepeatKey: UIKeyboardHIDUsage? = nil,
+        keyName: String = "key"
+    ) -> GlobalKeyboardShortcutDispatchResult {
+        GlobalKeyboardShortcutRouteClassifier.route(
+            input: GlobalKeyboardShortcutRouteInput(
+                keyName: keyName,
+                keyCode: keyCode,
+                modifiers: modifiers
+            ),
+            isEditing: isEditing,
+            activeRepeatKey: activeRepeatKey
+        )
+    }
+
     private func begin(
         _ responder: GlobalKeyboardShortcutResponder,
         _ keyName: String,

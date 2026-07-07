@@ -1372,4 +1372,172 @@ struct KeyboardNavigationOverlayPolicyTests {
             )
         )
     }
+
+    // MARK: - hardware-keyboard-inline-subtitle-edit-mode characterization
+    //
+    // The two blocks below lock the CURRENT behavior of
+    // `shouldDismissEditingOnSoftwareKeyboardHide` (source L604-647) and
+    // `shouldFinalizeEditingOnSoftwareKeyboardDidHide` (source L690-715) across
+    // the full cross-product of the keyboard-policy dimensions:
+    //   isHardwareKeyboardActive x keyboardHeight {0,44,80,300}
+    //     x editing x isKeyboardRetentionActive x hasPendingExplicitKeyboardHide
+    // with every other parameter pinned to a documented baseline. These are
+    // characterization (regression) tests: the expected outputs are derived by
+    // reading the source as it stands today, NOT a desired change.
+    //
+    // Shared mapping:
+    //   * editing == true  -> editingSubtitleEditorID = UUID(), editingTimelineSubtitleID = nil
+    //   * editing == false -> both editing IDs nil
+    //
+    // shouldDismiss fixed baseline:
+    //   isFloatingNavigationInteractionActive=false, isKeyboardPersistenceLocked=false,
+    //   hasPendingSubtitleEditorTransfer=false, isBlockingFocusAcquisitionForKeyboardHide=false,
+    //   hasRecentKeyboardPreservingTouch=false, isSubtitleEditorTextFocused=false,
+    //   isTimelineSubtitleTextFocused=false.
+    //   Derived note: under this baseline isKeyboardRetentionActive is INERT for
+    //   shouldDismiss. Retention is consumed only by
+    //   shouldPreserveKeyboardHideForNavigationFocus, which ignores it and
+    //   early-returns false whenever isBlockingFocusAcquisitionForKeyboardHide is
+    //   false. The cross-product still varies retention to lock that inertness.
+    //
+    // shouldFinalize fixed baseline:
+    //   isKeyboardPersistenceLocked=false, hasPendingSubtitleEditorTransfer=false,
+    //   isBlockingFocusAcquisitionForKeyboardHide=false, hasActiveTextInputRegistration=false,
+    //   keyboardHideBeganWithActiveTextInput=true, keyboardWasVisibleDuringTextEditingSession=false.
+    //   shouldFinalize takes no keyboardHeight parameter; the height dimension is
+    //   looped for parity, which locks its independence from height.
+
+    private func characterizationDismissBaseline(
+        isHardwareKeyboardActive: Bool,
+        keyboardHeight: CGFloat,
+        editing: Bool,
+        isKeyboardRetentionActive: Bool,
+        hasPendingExplicitKeyboardHide: Bool
+    ) -> Bool {
+        KeyboardNavigationOverlayPolicy.shouldDismissEditingOnSoftwareKeyboardHide(
+            keyboardHeight: keyboardHeight,
+            isHardwareKeyboardActive: isHardwareKeyboardActive,
+            isFloatingNavigationInteractionActive: false,
+            isKeyboardRetentionActive: isKeyboardRetentionActive,
+            isKeyboardPersistenceLocked: false,
+            hasPendingSubtitleEditorTransfer: false,
+            isBlockingFocusAcquisitionForKeyboardHide: false,
+            hasRecentKeyboardPreservingTouch: false,
+            hasPendingExplicitKeyboardHide: hasPendingExplicitKeyboardHide,
+            isSubtitleEditorTextFocused: false,
+            isTimelineSubtitleTextFocused: false,
+            editingSubtitleEditorID: editing ? UUID() : nil,
+            editingTimelineSubtitleID: nil
+        )
+    }
+
+    /// Hand-transcribed mirror of `shouldDismissEditingOnSoftwareKeyboardHide`
+    /// under the fixed baseline above.
+    private func expectedDismiss(
+        isHardwareKeyboardActive: Bool,
+        keyboardHeight: CGFloat,
+        editing: Bool,
+        hasPendingExplicitKeyboardHide: Bool
+    ) -> Bool {
+        if hasPendingExplicitKeyboardHide {
+            return editing
+        }
+        if isHardwareKeyboardActive, keyboardHeight <= 80, editing {
+            return false
+        }
+        return editing
+    }
+
+    @Test func shouldDismissEditingCharacterizationAcrossKeyboardPolicyCrossProduct() {
+        for isHardwareKeyboardActive in [false, true] {
+            for keyboardHeight in [CGFloat(0), 44, 80, 300] {
+                for editing in [false, true] {
+                    for isKeyboardRetentionActive in [false, true] {
+                        for hasPendingExplicitKeyboardHide in [false, true] {
+                            let actual = characterizationDismissBaseline(
+                                isHardwareKeyboardActive: isHardwareKeyboardActive,
+                                keyboardHeight: keyboardHeight,
+                                editing: editing,
+                                isKeyboardRetentionActive: isKeyboardRetentionActive,
+                                hasPendingExplicitKeyboardHide: hasPendingExplicitKeyboardHide
+                            )
+                            #expect(
+                                actual == expectedDismiss(
+                                    isHardwareKeyboardActive: isHardwareKeyboardActive,
+                                    keyboardHeight: keyboardHeight,
+                                    editing: editing,
+                                    hasPendingExplicitKeyboardHide: hasPendingExplicitKeyboardHide
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func characterizationFinalizeBaseline(
+        isHardwareKeyboardActive: Bool,
+        editing: Bool,
+        isKeyboardRetentionActive: Bool,
+        hasPendingExplicitKeyboardHide: Bool
+    ) -> Bool {
+        KeyboardNavigationOverlayPolicy.shouldFinalizeEditingOnSoftwareKeyboardDidHide(
+            isHardwareKeyboardActive: isHardwareKeyboardActive,
+            isKeyboardRetentionActive: isKeyboardRetentionActive,
+            isKeyboardPersistenceLocked: false,
+            hasPendingSubtitleEditorTransfer: false,
+            isBlockingFocusAcquisitionForKeyboardHide: false,
+            hasPendingExplicitKeyboardHide: hasPendingExplicitKeyboardHide,
+            hasActiveTextInputRegistration: false,
+            keyboardHideBeganWithActiveTextInput: true,
+            keyboardWasVisibleDuringTextEditingSession: false,
+            editingSubtitleEditorID: editing ? UUID() : nil,
+            editingTimelineSubtitleID: nil
+        )
+    }
+
+    /// Hand-transcribed mirror of `shouldFinalizeEditingOnSoftwareKeyboardDidHide`
+    /// under the fixed baseline above. With `keyboardHideBeganWithActiveTextInput`
+    /// pinned true the "was editing" gate is always satisfied, so the result
+    /// reduces to: not retention, hardware only tolerated with an explicit hide,
+    /// and an active editing session present.
+    private func expectedFinalize(
+        isHardwareKeyboardActive: Bool,
+        editing: Bool,
+        isKeyboardRetentionActive: Bool,
+        hasPendingExplicitKeyboardHide: Bool
+    ) -> Bool {
+        !isKeyboardRetentionActive
+            && (!isHardwareKeyboardActive || hasPendingExplicitKeyboardHide)
+            && editing
+    }
+
+    @Test func shouldFinalizeEditingCharacterizationAcrossKeyboardPolicyCrossProduct() {
+        for isHardwareKeyboardActive in [false, true] {
+            for keyboardHeight in [CGFloat(0), 44, 80, 300] {
+                _ = keyboardHeight // shouldFinalize takes no height; looped for parity.
+                for editing in [false, true] {
+                    for isKeyboardRetentionActive in [false, true] {
+                        for hasPendingExplicitKeyboardHide in [false, true] {
+                            let actual = characterizationFinalizeBaseline(
+                                isHardwareKeyboardActive: isHardwareKeyboardActive,
+                                editing: editing,
+                                isKeyboardRetentionActive: isKeyboardRetentionActive,
+                                hasPendingExplicitKeyboardHide: hasPendingExplicitKeyboardHide
+                            )
+                            #expect(
+                                actual == expectedFinalize(
+                                    isHardwareKeyboardActive: isHardwareKeyboardActive,
+                                    editing: editing,
+                                    isKeyboardRetentionActive: isKeyboardRetentionActive,
+                                    hasPendingExplicitKeyboardHide: hasPendingExplicitKeyboardHide
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

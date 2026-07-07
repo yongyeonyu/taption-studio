@@ -75,54 +75,50 @@ extension EditorCanvasView {
 
         ZStack(alignment: .topLeading) {
             EditorFrameHostView(layout: layout) { slot in
-                AnyView(
-                    Group {
-                        switch slot.kind {
-                        case .touchpad:
-                            TimelineLandscapeEditingTouchpadFrameView(
-                                context: timelineContext,
-                                callbacks: callbacks
-                            )
-                        case .timelineStack:
-                            landscapeEditingTimelineStackFrameView(
-                                context: timelineContext,
-                                callbacks: callbacks
-                            )
-                        case .subtitleEditor:
-                            widgetView(
-                                for: .subtitleEditor,
-                                editorUIMode: .landscapeEditing,
-                                padLandscapeLayout: nil,
-                                specs: specs,
-                                renderedSpecs: renderedSpecs,
-                                topReservedHeight: 0,
-                                containerHeight: containerHeight
-                            )
-                        case .mainPlayback:
-                            landscapeEditingMainPlaybackFrameView(layout: layout)
-                        case .videoPlayer:
-                            widgetView(
-                                for: .videoPlayer,
-                                editorUIMode: .landscapeEditing,
-                                padLandscapeLayout: nil,
-                                specs: specs,
-                                renderedSpecs: renderedSpecs,
-                                topReservedHeight: 0,
-                                containerHeight: containerHeight
-                            )
-                        case .specialButtons:
-                            TimelineLandscapeEditingSpecialButtonsFrameView(
-                                context: timelineContext,
-                                callbacks: callbacks
-                            )
-                        case .zoomWidget:
-                            TimelineLandscapeEditingZoomWidgetFrameView(
-                                context: timelineContext,
-                                callbacks: callbacks
-                            )
-                        }
-                    }
-                )
+                switch slot.kind {
+                case .touchpad:
+                    TimelineLandscapeEditingTouchpadFrameView(
+                        context: timelineContext,
+                        callbacks: callbacks
+                    )
+                case .timelineStack:
+                    landscapeEditingTimelineStackFrameView(
+                        context: timelineContext,
+                        callbacks: callbacks
+                    )
+                case .subtitleEditor:
+                    widgetView(
+                        for: .subtitleEditor,
+                        editorUIMode: .landscapeEditing,
+                        padLandscapeLayout: nil,
+                        specs: specs,
+                        renderedSpecs: renderedSpecs,
+                        topReservedHeight: 0,
+                        containerHeight: containerHeight
+                    )
+                case .mainPlayback:
+                    landscapeEditingMainPlaybackFrameView(layout: layout)
+                case .videoPlayer:
+                    widgetView(
+                        for: .videoPlayer,
+                        editorUIMode: .landscapeEditing,
+                        padLandscapeLayout: nil,
+                        specs: specs,
+                        renderedSpecs: renderedSpecs,
+                        topReservedHeight: 0,
+                        containerHeight: containerHeight
+                    )
+                case .specialButtons:
+                    TimelineLandscapeEditingSpecialButtonsFrameView(
+                        context: timelineContext,
+                        callbacks: callbacks
+                    )
+                case .zoomWidget:
+                    TimelineLandscapeEditingZoomWidgetFrameView(
+                        context: timelineContext,
+                        callbacks: callbacks
+                    )
+                }
             }
 
             landscapeEditingVideoResizeHandle(layout: layout)
