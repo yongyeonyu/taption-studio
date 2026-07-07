@@ -68,6 +68,7 @@ class LiveActionItemRunbookWriterTests(unittest.TestCase):
         self.assertIn("FIXTURE_READY_TIMEOUT_SECONDS=30", runbook)
         self.assertIn("MANUAL_PROOF_WAIT_SECONDS=90", runbook)
         self.assertIn("POST_MANUAL_GESTURE_SETTLE_SECONDS=2", runbook)
+        self.assertIn("DRY_RUN=1 ios/Scripts/run_physical_two_finger_slice_manual_gate.sh", runbook)
         self.assertIn("run_physical_two_finger_slice_manual_gate.sh", runbook)
         self.assertIn("touch_event_source=ui_touch", runbook)
         self.assertIn("touch_surface_event_path=physical_uikit_callback", runbook)
