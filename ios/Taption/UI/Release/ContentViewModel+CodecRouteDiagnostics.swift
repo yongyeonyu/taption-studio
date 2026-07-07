@@ -1,15 +1,17 @@
 import Foundation
 
+// MARK: - Codec Route Diagnostics (forwarding facade)
+//
+// The stateless logic now lives in `CodecRouteDiagnostics` (Core/Codecs) so it
+// can be unit-tested without a `ContentViewModel` instance. These thin statics
+// preserve the existing call sites (including Dex-owned `+MediaOpen`) unchanged;
+// remove them in a later coordinated pass once every caller migrates to
+// `CodecRouteDiagnostics` directly.
 extension ContentViewModel {
     nonisolated static func mediaCodecContainer(
         for outputFormat: EditorInterfaceSettings.VideoExportFormat
     ) -> MediaCodecContainer {
-        switch outputFormat {
-        case .mp4:
-            return .mp4
-        case .mov:
-            return .mov
-        }
+        CodecRouteDiagnostics.mediaCodecContainer(for: outputFormat)
     }
 
     nonisolated static func codecRouteAutomationFields(
@@ -18,17 +20,12 @@ extension ContentViewModel {
         requestedMode: MediaCodecRouteMode = .automatic,
         hardwareSupport: MediaCodecHardwareSupportProfile = MediaCodecCapabilityProbe.currentHardwareSupport()
     ) -> [String: AutomationLogValue] {
-        let selection = MediaCodecRouteOwner.routeSelection(
+        CodecRouteDiagnostics.automationFields(
             sourceCodecLabel: sourceCodecLabel,
             outputContainer: outputContainer,
             requestedMode: requestedMode,
             hardwareSupport: hardwareSupport
         )
-
-        return MediaCodecRouteOwner.diagnosticFields(for: selection)
-            .reduce(into: [:]) { fields, element in
-                fields["codec_route_\(element.key)"] = .string(element.value)
-            }
     }
 
     nonisolated static func appendingCodecRouteAutomationFields(
@@ -38,15 +35,12 @@ extension ContentViewModel {
         requestedMode: MediaCodecRouteMode = .automatic,
         hardwareSupport: MediaCodecHardwareSupportProfile = MediaCodecCapabilityProbe.currentHardwareSupport()
     ) -> [String: AutomationLogValue] {
-        var result = fields
-        for (key, value) in codecRouteAutomationFields(
+        CodecRouteDiagnostics.appendingAutomationFields(
+            to: fields,
             sourceCodecLabel: sourceCodecLabel,
             outputContainer: outputContainer,
             requestedMode: requestedMode,
             hardwareSupport: hardwareSupport
-        ) {
-            result[key] = value
-        }
-        return result
+        )
     }
 }
