@@ -116,6 +116,15 @@ class RNNoiseReleaseSurfaceAuditTests(unittest.TestCase):
         result = json.loads(completed.stdout)
         self.assertFalse(result["gates"]["no_rnnoise_package_or_project_link"])
 
+    def test_fails_closed_by_default_without_require_pass(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_fixture_repo(root, project_text="xiph/rnnoise in Frameworks")
+
+            completed = run_audit_for_repo(root)
+
+        self.assertEqual(completed.returncode, 5, completed.stderr + completed.stdout)
+
     def test_app_target_runtime_symbol_fails(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

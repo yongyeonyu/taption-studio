@@ -88,7 +88,8 @@ def iter_source_files(root: Path) -> list[Path]:
 
 
 def token_hits(text: str, tokens: list[str]) -> list[str]:
-    return sorted(token for token in tokens if token in text)
+    lowered_text = text.lower()
+    return sorted(token for token in tokens if token.lower() in lowered_text)
 
 
 def pattern_hits(text: str, patterns: list[str]) -> list[str]:
@@ -283,7 +284,9 @@ def main() -> int:
     args = parse_args()
     result = audit(Path(args.repo_root))
     print(json.dumps(result, indent=2, sort_keys=True))
-    if args.require_pass and not result["rnnoise_release_surface_ready"]:
+    # Fail closed by default (consistent with the other release gates): a
+    # violation must exit non-zero even if a caller forgot --require-pass.
+    if not result["rnnoise_release_surface_ready"]:
         return 5
     return 0
 
