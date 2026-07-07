@@ -270,6 +270,31 @@
   thresholded connected-iPad timing proof, and row pressed-feedback visual/feel
   proof before closure.
 
+### `project-open-time-to-interactive-proof-wrapper`
+
+- 완료: Dex가 `run_project_open_timing_log_gate.sh` scripts/tests-only wrapper를
+  추가했다. The wrapper requires `DEVICE_ID` and explicit threshold env vars for
+  browser-dismiss start, tap-to-shell, first subtitle paint, media attach
+  duration, and full project-open completion before collecting connected-iPad
+  app-container logs.
+- 완료: the wrapper runs `collect_device_automation_log.sh` with
+  `STABLE_LOG_COPY=1`, requires fresh `*-latest.jsonl` and `*-input.jsonl`, then
+  invokes `analyze_project_open_timing.py --latest-trace
+  --require-deferred-work-after-shell` with the supplied thresholds and writes
+  `*-project-open-timing-analysis.json`.
+- 완료: classification is fail-closed:
+  `passed_project_open_timing`, `blocked_no_current_project_open_attempt`, or
+  `failed_<primary_analyzer_failure>`.
+- 검증: `python3 -m unittest ios/Scripts/test_run_project_open_timing_log_gate.py
+  ios/Scripts/test_write_live_action_item_runbook.py
+  ios/Scripts/test_analyze_project_open_timing.py` passed (`22 tests`), and
+  `bash -n ios/Scripts/run_project_open_timing_log_gate.sh` / `git diff
+  --check` passed.
+- Proof boundary: wrapper readiness only. It does not close the live
+  project-open item until representative large-project and Photos-backed
+  connected-iPad runs pass with owner-accepted thresholds and visual/feel row
+  press proof.
+
 ### `project-open-file-backed-media-attach-defer`
 
 - 완료: 보조3 progressive project-open slice를 Dex가 검토해 수정채택했다.
