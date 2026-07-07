@@ -405,11 +405,28 @@
     CJK-fixture subtitle parity.** Retained surfaces continue only if
     flag-on CPU p95 <= flag-off; no CPU win => waveform/ruler retained
     defer/abandon candidates.
+  - **⛔ OUTCOME / VERDICT (`2026-07-07`, owner-approved abandon):** the
+    retained-tile approach is **FALSIFIED on device evidence** and abandoned.
+    Connected-iPad proof: flag-on CPU p95 **93.9 → 97.8 (WORSE)** — the
+    retained CALayer tiles (`{calayer:16,swiftui:16}`) run alongside the
+    unconverted SwiftUI, adding overhead without removing the real cost;
+    parity also failed structurally on CJK (8.9%) and large-segment (7.2%).
+    Key learning: the static fill/text surfaces were ALREADY signature-keyed
+    pre-baked CGImages (already cheap); the real CPU headline is the per-
+    tick/scroll re-evaluation of the giant reactive SwiftUI body + fan-out +
+    C1xx signature building (audit #1–4). **Redirect:** the overhaul's CPU
+    win must come from stopping the reactive-body re-eval (snapshot/render-
+    clock spine isolation — Dex's active `retained-spine-*` area) and cutting
+    per-eval C1xx cost, NOT from retaining the already-cached rasterization.
+    The waveform/ruler/subtitle-static retained slices stay DARK on lane
+    `kpd/nle-overhaul-lane-a` as a preserved negative-result artifact (not
+    merged, not default-on). KPD awaits a non-conflicting lane (the real
+    target overlaps Dex's active spine zone).
   - **Living dev doc:**
     `docs/nle_engine/NLE_RETAINED_SURFACE_OVERHAUL_LANE_A_CHECKPOINT_20260707.md`
     — retained-tile design pattern, slice ledger, non-overlap protocol,
     remaining surfaces, proof/cutover gates. Any agent picking up the lane
-    reads this first.
+    reads this first. **Top of that doc now carries the abandon verdict.**
 
 - Owner request (`2026-07-06 KST`): the app still stutters after the C-series
   checkpoints and the slice 1-6 leaf-isolation work. The owner explicitly

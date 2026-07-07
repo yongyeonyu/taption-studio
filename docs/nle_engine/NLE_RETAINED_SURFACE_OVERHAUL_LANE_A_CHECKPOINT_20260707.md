@@ -6,6 +6,37 @@ Captures the retained-surface design + slice progress so any agent can pick
 up the lane. Cross-refs: `NLE_GOAL_PROTOCOL.md` (model-bookkeeping owner is
 untouched), `optimize.md`, OpenCut deep-dive handoff `20260706T172704Z`.
 
+## ⛔ OUTCOME (2026-07-07): retained-tile approach FALSIFIED — ABANDONED (owner-approved)
+
+Connected-iPad proof (`kpd-lane-a-cpu-parity-proof-20260707T1935`,
+`kpd-lane-a-cjk-large-proof-rerun-20260707T194237`) killed the retained-tile
+direction on evidence:
+
+- **CPU got WORSE, not better** (the whole point was CPU): flag-off p95
+  **93.9** `{swiftui:16}` → flag-on **97.8** `{calayer:16, swiftui:16}`.
+  The retained CALayer tiles run *alongside* the unconverted SwiftUI work,
+  not instead of it — so they add overhead without removing the real cost.
+- **Root learning (the valuable part):** the CPU headline (audit "77.4%
+  text-visible") is NOT the final rasterization — the static fill/text
+  surfaces were ALREADY signature-keyed / pre-baked CGImages, i.e. already
+  cheap. The real cost is the **per-tick/scroll re-evaluation of the giant
+  reactive SwiftUI body + fan-out + C1xx signature building** (audit #1–4).
+  Retaining the already-cached rasterization attacked the wrong layer.
+- **Parity also failed structurally** (not just AA): CJK ratio 8.9%
+  (mean 3.2), large-segment 7.2% — the surfaces-only retained branch renders
+  CJK / large segments differently from legacy (likely drops tile-only
+  segments). English-only was 0.53% (would pass the perceptual gate), which
+  masked the structural gaps.
+
+**Decision (owner, 2026-07-07):** abandon the retained-tile slices
+(waveform / ruler / subtitle-static). They stay DARK on the lane branch
+`kpd/nle-overhaul-lane-a` as a preserved negative-result artifact — NOT
+merged, NOT default-on. The overhaul's CPU effort **redirects to stopping
+the reactive-body re-evaluation** (snapshot / render-clock spine isolation
+— currently Dex's active `retained-spine-*` area), and/or cutting the
+per-eval C1xx signature/fan-out cost. Everything below this line is the
+now-superseded retained-tile design, kept for history.
+
 ## Program shape
 
 Two-lane strangler-fig overhaul, KPD executor (owner escalation 2026-07-07):
