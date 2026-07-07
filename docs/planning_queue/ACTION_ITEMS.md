@@ -360,8 +360,23 @@
     수정채택/진행 승인; constraints honored (worktree-only, retained-tile
     files + policy tests + WaveformPanelView flag-on parity wiring only,
     dark/additive, no merge/deletion/default-on/cutover). 9 policy+parity
-    tests + worktree build green. Next: Lane A ruler tile, then mini-map.
-    Cutover stays gated on Dex spine + Group C/D/E landing + device proof.
+    tests + worktree build green.
+  - **KPD slice-3 landed (`2026-07-07`, commit `f62b1248b`, pushed
+    `origin/kpd/nle-overhaul-lane-a`):** ruler retained tile
+    (`TimelineRulerRetainedTilePolicy`, flag `AISS_RULER_RETAINED_TILES`
+    default off) — ticks + timestamp labels bake into a CGImage on a CALayer,
+    reused while the tile spec + pixel size are unchanged; flag-gated in
+    `TimelineRulerView`, legacy Canvas+Text shipped, marker pins stay SwiftUI
+    overlays. 13 policy/parity/spec tests + worktree build green (freed disk;
+    a stale DerivedData 100%-full failure was environment-only, code
+    compiled). The two clean immediate-mode surfaces (waveform, ruler) are
+    now retained-tile-convertible behind dark flags. **Remaining surfaces are
+    higher-risk and NOT low-effort:** mini-map (global canvas) is medium;
+    the subtitle-track pooled-CALayer scene is the "LAST / highest parity
+    risk" slice (needs behavioral geometry tests + owner-approved
+    source-literal test rewrites) — do it at higher reasoning effort with
+    device proof, not rushed. Cutover stays gated on Dex spine + Group
+    C/D/E landing + device proof.
 
 - Owner request (`2026-07-06 KST`): the app still stutters after the C-series
   checkpoints and the slice 1-6 leaf-isolation work. The owner explicitly
