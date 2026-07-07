@@ -252,6 +252,16 @@ nonisolated enum NLEMulticlipTimelinePlanner {
         }
     }
 
+    nonisolated struct ClipJoinBoundaryTarget: Equatable, Sendable {
+        let selectedClipID: String
+        let leftClipID: String
+        let rightClipID: String
+        let boundaryFrame: Int
+        let frameDistance: Int
+        let edge: ClipAdjustmentEdge
+        let joinDirection: ClipJoinDirection
+    }
+
     nonisolated struct ClipOverwriteResult: Equatable, Sendable {
         let keptClipID: String
         let removedClipID: String
@@ -881,6 +891,64 @@ nonisolated enum NLEMulticlipTimelinePlanner {
         )
     }
 
+    nonisolated static func nearestJoinableClipBoundaryTarget(
+        atFrame frame: Int,
+        toleranceFrames: Int,
+        in clips: [AISSProjectMappedClip],
+        timelineFPS: Double
+    ) -> ClipJoinBoundaryTarget? {
+        let tolerance = max(0, toleranceFrames)
+        var visitedTrackKeys = Set<String>()
+        var best: ClipJoinBoundaryTarget?
+
+        for clip in clips where isVideoTimelineClip(clip) {
+            let trackKey = [
+                clip.timelineTrackID,
+                clip.timelineTrackType,
+                String(clip.timelineTrackOrder)
+            ].joined(separator: "\u{1F}")
+            guard visitedTrackKeys.insert(trackKey).inserted else { continue }
+
+            let sameTrack = orderedClips(onSameTrackAs: clip, in: clips)
+                .filter { isVideoTimelineClip($0) }
+            guard sameTrack.count >= 2 else { continue }
+
+            for index in sameTrack.indices.dropLast() {
+                let left = sameTrack[index]
+                let right = sameTrack[index + 1]
+                let boundaryFrame = left.timelineEndFrame
+                let distance = abs(frame - boundaryFrame)
+                guard distance <= tolerance,
+                      left.timelineEndFrame == right.timelineStartFrame,
+                      canHealJoin(left, right),
+                      clipMergeProposal(
+                        clipID: left.id,
+                        edge: .trailing,
+                        requestedFrameDelta: nil,
+                        in: clips,
+                        timelineFPS: timelineFPS
+                      )?.allowsMerge == true else {
+                    continue
+                }
+
+                let target = ClipJoinBoundaryTarget(
+                    selectedClipID: left.id,
+                    leftClipID: left.id,
+                    rightClipID: right.id,
+                    boundaryFrame: boundaryFrame,
+                    frameDistance: distance,
+                    edge: .trailing,
+                    joinDirection: .next
+                )
+                if isBetterJoinBoundaryTarget(target, than: best) {
+                    best = target
+                }
+            }
+        }
+
+        return best
+    }
+
     nonisolated static func overwritingClip(
         proposal: ClipMergeProposal,
         in clips: [AISSProjectMappedClip],
@@ -1136,6 +1204,20 @@ nonisolated enum NLEMulticlipTimelinePlanner {
                 }
                 return lhs.timelineStartFrame < rhs.timelineStartFrame
             }
+    }
+
+    private nonisolated static func isBetterJoinBoundaryTarget(
+        _ candidate: ClipJoinBoundaryTarget,
+        than current: ClipJoinBoundaryTarget?
+    ) -> Bool {
+        guard let current else { return true }
+        if candidate.frameDistance != current.frameDistance {
+            return candidate.frameDistance < current.frameDistance
+        }
+        if candidate.boundaryFrame != current.boundaryFrame {
+            return candidate.boundaryFrame < current.boundaryFrame
+        }
+        return candidate.selectedClipID < current.selectedClipID
     }
 
     private nonisolated static func isVideoTimelineClip(_ clip: AISSProjectMappedClip) -> Bool {

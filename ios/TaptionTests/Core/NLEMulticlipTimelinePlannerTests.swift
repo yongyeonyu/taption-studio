@@ -477,6 +477,61 @@ struct NLEMulticlipTimelinePlannerTests {
         )
     }
 
+    @Test func nearestJoinableClipBoundaryTargetFindsOnlyNearbyHealCut() throws {
+        let clips = [
+            mappedClip(id: "clip_a", order: 0, startFrame: 0, endFrame: 90),
+            mappedClip(id: "clip_b", order: 1, startFrame: 90, endFrame: 150, fps: 24),
+            mappedClip(id: "clip_c", order: 2, startFrame: 150, endFrame: 240)
+        ]
+        let split = try #require(
+            NLEMulticlipTimelinePlanner.splittingClip(
+                targetClipID: "clip_b",
+                at: 120,
+                in: clips,
+                timelineFPS: 30
+            )
+        )
+
+        let target = try #require(
+            NLEMulticlipTimelinePlanner.nearestJoinableClipBoundaryTarget(
+                atFrame: 124,
+                toleranceFrames: 6,
+                in: split.clips,
+                timelineFPS: 30
+            )
+        )
+
+        #expect(target.selectedClipID == "clip_b")
+        #expect(target.leftClipID == "clip_b")
+        #expect(target.rightClipID == "clip_b_cut_120")
+        #expect(target.boundaryFrame == 120)
+        #expect(target.frameDistance == 4)
+        #expect(target.edge == .trailing)
+        #expect(target.joinDirection == .next)
+
+        #expect(
+            NLEMulticlipTimelinePlanner.nearestJoinableClipBoundaryTarget(
+                atFrame: 127,
+                toleranceFrames: 6,
+                in: split.clips,
+                timelineFPS: 30
+            ) == nil
+        )
+
+        let differentSources = [
+            mappedClip(id: "clip_a", order: 0, startFrame: 0, endFrame: 90, displayName: "A.mov"),
+            mappedClip(id: "clip_b", order: 1, startFrame: 90, endFrame: 150, displayName: "B.mov")
+        ]
+        #expect(
+            NLEMulticlipTimelinePlanner.nearestJoinableClipBoundaryTarget(
+                atFrame: 90,
+                toleranceFrames: 6,
+                in: differentSources,
+                timelineFPS: 30
+            ) == nil
+        )
+    }
+
     @Test func clipMergeProposalOpensOnlyWhenLengthenWouldCrossNeighbor() throws {
         let clips = [
             mappedClip(id: "clip_a", order: 0, startFrame: 0, endFrame: 90, displayName: "A.mov", sourceMediaFrameCount: 180),

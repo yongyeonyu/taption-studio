@@ -622,6 +622,13 @@ struct ContentView: View {
             onDeleteNLEClipMergeProposal: { proposal in
                 model.deleteNLEClipMergeProposal(proposal)
             },
+            onJoinNLEClipBoundaryNearPlayhead: { frame, toleranceFrames, source in
+                model.joinNLEClipBoundaryNearFrame(
+                    frame,
+                    toleranceFrames: toleranceFrames,
+                    source: source
+                )
+            },
             onOpenVideoInfo: { model.openVideoInfo() },
             videoPlayerClipDeletionConfirmation: model.currentNLEClipDeletionConfirmation(),
             allowsVideoPlayerClose: model.nleTimelineClips.count <= 1,

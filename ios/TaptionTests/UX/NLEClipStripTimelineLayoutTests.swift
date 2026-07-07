@@ -576,15 +576,21 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(!stripSource.contains("NLEClipStripVisualStyle.selectedFill.opacity(0.96)"))
     }
 
-    @Test func twoFingerSliceKeepsSelectedNLEClipSplitBeforeSubtitleSplit() throws {
+    @Test func twoFingerSliceRoutesBySurfaceAndDirection() throws {
         let source = try sourceText("Taption/UI/Release/EditorCanvasView+Actions.swift")
+        let sliceSource = try sourceSlice(
+            in: source,
+            from: "func requestTrackpadTwoFingerSlice()",
+            to: "func requestTrackpadTabTiming(source: String)"
+        )
 
-        #expect(source.contains("switch timelineSliceEditTarget"))
-        #expect(source.contains("case .clip:"))
-        #expect(source.contains("case .subtitle:"))
-        let nleSplit = try #require(source.range(of: "if requestSelectedNLEClipSplitIfAvailable(playheadFrame: playheadFrame)"))
-        let subtitleSplit = try #require(source.range(of: "requestSubtitleSplit(segmentID: slice.segmentID"))
-        #expect(nleSplit.lowerBound < subtitleSplit.lowerBound)
+        #expect(sliceSource.contains("switch timelineSliceEditTarget"))
+        #expect(sliceSource.contains("requestNearestNLEClipBoundaryJoinIfAvailable("))
+        #expect(sliceSource.contains("upward_subtitle_target_noop"))
+        #expect(sliceSource.contains("downward_clip_target_noop"))
+        #expect(sliceSource.contains("requestSubtitleDelete(segmentID: slice.segmentID)"))
+        #expect(!sliceSource.contains("requestSelectedNLEClipSplitIfAvailable(playheadFrame: playheadFrame)"))
+        #expect(!sliceSource.contains("requestSubtitleSplit(segmentID: slice.segmentID"))
     }
 
     @Test func nleClipSplitDefaultsToSubtitleTimingAlignment() throws {
@@ -598,18 +604,19 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(splitFunctionSource.contains("alignsSubtitleTiming: alignsSubtitleTiming"))
     }
 
-    @Test func upwardHandleSliceCommitsClipSplitDirectly() throws {
+    @Test func twoFingerUpwardTrackpadRoutesToBoundaryJoinWhileHandleStillSplitsClip() throws {
         let actionSource = try sourceText("Taption/UI/Release/EditorCanvasView+Actions.swift")
         let upwardTrackpadSource = try sourceSlice(
             in: actionSource,
-            from: "if trackpadSliceVisualOffsetY <= -34",
-            to: "trackpadSliceVisualOffsetY = 0"
+            from: "if sliceVisualOffsetY <= -34",
+            to: "guard sliceVisualOffsetY >= 34"
         )
-        #expect(upwardTrackpadSource.contains("requestSelectedNLEClipSplitIfAvailable("))
+        #expect(upwardTrackpadSource.contains("requestNearestNLEClipBoundaryJoinIfAvailable("))
+        #expect(upwardTrackpadSource.contains("source: \"timeline_trackpad_two_finger_upward\""))
+        #expect(upwardTrackpadSource.contains("upward_subtitle_target_noop"))
+        #expect(!upwardTrackpadSource.contains("requestSelectedNLEClipSplitIfAvailable("))
         #expect(!upwardTrackpadSource.contains("requestPlayheadSliceActionMenu("))
         #expect(!upwardTrackpadSource.contains("upwardPlayheadSliceActionSegmentID(playheadFrame: playheadFrame)"))
-        #expect(upwardTrackpadSource.contains("source: \"timeline_trackpad_upward_handle\""))
-        #expect(upwardTrackpadSource.contains("alignsSubtitleTiming: true"))
 
         let overlaySource = try sourceText("Taption/UI/Release/TimelinePlayheadView.swift")
         let upwardOverlaySource = try sourceSlice(

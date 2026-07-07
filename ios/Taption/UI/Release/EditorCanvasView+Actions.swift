@@ -565,8 +565,10 @@ extension EditorCanvasView {
 
     func requestTrackpadTwoFingerSlice() {
         guard isVideoLoaded, timelineTotalFrames > 0 else { return }
+        let playheadFrame = FrameClockSync.clampedFrame(videoState.currentFrame, totalFrames: timelineTotalFrames)
+        let sliceVisualOffsetY = trackpadSliceVisualOffsetY
         var fields: [String: AutomationLogValue] = [
-            "playhead_frame": .int(FrameClockSync.clampedFrame(videoState.currentFrame, totalFrames: timelineTotalFrames)),
+            "playhead_frame": .int(playheadFrame),
             "slice_visual_offset_y": .double(Double(trackpadSliceVisualOffsetY)),
             "touch_window_kind": .string("two_finger_slice"),
             "slice_edit_target": .string(timelineSliceEditTarget.rawValue)
@@ -584,47 +586,111 @@ extension EditorCanvasView {
             fields: fields,
             flush: true
         )
-        let playheadFrame = FrameClockSync.clampedFrame(videoState.currentFrame, totalFrames: timelineTotalFrames)
-        if trackpadSliceVisualOffsetY <= -34 {
-            _ = requestSelectedNLEClipSplitIfAvailable(
-                playheadFrame: playheadFrame,
-                source: "timeline_trackpad_upward_handle",
-                alignsSubtitleTiming: true
-            )
-            trackpadSliceVisualOffsetY = 0
-            isPlayheadSliceDragActive = false
-            isPlayheadMovementVisualActive = false
+        if sliceVisualOffsetY <= -34 {
+            switch timelineSliceEditTarget {
+            case .clip:
+                _ = requestNearestNLEClipBoundaryJoinIfAvailable(
+                    playheadFrame: playheadFrame,
+                    source: "timeline_trackpad_two_finger_upward"
+                )
+            case .subtitle:
+                logTrackpadTwoFingerSliceIgnored(
+                    playheadFrame: playheadFrame,
+                    offsetY: sliceVisualOffsetY,
+                    reason: "upward_subtitle_target_noop"
+                )
+            }
+            resetTrackpadSliceVisualState()
             return
         }
 
-        switch timelineSliceEditTarget {
-        case .clip:
-            if requestSelectedNLEClipSplitIfAvailable(playheadFrame: playheadFrame) {
-                // Split success is handled by the model; visual cleanup is shared with ignored attempts.
-            }
-            trackpadSliceVisualOffsetY = 0
-            isPlayheadSliceDragActive = false
-            isPlayheadMovementVisualActive = false
+        guard sliceVisualOffsetY >= 34 else {
+            logTrackpadTwoFingerSliceIgnored(
+                playheadFrame: playheadFrame,
+                offsetY: sliceVisualOffsetY,
+                reason: "insufficient_vertical_commit"
+            )
+            resetTrackpadSliceVisualState()
             return
-        case .subtitle:
-            break
         }
+
+        guard timelineSliceEditTarget == .subtitle else {
+            logTrackpadTwoFingerSliceIgnored(
+                playheadFrame: playheadFrame,
+                offsetY: sliceVisualOffsetY,
+                reason: "downward_clip_target_noop"
+            )
+            resetTrackpadSliceVisualState()
+            return
+        }
+
         guard let targets = resolvePlayheadSliceTargets(
             timelineSubtitles: timelineSubtitles,
             playheadFrame: playheadFrame,
             fps: videoState.normalizedFPS
-        ) else {
+        ), let slice = targets.slice else {
+            logTrackpadTwoFingerSliceIgnored(
+                playheadFrame: playheadFrame,
+                offsetY: sliceVisualOffsetY,
+                reason: "no_subtitle_at_playhead"
+            )
+            resetTrackpadSliceVisualState()
             return
         }
-        onPausePlaybackForTimelineInteraction()
-        if let slice = targets.slice {
-            requestSubtitleSplit(segmentID: slice.segmentID, splitFrame: slice.splitFrame)
-        } else if let silence = targets.silence {
-            requestSilencePlayheadAdd(
-                silence: silence.silenceSegment,
-                playheadFrame: silence.playheadFrame
-            )
-        }
+        requestSubtitleDelete(segmentID: slice.segmentID)
+        resetTrackpadSliceVisualState()
+    }
+
+    @discardableResult
+    private func requestNearestNLEClipBoundaryJoinIfAvailable(
+        playheadFrame: Int,
+        source: String
+    ) -> Bool {
+        let toleranceFrames = 6
+        let didJoin = onJoinNLEClipBoundaryNearPlayhead(
+            playheadFrame,
+            toleranceFrames,
+            source
+        )
+        logEditorInteractionTrace(
+            action: "nle_clip_boundary_join",
+            phase: didJoin ? "requested" : "ignored",
+            source: source,
+            fields: [
+                "playhead_frame": .int(playheadFrame),
+                "slice_edit_target": .string(TimelineSliceEditTarget.clip.rawValue),
+                "tolerance_frames": .int(toleranceFrames),
+                "status": .string(didJoin ? "ok" : "unavailable")
+            ],
+            flush: true
+        )
+        return didJoin
+    }
+
+    private func logTrackpadTwoFingerSliceIgnored(
+        playheadFrame: Int,
+        offsetY: CGFloat,
+        reason: String
+    ) {
+        logEditorInteractionTrace(
+            action: "trackpad_two_finger_slice",
+            phase: "ignored",
+            source: "timeline_trackpad",
+            fields: [
+                "playhead_frame": .int(playheadFrame),
+                "slice_visual_offset_y": .double(Double(offsetY)),
+                "touch_window_kind": .string("two_finger_slice"),
+                "slice_edit_target": .string(timelineSliceEditTarget.rawValue),
+                "ignore_reason": .string(reason)
+            ],
+            flush: true
+        )
+    }
+
+    private func resetTrackpadSliceVisualState() {
+        trackpadSliceVisualOffsetY = 0
+        isPlayheadSliceDragActive = false
+        isPlayheadMovementVisualActive = false
     }
 
     func requestTrackpadTabTiming(source: String) {

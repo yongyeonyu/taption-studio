@@ -1366,6 +1366,57 @@ extension ContentViewModelTests {
         })
     }
 
+    @Test func clipBoundaryJoinNearPlayheadHealsNearestCutAndLogsWrapper() throws {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "First.mov",
+            duration: 3,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Second.mov",
+            duration: 2,
+            fps: 24,
+            resolution: CGSize(width: 1280, height: 720)
+        )
+
+        #expect(model.splitNLEClip("clip_1_second", atFrame: 120))
+        model.seek(toFrame: 124, exact: true, clearsSelection: false)
+
+        #expect(
+            model.joinNLEClipBoundaryNearFrame(
+                124,
+                toleranceFrames: 6,
+                source: "timeline_trackpad_two_finger_upward"
+            )
+        )
+
+        #expect(model.nleTimelineClips.map(\.id) == ["clip_0_first", "clip_1_second"])
+        #expect(model.selectedNLEClipID == "clip_1_second")
+        #expect(model.videoState.currentFrame == 124)
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_clip_boundary_joined"
+                && fields["source"] == .string("timeline_trackpad_two_finger_upward")
+                && fields["playhead_frame"] == .int(124)
+                && fields["boundary_frame"] == .int(120)
+                && fields["boundary_distance_frames"] == .int(4)
+                && fields["tolerance_frames"] == .int(6)
+                && fields["selected_clip_id"] == .string("clip_1_second")
+                && fields["left_clip_id"] == .string("clip_1_second")
+                && fields["right_clip_id"] == .string("clip_1_second_cut_120")
+                && fields["join_direction"] == .string("next")
+                && fields["status"] == .string("ok")
+                && hasNonnegativeOperationElapsed(fields)
+                && hasNonnegativeIntegerField("clip_boundary_join_elapsed_ms", in: fields)
+        })
+    }
+
     @Test func localProjectSavePersistsCurrentNLETimelineManifest() throws {
         let localProject = makeLocalProjectStore()
         defer { try? FileManager.default.removeItem(at: localProject.directory.deletingLastPathComponent()) }

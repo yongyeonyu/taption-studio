@@ -1896,6 +1896,59 @@ extension ContentViewModel {
         return true
     }
 
+    @discardableResult
+    func joinNLEClipBoundaryNearFrame(
+        _ frame: Int,
+        toleranceFrames: Int,
+        source: String
+    ) -> Bool {
+        let operationStartedAt = ProcessInfo.processInfo.systemUptime
+        guard let target = NLEMulticlipTimelinePlanner.nearestJoinableClipBoundaryTarget(
+            atFrame: frame,
+            toleranceFrames: toleranceFrames,
+            in: nleTimelineClips,
+            timelineFPS: nleTimelinePrimaryFPS
+        ) else {
+            logAutomation(
+                "nle_clip_boundary_join_ignored",
+                fields: [
+                    "source": .string(source),
+                    "playhead_frame": .int(frame),
+                    "tolerance_frames": .int(max(0, toleranceFrames)),
+                    "selected_clip_id": .string(selectedNLEClipID ?? ""),
+                    "ignore_reason": .string("no_joinable_cut_boundary_near_playhead"),
+                    "operation_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
+                    "clip_boundary_join_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
+                    "status": .string("unavailable")
+                ]
+            )
+            return false
+        }
+
+        selectedNLEClipID = target.selectedClipID
+        let didJoin = joinSelectedNLEClip(target.joinDirection)
+        logAutomation(
+            didJoin ? "nle_clip_boundary_joined" : "nle_clip_boundary_join_ignored",
+            fields: [
+                "source": .string(source),
+                "playhead_frame": .int(frame),
+                "boundary_frame": .int(target.boundaryFrame),
+                "boundary_distance_frames": .int(target.frameDistance),
+                "tolerance_frames": .int(max(0, toleranceFrames)),
+                "selected_clip_id": .string(target.selectedClipID),
+                "left_clip_id": .string(target.leftClipID),
+                "right_clip_id": .string(target.rightClipID),
+                "edge": .string("\(target.edge)"),
+                "join_direction": .string("\(target.joinDirection)"),
+                "ignore_reason": .string(didJoin ? "" : "join_failed"),
+                "operation_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
+                "clip_boundary_join_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
+                "status": .string(didJoin ? "ok" : "unavailable")
+            ]
+        )
+        return didJoin
+    }
+
     private func refreshNLETimelinePresentation(
         focusFrame: Int,
         sourceName: String,
