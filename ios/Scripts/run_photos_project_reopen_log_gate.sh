@@ -129,7 +129,9 @@ picker_observed = picker_lane != "not_observed"
 
 matrix = payload.get("project_reopen_matrix", {})
 if payload.get("status") == "passed" and not payload.get("failures"):
-    if matrix.get("requires_nle_multisource_player_ready"):
+    if matrix.get("recovered_project_level_fallback_observed"):
+        classification = "passed_multiclip_nle_ready_recovered_project_level_fallback"
+    elif matrix.get("requires_nle_multisource_player_ready"):
         classification = "passed_multiclip_nle_ready"
     elif matrix.get("requires_project_photo_video_player_ready"):
         classification = "passed_single_clip_direct_ready"
@@ -152,7 +154,7 @@ echo "Photos project reopen log gate classification: $classification"
 echo "Analyzer exit status: $analyzer_status"
 
 case "$classification" in
-  passed|passed_multiclip_nle_ready|passed_single_clip_direct_ready)
+  passed|passed_multiclip_nle_ready|passed_multiclip_nle_ready_recovered_project_level_fallback|passed_single_clip_direct_ready)
     exit 0
     ;;
   blocked_no_current_reopen_attempt)

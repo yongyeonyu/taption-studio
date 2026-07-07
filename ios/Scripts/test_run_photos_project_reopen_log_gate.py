@@ -122,6 +122,36 @@ class PhotosProjectReopenLogGateWrapperTests(unittest.TestCase):
                 (output_dir / "20260707-030000-photos-project-reopen-proof-latest-photos-project-reopen-analysis.json").exists()
             )
 
+    def test_recovered_project_level_fallback_reports_recovered_classification(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            output_dir = Path(temp) / "automation"
+            collect_script = self.write_collect_script(
+                Path(temp) / "collect.sh",
+                textwrap.dedent(
+                    """
+                    cat > "$OUTPUT_DIR/20260707-030100-${DEVICE_LABEL}-latest.jsonl" <<'JSONL'
+                    {"event":"recent_project_opened","automation_session_id":"launch-session","project_open_trace_id":"project-reopen","timestamp_ms":1000,"status":"requested"}
+                    {"event":"project_loaded","automation_session_id":"launch-session","project_open_trace_id":"project-reopen","timestamp_ms":1010,"status":"ok"}
+                    {"event":"project_photo_video_restore_requested","automation_session_id":"launch-session","project_open_trace_id":"project-reopen","timestamp_ms":1020,"source":"photo_library_project","status":"requested"}
+                    {"event":"nle_multisource_composition_rebuild_skipped","automation_session_id":"launch-session","project_open_trace_id":"project-reopen","timestamp_ms":1030,"status":"missing_runtime_asset","missing_clip_ids":"clip_0_001,clip_0_001_cut_3269"}
+                    {"event":"project_photo_video_loaded","automation_session_id":"launch-session","project_open_trace_id":"project-reopen","timestamp_ms":1040,"source":"photo_library","playback_source":"photos_project_restore","status":"ok","is_player_ready":true}
+                    {"event":"project_photo_video_restored","automation_session_id":"launch-session","project_open_trace_id":"project-reopen","timestamp_ms":1055,"source":"photo_library_project","status":"ok","is_player_ready":true,"nle_runtime_attached_clip_count":2,"nle_video_clip_count":2}
+                    {"event":"nle_photo_library_runtime_reattachment_completed","automation_session_id":"launch-session","project_open_trace_id":"project-reopen","timestamp_ms":1070,"status":"recovered_project_level_fallback","reattached_clip_count":0,"failed_clip_count":2,"project_level_fallback_attached_clip_count":2}
+                    {"event":"nle_multisource_composition_rebuild_completed","automation_session_id":"launch-session","project_open_trace_id":"project-reopen","timestamp_ms":1130,"status":"ok","is_player_ready":true,"item_status":"ready_to_play","composition_rebuild_elapsed_ms":40}
+                    {"event":"nle_multisource_player_ready","automation_session_id":"launch-session","project_open_trace_id":"project-reopen","timestamp_ms":1140,"status":"ready","player_ready":true,"item_status":"ready_to_play"}
+                    JSONL
+                    : > "$OUTPUT_DIR/20260707-030100-${DEVICE_LABEL}-input.jsonl"
+                    """
+                ).strip(),
+            )
+            result = self.run_gate(output_dir=output_dir, collect_script=collect_script)
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertIn(
+            "classification: passed_multiclip_nle_ready_recovered_project_level_fallback",
+            result.stdout,
+        )
+
     def test_successful_single_clip_project_reopen_reports_direct_ready(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             output_dir = Path(temp) / "automation"

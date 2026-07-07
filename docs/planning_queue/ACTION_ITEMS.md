@@ -131,6 +131,9 @@
   15. Commercial NLE editing UX adoption: several clean-room interaction
       candidates have landed, but connected-device drag/trim/ripple behavior
       proof and the remaining staged clip-operation gates are still open.
+      Handoff wording such as "all 7 candidates done" means source slices landed
+      only; it must not move this item to complete until candidate-specific
+      connected-iPad UX proof is recorded.
 - order:
   1. `nle-render-engine-restructure-retained-surfaces`
   2. `touch-latency-procreate-class-input-pipeline`
