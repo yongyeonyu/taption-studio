@@ -22,6 +22,26 @@ nonisolated struct VideoCutBoundaryDetectionResult: Equatable, Sendable {
     let durationSeconds: TimeInterval
 }
 
+nonisolated struct VideoCutBoundaryVerificationResult: Equatable, Sendable {
+    enum Status: String, Sendable {
+        case refinePending = "refine_pending"
+        case confirmed
+        case rejected
+    }
+
+    enum RejectionReason: String, Sendable {
+        case cameraMotionVeto = "camera_motion_veto"
+        case sameSceneVeto = "same_scene_veto"
+        case fadeVeto = "fade_veto"
+        case insufficientVisualDelta = "insufficient_visual_delta"
+    }
+
+    let frame: Int
+    let timelineSeconds: Double
+    let status: Status
+    let rejectionReason: RejectionReason?
+}
+
 nonisolated enum VideoCutBoundaryDetectionPolicy {
     static func detectedFrames(
         from samples: [VideoCutBoundaryDetectionSample],
@@ -65,6 +85,142 @@ nonisolated enum VideoCutBoundaryDetectionPolicy {
             result.append(transition.frame)
         }
         return result.sorted()
+    }
+
+    private static func histogramDistance(_ lhs: [Double], _ rhs: [Double]) -> Double {
+        let count = min(lhs.count, rhs.count)
+        guard count > 0 else { return 0 }
+        let distance = zip(lhs.prefix(count), rhs.prefix(count))
+            .map { abs($0 - $1) }
+            .reduce(0, +)
+        return distance * 0.5
+    }
+}
+
+nonisolated enum VideoCutBoundaryVerificationPolicy {
+    static func verify(
+        provisionalFrame: Int,
+        samples: [VideoCutBoundaryDetectionSample],
+        sourceFPS: Double,
+        totalFrames: Int,
+        searchRadiusFrames: Int = 2
+    ) -> VideoCutBoundaryVerificationResult {
+        let clampedFrame = min(max(1, provisionalFrame), max(1, totalFrames - 1))
+        let fps = FrameClockSync.normalizeFPS(sourceFPS)
+        let pending = VideoCutBoundaryVerificationResult(
+            frame: clampedFrame,
+            timelineSeconds: Double(clampedFrame) / fps,
+            status: .refinePending,
+            rejectionReason: nil
+        )
+
+        guard samples.count >= 2, totalFrames > 1 else { return pending }
+        let ordered = samples.sorted { $0.frame < $1.frame }
+        let transitions = zip(ordered, ordered.dropFirst()).map { previous, current in
+            (
+                previous: previous,
+                current: current,
+                histogramDelta: histogramDistance(previous.lumaHistogram, current.lumaHistogram),
+                lumaDelta: abs(current.luma - previous.luma),
+                edgeDelta: abs(current.edge - previous.edge)
+            )
+        }
+        guard let transition = transitions
+            .filter({ abs($0.current.frame - clampedFrame) <= max(0, searchRadiusFrames) })
+            .max(by: { lhs, rhs in
+                let lhsScore = transitionScore(lhs)
+                let rhsScore = transitionScore(rhs)
+                if abs(lhsScore - rhsScore) > 0.000_001 {
+                    return lhsScore < rhsScore
+                }
+                let lhsDistance = abs(lhs.current.frame - clampedFrame)
+                let rhsDistance = abs(rhs.current.frame - clampedFrame)
+                if lhsDistance != rhsDistance {
+                    return lhsDistance > rhsDistance
+                }
+                return lhs.current.frame > rhs.current.frame
+            })
+        else {
+            return pending
+        }
+
+        let resolvedFrame = min(max(1, transition.current.frame), max(1, totalFrames - 1))
+        let timelineSeconds = Double(resolvedFrame) / fps
+        let baseResult = { (
+            _ status: VideoCutBoundaryVerificationResult.Status,
+            _ reason: VideoCutBoundaryVerificationResult.RejectionReason?
+        ) in
+            VideoCutBoundaryVerificationResult(
+                frame: resolvedFrame,
+                timelineSeconds: timelineSeconds,
+                status: status,
+                rejectionReason: reason
+            )
+        }
+
+        if isGradualFade(samples: ordered, around: resolvedFrame) {
+            return baseResult(.rejected, .fadeVeto)
+        }
+        if transition.edgeDelta >= 0.18,
+           transition.histogramDelta < 0.12,
+           transition.lumaDelta < 0.12 {
+            return baseResult(.rejected, .cameraMotionVeto)
+        }
+        if transition.histogramDelta < 0.10,
+           transition.lumaDelta < 0.10 {
+            return baseResult(.rejected, .sameSceneVeto)
+        }
+        if isConfirmedHardCut(transition) {
+            return baseResult(.confirmed, nil)
+        }
+        return baseResult(.rejected, .insufficientVisualDelta)
+    }
+
+    private static func transitionScore(
+        _ transition: (
+            previous: VideoCutBoundaryDetectionSample,
+            current: VideoCutBoundaryDetectionSample,
+            histogramDelta: Double,
+            lumaDelta: Double,
+            edgeDelta: Double
+        )
+    ) -> Double {
+        transition.histogramDelta * 0.70 + transition.lumaDelta * 0.20 + transition.edgeDelta * 0.10
+    }
+
+    private static func isConfirmedHardCut(
+        _ transition: (
+            previous: VideoCutBoundaryDetectionSample,
+            current: VideoCutBoundaryDetectionSample,
+            histogramDelta: Double,
+            lumaDelta: Double,
+            edgeDelta: Double
+        )
+    ) -> Bool {
+        (transition.histogramDelta >= 0.22 && transition.lumaDelta >= 0.18)
+            || transition.lumaDelta >= 0.32
+            || (transition.histogramDelta >= 0.30 && transition.edgeDelta >= 0.08)
+    }
+
+    private static func isGradualFade(
+        samples: [VideoCutBoundaryDetectionSample],
+        around frame: Int
+    ) -> Bool {
+        let window = samples.filter { abs($0.frame - frame) <= 2 }
+        guard window.count >= 4 else { return false }
+        let deltas = zip(window, window.dropFirst()).map { current, next in
+            abs(next.luma - current.luma)
+        }
+        guard let maxDelta = deltas.max(), maxDelta <= 0.18 else { return false }
+        let ascending = zip(window, window.dropFirst()).allSatisfy { current, next in
+            next.luma >= current.luma
+        }
+        let descending = zip(window, window.dropFirst()).allSatisfy { current, next in
+            next.luma <= current.luma
+        }
+        guard ascending || descending else { return false }
+        let totalLumaDelta = abs((window.last?.luma ?? 0) - (window.first?.luma ?? 0))
+        return totalLumaDelta >= 0.22
     }
 
     private static func histogramDistance(_ lhs: [Double], _ rhs: [Double]) -> Double {

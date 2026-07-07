@@ -1189,11 +1189,21 @@
      published/generated rows. Focused source/runtime tests include a 59.94-fps
      frame semantics case and generic iOS build passes; detected/provisional cut
      policy, ruler handles, and connected-iPad visual proof remain open.
+  8. `2026-07-07` Dex detector-authority slice: a pure
+     `VideoCutBoundaryVerificationPolicy` now models the follower decision for
+     provisional candidates as `refine_pending`, `confirmed`, or `rejected`
+     with `camera_motion_veto`, `same_scene_veto`, `fade_veto`, and
+     `insufficient_visual_delta` reasons. Focused synthetic tests cover a true
+     hard cut at the first post-cut frame, 59.94-fps frame/time semantics,
+     gradual/fade veto, camera-motion veto, same-scene low-delta veto,
+     insufficient visual delta, and unsampled pending candidates.
+     This is source/test readiness only; the manual VAD runtime still has to
+     route provisional candidates through this policy before exact promotion.
 - Remaining actions:
   1. Keep media-load and current manual-VAD scan results as provisional preview;
-     replace/extend the manual `VAD` path with precise desktop-style
-     cut-boundary detection, update progress/logs, and continue merging without
-     overwriting saved exact/user boundaries.
+     route the manual `VAD` path through the new follower verification policy
+     before any detected candidate is promoted to exact, update progress/logs,
+     and continue merging without overwriting saved exact/user boundaries.
      - VAD-triggered desktop parity sub-slice (`2026-07-06` owner intake):
        when the user confirms `VAD`, run a video-frame pioneer -> follower
        cut-boundary pass, not an audio-only pass. The iPad scout may emit

@@ -15,6 +15,26 @@
 
 ## 2026-07-07
 
+### `manual-vad-cut-boundary-detection-ruler-snap-and-stt-alignment` detector verification policy slice
+
+- 완료: Dex가 `VideoCutBoundaryVerificationPolicy` source/test slice를 main에
+  추가했다. 이 slice는 provisional cut-boundary candidate를 follower 단계에서
+  `refine_pending`, `confirmed`, `rejected`로 분류하고, rejection reason을
+  `camera_motion_veto`, `same_scene_veto`, `fade_veto`,
+  `insufficient_visual_delta`로 고정한다.
+- 완료: focused synthetic tests cover a true hard cut at the first post-cut
+  frame, 59.94-fps frame/time semantics, gradual/fade veto, camera-motion veto,
+  same-scene low-delta veto, insufficient visual delta, and unsampled candidate
+  pending behavior.
+- 검증: `xcodebuild test -project ios/taption.xcodeproj -scheme Taption
+  -destination 'platform=iOS Simulator,id=A5C810F9-20A8-46B7-B4BF-8AF3399D00C1'
+  -only-testing:TaptionTests/VideoCutBoundaryBackgroundDetectorTests -quiet`
+  passed. `git diff --check` passed before commit.
+- Proof boundary: this is detector-authority source/test readiness only. The
+  runtime manual `VAD` path still needs to route provisional candidates through
+  the policy before exact promotion, and ruler handles, magnetic snapping, and
+  connected-iPad visual proof remain live in `ACTION_ITEMS.md`.
+
 ### `photos-album-project-reopen-video-restore-regression` attempted closeout (retracted)
 
 - Dex correction (`2026-07-07`): 이 항목은 완료가 아니다. CPD/owner-directed

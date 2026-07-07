@@ -56,6 +56,122 @@ final class VideoCutBoundaryBackgroundDetectorTests: XCTestCase {
         XCTAssertTrue([30, 36].contains(frames[0]))
     }
 
+    func testVerificationPolicyConfirmsHardCutAtFirstPostCutFrame() {
+        let samples = [
+            sample(frame: 118, luma: 0.12, edge: 0.06, bucket: 1),
+            sample(frame: 119, luma: 0.13, edge: 0.06, bucket: 1),
+            sample(frame: 120, luma: 0.84, edge: 0.24, bucket: 6),
+            sample(frame: 121, luma: 0.85, edge: 0.24, bucket: 6),
+            sample(frame: 122, luma: 0.85, edge: 0.24, bucket: 6)
+        ]
+
+        let result = VideoCutBoundaryVerificationPolicy.verify(
+            provisionalFrame: 120,
+            samples: samples,
+            sourceFPS: 59.94,
+            totalFrames: 600
+        )
+
+        XCTAssertEqual(result.status, .confirmed)
+        XCTAssertNil(result.rejectionReason)
+        XCTAssertEqual(result.frame, 120)
+        XCTAssertEqual(result.timelineSeconds, 120.0 / 59.94, accuracy: 0.000_001)
+    }
+
+    func testVerificationPolicyRejectsGradualFade() {
+        let samples = [
+            sample(frame: 118, luma: 0.12, edge: 0.06, bucket: 1),
+            sample(frame: 119, luma: 0.24, edge: 0.07, bucket: 2),
+            sample(frame: 120, luma: 0.36, edge: 0.08, bucket: 3),
+            sample(frame: 121, luma: 0.48, edge: 0.09, bucket: 4),
+            sample(frame: 122, luma: 0.60, edge: 0.10, bucket: 5)
+        ]
+
+        let result = VideoCutBoundaryVerificationPolicy.verify(
+            provisionalFrame: 120,
+            samples: samples,
+            sourceFPS: 30,
+            totalFrames: 300
+        )
+
+        XCTAssertEqual(result.status, .rejected)
+        XCTAssertEqual(result.rejectionReason, .fadeVeto)
+        XCTAssertEqual(result.frame, 120)
+    }
+
+    func testVerificationPolicyRejectsCameraMotionWithoutSceneChange() {
+        let samples = [
+            sample(frame: 118, luma: 0.42, edge: 0.06, bucket: 3),
+            sample(frame: 119, luma: 0.43, edge: 0.07, bucket: 3),
+            sample(frame: 120, luma: 0.44, edge: 0.31, bucket: 3),
+            sample(frame: 121, luma: 0.43, edge: 0.29, bucket: 3),
+            sample(frame: 122, luma: 0.42, edge: 0.28, bucket: 3)
+        ]
+
+        let result = VideoCutBoundaryVerificationPolicy.verify(
+            provisionalFrame: 120,
+            samples: samples,
+            sourceFPS: 30,
+            totalFrames: 300
+        )
+
+        XCTAssertEqual(result.status, .rejected)
+        XCTAssertEqual(result.rejectionReason, .cameraMotionVeto)
+    }
+
+    func testVerificationPolicyRejectsSameSceneLowDelta() {
+        let samples = [
+            sample(frame: 119, luma: 0.42, edge: 0.08, bucket: 3),
+            sample(frame: 120, luma: 0.47, edge: 0.09, bucket: 3)
+        ]
+
+        let result = VideoCutBoundaryVerificationPolicy.verify(
+            provisionalFrame: 120,
+            samples: samples,
+            sourceFPS: 30,
+            totalFrames: 300
+        )
+
+        XCTAssertEqual(result.status, .rejected)
+        XCTAssertEqual(result.rejectionReason, .sameSceneVeto)
+    }
+
+    func testVerificationPolicyRejectsInsufficientVisualDelta() {
+        let samples = [
+            sample(frame: 119, luma: 0.42, edge: 0.08, bucket: 3),
+            sample(frame: 120, luma: 0.56, edge: 0.12, bucket: 3)
+        ]
+
+        let result = VideoCutBoundaryVerificationPolicy.verify(
+            provisionalFrame: 120,
+            samples: samples,
+            sourceFPS: 30,
+            totalFrames: 300
+        )
+
+        XCTAssertEqual(result.status, .rejected)
+        XCTAssertEqual(result.rejectionReason, .insufficientVisualDelta)
+    }
+
+    func testVerificationPolicyLeavesUnsampledCandidatePending() {
+        let samples = [
+            sample(frame: 80, luma: 0.12, edge: 0.06, bucket: 1),
+            sample(frame: 84, luma: 0.84, edge: 0.24, bucket: 6)
+        ]
+
+        let result = VideoCutBoundaryVerificationPolicy.verify(
+            provisionalFrame: 120,
+            samples: samples,
+            sourceFPS: 30,
+            totalFrames: 300
+        )
+
+        XCTAssertEqual(result.status, .refinePending)
+        XCTAssertNil(result.rejectionReason)
+        XCTAssertEqual(result.frame, 120)
+        XCTAssertEqual(result.timelineSeconds, 4.0, accuracy: 0.000_001)
+    }
+
     private func sample(
         frame: Int,
         luma: Double,
