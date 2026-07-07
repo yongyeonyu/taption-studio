@@ -1574,45 +1574,79 @@ def commercial_nle_editing_ux_adoption_item(repo_root: Path) -> dict[str, Any]:
     action_text = read_text(repo_root / "docs/planning_queue/ACTION_ITEMS.md")
     item_id = "commercial-nle-editing-ux-adoption"
     action_item_present = item_id in action_items_live_order(repo_root)
-    expected_markers = {
-        "edge_auto_scroll_candidate": "Drag edge auto-scroll",
-        "standing_snap_indicator_candidate": "Standing snap indicator",
-        "timeline_markers_candidate": "markers / user bookmarks",
-        "ripple_edit_candidate": "Ripple edit",
-        "shortcuts_dialog_candidate": "shortcuts help dialog",
-        "context_actions_candidate": "Context actions on segment",
-        "playhead_page_jump_candidate": "auto-scroll page-jump",
-        "clean_room_boundary": "Clean-room",
+    candidate_markers = {
+        "edge_auto_scroll": "Drag edge auto-scroll",
+        "standing_snap_indicator": "Standing snap indicator",
+        "timeline_markers": "markers / user bookmarks",
+        "ripple_edit": "Ripple edit",
+        "shortcuts_dialog": "shortcuts help dialog",
+        "context_actions": "Context actions on segment",
+        "playhead_page_jump": "auto-scroll page-jump",
     }
     marker_presence = {
-        key: marker in action_text
-        for key, marker in expected_markers.items()
+        f"{key}_candidate": marker in action_text
+        for key, marker in candidate_markers.items()
     }
-    safely_blocked = action_item_present and all(marker_presence.values())
+    clean_room_only = "Clean-room" in action_text or "clean-room" in action_text
+    marker_presence["clean_room_boundary"] = clean_room_only
+    candidate_status = {}
+    for key, marker in candidate_markers.items():
+        marker_index = action_text.find(marker)
+        if marker_index == -1:
+            candidate_status[key] = "missing"
+            continue
+        candidate_window = action_text[max(0, marker_index - 220): marker_index + 260]
+        if "[LANDED" in candidate_window:
+            candidate_status[key] = "landed"
+        elif "In progress" in candidate_window or "in progress" in candidate_window:
+            candidate_status[key] = "in_progress"
+        else:
+            candidate_status[key] = "planned"
+    landed_candidate_count = sum(
+        1
+        for status in candidate_status.values()
+        if status == "landed"
+    )
+    in_progress_candidates = [
+        key
+        for key, status in candidate_status.items()
+        if status == "in_progress"
+    ]
+    blocked_reasons = []
+    if landed_candidate_count == 0:
+        blocked_reasons.append("commercial_nle_uiux_slices_not_implemented")
+    if in_progress_candidates:
+        blocked_reasons.append("commercial_nle_uiux_slices_still_in_progress")
+    blocked_reasons.append("connected_ipad_ux_proof_missing")
+    safely_blocked = (
+        action_item_present
+        and all(marker_presence.values())
+        and landed_candidate_count > 0
+        and bool(blocked_reasons)
+    )
     return {
         "id": item_id,
         "status": "blocked" if safely_blocked else "fail",
         "accepted": False,
         "safely_blocked": safely_blocked,
-        "blocked_reasons": [
-            "commercial_nle_uiux_slices_not_implemented",
-            "owner_per_slice_verdict_missing",
-            "connected_ipad_ux_proof_missing",
-        ],
+        "blocked_reasons": blocked_reasons,
         "next_unblock_actions": [
-            "Choose one owner-approved commercial-NLE UI/UX slice, starting with edge auto-scroll or standing snap indicator.",
-            "Implement the selected slice clean-room without importing external code.",
-            "Capture focused tests plus connected-iPad visual/touch proof before moving any candidate out of blocked state.",
+            "Capture connected-iPad visual/touch proof for the landed commercial-NLE UI/UX slices before closing this item.",
+            "Finish the remaining context-actions slice using the existing popup pattern, clean-room, if still wanted.",
+            "Keep per-slice owner verdicts and rollback/default-off flags distinct from implementation commits.",
         ],
         "proof_boundary": [
-            "This is an owner-approved UI/UX adoption backlog item, not completed implementation.",
+            "Several owner-approved commercial-NLE UI/UX slices are implemented, but the live item stays blocked until device UX proof and remaining slice disposition are recorded.",
             "External projects may be used only as clean-room interaction references; no external code or private format behavior is imported.",
             "Each visible behavior needs its own owner verdict and connected-iPad proof.",
         ],
         "facts": {
             "owner_request_present": action_item_present,
             "candidate_marker_presence": marker_presence,
-            "clean_room_only": marker_presence["clean_room_boundary"],
+            "candidate_status": candidate_status,
+            "landed_candidate_count": landed_candidate_count,
+            "in_progress_candidates": in_progress_candidates,
+            "clean_room_only": clean_room_only,
         },
     }
 

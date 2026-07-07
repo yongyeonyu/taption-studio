@@ -386,14 +386,40 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
         self.assertTrue(
             items["commercial-nle-editing-ux-adoption"]["safely_blocked"]
         )
-        self.assertIn(
+        self.assertNotIn(
             "commercial_nle_uiux_slices_not_implemented",
+            items["commercial-nle-editing-ux-adoption"]["blocked_reasons"],
+        )
+        self.assertIn(
+            "commercial_nle_uiux_slices_still_in_progress",
+            items["commercial-nle-editing-ux-adoption"]["blocked_reasons"],
+        )
+        self.assertIn(
+            "connected_ipad_ux_proof_missing",
             items["commercial-nle-editing-ux-adoption"]["blocked_reasons"],
         )
         self.assertTrue(
             items["commercial-nle-editing-ux-adoption"]["facts"][
                 "candidate_marker_presence"
             ]["edge_auto_scroll_candidate"]
+        )
+        self.assertGreater(
+            items["commercial-nle-editing-ux-adoption"]["facts"][
+                "landed_candidate_count"
+            ],
+            0,
+        )
+        self.assertEqual(
+            items["commercial-nle-editing-ux-adoption"]["facts"][
+                "candidate_status"
+            ]["edge_auto_scroll"],
+            "landed",
+        )
+        self.assertEqual(
+            items["commercial-nle-editing-ux-adoption"]["facts"][
+                "candidate_status"
+            ]["context_actions"],
+            "in_progress",
         )
         self.assertTrue(
             items["commercial-nle-editing-ux-adoption"]["facts"]["clean_room_only"]
