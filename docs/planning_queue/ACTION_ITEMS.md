@@ -337,6 +337,22 @@
     Lane B incrementally after / alongside from quiet extensions. This
     supersedes the older "크PD = file-scoped review only" distribution hint
     below for this program: for this overhaul KPD is the executor.
+  - **KPD progress (`2026-07-07`):** Lane A **slice-1 landed** in the isolated
+    worktree lane branch **`kpd/nle-overhaul-lane-a`** (commit `df76b8d61`),
+    NOT yet on `main`. First slice is Dex's re-designated **WaveformPanelView
+    retained tile preflight** (old Option A discarded as stale). Adds
+    `WaveformRetainedTilePolicy` (launch flag `AISS_WAVEFORM_RETAINED_TILES`,
+    default off / dark) + `WaveformRetainedTileView` (signature-keyed CGImage
+    on a CALayer, reused when the tile key is unchanged) wired flag-gated into
+    `WaveformPanelView`; legacy `DetailedWaveformView` Canvas stays shipped.
+    Preflight scope = baseline + bars; speech bands + clip highlights next.
+    6 policy tests + full worktree build green. **Incident:** a first attempt
+    in the main working tree was wiped when release `01.00.64 build 121`
+    (`bf81a1a87`) cut a clean checkout mid-slice — confirming main is NOT
+    quiescent (dozens of active codex worktrees). KPD now works only in the
+    isolated worktree per the sanctioned protocol; merge to `main` is a
+    coordinated cutover after device proof. Next: Lane A slice-2 (waveform
+    speech bands + clip-highlight parity in the retained tile), then ruler.
 
 - Owner request (`2026-07-06 KST`): the app still stutters after the C-series
   checkpoints and the slice 1-6 leaf-isolation work. The owner explicitly
