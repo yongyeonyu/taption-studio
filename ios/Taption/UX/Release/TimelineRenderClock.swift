@@ -145,18 +145,39 @@ final class TimelineRenderClock {
         if isPlaying {
             recordTickHealth()
         }
+        let sampledContentOffsetX = contentOffsetXForSampledTime(time)
         consumer(
             snapshot,
             TimelineFrameInput(
                 playheadTime: time,
                 playheadFrame: frame,
-                contentOffsetX: contentOffsetX,
+                contentOffsetX: sampledContentOffsetX,
                 contentWidth: contentWidth,
                 viewportWidth: viewportWidth,
                 isPlaying: isPlaying
             )
         )
         logClockHealthIfNeeded()
+    }
+
+    private func contentOffsetXForSampledTime(_ time: TimeInterval) -> CGFloat {
+        guard FixedCenterPlayheadScrollPolicy.isEnabled else {
+            return contentOffsetX
+        }
+        let resolvedContentWidth = max(1, contentWidth)
+        let resolvedViewportWidth = max(1, viewportWidth)
+        let resolvedTotalFrames = max(1, snapshot.totalFrames)
+        let fps = max(0.0001, snapshot.fps)
+        let duration = Double(resolvedTotalFrames) / fps
+        guard duration.isFinite, duration > 0 else {
+            return FixedCenterPlayheadScrollPolicy.playheadX(viewportWidth: resolvedViewportWidth)
+        }
+        let clampedTime = FixedCenterPlayheadScrollPolicy.clampedTime(time, duration: duration)
+        return FixedCenterPlayheadScrollPolicy.contentOffsetX(
+            time: clampedTime,
+            pointsPerSecond: Double(resolvedContentWidth) / duration,
+            viewportWidth: resolvedViewportWidth
+        )
     }
 
     private func recordTickHealth() {

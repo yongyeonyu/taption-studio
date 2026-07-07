@@ -284,7 +284,8 @@ struct TimelineViewportLayout: Equatable, Sendable {
         viewportState: TimelineViewportState = TimelineViewportState(),
         followsPlaybackCentered: Bool = false,
         displayScale: CGFloat = 0,
-        frameXCache: TimelineFrameXCoordinateCache? = nil
+        frameXCache: TimelineFrameXCoordinateCache? = nil,
+        usesFixedCenterPlayhead: Bool = FixedCenterPlayheadScrollPolicy.isEnabled
     ) -> TimelineViewportLayout {
         make(
             viewportWidth: viewportWidth,
@@ -294,7 +295,8 @@ struct TimelineViewportLayout: Equatable, Sendable {
             viewportState: viewportState,
             followsPlaybackCentered: followsPlaybackCentered,
             displayScale: displayScale,
-            frameXCache: frameXCache
+            frameXCache: frameXCache,
+            usesFixedCenterPlayhead: usesFixedCenterPlayhead
         )
     }
 
@@ -306,7 +308,8 @@ struct TimelineViewportLayout: Equatable, Sendable {
         viewportState: TimelineViewportState = TimelineViewportState(),
         followsPlaybackCentered: Bool = false,
         displayScale: CGFloat = 0,
-        frameXCache: TimelineFrameXCoordinateCache? = nil
+        frameXCache: TimelineFrameXCoordinateCache? = nil,
+        usesFixedCenterPlayhead: Bool = FixedCenterPlayheadScrollPolicy.isEnabled
     ) -> TimelineViewportLayout {
         let resolvedViewportWidth = max(1, viewportWidth)
         let resolvedTotalFrames = max(1, totalFrames)
@@ -320,6 +323,25 @@ struct TimelineViewportLayout: Equatable, Sendable {
         ) == true ? frameXCache : nil
         let playheadContentX = matchingFrameXCache?.contentX(forFrame: clampedFrame)
             ?? contentWidth * CGFloat(clampedFrame) / CGFloat(resolvedTotalFrames)
+
+        if usesFixedCenterPlayhead {
+            let centeredPlayheadX = pixelAligned(
+                FixedCenterPlayheadScrollPolicy.playheadX(viewportWidth: resolvedViewportWidth),
+                displayScale: displayScale
+            )
+            return TimelineViewportLayout(
+                viewportWidth: resolvedViewportWidth,
+                contentWidth: contentWidth,
+                contentOffsetX: pixelAligned(
+                    centeredPlayheadX - playheadContentX,
+                    displayScale: displayScale
+                ),
+                playheadContentX: playheadContentX,
+                playheadScreenX: centeredPlayheadX,
+                isPlayheadVisible: true,
+                frameXCache: matchingFrameXCache
+            )
+        }
 
         if zoomState.isFitToView {
             return TimelineViewportLayout(
@@ -1250,6 +1272,9 @@ struct TimelineViewportCanvas<Content: View>: View {
 
     @discardableResult
     private func syncPlaybackCenterIfNeeded(_ layout: TimelineViewportLayout) -> Bool {
+        if FixedCenterPlayheadScrollPolicy.isEnabled {
+            return true
+        }
         guard followsPlaybackCentered, !zoomState.isFitToView else {
             return false
         }
@@ -1277,6 +1302,7 @@ struct TimelineViewportCanvas<Content: View>: View {
     }
 
     private func persistPlaybackCenterForCurrentFrame(_ layout: TimelineViewportLayout) {
+        guard !FixedCenterPlayheadScrollPolicy.isEnabled else { return }
         guard !zoomState.isFitToView else { return }
         viewportState.followPlayheadCentered(
             viewportWidth: layout.viewportWidth,
@@ -1488,6 +1514,7 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
         private var longPressWorkItem: DispatchWorkItem?
         private var isAwaitingAxisArbitration = false
         private var arbitrationStartPoint: CGPoint?
+        private var fixedCenterScrubAnchor: (frame: Int, x: CGFloat)?
 
         func tearDown() {
             if hasActiveTouch {
@@ -1501,6 +1528,7 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
             longPressOrigin = nil
             isAwaitingAxisArbitration = false
             arbitrationStartPoint = nil
+            fixedCenterScrubAnchor = nil
             onUserNavigationStarted = {}
             onScrubFrame = nil
             onScrubFrameWithLayout = nil
@@ -1513,12 +1541,6 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
             guard onScrubFrame != nil || onScrubFrameWithLayout != nil else {
                 return
             }
-            let targetFrame = NLEDragSkimmingPolicy.frame(
-                atViewportX: location.x,
-                layout: layout,
-                totalFrames: totalFrames,
-                surface: scrubSurface
-            )
             switch phase {
             case .began:
                 hasActiveTouch = true
@@ -1526,6 +1548,8 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
                 didTriggerPlayheadLongPress = false
                 awaitingPlayheadLongPress = shouldStartPlayheadLongPress(at: location)
                 longPressOrigin = location
+                fixedCenterScrubAnchor = fixedCenterScrubAnchorIfNeeded(startLocation: location)
+                let targetFrame = targetFrame(at: location)
 
                 let touchOnPlayhead = abs(location.x - playheadScreenX) <= Self.playheadLongPressXTolerance
                 if touchOnPlayhead {
@@ -1544,6 +1568,7 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
                 }
             case .moved:
                 guard hasActiveTouch else { return }
+                let targetFrame = targetFrame(at: location)
 
                 if isAwaitingAxisArbitration, let startPoint = arbitrationStartPoint {
                     let dx = location.x - startPoint.x
@@ -1595,6 +1620,7 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
                 }
             case .ended:
                 guard hasActiveTouch else { return }
+                let targetFrame = targetFrame(at: location)
                 let wasTapped = isAwaitingAxisArbitration
                 isAwaitingAxisArbitration = false
                 arbitrationStartPoint = nil
@@ -1617,6 +1643,7 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
                 didTriggerPlayheadLongPress = false
                 awaitingPlayheadLongPress = false
                 longPressOrigin = nil
+                fixedCenterScrubAnchor = nil
             case .cancelled:
                 guard hasActiveTouch else { return }
                 isAwaitingAxisArbitration = false
@@ -1628,6 +1655,7 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
                 didTriggerPlayheadLongPress = false
                 awaitingPlayheadLongPress = false
                 longPressOrigin = nil
+                fixedCenterScrubAnchor = nil
             }
         }
 
@@ -1658,6 +1686,36 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
             onUserNavigationStarted()
             onScrubFrameWithLayout?(layout, targetFrame, false)
             onScrubFrame?(targetFrame, false)
+        }
+
+        private func fixedCenterScrubAnchorIfNeeded(startLocation: CGPoint) -> (frame: Int, x: CGFloat)? {
+            guard FixedCenterPlayheadScrollPolicy.isEnabled else {
+                return nil
+            }
+            return (
+                frame: layout.frame(atViewportX: playheadScreenX, totalFrames: totalFrames),
+                x: startLocation.x
+            )
+        }
+
+        private func targetFrame(at location: CGPoint) -> Int {
+            if let fixedCenterScrubAnchor {
+                let frameDelta = FixedCenterPlayheadScrollPolicy.scrubFrameDelta(
+                    dragPointsX: location.x - fixedCenterScrubAnchor.x,
+                    contentWidth: layout.contentWidth,
+                    totalFrames: totalFrames
+                )
+                return FrameClockSync.clampedFrame(
+                    fixedCenterScrubAnchor.frame + frameDelta,
+                    totalFrames: max(1, totalFrames)
+                )
+            }
+            return NLEDragSkimmingPolicy.frame(
+                atViewportX: location.x,
+                layout: layout,
+                totalFrames: totalFrames,
+                surface: scrubSurface
+            )
         }
 
         private func shouldStartPlayheadLongPress(at location: CGPoint) -> Bool {
