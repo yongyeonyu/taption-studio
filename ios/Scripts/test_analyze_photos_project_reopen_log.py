@@ -106,6 +106,23 @@ class PhotosProjectReopenLogAnalyzerTests(unittest.TestCase):
             stderr=subprocess.PIPE,
         )
 
+    def run_analyzer_with_logs(
+        self,
+        logs: list[Path],
+        *args: str,
+    ) -> subprocess.CompletedProcess[str]:
+        command = [sys.executable, str(SCRIPT)]
+        for log in logs:
+            command.extend(["--log", str(log)])
+        command.extend(args)
+        return subprocess.run(
+            command,
+            check=False,
+            text=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+
     def test_passes_full_project_reopen_chain(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             log = Path(temp) / "photos-project.jsonl"
@@ -129,6 +146,78 @@ class PhotosProjectReopenLogAnalyzerTests(unittest.TestCase):
             payload["reopen_type_matrix"]["autosave_recovery"]["status"],
             "observed",
         )
+
+    def test_recovered_project_level_fallback_chain_passes_after_early_skip(self) -> None:
+        def extra(event: str, offset_ms: int, **fields: object) -> dict[str, object]:
+            return {
+                "event": event,
+                "automation_session_id": "launch-session",
+                "project_open_trace_id": "project-reopen",
+                "timestamp_ms": 1000 + offset_ms,
+                **fields,
+            }
+
+        with tempfile.TemporaryDirectory() as temp:
+            log = Path(temp) / "photos-project-fallback.jsonl"
+            rows = success_rows()
+            rows.insert(2, extra(
+                "nle_multisource_composition_rebuild_skipped",
+                12,
+                status="missing_runtime_asset",
+                missing_clip_ids="clip_0_001,clip_0_001_cut_3269",
+            ))
+            rows.append(extra(
+                "nle_photo_library_runtime_reattachment_completed",
+                65,
+                status="recovered_project_level_fallback",
+                reattached_clip_count=0,
+                failed_clip_count=2,
+                failure_reasons="asset_not_found,asset_not_found",
+                project_level_fallback_attached_clip_count=2,
+            ))
+            write_jsonl(log, rows)
+            result = self.run_analyzer(log, "--latest-trace")
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["status"], "passed")
+        self.assertEqual(payload["failures"], [])
+        self.assertEqual(payload["project_reopen_matrix"]["status"], "passed")
+
+    def test_recovered_skip_uses_timestamp_order_across_logs(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            success_log = Path(temp) / "success.jsonl"
+            skip_log = Path(temp) / "skip.jsonl"
+            write_jsonl(success_log, success_rows())
+            filler = [
+                {
+                    "event": "input_noise",
+                    "automation_session_id": "launch-session",
+                    "project_open_trace_id": "project-reopen",
+                    "timestamp_ms": 900 + index,
+                }
+                for index in range(50)
+            ]
+            write_jsonl(skip_log, [
+                *filler,
+                {
+                    "event": "nle_multisource_composition_rebuild_skipped",
+                    "automation_session_id": "launch-session",
+                    "project_open_trace_id": "project-reopen",
+                    "timestamp_ms": 1012,
+                    "status": "missing_runtime_asset",
+                    "missing_clip_ids": "clip_0_001,clip_0_001_cut_3269",
+                },
+            ])
+            result = self.run_analyzer_with_logs(
+                [success_log, skip_log],
+                "--latest-trace",
+            )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["status"], "passed")
+        self.assertEqual(payload["failures"], [])
 
     def test_passes_direct_single_clip_project_reopen_chain(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

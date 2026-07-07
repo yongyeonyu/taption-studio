@@ -2353,6 +2353,7 @@ extension ContentViewModel {
         guard !candidateIdentifiers.isEmpty else { return 0 }
 
         var attachedClipIDs: [String] = []
+        var projectPhotoAttachedClipIDs: [String] = []
         for clip in nleTimelineClips {
             let clipIdentifierCandidates = Self.normalizedPhotoLibraryIdentifierCandidates(
                 from: clip.sourceURL.flatMap(Self.photoLibraryIdentifier(from:))
@@ -2384,9 +2385,17 @@ extension ContentViewModel {
             }
             nleRuntimeAssetByClipID[clip.id] = asset
             attachedClipIDs.append(clip.id)
+            if shouldAttachProjectPhotoClip && !hasMatchingPhotoIdentifier {
+                projectPhotoAttachedClipIDs.append(clip.id)
+            }
         }
         guard !attachedClipIDs.isEmpty else { return 0 }
 
+        let healedClipCount = healNLEPhotoClipSourceIdentifiers(
+            clipIDs: projectPhotoAttachedClipIDs,
+            workingIdentifier: requestedIdentifier,
+            projectOpenTraceContext: projectOpenTraceContext
+        )
         nlePhotoLibraryRuntimeReattachmentTask?.cancel()
         nlePhotoLibraryRuntimeReattachmentTask = nil
         scheduleNLEMultisourcePlayerRebuild(
@@ -2404,10 +2413,74 @@ extension ContentViewModel {
                 "attached_unidentified_photo_clips": .bool(attachesUnidentifiedPhotoClips),
                 "unidentified_photo_clip_source_identity_count": .int(unidentifiedPhotoClipSourceIdentities.count),
                 "unidentified_photo_clip_id_root_count": .int(unidentifiedPhotoClipIDRoots.count),
+                "healed_source_identifier_clip_count": .int(healedClipCount),
                 "status": .string("ok")
             ], context: projectOpenTraceContext)
         )
         return attachedClipIDs.count
+    }
+
+    @discardableResult
+    private func healNLEPhotoClipSourceIdentifiers(
+        clipIDs: [String],
+        workingIdentifier: String,
+        projectOpenTraceContext: ProjectOpenTraceContext? = nil
+    ) -> Int {
+        guard !clipIDs.isEmpty else { return 0 }
+        let encoded = workingIdentifier.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed)
+            ?? workingIdentifier
+        guard let healedURL = URL(string: "ph://\(encoded)") else { return 0 }
+        let healTargets = Set(clipIDs)
+        var healedClipIDs: [String] = []
+        nleTimelineClips = nleTimelineClips.map { clip in
+            guard healTargets.contains(clip.id), clip.sourceURL != healedURL else { return clip }
+            healedClipIDs.append(clip.id)
+            return Self.replacingClipSourceURL(clip, with: healedURL)
+        }
+        guard !healedClipIDs.isEmpty else { return 0 }
+        for clipID in healedClipIDs {
+            registerNLERuntimeSourceLease(sourceURL: healedURL, for: clipID)
+        }
+        refreshNLETimelineUnsavedChanges()
+        logAutomation(
+            "nle_photo_clip_source_identifier_healed",
+            fields: fieldsWithProjectOpenTrace([
+                "healed_clip_count": .int(healedClipIDs.count),
+                "healed_clip_ids": .string(Self.nleClipIDDiagnosticSummary(healedClipIDs)),
+                "status": .string("ok")
+            ], context: projectOpenTraceContext)
+        )
+        return healedClipIDs.count
+    }
+
+    private static func replacingClipSourceURL(
+        _ clip: AISSProjectMappedClip,
+        with sourceURL: URL
+    ) -> AISSProjectMappedClip {
+        AISSProjectMappedClip(
+            id: clip.id,
+            timelineTrackID: clip.timelineTrackID,
+            timelineTrackType: clip.timelineTrackType,
+            timelineTrackOrder: clip.timelineTrackOrder,
+            order: clip.order,
+            kind: clip.kind,
+            sourceURL: sourceURL,
+            displayName: clip.displayName,
+            timelineStartFrame: clip.timelineStartFrame,
+            timelineEndFrame: clip.timelineEndFrame,
+            timelineStart: clip.timelineStart,
+            timelineEnd: clip.timelineEnd,
+            sourceFrameCount: clip.sourceFrameCount,
+            sourceDuration: clip.sourceDuration,
+            sourceStartFrame: clip.sourceStartFrame,
+            sourceEndFrame: clip.sourceEndFrame,
+            sourceStart: clip.sourceStart,
+            sourceEnd: clip.sourceEnd,
+            sourceMediaFrameCount: clip.sourceMediaFrameCount,
+            sourceMediaDuration: clip.sourceMediaDuration,
+            fps: clip.fps,
+            sourceSize: clip.sourceSize
+        )
     }
 
     private static func isNLEVideoRuntimeClip(_ clip: AISSProjectMappedClip) -> Bool {

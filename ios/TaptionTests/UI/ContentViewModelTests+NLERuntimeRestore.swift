@@ -510,6 +510,9 @@ extension ContentViewModelTests {
         #expect(model.nleRuntimeAssetByClipID["clip_0_001"] != nil)
         #expect(model.nleRuntimeAssetByClipID["clip_0_001_cut_3269"] != nil)
         #expect(model.nleRuntimeAssetByClipID["clip_9_unrelated_file"] == nil)
+        #expect(model.nleTimelineClips[0].sourceURL?.scheme?.lowercased() == "ph")
+        #expect(model.nleTimelineClips[1].sourceURL?.scheme?.lowercased() == "ph")
+        #expect(model.nleTimelineClips[2].sourceURL?.isFileURL == true)
         let attachedEvent = recorder.events.last { event, fields in
             event == "nle_photo_library_runtime_asset_attached" &&
                 fields["reason"] == .string("unit_project_photo_fanout")
@@ -518,6 +521,7 @@ extension ContentViewModelTests {
         #expect(attachedEvent?.1["attached_clip_ids"] == .string("clip_0_001,clip_0_001_cut_3269"))
         #expect(attachedEvent?.1["attached_unidentified_photo_clips"] == .bool(true))
         #expect(attachedEvent?.1["unidentified_photo_clip_id_root_count"] == .int(1))
+        #expect(attachedEvent?.1["healed_source_identifier_clip_count"] == .int(2))
     }
 
     @Test func nleClipIDDiagnosticSummaryBoundsDeepCutLineageLogs() {
@@ -1073,12 +1077,20 @@ extension ContentViewModelTests {
         #expect(reattachedCount == 2)
         #expect(model.nleRuntimeAssetByClipID["clip_0_001"] != nil)
         #expect(model.nleRuntimeAssetByClipID["clip_0_001_cut_3269"] != nil)
+        #expect(model.nleTimelineClips.compactMap { clip in
+            clip.sourceURL.flatMap(ContentViewModel.photoLibraryIdentifier(from:))
+        } == [projectIdentifier, projectIdentifier])
         let attachedEvent = recorder.events.last { event, fields in
             event == "nle_photo_library_runtime_asset_attached" &&
                 fields["reason"] == .string("photo_library_project_level_reattach_fallback")
         }
         #expect(attachedEvent?.1["attached_clip_count"] == .int(2))
         #expect(attachedEvent?.1["unidentified_photo_clip_id_root_count"] == .int(1))
+        #expect(attachedEvent?.1["healed_source_identifier_clip_count"] == .int(2))
+        let healedEvent = recorder.events.last { event, _ in
+            event == "nle_photo_clip_source_identifier_healed"
+        }
+        #expect(healedEvent?.1["healed_clip_count"] == .int(2))
         let reattachEvent = recorder.events.last { $0.0 == "nle_photo_library_runtime_reattachment_completed" }
         #expect(reattachEvent?.1["reason"] == .string("unit_test_project_level_fallback"))
         #expect(reattachEvent?.1["reattached_clip_count"] == .int(0))

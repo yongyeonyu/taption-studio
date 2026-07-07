@@ -392,7 +392,13 @@ def successful_status(event: LogEvent | None) -> bool:
     if event is None:
         return False
     status = text_value(event.record, "status")
-    return status in {"", "ok", "requested", "current_signature_ready"}
+    return status in {
+        "",
+        "ok",
+        "requested",
+        "current_signature_ready",
+        "recovered_project_level_fallback",
+    }
 
 
 def player_ready(event: LogEvent | None) -> bool:
@@ -463,6 +469,21 @@ def restored_nle_video_clip_count(steps: dict[str, LogEvent | None]) -> int | No
     if restored is None:
         return None
     return int_value(restored.record.get("nle_video_clip_count"))
+
+
+def event_occurs_after(candidate: LogEvent, reference: LogEvent) -> bool:
+    if is_valid_timestamp(candidate.timestamp_ms) and is_valid_timestamp(reference.timestamp_ms):
+        return candidate.timestamp_ms > reference.timestamp_ms
+    if candidate.source_path == reference.source_path:
+        return candidate.line_number > reference.line_number
+    return False
+
+
+def has_successful_composition_rebuild_after(events: list[LogEvent], reference: LogEvent) -> bool:
+    return any(
+        event_occurs_after(event, reference) and successful_status(event)
+        for event in events_for_alias(events, "composition_rebuild_completed")
+    )
 
 
 def required_chain_for_steps(steps: dict[str, LogEvent | None]) -> tuple[str, ...]:
@@ -544,7 +565,9 @@ def classify_failure(
     reattach = first_event(events, "nle_photo_library_runtime_reattachment_completed")
     if reattach is not None:
         status = text_value(reattach.record, "status")
-        if status in {"failed", "partial"}:
+        if status == "recovered_project_level_fallback":
+            pass
+        elif status in {"failed", "partial"}:
             reasons = text_value(reattach.record, "failure_reasons")
             if "not_authorized" in reasons:
                 failures.append("photos_permission_blocked")
@@ -566,8 +589,14 @@ def classify_failure(
             else "per_clip_avasset_attach_failed"
         )
 
-    skipped = first_event(events, "composition_rebuild_skipped")
-    if skipped is not None and text_value(skipped.record, "status") == "missing_runtime_asset":
+    missing_runtime_skips = [
+        event for event in events_for_alias(events, "composition_rebuild_skipped")
+        if text_value(event.record, "status") == "missing_runtime_asset"
+    ]
+    if any(
+        not has_successful_composition_rebuild_after(events, event)
+        for event in missing_runtime_skips
+    ):
         failures.append("composition_rebuild_blocked_missing_runtime_asset")
 
     failed_rebuild = first_event(events, "composition_rebuild_failed")

@@ -757,6 +757,11 @@
   2. If per-clip Photos reattach fails but project-level fallback successfully
      attaches runtime assets, NLE multisource composition rebuild must still be
      scheduled and reach `nle_multisource_player_ready`.
+  3. `2026-07-07` source hardening now treats early missing-runtime-asset
+     composition skips as recovered only when a later successful rebuild exists,
+     and rewrites project-level fallback-attached clip `sourceURL`s to the
+     working Photos identifier so the next save/autosave does not keep stale
+     per-clip `ph://` identities.
 - Remaining proof gate:
   1. Install/launch the current main build on connected iPad
      `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`.
