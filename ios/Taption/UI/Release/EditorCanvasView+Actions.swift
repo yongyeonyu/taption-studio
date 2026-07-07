@@ -586,19 +586,11 @@ extension EditorCanvasView {
         )
         let playheadFrame = FrameClockSync.clampedFrame(videoState.currentFrame, totalFrames: timelineTotalFrames)
         if trackpadSliceVisualOffsetY <= -34 {
-            if let targetSegmentID = upwardPlayheadSliceActionSegmentID(playheadFrame: playheadFrame) {
-                requestPlayheadSliceActionMenu(
-                    segmentID: targetSegmentID,
-                    playheadFrame: playheadFrame,
-                    source: "timeline_trackpad_upward_handle"
-                )
-            } else if timelineSliceEditTarget == .clip {
-                _ = requestSelectedNLEClipSplitIfAvailable(
-                    playheadFrame: playheadFrame,
-                    source: "timeline_trackpad_upward_handle",
-                    alignsSubtitleTiming: true
-                )
-            }
+            _ = requestSelectedNLEClipSplitIfAvailable(
+                playheadFrame: playheadFrame,
+                source: "timeline_trackpad_upward_handle",
+                alignsSubtitleTiming: true
+            )
             trackpadSliceVisualOffsetY = 0
             isPlayheadSliceDragActive = false
             isPlayheadMovementVisualActive = false
@@ -827,22 +819,6 @@ extension EditorCanvasView {
             ],
             flush: true
         )
-    }
-
-    private func upwardPlayheadSliceActionSegmentID(playheadFrame: Int) -> UUID? {
-        if let targets = resolvePlayheadSliceTargets(
-            timelineSubtitles: timelineSubtitles,
-            playheadFrame: playheadFrame,
-            fps: videoState.normalizedFPS
-        ) {
-            if let slice = targets.slice {
-                return slice.segmentID
-            }
-            if let silence = targets.silence {
-                return silence.silenceSegment.id
-            }
-        }
-        return selectedSubtitleID
     }
 
     private static var isTrackpadTwoFingerSliceReplayContextActive: Bool {

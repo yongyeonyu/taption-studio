@@ -775,7 +775,6 @@ struct PlayheadInteractiveSliceOverlay: View {
     let editTarget: TimelineSliceEditTarget
     let target: PlayheadSliceTarget?
     let silenceTarget: PlayheadSilenceTarget?
-    let actionTarget: PlayheadSliceTarget?
     let clipTarget: PlayheadClipSliceTarget?
     let onBeginSliceDrag: () -> Void
     let onSliceDragActivityChanged: (Bool) -> Void
@@ -785,7 +784,6 @@ struct PlayheadInteractiveSliceOverlay: View {
     let onCommitSlice: (PlayheadSliceTarget) -> Void
     let onCommitSilenceAdd: (PlayheadSilenceTarget) -> Void
     let onCommitClipSlice: (PlayheadClipSliceTarget) -> Void
-    let onCommitDelete: (UUID, Int) -> Void
     let onSliceDragOffsetChanged: (CGFloat) -> Void
 
     @State private var isDragging = false
@@ -938,7 +936,7 @@ struct PlayheadInteractiveSliceOverlay: View {
         case .clip:
             return clipTarget != nil
         case .subtitle:
-            return target != nil || silenceTarget != nil || actionTarget != nil
+            return target != nil || silenceTarget != nil || clipTarget != nil
         }
     }
 
@@ -1014,14 +1012,8 @@ struct PlayheadInteractiveSliceOverlay: View {
                                 return
                             }
                         case .subtitle:
-                            if let target {
-                                onCommitDelete(target.segmentID, target.splitFrame)
-                                return
-                            } else if let silenceTarget {
-                                onCommitDelete(silenceTarget.silenceSegment.id, silenceTarget.playheadFrame)
-                                return
-                            } else if let actionTarget {
-                                onCommitDelete(actionTarget.segmentID, actionTarget.splitFrame)
+                            if let clipTarget {
+                                onCommitClipSlice(clipTarget)
                                 return
                             }
                         }
@@ -1035,12 +1027,17 @@ struct PlayheadInteractiveSliceOverlay: View {
                           ) else {
                         return
                     }
-                    if let clipTarget {
-                        onCommitClipSlice(clipTarget)
-                    } else if let target {
-                        onCommitSlice(target)
-                    } else if let silenceTarget {
-                        onCommitSilenceAdd(silenceTarget)
+                    switch editTarget {
+                    case .clip:
+                        if let clipTarget {
+                            onCommitClipSlice(clipTarget)
+                        }
+                    case .subtitle:
+                        if let target {
+                            onCommitSlice(target)
+                        } else if let silenceTarget {
+                            onCommitSilenceAdd(silenceTarget)
+                        }
                     }
                 case .playheadDrag:
                     onScrubPlayheadFrame(

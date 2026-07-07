@@ -417,6 +417,44 @@ struct SubtitleTimelineRowsTests {
         #expect(proposal == nil)
     }
 
+    @Test func subtitleMergeProposalDoesNotOpenWhenEndArrowCrossesSmallSilenceGap() {
+        let current = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Current")
+        let gap = SubtitleSegment(index: 2, start: 1.0, end: 1.1, text: "", isGap: true)
+        let next = SubtitleSegment(index: 3, start: 1.1, end: 2.0, text: "Next")
+
+        let proposal = SubtitleSegmentMergeProposal.resolveForDrag(
+            from: [current, gap, next],
+            segmentID: current.id,
+            edge: .end,
+            behavior: .singleEdge,
+            targetFrame: 45,
+            fps: 30,
+            totalFrames: 180,
+            enableMagnetSnapping: false
+        )
+
+        #expect(proposal == nil)
+    }
+
+    @Test func subtitleMergeProposalDoesNotOpenWhenStartArrowCrossesSmallSilenceGap() {
+        let previous = SubtitleSegment(index: 1, start: 0.0, end: 0.9, text: "Previous")
+        let gap = SubtitleSegment(index: 2, start: 0.9, end: 1.0, text: "", isGap: true)
+        let current = SubtitleSegment(index: 3, start: 1.0, end: 2.0, text: "Current")
+
+        let proposal = SubtitleSegmentMergeProposal.resolveForDrag(
+            from: [previous, gap, current],
+            segmentID: current.id,
+            edge: .start,
+            behavior: .singleEdge,
+            targetFrame: 15,
+            fps: 30,
+            totalFrames: 180,
+            enableMagnetSnapping: false
+        )
+
+        #expect(proposal == nil)
+    }
+
     @Test func subtitleMergeProposalAcrossGapCanGrowIntoMultipleCoveredNextSegments() {
         let current = SubtitleSegment(index: 1, start: 0.0, end: 2.0, text: "Current")
         let next = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Next")

@@ -432,7 +432,7 @@ enum HelpLanguage: String, CaseIterable, Identifiable, Equatable {
         case "help-playhead-slide-1":
             return "Drag the green vertical playhead to navigate to the desired timestamp."
         case "help-playhead-slide-2":
-            return "Swipe upward on a subtitle slice target to choose Subtitle Delete or Clip Split."
+            return "Swipe upward on a subtitle slice target to split the clip at the playhead."
         case "help-playhead-slide-3":
             return "Swipe the green playhead handle downward to align the nearest subtitle edge to the current playhead."
         // help-touch-widget
@@ -443,7 +443,7 @@ enum HelpLanguage: String, CaseIterable, Identifiable, Equatable {
         case "help-touch-widget-slide-3":
             return "Swipe down with two fingers on the touch widget to split the subtitle segment at the playhead position."
         case "help-touch-widget-slide-4":
-            return "Swipe up with two fingers on a subtitle slice target to choose Subtitle Delete or Clip Split."
+            return "Swipe up with two fingers on a subtitle slice target to split the clip at the playhead."
         // help-special-button
         case "help-special-button-slide-1":
             return "Use the previous and next subtitle buttons to the right of the trackpad to navigate between adjacent segments."

@@ -139,7 +139,8 @@ struct SubtitleSegmentMergeProposal: Identifiable, Equatable, Sendable {
         case .singleEdgeMove:
             return nil
         case .singleEdge:
-            let sourceRows = orderedRealSubtitleRows(from: subtitles)
+            let allSourceRows = orderedSubtitleRows(from: subtitles)
+            let sourceRows = allSourceRows.filter { !$0.isGap }
             let previewRows = orderedRealSubtitleRows(
                 from: SubtitleBoundaryAdjustment.adjustedRows(
                     from: sourceRows,
@@ -153,41 +154,16 @@ struct SubtitleSegmentMergeProposal: Identifiable, Equatable, Sendable {
                     magnetSnappingStrengthStep: magnetSnappingStrengthStep
                 )
             )
-            let sourceRanges = Dictionary(
-                uniqueKeysWithValues: sourceRows.map { ($0.id, FrameClockSync.segmentFrameRange(for: $0, fps: fps)) }
-            )
-            let previewRanges = Dictionary(
-                uniqueKeysWithValues: previewRows.map { ($0.id, FrameClockSync.segmentFrameRange(for: $0, fps: fps)) }
-            )
             let previewIDs = Set(previewRows.map(\.id))
-            var coveredSegmentIDs = sourceRows
+            let coveredSegmentIDs = sourceRows
                 .map(\.id)
                 .filter { $0 != segmentID && !previewIDs.contains($0) }
-            let boundaryToleranceFrames = 1
-            if coveredSegmentIDs.isEmpty,
-               let sourceIndex = sourceRows.firstIndex(where: { $0.id == segmentID }),
-               let keepRange = previewRanges[segmentID],
-               let sourceRange = sourceRanges[segmentID] {
-                switch edge {
-                case .start:
-                    if sourceIndex > 0 {
-                        let previous = sourceRows[sourceIndex - 1]
-                        if let previousRange = sourceRanges[previous.id],
-                           previousRange.upperBound < sourceRange.lowerBound,
-                           keepRange.lowerBound <= previousRange.upperBound + boundaryToleranceFrames {
-                            coveredSegmentIDs = [previous.id]
-                        }
-                    }
-                case .end:
-                    if sourceIndex + 1 < sourceRows.count {
-                        let next = sourceRows[sourceIndex + 1]
-                        if let nextRange = sourceRanges[next.id],
-                           nextRange.lowerBound > sourceRange.upperBound,
-                           keepRange.upperBound >= nextRange.lowerBound - boundaryToleranceFrames {
-                            coveredSegmentIDs = [next.id]
-                        }
-                    }
-                }
+            guard !hasSilenceGapBetween(
+                segmentID: segmentID,
+                coveredSegmentIDs: coveredSegmentIDs,
+                rows: allSourceRows
+            ) else {
+                return nil
             }
             guard !coveredSegmentIDs.isEmpty,
                   let keepSegment = previewRows.first(where: { $0.id == segmentID }) else {
@@ -296,12 +272,36 @@ struct SubtitleSegmentMergeProposal: Identifiable, Equatable, Sendable {
     }
 
     private static func orderedRealSubtitleRows(from subtitles: [SubtitleSegment]) -> [SubtitleSegment] {
+        orderedSubtitleRows(from: subtitles).filter { !$0.isGap }
+    }
+
+    private static func orderedSubtitleRows(from subtitles: [SubtitleSegment]) -> [SubtitleSegment] {
         SubtitleTimelineRows.renumber(subtitles)
-            .filter { !$0.isGap }
             .sorted { lhs, rhs in
                 if lhs.start == rhs.start { return lhs.index < rhs.index }
                 return lhs.start < rhs.start
             }
+    }
+
+    private static func hasSilenceGapBetween(
+        segmentID: UUID,
+        coveredSegmentIDs: [UUID],
+        rows: [SubtitleSegment]
+    ) -> Bool {
+        guard !coveredSegmentIDs.isEmpty,
+              let draggedIndex = rows.firstIndex(where: { $0.id == segmentID }) else {
+            return false
+        }
+        let coveredIDSet = Set(coveredSegmentIDs)
+        for coveredIndex in rows.indices where coveredIDSet.contains(rows[coveredIndex].id) {
+            let lower = min(draggedIndex, coveredIndex)
+            let upper = max(draggedIndex, coveredIndex)
+            guard lower + 1 < upper else { continue }
+            if rows[(lower + 1)..<upper].contains(where: \.isGap) {
+                return true
+            }
+        }
+        return false
     }
 
     private static func maxEndFrame(in ranges: [UUID: SubtitleBoundaryFrameRange]) -> Int {

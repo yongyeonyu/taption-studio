@@ -254,7 +254,6 @@ extension EditorCanvasView {
                     timelineSubtitles: timelineSubtitles,
                     nleTimelineClips: nleTimelineClips,
                     selectedNLEClipID: selectedNLEClipID,
-                    selectedSubtitleID: selectedSubtitleID,
                     currentPlayheadVisualState: currentPlayheadVisualState,
                     showsBridgeLine: !isPlayheadSliceDragActive,
                     trackpadSliceVisualOffsetY: trackpadSliceVisualOffsetY,
@@ -285,13 +284,6 @@ extension EditorCanvasView {
                     },
                     requestSilencePlayheadAdd: { silence, playheadFrame in
                         requestSilencePlayheadAdd(silence: silence, playheadFrame: playheadFrame)
-                    },
-                    requestSubtitleDelete: { segmentID, playheadFrame in
-                        requestPlayheadSliceActionMenu(
-                            segmentID: segmentID,
-                            playheadFrame: playheadFrame,
-                            source: "playhead_slice_handle"
-                        )
                     },
                     requestNLEClipSplit: { clipID, splitFrame in
                         activateClipSliceEditTarget(source: "playhead_slice_handle")
