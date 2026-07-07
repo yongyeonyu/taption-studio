@@ -973,20 +973,42 @@ def restore_external_keyboard_input_regression_item(repo_root: Path) -> dict[str
     }
     source_presence = {name: path.is_file() for name, path in source_paths.items()}
     action_item_present = "restore-external-keyboard-input-regression" in action_items_live_order(repo_root)
+    global_shortcut_source = read_text(source_paths["global_shortcut"])
+    responder_tests_path = repo_root / "ios/TaptionTests/UI/GlobalKeyboardShortcutResponderTests.swift"
+    responder_tests_source = read_text(responder_tests_path)
+    route_seam_present = all(
+        marker in global_shortcut_source
+        for marker in [
+            "GlobalKeyboardShortcutRouteInput",
+            "GlobalKeyboardShortcutRoutePhase",
+            "dispatchShortcutRouteForTesting",
+        ]
+    )
+    route_dispatch_tests_present = (
+        responder_tests_path.is_file()
+        and "dispatchShortcutRouteForTesting" in responder_tests_source
+        and "GlobalKeyboardShortcutRouteInput" in responder_tests_source
+    )
     safely_blocked = action_item_present and all(source_presence.values())
+    blocked_reasons = [
+        "external_keyboard_current_session_repro_log_missing",
+        "connected_ipad_external_keyboard_route_proof_missing",
+    ]
+    if not (route_seam_present and route_dispatch_tests_present):
+        blocked_reasons.insert(1, "external_keyboard_route_restore_not_implemented")
     return {
         "id": "restore-external-keyboard-input-regression",
         "status": "blocked" if safely_blocked else "fail",
         "accepted": False,
         "safely_blocked": safely_blocked,
-        "blocked_reasons": [
-            "external_keyboard_current_session_repro_log_missing",
-            "external_keyboard_route_restore_not_implemented",
-            "connected_ipad_external_keyboard_route_proof_missing",
-        ],
+        "blocked_reasons": blocked_reasons,
         "next_unblock_actions": [
             "Reproduce the vanished external-keyboard routes on connected iPad with a real keyboard and collect current-session logs before patching.",
-            "Restore segment/timeline shortcut routing and editor text-mode keyboard routing without breaking first-responder ownership.",
+            (
+                "Run route-by-route connected-iPad proof with the current responder route seam."
+                if route_seam_present
+                else "Restore segment/timeline shortcut routing and editor text-mode keyboard routing without breaking first-responder ownership."
+            ),
             "Add host/integration-level regression coverage for overlay mounting and first-responder acquisition.",
             "Capture connected-iPad proof for every external-keyboard route in both segment/timeline and text-edit modes.",
         ],
@@ -997,6 +1019,8 @@ def restore_external_keyboard_input_regression_item(repo_root: Path) -> dict[str
         "facts": {
             "owner_report_present": action_item_present,
             "source_presence": source_presence,
+            "route_seam_present": route_seam_present,
+            "route_dispatch_tests_present": route_dispatch_tests_present,
             "requires_real_external_keyboard_device_proof": True,
         },
     }
@@ -1013,20 +1037,54 @@ def hardware_keyboard_inline_subtitle_edit_mode_item(repo_root: Path) -> dict[st
     }
     source_presence = {name: path.is_file() for name, path in source_paths.items()}
     action_item_present = "hardware-keyboard-inline-subtitle-edit-mode" in action_items_live_order(repo_root)
+    keyboard_policy_source = read_text(source_paths["keyboard_navigation_policy"])
+    editor_canvas_source = read_text(repo_root / "ios/Taption/UI/Release/EditorCanvasView.swift")
+    keyboard_canvas_source = read_text(source_paths["keyboard_canvas"])
+    keyboard_focus_script = repo_root / "ios/Scripts/extract_keyboard_focus_incident.py"
+    keyboard_focus_gate = repo_root / "ios/Scripts/run_keyboard_focus_proof_gate.sh"
+    keyboard_focus_source = read_text(keyboard_focus_script)
+    hardware_policy_present = (
+        "isHardwareKeyboardActive" in keyboard_policy_source
+        and "isHardwareKeyboardActive" in editor_canvas_source
+        and "GCKeyboard.coalesced" in editor_canvas_source
+        and "GCKeyboard.coalesced" in keyboard_canvas_source
+        and "hardware_keyboard_present" in editor_canvas_source
+    )
+    hardware_focus_matrix_gate_present = (
+        keyboard_focus_script.is_file()
+        and keyboard_focus_gate.is_file()
+        and "hardware_keyboard_inline_no_software_lift" in keyboard_focus_source
+        and "--require-keyboard-focus-matrix" in read_text(keyboard_focus_gate)
+    )
     safely_blocked = action_item_present and all(source_presence.values())
+    blocked_reasons = []
+    if not hardware_policy_present:
+        blocked_reasons.append("hardware_keyboard_soft_keyboard_suppression_not_implemented")
+    if not hardware_focus_matrix_gate_present:
+        blocked_reasons.append("hardware_keyboard_avoidance_lift_gate_missing")
+    blocked_reasons.extend(
+        [
+            "connected_ipad_external_keyboard_proof_missing",
+            "connected_ipad_no_hardware_keyboard_control_proof_missing",
+        ]
+    )
     return {
         "id": "hardware-keyboard-inline-subtitle-edit-mode",
         "status": "blocked" if safely_blocked else "fail",
         "accepted": False,
         "safely_blocked": safely_blocked,
-        "blocked_reasons": [
-            "hardware_keyboard_soft_keyboard_suppression_not_implemented",
-            "hardware_keyboard_avoidance_lift_gate_missing",
-            "connected_ipad_external_keyboard_proof_missing",
-        ],
+        "blocked_reasons": blocked_reasons,
         "next_unblock_actions": [
-            "Add a hardware-keyboard-aware subtitle edit path that keeps first responder/cursor input but suppresses software-keyboard layout lift.",
-            "Gate simulated keyboard-height preservation and keyboard avoidance so external-keyboard editing does not raise the timeline canvas.",
+            (
+                "Run the hardware-keyboard matrix proof against current app-container logs."
+                if hardware_policy_present
+                else "Add a hardware-keyboard-aware subtitle edit path that keeps first responder/cursor input but suppresses software-keyboard layout lift."
+            ),
+            (
+                "Capture a no-hardware-keyboard control run to prove existing software-keyboard behavior is preserved."
+                if hardware_focus_matrix_gate_present
+                else "Gate simulated keyboard-height preservation and keyboard avoidance so external-keyboard editing does not raise the timeline canvas."
+            ),
             "Capture connected-iPad proof with a real external keyboard, plus a no-hardware-keyboard control run that preserves current software-keyboard behavior.",
         ],
         "proof_boundary": [
@@ -1036,6 +1094,8 @@ def hardware_keyboard_inline_subtitle_edit_mode_item(repo_root: Path) -> dict[st
         "facts": {
             "owner_report_present": action_item_present,
             "source_presence": source_presence,
+            "hardware_policy_present": hardware_policy_present,
+            "hardware_focus_matrix_gate_present": hardware_focus_matrix_gate_present,
             "requires_real_external_keyboard_device_proof": True,
         },
     }

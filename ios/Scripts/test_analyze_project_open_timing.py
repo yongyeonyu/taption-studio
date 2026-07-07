@@ -160,6 +160,56 @@ class ProjectOpenTimingAnalyzerTests(unittest.TestCase):
         self.assertEqual(payload["selected_trace_id"], "new-open")
         self.assertEqual(payload["selected_project_open_event_count"], 8)
 
+    def test_latest_trace_ignores_project_open_before_latest_app_launch(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            log = Path(temp) / "project-open-before-launch.jsonl"
+            write_jsonl(log, [
+                *project_open_rows(trace_id="old-open", start_ms=1000),
+                {
+                    "event": "app_launched",
+                    "automation_session_id": "fresh-launch",
+                    "timestamp_ms": 5000,
+                },
+            ])
+            result = self.run_analyzer(log, "--latest-trace")
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["selected_trace_id"], None)
+        self.assertEqual(payload["selected_project_open_event_count"], 0)
+        self.assertEqual(payload["latest_app_launch_timestamp_ms"], 5000)
+        self.assertEqual(
+            payload["stale_trace_ids_ignored_after_latest_app_launch"],
+            ["old-open"],
+        )
+        self.assertIn(
+            "no_current_project_open_attempt_after_latest_app_launch",
+            payload["failures"],
+        )
+
+    def test_latest_trace_accepts_project_open_after_latest_app_launch(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            log = Path(temp) / "project-open-after-launch.jsonl"
+            write_jsonl(log, [
+                *project_open_rows(trace_id="old-open", start_ms=1000),
+                {
+                    "event": "app_launched",
+                    "automation_session_id": "fresh-launch",
+                    "timestamp_ms": 5000,
+                },
+                *project_open_rows(trace_id="fresh-open", start_ms=6000),
+            ])
+            result = self.run_analyzer(log, "--latest-trace")
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["selected_trace_id"], "fresh-open")
+        self.assertEqual(
+            payload["stale_trace_ids_ignored_after_latest_app_launch"],
+            ["old-open"],
+        )
+        self.assertEqual(payload["latest_app_launch_timestamp_ms"], 5000)
+
     def test_progressive_order_gate_requires_deferred_work_after_shell(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             log = Path(temp) / "project-open.jsonl"

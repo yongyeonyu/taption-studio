@@ -146,6 +146,11 @@ class ComprehensiveXCUIDeviceReportTests(unittest.TestCase):
         rows_by_feature = {row["feature"]: row for row in rows}
         self.assertEqual(rows_by_feature["subtitle boundary handle"]["status"], "passed")
         self.assertEqual(rows_by_feature["two-finger slice"]["status"], "passed")
+        self.assertEqual(rows_by_feature["two-finger slice"]["touch_event_source"], "ui_touch")
+        self.assertEqual(
+            rows_by_feature["two-finger slice"]["touch_surface_event_path"],
+            "physical_uikit_callback",
+        )
         self.assertEqual(rows_by_feature["two-finger slice replay"]["status"], "passed")
         self.assertIn("internal replay", rows_by_feature["two-finger slice replay"]["evidence"])
         self.assertEqual(rows_by_feature["touch windows playback split"]["status"], "passed")
@@ -267,6 +272,8 @@ class ComprehensiveXCUIDeviceReportTests(unittest.TestCase):
 
         rows_by_feature = {row["feature"]: row for row in rows}
         self.assertEqual(rows_by_feature["two-finger slice"]["status"], "manual_required")
+        self.assertNotIn("touch_event_source", rows_by_feature["two-finger slice"])
+        self.assertNotIn("touch_surface_event_path", rows_by_feature["two-finger slice"])
         self.assertEqual(rows_by_feature["two-finger slice replay"]["status"], "passed")
         self.assertEqual(
             REPORT_MODULE.suite_status([
@@ -302,6 +309,8 @@ class ComprehensiveXCUIDeviceReportTests(unittest.TestCase):
 
         rows_by_feature = {row["feature"]: row for row in rows}
         self.assertEqual(rows_by_feature["two-finger slice"]["status"], "failed")
+        self.assertNotIn("touch_event_source", rows_by_feature["two-finger slice"])
+        self.assertNotIn("touch_surface_event_path", rows_by_feature["two-finger slice"])
         self.assertEqual(rows_by_feature["two-finger slice replay"]["status"], "failed")
 
 

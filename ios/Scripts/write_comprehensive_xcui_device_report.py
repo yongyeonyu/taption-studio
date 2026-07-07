@@ -211,6 +211,14 @@ def feature_matrix(subruns: dict[str, dict[str, Any]], include_beta: bool) -> li
     physical_slice_status = status_from_checks(physical_slice_checks)
     if physical_slice_status == "failed" and all(replay_slice_checks):
         physical_slice_status = "manual_required"
+    physical_slice_source_fields = (
+        {
+            "touch_event_source": "ui_touch",
+            "touch_surface_event_path": "physical_uikit_callback",
+        }
+        if physical_slice_status == "passed"
+        else {}
+    )
     drag_metrics = compact_metrics(
         touch_analysis,
         [
@@ -285,6 +293,7 @@ def feature_matrix(subruns: dict[str, dict[str, Any]], include_beta: bool) -> li
         {
             "feature": "two-finger slice",
             "status": physical_slice_status,
+            **physical_slice_source_fields,
             "evidence": (
                 "physical trackpad two-finger slice mode, visual, request, drag summary, "
                 "and model commit logs; manual_required means replay passed but physical UITouch remains separate"

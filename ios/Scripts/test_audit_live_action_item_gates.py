@@ -246,8 +246,20 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
         self.assertTrue(
             items["restore-external-keyboard-input-regression"]["safely_blocked"]
         )
-        self.assertIn(
+        self.assertNotIn(
             "external_keyboard_route_restore_not_implemented",
+            items["restore-external-keyboard-input-regression"]["blocked_reasons"],
+        )
+        self.assertTrue(
+            items["restore-external-keyboard-input-regression"]["facts"]["route_seam_present"]
+        )
+        self.assertTrue(
+            items["restore-external-keyboard-input-regression"]["facts"][
+                "route_dispatch_tests_present"
+            ]
+        )
+        self.assertIn(
+            "connected_ipad_external_keyboard_route_proof_missing",
             items["restore-external-keyboard-input-regression"]["blocked_reasons"],
         )
         self.assertEqual(
@@ -257,8 +269,30 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
         self.assertTrue(
             items["hardware-keyboard-inline-subtitle-edit-mode"]["safely_blocked"]
         )
-        self.assertIn(
+        self.assertNotIn(
             "hardware_keyboard_soft_keyboard_suppression_not_implemented",
+            items["hardware-keyboard-inline-subtitle-edit-mode"]["blocked_reasons"],
+        )
+        self.assertNotIn(
+            "hardware_keyboard_avoidance_lift_gate_missing",
+            items["hardware-keyboard-inline-subtitle-edit-mode"]["blocked_reasons"],
+        )
+        self.assertTrue(
+            items["hardware-keyboard-inline-subtitle-edit-mode"]["facts"][
+                "hardware_policy_present"
+            ]
+        )
+        self.assertTrue(
+            items["hardware-keyboard-inline-subtitle-edit-mode"]["facts"][
+                "hardware_focus_matrix_gate_present"
+            ]
+        )
+        self.assertIn(
+            "connected_ipad_external_keyboard_proof_missing",
+            items["hardware-keyboard-inline-subtitle-edit-mode"]["blocked_reasons"],
+        )
+        self.assertIn(
+            "connected_ipad_no_hardware_keyboard_control_proof_missing",
             items["hardware-keyboard-inline-subtitle-edit-mode"]["blocked_reasons"],
         )
         self.assertNotIn("timeline-zoom-window-duration-setting", items)

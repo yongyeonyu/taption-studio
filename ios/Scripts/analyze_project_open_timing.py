@@ -67,6 +67,10 @@ TEXT_TIMESTAMP_FIELDS = (
     "created_at",
 )
 
+APP_LAUNCH_EVENTS = (
+    "app_launched",
+)
+
 
 @dataclass(frozen=True)
 class InvalidJSONLine:
@@ -229,12 +233,24 @@ def project_open_events(records: list[dict[str, Any]]) -> list[TimedEvent]:
     return events
 
 
+def latest_app_launch_timestamp_ms(records: list[dict[str, Any]]) -> float | None:
+    launch_timestamps = [
+        value
+        for record in records
+        if (text_value(record, "event") or text_value(record, "name")) in APP_LAUNCH_EVENTS
+        for value in [timestamp_ms(record)]
+        if value is not None and is_valid_timestamp(value)
+    ]
+    return max(launch_timestamps) if launch_timestamps else None
+
+
 def select_events(
     events: list[TimedEvent],
     *,
     requested_trace_id: str | None,
     latest_trace: bool,
-) -> tuple[list[TimedEvent], str | None, dict[str, int]]:
+    latest_app_launch_timestamp_ms: float | None,
+) -> tuple[list[TimedEvent], str | None, dict[str, int], list[str]]:
     trace_counts: dict[str, int] = {}
     for event in events:
         if event.trace_id is not None:
@@ -245,6 +261,7 @@ def select_events(
             [event for event in events if event.trace_id == requested_trace_id],
             requested_trace_id,
             trace_counts,
+            [],
         )
 
     if latest_trace and trace_counts:
@@ -256,13 +273,26 @@ def select_events(
             ]
             return max(values) if values else float("-inf")
 
+        candidate_trace_ids = list(trace_counts)
+        stale_trace_ids: list[str] = []
+        if latest_app_launch_timestamp_ms is not None:
+            fresh_trace_ids = []
+            for candidate in candidate_trace_ids:
+                if latest_timestamp(candidate) >= latest_app_launch_timestamp_ms:
+                    fresh_trace_ids.append(candidate)
+                else:
+                    stale_trace_ids.append(candidate)
+            candidate_trace_ids = fresh_trace_ids
+            if not candidate_trace_ids:
+                return [], None, trace_counts, stale_trace_ids
+
         latest_id = max(
-            trace_counts,
+            candidate_trace_ids,
             key=latest_timestamp,
         )
-        return [event for event in events if event.trace_id == latest_id], latest_id, trace_counts
+        return [event for event in events if event.trace_id == latest_id], latest_id, trace_counts, stale_trace_ids
 
-    return events, None, trace_counts
+    return events, None, trace_counts, []
 
 
 def first_event_by_alias(events: list[TimedEvent]) -> dict[str, TimedEvent]:
@@ -331,10 +361,12 @@ def analyze(
 ) -> dict[str, Any]:
     records, invalid_json = load_jsonl(paths)
     events = project_open_events(records)
-    selected_events, selected_trace_id, trace_counts = select_events(
+    latest_launch_ms = latest_app_launch_timestamp_ms(records) if latest_trace else None
+    selected_events, selected_trace_id, trace_counts, stale_trace_ids = select_events(
         events,
         requested_trace_id=trace_id_filter,
         latest_trace=latest_trace,
+        latest_app_launch_timestamp_ms=latest_launch_ms,
     )
     events_by_alias = first_event_by_alias(selected_events)
     failures: list[str] = []
@@ -344,6 +376,9 @@ def analyze(
 
     if trace_id_filter and not selected_events:
         failures.append(f"missing_project_open_trace_id_{trace_id_filter}")
+
+    if latest_trace and latest_launch_ms is not None and stale_trace_ids and not selected_events:
+        failures.append("no_current_project_open_attempt_after_latest_app_launch")
 
     for alias in REQUIRED_EVENTS:
         if alias not in events_by_alias:
@@ -454,6 +489,8 @@ def analyze(
         ],
         "trace_counts": trace_counts,
         "selected_trace_id": selected_trace_id,
+        "latest_app_launch_timestamp_ms": latest_launch_ms,
+        "stale_trace_ids_ignored_after_latest_app_launch": stale_trace_ids,
         "required_events": list(REQUIRED_EVENTS),
         "event_offsets": event_offsets,
         "durations_ms": durations,

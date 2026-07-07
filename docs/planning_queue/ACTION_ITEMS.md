@@ -1033,20 +1033,23 @@
      route and should stay separate, while sharing owner files and proof logs.
   2. Keep the existing software-keyboard path unchanged when no external
      keyboard is connected.
-- Current evidence / root hypotheses from CPD review:
-  1. Hardware keyboard detection currently appears only in orientation policy
-     via `GCKeyboard.coalesced`; edit-mode entry, text-focus acquisition, and
-     keyboard-avoidance layout do not yet branch on hardware keyboard presence.
+- Current evidence / root hypotheses:
+  1. `2026-07-07` source/policy slice landed: keyboard hide/finalize policy now
+     accepts hardware-keyboard state, `EditorCanvasView` and keyboard handling
+     pass `GCKeyboard.coalesced != nil`, and keyboard logs include
+     `hardware_keyboard_present`. Focused policy tests cover zero/low-height
+     collapse preservation and explicit-hide dismissal. This is source/local
+     proof only, not real hardware-keyboard behavior proof.
   2. Edit entry flows through `beginSubtitleTextEditingCommon` -> deferred text
      focus -> `SubtitleMultilineTextInputView.becomeFirstResponder()`. For the
      requested blinking cursor and hardware typing, first responder should stay
      alive; the suppression target is software keyboard presentation and
      synthesized layout lift, not text focus itself.
-  3. Layout lift can be driven by `keyboardHeight` and synthetic
+  3. Layout lift can still be driven by `keyboardHeight` and synthetic
      `KeyboardNavigationOverlayPolicy.simulatedKeyboardHeight` preservation
-     paths. When hardware keyboard is connected, those synthetic height/lift
-     paths need a separate gate so the editor does not switch into the
-     software-keyboard layout.
+     paths. Connected-iPad proof must show that the hardware-keyboard edit path
+     keeps focused text ownership without applying a software-keyboard lift, and
+     a no-hardware control run must show the existing lift path still works.
   4. The keyboard focus matrix classifier now rejects shortcut-responder-only
      first responder evidence for this lane. Inline no-lift proof must show a
      real text-edit owner or focused text commit, so a global shortcut responder
