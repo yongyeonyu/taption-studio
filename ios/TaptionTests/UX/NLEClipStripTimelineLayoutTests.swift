@@ -37,10 +37,12 @@ struct NLEClipStripTimelineLayoutTests {
         let source = try sourceText("Taption/UI/Release/VideoTimelinePanels.swift")
 
         #expect(source.contains(".highPriorityGesture(clipTrimMergeProposalGesture(edge: edge, totalFrames: totalFrames))"))
+        #expect(source.contains(".simultaneousGesture(clipTrimArmTapGesture(edge: edge))"))
         #expect(source.contains(".gesture(clipTrimDragGesture(edge: edge, totalFrames: totalFrames))"))
         #expect(source.contains(".simultaneousGesture(clipMoveDragGesture(block: block, visualWidth: visualWidth))"))
         #expect(source.contains("NLEClipTrimArrowHandleView("))
         #expect(source.contains("SubtitleBoundaryArrowShape(edge: subtitleEdge)"))
+        #expect(source.contains(".accessibilityValue(trimPhase.accessibilityValue)"))
         #expect(source.contains("LongPressGesture("))
         #expect(source.contains("guard lengthenFrameDelta > 0 else { return }"))
         #expect(source.contains("_ = onRequestClipMergeProposal(edge, lengthenFrameDelta)"))
@@ -49,6 +51,34 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(!source.contains("button.nle_clip.leading.lengthen"))
         #expect(!source.contains("button.nle_clip.trailing.lengthen"))
         #expect(!source.contains("diamond.fill"))
+    }
+
+    @Test func clipTrimDragChangedUsesStagedPreviewAndCommitsOnlyOnEnd() throws {
+        let source = try sourceText("Taption/UI/Release/VideoTimelinePanels.swift")
+        let dragGestureSource = try sourceSlice(
+            in: source,
+            from: "private func clipTrimDragGesture(",
+            to: "private func clipTrimArmTapGesture("
+        )
+        let changedSource = try sourceSlice(
+            in: String(dragGestureSource),
+            from: ".onChanged { value in",
+            to: ".onEnded { value in"
+        )
+        let commitSource = try sourceSlice(
+            in: source,
+            from: "private func applyClipTrimCommit(",
+            to: "private func resolvedClipTrimInteractionState("
+        )
+
+        #expect(changedSource.contains("updateClipTrimDragPreview("))
+        #expect(!changedSource.contains("commitClipTrimDrag("))
+        #expect(!changedSource.contains("applyClipTrimCommit("))
+        #expect(!changedSource.contains("onAdjustClip("))
+        #expect(source.contains("NLEClipTrimStagedInteractionPolicy.preview("))
+        #expect(source.contains("NLEClipTrimStagedInteractionPolicy.commit("))
+        #expect(dragGestureSource.contains("commitClipTrimDrag("))
+        #expect(commitSource.contains("onAdjustClip(commit.edge, commit.direction, commit.frameDelta)"))
     }
 
     @Test func waveformPanelHostsUnifiedClipStripOverlay() throws {

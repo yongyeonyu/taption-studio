@@ -1176,8 +1176,7 @@ struct NLEClipStripView: View {
     ) -> Bool
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
-    @State private var activeTrimDragEdge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge?
-    @State private var activeTrimDragAppliedSignedFrames = 0
+    @State private var activeTrimInteractionState = NLEClipTrimStagedInteractionState.inactive
     @State private var activeTrimLongPressEdge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge?
 
     var body: some View {
@@ -1257,16 +1256,18 @@ struct NLEClipStripView: View {
         edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
         totalFrames: Int
     ) -> some View {
-        let isActive = activeTrimDragEdge == edge || activeTrimLongPressEdge == edge
+        let trimPhase = trimArrowHandlePhase(edge: edge)
         return NLEClipTrimArrowHandleView(
             edge: edge,
-            isActive: isActive
+            phase: trimPhase
         )
             .contentShape(Rectangle())
             .highPriorityGesture(clipTrimMergeProposalGesture(edge: edge, totalFrames: totalFrames))
             .simultaneousGesture(clipPreviousGapDoubleTapGesture(edge: edge))
+            .simultaneousGesture(clipTrimArmTapGesture(edge: edge))
             .gesture(clipTrimDragGesture(edge: edge, totalFrames: totalFrames))
             .accessibilityLabel(edge == .leading ? "Trim clip leading edge" : "Trim clip trailing edge")
+            .accessibilityValue(trimPhase.accessibilityValue)
             .accessibilityIdentifier(edge == .leading ? "handle.nle_clip.leading.trim" : "handle.nle_clip.trailing.trim")
     }
 
@@ -1301,7 +1302,7 @@ struct NLEClipStripView: View {
         DragGesture(minimumDistance: 2)
             .onChanged { value in
                 guard activeTrimLongPressEdge != edge else { return }
-                applyClipTrimDrag(
+                updateClipTrimDragPreview(
                     edge: edge,
                     translationX: value.translation.width,
                     totalFrames: totalFrames
@@ -1309,14 +1310,26 @@ struct NLEClipStripView: View {
             }
             .onEnded { value in
                 if activeTrimLongPressEdge != edge {
-                    applyClipTrimDrag(
+                    commitClipTrimDrag(
                         edge: edge,
                         translationX: value.translation.width,
                         totalFrames: totalFrames
                     )
                 }
-                activeTrimDragEdge = nil
-                activeTrimDragAppliedSignedFrames = 0
+                activeTrimInteractionState = .inactive
+            }
+    }
+
+    private func clipTrimArmTapGesture(
+        edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge
+    ) -> some Gesture {
+        TapGesture()
+            .onEnded {
+                let output = NLEClipTrimStagedInteractionPolicy.arm(
+                    edge: edge,
+                    isAvailable: clipTrimEdgeIsAvailable(edge)
+                )
+                activeTrimInteractionState = output.state
             }
     }
 
@@ -1347,8 +1360,7 @@ struct NLEClipStripView: View {
             switch value {
             case .first(true), .second(true, _):
                 activeTrimLongPressEdge = edge
-                activeTrimDragEdge = nil
-                activeTrimDragAppliedSignedFrames = 0
+                activeTrimInteractionState = .inactive
             default:
                 break
             }
@@ -1356,8 +1368,7 @@ struct NLEClipStripView: View {
         .onEnded { value in
             defer {
                 activeTrimLongPressEdge = nil
-                activeTrimDragEdge = nil
-                activeTrimDragAppliedSignedFrames = 0
+                activeTrimInteractionState = .inactive
             }
             guard case .second(true, let dragValue?) = value else { return }
             requestClipMergeProposal(
@@ -1385,33 +1396,109 @@ struct NLEClipStripView: View {
         _ = onRequestClipMergeProposal(edge, lengthenFrameDelta)
     }
 
-    private func applyClipTrimDrag(
+    private func updateClipTrimDragPreview(
         edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
         translationX: CGFloat,
         totalFrames: Int
     ) {
-        if activeTrimDragEdge != edge {
-            activeTrimDragEdge = edge
-            activeTrimDragAppliedSignedFrames = 0
-        }
-        let signedTotalFrames = signedTrimFrameDelta(
+        let baseState = resolvedClipTrimInteractionState(edge: edge)
+        let output = NLEClipTrimStagedInteractionPolicy.preview(
+            from: baseState,
             edge: edge,
             translationX: translationX,
-            totalFrames: totalFrames
+            totalFrames: totalFrames,
+            contentWidth: trimTimelineWidth
         )
-        let incrementalFrames = signedTotalFrames - activeTrimDragAppliedSignedFrames
-        guard incrementalFrames != 0 else { return }
-        let direction: NLEMulticlipTimelinePlanner.ClipAdjustmentDirection =
-            incrementalFrames > 0 ? .lengthen : .shorten
-        if edge == .leading,
-           direction == .lengthen,
+        activeTrimInteractionState = output.state
+    }
+
+    private func commitClipTrimDrag(
+        edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
+        translationX: CGFloat,
+        totalFrames: Int
+    ) {
+        let previewState: NLEClipTrimStagedInteractionState
+        if activeTrimInteractionState.edge == edge,
+           activeTrimInteractionState.phase == .editingPreview {
+            previewState = activeTrimInteractionState
+        } else {
+            let baseState = resolvedClipTrimInteractionState(edge: edge)
+            previewState = NLEClipTrimStagedInteractionPolicy.preview(
+                from: baseState,
+                edge: edge,
+                translationX: translationX,
+                totalFrames: totalFrames,
+                contentWidth: trimTimelineWidth
+            ).state
+        }
+        let output = NLEClipTrimStagedInteractionPolicy.commit(
+            from: previewState,
+            edge: edge,
+            translationX: translationX,
+            totalFrames: totalFrames,
+            contentWidth: trimTimelineWidth
+        )
+        activeTrimInteractionState = output.state
+        guard let commit = output.commit else { return }
+        applyClipTrimCommit(commit)
+    }
+
+    private func applyClipTrimCommit(_ commit: NLEClipTrimStagedInteractionCommit) {
+        if commit.edge == .leading,
+           commit.direction == .lengthen,
            (selectedAvailability?.previousGapFrames ?? 0) > 0,
            onClosePreviousGap("nle_clip_leading_drag_snap") {
-            activeTrimDragAppliedSignedFrames += incrementalFrames
             return
         }
-        if onAdjustClip(edge, direction, abs(incrementalFrames)) {
-            activeTrimDragAppliedSignedFrames += incrementalFrames
+        _ = onAdjustClip(commit.edge, commit.direction, commit.frameDelta)
+    }
+
+    private func resolvedClipTrimInteractionState(
+        edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge
+    ) -> NLEClipTrimStagedInteractionState {
+        if activeTrimInteractionState.edge == edge,
+           activeTrimInteractionState.phase == .armed || activeTrimInteractionState.phase == .editingPreview {
+            return activeTrimInteractionState
+        }
+        let output = NLEClipTrimStagedInteractionPolicy.arm(
+            edge: edge,
+            isAvailable: clipTrimEdgeIsAvailable(edge)
+        )
+        activeTrimInteractionState = output.state
+        return output.state
+    }
+
+    private func clipTrimEdgeIsAvailable(
+        _ edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge
+    ) -> Bool {
+        guard let selectedAvailability else { return false }
+        switch edge {
+        case .leading:
+            return selectedAvailability.canShortenLeading
+                || selectedAvailability.canLengthenLeading
+                || selectedAvailability.previousGapFrames > 0
+        case .trailing:
+            return selectedAvailability.canShortenTrailing
+                || selectedAvailability.canLengthenTrailing
+        }
+    }
+
+    private func trimArrowHandlePhase(
+        edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge
+    ) -> NLEClipTrimArrowHandlePhase {
+        if activeTrimLongPressEdge == edge {
+            return .armed
+        }
+        guard activeTrimInteractionState.edge == edge else {
+            return .inactive
+        }
+        switch activeTrimInteractionState.phase {
+        case .inactive:
+            return .inactive
+        case .armed:
+            return .armed
+        case .editingPreview:
+            return .editing
         }
     }
 
@@ -1420,16 +1507,16 @@ struct NLEClipStripView: View {
         translationX: CGFloat,
         totalFrames: Int
     ) -> Int {
-        let timelineWidth = max(layout.contentWidth, layout.viewportWidth, 1)
-        let framesPerPoint = Double(max(totalFrames, 1)) / Double(timelineWidth)
-        let signedPoints: CGFloat
-        switch edge {
-        case .leading:
-            signedPoints = -translationX
-        case .trailing:
-            signedPoints = translationX
-        }
-        return Int((Double(signedPoints) * framesPerPoint).rounded(.towardZero))
+        NLEClipTrimStagedInteractionPolicy.signedFrameDelta(
+            edge: edge,
+            translationX: translationX,
+            totalFrames: totalFrames,
+            contentWidth: trimTimelineWidth
+        )
+    }
+
+    private var trimTimelineWidth: CGFloat {
+        max(layout.contentWidth, layout.viewportWidth, 1)
     }
 
     private func contentX(forFrame frame: Int) -> CGFloat {
@@ -1442,15 +1529,33 @@ struct NLEClipStripView: View {
     }
 }
 
+private enum NLEClipTrimArrowHandlePhase: Sendable {
+    case inactive
+    case armed
+    case editing
+
+    var accessibilityValue: String {
+        switch self {
+        case .inactive:
+            return "Inactive"
+        case .armed:
+            return "Armed"
+        case .editing:
+            return "Editing"
+        }
+    }
+}
+
 private struct NLEClipTrimArrowHandleView: View {
     let edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge
-    let isActive: Bool
+    let phase: NLEClipTrimArrowHandlePhase
 
     var body: some View {
         let subtitleEdge: SubtitleBoundaryEdge = edge == .leading ? .start : .end
         let visualState = SubtitleBoundaryHandleVisualState.resolve(
             kind: .arrow,
-            isSelected: isActive
+            isSelected: phase == .armed,
+            isMovingMode: phase == .editing
         )
         let fill = Color(
             red: visualState.fill.red,
@@ -1464,7 +1569,7 @@ private struct NLEClipTrimArrowHandleView: View {
                 .fill(fill)
                 .overlay(
                     SubtitleBoundaryArrowShape(edge: subtitleEdge)
-                        .stroke(Color.black.opacity(0.94), lineWidth: isActive ? 1.4 : 1)
+                        .stroke(Color.black.opacity(0.94), lineWidth: phase == .inactive ? 1 : 1.4)
                 )
                 .frame(
                     width: BoundaryHandleInteractionTuning.arrowVisibleWidth,

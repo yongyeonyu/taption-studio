@@ -15,6 +15,28 @@
 
 ## 2026-07-07
 
+### `nle-project-compatibility-and-multiclip-editing` staged trim source wiring slice
+
+- 완료: Dex가 `VideoTimelinePanels` selected NLE clip trim handles에 staged
+  interaction policy를 연결했다. Tap은 edge를 `armed` 상태로 만들고,
+  drag-changed는 preview-only state/visual update만 수행하며, 실제
+  `onAdjustClip` 또는 leading-gap snap mutation은 drag-end commit helper에서만
+  호출된다.
+- 완료: inactive trim affordance는 기존 gray arrow state를 유지하고, armed는
+  existing purple selected arrow language, editing preview는 existing yellow
+  moving arrow language를 재사용한다. Existing handle accessibility identifiers
+  are preserved and the outer handle now reports English accessibility values for
+  `Inactive`, `Armed`, and `Editing`.
+- 검증: focused source/UX tests were run with
+  `xcodebuild test -project ios/taption.xcodeproj -scheme Taption -destination
+  'platform=iOS Simulator,id=A5C810F9-20A8-46B7-B4BF-8AF3399D00C1'
+  -only-testing:TaptionTests/NLEClipTrimStagedInteractionPolicyTests
+  -only-testing:TaptionTests/NLEClipStripTimelineLayoutTests -quiet` and passed
+  after fixing the source-guard helper type.
+- Proof boundary: source/focused-test proof only. Connected-iPad visual proof of
+  gray/armed/yellow states, accessibility inspection, and touch-to-photon feel
+  proof remain live before the staged affordance can close.
+
 ### `nle-project-compatibility-and-multiclip-editing` staged trim policy source slice
 
 - 완료: Dex가 `NLEClipTrimStagedInteractionPolicy` source/test slice를 main에

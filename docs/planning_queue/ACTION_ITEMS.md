@@ -1421,9 +1421,18 @@
   arm and preview phases do not emit a model-mutation commit, drag-end is the
   only phase that emits a clip-adjust commit delta, sub-frame drags cancel
   without commit, edge switching cancels, and frame delta math uses timeline
-  frame counts rather than a 30-fps assumption. This is source/test readiness
-  only; `VideoTimelinePanels` still needs to adopt the policy before the live
-  staged affordance or connected-iPad UX proof can close.
+  frame counts rather than a 30-fps assumption. This slice was source/test
+  readiness; the follow-up source slice below wires it into `VideoTimelinePanels`
+  while connected-iPad UX proof remains separate.
+- 2026-07-07 KST source slice: `VideoTimelinePanels` now adopts the staged trim
+  policy for selected NLE clip trim handles. Tap arms the edge, drag-changed
+  updates preview-only state and the yellow editing visual, and model mutation
+  is routed only through drag-end commit. Existing leading-gap snap and normal
+  `onAdjustClip` commit routes are preserved but no longer fire during
+  `DragGesture.onChanged`. The handle keeps existing identifiers and adds an
+  English accessibility value for inactive/armed/editing state. Connected-iPad
+  visual/touch/accessibility proof is still required before closing the live
+  staged affordance.
 - Remaining actions:
   1. Attempt LumaFusion `.lfpackage` and VLLO native project compatibility as a
      bounded feasibility lane despite missing public schema. Prefer official
@@ -1446,10 +1455,10 @@
        state; dragging changes to the move/editing state using the existing
        yellow drag language; commit happens only on drag completion.
        - Source/test prerequisite landed: pure policy now locks this state
-         contract without visible UI wiring. The remaining implementation is to
-         connect `VideoTimelinePanels` trim gestures to preview-only state on
-         drag change and model commit only on drag end, then prove the visual
-         gray/armed/yellow states on connected iPad.
+         contract, and `VideoTimelinePanels` uses it for preview-only drag
+         updates plus commit-only drag end. Remaining closure is connected-iPad
+         proof for the visual gray/armed/yellow states, accessibility state, and
+         touch-to-photon behavior.
      - Implementation boundary: reuse/extend existing arrow and handle assets
        (`SegmentTimelineBlockView+Gestures`, `TimelineDiamondHandleView`,
        `SubtitleFrameTrackView`, `VideoTimelinePanels`) and centralize the
