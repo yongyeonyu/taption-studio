@@ -1101,18 +1101,24 @@ def project_open_time_to_interactive_item(repo_root: Path) -> dict[str, Any]:
         and "markProjectOpenWaveformDeferredStartedIfNeeded" in waveform_source
         and "openingRecentAISSProjectEmitsCompleteProjectOpenTimingTrace" in import_tests_source
     )
-    blocked_reasons = [
-        (
-            "project_open_progressive_loading_not_implemented"
-            if project_open_timing_instrumentation_present
-            else (
-                "project_open_timing_instrumentation_missing"
-                if timing_gate_present
-                else "project_open_timing_gate_missing"
-            )
-        ),
-        "connected_ipad_project_open_proof_missing",
-    ]
+    project_open_progressive_loading_present = (
+        project_open_timing_instrumentation_present
+        and "project_open_background_load_started" in project_imports_source
+        and "project_open_background_load_finished" in project_imports_source
+        and "Task.detached(priority: .userInitiated)" in project_imports_source
+        and "projectEditableTrackLoader" in project_imports_source
+        and "openingRecentAISSProjectReturnsBeforeEditableTrackLoadCompletes" in import_tests_source
+    )
+    blocked_reasons = []
+    if not project_open_timing_instrumentation_present:
+        blocked_reasons.append(
+            "project_open_timing_instrumentation_missing"
+            if timing_gate_present
+            else "project_open_timing_gate_missing"
+        )
+    elif not project_open_progressive_loading_present:
+        blocked_reasons.append("project_open_progressive_loading_not_implemented")
+    blocked_reasons.append("connected_ipad_project_open_proof_missing")
     if not pressed_feedback_present:
         blocked_reasons.insert(1, "project_browser_pressed_feedback_missing")
     first_unblock_action = (
@@ -1121,9 +1127,13 @@ def project_open_time_to_interactive_item(repo_root: Path) -> dict[str, Any]:
         else "Add a project-open timing gate that separates tap-to-shell, first subtitle paint, media readiness, and full project-open completion."
     )
     project_open_next_unblock_actions = [
-        "Move heavy project parsing, reference-track loading, autosave restore, and media/waveform/VAD work off the initial tap reaction path.",
         "Capture connected-iPad proof for perceived project-open latency and row tap feedback before closing the item.",
     ]
+    if not project_open_progressive_loading_present:
+        project_open_next_unblock_actions.insert(
+            0,
+            "Move heavy project parsing, reference-track loading, autosave restore, and media/waveform/VAD work off the initial tap reaction path.",
+        )
     if not project_open_timing_instrumentation_present:
         project_open_next_unblock_actions.insert(0, first_unblock_action)
     return {
@@ -1142,6 +1152,7 @@ def project_open_time_to_interactive_item(repo_root: Path) -> dict[str, Any]:
             "source_presence": source_presence,
             "project_open_timing_gate_present": timing_gate_present,
             "project_open_timing_instrumentation_present": project_open_timing_instrumentation_present,
+            "project_open_progressive_loading_present": project_open_progressive_loading_present,
             "project_browser_pressed_feedback_present": pressed_feedback_present,
             "requires_connected_ipad_proof": True,
         },

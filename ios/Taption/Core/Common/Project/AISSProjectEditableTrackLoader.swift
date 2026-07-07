@@ -46,7 +46,7 @@ nonisolated struct AISSProjectReferenceTrackSnapshot: Equatable, Sendable {
     }
 }
 
-enum AISSProjectEditableTrackLoader {
+nonisolated enum AISSProjectEditableTrackLoader {
     static func loadEditableFinalTrack(from projectURL: URL) throws -> AISSProjectEditableTrackLoadResult {
         let document = try AISSProjectReader.load(from: projectURL)
         return try loadEditableFinalTrack(from: document)

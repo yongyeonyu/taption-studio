@@ -195,7 +195,7 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
             "project_open_timing_instrumentation_missing",
             items["project-open-time-to-interactive-and-browser-tap-feedback"]["blocked_reasons"],
         )
-        self.assertIn(
+        self.assertNotIn(
             "project_open_progressive_loading_not_implemented",
             items["project-open-time-to-interactive-and-browser-tap-feedback"]["blocked_reasons"],
         )
@@ -215,6 +215,11 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
         self.assertTrue(
             items["project-open-time-to-interactive-and-browser-tap-feedback"]["facts"][
                 "project_open_timing_instrumentation_present"
+            ]
+        )
+        self.assertTrue(
+            items["project-open-time-to-interactive-and-browser-tap-feedback"]["facts"][
+                "project_open_progressive_loading_present"
             ]
         )
         self.assertTrue(

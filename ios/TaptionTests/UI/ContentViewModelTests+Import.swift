@@ -2312,7 +2312,7 @@ extension ContentViewModelTests {
         #expect(model.subtitles.first?.speaker == "01")
     }
 
-    @Test func importingAISSProjectRecordsRecentProjectAndReopensFromHome() throws {
+    @Test func importingAISSProjectRecordsRecentProjectAndReopensFromHome() async throws {
         let suiteName = "ContentViewModelTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
@@ -2336,6 +2336,9 @@ extension ContentViewModelTests {
         #expect(model.isHomeScreen == true)
 
         model.openRecentProject(recent)
+        await waitForViewModelTasks(until: {
+            model.loadedAISSProjectURL?.standardizedFileURL.path == fixture.projectURL.standardizedFileURL.path
+        })
 
         #expect(model.loadedAISSProjectURL?.standardizedFileURL.path == fixture.projectURL.standardizedFileURL.path)
         #expect(model.subtitles.map(\.text) == ["Project final one", "Project final two"])
@@ -2344,7 +2347,7 @@ extension ContentViewModelTests {
         #expect(recorder.events.contains { $0.0 == "recent_project_opened" })
     }
 
-    @Test func openingRecentAISSProjectEmitsCompleteProjectOpenTimingTrace() throws {
+    @Test func openingRecentAISSProjectEmitsCompleteProjectOpenTimingTrace() async throws {
         let suiteName = "ContentViewModelTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
@@ -2373,6 +2376,9 @@ extension ContentViewModelTests {
 
         model.recordProjectRowTouchDown(recent, surface: "home_recent")
         model.openRecentProject(recent)
+        await waitForViewModelTasks(until: {
+            recorder.events.contains { $0.0 == "project_open_complete" }
+        })
 
         let timingEvents = recorder.events.filter { event, _ in
             requiredEvents.contains(event)
@@ -2397,7 +2403,47 @@ extension ContentViewModelTests {
         #expect(projectLoadedEvent.1["project_open_trace_id"] != nil)
     }
 
-    @Test func openingRecentFileBackedAISSProjectDefersMediaAttachUntilShellInteractive() throws {
+    @Test func openingRecentAISSProjectReturnsBeforeEditableTrackLoadCompletes() async throws {
+        let suiteName = "ContentViewModelTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let recentProjectStore = RecentProjectStore(defaults: defaults)
+        let fixture = try makeAISSProjectFixture()
+        _ = recentProjectStore.recordProject(url: fixture.projectURL)
+        let loaderCanFinish = DispatchSemaphore(value: 0)
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(
+            previewMode: false,
+            projectEditableTrackLoader: { url in
+                _ = loaderCanFinish.wait(timeout: .now() + 1)
+                return try AISSProjectEditableTrackLoader.loadEditableFinalTrack(from: url)
+            },
+            recentProjectStore: recentProjectStore,
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+        let recent = try #require(model.recentProjects.first)
+
+        model.recordProjectRowTouchDown(recent, surface: "home_recent")
+        model.openRecentProject(recent)
+
+        #expect(model.loadedAISSProjectURL == nil)
+        #expect(recorder.events.contains { $0.0 == "project_open_background_load_started" })
+
+        loaderCanFinish.signal()
+        await waitForViewModelTasks(until: {
+            model.loadedAISSProjectURL?.standardizedFileURL.path == fixture.projectURL.standardizedFileURL.path
+        })
+
+        #expect(model.subtitles.map(\.text) == ["Project final one", "Project final two"])
+        #expect(recorder.events.contains { event, fields in
+            event == "project_open_background_load_finished"
+                && fields["status"] == .string("loaded")
+        })
+    }
+
+    @Test func openingRecentFileBackedAISSProjectDefersMediaAttachUntilShellInteractive() async throws {
         let suiteName = "ContentViewModelTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
@@ -2429,6 +2475,9 @@ extension ContentViewModelTests {
 
         model.recordProjectRowTouchDown(recent, surface: "home_recent")
         model.openRecentProject(recent)
+        await waitForViewModelTasks(until: {
+            recorder.events.contains { $0.0 == "project_open_complete" }
+        })
 
         let timingEvents = recorder.events.filter { event, _ in
             requiredEvents.contains(event)
@@ -2444,7 +2493,7 @@ extension ContentViewModelTests {
         #expect(model.statusMessage == AppUIStrings.projectLoadedMessage("Project Fixture", subtitleCount: 2))
     }
 
-    @Test func openingRecentFileBackedAISSProjectPreservesWaveformSurfaceUntilDeferredLoadStarts() throws {
+    @Test func openingRecentFileBackedAISSProjectPreservesWaveformSurfaceUntilDeferredLoadStarts() async throws {
         let suiteName = "ContentViewModelTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
@@ -2475,6 +2524,9 @@ extension ContentViewModelTests {
 
         model.recordProjectRowTouchDown(recent, surface: "home_recent")
         model.openRecentProject(recent)
+        await waitForViewModelTasks(until: {
+            recorder.events.contains { $0.0 == "project_open_complete" }
+        })
 
         #expect(model.waveformPeaks == previousPeaks)
         #expect(!model.waveformCache.isEmpty)
@@ -2639,7 +2691,7 @@ extension ContentViewModelTests {
         #expect(store.load().first == recent)
     }
 
-    @Test func openRecentProjectUsesBookmarkResolvedURLWhenStoredPathIsOutdated() throws {
+    @Test func openRecentProjectUsesBookmarkResolvedURLWhenStoredPathIsOutdated() async throws {
         let suiteName = "ContentViewModelTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
@@ -2660,6 +2712,9 @@ extension ContentViewModelTests {
         )
 
         model.openRecentProject(mismatchedEntry)
+        await waitForViewModelTasks(until: {
+            model.loadedAISSProjectURL?.standardizedFileURL.path == fixture.projectURL.standardizedFileURL.path
+        })
 
         #expect(model.loadedAISSProjectURL?.standardizedFileURL.path == fixture.projectURL.standardizedFileURL.path)
         #expect(model.selectedSrtURL?.lastPathComponent == "final.srt")

@@ -1717,7 +1717,7 @@ extension ContentViewModelTests {
         #expect(!env.hasVideoCanvasDisplaySettingsPayload)
     }
 
-    @Test func openingRecentProjectAppliesAutosavedNLETimelineOverSavedManifest() throws {
+    @Test func openingRecentProjectAppliesAutosavedNLETimelineOverSavedManifest() async throws {
         let localProject = makeLocalProjectStore()
         defer { try? FileManager.default.removeItem(at: localProject.directory.deletingLastPathComponent()) }
         let backupDirectory = makeAutosaveDirectory()
@@ -1828,6 +1828,11 @@ extension ContentViewModelTests {
         )
         let entry = try #require(recentStore.load().first)
         reopened.openRecentProject(entry)
+        await waitForViewModelTasks(until: {
+            recorder.events.contains { event, _ in
+                event == "nle_multiclip_autosave_restored"
+            }
+        })
 
         #expect(reopened.nleTimelineClips.map { $0.id } == ["clip_0_first", "clip_1_second"])
         #expect(reopened.nleTimelineClips.map { $0.timelineStartFrame } == [0, 90])

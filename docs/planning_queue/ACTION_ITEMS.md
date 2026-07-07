@@ -826,22 +826,21 @@
      under one `project_open_trace_id`. This is source/focused-test proof only;
      the live item still needs real connected-iPad timing logs and progressive
      loading work.
-  6. The first progressive source slice now defers file-backed project media
-     attach until after shell/subtitle-paint timing markers are recorded. This
-     is a narrow media-attach scheduling cut, not full background project
-     parsing/autosave/bookmark migration.
+  6. The first progressive source slices now defer file-backed project media
+     attach until after shell/subtitle-paint timing markers and run recent AISS
+     project manifest / editable SRT / reference-track loading through a
+     background `projectOpenLoadTask` before applying the already-loaded result
+     on the main actor. This is source/focused-test proof only; it does not
+     close connected-iPad perceived latency.
 - Remaining actions:
   1. Use the new measurement gate to compare current vs progressive project open
      on at least one large subtitle/reference project and one Photos-backed
      project, with explicit `--max-*` thresholds for tap -> shell, tap -> first
      subtitle paint, media attach, waveform defer, and full open completion.
-  2. Split project open into a commercial-app-style progressive path:
-     immediately acknowledge the row tap, dismiss or collapse the browser,
-     present an interactive editor shell/loading state, then continue moving the
-     remaining heavy pieces of project manifest parsing, editable SRT/reference
-     track reads, sidecar metadata, autosave backup, and bookmark/security-scope
-     resolution off the main reaction path. The current source slice only moved
-     file-backed media attach behind the shell markers.
+  2. Continue hardening the commercial-app-style progressive path only if the
+     connected-iPad timing gate still shows tap-to-shell or first-paint misses:
+     the next likely candidates are sidecar metadata, autosave backup restore,
+     and bookmark/security-scope resolution. Do not claim this from source tests.
   3. Keep reference tracks, waveform/VAD/cut-boundary work, model warmups, and
      heavy autosave environment restore out of the initial time-to-interactive
      path unless the owner explicitly opens that surface. Remove duplicate

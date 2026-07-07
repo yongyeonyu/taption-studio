@@ -506,6 +506,15 @@ extension ContentViewModel {
     }
 
     func loadAISSProject(from url: URL) {
+        projectOpenLoadTask?.cancel()
+        projectOpenLoadTask = nil
+        loadAISSProject(from: url, preloadedResult: nil)
+    }
+
+    private func loadAISSProject(
+        from url: URL,
+        preloadedResult: AISSProjectEditableTrackLoadResult?
+    ) {
         flushAutosaveBackupIfNeeded(reason: SubtitleAutosaveTrigger.importReplace.rawValue)
         let didAccess = url.startAccessingSecurityScopedResource()
         defer {
@@ -515,7 +524,7 @@ extension ContentViewModel {
         }
 
         do {
-            let result = try AISSProjectEditableTrackLoader.loadEditableFinalTrack(from: url)
+            let result = try preloadedResult ?? projectEditableTrackLoader(url)
             let mapped = result.mappedFields
             let finalSubtitles = normalizedImportedSubtitles(
                 result.subtitles,
@@ -664,16 +673,20 @@ extension ContentViewModel {
                 ]
             )
         } catch {
-            statusMessage = AppUIStrings.projectLoadFailed(error.localizedDescription)
-            logAutomation(
-                "project_load_failed",
-                fields: fieldsWithProjectOpenTrace([
-                    "filename": .string(AutomationLogger.pathTail(url)),
-                    "status": .string("error"),
-                    "reason": .string(error.localizedDescription)
-                ], context: currentProjectOpenTraceContext())
-            )
+            reportAISSProjectLoadFailure(error, url: url)
         }
+    }
+
+    private func reportAISSProjectLoadFailure(_ error: Error, url: URL) {
+        statusMessage = AppUIStrings.projectLoadFailed(error.localizedDescription)
+        logAutomation(
+            "project_load_failed",
+            fields: fieldsWithProjectOpenTrace([
+                "filename": .string(AutomationLogger.pathTail(url)),
+                "status": .string("error"),
+                "reason": .string(error.localizedDescription)
+            ], context: currentProjectOpenTraceContext())
+        )
     }
 
     func restorePhotoLibraryVideoForProjectLoad(
@@ -1337,11 +1350,9 @@ extension ContentViewModel {
         )
 
         let access = recentProjectStore.resolvedAccess(for: entry)
-        defer {
-            access.stopAccessingIfNeeded()
-        }
 
         guard FileManager.default.fileExists(atPath: access.url.path) else {
+            access.stopAccessingIfNeeded()
             recentProjects = recentProjectStore.removeProject(id: entry.id)
             statusMessage = AppUIStrings.recentProjectUnavailableMessage
             logAutomation(
@@ -1368,8 +1379,53 @@ extension ContentViewModel {
                 "status": .string("requested")
             ], context: currentProjectOpenTraceContext())
         )
-        loadAISSProject(from: access.url)
-        restoreRecentAutosaveNLETimelineIfAvailable(for: entry)
+        logAutomation(
+            "project_open_background_load_started",
+            fields: fieldsWithProjectOpenTrace([
+                "filename": .string(AutomationLogger.pathTail(access.url)),
+                "source": .string("recent_project_open"),
+                "status": .string("started")
+            ], context: currentProjectOpenTraceContext())
+        )
+        projectOpenLoadTask?.cancel()
+        let loader = projectEditableTrackLoader
+        projectOpenLoadTask = Task { [weak self, access, entry, loader] in
+            defer {
+                access.stopAccessingIfNeeded()
+            }
+            do {
+                let result = try await Task.detached(priority: .userInitiated) {
+                    try loader(access.url)
+                }.value
+                guard !Task.isCancelled else { return }
+                self?.logAutomation(
+                    "project_open_background_load_finished",
+                    fields: self?.fieldsWithProjectOpenTrace([
+                        "filename": .string(AutomationLogger.pathTail(access.url)),
+                        "source": .string("recent_project_open"),
+                        "status": .string("loaded")
+                    ], context: self?.currentProjectOpenTraceContext()) ?? [:]
+                )
+                self?.loadAISSProject(from: access.url, preloadedResult: result)
+                self?.restoreRecentAutosaveNLETimelineIfAvailable(for: entry)
+                self?.projectOpenLoadTask = nil
+            } catch is CancellationError {
+                return
+            } catch {
+                guard !Task.isCancelled else { return }
+                self?.logAutomation(
+                    "project_open_background_load_finished",
+                    fields: self?.fieldsWithProjectOpenTrace([
+                        "filename": .string(AutomationLogger.pathTail(access.url)),
+                        "source": .string("recent_project_open"),
+                        "status": .string("error"),
+                        "reason": .string(error.localizedDescription)
+                    ], context: self?.currentProjectOpenTraceContext()) ?? [:]
+                )
+                self?.reportAISSProjectLoadFailure(error, url: access.url)
+                self?.projectOpenLoadTask = nil
+            }
+        }
     }
 
     private func openRecentMediaSession(_ entry: RecentProjectEntry) {

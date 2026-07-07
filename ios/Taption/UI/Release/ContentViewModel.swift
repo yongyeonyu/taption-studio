@@ -505,6 +505,7 @@ final class ContentViewModel: ObservableObject {
     let waveformSpeechRegionCombinedAssetLoader: @MainActor @Sendable (WaveformSpeechRegionCombinedAssetLoadRequest) -> Task<WaveformSpeechRegionCombinedLoadResult, Never>
     let photoLibraryVideoProjectLoader: @MainActor @Sendable (String) async throws -> PhotoLibraryVideoPlaybackAsset
     let photoLibraryAccessOutcomeProvider: @MainActor @Sendable () -> PhotoLibraryAccessOutcome
+    let projectEditableTrackLoader: @Sendable (URL) throws -> AISSProjectEditableTrackLoadResult
     let playbackResourceSampler: @MainActor @Sendable () -> PlaybackResourceSample
     let removeAdsProductLoader: @Sendable () -> Task<RemoveAdsStoreKitProductLoadResult, Never>
     let removeAdsEntitlementPurchaser: @Sendable () -> Task<RemoveAdsStoreKitResult, Never>
@@ -539,6 +540,7 @@ final class ContentViewModel: ObservableObject {
     var voiceScriptRecordingExportTask: Task<Void, Never>?
     var metadataLoadTask: Task<Void, Never>?
     var cutBoundaryDetectionTask: Task<Void, Never>?
+    var projectOpenLoadTask: Task<Void, Never>?
     var projectOpenTimingTrace: ProjectOpenTimingTrace?
     var photoLibraryProjectRestoreTraceContext: ProjectOpenTraceContext?
     var cutBoundaryDetectionLastStatus = "idle"
@@ -635,6 +637,7 @@ final class ContentViewModel: ObservableObject {
             try await PhotoLibraryVideoPlaybackPipeline.load(localIdentifier: identifier)
         },
         photoLibraryAccessOutcomeProvider: @escaping @MainActor @Sendable () -> PhotoLibraryAccessOutcome = ContentViewModel.currentPhotoLibraryAccessOutcome,
+        projectEditableTrackLoader: @escaping @Sendable (URL) throws -> AISSProjectEditableTrackLoadResult = AISSProjectEditableTrackLoader.loadEditableFinalTrack,
         playbackResourceSampler: @escaping @MainActor @Sendable () -> PlaybackResourceSample = PlaybackResourceSampler.sample,
         appEnvironment: AppEnvironment = .current,
         productManager: ProductManager? = nil,
@@ -804,6 +807,7 @@ final class ContentViewModel: ObservableObject {
         self.waveformSpeechRegionCombinedAssetLoader = waveformSpeechRegionCombinedAssetLoader
         self.photoLibraryVideoProjectLoader = photoLibraryVideoProjectLoader
         self.photoLibraryAccessOutcomeProvider = photoLibraryAccessOutcomeProvider
+        self.projectEditableTrackLoader = projectEditableTrackLoader
         self.playbackResourceSampler = playbackResourceSampler
         self.removeAdsProductLoader = removeAdsProductLoader
         self.removeAdsEntitlementPurchaser = removeAdsEntitlementPurchaser
