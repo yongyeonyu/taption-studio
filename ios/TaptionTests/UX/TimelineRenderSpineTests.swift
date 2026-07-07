@@ -157,6 +157,30 @@ final class TimelineRenderSpineTests: XCTestCase {
         XCTAssertEqual(clock.maxTickGapMs, 0, "paused settle tick records no gap")
     }
 
+    func testClockHealthCountersRecordDeterministicLatePlayingTick() {
+        let clock = TimelineRenderClock()
+        var now: TimeInterval = 10
+        clock.setUptimeProviderForTesting { now }
+        clock.setConsumer { _, _ in }
+        clock.updateSnapshot(
+            TimelineSnapshot(documentVersion: 1, totalFrames: 300, fps: 30, segments: [], clips: [])
+        )
+
+        clock.updateViewport(
+            contentOffsetX: 0,
+            contentWidth: 900,
+            viewportWidth: 400,
+            fallbackTime: 1.0,
+            isPlaying: true
+        )
+        clock.tickForTesting()
+        now += 0.25
+        clock.tickForTesting()
+
+        XCTAssertEqual(clock.lateTickCount, 1)
+        XCTAssertGreaterThanOrEqual(clock.maxTickGapMs, 250)
+    }
+
     func testSpineFlagDefaultsOff() {
         XCTAssertFalse(TimelineRenderSpinePolicy.defaultIsEnabled)
         XCTAssertFalse(TimelineRenderSpinePolicy.isEnabled, "proving slice must ship dark")

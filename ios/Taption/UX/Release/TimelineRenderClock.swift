@@ -45,6 +45,18 @@ final class TimelineRenderClock {
         1_000.0 / Double(max(1, displayFPS))
     }
 
+#if DEBUG
+    private var uptimeProviderOverride: (() -> TimeInterval)?
+
+    func setUptimeProviderForTesting(_ provider: (() -> TimeInterval)?) {
+        uptimeProviderOverride = provider
+    }
+
+    func tickForTesting() {
+        tickOnce()
+    }
+#endif
+
     deinit {
         displayLink?.invalidate()
     }
@@ -76,7 +88,7 @@ final class TimelineRenderClock {
         self.contentWidth = contentWidth
         self.viewportWidth = viewportWidth
         self.fallbackTime = fallbackTime
-        self.anchorUptime = ProcessInfo.processInfo.systemUptime
+        self.anchorUptime = currentUptime()
         self.isPlaying = isPlaying
         if isPlaying {
             start()
@@ -148,7 +160,7 @@ final class TimelineRenderClock {
     }
 
     private func recordTickHealth() {
-        let now = ProcessInfo.processInfo.systemUptime
+        let now = currentUptime()
         defer { lastTickUptime = now }
         guard lastTickUptime > 0 else { return }
         let gapMs = (now - lastTickUptime) * 1_000.0
@@ -182,6 +194,15 @@ final class TimelineRenderClock {
         value > UInt64(Int.max) ? Int.max : Int(value)
     }
 
+    private func currentUptime() -> TimeInterval {
+#if DEBUG
+        if let uptimeProviderOverride {
+            return uptimeProviderOverride()
+        }
+#endif
+        return ProcessInfo.processInfo.systemUptime
+    }
+
     /// Read-only inter-frame time. Preferred source is the item timebase
     /// (`CMTimebaseGetTime` — interpolates between source-FPS observer
     /// callbacks without touching the observer). When no player is attached
@@ -198,7 +219,7 @@ final class TimelineRenderClock {
                 return time.seconds
             }
         }
-        let elapsed = ProcessInfo.processInfo.systemUptime - anchorUptime
+        let elapsed = currentUptime() - anchorUptime
         return fallbackTime + max(0, elapsed)
     }
 }

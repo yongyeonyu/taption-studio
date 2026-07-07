@@ -27,6 +27,9 @@ struct TimelineTrackHostView: UIViewRepresentable {
         renderClock.setConsumer { [weak view] snapshot, frameInput in
             view?.applyFrame(snapshot: snapshot, frameInput: frameInput)
         }
+        view.onDismantle = { [renderClock] in
+            renderClock.setConsumer(nil)
+        }
         return view
     }
 
