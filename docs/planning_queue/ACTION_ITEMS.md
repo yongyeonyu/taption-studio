@@ -321,10 +321,10 @@
   - `audit_medium_model_enablement_gate.py` can move from `--require-blocked`
     to `--require-accepted` only after exact Medium proof exists.
 - Owner files:
-  - `ios/Taption/Core/Release/Whisper/*`
+  - `ios/Taption/Core/Release/Speech/Whisper/*`
   - `ios/Taption/UI/Release/ContentViewModel+WhisperProgressiveRecognition.swift`
   - `ios/Scripts/*whisper*`
-  - `docs/validation_evidence/STT_RELEASE_QUALITY_MATRIX.json`
+  - `docs/speech_stt/STT_RELEASE_QUALITY_MATRIX.json`
 
 ### `nle-project-compatibility-and-multiclip-editing`
 
@@ -365,7 +365,7 @@
   - connected low-end iPhone proof before public release confidence.
 - Owner files:
   - `ios/Taption/Core/Common/Utilities/TaptionOrientationPolicy.swift`
-  - `ios/Taption/Core/Common/DeviceResourceManager.swift`
+  - `ios/Taption/Core/Common/Utilities/DeviceResourceManager.swift`
   - `ios/Taption/UI/Release/Pad/*`
   - `ios/Taption/UI/Release/Phone/*`
   - `docs/project_reference/COMPATIBLE_DEVICES.md`
@@ -387,7 +387,7 @@
     after internal proof and owner enablement are recorded.
 - Owner files:
   - `docs/speech_stt/STT2_REGIONAL_MODEL_CATALOG.json`
-  - `ios/Taption/Core/Release/Whisper/*`
+  - `ios/Taption/Core/Release/Speech/Whisper/*`
   - `ios/Taption/UI/Release/ContentViewModel+WhisperProgressiveRecognition.swift`
   - `ios/Scripts/*stt*`
 
@@ -406,7 +406,7 @@
     performance, privacy/App Review, and artifact evidence pass.
 - Owner files:
   - `ios/Taption/Core/Release/Audio/*`
-  - `ios/Taption/Core/Release/Whisper/*`
+  - `ios/Taption/Core/Release/Speech/Whisper/*`
   - `ios/Scripts/*rnnoise*`
   - `docs/validation_evidence/*rnnoise*`
 
