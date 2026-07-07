@@ -1615,6 +1615,24 @@ extension ContentViewModel {
         refreshMarkerUnsavedChanges()
     }
 
+    /// Adds a marker at an explicit frame (e.g. a segment start) if one is not
+    /// already there. Used by the segment context menu.
+    func addMarker(atFrame frame: Int) {
+        let totalFrames = max(1, videoState.totalFrames)
+        let clamped = FrameClockSync.clampedFrame(frame, totalFrames: totalFrames)
+        guard timelineMarkers.nearestMarker(to: clamped, maximumDistance: 0) == nil else { return }
+        timelineMarkers = timelineMarkers.adding(
+            frame: clamped,
+            id: "marker-\(clamped)-\(timelineMarkers.count + 1)",
+            totalFrames: totalFrames
+        )
+        logAutomation(
+            "timeline_marker_added",
+            fields: ["frame": .int(clamped), "source": .string("segment_context_menu")]
+        )
+        refreshMarkerUnsavedChanges()
+    }
+
     func removeMarker(id: String) {
         guard timelineMarkers.marker(withID: id) != nil else { return }
         timelineMarkers = timelineMarkers.removing(id: id)

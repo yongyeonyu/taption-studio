@@ -528,6 +528,7 @@ struct ContentView: View {
             timelineMarkers: model.timelineMarkers.markers,
             onToggleTimelineMarker: { model.toggleMarkerAtPlayhead() },
             onJumpToAdjacentTimelineMarker: { forward in model.jumpToAdjacentMarker(forward: forward) },
+            onAddMarkerAtFrame: { frame in model.addMarker(atFrame: frame) },
             nleTimelineClips: model.nleTimelineClips,
             selectedNLEClipID: model.selectedNLEClipID,
             isPlayheadSnapped: model.isPlayheadSnapped,

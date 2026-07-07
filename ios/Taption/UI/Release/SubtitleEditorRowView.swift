@@ -1,5 +1,16 @@
 import SwiftUI
 
+/// Owner-approved commercial-NLE UX candidate: segment context menu.
+/// Surfaces the per-subtitle actions in one place. Attached to the subtitle
+/// EDITOR list row (not the timeline block) — a non-gesture-contested
+/// surface where SwiftUI `.contextMenu` is safe, unlike the timeline where
+/// long-press is already owned by merge-drag.
+enum SubtitleEditorRowContextAction: Equatable, Sendable {
+    case splitAtPlayhead
+    case addMarker
+    case delete
+}
+
 struct SubtitleEditorRowView: View {
     let segment: SubtitleSegment
     let isActive: Bool
@@ -28,6 +39,8 @@ struct SubtitleEditorRowView: View {
     let onTextFocusChanged: (UUID, Bool) -> Void
     let onKeyboardEscapePressed: () -> Void
     let onTabPressed: (() -> Void)?
+    // Owner-approved commercial-NLE UX candidate: segment context menu.
+    var onContextAction: (SubtitleSegment, SubtitleEditorRowContextAction) -> Void = { _, _ in }
 
     @State var draftText: String
     @State var isTextFocused = false
@@ -63,7 +76,8 @@ struct SubtitleEditorRowView: View {
         onBeginTextEditing: @escaping (UUID) -> Void,
         onTextFocusChanged: @escaping (UUID, Bool) -> Void,
         onKeyboardEscapePressed: @escaping () -> Void = {},
-        onTabPressed: (() -> Void)? = nil
+        onTabPressed: (() -> Void)? = nil,
+        onContextAction: @escaping (SubtitleSegment, SubtitleEditorRowContextAction) -> Void = { _, _ in }
     ) {
         self.segment = segment
         self.isActive = isActive
@@ -92,6 +106,7 @@ struct SubtitleEditorRowView: View {
         self.onTextFocusChanged = onTextFocusChanged
         self.onKeyboardEscapePressed = onKeyboardEscapePressed
         self.onTabPressed = onTabPressed
+        self.onContextAction = onContextAction
         _draftText = State(initialValue: segment.text)
     }
 
@@ -169,6 +184,11 @@ struct SubtitleEditorRowView: View {
                 isOverlapping: isTimingOverlapping
             )
         )
+        .modifier(SubtitleEditorRowContextMenuModifier(
+            segment: segment,
+            isEditingText: isEditingText,
+            onContextAction: onContextAction
+        ))
         .onDisappear {
             flushPendingTextCommit()
         }

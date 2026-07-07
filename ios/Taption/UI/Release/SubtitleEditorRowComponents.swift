@@ -469,3 +469,39 @@ extension SubtitleEditorRowView {
             .accessibilityHidden(true)
     }
 }
+
+/// Owner-approved commercial-NLE UX candidate: segment context menu.
+/// Long-press on a subtitle editor row surfaces split / add-marker / delete
+/// in one place. Attached only to real subtitle rows (gaps keep their own
+/// silence controls). No-op during text editing so it never contends with
+/// the keyboard/selection.
+struct SubtitleEditorRowContextMenuModifier: ViewModifier {
+    let segment: SubtitleSegment
+    let isEditingText: Bool
+    let onContextAction: (SubtitleSegment, SubtitleEditorRowContextAction) -> Void
+
+    func body(content: Content) -> some View {
+        if segment.isGap || isEditingText {
+            content
+        } else {
+            content.contextMenu {
+                Button {
+                    onContextAction(segment, .splitAtPlayhead)
+                } label: {
+                    Label(AppUIStrings.segmentContextMenuSplitTitle, systemImage: "scissors")
+                }
+                Button {
+                    onContextAction(segment, .addMarker)
+                } label: {
+                    Label(AppUIStrings.segmentContextMenuAddMarkerTitle, systemImage: "bookmark")
+                }
+                Divider()
+                Button(role: .destructive) {
+                    onContextAction(segment, .delete)
+                } label: {
+                    Label(AppUIStrings.segmentContextMenuDeleteTitle, systemImage: "trash")
+                }
+            }
+        }
+    }
+}

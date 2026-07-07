@@ -18,4 +18,9 @@ extension AppUIStrings {
     static let shortcutsHelpRowDetail = "View the hardware keyboard shortcut reference."
     static let shortcutsHelpRowActionKey = "shortcuts.help.row.action"
     static let shortcutsHelpRowAction = "View shortcuts"
+
+    // Owner-approved commercial-NLE UX candidate: segment context menu.
+    static let segmentContextMenuSplitTitle = "Split at playhead"
+    static let segmentContextMenuAddMarkerTitle = "Add marker"
+    static let segmentContextMenuDeleteTitle = "Delete subtitle"
 }

@@ -853,6 +853,34 @@ extension EditorCanvasView {
         TimelineTrackpadAutomationProofContext.isPhysicalUITouchCallbackActive
     }
 
+    // Owner-approved commercial-NLE UX candidate: segment context menu.
+    // Dispatches the editor-row context menu actions to existing flows.
+    func handleSubtitleEditorRowContextAction(
+        _ segment: SubtitleSegment,
+        _ action: SubtitleEditorRowContextAction
+    ) {
+        switch action {
+        case .splitAtPlayhead:
+            let fps = videoState.normalizedFPS
+            let startFrame = FrameClockSync.frame(for: segment.start, fps: fps, mode: .nearest)
+            let endFrame = max(startFrame + 2, FrameClockSync.frame(for: segment.end, fps: fps, mode: .nearest))
+            let playhead = videoState.currentFrame
+            // Split at the playhead when it sits strictly inside the segment,
+            // otherwise fall back to the segment midpoint so the action always
+            // produces a valid two-way split.
+            let splitFrame = (playhead > startFrame && playhead < endFrame)
+                ? playhead
+                : (startFrame + endFrame) / 2
+            requestSubtitleSplit(segmentID: segment.id, splitFrame: splitFrame)
+        case .addMarker:
+            let fps = videoState.normalizedFPS
+            let startFrame = FrameClockSync.frame(for: segment.start, fps: fps, mode: .nearest)
+            onAddMarkerAtFrame(startFrame)
+        case .delete:
+            onDeleteSubtitleRow(segment.id)
+        }
+    }
+
     func requestSubtitleSplit(segmentID: UUID, splitFrame: Int) {
         guard let segment = timelineSubtitles.first(where: { $0.id == segmentID && !$0.isGap }) else { return }
         focusSubtitleSliceEditTarget(source: "subtitle_split")

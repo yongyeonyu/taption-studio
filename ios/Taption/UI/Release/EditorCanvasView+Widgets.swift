@@ -394,7 +394,8 @@ extension EditorCanvasView {
                 onDismissEditingTouch: dismissActiveSubtitleEditor,
                 onBeginTextEditing: beginTimelineSubtitleTextEditing,
                 onTextFocusChanged: handleTimelineTextFocusChanged,
-                onKeyboardEscapePressed: handleKeyboardEscapePressed
+                onKeyboardEscapePressed: handleKeyboardEscapePressed,
+                onSegmentContextAction: handleSubtitleEditorRowContextAction
             )
             .overlay {
                 if isPendingSliceDraftInteractionPresented {

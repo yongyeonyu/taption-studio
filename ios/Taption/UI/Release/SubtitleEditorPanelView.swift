@@ -36,6 +36,8 @@ struct SubtitleEditorPanelView: View {
     let onBeginTextEditing: (UUID) -> Void
     let onTextFocusChanged: (UUID, Bool) -> Void
     let onKeyboardEscapePressed: () -> Void
+    // Owner-approved commercial-NLE UX candidate: segment context menu.
+    var onSegmentContextAction: (SubtitleSegment, SubtitleEditorRowContextAction) -> Void = { _, _ in }
     @State private var scrollOffsetY: CGFloat = 0
     @State private var scrollViewportHeight: CGFloat = 0
     @State private var scrollPosition = ScrollPosition(idType: UUID.self)
@@ -240,7 +242,8 @@ struct SubtitleEditorPanelView: View {
             onDismissEditingTouch: onDismissEditingTouch,
             onBeginTextEditing: onBeginTextEditing,
             onTextFocusChanged: onTextFocusChanged,
-            onKeyboardEscapePressed: onKeyboardEscapePressed
+            onKeyboardEscapePressed: onKeyboardEscapePressed,
+            onContextAction: onSegmentContextAction
         )
         .id(segment.id)
     }

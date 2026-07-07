@@ -75,6 +75,7 @@ struct EditorCanvasView: View {
     var timelineMarkers: [TimelineMarker] = []
     var onToggleTimelineMarker: () -> Void = {}
     var onJumpToAdjacentTimelineMarker: (_ forward: Bool) -> Void = { _ in }
+    var onAddMarkerAtFrame: (_ frame: Int) -> Void = { _ in }
     let nleTimelineClips: [AISSProjectMappedClip]
     let selectedNLEClipID: String?
     let isPlayheadSnapped: Bool
