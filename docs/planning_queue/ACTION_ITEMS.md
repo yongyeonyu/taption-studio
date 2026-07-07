@@ -83,63 +83,71 @@
      audit now requires the comprehensive physical two-finger slice row to carry
      `touch_event_source=ui_touch` before this item can be accepted, preventing
      replay/synthetic rows from closing the physical UITouch gate.
-  2. Project open time-to-interactive and tap feedback: immediate project-row
+  2. Photos album project reopen: source fallback/rebuild hardening is on main,
+     but the item remains live until a current-session connected-iPad reopen of
+     the real BMW iX3 album-backed project passes the same-trace player-ready
+     log gate. Direct Photos picker success remains control-only.
+  3. Project open time-to-interactive and tap feedback: immediate project-row
      pressed feedback is now implemented as a local/install slice; project open
      must still stop blocking first interaction on synchronous project/SRT/
      reference parsing. Keep this separate from Photos album restore
      correctness and launch-path proof.
-  3. iPad keyboard stuck dismissal: a focus-reacquisition source fix is pushed,
+  4. iPad keyboard stuck dismissal: a focus-reacquisition source fix is pushed,
      but affected-workflow real-device logs and closure proof are still required.
-  4. Restore external keyboard input regression: previously shipped hardware
+  5. Restore external keyboard input regression: previously shipped hardware
      keyboard shortcuts/text edit routes must be reproduced and restored before
      the new hardware-keyboard inline no-layout-lift UX is layered on top.
-  5. Hardware-keyboard inline subtitle edit mode: when an external keyboard is
+  6. Hardware-keyboard inline subtitle edit mode: when an external keyboard is
      connected, edit mode must enter the yellow/cursor subtitle edit state
      without presenting software-keyboard layout lift.
-  6. Manual VAD menu: VAD now stays idle on load, the bottom-menu `VAD` popup
+  7. Manual VAD menu: VAD now stays idle on load, the bottom-menu `VAD` popup
      can start explicit detection, Auto Caption runs VAD preflight when needed,
      and the popup can deep-link to the existing advanced VAD settings.
-  7. Manual VAD-linked cut boundaries: existing media-load cut candidate
+  8. Manual VAD-linked cut boundaries: existing media-load cut candidate
      background scan stays provisional, and manual VAD now also triggers a
      provisional cut-candidate scan/merge foundation. Current runtime
      candidates persist through local project save and autosave env, while
      precise cut-boundary detection, ruler edit handles, magnetic snapping, and
      Whisper edge forcing remain open.
-  8. Recognition model lifecycle: Medium manifest-accepted install/relaunch
+  9. Recognition model lifecycle: Medium manifest-accepted install/relaunch
      proof and VAD accuracy acceptance are still open; Dex may choose an
      acceptable Medium replacement by quality/capacity constraints if the
      current route remains unavailable.
-  9. App Store closeout: tracked TestFlight VALID probe summaries are accepted
+  10. App Store closeout: tracked TestFlight VALID probe summaries are accepted
      when ignored local logs are absent, but account-side App Store Text,
      metadata, privacy, screenshots, review notes, and paid pricing are
      owner/account decisions and remain unverified.
-  10. NLE compatibility: local Taption package/FCPXML compatibility gates pass;
+  11. NLE compatibility: local Taption package/FCPXML compatibility gates pass;
       owner approved attempting LumaFusion/VLLO native-format work despite
       missing public docs, connected-device multiclip touch proof remains open,
       and commercial cut-edit clip-length affordance needs staged proof.
-  11. iPhone support: Release target expansion to iPhone is owner-approved now;
+  12. iPhone support: Release target expansion to iPhone is owner-approved now;
       low-end phone connected-device performance proof is still required before
       public release confidence.
-  12. High-tier STT1/STT2/VAD: split-source audit false-fails are fixed; owner
+  13. High-tier STT1/STT2/VAD: split-source audit false-fails are fixed; owner
       approved public/default exposure once internal proof passes.
-  13. RNNoise: owner approved proceeding from prototype/source review; connected/
+  14. RNNoise: owner approved proceeding from prototype/source review; connected/
       low-end performance and artifact evidence remain required proof surfaces.
+  15. Commercial NLE editing UX adoption: several clean-room interaction
+      candidates have landed, but connected-device drag/trim/ripple behavior
+      proof and the remaining staged clip-operation gates are still open.
 - order:
   1. `nle-render-engine-restructure-retained-surfaces`
   2. `touch-latency-procreate-class-input-pipeline`
-  3. `project-open-time-to-interactive-and-browser-tap-feedback`
-  4. `ipad-keyboard-spurious-popup-stuck-dismissal`
-  5. `restore-external-keyboard-input-regression`
-  6. `hardware-keyboard-inline-subtitle-edit-mode`
-  7. `manual-vad-menu-and-explicit-speech-region-detection`
-  8. `manual-vad-cut-boundary-detection-ruler-snap-and-stt-alignment`
-  9. `recognition-model-lifecycle-hardening`
-  10. `app-store-closeout`
-  11. `nle-project-compatibility-and-multiclip-editing`
-  12. `ipad-portrait-refinement-and-iphone-support`
-  13. `high-tier-stt1-stt2-vad-ensemble`
-  14. `rnnoise-audio-noise-reduction`
-  15. `commercial-nle-editing-ux-adoption`
+  3. `photos-album-project-reopen-video-restore-regression`
+  4. `project-open-time-to-interactive-and-browser-tap-feedback`
+  5. `ipad-keyboard-spurious-popup-stuck-dismissal`
+  6. `restore-external-keyboard-input-regression`
+  7. `hardware-keyboard-inline-subtitle-edit-mode`
+  8. `manual-vad-menu-and-explicit-speech-region-detection`
+  9. `manual-vad-cut-boundary-detection-ruler-snap-and-stt-alignment`
+  10. `recognition-model-lifecycle-hardening`
+  11. `app-store-closeout`
+  12. `nle-project-compatibility-and-multiclip-editing`
+  13. `ipad-portrait-refinement-and-iphone-support`
+  14. `high-tier-stt1-stt2-vad-ensemble`
+  15. `rnnoise-audio-noise-reduction`
+  16. `commercial-nle-editing-ux-adoption`
 
 ## Execution Grouping / Agent Distribution
 
@@ -1540,10 +1548,13 @@
      unsaved-change tracking, ruler pin indicators, hardware-keyboard entry
      points (M toggle, `[`/`]` jump) in the shortcuts cheat sheet. Ruler
      pin tap-to-jump deferred (scrub-gesture contention).
-  4. Ripple edit: deleting/moving a segment optionally pulls following
-     segments to close the gap (OpenCut `lib/ripple/*`: compute/apply/shift).
-     We have gap handling but no explicit ripple mode. **High-risk (edit
-     contract change) — owner confirmation of approach pending before start.**
+  4. **[LANDED — owner "삭제시 리플만, 옵션 플래그", commit `5c51b3ded`]**
+     Ripple edit (delete-only): `TimelineRippleEditPolicy` (launch-frozen
+     flag `AISS_TIMELINE_RIPPLE_ON_DELETE`, default off / dark). On real
+     subtitle delete, following segments shift earlier by the deleted span
+     before removal so the hole closes. Segment-move ripple intentionally
+     remains out of scope; legacy simple-delete stays default. Clean-room
+     reference only to OpenCut `lib/ripple`.
   5. **[LANDED — owner "후보 3~7 승인", commit `ba0209933`]** Keyboard
      shortcuts help dialog: data-driven `KeyboardShortcutReference` catalog
      (single source of truth) + `KeyboardShortcutsHelpView` overlay, entry

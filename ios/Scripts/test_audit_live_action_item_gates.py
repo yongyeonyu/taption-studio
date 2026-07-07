@@ -826,6 +826,17 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
                 }, sort_keys=True) + "\n",
                 encoding="utf-8",
             )
+            host_status = report_dir / "host-automation-mode.log"
+            host_status.write_text(
+                "Automation Mode is disabled.\n"
+                "This device DOES NOT REQUIRE user authentication to enable Automation Mode.\n",
+                encoding="utf-8",
+            )
+            device_lock = report_dir / "device-lock-state.log"
+            device_lock.write_text(
+                "passcodeRequired: false\nlocked: false\n",
+                encoding="utf-8",
+            )
             output = report_dir / "live-gates.json"
 
             completed = subprocess.run(
@@ -834,6 +845,10 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
                     str(SCRIPT),
                     "--repo-root",
                     str(REPO_ROOT),
+                    "--host-automation-status-log",
+                    str(host_status),
+                    "--device-lock-state-log",
+                    str(device_lock),
                     "--output",
                     str(output),
                     "--require-accounted",

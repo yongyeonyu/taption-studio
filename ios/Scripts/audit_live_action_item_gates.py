@@ -34,6 +34,7 @@ DEFAULT_WHISPER_VAD_BENCHMARK = Path("docs/speech_stt/whisper_vad_benchmark_2026
 LIVE_ORDER = [
     "nle-render-engine-restructure-retained-surfaces",
     "touch-latency-procreate-class-input-pipeline",
+    "photos-album-project-reopen-video-restore-regression",
     "project-open-time-to-interactive-and-browser-tap-feedback",
     "ipad-keyboard-spurious-popup-stuck-dismissal",
     "restore-external-keyboard-input-regression",
@@ -41,7 +42,6 @@ LIVE_ORDER = [
     "manual-vad-menu-and-explicit-speech-region-detection",
     "manual-vad-cut-boundary-detection-ruler-snap-and-stt-alignment",
     "recognition-model-lifecycle-hardening",
-    "photos-album-project-reopen-video-restore-regression",
     "app-store-closeout",
     "nle-project-compatibility-and-multiclip-editing",
     "ipad-portrait-refinement-and-iphone-support",
@@ -1577,11 +1577,11 @@ def commercial_nle_editing_ux_adoption_item(repo_root: Path) -> dict[str, Any]:
     expected_markers = {
         "edge_auto_scroll_candidate": "Drag edge auto-scroll",
         "standing_snap_indicator_candidate": "Standing snap indicator",
-        "timeline_markers_candidate": "Timeline markers",
+        "timeline_markers_candidate": "markers / user bookmarks",
         "ripple_edit_candidate": "Ripple edit",
-        "shortcuts_dialog_candidate": "Keyboard shortcuts help dialog",
+        "shortcuts_dialog_candidate": "shortcuts help dialog",
         "context_actions_candidate": "Context actions on segment",
-        "playhead_page_jump_candidate": "Playhead auto-scroll page-jump",
+        "playhead_page_jump_candidate": "auto-scroll page-jump",
         "clean_room_boundary": "Clean-room",
     }
     marker_presence = {
@@ -1673,6 +1673,7 @@ def audit(args: argparse.Namespace) -> dict[str, Any]:
             slice_replay_analysis=slice_replay_analysis,
             comprehensive_touch_analysis=comprehensive_touch_analysis,
         ),
+        photos_album_project_reopen_item(repo_root),
         project_open_time_to_interactive_item(repo_root),
         keyboard_spurious_popup_item(
             keyboard_focus_incident_facts(latest_keyboard_focus_incident(repo_root))
@@ -1682,7 +1683,6 @@ def audit(args: argparse.Namespace) -> dict[str, Any]:
         manual_vad_item(repo_root),
         manual_vad_cut_boundary_item(repo_root),
         recognition_item(repo_root),
-        photos_album_project_reopen_item(repo_root),
         app_store_item(repo_root),
         nle_project_compatibility_item(repo_root),
         future_device_item(repo_root),
