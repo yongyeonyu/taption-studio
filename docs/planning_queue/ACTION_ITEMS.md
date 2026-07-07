@@ -460,13 +460,14 @@
      wrapper now plans/runs paired flag-off and flag-on device probes by
      default and compares their device analyzer summaries. The flag-on
      candidate fails closed if its CPU p95 exceeds the flag-off baseline.
-     Dex/KPD source slice (`3510fc9f2`, `2026-07-07`): retained-spine clock/host
-     instrumentation landed as source/test proof only. The slice adds
-     `timeline_render_clock_health`, retained host snapshot attribution, and a
-     non-finite layer-position guard; `TimelineRenderSpineTests` passes 9/9 and
-     generic build-for-testing passes. This does **not** close slice-1 until
-     the connected-iPad paired flag-off/flag-on 120Hz + CPU/frame-drop gate
-     passes.
+     Dex/KPD source slice (`3510fc9f2` + `5f8fd1cbc`, `2026-07-07`):
+     retained-spine clock/host instrumentation landed as source/test proof
+     only. The slice adds `timeline_render_clock_health`, retained host
+     snapshot attribution, a non-finite layer-position guard, deterministic
+     late-tick test coverage, and host teardown consumer clearing;
+     `TimelineRenderSpineTests` passes 10/10 and generic build-for-testing
+     passes. This does **not** close slice-1 until the connected-iPad paired
+     flag-off/flag-on 120Hz + CPU/frame-drop gate passes.
   2. Waveform CGImage tile layers (source-space keys; delete
      `WaveformColumnRenderCache` FNV fingerprint + `.id()` Canvas teardown
      path after proof).

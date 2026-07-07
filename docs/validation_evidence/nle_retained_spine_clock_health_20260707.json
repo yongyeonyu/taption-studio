@@ -2,7 +2,10 @@
   "schema": "taption.nle_retained_spine_clock_health.v1",
   "status": "source_slice_landed_device_proof_pending",
   "date": "2026-07-07",
-  "commit": "3510fc9f2d39ada8bd022804f97fc1090752747a",
+  "commits": [
+    "3510fc9f2d39ada8bd022804f97fc1090752747a",
+    "5f8fd1cbc"
+  ],
   "action_item": "nle-render-engine-restructure-retained-surfaces",
   "scope": {
     "lane": "Lane A retained render engine",
@@ -20,7 +23,9 @@
     "timeline_render_clock_health retained-spine clock telemetry",
     "timeline_engine_profile_sample snapshot attribution fields",
     "non-finite retained playhead layer-position guard",
-    "focused retained-spine tests for paused clock health and non-finite host input"
+    "DEBUG-only deterministic uptime hook for focused retained-spine tests",
+    "retained host teardown consumer clearing",
+    "focused retained-spine tests for paused clock health, deterministic late ticks, and non-finite host input"
   ],
   "validation": [
     {
@@ -28,9 +33,9 @@
       "status": "pass"
     },
     {
-      "command": "xcodebuild test -project ios/taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,id=A5C810F9-20A8-46B7-B4BF-8AF3399D00C1' -only-testing:TaptionTests/TimelineRenderSpineTests -resultBundlePath /tmp/root-timeline-render-spine.xcresult -quiet",
+      "command": "xcodebuild test -project ios/taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,id=A5C810F9-20A8-46B7-B4BF-8AF3399D00C1' -only-testing:TaptionTests/TimelineRenderSpineTests -resultBundlePath /tmp/root-timeline-render-spine-hygiene.xcresult -quiet",
       "status": "pass",
-      "passed_tests": 9,
+      "passed_tests": 10,
       "failed_tests": 0,
       "skipped_tests": 0
     },
