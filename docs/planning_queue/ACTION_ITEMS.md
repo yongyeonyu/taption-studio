@@ -177,6 +177,17 @@
   8. Metal(C6/C7/D7 = VideoToolbox→CVMetalTextureCache→Metal 합성): 비디오 프리뷰 표면 한정, CALayer/Canvas가
      120Hz 못 낼 때만.
   - 반복 원칙(전 에디터 공통): 프레임 드롭하는 렌더-스레드 분리 / decoded·composited 캐시 분리 / time-range 무효화.
+- Performance technique backlog Part 2 (심화·보완, 후보):
+  근거 문서 `docs/nle_engine/PERF_TECHNIQUE_RESEARCH_PART2_20260708.md` (자막-텍스트 + AVFoundation/VideoToolbox +
+  동시성/backpressure + 메모리/써멀 + 타임라인 자료구조 + perf CI 게이트 + 엔진 teardown 종합, Part 1과 무중복).
+  KPD 소유 가능(고정 실기기 필요) = perf CI 게이트(M1–M7); 나머지는 Dex 렌더-코어 + device proof:
+  - **자막/텍스트(H)**: CTLine/framesetter 캐시(H1), 정적 라벨 rasterize(H5), CATextLayer 오버레이(H4), TextKit2 뷰포트 레이아웃(H2), SwiftUI 트랙 List 재활용+Equatable(H6); 상한 SDF/MSDF 글리프 아틀라스(H3).
+  - **비디오 프리뷰/디코드(I)**: seek coalescing zero-tolerance(I6, 즉시 win) → AVPlayerItemVideoOutput+CADisplayLink(I1)+zero-copy CVPixelBuffer→MTLTexture(I2) → AVAssetReader 튜닝(I3); 상한 VTDecompressionSession/AVSampleBufferDisplayLayer/AVSampleBufferGenerator(I4/I5/I7/I8, 프레임정확 step/reverse).
+  - **동시성(J)**: `OSAllocatedUnfairLock` mailbox(J5), actor-work 배칭(J1), `assumeIsolated` 동기 콜백(J2), watermark backpressure(J3)/MPSC 채널(J4), 구조적 prefetch 취소(J7); 상한 atomic 더블버퍼(J6).
+  - **메모리/써멀(K)**: 메모리압박 dispatch source(K1), ImageIO 다운샘플(K5), `NSCache`+purgeable(K3), CVPixelBufferPool 재활용(K4), 써멀 down-clock(K6), `os_proc_available_memory` 예산(K2)/jetsam 회피(K7).
+  - **타임라인 자료구조(L)**: 정렬배열+이진탐색(L3, 우선) → interval/segment tree(L1/L2) → `TreeDictionary` persistent undo(L4).
+  - **perf CI 게이트(M, KPD 소유 가능)**: `OSSignposter` 4-hot 계측(M4) → `XCTOSSignpostMetric` 히치 게이트(M2, 임계 5/10ms/s M3) + `XCTCPUMetric` 스크럽 틱(M1), 고정 실기기·median/p95 tolerance(M7); MetricKit 필드(M5); CADisplayLink 드롭카운터(M6, GPU 맹점 주의).
+  - **엔진 teardown(N, Dex 근거)**: Procreate Metal-native(N1)·TBDR memoryless 1패스 합성(N2)·MTLHeap+decode-ahead(N3)·전용 GPU 스레드 zero-copy(N5)·MPSGraph ML 오프로드(N6)·F4 결정론 클록 샤딩 export(N7).
 
 ### `touch-latency-procreate-class-input-pipeline`
 
