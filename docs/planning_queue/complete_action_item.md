@@ -15,6 +15,26 @@
 
 ## 2026-07-07
 
+### `nle-project-compatibility-and-multiclip-editing` staged trim policy source slice
+
+- 완료: Dex가 `NLEClipTrimStagedInteractionPolicy` source/test slice를 main에
+  추가했다. 이 policy는 NLE clip trim affordance의 staged state contract를
+  visible UI wiring 전에 `inactive`, `armed`, `editing_preview`, `commit`으로
+  모델링한다.
+- 완료: focused tests prove that arm and preview phases do not emit a
+  model-mutation commit, drag end is the only phase that emits a clip-adjust
+  commit delta, unavailable/sub-frame/edge-switch paths cancel without commit,
+  and frame delta math uses timeline frame counts rather than a 30-fps
+  assumption.
+- 검증: `xcodebuild test -project ios/taption.xcodeproj -scheme Taption
+  -destination 'platform=iOS Simulator,id=A5C810F9-20A8-46B7-B4BF-8AF3399D00C1'
+  -only-testing:TaptionTests/NLEClipTrimStagedInteractionPolicyTests -quiet`
+  passed. `git diff --check` passed before commit.
+- Proof boundary: source/focused-test readiness only. `VideoTimelinePanels` still
+  uses the legacy drag-changed mutation path until a later implementation wires
+  this policy into preview-only drag updates and commit-only drag end. Connected
+  iPad visual/accessibility/touch-to-photon proof remains live.
+
 ### `manual-vad-cut-boundary-detection-ruler-snap-and-stt-alignment` detector verification policy slice
 
 - 완료: Dex가 `VideoCutBoundaryVerificationPolicy` source/test slice를 main에

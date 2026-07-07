@@ -1415,6 +1415,15 @@
   implementation despite missing public docs, but compatibility must still be
   treated as unproven until Taption can validate against documented schema,
   vendor permission, or accepted user-owned export samples.
+- 2026-07-07 KST source/test slice: `NLEClipTrimStagedInteractionPolicy`
+  now models the owner-requested clip-length staged flow before visible UI
+  wiring: inactive -> armed -> editing preview -> commit. Focused tests prove
+  arm and preview phases do not emit a model-mutation commit, drag-end is the
+  only phase that emits a clip-adjust commit delta, sub-frame drags cancel
+  without commit, edge switching cancels, and frame delta math uses timeline
+  frame counts rather than a 30-fps assumption. This is source/test readiness
+  only; `VideoTimelinePanels` still needs to adopt the policy before the live
+  staged affordance or connected-iPad UX proof can close.
 - Remaining actions:
   1. Attempt LumaFusion `.lfpackage` and VLLO native project compatibility as a
      bounded feasibility lane despite missing public schema. Prefer official
@@ -1436,6 +1445,11 @@
        non-mutating; tapping the arrow arms that edge and gives a clear active
        state; dragging changes to the move/editing state using the existing
        yellow drag language; commit happens only on drag completion.
+       - Source/test prerequisite landed: pure policy now locks this state
+         contract without visible UI wiring. The remaining implementation is to
+         connect `VideoTimelinePanels` trim gestures to preview-only state on
+         drag change and model commit only on drag end, then prove the visual
+         gray/armed/yellow states on connected iPad.
      - Implementation boundary: reuse/extend existing arrow and handle assets
        (`SegmentTimelineBlockView+Gestures`, `TimelineDiamondHandleView`,
        `SubtitleFrameTrackView`, `VideoTimelinePanels`) and centralize the

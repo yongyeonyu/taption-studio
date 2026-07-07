@@ -1,0 +1,147 @@
+import CoreGraphics
+import Foundation
+
+nonisolated struct NLEClipTrimStagedInteractionState: Equatable, Sendable {
+    enum Phase: String, Sendable {
+        case inactive
+        case armed
+        case editingPreview = "editing_preview"
+    }
+
+    static let inactive = NLEClipTrimStagedInteractionState(
+        phase: .inactive,
+        edge: nil,
+        previewSignedFrames: 0
+    )
+
+    let phase: Phase
+    let edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge?
+    let previewSignedFrames: Int
+}
+
+nonisolated struct NLEClipTrimStagedInteractionCommit: Equatable, Sendable {
+    let edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge
+    let direction: NLEMulticlipTimelinePlanner.ClipAdjustmentDirection
+    let frameDelta: Int
+}
+
+nonisolated struct NLEClipTrimStagedInteractionOutput: Equatable, Sendable {
+    let state: NLEClipTrimStagedInteractionState
+    let previewSignedFrames: Int?
+    let commit: NLEClipTrimStagedInteractionCommit?
+
+    var commitsModelMutation: Bool {
+        commit != nil
+    }
+}
+
+nonisolated enum NLEClipTrimStagedInteractionPolicy {
+    static func arm(
+        edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
+        isAvailable: Bool = true
+    ) -> NLEClipTrimStagedInteractionOutput {
+        guard isAvailable else {
+            return NLEClipTrimStagedInteractionOutput(
+                state: .inactive,
+                previewSignedFrames: nil,
+                commit: nil
+            )
+        }
+        return NLEClipTrimStagedInteractionOutput(
+            state: NLEClipTrimStagedInteractionState(
+                phase: .armed,
+                edge: edge,
+                previewSignedFrames: 0
+            ),
+            previewSignedFrames: nil,
+            commit: nil
+        )
+    }
+
+    static func preview(
+        from state: NLEClipTrimStagedInteractionState,
+        edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
+        translationX: CGFloat,
+        totalFrames: Int,
+        contentWidth: CGFloat
+    ) -> NLEClipTrimStagedInteractionOutput {
+        guard state.edge == edge,
+              state.phase == .armed || state.phase == .editingPreview else {
+            return cancel()
+        }
+        let signedFrames = signedFrameDelta(
+            edge: edge,
+            translationX: translationX,
+            totalFrames: totalFrames,
+            contentWidth: contentWidth
+        )
+        return NLEClipTrimStagedInteractionOutput(
+            state: NLEClipTrimStagedInteractionState(
+                phase: .editingPreview,
+                edge: edge,
+                previewSignedFrames: signedFrames
+            ),
+            previewSignedFrames: signedFrames,
+            commit: nil
+        )
+    }
+
+    static func commit(
+        from state: NLEClipTrimStagedInteractionState,
+        edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
+        translationX: CGFloat,
+        totalFrames: Int,
+        contentWidth: CGFloat
+    ) -> NLEClipTrimStagedInteractionOutput {
+        guard state.edge == edge,
+              state.phase == .editingPreview else {
+            return cancel()
+        }
+        let signedFrames = signedFrameDelta(
+            edge: edge,
+            translationX: translationX,
+            totalFrames: totalFrames,
+            contentWidth: contentWidth
+        )
+        guard signedFrames != 0 else {
+            return cancel()
+        }
+        let direction: NLEMulticlipTimelinePlanner.ClipAdjustmentDirection =
+            signedFrames > 0 ? .lengthen : .shorten
+        return NLEClipTrimStagedInteractionOutput(
+            state: .inactive,
+            previewSignedFrames: nil,
+            commit: NLEClipTrimStagedInteractionCommit(
+                edge: edge,
+                direction: direction,
+                frameDelta: abs(signedFrames)
+            )
+        )
+    }
+
+    static func cancel() -> NLEClipTrimStagedInteractionOutput {
+        NLEClipTrimStagedInteractionOutput(
+            state: .inactive,
+            previewSignedFrames: nil,
+            commit: nil
+        )
+    }
+
+    static func signedFrameDelta(
+        edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
+        translationX: CGFloat,
+        totalFrames: Int,
+        contentWidth: CGFloat
+    ) -> Int {
+        let resolvedContentWidth = max(contentWidth, 1)
+        let framesPerPoint = Double(max(totalFrames, 1)) / Double(resolvedContentWidth)
+        let signedPoints: CGFloat
+        switch edge {
+        case .leading:
+            signedPoints = -translationX
+        case .trailing:
+            signedPoints = translationX
+        }
+        return Int((Double(signedPoints) * framesPerPoint).rounded(.towardZero))
+    }
+}
