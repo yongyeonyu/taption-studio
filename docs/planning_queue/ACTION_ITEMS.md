@@ -351,8 +351,17 @@
     (`bf81a1a87`) cut a clean checkout mid-slice — confirming main is NOT
     quiescent (dozens of active codex worktrees). KPD now works only in the
     isolated worktree per the sanctioned protocol; merge to `main` is a
-    coordinated cutover after device proof. Next: Lane A slice-2 (waveform
-    speech bands + clip-highlight parity in the retained tile), then ruler.
+    coordinated cutover after device proof.
+  - **KPD slice-2 landed (`2026-07-07`, commit `5ec456494`, pushed
+    `origin/kpd/nle-overhaul-lane-a`):** retained waveform tile brought to
+    visual parity with the legacy Canvas — per-bar clip colors
+    (base/selected/playhead), speech-overlay bands, audio-region placement
+    (waveformRect); clip ranges fold into the tile content hash. Dex verdict
+    수정채택/진행 승인; constraints honored (worktree-only, retained-tile
+    files + policy tests + WaveformPanelView flag-on parity wiring only,
+    dark/additive, no merge/deletion/default-on/cutover). 9 policy+parity
+    tests + worktree build green. Next: Lane A ruler tile, then mini-map.
+    Cutover stays gated on Dex spine + Group C/D/E landing + device proof.
 
 - Owner request (`2026-07-06 KST`): the app still stutters after the C-series
   checkpoints and the slice 1-6 leaf-isolation work. The owner explicitly
