@@ -577,6 +577,18 @@
   - **검증(기존 자산 재사용)**: `ios/Scripts/write_nle_project_compatibility_report.py` + fixture +
     round-trip loss-report(`clip_order_status`/`clip_boundary_status`/`caption_timing_status`/
     `round_trip_loss_count`) 확장, Apple DTD 검증, 프레임정확 왕복, 실제 FCP/루마 열기(오너/device 레인).
+  - **리서치 확정(2026-07-08 deep-research 완료, 102에이전트·25클레임 중 24확인·1반증)**: 위 계획 전부
+    검증됨. 델타 2건: (a) **합법성**(오너 질문) — 파일 포맷 역공학은 그 자체로는 대체로 합법(미국 DTSA
+    18 U.S.C. §1839(6)(B)이 역공학을 "improper means"에서 제외). 실제 제약은 계약(EULA/NDA)·DMCA §1201·
+    저작권/특허이며 협상된 NDA가 mass-market EULA 조항보다 집행력 강함 → 기존 `LumaProjectExport` 역공학
+    경로는 "법적 회색"보다는 대체로 허용 범위(단 LumaFusion EULA 확인 + user-owned 샘플 관행 유지, 법률
+    자문 아님·US 기준). (b) **VLLO** — 공식 FAQ상 프로젝트 파일 import/export 기능 자체가 없고 렌더 영상만
+    export(1차출처 정황, 검증 클레임 0) → 네이티브 상호운용 사실상 불가 재확인, 대체=영상+SRT. 참고:
+    FCPXML은 편집가능 `<title>` 외 폐쇄자막용 `<caption>`(CEA-608/ITT)도 별도 존재; FCPXML은 활발히
+    버전됨(현행 ~1.11–1.14)이라 생성기는 검증 대상 버전에 핀 고정 필수. 반증 1건: fcpxml-subtitle-generator가
+    "1.11 타깃·자막트랙 직접 import"라는 주장은 0-3 반증(참조 시 검증 필요). 전체 리포트: 워크플로 결과
+    `wf_c3abe2aa-6e1`(FCPXML DTD·`asset-clip`/`title` 구조, OpenFCPXMLKit/srt_fcpxml_converter, LumaFusion
+    `.lfpackage` zip·FCPXML export 래스터화, VLLO 부재, 합법성 출처 포함).
   - Owner files(기존): `ios/Taption/Core/Beta/Export/FinalCutProjectExport.swift`(본체 확장),
     `ios/Taption/Core/Beta/Export/LumaProjectExport.swift`,
     `ios/Taption/Core/Common/Project/AISSProjectFieldMapping.swift`(`AISSProjectMappedClip`),
