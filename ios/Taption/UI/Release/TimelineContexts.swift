@@ -196,6 +196,143 @@ struct TimelinePresentationContext {
     let viewportState: Binding<TimelineViewportState>
 }
 
+/// S1/A4 render lever: the parent regenerates this context on every
+/// tick/scroll invalidation, and without an equality signal SwiftUI must
+/// re-evaluate every consumer body unconditionally. During playback the
+/// custom `==` excludes exactly the per-tick playhead fields
+/// (`videoState.currentTime`/`currentFrame`) because leaf surfaces
+/// (playhead render clock, `playTimePublisher` subscribers) own tick
+/// rendering; at idle those fields are compared so scrubs keep
+/// re-evaluating consumers (the viewport canvas resyncs the playhead via
+/// `onChange(of: videoState.currentFrame)`, which never fires on a
+/// skipped body). Everything else a consumer body can read must be
+/// compared here — an over-exclusion shows up as a stale render.
+extension TimelinePresentationContext: Equatable {
+    static func == (lhs: TimelinePresentationContext, rhs: TimelinePresentationContext) -> Bool {
+        isSourceStateEqual(lhs, rhs) &&
+            isSelectionStateEqual(lhs, rhs) &&
+            isEditingStateEqual(lhs, rhs) &&
+            isOverlayStateEqual(lhs, rhs) &&
+            isVoiceStateEqual(lhs, rhs) &&
+            isViewportStateEqual(lhs, rhs)
+    }
+
+    /// `videoState` comparison that treats playhead motion as equal only
+    /// while both sides are playing; leaves own playback-tick rendering
+    /// (S3), but idle scrubbing must invalidate consumers.
+    private static func isPlaybackTickInsensitiveVideoStateEqual(
+        _ lhs: TimelinePresentationContext,
+        _ rhs: TimelinePresentationContext
+    ) -> Bool {
+        let bothPlaying = lhs.isPlaying && rhs.isPlaying
+        return (bothPlaying ||
+                (lhs.videoState.currentTime == rhs.videoState.currentTime &&
+                 lhs.videoState.currentFrame == rhs.videoState.currentFrame)) &&
+            lhs.videoState.duration == rhs.videoState.duration &&
+            lhs.videoState.totalFrames == rhs.videoState.totalFrames &&
+            lhs.videoState.fps == rhs.videoState.fps &&
+            lhs.videoState.resolution == rhs.videoState.resolution &&
+            lhs.videoState.sourceName == rhs.videoState.sourceName &&
+            lhs.videoState.details == rhs.videoState.details &&
+            lhs.videoState.sourceTimecode == rhs.videoState.sourceTimecode
+    }
+
+    private static func isSourceStateEqual(
+        _ lhs: TimelinePresentationContext,
+        _ rhs: TimelinePresentationContext
+    ) -> Bool {
+        // `subtitlesRevision` advances on every subtitle mutation
+        // (ContentViewModel.subtitles didSet), so it stands in for the
+        // O(N) array comparison.
+        lhs.subtitlesRevision == rhs.subtitlesRevision &&
+            isPlaybackTickInsensitiveVideoStateEqual(lhs, rhs) &&
+            lhs.playTimePublisher === rhs.playTimePublisher &&
+            lhs.timelineTotalFrames == rhs.timelineTotalFrames &&
+            lhs.isVideoLoaded == rhs.isVideoLoaded &&
+            lhs.isPremiumActive == rhs.isPremiumActive &&
+            lhs.isBetaMode == rhs.isBetaMode &&
+            lhs.nleTimelineClips == rhs.nleTimelineClips &&
+            lhs.speechRanges == rhs.speechRanges &&
+            lhs.cutBoundaryCandidates == rhs.cutBoundaryCandidates
+    }
+
+    private static func isSelectionStateEqual(
+        _ lhs: TimelinePresentationContext,
+        _ rhs: TimelinePresentationContext
+    ) -> Bool {
+        lhs.activeSubtitleID == rhs.activeSubtitleID &&
+            lhs.selectedSubtitleID == rhs.selectedSubtitleID &&
+            lhs.overlappingSubtitleIDs == rhs.overlappingSubtitleIDs &&
+            lhs.selectionFocusToken == rhs.selectionFocusToken &&
+            lhs.selectionFollowBehavior == rhs.selectionFollowBehavior &&
+            lhs.navigationFocusFrame == rhs.navigationFocusFrame &&
+            lhs.selectedNLEClipID == rhs.selectedNLEClipID &&
+            lhs.subtitleSelectionActionState == rhs.subtitleSelectionActionState &&
+            lhs.subtitleSelectionMoveState == rhs.subtitleSelectionMoveState
+    }
+
+    private static func isEditingStateEqual(
+        _ lhs: TimelinePresentationContext,
+        _ rhs: TimelinePresentationContext
+    ) -> Bool {
+        lhs.editingSubtitleID == rhs.editingSubtitleID &&
+            lhs.focusedEditingSubtitleID == rhs.focusedEditingSubtitleID &&
+            lhs.unsavedSubtitleChanges == rhs.unsavedSubtitleChanges &&
+            lhs.editorUIMode == rhs.editorUIMode &&
+            lhs.keepsTouchWidgetVisibleDuringEditing == rhs.keepsTouchWidgetVisibleDuringEditing &&
+            lhs.isSoftwareKeyboardVisibleDuringEditing == rhs.isSoftwareKeyboardVisibleDuringEditing &&
+            lhs.keyboardNavigationMode == rhs.keyboardNavigationMode &&
+            lhs.portraitSpecialControlColumnBottomExtension == rhs.portraitSpecialControlColumnBottomExtension &&
+            lhs.showsEmbeddedTouchControls == rhs.showsEmbeddedTouchControls &&
+            lhs.keyboardNavigationController === rhs.keyboardNavigationController &&
+            lhs.suppressesInlineTextFocusAcquisition == rhs.suppressesInlineTextFocusAcquisition
+    }
+
+    private static func isOverlayStateEqual(
+        _ lhs: TimelinePresentationContext,
+        _ rhs: TimelinePresentationContext
+    ) -> Bool {
+        lhs.splitPreview == rhs.splitPreview &&
+            lhs.subtitleSplitDraft == rhs.subtitleSplitDraft &&
+            lhs.silencePlayheadAddDraft == rhs.silencePlayheadAddDraft &&
+            lhs.subtitleMergeProposal == rhs.subtitleMergeProposal &&
+            lhs.nleClipMergeProposal == rhs.nleClipMergeProposal &&
+            lhs.playheadVisualState == rhs.playheadVisualState &&
+            lhs.showsPlayheadLine == rhs.showsPlayheadLine &&
+            lhs.trackpadSliceVisualOffsetY == rhs.trackpadSliceVisualOffsetY &&
+            lhs.sliceEditTarget == rhs.sliceEditTarget &&
+            lhs.isPlayheadSnapped == rhs.isPlayheadSnapped &&
+            lhs.forceTrackpadPlayheadMovementMode == rhs.forceTrackpadPlayheadMovementMode
+    }
+
+    private static func isVoiceStateEqual(
+        _ lhs: TimelinePresentationContext,
+        _ rhs: TimelinePresentationContext
+    ) -> Bool {
+        lhs.voiceScriptState == rhs.voiceScriptState &&
+            lhs.isVoiceInputPanelVisible == rhs.isVoiceInputPanelVisible &&
+            lhs.isVoiceInputBoundaryPanelVisible == rhs.isVoiceInputBoundaryPanelVisible &&
+            lhs.voiceInputBoundaryDraft == rhs.voiceInputBoundaryDraft &&
+            lhs.voiceInputMenuState == rhs.voiceInputMenuState &&
+            lhs.voiceInputLiveVADSessionState == rhs.voiceInputLiveVADSessionState &&
+            lhs.voiceInputSpeechSessionState == rhs.voiceInputSpeechSessionState
+    }
+
+    private static func isViewportStateEqual(
+        _ lhs: TimelinePresentationContext,
+        _ rhs: TimelinePresentationContext
+    ) -> Bool {
+        // Bindings compare by current value: zoom/offset changes must
+        // re-evaluate consumers (culling windows depend on them), while
+        // playback/engine ticks that bypass these bindings stay skippable.
+        lhs.isPlaying == rhs.isPlaying &&
+            lhs.playbackClockIsPlaying == rhs.playbackClockIsPlaying &&
+            lhs.isSelectedSubtitleLoopPlaybackActive == rhs.isSelectedSubtitleLoopPlaybackActive &&
+            lhs.zoomState.wrappedValue == rhs.zoomState.wrappedValue &&
+            lhs.viewportState.wrappedValue == rhs.viewportState.wrappedValue
+    }
+}
+
 /// Consolidated interaction closures and event handlers for the timeline component hierarchy.
 /// This struct wraps all closure parameters to resolve prop drilling.
 struct TimelineInteractionCallbacks {
