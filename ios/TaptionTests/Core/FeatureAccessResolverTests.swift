@@ -4,11 +4,12 @@ import Testing
 
 @MainActor
 struct FeatureAccessResolverTests {
-    @Test func appEnvironmentReleaseChannelDoesNotUseReceiptSandboxFallback() {
+    @Test func appEnvironmentReleaseChannelUsesInternalDistributionProofOnly() {
         #expect(
             AppEnvironment.resolvedChannel(
                 forcedAppChannel: .internalBuild,
                 hasEmbeddedProvisioningProfile: false,
+                hasTestFlightSandboxReceipt: false,
                 buildConfiguration: .release
             ) == .release
         )
@@ -16,6 +17,15 @@ struct FeatureAccessResolverTests {
             AppEnvironment.resolvedChannel(
                 forcedAppChannel: nil,
                 hasEmbeddedProvisioningProfile: true,
+                hasTestFlightSandboxReceipt: false,
+                buildConfiguration: .release
+            ) == .internalBuild
+        )
+        #expect(
+            AppEnvironment.resolvedChannel(
+                forcedAppChannel: nil,
+                hasEmbeddedProvisioningProfile: false,
+                hasTestFlightSandboxReceipt: true,
                 buildConfiguration: .release
             ) == .internalBuild
         )

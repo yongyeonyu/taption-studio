@@ -34,20 +34,22 @@ struct AppEnvironment: Equatable, Sendable {
 
         channel = Self.resolvedChannel(
             forcedAppChannel: launchArguments.forcedAppChannel,
-            hasEmbeddedProvisioningProfile: Self.hasEmbeddedProvisioningProfile()
+            hasEmbeddedProvisioningProfile: Self.hasEmbeddedProvisioningProfile(),
+            hasTestFlightSandboxReceipt: Self.hasTestFlightSandboxReceipt()
         )
     }
 
     nonisolated static func resolvedChannel(
         forcedAppChannel: AppChannel?,
         hasEmbeddedProvisioningProfile: Bool,
+        hasTestFlightSandboxReceipt: Bool = false,
         buildConfiguration: AppBuildConfiguration = .current
     ) -> AppChannel {
         switch buildConfiguration {
         case .debug:
             return forcedAppChannel ?? .internalBuild
         case .release:
-            return hasEmbeddedProvisioningProfile ? .internalBuild : .release
+            return hasEmbeddedProvisioningProfile || hasTestFlightSandboxReceipt ? .internalBuild : .release
         }
     }
 
@@ -55,6 +57,15 @@ struct AppEnvironment: Equatable, Sendable {
         bundle: Bundle = .main
     ) -> Bool {
         bundle.path(forResource: "embedded", ofType: "mobileprovision") != nil
+    }
+
+    private nonisolated static func hasTestFlightSandboxReceipt(
+        bundle: Bundle = .main
+    ) -> Bool {
+        let sandboxReceiptURL = bundle.bundleURL
+            .appendingPathComponent("StoreKit", isDirectory: true)
+            .appendingPathComponent("sandboxReceipt", isDirectory: false)
+        return FileManager.default.fileExists(atPath: sandboxReceiptURL.path)
     }
 
     nonisolated var isInternalBuild: Bool {

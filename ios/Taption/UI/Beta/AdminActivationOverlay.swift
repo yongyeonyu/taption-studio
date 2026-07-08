@@ -1,6 +1,8 @@
 import SwiftUI
 
 public struct AdminActivationGestureModifier: ViewModifier {
+    private static let tapMovementTolerance: CGFloat = 24
+
     let containerSize: CGSize
     let cardFrame: CGRect
     let onToggleAdminMode: () -> Void
@@ -22,7 +24,7 @@ public struct AdminActivationGestureModifier: ViewModifier {
                         let distance = sqrt(translation.width * translation.width + translation.height * translation.height)
                         let isInsideCard = cardFrame.contains(value.startLocation)
 
-                        guard distance < 10 else {
+                        guard distance < Self.tapMovementTolerance else {
                             if !isInsideCard {
                                 onDismiss()
                             }

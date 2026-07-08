@@ -797,7 +797,7 @@ extension EditorCanvasView {
                     showsSpeakerSettings: featureAccessSnapshot.speakerSettings.isVisible,
                     internalBuildConfiguration: internalBuildConfiguration,
                     showsAdPrivacyOptions: isAdPrivacyOptionsRequired,
-                    showsDiagnosticsLogExport: AppEnvironment.adminModeOverride == true,
+                    showsDiagnosticsLogExport: true,
                     temporaryWorkspaceUsage: temporaryWorkspaceUsage,
                     waveformSpeechRegionLoadState: waveformSpeechRegionLoadState,
                     initialCategory: editorSettingsInitialCategory,

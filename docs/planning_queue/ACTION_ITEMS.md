@@ -24,10 +24,9 @@
 - project: `ios/taption.xcodeproj`
 - scheme: `Taption`
 - bundle id: `com.taption.app`
-- current source version: `01.00.67 (124)`
-- latest TestFlight delivery proof: build `124`, `VALID` / `INTERNAL_ONLY`,
-  delivery UUID `31e627be-7ff5-45ee-b2a5-de9a76903ba2`
-- latest release note: `docs/release_notes/RELEASE_v01.00.67.md`
+- current source version: `01.00.68 (125)`
+- latest TestFlight delivery proof: pending for build `125`
+- latest release note: `docs/release_notes/RELEASE_v01.00.68.md`
 - release/behavior boundary: archive/export/upload and TestFlight `VALID` prove
   delivery only. Runtime UX closure still requires the item-specific iPad/log
   proof listed below.
