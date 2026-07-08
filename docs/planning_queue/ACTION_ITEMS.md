@@ -162,6 +162,35 @@
     (순수 모델 hoist 헬퍼/서명, S2 추출용 pure seam + 테스트) — Dex coordination window에서 배선.
   - Owner files(추가): `ios/Taption/UI/Release/TimelineContexts.swift`,
     `ios/Taption/UI/Release/EditorCanvasView.swift`, `ios/Taption/UI/Release/ContentViewModel.swift`.
+- **자막 트랙을 "비디오처럼" — single-surface + transform 근본안 (오너 아이디어 + KPD 종합 + OSS, 2026-07-08).**
+  - 관찰(오너): 0% 줌에서 화면 가득 세그먼트가 올라간 상태로 드래그/이동하면 심하게 버벅임. 반문:
+    "비디오는 훨씬 데이터가 많은데도 스크럽이 빠른데, 왜 자막 탐색이 이렇게 느린가?" + 제안: 전체를 다
+    탐색하지 말고 현재 프레임 기준으로 필요한 것만 불러오면 되지 않나.
+  - 진단(KPD): **데이터 양이 아니라 렌더 모델 불일치**다. 비디오는 어느 순간 **현재 프레임 1장**만 GPU
+    텍스처로 실체화(VideoToolbox 하드웨어 디코드 → 텍스처 교체 = O(1), off-main); 나머지 프레임은 그 순간
+    존재하지 않음. 자막 트랙은 0% 줌에서 **수천 세그먼트가 전부 살아있는 SwiftUI/UIKit 뷰 노드**로 존재해
+    매 드래그 스텝 메인 스레드가 diff/레이아웃/합성(= O(N)/frame, CPU). "현재 프레임만 불러오기"는 0% 줌엔
+    그대로 못 씀(전체 오버뷰가 그 화면의 목적이라 나머지를 숨길 수 없음). 활성 자막 조회는 이미 프레임 인덱스
+    O(log n), 영상은 이미 1프레임만 디코드 → **병목은 자막 트랙 N천 블록의 재계산·재합성**.
+  - 북극성: **자막 트랙을 비디오와 동일한 "현재 상태 1장 + transform" 모델로 붕괴**. N천 뷰 노드 → 캐시된
+    단일 표면(텍스처) 1장으로 굽고, 이동은 표면 transform(GPU)로 O(1). 이미 랜딩된 B(frame-X O(1)) ·
+    A(transform-decoupled surface) · D(이동 중 재raster 금지) · C/E(저줌 LOD)가 이 축의 부분해이며, 본
+    항목은 그 종착점(트랙 전체를 즉시모드/rasterized 단일 표면으로 완전 붕괴)의 프레이밍이다.
+  - OSS 근거 기법(`docs/nle_engine/PERF_TECHNIQUE_RESEARCH_20260708.md`, 이미 후보 등록): 즉시모드 단일
+    패스 드로우로 per-segment 뷰 노드 제거 = `Canvas`+`TimelineView`(C1); 이동 = `UIViewRepresentable`+CALayer
+    transform(C3, = A의 실체); 평탄화 = `drawingGroup()`(C2)/`shouldRasterize`(C4); 텍스트 = 정적 라벨
+    rasterize(H5)/CTLine·framesetter 캐시(H1)/CATextLayer 오버레이(H4); 상한 CATiledLayer(C5)·SDF/MSDF
+    글리프 아틀라스(H3). PART2의 H(자막-텍스트) 클러스터와 정합.
+  - frame-focused LOD (오너 "현재 프레임 중심" 아이디어의 정식화): 현재 프레임 + 선택/활성 주변 좁은 윈도우만
+    풀 fidelity(텍스트·하이라이트)로, 나머지는 오버뷰 1장으로 붕괴(E coalescing의 강화판). "rich vs overview"
+    영역 결정은 device-free 순수 코어로 KPD 선행 가능(현재 프레임·선택·윈도우 폭 입력 → 영역 분류 + 테스트);
+    실제 표면 배선·측정은 device.
+  - 검증/순서(추측 배선 금지): (1) 먼저 A/D를 device 배선·proof로 닫아 "1장 transform" 실효를 실측
+    (`analyze_reactive_body_reeval_cost.py` flag-off/on + 저줌 zoom/pan frame-time + `reason=geometry`
+    실 raster 감소). (2) 그 실측으로 C1/C3 즉시모드 전면 전환의 필요/ROI를 판정. (3) 남는 저줌 비용이
+    유의미할 때만 frame-focused LOD·C/E 추가 배선. 시뮬레이터 무효, connected-iPad 필수.
+  - Ownership: Dex 렌더-코어 + connected-iPad proof(hot-path/표면 변경). KPD device-free 선행분 =
+    frame-focused LOD rich-vs-overview 순수 코어/서명 + 테스트(Dex coordination window에서 배선).
 - Next implementation:
   1. Continue Dex-owned retained-spine health and paired flag-off/flag-on
      connected-iPad proof.
