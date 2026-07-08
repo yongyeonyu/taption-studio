@@ -1307,6 +1307,18 @@ struct TimelineRenderSurfaceStaticCacheTests {
         #expect(result[0].rect == CGRect(x: 0, y: 10, width: 4, height: 40))
     }
 
+    @Test func lowZoomCoalescingDoesNotMergeSeparatedSameKindBlocks() {
+        typealias Coalescing = SegmentTimelineLowZoomBlockCoalescingPolicy
+
+        let left = signatureBlock(x: 0, width: 2, isGap: false)
+        let separated = signatureBlock(x: 12, width: 2, isGap: false)
+
+        let result = Coalescing.coalesce(blocks: [left, separated], minRenderWidth: 5)
+
+        #expect(result.map(\.ids) == [[left.id], [separated.id]])
+        #expect(result.map(\.rect) == [left.rect, separated.rect])
+    }
+
     @Test func lowZoomCoalescingPassesThroughWhenThresholdDisabledOrEmpty() {
         typealias Coalescing = SegmentTimelineLowZoomBlockCoalescingPolicy
 

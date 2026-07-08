@@ -394,7 +394,8 @@ nonisolated enum SegmentTimelineLowZoomBlockCoalescingPolicy {
                 aggregates.append(AggregateBlock(ids: [block.id], rect: block.rect, isGap: block.isGap))
                 continue
             }
-            if !runIDs.isEmpty, runIsGap == block.isGap {
+            let touchesRun = block.rect.minX <= runMaxX
+            if !runIDs.isEmpty, touchesRun, runIsGap == block.isGap {
                 runIDs.append(block.id)
                 runMinX = min(runMinX, block.rect.minX)
                 runMaxX = max(runMaxX, block.rect.maxX)
