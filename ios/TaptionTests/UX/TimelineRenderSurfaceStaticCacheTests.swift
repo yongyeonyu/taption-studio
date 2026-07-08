@@ -1238,6 +1238,88 @@ struct TimelineRenderSurfaceStaticCacheTests {
         )
     }
 
+    @Test func zoomAwareQuantizationCollapsesSubBucketRectShifts() {
+        typealias Quant = SegmentTimelineStaticRenderQuantizationPolicy
+
+        #expect(Quant.quantize(103, bucket: 10) == 100)
+        #expect(Quant.quantize(104, bucket: 10) == 100)
+        #expect(Quant.quantize(107, bucket: 10) == 110)
+        // Invalid bucket leaves the value untouched.
+        #expect(Quant.quantize(103, bucket: 0) == 103)
+
+        let base = Quant.quantizedRect(CGRect(x: 103, y: 5, width: 20, height: 44), bucket: 10)
+        let subBucketShift = Quant.quantizedRect(CGRect(x: 104, y: 5, width: 20, height: 44), bucket: 10)
+        let supraBucketShift = Quant.quantizedRect(CGRect(x: 107, y: 5, width: 20, height: 44), bucket: 10)
+
+        #expect(base == CGRect(x: 100, y: 5, width: 20, height: 44))
+        #expect(base == subBucketShift)
+        #expect(base != supraBucketShift)
+    }
+
+    @Test func zoomAwareQuantizationBucketScalesWithContentPixelDensityAndFloors() {
+        typealias Quant = SegmentTimelineStaticRenderQuantizationPolicy
+
+        #expect(Quant.quantizationBucket(contentPointsPerScreenPixel: 10, minimumBucket: 1) == 5)
+        // Below the floor at high zoom the minimum bucket wins.
+        #expect(Quant.quantizationBucket(contentPointsPerScreenPixel: 0.5, minimumBucket: 1) == 1)
+        // Degenerate density falls back to the floor.
+        #expect(Quant.quantizationBucket(contentPointsPerScreenPixel: -1, minimumBucket: 2) == 2)
+    }
+
+    @Test func lowZoomCoalescingMergesAdjacentSubPixelSameKindBlocks() {
+        typealias Coalescing = SegmentTimelineLowZoomBlockCoalescingPolicy
+
+        let b1 = signatureBlock(x: 0, width: 2, isGap: false)
+        let b2 = signatureBlock(x: 2, width: 2, isGap: false)
+        let b3 = signatureBlock(x: 4, width: 2, isGap: false)
+        let wide = signatureBlock(x: 6, width: 20, isGap: false)
+        let smallGap = signatureBlock(x: 26, width: 2, isGap: true)
+        let smallSubtitle = signatureBlock(x: 28, width: 2, isGap: false)
+
+        let result = Coalescing.coalesce(
+            blocks: [b1, b2, b3, wide, smallGap, smallSubtitle],
+            minRenderWidth: 5
+        )
+
+        #expect(result.count == 4)
+        // Adjacent sub-pixel same-kind run merges into one aggregate spanning it.
+        #expect(result[0].ids == [b1.id, b2.id, b3.id])
+        #expect(result[0].rect == CGRect(x: 0, y: 12, width: 6, height: 44))
+        #expect(result[0].isGap == false)
+        // The wide block passes through untouched.
+        #expect(result[1].ids == [wide.id])
+        // A gap↔subtitle kind boundary splits the run.
+        #expect(result[2].ids == [smallGap.id])
+        #expect(result[2].isGap == true)
+        #expect(result[3].ids == [smallSubtitle.id])
+        #expect(result[3].isGap == false)
+    }
+
+    @Test func lowZoomCoalescingPassesThroughWhenThresholdDisabledOrEmpty() {
+        typealias Coalescing = SegmentTimelineLowZoomBlockCoalescingPolicy
+
+        let a = signatureBlock(x: 0, width: 2, isGap: false)
+        let b = signatureBlock(x: 2, width: 2, isGap: false)
+
+        // Non-positive threshold disables coalescing: every block passes through.
+        let passthrough = Coalescing.coalesce(blocks: [a, b], minRenderWidth: 0)
+        #expect(passthrough.map(\.ids) == [[a.id], [b.id]])
+
+        #expect(Coalescing.coalesce(blocks: [], minRenderWidth: 5).isEmpty)
+    }
+
+    private func signatureBlock(
+        x: CGFloat,
+        width: CGFloat,
+        isGap: Bool
+    ) -> SegmentTimelineStaticRenderSignature.Block {
+        SegmentTimelineStaticRenderSignature.Block(
+            id: UUID(),
+            rect: CGRect(x: x, y: 12, width: width, height: 44),
+            isGap: isGap
+        )
+    }
+
     private func staticSignature(
         renderBlocks: [SegmentTimelineRenderBlock],
         activeSubtitleID: UUID? = nil,

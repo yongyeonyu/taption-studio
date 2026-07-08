@@ -293,6 +293,123 @@ nonisolated enum SegmentTimelineStaticSurfaceTransformPolicy {
     }
 }
 
+/// Zoom-aware geometry quantization for the static render signature (#6 lever C).
+///
+/// The static signature currently distinguishes block rects at full CGFloat
+/// precision, so an imperceptible sub-pixel rect shift during low-zoom movement
+/// still reads as a `.geometry` change. Snapping rect x-edges to a bucket sized
+/// by how many content points map to one on-screen pixel lets sub-bucket
+/// movement compare equal, collapsing invisible churn. The vertical layout is
+/// zoom-invariant, so only x is quantized. This is an LOD polish lever — its
+/// win is bounded to the sub-perceptible fraction after levers A/D — and the
+/// bucket size is a device-tuned visual tradeoff.
+nonisolated enum SegmentTimelineStaticRenderQuantizationPolicy {
+    /// Content-space quantization bucket in points: half a device pixel worth of
+    /// content, given `contentPointsPerScreenPixel` (= visible content width /
+    /// viewport width at the current zoom). Never below `minimumBucket`.
+    static func quantizationBucket(
+        contentPointsPerScreenPixel: CGFloat,
+        minimumBucket: CGFloat
+    ) -> CGFloat {
+        let floorBucket = max(0, minimumBucket.isFinite ? minimumBucket : 0)
+        guard contentPointsPerScreenPixel.isFinite, contentPointsPerScreenPixel > 0 else {
+            return floorBucket
+        }
+        return max(floorBucket, contentPointsPerScreenPixel * 0.5)
+    }
+
+    /// Snaps a value to the bucket grid so sub-bucket differences compare equal.
+    static func quantize(_ value: CGFloat, bucket: CGFloat) -> CGFloat {
+        guard bucket.isFinite, bucket > 0, value.isFinite else { return value }
+        return (value / bucket).rounded() * bucket
+    }
+
+    /// Quantizes a rect's x-edges to the bucket grid, preserving vertical layout.
+    static func quantizedRect(_ rect: CGRect, bucket: CGFloat) -> CGRect {
+        guard bucket.isFinite, bucket > 0 else { return rect }
+        let minX = quantize(rect.minX, bucket: bucket)
+        let maxX = quantize(rect.maxX, bucket: bucket)
+        return CGRect(x: minX, y: rect.minY, width: max(0, maxX - minX), height: rect.height)
+    }
+}
+
+/// Low-zoom block coalescing for the static render surface (#6 lever E).
+///
+/// At low zoom many adjacent blocks render narrower than a pixel, where their
+/// text is illegible and each still contributes a primitive and geometry
+/// sensitivity. Merging maximal runs of adjacent same-kind (gap/subtitle)
+/// sub-pixel blocks into one aggregate fill reduces block count, geometry
+/// churn, and glyph raster work. Blocks at or above the render-width threshold
+/// pass through untouched, and a kind boundary (gap↔subtitle) always splits a
+/// run so fill coloring stays correct. LOD polish — the threshold is a
+/// device-tuned visual tradeoff.
+nonisolated enum SegmentTimelineLowZoomBlockCoalescingPolicy {
+    nonisolated struct AggregateBlock: Equatable, Sendable {
+        /// Source block ids merged into this aggregate (single id when unmerged).
+        let ids: [UUID]
+        let rect: CGRect
+        let isGap: Bool
+    }
+
+    static func coalesce(
+        blocks: [SegmentTimelineStaticRenderSignature.Block],
+        minRenderWidth: CGFloat
+    ) -> [AggregateBlock] {
+        guard !blocks.isEmpty else { return [] }
+        guard minRenderWidth.isFinite, minRenderWidth > 0 else {
+            return blocks.map { AggregateBlock(ids: [$0.id], rect: $0.rect, isGap: $0.isGap) }
+        }
+
+        var aggregates: [AggregateBlock] = []
+        aggregates.reserveCapacity(blocks.count)
+
+        var runIDs: [UUID] = []
+        var runMinX: CGFloat = 0
+        var runMaxX: CGFloat = 0
+        var runY: CGFloat = 0
+        var runHeight: CGFloat = 0
+        var runIsGap = false
+
+        func flushRun() {
+            guard !runIDs.isEmpty else { return }
+            aggregates.append(
+                AggregateBlock(
+                    ids: runIDs,
+                    rect: CGRect(x: runMinX, y: runY, width: max(0, runMaxX - runMinX), height: runHeight),
+                    isGap: runIsGap
+                )
+            )
+            runIDs = []
+        }
+
+        for block in blocks {
+            let isSubThreshold = block.rect.width < minRenderWidth
+            if !isSubThreshold {
+                flushRun()
+                aggregates.append(AggregateBlock(ids: [block.id], rect: block.rect, isGap: block.isGap))
+                continue
+            }
+            if !runIDs.isEmpty, runIsGap == block.isGap {
+                runIDs.append(block.id)
+                runMinX = min(runMinX, block.rect.minX)
+                runMaxX = max(runMaxX, block.rect.maxX)
+                runY = min(runY, block.rect.minY)
+                runHeight = max(runHeight, block.rect.height)
+            } else {
+                flushRun()
+                runIDs = [block.id]
+                runMinX = block.rect.minX
+                runMaxX = block.rect.maxX
+                runY = block.rect.minY
+                runHeight = block.rect.height
+                runIsGap = block.isGap
+            }
+        }
+        flushRun()
+        return aggregates
+    }
+}
+
 nonisolated enum SegmentTimelineStaticRenderDiagnostics {
     static func fields(
         reason: SegmentTimelineStaticRenderCacheRebuildReason,
