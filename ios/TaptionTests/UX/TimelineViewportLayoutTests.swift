@@ -3,7 +3,7 @@ import Testing
 @testable import Taption
 
 struct TimelineViewportLayoutTests {
-    @Test func frameXCoordinateCachePrecomputesAllTimelineFrames() {
+    @Test func frameXCoordinateCacheResolvesTimelineFrameCoordinates() {
         let cache = TimelineFrameXCoordinateCache(
             contentWidth: 1_200,
             totalFrames: 1_200,
@@ -129,6 +129,38 @@ struct TimelineViewportLayoutTests {
         _ = store.resolve(contentWidth: 4_000, totalFrames: 1_200, displayScale: 2)
 
         #expect(store.rebuildCount == 2)
+    }
+
+    @Test func frameXCoordinateCacheEvaluatesLinearMappingAnalyticallyAtScale() {
+        let totalFrames = 500_000
+        let contentWidth: CGFloat = 3_000_000
+        let cache = TimelineFrameXCoordinateCache(
+            contentWidth: contentWidth,
+            totalFrames: totalFrames,
+            displayScale: 2
+        )
+
+        #expect(cache.coordinateCount == totalFrames + 1)
+        for frame in [0, 1, 123_456, 250_000, totalFrames] {
+            let expected = contentWidth * CGFloat(frame) / CGFloat(totalFrames)
+            #expect(cache.contentX(forFrame: frame) == expected)
+        }
+        #expect(cache.contentX(forFrame: -10) == 0)
+        #expect(cache.contentX(forFrame: totalFrames + 10) == contentWidth)
+    }
+
+    @Test func frameXCoordinateCacheContentFrameRoundTripsAnalyticContentX() {
+        let cache = TimelineFrameXCoordinateCache(
+            contentWidth: 4_000,
+            totalFrames: 1_000,
+            displayScale: 2
+        )
+
+        for frame in [0, 1, 250, 333, 500, 999, 1_000] {
+            #expect(cache.contentFrame(atContentX: cache.contentX(forFrame: frame)) == frame)
+        }
+        let midpointX = (cache.contentX(forFrame: 250) + cache.contentX(forFrame: 251)) / 2
+        #expect(cache.contentFrame(atContentX: midpointX) == 251)
     }
 
     @Test @MainActor func frameXCoordinateCacheOwnerReusesTrackpadSignature() {

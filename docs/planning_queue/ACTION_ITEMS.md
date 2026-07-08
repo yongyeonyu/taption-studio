@@ -197,6 +197,11 @@
     게이트 cross-language parity 테스트, (b) `frameGeometry.xPosition` scroll-invariance 테스트(visibleLayout
     토큰 contentWidth-only 추출 정당화), (c) A1이 남긴 `audit_nle_cache_lane_freeze` red 재-baseline
     (owner 88→89, test 8→9). 검증(device-free): analyzer suite 해당 게이트 green + TimelineViewportLayoutTests 34 green.
+  - ✅ frame-X 좌표 캐시 O(1) 해석적화 (#6-B, KPD PR #1 수정채택): `TimelineFrameXCoordinateCache`의
+    O(totalFrames) `coordinates[]` 테이블 제거 → `contentWidth * frame / totalFrames` O(1) 직접 산출,
+    `contentFrame`은 동일 uniform-grid 이진탐색을 배열 없이 수행. Store rebuild-count 계약 불변 +
+    신규 analytic-at-scale/round-trip 테스트로 보호. **device 잔여(Dex 레인)**: 저줌 프레임타임 +
+    `timeline_frame_x_cache_rebuild` 실비용 개선 connected-iPad proof.
   - TimelineIntervalIndex 배선 재평가(KPD advisory 20260708T): 자막 트랙 후보 3곳(`visibleBlockIndexRange`
     /`segmentIDForFrame`/`overlappingSegmentIDs`) 전부 이미 log-n + 계약/의미론 불일치라 배선 redundant/risky.
     실제 용처는 NLE multiclip window-culling(item 9, device-gated). 오너/Dex: 인덱스 보존 vs 제거 결정 대기.

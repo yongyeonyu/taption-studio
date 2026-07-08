@@ -446,15 +446,11 @@ extension ContentViewModel {
     }
 
     private func forcePlaybackSelectionSyncForBoundaryJump(currentFrame: Int, source: String) {
-        let projection = PlaybackSubtitleSync.activeSubtitleProjection(
-            in: timelineSubtitleFrameIndex,
+        let selectionID = PlaybackSubtitleSync.boundaryJumpSelectionID(
+            in: displayedSubtitleFrameIndex,
             currentFrame: currentFrame
         )
-        let playbackSelectionID = selectionIDForPlaybackSync(
-            nextID: projection?.id,
-            currentFrame: currentFrame
-        )
-        let selectionID = projection?.segment.isGap == true ? nil : playbackSelectionID
+        pendingPlaybackSelectionOverride = nil
         pendingPlaybackSelectionSyncID = nil
         guard selectedSubtitleID != selectionID else {
             logAutomation(

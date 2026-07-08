@@ -182,6 +182,16 @@ enum PlaybackSubtitleSync {
         return selectedSubtitleID
     }
 
+    static func boundaryJumpSelectionID(
+        in index: FrameClockSegmentIndex,
+        currentFrame: Int
+    ) -> UUID? {
+        guard let projection = index.activeSegmentProjection(currentFrame: currentFrame),
+              !projection.segment.isGap else {
+            return nil
+        }
+        return projection.id
+    }
 
     static func activeSubtitleText(
         in subtitles: [SubtitleSegment],
