@@ -678,8 +678,18 @@ enum BoundaryHandleInteractionTuning {
 }
 
 nonisolated enum BoundaryHandleLifecycleDiagnosticsPolicy {
+    /// Log a handle reset only when there was interaction state to reset.
+    ///
+    /// The old `hadInteractionState || !isPlaying` form logged EVERY paused
+    /// reset — and every handle leaving the render window fires
+    /// `.onDisappear -> resetInteractionState()`, so an edit-mode (always
+    /// paused) trackpad drag emitted a synchronous-flush log per handle per
+    /// window shift: 3,684 no-state resets in ~20s with 1,200/s bursts
+    /// (94-100 per millisecond) in the 01.00.71 owner log, freezing the main
+    /// thread (edit-mode lag) and terminating the app mid-drag. State-free
+    /// resets carry no diagnostic value; every meaningful reset still logs.
     static func shouldLogReset(isPlaying: Bool, hadInteractionState: Bool) -> Bool {
-        hadInteractionState || !isPlaying
+        hadInteractionState
     }
 }
 

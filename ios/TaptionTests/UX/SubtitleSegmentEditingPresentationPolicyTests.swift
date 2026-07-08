@@ -68,13 +68,25 @@ struct SubtitleSegmentEditingPresentationPolicyTests {
         )
     }
 
-    @Test func boundaryHandleLifecycleResetDiagnosticsSkipInactivePlaybackResets() {
+    @Test func boundaryHandleLifecycleResetDiagnosticsLogOnlyStatefulResets() {
+        // No interaction state -> never log, playing or paused. The old
+        // `|| !isPlaying` branch logged every paused reset, and render-window
+        // shifts fire `.onDisappear` resets per handle, so an edit-mode
+        // (always paused) trackpad drag produced 1,200 synchronous-flush
+        // logs/sec (01.00.71 owner log) — main-thread freeze + crash.
         #expect(
             BoundaryHandleLifecycleDiagnosticsPolicy.shouldLogReset(
                 isPlaying: true,
                 hadInteractionState: false
             ) == false
         )
+        #expect(
+            BoundaryHandleLifecycleDiagnosticsPolicy.shouldLogReset(
+                isPlaying: false,
+                hadInteractionState: false
+            ) == false
+        )
+        // Real interaction state still logs its reset, playing or paused.
         #expect(
             BoundaryHandleLifecycleDiagnosticsPolicy.shouldLogReset(
                 isPlaying: true,
@@ -84,7 +96,7 @@ struct SubtitleSegmentEditingPresentationPolicyTests {
         #expect(
             BoundaryHandleLifecycleDiagnosticsPolicy.shouldLogReset(
                 isPlaying: false,
-                hadInteractionState: false
+                hadInteractionState: true
             )
         )
     }
