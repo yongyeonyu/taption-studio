@@ -131,6 +131,42 @@ struct TimelineViewportLayoutTests {
         #expect(store.rebuildCount == 2)
     }
 
+    @Test func frameXCoordinateCacheEvaluatesLinearMappingAnalyticallyAtScale() {
+        // No materialized coordinate table: a full-timeline (0% zoom) cache with
+        // a very large frame count still resolves exact linear coordinates.
+        let totalFrames = 500_000
+        let contentWidth: CGFloat = 3_000_000
+        let cache = TimelineFrameXCoordinateCache(
+            contentWidth: contentWidth,
+            totalFrames: totalFrames,
+            displayScale: 2
+        )
+
+        #expect(cache.coordinateCount == totalFrames + 1)
+        for frame in [0, 1, 123_456, 250_000, totalFrames] {
+            let expected = contentWidth * CGFloat(frame) / CGFloat(totalFrames)
+            #expect(cache.contentX(forFrame: frame) == expected)
+        }
+        // Over/under-range frames clamp to the timeline ends.
+        #expect(cache.contentX(forFrame: -10) == 0)
+        #expect(cache.contentX(forFrame: totalFrames + 10) == contentWidth)
+    }
+
+    @Test func frameXCoordinateCacheContentFrameRoundTripsAnalyticContentX() {
+        let cache = TimelineFrameXCoordinateCache(
+            contentWidth: 4_000,
+            totalFrames: 1_000,
+            displayScale: 2
+        )
+
+        for frame in [0, 1, 250, 333, 500, 999, 1_000] {
+            #expect(cache.contentFrame(atContentX: cache.contentX(forFrame: frame)) == frame)
+        }
+        // Midpoint between two frames keeps the upper-on-tie nearest behavior.
+        let midpointX = (cache.contentX(forFrame: 250) + cache.contentX(forFrame: 251)) / 2
+        #expect(cache.contentFrame(atContentX: midpointX) == 251)
+    }
+
     @Test @MainActor func frameXCoordinateCacheOwnerReusesTrackpadSignature() {
         let owner = TimelineFrameXCoordinateCacheOwner()
 

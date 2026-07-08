@@ -57,10 +57,13 @@ KPD PR #1 #4 = `jumpTo*Boundary` → `syncEditorSelectionAfterBoundaryJump()`(ha
      변화시켜 매 스텝 rebuild. 0% 줌은 전체 타임라인 가시 → totalFrames 최대 → rebuild 비용 최대.
 
 ### 안전 전략 (leverage/risk 순, 최종 proof는 device)
-- **B. frame-X 캐시 scale-invariant화 (self-contained, 저위험, 3192 직격)**
-  테이블을 정규화 단위(프레임당 fraction, 0…1) 또는 (frameSpan, perFrameWidthAtScale1)로 저장하고
-  읽을 때 live contentWidth를 곱해 O(1)로 X 산출. contentWidth 변화가 테이블 rebuild를 유발하지 않음.
-  캐시 파일 국소 변경이라 regression 표면 좁음 → **1순위 권장**.
+- **B. frame-X 캐시 O(1) 해석적화 (self-contained, 저위험) — ✅ KPD 구현 (PR #1)**
+  `TimelineFrameXCoordinateCache`의 `coordinates: [CGFloat]`(size totalFrames+1) 배열을 제거하고
+  `contentX = contentWidth * frame / totalFrames`를 O(1)로 직접 산출. 값은 **bit-identical**
+  (배열이 저장하던 식 그대로), `contentFrame`은 동일 uniform-grid 이진탐색을 배열 없이 수행.
+  rebuild **count 계약은 그대로 유지**(기존 test `...StoreRebuildsWhenSignatureChanges` == 4 불변)하되
+  각 rebuild가 **O(totalFrames) 배열 alloc/fill → O(1)** 로 바뀜. 0% 줌(전체 프레임 가시)에서
+  3192회 rebuild의 실제 CPU 비용이 지배적이었으므로 이게 직격. device: 저줌 프레임타임 개선 확인.
 - **D. 이동 중 rebuild coalescing (1830 직격, 기존 패턴 재사용)**
   pan/zoom 제스처·모멘텀 in-flight 동안 마지막 static surface 유지 + transform만 적용, settle 시
   1회 raster. 기존 `retainedPlaybackWindow`/`PlaybackTickLeafIsolationPolicy` 철학과 동일.

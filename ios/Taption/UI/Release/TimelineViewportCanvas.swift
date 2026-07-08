@@ -19,7 +19,8 @@ struct TimelineFrameXCoordinateCache: Sendable {
     }
 
     let signature: Signature
-    private let coordinates: [CGFloat]
+    private let resolvedContentWidth: CGFloat
+    private let resolvedTotalFrames: Int
 
     init(contentWidth: CGFloat, totalFrames: Int, displayScale: CGFloat = 0) {
         let resolvedTotalFrames = max(1, totalFrames)
@@ -30,13 +31,18 @@ struct TimelineFrameXCoordinateCache: Sendable {
             totalFrames: resolvedTotalFrames,
             displayScale: safeDisplayScale
         )
-        coordinates = (0...resolvedTotalFrames).map { frame in
-            safeContentWidth * CGFloat(frame) / CGFloat(resolvedTotalFrames)
-        }
+        // The frame → content-X mapping is exactly linear
+        // (`contentWidth * frame / totalFrames`), so it is stored as two scalars
+        // and evaluated analytically in O(1) rather than materializing an
+        // O(totalFrames) coordinate table. This keeps every cache rebuild cheap
+        // even when a zoom/pan changes `contentWidth` on a full-timeline (0%
+        // zoom) viewport, where the old table was rebuilt in full per change.
+        self.resolvedContentWidth = safeContentWidth
+        self.resolvedTotalFrames = resolvedTotalFrames
     }
 
     var coordinateCount: Int {
-        coordinates.count
+        resolvedTotalFrames + 1
     }
 
     func matches(contentWidth: CGFloat, totalFrames: Int, displayScale: CGFloat = 0) -> Bool {
@@ -48,20 +54,23 @@ struct TimelineFrameXCoordinateCache: Sendable {
     }
 
     func contentX(forFrame frame: Int) -> CGFloat {
-        let clampedFrame = FrameClockSync.clampedFrame(frame, totalFrames: signature.totalFrames)
-        return coordinates[clampedFrame]
+        let clampedFrame = FrameClockSync.clampedFrame(frame, totalFrames: resolvedTotalFrames)
+        return resolvedContentWidth * CGFloat(clampedFrame) / CGFloat(resolvedTotalFrames)
     }
 
     func contentFrame(atContentX contentX: CGFloat) -> Int {
         guard contentX.isFinite else { return 0 }
-        let clampedX = min(max(0, contentX), coordinates.last ?? 0)
-        guard coordinates.count > 1 else { return 0 }
+        let clampedX = min(max(0, contentX), resolvedContentWidth)
+        guard resolvedTotalFrames >= 1 else { return 0 }
 
+        // Uniform linear grid: binary search over the analytic coordinate keeps
+        // the exact same bracket + nearest-with-upper-tie result the materialized
+        // table produced, without allocating it.
         var lowerBound = 0
-        var upperBound = coordinates.count - 1
+        var upperBound = resolvedTotalFrames
         while lowerBound < upperBound {
             let midpoint = (lowerBound + upperBound) / 2
-            if coordinates[midpoint] < clampedX {
+            if contentX(forFrame: midpoint) < clampedX {
                 lowerBound = midpoint + 1
             } else {
                 upperBound = midpoint
@@ -70,11 +79,11 @@ struct TimelineFrameXCoordinateCache: Sendable {
 
         let upperFrame = lowerBound
         let lowerFrame = max(0, upperFrame - 1)
-        let lowerDistance = abs(clampedX - coordinates[lowerFrame])
-        let upperDistance = abs(coordinates[upperFrame] - clampedX)
+        let lowerDistance = abs(clampedX - contentX(forFrame: lowerFrame))
+        let upperDistance = abs(contentX(forFrame: upperFrame) - clampedX)
         return FrameClockSync.clampedFrame(
             upperDistance <= lowerDistance ? upperFrame : lowerFrame,
-            totalFrames: signature.totalFrames
+            totalFrames: resolvedTotalFrames
         )
     }
 
