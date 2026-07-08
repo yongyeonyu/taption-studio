@@ -20,27 +20,38 @@
 - 범위: item 1 `nle-render-engine-restructure-retained-surfaces`의 A1
   cache-signature hoist(147b10129, Dex 랜딩) device-free 마무리. 성능 개선
   항목 중 device 없이 닫을 수 있는 부분을 전부 실행한 pass.
-- 완료(device-free, branch `kpd/a1-freeze-gate-rebaseline` @ `ae14bfe34`,
-  base `kpd/a1-hoist-hardening-tests` @ `e13bbcea2`, Dex 판정/land 대기):
-  1. A1 hoist 하드닝 테스트 2건 — `PerfSignpost.Cache`↔`analyze_reactive_body`
+- 완료(device-free, branch `kpd/a1-freeze-gate-rebaseline`, base
+  `e13bbcea2`, **Dex 수정채택 판정(2026-07-08) — land 보류/재검증 대기**):
+  1. A1 hoist 하드닝 테스트 2건(`e13bbcea2`) — `PerfSignpost.Cache`↔`analyze_reactive_body`
      게이트 cross-language 캐시명 parity(Python↔Swift drift 차단),
      `frameGeometry.xPosition` scroll-invariance(visibleLayout 토큰 축소 정당화).
-  2. `audit_nle_cache_lane_freeze` 재-baseline — A1이 추가한 신규 캐시-lane
+  2. `audit_nle_cache_lane_freeze` 재-baseline(`ae14bfe34`) — A1이 추가한 신규 캐시-lane
      owner(`SubtitleFrameTrackCacheGeneration`) + 테스트를 freeze manifest에
      등록(owner 88→89, test 8→9). A1이 남긴 게이트 red를 닫음.
   3. `TimelineIntervalIndex` 배선 재평가 — 자막 트랙 후보 3곳 전부 이미 log-n +
      계약/의미론 불일치로 배선 무이득/위험 확정(advisory §5A 전제 오류 정정).
-- 검증(device-free): `python3 ios/Scripts/audit_nle_cache_lane_freeze.py` exit 0 +
-  `test_audit_nle_cache_lane_freeze` 8 green; `test_analyze_reactive_body_reeval_cost`
-  9 green; `TimelineViewportLayoutTests` 34 green(iPhone 17 sim).
+  4. `audit_av1_current_path` red 해소(`04fafb585`) — ACTION_ITEMS의 AV1 current-path
+     guard line(regroup 때 drop)을 authoritative 상태로 복원. `audit_av1_current_path.py
+     --repo-root .` 이제 pass.
+  5. reactive-body device-proof **flag-labeling blocker 구현 종결**(`9ac93c23c`, Dex request):
+     `run_beta_device_test.sh`가 `AISS_NLE_REACTIVE_BODY_FLAG_STATE`(explicit 존중, 없으면
+     render spine 1→on/0→off) + `AISS_NLE_PERF_OVERHAUL` + `AISS_NLE_REACTIVE_BODY_TRACE`를
+     app env JSON에 render spine과 정합 전달. 계측이 trace flag 없으면 미발행이라 capture도 함께 배선.
+- 검증(device-free): `audit_nle_cache_lane_freeze` exit 0 + unittest 8 green;
+  `audit_av1_current_path` 2 green; `test_analyze_reactive_body_reeval_cost` 9 green;
+  `test_run_beta_device_test_nle_flags` 7 green; `TimelineViewportLayoutTests` 34 green(iPhone 17 sim).
 - Proof boundary: item 1의 **잔여 acceptance는 100% device-gated**(벤치 게이트
   flag-off/on device paired proof, mailbox/planner 배선 device proof,
   default-on/cutover, 릴리즈/iPad). 현재 iPad unavailable로 KPD가 닫을 수 없어
   item 1은 live queue 유지. 인수인계:
   `20260708T-kpd-perf-item-a1-device-free-closeout.md`.
-- 무관 red 참고(비-perf, 사전 존재, out of scope): `live_action_item_gates`
-  (device-report/automation), `rnnoise`(item 12), `av1_current_path`,
-  app-store account 게이트 — device/account/owner 입력 필요.
+- 런북 정정(중요): reactive-body 벤치의 gate input은 앱 AutomationLogger 로그
+  (`$REPORT_DIR/automation-latest.jsonl`)이지 `beta-device-test.jsonl`이 아니다.
+  reactive-body 행은 `AISS_NLE_REACTIVE_BODY_TRACE=1`일 때만 발행됨(위 항목 5로 배선).
+- 무관 red 참고(비-perf, out of scope, **미해소**): `live_action_item_gates`
+  (device-report/automation), `rnnoise`(item 12, App Review/privacy 법무 문구),
+  app-store account 게이트 — device/account/owner 입력 필요. (`av1_current_path`는
+  이 branch에서 **해소됨** — 위 항목 4. 이전 stale 표기 정정.)
 
 ## 2026-07-07
 
