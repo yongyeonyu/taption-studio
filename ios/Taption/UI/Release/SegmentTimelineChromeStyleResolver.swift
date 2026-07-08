@@ -1043,6 +1043,12 @@ nonisolated enum SegmentTimelineDenseHitTestOverlayPolicy {
 nonisolated enum SegmentTimelineDensePrimitiveReducerPolicy {
     static let denseVisibleBlockThreshold = 32
 
+    /// Idle activation additionally requires blocks too narrow for
+    /// per-block gestures (long-press merge, boundary arrows) to be
+    /// meaningful; above this average width the per-view path keeps
+    /// full interaction fidelity.
+    static let idleDenseMaxAveragePointsPerBlock: CGFloat = 12
+
     static func isActive(
         isPlaying: Bool,
         usesLocalizedPlaybackVisualTransaction: Bool,
@@ -1055,6 +1061,35 @@ nonisolated enum SegmentTimelineDensePrimitiveReducerPolicy {
             visibleBlockCount >= denseVisibleBlockThreshold &&
             staticTextBlockCount == 0 &&
             editingTextBlockCount == 0
+    }
+
+    /// c114 idle extension: the reducer originally engaged only during
+    /// playback, so an idle fit-zoom timeline still materialized every
+    /// visible block as an interactive SwiftUI subtree (gestures + UIKit
+    /// tap recognizer + chrome overlay each), which is the dominant jank
+    /// source with hundreds of segments. Interaction-critical segments
+    /// (selection, editing, drags) stay per-view via the same critical-ID
+    /// partition as the playback path.
+    static func isActiveAtIdle(
+        isPlaying: Bool,
+        isSubtitleEditModeActive: Bool,
+        hasActiveTrackGesture: Bool,
+        showsBoundaryArrowHandles: Bool,
+        visibleBlockCount: Int,
+        staticTextBlockCount: Int,
+        editingTextBlockCount: Int,
+        viewportWidth: CGFloat
+    ) -> Bool {
+        guard !isPlaying,
+              !isSubtitleEditModeActive,
+              !hasActiveTrackGesture,
+              !showsBoundaryArrowHandles,
+              staticTextBlockCount == 0,
+              editingTextBlockCount == 0,
+              visibleBlockCount >= denseVisibleBlockThreshold,
+              viewportWidth > 0
+        else { return false }
+        return viewportWidth / CGFloat(visibleBlockCount) <= idleDenseMaxAveragePointsPerBlock
     }
 
     static func keepsPerBlockPrimitive(

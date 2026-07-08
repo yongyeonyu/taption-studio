@@ -695,6 +695,151 @@ struct TimelineRenderSurfaceStaticCacheTests {
         )
     }
 
+    @Test func c114IdleDenseReducerActivatesOnlyForDenseNonInteractiveFitZoom() {
+        // Dense idle fit-zoom: 500 blocks over a 1000pt viewport (2pt/block).
+        #expect(
+            SegmentTimelineDensePrimitiveReducerPolicy.isActiveAtIdle(
+                isPlaying: false,
+                isSubtitleEditModeActive: false,
+                hasActiveTrackGesture: false,
+                showsBoundaryArrowHandles: false,
+                visibleBlockCount: 500,
+                staticTextBlockCount: 0,
+                editingTextBlockCount: 0,
+                viewportWidth: 1000
+            )
+        )
+        // Exactly at the average-width threshold stays active.
+        #expect(
+            SegmentTimelineDensePrimitiveReducerPolicy.isActiveAtIdle(
+                isPlaying: false,
+                isSubtitleEditModeActive: false,
+                hasActiveTrackGesture: false,
+                showsBoundaryArrowHandles: false,
+                visibleBlockCount: 100,
+                staticTextBlockCount: 0,
+                editingTextBlockCount: 0,
+                viewportWidth: 100 * SegmentTimelineDensePrimitiveReducerPolicy.idleDenseMaxAveragePointsPerBlock
+            )
+        )
+        // Wide blocks keep the full per-view interaction path.
+        #expect(
+            !SegmentTimelineDensePrimitiveReducerPolicy.isActiveAtIdle(
+                isPlaying: false,
+                isSubtitleEditModeActive: false,
+                hasActiveTrackGesture: false,
+                showsBoundaryArrowHandles: false,
+                visibleBlockCount: 40,
+                staticTextBlockCount: 0,
+                editingTextBlockCount: 0,
+                viewportWidth: 1000
+            )
+        )
+        // Playback is owned by the localized-playback reducer path.
+        #expect(
+            !SegmentTimelineDensePrimitiveReducerPolicy.isActiveAtIdle(
+                isPlaying: true,
+                isSubtitleEditModeActive: false,
+                hasActiveTrackGesture: false,
+                showsBoundaryArrowHandles: false,
+                visibleBlockCount: 500,
+                staticTextBlockCount: 0,
+                editingTextBlockCount: 0,
+                viewportWidth: 1000
+            )
+        )
+        // Subtitle edit mode keeps per-block surface-pan targets alive.
+        #expect(
+            !SegmentTimelineDensePrimitiveReducerPolicy.isActiveAtIdle(
+                isPlaying: false,
+                isSubtitleEditModeActive: true,
+                hasActiveTrackGesture: false,
+                showsBoundaryArrowHandles: false,
+                visibleBlockCount: 500,
+                staticTextBlockCount: 0,
+                editingTextBlockCount: 0,
+                viewportWidth: 1000
+            )
+        )
+        // Live track gestures must not lose their gesture-owning views.
+        #expect(
+            !SegmentTimelineDensePrimitiveReducerPolicy.isActiveAtIdle(
+                isPlaying: false,
+                isSubtitleEditModeActive: false,
+                hasActiveTrackGesture: true,
+                showsBoundaryArrowHandles: false,
+                visibleBlockCount: 500,
+                staticTextBlockCount: 0,
+                editingTextBlockCount: 0,
+                viewportWidth: 1000
+            )
+        )
+        // Visible boundary arrows imply per-block handle affordances.
+        #expect(
+            !SegmentTimelineDensePrimitiveReducerPolicy.isActiveAtIdle(
+                isPlaying: false,
+                isSubtitleEditModeActive: false,
+                hasActiveTrackGesture: false,
+                showsBoundaryArrowHandles: true,
+                visibleBlockCount: 500,
+                staticTextBlockCount: 0,
+                editingTextBlockCount: 0,
+                viewportWidth: 1000
+            )
+        )
+        // Any live SwiftUI text body (static or editing) opts out.
+        #expect(
+            !SegmentTimelineDensePrimitiveReducerPolicy.isActiveAtIdle(
+                isPlaying: false,
+                isSubtitleEditModeActive: false,
+                hasActiveTrackGesture: false,
+                showsBoundaryArrowHandles: false,
+                visibleBlockCount: 500,
+                staticTextBlockCount: 1,
+                editingTextBlockCount: 0,
+                viewportWidth: 1000
+            )
+        )
+        #expect(
+            !SegmentTimelineDensePrimitiveReducerPolicy.isActiveAtIdle(
+                isPlaying: false,
+                isSubtitleEditModeActive: false,
+                hasActiveTrackGesture: false,
+                showsBoundaryArrowHandles: false,
+                visibleBlockCount: 500,
+                staticTextBlockCount: 0,
+                editingTextBlockCount: 1,
+                viewportWidth: 1000
+            )
+        )
+        // Below the dense-count threshold stays per-view.
+        #expect(
+            !SegmentTimelineDensePrimitiveReducerPolicy.isActiveAtIdle(
+                isPlaying: false,
+                isSubtitleEditModeActive: false,
+                hasActiveTrackGesture: false,
+                showsBoundaryArrowHandles: false,
+                visibleBlockCount: 31,
+                staticTextBlockCount: 0,
+                editingTextBlockCount: 0,
+                viewportWidth: 100
+            )
+        )
+        // Invalid viewport width fails closed to current behavior.
+        #expect(
+            !SegmentTimelineDensePrimitiveReducerPolicy.isActiveAtIdle(
+                isPlaying: false,
+                isSubtitleEditModeActive: false,
+                hasActiveTrackGesture: false,
+                showsBoundaryArrowHandles: false,
+                visibleBlockCount: 500,
+                staticTextBlockCount: 0,
+                editingTextBlockCount: 0,
+                viewportWidth: 0
+            )
+        )
+    }
+
     @Test func c137DenseHitTestOverlayMapsContentLocationToTargetAndTapFrame() {
         #expect(
             SegmentTimelineDenseHitTestOverlayPolicy.isActive(
