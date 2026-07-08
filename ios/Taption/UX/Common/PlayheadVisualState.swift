@@ -111,7 +111,7 @@ nonisolated enum PlayheadVisualState: Sendable {
     }
 }
 
-nonisolated enum TimelineSliceEditTarget: String, Equatable, Sendable {
+nonisolated enum TimelineSliceEditTarget: String, Equatable, Sendable, Codable {
     case clip
     case subtitle
 }
