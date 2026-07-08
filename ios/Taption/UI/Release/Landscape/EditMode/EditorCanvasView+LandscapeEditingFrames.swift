@@ -272,7 +272,7 @@ extension EditorCanvasView {
         GeometryReader { proxy in
             let transportButtonSize: CGFloat = 62 * 0.7
             let transportIconSize: CGFloat = 44 * 0.7
-            let transportReservedWidth: CGFloat = 430 * 0.7
+            let transportReservedWidth: CGFloat = 502 * 0.7 // 7 buttons incl. scissors (was 430)
             let transportHorizontalSpacing: CGFloat = 6 * 0.7
 
             FooterVideoTransportControlsView(

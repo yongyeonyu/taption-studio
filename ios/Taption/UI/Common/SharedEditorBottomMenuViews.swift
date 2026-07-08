@@ -48,8 +48,9 @@ struct BottomMenuBarView: View {
     private let expandedBarVerticalPadding: CGFloat = 2
     private let compactBarBottomPadding: CGFloat = 1
     private let expandedBarBottomPadding: CGFloat = 1
-    private let compactTransportReserveWidth: CGFloat = 406 * 0.7
-    private let expandedTransportReserveWidth: CGFloat = 430 * 0.7
+    // Widened for the 7th transport button (scissors); were 406 / 430 (6 buttons).
+    private let compactTransportReserveWidth: CGFloat = 474 * 0.7
+    private let expandedTransportReserveWidth: CGFloat = 502 * 0.7
     private let compactTransportVerticalLift: CGFloat = 8 * 0.7
     private let expandedTransportVerticalLift: CGFloat = 12 * 0.7
     private let compactTransportHorizontalSpacing: CGFloat = 5 * 0.7
