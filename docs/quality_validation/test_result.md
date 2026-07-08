@@ -22,7 +22,7 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
 - latest v01.00.64 release-candidate validation:
   - KPD full current-HEAD review returned 수정채택 with no release-blocking
     findings:
-    `docs/agent_communication/sentinel/handoffs/20260707T070506Z-cpd-current-main-head-full-review-before-release.md`.
+    `docs/archive_legacy/handoff_packets_20260708/20260707T070506Z-cpd-current-main-head-full-review-before-release.md`.
   - `Scripts/validate_version.sh` passed with `Version OK: 01.00.64`.
   - `git diff --check` passed.
   - Focused retained/version/live-gate script tests passed, and full script
@@ -279,7 +279,7 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     `timeline_playback_tick_coalescing_budget`: sample count, p95/max interval,
     expected interval, jitter, inferred dropped-frame count, and source labels.
   - CPD review packet:
-    `docs/agent_communication/sentinel/handoffs/20260706T115216Z-cpd-c170-cadisplaylink-vsync-frame-timing-instrument.md`
+    `docs/archive_legacy/handoff_packets_20260708/20260706T115216Z-cpd-c170-cadisplaylink-vsync-frame-timing-instrument.md`
     was 수정채택.
   - Focused simulator test passed on `iPad Air 11-inch (M4)`:
     `vsyncFrameTimingAccumulatorReportsCADisplayLinkBudgetFields`.
@@ -318,7 +318,7 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     `nle_multisource_composition_rebuild_request_coalesced` instead of
     cancelling and rebuilding the same composition.
   - CPD review packet:
-    `docs/agent_communication/sentinel/handoffs/20260706T114102Z-cpd-nle-multisource-rebuild-coalescing-c169.md`
+    `docs/archive_legacy/handoff_packets_20260708/20260706T114102Z-cpd-nle-multisource-rebuild-coalescing-c169.md`
     was 수정채택.
   - Focused simulator tests passed on `iPad Air 11-inch (M4)`:
     `nlePlaybackRequestCoalescesWithInFlightMediaOpenRebuild`,
@@ -682,7 +682,7 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     simulator-feasible source/render slice.
 - latest KPD/NLE 100 transition-structure source validation:
   - KPD/Claude Code route passed `cpd_delegate.sh --status` and produced
-    `docs/agent_communication/sentinel/handoffs/20260706T002412Z-cpd-nle-100-transition-structure-audit.md`.
+    `docs/archive_legacy/handoff_packets_20260708/20260706T002412Z-cpd-nle-100-transition-structure-audit.md`.
   - `git diff --check` passed.
   - Generic iOS build passed:
     `ios/Reports/Logs/vad-speech-region-cache-generic-ios-build.log`.

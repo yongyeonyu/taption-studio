@@ -496,7 +496,7 @@
 ### `retained-playhead-proof-baseline-comparison-gate`
 
 - 완료: CPD handoff
-  `docs/agent_communication/sentinel/handoffs/20260706T190215Z-cpd-group-a-retained-render-spine-touch-physical-pro.md`
+  `docs/archive_legacy/handoff_packets_20260708/20260706T190215Z-cpd-group-a-retained-render-spine-touch-physical-pro.md`
   was received and Dex adopted the highest-priority retained-engine proof gap:
   the slice-1 wrapper previously ran only a flag-on candidate and did not prove
   `flag-on CPU <= flag-off`.
@@ -514,7 +514,7 @@
   `ios/Scripts/test_run_nle_retained_engine_playhead_probe.py`,
   `ios/Scripts/test_compare_nle_retained_engine_playhead_proof.py`,
   `docs/agent_communication/sentinel/handoff.md`,
-  `docs/agent_communication/sentinel/handoffs/20260706T190215Z-cpd-group-a-retained-render-spine-touch-physical-pro.md`.
+  `docs/archive_legacy/handoff_packets_20260708/20260706T190215Z-cpd-group-a-retained-render-spine-touch-physical-pro.md`.
 - 검증:
   - `python3 -m unittest ios/Scripts/test_compare_nle_retained_engine_playhead_proof.py
     ios/Scripts/test_run_nle_retained_engine_playhead_probe.py` 통과
@@ -585,7 +585,7 @@
 ### `cpd-group-a-d-proof-boundary-review`
 
 - 완료: CPD handoff
-  `docs/agent_communication/sentinel/handoffs/20260706T181204Z-cpd-action_items-group-a-d-proof-boundary-and-false-.md`
+  `docs/archive_legacy/handoff_packets_20260708/20260706T181204Z-cpd-action_items-group-a-d-proof-boundary-and-false-.md`
   was received and adopted as read-only proof-boundary review for Group A/D.
 - 채택한 판단:
   - `analyze_project_open_timing.py` is not proof until the app emits the
@@ -684,7 +684,7 @@
 ### `proof-false-ok-gate-hardening`
 
 - 완료: CPD handoff
-  `docs/agent_communication/sentinel/handoffs/20260706T183559Z-cpd-action_items-proof-boundary-review-after-aaa59d2.md`
+  `docs/archive_legacy/handoff_packets_20260708/20260706T183559Z-cpd-action_items-proof-boundary-review-after-aaa59d2.md`
   was received and Dex adopted the two highest-risk false-ok blockers.
 - 완료: touch-latency live audit can no longer accept a comprehensive physical
   two-finger slice row from status text alone. The row must explicitly report
@@ -701,7 +701,7 @@
   `ios/Scripts/analyze_photos_project_reopen_log.py`,
   `ios/Scripts/test_analyze_photos_project_reopen_log.py`,
   `docs/agent_communication/sentinel/handoff.md`,
-  `docs/agent_communication/sentinel/handoffs/20260706T183559Z-cpd-action_items-proof-boundary-review-after-aaa59d2.md`.
+  `docs/archive_legacy/handoff_packets_20260708/20260706T183559Z-cpd-action_items-proof-boundary-review-after-aaa59d2.md`.
 - 검증:
   - `python3 -m unittest ios/Scripts/test_analyze_photos_project_reopen_log.py
     ios/Scripts/test_audit_live_action_item_gates.py` 통과 (`26 tests`).
@@ -719,7 +719,7 @@
 ### `cpd-opencut-render-architecture-deep-dive`
 
 - 완료: CPD clean-room deep dive
-  `docs/agent_communication/sentinel/handoffs/20260706T172704Z-cpd-opencut-render-arch-deep-dive.md`
+  `docs/archive_legacy/handoff_packets_20260708/20260706T172704Z-cpd-opencut-render-arch-deep-dive.md`
   was received for OpenCut v0.3.0 render architecture versus Taption's retained
   NLE spine.
 - Dex 판정: 수정채택. The architecture comparison supports the existing
@@ -738,7 +738,7 @@
 ### `cpd-high-tier-stt-owner-decision-evidence-audit`
 
 - 완료: 크PD read-only audit
-  `docs/agent_communication/sentinel/handoffs/20260706T172154Z-cpd-action_items-high-tier-stt-owner-decision-audit-.md`
+  `docs/archive_legacy/handoff_packets_20260708/20260706T172154Z-cpd-action_items-high-tier-stt-owner-decision-audit-.md`
   를 회수했다. Runtime evidence
   `docs/agent_communication/runtime/cpd/20260706T172154Z-cpd.json` records
   `terminal_reason=completed`, `stop_reason=end_turn`, and
@@ -759,7 +759,7 @@
 ### `cleanroom-passthrough-export-candidate-intake`
 
 - 완료: CPD candidate handoff
-  `docs/agent_communication/sentinel/handoffs/20260706T172103Z-cpd-cleanroom-passthrough-export-candidate.md`
+  `docs/archive_legacy/handoff_packets_20260708/20260706T172103Z-cpd-cleanroom-passthrough-export-candidate.md`
   was received as a clean-room idea for SRT sidecar + original-video passthrough
   export.
 - Dex 판정: 보류 / non-live candidate. The idea may become a future export
@@ -773,7 +773,7 @@
 ### `cpd-capcut-opencut-public-reference-review`
 
 - 완료: 크PD broad review를 충분히 기다린 결과
-  `docs/agent_communication/sentinel/handoffs/20260706T171227Z-cpd-capcut-opencut-public-repo-applicability-review-.md`
+  `docs/archive_legacy/handoff_packets_20260708/20260706T171227Z-cpd-capcut-opencut-public-repo-applicability-review-.md`
   가 `DEX_REVIEW_READY`로 생성됐다. Runtime evidence
   `docs/agent_communication/runtime/cpd/20260706T171227Z-cpd.json` records
   `terminal_reason=completed`, `stop_reason=end_turn`, and
@@ -795,7 +795,7 @@
 - Owner files:
   `docs/planning_queue/ACTION_ITEMS.md`,
   `docs/agent_communication/sentinel/handoff.md`,
-  `docs/agent_communication/sentinel/handoffs/20260706T171227Z-cpd-capcut-opencut-public-repo-applicability-review-.md`.
+  `docs/archive_legacy/handoff_packets_20260708/20260706T171227Z-cpd-capcut-opencut-public-repo-applicability-review-.md`.
 - Proof boundary: this closes only the CPD reference review and routing
   classification. It does not implement any Group C/E feature, does not change
   app code, and does not close any connected-device behavior proof.
@@ -1071,7 +1071,7 @@
 - 크피디 통신 확인: `cpd_delegate.sh --status` returned `status=ready`, and
   `cpd_delegate.sh --probe` created a physical handoff packet successfully.
 - 크피디 수정채택: latest launch-freeze handoff
-  `docs/agent_communication/sentinel/handoffs/20260706T131631Z-cpd-nle-slice-0-next-implementation-launch-resolved-.md`
+  `docs/archive_legacy/handoff_packets_20260708/20260706T131631Z-cpd-nle-slice-0-next-implementation-launch-resolved-.md`
   recommended in-place static-let freeze over a separate `ResolvedFlags`
   struct, sibling policy inclusion, and `WaveformLowResolutionCacheTests`
   setenv removal; Dex adopted those boundaries.
@@ -1262,7 +1262,7 @@
   `ios/Taption/UX/Release/PlaybackPerformanceMonitor.swift`,
   `ios/TaptionTests/UX/PlaybackPerformanceMonitorTests.swift`.
 - 크피디 판정:
-  `docs/agent_communication/sentinel/handoffs/20260706T115216Z-cpd-c170-cadisplaylink-vsync-frame-timing-instrument.md`
+  `docs/archive_legacy/handoff_packets_20260708/20260706T115216Z-cpd-c170-cadisplaylink-vsync-frame-timing-instrument.md`
   를 수정채택했다. 크피디는 실측 지점이 protected
   `TimelineViewportCanvas.swift`의 CADisplayLink뿐이라고 지적했고, Dex는
   additive-only instrumentation으로 그 지점을 사용했다.
@@ -1332,7 +1332,7 @@
   `ios/Taption/UI/Release/ContentViewModel.swift`,
   `ios/Taption/UI/Release/ContentViewModel+NLEMulticlip.swift`,
   `ios/TaptionTests/UI/ContentViewModelTests+NLERuntimeRestore.swift`.
-- 크피디 판정: `docs/agent_communication/sentinel/handoffs/20260706T114102Z-cpd-nle-multisource-rebuild-coalescing-c169.md`
+- 크피디 판정: `docs/archive_legacy/handoff_packets_20260708/20260706T114102Z-cpd-nle-multisource-rebuild-coalescing-c169.md`
   를 수정채택했다. 크피디는 read-only로 F1/F2 same-cacheKey in-flight 중복
   rebuild를 지적했고, Dex는 단일 cacheKey string보다 조금 더 명시적인
   in-flight request state로 구현했다.
@@ -1898,7 +1898,7 @@
   `totalFrames`, and selected clip ID, so high-frequency playback/layout
   refreshes reuse the same block array while selection, label, or frame changes
   still rebuild immediately. This follows the KPD recommendation in
-  `docs/agent_communication/sentinel/handoffs/20260706T004330Z-cpd-touch-latency-and-nle-responsiveness-next-slice-.md`.
+  `docs/archive_legacy/handoff_packets_20260708/20260706T004330Z-cpd-touch-latency-and-nle-responsiveness-next-slice-.md`.
   Validation passed: `git diff --check`, focused simulator method tests
   `NLEMulticlipTimelinePlannerTests/clipStripBlocksResolveTimelineFractionsAndSelection`,
   `clipStripBlockCacheReusesBlocksForUnchangedSignature`,
@@ -8348,7 +8348,7 @@
     - `AGENTS.md`
     - `docs/README.md`
     - `docs/workflow_operations/AGENT_HARNESS.md`
-    - `docs/agent_communication/cooperation.md`
+    - `docs/archive_legacy/agent_communication_20260708/cooperation.md`
     - `docs/nle_engine/README.md`
     - `docs/speech_stt/README.md`
 
@@ -8707,8 +8707,8 @@
     binary-size observation, owner decision, and software-codec release gate
     proof를 완료 증거로 보존했다.
   - 대표 proof:
-    - `docs/nle_engine/NLE_C71_RUNTIME_HOT_PATH_FINAL_GATE_CHECKPOINT_20260627.md`
-    - `docs/nle_engine/NLE_C85_VALIDATION_MATRIX_REAL_DEVICE_PROOF_CHECKPOINT_20260627.md`
+    - `docs/archive_legacy/nle_checkpoints_20260708/NLE_C71_RUNTIME_HOT_PATH_FINAL_GATE_CHECKPOINT_20260627.md`
+    - `docs/archive_legacy/nle_checkpoints_20260708/NLE_C85_VALIDATION_MATRIX_REAL_DEVICE_PROOF_CHECKPOINT_20260627.md`
     - `docs/archive_legacy/nle_checkpoints_20260628/NLE_C88_SOFTWARE_CODEC_RELEASE_GATE_APPROVAL_20260627.md`
     - `docs/validation_evidence/nle_validation_matrix_real_device_proof.json`
     - `docs/validation_evidence/software_codec_release_gate.json`

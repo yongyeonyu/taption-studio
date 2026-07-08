@@ -53,7 +53,7 @@
   `ios/Reports/BetaDeviceTest/20260628T164508Z-quick-ipad-basic-unlocked/device-terminate-status.txt`
   shows `status=terminated`.
 - Jammini current-run handoff:
-  `docs/agent_communication/sentinel/handoffs/review_real_device_ipad_validation_20260628_0148.md`
+  `docs/archive_legacy/handoff_packets_20260708/review_real_device_ipad_validation_20260628_0148.md`
 - `full` was not run because `basic` failed.
 
 ### Evidence
@@ -153,7 +153,7 @@
 
 ## Silence Segment Add/Edit/Delete Real-Device Validation (2026-06-28)
 
-- Source Handoff: `docs/agent_communication/sentinel/handoffs/review_silence_real_device_validation_20260628.md`
+- Source Handoff: `docs/archive_legacy/handoff_packets_20260708/review_silence_real_device_validation_20260628.md`
 
 ### 1. 검증 흐름 및 검증 포인트
 - **Silence Gap -> Add -> Edit Text**:
@@ -171,7 +171,7 @@
 
 ## Taption Goal Proof Split Analysis (2026-06-28)
 
-- Source Handoff: `docs/agent_communication/sentinel/handoffs/review_taption_goal_proof_split_20260628_0335.md`
+- Source Handoff: `docs/archive_legacy/handoff_packets_20260708/review_taption_goal_proof_split_20260628_0335.md`
 
 ### 1. False-Confidence Risks
 - **BM/광고 설정 혼재**: Paid-first 유료화 출시 기조에 구 Banner/Remove Ads UI가 혼재해 있을 때, 빌드 성공에만 의존하여 릴리즈 정렬 상태를 신뢰하는 리스크.
@@ -277,7 +277,7 @@
   - UI automation logs now include minimal action/surface/segment/count/frame
     fields for silence add/split/delete and subtitle text edits.
 - Jammini handoff:
-  - `docs/agent_communication/sentinel/handoffs/review_silence_real_device_validation_20260628.md`
+  - `docs/archive_legacy/handoff_packets_20260708/review_silence_real_device_validation_20260628.md`
   - Dex decision: 수정채택. The requested method map and logging fields were
     adopted; the delete assertion was narrowed from "all gaps are gone" to
     "the target silence gap is gone" because the trailing video gap is expected.

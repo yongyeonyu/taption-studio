@@ -64,13 +64,13 @@ execution are governed by `docs/nle_engine/NLE_EXECUTION_PROTOCOL.md`.
 ## Fixed Review Agents
 
 Taption keeps the standing review roles as local role cards under
-`docs/agent_communication/sentinel/agents/`.
+`docs/archive_legacy/agent_communication_20260708/sentinel_agents/`.
 
 | Agent | Role card | Default viewpoint |
 | --- | --- | --- |
-| `한결` | `docs/agent_communication/sentinel/agents/hangyeol.md` | Architecture, rollback safety, state ownership, async/resource lifetime |
-| `서린` | `docs/agent_communication/sentinel/agents/seorin.md` | QA skepticism, fixture truth, missing proof, false confidence, device edge cases |
-| `유진` | `docs/agent_communication/sentinel/agents/yujin.md` | Editor workflow, subtitle-editing trust, interaction clarity, visual density |
+| `한결` | `docs/archive_legacy/agent_communication_20260708/sentinel_agents/hangyeol.md` | Architecture, rollback safety, state ownership, async/resource lifetime |
+| `서린` | `docs/archive_legacy/agent_communication_20260708/sentinel_agents/seorin.md` | QA skepticism, fixture truth, missing proof, false confidence, device edge cases |
+| `유진` | `docs/archive_legacy/agent_communication_20260708/sentinel_agents/yujin.md` | Editor workflow, subtitle-editing trust, interaction clarity, visual density |
 
 These are review/support agents by default. They do not own final source edits,
 validation, release, commit, push, TestFlight, App Store, account, payment, tax,

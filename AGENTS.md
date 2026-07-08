@@ -11,8 +11,8 @@
 ## 새 채팅 시작 규칙
 - 먼저 이 파일 기준으로 현재 상태를 복구한다.
 - 바로 `git status --short`로 워크트리와 미커밋 변경을 확인한다.
-- Jammini/Antigravity는 운영에서 제외한다. 새 채팅 시작 시 `jammini_watchdog.sh`,
-  `jammini_delegate.sh`, Antigravity bootstrap/status/probe는 실행하지 않는다.
+- 새 채팅 시작 시 외부 자동 에이전트 bootstrap/status/probe/watch 명령은 실행하지 않는다.
+  KPD 협업은 대표님이 별도 채팅으로 프롬프트를 전달하고 결과를 다시 붙여넣는 수동 경로로만 진행한다.
 - 사용자가 별도 범위를 주지 않았다면, 현재 활성 hotfix 배치와 가장 가까운 owner 파일부터 읽고 좁게 수정한다.
 - 관련 없는 dirty worktree는 절대 되돌리지 않는다.
 - 구현 후에는 가장 작은 proving test부터 돌린다.
@@ -40,60 +40,37 @@
   - 첫 공개 릴리즈는 `iPad landscape + iPad portrait integrated edit mode`로 본다. 다음 device roadmap은 `iPhone support`다. 성능/해상도/메모리 정책은 `DeviceResourceManager`에 먼저 반영하고, 지원 기기 문서는 `docs/project_reference/COMPATIBLE_DEVICES.md`를 source of truth로 유지한다.
 
 ## 현재 작업 스냅샷
-- 기준 날짜: `2026-07-06`
+- 기준 날짜: `2026-07-08`
 - canonical branch: `main`
 - current working branch는 항상 `git status --short --branch`로 확인한다.
 - canonical project identity:
   - project: `ios/taption.xcodeproj`
   - scheme: `Taption`
   - bundle id: `com.taption.app`
-  - 현재 로컬/TestFlight 체크포인트는 `01.00.63 (120)`이다.
-  - latest shipped/TestFlight release: `01.00.63` / build `120` (`VALID` / `INTERNAL_ONLY`)
-  - latest local/device behavior checkpoint는 `docs/planning_queue/ACTION_ITEMS.md`의 current context와 live item rows를 우선한다.
-  - latest release tag: `v01.00.19`
-  - TestFlight build `120` is `VALID` / `INTERNAL_ONLY`, delivery UUID `11eede48-f022-43b7-83f5-6949bc34aa99`.
-  - connected iPad `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E` install / launch proof는 app `01.00.59 (116)` 기준으로 남아 있다.
-  - `01.00.19 (75)`는 docs/action queue cleanup, Debug/Beta real-device validation harness, and TestFlight closeout checkpoint다.
-  - `01.00.20 (76)`는 C107b playback publish coalescing local/iPad behavior checkpoint이며, TestFlight upload는 아직 별도 실행하지 않았다.
-  - `01.00.21 (77)`는 C108 boundary transaction proof local/iPad behavior checkpoint이며, TestFlight upload는 아직 별도 실행하지 않았다.
-  - `01.00.22 (78)`는 C109 boundary reducer local/iPad behavior checkpoint이며, TestFlight upload는 아직 별도 실행하지 않았다.
-  - `01.00.23 (79)`는 C110 localized boundary visual transaction local/iPad behavior checkpoint이며, TestFlight upload는 아직 별도 실행하지 않았다.
-  - `01.00.24 (80)`는 C111 playback overlay publish reducer local/iPad behavior checkpoint이며, TestFlight upload는 아직 별도 실행하지 않았다.
-  - `01.00.25 (81)`는 C112 boundary tick-skip owner selection local/iPad behavior checkpoint이며, TestFlight upload는 아직 별도 실행하지 않았다.
-  - `01.00.26 (82)`는 C113 visible-density primitive-pressure owner selection local/iPad behavior checkpoint이며, TestFlight upload는 아직 별도 실행하지 않았다.
-  - `01.00.27 (83)`는 C114 dense subtitle track primitive reducer local/iPad behavior checkpoint이며, TestFlight upload는 아직 별도 실행하지 않았다.
-  - `01.00.28 (84)`는 C105b text-visible playback probe and C114 input-hit-test preservation local/iPad behavior checkpoint이며, TestFlight upload는 아직 별도 실행하지 않았다.
-  - `01.00.29 (85)`는 C115 visible-text display-line cache and high-zoom retained playback prewarm local/iPad behavior checkpoint이며, TestFlight upload는 아직 별도 실행하지 않았다.
-  - `01.00.30 (86)`는 playhead/time widget intrinsic-width hardening local/iPad behavior checkpoint이며, TestFlight upload는 아직 별도 실행하지 않았다.
-  - `01.00.31 (87)`는 C116 retained static subtitle text raster layer and subtitle preview 240pt guard local/iPad behavior checkpoint이며, TestFlight upload는 아직 별도 실행하지 않았다.
-  - `01.00.32 (88)`는 C117 boundary position publish reducer and render-clock/compositor attribution local/iPad behavior checkpoint이며, TestFlight upload는 아직 별도 실행하지 않았다.
-  - `01.00.33 (89)`는 C118 high-zoom render-clock budget local/iPad behavior checkpoint이며, TestFlight upload는 아직 별도 실행하지 않았다.
-  - `01.00.34 (90)`는 C119 static text composited-surface cache local/iPad behavior checkpoint이며, TestFlight upload는 아직 별도 실행하지 않았다.
-  - `01.00.35 (91)`는 C120 viewport-overdraw attribution local/iPad behavior checkpoint이며, TestFlight upload는 아직 별도 실행하지 않았다.
-  - `01.00.36 (92)`는 C121 viewport layer clipping/reduction local/iPad behavior checkpoint이며, TestFlight upload는 아직 별도 실행하지 않았다.
-  - `01.00.37 (93)`는 C122 viewport-page static canvas fill cache local/iPad behavior checkpoint이며, TestFlight upload는 아직 별도 실행하지 않았다.
-  - `01.00.38 (94)`는 C123 viewport static canvas surface pruning local/iPad behavior checkpoint이며, TestFlight upload는 아직 별도 실행하지 않았다.
-  - `01.00.39 (95)`는 C124 viewport static text surface pruning local/iPad behavior checkpoint이며, TestFlight upload는 아직 별도 실행하지 않았다.
-  - `01.00.40 (96)`는 C125/C126 viewport static text source pruning and high-zoom retained render-window local/iPad behavior checkpoint이며, TestFlight upload는 아직 별도 실행하지 않았다.
-  - `01.00.63 (120)`는 current release-candidate/TestFlight checkpoint이며, live NLE/touch/waveform truth는 `docs/planning_queue/ACTION_ITEMS.md`와 `docs/quality_validation/test_result.md`의 최신 rows를 따른다.
-  - **최근 완료 세션**: 2026-06-27 기준으로 세션 #115 (Whisper C04 backend alternatives micro-spike review)가 완료되어 sentinel handoff 파일이 제출되었습니다. 덱스 판정은 수정채택이며, same-clip backend proof fields와 release/App Review/privacy blocker 기록은 반영했고 Apple SpeechAnalyzer native API spike, memory peak logging, 실제 third-party package integration은 후속으로 보류했습니다.
-  - 최신 연결 iPad install/launch truth는 `01.00.59 (116)` 기준이다. 최신 connected-iPad NLE playback proof는 build `108` 계열 report로 남아 있고, dirty waveform/cache source의 fresh device behavior proof는 아직 별도다. 세부 proof surface는 `docs/planning_queue/ACTION_ITEMS.md`와 `docs/quality_validation/test_result.md`를 따른다.
-  - latest UI regression proof는 `docs/quality_validation/test_result.md`의 최신 validation rows를 우선한다. Earlier playhead/widget restoration proof remains available at `playhead-widget-contract-20260629-r2`, `playhead-widget-contract-20260629-r2-editor_workflow`, and `playhead-placement-raw-proof-20260629T0830Z`.
-  - latest simulator-feasible NLE perceived-delay gate는 `2026-07-04` playback-start analyzer proof다. `ios/Scripts/analyze_nle_perceived_delay.py`의 `playback_start` alias는 기존 `whisper_progressive_proof_completed` aggregate를 사용해 `proof_simulated_edit_seek_playback_toggle`, `playback_stutter_status=measured_ok`, playback start command sample, frame-progress sample, progressed playback result, and `playback_toggle_start_command_p95_ms <= 33.4`를 요구한다. Focused proof는 `python3 -m unittest ios/Scripts/test_analyze_nle_perceived_delay.py` 23 tests 통과이며, 이는 local/simulator 분석기 게이트이고 connected-device playback/touch proof와는 별개다.
-  - TestFlight `VALID`와 iPad install/launch는 배포/실행 증거일 뿐 behavior proof가 아니다. 새 keyboard/popup/playback/NLE 회귀는 최신 `ios/Reports/Automation/*-input.jsonl`, app-container/iCloud logs, 사용자 artifact를 먼저 확인한다.
+  - current source version: `01.00.71 (128)`
+  - latest TestFlight checkpoint: `01.00.71` / build `128` (`VALID` / `INTERNAL_ONLY`)
+  - delivery UUID: `86bbc99c-7a85-4630-8220-7cde3ddc5aab`
+  - archive: `ios/Reports/Archives/Taption-01.00.71-128.xcarchive`
+  - export: `ios/Reports/TestFlightExport/01.00.71-128/Taption.ipa`
+  - upload log: `ios/Reports/Logs/testflight-upload-01.00.71-128.log`
+  - latest release note: `docs/release_notes/RELEASE_v01.00.71.md`
+  - latest main checkpoint at this AGENTS update: `8362d04b1 Fix edit-mode boundary navigation and slice undo`
+  - TestFlight `VALID`와 iPad install/launch는 배포/실행 증거일 뿐 behavior proof가 아니다.
+  - 최신 behavior truth는 `docs/planning_queue/ACTION_ITEMS.md`, `docs/quality_validation/test_result.md`,
+    최신 iCloud/app-container logs, 사용자 artifact를 우선한다.
+  - 남은 주요 device lane: boundary-jump visual single-highlight, low-zoom/fit-zoom frame-time,
+    Canvas/focus-LOD render-path wiring proof, edit-mode keyboard/subtitle focus regressions.
+  - 현재 성능 다음 유력 후보는 C114 dense subtitle track primitive reducer를 playback-only가 아니라
+    idle/fit-zoom drag 구간에도 적용하는 방향이다. 이 후속은 아직 main에 구현되지 않았다.
   - 구현 우선순위는 여전히 `docs/planning_queue/ACTION_ITEMS.md`가 source of truth다.
 
-## Codex x KPD 협업 체계
+## Codex x KPD 수동 협업 체계
 - `덱스`는 Codex 쪽 reviewer / final integrator / 검증 / 사용자 보고 owner다.
 - `크피디`는 대표님이 별도 채팅으로 프롬프트를 전달하고 결과를 다시 붙여넣는 수동 협업 경로로만 사용한다.
   - 덱스는 `cpd_delegate.sh`로 크피디를 직접 호출하지 않는다.
   - 덱스는 크피디에게 보낼 프롬프트와 회수 결과에 대한 리뷰/검증/판정만 담당한다.
   - 크피디 산출물은 대표님이 붙여넣은 채팅 내용, diff, branch, handoff 문서를 근거로 검토한다.
   - commit, push, TestFlight, App Store, iPad install/device proof, 최종 main 락인은 덱스/오너 영역이다.
-- Jammini/Antigravity는 운영에서 제외한다.
-  - 잼민이는 퇴사 처리된 에이전트로 간주한다.
-  - 덱스는 `jammini_watchdog.sh`, `jammini_delegate.sh`, Antigravity bootstrap/status/probe/watch를 실행하지 않는다.
-  - Jammini/Antigravity 산출물이나 ACK 라우팅은 더 이상 source of truth로 보지 않는다.
 - 비자명 구현 작업의 기본 운영은 KPD 구현 전담 / Dex 검증·최종 락인이다.
   - Dex가 직접 파일을 고치는 예외는 대표님이 명시적으로 “덱스가 직접 수정”이라고 지시한 경우다.
   - KPD 수정이 필요하면 Dex는 직접 패치하지 않고, 대표님이 KPD 채팅에 붙여넣을 프롬프트를 작성한다.
@@ -119,7 +96,7 @@
   - Release-adjacent backlog
   - Post-release roadmap
 - 실구현 전에 각 항목의 `Dex owner / Dex 확인 / 병렬 목표`를 우선한다.
-  기존 `Jammini owner` / `Jammini 승인 필요` 필드는 과거 운영 흔적으로 보고 실행 조건에서 제외한다.
+  과거 외부-agent 승인 필드는 현재 실행 조건에서 제외한다.
 
 ## 현재 워크트리에서 특히 건드리지 말아야 할 영역
 - 타임라인 / 터치위젯
@@ -346,11 +323,11 @@ cd ios && Scripts/write_morning_report.sh
 ## 새 채팅에서 이렇게 행동하면 된다
 - 이 파일만 보고 현재 브랜치와 dirty worktree를 확인한다.
 - 협업이 필요한 비자명 작업이면 KPD 수동 채팅 인계를 전제로 프롬프트를 작성한다.
-  `docs/agent_communication/cooperation.md`의 Jammini/Antigravity 항목은 historical reference로만 본다.
+  자동 delegate 라우팅 문서는 historical reference로만 보고 새 채팅 bootstrap에 사용하지 않는다.
 - 외부 agent harness 아이디어를 적용할 때는 `docs/workflow_operations/AGENT_HARNESS.md`의 source boundary와 completion contract를 먼저 확인한다.
 - 요청 종류에 맞는 최소 규율을 먼저 정한다. 원인 미상 버그는 재현과 경쟁 가설부터, 단건 구현은 좁은 루프부터, 장시간/다중트랙 작업은 `docs/planning_queue/ACTION_ITEMS.md` 또는 active handoff 증거 게이트부터 시작한다.
 - 그다음 `docs/planning_queue/ACTION_ITEMS.md` 최상단 item의 `Dex 확인`을 먼저 읽고 실행 범위를 고정한다.
-  `Jammini 승인 필요` 필드는 과거 운영 흔적으로 보고 현재 실행 조건에서 제외한다.
+  과거 외부-agent 승인 필드는 현재 실행 조건에서 제외한다.
 - 상세 구조와 디렉토리 지도는 `docs/project_reference/PROJECT_STRUCTURE.md`와 `docs/README.md`를 참고한다.
 - 사용자가 말하는 일상 용어와 코드 간의 정확한 매칭을 위해 항상 `docs/project_reference/term_mapping.md`를 먼저 참고한다.
 - 사용자의 최신 요청과 가장 가까운 owner 파일만 좁게 읽는다.
