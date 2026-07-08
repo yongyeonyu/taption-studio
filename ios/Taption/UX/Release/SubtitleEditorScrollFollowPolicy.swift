@@ -14,6 +14,7 @@ nonisolated enum SubtitleEditorScrollFollowSource: Equatable, Sendable {
     case historyEdit
     case editorSelection
     case keyboardNavigation
+    case boundaryJump
 }
 
 nonisolated struct SubtitleEditorVisibleTargetRequest: Equatable, Sendable {
@@ -89,7 +90,7 @@ nonisolated enum SubtitleEditorScrollFollowPolicy {
         switch source {
         case .timelineTrackpad, .keyboardNavigation:
             .keepVisible(padding: trackpadKeepVisiblePadding)
-        case .none, .globalCanvas, .playback, .historyEdit, .editorSelection:
+        case .none, .globalCanvas, .playback, .historyEdit, .editorSelection, .boundaryJump:
             .center
         }
     }
@@ -98,7 +99,7 @@ nonisolated enum SubtitleEditorScrollFollowPolicy {
         source: SubtitleEditorScrollFollowSource
     ) -> Bool {
         switch source {
-        case .globalCanvas, .timelineTrackpad, .playback, .keyboardNavigation:
+        case .globalCanvas, .timelineTrackpad, .playback, .keyboardNavigation, .boundaryJump:
             false
         case .none, .historyEdit, .editorSelection:
             true
@@ -120,7 +121,7 @@ nonisolated enum SubtitleEditorScrollFollowPolicy {
         switch source {
         case .globalCanvas, .timelineTrackpad:
             return true
-        case .none, .playback, .historyEdit, .editorSelection, .keyboardNavigation:
+        case .none, .playback, .historyEdit, .editorSelection, .keyboardNavigation, .boundaryJump:
             return false
         }
     }

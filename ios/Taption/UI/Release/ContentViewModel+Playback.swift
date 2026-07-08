@@ -426,7 +426,7 @@ extension ContentViewModel {
         let boundaries = subtitles.map { FrameClockSync.frame(for: $0.start, fps: fps) }.sorted()
         let frameThreshold = max(videoState.currentFrame - max(1, Int((fps * 0.15).rounded())), 0)
         let targetFrame = boundaries.last(where: { $0 < frameThreshold }) ?? 0
-        seek(toFrame: targetFrame)
+        seek(toFrame: targetFrame, clearsSelection: false)
         syncEditorSelectionAfterBoundaryJump()
         logAutomation("video_jump_previous_boundary", fields: ["target_frame": .int(targetFrame)])
     }
@@ -440,7 +440,7 @@ extension ContentViewModel {
             totalFrames: editableTimelineTotalFrames
         )
         let targetFrame = boundaries.first(where: { $0 > frameThreshold }) ?? fallback
-        seek(toFrame: targetFrame)
+        seek(toFrame: targetFrame, clearsSelection: false)
         syncEditorSelectionAfterBoundaryJump()
         logAutomation("video_jump_next_boundary", fields: ["target_frame": .int(targetFrame)])
     }

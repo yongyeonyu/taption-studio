@@ -2,6 +2,11 @@ import SwiftUI
 import Combine
 import UIKit
 
+nonisolated enum EditorPlaybackBoundaryJumpDirection {
+    case backward
+    case forward
+}
+
 extension EditorCanvasView {
     func resolvedLandscapeEditingVideoStartX(
         padLandscapeLayout: EditorPadLandscapeLayout?
@@ -283,7 +288,7 @@ extension EditorCanvasView {
                 iconFontSize: transportIconSize,
                 buttonSpacing: transportHorizontalSpacing,
                 onJumpBackward: {
-                    handleLandscapeEditingPlaybackBoundaryJump(
+                    handleEditingPlaybackBoundaryJump(
                         direction: .backward,
                         layout: layout,
                         action: onJumpBackward
@@ -296,7 +301,7 @@ extension EditorCanvasView {
                 },
                 onStepForwardFrame: onStepForwardFrame,
                 onJumpForward: {
-                    handleLandscapeEditingPlaybackBoundaryJump(
+                    handleEditingPlaybackBoundaryJump(
                         direction: .forward,
                         layout: layout,
                         action: onJumpForward
@@ -361,23 +366,26 @@ extension EditorCanvasView {
         )
     }
 
-    private enum LandscapeEditingPlaybackJumpDirection {
-        case backward
-        case forward
-    }
-
-    private func handleLandscapeEditingPlaybackBoundaryJump(
-        direction: LandscapeEditingPlaybackJumpDirection,
-        layout: EditorFrameLayout,
+    func handleEditingPlaybackBoundaryJump(
+        direction: EditorPlaybackBoundaryJumpDirection,
+        layout: EditorFrameLayout? = nil,
         action: () -> Void
     ) {
         let targetFrame = landscapeEditingPlaybackBoundaryTargetFrame(direction: direction)
         action()
-        centerLandscapeEditingTimeline(on: targetFrame, layout: layout, source: "landscape_playback_jump")
+        syncEditingBoundaryJumpEditingTarget(at: targetFrame)
+        if let layout {
+            centerLandscapeEditingTimeline(
+                on: targetFrame,
+                layout: layout,
+                source: "landscape_playback_jump",
+                scrollFollowSource: .boundaryJump
+            )
+        }
     }
 
     private func landscapeEditingPlaybackBoundaryTargetFrame(
-        direction: LandscapeEditingPlaybackJumpDirection
+        direction: EditorPlaybackBoundaryJumpDirection
     ) -> Int {
         let fps = videoState.normalizedFPS
         let subtitles = timelineSubtitles.isEmpty ? editorSubtitles : timelineSubtitles
@@ -401,7 +409,8 @@ extension EditorCanvasView {
     private func centerLandscapeEditingTimeline(
         on frame: Int,
         layout: EditorFrameLayout,
-        source: String
+        source: String,
+        scrollFollowSource: SubtitleEditorScrollFollowSource = .timelineTrackpad
     ) {
         guard let timelineSlot = layout.slot(for: .timelineStack) else { return }
         let targetFrame = FrameClockSync.clampedFrame(frame, totalFrames: timelineTotalFrames)
@@ -409,7 +418,7 @@ extension EditorCanvasView {
         transaction.disablesAnimations = true
         withTransaction(transaction) {
             timelineNavigationFocusFrame = targetFrame
-            subtitleEditorScrollFollowSource = .timelineTrackpad
+            subtitleEditorScrollFollowSource = scrollFollowSource
             timelineSelectionFollowBehavior = .center
             timelineSelectionFocusToken = "\(source):\(targetFrame):\(UUID().uuidString)"
             timelineViewportState.centerOnFrame(
@@ -419,6 +428,41 @@ extension EditorCanvasView {
                 contentWidth: timelineZoomState.contentWidth(fitting: timelineSlot.frame.width)
             )
         }
+    }
+
+    private func syncEditingBoundaryJumpEditingTarget(at frame: Int) {
+        guard editorMode.isEditing else { return }
+        let rows = timelineSubtitles.isEmpty ? editorSubtitles : timelineSubtitles
+        let index = FrameClockSegmentIndex(
+            subtitles: rows,
+            fps: videoState.normalizedFPS
+        )
+        guard let targetID = PlaybackSubtitleSync.boundaryJumpSelectionID(
+            in: index,
+            currentFrame: frame
+        ) else {
+            return
+        }
+
+        let sourceID = editingTimelineSubtitleID
+            ?? editingSubtitleEditorID
+            ?? selectedSubtitleID
+            ?? activeSubtitleID
+        textInputNavigationController.beginFastVerticalNavigation(
+            to: targetID,
+            from: sourceID
+        )
+        cancelDeferredSubtitleEditTextFocus()
+        subtitleEditTextFocusTargetID = nil
+        editorMode = editorMode.updatingEditingTarget(
+            targetID,
+            focusState: .keyboardRetained
+        )
+        subtitleEditorScrollFollowSource = .boundaryJump
+        timelineNavigationFocusFrame = FrameClockSync.clampedFrame(
+            frame,
+            totalFrames: timelineTotalFrames
+        )
     }
 }
 

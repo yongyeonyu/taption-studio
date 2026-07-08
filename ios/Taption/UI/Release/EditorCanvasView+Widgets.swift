@@ -867,7 +867,12 @@ extension EditorCanvasView {
                     || voiceInputSpeechSessionState?.phase == .finalizing,
                 isVideoLoaded: isVideoLoaded,
                 isPlaying: isPlaying,
-                onJumpBackward: onJumpBackward,
+                onJumpBackward: {
+                    handleEditingPlaybackBoundaryJump(
+                        direction: .backward,
+                        action: onJumpBackward
+                    )
+                },
                 onStepBackwardFrame: onStepBackwardFrame,
                 onTogglePlayback: {
                     if isEditingOrRetainingKeyboard(editorUIMode: editorUIMode) {
@@ -880,7 +885,12 @@ extension EditorCanvasView {
                     requestTrackpadTabTiming(source: "main_playback_transport")
                 },
                 onStepForwardFrame: onStepForwardFrame,
-                onJumpForward: onJumpForward,
+                onJumpForward: {
+                    handleEditingPlaybackBoundaryJump(
+                        direction: .forward,
+                        action: onJumpForward
+                    )
+                },
                 onSlice: performPlayheadSlice,
                 isSliceEnabled: playheadSliceEnabled,
                 onSaveSRT: {

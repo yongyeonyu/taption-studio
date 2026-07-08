@@ -387,6 +387,14 @@ struct PlayheadInteractiveSliceLayout: Equatable, Sendable {
     let segmentBlockHeight: CGFloat
     let subtitleBottomY: CGFloat
 
+    var handleRailMinY: CGFloat {
+        min(clipBottomY, segmentTopY)
+    }
+
+    var handleRailMaxY: CGFloat {
+        max(clipBottomY, segmentTopY)
+    }
+
     static func resolve(
         waveformWidgetFrame: CGRect,
         subtitleSegmentsWidgetFrame: CGRect,

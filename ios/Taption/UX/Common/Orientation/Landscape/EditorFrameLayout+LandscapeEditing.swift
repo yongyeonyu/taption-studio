@@ -58,7 +58,7 @@ extension EditorFrameLayout {
         return [
             .touchpad: EditorFramePercentRect(minX: -50, maxX: controlMinX, minY: 0, maxY: 30),
             .timelineStack: EditorFramePercentRect(minX: -50, maxX: controlMinX, minY: 30, maxY: 80),
-            .subtitleEditor: EditorFramePercentRect(minX: -50, maxX: videoStartX, minY: 80, maxY: 100),
+            .subtitleEditor: EditorFramePercentRect(minX: -50, maxX: controlMinX, minY: 80, maxY: 100),
             .mainPlayback: EditorFramePercentRect(
                 minX: playbackMinX,
                 maxX: playbackMaxX,

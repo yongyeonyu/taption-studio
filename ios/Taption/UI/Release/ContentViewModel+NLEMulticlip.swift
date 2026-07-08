@@ -1846,6 +1846,8 @@ extension ContentViewModel {
         }
 
         let previousClips = nleTimelineClips
+        let editSnapshotBefore = currentNLETimelineEditSnapshot()
+        let subtitlesBefore = subtitles
         let speechRangeCountBefore = waveformSpeechRanges.count
         reconcileNLERuntimeAssets(previousClips: previousClips, updatedClips: result.clips)
         nleTimelineClips = result.clips
@@ -1854,6 +1856,7 @@ extension ContentViewModel {
             updatedClips: result.clips
         )
         self.selectedNLEClipID = result.keptClipID
+        registerNLETimelineEdit(before: editSnapshotBefore, beforeSubtitles: subtitlesBefore)
         refreshNLETimelineUnsavedChanges()
         let focusedFrame = min(
             max(videoState.currentFrame, result.timelineStartFrame),
