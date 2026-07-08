@@ -31,6 +31,7 @@ final class TimelineRenderClock {
     private var fallbackTime: TimeInterval = 0
     private var anchorUptime: TimeInterval = 0
     private var consumer: FrameConsumer?
+    private var segmentSurfaceConsumer: FrameConsumer?
     private(set) var tickCount: UInt64 = 0
 
     // Dark-path-only clock health telemetry. This clock only runs behind
@@ -69,6 +70,14 @@ final class TimelineRenderClock {
 
     func setConsumer(_ consumer: FrameConsumer?) {
         self.consumer = consumer
+    }
+
+    /// Slice-2 spine: second consumer slot for the retained segment
+    /// surface host, which mounts BELOW the SwiftUI content while the
+    /// playhead host stays above it. Same per-vsync contract as
+    /// `setConsumer`.
+    func setSegmentSurfaceConsumer(_ consumer: FrameConsumer?) {
+        self.segmentSurfaceConsumer = consumer
     }
 
     func updateSnapshot(_ snapshot: TimelineSnapshot) {
@@ -135,7 +144,7 @@ final class TimelineRenderClock {
     }
 
     private func tickOnce() {
-        guard let consumer else { return }
+        guard consumer != nil || segmentSurfaceConsumer != nil else { return }
         let time = currentSampledTime()
         let frame = FrameClockSync.clampedFrame(
             FrameClockSync.frame(for: time, fps: snapshot.fps, mode: .nearest),
@@ -146,17 +155,16 @@ final class TimelineRenderClock {
             recordTickHealth()
         }
         let sampledContentOffsetX = contentOffsetXForSampledTime(time)
-        consumer(
-            snapshot,
-            TimelineFrameInput(
-                playheadTime: time,
-                playheadFrame: frame,
-                contentOffsetX: sampledContentOffsetX,
-                contentWidth: contentWidth,
-                viewportWidth: viewportWidth,
-                isPlaying: isPlaying
-            )
+        let frameInput = TimelineFrameInput(
+            playheadTime: time,
+            playheadFrame: frame,
+            contentOffsetX: sampledContentOffsetX,
+            contentWidth: contentWidth,
+            viewportWidth: viewportWidth,
+            isPlaying: isPlaying
         )
+        consumer?(snapshot, frameInput)
+        segmentSurfaceConsumer?(snapshot, frameInput)
         logClockHealthIfNeeded()
     }
 

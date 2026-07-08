@@ -894,6 +894,11 @@ struct TimelineViewportCanvas<Content: View>: View {
     let contentInvalidationID: AnyHashable?
     let content: (TimelineViewportLayout, CGSize) -> Content
     let playTimePublisher: PassthroughSubject<(currentTime: TimeInterval, currentFrame: Int), Never>?
+    // Slice-2 spine (dark-flagged): document segments + version feeding the
+    // engine snapshot, and the retained segment surface config for the host.
+    let spineSegments: [TimelineSnapshot.Segment]
+    let spineDocumentVersion: UInt64
+    let spineSegmentSurface: TimelineSegmentSurfaceLayerConfig?
 
     @State private var isPlayheadScrubbing = false
     @State private var localPlayheadFrame: Double = 0
@@ -936,6 +941,9 @@ struct TimelineViewportCanvas<Content: View>: View {
         diagnosticSurfaceRole: String = "timeline_viewport",
         contentInvalidationID: AnyHashable? = nil,
         playTimePublisher: PassthroughSubject<(currentTime: TimeInterval, currentFrame: Int), Never>? = nil,
+        spineSegments: [TimelineSnapshot.Segment] = [],
+        spineDocumentVersion: UInt64 = 0,
+        spineSegmentSurface: TimelineSegmentSurfaceLayerConfig? = nil,
         @ViewBuilder content: @escaping (TimelineViewportLayout, CGSize) -> Content
     ) {
         self.videoState = videoState
@@ -966,7 +974,94 @@ struct TimelineViewportCanvas<Content: View>: View {
         self.diagnosticSurfaceRole = diagnosticSurfaceRole
         self.contentInvalidationID = contentInvalidationID
         self.playTimePublisher = playTimePublisher
+        self.spineSegments = spineSegments
+        self.spineDocumentVersion = spineDocumentVersion
+        self.spineSegmentSurface = spineSegmentSurface
         self.content = content
+    }
+
+    /// Slice-2 spine: one place that assembles the engine snapshot from
+    /// the document inputs this canvas was given.
+    private func makeSpineSnapshot() -> TimelineSnapshot {
+        TimelineSnapshot(
+            documentVersion: spineDocumentVersion,
+            totalFrames: max(1, totalFrames),
+            fps: videoState.normalizedFPS,
+            segments: spineSegments,
+            clips: []
+        )
+    }
+
+    /// Slice-1 spine playhead host plus the slice-2 idle re-sync hooks,
+    /// extracted so the ZStack body stays type-checkable.
+    private func spinePlayheadHost(
+        layout: TimelineViewportLayout,
+        size: CGSize,
+        isInterpolatingPlayback: Bool
+    ) -> some View {
+        let playheadUIColor = UIColor(
+            Color.playheadAccent(
+                for: isPlayheadScrubbing ? .moving : playheadVisualState,
+                whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
+            )
+        )
+        return TimelineTrackHostView(
+            renderClock: spineRenderClock,
+            playheadColor: playheadUIColor,
+            playheadTopY: 0,
+            playheadHeight: playheadLineEndY ?? size.height
+        )
+        .frame(width: size.width, height: size.height)
+        .allowsHitTesting(false)
+        .onAppear {
+            syncSpineIdleState(
+                layout: layout,
+                currentTime: videoState.currentTime,
+                isInterpolatingPlayback: isInterpolatingPlayback
+            )
+        }
+        .onChange(of: layout.contentOffsetX) { _, _ in
+            syncSpineIdleState(
+                layout: layout,
+                currentTime: videoState.currentTime,
+                isInterpolatingPlayback: isInterpolatingPlayback
+            )
+        }
+        .onChange(of: layout.contentWidth) { _, _ in
+            syncSpineIdleState(
+                layout: layout,
+                currentTime: videoState.currentTime,
+                isInterpolatingPlayback: isInterpolatingPlayback
+            )
+        }
+        .onChange(of: spineDocumentVersion) { _, _ in
+            syncSpineIdleState(
+                layout: layout,
+                currentTime: videoState.currentTime,
+                isInterpolatingPlayback: isInterpolatingPlayback
+            )
+        }
+    }
+
+    /// Slice-2 spine: push the current document + viewport into the engine
+    /// clock outside playback so the retained layers stay correct during
+    /// idle scroll/zoom (the clock emits one settling tick when paused).
+    /// Never called while interpolating playback — the playback receive
+    /// path owns the clock then, and pausing it here would stall it.
+    private func syncSpineIdleState(
+        layout: TimelineViewportLayout,
+        currentTime: TimeInterval,
+        isInterpolatingPlayback: Bool
+    ) {
+        guard TimelineRenderSpinePolicy.isEnabled, !isInterpolatingPlayback else { return }
+        spineRenderClock.updateSnapshot(makeSpineSnapshot())
+        spineRenderClock.updateViewport(
+            contentOffsetX: layout.contentOffsetX,
+            contentWidth: layout.contentWidth,
+            viewportWidth: layout.viewportWidth,
+            fallbackTime: currentTime,
+            isPlaying: false
+        )
     }
 
     var body: some View {
@@ -1000,6 +1095,18 @@ struct TimelineViewportCanvas<Content: View>: View {
                 frameXCache: frameXCache
             )
             ZStack(alignment: .topLeading) {
+                if TimelineRenderSpinePolicy.isEnabled, let spineSegmentSurface {
+                    // Slice-2 spine (dark by default): retained single-surface
+                    // segment fills, mounted below the SwiftUI content so
+                    // text/chrome draw above; moved per tick by layer
+                    // transform from the same spine render clock.
+                    TimelineSegmentSurfaceHostView(
+                        renderClock: spineRenderClock,
+                        config: spineSegmentSurface
+                    )
+                    .frame(width: proxy.size.width, height: proxy.size.height)
+                    .allowsHitTesting(false)
+                }
                 invalidatingContent(layout: layout, size: proxy.size)
                     .frame(width: layout.contentWidth, height: proxy.size.height)
                     .offset(x: layout.contentOffsetX)
@@ -1008,19 +1115,11 @@ struct TimelineViewportCanvas<Content: View>: View {
                     // Engine path (dark by default): retained CALayer playhead
                     // moved per vsync by the single spine render clock — no
                     // SwiftUI body work per tick.
-                    TimelineTrackHostView(
-                        renderClock: spineRenderClock,
-                        playheadColor: UIColor(
-                            Color.playheadAccent(
-                                for: isPlayheadScrubbing ? .moving : playheadVisualState,
-                                whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
-                            )
-                        ),
-                        playheadTopY: 0,
-                        playheadHeight: playheadLineEndY ?? proxy.size.height
+                    spinePlayheadHost(
+                        layout: layout,
+                        size: proxy.size,
+                        isInterpolatingPlayback: isInterpolatingPlayback
                     )
-                    .frame(width: proxy.size.width, height: proxy.size.height)
-                    .allowsHitTesting(false)
                     .zIndex(100)
                     if videoState.totalFrames > 0, layout.isPlayheadVisible, showsPlayheadMarker {
                         TimelineViewportLocalizedPlayheadView(
@@ -1200,15 +1299,7 @@ struct TimelineViewportCanvas<Content: View>: View {
                     // to the single engine clock; it extrapolates between
                     // these model-rate anchors per vsync and mutates the
                     // retained playhead layer directly.
-                    spineRenderClock.updateSnapshot(
-                        TimelineSnapshot(
-                            documentVersion: 0,
-                            totalFrames: max(1, totalFrames),
-                            fps: videoState.normalizedFPS,
-                            segments: [],
-                            clips: []
-                        )
-                    )
+                    spineRenderClock.updateSnapshot(makeSpineSnapshot())
                     spineRenderClock.updateViewport(
                         contentOffsetX: layout.contentOffsetX,
                         contentWidth: layout.contentWidth,

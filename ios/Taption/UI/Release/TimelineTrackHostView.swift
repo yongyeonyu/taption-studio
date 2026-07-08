@@ -10,6 +10,176 @@ import UIKit
 ///
 /// The per-vsync path is `CATransaction`-wrapped position mutation only:
 /// no SwiftUI invalidation, no body re-evaluation, no heap allocation.
+/// Slice-2 spine: configuration for the retained single-surface segment
+/// track layer (dark-flagged; see `TimelineSegmentSurfaceLayerPolicy`).
+struct TimelineSegmentSurfaceLayerConfig: Equatable {
+    let topY: CGFloat
+    let height: CGFloat
+    let gapFillColor: UIColor
+    let subtitleFillColor: UIColor
+    let displayScale: CGFloat
+}
+
+/// Slice-2 spine: UIKit host for the retained single-surface segment
+/// track. Mounted BELOW the SwiftUI content (fills must sit under text
+/// and chrome) while `TimelineTrackHostView` keeps the playhead above;
+/// both consume the same `TimelineRenderClock` via separate slots.
+struct TimelineSegmentSurfaceHostView: UIViewRepresentable {
+    let renderClock: TimelineRenderClock
+    let config: TimelineSegmentSurfaceLayerConfig
+
+    func makeUIView(context: Context) -> TimelineSegmentSurfaceHostUIView {
+        let view = TimelineSegmentSurfaceHostUIView()
+        view.isUserInteractionEnabled = false
+        view.configure(config)
+        renderClock.setSegmentSurfaceConsumer { [weak view] snapshot, frameInput in
+            view?.applyFrame(snapshot: snapshot, frameInput: frameInput)
+        }
+        view.onDismantle = { [renderClock] in
+            renderClock.setSegmentSurfaceConsumer(nil)
+        }
+        return view
+    }
+
+    func updateUIView(_ view: TimelineSegmentSurfaceHostUIView, context: Context) {
+        view.configure(config)
+    }
+
+    static func dismantleUIView(_ view: TimelineSegmentSurfaceHostUIView, coordinator: ()) {
+        view.onDismantle?()
+    }
+}
+
+final class TimelineSegmentSurfaceHostUIView: UIView {
+    private let surfaceLayer = CALayer()
+    private var config: TimelineSegmentSurfaceLayerConfig?
+    private var rasterDocumentVersion: UInt64?
+    private var rasterContentWidth: CGFloat = 0
+    private var isRasterScheduled = false
+    var onDismantle: (() -> Void)?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .clear
+        surfaceLayer.anchorPoint = .zero
+        surfaceLayer.isHidden = true
+        surfaceLayer.actions = [
+            "position": NSNull(),
+            "bounds": NSNull(),
+            "hidden": NSNull(),
+            "transform": NSNull(),
+            "contents": NSNull()
+        ]
+        layer.addSublayer(surfaceLayer)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+
+    func configure(_ config: TimelineSegmentSurfaceLayerConfig) {
+        guard config != self.config else { return }
+        self.config = config
+        // Colors/metrics changed: the retained raster is stale.
+        rasterDocumentVersion = nil
+        rasterContentWidth = 0
+        surfaceLayer.contents = nil
+        surfaceLayer.isHidden = true
+    }
+
+    /// Per-vsync consumer (#6 slice-2): transform-only scalar math on the
+    /// hot path; the raster rebuilds asynchronously (one scheduled task)
+    /// on document mutation or crispness-bound breach.
+    func applyFrame(snapshot: TimelineSnapshot, frameInput: TimelineFrameInput) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        guard let config,
+              !snapshot.segments.isEmpty,
+              TimelineSegmentSurfaceRasterPlan.supportsSurface(
+                  currentContentWidth: frameInput.contentWidth
+              ) else {
+            surfaceLayer.isHidden = true
+            return
+        }
+        switch TimelineSegmentSurfaceRasterPlan.rasterDecision(
+            baseDocumentVersion: rasterDocumentVersion,
+            currentDocumentVersion: snapshot.documentVersion,
+            baseContentWidth: rasterContentWidth,
+            currentContentWidth: frameInput.contentWidth,
+            maxScaleDrift: SegmentTimelineStaticSurfaceTransformWiring.maxScaleDriftForCrispReuse
+        ) {
+        case .reuse(let scaleX):
+            guard surfaceLayer.contents != nil else {
+                surfaceLayer.isHidden = true
+                return
+            }
+            surfaceLayer.isHidden = false
+            surfaceLayer.position = CGPoint(x: frameInput.contentOffsetX, y: config.topY)
+            surfaceLayer.transform = CATransform3DMakeScale(scaleX, 1, 1)
+        case .reraster:
+            // Keep showing the previous raster (if any) until the fresh
+            // one lands so the track never flashes empty mid-gesture.
+            surfaceLayer.isHidden = surfaceLayer.contents == nil
+            scheduleRaster(snapshot: snapshot, frameInput: frameInput, config: config)
+        }
+    }
+
+    private func scheduleRaster(
+        snapshot: TimelineSnapshot,
+        frameInput: TimelineFrameInput,
+        config: TimelineSegmentSurfaceLayerConfig
+    ) {
+        guard !isRasterScheduled else { return }
+        isRasterScheduled = true
+        let baseContentWidth = frameInput.contentWidth
+        let contentOffsetX = frameInput.contentOffsetX
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.isRasterScheduled = false
+            guard self.config == config else { return }
+            let fillRects = TimelineSegmentSurfaceRasterPlan.fillRects(
+                segments: snapshot.segments,
+                totalFrames: snapshot.totalFrames,
+                contentWidth: baseContentWidth,
+                height: config.height
+            )
+            guard !fillRects.isEmpty else { return }
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = max(1, config.displayScale)
+            format.opaque = false
+            let renderer = UIGraphicsImageRenderer(
+                size: CGSize(width: baseContentWidth, height: config.height),
+                format: format
+            )
+            let image = renderer.image { rendererContext in
+                let cgContext = rendererContext.cgContext
+                for fill in fillRects {
+                    let color = fill.isGap ? config.gapFillColor : config.subtitleFillColor
+                    cgContext.setFillColor(color.cgColor)
+                    cgContext.fill(fill.rect)
+                }
+            }
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            self.surfaceLayer.contents = image.cgImage
+            self.surfaceLayer.bounds = CGRect(
+                x: 0,
+                y: 0,
+                width: baseContentWidth,
+                height: config.height
+            )
+            self.surfaceLayer.position = CGPoint(x: contentOffsetX, y: config.topY)
+            self.surfaceLayer.transform = CATransform3DIdentity
+            self.surfaceLayer.isHidden = false
+            CATransaction.commit()
+            self.rasterDocumentVersion = snapshot.documentVersion
+            self.rasterContentWidth = baseContentWidth
+        }
+    }
+}
+
 struct TimelineTrackHostView: UIViewRepresentable {
     let renderClock: TimelineRenderClock
     let playheadColor: UIColor
