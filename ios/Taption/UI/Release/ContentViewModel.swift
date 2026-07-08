@@ -481,6 +481,11 @@ final class ContentViewModel: ObservableObject {
     var lastPlaybackBoundaryPositionSuppressionTime: TimeInterval?
     var lastExplicitSeekUptime: TimeInterval?
     var lastExplicitSeekFrame: Int?
+    /// UI source of the exit request currently being routed (owner log
+    /// 20260708: an editor session closed ~5s after a trackpad drag with no
+    /// record of WHICH control fired it — this classifies mis-touch vs
+    /// routing bug on the next occurrence).
+    var pendingExitRequestSource: String?
     var playbackLastSyncWasBoundaryTransaction = false
     var playbackVisualActiveSubtitlePublishCount = 0
     var playbackLocalizedBoundaryVisualTransactionCount = 0

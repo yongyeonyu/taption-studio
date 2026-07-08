@@ -468,6 +468,50 @@ extension ContentViewModelTests {
         #expect(model.isHomeScreen == true)
     }
 
+    @Test func exitRequestStampsSourceIntoRoutedAndSessionExitDiagnostics() {
+        // Owner log 20260708: an editor session closed ~5s after a trackpad
+        // drag with no record of which control fired the exit. The routed
+        // source must reach both the routing event and editor_session_exited.
+        var routedEvents: [[String: AutomationLogValue]] = []
+        var exitedEvents: [[String: AutomationLogValue]] = []
+        let model = ContentViewModel(
+            previewMode: false,
+            monetizationState: .removeAdsActive,
+            automationLogger: { event, fields in
+                if event == "exit_request_routed" { routedEvents.append(fields) }
+                if event == "editor_session_exited" { exitedEvents.append(fields) }
+            }
+        )
+        let appExitRequester = RecordingAppExitRequester()
+        model.subtitles = SubtitleSegment.examples
+
+        model.handleExitRequest(source: "editor_bottom_menu_exit", appExitRequester: appExitRequester)
+
+        #expect(routedEvents.count == 1)
+        #expect(routedEvents.first?["source"] == .string("editor_bottom_menu_exit"))
+        #expect(routedEvents.first?["is_home_screen"] == .bool(false))
+        #expect(exitedEvents.count == 1)
+        #expect(exitedEvents.first?["source"] == .string("editor_bottom_menu_exit"))
+        #expect(model.pendingExitRequestSource == nil)
+    }
+
+    @Test func homeExitRequestStampsSourceIntoHomeExitDiagnostics() {
+        var homeExitEvents: [[String: AutomationLogValue]] = []
+        let model = ContentViewModel(
+            previewMode: false,
+            automationLogger: { event, fields in
+                if event == "home_exit_requested" { homeExitEvents.append(fields) }
+            }
+        )
+        let appExitRequester = RecordingAppExitRequester()
+
+        model.handleExitRequest(source: "home_menu_exit", appExitRequester: appExitRequester)
+
+        #expect(appExitRequester.didRequestExit == true)
+        #expect(homeExitEvents.count == 1)
+        #expect(homeExitEvents.first?["source"] == .string("home_menu_exit"))
+    }
+
     @Test func temporaryVoiceInputSegmentCreatesPlaceholderSubtitleAndLogs() throws {
         let recorder = AutomationEventRecorder()
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in

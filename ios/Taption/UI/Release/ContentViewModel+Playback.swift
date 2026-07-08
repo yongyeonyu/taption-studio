@@ -217,7 +217,14 @@ extension ContentViewModel {
         selectedSubtitleLoopTimeRange = nil
         isSelectedSubtitleLoopPlaybackActive = false
         statusMessage = AppUIStrings.editorExitedMessage
-        logAutomation("editor_session_exited", fields: ["status": .string("ok")])
+        logAutomation(
+            "editor_session_exited",
+            fields: [
+                "status": .string("ok"),
+                "source": .string(pendingExitRequestSource ?? "unspecified")
+            ]
+        )
+        pendingExitRequestSource = nil
     }
 
     func closeCurrentSubtitlesForRegeneration(source: String = "subtitle_editor_close_button") {

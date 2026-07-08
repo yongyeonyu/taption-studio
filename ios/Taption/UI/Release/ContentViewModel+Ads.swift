@@ -339,13 +339,39 @@ extension ContentViewModel {
 #endif
     }
 
-    func handleExitRequest() {
-        handleExitRequest(appExitRequester: SystemAppExitRequester())
+    func handleExitRequest(source: String = "unspecified") {
+        handleExitRequest(source: source, appExitRequester: SystemAppExitRequester())
     }
 
-    func handleExitRequest(appExitRequester: AppExitRequesting) {
+    func handleExitRequest(
+        source: String = "unspecified",
+        appExitRequester: AppExitRequesting
+    ) {
+        // Owner log 20260708: an editor session exited ~5s after a trackpad
+        // drag with nothing recording WHICH control routed the exit. Stamp the
+        // UI source and the time since the last explicit timeline seek so the
+        // next occurrence classifies as mis-touch (real exit control fired
+        // moments after a drag) vs routing bug (unexpected source).
+        pendingExitRequestSource = source
+        var routedFields: [String: AutomationLogValue] = [
+            "source": .string(source),
+            "is_home_screen": .bool(isHomeScreen),
+            "is_video_loaded": .bool(isVideoLoaded),
+            "status": .string("ok")
+        ]
+        if let lastExplicitSeekUptime {
+            let sinceSeek = ProcessInfo.processInfo.systemUptime - lastExplicitSeekUptime
+            routedFields["seconds_since_last_explicit_seek"] = .double((sinceSeek * 100).rounded() / 100)
+        }
+        logAutomation("exit_request_routed", fields: routedFields)
         if isHomeScreen {
-            logAutomation("home_exit_requested", fields: ["status": .string("requested")])
+            logAutomation(
+                "home_exit_requested",
+                fields: [
+                    "status": .string("requested"),
+                    "source": .string(source)
+                ]
+            )
             appExitRequester.requestAppExit()
             return
         }

@@ -47,7 +47,7 @@ struct ContentView: View {
                 },
                 onOpenProjectFile: { model.presentProjectBrowser() },
                 onHelp: { presentHelp() },
-                onExit: { model.handleExitRequest() },
+                onExit: { model.handleExitRequest(source: "home_menu_exit") },
                 onOpenProject: { entry in
                     model.openRecentProject(entry)
                 }
@@ -746,7 +746,7 @@ struct ContentView: View {
                 }
             },
             onHelp: { presentHelp() },
-            onExit: { model.handleExitRequest() },
+            onExit: { model.handleExitRequest(source: "editor_bottom_menu_exit") },
             onAdjustSubtitleBoundary: { segmentID, edge, targetFrame in
                 return model.adjustSubtitleBoundary(segmentID: segmentID, edge: edge, targetFrame: targetFrame)
             },
