@@ -162,6 +162,28 @@
     (순수 모델 hoist 헬퍼/서명, S2 추출용 pure seam + 테스트) — Dex coordination window에서 배선.
   - Owner files(추가): `ios/Taption/UI/Release/TimelineContexts.swift`,
     `ios/Taption/UI/Release/EditorCanvasView.swift`, `ios/Taption/UI/Release/ContentViewModel.swift`.
+  - **편집모드 렉·키보드 지연 리서치 확정 (2026-07-08 deep-research, 101에이전트·25클레임 중 20확인/5기각).**
+    위 3 slice 방향 검증됨 + 실행 세부 2건 + 설계 금지선. 이미 랜딩된 편집모드 dense reducer 확장 +
+    reset-log 폭주 수정이 최대 레버였음을 재확인.
+    - (1) **근본 원인 동일**: 편집모드 진입 렉과 키보드(`becomeFirstResponder`) 지연은 **둘 다** 메인스레드가
+      300+ 세그먼트 body 재평가로 점유돼 first-responder/키보드 이벤트가 그 뒤에서 대기하는 것 → S1~S3로
+      body 재평가를 줄이면 키보드 지연도 함께 완화(Apple: hang은 "거의 항상" 메인스레드, 단위작업 <100ms 예산).
+    - (2) **선택/편집 컬렉션 의존성 함정 = S1의 정확한 타깃 (Apple WWDC25 306, Instruments 검증)**:
+      세그먼트 뷰가 공유 `selectedIDs` Set 멤버십/`firstIndex`로 상태를 읽으면 `@Observable`이 전 세그먼트에
+      "컬렉션 전체" 의존성을 만들어 **선택 1건 변경이 300+ body 전체를 무효화**. 해법 = 아이템별 tightly-coupled
+      per-item `@Observable`(`isSelected`/`isEditing`)로 변경된 세그먼트 body만 재실행. Ownership: Dex 배선 +
+      device proof; KPD device-free 선행 = per-item view-model seam + 테스트.
+    - (3) **키보드 프리워밍 (독립 완화책, medium 신뢰)**: 기동/한가한 시점에 throwaway `UITextField`
+      `becomeFirstResponder`→`resignFirstResponder`로 첫 키보드 사전 캐시(첫 becomeFirstResponder 비용을
+      편집진입 밖으로 이동). 단 scene 기반 key window 필요(구 `windows.lastObject` deprecated), iOS17
+      out-of-process 키보드(iPhone) 이득 미입증, iPad in-process 잔존 가능(미확인). Ownership: 키보드 owner
+      파일(`EditorCanvasView+Keyboard.swift`) Dex + device 첫-키보드 지연 측정.
+    - **경계 (기각된 것 — 설계 근거로 쓰지 말 것)**: per-view '노드 수'는 1차 비용 동인 **아님**(0-3 기각;
+      진짜는 업데이트 **양** + body 비용) → dense reducer는 '재평가 수' 축소라 유효하나 순수 노드수 감소에
+      과투자 금지; fit-zoom 전세그 가시 시나리오에선 lazy 컨테이너 무효(0-3, 오프스크린 없음);
+      `drawingGroup()`/`Canvas` 래스터화는 렌더만 개선하고 CA-backed 뷰(UITextField)는 내부에서 placeholder로
+      대체 → 인라인 편집필드·핸들은 래스터 서브트리 **밖 오버레이** 필수(미검증 추론); 프로 NLE
+      (FCP/CapCut/LumaFusion) 밀집 타임라인 처리 방식은 검증 통과 소스 0(미답). 전체: 워크플로 `wf_ec2babce-bcd`.
 - **자막 트랙을 "비디오처럼" — single-surface + transform 근본안 (오너 아이디어 + KPD 종합 + OSS, 2026-07-08).**
   - 관찰(오너): 0% 줌에서 화면 가득 세그먼트가 올라간 상태로 드래그/이동하면 심하게 버벅임. 반문:
     "비디오는 훨씬 데이터가 많은데도 스크럽이 빠른데, 왜 자막 탐색이 이렇게 느린가?" + 제안: 전체를 다
