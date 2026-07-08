@@ -38,6 +38,13 @@ proof lane.
   `SegmentTimelineTextFocusLODPolicyTests`, and
   `SegmentTimelineCanvasDrawPlanTests`.
 - Generic iOS build passed.
+- Archive succeeded:
+  `ios/Reports/Archives/Taption-01.00.71-128.xcarchive`.
+- Export succeeded:
+  `ios/Reports/TestFlightExport/01.00.71-128/Taption.ipa`.
+- TestFlight upload succeeded and processed as `VALID` / `INTERNAL_ONLY`.
+  Delivery UUID: `86bbc99c-7a85-4630-8220-7cde3ddc5aab`.
+  Upload log: `ios/Reports/Logs/testflight-upload-01.00.71-128.log`.
 
 ## Remaining Device Proof
 
