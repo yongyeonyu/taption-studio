@@ -11,6 +11,7 @@ struct SegmentTimelineTextFocusLODPolicyTests {
         #expect(Policy.isActive(visibleBlockCount: 40, activationBlockCount: 32))
         #expect(Policy.isActive(visibleBlockCount: 32, activationBlockCount: 32))
         #expect(!Policy.isActive(visibleBlockCount: 10, activationBlockCount: 32))
+        #expect(!Policy.isActive(visibleBlockCount: 40, activationBlockCount: 0))
     }
 
     @Test func focusWindowIntersectsFrameRangeHalfOpen() {
