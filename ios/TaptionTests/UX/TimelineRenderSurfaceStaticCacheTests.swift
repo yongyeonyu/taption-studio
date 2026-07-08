@@ -1295,6 +1295,18 @@ struct TimelineRenderSurfaceStaticCacheTests {
         #expect(result[3].isGap == false)
     }
 
+    @Test func lowZoomCoalescingUsesFullUnionRectForDifferentVerticalExtents() {
+        typealias Coalescing = SegmentTimelineLowZoomBlockCoalescingPolicy
+
+        let upper = signatureBlock(x: 0, width: 2, y: 10, height: 12, isGap: false)
+        let lower = signatureBlock(x: 2, width: 2, y: 30, height: 20, isGap: false)
+
+        let result = Coalescing.coalesce(blocks: [upper, lower], minRenderWidth: 5)
+
+        #expect(result.count == 1)
+        #expect(result[0].rect == CGRect(x: 0, y: 10, width: 4, height: 40))
+    }
+
     @Test func lowZoomCoalescingPassesThroughWhenThresholdDisabledOrEmpty() {
         typealias Coalescing = SegmentTimelineLowZoomBlockCoalescingPolicy
 
@@ -1311,11 +1323,13 @@ struct TimelineRenderSurfaceStaticCacheTests {
     private func signatureBlock(
         x: CGFloat,
         width: CGFloat,
+        y: CGFloat = 12,
+        height: CGFloat = 44,
         isGap: Bool
     ) -> SegmentTimelineStaticRenderSignature.Block {
         SegmentTimelineStaticRenderSignature.Block(
             id: UUID(),
-            rect: CGRect(x: x, y: 12, width: width, height: 44),
+            rect: CGRect(x: x, y: y, width: width, height: height),
             isGap: isGap
         )
     }

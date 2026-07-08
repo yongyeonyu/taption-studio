@@ -366,8 +366,8 @@ nonisolated enum SegmentTimelineLowZoomBlockCoalescingPolicy {
         var runIDs: [UUID] = []
         var runMinX: CGFloat = 0
         var runMaxX: CGFloat = 0
-        var runY: CGFloat = 0
-        var runHeight: CGFloat = 0
+        var runMinY: CGFloat = 0
+        var runMaxY: CGFloat = 0
         var runIsGap = false
 
         func flushRun() {
@@ -375,7 +375,12 @@ nonisolated enum SegmentTimelineLowZoomBlockCoalescingPolicy {
             aggregates.append(
                 AggregateBlock(
                     ids: runIDs,
-                    rect: CGRect(x: runMinX, y: runY, width: max(0, runMaxX - runMinX), height: runHeight),
+                    rect: CGRect(
+                        x: runMinX,
+                        y: runMinY,
+                        width: max(0, runMaxX - runMinX),
+                        height: max(0, runMaxY - runMinY)
+                    ),
                     isGap: runIsGap
                 )
             )
@@ -393,15 +398,15 @@ nonisolated enum SegmentTimelineLowZoomBlockCoalescingPolicy {
                 runIDs.append(block.id)
                 runMinX = min(runMinX, block.rect.minX)
                 runMaxX = max(runMaxX, block.rect.maxX)
-                runY = min(runY, block.rect.minY)
-                runHeight = max(runHeight, block.rect.height)
+                runMinY = min(runMinY, block.rect.minY)
+                runMaxY = max(runMaxY, block.rect.maxY)
             } else {
                 flushRun()
                 runIDs = [block.id]
                 runMinX = block.rect.minX
                 runMaxX = block.rect.maxX
-                runY = block.rect.minY
-                runHeight = block.rect.height
+                runMinY = block.rect.minY
+                runMaxY = block.rect.maxY
                 runIsGap = block.isGap
             }
         }
