@@ -34,7 +34,7 @@ retained-spine health/proof-wrapper hardening.
 
 - KPD full current-HEAD code review completed with 수정채택 and no
   release-blocking findings:
-  `docs/agent_communication/sentinel/handoffs/20260707T070506Z-cpd-current-main-head-full-review-before-release.md`.
+  `docs/archive_legacy/handoff_packets_20260708/20260707T070506Z-cpd-current-main-head-full-review-before-release.md`.
 - `cd ios && Scripts/validate_version.sh` passed with `Version OK: 01.00.64`.
 - `git diff --check` passed.
 - Focused retained/version/source script tests passed:

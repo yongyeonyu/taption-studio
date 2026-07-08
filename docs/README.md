@@ -8,13 +8,14 @@ Taption 개발 문서 허브입니다. 루트에는 이 네비게이션 파일�
 
 ## Current Snapshot
 
-- Current local/device behavior checkpoint: `01.00.55 (112)`
-- Latest release note: [RELEASE_v01.00.55.md](release_notes/RELEASE_v01.00.55.md)
+- Current source version: `01.00.71 (128)`
+- Latest TestFlight delivery proof: `01.00.71` / build `128` (`VALID` / `INTERNAL_ONLY`)
+- Latest release note: [RELEASE_v01.00.71.md](release_notes/RELEASE_v01.00.71.md)
 - Latest verification snapshot: [test_result.md](quality_validation/test_result.md)
 - Current live queue: [ACTION_ITEMS.md](planning_queue/ACTION_ITEMS.md)
 - NLE reference/proof folder: [nle_engine/](nle_engine/)
 - Real-device validation: [real_device_testing/](real_device_testing/)
-- Jammini communication pack: [agent_communication/](agent_communication/)
+- Agent communication reference: [agent_communication/](agent_communication/)
 - Active NLE goal protocol: [NLE_GOAL_PROTOCOL.md](nle_engine/NLE_GOAL_PROTOCOL.md)
 - Active NLE execution protocol: [NLE_EXECUTION_PROTOCOL.md](nle_engine/NLE_EXECUTION_PROTOCOL.md)
 
@@ -48,7 +49,7 @@ history before identifying the current owner path.
 | [nle_engine/](nle_engine/) | Compact NLE protocols plus archived/reference checkpoint ledgers. |
 | [speech_stt/](speech_stt/) | Compact Recognition/STT reference plus archived/reference checkpoint documents. |
 | [validation_evidence/](validation_evidence/) | JSON proof packets, release-gate evidence, and validation matrix artifacts. |
-| [agent_communication/](agent_communication/) | Dex/Jammini scripts, handoffs, role cards, routing rules, and history. |
+| [agent_communication/](agent_communication/) | Historical Dex/Jammini/KPD scripts, current manual KPD handoffs, role cards, routing rules, and history. |
 | [release_notes/](release_notes/) | Versioned release notes. |
 | [architecture_decisions/](architecture_decisions/) | Decision records and architecture notes. |
 | [archive_legacy/](archive_legacy/) | Old specs, drafts, stale plans, and historical archives. |
@@ -60,13 +61,12 @@ history before identifying the current owner path.
 - Current backlog: [planning_queue/ACTION_ITEMS.md](planning_queue/ACTION_ITEMS.md)
 - Current NLE/Whisper/action queue: [planning_queue/ACTION_ITEMS.md](planning_queue/ACTION_ITEMS.md)
 - Historical full-doc snapshots: [archive_legacy/live_doc_full_snapshots_20260628/](archive_legacy/live_doc_full_snapshots_20260628/)
-- Historical Jammini handoff packets: [archive_legacy/handoff_packets_20260628/](archive_legacy/handoff_packets_20260628/)
-- Jammini routing status: [agent_communication/scripts/jammini_watchdog.sh](agent_communication/scripts/jammini_watchdog.sh)
-- Next chat prompt: [workflow_operations/NEXT_CHAT_PROMPT_20260628_v01_00_19.md](workflow_operations/NEXT_CHAT_PROMPT_20260628_v01_00_19.md)
+- Historical handoff packets: [archive_legacy/handoff_packets_20260628/](archive_legacy/handoff_packets_20260628/), [archive_legacy/handoff_packets_20260708/](archive_legacy/handoff_packets_20260708/)
+- Archived next-chat prompt: [archive_legacy/root_docs_20260708/NEXT_CHAT_PROMPT_20260628_v01_00_19.md](archive_legacy/root_docs_20260708/NEXT_CHAT_PROMPT_20260628_v01_00_19.md)
 - Device support truth: [project_reference/COMPATIBLE_DEVICES.md](project_reference/COMPATIBLE_DEVICES.md)
 - Real-device validation: [real_device_testing/README.md](real_device_testing/README.md)
 - Latest validation log: [quality_validation/test_result.md](quality_validation/test_result.md)
-- Latest release note: [release_notes/RELEASE_v01.00.55.md](release_notes/RELEASE_v01.00.55.md)
+- Latest release note: [release_notes/RELEASE_v01.00.71.md](release_notes/RELEASE_v01.00.71.md)
 
 ---
 

@@ -325,7 +325,8 @@ Code inside `ios/Taption/` is split into three strictly layered groups:
 | [test_result.md](../quality_validation/test_result.md) | Latest run snapshot |
 | [term_mapping.md](term_mapping.md) | Korean UI term ↔ Swift symbol dictionary |
 | [COMPATIBLE_DEVICES.md](COMPATIBLE_DEVICES.md) | Supported iPad/iPhone matrix |
-| [cooperation.md](../agent_communication/cooperation.md) | Codex × Antigravity collaboration rules |
+| [AGENTS.md](../../AGENTS.md) | Current bootstrap and collaboration contract |
+| [archived cooperation.md](../archive_legacy/agent_communication_20260708/cooperation.md) | Historical Codex × Antigravity/KPD collaboration rules |
 | [lesson_n_learned.md](../planning_queue/lesson_n_learned.md) | Repeat-mistake prevention log |
 | [waste_action_item.md](../planning_queue/waste_action_item.md) | Rejected experiments archive |
 | [complete_action_item.md](../planning_queue/complete_action_item.md) | Completed queue archive |

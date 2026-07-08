@@ -41,6 +41,6 @@ Dispatch, monitor, and collate:
 - /Users/u_mo_c/Documents/taption/.agents/ORIGINAL_REQUEST.md — Verification copy of the user request.
 - /Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/BRIEFING.md — Current status and sentinel state tracking.
 - /Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoff.md — Handoff index.
-- /Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/review_taption_parallel_architecture_20260701.md — Hankyeol's parallel architecture review.
-- /Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/review_taption_large_stt_lifecycle_qa_20260701.md — Seorin's large STT model lifecycle review.
+- /Users/u_mo_c/Documents/taption/docs/archive_legacy/handoff_packets_20260708/review_taption_parallel_architecture_20260701.md — Hankyeol's parallel architecture review.
+- /Users/u_mo_c/Documents/taption/docs/archive_legacy/handoff_packets_20260708/review_taption_large_stt_lifecycle_qa_20260701.md — Seorin's large STT model lifecycle review.
 

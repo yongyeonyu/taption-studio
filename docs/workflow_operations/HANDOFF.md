@@ -69,7 +69,7 @@ evidence surfaces.
   Photos live item still requires a same-project connected-iPad reopen success
   log before closure.
 - Latest external-keyboard regression diagnostic slice: Dex adopted CPD packet
-  `docs/agent_communication/sentinel/handoffs/20260706T150435Z-cpd-external-keyboard-regression-first-responder-ins.md`
+  `docs/archive_legacy/handoff_packets_20260708/20260706T150435Z-cpd-external-keyboard-regression-first-responder-ins.md`
   and added shortcut responder lifecycle / first-responder owner probe logging
   plus focused responder route tests. Connected-iPad focused test
   `TaptionTests/GlobalKeyboardShortcutResponderTests`, generic iOS build, and
@@ -147,7 +147,7 @@ evidence surfaces.
   `vsync_*` sample/p95/max/expected/jitter/inferred-drop fields while
   `swiftui_playback_publish_budget` remains labeled as playback time-observer
   proxy timing. CPD packet
-  `docs/agent_communication/sentinel/handoffs/20260706T115216Z-cpd-c170-cadisplaylink-vsync-frame-timing-instrument.md`
+  `docs/archive_legacy/handoff_packets_20260708/20260706T115216Z-cpd-c170-cadisplaylink-vsync-frame-timing-instrument.md`
   was 수정채택. Focused simulator test, `git diff --check`, and generic iOS
   build passed. Connected-iPad install/launch and app-container log copy passed
   under `ios/Reports/Automation/20260706-205911-c170-vsync-frame-timing-install-*`,
@@ -168,7 +168,7 @@ evidence surfaces.
   preserving playback/focus/speech intent and logging
   `nle_multisource_composition_rebuild_request_coalesced` instead of cancelling
   and rebuilding the same composition. CPD packet
-  `docs/agent_communication/sentinel/handoffs/20260706T114102Z-cpd-nle-multisource-rebuild-coalescing-c169.md`
+  `docs/archive_legacy/handoff_packets_20260708/20260706T114102Z-cpd-nle-multisource-rebuild-coalescing-c169.md`
   was 수정채택. Focused simulator tests for in-flight media-open/playback
   coalescing, existing playback rebuild reuse, base multisource rebuild, and
   ready-signature skip passed; `git diff --check` and generic iOS build passed.
