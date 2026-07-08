@@ -48,6 +48,30 @@ struct SegmentTimelineTextFocusLODPolicyTests {
         ))
     }
 
+    @Test func rendersTextFailsOpenForInvalidMinimumWidthThreshold() {
+        #expect(Policy.rendersText(
+            isFocusLODActive: false,
+            blockWidth: 4,
+            minTextWidth: .nan,
+            isFocused: false,
+            withinFocusWindow: false
+        ))
+        #expect(Policy.rendersText(
+            isFocusLODActive: false,
+            blockWidth: 4,
+            minTextWidth: -.infinity,
+            isFocused: false,
+            withinFocusWindow: false
+        ))
+        #expect(!Policy.rendersText(
+            isFocusLODActive: false,
+            blockWidth: .nan,
+            minTextWidth: 0,
+            isFocused: true,
+            withinFocusWindow: true
+        ))
+    }
+
     @Test func textRenderingIDsKeepsFocusRegionWhenDense() {
         let inWindow = block(lower: 280, upper: 310, width: 40)
         let outNotFocused = block(lower: 0, upper: 30, width: 40)

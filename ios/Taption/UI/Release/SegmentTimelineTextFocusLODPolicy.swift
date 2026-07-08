@@ -52,7 +52,8 @@ nonisolated enum SegmentTimelineTextFocusLODPolicy {
         isFocused: Bool,
         withinFocusWindow: Bool
     ) -> Bool {
-        guard blockWidth >= minTextWidth else { return false }
+        let textWidthThreshold = minTextWidth.isFinite ? max(0, minTextWidth) : 0
+        guard blockWidth.isFinite, blockWidth >= textWidthThreshold else { return false }
         guard isFocusLODActive else { return true }
         return isFocused || withinFocusWindow
     }
