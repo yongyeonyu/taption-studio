@@ -456,6 +456,12 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         return copy.normalized
     }
 
+    func updatingPlayheadSliceAction(_ action: TimelineSliceEditTarget) -> EditorInterfaceSettings {
+        var copy = self
+        copy.playheadSliceAction = action
+        return copy.normalized
+    }
+
     func updatingTrackpadHorizontalSensitivityStep(_ step: Double) -> EditorInterfaceSettings {
         var copy = self
         copy.trackpadHorizontalSensitivityStep = step

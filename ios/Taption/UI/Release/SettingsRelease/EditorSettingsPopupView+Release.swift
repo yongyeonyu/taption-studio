@@ -223,6 +223,29 @@ extension EditorSettingsPopupView {
         )
     }
 
+    var playheadSliceActionRow: some View {
+        segmentedSettingRow(
+            title: uiText(AppUIStrings.settingsPlayheadSliceActionTitle),
+            detail: uiText(AppUIStrings.settingsPlayheadSliceActionDetail),
+            selection: Binding(
+                get: { settings.playheadSliceAction },
+                set: { onChange(settings.updatingPlayheadSliceAction($0)) }
+            ),
+            options: [
+                SettingsSegmentedOption(
+                    value: .clip,
+                    title: uiText(AppUIStrings.settingsPlayheadSliceActionClipTitle)
+                ),
+                SettingsSegmentedOption(
+                    value: .subtitle,
+                    title: uiText(AppUIStrings.settingsPlayheadSliceActionSubtitleTitle)
+                )
+            ],
+            accessibilityID: "picker.settings.playhead_slice_action",
+            maxControlWidth: 210
+        )
+    }
+
     var temporaryStorageRow: some View {
         settingCard {
             HStack(alignment: .center, spacing: 10) {
@@ -539,6 +562,7 @@ extension EditorSettingsPopupView {
             trackpadToolColumnSideRow
             zoomWindowDurationRow
             diamondHandlePositionRow
+            playheadSliceActionRow
         }
     }
 
