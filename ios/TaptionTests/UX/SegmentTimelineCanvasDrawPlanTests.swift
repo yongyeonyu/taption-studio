@@ -89,6 +89,21 @@ struct SegmentTimelineCanvasDrawPlanTests {
         #expect(commands[0].rect == CGRect(x: 0, y: 10, width: 4, height: 26))
     }
 
+    @Test func fillPlanDoesNotMergeSeparatedSameKindSameColorBlocks() {
+        let left = fillBlock(x: 0, width: 2, color: "sub")
+        let separated = fillBlock(x: 12, width: 2, color: "sub")
+
+        let commands = SegmentTimelineCanvasDrawPlan.fillCommands(
+            blocks: [left, separated],
+            visibleMinX: 0,
+            visibleMaxX: 0,
+            coalesceBelowWidth: 5
+        )
+
+        #expect(commands.map(\.sourceIDs) == [[left.id], [separated.id]])
+        #expect(commands.map(\.rect) == [left.rect, separated.rect])
+    }
+
     @Test func fillPlanNonPositiveThresholdDisablesCoalescing() {
         let a = fillBlock(x: 0, width: 2, color: "sub")
         let b = fillBlock(x: 2, width: 2, color: "sub")
