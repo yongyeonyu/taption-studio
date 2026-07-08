@@ -945,13 +945,44 @@ struct TimelineRenderSurfaceStaticCacheTests {
                 viewportWidth: 1000
             )
         )
-        // Subtitle edit mode keeps per-block surface-pan targets alive.
+        // Subtitle edit mode now keeps the dense reducer active (owner
+        // directive 20260708: fit-zoom edit-mode entry lag / late keyboard).
+        // Critical segments (selected/editing/handles) keep full views and
+        // the C137 overlay routes edit-mode taps to editing-focus transfer.
+        #expect(
+            SegmentTimelineDensePrimitiveReducerPolicy.isActiveAtIdle(
+                isPlaying: false,
+                isSubtitleEditModeActive: true,
+                hasActiveTrackGesture: false,
+                showsBoundaryArrowHandles: false,
+                visibleBlockCount: 500,
+                staticTextBlockCount: 0,
+                editingTextBlockCount: 0,
+                viewportWidth: 1000
+            )
+        )
+        // Edit mode with the keyboard up (editing text block on the critical
+        // editing segment) stays active — that block keeps its text field.
+        #expect(
+            SegmentTimelineDensePrimitiveReducerPolicy.isActiveAtIdle(
+                isPlaying: false,
+                isSubtitleEditModeActive: true,
+                hasActiveTrackGesture: false,
+                showsBoundaryArrowHandles: false,
+                visibleBlockCount: 500,
+                staticTextBlockCount: 0,
+                editingTextBlockCount: 1,
+                viewportWidth: 1000
+            )
+        )
+        // Visible boundary arrows still force full per-block views in edit
+        // mode too (zoomed-in editing keeps arrow handle affordances).
         #expect(
             !SegmentTimelineDensePrimitiveReducerPolicy.isActiveAtIdle(
                 isPlaying: false,
                 isSubtitleEditModeActive: true,
                 hasActiveTrackGesture: false,
-                showsBoundaryArrowHandles: false,
+                showsBoundaryArrowHandles: true,
                 visibleBlockCount: 500,
                 staticTextBlockCount: 0,
                 editingTextBlockCount: 0,

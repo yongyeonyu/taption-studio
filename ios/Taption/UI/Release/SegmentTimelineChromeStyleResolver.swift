@@ -1194,12 +1194,21 @@ nonisolated enum SegmentTimelineDensePrimitiveReducerPolicy {
         editingTextBlockCount: Int,
         viewportWidth: CGFloat
     ) -> Bool {
+        // Edit mode no longer disables the idle dense reducer (owner directive
+        // 20260708: fit-zoom edit-mode entry lagged and delayed the keyboard
+        // because every sub-pixel segment still mounted a full interactive
+        // view). Interaction-critical segments (selected/editing/handles/
+        // merge) keep full per-block views via the same critical partition,
+        // and the C137 hit-test overlay already routes edit-mode taps to
+        // editing-focus transfer. The editing text block only exempts the
+        // gate in edit mode because that block is interaction-critical and
+        // keeps its text field; outside edit mode editing text still
+        // disables the reducer.
         guard !isPlaying,
-              !isSubtitleEditModeActive,
               !hasActiveTrackGesture,
               !showsBoundaryArrowHandles,
               staticTextBlockCount == 0,
-              editingTextBlockCount == 0,
+              isSubtitleEditModeActive || editingTextBlockCount == 0,
               visibleBlockCount >= denseVisibleBlockThreshold,
               viewportWidth > 0
         else { return false }
