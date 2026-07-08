@@ -856,6 +856,8 @@ extension EditorCanvasView {
                 },
                 onStepForwardFrame: onStepForwardFrame,
                 onJumpForward: onJumpForward,
+                onSlice: performPlayheadSlice,
+                isSliceEnabled: playheadSliceEnabled,
                 onSaveSRT: {
                     cancelVoiceInputPanels()
                     onStopVoiceScriptAuthoring()

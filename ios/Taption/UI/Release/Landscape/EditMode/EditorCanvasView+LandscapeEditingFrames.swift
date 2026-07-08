@@ -301,7 +301,9 @@ extension EditorCanvasView {
                         layout: layout,
                         action: onJumpForward
                     )
-                }
+                },
+                onSlice: performPlayheadSlice,
+                isSliceEnabled: playheadSliceEnabled
             )
             .frame(width: min(transportReservedWidth, max(1, proxy.size.width)), alignment: .center)
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .center)

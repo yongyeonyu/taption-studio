@@ -25,6 +25,8 @@ struct BottomMenuBarView: View {
     let onTabTiming: () -> Void
     let onStepForwardFrame: () -> Void
     let onJumpForward: () -> Void
+    var onSlice: () -> Void = {}
+    var isSliceEnabled: Bool = false
     let onSaveSRT: () -> Void
     let onExportFCPXML: (FinalCutProjectExportVideoMode) -> Void
     let onExportLuma: () -> Void
@@ -82,6 +84,8 @@ struct BottomMenuBarView: View {
                     onTabTiming: onTabTiming,
                     onStepForwardFrame: onStepForwardFrame,
                     onJumpForward: onJumpForward,
+                    onSlice: onSlice,
+                    isSliceEnabled: isSliceEnabled,
                     onSaveSRT: onSaveSRT,
                     onExportFCPXML: onExportFCPXML,
                     onExportLuma: onExportLuma,
@@ -119,6 +123,8 @@ struct BottomMenuBarView: View {
                     onTabTiming: onTabTiming,
                     onStepForwardFrame: onStepForwardFrame,
                     onJumpForward: onJumpForward,
+                    onSlice: onSlice,
+                    isSliceEnabled: isSliceEnabled,
                     onSaveSRT: onSaveSRT,
                     onExportFCPXML: onExportFCPXML,
                     onExportLuma: onExportLuma,
@@ -641,6 +647,8 @@ struct FooterVideoTransportControlsView: View {
     let onTabTiming: () -> Void
     let onStepForwardFrame: () -> Void
     let onJumpForward: () -> Void
+    var onSlice: () -> Void = {}
+    var isSliceEnabled: Bool = false
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     var body: some View {
@@ -671,6 +679,22 @@ struct FooterVideoTransportControlsView: View {
                 iconFontSize: iconFontSize,
                 iconScale: 0.66,
                 action: onStepBackwardFrame
+            )
+            VideoTransportButton(
+                title: "✂",
+                symbolName: "scissors",
+                accessibilityID: "button.video.slice",
+                isEnabled: isSliceEnabled,
+                accentColor: Color.playheadAccent(
+                    for: .moving,
+                    whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
+                ),
+                showsAccent: false,
+                compact: compact,
+                size: size ?? (compact ? 30 : 32),
+                iconFontSize: iconFontSize,
+                iconScale: 0.64,
+                action: onSlice
             )
             VideoTransportButton(
                 title: isPlaying ? "||" : "▶",

@@ -950,6 +950,49 @@ extension EditorCanvasView {
         )
     }
 
+    // Owner feature: transport "scissors" button. Cuts at the playhead — an NLE
+    // clip (default) or a subtitle segment — per editorInterfaceSettings.
+    var playheadSliceEnabled: Bool {
+        EditorPlayheadSliceActionPolicy.resolve(
+            configuredTarget: editorInterfaceSettings.playheadSliceAction,
+            isVideoLoaded: isVideoLoaded,
+            hasClipAtPlayhead: nleClipID(spanningPlayhead: videoState.currentFrame) != nil,
+            hasSubtitleAtPlayhead: subtitleID(spanningPlayhead: videoState.currentFrame) != nil
+        ).isEnabled
+    }
+
+    func performPlayheadSlice() {
+        let frame = videoState.currentFrame
+        switch editorInterfaceSettings.playheadSliceAction {
+        case .clip:
+            guard let clipID = nleClipID(spanningPlayhead: frame) else { return }
+            _ = requestNLEClipSplitFromPlayhead(
+                clipID: clipID,
+                playheadFrame: frame,
+                source: "transport_scissors"
+            )
+        case .subtitle:
+            guard let segmentID = subtitleID(spanningPlayhead: frame) else { return }
+            requestSubtitleSplit(segmentID: segmentID, splitFrame: frame)
+        }
+    }
+
+    private func nleClipID(spanningPlayhead frame: Int) -> String? {
+        nleTimelineClips.first {
+            $0.timelineStartFrame <= frame && frame < $0.timelineEndFrame
+        }?.id
+    }
+
+    private func subtitleID(spanningPlayhead frame: Int) -> UUID? {
+        let fps = videoState.normalizedFPS
+        return timelineSubtitles.first { segment in
+            guard !segment.isGap else { return false }
+            let start = FrameClockSync.frame(for: segment.start, fps: fps, mode: .nearest)
+            let end = max(start + 1, FrameClockSync.frame(for: segment.end, fps: fps, mode: .nearest))
+            return start <= frame && frame < end
+        }?.id
+    }
+
     func requestSubtitleDelete(segmentID: UUID) {
         logEditorInteractionTrace(
             action: "subtitle_delete",
