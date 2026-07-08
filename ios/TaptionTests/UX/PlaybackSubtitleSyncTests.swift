@@ -110,6 +110,64 @@ struct PlaybackSubtitleSyncTests {
         )
     }
 
+    @Test func boundaryJumpSelectsRightSegmentAtSharedBoundaryFrame() {
+        // Adjacent subtitles share a boundary at frame 30 (first.end == second.start).
+        // Under the half-open [start, end) rule a `<<` / `>>` jump that lands on
+        // frame 30 must select the RIGHT segment (second), never the left one —
+        // selecting the left is the boundary double-highlight regression.
+        let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
+        let second = SubtitleSegment(index: 2, start: 1, end: 2, text: "Second")
+        let index = FrameClockSegmentIndex(subtitles: [first, second], fps: 30)
+
+        #expect(PlaybackSubtitleSync.boundaryJumpSelectionID(in: index, currentFrame: 30) == second.id)
+        #expect(PlaybackSubtitleSync.boundaryJumpSelectionID(in: index, currentFrame: 0) == first.id)
+        #expect(PlaybackSubtitleSync.boundaryJumpSelectionID(in: index, currentFrame: 15) == first.id)
+        #expect(PlaybackSubtitleSync.boundaryJumpSelectionID(in: index, currentFrame: 45) == second.id)
+    }
+
+    @Test func boundaryJumpSelectionMatchesRenderedPausedActiveSubtitle() {
+        // The selection a boundary jump lands on must equal the id the editor
+        // renders as active while paused, so the two highlights collapse onto a
+        // single segment. `displayedSubtitleFrameIndex` carries no gap rows.
+        let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
+        let second = SubtitleSegment(index: 2, start: 2, end: 3, text: "Second")
+        let index = FrameClockSegmentIndex(subtitles: [first, second], fps: 30)
+
+        for frame in [0, 30, 60, 75, 90, 150] {
+            let selectionID = PlaybackSubtitleSync.boundaryJumpSelectionID(in: index, currentFrame: frame)
+            let renderedActiveID = PlaybackSubtitleSync.resolvedActiveSubtitleID(
+                in: index,
+                currentFrame: frame,
+                selectedSubtitleID: selectionID,
+                isPlaying: false
+            )
+            #expect(selectionID == renderedActiveID)
+        }
+    }
+
+    @Test func boundaryJumpDeselectsWhenLandingInGapOrBeforeFirst() {
+        // No-gap displayed index: a frame inside a silence gap (45) resolves to no
+        // active subtitle, and frames before the first subtitle clear selection.
+        let first = SubtitleSegment(index: 1, start: 1, end: 2, text: "First")
+        let second = SubtitleSegment(index: 2, start: 3, end: 4, text: "Second")
+        let index = FrameClockSegmentIndex(subtitles: [first, second], fps: 30)
+
+        #expect(PlaybackSubtitleSync.boundaryJumpSelectionID(in: index, currentFrame: 0) == nil)
+        #expect(PlaybackSubtitleSync.boundaryJumpSelectionID(in: index, currentFrame: 75) == nil)
+        #expect(PlaybackSubtitleSync.boundaryJumpSelectionID(in: index, currentFrame: 45) == first.id)
+    }
+
+    @Test func boundaryJumpClearsSelectionWhenActiveRowIsGap() {
+        // A gap-inclusive index must still deselect on a gap row (matching the
+        // playback selection-sync convention), never select the silence segment.
+        let gap = SubtitleSegment(index: 0, start: 0, end: 1, text: "", isGap: true)
+        let first = SubtitleSegment(index: 1, start: 1, end: 2, text: "First")
+        let index = FrameClockSegmentIndex(subtitles: [gap, first], fps: 30)
+
+        #expect(PlaybackSubtitleSync.boundaryJumpSelectionID(in: index, currentFrame: 15) == nil)
+        #expect(PlaybackSubtitleSync.boundaryJumpSelectionID(in: index, currentFrame: 30) == first.id)
+    }
+
     @Test func activeSubtitleTextMatchesEditorDisplayText() {
         let subtitle = SubtitleSegment(index: 1, start: 0, end: 1, text: "Line", source: "detail")
         let gap = SubtitleSegment(index: 0, start: 1, end: 2, text: "", isGap: true)

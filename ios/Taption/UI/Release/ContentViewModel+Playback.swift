@@ -427,6 +427,7 @@ extension ContentViewModel {
         let frameThreshold = max(videoState.currentFrame - max(1, Int((fps * 0.15).rounded())), 0)
         let targetFrame = boundaries.last(where: { $0 < frameThreshold }) ?? 0
         seek(toFrame: targetFrame)
+        syncEditorSelectionAfterBoundaryJump()
         logAutomation("video_jump_previous_boundary", fields: ["target_frame": .int(targetFrame)])
     }
 
@@ -440,7 +441,29 @@ extension ContentViewModel {
         )
         let targetFrame = boundaries.first(where: { $0 > frameThreshold }) ?? fallback
         seek(toFrame: targetFrame)
+        syncEditorSelectionAfterBoundaryJump()
         logAutomation("video_jump_next_boundary", fields: ["target_frame": .int(targetFrame)])
+    }
+
+    /// Pull the editor selection onto the active subtitle after a `<<` / `>>`
+    /// transport boundary jump so the selected-row highlight and the
+    /// active-subtitle highlight never render on two adjacent segments at once
+    /// (boundary double highlight). The jump lands the playhead exactly on a
+    /// boundary and, under the half-open `[start, end)` rule, the active
+    /// subtitle there is the segment on the RIGHT — that is the one we select.
+    /// This runs immediately (not deferred) because a transport jump is a
+    /// discrete user intent, and clears any pending playback selection
+    /// override/deferral so a stale selection cannot linger on the left.
+    func syncEditorSelectionAfterBoundaryJump() {
+        let selectionID = PlaybackSubtitleSync.boundaryJumpSelectionID(
+            in: displayedSubtitleFrameIndex,
+            currentFrame: videoState.currentFrame
+        )
+        pendingPlaybackSelectionOverride = nil
+        pendingPlaybackSelectionSyncID = nil
+        guard selectedSubtitleID != selectionID else { return }
+        selectedSubtitleID = selectionID
+        playbackSelectedSubtitlePublishCount += 1
     }
 
     func syncPlaybackState(currentTime: TimeInterval) {
