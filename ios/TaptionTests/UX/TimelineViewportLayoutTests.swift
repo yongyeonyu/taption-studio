@@ -486,6 +486,37 @@ struct TimelineViewportLayoutTests {
         #expect(geometry.frame(atViewportX: 996.5) == layout.frame(atViewportX: 996.5, totalFrames: 1_000))
     }
 
+    /// `xPosition(frame:)` is content-space and MUST NOT depend on scroll
+    /// (`contentOffsetX`). `SubtitleFrameTrackCacheGeneration.visibleLayout`
+    /// relies on this: its token extracts only `contentWidth`/`totalFrames`
+    /// from `frameGeometry` and lets `renderFrameRange` (which moves with
+    /// scroll) carry viewport motion. If `xPosition` ever folds in
+    /// `contentOffsetX`, the visible-layout cache would silently hit stale
+    /// block geometry while scrolling — this test fails loudly first.
+    @Test func frameGeometryXPositionIsScrollInvariant() {
+        let scrolledLeft = TimelineViewportFrameGeometry(
+            contentWidth: 4_000,
+            contentOffsetX: -1_500,
+            totalFrames: 1_200
+        )
+        let scrolledRight = TimelineViewportFrameGeometry(
+            contentWidth: 4_000,
+            contentOffsetX: -3_100,
+            totalFrames: 1_200
+        )
+
+        for frame in [0, 1, 300, 600, 1_199, 1_200] {
+            #expect(scrolledLeft.xPosition(frame: frame) == scrolledRight.xPosition(frame: frame))
+        }
+        // Guard against a vacuous pass: the two geometries really are at
+        // different scroll offsets, so `viewportX` (which does fold in the
+        // offset) must diverge by exactly the offset delta.
+        #expect(scrolledLeft.viewportX(frame: 300) != scrolledRight.viewportX(frame: 300))
+        #expect(
+            abs((scrolledLeft.viewportX(frame: 300) - scrolledRight.viewportX(frame: 300)) - 1_600) < 0.001
+        )
+    }
+
     @Test func visibleTimeRangeFollowsViewportOffset() {
         let layout = TimelineViewportLayout.make(
             viewportWidth: 1_000,

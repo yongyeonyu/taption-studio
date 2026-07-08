@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Tests for analyze_reactive_body_reeval_cost.py (perf overhaul benchmark gate)."""
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -102,6 +103,54 @@ class CliExitCodeTests(unittest.TestCase):
             check=False, text=True, capture_output=True,
         )
         self.assertEqual(completed.returncode, 5, completed.stdout + completed.stderr)
+
+
+class PerfSignpostCacheParityTests(unittest.TestCase):
+    """`PerfSignpost.Cache` (Swift) and this gate's ``AUDITED_CACHES`` (Python)
+    are two hand-maintained lists in two languages. ``PerfSignpostTests.swift``
+    locks the Swift side to itself, but nothing tied it to this gate — a rename
+    or reordering on either side could silently split them and the gate would
+    start bucketing a real cache into ``cache_builds_other``. This closes that
+    cross-language axis by reading the raw values straight out of the Swift enum.
+    """
+
+    PERF_SIGNPOST_SWIFT = (
+        SCRIPT.parent.parent
+        / "Taption" / "Core" / "Common" / "Utilities" / "PerfSignpost.swift"
+    )
+
+    @staticmethod
+    def _swift_cache_raw_values(text: str) -> list:
+        values = []
+        in_cache = False
+        for line in text.splitlines():
+            stripped = line.strip()
+            if not in_cache:
+                if "enum Cache" in stripped and "String" in stripped:
+                    in_cache = True
+                continue
+            if stripped == "}":
+                break
+            match = re.match(r'case\s+\w+\s*=\s*"([^"]+)"', stripped)
+            if match:
+                values.append(match.group(1))
+        return values
+
+    def test_audited_caches_match_swift_cache_enum(self) -> None:
+        self.assertTrue(
+            self.PERF_SIGNPOST_SWIFT.exists(),
+            f"PerfSignpost.swift not found at {self.PERF_SIGNPOST_SWIFT}",
+        )
+        swift_values = self._swift_cache_raw_values(
+            self.PERF_SIGNPOST_SWIFT.read_text(encoding="utf-8")
+        )
+        self.assertEqual(len(swift_values), 7, swift_values)
+        self.assertEqual(
+            swift_values,
+            gate.AUDITED_CACHES,
+            "PerfSignpost.Cache raw values and AUDITED_CACHES drifted "
+            "(order-sensitive). Update the Swift enum and this gate together.",
+        )
 
 
 if __name__ == "__main__":
