@@ -11,7 +11,8 @@
 ## 새 채팅 시작 규칙
 - 먼저 이 파일 기준으로 현재 상태를 복구한다.
 - 바로 `git status --short`로 워크트리와 미커밋 변경을 확인한다.
-- **덱스(Codex) 통신 및 라우팅 상태 점검**: 즉시 `docs/agent_communication/scripts/jammini_watchdog.sh --status` 명령을 실행하여 덱스(Codex)와의 통신 ACK 라우팅 상태가 올바르게 작동하는지(`canonical_conversation_id` 및 `worker_handoff_conversation_id` 정상 출력 여부) 확인하고 검증한다. **만약 `canonical_conversation_id`가 현재 활성화된 새 대화방 ID와 일치하지 않는다면, 즉시 `docs/agent_communication/scripts/jammini_delegate.sh --bootstrap --conversation-id <현재대화방ID>`를 실행하여 active/canonical 채널 바인딩을 수동 갱신(Bootstrap)해야 한다. 이 점검 및 바인딩 갱신은 첫 번째 턴에서 절대 누락되어서는 안 된다.**
+- Jammini/Antigravity는 운영에서 제외한다. 새 채팅 시작 시 `jammini_watchdog.sh`,
+  `jammini_delegate.sh`, Antigravity bootstrap/status/probe는 실행하지 않는다.
 - 사용자가 별도 범위를 주지 않았다면, 현재 활성 hotfix 배치와 가장 가까운 owner 파일부터 읽고 좁게 수정한다.
 - 관련 없는 dirty worktree는 절대 되돌리지 않는다.
 - 구현 후에는 가장 작은 proving test부터 돌린다.
@@ -82,27 +83,21 @@
   - TestFlight `VALID`와 iPad install/launch는 배포/실행 증거일 뿐 behavior proof가 아니다. 새 keyboard/popup/playback/NLE 회귀는 최신 `ios/Reports/Automation/*-input.jsonl`, app-container/iCloud logs, 사용자 artifact를 먼저 확인한다.
   - 구현 우선순위는 여전히 `docs/planning_queue/ACTION_ITEMS.md`가 source of truth다.
 
-## Codex x Antigravity 협업 체계
-- 상세 계약은 `docs/agent_communication/cooperation.md`를 기준으로 한다.
-- `덱스`는 Codex 쪽 최종 구현 / 검증 / 사용자 보고 owner다.
-- `잼민이`는 Antigravity 쪽 bounded support delegate다.
-  - 좁은 파일 읽기
-  - code search
-  - file-scoped review
-  - QA 체크리스트
-  - UI/workflow draft
-  - 문서 / handoff 초안
-- `크피디`는 Claude Code CLI 쪽 bounded support delegate다.
-  - 로컬 실행 파일은 기본적으로 `$HOME/.local/bin/claude`를 사용한다.
-  - `docs/agent_communication/scripts/cpd_delegate.sh`가 일감을 stdin으로 전달하고, stdout 결과를 물리 handoff 파일로 회수한다.
-  - 기본 허용 tool은 `Read,Grep,Glob`이며 `Bash,Edit,Write`는 막는다. 크피디는 직접 파일 수정 owner가 아니다.
-  - Jammini/Antigravity 라우팅이 끊겼거나 사용자가 Claude Code/KPD를 명시하면 크피디에게 bounded support slice를 맡길 수 있다.
-- `한결`, `서린`, `유진` 관점은 필요할 때 잼민이에게 role로 붙인다.
-  - `한결`: architecture / rollback / state ownership
-  - `서린`: QA / false confidence / fixture truth
-  - `유진`: editor workflow / interaction clarity
-- non-trivial 작업에서는 덱스가 안전한 support slice를 찾아 잼민이에게 위임할 수 있다.
-- 기본 운영은 `delegate-first`다. 사용자가 지시하는 거의 모든 비자명 작업은 먼저 잼민이에게 좁고 검토 가능한 slice로 맡기고, 덱스는 직접 해야 한다고 판단한 부분만 직접 수행한다.
+## Codex x KPD 협업 체계
+- `덱스`는 Codex 쪽 reviewer / final integrator / 검증 / 사용자 보고 owner다.
+- `크피디`는 대표님이 별도 채팅으로 프롬프트를 전달하고 결과를 다시 붙여넣는 수동 협업 경로로만 사용한다.
+  - 덱스는 `cpd_delegate.sh`로 크피디를 직접 호출하지 않는다.
+  - 덱스는 크피디에게 보낼 프롬프트와 회수 결과에 대한 리뷰/검증/판정만 담당한다.
+  - 크피디 산출물은 대표님이 붙여넣은 채팅 내용, diff, branch, handoff 문서를 근거로 검토한다.
+  - commit, push, TestFlight, App Store, iPad install/device proof, 최종 main 락인은 덱스/오너 영역이다.
+- Jammini/Antigravity는 운영에서 제외한다.
+  - 잼민이는 퇴사 처리된 에이전트로 간주한다.
+  - 덱스는 `jammini_watchdog.sh`, `jammini_delegate.sh`, Antigravity bootstrap/status/probe/watch를 실행하지 않는다.
+  - Jammini/Antigravity 산출물이나 ACK 라우팅은 더 이상 source of truth로 보지 않는다.
+- 비자명 구현 작업의 기본 운영은 KPD 구현 전담 / Dex 검증·최종 락인이다.
+  - Dex가 직접 파일을 고치는 예외는 대표님이 명시적으로 “덱스가 직접 수정”이라고 지시한 경우다.
+  - KPD 수정이 필요하면 Dex는 직접 패치하지 않고, 대표님이 KPD 채팅에 붙여넣을 프롬프트를 작성한다.
+  - Dex는 회수된 KPD diff를 `채택 / 수정채택 / 보류 / 폐기`로 판정하고 필요한 검증을 수행한다.
 - 외부 agent 레포나 프롬프트를 참고할 때는 코드, 스크립트, 긴 프롬프트를 그대로 들여오지 않는다. 필요한 운영 원칙만 clean-room으로 요약해 로컬 문서와 로컬 구현에 반영한다.
 - Fable / FableCodex 계열 지시를 가져올 때는 다음 경계를 지킨다.
   - Codex가 Claude, Anthropic, Fable, Mythos라고 주장하지 않는다. 실제 provider가 확인되지 않으면 `Fable-style workflow`만 말한다.
@@ -110,39 +105,8 @@
   - prompt나 skill 변경만으로 Fable 모델 성능, context window, training, hidden safety, provider availability를 재현한다고 말하지 않는다.
   - 필요한 경우 source-section matrix를 유지해 각 항목을 `implemented / adapted / unsupported / not applicable`로 구분한다.
   - provider bridge나 plugin 설정은 사용자가 실제 권한, API key, 모델 접근을 명시한 경우에만 검토하고, 기본 작업에는 외부 repo 코드나 AGPL 스크립트를 반입하지 않는다.
-- 여러 planning/review/refactor 항목을 동시에 보낼 때는 잼민이에게 큐리스트를 한 번에 전달한다.
-- 잼민이는 놀리면 안 된다. 잼민이 대화가 idle 상태로 보이거나 현재 owner task가 비어 있으면, 덱스는 `docs/agent_communication/scripts/jammini_watchdog.sh`로 상태를 확인하고 품질 개선 숙제를 계속 발급한다.
-- 잼민이(서브에이전트 포함)는 덱스(Codex)로부터 일감(Task)을 수신하거나 작업을 위임받으면, 해당 사실과 구체적인 일감 내용을 즉시 이 활성 루트 대화 세션에 기록(Log)하여 사용자에게 알려야 한다. (사용자가 협업 상황을 명확히 알 수 있도록 함)
-- **물리 파일 Handoff 우선**: 잼민이 산출물의 source of truth는 `docs/agent_communication/sentinel/handoffs/*.md` 개별 파일이다. 대화창 `ACK/WORKING`은 참고용이며, 덱스는 파일을 직접 회수해 `채택 / 수정채택 / 보류 / 폐기`로 판정한다.
-- **크피디 물리 Handoff**: 크피디 산출물도 같은 `docs/agent_communication/sentinel/handoffs/*.md` 개별 파일이 source of truth다. 덱스 wrapper가 저장한 파일만 신뢰하고, 크피디 JSON/runtime 로그는 보조 증거로만 본다.
-- 잼민이는 active task가 있는 동안 recurring timer, self-spawned heartbeat job, 30초 idle ping을 만들면 안 된다.
-- 잼민이 진행 신호는 `ACK / WORKING / DONE / BLOCKED`만 짧게 남긴다. 정말 idle이고 bounded task가 하나도 없을 때만 10분 이상 간격으로 새 일감을 요청한다.
-- 첫 신호는 가능하면 사용자가 바로 알아볼 수 있는 한 줄이어야 한다. 기본 형식은 `ACK | 역할 | 범위`지만, 현재 자동 chat ACK는 참고용이다.
-- `2026-06-14` 기준 잼민이 chat ACK 경로는 불안정하고 파일 handoff 경로가 신뢰 기준이다.
-  - root project conversation과 별도로 `Teamwork Multi-Agent Team` child conversation이 실제 Jammini packet 대상이어야 한다.
-  - `docs/agent_communication/scripts/jammini_watchdog.sh --status`에서 `canonical_conversation_id`는 root thread, `worker_handoff_conversation_id`는 최근 ACK/WORKING을 보낸 worker/team thread로 읽는다.
-  - `docs/agent_communication/scripts/jammini_delegate.sh --bootstrap --dry-run`은 prompt 출력 검증일 뿐, ACK route proof는 아니다.
-  - 새 채팅에서 잼민이 통신 이상이 의심되면 `--status` 확인 뒤 `docs/agent_communication/scripts/jammini_watchdog.sh --handoff-probe`로 물리 파일 생성과 index 갱신을 먼저 검증한다.
-- 잼민이 watchdog이 발급한 숙제는 구현 지시가 아니라 support/review/draft packet이어야 한다. 덱스는 결과를 반드시 검사하고 `채택 / 수정 채택 / 보류 / 폐기`로 판정한다.
-- live queue가 비어 있어도 잼민이에게는 호환성, 성능, warning audit, test gap, localization QA, import/export regression audit 같은 품질 개선 숙제를 계속 준다.
-- 덱스가 직접 해야 하는 기본 영역은 최종 patch 적용, 최종 검증, 사용자 보고, release/commit/push, 계정/결제/법무/광고 콘솔 결정, 보안상 민감한 입력, 그리고 즉시 판단이 필요한 위험 변경이다.
-- 잼민이 산출물은 참고 자료이며, 덱스가 반드시 검토한 뒤 채택 / 수정 채택 / 보류 / 폐기한다.
-- release, commit, push, TestFlight, App Store, AdMob 계정, 결제/세금/법무성 작업은 사용자 또는 덱스의 명시 승인 없이 잼민이에게 맡기지 않는다.
-- 사용자가 `잼민이 멈춰`라고 하면 현재 Antigravity 작업을 즉시 중지한다.
-- 사용자가 `잼민이 하던 일 모두 취소`라고 하면 관련 queued follow-up까지 중단한다.
-- repo-local helper:
-```bash
-docs/agent_communication/scripts/jammini_delegate.sh --bootstrap --dry-run
-docs/agent_communication/scripts/jammini_delegate.sh --bootstrap --conversation-id <id>
-docs/agent_communication/scripts/jammini_delegate.sh --role 서린 --scope "changed files" --request "false confidence risk만 검토"
-docs/agent_communication/scripts/jammini_delegate.sh --stop
-docs/agent_communication/scripts/jammini_watchdog.sh --status
-docs/agent_communication/scripts/jammini_watchdog.sh --once
-docs/agent_communication/scripts/jammini_watchdog.sh --watch --interval-seconds 30
-docs/agent_communication/scripts/cpd_delegate.sh --status
-docs/agent_communication/scripts/cpd_delegate.sh --probe
-docs/agent_communication/scripts/cpd_delegate.sh --role 크피디 --scope "changed files" --request "false confidence risk만 검토"
-```
+- repo-local delegate helper는 기본 운영에서 사용하지 않는다. 대표님이 명시적으로
+  로컬 delegate 상태 확인을 요청한 경우에만 read-only status/probe 수준으로 참고한다.
 
 ## 현재 로컬 hotfix 배치
 - queue-first 상태다. 구현보다 먼저 `docs/planning_queue/ACTION_ITEMS.md`를 본다.
@@ -154,7 +118,8 @@ docs/agent_communication/scripts/cpd_delegate.sh --role 크피디 --scope "chang
   - Real-device automatic validation
   - Release-adjacent backlog
   - Post-release roadmap
-- 실구현 전에 각 항목의 `Dex owner / Dex 확인 / Jammini owner / Jammini 승인 필요 / 병렬 목표`를 그대로 따라간다.
+- 실구현 전에 각 항목의 `Dex owner / Dex 확인 / 병렬 목표`를 우선한다.
+  기존 `Jammini owner` / `Jammini 승인 필요` 필드는 과거 운영 흔적으로 보고 실행 조건에서 제외한다.
 
 ## 현재 워크트리에서 특히 건드리지 말아야 할 영역
 - 타임라인 / 터치위젯
@@ -228,7 +193,9 @@ docs/agent_communication/scripts/cpd_delegate.sh --role 크피디 --scope "chang
 - 사용자에게 보이는 앱 문구는 영어로 유지한다.
 - 기능 변화가 있으면 Help, 테스트, 필요한 경우 보고 문서도 같은 배치에서 갱신한다.
 - 검색은 `rg`, 편집은 `apply_patch`를 기본으로 한다.
-- non-trivial 작업은 기본적으로 잼민이에게 안전한 support slice를 먼저 위임한다. 덱스는 직접 해야 할 이유가 명확한 부분만 직접 맡는다.
+- 비자명 구현 작업은 기본적으로 KPD가 구현하고 Dex가 리뷰/검증/최종 락인한다.
+  KPD에게 넘길 내용은 대표님이 별도 KPD 채팅에 붙여넣을 수 있는 프롬프트로 작성한다.
+  Dex 직접 수정은 대표님이 명시적으로 요청한 경우에 한한다.
 - 요청을 받으면 먼저 작업 크기에 맞는 최소 규율을 고른다. 단건 수정은 좁은 구현 루프, 원인 미상 버그는 `재현 -> 3가설 -> 가장 싼 구분 실험`, 다중트랙 작업은 `docs/planning_queue/ACTION_ITEMS.md` 또는 active handoff 기준의 증거 게이트를 사용한다.
 - 추측보다 증거를 우선한다.
   - gesture / timeline / touch 문제는 스냅샷만으로 끝내지 않는다.
@@ -378,10 +345,12 @@ cd ios && Scripts/write_morning_report.sh
 
 ## 새 채팅에서 이렇게 행동하면 된다
 - 이 파일만 보고 현재 브랜치와 dirty worktree를 확인한다.
-- 협업이 필요한 비자명 작업이면 `docs/agent_communication/cooperation.md`를 읽고 잼민이 support slice를 정한다.
+- 협업이 필요한 비자명 작업이면 KPD 수동 채팅 인계를 전제로 프롬프트를 작성한다.
+  `docs/agent_communication/cooperation.md`의 Jammini/Antigravity 항목은 historical reference로만 본다.
 - 외부 agent harness 아이디어를 적용할 때는 `docs/workflow_operations/AGENT_HARNESS.md`의 source boundary와 completion contract를 먼저 확인한다.
 - 요청 종류에 맞는 최소 규율을 먼저 정한다. 원인 미상 버그는 재현과 경쟁 가설부터, 단건 구현은 좁은 루프부터, 장시간/다중트랙 작업은 `docs/planning_queue/ACTION_ITEMS.md` 또는 active handoff 증거 게이트부터 시작한다.
-- 그다음 `docs/planning_queue/ACTION_ITEMS.md` 최상단 item의 `Dex 확인`과 `Jammini 승인 필요`를 먼저 읽고 실행 범위를 고정한다.
+- 그다음 `docs/planning_queue/ACTION_ITEMS.md` 최상단 item의 `Dex 확인`을 먼저 읽고 실행 범위를 고정한다.
+  `Jammini 승인 필요` 필드는 과거 운영 흔적으로 보고 현재 실행 조건에서 제외한다.
 - 상세 구조와 디렉토리 지도는 `docs/project_reference/PROJECT_STRUCTURE.md`와 `docs/README.md`를 참고한다.
 - 사용자가 말하는 일상 용어와 코드 간의 정확한 매칭을 위해 항상 `docs/project_reference/term_mapping.md`를 먼저 참고한다.
 - 사용자의 최신 요청과 가장 가까운 owner 파일만 좁게 읽는다.
