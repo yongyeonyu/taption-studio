@@ -307,8 +307,58 @@ extension EditorCanvasView {
             )
             .frame(width: min(transportReservedWidth, max(1, proxy.size.width)), alignment: .center)
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .center)
+            .onAppear {
+                logLandscapeEditingMainPlaybackFrame(
+                    layout: layout,
+                    proxySize: proxy.size,
+                    transportReservedWidth: transportReservedWidth
+                )
+            }
+            .onChange(of: proxy.size) { _, newSize in
+                logLandscapeEditingMainPlaybackFrame(
+                    layout: layout,
+                    proxySize: newSize,
+                    transportReservedWidth: transportReservedWidth
+                )
+            }
+            .onChange(of: layout.slot(for: .mainPlayback)?.frame ?? .zero) { _, _ in
+                logLandscapeEditingMainPlaybackFrame(
+                    layout: layout,
+                    proxySize: proxy.size,
+                    transportReservedWidth: transportReservedWidth
+                )
+            }
             .clipped()
         }
+    }
+
+    private func logLandscapeEditingMainPlaybackFrame(
+        layout: EditorFrameLayout,
+        proxySize: CGSize,
+        transportReservedWidth: CGFloat
+    ) {
+        guard let playbackSlot = layout.slot(for: .mainPlayback) else { return }
+        let videoFrame = layout.slot(for: .videoPlayer)?.frame ?? .zero
+        let slotWidth = max(1, proxySize.width)
+        let resolvedTransportWidth = min(transportReservedWidth, slotWidth)
+        let overflowsSlot = transportReservedWidth > slotWidth + 0.5
+        let overlapsVideo = playbackSlot.frame.maxX > videoFrame.minX + 0.5
+        AutomationLogger.shared.log(
+            "landscape_main_playback_frame",
+            fields: [
+                "status": .string(overflowsSlot || overlapsVideo ? "needs_tuning" : "ok"),
+                "slot_x": .double(Double(playbackSlot.frame.minX)),
+                "slot_max_x": .double(Double(playbackSlot.frame.maxX)),
+                "slot_width": .double(Double(slotWidth)),
+                "slot_height": .double(Double(proxySize.height)),
+                "transport_reserved_width": .double(Double(transportReservedWidth)),
+                "resolved_transport_width": .double(Double(resolvedTransportWidth)),
+                "transport_overflows_slot": .bool(overflowsSlot),
+                "transport_overlaps_video": .bool(overlapsVideo),
+                "video_min_x": .double(Double(videoFrame.minX)),
+                "video_width": .double(Double(videoFrame.width))
+            ]
+        )
     }
 
     private enum LandscapeEditingPlaybackJumpDirection {

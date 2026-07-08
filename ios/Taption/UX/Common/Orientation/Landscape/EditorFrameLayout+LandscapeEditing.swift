@@ -6,7 +6,7 @@ extension EditorFrameLayout {
     nonisolated static let landscapeEditingDefaultVideoStartX: CGFloat = 22
     nonisolated static let landscapeEditingMinimumVideoStartX: CGFloat = 10
     nonisolated static let landscapeEditingMaximumVideoStartX: CGFloat = 44
-    nonisolated static let landscapeEditingMainPlaybackHalfWidth: CGFloat = 12
+    nonisolated static let landscapeEditingMainPlaybackHalfWidth: CGFloat = 18
     nonisolated static let landscapeEditingMainPlaybackMaxY: CGFloat = 18
 
     nonisolated static let landscapeEditingOrder: [EditorFrameKind] = [
