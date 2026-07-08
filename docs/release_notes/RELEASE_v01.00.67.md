@@ -47,5 +47,10 @@ focuses on script, test, and release-proof readiness.
   `test_audit_nle_cache_lane_freeze`, and
   `test_analyze_reactive_body_reeval_cost`.
 - `TimelineViewportLayoutTests` passed on iPad Air 11-inch (M4) simulator.
-- Generic iOS build, archive, export, upload, and App Store Connect processing
-  are tracked separately for the final TestFlight proof.
+- Archive succeeded:
+  `ios/Reports/Archives/Taption-01.00.67-124.xcarchive`.
+- Export succeeded:
+  `ios/Reports/TestFlightExport/01.00.67-124/Taption.ipa`.
+- TestFlight upload succeeded and processed as `VALID` / `INTERNAL_ONLY`.
+  Delivery UUID: `31e627be-7ff5-45ee-b2a5-de9a76903ba2`.
+  Upload log: `ios/Reports/Logs/testflight-upload-01.00.67-124.log`.
