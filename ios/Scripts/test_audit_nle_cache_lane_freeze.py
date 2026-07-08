@@ -46,8 +46,8 @@ class NLECacheLaneFreezeAuditTests(unittest.TestCase):
         self.assertEqual(payload["status"], "pass")
         self.assertTrue(payload["gates"]["timeline_visual_source_cache_lane_frozen"])
         self.assertTrue(payload["gates"]["timeline_visual_cache_tests_frozen"])
-        self.assertEqual(payload["facts"]["baseline_source_owner_instance_count"], 88)
-        self.assertEqual(payload["facts"]["baseline_cache_test_count"], 8)
+        self.assertEqual(payload["facts"]["baseline_source_owner_instance_count"], 89)
+        self.assertEqual(payload["facts"]["baseline_cache_test_count"], 9)
 
     def test_synthetic_known_baseline_subset_passes(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
