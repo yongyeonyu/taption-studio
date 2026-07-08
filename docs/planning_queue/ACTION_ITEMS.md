@@ -184,6 +184,20 @@
       `drawingGroup()`/`Canvas` 래스터화는 렌더만 개선하고 CA-backed 뷰(UITextField)는 내부에서 placeholder로
       대체 → 인라인 편집필드·핸들은 래스터 서브트리 **밖 오버레이** 필수(미검증 추론); 프로 NLE
       (FCP/CapCut/LumaFusion) 밀집 타임라인 처리 방식은 검증 통과 소스 0(미답). 전체: 워크플로 `wf_ec2babce-bcd`.
+    - **구현 작업 상세 (다음 착수분)**:
+      i. (device-free, KPD 가능) per-item seam — `@Observable final class SegmentInteractionModel {
+         var isSelected: Bool; var isEditing: Bool }` + `selectedIDs`(Set)/편집 상태를 per-id 모델로 매핑하는
+         body 밖 순수 store + 테스트(선택 1건 변경 시 해당 id 모델만 변경·나머지 불변 검증). 계약: 컬렉션
+         멤버십/`firstIndex` 조회를 세그먼트 뷰에서 완전 제거.
+      ii. (Dex 배선) 세그먼트 뷰가 `selectedIDs.contains(id)` 대신 주입된 per-item 모델의 `isSelected`/
+          `isEditing`만 읽도록 전환 → 편집모드 진입/선택 시 재평가 세그먼트 수 ~1 확인
+          (`AISS_NLE_REACTIVE_BODY_TRACE`로 `nle_reactive_body_eval` flag-off/on device 측정). 무회귀 =
+          시각 선택/하이라이트 parity drift 0.
+      iii. (Dex, 키보드) 프리워밍 — scene key window에 throwaway `UITextField` 1개로 기동 후 idle 시점에
+           `becomeFirstResponder`→`resignFirstResponder` 1회 후 제거 → 첫 키보드 지연 device 측정(iPad
+           in-process 여부 실측). 구 `windows.lastObject`(iOS15+ deprecated) 금지, scene 기반 key window 사용.
+      - Ownership: (i) device-free KPD 선행 가능, (ii)(iii) Dex hot-path/키보드 owner 파일 배선 + connected-iPad
+        proof. 시뮬레이터 무효, device proof 전 '완료' 미표기.
 - **자막 트랙을 "비디오처럼" — single-surface + transform 근본안 (오너 아이디어 + KPD 종합 + OSS, 2026-07-08).**
   - 관찰(오너): 0% 줌에서 화면 가득 세그먼트가 올라간 상태로 드래그/이동하면 심하게 버벅임. 반문:
     "비디오는 훨씬 데이터가 많은데도 스크럽이 빠른데, 왜 자막 탐색이 이렇게 느린가?" + 제안: 전체를 다
@@ -611,6 +625,21 @@
     "1.11 타깃·자막트랙 직접 import"라는 주장은 0-3 반증(참조 시 검증 필요). 전체 리포트: 워크플로 결과
     `wf_c3abe2aa-6e1`(FCPXML DTD·`asset-clip`/`title` 구조, OpenFCPXMLKit/srt_fcpxml_converter, LumaFusion
     `.lfpackage` zip·FCPXML export 래스터화, VLLO 부재, 합법성 출처 포함).
+  - **Phase 1 구현 작업 상세 (다음 착수분, device-free 선행 → Dex 배선/열기검증)**:
+    a. `FinalCutProjectExport.makeXML`에 멀티클립 입력 추가 — 현재 `[SubtitleSegment]`+단일 video만 받는
+       시그니처에 `clips: [AISSProjectMappedClip]` 파라미터 추가. **빈 배열이면 기존 단일 `asset-clip`/`gap`
+       spine로 폴백**(무회귀 보장, 기존 골든 유지).
+    b. 소스 asset dedup — 동일 `sourceURL`당 `asset` 리소스 1개(+공유 `format`), 안정적 resource id 발급.
+    c. spine 빌드 — `order` 정렬 clips → 각 `asset-clip`: `offset`=`timelineStartFrame`→rational,
+       `start`=`sourceStartFrame`→rational, `duration`=`(sourceEndFrame-sourceStartFrame)`→rational,
+       `ref`=asset id, `name`=`displayName`. 클립 사이 공백은 `gap`(required duration). 트랙 index>0은 `lane`.
+    d. 시간 변환 — frame→rational `N/Ds`는 기존 `FinalCutProjectTimebase` 재사용, **소스 fps 기준**(비-30fps
+       안전). 컷/분할 지점은 인접 `asset-clip` 경계로 자연 표현(별도 element 불필요).
+    e. 자막 — 기존 `title` 생성 유지하되 멀티클립 spine 위 lane에 안착(자막 lane vs 클립 lane 분리).
+    f. **가드** — FCPX ≤3프레임 전환 드롭(전환 최소 4프레임), 루트 `version="1.10"` 핀 유지.
+    g. 검증 — 순수 XML 함수 + `FinalCutProjectExportTests` 멀티클립 케이스(클립수/offset/start/duration/gap/
+       순서/lane 골든) + `xmllint` DTD 검증(`write_nle_project_compatibility_report.py` 확장). Dex: 실제
+       FCP/루마 import 열기 육안. import(왕복)은 Phase 2 별도.
   - Owner files(기존): `ios/Taption/Core/Beta/Export/FinalCutProjectExport.swift`(본체 확장),
     `ios/Taption/Core/Beta/Export/LumaProjectExport.swift`,
     `ios/Taption/Core/Common/Project/AISSProjectFieldMapping.swift`(`AISSProjectMappedClip`),
