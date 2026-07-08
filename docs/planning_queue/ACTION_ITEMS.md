@@ -625,6 +625,12 @@
   tick/scroll마다 context 재생성 시 자막 body 무조건 재평가. 개선 = `TimelinePresentationContext`에
   **Equatable + 커스텀 `==`(leaf가 처리하는 `currentFrame` 등 per-tick 필드 제외)** → 재생 중 body skip.
   주의: `==` 필드 제외 오류 시 stale 렌더 → **표면 하나씩 + device 검증** 필수. SubtitleFrameTrack부터.
+  - 소스 랜딩(20260708): `TimelinePresentationContext: Equatable` 커스텀 `==`
+    (`TimelineContexts.swift`) — per-tick `currentTime/currentFrame`은 **양쪽 isPlaying일 때만** 제외
+    (idle 스크럽은 캔버스 `onChange(of: currentFrame)` 재동기화가 body 재평가를 요구하므로 비교 유지).
+    첫 표면 = `SubtitleFrameTrackView: Equatable` + 호출부 `.equatable()`(`VideoTimelinePanels.swift`).
+    유닛테스트 `TimelinePresentationContextEquatableTests` 9건 통과. **connected-iPad stale-render proof 미완**
+    (선택/드래그/스크럽/화이트모드 전환 시 자막 트랙 시각 상태 검증 전에는 완료 표기 금지).
 
 ## Validation-Only / Release Queue
 

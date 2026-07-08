@@ -202,6 +202,9 @@ struct SubtitleSegmentsPanelView: View {
             callbacks: callbacks,
             trackHeight: metrics.trackHeight
         )
+        // S1/A4: skip whole-track body re-evaluation when the regenerated
+        // context is value-equal (per-tick playhead fields excluded).
+        .equatable()
         .frame(height: metrics.trackHeight)
         .overlay {
             if context.subtitleSplitDraft != nil {

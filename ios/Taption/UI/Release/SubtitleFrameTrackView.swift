@@ -752,10 +752,18 @@ private struct SubtitleFrameTrackLocalizedPlaybackVisualLayer: View {
     }
 }
 
-struct SubtitleFrameTrackView: View {
+struct SubtitleFrameTrackView: View, Equatable {
     let context: TimelinePresentationContext
     let callbacks: TimelineInteractionCallbacks
     let trackHeight: CGFloat
+
+    // S1/A4: `callbacks` closures are view-model-backed and stable per
+    // session, so equality is carried by the presentation context alone.
+    // Internal @State/@StateObject and @Environment dependencies keep
+    // invalidating this view directly regardless of `==`.
+    static func == (lhs: SubtitleFrameTrackView, rhs: SubtitleFrameTrackView) -> Bool {
+        lhs.trackHeight == rhs.trackHeight && lhs.context == rhs.context
+    }
 
     @Environment(\.editorInterfaceSettings) var editorInterfaceSettings
     @Environment(\.displayScale) private var displayScale
