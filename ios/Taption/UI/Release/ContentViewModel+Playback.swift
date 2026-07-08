@@ -427,6 +427,7 @@ extension ContentViewModel {
         let frameThreshold = max(videoState.currentFrame - max(1, Int((fps * 0.15).rounded())), 0)
         let targetFrame = boundaries.last(where: { $0 < frameThreshold }) ?? 0
         seek(toFrame: targetFrame)
+        forcePlaybackSelectionSyncForBoundaryJump(currentFrame: targetFrame, source: "previous_boundary")
         logAutomation("video_jump_previous_boundary", fields: ["target_frame": .int(targetFrame)])
     }
 
@@ -440,7 +441,44 @@ extension ContentViewModel {
         )
         let targetFrame = boundaries.first(where: { $0 > frameThreshold }) ?? fallback
         seek(toFrame: targetFrame)
+        forcePlaybackSelectionSyncForBoundaryJump(currentFrame: targetFrame, source: "next_boundary")
         logAutomation("video_jump_next_boundary", fields: ["target_frame": .int(targetFrame)])
+    }
+
+    private func forcePlaybackSelectionSyncForBoundaryJump(currentFrame: Int, source: String) {
+        let projection = PlaybackSubtitleSync.activeSubtitleProjection(
+            in: timelineSubtitleFrameIndex,
+            currentFrame: currentFrame
+        )
+        let playbackSelectionID = selectionIDForPlaybackSync(
+            nextID: projection?.id,
+            currentFrame: currentFrame
+        )
+        let selectionID = projection?.segment.isGap == true ? nil : playbackSelectionID
+        pendingPlaybackSelectionSyncID = nil
+        guard selectedSubtitleID != selectionID else {
+            logAutomation(
+                "playback_boundary_jump_selection_synced",
+                fields: [
+                    "source": .string(source),
+                    "current_frame": .int(currentFrame),
+                    "selected_subtitle_id": .string(selectionID?.uuidString ?? ""),
+                    "status": .string("unchanged")
+                ]
+            )
+            return
+        }
+        selectedSubtitleID = selectionID
+        playbackSelectedSubtitlePublishCount += 1
+        logAutomation(
+            "playback_boundary_jump_selection_synced",
+            fields: [
+                "source": .string(source),
+                "current_frame": .int(currentFrame),
+                "selected_subtitle_id": .string(selectionID?.uuidString ?? ""),
+                "status": .string("synced")
+            ]
+        )
     }
 
     func syncPlaybackState(currentTime: TimeInterval) {

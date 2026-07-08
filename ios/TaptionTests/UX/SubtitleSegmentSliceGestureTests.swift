@@ -92,6 +92,10 @@ struct SubtitleSegmentSliceGestureTests {
 
     @Test func playheadSliceDragOffsetIsClampedToSegmentCenter() {
         #expect(SubtitleSegmentSliceGesture.playheadSliceOffsetY(translationY: -8, maxOffsetY: 40) == -8)
+        #expect(
+            SubtitleSegmentSliceGesture.playheadSliceOffsetY(translationY: -90, maxOffsetY: 40)
+                == -SubtitleSegmentSliceGesture.playheadSliceDeleteThreshold
+        )
         #expect(SubtitleSegmentSliceGesture.playheadSliceOffsetY(translationY: 24, maxOffsetY: 40) == 24)
         #expect(SubtitleSegmentSliceGesture.playheadSliceOffsetY(translationY: 80, maxOffsetY: 40) == 40)
     }
@@ -109,6 +113,58 @@ struct SubtitleSegmentSliceGestureTests {
                 currentY: 94,
                 segmentTopY: 86
             )
+        )
+    }
+
+    @Test func trackpadActionSeparatesSplitAndDeleteThresholdsByDirection() {
+        #expect(SubtitleSegmentSliceGesture.trackpadAction(offsetY: -33) == nil)
+        #expect(SubtitleSegmentSliceGesture.trackpadAction(offsetY: -34) == .clipSplit)
+        #expect(SubtitleSegmentSliceGesture.trackpadAction(offsetY: -68) == .clipBoundaryDelete)
+        #expect(SubtitleSegmentSliceGesture.trackpadAction(offsetY: 33) == nil)
+        #expect(SubtitleSegmentSliceGesture.trackpadAction(offsetY: 34) == .subtitleSplit)
+        #expect(SubtitleSegmentSliceGesture.trackpadAction(offsetY: 68) == .subtitleDelete)
+    }
+
+    @Test func guideResolutionUsesHalfForSplitAndEdgeForDelete() {
+        #expect(
+            SubtitleSegmentSliceGesture.guideResolution(
+                restingY: 100,
+                dragOffsetY: -25,
+                clipTopY: 20,
+                clipBottomY: 80,
+                subtitleTopY: 120,
+                subtitleBottomY: 180
+            ) == PlayheadSliceGuideResolution(action: .clipSplit, centerY: 75)
+        )
+        #expect(
+            SubtitleSegmentSliceGesture.guideResolution(
+                restingY: 100,
+                dragOffsetY: -90,
+                clipTopY: 20,
+                clipBottomY: 80,
+                subtitleTopY: 120,
+                subtitleBottomY: 180
+            ) == PlayheadSliceGuideResolution(action: .clipBoundaryDelete, centerY: 20)
+        )
+        #expect(
+            SubtitleSegmentSliceGesture.guideResolution(
+                restingY: 100,
+                dragOffsetY: 25,
+                clipTopY: 20,
+                clipBottomY: 80,
+                subtitleTopY: 120,
+                subtitleBottomY: 180
+            ) == PlayheadSliceGuideResolution(action: .subtitleSplit, centerY: 125)
+        )
+        #expect(
+            SubtitleSegmentSliceGesture.guideResolution(
+                restingY: 100,
+                dragOffsetY: 90,
+                clipTopY: 20,
+                clipBottomY: 80,
+                subtitleTopY: 120,
+                subtitleBottomY: 180
+            ) == PlayheadSliceGuideResolution(action: .subtitleDelete, centerY: 180)
         )
     }
 }

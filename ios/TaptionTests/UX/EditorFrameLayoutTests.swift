@@ -59,19 +59,19 @@ struct EditorFrameLayoutTests {
 
         #expect(layout.slot(for: .timelineStack)?.percentRect == EditorFramePercentRect(minX: -50, maxX: 24, minY: 30, maxY: 80))
         #expect(layout.slot(for: .subtitleEditor)?.percentRect == EditorFramePercentRect(minX: -50, maxX: 34, minY: 80, maxY: 100))
-        #expect(layout.slot(for: .mainPlayback)?.percentRect == EditorFramePercentRect(minX: -12, maxX: 24, minY: 0, maxY: 18))
+        #expect(layout.slot(for: .mainPlayback)?.percentRect == EditorFramePercentRect(minX: -18, maxX: 18, minY: 0, maxY: 18))
         #expect(layout.slot(for: .videoPlayer)?.percentRect == EditorFramePercentRect(minX: 34, maxX: 50, minY: 0, maxY: 100))
         #expect(layout.slot(for: .specialButtons)?.percentRect == EditorFramePercentRect(minX: 24, maxX: 34, minY: 0, maxY: 70))
         #expect(layout.slot(for: .zoomWidget)?.percentRect == EditorFramePercentRect(minX: 24, maxX: 34, minY: 70, maxY: 80))
 
         #expect(layout.slot(for: .timelineStack)?.frame.isAlmostEqual(to: CGRect(x: 0, y: 180, width: 740, height: 200)) == true)
-        #expect(layout.slot(for: .mainPlayback)?.frame.isAlmostEqual(to: CGRect(x: 380, y: 428, width: 360, height: 72)) == true)
+        #expect(layout.slot(for: .mainPlayback)?.frame.isAlmostEqual(to: CGRect(x: 320, y: 428, width: 360, height: 72)) == true)
         #expect(layout.slot(for: .videoPlayer)?.frame.isAlmostEqual(to: CGRect(x: 840, y: 100, width: 160, height: 400)) == true)
         #expect(layout.slot(for: .subtitleEditor)?.frame.isAlmostEqual(to: CGRect(x: 0, y: 100, width: 840, height: 80)) == true)
         #expect(layout.slot(for: .specialButtons)?.frame.isAlmostEqual(to: CGRect(x: 740, y: 220, width: 100, height: 280)) == true)
     }
 
-    @Test func landscapeEditingMainPlaybackFollowsVideoResizeWithoutOverlappingPlayer() throws {
+    @Test func landscapeEditingMainPlaybackRecentersUntilVideoWouldOverlap() throws {
         let narrowVideoLayout = try #require(EditorFrameLayout.landscapeEditing(
             containerSize: CGSize(width: 1000, height: 800),
             topReservedHeight: 100,
@@ -91,6 +91,7 @@ struct EditorFrameLayoutTests {
         let wideVideo = try #require(wideVideoLayout.slot(for: .videoPlayer)?.frame)
 
         #expect(widePlayback.minX < narrowPlayback.minX)
+        #expect(narrowPlayback.midX == 500)
         #expect(widePlayback.maxX <= wideVideo.minX)
         #expect(narrowPlayback.maxX <= narrowVideo.minX)
         #expect(widePlayback.width == narrowPlayback.width)

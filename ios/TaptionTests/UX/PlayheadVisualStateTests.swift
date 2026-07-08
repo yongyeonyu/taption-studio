@@ -673,25 +673,18 @@ struct PlayheadVisualStateTests {
             editorInterfaceSettings: settings
         )
 
-        #expect(
-            layout.ovalHandleCenterY == waveformWidgetFrame.minY + TimelineWaveformPlayheadMetrics.waveformHandleCenterY(
-                canvasHeight: waveformWidgetFrame.height,
-                lineEndY: nil
-            )
-        )
+        let expectedHandleCenterY = (waveformWidgetFrame.maxY + geometry.segmentTopY) / 2
+        #expect(layout.ovalHandleCenterY == expectedHandleCenterY)
         #expect(layout.gripRestingCenterY == layout.ovalHandleCenterY)
+        #expect(
+            layout.clipTopY == waveformWidgetFrame.minY + TimelineWaveformPlayheadMetrics.waveformAreaTopY()
+        )
+        #expect(layout.clipBottomY == waveformWidgetFrame.maxY)
         #expect(layout.segmentTopY == geometry.segmentTopY)
         #expect(layout.segmentKnobCenterY == geometry.segmentKnobCenterY)
         #expect(layout.segmentBlockHeight == geometry.segmentBlockHeight)
-        #expect(
-            layout.ovalHandleTouchHeight == max(
-                CGFloat(PlayheadVisualState.subtitleTrackHandleTouchTargetSize),
-                TimelineWaveformPlayheadMetrics.waveformAreaHeight(
-                    canvasHeight: waveformWidgetFrame.height,
-                    lineEndY: nil
-                )
-            )
-        )
+        #expect(layout.subtitleBottomY == geometry.segmentTopY + geometry.segmentBlockHeight)
+        #expect(layout.ovalHandleTouchHeight >= CGFloat(PlayheadVisualState.subtitleTrackHandleTouchTargetSize))
     }
 
     @Test func interactiveSliceLayoutKeepsTrackHeightAwarePlacementWhenPlaybackWidgetMovesToTop() {
@@ -714,7 +707,7 @@ struct PlayheadVisualStateTests {
         #expect(layout.gripRestingCenterY == layout.ovalHandleCenterY)
     }
 
-    @Test func interactiveSliceLayoutMovesHandleToSubtitleTrackForSubtitleEditTarget() {
+    @Test func interactiveSliceLayoutKeepsHandleBetweenClipAndSubtitleForEitherEditTarget() {
         var settings = EditorInterfaceSettings()
         settings.playbackWidgetPosition = .bottomOfTouchpad
         let waveformWidgetFrame = CGRect(x: 0, y: 100, width: 900, height: 110)
@@ -731,9 +724,17 @@ struct PlayheadVisualStateTests {
             editTarget: .subtitle
         )
 
-        let expectedRestingY = geometry.segmentKnobCenterY
+        let clipLayout = PlayheadInteractiveSliceLayout.resolve(
+            waveformWidgetFrame: waveformWidgetFrame,
+            subtitleSegmentsWidgetFrame: subtitleSegmentsFrame,
+            editorInterfaceSettings: settings,
+            editTarget: .clip
+        )
+        let expectedRestingY = (waveformWidgetFrame.maxY + geometry.segmentTopY) / 2
         #expect(layout.ovalHandleCenterY == expectedRestingY)
         #expect(layout.gripRestingCenterY == expectedRestingY)
+        #expect(clipLayout.ovalHandleCenterY == expectedRestingY)
+        #expect(clipLayout.gripRestingCenterY == expectedRestingY)
         #expect(layout.ovalHandleTouchHeight >= CGFloat(PlayheadVisualState.subtitleTrackHandleTouchTargetSize))
         #expect(layout.segmentTopY == geometry.segmentTopY)
         #expect(layout.segmentKnobCenterY == geometry.segmentKnobCenterY)

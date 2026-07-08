@@ -53,7 +53,7 @@ extension EditorFrameLayout {
         let videoStartX = clampedLandscapeEditingVideoStartX(videoStartX)
         let controlMinX = videoStartX - landscapeEditingControlRailWidth
         let playbackWidth = landscapeEditingMainPlaybackHalfWidth * 2
-        let playbackMaxX = controlMinX
+        let playbackMaxX = min(landscapeEditingMainPlaybackHalfWidth, controlMinX)
         let playbackMinX = playbackMaxX - playbackWidth
         return [
             .touchpad: EditorFramePercentRect(minX: -50, maxX: controlMinX, minY: 0, maxY: 30),

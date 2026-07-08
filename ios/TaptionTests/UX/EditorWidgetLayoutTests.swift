@@ -379,6 +379,7 @@ struct EditorWidgetLayoutTests {
             bottomMenuFrame: bottomMenuFrame,
             usesLandscapeEditingDensity: true
         )
+        let adjustedEditor = try #require(frames[.subtitleEditor])
         let adjustedVideo = try #require(frames[.videoPlayer])
         let adjustedWaveform = try #require(frames[.waveform])
         let adjustedSegments = try #require(frames[.subtitleSegments])
@@ -396,6 +397,8 @@ struct EditorWidgetLayoutTests {
         let expectedControlColumnWidth = TimelineTrackpadSurfaceLayout.controlColumnWidth
 
         #expect(adjustedWaveform.height == waveformFrame.height * EditorWaveformLayoutMetrics.landscapeKeyboardEditingWaveformHeightScale)
+        #expect(abs(adjustedEditor.maxX - (videoPlayerFrame.minX - expectedControlColumnWidth)) < 0.001)
+        #expect(adjustedEditor.maxX < adjustedVideo.minX)
         #expect(adjustedWaveform.maxX + expectedControlColumnWidth == videoPlayerFrame.minX)
         #expect(adjustedSegments.maxX == videoPlayerFrame.minX)
         #expect(adjustedVideo.minX == videoPlayerFrame.minX)

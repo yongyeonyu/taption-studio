@@ -766,9 +766,12 @@ struct PlayheadInteractiveSliceOverlay: View {
     let ovalHandleCenterY: CGFloat
     let ovalHandleTouchHeight: CGFloat
     let gripRestingCenterY: CGFloat
+    let clipTopY: CGFloat
+    let clipBottomY: CGFloat
     let segmentTopY: CGFloat
     let segmentKnobCenterY: CGFloat
     let segmentBlockHeight: CGFloat
+    let subtitleBottomY: CGFloat
     let externalSliceDragOffsetY: CGFloat
     let playheadScrubLayout: TimelineViewportLayout
     let timelineTotalFrames: Int
@@ -776,6 +779,8 @@ struct PlayheadInteractiveSliceOverlay: View {
     let target: PlayheadSliceTarget?
     let silenceTarget: PlayheadSilenceTarget?
     let clipTarget: PlayheadClipSliceTarget?
+    let allowsClipActions: Bool
+    let allowsSubtitleActions: Bool
     let onBeginSliceDrag: () -> Void
     let onSliceDragActivityChanged: (Bool) -> Void
     let onBeginPlayheadScrub: () -> Void
@@ -784,6 +789,9 @@ struct PlayheadInteractiveSliceOverlay: View {
     let onCommitSlice: (PlayheadSliceTarget) -> Void
     let onCommitSilenceAdd: (PlayheadSilenceTarget) -> Void
     let onCommitClipSlice: (PlayheadClipSliceTarget) -> Void
+    let onCommitClipBoundaryDelete: () -> Void
+    let onCommitSubtitleDelete: (UUID) -> Void
+    let onCommitSilenceDelete: (PlayheadSilenceTarget) -> Void
     let onSliceDragOffsetChanged: (CGFloat) -> Void
 
     @State private var isDragging = false
@@ -805,22 +813,24 @@ struct PlayheadInteractiveSliceOverlay: View {
         )
         let knobDiameter = CGFloat(PlayheadVisualState.subtitleTrackMarkerDiameter)
         let gripDiameter: CGFloat = 8
+        let guideStyle = currentGuideStyle
+        let guideColor = currentGuideColor
 
         ZStack(alignment: .topLeading) {
             Path { path in
                 path.move(to: CGPoint(x: xPosition, y: segmentTopY))
                 path.addLine(to: CGPoint(x: xPosition, y: segmentTopY + segmentBlockHeight))
             }
-            .stroke(Color(red: 191.0 / 255.0, green: 90.0 / 255.0, blue: 242.0 / 255.0), style: StrokeStyle(lineWidth: 2, dash: [4, 4]))
+            .stroke(guideColor, style: guideStyle)
             .allowsHitTesting(false)
-            .opacity((revealsSliceKnob && draggingKnobCenterY >= segmentKnobCenterY - 0.5) ? 1.0 : 0.0)
+            .opacity((revealsSliceKnob && currentGuideAction?.target == .subtitle) ? 1.0 : 0.0)
             .zIndex(1)
 
             Path { path in
                 path.move(to: CGPoint(x: xPosition, y: currentHandleLineStartY))
-                path.addLine(to: CGPoint(x: xPosition, y: draggingKnobTopY))
+                path.addLine(to: CGPoint(x: xPosition, y: guideLineEndY))
             }
-            .stroke(accent.opacity(0.9), style: StrokeStyle(lineWidth: 2, lineCap: .round))
+            .stroke(guideColor, style: guideStyle)
             .allowsHitTesting(false)
             .opacity(revealsSliceKnob ? 1.0 : 0.0)
             .zIndex(1)
@@ -850,22 +860,20 @@ struct PlayheadInteractiveSliceOverlay: View {
                 .zIndex(2)
                 .opacity(redKnobOpacity)
 
-            if editTarget == .subtitle {
-                Capsule(style: .continuous)
-                    .fill(accent.opacity(0.34))
-                    .overlay(
-                        Capsule(style: .continuous)
-                            .stroke(Color.white.opacity(0.76), lineWidth: 1)
-                    )
-                    .shadow(color: accent.opacity(0.28), radius: 3, y: 1)
-                    .frame(
-                        width: CGFloat(PlayheadVisualState.playheadHandleWidth),
-                        height: subtitleOvalHandleVisibleHeight
-                    )
-                    .position(x: xPosition, y: ovalHandleCenterY)
-                    .allowsHitTesting(false)
-                    .zIndex(1.5)
-            }
+            Capsule(style: .continuous)
+                .fill(accent.opacity(0.34))
+                .overlay(
+                    Capsule(style: .continuous)
+                        .stroke(Color.white.opacity(0.76), lineWidth: 1)
+                )
+                .shadow(color: accent.opacity(0.28), radius: 3, y: 1)
+                .frame(
+                    width: CGFloat(PlayheadVisualState.playheadHandleWidth),
+                    height: subtitleOvalHandleVisibleHeight
+                )
+                .position(x: xPosition, y: ovalHandleCenterY)
+                .allowsHitTesting(false)
+                .zIndex(1.5)
 
             Rectangle()
                 .fill(Color.white.opacity(0.001))
@@ -891,17 +899,23 @@ struct PlayheadInteractiveSliceOverlay: View {
     }
 
     private var draggingKnobCenterY: CGFloat {
-        let anchorY = isDragging ? dragStartLocY : gripRestingCenterY
         let offsetY = isDragging ? dragCurrentLocY - dragStartLocY : externalSliceDragOffsetY
-        return PlayheadVisualState.subtitleTrackSliceKnobCenterY(
-            gripRestingCenterY: anchorY,
-            segmentKnobCenterY: segmentKnobCenterY,
-            dragOffsetY: offsetY
-        )
+        return guideResolution(for: offsetY).centerY
     }
 
     private var draggingKnobTopY: CGFloat {
         draggingKnobCenterY - CGFloat(PlayheadVisualState.subtitleTrackMarkerDiameter / 2)
+    }
+
+    private var guideLineEndY: CGFloat {
+        switch currentGuideAction {
+        case .clipBoundaryDelete:
+            return clipTopY
+        case .subtitleDelete:
+            return subtitleBottomY
+        default:
+            return draggingKnobCenterY
+        }
     }
 
     private var redKnobCenterY: CGFloat {
@@ -915,7 +929,7 @@ struct PlayheadInteractiveSliceOverlay: View {
     private var redKnobOpacity: Double {
         let offsetY = isDragging ? dragCurrentLocY - dragStartLocY : externalSliceDragOffsetY
         if offsetY < 0 {
-            let progress = min(1.0, abs(offsetY) / 34.0)
+            let progress = min(1.0, abs(offsetY) / SubtitleSegmentSliceGesture.playheadSliceSplitThreshold)
             return 0.3 + 0.7 * Double(progress)
         }
         return 0.3
@@ -932,11 +946,17 @@ struct PlayheadInteractiveSliceOverlay: View {
     }
 
     private var isCommitAvailable: Bool {
-        switch editTarget {
-        case .clip:
+        switch currentGuideAction {
+        case .clipSplit:
             return clipTarget != nil
-        case .subtitle:
-            return target != nil || silenceTarget != nil || clipTarget != nil
+        case .clipBoundaryDelete:
+            return allowsClipActions
+        case .subtitleSplit:
+            return target != nil || silenceTarget != nil
+        case .subtitleDelete:
+            return target != nil || silenceTarget != nil
+        case nil:
+            return false
         }
     }
 
@@ -945,11 +965,62 @@ struct PlayheadInteractiveSliceOverlay: View {
     }
 
     private var isSliceVisualActive: Bool {
-        isDragging || externalSliceDragOffsetY >= CGFloat(PlayheadVisualState.subtitleTrackSliceKnobRevealThreshold)
+        let offsetY = isDragging ? dragCurrentLocY - dragStartLocY : externalSliceDragOffsetY
+        return abs(offsetY) >= CGFloat(PlayheadVisualState.subtitleTrackSliceKnobRevealThreshold)
     }
 
     private var effectiveOvalHandleIsPurple: Bool {
         isSliceVisualActive || ovalHandleVisualState == .moving
+    }
+
+    private var currentGuideAction: PlayheadSliceGestureAction? {
+        let offsetY = isDragging ? dragCurrentLocY - dragStartLocY : externalSliceDragOffsetY
+        return guideResolution(for: offsetY).action
+    }
+
+    private var currentGuideStyle: StrokeStyle {
+        if currentGuideAction?.isDelete == true {
+            return StrokeStyle(lineWidth: 2, lineCap: .round)
+        }
+        return StrokeStyle(lineWidth: 2, lineCap: .round, dash: [4, 4])
+    }
+
+    private var currentGuideColor: Color {
+        if currentGuideAction?.isDelete == true {
+            return Color(red: 1.0, green: 0.08, blue: 0.08)
+        }
+        if currentGuideAction != nil {
+            return Color(red: 1.0, green: 0.95, blue: 0.0)
+        }
+        return Color.playheadAccent(
+            for: ovalHandleVisualState,
+            whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
+        )
+        .opacity(0.9)
+    }
+
+    private func guideResolution(for offsetY: CGFloat) -> PlayheadSliceGuideResolution {
+        if offsetY < 0, !allowsClipActions {
+            return PlayheadSliceGuideResolution(action: nil, centerY: gripRestingCenterY)
+        }
+        if offsetY > 0, !allowsSubtitleActions {
+            return PlayheadSliceGuideResolution(action: nil, centerY: gripRestingCenterY)
+        }
+        let resolution = SubtitleSegmentSliceGesture.guideResolution(
+            restingY: gripRestingCenterY,
+            dragOffsetY: offsetY,
+            clipTopY: clipTopY,
+            clipBottomY: clipBottomY,
+            subtitleTopY: segmentTopY,
+            subtitleBottomY: subtitleBottomY
+        )
+        guard let action = resolution.action else { return resolution }
+        switch action.target {
+        case .clip:
+            return allowsClipActions ? resolution : PlayheadSliceGuideResolution(action: nil, centerY: gripRestingCenterY)
+        case .subtitle:
+            return allowsSubtitleActions ? resolution : PlayheadSliceGuideResolution(action: nil, centerY: gripRestingCenterY)
+        }
     }
 
     private var playheadSliceGesture: some Gesture {
@@ -1004,39 +1075,27 @@ struct PlayheadInteractiveSliceOverlay: View {
                         }
                     }
 
-                    if SubtitleSegmentSliceGesture.isCommittedPlayheadDeleteSlice(translation: value.translation) {
-                        switch editTarget {
-                        case .clip:
-                            if let clipTarget {
-                                onCommitClipSlice(clipTarget)
-                                return
-                            }
-                        case .subtitle:
-                            if let clipTarget {
-                                onCommitClipSlice(clipTarget)
-                                return
-                            }
-                        }
-                    }
-
-                    guard SubtitleSegmentSliceGesture.isCommittedPlayheadSlice(
-                            translation: value.translation,
-                            startY: finalStartLocY,
-                            currentY: finalCurrentLocY,
-                            segmentTopY: segmentTopY
-                          ) else {
-                        return
-                    }
-                    switch editTarget {
-                    case .clip:
+                    guard let action = guideResolution(
+                        for: finalCurrentLocY - finalStartLocY
+                    ).action else { return }
+                    switch action {
+                    case .clipSplit:
                         if let clipTarget {
                             onCommitClipSlice(clipTarget)
                         }
-                    case .subtitle:
+                    case .clipBoundaryDelete:
+                        onCommitClipBoundaryDelete()
+                    case .subtitleSplit:
                         if let target {
                             onCommitSlice(target)
                         } else if let silenceTarget {
                             onCommitSilenceAdd(silenceTarget)
+                        }
+                    case .subtitleDelete:
+                        if let target {
+                            onCommitSubtitleDelete(target.segmentID)
+                        } else if let silenceTarget {
+                            onCommitSilenceDelete(silenceTarget)
                         }
                     }
                 case .playheadDrag:

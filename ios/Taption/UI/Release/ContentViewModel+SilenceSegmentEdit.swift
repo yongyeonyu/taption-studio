@@ -63,29 +63,23 @@ extension ContentViewModel {
         var updated = subtitles
 
         var mode = "absorb_neighbors"
-        var rippleDeltaFrames: Int?
+        var midpointFrameForLog: Int?
         switch resolution {
-        case let .absorbBetweenSubtitles(leftIndex, rightIndex, _, _):
-            // Owner-directed: 무음 세그먼트를 삭제할 때 양옆에 자막이 모두 있으면
-            // 리플(ripple)로 갭을 닫는다. 왼쪽 자막은 그대로 두고, 오른쪽 자막과
-            // 그 이후의 모든 세그먼트를 무음 길이만큼 앞으로 당겨 오른쪽 자막의
-            // 시작이 왼쪽 자막의 끝에 붙게 한다(타임라인 전체 길이가 줄어들고,
-            // 이후 세그먼트 사이 간격은 그대로 유지된다). 흡수(양쪽 늘리기)와
-            // 달리 타이밍을 이동만 하므로 자막 텍스트/길이는 보존된다.
+        case let .absorbBetweenSubtitles(leftIndex, rightIndex, midpointTime, midpointFrame):
+            // Owner-directed: a single silence deletion fills the gap by
+            // extending the neighboring subtitles 50/50, preserving later timing.
             let leftNeighbor = updated[leftIndex]
             let rightNeighbor = updated[rightIndex]
-            let delta = max(0, rightNeighbor.start - leftNeighbor.end)
-            if delta > 0.0001 {
-                for shiftIndex in rightIndex..<updated.count {
-                    let segment = updated[shiftIndex]
-                    updated[shiftIndex] = segment.updatingTiming(
-                        start: max(0, segment.start - delta),
-                        end: max(0, segment.end - delta)
-                    )
-                }
-            }
-            rippleDeltaFrames = FrameClockSync.frameCount(duration: delta, fps: videoState.normalizedFPS)
-            mode = "ripple_right_to_left"
+            updated[leftIndex] = leftNeighbor.updatingTiming(
+                start: leftNeighbor.start,
+                end: midpointTime
+            )
+            updated[rightIndex] = rightNeighbor.updatingTiming(
+                start: midpointTime,
+                end: rightNeighbor.end
+            )
+            midpointFrameForLog = midpointFrame
+            mode = "absorb_neighbors_50_50"
 
         case let .absorbIntoNextSubtitle(rightIndex):
             let rightNeighbor = updated[rightIndex]
@@ -127,8 +121,8 @@ extension ContentViewModel {
                 "count_after": .int(subtitles.count),
                 "start_frame": .int(startFrame),
                 "end_frame": .int(endFrame),
-                "midpoint_frame": .int(-1),
-                "ripple_delta_frames": .int(rippleDeltaFrames ?? -1),
+                "midpoint_frame": .int(midpointFrameForLog ?? -1),
+                "ripple_delta_frames": .int(-1),
                 "remaining_count": .int(subtitles.count),
                 "mode": .string(mode),
                 "status": .string("ok")
@@ -205,6 +199,7 @@ extension ContentViewModel {
         let succeedingGap = (index + 1 < subtitles.count && subtitles[index + 1].isGap) ? subtitles[index + 1] : nil
 
         guard precedingGap != nil || succeedingGap != nil else {
+            _ = deleteSilenceSegmentByResolvingNeighborGap(silence)
             return
         }
 

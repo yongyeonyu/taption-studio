@@ -480,6 +480,12 @@ struct TimelineTrackpadGesturePolicyTests {
                 currentCentroid: CGPoint(x: 140, y: 32)
             ) == -8
         )
+        #expect(
+            TimelineTrackpadGesturePolicy.twoFingerSliceVisualOffsetY(
+                startCentroid: CGPoint(x: 120, y: 40),
+                currentCentroid: CGPoint(x: 120, y: 200)
+            ) == SubtitleSegmentSliceGesture.playheadSliceDeleteThreshold * 1.25
+        )
     }
 
     @Test func playheadHandleDragWaitsUntilAxisIntentIsClear() {

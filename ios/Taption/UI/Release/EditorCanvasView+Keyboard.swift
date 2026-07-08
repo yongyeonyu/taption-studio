@@ -22,6 +22,10 @@ extension EditorCanvasView {
             || textInputNavigationController.shouldRouteSpecialNavigationToTextEditing {
             return .timeline
         }
+        if keyboardHeight > 80,
+           editorMode.isEditing {
+            return .timeline
+        }
         return nil
     }
 

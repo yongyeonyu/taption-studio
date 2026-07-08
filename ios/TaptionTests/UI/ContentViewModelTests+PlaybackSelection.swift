@@ -809,6 +809,37 @@ extension ContentViewModelTests {
         #expect(model.selectedSubtitleID == first.id)
     }
 
+    @Test func nextBoundaryJumpSelectsRightHandActiveSubtitleWhilePlaying() {
+        var events: [(String, [String: AutomationLogValue])] = []
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            events.append((event, fields))
+        })
+        let first = SubtitleSegment(index: 1, start: 0, end: 2, text: "First")
+        let second = SubtitleSegment(index: 2, start: 2, end: 3, text: "Second")
+        model.videoState = VideoPresentationState(
+            currentTime: 1.5,
+            duration: 4,
+            currentFrame: 45,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "boundary-jump-selection.mp4"
+        )
+        model.subtitles = [first, second]
+        model.selectedSubtitleID = first.id
+        model.isPlaying = true
+
+        model.jumpToNextBoundary()
+
+        #expect(model.videoState.currentFrame == 60)
+        #expect(model.activeSubtitleID == second.id)
+        #expect(model.selectedSubtitleID == second.id)
+        let syncEvent = events.last { $0.0 == "playback_boundary_jump_selection_synced" }
+        #expect(syncEvent?.1["source"] == .string("next_boundary"))
+        #expect(syncEvent?.1["selected_subtitle_id"] == .string(second.id.uuidString))
+        #expect(syncEvent?.1["status"] == .string("synced"))
+    }
+
     @Test func keyboardFreeEditingLoopCoversTouchFirstActions() {
         let model = ContentViewModel(previewMode: false)
         model.videoState = VideoPresentationState(

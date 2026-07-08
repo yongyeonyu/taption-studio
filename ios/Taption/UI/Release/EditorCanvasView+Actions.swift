@@ -468,9 +468,13 @@ extension EditorCanvasView {
             handleTimelineUserNavigationStarted()
             onPausePlaybackForTimelineInteraction()
         }
+        if nextOffsetY != 0 {
+            recordTrackpadSliceGestureAction(for: nextOffsetY)
+        }
         var fields: [String: AutomationLogValue] = [
             "offset_y": .double(Double(nextOffsetY)),
-            "touch_window_kind": .string("two_finger_slice")
+            "touch_window_kind": .string("two_finger_slice"),
+            "slice_gesture_actions": .string(trackpadSliceGestureActions.map(\.rawValue).joined(separator: ","))
         ]
         if Self.isTrackpadTwoFingerSliceReplayContextActive {
             fields["touch_replay_source"] = .string("xcui_internal_two_finger_slice_replay")
@@ -495,6 +499,7 @@ extension EditorCanvasView {
         pendingSubtitleSplitDraft = nil
         pendingSilencePlayheadAddDraft = nil
         pendingPlayheadSliceAction = nil
+        trackpadSliceGestureActions = []
         trackpadSliceVisualOffsetY = 0
         isPlayheadSliceDragActive = false
         isPlayheadMovementVisualActive = false
@@ -567,11 +572,17 @@ extension EditorCanvasView {
         guard isVideoLoaded, timelineTotalFrames > 0 else { return }
         let playheadFrame = FrameClockSync.clampedFrame(videoState.currentFrame, totalFrames: timelineTotalFrames)
         let sliceVisualOffsetY = trackpadSliceVisualOffsetY
+        let fallbackAction = SubtitleSegmentSliceGesture.trackpadAction(offsetY: sliceVisualOffsetY)
+        let actions = trackpadSliceGestureActions.isEmpty
+            ? fallbackAction.map { [$0] } ?? []
+            : trackpadSliceGestureActions
         var fields: [String: AutomationLogValue] = [
             "playhead_frame": .int(playheadFrame),
             "slice_visual_offset_y": .double(Double(trackpadSliceVisualOffsetY)),
             "touch_window_kind": .string("two_finger_slice"),
-            "slice_edit_target": .string(timelineSliceEditTarget.rawValue)
+            "slice_edit_target": .string(timelineSliceEditTarget.rawValue),
+            "slice_gesture_actions": .string(actions.map(\.rawValue).joined(separator: ",")),
+            "slice_gesture_action_count": .int(actions.count)
         ]
         if Self.isTrackpadTwoFingerSliceReplayContextActive {
             fields["touch_replay_source"] = .string("xcui_internal_two_finger_slice_replay")
@@ -586,25 +597,7 @@ extension EditorCanvasView {
             fields: fields,
             flush: true
         )
-        if sliceVisualOffsetY <= -34 {
-            switch timelineSliceEditTarget {
-            case .clip:
-                _ = requestNearestNLEClipBoundaryJoinIfAvailable(
-                    playheadFrame: playheadFrame,
-                    source: "timeline_trackpad_two_finger_upward"
-                )
-            case .subtitle:
-                logTrackpadTwoFingerSliceIgnored(
-                    playheadFrame: playheadFrame,
-                    offsetY: sliceVisualOffsetY,
-                    reason: "upward_subtitle_target_noop"
-                )
-            }
-            resetTrackpadSliceVisualState()
-            return
-        }
-
-        guard sliceVisualOffsetY >= 34 else {
+        guard !actions.isEmpty else {
             logTrackpadTwoFingerSliceIgnored(
                 playheadFrame: playheadFrame,
                 offsetY: sliceVisualOffsetY,
@@ -614,31 +607,202 @@ extension EditorCanvasView {
             return
         }
 
-        guard timelineSliceEditTarget == .subtitle else {
-            logTrackpadTwoFingerSliceIgnored(
+        var didPerformAction = false
+        for action in actions {
+            didPerformAction = performPlayheadSliceGestureAction(
+                action,
                 playheadFrame: playheadFrame,
-                offsetY: sliceVisualOffsetY,
-                reason: "downward_clip_target_noop"
-            )
-            resetTrackpadSliceVisualState()
-            return
+                source: "timeline_trackpad_two_finger"
+            ) || didPerformAction
         }
-
-        guard let targets = resolvePlayheadSliceTargets(
-            timelineSubtitles: timelineSubtitles,
-            playheadFrame: playheadFrame,
-            fps: videoState.normalizedFPS
-        ), let slice = targets.slice else {
+        if !didPerformAction {
             logTrackpadTwoFingerSliceIgnored(
                 playheadFrame: playheadFrame,
                 offsetY: sliceVisualOffsetY,
+                reason: "no_slice_action_performed"
+            )
+        }
+        resetTrackpadSliceVisualState()
+    }
+
+    private func recordTrackpadSliceGestureAction(for offsetY: CGFloat) {
+        guard let action = SubtitleSegmentSliceGesture.trackpadAction(offsetY: offsetY) else { return }
+        appendOrUpgradeTrackpadSliceGestureAction(action)
+    }
+
+    private func appendOrUpgradeTrackpadSliceGestureAction(_ action: PlayheadSliceGestureAction) {
+        switch action {
+        case .clipBoundaryDelete:
+            if let existingIndex = trackpadSliceGestureActions.firstIndex(where: { $0.target == .clip }) {
+                trackpadSliceGestureActions[existingIndex] = .clipBoundaryDelete
+            } else {
+                trackpadSliceGestureActions.append(action)
+            }
+        case .clipSplit:
+            guard !trackpadSliceGestureActions.contains(where: { $0.target == .clip }) else { return }
+            trackpadSliceGestureActions.append(action)
+        case .subtitleDelete:
+            if let existingIndex = trackpadSliceGestureActions.firstIndex(where: { $0.target == .subtitle }) {
+                trackpadSliceGestureActions[existingIndex] = .subtitleDelete
+            } else {
+                trackpadSliceGestureActions.append(action)
+            }
+        case .subtitleSplit:
+            guard !trackpadSliceGestureActions.contains(where: { $0.target == .subtitle }) else { return }
+            trackpadSliceGestureActions.append(action)
+        }
+    }
+
+    @discardableResult
+    func performPlayheadSliceGestureAction(
+        _ action: PlayheadSliceGestureAction,
+        playheadFrame: Int,
+        source: String
+    ) -> Bool {
+        switch action {
+        case .clipSplit:
+            guard !isPlayheadOnNLEClipBoundary(playheadFrame) else {
+                logPlayheadSliceGestureIgnored(
+                    action,
+                    playheadFrame: playheadFrame,
+                    source: source,
+                    reason: "clip_boundary_exact_noop"
+                )
+                return false
+            }
+            focusClipSliceEditTarget(playheadFrame: playheadFrame, source: "\(source)_clip_split")
+            return requestSelectedNLEClipSplitIfAvailable(
+                playheadFrame: playheadFrame,
+                source: "\(source)_clip_split",
+                alignsSubtitleTiming: false
+            )
+        case .clipBoundaryDelete:
+            guard !isPlayheadOnNLEClipBoundary(playheadFrame) else {
+                logPlayheadSliceGestureIgnored(
+                    action,
+                    playheadFrame: playheadFrame,
+                    source: source,
+                    reason: "clip_boundary_exact_noop"
+                )
+                return false
+            }
+            focusClipSliceEditTarget(playheadFrame: playheadFrame, source: "\(source)_clip_boundary_delete")
+            return requestNearestNLEClipBoundaryJoinIfAvailable(
+                playheadFrame: playheadFrame,
+                source: "\(source)_clip_boundary_delete"
+            )
+        case .subtitleSplit:
+            guard let targets = resolvePlayheadSliceTargets(
+                timelineSubtitles: timelineSubtitles,
+                playheadFrame: playheadFrame,
+                fps: videoState.normalizedFPS
+            ) else {
+                logPlayheadSliceGestureIgnored(
+                    action,
+                    playheadFrame: playheadFrame,
+                    source: source,
+                    reason: "no_subtitle_target"
+                )
+                return false
+            }
+            if let slice = targets.slice {
+                guard !isPlayheadOnSubtitleBoundary(playheadFrame, segmentID: slice.segmentID) else {
+                    logPlayheadSliceGestureIgnored(
+                        action,
+                        playheadFrame: playheadFrame,
+                        source: source,
+                        reason: "subtitle_boundary_exact_noop"
+                    )
+                    return false
+                }
+                focusSubtitleSliceEditTarget(source: "\(source)_subtitle_split")
+                requestSubtitleSplit(segmentID: slice.segmentID, splitFrame: slice.splitFrame)
+                return true
+            }
+            if let silenceTarget = targets.silence {
+                guard !isPlayheadOnSegmentBoundary(
+                    playheadFrame,
+                    segment: silenceTarget.silenceSegment
+                ) else {
+                    logPlayheadSliceGestureIgnored(
+                        action,
+                        playheadFrame: playheadFrame,
+                        source: source,
+                        reason: "silence_boundary_exact_noop"
+                    )
+                    return false
+                }
+                focusSubtitleSliceEditTarget(source: "\(source)_silence_split")
+                requestSilencePlayheadAdd(
+                    silence: silenceTarget.silenceSegment,
+                    playheadFrame: silenceTarget.playheadFrame
+                )
+                return true
+            }
+            logPlayheadSliceGestureIgnored(
+                action,
+                playheadFrame: playheadFrame,
+                source: source,
                 reason: "no_subtitle_at_playhead"
             )
-            resetTrackpadSliceVisualState()
-            return
+            return false
+        case .subtitleDelete:
+            guard let targets = resolvePlayheadSliceTargets(
+                timelineSubtitles: timelineSubtitles,
+                playheadFrame: playheadFrame,
+                fps: videoState.normalizedFPS
+            ) else {
+                logPlayheadSliceGestureIgnored(
+                    action,
+                    playheadFrame: playheadFrame,
+                    source: source,
+                    reason: "no_subtitle_at_playhead"
+                )
+                return false
+            }
+            if let slice = targets.slice {
+                guard !isPlayheadOnSubtitleBoundary(playheadFrame, segmentID: slice.segmentID) else {
+                    logPlayheadSliceGestureIgnored(
+                        action,
+                        playheadFrame: playheadFrame,
+                        source: source,
+                        reason: "subtitle_boundary_exact_noop"
+                    )
+                    return false
+                }
+                focusSubtitleSliceEditTarget(source: "\(source)_subtitle_delete")
+                requestSubtitleDelete(
+                    segmentID: slice.segmentID,
+                    source: "\(source)_subtitle_delete",
+                    requiresSelection: false
+                )
+                return true
+            }
+            if let silenceTarget = targets.silence {
+                guard !isPlayheadOnSegmentBoundary(
+                    playheadFrame,
+                    segment: silenceTarget.silenceSegment
+                ) else {
+                    logPlayheadSliceGestureIgnored(
+                        action,
+                        playheadFrame: playheadFrame,
+                        source: source,
+                        reason: "silence_boundary_exact_noop"
+                    )
+                    return false
+                }
+                focusSubtitleSliceEditTarget(source: "\(source)_silence_delete")
+                onDeleteSilenceSegment(silenceTarget.silenceSegment)
+                return true
+            }
+            logPlayheadSliceGestureIgnored(
+                action,
+                playheadFrame: playheadFrame,
+                source: source,
+                reason: "no_subtitle_at_playhead"
+            )
+            return false
         }
-        requestSubtitleDelete(segmentID: slice.segmentID)
-        resetTrackpadSliceVisualState()
     }
 
     @discardableResult
@@ -687,7 +851,28 @@ extension EditorCanvasView {
         )
     }
 
+    private func logPlayheadSliceGestureIgnored(
+        _ action: PlayheadSliceGestureAction,
+        playheadFrame: Int,
+        source: String,
+        reason: String
+    ) {
+        logEditorInteractionTrace(
+            action: "playhead_slice_gesture",
+            phase: "ignored",
+            source: source,
+            fields: [
+                "playhead_frame": .int(playheadFrame),
+                "slice_gesture_action": .string(action.rawValue),
+                "slice_edit_target": .string(action.target.rawValue),
+                "ignore_reason": .string(reason)
+            ],
+            flush: true
+        )
+    }
+
     private func resetTrackpadSliceVisualState() {
+        trackpadSliceGestureActions = []
         trackpadSliceVisualOffsetY = 0
         isPlayheadSliceDragActive = false
         isPlayheadMovementVisualActive = false
@@ -993,11 +1178,15 @@ extension EditorCanvasView {
         }?.id
     }
 
-    func requestSubtitleDelete(segmentID: UUID) {
+    func requestSubtitleDelete(
+        segmentID: UUID,
+        source: String = "timeline",
+        requiresSelection: Bool = true
+    ) {
         logEditorInteractionTrace(
             action: "subtitle_delete",
             phase: "requested",
-            source: "timeline",
+            source: source,
             fields: ["target_segment_id": .string(segmentID.uuidString)],
             flush: true
         )
@@ -1005,7 +1194,31 @@ extension EditorCanvasView {
             onDeleteSubtitleRow(segmentID)
             return
         }
-        guard let selectedSubtitleID, selectedSubtitleID == segmentID else { return }
+        if requiresSelection {
+            guard let selectedSubtitleID, selectedSubtitleID == segmentID else { return }
+        } else {
+            onSelectSubtitle(segmentID)
+        }
         onDeleteSubtitleRow(segmentID)
+    }
+
+    func isPlayheadOnSubtitleBoundary(_ playheadFrame: Int, segmentID: UUID) -> Bool {
+        guard let segment = timelineSubtitles.first(where: { $0.id == segmentID && !$0.isGap }) else {
+            return false
+        }
+        return isPlayheadOnSegmentBoundary(playheadFrame, segment: segment)
+    }
+
+    func isPlayheadOnSegmentBoundary(_ playheadFrame: Int, segment: SubtitleSegment) -> Bool {
+        let fps = videoState.normalizedFPS
+        let startFrame = FrameClockSync.frame(for: segment.start, fps: fps, mode: .nearest)
+        let endFrame = max(startFrame + 1, FrameClockSync.frame(for: segment.end, fps: fps, mode: .nearest))
+        return playheadFrame == startFrame || playheadFrame == endFrame
+    }
+
+    func isPlayheadOnNLEClipBoundary(_ playheadFrame: Int) -> Bool {
+        nleTimelineClips.contains {
+            $0.timelineStartFrame == playheadFrame || $0.timelineEndFrame == playheadFrame
+        }
     }
 }

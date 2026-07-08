@@ -285,14 +285,39 @@ extension EditorCanvasView {
                     requestSilencePlayheadAdd: { silence, playheadFrame in
                         requestSilencePlayheadAdd(silence: silence, playheadFrame: playheadFrame)
                     },
-                    requestNLEClipSplit: { clipID, splitFrame in
-                        activateClipSliceEditTarget(source: "playhead_slice_handle")
-                        _ = requestNLEClipSplitFromPlayhead(
-                            clipID: clipID,
+                    requestNLEClipSplit: { _, splitFrame in
+                        _ = performPlayheadSliceGestureAction(
+                            .clipSplit,
                             playheadFrame: splitFrame,
-                            source: "playhead_slice_handle",
-                            alignsSubtitleTiming: true
+                            source: "playhead_slice_handle"
                         )
+                    },
+                    requestNLEClipBoundaryDelete: { playheadFrame in
+                        _ = performPlayheadSliceGestureAction(
+                            .clipBoundaryDelete,
+                            playheadFrame: playheadFrame,
+                            source: "playhead_slice_handle"
+                        )
+                    },
+                    requestSubtitleDelete: { segmentID in
+                        let playheadFrame = FrameClockSync.clampedFrame(
+                            videoState.currentFrame,
+                            totalFrames: timelineTotalFrames
+                        )
+                        guard !isPlayheadOnSubtitleBoundary(playheadFrame, segmentID: segmentID) else { return }
+                        requestSubtitleDelete(
+                            segmentID: segmentID,
+                            source: "playhead_slice_handle_subtitle_delete",
+                            requiresSelection: false
+                        )
+                    },
+                    requestSilenceDelete: { silence in
+                        let playheadFrame = FrameClockSync.clampedFrame(
+                            videoState.currentFrame,
+                            totalFrames: timelineTotalFrames
+                        )
+                        guard !isPlayheadOnSegmentBoundary(playheadFrame, segment: silence) else { return }
+                        onDeleteSilenceSegment(silence)
                     },
                     requestSubtitleTimingAlignment: {
                         requestTrackpadTabTiming(source: "playhead_handle_single_finger_slice")

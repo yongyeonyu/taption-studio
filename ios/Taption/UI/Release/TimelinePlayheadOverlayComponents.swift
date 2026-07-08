@@ -183,6 +183,9 @@ struct TimelinePlayheadOverlayView: View {
     let requestSubtitleSplit: (UUID, Int) -> Void
     let requestSilencePlayheadAdd: (SubtitleSegment, Int) -> Void
     let requestNLEClipSplit: (String, Int) -> Void
+    let requestNLEClipBoundaryDelete: (Int) -> Void
+    let requestSubtitleDelete: (UUID) -> Void
+    let requestSilenceDelete: (SubtitleSegment) -> Void
     let requestSubtitleTimingAlignment: () -> Void
     let onSliceDragOffsetChanged: (CGFloat) -> Void
     let onRequestFrameJump: () -> Void
@@ -315,44 +318,57 @@ struct TimelinePlayheadOverlayView: View {
         positionFrame: Int,
         layout: PlayheadInteractiveSliceLayout
     ) -> some View {
-        if let targets = playheadSliceTargets(
+        let targets = playheadSliceTargets(
             playheadFrame: positionFrame,
             fps: videoState.normalizedFPS
-        ) {
-            let clipTarget = playheadClipSliceTarget(playheadFrame: positionFrame)
-            PlayheadInteractiveSliceOverlay(
-                xPosition: positionBridge.xPosition,
-                ovalHandleVisualState: currentPlayheadVisualState,
-                ovalHandleCenterY: layout.ovalHandleCenterY,
-                ovalHandleTouchHeight: layout.ovalHandleTouchHeight,
-                gripRestingCenterY: layout.gripRestingCenterY,
-                segmentTopY: layout.segmentTopY,
-                segmentKnobCenterY: layout.segmentKnobCenterY,
-                segmentBlockHeight: layout.segmentBlockHeight,
-                externalSliceDragOffsetY: trackpadSliceVisualOffsetY,
-                playheadScrubLayout: playheadScrubLayout,
-                timelineTotalFrames: timelineTotalFrames,
-                editTarget: sliceEditTarget,
-                target: sliceEditTarget == .subtitle ? targets.slice : nil,
-                silenceTarget: sliceEditTarget == .subtitle ? targets.silence : nil,
-                clipTarget: clipTarget,
-                onBeginSliceDrag: onBeginSliceDrag,
-                onSliceDragActivityChanged: onSliceDragActivityChanged,
-                onBeginPlayheadScrub: onBeginPlayheadScrub,
-                onPlayheadScrubActivityChanged: onPlayheadScrubActivityChanged,
-                onScrubPlayheadFrame: onScrubPlayheadFrame,
-                onCommitSlice: { _ in
-                    requestSubtitleTimingAlignment()
-                },
-                onCommitSilenceAdd: { _ in
-                    requestSubtitleTimingAlignment()
-                },
-                onCommitClipSlice: { target in
-                    requestNLEClipSplit(target.clipID, target.splitFrame)
-                },
-                onSliceDragOffsetChanged: onSliceDragOffsetChanged
-            )
-        }
+        )
+        let clipTarget = playheadClipSliceTarget(playheadFrame: positionFrame)
+        PlayheadInteractiveSliceOverlay(
+            xPosition: positionBridge.xPosition,
+            ovalHandleVisualState: currentPlayheadVisualState,
+            ovalHandleCenterY: layout.ovalHandleCenterY,
+            ovalHandleTouchHeight: layout.ovalHandleTouchHeight,
+            gripRestingCenterY: layout.gripRestingCenterY,
+            clipTopY: layout.clipTopY,
+            clipBottomY: layout.clipBottomY,
+            segmentTopY: layout.segmentTopY,
+            segmentKnobCenterY: layout.segmentKnobCenterY,
+            segmentBlockHeight: layout.segmentBlockHeight,
+            subtitleBottomY: layout.subtitleBottomY,
+            externalSliceDragOffsetY: trackpadSliceVisualOffsetY,
+            playheadScrubLayout: playheadScrubLayout,
+            timelineTotalFrames: timelineTotalFrames,
+            editTarget: sliceEditTarget,
+            target: targets?.slice,
+            silenceTarget: targets?.silence,
+            clipTarget: clipTarget,
+            allowsClipActions: clipTarget != nil || hasClipUnderPlayhead(playheadFrame: positionFrame),
+            allowsSubtitleActions: targets?.slice != nil || targets?.silence != nil,
+            onBeginSliceDrag: onBeginSliceDrag,
+            onSliceDragActivityChanged: onSliceDragActivityChanged,
+            onBeginPlayheadScrub: onBeginPlayheadScrub,
+            onPlayheadScrubActivityChanged: onPlayheadScrubActivityChanged,
+            onScrubPlayheadFrame: onScrubPlayheadFrame,
+            onCommitSlice: { target in
+                requestSubtitleSplit(target.segmentID, target.splitFrame)
+            },
+            onCommitSilenceAdd: { silenceTarget in
+                requestSilencePlayheadAdd(silenceTarget.silenceSegment, silenceTarget.playheadFrame)
+            },
+            onCommitClipSlice: { target in
+                requestNLEClipSplit(target.clipID, target.splitFrame)
+            },
+            onCommitClipBoundaryDelete: {
+                requestNLEClipBoundaryDelete(positionFrame)
+            },
+            onCommitSubtitleDelete: { segmentID in
+                requestSubtitleDelete(segmentID)
+            },
+            onCommitSilenceDelete: { silenceTarget in
+                requestSilenceDelete(silenceTarget.silenceSegment)
+            },
+            onSliceDragOffsetChanged: onSliceDragOffsetChanged
+        )
     }
 
     private func playheadPlacementDiagnostics(
@@ -409,7 +425,7 @@ struct TimelinePlayheadOverlayView: View {
     }
 
     private func playheadClipSliceTarget(playheadFrame: Int) -> PlayheadClipSliceTarget? {
-        guard nleTimelineClips.count > 1 else { return nil }
+        guard !nleTimelineClips.isEmpty else { return nil }
         let selectedClipID = selectedNLEClipID.flatMap { clipID in
             splittableClipID(clipID, playheadFrame: playheadFrame)
         }
@@ -433,6 +449,12 @@ struct TimelinePlayheadOverlayView: View {
             return nil
         }
         return clipID
+    }
+
+    private func hasClipUnderPlayhead(playheadFrame: Int) -> Bool {
+        nleTimelineClips.contains {
+            $0.timelineStartFrame < playheadFrame && playheadFrame < $0.timelineEndFrame
+        }
     }
 
     private func playheadSliceTargets(

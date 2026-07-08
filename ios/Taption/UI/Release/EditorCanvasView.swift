@@ -253,6 +253,7 @@ struct EditorCanvasView: View {
     @State var isPlayheadMovementVisualActive = false
     @State var isPlayheadSliceDragActive = false
     @State var trackpadSliceVisualOffsetY: CGFloat = 0
+    @State var trackpadSliceGestureActions: [PlayheadSliceGestureAction] = []
     @State var timelineSliceEditTarget: TimelineSliceEditTarget = .subtitle
     @State var keyboardHideBeganWithActiveTextInput = false
     @State var keyboardWasVisibleDuringTextEditingSession = false

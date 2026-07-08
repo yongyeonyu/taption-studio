@@ -11,12 +11,16 @@ extension EditorCanvasView {
         showsEmbeddedTouchControls: Bool
     ) -> TimelinePresentationContext {
         let preservesTimelineTextEditing = editingTimelineSubtitleID != nil
+        let preservesSoftwareKeyboardForEditing =
+            keyboardHeight > 80 && isEditingOrRetainingKeyboard(editorUIMode: editorUIMode)
         let resolvedKeyboardNavigationMode = activeKeyboardNavigationMode
             ?? textInputNavigationController.activeMode
             ?? (editingTimelineSubtitleID != nil ? .timeline : nil)
             ?? (editingSubtitleEditorID != nil ? .subtitleEditor : nil)
+            ?? (preservesSoftwareKeyboardForEditing ? .timeline : nil)
         let hasKeyboardNavigationContext = resolvedKeyboardNavigationMode != nil
             || textInputNavigationController.shouldRouteSpecialNavigationToTextEditing
+            || preservesSoftwareKeyboardForEditing
         let surfaceMode = internalBuildConfiguration?.productSurfaceMode ?? .release
         let subtitleSegmentsSurfaceWidth = widgetFrame(
             for: .subtitleSegments,

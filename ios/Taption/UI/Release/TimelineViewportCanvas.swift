@@ -1013,6 +1013,23 @@ struct TimelineViewportCanvas<Content: View>: View {
                     .frame(width: proxy.size.width, height: proxy.size.height)
                     .allowsHitTesting(false)
                     .zIndex(100)
+                    if videoState.totalFrames > 0, layout.isPlayheadVisible, showsPlayheadMarker {
+                        TimelineViewportLocalizedPlayheadView(
+                            xPosition: layout.playheadScreenX,
+                            circleY: circleY,
+                            showsMarker: true,
+                            showsLine: false,
+                            lineEndY: playheadLineEndY,
+                            visualState: isPlayheadScrubbing ? .moving : playheadVisualState,
+                            isPlayheadSnapped: isPlayheadSnapped,
+                            whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled,
+                            videoState: videoState,
+                            activeSubtitleText: activeSubtitleText,
+                            sourceName: videoState.sourceName,
+                            localizesPlaybackBoundary: followsPlaybackCentered
+                        )
+                        .zIndex(101)
+                    }
                 } else if videoState.totalFrames > 0, layout.isPlayheadVisible {
                     TimelineViewportLocalizedPlayheadView(
                         xPosition: layout.playheadScreenX,

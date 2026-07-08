@@ -197,6 +197,20 @@ extension EditorCanvasView {
 
     func requestSilencePlayheadAdd(silence: SubtitleSegment, playheadFrame: Int) {
         guard silence.isGap else { return }
+        guard !isPlayheadOnSegmentBoundary(playheadFrame, segment: silence) else {
+            logEditorInteractionTrace(
+                action: "silence_segment_split",
+                phase: "ignored",
+                source: "playhead_slice",
+                fields: [
+                    "target_segment_id": .string(silence.id.uuidString),
+                    "playhead_frame": .int(playheadFrame),
+                    "ignore_reason": .string("silence_boundary_exact_noop")
+                ],
+                flush: true
+            )
+            return
+        }
         handleTimelineUserNavigationStarted()
         cancelVoiceInputPanels()
         onCancelSubtitleBoundaryDrag()

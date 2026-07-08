@@ -178,12 +178,19 @@ extension EditorWidgetLayoutBuilder {
         let videoWidth = usesLandscapeEditingDensity
             ? max(1, videoPlayerFrame.maxX - landscapeVideoMinX)
             : videoPlayerFrame.width
+        let subtitleEditorEndpointX = usesLandscapeEditingDensity
+            ? min(
+                subtitleEditorFrame.maxX,
+                max(subtitleEditorFrame.minX + 1, landscapeControlColumnMinX)
+            )
+            : subtitleEditorFrame.maxX
+        let subtitleEditorWidth = max(1, subtitleEditorEndpointX - subtitleEditorFrame.minX)
 
         return [
             .subtitleEditor: CGRect(
                 x: subtitleEditorFrame.minX,
                 y: topPanelY,
-                width: subtitleEditorFrame.width,
+                width: subtitleEditorWidth,
                 height: topPanelHeight
             ),
             .videoPlayer: CGRect(

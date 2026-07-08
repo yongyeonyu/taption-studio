@@ -195,10 +195,11 @@ nonisolated enum TimelineTrackpadGesturePolicy {
         currentCentroid: CGPoint
     ) -> CGFloat {
         let dy = currentCentroid.y - startCentroid.y
+        let maximumOffset = SubtitleSegmentSliceGesture.playheadSliceDeleteThreshold * 1.25
         if dy < 0 {
-            return max(-40, dy)
+            return max(-maximumOffset, dy)
         } else {
-            return min(40, dy)
+            return min(maximumOffset, dy)
         }
     }
 

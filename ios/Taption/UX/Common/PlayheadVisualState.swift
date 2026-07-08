@@ -380,9 +380,12 @@ struct PlayheadInteractiveSliceLayout: Equatable, Sendable {
     let ovalHandleCenterY: CGFloat
     let ovalHandleTouchHeight: CGFloat
     let gripRestingCenterY: CGFloat
+    let clipTopY: CGFloat
+    let clipBottomY: CGFloat
     let segmentTopY: CGFloat
     let segmentKnobCenterY: CGFloat
     let segmentBlockHeight: CGFloat
+    let subtitleBottomY: CGFloat
 
     static func resolve(
         waveformWidgetFrame: CGRect,
@@ -408,35 +411,36 @@ struct PlayheadInteractiveSliceLayout: Equatable, Sendable {
                 verticalScale: waveformVerticalScale
             )
         )
-        let waveformGripRestingCenterY = waveformWidgetFrame.minY + TimelineWaveformPlayheadMetrics.resolvedSliceGripCenterY(
-            waveformWidgetHeight: waveformWidgetFrame.height,
-            lineEndY: nil,
+        let waveformTopY = waveformWidgetFrame.minY + TimelineWaveformPlayheadMetrics.waveformAreaTopY(
             verticalScale: waveformVerticalScale
         )
-        let subtitleGripRestingCenterY = trackGeometry.segmentKnobCenterY
-        let ovalHandleCenterY: CGFloat
-        let ovalHandleHeight: CGFloat
-        let gripRestingCenterY: CGFloat
-        switch editTarget {
-        case .clip:
-            ovalHandleCenterY = waveformOvalHandleCenterY
-            ovalHandleHeight = waveformOvalHandleHeight
-            gripRestingCenterY = waveformGripRestingCenterY
-        case .subtitle:
-            ovalHandleCenterY = subtitleGripRestingCenterY
-            ovalHandleHeight = max(
-                CGFloat(PlayheadVisualState.subtitleTrackHandleTouchTargetSize),
-                trackGeometry.segmentBlockHeight
-            )
-            gripRestingCenterY = subtitleGripRestingCenterY
+        let waveformBottomY = waveformWidgetFrame.maxY
+        let subtitleTopY = trackGeometry.segmentTopY
+        let subtitleBottomY = trackGeometry.segmentTopY + trackGeometry.segmentBlockHeight
+        let gapCenterY: CGFloat
+        if subtitleTopY > waveformBottomY {
+            gapCenterY = (waveformBottomY + subtitleTopY) / 2
+        } else {
+            gapCenterY = (waveformOvalHandleCenterY + trackGeometry.segmentKnobCenterY) / 2
         }
+        let ovalHandleHeight = max(
+            CGFloat(PlayheadVisualState.subtitleTrackHandleTouchTargetSize),
+            min(
+                max(waveformOvalHandleHeight, trackGeometry.segmentBlockHeight),
+                max(44, abs(subtitleTopY - waveformBottomY))
+                    + CGFloat(PlayheadVisualState.subtitleTrackMarkerDiameter)
+            )
+        )
         return PlayheadInteractiveSliceLayout(
-            ovalHandleCenterY: ovalHandleCenterY,
+            ovalHandleCenterY: gapCenterY,
             ovalHandleTouchHeight: ovalHandleHeight,
-            gripRestingCenterY: gripRestingCenterY,
+            gripRestingCenterY: gapCenterY,
+            clipTopY: waveformTopY,
+            clipBottomY: waveformBottomY,
             segmentTopY: trackGeometry.segmentTopY,
             segmentKnobCenterY: trackGeometry.segmentKnobCenterY,
-            segmentBlockHeight: trackGeometry.segmentBlockHeight
+            segmentBlockHeight: trackGeometry.segmentBlockHeight,
+            subtitleBottomY: subtitleBottomY
         )
     }
 }

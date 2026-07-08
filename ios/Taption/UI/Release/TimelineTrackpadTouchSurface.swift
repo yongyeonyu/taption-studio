@@ -528,6 +528,7 @@ final class TimelineTrackpadUIView: UIView {
     private var currentMoveBeganUptime: CFTimeInterval?
     private var projectedTwoFingerVisualSample: TwoFingerTouchSample?
     private var lastAutomationTwoFingerSliceReplayToken = 0
+    private var didCrossTwoFingerSliceCommitThreshold = false
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -842,6 +843,7 @@ final class TimelineTrackpadUIView: UIView {
         twoFingerStartCentroid = sample.centroid
         twoFingerLatestCentroid = twoFingerStartCentroid
         twoFingerStartTimestamp = CACurrentMediaTime()
+        didCrossTwoFingerSliceCommitThreshold = false
         resetTwoFingerSliceVisualOffset()
         lastPinchMagnification = 1
         didEmitPlayheadDragChange = false
@@ -1165,7 +1167,7 @@ final class TimelineTrackpadUIView: UIView {
                 width: twoFingerLatestCentroid.x - twoFingerStartCentroid.x,
                 height: twoFingerLatestCentroid.y - twoFingerStartCentroid.y
             )
-            if SubtitleSegmentSliceGesture.isCommittedPlayheadSlice(
+            if didCrossTwoFingerSliceCommitThreshold || SubtitleSegmentSliceGesture.isCommittedPlayheadSlice(
                 translation: translation,
                 startY: twoFingerStartCentroid.y,
                 currentY: twoFingerLatestCentroid.y,
@@ -1176,6 +1178,7 @@ final class TimelineTrackpadUIView: UIView {
                 }
                 recordModelCommitCallback()
             }
+            didCrossTwoFingerSliceCommitThreshold = false
             resetTwoFingerSliceVisualOffset()
             setPlayheadMovementModeActive(false)
         case .singleFingerPending:
@@ -1215,13 +1218,15 @@ final class TimelineTrackpadUIView: UIView {
 
     private func emitTwoFingerSliceVisualOffset(currentCentroid: CGPoint? = nil) {
         logFirstPreviewLatencyIfNeeded(kind: "two_finger_slice_visual_offset")
+        let visualOffset = TimelineTrackpadGesturePolicy.twoFingerSliceVisualOffsetY(
+            startCentroid: twoFingerStartCentroid,
+            currentCentroid: currentCentroid ?? twoFingerLatestCentroid
+        )
+        if SubtitleSegmentSliceGesture.trackpadAction(offsetY: visualOffset) != nil {
+            didCrossTwoFingerSliceCommitThreshold = true
+        }
         TimelineTrackpadAutomationProofContext.withPhysicalUITouchCallback {
-            onTwoFingerSliceVisualOffsetChanged(
-                TimelineTrackpadGesturePolicy.twoFingerSliceVisualOffsetY(
-                    startCentroid: twoFingerStartCentroid,
-                    currentCentroid: currentCentroid ?? twoFingerLatestCentroid
-                )
-            )
+            onTwoFingerSliceVisualOffsetChanged(visualOffset)
         }
         recordVisualDragCallback(countsAsModelCommit: false)
     }
