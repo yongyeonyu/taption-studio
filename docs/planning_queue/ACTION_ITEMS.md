@@ -498,6 +498,43 @@
   - `ios/Scripts/*rnnoise*`
   - `docs/validation_evidence/*rnnoise*`
 
+### `editor-mode-bug-batch-20260708`
+
+- 출처: 오너 iPad 육안 + 로그 `TaptionLogs-20260708-154125.txt`(편집모드+키보드). KPD 코드 진단 완료,
+  구현 대기. 랜딩 기준 origin/main `07b527f21` (01.00.69 / 126).
+- 랜딩됨(참고): 가위 버튼(125), scissors reserved-width 확대 + S2 자막 display-rows memoize(126).
+- **#1 landscape 재생메뉴 = 중앙 기본 + 좌측만 이동(오른쪽 금지)** [device-visual, Dex]:
+  `EditorFrameLayout+LandscapeEditing.landscapeEditingPercentRects`의 `.mainPlayback`. 현재
+  `playbackMaxX = controlMinX`(follow-video). 수정 = `playbackMaxX = min(landscapeEditingMainPlaybackHalfWidth, controlMinX)`
+  → 중앙(halfWidth) 기준, controlMinX가 더 왼쪽일 때만 좌측 이동. `EditorFrameLayoutTests` 기대값 갱신 + device 화면 확인.
+- **#2 편집모드(외부KB無) 터치위젯 드래그 시 키보드 깜빡임 → 항상 표시** [device, Dex]:
+  드래그가 first responder(키보드) resign/재활성 의심. `KeyboardRetentionResponderView`/
+  `EditorTextInputNavigationController`에서 편집모드 드래그 중 responder 유지. 로그 `input_keyboard_responder_lifecycle` 전이 확인.
+- **#3 편집모드+키보드 시 자막위젯 포커스 세그먼트 안 보임(덮임)** [device-visual, Dex]:
+  키보드 표시 시 자막 에디터 위젯 X/width 미축소로 덮임. `keyboardEditingFrames`(또는 landscape editing)의
+  `subtitleEditor` frame X축 축소 + `SubtitleEditorScrollFollowPolicy`로 포커스 center 보장.
+- **#4 경계 이중 하이라이트 → 오른쪽 선택** [device-free 로직 + 테스트, KPD]:
+  핵심 경계규칙은 이미 half-open(`FrameClockSegmentProjection.contains`, `segmentIDForFrame`). 이중 = active(오른쪽)+selected(왼쪽)
+  동시 렌더. `<<`/`>>` 경계 점프 시 selection을 active와 동일 세그먼트로 sync
+  (`jumpToPreviousBoundary`/`jumpToNextBoundary` + `syncPlaybackSelectionForActiveSubtitleIfNeeded`).
+- **#5 편집모드 플레이헤드 알약 핸들 안 나옴** [device-visual, Dex]:
+  `TimelineViewportCanvas` `showsPlayheadMarker`/`PlayheadVisualState`가 편집모드서 pill handle 미렌더. 일반모드 분기와 동일 활성.
+- **#6 일반모드 0% 줌 느림(긴급)** [perf profile, KPD/Dex]:
+  0%줌=전체 블록 가시→컬링 이득 0 + 전체 렌더. 로그 `timeline_frame_x_cache_rebuild 3192` +
+  `subtitle_static_render_surface_rebuilt 2059`. 저줌 LOD(블록 밀도 축소) 또는 static-surface 재빌드 thrash 제거. Instruments로 병목 특정 후.
+
+### `timeline-movement-fanout-reduction-perf`
+
+- 자막 렌더링/전체 화면 이동(스크롤·팬·재생) 버벅임 근본: 이동이 공유 `contentOffsetX`를 매 프레임 갱신 →
+  ~20개 대형 SwiftUI 표면이 관찰·재평가(위치 재계산). 근거: KPD advisory 20260708.
+- 랜딩됨: **S2 (display-rows memoize)**(126) — 순수 이동 프레임의 자막 row 재할당 제거.
+- 확인됨: **S3 (playhead·활성자막 leaf 격리)는 이미 존재**(`PlaybackActiveSubtitleVisualTransactionBus` +
+  `playTimePublisher` onReceive) — 추가 슬라이스 불필요.
+- **다음 지배 레버 = S1/A4** [KPD, device-sequenced]: `TimelinePresentationContext`가 Equatable 아니라 부모가
+  tick/scroll마다 context 재생성 시 자막 body 무조건 재평가. 개선 = `TimelinePresentationContext`에
+  **Equatable + 커스텀 `==`(leaf가 처리하는 `currentFrame` 등 per-tick 필드 제외)** → 재생 중 body skip.
+  주의: `==` 필드 제외 오류 시 stale 렌더 → **표면 하나씩 + device 검증** 필수. SubtitleFrameTrack부터.
+
 ## Validation-Only / Release Queue
 
 These are not counted as development items unless a proof run fails and opens a
