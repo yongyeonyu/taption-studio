@@ -15,6 +15,47 @@
 
 ## 2026-07-08
 
+### `editor-mode-subtitle-editor-width-and-boundary-jump-keyboard-hide` (#3+#8, Dex)
+
+- 범위: `editor-mode-bug-batch-20260708` #3(편집모드+키보드 시 자막위젯 덮임) +
+  #8(`<<`/`>>` 경계 이동 후 키보드 hide 1회 실패).
+- 완료(source, Dex `8362d04b`): #3 = landscape/keyboardEditing `subtitleEditor` maxX를
+  `controlMinX` 기준 축소 + `SubtitleEditorScrollFollowPolicy`. #8 = boundary jump 시 selection
+  non-clear + 점프 frame 기준 active/right segment editing target 즉시 sync + scroll-follow
+  boundaryJump 경로 + non-landscape 동일 handler. focused tests green.
+- 잔여 device 시각 proof는 ACTION_ITEMS `editor-mode-bug-batch-20260708`의
+  **connected-iPad 단일 세션 proof 배치**로 이동.
+
+### `editmode-reset-log-storm-fix-and-exit-routing-diagnostics` (KPD 진단/수정 → 오너 지시 main 직행)
+
+- 범위: 오너 로그 `TaptionLogs20260708222802.txt`의 편집모드 렉 + "튕김" 보고.
+- 완료(main `69dbc3d`+`593a3d7`):
+  1. **렉 근본원인 수정**: `BoundaryHandleLifecycleDiagnosticsPolicy.shouldLogReset`의
+     `|| !isPlaying`이 일시정지(=편집모드) reset을 무조건 로그 — 렌더 윈도우 이동마다 핸들별
+     `.onDisappear` reset이 동기 flush로 발사되어 **상태 없는 reset 3,684건(로그의 87%),
+     1,200/s 버스트(1ms에 94~100건)**, 터치 레이턴시 40~69ms. 게이트를 `hadInteractionState`로
+     교정(의미 있는 reset은 유지). 버그 동작을 고정하던 테스트를 4분면으로 교체.
+  2. **"튕김" 정정 + 계측**: 크래시 아님 — 드래그 종료 ~5.3초 후 exit_session 정상 라우팅
+     (매니저 교차분석). `handleExitRequest(source:)` 스레딩(home/editor_bottom_menu_exit),
+     신규 `exit_request_routed`(source·is_home_screen·is_video_loaded·
+     `seconds_since_last_explicit_seek`), `editor_session_exited`/`home_exit_requested`에
+     source 부착. 테스트 +2, 기존 exit 테스트 무변경 통과.
+- 잔여(편집모드 렉 체감 + 다음 "튕김" 재현 시 오터치/라우팅버그 분류)는 **connected-iPad 단일
+  세션 proof 배치**로 이동. handoff `20260708T-kpd-editmode-boundary-reset-log-storm-fix.md`.
+
+### `timeline-movement-fanout-reduction-perf` (전 슬라이스 source 랜딩 → 항목 종결)
+
+- 범위: 이동(스크롤·팬·재생)마다 공유 `contentOffsetX` 갱신이 대형 SwiftUI 표면 전체를 재평가시키는
+  fan-out. KPD advisory 20260708.
+- 완료(source): **S2** display-rows memoize(126) / **S3** playhead·활성자막 leaf 격리는 기존 존재
+  확인(`PlaybackActiveSubtitleVisualTransactionBus` + `playTimePublisher` onReceive) /
+  **S1/A4** `TimelinePresentationContext: Equatable` 커스텀 `==`(per-tick 필드는 양쪽 isPlaying일
+  때만 제외) + `SubtitleFrameTrackView: Equatable` + `.equatable()`(매니저 `4787663`),
+  `TimelinePresentationContextEquatableTests` 9건 green.
+- 잔여 connected-iPad stale-render proof(선택/드래그/스크럽/화이트모드 전환 시 자막 트랙 시각 상태)는
+  ACTION_ITEMS **connected-iPad 단일 세션 proof 배치**로 이동. 저줌/이동 perf의 활성 계획은
+  `nle-render-engine-restructure-retained-surfaces` seam 목록으로 일원화.
+
 ### `editor-mode-boundary-double-highlight` (#4, KPD)
 
 - 범위: `editor-mode-bug-batch-20260708` #4 경계 이중 하이라이트 → 오른쪽 선택.
