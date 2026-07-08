@@ -206,6 +206,93 @@ nonisolated enum SegmentTimelineStaticRenderCoalescingPolicy {
     }
 }
 
+/// Transform-decoupled static render surface projection (#6 lever A).
+///
+/// The static subtitle surface is laid out in content coordinates where every
+/// block rect is `contentWidth * frame / totalFrames` — exactly linear in
+/// `contentWidth`. So a surface rasterized once at a base content width maps
+/// onto any other zoom level by a single scale about the content origin
+/// (`x = 0`), with no per-block drift. Pan is already handled by the viewport
+/// content offset, so the surface's own transform carries only the zoom scale.
+///
+/// This lets the render core rasterize the static text/chrome once and reposition
+/// it with a cheap layer transform across zoom/pan, re-rasterizing only when the
+/// intrinsic layout actually changes (structural) or the accumulated scale drift
+/// would make the upscaled/downscaled raster look soft (a crispness LOD bound).
+///
+/// This is the pure geometry/decision core; applying the transform to the
+/// retained layer, capturing the base raster, and tuning the crispness bound on
+/// device are the render-path wiring.
+nonisolated enum SegmentTimelineStaticSurfaceTransformPolicy {
+    /// Affine that repositions a base-rasterized static surface onto the current
+    /// viewport. `scaleX` is anchored at content `x = 0`; `translateX` stays 0
+    /// because pan is applied through the viewport content offset, not the
+    /// surface transform.
+    nonisolated struct ViewportTransform: Equatable, Sendable {
+        let scaleX: CGFloat
+        let translateX: CGFloat
+
+        static let identity = ViewportTransform(scaleX: 1, translateX: 0)
+    }
+
+    nonisolated enum Projection: Equatable, Sendable {
+        /// Reuse the retained base surface, repositioned by this transform.
+        case reuse(ViewportTransform)
+        /// Rebuild the base surface at the current geometry.
+        case reraster
+    }
+
+    /// Exact affine mapping a surface rasterized at `baseContentWidth` onto
+    /// `currentContentWidth`. Non-finite/non-positive inputs fall back to
+    /// identity (the caller should re-raster in that degenerate case).
+    static func viewportTransform(
+        baseContentWidth: CGFloat,
+        currentContentWidth: CGFloat
+    ) -> ViewportTransform {
+        guard baseContentWidth.isFinite, baseContentWidth > 0,
+              currentContentWidth.isFinite, currentContentWidth > 0 else {
+            return .identity
+        }
+        return ViewportTransform(
+            scaleX: currentContentWidth / baseContentWidth,
+            translateX: 0
+        )
+    }
+
+    /// Decide whether the retained base surface can be reused with a transform or
+    /// must be re-rasterized.
+    ///
+    /// - `geometryChangeClass` is measured against the surface's BASE signature
+    ///   (captured at the last raster), not the immediately previous frame, so a
+    ///   long-lived base stays reusable across many transform-only steps.
+    /// - `maxScaleDriftForCrispReuse` bounds `max(scale, 1/scale)`; beyond it the
+    ///   surface is re-rastered at the new scale to stay crisp. Pass a value the
+    ///   device proof tunes (e.g. reuse within half…double, re-raster past it).
+    static func projection(
+        geometryChangeClass: SegmentTimelineStaticRenderCoalescingPolicy.GeometryChangeClass,
+        baseContentWidth: CGFloat,
+        currentContentWidth: CGFloat,
+        maxScaleDriftForCrispReuse: CGFloat
+    ) -> Projection {
+        guard geometryChangeClass != .structural else { return .reraster }
+        guard baseContentWidth.isFinite, baseContentWidth > 0,
+              currentContentWidth.isFinite, currentContentWidth > 0 else {
+            return .reraster
+        }
+        let transform = viewportTransform(
+            baseContentWidth: baseContentWidth,
+            currentContentWidth: currentContentWidth
+        )
+        let drift = max(transform.scaleX, 1 / transform.scaleX)
+        guard drift.isFinite,
+              maxScaleDriftForCrispReuse >= 1,
+              drift <= maxScaleDriftForCrispReuse else {
+            return .reraster
+        }
+        return .reuse(transform)
+    }
+}
+
 nonisolated enum SegmentTimelineStaticRenderDiagnostics {
     static func fields(
         reason: SegmentTimelineStaticRenderCacheRebuildReason,
