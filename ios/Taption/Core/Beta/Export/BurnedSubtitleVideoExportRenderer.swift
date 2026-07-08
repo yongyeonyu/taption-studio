@@ -1,5 +1,6 @@
 import AVFoundation
 import CoreGraphics
+import CoreImage
 import Foundation
 import QuartzCore
 
@@ -458,6 +459,48 @@ enum BurnedSubtitleVideoExportRenderer {
         }
     }
 
+    /// Immutable per-frame lookup for the CoreImage compositor. Holds each cue's
+    /// overlay already scaled and positioned into the render frame (CoreImage uses
+    /// a bottom-left origin) plus the cue time ranges for an O(log n) active-cue
+    /// search. Marked `@unchecked Sendable` because it is fully populated before
+    /// the filtering handler runs and is only read (never mutated) afterward.
+    private final class OverlayTimeline: @unchecked Sendable {
+        let startTimes: [TimeInterval]
+        let endTimes: [TimeInterval]
+        let overlays: [CIImage?]
+        let renderSize: CGSize
+        let renderRect: CGRect
+
+        init(startTimes: [TimeInterval], endTimes: [TimeInterval], overlays: [CIImage?], renderSize: CGSize) {
+            self.startTimes = startTimes
+            self.endTimes = endTimes
+            self.overlays = overlays
+            self.renderSize = renderSize
+            self.renderRect = CGRect(origin: .zero, size: renderSize)
+        }
+
+        /// Cues are sorted by start time and resolved to be non-overlapping, so the
+        /// active cue at `time` is the last one whose start is `<= time` — found by
+        /// binary search and then validated against its exclusive end.
+        func overlay(at time: TimeInterval) -> CIImage? {
+            guard !startTimes.isEmpty else { return nil }
+            var low = 0
+            var high = startTimes.count - 1
+            var candidate = -1
+            while low <= high {
+                let mid = (low + high) / 2
+                if startTimes[mid] <= time {
+                    candidate = mid
+                    low = mid + 1
+                } else {
+                    high = mid - 1
+                }
+            }
+            guard candidate >= 0, time < endTimes[candidate] else { return nil }
+            return overlays[candidate]
+        }
+    }
+
     private nonisolated static func makeVideoComposition(
         asset: AVAsset,
         videoTrack: AVAssetTrack,
@@ -466,38 +509,7 @@ enum BurnedSubtitleVideoExportRenderer {
         settings: SubtitleStyleSettings
     ) async -> AVMutableVideoComposition? {
         let renderSize = CGSize(width: plan.renderWidth, height: plan.renderHeight)
-        let trackLoaded = try? await videoTrack.load(.naturalSize, .preferredTransform, .nominalFrameRate)
-        let naturalSize = trackLoaded?.0 ?? .zero
-        let preferredTransform = trackLoaded?.1 ?? .identity
-        let nominalFrameRate = trackLoaded?.2 ?? 0
-        let composition = AVMutableVideoComposition()
-        composition.renderSize = renderSize
-        composition.frameDuration = frameDuration(
-            requestedFPS: plan.fps,
-            trackFPS: Double(nominalFrameRate)
-        )
-
-        let duration = validDuration((try? await asset.load(.duration)) ?? .zero)
-        let instruction = AVMutableVideoCompositionInstruction()
-        instruction.timeRange = CMTimeRange(start: .zero, duration: duration)
-
-        let layerInstruction = AVMutableVideoCompositionLayerInstruction(assetTrack: videoTrack)
-        layerInstruction.setTransform(
-            normalizedVideoTransform(
-                naturalSize: naturalSize,
-                preferredTransform: preferredTransform
-            ),
-            at: .zero
-        )
-        instruction.layerInstructions = [layerInstruction]
-        composition.instructions = [instruction]
-
-        let parentLayer = CALayer()
-        parentLayer.frame = CGRect(origin: .zero, size: renderSize)
-
-        let videoLayer = CALayer()
-        videoLayer.frame = parentLayer.frame
-        parentLayer.addSublayer(videoLayer)
+        let nominalFrameRate = (try? await videoTrack.load(.nominalFrameRate)) ?? 0
 
         let overlayFrame = subtitleOverlayFrame(
             renderWidth: plan.renderWidth,
@@ -505,46 +517,101 @@ enum BurnedSubtitleVideoExportRenderer {
             settings: settings
         )
 
-        var imageCache: [String: CGImage] = [:]
+        // Render each distinct subtitle overlay once (keyed by render signature)
+        // and pre-scale/position it into the render frame's CoreImage coordinate
+        // space. The per-frame handler then composites only the single active cue,
+        // so at most one overlay bitmap is touched per frame — instead of keeping a
+        // CALayer plus full-frame CGImage resident for every cue (which grew to
+        // hundreds of layers / ~GB of memory on long subtitle tracks).
+        var overlayCache: [String: CIImage] = [:]
+        var positionedOverlays: [CIImage?] = []
+        positionedOverlays.reserveCapacity(cues.count)
         for cue in cues {
-            let image: CGImage
-            if let cached = imageCache[cue.renderedCue.renderSignature] {
-                image = cached
-            } else {
-                guard let rendered = try? autoreleasepool(invoking: {
-                    try SubtitleVideoExportRenderer.makeOverlayImage(
-                        cue: cue.renderedCue,
-                        width: plan.renderWidth,
-                        height: Int(overlayFrame.height.rounded()),
-                        settings: settings,
-                        referenceHeight: CGFloat(plan.renderHeight)
-                    )
-                }) else {
-                    continue
-                }
-                imageCache[cue.renderedCue.renderSignature] = rendered
-                image = rendered
+            let signature = cue.renderedCue.renderSignature
+            if let cached = overlayCache[signature] {
+                positionedOverlays.append(cached)
+                continue
             }
-
-            let subtitleLayer = CALayer()
-            subtitleLayer.frame = overlayFrame
-            subtitleLayer.contents = image
-            subtitleLayer.contentsGravity = .resize
-            subtitleLayer.opacity = 0
-            subtitleLayer.add(
-                opacityAnimation(
-                    startTime: cue.timing.startTime,
-                    endTime: cue.timing.endTime,
-                    totalDuration: plan.duration
-                ),
-                forKey: "opacity"
-            )
-            parentLayer.addSublayer(subtitleLayer)
+            guard let overlayCGImage = try? autoreleasepool(invoking: {
+                try SubtitleVideoExportRenderer.makeOverlayImage(
+                    cue: cue.renderedCue,
+                    width: plan.renderWidth,
+                    height: Int(overlayFrame.height.rounded()),
+                    settings: settings,
+                    referenceHeight: CGFloat(plan.renderHeight)
+                )
+            }) else {
+                positionedOverlays.append(nil)
+                continue
+            }
+            let baseImage = CIImage(cgImage: overlayCGImage)
+            let extent = baseImage.extent
+            let scaleX = extent.width > 0 ? overlayFrame.width / extent.width : 1
+            let scaleY = extent.height > 0 ? overlayFrame.height / extent.height : 1
+            // CoreImage y grows upward, so the overlay's bottom edge sits at
+            // renderHeight - overlayFrame.maxY (the same visual position the
+            // top-left overlayFrame described).
+            let placement = CGAffineTransform(scaleX: scaleX, y: scaleY)
+                .concatenating(CGAffineTransform(
+                    translationX: overlayFrame.minX,
+                    y: renderSize.height - overlayFrame.maxY
+                ))
+            let positioned = baseImage.transformed(by: placement)
+            overlayCache[signature] = positioned
+            positionedOverlays.append(positioned)
         }
 
-        composition.animationTool = AVVideoCompositionCoreAnimationTool(
-            postProcessingAsVideoLayer: videoLayer,
-            in: parentLayer
+        let timeline = OverlayTimeline(
+            startTimes: cues.map(\.timing.startTime),
+            endTimes: cues.map(\.timing.endTime),
+            overlays: positionedOverlays,
+            renderSize: renderSize
+        )
+
+        guard let ciComposition = try? await AVVideoComposition.videoComposition(
+            withAsset: asset,
+            applyingCIFiltersWithHandler: { request in
+                autoreleasepool {
+                    let renderSize = timeline.renderSize
+                    let renderRect = timeline.renderRect
+                    let source = request.sourceImage
+                    let extent = source.extent
+                    // Normalize the (display-oriented) source frame into the render
+                    // size. This is a no-op when they already match and transparently
+                    // absorbs the case where the pipeline hands back a natural-size
+                    // frame that differs from the even-rounded render dimensions.
+                    let scaledSource: CIImage
+                    if extent.width > 0, extent.height > 0,
+                       abs(extent.width - renderSize.width) > 0.5
+                        || abs(extent.height - renderSize.height) > 0.5
+                        || extent.minX != 0 || extent.minY != 0 {
+                        let normalize = CGAffineTransform(translationX: -extent.minX, y: -extent.minY)
+                            .concatenating(CGAffineTransform(
+                                scaleX: renderSize.width / extent.width,
+                                y: renderSize.height / extent.height
+                            ))
+                        scaledSource = source.transformed(by: normalize)
+                    } else {
+                        scaledSource = source
+                    }
+
+                    guard let overlay = timeline.overlay(at: request.compositionTime.seconds) else {
+                        request.finish(with: scaledSource.cropped(to: renderRect), context: nil)
+                        return
+                    }
+                    let composited = overlay.composited(over: scaledSource).cropped(to: renderRect)
+                    request.finish(with: composited, context: nil)
+                }
+            }
+        ) else {
+            return nil
+        }
+
+        let composition = AVMutableVideoComposition(propertiesOf: ciComposition)
+        composition.renderSize = renderSize
+        composition.frameDuration = frameDuration(
+            requestedFPS: plan.fps,
+            trackFPS: Double(nominalFrameRate)
         )
         return composition
     }
@@ -592,28 +659,6 @@ enum BurnedSubtitleVideoExportRenderer {
             return false
         }
         return fileSize.int64Value > 0
-    }
-
-    private nonisolated static func opacityAnimation(
-        startTime: TimeInterval,
-        endTime: TimeInterval,
-        totalDuration: TimeInterval
-    ) -> CAKeyframeAnimation {
-        let keyTimes = opacityAnimationKeyTimes(
-            startTime: startTime,
-            endTime: endTime,
-            totalDuration: totalDuration
-        )
-        let total = max(totalDuration, 0.001)
-
-        let animation = CAKeyframeAnimation(keyPath: "opacity")
-        animation.beginTime = AVCoreAnimationBeginTimeAtZero
-        animation.duration = total
-        animation.keyTimes = keyTimes.map(NSNumber.init(value:))
-        animation.values = [0, 0, 1, 1, 0, 0]
-        animation.fillMode = .forwards
-        animation.isRemovedOnCompletion = false
-        return animation
     }
 
     nonisolated static func opacityAnimationKeyTimes(

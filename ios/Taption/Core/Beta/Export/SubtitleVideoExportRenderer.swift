@@ -410,6 +410,15 @@ enum SubtitleVideoExportRenderer {
         var activeCueImage: CGImage?
         var lastReportedPercent = -1
 
+        // The rendered pixel content only changes at cue/gap boundaries (tracked
+        // by `activeCueSignature`; "" for no-subtitle frames). Rebuild the pixel
+        // buffer once per content run and append it read-only for every frame that
+        // shares the same content, instead of a per-frame memset + full-frame blit.
+        // Each rebuild pulls a fresh buffer from the pool so an in-flight append of
+        // the previous buffer is never mutated underneath the encoder.
+        var cachedBuffer: CVPixelBuffer?
+        var cachedBufferSignature: String?
+
         await reportProgress(0)
 
         for frame in 0..<plan.totalFrames {
@@ -445,12 +454,22 @@ enum SubtitleVideoExportRenderer {
 
             try await waitUntilReadyForMoreMediaData(writerInput, writer: writer)
 
-            guard let pixelBuffer = SubtitleVideoExportRenderBuffers.makePixelBuffer(from: pool) else {
-                writerInput.markAsFinished()
-                writer.cancelWriting()
-                throw SubtitleVideoExportRenderError.pixelBufferCreationFailed
+            if cachedBuffer == nil || cachedBufferSignature != activeCueSignature {
+                guard let pixelBuffer = SubtitleVideoExportRenderBuffers.makePixelBuffer(from: pool) else {
+                    writerInput.markAsFinished()
+                    writer.cancelWriting()
+                    throw SubtitleVideoExportRenderError.pixelBufferCreationFailed
+                }
+                guard autoreleasepool(invoking: { SubtitleVideoExportRenderBuffers.clearPixelBuffer(pixelBuffer, image: activeCueImage) }) else {
+                    writerInput.markAsFinished()
+                    writer.cancelWriting()
+                    throw SubtitleVideoExportRenderError.pixelBufferCreationFailed
+                }
+                cachedBuffer = pixelBuffer
+                cachedBufferSignature = activeCueSignature
             }
-            guard autoreleasepool(invoking: { SubtitleVideoExportRenderBuffers.clearPixelBuffer(pixelBuffer, image: activeCueImage) }) else {
+
+            guard let pixelBuffer = cachedBuffer else {
                 writerInput.markAsFinished()
                 writer.cancelWriting()
                 throw SubtitleVideoExportRenderError.pixelBufferCreationFailed
