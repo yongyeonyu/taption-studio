@@ -150,6 +150,11 @@ struct SubtitleEditorScrollFollowPolicyTests {
         )
         #expect(
             !SubtitleEditorScrollFollowPolicy.shouldAnimateSelectionFollow(
+                source: .boundaryJump
+            )
+        )
+        #expect(
+            !SubtitleEditorScrollFollowPolicy.shouldAnimateSelectionFollow(
                 source: .playback
             )
         )
@@ -229,6 +234,11 @@ struct SubtitleEditorScrollFollowPolicyTests {
         #expect(
             SubtitleEditorScrollFollowPolicy.selectionFollowBehavior(
                 source: .editorSelection
+            ) == .center
+        )
+        #expect(
+            SubtitleEditorScrollFollowPolicy.selectionFollowBehavior(
+                source: .boundaryJump
             ) == .center
         )
     }

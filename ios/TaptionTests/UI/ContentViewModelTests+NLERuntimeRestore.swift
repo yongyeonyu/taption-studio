@@ -1415,6 +1415,15 @@ extension ContentViewModelTests {
                 && hasNonnegativeOperationElapsed(fields)
                 && hasNonnegativeIntegerField("clip_boundary_join_elapsed_ms", in: fields)
         })
+
+        #expect(model.canUndoSubtitleEdit)
+        #expect(model.undoSubtitleEdit())
+        #expect(model.nleTimelineClips.map(\.id) == ["clip_0_first", "clip_1_second", "clip_1_second_cut_120"])
+        #expect(model.selectedNLEClipID == "clip_1_second")
+        #expect(model.canRedoSubtitleEdit)
+        #expect(model.redoSubtitleEdit())
+        #expect(model.nleTimelineClips.map(\.id) == ["clip_0_first", "clip_1_second"])
+        #expect(model.selectedNLEClipID == "clip_1_second")
     }
 
     @Test func localProjectSavePersistsCurrentNLETimelineManifest() throws {
