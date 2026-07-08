@@ -382,4 +382,113 @@ struct FinalCutProjectExportTests {
         // Assert title position: value="0 -370.000"
         #expect(xml.contains(#"<param name="Position" key="9999/999166631/999166633/1/100/101" value="0 -370.000"/>"#))
     }
+
+    @Test func multiclipSpineEmitsAssetClipsAndAnchoredCaptions() throws {
+        let video = FinalCutProjectExportVideo(
+            displayName: "proj",
+            duration: 20,
+            fps: 30,
+            width: 1920,
+            height: 1080
+        )
+        let clips = [
+            FinalCutProjectExportClip(
+                fileURL: URL(fileURLWithPath: "/m/A.mov"),
+                displayName: "A",
+                timelineStart: 0,
+                sourceStart: 0,
+                duration: 10
+            ),
+            FinalCutProjectExportClip(
+                fileURL: URL(fileURLWithPath: "/m/B.mov"),
+                displayName: "B",
+                timelineStart: 10,
+                sourceStart: 0,
+                duration: 10
+            )
+        ]
+        let subtitles = [
+            SubtitleSegment(index: 1, start: 1, end: 2.5, text: "First"),
+            SubtitleSegment(index: 2, start: 11, end: 12, text: "Second")
+        ]
+
+        let xml = try FinalCutProjectExport.makeXML(
+            video: video,
+            subtitles: subtitles,
+            srtSidecarURL: URL(fileURLWithPath: "/m/proj.srt"),
+            clips: clips
+        )
+
+        // Two distinct source assets.
+        #expect(xml.contains(#"<asset id="a1" name="A" uid="file:///m/A.mov" start="0s" duration="10s" hasVideo="1" hasAudio="1" format="r1">"#))
+        #expect(xml.contains(#"<asset id="a2" name="B" uid="file:///m/B.mov" start="0s" duration="10s" hasVideo="1" hasAudio="1" format="r1">"#))
+        // Clips laid end-to-end on the spine (clip count / in-out / order / cut points).
+        #expect(xml.contains(#"<asset-clip ref="a1" offset="0s" name="A" start="0s" duration="10s">"#))
+        #expect(xml.contains(#"<asset-clip ref="a2" offset="10s" name="B" start="0s" duration="10s">"#))
+        // Captions anchored inside their containing clip with parent-relative offsets.
+        #expect(xml.contains(#"<title ref="r3" lane="1" offset="1s" duration="3/2s" name="First">"#))
+        #expect(xml.contains(#"<title ref="r3" lane="1" offset="1s" duration="1s" name="Second">"#))
+        // Multiclip mode does not emit the single-clip r2 asset fallback.
+        #expect(!xml.contains(#"id="r2""#))
+    }
+
+    @Test func multiclipInsertsGapForHoleBetweenClips() throws {
+        let video = FinalCutProjectExportVideo(
+            displayName: "p",
+            duration: 30,
+            fps: 30,
+            width: 1280,
+            height: 720
+        )
+        let clips = [
+            FinalCutProjectExportClip(
+                fileURL: URL(fileURLWithPath: "/m/A.mov"),
+                displayName: "A",
+                timelineStart: 0,
+                sourceStart: 0,
+                duration: 5
+            ),
+            FinalCutProjectExportClip(
+                fileURL: URL(fileURLWithPath: "/m/B.mov"),
+                displayName: "B",
+                timelineStart: 10,
+                sourceStart: 2,
+                duration: 5
+            )
+        ]
+
+        let xml = try FinalCutProjectExport.makeXML(
+            video: video,
+            subtitles: [SubtitleSegment(index: 1, start: 1, end: 2, text: "Cap")],
+            srtSidecarURL: URL(fileURLWithPath: "/m/p.srt"),
+            clips: clips
+        )
+
+        #expect(xml.contains(#"<asset-clip ref="a1" offset="0s" name="A" start="0s" duration="5s">"#))
+        // Hole from 5s to 10s becomes a gap on the spine.
+        #expect(xml.contains(#"<gap name="taption Timeline" offset="5s" start="0s" duration="5s">"#))
+        // Second clip keeps its source in-point (2s) and timeline position (10s).
+        #expect(xml.contains(#"<asset-clip ref="a2" offset="10s" name="B" start="2s" duration="5s">"#))
+    }
+
+    @Test func emptyClipsKeepsSingleClipSpine() throws {
+        let video = FinalCutProjectExportVideo(
+            fileURL: URL(fileURLWithPath: "/m/Solo.mov"),
+            duration: 5,
+            fps: 30,
+            width: 1920,
+            height: 1080
+        )
+
+        let xml = try FinalCutProjectExport.makeXML(
+            video: video,
+            subtitles: [SubtitleSegment(index: 1, start: 1, end: 2, text: "Solo")],
+            srtSidecarURL: URL(fileURLWithPath: "/m/Solo.srt"),
+            clips: []
+        )
+
+        #expect(xml.contains(#"<asset id="r2""#))
+        #expect(!xml.contains(#"id="a1""#))
+        #expect(xml.contains(#"<asset-clip ref="r2""#))
+    }
 }

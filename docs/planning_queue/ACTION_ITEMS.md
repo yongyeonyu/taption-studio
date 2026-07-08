@@ -644,6 +644,12 @@
     g. 검증 — 순수 XML 함수 + `FinalCutProjectExportTests` 멀티클립 케이스(클립수/offset/start/duration/gap/
        순서/lane 골든) + `xmllint` DTD 검증(`write_nle_project_compatibility_report.py` 확장). Dex: 실제
        FCP/루마 import 열기 육안. import(왕복)은 Phase 2 별도.
+    ✅ **코어 랜딩(device-free)**: `FinalCutProjectExport.makeXML(clips:)` — `FinalCutProjectExportClip`
+       입력 → 다중 `asset-clip`(offset/start/duration) 프라이머리 스토리라인 + 홀 구간 `gap` + 자막을
+       포함 spine 요소에 parent-relative offset으로 앵커. 소스 asset dedup(a1/a2..). 빈 clips=기존 단일
+       경로 byte-identical(무회귀). 테스트 3(멀티클립 앵커·gap 홀·빈clips 회귀) + 산출 XML well-formed
+       `xmllint` 검증. **잔여(Dex)**: `ContentViewModel+ExportThirdParty`에서 프로젝트 `[AISSProjectMappedClip]`
+       → `[FinalCutProjectExportClip]` 매핑 배선 + 실제 FCP/루마 열기 육안(단, **export 검증 빌드 확정 후** 배선).
   - Owner files(기존): `ios/Taption/Core/Beta/Export/FinalCutProjectExport.swift`(본체 확장),
     `ios/Taption/Core/Beta/Export/LumaProjectExport.swift`,
     `ios/Taption/Core/Common/Project/AISSProjectFieldMapping.swift`(`AISSProjectMappedClip`),

@@ -47,6 +47,31 @@ nonisolated struct FinalCutProjectExportVideo: Equatable, Sendable {
     }
 }
 
+nonisolated struct FinalCutProjectExportClip: Equatable, Sendable {
+    let fileURL: URL?
+    let displayName: String
+    let timelineStart: TimeInterval
+    let sourceStart: TimeInterval
+    let duration: TimeInterval
+
+    nonisolated init(
+        fileURL: URL?,
+        displayName: String,
+        timelineStart: TimeInterval,
+        sourceStart: TimeInterval,
+        duration: TimeInterval
+    ) {
+        self.fileURL = fileURL?.standardizedFileURL
+        let trimmedName = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.displayName = trimmedName.isEmpty
+            ? (fileURL?.lastPathComponent ?? "taption Clip")
+            : trimmedName
+        self.timelineStart = max(0, timelineStart.isFinite ? timelineStart : 0)
+        self.sourceStart = max(0, sourceStart.isFinite ? sourceStart : 0)
+        self.duration = max(0, duration.isFinite ? duration : 0)
+    }
+}
+
 nonisolated enum FinalCutProjectExportVideoMode: String, CaseIterable, Equatable, Sendable {
     case ipad
     case macbook
@@ -144,9 +169,21 @@ nonisolated enum FinalCutProjectExport {
         videoMode: FinalCutProjectExportVideoMode = .ipad,
         mediaReferenceMode: FinalCutProjectExportMediaReferenceMode = .absolute,
         projectName: String? = nil,
-        styleSettings: SubtitleStyleSettings = .desktopDefault
+        styleSettings: SubtitleStyleSettings = .desktopDefault,
+        clips: [FinalCutProjectExportClip] = []
     ) throws -> String {
-        if videoMode.includesVideoReference, video.fileURL == nil {
+        // Phase 1 multiclip: when `clips` is non-empty the exporter lays the video
+        // clips as the lane-0 primary storyline (offset/start/duration + gaps) and
+        // anchors captions to the spine element they fall in. When empty it keeps
+        // the proven single-clip / gap spine below unchanged (no behavior change).
+        let resolvedClips = resolvedMulticlipClips(
+            clips: clips,
+            fps: video.fps,
+            mediaReferenceMode: mediaReferenceMode
+        )
+        let isMulticlip = !resolvedClips.isEmpty
+
+        if videoMode.includesVideoReference, video.fileURL == nil, !isMulticlip {
             throw FinalCutProjectExportError.missingFilesVideoReference
         }
 
@@ -170,7 +207,10 @@ nonisolated enum FinalCutProjectExport {
         let maxSubtitleFrame = captionPlacements.map(\.endFrame).max() ?? 0
         let videoDurationFrames = FrameClockSync.frame(for: video.duration, fps: video.fps, mode: .ceil)
         let assetDurationFrames = max(1, videoDurationFrames)
-        let sequenceDurationFrames = max(assetDurationFrames, maxSubtitleFrame)
+        let multiclipEndFrame = resolvedClips.map(\.endFrame).max() ?? 0
+        let sequenceDurationFrames = isMulticlip
+            ? max(1, max(multiclipEndFrame, maxSubtitleFrame))
+            : max(assetDurationFrames, maxSubtitleFrame)
         let assetDuration = timebase.timeString(frame: assetDurationFrames)
         let sequenceDuration = timebase.timeString(frame: sequenceDurationFrames)
         let frameDuration = timebase.frameDurationString
@@ -209,7 +249,9 @@ nonisolated enum FinalCutProjectExport {
             #"    </text-style-def>"#
         ]
 
-        if let fileURL = video.fileURL, videoMode.includesVideoReference {
+        if isMulticlip {
+            lines.append(contentsOf: multiclipAssetResourceLines(clips: resolvedClips, timebase: timebase))
+        } else if let fileURL = video.fileURL, videoMode.includesVideoReference {
             let mediaReference = mediaReferenceString(
                 for: fileURL,
                 mode: mediaReferenceMode
@@ -231,32 +273,45 @@ nonisolated enum FinalCutProjectExport {
             #"          <spine>"#,
         ])
 
-        if videoMode.includesVideoReference {
-            lines.append(
-                #"            <asset-clip ref="r2" name="\#(xmlAttribute(video.displayName))" offset="0s" start="\#(sourceStart)" duration="\#(assetDuration)"\#(sourceTimecodeAttribute)>"#
-            )
-        } else {
-            lines.append(
-                #"            <gap name="taption Captions" offset="0s" start="0s" duration="\#(sequenceDuration)">"#
-            )
-        }
-
         let calibratedY = -400.0 + (Double(styleSettings.verticalOffset) * 1.5)
         let calibratedYStr = String(format: "%.3f", calibratedY)
 
-        for placement in captionPlacements {
-            lines.append(contentsOf: [
-                #"            <title ref="r3" lane="\#(placement.lane)" offset="\#(timebase.timeString(frame: placement.startFrame))" duration="\#(timebase.timeString(frame: placement.endFrame - placement.startFrame))" name="\#(xmlAttribute(placement.subtitle.text))">"#,
-                #"              <param name="Position" key="9999/999166631/999166633/1/100/101" value="0 \#(calibratedYStr)"/>"#,
-                #"              <text>"#,
-                #"                <text-style ref="ts1">\#(xmlText(placement.subtitle.text))</text-style>"#,
-                #"              </text>"#,
-                #"            </title>"#
-            ])
+        if isMulticlip {
+            lines.append(contentsOf: multiclipSpineLines(
+                elements: multiclipSpineElements(
+                    clips: resolvedClips,
+                    sequenceDurationFrames: sequenceDurationFrames
+                ),
+                placements: captionPlacements,
+                timebase: timebase,
+                calibratedYStr: calibratedYStr
+            ))
+        } else {
+            if videoMode.includesVideoReference {
+                lines.append(
+                    #"            <asset-clip ref="r2" name="\#(xmlAttribute(video.displayName))" offset="0s" start="\#(sourceStart)" duration="\#(assetDuration)"\#(sourceTimecodeAttribute)>"#
+                )
+            } else {
+                lines.append(
+                    #"            <gap name="taption Captions" offset="0s" start="0s" duration="\#(sequenceDuration)">"#
+                )
+            }
+
+            for placement in captionPlacements {
+                lines.append(contentsOf: [
+                    #"            <title ref="r3" lane="\#(placement.lane)" offset="\#(timebase.timeString(frame: placement.startFrame))" duration="\#(timebase.timeString(frame: placement.endFrame - placement.startFrame))" name="\#(xmlAttribute(placement.subtitle.text))">"#,
+                    #"              <param name="Position" key="9999/999166631/999166633/1/100/101" value="0 \#(calibratedYStr)"/>"#,
+                    #"              <text>"#,
+                    #"                <text-style ref="ts1">\#(xmlText(placement.subtitle.text))</text-style>"#,
+                    #"              </text>"#,
+                    #"            </title>"#
+                ])
+            }
+
+            lines.append(videoMode.includesVideoReference ? #"            </asset-clip>"# : #"            </gap>"#)
         }
 
         lines.append(contentsOf: [
-            videoMode.includesVideoReference ? #"            </asset-clip>"# : #"            </gap>"#,
             #"          </spine>"#,
             #"        </sequence>"#,
             #"      </project>"#,
@@ -527,6 +582,180 @@ nonisolated enum FinalCutProjectExport {
         }
     }
 
+    private nonisolated static func resolvedMulticlipClips(
+        clips: [FinalCutProjectExportClip],
+        fps: Double,
+        mediaReferenceMode: FinalCutProjectExportMediaReferenceMode
+    ) -> [ResolvedMulticlipClip] {
+        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
+        var assetIDByReference: [String: String] = [:]
+        var resolved: [ResolvedMulticlipClip] = []
+        for clip in clips {
+            guard let fileURL = clip.fileURL else { continue }
+            let reference = mediaReferenceString(for: fileURL, mode: mediaReferenceMode)
+            let assetID: String
+            if let existing = assetIDByReference[reference] {
+                assetID = existing
+            } else {
+                assetID = "a\(assetIDByReference.count + 1)"
+                assetIDByReference[reference] = assetID
+            }
+            resolved.append(ResolvedMulticlipClip(
+                assetID: assetID,
+                reference: reference,
+                displayName: clip.displayName,
+                startFrame: max(0, FrameClockSync.frame(for: clip.timelineStart, fps: normalizedFPS, mode: .floor)),
+                sourceStartFrame: max(0, FrameClockSync.frame(for: clip.sourceStart, fps: normalizedFPS, mode: .floor)),
+                durationFrames: max(1, FrameClockSync.frame(for: clip.duration, fps: normalizedFPS, mode: .ceil))
+            ))
+        }
+        return resolved
+            .enumerated()
+            .sorted {
+                if $0.element.startFrame == $1.element.startFrame {
+                    return $0.offset < $1.offset
+                }
+                return $0.element.startFrame < $1.element.startFrame
+            }
+            .map(\.element)
+    }
+
+    private nonisolated static func multiclipAssetResourceLines(
+        clips: [ResolvedMulticlipClip],
+        timebase: FinalCutProjectTimebase
+    ) -> [String] {
+        var orderedAssetIDs: [String] = []
+        var referenceByAsset: [String: String] = [:]
+        var displayNameByAsset: [String: String] = [:]
+        var maxSourceOutByAsset: [String: Int] = [:]
+        for clip in clips {
+            let sourceOut = clip.sourceStartFrame + clip.durationFrames
+            if let existing = maxSourceOutByAsset[clip.assetID] {
+                maxSourceOutByAsset[clip.assetID] = max(existing, sourceOut)
+            } else {
+                maxSourceOutByAsset[clip.assetID] = sourceOut
+                referenceByAsset[clip.assetID] = clip.reference
+                displayNameByAsset[clip.assetID] = clip.displayName
+                orderedAssetIDs.append(clip.assetID)
+            }
+        }
+        var lines: [String] = []
+        for assetID in orderedAssetIDs {
+            let reference = referenceByAsset[assetID] ?? ""
+            let name = displayNameByAsset[assetID] ?? assetID
+            let duration = timebase.timeString(frame: max(1, maxSourceOutByAsset[assetID] ?? 1))
+            lines.append(contentsOf: [
+                #"    <asset id="\#(assetID)" name="\#(xmlAttribute(name))" uid="\#(xmlAttribute(reference))" start="0s" duration="\#(duration)" hasVideo="1" hasAudio="1" format="r1">"#,
+                #"      <media-rep kind="original-media" src="\#(xmlAttribute(reference))"/>"#,
+                #"    </asset>"#
+            ])
+        }
+        return lines
+    }
+
+    private nonisolated static func multiclipSpineElements(
+        clips: [ResolvedMulticlipClip],
+        sequenceDurationFrames: Int
+    ) -> [SpineElement] {
+        var elements: [SpineElement] = []
+        var cursor = 0
+        for clip in clips {
+            let start = max(clip.startFrame, cursor)
+            if start > cursor {
+                elements.append(SpineElement(
+                    kind: .gap,
+                    seqStartFrame: cursor,
+                    sourceStartFrame: 0,
+                    durationFrames: start - cursor,
+                    assetID: "",
+                    displayName: ""
+                ))
+            }
+            let end = clip.startFrame + clip.durationFrames
+            guard end > start else { continue }
+            // If a clip was shifted forward to avoid overlap, advance the source
+            // origin by the same amount so the frame stays in sync.
+            let sourceStartFrame = clip.sourceStartFrame + (start - clip.startFrame)
+            elements.append(SpineElement(
+                kind: .clip,
+                seqStartFrame: start,
+                sourceStartFrame: sourceStartFrame,
+                durationFrames: end - start,
+                assetID: clip.assetID,
+                displayName: clip.displayName
+            ))
+            cursor = end
+        }
+        if cursor < sequenceDurationFrames {
+            elements.append(SpineElement(
+                kind: .gap,
+                seqStartFrame: cursor,
+                sourceStartFrame: 0,
+                durationFrames: sequenceDurationFrames - cursor,
+                assetID: "",
+                displayName: ""
+            ))
+        }
+        if elements.isEmpty {
+            elements.append(SpineElement(
+                kind: .gap,
+                seqStartFrame: 0,
+                sourceStartFrame: 0,
+                durationFrames: max(1, sequenceDurationFrames),
+                assetID: "",
+                displayName: ""
+            ))
+        }
+        return elements
+    }
+
+    private nonisolated static func multiclipSpineLines(
+        elements: [SpineElement],
+        placements: [CaptionPlacement],
+        timebase: FinalCutProjectTimebase,
+        calibratedYStr: String
+    ) -> [String] {
+        var lines: [String] = []
+        for element in elements {
+            let offsetString = timebase.timeString(frame: element.seqStartFrame)
+            let durationString = timebase.timeString(frame: element.durationFrames)
+            let titles = placements.filter {
+                $0.startFrame >= element.seqStartFrame && $0.startFrame < element.seqEndFrame
+            }
+            let openTag: String
+            let closeTag: String
+            switch element.kind {
+            case .clip:
+                let startString = timebase.timeString(frame: element.sourceStartFrame)
+                openTag = #"            <asset-clip ref="\#(element.assetID)" offset="\#(offsetString)" name="\#(xmlAttribute(element.displayName))" start="\#(startString)" duration="\#(durationString)">"#
+                closeTag = #"            </asset-clip>"#
+            case .gap:
+                openTag = #"            <gap name="taption Timeline" offset="\#(offsetString)" start="0s" duration="\#(durationString)">"#
+                closeTag = #"            </gap>"#
+            }
+            lines.append(openTag)
+            for placement in titles {
+                let localStartFrame: Int
+                switch element.kind {
+                case .clip:
+                    localStartFrame = max(0, element.sourceStartFrame + (placement.startFrame - element.seqStartFrame))
+                case .gap:
+                    localStartFrame = max(0, placement.startFrame - element.seqStartFrame)
+                }
+                lines.append(contentsOf: [
+                    #"              <title ref="r3" lane="\#(placement.lane)" offset="\#(timebase.timeString(frame: localStartFrame))" duration="\#(timebase.timeString(frame: placement.endFrame - placement.startFrame))" name="\#(xmlAttribute(placement.subtitle.text))">"#,
+                    #"                <param name="Position" key="9999/999166631/999166633/1/100/101" value="0 \#(calibratedYStr)"/>"#,
+                    #"                <text>"#,
+                    #"                  <text-style ref="ts1">\#(xmlText(placement.subtitle.text))</text-style>"#,
+                    #"                </text>"#,
+                    #"              </title>"#
+                ])
+            }
+            lines.append(closeTag)
+        }
+        return lines
+    }
+
     private nonisolated static func scalarSafeForXML(_ character: Character) -> Bool {
         character.unicodeScalars.allSatisfy { scalar in
             scalar.value == 0x09
@@ -542,6 +771,33 @@ private struct CaptionPlacement {
     let lane: Int
     let startFrame: Int
     let endFrame: Int
+}
+
+private struct ResolvedMulticlipClip {
+    let assetID: String
+    let reference: String
+    let displayName: String
+    let startFrame: Int
+    let sourceStartFrame: Int
+    let durationFrames: Int
+
+    var endFrame: Int { startFrame + durationFrames }
+}
+
+private struct SpineElement {
+    enum Kind {
+        case clip
+        case gap
+    }
+
+    let kind: Kind
+    let seqStartFrame: Int
+    let sourceStartFrame: Int
+    let durationFrames: Int
+    let assetID: String
+    let displayName: String
+
+    var seqEndFrame: Int { seqStartFrame + durationFrames }
 }
 
 private struct FinalCutProjectTimebase {
