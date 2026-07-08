@@ -11,6 +11,13 @@ struct TimelineZoomState: Equatable, Sendable {
     private(set) var scale: Double
     private var interactionStartScale: Double
 
+    /// True between `beginPinch` and the pinch-ending/discrete-zoom
+    /// mutations while a continuous zoom gesture drives the scale.
+    /// Feeds movement-coalescing of static render surfaces (#6 levers
+    /// A/D); a stale `true` only defers re-rasterization within the
+    /// crispness bound, never correctness.
+    private(set) var isPinchInteractionActive = false
+
     init(scale: Double = Self.fitScale) {
         let clampedScale = Self.clampedScale(scale)
         self.scale = clampedScale
@@ -23,6 +30,7 @@ struct TimelineZoomState: Equatable, Sendable {
 
     mutating func beginPinch() {
         interactionStartScale = scale
+        isPinchInteractionActive = true
     }
 
     mutating func updatePinch(magnification: CGFloat) {
@@ -44,6 +52,7 @@ struct TimelineZoomState: Equatable, Sendable {
         }
         updatePinch(magnification: magnification)
         interactionStartScale = scale
+        isPinchInteractionActive = false
     }
 
     mutating func endDetailedPinch(
@@ -58,28 +67,33 @@ struct TimelineZoomState: Equatable, Sendable {
         }
         updateDetailedPinch(magnification: magnification, sensitivity: sensitivity)
         interactionStartScale = scale
+        isPinchInteractionActive = false
     }
 
     mutating func fitToView() {
         scale = Self.fitScale
         interactionStartScale = Self.fitScale
+        isPinchInteractionActive = false
     }
 
     mutating func zoomToScale(_ targetScale: Double) {
         scale = Self.clampedScale(targetScale)
         interactionStartScale = scale
+        isPinchInteractionActive = false
     }
 
     mutating func zoomIn(multiplier: Double = 1.5) {
         let nextScale = scale * max(1.01, multiplier)
         scale = Self.clampedScale(nextScale)
         interactionStartScale = scale
+        isPinchInteractionActive = false
     }
 
     mutating func zoomOut(divisor: Double = 1.5) {
         let nextScale = scale / max(1.01, divisor)
         scale = Self.clampedScale(nextScale)
         interactionStartScale = scale
+        isPinchInteractionActive = false
     }
 
     mutating func setVisibleDuration(seconds visibleSeconds: TimeInterval, totalDuration: TimeInterval) {
@@ -91,6 +105,7 @@ struct TimelineZoomState: Equatable, Sendable {
         }
         scale = Self.clampedScale(safeTotalDuration / safeVisibleSeconds)
         interactionStartScale = scale
+        isPinchInteractionActive = false
     }
 
     mutating func zoomToOneFrameRulerScale(
@@ -104,6 +119,7 @@ struct TimelineZoomState: Equatable, Sendable {
             minimumFrameSpacing: minimumFrameSpacing
         )
         interactionStartScale = scale
+        isPinchInteractionActive = false
     }
 
     func contentWidth(fitting viewportWidth: CGFloat) -> CGFloat {

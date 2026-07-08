@@ -1250,6 +1250,19 @@ struct SubtitleFrameTrackView: View, Equatable {
                     )
                 )
             }
+            // #6 C/E low-zoom LOD (dark-flagged): quantize sub-pixel x-edges
+            // and coalesce adjacent same-kind sub-pixel runs for the static
+            // pipeline only (signature, fill primitives, canvas draw);
+            // interaction/text paths keep exact per-segment geometry.
+            // Merge-preview recolors individual blocks, so coalescing pauses
+            // while one is active to keep fills exact.
+            let staticRenderBlocks: [SegmentTimelineRenderBlock] = SegmentTimelineLowZoomLODWiring.isEnabled
+                ? SegmentTimelineLowZoomLODWiring.staticRenderBlocks(
+                    renderBlocks: visibleRenderBlocks,
+                    displayScale: displayScale,
+                    disablesCoalescing: !renderedMergePreviewCandidateSegmentIDs.isEmpty
+                )
+                : visibleRenderBlocks
             let viewportOverdrawDiagnostics = SegmentTimelineViewportOverdrawDiagnostics(
                 viewportWidth: layout.viewportWidth,
                 contentWidth: layout.contentWidth,
@@ -1278,18 +1291,54 @@ struct SubtitleFrameTrackView: View, Equatable {
                 contentWidth: layout.contentWidth,
                 retainsDuringPlayback: context.isPlaying
             )
+            // Text focus-LOD (#6 lever, dark-flagged): above the density
+            // threshold only playhead-window/focused segments keep text;
+            // nil leaves the legacy every-legible-block behavior.
+            let textFocusRenderingIDs: Set<UUID>? = {
+                guard SegmentTimelineTextFocusLODWiring.isEnabled,
+                      SegmentTimelineTextFocusLODPolicy.isActive(
+                          visibleBlockCount: visibleBlockLayouts.count,
+                          activationBlockCount: SegmentTimelineTextFocusLODWiring.activationBlockCount
+                      ) else { return nil }
+                let halfSpanFrames = SegmentTimelineTextFocusLODWiring.focusHalfSpanFrames(fps: fps)
+                let quantizedFrame = SegmentTimelineTextFocusLODWiring.quantizedFocusFrame(
+                    currentFrame: context.videoState.currentFrame,
+                    halfSpanFrames: halfSpanFrames
+                )
+                let lodBlocks = visibleBlockLayouts.map { blockLayout in
+                    SegmentTimelineTextFocusLODPolicy.Block(
+                        id: blockLayout.block.segment.id,
+                        lowerFrame: blockLayout.block.startFrame,
+                        upperFrame: blockLayout.block.endFrame,
+                        width: blockLayout.block.segment.isGap
+                            ? blockLayout.width
+                            : blockLayout.visualWidth
+                    )
+                }
+                return SegmentTimelineTextFocusLODPolicy.textRenderingIDs(
+                    blocks: lodBlocks,
+                    currentFrame: quantizedFrame,
+                    focusHalfSpanFrames: halfSpanFrames,
+                    // Legibility is already owned by shouldRenderText's
+                    // width gate downstream; this pass only narrows focus.
+                    minTextWidth: 0,
+                    focusedIDs: c114InteractionCriticalSegmentIDs,
+                    activationBlockCount: SegmentTimelineTextFocusLODWiring.activationBlockCount
+                )
+            }()
             let textLayoutPassCacheResolution = cachedTextLayoutPassResolution(
                 visibleLayoutRevision: visibleLayoutResolution.generation,
                 visibleBlockLayouts: visibleBlockLayouts,
                 sourceWindow: c125StaticTextSourceWindow,
                 criticalSegmentIDs: c114InteractionCriticalSegmentIDs,
-                timelineFontSize: EditorTextScaleMetrics.timelineFontSize(for: editorInterfaceSettings)
+                timelineFontSize: EditorTextScaleMetrics.timelineFontSize(for: editorInterfaceSettings),
+                textFocusRenderingIDs: textFocusRenderingIDs
             )
             let c125StaticTextSourceResolution = textLayoutPassCacheResolution.staticTextSourceResolution
             let resolvedTextLayoutPass = textLayoutPassCacheResolution.textLayoutPass
             let textLayoutDiagnostics = resolvedTextLayoutPass.diagnostics
             let staticRenderSignature = SegmentTimelineStaticRenderSignature.make(
-                renderBlocks: visibleRenderBlocks,
+                renderBlocks: staticRenderBlocks,
                 activeSubtitleID: renderedActiveSubtitleID,
                 selectedSubtitleID: renderedSelectedSubtitleID,
                 editingSubtitleID: context.editingSubtitleID,
@@ -1445,7 +1494,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                 displayScale: displayScale
             )
             let c122StaticFillPrimitives = SubtitleSegmentTrackStaticFillPrimitiveFactory.primitives(
-                renderBlocks: visibleRenderBlocks,
+                renderBlocks: staticRenderBlocks,
                 overlappingSubtitleIDs: renderedOverlapSegmentIDs,
                 boundaryDragAdjustedSegmentIDs: renderedBoundaryDragAdjustedSegmentIDsForDisplay,
                 longPressSelectedSegmentIDs: renderedLongPressSelectionIDs,
@@ -1453,9 +1502,19 @@ struct SubtitleFrameTrackView: View, Equatable {
                 usesWhiteMode: editorInterfaceSettings.whiteModeEnabled,
                 palette: editorInterfaceSettings.palette
             )
+            // #6 levers A/D (dark-flagged): during a continuous zoom
+            // gesture the fill surface cache reuses its base raster via an
+            // exact x-scale transform; settle re-rasterizes once, crisp.
             let c122StaticFillSurfaceResolution = staticFillSurfaceCache.resolveSurfaces(
                 primitives: c122StaticFillPrimitives,
-                displayScale: displayScale
+                displayScale: displayScale,
+                movementRetention: SegmentTimelineStaticSurfaceTransformWiring.isEnabled
+                    ? .init(
+                        signature: staticRenderSignature,
+                        contentWidth: layout.contentWidth,
+                        isMovementInFlight: context.zoomState.wrappedValue.isPinchInteractionActive
+                    )
+                    : nil
             )
             let c116StaticTextLayerSegmentIDs = Set(c116StaticTextRasterResolution.tiles.map(\.id))
             let c116SkippedInteractiveTextBodyCount = max(
@@ -1602,7 +1661,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                 staticGeometryRetainedDuringPlayback: context.isPlaying && retainedRenderWindow.isRetained,
                 dynamicOverlaySeparatedFromStaticGeometry: true
             )
-            let viewportRenderBlocks = visibleRenderBlocks.map { block in
+            let viewportRenderBlocks = staticRenderBlocks.map { block in
                 SegmentTimelineRenderBlock(
                     id: block.id,
                     segment: block.segment,
@@ -1796,6 +1855,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                         isBoundaryDragAdjustedSegment: isBoundaryDragAdjustedSegmentBlock,
                         staticDisplayLines: resolvedTextLayoutPass.displayLinesBySegmentID[segmentID],
                         usesRetainedStaticTextLayer: c116StaticTextLayerSegmentIDs.contains(segmentID),
+                        suppressesTextForFocusLOD: textFocusRenderingIDs.map { !$0.contains(segmentID) } ?? false,
                         onTouchSelectSegment: callbacks.onTouchSelectSubtitleSegment,
                         onSelectSegment: handleSelectSegment,
                         onAddSubtitleFromSilenceSegment: callbacks.onAddSubtitleFromSilenceSegment,
@@ -2473,7 +2533,8 @@ struct SubtitleFrameTrackView: View, Equatable {
     private func staticTextSourceResolution(
         for visibleBlockLayouts: [VisibleBlockLayout],
         sourceWindow: SegmentTimelineViewportStaticTextSourceWindow,
-        criticalSegmentIDs: Set<UUID>
+        criticalSegmentIDs: Set<UUID>,
+        textFocusRenderingIDs: Set<UUID>? = nil
     ) -> SubtitleTimelineStaticTextSourceResolution {
         var resolvedBlockLayouts: [VisibleBlockLayout] = []
         resolvedBlockLayouts.reserveCapacity(visibleBlockLayouts.count)
@@ -2493,6 +2554,13 @@ struct SubtitleFrameTrackView: View, Equatable {
                 )
             )
             guard shouldRenderText else { continue }
+            // Text focus-LOD: outside the playhead/focus window drop to
+            // fill-only. The editing segment is never dropped.
+            if let textFocusRenderingIDs,
+               !isTextEditing,
+               !textFocusRenderingIDs.contains(segment.id) {
+                continue
+            }
 
             let rect = CGRect(
                 x: segment.isGap ? blockLayout.startX : blockLayout.visualX,
@@ -2541,7 +2609,8 @@ struct SubtitleFrameTrackView: View, Equatable {
         visibleBlockLayouts: [VisibleBlockLayout],
         sourceWindow: SegmentTimelineViewportStaticTextSourceWindow,
         criticalSegmentIDs: Set<UUID>,
-        timelineFontSize: CGFloat
+        timelineFontSize: CGFloat,
+        textFocusRenderingIDs: Set<UUID>? = nil
     ) -> SubtitleFrameTrackTextLayoutPassCacheResolution {
         let aggressiveSimplificationStates = visibleBlockLayouts.map { blockLayout in
             let segment = blockLayout.block.segment
@@ -2555,7 +2624,8 @@ struct SubtitleFrameTrackView: View, Equatable {
             editingSubtitleID: context.editingSubtitleID,
             timelineFontSize: timelineFontSize,
             maxDisplayLineCount: SubtitleMultilineTextPolicy.maxExplicitLineCount,
-            aggressiveSimplificationStates: aggressiveSimplificationStates
+            aggressiveSimplificationStates: aggressiveSimplificationStates,
+            textFocusRenderingIDs: textFocusRenderingIDs
         )
         return textLayoutPassCache.resolve(
             generation: generation,
@@ -2571,9 +2641,13 @@ struct SubtitleFrameTrackView: View, Equatable {
             let sourceResolution = staticTextSourceResolution(
                 for: visibleBlockLayouts,
                 sourceWindow: sourceWindow,
-                criticalSegmentIDs: criticalSegmentIDs
+                criticalSegmentIDs: criticalSegmentIDs,
+                textFocusRenderingIDs: textFocusRenderingIDs
             )
-            let pass = textLayoutPass(for: sourceResolution.blockLayouts)
+            let pass = textLayoutPass(
+                for: sourceResolution.blockLayouts,
+                textFocusRenderingIDs: textFocusRenderingIDs
+            )
             return SubtitleFrameTrackTextLayoutPassCachePayload(
                 staticTextSourceResolution: sourceResolution,
                 textLayoutPass: pass
@@ -2693,7 +2767,8 @@ struct SubtitleFrameTrackView: View, Equatable {
     }
 
     private func textLayoutPass(
-        for visibleBlockLayouts: [VisibleBlockLayout]
+        for visibleBlockLayouts: [VisibleBlockLayout],
+        textFocusRenderingIDs: Set<UUID>? = nil
     ) -> SubtitleTimelineTextLayoutPass {
         var staticTextBlockCount = 0
         var editingTextBlockCount = 0
@@ -2718,6 +2793,11 @@ struct SubtitleFrameTrackView: View, Equatable {
                 )
             )
             guard shouldRenderText else { continue }
+            if let textFocusRenderingIDs,
+               !isTextEditing,
+               !textFocusRenderingIDs.contains(segment.id) {
+                continue
+            }
 
             if isTextEditing {
                 editingTextBlockCount += 1

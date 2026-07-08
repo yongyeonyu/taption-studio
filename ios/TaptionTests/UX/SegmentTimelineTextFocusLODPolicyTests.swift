@@ -120,4 +120,51 @@ struct SegmentTimelineTextFocusLODPolicyTests {
             width: width
         )
     }
+
+    // MARK: - Dark-flag wiring (SegmentTimelineTextFocusLODWiring)
+
+    @Test func wiringDefaultsToDisabled() {
+        #expect(!SegmentTimelineTextFocusLODWiring.defaultIsEnabled)
+    }
+
+    @Test func focusHalfSpanFramesFallsBackOnInvalidFPS() {
+        let normal = SegmentTimelineTextFocusLODWiring.focusHalfSpanFrames(fps: 30)
+        #expect(normal == Int((SegmentTimelineTextFocusLODWiring.focusHalfSpanSeconds * 30).rounded()))
+        #expect(SegmentTimelineTextFocusLODWiring.focusHalfSpanFrames(fps: 0) == normal)
+        #expect(SegmentTimelineTextFocusLODWiring.focusHalfSpanFrames(fps: .nan) == normal)
+        #expect(SegmentTimelineTextFocusLODWiring.focusHalfSpanFrames(fps: -24) == normal)
+    }
+
+    @Test func quantizedFocusFrameIsStableWithinBucketAndMovesAcrossBoundary() {
+        let halfSpan = 360
+        let bucketStart = SegmentTimelineTextFocusLODWiring.quantizedFocusFrame(
+            currentFrame: 0,
+            halfSpanFrames: halfSpan
+        )
+        // Every frame inside the first bucket maps to the same center, so
+        // playback ticks do not churn the text layout-pass generation.
+        for frame in [0, 1, halfSpan / 2, halfSpan - 1] {
+            #expect(
+                SegmentTimelineTextFocusLODWiring.quantizedFocusFrame(
+                    currentFrame: frame,
+                    halfSpanFrames: halfSpan
+                ) == bucketStart
+            )
+        }
+        let nextBucket = SegmentTimelineTextFocusLODWiring.quantizedFocusFrame(
+            currentFrame: halfSpan,
+            halfSpanFrames: halfSpan
+        )
+        #expect(nextBucket == bucketStart + halfSpan)
+        // Quantized center never drifts further than the half-span from the
+        // real frame, so the focus window always covers the playhead.
+        #expect(abs(bucketStart - (halfSpan - 1)) <= halfSpan)
+        // Invalid half-span fails closed to a 1-frame bucket.
+        #expect(
+            SegmentTimelineTextFocusLODWiring.quantizedFocusFrame(
+                currentFrame: 42,
+                halfSpanFrames: 0
+            ) == 42
+        )
+    }
 }

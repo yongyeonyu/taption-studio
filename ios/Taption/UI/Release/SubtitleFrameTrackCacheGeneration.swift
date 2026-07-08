@@ -55,6 +55,10 @@ nonisolated enum SubtitleFrameTrackCacheGeneration {
         let timelineFontSize: CGFloat
         let maxDisplayLineCount: Int
         let aggressiveSimplificationStates: [Bool]
+        /// Sorted focus-LOD text rendering IDs; nil when focus-LOD is
+        /// dark/inactive. Quantized upstream so playback ticks do not
+        /// churn this token every frame.
+        let textFocusRenderingIDs: [UUID]?
     }
 
     static func blockCollection(
@@ -108,7 +112,8 @@ nonisolated enum SubtitleFrameTrackCacheGeneration {
         editingSubtitleID: UUID?,
         timelineFontSize: CGFloat,
         maxDisplayLineCount: Int,
-        aggressiveSimplificationStates: [Bool]
+        aggressiveSimplificationStates: [Bool],
+        textFocusRenderingIDs: Set<UUID>? = nil
     ) -> TextLayoutPass {
         TextLayoutPass(
             visibleLayoutRevision: visibleLayoutRevision,
@@ -117,7 +122,8 @@ nonisolated enum SubtitleFrameTrackCacheGeneration {
             editingSubtitleID: editingSubtitleID,
             timelineFontSize: timelineFontSize,
             maxDisplayLineCount: maxDisplayLineCount,
-            aggressiveSimplificationStates: aggressiveSimplificationStates
+            aggressiveSimplificationStates: aggressiveSimplificationStates,
+            textFocusRenderingIDs: textFocusRenderingIDs?.sorted { $0.uuidString < $1.uuidString }
         )
     }
 

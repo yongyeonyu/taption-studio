@@ -33,6 +33,7 @@ struct SegmentTimelineBlockView: View {
     let isBoundaryDragAdjustedSegment: Bool
     let staticDisplayLines: [String]?
     let usesRetainedStaticTextLayer: Bool
+    let suppressesTextForFocusLOD: Bool
     let onTouchSelectSegment: (UUID) -> Void
     let onSelectSegment: (UUID, Int?) -> Void
     let onAddSubtitleFromSilenceSegment: (SubtitleSegment) -> Void
@@ -95,6 +96,7 @@ struct SegmentTimelineBlockView: View {
         isBoundaryDragAdjustedSegment: Bool,
         staticDisplayLines: [String]? = nil,
         usesRetainedStaticTextLayer: Bool = false,
+        suppressesTextForFocusLOD: Bool = false,
         onTouchSelectSegment: @escaping (UUID) -> Void,
         onSelectSegment: @escaping (UUID, Int?) -> Void,
         onAddSubtitleFromSilenceSegment: @escaping (SubtitleSegment) -> Void,
@@ -140,6 +142,7 @@ struct SegmentTimelineBlockView: View {
         self.isBoundaryDragAdjustedSegment = isBoundaryDragAdjustedSegment
         self.staticDisplayLines = staticDisplayLines
         self.usesRetainedStaticTextLayer = usesRetainedStaticTextLayer
+        self.suppressesTextForFocusLOD = suppressesTextForFocusLOD
         self.onTouchSelectSegment = onTouchSelectSegment
         self.onSelectSegment = onSelectSegment
         self.onAddSubtitleFromSilenceSegment = onAddSubtitleFromSilenceSegment
@@ -446,7 +449,12 @@ struct SegmentTimelineBlockView: View {
     }
 
     private var shouldRenderTimelineText: Bool {
-        TimelineSubtitleSegmentContentVisibilityPolicy.shouldRenderText(
+        // Text focus-LOD (#6, dark-flagged): fill-only outside the focus
+        // window; editing always keeps its text input alive.
+        if suppressesTextForFocusLOD && !isTextEditing {
+            return false
+        }
+        return TimelineSubtitleSegmentContentVisibilityPolicy.shouldRenderText(
             blockDisplayWidth: Double(blockDisplayWidth),
             isTextEditing: isTextEditing,
             usesAggressivePhoneSegmentSimplification: usesAggressivePhoneSegmentSimplification

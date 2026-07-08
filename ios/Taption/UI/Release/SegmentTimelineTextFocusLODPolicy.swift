@@ -1,6 +1,51 @@
 import CoreGraphics
 import Foundation
 
+/// Dark-flag wiring for text focus-LOD (#6 render lever).
+///
+/// Launch-frozen, default OFF (`AISS_NLE_TEXT_FOCUS_LOD=1` to enable) until
+/// connected-iPad proof per the #6 guardrail. The activation threshold,
+/// focus window span, and quantization bucket are first-wiring values for
+/// the device lane to tune.
+nonisolated enum SegmentTimelineTextFocusLODWiring {
+    nonisolated static let defaultIsEnabled = false
+
+    nonisolated static let isEnabled: Bool = {
+        guard let rawValue = getenv("AISS_NLE_TEXT_FOCUS_LOD") else {
+            return defaultIsEnabled
+        }
+        switch String(cString: rawValue).lowercased() {
+        case "1", "true", "yes", "on":
+            return true
+        case "0", "false", "no", "off":
+            return false
+        default:
+            return defaultIsEnabled
+        }
+    }()
+
+    /// Visible-block density at which focus-LOD engages.
+    static let activationBlockCount = 96
+
+    /// Focus window half-span around the playhead, in seconds of timeline.
+    static let focusHalfSpanSeconds: Double = 12
+
+    static func focusHalfSpanFrames(fps: Double) -> Int {
+        let normalizedFPS = fps.isFinite && fps > 0 ? fps : 30
+        return max(1, Int((focusHalfSpanSeconds * normalizedFPS).rounded()))
+    }
+
+    /// Quantizes the playhead frame to half-span buckets so the text
+    /// rendering ID set — and with it the text layout-pass cache
+    /// generation — only changes when the playhead crosses a bucket
+    /// boundary, instead of churning every playback tick.
+    static func quantizedFocusFrame(currentFrame: Int, halfSpanFrames: Int) -> Int {
+        let bucket = max(1, halfSpanFrames)
+        let bucketIndex = Int((Double(currentFrame) / Double(bucket)).rounded(.down))
+        return bucketIndex * bucket + bucket / 2
+    }
+}
+
 /// Text focus-LOD for the subtitle track (#6 render lever).
 ///
 /// At low zoom the whole timeline is visible and most segments render narrower
