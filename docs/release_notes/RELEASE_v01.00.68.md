@@ -35,4 +35,10 @@ proof.
   `FeatureAccessResolverTests`, `AdminGestureSequencePolicyTests`, and
   `AutomationLoggerTests`.
 - Generic iOS build passed.
-- Archive/export/upload proof is pending for build `125`.
+- Archive succeeded:
+  `ios/Reports/Archives/Taption-01.00.68-125.xcarchive`.
+- Export succeeded:
+  `ios/Reports/TestFlightExport/01.00.68-125/Taption.ipa`.
+- TestFlight upload succeeded and processed as `VALID` / `INTERNAL_ONLY`.
+  Delivery UUID: `2cab4688-dff4-445c-9ebf-1d95ca742295`.
+  Upload log: `ios/Reports/Logs/testflight-upload-01.00.68-125.log`.
