@@ -219,6 +219,16 @@
     (`analyze_reactive_body_reeval_cost.py` flag-off/on + 저줌 zoom/pan frame-time + `reason=geometry`
     실 raster 감소). (2) 그 실측으로 C1/C3 즉시모드 전면 전환의 필요/ROI를 판정. (3) 남는 저줌 비용이
     유의미할 때만 frame-focused LOD·C/E 추가 배선. 시뮬레이터 무효, connected-iPad 필수.
+  - 슬라이스-2 다크플래그 배선 랜딩(20260708, 오너 직접 지시, 기본 off): `AISS_NLE_SEGMENT_SURFACE_LAYER`
+    (스파인 `AISS_NLE_RENDER_SPINE` AND 게이트) — `TimelineSegmentSurfaceRasterPlan` 순수 코어(fillRects
+    선형 매핑 + rasterDecision: 문서버전 변경/drift>2/degenerate→reraster, 그 외 x-scale reuse; 저줌
+    활성창 contentWidth<=8192) + `TimelineSegmentSurfaceHostView`(콘텐츠 아래 마운트, per-vsync transform-only,
+    re-raster는 async 1회 스케줄) + `TimelineRenderClock` 2번째 consumer 슬롯 + idle scroll/zoom/문서변경 시
+    `syncSpineIdleState`(paused 1-tick) + flag-on 시 레거시 SwiftUI fill canvas 스탠드다운. 스냅샷은
+    `TimelineViewportCanvas.spineSegments/spineDocumentVersion`으로 실데이터 주입(재생 onReceive 경로 포함).
+    알려진 parity 갭(flag-on 한정): merge-preview fill 색, 세그먼트 fill의 화이트모드 trait 즉시 반영은
+    config 변경 재raster에 의존. 유닛테스트 4(plan core) + 스위트 회귀 121 green. **connected-iPad 페어드
+    proof 전 default-on 금지(과거 retained-tile falsified 가드레일 유지).**
   - Ownership: Dex 렌더-코어 + connected-iPad proof(hot-path/표면 변경). KPD device-free 선행분 =
     frame-focused LOD rich-vs-overview 순수 코어/서명 + 테스트(Dex coordination window에서 배선).
 - Next implementation:

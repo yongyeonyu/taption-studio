@@ -888,6 +888,33 @@ struct SubtitleFrameTrackView: View, Equatable {
         let segmentTopY = (trackHeight / 2) - (segmentBlockHeight / 2)
         let focusesSubtitleSliceTarget = context.sliceEditTarget == .subtitle
         let subtitleSliceHandleCenterY = segmentTopY + segmentBlockHeight / 2
+        // #6 slice-2 (dark-flagged): retained single-surface segment fills
+        // on the spine render clock; nil/empty when the flag is off so the
+        // legacy per-block path is untouched.
+        let spineSegmentSurfaceConfig: TimelineSegmentSurfaceLayerConfig? = {
+            guard TimelineSegmentSurfaceLayerPolicy.isEnabled else { return nil }
+            let traitCollection = UITraitCollection.current
+            return TimelineSegmentSurfaceLayerConfig(
+                topY: segmentTopY,
+                height: segmentBlockHeight,
+                gapFillColor: UIColor(
+                    editorInterfaceSettings.palette.panelBackgroundAlt.opacity(0.56)
+                ).resolvedColor(with: traitCollection),
+                subtitleFillColor: UIColor(
+                    editorInterfaceSettings.palette.inactiveSegmentFill
+                ).resolvedColor(with: traitCollection),
+                displayScale: displayScale
+            )
+        }()
+        let spineSegments: [TimelineSnapshot.Segment] = TimelineSegmentSurfaceLayerPolicy.isEnabled
+            ? TimelineSnapshot.build(
+                documentVersion: SubtitleFrameTrackCacheGeneration.unsignedRevision(context.subtitlesRevision),
+                subtitles: displaySubtitles,
+                clips: [],
+                totalFrames: totalFrames,
+                fps: fps
+            ).segments
+            : []
 
         TimelineViewportCanvas(
             videoState: context.videoState,
@@ -910,7 +937,10 @@ struct SubtitleFrameTrackView: View, Equatable {
             selectionFollowBehavior: context.selectionFollowBehavior,
             onUserNavigationStarted: callbacks.onUserNavigationStarted,
             diagnosticSurfaceRole: "subtitle_frame_track",
-            playTimePublisher: context.playTimePublisher
+            playTimePublisher: context.playTimePublisher,
+            spineSegments: spineSegments,
+            spineDocumentVersion: SubtitleFrameTrackCacheGeneration.unsignedRevision(context.subtitlesRevision),
+            spineSegmentSurface: spineSegmentSurfaceConfig
         ) { layout, size in
             let segmentBlockHeight = EditorTextScaleMetrics.timelineSegmentBlockHeight(for: editorInterfaceSettings)
             let segmentCenterY: CGFloat = size.height / 2
@@ -1755,21 +1785,26 @@ struct SubtitleFrameTrackView: View, Equatable {
             }
             ZStack(alignment: .topLeading) {
                 Rectangle().fill(Color.clear)
-                SubtitleSegmentTrackViewportStaticCanvasLayer(
-                    renderBlocks: viewportRenderBlocks,
-                    surfaces: viewportStaticFillSurfaces,
-                    activeSubtitleID: renderedActiveSubtitleID,
-                    selectedSubtitleID: renderedSelectedSubtitleID,
-                    editingSubtitleID: context.editingSubtitleID,
-                    overlappingSubtitleIDs: renderedOverlapSegmentIDs,
-                    boundaryDragAdjustedSegmentIDs: renderedBoundaryDragAdjustedSegmentIDsForDisplay,
-                    longPressSelectedSegmentIDs: renderedLongPressSelectionIDs,
-                    mergePreviewCandidateSegmentIDs: renderedMergePreviewCandidateSegmentIDs,
-                    usesWhiteMode: editorInterfaceSettings.whiteModeEnabled,
-                    layerWidth: viewportLayerWidth,
-                    layerHeight: size.height,
-                    layerOriginX: viewportLayerOriginX
-                )
+                // #6 slice-2 (dark-flagged): when the retained spine segment
+                // surface owns the base fills, the SwiftUI fill layer stands
+                // down to avoid double-drawing translucent fills.
+                if !TimelineSegmentSurfaceLayerPolicy.isEnabled {
+                    SubtitleSegmentTrackViewportStaticCanvasLayer(
+                        renderBlocks: viewportRenderBlocks,
+                        surfaces: viewportStaticFillSurfaces,
+                        activeSubtitleID: renderedActiveSubtitleID,
+                        selectedSubtitleID: renderedSelectedSubtitleID,
+                        editingSubtitleID: context.editingSubtitleID,
+                        overlappingSubtitleIDs: renderedOverlapSegmentIDs,
+                        boundaryDragAdjustedSegmentIDs: renderedBoundaryDragAdjustedSegmentIDsForDisplay,
+                        longPressSelectedSegmentIDs: renderedLongPressSelectionIDs,
+                        mergePreviewCandidateSegmentIDs: renderedMergePreviewCandidateSegmentIDs,
+                        usesWhiteMode: editorInterfaceSettings.whiteModeEnabled,
+                        layerWidth: viewportLayerWidth,
+                        layerHeight: size.height,
+                        layerOriginX: viewportLayerOriginX
+                    )
+                }
                 SubtitleFrameTrackLocalizedPlaybackVisualLayer(
                     primitives: viewportLocalizedPlaybackVisualPrimitives,
                     sourceName: context.videoState.sourceName,
