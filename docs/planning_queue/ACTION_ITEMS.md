@@ -196,6 +196,12 @@
     - KPD device-free 선행분: 렌더 블록 → **단일 패스 2D draw-command plan**(fill/stroke/텍스트 run;
       가시 윈도우 + E coalescing + focus-LOD 반영, 기존 `SegmentTimelineStaticFillPrimitive` 재사용) 순수
       코어 + 테스트. `Canvas`/Metal 뷰 배선·프로파일·land는 Dex device 레인.
+      - ✅(코어) fill 레이어 착수 (KPD, PR #3): `SegmentTimelineCanvasDrawPlan.fillCommands` —
+        `FillBlock`(id/rect/isGap/fillColorSignature) → 가시 윈도우 컬링 + 같은 kind·color sub-pixel run을
+        true-union fill로 병합 → `FillCommand[]`(단일 Canvas/Metal 패스, sourceIDs 보존). 뷰 노드 0, pure,
+        테스트 5. **잔여(Dex 레인)**: dark-flag `Canvas` 뷰 배선 + coalesce 임계 튜닝 + iPad 측정(vs SwiftUI
+        트랙, reason=geometry/뷰 리빌드 감소·시각 parity). 텍스트는 focus-LOD로 별도.
+        근거: handoff `20260708T-kpd-bug6-canvas-single-pass-draw-plan-core.md`.
   - frame-focused LOD (오너 "현재 프레임 중심" 아이디어의 정식화): 현재 프레임 + 선택/활성 주변 좁은 윈도우만
     풀 fidelity(텍스트·하이라이트)로, 나머지는 오버뷰 1장으로 붕괴(E coalescing의 강화판). "rich vs overview"
     영역 결정은 device-free 순수 코어로 KPD 선행 가능(현재 프레임·선택·윈도우 폭 입력 → 영역 분류 + 테스트);
