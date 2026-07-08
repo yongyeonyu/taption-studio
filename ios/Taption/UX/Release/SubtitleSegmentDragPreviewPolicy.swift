@@ -151,7 +151,7 @@ enum SubtitleSegmentDragPreviewPolicy {
         )
     }
 
-    static func contentX(
+    nonisolated static func contentX(
         frame: Int,
         totalFrames: Int,
         contentWidth: CGFloat
@@ -160,7 +160,7 @@ enum SubtitleSegmentDragPreviewPolicy {
         return max(0, min(contentWidth, CGFloat(FrameClockSync.clampedFrame(frame, totalFrames: frames)) / CGFloat(frames) * contentWidth))
     }
 
-    static func unclampedContentX(
+    nonisolated static func unclampedContentX(
         frame: Int,
         totalFrames: Int,
         contentWidth: CGFloat

@@ -529,6 +529,16 @@ struct ContentView: View {
             onToggleTimelineMarker: { model.toggleMarkerAtPlayhead() },
             onJumpToAdjacentTimelineMarker: { forward in model.jumpToAdjacentMarker(forward: forward) },
             onAddMarkerAtFrame: { frame in model.addMarker(atFrame: frame) },
+            cutBoundaryEditingEnabled: TimelineRulerCutBoundaryEditingPolicy.isEnabled,
+            onCutBoundaryDragEnded: { fromFrame, toFrame in
+                model.adjustCutBoundary(fromFrame: fromFrame, toFrame: toFrame)
+            },
+            onCutBoundaryAdd: { frame in
+                model.addManualCutBoundary(atFrame: frame)
+            },
+            onCutBoundaryDelete: { frame in
+                model.deleteCutBoundary(atFrame: frame)
+            },
             nleTimelineClips: model.nleTimelineClips,
             selectedNLEClipID: model.selectedNLEClipID,
             isPlayheadSnapped: model.isPlayheadSnapped,

@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import QuartzCore
 
 struct VideoPlaybackDiagnosticEvent: Equatable, Sendable {
     let reason: String
@@ -15,21 +16,26 @@ struct VideoPlaybackDiagnosticEvent: Equatable, Sendable {
     let observedBitrate: Double?
 }
 
+private struct VideoPlaybackTimeUpdateSample: Sendable {
+    let currentTime: TimeInterval
+    let activelyPlaying: Bool
+}
+
 final class VideoPlaybackUXController {
     private(set) var player: AVPlayer?
     private(set) var isPlaying = false
     private(set) var playerItemRebuildCount = 0
     private var timeObserverToken: Any?
-    private let timeObserverQueue = DispatchQueue(
-        label: "com.taption.playback.time-observer",
-        qos: .userInteractive
-    )
     private var playbackEndObserver: NSObjectProtocol?
     private var playbackStalledObserver: NSObjectProtocol?
     private var playbackFailedObserver: NSObjectProtocol?
     private var playbackAccessLogObserver: NSObjectProtocol?
+    private let timeObserverQueue = DispatchQueue(label: "com.taption.playback.time-observer", qos: .userInteractive)
+    private let timeUpdateMailbox = SingleSlotMailbox<VideoPlaybackTimeUpdateSample>()
+    private var timeUpdateDisplayLink: CADisplayLink?
+    private var timeUpdateDisplayLinkTargetProxy: VideoPlaybackUXControllerDisplayLinkProxy?
     private var sourceFPS: Double?
-    private var onTimeUpdate: ((TimeInterval, Bool) -> Void)?
+    private var onTimeUpdate: (@MainActor (TimeInterval, Bool) -> Void)?
     private var onPlaybackDiagnostic: ((VideoPlaybackDiagnosticEvent) -> Void)?
 
     deinit {
@@ -40,7 +46,7 @@ final class VideoPlaybackUXController {
         for url: URL,
         disablePlayer: Bool,
         sourceFPS: Double? = nil,
-        onTimeUpdate: @escaping (TimeInterval, Bool) -> Void,
+        onTimeUpdate: @escaping @MainActor (TimeInterval, Bool) -> Void,
         onPlaybackDiagnostic: @escaping (VideoPlaybackDiagnosticEvent) -> Void = { _ in },
         onPlaybackEnded: @escaping () -> Void
     ) -> AVPlayer? {
@@ -62,7 +68,7 @@ final class VideoPlaybackUXController {
         for asset: AVAsset,
         disablePlayer: Bool,
         sourceFPS: Double? = nil,
-        onTimeUpdate: @escaping (TimeInterval, Bool) -> Void,
+        onTimeUpdate: @escaping @MainActor (TimeInterval, Bool) -> Void,
         onPlaybackDiagnostic: @escaping (VideoPlaybackDiagnosticEvent) -> Void = { _ in },
         onPlaybackEnded: @escaping () -> Void
     ) -> AVPlayer? {
@@ -110,6 +116,7 @@ final class VideoPlaybackUXController {
             player.play()
         }
         isPlaying = true
+        startTimeUpdateDisplayLink()
         if emitsStartupDiagnostic {
             emitPlaybackDiagnostic(reason: "play_requested", includeAccessLog: false)
         }
@@ -126,6 +133,8 @@ final class VideoPlaybackUXController {
     func pause() {
         player?.pause()
         isPlaying = false
+        drainTimeUpdateMailbox()
+        stopTimeUpdateDisplayLink()
     }
 
     func seek(to time: CMTime, tolerance: CMTime, cancelsPendingSeeks: Bool = true) {
@@ -189,6 +198,12 @@ final class VideoPlaybackUXController {
 
     func syncPlaybackActive(_ playing: Bool) {
         isPlaying = playing
+        if playing {
+            startTimeUpdateDisplayLink()
+        } else {
+            drainTimeUpdateMailbox()
+            stopTimeUpdateDisplayLink()
+        }
     }
 
     func tearDownObservers() {
@@ -196,6 +211,8 @@ final class VideoPlaybackUXController {
             player?.removeTimeObserver(timeObserverToken)
             self.timeObserverToken = nil
         }
+        stopTimeUpdateDisplayLink()
+        timeUpdateMailbox.clear()
         if let playbackEndObserver {
             NotificationCenter.default.removeObserver(playbackEndObserver)
             self.playbackEndObserver = nil
@@ -233,7 +250,7 @@ final class VideoPlaybackUXController {
     @discardableResult
     func refreshPlaybackObservationAfterExternalPresentation() -> Bool {
         guard let player else {
-            isPlaying = false
+            syncPlaybackActive(false)
             return false
         }
 
@@ -242,7 +259,7 @@ final class VideoPlaybackUXController {
         let remainsActivelyPlaying = player.rate > 0
             || player.timeControlStatus == .playing
             || (player.timeControlStatus == .waitingToPlayAtSpecifiedRate && isPlaying)
-        isPlaying = remainsActivelyPlaying
+        syncPlaybackActive(remainsActivelyPlaying)
         emitPlaybackDiagnostic(reason: "external_presentation_recovery")
         return remainsActivelyPlaying
     }
@@ -257,7 +274,8 @@ final class VideoPlaybackUXController {
             forName: .AVPlayerItemDidPlayToEndTime,
             object: player.currentItem,
             queue: .main
-        ) { _ in
+        ) { [weak self] _ in
+            self?.syncPlaybackActive(false)
             onPlaybackEnded()
         }
         playbackStalledObserver = NotificationCenter.default.addObserver(
@@ -295,16 +313,80 @@ final class VideoPlaybackUXController {
 
     private func reinstallTimeObserver() {
         guard let player,
-              let onTimeUpdate else { return }
+              onTimeUpdate != nil else { return }
         if let timeObserverToken {
             player.removeTimeObserver(timeObserverToken)
             self.timeObserverToken = nil
         }
         let interval = PlaybackRefreshClock.observerInterval(forSourceFPS: sourceFPS)
+        let mailbox = timeUpdateMailbox
         timeObserverToken = player.addPeriodicTimeObserver(forInterval: interval, queue: timeObserverQueue) { [weak player] time in
             let activelyPlaying = (player?.rate ?? 0) > 0 ||
                 player?.timeControlStatus == .playing
-            onTimeUpdate(time.seconds, activelyPlaying)
+            mailbox.post(VideoPlaybackTimeUpdateSample(
+                currentTime: time.seconds,
+                activelyPlaying: activelyPlaying
+            ))
+        }
+        if isPlaying {
+            startTimeUpdateDisplayLink()
+        }
+    }
+
+    private func startTimeUpdateDisplayLink() {
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { [weak self] in
+                self?.startTimeUpdateDisplayLink()
+            }
+            return
+        }
+        guard timeUpdateDisplayLink == nil else { return }
+        let displayFPS = PlaybackRefreshClock.supportedDisplayFPS()
+        let proxy = VideoPlaybackUXControllerDisplayLinkProxy(target: self)
+        let link = CADisplayLink(
+            target: proxy,
+            selector: #selector(VideoPlaybackUXControllerDisplayLinkProxy.displayLinkDidTick(_:))
+        )
+        link.preferredFramesPerSecond = displayFPS
+        if #available(iOS 15.0, *) {
+            link.preferredFrameRateRange = CAFrameRateRange(
+                minimum: Float(PlaybackRefreshClock.preferredFrameRateMinimum(forDisplayFPS: displayFPS)),
+                maximum: Float(displayFPS),
+                preferred: Float(displayFPS)
+            )
+        }
+        link.add(to: .main, forMode: .common)
+        timeUpdateDisplayLinkTargetProxy = proxy
+        timeUpdateDisplayLink = link
+    }
+
+    private func stopTimeUpdateDisplayLink() {
+        timeUpdateDisplayLink?.invalidate()
+        timeUpdateDisplayLink = nil
+        timeUpdateDisplayLinkTargetProxy = nil
+    }
+
+    fileprivate func displayLinkDidTick(_ displayLink: CADisplayLink) {
+        _ = displayLink
+        drainTimeUpdateMailbox()
+    }
+
+    private func drainTimeUpdateMailbox() {
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { [weak self] in
+                self?.drainTimeUpdateMailbox()
+            }
+            return
+        }
+        guard let sample = timeUpdateMailbox.takeLatest(),
+              let onTimeUpdate else { return }
+        NLEReactiveBodyInstrumentationPolicy.logPlaybackTick(source: "video_playback_ux_controller")
+        NLEReactiveBodyInstrumentationPolicy.logPlaybackTickMainHop(
+            source: "video_playback_ux_controller",
+            allocated: false
+        )
+        MainActor.assumeIsolated {
+            onTimeUpdate(sample.currentTime, sample.activelyPlaying)
         }
     }
 
@@ -344,5 +426,17 @@ final class VideoPlaybackUXController {
 
     private func activatePlaybackAudioSessionIfNeeded() {
         AudioSessionManager.activatePlaybackSession()
+    }
+}
+
+private final class VideoPlaybackUXControllerDisplayLinkProxy: NSObject {
+    private weak var target: VideoPlaybackUXController?
+
+    init(target: VideoPlaybackUXController) {
+        self.target = target
+    }
+
+    @objc func displayLinkDidTick(_ displayLink: CADisplayLink) {
+        target?.displayLinkDidTick(displayLink)
     }
 }

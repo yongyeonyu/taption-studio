@@ -15,6 +15,10 @@ START_EVENT = "cut_boundary_manual_vad_scan_started"
 CANDIDATE_EVENT = "cut_boundary_manual_vad_candidate_verified"
 COMPLETE_EVENT = "cut_boundary_manual_vad_scan_completed"
 STORE_EVENT = "cut_boundary_candidate_store_updated"
+RULER_DRAG_EVENT = "cut_boundary_handle_drag_committed"
+RULER_ADD_EVENT = "cut_boundary_manual_added"
+RULER_DELETE_EVENT = "cut_boundary_manual_deleted"
+RULER_NO_OVERWRITE_EVENT = "cut_boundary_edit_no_overwrite"
 
 MANUAL_PROVISIONAL_SOURCE = "manual_vad_provisional_detection"
 MANUAL_PRECISE_SOURCE = "manual_vad_precise_detection"
@@ -79,6 +83,7 @@ def analyze(
     require_rejected: bool,
     require_preserved_existing_exact: bool,
     require_no_overwrite: bool,
+    require_ruler_editing: bool,
     timeline_tolerance_sec: float,
 ) -> dict[str, Any]:
     failures: list[str] = []
@@ -95,6 +100,10 @@ def analyze(
         for record in manual_records(records, STORE_EVENT)
         if record.get("source") == MANUAL_PROVISIONAL_SOURCE
     ]
+    ruler_drags = manual_records(records, RULER_DRAG_EVENT)
+    ruler_adds = manual_records(records, RULER_ADD_EVENT)
+    ruler_deletes = manual_records(records, RULER_DELETE_EVENT)
+    ruler_no_overwrites = manual_records(records, RULER_NO_OVERWRITE_EVENT)
 
     if not starts:
         failures.append(f"missing_{START_EVENT}")
@@ -230,6 +239,48 @@ def analyze(
     if immutable_values and not all(value is True for value in immutable_values):
         failures.append("manual_vad_store_update_not_immutable_candidate_array")
 
+    if require_ruler_editing:
+        if not ruler_drags:
+            failures.append(f"missing_{RULER_DRAG_EVENT}")
+        if not ruler_adds:
+            failures.append(f"missing_{RULER_ADD_EVENT}")
+        if not ruler_deletes:
+            failures.append(f"missing_{RULER_DELETE_EVENT}")
+        if not ruler_no_overwrites:
+            failures.append(f"missing_{RULER_NO_OVERWRITE_EVENT}")
+
+    ruler_edit_records = ruler_drags + ruler_adds + ruler_deletes
+    for record in ruler_edit_records:
+        event = str(record.get("event"))
+        source_fps = number(record, "source_fps")
+        if source_fps is None or source_fps <= 0:
+            failures.append(f"{event}_missing_source_fps")
+        if integer(record, "frame") is None:
+            failures.append(f"{event}_missing_frame")
+        if integer(record, "total_frames") is None:
+            failures.append(f"{event}_missing_total_frames")
+        if record.get("status") not in {"ok", "ignored", "refused"}:
+            failures.append(f"{event}_invalid_status_{record.get('status')}")
+        if boolean(record, "refused") is None:
+            failures.append(f"{event}_missing_refused")
+        if not isinstance(record.get("reason"), str):
+            failures.append(f"{event}_missing_reason")
+
+    for record in ruler_drags:
+        if integer(record, "from_frame") is None:
+            failures.append(f"{RULER_DRAG_EVENT}_missing_from_frame")
+        if integer(record, "to_frame") is None:
+            failures.append(f"{RULER_DRAG_EVENT}_missing_to_frame")
+
+    for record in ruler_no_overwrites:
+        source_fps = number(record, "source_fps")
+        if source_fps is None or source_fps <= 0:
+            failures.append(f"{RULER_NO_OVERWRITE_EVENT}_missing_source_fps")
+        if integer(record, "frame") is None:
+            failures.append(f"{RULER_NO_OVERWRITE_EVENT}_missing_frame")
+        if integer(record, "blocked_by_exact_frame") is None:
+            failures.append(f"{RULER_NO_OVERWRITE_EVENT}_missing_blocked_by_exact_frame")
+
     summary = {
         "status": "pass" if not failures else "fail",
         "failures": failures,
@@ -238,6 +289,10 @@ def analyze(
             CANDIDATE_EVENT: len(candidates),
             COMPLETE_EVENT: len(completes),
             f"manual_{STORE_EVENT}": len(stores),
+            RULER_DRAG_EVENT: len(ruler_drags),
+            RULER_ADD_EVENT: len(ruler_adds),
+            RULER_DELETE_EVENT: len(ruler_deletes),
+            RULER_NO_OVERWRITE_EVENT: len(ruler_no_overwrites),
         },
         "candidate_status_counts": status_counts,
         "completion_statuses": sorted(set(filter(None, completion_statuses))),
@@ -261,6 +316,7 @@ def analyze(
         ),
         "proof_boundary": {
             "connected_ipad_manual_vad_behavior_required": True,
+            "connected_ipad_ruler_cut_boundary_editing_required": require_ruler_editing,
             "ruler_snap_and_stt_alignment_not_proven": True,
             "device_visual_interaction_closure_not_claimed": True,
         },
@@ -278,6 +334,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--require-rejected", action="store_true")
     parser.add_argument("--require-preserved-existing-exact", action="store_true")
     parser.add_argument("--require-no-overwrite", action="store_true")
+    parser.add_argument("--require-ruler-editing", action="store_true")
     parser.add_argument("--timeline-tolerance-sec", type=float, default=0.002)
     parser.add_argument("--summary", type=Path, help="Optional JSON summary output path.")
     return parser
@@ -293,6 +350,7 @@ def main(argv: list[str] | None = None) -> int:
         require_rejected=args.require_rejected,
         require_preserved_existing_exact=args.require_preserved_existing_exact,
         require_no_overwrite=args.require_no_overwrite,
+        require_ruler_editing=args.require_ruler_editing,
         timeline_tolerance_sec=args.timeline_tolerance_sec,
     )
     output = json.dumps(summary, indent=2, sort_keys=True)

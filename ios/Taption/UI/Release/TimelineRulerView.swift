@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 
 /// Slice-4 retained ruler window: content-space position/width and frame
@@ -20,9 +21,19 @@ struct TimelineRulerView: View {
     // marker jump controls (tap-to-jump deferred to avoid contending with
     // the ruler scrub gesture).
     var markers: [TimelineMarker] = []
+    var cutBoundaries: TimelineCutBoundaryCandidateStore = .empty
+    var cutBoundaryEditingEnabled = false
+    var onCutBoundaryDragEnded: (_ fromFrame: Int, _ toFrame: Int) -> Void = { _, _ in }
+    var onCutBoundaryAdd: (_ frame: Int) -> Void = { _ in }
+    var onCutBoundaryDelete: (_ frame: Int) -> Void = { _ in }
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.displayScale) private var displayScale
     @StateObject private var renderCache = TimelineRulerRenderDataCache()
+    @State private var activeCutBoundaryDrag: TimelineRulerCutBoundaryDragState?
+
+    private static let cutBoundaryHitRadius: CGFloat = 22
+    private static let longPressDuration: TimeInterval = 0.45
+    private static let longPressMovementTolerance: CGFloat = 8
 
     /// x within this ruler sub-view for a marker frame, honouring both the
     /// retained content-space window and the viewport-pinned fallback.
@@ -34,11 +45,62 @@ struct TimelineRulerView: View {
         return contentX + layout.contentOffsetX
     }
 
+    private func cutBoundaryHandles() -> [TimelineRulerCutBoundaryHandle] {
+        let resolvedTotalFrames = max(totalFrames, cutBoundaries.totalFrames, 1)
+        return cutBoundaries.candidates.map { candidate in
+            let frame = FrameClockSync.clampedFrame(candidate.frame, totalFrames: resolvedTotalFrames)
+            return TimelineRulerCutBoundaryHandle(
+                frame: frame,
+                x: markerX(frame: frame),
+                kind: candidate.kind
+            )
+        }
+    }
+
+    private func cutBoundaryFrameConversionOffsetX() -> CGFloat {
+        if let retainedWindow {
+            return -retainedWindow.startX
+        }
+        return layout.contentOffsetX
+    }
+
+    private func cutBoundaryFrame(forRulerX x: CGFloat) -> Int {
+        let resolvedTotalFrames = max(totalFrames, cutBoundaries.totalFrames, 1)
+        let fps = videoState.normalizedFPS
+        let pointsPerSecond = Double(max(layout.contentWidth, 1)) * fps / Double(resolvedTotalFrames)
+        return TimelineRulerCutBoundaryHandlePolicy.frame(
+            forDragX: x,
+            contentOffsetX: cutBoundaryFrameConversionOffsetX(),
+            pointsPerSecond: pointsPerSecond,
+            fps: fps,
+            totalFrames: resolvedTotalFrames
+        )
+    }
+
+    private func displayedCutBoundaryHandle(_ handle: TimelineRulerCutBoundaryHandle) -> TimelineRulerCutBoundaryHandle {
+        guard let activeDrag = activeCutBoundaryDrag,
+              let activeHandle = activeDrag.handle,
+              activeHandle == handle else {
+            return handle
+        }
+        return TimelineRulerCutBoundaryHandle(
+            frame: activeDrag.previewFrame,
+            x: markerX(frame: activeDrag.previewFrame),
+            kind: handle.kind
+        )
+    }
+
+    private func isActiveCutBoundaryHandle(_ handle: TimelineRulerCutBoundaryHandle) -> Bool {
+        guard let activeHandle = activeCutBoundaryDrag?.handle else { return false }
+        return activeHandle == handle
+    }
+
     var body: some View {
         GeometryReader { proxy in
             let totalFrames = max(totalFrames, 1)
             let fps = videoState.normalizedFPS
             let width = max(proxy.size.width, 1)
+            let cutBoundaryHandles = cutBoundaryHandles()
             let renderData: TimelineRulerRenderData = {
                 if let retainedWindow {
                     return renderCache.retainedRenderData(
@@ -112,6 +174,24 @@ struct TimelineRulerView: View {
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }
+
+                if cutBoundaryEditingEnabled {
+                    ForEach(Array(cutBoundaryHandles.enumerated()), id: \.offset) { _, handle in
+                        let displayedHandle = displayedCutBoundaryHandle(handle)
+                        TimelineRulerCutBoundaryPin(
+                            kind: displayedHandle.kind,
+                            isActive: isActiveCutBoundaryHandle(handle)
+                        )
+                        .position(x: displayedHandle.x, y: 33)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                    }
+
+                    Rectangle()
+                        .fill(Color.clear)
+                        .contentShape(Rectangle())
+                        .highPriorityGesture(cutBoundaryEditingGesture(handles: cutBoundaryHandles))
+                }
             }
             .overlay(alignment: .bottom) {
                 Rectangle()
@@ -120,6 +200,59 @@ struct TimelineRulerView: View {
             }
             .coordinateSpace(name: TimelineBoundaryDragCoordinateSpace.name)
         }
+    }
+
+    private func cutBoundaryEditingGesture(handles: [TimelineRulerCutBoundaryHandle]) -> some Gesture {
+        DragGesture(minimumDistance: 0, coordinateSpace: .named(TimelineBoundaryDragCoordinateSpace.name))
+            .onChanged { value in
+                guard cutBoundaryEditingEnabled else { return }
+                if activeCutBoundaryDrag == nil {
+                    let nearest = TimelineRulerCutBoundaryHandlePolicy.nearestHandle(
+                        toX: value.startLocation.x,
+                        in: handles,
+                        radius: Self.cutBoundaryHitRadius
+                    )
+                    activeCutBoundaryDrag = TimelineRulerCutBoundaryDragState(
+                        handle: nearest,
+                        startLocation: value.startLocation,
+                        previewFrame: nearest?.frame ?? cutBoundaryFrame(forRulerX: value.startLocation.x),
+                        startedUptime: ProcessInfo.processInfo.systemUptime
+                    )
+                }
+                guard var drag = activeCutBoundaryDrag else { return }
+                drag.latestLocation = value.location
+                if drag.handle != nil {
+                    drag.previewFrame = cutBoundaryFrame(forRulerX: value.location.x)
+                }
+                activeCutBoundaryDrag = drag
+            }
+            .onEnded { value in
+                guard cutBoundaryEditingEnabled,
+                      let drag = activeCutBoundaryDrag else {
+                    activeCutBoundaryDrag = nil
+                    return
+                }
+                defer { activeCutBoundaryDrag = nil }
+                let elapsed = ProcessInfo.processInfo.systemUptime - drag.startedUptime
+                let movement = hypot(
+                    value.location.x - drag.startLocation.x,
+                    value.location.y - drag.startLocation.y
+                )
+                let isStationaryLongPress =
+                    elapsed >= Self.longPressDuration
+                    && movement <= Self.longPressMovementTolerance
+                if let handle = drag.handle {
+                    if isStationaryLongPress {
+                        onCutBoundaryDelete(handle.frame)
+                    } else {
+                        let targetFrame = cutBoundaryFrame(forRulerX: value.location.x)
+                        guard targetFrame != handle.frame else { return }
+                        onCutBoundaryDragEnded(handle.frame, targetFrame)
+                    }
+                } else if isStationaryLongPress {
+                    onCutBoundaryAdd(cutBoundaryFrame(forRulerX: value.location.x))
+                }
+            }
     }
 }
 
@@ -138,6 +271,60 @@ private struct TimelineMarkerPin: View {
         .fill(color)
         .frame(width: 9, height: 8)
         .shadow(color: .black.opacity(0.4), radius: 0.5, x: 0, y: 0.5)
+    }
+}
+
+private struct TimelineRulerCutBoundaryDragState {
+    let handle: TimelineRulerCutBoundaryHandle?
+    let startLocation: CGPoint
+    var latestLocation: CGPoint
+    var previewFrame: Int
+    let startedUptime: TimeInterval
+
+    init(
+        handle: TimelineRulerCutBoundaryHandle?,
+        startLocation: CGPoint,
+        previewFrame: Int,
+        startedUptime: TimeInterval
+    ) {
+        self.handle = handle
+        self.startLocation = startLocation
+        self.latestLocation = startLocation
+        self.previewFrame = previewFrame
+        self.startedUptime = startedUptime
+    }
+}
+
+private struct TimelineRulerCutBoundaryPin: View {
+    let kind: TimelineCutBoundaryCandidate.Kind
+    let isActive: Bool
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Path { path in
+                path.move(to: CGPoint(x: 0, y: 0))
+                path.addLine(to: CGPoint(x: 10, y: 0))
+                path.addLine(to: CGPoint(x: 5, y: 7))
+                path.closeSubpath()
+            }
+            .fill(fillColor)
+            .frame(width: 10, height: 7)
+
+            Rectangle()
+                .fill(fillColor)
+                .frame(width: isActive ? 2 : 1, height: 10)
+        }
+        .shadow(color: .black.opacity(0.55), radius: 0.75, x: 0, y: 0.5)
+        .opacity(kind == .exact ? 0.95 : 0.78)
+    }
+
+    private var fillColor: Color {
+        switch kind {
+        case .exact:
+            return isActive ? Color.yellow : Color.white
+        case .detected:
+            return isActive ? Color.cyan : Color.blue.opacity(0.86)
+        }
     }
 }
 

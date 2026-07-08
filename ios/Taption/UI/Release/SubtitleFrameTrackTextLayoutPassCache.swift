@@ -83,8 +83,13 @@ final class SubtitleFrameTrackTextLayoutPassCache: ObservableObject {
             timelineFontSize: timelineFontSize,
             maxDisplayLineCount: maxDisplayLineCount
         )
+        let cacheHit = signature == lastSignature && lastPayload != nil
+        NLEReactiveBodyInstrumentationPolicy.logCacheBuild(
+            cache: "textLayoutPassCache",
+            hit: cacheHit
+        )
 
-        if signature == lastSignature, let lastPayload {
+        if cacheHit, let lastPayload {
             hitCount += 1
             return SubtitleFrameTrackTextLayoutPassCacheResolution(
                 staticTextSourceResolution: lastPayload.staticTextSourceResolution,

@@ -260,8 +260,13 @@ final class SubtitleFrameTrackBlockCollectionCache: ObservableObject {
             ),
             magnetSnappingStrengthStep: magnetSnappingStrengthStep
         )
+        let cacheHit = signature == lastSignature && lastPayload != nil
+        NLEReactiveBodyInstrumentationPolicy.logCacheBuild(
+            cache: "blockCollectionCache",
+            hit: cacheHit
+        )
 
-        if signature == lastSignature, let lastPayload {
+        if cacheHit, let lastPayload {
             hitCount += 1
             return SubtitleFrameTrackBlockCollectionResolution(
                 blockCollection: lastPayload.blockCollection,
@@ -368,8 +373,13 @@ private final class SubtitleFrameTrackVisibleLayoutCache: ObservableObject {
             pinnedIDs: pinnedIDs
         )
         let signature = visibleLayoutSignature(from: candidateVisibleBlocks)
+        let cacheHit = key == lastKey && signature == lastSignature
+        NLEReactiveBodyInstrumentationPolicy.logCacheBuild(
+            cache: "visibleLayoutCache",
+            hit: cacheHit
+        )
 
-        if key == lastKey, signature == lastSignature {
+        if cacheHit {
             hitCount += 1
             return SubtitleFrameTrackVisibleLayoutResolution(
                 visibleBlocks: lastVisibleBlocks,
@@ -731,6 +741,10 @@ struct SubtitleFrameTrackView: View {
 
     var body: some View {
         let fps = context.videoState.normalizedFPS
+        let _ = NLEReactiveBodyInstrumentationPolicy.logReactiveBodyEval(
+            surface: "subtitleFrameTrackView",
+            isPlaying: context.isPlaying
+        )
         let displaySubtitles = SubtitleSegmentSplitPreview.rows(
             from: context.subtitles,
             preview: context.splitPreview,
@@ -1185,6 +1199,10 @@ struct SubtitleFrameTrackView: View {
                 editingSubtitleID: context.editingSubtitleID,
                 mergePreviewCandidateSegmentIDs: renderedMergePreviewCandidateSegmentIDs,
                 usesWhiteMode: editorInterfaceSettings.whiteModeEnabled
+            )
+            let _ = NLEReactiveBodyInstrumentationPolicy.logCacheBuild(
+                cache: "staticRenderSignature",
+                hit: staticRenderSignature == lastStaticRenderSignature
             )
             let localizedPlaybackSegmentIDs: Set<UUID> = {
                 guard usesLocalizedPlaybackVisualTransaction else { return [] }

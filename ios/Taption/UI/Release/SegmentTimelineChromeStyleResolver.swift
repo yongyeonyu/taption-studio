@@ -1917,6 +1917,10 @@ final class SubtitleTimelineStaticTextRasterCache: ObservableObject {
             lookupCount += 1
             let cachedTile: CachedTile
             if let cached = cache[key] {
+                NLEReactiveBodyInstrumentationPolicy.logCacheBuild(
+                    cache: "staticTextRasterCache",
+                    hit: true
+                )
                 hitCount += 1
                 cachedTile = cached
             } else if let rendered = renderTile(
@@ -1925,10 +1929,18 @@ final class SubtitleTimelineStaticTextRasterCache: ObservableObject {
                 displayScale: scale,
                 textColor: textColor
             ) {
+                NLEReactiveBodyInstrumentationPolicy.logCacheBuild(
+                    cache: "staticTextRasterCache",
+                    hit: false
+                )
                 missCount += 1
                 cachedTile = CachedTile(cgImage: rendered, cacheKey: key.diagnosticsID)
                 cache[key] = cachedTile
             } else {
+                NLEReactiveBodyInstrumentationPolicy.logCacheBuild(
+                    cache: "staticTextRasterCache",
+                    hit: false
+                )
                 missCount += 1
                 fallbackRenderCount += 1
                 continue
@@ -2141,6 +2153,10 @@ final class SubtitleTimelineStaticTextSurfaceCache: ObservableObject {
             lookupCount += 1
 
             if let cached = cache[key] {
+                NLEReactiveBodyInstrumentationPolicy.logCacheBuild(
+                    cache: "staticTextSurfaceCache",
+                    hit: true
+                )
                 hitCount += 1
                 surfaces.append(cached.surface)
                 continue
@@ -2152,10 +2168,18 @@ final class SubtitleTimelineStaticTextSurfaceCache: ObservableObject {
                 displayScale: scale,
                 cacheKey: key.diagnosticsID
             ) else {
+                NLEReactiveBodyInstrumentationPolicy.logCacheBuild(
+                    cache: "staticTextSurfaceCache",
+                    hit: false
+                )
                 missCount += 1
                 fallbackRenderCount += 1
                 continue
             }
+            NLEReactiveBodyInstrumentationPolicy.logCacheBuild(
+                cache: "staticTextSurfaceCache",
+                hit: false
+            )
             missCount += 1
             rebuildCount += 1
             cache[key] = CachedSurface(surface: surface)
@@ -2393,7 +2417,13 @@ final class SubtitleTimelineStaticFillSurfaceCache: ObservableObject {
             primitives: primitives,
             displayScale: scale
         )
-        if signature == lastResolutionSignature,
+        let resolutionCacheHit = signature == lastResolutionSignature
+            && lastResolution?.surfaces.isEmpty == false
+        NLEReactiveBodyInstrumentationPolicy.logCacheBuild(
+            cache: "staticFillSurfaceCache",
+            hit: resolutionCacheHit
+        )
+        if resolutionCacheHit,
            let lastResolution,
            !lastResolution.surfaces.isEmpty {
             let lookupCount = lastResolution.surfaces.count

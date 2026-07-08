@@ -29,6 +29,11 @@ struct WaveformPanelView: View {
     var nleTimelineClips: [AISSProjectMappedClip] = []
     // Owner-approved commercial-NLE UX candidate: user timeline markers.
     var timelineMarkers: [TimelineMarker] = []
+    var cutBoundaries: TimelineCutBoundaryCandidateStore = .empty
+    var cutBoundaryEditingEnabled = false
+    var onCutBoundaryDragEnded: (_ fromFrame: Int, _ toFrame: Int) -> Void = { _, _ in }
+    var onCutBoundaryAdd: (_ frame: Int) -> Void = { _ in }
+    var onCutBoundaryDelete: (_ frame: Int) -> Void = { _ in }
     var selectedNLEClipID: String?
     var onSelectNLEClip: (String) -> Void = { _ in }
     var onMoveSelectedNLEClip: (NLEMulticlipTimelinePlanner.ClipMoveDirection) -> Bool = { _ in false }
@@ -246,7 +251,12 @@ struct WaveformPanelView: View {
                         width: frameWindow.width,
                         frameRange: frameWindow.frameRange
                     ),
-                    markers: timelineMarkers
+                    markers: timelineMarkers,
+                    cutBoundaries: cutBoundaries,
+                    cutBoundaryEditingEnabled: cutBoundaryEditingEnabled,
+                    onCutBoundaryDragEnded: onCutBoundaryDragEnded,
+                    onCutBoundaryAdd: onCutBoundaryAdd,
+                    onCutBoundaryDelete: onCutBoundaryDelete
                 )
                 .frame(width: frameWindow.width, height: rulerHeight)
                 DividerLine()
@@ -261,7 +271,12 @@ struct WaveformPanelView: View {
                     videoState: videoState,
                     totalFrames: totalFrames,
                     layout: layout,
-                    markers: timelineMarkers
+                    markers: timelineMarkers,
+                    cutBoundaries: cutBoundaries,
+                    cutBoundaryEditingEnabled: cutBoundaryEditingEnabled,
+                    onCutBoundaryDragEnded: onCutBoundaryDragEnded,
+                    onCutBoundaryAdd: onCutBoundaryAdd,
+                    onCutBoundaryDelete: onCutBoundaryDelete
                 )
                 .frame(width: layout.viewportWidth, height: rulerHeight)
                 DividerLine()

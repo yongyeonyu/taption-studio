@@ -99,6 +99,53 @@ def valid_records() -> list[dict]:
     ]
 
 
+def valid_ruler_edit_records() -> list[dict]:
+    return valid_records() + [
+        {
+            "event": "cut_boundary_handle_drag_committed",
+            "from_frame": 60,
+            "to_frame": 72,
+            "frame": 72,
+            "kind": "cut_detected",
+            "source_fps": 24.0,
+            "total_frames": 240,
+            "status": "ok",
+            "refused": False,
+            "reason": "ok",
+        },
+        {
+            "event": "cut_boundary_manual_added",
+            "from_frame": 96,
+            "to_frame": 96,
+            "frame": 96,
+            "kind": "cut_exact",
+            "source_fps": 24.0,
+            "total_frames": 240,
+            "status": "ok",
+            "refused": False,
+            "reason": "ok",
+        },
+        {
+            "event": "cut_boundary_manual_deleted",
+            "from_frame": 132,
+            "to_frame": 132,
+            "frame": 132,
+            "kind": "cut_detected",
+            "source_fps": 24.0,
+            "total_frames": 240,
+            "status": "ok",
+            "refused": False,
+            "reason": "ok",
+        },
+        {
+            "event": "cut_boundary_edit_no_overwrite",
+            "frame": 144,
+            "blocked_by_exact_frame": 144,
+            "source_fps": 24.0,
+        },
+    ]
+
+
 class ManualVADCutBoundaryLogAnalyzerTests(unittest.TestCase):
     def run_script(self, records: list[dict], *extra: str) -> subprocess.CompletedProcess[str]:
         path = write_log(records)
@@ -177,6 +224,29 @@ class ManualVADCutBoundaryLogAnalyzerTests(unittest.TestCase):
 
         self.assertEqual(result.returncode, 5)
         self.assertIn("missing_confirmed_manual_vad_cut_candidate", self.payload(result)["failures"])
+
+    def test_accepts_required_ruler_cut_boundary_editing_events(self) -> None:
+        result = self.run_script(valid_ruler_edit_records(), "--require-ruler-editing")
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        payload = self.payload(result)
+        self.assertEqual(payload["event_counts"]["cut_boundary_handle_drag_committed"], 1)
+        self.assertEqual(payload["event_counts"]["cut_boundary_manual_added"], 1)
+        self.assertEqual(payload["event_counts"]["cut_boundary_manual_deleted"], 1)
+        self.assertEqual(payload["event_counts"]["cut_boundary_edit_no_overwrite"], 1)
+        self.assertTrue(payload["proof_boundary"]["connected_ipad_ruler_cut_boundary_editing_required"])
+
+    def test_fails_closed_when_ruler_edit_source_fps_is_missing(self) -> None:
+        records = valid_ruler_edit_records()
+        del records[-4]["source_fps"]
+
+        result = self.run_script(records, "--require-ruler-editing")
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn(
+            "cut_boundary_handle_drag_committed_missing_source_fps",
+            self.payload(result)["failures"],
+        )
 
 
 if __name__ == "__main__":

@@ -1359,11 +1359,9 @@ extension ContentViewModel {
             disablePlayer: false,
             sourceFPS: fps,
             onTimeUpdate: { [weak self] currentTime, _ in
-                Task { @MainActor in
-                    guard let self else { return }
-                    self.syncPlaybackState(currentTime: currentTime)
-                    self.setPlaybackActive(self.playbackController.isPlaying)
-                }
+                guard let self else { return }
+                self.syncPlaybackState(currentTime: currentTime)
+                self.setPlaybackActive(self.playbackController.isPlaying)
             },
             onPlaybackDiagnostic: { [weak self] event in
                 Task { @MainActor in

@@ -528,11 +528,9 @@ extension ContentViewModel {
                 disablePlayer: ProcessInfo.processInfo.environment["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] == "1",
                 sourceFPS: sourceFPS,
                 onTimeUpdate: { [weak self] currentTime, _ in
-                    Task { @MainActor in
-                        guard let self else { return }
-                        self.syncPlaybackState(currentTime: currentTime)
-                        self.setPlaybackActive(self.playbackController.isPlaying)
-                    }
+                    guard let self else { return }
+                    self.syncPlaybackState(currentTime: currentTime)
+                    self.setPlaybackActive(self.playbackController.isPlaying)
                 },
                 onPlaybackDiagnostic: { [weak self] event in
                     Task { @MainActor in

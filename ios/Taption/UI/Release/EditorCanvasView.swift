@@ -76,6 +76,10 @@ struct EditorCanvasView: View {
     var onToggleTimelineMarker: () -> Void = {}
     var onJumpToAdjacentTimelineMarker: (_ forward: Bool) -> Void = { _ in }
     var onAddMarkerAtFrame: (_ frame: Int) -> Void = { _ in }
+    var cutBoundaryEditingEnabled = false
+    var onCutBoundaryDragEnded: (_ fromFrame: Int, _ toFrame: Int) -> Void = { _, _ in }
+    var onCutBoundaryAdd: (_ frame: Int) -> Void = { _ in }
+    var onCutBoundaryDelete: (_ frame: Int) -> Void = { _ in }
     let nleTimelineClips: [AISSProjectMappedClip]
     let selectedNLEClipID: String?
     let isPlayheadSnapped: Bool
