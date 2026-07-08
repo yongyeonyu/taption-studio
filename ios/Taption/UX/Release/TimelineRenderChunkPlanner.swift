@@ -39,7 +39,9 @@ nonisolated struct TimelineRenderChunkPlanner: Equatable, Sendable {
     /// Number of chunks covering the timeline (0 when empty).
     var chunkCount: Int {
         guard totalFrames > 0 else { return 0 }
-        return (totalFrames + chunkSize - 1) / chunkSize
+        // Overflow-safe ceiling division (avoids the `totalFrames + chunkSize - 1`
+        // addition trapping at frame counts near `Int.max`).
+        return totalFrames / chunkSize + (totalFrames % chunkSize == 0 ? 0 : 1)
     }
 
     /// The chunk at `index`, or `nil` when out of range. The final chunk is
