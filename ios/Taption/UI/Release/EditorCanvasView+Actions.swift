@@ -510,11 +510,16 @@ extension EditorCanvasView {
     }
 
     func focusClipSliceEditTarget(playheadFrame: Int? = nil, source: String) {
+        focusClipSliceEditTarget(playheadFrame: playheadFrame, source: source, selectsSyncedClip: true)
+    }
+
+    func focusClipSliceEditTarget(playheadFrame: Int? = nil, source: String, selectsSyncedClip: Bool) {
         let resolvedFrame = playheadFrame ?? FrameClockSync.clampedFrame(
             videoState.currentFrame,
             totalFrames: timelineTotalFrames
         )
         setTimelineSliceEditTarget(.clip, source: source, playheadFrame: resolvedFrame)
+        guard selectsSyncedClip else { return }
         selectPlayheadSyncedNLEClipIfNeeded(playheadFrame: resolvedFrame, source: source)
     }
 
@@ -670,7 +675,11 @@ extension EditorCanvasView {
                 )
                 return false
             }
-            focusClipSliceEditTarget(playheadFrame: playheadFrame, source: "\(source)_clip_split")
+            focusClipSliceEditTarget(
+                playheadFrame: playheadFrame,
+                source: "\(source)_clip_split",
+                selectsSyncedClip: false
+            )
             return requestSelectedNLEClipSplitIfAvailable(
                 playheadFrame: playheadFrame,
                 source: "\(source)_clip_split",
@@ -949,10 +958,6 @@ extension EditorCanvasView {
             )
             return false
         }
-        if splitClipID != selectedNLEClipID {
-            onSelectNLEClip(splitClipID)
-        }
-
         return requestNLEClipSplitFromPlayhead(
             clipID: splitClipID,
             playheadFrame: playheadFrame,
@@ -1023,9 +1028,6 @@ extension EditorCanvasView {
         pendingSubtitleMergeProposal = nil
         pendingSubtitleSelectionAction = nil
         activeSubtitleSelectionMove = nil
-        if clipID != selectedNLEClipID {
-            onSelectNLEClip(clipID)
-        }
         let didSplit = onSplitNLEClip(clipID, playheadFrame)
         if didSplit {
             logEditorInteractionTrace(

@@ -40,6 +40,8 @@ nonisolated enum SubtitleSegmentSliceGesture {
     static let defaultSegmentHeight: CGFloat = 70
     static let playheadSliceSplitThreshold: CGFloat = 34
     static let playheadSliceDeleteThreshold: CGFloat = 68
+    static let playheadSliceSplitUpperProgress: CGFloat = 0.8
+    private static let playheadSliceDeleteEdgeTolerance: CGFloat = 0.5
 
     static func intentForChanged(translation: CGSize) -> SubtitleSegmentBodyDragIntent {
         if isHorizontalMove(translation: translation) {
@@ -83,16 +85,17 @@ nonisolated enum SubtitleSegmentSliceGesture {
     }
 
     static func trackpadAction(offsetY: CGFloat) -> PlayheadSliceGestureAction? {
+        let splitUpperOffset = playheadSliceDeleteThreshold * playheadSliceSplitUpperProgress
         if offsetY <= -playheadSliceDeleteThreshold {
             return .clipBoundaryDelete
         }
-        if offsetY <= -playheadSliceSplitThreshold {
+        if offsetY <= -playheadSliceSplitThreshold, abs(offsetY) <= splitUpperOffset {
             return .clipSplit
         }
         if offsetY >= playheadSliceDeleteThreshold {
             return .subtitleDelete
         }
-        if offsetY >= playheadSliceSplitThreshold {
+        if offsetY >= playheadSliceSplitThreshold, offsetY <= splitUpperOffset {
             return .subtitleSplit
         }
         return nil
@@ -113,11 +116,12 @@ nonisolated enum SubtitleSegmentSliceGesture {
 
         if dragOffsetY < 0 {
             let centerY = max(normalizedClipTopY, restingY + dragOffsetY)
-            let clipMidY = (normalizedClipTopY + normalizedClipBottomY) / 2
+            let clipHeight = max(1, normalizedClipBottomY - normalizedClipTopY)
+            let clipProgress = (normalizedClipBottomY - centerY) / clipHeight
             let action: PlayheadSliceGestureAction?
-            if centerY <= clipMidY {
+            if centerY <= normalizedClipTopY + playheadSliceDeleteEdgeTolerance {
                 action = .clipBoundaryDelete
-            } else if centerY <= normalizedClipBottomY {
+            } else if clipProgress >= 0, clipProgress <= playheadSliceSplitUpperProgress {
                 action = .clipSplit
             } else {
                 action = nil
@@ -127,11 +131,12 @@ nonisolated enum SubtitleSegmentSliceGesture {
 
         if dragOffsetY > 0 {
             let centerY = min(normalizedSubtitleBottomY, restingY + dragOffsetY)
-            let subtitleMidY = (normalizedSubtitleTopY + normalizedSubtitleBottomY) / 2
+            let subtitleHeight = max(1, normalizedSubtitleBottomY - normalizedSubtitleTopY)
+            let subtitleProgress = (centerY - normalizedSubtitleTopY) / subtitleHeight
             let action: PlayheadSliceGestureAction?
-            if centerY >= subtitleMidY {
+            if centerY >= normalizedSubtitleBottomY - playheadSliceDeleteEdgeTolerance {
                 action = .subtitleDelete
-            } else if centerY >= normalizedSubtitleTopY {
+            } else if subtitleProgress >= 0, subtitleProgress <= playheadSliceSplitUpperProgress {
                 action = .subtitleSplit
             } else {
                 action = nil

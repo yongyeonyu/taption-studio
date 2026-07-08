@@ -381,10 +381,14 @@ struct TimelinePlayheadOverlayView: View {
             visualState: currentPlayheadVisualState,
             sliceOffsetY: trackpadSliceVisualOffsetY
         )
-        let gripCenterY = PlayheadPlacementTransactionDiagnosticPolicy.redGripCenterY(
-            gripRestingCenterY: sliceLayout.gripRestingCenterY,
-            dragOffsetY: trackpadSliceVisualOffsetY
-        )
+        let gripCenterY = SubtitleSegmentSliceGesture.guideResolution(
+            restingY: sliceLayout.gripRestingCenterY,
+            dragOffsetY: trackpadSliceVisualOffsetY,
+            clipTopY: sliceLayout.clipTopY,
+            clipBottomY: sliceLayout.clipBottomY,
+            subtitleTopY: sliceLayout.segmentTopY,
+            subtitleBottomY: sliceLayout.subtitleBottomY
+        ).centerY
         return PlayheadPlacementTransactionDiagnostics(
             lineX: positionBridge.xPosition,
             handleCenterX: positionBridge.xPosition,
