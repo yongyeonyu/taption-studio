@@ -163,8 +163,18 @@
     `PerfSignpost`(M4, 계측 어휘 잠금 — 게이트↔emit drift 차단, 673a9748b). 4 seam 29 focused 테스트 green.
     코드리뷰 완료(전부 CLEAN, chunkCount 오버플로만 수정). Dex 배선 진행: 룰러 cut-boundary 편집 + Priority-2
     per-tick Task 제거 + reactive-body trace 랜딩(49e189541), KPD advisory ADOPT 판정.
-  - Dex 잔여(마무리): cache-signature hoist(generation-token 설계는 KPD advisory 20260708T 참조) + 벤치
-    게이트 flag-off/on device paired proof + fixed-center/키보드/manual-VAD device proof + 릴리즈/iPad.
+  - ✅ A1 cache-signature hoist 랜딩(147b10129, Dex): `SubtitleFrameTrackCacheGeneration` generation-token으로
+    blockCollection/visibleLayout/textLayoutPass 캐시 앞단 gate. KPD device-free 하드닝 완료(branch
+    `kpd/a1-freeze-gate-rebaseline`, Dex 판정/land 대기): (a) `PerfSignpost.Cache`↔`analyze_reactive_body`
+    게이트 cross-language parity 테스트, (b) `frameGeometry.xPosition` scroll-invariance 테스트(visibleLayout
+    토큰 contentWidth-only 추출 정당화), (c) A1이 남긴 `audit_nle_cache_lane_freeze` red 재-baseline
+    (owner 88→89, test 8→9). 검증(device-free): analyzer suite 해당 게이트 green + TimelineViewportLayoutTests 34 green.
+  - TimelineIntervalIndex 배선 재평가(KPD advisory 20260708T): 자막 트랙 후보 3곳(`visibleBlockIndexRange`
+    /`segmentIDForFrame`/`overlappingSegmentIDs`) 전부 이미 log-n + 계약/의미론 불일치라 배선 redundant/risky.
+    실제 용처는 NLE multiclip window-culling(item 9, device-gated). 오너/Dex: 인덱스 보존 vs 제거 결정 대기.
+  - Dex/오너 잔여(전부 device-gated, 현재 iPad unavailable로 KPD closeable 아님): 벤치 게이트 flag-off/on
+    device paired proof + `SingleSlotMailbox`/`TimelineRenderChunkPlanner` 배선 device proof +
+    fixed-center/키보드/manual-VAD device proof + default-on/cutover + 릴리즈/iPad.
   근거 문서 `docs/nle_engine/PERF_TECHNIQUE_RESEARCH_20260708.md` (상용/Apple·WWDC/Zed +
   SwiftUI·Metal + Blender/Kdenlive/Shotcut/Olive/MLT/Remotion/OpenCut 종합). 전부 후보 —
   적용은 Dex 렌더-코어 + connected-iPad device proof, 벤치는
