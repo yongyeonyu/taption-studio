@@ -31,6 +31,12 @@ struct TimelineFrameXCoordinateCache: Sendable {
             totalFrames: resolvedTotalFrames,
             displayScale: safeDisplayScale
         )
+        // The frame → content-X mapping is exactly linear
+        // (`contentWidth * frame / totalFrames`), so it is stored as two scalars
+        // and evaluated analytically in O(1) rather than materializing an
+        // O(totalFrames) coordinate table. This keeps every cache rebuild cheap
+        // even when a zoom/pan changes `contentWidth` on a full-timeline (0%
+        // zoom) viewport, where the old table was rebuilt in full per change.
         self.resolvedContentWidth = safeContentWidth
         self.resolvedTotalFrames = resolvedTotalFrames
     }
@@ -55,7 +61,11 @@ struct TimelineFrameXCoordinateCache: Sendable {
     func contentFrame(atContentX contentX: CGFloat) -> Int {
         guard contentX.isFinite else { return 0 }
         let clampedX = min(max(0, contentX), resolvedContentWidth)
+        guard resolvedTotalFrames >= 1 else { return 0 }
 
+        // Uniform linear grid: binary search over the analytic coordinate keeps
+        // the exact same bracket + nearest-with-upper-tie result the materialized
+        // table produced, without allocating it.
         var lowerBound = 0
         var upperBound = resolvedTotalFrames
         while lowerBound < upperBound {

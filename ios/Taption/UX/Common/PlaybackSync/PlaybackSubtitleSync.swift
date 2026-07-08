@@ -182,6 +182,16 @@ enum PlaybackSubtitleSync {
         return selectedSubtitleID
     }
 
+    /// Selection target for a `<<` / `>>` transport boundary jump.
+    ///
+    /// Those jumps land the playhead exactly on a subtitle boundary. With
+    /// half-open `[start, end)` ranges the active subtitle at that frame is the
+    /// segment on the RIGHT of the boundary, so the editor selection must land
+    /// on that same segment — otherwise the active-subtitle highlight (right)
+    /// and a stale selected-row highlight (left) render on two adjacent
+    /// segments at once (boundary double highlight). Gaps carry no editable
+    /// row, so they clear the selection, matching the playback selection-sync
+    /// convention.
     static func boundaryJumpSelectionID(
         in index: FrameClockSegmentIndex,
         currentFrame: Int
@@ -192,6 +202,7 @@ enum PlaybackSubtitleSync {
         }
         return projection.id
     }
+
 
     static func activeSubtitleText(
         in subtitles: [SubtitleSegment],
