@@ -1041,6 +1041,117 @@ struct TimelineRenderSurfaceStaticCacheTests {
         )
     }
 
+    @Test func coalescingClassifiesPureViewportShiftAsTransformOnly() {
+        let segment = SubtitleSegment(index: 1, start: 1, end: 3, text: "Hello")
+        let base = staticSignature(renderBlocks: [renderBlock(for: segment, x: 20)])
+        let shifted = staticSignature(renderBlocks: [renderBlock(for: segment, x: 260)])
+        let identical = staticSignature(renderBlocks: [renderBlock(for: segment, x: 20)])
+
+        // A pan/zoom/scroll keeps the same block identity/order/gap flag and
+        // only shifts rects — and it is the exact case `rebuildReason` flags as
+        // `.geometry`, which is what makes coalescing safe there.
+        #expect(
+            SegmentTimelineStaticRenderCachePolicy.rebuildReason(previous: base, current: shifted) == .geometry
+        )
+        #expect(
+            SegmentTimelineStaticRenderCoalescingPolicy.geometryChangeClass(
+                previous: base,
+                current: shifted
+            ) == .transformOnly
+        )
+        #expect(
+            SegmentTimelineStaticRenderCoalescingPolicy.geometryChangeClass(
+                previous: base,
+                current: identical
+            ) == .none
+        )
+    }
+
+    @Test func coalescingClassifiesBlockSetGapFlipOrFirstRenderAsStructural() {
+        let a = SubtitleSegment(index: 1, start: 1, end: 3, text: "A")
+        let b = SubtitleSegment(index: 2, start: 4, end: 6, text: "B")
+        let base = staticSignature(renderBlocks: [renderBlock(for: a, x: 20)])
+
+        let blockAdded = staticSignature(
+            renderBlocks: [renderBlock(for: a, x: 20), renderBlock(for: b, x: 200)]
+        )
+        let identityChanged = staticSignature(renderBlocks: [renderBlock(for: b, x: 20)])
+        let gap = SubtitleSegment(id: a.id, index: 1, start: 1, end: 3, text: "", isGap: true)
+        let gapFlip = staticSignature(renderBlocks: [renderBlock(for: gap, x: 20)])
+
+        #expect(
+            SegmentTimelineStaticRenderCoalescingPolicy.geometryChangeClass(
+                previous: base,
+                current: blockAdded
+            ) == .structural
+        )
+        #expect(
+            SegmentTimelineStaticRenderCoalescingPolicy.geometryChangeClass(
+                previous: base,
+                current: identityChanged
+            ) == .structural
+        )
+        #expect(
+            SegmentTimelineStaticRenderCoalescingPolicy.geometryChangeClass(
+                previous: base,
+                current: gapFlip
+            ) == .structural
+        )
+        #expect(
+            SegmentTimelineStaticRenderCoalescingPolicy.geometryChangeClass(
+                previous: nil,
+                current: base
+            ) == .structural
+        )
+    }
+
+    @Test func coalescingRetainsPureTransformOnlyWhileMovementInFlight() {
+        typealias Coalescing = SegmentTimelineStaticRenderCoalescingPolicy
+
+        // Pure viewport transform mid-movement retains and defers the rebuild.
+        #expect(
+            Coalescing.decision(
+                reason: .geometry,
+                geometryChangeClass: .transformOnly,
+                isViewportMovementInFlight: true
+            ) == .retain
+        )
+        // The same transform, once movement settles, rebuilds a crisp surface.
+        #expect(
+            Coalescing.decision(
+                reason: .geometry,
+                geometryChangeClass: .transformOnly,
+                isViewportMovementInFlight: false
+            ) == .rebuild
+        )
+        // Structural geometry always rebuilds, even mid-movement.
+        #expect(
+            Coalescing.decision(
+                reason: .geometry,
+                geometryChangeClass: .structural,
+                isViewportMovementInFlight: true
+            ) == .rebuild
+        )
+        // Non-geometry rebuild reasons are never coalesced.
+        for reason in [SegmentTimelineStaticRenderCacheRebuildReason.firstRender, .mergePreview, .palette] {
+            #expect(
+                Coalescing.decision(
+                    reason: reason,
+                    geometryChangeClass: .transformOnly,
+                    isViewportMovementInFlight: true
+                ) == .rebuild
+            )
+        }
+        // No rebuild reason: nothing to rebuild, keep the surface.
+        #expect(
+            Coalescing.decision(
+                reason: nil,
+                geometryChangeClass: .none,
+                isViewportMovementInFlight: false
+            ) == .retain
+        )
+    }
+
     private func staticSignature(
         renderBlocks: [SegmentTimelineRenderBlock],
         activeSubtitleID: UUID? = nil,

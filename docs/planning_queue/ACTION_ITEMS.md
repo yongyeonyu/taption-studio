@@ -204,6 +204,12 @@
     contentFrame round-trip). 0% 줌(전체 프레임 가시)에서 매 zoom/pan마다 돌던 전체 테이블 재-alloc/fill
     비용을 O(1)로 제거. **device 잔여(Dex 레인)**: 저줌 프레임타임 + `timeline_frame_x_cache_rebuild`
     실비용 개선 connected-iPad proof. 근거: handoff `20260708T-kpd-review-editor-batch-and-bug6-lowzoom-advisory.md`.
+  - ✅(코어) static rebuild coalescing 정책 (#6-D, KPD, device-free 순수 코어): `SegmentTimelineStaticRenderCoalescingPolicy`
+    추가 — `geometryChangeClass`(transformOnly=pan/zoom/scroll rect 이동 / structural=block set·gap flip)
+    + `decision`(이동 중 transform-only만 retain+viewport transform, 나머지·settle은 rebuild). 뷰 배선 0
+    (순수 additive, 기존 경로 미변경) + 테스트 3. **잔여(Dex 레인)**: movement/settle 신호·retain transform
+    배선 + `reason=geometry` 실 rebuild 감소 flag-off/on connected-iPad proof.
+    근거: handoff `20260708T-kpd-bug6-D-static-rebuild-coalescing-policy.md`.
   - TimelineIntervalIndex 배선 재평가(KPD advisory 20260708T): 자막 트랙 후보 3곳(`visibleBlockIndexRange`
     /`segmentIDForFrame`/`overlappingSegmentIDs`) 전부 이미 log-n + 계약/의미론 불일치라 배선 redundant/risky.
     실제 용처는 NLE multiclip window-culling(item 9, device-gated). 오너/Dex: 인덱스 보존 vs 제거 결정 대기.

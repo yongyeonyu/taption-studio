@@ -132,6 +132,80 @@ nonisolated enum SegmentTimelineStaticRenderCachePolicy {
     }
 }
 
+/// Movement-coalescing policy for the subtitle static render surface.
+///
+/// A `.geometry` rebuild reason fires whenever any block rect shifts. During a
+/// viewport pan/zoom/scroll the block *identities* and their order are
+/// unchanged — only their absolute rects scale/translate — so the already
+/// rasterized surface can be retained and re-placed with a viewport transform
+/// instead of rebuilt every movement step (the dominant `reason=geometry`
+/// churn at low zoom). A structural change (blocks added/removed/reordered, or
+/// a gap flipping to/from a subtitle) genuinely changes what must be drawn and
+/// always rebuilds. The retained surface is rebuilt once movement settles so
+/// the final frame is crisp at the resting scale.
+///
+/// This is the pure decision core; applying the viewport transform to the
+/// retained surface and detecting movement/settle is the render-path wiring.
+nonisolated enum SegmentTimelineStaticRenderCoalescingPolicy {
+    /// Classifies how the block geometry changed between two static signatures.
+    nonisolated enum GeometryChangeClass: String, Equatable, Sendable {
+        /// Block identities, order, gap flags, and rects are all unchanged.
+        case none
+        /// Same ordered block identities and gap flags; only rects shifted
+        /// (a pan/zoom/scroll viewport transform).
+        case transformOnly
+        /// Block set, order, or gap flags changed (an edit/mutation); the
+        /// retained surface cannot be reused.
+        case structural
+    }
+
+    nonisolated enum Decision: String, Equatable, Sendable {
+        /// Rebuild the static render surface now.
+        case rebuild
+        /// Keep the last static surface and re-place it with a viewport
+        /// transform; defer the rebuild until movement settles.
+        case retain
+    }
+
+    static func geometryChangeClass(
+        previous: SegmentTimelineStaticRenderSignature?,
+        current: SegmentTimelineStaticRenderSignature
+    ) -> GeometryChangeClass {
+        guard let previous else { return .structural }
+        let previousBlocks = previous.blocks
+        let currentBlocks = current.blocks
+        guard previousBlocks.count == currentBlocks.count else { return .structural }
+        var sawRectShift = false
+        for (lhs, rhs) in zip(previousBlocks, currentBlocks) {
+            if lhs.id != rhs.id || lhs.isGap != rhs.isGap {
+                return .structural
+            }
+            if lhs.rect != rhs.rect {
+                sawRectShift = true
+            }
+        }
+        return sawRectShift ? .transformOnly : .none
+    }
+
+    static func decision(
+        reason: SegmentTimelineStaticRenderCacheRebuildReason?,
+        geometryChangeClass: GeometryChangeClass,
+        isViewportMovementInFlight: Bool
+    ) -> Decision {
+        // No rebuild reason: the surface already matches, keep it.
+        guard let reason else { return .retain }
+        // Coalesce only a pure viewport transform while movement is in flight.
+        // Structural geometry, first render, merge-preview, and palette changes
+        // must rebuild; a settled transform rebuilds once for a crisp frame.
+        guard reason == .geometry,
+              geometryChangeClass == .transformOnly,
+              isViewportMovementInFlight else {
+            return .rebuild
+        }
+        return .retain
+    }
+}
+
 nonisolated enum SegmentTimelineStaticRenderDiagnostics {
     static func fields(
         reason: SegmentTimelineStaticRenderCacheRebuildReason,
