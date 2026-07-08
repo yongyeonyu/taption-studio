@@ -189,6 +189,10 @@
          var isSelected: Bool; var isEditing: Bool }` + `selectedIDs`(Set)/편집 상태를 per-id 모델로 매핑하는
          body 밖 순수 store + 테스트(선택 1건 변경 시 해당 id 모델만 변경·나머지 불변 검증). 계약: 컬렉션
          멤버십/`firstIndex` 조회를 세그먼트 뷰에서 완전 제거.
+         ✅ **코어 랜딩(device-free)**: `SegmentInteractionInvalidation.changedSegmentIDs(from:to:)` —
+         old/new 선택·편집 상태의 최소 무효화 집합(선택 symmetric diff ∪ 편집 이전/이후) 산출 +
+         `isIsolated(within:)`. 테스트 8(선택 1건→1개만, 300개 중 1개 추가→1개, 편집 이동→2개 등).
+         **잔여(Dex)**: per-item `@Observable` 모델에 이 집합만 반영하도록 세그먼트 뷰 배선 + device 측정.
       ii. (Dex 배선) 세그먼트 뷰가 `selectedIDs.contains(id)` 대신 주입된 per-item 모델의 `isSelected`/
           `isEditing`만 읽도록 전환 → 편집모드 진입/선택 시 재평가 세그먼트 수 ~1 확인
           (`AISS_NLE_REACTIVE_BODY_TRACE`로 `nle_reactive_body_eval` flag-off/on device 측정). 무회귀 =
