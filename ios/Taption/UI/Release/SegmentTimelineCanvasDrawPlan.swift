@@ -117,7 +117,11 @@ nonisolated enum SegmentTimelineCanvasDrawPlan {
                 )
                 continue
             }
-            if !runIDs.isEmpty, runIsGap == block.isGap, runSignature == block.fillColorSignature {
+            let touchesRun = block.rect.minX <= runMaxX
+            if !runIDs.isEmpty,
+               touchesRun,
+               runIsGap == block.isGap,
+               runSignature == block.fillColorSignature {
                 runIDs.append(block.id)
                 runMinX = min(runMinX, block.rect.minX)
                 runMinY = min(runMinY, block.rect.minY)
