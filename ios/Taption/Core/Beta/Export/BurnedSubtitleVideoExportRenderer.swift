@@ -569,7 +569,7 @@ enum BurnedSubtitleVideoExportRenderer {
         )
 
         guard let ciComposition = try? await AVVideoComposition.videoComposition(
-            withAsset: asset,
+            with: asset,
             applyingCIFiltersWithHandler: { request in
                 autoreleasepool {
                     let renderSize = timeline.renderSize
