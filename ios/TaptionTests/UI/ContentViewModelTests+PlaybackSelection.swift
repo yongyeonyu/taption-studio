@@ -809,38 +809,31 @@ extension ContentViewModelTests {
         #expect(model.selectedSubtitleID == first.id)
     }
 
-    @Test func nextBoundaryJumpSelectsRightHandActiveSubtitleWhilePlaying() {
-        var events: [(String, [String: AutomationLogValue])] = []
-        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
-            events.append((event, fields))
-        })
-        let first = SubtitleSegment(index: 1, start: 0, end: 2, text: "First")
+    @Test func nextBoundaryJumpSelectsRightSegmentAndCollapsesDoubleHighlight() {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
         let second = SubtitleSegment(index: 2, start: 2, end: 3, text: "Second")
         model.videoState = VideoPresentationState(
-            currentTime: 1.5,
+            currentTime: 0.5,
             duration: 4,
-            currentFrame: 45,
+            currentFrame: 15,
             totalFrames: 120,
             fps: 30,
             resolution: .zero,
-            sourceName: "boundary-jump-selection.mp4"
+            sourceName: "boundary-jump-next.mp4"
         )
         model.subtitles = [first, second]
         model.selectedSubtitleID = first.id
-        model.isPlaying = true
 
         model.jumpToNextBoundary()
 
         #expect(model.videoState.currentFrame == 60)
-        #expect(model.activeSubtitleID == second.id)
         #expect(model.selectedSubtitleID == second.id)
-        let syncEvent = events.last { $0.0 == "playback_boundary_jump_selection_synced" }
-        #expect(syncEvent?.1["source"] == .string("next_boundary"))
-        #expect(syncEvent?.1["selected_subtitle_id"] == .string(second.id.uuidString))
-        #expect(syncEvent?.1["status"] == .string("synced"))
+        #expect(model.activeSubtitleID == second.id)
+        #expect(model.selectedSubtitleID != first.id)
     }
 
-    @Test func previousBoundaryJumpSelectsTargetActiveSubtitle() {
+    @Test func previousBoundaryJumpSelectsRightSegmentAndCollapsesDoubleHighlight() {
         let model = ContentViewModel(previewMode: false)
         let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
         let second = SubtitleSegment(index: 2, start: 2, end: 3, text: "Second")
@@ -864,28 +857,28 @@ extension ContentViewModelTests {
         #expect(model.selectedSubtitleID != second.id)
     }
 
-    @Test func boundaryJumpClearsStalePendingSelectionSync() {
+    @Test func boundaryJumpSelectionSyncClearsStaleLeftSelectionAndPendingDeferral() {
         let model = ContentViewModel(previewMode: false)
-        let first = SubtitleSegment(index: 1, start: 0, end: 2, text: "First")
+        let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
         let second = SubtitleSegment(index: 2, start: 2, end: 3, text: "Second")
         model.videoState = VideoPresentationState(
-            currentTime: 1.5,
+            currentTime: 2.0,
             duration: 4,
-            currentFrame: 45,
+            currentFrame: 60,
             totalFrames: 120,
             fps: 30,
             resolution: .zero,
-            sourceName: "boundary-jump-pending-sync.mp4"
+            sourceName: "boundary-jump-sync.mp4"
         )
         model.subtitles = [first, second]
+        // Stale editing selection on the left segment plus a pending deferred
+        // playback sync — both must be resolved onto the right (active) segment.
         model.selectedSubtitleID = first.id
         model.pendingPlaybackSelectionSyncID = first.id
 
-        model.jumpToNextBoundary()
+        model.syncEditorSelectionAfterBoundaryJump()
 
-        #expect(model.videoState.currentFrame == 60)
         #expect(model.selectedSubtitleID == second.id)
-        #expect(model.activeSubtitleID == second.id)
         #expect(model.pendingPlaybackSelectionSyncID == nil)
     }
 

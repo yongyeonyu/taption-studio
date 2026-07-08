@@ -132,6 +132,8 @@ struct TimelineViewportLayoutTests {
     }
 
     @Test func frameXCoordinateCacheEvaluatesLinearMappingAnalyticallyAtScale() {
+        // No materialized coordinate table: a full-timeline (0% zoom) cache with
+        // a very large frame count still resolves exact linear coordinates.
         let totalFrames = 500_000
         let contentWidth: CGFloat = 3_000_000
         let cache = TimelineFrameXCoordinateCache(
@@ -145,6 +147,7 @@ struct TimelineViewportLayoutTests {
             let expected = contentWidth * CGFloat(frame) / CGFloat(totalFrames)
             #expect(cache.contentX(forFrame: frame) == expected)
         }
+        // Over/under-range frames clamp to the timeline ends.
         #expect(cache.contentX(forFrame: -10) == 0)
         #expect(cache.contentX(forFrame: totalFrames + 10) == contentWidth)
     }
@@ -159,6 +162,7 @@ struct TimelineViewportLayoutTests {
         for frame in [0, 1, 250, 333, 500, 999, 1_000] {
             #expect(cache.contentFrame(atContentX: cache.contentX(forFrame: frame)) == frame)
         }
+        // Midpoint between two frames keeps the upper-on-tie nearest behavior.
         let midpointX = (cache.contentX(forFrame: 250) + cache.contentX(forFrame: 251)) / 2
         #expect(cache.contentFrame(atContentX: midpointX) == 251)
     }
