@@ -416,6 +416,120 @@ nonisolated enum SegmentTimelineLowZoomBlockCoalescingPolicy {
     }
 }
 
+/// Dark-flag wiring for the movement-coalescing levers A (transform-
+/// decoupled static surface) and D (static rebuild coalescing) on the
+/// static fill surface pipeline (#6).
+///
+/// Launch-frozen, default OFF (`AISS_NLE_STATIC_SURFACE_TRANSFORM=1` to
+/// enable) until connected-iPad proof: while a zoom gesture is in flight
+/// the retained base raster is repositioned by an exact x-scale instead
+/// of re-rasterizing every pinch step.
+nonisolated enum SegmentTimelineStaticSurfaceTransformWiring {
+    nonisolated static let defaultIsEnabled = false
+
+    nonisolated static let isEnabled: Bool = {
+        guard let rawValue = getenv("AISS_NLE_STATIC_SURFACE_TRANSFORM") else {
+            return defaultIsEnabled
+        }
+        switch String(cString: rawValue).lowercased() {
+        case "1", "true", "yes", "on":
+            return true
+        case "0", "false", "no", "off":
+            return false
+        default:
+            return defaultIsEnabled
+        }
+    }()
+
+    /// Reuse the base raster within half…double scale; past that the
+    /// stretch would look soft, so re-raster (ledger-suggested first
+    /// value; device lane tunes).
+    static let maxScaleDriftForCrispReuse: CGFloat = 2
+}
+
+/// Dark-flag wiring for the low-zoom LOD levers C (quantization) and E
+/// (block coalescing) on the STATIC render pipeline (#6).
+///
+/// Launch-frozen, default OFF (`AISS_NLE_LOW_ZOOM_LOD=1` to enable) until
+/// connected-iPad proof. Applies only to the static signature/fill/canvas
+/// inputs — interaction and text paths keep exact per-segment geometry.
+nonisolated enum SegmentTimelineLowZoomLODWiring {
+    nonisolated static let defaultIsEnabled = false
+
+    nonisolated static let isEnabled: Bool = {
+        guard let rawValue = getenv("AISS_NLE_LOW_ZOOM_LOD") else {
+            return defaultIsEnabled
+        }
+        switch String(cString: rawValue).lowercased() {
+        case "1", "true", "yes", "on":
+            return true
+        case "0", "false", "no", "off":
+            return false
+        default:
+            return defaultIsEnabled
+        }
+    }()
+
+    /// Blocks narrower than one device pixel are merged (lever E);
+    /// first-wiring value, device lane tunes.
+    static func coalescingMinRenderWidth(displayScale: CGFloat) -> CGFloat {
+        let scale = displayScale.isFinite && displayScale > 0 ? displayScale : 1
+        return 1 / scale
+    }
+
+    /// LOD-transformed copy of the static render blocks: x-edges snapped
+    /// to half-device-pixel buckets (lever C), then adjacent same-kind
+    /// sub-pixel runs merged into one aggregate block carrying the first
+    /// source block's identity/segment (lever E).
+    static func staticRenderBlocks(
+        renderBlocks: [SegmentTimelineRenderBlock],
+        displayScale: CGFloat,
+        disablesCoalescing: Bool
+    ) -> [SegmentTimelineRenderBlock] {
+        guard !renderBlocks.isEmpty else { return renderBlocks }
+        let scale = displayScale.isFinite && displayScale > 0 ? displayScale : 1
+        let bucket = SegmentTimelineStaticRenderQuantizationPolicy.quantizationBucket(
+            contentPointsPerScreenPixel: 1 / scale,
+            minimumBucket: 0
+        )
+        let quantized = renderBlocks.map { block in
+            SegmentTimelineRenderBlock(
+                id: block.id,
+                segment: block.segment,
+                rect: SegmentTimelineStaticRenderQuantizationPolicy.quantizedRect(block.rect, bucket: bucket)
+            )
+        }
+        guard !disablesCoalescing else { return quantized }
+
+        let signatureBlocks = quantized.map { block in
+            SegmentTimelineStaticRenderSignature.Block(
+                id: block.id,
+                rect: block.rect,
+                isGap: block.segment.isGap
+            )
+        }
+        let aggregates = SegmentTimelineLowZoomBlockCoalescingPolicy.coalesce(
+            blocks: signatureBlocks,
+            minRenderWidth: coalescingMinRenderWidth(displayScale: scale)
+        )
+        guard aggregates.count < quantized.count else { return quantized }
+
+        var blocksByID = [UUID: SegmentTimelineRenderBlock](minimumCapacity: quantized.count)
+        for block in quantized {
+            blocksByID[block.id] = block
+        }
+        return aggregates.compactMap { aggregate in
+            guard let firstID = aggregate.ids.first,
+                  let representative = blocksByID[firstID] else { return nil }
+            return SegmentTimelineRenderBlock(
+                id: firstID,
+                segment: representative.segment,
+                rect: aggregate.rect
+            )
+        }
+    }
+}
+
 nonisolated enum SegmentTimelineStaticRenderDiagnostics {
     static func fields(
         reason: SegmentTimelineStaticRenderCacheRebuildReason,
@@ -2706,18 +2820,35 @@ final class SubtitleTimelineStaticFillSurfaceCache: ObservableObject {
         let primitiveHash: UInt64
     }
 
+    /// #6 levers A/D movement retention input: the current static render
+    /// signature/content width plus whether a continuous zoom gesture is
+    /// in flight. Dark-flagged at the call site.
+    struct MovementRetentionInput {
+        let signature: SegmentTimelineStaticRenderSignature
+        let contentWidth: CGFloat
+        let isMovementInFlight: Bool
+    }
+
     private var cache: [CacheKey: CachedSurface] = [:]
     private var lastResolutionSignature: ResolutionSignature?
     private var lastResolution: SubtitleTimelineStaticFillSurfaceResolution?
+    private var movementRetentionBaseSignature: SegmentTimelineStaticRenderSignature?
+    private var movementRetentionBaseContentWidth: CGFloat?
+    private var movementRetentionBaseResolution: SubtitleTimelineStaticFillSurfaceResolution?
+    private(set) var movementTransformReuseCount = 0
 
     func resolveSurfaces(
         primitives: [SegmentTimelineStaticFillPrimitive],
-        displayScale: CGFloat
+        displayScale: CGFloat,
+        movementRetention: MovementRetentionInput? = nil
     ) -> SubtitleTimelineStaticFillSurfaceResolution {
         guard !primitives.isEmpty else {
             cache.removeAll(keepingCapacity: true)
             lastResolutionSignature = nil
             lastResolution = nil
+            movementRetentionBaseSignature = nil
+            movementRetentionBaseContentWidth = nil
+            movementRetentionBaseResolution = nil
             return SubtitleTimelineStaticFillSurfaceResolution(
                 surfaces: [],
                 sourcePrimitiveCount: 0,
@@ -2729,6 +2860,60 @@ final class SubtitleTimelineStaticFillSurfaceCache: ObservableObject {
                 evictionCount: 0,
                 stabilityKey: "idle"
             )
+        }
+
+        // #6 levers A/D: while a zoom gesture is in flight and only the
+        // rects moved (transform-only), reuse the base raster repositioned
+        // by an exact x-scale about the content origin instead of
+        // re-rasterizing every pinch step; settle (or structural change,
+        // or crispness drift past the bound) falls through to a rebuild.
+        if let movementRetention,
+           movementRetention.isMovementInFlight,
+           let baseSignature = movementRetentionBaseSignature,
+           let baseContentWidth = movementRetentionBaseContentWidth,
+           let baseResolution = movementRetentionBaseResolution,
+           !baseResolution.surfaces.isEmpty {
+            let changeClass = SegmentTimelineStaticRenderCoalescingPolicy.geometryChangeClass(
+                previous: baseSignature,
+                current: movementRetention.signature
+            )
+            if case .reuse(let transform) = SegmentTimelineStaticSurfaceTransformPolicy.projection(
+                geometryChangeClass: changeClass,
+                baseContentWidth: baseContentWidth,
+                currentContentWidth: movementRetention.contentWidth,
+                maxScaleDriftForCrispReuse: SegmentTimelineStaticSurfaceTransformWiring.maxScaleDriftForCrispReuse
+            ) {
+                movementTransformReuseCount += 1
+                NLEReactiveBodyInstrumentationPolicy.logCacheBuild(
+                    cache: PerfSignpost.Cache.staticFillSurface.rawValue,
+                    hit: true
+                )
+                let transformedSurfaces = baseResolution.surfaces.map { surface in
+                    SegmentTimelineStaticFillSurface(
+                        id: surface.id,
+                        rect: CGRect(
+                            x: surface.rect.minX * transform.scaleX,
+                            y: surface.rect.minY,
+                            width: surface.rect.width * transform.scaleX,
+                            height: surface.rect.height
+                        ),
+                        cgImage: surface.cgImage,
+                        scale: surface.scale,
+                        cacheKey: surface.cacheKey
+                    )
+                }
+                return SubtitleTimelineStaticFillSurfaceResolution(
+                    surfaces: transformedSurfaces,
+                    sourcePrimitiveCount: primitives.count,
+                    lookupCount: transformedSurfaces.count,
+                    hitCount: transformedSurfaces.count,
+                    missCount: 0,
+                    rebuildCount: 0,
+                    fallbackRenderCount: 0,
+                    evictionCount: 0,
+                    stabilityKey: baseResolution.stabilityKey + ":transform"
+                )
+            }
         }
 
         let scale = max(1, displayScale)
@@ -2837,6 +3022,20 @@ final class SubtitleTimelineStaticFillSurfaceCache: ObservableObject {
         } else {
             lastResolutionSignature = signature
             lastResolution = resolution
+        }
+        // #6 levers A/D: a fully-rastered pass becomes the new transform
+        // base; fallback passes clear it so retention never reuses a
+        // partial surface set.
+        if let movementRetention {
+            if fallbackRenderCount > 0 {
+                movementRetentionBaseSignature = nil
+                movementRetentionBaseContentWidth = nil
+                movementRetentionBaseResolution = nil
+            } else {
+                movementRetentionBaseSignature = movementRetention.signature
+                movementRetentionBaseContentWidth = movementRetention.contentWidth
+                movementRetentionBaseResolution = resolution
+            }
         }
         return resolution
     }

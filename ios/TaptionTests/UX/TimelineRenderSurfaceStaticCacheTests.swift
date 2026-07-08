@@ -228,6 +228,128 @@ struct TimelineRenderSurfaceStaticCacheTests {
         #expect(third.rebuildCount == 1)
     }
 
+    @Test @MainActor func staticFillSurfaceCacheReusesTransformedBaseDuringZoomMovement() {
+        // #6 levers A/D dark-flag wiring: while a zoom gesture is in
+        // flight and geometry is transform-only within the crispness
+        // bound, the base raster is repositioned by an exact x-scale
+        // instead of re-rasterizing.
+        #expect(!SegmentTimelineStaticSurfaceTransformWiring.defaultIsEnabled)
+
+        let segment = SubtitleSegment(index: 1, start: 1, end: 3, text: "Hello")
+        let segmentID = segment.id
+        let cache = SubtitleTimelineStaticFillSurfaceCache()
+        func primitive(x: CGFloat, width: CGFloat) -> SegmentTimelineStaticFillPrimitive {
+            SegmentTimelineStaticFillPrimitive(
+                id: segmentID,
+                rect: CGRect(x: x, y: 10, width: width, height: 44),
+                fillColor: .systemBlue,
+                fillColorSignature: "blue"
+            )
+        }
+        func block(x: CGFloat, width: CGFloat) -> SegmentTimelineRenderBlock {
+            SegmentTimelineRenderBlock(
+                id: segmentID,
+                segment: segment,
+                rect: CGRect(x: x, y: 10, width: width, height: 44)
+            )
+        }
+        func signature(x: CGFloat, width: CGFloat) -> SegmentTimelineStaticRenderSignature {
+            SegmentTimelineStaticRenderSignature.make(
+                renderBlocks: [block(x: x, width: width)],
+                activeSubtitleID: nil,
+                selectedSubtitleID: nil,
+                editingSubtitleID: nil,
+                mergePreviewCandidateSegmentIDs: [],
+                usesWhiteMode: false
+            )
+        }
+
+        // Settled pass at content width 1000 captures the base raster.
+        let base = cache.resolveSurfaces(
+            primitives: [primitive(x: 100, width: 200)],
+            displayScale: 2,
+            movementRetention: .init(
+                signature: signature(x: 100, width: 200),
+                contentWidth: 1_000,
+                isMovementInFlight: false
+            )
+        )
+        #expect(base.rebuildCount == 1)
+        #expect(!base.surfaces.isEmpty)
+
+        // In-flight pinch to 1.5x: same block identity, scaled rects —
+        // the base surface comes back x-scaled with zero re-raster.
+        let inFlight = cache.resolveSurfaces(
+            primitives: [primitive(x: 150, width: 300)],
+            displayScale: 2,
+            movementRetention: .init(
+                signature: signature(x: 150, width: 300),
+                contentWidth: 1_500,
+                isMovementInFlight: true
+            )
+        )
+        #expect(inFlight.rebuildCount == 0)
+        #expect(inFlight.missCount == 0)
+        #expect(inFlight.stabilityKey == base.stabilityKey + ":transform")
+        #expect(inFlight.surfaces.count == base.surfaces.count)
+        if let baseSurface = base.surfaces.first, let movedSurface = inFlight.surfaces.first {
+            #expect(abs(movedSurface.rect.minX - baseSurface.rect.minX * 1.5) < 0.001)
+            #expect(abs(movedSurface.rect.width - baseSurface.rect.width * 1.5) < 0.001)
+            #expect(movedSurface.rect.minY == baseSurface.rect.minY)
+            #expect(movedSurface.cgImage === baseSurface.cgImage)
+        }
+        #expect(cache.movementTransformReuseCount == 1)
+
+        // Past the crispness bound (>2x) the reuse is refused and the
+        // surface re-rasters even mid-gesture.
+        let pastBound = cache.resolveSurfaces(
+            primitives: [primitive(x: 300, width: 600)],
+            displayScale: 2,
+            movementRetention: .init(
+                signature: signature(x: 300, width: 600),
+                contentWidth: 3_000,
+                isMovementInFlight: true
+            )
+        )
+        #expect(pastBound.rebuildCount == 1)
+
+        // Structural change (new block identity) mid-gesture re-rasters.
+        let structuralID = UUID()
+        let structuralSegment = SubtitleSegment(index: 2, start: 3, end: 5, text: "World")
+        let structural = cache.resolveSurfaces(
+            primitives: [
+                primitive(x: 300, width: 600),
+                SegmentTimelineStaticFillPrimitive(
+                    id: structuralID,
+                    rect: CGRect(x: 950, y: 10, width: 40, height: 44),
+                    fillColor: .systemBlue,
+                    fillColorSignature: "blue"
+                )
+            ],
+            displayScale: 2,
+            movementRetention: .init(
+                signature: SegmentTimelineStaticRenderSignature.make(
+                    renderBlocks: [
+                        block(x: 300, width: 600),
+                        SegmentTimelineRenderBlock(
+                            id: structuralID,
+                            segment: structuralSegment,
+                            rect: CGRect(x: 950, y: 10, width: 40, height: 44)
+                        )
+                    ],
+                    activeSubtitleID: nil,
+                    selectedSubtitleID: nil,
+                    editingSubtitleID: nil,
+                    mergePreviewCandidateSegmentIDs: [],
+                    usesWhiteMode: false
+                ),
+                contentWidth: 3_000,
+                isMovementInFlight: true
+            )
+        )
+        #expect(structural.rebuildCount >= 1)
+    }
+
     @Test func staticSubtitleSurfaceDiagnosticsExposeStableLogFields() {
         let segment = SubtitleSegment(index: 1, start: 1, end: 3, text: "Hello")
         let signature = staticSignature(
@@ -693,6 +815,81 @@ struct TimelineRenderSurfaceStaticCacheTests {
                 criticalSegmentIDs: criticalIDs
             )
         )
+    }
+
+    @Test func lowZoomLODWiringDefaultsToDisabled() {
+        #expect(!SegmentTimelineLowZoomLODWiring.defaultIsEnabled)
+    }
+
+    @Test func lowZoomLODWiringQuantizesAndCoalescesSubPixelRuns() {
+        let segment = SubtitleSegment(index: 0, start: 0, end: 1, text: "Hello")
+        let gapSegment = SubtitleSegment(index: 1, start: 1, end: 2, text: "", isGap: true)
+        func renderBlock(_ segment: SubtitleSegment, x: CGFloat, width: CGFloat) -> SegmentTimelineRenderBlock {
+            SegmentTimelineRenderBlock(
+                id: UUID(),
+                segment: segment,
+                rect: CGRect(x: x, y: 10, width: width, height: 44)
+            )
+        }
+        // Three adjacent sub-pixel subtitle blocks, one gap, one wide block.
+        let a = renderBlock(segment, x: 0, width: 0.2)
+        let b = renderBlock(segment, x: 0.2, width: 0.2)
+        let c = renderBlock(segment, x: 0.4, width: 0.2)
+        let gap = renderBlock(gapSegment, x: 0.6, width: 0.2)
+        let wide = renderBlock(segment, x: 0.8, width: 200)
+
+        let transformed = SegmentTimelineLowZoomLODWiring.staticRenderBlocks(
+            renderBlocks: [a, b, c, gap, wide],
+            displayScale: 2,
+            disablesCoalescing: false
+        )
+        // The three same-kind sub-pixel blocks merge into one aggregate
+        // keeping the first source identity; the gap boundary splits the
+        // run; the wide block passes through.
+        #expect(transformed.count == 3)
+        #expect(transformed[0].id == a.id)
+        #expect(!transformed[0].segment.isGap)
+        #expect(transformed[1].id == gap.id)
+        #expect(transformed[1].segment.isGap)
+        #expect(transformed[2].id == wide.id)
+        // Aggregate spans the merged run.
+        #expect(transformed[0].rect.minX == 0)
+        #expect(abs(transformed[0].rect.maxX - 0.5) <= 0.25 + 0.0001)
+
+        // disablesCoalescing keeps per-block identity (merge preview safety),
+        // quantization still applies.
+        let unmerged = SegmentTimelineLowZoomLODWiring.staticRenderBlocks(
+            renderBlocks: [a, b, c, gap, wide],
+            displayScale: 2,
+            disablesCoalescing: true
+        )
+        #expect(unmerged.count == 5)
+        #expect(unmerged.map(\.id) == [a.id, b.id, c.id, gap.id, wide.id])
+    }
+
+    @Test func lowZoomLODWiringQuantizationCollapsesSubBucketMovement() {
+        let segment = SubtitleSegment(index: 0, start: 0, end: 1, text: "Hello")
+        let id = UUID()
+        func blocks(atX x: CGFloat) -> [SegmentTimelineRenderBlock] {
+            [SegmentTimelineRenderBlock(
+                id: id,
+                segment: segment,
+                rect: CGRect(x: x, y: 10, width: 300, height: 44)
+            )]
+        }
+        let before = SegmentTimelineLowZoomLODWiring.staticRenderBlocks(
+            renderBlocks: blocks(atX: 100),
+            displayScale: 2,
+            disablesCoalescing: false
+        )
+        // Sub-bucket (< quarter-pixel) movement compares equal after
+        // quantization, so the static signature stops churning.
+        let after = SegmentTimelineLowZoomLODWiring.staticRenderBlocks(
+            renderBlocks: blocks(atX: 100.05),
+            displayScale: 2,
+            disablesCoalescing: false
+        )
+        #expect(before == after)
     }
 
     @Test func c114IdleDenseReducerActivatesOnlyForDenseNonInteractiveFitZoom() {

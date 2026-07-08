@@ -207,6 +207,10 @@
         `isActive`/`isWithinFocusWindow`/`rendersText`/`textRenderingIDs(...) -> Set<UUID>`. 뷰 배선 0, pure, 테스트 5.
         Canvas fill 코어와 상보(fill=1패스, 텍스트=focus만). **잔여(Dex 레인)**: 텍스트 레이어 배선 +
         activation/window/minWidth device 튜닝 + iPad 측정. 근거: handoff `20260708T-kpd-bug6-text-focus-lod-core.md`.
+        - 다크플래그 배선 랜딩(20260708, 오너 직접 지시): `AISS_NLE_TEXT_FOCUS_LOD`(기본 off) —
+          `SegmentTimelineTextFocusLODWiring`(activation 96, half-span 12s, half-span 버킷 양자화로
+          재생 틱 캐시 churn 차단) → text layout pass 필터 + `SegmentTimelineBlockView.suppressesTextForFocusLOD`
+          (fallback 우회 차단, 편집 세그먼트 항상 보존). generation 토큰에 focus ID 포함. 잔여 = device 튜닝/측정만.
   - frame-focused LOD (오너 "현재 프레임 중심" 아이디어의 정식화): 현재 프레임 + 선택/활성 주변 좁은 윈도우만
     풀 fidelity(텍스트·하이라이트)로, 나머지는 오버뷰 1장으로 붕괴(E coalescing의 강화판). "rich vs overview"
     영역 결정은 device-free 순수 코어로 KPD 선행 가능(현재 프레임·선택·윈도우 폭 입력 → 영역 분류 + 테스트);
@@ -279,6 +283,17 @@
     **주의**: advisory 기준 가장 작은 레버 → A/D 이후 남는 비중을 device 측정으로 확인 후 배선 권장. bucket/threshold=device 튜닝값.
     **잔여(Dex 레인)**: 서명/렌더 배선 + 튜닝 + 시각 비가시성 proof. 근거: handoff `20260708T-kpd-bug6-CE-lod-quantization-and-coalescing-policy.md`.
     → #6 device-free 순수 레버(B/D/A/C/E) 상한 도달; 이후는 Dex 배선·device 결과 기반.
+  - A/D·C/E 다크플래그 배선 랜딩(20260708, 오너 직접 지시, 기본 전부 off):
+    - **A/D** `AISS_NLE_STATIC_SURFACE_TRANSFORM`: `TimelineZoomState.isPinchInteractionActive`
+      (beginPinch=true, end/discrete zoom=false, stale-true는 crispness 지연만) →
+      `SubtitleTimelineStaticFillSurfaceCache.resolveSurfaces(movementRetention:)` — in-flight +
+      transformOnly + drift<=2 이면 base raster rect x-scale 재배치(재raster 0), settle/structural/경계
+      초과는 rebuild 후 base 재캡처. fill 서페이스 우선(텍스트 서페이스는 후속).
+    - **C/E** `AISS_NLE_LOW_ZOOM_LOD`: `SegmentTimelineLowZoomLODWiring.staticRenderBlocks` —
+      half-device-pixel 버킷 양자화 + sub-device-pixel same-kind run 병합을 static 서명/fill/canvas
+      입력에만 적용(인터랙션·텍스트 경로 원본 유지, merge-preview 활성 시 병합 pause).
+    - 잔여 = connected-iPad flag-off/on proof + 임계 튜닝만. 유닛테스트: fill 캐시 transform-reuse 4단계
+      + zoom pinch flag lifecycle + C/E 양자화/병합 3건 green.
   - TimelineIntervalIndex 배선 재평가(KPD advisory 20260708T): 자막 트랙 후보 3곳(`visibleBlockIndexRange`
     /`segmentIDForFrame`/`overlappingSegmentIDs`) 전부 이미 log-n + 계약/의미론 불일치라 배선 redundant/risky.
     실제 용처는 NLE multiclip window-culling(item 9, device-gated). 오너/Dex: 인덱스 보존 vs 제거 결정 대기.

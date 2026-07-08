@@ -180,4 +180,45 @@ struct TimelineZoomStateTests {
         #expect(state.scale == 1_600)
         #expect(state.contentWidth(fitting: 600) == TimelineZoomState.maximumContentWidth)
     }
+
+    @Test func pinchInteractionFlagTracksGestureLifecycleAndSettlesOnDiscreteZoom() {
+        var state = TimelineZoomState()
+        #expect(!state.isPinchInteractionActive)
+
+        state.beginPinch()
+        #expect(state.isPinchInteractionActive)
+        state.updatePinch(magnification: 2)
+        #expect(state.isPinchInteractionActive)
+        state.endPinch(magnification: 2)
+        #expect(!state.isPinchInteractionActive)
+
+        // Fit-threshold pinch end settles through fitToView.
+        state.beginPinch()
+        state.endPinch(magnification: 0.1)
+        #expect(!state.isPinchInteractionActive)
+
+        state.beginPinch()
+        state.endDetailedPinch(magnification: 2)
+        #expect(!state.isPinchInteractionActive)
+
+        // Every discrete zoom mutation settles a dangling flag.
+        state.beginPinch()
+        state.zoomToScale(3)
+        #expect(!state.isPinchInteractionActive)
+        state.beginPinch()
+        state.zoomIn()
+        #expect(!state.isPinchInteractionActive)
+        state.beginPinch()
+        state.zoomOut()
+        #expect(!state.isPinchInteractionActive)
+        state.beginPinch()
+        state.fitToView()
+        #expect(!state.isPinchInteractionActive)
+        state.beginPinch()
+        state.setVisibleDuration(seconds: 10, totalDuration: 100)
+        #expect(!state.isPinchInteractionActive)
+        state.beginPinch()
+        state.zoomToOneFrameRulerScale(totalFrames: 1_000, viewportWidth: 600)
+        #expect(!state.isPinchInteractionActive)
+    }
 }
