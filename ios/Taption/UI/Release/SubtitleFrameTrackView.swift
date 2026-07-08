@@ -138,6 +138,37 @@ private final class SubtitleTimelineDisplayLineCache: ObservableObject {
     }
 }
 
+/// Memoizes the split-preview row expansion (S2 fan-out reduction). Scroll / pan /
+/// playback frames — where subtitles, split preview, and fps are unchanged — reuse the
+/// last rows instead of re-running `SubtitleSegmentSplitPreview.rows` on every reactive
+/// body eval. Keyed by the same `subtitlesRevision` the A1 cache-generation gates trust.
+private final class SubtitleTimelineDisplayRowsCache: ObservableObject {
+    private var lastRevision: Int?
+    private var lastSplitPreview: SubtitleSegmentSplitPreview?
+    private var lastFPSMilliframe: Int64?
+    private var lastRows: [SubtitleSegment] = []
+
+    func rows(
+        subtitlesRevision: Int,
+        subtitles: [SubtitleSegment],
+        splitPreview: SubtitleSegmentSplitPreview?,
+        fps: Double
+    ) -> [SubtitleSegment] {
+        let fpsMilliframe = Int64((FrameClockSync.normalizeFPS(fps) * 1_000).rounded())
+        if lastRevision == subtitlesRevision,
+           lastSplitPreview == splitPreview,
+           lastFPSMilliframe == fpsMilliframe {
+            return lastRows
+        }
+        let rows = SubtitleSegmentSplitPreview.rows(from: subtitles, preview: splitPreview, fps: fps)
+        lastRevision = subtitlesRevision
+        lastSplitPreview = splitPreview
+        lastFPSMilliframe = fpsMilliframe
+        lastRows = rows
+        return rows
+    }
+}
+
 /// Owner-approved commercial-NLE UX candidate: while a boundary/segment
 /// drag's target frame sits near the visible edge, nudge the viewport
 /// toward it via a display-link-driven clock instead of forcing the user
@@ -744,6 +775,7 @@ struct SubtitleFrameTrackView: View {
     @StateObject private var textLayoutPassCache = SubtitleFrameTrackTextLayoutPassCache()
     @StateObject private var staticTextSourceWindowCache = SubtitleTimelineStaticTextSourceWindowCache()
     @StateObject private var displayLineCache = SubtitleTimelineDisplayLineCache()
+    @StateObject private var displayRowsCache = SubtitleTimelineDisplayRowsCache()
     @StateObject private var staticTextRasterCache = SubtitleTimelineStaticTextRasterCache()
     @StateObject private var staticTextSurfaceCache = SubtitleTimelineStaticTextSurfaceCache()
     @StateObject private var staticFillSurfaceCache = SubtitleTimelineStaticFillSurfaceCache()
@@ -777,9 +809,10 @@ struct SubtitleFrameTrackView: View {
             surface: "subtitleFrameTrackView",
             isPlaying: context.isPlaying
         )
-        let displaySubtitles = SubtitleSegmentSplitPreview.rows(
-            from: context.subtitles,
-            preview: context.splitPreview,
+        let displaySubtitles = displayRowsCache.rows(
+            subtitlesRevision: context.subtitlesRevision,
+            subtitles: context.subtitles,
+            splitPreview: context.splitPreview,
             fps: fps
         )
         let totalFrames = max(context.timelineTotalFrames, inferredTotalFrames(for: displaySubtitles, fps: fps), 1)
