@@ -218,6 +218,12 @@
     뷰 배선 0 + 테스트 3. **잔여(Dex 레인)**: base raster 캡처 + layer transform 배선 + crispness bound
     device 튜닝 + `reason=geometry` 실 raster 감소·시각 parity connected-iPad proof.
     근거: handoff `20260708T-kpd-bug6-A-transform-decoupled-static-surface-policy.md`.
+  - ✅(코어) 저줌 LOD C/E 정책 (#6-C/E, KPD, device-free 순수 코어, PR #2): C=`SegmentTimelineStaticRenderQuantizationPolicy`
+    (줌-aware bucket으로 rect x-edge 스냅 → 비가시 sub-pixel 이동 collapse), E=`SegmentTimelineLowZoomBlockCoalescingPolicy`
+    (인접 same-kind sub-pixel 블록 run을 union aggregate로 병합, kind 경계 분리, 소스 id 보존). 뷰 배선 0 + 테스트 4.
+    **주의**: advisory 기준 가장 작은 레버 → A/D 이후 남는 비중을 device 측정으로 확인 후 배선 권장. bucket/threshold=device 튜닝값.
+    **잔여(Dex 레인)**: 서명/렌더 배선 + 튜닝 + 시각 비가시성 proof. 근거: handoff `20260708T-kpd-bug6-CE-lod-quantization-and-coalescing-policy.md`.
+    → #6 device-free 순수 레버(B/D/A/C/E) 상한 도달; 이후는 Dex 배선·device 결과 기반.
   - TimelineIntervalIndex 배선 재평가(KPD advisory 20260708T): 자막 트랙 후보 3곳(`visibleBlockIndexRange`
     /`segmentIDForFrame`/`overlappingSegmentIDs`) 전부 이미 log-n + 계약/의미론 불일치라 배선 redundant/risky.
     실제 용처는 NLE multiclip window-culling(item 9, device-gated). 오너/Dex: 인덱스 보존 vs 제거 결정 대기.
