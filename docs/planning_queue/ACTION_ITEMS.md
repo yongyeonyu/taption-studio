@@ -210,6 +210,14 @@
     (순수 additive, 기존 경로 미변경) + 테스트 3. **잔여(Dex 레인)**: movement/settle 신호·retain transform
     배선 + `reason=geometry` 실 rebuild 감소 flag-off/on connected-iPad proof.
     근거: handoff `20260708T-kpd-bug6-D-static-rebuild-coalescing-policy.md`.
+  - ✅(코어) transform-decoupled static surface 정책 (#6-A, KPD, device-free 순수 코어, PR #2):
+    `SegmentTimelineStaticSurfaceTransformPolicy` — block rect가 contentWidth에 순수 선형이므로 base
+    배율 raster를 content 원점 기준 scale(k=current/base, drift 0)로 정확 재배치. `viewportTransform`
+    (scaleX=current/base, translateX=0) + `projection`(structural→reraster / crispness LOD drift
+    bound 초과→reraster / else reuse(transform)). #6-D geometryChangeClass를 base 서명 대비로 재사용.
+    뷰 배선 0 + 테스트 3. **잔여(Dex 레인)**: base raster 캡처 + layer transform 배선 + crispness bound
+    device 튜닝 + `reason=geometry` 실 raster 감소·시각 parity connected-iPad proof.
+    근거: handoff `20260708T-kpd-bug6-A-transform-decoupled-static-surface-policy.md`.
   - TimelineIntervalIndex 배선 재평가(KPD advisory 20260708T): 자막 트랙 후보 3곳(`visibleBlockIndexRange`
     /`segmentIDForFrame`/`overlappingSegmentIDs`) 전부 이미 log-n + 계약/의미론 불일치라 배선 redundant/risky.
     실제 용처는 NLE multiclip window-culling(item 9, device-gated). 오너/Dex: 인덱스 보존 vs 제거 결정 대기.

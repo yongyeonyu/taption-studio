@@ -1152,6 +1152,92 @@ struct TimelineRenderSurfaceStaticCacheTests {
         )
     }
 
+    @Test func staticSurfaceTransformScalesLinearlyAboutContentOrigin() {
+        typealias TransformPolicy = SegmentTimelineStaticSurfaceTransformPolicy
+
+        #expect(
+            TransformPolicy.viewportTransform(baseContentWidth: 1_000, currentContentWidth: 2_000)
+                == TransformPolicy.ViewportTransform(scaleX: 2, translateX: 0)
+        )
+        #expect(
+            TransformPolicy.viewportTransform(baseContentWidth: 4_000, currentContentWidth: 1_000)
+                == TransformPolicy.ViewportTransform(scaleX: 0.25, translateX: 0)
+        )
+        // Equal widths and degenerate inputs fall back to identity.
+        #expect(
+            TransformPolicy.viewportTransform(baseContentWidth: 1_500, currentContentWidth: 1_500)
+                == .identity
+        )
+        #expect(
+            TransformPolicy.viewportTransform(baseContentWidth: 0, currentContentWidth: 1_000)
+                == .identity
+        )
+    }
+
+    @Test func staticSurfaceProjectionReusesTransformOnlyWithinCrispBound() {
+        typealias TransformPolicy = SegmentTimelineStaticSurfaceTransformPolicy
+
+        // Pure transform within the scale-drift bound reuses the base surface.
+        #expect(
+            TransformPolicy.projection(
+                geometryChangeClass: .transformOnly,
+                baseContentWidth: 1_000,
+                currentContentWidth: 1_500,
+                maxScaleDriftForCrispReuse: 2
+            ) == .reuse(TransformPolicy.ViewportTransform(scaleX: 1.5, translateX: 0))
+        )
+        // No geometry change reuses with the identity transform.
+        #expect(
+            TransformPolicy.projection(
+                geometryChangeClass: .none,
+                baseContentWidth: 1_000,
+                currentContentWidth: 1_000,
+                maxScaleDriftForCrispReuse: 2
+            ) == .reuse(.identity)
+        )
+    }
+
+    @Test func staticSurfaceProjectionRerastersOnStructuralChangeOrScaleDrift() {
+        typealias TransformPolicy = SegmentTimelineStaticSurfaceTransformPolicy
+
+        // Structural change invalidates the base surface entirely.
+        #expect(
+            TransformPolicy.projection(
+                geometryChangeClass: .structural,
+                baseContentWidth: 1_000,
+                currentContentWidth: 1_100,
+                maxScaleDriftForCrispReuse: 2
+            ) == .reraster
+        )
+        // Zoom-in past the crispness bound re-rasters at the new scale.
+        #expect(
+            TransformPolicy.projection(
+                geometryChangeClass: .transformOnly,
+                baseContentWidth: 1_000,
+                currentContentWidth: 3_000,
+                maxScaleDriftForCrispReuse: 2
+            ) == .reraster
+        )
+        // Zoom-out past the bound (drift measured as 1/scale) also re-rasters.
+        #expect(
+            TransformPolicy.projection(
+                geometryChangeClass: .transformOnly,
+                baseContentWidth: 3_000,
+                currentContentWidth: 1_000,
+                maxScaleDriftForCrispReuse: 2
+            ) == .reraster
+        )
+        // Degenerate content width re-rasters rather than reusing a bad base.
+        #expect(
+            TransformPolicy.projection(
+                geometryChangeClass: .transformOnly,
+                baseContentWidth: 0,
+                currentContentWidth: 1_000,
+                maxScaleDriftForCrispReuse: 2
+            ) == .reraster
+        )
+    }
+
     private func staticSignature(
         renderBlocks: [SegmentTimelineRenderBlock],
         activeSubtitleID: UUID? = nil,
