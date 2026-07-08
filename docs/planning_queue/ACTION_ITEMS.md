@@ -141,6 +141,26 @@
   (`93.9 -> 97.8`) and structural CJK/large-segment parity failures. The real
   CPU target is reactive body re-evaluation and signature/fan-out cost, not
   retaining already-cached rasterization.
+- **자막 렌더링 지연 근본 해결 — 3 slice (2026-07-08 진단 → 오너 승인 추가).**
+  진단: `SubtitleFrameTrackView.body`(~2000줄)가 재생 틱/스크롤/제스처마다 통째로 재평가됨.
+  `context`가 값-struct라 부모(`EditorCanvasView`)가 `ContentViewModel` `@Published`(playhead
+  frame / activeSubtitleID / videoState) 변경마다 새 context를 내려 body 전체를 재평가. 캐시(A1
+  hoist)는 무거운 재계산은 막지만 **재평가 빈도·뷰 리빌드는 못 막음**. 근거: perf 리서치 A1–A7
+  "reactive body 재평가 감소" 클러스터(`docs/nle_engine/PERF_TECHNIQUE_RESEARCH_20260708.md`).
+  - **S1 (A2, @Observable 세분화 관찰):** `context`를 값-struct 대신 `@Observable`(iOS17) 기반
+    세분화 관찰로 전환해, playhead 틱이 자막 `body`를 재평가시키지 않게 격리. 재생 시각/활성 자막만
+    바뀔 때 자막 트랙 전체 body가 안 도는 것이 목표.
+  - **S2 (A1 다음 단계, body 밖 hoist):** `displaySubtitles`(`SubtitleSegmentSplitPreview.rows`)
+    /preview frame-range 계산을 `body` 밖 모델로 hoist → 매 재평가 배열 할당·전처리 제거(캐시 히트
+    시에도 지금은 무조건 도는 비용).
+  - **S3 (A3/A6, leaf 서브뷰 분리):** playhead/재생 시각만 바뀌는 부분(플레이헤드 라인·활성 하이라이트)을
+    leaf 서브뷰로 추출 + `onReceive` leaf 격리해 Combine fan-out 차단 → 재생 중 상위 body 재평가 억제.
+  - Acceptance: connected-iPad 재생/스크럽에서 `nle_reactive_body_eval` 카운트 flag-on ≤ flag-off,
+    CPU p95 개선, 시각 parity drift 없음(`analyze_reactive_body_reeval_cost.py` paired proof).
+  - Ownership: **Dex 렌더-코어 + device proof**(hot-path 변경). KPD는 device-free 선행분 가능
+    (순수 모델 hoist 헬퍼/서명, S2 추출용 pure seam + 테스트) — Dex coordination window에서 배선.
+  - Owner files(추가): `ios/Taption/UI/Release/TimelineContexts.swift`,
+    `ios/Taption/UI/Release/EditorCanvasView.swift`, `ios/Taption/UI/Release/ContentViewModel.swift`.
 - Next implementation:
   1. Continue Dex-owned retained-spine health and paired flag-off/flag-on
      connected-iPad proof.
