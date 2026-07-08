@@ -181,6 +181,21 @@
     transform(C3, = A의 실체); 평탄화 = `drawingGroup()`(C2)/`shouldRasterize`(C4); 텍스트 = 정적 라벨
     rasterize(H5)/CTLine·framesetter 캐시(H1)/CATextLayer 오버레이(H4); 상한 CATiledLayer(C5)·SDF/MSDF
     글리프 아틀라스(H3). PART2의 H(자막-텍스트) 클러스터와 정합.
+  - GPU 렌더-표면 선택 (오너: "3D도 아닌 단순 2D인데 왜 이렇게 무겁나, GPU로 가볍게 그려라"): 진단은
+    정확 — **GPU가 느린 게 아니라 GPU가 거의 안 쓰이고 있다.** 수천 개 2D 사각형은 GPU엔 사실상 공짜인데,
+    병목은 그걸 **N천 개 SwiftUI/UIKit 뷰 노드**로 만들어 CPU(메인 스레드)가 diff/레이아웃/합성하는 것.
+    → 해법은 "GPU 파워 추가"가 아니라 **per-segment 뷰 노드를 없애고 1회 GPU 패스로 그리기**.
+    - **OpenGL은 iOS deprecated(iOS 12, 2018)** → 신규 채택 금지(미래 OS/기기 리스크). Apple GPU 경로는
+      **Metal**, 또는 그 위의 **SwiftUI `Canvas`(즉시모드 `GraphicsContext`, GPU 백드)** / `drawingGroup()`
+      (서브트리를 Metal 텍스처 1장으로 flatten) / `CAShapeLayer`·`CATextLayer`.
+    - 권장 1순위 = **SwiftUI `Canvas` 즉시모드**: 뷰 노드 0, 블록 fill/stroke를 단일 패스로 드로우 — Metal
+      셰이더 복잡도 없이 "1 패스" 효과를 얻음. 상한 부족 시 Metal(C6/C7)로 승급.
+    - **가드레일(증거 우선)**: 과거 KPD retained-tile CALayer 실험은 device에서 CPU p95 악화(93.9→97.8) +
+      CJK/대형 세그먼트 parity 실패로 **falsified**(위 Latest decision). "GPU/레이어로 옮기면 빨라진다"는
+      순진한 스왑은 이미 회귀함 → 반드시 dark-flag + connected-iPad 측정으로만 채택, blind rewrite 금지.
+    - KPD device-free 선행분: 렌더 블록 → **단일 패스 2D draw-command plan**(fill/stroke/텍스트 run;
+      가시 윈도우 + E coalescing + focus-LOD 반영, 기존 `SegmentTimelineStaticFillPrimitive` 재사용) 순수
+      코어 + 테스트. `Canvas`/Metal 뷰 배선·프로파일·land는 Dex device 레인.
   - frame-focused LOD (오너 "현재 프레임 중심" 아이디어의 정식화): 현재 프레임 + 선택/활성 주변 좁은 윈도우만
     풀 fidelity(텍스트·하이라이트)로, 나머지는 오버뷰 1장으로 붕괴(E coalescing의 강화판). "rich vs overview"
     영역 결정은 device-free 순수 코어로 KPD 선행 가능(현재 프레임·선택·윈도우 폭 입력 → 영역 분류 + 테스트);
