@@ -57,6 +57,7 @@ extension EditorCanvasView {
 
         return TimelinePresentationContext(
             subtitles: timelineSubtitles,
+            subtitlesRevision: subtitleSourceRevision,
             videoState: videoState,
             playTimePublisher: playTimePublisher,
             timelineTotalFrames: timelineTotalFrames,

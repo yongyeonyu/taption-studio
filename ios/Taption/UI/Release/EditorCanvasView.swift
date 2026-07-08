@@ -10,6 +10,7 @@ struct EditorCanvasView: View {
     let editorSubtitles: [SubtitleSegment]
     let editorPanelSubtitles: [SubtitleSegment]
     let timelineSubtitles: [SubtitleSegment]
+    let subtitleSourceRevision: Int
     let activeSubtitleID: UUID?
     let selectedSubtitleID: UUID?
     let subtitleEditHistoryFocusTarget: SubtitleEditHistoryFocusTarget?

@@ -62,17 +62,20 @@ nonisolated enum PerfSignpost {
         case off
     }
 
+    /// The audited `Field.cache` values.
+    nonisolated enum Cache: String, CaseIterable, Sendable {
+        case visibleLayout = "visibleLayoutCache"
+        case blockCollection = "blockCollectionCache"
+        case textLayoutPass = "textLayoutPassCache"
+        case staticTextRaster = "staticTextRasterCache"
+        case staticTextSurface = "staticTextSurfaceCache"
+        case staticFillSurface = "staticFillSurfaceCache"
+        case staticRenderSignature = "staticRenderSignature"
+    }
+
     /// The seven audited `SubtitleFrameTrackView` caches (the `Field.cache` values
     /// a `cacheBuild` row may carry), per the reactive-body re-eval cost audit.
-    static let auditedCacheNames: [String] = [
-        "visibleLayoutCache",
-        "blockCollectionCache",
-        "textLayoutPassCache",
-        "staticTextRasterCache",
-        "staticTextSurfaceCache",
-        "staticFillSurfaceCache",
-        "staticRenderSignature",
-    ]
+    static let auditedCacheNames: [String] = Cache.allCases.map(\.rawValue)
 
     /// Shared signposter (near-zero cost when the log isn't being captured, so it
     /// is safe to leave wired in shipping builds).

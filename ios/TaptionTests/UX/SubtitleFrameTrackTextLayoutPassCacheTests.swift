@@ -10,6 +10,7 @@ struct SubtitleFrameTrackTextLayoutPassCacheTests {
         var rebuilds = 0
 
         let first = cache.resolve(
+            generation: generation(),
             visibleBlockLayouts: layouts,
             sourceWindow: sourceWindow(),
             criticalSegmentIDs: [],
@@ -21,6 +22,7 @@ struct SubtitleFrameTrackTextLayoutPassCacheTests {
             return payload(for: layouts, marker: "first")
         }
         let second = cache.resolve(
+            generation: generation(),
             visibleBlockLayouts: layouts,
             sourceWindow: sourceWindow(),
             criticalSegmentIDs: [],
@@ -51,6 +53,7 @@ struct SubtitleFrameTrackTextLayoutPassCacheTests {
         let cache = SubtitleFrameTrackTextLayoutPassCache()
 
         _ = cache.resolve(
+            generation: generation(criticalSegmentIDs: [firstID, secondID]),
             visibleBlockLayouts: layouts,
             sourceWindow: sourceWindow(),
             criticalSegmentIDs: [firstID, secondID],
@@ -61,6 +64,7 @@ struct SubtitleFrameTrackTextLayoutPassCacheTests {
             payload(for: layouts, marker: "first")
         }
         let second = cache.resolve(
+            generation: generation(criticalSegmentIDs: [secondID, firstID]),
             visibleBlockLayouts: layouts,
             sourceWindow: sourceWindow(),
             criticalSegmentIDs: [secondID, firstID],
@@ -81,6 +85,7 @@ struct SubtitleFrameTrackTextLayoutPassCacheTests {
         let cache = SubtitleFrameTrackTextLayoutPassCache()
 
         _ = cache.resolve(
+            generation: generation(),
             visibleBlockLayouts: layouts,
             sourceWindow: sourceWindow(),
             criticalSegmentIDs: [],
@@ -91,6 +96,7 @@ struct SubtitleFrameTrackTextLayoutPassCacheTests {
             payload(for: layouts, marker: "baseline")
         }
         let textChanged = cache.resolve(
+            generation: generation(visibleLayoutRevision: 2),
             visibleBlockLayouts: [blockLayout(id: segmentID, text: "Changed")],
             sourceWindow: sourceWindow(),
             criticalSegmentIDs: [],
@@ -101,6 +107,10 @@ struct SubtitleFrameTrackTextLayoutPassCacheTests {
             payload(for: layouts, marker: "text")
         }
         let windowChanged = cache.resolve(
+            generation: generation(
+                visibleLayoutRevision: 2,
+                sourceWindow: sourceWindow(minX: 10, maxX: 130)
+            ),
             visibleBlockLayouts: [blockLayout(id: segmentID, text: "Changed")],
             sourceWindow: sourceWindow(minX: 10, maxX: 130),
             criticalSegmentIDs: [],
@@ -111,6 +121,11 @@ struct SubtitleFrameTrackTextLayoutPassCacheTests {
             payload(for: layouts, marker: "window")
         }
         let editingChanged = cache.resolve(
+            generation: generation(
+                visibleLayoutRevision: 2,
+                sourceWindow: sourceWindow(minX: 10, maxX: 130),
+                editingSubtitleID: segmentID
+            ),
             visibleBlockLayouts: [blockLayout(id: segmentID, text: "Changed")],
             sourceWindow: sourceWindow(minX: 10, maxX: 130),
             criticalSegmentIDs: [],
@@ -121,6 +136,12 @@ struct SubtitleFrameTrackTextLayoutPassCacheTests {
             payload(for: layouts, marker: "editing")
         }
         let fontChanged = cache.resolve(
+            generation: generation(
+                visibleLayoutRevision: 2,
+                sourceWindow: sourceWindow(minX: 10, maxX: 130),
+                editingSubtitleID: segmentID,
+                timelineFontSize: 18
+            ),
             visibleBlockLayouts: [blockLayout(id: segmentID, text: "Changed")],
             sourceWindow: sourceWindow(minX: 10, maxX: 130),
             criticalSegmentIDs: [],
@@ -131,6 +152,13 @@ struct SubtitleFrameTrackTextLayoutPassCacheTests {
             payload(for: layouts, marker: "font")
         }
         let simplificationChanged = cache.resolve(
+            generation: generation(
+                visibleLayoutRevision: 2,
+                sourceWindow: sourceWindow(minX: 10, maxX: 130),
+                editingSubtitleID: segmentID,
+                timelineFontSize: 18,
+                aggressiveSimplificationStates: [true]
+            ),
             visibleBlockLayouts: [blockLayout(id: segmentID, text: "Changed")],
             sourceWindow: sourceWindow(minX: 10, maxX: 130),
             criticalSegmentIDs: [],
@@ -148,6 +176,57 @@ struct SubtitleFrameTrackTextLayoutPassCacheTests {
         #expect(!simplificationChanged.cacheHit)
         #expect(cache.rebuildCount == 6)
         #expect(cache.hitCount == 0)
+    }
+
+    @Test func generationTokenChangesForEachTextLayoutSignatureInput() {
+        let segmentID = UUID(uuidString: "AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA")!
+        let base = generation()
+
+        #expect(generation(visibleLayoutRevision: 2) != base)
+        #expect(generation(sourceWindow: sourceWindow(minX: 10, maxX: 120)) != base)
+        #expect(generation(criticalSegmentIDs: [segmentID]) != base)
+        #expect(generation(editingSubtitleID: segmentID) != base)
+        #expect(generation(timelineFontSize: 18) != base)
+        #expect(generation(maxDisplayLineCount: 4) != base)
+        #expect(generation(aggressiveSimplificationStates: [true]) != base)
+    }
+
+    @Test func unchangedGenerationSkipsVisibleLayoutSignatureBuild() {
+        let firstID = UUID(uuidString: "BBBBBBBB-BBBB-BBBB-BBBB-BBBBBBBBBBBB")!
+        let secondID = UUID(uuidString: "CCCCCCCC-CCCC-CCCC-CCCC-CCCCCCCCCCCC")!
+        let cache = SubtitleFrameTrackTextLayoutPassCache()
+        let token = generation()
+        var rebuilds = 0
+
+        _ = cache.resolve(
+            generation: token,
+            visibleBlockLayouts: [blockLayout(id: firstID, text: "First")],
+            sourceWindow: sourceWindow(),
+            criticalSegmentIDs: [],
+            editingSubtitleID: nil,
+            timelineFontSize: 15,
+            usesAggressivePhoneSegmentSimplification: { _ in false }
+        ) {
+            rebuilds += 1
+            return payload(for: [blockLayout(id: firstID, text: "First")], marker: "first")
+        }
+        let skipped = cache.resolve(
+            generation: token,
+            visibleBlockLayouts: [blockLayout(id: secondID, text: "Changed")],
+            sourceWindow: sourceWindow(),
+            criticalSegmentIDs: [],
+            editingSubtitleID: nil,
+            timelineFontSize: 15,
+            usesAggressivePhoneSegmentSimplification: { _ in false }
+        ) {
+            rebuilds += 1
+            return payload(for: [blockLayout(id: secondID, text: "Changed")], marker: "second")
+        }
+
+        #expect(skipped.cacheHit)
+        #expect(rebuilds == 1)
+        #expect(skipped.textLayoutPass.displayLinesBySegmentID[firstID] == ["first"])
+        #expect(skipped.textLayoutPass.displayLinesBySegmentID[secondID] == nil)
     }
 
     private func blockLayout(
@@ -222,6 +301,26 @@ struct SubtitleFrameTrackTextLayoutPassCacheTests {
                 ),
                 displayLinesBySegmentID: displayLinesBySegmentID
             )
+        )
+    }
+
+    private func generation(
+        visibleLayoutRevision: UInt64 = 1,
+        sourceWindow: SegmentTimelineViewportStaticTextSourceWindow = SegmentTimelineViewportStaticTextSourceWindow(minX: 0, maxX: 120),
+        criticalSegmentIDs: Set<UUID> = [],
+        editingSubtitleID: UUID? = nil,
+        timelineFontSize: CGFloat = 15,
+        maxDisplayLineCount: Int = SubtitleMultilineTextPolicy.maxExplicitLineCount,
+        aggressiveSimplificationStates: [Bool] = [false]
+    ) -> SubtitleFrameTrackCacheGeneration.TextLayoutPass {
+        SubtitleFrameTrackCacheGeneration.textLayoutPass(
+            visibleLayoutRevision: visibleLayoutRevision,
+            sourceWindow: sourceWindow,
+            criticalSegmentIDs: criticalSegmentIDs,
+            editingSubtitleID: editingSubtitleID,
+            timelineFontSize: timelineFontSize,
+            maxDisplayLineCount: maxDisplayLineCount,
+            aggressiveSimplificationStates: aggressiveSimplificationStates
         )
     }
 }

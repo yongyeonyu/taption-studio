@@ -202,6 +202,7 @@ private struct SubtitleFrameTrackVisibleLayoutResolution {
     let visibleBlocks: [SegmentTimelineBlock]
     let visibleBlockLayouts: [SubtitleFrameTrackView.VisibleBlockLayout]
     let diagnostics: SegmentTimelineVisibleLayoutPrecomputeDiagnostics
+    let generation: UInt64
 }
 
 struct SubtitleFrameTrackBlockCollectionCachePayload {
@@ -212,33 +213,31 @@ struct SubtitleFrameTrackBlockCollectionCachePayload {
 struct SubtitleFrameTrackBlockCollectionResolution {
     let blockCollection: SegmentTimelineBlockCollection
     let attachedDiamondHandleKeys: Set<SubtitleBoundaryHandleKey>
+    let generation: UInt64
     let cacheHit: Bool
-}
-
-private struct SubtitleFrameTrackBoundaryFrameRangeSignature: Equatable {
-    let segmentID: UUID
-    let startFrame: Int
-    let endFrame: Int
 }
 
 private struct SubtitleFrameTrackBlockCollectionSignature: Equatable {
     let displaySubtitles: [SubtitleSegment]
     let totalFrames: Int
     let fpsMilliframe: Int64
-    let displayFrameRanges: [SubtitleFrameTrackBoundaryFrameRangeSignature]?
+    let displayFrameRanges: [SubtitleFrameTrackCacheGeneration.BoundaryFrameRange]?
     let splitPreview: SubtitleSegmentSplitPreview?
-    let forcedSelectionMovePreviewFrameRanges: [SubtitleFrameTrackBoundaryFrameRangeSignature]?
+    let forcedSelectionMovePreviewFrameRanges: [SubtitleFrameTrackCacheGeneration.BoundaryFrameRange]?
     let magnetSnappingStrengthStep: Int
 }
 
 final class SubtitleFrameTrackBlockCollectionCache: ObservableObject {
+    private var lastGeneration: SubtitleFrameTrackCacheGeneration.BlockCollection?
     private var lastSignature: SubtitleFrameTrackBlockCollectionSignature?
     private var lastPayload: SubtitleFrameTrackBlockCollectionCachePayload?
+    private var currentPayloadGeneration: UInt64 = 0
     private(set) var lookupCount = 0
     private(set) var hitCount = 0
     private(set) var rebuildCount = 0
 
     func resolve(
+        generation: SubtitleFrameTrackCacheGeneration.BlockCollection,
         displaySubtitles: [SubtitleSegment],
         totalFrames: Int,
         fps: Double,
@@ -249,39 +248,59 @@ final class SubtitleFrameTrackBlockCollectionCache: ObservableObject {
         build: () -> SubtitleFrameTrackBlockCollectionCachePayload
     ) -> SubtitleFrameTrackBlockCollectionResolution {
         lookupCount += 1
+        if generation == lastGeneration,
+           let lastPayload {
+            NLEReactiveBodyInstrumentationPolicy.logCacheBuild(
+                cache: PerfSignpost.Cache.blockCollection.rawValue,
+                hit: true
+            )
+            hitCount += 1
+            return SubtitleFrameTrackBlockCollectionResolution(
+                blockCollection: lastPayload.blockCollection,
+                attachedDiamondHandleKeys: lastPayload.attachedDiamondHandleKeys,
+                generation: currentPayloadGeneration,
+                cacheHit: true
+            )
+        }
+
         let signature = SubtitleFrameTrackBlockCollectionSignature(
             displaySubtitles: displaySubtitles,
             totalFrames: totalFrames,
             fpsMilliframe: Self.fpsMilliframe(fps),
-            displayFrameRanges: Self.frameRangeSignature(from: displayFrameRanges),
+            displayFrameRanges: SubtitleFrameTrackCacheGeneration.boundaryFrameRanges(displayFrameRanges),
             splitPreview: splitPreview,
-            forcedSelectionMovePreviewFrameRanges: Self.frameRangeSignature(
-                from: forcedSelectionMovePreviewFrameRanges
+            forcedSelectionMovePreviewFrameRanges: SubtitleFrameTrackCacheGeneration.boundaryFrameRanges(
+                forcedSelectionMovePreviewFrameRanges
             ),
             magnetSnappingStrengthStep: magnetSnappingStrengthStep
         )
         let cacheHit = signature == lastSignature && lastPayload != nil
         NLEReactiveBodyInstrumentationPolicy.logCacheBuild(
-            cache: "blockCollectionCache",
+            cache: PerfSignpost.Cache.blockCollection.rawValue,
             hit: cacheHit
         )
 
         if cacheHit, let lastPayload {
+            lastGeneration = generation
             hitCount += 1
             return SubtitleFrameTrackBlockCollectionResolution(
                 blockCollection: lastPayload.blockCollection,
                 attachedDiamondHandleKeys: lastPayload.attachedDiamondHandleKeys,
+                generation: currentPayloadGeneration,
                 cacheHit: true
             )
         }
 
         rebuildCount += 1
         let payload = build()
+        currentPayloadGeneration = SubtitleFrameTrackCacheGeneration.nextRevision(after: currentPayloadGeneration)
+        lastGeneration = generation
         lastSignature = signature
         lastPayload = payload
         return SubtitleFrameTrackBlockCollectionResolution(
             blockCollection: payload.blockCollection,
             attachedDiamondHandleKeys: payload.attachedDiamondHandleKeys,
+            generation: currentPayloadGeneration,
             cacheHit: false
         )
     }
@@ -290,20 +309,6 @@ final class SubtitleFrameTrackBlockCollectionCache: ObservableObject {
         Int64((FrameClockSync.normalizeFPS(fps) * 1_000).rounded())
     }
 
-    private static func frameRangeSignature(
-        from ranges: [UUID: SubtitleBoundaryFrameRange]?
-    ) -> [SubtitleFrameTrackBoundaryFrameRangeSignature]? {
-        ranges?.map { segmentID, range in
-            SubtitleFrameTrackBoundaryFrameRangeSignature(
-                segmentID: segmentID,
-                startFrame: range.startFrame,
-                endFrame: range.endFrame
-            )
-        }
-        .sorted { lhs, rhs in
-            lhs.segmentID.uuidString < rhs.segmentID.uuidString
-        }
-    }
 }
 
 private struct SubtitleFrameTrackVisibleLayoutCacheKey: Equatable {
@@ -326,15 +331,18 @@ private struct SubtitleFrameTrackVisibleLayoutBlockSignature: Equatable {
 }
 
 private final class SubtitleFrameTrackVisibleLayoutCache: ObservableObject {
+    private var lastGeneration: SubtitleFrameTrackCacheGeneration.VisibleLayout?
     private var lastKey: SubtitleFrameTrackVisibleLayoutCacheKey?
     private var lastSignature: [SubtitleFrameTrackVisibleLayoutBlockSignature] = []
     private var lastVisibleBlocks: [SegmentTimelineBlock] = []
     private var lastVisibleBlockLayouts: [SubtitleFrameTrackView.VisibleBlockLayout] = []
+    private var currentPayloadGeneration: UInt64 = 0
     private var lookupCount = 0
     private var hitCount = 0
     private var missCount = 0
 
     func resolve(
+        generation: SubtitleFrameTrackCacheGeneration.VisibleLayout,
         blocks: [SegmentTimelineBlock],
         blockLookup: [UUID: SegmentTimelineBlock],
         pinnedIDs: Set<UUID>,
@@ -348,6 +356,25 @@ private final class SubtitleFrameTrackVisibleLayoutCache: ObservableObject {
         isRetainedWindow: Bool
     ) -> SubtitleFrameTrackVisibleLayoutResolution {
         lookupCount += 1
+        if generation == lastGeneration {
+            NLEReactiveBodyInstrumentationPolicy.logCacheBuild(
+                cache: PerfSignpost.Cache.visibleLayout.rawValue,
+                hit: true
+            )
+            hitCount += 1
+            return SubtitleFrameTrackVisibleLayoutResolution(
+                visibleBlocks: lastVisibleBlocks,
+                visibleBlockLayouts: lastVisibleBlockLayouts,
+                diagnostics: diagnostics(
+                    cacheHit: true,
+                    blockCount: lastVisibleBlockLayouts.count,
+                    retainedFrameSpan: max(0, renderFrameRange.upperBound - renderFrameRange.lowerBound),
+                    isRetainedWindow: isRetainedWindow
+                ),
+                generation: currentPayloadGeneration
+            )
+        }
+
         let key = SubtitleFrameTrackVisibleLayoutCacheKey(
             lowerFrame: renderFrameRange.lowerBound,
             upperFrame: renderFrameRange.upperBound,
@@ -375,11 +402,12 @@ private final class SubtitleFrameTrackVisibleLayoutCache: ObservableObject {
         let signature = visibleLayoutSignature(from: candidateVisibleBlocks)
         let cacheHit = key == lastKey && signature == lastSignature
         NLEReactiveBodyInstrumentationPolicy.logCacheBuild(
-            cache: "visibleLayoutCache",
+            cache: PerfSignpost.Cache.visibleLayout.rawValue,
             hit: cacheHit
         )
 
         if cacheHit {
+            lastGeneration = generation
             hitCount += 1
             return SubtitleFrameTrackVisibleLayoutResolution(
                 visibleBlocks: lastVisibleBlocks,
@@ -389,7 +417,8 @@ private final class SubtitleFrameTrackVisibleLayoutCache: ObservableObject {
                     blockCount: lastVisibleBlockLayouts.count,
                     retainedFrameSpan: max(0, renderFrameRange.upperBound - renderFrameRange.lowerBound),
                     isRetainedWindow: isRetainedWindow
-                )
+                ),
+                generation: currentPayloadGeneration
             )
         }
 
@@ -403,6 +432,8 @@ private final class SubtitleFrameTrackVisibleLayoutCache: ObservableObject {
                 diamondSize: diamondSize
             )
         }
+        currentPayloadGeneration = SubtitleFrameTrackCacheGeneration.nextRevision(after: currentPayloadGeneration)
+        lastGeneration = generation
         lastKey = key
         lastSignature = signature
         lastVisibleBlocks = candidateVisibleBlocks
@@ -415,7 +446,8 @@ private final class SubtitleFrameTrackVisibleLayoutCache: ObservableObject {
                 blockCount: visibleBlockLayouts.count,
                 retainedFrameSpan: max(0, renderFrameRange.upperBound - renderFrameRange.lowerBound),
                 isRetainedWindow: isRetainedWindow
-            )
+            ),
+            generation: currentPayloadGeneration
         )
     }
 
@@ -767,7 +799,17 @@ struct SubtitleFrameTrackView: View {
         let displayFrameRanges = isBoundaryWholeMovePreview
             ? forcedSelectionMovePreviewFrameRanges
             : (gestureManager.boundaryDragPreviewFrameRanges ?? forcedSelectionMovePreviewFrameRanges)
+        let blockCollectionGeneration = SubtitleFrameTrackCacheGeneration.blockCollection(
+            subtitlesRevision: context.subtitlesRevision,
+            totalFrames: totalFrames,
+            fps: fps,
+            displayFrameRanges: displayFrameRanges,
+            splitPreview: context.splitPreview,
+            forcedSelectionMovePreviewFrameRanges: forcedSelectionMovePreviewFrameRanges,
+            magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
+        )
         let blockCollectionResolution = blockCollectionCache.resolve(
+            generation: blockCollectionGeneration,
             displaySubtitles: displaySubtitles,
             totalFrames: totalFrames,
             fps: fps,
@@ -890,7 +932,19 @@ struct SubtitleFrameTrackView: View {
                 let playbackVisualIDs = Set([context.activeSubtitleID, context.selectedSubtitleID].compactMap { $0 })
                 return baselinePinnedIDs.subtracting(playbackVisualIDs)
             }()
+            let visibleLayoutGeneration = SubtitleFrameTrackCacheGeneration.visibleLayout(
+                blockCollectionRevision: blockCollectionResolution.generation,
+                renderFrameRange: retainedRenderWindow.frameRange,
+                totalFrames: totalFrames,
+                frameGeometry: frameGeometry,
+                segmentBlockHeight: segmentBlockHeight,
+                arrowSize: arrowSize,
+                diamondSize: diamondSize,
+                pinnedIDs: pinnedIDs,
+                attachedDiamondHandleKeys: attachedDiamondHandleKeys
+            )
             let visibleLayoutResolution = visibleLayoutCache.resolve(
+                generation: visibleLayoutGeneration,
                 blocks: blocks,
                 blockLookup: blockCollection.blocksByID,
                 pinnedIDs: pinnedIDs,
@@ -1184,6 +1238,7 @@ struct SubtitleFrameTrackView: View {
                 retainsDuringPlayback: context.isPlaying
             )
             let textLayoutPassCacheResolution = cachedTextLayoutPassResolution(
+                visibleLayoutRevision: visibleLayoutResolution.generation,
                 visibleBlockLayouts: visibleBlockLayouts,
                 sourceWindow: c125StaticTextSourceWindow,
                 criticalSegmentIDs: c114InteractionCriticalSegmentIDs,
@@ -1201,7 +1256,7 @@ struct SubtitleFrameTrackView: View {
                 usesWhiteMode: editorInterfaceSettings.whiteModeEnabled
             )
             let _ = NLEReactiveBodyInstrumentationPolicy.logCacheBuild(
-                cache: "staticRenderSignature",
+                cache: PerfSignpost.Cache.staticRenderSignature.rawValue,
                 hit: staticRenderSignature == lastStaticRenderSignature
             )
             let localizedPlaybackSegmentIDs: Set<UUID> = {
@@ -2420,12 +2475,28 @@ struct SubtitleFrameTrackView: View {
     }
 
     private func cachedTextLayoutPassResolution(
+        visibleLayoutRevision: UInt64,
         visibleBlockLayouts: [VisibleBlockLayout],
         sourceWindow: SegmentTimelineViewportStaticTextSourceWindow,
         criticalSegmentIDs: Set<UUID>,
         timelineFontSize: CGFloat
     ) -> SubtitleFrameTrackTextLayoutPassCacheResolution {
-        textLayoutPassCache.resolve(
+        let aggressiveSimplificationStates = visibleBlockLayouts.map { blockLayout in
+            let segment = blockLayout.block.segment
+            let displayWidth = segment.isGap ? blockLayout.width : blockLayout.visualWidth
+            return usesAggressivePhoneSegmentSimplification(displayWidth: displayWidth)
+        }
+        let generation = SubtitleFrameTrackCacheGeneration.textLayoutPass(
+            visibleLayoutRevision: visibleLayoutRevision,
+            sourceWindow: sourceWindow,
+            criticalSegmentIDs: criticalSegmentIDs,
+            editingSubtitleID: context.editingSubtitleID,
+            timelineFontSize: timelineFontSize,
+            maxDisplayLineCount: SubtitleMultilineTextPolicy.maxExplicitLineCount,
+            aggressiveSimplificationStates: aggressiveSimplificationStates
+        )
+        return textLayoutPassCache.resolve(
+            generation: generation,
             visibleBlockLayouts: visibleBlockLayouts,
             sourceWindow: sourceWindow,
             criticalSegmentIDs: criticalSegmentIDs,

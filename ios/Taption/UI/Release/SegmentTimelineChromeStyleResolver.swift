@@ -471,7 +471,7 @@ nonisolated struct SegmentTimelineViewportStaticTextSurfacePruningDiagnostics: E
     }
 }
 
-nonisolated struct SegmentTimelineViewportStaticTextSourceWindow: Equatable {
+nonisolated struct SegmentTimelineViewportStaticTextSourceWindow: Equatable, Sendable {
     let minX: CGFloat
     let maxX: CGFloat
 
@@ -1918,7 +1918,7 @@ final class SubtitleTimelineStaticTextRasterCache: ObservableObject {
             let cachedTile: CachedTile
             if let cached = cache[key] {
                 NLEReactiveBodyInstrumentationPolicy.logCacheBuild(
-                    cache: "staticTextRasterCache",
+                    cache: PerfSignpost.Cache.staticTextRaster.rawValue,
                     hit: true
                 )
                 hitCount += 1
@@ -1930,7 +1930,7 @@ final class SubtitleTimelineStaticTextRasterCache: ObservableObject {
                 textColor: textColor
             ) {
                 NLEReactiveBodyInstrumentationPolicy.logCacheBuild(
-                    cache: "staticTextRasterCache",
+                    cache: PerfSignpost.Cache.staticTextRaster.rawValue,
                     hit: false
                 )
                 missCount += 1
@@ -1938,7 +1938,7 @@ final class SubtitleTimelineStaticTextRasterCache: ObservableObject {
                 cache[key] = cachedTile
             } else {
                 NLEReactiveBodyInstrumentationPolicy.logCacheBuild(
-                    cache: "staticTextRasterCache",
+                    cache: PerfSignpost.Cache.staticTextRaster.rawValue,
                     hit: false
                 )
                 missCount += 1
@@ -2154,7 +2154,7 @@ final class SubtitleTimelineStaticTextSurfaceCache: ObservableObject {
 
             if let cached = cache[key] {
                 NLEReactiveBodyInstrumentationPolicy.logCacheBuild(
-                    cache: "staticTextSurfaceCache",
+                    cache: PerfSignpost.Cache.staticTextSurface.rawValue,
                     hit: true
                 )
                 hitCount += 1
@@ -2169,7 +2169,7 @@ final class SubtitleTimelineStaticTextSurfaceCache: ObservableObject {
                 cacheKey: key.diagnosticsID
             ) else {
                 NLEReactiveBodyInstrumentationPolicy.logCacheBuild(
-                    cache: "staticTextSurfaceCache",
+                    cache: PerfSignpost.Cache.staticTextSurface.rawValue,
                     hit: false
                 )
                 missCount += 1
@@ -2177,7 +2177,7 @@ final class SubtitleTimelineStaticTextSurfaceCache: ObservableObject {
                 continue
             }
             NLEReactiveBodyInstrumentationPolicy.logCacheBuild(
-                cache: "staticTextSurfaceCache",
+                cache: PerfSignpost.Cache.staticTextSurface.rawValue,
                 hit: false
             )
             missCount += 1
@@ -2420,7 +2420,7 @@ final class SubtitleTimelineStaticFillSurfaceCache: ObservableObject {
         let resolutionCacheHit = signature == lastResolutionSignature
             && lastResolution?.surfaces.isEmpty == false
         NLEReactiveBodyInstrumentationPolicy.logCacheBuild(
-            cache: "staticFillSurfaceCache",
+            cache: PerfSignpost.Cache.staticFillSurface.rawValue,
             hit: resolutionCacheHit
         )
         if resolutionCacheHit,

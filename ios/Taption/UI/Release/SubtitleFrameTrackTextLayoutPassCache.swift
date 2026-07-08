@@ -40,6 +40,7 @@ private struct SubtitleFrameTrackTextLayoutPassSignature: Equatable {
 final class SubtitleFrameTrackTextLayoutPassCache: ObservableObject {
     let objectWillChange = ObservableObjectPublisher()
 
+    private var lastGeneration: SubtitleFrameTrackCacheGeneration.TextLayoutPass?
     private var lastSignature: SubtitleFrameTrackTextLayoutPassSignature?
     private var lastPayload: SubtitleFrameTrackTextLayoutPassCachePayload?
     private(set) var lookupCount = 0
@@ -47,6 +48,7 @@ final class SubtitleFrameTrackTextLayoutPassCache: ObservableObject {
     private(set) var rebuildCount = 0
 
     func resolve(
+        generation: SubtitleFrameTrackCacheGeneration.TextLayoutPass,
         visibleBlockLayouts: [SubtitleFrameTrackView.VisibleBlockLayout],
         sourceWindow: SegmentTimelineViewportStaticTextSourceWindow,
         criticalSegmentIDs: Set<UUID>,
@@ -57,6 +59,20 @@ final class SubtitleFrameTrackTextLayoutPassCache: ObservableObject {
         build: () -> SubtitleFrameTrackTextLayoutPassCachePayload
     ) -> SubtitleFrameTrackTextLayoutPassCacheResolution {
         lookupCount += 1
+        if generation == lastGeneration,
+           let lastPayload {
+            NLEReactiveBodyInstrumentationPolicy.logCacheBuild(
+                cache: PerfSignpost.Cache.textLayoutPass.rawValue,
+                hit: true
+            )
+            hitCount += 1
+            return SubtitleFrameTrackTextLayoutPassCacheResolution(
+                staticTextSourceResolution: lastPayload.staticTextSourceResolution,
+                textLayoutPass: lastPayload.textLayoutPass,
+                cacheHit: true
+            )
+        }
+
         let signature = SubtitleFrameTrackTextLayoutPassSignature(
             blockLayouts: visibleBlockLayouts.map { blockLayout in
                 let segment = blockLayout.block.segment
@@ -85,11 +101,12 @@ final class SubtitleFrameTrackTextLayoutPassCache: ObservableObject {
         )
         let cacheHit = signature == lastSignature && lastPayload != nil
         NLEReactiveBodyInstrumentationPolicy.logCacheBuild(
-            cache: "textLayoutPassCache",
+            cache: PerfSignpost.Cache.textLayoutPass.rawValue,
             hit: cacheHit
         )
 
         if cacheHit, let lastPayload {
+            lastGeneration = generation
             hitCount += 1
             return SubtitleFrameTrackTextLayoutPassCacheResolution(
                 staticTextSourceResolution: lastPayload.staticTextSourceResolution,
@@ -100,6 +117,7 @@ final class SubtitleFrameTrackTextLayoutPassCache: ObservableObject {
 
         rebuildCount += 1
         let payload = build()
+        lastGeneration = generation
         lastSignature = signature
         lastPayload = payload
         return SubtitleFrameTrackTextLayoutPassCacheResolution(

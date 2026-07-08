@@ -16,7 +16,7 @@ enum NLEReactiveBodyInstrumentationPolicy {
 
     static func logReactiveBodyEval(surface: String, isPlaying: Bool) {
         log(
-            "nle_reactive_body_eval",
+            PerfSignpost.HotPath.reactiveBodyEval.logEventName,
             fields: [
                 "surface": .string(surface),
                 "is_playing": .bool(isPlaying)
@@ -26,24 +26,24 @@ enum NLEReactiveBodyInstrumentationPolicy {
 
     static func logCacheBuild(cache: String, hit: Bool) {
         log(
-            "nle_cache_build",
+            PerfSignpost.HotPath.cacheBuild.logEventName,
             fields: [
-                "cache": .string(cache),
-                "hit": .bool(hit)
+                PerfSignpost.Field.cache.rawValue: .string(cache),
+                PerfSignpost.Field.hit.rawValue: .bool(hit)
             ]
         )
     }
 
     static func logPlaybackTick(source: String) {
-        log("nle_playback_tick", fields: ["source": .string(source)])
+        log(PerfSignpost.HotPath.playbackTick.logEventName, fields: ["source": .string(source)])
     }
 
     static func logPlaybackTickMainHop(source: String, allocated: Bool) {
         log(
-            "nle_playback_tick_mainhop",
+            PerfSignpost.HotPath.playbackTickMainHop.logEventName,
             fields: [
                 "source": .string(source),
-                "allocated": .bool(allocated)
+                PerfSignpost.Field.allocated.rawValue: .bool(allocated)
             ]
         )
     }
@@ -52,20 +52,22 @@ enum NLEReactiveBodyInstrumentationPolicy {
         if let explicit = environment["AISS_NLE_REACTIVE_BODY_FLAG_STATE"]?.lowercased() {
             switch explicit {
             case "on", "1", "true", "yes":
-                return "on"
+                return PerfSignpost.FlagState.on.rawValue
             case "off", "0", "false", "no":
-                return "off"
+                return PerfSignpost.FlagState.off.rawValue
             default:
                 break
             }
         }
-        return boolEnvironmentValue("AISS_NLE_PERF_OVERHAUL", environment: environment) ? "on" : "off"
+        return boolEnvironmentValue("AISS_NLE_PERF_OVERHAUL", environment: environment)
+            ? PerfSignpost.FlagState.on.rawValue
+            : PerfSignpost.FlagState.off.rawValue
     }
 
     private static func log(_ event: String, fields: [String: AutomationLogValue]) {
         guard isEnabled else { return }
         var resolvedFields = fields
-        resolvedFields["flag_state"] = .string(flagState)
+        resolvedFields[PerfSignpost.Field.flagState.rawValue] = .string(flagState)
         AutomationLogger.shared.log(event, fields: resolvedFields)
     }
 

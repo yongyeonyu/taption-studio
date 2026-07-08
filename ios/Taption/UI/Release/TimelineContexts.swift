@@ -13,6 +13,9 @@ struct TimelinePresentationContext {
     /// List of all subtitle segments to render
     let subtitles: [SubtitleSegment]
 
+    /// Monotonic token advanced whenever the subtitle source mutates.
+    let subtitlesRevision: Int
+
     /// Current video presentation state containing timing and playback details
     let videoState: VideoPresentationState
 

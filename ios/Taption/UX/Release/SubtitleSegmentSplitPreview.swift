@@ -1,6 +1,6 @@
 import Foundation
 
-struct SubtitleSegmentSplitPreview: Equatable, Sendable {
+nonisolated struct SubtitleSegmentSplitPreview: Equatable, Sendable {
     let segmentID: UUID
     let previewRightSegmentID: UUID
     let splitFrame: Int

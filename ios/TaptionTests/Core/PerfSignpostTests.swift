@@ -36,5 +36,6 @@ import Testing
         #expect(PerfSignpost.auditedCacheNames.contains("visibleLayoutCache"))
         #expect(PerfSignpost.auditedCacheNames.contains("blockCollectionCache"))
         #expect(PerfSignpost.auditedCacheNames.contains("staticRenderSignature"))
+        #expect(PerfSignpost.Cache.allCases.map(\.rawValue) == PerfSignpost.auditedCacheNames)
     }
 }
