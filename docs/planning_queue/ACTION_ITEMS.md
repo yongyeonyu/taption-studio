@@ -528,6 +528,63 @@
 - Source state: local Taption package/FCPXML gates, staged trim policy,
   `VideoTimelinePanels` preview-only drag/commit-only trim wiring, and
   tap-to-arm iPad proof have landed.
+- **NLE 호환 저장/열기 근본 계획 — FCPXML 허브 전략 (2026-07-08, deep-research + 리포지토리 코드맵 종합).**
+  오너 목표: 클립 상태(클립 개수 / 각 클립 시작·끝 / 컷·분할 지점 / 순서)와 자막을 저장해
+  VLLO·파이널컷(FCPXML)·루마퓨전에서 바로 열리게. 리서치 결론: **공식 문서화된 교환 포맷은
+  FCPXML 하나뿐**이므로 이를 상호운용 허브로 삼는다(FCP 네이티브·편집가능 자막, 루마퓨전은 FCPXML
+  import로 클립상태 전달). 이미 있는 코드: `FinalCutProjectExport`(FCPXML v1.10 손수 빌드) +
+  `LumaProjectExport`(`.lfarchive`/`.lfpackage` 역공학) + `.aissproj`(멀티클립 진실:
+  `AISSProjectMappedClip` timeline/source in-out + `AISSProjectCutBoundary`).
+  - **핵심 갭(주 작업)**: 현 `FinalCutProjectExport`/`LumaProjectExport`는 **자막 + 단일 비디오
+    참조만** 직렬화하고 **멀티클립 컷/트림 타임라인을 안 내보냄**. 클립 진실
+    (`[AISSProjectMappedClip]` + `AISSProjectCutBoundary`)은 메모리·`.aissproj`엔 있으나 FCPXML/Luma
+    출력에 미매핑 → 이 매핑이 신규 작업의 본체.
+  - **타깃 실현성(리서치 검증)**:
+    - **파이널컷(FCPXML)** = 완전 가능. `asset-clip`의 `offset`(부모 타임라인 위치)/`start`(소스 in)/
+      `duration`(길이)/`lane`, 그리고 `gap`으로 클립 개수·in/out·순서·컷 표현. 시간은 rational `N/Ds`
+      (`fcpxml>resources>format>frameDuration` 기준, 예 `1001/30000s`). 자막은 편집가능
+      `title`+`text`+`text-style`(현재 이미 그렇게 출력).
+    - **루마퓨전** = FCPXML import로 클립상태(트랙/순서/in-out/컷/속도/오디오레벨) 전달됨. 단 루마의
+      FCPXML **export**는 타이틀을 래스터화(편집불가) — import 방향은 별개지만 자막은 래스터될 수
+      있음. 네이티브 `.lfpackage`는 **비문서 독점 포맷**(zip 내부에 편집+미디어 전체) → 역공학
+      유지(이미 있음)하되 버전 취약·법적 회색 → user-owned 샘플 게이트 유지.
+    - **VLLO** = **프로젝트 교환 경로 없음**(비문서 독점, import 미지원) → 리서치상 네이티브 호환
+      불가. 대체: 렌더 완료 비디오 + SRT 사이드카. 오너 기대치 조정 필요(네이티브 "바로 열기"는
+      VLLO에서 불가).
+  - **Phase 1 (본체) — FCPXML 멀티클립 spine**: `FinalCutProjectExport.makeXML`을 확장해
+    `[AISSProjectMappedClip]`을 다중 `asset-clip`(+`gap`)으로 매핑. `timelineStartFrame`→`offset`,
+    `sourceStartFrame`→`start`, `(sourceEnd-sourceStart)`→`duration`, `order`→spine 순서,
+    트랙→`lane`. 소스별 `asset` 리소스 declare. `AISSProjectCutBoundary`/split lineage(동일 소스
+    연속 구간 인접 클립)=컷 포인트로 자연 표현. 자막 `title` 유지. **가드**: FCPX는 ≤3프레임 전환
+    거부(4프레임 미만 드롭); 비-30fps 소스는 소스 fps로 frameDuration 산출. 버전 핀 1.10 유지(호환
+    넓힘 필요시 1.9, 최신 기능시 1.11 검토).
+  - **Phase 2 — FCPXML import(왕복)**: FCPXML `spine` 파싱 →
+    `[AISSProjectMappedClip]`+`[SubtitleSegment]` 복원해 FCP/루마 export한 FCPXML을 Taption에서 열기.
+    참조: OpenFCPXMLKit(parse/DTD 1.5–1.14) 단 **실험적·AI개발·비활성** caveat → 참조로만, 기존
+    손수-파싱 스타일 확장 권장. 왕복 손실 리포트 필드는 기존 설계문서 준수.
+  - **Phase 3 — 자막 교환 폭**: SRT + `.taption.json` 사이드카(스타일/화자, FCPXML이 못 담는 것)
+    유지 = 범용 대체. 갭: WebVTT/TTML 없음 → 필요시 VTT export 추가(SubtitleKit 참조: SRT full/VTT
+    partial).
+  - **Phase 4 — 루마퓨전**: 기존 `LumaProjectExport`(SpryTrack/SpryClip)에 멀티클립 클립(클립당
+    SpryClip) 확장 + 자막 injection 유지. 독점·버전취약 → user-owned 샘플 게이트 + 손실 리포트
+    필수. 클립상태 우선 경로는 FCPXML import 권장.
+  - **Phase 5 — VLLO**: 네이티브 교환 불가 확정 → 렌더 비디오 + SRT 전달로 대체, 오너 기대치 문서화.
+  - **OSS 참조(라이선스/주의)**: fcpxml-subtitle-generator(MIT, FCPXML 1.11, title 자막) ·
+    srt_fcpxml_converter(SRT↔FCPXML, FCP-authored 템플릿 title 프로토타입 방식) · OpenFCPXMLKit(Swift,
+    DTD 1.5–1.14 검증, 실험적·비활성 caveat) · OpenTimelineIO(컷 순서/길이 교환, C++/Python adapter —
+    장기 옵션) · SubtitleKit(SRT full/VTT partial). FCPXML DTD는 Apple 공식(안전), `.lfpackage`/VLLO는
+    독점(법적 회색 — 역공학은 user-owned 샘플/오너 승인 하에만).
+  - **검증(기존 자산 재사용)**: `ios/Scripts/write_nle_project_compatibility_report.py` + fixture +
+    round-trip loss-report(`clip_order_status`/`clip_boundary_status`/`caption_timing_status`/
+    `round_trip_loss_count`) 확장, Apple DTD 검증, 프레임정확 왕복, 실제 FCP/루마 열기(오너/device 레인).
+  - Owner files(기존): `ios/Taption/Core/Beta/Export/FinalCutProjectExport.swift`(본체 확장),
+    `ios/Taption/Core/Beta/Export/LumaProjectExport.swift`,
+    `ios/Taption/Core/Common/Project/AISSProjectFieldMapping.swift`(`AISSProjectMappedClip`),
+    `ios/Taption/Core/Common/Project/NLEMulticlipTimelinePlanner.swift`(split lineage),
+    `ios/Taption/Core/Common/Project/AISSProjectReader.swift`(`AISSProjectCutBoundary`),
+    `ios/Taption/UI/Beta/ContentViewModel+ExportThirdParty.swift`,
+    `docs/nle_engine/NLE_PROJECT_COMPATIBILITY_GATE_DESIGN_20260704.md`,
+    `ios/Scripts/*nle_project_compatibility*`.
 - Next implementation:
   1. Attempt LumaFusion `.lfpackage` and VLLO native compatibility only from
      official docs, vendor permission, or accepted user-owned samples.
