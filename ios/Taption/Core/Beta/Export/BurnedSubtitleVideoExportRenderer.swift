@@ -471,7 +471,7 @@ enum BurnedSubtitleVideoExportRenderer {
         let renderSize: CGSize
         let renderRect: CGRect
 
-        init(startTimes: [TimeInterval], endTimes: [TimeInterval], overlays: [CIImage?], renderSize: CGSize) {
+        nonisolated init(startTimes: [TimeInterval], endTimes: [TimeInterval], overlays: [CIImage?], renderSize: CGSize) {
             self.startTimes = startTimes
             self.endTimes = endTimes
             self.overlays = overlays
@@ -568,7 +568,7 @@ enum BurnedSubtitleVideoExportRenderer {
             renderSize: renderSize
         )
 
-        guard let ciComposition = try? await AVVideoComposition.videoComposition(
+        guard let composition = try? await AVMutableVideoComposition.videoComposition(
             with: asset,
             applyingCIFiltersWithHandler: { request in
                 autoreleasepool {
@@ -607,7 +607,6 @@ enum BurnedSubtitleVideoExportRenderer {
             return nil
         }
 
-        let composition = AVMutableVideoComposition(propertiesOf: ciComposition)
         composition.renderSize = renderSize
         composition.frameDuration = frameDuration(
             requestedFPS: plan.fps,
