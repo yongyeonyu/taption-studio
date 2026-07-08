@@ -24,7 +24,8 @@ nonisolated enum SegmentTimelineTextFocusLODPolicy {
     /// Focus-LOD only engages once the visible block count crosses the density
     /// threshold; below it every legible block keeps its text (normal behavior).
     static func isActive(visibleBlockCount: Int, activationBlockCount: Int) -> Bool {
-        visibleBlockCount >= activationBlockCount
+        guard activationBlockCount > 0 else { return false }
+        return visibleBlockCount >= activationBlockCount
     }
 
     /// Whether a block's frame range `[lowerFrame, upperFrame)` intersects the
