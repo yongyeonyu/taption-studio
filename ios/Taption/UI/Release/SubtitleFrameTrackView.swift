@@ -1493,13 +1493,28 @@ struct SubtitleFrameTrackView: View {
                 surfaceCacheEvictionCount: c119StaticTextSurfaceResolution.evictionCount,
                 surfaceCacheStabilityKey: c119StaticTextSurfaceResolution.stabilityKey
             )
+            let hasActiveTrackGestureForIdleReducer = gestureManager.activeBoundaryDragKey != nil ||
+                gestureManager.activeSegmentMoveDragKey != nil ||
+                gestureManager.activeSelectionMoveDragKey != nil ||
+                gestureManager.activeSegmentLongPressSelectionAction != nil ||
+                gestureManager.activeSegmentDragSelectionAction != nil
+            let isC114IdleDenseReducerActive = SegmentTimelineDensePrimitiveReducerPolicy.isActiveAtIdle(
+                isPlaying: context.isPlaying,
+                isSubtitleEditModeActive: preservesKeyboardOnTouch,
+                hasActiveTrackGesture: hasActiveTrackGestureForIdleReducer,
+                showsBoundaryArrowHandles: showsSegmentBoundaryArrows,
+                visibleBlockCount: visibleBlockLayouts.count,
+                staticTextBlockCount: retainedStaticTextLayerDiagnostics.swiftUIStaticTextBodyCount,
+                editingTextBlockCount: textLayoutDiagnostics.editingTextBlockCount,
+                viewportWidth: layout.viewportWidth
+            )
             let isC114DensePrimitiveReducerActive = SegmentTimelineDensePrimitiveReducerPolicy.isActive(
                 isPlaying: context.isPlaying,
                 usesLocalizedPlaybackVisualTransaction: usesLocalizedPlaybackVisualTransaction,
                 visibleBlockCount: visibleBlockLayouts.count,
                 staticTextBlockCount: retainedStaticTextLayerDiagnostics.swiftUIStaticTextBodyCount,
                 editingTextBlockCount: textLayoutDiagnostics.editingTextBlockCount
-            )
+            ) || isC114IdleDenseReducerActive
             let c114PrimitivePartition: (
                 interactive: [VisibleBlockLayout],
                 hitTestOnly: [VisibleBlockLayout],
@@ -1549,6 +1564,12 @@ struct SubtitleFrameTrackView: View {
                 hitTestOnlyTargetCount: c114HitTestOnlyBlockLayouts.count
             )
             let c114ChromeOverlayBlockLayouts = c114InteractiveBlockLayouts
+            // Idle-dense mode also skips the O(N) boundary-handle loop for
+            // hit-test-only blocks; the playback path keeps its original
+            // full-range source untouched.
+            let c114BoundaryHandleBlockLayouts = isC114IdleDenseReducerActive
+                ? c114InteractiveBlockLayouts
+                : visibleRealBlockLayouts
             let c114VisibleInteractionCriticalSegmentCount = c114PrimitivePartition.visibleInteractionCriticalCount
             let densePrimitiveReducerDiagnostics = SegmentTimelineDensePrimitiveReducerDiagnostics(
                 isActive: isC114DensePrimitiveReducerActive,
@@ -1940,7 +1961,7 @@ struct SubtitleFrameTrackView: View {
                     )
                     .zIndex(14)
                 }
-                ForEach(visibleRealBlockLayouts) { blockLayout in
+                ForEach(c114BoundaryHandleBlockLayouts) { blockLayout in
                     let block = blockLayout.block
                     let allowsWholeSegmentMove = SubtitleBoundaryAdjustment.canEnterWholeSegmentMove(
                         from: displaySubtitles,
