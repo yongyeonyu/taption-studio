@@ -50,7 +50,13 @@ optimization.
   passed.
 - Generic iOS build passed.
 - Generic iOS Simulator build passed.
-- Archive/export/upload proof is pending for build `127`.
+- Archive succeeded:
+  `ios/Reports/Archives/Taption-01.00.70-127.xcarchive`.
+- Export succeeded:
+  `ios/Reports/TestFlightExport/01.00.70-127/Taption.ipa`.
+- TestFlight upload succeeded and processed as `VALID` / `INTERNAL_ONLY`.
+  Delivery UUID: `e53ede49-81c2-4070-bbf8-e740fc4bb1b0`.
+  Upload log: `ios/Reports/Logs/testflight-upload-01.00.70-127.log`.
 
 ## Remaining Device Proof
 
