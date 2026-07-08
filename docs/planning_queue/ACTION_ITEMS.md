@@ -207,6 +207,10 @@
         `isActive`/`isWithinFocusWindow`/`rendersText`/`textRenderingIDs(...) -> Set<UUID>`. 뷰 배선 0, pure, 테스트 5.
         Canvas fill 코어와 상보(fill=1패스, 텍스트=focus만). **잔여(Dex 레인)**: 텍스트 레이어 배선 +
         activation/window/minWidth device 튜닝 + iPad 측정. 근거: handoff `20260708T-kpd-bug6-text-focus-lod-core.md`.
+      - **다음 device 레버(딥리서치+코드분석 2026-07-08, Dex)**: `C114 dense subtitle track primitive reducer`를
+        현재 playback-only 게이트에서 **idle/fit-zoom 드래그 구간까지 확장** 적용. 배선/측정 전
+        `AISS_NLE_REACTIVE_BODY_TRACE=1` baseline 정량(0% 줌 드래그)로 지배 비용(body-reeval vs cache-miss vs
+        main-hop alloc) 확인 후 A/D 배선 vs Canvas leaf vs C114 확장 우선순위 확정. 계측·배선·proof = Dex device 레인.
   - frame-focused LOD (오너 "현재 프레임 중심" 아이디어의 정식화): 현재 프레임 + 선택/활성 주변 좁은 윈도우만
     풀 fidelity(텍스트·하이라이트)로, 나머지는 오버뷰 1장으로 붕괴(E coalescing의 강화판). "rich vs overview"
     영역 결정은 device-free 순수 코어로 KPD 선행 가능(현재 프레임·선택·윈도우 폭 입력 → 영역 분류 + 테스트);
@@ -592,46 +596,47 @@
 - 출처: 오너 iPad 육안 + 로그 `TaptionLogs-20260708-154125.txt`(편집모드+키보드). KPD 코드 진단 완료,
   구현 대기. 랜딩 기준 origin/main `07b527f21` (01.00.69 / 126).
 - 랜딩됨(참고): 가위 버튼(125), scissors reserved-width 확대 + S2 자막 display-rows memoize(126).
-- **#1 landscape 재생메뉴 = 중앙 기본 + 좌측만 이동(오른쪽 금지)** [device-visual, Dex]:
-  `EditorFrameLayout+LandscapeEditing.landscapeEditingPercentRects`의 `.mainPlayback`. 현재
-  `playbackMaxX = controlMinX`(follow-video). 수정 = `playbackMaxX = min(landscapeEditingMainPlaybackHalfWidth, controlMinX)`
-  → 중앙(halfWidth) 기준, controlMinX가 더 왼쪽일 때만 좌측 이동. `EditorFrameLayoutTests` 기대값 갱신 + device 화면 확인.
-- **#2 편집모드(외부KB無) 터치위젯 드래그 시 키보드 깜빡임 → 항상 표시** [device, Dex]:
-  드래그가 first responder(키보드) resign/재활성 의심. `KeyboardRetentionResponderView`/
-  `EditorTextInputNavigationController`에서 편집모드 드래그 중 responder 유지. 로그 `input_keyboard_responder_lifecycle` 전이 확인.
-- **#3 편집모드+키보드 시 자막위젯 포커스 세그먼트 안 보임(덮임)** [device-visual, Dex]:
-  키보드 표시 시 자막 에디터 위젯 X/width 미축소로 덮임. `keyboardEditingFrames`(또는 landscape editing)의
-  `subtitleEditor` frame X축 축소 + `SubtitleEditorScrollFollowPolicy`로 포커스 center 보장.
-- **#4 경계 이중 하이라이트 → 오른쪽 선택** [device-free 로직 + 테스트, KPD]:
-  핵심 경계규칙은 이미 half-open(`FrameClockSegmentProjection.contains`, `segmentIDForFrame`). 이중 = active(오른쪽)+selected(왼쪽)
-  동시 렌더. `<<`/`>>` 경계 점프 시 selection을 active와 동일 세그먼트로 sync
-  (`jumpToPreviousBoundary`/`jumpToNextBoundary` + `syncPlaybackSelectionForActiveSubtitleIfNeeded`).
-- **#5 편집모드 플레이헤드 알약 핸들 안 나옴** [device-visual, Dex]:
-  `TimelineViewportCanvas` `showsPlayheadMarker`/`PlayheadVisualState`가 편집모드서 pill handle 미렌더. 일반모드 분기와 동일 활성.
-- **#6 일반모드 0% 줌 느림(긴급)** [perf profile, KPD/Dex]:
-  0%줌=전체 블록 가시→컬링 이득 0 + 전체 렌더. 로그 `timeline_frame_x_cache_rebuild 3192` +
-  `subtitle_static_render_surface_rebuilt 2059`. 저줌 LOD(블록 밀도 축소) 또는 static-surface 재빌드 thrash 제거. Instruments로 병목 특정 후.
-- **#7 편집모드 비디오 위젯 `ㄴ` 리사이즈 입력 지연** [perf/debug, KPD]:
-  최신 오너 로그 `TaptionLogs-20260708-182324.txt` 기준 편집모드 비디오 위젯 확대/축소가 느림. `editor_layout_l_handle_drag`,
-  `keyboardEditingFrames`/landscape editing frame 재계산, video widget resize fan-out, SwiftUI publish 수를 분리 계측하고
-  frame update를 값 게이트/leaf 격리/drag coalescing 중 가장 작은 조치로 줄일 것. Dex/device proof 전에는 완료 표기 금지.
-- **#8 편집모드 키보드 숨기기 1회 실패(`<<`/`>>` 경계 이동 직후)** [debug, KPD]:
-  최신 오너 로그 `TaptionLogs-20260708-182324.txt` 기준 경계 점프 후 keyboard hide가 한 번에 닫히지 않음.
-  가설: `timelineNavigationFocusFrame`/editing cursor 부재 또는 boundary jump selection sync 직후
-  `EditorTextInputNavigationController` focus registration이 남아 hide 결정을 되돌림. `input_keyboard_responder_lifecycle`,
-  `keyboard_hide`, `timeline_navigation_focus_frame`, `editing_*` 필드로 재현 경로를 좁히고 수정안 제출.
+- ✅ 랜딩 완료:
+  - **#4 경계 이중 하이라이트 → 오른쪽 선택** — main(01.00.70) land, `complete_action_item.md` 이관.
+    최신 01.00.71(128) device-issue에 미재현.
+  - **#3 편집모드+키보드 시 자막위젯 덮임** [Dex `8362d04b`, device 시각 proof 잔여]:
+    landscape/keyboardEditing `subtitleEditor` maxX를 videoStartX가 아닌 `controlMinX` 기준 축소 +
+    `SubtitleEditorScrollFollowPolicy`. focused tests green.
+  - **#8 `<<`/`>>` 경계 이동 후 키보드 hide 1회 실패** [Dex `8362d04b`, device proof 잔여]:
+    boundary jump 시 selection non-clear + 점프 frame 기준 active/right segment editing target 즉시 sync +
+    scroll-follow boundaryJump 경로 + non-landscape 동일 handler. focused tests green.
+  - (참고) 플레이헤드 알약 핸들 배치 진단 rail → gap band 보정 (01.00.71 Issue 1-A, KPD 진단→Dex `8362d04b`, `complete_action_item.md` 이관).
+- 구현 대기(구현 순서):
+  - **#6 일반모드 0% 줌 느림(긴급)** [perf; KPD device-free 코어 landed / 배선·측정 Dex]:
+    device-free 순수 코어 전량 landed(#6-B/D/A/C/E + Canvas fill 1패스 + text focus-LOD — 아래 nle-render seam 목록).
+    현재 dark-flag **미배선**. 다음 유력 타깃(딥리서치+코드분석): **C114 dense subtitle track primitive reducer를
+    playback-only → idle/fit-zoom 드래그 구간에도 적용**. 배선/측정 전 `AISS_NLE_REACTIVE_BODY_TRACE=1`로
+    baseline 정량(0% 줌 드래그: reactive_body_eval / cache_build hit-miss / main-hop alloc) 필요. Dex/device proof 전 완료 표기 금지.
+  - **#7 편집모드 비디오 위젯 `ㄴ` 리사이즈 입력 지연** [perf/debug, KPD]:
+    최신 오너 로그 `TaptionLogs-20260708-182324.txt` 기준 편집모드 비디오 위젯 확대/축소가 느림. `editor_layout_l_handle_drag`,
+    `keyboardEditingFrames`/landscape editing frame 재계산, video widget resize fan-out, SwiftUI publish 수를 분리 계측하고
+    frame update를 값 게이트/leaf 격리/drag coalescing 중 가장 작은 조치로 줄일 것. Dex/device proof 전에는 완료 표기 금지.
+  - **#1 landscape 재생메뉴 = 중앙 기본 + 좌측만 이동(오른쪽 금지)** [device-visual, Dex]:
+    `EditorFrameLayout+LandscapeEditing.landscapeEditingPercentRects`의 `.mainPlayback`. 현재
+    `playbackMaxX = controlMinX`(follow-video). 수정 = `playbackMaxX = min(landscapeEditingMainPlaybackHalfWidth, controlMinX)`
+    → 중앙(halfWidth) 기준, controlMinX가 더 왼쪽일 때만 좌측 이동. `EditorFrameLayoutTests` 기대값 갱신 + device 화면 확인.
+  - **#2 편집모드(외부KB無) 터치위젯 드래그 시 키보드 깜빡임 → 항상 표시** [device, Dex]:
+    드래그가 first responder(키보드) resign/재활성 의심. `KeyboardRetentionResponderView`/
+    `EditorTextInputNavigationController`에서 편집모드 드래그 중 responder 유지. 로그 `input_keyboard_responder_lifecycle` 전이 확인.
+  - **#5 편집모드 플레이헤드 알약 핸들 안 나옴** [device-visual, Dex]:
+    `TimelineViewportCanvas` `showsPlayheadMarker`/`PlayheadVisualState`가 편집모드서 pill handle 미렌더. 일반모드 분기와 동일 활성.
+    (참고: 01.00.71 로그에 `playhead_time_widget_placement_sample` 발행 = 핸들 렌더 정황 → device 재확인 필요.)
 
-### `timeline-movement-fanout-reduction-perf`
+### `timeline-movement-fanout-reduction-perf` (→ `nle-render-engine`로 통합)
 
-- 자막 렌더링/전체 화면 이동(스크롤·팬·재생) 버벅임 근본: 이동이 공유 `contentOffsetX`를 매 프레임 갱신 →
-  ~20개 대형 SwiftUI 표면이 관찰·재평가(위치 재계산). 근거: KPD advisory 20260708.
-- 랜딩됨: **S2 (display-rows memoize)**(126) — 순수 이동 프레임의 자막 row 재할당 제거.
-- 확인됨: **S3 (playhead·활성자막 leaf 격리)는 이미 존재**(`PlaybackActiveSubtitleVisualTransactionBus` +
-  `playTimePublisher` onReceive) — 추가 슬라이스 불필요.
-- **다음 지배 레버 = S1/A4** [KPD, device-sequenced]: `TimelinePresentationContext`가 Equatable 아니라 부모가
-  tick/scroll마다 context 재생성 시 자막 body 무조건 재평가. 개선 = `TimelinePresentationContext`에
-  **Equatable + 커스텀 `==`(leaf가 처리하는 `currentFrame` 등 per-tick 필드 제외)** → 재생 중 body skip.
-  주의: `==` 필드 제외 오류 시 stale 렌더 → **표면 하나씩 + device 검증** 필수. SubtitleFrameTrack부터.
+- 근본은 `nle-render-engine-restructure-retained-surfaces`의 저줌/이동 fan-out 문제와 동일.
+  중복 추적 제거 — 활성 계획은 nle-render item의 `#6` seam 목록 + 아래 잔여로 일원화.
+- 랜딩됨: **S2 (display-rows memoize)**(126). **S3 (playhead·활성자막 leaf 격리)는 이미 존재**
+  (`PlaybackActiveSubtitleVisualTransactionBus` + `playTimePublisher` onReceive) — 추가 불필요.
+- **S1/A4 (`TimelinePresentationContext` Equatable+커스텀 `==`)**: 대안으로 #6 render 코어
+  (transform-decoupled static surface / coalescing / Canvas fill 1패스 / text focus-LOD)가 landed →
+  실제 배선 레버는 그쪽으로 진행. S1 body-reeval 자체는 여전히 live(활성 target = C114 reducer를
+  idle/fit-zoom 드래그로 확장, dark-flag 배선·device 측정). 상세는 nle-render item 참조.
 
 ## Validation-Only / Release Queue
 
