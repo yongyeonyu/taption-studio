@@ -202,6 +202,11 @@
         테스트 5. **잔여(Dex 레인)**: dark-flag `Canvas` 뷰 배선 + coalesce 임계 튜닝 + iPad 측정(vs SwiftUI
         트랙, reason=geometry/뷰 리빌드 감소·시각 parity). 텍스트는 focus-LOD로 별도.
         근거: handoff `20260708T-kpd-bug6-canvas-single-pass-draw-plan-core.md`.
+      - ✅(코어) 텍스트 focus-LOD (KPD, PR #3): `SegmentTimelineTextFocusLODPolicy` — 저줌(밀도 임계 초과)에서
+        **현재 프레임 창 + focused(선택/활성/편집)** 이면서 legible(`>= minTextWidth`)인 블록만 텍스트, 나머지 fill-only.
+        `isActive`/`isWithinFocusWindow`/`rendersText`/`textRenderingIDs(...) -> Set<UUID>`. 뷰 배선 0, pure, 테스트 5.
+        Canvas fill 코어와 상보(fill=1패스, 텍스트=focus만). **잔여(Dex 레인)**: 텍스트 레이어 배선 +
+        activation/window/minWidth device 튜닝 + iPad 측정. 근거: handoff `20260708T-kpd-bug6-text-focus-lod-core.md`.
   - frame-focused LOD (오너 "현재 프레임 중심" 아이디어의 정식화): 현재 프레임 + 선택/활성 주변 좁은 윈도우만
     풀 fidelity(텍스트·하이라이트)로, 나머지는 오버뷰 1장으로 붕괴(E coalescing의 강화판). "rich vs overview"
     영역 결정은 device-free 순수 코어로 KPD 선행 가능(현재 프레임·선택·윈도우 폭 입력 → 영역 분류 + 테스트);
