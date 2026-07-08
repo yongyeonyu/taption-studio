@@ -545,6 +545,13 @@
 - Goal: add hidden/internal high-tier STT2 regional models and STT/VAD/RNNoise
   ensemble behavior without regressing the single-model default path.
 - Source state: STT2 regional model catalog and fail-closed audits exist.
+- 실행 상태(2026-07-08, KPD): next-impl #2 **device-free 선택 코어 ✅ 착수** —
+  `STT2RegionalModelSelectionPolicy`(`isSlotSelectable`/`plan`)가 카탈로그 `app_language_selection`
+  + `required_acceptance_proof_keys`를 반영해 app language→proven slot 아니면 fallback을 결정. 전량
+  fail-closed(현 카탈로그 모든 slot blocked → 항상 `large_multilingual` fallback, 동작 변화 0). 뷰/배선 0,
+  테스트 6. **잔여(Dex/오너 레인)**: 카탈로그 JSON decode+`plan` 배선, 모델 artifact 선택, checksum/byte/
+  license/runtime/privacy/quality/connected-device performance proof, 카탈로그 gate flip.
+  근거: handoff `20260708T-kpd-stt2-app-language-selection-planning-core.md`.
 - Next implementation:
   1. Build separate STT2 model list/download surface.
   2. Add app-language-aware STT2 selection planning for Korean/German and
