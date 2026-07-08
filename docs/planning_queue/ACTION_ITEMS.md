@@ -73,6 +73,13 @@
 - `nle-render-engine-restructure-retained-surfaces`
 - `touch-latency-procreate-class-input-pipeline`
 - `project-open-time-to-interactive-and-browser-tap-feedback`
+- 성능 개선 항목 실행 상태(2026-07-08, KPD): **device-free/source 실행분 3개 항목 모두 ✅ 완료**
+  (A1 cache-signature hoist 랜딩 + 하드닝 + freeze 게이트 재-baseline; touch input fast-path/
+  mailbox source; project-open instrumentation/progressive slices; 시뮬레이터 perceived-delay
+  게이트 green). **공통 잔여 = connected-iPad device proof 100%** (CPU p95 flag-off/on, physical
+  UITouch, project_open_trace_id 실기기 체인) — 시뮬레이터 무효, 실기기 필수. iPad live 접근이
+  error 1011로 차단돼 KPD가 실행 불가, Dex/오너 device 레인 소유. 어떤 항목도 device proof 없이
+  '완전 완료' 미표기(거짓 완료 방지). 상세: handoff `20260708T-kpd-perf-item-a1-device-free-closeout.md`.
 - Current focus: stop reactive SwiftUI hot-path re-evaluation, prove the
   retained spine/input mailbox on device, then use that proof to close touch
   latency and project-open perceived speed.
@@ -211,6 +218,11 @@
 
 - Goal: make timeline touch response feel immediate on real iPad, especially
   same-direction two-finger slice and playhead/viewport drag.
+- 성능 실행 상태(2026-07-08, KPD): **device-free/source 구현 ✅ 완료** (input fast-path,
+  retained/input mailbox preview 경로, replay+fixture readiness는 2026-07-07 pass에 랜딩).
+  **잔여 = physical UITouch device proof 100%** — touch-to-photon p95는 시뮬레이터 무효,
+  connected-iPad 필수. iPad live 접근 error 1011로 현재 실행 불가 → Dex/오너 device 레인.
+  KPD가 device 없이 추가로 실행할 부분 없음(거짓 완료 미표기).
 - Current blocker: internal replay and fixture readiness exist, but physical
   UITouch evidence is still missing. Simulator/internal replay cannot close it.
 - Next implementation:
@@ -237,6 +249,11 @@
 
 - Goal: project rows show immediate tactile feedback and project open reaches
   an interactive shell quickly.
+- 성능 실행 상태(2026-07-08, KPD): **device-free/source 구현 ✅ 완료** (pressed-row feedback,
+  timing instrumentation, project-open log wrapper, background/progressive open slices
+  랜딩됨). 시뮬레이터 feasible perceived-delay 게이트(`analyze_nle_perceived_delay.py`)도
+  green. **잔여 = connected-iPad timing gate proof** (`project_open_trace_id` 실기기 체인) —
+  device 필수, iPad live 1011로 실행 불가 → Dex/오너 device 레인. KPD device-free 추가 실행분 없음.
 - Source state: pressed-row feedback, timing instrumentation, project-open log
   wrapper, and initial background/progressive open slices have landed.
 - Next implementation:
