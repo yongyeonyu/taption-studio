@@ -159,7 +159,12 @@
 - Performance technique backlog (OSS + 상용 리서치 유래, 후보):
   - ✅ 랜딩된 순수 KPD seam (Dex가 배선): `TimelineIntervalIndex`(L1/L3, O(log n) 컬링/히트테스트, 9e37221b4);
     `SingleSlotMailbox`(B1/J5, per-tick Task 할당 제거 mailbox, 3b1dc265e);
-    `TimelineRenderChunkPlanner`(F3/F4/N7, 청크 사전렌더+샤딩 export, 83a205f4f). 전부 focused 테스트 green.
+    `TimelineRenderChunkPlanner`(F3/F4/N7, 청크 사전렌더+샤딩 export, 83a205f4f);
+    `PerfSignpost`(M4, 계측 어휘 잠금 — 게이트↔emit drift 차단, 673a9748b). 4 seam 29 focused 테스트 green.
+    코드리뷰 완료(전부 CLEAN, chunkCount 오버플로만 수정). Dex 배선 진행: 룰러 cut-boundary 편집 + Priority-2
+    per-tick Task 제거 + reactive-body trace 랜딩(49e189541), KPD advisory ADOPT 판정.
+  - Dex 잔여(마무리): cache-signature hoist(generation-token 설계는 KPD advisory 20260708T 참조) + 벤치
+    게이트 flag-off/on device paired proof + fixed-center/키보드/manual-VAD device proof + 릴리즈/iPad.
   근거 문서 `docs/nle_engine/PERF_TECHNIQUE_RESEARCH_20260708.md` (상용/Apple·WWDC/Zed +
   SwiftUI·Metal + Blender/Kdenlive/Shotcut/Olive/MLT/Remotion/OpenCut 종합). 전부 후보 —
   적용은 Dex 렌더-코어 + connected-iPad device proof, 벤치는
