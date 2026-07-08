@@ -15,7 +15,25 @@
 
 ## 2026-07-08
 
-### `perf-item-a1-hoist-device-free-closeout` (KPD)
+### `editor-mode-boundary-double-highlight` (#4, KPD)
+
+- 범위: `editor-mode-bug-batch-20260708` #4 경계 이중 하이라이트 → 오른쪽 선택.
+- 완료: `<<`/`>>` 경계 점프 후 `syncEditorSelectionAfterBoundaryJump()`가 half-open 오른쪽 active
+  세그먼트로 selection을 즉시 sync(`displayedSubtitleFrameIndex` 기준), pending override/deferral clear.
+  순수 코어 `PlaybackSubtitleSync.boundaryJumpSelectionID`. PR #1 merge → main(01.00.70), Dex 동일 접근
+  독립 구현으로 교차검증. 최신 01.00.71(128) device-issue 목록에 미재현(#1 playhead·#2 perf만) → 동작 확인.
+- 검증: PlaybackSubtitleSyncTests +4, ContentViewModelTests+PlaybackSelection +3 green.
+
+### `playhead-pill-handle-diagnostic-rail-gap-band` (Issue 1-A, KPD 진단 → Dex land)
+
+- 범위: 01.00.71(128) 로그 `playhead_time_widget_placement_sample` 12건 fail
+  (`playhead_handle_y_out_of_rail=true`, handle 565.5 vs rail min 568).
+- 근본원인(KPD 진단): 핸들은 이미 클립↔자막 gap 중앙(`gapCenterY`)에 정상 배치(오너 요구 충족).
+  진단의 expectedRail만 target **행 프레임**(`subtitleSegmentsWidgetFrame`/`waveformWidgetFrame`)을
+  기준해 gap 중앙 핸들을 오판. 시각 배치 정상, 진단 rail 밴드 불일치.
+- 완료: Dex(`8362d04b`)가 시각 배치는 유지하고 진단 기준만 gap band로 변경(1-A 채택). PlayheadVisualStateTests green.
+
+
 
 - 범위: item 1 `nle-render-engine-restructure-retained-surfaces`의 A1
   cache-signature hoist(147b10129, Dex 랜딩) device-free 마무리. 성능 개선
