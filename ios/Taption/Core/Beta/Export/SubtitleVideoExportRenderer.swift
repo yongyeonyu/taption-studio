@@ -419,6 +419,15 @@ enum SubtitleVideoExportRenderer {
         var cachedBuffer: CVPixelBuffer?
         var cachedBufferSignature: String?
 
+        // Variable-frame-rate output: append a sample only when the visible
+        // content changes (a cue/gap boundary). The appended frame persists until
+        // the next appended sample, so a long run of identical frames costs a
+        // single append + encode instead of thousands. A final sample is appended
+        // after the loop so the track still spans the full source duration.
+        var lastAppendedSignature: String?
+        var appendedAnyFrame = false
+        var lastAppendedFrame = -1
+
         await reportProgress(0)
 
         for frame in 0..<plan.totalFrames {
@@ -452,37 +461,42 @@ enum SubtitleVideoExportRenderer {
                 activeCueImage = nil
             }
 
-            try await waitUntilReadyForMoreMediaData(writerInput, writer: writer)
+            if !appendedAnyFrame || lastAppendedSignature != activeCueSignature {
+                try await waitUntilReadyForMoreMediaData(writerInput, writer: writer)
 
-            if cachedBuffer == nil || cachedBufferSignature != activeCueSignature {
-                guard let pixelBuffer = SubtitleVideoExportRenderBuffers.makePixelBuffer(from: pool) else {
+                if cachedBuffer == nil || cachedBufferSignature != activeCueSignature {
+                    guard let pixelBuffer = SubtitleVideoExportRenderBuffers.makePixelBuffer(from: pool) else {
+                        writerInput.markAsFinished()
+                        writer.cancelWriting()
+                        throw SubtitleVideoExportRenderError.pixelBufferCreationFailed
+                    }
+                    guard autoreleasepool(invoking: { SubtitleVideoExportRenderBuffers.clearPixelBuffer(pixelBuffer, image: activeCueImage) }) else {
+                        writerInput.markAsFinished()
+                        writer.cancelWriting()
+                        throw SubtitleVideoExportRenderError.pixelBufferCreationFailed
+                    }
+                    cachedBuffer = pixelBuffer
+                    cachedBufferSignature = activeCueSignature
+                }
+
+                guard let pixelBuffer = cachedBuffer else {
                     writerInput.markAsFinished()
                     writer.cancelWriting()
                     throw SubtitleVideoExportRenderError.pixelBufferCreationFailed
                 }
-                guard autoreleasepool(invoking: { SubtitleVideoExportRenderBuffers.clearPixelBuffer(pixelBuffer, image: activeCueImage) }) else {
+
+                let presentationTime = CMTime(
+                    seconds: Double(frame) / plan.fps,
+                    preferredTimescale: preferredTimescale
+                )
+                guard adaptor.append(pixelBuffer, withPresentationTime: presentationTime) else {
                     writerInput.markAsFinished()
                     writer.cancelWriting()
-                    throw SubtitleVideoExportRenderError.pixelBufferCreationFailed
+                    throw SubtitleVideoExportRenderError.appendFailed
                 }
-                cachedBuffer = pixelBuffer
-                cachedBufferSignature = activeCueSignature
-            }
-
-            guard let pixelBuffer = cachedBuffer else {
-                writerInput.markAsFinished()
-                writer.cancelWriting()
-                throw SubtitleVideoExportRenderError.pixelBufferCreationFailed
-            }
-
-            let presentationTime = CMTime(
-                seconds: Double(frame) / plan.fps,
-                preferredTimescale: preferredTimescale
-            )
-            guard adaptor.append(pixelBuffer, withPresentationTime: presentationTime) else {
-                writerInput.markAsFinished()
-                writer.cancelWriting()
-                throw SubtitleVideoExportRenderError.appendFailed
+                lastAppendedSignature = activeCueSignature
+                appendedAnyFrame = true
+                lastAppendedFrame = frame
             }
 
             let progress = Double(frame + 1) / Double(max(plan.totalFrames, 1))
@@ -490,6 +504,25 @@ enum SubtitleVideoExportRenderer {
             if percent != lastReportedPercent {
                 lastReportedPercent = percent
                 await reportProgress(progress)
+            }
+        }
+
+        // The last content run only contributed a sample at its first frame, so
+        // re-append it at the final frame time to make the track span the full
+        // source duration instead of ending at the last content change.
+        if plan.totalFrames > 0,
+           appendedAnyFrame,
+           lastAppendedFrame != plan.totalFrames - 1,
+           let pixelBuffer = cachedBuffer {
+            try await waitUntilReadyForMoreMediaData(writerInput, writer: writer)
+            let finalPresentationTime = CMTime(
+                seconds: Double(plan.totalFrames - 1) / plan.fps,
+                preferredTimescale: preferredTimescale
+            )
+            guard adaptor.append(pixelBuffer, withPresentationTime: finalPresentationTime) else {
+                writerInput.markAsFinished()
+                writer.cancelWriting()
+                throw SubtitleVideoExportRenderError.appendFailed
             }
         }
 

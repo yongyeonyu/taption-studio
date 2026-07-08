@@ -808,13 +808,13 @@ new source fix.
   - 로그 `TaptionLogs20260709074238`(01.00.71 = **fix 미포함 구빌드**): 3840×368 자막전용,
     **45,644 프레임**, 2회 모두 취소(110s/17s 후 = 느려서 포기, 크래시 아님). → **다음 단계 = PR #7
     빌드로 재측정**(fix #1 실효 확인).
-  - **추가 레버(다음, 검증 필요) — VFR sparse-append**: 자막전용은 내용이 컷 경계에서만 바뀌므로
-    프레임마다 append 대신 **컷 경계에서만 1회 append**(PTS=경계 프레임), 다음 append까지 그 프레임 표시.
-    45,644 → ~2×cue수(수백)로 인코더/append 작업 수십 배 감소. 구현=`renderSync` fix#1 루프에
-    `lastAppendedSignature` 게이트 + 마지막 프레임 강제 append로 총 길이 고정.
-    **트레이드오프/오너 결정 필요**: 출력이 가변 프레임레이트(VFR) → 시간기반 합성/번인 소비는 안전하나
-    사용자 파일로 임의 앱에서 열 때 호환성 확인 필요. 대안: 자막전용 CFR 유지 + overlay fps/해상도 하향.
-    device 재측정(fix #1) 후 채택 결정.
+  - **VFR sparse-append 구현됨 (PR #7, 오너 승인 후 랜딩, device 검증 대기)**: 자막전용은 내용이 컷
+    경계에서만 바뀌므로 `renderSync`가 프레임마다 append하던 것을 **콘텐츠 변경 시에만 append**하도록
+    게이트(`lastAppendedSignature`) + 루프 후 마지막 프레임 1회 강제 append로 총 길이 고정. 45,644 →
+    ~콘텐츠 런 수(수백)로 인코더/append 작업 수십 배 감소. 출력은 **가변 프레임레이트(VFR)** — 오너가
+    사용자 파일 VFR 허용 결정함. **device 검증 필요**: (a) 출력 총 길이 = 소스 길이(±1프레임), (b) 컷
+    타이밍 정확, (c) 재생/외부앱 열기 정상, (d) 실측 속도 개선. 문제 시 대안=CFR 유지 + overlay
+    fps/해상도 하향.
 - AV1 current-path 정책(고정): 현재 AV1 release path는 direct original-AV1 editor playback이 아니라 AV1 detection → HEVC compatibility transcode → native AVPlayer editing이다.
   Direct original-AV1 editor playback은 별도 future gate이며, 활성 문서에 direct-AV1 계약으로
   기술하지 않는다(`audit_av1_current_path.py` 가드).
