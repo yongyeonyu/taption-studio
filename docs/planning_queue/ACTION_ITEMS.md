@@ -506,6 +506,9 @@ new source fix.
 - Clean-room SRT sidecar + original-video passthrough export remains deferred.
   Promotion requires owner request, AVAssetExportSession passthrough feasibility,
   codec/container fallback policy, and UX proof.
+- AV1 current-path 정책(고정): 현재 AV1 release path는 direct original-AV1 editor playback이 아니라 AV1 detection → HEVC compatibility transcode → native AVPlayer editing이다.
+  Direct original-AV1 editor playback은 별도 future gate이며, 활성 문서에 direct-AV1 계약으로
+  기술하지 않는다(`audit_av1_current_path.py` 가드).
 - Proprietary/undocumented native project formats remain unproven until official
   docs, vendor permission, or owner-provided samples exist.
 - Default-on/cutover for any retained-engine path remains closed until current
