@@ -37,4 +37,10 @@ transport geometry tuning for iPad device verification.
   `EditorFrameLayoutTests`, `EditorPlayheadSliceActionPolicyTests`,
   `SubtitleFrameTrackCacheGenerationTests`, and `SubtitleTimelineRowsTests`.
 - Generic iOS build passed.
-- Archive/export/upload proof is pending for build `126`.
+- Archive succeeded:
+  `ios/Reports/Archives/Taption-01.00.69-126.xcarchive`.
+- Export succeeded:
+  `ios/Reports/TestFlightExport/01.00.69-126/Taption.ipa`.
+- TestFlight upload succeeded and processed as `VALID` / `INTERNAL_ONLY`.
+  Delivery UUID: `a18d4f57-c3ef-4612-95f4-c176ba6e0cbe`.
+  Upload log: `ios/Reports/Logs/testflight-upload-01.00.69-126.log`.
