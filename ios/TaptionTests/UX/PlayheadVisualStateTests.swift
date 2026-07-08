@@ -139,6 +139,15 @@ struct PlayheadVisualStateTests {
         #expect(!diagnostics.gripDetachedWhileIdle)
     }
 
+    @Test func playheadPlacementTransactionAlsoMovesGripForDownwardSliceVisualOffset() {
+        let gripCenterY = PlayheadPlacementTransactionDiagnosticPolicy.redGripCenterY(
+            gripRestingCenterY: 155,
+            dragOffsetY: 12
+        )
+
+        #expect(gripCenterY == 167)
+    }
+
     @Test func playheadWidgetPlacementDiagnosticsCoalesceOnlyCleanPlaybackMovement() {
         #expect(
             !PlayheadWidgetPlacementDiagnosticPolicy.shouldLog(

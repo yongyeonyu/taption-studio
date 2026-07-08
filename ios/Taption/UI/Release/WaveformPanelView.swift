@@ -89,7 +89,7 @@ struct WaveformPanelView: View {
                     circleY: waveformPlayheadCenterY,
                     allowsPan: false,
                     allowsPinch: false,
-                    showsPlayheadMarker: sliceEditTarget == .clip,
+                    showsPlayheadMarker: false,
                     playheadVisualState: playheadVisualState,
                     isPlayheadSnapped: isPlayheadSnapped,
                     scrubGesturePriority: .highPriority,

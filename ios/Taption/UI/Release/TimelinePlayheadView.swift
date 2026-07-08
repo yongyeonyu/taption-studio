@@ -141,10 +141,9 @@ enum PlayheadPlacementTransactionDiagnosticPolicy {
     static let tolerance: CGFloat = 0.5
 
     static func redGripCenterY(gripRestingCenterY: CGFloat, dragOffsetY: CGFloat) -> CGFloat {
-        guard dragOffsetY < 0 else { return gripRestingCenterY }
         return gripRestingCenterY + SubtitleSegmentSliceGesture.playheadSliceOffsetY(
             translationY: dragOffsetY,
-            maxOffsetY: 0
+            maxOffsetY: abs(dragOffsetY)
         )
     }
 
@@ -919,16 +918,12 @@ struct PlayheadInteractiveSliceOverlay: View {
     }
 
     private var redKnobCenterY: CGFloat {
-        let offsetY = isDragging ? dragCurrentLocY - dragStartLocY : externalSliceDragOffsetY
-        return PlayheadPlacementTransactionDiagnosticPolicy.redGripCenterY(
-            gripRestingCenterY: gripRestingCenterY,
-            dragOffsetY: offsetY
-        )
+        draggingKnobCenterY
     }
 
     private var redKnobOpacity: Double {
         let offsetY = isDragging ? dragCurrentLocY - dragStartLocY : externalSliceDragOffsetY
-        if offsetY < 0 {
+        if offsetY != 0 {
             let progress = min(1.0, abs(offsetY) / SubtitleSegmentSliceGesture.playheadSliceSplitThreshold)
             return 0.3 + 0.7 * Double(progress)
         }

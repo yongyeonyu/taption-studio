@@ -336,6 +336,13 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(spineBranch.contains("showsLine: false"))
     }
 
+    @Test func waveformPanelSuppressesLegacyClipAreaPlayheadPill() throws {
+        let source = try sourceText("Taption/UI/Release/WaveformPanelView.swift")
+
+        #expect(source.contains("showsPlayheadMarker: false"))
+        #expect(!source.contains("showsPlayheadMarker: sliceEditTarget == .clip"))
+    }
+
     @Test func globalCanvasShowsNLEClipSelectionDimming() throws {
         let canvasSource = try sourceText("Taption/UI/Release/SubtitleGlobalCanvasView.swift")
         let panelSource = try sourceText("Taption/UI/Release/VideoTimelinePanels.swift")
@@ -687,6 +694,7 @@ struct NLEClipStripTimelineLayoutTests {
         )
         #expect(actionSourceForSplit.contains("let didSplit = onSplitNLEClip"))
         #expect(actionSourceForSplit.contains("if didSplit"))
+        #expect(!actionSourceForSplit.contains("onSelectNLEClip(clipID)"))
     }
 
     @Test func trackpadSliceVisualOffsetSkipsDuplicateNoopUpdatesBeforeLogging() throws {

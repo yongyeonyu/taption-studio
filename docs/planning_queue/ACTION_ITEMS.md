@@ -529,6 +529,15 @@
 - **#6 일반모드 0% 줌 느림(긴급)** [perf profile, KPD/Dex]:
   0%줌=전체 블록 가시→컬링 이득 0 + 전체 렌더. 로그 `timeline_frame_x_cache_rebuild 3192` +
   `subtitle_static_render_surface_rebuilt 2059`. 저줌 LOD(블록 밀도 축소) 또는 static-surface 재빌드 thrash 제거. Instruments로 병목 특정 후.
+- **#7 편집모드 비디오 위젯 `ㄴ` 리사이즈 입력 지연** [perf/debug, KPD]:
+  최신 오너 로그 `TaptionLogs-20260708-182324.txt` 기준 편집모드 비디오 위젯 확대/축소가 느림. `editor_layout_l_handle_drag`,
+  `keyboardEditingFrames`/landscape editing frame 재계산, video widget resize fan-out, SwiftUI publish 수를 분리 계측하고
+  frame update를 값 게이트/leaf 격리/drag coalescing 중 가장 작은 조치로 줄일 것. Dex/device proof 전에는 완료 표기 금지.
+- **#8 편집모드 키보드 숨기기 1회 실패(`<<`/`>>` 경계 이동 직후)** [debug, KPD]:
+  최신 오너 로그 `TaptionLogs-20260708-182324.txt` 기준 경계 점프 후 keyboard hide가 한 번에 닫히지 않음.
+  가설: `timelineNavigationFocusFrame`/editing cursor 부재 또는 boundary jump selection sync 직후
+  `EditorTextInputNavigationController` focus registration이 남아 hide 결정을 되돌림. `input_keyboard_responder_lifecycle`,
+  `keyboard_hide`, `timeline_navigation_focus_frame`, `editing_*` 필드로 재현 경로를 좁히고 수정안 제출.
 
 ### `timeline-movement-fanout-reduction-perf`
 
