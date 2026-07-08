@@ -59,16 +59,42 @@ struct EditorFrameLayoutTests {
 
         #expect(layout.slot(for: .timelineStack)?.percentRect == EditorFramePercentRect(minX: -50, maxX: 24, minY: 30, maxY: 80))
         #expect(layout.slot(for: .subtitleEditor)?.percentRect == EditorFramePercentRect(minX: -50, maxX: 34, minY: 80, maxY: 100))
-        #expect(layout.slot(for: .mainPlayback)?.percentRect == EditorFramePercentRect(minX: -12, maxX: 12, minY: 0, maxY: 18))
+        #expect(layout.slot(for: .mainPlayback)?.percentRect == EditorFramePercentRect(minX: 0, maxX: 24, minY: 0, maxY: 18))
         #expect(layout.slot(for: .videoPlayer)?.percentRect == EditorFramePercentRect(minX: 34, maxX: 50, minY: 0, maxY: 100))
         #expect(layout.slot(for: .specialButtons)?.percentRect == EditorFramePercentRect(minX: 24, maxX: 34, minY: 0, maxY: 70))
         #expect(layout.slot(for: .zoomWidget)?.percentRect == EditorFramePercentRect(minX: 24, maxX: 34, minY: 70, maxY: 80))
 
         #expect(layout.slot(for: .timelineStack)?.frame.isAlmostEqual(to: CGRect(x: 0, y: 180, width: 740, height: 200)) == true)
-        #expect(layout.slot(for: .mainPlayback)?.frame.isAlmostEqual(to: CGRect(x: 380, y: 428, width: 240, height: 72)) == true)
+        #expect(layout.slot(for: .mainPlayback)?.frame.isAlmostEqual(to: CGRect(x: 500, y: 428, width: 240, height: 72)) == true)
         #expect(layout.slot(for: .videoPlayer)?.frame.isAlmostEqual(to: CGRect(x: 840, y: 100, width: 160, height: 400)) == true)
         #expect(layout.slot(for: .subtitleEditor)?.frame.isAlmostEqual(to: CGRect(x: 0, y: 100, width: 840, height: 80)) == true)
         #expect(layout.slot(for: .specialButtons)?.frame.isAlmostEqual(to: CGRect(x: 740, y: 220, width: 100, height: 280)) == true)
+    }
+
+    @Test func landscapeEditingMainPlaybackFollowsVideoResizeWithoutOverlappingPlayer() throws {
+        let narrowVideoLayout = try #require(EditorFrameLayout.landscapeEditing(
+            containerSize: CGSize(width: 1000, height: 800),
+            topReservedHeight: 100,
+            keyboardHeight: 300,
+            videoStartX: 34
+        ))
+        let wideVideoLayout = try #require(EditorFrameLayout.landscapeEditing(
+            containerSize: CGSize(width: 1000, height: 800),
+            topReservedHeight: 100,
+            keyboardHeight: 300,
+            videoStartX: 10
+        ))
+
+        let narrowPlayback = try #require(narrowVideoLayout.slot(for: .mainPlayback)?.frame)
+        let narrowVideo = try #require(narrowVideoLayout.slot(for: .videoPlayer)?.frame)
+        let widePlayback = try #require(wideVideoLayout.slot(for: .mainPlayback)?.frame)
+        let wideVideo = try #require(wideVideoLayout.slot(for: .videoPlayer)?.frame)
+
+        #expect(widePlayback.minX < narrowPlayback.minX)
+        #expect(widePlayback.maxX <= wideVideo.minX)
+        #expect(narrowPlayback.maxX <= narrowVideo.minX)
+        #expect(widePlayback.width == narrowPlayback.width)
+        #expect(widePlayback.height == narrowPlayback.height)
     }
 
     @Test func landscapeEditingVideoStartXClampsToUsableControlRail() {
