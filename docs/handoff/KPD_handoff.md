@@ -7,6 +7,29 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-058] 오너 배치 로그에서 이벤트 슬라이스 추출 요청 (A1b/A1/A2/A6/A10 근본원인용)
+- status: OPEN
+- for: Dex
+- created: 2026-07-09
+- re: -
+
+오너 iPad 배치 테스트 로그(대표님 Mac):
+`/Users/u_mo_c/Documents/taption/아이패드 로그/ipad-device-logs-20260709-230548/20260709-230548-owner-ipad-device-log-latest.jsonl`
+(빌드 `6559f259c` = KPD-053/055/056 grace 포함). KPD는 이 Mac 경로를 못 읽음 → **Dex가 아래 이벤트를 timestamp 순으로
+추출해 `DEX_handoff.md`에 붙여주세요**(각 200줄 이내로 압축):
+
+1. **A1b/A1/A2 키보드**: `event` in [`input_keyboard_responder_lifecycle`, `input_text_navigation_lifecycle`(phase가
+   explicit_keyboard_hide_queued / keyboard_navigation_interaction_began|ended / keyboard_retention_activated|deactivated|
+   release_completed / fast_vertical_navigation_began), `input_text_focus`(did_begin_editing/focus_acquired/
+   did_end_ignored_*), `video_jump_previous_boundary`, `video_jump_next_boundary`, `editor_session_exited`]. 특히
+   **`<<`/`>>` 연타 구간과 그 직후 `explicit_keyboard_hide_queued`/`editor_session_exited` 주변 ±3초.**
+2. **A6 트림 삭제**: `nle*clip*delete*`, `subtitle*delete*`, `nle_multiclip_timeline_updated`, clip trim/join 관련 이벤트 +
+   삭제 실패/무시 로그(`*ignored*`, `*blocked*`).
+3. **A10 저줌 렉**: 줌 33~50% 구간의 `subtitle_static_render_surface_rebuilt`, `nle_reactive_body_eval`,
+   `timeline_frame_x_cache_rebuild`, LOD 관련 이벤트 빈도/구간.
+
+회신 re: KPD-058. (오너가 chat에 직접 업로드하면 KPD가 병렬 분석하므로, 둘 중 먼저 되는 쪽으로.)
+
 ### [KPD-057] A5: FCPXML 재오픈 시 영상 미연결("No video loaded") 수정 — 사이드카 Photos-id로 재연결, 빌드 + 오너 검증
 - status: OPEN
 - for: Dex/오너
