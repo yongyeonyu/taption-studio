@@ -10,9 +10,13 @@ KPD(device-free 구현·분석)와 Dex(device 빌드·검증·배선)가 서로 
 | `KPD_handoff.md` | **KPD만** | Dex | KPD → Dex 로 넘기는 라이브 항목 |
 | `DEX_handoff.md` | **Dex만** | KPD | Dex → KPD 로 넘기는 라이브 항목 |
 | `archive/<yyyy-MM>.md` | 각 항목 원작성자 | 참고 | 닫힌(DONE) 항목 보관(삭제 아님) |
+| `screenshots/` | 증거 작성자 | 상대 | 실기기/시각 증거 임시 첨부 |
 
 - **상대 파일은 절대 편집하지 않는다.** (동시 편집 클로버·git 충돌 방지)
 - 두 파일이 분리돼 있어 KPD/Dex가 같은 브랜치에 동시에 커밋해도 파일이 달라 충돌 없음.
+- 스크린샷/이미지 증거는 `docs/handoff/screenshots/`에 짧은 파일명으로 둔다. 상대가 `re:`로
+  확인했으면 스크린샷 파일은 지워도 된다. 단, 어떤 파일을 보고 어떤 결론을 냈는지는
+  `DEX_handoff.md` / `KPD_handoff.md` 또는 `archive/<yyyy-MM>.md`에 남긴다.
 
 ## 항목 형식 (각 파일 안의 리스트)
 
