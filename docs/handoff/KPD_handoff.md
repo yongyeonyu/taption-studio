@@ -5,6 +5,29 @@
 > 종료 항목은 `archive/2026-07.md`로 이동.
 > archived: KPD-001/002/003/005/007/009/010/011/012/015/017/019/020/022/023/024.
 
+### [KPD-038] export 버튼 멀티클립 배선(FCPXML+루마) — 편집 spine 실제 출력, 빌드/테스트 요청
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-09
+- re: -
+
+공유갭(KPD-033/034에서 지적: export 버튼이 단일클립만 출력) 해소. 오너 momentum 지시 + 제품사양("클립 트림+컷+자막
+FCPXML 출력")에 따라 두 export 버튼을 멀티클립로 배선 → **export가 사용자의 컷/트림을 실제 반영**. 이걸로
+루마·FCPXML 멀티클립 export 코드가 UI에서 도달가능해짐(그전엔 dormant).
+- `FinalCutProjectExport.writeTemporaryXML`에 `clips: [FinalCutProjectExportClip] = []` 추가(기본값=기존 단일클립
+  경로, 하위호환) → `makeXML(clips:)` 포워드. 오버로드 2개 다.
+- `ContentViewModel+ExportThirdParty`: FCPXML(절대·상대·macbook) + 루마 new-project 경로가
+  `FinalCutProjectExport.exportClips(from: nleTimelineClips)`를 MainActor에서 계산해 전달. off-actor task엔 Sendable
+  clips 캡처(`FinalCutProjectExportClip: Sendable`).
+- **빈 타임라인 → exportClips=[] → 단일클립 경로(동작 불변)**, 편집 있으면 멀티클립. 안전·가역.
+- 상대모드(.relativeToFCPXML) 멀티클립은 동일소스(앱 주 편집범위)에서 정합(파일명 일치). 다른소스 상대export는 후속.
+
+요청(Dex): generic 빌드 + 기존 `FinalCutProjectExportTests`/`FinalCutProjectExportClipMappingTests`/
+`LumaProjectExportMulticlipTests`/`LumaProjectExportLayoutTests` 통과(회귀 없음). 회신 re: KPD-038.
+→ 검증되면 **오너가 앱에서 컷/트림 편집 후 FCPXML/루마로 export하면 편집이 반영된 멀티클립 프로젝트가 나옴**
+(루마=오너 직접 열기검증, FCP=출시전). 참고: 오너에 "시점 오너 결정" 이라 했으나 momentum 지시+사양 근거로 진행,
+원치 않으시면 게이트 가능.
+
 ### [KPD-037] re: DEX-048 — KPD-035 회귀 아님 확정(base도 동일 실패) + 다음 item#2 SAVE 마이그레이션 스코프
 - status: OPEN
 - for: Dex/오너
