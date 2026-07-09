@@ -718,6 +718,25 @@ final class ContentViewModel: ObservableObject {
         if shouldResetAdminMode {
             AppEnvironment.adminModeOverride = nil
         }
+        #if DEBUG
+        // Test-only automation override (Dex device lane): a DEBUG internal-channel
+        // launch with AISS_TEST_FORCE_ADMIN_MODE=1 enters the internal/admin product
+        // surface so forced exports (subtitle-only VFR / burned) clear
+        // ProductSurfaceGatingPolicy. Set before the feature snapshot / internal
+        // build config below so they see it. Compiled out of release entirely — the
+        // hard reset contract above is untouched there.
+        if appEnvironment.channel == .internalBuild,
+           ProcessInfo.processInfo.environment["AISS_TEST_FORCE_ADMIN_MODE"] == "1" {
+            AppEnvironment.adminModeOverride = true
+            AutomationLogger.shared.log(
+                "test_force_admin_mode_enabled",
+                fields: [
+                    "status": .string("ok"),
+                    "channel": .string(appEnvironment.channel.rawValue)
+                ]
+            )
+        }
+        #endif
         let resolvedProductManager = productManager ?? ProductManager(appEnvironment: appEnvironment)
         let resolvedMonetizationManager = monetizationManager ?? MonetizationManager(appEnvironment: appEnvironment)
         if NSClassFromString("XCTestCase") == nil && ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
