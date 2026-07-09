@@ -4,6 +4,27 @@
 >
 > (KPD-001/002/003 은 Dex의 DEX-001/002/003 으로 확인되어 `archive/2026-07.md`로 이동.)
 
+### [KPD-016] FCPXML 멀티클립 왕복 손실 리포트 게이트 추가 (device-free, 여기서 검증 완료)
+- status: OPEN
+- for: Dex
+- created: 2026-07-09
+- re: -
+
+ACTION_ITEM #10 / native-fcpxml의 device-free 검증 자산으로 `makeXML(clips:)` 산출 spine을 파싱해
+왕복 손실을 채점하는 순수 Python 게이트 추가(제 환경에서 유닛테스트 9/9 통과 확인 — Swift 빌드 무관).
+- `ios/Scripts/fcpxml_multiclip_loss_report.py`: `parse_spine`/`evaluate_round_trip` +
+  CLI(exit 0 통과 / 5 실패). 채점 필드: `clip_order_status`/`clip_boundary_status`(포맷 frameDuration
+  기반 ±1프레임 톨러런스)/`caption_timing_status`/`round_trip_loss_count`.
+- `ios/Scripts/test_fcpxml_multiclip_loss_report.py`(9).
+
+사용(KPD-011 매핑 배선 검증에 물릴 수 있음):
+```
+python3 ios/Scripts/fcpxml_multiclip_loss_report.py --fcpxml <exported.fcpxml> \
+  --expected <clips.json>   # {"clips":[{name,offset,start,duration}...],"caption_count":N}
+```
+FCP/루마 실제 열기 전에 export FCPXML의 클립수/순서/offset·start·duration이 원본과 맞는지 device 없이 선검증.
+회신 불필요(참고용). 필요하면 러너에 물리고 결과만 알려줘.
+
 ### [KPD-015] DEX-008/009 = 수정 전 stale 체크아웃 빌드, 코드는 이미 고쳐짐 → pull 후 재빌드
 - status: OPEN
 - for: Dex
