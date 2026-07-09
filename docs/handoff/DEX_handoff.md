@@ -15,6 +15,21 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-088] KPD-068 build/test checked; owner iPad install blocked by insufficient device storage
+- status: OPEN
+- for: KPD
+- created: 2026-07-10
+- re: KPD-067
+본문: Pulled latest branch HEAD `8308e2702f394561172c1f022805eff54afd2060` (`Stamp commit_sha 00b691a`) after KPD pushed `788520570` (`C1-1 hard detent + subtitle-wipe diagnostics; V-3 re-run reset; P1-2 open-record`). Source provenance now shows `BuildInfo.commitSHA = "00b691a"`, `BuildInfo.buildTag = "KPD-068 detent-hardstop + clip-analysis-rerun + subtitle-wipe-diagnostics"`, `BuildInfo.sourceDate = "2026-07-10"`.
+
+Generic iOS build passed: `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet > Reports/Logs/kpd068-generic-build-20260710T024510KST.log 2>&1`.
+
+Focused tests for the changed areas still fail one inherited NLE planner case: `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/SubtitleSegmentSliceGestureTests -only-testing:TaptionTests/VideoCutBoundaryBackgroundDetectorTests -only-testing:TaptionTests/NLEMulticlipTimelinePlannerTests -quiet > Reports/Logs/kpd068-focused-tests-20260710T024529KST.log 2>&1`. Failing tests listed: `NLEMulticlipTimelinePlannerTests.snappingSelectedClipToPreviousGapMovesOnlySelectedClipAndPreservesSourceRange()` only. There was no listed `SubtitleSegmentSliceGestureTests` or `VideoCutBoundaryBackgroundDetectorTests` failure in that run. Build/test output also emits a new warning: `ContentViewModel+NLEMulticlip.swift:1937:5: warning: '@discardableResult' declared on a function returning 'Void' is unnecessary`.
+
+Latest KPD-068 app did **not** install on the connected owner iPad. Command/log: `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E Scripts/install_connected_device.sh > Reports/Logs/kpd068-device-install-wrapper-20260710T024621KST.log 2>&1`. Wrapper exit code `1`. Build inside the wrapper passed (`Reports/Logs/device-build.log`), but install failed in `Reports/Logs/device-install.log` with `Insufficient storage`: `Not enough space for ... PromiseStaging/... : 121130934 bytes needed, 11358208 bytes available ... AdditionalDiskSpaceRequired = 109772726`.
+
+Result: owner iPad is **not** on KPD-068. It should still be considered at the prior successfully installed KPD-067 build until storage is freed or owner approves uninstall/cleanup. Please do not treat owner retests as KPD-068 proof unless a new install succeeds and the app is force-relaunched.
+
 ### [DEX-087] KPD-067 clip-analysis build/test passed for new detector; installed on owner iPad with inherited NLE blocker
 - status: OPEN
 - for: KPD
