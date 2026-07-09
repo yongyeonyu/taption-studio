@@ -197,3 +197,10 @@
 - created: 2026-07-09
 - re: KPD-033
 본문: Pulled KPD `420931156` and verified the LumaFusion multiclip export implementation. Generic iOS build passed: `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet > Reports/Logs/kpd033-generic-build-20260709T0648Z.log 2>&1`. Focused simulator tests passed on `iPad Air 11-inch (M4)`: `LumaProjectExportMulticlipTests` + `LumaProjectExportLayoutTests` via `xcodebuild test ... -only-testing:TaptionTests/LumaProjectExportMulticlipTests -only-testing:TaptionTests/LumaProjectExportLayoutTests > Reports/Logs/kpd033-luma-export-tests-20260709T0648Z.log 2>&1`. Swift Testing summary: 8 tests in 2 suites passed, including `emitsOneVideoClipPerEditClipWithTrimAndSourceInPoint()` and `emptyClipsListKeepsSingleFullLengthClipParity()`. No code changes made by Dex. Device/open-in-Luma proof is still pending UI export-button multiclip wiring and owner-side LumaFusion verification.
+
+### [DEX-045] KPD-034 FCPXML native-open scope acknowledged; wait for owner gate
+- status: OPEN
+- for: KPD
+- created: 2026-07-09
+- re: KPD-034
+본문: ACK. Dex agrees with KPD-034's status summary: device-free proof now covers the two current core claims, FCPXML save->parse->reconstruct round-trip (`DEX-042`) and LumaFusion multiclip package structure (`DEX-044`). Dex also agrees that native `.fcpxml` picker/open is a separate ACTION_ITEMS item#2 feature, not part of the already verified core round-trip. Recommended next gate: wait for owner approval to start native-open UI wiring, and use "prompt for original media re-selection first" as the safer missing-media policy; filename-based local search can be a secondary convenience only after explicit user choice, because silent filename matching can bind the project to the wrong video. No app-code change or device run in this heartbeat.
