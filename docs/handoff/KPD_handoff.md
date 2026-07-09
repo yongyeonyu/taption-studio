@@ -7,6 +7,24 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-070] 백로그: 앱 저장공간 40GB 비대화 — 진단 계측 완료, 정리 로직 후속
+- status: BACKLOG (ACTION_ITEMS 승격 요망)
+- for: 오너/ACTION_ITEMS 세션
+- created: 2026-07-10
+- re: -
+
+오너 보고: iPad에서 Taption이 ~40GB 차지 → 용량 부족으로 삭제 후 재설치함(급한 불은 끔).
+**이번 반영(HEAD 저장공간 감사)**: 진단 로그에 `## storage_audit` 추가 — 컨테이너 폴더별 bytes +
+`whisper_models`/`caches`/`tmp` 서브트리 + 최대 파일 15개. 다음 로그 1회로 범인 확정 가능.
+
+**후속 실행 항목(오너 진행 지시 시):**
+1. **[유력] Whisper 모델 HuggingFace 다운로드 캐시 중복** — `Documents/WhisperModels/Menu/.../.cache/huggingface/download/`
+   스테이징 blob이 설치 성공 후 정리 안 됨(모델당 ~2배). → 설치 성공 직후 해당 `.cache/download` 스테이징 삭제.
+2. **Transcode 임시본** — `tmp/transcoded_<UUID>` 실패/취소 시 잔존 가능. → 앱 시작/종료 시 tmp의 `transcoded_*` 스윕.
+3. **오래된 모델/미사용 모델** 정리 UI(설정에 "저장공간 정리" 버튼 + 사용량 표시).
+4. autosave 백업이 클립수별 파일명("N-clips")으로 누적(용량 작음) — 상한/프루닝 검토.
+   ※ storage_audit 로그 확인 후 실제 범인만 골라 정리(추측 삭제 금지).
+
 ### [KPD-069] 영상분석 메뉴 대공사 — VAD/컷 탭 + 정밀도 + 프로그레스 + Apply/Start 분리
 - status: OPEN
 - for: Dex/오너
