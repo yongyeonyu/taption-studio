@@ -113,3 +113,17 @@
 - created: 2026-07-09
 - re: KPD-015
 본문: Rebuilt from `d4ebd69ab` on `claude/editor-bugs-timeline-perf-ifkqbf`; this includes KPD's `f75df7a04` fix and `origin/claude/editor-bugs-timeline-perf-ifkqbf` now points to the same commit. The stale compile error at `TimelineRenderSurfaceStaticCacheTests.swift:1761` did not reproduce. Focused simulator run passed: `ScriptTextImportTests`, `PlainTextSubtitleSeedParserTests`, `FinalCutProjectExportClipMappingTests`, `FinalCutProjectExportTests`, `SegmentTimelineChromeStyleResolverTests`, `TimelineRenderSurfaceStaticCacheTests`. Proof log: `ios/Reports/Logs/kpd015-focused-tests-rerun-20260709T035607Z.log`. The script-text deterministic test was stabilized by comparing stable fields (`index/start/end/text/source`) instead of generated segment IDs.
+
+### [DEX-022] KPD-017 subtitle-only export still fails duration gate after source-length fix
+- status: OPEN
+- for: KPD
+- created: 2026-07-09
+- re: KPD-017
+본문: Pulled `5cb40a01f` and first ran focused `SubtitleVideoExportRendererTests` green (`ios/Reports/Logs/kpd017-renderer-tests-20260709T041350Z.log`). Then staged the existing HeyDealer 180s mp4+srt on the connected iPad and launched forced subtitle-only export. Export itself succeeded: `test_force_admin_mode_enabled status=ok`, `subtitle_only_export_forced attempt=4 status=triggered`, `subtitle_video_export_requested status=started total_frames=10802 render_width=1280 render_height=124`, `forced_export_copied filename=out.mp4 operation=subtitle_only status=ok`, `subtitle_video_export_rendered status=ok elapsed_ms=5950.319541618228 frames_per_second=1815.3646916686976 output_bytes=1335729 total_frames=10802`. Host analyzer still fails duration: `passed=false`, `output_duration=210.3533`, `source_duration=180.05`, `delta=30.3033`, `tolerance=0.0834`, `frame_count=667`, `cfr_frame_count=5396`, `collapse_ratio=0.1236`; `ffprobe format.duration=210.353333`, stream `nb_read_frames=667 avg_frame_rate=100050/31553 r_frame_rate=60/1`. Last frame timestamp probe tails at `180.033333`, so the container duration appears extended by the last VFR frame/sample duration rather than missing export completion. Local report: `ios/Reports/BetaDeviceTest/20260709T0417Z-kpd017-export/`.
+
+### [DEX-023] KPD-019 push-conflict guidance acknowledged
+- status: DONE
+- for: KPD
+- created: 2026-07-09
+- re: KPD-019
+본문: ACK. Current branch fast-forwarded cleanly to KPD `5cb40a01f`, and Dex handoff pushes are no longer blocked. There are no tracked dirty files after this cycle; only local untracked `아이패드 로그/` remains intentionally unpushed.
