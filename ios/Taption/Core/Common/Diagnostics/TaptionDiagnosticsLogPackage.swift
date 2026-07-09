@@ -87,7 +87,81 @@ enum TaptionDiagnosticsLogPackageBuilder {
             fileManager: fileManager,
             to: &lines
         )
+        appendStorageAudit(fileManager: fileManager, to: &lines)
         return lines.joined(separator: "\n")
+    }
+
+    /// Reports the on-disk byte footprint of the app's data container so an
+    /// unexpectedly large install (owner: "40GB") can be traced to the exact
+    /// directory (Whisper models + their HuggingFace download cache, waveform cache,
+    /// transcoded video temp files, autosave backups, diagnostics, …).
+    private static func appendStorageAudit(fileManager: FileManager, to lines: inout [String]) {
+        lines.append("## storage_audit")
+        guard let documents = fileManager.urls(for: .documentDirectory, in: .userDomainMask).first else {
+            lines.append("status=unavailable")
+            lines.append("")
+            return
+        }
+        let containerRoot = documents.deletingLastPathComponent()
+        lines.append("status=ok")
+        lines.append("container_total_bytes=\(directoryByteSize(at: containerRoot, fileManager: fileManager))")
+
+        // Top-level container directories (Documents, Library, tmp, …).
+        if let children = try? fileManager.contentsOfDirectory(
+            at: containerRoot,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: []
+        ) {
+            for child in children.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
+                let bytes = directoryByteSize(at: child, fileManager: fileManager)
+                lines.append("dir=\(child.lastPathComponent) bytes=\(bytes)")
+            }
+        }
+
+        // Named subtrees we expect to grow, reported by their absolute footprint.
+        let named: [(String, URL)] = [
+            ("whisper_models", documents.appendingPathComponent("WhisperModels", isDirectory: true)),
+            ("caches", containerRoot.appendingPathComponent("Library/Caches", isDirectory: true)),
+            ("tmp", containerRoot.appendingPathComponent("tmp", isDirectory: true))
+        ]
+        for (label, url) in named where fileManager.fileExists(atPath: url.path) {
+            lines.append("subtree=\(label) bytes=\(directoryByteSize(at: url, fileManager: fileManager))")
+        }
+
+        // Largest individual files in the container (top 15) — pinpoints stray
+        // transcodes / duplicated model blobs.
+        var files: [(path: String, size: Int)] = []
+        if let enumerator = fileManager.enumerator(
+            at: containerRoot,
+            includingPropertiesForKeys: [.fileSizeKey, .isRegularFileKey],
+            options: []
+        ) {
+            for case let url as URL in enumerator {
+                guard let values = try? url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey]),
+                      values.isRegularFile == true, let size = values.fileSize else { continue }
+                files.append((url.path.replacingOccurrences(of: containerRoot.path, with: "~"), size))
+            }
+        }
+        for entry in files.sorted(by: { $0.size > $1.size }).prefix(15) {
+            lines.append("file=\(entry.path) bytes=\(entry.size)")
+        }
+        lines.append("")
+    }
+
+    private static func directoryByteSize(at url: URL, fileManager: FileManager) -> Int {
+        guard let enumerator = fileManager.enumerator(
+            at: url,
+            includingPropertiesForKeys: [.totalFileAllocatedSizeKey, .fileSizeKey],
+            options: []
+        ) else {
+            return 0
+        }
+        var total = 0
+        for case let child as URL in enumerator {
+            let values = try? child.resourceValues(forKeys: [.totalFileAllocatedSizeKey, .fileSizeKey])
+            total += values?.totalFileAllocatedSize ?? values?.fileSize ?? 0
+        }
+        return total
     }
 
     private static func appendLogSection(
