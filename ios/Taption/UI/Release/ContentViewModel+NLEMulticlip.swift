@@ -1381,6 +1381,7 @@ extension ContentViewModel {
 
         let editSnapshotBefore = currentNLETimelineEditSnapshot()
         let previousClips = nleTimelineClips
+        let previousSubtitles = subtitles
         let speechRangeCountBefore = waveformSpeechRanges.count
         reconcileNLERuntimeAssets(previousClips: previousClips, updatedClips: result.clips)
         nleTimelineClips = result.clips
@@ -1388,8 +1389,18 @@ extension ContentViewModel {
             previousClips: previousClips,
             updatedClips: result.clips
         )
+        // Keep subtitles anchored to the source content they cover: re-derive
+        // each subtitle's timeline position from the trimmed/rippled clips.
+        subtitles = NLESubtitleTrimSync.recomputedSubtitles(
+            previousClips: previousClips,
+            updatedClips: result.clips,
+            subtitles: previousSubtitles,
+            fps: nleTimelinePrimaryFPS
+        )
         self.selectedNLEClipID = result.clipID
-        registerNLETimelineEdit(before: editSnapshotBefore)
+        // Pass the pre-trim subtitles so undo restores them (the default would
+        // capture the already-recomputed value, losing the subtitle change).
+        registerNLETimelineEdit(before: editSnapshotBefore, beforeSubtitles: previousSubtitles)
         refreshNLETimelineUnsavedChanges()
         let focusedFrame = min(
             max(videoState.currentFrame, result.timelineStartFrame),
