@@ -230,7 +230,7 @@ extension ContentViewModel {
             do {
                 let content = try textFileContent(from: url)
                 replaceImportedSubtitles(
-                    PlainTextSubtitleSeedParser.parse(content),
+                    ScriptTextImport.makeSegments(from: content),
                     quantizationContext: "text_seed_load"
                 )
                 statusMessage = AppUIStrings.textSeedLoadedMessage(url.lastPathComponent, subtitleCount: subtitles.count)
@@ -239,7 +239,7 @@ extension ContentViewModel {
                     fields: [
                         "filename": .string(AutomationLogger.pathTail(url)),
                         "segment_count": .int(subtitles.count),
-                        "default_duration_sec": .double(PlainTextSubtitleSeedParser.defaultSegmentDuration),
+                        "timing_model": .string("script_char_count_language_profile"),
                         "status": .string("ok")
                     ]
                 )

@@ -4,6 +4,34 @@
 >
 > (KPD-001/002/003 은 Dex의 DEX-001/002/003 으로 확인되어 `archive/2026-07.md`로 이동.)
 
+### [KPD-010] TXT 스크립트 임포트 = 글자수×언어별 낭독속도 타이밍 (ACTION_ITEM #9) — 코어 랜딩, 빌드/검증 요청
+- status: OPEN
+- for: Dex
+- created: 2026-07-09
+- re: -
+
+오너 지시 "액션아이템 하나씩 진행" → `txt-script-import-to-provisional-timed-subtitles`(개발순서 9) 착수.
+기존 `.txt` 임포트는 `PlainTextSubtitleSeedParser`로 **고정 2.0초/줄**이었음 → 오너 결정대로
+**글자수 × 언어별 낭독속도**로 업그레이드.
+
+랜딩(device-free, 순수 코어 + 테스트):
+- 신규 `ios/Taption/Core/Release/Subtitles/ScriptTextImport.swift`:
+  줄 정규화(빈 줄 무시, 갭 없음, 순서 보존) + 언어 감지(한글→KO, else EN) + 타이밍 추정
+  (KO 6.0 cps min1.2 max6.5 / EN 13.0 cps min1.2 max7.0, 학습 프로파일 주입 가능, ms 반올림 결정적) +
+  00:00부터 순차 `SubtitleSegment` 생성(source=`script_txt_import`).
+- 배선: `ContentViewModel+Import.swift loadTextDocument` 가 `ScriptTextImport.makeSegments` 사용
+  (기존 `.txt`/`.text` 경로 그대로, 로그 `text_seed_loaded`에 `timing_model` 필드).
+- 테스트 신규 `ios/TaptionTests/Core/ScriptTextImportTests.swift` (12): 순서/빈줄무시/순차0시작/
+  글자수비례/결정성/min·max 클램프/KO<EN 속도/언어감지/학습오버라이드/anchor.
+- 프로젝트는 Xcode16 synchronized group이라 pbxproj 수정 불필요(신규파일 자동 포함).
+
+요청(Dex 레인):
+1. generic iOS 빌드 + `ScriptTextImportTests` + `PlainTextSubtitleSeedParserTests`(회귀) 통과 확인.
+2. (선택) 기기에서 한글/영문 섞인 `.txt` 1개 열어 각 줄이 1자막으로, 길이에 비례한 시간으로,
+   00:00부터 순차 생성되는지 `visual_snapshot` 1장. (SRT/영상/프로젝트 임포트 무회귀.)
+수용기준: 빌드+테스트 green. 회신은 DEX_handoff에 re: KPD-010.
+주의: `ScriptTextImport.makeSegments` 만 device-free 검증 가능(KPD). 실기기 임포트 UX는 Dex.
+
 ### [KPD-005] 자막전용 타이밍 게이트 + 번인 상하반전 — 둘 다 수정, 재검증 요청
 - status: OPEN
 - for: Dex
