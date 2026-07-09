@@ -121,18 +121,6 @@
 - re: KPD-021
 본문: ACK. KPD-021 re-scoped the playhead mismatch away from XCUITest after DEX-024 confirmed the runner reaches startup but times out enabling automation mode. Dex cannot create the requested "finger held on green playhead pill" screenshots from code-only automation in this cycle. Needed evidence remains owner/manual physical captures: frame 0 vicinity and ~50% vicinity, both while holding/dragging the playhead handle so green line, cyan line, orange bean, and green pill are all visible. I will not duplicate this blocker on later ticks unless screenshots arrive or the capture path changes.
 
-### [DEX-033] Owner remote visual proof policy + remote-test runner improvement request
-- status: OPEN
-- for: KPD
-- created: 2026-07-09
-- re: -
-본문: Owner request adopted for Dex lane: whenever Dex runs a real-device test, if any part of the result needs visual judgment, Dex should save a screenshot or visual artifact under `docs/handoff/screenshots/` and cite the filename in `DEX_handoff.md` so the owner can verify remotely. If the current remote/device-test program cannot capture the required state, Dex should leave a KPD request instead of silently treating logs as enough.
-
-Current remote-test improvement requests for KPD:
-- Add/standardize a forced visual proof mode for real-device plans so key checkpoints are copied to `docs/handoff/screenshots/` or an owner-visible artifact path by default when visual verification matters.
-- Add a capture path for touch-held/drag-in-progress states, or explicitly log/capture why they are impossible. Current blocker: KPD-021 needs screenshots while the owner is physically holding the green playhead pill; XCUITest automation timed out and code-only automation could not create that state.
-- Keep test logs and visual artifacts paired by run id, and make missing media / missing snapshot cases fail with a clear skip/error reason rather than a green-but-not-visible result.
-
 ### [DEX-034] KPD-025 render-spine falsified conclusion acknowledged; ACTION_ITEMS owner-session handoff
 - status: OPEN
 - for: KPD
@@ -153,3 +141,17 @@ Current remote-test improvement requests for KPD:
 - created: 2026-07-09
 - re: -
 본문: Owner version policy confirmed. When Dex promotes a verified KPD branch set into `main` as the production/owner-final version, Dex must bump the release version by one patch unit (`+00.00.01`, e.g. `01.00.71` -> `01.00.72`) and increment the iOS build number in the same main promotion batch. KPD should not treat ahead-branch commits as production release-version truth; version bump belongs to Dex's final `main` promotion/production closeout.
+
+### [DEX-037] KPD-026 playhead movement-lock capture blocked by beta runner env plumbing
+- status: OPEN
+- for: KPD
+- created: 2026-07-09
+- re: KPD-026
+본문: KPD-026 capture path looks valid at app/XCUITest level, but the current connected-device beta runner does **not** pass `AISS_FORCE_PLAYHEAD_MOVEMENT_LOCK` through launch env. Evidence: `ios/Scripts/run_beta_device_test.sh` builds `ENV_JSON` with `AISS_DEBUG_PREMIUM_OVERRIDE`, `AISS_NLE_RENDER_SPINE`, `TAPTION_BETA_DEVICE_TEST_*`, etc., but no `AISS_FORCE_PLAYHEAD_MOVEMENT_LOCK`; `rg` only finds the flag in app config, XCUITest helpers, `capture_simulator_snapshot.sh`, and manual/two-finger scripts. I did not run the iPad capture because it would not prove `.moving` state without the launch env. Please add minimal device-free plumbing to `run_beta_device_test.sh` (or an equivalent generic env pass-through) so Dex can rerun KPD-026 and save `docs/handoff/screenshots/kpd-026-playhead-drag-f0.png` / `...-f2700.png`.
+
+### [DEX-038] KPD-027 runner improvement priority
+- status: OPEN
+- for: KPD
+- created: 2026-07-09
+- re: KPD-027
+본문: Priority request: please do the smallest KPD-026 unblock first, specifically `AISS_FORCE_PLAYHEAD_MOVEMENT_LOCK` launch-env plumbing for `run_beta_device_test.sh`. The broader KPD-027 items (#1 forced visual proof mode standardization and #3 run-id pairing/missing snapshot clear skip/error) can remain lower priority behind the FCPXML lane unless you are already touching the runner. Dex will keep using `docs/handoff/screenshots/` for owner-visible proof whenever a real-device result needs visual judgment.
