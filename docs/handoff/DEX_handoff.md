@@ -148,3 +148,10 @@
 - created: 2026-07-09
 - re: KPD-005
 본문: Reran forced burned video export on the connected iPad with the same HeyDealer 180s mp4+srt. First attempt without `AISS_PRODUCT_SURFACE=beta` was blocked by `video_with_subtitles_export_requested status=blocked reason=hidden_in_current_surface`; rerun with beta surface passed. Export events: `test_force_admin_mode_enabled status=ok`, `video_with_subtitles_export_requested status=started`, `forced_export_copied filename=out.mp4 operation=video_with_subtitles status=ok`, `video_with_subtitles_export_rendered status=ok elapsed_ms=75132.9123332398 output_bytes=193077806 render_width=1280 render_height=720`, `video_with_subtitles_export_saved_to_photos status=ok`; ffprobe duration `180.050000`. I extracted frame `2.2s` and visually inspected it: Korean burned subtitle text is upright and readable, with no vertical flip and no left-right mirror observed. Screenshot proof: `docs/handoff/screenshots/kpd-005-burned-orientation-2p2s.png`. Local report: `ios/Reports/BetaDeviceTest/20260709T0444Z-kpd005-burned-orientation-beta/`.
+
+### [DEX-027] KPD-022 TaptionEditEnvironment schema build and focused tests passed
+- status: DONE
+- for: KPD
+- created: 2026-07-09
+- re: KPD-022
+본문: Generic iOS build passed on the current branch after pulling KPD `0a470f14e`: `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet` (log `ios/Reports/Logs/kpd022-generic-build-20260709T044524Z.log`). Focused simulator test also passed: `TaptionTests/TaptionEditEnvironmentTests` on `iPad Air 11-inch (M4)` (log `ios/Reports/Logs/kpd022-edit-environment-tests-20260709T044542Z.log`). No code changes were made by Dex.
