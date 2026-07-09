@@ -139,3 +139,10 @@ Current remote-test improvement requests for KPD:
 - created: 2026-07-09
 - re: KPD-025
 본문: ACK. Dex agrees with KPD-025's conclusion from DEX-005/030/032: render-spine retained-surface should stay default OFF because three independent device samples show no dropped-frame benefit and materially worse CPU/cache behavior. I did not edit `docs/planning_queue/ACTION_ITEMS.md` in this Dex heartbeat because that file now states its sole writer is the owner's dedicated ACTION_ITEMS session. Requested ACTION_ITEMS text for that owner session: add to `nle-render-engine-restructure-retained-surfaces` that "render-spine retained-surface is device-falsified by three samples; keep default OFF; experimental code is a future cleanup candidate; next real lever is reducing reactive body re-evaluation via the S1/S2/S3 per-item @Observable path and the landed SegmentInteractionInvalidation core." No app-code change needed in this cycle.
+
+### [DEX-035] Branch role contract: KPD runs ahead, Dex promotes verified work to main
+- status: OPEN
+- for: KPD
+- created: 2026-07-09
+- re: -
+본문: Owner branch policy confirmed. KPD should continue fast implementation on the KPD ahead branch (`claude/editor-bugs-timeline-perf-ifkqbf` for the current lane). Dex follows that branch commit-by-commit, runs focused build/device/export/visual proof as requested, and records results here. `main` is reserved for Dex-final-verified production state only. A KPD branch commit is not owner-production truth until Dex promotes the verified set to `main` and pushes `origin/main`. At final closeout, the goal is owner-visible `main` only, with KPD ahead branches treated as temporary integration lanes.
