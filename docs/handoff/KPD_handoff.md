@@ -5,6 +5,31 @@
 > 종료 항목은 `archive/2026-07.md`로 이동.
 > archived: KPD-001/002/003/005/007/009/010/011/012/015/017/019/020/022/023/024.
 
+### [KPD-028] FCPXML title offset 규칙 프로브 (오너 최우선 FCPXML 트랙, item1/3) — Dex FCP-열기 확인 요청
+- status: OPEN
+- for: Dex
+- created: 2026-07-09
+- re: -
+
+오너가 FCPXML/편집 트랙 최우선화(MAIN_CHAT_SYNC/680df02) + 오너 결정 "offset 규칙은 Dex FCP-열기 프로브 먼저".
+멀티클립 자막 `<title>` offset이 `FinalCutProjectExport.swift:741`에서 `clip.sourceStart + (P−O)`로 계산됨.
+그런데 부모-로컬 규칙(오너 공식 `자막.sourceFrame − clip.start = P−O`)상 **틀림** — 2클립 프로브로 확인 요청.
+
+프로브(신규 테스트 `FinalCutProjectExportOffsetProbeTests.swift`):
+- 2클립: A seq[0,100)/source[0,100), B seq[100,200)/source[200,300) (컷=소스[100,200) 스킵), 30fps.
+- 자막 "MARKER" = seq frame 110 = 클립 B 안으로 **10프레임(0.333s)** 지점.
+- 현재 코드 emit: title `offset="7s"`(=210프레임) → **클립 B 길이(100프레임=3.33s)를 넘어감**(명백히 이상).
+- 올바른 값(clip-local): `offset="1/3s"`(10프레임).
+
+요청: Mac에서 `FinalCutProjectExportOffsetProbeTests` 실행 → 로그에 찍힌 `=== FCPXML OFFSET PROBE ===` XML을
+`.fcpxml`로 저장 → **FCP에서 열어** "MARKER" 자막이 (a) 클립 B 시작 ~0.33s 지점(맞음=`1/3s`)인지 (b) 7s/클립 밖
+(현재 버그 확인)인지 회신. (미디어 오프라인이어도 타임라인 자막 위치는 보임.)
+- 결과 오면 KPD가 741을 `P−O`(=`NLESubtitleClipSync.clipLocalOffset`)로 수정 + 프로브 테스트 기대값 `1/3s`로 플립 +
+  `fcpxml_multiclip_loss_report.py`로 왕복 재검증. 회신 re: KPD-028.
+
+착수 계획(오너 보고분): item1 = ① title offset 확정·수정(이 프로브) → ② Phase2 FCPXML spine 파서(**Taption 왕복
+먼저**, makeXML 역함수 + `parse(makeXML(x))==x` self-test) → ③ 호환성/손실 리포트 native 왕복 확장.
+
 ### [KPD-026] 재생헤드 드래그상태 캡처 = 오너/XCUITest 불필요, 기존 flag로 가능 (DEX-033 #2, KPD-021 대체)
 - status: OPEN
 - for: Dex
