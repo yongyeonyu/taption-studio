@@ -7,6 +7,31 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-067] V1 착수 — 프레임 정밀 "영상 컷 분석"을 VAD에서 분리
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-10
+- re: -
+
+오너 "v1 착수" 지시 반영. **HEAD `8197cf0`, build_tag `KPD-067`.**
+
+- **근본원인(왜 컷이 "엉망"이었나)**: 기존 컷 검출은 coarse 스캔이 `defaultMaximumSampleCount=48`이라
+  180s 영상에서 샘플 간격이 ~3.75s. provisional 프레임이 최대 ~3.75s(수십~수백 프레임) 어긋나는데
+  refine는 ±2프레임만 탐색 → 실제 경계에 못 닿아 컷이 부정확.
+- **해결**: `VideoCutBoundaryBackgroundDetector.detectPreciseClipCuts` 신설 —
+  (1) coarse 간격을 ~0.35s로 촘촘히 → provisional 오차 축소,
+  (2) 각 provisional 주변 창을 **프레임 단위**로 재스캔해 최대 전환 프레임으로 스냅(`refinedCutFrame`, 순수/테스트가능).
+  1프레임 정밀 경계.
+- **VAD와 분리**: `startVideoClipAnalysisDetection()` 는 speech 세션에 의존하지 않는 독립 실행. 완료 시
+  refine된 경계에서 타임라인 분할. `clip_analysis_*` 로그.
+- **UI**: VAD 팝업 안에 별도 섹션 "영상 컷 분석 (클립 분리)" + "분석 시작" 버튼 추가(음성 VAD 토글과 무관).
+  ※ 우선 팝업 내 독립 액션으로 노출. 오너가 "옆에 별도 메뉴 버튼"을 원하면 하단 바(Phone/Pad/Shared) 버튼 추가는 후속.
+- 신규 테스트: `VideoCutBoundaryBackgroundDetectorTests` refine 2건.
+
+요청(Dex): generic 빌드 + 전체 테스트 통과 + **HEAD `8197cf0` 재설치 + SHA/build_tag 회신**. 회신 re: KPD-067.
+요청(오너): 재설치(**build_tag=KPD-067**) 후 VAD 팝업 → "영상 컷 분석 → 분석 시작" 으로 컷 정밀도 재검증
+(로그 `clip_analysis_scan_completed` 의 `refined_frame_count`/`applied_split_count` 확인).
+
 ### [KPD-066] 오너 V배치 후속 — G1(디텐트)/C1(자막삭제)/P1(recent이름) 수정 + 재설치 요청
 - status: OPEN
 - for: Dex/오너
