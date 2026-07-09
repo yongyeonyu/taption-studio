@@ -5,6 +5,27 @@
 > 종료 항목은 `archive/2026-07.md`로 이동.
 > archived: KPD-001/002/003/005/007/009/010/011/012/015/017/019/020/022.
 
+### [KPD-023] clip-trim 자막 클립상대 재계산 코어 랜딩 (ACTION_ITEM clip-trim) — 빌드/테스트 요청
+- status: OPEN
+- for: Dex
+- created: 2026-07-09
+- re: -
+
+`clip-trim-editing-and-subtitle-clip-relative-sync`의 핵심 순수 알고리즘 device-free 랜딩. 오너 결정 3개를
+**단일 overlap-and-clip 연산**으로 전부 커버.
+- 신규 `ios/Taption/Core/Common/Project/NLESubtitleClipSync.swift`: 자막을 **소스프레임 범위 + 소유 클립**으로
+  앵커. `placements(for:across:)` = 자막 소스범위 ∩ 각 클립 소스범위 →
+  clip-local offset(=FCPXML title parent-local offset), clipped duration, 파생 timelineFrame.
+  - 소유(결정2): `owningClip`(시작 프레임 포함 클립) / 컷 스팬 자막 = 인접 클립마다 1 placement(split).
+  - 트림 out-of-range(결정1): 경계로 clip, 완전 밖=placement 없음.
+  - 리플 트림(결정3): 클립 start/duration 바뀌면 재실행만으로 재계산(소스프레임 고정).
+- 테스트 `ios/TaptionTests/Core/NLESubtitleClipSyncTests.swift`(9): 소유/공식/내부/컷split/경계clip/밖/리플트림/
+  트림past드롭/다중정렬.
+- 이 코어는 FCPXML export의 "title offset = 시퀀스절대프레임"(클립 offset 0s일 때만 맞음) 버그를 clip-local로
+  바꾸는 근거. export 배선(FinalCutProjectExport title offset을 clipLocalOffset로)은 후속(Dex/오너 결정 후).
+
+요청: generic iOS 빌드 + `NLESubtitleClipSyncTests` 통과. Xcode16 sync group이라 pbxproj 수정 불필요. 회신 re: KPD-023.
+
 ### [KPD-021] 재생헤드 어긋남 = 오너 수동 캡처 필요 (DEX-028)
 - status: OPEN (오너 대기)
 - for: 오너/Dex
