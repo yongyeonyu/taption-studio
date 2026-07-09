@@ -48,6 +48,14 @@
    로그로 확인. (item#8~10 실기기 게이트 — 오너 iPad 접근 필요.)
 회신 re: KPD-053.
 
+**오너 결정(2026-07-09): "iPad 접근 오픈 — KPD 직접."** 단 현재 KPD 실행환경은 Linux 컨테이너(Xcode/연결기기 없음)라
+`run_beta_device_test.sh`를 직접 못 돌림. 또 키보드-편집-스크럽 전용 device 테스트 플랜이 없음(기존 플랜은 playback/STT/basic).
+→ **실현 가능한 KPD-직접 검증 루프**: 오너가 최신 빌드 설치 후 "자막 편집 중 캔버스(미니 오버뷰) 스크럽" 제스처를
+동일 재현 → fresh 로그 export → KPD가 로그로 pass/fail 판정. **수용기준(로그 signal):**
+(a) 스크럽 중/종료에 `keyboard_retention_deactivated`가 **안 뜸**, (b) `editing_subtitle_id_present`가 스크럽 전후 **True 유지**,
+(c) `did_end_ignored_dismantled` 뒤에도 편집세션 복귀(재획득 thrash로 편집 소실 없음). 이번 로그가 (a)~(c) 위반이었음.
+빌드/소스검사 테스트는 Dex 레인 유지(회신 re: KPD-053).
+
 ### [KPD-052] item#2 후속: 프로젝트 브라우저가 네이티브 FCPXML 프로젝트도 목록/열기 — 빌드/테스트 요청
 - status: OPEN
 - for: Dex
