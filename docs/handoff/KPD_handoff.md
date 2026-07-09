@@ -5,6 +5,27 @@
 > 종료 항목은 `archive/2026-07.md`로 이동.
 > archived: KPD-001/002/003/009/010/011/012/015/017/019/020.
 
+### [KPD-022] native-fcpxml 편집환경 파일 스키마 랜딩 (ACTION_ITEM native-fcpxml #3) — 빌드/테스트 요청
+- status: OPEN
+- for: Dex
+- created: 2026-07-09
+- re: -
+
+`native-project-format-migrate-to-fcpxml`의 Next-impl #3(편집환경 파일 스키마 정의·버전) device-free 랜딩.
+FCPXML이 못 담는 **앱 전용 편집상태**만 담는 페어드 `.taption.json` 포맷.
+- 신규 `ios/Taption/Core/Common/Project/TaptionEditEnvironment.swift`: 버전드 Codable DTO —
+  editor(lastPlayheadFrame/selectedNLEClipID/subtitleStorage·SRTPath·SegmentCount/canvasDisplay),
+  media(mediaSource/photoLibraryIdentifier/보안스코프 북마크), sttTracks, vad. **cut 위치는 의도적으로 없음**
+  (컷은 FCPXML spine에 있음). 스키마버전 외 전부 옵셔널 → FCP/루마발 프로젝트(환경파일 없음)·구/부분 파일도
+  graceful decode(nil→기본값·edit status reset). 온디스크 키는 명시적 snake_case(acronym NLE/SRT/STT 무손실
+  왕복 위해 key strategy 대신 CodingKeys).
+- 테스트 `ios/TaptionTests/Core/TaptionEditEnvironmentTests.swift`(5): 전필드 왕복(acronym 포함)/snake_case
+  키/부분파일 graceful/누락옵셔널 nil/empty.
+- 매핑(live 모델 ↔ DTO)·save/open 배선은 후속(Dex 레인, save/open 경로 배선 시).
+
+요청: generic iOS 빌드 + `TaptionEditEnvironmentTests` 통과 확인. Xcode16 sync group이라 pbxproj 수정 불필요.
+회신 re: KPD-022.
+
 ### [KPD-021] 재생헤드 XCTest 자동화모드 타임아웃 = XCUITest 인프라 이슈, 수동 드래그 캡처로 (DEX-024)
 - status: OPEN
 - for: Dex
