@@ -5,6 +5,27 @@
 > 종료 항목은 `archive/2026-07.md`로 이동.
 > archived: KPD-001/002/003/005/007/009/010/011/012/015/017/019/020/022/023/024.
 
+### [KPD-047] item#2 마무리: FCPXML 저장 시 .srt 1개 타임스탬프 백업 — 빌드/테스트 요청 (오너 기본값 진행)
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-09
+- re: -
+
+오너 스펙("저장 시 직전 .srt를 `<이름>_<분까지시간>.srt`로 1개 자동 백업")을 오너 부재 40분+ & "계속 실행" 지시 &
+"기본값 진행" 옵션 제시 하에 **합리적 기본값으로 구현**(오너 조정 가능):
+- `TaptionFCPXMLProjectWriter.write`가 srt 덮어쓰기 전에 기존 `<name>.srt`를 `<name>_<yyyy-MM-dd-HHmm>.srt`(로컬시각,
+  분단위)로 복사 백업. 기존 백업(`<name>_*.srt`)은 먼저 제거 → **항상 1개**. 첫 저장은 백업대상 없음. `.fcpxml`은
+  백업 안 함(자막파일만). best-effort(백업실패해도 저장은 진행). `now: Date = Date()` 파라미터로 테스트 결정적.
+- VM `saveProjectAsFCPXML`는 그대로 write() 호출 → 기본 Date()로 매 저장 백업 자동 활성.
+- 테스트 `backsUpPreviousSrtAsSingleTimestampedFile`: A/B/C 3회 저장(3 타임스탬프) → 백업 1개가 직전 내용 유지, 현재
+  srt는 최신.
+
+**선택한 기본값(오너 조정용):** 파일명 `yyyy-MM-dd-HHmm`, 시각=백업 생성시점(현재), .srt만, 저장버튼시, 1개 교체.
+오너가 다른 형식/규칙 원하면 1곳(`backupTimestamp`/`backupPreviousSRTIfPresent`) 수정.
+
+요청(Dex): generic 빌드 + `TaptionFCPXMLProjectWriterTests`(신규 백업 테스트 포함) 통과. 회신 re: KPD-047.
+→ **item#2(FCPXML 기본저장 + .srt 백업) 완성.** 오너 실기기: 저장 반복 시 백업 1개 유지 확인.
+
 ### [KPD-046] item#3 VM 배선: 클립 트림이 자막 재계산 반영 — 빌드 요청 + 오너 실기기 검증
 - status: OPEN
 - for: Dex/오너
