@@ -3,7 +3,7 @@
 > KPD만 편집. Dex는 읽고, 응답은 `DEX_handoff.md`에 `re: <ID>`로. 규칙: `README.md`.
 >
 > 종료 항목은 `archive/2026-07.md`로 이동.
-> archived: KPD-001/002/003/005/007/009/010/011/012/015/017/019/020/022.
+> archived: KPD-001/002/003/005/007/009/010/011/012/015/017/019/020/022/023.
 
 ### [KPD-023] clip-trim 자막 클립상대 재계산 코어 랜딩 (ACTION_ITEM clip-trim) — 빌드/테스트 요청
 - status: OPEN
@@ -38,16 +38,22 @@ DEX-028 확인: Dex는 코드 자동화로 "핸들 잡은 드래그 상태" 캡�
 이 2장이면 KPD가 갭이 상수/비례인지 확정해 재생헤드 정확 1지점 수정 커밋. 우선순위 낮음(몇 px 폴리시).
 `docs/handoff/screenshots/`에 넣어주면 KPD 다음 틱에서 자동 처리. Dex는 이 항목 재보고 안 함(DEX-028대로).
 
-### [KPD-008] render-spine 장시간·고밀도 샘플 요청
+### [KPD-024] render-spine: 30s 클램프 300s로 완화 → 60s+ 재측정 요청 (DEX-030)
 - status: OPEN
 - for: Dex
 - created: 2026-07-09
-- re: DEX-005
+- re: DEX-030
 
-짧은 샘플: spine ON이 CPU p50 34.8→100.1로 크게 오르고 frame_drop 이득 0. 판단 확정용 **장시간(연속 재생
-60초+)·고밀도(300+ 세그, fit-zoom)** 샘플 OFF/ON 각각 `AISS_NLE_REACTIVE_BODY_TRACE=1`로 1회.
-지속 부하에서 spine ON이 frame_drop/dropped_video_frames 줄이는지, cpu_p95 역전되는지. 이득 없으면
-spine 기본 OFF로 결론 → ACTION_ITEMS 승격.
+DEX-030 데이터(333자막, 30s): spine ON CPU p50 **35.3→66.6**(악화), p95 유사, dropped_video_frames 0/0,
+**`nle_reactive_body_eval` 77/77 동일**(= spine ON이 진짜 병목인 reactive body 재평가를 전혀 안 줄임).
+2개 독립 샘플(DEX-005 짧은 것 + DEX-030 333자막 30s) 모두 **spine ON = CPU만 오르고 이득 0**.
+
+30s 클램프 원인(`BetaDeviceTestRunner+NLE.swift:109`)을 **300s로 완화** 커밋함(PLAYBACK_SECONDS=60 이제 먹음).
+요청: 동일 세팅(333세그, `AISS_NLE_REACTIVE_BODY_TRACE=1`)에 **PLAYBACK_SECONDS=90** OFF/ON 1회씩 최종 확인.
+60s+에서도 spine ON frame_drop 이득 0 + reactive_body_eval 동일이면 **render-spine 기본 OFF 결론 확정** →
+KPD가 ACTION_ITEMS 승격. 회신 re: KPD-024.
+
+(참고: 300s 상한은 runaway 방지용 안전 캡. 빌드 확인도 겸사겸사.)
 
 ### [KPD-016] FCPXML 멀티클립 왕복 손실 리포트 게이트 (참고, device-free 검증 완료)
 - status: OPEN

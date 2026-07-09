@@ -106,7 +106,10 @@ extension ContentViewModel {
         logAutomation("beta_device_test_playback_started", fields: startedFields)
         proofLogger.log("beta_device_test_playback_started", fields: startedFields)
 
-        let clampedPlaybackSeconds = min(max(1, configuration.playbackSeconds), 30)
+        // Upper bound guards against a runaway device run while allowing the
+        // sustained 60s+ playback samples the perf-spine comparison needs (was
+        // capped at 30s, which the render-spine long-sample proof outgrew).
+        let clampedPlaybackSeconds = min(max(1, configuration.playbackSeconds), 300)
         try? await Task.sleep(nanoseconds: UInt64(clampedPlaybackSeconds * 1_000_000_000))
         if isPlaying {
             togglePlayback(preservingSelectionForEditing: true)
