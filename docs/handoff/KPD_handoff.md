@@ -7,6 +7,30 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-060] 오너 2차 배치 피드백(로그 `TaptionLogs20260709234811`, 구빌드) — 6항목 처리
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-09
+- re: -
+
+**주의: 이 로그는 최신 수정 미포함 구빌드**(자동분할 이벤트 0, grace 진단필드 없음). 아래 키보드/자동분할 재검증은
+`ed52b52`(이상) 설치 후여야 유효.
+
+1. **[구현] Import Project 피커 FCPXML 활성**: `ContentViewModel.projectFileTypes`가 `.aissproj`만 반환 → FCPXML
+   비활성이었음. FCPXML만 반환하도록 수정(오너 "fcpxml만 활성화", FCPXML 전용 결정).
+2. **[flag] 분할 제스처 2단(50%/100%)**: 두손가락 아래로 자막/클립 분할 = "50%에서 걸리고, 한 번 더 밀면 100%까지 가며
+   삭제" 시나리오로 변경 요청. 제스처 UX 재설계(SubtitleSegmentSliceGesture 임계/스테이지) — 관찰+설계 필요.
+3. **[flag] 클립 1개 분할 안됨 → T3 불가**: 단일 클립 수동 분할이 안 돼 2클립을 못 만들어 T3(join) 테스트 불가.
+   #2 제스처와 연관. (단 A7 VAD 자동분할은 단일 클립을 다분할하므로 ed52b52에서 VAD 돌리면 T3 가능해질 수 있음 — 확인 필요.)
+4. **[flag] 클립 합친 후 undo 안됨**: `joinSelectedNLEClip`은 이미 `registerNLETimelineEdit`(snapshot 정상순서) 호출함
+   → 등록이 아니라 undo 복원/스냅샷 아키텍처 문제 의심. 정밀 조사 필요(blind 위험).
+5. **[결정반영·구현예정] 키보드 throttle**: 오너 지시 "터치입력 다 기억해 진행 말고, 너무 빠르면 다 무시·마지막만 반응".
+   현재 grace(ed52b52) 미검증 상태. grace로도 부족하면 **경계점프 seek 자체를 accumulate+debounce**(연타=중간 무시,
+   최종 타겟 1회 seek)로 강화 예정 — 뷰에 seek-to-frame 플러밍 필요. **먼저 ed52b52 grace 재검증 요망.**
+6. **[동일] T5 스크럽 키보드 1회 사라짐**: #5와 동일 계열, grace 재검증 후 판단.
+
+요청(오너): **ed52b52 재설치 후** T4/T5 키보드 재검증(grace 효과 확인) + Import 피커 FCPXML 활성 확인. #2/#3/#4는 설계/조사 후.
+
 ### [KPD-059] 오너 배치(로그 `6559f259c`) 결과 처리 — 수정 3건 + 게이트 4건, 빌드/재테스트 요청
 - status: OPEN
 - for: Dex/오너

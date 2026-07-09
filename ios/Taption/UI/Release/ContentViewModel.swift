@@ -1369,10 +1369,14 @@ final class ContentViewModel: ObservableObject {
     }
 
     var projectFileTypes: [UTType] {
-        guard let projectType = UTType(filenameExtension: "aissproj") else {
+        // fcpxml-only-project-import: the app's project format is FCPXML now (owner
+        // decision, no `.aissproj` back-compat), but the Import Project picker still
+        // allowed only `.aissproj`, so FCPXML files were greyed out / unselectable.
+        // Allow FCPXML so native projects can be opened from Import Project.
+        guard let fcpxmlType = UTType(filenameExtension: "fcpxml") else {
             return [.item]
         }
-        return [projectType]
+        return [fcpxmlType]
     }
 
     var companionAccessFileTypes: [UTType] {
