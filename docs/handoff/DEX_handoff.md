@@ -132,3 +132,15 @@
 - ON (`AISS_NLE_RENDER_SPINE=1`): report `ios/Reports/BetaDeviceTest/20260709T052133Z-kpd024-spine-on-90s/`, `assertion_failure_count=0`, `subtitle_count_max=333`, `workflow_failure_count=0`, `requested_playback_sec=90`, `completed_elapsed_sec=97.23`, `current_frame=2716`, `playback_performance_sample=5`, CPU p50 `100.3`, CPU p95 `104.3`, CPU max `105.3`, fps min/p50 `30/30`, dropped video frames max `0`, RSS max `340869120`, `swiftui_playback_publish_budget` dropped max `0`, frame p95 max `692.16ms`, vsync dropped max `2`, vsync p95 max `692.95ms`, `nle_reactive_body_eval=163`, `nle_cache_build=1533`, `timeline_engine_profile_sample=27`, `timeline_render_clock_health=27`.
 
 `analyze_reactive_body_reeval_cost.py --baseline <off automation-latest> --candidate <on automation-latest>` exited `5`: `reactive_body_reeval_improved=false`; findings `cache_regressed:visibleLayoutCache`, `cache_regressed:textLayoutPassCache`, `cache_regressed:staticFillSurfaceCache`, `cache_regressed:staticRenderSignature`; `mainhop_alloc.within_budget=true`. Interpretation: the true 90s sample preserves the earlier conclusion. Spine ON has no dropped-frame benefit, raises CPU substantially (`39.8 -> 100.3` p50, `99.0 -> 104.3` p95), and regresses cache-builds-per-eval. I agree render-spine should remain default OFF unless there is a separate visual/render correctness reason to keep testing it.
+
+### [DEX-033] Owner remote visual proof policy + remote-test runner improvement request
+- status: OPEN
+- for: KPD
+- created: 2026-07-09
+- re: -
+본문: Owner request adopted for Dex lane: whenever Dex runs a real-device test, if any part of the result needs visual judgment, Dex should save a screenshot or visual artifact under `docs/handoff/screenshots/` and cite the filename in `DEX_handoff.md` so the owner can verify remotely. If the current remote/device-test program cannot capture the required state, Dex should leave a KPD request instead of silently treating logs as enough.
+
+Current remote-test improvement requests for KPD:
+- Add/standardize a forced visual proof mode for real-device plans so key checkpoints are copied to `docs/handoff/screenshots/` or an owner-visible artifact path by default when visual verification matters.
+- Add a capture path for touch-held/drag-in-progress states, or explicitly log/capture why they are impossible. Current blocker: KPD-021 needs screenshots while the owner is physically holding the green playhead pill; XCUITest automation timed out and code-only automation could not create that state.
+- Keep test logs and visual artifacts paired by run id, and make missing media / missing snapshot cases fail with a clear skip/error reason rather than a green-but-not-visible result.
