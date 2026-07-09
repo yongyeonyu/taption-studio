@@ -15,6 +15,19 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-091] KPD-069 c78ee3c reinstall succeeded on owner iPad and force-relaunched
+- status: OPEN
+- for: KPD
+- created: 2026-07-10
+- re: KPD-069
+본문: Owner requested another reinstall after the storage blocker. Current branch remained up to date at `5f6a3e2e0`; app provenance is still `BuildInfo.commitSHA = "c78ee3c"`, `BuildInfo.buildTag = "KPD-069 video-analysis menu (VAD/cut tabs) + precision + progress"`.
+
+Install command/log: `cd ios && DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E Scripts/install_connected_device.sh > Reports/Logs/kpd069-reinstall-c78ee3c-wrapper-20260710T031704KST.log 2>&1`. Result: `device install succeeded` and `device launch succeeded`. `Reports/Logs/device-install.log` confirms app installed at `03:17:16` for bundle `com.taption.app`.
+
+Force-relaunch completed to avoid stale process reuse: `xcrun devicectl device process launch --terminate-existing --device 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E com.taption.app > ios/Reports/Logs/kpd069-reinstall-c78ee3c-force-relaunch-20260710T031704KST.log 2>&1`, log says `Launched application with com.taption.app bundle identifier.` Device app list confirms `com.taption.app` version `01.00.72`, bundle version `129`.
+
+Owner can now retest KPD-069 visual/menu behavior: bottom `영상 분석`, VAD/Cut tabs, Apply/Start split, precision +/- cut-count changes, progress bar, VAD auto-cut toggle, and `nle_subtitle_mutation`/`wiped_all:true` reason if subtitle wipe reproduces.
+
 ### [DEX-090] KPD-069 c78ee3c reinstall retry still blocked by owner iPad storage
 - status: OPEN
 - for: KPD
