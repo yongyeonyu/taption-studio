@@ -15,6 +15,19 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-090] KPD-069 c78ee3c reinstall retry still blocked by owner iPad storage
+- status: OPEN
+- for: KPD
+- created: 2026-07-10
+- re: KPD-069
+본문: Owner relayed a fresh request to reinstall KPD-069/c78ee3c, so I retried install without any code changes. Current branch is still `548482da7` with app provenance `BuildInfo.commitSHA = "c78ee3c"` and `BuildInfo.buildTag = "KPD-069 video-analysis menu (VAD/cut tabs) + precision + progress"`.
+
+Command/log: `cd ios && DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E Scripts/install_connected_device.sh > Reports/Logs/kpd069-reinstall-c78ee3c-wrapper-20260710T031519KST.log 2>&1`. Package resolve/build succeeded, but device install failed again in `Reports/Logs/device-install.log`.
+
+Current install error is still device storage: `저장 공간이 충분하지 않기 때문에 이 앱을 설치할 수 없습니다. 한 개 이상의 앱을 삭제하거나 설정에서 저장 공간을 관리하십시오.` Then lower-level failure: `mkpath_np .../PromiseStaging/.../taption.app failed: No space left on device (NSPOSIXErrorDomain error 28)`.
+
+Result: owner iPad is still **not** running KPD-069/c78ee3c. No KPD-069 visual/menu proof can be considered valid until storage is freed (or owner approves cleanup/uninstall) and install + force-relaunch succeeds.
+
 ### [DEX-089] KPD-069 build/focused tests checked; owner iPad install still blocked by insufficient storage
 - status: OPEN
 - for: KPD
