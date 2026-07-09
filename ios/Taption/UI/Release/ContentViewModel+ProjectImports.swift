@@ -1462,6 +1462,10 @@ extension ContentViewModel {
             openRecentMediaSession(entry)
             return
         }
+        if entry.sourceKind == .fcpxmlProject {
+            openRecentFCPXMLProject(entry)
+            return
+        }
         let isProjectOpenTimingTraceActive = ensureProjectOpenTimingTrace(
             for: entry,
             surface: "recent_project_open"
@@ -1544,6 +1548,41 @@ extension ContentViewModel {
                 self?.projectOpenLoadTask = nil
             }
         }
+    }
+
+    /// Opens a managed native `.fcpxml` project from the project browser. The
+    /// file lives in the app's managed project directory (not security-scoped),
+    /// and `loadFCPXMLProject` reads + reconstructs it synchronously.
+    private func openRecentFCPXMLProject(_ entry: RecentProjectEntry) {
+        let access = recentProjectStore.resolvedAccess(for: entry)
+        defer {
+            access.stopAccessingIfNeeded()
+        }
+
+        guard FileManager.default.fileExists(atPath: access.url.path) else {
+            recentProjects = recentProjectStore.removeProject(id: entry.id)
+            statusMessage = AppUIStrings.recentProjectUnavailableMessage
+            logAutomation(
+                "recent_project_unavailable",
+                fields: [
+                    "filename": .string(entry.displayName),
+                    "source_kind": .string(entry.sourceKind.rawValue),
+                    "recent_count": .int(recentProjects.count),
+                    "status": .string("missing")
+                ]
+            )
+            return
+        }
+
+        logAutomation(
+            "recent_project_opened",
+            fields: [
+                "filename": .string(entry.displayName),
+                "source_kind": .string(entry.sourceKind.rawValue),
+                "status": .string("requested")
+            ]
+        )
+        loadFCPXMLProject(from: access.url)
     }
 
     private func openRecentMediaSession(_ entry: RecentProjectEntry) {

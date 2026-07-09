@@ -3,6 +3,8 @@ import Foundation
 nonisolated enum RecentProjectSourceKind: String, Codable, Equatable, Sendable {
     case aissProject
     case mediaSession
+    /// A Taption-authored `.fcpxml` project (native FCPXML default-save format).
+    case fcpxmlProject
 }
 
 nonisolated struct RecentProjectEntry: Identifiable, Codable, Equatable, Sendable {

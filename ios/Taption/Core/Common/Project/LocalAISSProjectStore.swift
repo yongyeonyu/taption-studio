@@ -88,6 +88,12 @@ struct LocalAISSProjectStore {
         return documents.appendingPathComponent("project", isDirectory: true)
     }
 
+    /// File extensions of managed local projects listed in the project browser.
+    /// `aissproj` is the legacy container; `fcpxml` is the native default-save
+    /// format (item #2). The `.taption.json` sidecar written alongside a saved
+    /// `.fcpxml` is a companion, not a project entry, so it is never listed.
+    static let managedProjectExtensions: Set<String> = ["aissproj", "fcpxml"]
+
     func isManagedProjectURL(_ url: URL?) -> Bool {
         guard let url else { return false }
         let projectPath = projectDirectoryURL.standardizedFileURL.path
@@ -105,7 +111,7 @@ struct LocalAISSProjectStore {
         }
 
         return urls.compactMap { url in
-            guard url.pathExtension.lowercased() == "aissproj" else { return nil }
+            guard Self.managedProjectExtensions.contains(url.pathExtension.lowercased()) else { return nil }
             let values = try? url.resourceValues(forKeys: [.contentModificationDateKey, .isDirectoryKey])
             guard values?.isDirectory != true else { return nil }
             return LocalAISSProjectFile(
@@ -124,11 +130,18 @@ struct LocalAISSProjectStore {
     @discardableResult
     func deleteProject(at url: URL) throws -> Bool {
         let projectURL = url.standardizedFileURL
-        guard isManagedProjectURL(projectURL),
-              projectURL.pathExtension.lowercased() == "aissproj" else {
+        guard isManagedProjectURL(projectURL) else { return false }
+        switch projectURL.pathExtension.lowercased() {
+        case "aissproj":
+            return try deleteAISSProject(at: projectURL)
+        case "fcpxml":
+            return try deleteFCPXMLProject(at: projectURL)
+        default:
             return false
         }
+    }
 
+    private func deleteAISSProject(at projectURL: URL) throws -> Bool {
         var removed = false
         if fileManager.fileExists(atPath: projectURL.path) {
             try fileManager.removeItem(at: projectURL)
@@ -144,6 +157,42 @@ struct LocalAISSProjectStore {
         if fileManager.fileExists(atPath: assetsURL.path) {
             try fileManager.removeItem(at: assetsURL)
             removed = true
+        }
+
+        return removed
+    }
+
+    /// Removes a native FCPXML project and its co-located companions written by
+    /// `TaptionFCPXMLProjectWriter`: the `.fcpxml` spine, the `.taption.json`
+    /// edit-status sidecar, the `<name>.srt` subtitle sidecar, and the single
+    /// timestamped `<name>_<time>.srt` subtitle backup.
+    private func deleteFCPXMLProject(at projectURL: URL) throws -> Bool {
+        var removed = false
+        if fileManager.fileExists(atPath: projectURL.path) {
+            try fileManager.removeItem(at: projectURL)
+            removed = true
+        }
+
+        let directory = projectURL.deletingLastPathComponent()
+        let stem = projectURL.deletingPathExtension().lastPathComponent
+        let companions = [
+            directory.appendingPathComponent("\(stem).taption.json"),
+            directory.appendingPathComponent("\(stem).srt")
+        ]
+        for companion in companions where fileManager.fileExists(atPath: companion.path) {
+            try fileManager.removeItem(at: companion)
+            removed = true
+        }
+
+        // The subtitle backup(s): `<name>_*.srt` next to the project.
+        let backupPrefix = "\(stem)_"
+        if let entries = try? fileManager.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) {
+            for entry in entries
+            where entry.pathExtension.lowercased() == "srt"
+                && entry.deletingPathExtension().lastPathComponent.hasPrefix(backupPrefix) {
+                try? fileManager.removeItem(at: entry)
+                removed = true
+            }
         }
 
         return removed

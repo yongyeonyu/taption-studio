@@ -123,6 +123,59 @@ struct LocalAISSProjectStoreTests {
         #expect(store.projectFiles().isEmpty)
     }
 
+    @Test func projectFilesListsNativeFCPXMLProjectsAlongsideAISS() throws {
+        let projectDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("local-project-store-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("project", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: projectDirectory.deletingLastPathComponent()) }
+        try FileManager.default.createDirectory(at: projectDirectory, withIntermediateDirectories: true)
+
+        let store = LocalAISSProjectStore(projectDirectoryURL: projectDirectory)
+        let aiss = try store.save(makeSaveRequest(projectName: "Legacy", text: "aiss"))
+
+        // A native FCPXML project + its companions (spine, edit-status, subtitle).
+        let fcpxmlURL = projectDirectory.appendingPathComponent("Native.fcpxml")
+        try "<fcpxml/>".write(to: fcpxmlURL, atomically: true, encoding: .utf8)
+        try "{}".write(
+            to: projectDirectory.appendingPathComponent("Native.taption.json"),
+            atomically: true, encoding: .utf8
+        )
+        try "1\n00:00:00,000 --> 00:00:01,000\nhi\n".write(
+            to: projectDirectory.appendingPathComponent("Native.srt"),
+            atomically: true, encoding: .utf8
+        )
+
+        let listed = Set(store.projectFiles().map { $0.url.lastPathComponent })
+        // Both project types listed; the `.taption.json`/`.srt` companions are not.
+        #expect(listed == ["Legacy.aissproj", "Native.fcpxml"])
+        #expect(!listed.contains("Native.taption.json"))
+        #expect(!listed.contains("Native.srt"))
+        _ = aiss
+    }
+
+    @Test func deleteProjectRemovesFCPXMLProjectAndCompanions() throws {
+        let projectDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("local-project-store-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("project", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: projectDirectory.deletingLastPathComponent()) }
+        try FileManager.default.createDirectory(at: projectDirectory, withIntermediateDirectories: true)
+
+        let store = LocalAISSProjectStore(projectDirectoryURL: projectDirectory)
+        let fcpxmlURL = projectDirectory.appendingPathComponent("Native.fcpxml")
+        let sidecarURL = projectDirectory.appendingPathComponent("Native.taption.json")
+        let srtURL = projectDirectory.appendingPathComponent("Native.srt")
+        let backupURL = projectDirectory.appendingPathComponent("Native_2026-07-09-1200.srt")
+        for url in [fcpxmlURL, sidecarURL, srtURL, backupURL] {
+            try "x".write(to: url, atomically: true, encoding: .utf8)
+        }
+
+        #expect(try store.deleteProject(at: fcpxmlURL))
+        for url in [fcpxmlURL, sidecarURL, srtURL, backupURL] {
+            #expect(!FileManager.default.fileExists(atPath: url.path))
+        }
+        #expect(store.projectFiles().isEmpty)
+    }
+
     @Test func savesNLEMulticlipTimelineManifestWithSourceRanges() throws {
         let projectDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent("local-project-store-\(UUID().uuidString)", isDirectory: true)

@@ -1482,13 +1482,16 @@ final class ContentViewModel: ObservableObject {
             guard seenNames.insert(filenameKey).inserted else { return nil }
             let autosaveContext = SubtitleAutosaveBackupStore.projectContext(for: standardizedURL)
             let temporarySaveAt = (try? subtitleAutosaveBackupStore.backupMetadata(for: autosaveContext))?.savedAt
+            let sourceKind: RecentProjectSourceKind = standardizedURL.pathExtension.lowercased() == "fcpxml"
+                ? .fcpxmlProject
+                : .aissProject
             return RecentProjectEntry(
                 id: standardizedURL.path,
                 displayName: standardizedURL.deletingPathExtension().lastPathComponent,
                 path: standardizedURL.path,
                 bookmarkData: nil,
                 lastOpenedAt: project.modifiedAt,
-                sourceKind: .aissProject,
+                sourceKind: sourceKind,
                 autosaveContext: autosaveContext,
                 lastTemporarySaveAt: temporarySaveAt
             )
