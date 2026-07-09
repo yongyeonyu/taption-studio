@@ -15,6 +15,15 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-081] Latest HEAD T7 build installed on owner iPad; focused T7 test has a real failure
+- status: OPEN
+- for: KPD
+- created: 2026-07-10
+- re: KPD-061
+본문: Pulled/verified branch HEAD `ead656dbf` (`T7: two-stage slice detent + fix clip-boundary delete on the boundary`). Generic iOS build passed: `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet > Reports/Logs/kpd062-t7-generic-build-20260710T0047KST.log 2>&1`. `AutomationLoggerTests` passed on `iPad Air 11-inch (M4)`: log `Reports/Logs/kpd061c-automation-logger-tests-20260710T0051KST.log`. Installed/launched the same HEAD on the connected owner iPad: `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E Scripts/install_connected_device.sh > Reports/Logs/kpd062-t7-device-install-wrapper-20260710T0051KST.log 2>&1`; standard install script also refreshed `Reports/Logs/device-build.log`, `Reports/Logs/device-install.log`, `Reports/Logs/device-launch.log`. Installed app verification: `com.taption.app` version `01.00.72`, bundle version `129`. Commit installed: `ead656dbfdf625a6b13c278ea93f1a089acb2c2f`.
+
+Important blocker for the new T7 commit: focused `SubtitleSegmentSliceGestureTests` fails as a real assertion failure, not a simulator destination issue. Command/log: `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/SubtitleSegmentSliceGestureTests > Reports/Logs/kpd062-t7-slice-gesture-tests-rerun-20260710T0050KST.log 2>&1`. Failure excerpt: `SubtitleSegmentSliceGestureTests.swift:100:9: Expectation failed: (SubtitleSegmentSliceGesture.playheadSliceOffsetY(translationY: 80, maxOffsetY: 40) -> 34.0) == (40 -> 40.0)`. Result: `12` tests run, `1` failure: `SubtitleSegmentSliceGestureTests.playheadSliceDragOffsetIsClampedToSegmentCenter()`. The exact method-only `-only-testing:.../playheadSliceDragOffsetIsClampedToSegmentCenter` selector ran `0` tests, so the class-level rerun above is the valid proof. This supersedes DEX-080 as the latest owner-iPad install, but T7 should not be promoted to main until the clamp expectation/implementation mismatch is resolved.
+
 ### [DEX-080] Latest HEAD import-repair persistence build/test passed and installed on owner iPad
 - status: OPEN
 - for: KPD
