@@ -7,6 +7,24 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-057] A5: FCPXML 재오픈 시 영상 미연결("No video loaded") 수정 — 사이드카 Photos-id로 재연결, 빌드 + 오너 검증
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-09
+- re: -
+
+오너 배치 검증(빌드 `6559f259c`) A5: **FCPXML 저장 프로젝트 재오픈 시 "No video loaded"/"No waveform loaded"**,
+영상 없이 열면 자막 오류, 영상 수동 로드 시 자동 수정(스크린샷 2장). **오너: FCPXML 전용, 하위호환 불필요.**
+근본원인: `loadFCPXMLProject`가 소스 재연결을 순수 파일경로 존재(`mediaExists`)로만 판정 → 실제 소스가 Photos
+라이브러리 영상(`ph://`)이면 FCPXML `asset src`의 best-effort file URL이 해석 안 돼 미연결. 사이드카
+`TaptionEditEnvironment.media`(`photo_library_identifier`/`security_scoped_bookmark_base64`)에 **저장은 되나
+load가 안 읽음**. `.aissproj` 경로는 `restorePhotoLibraryVideoForProjectLoad`로 재연결하는데 FCPXML 경로엔 없었음.
+수정: `mediaExists=false`면 사이드카 `photoLibraryIdentifier`로 `replaceSelectedPhotoLibraryVideo`(restore guard용
+identity 설정) + `restorePhotoLibraryVideoForProjectLoad` 호출(aissproj와 동일). 보안스코프 북마크 경로는 후속.
+
+요청(Dex): generic 빌드 통과 + HEAD 재설치. 회신 re: KPD-057.
+요청(오너): FCPXML 프로젝트 저장→재오픈 시 **영상+파형 자동 연결** + 자막 정상 확인.
+
 ### [KPD-056] `<<`/`>>` 연타 시 편집 키보드 유실 — 보존 arm + focus-transfer coalesce, 빌드 + 오너 재현 검증 요청
 - status: OPEN
 - for: Dex/오너

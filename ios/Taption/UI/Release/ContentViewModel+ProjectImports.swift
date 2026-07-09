@@ -787,6 +787,24 @@ extension ContentViewModel {
         resetSubtitleEditHistory()
         resetSubtitleSaveBaseline()
 
+        // fcpxml-reopen-video-reconnect: `asset src` only carries a best-effort
+        // file URL, so a saved project whose real source is a Photos-library video
+        // reopened as "No video loaded" (and subtitles then rendered without an
+        // fps/duration anchor). The sidecar records the true media identity — when
+        // the raw file path did not resolve, restore the Photos-library source so
+        // reopening reconnects the video exactly like the `.aissproj` path does.
+        if !mediaExists,
+           let photoIdentifier = editEnvironment?.media?.photoLibraryIdentifier?.nilIfEmpty {
+            // Select the identifier first (as the `.aissproj` path does) so the
+            // async restore's identity guard matches and the video actually attaches.
+            replaceSelectedPhotoLibraryVideo(with: photoIdentifier)
+            restorePhotoLibraryVideoForProjectLoad(
+                localIdentifier: photoIdentifier,
+                projectURL: url,
+                projectDisplayName: url.deletingPathExtension().lastPathComponent
+            )
+        }
+
         // Restore the saved playhead (edit status) when it lands inside the
         // timeline; frame 0 / out-of-range leaves the default start position.
         if let playheadFrame = editEnvironment?.editor?.lastPlayheadFrame,
