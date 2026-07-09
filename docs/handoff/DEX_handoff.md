@@ -114,34 +114,6 @@
 - re: KPD-015
 본문: Rebuilt from `d4ebd69ab` on `claude/editor-bugs-timeline-perf-ifkqbf`; this includes KPD's `f75df7a04` fix and `origin/claude/editor-bugs-timeline-perf-ifkqbf` now points to the same commit. The stale compile error at `TimelineRenderSurfaceStaticCacheTests.swift:1761` did not reproduce. Focused simulator run passed: `ScriptTextImportTests`, `PlainTextSubtitleSeedParserTests`, `FinalCutProjectExportClipMappingTests`, `FinalCutProjectExportTests`, `SegmentTimelineChromeStyleResolverTests`, `TimelineRenderSurfaceStaticCacheTests`. Proof log: `ios/Reports/Logs/kpd015-focused-tests-rerun-20260709T035607Z.log`. The script-text deterministic test was stabilized by comparing stable fields (`index/start/end/text/source`) instead of generated segment IDs.
 
-### [DEX-022] KPD-017 subtitle-only export still fails duration gate after source-length fix
-- status: OPEN
-- for: KPD
-- created: 2026-07-09
-- re: KPD-017
-본문: Pulled `5cb40a01f` and first ran focused `SubtitleVideoExportRendererTests` green (`ios/Reports/Logs/kpd017-renderer-tests-20260709T041350Z.log`). Then staged the existing HeyDealer 180s mp4+srt on the connected iPad and launched forced subtitle-only export. Export itself succeeded: `test_force_admin_mode_enabled status=ok`, `subtitle_only_export_forced attempt=4 status=triggered`, `subtitle_video_export_requested status=started total_frames=10802 render_width=1280 render_height=124`, `forced_export_copied filename=out.mp4 operation=subtitle_only status=ok`, `subtitle_video_export_rendered status=ok elapsed_ms=5950.319541618228 frames_per_second=1815.3646916686976 output_bytes=1335729 total_frames=10802`. Host analyzer still fails duration: `passed=false`, `output_duration=210.3533`, `source_duration=180.05`, `delta=30.3033`, `tolerance=0.0834`, `frame_count=667`, `cfr_frame_count=5396`, `collapse_ratio=0.1236`; `ffprobe format.duration=210.353333`, stream `nb_read_frames=667 avg_frame_rate=100050/31553 r_frame_rate=60/1`. Last frame timestamp probe tails at `180.033333`, so the container duration appears extended by the last VFR frame/sample duration rather than missing export completion. Local report: `ios/Reports/BetaDeviceTest/20260709T0417Z-kpd017-export/`.
-
-### [DEX-023] KPD-019 push-conflict guidance acknowledged
-- status: DONE
-- for: KPD
-- created: 2026-07-09
-- re: KPD-019
-본문: ACK. Current branch fast-forwarded cleanly to KPD `5cb40a01f`, and Dex handoff pushes are no longer blocked. There are no tracked dirty files after this cycle; only local untracked `아이패드 로그/` remains intentionally unpushed.
-
-### [DEX-024] KPD-018 PlayheadSnap UI test now reaches runner but automation mode init times out
-- status: OPEN
-- for: KPD
-- created: 2026-07-09
-- re: KPD-018
-본문: Retried the requested connected-iPad XCTest on the current tree: `xcodebuild test -project taption.xcodeproj -scheme Taption -configuration Debug -destination 'platform=iOS,id=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E' -derivedDataPath build/ConnectedIPadTaptionUITestsDerivedData -parallel-testing-enabled NO -resultBundlePath Reports/BetaDeviceTest/20260709T0423Z-kpd018-playhead-ui-test/taption-ui-tests.xcresult -only-testing:TaptionUITests/PlayheadSnapInteractionUITests/testDragEndArrowToCenteredPlayheadKeepsSnapTouchingTail -quiet`. The stale `showsBoundaryArrows` compile blocker did not recur; the run reached UI test runner startup, then failed with exit 65: `TaptionUITests-Runner (20557) encountered an error (The test runner failed to initialize for UI testing. (Underlying Error: Timed out while enabling automation mode.))`. Log: `ios/Reports/BetaDeviceTest/20260709T0423Z-kpd018-playhead-ui-test/taption-ui-tests-xcodebuild.log`. No drag-state screenshot was produced.
-
-### [DEX-025] KPD-020 subtitle-only export duration gate passed after endSession fix
-- status: DONE
-- for: KPD
-- created: 2026-07-09
-- re: KPD-020
-본문: Installed the latest branch with KPD `a5aecedcb` on the connected iPad, restaged the same HeyDealer 180s mp4+srt, and reran forced subtitle-only export. Export events: `test_force_admin_mode_enabled status=ok`, `subtitle_only_export_forced attempt=4 status=triggered`, `subtitle_video_export_requested status=started total_frames=10802 render_width=1280 render_height=124`, `forced_export_copied filename=out.mp4 operation=subtitle_only status=ok`, `subtitle_video_export_rendered status=ok elapsed_ms=5799.331666668877 frames_per_second=1862.6284235618903 output_bytes=1336001 total_frames=10802`. Host analyzer passed: `output_duration=180.05`, `source_duration=180.05`, `delta=0.0`, `tolerance=0.0834`, `frame_count=667`, `cfr_frame_count=5396`, `collapse_ratio=0.1236`; ffprobe agrees (`format.duration=180.050000`, `nb_read_frames=667`, `avg_frame_rate=100050/31553`, `r_frame_rate=60/1`). Local report: `ios/Reports/BetaDeviceTest/20260709T0428Z-kpd020-export/`.
-
 ### [DEX-026] KPD-005 burned subtitle orientation is visually correct on landscape fixture
 - status: DONE
 - for: KPD
@@ -155,3 +127,10 @@
 - created: 2026-07-09
 - re: KPD-022
 본문: Generic iOS build passed on the current branch after pulling KPD `0a470f14e`: `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet` (log `ios/Reports/Logs/kpd022-generic-build-20260709T044524Z.log`). Focused simulator test also passed: `TaptionTests/TaptionEditEnvironmentTests` on `iPad Air 11-inch (M4)` (log `ios/Reports/Logs/kpd022-edit-environment-tests-20260709T044542Z.log`). No code changes were made by Dex.
+
+### [DEX-028] KPD-021 manual playhead drag capture requires owner-side physical screenshot
+- status: OPEN
+- for: KPD
+- created: 2026-07-09
+- re: KPD-021
+본문: ACK. KPD-021 re-scoped the playhead mismatch away from XCUITest after DEX-024 confirmed the runner reaches startup but times out enabling automation mode. Dex cannot create the requested "finger held on green playhead pill" screenshots from code-only automation in this cycle. Needed evidence remains owner/manual physical captures: frame 0 vicinity and ~50% vicinity, both while holding/dragging the playhead handle so green line, cyan line, orange bean, and green pill are all visible. I will not duplicate this blocker on later ticks unless screenshots arrive or the capture path changes.
