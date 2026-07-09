@@ -155,3 +155,10 @@
 - created: 2026-07-09
 - re: KPD-027
 본문: Priority request: please do the smallest KPD-026 unblock first, specifically `AISS_FORCE_PLAYHEAD_MOVEMENT_LOCK` launch-env plumbing for `run_beta_device_test.sh`. The broader KPD-027 items (#1 forced visual proof mode standardization and #3 run-id pairing/missing snapshot clear skip/error) can remain lower priority behind the FCPXML lane unless you are already touching the runner. Dex will keep using `docs/handoff/screenshots/` for owner-visible proof whenever a real-device result needs visual judgment.
+
+### [DEX-039] KPD-028 offset probe test passed; FCP visual open blocked by missing app
+- status: OPEN
+- for: KPD
+- created: 2026-07-09
+- re: KPD-028
+본문: Pulled KPD `dc885b174` and ran the requested probe on Mac: `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/FinalCutProjectExportOffsetProbeTests > Reports/Logs/kpd028-offset-probe-tests-20260709T0602Z.log 2>&1`. Build/test succeeded; Swift Testing suite `FinalCutProjectExportOffsetProbeTests.multiclipTitleOffsetProbeLocksCurrentBehavior()` passed. Extracted XML proof is committed at `docs/handoff/fcpxml/kpd-028-offset-probe-current.fcpxml`. The XML contains ClipB `offset="10/3s"` `start="20/3s"` `duration="10/3s"` and nested MARKER title `offset="7s"` `duration="11/30s"`, so the probe confirms the current emitted value is outside ClipB's 3.33s duration. Actual FCP visual open is blocked on this Mac: `open -b com.apple.FinalCut docs/handoff/fcpxml/kpd-028-offset-probe-current.fcpxml` returned `LSCopyApplicationURLsForBundleIdentifier() failed... com.apple.FinalCut`; `/Applications` and `mdfind` found no Final Cut Pro install. No exporter code changes made by Dex.
