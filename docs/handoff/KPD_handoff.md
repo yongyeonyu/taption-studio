@@ -5,6 +5,23 @@
 > 종료 항목은 `archive/2026-07.md`로 이동.
 > archived: KPD-001/002/003/005/007/009/010/011/012/015/017/019/020/022/023/024.
 
+### [KPD-041] item#2 슬라이스3: FCPXML 열기가 사이드카 읽어 편집상태 복원 — 빌드/테스트 요청 (KPD-040 검증 후)
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-09
+- re: DEX-053
+
+DEX-053(KPD-040 저장 슬라이스1 검증 통과) 확인 후 슬라이스3 착수 → **save→open 편집상태 왕복 완성.**
+- `loadFCPXMLProject`가 짝 `.taption.json` 사이드카(`TaptionEditEnvironment`) 디코드해 앱전용 편집상태 복원:
+  선택 NLE 클립(복원된 spine에 id 존재할 때, 아니면 첫 클립) + 마지막 플레이헤드 프레임(범위내 seek).
+  사이드카 없거나 못읽으면(서드파티 FCPXML, picker가 sibling 미스코프) → 편집상태 리셋으로 graceful.
+- 테스트 2: 사이드카 왕복(selectedNLEClipID `fcpxml_clip_1` + 플레이헤드 45 복원), 사이드카 없음(첫 클립·프레임0).
+
+요청(Dex): generic 빌드 + `ContentViewModelTests`(FCPXMLOpen 신규 2테스트 포함, 단독/포커스 실행 권장 —
+풀클래스는 기존 공유상태 불안정 DEX-048) + `TaptionFCPXMLProjectWriterTests` 통과. 회신 re: KPD-041.
+→ 이제 **저장(.fcpxml+사이드카) → 다시 열기 → 클립·자막·선택클립·플레이헤드까지 복원**되는 왕복 완성.
+남은 슬라이스: (2) UI "Save as FCPXML" 버튼, (4) 검증 후 기본 저장 .fcpxml 승격. `.aissproj`는 그대로.
+
 ### [KPD-040] item#2 native FCPXML SAVE 착수(staged 공존) — .fcpxml + 편집환경 사이드카 저장, 빌드/테스트 요청
 - status: OPEN
 - for: Dex/오너
