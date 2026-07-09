@@ -82,4 +82,62 @@ struct TaptionFCPXMLProjectWriterTests {
         #expect(decoded.editor?.subtitleStorage == "external_srt")
         #expect(decoded.media?.mediaSource == "file")
     }
+
+    @Test func backsUpPreviousSrtAsSingleTimestampedFile() throws {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory
+            .appendingPathComponent("FCPXMLBackup-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: dir) }
+
+        let src = URL(fileURLWithPath: "/tmp/backup_source.mov")
+        let video = FinalCutProjectExportVideo(
+            fileURL: src, displayName: "backup_source.mov",
+            duration: atFrame(60), fps: 30, width: 1920, height: 1080
+        )
+        let clips = [
+            FinalCutProjectExportClip(fileURL: src, displayName: "A",
+                                      timelineStart: 0, sourceStart: 0, duration: lengthFrames(60))
+        ]
+        let writer = TaptionFCPXMLProjectWriter()
+        let fcpxmlURL = dir.appendingPathComponent("Proj.fcpxml")
+
+        func save(_ text: String, at now: Date) throws {
+            _ = try writer.write(
+                to: fcpxmlURL, video: video,
+                subtitles: [SubtitleSegment(index: 1, start: atFrame(5), end: atFrame(20), text: text)],
+                clips: clips, environment: .empty, styleSettings: SubtitleStyleSettings(), now: now
+            )
+        }
+        func backups() -> [URL] {
+            let all = (try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
+            return all.filter {
+                $0.pathExtension.lowercased() == "srt"
+                    && $0.deletingPathExtension().lastPathComponent.hasPrefix("Proj_")
+            }
+        }
+
+        let t1 = Date(timeIntervalSince1970: 1_600_000_000)
+        let t2 = Date(timeIntervalSince1970: 1_600_003_600) // +1h → different minute
+        let t3 = Date(timeIntervalSince1970: 1_600_007_200) // +2h
+
+        // First save: creates Proj.srt, nothing to back up.
+        try save("AAA", at: t1)
+        #expect(backups().isEmpty)
+
+        // Second save: previous (AAA) becomes the single backup; current is BBB.
+        try save("BBB", at: t2)
+        let afterSecond = backups()
+        #expect(afterSecond.count == 1)
+        #expect(try String(contentsOf: afterSecond[0], encoding: .utf8).contains("AAA"))
+
+        // Third save: the old backup is replaced (still one), holding the new
+        // "previous" (BBB); current srt is CCC.
+        try save("CCC", at: t3)
+        let afterThird = backups()
+        #expect(afterThird.count == 1)
+        #expect(try String(contentsOf: afterThird[0], encoding: .utf8).contains("BBB"))
+        let currentSRT = TaptionFCPXMLProjectWriter.srtSidecarURL(for: fcpxmlURL)
+        #expect(try String(contentsOf: currentSRT, encoding: .utf8).contains("CCC"))
+    }
 }

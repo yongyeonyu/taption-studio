@@ -46,13 +46,19 @@ nonisolated struct TaptionFCPXMLProjectWriter {
         clips: [FinalCutProjectExportClip],
         environment: TaptionEditEnvironment,
         styleSettings: SubtitleStyleSettings,
-        videoMode: FinalCutProjectExportVideoMode = .ipad
+        videoMode: FinalCutProjectExportVideoMode = .ipad,
+        now: Date = Date()
     ) throws -> TaptionFCPXMLProjectSaveResult {
         let directoryURL = fcpxmlURL.deletingLastPathComponent()
         try fileManager.createDirectory(at: directoryURL, withIntermediateDirectories: true)
 
         let srtURL = Self.srtSidecarURL(for: fcpxmlURL)
         let sidecar = Self.sidecarURL(for: fcpxmlURL)
+
+        // Back up the previous subtitle file (one timestamped `<name>_<time>.srt`,
+        // replaced each save) before it is overwritten. Best-effort so a backup
+        // failure never blocks the save itself.
+        backupPreviousSRTIfPresent(srtURL: srtURL, now: now)
 
         // SRT uses the normalized style (matches the .aissproj / FCPXML export
         // paths); the fcpxml references this sidecar by name.
@@ -83,6 +89,40 @@ nonisolated struct TaptionFCPXMLProjectWriter {
             srtSidecarURL: srtURL,
             subtitleCount: subtitles.count,
             clipCount: clips.count
+        )
+    }
+
+    /// Copies the existing `<name>.srt` to a single timestamped backup
+    /// `<name>_<yyyy-MM-dd-HHmm>.srt` (local time, to the minute), removing any
+    /// earlier backup first so exactly one is kept. No-op on the first save (no
+    /// previous file). Backs up the subtitle file only, not the `.fcpxml`.
+    private nonisolated func backupPreviousSRTIfPresent(srtURL: URL, now: Date) {
+        guard fileManager.fileExists(atPath: srtURL.path) else { return }
+        let directory = srtURL.deletingLastPathComponent()
+        let stem = srtURL.deletingPathExtension().lastPathComponent
+        let backupPrefix = "\(stem)_"
+
+        // Keep only one backup: drop any earlier `<name>_*.srt`.
+        if let entries = try? fileManager.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) {
+            for entry in entries
+            where entry.pathExtension.lowercased() == "srt"
+                && entry.deletingPathExtension().lastPathComponent.hasPrefix(backupPrefix) {
+                try? fileManager.removeItem(at: entry)
+            }
+        }
+
+        let backupURL = directory.appendingPathComponent("\(stem)_\(Self.backupTimestamp(now)).srt")
+        try? fileManager.copyItem(at: srtURL, to: backupURL)
+    }
+
+    /// `yyyy-MM-dd-HHmm` in the device's local time (minute precision).
+    nonisolated static func backupTimestamp(_ date: Date) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: date)
+        return String(
+            format: "%04d-%02d-%02d-%02d%02d",
+            parts.year ?? 0, parts.month ?? 0, parts.day ?? 0, parts.hour ?? 0, parts.minute ?? 0
         )
     }
 }
