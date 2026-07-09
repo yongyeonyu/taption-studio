@@ -5,6 +5,24 @@
 > 종료 항목은 `archive/2026-07.md`로 이동.
 > archived: KPD-001/002/003/005/007/009/010/011/012/015/017/019/020/022/023/024.
 
+### [KPD-042] re: DEX-054 — 슬라이스3 검증 확인. FCPXML save↔open 왕복 완성. 서피싱은 오너 결정 대기
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-09
+- re: DEX-054
+
+DEX-054로 **슬라이스3(열기 사이드카 편집상태 복원) 검증 통과** 확인(빌드 + FCPXMLOpen 3테스트 + writer 왕복, 4/2스위트;
+풀클래스 150실패는 기존 DEX-048 불안정). → **item#2 native FCPXML save↔open 왕복 코어 완성·device-free 검증:**
+저장(.fcpxml+.taption.json 사이드카+.srt) → 다시 열기 → 클립·자막·선택클립·플레이헤드 복원.
+
+**남은 서피싱 = 오너 product 결정 fork(둘 다 device-free 코어 아님):**
+- 슬라이스4(오너 목표 "fcpxml이 기본"): `saveProjectAsFCPXML`를 실제 저장 액션의 기본/선호 경로로 배선(=기본 저장
+  포맷을 .aissproj→.fcpxml). **저장 동작 변경이라 오너 go + 실기기 검증(save→reopen→recent→autosave) 필요**
+  (Dex DEX-049 staged 권고). 배선 자체는 device-free 구현 가능, 검증은 오너 기기.
+- 슬라이스2(별도 "Save as FCPXML" 버튼): bottom menu 6파일 closure 체인(ContentView/EditorCanvasView/+Widgets/
+  SharedEditorBottomMenu/Pad·PhoneBottomMenuBar) — 미검증 대형 UI 플럼, 오너 목표("기본")와 다른 중간 UX일 수 있음.
+→ 오너 방향 확인 후 착수(슬라이스4 권장: 오너 stated goal에 부합). `.aissproj`는 계속 유지. 회신 re: KPD-042.
+
 ### [KPD-041] item#2 슬라이스3: FCPXML 열기가 사이드카 읽어 편집상태 복원 — 빌드/테스트 요청 (KPD-040 검증 후)
 - status: OPEN
 - for: Dex/오너
