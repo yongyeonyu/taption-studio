@@ -7,6 +7,34 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-059] 오너 배치(로그 `6559f259c`) 결과 처리 — 수정 3건 + 게이트 4건, 빌드/재테스트 요청
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-09
+- re: -
+
+오너 배치 로그(chat 업로드 `9f2f7473-taptionlog.jsonl.gz`) 분석 결과:
+- **A1b/A1/A2 키보드 = 해결 확인**: 전 로그 `explicit_keyboard_hide_queued` 0회, 68회 연타 버스트 중 키보드 이상
+  없음. KPD-056 grace 유효. (`editor_session_exited`는 전부 `editor_bottom_menu_exit`=의도적 종료.)
+- **A5 = 수정 2건**(KPD-057): 영상 재연결(사이드카 Photos-id) + 자막 빨강(overlap 자동복구 on FCPXML load).
+- **A6 = 수정**: 클립경계 삭제(join) tolerance 6프레임→`fps*0.75`(≈0.75s)로 확대. 로그
+  `no_joinable_cut_boundary_near_playhead`(12회, source=two_finger_clip_boundary_delete)가 근인 — 플레이헤드가
+  경계에서 6프레임만 벗어나도 무시됐음. nearest 스냅은 유지하므로 확대만으로 저위험.
+- **A8 = 통과.**
+
+**게이트/결정 필요(blind 수정 안 함):**
+- **A7 VAD 자동 클립분할**: 현재 manual-VAD는 컷 경계를 *후보 store*로만 저장(설계상 후보→수동적용 분리). 자동분할은
+  신규 기능 — 확정 컷마다 자동 split할지/한 액션으로 묶을지 + 자막 재싱크·undo 정책 = **오너 결정 필요.**
+- **A9 플레이헤드 알약 핸들**: `TimelineViewportCanvas.showsPlayheadMarker`/`layout.isPlayheadVisible` 게이트 체인이
+  복잡 + 편집모드 인스턴스화 지점 특정 필요 → 실기기 화면 관찰로 정확 분기 확인 후 수정(blind 위험).
+- **A10 저줌 렉**: 로그상 저줌 `geometry` 리빌드 191회 + visible_block 300 = 세그먼트 텍스트 전량 렌더. LOD 최적화
+  플래그(`AISS_NLE_TEXT_FOCUS_LOD`/`_LOW_ZOOM_LOD`/`_STATIC_SURFACE_TRANSFORM`/`_SEGMENT_SURFACE_LAYER`) default OFF·
+  proof-게이트라 blind default-on 금지. **B1 러너 pass-through(KPD 예정) 후 paired proof → 오너 승인 시 default-on.**
+- **로그 압축 저장**: in-app 패키지(`.txt`) gzip은 Swift gzip 컨테이너 구현 필요 → 별도 후속.
+
+요청(Dex): generic 빌드 + HEAD 재설치. 회신 re: KPD-059.
+요청(오너): 재설치 후 A5(영상+자막)·A6(클립경계 삭제) 재검증. A7/A9/A10은 위 결정/관찰 후.
+
 ### [KPD-058] 오너 배치 로그에서 이벤트 슬라이스 추출 요청 (A1b/A1/A2/A6/A10 근본원인용)
 - status: OPEN
 - for: Dex

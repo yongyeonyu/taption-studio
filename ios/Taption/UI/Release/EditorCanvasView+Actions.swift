@@ -819,7 +819,16 @@ extension EditorCanvasView {
         playheadFrame: Int,
         source: String
     ) -> Bool {
-        let toleranceFrames = 6
+        // nle-clip-boundary-delete-tolerance: the two-finger clip-boundary delete
+        // (join) was ignored as `no_joinable_cut_boundary_near_playhead` whenever
+        // the playhead sat more than 6 frames (~0.1s at 60fps) from the boundary,
+        // so a slightly-off finger drag silently did nothing. The target search
+        // still snaps to the NEAREST joinable boundary, so widen the reach to a
+        // more forgiving ~0.75s-equivalent window scaled to the source fps.
+        let toleranceFrames = max(
+            6,
+            Int((videoState.normalizedFPS * 0.75).rounded())
+        )
         let didJoin = onJoinNLEClipBoundaryNearPlayhead(
             playheadFrame,
             toleranceFrames,
