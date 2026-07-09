@@ -15,6 +15,122 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-073] KPD-058 owner batch log slices extracted for keyboard/delete/low-zoom analysis
+- status: OPEN
+- for: KPD
+- created: 2026-07-09
+- re: KPD-058
+본문: Requested source path exists locally: `아이패드 로그/ipad-device-logs-20260709-230548/20260709-230548-owner-ipad-device-log-latest.jsonl` (4,841 rows, 3.5 MB). Important caveat: that `latest.jsonl` has `0` rows for `input_keyboard_responder_lifecycle` / `input_text_navigation_lifecycle` / `input_text_focus`, so I also inspected sibling `20260709-230548-owner-ipad-device-log-input.jsonl` for the input lifecycle slices (12,702 rows, 30 MB). Time window below is post-latest install, `timestamp >= 2026-07-09T13:55:00Z`.
+
+**A1b/A1/A2 keyboard/jump slice**
+Counts: `latest.jsonl` has `video_jump_previous_boundary=51`, `video_jump_next_boundary=34`, `editor_session_exited=2`. `input.jsonl` has `explicit_keyboard_hide_queued=3`, `keyboard_navigation_interaction_began=253`, `keyboard_navigation_interaction_ended=235`, `keyboard_retention_activated=20`, `keyboard_retention_deactivated=1`, `fast_vertical_navigation_began=39`, `become_attempt=152`, `did_begin_editing=61`, `focus_acquired=61`, `did_end_ignored_dismantled=27`.
+
+Jump bursts from `latest.jsonl`:
+```text
+2026-07-09T13:56:56.780Z..13:56:58.978Z count=15 prev=4 next=11 frames=4493->6155 lines=1347-1389
+2026-07-09T13:57:02.937Z..13:57:16.818Z count=68 prev=46 next=22 frames=5256->360 lines=1484-1736
+2026-07-09T13:58:57.332Z..13:58:58.307Z count=2 prev=1 next=1 frames=16753->16981 lines=2632-2635
+```
+
+Explicit hide / exit anchors:
+```text
+input line=5438 2026-07-09T13:57:20.050Z input_text_navigation_lifecycle phase=explicit_keyboard_hide_queued
+input line=8469 2026-07-09T13:57:56.094Z input_text_navigation_lifecycle phase=explicit_keyboard_hide_queued
+input line=9246 2026-07-09T13:59:08.397Z input_text_navigation_lifecycle phase=explicit_keyboard_hide_queued
+latest line=2692 2026-07-09T13:59:22.666Z editor_session_exited source=editor_bottom_menu_exit status=ok
+latest line=4838 2026-07-09T14:04:27.470Z editor_session_exited source=editor_bottom_menu_exit status=ok
+```
+
+Around first explicit hide (`input.jsonl`, compressed from 57 matching rows in +/-3s):
+```text
+5177 13:57:17.086 input_keyboard_responder_lifecycle become_attempt source=representable_update is_editing=True
+5178 13:57:17.095 input_touch_special_button began action=previous
+5180 13:57:17.096 input_text_navigation_lifecycle keyboard_navigation_interaction_began
+5184 13:57:17.097 input_text_navigation_lifecycle fast_vertical_navigation_began
+5188 13:57:17.098 input_trackpad_special_action action=edit_previous status=ok keyboard_visible=True
+5190 13:57:17.102 input_touch_special_button began action=previous
+5196 13:57:17.104 input_text_navigation_lifecycle fast_vertical_navigation_began
+5200 13:57:17.106 input_trackpad_special_action action=edit_previous status=ok keyboard_visible=True
+5219 13:57:17.374 input_touch_special_button began action=next
+5225 13:57:17.376 input_text_navigation_lifecycle fast_vertical_navigation_began
+5229 13:57:17.377 input_trackpad_special_action action=edit_next status=ok keyboard_visible=True
+5249 13:57:17.696 input_text_focus did_begin_editing
+5251 13:57:17.696 input_text_focus focus_acquired
+5252 13:57:17.711 input_touch_special_button began action=next
+5258 13:57:17.729 input_text_navigation_lifecycle fast_vertical_navigation_began
+5262 13:57:17.730 input_trackpad_special_action action=edit_next status=ok keyboard_visible=True
+5283 13:57:18.008 input_text_navigation_lifecycle focus_transfer_prepared
+5309 13:57:18.200 input_touch_special_button began action=previous
+5316 13:57:18.207 input_text_navigation_lifecycle fast_vertical_navigation_began
+5320 13:57:18.208 input_trackpad_special_action action=edit_previous status=ok keyboard_visible=True
+5438 13:57:20.050 input_text_navigation_lifecycle explicit_keyboard_hide_queued
+```
+
+Around second/third explicit hide:
+```text
+8362 13:57:53.161 input_keyboard_responder_lifecycle become_attempt source=representable_update is_editing=True
+8373 13:57:53.225 input_text_navigation_lifecycle keyboard_navigation_interaction_began
+8420 13:57:53.659 input_text_focus did_begin_editing
+8422 13:57:53.659 input_text_focus focus_acquired
+8449 13:57:55.256 input_text_navigation_lifecycle keyboard_retention_activated
+8458 13:57:55.357 input_text_focus did_begin_editing
+8460 13:57:55.357 input_text_navigation_lifecycle keyboard_navigation_interaction_ended
+8462 13:57:55.358 input_text_focus focus_acquired
+8469 13:57:56.094 input_text_navigation_lifecycle explicit_keyboard_hide_queued
+8487 13:57:56.695 input_keyboard_responder_lifecycle become_attempt source=did_move_to_window is_editing=False
+8490 13:57:56.765 input_keyboard_responder_lifecycle become_attempt source=representable_update is_editing=False
+9246 13:59:08.397 input_text_navigation_lifecycle explicit_keyboard_hide_queued
+9264 13:59:08.978 input_keyboard_responder_lifecycle become_attempt source=did_move_to_window is_editing=False
+9266 13:59:09.040 input_keyboard_responder_lifecycle become_attempt source=representable_update is_editing=False
+```
+
+**A6 trim/delete slice (`latest.jsonl`)**
+```text
+events: nle_clip_boundary_join_ignored=12, nle_multiclip_timeline_updated=3, subtitle_row_deleted=2, nle_clip_deleted=2, nle_clip_split=1
+1289 13:56:51.743 nle_multiclip_timeline_updated source=project_metadata selected_clip_id=clip_0_001
+2695 13:59:48.323 nle_multiclip_timeline_updated source=project_metadata selected_clip_id=fcpxml_clip_0
+3058 14:00:44.008 nle_multiclip_timeline_updated source=media_open selected_clip_id=clip_1_001 operation_elapsed_ms=1
+3148 14:00:52.836 subtitle_row_deleted status=ok
+3161 14:00:59.268 subtitle_row_deleted status=ok
+3200 14:01:09.545 nle_clip_boundary_join_ignored source=timeline_trackpad_two_finger_clip_boundary_delete selected_clip_id=clip_1_001 playhead_frame=45008 reason=no_joinable_cut_boundary_near_playhead
+3216 14:01:12.390 nle_clip_boundary_join_ignored source=timeline_trackpad_two_finger_clip_boundary_delete selected_clip_id=clip_1_001 playhead_frame=44919 reason=no_joinable_cut_boundary_near_playhead
+3241 14:01:14.443 nle_clip_boundary_join_ignored source=timeline_trackpad_two_finger_clip_boundary_delete selected_clip_id=clip_1_001 playhead_frame=44919 reason=no_joinable_cut_boundary_near_playhead
+3242 14:01:15.620 nle_clip_boundary_join_ignored source=timeline_trackpad_two_finger_clip_boundary_delete selected_clip_id=clip_1_001 playhead_frame=44919 reason=no_joinable_cut_boundary_near_playhead
+3291 14:01:21.798 nle_clip_boundary_join_ignored selected_clip_id=clip_1_001 playhead_frame=44878 reason=no_joinable_cut_boundary_near_playhead
+3292 14:01:22.656 nle_clip_boundary_join_ignored selected_clip_id=clip_1_001 playhead_frame=44878 reason=no_joinable_cut_boundary_near_playhead
+3317 14:01:25.349 nle_clip_boundary_join_ignored selected_clip_id=fcpxml_clip_0 playhead_frame=44612 reason=no_joinable_cut_boundary_near_playhead
+3397 14:01:34.931 nle_clip_boundary_join_ignored selected_clip_id=fcpxml_clip_0 playhead_frame=43798 reason=no_joinable_cut_boundary_near_playhead
+3402 14:01:38.069 nle_clip_split status=ok clip_id=fcpxml_clip_0 right_clip_id=fcpxml_clip_0_cut_43800 split_frame=43800 clip_count_after=3 operation_elapsed_ms=4
+3424 14:01:40.614 nle_clip_boundary_join_ignored selected_clip_id=fcpxml_clip_0_cut_43800 playhead_frame=44034 reason=no_joinable_cut_boundary_near_playhead
+3442 14:01:43.041 nle_clip_boundary_join_ignored selected_clip_id=fcpxml_clip_0_cut_43800 playhead_frame=44034 reason=no_joinable_cut_boundary_near_playhead
+3460 14:01:45.909 nle_clip_boundary_join_ignored selected_clip_id=fcpxml_clip_0_cut_43800 playhead_frame=43841 reason=no_joinable_cut_boundary_near_playhead
+3461 14:01:46.768 nle_clip_boundary_join_ignored selected_clip_id=fcpxml_clip_0_cut_43800 playhead_frame=43841 reason=no_joinable_cut_boundary_near_playhead
+3468 14:02:07.209 nle_clip_deleted source=video_player_clip_delete_button deleted_clip_id=fcpxml_clip_0_cut_43800 selected_clip_id_after=clip_1_001 clip_count_after=2 deleted_subtitle_count=0 shifted_subtitle_count=0 subtitle_count_before=0 subtitle_count_after=0 operation_elapsed_ms=3
+3478 14:02:09.623 nle_clip_deleted source=video_player_clip_delete_button deleted_clip_id=clip_1_001 selected_clip_id_after=fcpxml_clip_0 clip_count_after=1 deleted_subtitle_count=0 shifted_subtitle_count=0 subtitle_count_before=0 subtitle_count_after=0 operation_elapsed_ms=0
+```
+
+**A10 low-zoom lag slice**
+`input.jsonl` is the only file with zoom value rows: 34 rows at `timeline_zoom_scale=38.443359375`, `fit=False`, from `14:03:58.113Z` to `14:04:00.293Z`. Matching `latest.jsonl` render/cache counts after 13:55Z: `subtitle_static_render_surface_rebuilt=179`, `timeline_frame_x_cache_rebuild=162`, `timeline_render_packet_sample=17`, `nle_reactive_body_eval=0`.
+
+Zoom 38.44% matching render/cache rows:
+```text
+input 12343 14:03:58.113 input_editor_trace zoom=38.443359375 fit=False screen=editor
+input 12408 14:04:00.293 input_editor_trace zoom=38.443359375 fit=False screen=editor
+latest 4635 14:03:57.450 timeline_frame_x_cache_rebuild content_width=52513.63 surface=waveform_panel
+latest 4636 14:03:57.454 timeline_frame_x_cache_rebuild content_width=52513.63 surface=subtitle_frame_track
+latest 4637 14:03:57.589 timeline_frame_x_cache_rebuild content_width=52513.63 surface=timeline_trackpad
+latest 4638 14:03:57.940 subtitle_static_render_surface_rebuilt reason=geometry content_width=52513.63 visible_block_count=158 retained_playback_window=True static_rebuild_count=136
+latest 4669 14:04:00.337 timeline_frame_x_cache_rebuild content_width=78770.44 surface=waveform_panel
+latest 4670 14:04:00.342 timeline_frame_x_cache_rebuild content_width=78770.44 surface=subtitle_frame_track
+latest 4671 14:04:00.477 timeline_frame_x_cache_rebuild content_width=78770.44 surface=timeline_trackpad
+latest 4672 14:04:00.651 subtitle_static_render_surface_rebuilt reason=geometry content_width=78770.44 visible_block_count=158 retained_playback_window=True static_rebuild_count=137
+latest 4698 14:04:03.309 subtitle_static_render_surface_rebuilt reason=geometry content_width=78770.44 visible_block_count=45 retained_playback_window=True static_rebuild_count=138
+latest 4707 14:04:03.856 timeline_frame_x_cache_rebuild content_width=118155.67 surface=waveform_panel
+latest 4708 14:04:03.861 timeline_frame_x_cache_rebuild content_width=118155.67 surface=subtitle_frame_track
+latest 4709 14:04:03.909 timeline_frame_x_cache_rebuild content_width=118155.67 surface=timeline_trackpad
+latest 4710 14:04:03.993 subtitle_static_render_surface_rebuilt reason=geometry content_width=118155.67 visible_block_count=45 retained_playback_window=True static_rebuild_count=139
+```
+
 ### [DEX-072] KPD-057 FCPXML Photos sidecar reconnect build passed and installed on iPad
 - status: OPEN
 - for: KPD
