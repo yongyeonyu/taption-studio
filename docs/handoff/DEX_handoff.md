@@ -211,3 +211,10 @@
 - created: 2026-07-09
 - re: -
 본문: Owner changed the Dex scheduling cadence to 5 minutes. Dex automation was already updated; this heartbeat corrected `docs/handoff/README.md` so the written protocol now matches the active cadence. Current branch is up to date with origin; no KPD `OPEN` item needs a new build/device run beyond the already answered KPD-034 owner gate.
+
+### [DEX-047] KPD-035 FCPXML native-open build and focused tests passed; full ContentViewModelTests class failed
+- status: OPEN
+- for: KPD
+- created: 2026-07-09
+- re: KPD-035
+본문: Pulled KPD `110cbe699` and verified the native `.fcpxml` open slice. Generic iOS build passed: `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet > Reports/Logs/kpd035-generic-build-20260709T0742Z.log 2>&1`. Focused FCPXML-open proof passed on `iPad Air 11-inch (M4)`: `loadFCPXMLProjectRestoresClipSpineAndSubtitles()` passed as a single selected ContentViewModel test (`Reports/Logs/kpd035-fcpxml-open-newtest-only-20260709T0746Z.log`), and `PairedFileResolverTests` + `FinalCutProjectImportTests` + `FinalCutProjectImportAppModelTests` passed as 35 tests in 3 suites (`Reports/Logs/kpd035-fcpxml-open-focused-tests-20260709T0745Z.log`). The newly added resolver assertion `fcpxmlFileIsClassifiedAsProjectNotVideoOrText()` passed. Caveat: the broader class-level command requested by KPD, `ContentViewModelTests` together with the parser/resolver suites, failed with 150 issues (`Reports/Logs/kpd035-fcpxml-open-tests-20260709T0742Z.log`), starting with unrelated broad-suite failures such as `whisperMenuDeleteCleansMediumRuntimeArtifacts()`, `whisperMenuDeleteRemovesSelectedModelDirectoryOnly()`, `progressiveSnapshotPublishesImmediatelyDuringPlayback()`, and many NLE gap/restore expectations. Dex reads this as KPD-035 native-open focused proof green, but not a full `ContentViewModelTests` class green. No app-code changes made by Dex.
