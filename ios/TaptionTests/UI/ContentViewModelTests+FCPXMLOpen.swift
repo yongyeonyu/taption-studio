@@ -60,4 +60,100 @@ extension ContentViewModelTests {
         #expect(model.subtitles.count == 1)
         #expect(model.subtitles.first?.text == "hi")
     }
+
+    @Test func loadFCPXMLProjectRestoresEditStatusFromSidecar() async throws {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory
+            .appendingPathComponent("FCPXMLOpenEnv-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: dir) }
+
+        let videoURL = dir.appendingPathComponent("env_source.mov")
+        try await makeTinyNLEVideo(at: videoURL, frameCount: 60)
+
+        func atFrame(_ frame: Int) -> TimeInterval { (Double(frame) + 0.5) / 30.0 }
+        func lengthFrames(_ frames: Int) -> TimeInterval { (Double(frames) - 0.5) / 30.0 }
+
+        let video = FinalCutProjectExportVideo(
+            fileURL: videoURL, displayName: "env_source.mov",
+            duration: atFrame(60), fps: 30, width: 160, height: 90
+        )
+        let clips = [
+            FinalCutProjectExportClip(fileURL: videoURL, displayName: "A",
+                                      timelineStart: 0, sourceStart: 0, duration: lengthFrames(30)),
+            FinalCutProjectExportClip(fileURL: videoURL, displayName: "B",
+                                      timelineStart: atFrame(30), sourceStart: atFrame(30), duration: lengthFrames(30))
+        ]
+        let subtitles = [SubtitleSegment(index: 1, start: atFrame(5), end: atFrame(20), text: "hi")]
+        // Sidecar selects the second clip (reconstruct assigns id "fcpxml_clip_1")
+        // and a mid-timeline playhead — both must be restored on open.
+        let env = TaptionEditEnvironment(
+            editor: TaptionEditEnvironment.EditorState(
+                lastPlayheadFrame: 45,
+                selectedNLEClipID: "fcpxml_clip_1",
+                subtitleStorage: "external_srt",
+                subtitleSRTPath: "EnvProject.srt",
+                subtitleSegmentCount: 1,
+                canvasDisplay: nil
+            ),
+            media: TaptionEditEnvironment.MediaIdentity(
+                mediaSource: "file", photoLibraryIdentifier: nil, securityScopedBookmarkBase64: nil
+            ),
+            sttTracks: nil,
+            vad: nil
+        )
+
+        let fcpxmlURL = dir.appendingPathComponent("EnvProject.fcpxml")
+        _ = try TaptionFCPXMLProjectWriter().write(
+            to: fcpxmlURL, video: video, subtitles: subtitles, clips: clips,
+            environment: env, styleSettings: SubtitleStyleSettings()
+        )
+
+        let model = ContentViewModel(previewMode: false, automationLogger: { _, _ in })
+        model.loadFCPXMLProject(from: fcpxmlURL)
+
+        #expect(model.nleTimelineClips.count == 2)
+        // Selected clip + playhead restored from the sidecar.
+        #expect(model.selectedNLEClipID == "fcpxml_clip_1")
+        #expect(model.videoState.currentFrame == 45)
+    }
+
+    @Test func loadFCPXMLProjectWithoutSidecarSelectsFirstClip() async throws {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory
+            .appendingPathComponent("FCPXMLOpenNoEnv-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: dir) }
+
+        let videoURL = dir.appendingPathComponent("noenv_source.mov")
+        try await makeTinyNLEVideo(at: videoURL, frameCount: 60)
+
+        func atFrame(_ frame: Int) -> TimeInterval { (Double(frame) + 0.5) / 30.0 }
+        func lengthFrames(_ frames: Int) -> TimeInterval { (Double(frames) - 0.5) / 30.0 }
+
+        let video = FinalCutProjectExportVideo(
+            fileURL: videoURL, displayName: "noenv_source.mov",
+            duration: atFrame(60), fps: 30, width: 160, height: 90
+        )
+        let clips = [
+            FinalCutProjectExportClip(fileURL: videoURL, displayName: "A",
+                                      timelineStart: 0, sourceStart: 0, duration: lengthFrames(60))
+        ]
+        let subtitles = [SubtitleSegment(index: 1, start: atFrame(5), end: atFrame(20), text: "hi")]
+        // Write only the .fcpxml (no sidecar) — like a third-party FCPXML.
+        let xml = try FinalCutProjectExport.makeXML(
+            video: video, subtitles: subtitles,
+            srtSidecarURL: URL(fileURLWithPath: "/tmp/noenv.srt"), clips: clips
+        )
+        let fcpxmlURL = dir.appendingPathComponent("NoEnv.fcpxml")
+        try xml.write(to: fcpxmlURL, atomically: true, encoding: .utf8)
+
+        let model = ContentViewModel(previewMode: false, automationLogger: { _, _ in })
+        model.loadFCPXMLProject(from: fcpxmlURL)
+
+        #expect(model.nleTimelineClips.count == 1)
+        // No sidecar → edit status resets: first clip selected, playhead at start.
+        #expect(model.selectedNLEClipID == model.nleTimelineClips.first?.id)
+        #expect(model.videoState.currentFrame == 0)
+    }
 }

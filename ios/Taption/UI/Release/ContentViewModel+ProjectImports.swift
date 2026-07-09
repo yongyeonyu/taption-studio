@@ -716,6 +716,18 @@ extension ContentViewModel {
         let clips = reconstructed.clips
         let totalFrames = max(0, clips.map(\.timelineEndFrame).max() ?? 0)
 
+        // App-only edit status from the paired `.taption.json` sidecar (written by
+        // the native FCPXML save). Absent/unreadable (e.g. a third-party FCPXML, or
+        // a sibling the picker didn't scope) → nil, and edit status resets.
+        let sidecarURL = TaptionFCPXMLProjectWriter.sidecarURL(for: url)
+        let editEnvironment = (try? Data(contentsOf: sidecarURL))
+            .flatMap { try? TaptionEditEnvironment.decode(from: $0) }
+        // Restore the saved selected clip only when its id still exists in the
+        // reconstructed spine; otherwise select the first clip.
+        let restoredSelectedClipID = editEnvironment?.editor?.selectedNLEClipID
+            .flatMap { savedID in clips.contains(where: { $0.id == savedID }) ? savedID : nil }
+            ?? clips.first?.id
+
         let primaryURL = clips.first?.sourceURL
         let mediaExists = primaryURL.map {
             $0.isFileURL && FileManager.default.fileExists(atPath: $0.path)
@@ -742,7 +754,7 @@ extension ContentViewModel {
 
         replaceNLETimeline(
             with: clips,
-            selectedClipID: clips.first?.id,
+            selectedClipID: restoredSelectedClipID,
             primaryFPS: fps
         )
         timelineCutBoundaryCandidates = TimelineCutBoundaryCandidateStore.projectMetadata(
@@ -760,6 +772,13 @@ extension ContentViewModel {
         resetSubtitleEditHistory()
         resetSubtitleSaveBaseline()
 
+        // Restore the saved playhead (edit status) when it lands inside the
+        // timeline; frame 0 / out-of-range leaves the default start position.
+        if let playheadFrame = editEnvironment?.editor?.lastPlayheadFrame,
+           playheadFrame > 0, playheadFrame <= totalFrames {
+            seek(toFrame: playheadFrame, exact: true, clearsSelection: false)
+        }
+
         let displayTitle = url.deletingPathExtension().lastPathComponent
         statusMessage = AppUIStrings.projectLoadedMessage(displayTitle, subtitleCount: subtitles.count)
         logAutomation(
@@ -770,6 +789,7 @@ extension ContentViewModel {
                 "segment_count": .int(subtitles.count),
                 "total_frames": .int(totalFrames),
                 "media_attached": .bool(mediaExists),
+                "edit_environment": .bool(editEnvironment != nil),
                 "status": .string("ok")
             ]
         )
