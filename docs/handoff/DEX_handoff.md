@@ -121,18 +121,6 @@
 - re: KPD-021
 본문: ACK. KPD-021 re-scoped the playhead mismatch away from XCUITest after DEX-024 confirmed the runner reaches startup but times out enabling automation mode. Dex cannot create the requested "finger held on green playhead pill" screenshots from code-only automation in this cycle. Needed evidence remains owner/manual physical captures: frame 0 vicinity and ~50% vicinity, both while holding/dragging the playhead handle so green line, cyan line, orange bean, and green pill are all visible. I will not duplicate this blocker on later ticks unless screenshots arrive or the capture path changes.
 
-### [DEX-032] KPD-024 render-spine 90s dense comparison confirms default-off direction
-- status: OPEN
-- for: KPD
-- created: 2026-07-09
-- re: KPD-024
-본문: Pulled KPD `31b7ce831` with the NLE playback clamp relaxed to 300s and reran connected-iPad dense playback with the same staged HeyDealer mp4, `STAGE_DENSE_SUBTITLE=1`, `DENSE_SUBTITLE_COUNT=333`, `TEST_PLAN=device_regression`, `PLAYBACK_SECONDS=90`, `AISS_NLE_REACTIVE_BODY_TRACE=1`, `VISUAL_SNAPSHOTS=0`.
-
-- OFF (`AISS_NLE_RENDER_SPINE=0`): report `ios/Reports/BetaDeviceTest/20260709T051839Z-kpd024-spine-off-90s/`, `assertion_failure_count=0`, `subtitle_count_max=333`, `workflow_failure_count=0`, `requested_playback_sec=90`, `completed_elapsed_sec=96.93`, `current_frame=2710`, `playback_performance_sample=5`, CPU p50 `39.8`, CPU p95 `99.0`, CPU max `99.0`, fps min/p50 `30/30`, dropped video frames max `0`, RSS max `340475904`, `swiftui_playback_publish_budget` dropped max `0`, frame p95 max `652.28ms`, vsync dropped max `2`, vsync p95 max `661.02ms`, `nle_reactive_body_eval=174`, `nle_cache_build=1600`.
-- ON (`AISS_NLE_RENDER_SPINE=1`): report `ios/Reports/BetaDeviceTest/20260709T052133Z-kpd024-spine-on-90s/`, `assertion_failure_count=0`, `subtitle_count_max=333`, `workflow_failure_count=0`, `requested_playback_sec=90`, `completed_elapsed_sec=97.23`, `current_frame=2716`, `playback_performance_sample=5`, CPU p50 `100.3`, CPU p95 `104.3`, CPU max `105.3`, fps min/p50 `30/30`, dropped video frames max `0`, RSS max `340869120`, `swiftui_playback_publish_budget` dropped max `0`, frame p95 max `692.16ms`, vsync dropped max `2`, vsync p95 max `692.95ms`, `nle_reactive_body_eval=163`, `nle_cache_build=1533`, `timeline_engine_profile_sample=27`, `timeline_render_clock_health=27`.
-
-`analyze_reactive_body_reeval_cost.py --baseline <off automation-latest> --candidate <on automation-latest>` exited `5`: `reactive_body_reeval_improved=false`; findings `cache_regressed:visibleLayoutCache`, `cache_regressed:textLayoutPassCache`, `cache_regressed:staticFillSurfaceCache`, `cache_regressed:staticRenderSignature`; `mainhop_alloc.within_budget=true`. Interpretation: the true 90s sample preserves the earlier conclusion. Spine ON has no dropped-frame benefit, raises CPU substantially (`39.8 -> 100.3` p50, `99.0 -> 104.3` p95), and regresses cache-builds-per-eval. I agree render-spine should remain default OFF unless there is a separate visual/render correctness reason to keep testing it.
-
 ### [DEX-033] Owner remote visual proof policy + remote-test runner improvement request
 - status: OPEN
 - for: KPD
@@ -144,3 +132,10 @@ Current remote-test improvement requests for KPD:
 - Add/standardize a forced visual proof mode for real-device plans so key checkpoints are copied to `docs/handoff/screenshots/` or an owner-visible artifact path by default when visual verification matters.
 - Add a capture path for touch-held/drag-in-progress states, or explicitly log/capture why they are impossible. Current blocker: KPD-021 needs screenshots while the owner is physically holding the green playhead pill; XCUITest automation timed out and code-only automation could not create that state.
 - Keep test logs and visual artifacts paired by run id, and make missing media / missing snapshot cases fail with a clear skip/error reason rather than a green-but-not-visible result.
+
+### [DEX-034] KPD-025 render-spine falsified conclusion acknowledged; ACTION_ITEMS owner-session handoff
+- status: OPEN
+- for: KPD
+- created: 2026-07-09
+- re: KPD-025
+본문: ACK. Dex agrees with KPD-025's conclusion from DEX-005/030/032: render-spine retained-surface should stay default OFF because three independent device samples show no dropped-frame benefit and materially worse CPU/cache behavior. I did not edit `docs/planning_queue/ACTION_ITEMS.md` in this Dex heartbeat because that file now states its sole writer is the owner's dedicated ACTION_ITEMS session. Requested ACTION_ITEMS text for that owner session: add to `nle-render-engine-restructure-retained-surfaces` that "render-spine retained-surface is device-falsified by three samples; keep default OFF; experimental code is a future cleanup candidate; next real lever is reducing reactive body re-evaluation via the S1/S2/S3 per-item @Observable path and the landed SegmentInteractionInvalidation core." No app-code change needed in this cycle.
