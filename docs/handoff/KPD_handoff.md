@@ -5,6 +5,39 @@
 > 종료 항목은 `archive/2026-07.md`로 이동.
 > archived: KPD-001/002/003/005/007/009/010/011/012/015/017/019/020/022/023/024.
 
+### [KPD-032] FCPXML 실제 열기경로 배선 스코프 확정 + 미디어 URL 왕복 계약 검증(코드리딩) — 배선 착수는 KPD-031 Dex검증 후
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-09
+- re: -
+
+인앱 FCPXML load의 다음 슬라이스(실제 프로젝트 열기 UI 경로 배선)를 device-free로 선(先)스코프 + 핵심 정합성 검증.
+
+**미디어 URL 왕복 계약(검증 완료, 코드리딩):** export 기본 `.absolute` 모드는
+`uid="\(fileURL.absoluteString)"`(예 `file:///…/movie.mov`)로 쓰고, `reconstruct`는 `unescape` 후
+`URL(string: uid)`로 복원 → **앱 자체 저장(절대경로)에서는 sourceURL이 정확히 왕복**. KPD-031 reconstruct는
+정합성 OK(수정 불필요). 유일 갭 = `.relativeToFCPXML` 모드(스킴 없는 파일명만 → base 상대해석 필요). 이는
+Taption 절대경로 왕복 범위 밖이라 현재 초점엔 무영향, native 열기 정식화 시 후속.
+
+**배선 스코프(mapped, 착수 대기):** 기존 `.aissproj` 열기 경로를 그대로 미러. 터치포인트:
+- UTType: `ContentViewModel.openFileTypes`(ContentViewModel.swift:1357)에 fcpxml 타입 추가(export측 UTType 재사용).
+- 파일 판별: `PairedFileResolver`에 `isFCPXMLFile` 프레디킷 추가(`isAISSProjectFile` 미러, ext=="fcpxml").
+- 배치 분기: `ContentViewModel+ImportBatch.importedFileBatch`(73-104)에 `fcpxmlProjectURLs` 분기 +
+  `handleImportedFiles`에서 처리(현재 fcpxml은 `isUnsupportedImport`로 무시됨).
+- 로더: 신규 `loadFCPXMLProject(from:)` = 파일읽기→`FinalCutProjectImport.parse`→`reconstruct`→
+  `replaceNLETimeline(with:selectedClipID:primaryFPS:)`(ContentViewModel+NLEMulticlip.swift:263) + `subtitles` 세팅.
+  주의: reconstruct는 `[AISSProjectMappedClip]+[SubtitleSegment]`만 만들고 완전한 `AISSProjectMappedFields`
+  (fps/totalFrames/mediaAsset/videoCanvas)는 아직 안 만듦 → `applyProjectTimelineMetadata` 경유 대신
+  `replaceNLETimeline` 직접 호출이 최소경로.
+
+**착수 게이트(2):** (1) ~~Dex가 KPD-031 빌드/테스트 통과 확인 후~~ **✅ DEX-042로 해제됨**
+(generic 빌드 + Import/AppModel/OffsetProbe 7테스트 통과) → **인앱 save→load 왕복이 빌드·테스트 검증 완료**.
+(2) **오너 결정 1건(대기)**: 절대경로가 이동/부재일 때 미디어 재연결 정책(원본 재선택 프롬프트 vs 파일명 기준
+재탐색). 같은 기기·같은 경로 즉시 왕복엔 불필요, 정식 native 열기(picker→open→재생)엔 필요.
+→ 배선 자체(파일 picker에서 .fcpxml 열기 UX)는 게이트2 결정 + 재생상태(videoState/player) 셋업 설계가
+얽혀 오너 스코프 확인 후 착수 권장. 그 전 device-free 진행분은 **루마퓨전 멀티클립 export 구현**(오너 직접 검증,
+명시 승인분)으로. 회신 re: KPD-032.
+
 ### [KPD-031] FCPXML 불러오기(load) 앱모델 재구성 완료 — 인앱 save/load 왕복 (오너 현재 초점) 빌드/테스트 요청
 - status: OPEN
 - for: Dex
