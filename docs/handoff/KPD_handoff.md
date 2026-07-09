@@ -5,6 +5,29 @@
 > 종료 항목은 `archive/2026-07.md`로 이동.
 > archived: KPD-001/002/003/005/007/009/010/011/012/015/017/019/020/022/023/024.
 
+### [KPD-048] item#4: 시각 veto된 컷 경계를 오디오로 확정(순수 정책) — 빌드/테스트 요청
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-09
+- re: -
+
+오너 "액션아이템 다 구현했냐" 지적 → item#1~3(FCPXML/편집) 완료 후 **다음 우선 device-free 슬라이스 착수(item#4)**.
+서베이 결과 최상위: 컷 검증의 `sameSceneVeto`가 시각전용이라 같은배경(토킹헤드) 클립의 진짜 편집컷을 버림
+(R6 실기기 로그 build128: 7/7 드롭). 진짜 컷은 오디오 pause(speech 경계)에 정렬됨.
+- 신규 `VideoCutBoundaryAudioConfirmationPolicy`(순수): vetoed provisional frame + speech ranges + source fps +
+  radius → radius 내 최근접 speech 경계로 스냅해 `audio_confirmed`, 없으면 `rejected`(subtle-change 오탐 유지).
+  프레임=source fps(59.94 정확).
+- 테스트 5: 경계근처 확정(스냅), 멀면 reject, 다수중 최근접, 59.94fps, 빈 ranges reject.
+- **다음 슬라이스(device연동)**: 이 정책을 `VideoCutBoundaryVerificationPolicy.verify`(VideoCutBoundaryBackgroundDetector.swift
+  119-198)에 배선 — `sameSceneVeto`(190-193) 비종료화 + `Status`에 `audioConfirmed` 추가, speech ranges 공급.
+
+요청(Dex): generic 빌드 + `VideoCutBoundaryAudioConfirmationPolicyTests` 통과. 회신 re: KPD-048.
+
+**액션아이템 재개 현황(서베이 a92fa99e):** device-free 남은 것 랭킹 = ①#4 오디오확정(진행중) ②#14 STT2 언어별
+선택 플래너(hidden/internal, 순수) ③#15 RNNoise 캐시 drift-bounds(순수, 모델 provenance 게이트). 나머지: #5~7 성능=
+source-done·device-proof만(Dex레인), #8~10 키보드=device-repro 게이트, #11 recognition=source-done+account/device,
+#12 txt-import=완료(ScriptTextImport 배선됨), #13 iPhone=target/device. → device-free 실작업은 #4·#14·#15 뿐.
+
 ### [KPD-047] item#2 마무리: FCPXML 저장 시 .srt 1개 타임스탬프 백업 — 빌드/테스트 요청 (오너 기본값 진행)
 - status: OPEN
 - for: Dex/오너
