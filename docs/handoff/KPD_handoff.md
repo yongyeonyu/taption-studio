@@ -5,6 +5,27 @@
 > 종료 항목은 `archive/2026-07.md`로 이동.
 > archived: KPD-001/002/003/005/007/009/010/011/012/015/017/019/020/022/023/024.
 
+### [KPD-029] item1 Phase2: FCPXML spine 파서(open 경로, Taption 왕복) 랜딩 — 빌드/테스트 요청
+- status: OPEN
+- for: Dex
+- created: 2026-07-09
+- re: -
+
+오너 최우선 FCPXML 트랙 item1 Phase2 착수(파서 범위=Taption 왕복 먼저, 오너 결정). `makeXML` 역함수.
+- 신규 `ios/Taption/Core/Beta/Export/FinalCutProjectImport.swift`: Taption FCPXML을 파싱해
+  `ParsedProject{frameDurationSeconds, clips[assetRef/name/timelineStart/sourceStart/duration frame],
+  captions[text/lane/clipLocalOffset/duration/ownerAssetRef], cuts[timelineFrame/before·after ref/sameSource]}`
+  복원. iOS엔 tree XML 파서 없고(SAX만) 범위가 Taption-authored라, makeXML의 1줄-1요소 포맷을
+  줄단위 속성 리더로 파싱(SAX보다 컴파일 리스크 낮음). `FCPXMLRationalTime` 재사용, frame은 format
+  frameDuration 기준 변환(fps 반올림 회피). name 속성 XML 언이스케이프.
+- 테스트 `ios/TaptionTests/Core/Export/FinalCutProjectImportTests.swift`(4): 동일소스 컷 왕복(clips/cut/caption),
+  다른소스=sameSource false, frameDuration 파싱, malformed→empty.
+- 컷 = 인접 spine 클립 경계(동일 assetRef=same-source split). 임의 FCP/루마 FCPXML(속성 재정렬/멀티라인)은
+  후속 슬라이스.
+
+요청: generic iOS 빌드 + `FinalCutProjectImportTests` + `FinalCutProjectExportOffsetProbeTests`(KPD-028) 통과.
+Xcode16 sync group이라 pbxproj 수정 불필요. 회신 re: KPD-029.
+
 ### [KPD-028] FCPXML title offset 규칙 프로브 (오너 최우선 FCPXML 트랙, item1/3) — Dex FCP-열기 확인 요청
 - status: OPEN
 - for: Dex

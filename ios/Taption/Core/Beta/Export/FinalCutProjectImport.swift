@@ -1,0 +1,162 @@
+import Foundation
+
+/// Phase 2 FCPXML *import* (open path) — the inverse of
+/// `FinalCutProjectExport.makeXML`. Reconstructs the clip spine, subtitle
+/// titles, cut points, and frame timebase from a Taption-authored FCPXML so a
+/// project can round-trip Taption → FCPXML → Taption.
+///
+/// Scope (owner decision 2026-07-09): **Taption-authored round-trip first.**
+/// `makeXML` emits one element per line with quoted attributes, so a line-based
+/// attribute reader is sufficient and far less error-prone than a stateful SAX
+/// parser. Opening arbitrary Final Cut Pro / LumaFusion FCPXML (reordered
+/// attributes, multi-line elements, nested storylines) is a later slice.
+///
+/// Pure string + arithmetic (reuses `FCPXMLRationalTime`) so it is fully
+/// unit-testable without an XML parser or a device.
+nonisolated enum FinalCutProjectImport {
+    nonisolated struct ParsedClip: Equatable, Sendable {
+        let assetRef: String
+        let name: String
+        /// Sequence position (FCPXML `offset`) in frames.
+        let timelineStartFrame: Int
+        /// Source in-point (FCPXML `start`) in frames.
+        let sourceStartFrame: Int
+        let durationFrame: Int
+    }
+
+    nonisolated struct ParsedCaption: Equatable, Sendable {
+        let text: String
+        let lane: Int
+        /// FCPXML `<title>` parent-local `offset` in frames.
+        let clipLocalOffsetFrame: Int
+        let durationFrame: Int
+        /// `ref` of the `<asset-clip>` this title is nested in (nil if in a gap).
+        let ownerAssetRef: String?
+    }
+
+    /// A confirmed cut = the boundary between two adjacent spine clips of the
+    /// same source (contiguous or with a source skip). Provisional/detector cuts
+    /// are re-derived on open, not carried here.
+    nonisolated struct ParsedCut: Equatable, Sendable {
+        let timelineFrame: Int
+        let beforeAssetRef: String
+        let afterAssetRef: String
+        /// True when the two clips are the same source (a same-asset cut) rather
+        /// than a change between different assets.
+        let sameSource: Bool
+    }
+
+    nonisolated struct ParsedProject: Equatable, Sendable {
+        let frameDurationSeconds: Double
+        let clips: [ParsedClip]
+        let captions: [ParsedCaption]
+        let cuts: [ParsedCut]
+    }
+
+    nonisolated static func parse(_ xml: String) -> ParsedProject {
+        var frameDurationSeconds = 1.0 / 30.0
+        var clips: [ParsedClip] = []
+        var captions: [ParsedCaption] = []
+        var currentClipRef: String?
+        // First pass just for the format frame duration so clip frames convert
+        // correctly even though <format> always precedes <spine> in our output.
+        for rawLine in xml.components(separatedBy: "\n") {
+            let line = rawLine.trimmingCharacters(in: .whitespaces)
+            guard line.hasPrefix("<format ") else { continue }
+            if let raw = attribute("frameDuration", in: line),
+               let seconds = FCPXMLRationalTime.seconds(fromRationalSeconds: raw),
+               seconds > 0 {
+                frameDurationSeconds = seconds
+            }
+            break
+        }
+
+        func frames(_ raw: String?) -> Int {
+            guard let raw,
+                  let seconds = FCPXMLRationalTime.seconds(fromRationalSeconds: raw) else {
+                return 0
+            }
+            return Int((seconds / frameDurationSeconds).rounded())
+        }
+
+        for rawLine in xml.components(separatedBy: "\n") {
+            let line = rawLine.trimmingCharacters(in: .whitespaces)
+            if line.hasPrefix("<asset-clip ") {
+                let ref = attribute("ref", in: line) ?? ""
+                clips.append(ParsedClip(
+                    assetRef: ref,
+                    name: unescape(attribute("name", in: line) ?? ""),
+                    timelineStartFrame: frames(attribute("offset", in: line)),
+                    sourceStartFrame: frames(attribute("start", in: line)),
+                    durationFrame: frames(attribute("duration", in: line))
+                ))
+                currentClipRef = ref
+            } else if line.hasPrefix("<gap ") {
+                currentClipRef = nil
+            } else if line.hasPrefix("</asset-clip>") || line.hasPrefix("</gap>") {
+                currentClipRef = nil
+            } else if line.hasPrefix("<title ") {
+                captions.append(ParsedCaption(
+                    text: unescape(attribute("name", in: line) ?? ""),
+                    lane: Int(attribute("lane", in: line) ?? "") ?? 0,
+                    clipLocalOffsetFrame: frames(attribute("offset", in: line)),
+                    durationFrame: frames(attribute("duration", in: line)),
+                    ownerAssetRef: currentClipRef
+                ))
+            }
+        }
+
+        return ParsedProject(
+            frameDurationSeconds: frameDurationSeconds,
+            clips: clips,
+            captions: captions,
+            cuts: cuts(from: clips)
+        )
+    }
+
+    /// Cut points = boundaries between adjacent spine clips. A same-asset
+    /// boundary is a cut inside one source (split); a different-asset boundary is
+    /// a change between sources.
+    nonisolated static func cuts(from clips: [ParsedClip]) -> [ParsedCut] {
+        guard clips.count > 1 else { return [] }
+        var result: [ParsedCut] = []
+        for index in 1..<clips.count {
+            let before = clips[index - 1]
+            let after = clips[index]
+            result.append(ParsedCut(
+                timelineFrame: after.timelineStartFrame,
+                beforeAssetRef: before.assetRef,
+                afterAssetRef: after.assetRef,
+                sameSource: before.assetRef == after.assetRef
+            ))
+        }
+        return result
+    }
+
+    // MARK: - Attribute reading
+
+    private nonisolated static func attribute(_ name: String, in line: String) -> String? {
+        guard let regex = try? NSRegularExpression(pattern: "\\b\(name)=\"([^\"]*)\"") else {
+            return nil
+        }
+        let range = NSRange(line.startIndex..<line.endIndex, in: line)
+        guard let match = regex.firstMatch(in: line, options: [], range: range),
+              match.numberOfRanges >= 2,
+              let captured = Range(match.range(at: 1), in: line) else {
+            return nil
+        }
+        return String(line[captured])
+    }
+
+    /// Reverse of the exporter's attribute escaping. `&amp;` must be replaced
+    /// last so it does not re-trigger on the others' output.
+    private nonisolated static func unescape(_ value: String) -> String {
+        value
+            .replacingOccurrences(of: "&lt;", with: "<")
+            .replacingOccurrences(of: "&gt;", with: ">")
+            .replacingOccurrences(of: "&quot;", with: "\"")
+            .replacingOccurrences(of: "&#39;", with: "'")
+            .replacingOccurrences(of: "&apos;", with: "'")
+            .replacingOccurrences(of: "&amp;", with: "&")
+    }
+}
