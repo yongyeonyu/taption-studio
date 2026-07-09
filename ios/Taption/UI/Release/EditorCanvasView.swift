@@ -282,6 +282,10 @@ struct EditorCanvasView: View {
     @State var didRequestForcedVideoInfoPopup = false
     @State var subtitleEditTextFocusTargetID: UUID?
     @State var pendingSubtitleEditTextFocusTask: Task<Void, Never>?
+    // ipad-boundary-jump-rapid-keyboard-loss: coalesces the editing-target focus
+    // transfer for rapid << / >> boundary jumps so a burst produces one focus
+    // settle instead of a per-press backlog that thrashes the text view.
+    @State var pendingBoundaryJumpEditingSyncTask: Task<Void, Never>?
     @State var pendingSyntheticTimelineSameSegmentBlurTask: Task<Void, Never>?
     @State var shouldInjectSyntheticTimelineSameSegmentBlur = false
     @State var didRequestForcedTimelineInlineEdit = false

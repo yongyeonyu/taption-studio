@@ -7,6 +7,34 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-056] `<<`/`>>` 연타 시 편집 키보드 유실 — 보존 arm + focus-transfer coalesce, 빌드 + 오너 재현 검증 요청
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-09
+- re: -
+
+오너 실기기 검증: **A1(캔버스 좌우 스크럽) 통과**(로그 `TaptionLogs20260709215619`, 연타 구간 `is_editing=True` 유지).
+그러나 **`<<`/`>>`(경계점프) 연타 시 키보드 사라짐** 잔여. 로그 분석 원인 확정:
+- 연타(12:55:54~12:56:01, 34회) 자체엔 키보드 유지되나, **연타 후 ~10초간 텍스트뷰가 계속 재획득(become_attempt 반복)**
+  하는 focus 백로그 thrash 지속 → 결국 will-hide 하나가 `explicit_keyboard_hide_queued`(12:56:12.144)로 분류돼
+  키보드 dismantle + `editor_session_exited`.
+- 근인: `handleEditingPlaybackBoundaryJump`가 매 점프마다 `syncEditingBoundaryJumpEditingTarget`→
+  `beginFastVerticalNavigation` 전체 focus 전송을 실행 → 연타가 34개 전송을 쌓음. nav-interaction은 focus-acquire에서
+  종료되고 retention(1.35s)은 settle 전에 release → 늦은 will-hide 무방비.
+
+**수정(device-free, 보존+coalesce 둘 다 — 오너 결정):**
+- `handleEditingPlaybackBoundaryJump`: 편집 중이면 (1) `beginKeyboardNavigationInteraction`로 nav-interaction+retention
+  arm(화살표 네비와 동일, 각 press가 재arm+release 취소 → 버스트 내내 키보드 보존), (2) 실제 editing-target focus
+  전송을 `scheduleBoundaryJumpEditingTargetSync`(150ms 디바운스 `@State pendingBoundaryJumpEditingSyncTask`)로 coalesce
+  → 버스트가 34전송이 아니라 **최종 1전송**만 settle(post-burst thrash 제거). seek(action())는 press마다 동기 유지.
+- `cancelDeferredSubtitleEditTextFocus`/`...ForExplicitKeyboardHide`가 pending boundary task도 취소.
+- 회귀 소스검사 테스트 추가(`EditorCanvasPopupKeyboardCleanupSourceTests`).
+- 기존 debounce 패턴(`pendingSubtitleEditTextFocusTask`) 동일 방식이라 저위험, 단 **타이밍 민감 → 오너 실기기 재현 필수**.
+
+요청(Dex): generic 빌드 + `EditorCanvasPopupKeyboardCleanupSourceTests` 통과. 회신 re: KPD-056.
+요청(오너): 최신 빌드로 `<<`/`>>` 연타 재현 → (a) 키보드 유지, (b) 연타 후 렉/thrash 없음(become_attempt 폭주 없음),
+(c) `explicit_keyboard_hide_queued`/`editor_session_exited` 미발생 로그 확인.
+
 ### [KPD-055] B3 project-open 계측 버그 수정: media_attach_ready가 started보다 먼저 로깅되던 순서역전 — 빌드/재측정 요청
 - status: OPEN
 - for: Dex

@@ -95,6 +95,35 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
         #expect(body.contains(#""cleared_subtitle_edit_focus_target": .bool(true)"#))
     }
 
+    @Test func rapidBoundaryJumpArmsKeyboardNavigationAndCoalescesEditingTargetSync() throws {
+        // ipad-boundary-jump-rapid-keyboard-loss: while editing, a << / >> jump
+        // must arm the keyboard navigation interaction (so a late will-hide stays
+        // preserved) and coalesce the editing-target focus transfer through the
+        // debounced task (so a rapid burst does not thrash the text view and drop
+        // the keyboard). Explicit-hide/edit-exit cleanup must cancel that task.
+        let source = try sourceFile(
+            "Taption/UI/Release/Landscape/EditMode/EditorCanvasView+LandscapeEditingFrames.swift"
+        )
+        let body = try sourceSlice(
+            source,
+            from: "func handleEditingPlaybackBoundaryJump",
+            to: "private func landscapeEditingPlaybackBoundaryTargetFrame"
+        )
+        #expect(body.contains("if editorMode.isEditing {"))
+        #expect(body.contains("textInputNavigationController.beginKeyboardNavigationInteraction("))
+        #expect(body.contains("scheduleBoundaryJumpEditingTargetSync(at: targetFrame)"))
+        #expect(source.contains("func scheduleBoundaryJumpEditingTargetSync(at frame: Int)"))
+        #expect(source.contains("pendingBoundaryJumpEditingSyncTask?.cancel()"))
+
+        let cleanupSource = try sourceFile("Taption/UX/Release/SubtitleEditModeCoordinator.swift")
+        let cleanupBody = try sourceSlice(
+            cleanupSource,
+            from: "func cancelDeferredSubtitleEditTextFocus()",
+            to: "func cancelDeferredSubtitleEditTextFocusForExplicitKeyboardHide()"
+        )
+        #expect(cleanupBody.contains("pendingBoundaryJumpEditingSyncTask?.cancel()"))
+    }
+
     @Test func playbackStopAndFinishedScrubsReleaseStaleEditingBeforeFocusReacquisition() throws {
         let keyboardSource = try sourceFile("Taption/UI/Release/EditorCanvasView+Keyboard.swift")
         let navigationSource = try sourceFile("Taption/UI/Release/NormalMode/EditorCanvasView+NormalTimelineNavigation.swift")

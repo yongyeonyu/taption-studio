@@ -366,6 +366,8 @@ extension EditorCanvasView {
         )
     }
 
+    static let boundaryJumpEditingSyncDebounceNanoseconds: UInt64 = 150_000_000
+
     func handleEditingPlaybackBoundaryJump(
         direction: EditorPlaybackBoundaryJumpDirection,
         layout: EditorFrameLayout? = nil,
@@ -373,7 +375,24 @@ extension EditorCanvasView {
     ) {
         let targetFrame = landscapeEditingPlaybackBoundaryTargetFrame(direction: direction)
         action()
-        syncEditingBoundaryJumpEditingTarget(at: targetFrame)
+        if editorMode.isEditing {
+            // ipad-boundary-jump-rapid-keyboard-loss: rapid << / >> presses each
+            // ran a full editing-target focus transfer, and the resulting backlog
+            // kept the text view re-acquiring focus for seconds after input
+            // stopped; keyboard retention (1.35s) released before it settled, so a
+            // late keyboard-will-hide was misclassified as an explicit hide and the
+            // keyboard was dismissed. Arm the keyboard navigation interaction (as
+            // arrow-key row navigation does) so a will-hide during the settle stays
+            // preserved — each press re-arms and cancels the pending retention
+            // release — and coalesce the focus transfer so only the final target
+            // settles instead of one per press.
+            textInputNavigationController.beginKeyboardNavigationInteraction(
+                from: editingTimelineSubtitleID ?? editingSubtitleEditorID ?? selectedSubtitleID
+            )
+            scheduleBoundaryJumpEditingTargetSync(at: targetFrame)
+        } else {
+            syncEditingBoundaryJumpEditingTarget(at: targetFrame)
+        }
         if let layout {
             centerLandscapeEditingTimeline(
                 on: targetFrame,
@@ -381,6 +400,18 @@ extension EditorCanvasView {
                 source: "landscape_playback_jump",
                 scrollFollowSource: .boundaryJump
             )
+        }
+    }
+
+    private func scheduleBoundaryJumpEditingTargetSync(at frame: Int) {
+        pendingBoundaryJumpEditingSyncTask?.cancel()
+        pendingBoundaryJumpEditingSyncTask = Task { @MainActor in
+            try? await Task.sleep(
+                nanoseconds: Self.boundaryJumpEditingSyncDebounceNanoseconds
+            )
+            guard !Task.isCancelled, editorMode.isEditing else { return }
+            pendingBoundaryJumpEditingSyncTask = nil
+            syncEditingBoundaryJumpEditingTarget(at: frame)
         }
     }
 
