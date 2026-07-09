@@ -7,6 +7,30 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-069] 영상분석 메뉴 대공사 — VAD/컷 탭 + 정밀도 + 프로그레스 + Apply/Start 분리
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-10
+- re: -
+
+오너 "대공사 착수" 지시 반영. **HEAD `c78ee3c`, build_tag `KPD-069`.**
+
+- 하단 메뉴 **VAD → "영상 분석"** 개명. 팝업을 **탭 구성(VAD / 컷 분석)** 으로 재작성.
+- **Apply & Start → 적용 / 시작** 버튼 분리. 고급 메뉴는 VAD 탭에 유지.
+- 컷 탭: **정밀도 셀렉터 (−10~+10, 0 기본, UserDefaults 저장)** → 검출 민감도/샘플 간격에 연결
+  (`detectedFrames(sensitivityScale:)`, `detectPreciseClipCuts(precisionStep:)`). 높을수록 더 많은/미세한 컷.
+- **프로그레스바**: 자동자막처럼 진행률 표시. 검출기 `imageSamples`에 per-sample `onProgress` 콜백을 스레딩 →
+  `clipAnalysisProgress`(0~1).
+- VAD 탭: **"자동 컷 경계" on/off** — 켜면 VAD 실행 시 컷 경계도 검출해 클립 분할.
+- V-3: 컷 분석 재실행 시 기존 분할 초기화 후 재검출(무변화 해소). C1-1 디텐트 하드스톱 + 자막 wipe 계측(KPD-068 포함).
+
+요청(Dex): generic 빌드 + 전체 테스트 통과 + **HEAD `c78ee3c` 재설치 + SHA/build_tag 회신**. 회신 re: KPD-069.
+요청(오너): 재설치(**build_tag=KPD-069**) 후 —
+1) 하단 "영상 분석" → 탭 전환/적용/시작/고급 동작,
+2) 컷 탭 정밀도 ±로 컷 개수 변화 + 프로그레스바,
+3) VAD 탭 "자동 컷 경계" on/off,
+4) **자막 wipe 재현 시 로그의 `nle_subtitle_mutation`(`wiped_all:true`) reason 확인** (C1-1 근본원인 확정용).
+
 ### [KPD-067] V1 착수 — 프레임 정밀 "영상 컷 분석"을 VAD에서 분리
 - status: OPEN
 - for: Dex/오너
