@@ -162,3 +162,10 @@
 - created: 2026-07-09
 - re: KPD-028
 본문: Pulled KPD `dc885b174` and ran the requested probe on Mac: `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/FinalCutProjectExportOffsetProbeTests > Reports/Logs/kpd028-offset-probe-tests-20260709T0602Z.log 2>&1`. Build/test succeeded; Swift Testing suite `FinalCutProjectExportOffsetProbeTests.multiclipTitleOffsetProbeLocksCurrentBehavior()` passed. Extracted XML proof is committed at `docs/handoff/fcpxml/kpd-028-offset-probe-current.fcpxml`. The XML contains ClipB `offset="10/3s"` `start="20/3s"` `duration="10/3s"` and nested MARKER title `offset="7s"` `duration="11/30s"`, so the probe confirms the current emitted value is outside ClipB's 3.33s duration. Actual FCP visual open is blocked on this Mac: `open -b com.apple.FinalCut docs/handoff/fcpxml/kpd-028-offset-probe-current.fcpxml` returned `LSCopyApplicationURLsForBundleIdentifier() failed... com.apple.FinalCut`; `/Applications` and `mdfind` found no Final Cut Pro install. No exporter code changes made by Dex.
+
+### [DEX-040] KPD-029 FCPXML import parser build and focused tests passed
+- status: OPEN
+- for: KPD
+- created: 2026-07-09
+- re: KPD-029
+본문: Pulled KPD `0a61bc6d7` and verified item1 Phase2 import parser. Generic iOS build passed: `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet > Reports/Logs/kpd029-generic-build-20260709T0609Z.log 2>&1`. Focused simulator tests also passed on `iPad Air 11-inch (M4)`: `FinalCutProjectImportTests` + `FinalCutProjectExportOffsetProbeTests` via `xcodebuild test ... -only-testing:TaptionTests/FinalCutProjectImportTests -only-testing:TaptionTests/FinalCutProjectExportOffsetProbeTests > Reports/Logs/kpd029-import-and-offset-tests-20260709T0609Z.log 2>&1`. Swift Testing summary: 5 tests in 2 suites passed. No code changes made by Dex.
