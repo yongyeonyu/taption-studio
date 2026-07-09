@@ -7,6 +7,47 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-053] item#8~10: 편집중 캔버스 스크럽에 키보드 유실("키보드 날라간다") — 원인 확정 + 순수 보존판정 수정, 빌드/실기기 검증 요청
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-09
+- re: -
+
+오너가 최신본 실기기 로그(`TaptionLogs20260709205938.txt`)로 "편집모드에서 키보드 날라간다" 재현 제공.
+로그 분석으로 원인 확정:
+
+**재현 시퀀스(로그 11:33:00~04):**
+1. 자막 편집중(`editing_subtitle_id_present=True`, 키보드 up).
+2. 편집중 **글로벌 캔버스 스크럽**이 겹침(`input_touch_trackpad_mode single_finger_pending` →
+   `timeline_drag_seek_performed` 연속 + `timeline_navigation_scrubbed`).
+3. SwiftUI가 스크럽/키보드-지오메트리 리빌드로 인라인 텍스트뷰를 **일시 dismantle**
+   (`text_view_dismantled_preserved`, `did_end_ignored_dismantled`) → 이 짧은 갭 동안
+   `activeTextView`가 nil이라 `hasAnyActiveTextInputRegistration`·`hasFocusedTextInputRegistration`가 모두 false.
+   단 이때 **keyboard retention이 first responder를 붙잡고 있음**(`keyboard_retention_first_responder_claimed`,
+   `isKeyboardRetentionActive=true`).
+4. `global_canvas_scrub_finished` 정리(`releaseStaleTextEditingStateForNonTextInteractionIfNeeded`)가
+   보존판정식 `hasActiveTextEditingRegistrationForKeyboardPreservation`을 평가하는데, 이 식이
+   **retention-active를 항으로 포함하지 않아** 위 갭을 "라이브 텍스트입력 없음(스테일)"으로 오판 →
+   `releaseTransientStateForNormalTimelineNavigation`이 retention까지 전부 해제
+   (`deactivateKeyboardRetentionImmediately` → `keyboard_retention_deactivated`) →
+   retention 필드 resignFirstResponder → **키보드 유실**. 이후 재획득 thrash 뒤
+   `editing_subtitle_id_present=False, active_subtitle_id_present=False`로 편집 완전 소실.
+
+**수정(device-free, 순수 판정식 1항 추가):**
+- `EditorCanvasView+NormalTimelineNavigation.swift`의 `hasActiveTextEditingRegistrationForKeyboardPreservation`에
+  `|| textInputNavigationController.isKeyboardRetentionActive` 추가. retention이 dismantle 갭을 메우는 동안
+  편집을 라이브로 보고 스테일 해제를 막음. retention은 실제 편집종료 시 해제되므로 정상 종료 경로엔 영향 없음.
+  변경은 가법적(현재 tear-down을 막기만 함, 새 tear-down 유발 불가) → 회귀 위험 낮음.
+- 회귀 테스트: `EditorCanvasPopupKeyboardCleanupSourceTests.staleEditingCleanupNormalizesEditingModeOnlyWithoutActiveTextInput`에
+  보존판정식이 `isKeyboardRetentionActive`를 포함하는지 소스 검사 추가.
+
+요청(Dex):
+1. generic 빌드 + `EditorCanvasPopupKeyboardCleanupSourceTests` 통과.
+2. **실기기 재현 검증**: 편집중 캔버스(미니 오버뷰)를 스크럽하며 키보드 유지 확인. 특히 스크럽-종료
+   직후 `keyboard_retention_deactivated`가 뜨지 않고 편집세션(`editing_subtitle_id_present`)이 유지되는지
+   로그로 확인. (item#8~10 실기기 게이트 — 오너 iPad 접근 필요.)
+회신 re: KPD-053.
+
 ### [KPD-052] item#2 후속: 프로젝트 브라우저가 네이티브 FCPXML 프로젝트도 목록/열기 — 빌드/테스트 요청
 - status: OPEN
 - for: Dex

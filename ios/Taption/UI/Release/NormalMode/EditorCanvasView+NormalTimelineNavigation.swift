@@ -7,6 +7,18 @@ extension EditorCanvasView {
             || textInputNavigationController.hasAnyActiveTextInputRegistration
             || textInputNavigationController.hasFocusedTextInputRegistration
             || textInputNavigationController.isBoundaryDragKeyboardPreservationActive
+            // ipad-editing-keyboard-lost-during-canvas-scrub: while the inline
+            // text view is transiently dismantled (SwiftUI diffing under a
+            // concurrent global-canvas scrub / keyboard-geometry rebuild), the
+            // active-registration and first-responder probes all read false for
+            // a few frames even though keyboard retention is actively bridging
+            // the gap and holding first responder. Without this term the
+            // `global_canvas_scrub_finished` stale-release misclassifies that
+            // window as "no live text input" and tears the editing session
+            // down, resigning the retention field — the keyboard "flies away"
+            // mid-edit. Retention-active means editing is still live and must
+            // be preserved; it clears on genuine edit end.
+            || textInputNavigationController.isKeyboardRetentionActive
     }
 
     func releaseTransientEditingStateForNormalTimelineNavigationIfNeeded(

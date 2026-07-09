@@ -77,6 +77,16 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
 
         #expect(body.contains("guard !hasActiveTextEditingRegistrationForKeyboardPreservation else"))
         #expect(source.contains("textInputNavigationController.isBoundaryDragKeyboardPreservationActive"))
+        // ipad-editing-keyboard-lost-during-canvas-scrub: the preservation
+        // predicate must treat active keyboard retention as a live text-input
+        // registration, otherwise the transient dismantle window under a
+        // concurrent scrub is misread as stale and the keyboard is torn down.
+        let preservationPredicate = try sourceSlice(
+            source,
+            from: "var hasActiveTextEditingRegistrationForKeyboardPreservation",
+            to: "func releaseTransientEditingStateForNormalTimelineNavigationIfNeeded"
+        )
+        #expect(preservationPredicate.contains("textInputNavigationController.isKeyboardRetentionActive"))
         #expect(body.contains("textInputNavigationController.releaseTransientStateForNormalTimelineNavigation("))
         #expect(body.contains("cancelDeferredSubtitleEditTextFocus()"))
         #expect(body.contains("subtitleEditTextFocusTargetID = nil"))
