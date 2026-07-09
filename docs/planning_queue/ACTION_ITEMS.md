@@ -53,6 +53,10 @@
 
 ## Live Development Queue
 
+> **크PD 메인 개발 채팅에게:** 이번 사이클 시작 시 먼저
+> `docs/planning_queue/MAIN_CHAT_SYNC.md`를 읽으세요. 현재 제품 목표(FCPXML
+> 저장/출력), 최우선 순서 1~4, 클립 트림+자막 확정사항이 거기 정리돼 있습니다.
+
 - remaining development item count: `15`
 - current active order: `1 / 15`
 - current active item: `nle-project-compatibility-and-multiclip-editing`
@@ -1418,3 +1422,7 @@ new source fix.
   trim + cut editing + subtitles). Count 12→15 (two new FCPXML items now slotted;
   performance-spine device proof demoted to a parallel lane). Bug batch listed
   separately.
+- 2026-07-09: Added `docs/planning_queue/MAIN_CHAT_SYNC.md` (owner ACTION_ITEMS
+  session is sole writer) as the KPD main dev chat's start prompt — current goal,
+  priority 1-4, and clip-trim/subtitle decisions. Added a pointer memo at the top
+  of Live Development Queue so the main chat reads that file first each cycle.
