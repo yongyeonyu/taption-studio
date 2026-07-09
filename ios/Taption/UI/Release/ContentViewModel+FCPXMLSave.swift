@@ -55,9 +55,16 @@ extension ContentViewModel {
             replaceSelectedSrtURL(with: result.srtSidecarURL)
             loadedAISSProjectURL = result.projectURL
             projectEditableFinalTrackURL = result.srtSidecarURL
+            // fcpxml-recent-routing: tag the recent entry as an FCPXML project so
+            // reopening from Recent routes to loadFCPXMLProject instead of the
+            // `.aissproj` reader (which failed with AISSProjectReaderError). Use the
+            // video source name as the display title instead of the `.fcpxml`
+            // filename (e.g. "78-clips"), matching how projects showed before.
             recentProjects = recentProjectStore.recordProject(
                 url: result.projectURL,
-                autosaveContext: SubtitleAutosaveBackupStore.projectContext(for: result.projectURL)
+                autosaveContext: SubtitleAutosaveBackupStore.projectContext(for: result.projectURL),
+                sourceKind: .fcpxmlProject,
+                displayName: videoState.sourceName
             )
             statusMessage = AppUIStrings.localProjectSavedMessage(result.projectURL.lastPathComponent)
             resetSubtitleSaveBaseline()

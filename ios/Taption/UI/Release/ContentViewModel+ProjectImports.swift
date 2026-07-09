@@ -821,6 +821,17 @@ extension ContentViewModel {
             seek(toFrame: playheadFrame, exact: true, clearsSelection: false)
         }
 
+        loadedAISSProjectURL = url
+        // fcpxml-recent-routing: record the opened FCPXML in Recent tagged as an
+        // FCPXML project (so a later Recent tap routes to loadFCPXMLProject, not the
+        // `.aissproj` reader) with the video title rather than the `.fcpxml` filename.
+        recentProjects = recentProjectStore.recordProject(
+            url: url,
+            autosaveContext: SubtitleAutosaveBackupStore.projectContext(for: url),
+            sourceKind: .fcpxmlProject,
+            displayName: clips.first?.displayName ?? videoState.sourceName
+        )
+
         let displayTitle = url.deletingPathExtension().lastPathComponent
         statusMessage = AppUIStrings.projectLoadedMessage(displayTitle, subtitleCount: subtitles.count)
         logAutomation(

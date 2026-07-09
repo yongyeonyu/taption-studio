@@ -164,20 +164,26 @@ struct RecentProjectStore {
         url: URL,
         now: Date = Date(),
         autosaveContext: SubtitleAutosaveBackupContext? = nil,
-        lastTemporarySaveAt: Date? = nil
+        lastTemporarySaveAt: Date? = nil,
+        sourceKind: RecentProjectSourceKind = .aissProject,
+        displayName: String? = nil
     ) -> [RecentProjectEntry] {
         let path = normalizedPath(for: url)
         let current = load()
         guard !path.isEmpty else { return current }
-        let existing = current.first { $0.path == path && $0.sourceKind == .aissProject }
+        let existing = current.first { $0.path == path && $0.sourceKind == sourceKind }
 
+        let trimmedDisplayName = displayName?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedDisplayName = (trimmedDisplayName?.isEmpty == false)
+            ? trimmedDisplayName!
+            : url.deletingPathExtension().lastPathComponent
         let entry = RecentProjectEntry(
             id: Self.historyID(identity: path, openedAt: now),
-            displayName: url.deletingPathExtension().lastPathComponent,
+            displayName: resolvedDisplayName,
             path: path,
             bookmarkData: makeBookmarkData(for: url),
             lastOpenedAt: now,
-            sourceKind: .aissProject,
+            sourceKind: sourceKind,
             autosaveContext: autosaveContext ?? existing?.autosaveContext,
             lastTemporarySaveAt: lastTemporarySaveAt ?? existing?.lastTemporarySaveAt
         )

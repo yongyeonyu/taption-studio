@@ -7,6 +7,26 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-062] T1 수정: recent FCPXML 프로젝트 로드 실패(AISSProjectReaderError) + 이름 "78-clips" — 라우팅/표시명 수정
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-10
+- re: -
+
+오너 T1~T7 배치(빌드 `d139d86`, ef91a2d 디버그로그 미포함). **T1 근본원인 확정**: `RecentProjectStore.recordProject`가
+`sourceKind: .aissProject`를 하드코딩 → FCPXML 저장도 aissProject로 기록 → recent 재오픈 시 aissproj 리더로 로드 →
+`project_load_failed`(AISSProjectReaderError) 11회. 또 displayName이 `.fcpxml` 파일명("78-clips")이라 영상제목 안 뜸.
+수정: `recordProject`에 `sourceKind`/`displayName` 파라미터 추가, FCPXML save/load 경로가 `.fcpxmlProject` +
+영상 sourceName 전달. 이제 recent 재오픈이 `loadFCPXMLProject`로 라우팅 + 영상제목 표시.
+
+**나머지 T결과(빌드 d139d86 기준):**
+- T2 자막 오류복구 = 동작(메시지 뜨고 정상). T3 Import FCPXML 활성 = 통과.
+- **T4/T5 UI 붕괴 = ef91a2d(디버그로그) 재테스트 필요.** d139d86 로그엔 `coalesced_settle`/grace 필드 없음. 스샷=검은화면
+  붕괴(78클립 타임라인+빠른 canvas scrub 중). explicit_keyboard_hide 1회로 줄었으나 잔존. **정밀진단엔 ef91a2d 로그 필수.**
+- **T6 VAD 자동분할 미발동**: 오너 = 이미 VAD된 파일이라 즉시 로드됨. 요청=VAD 있으면 "기존 사용 vs 새로 시작" 확인창.
+  현재 A7은 새 스캔 confirmedFrames에만 발동 → pre-loaded VAD는 스캔 안 돌아 미발동. **기능 추가 필요(reuse/fresh 프롬프트).**
+- **T7 클립경계 핸들 100% 무반응**: 분할/삭제 제스처(2단 50/100) 미구현과 동일 계열 — 설계 대기.
+
 ### [KPD-061] ★★ 최우선: 최신 HEAD를 오너 iPad에 즉시 재설치 ★★ + 로그 압축저장 반영
 - status: OPEN
 - for: Dex
