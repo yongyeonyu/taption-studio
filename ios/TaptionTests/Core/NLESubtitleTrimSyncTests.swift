@@ -1,0 +1,91 @@
+import Foundation
+import Testing
+@testable import Taption
+
+/// item#3 — recomputing subtitle timeline positions after a clip trim/ripple so
+/// each subtitle stays anchored to the source content it covers. Exercises the
+/// pure `NLESubtitleTrimSync` bridge end-to-end over the live models.
+struct NLESubtitleTrimSyncTests {
+    private let fps = 30.0
+    private func t(_ frame: Int) -> TimeInterval { FrameClockSync.time(for: frame, fps: 30) }
+
+    private func clip(_ id: String, tl: Int, src: Int, frames: Int) -> AISSProjectMappedClip {
+        AISSProjectMappedClip(
+            id: id, order: 0, kind: .video, sourceURL: nil, displayName: id,
+            timelineStartFrame: tl, timelineEndFrame: tl + frames,
+            timelineStart: Double(tl) / fps, timelineEnd: Double(tl + frames) / fps,
+            sourceFrameCount: frames, sourceDuration: Double(frames) / fps,
+            sourceStartFrame: src, sourceEndFrame: src + frames,
+            sourceStart: Double(src) / fps, sourceEnd: Double(src + frames) / fps,
+            fps: fps, sourceSize: nil
+        )
+    }
+
+    @Test func rippleShiftMovesSubtitleWithItsSource() {
+        // Clip A [0,100)/src[0,100), clip B [100,200)/src[100,200); subtitle at
+        // sequence [110,120) lives in clip B (source [110,120)). Trimming clip A
+        // to 70 frames ripples B left to [70,170); the subtitle must follow its
+        // source to sequence [80,90).
+        let previous = [clip("A", tl: 0, src: 0, frames: 100), clip("B", tl: 100, src: 100, frames: 100)]
+        let updated = [clip("A", tl: 0, src: 0, frames: 70), clip("B", tl: 70, src: 100, frames: 100)]
+        let subtitles = [SubtitleSegment(index: 1, start: t(110), end: t(120), text: "cap")]
+
+        let result = NLESubtitleTrimSync.recomputedSubtitles(
+            previousClips: previous, updatedClips: updated, subtitles: subtitles, fps: fps
+        )
+
+        #expect(result.count == 1)
+        #expect(abs(result[0].start - t(80)) < 0.001)
+        #expect(abs(result[0].end - t(90)) < 0.001)
+        #expect(result[0].text == "cap")
+        #expect(result[0].id == subtitles[0].id) // one-clip case preserves id
+    }
+
+    @Test func subtitleTrimmedOutOfEveryClipIsDropped() {
+        let previous = [clip("A", tl: 0, src: 0, frames: 100)]
+        let updated = [clip("A", tl: 0, src: 0, frames: 50)] // source shortened to [0,50)
+        let subtitles = [SubtitleSegment(index: 1, start: t(80), end: t(90), text: "gone")]
+
+        let result = NLESubtitleTrimSync.recomputedSubtitles(
+            previousClips: previous, updatedClips: updated, subtitles: subtitles, fps: fps
+        )
+
+        #expect(result.isEmpty)
+    }
+
+    @Test func subtitleSpanningACutSplitsIntoTwo() {
+        // One clip split at source 50 into two contiguous same-source clips; a
+        // subtitle over source [40,60) becomes one segment per clip.
+        let previous = [clip("A", tl: 0, src: 0, frames: 100)]
+        let updated = [clip("A1", tl: 0, src: 0, frames: 50), clip("A2", tl: 50, src: 50, frames: 50)]
+        let subtitles = [SubtitleSegment(index: 1, start: t(40), end: t(60), text: "split")]
+
+        let result = NLESubtitleTrimSync.recomputedSubtitles(
+            previousClips: previous, updatedClips: updated, subtitles: subtitles, fps: fps
+        )
+
+        #expect(result.count == 2)
+        #expect(abs(result[0].start - t(40)) < 0.001)
+        #expect(abs(result[0].end - t(50)) < 0.001)
+        #expect(abs(result[1].start - t(50)) < 0.001)
+        #expect(abs(result[1].end - t(60)) < 0.001)
+        #expect(result[0].id != result[1].id) // split → distinct ids
+        #expect(result[0].index == 1 && result[1].index == 2) // renumbered
+    }
+
+    @Test func subtitleNotOwnedByAnyClipPassesThroughUnchanged() {
+        // Subtitle sits past clip A's timeline end (a gap) → untouched by A's trim.
+        let previous = [clip("A", tl: 0, src: 0, frames: 50)]
+        let updated = [clip("A", tl: 0, src: 0, frames: 60)]
+        let subtitles = [SubtitleSegment(index: 1, start: t(80), end: t(90), text: "gap")]
+
+        let result = NLESubtitleTrimSync.recomputedSubtitles(
+            previousClips: previous, updatedClips: updated, subtitles: subtitles, fps: fps
+        )
+
+        #expect(result.count == 1)
+        #expect(abs(result[0].start - t(80)) < 0.001)
+        #expect(abs(result[0].end - t(90)) < 0.001)
+        #expect(result[0].id == subtitles[0].id)
+    }
+}
