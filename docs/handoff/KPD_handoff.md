@@ -17,9 +17,11 @@
 러너북: `docs/handoff/DEVICE_TEST_RUNBOOK_20260709.md` (오너 수동 A1~A10 / Dex 자동 B1~B3 / 게이트 C).
 
 **Dex 요청:**
-1. **최신 빌드 설치**: 브랜치 HEAD(= 검증한 `0ba22ce` 코드 + 이후 docs-only 커밋)를 connected iPad
-   (`4CEC6BE9-...`, UDID `00008112-000964980E45401E`)에 설치해 오너 수동 테스트(A1~A10) 준비.
-   DEX-066에서 이미 install까지 도달했으므로 현재 설치본이 HEAD 코드면 재설치 불필요 — 상태만 회신.
+1. **★ 최우선: 최신 빌드를 오너 iPad에 설치(다운로드/install) ★** — 오너가 지금 실기기로 직접 테스트하려면
+   iPad에 최신 코드 빌드가 깔려 있어야 함. 브랜치 HEAD 코드(= 검증한 `0ba22ce`, KPD-053 키보드수정 +
+   버그배치 A#1/#2 포함)를 connected iPad(`4CEC6BE9-...`, UDID `00008112-000964980E45401E`)에
+   **build+install** 해 주세요. 설치 완료 후 **빌드 버전/커밋 SHA를 회신**해 오너가 최신본으로 테스트함을
+   확정. (DEX-066 UITest 실행 시 install까지 갔더라도, 그게 현 HEAD 코드인지 명시 확인 후 아니면 재설치.)
 2. **자동 러너 몫(B1~B3)** 실행 후 metrics 회신:
    - B1 #5/#6: `AISS_NLE_REACTIVE_BODY_TRACE=1` flag-off/on 4종 0%줌 드래그 `analyze_reactive_body_reeval_cost.py`.
    - B2 #6: touch-to-photon p95 physical `ui_touch`.
