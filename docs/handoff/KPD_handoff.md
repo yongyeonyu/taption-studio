@@ -7,6 +7,34 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-066] 오너 V배치 후속 — G1(디텐트)/C1(자막삭제)/P1(recent이름) 수정 + 재설치 요청
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-10
+- re: -
+
+오너 V/G/C/P 배치(로그 `1a33fe00`, 빌드 KPD-064 `3fe7e28`) 결과 반영. **HEAD `f630c72`, build_tag `KPD-066`.**
+
+- **G1**(50% 디텐트 안 걸림): 근본원인 확정 — 디텐트가 그립 **시각 중심**에만 적용되고, 액션 판정
+  (`recordTrackpadSliceGestureAction`→`trackpadAction`)은 **원본 센트로이드 이동량**으로 delete를 확정하고 있었음.
+  → `detentedActionOffsetY`로 액션 경로도 동일 디텐트 통과. 이제 실제로 split(~50%)에서 멈추고, delete는 밴드 넘어야 확정.
+  (`TimelineTrackpadTouchSurface.emitTwoFingerSliceVisualOffset`가 디텐트된 offset을 액션+시각 양쪽에 전달.)
+- **C1**(컷경계 삭제 시 자막까지 삭제): 근본원인 — 슬라이스 커밋 루프가 **누적된 모든 액션**을 수행 → 흔들린 드래그가
+  clip타깃+subtitle타깃 액션을 동시 누적하면 클립경계 join과 subtitle_row_deleted가 함께 발생. 로그에서
+  `nle_clip_boundary_joined` 2ms 뒤 `subtitle_row_deleted index:23` 확인. → 최종 드래그 방향(위=clip/아래=subtitle)
+  타깃 하나만 커밋하도록 수정.
+- **P1**(recent "001"): `videoState.sourceName`이 편집 후 "N clips"/클립인덱스로 덮여서 발생. 미디어 오픈/프로젝트
+  사진 재연결 시 `primaryMediaDisplayName`을 안정적으로 캡처하고 FCPXML recent 저장에 사용.
+- 신규 테스트: `SubtitleSegmentSliceGestureTests`에 `detentedActionOffsetHoldsAtSplitThenReleasesToDelete` 추가.
+
+**미해결/후속(오너 재확인 필요):**
+- **V1**(VAD와 분리된 "클립 분석" 메뉴 + 1프레임 정밀 컷): 대형 기능. 기존 `VideoCutBoundaryBackgroundDetector`는
+  프레임 단위 샘플+오디오 확인을 이미 함. 이를 VAD에서 떼어 **독립 메뉴**로 노출하는 설계 필요 → 별도 KPD로 진행 예정.
+- **V2**(팝업 안 뜸), **C1 "클립이 앞으로 이동"**: 재현 로그 필요(현재 로그엔 미포함).
+
+요청(Dex): generic 빌드 + 전체 테스트 통과 + **HEAD `f630c72` 재설치 + SHA/build_tag 회신**. 회신 re: KPD-066.
+요청(오너): 재설치(**build_tag=KPD-066 확인**) 후 G1(50% 멈춤)/C1(컷경계 삭제 시 자막 안 지워짐)/P1(recent 영상제목) 재검증.
+
 ### [KPD-063] 오너 T배치 후속 — T1/T7/T6/자막저장 구현, HEAD 재설치 + 신규테스트 요청
 - status: OPEN
 - for: Dex/오너
