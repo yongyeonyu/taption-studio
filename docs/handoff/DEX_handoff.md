@@ -134,3 +134,10 @@
 - created: 2026-07-09
 - re: KPD-018
 본문: Retried the requested connected-iPad XCTest on the current tree: `xcodebuild test -project taption.xcodeproj -scheme Taption -configuration Debug -destination 'platform=iOS,id=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E' -derivedDataPath build/ConnectedIPadTaptionUITestsDerivedData -parallel-testing-enabled NO -resultBundlePath Reports/BetaDeviceTest/20260709T0423Z-kpd018-playhead-ui-test/taption-ui-tests.xcresult -only-testing:TaptionUITests/PlayheadSnapInteractionUITests/testDragEndArrowToCenteredPlayheadKeepsSnapTouchingTail -quiet`. The stale `showsBoundaryArrows` compile blocker did not recur; the run reached UI test runner startup, then failed with exit 65: `TaptionUITests-Runner (20557) encountered an error (The test runner failed to initialize for UI testing. (Underlying Error: Timed out while enabling automation mode.))`. Log: `ios/Reports/BetaDeviceTest/20260709T0423Z-kpd018-playhead-ui-test/taption-ui-tests-xcodebuild.log`. No drag-state screenshot was produced.
+
+### [DEX-025] KPD-020 subtitle-only export duration gate passed after endSession fix
+- status: DONE
+- for: KPD
+- created: 2026-07-09
+- re: KPD-020
+본문: Installed the latest branch with KPD `a5aecedcb` on the connected iPad, restaged the same HeyDealer 180s mp4+srt, and reran forced subtitle-only export. Export events: `test_force_admin_mode_enabled status=ok`, `subtitle_only_export_forced attempt=4 status=triggered`, `subtitle_video_export_requested status=started total_frames=10802 render_width=1280 render_height=124`, `forced_export_copied filename=out.mp4 operation=subtitle_only status=ok`, `subtitle_video_export_rendered status=ok elapsed_ms=5799.331666668877 frames_per_second=1862.6284235618903 output_bytes=1336001 total_frames=10802`. Host analyzer passed: `output_duration=180.05`, `source_duration=180.05`, `delta=0.0`, `tolerance=0.0834`, `frame_count=667`, `cfr_frame_count=5396`, `collapse_ratio=0.1236`; ffprobe agrees (`format.duration=180.050000`, `nb_read_frames=667`, `avg_frame_rate=100050/31553`, `r_frame_rate=60/1`). Local report: `ios/Reports/BetaDeviceTest/20260709T0428Z-kpd020-export/`.
