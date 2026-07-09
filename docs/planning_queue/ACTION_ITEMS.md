@@ -18,6 +18,21 @@
 - Connected iPad proof is preferred when the owner reports an iPad-only runtime,
   touch, playback, keyboard, or STT symptom.
 
+### Ownership & sync protocol (2026-07-09)
+
+- **Editing/curation of this file** (add / edit / delete / archive action items)
+  is done by the owner's dedicated ACTION_ITEMS session. That session is the
+  only writer that commits and pushes this file (plus its archive files
+  `complete_action_item.md` / `waste_action_item.md`). It does not write code.
+- **The KPD main development chat** is a separate session that implements from
+  this file. Its sync rule (pull model): at the start of each work cycle,
+  `git pull` and read the `## Change History` tail at the bottom of this file to
+  pick up new/changed items, then continue development. It does not need to poll
+  any other file or wait for a message.
+- Completed items are archived, not deleted (see Operating Rules above). Every
+  owner-directed change is appended to `## Change History` so the KPD dev chat
+  has one place to diff what moved.
+
 ## Current Context
 
 - canonical branch: `main`
@@ -1254,3 +1269,8 @@ new source fix.
   app-only edit status goes to the environment file.
 - 2026-07-09: Synced ACTION_ITEMS-only changes to GitHub (this file committed
   and pushed alone; unrelated dirty worktree files left untouched).
+- 2026-07-09: Established ownership & sync protocol (see Operating Rules →
+  "Ownership & sync protocol"). Owner's ACTION_ITEMS session is the sole writer
+  of this file; KPD main dev chat uses a pull model (git pull + read this
+  Change History tail each cycle). No cross-session messaging or handoff-file
+  hop required for ACTION_ITEMS sync.
