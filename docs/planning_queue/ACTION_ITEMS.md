@@ -53,9 +53,15 @@
 
 ## Live Development Queue
 
-- remaining development item count: `12`
-- current active order: `1 / 12`
-- current active item: `nle-render-engine-restructure-retained-surfaces`
+- remaining development item count: `15`
+- current active order: `1 / 15`
+- current active item: `nle-project-compatibility-and-multiclip-editing`
+- reprioritized 2026-07-09 (owner): current product goal is FCPXML save/export
+  with the app scoped to clip trim + cut editing + subtitles, so the
+  FCPXML/editing track is promoted to the top. The performance-spine device
+  proof (`nle-render-engine-restructure-retained-surfaces`) remains a parallel
+  open lane owned by Dex/device; it is not blocked by and does not block the
+  FCPXML work.
 - Items removed from this development count because source is done or the work
   is now proof/account-only:
   - `photos-album-project-reopen-video-restore-regression` is closed by owner
@@ -69,19 +75,40 @@
 
 ### Development Order
 
-1. `nle-render-engine-restructure-retained-surfaces`
-2. `touch-latency-procreate-class-input-pipeline`
-3. `project-open-time-to-interactive-and-browser-tap-feedback`
-4. `ipad-keyboard-spurious-popup-stuck-dismissal`
-5. `restore-external-keyboard-input-regression`
-6. `hardware-keyboard-inline-subtitle-edit-mode`
-7. `manual-vad-cut-boundary-detection-ruler-snap-and-stt-alignment`
-8. `recognition-model-lifecycle-hardening`
-9. `txt-script-import-to-provisional-timed-subtitles`
-10. `nle-project-compatibility-and-multiclip-editing`
-11. `ipad-portrait-refinement-and-iphone-support`
-12. `high-tier-stt1-stt2-vad-ensemble`
-13. `rnnoise-audio-noise-reduction`
+FCPXML / editing track (current product goal) — top priority:
+
+1. `nle-project-compatibility-and-multiclip-editing` (FCPXML Phase 1/2
+   export/import foundation the next two build on)
+2. `native-project-format-migrate-to-fcpxml` (FCPXML as the native project
+   format; cuts in spine, edit status in environment file)
+3. `clip-trim-editing-and-subtitle-clip-relative-sync` (clip length
+   adjustment/trim + subtitle re-sync as per-clip relative coordinate)
+4. `manual-vad-cut-boundary-detection-ruler-snap-and-stt-alignment` (cut
+   boundary detection/snap that feeds cut editing)
+
+Performance / touch / project-open (parallel Dex/device lane):
+
+5. `nle-render-engine-restructure-retained-surfaces`
+6. `touch-latency-procreate-class-input-pipeline`
+7. `project-open-time-to-interactive-and-browser-tap-feedback`
+
+Keyboard / focus:
+
+8. `ipad-keyboard-spurious-popup-stuck-dismissal`
+9. `restore-external-keyboard-input-regression`
+10. `hardware-keyboard-inline-subtitle-edit-mode`
+
+Recognition / product expansion:
+
+11. `recognition-model-lifecycle-hardening`
+12. `txt-script-import-to-provisional-timed-subtitles`
+13. `ipad-portrait-refinement-and-iphone-support`
+14. `high-tier-stt1-stt2-vad-ensemble`
+15. `rnnoise-audio-noise-reduction`
+
+Bug batch (run as a batch, not in the single-item order):
+
+- `editor-mode-bug-batch-20260708`
 
 ## Execution Grouping
 
@@ -1383,3 +1410,11 @@ new source fix.
   trimmed edge is clipped to the boundary (fully-outside = not emitted); (2)
   one-clip ownership with split-at-cut for boundary-spanning subtitles; (3) v1
   trim mode = ripple trim only (roll/slip/slide deferred).
+- 2026-07-09: Reprioritized Development Order (owner). Promoted the FCPXML/editing
+  track to the top (1. nle-project-compatibility-and-multiclip-editing, 2.
+  native-project-format-migrate-to-fcpxml, 3.
+  clip-trim-editing-and-subtitle-clip-relative-sync, 4. manual-vad cut boundary),
+  reflecting the current product goal (FCPXML save/export; app scoped to clip
+  trim + cut editing + subtitles). Count 12→15 (two new FCPXML items now slotted;
+  performance-spine device proof demoted to a parallel lane). Bug batch listed
+  separately.
