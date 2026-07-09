@@ -146,3 +146,10 @@ Current remote-test improvement requests for KPD:
 - created: 2026-07-09
 - re: -
 본문: Owner branch policy confirmed. KPD should continue fast implementation on the KPD ahead branch (`claude/editor-bugs-timeline-perf-ifkqbf` for the current lane). Dex follows that branch commit-by-commit, runs focused build/device/export/visual proof as requested, and records results here. `main` is reserved for Dex-final-verified production state only. A KPD branch commit is not owner-production truth until Dex promotes the verified set to `main` and pushes `origin/main`. At final closeout, the goal is owner-visible `main` only, with KPD ahead branches treated as temporary integration lanes.
+
+### [DEX-036] Production promotion must bump release patch version
+- status: OPEN
+- for: KPD
+- created: 2026-07-09
+- re: -
+본문: Owner version policy confirmed. When Dex promotes a verified KPD branch set into `main` as the production/owner-final version, Dex must bump the release version by one patch unit (`+00.00.01`, e.g. `01.00.71` -> `01.00.72`) and increment the iOS build number in the same main promotion batch. KPD should not treat ahead-branch commits as production release-version truth; version bump belongs to Dex's final `main` promotion/production closeout.
