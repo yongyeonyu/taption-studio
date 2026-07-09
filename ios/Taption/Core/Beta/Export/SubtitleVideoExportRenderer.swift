@@ -177,6 +177,7 @@ enum SubtitleVideoExportRenderer {
         widthMode: SubtitleVideoExportWidthMode,
         customWidth: Int?,
         loadedVideoWidth: Int?,
+        loadedVideoDuration: TimeInterval? = nil,
         sourceDisplayName: String?,
         fallbackBaseName: String,
         fps: Double,
@@ -199,7 +200,20 @@ enum SubtitleVideoExportRenderer {
             settings: settings.normalized,
             width: resolvedWidth
         )
-        let duration = max((normalizedSubtitles.map(\.end).max() ?? 0) + 0.5, 0.5)
+        // The subtitle-only track is a transparent overlay meant to be composited
+        // over its source video in an NLE, so it must span the full video length —
+        // otherwise a project whose subtitles end before the video (e.g. 150s of
+        // captions on a 180s clip) exported a short overlay that no longer lines up
+        // (DEX-016). When the loaded video duration is known, match it (extending
+        // only if a late subtitle would otherwise be cut). Without a loaded video
+        // (pure subtitle draft) keep the subtitle extent plus a small tail.
+        let subtitleExtent = normalizedSubtitles.map(\.end).max() ?? 0
+        let duration: TimeInterval
+        if let loadedVideoDuration, loadedVideoDuration > 0 {
+            duration = max(loadedVideoDuration, subtitleExtent, 0.5)
+        } else {
+            duration = max(subtitleExtent + 0.5, 0.5)
+        }
         let totalFrames = max(1, FrameClockSync.frame(for: duration, fps: normalizedFPS, mode: .ceil))
         let baseName = sanitizedStem(
             sourceDisplayName.map {

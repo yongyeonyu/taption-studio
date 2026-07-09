@@ -51,6 +51,58 @@ struct SubtitleVideoExportRendererTests {
         #expect(plan.outputFilename == "manual_width_자막.mp4")
     }
 
+    @Test func subtitleOnlyDurationMatchesLoadedVideoWhenVideoIsLonger() throws {
+        // Subtitles end at 2.1s but the video is 10s: the transparent overlay must
+        // span the full 10s so it lines up when composited over that video (DEX-016).
+        let plan = try SubtitleVideoExportRenderer.makePlan(
+            subtitles: sampleSubtitles,
+            settings: .desktopDefault,
+            outputFormat: .mov,
+            widthMode: .matchLoadedVideo,
+            customWidth: nil,
+            loadedVideoWidth: 1920,
+            loadedVideoDuration: 10.0,
+            sourceDisplayName: "Interview.MP4",
+            fallbackBaseName: "fallback",
+            fps: 30
+        )
+        #expect(plan.duration == 10.0)
+        #expect(plan.totalFrames == 300)
+    }
+
+    @Test func subtitleOnlyDurationUsesSubtitleExtentWithoutLoadedVideoDuration() throws {
+        // No loaded video (pure subtitle draft): subtitle extent + small tail.
+        let plan = try SubtitleVideoExportRenderer.makePlan(
+            subtitles: sampleSubtitles,
+            settings: .desktopDefault,
+            outputFormat: .mov,
+            widthMode: .custom,
+            customWidth: 1280,
+            loadedVideoWidth: nil,
+            sourceDisplayName: "x",
+            fallbackBaseName: "fallback",
+            fps: 30
+        )
+        #expect(abs(plan.duration - 2.6) < 0.0001) // 2.1 last-end + 0.5 tail
+    }
+
+    @Test func subtitleOnlyDurationNeverCutsLateSubtitles() throws {
+        // Video shorter than the captions (1s video, captions to 2.1s): keep 2.1s.
+        let plan = try SubtitleVideoExportRenderer.makePlan(
+            subtitles: sampleSubtitles,
+            settings: .desktopDefault,
+            outputFormat: .mov,
+            widthMode: .matchLoadedVideo,
+            customWidth: nil,
+            loadedVideoWidth: 1920,
+            loadedVideoDuration: 1.0,
+            sourceDisplayName: "x",
+            fallbackBaseName: "fallback",
+            fps: 30
+        )
+        #expect(abs(plan.duration - 2.1) < 0.0001)
+    }
+
     @Test func autoWidthPlanFailsWithoutLoadedVideoWidth() {
         #expect(throws: SubtitleVideoExportValidationError.missingLoadedVideoWidth) {
             try SubtitleVideoExportRenderer.makePlan(

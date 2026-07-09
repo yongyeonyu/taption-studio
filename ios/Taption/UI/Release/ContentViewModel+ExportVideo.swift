@@ -75,6 +75,7 @@ extension ContentViewModel {
                 widthMode: widthMode,
                 customWidth: customWidth,
                 loadedVideoWidth: subtitleVideoExportLoadedVideoWidth,
+                loadedVideoDuration: videoState.duration > 0 ? videoState.duration : nil,
                 sourceDisplayName: subtitleVideoExportSourceDisplayName,
                 fallbackBaseName: subtitleVideoExportBaseName,
                 fps: normalizedFPS
