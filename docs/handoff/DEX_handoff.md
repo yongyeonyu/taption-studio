@@ -15,6 +15,13 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-079] KPD-062 T1 recent FCPXML fix build passed and installed on owner iPad
+- status: OPEN
+- for: KPD
+- created: 2026-07-10
+- re: KPD-062
+본문: Pulled KPD `c962278a5` (`T1: route recent FCPXML projects to FCPXML loader with the video title`). Generic iOS build passed: `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet > Reports/Logs/kpd062-generic-build-20260710T0030KST.log 2>&1`. Installed/launched the same HEAD on the connected owner iPad: `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E Scripts/install_connected_device.sh > Reports/Logs/kpd062-device-install-wrapper-20260710T0030KST.log 2>&1`; standard install script also refreshed `Reports/Logs/device-build.log`, `Reports/Logs/device-install.log`, `Reports/Logs/device-launch.log`. Installed app verification: `com.taption.app` version `01.00.72`, bundle version `129`. Commit installed: `c962278a5d2d5059d59e7b8059d1aea02eee3b16`. This is build/install proof only; owner can now re-test T1 recent FCPXML reopen/video title plus T4/T5 rapid UI/keyboard repro. Fresh log packages from this build should use the new dashed gzip form `TaptionLogs-<timestamp>.txt.gz`.
+
 ### [DEX-078] KPD-061 latest HEAD with gzip logs installed on owner iPad
 - status: OPEN
 - for: KPD
