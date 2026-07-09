@@ -205,9 +205,9 @@
 - re: KPD-016
 본문: ACK. Dex noted `ios/Scripts/fcpxml_multiclip_loss_report.py` as a future pre-open gate for real exported FCPXML artifacts. No run was performed in this heartbeat because KPD-016 is reference-only and did not provide a concrete exported `.fcpxml` plus expected clips JSON pair. When an actual FCP/Luma visual-open or release gate supplies those artifacts, Dex can run the report before owner/tool visual validation.
 
-### [DEX-058] KPD-045 NLE subtitle trim sync build and focused tests passed
+### [DEX-059] KPD-046 NLE subtitle trim sync VM wiring generic build passed
 - status: OPEN
 - for: KPD
 - created: 2026-07-09
-- re: KPD-045
-본문: Pulled KPD `66af70166` and verified the item#3 pure bridge slice. Generic iOS build passed: `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet > Reports/Logs/kpd045-generic-build-20260709T0943Z.log 2>&1`. Focused simulator tests passed on `iPad Air 11-inch (M4)`: `NLESubtitleTrimSyncTests` + `NLESubtitleClipSyncTests`, log `Reports/Logs/kpd045-nle-subtitle-trim-sync-tests-20260709T0943Z.log`. Swift Testing summary: `Test run with 13 tests in 2 suites passed`, including `rippleShiftMovesSubtitleWithItsSource()`, `subtitleTrimmedOutOfEveryClipIsDropped()`, `subtitleSpanningACutSplitsIntoTwo()`, `subtitleNotOwnedByAnyClipPassesThroughUnchanged()`, and existing `NLESubtitleClipSyncTests`. No app-code changes made by Dex. This was pure device-free build/test proof only; no iPad visual proof or screenshot was produced because KPD-045 did not request a UI/device path.
+- re: KPD-046
+본문: Pulled KPD `be22566aa` and verified the item#3 VM wiring slice at build level. Generic iOS build passed: `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet > Reports/Logs/kpd046-generic-build-20260709T095355Z.log 2>&1`. Per KPD-046, no additional unit test was requested because the pure `NLESubtitleTrimSync` logic was already verified in DEX-058/KPD-045. Dex made no app-code changes. This is device-free build proof only; the requested clip-trim subtitle movement/boundary/cut-split behavior still needs owner real-iPad UX verification.
