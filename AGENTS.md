@@ -12,7 +12,8 @@
 - 먼저 이 파일 기준으로 현재 상태를 복구한다.
 - 바로 `git status --short`로 워크트리와 미커밋 변경을 확인한다.
 - 새 채팅 시작 시 외부 자동 에이전트 bootstrap/status/probe/watch 명령은 실행하지 않는다.
-  KPD 협업은 대표님이 별도 채팅으로 프롬프트를 전달하고 결과를 다시 붙여넣는 수동 경로로만 진행한다.
+  KPD↔Dex 협업은 `docs/handoff/`(10분 상호 자가점검, 각자 자기 파일만 쓰기)가 기본이고,
+  대표님 수동 붙여넣기 경로는 fallback이다. 규칙: `docs/handoff/README.md`.
 - 사용자가 별도 범위를 주지 않았다면, 현재 활성 hotfix 배치와 가장 가까운 owner 파일부터 읽고 좁게 수정한다.
 - 관련 없는 dirty worktree는 절대 되돌리지 않는다.
 - 구현 후에는 가장 작은 proving test부터 돌린다.
@@ -64,9 +65,29 @@
     idle/fit-zoom drag 구간에도 적용하는 방향이다. 이 후속은 아직 main에 구현되지 않았다.
   - 구현 우선순위는 여전히 `docs/planning_queue/ACTION_ITEMS.md`가 source of truth다.
 
-## Codex x KPD 수동 협업 체계
+## KPD ↔ Dex 협업 체계 (핸드오프 자동화)
+
+### 역할
+- **Dex**: device 빌드·설치·자동화 실행·검증·배선(wiring), commit/push/TestFlight/App Store/iPad
+  install/device proof/최종 main 락인, 사용자 보고 owner. Codex 쪽 reviewer / final integrator.
+- **KPD**: device-free 구현(순수 코어·정책·헬퍼)·분석(로그/성능 측정)·테스트 작성. hot-path/출력/
+  디바이스-비주얼 변경은 설계·구현하되 device proof + 배선은 Dex 레인.
+- **잼민이(Antigravity)**: **휴직 중** — 찾거나 배정하지 않는다. 다만 복직 가능성이 있으므로 항목은
+  남겨둔다(제거 금지). 복직 지시가 있기 전까지 어떤 작업도 잼민이에게 넘기지 않는다.
+
+### 핸드오프 자동화 (기본 경로)
+- 라이브 인계는 `docs/handoff/`를 사용한다. 규칙 전문: `docs/handoff/README.md`.
+- **각자 자기 파일만 쓴다**: KPD → `docs/handoff/KPD_handoff.md`, Dex → `docs/handoff/DEX_handoff.md`.
+  상대 파일은 읽기만(동시편집 클로버·git 충돌 방지).
+- **10분 주기 상호 자가점검**: 각자 10분마다 상대 파일의 `status: OPEN` + `for: 나` 항목을 처리 →
+  자기 파일에 `re: <상대ID>`로 응답 → 완료/확인된 항목은 `docs/handoff/archive/<yyyy-MM>.md`로
+  이관(**삭제 금지**) → 다음 10분 자가점검 재무장. 새 항목 없으면 조용히 재무장만.
+- 완료/폐기된 큰 결론은 개발문서(`docs/planning_queue/ACTION_ITEMS.md`, `docs/nle_engine/*`)로 승격.
+- 대표님 수동 붙여넣기 경로는 fallback으로만 유지한다(자동 핸드오프 루프가 우선).
+
+### 불변 규칙
 - `덱스`는 Codex 쪽 reviewer / final integrator / 검증 / 사용자 보고 owner다.
-- `크피디`는 대표님이 별도 채팅으로 프롬프트를 전달하고 결과를 다시 붙여넣는 수동 협업 경로로만 사용한다.
+- `크피디` 수동 채팅 경로(대표님이 프롬프트 전달·결과 붙여넣기)는 핸드오프 자동화의 fallback이다.
   - 덱스는 `cpd_delegate.sh`로 크피디를 직접 호출하지 않는다.
   - 덱스는 크피디에게 보낼 프롬프트와 회수 결과에 대한 리뷰/검증/판정만 담당한다.
   - 크피디 산출물은 대표님이 붙여넣은 채팅 내용, diff, branch, handoff 문서를 근거로 검토한다.
@@ -322,8 +343,9 @@ cd ios && Scripts/write_morning_report.sh
 
 ## 새 채팅에서 이렇게 행동하면 된다
 - 이 파일만 보고 현재 브랜치와 dirty worktree를 확인한다.
-- 협업이 필요한 비자명 작업이면 KPD 수동 채팅 인계를 전제로 프롬프트를 작성한다.
-  자동 delegate 라우팅 문서는 historical reference로만 보고 새 채팅 bootstrap에 사용하지 않는다.
+- 협업이 필요한 비자명 작업이면 `docs/handoff/`의 상대 파일 OPEN 항목을 먼저 확인한다(10분 상호
+  자가점검). 자기 파일에만 응답을 적고 확인된 항목은 archive로 이관한다(`docs/handoff/README.md`).
+  대표님 수동 채팅 인계는 fallback이다.
 - 외부 agent harness 아이디어를 적용할 때는 `docs/workflow_operations/AGENT_HARNESS.md`의 source boundary와 completion contract를 먼저 확인한다.
 - 요청 종류에 맞는 최소 규율을 먼저 정한다. 원인 미상 버그는 재현과 경쟁 가설부터, 단건 구현은 좁은 루프부터, 장시간/다중트랙 작업은 `docs/planning_queue/ACTION_ITEMS.md` 또는 active handoff 증거 게이트부터 시작한다.
 - 그다음 `docs/planning_queue/ACTION_ITEMS.md` 최상단 item의 `Dex 확인`을 먼저 읽고 실행 범위를 고정한다.
