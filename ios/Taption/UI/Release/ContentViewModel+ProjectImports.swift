@@ -677,6 +677,104 @@ extension ContentViewModel {
         }
     }
 
+    /// Opens a Taption-authored FCPXML as a project — the native FCPXML open
+    /// path (ACTION_ITEMS item#2). Parses the spine + titles back into the
+    /// in-app clip/subtitle model (`FinalCutProjectImport.parse`/`reconstruct`,
+    /// device-free verified) and installs it through the same multiclip timeline
+    /// path `.aissproj` uses, so clips, per-clip trims, cut boundaries, and
+    /// subtitles reconstruct in-app.
+    ///
+    /// Same-device same-path media loads for playback via the NLE composition;
+    /// a missing/moved source degrades to a timeline + subtitles view without
+    /// the video (no crash). Reconnecting moved media (prompt for the original)
+    /// is a follow-up gated on the owner's policy decision.
+    func loadFCPXMLProject(from url: URL) {
+        flushAutosaveBackupIfNeeded(reason: SubtitleAutosaveTrigger.importReplace.rawValue)
+        let didAccess = url.startAccessingSecurityScopedResource()
+        defer {
+            if didAccess {
+                url.stopAccessingSecurityScopedResource()
+            }
+        }
+
+        guard let xml = try? String(contentsOf: url, encoding: .utf8) else {
+            statusMessage = AppUIStrings.projectLoadFailed(url.lastPathComponent)
+            logAutomation(
+                "fcpxml_project_load_failed",
+                fields: [
+                    "filename": .string(AutomationLogger.pathTail(url)),
+                    "status": .string("error"),
+                    "reason": .string("unreadable")
+                ]
+            )
+            return
+        }
+
+        let parsed = FinalCutProjectImport.parse(xml)
+        let reconstructed = FinalCutProjectImport.reconstruct(parsed)
+        let fps = FrameClockSync.normalizeFPS(parsed.fps)
+        let clips = reconstructed.clips
+        let totalFrames = max(0, clips.map(\.timelineEndFrame).max() ?? 0)
+
+        let primaryURL = clips.first?.sourceURL
+        let mediaExists = primaryURL.map {
+            $0.isFileURL && FileManager.default.fileExists(atPath: $0.path)
+        } ?? false
+
+        // `replaceNLETimeline` reconciles per-clip runtime assets and rebuilds
+        // the multisource player, but does not set `videoState` — set it first
+        // (mirrors `applyProjectTimelineMetadata`).
+        videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: FrameClockSync.time(for: totalFrames, fps: fps),
+            currentFrame: 0,
+            totalFrames: totalFrames,
+            fps: fps,
+            resolution: clips.first?.sourceSize ?? .zero,
+            sourceName: clips.first?.displayName ?? url.deletingPathExtension().lastPathComponent
+        )
+
+        // Record the primary source (persistence + security scope) only when it
+        // exists on disk; `replaceNLETimeline` leases each clip source itself.
+        if mediaExists, let primaryURL {
+            replaceSelectedVideoURL(with: primaryURL)
+        }
+
+        replaceNLETimeline(
+            with: clips,
+            selectedClipID: clips.first?.id,
+            primaryFPS: fps
+        )
+        timelineCutBoundaryCandidates = TimelineCutBoundaryCandidateStore.projectMetadata(
+            clips: clips,
+            cutBoundaries: [],
+            totalFrames: totalFrames
+        )
+
+        subtitles = normalizedImportedSubtitles(
+            reconstructed.subtitles,
+            fps: currentImportedSubtitleNormalizationFPS
+        )
+        selectedSubtitleID = nil
+        lastPlaybackActiveSubtitleID = nil
+        resetSubtitleEditHistory()
+        resetSubtitleSaveBaseline()
+
+        let displayTitle = url.deletingPathExtension().lastPathComponent
+        statusMessage = AppUIStrings.projectLoadedMessage(displayTitle, subtitleCount: subtitles.count)
+        logAutomation(
+            "fcpxml_project_loaded",
+            fields: [
+                "filename": .string(AutomationLogger.pathTail(url)),
+                "clip_count": .int(clips.count),
+                "segment_count": .int(subtitles.count),
+                "total_frames": .int(totalFrames),
+                "media_attached": .bool(mediaExists),
+                "status": .string("ok")
+            ]
+        )
+    }
+
     private func reportAISSProjectLoadFailure(_ error: Error, url: URL) {
         statusMessage = AppUIStrings.projectLoadFailed(error.localizedDescription)
         logAutomation(

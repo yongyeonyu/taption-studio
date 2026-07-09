@@ -4,6 +4,7 @@ extension ContentViewModel {
     func handleImportedFiles(_ urls: [URL]) {
         let importBatch = importedFileBatch(from: urls)
         applyImportedProjects(importBatch.projectURLs)
+        applyImportedFCPXMLProjects(importBatch.fcpxmlURLs)
 
         guard !shouldIgnoreImportedFileBatch(importBatch, selectedCount: urls.count) else {
             return
@@ -16,6 +17,12 @@ extension ContentViewModel {
     func applyImportedProjects(_ projectURLs: [URL]) {
         guard !projectURLs.isEmpty else { return }
         projectURLs.forEach { loadAISSProject(from: $0) }
+    }
+
+    /// Opens Taption-authored `.fcpxml` files as projects (native FCPXML open).
+    func applyImportedFCPXMLProjects(_ fcpxmlURLs: [URL]) {
+        guard !fcpxmlURLs.isEmpty else { return }
+        fcpxmlURLs.forEach { loadFCPXMLProject(from: $0) }
     }
 
     func shouldIgnoreImportedFileBatch(
@@ -47,6 +54,7 @@ extension ContentViewModel {
 
     struct ImportedFileBatch {
         let projectURLs: [URL]
+        let fcpxmlURLs: [URL]
         let videos: [URL]
         let srts: [URL]
         let textDocuments: [URL]
@@ -57,7 +65,8 @@ extension ContentViewModel {
         var videoCount: Int { videos.count }
         var srtCount: Int { srts.count }
         var textCount: Int { textDocuments.count }
-        var projectCount: Int { projectURLs.count }
+        // FCPXML projects count as project opens (same as `.aissproj`).
+        var projectCount: Int { projectURLs.count + fcpxmlURLs.count }
         var pairCount: Int { pairedVideoSubtitles.count }
         var hasMediaOrTextImports: Bool {
             !videos.isEmpty || !srts.isEmpty || !textDocuments.isEmpty
@@ -72,7 +81,10 @@ extension ContentViewModel {
 
     func importedFileBatch(from urls: [URL]) -> ImportedFileBatch {
         let projectURLs = urls.filter(PairedFileResolver.isAISSProjectFile)
-        let remainingURLs = urls.filter { !PairedFileResolver.isAISSProjectFile($0) }
+        let fcpxmlURLs = urls.filter(PairedFileResolver.isFCPXMLFile)
+        let remainingURLs = urls.filter {
+            !PairedFileResolver.isAISSProjectFile($0) && !PairedFileResolver.isFCPXMLFile($0)
+        }
         let videos = remainingURLs.filter(PairedFileResolver.isVideoFile)
         let srts = remainingURLs.filter(PairedFileResolver.isSRTFile)
         let textDocuments = remainingURLs.filter(PairedFileResolver.isPlainTextFile)
@@ -90,6 +102,7 @@ extension ContentViewModel {
 
         return ImportedFileBatch(
             projectURLs: projectURLs,
+            fcpxmlURLs: fcpxmlURLs,
             videos: videos,
             srts: srts,
             textDocuments: textDocuments,

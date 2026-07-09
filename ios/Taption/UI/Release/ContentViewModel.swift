@@ -1362,6 +1362,9 @@ final class ContentViewModel: ObservableObject {
         if let projectType = UTType(filenameExtension: "aissproj") {
             result.append(projectType)
         }
+        if let fcpxmlType = UTType(filenameExtension: "fcpxml") {
+            result.append(fcpxmlType)
+        }
         return Array(Set(result)).sorted { $0.identifier < $1.identifier }
     }
 

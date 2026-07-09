@@ -490,8 +490,13 @@ enum PairedFileResolver {
         normalizedExtension(for: url) == "aissproj"
     }
 
+    /// A Taption-authored FCPXML opened as a project (native FCPXML open path).
+    nonisolated static func isFCPXMLFile(_ url: URL) -> Bool {
+        normalizedExtension(for: url) == "fcpxml"
+    }
+
     nonisolated static func isVideoFile(_ url: URL) -> Bool {
-        guard !isSRTFile(url), !isAISSProjectFile(url) else { return false }
+        guard !isSRTFile(url), !isAISSProjectFile(url), !isFCPXMLFile(url) else { return false }
         let pathExtension = normalizedExtension(for: url)
         if supportedVideoExtensions.contains(pathExtension) {
             return true
@@ -505,6 +510,7 @@ enum PairedFileResolver {
     nonisolated static func isPlainTextFile(_ url: URL) -> Bool {
         guard !isSRTFile(url),
               !isAISSProjectFile(url),
+              !isFCPXMLFile(url),
               !isVideoFile(url),
               !SubtitleMetadataSidecar.isSidecarFile(url) else {
             return false

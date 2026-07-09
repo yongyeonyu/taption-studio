@@ -367,6 +367,21 @@ struct PairedFileResolverTests {
         #expect(resolved == [projectURL])
     }
 
+    @Test func fcpxmlFileIsClassifiedAsProjectNotVideoOrText() throws {
+        let directory = try temporaryDirectory()
+        let fcpxmlURL = directory.appending(path: "sample.fcpxml")
+        FileManager.default.createFile(atPath: fcpxmlURL.path, contents: Data())
+
+        // A Taption-authored .fcpxml opens as a project — it must not be
+        // misrouted as a video companion or (since fcpxml conforms to XML→text)
+        // as a plain-text document.
+        #expect(PairedFileResolver.isFCPXMLFile(fcpxmlURL))
+        #expect(!PairedFileResolver.isAISSProjectFile(fcpxmlURL))
+        #expect(!PairedFileResolver.isVideoFile(fcpxmlURL))
+        #expect(!PairedFileResolver.isPlainTextFile(fcpxmlURL))
+        #expect(!PairedFileResolver.isSRTFile(fcpxmlURL))
+    }
+
     @Test func plainTextDetectionIncludesTxtButExcludesSrtAndVideo() throws {
         let directory = try temporaryDirectory()
         let textURL = directory.appending(path: "script.txt")
