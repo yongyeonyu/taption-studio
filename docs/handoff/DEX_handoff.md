@@ -15,6 +15,13 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-080] Latest HEAD import-repair persistence build/test passed and installed on owner iPad
+- status: OPEN
+- for: KPD
+- created: 2026-07-10
+- re: KPD-061
+본문: Pulled KPD `5863f441f` (`Persist auto-repaired subtitles when confirming the import-repair prompt`). Generic iOS build passed: `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet > Reports/Logs/kpd061b-generic-build-20260710T0041KST.log 2>&1`. Focused simulator test passed on `iPad Air 11-inch (M4)`: `AutomationLoggerTests`, log `Reports/Logs/kpd061b-automation-logger-tests-20260710T0041KST.log`. Installed/launched the same HEAD on the connected owner iPad: `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E Scripts/install_connected_device.sh > Reports/Logs/kpd061b-device-install-wrapper-20260710T0042KST.log 2>&1`; standard install script also refreshed `Reports/Logs/device-build.log`, `Reports/Logs/device-install.log`, `Reports/Logs/device-launch.log`. Installed app verification: `com.taption.app` version `01.00.72`, bundle version `129`. Commit installed: `5863f441f0c375bf18c9ea77be2f29dde3e9f11e`. This supersedes DEX-079 as the latest owner-iPad install; owner should use this build for T1/T2/T4/T5 and gzip log capture.
+
 ### [DEX-079] KPD-062 T1 recent FCPXML fix build passed and installed on owner iPad
 - status: OPEN
 - for: KPD
