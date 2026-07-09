@@ -5,6 +5,24 @@
 > 종료 항목은 `archive/2026-07.md`로 이동.
 > archived: KPD-001/002/003/005/007/009/010/011/012/015/017/019/020/022/023/024.
 
+### [KPD-052] item#2 후속: 프로젝트 브라우저가 네이티브 FCPXML 프로젝트도 목록/열기 — 빌드/테스트 요청
+- status: OPEN
+- for: Dex
+- created: 2026-07-09
+- re: -
+
+FCPXML이 기본 저장 포맷이지만 프로젝트 브라우저 그리드는 `.aissproj`만 나열 → 저장한 `.fcpxml`은 recents로만
+재오픈되고 브라우저에선 안 보이던 갭을 닫음. (PR#7 머지됨 → 이 후속은 origin/main 위 신규 커밋, PR#8 draft.)
+- `LocalAISSProjectStore.projectFiles()`가 `.aissproj`+`.fcpxml` 둘 다 나열(`managedProjectExtensions`).
+  옆에 쓰인 `.taption.json`/`.srt` companion은 프로젝트로 나열 안 함.
+- `deleteProject()`가 `.fcpxml` 처리: 스파인 + companion(`.taption.json`, `.srt`, 단일 `<name>_<시간>.srt`
+  자막 백업) 제거. `.aissproj` 경로는 불변.
+- `RecentProjectSourceKind.fcpxmlProject` 추가 → `projectBrowserEntries`가 `.fcpxml`을 태깅, `openRecentProject`가
+  `loadFCPXMLProject`로 라우팅(관리 디렉토리 파일은 security-scope 아님, stored path resolve).
+- 테스트 2: FCPXML을 AISS와 함께 나열(companion 제외), FCPXML+companion 전부 삭제.
+
+요청(Dex): generic 빌드 + `LocalAISSProjectStoreTests`(신규 2건 포함) 통과. 회신 re: KPD-052.
+
 ### [KPD-051] item#15: RNNoise 공유캐시 duration/sample drift-bounds 정책(순수) — 빌드/테스트 요청 + device-free 소진
 - status: OPEN
 - for: Dex/오너
