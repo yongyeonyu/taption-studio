@@ -156,6 +156,10 @@ extension ContentViewModel {
                 "output_filename": .string(plan.outputFilename)
             ]
         )
+        logAutomation(
+            MemorySnapshot.eventName,
+            fields: MemorySnapshot.capture(reason: "subtitle_video_export_start")
+        )
 
         subtitleVideoExportTask = Task { [weak self] in
             do {
@@ -195,6 +199,10 @@ extension ContentViewModel {
                             "frames_per_second": .double(renderFramesPerSecond),
                             "output_bytes": .int(Int(renderedBytes))
                         ]
+                    )
+                    self.logAutomation(
+                        MemorySnapshot.eventName,
+                        fields: MemorySnapshot.capture(reason: "subtitle_video_export_end")
                     )
                     self.finalizeRenderedVideoExport(
                         outputURL: outputURL,
@@ -320,6 +328,10 @@ extension ContentViewModel {
                 "source_name": .string(exportSource.displayName)
             ]
         )
+        logAutomation(
+            MemorySnapshot.eventName,
+            fields: MemorySnapshot.capture(reason: "video_with_subtitles_export_start")
+        )
 
         subtitleVideoExportTask = Task { [weak self] in
             do {
@@ -370,6 +382,10 @@ extension ContentViewModel {
                             sourceCodecLabel: exportResult.1.sourceCodec,
                             outputContainer: Self.mediaCodecContainer(for: exportResult.1.outputFormat)
                         )
+                    )
+                    self.logAutomation(
+                        MemorySnapshot.eventName,
+                        fields: MemorySnapshot.capture(reason: "video_with_subtitles_export_end")
                     )
                     self.finalizeRenderedVideoExport(
                         outputURL: exportResult.0,
