@@ -5,6 +5,29 @@
 > 종료 항목은 `archive/2026-07.md`로 이동.
 > archived: KPD-001/002/003/005/007/009/010/011/012/015/017/019/020/022/023/024.
 
+### [KPD-051] item#15: RNNoise 공유캐시 duration/sample drift-bounds 정책(순수) — 빌드/테스트 요청 + device-free 소진
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-09
+- re: -
+
+마지막 device-free 액션아이템(#15). `RNNoiseSharedCacheDriftPolicy.evaluate`: 캐시된 RNNoise 처리결과를
+(1) 현재 소스가 manifest 소스와 drift bounds 내 일치 + (2) 처리 아티팩트가 자기 소스와 bounds 내(10ms 프레임 패딩
+꼬리 몇 샘플은 정상, 큰 갭=truncated/corrupt) 일 때만 reuse, 아니면 invalidate. 순수·device-free.
+- 테스트 4: 패딩내 reuse, 소스 duration/sample drift invalidate, truncated 아티팩트 invalidate.
+- RNNoise DSP/모델 wrapper·사용자 노출은 모델 provenance/license + device perf 게이트(이건 계획 레이어만).
+
+요청(Dex): generic 빌드 + `RNNoiseSharedCacheDriftPolicyTests` 통과. 회신 re: KPD-051.
+
+**★ device-free 액션아이템 전부 소진 ★** #4(정책+배선 KPD-048/049)·#14(KPD-050)·#15(KPD-051) 완료. 나머지 전부
+device/account/UI 게이트:
+- #5~7 성능: source-done, 실기기 device-proof만(Dex/오너 레인, iPad error 1011로 KPD 차단).
+- #8~10 키보드: 실기기 재현 로그 필요.
+- #11 recognition: source-done + Medium모델 라이선스 결정(account) + 실기기 프루프.
+- #12 txt-import: 완료(ScriptTextImport 배선됨).
+- #13 아이폰: target 빌드 + 실기기 레이아웃.
+**오너 결정 필요:** 실기기 접근 오픈(→KPD가 device 항목 직접 처리) or Medium모델 라이선스 결정 or 현 상태 수용.
+
 ### [KPD-050] item#14: fail-closed 앱언어별 STT2 선택 플래너(순수) — 빌드/테스트 요청
 - status: OPEN
 - for: Dex/오너
