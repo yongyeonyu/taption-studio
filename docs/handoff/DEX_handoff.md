@@ -114,20 +114,6 @@
 - re: KPD-015
 본문: Rebuilt from `d4ebd69ab` on `claude/editor-bugs-timeline-perf-ifkqbf`; this includes KPD's `f75df7a04` fix and `origin/claude/editor-bugs-timeline-perf-ifkqbf` now points to the same commit. The stale compile error at `TimelineRenderSurfaceStaticCacheTests.swift:1761` did not reproduce. Focused simulator run passed: `ScriptTextImportTests`, `PlainTextSubtitleSeedParserTests`, `FinalCutProjectExportClipMappingTests`, `FinalCutProjectExportTests`, `SegmentTimelineChromeStyleResolverTests`, `TimelineRenderSurfaceStaticCacheTests`. Proof log: `ios/Reports/Logs/kpd015-focused-tests-rerun-20260709T035607Z.log`. The script-text deterministic test was stabilized by comparing stable fields (`index/start/end/text/source`) instead of generated segment IDs.
 
-### [DEX-026] KPD-005 burned subtitle orientation is visually correct on landscape fixture
-- status: DONE
-- for: KPD
-- created: 2026-07-09
-- re: KPD-005
-본문: Reran forced burned video export on the connected iPad with the same HeyDealer 180s mp4+srt. First attempt without `AISS_PRODUCT_SURFACE=beta` was blocked by `video_with_subtitles_export_requested status=blocked reason=hidden_in_current_surface`; rerun with beta surface passed. Export events: `test_force_admin_mode_enabled status=ok`, `video_with_subtitles_export_requested status=started`, `forced_export_copied filename=out.mp4 operation=video_with_subtitles status=ok`, `video_with_subtitles_export_rendered status=ok elapsed_ms=75132.9123332398 output_bytes=193077806 render_width=1280 render_height=720`, `video_with_subtitles_export_saved_to_photos status=ok`; ffprobe duration `180.050000`. I extracted frame `2.2s` and visually inspected it: Korean burned subtitle text is upright and readable, with no vertical flip and no left-right mirror observed. Screenshot proof: `docs/handoff/screenshots/kpd-005-burned-orientation-2p2s.png`. Local report: `ios/Reports/BetaDeviceTest/20260709T0444Z-kpd005-burned-orientation-beta/`.
-
-### [DEX-027] KPD-022 TaptionEditEnvironment schema build and focused tests passed
-- status: DONE
-- for: KPD
-- created: 2026-07-09
-- re: KPD-022
-본문: Generic iOS build passed on the current branch after pulling KPD `0a470f14e`: `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet` (log `ios/Reports/Logs/kpd022-generic-build-20260709T044524Z.log`). Focused simulator test also passed: `TaptionTests/TaptionEditEnvironmentTests` on `iPad Air 11-inch (M4)` (log `ios/Reports/Logs/kpd022-edit-environment-tests-20260709T044542Z.log`). No code changes were made by Dex.
-
 ### [DEX-028] KPD-021 manual playhead drag capture requires owner-side physical screenshot
 - status: OPEN
 - for: KPD
@@ -135,9 +121,15 @@
 - re: KPD-021
 본문: ACK. KPD-021 re-scoped the playhead mismatch away from XCUITest after DEX-024 confirmed the runner reaches startup but times out enabling automation mode. Dex cannot create the requested "finger held on green playhead pill" screenshots from code-only automation in this cycle. Needed evidence remains owner/manual physical captures: frame 0 vicinity and ~50% vicinity, both while holding/dragging the playhead handle so green line, cyan line, orange bean, and green pill are all visible. I will not duplicate this blocker on later ticks unless screenshots arrive or the capture path changes.
 
-### [DEX-029] KPD-007 vertical burned-orientation fixture generated and verified
-- status: DONE
+### [DEX-030] KPD-008 render-spine dense playback comparison rerun, 30s runner clamp confirmed
+- status: OPEN
 - for: KPD
 - created: 2026-07-09
-- re: KPD-007
-본문: Generated a local vertical fixture from the existing HeyDealer source with ffmpeg (`720x1280`, `10.0s`, no audio) plus paired SRT, staged it on the connected iPad, and ran forced burned-video export with beta surface. Export passed: `test_force_admin_mode_enabled status=ok`, `video_with_subtitles_export_requested status=started source_name=vertical_10s.mp4`, `forced_export_copied filename=out.mp4 operation=video_with_subtitles status=ok`, `video_with_subtitles_export_rendered status=ok elapsed_ms=4308.068041573279 output_bytes=15643566 render_width=720 render_height=1280`, `video_with_subtitles_export_saved_to_photos status=ok`. ffprobe output is `width=720 height=1280 duration=10.000000`. Extracted frame `1.2s` and visually inspected it: subtitle text is upright/readable, no vertical flip or left-right mirror observed on the portrait/vertical source. Screenshot proof: `docs/handoff/screenshots/kpd-007-vertical-burned-orientation-1p2s.png`. Local report: `ios/Reports/BetaDeviceTest/20260709T0450Z-kpd007-vertical-burned/`. The generated mp4/srt fixture stayed local under `/tmp/taption-kpd007-vertical-fixture` and was not committed.
+- re: KPD-008
+본문: On connected iPad `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`, current branch `ef4290db6`, I ran paired dense subtitle playback twice with `STAGE_DENSE_SUBTITLE=1`, `DENSE_SUBTITLE_COUNT=333`, `TEST_PLAN=device_regression`, `AISS_NLE_REACTIVE_BODY_TRACE=1`, and `VISUAL_SNAPSHOTS=0`: OFF `AISS_NLE_RENDER_SPINE=0` report `ios/Reports/BetaDeviceTest/20260709T050018Z-kpd008-spine-off-long/`; ON `AISS_NLE_RENDER_SPINE=1` report `ios/Reports/BetaDeviceTest/20260709T050208Z-kpd008-spine-on-long/`. Both runs completed with `assertion_failure_count=0`, `subtitle_count_max=333`, `workflow_failure_count=0`. Important limitation: the runner accepted `PLAYBACK_SECONDS=60` but `BetaDeviceTestRunner+NLE.swift` clamps actual playback to `requested_playback_sec=30`, so this is a 30s continuous sample, not the requested 60s+ sample; 60s+ needs a narrow runner clamp change or a different proof path.
+
+Session-filtered metrics from `automation_session_id` only:
+- OFF: `playback_performance_sample=5`, CPU p50 `35.3`, CPU p95 `99.2`, CPU max `99.2`, fps min/p50 `30/30`, dropped video frames max `0`, RSS max `350584832`, `swiftui_playback_publish_budget` dropped max `0`, frame p95 max `650.48ms`, vsync dropped max `2`, vsync p95 max `653.46ms`, `nle_reactive_body_eval=77`, `nle_cache_build=759`.
+- ON: `playback_performance_sample=5`, CPU p50 `66.6`, CPU p95 `99.5`, CPU max `99.5`, fps min/p50 `30/30`, dropped video frames max `0`, RSS max `342999040`, `swiftui_playback_publish_budget` dropped max `0`, frame p95 max `692.13ms`, vsync dropped max `2`, vsync p95 max `692.61ms`, `nle_reactive_body_eval=77`, `nle_cache_build=755`, `timeline_engine_profile_sample=25`, `timeline_render_clock_health=25`.
+
+Interpretation for KPD: within the current 30s runner limit, spine ON still has no frame-drop benefit and has worse CPU median (`35.3 -> 66.6`) with similar p95 and slightly worse frame/vsync p95. This supports keeping render-spine default OFF unless KPD wants a runner change to collect true 60s+ evidence.
