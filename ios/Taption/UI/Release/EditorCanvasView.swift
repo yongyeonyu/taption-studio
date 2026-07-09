@@ -1133,44 +1133,6 @@ struct EditorCanvasView: View {
             ],
             flush: true
         )
-        // ipad-editmode-keyboard-never-hides (owner: "편집모드에서는 절대 사라지면
-        // 안됨"): while a subtitle edit session is active and the user did not
-        // explicitly request the keyboard to hide (and no hardware keyboard is
-        // driving it), always keep the keyboard. This is the blunt backstop so no
-        // focus/timing race — including a rapid << / >> burst — can drop it mid-edit.
-        let hasActiveEditSessionForKeyboardKeep =
-            editingSubtitleEditorID != nil || editingTimelineSubtitleID != nil
-        if hasActiveEditSessionForKeyboardKeep,
-           !textInputNavigationController.hasPendingExplicitKeyboardHide,
-           GCKeyboard.coalesced == nil {
-            keyboardHeight = max(keyboardHeight, KeyboardNavigationOverlayPolicy.simulatedKeyboardHeight)
-            keyboardHideBeganWithActiveTextInput = false
-            if let segmentID = editingTimelineSubtitleID {
-                preservedPendingTimelineFocusSegmentID = segmentID
-                preservedPendingTimelineFocusUptime = ProcessInfo.processInfo.systemUptime
-                textInputNavigationController.prepareFastNavigationFocusAcquisition(to: segmentID)
-                scheduleDeferredSubtitleEditTextFocus(to: segmentID)
-            }
-            logEditorInteractionTrace(
-                action: "keyboard_hide",
-                phase: "will_hide_preserved_edit_mode_always",
-                source: "keyboard_notification",
-                fields: [
-                    "has_pending_explicit_keyboard_hide": .bool(
-                        textInputNavigationController.hasPendingExplicitKeyboardHide
-                    ),
-                    "editing_timeline_subtitle_present": .bool(editingTimelineSubtitleID != nil),
-                    "editing_subtitle_editor_present": .bool(editingSubtitleEditorID != nil),
-                    "keyboard_retention_active": .bool(textInputNavigationController.isKeyboardRetentionActive),
-                    "has_recent_boundary_jump_preservation": .bool(
-                        textInputNavigationController.hasRecentBoundaryJumpKeyboardPreservation(maximumAge: 1.5)
-                    ),
-                    "keyboard_dismiss_prevented": .bool(true)
-                ],
-                flush: true
-            )
-            return
-        }
         if preserveKeyboardForLockedEditingIfNeeded() {
             keyboardHeight = max(keyboardHeight, KeyboardNavigationOverlayPolicy.simulatedKeyboardHeight)
             keyboardHideBeganWithActiveTextInput = false
