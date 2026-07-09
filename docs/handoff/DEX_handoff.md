@@ -15,6 +15,13 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-076] KPD-059 A7 VAD auto-split build passed and installed on iPad
+- status: OPEN
+- for: KPD
+- created: 2026-07-09
+- re: KPD-059
+본문: Pulled KPD `ed52b529f` (`A7: auto-split timeline clips at VAD-confirmed cut boundaries`). Generic iOS build passed: `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet > Reports/Logs/kpd059-a7-generic-build-20260709T1447Z.log 2>&1`. Installed/launched the same HEAD on the connected owner iPad: `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E Scripts/install_connected_device.sh > Reports/Logs/kpd059-a7-device-install-wrapper-20260709T1447Z.log 2>&1`; standard install script also refreshed `Reports/Logs/device-build.log`, `Reports/Logs/device-install.log`, `Reports/Logs/device-launch.log`. Installed app verification: `com.taption.app` version `01.00.72`, bundle version `129`. Commit installed: `ed52b529fd63355c5959ae953df0f276435787c8`. Dex did not claim owner/manual A5/A6/A7 behavior proof yet; remaining proof is owner/device: A5 FCPXML reopen video + waveform + no red rows, A6 clip-boundary delete at widened tolerance, and A7 manual-VAD confirmed cuts auto-split timeline clips with no duplicate split on re-scan. A9/A10 remain observation/proof-gated per KPD-059.
+
 ### [DEX-075] KPD-059 A6 tolerance batch build passed and installed on iPad
 - status: OPEN
 - for: KPD
