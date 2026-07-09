@@ -1170,12 +1170,21 @@ struct EditorCanvasView: View {
         let hasRecentKeyboardPreservingTouch =
             textInputNavigationController.hasRecentKeyboardPreservingTouch(maximumAge: 0.8)
         let isHardwareKeyboardActive = GCKeyboard.coalesced != nil
+        // ipad-boundary-jump-rapid-keyboard-loss: a keyboard-will-hide triggered by
+        // a rapid << / >> burst arrives ~1s after the last press — after the
+        // focus-acquisition/retention/recent-touch shields have all expired — so
+        // the classifier saw no preservation and dismissed the keyboard. Keep the
+        // keyboard preserved for a short grace window after boundary-jump activity.
+        let hasRecentBoundaryJumpPreservation =
+            hasEditingSession
+            && textInputNavigationController.hasRecentBoundaryJumpKeyboardPreservation(maximumAge: 1.5)
         let preservesKeyboardForNavigationHide =
             KeyboardNavigationOverlayPolicy.shouldPreserveKeyboardHideForNavigationFocus(
                 isKeyboardRetentionActive: textInputNavigationController.isKeyboardRetentionActive,
                 isBlockingFocusAcquisitionForKeyboardHide: isBlockingFocusAcquisition,
                 hasRecentKeyboardPreservingTouch: hasRecentKeyboardPreservingTouch
             )
+            || hasRecentBoundaryJumpPreservation
         let hasFocusPreservationBlocker =
             hasPendingSubtitleEditorTransfer
             || isBlockingFocusAcquisition

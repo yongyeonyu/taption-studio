@@ -111,9 +111,17 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
         )
         #expect(body.contains("if editorMode.isEditing {"))
         #expect(body.contains("textInputNavigationController.beginKeyboardNavigationInteraction("))
+        #expect(body.contains("textInputNavigationController.noteBoundaryJumpKeyboardPreservation()"))
         #expect(body.contains("scheduleBoundaryJumpEditingTargetSync(at: targetFrame)"))
         #expect(source.contains("func scheduleBoundaryJumpEditingTargetSync(at frame: Int)"))
         #expect(source.contains("pendingBoundaryJumpEditingSyncTask?.cancel()"))
+
+        // The will-hide classifier must keep the keyboard for a grace window after
+        // boundary-jump activity, since the OS will-hide for a rapid burst arrives
+        // after the shorter-lived focus/retention shields have expired.
+        let canvasSource = try sourceFile("Taption/UI/Release/EditorCanvasView.swift")
+        #expect(canvasSource.contains("hasRecentBoundaryJumpKeyboardPreservation(maximumAge:"))
+        #expect(canvasSource.contains("|| hasRecentBoundaryJumpPreservation"))
 
         let cleanupSource = try sourceFile("Taption/UX/Release/SubtitleEditModeCoordinator.swift")
         let cleanupBody = try sourceSlice(

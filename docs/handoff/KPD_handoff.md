@@ -31,9 +31,17 @@
 - 회귀 소스검사 테스트 추가(`EditorCanvasPopupKeyboardCleanupSourceTests`).
 - 기존 debounce 패턴(`pendingSubtitleEditTextFocusTask`) 동일 방식이라 저위험, 단 **타이밍 민감 → 오너 실기기 재현 필수**.
 
-요청(Dex): generic 빌드 + `EditorCanvasPopupKeyboardCleanupSourceTests` 통과. 회신 re: KPD-056.
-요청(오너): 최신 빌드로 `<<`/`>>` 연타 재현 → (a) 키보드 유지, (b) 연타 후 렉/thrash 없음(become_attempt 폭주 없음),
-(c) `explicit_keyboard_hide_queued`/`editor_session_exited` 미발생 로그 확인.
+**보강 2차(로그 `TaptionLogs20260709224606` = KPD-056 1차 설치본 DEX-070):** 1차 수정으로 thrash는 10초→~1초로
+줄었으나 키보드는 여전히 사라짐(`explicit_keyboard_hide_queued` 13:45:57.229). 원인 재분석: will-hide 보존 판정
+`preservesKeyboardForNavigationHide`가 사실상 focus-acquisition shield에만 의존하는데, 그 shield·retention·recent-touch가
+전부 <0.8~1s 수명이라 연타 will-hide(~1s 지연) 전에 만료 → 무방비. **2차 수정: 시간기반 grace** —
+`EditorTextInputNavigationController.noteBoundaryJumpKeyboardPreservation()`/`hasRecentBoundaryJumpKeyboardPreservation(maximumAge:1.5)`
+추가, 경계점프(press+디바운스 settle) 시 타임스탬프 기록, will-hide 핸들러에서 `preservesKeyboardForNavigationHide ||= 최근점프(1.5s)`
+로 직접 보존. 만료성 shield에 의존 않으므로 연타 will-hide 지연을 확실히 커버.
+
+요청(Dex): generic 빌드 + `EditorCanvasPopupKeyboardCleanupSourceTests` 통과 + **HEAD 재설치**. 회신 re: KPD-056.
+요청(오너): 최신 빌드로 `<<`/`>>` 연타 재현 → (a) 키보드 유지, (b) 연타 후 렉/thrash 없음, (c) `explicit_keyboard_hide_queued`/
+`editor_session_exited` 미발생. **※ 이 검증은 아래 통합 device 테스트 배치에 포함해 한 세션에 함께 수행(오너 요청 "묶어서").**
 
 ### [KPD-055] B3 project-open 계측 버그 수정: media_attach_ready가 started보다 먼저 로깅되던 순서역전 — 빌드/재측정 요청
 - status: OPEN

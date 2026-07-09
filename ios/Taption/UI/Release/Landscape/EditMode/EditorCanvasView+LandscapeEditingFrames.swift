@@ -389,6 +389,7 @@ extension EditorCanvasView {
             textInputNavigationController.beginKeyboardNavigationInteraction(
                 from: editingTimelineSubtitleID ?? editingSubtitleEditorID ?? selectedSubtitleID
             )
+            textInputNavigationController.noteBoundaryJumpKeyboardPreservation()
             scheduleBoundaryJumpEditingTargetSync(at: targetFrame)
         } else {
             syncEditingBoundaryJumpEditingTarget(at: targetFrame)
@@ -411,6 +412,10 @@ extension EditorCanvasView {
             )
             guard !Task.isCancelled, editorMode.isEditing else { return }
             pendingBoundaryJumpEditingSyncTask = nil
+            // Refresh the grace window at settle time too: the will-hide the OS
+            // emits for the burst often arrives shortly after this final focus
+            // transfer, not the last raw press.
+            textInputNavigationController.noteBoundaryJumpKeyboardPreservation()
             syncEditingBoundaryJumpEditingTarget(at: frame)
         }
     }

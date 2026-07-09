@@ -14,6 +14,13 @@ final class EditorTextInputNavigationController: ObservableObject {
     private var pendingKeyboardRetentionReleaseTask: Task<Void, Never>?
     private var pendingBoundaryDragKeyboardPreservationReleaseTask: Task<Void, Never>?
     private var pendingFocusAcquisitionShieldReleaseTask: Task<Void, Never>?
+    // ipad-boundary-jump-rapid-keyboard-loss: the transient preservation shields
+    // (focus-acquisition shield, retention, recent-preserving-touch) all expire in
+    // well under a second, but a keyboard-will-hide triggered by a rapid << / >>
+    // burst can arrive ~1s after the last press. This timestamp lets the
+    // will-hide handler keep preserving the keyboard for a short grace window
+    // after boundary-jump activity, independent of those shorter-lived shields.
+    private var lastBoundaryJumpKeyboardPreservationUptime: TimeInterval = 0
     private(set) var activeMode: KeyboardNavigationOverlayMode?
     private(set) var activeSegmentID: UUID?
     private(set) var pendingSubtitleEditorTransferTargetID: UUID?
@@ -982,6 +989,18 @@ final class EditorTextInputNavigationController: ObservableObject {
     ) -> Bool {
         lastKeyboardPreservingTouchSegmentID != nil
             && (ProcessInfo.processInfo.systemUptime - lastKeyboardPreservingTouchUptime) <= maximumAge
+    }
+
+    /// Mark that a `<<` / `>>` boundary jump just moved the editing target so the
+    /// keyboard-will-hide handler keeps the keyboard for a short grace window even
+    /// after the shorter-lived focus/retention shields have expired.
+    func noteBoundaryJumpKeyboardPreservation() {
+        lastBoundaryJumpKeyboardPreservationUptime = ProcessInfo.processInfo.systemUptime
+    }
+
+    func hasRecentBoundaryJumpKeyboardPreservation(maximumAge: TimeInterval) -> Bool {
+        lastBoundaryJumpKeyboardPreservationUptime > 0
+            && (ProcessInfo.processInfo.systemUptime - lastBoundaryJumpKeyboardPreservationUptime) <= maximumAge
     }
 
     private func markRecentKeyboardPreservingTarget(_ segmentID: UUID) {
