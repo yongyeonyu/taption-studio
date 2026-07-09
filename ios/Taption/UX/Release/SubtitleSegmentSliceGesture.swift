@@ -76,11 +76,28 @@ nonisolated enum SubtitleSegmentSliceGesture {
         return dy <= -playheadSliceSplitThreshold && abs(dy) > abs(dx) * 1.2
     }
 
+    /// Width of the "catch" band at the split point. Owner asked for a two-stage
+    /// slice: the drag catches at the split (~50%) so a single continuous pull no
+    /// longer slides straight into delete — the user must deliberately push past the
+    /// detent to reach delete (~100%).
+    static let playheadSliceSplitDetentBand: CGFloat = 16
+
     static func playheadSliceOffsetY(translationY: CGFloat, maxOffsetY: CGFloat) -> CGFloat {
         if translationY < 0 {
-            return max(-playheadSliceDeleteThreshold, translationY)
+            let clamped = max(-playheadSliceDeleteThreshold, translationY)
+            // Detent: hold at the split threshold until the drag clearly passes it.
+            if clamped <= -playheadSliceSplitThreshold,
+               clamped > -(playheadSliceSplitThreshold + playheadSliceSplitDetentBand) {
+                return -playheadSliceSplitThreshold
+            }
+            return clamped
         } else {
-            return min(maxOffsetY, translationY)
+            let clamped = min(maxOffsetY, translationY)
+            if clamped >= playheadSliceSplitThreshold,
+               clamped < playheadSliceSplitThreshold + playheadSliceSplitDetentBand {
+                return playheadSliceSplitThreshold
+            }
+            return clamped
         }
     }
 

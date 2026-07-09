@@ -100,6 +100,22 @@ struct SubtitleSegmentSliceGestureTests {
         #expect(SubtitleSegmentSliceGesture.playheadSliceOffsetY(translationY: 80, maxOffsetY: 40) == 40)
     }
 
+    @Test func playheadSliceCatchesAtSplitDetentBeforeDelete() {
+        let split = SubtitleSegmentSliceGesture.playheadSliceSplitThreshold
+        let band = SubtitleSegmentSliceGesture.playheadSliceSplitDetentBand
+        // Downward drag into the detent band holds at the split point (~50%)...
+        #expect(SubtitleSegmentSliceGesture.playheadSliceOffsetY(translationY: split + 4, maxOffsetY: 200) == split)
+        // ...until it is pushed clearly past the detent toward delete.
+        #expect(
+            SubtitleSegmentSliceGesture.playheadSliceOffsetY(translationY: split + band + 6, maxOffsetY: 200)
+                == split + band + 6
+        )
+        // Upward (clip) drag mirrors the same catch at the split point.
+        #expect(SubtitleSegmentSliceGesture.playheadSliceOffsetY(translationY: -(split + 4), maxOffsetY: 200) == -split)
+        // Below the split threshold there is no catch — the handle follows the finger.
+        #expect(SubtitleSegmentSliceGesture.playheadSliceOffsetY(translationY: split - 5, maxOffsetY: 200) == split - 5)
+    }
+
     @Test func deleteSliceCommitDetectsUpwardDrag() {
         #expect(SubtitleSegmentSliceGesture.isCommittedPlayheadDeleteSlice(translation: CGSize(width: 0, height: -35)))
         #expect(!SubtitleSegmentSliceGesture.isCommittedPlayheadDeleteSlice(translation: CGSize(width: 10, height: -20)))

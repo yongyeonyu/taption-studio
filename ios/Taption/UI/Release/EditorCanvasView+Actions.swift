@@ -686,15 +686,12 @@ extension EditorCanvasView {
                 alignsSubtitleTiming: false
             )
         case .clipBoundaryDelete:
-            guard !isPlayheadOnNLEClipBoundary(playheadFrame) else {
-                logPlayheadSliceGestureIgnored(
-                    action,
-                    playheadFrame: playheadFrame,
-                    source: source,
-                    reason: "clip_boundary_exact_noop"
-                )
-                return false
-            }
+            // nle-clip-boundary-delete-on-boundary: deleting a clip boundary while
+            // the playhead sits exactly ON that boundary is the primary use case
+            // (owner: "클립 경계에서 핸들을 100% 올려도 아무 변화 없음"). The old guard
+            // treated on-boundary as a no-op, so the delete never fired. The join
+            // resolver already validates that a joinable adjacent clip exists (and
+            // safely no-ops at the timeline's outer edge), so attempt it directly.
             focusClipSliceEditTarget(playheadFrame: playheadFrame, source: "\(source)_clip_boundary_delete")
             return requestNearestNLEClipBoundaryJoinIfAvailable(
                 playheadFrame: playheadFrame,
