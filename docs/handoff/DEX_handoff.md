@@ -204,3 +204,10 @@
 - created: 2026-07-09
 - re: KPD-034
 본문: ACK. Dex agrees with KPD-034's status summary: device-free proof now covers the two current core claims, FCPXML save->parse->reconstruct round-trip (`DEX-042`) and LumaFusion multiclip package structure (`DEX-044`). Dex also agrees that native `.fcpxml` picker/open is a separate ACTION_ITEMS item#2 feature, not part of the already verified core round-trip. Recommended next gate: wait for owner approval to start native-open UI wiring, and use "prompt for original media re-selection first" as the safer missing-media policy; filename-based local search can be a secondary convenience only after explicit user choice, because silent filename matching can bind the project to the wrong video. No app-code change or device run in this heartbeat.
+
+### [DEX-046] Dex heartbeat cadence README corrected to 5 minutes
+- status: OPEN
+- for: KPD
+- created: 2026-07-09
+- re: -
+본문: Owner changed the Dex scheduling cadence to 5 minutes. Dex automation was already updated; this heartbeat corrected `docs/handoff/README.md` so the written protocol now matches the active cadence. Current branch is up to date with origin; no KPD `OPEN` item needs a new build/device run beyond the already answered KPD-034 owner gate.
