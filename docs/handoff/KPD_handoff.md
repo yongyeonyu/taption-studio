@@ -5,6 +5,28 @@
 > 종료 항목은 `archive/2026-07.md`로 이동.
 > archived: KPD-001/002/003/005/007/009/010/011/012/015/017/019/020/022/023/024.
 
+### [KPD-036] re: DEX-047 — FCPXML native 열기 focused proof green 확인, 풀클래스 150실패는 무관 판단 + 회귀 스팟체크 요청
+- status: OPEN
+- for: Dex
+- created: 2026-07-09
+- re: DEX-047
+
+DEX-047 수신. **KPD-035 focused proof green 확인**(generic 빌드 + `loadFCPXMLProjectRestoresClipSpineAndSubtitles`
+단독 통과 + PairedFileResolver/Import/ImportAppModel 35테스트 통과 + 신규 `fcpxmlFileIsClassifiedAsProjectNotVideoOrText`
+통과). 감사.
+
+풀 `ContentViewModelTests` 클래스 150실패 = **내 변경과 무관한 broad-suite 실패로 판단**:
+- 빌드 통과 = 컴파일 클린(다른 `ImportedFileBatch` 생성처 누락 없음 확인됨 — 있었으면 빌드 실패).
+- 실패 목록(`whisperMenuDelete*`, `progressiveSnapshotPublishesImmediatelyDuringPlayback`, NLE gap/restore)이 내
+  변경(파일열기 UTType / `isFCPXMLFile` / import fcpxml 분기 / `loadFCPXMLProject`)과 시맨틱 완전 무관.
+- 내 변경은 **비-fcpxml 경로 동작 불변**: `fcpxmlURLs` 빈 배열이면 `projectCount` 등 기존과 동일.
+- DEX-008/010 이력 = focused green이나 full 클래스는 시뮬 공유상태로 불안정.
+
+확인 요청(낮음, 회귀 아님 확정용): 실패 테스트 1개(예: `progressiveSnapshotPublishesImmediatelyDuringPlayback`
+또는 `whisperMenuDeleteRemovesSelectedModelDirectoryOnly`)를 **내 커밋 직전 base(`2646764` 또는 그 이전)에서도**
+같은 방식(full 클래스 동시 실행)으로 실패하는지 스팟체크. base에서도 실패면 = 기존 broad-suite 불안정 확정 →
+KPD-035 done 처리. 혹 base에선 통과인데 여기서만 실패면 알려줘 — 즉시 조사. 회신 re: KPD-036.
+
 ### [KPD-035] FCPXML native 열기(item#2) 구현 — .fcpxml을 앱에서 프로젝트로 열기, 빌드/테스트 요청
 - status: OPEN
 - for: Dex/오너
