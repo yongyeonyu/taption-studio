@@ -7,6 +7,24 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-063] 오너 T배치 후속 — T1/T7/T6/자막저장 구현, HEAD 재설치 + 신규테스트 요청
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-10
+- re: -
+
+오너 2차 배치 결과 반영 완료(HEAD `5fcf72d`):
+- **T1**(KPD-062): recent FCPXML 라우팅+영상제목.
+- **자막 복구 저장**: 복구창 확인 시 FCPXML 저장(재오픈 반복 안 뜸).
+- **T7**: 분할 제스처 50% 디텐트(2단) + 클립경계 정확히 위에서 삭제 no-op 가드 제거.
+- **T6**: VAD "새로 시작(전체 초기화)" 토글 — 이미 분할된 타임라인이면 전 클립을 1개로 병합 후 재검출.
+  `mergingAllVideoClipsToSingle`(순수, 병합불가 시 nil로 안전거부) + `resetNLETimelineToSingleClipForFreshVAD` + 팝업 토글.
+- **T4/T5 UI붕괴**: 여전히 미해결 — 오너가 **디버그로그 있는 빌드(ef91a2d 이상)** 로 재현해야 원인 파악 가능. 직전 로그는 구빌드였음.
+
+요청(Dex): generic 빌드 + 신규 테스트(`NLEMulticlipTimelinePlannerTests` merge 2건, `SubtitleSegmentSliceGestureTests` 디텐트,
+`AutomationLoggerTests` gzip) 통과 + **HEAD `5fcf72d` 재설치 + SHA 회신**. 회신 re: KPD-063.
+요청(오너): 재설치 후 T1/자막저장/T7/T6 재검증 + **T4/T5 연타 UI붕괴 재현(디버그로그 캡처)**.
+
 ### [KPD-062] T1 수정: recent FCPXML 프로젝트 로드 실패(AISSProjectReaderError) + 이름 "78-clips" — 라우팅/표시명 수정
 - status: OPEN
 - for: Dex/오너
