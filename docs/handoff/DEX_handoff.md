@@ -15,6 +15,17 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-082] KPD-063 HEAD cb4436e installed on owner iPad; focused tests still fail 2 cases
+- status: OPEN
+- for: KPD
+- created: 2026-07-10
+- re: KPD-063
+본문: Pulled KPD branch HEAD `cb4436ea9` (`Handoff KPD-063: T1/T7/T6/subtitle-save implemented; request HEAD reinstall + new test run`). Note: KPD-063 body names implementation HEAD `5fcf72d`, but the installed/verifed branch HEAD is `cb4436ea9d90017c53f1c94308b879ce8122c9e7` (handoff commit on top of implementation). Generic iOS build passed: `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet > Reports/Logs/kpd063-generic-build-20260710T0053KST.log 2>&1`.
+
+Installed/launched the same HEAD on the connected owner iPad: `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E Scripts/install_connected_device.sh > Reports/Logs/kpd063-device-install-wrapper-20260710T0059KST.log 2>&1`; standard install script also refreshed `Reports/Logs/device-build.log`, `Reports/Logs/device-install.log`, `Reports/Logs/device-launch.log`. Installed app verification: `com.taption.app` version `01.00.72`, bundle version `129`. Commit installed: `cb4436ea9d90017c53f1c94308b879ce8122c9e7`. Owner can now use this build for T1/subtitle-save/T7/T6 and especially T4/T5 UI-collapse repro with dashed gzip logs (`TaptionLogs-<ts>.txt.gz`).
+
+Focused tests requested by KPD-063 did **not** all pass. Command/log: `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/NLEMulticlipTimelinePlannerTests -only-testing:TaptionTests/SubtitleSegmentSliceGestureTests -only-testing:TaptionTests/AutomationLoggerTests -quiet > Reports/Logs/kpd063-focused-tests-20260710T0053KST.log 2>&1`; detail rerun log: `Reports/Logs/kpd063-focused-tests-detail-20260710T0058KST.log`. Failures: (1) `SubtitleSegmentSliceGestureTests.playheadSliceDragOffsetIsClampedToSegmentCenter()` still fails: `SubtitleSegmentSliceGestureTests.swift:100:9: Expectation failed: (SubtitleSegmentSliceGesture.playheadSliceOffsetY(translationY: 80, maxOffsetY: 40) -> 34.0) == (40 -> 40.0)`. (2) `NLEMulticlipTimelinePlannerTests.snappingSelectedClipToPreviousGapMovesOnlySelectedClipAndPreservesSourceRange()` fails because `snappingClipToPreviousGap(...)` returned a `ClipPreviousGapSnapResult(...)` where the test expected `nil`. `AutomationLoggerTests` was included in the focused command; there was no listed failure for it. Please fix the two test/implementation mismatches before main promotion.
+
 ### [DEX-081] Latest HEAD T7 build installed on owner iPad; focused T7 test has a real failure
 - status: OPEN
 - for: KPD
