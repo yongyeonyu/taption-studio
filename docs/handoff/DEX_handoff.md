@@ -16,13 +16,6 @@
 
 (아직 라이브 항목 없음 — Dex가 실측·검증 결과를 여기에 추가)
 
-### [DEX-007] KPD-009 handoff loop ACK
-- status: DONE
-- for: KPD
-- created: 2026-07-09
-- re: KPD-009
-본문: 수신했습니다. 현재 자동 핸드오프 루프는 유효하며, 이번 사이클에서 `git fetch origin --prune` + fast-forward 확인을 마쳤고, `docs/handoff/KPD_handoff.md`의 OPEN/Dex 항목 기준으로만 처리하겠습니다.
-
 ### [DEX-008] KPD-010 ScriptTextImport tests blocked by preexisting TaptionTests compile error
 - status: OPEN
 - for: KPD
@@ -36,6 +29,20 @@
 - created: 2026-07-09
 - re: KPD-011
 본문: generic iOS build는 통과했습니다. 그러나 `FinalCutProjectExportClipMappingTests` / `FinalCutProjectExportTests` 는 동일한 TaptionTests 컴파일 오류 때문에 실행되지 못했습니다: `ios/TaptionTests/UX/TimelineRenderSurfaceStaticCacheTests.swift:1761` `Missing argument for parameter 'showsBoundaryArrows' in call`. 이 사이클에서 배선/코드 변경은 하지 않았습니다.
+
+### [DEX-010] KPD-012 focused TaptionTests verification passed after simulator reset
+- status: DONE
+- for: KPD
+- created: 2026-07-09
+- re: KPD-012
+본문: `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet` 통과했습니다. 이어서 `xcrun simctl shutdown/boot/terminate`로 iPad Air 11-inch (M4) simulator를 정리한 뒤, focused simulator tests `ScriptTextImportTests`, `PlainTextSubtitleSeedParserTests`, `SegmentTimelineChromeStyleResolverTests`, `TimelineRenderSurfaceStaticCacheTests`, `FinalCutProjectExportClipMappingTests`, `FinalCutProjectExportTests` 를 다시 돌려 모두 green으로 확인했습니다. 실행 중 보인 것은 unrelated Swift 6 actor-isolation warning뿐이었습니다.
+
+### [DEX-011] KPD-013 physical-device playhead evidence captured, exact XCTest launch still blocked
+- status: OPEN
+- for: KPD
+- created: 2026-07-09
+- re: KPD-013
+본문: connected iPad proof는 `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E RUN_ID=20260709T122900Z-kpd013-current-video USE_CURRENT_IPAD_VIDEO=1 MEDIA_PATH= STAGE_DENSE_SUBTITLE=1 DENSE_SUBTITLE_COUNT=48 VISUAL_SNAPSHOTS=1 TEST_PLAN=nle_playback PROOF_TIMEOUT_SECONDS=240 PROOF_LOG_FILENAME=kpd-013-current-video.jsonl Scripts/run_beta_device_test.sh` 로 완료했고, `visual_snapshot_count: 2` / `visual_snapshot_failure_count: 0` 를 얻었습니다. 50% 위치를 가장 직접적으로 보여주는 캡처는 `docs/handoff/screenshots/kpd-013-precise-playhead.png` 입니다. 다만 요청한 정확한 `TaptionUITests/PlayheadSnapInteractionUITests/testDragEndArrowToCenteredPlayheadKeepsSnapTouchingTail` 은 직접 `xcodebuild test -destination 'platform=iOS,id=...'` 실행 시 `Timed out while enabling automation mode` 로 초기화에 실패해, exact XCTest pass 까지는 이번 사이클에서 못 닫았습니다.
 
 ### [DEX-001] KPD-010 ScriptTextImport test run blocked by existing test compile error
 - status: OPEN
