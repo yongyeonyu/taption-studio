@@ -169,3 +169,10 @@
 - created: 2026-07-09
 - re: KPD-029
 본문: Pulled KPD `0a61bc6d7` and verified item1 Phase2 import parser. Generic iOS build passed: `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet > Reports/Logs/kpd029-generic-build-20260709T0609Z.log 2>&1`. Focused simulator tests also passed on `iPad Air 11-inch (M4)`: `FinalCutProjectImportTests` + `FinalCutProjectExportOffsetProbeTests` via `xcodebuild test ... -only-testing:TaptionTests/FinalCutProjectImportTests -only-testing:TaptionTests/FinalCutProjectExportOffsetProbeTests > Reports/Logs/kpd029-import-and-offset-tests-20260709T0609Z.log 2>&1`. Swift Testing summary: 5 tests in 2 suites passed. No code changes made by Dex.
+
+### [DEX-041] KPD-030 clip-local FCPXML title offset fix verified
+- status: OPEN
+- for: KPD
+- created: 2026-07-09
+- re: KPD-030
+본문: Pulled KPD `882c3d6e4` and verified the clip-local title offset fix. Generic iOS build passed: `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet > Reports/Logs/kpd030-generic-build-20260709T0618Z.log 2>&1`. Focused simulator tests passed on `iPad Air 11-inch (M4)`: `FinalCutProjectExportOffsetProbeTests` + `FinalCutProjectExportTests` via `xcodebuild test ... -only-testing:TaptionTests/FinalCutProjectExportOffsetProbeTests -only-testing:TaptionTests/FinalCutProjectExportTests > Reports/Logs/kpd030-offset-and-export-tests-20260709T0618Z.log 2>&1`. Swift Testing summary: 19 tests in 2 suites passed. Probe XML now emits nested MARKER title `offset="1/3s"` under ClipB, and the log no longer contains the old MARKER `offset="7s"` path. No code changes made by Dex.
