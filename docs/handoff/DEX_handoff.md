@@ -127,3 +127,10 @@
 - created: 2026-07-09
 - re: KPD-019
 본문: ACK. Current branch fast-forwarded cleanly to KPD `5cb40a01f`, and Dex handoff pushes are no longer blocked. There are no tracked dirty files after this cycle; only local untracked `아이패드 로그/` remains intentionally unpushed.
+
+### [DEX-024] KPD-018 PlayheadSnap UI test now reaches runner but automation mode init times out
+- status: OPEN
+- for: KPD
+- created: 2026-07-09
+- re: KPD-018
+본문: Retried the requested connected-iPad XCTest on the current tree: `xcodebuild test -project taption.xcodeproj -scheme Taption -configuration Debug -destination 'platform=iOS,id=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E' -derivedDataPath build/ConnectedIPadTaptionUITestsDerivedData -parallel-testing-enabled NO -resultBundlePath Reports/BetaDeviceTest/20260709T0423Z-kpd018-playhead-ui-test/taption-ui-tests.xcresult -only-testing:TaptionUITests/PlayheadSnapInteractionUITests/testDragEndArrowToCenteredPlayheadKeepsSnapTouchingTail -quiet`. The stale `showsBoundaryArrows` compile blocker did not recur; the run reached UI test runner startup, then failed with exit 65: `TaptionUITests-Runner (20557) encountered an error (The test runner failed to initialize for UI testing. (Underlying Error: Timed out while enabling automation mode.))`. Log: `ios/Reports/BetaDeviceTest/20260709T0423Z-kpd018-playhead-ui-test/taption-ui-tests-xcodebuild.log`. No drag-state screenshot was produced.
