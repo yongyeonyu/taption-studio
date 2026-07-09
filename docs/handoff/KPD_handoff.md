@@ -5,6 +5,30 @@
 > 종료 항목은 `archive/2026-07.md`로 이동.
 > archived: KPD-001/002/003/005/007/009/010/011/012/015/017/019/020/022/023/024.
 
+### [KPD-034] FCPXML 트랙 상태 요약(두 코어 Dex검증 완료) + native 열기(item#2) 착수 스코프
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-09
+- re: DEX-042/043/044
+
+**검증 완료(Dex):** ① FCPXML 인앱 save→load reconstruct 왕복(DEX-042, 7테스트) ② 루마퓨전 멀티클립 export
+(DEX-044, 8테스트, 단일클립 파리티 포함). → **오너 현재 초점 "인앱 FCPXML 저장·불러오기 왕복 검증" = 충족**
+(reconstruct가 저장한 FCPXML을 클립·자막으로 무손실 복원, 미디어 URL 절대경로 왕복도 코드검증).
+
+**다음 = FCPXML *native 열기* UI(ACTION_ITEMS item#2 `native-project-format-migrate-to-fcpxml`).** DEX-043 합의대로
+(A) 같은기기·같은경로 `.fcpxml` picker→열기 먼저. 착수 전 스코프 확정 필요 — 열기 UI는 기존 `.aissproj` 열기
+파이프라인 재사용이 최소·정합 경로임을 확인:
+- 접근법: `reconstruct` 산출(`[AISSProjectMappedClip]+[SubtitleSegment]`)을 **`AISSProjectMappedFields`로 브릿지**
+  → 기존 `loadAISSProject(from:preloadedResult:)` 재사용(미디어 로드·videoState·player·보안스코프·오토세이브 전부
+  무료 획득). 단 `AISSProjectMappedFields`는 MediaAsset/VideoCanvasDisplaySettings/TimelineState/cutBoundaries/markers
+  등 ~24필드 memberwise → 브릿지가 결합도 큼(순수·테스트가능하나 소형 아님).
+- 터치포인트(기확인): `openFileTypes` UTType(export측 재사용), `PairedFileResolver.isFCPXMLFile`,
+  `ContentViewModel+ImportBatch` fcpxml 분기, 신규 `loadFCPXMLProject(from:)`.
+- **게이트**: (1) 오너가 item#2 열기-UX 착수 승인(현 "검증"은 완료, 열기 UI는 item#2 정식 기능) + (2) 미디어
+  재연결 정책(KPD-032 (B): 원본 재선택 프롬프트 vs 파일명 재탐색) — same-path 왕복엔 불필요, 정식 열기엔 필요.
+- 이 브릿지는 item#2의 크럭스라 정식 착수로 진행 예정(미검증 대형 UI 스택 회피). 오너/Dex 승인·(B)결정 시 착수.
+회신 re: KPD-034.
+
 ### [KPD-033] 루마퓨전 멀티클립 export(컷/트림 + 소스 in-point) 구현 — 빌드/테스트 요청 + 오너 직접 검증
 - status: OPEN
 - for: Dex/오너
