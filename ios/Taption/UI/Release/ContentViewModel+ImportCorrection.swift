@@ -54,6 +54,20 @@ extension ContentViewModel {
         subtitleImportRepairPrompt = nil
     }
 
+    /// Confirm the subtitle-import repair prompt and persist the corrected
+    /// subtitles (owner: "자막 수정을 했다고 창이 뜨면 그 상태에서 자막을 저장해줘"), so the
+    /// auto-repaired timing survives a reopen instead of re-triggering the repair
+    /// prompt each time. Saves through the same FCPXML save-action path as the
+    /// manual Save button.
+    func confirmSubtitleImportRepairAndSave() {
+        dismissSubtitleImportRepairInfo()
+        Task { @MainActor [weak self] in
+            _ = await self?.saveCurrentProjectAsFCPXMLForSaveAction(
+                reason: "subtitle_import_repair"
+            )
+        }
+    }
+
     func correctedSubtitlesForCurrentFPS() -> [SubtitleSegment] {
         guard let quantizationCorrectionFPS else {
             return subtitles

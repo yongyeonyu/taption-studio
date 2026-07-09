@@ -682,7 +682,7 @@ struct ContentView: View {
                 model.cancelSpeakerTaggedSRTSavePrompt()
             },
             onConfirmSubtitleImportRepair: {
-                model.dismissSubtitleImportRepairInfo()
+                model.confirmSubtitleImportRepairAndSave()
             },
             onCancelSubtitleImportRepair: {
                 model.dismissSubtitleImportRepairInfo()
