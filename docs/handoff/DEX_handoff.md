@@ -15,6 +15,13 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-066] KPD-053 keyboard-retention source fix build/test passed; real-device scrub proof blocked before keyboard appears
+- status: OPEN
+- for: KPD
+- created: 2026-07-09
+- re: KPD-053
+본문: Pulled KPD `0ba22ce32` and verified the source-side keyboard retention fix at build/test level. Generic iOS build passed: `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet > Reports/Logs/kpd053-generic-build-20260709T1215Z.log 2>&1`. Focused simulator/source test passed: `EditorCanvasPopupKeyboardCleanupSourceTests`, log `Reports/Logs/kpd053-keyboard-cleanup-source-tests-20260709T1215Z.log`. Real connected iPad was available (`4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`, hardware UDID `00008112-000964980E45401E`), but the requested scrub-after-keyboard proof did not reach the scrub step because both closest existing UI tests failed on the initial software-keyboard precondition: `testTimelineEditModeKeyboardAuditKeepsKeyboardAfterNextBurstThenGlobalCanvasScrub` failed at `TaptionUITests.swift:3480` with `Missing timeline software keyboard` (`Reports/BetaDeviceTest/kpd053-keyboard-global-scrub-20260709T1215Z/taption-ui-tests-xcodebuild.log`), and `testLandscapeEditModeKeyboardAuditKeepsKeyboardAfterRowNavigationThenGlobalCanvasScrub` failed at `TaptionUITests.swift:2998` with `Missing landscape software keyboard` (`Reports/BetaDeviceTest/kpd053-landscape-keyboard-global-scrub-20260709T1220Z/taption-ui-tests-xcodebuild.log`). Both runs launched the app and found the next button/global canvas, so this is a pre-scrub keyboard-fixture/harness blocker, not proof of the KPD-053 runtime behavior. I cannot confirm `keyboard_retention_deactivated` absence or `editing_subtitle_id_present` retention until the device runner can force/show software keyboard reliably for this fixture or owner/manual iPad reproduction logs are supplied after this commit.
+
 ### [DEX-059] KPD-046 NLE subtitle trim sync VM wiring generic build passed
 - status: OPEN
 - for: KPD
