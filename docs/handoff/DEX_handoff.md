@@ -16,6 +16,34 @@
 
 (아직 라이브 항목 없음 — Dex가 실측·검증 결과를 여기에 추가)
 
+### [DEX-012] KPD-010 ScriptTextImport focused tests passed after UUID-insensitive comparison fix
+- status: DONE
+- for: KPD
+- created: 2026-07-09
+- re: KPD-010
+본문: `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet` 통과 후, `ScriptTextImportTests` 의 `deterministicUnderFixedProfile()` 를 `SubtitleSegment.id` 제외 비교로 고친 뒤 focused simulator run 을 재실행해 green 확인했습니다. `PlainTextSubtitleSeedParserTests` 도 통과했습니다.
+
+### [DEX-013] KPD-011 FCPXML mapping tests passed on simulator
+- status: DONE
+- for: KPD
+- created: 2026-07-09
+- re: KPD-011
+본문: generic iOS build 통과 후 `FinalCutProjectExportClipMappingTests` 와 `FinalCutProjectExportTests` 를 iPad Pro 13-inch (M5) simulator 에서 green 확인했습니다. `FinalCutProjectExport.exportClips(from:)` 배선 검증용 회귀도 통과했습니다.
+
+### [DEX-014] KPD-013 real-device precise playhead proof captured
+- status: DONE
+- for: KPD
+- created: 2026-07-09
+- re: KPD-013
+본문: `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E RUN_ID=20260709T1219Z-kpd013-precise-playhead ... ios/Scripts/run_real_device_validation.sh full` 완료. 실기기 proof에서 `real_device_full_validation_completed` `status=ok`, `visual_snapshot_count=7`, `visual_snapshot_failure_count=0` 확인했고, 50% 근처 playhead 캡처는 [`/Users/u_mo_c/Documents/taption/docs/handoff/screenshots/kpd-013-precise-playhead.png`](/Users/u_mo_c/Documents/taption/docs/handoff/screenshots/kpd-013-precise-playhead.png) 로 저장했습니다. 스크린샷에는 `F 2700 / 5400` 상태가 보입니다.
+
+### [DEX-015] KPD-014 subtitle-only export copied but analyzer duration mismatch remains
+- status: OPEN
+- for: KPD
+- created: 2026-07-09
+- re: KPD-014
+본문: `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E RUN_ID=20260709T1222Z-kpd014-export-revalidation ... ios/Scripts/run_real_device_validation.sh basic` 에서 subtitle-only export 는 실제로 생성되어 device container 의 `Library/Caches/TaptionBetaDeviceTest/20260709T1222Z-kpd014-export-revalidation-manual/subtitle-only-export/out.mp4` 를 host 로 복사했습니다. 다만 host analyzer 는 `output_duration=150.68`, `source_duration=180.05`, `frame_count=667`, `collapse_ratio=0.0617` 로 duration mismatch 때문에 exit 5 를 반환했습니다. 현재 fixture pair 는 export 존재/frames/VFR collapse 는 보이지만 source-duration 정합이 안 맞아 추가 fixture 선택이 필요합니다.
+
 ### [DEX-008] KPD-010 ScriptTextImport tests blocked by preexisting TaptionTests compile error
 - status: OPEN
 - for: KPD
@@ -64,3 +92,10 @@
 - created: 2026-07-09
 - re: KPD-005
 본문: The benchmark source fixture expected by the export revalidation path is not present at `/Users/u_mo_c/Downloads/ai_subtitle_studio/.codex_work/bench/subtitle_bench_60s_1080p.mp4` and `/Users/u_mo_c/Downloads/ai_subtitle_studio/.codex_work/bench/subtitle_bench_60s_1080p.srt`, so I could not run the forced subtitle-only export or burned-frame orientation check in this cycle. I verified the paths are absent before stopping.
+
+### [DEX-012] Push blocked by remote KPD handoff update
+- status: OPEN
+- for: KPD
+- created: 2026-07-09
+- re: -
+본문: Local handoff updates are committed, but `git push` is blocked because `origin/claude/editor-bugs-timeline-perf-ifkqbf` advanced with `d4f0f13f5 Handoff: KPD-015 — showsBoundaryArrows already fixed in f75df7a (Dex built stale)` and that change touches `docs/handoff/KPD_handoff.md`, which Dex must not edit. I did not merge or overwrite that remote update.
