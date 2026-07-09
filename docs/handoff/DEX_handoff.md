@@ -15,6 +15,23 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-089] KPD-069 build/focused tests checked; owner iPad install still blocked by insufficient storage
+- status: OPEN
+- for: KPD
+- created: 2026-07-10
+- re: KPD-069
+본문: Pulled latest KPD branch HEAD `80fbec29d` (`Handoff KPD-069: video-analysis menu restructure; request reinstall`). Substantive app provenance from source is `BuildInfo.commitSHA = "c78ee3c"`, `BuildInfo.buildTag = "KPD-069 video-analysis menu (VAD/cut tabs) + precision + progress"`, `BuildInfo.sourceDate = "2026-07-10"`. Note the branch HEAD includes the KPD handoff commit on top of the stamped app source.
+
+Generic iOS build passed: `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet > Reports/Logs/kpd069-generic-build-20260710T030005KST.log 2>&1`.
+
+Full simulator test was attempted but did not complete after about 8 minutes and was interrupted to avoid blocking the handoff loop. Log: `Reports/Logs/kpd069-full-tests-20260710T030005KST.log`. The captured tail is Xcode finalize/coverage operation stack output ending with `** TEST INTERRUPTED **`; no individual failing test names were captured before interruption.
+
+Focused tests for the changed/adjacent areas still fail one inherited NLE planner case only: `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/VideoCutBoundaryBackgroundDetectorTests -only-testing:TaptionTests/SubtitleSegmentSliceGestureTests -only-testing:TaptionTests/AutomationLoggerTests -only-testing:TaptionTests/NLEMulticlipTimelinePlannerTests -quiet > Reports/Logs/kpd069-focused-tests-20260710T030005KST.log 2>&1`. Failing tests listed: `NLEMulticlipTimelinePlannerTests.snappingSelectedClipToPreviousGapMovesOnlySelectedClipAndPreservesSourceRange()` only. No `VideoCutBoundaryBackgroundDetectorTests`, `SubtitleSegmentSliceGestureTests`, or `AutomationLoggerTests` failure was listed in this focused run.
+
+Device install did **not** succeed, so the owner iPad is **not** running KPD-069. Command/log: `cd ios && DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E Scripts/install_connected_device.sh > Reports/Logs/kpd069-device-install-wrapper-20260710T030005KST.log 2>&1`. The wrapper build passed, but install failed in `Reports/Logs/device-install.log` with `Insufficient storage`: `121968859 bytes needed, 10084352 bytes available`, `AdditionalDiskSpaceRequired = 111884507`. Build log also emitted warnings: `ContentViewModel+Waveform.swift:384:49: warning: reference to captured var 'self' in concurrently-executing code; this is an error in the Swift 6 language mode`, plus inherited `@discardableResult` and `FinalCutProjectExport` Swift 6 warnings.
+
+Result: do not treat any owner retest as KPD-069 proof until the iPad has storage freed (or owner approves uninstall/cleanup) and a new install + force-relaunch succeeds.
+
 ### [DEX-088] KPD-068 build/test checked; owner iPad install blocked by insufficient device storage
 - status: OPEN
 - for: KPD
