@@ -735,13 +735,15 @@ nonisolated enum FinalCutProjectExport {
             }
             lines.append(openTag)
             for placement in titles {
-                let localStartFrame: Int
-                switch element.kind {
-                case .clip:
-                    localStartFrame = max(0, element.sourceStartFrame + (placement.startFrame - element.seqStartFrame))
-                case .gap:
-                    localStartFrame = max(0, placement.startFrame - element.seqStartFrame)
-                }
+                // A nested <title>'s offset is parent-local: measured from the
+                // containing element's own start on the timeline, NOT the source
+                // in-point. So it is `subtitle.seqFrame − element.seqStart`
+                // (= subtitle.sourceFrame − clip.start), matching the proven
+                // single-clip path (title offset = seqFrame at clip offset 0s).
+                // The clip branch previously added `sourceStartFrame`, which put a
+                // subtitle in a clip trimmed to a late source in-point far past the
+                // clip's own length. Same formula for clip and gap now.
+                let localStartFrame = max(0, placement.startFrame - element.seqStartFrame)
                 lines.append(contentsOf: [
                     #"              <title ref="r3" lane="\#(placement.lane)" offset="\#(timebase.timeString(frame: localStartFrame))" duration="\#(timebase.timeString(frame: placement.endFrame - placement.startFrame))" name="\#(xmlAttribute(placement.subtitle.text))">"#,
                     #"                <param name="Position" key="9999/999166631/999166633/1/100/101" value="0 \#(calibratedYStr)"/>"#,

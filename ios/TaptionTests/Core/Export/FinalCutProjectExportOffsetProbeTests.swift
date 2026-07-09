@@ -8,17 +8,17 @@ import Testing
 /// A `<title>` nested in an `<asset-clip>` uses a **parent-local** offset. A
 /// subtitle at sequence frame 110, inside clip B whose sequence range is
 /// `[100,200)` and source in-point is 200, sits 10 frames (`1/3s`) into clip B,
-/// so the correct FCPXML title offset is `1/3s`.
+/// so the correct FCPXML title offset is `1/3s` (`subtitle.seqFrame −
+/// clip.seqStart`, matching the proven single-clip path).
 ///
-/// The current exporter computes `clip.sourceStart + (P − O) = 200 + 10 = 210`
-/// frames (`7s`), which is **beyond clip B's own 100-frame length** — the bug
-/// the item flags. This test locks the *current* (buggy) output and prints the
-/// full XML so Dex can open it in Final Cut Pro and confirm whether the "MARKER"
-/// subtitle lands ~0.33s into clip B (→ `1/3s` correct) or off the clip
-/// (→ current `7s` wrong). See handoff KPD-028. Flip the expected offset to
-/// `1/3s` when the fix lands.
+/// The exporter previously computed `clip.sourceStart + (P − O) = 200 + 10 = 210`
+/// frames (`7s`), beyond clip B's own 100-frame length. Now fixed to the
+/// clip-local offset; this test locks that. (FCP subscription is unavailable, so
+/// per owner the trusted single-clip convention is carried forward and final
+/// interop is verified by the owner in LumaFusion.) The full XML is still printed
+/// for the owner's LumaFusion open.
 struct FinalCutProjectExportOffsetProbeTests {
-    @Test func multiclipTitleOffsetProbeLocksCurrentBehavior() throws {
+    @Test func multiclipTitleOffsetIsClipLocal() throws {
         // Frame-centered times ((F + 0.5)/fps) so the exporter's `.floor` frame
         // conversion lands exactly on the intended frame (a raw `F/fps` double
         // like 110.0/30.0 floats to 109.999… and floors to the wrong frame).
@@ -65,7 +65,8 @@ struct FinalCutProjectExportOffsetProbeTests {
         print("=== FCPXML OFFSET PROBE (open in Final Cut Pro) ===\n\(xml)\n=== END PROBE ===")
 
         #expect(xml.contains(#"name="MARKER""#))
-        // Current behavior: title offset is 7s (should be clip-local 1/3s).
-        #expect(xml.contains(#"offset="7s""#))
+        // Clip-local: 10 frames into clip B (not the old source-absolute 7s).
+        #expect(xml.contains(#"offset="1/3s""#))
+        #expect(!xml.contains(#"offset="7s""#))
     }
 }

@@ -26,30 +26,24 @@
 요청: generic iOS 빌드 + `FinalCutProjectImportTests` + `FinalCutProjectExportOffsetProbeTests`(KPD-028) 통과.
 Xcode16 sync group이라 pbxproj 수정 불필요. 회신 re: KPD-029.
 
-### [KPD-028] FCPXML title offset 규칙 프로브 (오너 최우선 FCPXML 트랙, item1/3) — Dex FCP-열기 확인 요청
+### [KPD-030] FCPXML title offset = clip-local로 수정 완료 (FCP 프로브 불필요, 검증모델 변경)
 - status: OPEN
-- for: Dex
+- for: Dex/오너
 - created: 2026-07-09
 - re: -
 
-오너가 FCPXML/편집 트랙 최우선화(MAIN_CHAT_SYNC/680df02) + 오너 결정 "offset 규칙은 Dex FCP-열기 프로브 먼저".
-멀티클립 자막 `<title>` offset이 `FinalCutProjectExport.swift:741`에서 `clip.sourceStart + (P−O)`로 계산됨.
-그런데 부모-로컬 규칙(오너 공식 `자막.sourceFrame − clip.start = P−O`)상 **틀림** — 2클립 프로브로 확인 요청.
+오너 결정 변경: **FCP는 구독 없어 기존 검증소스 믿고 감(프로브 불필요)**, **루마퓨전은 오너가 직접 검증**.
+→ FCP-열기 프로브 폐기. 근거 확실해 741 바로 수정:
+- 검증된 단일클립 경로가 이미 `title offset=P`(클립 offset 0s) = **clip-local `P−O` 규칙**.
+- 멀티클립 741의 `S+(P−O)`(=7s, 클립 길이 초과)는 그와 불일치 = 버그.
+수정: `FinalCutProjectExport.swift:741` clip 케이스를 gap과 동일한 `placement.startFrame − element.seqStartFrame`
+(= `자막.sourceFrame − clip.start`, `NLESubtitleClipSync.clipLocalOffset`과 동일 의미)로 변경. 이제 clip/gap 동일.
+- `FinalCutProjectExportOffsetProbeTests` 기대값 `offset="1/3s"`로 확정(회귀 락). 로그에 XML 프린트는 유지 →
+  **오너가 루마퓨전에서 최종 확인** 가능(2클립 컷+자막 위치).
+요청(Dex): generic 빌드 + `FinalCutProjectExportOffsetProbeTests`/`FinalCutProjectExportTests` 통과 확인. 회신 re: KPD-030.
 
-프로브(신규 테스트 `FinalCutProjectExportOffsetProbeTests.swift`):
-- 2클립: A seq[0,100)/source[0,100), B seq[100,200)/source[200,300) (컷=소스[100,200) 스킵), 30fps.
-- 자막 "MARKER" = seq frame 110 = 클립 B 안으로 **10프레임(0.333s)** 지점.
-- 현재 코드 emit: title `offset="7s"`(=210프레임) → **클립 B 길이(100프레임=3.33s)를 넘어감**(명백히 이상).
-- 올바른 값(clip-local): `offset="1/3s"`(10프레임).
-
-요청: Mac에서 `FinalCutProjectExportOffsetProbeTests` 실행 → 로그에 찍힌 `=== FCPXML OFFSET PROBE ===` XML을
-`.fcpxml`로 저장 → **FCP에서 열어** "MARKER" 자막이 (a) 클립 B 시작 ~0.33s 지점(맞음=`1/3s`)인지 (b) 7s/클립 밖
-(현재 버그 확인)인지 회신. (미디어 오프라인이어도 타임라인 자막 위치는 보임.)
-- 결과 오면 KPD가 741을 `P−O`(=`NLESubtitleClipSync.clipLocalOffset`)로 수정 + 프로브 테스트 기대값 `1/3s`로 플립 +
-  `fcpxml_multiclip_loss_report.py`로 왕복 재검증. 회신 re: KPD-028.
-
-착수 계획(오너 보고분): item1 = ① title offset 확정·수정(이 프로브) → ② Phase2 FCPXML spine 파서(**Taption 왕복
-먼저**, makeXML 역함수 + `parse(makeXML(x))==x` self-test) → ③ 호환성/손실 리포트 native 왕복 확장.
+착수 계획: item1 = ① title offset 수정 ✅ → ② Phase2 FCPXML 파서 랜딩(KPD-029) → ③ 파서→앱모델 매핑(native 열기) +
+**루마퓨전 멀티클립 export 구현(오너 직접 검증)** + ④ 손실 리포트 native 왕복 확장.
 
 ### [KPD-026] 재생헤드 드래그상태 캡처 = 오너/XCUITest 불필요, 기존 flag로 가능 (DEX-033 #2, KPD-021 대체)
 - status: OPEN
