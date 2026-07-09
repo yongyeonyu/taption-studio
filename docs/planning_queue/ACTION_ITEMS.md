@@ -62,10 +62,11 @@
 6. `hardware-keyboard-inline-subtitle-edit-mode`
 7. `manual-vad-cut-boundary-detection-ruler-snap-and-stt-alignment`
 8. `recognition-model-lifecycle-hardening`
-9. `nle-project-compatibility-and-multiclip-editing`
-10. `ipad-portrait-refinement-and-iphone-support`
-11. `high-tier-stt1-stt2-vad-ensemble`
-12. `rnnoise-audio-noise-reduction`
+9. `txt-script-import-to-provisional-timed-subtitles`
+10. `nle-project-compatibility-and-multiclip-editing`
+11. `ipad-portrait-refinement-and-iphone-support`
+12. `high-tier-stt1-stt2-vad-ensemble`
+13. `rnnoise-audio-noise-reduction`
 
 ## Execution Grouping
 
@@ -108,7 +109,11 @@
 
 ### Group E — NLE Multiclip / Product Expansion
 
+- `txt-script-import-to-provisional-timed-subtitles`
 - `nle-project-compatibility-and-multiclip-editing`
+- `native-project-format-migrate-to-fcpxml` (owner-requested 2026-07-09;
+  FCPXML becomes the native project format with cuts in the spine, edit status
+  in a separate environment file, no `.aissproj` back-compat)
 - `ipad-portrait-refinement-and-iphone-support`
 - `high-tier-stt1-stt2-vad-ensemble`
 - `rnnoise-audio-noise-reduction`
@@ -539,6 +544,236 @@
   - `ios/Taption/UI/Release/TimelineRulerView.swift`
   - `ios/Taption/UX/Release/SubtitleBoundarySnapping.swift`
 
+#### Deep-research design detail (2026-07-09): fast + accurate VAD boundary cuts on iPad
+
+Owner request: while VAD runs, find clip boundary cuts fast and accurately on
+iPad. Findings below are from a multi-source web deep-research pass. Adversarial
+verification partially ran out of session budget: claims marked `[verified]`
+survived 2-3 independent refutation votes; everything else is fetched-and-quoted
+but not yet cross-verified, so treat load-bearing numbers as
+`needs-verification` before hard-coding them into gates.
+
+##### R1. Detector backend landscape for iPad (keep current stack, add a refine tier)
+
+- Current Taption stack is already the right fast tier: WebRTC VAD stream
+  (`VoiceInputWebRTCVADBackend` / `VoiceInputWebRTCVADStream` in
+  `AudioSpeechRegionExtractor.swift`) plus energy-frame amplitude pass with
+  padding/hold knobs (`WaveformVADSensitivitySettings.swift`). WebRTC VAD is
+  GMM-based, ~158 KB, 10/20/30 ms frames at 8/16/32/48 kHz — exceptionally fast
+  but the least accurate of the modern options (github.com/baochuquan/ios-vad).
+- Best accuracy upgrade candidate: **Silero VAD on Core ML**. `[verified]`
+  Silero-based on-device VAD is a proven iOS path
+  (github.com/helloooideeeeea/RealTimeCutVADLibrary runs Silero v4/v5 via ONNX
+  Runtime C++; FluidAudio ships Silero as a native CoreML backend for
+  iOS 17+, Apache-2.0, cocoapods.org/pods/FluidAudio,
+  github.com/FluidInference/FluidAudio). Model is tiny (~309K params, ~1.2 MB,
+  single LSTM h=128), so download/disk cost is negligible.
+- Reported (unverified) Silero-CoreML numbers to re-benchmark ourselves:
+  32 ms chunk granularity at 16 kHz (512 samples + 64-sample carry context);
+  ~0.06 ms/chunk on ANE+CPU vs ~0.50 ms/chunk on Metal/MLX; ~412x real-time in
+  32 ms mode, ~1442x in 256 ms batched mode; self-reported span F1 87.47%
+  (precision 99.98%, recall 77.74%) vs Silero v6 PyTorch baseline
+  (huggingface.co/FluidInference/silero-vad-coreml, soniqo.audio/guides/vad).
+  Quantization reportedly gives no speedup (model already tiny).
+- Silero licensing/route caveat: the Silero maintainer recommends ONNX Runtime
+  on iOS; official CoreML conversion is paid commercial work, so any CoreML
+  route goes through third-party MIT/Apache ports (FluidInference) — license
+  and provenance must pass our commercial-use gate before adoption
+  (github.com/snakers4/silero-vad/discussions/556).
+- Apple-native APIs are NOT suitable as the boundary engine:
+  - `SNClassifySoundRequest` (SoundAnalysis) window duration is bounded to
+    0.5–15 s, so boundary resolution is far too coarse for frame-level cuts;
+    usable only as a coarse speech-presence prior (WWDC21 10036).
+  - `SpeechDetector` (Speech framework) is iPadOS 26+, cannot run standalone
+    (must attach to a SpeechAnalyzer pipeline), and does not expose per-segment
+    timestamps — power-gating only, not a boundary source
+    (developer.apple.com/documentation/speech/speechdetector).
+- Offline batch cost reference points (unverified, re-measure on our device
+  matrix): energy-based RMS scan ≈ 60 ms per minute of 48 kHz audio on
+  iPhone 13-class hardware; Silero CoreML ≈ 3x slower (~180 ms/min). Both are
+  orders of magnitude faster than clip duration, so a full-clip two-pass scan
+  is affordable inside the existing manual-VAD background flow.
+
+##### R2. Two-pass boundary architecture (coarse VAD -> local refine -> snap)
+
+Do not try to make one detector emit final cuts. The consistent pattern across
+production pipelines (WhisperX, Adobe's editor-segmentation patent
+US 12,014,548, RealTimeCutVAD) is: coarse speech regions first, then refine
+each candidate boundary locally, then snap.
+
+1. **Coarse pass (existing)**: WebRTC/energy stream produces candidate speech
+   ranges at 10-30 ms granularity, as today.
+2. **Local refine pass (new)**: for each candidate boundary, re-score only a
+   small neighborhood (e.g. ±250-500 ms) instead of re-scanning the clip:
+   - Snap the cut to the **local minimum of the VAD probability / energy
+     curve** within radius r around the candidate boundary (Adobe patent's
+     min-cost snap; WhisperX "min-cut" cuts long regions at the lowest VAD
+     probability point).
+   - Smooth the score curve before snapping — smoothing acts as an implicit
+     padding buffer so cuts land slightly away from speech onset/offset.
+   - Optional accuracy tier: run Silero-CoreML only on these refine windows;
+     cost is a few ms per boundary even on older A-series iPads.
+3. **Hysteresis + duration gating (tune existing knobs to these shapes)**:
+   - Separate onset/offset thresholds, not one threshold: Silero-style
+     defaults onset p≥0.5 / offset p<0.35; pyannote's tuned split is onset
+     0.767 / offset 0.377 with min-speech 0.136 s and min-silence 0.067 s
+     (arxiv.org/pdf/2303.00747). A 4-state machine
+     (silence / pendingSpeech / speech / pendingSilence) with min-speech
+     ~0.25 s and min-silence ~0.1 s debounces flicker (soniqo VAD guide).
+   - `[verified]` Production asymmetric hangover exists and is large:
+     RealTimeCutVAD confirms voice-start with a 10-frame (0.32 s) vote window
+     (80% of frames p>0.7 for Silero v4; 50% for v5) but requires 57 frames
+     (~1.824 s) to confirm voice-end. Start fast, end slow.
+   - Onset needs the opposite protection: classical hangover schemes protect
+     trailing offsets but clip weak consonant onsets (FEC errors). Fixes:
+     pre-buffer / "hangbefore" leading padding
+     (ieeexplore.ieee.org/document/6967305, sciencedirect S0045790612001693),
+     and a high-frequency-band posterior-SNR check that retroactively
+     reclassifies masked consonant onsets (consonants concentrate energy in
+     high bands). Our `energyLeadingPadding` clamp (currently ≤0.05 s) may be
+     too tight for consonant onsets; revisit with fixtures.
+4. **Feature caveats for the refine scorer**:
+   - Zero-crossing rate alone is unreliable in noise (voiced-speech ZCR
+     overlaps noise ZCR) — never use raw ZCR as the sole refine feature
+     (springer 10.1186/s13634-015-0277-z).
+   - Spectral-flux / spectro-temporal-modulation features are the most
+     noise-robust but cost the most CPU/memory; long-term spectral flatness
+     (LSFM) gives 10 ms resolution but needs ~0.39 s lookahead — fine for our
+     offline manual-VAD pass, wrong for any live path.
+   - Boundary-error taxonomy to adopt in the proof analyzer: FEC (front-end
+     clipping), MSC (mid-speech clipping), OVER (trailing hangover), NDS
+     (noise-as-speech) — measure onset and offset errors separately.
+
+##### R3. Cross-modal snap: fuse audio silence with the existing visual cut detector
+
+- Adobe's patent formalizes exactly the fusion we already have parts for: when
+  a silence-gap boundary lies within ~500 ms of a visual scene-cut boundary
+  inside the same gap, snap the cut to the **visual scene boundary** (scene
+  cut wins over raw VAD minimum). Silence gaps shorter than ~1 s get merged
+  rather than emitting two boundaries (US 12,014,548).
+- Taption mapping: `VideoCutBoundaryBackgroundDetector` confirmed hard-cuts
+  become the highest-priority snap target inside silence gaps; audio-refined
+  minima are the fallback when no visual cut is nearby. This composes with the
+  existing no-overwrite guard ordering (user/exact > visual hard-cut >
+  audio-refined > coarse VAD).
+- Emit final boundaries in source-fps frame semantics (existing acceptance
+  rule), and mask audible cut artifacts with 20-50 ms volume fade ramps
+  (`AVMutableAudioMix.setVolumeRamp`) wherever we actually split audio.
+
+##### R4. STT alignment consequences (Whisper lane)
+
+- Whisper's native utterance timestamps can deviate from true speech
+  boundaries by multiple seconds — never use raw Whisper edges as cut/snap
+  truth (github.com/m-bain/whisperX).
+- WhisperX's VAD cut-and-merge is the reference recipe: pre-segment with VAD,
+  cut long regions at min-probability points bounded to [15 s, 30 s], merge
+  neighbors up to τ=30 s (Whisper's input length), then batch — reported
+  ~11.8x speedup WITH better WER and less hallucination. Our
+  progressive-recognition exact-cut snap should feed these refined VAD
+  boundaries to Whisper rather than aligning Whisper output afterward.
+- Word-level boundary truth, if we ever need it for per-word snap, comes from
+  forced phoneme alignment (wav2vec2-class model), not from Whisper timestamp
+  tokens — treat as post-v1 scope.
+
+##### R5. Accuracy / latency targets and proof gates
+
+- Published evaluations show every algorithm is poor at 10-50 ms tolerance and
+  F-measure gains flatten beyond ~150 ms tolerance — so define our gate at the
+  frame/tens-of-ms level, not zero-error: proposed gate is **boundary shift
+  ≤40 ms (or ≤1 source frame, whichever is larger) vs manually annotated
+  ground truth**, matching a production regression gate found in the field
+  (forasoft iOS silence-trimming case study: -38 dBFS threshold, 350 ms min
+  silence, 30 ms fades, build fails if a boundary moves >40 ms).
+- Energy-scan reference config that matched our architecture: 10-50 ms RMS
+  windows in dBFS, silence below -40 to -30 dBFS held ≥300-500 ms, 20 ms
+  window at 48 kHz as the resolution/stability sweet spot, 50-100 ms
+  (default 80 ms) boundary padding.
+- Implementation order proposal (fold into `Next implementation` when active):
+  1. Add local-minimum boundary refine (energy first, ±r window, smoothed
+     curve, asymmetric hangbefore/hangover) behind the existing manual-VAD
+     flow; log candidate vs refined delta per boundary.
+  2. Wire visual hard-cut fusion (500 ms snap radius, <1 s gap merge) into
+     the same refine step, honoring no-overwrite priority.
+  3. Build small ground-truth fixture set (hand-annotated boundaries incl.
+     consonant-onset and non-30-fps clips); add FEC/MSC/OVER/NDS columns and
+     the ≤40 ms / ≤1 frame gate to the proof analyzer.
+  4. Only if energy-refine misses the gate on noisy fixtures: add
+     Silero-CoreML refine tier scoped to refine windows, after
+     license/provenance review (FluidInference port, Apache-2.0/MIT claims).
+  5. Re-benchmark all third-party performance numbers on our device matrix
+     (`DeviceResourceManager` tiers) before promoting any number into a gate.
+- Primary sources for this block: github.com/helloooideeeeea/RealTimeCutVADLibrary,
+  github.com/FluidInference/FluidAudio, huggingface.co/FluidInference/silero-vad-coreml,
+  github.com/baochuquan/ios-vad, github.com/soniqo/speech-swift + soniqo.audio/guides/vad,
+  github.com/m-bain/whisperX + arxiv.org/pdf/2303.00747, USPTO patent 12,014,548 (Adobe),
+  ieeexplore.ieee.org/document/6967305, springer 10.1186/s13634-015-0277-z,
+  sciencedirect S0045790612001693 + S0003682X19309521, mdpi 2076-3417/12/15/7391,
+  developer.apple.com (SpeechDetector docs, WWDC21 10036),
+  createwithswift.com SoundAnalysis tutorial, forasoft iOS silence-trimming article.
+
+##### R6. Device-log evidence (iCloud log `TaptionLogs-20260709-074238.txt`, iPad iPadOS 26.5, build 128)
+
+This real device log confirms the R2/R3 gap above is a live production
+failure, not a hypothetical — so it moves from "design idea" to "fix this."
+
+- **Symptom: 100% of detected cut candidates are discarded.** On a
+  ~12.4-minute single-shot clip (`내 프로젝트 (5).mp4`, HEVC, source 59.94 fps,
+  44712 frames) the low-resolution prescan detected 7 candidate cut frames in
+  ~1.83 s, but the precise verification pass rejected **all 7** with
+  `rejection_reason = same_scene_veto`, ending in
+  `cut_boundary_manual_vad_scan_completed → rejected_no_confirmed_cuts`. This
+  repeated identically on both triggers (`recognitionPreflight` and
+  `settingsChange`). Net result: `cut_exact_candidate_count = 0` — the manual
+  VAD cut-boundary feature produced zero usable boundaries.
+- **Root cause (code-confirmed):** the confirmation gate in
+  `VideoCutBoundaryVerificationPolicy.verify(...)` is **purely visual**. It
+  scores each provisional boundary only on histogram/luma/edge deltas and
+  vetoes anything with `histogramDelta < 0.10 && lumaDelta < 0.10`
+  (`sameSceneVeto`). For single-shot creator content — talking head, screen
+  recording, vlog, narration — there are no visual scene cuts, so every
+  audio-driven boundary correctly falls below the visual threshold and is
+  thrown away. The audio signal that *should* confirm these boundaries is
+  computed in the same session (`waveform_speech_region_loaded → ok`,
+  `whisper_menu_vad_preflight_requested`) but is **never fed into boundary
+  confirmation** — it only feeds STT. This is exactly the "audio path missing"
+  gap R2/R3 predicted.
+- **Fix direction (make the veto non-terminal; add an audio-confirmed path):**
+  1. When `sameSceneVeto`/`insufficientVisualDelta` would fire, do **not**
+     reject outright. Hand the provisional frame to an audio-boundary
+     confirmation step that checks whether a speech-region edge / silence-gap
+     (from the already-loaded `AudioSpeechRegionExtractor` output) lies within
+     a small radius, and confirm the cut from the local VAD/energy minimum
+     (R2 local-refine). Emit a new status like `audio_confirmed` distinct from
+     visual `confirmed`.
+  2. Keep visual scene-cut confirmation as the highest-priority source (R3),
+     but treat audio-confirmed silence boundaries as first-class results so
+     single-shot clips get boundaries at all.
+  3. Add device-proof fixtures for the single-shot / no-visual-cut case
+     (talking head + non-30-fps like this 59.94 fps clip) and assert
+     `confirmed_or_audio_confirmed_count > 0` where speech gaps exist — the
+     current fixture set clearly does not cover this, since a 100%-veto outcome
+     shipped in build 128.
+  4. Instrument the reject path: log how many rejects were `same_scene_veto`
+     vs true noise, so we can tell "correctly no cuts" from "silently dropped
+     every real boundary."
+- **Naming debt:** events call this "manual VAD" but the confirmation is 100%
+  visual; the `source: manual_vad_precise_detection` label with a
+  `same_scene_veto` reason is misleading. Rename/clarify so audio vs visual
+  confirmation sources are distinguishable in logs.
+
+Secondary observations from the same log (lower priority, separate lanes):
+
+- Recognition (large-v3, 626 MB) ran with `resource_governor_throttled = true`
+  (`memory_pressure_throttle`) on a 7.88 GB iPad, `worker_count = 1`. Full
+  12.4-min transcription took ~170 s wall, but ~84 s elapsed from
+  `whisper_menu_recognition_started` to the first progressive row snapshot —
+  a long time-to-first-subtitle dominated by model load/prewarm. Candidate for
+  the recognition lane: surface progress during load, or prewarm earlier.
+  (Belongs under `recognition-model-lifecycle-hardening`, not this item.)
+- `subtitle_video_export_failed → cancelled` occurred twice (user-cancelled
+  after ~110 s and ~17 s). Not a crash; only note if repeated cancels indicate
+  a slow/opaque export progress UX.
+
 ### `recognition-model-lifecycle-hardening`
 
 - Goal: make model lifecycle/download/relaunch behavior release-safe and
@@ -560,6 +795,61 @@
   - `ios/Taption/UI/Release/ContentViewModel+WhisperProgressiveRecognition.swift`
   - `ios/Scripts/*whisper*`
   - `docs/speech_stt/STT_RELEASE_QUALITY_MATRIX.json`
+
+### `txt-script-import-to-provisional-timed-subtitles`
+
+- Goal: let creators open a plain `.txt` script without a video and immediately
+  get a timed subtitle draft that can be used as a narration-recording guide.
+- Owner intent (2026-07-09): support **TXT only** for this lane. When a TXT file
+  is opened, each non-empty newline becomes one subtitle line. Taption estimates
+  each segment duration from the line's character count using the desktop app's
+  learned/observed average characters-per-second or characters-per-hour timing
+  profile, then lays the lines out sequentially as provisional subtitles.
+- Resolved owner decisions (2026-07-09):
+  - This is a **video-free script/narration draft** flow; generated subtitles
+    always start at `00:00:00.000`.
+  - Blank lines are ignored in the first slice; they do not create subtitle
+    pauses or gap segments.
+  - The v1 timing profile is language-specific, starting with Korean and
+    English. Desktop-learned language averages are the source of truth when
+    available.
+  - Initial fallback seed values when no learned profile is available:
+    Korean = `6.0 chars/sec`, min `1.2s`, max `6.5s`; English =
+    `13.0 chars/sec`, min `1.2s`, max `7.0s`. Treat these as provisional
+    defaults to tune after desktop-profile evidence.
+- Scope guard: this is a queue item only; do not implement until explicitly
+  selected. Do not expand to PDF, DOCX, Markdown, screenplay formats, OCR, or
+  AI rewriting in the first slice.
+- Next implementation:
+  1. Define a `ScriptTextImport` policy that reads UTF-8/plain-text `.txt`,
+     preserves line order, ignores blank lines, and normalizes text with existing
+     subtitle text policy.
+  2. Add a timing estimator that converts normalized line length into duration
+     using the desktop AI Subtitle Studio learned Korean/English
+     reading/narration speed averages; if no learned profile is available, use
+     the explicit language fallback profile and mark the generated timing as
+     provisional.
+  3. Generate `SubtitleSegment` rows from the TXT lines, starting from the chosen
+     `00:00:00.000` anchor, with language-specific minimum/maximum duration
+     clamps and frame-accurate rounding.
+  4. Load the result through the existing subtitle import/editor pipeline so it
+     behaves like editable subtitles and can later feed a narration-recording
+     workflow.
+- Acceptance:
+  - Opening a TXT file with N non-empty lines creates N editable subtitle
+    segments in the same order.
+  - Segment durations scale with character count and are deterministic under a
+    fixed timing profile.
+  - Generated subtitles are clearly treated as provisional timing, not as
+    speech-recognition proof.
+  - Existing SRT/video/project import behavior is unchanged.
+- Owner files:
+  - `ios/Taption/Core/Common/Files/PairedFileResolver.swift`
+  - `ios/Taption/UI/Release/ContentViewModel+Import.swift`
+  - `ios/Taption/UI/Release/ContentViewModel+ImportBatch.swift`
+  - `ios/Taption/UI/Release/ContentViewModel+ProjectImports.swift`
+  - `ios/Taption/Core/Common/Models/SubtitleSegment.swift`
+  - `ios/Taption/Core/Release/Subtitles/SubtitleTextPolicy.swift`
 
 ### `nle-project-compatibility-and-multiclip-editing`
 
@@ -677,6 +967,122 @@
   - `ios/Taption/UI/Release/ContentViewModel+NLEMulticlip.swift`
   - `ios/Taption/Core/Common/Project/*`
   - `ios/Scripts/*nle*`
+
+### `native-project-format-migrate-to-fcpxml`
+
+- Owner decision (2026-07-09): make **FCPXML the app's native project file
+  format**, replacing the current `.aissproj` JSON project document as the
+  on-disk source of truth. **No backward compatibility with existing project
+  files is required** — this is a clean hard-cut, so no `.aissproj` reader,
+  migrator, or dual-format fallback needs to be kept.
+- Relationship to `nle-project-compatibility-and-multiclip-editing`: that item
+  treats FCPXML as an **export/interop** target beside the native `.aissproj`.
+  This item is the stronger move — FCPXML *becomes* the native format, so its
+  Phase 1 (multiclip spine mapping) and Phase 2 (FCPXML parse/import) become
+  the primary **save** and **open** paths, not interop niceties. Reuse that
+  work; do not duplicate the mapping design. If this item is adopted, the other
+  item's `.aissproj`-centric framing should be folded into it.
+- Why FCPXML is the right native format: it is the only officially documented
+  NLE interchange format (Apple DTD), so a Taption project opens directly in
+  Final Cut and imports into LumaFusion with clip state intact, while still
+  round-tripping back into Taption. Choosing it as native removes the
+  "two sources of truth" (`.aissproj` vs exported FCPXML) drift risk entirely.
+- **Cut boundaries live in FCPXML natively — no separate cut storage**
+  (owner clarification 2026-07-09). FCPXML already expresses cuts through the
+  `spine`: a confirmed/exact cut is a real `asset-clip` boundary (adjacency of
+  two clips of the same source, or a clip/`gap` edge). So on **save** the
+  confirmed cut points become spine clip boundaries, and on **open** cuts are
+  read straight back from the spine. This **replaces** the `.aissproj`
+  `cutBoundaries` array — we do not persist cut positions anywhere else.
+  - Detected-but-unconfirmed cuts (`provisionalCutBoundaries`) and detector
+    provenance (`AISSProjectCutBoundary.kind`/`source`/`detector`/`status`)
+    are analysis hints the VAD/visual detector re-derives on demand, not
+    project truth. Recompute them on open (or optionally cache in the edit
+    environment file to skip a rescan); do not treat them as saved state.
+- **Everything else FCPXML can't hold = "edit status" → a separate environment
+  file** (owner wording: `edit status는 별도 환경 파일`). FCPXML natively
+  expresses assets/formats, the clip spine (count / in-out / order / cuts),
+  `lane`s, rational source-fps frame time, editable `title`+`text` subtitles,
+  and `marker`/`chapter-marker`. It does NOT carry Taption-only editor state,
+  and a DTD-valid FCPXML rejects unknown elements, so this cannot be smuggled
+  into arbitrary tags. From `AISSProjectDocument`, the app-only fields that go
+  to the environment file are: `editorState` (last playhead, selected NLE clip
+  id, `VideoCanvasDisplaySettings`, subtitle storage mode), subtitle segment
+  signatures / STT track provenance (`sttExternalTracks`), photo-library media
+  identity (`ph://` identifiers, `mediaSource=photos_direct`), and VAD/waveform
+  settings. (Note: cut boundaries are NOT here — they are in the FCPXML spine.)
+- **Resolved storage strategy: FCPXML (project truth) + paired edit-environment
+  file.**
+  1. The `.fcpxml` (or `.fcpxmld` bundle) is the project truth and holds
+     everything an NLE understands: clip spine **with cuts**,
+     subtitles-as-`title`, markers, source-fps frame timing.
+  2. A paired edit-environment file (e.g. `.taption.json`, same basename /
+     bundle) holds only app-only edit status: editor state, STT/subtitle
+     signatures, photo-library identity, VAD settings. No cut positions.
+  3. On **open**: parse the FCPXML for clip + **cut** + subtitle + marker
+     truth; if the environment file is present, restore full Taption edit
+     status; if absent (project came from Final Cut / LumaFusion), open with
+     best-effort defaults and mark edit status as reset. On **save**: always
+     write both.
+  4. Media resolution: FCPXML `asset src` gets a best-effort file URL for
+     third-party apps; the environment file carries the `ph://` photo-library
+     identifier and security-scoped bookmark so Taption's own reopen restores
+     the exact source (the device log shows real projects load via
+     `photos_direct` with a photo-library identifier, so file-URL-only refs
+     would fail our own restore).
+- Hard constraints to carry over (already established in the interop item):
+  frame-accurate rational time from **source fps** (log sample was 59.94 fps,
+  not 30), FCPX rejects `<3`-frame transitions (drop sub-4-frame), pin the
+  FCPXML version (start at the existing `1.10`; revisit 1.9 for wider
+  compatibility or 1.11+ for newer features only with validation), and never
+  emit invalid/unknown DTD elements.
+- Next implementation:
+  1. Promote FCPXML build (`FinalCutProjectExport.makeXML`, extended per the
+     interop item's Phase 1 multiclip spine) into the project **save** path;
+     confirmed cut points are emitted as spine clip boundaries. Make `.fcpxml`
+     + edit-environment file the written project artifact and register the
+     document type. Retire `.aissproj` writing (no dual-write).
+  2. Promote FCPXML parse (interop Phase 2) into the project **open** path;
+     reconstruct `[AISSProjectMappedClip]` + cut points + `[SubtitleSegment]` +
+     markers from the spine, then layer edit-environment state on top.
+     Delete/retire the `.aissproj` reader path once open works (no migration
+     required per owner).
+  3. Define and version the edit-environment file schema for the app-only
+     fields enumerated above (editor state, STT/subtitle signatures,
+     photo-library identity, VAD settings — no cut positions); make
+     missing-environment-file open graceful.
+  4. Round-trip proof: Taption save → reopen in Taption (lossless for cuts +
+     edit status) and open-in-Final-Cut / import-in-LumaFusion (clip + cut +
+     subtitle state intact), including a non-30-fps clip.
+- Acceptance:
+  - A newly saved project is a DTD-valid FCPXML that opens in Final Cut with
+    correct clip count/order/in-out, cut points, and editable subtitle titles,
+    and reopens in Taption with full edit status via the environment file — all
+    frame-accurate at source fps. `.aissproj` is no longer written or required
+    to open a project.
+- Validation (reuse existing assets): extend
+  `ios/Scripts/write_nle_project_compatibility_report.py` + fixtures +
+  round-trip loss report (`clip_order_status` / `clip_boundary_status` /
+  `caption_timing_status` / `round_trip_loss_count`) to cover the
+  native-save/native-open round trip and Apple DTD validation; connected-iPad
+  open/save proof owned by Dex/owner device lane.
+- Owner files:
+  - `ios/Taption/Core/Beta/Export/FinalCutProjectExport.swift` (save path)
+  - `ios/Taption/Core/Common/Project/LocalAISSProjectStore.swift` (write/open
+    routing hard-cut to FCPXML + sidecar)
+  - `ios/Taption/Core/Common/Project/AISSProjectReader.swift` (replace JSON
+    read with FCPXML parse → mapped-clip/subtitle reconstruction)
+  - `ios/Taption/Core/Common/Project/AISSProjectFieldMapping.swift`
+    (`AISSProjectMappedClip` ↔ `asset-clip`)
+  - `ios/Taption/Core/Common/Project/NLEMulticlipTimelinePlanner.swift`
+    (split lineage → cut points)
+  - `ios/Taption/UI/Release/ContentViewModel+ProjectImports.swift`,
+    `ios/Taption/UI/Beta/ContentViewModel+ExportThirdParty.swift`
+  - new edit-environment file schema (app-only edit status; co-located with
+    the above)
+  - `docs/nle_engine/NLE_PROJECT_COMPATIBILITY_GATE_DESIGN_20260704.md`
+    (record the native-format decision + edit-environment schema)
+  - `ios/Scripts/*nle_project_compatibility*`
 
 ### `ipad-portrait-refinement-and-iphone-support`
 
@@ -832,3 +1238,19 @@ new source fix.
   docs, vendor permission, or owner-provided samples exist.
 - Default-on/cutover for any retained-engine path remains closed until current
   device proof passes and Dex opens a coordination window.
+
+## Change History
+
+- 2026-07-09: Added `R6. Device-log evidence` to
+  `manual-vad-cut-boundary-detection-ruler-snap-and-stt-alignment` — real iPad
+  log `TaptionLogs-20260709-074238.txt` shows all 7 detected cut candidates
+  rejected by `same_scene_veto` (visual-only confirmation), so audio-confirmed
+  boundary path is now a fix, not just a design idea.
+- 2026-07-09: Added new item
+  `native-project-format-migrate-to-fcpxml` (Group E) — owner decision to make
+  FCPXML the native project format (cuts stored natively in the FCPXML spine,
+  edit status in a separate environment file, no `.aissproj` back-compat).
+  Refined per owner: cut positions live in the spine (not a sidecar); only
+  app-only edit status goes to the environment file.
+- 2026-07-09: Synced ACTION_ITEMS-only changes to GitHub (this file committed
+  and pushed alone; unrelated dirty worktree files left untouched).
