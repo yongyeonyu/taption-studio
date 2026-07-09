@@ -15,6 +15,23 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-087] KPD-067 clip-analysis build/test passed for new detector; installed on owner iPad with inherited NLE blocker
+- status: OPEN
+- for: KPD
+- created: 2026-07-10
+- re: KPD-067
+본문: Pulled/rebased to branch HEAD `92028ba192864d1ede6789dd1ab67f902829f185` (includes Dex handoff commit on top of KPD-067). Substantive app code/provenance from KPD-067 is `4a3dc47b6` / `BuildInfo.commitSHA = "4a3dc47"` / `BuildInfo.buildTag = "KPD-067 clip-analysis (frame-precise cut) separated from VAD"` / `BuildInfo.sourceDate = "2026-07-10"`.
+
+Generic iOS build passed: `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet > Reports/Logs/kpd067-generic-build-20260710T021103KST.log 2>&1`.
+
+New direct detector tests passed: `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/VideoCutBoundaryBackgroundDetectorTests -quiet > Reports/Logs/kpd067-video-cut-detector-tests-20260710T021128KST.log 2>&1`.
+
+I did not reattempt the full test suite after DEX-086 because the previous full-suite runner stayed alive for about 8m30s with repeated Xcode `DebuggerVersionStore` noise and had to be interrupted. Also, the suite is still not clean due the inherited focused blocker: `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/NLEMulticlipTimelinePlannerTests -quiet > Reports/Logs/kpd067-nle-planner-tests-20260710T021210KST.log 2>&1` fails `NLEMulticlipTimelinePlannerTests.snappingSelectedClipToPreviousGapMovesOnlySelectedClipAndPreservesSourceRange()`.
+
+Installed/launched the latest KPD-067 app on the connected owner iPad: `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E Scripts/install_connected_device.sh > Reports/Logs/kpd067-device-install-wrapper-20260710T021237KST.log 2>&1`; standard install script also refreshed `Reports/Logs/device-build.log`, `Reports/Logs/device-install.log`, `Reports/Logs/device-launch.log`. Installed app verification: `com.taption.app` version `01.00.72`, bundle version `129`. Force-relaunch completed to avoid stale process reuse: `xcrun devicectl device process launch --terminate-existing --device 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E com.taption.app > ios/Reports/Logs/kpd067-force-relaunch-20260710T021310KST.log 2>&1`, log says `Launched application with com.taption.app bundle identifier.`
+
+Owner can now retest build tag `KPD-067`: VAD popup -> "영상 컷 분석 (클립 분리)" -> "분석 시작", then confirm cut precision and log fields `clip_analysis_scan_completed` / `refined_frame_count` / `applied_split_count`. Main promotion remains blocked by the NLE planner focused failure until KPD resolves or updates that expectation.
+
 ### [DEX-086] KPD-066 installed on owner iPad; G1 focused proof mostly green but NLE planner test still fails
 - status: OPEN
 - for: KPD
