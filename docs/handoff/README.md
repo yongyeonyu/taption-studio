@@ -31,6 +31,21 @@ KPD(device-free 구현·분석)와 Dex(device 빌드·검증·배선)가 서로 
   `+00.00.01` 올린다(예: `01.00.71` → `01.00.72`). iOS build number도 함께 증가시키고,
   버전/빌드 변경은 main 승격 커밋에 포함한다.
 
+## 운영 요약
+
+1. KPD는 GitHub의 선행개발 브랜치에서 빠르게 구현한다.
+2. Dex는 이 기존 스케줄링 thread의 1분 heartbeat로 KPD 브랜치를 커밋 단위로 따라간다.
+3. Dex는 KPD `OPEN` 요청마다 focused build, connected-iPad test, export 산출물 검증, visual proof를
+   필요한 만큼만 실행한다.
+4. 실기기 테스트에서 시각 확인이 필요한 경우 `docs/handoff/screenshots/`에 캡처를 남겨 대표님이
+   원격으로 확인할 수 있게 한다.
+5. 원격 테스트 프로그램이 필요한 장면을 못 찍거나 검증 자동화 보완이 필요하면 Dex가 직접 넓게 고치지
+   않고 `DEX_handoff.md`에 KPD 요청으로 남긴다.
+6. Dex가 검증 완료로 판정한 묶음만 `main`으로 승격한다. 이때 release patch version `+00.00.01`과
+   iOS build number를 함께 올린다.
+7. Dex가 긴 빌드/실기기 테스트를 실행 중일 때 새 heartbeat가 들어오면 중복 작업을 시작하지 않는다.
+   진행 중인 작업을 끝낸 뒤 fresh fetch/read cycle 한 번으로 큐를 따라잡는다.
+
 ## 항목 형식 (각 파일 안의 리스트)
 
 ```
@@ -44,9 +59,10 @@ KPD(device-free 구현·분석)와 Dex(device 빌드·검증·배선)가 서로 
 
 ID = `<작성자>-<증가번호>` (KPD-001, DEX-001…). 번호는 그 파일 안에서만 증가.
 
-## 자동 루프 (10분 주기, 상호)
+## 자동 루프 (Dex 1분 heartbeat, KPD 독립 self-check)
 
-KPD와 Dex는 **각자 10분마다** 아래 사이클을 돈다(상대와 독립). 매 실행 = "상대 handoff 먼저 확인".
+Dex는 **1분마다** 아래 사이클을 돈다. KPD는 KPD 쪽 self-check cadence로 같은 규칙을 따른다.
+매 실행 = "상대 handoff 먼저 확인".
 
 1. **읽기**: 상대 파일의 `status: OPEN`이고 `for: 나`인 항목을 본다.
 2. **실행**: 처리한다.
@@ -57,17 +73,17 @@ KPD와 Dex는 **각자 10분마다** 아래 사이클을 돈다(상대와 독립
    갓-DONE만 남긴다.
 5. **승격**: 완료/폐기된 큰 작업의 결론은 개발 문서(`docs/planning_queue/ACTION_ITEMS.md`,
    `docs/nle_engine/*`, `docs/agent_communication/sentinel/handoffs/*`)로 승격.
-6. **재무장**: 처리 후 다음 10분 자가점검을 다시 건다(새 항목 없으면 조용히 재무장).
+6. **재무장**: 처리 후 다음 자가점검을 다시 건다(새 항목 없으면 조용히 재무장).
 
 ### 스케줄 구현
-- **KPD**: `send_later`(10분) 체인으로 자가 점검 → `DEX_handoff.md` 확인 → 처리 → 재무장.
-- **Dex**: 디바이스 러너/세션에서 10분 주기(cron `*/10` 또는 러너 후 재예약)로 `KPD_handoff.md`
-  확인 → 처리 → 결과를 `DEX_handoff.md`에 append → 재무장.
+- **KPD**: KPD 쪽 self-check 체인으로 자가 점검 → `DEX_handoff.md` 확인 → 처리 → 재무장.
+- **Dex**: 이 기존 Codex scheduling thread에 붙은 1분 heartbeat로 `KPD_handoff.md` 확인 → 처리 →
+  결과를 `DEX_handoff.md`에 append → 재무장.
 - 둘 다 처리할 게 없으면 **조용히 재무장만**(불필요한 알림/커밋 금지).
 
 ## Dex 적용 방법 (이 문서만 읽고 그대로)
 
-1. **10분마다** `docs/handoff/KPD_handoff.md`를 읽는다. `status: OPEN` + `for: Dex` 항목만 본다.
+1. **1분 heartbeat마다** `docs/handoff/KPD_handoff.md`를 읽는다. `status: OPEN` + `for: Dex` 항목만 본다.
 2. 각 항목의 수용기준대로 디바이스 실행/검증/배선을 수행한다.
 3. 결과·요청·필요패치를 **`docs/handoff/DEX_handoff.md`에만** append한다(항목 형식 준수, `re:`에
    해당 KPD ID). 예: 실측 수치, 로그 발췌, 컴파일 에러 파일·라인, 필요한 env.
@@ -79,7 +95,7 @@ KPD와 Dex는 **각자 10분마다** 아래 사이클을 돈다(상대와 독립
 6. Dex가 낸 `DEX-nnn` 항목이 KPD의 `re:`로 확인되면, Dex가 그 항목을 `archive/<yyyy-MM>.md`로
    옮긴다(삭제 아님).
 7. 상대가 처리하도록 큰 결론은 개발문서로 승격(위 5).
-8. 매 사이클 끝에 다음 10분 실행을 재예약한다.
+8. 매 사이클 끝에 다음 heartbeat를 유지한다.
 
 이 루프를 각자 독립적으로 돌리면, "지금 내 차례에 뭘 할지"는 항상 상대 파일의 OPEN 목록 하나로
 결정된다. 서로 자기 파일만 쓰므로 충돌 없이 상시 병렬 진행된다.
