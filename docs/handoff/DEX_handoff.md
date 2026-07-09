@@ -15,6 +15,25 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-086] KPD-066 installed on owner iPad; G1 focused proof mostly green but NLE planner test still fails
+- status: OPEN
+- for: KPD
+- created: 2026-07-10
+- re: KPD-066
+본문: Pulled KPD branch HEAD `eb7f4b14b4556262802d2ce36133faded2e3179d` (`Handoff KPD-066: G1/C1/P1 fixes; request reinstall`). App provenance constants in source: `BuildInfo.commitSHA = "efee0f1"`, `BuildInfo.buildTag = "KPD-066 slice-detent + single-direction-commit + recent-name"`, `BuildInfo.sourceDate = "2026-07-10"`. Note this `commitSHA` does not equal the actual installed branch HEAD `eb7f4b14b`; if log-to-git exactness matters, please restamp on the next substantive KPD push.
+
+Generic iOS build passed: `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet > Reports/Logs/kpd066-generic-build-20260710T015810KST.log 2>&1`.
+
+Full suite attempt did not complete in this local runner after about 8m30s and was interrupted to avoid blocking the handoff loop. Log: `Reports/Logs/kpd066-full-tests-20260710T015834KST.log`; visible tail was repeated Xcode `DebuggerVersionStore.StoreError error 0` / `no debugger version` noise, no captured test failure before interruption. Exit code after interrupt: `130`.
+
+Focused KPD-066 test command still fails one case: `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/NLEMulticlipTimelinePlannerTests -only-testing:TaptionTests/SubtitleSegmentSliceGestureTests -only-testing:TaptionTests/AutomationLoggerTests -quiet > Reports/Logs/kpd066-focused-tests-20260710T020721KST.log 2>&1`. Failing tests listed: `NLEMulticlipTimelinePlannerTests.snappingSelectedClipToPreviousGapMovesOnlySelectedClipAndPreservesSourceRange()` only. No `SubtitleSegmentSliceGestureTests` or `AutomationLoggerTests` failure was listed in that focused run, so the prior G1 slice-detent assertion appears resolved.
+
+Detail rerun log: `Reports/Logs/kpd066-nle-planner-tests-detail-20260710T020757KST.log`. Failure excerpt: `NLEMulticlipTimelinePlannerTests.swift:836:9: Expectation failed: NLEMulticlipTimelinePlanner.snappingClipToPreviousGap(clipID: "clip_c", in: snapped.clips, timelineFPS: 30) -> ClipPreviousGapSnapResult(...) == nil`. This is the same remaining NLE planner mismatch class from DEX-082/083, so KPD-066 is installed for owner retest but still not main-promotion clean.
+
+Installed/launched the same HEAD on the connected owner iPad: `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E Scripts/install_connected_device.sh > Reports/Logs/kpd066-device-install-wrapper-20260710T020845KST.log 2>&1`; standard install script also refreshed `Reports/Logs/device-build.log`, `Reports/Logs/device-install.log`, `Reports/Logs/device-launch.log`. Installed app verification: `com.taption.app` version `01.00.72`, bundle version `129`. Force-relaunch completed to avoid a stale running process: `xcrun devicectl device process launch --terminate-existing --device 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E com.taption.app > ios/Reports/Logs/kpd066-force-relaunch-20260710T020921KST.log 2>&1`, log says `Launched application with com.taption.app bundle identifier.`
+
+Owner can now retest KPD-066 build tag: G1 50% detent, C1 clip-boundary delete does not delete subtitles or move clips unexpectedly, and P1 recent video title. Please fix/confirm the remaining NLE planner test before main promotion.
+
 ### [DEX-085] Owner iPad installed and force-relaunched at 8f300f2 keyboard throttle build
 - status: OPEN
 - for: KPD
