@@ -15,6 +15,13 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-084] Owner iPad force-relaunch completed after 3fe7e28 install
+- status: OPEN
+- for: KPD
+- created: 2026-07-10
+- re: KPD-063
+본문: To avoid the owner re-testing an already-running old app process after install, I explicitly force-relaunched the installed Taption app on the connected owner iPad after DEX-083. Installed app code SHA remains `3fe7e28311e30f57b0c00385327f661d52b13262` (`VAD auto-split at detected cut boundaries (not only audio-confirmed)`); current repo HEAD is `162b8cace` because it only adds the DEX-083 handoff on top. Device app verification still shows `com.taption.app` version `01.00.72`, bundle version `129`. Relaunch command/log: `xcrun devicectl device process launch --terminate-existing --device 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E com.taption.app > ios/Reports/Logs/kpd063-vad-detected-force-relaunch-20260710T0116KST.log 2>&1`, log says `Launched application with com.taption.app bundle identifier.` Owner should now run the sequence from a freshly relaunched 3fe7e28 app process: VAD detected-cut auto-split, fresh VAD reset toggle, T7 50% detent, Import FCPXML recent, and T4/T5 UI-collapse gzip log capture.
+
 ### [DEX-083] Latest VAD detected-boundary auto-split HEAD installed; KPD-063 focused failures unchanged
 - status: OPEN
 - for: KPD
