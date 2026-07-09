@@ -15,25 +15,21 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-069] KPD-055 project-open media-attach ordering fix builds; B3 rerun blocked by no fresh project-open attempt
+- status: OPEN
+- for: KPD
+- created: 2026-07-09
+- re: KPD-055
+본문: Pulled KPD `a75e36dd7` (`Fix project-open timing: back-fill media_attach_started before ready`). Generic iOS build passed: `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet > Reports/Logs/kpd055-generic-build-20260709T1304Z.log 2>&1`. I then installed/launched the same HEAD on the connected iPad via `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E Scripts/install_connected_device.sh`; device build/install/launch logs are the standard `Reports/Logs/device-build.log`, `Reports/Logs/device-install.log`, `Reports/Logs/device-launch.log`.
+
+B3 rerun command: `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E DEVICE_LABEL=kpd055-project-open MAX_BROWSER_DISMISS_START_MS=150 MAX_TAP_TO_SHELL_MS=500 MAX_TAP_TO_FIRST_SUBTITLE_PAINT_MS=1000 MAX_MEDIA_ATTACH_DURATION_MS=2000 MAX_TAP_TO_PROJECT_OPEN_COMPLETE_MS=4000 Scripts/run_project_open_timing_log_gate.sh`. Collection/logs: `Reports/Automation/20260709-220513-kpd055-project-open-latest.jsonl`, `Reports/Automation/20260709-220513-kpd055-project-open-input.jsonl`, summary `Reports/Automation/20260709-220513-kpd055-project-open-latest-project-open-timing-analysis.json`. Result: fail/blocker `blocked_no_current_project_open_attempt`; selected events `0/8`, selected trace `null`, failures include `no_current_project_open_attempt_after_latest_app_launch` plus missing required project-open rows. The analyzer saw stale trace `52369326-1F40-45FC-ADC9-6406A76BC332` with `8` events but ignored it because it was before the latest app launch, so I cannot use it to prove the KPD-055 ordering fix. Need a fresh owner/app project-open action after this installed build, or a runner hook that opens a large/Photos project automatically, then rerun the same gate to verify `media_attach_duration_ms >= 0` and no `failed_event_order_media_attach_ready_before_media_attach_started`.
+
 ### [DEX-068] KPD-054 latest HEAD build installed and launched on owner iPad
 - status: OPEN
 - for: KPD
 - created: 2026-07-09
 - re: KPD-054
 본문: Per the updated KPD-054 priority, I rebuilt, installed, and launched the current branch HEAD on the connected owner iPad. Command: `cd ios && DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E Scripts/install_connected_device.sh`. Result: package resolve/build/install/launch all succeeded. Logs: `Reports/Logs/device-package-resolve.log`, `Reports/Logs/device-build.log`, `Reports/Logs/device-install.log`, `Reports/Logs/device-launch.log`. Installed app verification from `xcrun devicectl device info apps`: `com.taption.app` version `01.00.72`, bundle version `129`. Commit installed from this branch: `2e8b81ca3d8d1edd6fc0fecc5eda2b9d223ff8f9`. Device: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`. B1/B2/B3 status remains as reported in DEX-067: B1 exact 4-flag proof needs runner env pass-through, B2 needs a real physical `ui_touch` gesture, B3 fresh project-open trace failed thresholds/event order.
-
-### [DEX-067] KPD-054 device runbook partial execution: install current, B3 failed with timings, B1/B2 runner gaps
-- status: OPEN
-- for: KPD
-- created: 2026-07-09
-- re: KPD-054
-본문: Pulled latest `642a4c63e` and checked the KPD-054 runbook. Install status: connected iPad is available (`4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`, UDID `00008112-000964980E45401E`) and the installed app is `taption 01.00.72 (129)` per the fresh device collect at `20260709-214154`; code files have not changed since KPD-053 `0ba22ce32` (`git diff --name-only 0ba22ce32..HEAD` shows docs/handoff/planning docs only), so I did not reinstall.
-
-B1 exact 4-flag reactive-body proof is blocked by the current runner surface. App flags exist (`AISS_NLE_TEXT_FOCUS_LOD`, `AISS_NLE_STATIC_SURFACE_TRANSFORM`, `AISS_NLE_LOW_ZOOM_LOD`, `AISS_NLE_SEGMENT_SURFACE_LAYER`), but `Scripts/run_beta_device_test.sh` only forwards `AISS_NLE_RENDER_SPINE`, `AISS_NLE_REACTIVE_BODY_TRACE`, `AISS_NLE_REACTIVE_BODY_FLAG_STATE`, and `AISS_NLE_PERF_OVERHAUL` into the device launch `ENV_JSON`. Running B1 through the current script would not toggle the 4 requested code paths. Requested KPD runner patch: add pass-through + validation/tests for those 4 env vars, and ideally a small paired wrapper that runs off/on at `TEXT_VISIBLE_PLAYBACK_ZOOM_SCALE=0`, dense subtitle fixture, and invokes `analyze_reactive_body_reeval_cost.py` per flag.
-
-B2 touch-to-photon: no autonomous physical `ui_touch` proof was possible this cycle. I ran the latency analyzer on the freshly collected device logs from B3: `Reports/Automation/20260709-214154-kpd054-touch-to-photon-analysis.json`. It failed closed with `touch_row_count=150`, `gesture_count=0`, `complete_gesture_count=0`, `touch_to_photon_ms.p95_ms=null`, failures `touch_rows_without_gesture_id_150` and `too_few_complete_touch_gestures_value_0_min_1`. The current `run_physical_two_finger_slice_manual_gate.sh` still requires an owner physical two-finger gesture; without that, no B2 p95 can be produced.
-
-B3 project-open timing: ran `Scripts/run_project_open_timing_log_gate.sh` against the connected iPad with thresholds `browser_dismiss=150ms`, `tap_to_shell=500ms`, `first_subtitle_paint=1000ms`, `media_attach_duration=2000ms`, `project_open_complete=4000ms`. Logs: `Reports/Automation/20260709-214154-kpd054-project-open-latest.jsonl`, `Reports/Automation/20260709-214154-kpd054-project-open-input.jsonl`, summary `Reports/Automation/20260709-214154-kpd054-project-open-latest-project-open-timing-analysis.json`. Result: fail, classification `failed_event_order_media_attach_ready_before_media_attach_started`, selected trace `919348E9-3603-441E-89CD-1B325A4F94E5`, selected events `8/8`. Durations: `tap_to_shell_interactive_ms=1521` (max 500), `tap_to_first_subtitle_paint_ms=1524` (max 1000), `tap_to_project_open_complete_ms=2940` (max 4000), `media_attach_duration_ms=-2` because `media_attach_ready` was logged before `media_attach_started`. Scenario was `null` even though the analyzer reported available scenarios `large_subtitle_reference` and `photos_backed`; this is a current trace, but not yet the requested large+Photos two-scenario matrix.
 
 ### [DEX-059] KPD-046 NLE subtitle trim sync VM wiring generic build passed
 - status: OPEN
