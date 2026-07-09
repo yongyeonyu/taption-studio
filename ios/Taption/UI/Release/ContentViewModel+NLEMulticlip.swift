@@ -618,6 +618,43 @@ extension ContentViewModel {
         return true
     }
 
+    /// vad-auto-split-clips: after a manual-VAD scan confirms cut boundaries, split
+    /// the timeline clips at each confirmed boundary automatically (owner decision
+    /// "자동 분할까지"). Each boundary reuses the fully-reconciled single-split path
+    /// (`splitNLEClip`) so subtitle edge snapping, speech-range splitting, undo
+    /// registration, and player rebuild all match a manual split. Frames are applied
+    /// in ascending order and the containing clip is re-resolved each step because a
+    /// split changes the clip set. Frames already on a clip boundary are skipped
+    /// (`splittingClip` returns nil), so re-running a scan does not duplicate splits.
+    @discardableResult
+    func autoSplitNLETimelineAtConfirmedCutBoundaries(_ timelineFrames: [Int]) -> Int {
+        let uniqueSortedFrames = Array(Set(timelineFrames)).sorted()
+        guard !uniqueSortedFrames.isEmpty else { return 0 }
+        var splitCount = 0
+        for frame in uniqueSortedFrames {
+            guard let containingClip = nleTimelineClips.first(where: { clip in
+                (clip.kind == .video || clip.timelineTrackType == "video")
+                    && clip.timelineStartFrame < frame
+                    && frame < clip.timelineEndFrame
+            }) else {
+                continue
+            }
+            if splitNLEClip(containingClip.id, atFrame: frame) {
+                splitCount += 1
+            }
+        }
+        logAutomation(
+            "nle_clip_vad_auto_split_completed",
+            fields: [
+                "requested_boundary_count": .int(uniqueSortedFrames.count),
+                "split_count": .int(splitCount),
+                "clip_count_after": .int(nleTimelineClips.count),
+                "status": .string(splitCount > 0 ? "ok" : "no_split")
+            ]
+        )
+        return splitCount
+    }
+
     @discardableResult
     private func snapSubtitleEdgesToNLEClipBoundary(atTimelineFrame boundaryFrame: Int) -> Int {
         guard !subtitles.isEmpty else { return 0 }

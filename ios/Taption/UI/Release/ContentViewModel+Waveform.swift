@@ -238,6 +238,12 @@ extension ContentViewModel {
                     let preservedExistingExactFrames = previousExactFrames.isSubset(of: store.exactFrames)
                     self.timelineCutBoundaryCandidates = store
                     self.refreshCutBoundaryUnsavedChanges()
+                    // vad-auto-split-clips (owner "자동 분할까지"): confirmed cut
+                    // boundaries auto-split the timeline clips. Frames already on a
+                    // boundary are skipped, so a re-scan does not duplicate splits.
+                    if !confirmedFrames.isEmpty {
+                        self.autoSplitNLETimelineAtConfirmedCutBoundaries(confirmedFrames)
+                    }
                     let detectedFramesWereFound = !result.frames.isEmpty
                     let verifiedFramesWereMerged = !verifiedCandidates.isEmpty
                     let completionStatus: String

@@ -22,9 +22,12 @@
   경계에서 6프레임만 벗어나도 무시됐음. nearest 스냅은 유지하므로 확대만으로 저위험.
 - **A8 = 통과.**
 
+- **A7 VAD 자동 클립분할 = 구현**(오너 결정 "자동 분할까지"): manual-VAD 스캔이 컷 경계 확정 시
+  `autoSplitNLETimelineAtConfirmedCutBoundaries(confirmedFrames)` 호출 → 확정 프레임마다 검증된 단일-split 경로
+  (`splitNLEClip`: 자막 edge 스냅·speech-range 분할·undo·플레이어 재구성 재사용)를 오름차순 적용, 이미 경계인
+  프레임은 skip(재스캔 중복분할 없음). 신규 로그 `nle_clip_vad_auto_split_completed`.
+
 **게이트/결정 필요(blind 수정 안 함):**
-- **A7 VAD 자동 클립분할**: 현재 manual-VAD는 컷 경계를 *후보 store*로만 저장(설계상 후보→수동적용 분리). 자동분할은
-  신규 기능 — 확정 컷마다 자동 split할지/한 액션으로 묶을지 + 자막 재싱크·undo 정책 = **오너 결정 필요.**
 - **A9 플레이헤드 알약 핸들**: `TimelineViewportCanvas.showsPlayheadMarker`/`layout.isPlayheadVisible` 게이트 체인이
   복잡 + 편집모드 인스턴스화 지점 특정 필요 → 실기기 화면 관찰로 정확 분기 확인 후 수정(blind 위험).
 - **A10 저줌 렉**: 로그상 저줌 `geometry` 리빌드 191회 + visible_block 300 = 세그먼트 텍스트 전량 렌더. LOD 최적화
@@ -33,7 +36,7 @@
 - **로그 압축 저장**: in-app 패키지(`.txt`) gzip은 Swift gzip 컨테이너 구현 필요 → 별도 후속.
 
 요청(Dex): generic 빌드 + HEAD 재설치. 회신 re: KPD-059.
-요청(오너): 재설치 후 A5(영상+자막)·A6(클립경계 삭제) 재검증. A7/A9/A10은 위 결정/관찰 후.
+요청(오너): 재설치 후 A5(영상+자막)·A6(클립경계 삭제)·A7(VAD 자동 클립분할) 재검증. A9/A10은 관찰/proof 후.
 
 ### [KPD-058] 오너 배치 로그에서 이벤트 슬라이스 추출 요청 (A1b/A1/A2/A6/A10 근본원인용)
 - status: OPEN
