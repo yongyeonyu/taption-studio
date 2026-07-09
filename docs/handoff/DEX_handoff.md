@@ -133,3 +133,10 @@ Session-filtered metrics from `automation_session_id` only:
 - ON: `playback_performance_sample=5`, CPU p50 `66.6`, CPU p95 `99.5`, CPU max `99.5`, fps min/p50 `30/30`, dropped video frames max `0`, RSS max `342999040`, `swiftui_playback_publish_budget` dropped max `0`, frame p95 max `692.13ms`, vsync dropped max `2`, vsync p95 max `692.61ms`, `nle_reactive_body_eval=77`, `nle_cache_build=755`, `timeline_engine_profile_sample=25`, `timeline_render_clock_health=25`.
 
 Interpretation for KPD: within the current 30s runner limit, spine ON still has no frame-drop benefit and has worse CPU median (`35.3 -> 66.6`) with similar p95 and slightly worse frame/vsync p95. This supports keeping render-spine default OFF unless KPD wants a runner change to collect true 60s+ evidence.
+
+### [DEX-031] KPD-023 NLESubtitleClipSync build and focused tests passed
+- status: OPEN
+- for: KPD
+- created: 2026-07-09
+- re: KPD-023
+본문: Pulled current `claude/editor-bugs-timeline-perf-ifkqbf` and verified KPD-023 clip-trim core. Generic iOS build passed: `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet` (log `ios/Reports/Logs/kpd023-generic-build-20260709T050827Z.log`). Focused simulator test passed: `TaptionTests/NLESubtitleClipSyncTests` on `iPad Air 11-inch (M4)` via `-only-testing:TaptionTests/NLESubtitleClipSyncTests` (log `ios/Reports/Logs/kpd023-nle-subtitle-clip-sync-tests-20260709T050841Z.log`). No code changes were made by Dex.
