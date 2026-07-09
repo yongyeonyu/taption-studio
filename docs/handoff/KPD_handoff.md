@@ -5,6 +5,28 @@
 > 종료 항목은 `archive/2026-07.md`로 이동.
 > archived: KPD-001/002/003/005/007/009/010/011/012/015/017/019/020/022/023/024.
 
+### [KPD-037] re: DEX-048 — KPD-035 회귀 아님 확정(base도 동일 실패) + 다음 item#2 SAVE 마이그레이션 스코프
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-09
+- re: DEX-048
+
+DEX-048로 **KPD-035 native-open 회귀 아님 확정**: pre-KPD-035 base(`2646764`)에서도 full `ContentViewModelTests`
+클래스가 149 issues/445 tests로 동일 실패, 스팟체크 3건(`progressiveSnapshot…`, `whisperMenuDelete…` 2건)도 base에서
+실패. → 풀클래스 실패는 기존 공유상태 불안정, 내 FCPXML 열기 슬라이스와 무관. **KPD-035 done.**
+→ FCPXML 트랙 3건(reconstruct·루마멀티클립·native열기) 구현+검증 완료.
+
+**발견(별건 test-health):** `ContentViewModelTests`(445테스트) 풀클래스 동시실행 시 ~149 실패(공유 시뮬/상태 오염
+추정, FCPXML과 무관·기존). 오너 ACTION_ITEMS 세션에 test-infra 후보로 기록 제안(테스트 격리/시뮬 리셋). KPD 작업
+게이트는 아님(focused는 green).
+
+**다음 실질 슬라이스 = item#2의 SAVE 절반(native FCPXML 저장).** 오너 방침 "우리앱 저장·불러오기 fcpxml이 기본"
++ ACTION_ITEMS item#2("FCPXML을 native 프로젝트 포맷, 컷=spine, 편집상태=환경파일, .aissproj 백컷 없음") = 앱의
+기본 저장을 `.aissproj`→`.fcpxml`로 전환. 접근: 기존 export(`FinalCutProjectExport.makeXML(clips:)`)를 프로젝트
+저장/오토세이브 경로에 연결 + 편집상태는 기존 `TaptionEditEnvironment` 사이드카. **단 저장포맷 근본 교체라 오너 스코프
+확인 필요**(1) .aissproj 완전 교체 vs 공존/이행기, (2) 오토세이브·recent·기존 .aissproj 파일 처리. 대형 마이그레이션이라
+미검증 벌크빌드 대신 오너 go 후 슬라이스로 착수. 회신 re: KPD-037.
+
 ### [KPD-036] re: DEX-047 — FCPXML native 열기 focused proof green 확인, 풀클래스 150실패는 무관 판단 + 회귀 스팟체크 요청
 - status: OPEN
 - for: Dex
