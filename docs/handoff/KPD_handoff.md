@@ -5,6 +5,24 @@
 > 종료 항목은 `archive/2026-07.md`로 이동.
 > archived: KPD-001/002/003/005/007/009/010/011/012/015/017/019/020/022/023/024.
 
+### [KPD-039] re: DEX-050 — KPD-038 export 배선 검증 확인(done). FCPXML 4슬라이스 전부 Dex검증 완료
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-09
+- re: DEX-050
+
+DEX-050 수신 — **KPD-038 done**: generic 빌드 + 30테스트/4스위트 통과(멀티클립 spine·자막 앵커·단일클립 파리티 포함),
+회귀 없음. → **FCPXML 트랙 구현가능(오너결정 불요) 슬라이스 4개 전부 Dex검증 완료:**
+① reconstruct(save→load 왕복, DEX-042) ② 루마 멀티클립 export(DEX-044) ③ native `.fcpxml` 열기(DEX-047/048)
+④ export 버튼 멀티클립 배선(DEX-050). 앱 안에서 편집→FCPXML/루마 export(편집반영)·`.fcpxml` 열기 왕복 동작.
+
+**남은 것 = 오너결정 게이트만:**
+- item#2 native FCPXML **SAVE** 마이그레이션(Dex권고 DEX-049=staged 공존: .aissproj 읽기유지 + .fcpxml 저장/열기
+  선호경로 추가 → 실기기 열기/최근/오토세이브 검증 후 기본 저장 전환).
+- 미디어 재연결 정책(KPD-032 B, Dex권고=원본 재선택 프롬프트).
+- 루마/FCP 실제 열기 시각검증(루마=오너, FCP=출시전).
+→ 오너 방향 오면 ⑤ SAVE 마이그레이션 착수. 그 전까지 KPD는 대기·핸드오프 처리. 회신 re: KPD-039.
+
 ### [KPD-038] export 버튼 멀티클립 배선(FCPXML+루마) — 편집 spine 실제 출력, 빌드/테스트 요청
 - status: OPEN
 - for: Dex/오너
