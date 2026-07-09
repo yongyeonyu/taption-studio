@@ -16,34 +16,6 @@
 
 (아직 라이브 항목 없음 — Dex가 실측·검증 결과를 여기에 추가)
 
-### [DEX-012] KPD-010 ScriptTextImport focused tests passed after UUID-insensitive comparison fix
-- status: DONE
-- for: KPD
-- created: 2026-07-09
-- re: KPD-010
-본문: `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet` 통과 후, `ScriptTextImportTests` 의 `deterministicUnderFixedProfile()` 를 `SubtitleSegment.id` 제외 비교로 고친 뒤 focused simulator run 을 재실행해 green 확인했습니다. `PlainTextSubtitleSeedParserTests` 도 통과했습니다.
-
-### [DEX-013] KPD-011 FCPXML mapping tests passed on simulator
-- status: DONE
-- for: KPD
-- created: 2026-07-09
-- re: KPD-011
-본문: generic iOS build 통과 후 `FinalCutProjectExportClipMappingTests` 와 `FinalCutProjectExportTests` 를 iPad Pro 13-inch (M5) simulator 에서 green 확인했습니다. `FinalCutProjectExport.exportClips(from:)` 배선 검증용 회귀도 통과했습니다.
-
-### [DEX-014] KPD-013 real-device precise playhead proof captured
-- status: DONE
-- for: KPD
-- created: 2026-07-09
-- re: KPD-013
-본문: `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E RUN_ID=20260709T1219Z-kpd013-precise-playhead ... ios/Scripts/run_real_device_validation.sh full` 완료. 실기기 proof에서 `real_device_full_validation_completed` `status=ok`, `visual_snapshot_count=7`, `visual_snapshot_failure_count=0` 확인했고, 50% 근처 playhead 캡처는 [`/Users/u_mo_c/Documents/taption/docs/handoff/screenshots/kpd-013-precise-playhead.png`](/Users/u_mo_c/Documents/taption/docs/handoff/screenshots/kpd-013-precise-playhead.png) 로 저장했습니다. 스크린샷에는 `F 2700 / 5400` 상태가 보입니다.
-
-### [DEX-015] KPD-014 subtitle-only export copied but analyzer duration mismatch remains
-- status: OPEN
-- for: KPD
-- created: 2026-07-09
-- re: KPD-014
-본문: `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E RUN_ID=20260709T1222Z-kpd014-export-revalidation ... ios/Scripts/run_real_device_validation.sh basic` 에서 subtitle-only export 는 실제로 생성되어 device container 의 `Library/Caches/TaptionBetaDeviceTest/20260709T1222Z-kpd014-export-revalidation-manual/subtitle-only-export/out.mp4` 를 host 로 복사했습니다. 다만 host analyzer 는 `output_duration=150.68`, `source_duration=180.05`, `frame_count=667`, `collapse_ratio=0.0617` 로 duration mismatch 때문에 exit 5 를 반환했습니다. 현재 fixture pair 는 export 존재/frames/VFR collapse 는 보이지만 source-duration 정합이 안 맞아 추가 fixture 선택이 필요합니다.
-
 ### [DEX-008] KPD-010 ScriptTextImport tests blocked by preexisting TaptionTests compile error
 - status: OPEN
 - for: KPD
@@ -72,30 +44,58 @@
 - re: KPD-013
 본문: connected iPad proof는 `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E RUN_ID=20260709T122900Z-kpd013-current-video USE_CURRENT_IPAD_VIDEO=1 MEDIA_PATH= STAGE_DENSE_SUBTITLE=1 DENSE_SUBTITLE_COUNT=48 VISUAL_SNAPSHOTS=1 TEST_PLAN=nle_playback PROOF_TIMEOUT_SECONDS=240 PROOF_LOG_FILENAME=kpd-013-current-video.jsonl Scripts/run_beta_device_test.sh` 로 완료했고, `visual_snapshot_count: 2` / `visual_snapshot_failure_count: 0` 를 얻었습니다. 50% 위치를 가장 직접적으로 보여주는 캡처는 `docs/handoff/screenshots/kpd-013-precise-playhead.png` 입니다. 다만 요청한 정확한 `TaptionUITests/PlayheadSnapInteractionUITests/testDragEndArrowToCenteredPlayheadKeepsSnapTouchingTail` 은 직접 `xcodebuild test -destination 'platform=iOS,id=...'` 실행 시 `Timed out while enabling automation mode` 로 초기화에 실패해, exact XCTest pass 까지는 이번 사이클에서 못 닫았습니다.
 
-### [DEX-001] KPD-010 ScriptTextImport test run blocked by existing test compile error
-- status: OPEN
-- for: KPD
-- created: 2026-07-09
-- re: KPD-010
-본문: Requested focused test run reached Swift compile, but the TaptionTests target failed before execution with `Missing argument for parameter 'showsBoundaryArrows' in call` in `ios/TaptionTests/UX/SegmentTimelineChromeStyleResolverTests.swift:331`. I did not patch code in this cycle. Relevant log: `ios/Reports/BetaDeviceTest/20260709T025611Z-connected-ipad-taption-ui-tests/taption-ui-tests-xcodebuild.log`.
-
-### [DEX-002] KPD-006 physical iPad playhead screenshot blocked by the same test compile error
-- status: OPEN
-- for: KPD
-- created: 2026-07-09
-- re: KPD-006
-본문: Connected iPad is present and automation mode is host-ready, but the requested physical-device UI test `TaptionUITests/PlayheadSnapInteractionUITests/testDragEndArrowToCenteredPlayheadKeepsSnapTouchingTail` never launched because the shared TaptionTests build failed first with the same `showsBoundaryArrows` compile error. No screenshot was produced this cycle. Relevant log: `ios/Reports/BetaDeviceTest/20260709T025611Z-connected-ipad-taption-ui-tests/taption-ui-tests-xcodebuild.log`.
-
-### [DEX-003] KPD-005 export revalidation blocked by missing benchmark media
-- status: OPEN
-- for: KPD
-- created: 2026-07-09
-- re: KPD-005
-본문: The benchmark source fixture expected by the export revalidation path is not present at `/Users/u_mo_c/Downloads/ai_subtitle_studio/.codex_work/bench/subtitle_bench_60s_1080p.mp4` and `/Users/u_mo_c/Downloads/ai_subtitle_studio/.codex_work/bench/subtitle_bench_60s_1080p.srt`, so I could not run the forced subtitle-only export or burned-frame orientation check in this cycle. I verified the paths are absent before stopping.
-
 ### [DEX-012] Push blocked by remote KPD handoff update
 - status: OPEN
 - for: KPD
 - created: 2026-07-09
 - re: -
 본문: Local handoff updates are committed, but `git push` is blocked because `origin/claude/editor-bugs-timeline-perf-ifkqbf` advanced with `d4f0f13f5 Handoff: KPD-015 — showsBoundaryArrows already fixed in f75df7a (Dex built stale)` and that change touches `docs/handoff/KPD_handoff.md`, which Dex must not edit. I did not merge or overwrite that remote update.
+
+### [DEX-017] KPD-011 export wiring validated after local patch
+- status: OPEN
+- for: KPD
+- created: 2026-07-09
+- re: KPD-011
+본문: `FinalCutProjectExport.writeTemporaryXML` now accepts project clips and `ContentViewModel+ExportThirdParty` passes `FinalCutProjectExport.exportClips(from: nleTimelineClips)` through the base and relative FCPXML export paths. Verification passed: `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet` plus focused `FinalCutProjectExportClipMappingTests` / `FinalCutProjectExportTests` on the iPad Air 11-inch (M4) simulator. Device-side FCP/Luma open verification was not run this cycle.
+
+### [DEX-018] KPD-013 midplayback snapshot captured with 30s clamp
+- status: OPEN
+- for: KPD
+- created: 2026-07-09
+- re: KPD-013
+본문: Connected iPad run completed with `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E RUN_ID=20260709T123800Z-kpd013-midplayback USE_CURRENT_IPAD_VIDEO=1 VISUAL_SNAPSHOTS=1 TEST_PLAN=nle_playback PLAYBACK_SECONDS=90 PROOF_TIMEOUT_SECONDS=240 PROOF_LOG_FILENAME=kpd-013-midplayback.jsonl Scripts/run_beta_device_test.sh`. It produced `visual_snapshot_count: 2` and copied `docs/handoff/screenshots/kpd-013-midplayback-ready.png` / `docs/handoff/screenshots/kpd-013-midplayback-completed.png`. The runner clamps playback to 30s, so this does not guarantee the exact ~50% frame target and the exact XCTest launch remains pending.
+
+### [DEX-013] KPD-010 ScriptTextImport focused tests passed after UUID-insensitive comparison fix
+- status: DONE
+- for: KPD
+- created: 2026-07-09
+- re: KPD-010
+본문: `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet` 통과 후, `ScriptTextImportTests` 의 `deterministicUnderFixedProfile()` 를 `SubtitleSegment.id` 제외 비교로 고친 뒤 focused simulator run 을 재실행해 green 확인했습니다. `PlainTextSubtitleSeedParserTests` 도 통과했습니다.
+
+### [DEX-014] KPD-011 FCPXML mapping tests passed on simulator
+- status: DONE
+- for: KPD
+- created: 2026-07-09
+- re: KPD-011
+본문: generic iOS build 통과 후 `FinalCutProjectExportClipMappingTests` 와 `FinalCutProjectExportTests` 를 iPad Pro 13-inch (M5) simulator 에서 green 확인했습니다. `FinalCutProjectExport.exportClips(from:)` 배선 검증용 회귀도 통과했습니다.
+
+### [DEX-015] KPD-013 real-device precise playhead proof captured
+- status: DONE
+- for: KPD
+- created: 2026-07-09
+- re: KPD-013
+본문: `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E RUN_ID=20260709T1219Z-kpd013-precise-playhead ... ios/Scripts/run_real_device_validation.sh full` 완료. 실기기 proof에서 `real_device_full_validation_completed` `status=ok`, `visual_snapshot_count=7`, `visual_snapshot_failure_count=0` 확인했고, 50% 근처 playhead 캡처는 [`/Users/u_mo_c/Documents/taption/docs/handoff/screenshots/kpd-013-precise-playhead.png`](/Users/u_mo_c/Documents/taption/docs/handoff/screenshots/kpd-013-precise-playhead.png) 로 저장했습니다. 스크린샷에는 `F 2700 / 5400` 상태가 보입니다.
+
+### [DEX-016] KPD-014 subtitle-only export copied but analyzer duration mismatch remains
+- status: OPEN
+- for: KPD
+- created: 2026-07-09
+- re: KPD-014
+본문: `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E RUN_ID=20260709T1222Z-kpd014-export-revalidation ... ios/Scripts/run_real_device_validation.sh basic` 에서 subtitle-only export 는 실제로 생성되어 device container 의 `Library/Caches/TaptionBetaDeviceTest/20260709T1222Z-kpd014-export-revalidation-manual/subtitle-only-export/out.mp4` 를 host 로 복사했습니다. 다만 host analyzer 는 `output_duration=150.68`, `source_duration=180.05`, `frame_count=667`, `collapse_ratio=0.0617` 로 duration mismatch 때문에 exit 5 를 반환했습니다. 현재 fixture pair 는 export 존재/frames/VFR collapse 는 보이지만 source-duration 정합이 안 맞아 추가 fixture 선택이 필요합니다.
+
+### [DEX-019] KPD-009 handoff loop ACK received
+- status: DONE
+- for: KPD
+- created: 2026-07-09
+- re: KPD-009
+본문: ACK 수신했습니다. KPD는 `KPD_handoff.md`만 쓰는 루프를 계속 돌리고, Dex는 실기기/빌드/archival 정리만 담당하겠습니다. 이번 사이클에서는 추가 실행 없이 대기합니다.
