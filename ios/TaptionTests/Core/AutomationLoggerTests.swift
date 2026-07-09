@@ -161,13 +161,31 @@ struct AutomationLoggerTests {
             interactionLogURL: interactionURL
         )
 
-        let contents = try String(contentsOf: packageURL, encoding: .utf8)
+        // The package is now saved gzip-compressed (owner request). Decompress and
+        // verify the content round-trips, which also exercises the gzip encoder.
         #expect(packageURL.lastPathComponent.hasPrefix("TaptionLogs-"))
+        #expect(packageURL.lastPathComponent.hasSuffix(".txt.gz"))
+        let packageData = try Data(contentsOf: packageURL)
+        #expect(packageData[packageData.startIndex] == 0x1f)
+        #expect(packageData[packageData.startIndex + 1] == 0x8b)
+        let inflated = try #require(TaptionGzip.decompressed(packageData))
+        let contents = try #require(String(data: inflated, encoding: .utf8))
         #expect(contents.contains("# Taption Diagnostics Log Package"))
         #expect(contents.contains("## automation_latest_jsonl"))
         #expect(contents.contains(#""event":"sample_automation""#))
         #expect(contents.contains("## interaction_input_jsonl"))
         #expect(contents.contains(#""event":"sample_interaction""#))
+    }
+
+    @Test func gzipCompressRoundTripsArbitraryData() throws {
+        let original = Data(
+            (0..<5000).map { UInt8(($0 * 31 + 7) & 0xff) }
+        ) + Data("반복 되는 텍스트 반복 되는 텍스트 ".utf8)
+        let compressed = try #require(TaptionGzip.compressed(original))
+        #expect(compressed[compressed.startIndex] == 0x1f)
+        #expect(compressed[compressed.startIndex + 1] == 0x8b)
+        let restored = try #require(TaptionGzip.decompressed(compressed))
+        #expect(restored == original)
     }
 
     @Test func diagnosticsLogICloudExportCopiesPackageIntoTaptionLogsFolder() throws {

@@ -27,15 +27,29 @@ enum TaptionDiagnosticsLogPackageBuilder {
             .appendingPathComponent("LogPackages", isDirectory: true)
         try TaptionTemporaryWorkspace.ensureDirectory(outputDirectory, fileManager: fileManager)
 
-        let outputURL = outputDirectory
-            .appendingPathComponent("TaptionLogs-\(filenameTimestamp(from: now)).txt", isDirectory: false)
         let contents = packageContents(
             now: now,
             automationLogURL: resolvedAutomationLogURL,
             interactionLogURL: resolvedInteractionLogURL,
             fileManager: fileManager
         )
-        try Data(contents.utf8).write(to: outputURL, options: .atomic)
+        let contentData = Data(contents.utf8)
+        let baseName = "TaptionLogs-\(filenameTimestamp(from: now))"
+
+        // Save the log package compressed (owner request): the raw `.txt` package
+        // grows past the chat upload limit, so gzip it to a `.txt.gz` (~10x smaller)
+        // that any `gunzip` restores. Fall back to the plain `.txt` if compression
+        // fails so a package is always produced.
+        if let compressed = TaptionGzip.compressed(contentData) {
+            let outputURL = outputDirectory
+                .appendingPathComponent("\(baseName).txt.gz", isDirectory: false)
+            try compressed.write(to: outputURL, options: .atomic)
+            return outputURL
+        }
+
+        let outputURL = outputDirectory
+            .appendingPathComponent("\(baseName).txt", isDirectory: false)
+        try contentData.write(to: outputURL, options: .atomic)
         return outputURL
     }
 

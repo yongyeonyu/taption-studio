@@ -416,6 +416,16 @@ extension EditorCanvasView {
             // emits for the burst often arrives shortly after this final focus
             // transfer, not the last raw press.
             textInputNavigationController.noteBoundaryJumpKeyboardPreservation()
+            // ipad-boundary-jump-rapid-keyboard-loss diagnostics: one settle per
+            // rapid burst confirms the coalesce collapsed N presses into 1 focus
+            // transfer. Compare this count to video_jump_* press count in the log.
+            logEditorInteractionTrace(
+                action: "nle_boundary_jump_editing_sync",
+                phase: "coalesced_settle",
+                source: "boundary_jump",
+                fields: ["settle_frame": .int(frame)],
+                flush: true
+            )
             syncEditingBoundaryJumpEditingTarget(at: frame)
         }
     }

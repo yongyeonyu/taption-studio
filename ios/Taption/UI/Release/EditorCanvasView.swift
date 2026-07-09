@@ -1299,6 +1299,11 @@ struct EditorCanvasView: View {
                         isBoundaryDragKeyboardPreservationActive
                     ),
                     "is_boundary_drag_active": .bool(isBoundaryDragKeyboardPreservationActive),
+                    // ipad-boundary-jump-rapid-keyboard-loss diagnostics: shows
+                    // whether the << / >> grace window was active when this hide was
+                    // queued (false here means the grace had already expired before
+                    // the OS delivered the will-hide -> candidate to widen the grace).
+                    "has_recent_boundary_jump_preservation": .bool(hasRecentBoundaryJumpPreservation),
                     "keyboard_preservation_reason": .string(
                         isBoundaryDragKeyboardPreservationActive ? "boundary_drag_active" : ""
                     ),

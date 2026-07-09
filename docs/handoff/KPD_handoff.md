@@ -7,6 +7,26 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-061] ★★ 최우선: 최신 HEAD를 오너 iPad에 즉시 재설치 ★★ + 로그 압축저장 반영
+- status: OPEN
+- for: Dex
+- created: 2026-07-09
+- re: -
+
+**오너가 계속 구빌드로 테스트 중(로그에 최신 수정 미반영). 지금 즉시 최신 branch HEAD를 connected iPad
+(`4CEC6BE9-...`, UDID `00008112-000964980E45401E`)에 `Scripts/install_connected_device.sh`로 build+install 하고
+설치 커밋 SHA를 회신하세요.** 이 빌드에 A5(영상+자막)·A6(join tolerance)·A7(VAD 자동분할)·키보드 grace·
+Import피커 FCPXML·**로그 압축저장**·키보드 진단로그가 전부 포함됩니다. 설치 확인되면 오너가 전체 재테스트 예정.
+
+이번 커밋 포함분:
+- **로그 압축저장**: 진단 로그 패키지가 `TaptionLogs-<ts>.txt.gz`(gzip)로 저장됨(`TaptionGzip` + round-trip 테스트).
+  업로드/공유 용량 문제 해소. (`gunzip`으로 복원.)
+- **키보드 진단로그**(디버깅용): will-hide `explicit_keyboard_hide_queued`에 `has_recent_boundary_jump_preservation`
+  필드 추가(grace 활성/만료 판별) + `<<`/`>>` coalesce 발화 `nle_boundary_jump_editing_sync`/`coalesced_settle` 로그.
+- Import Project 피커 FCPXML 활성(KPD-060 #6).
+
+요청(Dex): 빌드+설치+SHA 회신 + generic 빌드/`AutomationLoggerTests`(신규 gzip round-trip) 통과. 회신 re: KPD-061.
+
 ### [KPD-060] 오너 2차 배치 피드백(로그 `TaptionLogs20260709234811`, 구빌드) — 6항목 처리
 - status: OPEN
 - for: Dex/오너
