@@ -329,6 +329,7 @@ nonisolated enum FinalCutProjectExport {
         videoMode: FinalCutProjectExportVideoMode = .ipad,
         mediaReferenceMode: FinalCutProjectExportMediaReferenceMode = .absolute,
         styleSettings: SubtitleStyleSettings = .desktopDefault,
+        clips: [FinalCutProjectExportClip] = [],
         fileManager: FileManager = .default
     ) throws -> URL {
         let filename = defaultFilename(videoURL: video.fileURL, srtURL: srtSidecarURL)
@@ -343,7 +344,8 @@ nonisolated enum FinalCutProjectExport {
                 srtSidecarURL: srtSidecarURL,
                 videoMode: videoMode,
                 mediaReferenceMode: mediaReferenceMode,
-                styleSettings: styleSettings
+                styleSettings: styleSettings,
+                clips: clips
             )
             try xml.write(to: outputURL, atomically: true, encoding: .utf8)
             return outputURL
@@ -428,6 +430,7 @@ nonisolated enum FinalCutProjectExport {
         videoMode: FinalCutProjectExportVideoMode = .ipad,
         mediaReferenceMode: FinalCutProjectExportMediaReferenceMode = .absolute,
         styleSettings: SubtitleStyleSettings = .desktopDefault,
+        clips: [FinalCutProjectExportClip] = [],
         fileManager: FileManager = .default
     ) throws -> URL {
         let filename = defaultFilename(videoURL: video.fileURL, srtURL: srtSidecarURL)
@@ -442,7 +445,8 @@ nonisolated enum FinalCutProjectExport {
                 srtSidecarURL: srtSidecarURL,
                 videoMode: videoMode,
                 mediaReferenceMode: mediaReferenceMode,
-                styleSettings: styleSettings
+                styleSettings: styleSettings,
+                clips: clips
             )
             try xml.write(to: outputURL, atomically: true, encoding: .utf8)
             return outputURL

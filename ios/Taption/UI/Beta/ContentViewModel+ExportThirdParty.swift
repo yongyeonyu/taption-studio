@@ -457,6 +457,9 @@ extension ContentViewModel {
                 }
 
                 do {
+                    // Emit the edited spine (cuts/trims) — empty timeline yields
+                    // the single-clip path, so this is safe when no NLE edit exists.
+                    let exportClips = FinalCutProjectExport.exportClips(from: self.nleTimelineClips)
                     let resolvedExportSubtitles = self.resolvedFCPXMLExportSubtitles(
                         subtitles,
                         fps: resolvedVideo.fps
@@ -484,7 +487,8 @@ extension ContentViewModel {
                             outputDirectoryURL: directoryURL,
                             videoMode: videoMode,
                             mediaReferenceMode: .absolute,
-                            styleSettings: self.subtitleStyleSettings
+                            styleSettings: self.subtitleStyleSettings,
+                            clips: exportClips
                         )
                         self.completePreparedFCPXMLExport(
                             outputURL: outputURL,
@@ -504,7 +508,8 @@ extension ContentViewModel {
                             outputDirectoryURL: directoryURL,
                             videoMode: videoMode,
                             mediaReferenceMode: .absolute,
-                            styleSettings: self.subtitleStyleSettings
+                            styleSettings: self.subtitleStyleSettings,
+                            clips: exportClips
                         )
                         self.completePreparedFCPXMLExport(
                             outputURL: outputURL,
@@ -573,6 +578,7 @@ extension ContentViewModel {
                                 srtSidecarURL: srtURL,
                                 videoMode: videoMode,
                                 styleSettings: capturedStyleSettings,
+                                clips: exportClips,
                                 progressRelay: progressRelay
                             )
 
@@ -663,6 +669,8 @@ extension ContentViewModel {
 
         let didAccess = sourceVideoURL.startAccessingSecurityScopedResource()
         let styleSettings = subtitleStyleSettings
+        // Emit the edited spine (cuts/trims); empty timeline = single full clip.
+        let exportClips = FinalCutProjectExport.exportClips(from: nleTimelineClips)
         statusMessage = AppUIStrings.lumaProjectPreparingMessage
         let preparationID = beginLumaProjectPreparation()
         lumaProjectPreparationTask = Task { [weak self] in
@@ -676,7 +684,8 @@ extension ContentViewModel {
                 let preparedPackage = try await Self.prepareNewLumaProjectPackage(
                     video: video,
                     subtitles: subtitles,
-                    styleSettings: styleSettings
+                    styleSettings: styleSettings,
+                    clips: exportClips
                 )
                 await MainActor.run {
                     guard self.lumaProjectPreparationID == preparationID else { return }
@@ -768,7 +777,8 @@ extension ContentViewModel {
     private nonisolated static func prepareNewLumaProjectPackage(
         video: FinalCutProjectExportVideo,
         subtitles: [SubtitleSegment],
-        styleSettings: SubtitleStyleSettings
+        styleSettings: SubtitleStyleSettings,
+        clips: [FinalCutProjectExportClip]
     ) async throws -> (directoryURL: URL, exportURLs: [URL]) {
         try Task.checkCancellation()
         let directoryURL = try LumaProjectExport.makeTemporaryExportDirectory()
@@ -776,7 +786,8 @@ extension ContentViewModel {
             video: video,
             subtitles: subtitles,
             styleSettings: styleSettings,
-            outputDirectoryURL: directoryURL
+            outputDirectoryURL: directoryURL,
+            clips: clips
         )
         try Task.checkCancellation()
         return (directoryURL, exportURLs)
@@ -920,6 +931,7 @@ extension ContentViewModel {
         srtSidecarURL: URL,
         videoMode: FinalCutProjectExportVideoMode,
         styleSettings: SubtitleStyleSettings,
+        clips: [FinalCutProjectExportClip],
         progressRelay: SubtitleVideoExportProgressRelay
     ) async throws -> (outputURL: URL, packagedVideoURL: URL) {
         try Task.checkCancellation()
@@ -949,7 +961,8 @@ extension ContentViewModel {
             outputDirectoryURL: destinationDirectoryURL,
             videoMode: videoMode,
             mediaReferenceMode: .relativeToFCPXML,
-            styleSettings: styleSettings
+            styleSettings: styleSettings,
+            clips: clips
         )
         try Task.checkCancellation()
         await progressRelay.report(1)
