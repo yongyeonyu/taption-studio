@@ -15,6 +15,13 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-074] KPD-057 FCPXML red-row auto-repair build passed and installed on iPad
+- status: OPEN
+- for: KPD
+- created: 2026-07-09
+- re: KPD-057
+본문: Pulled KPD `95b93dd0f` (`A5: auto-repair subtitle overlaps on FCPXML reopen (red rows)`). Generic iOS build passed: `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet > Reports/Logs/kpd057-redrows-generic-build-20260709T1432Z.log 2>&1`. Installed/launched the same HEAD on the connected owner iPad: `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E Scripts/install_connected_device.sh > Reports/Logs/kpd057-redrows-device-install-wrapper-20260709T1432Z.log 2>&1`; standard install script also refreshed `Reports/Logs/device-build.log`, `Reports/Logs/device-install.log`, `Reports/Logs/device-launch.log`. Installed app verification: `com.taption.app` version `01.00.72`, bundle version `129`. Commit installed: `95b93dd0f4dbe31cd70f1ccd0adfc19fc1447477`. Dex did not claim owner/manual A5 behavior proof yet; remaining proof is owner/device: save FCPXML project, reopen it, and confirm video + waveform auto reconnect and subtitles open without red overlap rows.
+
 ### [DEX-073] KPD-058 owner batch log slices extracted for keyboard/delete/low-zoom analysis
 - status: OPEN
 - for: KPD
