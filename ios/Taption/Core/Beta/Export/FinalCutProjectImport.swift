@@ -32,6 +32,9 @@ nonisolated enum FinalCutProjectImport {
         let durationFrame: Int
         /// `ref` of the `<asset-clip>` this title is nested in (nil if in a gap).
         let ownerAssetRef: String?
+        /// Index into `clips` of the containing spine clip (nil if in a gap).
+        /// Distinguishes two same-source clips that share `ownerAssetRef`.
+        let ownerClipIndex: Int?
     }
 
     /// A confirmed cut = the boundary between two adjacent spine clips of the
@@ -51,13 +54,21 @@ nonisolated enum FinalCutProjectImport {
         let clips: [ParsedClip]
         let captions: [ParsedCaption]
         let cuts: [ParsedCut]
+        /// Asset `id` → media reference (the `<asset uid>` / `<media-rep src>`),
+        /// so a clip's `assetRef` resolves to its source URL.
+        let assetSources: [String: String]
+
+        /// Frames-per-second implied by the format frame duration.
+        var fps: Double { frameDurationSeconds > 0 ? 1.0 / frameDurationSeconds : 30 }
     }
 
     nonisolated static func parse(_ xml: String) -> ParsedProject {
         var frameDurationSeconds = 1.0 / 30.0
         var clips: [ParsedClip] = []
         var captions: [ParsedCaption] = []
+        var assetSources: [String: String] = [:]
         var currentClipRef: String?
+        var currentClipIndex: Int?
         // First pass just for the format frame duration so clip frames convert
         // correctly even though <format> always precedes <spine> in our output.
         for rawLine in xml.components(separatedBy: "\n") {
@@ -81,7 +92,11 @@ nonisolated enum FinalCutProjectImport {
 
         for rawLine in xml.components(separatedBy: "\n") {
             let line = rawLine.trimmingCharacters(in: .whitespaces)
-            if line.hasPrefix("<asset-clip ") {
+            if line.hasPrefix("<asset ") {
+                if let id = attribute("id", in: line) {
+                    assetSources[id] = unescape(attribute("uid", in: line) ?? "")
+                }
+            } else if line.hasPrefix("<asset-clip ") {
                 let ref = attribute("ref", in: line) ?? ""
                 clips.append(ParsedClip(
                     assetRef: ref,
@@ -91,17 +106,21 @@ nonisolated enum FinalCutProjectImport {
                     durationFrame: frames(attribute("duration", in: line))
                 ))
                 currentClipRef = ref
+                currentClipIndex = clips.count - 1
             } else if line.hasPrefix("<gap ") {
                 currentClipRef = nil
+                currentClipIndex = nil
             } else if line.hasPrefix("</asset-clip>") || line.hasPrefix("</gap>") {
                 currentClipRef = nil
+                currentClipIndex = nil
             } else if line.hasPrefix("<title ") {
                 captions.append(ParsedCaption(
                     text: unescape(attribute("name", in: line) ?? ""),
                     lane: Int(attribute("lane", in: line) ?? "") ?? 0,
                     clipLocalOffsetFrame: frames(attribute("offset", in: line)),
                     durationFrame: frames(attribute("duration", in: line)),
-                    ownerAssetRef: currentClipRef
+                    ownerAssetRef: currentClipRef,
+                    ownerClipIndex: currentClipIndex
                 ))
             }
         }
@@ -110,7 +129,8 @@ nonisolated enum FinalCutProjectImport {
             frameDurationSeconds: frameDurationSeconds,
             clips: clips,
             captions: captions,
-            cuts: cuts(from: clips)
+            cuts: cuts(from: clips),
+            assetSources: assetSources
         )
     }
 

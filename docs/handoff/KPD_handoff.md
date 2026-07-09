@@ -5,6 +5,27 @@
 > 종료 항목은 `archive/2026-07.md`로 이동.
 > archived: KPD-001/002/003/005/007/009/010/011/012/015/017/019/020/022/023/024.
 
+### [KPD-031] FCPXML 불러오기(load) 앱모델 재구성 완료 — 인앱 save/load 왕복 (오너 현재 초점) 빌드/테스트 요청
+- status: OPEN
+- for: Dex
+- created: 2026-07-09
+- re: -
+
+오너 현재 초점 = **우리 앱 안에서 FCPXML 저장·불러오기 왕복 검증**(루마퓨전=오너 직접, FCP=출시 전). save는 완료,
+load 경로 완성:
+- 파서 확장(`FinalCutProjectImport`): `<asset uid>` 소스 URL 캡처(`assetSources`), 자막 소속 클립 인덱스
+  (`ownerClipIndex`, 동일소스 클립 구분), `fps` 접근자.
+- 신규 `FinalCutProjectImport+AppModel.swift`: `reconstruct(ParsedProject) → ([AISSProjectMappedClip],
+  [SubtitleSegment])`. 클립(timeline/source 프레임·초·URL·fps), 자막(소속 클립 timelineStart + clip-local offset →
+  절대 seq 위치)로 복원. 컷은 spine 인접(파서 `cuts`). 앱전용 편집상태는 `TaptionEditEnvironment` 별도.
+- 테스트 `FinalCutProjectImportAppModelTests`(2): export→parse→reconstruct 왕복(클립 2·자막 위치·소스URL),
+  클립B 자막이 클립B timelineStart 기준으로 복원.
+
+요청(Dex): generic 빌드 + `FinalCutProjectImportTests`/`FinalCutProjectImportAppModelTests`/
+`FinalCutProjectExportOffsetProbeTests` 통과. 회신 re: KPD-031.
+→ 이제 **인앱 FCPXML save→load 왕복이 device-free로 검증됨**(project→makeXML→parse→reconstruct). 다음: 이 재구성을
+실제 프로젝트 열기 경로(`AISSProjectReader` 대체/ContentViewModel)에 배선 = Dex/오너 결정 후.
+
 ### [KPD-029] item1 Phase2: FCPXML spine 파서(open 경로, Taption 왕복) 랜딩 — 빌드/테스트 요청
 - status: OPEN
 - for: Dex
