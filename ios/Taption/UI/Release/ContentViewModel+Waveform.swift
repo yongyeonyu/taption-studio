@@ -238,11 +238,17 @@ extension ContentViewModel {
                     let preservedExistingExactFrames = previousExactFrames.isSubset(of: store.exactFrames)
                     self.timelineCutBoundaryCandidates = store
                     self.refreshCutBoundaryUnsavedChanges()
-                    // vad-auto-split-clips (owner "자동 분할까지"): confirmed cut
-                    // boundaries auto-split the timeline clips. Frames already on a
-                    // boundary are skipped, so a re-scan does not duplicate splits.
-                    if !confirmedFrames.isEmpty {
-                        self.autoSplitNLETimelineAtConfirmedCutBoundaries(confirmedFrames)
+                    // vad-auto-split-clips (owner "vad 진행시 클립 컷 경계 자동 생성"):
+                    // split at every DETECTED cut boundary, not only the audio-
+                    // confirmed ones. On same-scene / talking-head footage the visual
+                    // same-scene veto rejects every detected cut (confirmed=0), so
+                    // gating on confirmedFrames produced no splits at all. The owner
+                    // wants the detected cuts as clip boundaries and can merge any
+                    // unwanted one with clip-join. Frames already on a boundary are
+                    // skipped, so a re-scan does not duplicate splits.
+                    let autoSplitFrames = result.frames.isEmpty ? confirmedFrames : result.frames
+                    if !autoSplitFrames.isEmpty {
+                        self.autoSplitNLETimelineAtConfirmedCutBoundaries(autoSplitFrames)
                     }
                     let detectedFramesWereFound = !result.frames.isEmpty
                     let verifiedFramesWereMerged = !verifiedCandidates.isEmpty
