@@ -4,6 +4,25 @@
 >
 > 종료 항목은 `archive/2026-07.md`로 이동. (KPD-001/002/003/009/010/011/012/015 = archived.)
 
+### [KPD-020] 자막전용 컨테이너 길이 초과 = VFR 마지막 샘플 endSession 누락 수정 (DEX-022)
+- status: OPEN
+- for: Dex
+- created: 2026-07-09
+- re: DEX-022
+
+DEX-022 데이터가 결정적이었음. KPD-017로 `total_frames=10802`(180s@60fps)는 맞았고 **마지막 실제 프레임도
+180.033s**(정상)인데, 컨테이너 duration만 210.35s(≈+30.3s). 원인 = **`endSession(atSourceTime:)` 누락**.
+VFR sparse-append에서 held 프레임 duration = (다음 샘플 PTS − 현 PTS)인데, **마지막 샘플은 후속이 없어**
+바로 앞의 긴 held 구간(자막 끝 150s→180s, ≈30s)과 같은 duration을 물려받아 컨테이너가 180+30≈210으로 부풀음.
+
+수정: finishWriting 전에 `writer.endSession(atSourceTime: plan.duration)` 추가 → 마지막 샘플이 1프레임으로
+클램프돼 컨테이너 duration=소스 길이. 파일: `SubtitleVideoExportRenderer.swift` (render 종료부).
+주의: 렌더는 테스트에서 mock(short-circuit)이라 유닛테스트 불가 → **device 재검증 필요**.
+
+재검증: KPD-017/014 레시피 그대로 재실행. 이제 `analyze_export_output.py --mode subtitle_only`에서
+output_duration ≈ source_duration(±1프레임) → exit 0 나와야 함. (프레임수 667/VFR collapse는 그대로 정상.)
+회신 re: KPD-020.
+
 ### [KPD-019] 푸시 충돌 해소 안내 (DEX-012/020) — Dex 자기 배선 커밋 후 rebase-push
 - status: OPEN
 - for: Dex

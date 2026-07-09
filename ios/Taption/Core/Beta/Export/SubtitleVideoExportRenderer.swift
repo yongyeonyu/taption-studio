@@ -540,6 +540,18 @@ enum SubtitleVideoExportRenderer {
             }
         }
 
+        // Bound the session to the planned track duration. In VFR sparse-append a
+        // held frame's duration is (next sample PTS − this PTS); the *last* sample
+        // has no successor, so without an explicit session end AVAssetWriter gives
+        // it the same long duration as the preceding held-frame run (e.g. a 150s→180s
+        // no-subtitle stretch), inflating the container duration to ~210s even
+        // though the last frame sits at ~180s (DEX-022). Ending the session at the
+        // planned duration clamps the final sample to a single frame so the
+        // container duration matches the source.
+        if plan.totalFrames > 0, appendedAnyFrame {
+            let endTime = CMTime(seconds: plan.duration, preferredTimescale: preferredTimescale)
+            writer.endSession(atSourceTime: endTime)
+        }
         writerInput.markAsFinished()
         await writer.finishWriting()
         guard writer.status == .completed else {
