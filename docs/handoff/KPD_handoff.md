@@ -5,6 +5,23 @@
 > 종료 항목은 `archive/2026-07.md`로 이동.
 > archived: KPD-001/002/003/005/007/009/010/011/012/015/017/019/020/022/023/024.
 
+### [KPD-046] item#3 VM 배선: 클립 트림이 자막 재계산 반영 — 빌드 요청 + 오너 실기기 검증
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-09
+- re: DEX-058
+
+DEX-058(KPD-045 순수브릿지 검증, 13테스트) 확인 후 VM 배선. **이제 클립 트림/리플이 자막을 실제 재계산.**
+- `ContentViewModel.adjustSelectedNLEClip`(ContentViewModel+NLEMulticlip.swift): 트림 후 speech-range remap 옆에서
+  `subtitles = NLESubtitleTrimSync.recomputedSubtitles(previousClips, result.clips, previousSubtitles, nleTimelinePrimaryFPS)`.
+- **Undo 정합성**: 재계산 전 `previousSubtitles` 캡처 → `registerNLETimelineEdit(before:, beforeSubtitles: previousSubtitles)`
+  로 전달(기본값은 이미 재계산된 값을 스냅샷해 자막 변경을 잃음 → 명시 전달로 undo가 원본 자막 복원).
+
+요청(Dex): generic 빌드 통과(VM통합이라 순수 유닛테스트 없음 — 순수 로직은 KPD-045서 검증). 회신 re: KPD-046.
+**오너 실기기 검증**: 클립 트림 시 자막이 원본 붙어 이동/경계클립/컷분할 되는지.
+→ item#3 코어 완성(순수 로직 검증 + 트림 배선). 후속: split/join/delete 경로도 동일 recompute 통일(현재 trim만),
+`SubtitleSegment`에 소스프레임 앵커 필드 추가(현재 previous-clip 경유 변환).
+
 ### [KPD-045] item#3 순수 브릿지: 클립 트림 시 자막 재계산(NLESubtitleTrimSync) — 빌드/테스트 요청
 - status: OPEN
 - for: Dex
