@@ -162,6 +162,7 @@ extension ContentViewModel {
                 let progressRelay = SubtitleVideoExportProgressRelay { [weak self] progress in
                     self?.subtitleVideoExportProgress = progress
                 }
+                let renderStartedUptime = ProcessInfo.processInfo.systemUptime
                 let outputURL = try await SubtitleVideoExportRenderer.renderSync(
                     plan: plan,
                     subtitles: exportSubtitles,
@@ -176,6 +177,11 @@ extension ContentViewModel {
                     self.subtitleVideoExportTask = nil
                     self.subtitleVideoExportProgress = 1
                     self.copyForcedPreparedExportIfNeeded(sourceURL: outputURL, operation: .subtitleOnly)
+                    let renderElapsedSeconds = max(0, ProcessInfo.processInfo.systemUptime - renderStartedUptime)
+                    let renderedBytes = ((try? FileManager.default.attributesOfItem(atPath: outputURL.path))?[.size] as? NSNumber)?.int64Value ?? 0
+                    let renderFramesPerSecond = renderElapsedSeconds > 0
+                        ? Double(plan.totalFrames) / renderElapsedSeconds
+                        : 0
                     self.logAutomation(
                         "subtitle_video_export_rendered",
                         fields: [
@@ -184,7 +190,10 @@ extension ContentViewModel {
                             "output_filename": .string(plan.outputFilename),
                             "render_width": .int(plan.renderWidth),
                             "render_height": .int(plan.renderHeight),
-                            "total_frames": .int(plan.totalFrames)
+                            "total_frames": .int(plan.totalFrames),
+                            "elapsed_ms": .double(renderElapsedSeconds * 1000),
+                            "frames_per_second": .double(renderFramesPerSecond),
+                            "output_bytes": .int(Int(renderedBytes))
                         ]
                     )
                     self.finalizeRenderedVideoExport(
@@ -317,6 +326,7 @@ extension ContentViewModel {
                 let progressRelay = SubtitleVideoExportProgressRelay { [weak self] progress in
                     self?.subtitleVideoExportProgress = progress
                 }
+                let renderStartedUptime = ProcessInfo.processInfo.systemUptime
                 let exportResult = try await BurnedSubtitleVideoExportRenderer.prepareAndRender(
                     source: exportSource,
                     subtitles: exportSubtitles,
@@ -334,6 +344,8 @@ extension ContentViewModel {
                     self.subtitleVideoExportTask = nil
                     self.subtitleVideoExportProgress = 1
                     self.copyForcedPreparedExportIfNeeded(sourceURL: exportResult.0, operation: .videoWithSubtitles)
+                    let renderElapsedSeconds = max(0, ProcessInfo.processInfo.systemUptime - renderStartedUptime)
+                    let renderedBytes = ((try? FileManager.default.attributesOfItem(atPath: exportResult.0.path))?[.size] as? NSNumber)?.int64Value ?? 0
                     self.logAutomation(
                         "video_with_subtitles_export_rendered",
                         fields: Self.appendingCodecRouteAutomationFields(
@@ -351,7 +363,9 @@ extension ContentViewModel {
                                 "source_audio_preservation_policy": .string(exportResult.1.sourceAudioPreservationPolicy),
                                 "device_tier": .string(exportResult.1.deviceTier),
                                 "allows_multi_pass": .bool(exportResult.1.allowsMultiPass),
-                                "preset_candidates": .string(exportResult.1.presetCandidates.joined(separator: "|"))
+                                "preset_candidates": .string(exportResult.1.presetCandidates.joined(separator: "|")),
+                                "elapsed_ms": .double(renderElapsedSeconds * 1000),
+                                "output_bytes": .int(Int(renderedBytes))
                             ],
                             sourceCodecLabel: exportResult.1.sourceCodec,
                             outputContainer: Self.mediaCodecContainer(for: exportResult.1.outputFormat)

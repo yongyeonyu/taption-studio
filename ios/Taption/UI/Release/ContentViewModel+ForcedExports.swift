@@ -29,7 +29,59 @@ extension ContentViewModel {
         requestForcedSeekToFirstSubtitleIfNeeded()
         requestForcedAV1TranscodeConfirmationIfNeeded()
         requestForcedVideoWithSubtitlesExportIfNeeded()
+        requestForcedSubtitleOnlyExportIfNeeded()
         requestForcedFCPXMLExportIfNeeded()
+    }
+
+    /// Automation hook: with `AISS_FORCE_SUBTITLE_ONLY_EXPORT=1`, run the
+    /// subtitle-only (transparent-strip, VFR) export once subtitles are ready.
+    /// Combined with `AISS_FORCE_EXPORT_COPY_PATH` the rendered file is copied to
+    /// a known location; the `subtitle_video_export_rendered` event then carries
+    /// `elapsed_ms` / `frames_per_second` / `output_bytes` for the perf loop.
+    private func requestForcedSubtitleOnlyExportIfNeeded(attempt: Int = 0) {
+        let env = ProcessInfo.processInfo.environment
+        guard env["AISS_FORCE_SUBTITLE_ONLY_EXPORT"] == "1",
+              !didForceSubtitleOnlyExport else {
+            return
+        }
+
+        let hasExportableSubtitle = correctedSubtitlesForCurrentFPS().contains {
+            !$0.isGap && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+        guard hasExportableSubtitle else {
+            guard attempt < 20 else {
+                logAutomation(
+                    "subtitle_only_export_forced",
+                    fields: [
+                        "status": .string("timeout"),
+                        "attempt": .int(attempt)
+                    ]
+                )
+                return
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+                self?.requestForcedSubtitleOnlyExportIfNeeded(attempt: attempt + 1)
+            }
+            return
+        }
+
+        didForceSubtitleOnlyExport = true
+        logAutomation(
+            "subtitle_only_export_forced",
+            fields: [
+                "status": .string("triggered"),
+                "attempt": .int(attempt)
+            ]
+        )
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+            guard let self else { return }
+            self.requestSubtitleVideoExport(
+                styleSettings: self.subtitleStyleSettings,
+                widthMode: .matchLoadedVideo,
+                customWidth: nil,
+                bypassesAdGate: true
+            )
+        }
     }
 
     private func requestForcedAV1TranscodeConfirmationIfNeeded(attempt: Int = 0) {

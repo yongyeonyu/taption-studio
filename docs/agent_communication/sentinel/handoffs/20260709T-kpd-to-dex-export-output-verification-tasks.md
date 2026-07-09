@@ -53,3 +53,31 @@ video-with-subtitles export 실행 후 **육안 필수**:
 ## 결과 회신
 A/B 수치·스냅샷(특히 VFR 길이, 번인 orientation)과, 자동화에 넣을지 여부를 회신해 주면 KPD가 이슈별로 바로
 대응(VFR 길이 오차 → 종료-프레임 lock 조정, 번인 방향 → transform 보정/secondary, CFR 롤백 등).
+
+## KPD가 추가한 자동화 훅 + 성능 로그 (이 커밋)
+자동화 루프(Dex 실행 → KPD가 iPad 로그로 측정 → 개선)를 굴리기 위한 최소 추가:
+
+1. **subtitle-only 강제 export 훅 신설**: `AISS_FORCE_SUBTITLE_ONLY_EXPORT=1` (+ 기존 `AISS_PRELOAD_*`
+   fixture 프리로드). 기존엔 video-with-subtitles(`AISS_FORCE_VIDEO_WITH_SUBTITLES_EXPORT`)·
+   FCPXML(`AISS_FORCE_FCPXML_EXPORT`) 강제 훅만 있고 **subtitle-only(VFR)만 없었음** — 오너 로그의 그 경로.
+   이제 자막 준비되면 자동으로 `requestSubtitleVideoExport(.matchLoadedVideo, bypassesAdGate:true)` 실행.
+   `ContentViewModel+ForcedExports.swift`.
+2. **export 산출물을 알려진 경로로 복사**: 기존 `AISS_FORCE_EXPORT_COPY_PATH=<path>`가 렌더 산출물을
+   그 경로로 복사하고 `forced_export_copied` 이벤트 emit(subtitle-only/burned 공통). → Dex 러너가 그 파일에
+   ffprobe/프레임추출.
+3. **export 성능 로그 필드 추가**: `subtitle_video_export_rendered` / `video_with_subtitles_export_rendered`에
+   `elapsed_ms`(렌더 벽시계), `output_bytes`(산출 파일 크기), 그리고 subtitle-only엔 `frames_per_second`
+   (= total_frames / elapsed) 추가. → 로그만으로 export 속도·산출물 무게 측정 가능(fix#1+VFR 실효 확인).
+
+**추천 러너 실행(예)**:
+```
+AISS_PRELOAD_LOCAL_FIXTURE=1 AISS_PRELOAD_VIDEO_PATH=<mp4> AISS_PRELOAD_SRT_PATH=<srt> \
+AISS_FORCE_SUBTITLE_ONLY_EXPORT=1 AISS_FORCE_EXPORT_COPY_PATH=<out.mp4>
+```
+실행 후 로그에서 `subtitle_video_export_rendered`(elapsed_ms/frames_per_second/output_bytes) +
+`forced_export_copied` 확인 → 복사본에 A절 ffprobe. burned는 `AISS_FORCE_VIDEO_WITH_SUBTITLES_EXPORT=1`로 동일.
+
+**남은 자동화 확장(선택, Dex 결정)**: 이 강제 훅들은 fixture-preload 경로(`preloadLocalFixturesIfNeeded`) 기반
+이라 BetaDeviceTest 워크플로와 별개로 동작함. BetaDeviceTest `export_output_verification` plan으로 흡수하고
+싶으면(§C-1), 위 훅을 그 워크플로 안에서 호출 + 산출물 AVAsset 검증 assert로 감싸면 됨. KPD가 원하면 그
+워크플로도 작성 가능(단 finalize/picker 상태머신 확인 필요 → device 빌드 확정 후 권장).

@@ -573,6 +573,7 @@ final class ContentViewModel: ObservableObject {
     var didForceSRTExportAdGate = false
     var didForceSRTExportAdAction = false
     var didForceVideoWithSubtitlesExport = false
+    var didForceSubtitleOnlyExport = false
     var didForceFCPXMLExport = false
     var didForceSeekToFirstSubtitle = false
     var didForceAV1TranscodeConfirmation = false
