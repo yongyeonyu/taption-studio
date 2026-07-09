@@ -136,6 +136,46 @@ final class VideoCutBoundaryBackgroundDetectorTests: XCTestCase {
         XCTAssertEqual(result.rejectionReason, .sameSceneVeto)
     }
 
+    func testVerificationPolicyAudioConfirmsSameSceneOnSpeechEdge() {
+        // Same visual scene (would be sameSceneVeto), but a speech region ends at
+        // 4.0s = frame 120 (a pause / real edit cut) — audio rescues the boundary.
+        let samples = [
+            sample(frame: 119, luma: 0.42, edge: 0.08, bucket: 3),
+            sample(frame: 120, luma: 0.47, edge: 0.09, bucket: 3)
+        ]
+
+        let result = VideoCutBoundaryVerificationPolicy.verify(
+            provisionalFrame: 120,
+            samples: samples,
+            sourceFPS: 30,
+            totalFrames: 300,
+            speechRanges: [WaveformSpeechRange(start: 2.0, end: 4.0)]
+        )
+
+        XCTAssertEqual(result.status, .audioConfirmed)
+        XCTAssertNil(result.rejectionReason)
+        XCTAssertEqual(result.frame, 120)
+    }
+
+    func testVerificationPolicySameSceneStaysRejectedWithoutNearbySpeechEdge() {
+        let samples = [
+            sample(frame: 119, luma: 0.42, edge: 0.08, bucket: 3),
+            sample(frame: 120, luma: 0.47, edge: 0.09, bucket: 3)
+        ]
+
+        // Speech edges far from frame 120 → no rescue, boundary stays vetoed.
+        let result = VideoCutBoundaryVerificationPolicy.verify(
+            provisionalFrame: 120,
+            samples: samples,
+            sourceFPS: 30,
+            totalFrames: 300,
+            speechRanges: [WaveformSpeechRange(start: 0.5, end: 1.0)]
+        )
+
+        XCTAssertEqual(result.status, .rejected)
+        XCTAssertEqual(result.rejectionReason, .sameSceneVeto)
+    }
+
     func testVerificationPolicyRejectsInsufficientVisualDelta() {
         let samples = [
             sample(frame: 119, luma: 0.42, edge: 0.08, bucket: 3),

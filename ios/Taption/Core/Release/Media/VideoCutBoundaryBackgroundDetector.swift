@@ -25,7 +25,9 @@ nonisolated struct VideoCutBoundaryDetectionResult: Equatable, Sendable {
 
     var confirmedFrames: [Int] {
         verificationResults.compactMap { result in
-            result.status == .confirmed ? result.frame : nil
+            // Audio-confirmed boundaries are real cuts (rescued from the visual
+            // veto), so they become confirmed cut frames downstream.
+            (result.status == .confirmed || result.status == .audioConfirmed) ? result.frame : nil
         }
     }
 
@@ -44,6 +46,9 @@ nonisolated struct VideoCutBoundaryVerificationResult: Equatable, Sendable {
     enum Status: String, Sendable {
         case refinePending = "refine_pending"
         case confirmed
+        /// Rescued by audio: a same-shot boundary the visual veto rejected but
+        /// that lands on a speech-region edge (a pause / real edit cut).
+        case audioConfirmed = "audio_confirmed"
         case rejected
     }
 
@@ -122,7 +127,9 @@ nonisolated enum VideoCutBoundaryVerificationPolicy {
         samples: [VideoCutBoundaryDetectionSample],
         sourceFPS: Double,
         totalFrames: Int,
-        searchRadiusFrames: Int = 2
+        searchRadiusFrames: Int = 2,
+        speechRanges: [WaveformSpeechRange] = [],
+        audioConfirmRadiusFrames: Int? = nil
     ) -> VideoCutBoundaryVerificationResult {
         let clampedFrame = min(max(1, provisionalFrame), max(1, totalFrames - 1))
         let fps = FrameClockSync.normalizeFPS(sourceFPS)
@@ -189,6 +196,25 @@ nonisolated enum VideoCutBoundaryVerificationPolicy {
         }
         if transition.histogramDelta < 0.10,
            transition.lumaDelta < 0.10 {
+            // Same-shot visually, but a real edit cut on a talking-head clip lands
+            // on an audio pause. Rescue it when a speech edge is nearby.
+            let audioRadius = audioConfirmRadiusFrames ?? max(4, Int((fps * 0.15).rounded()))
+            let audio = VideoCutBoundaryAudioConfirmationPolicy.confirm(
+                provisionalFrame: resolvedFrame,
+                speechRanges: speechRanges,
+                fps: fps,
+                radiusFrames: audioRadius
+            )
+            if audio.decision == .audioConfirmed {
+                let confirmedFrame = min(max(1, audio.frame), max(1, totalFrames - 1))
+                return VideoCutBoundaryVerificationResult(
+                    frame: confirmedFrame,
+                    provisionalFrame: clampedFrame,
+                    timelineSeconds: Double(confirmedFrame) / fps,
+                    status: .audioConfirmed,
+                    rejectionReason: nil
+                )
+            }
             return baseResult(.rejected, .sameSceneVeto)
         }
         if isConfirmedHardCut(transition) {
@@ -262,7 +288,8 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
         fps: Double,
         totalFrames: Int,
         duration: TimeInterval,
-        maximumSampleCount: Int = defaultMaximumSampleCount
+        maximumSampleCount: Int = defaultMaximumSampleCount,
+        speechRanges: [WaveformSpeechRange] = []
     ) async -> VideoCutBoundaryDetectionResult {
         let started = Date()
         guard totalFrames > 1, duration > 0, maximumSampleCount >= 2 else {
@@ -295,7 +322,8 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
                 provisionalFrame: frame,
                 samples: verificationSamples.filter { abs($0.frame - frame) <= 2 },
                 sourceFPS: normalizedFPS,
-                totalFrames: totalFrames
+                totalFrames: totalFrames,
+                speechRanges: speechRanges
             )
         }
         return VideoCutBoundaryDetectionResult(

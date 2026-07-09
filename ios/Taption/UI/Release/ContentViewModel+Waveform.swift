@@ -155,6 +155,9 @@ extension ContentViewModel {
             cutBoundaryDetectionLastStatus = "manual_vad_started"
             cutBoundaryDetectionLastSampleCount = 0
             let fps = videoState.normalizedFPS
+            // Manual-VAD ran, so the speech regions are available: pass them so a
+            // real cut on a pause survives the visual same-scene veto.
+            let speechRanges = waveformSpeechRanges
             cutBoundaryDetectionTask = Task(priority: .utility) { [weak self] in
                 await MainActor.run { [weak self] in
                     guard let self,
@@ -177,7 +180,8 @@ extension ContentViewModel {
                     in: asset,
                     fps: fps,
                     totalFrames: totalFrames,
-                    duration: duration
+                    duration: duration,
+                    speechRanges: speechRanges
                 )
                 await MainActor.run { [weak self] in
                     guard let self else { return }
