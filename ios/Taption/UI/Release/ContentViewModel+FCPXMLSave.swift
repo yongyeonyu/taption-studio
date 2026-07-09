@@ -1,0 +1,91 @@
+import Foundation
+
+extension ContentViewModel {
+    /// Saves the current project as a native FCPXML — the `.fcpxml` spine
+    /// (clips/cuts/titles) plus a paired `.taption.json` edit-environment sidecar
+    /// (app-only edit status) and a `.srt`. This is the SAVE half of
+    /// `native-project-format-migrate-to-fcpxml`, added as a coexistence path: it
+    /// does not touch the `.aissproj` store, so the existing save format keeps
+    /// working until this path is promoted to the default after device proof.
+    @discardableResult
+    func saveProjectAsFCPXML(to fcpxmlURL: URL, reason: String) async -> Bool {
+        guard let video = await resolveFinalCutProjectExportVideo() else {
+            statusMessage = AppUIStrings.fcpxmlExportNoVideoMessage
+            return false
+        }
+        let subtitles = correctedSubtitlesForCurrentFPS()
+        let clips = FinalCutProjectExport.exportClips(from: nleTimelineClips)
+
+        // Include the media reference (so our own reopen restores the video) when a
+        // file URL or timeline clip exists. A photo-library-only project with no
+        // NLE timeline can't be file-referenced, so exclude the video and rely on
+        // the sidecar's media identity for restore.
+        let videoMode: FinalCutProjectExportVideoMode =
+            (video.fileURL != nil || !clips.isEmpty) ? .ipad : .excludeVideo
+
+        let srtName = TaptionFCPXMLProjectWriter.srtSidecarURL(for: fcpxmlURL).lastPathComponent
+        let environment = TaptionEditEnvironment(
+            editor: TaptionEditEnvironment.EditorState(
+                lastPlayheadFrame: videoState.currentFrame,
+                selectedNLEClipID: selectedNLEClipID,
+                subtitleStorage: "external_srt",
+                subtitleSRTPath: srtName,
+                subtitleSegmentCount: subtitles.count,
+                canvasDisplay: nil
+            ),
+            media: TaptionEditEnvironment.MediaIdentity(
+                mediaSource: (selectedPhotoLibraryVideoIdentifier?.isEmpty == false) ? "photo_library" : "file",
+                photoLibraryIdentifier: selectedPhotoLibraryVideoIdentifier,
+                securityScopedBookmarkBase64: nil
+            ),
+            sttTracks: nil,
+            vad: nil
+        )
+
+        do {
+            let result = try TaptionFCPXMLProjectWriter().write(
+                to: fcpxmlURL,
+                video: video,
+                subtitles: subtitles,
+                clips: clips,
+                environment: environment,
+                styleSettings: subtitleStyleSettings,
+                videoMode: videoMode
+            )
+            replaceSelectedSrtURL(with: result.srtSidecarURL)
+            loadedAISSProjectURL = result.projectURL
+            projectEditableFinalTrackURL = result.srtSidecarURL
+            recentProjects = recentProjectStore.recordProject(
+                url: result.projectURL,
+                autosaveContext: SubtitleAutosaveBackupStore.projectContext(for: result.projectURL)
+            )
+            statusMessage = AppUIStrings.localProjectSavedMessage(result.projectURL.lastPathComponent)
+            resetSubtitleSaveBaseline()
+            logAutomation(
+                "fcpxml_project_saved",
+                fields: [
+                    "reason": .string(reason),
+                    "project_filename": .string(AutomationLogger.pathTail(result.projectURL)),
+                    "sidecar": .string(AutomationLogger.pathTail(result.sidecarURL)),
+                    "srt": .string(AutomationLogger.pathTail(result.srtSidecarURL)),
+                    "clip_count": .int(result.clipCount),
+                    "subtitle_count": .int(result.subtitleCount),
+                    "video_mode": .string(videoMode.rawValue),
+                    "status": .string("ok")
+                ]
+            )
+            return true
+        } catch {
+            statusMessage = AppUIStrings.localProjectSaveFailed(error.localizedDescription)
+            logAutomation(
+                "fcpxml_project_save_failed",
+                fields: [
+                    "reason": .string(reason),
+                    "status": .string("error"),
+                    "error": .string(error.localizedDescription)
+                ]
+            )
+            return false
+        }
+    }
+}
