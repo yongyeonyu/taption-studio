@@ -411,6 +411,52 @@ struct NLEMulticlipTimelinePlannerTests {
         #expect(result.clips[2].sourceEndFrame == 48)
     }
 
+    @Test func mergingAllVideoClipsToSingleCollapsesContiguousSplits() throws {
+        let base = [mappedClip(id: "clip_a", order: 0, startFrame: 0, endFrame: 240)]
+        let firstSplit = try #require(
+            NLEMulticlipTimelinePlanner.splittingClip(
+                targetClipID: "clip_a",
+                at: 80,
+                in: base,
+                timelineFPS: 30
+            )
+        )
+        let secondSplit = try #require(
+            NLEMulticlipTimelinePlanner.splittingClip(
+                targetClipID: "clip_a_cut_80",
+                at: 160,
+                in: firstSplit.clips,
+                timelineFPS: 30
+            )
+        )
+        #expect(secondSplit.clips.count == 3)
+
+        let merged = try #require(
+            NLEMulticlipTimelinePlanner.mergingAllVideoClipsToSingle(
+                in: secondSplit.clips,
+                timelineFPS: 30
+            )
+        )
+        #expect(merged.filter { $0.kind == .video }.count == 1)
+        #expect(merged.first?.timelineStartFrame == 0)
+        #expect(merged.first?.timelineEndFrame == 240)
+    }
+
+    @Test func mergingAllVideoClipsToSingleDeclinesUnmergeableTimeline() {
+        // Different-source adjacent clips cannot be healed into one, so the reset
+        // declines (nil) rather than corrupt the timeline.
+        let differentSources = [
+            mappedClip(id: "clip_a", order: 0, startFrame: 0, endFrame: 90, displayName: "A.mov"),
+            mappedClip(id: "clip_b", order: 1, startFrame: 90, endFrame: 150, displayName: "B.mov")
+        ]
+        #expect(
+            NLEMulticlipTimelinePlanner.mergingAllVideoClipsToSingle(
+                in: differentSources,
+                timelineFPS: 30
+            ) == nil
+        )
+    }
+
     @Test func joiningAdjacentClipHealsOnlySameSourceSplitPieces() throws {
         let clips = [
             mappedClip(id: "clip_a", order: 0, startFrame: 0, endFrame: 90),

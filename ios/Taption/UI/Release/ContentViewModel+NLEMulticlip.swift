@@ -655,6 +655,62 @@ extension ContentViewModel {
         return splitCount
     }
 
+    /// vad-fresh-reset (owner "새로 시작하면 다시 첨부터"): collapse every video clip
+    /// back into a single clip and clear the cut-boundary candidates so a fresh VAD
+    /// scan re-splits from scratch. Declines (returns false) when the clips cannot be
+    /// cleanly merged, so a reordered/edited timeline is never corrupted.
+    @discardableResult
+    func resetNLETimelineToSingleClipForFreshVAD() -> Bool {
+        let videoClipCount = nleTimelineClips.filter {
+            $0.kind == .video || $0.timelineTrackType == "video"
+        }.count
+        guard videoClipCount > 1,
+              let merged = NLEMulticlipTimelinePlanner.mergingAllVideoClipsToSingle(
+                in: nleTimelineClips,
+                timelineFPS: nleTimelinePrimaryFPS
+              ) else {
+            return false
+        }
+        let editSnapshotBefore = currentNLETimelineEditSnapshot()
+        let subtitlesBefore = subtitles
+        let previousClips = nleTimelineClips
+        reconcileNLERuntimeAssets(previousClips: previousClips, updatedClips: merged)
+        nleTimelineClips = merged
+        selectedNLEClipID = merged.first {
+            $0.kind == .video || $0.timelineTrackType == "video"
+        }?.id
+        let totalFrames = merged.map(\.timelineEndFrame).max() ?? 0
+        timelineCutBoundaryCandidates = TimelineCutBoundaryCandidateStore.projectMetadata(
+            clips: merged,
+            cutBoundaries: [],
+            totalFrames: totalFrames
+        )
+        refreshCutBoundaryUnsavedChanges()
+        registerNLETimelineEdit(before: editSnapshotBefore, beforeSubtitles: subtitlesBefore)
+        refreshNLETimelineUnsavedChanges()
+        refreshNLETimelinePresentation(
+            focusFrame: videoState.currentFrame,
+            sourceName: merged.first?.displayName ?? videoState.sourceName,
+            resolution: videoState.resolution,
+            details: videoState.details,
+            sourceTimecode: videoState.sourceTimecode
+        )
+        scheduleNLEMultisourcePlayerRebuild(
+            reason: "vad_fresh_reset",
+            focusFrame: videoState.currentFrame,
+            preservesExistingSpeechRanges: true
+        )
+        logAutomation(
+            "nle_timeline_reset_to_single_clip",
+            fields: [
+                "previous_clip_count": .int(previousClips.count),
+                "clip_count_after": .int(merged.count),
+                "status": .string("ok")
+            ]
+        )
+        return true
+    }
+
     @discardableResult
     private func snapSubtitleEdgesToNLEClipBoundary(atTimelineFrame boundaryFrame: Int) -> Int {
         guard !subtitles.isEmpty else { return 0 }

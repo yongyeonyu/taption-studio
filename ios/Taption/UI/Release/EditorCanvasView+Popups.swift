@@ -922,8 +922,16 @@ extension EditorCanvasView {
                 WaveformVADRunPopupView(
                     settings: editorInterfaceSettings,
                     loadState: waveformSpeechRegionLoadState,
-                    onApplyAndStart: { settings in
+                    hasExistingClipSplits: nleTimelineClips.filter {
+                        $0.kind == .video || $0.timelineTrackType == "video"
+                    }.count > 1,
+                    onApplyAndStart: { settings, startFresh in
                         onApplyEditorInterfaceSettings(settings)
+                        // vad-fresh-reset: "새로 시작" collapses the existing clip
+                        // splits back to one clip before re-detecting from scratch.
+                        if startFresh {
+                            onResetNLETimelineForFreshVAD()
+                        }
                         onStartWaveformVADDetection()
                         isWaveformVADPopupPresented = false
                     },

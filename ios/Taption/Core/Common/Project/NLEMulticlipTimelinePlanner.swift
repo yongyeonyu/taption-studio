@@ -1090,6 +1090,38 @@ nonisolated enum NLEMulticlipTimelinePlanner {
         )
     }
 
+    /// vad-fresh-reset: collapse every video timeline clip back into one by
+    /// repeatedly healing the leading adjacent pair. Returns the merged clip set, or
+    /// nil if any adjacent pair cannot be joined (reordered / trimmed /
+    /// non-contiguous clips), so a "start VAD fresh" reset declines rather than
+    /// corrupt a timeline it cannot cleanly collapse.
+    nonisolated static func mergingAllVideoClipsToSingle(
+        in clips: [AISSProjectMappedClip],
+        timelineFPS: Double
+    ) -> [AISSProjectMappedClip]? {
+        var working = clips
+        let maxIterations = clips.count + 1
+        var iterations = 0
+        while working.filter({ isVideoTimelineClip($0) }).count > 1 {
+            iterations += 1
+            guard iterations <= maxIterations else { return nil }
+            let orderedVideo = working
+                .filter { isVideoTimelineClip($0) }
+                .sorted(by: syncedClipSort)
+            guard let first = orderedVideo.first,
+                  let joined = joiningAdjacentClip(
+                    clipID: first.id,
+                    direction: .next,
+                    in: working,
+                    timelineFPS: timelineFPS
+                  ) else {
+                return nil
+            }
+            working = joined.clips
+        }
+        return working
+    }
+
     nonisolated static func movingClip(
         clipID: String,
         direction: ClipMoveDirection,

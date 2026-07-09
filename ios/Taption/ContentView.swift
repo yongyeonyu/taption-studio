@@ -464,6 +464,9 @@ struct ContentView: View {
             onStartWaveformVADDetection: {
                 model.startManualWaveformSpeechRegionDetection(reason: .settingsChange)
             },
+            onResetNLETimelineForFreshVAD: {
+                _ = model.resetNLETimelineToSingleClipForFreshVAD()
+            },
             onSelectSubtitle: { segmentID in
                 model.selectSubtitle(segmentID)
             },

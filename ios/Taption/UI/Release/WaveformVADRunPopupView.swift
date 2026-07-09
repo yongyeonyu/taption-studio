@@ -3,7 +3,8 @@ import SwiftUI
 struct WaveformVADRunPopupView: View {
     let settings: EditorInterfaceSettings
     let loadState: WaveformSpeechRegionLoadState
-    let onApplyAndStart: (EditorInterfaceSettings) -> Void
+    let hasExistingClipSplits: Bool
+    let onApplyAndStart: (EditorInterfaceSettings, Bool) -> Void
     let onOpenAdvanced: (EditorInterfaceSettings) -> Void
     let onDismiss: () -> Void
 
@@ -12,23 +13,29 @@ struct WaveformVADRunPopupView: View {
     @State private var draftEnabled: Bool
     @State private var draftSelectionMode: WaveformVADSelectionMode
     @State private var draftPresetLevel: Int
+    @State private var draftStartFresh: Bool
 
     init(
         settings: EditorInterfaceSettings,
         loadState: WaveformSpeechRegionLoadState,
-        onApplyAndStart: @escaping (EditorInterfaceSettings) -> Void,
+        hasExistingClipSplits: Bool = false,
+        onApplyAndStart: @escaping (EditorInterfaceSettings, Bool) -> Void,
         onOpenAdvanced: @escaping (EditorInterfaceSettings) -> Void,
         onDismiss: @escaping () -> Void
     ) {
         let normalized = settings.normalized
         self.settings = normalized
         self.loadState = loadState
+        self.hasExistingClipSplits = hasExistingClipSplits
         self.onApplyAndStart = onApplyAndStart
         self.onOpenAdvanced = onOpenAdvanced
         self.onDismiss = onDismiss
         _draftEnabled = State(initialValue: normalized.waveformVADEnabled)
         _draftSelectionMode = State(initialValue: normalized.waveformVADSelectionMode)
         _draftPresetLevel = State(initialValue: normalized.waveformVADPresetLevel)
+        // Default to "start fresh" when the timeline is already split, so a re-run
+        // re-detects from scratch (owner intent) rather than silently no-op.
+        _draftStartFresh = State(initialValue: hasExistingClipSplits)
     }
 
     private var isLoading: Bool {
@@ -59,6 +66,9 @@ struct WaveformVADRunPopupView: View {
             VStack(alignment: .leading, spacing: 12) {
                 header
                 toggleRow
+                if hasExistingClipSplits {
+                    freshRow
+                }
                 presetRow
                 modeRow
                 footer
@@ -117,6 +127,52 @@ struct WaveformVADRunPopupView: View {
             .accessibilityLabel(uiText(AppUIStrings.settingsWaveformVADTitle))
             .accessibilityValue(draftEnabled ? "on" : "off")
             .accessibilityIdentifier("toggle.waveform_vad_run.enabled")
+        }
+        .padding(10)
+        .background(editorInterfaceSettings.palette.panelBackgroundAlt)
+        .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+    }
+
+    private var freshRow: some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("새로 시작 (전체 초기화)")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                Text(draftStartFresh
+                    ? "기존 컷 분할을 초기화하고 처음부터 다시 검출합니다."
+                    : "기존 컷 분할을 유지하고 새 경계만 추가합니다.")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            Button {
+                draftStartFresh.toggle()
+            } label: {
+                ZStack {
+                    Capsule()
+                        .fill(
+                            draftStartFresh
+                                ? editorInterfaceSettings.palette.accentPrimaryStrongFill
+                                : editorInterfaceSettings.palette.subtleControlFill
+                        )
+                        .frame(width: 44, height: 24)
+                    Circle()
+                        .fill(
+                            draftStartFresh
+                                ? editorInterfaceSettings.palette.accentOnPrimary.opacity(0.94)
+                                : editorInterfaceSettings.palette.primaryText
+                        )
+                        .frame(width: 18, height: 18)
+                        .offset(x: draftStartFresh ? 9 : -9)
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("새로 시작")
+            .accessibilityValue(draftStartFresh ? "on" : "off")
+            .accessibilityIdentifier("toggle.waveform_vad_run.start_fresh")
         }
         .padding(10)
         .background(editorInterfaceSettings.palette.panelBackgroundAlt)
@@ -199,7 +255,7 @@ struct WaveformVADRunPopupView: View {
                 isEnabled: canApplyAndStart
             ) {
                 guard canApplyAndStart else { return }
-                onApplyAndStart(appliedSettings)
+                onApplyAndStart(appliedSettings, hasExistingClipSplits && draftStartFresh)
             }
         }
     }
