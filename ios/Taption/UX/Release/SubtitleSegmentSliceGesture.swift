@@ -80,7 +80,7 @@ nonisolated enum SubtitleSegmentSliceGesture {
     /// slice: the drag catches at the split (~50%) so a single continuous pull no
     /// longer slides straight into delete — the user must deliberately push past the
     /// detent to reach delete (~100%).
-    static let playheadSliceSplitDetentBand: CGFloat = 16
+    static let playheadSliceSplitDetentBand: CGFloat = 26
 
     static func playheadSliceOffsetY(translationY: CGFloat, maxOffsetY: CGFloat) -> CGFloat {
         if translationY < 0 {

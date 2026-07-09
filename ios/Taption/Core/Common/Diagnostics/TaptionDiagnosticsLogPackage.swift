@@ -62,6 +62,10 @@ enum TaptionDiagnosticsLogPackageBuilder {
         var lines: [String] = [
             "# Taption Diagnostics Log Package",
             "generated_at=\(AutomationLogger.timestampString(from: now))",
+            "commit_sha=\(BuildInfo.commitSHA)",
+            "build_tag=\(BuildInfo.buildTag)",
+            "source_date=\(BuildInfo.sourceDate)",
+            "release_version=\(AppVersion.bundleShortVersion)",
             "app_version=\(AppVersion.bundleShortVersion)",
             "build_number=\(AppVersion.bundleBuildNumber)",
             "admin_mode=\(AppEnvironment.adminModeOverride == true)",

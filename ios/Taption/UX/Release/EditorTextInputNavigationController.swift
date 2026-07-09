@@ -21,6 +21,9 @@ final class EditorTextInputNavigationController: ObservableObject {
     // will-hide handler keep preserving the keyboard for a short grace window
     // after boundary-jump activity, independent of those shorter-lived shields.
     private var lastBoundaryJumpKeyboardPreservationUptime: TimeInterval = 0
+    // ipad-boundary-jump-input-throttle: timestamp of the last accepted << / >>
+    // jump, used to ignore rapid repeats that come in faster than the throttle.
+    private var lastBoundaryJumpInputUptime: TimeInterval = 0
     private(set) var activeMode: KeyboardNavigationOverlayMode?
     private(set) var activeSegmentID: UUID?
     private(set) var pendingSubtitleEditorTransferTargetID: UUID?
@@ -1001,6 +1004,20 @@ final class EditorTextInputNavigationController: ObservableObject {
     func hasRecentBoundaryJumpKeyboardPreservation(maximumAge: TimeInterval) -> Bool {
         lastBoundaryJumpKeyboardPreservationUptime > 0
             && (ProcessInfo.processInfo.systemUptime - lastBoundaryJumpKeyboardPreservationUptime) <= maximumAge
+    }
+
+    /// ipad-boundary-jump-input-throttle (owner: "일정 숫자 이하로 빠르게 들어온
+    /// 값은 무시해"): accept a `<<` / `>>` boundary jump only when at least
+    /// `minimumInterval` has passed since the last accepted one, so a rapid burst
+    /// is thinned to spaced jumps instead of queueing every press. Returns true when
+    /// the jump should be accepted (and stamps the time); false to ignore it.
+    func acceptBoundaryJumpInputIfNotThrottled(minimumInterval: TimeInterval) -> Bool {
+        let now = ProcessInfo.processInfo.systemUptime
+        if lastBoundaryJumpInputUptime > 0, now - lastBoundaryJumpInputUptime < minimumInterval {
+            return false
+        }
+        lastBoundaryJumpInputUptime = now
+        return true
     }
 
     private func markRecentKeyboardPreservingTarget(_ segmentID: UUID) {

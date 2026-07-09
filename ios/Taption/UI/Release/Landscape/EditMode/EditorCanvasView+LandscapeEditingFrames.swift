@@ -368,28 +368,40 @@ extension EditorCanvasView {
 
     static let boundaryJumpEditingSyncDebounceNanoseconds: UInt64 = 150_000_000
 
+    static let boundaryJumpInputThrottleInterval: TimeInterval = 0.13
+
     func handleEditingPlaybackBoundaryJump(
         direction: EditorPlaybackBoundaryJumpDirection,
         layout: EditorFrameLayout? = nil,
         action: () -> Void
     ) {
-        let targetFrame = landscapeEditingPlaybackBoundaryTargetFrame(direction: direction)
-        action()
+        // ipad-boundary-jump-input-throttle (owner: "빠르게 들어온 값은 무시해"):
+        // while editing, thin out a rapid << / >> burst so only spaced jumps run —
+        // this keeps the keyboard from being churned by a backlog of presses. The
+        // keyboard is armed even for an ignored press so it never drops mid-burst.
         if editorMode.isEditing {
-            // ipad-boundary-jump-rapid-keyboard-loss: rapid << / >> presses each
-            // ran a full editing-target focus transfer, and the resulting backlog
-            // kept the text view re-acquiring focus for seconds after input
-            // stopped; keyboard retention (1.35s) released before it settled, so a
-            // late keyboard-will-hide was misclassified as an explicit hide and the
-            // keyboard was dismissed. Arm the keyboard navigation interaction (as
-            // arrow-key row navigation does) so a will-hide during the settle stays
-            // preserved — each press re-arms and cancels the pending retention
-            // release — and coalesce the focus transfer so only the final target
-            // settles instead of one per press.
             textInputNavigationController.beginKeyboardNavigationInteraction(
                 from: editingTimelineSubtitleID ?? editingSubtitleEditorID ?? selectedSubtitleID
             )
             textInputNavigationController.noteBoundaryJumpKeyboardPreservation()
+            guard textInputNavigationController.acceptBoundaryJumpInputIfNotThrottled(
+                minimumInterval: Self.boundaryJumpInputThrottleInterval
+            ) else {
+                logEditorInteractionTrace(
+                    action: "nle_boundary_jump_editing_sync",
+                    phase: "throttled_ignored",
+                    source: "boundary_jump",
+                    fields: ["direction": .string("\(direction)")],
+                    flush: true
+                )
+                return
+            }
+        }
+        let targetFrame = landscapeEditingPlaybackBoundaryTargetFrame(direction: direction)
+        action()
+        if editorMode.isEditing {
+            // Coalesce the editing-target focus transfer so an accepted burst settles
+            // once (keyboard already armed above, so a mid-burst will-hide is kept).
             scheduleBoundaryJumpEditingTargetSync(at: targetFrame)
         } else {
             syncEditingBoundaryJumpEditingTarget(at: targetFrame)
