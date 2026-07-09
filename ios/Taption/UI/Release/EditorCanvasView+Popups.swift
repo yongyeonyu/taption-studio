@@ -925,7 +925,16 @@ extension EditorCanvasView {
                     hasExistingClipSplits: nleTimelineClips.filter {
                         $0.kind == .video || $0.timelineTrackType == "video"
                     }.count > 1,
-                    onApplyAndStart: { settings, startFresh in
+                    precisionStep: clipAnalysisPrecisionStep,
+                    autoCutEnabled: autoCutBoundaryDuringVADEnabled,
+                    clipAnalysisProgress: clipAnalysisProgress,
+                    onApply: { settings, startFresh in
+                        onApplyEditorInterfaceSettings(settings)
+                        if startFresh {
+                            onResetNLETimelineForFreshVAD()
+                        }
+                    },
+                    onStart: { settings, startFresh in
                         onApplyEditorInterfaceSettings(settings)
                         // vad-fresh-reset: "새로 시작" collapses the existing clip
                         // splits back to one clip before re-detecting from scratch.
@@ -943,9 +952,11 @@ extension EditorCanvasView {
                         onRefreshTemporaryWorkspaceUsage()
                         isEditorSettingsPopupPresented = true
                     },
+                    onChangePrecision: onChangeClipAnalysisPrecision,
+                    onChangeAutoCut: onChangeAutoCutBoundaryDuringVAD,
                     onStartClipAnalysis: {
+                        // Keep the popup open so the progress bar is visible.
                         onStartVideoClipAnalysis()
-                        isWaveformVADPopupPresented = false
                     },
                     onDismiss: {
                         isWaveformVADPopupPresented = false

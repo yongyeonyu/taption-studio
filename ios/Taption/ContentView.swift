@@ -467,6 +467,15 @@ struct ContentView: View {
             onStartVideoClipAnalysis: {
                 model.startVideoClipAnalysisDetection()
             },
+            clipAnalysisPrecisionStep: model.clipAnalysisPrecisionStep,
+            autoCutBoundaryDuringVADEnabled: model.autoCutBoundaryDuringVADEnabled,
+            clipAnalysisProgress: model.clipAnalysisProgress,
+            onChangeClipAnalysisPrecision: { step in
+                model.clipAnalysisPrecisionStep = step
+            },
+            onChangeAutoCutBoundaryDuringVAD: { enabled in
+                model.autoCutBoundaryDuringVADEnabled = enabled
+            },
             onResetNLETimelineForFreshVAD: {
                 _ = model.resetNLETimelineToSingleClipForFreshVAD()
             },

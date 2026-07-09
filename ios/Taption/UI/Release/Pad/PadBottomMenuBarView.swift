@@ -233,7 +233,7 @@ struct PadBottomMenuBarView: View {
                 showsInlineProgress: BottomMenuProgressPresentation.showsInlineSTTProgress(isPhone: false),
                 onPresentMenu: onSTTRecognitionMenu
             )
-            footerButton(.vad, AppUIStrings.settingsWaveformVADTitle, action: onVADMenu)
+            footerButton(.vad, AppUIStrings.videoAnalysisMenuTitle, action: onVADMenu)
             footerButton(.settings, AppUIStrings.settingsMenuTitle, translationKey: MainMenuTranslationKey.settings, action: onSettings)
             footerButton(.help, AppUIStrings.helpMenuTitle, translationKey: MainMenuTranslationKey.help, action: onHelp)
             footerButton(

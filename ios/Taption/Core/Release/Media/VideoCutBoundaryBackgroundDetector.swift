@@ -67,12 +67,18 @@ nonisolated struct VideoCutBoundaryVerificationResult: Equatable, Sendable {
 }
 
 nonisolated enum VideoCutBoundaryDetectionPolicy {
+    /// `sensitivityScale` shifts the acceptance thresholds for the "클립 분석"
+    /// precision slider: < 1 accepts weaker transitions (catches cuts that were
+    /// missed), > 1 demands stronger ones (rejects false positives). 1.0 is the
+    /// tuned default (precision 0).
     static func detectedFrames(
         from samples: [VideoCutBoundaryDetectionSample],
         totalFrames: Int,
-        minimumDistanceFrames: Int
+        minimumDistanceFrames: Int,
+        sensitivityScale: Double = 1.0
     ) -> [Int] {
         guard samples.count >= 2, totalFrames > 1 else { return [] }
+        let scale = max(0.3, sensitivityScale)
         let ordered = samples.sorted { $0.frame < $1.frame }
         let transitions = zip(ordered, ordered.dropFirst()).map { previous, current in
             let histogramDelta = histogramDistance(previous.lumaHistogram, current.lumaHistogram)
@@ -93,14 +99,14 @@ nonisolated enum VideoCutBoundaryDetectionPolicy {
             .map { pow($0.score - mean, 2) }
             .reduce(0, +) / Double(transitions.count)
         let standardDeviation = sqrt(variance)
-        let adaptiveThreshold = max(0.18, mean + min(0.16, max(0.05, standardDeviation * 0.6)))
+        let adaptiveThreshold = max(0.18, mean + min(0.16, max(0.05, standardDeviation * 0.6))) * scale
 
         var result: [Int] = []
         for transition in transitions.sorted(by: { $0.score > $1.score }) {
             guard transition.score >= adaptiveThreshold else { continue }
-            guard (transition.histogramDelta >= 0.14 && transition.lumaDelta >= 0.12)
-                || transition.lumaDelta >= 0.18
-                || transition.edgeDelta >= 0.20 else {
+            guard (transition.histogramDelta >= 0.14 * scale && transition.lumaDelta >= 0.12 * scale)
+                || transition.lumaDelta >= 0.18 * scale
+                || transition.edgeDelta >= 0.20 * scale else {
                 continue
             }
             guard !result.contains(where: { abs($0 - transition.frame) < minimumDistanceFrames }) else {
@@ -374,6 +380,9 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
     /// ~0.35s so a provisional boundary is at most ~0.35s off) and then frame-steps
     /// a window around each provisional cut to snap it to the exact 1-frame boundary
     /// (owner V1: "1프레임 오차마저도 정밀하게 컷의 경계를 찾아서 분리").
+    /// `precisionStep` is the owner's −10…+10 slider (0 = tuned default): higher
+    /// catches more/subtler cuts and samples finer, lower is stricter and coarser.
+    /// `onProgress` reports 0…1 completion for the analysis progress bar.
     static func detectPreciseClipCuts(
         in asset: AVAsset,
         fps: Double,
@@ -381,33 +390,47 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
         duration: TimeInterval,
         coarseSampleInterval: TimeInterval = 0.35,
         maximumCoarseSampleCount: Int = 1200,
-        speechRanges: [WaveformSpeechRange] = []
+        precisionStep: Int = 0,
+        speechRanges: [WaveformSpeechRange] = [],
+        onProgress: (@Sendable (Double) -> Void)? = nil
     ) async -> VideoCutBoundaryDetectionResult {
         let started = Date()
         let normalizedFPS = FrameClockSync.normalizeFPS(fps)
         guard totalFrames > 1, duration > 0, normalizedFPS > 0 else {
+            onProgress?(1)
             return VideoCutBoundaryDetectionResult(
                 frames: [], sampleCount: 0, verificationSampleCount: 0,
                 verificationResults: [], durationSeconds: 0
             )
         }
 
+        let step = Double(max(-10, min(10, precisionStep)))
+        // Higher precision → more sensitive (scale < 1) and finer sampling.
+        let sensitivityScale = max(0.4, 1.0 - step * 0.04)
+        let intervalScale = max(0.5, 1.0 - step * 0.03)
+
         // Coarse pass: dense enough that the provisional error is under the sample
         // interval, keeping the frame-step refinement window small.
-        let interval = max(0.1, coarseSampleInterval)
+        let interval = max(0.1, coarseSampleInterval * intervalScale)
         let coarseCount = min(maximumCoarseSampleCount, max(2, Int((duration / interval).rounded(.up))))
         let coarseTimes = (0..<coarseCount).map { index -> NSValue in
             let seconds = min(duration, (Double(index) + 0.5) * (duration / Double(coarseCount)))
             return NSValue(time: CMTime(seconds: seconds, preferredTimescale: 600))
         }
-        let coarseSamples = await imageSamples(from: asset, times: coarseTimes, fps: normalizedFPS)
+        // Coarse pass is ~60% of the work, fine pass ~40%.
+        let coarseSamples = await imageSamples(
+            from: asset, times: coarseTimes, fps: normalizedFPS,
+            onProgress: onProgress.map { cb in { @Sendable fraction in cb(fraction * 0.6) } }
+        )
         let minimumDistance = max(12, Int((normalizedFPS * 0.45).rounded()))
         let provisionalFrames = VideoCutBoundaryDetectionPolicy.detectedFrames(
             from: coarseSamples,
             totalFrames: totalFrames,
-            minimumDistanceFrames: minimumDistance
+            minimumDistanceFrames: minimumDistance,
+            sensitivityScale: sensitivityScale
         )
         guard !provisionalFrames.isEmpty else {
+            onProgress?(1)
             return VideoCutBoundaryDetectionResult(
                 frames: [], sampleCount: coarseSamples.count, verificationSampleCount: 0,
                 verificationResults: [], durationSeconds: Date().timeIntervalSince(started)
@@ -432,8 +455,10 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
             times: fineTimes,
             fps: normalizedFPS,
             requestedTimeToleranceBefore: .zero,
-            requestedTimeToleranceAfter: .zero
+            requestedTimeToleranceAfter: .zero,
+            onProgress: onProgress.map { cb in { @Sendable fraction in cb(0.6 + fraction * 0.4) } }
         )
+        onProgress?(1)
 
         var refinedFrames: [Int] = []
         for provisional in provisionalFrames {
@@ -503,7 +528,8 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
         times: [NSValue],
         fps: Double,
         requestedTimeToleranceBefore: CMTime = CMTime(seconds: 0.08, preferredTimescale: 600),
-        requestedTimeToleranceAfter: CMTime = CMTime(seconds: 0.08, preferredTimescale: 600)
+        requestedTimeToleranceAfter: CMTime = CMTime(seconds: 0.08, preferredTimescale: 600),
+        onProgress: (@Sendable (Double) -> Void)? = nil
     ) async -> [VideoCutBoundaryDetectionSample] {
         await withCheckedContinuation { continuation in
             let generator = AVAssetImageGenerator(asset: asset)
@@ -513,7 +539,9 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
             generator.requestedTimeToleranceAfter = requestedTimeToleranceAfter
 
             let lock = NSLock()
+            let total = max(1, times.count)
             var remaining = times.count
+            var completed = 0
             var samples: [VideoCutBoundaryDetectionSample] = []
             samples.reserveCapacity(times.count)
 
@@ -521,9 +549,12 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
                 defer {
                     lock.lock()
                     remaining -= 1
+                    completed += 1
+                    let progressFraction = Double(completed) / Double(total)
                     let isFinished = remaining == 0
                     let resolved = samples.sorted { $0.frame < $1.frame }
                     lock.unlock()
+                    onProgress?(progressFraction)
                     if isFinished {
                         continuation.resume(returning: resolved)
                     }

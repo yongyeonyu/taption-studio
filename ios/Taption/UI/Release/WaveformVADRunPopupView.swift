@@ -1,16 +1,30 @@
 import SwiftUI
 
 struct WaveformVADRunPopupView: View {
+    enum Tab: String, CaseIterable {
+        case vad
+        case cut
+    }
+
     let settings: EditorInterfaceSettings
     let loadState: WaveformSpeechRegionLoadState
     let hasExistingClipSplits: Bool
-    let onApplyAndStart: (EditorInterfaceSettings, Bool) -> Void
+    let precisionStep: Int
+    let autoCutEnabled: Bool
+    let clipAnalysisProgress: Double?
+    /// Apply settings without starting (owner: Apply / Start 분리).
+    let onApply: (EditorInterfaceSettings, Bool) -> Void
+    /// Apply settings and start the VAD run.
+    let onStart: (EditorInterfaceSettings, Bool) -> Void
     let onOpenAdvanced: (EditorInterfaceSettings) -> Void
+    let onChangePrecision: (Int) -> Void
+    let onChangeAutoCut: (Bool) -> Void
     let onStartClipAnalysis: () -> Void
     let onDismiss: () -> Void
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.appUILocalization) private var appUILocalization
+    @State private var selectedTab: Tab = .vad
     @State private var draftEnabled: Bool
     @State private var draftSelectionMode: WaveformVADSelectionMode
     @State private var draftPresetLevel: Int
@@ -20,8 +34,14 @@ struct WaveformVADRunPopupView: View {
         settings: EditorInterfaceSettings,
         loadState: WaveformSpeechRegionLoadState,
         hasExistingClipSplits: Bool = false,
-        onApplyAndStart: @escaping (EditorInterfaceSettings, Bool) -> Void,
+        precisionStep: Int = 0,
+        autoCutEnabled: Bool = false,
+        clipAnalysisProgress: Double? = nil,
+        onApply: @escaping (EditorInterfaceSettings, Bool) -> Void = { _, _ in },
+        onStart: @escaping (EditorInterfaceSettings, Bool) -> Void,
         onOpenAdvanced: @escaping (EditorInterfaceSettings) -> Void,
+        onChangePrecision: @escaping (Int) -> Void = { _ in },
+        onChangeAutoCut: @escaping (Bool) -> Void = { _ in },
         onStartClipAnalysis: @escaping () -> Void = {},
         onDismiss: @escaping () -> Void
     ) {
@@ -29,28 +49,30 @@ struct WaveformVADRunPopupView: View {
         self.settings = normalized
         self.loadState = loadState
         self.hasExistingClipSplits = hasExistingClipSplits
-        self.onApplyAndStart = onApplyAndStart
+        self.precisionStep = precisionStep
+        self.autoCutEnabled = autoCutEnabled
+        self.clipAnalysisProgress = clipAnalysisProgress
+        self.onApply = onApply
+        self.onStart = onStart
         self.onOpenAdvanced = onOpenAdvanced
+        self.onChangePrecision = onChangePrecision
+        self.onChangeAutoCut = onChangeAutoCut
         self.onStartClipAnalysis = onStartClipAnalysis
         self.onDismiss = onDismiss
         _draftEnabled = State(initialValue: normalized.waveformVADEnabled)
         _draftSelectionMode = State(initialValue: normalized.waveformVADSelectionMode)
         _draftPresetLevel = State(initialValue: normalized.waveformVADPresetLevel)
-        // Default to "start fresh" when the timeline is already split, so a re-run
-        // re-detects from scratch (owner intent) rather than silently no-op.
         _draftStartFresh = State(initialValue: hasExistingClipSplits)
     }
 
     private var isLoading: Bool {
-        if case .loading = loadState {
-            return true
-        }
+        if case .loading = loadState { return true }
         return false
     }
 
-    private var canApplyAndStart: Bool {
-        draftEnabled && !isLoading
-    }
+    private var isAnalyzing: Bool { clipAnalysisProgress != nil }
+
+    private var canStartVAD: Bool { draftEnabled && !isLoading }
 
     private var appliedSettings: EditorInterfaceSettings {
         var copy = settings
@@ -68,14 +90,13 @@ struct WaveformVADRunPopupView: View {
 
             VStack(alignment: .leading, spacing: 12) {
                 header
-                toggleRow
-                if hasExistingClipSplits {
-                    freshRow
+                tabBar
+                switch selectedTab {
+                case .vad:
+                    vadTab
+                case .cut:
+                    cutTab
                 }
-                presetRow
-                modeRow
-                clipAnalysisRow
-                footer
             }
             .padding(14)
             .frame(width: 390)
@@ -89,98 +110,92 @@ struct WaveformVADRunPopupView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(uiText(AppUIStrings.settingsWaveformVADTitle))
+            Text("영상 분석")
                 .font(.system(size: 16, weight: .bold))
                 .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-            Text(uiText(AppUIStrings.settingsWaveformVADDetail))
+            Text("음성(VAD)과 영상 컷 분석을 한곳에서 실행합니다.")
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
 
-    private var toggleRow: some View {
-        HStack(spacing: 10) {
-            Text(uiText(AppUIStrings.settingsWaveformVADTitle))
-                .font(.system(size: 13, weight: .bold))
-                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-            Spacer(minLength: 8)
-            Button {
-                draftEnabled.toggle()
-            } label: {
-                ZStack {
-                    Capsule()
-                        .fill(
-                            draftEnabled
-                                ? editorInterfaceSettings.palette.accentPrimaryStrongFill
-                                : editorInterfaceSettings.palette.subtleControlFill
-                        )
-                        .frame(width: 44, height: 24)
-                    Circle()
-                        .fill(
-                            draftEnabled
-                                ? editorInterfaceSettings.palette.accentOnPrimary.opacity(0.94)
-                                : editorInterfaceSettings.palette.primaryText
-                        )
-                        .frame(width: 18, height: 18)
-                        .offset(x: draftEnabled ? 9 : -9)
-                }
-            }
-            .buttonStyle(.plain)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(uiText(AppUIStrings.settingsWaveformVADTitle))
-            .accessibilityValue(draftEnabled ? "on" : "off")
-            .accessibilityIdentifier("toggle.waveform_vad_run.enabled")
+    private var tabBar: some View {
+        HStack(spacing: 8) {
+            tabButton(title: "VAD", tab: .vad, accessibilityID: "button.video_analysis.tab.vad")
+            tabButton(title: "컷 분석", tab: .cut, accessibilityID: "button.video_analysis.tab.cut")
         }
-        .padding(10)
-        .background(editorInterfaceSettings.palette.panelBackgroundAlt)
-        .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+    }
+
+    private func tabButton(title: String, tab: Tab, accessibilityID: String) -> some View {
+        Button {
+            selectedTab = tab
+        } label: {
+            Text(title)
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(selectedTab == tab
+                    ? editorInterfaceSettings.palette.accentOnPrimary
+                    : editorInterfaceSettings.palette.primaryText)
+                .frame(maxWidth: .infinity, minHeight: 34)
+                .background(selectedTab == tab
+                    ? editorInterfaceSettings.palette.accentPrimaryStrongFill
+                    : editorInterfaceSettings.palette.panelBackgroundAlt)
+                .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(accessibilityID)
+    }
+
+    // MARK: - VAD tab
+
+    private var vadTab: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            toggleRow
+            if hasExistingClipSplits {
+                freshRow
+            }
+            presetRow
+            modeRow
+            autoCutRow
+            vadFooter
+        }
+    }
+
+    private var toggleRow: some View {
+        settingToggleRow(
+            title: uiText(AppUIStrings.settingsWaveformVADTitle),
+            detail: nil,
+            isOn: draftEnabled,
+            accessibilityID: "toggle.waveform_vad_run.enabled"
+        ) {
+            draftEnabled.toggle()
+        }
     }
 
     private var freshRow: some View {
-        HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text("새로 시작 (전체 초기화)")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                Text(draftStartFresh
-                    ? "기존 컷 분할을 초기화하고 처음부터 다시 검출합니다."
-                    : "기존 컷 분할을 유지하고 새 경계만 추가합니다.")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 8)
-            Button {
-                draftStartFresh.toggle()
-            } label: {
-                ZStack {
-                    Capsule()
-                        .fill(
-                            draftStartFresh
-                                ? editorInterfaceSettings.palette.accentPrimaryStrongFill
-                                : editorInterfaceSettings.palette.subtleControlFill
-                        )
-                        .frame(width: 44, height: 24)
-                    Circle()
-                        .fill(
-                            draftStartFresh
-                                ? editorInterfaceSettings.palette.accentOnPrimary.opacity(0.94)
-                                : editorInterfaceSettings.palette.primaryText
-                        )
-                        .frame(width: 18, height: 18)
-                        .offset(x: draftStartFresh ? 9 : -9)
-                }
-            }
-            .buttonStyle(.plain)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("새로 시작")
-            .accessibilityValue(draftStartFresh ? "on" : "off")
-            .accessibilityIdentifier("toggle.waveform_vad_run.start_fresh")
+        settingToggleRow(
+            title: "새로 시작 (전체 초기화)",
+            detail: draftStartFresh
+                ? "기존 컷 분할을 초기화하고 처음부터 다시 검출합니다."
+                : "기존 컷 분할을 유지하고 새 경계만 추가합니다.",
+            isOn: draftStartFresh,
+            accessibilityID: "toggle.waveform_vad_run.start_fresh"
+        ) {
+            draftStartFresh.toggle()
         }
-        .padding(10)
-        .background(editorInterfaceSettings.palette.panelBackgroundAlt)
-        .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+    }
+
+    private var autoCutRow: some View {
+        settingToggleRow(
+            title: "자동 컷 경계",
+            detail: autoCutEnabled
+                ? "VAD 실행 시 영상 컷 경계도 함께 검출해 클립을 나눕니다."
+                : "VAD는 음성 구간만 검출합니다.",
+            isOn: autoCutEnabled,
+            accessibilityID: "toggle.waveform_vad_run.auto_cut"
+        ) {
+            onChangeAutoCut(!autoCutEnabled)
+        }
     }
 
     private var presetRow: some View {
@@ -241,40 +256,8 @@ struct WaveformVADRunPopupView: View {
         }
     }
 
-    /// Standalone video clip-cut analysis, separated from speech VAD (owner V1).
-    /// Runs frame-precise scene-cut detection and splits the timeline at each cut,
-    /// independent of the VAD toggle above.
-    private var clipAnalysisRow: some View {
-        HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text("영상 컷 분석 (클립 분리)")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                Text("음성 VAD와 별개로, 영상 장면 전환을 1프레임 정밀도로 찾아 클립을 나눕니다.")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 8)
-            footerButton(
-                title: "분석 시작",
-                accessibilityID: "button.waveform_vad_run.clip_analysis",
-                isProminent: false,
-                isEnabled: !isLoading
-            ) {
-                guard !isLoading else { return }
-                onStartClipAnalysis()
-                onDismiss()
-            }
-        }
-        .padding(10)
-        .background(editorInterfaceSettings.palette.panelBackgroundAlt)
-        .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
-    }
-
-    private var footer: some View {
+    private var vadFooter: some View {
         HStack(spacing: 8) {
-            Spacer(minLength: 0)
             footerButton(
                 title: uiText(AppUIStrings.settingsWaveformVADAdvancedTitle),
                 accessibilityID: "button.waveform_vad_run.advanced",
@@ -283,16 +266,176 @@ struct WaveformVADRunPopupView: View {
             ) {
                 onOpenAdvanced(appliedSettings)
             }
+            Spacer(minLength: 0)
             footerButton(
-                title: uiText(AppUIStrings.settingsWaveformVADApplyAndStartTitle),
-                accessibilityID: "button.waveform_vad_run.apply_start",
-                isProminent: true,
-                isEnabled: canApplyAndStart
+                title: "적용",
+                accessibilityID: "button.waveform_vad_run.apply",
+                isProminent: false,
+                isEnabled: !isLoading
             ) {
-                guard canApplyAndStart else { return }
-                onApplyAndStart(appliedSettings, hasExistingClipSplits && draftStartFresh)
+                onApply(appliedSettings, hasExistingClipSplits && draftStartFresh)
+            }
+            footerButton(
+                title: "시작",
+                accessibilityID: "button.waveform_vad_run.start",
+                isProminent: true,
+                isEnabled: canStartVAD
+            ) {
+                guard canStartVAD else { return }
+                onStart(appliedSettings, hasExistingClipSplits && draftStartFresh)
             }
         }
+    }
+
+    // MARK: - Cut analysis tab
+
+    private var cutTab: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("영상 컷 분석 (클립 분리)")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                Text("음성 VAD와 별개로, 영상 장면 전환을 1프레임 정밀도로 찾아 클립을 나눕니다.")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            precisionRow
+            if let progress = clipAnalysisProgress {
+                progressRow(progress: progress)
+            }
+            cutFooter
+        }
+    }
+
+    private var precisionRow: some View {
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("정밀도")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                Text("높을수록 더 많은/미세한 컷을 잡고, 낮을수록 확실한 컷만 잡습니다. (−10 ~ +10)")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            stepButton(
+                title: "-",
+                accessibilityID: "button.clip_analysis.precision.decrease",
+                isEnabled: precisionStep > ClipAnalysisSettingsStore.minimumPrecisionStep && !isAnalyzing
+            ) {
+                onChangePrecision(ClipAnalysisSettingsStore.clampedPrecisionStep(precisionStep - 1))
+            }
+            Text("\(precisionStep > 0 ? "+" : "")\(precisionStep)")
+                .font(.system(size: 12, weight: .bold, design: .monospaced))
+                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                .frame(minWidth: 44, minHeight: 30)
+                .background(editorInterfaceSettings.palette.badgeBackground)
+                .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+            stepButton(
+                title: "+",
+                accessibilityID: "button.clip_analysis.precision.increase",
+                isEnabled: precisionStep < ClipAnalysisSettingsStore.maximumPrecisionStep && !isAnalyzing
+            ) {
+                onChangePrecision(ClipAnalysisSettingsStore.clampedPrecisionStep(precisionStep + 1))
+            }
+        }
+        .padding(10)
+        .background(editorInterfaceSettings.palette.panelBackgroundAlt)
+        .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+    }
+
+    private func progressRow(progress: Double) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("분석 중…")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                Spacer()
+                Text("\(Int((progress * 100).rounded()))%")
+                    .font(.system(size: 12, weight: .bold, design: .monospaced))
+                    .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+            }
+            GeometryReader { geometry in
+                ZStack(alignment: .leading) {
+                    Rectangle()
+                        .fill(editorInterfaceSettings.palette.subtleControlFill)
+                    Rectangle()
+                        .fill(editorInterfaceSettings.palette.accentPrimaryStrongFill)
+                        .frame(width: max(0, min(1, progress)) * geometry.size.width)
+                }
+            }
+            .frame(height: 8)
+            .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+        }
+        .padding(10)
+        .background(editorInterfaceSettings.palette.panelBackgroundAlt)
+        .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+        .accessibilityIdentifier("progress.clip_analysis")
+    }
+
+    private var cutFooter: some View {
+        HStack(spacing: 8) {
+            Spacer(minLength: 0)
+            footerButton(
+                title: isAnalyzing ? "분석 중…" : "분석 시작",
+                accessibilityID: "button.waveform_vad_run.clip_analysis",
+                isProminent: true,
+                isEnabled: !isLoading && !isAnalyzing
+            ) {
+                guard !isLoading, !isAnalyzing else { return }
+                onStartClipAnalysis()
+            }
+        }
+    }
+
+    // MARK: - Shared controls
+
+    private func settingToggleRow(
+        title: String,
+        detail: String?,
+        isOn: Bool,
+        accessibilityID: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                if let detail {
+                    Text(detail)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 8)
+            Button(action: action) {
+                ZStack {
+                    Capsule()
+                        .fill(isOn
+                            ? editorInterfaceSettings.palette.accentPrimaryStrongFill
+                            : editorInterfaceSettings.palette.subtleControlFill)
+                        .frame(width: 44, height: 24)
+                    Circle()
+                        .fill(isOn
+                            ? editorInterfaceSettings.palette.accentOnPrimary.opacity(0.94)
+                            : editorInterfaceSettings.palette.primaryText)
+                        .frame(width: 18, height: 18)
+                        .offset(x: isOn ? 9 : -9)
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(title)
+            .accessibilityValue(isOn ? "on" : "off")
+            .accessibilityIdentifier(accessibilityID)
+        }
+        .padding(10)
+        .background(editorInterfaceSettings.palette.panelBackgroundAlt)
+        .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
     }
 
     private func modeButton(

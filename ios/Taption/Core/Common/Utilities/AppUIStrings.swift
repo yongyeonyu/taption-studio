@@ -72,6 +72,8 @@ enum AppUIStrings {
     static let settingsWaveformResolutionStandardTitle = "Standard"
     static let settingsWaveformResolutionHighTitle = "High"
     static let settingsWaveformVADTitle = "VAD"
+    /// Bottom-menu label for the combined video-analysis menu (VAD + cut analysis).
+    static let videoAnalysisMenuTitle = "영상 분석"
     static let settingsWaveformVADDetail = "Turn waveform speech detection on or off. Choose a simple preset from 0 to 20, or switch to User Settings and save every advanced detection value."
     static let settingsWaveformVADPresetTitle = "Preset"
     static let settingsWaveformVADPresetDetail = "0 is conservative and 20 is sensitive."

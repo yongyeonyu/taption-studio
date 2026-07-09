@@ -246,8 +246,11 @@ extension ContentViewModel {
                     // wants the detected cuts as clip boundaries and can merge any
                     // unwanted one with clip-join. Frames already on a boundary are
                     // skipped, so a re-scan does not duplicate splits.
+                    // auto-cut toggle (VAD 하단 "자동 컷 경계"): only split clips at
+                    // detected cuts during a VAD run when the owner has opted in;
+                    // otherwise VAD only produces speech regions.
                     let autoSplitFrames = result.frames.isEmpty ? confirmedFrames : result.frames
-                    if !autoSplitFrames.isEmpty {
+                    if self.autoCutBoundaryDuringVADEnabled, !autoSplitFrames.isEmpty {
                         self.autoSplitNLETimelineAtConfirmedCutBoundaries(autoSplitFrames)
                     }
                     let detectedFramesWereFound = !result.frames.isEmpty
@@ -362,9 +365,12 @@ extension ContentViewModel {
                     "total_frames": .int(totalFrames),
                     "fps": .double(fps),
                     "duration_sec": .double(duration),
-                    "did_reset_existing_splits": .bool(didResetSplits)
+                    "did_reset_existing_splits": .bool(didResetSplits),
+                    "precision_step": .int(clipAnalysisPrecisionStep)
                 ]
             )
+            clipAnalysisProgress = 0
+            let precisionStep = clipAnalysisPrecisionStep
             cutBoundaryDetectionTask = Task(priority: .userInitiated) { [weak self] in
                 guard !Task.isCancelled else { return }
                 let result = await VideoCutBoundaryBackgroundDetector.detectPreciseClipCuts(
@@ -372,10 +378,17 @@ extension ContentViewModel {
                     fps: fps,
                     totalFrames: totalFrames,
                     duration: duration,
-                    speechRanges: speechRanges
+                    precisionStep: precisionStep,
+                    speechRanges: speechRanges,
+                    onProgress: { fraction in
+                        Task { @MainActor [weak self] in
+                            self?.clipAnalysisProgress = min(1, max(0, fraction))
+                        }
+                    }
                 )
                 await MainActor.run { [weak self] in
                     guard let self else { return }
+                    self.clipAnalysisProgress = nil
                     guard self.videoState.totalFrames == totalFrames else {
                         self.cutBoundaryDetectionLastStatus = "clip_analysis_stale"
                         self.cutBoundaryDetectionTask = nil

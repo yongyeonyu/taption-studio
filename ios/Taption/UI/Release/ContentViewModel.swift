@@ -337,6 +337,20 @@ final class ContentViewModel: ObservableObject {
     /// entry must use this instead (owner P1: recent showed "001" / "78-clips"
     /// instead of the video title).
     @Published var primaryMediaDisplayName: String = ""
+    /// "클립 분석" precision slider (−10…+10, 0 = default). Higher catches more/subtler
+    /// cuts, lower is stricter. Shared by the standalone clip-analysis run and the
+    /// VAD-integrated auto-cut. Persisted so the choice survives relaunch.
+    @Published var clipAnalysisPrecisionStep: Int = ClipAnalysisSettingsStore.loadPrecisionStep() {
+        didSet { ClipAnalysisSettingsStore.savePrecisionStep(clipAnalysisPrecisionStep) }
+    }
+    /// Whether a VAD run also detects + splits video cut boundaries (owner: VAD 하단
+    /// "자동 컷 경계" on/off). Off = VAD only does speech regions.
+    @Published var autoCutBoundaryDuringVADEnabled: Bool = ClipAnalysisSettingsStore.loadAutoCutEnabled() {
+        didSet { ClipAnalysisSettingsStore.saveAutoCutEnabled(autoCutBoundaryDuringVADEnabled) }
+    }
+    /// 0…1 progress of an in-flight clip analysis, or nil when idle (drives the
+    /// analysis progress bar, mirroring auto-subtitle recognition).
+    @Published var clipAnalysisProgress: Double?
     @Published var projectEditableFinalTrackURL: URL?
     @Published var recentProjects: [RecentProjectEntry]
     @Published var voiceInputSpeechSessionState: VoiceSegmentSpeechInputSessionState?
