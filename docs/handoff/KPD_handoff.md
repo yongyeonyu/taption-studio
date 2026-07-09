@@ -45,8 +45,14 @@ load가 안 읽음**. `.aissproj` 경로는 `restorePhotoLibraryVideoForProjectL
 수정: `mediaExists=false`면 사이드카 `photoLibraryIdentifier`로 `replaceSelectedPhotoLibraryVideo`(restore guard용
 identity 설정) + `restorePhotoLibraryVideoForProjectLoad` 호출(aissproj와 동일). 보안스코프 북마크 경로는 후속.
 
+**A5 후속(오너: "영상은 불러와짐, 근데 자막 전부 오류 빨강"):** 빨강 = 타이밍 겹침(overlap). FCPXML이 자막시간을
+rational 프레임으로 왕복하며 1프레임 겹침을 재유입 → 전 행 빨강. `.aissproj` 로드는 line 627에서
+`autoRepairImportedSubtitleErrorsIfNeeded(context:"project_load")`로 자동복구하나 `loadFCPXMLProject`엔 없었음(영상
+수동로드 시 MediaOpen `video_metadata` 복구가 돌아서 "영상 불러오면 자막 수정됨"이던 것). 수정: `loadFCPXMLProject`가
+`autoRepairImportedSubtitleErrorsIfNeeded(context:"fcpxml_load")` 호출 → 재오픈 즉시 겹침 자동복구.
+
 요청(Dex): generic 빌드 통과 + HEAD 재설치. 회신 re: KPD-057.
-요청(오너): FCPXML 프로젝트 저장→재오픈 시 **영상+파형 자동 연결** + 자막 정상 확인.
+요청(오너): FCPXML 프로젝트 저장→재오픈 시 **영상+파형 자동 연결** + **자막 빨강오류 없이 정상** 확인.
 
 ### [KPD-056] `<<`/`>>` 연타 시 편집 키보드 유실 — 보존 arm + focus-transfer coalesce, 빌드 + 오너 재현 검증 요청
 - status: OPEN

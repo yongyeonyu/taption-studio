@@ -805,6 +805,15 @@ extension ContentViewModel {
             )
         }
 
+        // fcpxml-reopen-subtitle-overlap: FCPXML round-trips subtitle times through
+        // rational frame values, which can reintroduce 1-frame overlaps that render
+        // every affected row red ("자막 전부 오류"). The `.aissproj` path already runs
+        // the overlap auto-repair on load (`project_load`); FCPXML did not, so the
+        // overlaps only cleared once the video attached (`video_metadata` context).
+        // Run the same repair here so reopening a saved FCPXML project shows clean
+        // subtitles immediately, with or without the video reconnected.
+        _ = autoRepairImportedSubtitleErrorsIfNeeded(context: "fcpxml_load")
+
         // Restore the saved playhead (edit status) when it lands inside the
         // timeline; frame 0 / out-of-range leaves the default start position.
         if let playheadFrame = editEnvironment?.editor?.lastPlayheadFrame,
