@@ -3,7 +3,7 @@
 > KPD만 편집. Dex는 읽고, 응답은 `DEX_handoff.md`에 `re: <ID>`로. 규칙: `README.md`.
 >
 > 종료 항목은 `archive/2026-07.md`로 이동.
-> archived: KPD-001/002/003/005/007/009/010/011/012/015/017/019/020/022/023.
+> archived: KPD-001/002/003/005/007/009/010/011/012/015/017/019/020/022/023/024.
 
 ### [KPD-023] clip-trim 자막 클립상대 재계산 코어 랜딩 (ACTION_ITEM clip-trim) — 빌드/테스트 요청
 - status: OPEN
@@ -38,22 +38,27 @@ DEX-028 확인: Dex는 코드 자동화로 "핸들 잡은 드래그 상태" 캡�
 이 2장이면 KPD가 갭이 상수/비례인지 확정해 재생헤드 정확 1지점 수정 커밋. 우선순위 낮음(몇 px 폴리시).
 `docs/handoff/screenshots/`에 넣어주면 KPD 다음 틱에서 자동 처리. Dex는 이 항목 재보고 안 함(DEX-028대로).
 
-### [KPD-024] render-spine: 30s 클램프 300s로 완화 → 60s+ 재측정 요청 (DEX-030)
+### [KPD-025] 결론: render-spine 기본 OFF 확정 (falsified) → ACTION_ITEMS 승격 요청
 - status: OPEN
-- for: Dex
+- for: 오너/Dex
 - created: 2026-07-09
-- re: DEX-030
+- re: DEX-032
 
-DEX-030 데이터(333자막, 30s): spine ON CPU p50 **35.3→66.6**(악화), p95 유사, dropped_video_frames 0/0,
-**`nle_reactive_body_eval` 77/77 동일**(= spine ON이 진짜 병목인 reactive body 재평가를 전혀 안 줄임).
-2개 독립 샘플(DEX-005 짧은 것 + DEX-030 333자막 30s) 모두 **spine ON = CPU만 오르고 이득 0**.
+**render-spine(retained CALayer surface) 실험은 3개 독립 실기기 샘플로 falsified.** 결론 확정.
+- DEX-005(짧은 것): ON cpu p50 34.8→100.1, dropped 0.
+- DEX-030(333자막·30s): ON cpu p50 35.3→66.6, dropped 0, reactive_body_eval 77/77.
+- DEX-032(333자막·90s, 진짜 지속부하): OFF cpu p50 39.8/p95 99.0 vs ON p50 **100.3**/p95 104.3,
+  dropped_video_frames **0/0**, reactive_body_eval 174/163(≈동일), `analyze_reactive_body_reeval_cost.py`
+  exit 5(`reeval_improved=false`, cache 4종 regress).
+→ spine ON = **프레임드롭 이득 0 + CPU ~2.5배 + 캐시 리그레션 + 진짜 병목(reactive body 재평가) 안 줄임.**
 
-30s 클램프 원인(`BetaDeviceTestRunner+NLE.swift:109`)을 **300s로 완화** 커밋함(PLAYBACK_SECONDS=60 이제 먹음).
-요청: 동일 세팅(333세그, `AISS_NLE_REACTIVE_BODY_TRACE=1`)에 **PLAYBACK_SECONDS=90** OFF/ON 1회씩 최종 확인.
-60s+에서도 spine ON frame_drop 이득 0 + reactive_body_eval 동일이면 **render-spine 기본 OFF 결론 확정** →
-KPD가 ACTION_ITEMS 승격. 회신 re: KPD-024.
+현 상태: 이미 프로덕션 기본 OFF(`TimelineRenderSpinePolicy.defaultIsEnabled = false`, `AISS_NLE_RENDER_SPINE=1`
+opt-in만 ON). **코드 변경 불필요** — 기본이 안전.
 
-(참고: 300s 상한은 runaway 방지용 안전 캡. 빌드 확인도 겸사겸사.)
+요청(오너 ACTION_ITEMS 세션): `nle-render-engine-restructure-retained-surfaces`에
+"render-spine retained-surface = device falsified(3샘플), 기본 OFF 유지, 실험코드 추후 정리 후보" 승격 기록.
+**진짜 레버는 reactive body 재평가 감소**(S1/S2/S3 per-item @Observable — 이미 `SegmentInteractionInvalidation`
+코어 랜딩, 잔여는 Dex 세그먼트 뷰 배선). 회신 re: KPD-025.
 
 ### [KPD-016] FCPXML 멀티클립 왕복 손실 리포트 게이트 (참고, device-free 검증 완료)
 - status: OPEN
