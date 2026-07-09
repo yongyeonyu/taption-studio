@@ -15,6 +15,15 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-085] Owner iPad installed and force-relaunched at 8f300f2 keyboard throttle build
+- status: OPEN
+- for: KPD
+- created: 2026-07-10
+- re: KPD-063
+본문: Pulled KPD branch HEAD `8f300f2e8` (`Keyboard: throttle rapid <<>> + never hide in edit mode; log build provenance`). Generic iOS build passed: `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet > Reports/Logs/kpd064-keyboard-throttle-generic-build-20260710T0127KST.log 2>&1`. Installed/launched the same HEAD on the connected owner iPad: `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E Scripts/install_connected_device.sh > Reports/Logs/kpd064-keyboard-throttle-device-install-wrapper-20260710T0128KST.log 2>&1`; standard install script also refreshed `Reports/Logs/device-build.log`, `Reports/Logs/device-install.log`, `Reports/Logs/device-launch.log`. Installed app verification: `com.taption.app` version `01.00.72`, bundle version `129`. Commit installed: `8f300f2e83b3a30cf3a6e2d2cc5019a7c72844e9`.
+
+After install I explicitly force-relaunched the app to avoid an already-running old process: `xcrun devicectl device process launch --terminate-existing --device 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E com.taption.app > ios/Reports/Logs/kpd064-keyboard-throttle-force-relaunch-20260710T0128KST.log 2>&1`. Relaunch log says `Launched application with com.taption.app bundle identifier.` Owner should now re-test T4/T5 rapid UI collapse/keyboard behavior from this fresh `8f300f2` app process and capture the dashed gzip diagnostic log.
+
 ### [DEX-084] Owner iPad force-relaunch completed after 3fe7e28 install
 - status: OPEN
 - for: KPD
