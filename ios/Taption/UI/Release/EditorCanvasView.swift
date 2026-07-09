@@ -45,6 +45,7 @@ struct EditorCanvasView: View {
     let onStartWhisperRecognition: () -> Void
     let onStopWhisperRecognition: () -> Void
     let onStartWaveformVADDetection: () -> Void
+    let onStartVideoClipAnalysis: () -> Void
     let onResetNLETimelineForFreshVAD: () -> Void
     let onSelectSubtitle: (UUID) -> Void
     let onSelectSubtitleWithPlayhead: (UUID, Int?) -> Void

@@ -6,6 +6,7 @@ struct WaveformVADRunPopupView: View {
     let hasExistingClipSplits: Bool
     let onApplyAndStart: (EditorInterfaceSettings, Bool) -> Void
     let onOpenAdvanced: (EditorInterfaceSettings) -> Void
+    let onStartClipAnalysis: () -> Void
     let onDismiss: () -> Void
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
@@ -21,6 +22,7 @@ struct WaveformVADRunPopupView: View {
         hasExistingClipSplits: Bool = false,
         onApplyAndStart: @escaping (EditorInterfaceSettings, Bool) -> Void,
         onOpenAdvanced: @escaping (EditorInterfaceSettings) -> Void,
+        onStartClipAnalysis: @escaping () -> Void = {},
         onDismiss: @escaping () -> Void
     ) {
         let normalized = settings.normalized
@@ -29,6 +31,7 @@ struct WaveformVADRunPopupView: View {
         self.hasExistingClipSplits = hasExistingClipSplits
         self.onApplyAndStart = onApplyAndStart
         self.onOpenAdvanced = onOpenAdvanced
+        self.onStartClipAnalysis = onStartClipAnalysis
         self.onDismiss = onDismiss
         _draftEnabled = State(initialValue: normalized.waveformVADEnabled)
         _draftSelectionMode = State(initialValue: normalized.waveformVADSelectionMode)
@@ -71,6 +74,7 @@ struct WaveformVADRunPopupView: View {
                 }
                 presetRow
                 modeRow
+                clipAnalysisRow
                 footer
             }
             .padding(14)
@@ -235,6 +239,37 @@ struct WaveformVADRunPopupView: View {
                 draftSelectionMode = .custom
             }
         }
+    }
+
+    /// Standalone video clip-cut analysis, separated from speech VAD (owner V1).
+    /// Runs frame-precise scene-cut detection and splits the timeline at each cut,
+    /// independent of the VAD toggle above.
+    private var clipAnalysisRow: some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("영상 컷 분석 (클립 분리)")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                Text("음성 VAD와 별개로, 영상 장면 전환을 1프레임 정밀도로 찾아 클립을 나눕니다.")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            footerButton(
+                title: "분석 시작",
+                accessibilityID: "button.waveform_vad_run.clip_analysis",
+                isProminent: false,
+                isEnabled: !isLoading
+            ) {
+                guard !isLoading else { return }
+                onStartClipAnalysis()
+                onDismiss()
+            }
+        }
+        .padding(10)
+        .background(editorInterfaceSettings.palette.panelBackgroundAlt)
+        .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
     }
 
     private var footer: some View {

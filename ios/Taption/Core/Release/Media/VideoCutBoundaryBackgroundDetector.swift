@@ -111,6 +111,40 @@ nonisolated enum VideoCutBoundaryDetectionPolicy {
         return result.sorted()
     }
 
+    /// Given frame-adjacent samples densely covering a small window, return the
+    /// exact frame where the largest visual discontinuity occurs. The coarse scan
+    /// only locates a cut to within its (multi-second) sample step, so the standalone
+    /// "클립 분석" (clip analysis) refines each provisional boundary to 1-frame
+    /// precision by frame-stepping the window and picking the peak transition.
+    ///
+    /// Returns nil when the window has no clear discontinuity (fewer than two
+    /// samples, or the peak score is negligible), so the caller can keep the
+    /// provisional frame rather than snap to noise.
+    static func refinedCutFrame(
+        from fineSamples: [VideoCutBoundaryDetectionSample],
+        minimumTransitionScore: Double = 0.08
+    ) -> Int? {
+        let ordered = fineSamples.sorted { $0.frame < $1.frame }
+        guard ordered.count >= 2 else { return nil }
+        var bestFrame: Int?
+        var bestScore = 0.0
+        for (previous, current) in zip(ordered, ordered.dropFirst()) {
+            // A gap between samples means a decode dropout; skip it rather than
+            // attribute the accumulated delta to a single frame boundary.
+            guard current.frame - previous.frame <= 2 else { continue }
+            let histogramDelta = histogramDistance(previous.lumaHistogram, current.lumaHistogram)
+            let lumaDelta = abs(current.luma - previous.luma)
+            let edgeDelta = abs(current.edge - previous.edge)
+            let score = histogramDelta * 0.70 + lumaDelta * 0.20 + edgeDelta * 0.10
+            if score > bestScore {
+                bestScore = score
+                bestFrame = current.frame
+            }
+        }
+        guard bestScore >= minimumTransitionScore else { return nil }
+        return bestFrame
+    }
+
     private static func histogramDistance(_ lhs: [Double], _ rhs: [Double]) -> Double {
         let count = min(lhs.count, rhs.count)
         guard count > 0 else { return 0 }
@@ -330,6 +364,101 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
             frames: frames,
             sampleCount: samples.count,
             verificationSampleCount: verificationSamples.count,
+            verificationResults: verificationResults,
+            durationSeconds: Date().timeIntervalSince(started)
+        )
+    }
+
+    /// Standalone frame-precise video-cut detection for the "클립 분석" (clip
+    /// analysis) menu, decoupled from speech VAD. It samples finely (default every
+    /// ~0.35s so a provisional boundary is at most ~0.35s off) and then frame-steps
+    /// a window around each provisional cut to snap it to the exact 1-frame boundary
+    /// (owner V1: "1프레임 오차마저도 정밀하게 컷의 경계를 찾아서 분리").
+    static func detectPreciseClipCuts(
+        in asset: AVAsset,
+        fps: Double,
+        totalFrames: Int,
+        duration: TimeInterval,
+        coarseSampleInterval: TimeInterval = 0.35,
+        maximumCoarseSampleCount: Int = 1200,
+        speechRanges: [WaveformSpeechRange] = []
+    ) async -> VideoCutBoundaryDetectionResult {
+        let started = Date()
+        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
+        guard totalFrames > 1, duration > 0, normalizedFPS > 0 else {
+            return VideoCutBoundaryDetectionResult(
+                frames: [], sampleCount: 0, verificationSampleCount: 0,
+                verificationResults: [], durationSeconds: 0
+            )
+        }
+
+        // Coarse pass: dense enough that the provisional error is under the sample
+        // interval, keeping the frame-step refinement window small.
+        let interval = max(0.1, coarseSampleInterval)
+        let coarseCount = min(maximumCoarseSampleCount, max(2, Int((duration / interval).rounded(.up))))
+        let coarseTimes = (0..<coarseCount).map { index -> NSValue in
+            let seconds = min(duration, (Double(index) + 0.5) * (duration / Double(coarseCount)))
+            return NSValue(time: CMTime(seconds: seconds, preferredTimescale: 600))
+        }
+        let coarseSamples = await imageSamples(from: asset, times: coarseTimes, fps: normalizedFPS)
+        let minimumDistance = max(12, Int((normalizedFPS * 0.45).rounded()))
+        let provisionalFrames = VideoCutBoundaryDetectionPolicy.detectedFrames(
+            from: coarseSamples,
+            totalFrames: totalFrames,
+            minimumDistanceFrames: minimumDistance
+        )
+        guard !provisionalFrames.isEmpty else {
+            return VideoCutBoundaryDetectionResult(
+                frames: [], sampleCount: coarseSamples.count, verificationSampleCount: 0,
+                verificationResults: [], durationSeconds: Date().timeIntervalSince(started)
+            )
+        }
+
+        // Fine pass: frame-step a window spanning the coarse interval on each side of
+        // every provisional boundary, then snap to the peak transition frame.
+        let fineRadiusFrames = max(2, Int((interval * normalizedFPS).rounded()) + 2)
+        let clampedMaxFrame = max(1, totalFrames - 1)
+        let fineFrames = Set(provisionalFrames.flatMap { frame -> [Int] in
+            let center = min(max(1, frame), clampedMaxFrame)
+            return ((center - fineRadiusFrames)...(center + fineRadiusFrames)).map {
+                min(max(0, $0), clampedMaxFrame)
+            }
+        }).sorted()
+        let fineTimes = fineFrames.map { frame in
+            NSValue(time: CMTime(seconds: Double(frame) / normalizedFPS, preferredTimescale: 60_000))
+        }
+        let fineSamples = await imageSamples(
+            from: asset,
+            times: fineTimes,
+            fps: normalizedFPS,
+            requestedTimeToleranceBefore: .zero,
+            requestedTimeToleranceAfter: .zero
+        )
+
+        var refinedFrames: [Int] = []
+        for provisional in provisionalFrames {
+            let window = fineSamples.filter { abs($0.frame - provisional) <= fineRadiusFrames }
+            let refined = VideoCutBoundaryDetectionPolicy.refinedCutFrame(from: window) ?? provisional
+            let clamped = min(max(1, refined), clampedMaxFrame)
+            if !refinedFrames.contains(where: { abs($0 - clamped) < minimumDistance }) {
+                refinedFrames.append(clamped)
+            }
+        }
+        refinedFrames.sort()
+
+        let verificationResults = refinedFrames.map { frame in
+            VideoCutBoundaryVerificationPolicy.verify(
+                provisionalFrame: frame,
+                samples: fineSamples.filter { abs($0.frame - frame) <= 2 },
+                sourceFPS: normalizedFPS,
+                totalFrames: totalFrames,
+                speechRanges: speechRanges
+            )
+        }
+        return VideoCutBoundaryDetectionResult(
+            frames: refinedFrames,
+            sampleCount: coarseSamples.count,
+            verificationSampleCount: fineSamples.count,
             verificationResults: verificationResults,
             durationSeconds: Date().timeIntervalSince(started)
         )

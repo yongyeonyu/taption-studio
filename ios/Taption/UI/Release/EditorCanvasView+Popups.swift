@@ -943,6 +943,10 @@ extension EditorCanvasView {
                         onRefreshTemporaryWorkspaceUsage()
                         isEditorSettingsPopupPresented = true
                     },
+                    onStartClipAnalysis: {
+                        onStartVideoClipAnalysis()
+                        isWaveformVADPopupPresented = false
+                    },
                     onDismiss: {
                         isWaveformVADPopupPresented = false
                     }

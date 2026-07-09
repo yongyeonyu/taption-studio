@@ -302,6 +302,113 @@ extension ContentViewModel {
             }
         }
 
+        /// Resolves the primary source asset for analysis the same way manual VAD
+        /// does (player-override → file URL → player item), returning it with a
+        /// display name for logging.
+        private func resolvedPrimaryAnalysisAsset() -> (asset: AVAsset, sourceName: String)? {
+            if let runtimeOverrides = loadedMediaRuntimeOverrides,
+               runtimeOverrides.prefersPlayerAssetWaveformReload,
+               let asset = player?.currentItem?.asset,
+               let sourceID = runtimeOverrides.waveformSourceID {
+                return (asset, sourceID)
+            }
+            if let selectedVideoURL {
+                return (AVURLAsset(url: selectedVideoURL), AutomationLogger.pathTail(selectedVideoURL))
+            }
+            if let asset = player?.currentItem?.asset {
+                return (asset, selectedPhotoLibraryVideoIdentifier ?? videoState.sourceName)
+            }
+            return nil
+        }
+
+        /// Standalone "클립 분석" (clip analysis): frame-precise video-cut detection
+        /// decoupled from speech VAD (owner V1). Runs the precise detector, then
+        /// splits the NLE timeline at every refined cut boundary.
+        func startVideoClipAnalysisDetection() {
+            cancelBackgroundCutBoundaryDetection(reason: "clip_analysis_started")
+            let detectionSource = "clip_analysis_precise_detection"
+            let totalFrames = max(0, videoState.totalFrames)
+            let duration = videoState.durationFrameTime
+            guard let resolved = resolvedPrimaryAnalysisAsset(), totalFrames > 1, duration > 0 else {
+                cutBoundaryDetectionLastStatus = "clip_analysis_skipped"
+                cutBoundaryDetectionLastSampleCount = 0
+                logAutomation(
+                    "clip_analysis_scan_skipped",
+                    fields: [
+                        "source": .string(detectionSource),
+                        "total_frames": .int(totalFrames),
+                        "status": .string("missing_asset_or_empty_timeline")
+                    ]
+                )
+                return
+            }
+
+            let asset = resolved.asset
+            let sourceName = resolved.sourceName
+            let fps = videoState.normalizedFPS
+            let speechRanges = waveformSpeechRanges
+            cutBoundaryDetectionLastStatus = "clip_analysis_started"
+            cutBoundaryDetectionLastSampleCount = 0
+            logAutomation(
+                "clip_analysis_scan_started",
+                fields: [
+                    "source": .string(detectionSource),
+                    "source_name": .string(sourceName),
+                    "total_frames": .int(totalFrames),
+                    "fps": .double(fps),
+                    "duration_sec": .double(duration)
+                ]
+            )
+            cutBoundaryDetectionTask = Task(priority: .userInitiated) { [weak self] in
+                guard !Task.isCancelled else { return }
+                let result = await VideoCutBoundaryBackgroundDetector.detectPreciseClipCuts(
+                    in: asset,
+                    fps: fps,
+                    totalFrames: totalFrames,
+                    duration: duration,
+                    speechRanges: speechRanges
+                )
+                await MainActor.run { [weak self] in
+                    guard let self else { return }
+                    guard self.videoState.totalFrames == totalFrames else {
+                        self.cutBoundaryDetectionLastStatus = "clip_analysis_stale"
+                        self.cutBoundaryDetectionTask = nil
+                        return
+                    }
+                    let refinedFrames = result.frames
+                    let verifiedCandidates = refinedFrames.map {
+                        TimelineCutBoundaryCandidate(frame: $0, kind: .exact)
+                    }
+                    self.timelineCutBoundaryCandidates = self.timelineCutBoundaryCandidates.merging(
+                        verifiedCandidates,
+                        totalFrames: totalFrames
+                    )
+                    self.refreshCutBoundaryUnsavedChanges()
+                    var splitCount = 0
+                    if !refinedFrames.isEmpty {
+                        splitCount = self.autoSplitNLETimelineAtConfirmedCutBoundaries(refinedFrames)
+                    }
+                    let status = refinedFrames.isEmpty ? "empty_no_cuts" : "ok"
+                    self.cutBoundaryDetectionLastStatus = "clip_analysis_\(status)"
+                    self.cutBoundaryDetectionLastSampleCount = result.sampleCount
+                    self.logAutomation(
+                        "clip_analysis_scan_completed",
+                        fields: [
+                            "source": .string(detectionSource),
+                            "source_name": .string(sourceName),
+                            "refined_frame_count": .int(refinedFrames.count),
+                            "applied_split_count": .int(splitCount),
+                            "coarse_sample_count": .int(result.sampleCount),
+                            "fine_sample_count": .int(result.verificationSampleCount),
+                            "elapsed_sec": .double(result.durationSeconds),
+                            "status": .string(status)
+                        ]
+                    )
+                    self.cutBoundaryDetectionTask = nil
+                }
+            }
+        }
+
         func startWaveformLoad(from url: URL, requestID: UUID) {
             deferredWaveformStartTask?.cancel()
             let request = WaveformAsyncLoadRequest(

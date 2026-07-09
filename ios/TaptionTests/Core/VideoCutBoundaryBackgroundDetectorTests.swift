@@ -249,6 +249,27 @@ final class VideoCutBoundaryBackgroundDetectorTests: XCTestCase {
         XCTAssertEqual(result.verificationSampleCount, 9)
     }
 
+    func testRefinedCutFrameSnapsToPeakTransitionFrame() {
+        // Dense per-frame window: shot A (frames 58-60) then shot B (61-63).
+        // The exact cut is at frame 61 where the histogram/luma jump.
+        let window = [
+            sample(frame: 58, luma: 0.12, edge: 0.08, bucket: 1),
+            sample(frame: 59, luma: 0.13, edge: 0.08, bucket: 1),
+            sample(frame: 60, luma: 0.12, edge: 0.09, bucket: 1),
+            sample(frame: 61, luma: 0.85, edge: 0.31, bucket: 6),
+            sample(frame: 62, luma: 0.86, edge: 0.30, bucket: 6),
+            sample(frame: 63, luma: 0.85, edge: 0.31, bucket: 6)
+        ]
+        XCTAssertEqual(VideoCutBoundaryDetectionPolicy.refinedCutFrame(from: window), 61)
+    }
+
+    func testRefinedCutFrameReturnsNilForFlatWindow() {
+        let window = (58...63).map { frame in
+            sample(frame: frame, luma: 0.30, edge: 0.10, bucket: 2)
+        }
+        XCTAssertNil(VideoCutBoundaryDetectionPolicy.refinedCutFrame(from: window))
+    }
+
     private func sample(
         frame: Int,
         luma: Double,
