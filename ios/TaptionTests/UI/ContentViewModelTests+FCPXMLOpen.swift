@@ -156,4 +156,12 @@ extension ContentViewModelTests {
         #expect(model.selectedNLEClipID == model.nleTimelineClips.first?.id)
         #expect(model.videoState.currentFrame == 0)
     }
+
+    @Test func fcpxmlProjectSaveURLIsManagedFcpxml() async throws {
+        let model = ContentViewModel(previewMode: false, automationLogger: { _, _ in })
+        let url = model.fcpxmlProjectSaveURL()
+        // Default project format is FCPXML in the managed project directory.
+        #expect(url.pathExtension == "fcpxml")
+        #expect(url.deletingPathExtension().lastPathComponent.isEmpty == false)
+    }
 }

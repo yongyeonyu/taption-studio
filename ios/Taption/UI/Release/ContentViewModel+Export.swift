@@ -124,6 +124,15 @@ extension ContentViewModel {
         pendingSRTSaveFormat = saveFormat
         switch action {
         case .save:
+            // Native FCPXML is the default project format: a loaded video / NLE
+            // project saves as `.fcpxml` (+ sidecar + `.srt`). Subtitle-only work
+            // (no video) falls through to the unchanged SRT save chain.
+            if isVideoLoaded {
+                Task { [weak self] in
+                    await self?.saveCurrentProjectAsFCPXMLForSaveAction(reason: "save_action")
+                }
+                return
+            }
             if saveLoadedAISSProjectFinalTrackIfNeeded() {
                 return
             }

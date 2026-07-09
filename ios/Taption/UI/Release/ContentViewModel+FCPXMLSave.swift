@@ -88,4 +88,39 @@ extension ContentViewModel {
             return false
         }
     }
+
+    /// The managed `.fcpxml` destination for a Save action. Re-saves in place when
+    /// the loaded project is already a managed `.fcpxml`; otherwise mints a new
+    /// managed `<name>.fcpxml` in the app's project directory (a loaded `.aissproj`
+    /// migrates to a sibling `.fcpxml`). Managed-only keeps every write inside the
+    /// sandbox, avoiding security-scoped-resource writes.
+    func fcpxmlProjectSaveURL() -> URL {
+        if localProjectStore.isManagedProjectURL(loadedAISSProjectURL),
+           let existing = loadedAISSProjectURL,
+           existing.pathExtension.lowercased() == "fcpxml" {
+            return existing.standardizedFileURL
+        }
+        let stem = SubtitleAutosaveBackupStore.sanitizedStem(localProjectNameCandidate)
+        return localProjectStore.projectDirectoryURL
+            .appendingPathComponent("\(stem).fcpxml")
+            .standardizedFileURL
+    }
+
+    /// Save-action entry that saves the current video/NLE project as the native
+    /// FCPXML (the default project format). Mirrors `saveCurrentLocalProjectForSaveAction`'s
+    /// post-save cleanup; `saveProjectAsFCPXML` already resets the save baseline.
+    @discardableResult
+    func saveCurrentProjectAsFCPXMLForSaveAction(reason: String) async -> Bool {
+        guard await saveProjectAsFCPXML(to: fcpxmlProjectSaveURL(), reason: reason) else {
+            return false
+        }
+        isSRTExportPresented = false
+        srtExportStatusBeforeRequest = nil
+        pendingSRTSaveAction = nil
+        pendingSRTSaveFormat = nil
+        subtitleSpeakerSavePrompt = nil
+        removeAutosaveBackupIfPossible(reason: .explicitSave)
+        refreshPlaybackAfterExternalPresentation(reason: "fcpxml_project_save_success")
+        return true
+    }
 }
