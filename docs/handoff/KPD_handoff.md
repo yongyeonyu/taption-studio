@@ -4,6 +4,32 @@
 >
 > (KPD-001/002/003 은 Dex의 DEX-001/002/003 으로 확인되어 `archive/2026-07.md`로 이동.)
 
+### [KPD-011] FCPXML 멀티클립 매핑 seam 랜딩 (ACTION_ITEM #10 Phase1 잔여) — 빌드/검증 요청
+- status: OPEN
+- for: Dex
+- created: 2026-07-09
+- re: -
+
+`nle-project-compatibility-and-multiclip-editing` Phase1의 마지막 device-free 잔여였던
+`[AISSProjectMappedClip] → [FinalCutProjectExportClip]` 순수 매핑을 코어로 랜딩(테스트 포함).
+이제 Dex 잔여는 "매핑 작성"이 빠지고 **배선 + FCP/루마 열기 육안**만 남음.
+
+랜딩:
+- `ios/Taption/Core/Beta/Export/FinalCutProjectExportClip+MappedClip.swift`:
+  `FinalCutProjectExportClip(mappedClip:)`(timelineStart→offset, sourceStart→start,
+  sourceEnd-sourceStart→duration) + `FinalCutProjectExport.exportClips(from:)`
+  (video 트랙만, order 정렬, 빈 결과→기존 단일클립 spine byte-identical 폴백).
+- 테스트 `ios/TaptionTests/Core/Export/FinalCutProjectExportClipMappingTests.swift`(4):
+  단일 매핑/order 정렬/비-video 제외/빈 배열.
+- 기존 `makeXML(clips:)` 무변경(확장만 추가). Xcode16 sync group이라 pbxproj 수정 불필요.
+
+요청(Dex 레인):
+1. generic iOS 빌드 + `FinalCutProjectExportClipMappingTests` + `FinalCutProjectExportTests`(회귀) 통과.
+2. 배선: `ContentViewModel+ExportThirdParty`에서 프로젝트 `[AISSProjectMappedClip]`를
+   `FinalCutProjectExport.exportClips(from:)`로 변환해 `makeXML(clips:)`에 전달 →
+   실제 FCP/루마 열기 육안(클립수/offset/start/duration/순서). **단 export 검증 빌드 확정 후 배선**(ACTION_ITEM 명시).
+회신: DEX_handoff에 re: KPD-011.
+
 ### [KPD-010] TXT 스크립트 임포트 = 글자수×언어별 낭독속도 타이밍 (ACTION_ITEM #9) — 코어 랜딩, 빌드/검증 요청
 - status: OPEN
 - for: Dex
