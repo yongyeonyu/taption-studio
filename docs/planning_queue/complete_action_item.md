@@ -13,6 +13,31 @@
   `docs/archive_legacy/history_ledgers_20260628/complete_action_item_complete.md`로
   분리 이관했다.
 
+## 2026-07-09
+
+### `editor-mode-bug-batch-20260708` 배치 A #1 landscape 재생메뉴 중앙 기본 + 좌측만 이동 (KPD)
+
+- 범위: 배치 A #1 — landscape 편집모드 재생메뉴가 항상 중앙 기본, control이 더 왼쪽일 때만 좌측
+  이동(오른쪽 금지).
+- 완료(source+test): `EditorFrameLayout+LandscapeEditing.landscapeEditingPercentRects`의
+  `.mainPlayback`이 `playbackMaxX = min(landscapeEditingMainPlaybackHalfWidth, controlMinX)`로
+  중앙(±half) 기준을 유지하고 `controlMinX`가 더 왼쪽일 때만 좌측 이동. `EditorFrameLayoutTests`가
+  기대값 갱신 + 전용 회귀 `landscapeEditingMainPlaybackRecentersUntilVideoWouldOverlap`
+  (좁은 영상=중앙 −18..18, 넓은 영상=좌측 −24..12)로 커버.
+- 잔여 device 시각 proof는 ACTION_ITEMS `editor-mode-bug-batch-20260708`의 **배치 B**로 유지.
+
+### `editor-mode-bug-batch-20260708` 배치 A #2 편집모드 드래그 시 키보드 유지 (KPD-053)
+
+- 범위: 배치 A #2 — 편집모드(외부KB無) 터치위젯/트랙패드 드래그 중 키보드 깜빡임 → 항상 표시.
+- 완료(source): 원인은 드래그 종료 정리(`releaseStaleTextEditingStateForNonTextInteractionIfNeeded`)가
+  보존판정식 `hasActiveTextEditingRegistrationForKeyboardPreservation`을 평가할 때, 텍스트뷰가 일시
+  dismantle된 찰나 갭에서 `isKeyboardRetentionActive`(retention이 first responder 유지 중)를 빠뜨려
+  스테일로 오판→retention 해제→키보드 유실이었음. 판정식에 `isKeyboardRetentionActive` 항 추가로
+  글로벌 캔버스 스크럽·트랙패드/터치위젯 드래그(둘 다 동일 stale-release 경로) 모두 커버. 가법적 변경
+  (기존 오해제만 차단, 새 해제 유발 없음). `EditorCanvasPopupKeyboardCleanupSourceTests` 소스검사 회귀 추가.
+- 오너 최신 로그(`TaptionLogs20260709205938.txt`)의 편집중 캔버스 스크럽 키보드 유실도 동일 원인/수정.
+- 잔여 device 재현 proof는 ACTION_ITEMS `editor-mode-bug-batch-20260708` **배치 B** + KPD-053 핸드오프로 유지.
+
 ## 2026-07-08
 
 ### `editor-mode-subtitle-editor-width-and-boundary-jump-keyboard-hide` (#3+#8, Dex)

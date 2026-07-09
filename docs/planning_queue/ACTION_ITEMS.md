@@ -1291,19 +1291,17 @@ Secondary observations from the same log (lower priority, separate lanes):
   rail→gap band, **#3+#8**(자막위젯 폭·경계이동 키보드 hide, Dex `8362d04b`), **편집모드 reset 로그
   폭주 수정 + exit 라우팅 계측**(`69dbc3d`+`593a3d7`), `timeline-movement-fanout-reduction-perf`
   전 슬라이스(S1/A4·S2·S3). 각 항목의 잔여 device 확인은 아래 배치 B로 흡수.
+- ✅ 이관 완료(`complete_action_item.md` 2026-07-09, source): **#1**(landscape 재생메뉴 중앙 기본 +
+  좌측만 이동, `min(landscapeEditingMainPlaybackHalfWidth, controlMinX)` + `EditorFrameLayoutTests`
+  전용 회귀), **#2**(편집모드 터치위젯/트랙패드 드래그 키보드 유지 = KPD-053 `isKeyboardRetentionActive`
+  보존판정 가드; 글로벌 캔버스 스크럽·트랙패드 드래그 동일 stale-release 경로 커버). 잔여 device 시각
+  proof는 아래 배치 B로 흡수.
 
-- **배치 A — Dex device-visual 구현 (남은 소스 수정 3건, 한 pass로 같이)**:
-  1. **#1 landscape 재생메뉴 = 중앙 기본 + 좌측만 이동(오른쪽 금지)**:
-     `EditorFrameLayout+LandscapeEditing.landscapeEditingPercentRects`의 `.mainPlayback`.
-     `playbackMaxX = min(landscapeEditingMainPlaybackHalfWidth, controlMinX)` → 중앙 기준,
-     controlMinX가 더 왼쪽일 때만 좌측 이동. `EditorFrameLayoutTests` 기대값 갱신.
-  2. **#2 편집모드(외부KB無) 터치위젯 드래그 시 키보드 깜빡임 → 항상 표시**:
-     드래그의 first responder resign/재활성 의심. `KeyboardRetentionResponderView`/
-     `EditorTextInputNavigationController`에서 편집모드 드래그 중 responder 유지.
-     로그 `input_keyboard_responder_lifecycle` 전이 확인.
-  3. **#5 편집모드 플레이헤드 알약 핸들 안 나옴**:
+- **배치 A — Dex device-visual 구현 (남은 소스 수정 1건, 배치 B와 같이)**:
+  1. **#5 편집모드 플레이헤드 알약 핸들 안 나옴**:
      `TimelineViewportCanvas` `showsPlayheadMarker`/`PlayheadVisualState` 편집모드 분기 활성.
      (01.00.71 로그에 placement sample 발행 = 렌더 정황 → 실기기 화면으로 확정.)
+     ※ blind 수치 변경은 레이아웃 파손 위험(UI 관찰 원칙) → 실기기 화면 관찰 후 착수.
   → 완료 후 검증은 배치 B 세션에 합류.
 
 - **배치 B — connected-iPad 단일 세션 proof (기기 1회 세션으로 전부, Dex/오너)**:
@@ -1383,6 +1381,15 @@ new source fix.
 
 ## Change History
 
+- 2026-07-09 (KPD): Moved `editor-mode-bug-batch-20260708` 배치 A #1 (landscape
+  playback menu center-default / left-only shift) and #2 (edit-mode drag keyboard
+  retention) to `complete_action_item.md` as source-complete. #1 was already
+  landed with `min(landscapeEditingMainPlaybackHalfWidth, controlMinX)` +
+  `EditorFrameLayoutTests` regression; #2 is closed by the KPD-053
+  `isKeyboardRetentionActive` preservation-predicate guard (same stale-release
+  seam as the owner-reported canvas-scrub keyboard loss). Batch A now has one
+  source item left (#5 playhead pill handle, device-visual). Device-visual proof
+  for #1/#2 stays in Batch B.
 - 2026-07-09: Added `R6. Device-log evidence` to
   `manual-vad-cut-boundary-detection-ruler-snap-and-stt-alignment` — real iPad
   log `TaptionLogs-20260709-074238.txt` shows all 7 detected cut candidates
