@@ -1141,11 +1141,12 @@ Secondary observations from the same log (lower priority, separate lanes):
      `timelineFrame = clip.offset + (subtitle.sourceFrame − clip.start)`.
      On move/trim/split, positions recompute from this formula — the subtitle
      never stores a stale absolute position.
-  3. On **trim**: clip `start`/`duration` change; each owned subtitle's
-     source-frame stays fixed, its clip-local offset is recomputed as
-     `subtitle.sourceFrame − clip.start`. Subtitles whose source frame falls
-     **outside** the new `[start, start+duration)` range are handled per the
-     open decision below (drop / clip-to-boundary / hide-preserve).
+  3. On **trim** (ripple, v1): clip `start`/`duration` change; each owned
+     subtitle's source-frame stays fixed, its clip-local offset is recomputed as
+     `subtitle.sourceFrame − clip.start`. A subtitle that now **straddles** the
+     new in/out boundary is **clipped to the boundary** (its overhanging end is
+     shortened to the clip edge); a subtitle fully outside the new range has zero
+     remaining length and is not emitted (resolved decision 1 below).
   4. **FCPXML export shape**: emit each subtitle `<title>` **nested inside its
      owning `<asset-clip>`** with `offset = subtitle.sourceFrame − clip.start`
      (parent-local), `duration = subtitle length`, on a fixed subtitle `lane`.
@@ -1157,15 +1158,18 @@ Secondary observations from the same log (lower priority, separate lanes):
   5. Frame-accurate at **source fps** (rational `N/Ds`), consistent with the
      `native-project-format-migrate-to-fcpxml` item. This item is the editing +
      subtitle-sync behavior; that item is the file format. Keep them aligned.
-- **Open owner decisions (pending — see questions asked 2026-07-09):**
-  1. When a trim pushes a subtitle's source frame outside the clip's new
-     in/out range: **drop** it, **clip it to the boundary** (shorten), or
-     **keep it preserved/hidden** for if the trim is undone?
-  2. Is a subtitle owned by **exactly one clip** (partitioned by source frame;
-     on split it follows whichever clip contains its start frame), and should a
-     subtitle spanning a cut boundary be **split at the cut**?
-  3. Which trim modes are in v1 scope — **ripple trim only** (change a clip's
-     in/out, downstream shifts), or also roll / slip / slide?
+- **Resolved owner decisions (2026-07-09):**
+  1. **Out-of-range on trim = clip to the boundary.** A subtitle straddling the
+     new in/out edge is shortened to the clip edge; one fully outside the range
+     is not emitted. (Not drop-whole, not hide-preserve.)
+  2. **One-clip ownership + split at cut.** Each subtitle belongs to exactly one
+     clip (the clip whose source in/out range contains the subtitle's start
+     frame). A subtitle spanning a cut boundary is **split at the cut** into two
+     subtitles, each owned by its side's clip. This matches the FCPXML
+     anchored-clip model 1:1 (each `<title>` nested in exactly one `<asset-clip>`).
+  3. **v1 trim mode = ripple trim only.** Change a clip's in/out; downstream
+     clips shift to close the gap. Roll / slip / slide are out of v1 scope
+     (revisit later; they add multi-clip re-sync complexity).
 - Acceptance:
   - Trimming a clip re-syncs its subtitles to the correct source frames
     (subtitle stays on the same words), FCPXML export nests each subtitle in its
@@ -1374,3 +1378,8 @@ new source fix.
   offset not source frame → app must recompute subtitle clip-local offset from
   its source frame on every trim. Item lists 3 open owner decisions (out-of-range
   subtitle handling, one-clip ownership / boundary split, trim modes in scope).
+- 2026-07-09: Resolved the 3 open decisions on
+  `clip-trim-editing-and-subtitle-clip-relative-sync`: (1) subtitle straddling a
+  trimmed edge is clipped to the boundary (fully-outside = not emitted); (2)
+  one-clip ownership with split-at-cut for boundary-spanning subtitles; (3) v1
+  trim mode = ripple trim only (roll/slip/slide deferred).
