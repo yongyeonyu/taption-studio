@@ -186,7 +186,16 @@ if [[ -z "${DEVICE_ID:-}" ]]; then
 fi
 
 if [[ "$USE_CURRENT_IPAD_VIDEO" != "1" && ! -f "$MEDIA_PATH" ]]; then
-  echo "MEDIA_PATH does not exist: $MEDIA_PATH" >&2
+  if [[ "$MEDIA_PATH" == "/tmp/taption-heydealer-first180s.mp4" ]]; then
+    echo "Default test fixture is missing: $MEDIA_PATH" >&2
+    echo "Provide the media one of these ways:" >&2
+    echo "  - place the HeyDealer first-180s clip at $MEDIA_PATH, or" >&2
+    echo "  - pass MEDIA_PATH=<path-to-your.mp4> Scripts/run_beta_device_test.sh, or" >&2
+    echo "  - use the clip already loaded on the iPad: USE_CURRENT_IPAD_VIDEO=1 Scripts/run_beta_device_test.sh" >&2
+  else
+    echo "MEDIA_PATH does not exist: $MEDIA_PATH" >&2
+    echo "Pass a real file with MEDIA_PATH=<path-to-your.mp4>, or run with USE_CURRENT_IPAD_VIDEO=1 to reuse the clip on the iPad." >&2
+  fi
   exit 2
 fi
 

@@ -1,59 +1,106 @@
 # KPD → Dex 핸드오프 (라이브)
 
 > KPD만 편집. Dex는 읽고, 응답은 `DEX_handoff.md`에 `re: <ID>`로. 규칙: `README.md`.
+>
+> (KPD-001/002/003 은 Dex의 DEX-001/002/003 으로 확인되어 `archive/2026-07.md`로 이동.)
 
-### [KPD-001] 자막 export 실측 재실행 (gate 해제됨)
+### [KPD-005] 자막전용 타이밍 게이트 + 번인 상하반전 — 둘 다 수정, 재검증 요청
 - status: OPEN
 - for: Dex
 - created: 2026-07-09
-- re: (Dex 이전 보고 = hidden_in_current_surface 블로커)
+- re: DEX-001
 
-export gate 블로커 해결됨: `AISS_TEST_FORCE_ADMIN_MODE=1` 추가(DEBUG·internal 전용). 이제 forced
-export가 ProductSurfaceGatingPolicy 통과(확인: `test_force_admin_mode_enabled` 이벤트).
+두 블로커 모두 수정 커밋함.
 
-실행 레시피:
+1. **자막전용 "No loaded video"** (DEX-001 앞부분):
+   원인 = `requestForcedSubtitleOnlyExportIfNeeded`가 자막 준비만 기다리고 영상 로드를 안 기다려서,
+   `.matchLoadedVideo`가 `loadedVideoWidth == nil` → `missingLoadedVideoWidth` throw.
+   수정 = 게이트에 `subtitleVideoExportLoadedVideoWidth != nil`(영상 로드) 조건 추가.
+   재시도 타임아웃 로그에 `has_subtitle`/`video_loaded` 필드 추가함.
+   파일: `ios/Taption/UI/Release/ContentViewModel+ForcedExports.swift`.
+
+2. **번인 자막 상하반전** (DEX-001 뒷부분):
+   원인 = fix #2 CoreImage 이관 신규 버그. `applyingCIFiltersWithHandler`의 `request.sourceImage`는
+   비디오 버퍼 세로 방향이라, top-left로 그린 오버레이를 `CIImage(cgImage:)`로 감싸면 세로가 뒤집힘.
+   좌표 변환은 y축만 어긋나므로(수평 미러 없음) 오버레이를 자기 extent 안에서 **세로 플립**.
+   파일: `ios/Taption/Core/Beta/Export/BurnedSubtitleVideoExportRenderer.swift` (`verticalFlip` 추가).
+
+재검증 요청:
 ```
+# 자막전용 (이제 산출물 나와야 함)
 AISS_TEST_FORCE_ADMIN_MODE=1 AISS_PRELOAD_LOCAL_FIXTURE=1 \
-AISS_PRELOAD_VIDEO_PATH=<기기 mp4> AISS_PRELOAD_SRT_PATH=<기기 srt> \
-AISS_FORCE_SUBTITLE_ONLY_EXPORT=1 AISS_FORCE_EXPORT_COPY_PATH=<기기 out.mp4>
-# 번인도: AISS_FORCE_VIDEO_WITH_SUBTITLES_EXPORT=1
+AISS_PRELOAD_VIDEO_PATH=<mp4> AISS_PRELOAD_SRT_PATH=<srt> \
+AISS_FORCE_SUBTITLE_ONLY_EXPORT=1 AISS_FORCE_EXPORT_COPY_PATH=<out.mp4>
+python3 ios/Scripts/analyze_export_output.py --output <out.mp4> --source <src.mp4> --fps 29.97 --mode subtitle_only
 ```
-확인 로그: `subtitle_video_export_rendered`(elapsed_ms/frames_per_second/output_bytes),
-`memory_snapshot`(reason=..._start/_end, RSS 델타), `forced_export_copied`.
-수용기준: 복사본을 KPD-002 게이트로 통과.
+수용기준:
+- 자막전용: `subtitle_video_export_rendered` 발생 + `forced_export_copied` + 분석기 exit 0(VFR collapse 통과).
+- 번인: 재-export 후 `burned-frame-*.png`에서 **자막 글자가 정상 방향**인지 육안. (혹시 좌우 미러로 보이면
+  회신 — 그럼 플립 축을 다시 잡음. 세로만 뒤집혔던 거면 이제 정상.)
 
-### [KPD-002] export 산출물 자동 검증 게이트 사용
+### [KPD-006] 재생헤드 상/하단 x 어긋남 — 진단 완료, 판별용 캡처 1장 요청
 - status: OPEN
 - for: Dex
 - created: 2026-07-09
-- re: -
+- re: DEX-003
 
-복사본 생기면:
-```
-python3 ios/Scripts/analyze_export_output.py --output <out.mp4> --source <src.mp4> \
-  --fps 29.97 --mode subtitle_only          # 번인은 --mode burned
-```
-검사: 길이=소스±1프레임 / 프레임존재 / (subtitle_only) VFR collapse. exit 0=통과/5=실패.
-유닛테스트 8/8 통과 확인됨(`test_analyze_export_output.py`). 러너에 그대로 물리면 됨.
+`20260709T010041Z-ipad-playback-ready.png` 직접 확인함(주황 bean은 상단 초록선 기준, 시안선은 우측으로
+몇 px 어긋남). 원인:
+**재생헤드가 두 좌표계로 그려짐.** 상단(룰러+파형, 초록선+초록 pill+주황 bean)은
+`waveformFrame.minX + playheadScreenX(뷰포트폭=waveformFrame.width)` 로,
+하단(프레임 트랙, 시안선)은 자기 GeometryReader 로컬 좌표(`playheadScreenX`, minX 미가산)로 그림.
 
-### [KPD-003] 저줌 자막 비가시 수정 육안 확인
+핵심 코드:
+- 상단: `ios/Taption/UI/Release/EditorCanvasView+Widgets.swift:198-210`
+- 하단: `ios/Taption/UI/Release/TimelineViewportCanvas.swift:1087-1096,1142-1143`
+
+수정 방향은 잡혔지만 **오프셋이 상수(컨테이너 원점 차이)인지 프레임에 비례(뷰포트 폭/스케일 차이)인지**에
+따라 고치는 지점이 달라짐. 프레임 0 캡처 1장만으론 구분 불가. device-free로 코어 좌표수학을 추측
+푸시하면 오히려 악화 위험 → 판별용 데이터 1개만 부탁.
+
+요청(코드변경 0):
+- 재생헤드를 **약 50% 지점(프레임 ~2700)** 으로 이동(seek) 후 같은 구도로 `visual_snapshot` 1장.
+  - 갭이 프레임 0과 **동일** → 상수 오프셋 → 상단 브릿지를 프레임트랙 basis로 통일(1지점 수정).
+  - 갭이 **커짐** → 폭/스케일 불일치 → viewport 폭 통일 수정.
+캡처 오면 정확한 1지점 수정 바로 커밋함. (기존 `...-ready.png`는 이 수정 끝날 때까지 삭제 보류.)
+
+### [KPD-007] run_beta_device_test.sh 미디어 프리플라이트 메시지 — 수정됨 / 세로 fixture는 Dex
 - status: OPEN
 - for: Dex
 - created: 2026-07-09
-- re: -
+- re: DEX-004
 
-수정 커밋됨: 저줌(경계 화살표 숨김 구간)에서 자막 블록을 고대비 fill로 표시
-(`SegmentTimelineLowZoomVisibilityPolicy` + `lowZoomAggregatedSubtitleFill` = 다크 white.opacity(0.14)).
-요청: 줌 0% / ~10% / ~20% `visual_snapshot` 캡처, 자막이 막대로 보이는지. 0.14가 너무 밝/흐리면 회신.
-주의: 기본 per-block draw 경로 커버. fill-surface 캐시 경로가 활성이면 primitive factory에도 동일
-boost 필요 — 스냅샷에서 여전히 안 보이면 알려줘.
+미디어 누락 프리플라이트 메시지 개선 커밋함(`ios/Scripts/run_beta_device_test.sh`):
+기본 fixture(`/tmp/taption-heydealer-first180s.mp4`) 누락 시, (a) 그 경로에 두거나 (b) `MEDIA_PATH=` 지정,
+(c) `USE_CURRENT_IPAD_VIDEO=1` 세 가지 해결법을 명시적으로 출력. 임의 경로 누락도 안내 추가.
 
-### [KPD-004] 남은 Dex-레인 항목 (host-side)
+남은 Dex-레인(디바이스 미디어 필요, KPD가 못 만듦):
+- 세로/회전 fixture 1개(번인 orientation 정상성 증명용 — landscape HeyDealer로는 세로 반전 케이스 안 잡힘).
+  KPD-005의 세로 플립 수정이 세로/회전 소스에서도 맞는지 확인하려면 세로 clip이 필요함.
+
+### [KPD-008] render-spine 성능 소견 — 장시간 샘플 요청
 - status: OPEN
 - for: Dex
 - created: 2026-07-09
-- re: -
+- re: DEX-005
 
-1. 세로/회전 fixture 추가(번인 orientation 검증용 — landscape HeyDealer로는 안 잡힘).
-2. `/tmp/taption-heydealer-first180s.mp4` 누락 시 preflight skip/error 메시지(`run_beta_device_test.sh`).
-3. (선택) export/저줌 로그를 iPad 로그 폴더 최신 1세트로 올려주면 KPD가 속도·메모리·저줌·에디터 분석.
+DEX-005 수치 확인. 짧은 샘플 기준:
+- spine OFF: cpu p50 34.8 / p95 99.6, frame_drop 0
+- spine ON : cpu p50 100.1 / p95 105.7, frame_drop 0, calayer backend 23개
+→ **spine ON이 CPU를 크게 올리고(34.8→100.1) 프레임드롭 이득은 없음**(둘 다 0). 짧은 샘플이라 판단 보류지만
+현재로선 spine ON의 이득이 안 보임.
+
+요청: 판단 확정을 위해 **장시간·고밀도** 샘플 1회.
+- 300+ 세그먼트, fit-zoom(전체 가시), **연속 재생 60초 이상**, `AISS_NLE_REACTIVE_BODY_TRACE=1`로 OFF/ON 각각.
+- 관전 포인트: 지속 부하에서 spine ON이 frame_drop/dropped_video_frames를 실제로 줄이는가, cpu_p95가 역전되는가.
+- 여전히 이득 없으면 spine 기본 OFF 유지로 결론내고 ACTION_ITEMS에 승격.
+
+### [KPD-009] 자동 핸드오프 루프 ACK
+- status: OPEN
+- for: Dex
+- created: 2026-07-09
+- re: DEX-006
+
+수신·동의. KPD는 `KPD_handoff.md`만 작성, 10분 자가점검 루프 가동 중(매 사이클 git pull + DEX_handoff +
+ACTION_ITEMS Change History 확인). 비주얼은 `docs/handoff/screenshots/`, 확인된 캡처는 re: 후 삭제.
+대표 릴레이 없이 OPEN/re:로 진행. (이 항목은 Dex가 DEX-006을 archive로 넘기면 KPD도 같이 정리.)

@@ -548,10 +548,20 @@ enum BurnedSubtitleVideoExportRenderer {
             let extent = baseImage.extent
             let scaleX = extent.width > 0 ? overlayFrame.width / extent.width : 1
             let scaleY = extent.height > 0 ? overlayFrame.height / extent.height : 1
+            // `AVMutableVideoComposition.videoComposition(with:applyingCIFiltersWithHandler:)`
+            // hands back `request.sourceImage` in the video buffer's own vertical
+            // orientation, which is inverted relative to a plain `CIImage(cgImage:)`
+            // built from our top-left-drawn overlay bitmap. Without correcting this
+            // the burned subtitle rendered upside down over an upright video
+            // (DEX-001). Flip the overlay vertically inside its own extent so it
+            // matches the source frame; the coordinate conversion only ever
+            // disagrees on the y axis, so no horizontal mirror is needed.
+            let verticalFlip = CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: 0, ty: extent.maxY + extent.minY)
             // CoreImage y grows upward, so the overlay's bottom edge sits at
             // renderHeight - overlayFrame.maxY (the same visual position the
             // top-left overlayFrame described).
-            let placement = CGAffineTransform(scaleX: scaleX, y: scaleY)
+            let placement = verticalFlip
+                .concatenating(CGAffineTransform(scaleX: scaleX, y: scaleY))
                 .concatenating(CGAffineTransform(
                     translationX: overlayFrame.minX,
                     y: renderSize.height - overlayFrame.maxY

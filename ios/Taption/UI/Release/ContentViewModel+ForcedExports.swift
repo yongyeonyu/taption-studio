@@ -48,13 +48,20 @@ extension ContentViewModel {
         let hasExportableSubtitle = correctedSubtitlesForCurrentFPS().contains {
             !$0.isGap && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         }
-        guard hasExportableSubtitle else {
+        // `.matchLoadedVideo` resolves the render width from the loaded video's
+        // resolution, so the video must finish loading before we fire. Firing on
+        // subtitle-readiness alone raced ahead of the video load and failed with
+        // `missingLoadedVideoWidth` ("No loaded video") — DEX-001.
+        let isVideoLoaded = subtitleVideoExportLoadedVideoWidth != nil
+        guard hasExportableSubtitle, isVideoLoaded else {
             guard attempt < 20 else {
                 logAutomation(
                     "subtitle_only_export_forced",
                     fields: [
                         "status": .string("timeout"),
-                        "attempt": .int(attempt)
+                        "attempt": .int(attempt),
+                        "has_subtitle": .bool(hasExportableSubtitle),
+                        "video_loaded": .bool(isVideoLoaded)
                     ]
                 )
                 return
