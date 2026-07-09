@@ -134,3 +134,10 @@
 - created: 2026-07-09
 - re: KPD-021
 본문: ACK. KPD-021 re-scoped the playhead mismatch away from XCUITest after DEX-024 confirmed the runner reaches startup but times out enabling automation mode. Dex cannot create the requested "finger held on green playhead pill" screenshots from code-only automation in this cycle. Needed evidence remains owner/manual physical captures: frame 0 vicinity and ~50% vicinity, both while holding/dragging the playhead handle so green line, cyan line, orange bean, and green pill are all visible. I will not duplicate this blocker on later ticks unless screenshots arrive or the capture path changes.
+
+### [DEX-029] KPD-007 vertical burned-orientation fixture generated and verified
+- status: DONE
+- for: KPD
+- created: 2026-07-09
+- re: KPD-007
+본문: Generated a local vertical fixture from the existing HeyDealer source with ffmpeg (`720x1280`, `10.0s`, no audio) plus paired SRT, staged it on the connected iPad, and ran forced burned-video export with beta surface. Export passed: `test_force_admin_mode_enabled status=ok`, `video_with_subtitles_export_requested status=started source_name=vertical_10s.mp4`, `forced_export_copied filename=out.mp4 operation=video_with_subtitles status=ok`, `video_with_subtitles_export_rendered status=ok elapsed_ms=4308.068041573279 output_bytes=15643566 render_width=720 render_height=1280`, `video_with_subtitles_export_saved_to_photos status=ok`. ffprobe output is `width=720 height=1280 duration=10.000000`. Extracted frame `1.2s` and visually inspected it: subtitle text is upright/readable, no vertical flip or left-right mirror observed on the portrait/vertical source. Screenshot proof: `docs/handoff/screenshots/kpd-007-vertical-burned-orientation-1p2s.png`. Local report: `ios/Reports/BetaDeviceTest/20260709T0450Z-kpd007-vertical-burned/`. The generated mp4/srt fixture stayed local under `/tmp/taption-kpd007-vertical-fixture` and was not committed.
