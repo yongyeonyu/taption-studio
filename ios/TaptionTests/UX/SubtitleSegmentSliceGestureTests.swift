@@ -143,6 +143,28 @@ struct SubtitleSegmentSliceGestureTests {
         #expect(SubtitleSegmentSliceGesture.trackpadAction(offsetY: 68) == .subtitleDelete)
     }
 
+    @Test func detentedActionOffsetHoldsAtSplitThenReleasesToDelete() {
+        let split = SubtitleSegmentSliceGesture.playheadSliceSplitThreshold
+        let band = SubtitleSegmentSliceGesture.playheadSliceSplitDetentBand
+        // Within the band the action offset holds at the split — the committed
+        // action stays split, not delete, even as the raw drag keeps growing.
+        #expect(SubtitleSegmentSliceGesture.detentedActionOffsetY(rawOffsetY: split + 4) == split)
+        #expect(SubtitleSegmentSliceGesture.detentedActionOffsetY(rawOffsetY: split + band - 1) == split)
+        #expect(SubtitleSegmentSliceGesture.detentedActionOffsetY(rawOffsetY: -(split + 4)) == -split)
+        // A pull well past the band reaches the delete threshold.
+        #expect(
+            SubtitleSegmentSliceGesture.trackpadAction(
+                offsetY: SubtitleSegmentSliceGesture.detentedActionOffsetY(rawOffsetY: 120)
+            ) == .subtitleDelete
+        )
+        // A pull that only reaches the split plateau commits split, never delete.
+        #expect(
+            SubtitleSegmentSliceGesture.trackpadAction(
+                offsetY: SubtitleSegmentSliceGesture.detentedActionOffsetY(rawOffsetY: split + 10)
+            ) == .subtitleSplit
+        )
+    }
+
     @Test func guideResolutionUsesFirstEightyPercentForSplitAndEdgeOnlyForDelete() {
         #expect(
             SubtitleSegmentSliceGesture.guideResolution(

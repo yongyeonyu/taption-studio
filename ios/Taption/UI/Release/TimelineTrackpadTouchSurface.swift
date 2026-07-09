@@ -1218,10 +1218,14 @@ final class TimelineTrackpadUIView: UIView {
 
     private func emitTwoFingerSliceVisualOffset(currentCentroid: CGPoint? = nil) {
         logFirstPreviewLatencyIfNeeded(kind: "two_finger_slice_visual_offset")
-        let visualOffset = TimelineTrackpadGesturePolicy.twoFingerSliceVisualOffsetY(
+        let rawOffset = TimelineTrackpadGesturePolicy.twoFingerSliceVisualOffsetY(
             startCentroid: twoFingerStartCentroid,
             currentCentroid: currentCentroid ?? twoFingerLatestCentroid
         )
+        // Apply the split detent to the offset that drives BOTH the visual grip and
+        // the committed action, so the drag genuinely catches at the split (~50%) and
+        // delete only fires once the pull clearly passes the detent band.
+        let visualOffset = SubtitleSegmentSliceGesture.detentedActionOffsetY(rawOffsetY: rawOffset)
         if SubtitleSegmentSliceGesture.trackpadAction(offsetY: visualOffset) != nil {
             didCrossTwoFingerSliceCommitThreshold = true
         }

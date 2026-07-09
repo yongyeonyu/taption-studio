@@ -952,6 +952,11 @@ extension ContentViewModel {
         if videoState.sourceName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             videoState.sourceName = video.displayName
         }
+        // Preserve the reconnected media's real title so a re-save keeps the video
+        // name in Recent instead of a clip index (owner P1).
+        if primaryMediaDisplayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            primaryMediaDisplayName = video.displayName
+        }
         markProjectOpenMediaAttachStartedIfNeeded(
             source: "photos_project_restore",
             requestID: loadSession.metadataRequestID

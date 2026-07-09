@@ -478,7 +478,8 @@ extension ContentViewModel {
             setPlaybackActive(false)
             videoState = VideoPresentationState.empty
             videoState.sourceName = context.sourceName
-    
+            primaryMediaDisplayName = context.sourceName
+
             let loadSession = beginMediaLoadSession()
             beginPendingNLETimelineMediaOpen(
                 requestID: loadSession.metadataRequestID,

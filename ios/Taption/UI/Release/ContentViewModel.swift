@@ -331,6 +331,12 @@ final class ContentViewModel: ObservableObject {
     @Published var editorInterfaceSettings: EditorInterfaceSettings
     @Published var projectReferenceTracks: [AISSProjectReferenceTrackSnapshot]
     @Published var loadedAISSProjectURL: URL?
+    /// Stable display name of the originally-opened media, captured once at media
+    /// open and never clobbered by clip operations. `videoState.sourceName` becomes
+    /// "N clips" (multiclip) or a clip index like "001" after edits, so the recent
+    /// entry must use this instead (owner P1: recent showed "001" / "78-clips"
+    /// instead of the video title).
+    @Published var primaryMediaDisplayName: String = ""
     @Published var projectEditableFinalTrackURL: URL?
     @Published var recentProjects: [RecentProjectEntry]
     @Published var voiceInputSpeechSessionState: VoiceSegmentSpeechInputSessionState?

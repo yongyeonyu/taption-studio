@@ -64,7 +64,12 @@ extension ContentViewModel {
                 url: result.projectURL,
                 autosaveContext: SubtitleAutosaveBackupStore.projectContext(for: result.projectURL),
                 sourceKind: .fcpxmlProject,
-                displayName: videoState.sourceName
+                displayName: {
+                    let primary = primaryMediaDisplayName
+                        .trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !primary.isEmpty { return primary }
+                    return videoState.sourceName
+                }()
             )
             statusMessage = AppUIStrings.localProjectSavedMessage(result.projectURL.lastPathComponent)
             resetSubtitleSaveBaseline()

@@ -612,8 +612,19 @@ extension EditorCanvasView {
             return
         }
 
+        // single-direction-commit: a two-finger slice is one directional intent —
+        // up = clip edit, down = subtitle edit. A wobbly drag that briefly crosses
+        // both sides of the resting line used to accumulate BOTH a clip-target and a
+        // subtitle-target action and commit both, so a single clip-boundary delete
+        // also silently deleted a subtitle row (owner C1: "컷 경계 나누면 ... 갑자기
+        // 자막이 전부 지워짐"). Keep only the target matching the drag's final direction.
+        let committedTarget: TimelineSliceEditTarget? = sliceVisualOffsetY < 0
+            ? .clip
+            : (sliceVisualOffsetY > 0 ? .subtitle : nil)
+        let committedActions = committedTarget
+            .map { target in actions.filter { $0.target == target } } ?? actions
         var didPerformAction = false
-        for action in actions {
+        for action in committedActions {
             didPerformAction = performPlayheadSliceGestureAction(
                 action,
                 playheadFrame: playheadFrame,

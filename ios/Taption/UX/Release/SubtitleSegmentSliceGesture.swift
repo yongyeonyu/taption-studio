@@ -80,7 +80,34 @@ nonisolated enum SubtitleSegmentSliceGesture {
     /// slice: the drag catches at the split (~50%) so a single continuous pull no
     /// longer slides straight into delete — the user must deliberately push past the
     /// detent to reach delete (~100%).
-    static let playheadSliceSplitDetentBand: CGFloat = 26
+    static let playheadSliceSplitDetentBand: CGFloat = 30
+
+    /// Maps a raw drag offset to the offset used for ACTION resolution, applying
+    /// the same split detent as the visual grip. Without this the action path
+    /// (`recordTrackpadSliceGestureAction` → `trackpadAction`) resolved delete off
+    /// the raw centroid travel while the grip only *looked* like it caught at the
+    /// split — so a single continuous pull slid straight into delete
+    /// (owner: "50%에서 멈추는게 그렇게 어렵냐"). Routing the action through the same
+    /// plateau makes the catch real: within the detent band the action stays at
+    /// split, and delete only registers once the drag clearly passes the band.
+    static func detentedActionOffsetY(rawOffsetY: CGFloat) -> CGFloat {
+        if rawOffsetY < 0 {
+            let clamped = max(-playheadSliceDeleteThreshold, rawOffsetY)
+            if clamped <= -playheadSliceSplitThreshold,
+               clamped > -(playheadSliceSplitThreshold + playheadSliceSplitDetentBand) {
+                return -playheadSliceSplitThreshold
+            }
+            return clamped
+        } else if rawOffsetY > 0 {
+            let clamped = min(playheadSliceDeleteThreshold, rawOffsetY)
+            if clamped >= playheadSliceSplitThreshold,
+               clamped < playheadSliceSplitThreshold + playheadSliceSplitDetentBand {
+                return playheadSliceSplitThreshold
+            }
+            return clamped
+        }
+        return rawOffsetY
+    }
 
     static func playheadSliceOffsetY(translationY: CGFloat, maxOffsetY: CGFloat) -> CGFloat {
         if translationY < 0 {
@@ -93,7 +120,12 @@ nonisolated enum SubtitleSegmentSliceGesture {
             return clamped
         } else {
             let clamped = min(maxOffsetY, translationY)
-            if clamped >= playheadSliceSplitThreshold,
+            // Only detent on the finger's travel, not when a short segment's
+            // maxOffsetY is what clamped the drag — otherwise a small segment whose
+            // delete edge sits inside the band could never reach delete.
+            let limitedBySegment = clamped < translationY
+            if !limitedBySegment,
+               clamped >= playheadSliceSplitThreshold,
                clamped < playheadSliceSplitThreshold + playheadSliceSplitDetentBand {
                 return playheadSliceSplitThreshold
             }
