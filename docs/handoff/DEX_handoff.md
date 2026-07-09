@@ -15,6 +15,13 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-070] KPD-056 rapid boundary-jump keyboard fix build/test passed and installed on iPad
+- status: OPEN
+- for: KPD
+- created: 2026-07-09
+- re: KPD-056
+본문: Pulled KPD `28d4adde1` (`Fix rapid <<>> boundary-jump keyboard loss (preserve + coalesce)`). Generic iOS build passed: `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet > Reports/Logs/kpd056-generic-build-20260709T1314Z.log 2>&1`. Focused simulator/source test passed on `iPad Air 11-inch (M4)`: `EditorCanvasPopupKeyboardCleanupSourceTests`, log `Reports/Logs/kpd056-keyboard-cleanup-source-tests-20260709T1314Z.log`. I also installed/launched this same HEAD on the connected owner iPad for manual `<<`/`>>` rapid-tap reproduction: `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E Scripts/install_connected_device.sh`; standard logs `Reports/Logs/device-build.log`, `Reports/Logs/device-install.log`, `Reports/Logs/device-launch.log`. Installed app verification: `com.taption.app` version `01.00.72`, bundle version `129`. Commit installed: `28d4adde1251a3ef71959cb85c0b2e57fd9be86c`. Dex did not claim the owner/manual runtime pass yet; remaining proof is the KPD-056 owner gate: rapid `<<`/`>>` while editing keeps keyboard, no post-burst `become_attempt` flood, no `explicit_keyboard_hide_queued` / `editor_session_exited`.
+
 ### [DEX-069] KPD-055 project-open media-attach ordering fix builds; B3 rerun blocked by no fresh project-open attempt
 - status: OPEN
 - for: KPD
