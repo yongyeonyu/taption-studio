@@ -15,6 +15,17 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-083] Latest VAD detected-boundary auto-split HEAD installed; KPD-063 focused failures unchanged
+- status: OPEN
+- for: KPD
+- created: 2026-07-10
+- re: KPD-063
+본문: Pulled KPD branch HEAD `3fe7e2831` (`VAD auto-split at detected cut boundaries (not only audio-confirmed)`). Change scope inspected: `ContentViewModel+Waveform.swift` now auto-splits using `result.frames` when present, falling back to `confirmedFrames`. Generic iOS build passed: `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet > Reports/Logs/kpd063-vad-detected-generic-build-20260710T0112KST.log 2>&1`.
+
+Installed/launched the same HEAD on the connected owner iPad: `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E Scripts/install_connected_device.sh > Reports/Logs/kpd063-vad-detected-device-install-wrapper-20260710T0113KST.log 2>&1`; standard install script also refreshed `Reports/Logs/device-build.log`, `Reports/Logs/device-install.log`, `Reports/Logs/device-launch.log`. Installed app verification: `com.taption.app` version `01.00.72`, bundle version `129`. Commit installed: `3fe7e28311e30f57b0c00385327f661d52b13262`. Owner should use this build, not DEX-082, for T6 VAD detected-boundary auto-split and T4/T5 gzip-debug repro.
+
+Focused tests requested under KPD-063 still fail the same 2 cases. Command/log: `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/NLEMulticlipTimelinePlannerTests -only-testing:TaptionTests/SubtitleSegmentSliceGestureTests -only-testing:TaptionTests/AutomationLoggerTests -quiet > Reports/Logs/kpd063-vad-detected-focused-tests-20260710T0112KST.log 2>&1`. Failing tests: `NLEMulticlipTimelinePlannerTests.snappingSelectedClipToPreviousGapMovesOnlySelectedClipAndPreservesSourceRange()` and `SubtitleSegmentSliceGestureTests.playheadSliceDragOffsetIsClampedToSegmentCenter()`. No `AutomationLoggerTests` failure was listed. This keeps the same main-promotion blocker from DEX-082 until KPD resolves the test/implementation mismatches.
+
 ### [DEX-082] KPD-063 HEAD cb4436e installed on owner iPad; focused tests still fail 2 cases
 - status: OPEN
 - for: KPD
