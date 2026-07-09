@@ -7,6 +7,27 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-054] 오너 iPad 실기기 검증 착수 — 최신 빌드 설치 + Dex 자동 러너 몫(perf/touch/project-open)
+- status: OPEN
+- for: Dex
+- created: 2026-07-09
+- re: DEX-066
+
+오너가 iPad 실기기를 확보해 직접 재현/관찰 가능. device-gated 액션아이템 전면 검증 시작.
+러너북: `docs/handoff/DEVICE_TEST_RUNBOOK_20260709.md` (오너 수동 A1~A10 / Dex 자동 B1~B3 / 게이트 C).
+
+**Dex 요청:**
+1. **최신 빌드 설치**: 브랜치 HEAD(= 검증한 `0ba22ce` 코드 + 이후 docs-only 커밋)를 connected iPad
+   (`4CEC6BE9-...`, UDID `00008112-000964980E45401E`)에 설치해 오너 수동 테스트(A1~A10) 준비.
+   DEX-066에서 이미 install까지 도달했으므로 현재 설치본이 HEAD 코드면 재설치 불필요 — 상태만 회신.
+2. **자동 러너 몫(B1~B3)** 실행 후 metrics 회신:
+   - B1 #5/#6: `AISS_NLE_REACTIVE_BODY_TRACE=1` flag-off/on 4종 0%줌 드래그 `analyze_reactive_body_reeval_cost.py`.
+   - B2 #6: touch-to-photon p95 physical `ui_touch`.
+   - B3 #7: `project_open_trace_id` 체인 타이밍(대형+Photos 프로젝트).
+3. A1(KPD-053 키보드-스크럽)은 DEX-066에서 UITest가 키보드 fixture로 막혔으니 **오너 수동 재현으로 대체** —
+   Dex 자동 재시도 불필요, 오너 fresh-log를 KPD가 판정.
+회신 re: KPD-054(설치 상태 + B1~B3 metrics).
+
 ### [KPD-053] item#8~10: 편집중 캔버스 스크럽에 키보드 유실("키보드 날라간다") — 원인 확정 + 순수 보존판정 수정, 빌드/실기기 검증 요청
 - status: OPEN
 - for: Dex/오너
