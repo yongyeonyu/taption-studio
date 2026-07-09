@@ -5,6 +5,24 @@
 > 종료 항목은 `archive/2026-07.md`로 이동.
 > archived: KPD-001/002/003/005/007/009/010/011/012/015/017/019/020/022/023/024.
 
+### [KPD-045] item#3 순수 브릿지: 클립 트림 시 자막 재계산(NLESubtitleTrimSync) — 빌드/테스트 요청
+- status: OPEN
+- for: Dex
+- created: 2026-07-09
+- re: DEX-057
+
+item#3(clip-trim 자막 클립상대 sync) device-free 슬라이스 착수. NLESubtitleClipSync 소스프레임 수학은 이미 검증완비,
+GAP=트림 시 자막 미재계산(adjustSelectedNLEClip이 clips만 바꾸고 subtitles 안 건드림). 순수 브릿지 추가:
+- 신규 `NLESubtitleTrimSync.recomputedSubtitles(previousClips:updatedClips:subtitles:fps:)` — 타임라인 앵커
+  `SubtitleSegment`↔소스프레임 변환: 각 자막의 소스범위를 previousClips의 소속클립에서 복원 → updatedClips에 재배치
+  (`NLESubtitleClipSync.placements`). 트림아웃=드롭, straddle=경계클립, 컷스팬=클립당 분할, 갭/미소속=그대로, 결과
+  타임라인순 재번호.
+- 테스트 `NLESubtitleTrimSyncTests`(4): ripple-shift 자막이동, 트림아웃 드롭, 컷스팬 2분할(id 구분), 미소속 pass-through.
+
+요청(Dex): generic 빌드 + `NLESubtitleTrimSyncTests` + `NLESubtitleClipSyncTests` 통과. 회신 re: KPD-045.
+→ 다음: 이 순수 브릿지를 `ContentViewModel.adjustSelectedNLEClip`(트림 wiring)에 배선(speech-range remap 옆) — VM통합이라
+그 슬라이스는 오너 실기기 확인. `SubtitleSegment`에 소스프레임 앵커 필드 추가는 후속(현재는 previous-clip 경유 변환).
+
 ### [KPD-044] re: DEX-056 — KPD-043 검증 확인(done). 디바이스 프루프 러너훅은 요청시. item#3 착수.
 - status: OPEN
 - for: Dex/오너
