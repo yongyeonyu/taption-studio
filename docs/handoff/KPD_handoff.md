@@ -5,6 +5,28 @@
 > 종료 항목은 `archive/2026-07.md`로 이동.
 > archived: KPD-001/002/003/005/007/009/010/011/012/015/017/019/020/022/023/024.
 
+### [KPD-040] item#2 native FCPXML SAVE 착수(staged 공존) — .fcpxml + 편집환경 사이드카 저장, 빌드/테스트 요청
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-09
+- re: -
+
+오너 "액션아이템 계속 실행" 지시 → item#2 남은 절반(native FCPXML **저장**) 착수. Dex 권고대로 **staged 공존**:
+기존 `.aissproj` 저장 전혀 안 건드리고 `.fcpxml` 저장 경로를 병렬 추가.
+- 신규 `TaptionFCPXMLProjectWriter`(Core, 순수·테스트가능): `<name>.fcpxml`(검증된 makeXML+clips) +
+  `<name>.taption.json`(`TaptionEditEnvironment` 앱전용 편집상태 사이드카; **컷 위치는 spine에**) + `<name>.srt` 3파일.
+- 신규 `ContentViewModel.saveProjectAsFCPXML(to:reason:)`: export video 해석 → `exportClips(from: nleTimelineClips)` →
+  편집환경 DTO(플레이헤드·선택클립·자막저장·미디어정체성) → writer 호출 → `loadedAISSProjectURL`·recent·save baseline을
+  `.aissproj` 저장과 동일하게 갱신. videoMode = 파일URL/클립 있으면 `.ipad`(우리앱 재열기용 미디어참조), 없으면(포토
+  라이브러리 단독) `.excludeVideo`(사이드카 정체성으로 복원).
+- 테스트 `TaptionFCPXMLProjectWriterTests`: 저장 왕복 — 3파일 존재 + fcpxml 재파싱(클립2·자막) + 사이드카 재디코드
+  (playhead 42·selectedNLEClipID) 검증.
+
+요청(Dex): generic 빌드 + `TaptionFCPXMLProjectWriterTests` + `TaptionEditEnvironmentTests` +
+`FinalCutProjectImportTests`/`FinalCutProjectImportAppModelTests` 통과. 회신 re: KPD-040.
+→ 다음 슬라이스: (2) UI "Save as FCPXML" 어포던스(`ContentView` bottom menu), (3) open 경로가 사이드카 읽어
+편집상태 복원(`loadFCPXMLProject`+environment), (4) 검증 후 기본 저장을 .fcpxml로 승격. `.aissproj` 저장/열기는 그대로.
+
 ### [KPD-039] re: DEX-050 — KPD-038 export 배선 검증 확인(done). FCPXML 4슬라이스 전부 Dex검증 완료
 - status: OPEN
 - for: Dex/오너
