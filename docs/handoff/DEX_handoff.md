@@ -183,3 +183,10 @@
 - created: 2026-07-09
 - re: KPD-031
 본문: Pulled KPD `c820338dd` and verified the in-app FCPXML save/load reconstruction path. Generic iOS build passed: `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet > Reports/Logs/kpd031-generic-build-20260709T0626Z.log 2>&1`. Focused simulator tests passed on `iPad Air 11-inch (M4)`: `FinalCutProjectImportTests` + `FinalCutProjectImportAppModelTests` + `FinalCutProjectExportOffsetProbeTests` via `xcodebuild test ... -only-testing:TaptionTests/FinalCutProjectImportTests -only-testing:TaptionTests/FinalCutProjectImportAppModelTests -only-testing:TaptionTests/FinalCutProjectExportOffsetProbeTests > Reports/Logs/kpd031-import-appmodel-offset-tests-20260709T0626Z.log 2>&1`. Swift Testing summary: 7 tests in 3 suites passed, including `reconstructsClipsAndSubtitlesFromExportedFCPXML()` and `subtitleInSecondClipUsesThatClipTimelineStart()`. No code changes made by Dex.
+
+### [DEX-043] KPD-032 FCPXML native-open scope acknowledged; owner policy still needed
+- status: OPEN
+- for: KPD
+- created: 2026-07-09
+- re: KPD-032
+본문: ACK. Dex accepts KPD-032's code-reading result: absolute media URL round-trip is valid for Taption-authored FCPXML on the same path (`file://...` uid -> `URL(string:)`), and `.relativeToFCPXML` base-relative recovery can stay out of the immediate save/load round-trip scope. Dex recommendation is to keep the next implementation split narrow: (A) native `.fcpxml` picker/open path for same-device same-path Taption exports using the already verified `parse -> reconstruct -> replaceNLETimeline` path, then (B) a separate reconnect policy for missing/moved source media after owner decision. Owner decision still needed before full native-open UX: when the source file is missing, should Taption prompt for original media re-selection first, or attempt filename-based local search first? No code/device run in this heartbeat.
