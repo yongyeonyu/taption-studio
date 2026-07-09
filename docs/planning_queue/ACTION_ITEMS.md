@@ -129,6 +129,9 @@
 - `native-project-format-migrate-to-fcpxml` (owner-requested 2026-07-09;
   FCPXML becomes the native project format with cuts in the spine, edit status
   in a separate environment file, no `.aissproj` back-compat)
+- `clip-trim-editing-and-subtitle-clip-relative-sync` (owner-requested
+  2026-07-09; add clip length adjustment/trim + subtitle re-sync as per-clip
+  relative coordinate = FCPXML anchored-clip model, source-frame anchored)
 - `ipad-portrait-refinement-and-iphone-support`
 - `high-tier-stt1-stt2-vad-ensemble`
 - `rnnoise-audio-noise-reduction`
@@ -1099,6 +1102,95 @@ Secondary observations from the same log (lower priority, separate lanes):
     (record the native-format decision + edit-environment schema)
   - `ios/Scripts/*nle_project_compatibility*`
 
+### `clip-trim-editing-and-subtitle-clip-relative-sync`
+
+- Owner scope decision (2026-07-09): for now the app is limited to **clip length
+  adjustment (trim) + cut editing + subtitles**, and the storage/output target
+  is **FCPXML save & export**. Add/delete clips already work; the missing NLE
+  piece is **clip length adjustment (trim)**. When a clip grows/shrinks, we must
+  define how the subtitles attached to that clip re-sync. Owner intuition: store
+  each subtitle as a **per-clip relative coordinate** so it moves with the clip
+  — this item verifies that against FCPXML structure and specifies the exact
+  behavior.
+- **Research conclusion — owner's per-clip relative model MATCHES FCPXML's
+  connected/anchored-clip model, with one trim caveat.**
+  - FCPXML attribute semantics (verified): `offset` = an element's position in
+    its **parent/containing timeline** (default `0s`); `start` = the source
+    in-point **relative to the resource**; `duration` = clip length; `lane` =
+    the anchor lane relative to the parent (`0` = contained inside the parent,
+    non-zero = a connected/anchored clip above/below it).
+  - So nesting a `<title>` (subtitle) **inside** its owning `<asset-clip>` on a
+    non-zero `lane` makes the title's `offset` measured in **that clip's local
+    timeline** — i.e., a per-clip relative coordinate exactly as the owner
+    described. On **move / reorder / ripple**, the anchored subtitle travels
+    with its clip automatically. ✅
+  - **Trim caveat (the important part):** FCPXML anchors a connected clip by its
+    **parent-local offset**, NOT by the underlying **source frame**. If you trim
+    a clip's head (increase its `start`), the anchored title keeps the same
+    offset-in-clip and therefore ends up over a **different source frame** —
+    the subtitle would drift off the words it belongs to. Our product semantic
+    is "subtitle stays glued to the spoken content (source frame)", so trim
+    cannot be a pure FCPXML pass-through; the app must **recompute** the
+    subtitle's clip-local offset on every trim.
+- **Design (source-frame-anchored, clip-relative on export):**
+  1. Internally store each subtitle by **(a) its source frame** (which spoken
+     words) **+ (b) the owning clip id**, not by an absolute timeline position.
+     The owning clip is the one whose source in/out range contains the
+     subtitle's source frame.
+  2. Timeline position is always **derived**:
+     `timelineFrame = clip.offset + (subtitle.sourceFrame − clip.start)`.
+     On move/trim/split, positions recompute from this formula — the subtitle
+     never stores a stale absolute position.
+  3. On **trim**: clip `start`/`duration` change; each owned subtitle's
+     source-frame stays fixed, its clip-local offset is recomputed as
+     `subtitle.sourceFrame − clip.start`. Subtitles whose source frame falls
+     **outside** the new `[start, start+duration)` range are handled per the
+     open decision below (drop / clip-to-boundary / hide-preserve).
+  4. **FCPXML export shape**: emit each subtitle `<title>` **nested inside its
+     owning `<asset-clip>`** with `offset = subtitle.sourceFrame − clip.start`
+     (parent-local), `duration = subtitle length`, on a fixed subtitle `lane`.
+     This is the per-clip relative coordinate on disk, so FCP/round-trip keep
+     the subtitle attached to its clip. (Current `FinalCutProjectExport` nests
+     titles in the clip but computes `offset` from the sequence-absolute frame,
+     which is only correct when the clip sits at `offset 0s`; this must change
+     to clip-local offset for the multiclip/trim case.)
+  5. Frame-accurate at **source fps** (rational `N/Ds`), consistent with the
+     `native-project-format-migrate-to-fcpxml` item. This item is the editing +
+     subtitle-sync behavior; that item is the file format. Keep them aligned.
+- **Open owner decisions (pending — see questions asked 2026-07-09):**
+  1. When a trim pushes a subtitle's source frame outside the clip's new
+     in/out range: **drop** it, **clip it to the boundary** (shorten), or
+     **keep it preserved/hidden** for if the trim is undone?
+  2. Is a subtitle owned by **exactly one clip** (partitioned by source frame;
+     on split it follows whichever clip contains its start frame), and should a
+     subtitle spanning a cut boundary be **split at the cut**?
+  3. Which trim modes are in v1 scope — **ripple trim only** (change a clip's
+     in/out, downstream shifts), or also roll / slip / slide?
+- Acceptance:
+  - Trimming a clip re-syncs its subtitles to the correct source frames
+    (subtitle stays on the same words), FCPXML export nests each subtitle in its
+    owning clip with clip-local `offset`, and a Taption→FCP→Taption round trip
+    keeps every subtitle attached to the right clip at the right source frame,
+    frame-accurate at source fps including non-30-fps clips.
+- Owner files:
+  - `ios/Taption/UX/Release/NLEClipTrimStagedInteractionPolicy.swift` (trim
+    interaction)
+  - `ios/Taption/UI/Release/ContentViewModel+NLEMulticlip.swift` (apply trim +
+    re-sync subtitles)
+  - `ios/Taption/Core/Common/Project/NLEMulticlipTimelinePlanner.swift`
+    (clip/source-frame math, split lineage)
+  - `ios/Taption/Core/Common/Project/AISSProjectFieldMapping.swift`
+    (`AISSProjectMappedClip` source in/out)
+  - `ios/Taption/Core/Common/Models/SubtitleSegment.swift` (source-frame +
+    owning-clip anchoring)
+  - `ios/Taption/Core/Beta/Export/FinalCutProjectExport.swift` (title nested in
+    owning clip with clip-local offset)
+  - `ios/Taption/UX/Release/SubtitleBoundarySnapping.swift` (snap to cut points)
+- Research sources: Apple FCPXML Reference / DTD (offset/start/duration/lane
+  semantics), fcp.cafe "Demystifying Final Cut Pro XMLs" (connected clips
+  anchored to primary storyline), allenday fcpxml-structure gist
+  (offset = relative to containing spine, start = relative to the resource).
+
 ### `ipad-portrait-refinement-and-iphone-support`
 
 - Goal: include iPhone in the Release target while preserving iPad landscape and
@@ -1274,3 +1366,11 @@ new source fix.
   of this file; KPD main dev chat uses a pull model (git pull + read this
   Change History tail each cycle). No cross-session messaging or handoff-file
   hop required for ACTION_ITEMS sync.
+- 2026-07-09: Added new item `clip-trim-editing-and-subtitle-clip-relative-sync`
+  (Group E). Scoped app to clip trim + cut edit + subtitles with FCPXML
+  save/export. Research verified owner's per-clip relative-coordinate idea maps
+  to FCPXML connected/anchored-clip nesting (title inside asset-clip,
+  offset=parent-local), with the trim caveat that FCPXML anchors by parent-local
+  offset not source frame → app must recompute subtitle clip-local offset from
+  its source frame on every trim. Item lists 3 open owner decisions (out-of-range
+  subtitle handling, one-clip ownership / boundary split, trim modes in scope).
