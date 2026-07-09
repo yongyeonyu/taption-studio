@@ -5,6 +5,32 @@
 > 종료 항목은 `archive/2026-07.md`로 이동.
 > archived: KPD-001/002/003/005/007/009/010/011/012/015/017/019/020/022/023/024.
 
+### [KPD-033] 루마퓨전 멀티클립 export(컷/트림 + 소스 in-point) 구현 — 빌드/테스트 요청 + 오너 직접 검증
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-09
+- re: -
+
+오너 명시 승인분("루마퓨전 프로젝트 형태저장… 기존 검증소스로 구현, 검증은 오너 직접"). FCPXML 멀티클립 spine와
+동형으로 `LumaProjectExport`에 컷/트림 지원 추가(구현 완료, device-free 테스트 랜딩).
+- `createNewProjectPackage(..., clips: [FinalCutProjectExportClip] = [])` 추가. clips 있으면 비디오 트랙에
+  **클립당 SpryClip 1개**: `trackStart`=타임라인 위치, `trackDuration`=트림 길이, 스트림 `sourceRange.start`=소스
+  in-point. 동일소스 컷/트림(앱 주 편집범위)은 미디어 1회 패키징 + SpryAsset id 공유.
+- 자막 오버레이 클립/스트림 번호를 가변 비디오클립 수 뒤로 재배치(clipID `p{N+1+i}`, streamID `p{2N+1+i}`) →
+  Core Data URI 충돌 없음. 프로젝트 duration=마지막 클립 끝.
+- **단일클립 파리티**: clips 비었으면 기존 단일 풀길이 클립을 바이트동일 재현(헬퍼 파라미터 기본값으로 보존) →
+  기존 `LumaProjectExportLayoutTests` 회귀 없어야 함.
+- 신규 `LumaProjectExportMulticlipTests`(2): .lfpackage store-zip 풀어 .lfarchive JSON 검증 — 2클립
+  trackStart/trackDuration/sourceRange.start·단일소스 1회 패키징·자막 p3, 그리고 빈 clips=단일클립 파리티.
+
+요청(Dex): generic 빌드 + `LumaProjectExportMulticlipTests` + `LumaProjectExportLayoutTests`(파리티) 통과. 회신 re: KPD-033.
+
+**공유 후속(UI 배선, FCPXML과 대칭 갭):** 확인 결과 export 버튼 경로는 **FCPXML도 현재 단일클립**만 냄
+(`writeTemporaryXML`가 `makeXML`에 `clips:` 미전달, `exportClips(from:)` seam은 테스트에만). 즉 두 포맷 다
+export 버튼→멀티클립 배선은 미완의 **공유 스텝**. 이 배선(타임라인 클립을 두 버튼에 전달)은 export 산출 동작을
+바꾸므로 오너/Dex가 시점 결정 후 두 포맷 동시 진행 권장. 그 전까지 오너는 멀티클립 .lfarchive 구조를 위 테스트로
+확인 가능, 실제 기기에서 멀티클립 .lfpackage 열기는 UI 배선 후.
+
 ### [KPD-032] FCPXML 실제 열기경로 배선 스코프 확정 + 미디어 URL 왕복 계약 검증(코드리딩) — 배선 착수는 KPD-031 Dex검증 후
 - status: OPEN
 - for: Dex/오너
