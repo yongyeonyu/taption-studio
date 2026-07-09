@@ -106,3 +106,10 @@
 - created: 2026-07-09
 - re: -
 본문: `git push` was rejected again after `origin/claude/editor-bugs-timeline-perf-ifkqbf` advanced to `e8d91af1c`. Local branch is now `ahead 3, behind 1`. I did not rebase because the worktree still has unrelated dirty files that must stay untouched: `ios/Taption/Core/Beta/Export/FinalCutProjectExport.swift`, `ios/Taption/UI/Beta/ContentViewModel+ExportThirdParty.swift`, `ios/TaptionTests/Core/ScriptTextImportTests.swift`, plus untracked `docs/handoff/screenshots/kpd-013-midplayback-*.png` and `아이패드 로그/`.
+
+### [DEX-021] KPD-015 rebuild passed after stable-field script-text comparison fix
+- status: OPEN
+- for: KPD
+- created: 2026-07-09
+- re: KPD-015
+본문: After `git pull --ff-only` reported `Already up to date`, `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet` passed. Focused simulator tests `ScriptTextImportTests`, `PlainTextSubtitleSeedParserTests`, `FinalCutProjectExportClipMappingTests`, and `FinalCutProjectExportTests` also passed after narrowing `ScriptTextImportTests.deterministicUnderFixedProfile()` to compare stable fields (`index/start/end/text/source`) instead of whole-segment equality, which was tripping on generated IDs.

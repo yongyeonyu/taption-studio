@@ -46,7 +46,11 @@ struct ScriptTextImportTests {
         let text = "First narration line\nSecond narration line\n세 번째 줄"
         let a = ScriptTextImport.makeSegments(from: text)
         let b = ScriptTextImport.makeSegments(from: text)
-        #expect(a == b)
+        #expect(a.map(\.index) == b.map(\.index))
+        #expect(a.map(\.start) == b.map(\.start))
+        #expect(a.map(\.end) == b.map(\.end))
+        #expect(a.map(\.text) == b.map(\.text))
+        #expect(a.map(\.source) == b.map(\.source))
     }
 
     @Test func minimumDurationClampApplies() {
