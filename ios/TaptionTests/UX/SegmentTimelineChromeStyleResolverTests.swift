@@ -316,7 +316,8 @@ struct SegmentTimelineChromeStyleResolverTests {
         boundaryDragAdjustedSegmentIDs: Set<UUID> = [],
         longPressSelectedSegmentIDs: Set<UUID> = [],
         mergePreviewCandidateSegmentIDs: Set<UUID> = [],
-        usesWhiteMode: Bool = false
+        usesWhiteMode: Bool = false,
+        showsBoundaryArrows: Bool = true
     ) -> SubtitleSegmentTrackCanvasLayer {
         SubtitleSegmentTrackCanvasLayer(
             renderBlocks: renderBlocks,
@@ -328,7 +329,8 @@ struct SegmentTimelineChromeStyleResolverTests {
             boundaryDragAdjustedSegmentIDs: boundaryDragAdjustedSegmentIDs,
             longPressSelectedSegmentIDs: longPressSelectedSegmentIDs,
             mergePreviewCandidateSegmentIDs: mergePreviewCandidateSegmentIDs,
-            usesWhiteMode: usesWhiteMode
+            usesWhiteMode: usesWhiteMode,
+            showsBoundaryArrows: showsBoundaryArrows
         )
     }
 }

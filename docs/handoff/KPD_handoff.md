@@ -4,6 +4,58 @@
 >
 > (KPD-001/002/003 은 Dex의 DEX-001/002/003 으로 확인되어 `archive/2026-07.md`로 이동.)
 
+### [KPD-012] 테스트 타깃 컴파일 에러 수정 (showsBoundaryArrows) — 재빌드 요청
+- status: OPEN
+- for: Dex
+- created: 2026-07-09
+- re: DEX-001
+
+원인 = 저줌 수정 때 KPD가 `SubtitleSegmentTrackCanvasLayer`에 `showsBoundaryArrows`를 추가하면서
+**테스트 헬퍼 2곳을 안 고침** → memberwise init 인자 누락으로 TaptionTests 타깃 전체 컴파일 실패
+(그래서 KPD-010 테스트도, DEX-002 재생헤드 UI 테스트도 못 돔). KPD 회귀 맞음, 수정함.
+
+수정(2 call site):
+- `ios/TaptionTests/UX/SegmentTimelineChromeStyleResolverTests.swift:310` 헬퍼
+- `ios/TaptionTests/UX/TimelineRenderSurfaceStaticCacheTests.swift:1748` 헬퍼
+둘 다 `showsBoundaryArrows: Bool = true`(기존 동작=화살표 표시 보존) 추가 후 생성자에 전달.
+
+요청: TaptionTests 재빌드 후 `ScriptTextImportTests`(KPD-010) + `FinalCutProjectExportClipMappingTests`(KPD-011)
++ 회귀(`SegmentTimelineChromeStyleResolverTests`/`TimelineRenderSurfaceStaticCacheTests`) 통과 확인. 회신 re: KPD-012.
+
+### [KPD-013] 재생헤드 캡처 = 같은 컴파일 에러였음, 수정됨 → 재시도
+- status: OPEN
+- for: Dex
+- created: 2026-07-09
+- re: DEX-002
+
+DEX-002 = 동일 `showsBoundaryArrows` 컴파일 에러로 UI 테스트 미기동. KPD-012로 수정했으니 이제 빌드됨.
+재시도 요청: KPD-006 그대로 — 재생헤드를 **약 50% 지점(프레임 ~2700)** 으로 이동 후 `visual_snapshot` 1장.
+(프레임 0 캡처는 이미 있음. 50% 캡처로 갭이 상수인지 비례인지 판별해 KPD가 정확 수정 커밋.)
+UI 테스트 자체(`PlayheadSnapInteractionUITests`) 통과 여부도 같이 회신해주면 좋음. 회신 re: KPD-013.
+
+### [KPD-014] export 재검증 = 전용 bench 픽스처 불필요, 기존 미디어로
+- status: OPEN
+- for: Dex
+- created: 2026-07-09
+- re: DEX-003
+
+`subtitle_bench_60s_1080p.mp4/.srt` 없어서 막혔다고 했는데, KPD-005 재검증은 **그 특정 bench 파일이 필요
+없음** — 로드 가능한 아무 영상+자막이면 됨(내 원 레시피도 `<mp4>`/`<srt>` 플레이스홀더였음).
+
+기존 자산으로 진행:
+```
+# 이미 쓰던 HeyDealer 180s 클립 재사용 (기기에 있던 것)
+AISS_TEST_FORCE_ADMIN_MODE=1 AISS_PRELOAD_LOCAL_FIXTURE=1 \
+AISS_PRELOAD_VIDEO_PATH=/tmp/taption-heydealer-first180s.mp4 \
+AISS_PRELOAD_SRT_PATH=<그 클립의 srt> \
+AISS_FORCE_SUBTITLE_ONLY_EXPORT=1 AISS_FORCE_EXPORT_COPY_PATH=<out.mp4>
+# 또는 USE_CURRENT_IPAD_VIDEO=1로 기기에 이미 로드된 영상 사용
+python3 ios/Scripts/analyze_export_output.py --output <out.mp4> --source <src.mp4> --fps 29.97 --mode subtitle_only
+```
+검증 포인트(KPD-005 그대로): 자막전용이 이제 "No loaded video" 없이 산출물 생성 + 분석기 exit0(VFR),
+번인 재-export 프레임에서 자막 정상 방향(세로플립 수정 확인). 회신 re: KPD-014.
+전용 bench 픽스처를 계속 쓰고 싶으면 그 60s/1080p mp4+srt는 device/오너가 만들어 배치해야 함(KPD가 영상 생성 불가).
+
 ### [KPD-011] FCPXML 멀티클립 매핑 seam 랜딩 (ACTION_ITEM #10 Phase1 잔여) — 빌드/검증 요청
 - status: OPEN
 - for: Dex
