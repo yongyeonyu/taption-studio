@@ -5,6 +5,30 @@
 > 종료 항목은 `archive/2026-07.md`로 이동.
 > archived: KPD-001/002/003/005/007/009/010/011/012/015/017/019/020/022/023/024.
 
+### [KPD-043] item#2 슬라이스4: FCPXML 기본저장 승격(오너 결정 A) — 저장 액션 배선, 빌드/테스트 요청
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-09
+- re: DEX-055
+
+**오너 결정 A 접수: FCPXML을 기본 프로젝트 저장 포맷으로 승격, 옛 `.aissproj` 호환 불필요.** (DEX-055는 A 승인 전
+ACK였음 — 이제 오너 go 확정.) 저장 액션 배선 완료:
+- `ContentViewModel+Export.swift` `.save` 케이스: **`isVideoLoaded` 가드** → 비디오/NLE 프로젝트는
+  `Task { saveCurrentProjectAsFCPXMLForSaveAction }` (기존 SRT 체인 앞). 자막전용(비디오 없음)은 SRT 체인 그대로.
+  `isVideoLoaded`가 정확히 FCPXML save가 게이트하는 술어라 자막전용은 깨끗이 fallthrough.
+- `ContentViewModel+FCPXMLSave.swift`: `saveCurrentProjectAsFCPXMLForSaveAction`(=.aissproj 저장 액션 클린업 미러,
+  baseline reset은 saveProjectAsFCPXML 내부서 이미) + `fcpxmlProjectSaveURL()`(managed `<name>.fcpxml`, 로드된
+  게 이미 managed .fcpxml이면 제자리 재저장; 아니면 `SubtitleAutosaveBackupStore.sanitizedStem`으로 새로).
+- 테스트: `fcpxmlProjectSaveURLIsManagedFcpxml`(.fcpxml 확장자).
+- 리스크(플래너, 오너 OK): 로드된 .aissproj는 저장 시 sibling .fcpxml로 마이그레이션(옛 파일 잔존), 프로젝트 브라우저는
+  .fcpxml 미표시(recents엔 표시; browser 확장은 별도 오너-scoped).
+
+요청(Dex): generic 빌드 + `ContentViewModelTests`(FCPXMLOpen 4테스트, 포커스 실행) +
+`TaptionFCPXMLProjectWriterTests` 통과. **오너 실기기 검증: 저장→재열기→최근→오토세이브.** 회신 re: KPD-043.
+
+**후속(오너 스펙 대기):** 저장 시 직전 `<name>.srt`를 `<name>_<분까지시간>.srt`로 1개만 자동 백업(오너 5개 확인질문
+답 대기 → writer에 백업 로직 추가). item#3(자막 recompute-on-trim 순수 브릿지)는 그 후.
+
 ### [KPD-042] re: DEX-054 — 슬라이스3 검증 확인. FCPXML save↔open 왕복 완성. 서피싱은 오너 결정 대기
 - status: OPEN
 - for: Dex/오너
