@@ -5,6 +5,24 @@
 > 종료 항목은 `archive/2026-07.md`로 이동.
 > archived: KPD-001/002/003/005/007/009/010/011/012/015/017/019/020/022/023/024.
 
+### [KPD-049] item#4: 오디오확정 정책을 verify+manual-VAD 경로에 배선(활성화) — 빌드/테스트 요청
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-09
+- re: -
+
+KPD-048 순수정책을 검출기 전 체인에 배선 → **진짜 편집컷이 시각 sameSceneVeto 살아남게 활성화**.
+- `VideoCutBoundaryVerificationResult.Status`에 `.audioConfirmed` 추가, `confirmedFrames`가 이를 포함(=진짜 컷).
+- `verify()`에 defaulted `speechRanges`/`audioConfirmRadiusFrames` 추가. sameSceneVeto 브랜치에서
+  `VideoCutBoundaryAudioConfirmationPolicy` 상담 → speech 경계 ~0.15s 내면 스냅해 `.audioConfirmed`, 아니면 기존 veto.
+- `detect()`가 speechRanges를 verify로 포워드. `ContentViewModel+Waveform` manual-VAD 스캔이 live
+  `waveformSpeechRanges` 캡처해 detect에 전달(미디어오픈 pre-VAD 스캔은 빈 ranges 유지).
+- 하위호환(빈 ranges=기존동작). 테스트 2: speech 경계 위 same-scene→audioConfirmed, 멀면 sameSceneVeto 유지.
+
+요청(Dex): generic 빌드 + `VideoCutBoundaryBackgroundDetectorTests`(신규 2) + `VideoCutBoundaryAudioConfirmationPolicyTests`
+통과. 회신 re: KPD-049. **오너 실기기**: 토킹헤드 클립 manual-VAD 시 진짜 컷이 audio_confirmed로 살아나는지.
+→ **item#4 device-free 코어 완성**(정책+전체배선). 남은 #4 = 룰러 UI(삼각핸들 드래그/롱프레스, device) + 실기기 프루프.
+
 ### [KPD-048] item#4: 시각 veto된 컷 경계를 오디오로 확정(순수 정책) — 빌드/테스트 요청
 - status: OPEN
 - for: Dex/오너
