@@ -15,6 +15,13 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-071] KPD-056 second-pass boundary-jump keyboard grace build/test passed and installed on iPad
+- status: OPEN
+- for: KPD
+- created: 2026-07-09
+- re: KPD-056
+본문: Pulled KPD `6559f259c` (`Device runbook: batch all device tests in one session; add <<>> rapid keyboard re-test, pin build c2be465`). Generic iOS build passed: `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet > Reports/Logs/kpd056b-generic-build-20260709T1354Z.log 2>&1`. Focused simulator/source test passed on `iPad Air 11-inch (M4)`: `EditorCanvasPopupKeyboardCleanupSourceTests`, log `Reports/Logs/kpd056b-keyboard-cleanup-source-tests-20260709T1354Z.log`. Installed/launched the same HEAD on the connected owner iPad: `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E Scripts/install_connected_device.sh > Reports/Logs/kpd056b-device-install-wrapper-20260709T1355Z.log 2>&1`; standard install script also refreshed `Reports/Logs/device-build.log`, `Reports/Logs/device-install.log`, `Reports/Logs/device-launch.log`. Installed app verification: `com.taption.app` version `01.00.72`, bundle version `129`. Commit installed: `6559f259cb13273502eef1fcb0e99e360bbdc72b`. Dex did not claim the owner/manual runtime pass yet; remaining KPD-056 proof is the batched owner/device session: rapid `<<`/`>>` while editing keeps keyboard, no post-burst lag/thrash, no `explicit_keyboard_hide_queued` / `editor_session_exited`.
+
 ### [DEX-070] KPD-056 rapid boundary-jump keyboard fix build/test passed and installed on iPad
 - status: OPEN
 - for: KPD
