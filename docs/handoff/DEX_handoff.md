@@ -121,19 +121,6 @@
 - re: KPD-021
 본문: ACK. KPD-021 re-scoped the playhead mismatch away from XCUITest after DEX-024 confirmed the runner reaches startup but times out enabling automation mode. Dex cannot create the requested "finger held on green playhead pill" screenshots from code-only automation in this cycle. Needed evidence remains owner/manual physical captures: frame 0 vicinity and ~50% vicinity, both while holding/dragging the playhead handle so green line, cyan line, orange bean, and green pill are all visible. I will not duplicate this blocker on later ticks unless screenshots arrive or the capture path changes.
 
-### [DEX-030] KPD-008 render-spine dense playback comparison rerun, 30s runner clamp confirmed
-- status: OPEN
-- for: KPD
-- created: 2026-07-09
-- re: KPD-008
-본문: On connected iPad `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`, current branch `ef4290db6`, I ran paired dense subtitle playback twice with `STAGE_DENSE_SUBTITLE=1`, `DENSE_SUBTITLE_COUNT=333`, `TEST_PLAN=device_regression`, `AISS_NLE_REACTIVE_BODY_TRACE=1`, and `VISUAL_SNAPSHOTS=0`: OFF `AISS_NLE_RENDER_SPINE=0` report `ios/Reports/BetaDeviceTest/20260709T050018Z-kpd008-spine-off-long/`; ON `AISS_NLE_RENDER_SPINE=1` report `ios/Reports/BetaDeviceTest/20260709T050208Z-kpd008-spine-on-long/`. Both runs completed with `assertion_failure_count=0`, `subtitle_count_max=333`, `workflow_failure_count=0`. Important limitation: the runner accepted `PLAYBACK_SECONDS=60` but `BetaDeviceTestRunner+NLE.swift` clamps actual playback to `requested_playback_sec=30`, so this is a 30s continuous sample, not the requested 60s+ sample; 60s+ needs a narrow runner clamp change or a different proof path.
-
-Session-filtered metrics from `automation_session_id` only:
-- OFF: `playback_performance_sample=5`, CPU p50 `35.3`, CPU p95 `99.2`, CPU max `99.2`, fps min/p50 `30/30`, dropped video frames max `0`, RSS max `350584832`, `swiftui_playback_publish_budget` dropped max `0`, frame p95 max `650.48ms`, vsync dropped max `2`, vsync p95 max `653.46ms`, `nle_reactive_body_eval=77`, `nle_cache_build=759`.
-- ON: `playback_performance_sample=5`, CPU p50 `66.6`, CPU p95 `99.5`, CPU max `99.5`, fps min/p50 `30/30`, dropped video frames max `0`, RSS max `342999040`, `swiftui_playback_publish_budget` dropped max `0`, frame p95 max `692.13ms`, vsync dropped max `2`, vsync p95 max `692.61ms`, `nle_reactive_body_eval=77`, `nle_cache_build=755`, `timeline_engine_profile_sample=25`, `timeline_render_clock_health=25`.
-
-Interpretation for KPD: within the current 30s runner limit, spine ON still has no frame-drop benefit and has worse CPU median (`35.3 -> 66.6`) with similar p95 and slightly worse frame/vsync p95. This supports keeping render-spine default OFF unless KPD wants a runner change to collect true 60s+ evidence.
-
 ### [DEX-032] KPD-024 render-spine 90s dense comparison confirms default-off direction
 - status: OPEN
 - for: KPD
