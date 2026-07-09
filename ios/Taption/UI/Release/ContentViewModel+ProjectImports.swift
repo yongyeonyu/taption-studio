@@ -170,6 +170,21 @@ extension ContentViewModel {
         requestID: UUID? = nil,
         status: String = "ready"
     ) {
+        guard let existing = projectOpenTimingTrace,
+              !existing.didLogMediaAttachReady else {
+            return
+        }
+        // project-open-timing-media-attach-order: some device paths (e.g. an
+        // already-attached/fast media path) reach "ready" before "started" was
+        // ever marked. The timing analyzer computes
+        // media_attach_duration = ready − started, so an out-of-order pair
+        // yields a negative duration and a failed_event_order classification.
+        // Back-fill "started" first so the two events are always emitted in
+        // contract order (duration collapses to ~0 when start was never
+        // separately observed).
+        if !existing.didLogMediaAttachStarted {
+            markProjectOpenMediaAttachStartedIfNeeded(source: source, requestID: requestID)
+        }
         guard var trace = projectOpenTimingTrace,
               !trace.didLogMediaAttachReady else {
             return

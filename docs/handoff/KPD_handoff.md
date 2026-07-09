@@ -7,6 +7,28 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-055] B3 project-open 계측 버그 수정: media_attach_ready가 started보다 먼저 로깅되던 순서역전 — 빌드/재측정 요청
+- status: OPEN
+- for: Dex
+- created: 2026-07-09
+- re: DEX-067
+
+DEX-067 B3 실패 분류 `failed_event_order_media_attach_ready_before_media_attach_started` + `media_attach_duration_ms=-2`
+원인 수정. `ContentViewModel+ProjectImports.markProjectOpenMediaAttachReadyIfNeeded`가 started 로깅 여부와 무관하게
+ready를 발화 → 일부 device 경로(이미 attach된 fast media)에서 ready가 started보다 먼저 나와 analyzer가 음수 duration
+계산. 수정: ready 발화 전에 `didLogMediaAttachStarted`가 false면 `markProjectOpenMediaAttachStartedIfNeeded`를
+back-fill 호출 → 항상 started→ready 순서 보장(별도 관측 없으면 duration≈0). 기존 full-flow 순서 테스트
+(`ContentViewModelTests+Import` requiredEvents)와 호환(정상 경로에선 no-op).
+
+요청(Dex): generic 빌드 통과 + **B3 재측정**(`run_project_open_timing_log_gate.sh`) — `media_attach_duration_ms`가
+음수 아님 + 분류가 `failed_event_order...` 아님 확인. (tap_to_shell 1521ms/first_paint 1524ms 임계초과는 별건 perf
+이슈로 #7 유지 — 이번 수정 범위 아님.) 회신 re: KPD-055.
+
+**B1(#5/#6 perf 4플래그) 러너 갭:** DEX-067대로 `run_beta_device_test.sh`가 `AISS_NLE_TEXT_FOCUS_LOD`/
+`_STATIC_SURFACE_TRANSFORM`/`_LOW_ZOOM_LOD`/`_SEGMENT_SURFACE_LAYER`를 device ENV_JSON에 전달 안 함. 앱은 각 플래그
+default OFF(`=1`로 활성). KPD가 러너 pass-through 패치 예정(별도 커밋) — 4 env를 ENV_JSON에 추가(미설정 시 앱 default
+유지하도록 값 처리 확인 후). 그전까진 B1 보류.
+
 ### [KPD-054] 오너 iPad 실기기 검증 착수 — 최신 빌드 설치 + Dex 자동 러너 몫(perf/touch/project-open)
 - status: OPEN
 - for: Dex
