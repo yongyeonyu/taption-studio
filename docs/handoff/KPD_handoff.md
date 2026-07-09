@@ -5,6 +5,26 @@
 > 종료 항목은 `archive/2026-07.md`로 이동.
 > archived: KPD-001/002/003/005/007/009/010/011/012/015/017/019/020/022/023/024.
 
+### [KPD-050] item#14: fail-closed 앱언어별 STT2 선택 플래너(순수) — 빌드/테스트 요청
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-09
+- re: -
+
+액션아이템 계속 진행 — 다음 device-free(#14 STT2 언어별 선택). `STT2_REGIONAL_MODEL_CATALOG.json`을 Codable로 모델링
++ `WhisperRecognitionSTT2SelectionPlanner.plan(appLanguageCode:catalog:)`: 지역 STT2 슬롯은 release_candidate +
+download_enabled + selected artifact + 필수 proof키 전부 있을 때만 선택, 아니면 언어별(또는 기본) fallback.
+**현재 모든 슬롯 blocked → 전 언어 large_multilingual fallback**(미검증 아티팩트 유출 불가).
+- 순수·Codable·device-free. 테스트 5: blocked→fallback, unknown언어 wildcard, 완전검증→regional, proof 1개누락→
+  fallback, 실제형태 catalog 디코드→전언어 fail-closed.
+- hidden/internal(라이선스·checksum·perf enablement 게이트 뒤). 이건 **선택 계획 레이어만**, 다운로드/노출 surface 아님.
+
+요청(Dex): generic 빌드 + `WhisperRecognitionSTT2SelectionPlannerTests` 통과. 회신 re: KPD-050.
+
+**device-free 액션아이템 현황:** #4(정책 DEX-061 + 배선 KPD-049) 완성, #14(KPD-050) 완성. **남은 device-free = #15
+RNNoise 캐시 drift-bounds(모델 provenance 게이트, 저우선)뿐.** 나머지 #5~13 = device/account/UI 게이트(오너/Dex
+device 레인). 오너 결정 대기: #15 진행 or 실기기 접근 오픈해 device 항목 처리.
+
 ### [KPD-049] item#4: 오디오확정 정책을 verify+manual-VAD 경로에 배선(활성화) — 빌드/테스트 요청
 - status: OPEN
 - for: Dex/오너
