@@ -269,6 +269,17 @@ struct EditorChromePalette {
             : Color.white.opacity(0.015)
     }
 
+    /// High-contrast subtitle fill used at low zoom (whole timeline visible) where
+    /// per-block strokes and boundary arrows are suppressed. The normal dark-mode
+    /// inactive fill (~1.5% white) is invisible there, so subtitle regions get an
+    /// opaque-enough bar to read as aggregated blocks against the dim gaps.
+    /// On-device tuning value. White mode already uses a visible opaque fill.
+    var lowZoomAggregatedSubtitleFill: Color {
+        isWhiteModeEnabled
+            ? Color(red: 0.914, green: 0.932, blue: 0.962)
+            : Color.white.opacity(0.14)
+    }
+
     var inactiveSegmentStroke: Color {
         isWhiteModeEnabled
             ? Color(red: 0.656, green: 0.692, blue: 0.760)

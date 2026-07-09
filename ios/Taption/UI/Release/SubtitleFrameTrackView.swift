@@ -1800,6 +1800,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                         longPressSelectedSegmentIDs: renderedLongPressSelectionIDs,
                         mergePreviewCandidateSegmentIDs: renderedMergePreviewCandidateSegmentIDs,
                         usesWhiteMode: editorInterfaceSettings.whiteModeEnabled,
+                        showsBoundaryArrows: showsSegmentBoundaryArrows,
                         layerWidth: viewportLayerWidth,
                         layerHeight: size.height,
                         layerOriginX: viewportLayerOriginX

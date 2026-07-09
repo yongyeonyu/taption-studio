@@ -2104,6 +2104,7 @@ struct SubtitleSegmentTrackViewportStaticCanvasLayer: View {
     let longPressSelectedSegmentIDs: Set<UUID>
     let mergePreviewCandidateSegmentIDs: Set<UUID>
     let usesWhiteMode: Bool
+    let showsBoundaryArrows: Bool
     let layerWidth: CGFloat
     let layerHeight: CGFloat
     let layerOriginX: CGFloat
@@ -2119,7 +2120,8 @@ struct SubtitleSegmentTrackViewportStaticCanvasLayer: View {
             boundaryDragAdjustedSegmentIDs: boundaryDragAdjustedSegmentIDs,
             longPressSelectedSegmentIDs: longPressSelectedSegmentIDs,
             mergePreviewCandidateSegmentIDs: mergePreviewCandidateSegmentIDs,
-            usesWhiteMode: usesWhiteMode
+            usesWhiteMode: usesWhiteMode,
+            showsBoundaryArrows: showsBoundaryArrows
         )
         .equatable()
         .frame(width: layerWidth, height: layerHeight)
@@ -2139,6 +2141,7 @@ struct SubtitleSegmentTrackCanvasLayer: View {
     let longPressSelectedSegmentIDs: Set<UUID>
     let mergePreviewCandidateSegmentIDs: Set<UUID>
     let usesWhiteMode: Bool
+    let showsBoundaryArrows: Bool
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.displayScale) private var displayScale
 
@@ -2199,7 +2202,17 @@ struct SubtitleSegmentTrackCanvasLayer: View {
         guard fillRect.minX <= size.width, fillRect.maxX >= 0 else { return }
         let path = Path(fillRect)
         let style = visualStyle(for: block.segment)
-        context.fill(path, with: .color(style.fill))
+        let fill: Color
+        if SegmentTimelineLowZoomVisibilityPolicy.usesAggregatedSubtitleFill(
+            showsBoundaryArrows: showsBoundaryArrows,
+            isGap: block.segment.isGap,
+            isMergePreview: mergePreviewCandidateSegmentIDs.contains(block.segment.id)
+        ) {
+            fill = editorInterfaceSettings.palette.lowZoomAggregatedSubtitleFill
+        } else {
+            fill = style.fill
+        }
+        context.fill(path, with: .color(fill))
     }
 
     private func draw(
