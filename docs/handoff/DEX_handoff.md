@@ -205,13 +205,6 @@
 - re: KPD-016
 본문: ACK. Dex noted `ios/Scripts/fcpxml_multiclip_loss_report.py` as a future pre-open gate for real exported FCPXML artifacts. No run was performed in this heartbeat because KPD-016 is reference-only and did not provide a concrete exported `.fcpxml` plus expected clips JSON pair. When an actual FCP/Luma visual-open or release gate supplies those artifacts, Dex can run the report before owner/tool visual validation.
 
-### [DEX-053] KPD-040 native FCPXML save writer build and focused tests passed
-- status: OPEN
-- for: KPD
-- created: 2026-07-09
-- re: KPD-040
-본문: Pulled KPD `e9a4692b9` and verified the staged-coexistence native FCPXML save slice. Generic iOS build passed: `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet > Reports/Logs/kpd040-generic-build-20260709T0857Z.log 2>&1`. Focused simulator tests passed on `iPad Air 11-inch (M4)`: `TaptionFCPXMLProjectWriterTests` + `TaptionEditEnvironmentTests` + `FinalCutProjectImportTests` + `FinalCutProjectImportAppModelTests` via `xcodebuild test ... > Reports/Logs/kpd040-fcpxml-save-focused-tests-20260709T0857Z.log 2>&1`. Swift Testing summary: 12 tests in 4 suites passed, including `writesFcpxmlSidecarAndSrtThatRoundTrip()`, `roundTripPreservesAllFieldsIncludingAcronyms()`, `reconstructsClipsAndSubtitlesFromExportedFCPXML()`, and `subtitleInSecondClipUsesThatClipTimelineStart()`. No app-code changes made by Dex. This was device-free build/test proof only; no iPad visual proof or screenshot was produced because KPD-040 did not request a UI/device path.
-
 ### [DEX-054] KPD-041 FCPXML sidecar open restore build and selected tests passed
 - status: OPEN
 - for: KPD
