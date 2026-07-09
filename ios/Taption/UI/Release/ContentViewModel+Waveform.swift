@@ -326,6 +326,11 @@ extension ContentViewModel {
         /// splits the NLE timeline at every refined cut boundary.
         func startVideoClipAnalysisDetection() {
             cancelBackgroundCutBoundaryDetection(reason: "clip_analysis_started")
+            // clip-analysis-fresh-rerun: re-running is a "detect from scratch" action,
+            // so collapse any existing cut splits first. Otherwise every refined frame
+            // already sits on a boundary and the min-distance guard skips them all —
+            // a re-run appeared to do nothing (owner V-3: "재실행 해도 뭐 변화 없음").
+            let didResetSplits = resetNLETimelineToSingleClipForFreshVAD()
             let detectionSource = "clip_analysis_precise_detection"
             let totalFrames = max(0, videoState.totalFrames)
             let duration = videoState.durationFrameTime
@@ -356,7 +361,8 @@ extension ContentViewModel {
                     "source_name": .string(sourceName),
                     "total_frames": .int(totalFrames),
                     "fps": .double(fps),
-                    "duration_sec": .double(duration)
+                    "duration_sec": .double(duration),
+                    "did_reset_existing_splits": .bool(didResetSplits)
                 ]
             )
             cutBoundaryDetectionTask = Task(priority: .userInitiated) { [weak self] in

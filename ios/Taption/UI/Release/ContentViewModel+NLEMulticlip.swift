@@ -767,7 +767,9 @@ extension ContentViewModel {
         }
 
         guard snappedEdgeCount > 0 else { return 0 }
+        let subtitleCountBeforeEdgeSnap = subtitles.count
         subtitles = SubtitleTimelineRows.renumber(updated)
+        logNLESubtitleMutation(reason: "subtitle_edge_snap", before: subtitleCountBeforeEdgeSnap)
         if let selectedSubtitleID,
            !subtitles.contains(where: { $0.id == selectedSubtitleID }) {
             self.selectedSubtitleID = nil
@@ -908,7 +910,9 @@ extension ContentViewModel {
             removedDuration: removedDuration,
             from: waveformSpeechRanges
         )
+        let subtitleCountBeforeRangeDelete = subtitles.count
         subtitles = subtitleResult.segments
+        logNLESubtitleMutation(reason: "timeline_range_delete", before: subtitleCountBeforeRangeDelete)
         if let selectedSubtitleID,
            !subtitles.contains(where: { $0.id == selectedSubtitleID }) {
             self.selectedSubtitleID = nil
@@ -1019,7 +1023,9 @@ extension ContentViewModel {
             removedDuration: removedDuration,
             from: waveformSpeechRanges
         )
+        let subtitleCountBeforeGapClose = subtitles.count
         subtitles = subtitleResult.segments
+        logNLESubtitleMutation(reason: "selected_clip_gap_close", before: subtitleCountBeforeGapClose)
         if let selectedSubtitleID,
            !subtitles.contains(where: { $0.id == selectedSubtitleID }) {
             self.selectedSubtitleID = nil
@@ -1484,12 +1490,14 @@ extension ContentViewModel {
         )
         // Keep subtitles anchored to the source content they cover: re-derive
         // each subtitle's timeline position from the trimmed/rippled clips.
+        let subtitleCountBeforeTrimSync = subtitles.count
         subtitles = NLESubtitleTrimSync.recomputedSubtitles(
             previousClips: previousClips,
             updatedClips: result.clips,
             subtitles: previousSubtitles,
             fps: nleTimelinePrimaryFPS
         )
+        logNLESubtitleMutation(reason: "clip_trim_sync", before: subtitleCountBeforeTrimSync)
         self.selectedNLEClipID = result.clipID
         // Pass the pre-trim subtitles so undo restores them (the default would
         // capture the already-recomputed value, losing the subtitle change).
@@ -1927,6 +1935,26 @@ extension ContentViewModel {
     }
 
     @discardableResult
+    /// Records every mutation of the `subtitles` array from NLE timeline edits so a
+    /// captured log pins exactly which path emptied the track (owner C1-1: clip
+    /// split/delete "전체 자막이 날라가는" data loss). `real_count` excludes silence
+    /// placeholders so a drop to zero real subtitles is unmistakable.
+    func logNLESubtitleMutation(reason: String, before: Int) {
+        let after = subtitles.count
+        let realAfter = subtitles.filter { !$0.isGap }.count
+        logAutomation(
+            "nle_subtitle_mutation",
+            fields: [
+                "reason": .string(reason),
+                "subtitle_count_before": .int(before),
+                "subtitle_count_after": .int(after),
+                "real_subtitle_count_after": .int(realAfter),
+                "wiped_all": .bool(before > 0 && realAfter == 0),
+                "status": .string(before > 0 && realAfter == 0 ? "all_subtitles_cleared" : "ok")
+            ]
+        )
+    }
+
     func joinSelectedNLEClip(_ direction: NLEMulticlipTimelinePlanner.ClipJoinDirection) -> Bool {
         let operationStartedAt = ProcessInfo.processInfo.systemUptime
         guard let selectedNLEClipID,

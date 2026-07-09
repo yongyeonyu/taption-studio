@@ -93,7 +93,7 @@ struct SubtitleSegmentSliceGestureTests {
     @Test func playheadSliceDragOffsetIsClampedToSegmentCenter() {
         #expect(SubtitleSegmentSliceGesture.playheadSliceOffsetY(translationY: -8, maxOffsetY: 40) == -8)
         #expect(
-            SubtitleSegmentSliceGesture.playheadSliceOffsetY(translationY: -90, maxOffsetY: 40)
+            SubtitleSegmentSliceGesture.playheadSliceOffsetY(translationY: -120, maxOffsetY: 40)
                 == -SubtitleSegmentSliceGesture.playheadSliceDeleteThreshold
         )
         #expect(SubtitleSegmentSliceGesture.playheadSliceOffsetY(translationY: 24, maxOffsetY: 40) == 24)
@@ -136,11 +136,11 @@ struct SubtitleSegmentSliceGestureTests {
         #expect(SubtitleSegmentSliceGesture.trackpadAction(offsetY: -33) == nil)
         #expect(SubtitleSegmentSliceGesture.trackpadAction(offsetY: -34) == .clipSplit)
         #expect(SubtitleSegmentSliceGesture.trackpadAction(offsetY: -55) == nil)
-        #expect(SubtitleSegmentSliceGesture.trackpadAction(offsetY: -68) == .clipBoundaryDelete)
+        #expect(SubtitleSegmentSliceGesture.trackpadAction(offsetY: -96) == .clipBoundaryDelete)
         #expect(SubtitleSegmentSliceGesture.trackpadAction(offsetY: 33) == nil)
         #expect(SubtitleSegmentSliceGesture.trackpadAction(offsetY: 34) == .subtitleSplit)
         #expect(SubtitleSegmentSliceGesture.trackpadAction(offsetY: 55) == nil)
-        #expect(SubtitleSegmentSliceGesture.trackpadAction(offsetY: 68) == .subtitleDelete)
+        #expect(SubtitleSegmentSliceGesture.trackpadAction(offsetY: 96) == .subtitleDelete)
     }
 
     @Test func detentedActionOffsetHoldsAtSplitThenReleasesToDelete() {

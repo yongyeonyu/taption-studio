@@ -825,11 +825,25 @@ extension ContentViewModel {
         // fcpxml-recent-routing: record the opened FCPXML in Recent tagged as an
         // FCPXML project (so a later Recent tap routes to loadFCPXMLProject, not the
         // `.aissproj` reader) with the video title rather than the `.fcpxml` filename.
+        let recentDisplayName: String = {
+            let primary = primaryMediaDisplayName.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !primary.isEmpty { return primary }
+            return clips.first?.displayName ?? videoState.sourceName
+        }()
         recentProjects = recentProjectStore.recordProject(
             url: url,
             autosaveContext: SubtitleAutosaveBackupStore.projectContext(for: url),
             sourceKind: .fcpxmlProject,
-            displayName: clips.first?.displayName ?? videoState.sourceName
+            displayName: recentDisplayName
+        )
+        logAutomation(
+            "recent_project_recorded_on_open",
+            fields: [
+                "source": .string("fcpxml_load"),
+                "display_name": .string(recentDisplayName),
+                "recent_count": .int(recentProjects.count),
+                "status": .string("ok")
+            ]
         )
 
         let displayTitle = url.deletingPathExtension().lastPathComponent
