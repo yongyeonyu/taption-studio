@@ -212,7 +212,8 @@ enum LumaProjectExport {
         video: FinalCutProjectExportVideo,
         subtitles: [SubtitleSegment],
         styleSettings: SubtitleStyleSettings,
-        outputDirectoryURL: URL
+        outputDirectoryURL: URL,
+        clips: [FinalCutProjectExportClip] = []
     ) throws -> [URL] {
         guard let sourceVideoURL = video.fileURL else {
             throw LumaProjectExportError.noVideo
@@ -232,7 +233,8 @@ enum LumaProjectExport {
             packagedVideoFilename: videoFilename,
             video: video,
             cues: cues,
-            styleSettings: styleSettings.normalized
+            styleSettings: styleSettings.normalized,
+            clips: clips
         )
 
         let archiveData: Data
@@ -243,7 +245,14 @@ enum LumaProjectExport {
         }
 
         let archiveEntry = try LumaStoreZipEntry(name: "\(projectTitle).lfarchive", data: archiveData)
-        let videoEntry = try LumaStoreZipEntry(name: videoFilename, fileURL: sourceVideoURL)
+        // Package every distinct source file the clips reference (falling back to
+        // the primary video for single-clip / nil-URL clips), keyed by filename
+        // so same-source cuts package the media once.
+        let mediaEntries = try packagedMediaEntries(
+            clips: clips,
+            primaryVideoURL: sourceVideoURL,
+            primaryVideoFilename: videoFilename
+        )
 
         let packageURL = outputDirectoryURL.appendingPathComponent("\(projectTitle).lfpackage")
         if FileManager.default.fileExists(atPath: packageURL.path) {
@@ -251,13 +260,38 @@ enum LumaProjectExport {
         }
 
         do {
-            try LumaStoreZipCreator.writeZip(entries: [archiveEntry, videoEntry], to: packageURL)
+            try LumaStoreZipCreator.writeZip(entries: [archiveEntry] + mediaEntries, to: packageURL)
         } catch {
             try? FileManager.default.removeItem(at: packageURL)
             throw LumaProjectExportError.writeFailed(error.localizedDescription)
         }
 
         return [packageURL]
+    }
+
+    /// Distinct media files to embed in the `.lfpackage`. Single-clip / empty
+    /// keeps the original single-video entry; multiclip embeds each unique source
+    /// filename once (matching the `assetURL` filenames the clips reference).
+    private nonisolated static func packagedMediaEntries(
+        clips: [FinalCutProjectExportClip],
+        primaryVideoURL: URL,
+        primaryVideoFilename: String
+    ) throws -> [LumaStoreZipEntry] {
+        guard !clips.isEmpty else {
+            return [try LumaStoreZipEntry(name: primaryVideoFilename, fileURL: primaryVideoURL)]
+        }
+        var seen = Set<String>()
+        var entries: [LumaStoreZipEntry] = []
+        for clip in clips {
+            let url = clip.fileURL ?? primaryVideoURL
+            let name = url.lastPathComponent
+            guard seen.insert(name).inserted else { continue }
+            entries.append(try LumaStoreZipEntry(name: name, fileURL: url))
+        }
+        if entries.isEmpty {
+            entries.append(try LumaStoreZipEntry(name: primaryVideoFilename, fileURL: primaryVideoURL))
+        }
+        return entries
     }
 
     private nonisolated static func fileKind(for url: URL) -> LumaProjectFileKind? {
@@ -390,9 +424,16 @@ enum LumaProjectExport {
         packagedVideoFilename: String,
         video: FinalCutProjectExportVideo,
         cues: [LumaCue],
-        styleSettings: SubtitleStyleSettings
+        styleSettings: SubtitleStyleSettings,
+        clips: [FinalCutProjectExportClip] = []
     ) -> JSONObject {
-        let durationValue = max(1, Int(round(video.duration * Double(Constants.videoTimescale))))
+        let fullDurationValue = max(1, Int(round(video.duration * Double(Constants.videoTimescale))))
+        // Timeline length = the end of the last clip when multiclip, else the
+        // full source length (single-clip parity).
+        let timelineEndSeconds = clips.map { $0.timelineStart + $0.duration }.max()
+        let durationValue = clips.isEmpty
+            ? fullDurationValue
+            : max(1, Int(round((timelineEndSeconds ?? video.duration) * Double(Constants.videoTimescale))))
         let stepValue = max(1, Int(round(Double(Constants.videoTimescale) / max(video.fps, 1))))
         let videoTrackID = "x-coredata://\(namespace)/SpryTrack/p2"
         let overlayTrackID = "x-coredata://\(namespace)/SpryTrack/p3"
@@ -436,18 +477,21 @@ enum LumaProjectExport {
         ]
 
         let audioTrack = makeAudioTrack(namespace: namespace)
-        let videoClip = makeVideoClip(
+        let videoClips = makeVideoClips(
             namespace: namespace,
-            clipNumber: 1,
             packagedVideoFilename: packagedVideoFilename,
-            video: video
+            video: video,
+            clips: clips
         )
-        let videoTrack = makeVideoTrack(namespace: namespace, clip: videoClip, stepValue: stepValue)
+        let videoTrack = makeVideoTrack(namespace: namespace, clips: videoClips, stepValue: stepValue)
+        // Subtitle clips/streams are numbered after every video clip (each video
+        // clip owns two streams: video + audio) so no Core Data URI collides.
+        let videoClipCount = videoClips.count
         let subtitleClips = cues.enumerated().map { index, cue in
             makeSubtitleClip(
                 namespace: namespace,
-                clipNumber: index + 2,
-                streamNumber: index + 3,
+                clipNumber: videoClipCount + 1 + index,
+                streamNumber: 2 * videoClipCount + 1 + index,
                 cue: cue,
                 styleSettings: styleSettings,
                 renderWidth: CGFloat(video.width),
@@ -489,13 +533,13 @@ enum LumaProjectExport {
 
     private nonisolated static func makeVideoTrack(
         namespace: String,
-        clip: JSONObject,
+        clips: [JSONObject],
         stepValue: Int
     ) -> JSONObject {
         [
             "attributes": ["notes": ""],
             "audioPitchAlgorithm": "Varispeed",
-            "clips": [clip],
+            "clips": clips,
             "colorTag": "00-grey",
             "duration": timeValue(0, timescale: 1),
             "editType": 1,
@@ -542,15 +586,77 @@ enum LumaProjectExport {
         ]
     }
 
+    /// Builds the video-track clips. An empty `clips` list reproduces the proven
+    /// single full-length clip (one clip at timeline 0, no trim). A non-empty
+    /// list emits one SpryClip per edit clip with its own timeline position,
+    /// trimmed length, and source in-point — the multiclip cut/trim path that
+    /// mirrors the FCPXML multiclip spine.
+    private nonisolated static func makeVideoClips(
+        namespace: String,
+        packagedVideoFilename: String,
+        video: FinalCutProjectExportVideo,
+        clips: [FinalCutProjectExportClip]
+    ) -> [JSONObject] {
+        guard !clips.isEmpty else {
+            return [
+                makeVideoClip(
+                    namespace: namespace,
+                    clipNumber: 1,
+                    packagedVideoFilename: packagedVideoFilename,
+                    video: video
+                )
+            ]
+        }
+
+        // Distinct source files each map to their own SpryAsset id (same-source
+        // trim/cut — the app's primary case — collapses to one asset).
+        var assetSuffixByFilename: [String: Int] = [:]
+        func assetSuffix(for filename: String) -> Int {
+            if let existing = assetSuffixByFilename[filename] { return existing }
+            let suffix = 192 + assetSuffixByFilename.count
+            assetSuffixByFilename[filename] = suffix
+            return suffix
+        }
+
+        let timescale = Double(Constants.videoTimescale)
+        return clips.enumerated().map { index, clip in
+            let filename = clip.fileURL?.lastPathComponent ?? packagedVideoFilename
+            return makeVideoClip(
+                namespace: namespace,
+                clipNumber: index + 1,
+                packagedVideoFilename: filename,
+                video: video,
+                clipTitle: clip.displayName,
+                trackStartValue: max(0, Int(round(clip.timelineStart * timescale))),
+                trackDurationValue: max(1, Int(round(clip.duration * timescale))),
+                sourceStartValue: max(0, Int(round(clip.sourceStart * timescale))),
+                videoStreamNumber: 2 * index + 1,
+                audioStreamNumber: 2 * index + 2,
+                assetIDSuffix: assetSuffix(for: filename)
+            )
+        }
+    }
+
     private nonisolated static func makeVideoClip(
         namespace: String,
         clipNumber: Int,
         packagedVideoFilename: String,
-        video: FinalCutProjectExportVideo
+        video: FinalCutProjectExportVideo,
+        clipTitle: String? = nil,
+        trackStartValue: Int = 0,
+        trackDurationValue: Int? = nil,
+        sourceStartValue: Int = 0,
+        videoStreamNumber: Int = 1,
+        audioStreamNumber: Int = 2,
+        assetIDSuffix: Int = 192
     ) -> JSONObject {
-        let durationValue = max(1, Int(round(video.duration * Double(Constants.videoTimescale))))
+        // Full source asset length (untrimmed); a trimmed clip's on-timeline
+        // length is `trackDurationValue`. They are equal for the single-clip
+        // export, so the defaults reproduce the original output exactly.
+        let fullDurationValue = max(1, Int(round(video.duration * Double(Constants.videoTimescale))))
+        let durationValue = trackDurationValue ?? fullDurationValue
         let videoAssetURL = "file://~DOC~/UserMedia/Finder/\(percentEncodedFileComponent(packagedVideoFilename))"
-        let title = video.displayName.deletingPathExtensionIfNeeded
+        let title = clipTitle?.deletingPathExtensionIfNeeded ?? video.displayName.deletingPathExtensionIfNeeded
         let normalizedFPS = max(video.fps, 1)
         let videoStep = max(1, Int(round(15360.0 / normalizedFPS)))
         let audioStep = max(1, Int(round(Double(Constants.videoTimescale) / normalizedFPS / 2)))
@@ -564,7 +670,7 @@ enum LumaProjectExport {
             "assetType": 0,
             "assetURL": videoAssetURL,
             "attributes": [
-                "assetID": "x-coredata://\(namespace)/SpryAsset/p192",
+                "assetID": "x-coredata://\(namespace)/SpryAsset/p\(assetIDSuffix)",
                 "audioSamplerate": 48000,
                 "colorTag": "00-grey",
                 "flags": 0,
@@ -590,24 +696,28 @@ enum LumaProjectExport {
             "streams": [
                 makeVideoStream(
                     namespace: namespace,
-                    streamNumber: 1,
+                    streamNumber: videoStreamNumber,
                     durationValue: durationValue,
                     originalStepTimescale: 15360,
                     originalStepValue: videoStep,
                     width: video.width,
                     height: video.height,
-                    aspect: CGFloat(video.width) / max(CGFloat(video.height), 1)
+                    aspect: CGFloat(video.width) / max(CGFloat(video.height), 1),
+                    sourceStartValue: sourceStartValue,
+                    fullDurationValue: fullDurationValue
                 ),
                 makeAudioStream(
                     namespace: namespace,
-                    streamNumber: 2,
+                    streamNumber: audioStreamNumber,
                     durationValue: durationValue,
-                    originalStepValue: audioStep
+                    originalStepValue: audioStep,
+                    sourceStartValue: sourceStartValue,
+                    fullDurationValue: fullDurationValue
                 )
             ],
             "title": title,
             "trackDuration": timeValue(durationValue, timescale: Constants.videoTimescale),
-            "trackStart": timeValue(0, timescale: Constants.videoTimescale),
+            "trackStart": timeValue(trackStartValue, timescale: Constants.videoTimescale),
             "transitionType": 0,
             "useAudioTrackID": 2,
             "useVideoTrackID": 1
@@ -691,16 +801,18 @@ enum LumaProjectExport {
         originalStepValue: Int,
         width: Int,
         height: Int,
-        aspect: CGFloat
+        aspect: CGFloat,
+        sourceStartValue: Int = 0,
+        fullDurationValue: Int? = nil
     ) -> JSONObject {
         [
             "assetTrackID": 1,
             "audioFormatID": "none-none-none",
             "effects": [],
-            "fullSourceRange": makeSourceRange(durationValue: durationValue),
+            "fullSourceRange": makeSourceRange(durationValue: fullDurationValue ?? durationValue),
             "mediaType": 0,
             "originalStepTime": timeValue(originalStepValue, timescale: originalStepTimescale),
-            "sourceRange": makeSourceRange(durationValue: durationValue),
+            "sourceRange": makeSourceRange(durationValue: durationValue, startValue: sourceStartValue),
             "sourceSpeed": 0,
             "sourceStart": timeValue(0, timescale: 1),
             "streamAttributes": videoStreamAttributes(width: width, height: height, aspect: aspect),
@@ -712,16 +824,18 @@ enum LumaProjectExport {
         namespace: String,
         streamNumber: Int,
         durationValue: Int,
-        originalStepValue: Int
+        originalStepValue: Int,
+        sourceStartValue: Int = 0,
+        fullDurationValue: Int? = nil
     ) -> JSONObject {
         [
             "assetTrackID": 2,
             "audioFormatID": "AAC-48.0 kHz-Mono",
             "effects": [],
-            "fullSourceRange": makeSourceRange(durationValue: durationValue),
+            "fullSourceRange": makeSourceRange(durationValue: fullDurationValue ?? durationValue),
             "mediaType": 1,
             "originalStepTime": timeValue(originalStepValue, timescale: Constants.videoTimescale),
-            "sourceRange": makeSourceRange(durationValue: durationValue),
+            "sourceRange": makeSourceRange(durationValue: durationValue, startValue: sourceStartValue),
             "sourceSpeed": 0,
             "sourceStart": timeValue(0, timescale: 1),
             "streamAttributes": [
@@ -1175,10 +1289,15 @@ enum LumaProjectExport {
         ]
     }
 
-    private nonisolated static func makeSourceRange(durationValue: Int) -> JSONObject {
+    private nonisolated static func makeSourceRange(durationValue: Int, startValue: Int = 0) -> JSONObject {
         [
             "duration": timeValue(durationValue, timescale: Constants.videoTimescale),
-            "start": timeValue(0, timescale: 1)
+            // A zero in-point keeps the original `timescale: 1` encoding (single-clip
+            // parity); a trimmed clip's source in-point is expressed in the video
+            // timescale like every other time value.
+            "start": startValue == 0
+                ? timeValue(0, timescale: 1)
+                : timeValue(startValue, timescale: Constants.videoTimescale)
         ]
     }
 
