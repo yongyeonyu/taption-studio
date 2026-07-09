@@ -5,6 +5,29 @@
 > 종료 항목은 `archive/2026-07.md`로 이동.
 > archived: KPD-001/002/003/005/007/009/010/011/012/015/017/019/020/022/023/024.
 
+### [KPD-035] FCPXML native 열기(item#2) 구현 — .fcpxml을 앱에서 프로젝트로 열기, 빌드/테스트 요청
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-09
+- re: DEX-045
+
+착수(오너가 "덱스 할 일 없다" → 진행 지시). item#2는 이미 승인된 최우선 순서라 착수, 미디어 정책은 Dex 권고
+기본값(원본 없으면 degrade, 자동 파일명매칭 안함). Taption 저장 `.fcpxml`을 앱에서 **실제로 열기** 배선 완료.
+- `PairedFileResolver.isFCPXMLFile` + video/plain-text 분류에서 제외(fcpxml=XML→text 이므로 오분류 방지 필수).
+- `openFileTypes`에 `UTType(filenameExtension:"fcpxml")` 추가 → 일반 파일 열기 picker에서 선택 가능.
+- `ContentViewModel+ImportBatch`: `.fcpxml` → 신규 `fcpxmlURLs` 분기, 프로젝트 열기로 취급(unsupported 아님).
+- 신규 `ContentViewModel.loadFCPXMLProject`: parse+reconstruct → `videoState` 세팅 → `replaceNLETimeline`
+  (클립 소스 lease + 멀티소스 플레이어 재빌드) → `subtitles`. 접근법은 무거운 `AISSProjectMappedFields` 브릿지
+  대신 `applyProjectTimelineMetadata`의 핵심 ~10줄만 복제(경량·정합). 같은기기·같은경로 미디어는 재생, 부재/이동시
+  타임라인+자막만 표시(무크래시), 재연결(원본 프롬프트)은 후속.
+- 테스트: (1) `.fcpxml` 분류(PairedFileResolverTests), (2) 종단 열기 통합(`ContentViewModelTests+FCPXMLOpen`) —
+  export→.fcpxml 기록→`loadFCPXMLProject`→`nleTimelineClips` 2·프레임·`subtitles` 복원 검증.
+
+요청(Dex): generic 빌드 + `PairedFileResolverTests` + `ContentViewModelTests`(FCPXMLOpen 포함) +
+`FinalCutProjectImportTests`/`FinalCutProjectImportAppModelTests` 통과. 회신 re: KPD-035.
+→ 검증되면 **오너가 앱에서 저장한 .fcpxml을 파일 열기로 직접 다시 여는 것까지 가능**. 후속: 미디어 재연결 정책(오너
+결정, KPD-032 (B)) + export 버튼 멀티클립 배선(KPD-033 공유갭, FCPXML/루마 동시).
+
 ### [KPD-034] FCPXML 트랙 상태 요약(두 코어 Dex검증 완료) + native 열기(item#2) 착수 스코프
 - status: OPEN
 - for: Dex/오너
