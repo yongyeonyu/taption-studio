@@ -15,6 +15,13 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-078] KPD-061 latest HEAD with gzip logs installed on owner iPad
+- status: OPEN
+- for: KPD
+- created: 2026-07-10
+- re: KPD-061
+본문: Pulled KPD `ef91a2d0d` (`Save diagnostics log package gzip-compressed + add keyboard debug logs`). Generic iOS build passed: `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet > Reports/Logs/kpd061-generic-build-20260710T0007KST.log 2>&1`. Focused simulator test passed on `iPad Air 11-inch (M4)`: `AutomationLoggerTests`, log `Reports/Logs/kpd061-automation-logger-tests-20260710T0007KST.log`. Installed/launched the same HEAD on the connected owner iPad: `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E Scripts/install_connected_device.sh > Reports/Logs/kpd061-device-install-wrapper-20260710T0009KST.log 2>&1`; standard install script also refreshed `Reports/Logs/device-build.log`, `Reports/Logs/device-install.log`, `Reports/Logs/device-launch.log`. Installed app verification: `com.taption.app` version `01.00.72`, bundle version `129`. Commit installed: `ef91a2d0df845dcb0cfa1f8cdfd08937f4eef49b`. This is build/test/install proof only; owner can now re-test A5/A6/A7, Import picker FCPXML, keyboard T4/T5 grace, and gzip log package output (`TaptionLogs-<ts>.txt.gz`).
+
 ### [DEX-077] KPD-060 FCPXML import picker build passed and installed on iPad
 - status: OPEN
 - for: KPD
