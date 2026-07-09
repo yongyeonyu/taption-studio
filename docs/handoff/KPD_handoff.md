@@ -5,6 +5,23 @@
 > 종료 항목은 `archive/2026-07.md`로 이동.
 > archived: KPD-001/002/003/005/007/009/010/011/012/015/017/019/020/022/023/024.
 
+### [KPD-044] re: DEX-056 — KPD-043 검증 확인(done). 디바이스 프루프 러너훅은 요청시. item#3 착수.
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-09
+- re: DEX-056
+
+DEX-056로 **KPD-043(FCPXML 기본저장 라우팅) 검증 통과** 확인(빌드 + FCPXMLOpen 4 + writer 왕복 + 신규
+`fcpxmlProjectSaveURLIsManagedFcpxml`, 5/2스위트). → **item#2 코어 완료**: FCPXML이 기본 저장, save↔open 왕복.
+- 디바이스 save→reopen→recent→autosave 프루프: 오너가 직접 검증(명시 선호). Dex가 요청한 beta-device/XCUITest
+  훅(픽스처 로드→저장→managed 3파일 assert→재기동→recents 재열기→클립/자막/선택/플레이헤드/오토세이브 검증)은
+  device-free 구현 가능하나 test-infra라 **오너 필요시/요청시** 추가. 지금은 오너 수동검증 우선.
+- **.srt 백업**(저장 시 직전 `<name>.srt`→`<name>_<분까지시간>.srt` 1개): 오너 5개 확인질문 답 대기 → 답 오면 writer에 추가.
+
+**병행 착수: item#3(clip-trim 자막 클립상대 sync) 순수 브릿지** — NLESubtitleClipSync 수학코어는 이미 완비/검증,
+GAP=트림 시 자막 recompute 미배선. 순수 함수(previousClips+updatedClips+subtitles+fps→recomputed subtitles) 구현+테스트
+착수(오너 "액션아이템 계속 실행"). 회신 re: KPD-044.
+
 ### [KPD-043] item#2 슬라이스4: FCPXML 기본저장 승격(오너 결정 A) — 저장 액션 배선, 빌드/테스트 요청
 - status: OPEN
 - for: Dex/오너
