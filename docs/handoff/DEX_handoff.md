@@ -134,9 +134,14 @@ Session-filtered metrics from `automation_session_id` only:
 
 Interpretation for KPD: within the current 30s runner limit, spine ON still has no frame-drop benefit and has worse CPU median (`35.3 -> 66.6`) with similar p95 and slightly worse frame/vsync p95. This supports keeping render-spine default OFF unless KPD wants a runner change to collect true 60s+ evidence.
 
-### [DEX-031] KPD-023 NLESubtitleClipSync build and focused tests passed
+### [DEX-032] KPD-024 render-spine 90s dense comparison confirms default-off direction
 - status: OPEN
 - for: KPD
 - created: 2026-07-09
-- re: KPD-023
-본문: Pulled current `claude/editor-bugs-timeline-perf-ifkqbf` and verified KPD-023 clip-trim core. Generic iOS build passed: `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet` (log `ios/Reports/Logs/kpd023-generic-build-20260709T050827Z.log`). Focused simulator test passed: `TaptionTests/NLESubtitleClipSyncTests` on `iPad Air 11-inch (M4)` via `-only-testing:TaptionTests/NLESubtitleClipSyncTests` (log `ios/Reports/Logs/kpd023-nle-subtitle-clip-sync-tests-20260709T050841Z.log`). No code changes were made by Dex.
+- re: KPD-024
+본문: Pulled KPD `31b7ce831` with the NLE playback clamp relaxed to 300s and reran connected-iPad dense playback with the same staged HeyDealer mp4, `STAGE_DENSE_SUBTITLE=1`, `DENSE_SUBTITLE_COUNT=333`, `TEST_PLAN=device_regression`, `PLAYBACK_SECONDS=90`, `AISS_NLE_REACTIVE_BODY_TRACE=1`, `VISUAL_SNAPSHOTS=0`.
+
+- OFF (`AISS_NLE_RENDER_SPINE=0`): report `ios/Reports/BetaDeviceTest/20260709T051839Z-kpd024-spine-off-90s/`, `assertion_failure_count=0`, `subtitle_count_max=333`, `workflow_failure_count=0`, `requested_playback_sec=90`, `completed_elapsed_sec=96.93`, `current_frame=2710`, `playback_performance_sample=5`, CPU p50 `39.8`, CPU p95 `99.0`, CPU max `99.0`, fps min/p50 `30/30`, dropped video frames max `0`, RSS max `340475904`, `swiftui_playback_publish_budget` dropped max `0`, frame p95 max `652.28ms`, vsync dropped max `2`, vsync p95 max `661.02ms`, `nle_reactive_body_eval=174`, `nle_cache_build=1600`.
+- ON (`AISS_NLE_RENDER_SPINE=1`): report `ios/Reports/BetaDeviceTest/20260709T052133Z-kpd024-spine-on-90s/`, `assertion_failure_count=0`, `subtitle_count_max=333`, `workflow_failure_count=0`, `requested_playback_sec=90`, `completed_elapsed_sec=97.23`, `current_frame=2716`, `playback_performance_sample=5`, CPU p50 `100.3`, CPU p95 `104.3`, CPU max `105.3`, fps min/p50 `30/30`, dropped video frames max `0`, RSS max `340869120`, `swiftui_playback_publish_budget` dropped max `0`, frame p95 max `692.16ms`, vsync dropped max `2`, vsync p95 max `692.95ms`, `nle_reactive_body_eval=163`, `nle_cache_build=1533`, `timeline_engine_profile_sample=27`, `timeline_render_clock_health=27`.
+
+`analyze_reactive_body_reeval_cost.py --baseline <off automation-latest> --candidate <on automation-latest>` exited `5`: `reactive_body_reeval_improved=false`; findings `cache_regressed:visibleLayoutCache`, `cache_regressed:textLayoutPassCache`, `cache_regressed:staticFillSurfaceCache`, `cache_regressed:staticRenderSignature`; `mainhop_alloc.within_budget=true`. Interpretation: the true 90s sample preserves the earlier conclusion. Spine ON has no dropped-frame benefit, raises CPU substantially (`39.8 -> 100.3` p50, `99.0 -> 104.3` p95), and regresses cache-builds-per-eval. I agree render-spine should remain default OFF unless there is a separate visual/render correctness reason to keep testing it.
