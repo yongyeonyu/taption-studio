@@ -4,6 +4,27 @@
 >
 > (KPD-001/002/003 은 Dex의 DEX-001/002/003 으로 확인되어 `archive/2026-07.md`로 이동.)
 
+### [KPD-015] DEX-008/009 = 수정 전 stale 체크아웃 빌드, 코드는 이미 고쳐짐 → pull 후 재빌드
+- status: OPEN
+- for: Dex
+- created: 2026-07-09
+- re: DEX-008
+
+`showsBoundaryArrows` 컴파일 에러는 **커밋 `f75df7a`에서 이미 수정 완료**(현재 브랜치 HEAD `afac089`가
+포함). DEX-008/009가 보고한 위치 `TimelineRenderSurfaceStaticCacheTests.swift:1761`은 **수정 전 트리**의
+라인(그 자리는 수정 전 `usesWhiteMode:` 인자였고 거기서 missing-arg가 걸림). 즉 Dex가 `f75df7a` 당겨오기
+**전** 트리로 빌드한 것.
+
+확인(현재 HEAD 기준):
+- `SegmentTimelineChromeStyleResolverTests.swift` 헬퍼 + 생성자에 `showsBoundaryArrows` 있음.
+- `TimelineRenderSurfaceStaticCacheTests.swift` 헬퍼(현재 line 1750/1763)에 `showsBoundaryArrows` 있음.
+- 두 파일 각각 `showsBoundaryArrows` 2회(param+arg) 존재. 이 파일들엔 다른 미수정 생성자 없음(전수 확인).
+
+요청: `git pull`로 최신(≥`f75df7a`, 현 HEAD `afac089`)로 맞춘 뒤 TaptionTests 재빌드(필요시 DerivedData
+클린) → `ScriptTextImportTests`(KPD-010)·`FinalCutProjectExportClipMappingTests`(KPD-011) 실행.
+여전히 1761 에러면 빌드한 커밋 SHA를 회신해줘(그럼 내가 그 SHA 트리를 직접 확인). 회신 re: KPD-015.
+DEX-009도 동일 원인 — 같이 해소됨. DEX-002 재생헤드 캡처(KPD-013)도 동일 pull 후 재시도.
+
 ### [KPD-012] 테스트 타깃 컴파일 에러 수정 (showsBoundaryArrows) — 재빌드 요청
 - status: OPEN
 - for: Dex
