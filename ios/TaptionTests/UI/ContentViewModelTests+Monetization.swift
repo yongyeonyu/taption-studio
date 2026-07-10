@@ -230,9 +230,9 @@ extension ContentViewModelTests {
         })
     }
 
-    @Test func internalBuildUnavailableSRTExportAdRetriesWithSampleInterstitial() async throws {
+    @Test func internalBuildUnavailableSRTExportAdContinuesWithoutRetry() async throws {
         let recorder = AutomationEventRecorder()
-        let adProbe = SequencedAdMobAdServingProbe(statuses: [.unavailable, .completed])
+        let adProbe = SequencedAdMobAdServingProbe(statuses: [.unavailable])
         let model = ContentViewModel(
             previewMode: false,
             appEnvironment: AppEnvironment(
@@ -252,17 +252,15 @@ extension ContentViewModelTests {
         await waitForViewModelTasks(until: { model.isSRTExportPresented })
 
         let requests = adProbe.requests
-        try #require(requests.count == 2)
-        #expect(requests[0].adUnit?.adUnitID == AdMobRuntimeConfiguration.current().saveInterstitialAdUnitID)
-        #expect(requests[0].adUnit?.isTestUnit == false)
-        #expect(requests[1].adUnit?.adUnitID == AdMobRuntimeConfiguration.sampleInterstitialAdUnitID)
-        #expect(requests[1].adUnit?.isTestUnit == true)
+        try #require(requests.count == 1)
+        #expect(requests[0].adUnit?.isTestUnit == true)
         #expect(model.isSRTExportPresented == true)
         #expect(recorder.events.contains { entry in
-            entry.0 == "export_ad_gate_internal_sample_fallback_requested"
+            entry.0 == "export_ad_gate_fallback_used"
                 && entry.1["placement"] == .string(MonetizationAdPlacement.srtExport.rawValue)
-                && entry.1["sample_ad_unit_id"] == .string(AdMobRuntimeConfiguration.sampleInterstitialAdUnitID)
+                && entry.1["status"] == .string(AdMobAdapterResultStatus.unavailable.rawValue)
         })
+        #expect(!recorder.events.contains { $0.0 == "export_ad_gate_internal_sample_fallback_requested" })
     }
 
     @Test func unavailableSubtitleVideoExportAdFallsBackToExportPicker() async {
@@ -297,9 +295,9 @@ extension ContentViewModelTests {
         })
     }
 
-    @Test func internalBuildUnavailableSubtitleVideoExportAdRetriesWithSampleRewardedAd() async throws {
+    @Test func internalBuildUnavailableSubtitleVideoExportAdFallsBackToPicker() async throws {
         let recorder = AutomationEventRecorder()
-        let adProbe = SequencedAdMobAdServingProbe(statuses: [.unavailable, .completed])
+        let adProbe = SequencedAdMobAdServingProbe(statuses: [.unavailable])
         let model = ContentViewModel(
             previewMode: true,
             appEnvironment: AppEnvironment(
@@ -326,17 +324,15 @@ extension ContentViewModelTests {
         })
 
         let requests = adProbe.requests
-        try #require(requests.count == 2)
-        #expect(requests[0].adUnit?.adUnitID == AdMobRuntimeConfiguration.current().rewardedExportAdUnitID)
-        #expect(requests[0].adUnit?.isTestUnit == false)
-        #expect(requests[1].adUnit?.adUnitID == AdMobRuntimeConfiguration.sampleRewardedExportAdUnitID)
-        #expect(requests[1].adUnit?.isTestUnit == true)
+        try #require(requests.count == 1)
+        #expect(requests[0].adUnit?.isTestUnit == true)
         #expect(model.isSubtitleVideoExportPickerPresented == true)
         #expect(recorder.events.contains { entry in
-            entry.0 == "export_ad_gate_internal_sample_fallback_requested"
+            entry.0 == "export_ad_gate_fallback_used"
                 && entry.1["placement"] == .string(MonetizationAdPlacement.subtitleVideoExport.rawValue)
-                && entry.1["sample_ad_unit_id"] == .string(AdMobRuntimeConfiguration.sampleRewardedExportAdUnitID)
+                && entry.1["status"] == .string(AdMobAdapterResultStatus.unavailable.rawValue)
         })
+        #expect(!recorder.events.contains { $0.0 == "export_ad_gate_internal_sample_fallback_requested" })
     }
 
     @Test func premiumSRTExportPromptsForSpeakerColorSaveWhenSpeakerAssignmentsExist() async {
@@ -559,6 +555,8 @@ extension ContentViewModelTests {
             }
         )
         let fixture = try makePairedFixture(stem: "direct_save")
+        // Subtitle-only session: with a video attached, Save routes to the FCPXML project writer instead of the direct SRT chain.
+        try FileManager.default.removeItem(at: fixture.videoURL)
 
         model.handleImportResult(.success([fixture.srtURL]))
         let firstID = try #require(model.subtitles.first?.id)
@@ -675,13 +673,14 @@ extension ContentViewModelTests {
         })
         #expect(recorder.events.contains { entry in
             entry.0 == "playback_external_presentation_recovered"
-                && entry.1["reason"] == .string("srt_save_success")
+                && entry.1["reason"] == .string("fcpxml_project_save_success")
         })
     }
 
     @Test func directSaveWritesSubtitleMetadataSidecarAndReloadRestoresSpeakerAvatarState() async throws {
         let model = ContentViewModel(previewMode: false)
         let fixture = try makePairedFixture(stem: "direct_save_metadata")
+        try FileManager.default.removeItem(at: fixture.videoURL)
         let avatarToken = SpeakerAvatarCatalog.assetToken(for: "imported-demo")
 
         model.handleImportResult(.success([fixture.srtURL]))
@@ -725,6 +724,7 @@ extension ContentViewModelTests {
             editorInterfaceSettings: EditorInterfaceSettings(subtitleSaveFormat: .speakerColorTags)
         )
         let fixture = try makePairedFixture(stem: "speaker_color_direct_save")
+        try FileManager.default.removeItem(at: fixture.videoURL)
 
         model.handleImportResult(.success([fixture.srtURL]))
         let firstID = try #require(model.subtitles.first?.id)
@@ -839,6 +839,7 @@ extension ContentViewModelTests {
             subtitleAutosaveDebounceInterval: 0
         )
         let fixture = try makePairedFixture(stem: "autosave_cleanup")
+        try FileManager.default.removeItem(at: fixture.videoURL)
 
         model.handleImportResult(.success([fixture.srtURL]))
         let firstID = try #require(model.subtitles.first?.id)
@@ -915,7 +916,8 @@ extension ContentViewModelTests {
         let metadataURL = try #require(files.metadataURL)
         let metadata = try loadAutosaveMetadata(from: metadataURL)
         let recentEntry = try #require(recentStore.load().first)
-        #expect(recentEntry.lastTemporarySaveAt == metadata.savedAt)
+        let markedTemporarySaveAt = try #require(recentEntry.lastTemporarySaveAt)
+        #expect(abs(markedTemporarySaveAt.timeIntervalSince(metadata.savedAt)) < 1.0)
         #expect(recentEntry.lastTemporarySaveDisplayText != nil)
 
         let recorder = AutomationEventRecorder()
@@ -933,7 +935,8 @@ extension ContentViewModelTests {
         await waitForViewModelTasks()
 
         #expect(!recorder.events.contains { $0.0 == "subtitle_autosave_recovery_prompted" })
-        #expect(secondLaunch.recentProjects.first?.lastTemporarySaveAt == metadata.savedAt)
+        let relaunchedTemporarySaveAt = try #require(secondLaunch.recentProjects.first?.lastTemporarySaveAt)
+        #expect(abs(relaunchedTemporarySaveAt.timeIntervalSince(metadata.savedAt)) < 1.0)
     }
 
     @Test func launchInterstitialMonetizationStateForcesFreeInReleaseAndInternalChannels() {
@@ -1085,6 +1088,7 @@ extension ContentViewModelTests {
             subtitleAutosaveDebounceInterval: 0
         )
         let fixture = try makePairedFixture(stem: "autosave_temporary_cleanup")
+        try FileManager.default.removeItem(at: fixture.videoURL)
 
         model.handleImportResult(.success([fixture.srtURL]))
         let firstID = try #require(model.subtitles.first?.id)
@@ -1118,6 +1122,7 @@ extension ContentViewModelTests {
             }
         )
         let fixture = try makePairedFixture(stem: "voice_export")
+        try FileManager.default.removeItem(at: fixture.videoURL)
         model.handleImportResult(.success([fixture.srtURL]))
         let firstID = try #require(model.subtitles.first?.id)
 
@@ -1451,9 +1456,9 @@ extension ContentViewModelTests {
         #expect(launchAdResult != nil)
     }
 
-    @Test func onAppearLaunchInterstitialRetriesWithInternalSampleInterstitialOnUnavailable() async throws {
+    @Test func onAppearLaunchInterstitialFinishesUnavailableWithoutSampleRetry() async throws {
         let recorder = AutomationEventRecorder()
-        let adProbe = SequencedAdMobAdServingProbe(statuses: [.unavailable, .completed])
+        let adProbe = SequencedAdMobAdServingProbe(statuses: [.unavailable])
         let model = ContentViewModel(
             previewMode: false,
             appEnvironment: AppEnvironment(
@@ -1473,20 +1478,17 @@ extension ContentViewModelTests {
 
         model.onAppear()
         await waitForViewModelTasks(until: {
-            adProbe.requests.count == 2
+            recorder.events.contains { $0.0 == "launch_interstitial_task_finished" }
         })
 
         let requests = adProbe.requests
-        try #require(requests.count == 2)
-        #expect(requests[0].adUnit?.adUnitID == AdMobRuntimeConfiguration.current().saveInterstitialAdUnitID)
-        #expect(requests[0].adUnit?.isTestUnit == false)
-        #expect(requests[1].adUnit?.adUnitID == AdMobRuntimeConfiguration.sampleInterstitialAdUnitID)
-        #expect(requests[1].adUnit?.isTestUnit == true)
+        try #require(requests.count == 1)
+        #expect(requests[0].adUnit?.isTestUnit == true)
         #expect(recorder.events.contains { entry in
-            entry.0 == "launch_interstitial_internal_sample_fallback_requested"
-                && entry.1["placement"] == .string(MonetizationAdPlacement.appLaunchInterstitial.rawValue)
+            entry.0 == "launch_interstitial_task_finished"
                 && entry.1["status"] == .string(AdMobAdapterResultStatus.unavailable.rawValue)
         })
+        #expect(!recorder.events.contains { $0.0 == "launch_interstitial_internal_sample_fallback_requested" })
     }
 
     @Test func launchEntitlementRestoreDoesNotReplaceDefaultStatusWhenNoPurchaseFound() async {

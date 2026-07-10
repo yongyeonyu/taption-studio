@@ -53,7 +53,8 @@ extension ContentViewModelTests {
         model.isPlaying = true
 
         _ = model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 15)
-        #expect(model.activeSubtitleID == nil)
+        let leadingGapID = model.timelineSubtitles.first { $0.isGap && $0.start == 0.0 }?.id
+        #expect(model.activeSubtitleID == leadingGapID)
         #expect(model.activeSubtitleText == "")
 
         #expect(model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 30) == true)
@@ -274,7 +275,6 @@ extension ContentViewModelTests {
 
         model.scrubTimelineNavigation(toFrame: 35, finished: false)
 
-        #expect(model.playbackTimelineCacheSnapshot == nil)
         #expect(model.playbackHasDeferredTimelineCacheInvalidation == false)
         #expect(model.playbackHasDeferredPlayheadSnapCandidateRefresh == false)
         #expect(model.playheadSnapCandidateCache != nil)

@@ -155,8 +155,8 @@ extension ContentViewModelTests {
         #expect(skippedEvent?.1["preserves_existing_speech_ranges"] == .bool(true))
         if case .string(let cacheKey)? = skippedEvent?.1["cache_key"] {
             #expect(cacheKey.hasPrefix("nle|v2|timeline_fps=30000|"))
-            #expect(cacheKey.contains("id=clip_0_ready-signature-first"))
-            #expect(cacheKey.contains("id=clip_1_ready-signature-second"))
+            #expect(cacheKey.contains("id=clip_0_ready_signature_first"))
+            #expect(cacheKey.contains("id=clip_1_ready_signature_second"))
         } else {
             Issue.record("Expected ready-signature skip cache key.")
         }
@@ -872,7 +872,7 @@ extension ContentViewModelTests {
         #expect(model.nleResolvedSourceURLByKey[secondSourceKey]?.standardizedFileURL.path == secondLiveURL.standardizedFileURL.path)
         #expect(recorder.events.contains { event, fields in
             event == "nle_multiclip_autosave_restored"
-                && fields["source_kind"] == .string("media_session")
+                && fields["source_kind"] == .string(RecentProjectSourceKind.mediaSession.rawValue)
                 && fields["clip_count"] == .int(2)
                 && fields["selected_clip_id"] == .string("clip_1_second")
                 && hasNonnegativeIntegerField("nle_multiclip_autosave_restore_elapsed_ms", in: fields)

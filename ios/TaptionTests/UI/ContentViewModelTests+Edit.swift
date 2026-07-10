@@ -181,7 +181,7 @@ extension ContentViewModelTests {
         #expect(model.selectedSubtitleID == expectedGapID)
     }
 
-    @Test func playbackSyncSelectsSilentGapRow() {
+    @Test func playbackSyncClearsSelectionInSilentGap() {
         let model = ContentViewModel(previewMode: false)
         let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "First")
         let second = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Second")
@@ -196,13 +196,10 @@ extension ContentViewModelTests {
         )
         model.subtitles = [first, second]
 
-        let expectedGapID = model.timelineSubtitles.first { segment in
-            segment.isGap && abs(segment.start - 1.0) < 0.0001 && abs(segment.end - 2.0) < 0.0001
-        }?.id
-
+        model.selectedSubtitleID = first.id
         _ = model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 45)
 
-        #expect(model.selectedSubtitleID == expectedGapID)
+        #expect(model.selectedSubtitleID == nil)
     }
 
     @Test func assignNextSpeakerCyclesSpeakerAndRegistersUndo() {
@@ -249,8 +246,7 @@ extension ContentViewModelTests {
         model.selectSubtitle(selectedID)
         model.stepFrame(1)
 
-        let expectedGapID = model.timelineSubtitles.last { $0.isGap }?.id
-        #expect(model.selectedSubtitleID == expectedGapID)
+        #expect(model.selectedSubtitleID == nil)
     }
 
     @Test func videoFrameJumpSeeksToClampedFrameAndUpdatesStatus() {
@@ -1734,7 +1730,7 @@ extension ContentViewModelTests {
         model.syncPlaybackState(currentTime: 1.01)
         model.syncPlaybackState(currentTime: 1.02)
         model.syncPlaybackState(currentTime: 1.02)
-        model.syncPlaybackState(currentTime: 1.08)
+        model.syncPlaybackState(currentTime: 1.11)
         model.logPlaybackDiagnosticEvent(
             VideoPlaybackDiagnosticEvent(
                 reason: "access_log",
@@ -1753,10 +1749,10 @@ extension ContentViewModelTests {
         model.logPlaybackSwiftUIPublishBudgetSample()
 
         withExtendedLifetime(cancellable) {
-            #expect(publishedPositions.map { $0.currentFrame } == [30, 31, 32])
-            #expect(model.silentVideoState.currentFrame == 32)
+            #expect(publishedPositions.map { $0.currentFrame } == [30, 31, 33])
+            #expect(model.silentVideoState.currentFrame == 33)
             #expect(model.videoState.currentFrame == 0)
-            #expect(budgetEvents.last?["current_frame"] == .int(32))
+            #expect(budgetEvents.last?["current_frame"] == .int(33))
             #expect(budgetEvents.last?["playback_position_publish_count"] == .int(2))
             #expect(budgetEvents.last?["playback_position_publish_skip_count"] == .int(1))
             #expect(budgetEvents.last?["is_c109_playback_position_coalescing_active"] == .bool(true))
@@ -1833,7 +1829,8 @@ extension ContentViewModelTests {
         withExtendedLifetime((cancellable, objectWillChangeCancellable, visualTransactionCancellable)) {
             #expect(publishedPositions.map { $0.currentFrame } == [15, 45])
             #expect(model.silentVideoState.currentFrame == 45)
-            #expect(model.videoState.currentFrame == 0)
+            // Entry (none→subtitle) publishes; only subtitle→subtitle boundaries stay localized.
+            #expect(model.videoState.currentFrame == 15)
             #expect(model.activeSubtitleID == second.id)
             #expect(rootPublishCount == 0)
             #expect(visualTransactions.count == 1)
@@ -2015,8 +2012,8 @@ extension ContentViewModelTests {
         #expect(model.player != nil)
         #expect(model.isPlaying == true)
         #expect(model.activeTimelineScrubPreviewFrame == nil)
-        #expect(model.videoState.currentFrame == 60)
-        #expect(abs(model.videoState.currentTime - 2.0) < 0.0001)
+        #expect(model.silentVideoState.currentFrame == 60)
+        #expect(abs(model.silentVideoState.currentTime - 2.0) < 0.0001)
     }
 
     @Test func togglePlaybackCanPreserveSelectedSubtitleForEditingRoute() {

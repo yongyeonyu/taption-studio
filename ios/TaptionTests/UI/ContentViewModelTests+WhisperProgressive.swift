@@ -70,7 +70,7 @@ extension ContentViewModelTests {
                 id: rowID,
                 start: 0,
                 end: 2,
-                text: "recognizing during playback",
+                text: "recognizing playback",
                 state: .recognizing,
                 sourceWindowID: UUID()
             )
@@ -79,7 +79,7 @@ extension ContentViewModelTests {
         #expect(model.pendingWhisperProgressiveSnapshot == nil)
         #expect(model.subtitles.count == 1)
         #expect(model.subtitles[0].id == rowID)
-        #expect(model.subtitles[0].text == "recognizing during playback")
+        #expect(model.subtitles[0].text == "recognizing playback")
         #expect(reviewFields.last?["recognizing_row_count"] == .int(1))
         #expect(reviewFields.last?["recognizing_rows_hidden_for_accuracy"] == .int(0))
         #expect(reviewFields.last?["published_recognizing_row_count"] == .int(1))
@@ -108,7 +108,7 @@ extension ContentViewModelTests {
                 id: rowID,
                 start: 0,
                 end: 2,
-                text: "visible as soon as playback starts",
+                text: "visible on playback",
                 state: .recognizing,
                 sourceWindowID: UUID()
             )
@@ -123,7 +123,7 @@ extension ContentViewModelTests {
         #expect(replayFields.last?["status"] == .string("scheduled"))
         await waitForViewModelTasks(until: { model.subtitles.map(\.id) == [rowID] })
         #expect(model.subtitles.map(\.id) == [rowID])
-        #expect(model.subtitles.first?.text == "visible as soon as playback starts")
+        #expect(model.subtitles.first?.text == "visible on playback")
         #expect(reviewFields.last?["recognizing_rows_published"] == .bool(true))
         #expect(reviewFields.last?["live_accuracy_policy"] == .string("playback_visible_recognizing_rows"))
     }
@@ -961,7 +961,7 @@ extension ContentViewModelTests {
                 id: latestID,
                 start: 0,
                 end: 2,
-                text: "latest visible during playback",
+                text: "latest playback row",
                 state: .stableDraft,
                 sourceWindowID: UUID()
             )
@@ -972,7 +972,7 @@ extension ContentViewModelTests {
         #expect(model.displayedSubtitles.map(\.id) == [latestID])
         #expect(model.playbackTimelineCacheSnapshot == nil)
         #expect(model.playbackHasDeferredTimelineCacheInvalidation == false)
-        #expect(model.subtitles[0].text == "latest visible during playback")
+        #expect(model.subtitles[0].text == "latest playback row")
         #expect(!events.contains("whisper_progressive_snapshot_coalesced_for_playback"))
         #expect(events.filter { $0 == "whisper_progressive_review_snapshot" }.count == 3)
 
@@ -1005,7 +1005,7 @@ extension ContentViewModelTests {
                 id: liveID,
                 start: 0,
                 end: 2,
-                text: "visible as playback starts",
+                text: "visible while playing",
                 state: .recognizing,
                 sourceWindowID: UUID()
             )
@@ -1018,7 +1018,7 @@ extension ContentViewModelTests {
         await waitForViewModelTasks(until: { model.subtitles.map(\.id) == [liveID] })
 
         #expect(model.subtitles.map(\.id) == [liveID])
-        #expect(model.subtitles[0].text == "visible as playback starts")
+        #expect(model.subtitles[0].text == "visible while playing")
         #expect(events.contains("whisper_progressive_snapshot_replayed_for_playback_start"))
         #expect(events.filter { $0 == "whisper_progressive_review_snapshot" }.count == 2)
     }
@@ -1568,7 +1568,7 @@ extension ContentViewModelTests {
             WhisperRecognitionDraftRow(
                 id: originalID,
                 start: 0,
-                end: 6,
+                end: 5,
                 text: "left right",
                 state: .stableDraft,
                 sourceWindowID: UUID()
@@ -1586,7 +1586,7 @@ extension ContentViewModelTests {
         #expect(model.subtitles.allSatisfy { $0.source == ContentViewModel.whisperProgressiveRecognitionSourceLabel })
         #expect(model.whisperProgressiveProtectedRanges.count == 2)
         #expect(model.whisperProgressiveProtectedRanges[model.subtitles[0].id] == RecognitionTimeRange(start: 0, end: 3))
-        #expect(model.whisperProgressiveProtectedRanges[model.subtitles[1].id] == RecognitionTimeRange(start: 3, end: 6))
+        #expect(model.whisperProgressiveProtectedRanges[model.subtitles[1].id] == RecognitionTimeRange(start: 3, end: 5))
     }
 
     @Test func whisperProgressiveSnapshotApplyPlanUsesSingleRowStatsPassAndSortedProtectedRanges() throws {

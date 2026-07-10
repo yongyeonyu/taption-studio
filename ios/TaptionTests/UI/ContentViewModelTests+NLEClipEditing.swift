@@ -92,6 +92,7 @@ extension ContentViewModelTests {
 
         model.selectedNLEClipID = "missing_clip"
         model.videoState.currentFrame = 10_000
+        model.player = AVPlayer(playerItem: AVPlayerItem(asset: AVMutableComposition()))
         model.closeVideoOrDeleteFocusedNLEClip()
         #expect(model.nleTimelineClips.map(\.id) == ["clip_0_first", "clip_1_second"])
         #expect(model.player != nil)
@@ -186,6 +187,7 @@ extension ContentViewModelTests {
 
         model.selectedNLEClipID = nil
         model.seek(toFrame: 100, exact: true, clearsSelection: false)
+        model.player = AVPlayer(playerItem: AVPlayerItem(asset: AVMutableComposition()))
         model.closeVideoOrDeleteFocusedNLEClip()
 
         #expect(model.nleTimelineClips.map(\.id) == ["clip_0_first"])

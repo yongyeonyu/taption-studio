@@ -2506,6 +2506,24 @@ extension ContentViewModelTests {
         let recorder = AutomationEventRecorder()
         let model = ContentViewModel(
             previewMode: false,
+            waveformLoader: { request in
+                let requestID = request.requestID
+                let durationHint = request.durationHint
+                return Task.detached(priority: .utility) {
+                    while !Task.isCancelled {
+                        try? await Task.sleep(nanoseconds: 50_000_000)
+                    }
+                    return WaveformAsyncLoadResult(
+                        requestID: requestID,
+                        waveform: WaveformPeakResult(waveform: [], duration: durationHint ?? 0),
+                        cache: .empty,
+                        elapsedMilliseconds: 0,
+                        isCancelled: true,
+                        cacheHit: false,
+                        cacheSource: "cancelled"
+                    )
+                }
+            },
             recentProjectStore: recentProjectStore,
             automationLogger: { event, fields in
                 recorder.append(event, fields: fields)
@@ -2562,7 +2580,7 @@ extension ContentViewModelTests {
 
         model.loadPhotoLibraryVideo(video)
         await waitForViewModelTasks()
-        #expect(model.recentProjects.isEmpty == false)
+        #expect(model.recentProjects.isEmpty)
 
         #expect(model.loadSrt(from: fixture.srtURL))
 
@@ -2667,7 +2685,7 @@ extension ContentViewModelTests {
         })
     }
 
-    @Test func localProjectFolderEntriesAppearInRecentProjectsOnLaunch() throws {
+    @Test func localProjectFolderEntriesAppearInProjectBrowserOnLaunch() throws {
         let suiteName = "ContentViewModelTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
@@ -2684,11 +2702,11 @@ extension ContentViewModelTests {
             localProjectStore: localProject.store
         )
 
-        let recent = try #require(model.recentProjects.first)
-        #expect(recent.displayName == "Folder Managed")
-        #expect(recent.path == projectURL.standardizedFileURL.path)
-        #expect(recent.sourceKind == .aissProject)
-        #expect(store.load().first == recent)
+        let entry = try #require(model.projectBrowserEntries.first)
+        #expect(entry.displayName == "Folder Managed")
+        #expect(entry.path == projectURL.standardizedFileURL.path)
+        #expect(entry.sourceKind == .aissProject)
+        #expect(model.recentProjects.isEmpty)
     }
 
     @Test func openRecentProjectUsesBookmarkResolvedURLWhenStoredPathIsOutdated() async throws {
