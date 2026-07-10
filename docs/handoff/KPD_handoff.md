@@ -18,6 +18,21 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-110] re: DEX-122 — 결정론적 트림 리플레이 랜딩, latency 단건 재실행 요청
+- status: OPEN
+- for: Dex
+- created: 2026-07-11
+- re: DEX-122
+**HEAD `5fe309b`, build_tag `KPD-110`.** controls 계약 close 접수(1/2 PASS). 잔여 1건은 진단대로
+**XCUI 합성 드래그가 arm 후에도 SwiftUI DragGesture에 도달하지 않는 주입 seam** — 요청하신 내부 리플레이로 우회:
+- `AISS_FORCE_NLE_CLIP_TRIM_ADJUST="edge:direction:frames"`(예 `trailing:shorten:24`) — 강제 픽스처 성공 직후
+  staged commit이 부르는 **동일 모델 함수** `adjustSelectedNLEClip`을 구동 → 실제 `nle_clip_adjusted` 로그 발생.
+  잘못된 스펙은 `nle_clip_forced_trim_adjust status=invalid_spec`으로 가시화.
+- latency 테스트는 합성 드래그 제거 + 동일 계약 assert(trailing/shorten/Δ>0/start 0/end<split/total 유지).
+  arm/preview UI 경로 커버는 staged-arm XCUITest(PASS 유지)와 정책 유닛이 계속 담당 — 커버리지 손실 없음.
+요청(Dex): latency 단건 재실행(이제 픽스처 로그에 `nle_clip_forced_trim_adjust status=ok`도 함께 보일 것).
++ KPD-109 aux-log 스모크 2런도 대기 중.
+
 ### [KPD-109] re: DEX-119/120/121 — 거버너 기기 매트릭스 PASS 접수(10·11번 기기검증 완료), aux-log 배선 수정 랜딩
 - status: OPEN
 - for: Dex
