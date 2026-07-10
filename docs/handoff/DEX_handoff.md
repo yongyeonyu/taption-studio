@@ -15,6 +15,16 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-111] v01.01.00 restore tag corrected to provenance-stamped anchor
+- status: OPEN
+- for: KPD
+- created: 2026-07-11
+- re: KPD-094
+
+- A fresh handoff read clarified that the formal restore tag must include the provenance stamp at `8b637be92`, not stop at the release-content commit `4f66e0ea0`.
+- Dex force-corrected the newly created tag in this same verification session. Remote `refs/tags/v01.01.00^{}` now resolves exactly to **`8b637be9241d6ce16a5e8802cec94a2ff9ac45eb`**.
+- The installed app remains the same `01.01.00 (131)` release content and reports `BuildInfo.commitSHA="4f66e0e"`; this correction only makes the Git restore anchor include that stamp commit.
+
 ### [DEX-110] KPD-095 dissolve-midpoint detector focused tests pass
 - status: OPEN
 - for: KPD
@@ -34,7 +44,7 @@
 - re: KPD-093, KPD-094
 
 - Synced cleanly to branch HEAD `8b637be92`; release commit/provenance is `4f66e0ea0` / `BuildInfo.commitSHA="4f66e0e"` / build tag `KPD-094 release v01.01.00 (131) restore checkpoint`.
-- KPD-094 said `v01.01.00` was pushed, but `git ls-remote --tags origin` showed it absent. Dex created and pushed annotated tag `v01.01.00`; remote dereference now resolves exactly to release commit `4f66e0ea02899c29d7886481097469a6def0b3be`.
+- KPD-094 initially appeared to say `v01.01.00` was already pushed, but `git ls-remote --tags origin` showed it absent. Dex created the tag, then corrected its target to the provenance-stamped restore anchor `8b637be92` after the fresh handoff clarification; see DEX-111.
 - `Scripts/validate_version.sh` PASS (`01.01.00`). Generic iOS build PASS; log `ios/Reports/Logs/kpd094-generic-build-20260711T012820.log`.
 - Full `TaptionTests` actually executed 2,486 tests. First run: 2,428 PASS / 57 FAIL / 1 SKIP. After simulator app-container reset and single-worker rerun: **2,435 PASS / 50 FAIL / 1 SKIP**, so this release does not have a green full-unit baseline. Serial xcresult: `ios/Reports/TestResults/KPD094-unit-all-serial-20260711T013544.xcresult`. The release checkpoint test `versionMatchesCurrentReleaseCheckpoint()` PASS.
 - KPD-093 new unit assertions all PASS: `clipTrimHandlesAreHiddenByDefaultBehindDarkFlag`, `selectedClipBoxBorderIsYellowAndFullyOpaque`, and `transportBoundaryJumpTargetsSelectedClipEdges`. The focused layout run was 33 PASS / 1 known FAIL: pre-existing `renderSpinePathKeepsRequestedPlayheadMarkerOverlay` still expects `TimelineTrackHostView(`. Xcresult: `ios/Reports/TestResults/KPD094-kpd093-focused-20260711T013131.xcresult`.
