@@ -258,6 +258,65 @@ extension ContentViewModel {
                 "timeline_total_frames": .int(result.timelineTotalFrames)
             ]
         )
+        applyForcedNLEClipTrimAdjustIfNeeded(environment: environment)
+    }
+
+    /// Deterministic staged-trim replay for XCUI (DEX-122): synthesized
+    /// coordinate drags never reach the SwiftUI trim drag gesture, so
+    /// `AISS_FORCE_NLE_CLIP_TRIM_ADJUST="trailing:shorten:24"` drives the
+    /// exact model adjust the staged-trim commit calls, right after the
+    /// forced fixture engages. The arm/preview UI path stays covered by the
+    /// staged-arm XCUITest and the staged-interaction policy unit tests.
+    func applyForcedNLEClipTrimAdjustIfNeeded(
+        environment: [String: String] = ProcessInfo.processInfo.environment
+    ) {
+        guard let raw = environment["AISS_FORCE_NLE_CLIP_TRIM_ADJUST"],
+              !raw.isEmpty,
+              !didForceNLEClipTrimAdjust else {
+            return
+        }
+        let parts = raw.split(separator: ":").map(String.init)
+        guard parts.count == 3, let frameDelta = Int(parts[2]), frameDelta > 0 else {
+            logAutomation(
+                "nle_clip_forced_trim_adjust",
+                fields: [
+                    "status": .string("invalid_spec"),
+                    "spec": .string(raw)
+                ]
+            )
+            return
+        }
+        let edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge?
+        switch parts[0] {
+        case "leading": edge = .leading
+        case "trailing": edge = .trailing
+        default: edge = nil
+        }
+        let direction: NLEMulticlipTimelinePlanner.ClipAdjustmentDirection?
+        switch parts[1] {
+        case "shorten": direction = .shorten
+        case "lengthen": direction = .lengthen
+        default: direction = nil
+        }
+        guard let edge, let direction else {
+            logAutomation(
+                "nle_clip_forced_trim_adjust",
+                fields: [
+                    "status": .string("invalid_spec"),
+                    "spec": .string(raw)
+                ]
+            )
+            return
+        }
+        didForceNLEClipTrimAdjust = true
+        let applied = adjustSelectedNLEClip(edge: edge, direction: direction, frameDelta: frameDelta)
+        logAutomation(
+            "nle_clip_forced_trim_adjust",
+            fields: [
+                "status": .string(applied ? "ok" : "adjust_rejected"),
+                "spec": .string(raw)
+            ]
+        )
     }
 
     func replaceNLETimeline(

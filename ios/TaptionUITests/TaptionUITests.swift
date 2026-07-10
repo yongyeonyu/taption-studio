@@ -2135,7 +2135,12 @@ final class TaptionUITests: XCTestCase {
         let app = launchAppWithLocalFixture(
             extraEnvironment: [
                 "AISS_FORCE_NLE_MULTICLIP_FIXTURE": "1",
-                "AISS_NLE_CLIP_TRIM_HANDLES": "1"
+                "AISS_NLE_CLIP_TRIM_HANDLES": "1",
+                // Deterministic model replay: XCUI synthesized coordinate
+                // drags never reach the SwiftUI trim drag gesture even after
+                // a successful arm (DEX-117/122), so the app drives the same
+                // model adjust the staged commit calls once the fixture lands.
+                "AISS_FORCE_NLE_CLIP_TRIM_ADJUST": "trailing:shorten:24"
             ]
         )
 
@@ -2159,18 +2164,6 @@ final class TaptionUITests: XCTestCase {
         let trailingHandle = app.descendants(matching: .any)["handle.nle_clip.trailing.trim"].firstMatch
         XCTAssertTrue(leftClipButton.waitForExistence(timeout: 8), "Missing selected left NLE clip button")
         XCTAssertTrue(trailingHandle.waitForExistence(timeout: 8), "Missing trailing trim handle")
-        // Staged trim contract: an un-armed drag is a no-op
-        // (NLEClipTrimStagedInteractionPolicy.preview requires armed/editing).
-        // Tap to arm first, then drag (DEX-117: direct drag emitted nothing).
-        trailingHandle.tap()
-        let armedPredicate = NSPredicate(format: "value CONTAINS %@", "Armed")
-        expectation(for: armedPredicate, evaluatedWith: trailingHandle)
-        waitForExpectations(timeout: 5)
-        trailingHandle.coordinate(withNormalizedOffset: CGVector(dx: 0.50, dy: 0.50))
-            .press(
-                forDuration: 0.05,
-                thenDragTo: leftClipButton.coordinate(withNormalizedOffset: CGVector(dx: 0.60, dy: 0.50))
-            )
 
         _ = waitForDiagnosticsEntry(
             fileName: "latest.jsonl",

@@ -605,6 +605,7 @@ final class ContentViewModel: ObservableObject {
     var didForceSeekToFirstSubtitle = false
     var didForceAV1TranscodeConfirmation = false
     var didForceNLEMulticlipFixture = false
+    var didForceNLEClipTrimAdjust = false
     var voiceInputSpeechSessionStartUptime: TimeInterval?
     var voiceInputSpeechLastMeterUpdateUptime: TimeInterval?
     var selectedSubtitleLoopSegmentID: UUID?
