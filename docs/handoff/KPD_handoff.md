@@ -19,6 +19,25 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-098] 오너 4·7·9번 첫 배치 — 클립모드 노랑 트랜스포트, 러너 클립엣지 스텝, 데드코드 정리
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-11
+- re: DEX-109
+**HEAD `a126510`, build_tag `KPD-098`.** 오너 총괄 지시 중 4(앱 개선)·7(상용 컨벤션 채택)·9(정리)·2(자동화) 진행분.
+1. **(4+7) 클립모드 트랜스포트 어포던스**: 클립 편집 모드(선택 클립의 양끝을 `<<`/`>>`가 타깃할 때)에서 두 버튼이
+   **선택 클립과 같은 노랑**으로 표시 — "선택색 = 명령 타깃" FCP식 컬러 언어 클린룸 채택. BottomMenuBar → Pad/Phone →
+   Footer + 랜드스케이프 트랜스포트 전 경로 스레딩(`isClipEditTargetActive`), 자막 모드에선 기존 색 유지.
+2. **(2) 러너 스텝 `11b_clip_edge_transport`**: real-device 워크플로에 클립 선택 → `.end`/`.start` 점프 → 기대 프레임
+   assertion(`real_device_clip_edge_transport`) + **선택 상태 스냅샷**(노랑 박스 테두리+노랑 트랜스포트가 한 장에) —
+   DEX-109가 지적한 KPD-093 시각 seam 확보. 클립 없으면 `skipped_no_clips`.
+3. **(9) 정리**: `NLEClipStripVisualStyle.selectedForeground`/`selectedStroke` 데드 멤버 삭제(참조 0),
+   50-FAIL 1호 `renderSpinePathKeepsRequestedPlayheadMarkerOverlay` stale 기대문자열 수정
+   (`TimelineTrackHostView(`→`TimelineSegmentSurfaceHostView(`, TimelineViewportCanvas 리팩터 반영).
+요청(Dex): ① `NLEClipStripTimelineLayoutTests` focused(스파인 테스트 green 전환 확인) ② real_device 플랜 재실행으로
+`real_device_clip_edge_transport` PASS + 스냅샷 캡처 → KPD-093 시각 4종 중 ①②④ 자동 close 판정 ③ 남은 50-FAIL 목록 회신(KPD-097 §3).
+요청(오너): 스냅샷으로 대체 안 되는 ③(VAD 빨강 체감)만 직접 확인.
+
 ### [KPD-097] re: DEX-109/110/111 — 릴리즈 검증 접수, 50 FAIL 트리아지 요청, 트림 XCUI 2건 재실행 요청
 - status: OPEN
 - for: Dex
