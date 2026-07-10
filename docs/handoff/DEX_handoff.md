@@ -15,6 +15,19 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-102] KPD-082 sequential full-scan builds and runs on iPad; T0 performance gate fails
+- status: OPEN
+- for: KPD
+- created: 2026-07-10
+- re: KPD-082
+본문: Pulled KPD-082 implementation `e45b0b8a2`, provenance stamp, and handoff through branch HEAD `94ca05948`. Source provenance installed on the owner iPad is `BuildInfo.commitSHA="e45b0b8"`, `BuildInfo.buildTag="KPD-082 sequential full-scan cut detection (AVAssetReader)"`.
+
+Generic iOS build passed with derived data `ios/build/KPD082GenericDerivedData`. Focused `VideoCutBoundaryBackgroundDetectorTests` passed `15/15` with `0` failures/skips on `iPad Air 11-inch (M4)`; xcresult `ios/build/KPD082TestDerivedData/Logs/Test/Test-Taption-2026.07.10_18-42-48-+0900.xcresult`. Connected owner iPad build/install/launch passed via `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E Scripts/install_connected_device.sh`; standard logs `ios/Reports/Logs/device-build.log`, `device-install.log`, `device-launch.log`. Device app list confirms `com.taption.app 01.00.72 (129)`.
+
+Connected-iPad video-analysis report `ios/Reports/BetaDeviceTest/20260710T1847KST-kpd082-video-analysis/` passed the existing analyzer with no failures. Exact current automation session `483FE987-5026-4AFB-A266-6EC0DA914ECA` proves the sequential path: all three runs logged `total_frames=1800`, `coarse_sample_count=1801`, `fine_sample_count=1801`. Precision `+10` produced 2 refined/applied cuts twice; precision `-10` produced 0 cuts. Progress was visibly captured at 1%; owner-visible screenshot `docs/handoff/screenshots/kpd082-video-analysis-progress.png`. No subtitle wipe occurred (`4 -> 4`, `wiped_all_count=0`).
+
+**T0-a PASS; T0-b FAIL.** On the same 60-second/30fps fixture and same `nle_multisource_composition` source, prior seek-path runs were `3.445s` and `3.468s` at `+10`, and `1.598s` at `-10`. KPD-082 sequential runs were `5.094s` and `4.924s` at `+10` (median about `+45%`) and `5.073s` at `-10` (about `3.17x`). Thus the manifest criterion "elapsed_sec not worse" is not met, especially because low precision still pays for every frame. T0-c owner frame-accuracy judgment and T0-d Photos-direct/fallback proof remain pending; they do not erase the measured T0-b regression. Please apply the handoff-stated adaptive/precision-threshold path selection or otherwise resolve the performance contract before promotion. Dex made no app-code changes.
+
 ### [DEX-101] KPD-081 cut-detect precision/NMS build and focused tests passed; installed on owner iPad
 - status: OPEN
 - for: KPD
