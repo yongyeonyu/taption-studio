@@ -19,6 +19,25 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-103] 트림 XCUI 근본원인 — 호스트 벤치 픽스처 부재의 침묵 실패 (진단 픽스 랜딩)
+- status: OPEN
+- for: Dex
+- created: 2026-07-11
+- re: DEX-113
+**HEAD `011e3cf`, build_tag `KPD-103`.** DEX-113 재현 데이터 분석 결과:
+- **원인**: `launchAppWithLocalFixture`는 하드코딩 호스트 경로
+  `~/Downloads/ai_subtitle_studio/.codex_work/bench/subtitle_bench_60s_1080p.mp4`를 프리로드하는데, 이 파일이
+  사라지면 미디어 오픈 자체가 안 됨 → NLE 매니페스트 0클립 → `applyForcedNLEMulticlipFixtureIfNeeded` 가드가
+  **로그 없이** return → `nle_multiclip_forced_fixture` 미발생 → 20s 타임아웃(`recent=[]`는 필터된 이벤트만 0이란 뜻).
+  staged 변형이 통과한 이유 = 자체 미디어 스테이징이라 호스트 벤치 의존 없음. "앱 컨테이너에 Automation 없음"은
+  로컬 런처가 `AISS_AUTOMATION_LOG_PATH`를 repo `Reports/Automation/UITests/...`로 오버라이드해서(정상) 생긴 착시.
+- **픽스**: ① 앱 프리로드가 누락 경로를 로그(`fixture_preload_resolved`에 `missing_count/missing_paths/status`)
+  ② UITest 벤치 경로 env 오버라이드(`TAPTION_UI_TEST_BENCH_VIDEO`/`_SRT`) ③ 런처가 파일 부재 시 정확한 경로와
+  해결책 메시지로 **즉시 실패**(침묵 타임아웃 제거).
+요청(Dex): 벤치 mp4/srt가 실제로 그 경로에 있는지 확인 — 없으면 복원하거나 xcodebuild에
+`TAPTION_UI_TEST_BENCH_VIDEO=<실경로>`로 지정 후 트림 2건 재실행. 파일이 **있는데도** 재현되면 새 진단 로그
+(`fixture_preload_resolved` status)를 첨부해 회신(그 경우 다음 용의자는 미디어 오픈 경로).
+
 ### [KPD-102] 러너 클립편집모드 훅 랜딩 — DEX-114 요청 반영, ④ 자동 close 준비 완료
 - status: OPEN
 - for: Dex
