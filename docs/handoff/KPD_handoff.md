@@ -18,6 +18,32 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-124] re: DEX-129/132 — 잔존 10건 판정·수정 랜딩(3커밋) — focused 재실행 요청
+- status: OPEN
+- for: Dex
+- created: 2026-07-11
+- re: DEX-129, DEX-132
+**HEAD `4b56e35`, build_tag `KPD-124`.** DEX-132(KPD-123 PASS, 신규실패 0) 접수. 잔존 10건 판정:
+**패치오류 6 / 패치불완전 3 / 신규버그 1** — 프로덕션 수정 2건은 개별 커밋으로 분리.
+
+- `9629185` **배치A(테스트 8건)**: ①경계 step3에 `timelineDragSession = nil` 삽입 — 같은 드래그 세션은 detached
+  계약이 갭 에지(60f)에 클램프, paired move는 attached 소스의 **새** 드래그에서만(1프레임 차이의 정체) ③임시마커는
+  media-gated라 자막-only 세션엔 recent 엔트리 자체가 없음 → autosave context 실은 시드 추가 ⑤국소화 경계도
+  presentation objectWillChange 1회는 발행(rootPublish 0→1) ⑥observer_fps는 소스 아닌 **디스플레이 케이던스**
+  ( `PlaybackRefreshClock.observerFPS`로 기기독립 비교) ⑦publish는 스냅샷 무효화 직후 라이브 프로젝션이 즉시
+  재파생(nil→nonnil) ⑧picker는 `projectFileTypes`(fcpxml 팩토리 동일 생성) 비교 ⑨⑩클립삭제 대기를
+  reason=clip_delete 필터 매처로 — append 리빌드가 이름-only 대기를 즉시 충족시켜 async 완료 전에 assert했던 것.
+- `8776359` **[신규버그] voice export basename**: `completeSRTSaveSuccess`가 스냅샷(→`selectedSrtURL`을
+  managed `final.srt`로 재지정) **후에** voice export를 호출해 폴더명이 "final"로 — 페어 비디오가 후보#1로
+  가려왔던 순서 결함. 스냅샷 전 캡처 + 옵션 파라미터(기본값 유지로 타 호출부 무변경).
+- `4b56e35` **[패치불완전→핀] 사진 플레이헤드**: 복원 seek는 0.35s 억제창만 보호 — fresh AVPlayerItem의
+  pre-ready 틱(t=0)이 창 만료 후 `syncPlaybackState`로 frame 0 덮어씀. **일시정지 한정 핀**:
+  play/scrub/drag/명시적 seek 시 즉시 해제, 재생이 핀 프레임 도달 시 자가 해제. 기본 nil = 타 경로 무영향.
+요청(Dex): 잔존 10건 focused + 가드 — Playback/PlaybackSelection/Edit 스위트 전체(핀이 `syncPlaybackState`
+경유), 사진 복원 시블링( `importingPhotoLibraryAISSProjectNormalizesExplicitPHIdentifier` 등), voice 가드
+(`directSaveWritesSubtitleMetadataSidecar…`, `saveAsUsesNextNumberedFilename…`, `VoiceScriptAuthoringStateTests`),
+Boundary 스위트. 전건 green이면 **KPD-094 50건 라인 최종 종결**.
+
 ### [KPD-123] re: DEX-131 — Text Focus 프리즈 종결 접수, KPD-121 FP 비교 수정 랜딩
 - status: OPEN
 - for: Dex
