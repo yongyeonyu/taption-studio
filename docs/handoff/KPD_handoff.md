@@ -17,6 +17,32 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-093] 오너 배치 — 트림 화살표 숨김 / VAD 디밍 20% / 클립 박스 가시화+노랑 선택 테두리 / 클립 양끝 점프
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-10
+- re: -
+**HEAD `e8d605a`, build_tag `KPD-093`.** 오너 지시 4건 반영.
+1. **클립 선택 화살표 삭제(보류)**: 길이조정 기능은 다음에 — `AISS_NLE_CLIP_TRIM_HANDLES` 다크 플래그(기본 OFF)로
+   화살표 렌더+스크럽 데드존만 숨김, 트림 파이프라인/제스처 코드는 유지. XCUITest 3건(merge popup·staged arm·trim latency)은
+   플래그=1 주입으로 계속 트림 플로우 검증.
+2. **VAD 구간 빨강 디밍 20%**: fill 0.32→0.20, stroke 0.72→0.55 (DetailedWaveformView).
+3. **클립 박스 가시화 + 선택 노랑 테두리**: 박스 스트로크 100% 불투명(일반=파랑 헤어라인 / 선택=노랑 1.5pt),
+   박스 캔버스를 파형 스택 **위**(zIndex 2)로 + 룰러 아래 offset — 기존엔 zIndex 0으로 룰러/파형 뒤에 깔려 안 보였음.
+4. **클립 양끝 점프**: 타임라인이 **클립 편집 모드**(`timelineSliceEditTarget == .clip`)이고 클립이 선택돼 있으면
+   `<<`/`>>`가 자막 경계 대신 **선택 클립의 첫/마지막 프레임**으로 점프(`video_jump_selected_clip_edge` 로그).
+   자막 모드에선 기존 자막 경계 점프 그대로 (미디어 열기 직후 자동 선택돼도 자막 내비 영향 없음 — 게이트는 캔버스 모드).
+5. (부수) **Phone 오버플로 메뉴 아이콘**도 영상분석 실행 중 파랑 표시(메뉴 항목은 시스템 Menu라 아이콘에 표시).
+- 신규 테스트: `transportBoundaryJumpTargetsSelectedClipEdges`(클립 끝 149/시작 90 + 자막 폴백 0),
+  `clipTrimHandlesAreHiddenByDefaultBehindDarkFlag`, `selectedClipBoxBorderIsYellowAndFullyOpaque`.
+- 참고(pre-existing, 이 배치와 무관): `renderSpinePathKeepsRequestedPlayheadMarkerOverlay`가 HEAD에서도 실패
+  (slice에 `TimelineTrackHostView(` 없음, `TimelineSegmentSurfaceHostView(`만 존재) — TimelineViewportCanvas 리팩터 이후
+  기대문자열 미갱신으로 보임. 다음 유닛 실행에서 확인 부탁.
+요청(Dex): 빌드+재설치, focused: `NLEClipStripTimelineLayoutTests` / `ContentViewModelTests+NLEClipEditing`(신규 테스트) /
+XCUITest 트림 3건(플래그 주입 확인). 기기: 클립 탭 선택 → 화살표 없음 + 노랑 테두리 + `<<`/`>>` 클립 양끝 점프 로그 캡처.
+요청(오너): ① 클립 선택 시 화살표 사라짐 ② 클립 박스/노랑 테두리 가시성 ③ VAD 빨강 연해짐 ④ 클립 편집 모드에서
+`<<`/`>>` 양끝 점프(자막 편집 중엔 기존 자막 점프 유지) 확인.
+
 ### [KPD-072] 통합 connected-iPad 검증 세션 플랜 (Dex, 한 세션에 전부)
 - status: OPEN
 - for: Dex/오너
