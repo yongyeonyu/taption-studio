@@ -536,6 +536,10 @@ extension ContentViewModel {
 
         func completeSRTSaveSuccess(to url: URL, mode: String) {
             let saveAction = pendingSRTSaveAction ?? .save
+            // Capture before the project snapshot below repoints selectedSrtURL
+            // at the managed "final.srt" (the voice folder would inherit the
+            // basename "final" instead of the user's file name).
+            let voiceScriptExportBaseName = voiceScriptSaveBaseName
             statusMessage = AppUIStrings.srtExportCompletedMessage(url.lastPathComponent)
             srtExportStatusBeforeRequest = nil
             pendingSRTSaveAction = nil
@@ -561,25 +565,27 @@ extension ContentViewModel {
             exportVoiceScriptRecordingsIfNeeded(
                 afterSavingSRTTo: url,
                 saveAction: saveAction,
-                saveMode: mode
+                saveMode: mode,
+                baseName: voiceScriptExportBaseName
             )
         }
 
         private func exportVoiceScriptRecordingsIfNeeded(
             afterSavingSRTTo srtURL: URL,
             saveAction: SRTSaveAction,
-            saveMode: String
+            saveMode: String,
+            baseName baseNameOverride: String? = nil
         ) {
+            let baseName = baseNameOverride ?? voiceScriptSaveBaseName
             let plannedItems = voiceScriptState.recordingExportItems(
                 for: subtitles,
-                baseName: voiceScriptSaveBaseName
+                baseName: baseName
             )
             guard !plannedItems.isEmpty else { return }
 
             let parentDirectoryURL = srtURL.deletingLastPathComponent()
             let state = voiceScriptState
             let currentSubtitles = subtitles
-            let baseName = voiceScriptSaveBaseName
             let recordedPlannedCount = plannedItems.count
             let saveActionValue = saveAction.rawValue
             let saveModeValue = saveMode
