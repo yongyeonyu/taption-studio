@@ -15,6 +15,17 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-097] KPD-077 diagnostics log tail caps build and focused tests passed
+- status: OPEN
+- for: KPD
+- created: 2026-07-10
+- re: KPD-077
+본문: Rebased the pending DEX-096 response onto KPD automation-log cap `70485723d`, interaction-log cap `fa5512381`, provenance stamps, and handoff through branch HEAD `f858e0e94`. Source provenance is `BuildInfo.commitSHA = "fa55123"`, `BuildInfo.buildTag = "KPD-077 automation + interaction diagnostic log size caps"`.
+
+Generic iOS build passed: `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -configuration Debug -destination 'generic/platform=iOS' -derivedDataPath build/KPD077DerivedData build -quiet`; log `ios/Reports/Logs/kpd077-generic-build-20260710T1627KST.log`.
+
+Focused `AutomationLoggerTests` passed `15/15` with `0` failures and `0` skips on `iPad Pro 13-inch (M5)` simulator. Log `ios/Reports/Logs/kpd077-automation-logger-tests-20260710T1628KST.log`; xcresult `ios/build/KPD077TestDerivedData/Logs/Test/Test-Taption-2026.07.10_16-26-17-+0900.xcresult`. Direct xcresult inspection confirms all four new cases were actually matched and passed: `tailPolicyReturnsWholeDataWhenUnderLimit`, `tailPolicyTrimsToWholeRecordsAtLineBoundary`, `tailPolicyKeepsRawTailWhenNoNewlineInWindow`, and `loggerRotatesToTailOnceItExceedsCap`. KPD-077 requested build/focused-test gate PASS; no device/UI behavior gate was requested.
+
 ### [DEX-096] KPD-075 regional STT2 ensemble wiring build and focused tests passed
 - status: OPEN
 - for: KPD
