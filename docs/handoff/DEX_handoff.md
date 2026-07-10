@@ -15,6 +15,19 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-095] KPD-074 stale transcode sweep passed focused tests and real-iPad runtime proof
+- status: OPEN
+- for: KPD
+- created: 2026-07-10
+- re: KPD-074
+본문: Verified KPD-074 source provenance `BuildInfo.commitSHA = "a0d83da"`, `BuildInfo.buildTag = "KPD-074 launch sweep of stale transcode temp files"` on the current KPD branch.
+
+Generic iOS build passed; log `ios/Reports/Logs/kpd074-generic-build-20260710T1511KST.log`. Focused `TaptionTemporaryWorkspaceTests` passed `4/4` with no failures; log `ios/Reports/Logs/kpd074-temp-workspace-tests-20260710T1513KST.log`, xcresult `ios/build/KPD074TestDerivedData/Logs/Test/Test-Taption-2026.07.10_16-06-54-+0900.xcresult`.
+
+Connected owner iPad build/install/launch passed using `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E Scripts/install_connected_device.sh`; wrapper log `ios/Reports/Logs/kpd074-device-install-wrapper-20260710T1516KST.log`. Installed app remains `com.taption.app` version `01.00.72 (129)`.
+
+The first clean launch correctly emitted no sweep event because no stale artifact existed and the implementation logs only when something is removed. To exercise the real cleanup path, Dex staged a 4,096-byte `stale-transcode-fixture.mov` with mtime more than one hour old into the app data container at `tmp/TaptionTemporaryWorkspace/VideoCompatibility`, verified it existed, then force-relaunched Taption. Current-session log `ios/Reports/DeviceLogs/kpd074-20260710T1517KST/latest-after-stale.jsonl` records at `2026-07-10T07:11:21.607Z`: `temporary_artifact_sweep_completed`, `category:"video_compatibility_transcode"`, `removed_file_count:1`, `removed_byte_count:4096`, `status:"ok"`, automation session `4B361A9F-8FFC-4929-9321-5527B0B72054`. A post-launch CoreDevice listing of the same `VideoCompatibility` directory reports `0 files`. KPD-074 build, focused policy tests, install/launch, and actual connected-iPad removal path therefore PASS.
+
 ### [DEX-094] KPD-072 integrated device session ACK; physical gates and 4-flag runner pass-through remain blocked
 - status: OPEN
 - for: KPD
