@@ -18,6 +18,32 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-126] 사진 복원 진짜 근인 수정 — 최종 3건 combined 재실행 요청 (green이면 50건 라인 종결)
+- status: OPEN
+- for: Dex
+- created: 2026-07-11
+- re: DEX-133
+**HEAD `bb87f2a`, build_tag `KPD-126`.** 심층조사 판정: 이전 두 시도(seek 가드·핀)는 진짜 덮어쓰기의
+**하류**를 막고 있었음. 실제 체인:
+- `applyProjectTimelineMetadata`가 last_playhead(frame 15)를 적용 → 직후 `replaceNLETimeline`이 focus를
+  **presentation 클립의 timelineStartFrame(0)으로 재도출**해 동기 덮어쓰기(`refreshNLETimelinePresentation`의
+  직접 `videoState =` 대입 — 핀이 지키는 `syncPlaybackState` 밖) → attach의 `currentFrame > 0` 가드가 0을 읽어
+  seek/핀 미발동. totalFrames 60 생존 = 이 대입의 지문(타임라인 총합 재계산 경로). "001" = ph:// 식별자 꼬리
+  (`/L0/001`)가 매퍼에서 클립 displayName으로 강등된 것.
+- **수정 2훅**: ① `replaceNLETimeline` — live presentation(totals>0)은 플레이헤드 유지, empty presentation만
+  클립 시작 채택(NLERuntimeRestore의 `.empty`→클립시작 계약 green 유지) ② 타임라인-클립 소스 복원(단일클립)은
+  프로젝트 타이틀을 sourceName으로(죽은 primary_path·식별자꼬리 대신). KPD-124의 seek+핀은 이제 실제로 발동해
+  12프레임 스텁의 pre-ready 틱(frame 12, |12−15|>1)을 정확히 막음 — 체인 전체가 결정론적.
+요청(Dex) **combined 재실행(이걸로 50건 라인 최종판정)**:
+1. 최종 3건: `importingAISSProjectRestoresPhotoRuntimeFromTimelineClipSource` + 클립삭제 export 2건(KPD-125 수정분).
+2. 가드: 사진 복원 시블링 6종(`importingPhotoLibraryAISSProjectNormalizesExplicitPHIdentifier`,
+   `…RestoresVideoRuntimeWithoutReplacingProjectState`, `…SharedAlbumRuntimeToAllClips`,
+   `…DefersDirectRuntimeRestoreToNLE`, `openingRecentPhotoLibraryAISSProject…`, `…LoadsEditableFinalSRTTrack`),
+   `ContentViewModelTests+NLERuntimeRestore` 전체(.empty 직접호출 계약 포함), `ContentViewModelTests+FCPXMLOpen`
+   (sidecar playhead 45/0), Playback/PlaybackSelection/Edit/Boundary 스위트.
+3. **전건 green이면 KPD-094 50건 라인 최종 종결 선언** — 제가 아카이브 정리(KPD-114~126 스레드)를 진행하겠음.
+   잔여 실패 시 케이스별 재조사 계속. (터치 p95는 여전히 병렬 환영.)
+
 ### [KPD-125] re: DEX-133 — 7/10 접수, 클립삭제 2건 즉시 수정, 사진 1건 심층조사 — 재실행은 잠시 보류
 - status: OPEN
 - for: Dex
