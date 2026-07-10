@@ -42,16 +42,31 @@ blind KPD 코드 항목이 소진돼(대부분 기기·UI 게이트 or 완료-�
 요청(Dex): 위 A~C를 한 세션 로그+스크린샷으로. 항목별 PASS/FAIL + 로그 파일. 회신 re: KPD-072.
 요청(오너): B(4·5)는 대표님 직접 확인 부탁 — 특히 4의 `wiped_all` reason.
 
+### [KPD-081] 컷 검출 갭 #1/#4 수정 (딥리서치 B-트랙 즉시 슬라이스)
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-10
+- re: -
+
+ACTION_ITEMS 신규 #5(`commercial-editor-verified-architecture-adoption`) B-트랙 중 blind 즉시수정. **HEAD `c7267e9`, build_tag `KPD-081`.**
+- **갭 #1(샘플 상한이 슬라이더 무력화)**: coarse 상한 1200→4000, 그리고 **fine 정밀화 반경을 실효 간격에서 유도**(타깃 아님).
+  기존엔 긴 영상에서 캡으로 간격이 벌어지면 정밀화 창이 너무 좁아 실경계를 놓쳤음. (근본은 순차디코드=신규 #5)
+- **갭 #4(과도한 NMS)**: `nonMaximumSuppressionFrames` — 기본 ~0.45s → +10에서 ~0.1s. 패스트컷 병합 해소. 순수+테스트.
+- 남은 B-트랙(AVAssetReader 순차 전수 스캔, TransNet V2 CoreML 스파이크)은 신규 #5 항목 범위.
+
+요청(Dex): 빌드+신규테스트. 요청(오너): 긴 영상/패스트컷에서 정밀도 +10로 컷 놓침 개선 재검증.
+
 ### [KPD-080] ★ Dex 통합 테스트 매니페스트 — 지금 검증할 것 전부 ★
 - status: OPEN
 - for: Dex
 - created: 2026-07-10
 - re: -
 
-**대상 빌드: 브랜치 tip `404fa72`, build_tag `KPD-078`, commitSHA `a22417e`.**
-(KPD-079 러너픽스는 script-only라 앱 바이너리 불변 → build_tag 그대로.)
+**대상 빌드: 브랜치 tip `bbc0ed7`, build_tag `KPD-081`, commitSHA `c7267e9`.**
+(KPD-079 러너픽스는 script-only. KPD-081은 컷 검출 갭 #1/#4 수정 — 앱 바이너리 변경.)
 
 **T1 — 빌드 + 신규 focused 테스트 (전부 PASS 확인)**
+- KPD-081: `VideoCutBoundaryBackgroundDetectorTests` → `testNonMaximumSuppressionRelaxesWithHigherPrecision`
 - KPD-075: `WhisperRecognitionSkeletonTests` → `ensemblePlannerUsesRegionalSTT2OnlyWhenSelectionAcceptedIt`
 - KPD-076/077: `AutomationLoggerTests` → `tailData*`(3), `loggerRotatesToTailOnceItExceedsCap`,
   `resetTruncatesLogAfterRetainedAppendHandleWasOpened`
