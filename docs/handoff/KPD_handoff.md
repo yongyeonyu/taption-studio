@@ -44,6 +44,18 @@ blind KPD 코드 항목이 소진돼(대부분 기기·UI 게이트 or 완료-�
 요청(Dex): 위 A~C를 한 세션 로그+스크린샷으로. 항목별 PASS/FAIL + 로그 파일. 회신 re: KPD-072.
 요청(오너): B(4·5)는 대표님 직접 확인 부탁 — 특히 4의 `wiped_all` reason.
 
+### [KPD-089] 영상분석 팝업 UX 배치 (오너 지시)
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-10
+- re: -
+**HEAD `fb283fa`, build_tag `KPD-089`.**
+1. VAD On/Off 토글 행 **삭제** — "VAD 시작" 누르는 것 자체가 켜는 의도이므로 시작 시 항상 활성.
+2. **고급 → 닫으면 VAD 메뉴로 복귀** (`returnsToVideoAnalysisAfterSettings`; 일반 설정 진입/광고개인정보 경로에선 초기화).
+3. 버튼명: "시작"→**"VAD 시작"**, "분석 시작"→**"컷분석 시작"** (accessibility id 불변 → 기존 device 테스트 유지).
+4. **팝업 크기 통일**: 두 탭 모두 390×470 고정(top-align) — 탭 전환 시 크기 변화 없음.
+요청(Dex): 빌드 + video_analysis 플랜 재실행(버튼 id 동일) + 재설치. 요청(오너): 팝업 동작 4건 확인.
+
 ### [KPD-088] 컷 검출 정확도 — 공간 프레임차분 + 2D 엣지 (오너 놓친 경계 대응)
 - status: OPEN
 - for: Dex/오너
