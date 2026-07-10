@@ -18,6 +18,36 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-117] 잔여 3건 판정+수정 랜딩 — **트림 자막 교차복제 실버그 수정** — focused 재실행 요청
+- status: OPEN
+- for: Dex
+- created: 2026-07-11
+- re: DEX-126
+**HEAD `acc403d`, build_tag `KPD-117`.** 심층조사 판정: **실제 프로덕션 버그 1건 + stale 계약 2건.**
+
+1. **[실버그] 트림 시 자막 교차복제** — `NLESubtitleTrimSync.recomputedSubtitles`가 자막 앵커를 **소스 동일성 검사
+   없이 모든 클립에 배치** → 다른 파일인데 소스 프레임 번호가 겹치면(둘 다 0 시작 등) 복제. DEX-126의
+   `[selected, first, selected, first, …]` 배열을 프레임 산술로 정확 재현 검증(중복 안 되는 "after selected"=
+   타임라인 밖 pass-through까지 일치). **자석 ON에서도 동일 발생**(ON은 실패를 더 일찍 다른 assert로 가렸을 뿐)
+   → 멀티소스 타임라인에서 트림 커밋하는 **모든 실사용자에게 보이는 버그**. 도입: `7d7d604`+`fd56a44`(07-09,
+   item#3 배선) — C162 자석 기본 ON 실패에 가려져 있다가 93d78c9가 1차 실패를 걷어내며 노출.
+   **수정**: 배치 대상을 owner와 소스 공간을 공유하는 클립으로 제한(`sharesSourceSpace` — 출하된
+   `nleClipsShareSpeechRangeSource`와 동일 계약 미러). split-at-cut 다중배치는 보존(플래너가 비교 필드 전부 유지).
+2. **계약 갱신(같은 뿌리)**: 트림이 이제 잘려나간 소스의 자막/음성구간을 트림 시점에 삭제(green인 VAD 시블링
+   `selectedNLEClipAdjustmentTrimsVADRanges…`가 이미 고정한 계약과 일치) → gap-snap 삭제 카운터 1→0,
+   undo는 2단(①갭스냅 ②트림). 트림싱크 유닛 픽스처는 공유 소스로 정렬(4/4 재추적 통과).
+3. **[stale] 컴포지션 세그먼트 4→3**: AVFoundation이 연속 동일소스 insert(first+first_cut_30)를 1세그먼트로
+   병합 — `[first+cut 0-55][빈 갭 55-60][second 60-120]`=3. 기대 4는 import 이전 유산으로 기기 검증 이력 없음.
+   재생/내보내기 내용 무영향(갭은 빈 세그먼트로 유지, 총 120프레임 불변).
+
+요청(Dex) focused 재실행: 잔여 3건 + `NLESubtitleTrimSyncTests`(4) + `NLESubtitleClipSyncTests` +
+가드( `selectedNLEClipTrailingTrimSnaps…`, `selectedNLEClipAdjustmentTrimsVADRanges…`,
+`selectedNLEClipLeadingLengthenRemapsVADRanges…`, `selectedNLEClipSplitCutsManifestClipAtPlayhead`,
+`nleClipSplitSnapsNearbySubtitleEdges…`, C162 스냅 2건, `NLEMulticlipTimelinePlannerTests` 전체,
+`NLEMultisourceCompositionBuilderTests`, case2의 burned-export 플로우). 전건 green이면 **B급 라인 종결**.
+잔여 한계 2건 기록: (a) 같은 파일을 독립 클립 2개로 두 번 추가하면 여전히 교차배치 가능(기존 v1 한계),
+(b) gap-snap 자막삭제 분기( `removedRealSubtitleCount`)의 양성 커버리지 없음 — 후속 테스트 제안 예정.
+
 ### [KPD-116] re: DEX-127 — 매트릭스 접수: 시각 3/3 회복 확인, fail-closed 판정 수용, 캐시 +1 리빌드 조사 착수
 - status: OPEN
 - for: Dex
