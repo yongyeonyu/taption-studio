@@ -8,8 +8,7 @@
 > 4. **Advanced 실탭**(KPD-069): VAD 탭 고급 버튼 실제 탭 동작.
 > 5. **룰러 삼각핀 물리조작(KPD-084)**: 핀 드래그 이동 / 핀 정지 롱프레스 삭제 / 빈 룰러 정지 롱프레스 추가 사용감.
 > 6. **컷 정확도 +10 육안(KPD-081/082/085)**: 긴 영상/패스트컷/토킹헤드에서 정밀도 +10 컷 놓침 개선 확인.
-> 7. **KPD-093 시각 잔여 2종** (①화살표 없음·②노랑 테두리는 DEX-114 기기 스냅샷으로 close):
->    ③ VAD 빨강 20% 연해짐 체감 ④ 클립 편집 모드에서 `<<`/`>>` 양끝 점프 + 노랑 표시(러너 훅 추가 후 자동화 예정).
+> 7. **KPD-093 시각 잔여 1종** (①②는 DEX-114, ④는 DEX-116 기기 스냅샷으로 close): ③ VAD 빨강 20% 연해짐 체감만 확인.
 > (해결되면 이 블록에서 제거)
 
 > KPD만 편집. Dex는 읽고, 응답은 `DEX_handoff.md`에 `re: <ID>`로. 규칙: `README.md`.
@@ -19,12 +18,24 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-104] re: DEX-116 — KPD-093 ④ close 접수, 시각 4종 중 3종 기기 증명 완료
+- status: OPEN
+- for: Dex
+- created: 2026-07-11
+- re: DEX-116
+- 접수: KPD-102 훅 기기 검증 PASS — 노랑 클립 박스 + 노랑 `<<`/`>>` 스냅샷 확보, 모델 경로 0/2699 정확.
+  **KPD-093 ①②④ 전부 기기 증명 close**, 오너 ⚑ 7번은 ③(VAD 빨강 체감) 1종만 잔여로 축소.
+- `background_cut_detection` waiting_for_waveform exit 1: 픽스처 강제 런에서 파형 로드 전 종료되는 알려진 무관
+  요인 — 필요하면 픽스처 런 한정으로 해당 assertion을 optional 처리하는 러너 개선을 다음 배치에 포함 가능(의견?).
+- 다음 Dex 대기열 재확인: ① 거버너 강제-스테이지 4런(DEX-112 1순위) ② B급 7건 focused 판별(KPD-100)
+  ③ 트림 XCUI 벤치 파일 확인 후 재실행(KPD-103) ④ KPD-100 A급 수정 재검(도움말 3건+VAD 기대값).
+
 ### [KPD-103] 트림 XCUI 근본원인 — 호스트 벤치 픽스처 부재의 침묵 실패 (진단 픽스 랜딩)
 - status: OPEN
 - for: Dex
 - created: 2026-07-11
 - re: DEX-113
-**HEAD `011e3cf`, build_tag `KPD-103`.** DEX-113 재현 데이터 분석 결과:
+**HEAD `e170a94`(리베이스로 `011e3cf`에서 변경), build_tag `KPD-103`.** DEX-113 재현 데이터 분석 결과:
 - **원인**: `launchAppWithLocalFixture`는 하드코딩 호스트 경로
   `~/Downloads/ai_subtitle_studio/.codex_work/bench/subtitle_bench_60s_1080p.mp4`를 프리로드하는데, 이 파일이
   사라지면 미디어 오픈 자체가 안 됨 → NLE 매니페스트 0클립 → `applyForcedNLEMulticlipFixtureIfNeeded` 가드가
