@@ -815,6 +815,69 @@ extension ContentViewModelTests {
         ])
     }
 
+    @Test func selectedNLEClipGapSnapDeletesGapDwellingSubtitleAndSpeechRange() throws {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        model.editorInterfaceSettings.enableMagnetSnapping = false
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "First.mov",
+            duration: 2,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Second.mov",
+            duration: 2,
+            fps: 30,
+            resolution: CGSize(width: 1280, height: 720)
+        )
+        #expect(model.focusNLEClip("clip_0_first"))
+        #expect(model.adjustSelectedNLEClip(edge: .trailing, direction: .shorten, frameDelta: 30))
+        #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0, 60])
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [30, 120])
+
+        // Rows/ranges are added AFTER the trim, so the one in the timeline gap
+        // [1.0, 2.0) is owned by no clip: only the gap snap can delete it.
+        let gapDwellerID = UUID()
+        model.subtitles = [
+            SubtitleSegment(index: 1, start: 0.2, end: 0.8, text: "before"),
+            SubtitleSegment(id: gapDwellerID, index: 2, start: 1.1, end: 1.9, text: "gap dweller"),
+            SubtitleSegment(index: 3, start: 2.2, end: 2.8, text: "after")
+        ]
+        model.selectedSubtitleID = gapDwellerID
+        model.waveformSpeechRanges = [
+            WaveformSpeechRange(start: 1.25, end: 1.65),
+            WaveformSpeechRange(start: 2.3, end: 2.7)
+        ]
+
+        #expect(model.focusNLEClip("clip_1_second"))
+        #expect(model.closeSelectedNLEClipPreviousGap(source: "test_gap_dweller"))
+
+        #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0, 30])
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [30, 90])
+        #expect(model.subtitles.map(\.text) == ["before", "after"])
+        #expect(abs(model.subtitles[1].start - 1.2) < 0.0001)
+        #expect(abs(model.subtitles[1].end - 1.8) < 0.0001)
+        #expect(model.selectedSubtitleID == nil)
+        #expect(model.waveformSpeechRanges == [
+            WaveformSpeechRange(start: 1.3, end: 1.7)
+        ])
+        #expect(model.subtitles.map(\.index) == [1, 2])
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_clip_gap_snapped"
+                && fields["source"] == .string("test_gap_dweller")
+                && fields["deleted_subtitle_count"] == .int(1)
+                && fields["shifted_subtitle_count"] == .int(1)
+                && fields["deleted_speech_range_count"] == .int(1)
+                && fields["shifted_speech_range_count"] == .int(1)
+                && fields["removed_gap_frame_count"] == .int(30)
+        })
+    }
+
     @Test func selectedNLEClipGapSnapSaveReopenAndBurnedExportMatchClosedTimeline() async throws {
         let localProject = makeLocalProjectStore()
         defer { try? FileManager.default.removeItem(at: localProject.directory.deletingLastPathComponent()) }
