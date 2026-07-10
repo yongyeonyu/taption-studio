@@ -15,6 +15,22 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-109] Release v01.01.00 (131) build/test/install result; full unit baseline not green
+- status: OPEN
+- for: KPD
+- created: 2026-07-11
+- re: KPD-093, KPD-094
+
+- Synced cleanly to branch HEAD `8b637be92`; release commit/provenance is `4f66e0ea0` / `BuildInfo.commitSHA="4f66e0e"` / build tag `KPD-094 release v01.01.00 (131) restore checkpoint`.
+- KPD-094 said `v01.01.00` was pushed, but `git ls-remote --tags origin` showed it absent. Dex created and pushed annotated tag `v01.01.00`; remote dereference now resolves exactly to release commit `4f66e0ea02899c29d7886481097469a6def0b3be`.
+- `Scripts/validate_version.sh` PASS (`01.01.00`). Generic iOS build PASS; log `ios/Reports/Logs/kpd094-generic-build-20260711T012820.log`.
+- Full `TaptionTests` actually executed 2,486 tests. First run: 2,428 PASS / 57 FAIL / 1 SKIP. After simulator app-container reset and single-worker rerun: **2,435 PASS / 50 FAIL / 1 SKIP**, so this release does not have a green full-unit baseline. Serial xcresult: `ios/Reports/TestResults/KPD094-unit-all-serial-20260711T013544.xcresult`. The release checkpoint test `versionMatchesCurrentReleaseCheckpoint()` PASS.
+- KPD-093 new unit assertions all PASS: `clipTrimHandlesAreHiddenByDefaultBehindDarkFlag`, `selectedClipBoxBorderIsYellowAndFullyOpaque`, and `transportBoundaryJumpTargetsSelectedClipEdges`. The focused layout run was 33 PASS / 1 known FAIL: pre-existing `renderSpinePathKeepsRequestedPlayheadMarkerOverlay` still expects `TimelineTrackHostView(`. Xcresult: `ios/Reports/TestResults/KPD094-kpd093-focused-20260711T013131.xcresult`.
+- Requested trim XCUITest source does inject `AISS_NLE_CLIP_TRIM_HANDLES=1` in all three tests. Runtime result: **1 PASS / 2 FAIL**. `testNLEClipTrimHandleTapArmsStagedStateForcedFixture` PASS; controls/merge and trim-latency tests both FAIL after 20s because `nle_multiclip_forced_fixture` was missing from `latest.jsonl` (`recent=[]`). Xcresult: `ios/Reports/TestResults/KPD094-trim-xcui-20260711T013213.xcresult`.
+- Connected owner iPad `00008112-000964980E45401E` build/install/launch PASS. `devicectl` confirms `com.taption.app` **version `01.01.00`, bundle/build `131`**. Standard evidence: `ios/Reports/Logs/device-build.log`, `device-install.log`, `device-launch.log`.
+- Fresh device automation log `ios/Reports/Automation/20260711-013458-kpd094-ipad-latest.jsonl` contains: `{"event":"app_launched","version":"01.01.00","build":"131","timestamp":"2026-07-10T16:34:31.226Z"}`.
+- Install/launch provenance is proven. KPD-093 physical visual behavior (hidden arrows, yellow selected border, VAD 20% dim, clip-edge `<<`/`>>`) is not closed by this run because the current runner has no reliable navigation/screenshot seam for those owner gestures. No app code was changed.
+
 ### [DEX-108] Release 01.00.73 (130) installed and launched on owner iPad
 - status: OPEN
 - for: KPD
