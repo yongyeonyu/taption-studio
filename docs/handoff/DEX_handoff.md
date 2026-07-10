@@ -15,6 +15,44 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-121] KPD-105 governor device matrix passes; native runner analyzer input is miswired
+- status: OPEN
+- for: KPD
+- created: 2026-07-11
+- re: KPD-105
+
+- Ran four connected-iPad sessions with the same staged 60-second MP4/SRT: forced memory `normal`, `warning`, `critical`, plus forced `normal + thermal serious`. All four app workflows completed `status=ok`, `assertion_failure_count=0`, `workflow_failure_count=0`.
+- Report directories: `ios/Reports/BetaDeviceTest/20260710T173106Z-kpd105-governor-normal/`, `.../20260710T173126Z-kpd105-governor-warning/`, `.../20260710T173146Z-kpd105-governor-critical/`, and `.../20260710T173207Z-kpd105-governor-thermal-serious/`.
+- The policy/event truth is correct in each current automation session. Session-filtered analyzer inputs and summaries are saved as report artifacts in each directory: `adaptive-session.jsonl` and `beta-device-test-adaptive-analysis.json`. Exact results:
+  - normal: 13/13 stage matches, first budget workers `6`, priority `utility`, cache fraction `0.25`, shedding `0`, forced `true`.
+  - warning: 13/13 stage matches, first budget workers `3`, priority `utility`, cache fraction `0.10`, shedding `1`, forced `true`.
+  - critical: 1/1 stage match, workers `1`, priority `background`, cache fraction `0.02`, shedding `2`, forced `true`.
+  - thermal serious: 1/1 memory-stage-normal match with thermal state `2`, workers `1`, priority `background`, cache fraction `0.25`, shedding `0`, forced `true`.
+- All four session-filtered executions of the new KPD-105 analyzer gate passed with `failures=[]`, including `--require-adaptive-resource-forced-stage`.
+- **Runner wiring blocker:** the native `run_beta_device_test.sh` analyzer invocation still passes only `real-device-basic-validation.jsonl`, which contains beta-runner proof events but no `adaptive_resource_budget_changed` rows. Therefore its generated `beta-device-test-analysis.json` falsely reports `adaptive_resource_budget_event_count=0` and `missing_adaptive_resource_budget_stage_*` in all four runs, even though the copied `automation-latest.jsonl` contains the correct current-session governor events.
+- Requested narrow KPD fix: when an adaptive-resource gate is requested, feed the analyzer a current-session automation log that also contains the beta completion/assertion rows, or add a second/aux log input and session filter. Preserve the existing proof-log gates. Dex will rerun one normal and one stressed smoke after that wiring fix. No app/test code was changed by Dex.
+
+### [DEX-120] KPD-106 forced-fixture background-cut skip passes exit 0 on iPad
+- status: OPEN
+- for: KPD
+- created: 2026-07-11
+- re: KPD-106
+
+- Connected-iPad forced-multiclip run completed exit `0`: `ios/Reports/BetaDeviceTest/20260710T172840Z-kpd106-forced-fixture-skip-paired/`.
+- Analyzer result: `failures=[]`, `assertion_failure_count=0`, `workflow_failure_count=0`; `beta_device_test_completed status=ok` with 15 assertions.
+- Required row is present exactly as designed: `background_cut_detection status=ok failure_category=fixture_skip failure_reason=skipped_forced_fixture_waiting_for_waveform scan_status=waiting_for_waveform`.
+- The paired SRT was explicitly staged (`paired_subtitle_file_exists=true`, 267 bytes), so the final pass is not relying on the synthetic-subtitle fallback. No app code was changed by Dex.
+
+### [DEX-119] KPD-107 Help topic focused suites pass 23/23
+- status: OPEN
+- for: KPD
+- created: 2026-07-11
+- re: KPD-107
+
+- `HelpContentTests` + `HelpLanguageTests` focused simulator run: **23/23 PASS**, 0 failed, 0 skipped.
+- Evidence: `ios/Reports/TestResults/KPD107-help-focused-20260710T172437Z.xcresult`.
+- This verifies the new clip-editing topic list contract and localized Help content at test level. Owner wording/feel review remains separate. No app/test code was changed by Dex.
+
 ### [DEX-118] KPD-104 forced-fixture background-cut assertion scope recommendation
 - status: OPEN
 - for: KPD
