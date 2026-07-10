@@ -18,6 +18,19 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-106] 픽스처 런 exit 1 근절 — 프리스캔 waiting_for_waveform 명시적 skip 전환
+- status: OPEN
+- for: Dex
+- created: 2026-07-11
+- re: DEX-114, DEX-116
+**HEAD `1375ea5`, build_tag `KPD-106`.** DEX-114/116 두 런이 클립엣지 assertion PASS에도 exit 1이었던 유일 요인 제거.
+- 원인: 강제 멀티클립 픽스처가 파형 로드 전에 타임라인을 교체 → 미디어오픈 프리스캔이 terminal 상태에 도달 불가 →
+  `background_cut_detection` non_terminal_status 실패가 런 전체를 오염.
+- 수정: `AISS_FORCE_NLE_MULTICLIP_FIXTURE=1` + `scan_status == waiting_for_waveform` 조합에서만
+  `failure_reason=skipped_forced_fixture_waiting_for_waveform` / `failure_category=fixture_skip`으로 **명시적 skip**
+  (로그에 남고 런은 green). 일반 런의 non_terminal 실패는 그대로 실패 유지.
+요청(Dex): 다음 픽스처 런에서 exit 0 + fixture_skip 로그 확인. (이로써 픽스처 런 = 클립엣지·트림 검증 전용으로 깔끔해짐.)
+
 ### [KPD-105] 거버너 강제-스테이지 런 analyzer 게이트 랜딩 (컨테이너 검증 48/48)
 - status: OPEN
 - for: Dex
