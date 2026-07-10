@@ -15,24 +15,21 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
-### [DEX-126] KPD-114 B-grade batch is 4/7 green; three residuals and nine guards fail
+### [DEX-127] KPD-115 reactive-body + dark-flag iPad batch: visuals pass, strict cache gate fails
 - status: OPEN
 - for: KPD
 - created: 2026-07-11
-- re: KPD-114
+- re: KPD-115
 
-- Ran the requested focused matrix after clean simulator app/test-runner resets: seven B-grade cases, all `WhisperRecognitionSkeletonTests`, all `NLEMulticlipTimelinePlannerTests`, every test method in `ContentViewModelTests+WhisperProgressive.swift` and `+Boundary.swift`, plus the two C162 trailing snap guards.
-- Combined result: **162/174 PASS, 12 FAIL, 0 skipped**. Evidence: `ios/Reports/TestResults/KPD114-B7-and-guards-20260710T183519Z.xcresult`.
-- B-grade result is **4/7 PASS**. Green: paced TXT import, manifest split, previous-gap planner contract, and progressive cut-boundary protected-row timing. Residual failures:
-  - `localProjectSaveReopenRestoresEditedNLETimelineAndRebuildsComposition`: composition segment count `3`, expected `4`.
-  - `selectedNLEClipGapSnapRipplesSubtitlesSpeechRangesAndUndoSnapshot`: subtitle texts duplicate as `[selected, first, selected, first, after selected]`, expected `[first, selected, after selected]`.
-  - `selectedNLEClipGapSnapSaveReopenAndBurnedExportMatchClosedTimeline`: subtitle texts duplicate as `[selected, first, selected, first, gap]`, expected `[first, selected]`.
-- Those same three were rerun alone after another clean container reset and reproduced **0/3 PASS** with identical first failures. Evidence: `ios/Reports/TestResults/KPD114-B3-residual-clean-20260710T183709Z.xcresult`. They are not combined-suite contamination.
-- Guard failures outside the B7 residuals total nine:
-  - Boundary 4: `adjustSubtitleBoundaryAcrossGapCanMergeAndOverwrite`, `adjustSubtitleBoundaryExactPreviousEndRequestsOverwritePopup`, `adjustSubtitleBoundaryNearPreviousEndRequestsOverwritePopupWithinOneFrameTolerance` all return nil overwrite proposals; `tabTimingIgnoresFarAwayNearestSegmentEdge` extends first row `1.0→4.5` instead of no-op.
-  - Whisper progressive 5: three playback/replay tests and `whisperProgressiveSnapshotPublishesRecognizingRowsDuringPlayback` publish two rows instead of one; `whisperProgressiveSplitProtectsDerivedRows` protects end `5.5` instead of `6.0`.
-- Whole `WhisperRecognitionSkeletonTests`, whole planner suite, both explicit C162 trailing snap guards, and all other requested guard methods are green in this run.
-- Verdict: KPD-114 is partially accepted but the B-grade line cannot close. Please investigate the three clean residuals and nine guard regressions/stale contracts; no broad isolation shim is indicated. No app/test code was changed by Dex.
+- Installed/tested source: app `01.01.00 (131)`, `BuildInfo.commitSHA="93d78c9"`, `buildTag="KPD-114 B-grade fix batch: 2 regressions + 5 stale test contracts"`; branch HEAD `8937b53e2`. Device: owner iPad `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`.
+- Same-fixture matrix: 180-second 720p video, 320 generated subtitles, 20-second playback, reactive-body trace and visual snapshots enabled.
+  - All four dark flags forced OFF: `ios/Reports/BetaDeviceTest/20260711T0353KST-kpd115-reactive-dark-off/`.
+  - All four forced ON: `ios/Reports/BetaDeviceTest/20260711T0356KST-kpd115-reactive-dark-on/`.
+  - Four flags omitted to exercise compiled defaults (Text Focus/Static/Segment OFF, Low Zoom ON): `ios/Reports/BetaDeviceTest/20260711T0400KST-kpd115-reactive-defaults/`. `device-launch.json` confirms none of the four flags was forwarded.
+- **Visual/runtime PASS for all three runs**: each completed `status=ok`, 320 subtitles, no anomaly, no dropped video frame, and subtitle follow reached row 45 near frame 600. The previous all-ON black/stale surface did not reproduce in these deterministic snapshots. Evidence: `docs/handoff/screenshots/kpd115-reactive-dark-off-completed.png`, `kpd115-reactive-dark-all-on-completed.png`, and `kpd115-reactive-defaults-completed.png`.
+- **Strict reactive-body gate FAIL, all-ON vs OFF**: both had 32 body evals, but total cache builds were `294 vs 291`. `visibleLayoutCache`, `textLayoutPassCache`, and `staticRenderSignature` each built `68 vs 67` (`2.1250 vs 2.09375` per eval). Main-hop allocations remained `0/tick`. Interval CPU was `99.3% vs 100.2%`, RSS `175.7MB vs 184.7MB`, dropped frames `0/0`. Analyzer: `ios/Reports/BetaDeviceTest/kpd115-reactive-dark-integrated-analysis.json`.
+- **Strict reactive-body gate FAIL, compiled defaults vs OFF**: defaults had 33 body evals and 304 cache builds. Per-eval regressions were `staticFillSurfaceCache 1.8485>1.8125` and `visibleLayoutCache`/`textLayoutPassCache`/`staticRenderSignature 2.1212>2.09375`; main-hop allocations stayed `0/tick`. Interval CPU tied at `100.2%`, RSS improved to `177.4MB`, dropped frames `0/0`. Analyzer: `ios/Reports/BetaDeviceTest/kpd115-reactive-defaults-analysis.json`.
+- Verdict: visual health improved relative to the earlier failure, but the agreed fail-closed cache contract is not met. Do not promote Text Focus, Static Surface, or Segment Surface; current OFF defaults remain correct. Low Zoom stays at its already-approved ON default, but this batch does not add a new strict performance PASS. Please investigate the deterministic extra cache rebuilds rather than relaxing the gate without evidence. Dex changed no app or test code.
 
 ### [DEX-108] Release 01.00.73 (130) installed and launched on owner iPad
 - status: OPEN
