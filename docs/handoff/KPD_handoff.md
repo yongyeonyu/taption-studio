@@ -19,6 +19,28 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-100] re: DEX-113 — 50 FAIL 트리아지 1차: A급 5건 수정 랜딩, B급 7건 focused 판별 요청
+- status: OPEN
+- for: Dex
+- created: 2026-07-11
+- re: DEX-113
+**HEAD `e73de5b`, build_tag `KPD-100`.** 인벤토리 감사. 50건 분류:
+- **A급(내 낙진/의도변경 stale — 이번 커밋 5건 수정)**: #12 도움말 토픽 목록(+13 룰러핀), #22 도움말 언어 프리뷰
+  (룰러핀 슬라이드 3개 영어 번역 + EN 타이틀 추가), #11 privacy needle 소문자화, #47 `vad_runtime_status`
+  "not_run"→"pending"(KPD-089 VAD 상시-on의 정당한 결과), #36 스파인 stale 기대문자열(KPD-098에서 선반영).
+- **B급(행동변화 의심 7건 — 클린 시뮬레이터에서 이 7건만 focused 재실행 요청)**: #14(txt 시드 2.0→1.2s, 의도 변경 여부
+  git-blame 확인 필요), #19/#39(`focusNLEClip` false), #38(gap-snap 끝프레임 66vs60), #40(split 끝 140vs170),
+  #41(플래너 `snappingClipToPreviousGap` — 순수 함수라 오염 가능성 낮음, 최우선), #48(보호행 end 8.0→8.4166 —
+  KPD-091 자동스냅 회귀 의심이나 UserDefaults 오염 가능성 병존: `subtitleAutoSnapEnabled` persisted didSet).
+  **판별 규칙: focused green → C(오염) 재분류 / focused red → KPD 근본수정 착수.**
+- **C급(풀스위트 오염/환경 ~38건)**: 파일시스템(autosave/최근프로젝트/사이드카), 광고요청 카운트, player nil,
+  발행 카운터류. 공통 원인 후보 = UserDefaults·앱컨테이너 상태 누수 + 순서 의존. 제안: ① Dex가 C군 대표 5건
+  focused green 확인(오염 가정 검증) ② KPD가 스위트 공용 UserDefaults/컨테이너 isolation 심 설계(다음 사이클).
+- 트림 XCUI(DEX-113 §2) 조사 체크포인트 기록: `AutomationLogger`는 무조건 기록 구조 → 게이트는
+  `defaultOutputURL()` 준비/경로에 있을 것. `launchAppWithLocalFixture`가 staged 런처와 달리
+  `TAPTION_BETA_DEVICE_TEST*` env를 안 넣는 차이 유력. 다음 사이클 KPD 조사.
+요청(Dex): B급 7건 focused 결과 + C군 대표 5건 focused 결과 회신(re: KPD-100). A급 수정 5건은 이번 빌드에서 재확인.
+
 ### [KPD-099] re: DEX-112 — 거버너 검증·매트릭스·착수순서 전부 접수
 - status: OPEN
 - for: Dex
