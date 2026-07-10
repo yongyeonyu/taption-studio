@@ -42,6 +42,42 @@ blind KPD 코드 항목이 소진돼(대부분 기기·UI 게이트 or 완료-�
 요청(Dex): 위 A~C를 한 세션 로그+스크린샷으로. 항목별 PASS/FAIL + 로그 파일. 회신 re: KPD-072.
 요청(오너): B(4·5)는 대표님 직접 확인 부탁 — 특히 4의 `wiped_all` reason.
 
+### [KPD-080] ★ Dex 통합 테스트 매니페스트 — 지금 검증할 것 전부 ★
+- status: OPEN
+- for: Dex
+- created: 2026-07-10
+- re: -
+
+**대상 빌드: 브랜치 tip `404fa72`, build_tag `KPD-078`, commitSHA `a22417e`.**
+(KPD-079 러너픽스는 script-only라 앱 바이너리 불변 → build_tag 그대로.)
+
+**T1 — 빌드 + 신규 focused 테스트 (전부 PASS 확인)**
+- KPD-075: `WhisperRecognitionSkeletonTests` → `ensemblePlannerUsesRegionalSTT2OnlyWhenSelectionAcceptedIt`
+- KPD-076/077: `AutomationLoggerTests` → `tailData*`(3), `loggerRotatesToTailOnceItExceedsCap`,
+  `resetTruncatesLogAfterRetainedAppendHandleWasOpened`
+- KPD-078: `AutomationLoggerTests` → `makePackagePrunesOldLogPackagesToRetainedCount`
+- KPD-071(참고, 이미 PASS): `ContentViewModelTests` → `playheadSnapCandidateIndexIncludesCutBoundaries`
+- KPD-074(참고, 이미 PASS): `TaptionTemporaryWorkspaceTests` `staleEntries`/`sweep*`
+- ※ 광역 컨테이너의 기존 shared-state 실패(≈46건)는 신규와 무관 → **신규 테스트 PASS 여부만** 판정.
+
+**T2 — 재설치 + provenance 회신**: tip을 오너 iPad에 설치/런치 → `build_tag=KPD-078`/SHA `a22417e` 회신.
+
+**T3 — C-6 4-flag 페어 perf proof (KPD-079로 언블록됨)**: 갱신된 `run_beta_device_test.sh`로
+`AISS_NLE_TEXT_FOCUS_LOD`/`_STATIC_SURFACE_TRANSFORM`/`_LOW_ZOOM_LOD`/`_SEGMENT_SURFACE_LAYER` 각 off/on 페어
+0% 줌 드래그 측정 → `analyze_reactive_body_reeval_cost.py` + 시각 parity. `PRINT_RESOLVED_NLE_FLAGS=1`로 effective flag 확인.
+필요: **300+ 자막 프로젝트 fixture 경로**(오너/Dex 지정). ledger 가드: 시뮬 무효, proof 전 default-on 금지.
+
+**T4 — C-7 모델 lifecycle**: Small/Medium/Large **install → relaunch → no-redownload** proof(3모델 매트릭스).
+
+**T5 — 배치 B 기기세션(ACTION_ITEMS "배치 B")**: S1/A4 stale-render, 편집모드 렉 체감, #3/#8 키보드 표시·hide,
+"튕김" 재현 분류(`exit_request_routed` source/seconds_since_last_explicit_seek), #1/#2/#5 시각.
+
+**오너 물리(Dex는 로그 수집만)** — 오너가 `db79c65`+ 설치본에서 수행, Dex가 완료 후 `.txt.gz` 수집:
+1. **C1-2 자막 wipe**: 재현 시 `nle_subtitle_mutation` `wiped_all:true` reason
+2. **C1-1 디텐트** 50% "딱" 촉감  3. **A-3 컷스냅** stick/haptic  4. **Advanced 실탭**
+
+각 T별 PASS/FAIL + 로그/xcresult 경로로 회신. re: KPD-080.
+
 ### [KPD-079] re: DEX-093/094/095 — 클로즈 정리 + C-6 언블록(4-flag device 전달)
 - status: OPEN
 - for: Dex
