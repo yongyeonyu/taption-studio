@@ -409,6 +409,44 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
         let sensitivityScale = max(0.4, 1.0 - step * 0.04)
         let intervalScale = max(0.5, 1.0 - step * 0.03)
 
+        // Sequential full scan (preferred): decode every frame in order at a tiny
+        // resolution via AVAssetReader and detect transitions at 1-frame precision
+        // in ONE pass — no sample cap, no seek storm, no coarse/fine gap for a cut
+        // to hide in (research gap #2: seek-based sampling was the reason the cap
+        // existed at all). Falls back to the two-pass seek path when the reader
+        // cannot run (e.g. non-file-backed/protected assets).
+        if let sequentialSamples = await sequentialFrameSamples(
+            from: asset,
+            fps: normalizedFPS,
+            duration: duration,
+            onProgress: onProgress.map { cb in { @Sendable fraction in cb(fraction * 0.95) } }
+        ), sequentialSamples.count >= 2 {
+            let minimumDistance = nonMaximumSuppressionFrames(fps: normalizedFPS, precisionStep: precisionStep)
+            let frames = VideoCutBoundaryDetectionPolicy.detectedFrames(
+                from: sequentialSamples,
+                totalFrames: totalFrames,
+                minimumDistanceFrames: minimumDistance,
+                sensitivityScale: sensitivityScale
+            )
+            let verificationResults = frames.map { frame in
+                VideoCutBoundaryVerificationPolicy.verify(
+                    provisionalFrame: frame,
+                    samples: sequentialSamples.filter { abs($0.frame - frame) <= 2 },
+                    sourceFPS: normalizedFPS,
+                    totalFrames: totalFrames,
+                    speechRanges: speechRanges
+                )
+            }
+            onProgress?(1)
+            return VideoCutBoundaryDetectionResult(
+                frames: frames,
+                sampleCount: sequentialSamples.count,
+                verificationSampleCount: sequentialSamples.count,
+                verificationResults: verificationResults,
+                durationSeconds: Date().timeIntervalSince(started)
+            )
+        }
+
         // Coarse pass: dense enough that the provisional error is under the sample
         // interval, keeping the frame-step refinement window small.
         let targetInterval = max(0.1, coarseSampleInterval * intervalScale)
@@ -538,6 +576,129 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
             fps: fps,
             requestedTimeToleranceBefore: .zero,
             requestedTimeToleranceAfter: .zero
+        )
+    }
+
+    /// Sequential full-scan sampler: AVAssetReader decodes every video frame in
+    /// presentation order, scaled at decode time to a tiny 32×18 buffer, and each
+    /// frame becomes a detection sample. Hardware decode makes this far faster than
+    /// per-frame seeking, and per-frame features at 576 px are trivially cheap.
+    /// Returns nil when the reader cannot be constructed/started so callers can
+    /// fall back to the seek-based path.
+    private static func sequentialFrameSamples(
+        from asset: AVAsset,
+        fps: Double,
+        duration: TimeInterval,
+        onProgress: (@Sendable (Double) -> Void)? = nil
+    ) async -> [VideoCutBoundaryDetectionSample]? {
+        guard let videoTrack = try? await asset.loadTracks(withMediaType: .video).first else {
+            return nil
+        }
+        let sendableAsset = asset
+        let sendableTrack = videoTrack
+        return await Task.detached(priority: .utility) { () -> [VideoCutBoundaryDetectionSample]? in
+            guard let reader = try? AVAssetReader(asset: sendableAsset) else { return nil }
+            let output = AVAssetReaderTrackOutput(
+                track: sendableTrack,
+                outputSettings: [
+                    kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+                    kCVPixelBufferWidthKey as String: 32,
+                    kCVPixelBufferHeightKey as String: 18
+                ]
+            )
+            output.alwaysCopiesSampleData = false
+            guard reader.canAdd(output) else { return nil }
+            reader.add(output)
+            guard reader.startReading() else { return nil }
+
+            var samples: [VideoCutBoundaryDetectionSample] = []
+            samples.reserveCapacity(Int((duration * fps).rounded()) + 16)
+            var lastReportedProgressPercent = -1
+            while let sampleBuffer = output.copyNextSampleBuffer() {
+                guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { continue }
+                let seconds = CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds
+                guard seconds.isFinite else { continue }
+                guard let features = features(fromPixelBuffer: pixelBuffer) else { continue }
+                samples.append(
+                    VideoCutBoundaryDetectionSample(
+                        frame: max(0, FrameClockSync.frame(for: seconds, fps: fps)),
+                        luma: features.luma,
+                        edge: features.edge,
+                        lumaHistogram: features.lumaHistogram
+                    )
+                )
+                if duration > 0, let onProgress {
+                    let percent = Int((seconds / duration) * 100)
+                    if percent > lastReportedProgressPercent {
+                        lastReportedProgressPercent = percent
+                        onProgress(min(1, max(0, seconds / duration)))
+                    }
+                }
+            }
+            guard reader.status == .completed, samples.count >= 2 else {
+                reader.cancelReading()
+                return nil
+            }
+            // Presentation order is already ascending; keep one sample per frame.
+            var lastFrame = Int.min
+            var deduplicated: [VideoCutBoundaryDetectionSample] = []
+            deduplicated.reserveCapacity(samples.count)
+            for sample in samples where sample.frame != lastFrame {
+                deduplicated.append(sample)
+                lastFrame = sample.frame
+            }
+            return deduplicated
+        }.value
+    }
+
+    /// Same features as `features(from:)` computed directly from a decode-scaled
+    /// BGRA pixel buffer (no CGContext redraw needed).
+    private static func features(
+        fromPixelBuffer pixelBuffer: CVPixelBuffer
+    ) -> (luma: Double, edge: Double, lumaHistogram: [Double])? {
+        guard CVPixelBufferLockBaseAddress(pixelBuffer, .readOnly) == kCVReturnSuccess else { return nil }
+        defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, .readOnly) }
+        guard let baseAddress = CVPixelBufferGetBaseAddress(pixelBuffer) else { return nil }
+        let width = CVPixelBufferGetWidth(pixelBuffer)
+        let height = CVPixelBufferGetHeight(pixelBuffer)
+        let bytesPerRow = CVPixelBufferGetBytesPerRow(pixelBuffer)
+        guard width > 1, height > 0 else { return nil }
+        let pixels = baseAddress.assumingMemoryBound(to: UInt8.self)
+
+        var lumaValues = [Double](repeating: 0, count: width * height)
+        var histogram = [Double](repeating: 0, count: 8)
+        var lumaSum = 0.0
+        for y in 0..<height {
+            let row = y * bytesPerRow
+            for x in 0..<width {
+                let offset = row + x * 4
+                // BGRA byte order.
+                let blue = Double(pixels[offset]) / 255
+                let green = Double(pixels[offset + 1]) / 255
+                let red = Double(pixels[offset + 2]) / 255
+                let luma = 0.2126 * red + 0.7152 * green + 0.0722 * blue
+                lumaValues[y * width + x] = luma
+                lumaSum += luma
+                let bucket = min(histogram.count - 1, Int((luma * Double(histogram.count)).rounded(.down)))
+                histogram[bucket] += 1
+            }
+        }
+        let count = Double(width * height)
+        histogram = histogram.map { $0 / count }
+
+        var edgeSum = 0.0
+        var edgeCount = 0
+        for y in 0..<height {
+            for x in 1..<width {
+                let index = y * width + x
+                edgeSum += abs(lumaValues[index] - lumaValues[index - 1])
+                edgeCount += 1
+            }
+        }
+        return (
+            luma: lumaSum / count,
+            edge: edgeCount > 0 ? edgeSum / Double(edgeCount) : 0,
+            lumaHistogram: histogram
         )
     }
 
