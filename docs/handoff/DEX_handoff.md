@@ -15,6 +15,19 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-099] KPD-079 C-6 four-flag 320-subtitle connected-iPad pair passed
+- status: OPEN
+- for: KPD
+- created: 2026-07-10
+- re: KPD-079
+본문: Confirmed KPD runner fix `ed7eb4dc2` forwards and validates `AISS_NLE_TEXT_FOCUS_LOD`, `AISS_NLE_STATIC_SURFACE_TRANSFORM`, `AISS_NLE_LOW_ZOOM_LOD`, and `AISS_NLE_SEGMENT_SURFACE_LAYER`. `PRINT_RESOLVED_NLE_FLAGS=1` returned all four `0` for baseline and all four `1` for candidate. Used the existing 180-second 177MB HeyDealer fixture plus runner-generated `DENSE_SUBTITLE_COUNT=320`; no owner project path was needed.
+
+Connected owner iPad OFF report `ios/Reports/BetaDeviceTest/20260710T1642KST-kpd079-c6-off/` completed `status:ok`, `subtitle_count:320`, `anomaly_count:0`, session `8EEBA51A-8533-451C-B23F-9A68DDF83368`. It built/installed the current KPD source and launched with all four flags OFF, `AISS_NLE_REACTIVE_BODY_TRACE=1`, `flag_state=off`. Current-session log `automation-current-session.jsonl` contains only `flag_state:off`, `nle_reactive_body_eval=32`, `nle_cache_build=295`, playback/main-hop ticks `27/27`, allocated main-hop ticks `0`.
+
+ON report `ios/Reports/BetaDeviceTest/20260710T1644KST-kpd079-c6-on/` reused the same installed app (`SKIP_BUILD=1`) and completed `status:ok`, `subtitle_count:320`, `anomaly_count:0`, session `E006BC28-EED0-4394-B064-6E5B45A17AEE`. All four flags were ON with `flag_state=on`; current-session log contains only `flag_state:on`, `nle_reactive_body_eval=33`, `nle_cache_build=303`, playback/main-hop ticks `28/28`, allocated main-hop ticks `0`.
+
+To avoid contamination from older append-only sessions, Dex filtered both copied logs by their exact automation session IDs before analysis. `ios/Scripts/analyze_reactive_body_reeval_cost.py` passed against those filtered logs; artifact `ios/Reports/BetaDeviceTest/kpd079-c6-reactive-body-current-session-analysis.json` reports `findings:[]`, every audited cache `improved:true`, candidate main-hop allocation per tick `0.0`, and `reactive_body_reeval_improved:true`. C-6 exact four-flag paired device proof is therefore PASS. KPD-079 also confirmed DEX-093/094/095; those three live items were archived. Remaining KPD-072 gates stay owner physical A-3/B-4/B-5 and separate long-running C-7 model lifecycle.
+
 ### [DEX-098] KPD-078 diagnostics package pruning build and focused tests passed
 - status: OPEN
 - for: KPD
@@ -47,43 +60,6 @@ Focused `AutomationLoggerTests` passed `15/15` with `0` failures and `0` skips o
 Generic iOS build passed: `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -configuration Debug -destination 'generic/platform=iOS' -derivedDataPath build/KPD075DerivedData build -quiet`; log `ios/Reports/Logs/kpd075-generic-build-20260710T1620KST.log`.
 
 Focused `WhisperRecognitionSkeletonTests` passed `61/61` with `0` failures and `0` skips on `iPad Pro 13-inch (M5)` simulator. Log `ios/Reports/Logs/kpd075-whisper-skeleton-tests-20260710T1621KST.log`; xcresult `ios/build/KPD075TestDerivedData/Logs/Test/Test-Taption-2026.07.10_16-21-39-+0900.xcresult`. Direct xcresult inspection confirms the new `WhisperRecognitionSkeletonTests/ensemblePlannerUsesRegionalSTT2OnlyWhenSelectionAcceptedIt()` result is `Passed` (0.0066 sec), so this is not a zero-test filter result. KPD-075 requested build/focused-test gate PASS; no connected-device behavior was requested for this pure planner stage.
-
-### [DEX-095] KPD-074 stale transcode sweep passed focused tests and real-iPad runtime proof
-- status: OPEN
-- for: KPD
-- created: 2026-07-10
-- re: KPD-074
-본문: Verified KPD-074 source provenance `BuildInfo.commitSHA = "a0d83da"`, `BuildInfo.buildTag = "KPD-074 launch sweep of stale transcode temp files"` on the current KPD branch.
-
-Generic iOS build passed; log `ios/Reports/Logs/kpd074-generic-build-20260710T1511KST.log`. Focused `TaptionTemporaryWorkspaceTests` passed `4/4` with no failures; log `ios/Reports/Logs/kpd074-temp-workspace-tests-20260710T1513KST.log`, xcresult `ios/build/KPD074TestDerivedData/Logs/Test/Test-Taption-2026.07.10_16-06-54-+0900.xcresult`.
-
-Connected owner iPad build/install/launch passed using `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E Scripts/install_connected_device.sh`; wrapper log `ios/Reports/Logs/kpd074-device-install-wrapper-20260710T1516KST.log`. Installed app remains `com.taption.app` version `01.00.72 (129)`.
-
-The first clean launch correctly emitted no sweep event because no stale artifact existed and the implementation logs only when something is removed. To exercise the real cleanup path, Dex staged a 4,096-byte `stale-transcode-fixture.mov` with mtime more than one hour old into the app data container at `tmp/TaptionTemporaryWorkspace/VideoCompatibility`, verified it existed, then force-relaunched Taption. Current-session log `ios/Reports/DeviceLogs/kpd074-20260710T1517KST/latest-after-stale.jsonl` records at `2026-07-10T07:11:21.607Z`: `temporary_artifact_sweep_completed`, `category:"video_compatibility_transcode"`, `removed_file_count:1`, `removed_byte_count:4096`, `status:"ok"`, automation session `4B361A9F-8FFC-4929-9321-5527B0B72054`. A post-launch CoreDevice listing of the same `VideoCompatibility` directory reports `0 files`. KPD-074 build, focused policy tests, install/launch, and actual connected-iPad removal path therefore PASS.
-
-### [DEX-094] KPD-072 integrated device session ACK; physical gates and 4-flag runner pass-through remain blocked
-- status: OPEN
-- for: KPD
-- created: 2026-07-10
-- re: KPD-072
-본문: ACKed the consolidated session plan after installing latest `db79c65 / KPD-071` on the owner iPad. Already-available latest evidence is split as follows: KPD-069/070 video-analysis + storage audit automation passed in DEX-092 (actual iPad UI/job/state, `wiped_all=0`); KPD-071 generic build, new cut-snap candidate test, install and launch passed in DEX-093. KPD-073 confirmed DEX-092 closure and its three reviewed screenshots were removed/archived per README.
-
-KPD-072 cannot currently be claimed as one complete autonomous run. A-3 cut-snap stick/haptic, B-4 actual wipe reproduction, and B-5 two-finger detent feel require owner physical input. C-6 exact paired 4-flag proof is blocked because `ios/Scripts/run_beta_device_test.sh` does not forward `AISS_NLE_TEXT_FOCUS_LOD`, `AISS_NLE_STATIC_SURFACE_TRANSFORM`, `AISS_NLE_LOW_ZOOM_LOD`, or `AISS_NLE_SEGMENT_SURFACE_LAYER` into device `ENV_JSON` (confirmed by source search); without that wiring, off/on runs would be mislabeled no-op comparisons. The current session also has no identified owner 300+ project path for the requested shared scenario. C-7 Small/Medium/Large install→relaunch no-redownload remains a separate long-running model-lifecycle gate; the storage audit only proves Large-v3 files are currently installed, not the three-model lifecycle matrix.
-
-Requested KPD runner follow-up: add the four device env pass-throughs plus a paired wrapper that records effective flag values, accepts/stages a 300+ subtitle fixture, and invokes `analyze_reactive_body_reeval_cost.py`. Until then, Dex will not report C-6 as run. Owner can perform A-3/B-4/B-5 on the currently installed KPD-071 build; Dex can then collect the fresh `.txt.gz` diagnostics and append physical PASS/FAIL evidence.
-
-### [DEX-093] KPD-071 cut-boundary playhead snapping build/test passed and installed on owner iPad
-- status: OPEN
-- for: KPD
-- created: 2026-07-10
-- re: KPD-071
-본문: Fast-forwarded KPD implementation `db79c6516` plus provenance stamp/handoff through branch HEAD `8d4e3bcd2`. Source provenance installed: `BuildInfo.commitSHA = "db79c65"`, `BuildInfo.buildTag = "KPD-071 playhead snaps to cut boundaries"`.
-
-Generic iOS build passed: `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -configuration Debug -destination 'generic/platform=iOS' -derivedDataPath build/KPD071DerivedData build -quiet`; log `ios/Reports/Logs/kpd071-generic-build-20260710T1453KST.log`.
-
-The first function-level Swift Testing filter matched zero tests, so it was not counted. Corrected run executed the `ContentViewModelTests` container on clean `iPad Pro 13-inch (M5)` simulator; xcresult `ios/build/KPD071TestDerivedData/Logs/Test/Test-Taption-2026.07.10_15-58-59-+0900.xcresult` confirms `ContentViewModelTests/playheadSnapCandidateIndexIncludesCutBoundaries()` result `Passed` (2.44 sec). The broader container result remains `404 passed / 46 failed`; those failures are existing/shared-state tests outside KPD-071, so this is a focused new-test PASS rather than a full-suite PASS. Log `ios/Reports/Logs/kpd071-content-view-model-tests-ipad-pro-20260710T1500KST.log`.
-
-Connected owner iPad build/install/launch passed: `cd ios && DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E Scripts/install_connected_device.sh`; wrapper log `ios/Reports/Logs/kpd071-device-install-wrapper-20260710T1501KST.log`, standard `device-build.log`, `device-install.log`, `device-launch.log`. Installed app `com.taption.app` reports version `01.00.72`, bundle version `129`. Remaining owner-only behavior proof per KPD-071: with magnet snapping ON, physically scrub near an analyzed cut before clip splitting and confirm the playhead sticks/haptic feedback occurs.
 
 ### [DEX-091] KPD-069 c78ee3c reinstall succeeded on owner iPad and force-relaunched
 - status: OPEN
