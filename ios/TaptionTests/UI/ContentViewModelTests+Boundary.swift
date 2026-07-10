@@ -755,6 +755,23 @@ extension ContentViewModelTests {
         #expect(index.nearestFrame(to: 54, threshold: 3) == nil)
     }
 
+    @Test func playheadSnapCandidateIndexIncludesCutBoundaries() {
+        let index = PlayheadSnapCandidateIndex.make(
+            speechRanges: [],
+            subtitles: [],
+            cutCandidates: [
+                TimelineCutBoundaryCandidate(frame: 200, kind: .exact),
+                TimelineCutBoundaryCandidate(frame: 350, kind: .detected)
+            ],
+            fps: 30
+        )
+
+        // Scrubbing near a detected/exact cut snaps to it even with no clips split.
+        #expect(index.nearestFrame(to: 202, threshold: 4) == 200)
+        #expect(index.nearestFrame(to: 348, threshold: 4) == 350)
+        #expect(index.nearestFrame(to: 300, threshold: 4) == nil)
+    }
+
     @Test func playheadSnapCandidateCacheInvalidatesWhenSpeechRangesChange() {
         let model = ContentViewModel(previewMode: false)
         model.videoState = VideoPresentationState(

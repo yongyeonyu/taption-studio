@@ -12,6 +12,7 @@ struct PlayheadSnapCandidateIndex: Equatable {
         let subtitleFingerprint: Int
         let speechRangeFingerprint: Int
         let clipBoundaryFingerprint: Int
+        let cutCandidateFingerprint: Int
         let fpsMilliframe: Int
     }
 
@@ -26,11 +27,12 @@ struct PlayheadSnapCandidateIndex: Equatable {
         speechRanges: [WaveformSpeechRange],
         subtitles: [SubtitleSegment],
         nleClips: [AISSProjectMappedClip] = [],
+        cutCandidates: [TimelineCutBoundaryCandidate] = [],
         fps: Double
     ) -> PlayheadSnapCandidateIndex {
         let normalizedFPS = FrameClockSync.normalizeFPS(fps)
         var ordered: [Candidate] = []
-        ordered.reserveCapacity((speechRanges.count + subtitles.count + nleClips.count) * 2)
+        ordered.reserveCapacity((speechRanges.count + subtitles.count + nleClips.count + cutCandidates.count) * 2)
         var order = 0
 
         for range in speechRanges {
@@ -69,6 +71,19 @@ struct PlayheadSnapCandidateIndex: Equatable {
                 frame: max(0, clip.timelineEndFrame),
                 order: order
             ))
+            order += 1
+        }
+
+        // Detected/exact cut boundaries become playhead snap targets so scrubbing
+        // lands on an analysis cut even before it is split into a clip. Exact
+        // (user/confirmed) cuts are inserted first so they win ties over detected
+        // ones, and existing subtitle/clip targets keep their higher priority.
+        for cut in cutCandidates where cut.kind == .exact {
+            ordered.append(Candidate(frame: max(0, cut.frame), order: order))
+            order += 1
+        }
+        for cut in cutCandidates where cut.kind == .detected {
+            ordered.append(Candidate(frame: max(0, cut.frame), order: order))
             order += 1
         }
 
@@ -473,6 +488,7 @@ extension ContentViewModel {
             subtitleFingerprint: subtitleSourceRevision,
             speechRangeFingerprint: Self.waveformSpeechRangeFingerprint(for: waveformSpeechRanges),
             clipBoundaryFingerprint: Self.nleClipBoundaryFingerprint(for: nleTimelineClips),
+            cutCandidateFingerprint: Self.cutCandidateFingerprint(for: timelineCutBoundaryCandidates),
             fpsMilliframe: Int((FrameClockSync.normalizeFPS(fps) * 1_000).rounded())
         )
         if let cached = playheadSnapCandidateCache,
@@ -483,6 +499,7 @@ extension ContentViewModel {
             speechRanges: waveformSpeechRanges,
             subtitles: subtitles,
             nleClips: nleTimelineClips,
+            cutCandidates: timelineCutBoundaryCandidates.candidates,
             fps: fps
         )
         playheadSnapCandidateCache = PlayheadSnapCandidateCache(
@@ -509,6 +526,16 @@ extension ContentViewModel {
             hasher.combine(clip.id)
             hasher.combine(clip.timelineStartFrame)
             hasher.combine(clip.timelineEndFrame)
+        }
+        return hasher.finalize()
+    }
+
+    static func cutCandidateFingerprint(for store: TimelineCutBoundaryCandidateStore) -> Int {
+        var hasher = Hasher()
+        hasher.combine(store.candidates.count)
+        for candidate in store.candidates {
+            hasher.combine(candidate.frame)
+            hasher.combine(candidate.kind)
         }
         return hasher.finalize()
     }
