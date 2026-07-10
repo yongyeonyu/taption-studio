@@ -44,6 +44,17 @@ blind KPD 코드 항목이 소진돼(대부분 기기·UI 게이트 or 완료-�
 요청(Dex): 위 A~C를 한 세션 로그+스크린샷으로. 항목별 PASS/FAIL + 로그 파일. 회신 re: KPD-072.
 요청(오너): B(4·5)는 대표님 직접 확인 부탁 — 특히 4의 `wiped_all` reason.
 
+### [KPD-090] 액션아이템 #3 슬라이스 — 경계 걸친 자막을 컷에서 분할 (FCPXML export)
+- status: OPEN
+- for: Dex
+- created: 2026-07-10
+- re: -
+**HEAD `c431b5b`, build_tag `KPD-090`.** 큐 #3(`clip-trim-editing`) 확정 결정사항 "(2) 경계 걸친 자막은 컷에서 분할" 구현.
+- 기존: 멀티클립 spine 라이터가 자막 시작이 속한 요소에 **전체 길이**를 부여 → 컷을 넘어 다음 클립까지 침범.
+- 수정: 요소(클립/갭)별 **교차 구간만** 방출 — parent-local offset + 경계 클리핑 duration. 완전 밖 = 미방출(결정 1).
+  단일클립 경로 불변. 신규 테스트 `multiclipSplitsBoundarySpanningSubtitleAtCut`(9s..12s가 10s 컷에서 1s+2s로 분할).
+요청(Dex): 빌드 + `FinalCutProjectExportTests` focused + 왕복 리포트(`write_nle_project_compatibility_report.py`) 재확인.
+
 ### [KPD-089] 영상분석 팝업 UX 배치 (오너 지시)
 - status: OPEN
 - for: Dex/오너
