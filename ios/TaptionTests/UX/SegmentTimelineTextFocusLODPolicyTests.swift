@@ -123,8 +123,10 @@ struct SegmentTimelineTextFocusLODPolicyTests {
 
     // MARK: - Dark-flag wiring (SegmentTimelineTextFocusLODWiring)
 
-    @Test func wiringDefaultsToDisabled() {
-        #expect(!SegmentTimelineTextFocusLODWiring.defaultIsEnabled)
+    @Test func wiringDefaultsToEnabledAfterOwnerApproval() {
+        // Owner approved default-ON (2026-07-10) after DEX-099/100 device proof;
+        // AISS_NLE_TEXT_FOCUS_LOD=0 remains the force-off escape hatch.
+        #expect(SegmentTimelineTextFocusLODWiring.defaultIsEnabled)
     }
 
     @Test func focusHalfSpanFramesFallsBackOnInvalidFPS() {

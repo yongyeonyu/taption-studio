@@ -817,8 +817,10 @@ struct TimelineRenderSurfaceStaticCacheTests {
         )
     }
 
-    @Test func lowZoomLODWiringDefaultsToDisabled() {
-        #expect(!SegmentTimelineLowZoomLODWiring.defaultIsEnabled)
+    @Test func lowZoomLODWiringDefaultsToEnabledAfterOwnerApproval() {
+        // Owner approved default-ON (2026-07-10) after DEX-099/100 device proof;
+        // AISS_NLE_LOW_ZOOM_LOD=0 remains the force-off escape hatch.
+        #expect(SegmentTimelineLowZoomLODWiring.defaultIsEnabled)
     }
 
     @Test func lowZoomLODWiringQuantizesAndCoalescesSubPixelRuns() {

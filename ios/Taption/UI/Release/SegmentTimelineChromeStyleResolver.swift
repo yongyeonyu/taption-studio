@@ -447,14 +447,15 @@ nonisolated enum SegmentTimelineStaticSurfaceTransformWiring {
     static let maxScaleDriftForCrispReuse: CGFloat = 2
 }
 
-/// Dark-flag wiring for the low-zoom LOD levers C (quantization) and E
-/// (block coalescing) on the STATIC render pipeline (#6).
-///
-/// Launch-frozen, default OFF (`AISS_NLE_LOW_ZOOM_LOD=1` to enable) until
-/// connected-iPad proof. Applies only to the static signature/fill/canvas
+/// Low-zoom LOD levers C (quantization) and E (block coalescing) on the STATIC
+/// render pipeline (#6). Applies only to the static signature/fill/canvas
 /// inputs — interaction and text paths keep exact per-segment geometry.
+///
+/// Default ON (owner approved 2026-07-10) after connected-iPad paired proof:
+/// DEX-099 caches improved, DEX-100 analyzer + visual parity PASS at 320
+/// subtitles. `AISS_NLE_LOW_ZOOM_LOD=0` force-disables (launch-frozen).
 nonisolated enum SegmentTimelineLowZoomLODWiring {
-    nonisolated static let defaultIsEnabled = false
+    nonisolated static let defaultIsEnabled = true
 
     nonisolated static let isEnabled: Bool = {
         guard let rawValue = getenv("AISS_NLE_LOW_ZOOM_LOD") else {

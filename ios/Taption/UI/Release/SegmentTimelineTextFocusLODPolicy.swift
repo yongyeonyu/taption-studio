@@ -1,14 +1,13 @@
 import CoreGraphics
 import Foundation
 
-/// Dark-flag wiring for text focus-LOD (#6 render lever).
+/// Text focus-LOD (#6 render lever).
 ///
-/// Launch-frozen, default OFF (`AISS_NLE_TEXT_FOCUS_LOD=1` to enable) until
-/// connected-iPad proof per the #6 guardrail. The activation threshold,
-/// focus window span, and quantization bucket are first-wiring values for
-/// the device lane to tune.
+/// Default ON (owner approved 2026-07-10) after connected-iPad paired proof:
+/// DEX-099 reactive-body caches all improved, DEX-100 analyzer + visual parity
+/// PASS at 320 subtitles. `AISS_NLE_TEXT_FOCUS_LOD=0` force-disables (launch-frozen).
 nonisolated enum SegmentTimelineTextFocusLODWiring {
-    nonisolated static let defaultIsEnabled = false
+    nonisolated static let defaultIsEnabled = true
 
     nonisolated static let isEnabled: Bool = {
         guard let rawValue = getenv("AISS_NLE_TEXT_FOCUS_LOD") else {
