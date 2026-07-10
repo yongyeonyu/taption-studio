@@ -556,7 +556,7 @@ extension ContentViewModelTests {
         #expect(startedFields.last?["stt2_candidate_enabled"] == .bool(false))
         #expect(startedFields.last?["stt2_runtime_status"] == .string("not_run"))
         #expect(startedFields.last?["vad_status"] == .string("running"))
-        #expect(startedFields.last?["vad_runtime_status"] == .string("not_run"))
+        #expect(startedFields.last?["vad_runtime_status"] == .string("pending"))
         #expect(startedFields.last?["battery_level"] != nil)
         #expect(startedFields.last?["battery_level_status"] != nil)
         #expect(startedFields.last?["battery_state"] != nil)

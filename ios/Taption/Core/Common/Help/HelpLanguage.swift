@@ -283,6 +283,7 @@ enum HelpLanguage: String, CaseIterable, Identifiable, Equatable {
             "help-shortcuts": "10. Undo, Redo, and Shortcuts",
             "help-styling": "11. Change Subtitle Style",
             "help-export": "12. Export Results",
+            "help-ruler-cut-pins": "13. Edit Cut Boundaries with Ruler Pins",
             "help-privacy-policy": "Privacy Policy",
             "help-open-source-licenses": "Open Source Licenses"
         ],
@@ -299,6 +300,7 @@ enum HelpLanguage: String, CaseIterable, Identifiable, Equatable {
             "help-shortcuts": "10. 실행 취소와 단축 조작",
             "help-styling": "11. 자막 스타일 바꾸기",
             "help-export": "12. 결과물 내보내기",
+            "help-ruler-cut-pins": "13. 룰러 컷 핀으로 컷 경계 편집",
             "help-privacy-policy": "개인정보 처리방침",
             "help-open-source-licenses": "오픈소스 라이선스"
         ],
@@ -492,6 +494,13 @@ enum HelpLanguage: String, CaseIterable, Identifiable, Equatable {
             return "Click the export menu to save or share as a standard SubRip subtitle file (SRT)."
         case "help-export-slide-2":
             return "Render subtitles onto the video as a burn-in movie file (MP4, etc.) for final output."
+        // help-ruler-cut-pins
+        case "help-ruler-cut-pins-slide-1":
+            return "The triangle pins above the timeline ruler mark cut boundaries found by video analysis (VAD / cut analysis). Drag a pin left or right to move that cut boundary precisely."
+        case "help-ruler-cut-pins-slide-2":
+            return "Long-press a pin without moving it to delete that cut boundary. Long-press an empty spot on the ruler to add a new cut boundary there."
+        case "help-ruler-cut-pins-slide-3":
+            return "Cut boundaries are magnetic snap targets: playhead scrubs and subtitle boundary drags stick to them. Turn on Subtitle Auto Snap in cut analysis to align nearby subtitles to the boundary."
         // help-privacy-policy
         case "help-privacy-policy-slide-1":
             return "Taption is an iPad subtitle editor. This policy explains how the app handles files, purchases, permissions, and app data."

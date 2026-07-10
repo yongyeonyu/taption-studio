@@ -17,6 +17,7 @@ struct HelpContentTests {
             "10. 실행 취소와 단축 조작",
             "11. 자막 스타일 바꾸기",
             "12. 결과물 내보내기",
+            "13. 룰러 컷 핀으로 컷 경계 편집",
             "Privacy Policy",
             "Open Source Notices"
         ]
@@ -115,7 +116,7 @@ struct HelpContentTests {
         #expect(text.contains("data") || text.contains("device") || text.contains("purchases"))
         #expect(text.contains("local machine-learning resource files"))
         #expect(text.contains("not executable code"))
-        #expect(text.contains("Auto Caption menu"))
+        #expect(text.contains("auto caption menu"))
     }
 
     @Test func helpOpenSourceLicensesMentionsFvadAndBsd() async throws {
