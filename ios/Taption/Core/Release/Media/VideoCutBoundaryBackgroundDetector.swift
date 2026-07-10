@@ -389,7 +389,7 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
         totalFrames: Int,
         duration: TimeInterval,
         coarseSampleInterval: TimeInterval = 0.35,
-        maximumCoarseSampleCount: Int = 1200,
+        maximumCoarseSampleCount: Int = 4000,
         precisionStep: Int = 0,
         speechRanges: [WaveformSpeechRange] = [],
         onProgress: (@Sendable (Double) -> Void)? = nil
@@ -411,10 +411,17 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
 
         // Coarse pass: dense enough that the provisional error is under the sample
         // interval, keeping the frame-step refinement window small.
-        let interval = max(0.1, coarseSampleInterval * intervalScale)
-        let coarseCount = min(maximumCoarseSampleCount, max(2, Int((duration / interval).rounded(.up))))
+        let targetInterval = max(0.1, coarseSampleInterval * intervalScale)
+        let coarseCount = min(maximumCoarseSampleCount, max(2, Int((duration / targetInterval).rounded(.up))))
+        // effective-interval-honors-cap: on a long video the sample cap widens the
+        // real spacing past the slider's target, so the provisional error grows too.
+        // Derive the fine-refinement radius from the ACTUAL spacing (not the target),
+        // otherwise a capped run silently refines too narrow a window and MISSES the
+        // true boundary (owner: 긴 영상에서 슬라이더가 안 먹고 컷을 놓침).
+        let effectiveInterval = duration / Double(coarseCount)
+        let interval = max(targetInterval, effectiveInterval)
         let coarseTimes = (0..<coarseCount).map { index -> NSValue in
-            let seconds = min(duration, (Double(index) + 0.5) * (duration / Double(coarseCount)))
+            let seconds = min(duration, (Double(index) + 0.5) * effectiveInterval)
             return NSValue(time: CMTime(seconds: seconds, preferredTimescale: 600))
         }
         // Coarse pass is ~60% of the work, fine pass ~40%.
@@ -422,7 +429,7 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
             from: asset, times: coarseTimes, fps: normalizedFPS,
             onProgress: onProgress.map { cb in { @Sendable fraction in cb(fraction * 0.6) } }
         )
-        let minimumDistance = max(12, Int((normalizedFPS * 0.45).rounded()))
+        let minimumDistance = nonMaximumSuppressionFrames(fps: normalizedFPS, precisionStep: precisionStep)
         let provisionalFrames = VideoCutBoundaryDetectionPolicy.detectedFrames(
             from: coarseSamples,
             totalFrames: totalFrames,
@@ -487,6 +494,17 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
             verificationResults: verificationResults,
             durationSeconds: Date().timeIntervalSince(started)
         )
+    }
+
+    /// Non-maximum-suppression distance (in frames) for cut detection, scaled by the
+    /// precision slider: at +10 (fast-cut mode) cuts as close as ~0.1s survive so
+    /// rapid consecutive cuts are not merged; at the default it keeps the
+    /// conservative ~0.45s spacing (owner gap #4). Pure/testable.
+    static func nonMaximumSuppressionFrames(fps: Double, precisionStep: Int) -> Int {
+        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
+        let step = Double(max(-10, min(10, precisionStep)))
+        let nmsSeconds = max(0.1, 0.45 - max(0, step) * 0.035)
+        return max(3, Int((normalizedFPS * nmsSeconds).rounded()))
     }
 
     private static func sampleTimes(duration: TimeInterval, maximumSampleCount: Int) -> [NSValue] {

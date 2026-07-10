@@ -263,6 +263,17 @@ final class VideoCutBoundaryBackgroundDetectorTests: XCTestCase {
         XCTAssertEqual(VideoCutBoundaryDetectionPolicy.refinedCutFrame(from: window), 61)
     }
 
+    func testNonMaximumSuppressionRelaxesWithHigherPrecision() {
+        // Default precision keeps ~0.45s spacing; +10 (fast-cut mode) drops to ~0.1s.
+        XCTAssertEqual(VideoCutBoundaryBackgroundDetector.nonMaximumSuppressionFrames(fps: 60, precisionStep: 0), 27)
+        XCTAssertEqual(VideoCutBoundaryBackgroundDetector.nonMaximumSuppressionFrames(fps: 60, precisionStep: 10), 6)
+        // High precision must allow closer cuts than the default.
+        XCTAssertLessThan(
+            VideoCutBoundaryBackgroundDetector.nonMaximumSuppressionFrames(fps: 60, precisionStep: 10),
+            VideoCutBoundaryBackgroundDetector.nonMaximumSuppressionFrames(fps: 60, precisionStep: 0)
+        )
+    }
+
     func testRefinedCutFrameReturnsNilForFlatWindow() {
         let window = (58...63).map { frame in
             sample(frame: frame, luma: 0.30, edge: 0.10, bucket: 2)
