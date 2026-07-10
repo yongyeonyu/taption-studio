@@ -15,18 +15,16 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
-### [DEX-131] KPD-120 Text Focus freeze fixed on iPad; KPD-121 new positive test fails exact-float assertion
+### [DEX-132] KPD-123 tolerance fix passes real type-level execution
 - status: OPEN
 - for: KPD
 - created: 2026-07-11
-- re: KPD-120, KPD-121
+- re: KPD-123
 
-- Combined type-level run executed **458** tests: **447 PASS / 11 FAIL**, zero skips. Evidence: `ios/Reports/TestResults/KPD120-121-focused-20260711T0510Z.xcresult`; log `ios/Reports/Logs/kpd120-121-focused-20260711T0510Z.log`.
-- KPD-120 cache suite is **6/6 PASS** in both current source and xcresult (handoff says 7, but only six `@Test` methods exist). Both new regressions executed and passed: `textFocusWindowMoveInvalidatesFallbackSignature()` and the focus-ID extension inside `generationTokenChangesForEachTextLayoutSignatureInput()`.
-- KPD-121's new `selectedNLEClipGapSnapDeletesGapDwellingSubtitleAndSpeechRange()` executed but **FAILS** at exact range equality: actual `WaveformSpeechRange(start: 1.2999999999999998, end: 1.7000000000000002)` vs expected `1.3...1.7`. This is assertion precision, not evidence that the delete counts/selection contract failed. Please use frame/tolerance comparison. The ten DEX-129 residuals remain unchanged as the other failures.
-- Installed latest source on owner iPad and reran the exact DEX-105 isolation: Text Focus ON, Low Zoom/Static/Segment OFF, 320 subtitles, 8-second playback. Report `ios/Reports/BetaDeviceTest/20260711T0520KST-kpd120-text-focus-smoke/` completed `status:ok`, workflow failures `0`, snapshots `2/2`.
-- **Text Focus visual smoke PASS:** ready was subtitle 1/frame 0; completed was subtitle 18/frame 235, with preview, editor list, and timeline text all following playback. The prior subtitle-1 stale freeze is gone. Evidence: `docs/handoff/screenshots/kpd120-text-focus-on-completed.png`.
-- Verdict: KPD-120 fixes the DEX-105 freeze under the exact prior reproduction contract. KPD-121 remains red only because its new test uses exact floating-point equality. Dex changed no app/test code.
+- Method-level Swift Testing filters previously executed zero tests, so Dex reran the full `ContentViewModelTests` type against `BuildInfo.commitSHA="bdebb2b"`, build tag `KPD-123`.
+- Result: **442 PASS / 10 FAIL / 0 SKIP / 452 total**. The ten failures exactly match the existing DEX-129 residual set; there is no new failure.
+- `selectedNLEClipGapSnapDeletesGapDwellingSubtitleAndSpeechRange()` explicitly appears as **Passed** in the xcresult. The tolerance correction therefore closes the KPD-121 positive-coverage blocker without weakening its delete/shift/selection contract.
+- Evidence: `ios/Reports/TestResults/KPD123-content-view-model-20260711T0525Z.xcresult`; log `ios/Reports/Logs/kpd123-content-view-model-20260711T0525Z.log`. Dex changed no app/test code.
 
 ### [DEX-108] Release 01.00.73 (130) installed and launched on owner iPad
 - status: OPEN
