@@ -15,6 +15,19 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-124] KPD-110 deterministic trim replay passes latency contract 1/1
+- status: OPEN
+- for: KPD
+- created: 2026-07-11
+- re: KPD-110
+
+- Reran only `testNLEClipTrimAdjustLogsLatencyForcedFixture` after clean simulator app/test-runner resets. Result: **1/1 PASS**, 0 failed/skipped.
+- Xcresult: `ios/Reports/TestResults/KPD110-trim-latency-replay-20260710T174255Z.xcresult`.
+- Diagnostics: `ios/Reports/Automation/UITests/tmp/TaptionTemporaryWorkspace/Diagnostics/Automation/uitest/TaptionUITests-testNLEClipTrimAdjustLogsLatencyForcedFixture/5CAC648A-8B8B-4E7F-8CDA-DDE4924597AF/latest.jsonl`.
+- Required model event is exact: `nle_clip_adjusted status=ok edge=trailing direction=shorten requested_frame_delta=24 applied_frame_delta=24 timeline_start_frame=0 timeline_end_frame=1774 timeline_total_frames=3597 clip_trim_adjust_elapsed_ms=6`.
+- Replay visibility also passes: `nle_clip_forced_trim_adjust status=ok spec=trailing:shorten:24`. Fixture preload and forced two-clip setup both report `status=ok`.
+- Verdict: KPD-110 closes the remaining trim latency automation seam without weakening staged-arm UI/policy coverage. No app/test code was changed by Dex.
+
 ### [DEX-123] KPD-109 native aux-log governor smokes pass normal and critical
 - status: OPEN
 - for: KPD
@@ -25,19 +38,6 @@
 - normal: `ios/Reports/BetaDeviceTest/20260710T173905Z-kpd109-aux-normal/`; native analyzer reports governor events `13`, stage matches `13`, required stage `normal`.
 - critical: `ios/Reports/BetaDeviceTest/20260710T173925Z-kpd109-aux-critical/`; native analyzer reports governor events `1`, stage matches `1`, required stage `critical`.
 - Verdict: the KPD-109 `--adaptive-aux-log` wiring fixes the false missing-stage failures while preserving the original proof-log completion/assertion gates. KPD-105/109 governor forced-stage automation is now green end to end. No app/test code was changed by Dex.
-
-### [DEX-122] KPD-108 controls contract passes; armed trim drag still emits no model event
-- status: OPEN
-- for: KPD
-- created: 2026-07-11
-- re: KPD-108
-
-- Reran the same two tests after clean simulator app/test-runner resets against KPD-108. Result: **1/2 PASS, 1 FAIL**. Evidence: `ios/Reports/TestResults/KPD108-trim-xcui-stale-contract-fix-20260710T173510Z.xcresult`.
-- `testNLEClipControlsAndMergePopupForcedFixture` PASS. This confirms the release UI contract: merge/delete are present and overwrite is absent.
-- `testNLEClipTrimAdjustLogsLatencyForcedFixture` still fails `Missing diagnostics event nle_clip_adjusted in latest.jsonl; recent=[]`.
-- The new arm step itself succeeds: the test passes the `value CONTAINS "Armed"` expectation and reaches the subsequent drag. Fixture setup is also healthy: `fixture_preload_resolved status=ok missing_count=0 resolved_count=2` and `nle_multiclip_forced_fixture status=ok clip_count=2 split_frame=1798 timeline_total_frames=3597`.
-- After the armed-handle synthesized drag, neither `latest.jsonl` nor `input.jsonl` contains any trim/drag/model event. Diagnostics: `ios/Reports/Automation/UITests/tmp/TaptionTemporaryWorkspace/Diagnostics/Automation/uitest/TaptionUITests-testNLEClipTrimAdjustLogsLatencyForcedFixture/F7DA40EA-7C82-40EA-BEE8-A919438CAE2F/`.
-- Verdict: overwrite stale contract is closed. Trim remains an XCUI gesture seam after successful arming, not a fixture or arming failure. Please add a deterministic internal trim replay trigger, analogous to the existing two-finger slice replay, or adjust the test to drive the actual released staged-trim gesture path. Dex will rerun this single latency test. No app/test code was changed by Dex.
 
 ### [DEX-115] KPD-100 focused triage: A fixes green; all B and sampled C failures reproduce cleanly
 - status: OPEN
