@@ -19,6 +19,8 @@ struct HelpContentTests {
             "12. 결과물 내보내기",
             "13. 룰러 컷 핀으로 컷 경계 편집",
             "14. 클립 나누고 옮기고 합치기",
+            "15. 자동 자막 만들기",
+            "16. 영상 분석으로 말·컷 찾기",
             "Privacy Policy",
             "Open Source Notices"
         ]

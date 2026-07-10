@@ -285,6 +285,8 @@ enum HelpLanguage: String, CaseIterable, Identifiable, Equatable {
             "help-export": "12. Export Results",
             "help-ruler-cut-pins": "13. Edit Cut Boundaries with Ruler Pins",
             "help-clip-editing": "14. Split, Move, and Merge Clips",
+            "help-auto-caption": "15. Create Auto Captions",
+            "help-video-analysis": "16. Find Speech and Cuts with Video Analysis",
             "help-privacy-policy": "Privacy Policy",
             "help-open-source-licenses": "Open Source Licenses"
         ],
@@ -303,6 +305,8 @@ enum HelpLanguage: String, CaseIterable, Identifiable, Equatable {
             "help-export": "12. 결과물 내보내기",
             "help-ruler-cut-pins": "13. 룰러 컷 핀으로 컷 경계 편집",
             "help-clip-editing": "14. 클립 나누고 옮기고 합치기",
+            "help-auto-caption": "15. 자동 자막 만들기",
+            "help-video-analysis": "16. 영상 분석으로 말·컷 찾기",
             "help-privacy-policy": "개인정보 처리방침",
             "help-open-source-licenses": "오픈소스 라이선스"
         ],
@@ -494,6 +498,8 @@ enum HelpLanguage: String, CaseIterable, Identifiable, Equatable {
         // help-export
         case "help-export-slide-1":
             return "Click the export menu to save or share as a standard SubRip subtitle file (SRT)."
+        case "help-export-slide-3":
+            return "Use Export FCPXML in the menu to create a Final Cut-compatible project file. iPad and MacBook variants plus a video-excluded mode let you continue the project in other editors."
         case "help-export-slide-2":
             return "Render subtitles onto the video as a burn-in movie file (MP4, etc.) for final output."
         // help-ruler-cut-pins
@@ -510,6 +516,20 @@ enum HelpLanguage: String, CaseIterable, Identifiable, Equatable {
             return "Swipe up with two fingers over the clip area to split the clip at the playhead; swipe further up to delete the nearest cut boundary and merge the clips. Drag the selected clip left or right to reorder it."
         case "help-clip-editing-slide-3":
             return "Use the ✕ button on the video frame to delete the current clip. Run cut analysis from the Video Analysis menu to split clips automatically at detected cut boundaries."
+        // help-auto-caption
+        case "help-auto-caption-slide-1":
+            return "Open Auto Caption in the bottom menu, download a recognition model, and press start to turn speech into subtitles. You can edit finished sentences while recognition is still running."
+        case "help-auto-caption-slide-2":
+            return "While recognition runs, the menu button turns blue and shows progress. When it finishes, polish the sentences and save."
+        case "help-auto-caption-slide-3":
+            return "In Settings under System, Model Storage shows how much space downloaded models use and lets you delete unused models to free space."
+        // help-video-analysis
+        case "help-video-analysis-slide-1":
+            return "Video Analysis in the bottom menu has two tabs: VAD and Cut Analysis. Start VAD to mark speech regions as red bands on the waveform; start Cut Analysis to find scene-change cut boundaries."
+        case "help-video-analysis-slide-2":
+            return "Cut-analysis precision (−10 to +10) is faster with only strong cuts at low values and finds more cuts more thoroughly at high values. Analysis runs in the background so you can keep editing subtitles, and the menu shows blue while it runs."
+        case "help-video-analysis-slide-3":
+            return "Turn on Auto Cut Boundaries to chain cut detection after VAD, and Subtitle Auto Snap to align nearby subtitles to the boundaries. Move or delete detected boundaries with the triangle pins on the ruler."
         // help-privacy-policy
         case "help-privacy-policy-slide-1":
             return "Taption is an iPad subtitle editor. This policy explains how the app handles files, purchases, permissions, and app data."
