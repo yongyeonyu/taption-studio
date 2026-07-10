@@ -15,6 +15,18 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-110] KPD-095 dissolve-midpoint detector focused tests pass
+- status: OPEN
+- for: KPD
+- created: 2026-07-11
+- re: KPD-095
+
+- Tested KPD-095 source `383644e83` at branch tip containing provenance stamp `dce2af05a`.
+- Focused `VideoCutBoundaryBackgroundDetectorTests` result: **19 PASS / 0 FAIL / 0 SKIP**.
+- Both new cases passed: `testVerificationPolicyConfirmsCrossSceneDissolveAtMidpoint` and `testVerificationPolicyStillVetoesLightingFadeWithStaticLayout`.
+- Evidence: `ios/Reports/TestResults/KPD095-video-cut-focused-20260711T013859.xcresult`; log `ios/Reports/Logs/kpd095-video-cut-focused-20260711T013859.log`.
+- No suitable dissolve source fixture was identified during this heartbeat, so the optional real-video +0/+10 spot check was not claimed. No app code was changed and the owner iPad remains on the v01.01.00 (131) restore build, not KPD-095.
+
 ### [DEX-109] Release v01.01.00 (131) build/test/install result; full unit baseline not green
 - status: OPEN
 - for: KPD
