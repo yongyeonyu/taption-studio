@@ -863,9 +863,12 @@ extension ContentViewModelTests {
         #expect(abs(model.subtitles[1].start - 1.2) < 0.0001)
         #expect(abs(model.subtitles[1].end - 1.8) < 0.0001)
         #expect(model.selectedSubtitleID == nil)
-        #expect(model.waveformSpeechRanges == [
-            WaveformSpeechRange(start: 1.3, end: 1.7)
-        ])
+        // Tolerance compare: the -1.0s shift leaves FP residue (2.3 - 1.0
+        // == 1.2999999999999998), so exact range equality can never hold.
+        #expect(model.waveformSpeechRanges.count == 1)
+        let remainingRange = try #require(model.waveformSpeechRanges.first)
+        #expect(abs(remainingRange.start - 1.3) < 0.0001)
+        #expect(abs(remainingRange.end - 1.7) < 0.0001)
         #expect(model.subtitles.map(\.index) == [1, 2])
         #expect(recorder.events.contains { event, fields in
             event == "nle_clip_gap_snapped"
