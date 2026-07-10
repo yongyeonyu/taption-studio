@@ -20,6 +20,12 @@ final class InteractionDiagnosticsLogger: @unchecked Sendable {
     private var pendingRecords: [AutomationLogRecord] = []
     private var lastFlushDate: Date
     private var nextSequence = 0
+    // Size cap for the append-only interaction log, mirroring AutomationLogger so
+    // input.jsonl can't grow unbounded across sessions. Only mutated on writeQueue.
+    private static let maximumLogBytes = 8_000_000
+    private static let retainedTailBytes = 4_000_000
+    private static let rotationCheckByteInterval = 262_144
+    private var bytesWrittenSinceRotationCheck = 0
 
     init(outputURL: URL, clock: @escaping () -> Date = Date.init) {
         self.outputURL = outputURL
@@ -102,6 +108,16 @@ final class InteractionDiagnosticsLogger: @unchecked Sendable {
         return records
     }
 
+    /// Rewrites input.jsonl to its recent tail when it passes the size cap. Runs
+    /// on `writeQueue` (serialized with all writes), so no lock is needed.
+    private func rotateIfOversized() {
+        let attributes = try? FileManager.default.attributesOfItem(atPath: outputURL.path)
+        let size = (attributes?[.size] as? NSNumber)?.intValue ?? 0
+        guard size > Self.maximumLogBytes, let existing = try? Data(contentsOf: outputURL) else { return }
+        let tail = AutomationLogTailPolicy.tailData(from: existing, retainingAtMost: Self.retainedTailBytes)
+        try? tail.write(to: outputURL, options: .atomic)
+    }
+
     private func enqueueWrite(_ records: [AutomationLogRecord]) {
         guard !records.isEmpty else { return }
         writeQueue.async {
@@ -127,6 +143,12 @@ final class InteractionDiagnosticsLogger: @unchecked Sendable {
                 try handle.write(contentsOf: data)
             } else {
                 try data.write(to: outputURL, options: .atomic)
+            }
+
+            bytesWrittenSinceRotationCheck += data.count
+            if bytesWrittenSinceRotationCheck >= Self.rotationCheckByteInterval {
+                bytesWrittenSinceRotationCheck = 0
+                rotateIfOversized()
             }
         } catch {
             lock.lock()
