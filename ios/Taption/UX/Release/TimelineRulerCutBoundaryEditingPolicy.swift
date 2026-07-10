@@ -1,11 +1,12 @@
 import Foundation
 
-/// Dark flag for direct cut-boundary editing on the timeline ruler.
+/// Direct cut-boundary editing on the timeline ruler (triangle pins: drag to
+/// adjust, stationary long-press on a pin to delete, on empty ruler to add).
 ///
-/// Default off until connected-iPad proof closes the ruler drag / add / delete
-/// workflow. Set `AISS_TIMELINE_RULER_CUT_BOUNDARY_EDITING=1` to enable.
+/// Default ON (owner approved 2026-07-10). `AISS_TIMELINE_RULER_CUT_BOUNDARY_EDITING=0`
+/// still force-disables it for A/B or fallback.
 nonisolated enum TimelineRulerCutBoundaryEditingPolicy {
-    nonisolated static let defaultIsEnabled = false
+    nonisolated static let defaultIsEnabled = true
 
     nonisolated static let isEnabled: Bool = {
         guard let rawValue = getenv("AISS_TIMELINE_RULER_CUT_BOUNDARY_EDITING") else {

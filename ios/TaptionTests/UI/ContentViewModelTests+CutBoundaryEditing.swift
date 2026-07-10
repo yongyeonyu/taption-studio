@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 import Testing
 @testable import Taption
 
@@ -101,8 +102,12 @@ extension ContentViewModelTests {
         })
     }
 
-    @Test func rulerCutBoundaryEditingFlagDefaultsOff() {
-        #expect(TimelineRulerCutBoundaryEditingPolicy.defaultIsEnabled == false)
-        #expect(TimelineRulerCutBoundaryEditingPolicy.isEnabled == false)
+    @Test func rulerCutBoundaryEditingDefaultsOnAfterOwnerApproval() {
+        // Owner approved the ruler triangle-handle editing UI (2026-07-10); the
+        // env var remains a force-off escape hatch.
+        #expect(TimelineRulerCutBoundaryEditingPolicy.defaultIsEnabled == true)
+        if getenv("AISS_TIMELINE_RULER_CUT_BOUNDARY_EDITING") == nil {
+            #expect(TimelineRulerCutBoundaryEditingPolicy.isEnabled == true)
+        }
     }
 }
