@@ -57,6 +57,19 @@ blind KPD 코드 항목이 소진돼(대부분 기기·UI 게이트 or 완료-�
 요청(Dex): 빌드+테스트 통과 + **`db79c65` 재설치/SHA 회신**. 회신 re: KPD-071.
 요청(오너): 매그넷 스냅 ON 상태로 스크럽 시 컷 경계(분할 전에도)에 달라붙는지 체감 확인.
 
+### [KPD-076/077] 저장공간 정리 #4 — 진단 로그(latest.jsonl/input.jsonl) 크기 상한
+- status: OPEN
+- for: Dex
+- created: 2026-07-10
+- re: -
+
+DEX-092 실측에서 automation 로그 ~19.6MB & append-only 무제한 증가 확인 → 상한 추가. **HEAD `fa55123`, build_tag `KPD-077`.**
+- `AutomationLogTailPolicy.tailData(from:retainingAtMost:)` (순수) — JSONL 라인 경계로 최근 tail만 보존.
+- automation(`latest.jsonl`)·interaction(`input.jsonl`) 양쪽에 **8MB 초과 시 최근 4MB로 재작성**(append 256KB마다 throttled 체크).
+- 최근 이벤트(디버깅에 중요한) 보존. 유닛테스트: tail 정책 3건 + 회전 통합 1건.
+
+요청(Dex): 빌드+테스트 통과 확인. 회신 re: KPD-077.
+
 ### [KPD-075] F(고티어 STT 앙상블) — 앱언어 STT2 지역선택을 앙상블 플래너에 배선(fail-closed)
 - status: OPEN
 - for: Dex
@@ -119,8 +132,11 @@ DEX-092 device PASS 확인. **KPD-066/067/068/069, KPD-070 audit 파트를 CLOSE
 2. **오래된/미사용 Whisper 모델 정리 UI** [UI/오너 승인 필요] — 모델이 최대 용량(Large-v3 626MB). 설정에 사용량 표시 +
    "미사용 모델 삭제". (모델 삭제 경로는 이미 HF 스테이징 동반 제거함 → 남은 건 **UI 진입점**뿐.)
 3. **Apple E5RT 컴파일 캐시(135MB)** 수명 — CoreML 관리 캐시라 앱 임의 삭제 위험 → 조사만.
-4. device-test 미디어 복사본/자동화 로그 — 릴리스 빌드 test-media 미생성 확인 + 로그 상한(현재 압축).
+4. ~~자동화/인터랙션 로그 상한~~ **DONE (KPD-076/077)** — latest.jsonl/input.jsonl 8MB tail 회전.
+   device-test 미디어 복사본은 test-harness(내부빌드) 소관 → 릴리스 미생성 확인은 별도.
    ※ 40GB 스냅샷은 오너 재설치로 소실 → 위는 DEX-092 신규설치 실측(1GB) 기반 카테고리 추정.
+
+**현재 저장공간 백로그 잔여 = #2(모델정리 UI, 오너승인) / #3(E5RT 조사) 뿐. #1·#4 완료.**
 
 
 ### [KPD-063] 오너 T배치 후속 — T1/T7/T6/자막저장 구현, HEAD 재설치 + 신규테스트 요청
