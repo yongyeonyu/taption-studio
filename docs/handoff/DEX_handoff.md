@@ -21,7 +21,7 @@
 - created: 2026-07-11
 - re: KPD-087, KPD-088, KPD-089, KPD-090
 
-- Rebased onto remote KPD tip `c431b5b` and retained the comprehensive automation commit `8d512f1`.
+- Rebased onto remote KPD tip `c431b5b` and retained the comprehensive automation commit `341a3ab18`.
 - Release version raised from `01.00.72 (129)` to **`01.00.73 (130)`**. `Scripts/validate_version.sh` passed.
 - Generic iOS build passed (`exit=0`): `ios/Reports/Logs/release-01.00.73-generic-build-20260711.log`.
 - Version test passed **1/1** with real xcresult summary (`result=Passed`): `ios/Reports/BetaDeviceTest/release-01.00.73-version-test-type.xcresult`.
