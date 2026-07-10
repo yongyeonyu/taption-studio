@@ -292,6 +292,56 @@ extension EditorSettingsPopupView {
         }
     }
 
+    /// Owner-approved storage-cleanup UI: shows installed recognition-model usage
+    /// (models are the app's largest storage category — e.g. Large-v3 ≈ 626MB) and
+    /// deletes every installed model except the selected one. Explicit action only;
+    /// the deletion path also removes HuggingFace download staging.
+    var modelStorageRow: some View {
+        settingCard {
+            HStack(alignment: .center, spacing: 10) {
+                settingLabelCell(
+                    title: "음성인식 모델 저장 공간",
+                    detail: "설치된 인식 모델이 차지하는 공간입니다. 선택 중인 모델을 제외한 나머지를 삭제해 공간을 확보할 수 있습니다."
+                )
+
+                Spacer(minLength: 8)
+
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(modelStorageUsageDisplayText)
+                        .font(.system(size: 13, weight: .bold, design: .monospaced))
+                        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                    Text("모델 \(whisperModelStorageSummary.installedModelCount)개 설치됨")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(editorInterfaceSettings.palette.mutedText)
+                }
+
+                Button(action: onDeleteUnusedWhisperModels) {
+                    Text("미사용 모델 삭제")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(
+                            whisperModelStorageSummary.unusedModelIDs.isEmpty
+                                ? editorInterfaceSettings.palette.mutedText
+                                : editorInterfaceSettings.palette.primaryText
+                        )
+                        .padding(.horizontal, 8)
+                        .frame(height: Metrics.footerButtonHeight)
+                        .background(editorInterfaceSettings.palette.subtleControlFill)
+                        .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .disabled(whisperModelStorageSummary.unusedModelIDs.isEmpty)
+                .accessibilityIdentifier("button.settings.model_storage.delete_unused")
+            }
+        }
+    }
+
+    var modelStorageUsageDisplayText: String {
+        ByteCountFormatter.string(
+            fromByteCount: Int64(whisperModelStorageSummary.totalInstalledByteCount),
+            countStyle: .file
+        )
+    }
+
     var adPrivacyOptionsRow: some View {
         Group {
             if showsAdPrivacyOptions {
@@ -596,6 +646,7 @@ extension EditorSettingsPopupView {
             keyboardShortcutsRow
             voiceInputLocaleRow
             temporaryStorageRow
+            modelStorageRow
             diagnosticsLogExportRow
             adPrivacyOptionsRow
             speakerSettingsSection

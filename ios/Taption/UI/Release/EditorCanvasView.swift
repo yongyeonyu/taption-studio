@@ -184,6 +184,8 @@ struct EditorCanvasView: View {
     let onResetInternalBuildConfiguration: () -> Void
     let onToggleAdminMode: () -> Void
     let temporaryWorkspaceUsage: TaptionTemporaryWorkspaceUsage
+    let whisperModelStorageSummary: WhisperModelStorageSummary
+    let onDeleteUnusedWhisperModels: () -> Void
     let onRefreshTemporaryWorkspaceUsage: () -> Void
     let onClearTemporaryWorkspace: () -> Void
     let onPrepareDiagnosticsLogPackage: () throws -> URL

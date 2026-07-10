@@ -108,6 +108,15 @@ nonisolated struct WhisperRecognitionMenuState: Equatable, Sendable {
     }
 }
 
+/// Settings "모델 저장 공간" summary: how many recognition models are installed,
+/// their combined on-disk bytes, and which of them are unused (installed but not
+/// currently selected) so the owner can reclaim space explicitly.
+nonisolated struct WhisperModelStorageSummary: Equatable, Sendable {
+    let installedModelCount: Int
+    let totalInstalledByteCount: Int
+    let unusedModelIDs: [WhisperRecognitionModelID]
+}
+
 nonisolated struct WhisperRecognitionModelInstallInfo: Equatable, Codable, Sendable {
     let modelID: WhisperRecognitionModelID
     let runtimeVariant: String

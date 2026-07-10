@@ -1328,6 +1328,58 @@ extension ContentViewModel {
         }
     }
 
+    /// Storage summary for the settings "모델 저장 공간" row (owner-approved
+    /// storage-cleanup UI): installed model count/bytes plus which installed
+    /// models are unused (installed but not the currently selected one).
+    var whisperModelStorageSummary: WhisperModelStorageSummary {
+        let state = whisperRecognitionMenuState
+        var totalBytes = 0
+        var unused: [WhisperRecognitionModelID] = []
+        for modelID in WhisperRecognitionModelID.allCases where state.installedModelIDs.contains(modelID) {
+            totalBytes += state.modelInstallInfosByID[modelID]?.installedByteCount ?? 0
+            if modelID != state.selectedModelID {
+                unused.append(modelID)
+            }
+        }
+        return WhisperModelStorageSummary(
+            installedModelCount: state.installedModelIDs.count,
+            totalInstalledByteCount: totalBytes,
+            unusedModelIDs: unused
+        )
+    }
+
+    /// Deletes every installed model except the currently selected one
+    /// (owner-approved explicit cleanup — never automatic). Sequential so the
+    /// existing per-model delete path (which also removes HF download staging and
+    /// prunes empty parents) is reused unchanged.
+    func deleteUnusedWhisperRecognitionModels() {
+        guard canRunWhisperMenuModelOperation else {
+            rejectWhisperMenuAction(
+                "delete_unused_models",
+                modelID: whisperRecognitionMenuState.selectedModelID,
+                reason: "busy"
+            )
+            return
+        }
+        let unusedModelIDs = whisperModelStorageSummary.unusedModelIDs
+        guard !unusedModelIDs.isEmpty else { return }
+        logAutomation(
+            "whisper_menu_unused_models_delete_started",
+            fields: [
+                "unused_model_ids": .string(unusedModelIDs.map(\.rawValue).joined(separator: ",")),
+                "unused_model_count": .int(unusedModelIDs.count),
+                "selected_model_id": .string(whisperRecognitionMenuState.selectedModelID.rawValue),
+                "status": .string("started")
+            ]
+        )
+        Task { @MainActor [weak self] in
+            for modelID in unusedModelIDs {
+                guard let self else { return }
+                await self.performWhisperMenuModelDelete(modelID: modelID)
+            }
+        }
+    }
+
     private func performWhisperMenuModelDelete(modelID: WhisperRecognitionModelID) async {
         do {
             await cancelWhisperMenuModelPrewarmAndWait(modelID: modelID, reason: "delete_model")

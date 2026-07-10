@@ -63,6 +63,13 @@ struct EditorSettingsPopupView: View {
     let showsAdPrivacyOptions: Bool
     let showsDiagnosticsLogExport: Bool
     let temporaryWorkspaceUsage: TaptionTemporaryWorkspaceUsage
+    // Owner-approved storage-cleanup UI: installed-model usage + delete-unused.
+    var whisperModelStorageSummary = WhisperModelStorageSummary(
+        installedModelCount: 0,
+        totalInstalledByteCount: 0,
+        unusedModelIDs: []
+    )
+    var onDeleteUnusedWhisperModels: () -> Void = {}
     let waveformSpeechRegionLoadState: WaveformSpeechRegionLoadState
     let initialCategory: SettingsCategory
     let opensWaveformVADAdvancedOnAppear: Bool

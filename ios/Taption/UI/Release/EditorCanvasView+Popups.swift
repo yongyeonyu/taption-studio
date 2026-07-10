@@ -833,6 +833,8 @@ extension EditorCanvasView {
                     showsAdPrivacyOptions: isAdPrivacyOptionsRequired,
                     showsDiagnosticsLogExport: true,
                     temporaryWorkspaceUsage: temporaryWorkspaceUsage,
+                    whisperModelStorageSummary: whisperModelStorageSummary,
+                    onDeleteUnusedWhisperModels: onDeleteUnusedWhisperModels,
                     waveformSpeechRegionLoadState: waveformSpeechRegionLoadState,
                     initialCategory: editorSettingsInitialCategory,
                     opensWaveformVADAdvancedOnAppear: editorSettingsOpensWaveformVADAdvanced,

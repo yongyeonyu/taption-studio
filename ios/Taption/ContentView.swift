@@ -746,6 +746,10 @@ struct ContentView: View {
                 model.toggleAdminMode()
             },
             temporaryWorkspaceUsage: model.temporaryWorkspaceUsage,
+            whisperModelStorageSummary: model.whisperModelStorageSummary,
+            onDeleteUnusedWhisperModels: {
+                model.deleteUnusedWhisperRecognitionModels()
+            },
             onRefreshTemporaryWorkspaceUsage: {
                 model.refreshTemporaryWorkspaceUsage()
             },
