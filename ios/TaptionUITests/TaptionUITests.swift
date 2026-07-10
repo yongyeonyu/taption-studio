@@ -9,8 +9,18 @@ import Foundation
 import XCTest
 
 final class TaptionUITests: XCTestCase {
-    private let localVideoPath = "/Users/u_mo_c/Downloads/ai_subtitle_studio/.codex_work/bench/subtitle_bench_60s_1080p.mp4"
-    private let localSrtPath = "/Users/u_mo_c/Downloads/ai_subtitle_studio/.codex_work/bench/subtitle_bench_60s_1080p.srt"
+    // Machine-local bench fixtures. Override per machine with
+    // TAPTION_UI_TEST_BENCH_VIDEO / TAPTION_UI_TEST_BENCH_SRT when the default
+    // host paths are absent — a missing file previously failed SILENTLY as a
+    // downstream diagnostics timeout (DEX-113 trim XCUI repro).
+    private var localVideoPath: String {
+        ProcessInfo.processInfo.environment["TAPTION_UI_TEST_BENCH_VIDEO"]
+            ?? "/Users/u_mo_c/Downloads/ai_subtitle_studio/.codex_work/bench/subtitle_bench_60s_1080p.mp4"
+    }
+    private var localSrtPath: String {
+        ProcessInfo.processInfo.environment["TAPTION_UI_TEST_BENCH_SRT"]
+            ?? "/Users/u_mo_c/Downloads/ai_subtitle_studio/.codex_work/bench/subtitle_bench_60s_1080p.srt"
+    }
     private let longScrollbarSrtPath = "/Users/u_mo_c/Documents/taption/ios/Reports/Fixtures/subtitle_editor_scrollbar_long.srt"
     private let ipadBurstReproBenchVideoPath = "/Users/u_mo_c/Downloads/ai_subtitle_studio/.codex_work/bench/subtitle_bench_60s_1080p.mp4"
     private let ipadBurstReproSrtPath = "/Users/u_mo_c/Documents/taption/ios/Reports/Fixtures/ipad_keyboard_burst_repro.srt"
@@ -52,6 +62,14 @@ final class TaptionUITests: XCTestCase {
         maxPreloadSegments: String = "40",
         extraEnvironment: [String: String] = [:]
     ) -> XCUIApplication {
+        // Fail fast with the exact missing path instead of a downstream
+        // 20s diagnostics timeout (DEX-113: fixture guard fails silently
+        // when the host bench file is gone).
+        if !FileManager.default.fileExists(atPath: localVideoPath) {
+            XCTFail(
+                "Local fixture video missing at \(localVideoPath). Restore the bench file or set TAPTION_UI_TEST_BENCH_VIDEO (and TAPTION_UI_TEST_BENCH_SRT) to machine-local copies."
+            )
+        }
         let app = XCUIApplication()
         let diagnosticsRoot = uiTestDiagnosticsBaseRoot()
             .appendingPathComponent("tmp/TaptionTemporaryWorkspace/Diagnostics/Automation/uitest", isDirectory: true)

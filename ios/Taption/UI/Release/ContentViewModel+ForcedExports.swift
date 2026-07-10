@@ -6,20 +6,34 @@ extension ContentViewModel {
         guard env["AISS_PRELOAD_LOCAL_FIXTURE"] == "1" else { return }
 
         var preloadURLs: [URL] = []
+        var missingPaths: [String] = []
         if selectedVideoURL == nil, let path = env["AISS_PRELOAD_VIDEO_PATH"], !path.isEmpty {
             preloadURLs.append(URL(fileURLWithPath: path))
+            if !FileManager.default.fileExists(atPath: path) {
+                missingPaths.append(path)
+            }
         }
         if selectedSrtURL == nil, let path = env["AISS_PRELOAD_SRT_PATH"], !path.isEmpty {
             preloadURLs.append(URL(fileURLWithPath: path))
+            if !FileManager.default.fileExists(atPath: path) {
+                missingPaths.append(path)
+            }
         }
         guard !preloadURLs.isEmpty else { return }
 
         let expandedURLs = PairedFileResolver.expandedImportURLs(for: preloadURLs)
+        // A missing host fixture used to fail SILENTLY here: no media opened, so
+        // downstream forced fixtures (e.g. nle_multiclip_forced_fixture) never
+        // fired and tests timed out with an empty filtered log (DEX-113).
+        // Surface the exact missing path in the automation log instead.
         logAutomation(
             "fixture_preload_resolved",
             fields: [
                 "selected_count": .int(preloadURLs.count),
-                "resolved_count": .int(expandedURLs.count)
+                "resolved_count": .int(expandedURLs.count),
+                "missing_count": .int(missingPaths.count),
+                "missing_paths": .string(missingPaths.joined(separator: ";")),
+                "status": .string(missingPaths.isEmpty ? "ok" : "missing_fixture_files")
             ]
         )
         handleImportedFiles(expandedURLs)
