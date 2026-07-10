@@ -611,6 +611,7 @@ struct ContentView: View {
             onToggleSelectedSubtitleLoopPlayback: { model.toggleSelectedSubtitleLoopPlayback() },
             onStepForwardFrame: { model.stepFrame(1) },
             onJumpForward: { model.jumpToNextBoundary() },
+            onJumpToSelectedClipEdge: { edge in model.jumpToSelectedNLEClipEdge(edge) },
             onSeekZero: { model.seekZero() },
             onPreviewFrameJump: { frame in model.previewFrameJump(to: frame) },
             onCancelPreviewedFrameJump: { frame in model.rollbackPreviewedFrameJump(to: frame) },

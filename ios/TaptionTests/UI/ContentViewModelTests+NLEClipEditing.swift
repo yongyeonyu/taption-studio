@@ -1586,4 +1586,60 @@ extension ContentViewModelTests {
         })
     }
 
+    @Test func transportBoundaryJumpTargetsSelectedClipEdges() throws {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "First.mov",
+            duration: 3,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Second.mov",
+            duration: 2,
+            fps: 30,
+            resolution: CGSize(width: 1280, height: 720)
+        )
+
+        #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0, 90])
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [90, 150])
+        #expect(model.selectedNLEClipID == "clip_1_second")
+        #expect(model.selectedNLEClipTransportJumpFrameRange == 90...149)
+
+        model.jumpToSelectedNLEClipEdge(.end)
+        #expect(model.videoState.currentFrame == 149)
+        model.jumpToSelectedNLEClipEdge(.start)
+        #expect(model.videoState.currentFrame == 90)
+        #expect(recorder.events.contains { event, fields in
+            event == "video_jump_selected_clip_edge"
+                && fields["edge"] == .string("end")
+                && fields["target_frame"] == .int(149)
+        })
+        #expect(recorder.events.contains { event, fields in
+            event == "video_jump_selected_clip_edge"
+                && fields["edge"] == .string("start")
+                && fields["target_frame"] == .int(90)
+        })
+
+        // Plain subtitle-boundary jumps must stay clip-agnostic even while a
+        // clip is auto-selected after media open: no subtitles here, so the
+        // previous-boundary jump falls back to frame 0.
+        model.jumpToPreviousBoundary()
+        #expect(model.videoState.currentFrame == 0)
+        #expect(recorder.events.contains { event, fields in
+            event == "video_jump_previous_boundary"
+                && fields["target_frame"] == .int(0)
+        })
+
+        model.selectedNLEClipID = nil
+        #expect(model.selectedNLEClipTransportJumpFrameRange == nil)
+        model.jumpToSelectedNLEClipEdge(.end)
+        #expect(model.videoState.currentFrame == 0)
+    }
+
 }

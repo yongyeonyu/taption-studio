@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 @testable import Taption
 
@@ -17,6 +18,43 @@ struct NLEClipStripTimelineLayoutTests {
     @Test func selectedClipStyleUsesFluorescentGreen() {
         #expect(NLEClipStripVisualStyle.selectedFillHex == "#44FF88")
         #expect(NLEClipStripVisualStyle.playheadFillHex == "#FFD84A")
+    }
+
+    @Test func selectedClipBoxBorderIsYellowAndFullyOpaque() throws {
+        #expect(NLEClipStripVisualStyle.selectedClipBoxStroke == Color.yellow)
+        #expect(NLEClipStripVisualStyle.clipBoxStroke == Color.blue)
+        #expect(NLEClipStripVisualStyle.selectedClipBoxStrokeLineWidth == 1.5)
+
+        let waveformSource = try sourceText("Taption/UI/Release/WaveformPanelView.swift")
+        let segmentBoxSource = try sourceSlice(
+            in: waveformSource,
+            from: "private func nleClipSegmentBoxes(",
+            to: ".frame(width: layout.contentWidth, height: widgetHeight, alignment: .topLeading)"
+        )
+        #expect(!segmentBoxSource.contains("clipBoxStroke.opacity"))
+        #expect(!segmentBoxSource.contains("selectedClipBoxStroke.opacity"))
+        #expect(segmentBoxSource.contains("lineWidth: NLEClipStripVisualStyle.selectedClipBoxStrokeLineWidth"))
+    }
+
+    @Test func clipTrimHandlesAreHiddenByDefaultBehindDarkFlag() throws {
+        #expect(NLEClipTrimHandlesVisualPolicy.defaultIsEnabled == false)
+
+        let timelineSource = try sourceText("Taption/UI/Release/VideoTimelinePanels.swift")
+        let waveformSource = try sourceText("Taption/UI/Release/WaveformPanelView.swift")
+        let arrowAttachSource = try sourceSlice(
+            in: timelineSource,
+            from: "if NLEClipTrimHandlesVisualPolicy.isEnabled,",
+            to: ".zIndex(2)"
+        )
+        let exclusionSource = try sourceSlice(
+            in: waveformSource,
+            from: "private func nleClipTrimHandleScrubExclusionRects(",
+            to: "private func nleClipSegmentBoxes("
+        )
+
+        #expect(timelineSource.contains("AISS_NLE_CLIP_TRIM_HANDLES"))
+        #expect(arrowAttachSource.contains("clipTrimDragHandles("))
+        #expect(exclusionSource.contains("guard NLEClipTrimHandlesVisualPolicy.isEnabled,"))
     }
 
     @Test func clipStripFilenameLabelStaysOpaqueWhite() throws {
@@ -90,7 +128,8 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(waveformSource.contains("NLEClipStripView("))
         #expect(waveformSource.contains("nleClipSegmentBoxes("))
         #expect(waveformSource.contains("clipSegmentBorderLineWidth = 1 / max(displayScale, 1)"))
-        #expect(waveformSource.contains("Color.blue.opacity(0.5)"))
+        #expect(waveformSource.contains("NLEClipStripVisualStyle.clipBoxStroke"))
+        #expect(waveformSource.contains("NLEClipStripVisualStyle.selectedClipBoxStroke"))
         #expect(waveformSource.contains("TimelineRenderPerformanceTuning.usesAsyncWaveformCanvas"))
         #expect(waveformSource.contains("selectedClipWaveformRange()"))
         #expect(waveformSource.contains("scrubGesturePriority: .highPriority"))
@@ -119,10 +158,13 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(segmentBoxSource.contains("Canvas(rendersAsynchronously: TimelineRenderPerformanceTuning.usesAsyncWaveformCanvas)"))
         #expect(segmentBoxSource.contains("var regularFillPath = Path()"))
         #expect(segmentBoxSource.contains("var selectedFillPath = Path()"))
-        #expect(segmentBoxSource.contains("var strokePath = Path()"))
+        #expect(segmentBoxSource.contains("var regularStrokePath = Path()"))
+        #expect(segmentBoxSource.contains("var selectedStrokePath = Path()"))
         #expect(segmentBoxSource.contains("context.fill(regularFillPath, with: .color(Color.gray.opacity(0.055)))"))
         #expect(segmentBoxSource.contains("context.fill(selectedFillPath, with: .color(Color.gray.opacity(0.10)))"))
-        #expect(segmentBoxSource.contains("context.stroke(strokePath, with: .color(Color.blue.opacity(0.5)), lineWidth: clipSegmentBorderLineWidth)"))
+        #expect(segmentBoxSource.contains("with: .color(NLEClipStripVisualStyle.clipBoxStroke)"))
+        #expect(segmentBoxSource.contains("with: .color(NLEClipStripVisualStyle.selectedClipBoxStroke)"))
+        #expect(!segmentBoxSource.contains("Color.blue.opacity(0.5)"))
         #expect(!segmentBoxSource.contains("ForEach(blocks)"))
         #expect(!segmentBoxSource.contains("RoundedRectangle("))
     }
@@ -559,9 +601,9 @@ struct NLEClipStripTimelineLayoutTests {
 
         #expect(waveformSource.contains("context.fill(regularFillPath, with: .color(Color.gray.opacity(0.055)))"))
         #expect(waveformSource.contains("context.fill(selectedFillPath, with: .color(Color.gray.opacity(0.10)))"))
-        #expect(waveformSource.contains("widgetHeight: size.height"))
+        #expect(waveformSource.contains(".offset(y: rulerHeight + rulerDividerHeight)"))
         #expect(waveformSource.contains("clipSegmentHeight = max(1, widgetHeight - 2)"))
-        #expect(waveformSource.contains("context.stroke(strokePath, with: .color(Color.blue.opacity(0.5)), lineWidth: clipSegmentBorderLineWidth)"))
+        #expect(waveformSource.contains("with: .color(NLEClipStripVisualStyle.selectedClipBoxStroke)"))
         #expect(waveformSource.contains("@StateObject private var nleClipStripBlockCache = NLEClipStripBlockCacheOwner()"))
         #expect(waveformSource.contains("let nleClipBlocks = nleClipStripBlockCache.blocks("))
         #expect(waveformSource.contains("waveformHeight: waveformPanelHeight,\n                                nleClipBlocks: nleClipBlocks"))

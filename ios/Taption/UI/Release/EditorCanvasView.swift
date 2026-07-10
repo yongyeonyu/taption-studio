@@ -126,6 +126,7 @@ struct EditorCanvasView: View {
     let onToggleSelectedSubtitleLoopPlayback: () -> Void
     let onStepForwardFrame: () -> Void
     let onJumpForward: () -> Void
+    let onJumpToSelectedClipEdge: (NLEClipTransportJumpEdge) -> Void
     let onSeekZero: () -> Void
     let onPreviewFrameJump: (Int) -> Void
     let onCancelPreviewedFrameJump: (Int) -> Void

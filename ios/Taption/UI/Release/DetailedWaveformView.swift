@@ -135,8 +135,8 @@ struct DetailedWaveformView: View {
             return
         }
 
-        let overlayColor = Color.red.opacity(0.32)
-        let overlayStrokeColor = Color.red.opacity(0.72)
+        let overlayColor = Color.red.opacity(0.20)
+        let overlayStrokeColor = Color.red.opacity(0.55)
         for slice in slices {
             let x = rect.minX + rect.width * CGFloat(slice.leadingFraction)
             let width = max(1, ceil(rect.width * CGFloat(slice.widthFraction)))

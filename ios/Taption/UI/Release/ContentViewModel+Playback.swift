@@ -22,6 +22,13 @@ enum PlaybackActiveSubtitleVisualTransactionBus {
     }
 }
 
+/// Which edge of the selected NLE clip a `<<` / `>>` transport press targets
+/// while the timeline is in clip edit mode.
+nonisolated enum NLEClipTransportJumpEdge: String, Sendable {
+    case start
+    case end
+}
+
 // MARK: - Playback Extension
 extension ContentViewModel {
     static let playbackPositionPublishMinimumInterval: TimeInterval = 1.0 / 15.0
@@ -450,6 +457,36 @@ extension ContentViewModel {
         seek(toFrame: targetFrame, clearsSelection: false)
         syncEditorSelectionAfterBoundaryJump()
         logAutomation("video_jump_next_boundary", fields: ["target_frame": .int(targetFrame)])
+    }
+
+    /// While the timeline is in clip edit mode with a selected NLE clip, the
+    /// `<<` / `>>` transport buttons jump to that clip's first/last frame
+    /// instead of subtitle boundaries (owner request 2026-07-10). The canvas
+    /// decides when clip mode is active; this is the seek it routes to.
+    func jumpToSelectedNLEClipEdge(_ edge: NLEClipTransportJumpEdge) {
+        guard let clipRange = selectedNLEClipTransportJumpFrameRange else { return }
+        let targetFrame = edge == .start ? clipRange.lowerBound : clipRange.upperBound
+        seek(toFrame: targetFrame, exact: true, clearsSelection: false)
+        syncEditorSelectionAfterBoundaryJump()
+        logAutomation(
+            "video_jump_selected_clip_edge",
+            fields: [
+                "edge": .string(edge.rawValue),
+                "target_frame": .int(targetFrame)
+            ]
+        )
+    }
+
+    /// Clip frames are half-open `[start, end)`, so the last frame inside
+    /// the selected clip is `end - 1`.
+    var selectedNLEClipTransportJumpFrameRange: ClosedRange<Int>? {
+        guard let selectedNLEClipID,
+              let clip = nleTimelineClips.first(where: { $0.id == selectedNLEClipID }) else {
+            return nil
+        }
+        let start = max(0, clip.timelineStartFrame)
+        let end = max(start, clip.timelineEndFrame - 1)
+        return start...end
     }
 
     /// Pull the editor selection onto the active subtitle after a `<<` / `>>`

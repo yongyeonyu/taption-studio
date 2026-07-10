@@ -42,6 +42,38 @@ enum NLEClipStripVisualStyle {
     static var selectedStroke: Color {
         Color.black.opacity(0.56)
     }
+
+    static var clipBoxStroke: Color {
+        Color.blue
+    }
+
+    static var selectedClipBoxStroke: Color {
+        Color.yellow
+    }
+
+    static let selectedClipBoxStrokeLineWidth: CGFloat = 1.5
+}
+
+/// Clip length-adjust arrows on the selected NLE clip are deferred (owner
+/// 2026-07-10): the trim pipeline stays intact but the arrows are hidden by
+/// default. `AISS_NLE_CLIP_TRIM_HANDLES=1` re-enables them so device
+/// automation can still exercise the trim flows.
+nonisolated enum NLEClipTrimHandlesVisualPolicy {
+    nonisolated static let defaultIsEnabled = false
+
+    nonisolated static let isEnabled: Bool = {
+        guard let rawValue = getenv("AISS_NLE_CLIP_TRIM_HANDLES") else {
+            return defaultIsEnabled
+        }
+        switch String(cString: rawValue).lowercased() {
+        case "1", "true", "yes", "on":
+            return true
+        case "0", "false", "no", "off":
+            return false
+        default:
+            return defaultIsEnabled
+        }
+    }()
 }
 
 struct SubtitleSegmentsPanelView: View {
@@ -1232,7 +1264,10 @@ struct NLEClipStripView: View {
             .accessibilityIdentifier("button.nle_clip.\(block.id)")
             .zIndex(0)
 
-            if block.isSelected, let selectedAvailability, selectedAvailability.clipID == block.id {
+            if NLEClipTrimHandlesVisualPolicy.isEnabled,
+               block.isSelected,
+               let selectedAvailability,
+               selectedAvailability.clipID == block.id {
                 clipTrimDragHandles(
                     totalFrames: max(totalFrames, block.timelineEndFrame),
                     visualWidth: visualWidth

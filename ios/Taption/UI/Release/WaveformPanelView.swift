@@ -139,14 +139,19 @@ struct WaveformPanelView: View {
                         }
                         .zIndex(1)
 
+                        // Clip boxes render above the waveform stack (owner
+                        // 2026-07-10 "클립 박스 잘 안보이네"): fills stay
+                        // translucent, strokes are fully opaque, and the box
+                        // is offset below the ruler so borders never cross it.
                         nleClipWidgetSegmentBoxes(
                             blocks: nleClipBlocks,
                             layout: layout,
                             totalFrames: totalFrames,
-                            widgetHeight: size.height
+                            widgetHeight: waveformPanelHeight
                         )
+                        .offset(y: rulerHeight + rulerDividerHeight)
                         .allowsHitTesting(false)
-                        .zIndex(0)
+                        .zIndex(2)
                     }
                     .frame(width: layout.contentWidth, height: size.height, alignment: .topLeading)
                     .contentShape(Rectangle())
@@ -488,7 +493,8 @@ struct WaveformPanelView: View {
         canvasSize: CGSize,
         widgetTopY: CGFloat
     ) -> [CGRect] {
-        guard nleTimelineClips.count > 1,
+        guard NLEClipTrimHandlesVisualPolicy.isEnabled,
+              nleTimelineClips.count > 1,
               let selectedNLEClipID,
               let selectedClip = nleTimelineClips.first(where: { $0.id == selectedNLEClipID }) else {
             return []
@@ -539,7 +545,8 @@ struct WaveformPanelView: View {
             let cornerSize = CGSize(width: 2, height: 2)
             var regularFillPath = Path()
             var selectedFillPath = Path()
-            var strokePath = Path()
+            var regularStrokePath = Path()
+            var selectedStrokePath = Path()
 
             for block in blocks {
                 let startX = NLEClipStripTimelineLayout.contentX(
@@ -555,18 +562,19 @@ struct WaveformPanelView: View {
                     viewportWidth: layout.viewportWidth
                 )
                 let visualWidth = max(1, endX - startX)
+                let strokeLineWidth = block.isSelected
+                    ? NLEClipStripVisualStyle.selectedClipBoxStrokeLineWidth
+                    : clipSegmentBorderLineWidth
                 let fillRect = TimelineCanvasPixelAlignmentPolicy.pixelAlignedRect(
                     CGRect(x: startX, y: segmentY, width: visualWidth, height: clipSegmentHeight),
                     displayScale: displayScale
                 )
                 let strokeRect = fillRect.insetBy(
-                    dx: clipSegmentBorderLineWidth / 2,
-                    dy: clipSegmentBorderLineWidth / 2
+                    dx: strokeLineWidth / 2,
+                    dy: strokeLineWidth / 2
                 )
                 guard fillRect.width > 0,
-                      fillRect.height > 0,
-                      strokeRect.width > 0,
-                      strokeRect.height > 0 else {
+                      fillRect.height > 0 else {
                     continue
                 }
 
@@ -575,12 +583,31 @@ struct WaveformPanelView: View {
                 } else {
                     regularFillPath.addRoundedRect(in: fillRect, cornerSize: cornerSize, style: .continuous)
                 }
-                strokePath.addRoundedRect(in: strokeRect, cornerSize: cornerSize, style: .continuous)
+
+                guard strokeRect.width > 0,
+                      strokeRect.height > 0 else {
+                    continue
+                }
+
+                if block.isSelected {
+                    selectedStrokePath.addRoundedRect(in: strokeRect, cornerSize: cornerSize, style: .continuous)
+                } else {
+                    regularStrokePath.addRoundedRect(in: strokeRect, cornerSize: cornerSize, style: .continuous)
+                }
             }
 
             context.fill(regularFillPath, with: .color(Color.gray.opacity(0.055)))
             context.fill(selectedFillPath, with: .color(Color.gray.opacity(0.10)))
-            context.stroke(strokePath, with: .color(Color.blue.opacity(0.5)), lineWidth: clipSegmentBorderLineWidth)
+            context.stroke(
+                regularStrokePath,
+                with: .color(NLEClipStripVisualStyle.clipBoxStroke),
+                lineWidth: clipSegmentBorderLineWidth
+            )
+            context.stroke(
+                selectedStrokePath,
+                with: .color(NLEClipStripVisualStyle.selectedClipBoxStroke),
+                lineWidth: NLEClipStripVisualStyle.selectedClipBoxStrokeLineWidth
+            )
         }
         .frame(width: layout.contentWidth, height: widgetHeight, alignment: .topLeading)
     }

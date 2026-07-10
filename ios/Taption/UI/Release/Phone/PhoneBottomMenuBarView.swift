@@ -275,6 +275,9 @@ struct PhoneBottomMenuBarView: View {
         if isVoiceScriptModeActive {
             return voiceIndicatorColor
         }
+        if isVideoAnalysisRunning {
+            return Color.blue
+        }
         guard let selectedMenuID, selectedMenuID != .exit else { return nil }
         return BottomMenuItemPresentation.selectedColor(
             whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled

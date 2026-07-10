@@ -1771,7 +1771,8 @@ final class TaptionUITests: XCTestCase {
         let app = launchAppWithLocalFixture(
             extraEnvironment: [
                 "AISS_FORCE_NLE_MULTICLIP_FIXTURE": "1",
-                "AISS_FORCE_NLE_CLIP_MERGE_POPUP": "1"
+                "AISS_FORCE_NLE_CLIP_MERGE_POPUP": "1",
+                "AISS_NLE_CLIP_TRIM_HANDLES": "1"
             ]
         )
 
@@ -1969,6 +1970,7 @@ final class TaptionUITests: XCTestCase {
             extraEnvironment: [
                 "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
                 "AISS_FORCE_NLE_MULTICLIP_FIXTURE": "1",
+                "AISS_NLE_CLIP_TRIM_HANDLES": "1",
                 "TAPTION_BETA_DEVICE_TEST_PLAN": "touch_keyboard_fixture",
                 "TAPTION_BETA_DEVICE_TEST_DURATION": "12",
                 "TAPTION_BETA_DEVICE_TEST_VISUAL_SNAPSHOTS": "0"
@@ -2176,7 +2178,8 @@ final class TaptionUITests: XCTestCase {
     func testNLEClipTrimAdjustLogsLatencyForcedFixture() throws {
         let app = launchAppWithLocalFixture(
             extraEnvironment: [
-                "AISS_FORCE_NLE_MULTICLIP_FIXTURE": "1"
+                "AISS_FORCE_NLE_MULTICLIP_FIXTURE": "1",
+                "AISS_NLE_CLIP_TRIM_HANDLES": "1"
             ]
         )
 

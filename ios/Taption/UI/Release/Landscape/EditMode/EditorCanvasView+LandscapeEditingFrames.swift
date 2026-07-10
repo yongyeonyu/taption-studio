@@ -397,8 +397,14 @@ extension EditorCanvasView {
                 return
             }
         }
-        let targetFrame = landscapeEditingPlaybackBoundaryTargetFrame(direction: direction)
-        action()
+        let clipEdgeTarget = selectedClipTransportJumpEdgeTarget(direction: direction)
+        let targetFrame = clipEdgeTarget?.frame
+            ?? landscapeEditingPlaybackBoundaryTargetFrame(direction: direction)
+        if let clipEdgeTarget {
+            onJumpToSelectedClipEdge(clipEdgeTarget.edge)
+        } else {
+            action()
+        }
         if editorMode.isEditing {
             // Coalesce the editing-target focus transfer so an accepted burst settles
             // once (keyboard already armed above, so a mid-burst will-hide is kept).
@@ -439,6 +445,26 @@ extension EditorCanvasView {
                 flush: true
             )
             syncEditingBoundaryJumpEditingTarget(at: frame)
+        }
+    }
+
+    /// In clip edit mode with a selected NLE clip, `<<` / `>>` retarget to
+    /// the clip's first/last frame (owner request 2026-07-10). Subtitle
+    /// boundary jumps stay untouched outside clip edit mode, so subtitle
+    /// navigation is unaffected by the auto-selected clip after media open.
+    private func selectedClipTransportJumpEdgeTarget(
+        direction: EditorPlaybackBoundaryJumpDirection
+    ) -> (edge: NLEClipTransportJumpEdge, frame: Int)? {
+        guard timelineSliceEditTarget == .clip,
+              let selectedNLEClipID,
+              let clip = nleTimelineClips.first(where: { $0.id == selectedNLEClipID }) else {
+            return nil
+        }
+        switch direction {
+        case .backward:
+            return (.start, max(0, clip.timelineStartFrame))
+        case .forward:
+            return (.end, max(clip.timelineStartFrame, clip.timelineEndFrame - 1))
         }
     }
 
