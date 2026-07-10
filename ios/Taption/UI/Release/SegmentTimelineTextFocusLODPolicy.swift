@@ -3,11 +3,12 @@ import Foundation
 
 /// Text focus-LOD (#6 render lever).
 ///
-/// Default ON (owner approved 2026-07-10) after connected-iPad paired proof:
-/// DEX-099 reactive-body caches all improved, DEX-100 analyzer + visual parity
-/// PASS at 320 subtitles. `AISS_NLE_TEXT_FOCUS_LOD=0` force-disables (launch-frozen).
+/// Reverted to default OFF (DEX-105): with it ON, playback subtitle-follow froze
+/// on subtitle 1 while frames advanced to ~254 (preview/editor/timeline all stale)
+/// at 320 subtitles — a focus-window invalidation bug. `AISS_NLE_TEXT_FOCUS_LOD=1`
+/// still opts in for the device lane while the invalidation fix is developed.
 nonisolated enum SegmentTimelineTextFocusLODWiring {
-    nonisolated static let defaultIsEnabled = true
+    nonisolated static let defaultIsEnabled = false
 
     nonisolated static let isEnabled: Bool = {
         guard let rawValue = getenv("AISS_NLE_TEXT_FOCUS_LOD") else {

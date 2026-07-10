@@ -123,10 +123,10 @@ struct SegmentTimelineTextFocusLODPolicyTests {
 
     // MARK: - Dark-flag wiring (SegmentTimelineTextFocusLODWiring)
 
-    @Test func wiringDefaultsToEnabledAfterOwnerApproval() {
-        // Owner approved default-ON (2026-07-10) after DEX-099/100 device proof;
-        // AISS_NLE_TEXT_FOCUS_LOD=0 remains the force-off escape hatch.
-        #expect(SegmentTimelineTextFocusLODWiring.defaultIsEnabled)
+    @Test func wiringDefaultsToDisabledPendingSubtitleFollowFix() {
+        // Reverted to OFF (DEX-105): default-ON froze playback subtitle follow at
+        // 320 subtitles. AISS_NLE_TEXT_FOCUS_LOD=1 opts in for the device lane.
+        #expect(!SegmentTimelineTextFocusLODWiring.defaultIsEnabled)
     }
 
     @Test func focusHalfSpanFramesFallsBackOnInvalidFPS() {
