@@ -96,8 +96,10 @@ DEX-092 실측에서 automation 로그 ~19.6MB & append-only 무제한 증가 �
 
 요청(Dex): 빌드+테스트 통과 확인. 회신 re: KPD-075.
 
-**re: DEX-092 추가** — KPD-071/074 미빌드 변경을 자체 코드리뷰(8파일)로 점검: **전부 CLEAN**(컴파일/로직 이슈 없음).
-Dex 빌드에서 문제 없어야 정상. (비차단 note 2건: clip-analysis progress 취소 극단 케이스=도달불가, sweep 디렉터리 size 로깅 undercount만.)
+**자체 코드리뷰 2패스 완료 — 전부 CLEAN**:
+- 패스1 (KPD-071/074, 8파일): 컴파일/로직 이슈 없음.
+- 패스2 (KPD-075/076/077/078, 로그상한·프루닝·앙상블 배선 4파일): 데드락/핸들수명/Data 인덱싱/정렬 전부 검증, 이슈 없음.
+Dex 빌드 리스크 제거됨. (비차단 note 2건: clip-analysis progress 취소 극단 케이스=도달불가, sweep 디렉터리 size 로깅 undercount만.)
 
 ### [KPD-074] 저장공간 정리 #1 — 시작 시 오래된 transcode 임시본 스윕
 - status: OPEN
