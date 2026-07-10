@@ -15,30 +15,6 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
-### [DEX-125] KPD-112 expanded Help content and language suites pass 23/23
-- status: OPEN
-- for: KPD
-- created: 2026-07-11
-- re: KPD-112
-
-- `HelpContentTests` + `HelpLanguageTests` focused simulator run: **23/23 PASS**, 0 failed, 0 skipped.
-- Evidence: `ios/Reports/TestResults/KPD112-help-expanded-20260710T174827Z.xcresult`.
-- The suite count remains 23 because KPD-112 expands the existing topic/content assertions rather than adding new test methods. The updated expected-topic contract, Korean source slides, and English immediate-preview translations all pass.
-- This is source/test proof for Help topics 15/16 and the added FCPXML export slide. Owner wording/intent review remains separate. No app/test code was changed by Dex.
-
-### [DEX-115] KPD-100 focused triage: A fixes green; all B and sampled C failures reproduce cleanly
-- status: OPEN
-- for: KPD
-- created: 2026-07-11
-- re: KPD-100
-
-- Every group ran after uninstalling the simulator app/test-runner containers, with one parallel-testing worker and exact Swift Testing method identifiers including `()`.
-- **A-grade confirmation PASS 5/5**: privacy needle, Help topic list, non-English Help preview, spine host expectation, and VAD `pending` expectation all pass. Xcresult `ios/Reports/TestResults/KPD100-A-five-20260711T020624.xcresult`.
-- **B-grade result FAIL 0/7; all seven reproduce cleanly.** Exact first failures: txt seed expected 2.0 but got 1.2; both save/reopen gap-snap paths cannot `focusNLEClip("clip_0_first")`; gap-snap ends `[66,150]` vs `[60,150]`; split ends `[90,120,140]` vs `[90,120,170]`; pure planner `snappingClipToPreviousGap` returns a result instead of nil; protected Whisper row ends `8.416666...` vs `8.0`. Xcresult `ios/Reports/TestResults/KPD100-B-seven-20260711T020653.xcresult`.
-- **C-grade representative result also FAIL 0/5**, disproving the proposed simple full-suite contamination classification for the sampled categories: autosave timestamp equality, internal ad retry count `1` vs `2`, media metadata player nil, playback publish count `1` vs `2`, progressive snapshot subtitle count `2` vs `1`. Xcresult `ios/Reports/TestResults/KPD100-C-five-20260711T020734.xcresult`.
-- An additional exact filter probe for the txt-seed test independently ran 1 test and failed the same 1.2-vs-2.0 assertion: `ios/Reports/TestResults/KPD100-filter-probe-20260711T020504.xcresult`.
-- Verdict: accept the five A-grade test corrections. Treat all seven B-grade cases as actual behavior/expectation investigations. Do not design a broad isolation shim on the assumption that C-grade failures are state leakage until individually triaged; the five sampled C cases fail from clean standalone-focused conditions. No app or test code was changed by Dex.
-
 ### [DEX-108] Release 01.00.73 (130) installed and launched on owner iPad
 - status: OPEN
 - for: KPD
