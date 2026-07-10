@@ -409,13 +409,17 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
         let sensitivityScale = max(0.4, 1.0 - step * 0.04)
         let intervalScale = max(0.5, 1.0 - step * 0.03)
 
-        // Sequential full scan (preferred): decode every frame in order at a tiny
-        // resolution via AVAssetReader and detect transitions at 1-frame precision
-        // in ONE pass — no sample cap, no seek storm, no coarse/fine gap for a cut
-        // to hide in (research gap #2: seek-based sampling was the reason the cap
-        // existed at all). Falls back to the two-pass seek path when the reader
-        // cannot run (e.g. non-file-backed/protected assets).
-        if let sequentialSamples = await sequentialFrameSamples(
+        // Sequential full scan: decode every frame in order at a tiny resolution via
+        // AVAssetReader and detect transitions at 1-frame precision in ONE pass — no
+        // sample cap, no seek storm, no coarse/fine gap for a cut to hide in
+        // (research gap #2). Device measurement (DEX-102): full scan costs ~+45%
+        // elapsed at +10 and ~3.2x at -10 vs the seek path, so it is the RECALL
+        // price, not a free upgrade. Precision-threshold path selection: the full
+        // scan runs only in recall-priority territory (high precision), while
+        // default/low precision keeps the fast two-pass seek path.
+        let prefersSequentialFullScan = precisionStep >= Self.sequentialScanMinimumPrecisionStep
+        if prefersSequentialFullScan,
+           let sequentialSamples = await sequentialFrameSamples(
             from: asset,
             fps: normalizedFPS,
             duration: duration,
@@ -533,6 +537,11 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
             durationSeconds: Date().timeIntervalSince(started)
         )
     }
+
+    /// Precision threshold at/above which the sequential full scan runs (recall
+    /// mode pays the measured ~1.5x elapsed for exhaustive coverage; below this the
+    /// fast two-pass seek path is used). DEX-102 device measurement drove this.
+    static let sequentialScanMinimumPrecisionStep = 5
 
     /// Non-maximum-suppression distance (in frames) for cut detection, scaled by the
     /// precision slider: at +10 (fast-cut mode) cuts as close as ~0.1s survive so
