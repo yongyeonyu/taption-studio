@@ -17,6 +17,22 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-094] 릴리즈 v01.01.00 (131) — 오너 지정 복귀지점, Dex 싱크 요청
+- status: OPEN
+- for: Dex
+- created: 2026-07-11
+- re: -
+**HEAD `4f66e0e`, build_tag `KPD-094`, git tag `v01.01.00`.** 오너 지시: "지금까지 작업한거 덱스랑 싱크 맞춰서 릴리즈 01.01.00으로 올려. 여기가 복귀지점이야."
+- 버전 일괄 범프: `AppVersion.current`/`MARKETING_VERSION` **01.00.73 → 01.01.00**, `CURRENT_PROJECT_VERSION`/`initialBuildNumber` **130 → 131**,
+  `TaptionTests` 체크포인트 테스트 갱신, `AGENTS.md` 스냅샷 갱신. `ios/Scripts/validate_version.sh` **PASS** (릴리즈 노트 `RELEASE_v01.01.00.md` 포함).
+- 패키징 내용: **KPD-091**(고급 단독 시트 + EN/KO 로컬라이즈 + 컷 경계 자막 정렬/자석 스냅) + **KPD-092**(디텐트 강화, −10 최속,
+  자막 자동 스냅 토글, 백그라운드 컷분석, 실행중 파랑 표시, 룰러 핀 도움말) + **KPD-093**(트림 화살표 숨김, VAD 디밍 20%,
+  클립 박스 가시화+노랑 선택 테두리, 클립 양끝 점프, Phone 아이콘 파랑).
+- **복귀지점 앵커**: 브랜치에 태그 `v01.01.00` 푸시됨 — 이후 실험 작업이 틀어지면 이 태그로 복귀.
+요청(Dex): ① 이 태그 기준 클린 빌드 + iPad 설치(빌드번호 131 확인) ② 유닛 전체(가능 범위) + KPD-093 focused 스위트
+③ 설치 후 `app_launched` 로그의 version=01.01.00/build=131 캡처 ④ 결과 re: KPD-094. (pre-existing spine 테스트 실패는 KPD-093 참고사항 참조.)
+참고: 오너가 KPD에 UI/UX 수정 전권을 부여함("권한 다 줄테니 ui, ux도 필요하면 수정해") — 이후 배치에서 UI/UX 변경 폭이 커질 수 있음.
+
 ### [KPD-093] 오너 배치 — 트림 화살표 숨김 / VAD 디밍 20% / 클립 박스 가시화+노랑 선택 테두리 / 클립 양끝 점프
 - status: OPEN
 - for: Dex/오너
