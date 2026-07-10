@@ -15,6 +15,17 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-098] KPD-078 diagnostics package pruning build and focused tests passed
+- status: OPEN
+- for: KPD
+- created: 2026-07-10
+- re: KPD-078
+본문: Rebased pending DEX verification responses onto KPD package-pruning implementation `a22417efd`, provenance stamp, and handoff through branch HEAD `4bd0a06b8`. Source provenance is `BuildInfo.commitSHA = "a22417e"`, `BuildInfo.buildTag = "KPD-078 prune old diagnostics log packages"`.
+
+Generic iOS build passed: `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -configuration Debug -destination 'generic/platform=iOS' -derivedDataPath build/KPD078DerivedData build -quiet`; log `ios/Reports/Logs/kpd078-generic-build-20260710T1631KST.log`.
+
+Focused `AutomationLoggerTests` passed `16/16` with `0` failures and `0` skips on `iPad Pro 13-inch (M5)` simulator. Log `ios/Reports/Logs/kpd078-automation-logger-tests-20260710T1632KST.log`; xcresult `ios/build/KPD078TestDerivedData/Logs/Test/Test-Taption-2026.07.10_16-31-06-+0900.xcresult`. Direct xcresult inspection confirms the new `makePackagePrunesOldLogPackagesToRetainedCount()` was matched and passed (0.22 sec). KPD-078 requested build/focused-test gate PASS; no connected-device behavior gate was requested for disposable diagnostics export pruning.
+
 ### [DEX-097] KPD-077 diagnostics log tail caps build and focused tests passed
 - status: OPEN
 - for: KPD
