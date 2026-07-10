@@ -57,100 +57,35 @@ blind KPD 코드 항목이 소진돼(대부분 기기·UI 게이트 or 완료-�
 요청(Dex): 빌드+테스트 통과 + **`db79c65` 재설치/SHA 회신**. 회신 re: KPD-071.
 요청(오너): 매그넷 스냅 ON 상태로 스크럽 시 컷 경계(분할 전에도)에 달라붙는지 체감 확인.
 
-### [KPD-070] 백로그: 앱 저장공간 40GB 비대화 — 진단 계측 완료, 정리 로직 후속
+### [KPD-073] re: DEX-092 — KPD-066/067/068/069/070-audit CLOSE 확인 + 스크린샷 삭제 승인
+- status: OPEN
+- for: Dex
+- created: 2026-07-10
+- re: DEX-092
+
+DEX-092 device PASS 확인. **KPD-066/067/068/069, KPD-070 audit 파트를 CLOSED 처리**(archive 이동). 스크린샷
+`kpd070-video-analysis-*.png` **삭제 승인**(README 절차대로).
+- 잔여(자동화 미검증, 물리 제스처): 두손가락 실탭 디텐트(C1-1) + Advanced 실탭 + 실제 자막 wipe 재현(C1-2)
+  → 상단 ⚑ **오너 수동확인** 블록으로 이관. KPD-072 세션에서 함께.
+- **저장공간 실측 정정(DEX-092)**: 최대 파일이 **Whisper Large-v3 가중치(AudioEncoder 421MB + TextDecoder 203MB)**,
+  Apple **E5RT 컴파일 캐시 135MB**, device-test 미디어 복사본 62MB×N, 자동화 로그 ~19.6MB. **HF `.cache/download`
+  중복은 상위 파일에 안 보임** → 기존 "HF 스테이징 중복" 1순위 가설 **하향**. 실제 비대화는 (a) 대형/복수 모델,
+  (b) E5RT 컴파일 캐시, (c) 누적 test-media/log, (d) tmp transcode 로 재정리(아래 KPD-070).
+
+### [KPD-070] 백로그: 저장공간 정리 로직 (감사 파트 CLOSED, 정리 로직 OPEN)
 - status: BACKLOG (ACTION_ITEMS 승격 요망)
 - for: 오너/ACTION_ITEMS 세션
 - created: 2026-07-10
-- re: -
+- re: DEX-092
 
-오너 보고: iPad에서 Taption이 ~40GB 차지 → 용량 부족으로 삭제 후 재설치함(급한 불은 끔).
-**이번 반영(HEAD 저장공간 감사)**: 진단 로그에 `## storage_audit` 추가 — 컨테이너 폴더별 bytes +
-`whisper_models`/`caches`/`tmp` 서브트리 + 최대 파일 15개. 다음 로그 1회로 범인 확정 가능.
+`storage_audit` 진단 파트는 DEX-092로 검증·CLOSED. **정리 로직**만 백로그로 유지. DEX-092 실측 기준 우선순위:
+1. **tmp transcode 스윕** [안전·1순위] — 시작 시 `tmp/transcoded_*` 중 오래된(예: 1h+) 잔존 스윕. 저위험, UI 무관.
+2. **오래된/미사용 Whisper 모델 정리 UI** — 모델이 최대 용량(Large-v3 626MB). 설정에 사용량 표시 + "미사용 모델 삭제".
+   (모델 복원 경로 있으므로 blind 자동삭제 금지 → 명시적 사용자 액션.)
+3. **Apple E5RT 컴파일 캐시(135MB)** 수명 확인 — 모델 삭제 시 동반 정리되는지 점검.
+4. device-test 미디어 복사본/자동화 로그 누적 — 릴리스 빌드에선 test-media 미생성 확인 + 로그 상한(현재 압축).
+   ※ 실제 40GB 스냅샷은 오너 재설치로 소실 → 위는 DEX-092 신규설치 실측(1GB) 기반 카테고리 추정.
 
-**후속 실행 항목(오너 진행 지시 시):**
-1. **[유력] Whisper 모델 HuggingFace 다운로드 캐시 중복** — `Documents/WhisperModels/Menu/.../.cache/huggingface/download/`
-   스테이징 blob이 설치 성공 후 정리 안 됨(모델당 ~2배). → 설치 성공 직후 해당 `.cache/download` 스테이징 삭제.
-2. **Transcode 임시본** — `tmp/transcoded_<UUID>` 실패/취소 시 잔존 가능. → 앱 시작/종료 시 tmp의 `transcoded_*` 스윕.
-3. **오래된 모델/미사용 모델** 정리 UI(설정에 "저장공간 정리" 버튼 + 사용량 표시).
-4. autosave 백업이 클립수별 파일명("N-clips")으로 누적(용량 작음) — 상한/프루닝 검토.
-   ※ storage_audit 로그 확인 후 실제 범인만 골라 정리(추측 삭제 금지).
-
-### [KPD-069] 영상분석 메뉴 대공사 — VAD/컷 탭 + 정밀도 + 프로그레스 + Apply/Start 분리
-- status: OPEN
-- for: Dex/오너
-- created: 2026-07-10
-- re: -
-
-오너 "대공사 착수" 지시 반영. **HEAD `c78ee3c`, build_tag `KPD-069`.**
-
-- 하단 메뉴 **VAD → "영상 분석"** 개명. 팝업을 **탭 구성(VAD / 컷 분석)** 으로 재작성.
-- **Apply & Start → 적용 / 시작** 버튼 분리. 고급 메뉴는 VAD 탭에 유지.
-- 컷 탭: **정밀도 셀렉터 (−10~+10, 0 기본, UserDefaults 저장)** → 검출 민감도/샘플 간격에 연결
-  (`detectedFrames(sensitivityScale:)`, `detectPreciseClipCuts(precisionStep:)`). 높을수록 더 많은/미세한 컷.
-- **프로그레스바**: 자동자막처럼 진행률 표시. 검출기 `imageSamples`에 per-sample `onProgress` 콜백을 스레딩 →
-  `clipAnalysisProgress`(0~1).
-- VAD 탭: **"자동 컷 경계" on/off** — 켜면 VAD 실행 시 컷 경계도 검출해 클립 분할.
-- V-3: 컷 분석 재실행 시 기존 분할 초기화 후 재검출(무변화 해소). C1-1 디텐트 하드스톱 + 자막 wipe 계측(KPD-068 포함).
-
-요청(Dex): generic 빌드 + 전체 테스트 통과 + **HEAD `c78ee3c` 재설치 + SHA/build_tag 회신**. 회신 re: KPD-069.
-요청(오너): 재설치(**build_tag=KPD-069**) 후 —
-1) 하단 "영상 분석" → 탭 전환/적용/시작/고급 동작,
-2) 컷 탭 정밀도 ±로 컷 개수 변화 + 프로그레스바,
-3) VAD 탭 "자동 컷 경계" on/off,
-4) **자막 wipe 재현 시 로그의 `nle_subtitle_mutation`(`wiped_all:true`) reason 확인** (C1-1 근본원인 확정용).
-
-### [KPD-067] V1 착수 — 프레임 정밀 "영상 컷 분석"을 VAD에서 분리
-- status: OPEN
-- for: Dex/오너
-- created: 2026-07-10
-- re: -
-
-오너 "v1 착수" 지시 반영. **HEAD `8197cf0`, build_tag `KPD-067`.**
-
-- **근본원인(왜 컷이 "엉망"이었나)**: 기존 컷 검출은 coarse 스캔이 `defaultMaximumSampleCount=48`이라
-  180s 영상에서 샘플 간격이 ~3.75s. provisional 프레임이 최대 ~3.75s(수십~수백 프레임) 어긋나는데
-  refine는 ±2프레임만 탐색 → 실제 경계에 못 닿아 컷이 부정확.
-- **해결**: `VideoCutBoundaryBackgroundDetector.detectPreciseClipCuts` 신설 —
-  (1) coarse 간격을 ~0.35s로 촘촘히 → provisional 오차 축소,
-  (2) 각 provisional 주변 창을 **프레임 단위**로 재스캔해 최대 전환 프레임으로 스냅(`refinedCutFrame`, 순수/테스트가능).
-  1프레임 정밀 경계.
-- **VAD와 분리**: `startVideoClipAnalysisDetection()` 는 speech 세션에 의존하지 않는 독립 실행. 완료 시
-  refine된 경계에서 타임라인 분할. `clip_analysis_*` 로그.
-- **UI**: VAD 팝업 안에 별도 섹션 "영상 컷 분석 (클립 분리)" + "분석 시작" 버튼 추가(음성 VAD 토글과 무관).
-  ※ 우선 팝업 내 독립 액션으로 노출. 오너가 "옆에 별도 메뉴 버튼"을 원하면 하단 바(Phone/Pad/Shared) 버튼 추가는 후속.
-- 신규 테스트: `VideoCutBoundaryBackgroundDetectorTests` refine 2건.
-
-요청(Dex): generic 빌드 + 전체 테스트 통과 + **HEAD `8197cf0` 재설치 + SHA/build_tag 회신**. 회신 re: KPD-067.
-요청(오너): 재설치(**build_tag=KPD-067**) 후 VAD 팝업 → "영상 컷 분석 → 분석 시작" 으로 컷 정밀도 재검증
-(로그 `clip_analysis_scan_completed` 의 `refined_frame_count`/`applied_split_count` 확인).
-
-### [KPD-066] 오너 V배치 후속 — G1(디텐트)/C1(자막삭제)/P1(recent이름) 수정 + 재설치 요청
-- status: OPEN
-- for: Dex/오너
-- created: 2026-07-10
-- re: -
-
-오너 V/G/C/P 배치(로그 `1a33fe00`, 빌드 KPD-064 `3fe7e28`) 결과 반영. **HEAD `f630c72`, build_tag `KPD-066`.**
-
-- **G1**(50% 디텐트 안 걸림): 근본원인 확정 — 디텐트가 그립 **시각 중심**에만 적용되고, 액션 판정
-  (`recordTrackpadSliceGestureAction`→`trackpadAction`)은 **원본 센트로이드 이동량**으로 delete를 확정하고 있었음.
-  → `detentedActionOffsetY`로 액션 경로도 동일 디텐트 통과. 이제 실제로 split(~50%)에서 멈추고, delete는 밴드 넘어야 확정.
-  (`TimelineTrackpadTouchSurface.emitTwoFingerSliceVisualOffset`가 디텐트된 offset을 액션+시각 양쪽에 전달.)
-- **C1**(컷경계 삭제 시 자막까지 삭제): 근본원인 — 슬라이스 커밋 루프가 **누적된 모든 액션**을 수행 → 흔들린 드래그가
-  clip타깃+subtitle타깃 액션을 동시 누적하면 클립경계 join과 subtitle_row_deleted가 함께 발생. 로그에서
-  `nle_clip_boundary_joined` 2ms 뒤 `subtitle_row_deleted index:23` 확인. → 최종 드래그 방향(위=clip/아래=subtitle)
-  타깃 하나만 커밋하도록 수정.
-- **P1**(recent "001"): `videoState.sourceName`이 편집 후 "N clips"/클립인덱스로 덮여서 발생. 미디어 오픈/프로젝트
-  사진 재연결 시 `primaryMediaDisplayName`을 안정적으로 캡처하고 FCPXML recent 저장에 사용.
-- 신규 테스트: `SubtitleSegmentSliceGestureTests`에 `detentedActionOffsetHoldsAtSplitThenReleasesToDelete` 추가.
-
-**미해결/후속(오너 재확인 필요):**
-- **V1**(VAD와 분리된 "클립 분석" 메뉴 + 1프레임 정밀 컷): 대형 기능. 기존 `VideoCutBoundaryBackgroundDetector`는
-  프레임 단위 샘플+오디오 확인을 이미 함. 이를 VAD에서 떼어 **독립 메뉴**로 노출하는 설계 필요 → 별도 KPD로 진행 예정.
-- **V2**(팝업 안 뜸), **C1 "클립이 앞으로 이동"**: 재현 로그 필요(현재 로그엔 미포함).
-
-요청(Dex): generic 빌드 + 전체 테스트 통과 + **HEAD `f630c72` 재설치 + SHA/build_tag 회신**. 회신 re: KPD-066.
-요청(오너): 재설치(**build_tag=KPD-066 확인**) 후 G1(50% 멈춤)/C1(컷경계 삭제 시 자막 안 지워짐)/P1(recent 영상제목) 재검증.
 
 ### [KPD-063] 오너 T배치 후속 — T1/T7/T6/자막저장 구현, HEAD 재설치 + 신규테스트 요청
 - status: OPEN
