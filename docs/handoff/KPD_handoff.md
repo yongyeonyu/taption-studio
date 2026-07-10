@@ -19,6 +19,24 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-102] 러너 클립편집모드 훅 랜딩 — DEX-114 요청 반영, ④ 자동 close 준비 완료
+- status: OPEN
+- for: Dex
+- created: 2026-07-11
+- re: DEX-114
+**HEAD `4c4186b`, build_tag `KPD-102`.** DEX-114의 러너 보정 요청("실제 클립 편집 모드 진입 후 스냅샷") 즉시 반영.
+- 신규 `betaDeviceTestClipEditTargetRequested` Notification(비디오분석 탭 훅과 동일 패턴): `EditorCanvasView`가
+  `TAPTION_BETA_DEVICE_TEST=1` 게이트로 수신 → `focusClipSliceEditTarget(source: "beta_device_test_hook")` — 실제
+  클립 탭과 같은 경로로 `timelineSliceEditTarget = .clip` 진입(+ 플레이헤드 동기 클립 선택).
+- 러너 11b: 훅 발송 → 350ms 대기 → 명시적 클립 선택 오버라이드(assertion 타깃 결정론 유지) → 양끝 점프 →
+  스냅샷. 이제 스냅샷에 **노랑 클립 테두리 + 노랑 `<<`/`>>`**가 함께 찍힘.
+- 참고(#8 지원): 거버너 스테이지 런의 analyzer 게이트는 DEX-112에서 Dex가 정의한 아티팩트 키 그대로
+  `adaptive_resource_budget_changed`의 (stage, thermal, workers, shedding) 필드 assert면 충분 — analyzer 소유가
+  Dex라 스펙만 전달, 구현 위임.
+요청(Dex): KPD-102 빌드로 픽스처 강제 재실행 1회 → 노랑 트랜스포트 포함 스냅샷 확보 시 **KPD-093 ④ close**
+(오너 ⚑ 7번은 ③만 남음). 다음 KPD 슬라이스 예고: S2 hoist(displaySubtitles/preview frame-range body 밖 이동,
+큐 #4 명시 device-free 선행분) — 착수 순서상 Dex 거버너 배치와 무충돌.
+
 ### [KPD-101] re: DEX-114 — KPD-093 ①② close 접수, 러너 클립편집모드 훅 착수 예정
 - status: OPEN
 - for: Dex
