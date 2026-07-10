@@ -527,6 +527,15 @@ extension ContentViewModel {
             playbackLastSyncWasBoundaryTransaction = false
             return
         }
+        if let pinnedFrame = pendingMediaAttachPlayheadRestoreFrame {
+            if isPlaying || activeTimelineScrubPreviewFrame != nil || timelineDragSession != nil {
+                pendingMediaAttachPlayheadRestoreFrame = nil
+            } else if abs(FrameClockSync.frame(for: currentTime, fps: videoState.normalizedFPS) - pinnedFrame) <= 1 {
+                pendingMediaAttachPlayheadRestoreFrame = nil
+            } else {
+                return
+            }
+        }
         if shouldSuppressPausedSeekTimeObserverUpdate(currentTime: currentTime) {
             return
         }
@@ -1411,6 +1420,9 @@ extension ContentViewModel {
         clearsSelection: Bool = true,
         usesScrubCoalescing: Bool = false
     ) {
+        // Any explicit seek supersedes a pending media-attach playhead pin
+        // (the attach path re-sets the pin after its own restore seek).
+        pendingMediaAttachPlayheadRestoreFrame = nil
         if clearsSelection {
             selectedSubtitleID = nil
             pendingPlaybackSelectionOverride = nil

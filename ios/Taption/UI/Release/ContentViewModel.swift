@@ -472,6 +472,11 @@ final class ContentViewModel: ObservableObject {
     var lumaProjectPreparationID: UUID?
     var lumaPreparedDirectoryURL: URL?
     var timelineDragSession: TimelineDragSession?
+    // Holds a project-restored playhead against the fresh player's pre-ready
+    // observer ticks (which publish t=0 past the paused-seek suppression
+    // window). Cleared on play/scrub/drag/explicit seek or once playback
+    // reaches the pinned frame.
+    var pendingMediaAttachPlayheadRestoreFrame: Int?
     var boundaryDragAdjustmentSummary: SubtitleBoundaryDragAdjustmentSummary?
     var lastPlaybackActiveSubtitleID: UUID?
     var lastPlaybackActiveSubtitleProjection: FrameClockSegmentProjection?

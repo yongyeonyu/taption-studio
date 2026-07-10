@@ -987,6 +987,7 @@ extension ContentViewModel {
         // Re-apply the restored playhead: the fresh player's first observer tick publishes t=0.
         if videoState.currentFrame > 0 {
             seek(toFrame: videoState.currentFrame, exact: true, clearsSelection: false)
+            pendingMediaAttachPlayheadRestoreFrame = videoState.currentFrame
         }
         markProjectOpenMediaAttachReadyIfNeeded(
             source: "photos_project_restore",
