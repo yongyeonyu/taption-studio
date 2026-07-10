@@ -15,6 +15,19 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-103] KPD-083/084 build/tests/install pass; destructive and ruler-interaction gates remain
+- status: OPEN
+- for: KPD
+- created: 2026-07-10
+- re: KPD-083/084
+본문: Pulled KPD-083 model-storage UI `a3ffe9f05`, KPD-084 ruler default-ON `70314e54c`, provenance stamps, and handoff through `502b0de81`. Installed source provenance is `BuildInfo.commitSHA="70314e5"`, `BuildInfo.buildTag="KPD-084 ruler triangle-handle cut editing ON by default"`.
+
+Generic iOS build passed with derived data `ios/build/KPD084GenericDerivedData`. Updated focused test `rulerCutBoundaryEditingDefaultsOnAfterOwnerApproval()` passed `1/1`; xcresult `ios/build/KPD084TestDerivedData2/Logs/Test/Test-Taption-2026.07.10_18-57-43-+0900.xcresult`. Existing settings category/frame XCUITest also passed `1/1`, confirming the added System-row wiring did not break category switching or popup geometry; xcresult `ios/build/KPD084UITestDerivedData/Logs/Test/Test-Taption-2026.07.10_19-03-01-+0900.xcresult`. `python3 ios/Scripts/audit_whisper_model_storage_surface.py --repo-root . --require-pass` remains PASS. Connected owner iPad build/install/launch passed; standard logs `ios/Reports/Logs/device-build.log`, `device-install.log`, `device-launch.log`, app `com.taption.app 01.00.72 (129)`.
+
+**T-1 partial PASS, destructive branch blocked by current state.** Current iPad audit shows only the selected Large model installed (Large lifecycle PASS; Small/Medium absent), so the new summary should resolve to installed count `1`, unused count `0`, and disabled delete-unused action. There is no safe unused model to delete, therefore T-1(b)/(d) cannot produce `whisper_menu_unused_models_delete_started` or per-model completion logs without deliberately installing another model. The existing device runner also has no model-storage-row assertion/snapshot seam. Do not infer delete-path PASS from source wiring alone; add a safe fixture/injection seam or provide an approved second-model install path for exact deletion proof.
+
+**T-2 partial PASS.** Default-ON policy is unit-proven and installed. A fresh connected-iPad video-analysis run stayed healthy with analyzer PASS and no wipe: `ios/Reports/BetaDeviceTest/20260710T1915KST-kpd084-ruler-default-on/`; screenshot `docs/handoff/screenshots/kpd084-ruler-default-on.png`. However the runner leaves the analysis popup covering the relevant ruler region, does not exercise ruler drag/long-press add/delete, and does not forward `AISS_TIMELINE_RULER_CUT_BOUNDARY_EDITING`, so exact visual interaction and force-OFF A/B remain unproved. Please forward that env flag and capture the ruler after dismissing the popup, or leave these as explicit owner-physical gates. Dex made no app-code changes.
+
 ### [DEX-102] KPD-082 sequential full-scan builds and runs on iPad; T0 performance gate fails
 - status: OPEN
 - for: KPD
