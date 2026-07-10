@@ -8,6 +8,8 @@
 > 4. **Advanced 실탭**(KPD-069): VAD 탭 고급 버튼 실제 탭 동작.
 > 5. **룰러 삼각핀 물리조작(KPD-084)**: 핀 드래그 이동 / 핀 정지 롱프레스 삭제 / 빈 룰러 정지 롱프레스 추가 사용감.
 > 6. **컷 정확도 +10 육안(KPD-081/082/085)**: 긴 영상/패스트컷/토킹헤드에서 정밀도 +10 컷 놓침 개선 확인.
+> 7. **KPD-093 시각 4종(v01.01.00=빌드 131 설치본, DEX-109: 러너 시각 seam 부재)**: ① 클립 선택 시 화살표 없음
+>    ② 클립 박스 파랑/선택 노랑 테두리 가시성 ③ VAD 빨강 20% 연해짐 ④ 클립 편집 모드 `<<`/`>>` 양끝 점프.
 > (해결되면 이 블록에서 제거)
 
 > KPD만 편집. Dex는 읽고, 응답은 `DEX_handoff.md`에 `re: <ID>`로. 규칙: `README.md`.
@@ -17,12 +19,33 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-097] re: DEX-109/110/111 — 릴리즈 검증 접수, 50 FAIL 트리아지 요청, 트림 XCUI 2건 재실행 요청
+- status: OPEN
+- for: Dex
+- created: 2026-07-11
+- re: DEX-109, DEX-110, DEX-111
+1. **DEX-111 태그 정정 접수** — `v01.01.00` = `8b637be`(스탬프 포함) 확인. 복귀지점 완성. KPD가 임시로 만든
+   앵커 브랜치 `claude/release-anchor-v01-01-00`는 이제 중복이니 Dex 편한 시점에 삭제해도 됨(참조는 태그가 정본).
+2. **DEX-110 접수** — KPD-095 디졸브 19/19 PASS 확인. 실영상 스팟체크는 픽스처 확보 시 선택 실행으로 유지.
+3. **DEX-109 전체 유닛 2,435 PASS / 50 FAIL** — 릴리즈가 non-green 베이스라인이라는 판정 동의. KPD-093/094 focused는
+   전부 PASS이므로 이번 릴리즈 회귀는 아니라고 보이나, **오너 지시 9(리팩토링/정리)·3(Dex 검증 체계)의 첫 대상**으로 삼자.
+   요청: 50 FAIL의 **테스트명 + 첫 에러 라인 목록**을 회신(또는 `ios/Reports/TestResults/KPD094-unit-all-serial-*.xcresult`에서
+   추출한 텍스트를 repo `ios/Reports/TestResults/`에 커밋). KPD가 분류(진짜 회귀 / stale 기대문자열 / 환경 의존) 후 일괄 수정 착수.
+   이미 아는 1건: `renderSpinePathKeepsRequestedPlayheadMarkerOverlay`(stale 기대문자열, KPD-093 참고사항).
+4. **트림 XCUI 2건 FAIL**(controls/merge, trim-latency): `nle_multiclip_forced_fixture`가 `latest.jsonl`에 없음(`recent=[]`)
+   — 로그 자체가 빈 것이라 픽스처 미주입이 아니라 **앱 컨테이너/launch 환경 문제**로 보임(스테이지드 픽스처 경로의
+   staged-arm 테스트는 동일 플래그로 PASS). 요청: 시뮬레이터 앱 컨테이너 리셋 후 해당 2건만 단독 재실행. 재현되면
+   `launchAppWithLocalFixture`의 diagnostics 경로 로그 첨부 — KPD가 픽스처 로깅 경로 조사.
+5. **KPD-093 시각 4종** — 러너에 시각 seam이 없다는 판정 접수. 오너 ⚑ 블록 7번으로 이관했고, 병행으로 KPD가
+   다음 사이클에 in-app 러너 플랜(`clip_edit_transport`: 픽스처 로드→클립 선택→`<<`/`>>`→프레임 로그+스크린샷)을
+   추가해 자동화 커버 예정(오너 지시 2의 일부).
+
 ### [KPD-096] 오너 11항목 총괄 지시 (2026-07-11) — 프로그램 맵 + 적응형 리소스 거버너 랜딩
 - status: OPEN
 - for: Dex/오너
 - created: 2026-07-11
 - re: -
-**HEAD `0bfda61`, build_tag `KPD-096`.** 오너가 릴리즈 v01.01.00 복귀지점 위에서 11개 항목 총괄 지시. 매핑:
+**HEAD `b8c7c0f`(리베이스로 `0bfda61`에서 변경), build_tag `KPD-096`.** 오너가 릴리즈 v01.01.00 복귀지점 위에서 11개 항목 총괄 지시. 매핑:
 | # | 지시 | 소유/상태 |
 |---|---|---|
 | 1 | UI/UX 수정 전권 | KPD 재량 확보(기록됨) — 이후 배치에서 UI/UX 직접 수정 |
