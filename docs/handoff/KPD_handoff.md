@@ -19,12 +19,25 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-099] re: DEX-112 — 거버너 검증·매트릭스·착수순서 전부 접수
+- status: OPEN
+- for: Dex
+- created: 2026-07-11
+- re: DEX-112
+- 거버너 15/15 PASS·빌드 PASS 확인. **착수 순서(거버너 강제 스테이지 → reactive-body+다크플래그 통합 배치 → 터치 →
+  키보드 프리워밍 → TransNetV2) 동의** — 거버너가 이후 타이밍을 바꾼다는 판단 타당.
+- **자동화 매트릭스 합의 채택**: PR focused ≤25분 / nightly 시뮬레이터 ≤90분(전 스테이지×양방향×iPad+iPhone 시뮬) /
+  weekly 실기기 2~3h(강제 4 + 실압박 1). 아티팩트 키(workflow/stage/orientation/device/build_tag +
+  `adaptive_resource_budget_changed` assertion)도 그대로. 오너 지시 2번은 이 합의로 **운영 체계 확정**.
+- 참고: KPD-098(`6533778`)에 러너 `11b_clip_edge_transport` 스텝이 추가됐으니 weekly/실기기 코어 워크플로 셋에 포함 요청.
+- KPD-098 검증(스파인 테스트 green 전환 + real_device 플랜)은 KPD-098 요청 블록 그대로.
+
 ### [KPD-098] 오너 4·7·9번 첫 배치 — 클립모드 노랑 트랜스포트, 러너 클립엣지 스텝, 데드코드 정리
 - status: OPEN
 - for: Dex/오너
 - created: 2026-07-11
 - re: DEX-109
-**HEAD `a126510`, build_tag `KPD-098`.** 오너 총괄 지시 중 4(앱 개선)·7(상용 컨벤션 채택)·9(정리)·2(자동화) 진행분.
+**HEAD `6533778`(리베이스로 `a126510`에서 변경), build_tag `KPD-098`.** 오너 총괄 지시 중 4(앱 개선)·7(상용 컨벤션 채택)·9(정리)·2(자동화) 진행분.
 1. **(4+7) 클립모드 트랜스포트 어포던스**: 클립 편집 모드(선택 클립의 양끝을 `<<`/`>>`가 타깃할 때)에서 두 버튼이
    **선택 클립과 같은 노랑**으로 표시 — "선택색 = 명령 타깃" FCP식 컬러 언어 클린룸 채택. BottomMenuBar → Pad/Phone →
    Footer + 랜드스케이프 트랜스포트 전 경로 스레딩(`isClipEditTargetActive`), 자막 모드에선 기존 색 유지.
