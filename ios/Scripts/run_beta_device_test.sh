@@ -619,6 +619,11 @@ if [[ "$ANALYZE_BETA_DEVICE_TEST" == "1" && -f "$REPORT_DIR/$PROOF_LOG_FILENAME"
     --summary "$REPORT_DIR/beta-device-test-analysis.json"
     --require-ok
   )
+  # Governor events live in the app-wide automation log (DEX-121): hand it to
+  # the analyzer as the adaptive-gate aux input (latest-session filtered there).
+  if [[ -f "$AUTOMATION_LOG_COPY_PATH" ]]; then
+    beta_analyzer_args+=(--adaptive-aux-log "$AUTOMATION_LOG_COPY_PATH")
+  fi
   if [[ -n "${BETA_ANALYZER_ARGS:-}" ]]; then
     # shellcheck disable=SC2206
     extra_beta_analyzer_args=($BETA_ANALYZER_ARGS)

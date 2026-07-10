@@ -207,6 +207,7 @@ def main() -> int:
     parser.add_argument("--max-stt-large-playback-heartbeat-max-ms", type=float)
     parser.add_argument("--require-adaptive-resource-budget-stage")
     parser.add_argument("--require-adaptive-resource-forced-stage", action="store_true")
+    parser.add_argument("--adaptive-aux-log", type=Path)
     args = parser.parse_args()
 
     records = list(iter_records(args.log))
@@ -218,6 +219,28 @@ def main() -> int:
         record for _, record in records
         if field(record, "event") == "adaptive_resource_budget_changed"
     ]
+    # Governor events live in the app-wide automation log, not the beta proof
+    # log (DEX-121). When an aux log is provided, take its
+    # adaptive_resource_budget_changed rows filtered to the LATEST app session
+    # (automation_session_id of the last app_launched row) so stale sessions
+    # in the copied log cannot satisfy or poison the gate.
+    if args.adaptive_aux_log and args.adaptive_aux_log.exists():
+        aux_records = [record for _, record in iter_records(args.adaptive_aux_log)]
+        launch_sessions = [
+            field(record, "automation_session_id")
+            for record in aux_records
+            if field(record, "event") == "app_launched"
+            and field(record, "automation_session_id")
+        ]
+        latest_session = launch_sessions[-1] if launch_sessions else None
+        adaptive_budget_records += [
+            record for record in aux_records
+            if field(record, "event") == "adaptive_resource_budget_changed"
+            and (
+                latest_session is None
+                or field(record, "automation_session_id") == latest_session
+            )
+        ]
     basic_video_loaded_snapshots = [
         record
         for record in snapshots

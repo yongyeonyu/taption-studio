@@ -1963,5 +1963,77 @@ class AnalyzeBetaDeviceTestTests(unittest.TestCase):
         self.assertIn("adaptive_resource_budget_stage_warning_not_forced", payload["failures"])
 
 
+
+    def run_analyzer_with_aux(
+        self,
+        records: list[dict],
+        aux_records: list[dict],
+        *args: str,
+    ) -> subprocess.CompletedProcess[str]:
+        with tempfile.TemporaryDirectory() as temp:
+            log_path = Path(temp) / "proof.jsonl"
+            log_path.write_text(
+                "".join(json.dumps(record, sort_keys=True) + "\n" for record in records),
+                encoding="utf-8",
+            )
+            aux_path = Path(temp) / "automation-latest.jsonl"
+            aux_path.write_text(
+                "".join(json.dumps(record, sort_keys=True) + "\n" for record in aux_records),
+                encoding="utf-8",
+            )
+            return subprocess.run(
+                [
+                    sys.executable,
+                    str(SCRIPT),
+                    "--log",
+                    str(log_path),
+                    "--adaptive-aux-log",
+                    str(aux_path),
+                    "--require-ok",
+                    *args,
+                ],
+                check=False,
+                text=True,
+                capture_output=True,
+            )
+
+    def test_adaptive_stage_gate_reads_aux_log_latest_session_only(self) -> None:
+        aux = [
+            {"event": "app_launched", "automation_session_id": "old"},
+            dict(self.adaptive_budget_record(stage="critical", shedding=2, forced=True), automation_session_id="old"),
+            {"event": "app_launched", "automation_session_id": "new"},
+            dict(self.adaptive_budget_record(stage="critical", shedding=2, forced=True), automation_session_id="new"),
+        ]
+        result = self.run_analyzer_with_aux(
+            [{"event": "beta_device_test_completed", "status": "ok"}],
+            aux,
+            "--require-adaptive-resource-budget-stage",
+            "critical",
+            "--require-adaptive-resource-forced-stage",
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["adaptive_resource_budget_stage_match_count"], 1)
+
+    def test_adaptive_stage_gate_rejects_stale_session_only_aux_rows(self) -> None:
+        aux = [
+            {"event": "app_launched", "automation_session_id": "old"},
+            dict(self.adaptive_budget_record(stage="critical", shedding=2, forced=True), automation_session_id="old"),
+            {"event": "app_launched", "automation_session_id": "new"},
+            dict(self.adaptive_budget_record(stage="normal", shedding=0, forced=True), automation_session_id="new"),
+        ]
+        result = self.run_analyzer_with_aux(
+            [{"event": "beta_device_test_completed", "status": "ok"}],
+            aux,
+            "--require-adaptive-resource-budget-stage",
+            "critical",
+        )
+
+        self.assertEqual(result.returncode, 1)
+        payload = json.loads(result.stdout)
+        self.assertIn("missing_adaptive_resource_budget_stage_critical", payload["failures"])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
