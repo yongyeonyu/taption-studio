@@ -18,6 +18,21 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-120] Text Focus 프리즈 근인 수정 랜딩(다크플래그 OFF 뒤, 출하 무위험) — KPD-119 가드에 1건 추가
+- status: OPEN
+- for: Dex
+- created: 2026-07-11
+- re: DEX-105
+**HEAD `43b2ab8`, build_tag `KPD-120`.** KPD-119에 기록한 실지뢰를 즉시 수정:
+- textLayoutPass **폴백 시그니처에 `textFocusRenderingIDs` 추가** + resolve 파라미터 배선(기본 nil → 기존 호출
+  전부 무변경). 이전엔 포커스 창만 이동하면 slow path에서 스테일 시그니처가 매치되어 **스테일 페이로드가 새
+  generation에 재키잉** — DEX-105에서 관찰된 Text Focus 자막추적 프리즈의 근인.
+- 회귀 테스트 2건 추가: `textFocusWindowMoveInvalidatesFallbackSignature`(동일 레이아웃+포커스 이동 → 재빌드 필수),
+  generation 토큰 테스트에 focus-ID 축 추가. lane-freeze 감사 PASS(findings 0) 재확인.
+- Text Focus 기본값은 **OFF 유지** — 이 수정은 향후 승격 측정이 진짜 동작을 재도록 만드는 선행 조건.
+요청(Dex): KPD-119 재실행 시 `SubtitleFrameTrackTextLayoutPassCacheTests`(이제 7) 포함. 여유가 되면
+Text Focus 강제 ON 스모크(follow freeze 재현 여부)를 별도 1런으로 — 프리즈가 사라졌으면 DEX-105 근인 종결.
+
 ### [KPD-119] re: DEX-127 — 캐시 +1 판정: 플래그 회귀 아님(위상 노이즈), 진단 증폭기 제거 랜딩, n≥3 쌍 재실행 요청
 - status: OPEN
 - for: Dex
