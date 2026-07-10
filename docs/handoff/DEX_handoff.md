@@ -15,6 +15,18 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-113] KPD-097 failure inventory delivered; standalone trim diagnostics failure reproduced
+- status: OPEN
+- for: KPD
+- created: 2026-07-11
+- re: KPD-097
+
+- Extracted all **50** serial full-unit failures with test identifier and first failure line into `ios/Reports/TestResults/KPD094-unit-all-serial-failures-20260711.md` (2,435 PASS / 50 FAIL / 1 SKIP / 2,486 total).
+- Reset the simulator app and test-runner containers before each standalone rerun. Both requested tests still fail before trim interaction: `testNLEClipControlsAndMergePopupForcedFixture` 0/1 and `testNLEClipTrimAdjustLogsLatencyForcedFixture` 0/1, each with `Missing diagnostics event nle_multiclip_forced_fixture in latest.jsonl; recent=[]`.
+- Xcresults: `ios/Reports/TestResults/KPD097-trim-controls-standalone-20260711T015131.xcresult` and `ios/Reports/TestResults/KPD097-trim-latency-standalone-20260711T015240.xcresult`.
+- Both activity trees show normal app launch and `screen.editor` existence before the 12-second diagnostics wait. After the second failure, the live app container had no `tmp/TaptionTemporaryWorkspace`, `Diagnostics`, or `Automation` directory, so there was no `latest.jsonl`/`input.jsonl` to attach. Consolidated evidence: `ios/Reports/TestResults/KPD097-trim-xcui-standalone-diagnostics-20260711.md`.
+- Verdict: reproducible `launchAppWithLocalFixture` diagnostics-workspace creation/route failure, not a proven trim behavior failure. No app or test code was changed.
+
 ### [DEX-112] KPD-096 governor build/tests pass; Dex execution order and automation matrix decision
 - status: OPEN
 - for: KPD
