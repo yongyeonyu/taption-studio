@@ -267,6 +267,24 @@ nonisolated enum VideoCutBoundaryVerificationPolicy {
         }
 
         if isGradualFade(samples: ordered, around: resolvedFrame) {
+            // A monotonic luma ramp is either an in-scene exposure/lighting fade
+            // (spatial layout unchanged → veto as before) or a cross-scene
+            // dissolve (layout morphs while brightness ramps → a real edit
+            // point). Emit the dissolve's midpoint as the confirmed cut instead
+            // of dropping it (research Track B: gradual-transition midpoint).
+            if let midpointFrame = dissolveMidpointFrame(
+                samples: ordered,
+                around: resolvedFrame,
+                totalFrames: totalFrames
+            ) {
+                return VideoCutBoundaryVerificationResult(
+                    frame: midpointFrame,
+                    provisionalFrame: clampedFrame,
+                    timelineSeconds: Double(midpointFrame) / fps,
+                    status: .confirmed,
+                    rejectionReason: nil
+                )
+            }
             return baseResult(.rejected, .fadeVeto)
         }
         if transition.edgeDelta >= 0.18,
@@ -327,6 +345,36 @@ nonisolated enum VideoCutBoundaryVerificationPolicy {
         (transition.histogramDelta >= 0.22 && transition.lumaDelta >= 0.18)
             || transition.lumaDelta >= 0.32
             || (transition.histogramDelta >= 0.30 && transition.edgeDelta >= 0.08)
+    }
+
+    /// Distinguishes a cross-scene dissolve from an in-scene lighting fade
+    /// inside a gradual luma ramp: a dissolve rearranges the spatial layout
+    /// between the ramp's endpoints, a lighting fade keeps it. Returns the
+    /// ramp's luma-midpoint frame (the conventional cut placement for gradual
+    /// transitions) when the endpoint spatial signatures diverge, nil when the
+    /// layout is static or the samples carry no spatial signature.
+    private static func dissolveMidpointFrame(
+        samples: [VideoCutBoundaryDetectionSample],
+        around frame: Int,
+        totalFrames: Int,
+        minimumEndpointSpatialDelta: Double = 0.14
+    ) -> Int? {
+        let window = samples.filter { abs($0.frame - frame) <= 2 }
+        guard window.count >= 4,
+              let first = window.first,
+              let last = window.last,
+              !first.spatialSignature.isEmpty,
+              !last.spatialSignature.isEmpty else {
+            return nil
+        }
+        let endpointSpatialDelta = VideoCutBoundaryDetectionPolicy.meanAbsoluteDifference(
+            first.spatialSignature,
+            last.spatialSignature
+        )
+        guard endpointSpatialDelta >= minimumEndpointSpatialDelta else { return nil }
+        let midLuma = (first.luma + last.luma) / 2
+        let midpoint = window.min(by: { abs($0.luma - midLuma) < abs($1.luma - midLuma) })?.frame ?? frame
+        return min(max(1, midpoint), max(1, totalFrames - 1))
     }
 
     private static func isGradualFade(

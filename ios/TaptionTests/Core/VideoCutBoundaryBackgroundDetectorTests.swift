@@ -146,6 +146,53 @@ final class VideoCutBoundaryBackgroundDetectorTests: XCTestCase {
         XCTAssertEqual(result.frame, 120)
     }
 
+    func testVerificationPolicyConfirmsCrossSceneDissolveAtMidpoint() {
+        // Same monotonic luma ramp as the fade-veto case, but the spatial
+        // layout morphs from left-bright to right-bright across the ramp —
+        // a cross-scene dissolve, not a lighting fade. The cut must be
+        // confirmed at the ramp's luma midpoint instead of vetoed.
+        let samples = [
+            dissolveSample(frame: 118, alpha: 0.00, luma: 0.12, bucket: 1),
+            dissolveSample(frame: 119, alpha: 0.25, luma: 0.24, bucket: 2),
+            dissolveSample(frame: 120, alpha: 0.50, luma: 0.36, bucket: 3),
+            dissolveSample(frame: 121, alpha: 0.75, luma: 0.48, bucket: 4),
+            dissolveSample(frame: 122, alpha: 1.00, luma: 0.60, bucket: 5)
+        ]
+
+        let result = VideoCutBoundaryVerificationPolicy.verify(
+            provisionalFrame: 120,
+            samples: samples,
+            sourceFPS: 30,
+            totalFrames: 300
+        )
+
+        XCTAssertEqual(result.status, .confirmed)
+        XCTAssertNil(result.rejectionReason)
+        XCTAssertEqual(result.frame, 120)
+    }
+
+    func testVerificationPolicyStillVetoesLightingFadeWithStaticLayout() {
+        // Identical luma ramp with spatial signatures PRESENT but static
+        // (exposure/lighting change only) — the fade veto must hold.
+        let samples = [
+            dissolveSample(frame: 118, alpha: 0, luma: 0.12, bucket: 1),
+            dissolveSample(frame: 119, alpha: 0, luma: 0.24, bucket: 2),
+            dissolveSample(frame: 120, alpha: 0, luma: 0.36, bucket: 3),
+            dissolveSample(frame: 121, alpha: 0, luma: 0.48, bucket: 4),
+            dissolveSample(frame: 122, alpha: 0, luma: 0.60, bucket: 5)
+        ]
+
+        let result = VideoCutBoundaryVerificationPolicy.verify(
+            provisionalFrame: 120,
+            samples: samples,
+            sourceFPS: 30,
+            totalFrames: 300
+        )
+
+        XCTAssertEqual(result.status, .rejected)
+        XCTAssertEqual(result.rejectionReason, .fadeVeto)
+    }
+
     func testVerificationPolicyRejectsCameraMotionWithoutSceneChange() {
         let samples = [
             sample(frame: 118, luma: 0.42, edge: 0.06, bucket: 3),
@@ -341,6 +388,34 @@ final class VideoCutBoundaryBackgroundDetectorTests: XCTestCase {
             luma: luma,
             edge: edge,
             lumaHistogram: histogram
+        )
+    }
+
+    /// A sample mid-dissolve: spatial layout blends left-bright → right-bright
+    /// by `alpha` (0 = scene A layout, 1 = scene B layout).
+    private func dissolveSample(
+        frame: Int,
+        alpha: Double,
+        luma: Double,
+        bucket: Int
+    ) -> VideoCutBoundaryDetectionSample {
+        let side = VideoCutBoundaryDetectionSample.spatialSignatureSide
+        var grid = [Double](repeating: 0, count: side * side)
+        for y in 0..<side {
+            for x in 0..<side {
+                let sceneA = x < side / 2 ? 0.8 : 0.2
+                let sceneB = x < side / 2 ? 0.2 : 0.8
+                grid[y * side + x] = sceneA * (1 - alpha) + sceneB * alpha
+            }
+        }
+        var histogram = [Double](repeating: 0, count: 8)
+        histogram[bucket] = 1
+        return VideoCutBoundaryDetectionSample(
+            frame: frame,
+            luma: luma,
+            edge: 0.1,
+            lumaHistogram: histogram,
+            spatialSignature: grid
         )
     }
 }
