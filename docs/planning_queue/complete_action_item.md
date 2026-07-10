@@ -8859,3 +8859,303 @@
       applied min `240.0`, measured max `227.5`, applied-below-measured `0`.
     - CPU p95 `93.5`; remaining text-visible CPU is no longer explained by
       static text raster misses or SwiftUI static text bodies.
+
+## 2026-07-10 (오너 지시 이관 — KPD 메인챗)
+
+> 오너 직접 지시("완료된건 action item에서 삭제하고 완료 목록으로 이동")로 KPD 메인챗이 이관.
+> 완료 판정 근거:
+> - `txt-script-import-to-provisional-timed-subtitles`: ScriptTextImport 정책+타이밍+세그먼트 구현,
+>   `loadTextDocument` 배선, `ScriptTextImportTests` green (KPD-010 CLOSED).
+> - `nle-project-compatibility-and-multiclip-editing`: FCPXML Phase 1/2 멀티클립 spine export/import +
+>   왕복 테스트 green (KPD-011 CLOSED). 경계 걸친 자막 split-at-cut까지 구현(KPD-090).
+>   잔여(실기기 FCP/루마 외부 앱 열기)는 Validation-Only 큐 성격 → ACTION_ITEMS Validation-Only 참조.
+> - `native-project-format-migrate-to-fcpxml`: FCPXML-only 네이티브 전환 완료 — 저장/열기/Recent 라우팅/
+>   사이드카(MediaIdentity)/Photos 재연결/자막 자동복구, 실기기 T-배치 + DEX-092 검증. `.aissproj` 하위호환 불요(오너 결정).
+
+### `txt-script-import-to-provisional-timed-subtitles`
+
+- Goal: let creators open a plain `.txt` script without a video and immediately
+  get a timed subtitle draft that can be used as a narration-recording guide.
+- Owner intent (2026-07-09): support **TXT only** for this lane. When a TXT file
+  is opened, each non-empty newline becomes one subtitle line. Taption estimates
+  each segment duration from the line's character count using the desktop app's
+  learned/observed average characters-per-second or characters-per-hour timing
+  profile, then lays the lines out sequentially as provisional subtitles.
+- Resolved owner decisions (2026-07-09):
+  - This is a **video-free script/narration draft** flow; generated subtitles
+    always start at `00:00:00.000`.
+  - Blank lines are ignored in the first slice; they do not create subtitle
+    pauses or gap segments.
+  - The v1 timing profile is language-specific, starting with Korean and
+    English. Desktop-learned language averages are the source of truth when
+    available.
+  - Initial fallback seed values when no learned profile is available:
+    Korean = `6.0 chars/sec`, min `1.2s`, max `6.5s`; English =
+    `13.0 chars/sec`, min `1.2s`, max `7.0s`. Treat these as provisional
+    defaults to tune after desktop-profile evidence.
+- Scope guard: this is a queue item only; do not implement until explicitly
+  selected. Do not expand to PDF, DOCX, Markdown, screenplay formats, OCR, or
+  AI rewriting in the first slice.
+- Next implementation:
+  1. Define a `ScriptTextImport` policy that reads UTF-8/plain-text `.txt`,
+     preserves line order, ignores blank lines, and normalizes text with existing
+     subtitle text policy.
+  2. Add a timing estimator that converts normalized line length into duration
+     using the desktop AI Subtitle Studio learned Korean/English
+     reading/narration speed averages; if no learned profile is available, use
+     the explicit language fallback profile and mark the generated timing as
+     provisional.
+  3. Generate `SubtitleSegment` rows from the TXT lines, starting from the chosen
+     `00:00:00.000` anchor, with language-specific minimum/maximum duration
+     clamps and frame-accurate rounding.
+  4. Load the result through the existing subtitle import/editor pipeline so it
+     behaves like editable subtitles and can later feed a narration-recording
+     workflow.
+- Acceptance:
+  - Opening a TXT file with N non-empty lines creates N editable subtitle
+    segments in the same order.
+  - Segment durations scale with character count and are deterministic under a
+    fixed timing profile.
+  - Generated subtitles are clearly treated as provisional timing, not as
+    speech-recognition proof.
+  - Existing SRT/video/project import behavior is unchanged.
+- Owner files:
+  - `ios/Taption/Core/Common/Files/PairedFileResolver.swift`
+  - `ios/Taption/UI/Release/ContentViewModel+Import.swift`
+  - `ios/Taption/UI/Release/ContentViewModel+ImportBatch.swift`
+  - `ios/Taption/UI/Release/ContentViewModel+ProjectImports.swift`
+  - `ios/Taption/Core/Common/Models/SubtitleSegment.swift`
+  - `ios/Taption/Core/Release/Subtitles/SubtitleTextPolicy.swift`
+
+### `nle-project-compatibility-and-multiclip-editing`
+
+- Goal: keep Taption moving toward a video-editing program with multiclip,
+  package/export compatibility, and commercial edit affordances.
+- Source state: local Taption package/FCPXML gates, staged trim policy,
+  `VideoTimelinePanels` preview-only drag/commit-only trim wiring, and
+  tap-to-arm iPad proof have landed.
+- **NLE 호환 저장/열기 근본 계획 — FCPXML 허브 전략 (2026-07-08, deep-research + 리포지토리 코드맵 종합).**
+  오너 목표: 클립 상태(클립 개수 / 각 클립 시작·끝 / 컷·분할 지점 / 순서)와 자막을 저장해
+  VLLO·파이널컷(FCPXML)·루마퓨전에서 바로 열리게. 리서치 결론: **공식 문서화된 교환 포맷은
+  FCPXML 하나뿐**이므로 이를 상호운용 허브로 삼는다(FCP 네이티브·편집가능 자막, 루마퓨전은 FCPXML
+  import로 클립상태 전달). 이미 있는 코드: `FinalCutProjectExport`(FCPXML v1.10 손수 빌드) +
+  `LumaProjectExport`(`.lfarchive`/`.lfpackage` 역공학) + `.aissproj`(멀티클립 진실:
+  `AISSProjectMappedClip` timeline/source in-out + `AISSProjectCutBoundary`).
+  - **핵심 갭(주 작업)**: 현 `FinalCutProjectExport`/`LumaProjectExport`는 **자막 + 단일 비디오
+    참조만** 직렬화하고 **멀티클립 컷/트림 타임라인을 안 내보냄**. 클립 진실
+    (`[AISSProjectMappedClip]` + `AISSProjectCutBoundary`)은 메모리·`.aissproj`엔 있으나 FCPXML/Luma
+    출력에 미매핑 → 이 매핑이 신규 작업의 본체.
+  - **타깃 실현성(리서치 검증)**:
+    - **파이널컷(FCPXML)** = 완전 가능. `asset-clip`의 `offset`(부모 타임라인 위치)/`start`(소스 in)/
+      `duration`(길이)/`lane`, 그리고 `gap`으로 클립 개수·in/out·순서·컷 표현. 시간은 rational `N/Ds`
+      (`fcpxml>resources>format>frameDuration` 기준, 예 `1001/30000s`). 자막은 편집가능
+      `title`+`text`+`text-style`(현재 이미 그렇게 출력).
+    - **루마퓨전** = FCPXML import로 클립상태(트랙/순서/in-out/컷/속도/오디오레벨) 전달됨. 단 루마의
+      FCPXML **export**는 타이틀을 래스터화(편집불가) — import 방향은 별개지만 자막은 래스터될 수
+      있음. 네이티브 `.lfpackage`는 **비문서 독점 포맷**(zip 내부에 편집+미디어 전체) → 역공학
+      유지(이미 있음)하되 버전 취약·법적 회색 → user-owned 샘플 게이트 유지.
+    - **VLLO** = **프로젝트 교환 경로 없음**(비문서 독점, import 미지원) → 리서치상 네이티브 호환
+      불가. 대체: 렌더 완료 비디오 + SRT 사이드카. 오너 기대치 조정 필요(네이티브 "바로 열기"는
+      VLLO에서 불가).
+  - **Phase 1 (본체) — FCPXML 멀티클립 spine**: `FinalCutProjectExport.makeXML`을 확장해
+    `[AISSProjectMappedClip]`을 다중 `asset-clip`(+`gap`)으로 매핑. `timelineStartFrame`→`offset`,
+    `sourceStartFrame`→`start`, `(sourceEnd-sourceStart)`→`duration`, `order`→spine 순서,
+    트랙→`lane`. 소스별 `asset` 리소스 declare. `AISSProjectCutBoundary`/split lineage(동일 소스
+    연속 구간 인접 클립)=컷 포인트로 자연 표현. 자막 `title` 유지. **가드**: FCPX는 ≤3프레임 전환
+    거부(4프레임 미만 드롭); 비-30fps 소스는 소스 fps로 frameDuration 산출. 버전 핀 1.10 유지(호환
+    넓힘 필요시 1.9, 최신 기능시 1.11 검토).
+  - **Phase 2 — FCPXML import(왕복)**: FCPXML `spine` 파싱 →
+    `[AISSProjectMappedClip]`+`[SubtitleSegment]` 복원해 FCP/루마 export한 FCPXML을 Taption에서 열기.
+    참조: OpenFCPXMLKit(parse/DTD 1.5–1.14) 단 **실험적·AI개발·비활성** caveat → 참조로만, 기존
+    손수-파싱 스타일 확장 권장. 왕복 손실 리포트 필드는 기존 설계문서 준수.
+  - **Phase 3 — 자막 교환 폭**: SRT + `.taption.json` 사이드카(스타일/화자, FCPXML이 못 담는 것)
+    유지 = 범용 대체. 갭: WebVTT/TTML 없음 → 필요시 VTT export 추가(SubtitleKit 참조: SRT full/VTT
+    partial).
+  - **Phase 4 — 루마퓨전**: 기존 `LumaProjectExport`(SpryTrack/SpryClip)에 멀티클립 클립(클립당
+    SpryClip) 확장 + 자막 injection 유지. 독점·버전취약 → user-owned 샘플 게이트 + 손실 리포트
+    필수. 클립상태 우선 경로는 FCPXML import 권장.
+  - **Phase 5 — VLLO**: 네이티브 교환 불가 확정 → 렌더 비디오 + SRT 전달로 대체, 오너 기대치 문서화.
+  - **OSS 참조(라이선스/주의)**: fcpxml-subtitle-generator(MIT, FCPXML 1.11, title 자막) ·
+    srt_fcpxml_converter(SRT↔FCPXML, FCP-authored 템플릿 title 프로토타입 방식) · OpenFCPXMLKit(Swift,
+    DTD 1.5–1.14 검증, 실험적·비활성 caveat) · OpenTimelineIO(컷 순서/길이 교환, C++/Python adapter —
+    장기 옵션) · SubtitleKit(SRT full/VTT partial). FCPXML DTD는 Apple 공식(안전), `.lfpackage`/VLLO는
+    독점(법적 회색 — 역공학은 user-owned 샘플/오너 승인 하에만).
+  - **검증(기존 자산 재사용)**: `ios/Scripts/write_nle_project_compatibility_report.py` + fixture +
+    round-trip loss-report(`clip_order_status`/`clip_boundary_status`/`caption_timing_status`/
+    `round_trip_loss_count`) 확장, Apple DTD 검증, 프레임정확 왕복, 실제 FCP/루마 열기(오너/device 레인).
+  - **리서치 확정(2026-07-08 deep-research 완료, 102에이전트·25클레임 중 24확인·1반증)**: 위 계획 전부
+    검증됨. 델타 2건: (a) **합법성**(오너 질문) — 파일 포맷 역공학은 그 자체로는 대체로 합법(미국 DTSA
+    18 U.S.C. §1839(6)(B)이 역공학을 "improper means"에서 제외). 실제 제약은 계약(EULA/NDA)·DMCA §1201·
+    저작권/특허이며 협상된 NDA가 mass-market EULA 조항보다 집행력 강함 → 기존 `LumaProjectExport` 역공학
+    경로는 "법적 회색"보다는 대체로 허용 범위(단 LumaFusion EULA 확인 + user-owned 샘플 관행 유지, 법률
+    자문 아님·US 기준). (b) **VLLO** — 공식 FAQ상 프로젝트 파일 import/export 기능 자체가 없고 렌더 영상만
+    export(1차출처 정황, 검증 클레임 0) → 네이티브 상호운용 사실상 불가 재확인, 대체=영상+SRT. 참고:
+    FCPXML은 편집가능 `<title>` 외 폐쇄자막용 `<caption>`(CEA-608/ITT)도 별도 존재; FCPXML은 활발히
+    버전됨(현행 ~1.11–1.14)이라 생성기는 검증 대상 버전에 핀 고정 필수. 반증 1건: fcpxml-subtitle-generator가
+    "1.11 타깃·자막트랙 직접 import"라는 주장은 0-3 반증(참조 시 검증 필요). 전체 리포트: 워크플로 결과
+    `wf_c3abe2aa-6e1`(FCPXML DTD·`asset-clip`/`title` 구조, OpenFCPXMLKit/srt_fcpxml_converter, LumaFusion
+    `.lfpackage` zip·FCPXML export 래스터화, VLLO 부재, 합법성 출처 포함).
+  - **Phase 1 구현 작업 상세 (다음 착수분, device-free 선행 → Dex 배선/열기검증)**:
+    a. `FinalCutProjectExport.makeXML`에 멀티클립 입력 추가 — 현재 `[SubtitleSegment]`+단일 video만 받는
+       시그니처에 `clips: [AISSProjectMappedClip]` 파라미터 추가. **빈 배열이면 기존 단일 `asset-clip`/`gap`
+       spine로 폴백**(무회귀 보장, 기존 골든 유지).
+    b. 소스 asset dedup — 동일 `sourceURL`당 `asset` 리소스 1개(+공유 `format`), 안정적 resource id 발급.
+    c. spine 빌드 — `order` 정렬 clips → 각 `asset-clip`: `offset`=`timelineStartFrame`→rational,
+       `start`=`sourceStartFrame`→rational, `duration`=`(sourceEndFrame-sourceStartFrame)`→rational,
+       `ref`=asset id, `name`=`displayName`. 클립 사이 공백은 `gap`(required duration). 트랙 index>0은 `lane`.
+    d. 시간 변환 — frame→rational `N/Ds`는 기존 `FinalCutProjectTimebase` 재사용, **소스 fps 기준**(비-30fps
+       안전). 컷/분할 지점은 인접 `asset-clip` 경계로 자연 표현(별도 element 불필요).
+    e. 자막 — 기존 `title` 생성 유지하되 멀티클립 spine 위 lane에 안착(자막 lane vs 클립 lane 분리).
+    f. **가드** — FCPX ≤3프레임 전환 드롭(전환 최소 4프레임), 루트 `version="1.10"` 핀 유지.
+    g. 검증 — 순수 XML 함수 + `FinalCutProjectExportTests` 멀티클립 케이스(클립수/offset/start/duration/gap/
+       순서/lane 골든) + `xmllint` DTD 검증(`write_nle_project_compatibility_report.py` 확장). Dex: 실제
+       FCP/루마 import 열기 육안. import(왕복)은 Phase 2 별도.
+    ✅ **코어 랜딩(device-free)**: `FinalCutProjectExport.makeXML(clips:)` — `FinalCutProjectExportClip`
+       입력 → 다중 `asset-clip`(offset/start/duration) 프라이머리 스토리라인 + 홀 구간 `gap` + 자막을
+       포함 spine 요소에 parent-relative offset으로 앵커. 소스 asset dedup(a1/a2..). 빈 clips=기존 단일
+       경로 byte-identical(무회귀). 테스트 3(멀티클립 앵커·gap 홀·빈clips 회귀) + 산출 XML well-formed
+       `xmllint` 검증. **잔여(Dex)**: `ContentViewModel+ExportThirdParty`에서 프로젝트 `[AISSProjectMappedClip]`
+       → `[FinalCutProjectExportClip]` 매핑 배선 + 실제 FCP/루마 열기 육안(단, **export 검증 빌드 확정 후** 배선).
+  - Owner files(기존): `ios/Taption/Core/Beta/Export/FinalCutProjectExport.swift`(본체 확장),
+    `ios/Taption/Core/Beta/Export/LumaProjectExport.swift`,
+    `ios/Taption/Core/Common/Project/AISSProjectFieldMapping.swift`(`AISSProjectMappedClip`),
+    `ios/Taption/Core/Common/Project/NLEMulticlipTimelinePlanner.swift`(split lineage),
+    `ios/Taption/Core/Common/Project/AISSProjectReader.swift`(`AISSProjectCutBoundary`),
+    `ios/Taption/UI/Beta/ContentViewModel+ExportThirdParty.swift`,
+    `docs/nle_engine/NLE_PROJECT_COMPATIBILITY_GATE_DESIGN_20260704.md`,
+    `ios/Scripts/*nle_project_compatibility*`.
+- Next implementation:
+  1. Attempt LumaFusion `.lfpackage` and VLLO native compatibility only from
+     official docs, vendor permission, or accepted user-owned samples.
+  2. Capture batched connected-iPad proof for visible multiclip controls,
+     unified waveform/clip movement, subtitle slice after clip gestures,
+     video-player top-right `X`, and clip-delete route.
+  3. Finish staged trim device proof: gray inactive, armed, yellow preview,
+     drag-end commit, accessibility, touch-to-photon, and no extra publish
+     fan-out. Keep this aligned with retained/input proof.
+- Acceptance:
+  - physical iPad route proof for each visible multiclip/staged edit route;
+    simulator/local compatibility reports alone cannot close the item.
+- Owner files:
+  - `ios/Taption/UI/Release/VideoTimelinePanels.swift`
+  - `ios/Taption/UI/Release/SubtitleFrameTrackView.swift`
+  - `ios/Taption/UX/Release/NLEClipTrimStagedInteractionPolicy.swift`
+  - `ios/Taption/UI/Release/ContentViewModel+NLEMulticlip.swift`
+  - `ios/Taption/Core/Common/Project/*`
+  - `ios/Scripts/*nle*`
+
+### `native-project-format-migrate-to-fcpxml`
+
+- Owner decision (2026-07-09): make **FCPXML the app's native project file
+  format**, replacing the current `.aissproj` JSON project document as the
+  on-disk source of truth. **No backward compatibility with existing project
+  files is required** — this is a clean hard-cut, so no `.aissproj` reader,
+  migrator, or dual-format fallback needs to be kept.
+- Relationship to `nle-project-compatibility-and-multiclip-editing`: that item
+  treats FCPXML as an **export/interop** target beside the native `.aissproj`.
+  This item is the stronger move — FCPXML *becomes* the native format, so its
+  Phase 1 (multiclip spine mapping) and Phase 2 (FCPXML parse/import) become
+  the primary **save** and **open** paths, not interop niceties. Reuse that
+  work; do not duplicate the mapping design. If this item is adopted, the other
+  item's `.aissproj`-centric framing should be folded into it.
+- Why FCPXML is the right native format: it is the only officially documented
+  NLE interchange format (Apple DTD), so a Taption project opens directly in
+  Final Cut and imports into LumaFusion with clip state intact, while still
+  round-tripping back into Taption. Choosing it as native removes the
+  "two sources of truth" (`.aissproj` vs exported FCPXML) drift risk entirely.
+- **Cut boundaries live in FCPXML natively — no separate cut storage**
+  (owner clarification 2026-07-09). FCPXML already expresses cuts through the
+  `spine`: a confirmed/exact cut is a real `asset-clip` boundary (adjacency of
+  two clips of the same source, or a clip/`gap` edge). So on **save** the
+  confirmed cut points become spine clip boundaries, and on **open** cuts are
+  read straight back from the spine. This **replaces** the `.aissproj`
+  `cutBoundaries` array — we do not persist cut positions anywhere else.
+  - Detected-but-unconfirmed cuts (`provisionalCutBoundaries`) and detector
+    provenance (`AISSProjectCutBoundary.kind`/`source`/`detector`/`status`)
+    are analysis hints the VAD/visual detector re-derives on demand, not
+    project truth. Recompute them on open (or optionally cache in the edit
+    environment file to skip a rescan); do not treat them as saved state.
+- **Everything else FCPXML can't hold = "edit status" → a separate environment
+  file** (owner wording: `edit status는 별도 환경 파일`). FCPXML natively
+  expresses assets/formats, the clip spine (count / in-out / order / cuts),
+  `lane`s, rational source-fps frame time, editable `title`+`text` subtitles,
+  and `marker`/`chapter-marker`. It does NOT carry Taption-only editor state,
+  and a DTD-valid FCPXML rejects unknown elements, so this cannot be smuggled
+  into arbitrary tags. From `AISSProjectDocument`, the app-only fields that go
+  to the environment file are: `editorState` (last playhead, selected NLE clip
+  id, `VideoCanvasDisplaySettings`, subtitle storage mode), subtitle segment
+  signatures / STT track provenance (`sttExternalTracks`), photo-library media
+  identity (`ph://` identifiers, `mediaSource=photos_direct`), and VAD/waveform
+  settings. (Note: cut boundaries are NOT here — they are in the FCPXML spine.)
+- **Resolved storage strategy: FCPXML (project truth) + paired edit-environment
+  file.**
+  1. The `.fcpxml` (or `.fcpxmld` bundle) is the project truth and holds
+     everything an NLE understands: clip spine **with cuts**,
+     subtitles-as-`title`, markers, source-fps frame timing.
+  2. A paired edit-environment file (e.g. `.taption.json`, same basename /
+     bundle) holds only app-only edit status: editor state, STT/subtitle
+     signatures, photo-library identity, VAD settings. No cut positions.
+  3. On **open**: parse the FCPXML for clip + **cut** + subtitle + marker
+     truth; if the environment file is present, restore full Taption edit
+     status; if absent (project came from Final Cut / LumaFusion), open with
+     best-effort defaults and mark edit status as reset. On **save**: always
+     write both.
+  4. Media resolution: FCPXML `asset src` gets a best-effort file URL for
+     third-party apps; the environment file carries the `ph://` photo-library
+     identifier and security-scoped bookmark so Taption's own reopen restores
+     the exact source (the device log shows real projects load via
+     `photos_direct` with a photo-library identifier, so file-URL-only refs
+     would fail our own restore).
+- Hard constraints to carry over (already established in the interop item):
+  frame-accurate rational time from **source fps** (log sample was 59.94 fps,
+  not 30), FCPX rejects `<3`-frame transitions (drop sub-4-frame), pin the
+  FCPXML version (start at the existing `1.10`; revisit 1.9 for wider
+  compatibility or 1.11+ for newer features only with validation), and never
+  emit invalid/unknown DTD elements.
+- Next implementation:
+  1. Promote FCPXML build (`FinalCutProjectExport.makeXML`, extended per the
+     interop item's Phase 1 multiclip spine) into the project **save** path;
+     confirmed cut points are emitted as spine clip boundaries. Make `.fcpxml`
+     + edit-environment file the written project artifact and register the
+     document type. Retire `.aissproj` writing (no dual-write).
+  2. Promote FCPXML parse (interop Phase 2) into the project **open** path;
+     reconstruct `[AISSProjectMappedClip]` + cut points + `[SubtitleSegment]` +
+     markers from the spine, then layer edit-environment state on top.
+     Delete/retire the `.aissproj` reader path once open works (no migration
+     required per owner).
+  3. Define and version the edit-environment file schema for the app-only
+     fields enumerated above (editor state, STT/subtitle signatures,
+     photo-library identity, VAD settings — no cut positions); make
+     missing-environment-file open graceful.
+  4. Round-trip proof: Taption save → reopen in Taption (lossless for cuts +
+     edit status) and open-in-Final-Cut / import-in-LumaFusion (clip + cut +
+     subtitle state intact), including a non-30-fps clip.
+- Acceptance:
+  - A newly saved project is a DTD-valid FCPXML that opens in Final Cut with
+    correct clip count/order/in-out, cut points, and editable subtitle titles,
+    and reopens in Taption with full edit status via the environment file — all
+    frame-accurate at source fps. `.aissproj` is no longer written or required
+    to open a project.
+- Validation (reuse existing assets): extend
+  `ios/Scripts/write_nle_project_compatibility_report.py` + fixtures +
+  round-trip loss report (`clip_order_status` / `clip_boundary_status` /
+  `caption_timing_status` / `round_trip_loss_count`) to cover the
+  native-save/native-open round trip and Apple DTD validation; connected-iPad
+  open/save proof owned by Dex/owner device lane.
+- Owner files:
+  - `ios/Taption/Core/Beta/Export/FinalCutProjectExport.swift` (save path)
+  - `ios/Taption/Core/Common/Project/LocalAISSProjectStore.swift` (write/open
+    routing hard-cut to FCPXML + sidecar)
+  - `ios/Taption/Core/Common/Project/AISSProjectReader.swift` (replace JSON
+    read with FCPXML parse → mapped-clip/subtitle reconstruction)
+  - `ios/Taption/Core/Common/Project/AISSProjectFieldMapping.swift`
+    (`AISSProjectMappedClip` ↔ `asset-clip`)
+  - `ios/Taption/Core/Common/Project/NLEMulticlipTimelinePlanner.swift`
+    (split lineage → cut points)
+  - `ios/Taption/UI/Release/ContentViewModel+ProjectImports.swift`,
+    `ios/Taption/UI/Beta/ContentViewModel+ExportThirdParty.swift`
+  - new edit-environment file schema (app-only edit status; co-located with
+    the above)
+  - `docs/nle_engine/NLE_PROJECT_COMPATIBILITY_GATE_DESIGN_20260704.md`
+    (record the native-format decision + edit-environment schema)
+  - `ios/Scripts/*nle_project_compatibility*`
