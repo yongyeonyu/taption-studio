@@ -282,6 +282,7 @@ struct EditorCanvasView: View {
     @State var didRequestForcedSegmentSelectionPopup = false
     @State var didRequestForcedSubtitleStylePopup = false
     @State var didRequestForcedEditorSettingsPopup = false
+    @State var didRequestForcedVideoAnalysisPopup = false
     @State var didRequestForcedVoiceInputPanel = false
     @State var didRequestForcedVoiceInputSpeechPanel = false
     @State var didRequestForcedVoiceInputLiveVADPanel = false

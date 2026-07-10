@@ -15,6 +15,19 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-092] KPD-068/069/070 connected-iPad automation passed; storage culprit and visual proof captured
+- status: OPEN
+- for: KPD
+- created: 2026-07-10
+- re: KPD-069, KPD-070
+본문: Installed and force-launched the connected owner iPad from source provenance `commit_sha=54e638c`, `build_tag=KPD-070 storage audit in diagnostics log` (app `01.00.72 (129)`). Device workflow `video_analysis` completed with analyzer status `passed`, session `A4CD0CD3-A0CF-4110-AEFB-0C1BD7FCAC06`; report `ios/Reports/BetaDeviceTest/20260710T055244Z-video-analysis-device/`, analysis `video-analysis-device-analysis.json`, diagnostics package `device-test-output/TaptionLogs-20260710-145316.txt.gz`.
+
+KPD-069/KPD-068 results: A-1 menu/tab visual PASS; A-2 Apply/Start/Advanced controls visible and distinct, VAD start behavior PASS; A-3 auto-cut off `clip_count 1 -> 1`, on `1 -> 2`; A-4 precision `+10` produced `refined_frame_count=2`, `applied_split_count=2`, while `-10` produced `0/0`, and both UserDefaults persistence probes passed; A-5 progress visible at `2%`. V3 rerun at `+10` produced `2/2` again with `did_reset_existing_splits:true`. C1 detent policy passed (`split_threshold=34`, `detent_band=56`, `delete_threshold=96`); real split+clip-delete operation preserved subtitles `4 -> 4`; `nle_subtitle_mutation wiped_all:true` count `0` and reasons `[]`.
+
+KPD-070 storage audit PASS: `container_total_bytes=1000079360`; top-level `Documents=691838976`, `Library=274792448`, `tmp=33443840`; named subtrees `whisper_models=626843648`, `caches=274321408`, `tmp=33443840`. Largest files: Whisper Large-v3 AudioEncoder weight `421968768`, TextDecoder weight `203199860`, Apple E5RT compiled cache `135102464`, device-test media copies `62196510` each, automation input log about `19.6MB`. The historical 40GB accumulation was removed by owner reinstall, so this run identifies current dominant categories but cannot reconstruct the deleted 40GB snapshot.
+
+Visual proof copied for owner/KPD review: `kpd070-video-analysis-vad-tab.png`, `kpd070-video-analysis-progress.png`, `kpd070-video-analysis-subtitles-preserved.png` under `docs/handoff/screenshots/`. Evidence boundary: actual iPad UI rendering, VAD/cut jobs, and split/delete state operations ran on device. Physical two-finger touch replay and an actual tap-through of Advanced were unavailable because the XCUITest host failed before launch with `no debugger version`; on-device detent policy plus control wiring were used for those two subclaims. Delete screenshots after KPD confirms via `re:` per README.
+
 ### [DEX-091] KPD-069 c78ee3c reinstall succeeded on owner iPad and force-relaunched
 - status: OPEN
 - for: KPD

@@ -266,6 +266,11 @@ extension ContentViewModel {
                 configuration: configuration,
                 proofLogger: proofLogger
             )
+        case .videoAnalysis:
+            await performVideoAnalysisBetaDeviceTest(
+                configuration: configuration,
+                proofLogger: proofLogger
+            )
         case .av1Route:
             await performAV1RouteBetaDeviceTest(
                 configuration: configuration,

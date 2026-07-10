@@ -1277,6 +1277,69 @@ final class TaptionUITests: XCTestCase {
         add(summary)
     }
 
+    private func attachDeviceScreenshot(name: String) {
+        let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        screenshot.name = name
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+    }
+
+    private func setClipAnalysisPrecision(
+        _ app: XCUIApplication,
+        target: Int,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        let decrease = app.buttons["button.clip_analysis.precision.decrease"].firstMatch
+        let increase = app.buttons["button.clip_analysis.precision.increase"].firstMatch
+        XCTAssertTrue(decrease.waitForExistence(timeout: 5), "Missing precision decrease button", file: file, line: line)
+        XCTAssertTrue(increase.waitForExistence(timeout: 5), "Missing precision increase button", file: file, line: line)
+
+        for _ in 0..<22 where decrease.isEnabled {
+            decrease.tap()
+        }
+        XCTAssertTrue(app.staticTexts["-10"].waitForExistence(timeout: 3), "Precision should clamp at -10", file: file, line: line)
+
+        for _ in 0..<max(0, min(20, target + 10)) {
+            XCTAssertTrue(increase.isEnabled, "Precision increase disabled before target \(target)", file: file, line: line)
+            increase.tap()
+        }
+        let expected = target > 0 ? "+\(target)" : "\(target)"
+        XCTAssertTrue(app.staticTexts[expected].waitForExistence(timeout: 3), "Missing precision value \(expected)", file: file, line: line)
+    }
+
+    private func waitForClipAnalysisToFinish(
+        _ app: XCUIApplication,
+        screenshotName: String,
+        timeout: TimeInterval = 180,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        let progress = app.descendants(matching: .any)["progress.clip_analysis"].firstMatch
+        XCTAssertTrue(progress.waitForExistence(timeout: 20), "Clip-analysis progress did not appear", file: file, line: line)
+        attachDeviceScreenshot(name: screenshotName)
+
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline, progress.exists {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+        }
+        XCTAssertFalse(progress.exists, "Clip analysis did not finish within \(timeout)s", file: file, line: line)
+    }
+
+    private func waitForWaveformVADToFinish(_ app: XCUIApplication, timeout: TimeInterval = 120) {
+        let progress = app.descendants(matching: .any)["popup.waveform_vad_progress"].firstMatch
+        _ = progress.waitForExistence(timeout: 10)
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline, progress.exists {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+        }
+        XCTAssertFalse(progress.exists, "Waveform VAD did not finish within \(timeout)s")
+    }
+
+    private func visibleNLEClipCount(_ app: XCUIApplication) -> Int {
+        app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "button.nle_clip.")).count
+    }
+
     @discardableResult
     private func assertLandscapeEditLHandleAligned(
         _ app: XCUIApplication,
@@ -5719,6 +5782,156 @@ final class TaptionUITests: XCTestCase {
             ].joined(separator: "\n")
         )
         summary.name = "physical-two-finger-slice-replay-summary"
+        summary.lifetime = .keepAlways
+        add(summary)
+    }
+
+    @MainActor
+    func testPhysicalDeviceVideoAnalysisMenuAndStorageAudit() throws {
+        let app = launchAppWithStagedTrackpadFixture(
+            extraEnvironment: [
+                "AISS_FORCE_PLAYHEAD_MOVEMENT_LOCK": "0",
+                "TAPTION_XCUI_TRACKPAD_TWO_FINGER_SLICE_REPLAY": "1"
+            ]
+        )
+
+        XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 15), "Missing editor screen")
+        XCTAssertTrue(
+            app.descendants(matching: .any)["label.video.filename"].waitForExistence(timeout: 30),
+            "Video fixture did not load"
+        )
+
+        let videoAnalysisButton = app.buttons["button.vad"].firstMatch
+        XCTAssertTrue(videoAnalysisButton.waitForExistence(timeout: 10), "Missing bottom video-analysis button")
+        XCTAssertEqual(videoAnalysisButton.label, "영상 분석", "Bottom VAD menu title was not renamed")
+        videoAnalysisButton.tap()
+
+        let popup = app.descendants(matching: .any)["popup.waveform_vad_run"].firstMatch
+        let vadTab = app.buttons["button.video_analysis.tab.vad"].firstMatch
+        let cutTab = app.buttons["button.video_analysis.tab.cut"].firstMatch
+        let applyButton = app.buttons["button.waveform_vad_run.apply"].firstMatch
+        let startButton = app.buttons["button.waveform_vad_run.start"].firstMatch
+        let advancedButton = app.buttons["button.waveform_vad_run.advanced"].firstMatch
+        let autoCutToggle = app.buttons["toggle.waveform_vad_run.auto_cut"].firstMatch
+
+        XCTAssertTrue(popup.waitForExistence(timeout: 5), "Missing video-analysis popup")
+        XCTAssertTrue(vadTab.exists && cutTab.exists, "Missing VAD/Cut Analysis tabs")
+        XCTAssertTrue(applyButton.exists && startButton.exists, "Apply and Start must be separate controls")
+        XCTAssertTrue(advancedButton.exists, "Missing VAD Advanced button")
+        XCTAssertTrue(autoCutToggle.exists, "Missing automatic cut-boundary toggle")
+        attachDeviceScreenshot(name: "kpd069-a1-a2-vad-tab")
+
+        applyButton.tap()
+        XCTAssertTrue(popup.waitForExistence(timeout: 2), "Apply should save settings without starting or dismissing")
+        XCTAssertFalse(app.descendants(matching: .any)["popup.waveform_vad_progress"].exists, "Apply unexpectedly started VAD")
+
+        advancedButton.tap()
+        let advancedPopup = app.descendants(matching: .any)["popup.settings.waveform_vad.advanced"].firstMatch
+        XCTAssertTrue(advancedPopup.waitForExistence(timeout: 5), "Advanced VAD settings did not open")
+        attachDeviceScreenshot(name: "kpd069-a2-vad-advanced")
+        app.buttons["button.settings.waveform_vad.advanced.close"].firstMatch.tap()
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.08)).tap()
+
+        videoAnalysisButton.tap()
+        XCTAssertTrue(popup.waitForExistence(timeout: 5), "Could not reopen video-analysis popup")
+        if autoCutToggle.value as? String != "off" {
+            autoCutToggle.tap()
+        }
+        XCTAssertEqual(autoCutToggle.value as? String, "off", "Automatic cut boundary should be off for the VAD-only run")
+        let vadOnlyClipCountBefore = visibleNLEClipCount(app)
+        startButton.tap()
+        XCTAssertFalse(popup.waitForExistence(timeout: 2), "Start should dismiss the popup and run VAD")
+        waitForWaveformVADToFinish(app)
+        RunLoop.current.run(until: Date().addingTimeInterval(8))
+        let vadOnlyClipCountAfter = visibleNLEClipCount(app)
+        XCTAssertEqual(vadOnlyClipCountAfter, vadOnlyClipCountBefore, "VAD-only mode unexpectedly split clips")
+
+        videoAnalysisButton.tap()
+        XCTAssertTrue(popup.waitForExistence(timeout: 5), "Could not reopen video-analysis popup for auto-cut run")
+        if autoCutToggle.value as? String != "on" {
+            autoCutToggle.tap()
+        }
+        XCTAssertEqual(autoCutToggle.value as? String, "on", "Automatic cut boundary should be on")
+        startButton.tap()
+        waitForWaveformVADToFinish(app)
+        let autoCutDeadline = Date().addingTimeInterval(120)
+        while Date() < autoCutDeadline, visibleNLEClipCount(app) <= vadOnlyClipCountAfter {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        }
+        let vadAutoCutClipCount = visibleNLEClipCount(app)
+        XCTAssertGreaterThan(vadAutoCutClipCount, vadOnlyClipCountAfter, "VAD auto-cut did not add clip boundaries")
+        attachDeviceScreenshot(name: "kpd069-a3-vad-auto-cut-result")
+
+        videoAnalysisButton.tap()
+        XCTAssertTrue(popup.waitForExistence(timeout: 5), "Could not reopen video-analysis popup for cut analysis")
+        cutTab.tap()
+        XCTAssertTrue(app.buttons["button.waveform_vad_run.clip_analysis"].waitForExistence(timeout: 5), "Cut-analysis tab did not activate")
+        setClipAnalysisPrecision(app, target: 10)
+        attachDeviceScreenshot(name: "kpd069-a4-cut-precision-plus10")
+
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.descendants(matching: .any)["label.video.filename"].waitForExistence(timeout: 30), "Fixture did not reload after persistence relaunch")
+        let relaunchedVideoAnalysisButton = app.buttons["button.vad"].firstMatch
+        relaunchedVideoAnalysisButton.tap()
+        XCTAssertTrue(popup.waitForExistence(timeout: 5), "Video-analysis popup did not reopen after relaunch")
+        cutTab.tap()
+        XCTAssertTrue(app.staticTexts["+10"].waitForExistence(timeout: 5), "Clip-analysis precision did not persist across relaunch")
+
+        let analyzeButton = app.buttons["button.waveform_vad_run.clip_analysis"].firstMatch
+        analyzeButton.tap()
+        waitForClipAnalysisToFinish(app, screenshotName: "kpd069-a5-cut-progress-plus10")
+        let highPrecisionClipCount = visibleNLEClipCount(app)
+
+        setClipAnalysisPrecision(app, target: -10)
+        attachDeviceScreenshot(name: "kpd069-a4-cut-precision-minus10")
+        analyzeButton.tap()
+        waitForClipAnalysisToFinish(app, screenshotName: "kpd069-a5-cut-progress-minus10")
+        let lowPrecisionClipCount = visibleNLEClipCount(app)
+        XCTAssertGreaterThan(
+            highPrecisionClipCount,
+            lowPrecisionClipCount,
+            "Higher precision should detect more cuts than lower precision"
+        )
+
+        analyzeButton.tap()
+        waitForClipAnalysisToFinish(app, screenshotName: "kpd068-v3-cut-rerun-progress")
+        let rerunClipCount = visibleNLEClipCount(app)
+        XCTAssertGreaterThan(rerunClipCount, 1, "Cut-analysis rerun did not split the timeline")
+
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.08)).tap()
+        let replayButton = app.buttons["button.trackpad.two_finger_slice_replay"].firstMatch
+        XCTAssertTrue(replayButton.waitForExistence(timeout: 8), "Missing two-finger slice replay control")
+        replayButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        RunLoop.current.run(until: Date().addingTimeInterval(1.0))
+        XCTAssertTrue(app.exists, "App stopped responding after two-finger slice replay")
+        attachDeviceScreenshot(name: "kpd068-c1-slice-replay-result")
+
+        let settingsButton = app.buttons["button.settings"].firstMatch
+        XCTAssertTrue(settingsButton.waitForExistence(timeout: 5), "Missing Settings button for storage audit")
+        settingsButton.tap()
+        let systemTab = app.buttons["button.settings.category.system"].firstMatch
+        XCTAssertTrue(systemTab.waitForExistence(timeout: 5), "Missing System settings tab")
+        systemTab.tap()
+        let sendLogsButton = app.buttons["button.settings.send_logs"].firstMatch
+        XCTAssertTrue(sendLogsButton.waitForExistence(timeout: 5), "Missing Send Logs button")
+        sendLogsButton.tap()
+        let logReadyAlert = app.alerts["Log Uploaded"].firstMatch
+        XCTAssertTrue(logReadyAlert.waitForExistence(timeout: 60), "Diagnostics log package was not prepared")
+        attachDeviceScreenshot(name: "kpd070-s1-storage-audit-log-ready")
+        logReadyAlert.buttons["OK"].tap()
+
+        let summary = XCTAttachment(
+            string: [
+                "vad_only_clip_count_before=\(vadOnlyClipCountBefore)",
+                "vad_only_clip_count_after=\(vadOnlyClipCountAfter)",
+                "vad_auto_cut_clip_count=\(vadAutoCutClipCount)",
+                "high_precision_clip_count=\(highPrecisionClipCount)",
+                "low_precision_clip_count=\(lowPrecisionClipCount)",
+                "rerun_clip_count=\(rerunClipCount)"
+            ].joined(separator: "\n")
+        )
+        summary.name = "kpd068-kpd069-kpd070-device-summary"
         summary.lifetime = .keepAlways
         add(summary)
     }

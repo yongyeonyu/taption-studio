@@ -18,6 +18,7 @@ struct KeyboardConfig {
     let forceSegmentSelectionPopup: Bool
     let forceSubtitleStylePopup: Bool
     let forceEditorSettingsPopup: Bool
+    let forceVideoAnalysisPopup: Bool
     let forceVoiceInputPanel: Bool
     let forceVoiceInputSpeechPanel: Bool
     let forceVideoFrameJumpPopup: Bool
@@ -42,6 +43,7 @@ struct KeyboardConfig {
         self.forceSegmentSelectionPopup = KeyboardConfig.boolFlag("AISS_FORCE_SEGMENT_SELECTION_POPUP", in: env)
         self.forceSubtitleStylePopup = KeyboardConfig.boolFlag("AISS_FORCE_SUBTITLE_STYLE_POPUP", in: env)
         self.forceEditorSettingsPopup = KeyboardConfig.boolFlag("AISS_FORCE_EDITOR_SETTINGS_POPUP", in: env)
+        self.forceVideoAnalysisPopup = KeyboardConfig.boolFlag("AISS_FORCE_VIDEO_ANALYSIS_POPUP", in: env)
         self.forceVoiceInputPanel = KeyboardConfig.boolFlag("AISS_FORCE_VOICE_INPUT_PANEL", in: env)
         self.forceVoiceInputSpeechPanel = KeyboardConfig.boolFlag("AISS_FORCE_VOICE_SPEECH_PANEL", in: env)
         self.forceVideoFrameJumpPopup = KeyboardConfig.boolFlag("AISS_FORCE_VIDEO_FRAME_JUMP_POPUP", in: env)

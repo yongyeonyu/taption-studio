@@ -1,5 +1,11 @@
 import SwiftUI
 
+extension Notification.Name {
+    static let betaDeviceTestVideoAnalysisTabRequested = Notification.Name(
+        "BetaDeviceTestVideoAnalysisTabRequested"
+    )
+}
+
 struct WaveformVADRunPopupView: View {
     enum Tab: String, CaseIterable {
         case vad
@@ -106,6 +112,14 @@ struct WaveformVADRunPopupView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("popup.waveform_vad_run")
+        .onReceive(NotificationCenter.default.publisher(for: .betaDeviceTestVideoAnalysisTabRequested)) { notification in
+            guard ProcessInfo.processInfo.environment["TAPTION_BETA_DEVICE_TEST_PLAN"] == "video_analysis",
+                  let rawTab = notification.userInfo?["tab"] as? String,
+                  let tab = Tab(rawValue: rawTab) else {
+                return
+            }
+            selectedTab = tab
+        }
     }
 
     private var header: some View {

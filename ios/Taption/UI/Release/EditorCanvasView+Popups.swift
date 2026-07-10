@@ -12,6 +12,7 @@ extension EditorCanvasView {
         requestForcedSegmentSelectionPopupIfNeeded()
         requestForcedSubtitleStylePopupIfNeeded()
         requestForcedEditorSettingsPopupIfNeeded()
+        requestForcedVideoAnalysisPopupIfNeeded()
         requestForcedVoiceInputPanelIfNeeded()
         requestForcedVoiceInputSpeechPanelIfNeeded()
         requestForcedVoiceInputLiveVADPanelIfNeeded()
@@ -27,6 +28,7 @@ extension EditorCanvasView {
         requestForcedVoiceInputLiveVADPanelIfNeeded()
         requestForcedVideoFrameJumpPopupIfNeeded()
         requestForcedVideoInfoPopupIfNeeded()
+        requestForcedVideoAnalysisPopupIfNeeded()
     }
 
     @ViewBuilder
@@ -523,6 +525,24 @@ extension EditorCanvasView {
             editorSettingsOpensWaveformVADAdvanced = false
             onRefreshTemporaryWorkspaceUsage()
             isEditorSettingsPopupPresented = true
+        }
+    }
+
+    func requestForcedVideoAnalysisPopupIfNeeded() {
+        guard KeyboardConfig.shared.forceVideoAnalysisPopup,
+              !didRequestForcedVideoAnalysisPopup,
+              isVideoLoaded,
+              !isWaveformVADPopupPresented else {
+            return
+        }
+        didRequestForcedVideoAnalysisPopup = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            prepareNonTextPopupPresentation("video_analysis")
+            isSubtitleStylePopupPresented = false
+            isEditorSettingsPopupPresented = false
+            isWhisperRecognitionPopupPresented = false
+            cancelVoiceInputPanels()
+            isWaveformVADPopupPresented = true
         }
     }
 
