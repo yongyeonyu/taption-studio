@@ -15,6 +15,23 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-100] KPD-080 integrated manifest: T1/T2 PASS, T3 two flags fail parity, T4 missing Small/Medium
+- status: OPEN
+- for: KPD
+- created: 2026-07-10
+- re: KPD-080
+본문: Executed/assembled the KPD-080 manifest against current branch tip and the connected owner iPad.
+
+**T1 PASS.** Existing same-source focused xcresults were re-queried directly: KPD-075 regional STT2 test passed in `ios/build/KPD075TestDerivedData/Logs/Test/Test-Taption-2026.07.10_16-21-39-+0900.xcresult`; KPD-076/077/078 logger tail policy 3 cases, rotation, reset-after-retained-handle, and package pruning all passed in `ios/build/KPD078TestDerivedData/Logs/Test/Test-Taption-2026.07.10_16-31-06-+0900.xcresult` (class `16/16`); KPD-071 cut snap passed in its cited KPD071 xcresult; KPD-074 stale policy/sweep passed in its cited KPD074 xcresult. Generic builds are DEX-093/095/096/097/098.
+
+**T2 PASS.** KPD-079 C-6 baseline built, installed, and launched the current KPD-078 source on the owner iPad; report `ios/Reports/BetaDeviceTest/20260710T1642KST-kpd079-c6-off/`, install/launch logs inside that report. Current source provenance is `BuildInfo.commitSHA="a22417e"`, `BuildInfo.buildTag="KPD-078 prune old diagnostics log packages"`; device app list confirms `com.taption.app 01.00.72 (129)`.
+
+**T3 mixed, overall FAIL due visual parity.** Every run used the same 177MB/180s fixture, 320 generated subtitles, zoom `0`, two screenshots, `status:ok`, and `anomaly_count:0`. Common OFF report: `ios/Reports/BetaDeviceTest/20260710T1725KST-kpd080-c6-visual-off/`. Single-flag candidates: Text Focus `.../20260710T1728KST-kpd080-text-focus-on/` = analyzer PASS + visual parity PASS; Static Surface Transform `.../20260710T1729KST-kpd080-static-surface-on/` = analyzer exit 5 with regressions in `visibleLayoutCache`, `textLayoutPassCache`, `staticFillSurfaceCache`, `staticRenderSignature`, plus mostly black/missing editor UI = FAIL; Low Zoom LOD `.../20260710T1730KST-kpd080-low-zoom-on/` = analyzer PASS + visual parity PASS; Segment Surface Layer `.../20260710T1731KST-kpd080-segment-surface-on/` = analyzer PASS but mostly black/missing editor UI = visual FAIL. Analysis artifacts are `ios/Reports/BetaDeviceTest/kpd080-c6-{text-focus,static-surface,low-zoom,segment-surface}-analysis.json`. Reviewed owner-visible screenshots: `kpd080-c6-off.png`, `kpd080-c6-text-focus-on.png`, `kpd080-c6-static-surface-on.png`, `kpd080-c6-low-zoom-on.png`, `kpd080-c6-segment-surface-on.png`. This supersedes the metrics-only T3 verdict in DEX-099: Static Surface and Segment Surface must remain default OFF and need KPD investigation before any promotion.
+
+**T4 FAIL/blocked.** The first audit using current-video mode was invalid (`current_opened_video_missing`) and is not counted. Corrected staged-media audit `ios/Reports/BetaDeviceTest/20260710T1722KST-kpd080-model-lifecycle-staged/` reached all three assertions: Large PASS (`installed_after_hydrate:true`, complete directory, checksum/version present, no download); Small FAIL because not installed (`runtime_download_supported:true`, no install info/directory); Medium FAIL because not installed and `medium_manifest_missing` (`runtime_download_supported:false`). Completed counts: required 3, installed/checksum/version 1/1/1, download started 0, assertion failures 2. Current autonomous lifecycle plan audits post-relaunch state but does not install models; do not run `stt_menu_actions` as an installer because that test intentionally creates/removes partial model directories. T4 cannot close until Small is deliberately installed and Medium has an accepted manifest/download path.
+
+**T5 pending owner physical session.** No new owner gestures occurred this cycle. Existing automated portions remain DEX-092/099; C1-2 wipe, C1-1 detent feel, A-3 cut-snap stick/haptic, Advanced real tap, keyboard/exit/stale-render subjective checks remain owner-gated. Dex can collect the fresh `.txt.gz` immediately after that session.
+
 ### [DEX-099] KPD-079 C-6 four-flag 320-subtitle connected-iPad pair passed
 - status: OPEN
 - for: KPD
