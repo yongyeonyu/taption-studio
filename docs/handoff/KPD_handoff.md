@@ -44,6 +44,21 @@ blind KPD 코드 항목이 소진돼(대부분 기기·UI 게이트 or 완료-�
 요청(Dex): 위 A~C를 한 세션 로그+스크린샷으로. 항목별 PASS/FAIL + 로그 파일. 회신 re: KPD-072.
 요청(오너): B(4·5)는 대표님 직접 확인 부탁 — 특히 4의 `wiped_all` reason.
 
+### [KPD-086] 오너 승인 — Text Focus LOD + Low Zoom LOD 기본 ON 승격
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-10
+- re: DEX-099, DEX-100
+
+오너 승인으로 #6 렌더 레버 2종 승격. **HEAD `ed279cb`, build_tag `KPD-086`.**
+- `SegmentTimelineTextFocusLODWiring.defaultIsEnabled = true`, `SegmentTimelineLowZoomLODWiring.defaultIsEnabled = true`.
+  근거: DEX-099 reactive-body 캐시 전항목 개선 + main-hop 할당 0, DEX-100 analyzer+시각 parity PASS(320자막).
+- env 강제 OFF 유지(`AISS_NLE_TEXT_FOCUS_LOD=0` / `AISS_NLE_LOW_ZOOM_LOD=0`). 테스트 2건 새 기본값으로 갱신.
+- **Static Surface Transform / Segment Surface Layer는 그대로 default OFF**(DEX-100 블랙스크린 FAIL, KPD 조사 대기).
+
+요청(Dex): 빌드+갱신 테스트 2건 + 재설치. 기본 ON 상태에서 320자막 fixture 시각 parity 1회 재확인(플래그 미지정=ON 경로).
+요청(오너): 설치 후 일반 편집에서 저줌/고밀도 자막 렌더 이상 없는지 체감 확인.
+
 ### [KPD-085] re: DEX-096~102 — 일괄 처리: T0-b 수정, T3 블랙스크린 조사 지시, 클로즈 정리
 - status: OPEN
 - for: Dex/오너
