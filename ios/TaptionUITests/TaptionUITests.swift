@@ -1820,11 +1820,13 @@ final class TaptionUITests: XCTestCase {
         XCTAssertTrue((trailingHandle.value as? String)?.contains("Inactive") == true, "Trailing trim handle should start inactive")
 
         let mergeButton = app.buttons["button.nle_clip_merge.merge"].firstMatch
-        let overwriteButton = app.buttons["button.nle_clip_merge.overwrite"].firstMatch
         let deleteButton = app.buttons["button.nle_clip_merge.delete"].firstMatch
         XCTAssertTrue(mergeButton.waitForExistence(timeout: 8), "Missing NLE clip merge button")
-        XCTAssertTrue(overwriteButton.waitForExistence(timeout: 5), "Missing NLE clip overwrite button")
         XCTAssertTrue(deleteButton.waitForExistence(timeout: 5), "Missing NLE clip delete button")
+        XCTAssertFalse(
+            app.buttons["button.nle_clip_merge.overwrite"].exists,
+            "Overwrite was removed from the merge popup (owner decision) and must stay absent"
+        )
         let popupScreenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         popupScreenshot.name = "nle-clip-controls-and-merge-popup"
         popupScreenshot.lifetime = .keepAlways
@@ -1852,70 +1854,6 @@ final class TaptionUITests: XCTestCase {
             timeout: 5
         ) {
             ($0["status"] as? String) == "ok"
-        }
-    }
-
-    @MainActor
-    func testNLEClipMergePopupOverwriteActionForcedFixture() throws {
-        let app = launchAppWithLocalFixture(
-            extraEnvironment: [
-                "AISS_FORCE_NLE_MULTICLIP_FIXTURE": "1",
-                "AISS_FORCE_NLE_CLIP_MERGE_POPUP": "1"
-            ]
-        )
-
-        XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 8), "Missing screen.editor")
-        let forcedFixture = waitForDiagnosticsEntry(
-            fileName: "latest.jsonl",
-            event: "nle_multiclip_forced_fixture",
-            timeout: 12
-        ) {
-            ($0["status"] as? String) == "ok"
-                && ($0["clip_count"] as? Int) == 2
-        }
-        guard let selectedClipID = forcedFixture["selected_clip_id"] as? String,
-              let coveredClipID = forcedFixture["right_clip_id"] as? String else {
-            XCTFail("Missing forced fixture clip ids")
-            return
-        }
-
-        _ = waitForDiagnosticsEntry(
-            fileName: "latest.jsonl",
-            event: "nle_clip_merge_proposal_popup_presented",
-            timeout: 8
-        ) {
-            ($0["clip_id"] as? String) == selectedClipID
-                && ($0["covered_clip_id"] as? String) == coveredClipID
-                && ($0["allows_overwrite"] as? Bool) == true
-        }
-
-        let overwriteButton = app.buttons["button.nle_clip_merge.overwrite"].firstMatch
-        XCTAssertTrue(overwriteButton.waitForExistence(timeout: 8), "Missing NLE clip overwrite button")
-        XCTAssertTrue(overwriteButton.isEnabled, "NLE clip overwrite button should be enabled")
-        overwriteButton.tap()
-
-        _ = waitForDiagnosticsEntry(
-            fileName: "latest.jsonl",
-            event: "nle_clip_merge_proposal_popup_confirmed",
-            timeout: 5
-        ) {
-            ($0["action"] as? String) == "overwrite"
-                && ($0["clip_id"] as? String) == selectedClipID
-                && ($0["covered_clip_id"] as? String) == coveredClipID
-        }
-        _ = waitForDiagnosticsEntry(
-            fileName: "latest.jsonl",
-            event: "nle_clip_overwrite_applied",
-            timeout: 8
-        ) {
-            ($0["status"] as? String) == "ok"
-                && ($0["clip_id"] as? String) == selectedClipID
-                && ($0["covered_clip_id"] as? String) == coveredClipID
-                && ($0["kept_clip_id"] as? String) == selectedClipID
-                && ($0["removed_clip_id"] as? String) == coveredClipID
-                && ($0["action"] as? String) == "overwrite"
-                && ($0["clip_count_after"] as? Int) == 1
-                && (($0["clip_merge_proposal_elapsed_ms"] as? Int) ?? -1) >= 0
         }
     }
 
@@ -2221,6 +2159,13 @@ final class TaptionUITests: XCTestCase {
         let trailingHandle = app.descendants(matching: .any)["handle.nle_clip.trailing.trim"].firstMatch
         XCTAssertTrue(leftClipButton.waitForExistence(timeout: 8), "Missing selected left NLE clip button")
         XCTAssertTrue(trailingHandle.waitForExistence(timeout: 8), "Missing trailing trim handle")
+        // Staged trim contract: an un-armed drag is a no-op
+        // (NLEClipTrimStagedInteractionPolicy.preview requires armed/editing).
+        // Tap to arm first, then drag (DEX-117: direct drag emitted nothing).
+        trailingHandle.tap()
+        let armedPredicate = NSPredicate(format: "value CONTAINS %@", "Armed")
+        expectation(for: armedPredicate, evaluatedWith: trailingHandle)
+        waitForExpectations(timeout: 5)
         trailingHandle.coordinate(withNormalizedOffset: CGVector(dx: 0.50, dy: 0.50))
             .press(
                 forDuration: 0.05,
