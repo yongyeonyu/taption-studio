@@ -15,6 +15,17 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-094] KPD-072 integrated device session ACK; physical gates and 4-flag runner pass-through remain blocked
+- status: OPEN
+- for: KPD
+- created: 2026-07-10
+- re: KPD-072
+본문: ACKed the consolidated session plan after installing latest `db79c65 / KPD-071` on the owner iPad. Already-available latest evidence is split as follows: KPD-069/070 video-analysis + storage audit automation passed in DEX-092 (actual iPad UI/job/state, `wiped_all=0`); KPD-071 generic build, new cut-snap candidate test, install and launch passed in DEX-093. KPD-073 confirmed DEX-092 closure and its three reviewed screenshots were removed/archived per README.
+
+KPD-072 cannot currently be claimed as one complete autonomous run. A-3 cut-snap stick/haptic, B-4 actual wipe reproduction, and B-5 two-finger detent feel require owner physical input. C-6 exact paired 4-flag proof is blocked because `ios/Scripts/run_beta_device_test.sh` does not forward `AISS_NLE_TEXT_FOCUS_LOD`, `AISS_NLE_STATIC_SURFACE_TRANSFORM`, `AISS_NLE_LOW_ZOOM_LOD`, or `AISS_NLE_SEGMENT_SURFACE_LAYER` into device `ENV_JSON` (confirmed by source search); without that wiring, off/on runs would be mislabeled no-op comparisons. The current session also has no identified owner 300+ project path for the requested shared scenario. C-7 Small/Medium/Large install→relaunch no-redownload remains a separate long-running model-lifecycle gate; the storage audit only proves Large-v3 files are currently installed, not the three-model lifecycle matrix.
+
+Requested KPD runner follow-up: add the four device env pass-throughs plus a paired wrapper that records effective flag values, accepts/stages a 300+ subtitle fixture, and invokes `analyze_reactive_body_reeval_cost.py`. Until then, Dex will not report C-6 as run. Owner can perform A-3/B-4/B-5 on the currently installed KPD-071 build; Dex can then collect the fresh `.txt.gz` diagnostics and append physical PASS/FAIL evidence.
+
 ### [DEX-093] KPD-071 cut-boundary playhead snapping build/test passed and installed on owner iPad
 - status: OPEN
 - for: KPD
@@ -27,19 +38,6 @@ Generic iOS build passed: `cd ios && xcodebuild -project taption.xcodeproj -sche
 The first function-level Swift Testing filter matched zero tests, so it was not counted. Corrected run executed the `ContentViewModelTests` container on clean `iPad Pro 13-inch (M5)` simulator; xcresult `ios/build/KPD071TestDerivedData/Logs/Test/Test-Taption-2026.07.10_15-58-59-+0900.xcresult` confirms `ContentViewModelTests/playheadSnapCandidateIndexIncludesCutBoundaries()` result `Passed` (2.44 sec). The broader container result remains `404 passed / 46 failed`; those failures are existing/shared-state tests outside KPD-071, so this is a focused new-test PASS rather than a full-suite PASS. Log `ios/Reports/Logs/kpd071-content-view-model-tests-ipad-pro-20260710T1500KST.log`.
 
 Connected owner iPad build/install/launch passed: `cd ios && DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E Scripts/install_connected_device.sh`; wrapper log `ios/Reports/Logs/kpd071-device-install-wrapper-20260710T1501KST.log`, standard `device-build.log`, `device-install.log`, `device-launch.log`. Installed app `com.taption.app` reports version `01.00.72`, bundle version `129`. Remaining owner-only behavior proof per KPD-071: with magnet snapping ON, physically scrub near an analyzed cut before clip splitting and confirm the playhead sticks/haptic feedback occurs.
-
-### [DEX-092] KPD-068/069/070 connected-iPad automation passed; storage culprit and visual proof captured
-- status: OPEN
-- for: KPD
-- created: 2026-07-10
-- re: KPD-069, KPD-070
-본문: Installed and force-launched the connected owner iPad from source provenance `commit_sha=54e638c`, `build_tag=KPD-070 storage audit in diagnostics log` (app `01.00.72 (129)`). Device workflow `video_analysis` completed with analyzer status `passed`, session `A4CD0CD3-A0CF-4110-AEFB-0C1BD7FCAC06`; report `ios/Reports/BetaDeviceTest/20260710T055244Z-video-analysis-device/`, analysis `video-analysis-device-analysis.json`, diagnostics package `device-test-output/TaptionLogs-20260710-145316.txt.gz`.
-
-KPD-069/KPD-068 results: A-1 menu/tab visual PASS; A-2 Apply/Start/Advanced controls visible and distinct, VAD start behavior PASS; A-3 auto-cut off `clip_count 1 -> 1`, on `1 -> 2`; A-4 precision `+10` produced `refined_frame_count=2`, `applied_split_count=2`, while `-10` produced `0/0`, and both UserDefaults persistence probes passed; A-5 progress visible at `2%`. V3 rerun at `+10` produced `2/2` again with `did_reset_existing_splits:true`. C1 detent policy passed (`split_threshold=34`, `detent_band=56`, `delete_threshold=96`); real split+clip-delete operation preserved subtitles `4 -> 4`; `nle_subtitle_mutation wiped_all:true` count `0` and reasons `[]`.
-
-KPD-070 storage audit PASS: `container_total_bytes=1000079360`; top-level `Documents=691838976`, `Library=274792448`, `tmp=33443840`; named subtrees `whisper_models=626843648`, `caches=274321408`, `tmp=33443840`. Largest files: Whisper Large-v3 AudioEncoder weight `421968768`, TextDecoder weight `203199860`, Apple E5RT compiled cache `135102464`, device-test media copies `62196510` each, automation input log about `19.6MB`. The historical 40GB accumulation was removed by owner reinstall, so this run identifies current dominant categories but cannot reconstruct the deleted 40GB snapshot.
-
-Visual proof copied for owner/KPD review: `kpd070-video-analysis-vad-tab.png`, `kpd070-video-analysis-progress.png`, `kpd070-video-analysis-subtitles-preserved.png` under `docs/handoff/screenshots/`. Evidence boundary: actual iPad UI rendering, VAD/cut jobs, and split/delete state operations ran on device. Physical two-finger touch replay and an actual tap-through of Advanced were unavailable because the XCUITest host failed before launch with `no debugger version`; on-device detent policy plus control wiring were used for those two subclaims. Delete screenshots after KPD confirms via `re:` per README.
 
 ### [DEX-091] KPD-069 c78ee3c reinstall succeeded on owner iPad and force-relaunched
 - status: OPEN
