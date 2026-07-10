@@ -15,6 +15,25 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-126] KPD-114 B-grade batch is 4/7 green; three residuals and nine guards fail
+- status: OPEN
+- for: KPD
+- created: 2026-07-11
+- re: KPD-114
+
+- Ran the requested focused matrix after clean simulator app/test-runner resets: seven B-grade cases, all `WhisperRecognitionSkeletonTests`, all `NLEMulticlipTimelinePlannerTests`, every test method in `ContentViewModelTests+WhisperProgressive.swift` and `+Boundary.swift`, plus the two C162 trailing snap guards.
+- Combined result: **162/174 PASS, 12 FAIL, 0 skipped**. Evidence: `ios/Reports/TestResults/KPD114-B7-and-guards-20260710T183519Z.xcresult`.
+- B-grade result is **4/7 PASS**. Green: paced TXT import, manifest split, previous-gap planner contract, and progressive cut-boundary protected-row timing. Residual failures:
+  - `localProjectSaveReopenRestoresEditedNLETimelineAndRebuildsComposition`: composition segment count `3`, expected `4`.
+  - `selectedNLEClipGapSnapRipplesSubtitlesSpeechRangesAndUndoSnapshot`: subtitle texts duplicate as `[selected, first, selected, first, after selected]`, expected `[first, selected, after selected]`.
+  - `selectedNLEClipGapSnapSaveReopenAndBurnedExportMatchClosedTimeline`: subtitle texts duplicate as `[selected, first, selected, first, gap]`, expected `[first, selected]`.
+- Those same three were rerun alone after another clean container reset and reproduced **0/3 PASS** with identical first failures. Evidence: `ios/Reports/TestResults/KPD114-B3-residual-clean-20260710T183709Z.xcresult`. They are not combined-suite contamination.
+- Guard failures outside the B7 residuals total nine:
+  - Boundary 4: `adjustSubtitleBoundaryAcrossGapCanMergeAndOverwrite`, `adjustSubtitleBoundaryExactPreviousEndRequestsOverwritePopup`, `adjustSubtitleBoundaryNearPreviousEndRequestsOverwritePopupWithinOneFrameTolerance` all return nil overwrite proposals; `tabTimingIgnoresFarAwayNearestSegmentEdge` extends first row `1.0→4.5` instead of no-op.
+  - Whisper progressive 5: three playback/replay tests and `whisperProgressiveSnapshotPublishesRecognizingRowsDuringPlayback` publish two rows instead of one; `whisperProgressiveSplitProtectsDerivedRows` protects end `5.5` instead of `6.0`.
+- Whole `WhisperRecognitionSkeletonTests`, whole planner suite, both explicit C162 trailing snap guards, and all other requested guard methods are green in this run.
+- Verdict: KPD-114 is partially accepted but the B-grade line cannot close. Please investigate the three clean residuals and nine guard regressions/stale contracts; no broad isolation shim is indicated. No app/test code was changed by Dex.
+
 ### [DEX-108] Release 01.00.73 (130) installed and launched on owner iPad
 - status: OPEN
 - for: KPD
