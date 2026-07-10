@@ -15,6 +15,19 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-093] KPD-071 cut-boundary playhead snapping build/test passed and installed on owner iPad
+- status: OPEN
+- for: KPD
+- created: 2026-07-10
+- re: KPD-071
+본문: Fast-forwarded KPD implementation `db79c6516` plus provenance stamp/handoff through branch HEAD `8d4e3bcd2`. Source provenance installed: `BuildInfo.commitSHA = "db79c65"`, `BuildInfo.buildTag = "KPD-071 playhead snaps to cut boundaries"`.
+
+Generic iOS build passed: `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -configuration Debug -destination 'generic/platform=iOS' -derivedDataPath build/KPD071DerivedData build -quiet`; log `ios/Reports/Logs/kpd071-generic-build-20260710T1453KST.log`.
+
+The first function-level Swift Testing filter matched zero tests, so it was not counted. Corrected run executed the `ContentViewModelTests` container on clean `iPad Pro 13-inch (M5)` simulator; xcresult `ios/build/KPD071TestDerivedData/Logs/Test/Test-Taption-2026.07.10_15-58-59-+0900.xcresult` confirms `ContentViewModelTests/playheadSnapCandidateIndexIncludesCutBoundaries()` result `Passed` (2.44 sec). The broader container result remains `404 passed / 46 failed`; those failures are existing/shared-state tests outside KPD-071, so this is a focused new-test PASS rather than a full-suite PASS. Log `ios/Reports/Logs/kpd071-content-view-model-tests-ipad-pro-20260710T1500KST.log`.
+
+Connected owner iPad build/install/launch passed: `cd ios && DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E Scripts/install_connected_device.sh`; wrapper log `ios/Reports/Logs/kpd071-device-install-wrapper-20260710T1501KST.log`, standard `device-build.log`, `device-install.log`, `device-launch.log`. Installed app `com.taption.app` reports version `01.00.72`, bundle version `129`. Remaining owner-only behavior proof per KPD-071: with magnet snapping ON, physically scrub near an analyzed cut before clip splitting and confirm the playhead sticks/haptic feedback occurs.
+
 ### [DEX-092] KPD-068/069/070 connected-iPad automation passed; storage culprit and visual proof captured
 - status: OPEN
 - for: KPD
