@@ -1893,5 +1893,75 @@ class AnalyzeBetaDeviceTestTests(unittest.TestCase):
         self.assertEqual(payload["required_media_filename_prefix"], composed_prefix)
 
 
+
+    def adaptive_budget_record(
+        self,
+        *,
+        stage: str = "critical",
+        shedding: int = 2,
+        forced: bool = True,
+        workers: int = 1,
+    ) -> dict:
+        return {
+            "event": "adaptive_resource_budget_changed",
+            "reason": "signal_change",
+            "memory_pressure_stage": stage,
+            "cache_shedding_level": shedding,
+            "forced_stage": forced,
+            "analysis_worker_count": workers,
+            "analysis_task_priority": "background",
+        }
+
+    def test_adaptive_resource_stage_gate_accepts_forced_stage_run(self) -> None:
+        result = self.run_analyzer(
+            [
+                self.adaptive_budget_record(stage="critical", shedding=2, forced=True),
+                {"event": "beta_device_test_completed", "status": "ok"},
+            ],
+            "--require-adaptive-resource-budget-stage",
+            "critical",
+            "--require-adaptive-resource-forced-stage",
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["adaptive_resource_budget_event_count"], 1)
+        self.assertEqual(payload["adaptive_resource_budget_stage_match_count"], 1)
+        self.assertEqual(payload["adaptive_resource_budget_required_stage"], "critical")
+
+    def test_adaptive_resource_stage_gate_rejects_missing_stage(self) -> None:
+        result = self.run_analyzer(
+            [
+                self.adaptive_budget_record(stage="normal", shedding=0, forced=False),
+                {"event": "beta_device_test_completed", "status": "ok"},
+            ],
+            "--require-adaptive-resource-budget-stage",
+            "critical",
+        )
+
+        self.assertEqual(result.returncode, 1)
+        payload = json.loads(result.stdout)
+        self.assertIn("missing_adaptive_resource_budget_stage_critical", payload["failures"])
+
+    def test_adaptive_resource_stage_gate_rejects_shedding_mismatch_and_unforced(self) -> None:
+        result = self.run_analyzer(
+            [
+                self.adaptive_budget_record(stage="warning", shedding=0, forced=False),
+                {"event": "beta_device_test_completed", "status": "ok"},
+            ],
+            "--require-adaptive-resource-budget-stage",
+            "warning",
+            "--require-adaptive-resource-forced-stage",
+        )
+
+        self.assertEqual(result.returncode, 1)
+        payload = json.loads(result.stdout)
+        self.assertIn(
+            "adaptive_resource_budget_stage_warning_shedding_mismatch_expected_1",
+            payload["failures"],
+        )
+        self.assertIn("adaptive_resource_budget_stage_warning_not_forced", payload["failures"])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

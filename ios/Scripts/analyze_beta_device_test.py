@@ -205,6 +205,8 @@ def main() -> int:
     parser.add_argument("--max-stt-large-playback-start-latency-ms", type=float)
     parser.add_argument("--max-stt-large-playback-heartbeat-p95-ms", type=float)
     parser.add_argument("--max-stt-large-playback-heartbeat-max-ms", type=float)
+    parser.add_argument("--require-adaptive-resource-budget-stage")
+    parser.add_argument("--require-adaptive-resource-forced-stage", action="store_true")
     args = parser.parse_args()
 
     records = list(iter_records(args.log))
@@ -212,6 +214,10 @@ def main() -> int:
     failed = [record for _, record in records if field(record, "event") == "beta_device_test_failed"]
     assertions = [record for _, record in records if field(record, "event") == "beta_device_test_assertion"]
     snapshots = [record for _, record in records if field(record, "event") == "beta_device_test_visual_snapshot"]
+    adaptive_budget_records = [
+        record for _, record in records
+        if field(record, "event") == "adaptive_resource_budget_changed"
+    ]
     basic_video_loaded_snapshots = [
         record
         for record in snapshots
@@ -838,6 +844,33 @@ def main() -> int:
         failures.append(f"missing_snapshot_files_{len(missing_snapshot_files)}")
     if args.require_portrait_loaded_video_snapshot and not portrait_loaded_video_snapshots:
         failures.append("missing_portrait_basic_video_loaded_snapshot")
+    # Adaptive-resource governor stage gate (DEX-112 forced-stage device runs):
+    # the run must show the requested memory stage with the policy-contract
+    # shedding level, and --require-adaptive-resource-forced-stage additionally
+    # proves the runner override actually reached the app.
+    adaptive_stage_records = []
+    if args.require_adaptive_resource_budget_stage:
+        stage = str(args.require_adaptive_resource_budget_stage)
+        expected_shedding = {"normal": 0, "warning": 1, "critical": 2}.get(stage)
+        adaptive_stage_records = [
+            record for record in adaptive_budget_records
+            if field(record, "memory_pressure_stage") == stage
+        ]
+        if not adaptive_stage_records:
+            failures.append(f"missing_adaptive_resource_budget_stage_{stage}")
+        else:
+            if expected_shedding is not None and not any(
+                field(record, "cache_shedding_level") == expected_shedding
+                for record in adaptive_stage_records
+            ):
+                failures.append(
+                    f"adaptive_resource_budget_stage_{stage}_shedding_mismatch_expected_{expected_shedding}"
+                )
+            if args.require_adaptive_resource_forced_stage and not any(
+                field(record, "forced_stage") is True
+                for record in adaptive_stage_records
+            ):
+                failures.append(f"adaptive_resource_budget_stage_{stage}_not_forced")
     if args.min_subtitle_count > 0 and (
         subtitle_count_max is None or subtitle_count_max < args.min_subtitle_count
     ):
@@ -1101,6 +1134,9 @@ def main() -> int:
         "media_filename": requested_media_filename,
         "required_media_filename_prefix": args.required_media_filename_prefix or "",
         "record_count": len(records),
+        "adaptive_resource_budget_event_count": len(adaptive_budget_records),
+        "adaptive_resource_budget_stage_match_count": len(adaptive_stage_records),
+        "adaptive_resource_budget_required_stage": args.require_adaptive_resource_budget_stage or "",
         "completed_count": len(completed),
         "completed_status": field(completed[-1], "status") if completed else "",
         "workflow_completed_count": len(workflow_completed),
