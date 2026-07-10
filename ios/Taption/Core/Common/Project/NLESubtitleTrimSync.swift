@@ -22,7 +22,6 @@ nonisolated enum NLESubtitleTrimSync {
         fps: Double
     ) -> [SubtitleSegment] {
         let normalizedFPS = FrameClockSync.normalizeFPS(fps)
-        let placementClips = updatedClips.map(Self.syncClip)
 
         var recomputed: [SubtitleSegment] = []
         var changed = false
@@ -49,7 +48,16 @@ nonisolated enum NLESubtitleTrimSync {
                 sourceEndFrameExclusive: sourceEnd
             )
 
-            let placements = NLESubtitleClipSync.placements(for: anchor, across: placementClips)
+            // Source frame numbers are only comparable between clips cut from the
+            // same media; placing across unrelated clips duplicates subtitles
+            // whose numeric source ranges happen to collide (e.g. two files both
+            // starting at frame 0).
+            let placements = NLESubtitleClipSync.placements(
+                for: anchor,
+                across: updatedClips
+                    .filter { Self.sharesSourceSpace($0, previous) }
+                    .map(Self.syncClip)
+            )
             for placement in placements {
                 // Preserve the id for the common one-clip case; a split-at-cut
                 // gets fresh ids so Identifiable stays unique.
@@ -97,6 +105,25 @@ nonisolated enum NLESubtitleTrimSync {
             timelineStartFrame: clip.timelineStartFrame,
             sourceStartFrame: clip.sourceStartFrame,
             sourceEndFrameExclusive: clip.sourceEndFrame
+        )
+    }
+
+    /// Mirrors `nleClipsShareSpeechRangeSource` (the shipped speech-range remap
+    /// contract); the id match covers the trimmed clip itself, whose compared
+    /// fields the planner preserves across trim/split/gap-snap.
+    private nonisolated static func sharesSourceSpace(
+        _ lhs: AISSProjectMappedClip,
+        _ rhs: AISSProjectMappedClip
+    ) -> Bool {
+        lhs.id == rhs.id || (
+            lhs.kind == rhs.kind &&
+                lhs.timelineTrackID == rhs.timelineTrackID &&
+                lhs.timelineTrackType == rhs.timelineTrackType &&
+                lhs.timelineTrackOrder == rhs.timelineTrackOrder &&
+                lhs.sourceURL == rhs.sourceURL &&
+                lhs.displayName == rhs.displayName &&
+                lhs.sourceMediaFrameCount == rhs.sourceMediaFrameCount &&
+                FrameClockSync.normalizeFPS(lhs.fps) == FrameClockSync.normalizeFPS(rhs.fps)
         )
     }
 }

@@ -9,14 +9,17 @@ struct NLESubtitleTrimSyncTests {
     private let fps = 30.0
     private func t(_ frame: Int) -> TimeInterval { FrameClockSync.time(for: frame, fps: 30) }
 
+    // All fixture clips model cuts from ONE shared media file: placement across
+    // clips requires shared source identity (displayName/media frame count).
     private func clip(_ id: String, tl: Int, src: Int, frames: Int) -> AISSProjectMappedClip {
         AISSProjectMappedClip(
-            id: id, order: 0, kind: .video, sourceURL: nil, displayName: id,
+            id: id, order: 0, kind: .video, sourceURL: nil, displayName: "shared-source",
             timelineStartFrame: tl, timelineEndFrame: tl + frames,
             timelineStart: Double(tl) / fps, timelineEnd: Double(tl + frames) / fps,
             sourceFrameCount: frames, sourceDuration: Double(frames) / fps,
             sourceStartFrame: src, sourceEndFrame: src + frames,
             sourceStart: Double(src) / fps, sourceEnd: Double(src + frames) / fps,
+            sourceMediaFrameCount: 200,
             fps: fps, sourceSize: nil
         )
     }

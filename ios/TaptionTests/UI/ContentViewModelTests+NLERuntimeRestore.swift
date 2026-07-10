@@ -1624,7 +1624,10 @@ extension ContentViewModelTests {
         #expect(rebuildEvent?.1["clip_count"] == .int(3))
         #expect(rebuildEvent?.1["timeline_track_count"] == .int(1))
         #expect(rebuildEvent?.1["composition_video_track_count"] == .int(1))
-        #expect(rebuildEvent?.1["composition_video_segment_count"] == .int(4))
+        // AVFoundation coalesces the two contiguous same-source inserts
+        // (clip_0_first s0-30 + clip_0_first_cut_30 s30-55) into one track
+        // segment: [first+cut 0-55][empty gap 55-60][second 60-120].
+        #expect(rebuildEvent?.1["composition_video_segment_count"] == .int(3))
         #expect(rebuildEvent?.1["is_player_ready"] == .bool(true))
         #expect(hasNonnegativeIntegerField("composition_rebuild_elapsed_ms", in: rebuildEvent?.1 ?? [:]))
         #expect(!reopenedRecorder.events.contains { event, fields in
