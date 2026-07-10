@@ -57,8 +57,8 @@
 > `docs/planning_queue/MAIN_CHAT_SYNC.md`를 읽으세요. 현재 제품 목표(FCPXML
 > 저장/출력), 최우선 순서 1~4, 클립 트림+자막 확정사항이 거기 정리돼 있습니다.
 
-- remaining development item count: `15`
-- current active order: `1 / 15`
+- remaining development item count: `16`
+- current active order: `1 / 16`
 - current active item: `nle-project-compatibility-and-multiclip-editing`
 - reprioritized 2026-07-09 (owner): current product goal is FCPXML save/export
   with the app scoped to clip trim + cut editing + subtitles, so the
@@ -89,30 +89,44 @@ FCPXML / editing track (current product goal) — top priority:
    adjustment/trim + subtitle re-sync as per-clip relative coordinate)
 4. `manual-vad-cut-boundary-detection-ruler-snap-and-stt-alignment` (cut
    boundary detection/snap that feeds cut editing)
+5. `commercial-editor-verified-architecture-adoption` (deep-research-verified
+   structures: edit-mode anti-jank recipe, +10 max-recall cut detection,
+   commercial trim mechanics — architecture spec feeding items 4/6/7 and the
+   clip-trim item)
 
 Performance / touch / project-open (parallel Dex/device lane):
 
-5. `nle-render-engine-restructure-retained-surfaces`
-6. `touch-latency-procreate-class-input-pipeline`
-7. `project-open-time-to-interactive-and-browser-tap-feedback`
+6. `nle-render-engine-restructure-retained-surfaces`
+7. `touch-latency-procreate-class-input-pipeline`
+8. `project-open-time-to-interactive-and-browser-tap-feedback`
 
 Keyboard / focus:
 
-8. `ipad-keyboard-spurious-popup-stuck-dismissal`
-9. `restore-external-keyboard-input-regression`
-10. `hardware-keyboard-inline-subtitle-edit-mode`
+9. `ipad-keyboard-spurious-popup-stuck-dismissal`
+10. `restore-external-keyboard-input-regression`
+11. `hardware-keyboard-inline-subtitle-edit-mode`
 
 Recognition / product expansion:
 
-11. `recognition-model-lifecycle-hardening`
-12. `txt-script-import-to-provisional-timed-subtitles`
-13. `ipad-portrait-refinement-and-iphone-support`
-14. `high-tier-stt1-stt2-vad-ensemble`
-15. `rnnoise-audio-noise-reduction`
+12. `recognition-model-lifecycle-hardening`
+13. `txt-script-import-to-provisional-timed-subtitles`
+14. `ipad-portrait-refinement-and-iphone-support`
+15. `high-tier-stt1-stt2-vad-ensemble`
+16. `rnnoise-audio-noise-reduction`
 
 Bug batch (run as a batch, not in the single-item order):
 
 - `editor-mode-bug-batch-20260708`
+
+Backlog (gated, not in the single-item order):
+
+- `storage-cleanup-backlog` (promoted from handoff KPD-070, 2026-07-10): DEX-092
+  measured remainder = (a) unused-Whisper-model cleanup **UI** in settings
+  (usage display + delete-unused; deletion path already removes HF staging —
+  only the UI entry point is missing; **owner UI approval required**), (b)
+  Apple E5RT CoreML compile cache (~135MB) lifecycle **investigation only** (OS
+  managed — no blind deletion). tmp-transcode sweep and log-size caps are
+  already DONE (KPD-074/076/077).
 
 ## Execution Grouping
 
@@ -1226,6 +1240,163 @@ Secondary observations from the same log (lower priority, separate lanes):
   anchored to primary storyline), allenday fcpxml-structure gist
   (offset = relative to containing spine, start = relative to the resource).
 
+### `commercial-editor-verified-architecture-adoption`
+
+- Owner directive (2026-07-10): find the structures commercial tools and open
+  source actually use for (A) edit-mode stutter/responsiveness, (B) cut-boundary
+  detection that misses nothing at precision `+10`, and (C) commercial-grade
+  clip trim — and **adopt those structures**. This item is the verified
+  adoption plan; each track lists what is proven, from where, and how it maps
+  onto our lanes.
+- Research provenance: deep-research run `wf_9b46c6af-47e` (2026-07-10, 105
+  agents; 23 claims confirmed 3-0/2-1, 2 refuted 0-3; primary sources = Apple
+  docs/WWDC, Zed/GPUI shipping code, Shotcut master source, TransNetV2/AutoShot/
+  OmniShotCut papers + official repos, Kdenlive GitLab).
+- **Honesty note on "상용 100%"**: no claims about LumaFusion / CapCut / DaVinci
+  iPad / Procreate *internals* survived verification (closed source — their
+  internals are not public). What IS verified and adoptable 100% is (a) Apple's
+  own prescribed input/render architecture (the one those apps build on), (b)
+  shipped open-source NLE mechanics (Shotcut), and (c) MIT-licensed SOTA
+  detection models. The plan below adopts those verbatim.
+
+#### Track A — 편집모드 버벅임 제거: verified anti-jank recipe
+
+All six structures are verified from primary sources and compose into one
+pipeline. Slices 1-4 execute inside the existing
+`nle-render-engine-restructure-retained-surfaces` /
+`touch-latency-procreate-class-input-pipeline` lanes (do NOT open a duplicate
+lane; this item is their architecture spec). Slices 5-6 are new.
+
+1. **Input mailbox (Apple-prescribed, WWDC16 220)**: never draw in touch
+   handlers — copy touch data out of `UITouch` into our own model, mark dirty
+   (`setNeedsDisplay` / `MTKView.enableSetNeedsDisplay` + `isPaused=true`), let
+   the render callback draw once per refresh. This is the accumulate-then-render
+   structure that bypasses per-touch SwiftUI observation churn. (Our existing
+   input-mailbox source work matches this — keep, and finish device proof.)
+2. **Coalesced touches (`UIEvent.coalescedTouches(for:)`)**: digitizer scans at
+   2x display refresh on 60Hz-display iPads (Pencil 240Hz); reading only the
+   main touch in `touchesMoved` silently drops up to half the samples → choppy
+   drag/trim. Consume coalesced samples in the timeline drag/trim/scrub paths.
+3. **Predicted touches (`UIEvent.predictedTouches(for:)`)**: render predictions
+   speculatively, treat as temporary, discard on each new real event, never
+   commit to the model — requires the drag model to separate committed vs
+   provisional samples. Cuts perceived latency on drag/trim handles.
+4. **GPU-resident timeline surfaces (Kdenlive lesson, medium confidence 2-1)**:
+   Kdenlive's profiled QML-timeline jank was CPU-image→GPU-texture upload, not
+   drawing. Keep waveform/thumbnail/static-text surfaces resident as textures;
+   never re-upload CPU images during scroll/zoom. (Our C116/C119/C122 surface
+   caches already point this way — this is the external confirmation.)
+5. **NEW — CAMetalDisplayLink frame pacing (iPadOS 17+, Apple)**: Apple's
+   purpose-built pacing API for ProMotion — init against the timeline's
+   `CAMetalLayer`, use `preferredFrameRateRange`/`preferredFrameLatency`.
+   Applies when/if the retained spine lands on a Metal layer; non-Metal paths
+   keep `CADisplayLink` (Apple's own guidance).
+6. **NEW — VRR keep-warm render policy (Zed/GPUI, shipped)**: on
+   variable-refresh displays, present a drawable every frame **and keep
+   rendering ~1s after the last input event** so the panel never downclocks
+   mid-interaction (Zed engages it at ≥60 input events/sec over 100ms).
+   Caveat: verified on macOS; iPadOS behavior unproven → implement behind a
+   flag + measure on device before default-on.
+- Acceptance (Track A): edit-mode drag/trim/scrub on a 300+ segment project
+  holds target frame pacing on device with flag-off/on paired proof (existing
+  `analyze_reactive_body_reeval_cost.py` + frame-time lanes); coalesced/
+  predicted-touch consumption visible in input traces.
+
+#### Track B — 컷 경계 최대 재현율 (+10 = "놓치지 않는" 모드)
+
+Local code gaps (verified in `VideoCutBoundaryBackgroundDetector.swift`) that
+cap recall today, and the verified fix pipeline:
+
+- Gap 1 — **`maximumCoarseSampleCount = 1200` defeats the +10 slider on long
+  videos**: a 12.4-min clip gets ~0.62s effective sampling even at +10 (slider
+  target 0.245s). Cuts between samples are structurally missed.
+- Gap 2 — **AVAssetImageGenerator per-seek sampling** makes dense scanning
+  expensive (why the cap exists). Replace the coarse pass with **AVAssetReader
+  sequential decode at tiny resolution** — the verified SOTA detector operates
+  at 48×27, proving frame-exhaustive scanning at trivial per-frame cost is the
+  correct structure.
+- Gap 3 — **global histogram/luma/edge features miss same-scene jump cuts**
+  (talking-head/vlog — our main content). This is exactly where learned
+  detectors win.
+- Gap 4 — **NMS `minimumDistanceFrames = max(12, fps×0.45)` merges fast cuts**
+  closer than ~0.45s even at +10.
+- Verified pipeline to adopt:
+  1. **Two-pass over-detect-then-verify** (research-confirmed necessity: recall
+     failures concentrate in gradual transitions — 54% of misses vs 30%
+     prevalence; even 2026 SOTA recall is 0.859 on hard content, TransNetV2
+     0.735). At +10: frame-exhaustive AVAssetReader pass with lowered accept
+     thresholds (over-detect), then our existing exact-frame verifier
+     (histogram/luma/edge + audio `audio_confirmed` path from R6) prunes false
+     positives. A veto must stay non-terminal (R6 rule).
+  2. **Dedicated gradual-transition (fade/dissolve) handling**: current
+     `isGradualFade` *rejects* fades; at +10 a fade/dissolve should emit a cut
+     at the transition midpoint instead of being dropped (over-detect pass
+     flags a candidate range; verifier picks the center frame).
+  3. **Scale NMS with precision**: at +10 drop `minimumDistanceFrames` to
+     ~0.1s-equivalent so fast cuts survive; keep 0.45s at default.
+  4. **TransNet V2 CoreML spike (gated)**: MIT-licensed, near-SOTA (F1 77.9
+     ClipShots / 96.2 BBC; within 0.004 Range-F1 of May-2026 SOTA on BBC),
+     input 48×27 × 100-frame windows, single `threshold=0.5` decode dial =
+     direct recall knob (lower it → over-detect, then verify; very low θ can
+     merge adjacent transitions into one run → verifier must split runs).
+     **Refuted claim guard (0-3): a ready PyTorch→CoreML conversion path does
+     NOT exist** — 3D dilated convs on ANE are unproven. This is a spike with a
+     go/no-go gate (convert → parity test → device latency/energy per minute),
+     not a committed dependency. Energy/heat budget per
+     `DeviceResourceManager` tiers.
+  5. AutoShot (MIT) only matters if we target short-form vertical UGC (+4.2 F1
+     there, ~1pt elsewhere) — note for later, not v1.
+- Acceptance (Track B): on a fixture set including talking-head jump cuts,
+  fast cuts (<0.45s apart), and fades: `+10` finds 100% of human-labeled cut
+  boundaries (recall 1.0, precision may drop — that is the contract), default
+  level keeps current precision; scan time for a 12-min clip stays within the
+  current progress-UI budget on device.
+
+#### Track C — 상용 트림 구조: verified pieces + honest gap
+
+- Verified and adoptable now (Shotcut master, GPL → **pattern only,
+  clean-room**, no code port):
+  1. **Edge scrub / drag auto-scroll**: 25ms repeating timer gated on pointer
+     <50px from viewport edge, stepping playhead/contentX a fixed unit per tick;
+     pointer-to-time seek = `(contentX + x) / scaleFactor`. Simple, shipped,
+     fits our trackpad drag.
+  2. **Broadcast per-track snapping**: dragged clip's edges checked per-track
+     (own clips + origin + markers + playhead), no precomputed global snap
+     index — shipped-adequate at NLE scale. Maps onto
+     `SubtitleBoundarySnapping`/ruler cut-boundary snap targets.
+- **Evidence gap (verification collapsed)**: ripple/roll/slip/slide command
+  models, OTIO editAlgorithm semantics, trim-preview and undo architecture
+  produced no surviving claims this run. Do NOT invent "commercial structure"
+  here. Our own `clip-trim-editing-and-subtitle-clip-relative-sync` item already
+  fixes the time model from Apple primary docs (FCPXML spine, ripple-only v1);
+  proceed on that. If deeper command-model grounding is wanted before
+  implementation, run a dedicated follow-up research pass (OTIO
+  `editAlgorithm.h` Apache-2.0 is the candidate reference).
+- License guardrails (verified): TransNetV2 / AutoShot / OmniShotCut = MIT
+  (adoptable; TransNetV2 *weights* trained on research datasets = separate
+  diligence before shipping). Shotcut / Kdenlive = GPL (study patterns,
+  clean-room reimplement, never port code — AGENTS boundary). Apple docs/WWDC
+  and Zed blog patterns = freely implementable.
+- Owner files:
+  - Track A: `ios/Taption/UX/Release/*` input mailbox/touch policy owners,
+    `ios/Taption/UI/Release/TimelineViewportCanvas.swift`,
+    `ios/Taption/UI/Release/VideoTimelinePanels.swift` (+ retained-spine lane
+    files in `nle-render-engine-restructure-retained-surfaces`)
+  - Track B: `ios/Taption/Core/Release/Media/VideoCutBoundaryBackgroundDetector.swift`
+    (reader-based coarse pass, gradual handling, NMS scaling),
+    `ios/Taption/Core/Release/Media/AudioSpeechRegionExtractor.swift` (audio
+    ensemble), new CoreML spike target under `ios/Taption/Core/Release/Media/`,
+    `ios/Taption/Core/Common/Utilities/DeviceResourceManager.swift` (tier gates)
+  - Track C: `ios/Taption/UX/Release/SubtitleBoundarySnapping.swift`,
+    `ios/Taption/UX/Release/NLEClipTrimStagedInteractionPolicy.swift`,
+    `ios/Taption/UI/Release/ContentViewModel+NLEMulticlip.swift`
+- Cross-references (no duplicate lanes): Track A ⊂ items
+  `nle-render-engine-restructure-retained-surfaces` +
+  `touch-latency-procreate-class-input-pipeline`; Track B extends
+  `manual-vad-cut-boundary-detection-ruler-snap-and-stt-alignment` and the
+  클립 분석 precise detector; Track C feeds
+  `clip-trim-editing-and-subtitle-clip-relative-sync`.
+
 ### `ipad-portrait-refinement-and-iphone-support`
 
 - Goal: include iPhone in the Release target while preserving iPad landscape and
@@ -1433,3 +1604,18 @@ new source fix.
   session is sole writer) as the KPD main dev chat's start prompt — current goal,
   priority 1-4, and clip-trim/subtitle decisions. Added a pointer memo at the top
   of Live Development Queue so the main chat reads that file first each cycle.
+- 2026-07-10: Added new item `commercial-editor-verified-architecture-adoption`
+  as Development Order #5 (count 15→16) from deep-research run `wf_9b46c6af-47e`
+  (105 agents, 23 confirmed / 2 refuted). Track A: six verified anti-jank
+  structures (Apple input mailbox / coalesced+predicted touches /
+  CAMetalDisplayLink pacing / VRR keep-warm / GPU-resident surfaces) mapped onto
+  existing perf lanes. Track B: max-recall +10 cut-detection plan — local code
+  gaps confirmed (1200-sample cap defeats slider on long videos, seek-based
+  sampling, same-scene jump-cut blindness, 0.45s NMS) + two-pass
+  over-detect-then-verify, gradual-transition midpoint emission, NMS scaling,
+  gated TransNet V2 CoreML spike (MIT; ready CoreML path REFUTED 0-3 → spike
+  gate). Track C: Shotcut scrub/snapping patterns verified (GPL → clean-room);
+  ripple/roll command-model evidence collapsed in verification → proceed on our
+  own clip-trim item, optional follow-up pass. Also promoted `storage-cleanup-
+  backlog` from handoff KPD-070 (model-cleanup UI [owner approval] + E5RT cache
+  investigation) as a gated backlog line.
