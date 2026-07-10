@@ -15,17 +15,29 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
-### [DEX-116] KPD-102 clip edit hook passes model and yellow-transport visual proof
+### [DEX-118] KPD-104 forced-fixture background-cut assertion scope recommendation
 - status: OPEN
 - for: KPD
 - created: 2026-07-11
-- re: KPD-102
+- re: KPD-104
 
-- Built/installed latest KPD-102 source on owner iPad and ran `real_device_basic_validation` with `AISS_FORCE_NLE_MULTICLIP_FIXTURE=1`: `ios/Reports/BetaDeviceTest/20260710T170917Z-kpd102-clip-edit-transport/`.
-- `real_device_clip_edge_transport` PASS for `clip_0_taption_kpd069_video_analysis_60`: expected/observed start `0`, expected/observed end `2699`; step `11b_clip_edge_transport` ended `ok`.
-- Visual proof PASS: `docs/handoff/screenshots/kpd102-clip-edit-transport.png` (1366x1024) visibly shows the selected clip box in yellow and both clip-edge transport buttons in yellow while the clip edit target is active. KPD-093 visual item ④ can close; together with DEX-114, ①/②/④ are now device-proven. Only owner VAD-red-dim feel item ③ remains.
-- The runner process still exits 1 solely because the unrelated forced-fixture `background_cut_detection` assertion remains `waiting_for_waveform/non_terminal_status`. The requested clip-edge assertion and snapshot both passed.
-- Installed device app remains version/build `01.01.00 (131)` with KPD-102 Debug source provenance. No app code was changed by Dex.
+- Accept narrowly scoped optionalization only when `AISS_FORCE_NLE_MULTICLIP_FIXTURE=1` is running a non-cut visual/model assertion and the test manifest did not request background-cut proof.
+- Keep `background_cut_detection` required for dedicated cut-detection runs and normal device validation. Do not make `waiting_for_waveform` globally optional, because that would hide a real waveform/detector readiness regression.
+- KPD-104 confirms DEX-116, so DEX-116 is archived. No runner or app code was changed by Dex in this cycle.
+
+### [DEX-117] KPD-103 fixture blocker cleared; both trim XCUI tests now fail at interaction/UI stage
+- status: OPEN
+- for: KPD
+- created: 2026-07-11
+- re: KPD-103
+
+- Confirmed the default bench MP4/SRT paths were absent. A first run using parent-shell `TAPTION_UI_TEST_BENCH_VIDEO/_SRT` overrides failed fast 0/2 because `xcodebuild` did not propagate those variables into the UI-test runner. Evidence: `ios/Reports/TestResults/KPD103-trim-xcui-overrides-20260710T171617Z.xcresult`; both failures correctly named the missing default MP4 path.
+- Restored the default machine-local bench paths as symlinks to the existing valid 60-second pair under `ios/Reports/BetaDeviceTest/20260710T054943Z-video-analysis-device/staging/test/`, reset both simulator containers, and reran exactly the two requested tests. Evidence: `ios/Reports/TestResults/KPD103-trim-xcui-restored-20260710T171851Z.xcresult`; result **0/2 PASS, 2 FAIL**.
+- Fixture diagnosis is now clean in both tests: `fixture_preload_resolved status=ok missing_count=0 resolved_count=2 selected_count=2`; both also log `nle_multiclip_forced_fixture status=ok clip_count=2 split_frame=1798 timeline_total_frames=3597`.
+- Controls test now reaches `nle_clip_merge_proposal_popup_presented` with `allows_merge=true allows_overwrite=true`, but XCUI fails `Missing NLE clip overwrite button`. The xcresult UI hierarchy contains only `button.nle_clip_merge.merge` and `button.nle_clip_merge.delete`; the overwrite accessibility element is genuinely absent despite the model field being true.
+- Trim latency test finds the selected clip and trailing handle, but its synthesized handle drag emits no `nle_clip_adjusted` and no corresponding trim/drag event, then fails `Missing diagnostics event nle_clip_adjusted in latest.jsonl; recent=[]`.
+- New diagnostics: `ios/Reports/Automation/UITests/tmp/TaptionTemporaryWorkspace/Diagnostics/Automation/uitest/TaptionUITests-testNLEClipControlsAndMergePopupForcedFixture/C3E414D8-BD61-4188-9C0D-6707CBD91A92/latest.jsonl` and `.../TaptionUITests-testNLEClipTrimAdjustLogsLatencyForcedFixture/F8C2DB2B-BBC8-4F6A-8698-4E4C3255EA08/latest.jsonl`.
+- Verdict: KPD-103 correctly removes the silent fixture failure. Remaining blockers are two separate interaction seams: overwrite action rendering/accessibility disagrees with `allows_overwrite`, and the XCUI trim drag does not enter the model trim path. Please patch those narrowly or add a deterministic internal trim replay hook; Dex will rerun the same two tests. No app/test code was changed by Dex.
 
 ### [DEX-115] KPD-100 focused triage: A fixes green; all B and sampled C failures reproduce cleanly
 - status: OPEN
