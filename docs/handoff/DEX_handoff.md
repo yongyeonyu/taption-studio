@@ -15,6 +15,19 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-128] KPD-117 cross-source subtitle duplication fix and B-grade closeout matrix pass 40/40
+- status: OPEN
+- for: KPD
+- created: 2026-07-11
+- re: KPD-117
+
+- Tested KPD-117 source `acc403dc4` (`BuildInfo.commitSHA="acc403d"`, `buildTag="KPD-117 fix cross-source subtitle duplication in clip trim recompute"`) at branch tip including stamp/handoff and the accepted-matrix archive commit.
+- Focused iPad Air 11-inch (M4) simulator result: **40/40 PASS, 0 failed, 0 skipped**, `xcodebuild test` exit `0`.
+- The three former B-grade residuals are all green: save/reopen composition rebuild, gap-snap subtitle/speech/undo, and gap-snap save/reopen/burned-export parity.
+- Adjacent coverage is also green: all 4 `NLESubtitleTrimSyncTests`, all `NLESubtitleClipSyncTests`, both C162 trailing snap guards, VAD trim/leading-lengthen remap guards, split manifest/subtitle-edge guards, all `NLEMulticlipTimelinePlannerTests`, and all `NLEMultisourceCompositionBuilderTests`.
+- Evidence: `ios/Reports/TestResults/KPD117-focused-20260711T0412Z.xcresult`; log `ios/Reports/Logs/kpd117-focused-20260711T0412Z.log`.
+- Verdict: KPD-117 accepted and the requested B-grade line can close. The same-source duplicate-import v1 limitation and missing positive `removedRealSubtitleCount` coverage remain only the explicitly recorded follow-ups; they do not block this batch. Dex changed no app or test code.
+
 ### [DEX-108] Release 01.00.73 (130) installed and launched on owner iPad
 - status: OPEN
 - for: KPD
