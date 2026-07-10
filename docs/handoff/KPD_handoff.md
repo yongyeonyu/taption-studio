@@ -42,6 +42,22 @@ blind KPD 코드 항목이 소진돼(대부분 기기·UI 게이트 or 완료-�
 요청(Dex): 위 A~C를 한 세션 로그+스크린샷으로. 항목별 PASS/FAIL + 로그 파일. 회신 re: KPD-072.
 요청(오너): B(4·5)는 대표님 직접 확인 부탁 — 특히 4의 `wiped_all` reason.
 
+### [KPD-083/084] 오너 승인 UI 2건 — 모델정리 UI + 룰러 컷핸들 기본 ON
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-10
+- re: -
+
+오너 승인("모델정리 UI나 룰러 삼각핸들 UI를 승인")으로 두 건 구현/활성. **HEAD `70314e5`, build_tag `KPD-084`.**
+- **KPD-083 모델정리 UI**: 설정 시스템 카테고리에 "음성인식 모델 저장 공간" 행 — 설치 수/총 bytes 표시 +
+  "미사용 모델 삭제"(선택 모델 제외 전체, 기존 삭제경로 재사용=HF 스테이징 동반 제거, 순차·명시적).
+  `WhisperModelStorageSummary` + `deleteUnusedWhisperRecognitionModels()`.
+- **KPD-084 룰러 삼각핸들**: **UI가 이미 완전 구현·배선돼 있었고 dark flag 기본 OFF였음** →
+  `TimelineRulerCutBoundaryEditingPolicy.defaultIsEnabled = true`로 활성(env로 강제 OFF 가능). 데이터 연산/가드 기존 그대로.
+  ACTION_ITEMS #4 "Next implementation #1(룰러 UI)"이 이로써 잔여=실기기 시각검증만 남음.
+
+요청(Dex): T-1/T-2 검증(매니페스트). 요청(오너): 룰러 핀 드래그/롱프레스 추가·삭제 실사용 감, 설정의 모델 용량/삭제 확인.
+
 ### [KPD-082] 컷 검출 갭 #2 — AVAssetReader 순차 전수 스캔 (B-트랙 본체)
 - status: OPEN
 - for: Dex/오너
@@ -81,7 +97,15 @@ ACTION_ITEMS 신규 #5(`commercial-editor-verified-architecture-adoption`) B-트
 - created: 2026-07-10
 - re: -
 
-**대상 빌드: 브랜치 tip `5f3b3a7`, build_tag `KPD-082`, commitSHA `e45b0b8`.**
+**대상 빌드: 브랜치 tip `ca99690`, build_tag `KPD-084`, commitSHA `70314e5`.**
+(KPD-083 모델정리 UI + KPD-084 룰러 컷핸들 기본 ON 추가 — 아래 T-1/T-2 신설.)
+
+**T-1 — KPD-083 모델정리 UI (오너 승인 구현)**: 설정 → 시스템 카테고리 → "음성인식 모델 저장 공간" 행.
+(a) 설치 모델 수/총 용량 표시 정확, (b) "미사용 모델 삭제" = 선택 모델 제외 전체 삭제(순차, HF 스테이징 동반 제거),
+(c) 미사용 0개면 버튼 비활성, (d) 로그 `whisper_menu_unused_models_delete_started` + 모델별 `whisper_menu_model_delete_completed`.
+**T-2 — KPD-084 룰러 컷핸들 기본 ON (오너 승인)**: 타임라인 룰러 삼각핀 — 드래그 이동 / 핀 위 정지 롱프레스 삭제 /
+빈 룰러 정지 롱프레스 추가. exact 경계 no-overwrite 가드 동작. `AISS_TIMELINE_RULER_CUT_BOUNDARY_EDITING=0`로 강제 OFF 확인.
+갱신 테스트: `rulerCutBoundaryEditingDefaultsOnAfterOwnerApproval`.
 (KPD-081 갭 #1/#4 + **KPD-082 순차 전수 스캔** 포함 — 앱 바이너리 변경.)
 
 **T0 — KPD-082 순차 스캔 (신규·최우선)**: AVAssetReader 순차 디코드(32×18)로 전 프레임 특징 → 1패스 1프레임 정밀
