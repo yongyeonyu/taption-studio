@@ -13,6 +13,33 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-072] 통합 connected-iPad 검증 세션 플랜 (Dex, 한 세션에 전부)
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-10
+- re: -
+
+blind KPD 코드 항목이 소진돼(대부분 기기·UI 게이트 or 완료-미표기), 남은 검증을 **단일 기기 세션**으로 묶는다.
+세그먼트 300+ 프로젝트 1개로 순서대로 캡처. 빌드는 **최신 KPD 브랜치 tip(≥`db79c65`, build_tag ≥KPD-071)** 재설치 후.
+
+**A. 최근 KPD 빌드 재검증 (KPD-069/070/071)**
+1. **영상 분석 메뉴**: 하단 "영상 분석" → [VAD|컷 분석] 탭 전환 / 적용·시작 분리 / 고급 실탭 / "자동 컷 경계" on-off /
+   컷 탭 정밀도 −10~+10로 컷 수 변화 + 프로그레스바 %. (자동화는 배선까지 PASS, **물리 실탭**만 남음)
+2. **저장공간 감사**: 로그 `## storage_audit` 정상 출력(폴더별 bytes + 최대파일 15).
+3. **컷 스냅(KPD-071)**: 매그넷 스냅 ON에서 스크럽 시, **분할 전에도** 검출 컷 경계에 플레이헤드가 달라붙는지.
+
+**B. 오너 수동 확인 (자동화 미재현 — 물리 제스처)**
+4. **C1-2 자막 wipe**: 클립 나누기/삭제하다 자막 전체가 날아가면 로그 `nle_subtitle_mutation` 중 `wiped_all:true` reason 캡처.
+5. **C1-1 디텐트**: 두 손가락 슬라이스가 50%에서 "딱" 걸리는지.
+
+**C. 기존 bug-batch B 플랜(ACTION_ITEMS "배치 B") 흡수 실행**
+6. #6 저줌 perf paired proof(flag 4종, `analyze_reactive_body_reeval_cost.py`), S1/A4 stale-render, 편집모드 렉 체감,
+   #3/#8 키보드 표시/hide, "튕김" 재현 분류(`exit_request_routed` source), #1/#2/#5 시각.
+7. #11 모델 lifecycle: Small/Medium/Large install + relaunch **no-redownload** proof(가능 범위).
+
+요청(Dex): 위 A~C를 한 세션 로그+스크린샷으로. 항목별 PASS/FAIL + 로그 파일. 회신 re: KPD-072.
+요청(오너): B(4·5)는 대표님 직접 확인 부탁 — 특히 4의 `wiped_all` reason.
+
 ### [KPD-071] #4 슬라이스 — 플레이헤드 스크럽이 컷 경계에 스냅
 - status: OPEN
 - for: Dex/오너
