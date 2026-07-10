@@ -31,6 +31,7 @@ struct PadBottomMenuBarView: View {
     let isVoiceScriptRecordingActive: Bool
     let isVideoLoaded: Bool
     let isPlaying: Bool
+    var isClipEditTargetActive = false
     let onJumpBackward: () -> Void
     let onStepBackwardFrame: () -> Void
     let onTogglePlayback: () -> Void
@@ -111,6 +112,7 @@ struct PadBottomMenuBarView: View {
                 FooterVideoTransportControlsView(
                     isVideoLoaded: isVideoLoaded,
                     isPlaying: isPlaying,
+                    isClipEditTargetActive: isClipEditTargetActive,
                     compact: false,
                     size: transportButtonSize,
                     iconFontSize: transportIconSize,

@@ -283,6 +283,7 @@ extension EditorCanvasView {
             FooterVideoTransportControlsView(
                 isVideoLoaded: isVideoLoaded,
                 isPlaying: isPlaying,
+                isClipEditTargetActive: isClipTransportJumpActive,
                 compact: false,
                 size: transportButtonSize,
                 iconFontSize: transportIconSize,
@@ -446,6 +447,12 @@ extension EditorCanvasView {
             )
             syncEditingBoundaryJumpEditingTarget(at: frame)
         }
+    }
+
+    /// True while `<<` / `>>` target the selected clip's edges — drives the
+    /// yellow transport tint that mirrors the selected-clip border color.
+    var isClipTransportJumpActive: Bool {
+        selectedClipTransportJumpEdgeTarget(direction: .forward) != nil
     }
 
     /// In clip edit mode with a selected NLE clip, `<<` / `>>` retarget to

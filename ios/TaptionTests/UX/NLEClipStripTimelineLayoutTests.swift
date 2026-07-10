@@ -371,7 +371,7 @@ struct NLEClipStripTimelineLayoutTests {
             to: "} else if videoState.totalFrames > 0, layout.isPlayheadVisible"
         )
 
-        #expect(spineBranch.contains("TimelineTrackHostView("))
+        #expect(spineBranch.contains("TimelineSegmentSurfaceHostView("))
         #expect(spineBranch.contains("layout.isPlayheadVisible, showsPlayheadMarker"))
         #expect(spineBranch.contains("TimelineViewportLocalizedPlayheadView("))
         #expect(spineBranch.contains("showsMarker: true"))

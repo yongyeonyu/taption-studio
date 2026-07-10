@@ -469,6 +469,45 @@ extension ContentViewModel {
         )
         logRealDeviceValidationStep("11_special_buttons_navigation", phase: specialNavigationPassed ? "ok" : "failed", proofLogger: proofLogger)
 
+        // KPD-093 clip-edge transport: with a selected NLE clip, << / >> jump
+        // to the clip's first/last frame. Model-route proof + a snapshot with
+        // the clip selected (yellow box border + yellow transport tint) —
+        // the visual seam DEX-109 reported missing for the owner gestures.
+        logRealDeviceValidationStep("11b_clip_edge_transport", phase: "started", proofLogger: proofLogger)
+        let clipEdgeClip = nleTimelineClips.first(where: { $0.id == selectedNLEClipID }) ?? nleTimelineClips.first
+        if let clipEdgeClip {
+            selectedNLEClipID = clipEdgeClip.id
+            let expectedStart = max(0, clipEdgeClip.timelineStartFrame)
+            let expectedEnd = max(expectedStart, clipEdgeClip.timelineEndFrame - 1)
+            jumpToSelectedNLEClipEdge(.end)
+            let frameAtClipEnd = videoState.currentFrame
+            jumpToSelectedNLEClipEdge(.start)
+            let frameAtClipStart = videoState.currentFrame
+            let clipEdgePassed = frameAtClipEnd == expectedEnd && frameAtClipStart == expectedStart
+            record(clipEdgePassed)
+            logRealDeviceValidationAssertion(
+                "real_device_clip_edge_transport",
+                passed: clipEdgePassed,
+                fields: [
+                    "clip_id": .string(clipEdgeClip.id),
+                    "expected_start_frame": .int(expectedStart),
+                    "expected_end_frame": .int(expectedEnd),
+                    "frame_at_clip_end": .int(frameAtClipEnd),
+                    "frame_at_clip_start": .int(frameAtClipStart),
+                    "probe_method": .string("model_equivalent_for_clip_edge_jump")
+                ],
+                proofLogger: proofLogger
+            )
+            await captureBetaDeviceTestVisualSnapshot(
+                label: "real_device_11b_clip_edge_transport",
+                configuration: configuration,
+                proofLogger: proofLogger
+            )
+            logRealDeviceValidationStep("11b_clip_edge_transport", phase: clipEdgePassed ? "ok" : "failed", proofLogger: proofLogger)
+        } else {
+            logRealDeviceValidationStep("11b_clip_edge_transport", phase: "skipped_no_clips", proofLogger: proofLogger)
+        }
+
         logRealDeviceValidationStep("12_keyboard_hide_routes", phase: "started", proofLogger: proofLogger)
         togglePlayback(preservingSelectionForEditing: true)
         try? await Task.sleep(nanoseconds: 450_000_000)

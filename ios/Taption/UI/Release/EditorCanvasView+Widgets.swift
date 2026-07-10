@@ -872,6 +872,7 @@ extension EditorCanvasView {
                     || voiceInputSpeechSessionState?.phase == .finalizing,
                 isVideoLoaded: isVideoLoaded,
                 isPlaying: isPlaying,
+                isClipEditTargetActive: isClipTransportJumpActive,
                 onJumpBackward: {
                     handleEditingPlaybackBoundaryJump(
                         direction: .backward,

@@ -31,16 +31,8 @@ enum NLEClipStripVisualStyle {
         Color(red: 1.0, green: 216.0 / 255.0, blue: 74.0 / 255.0)
     }
 
-    static var selectedForeground: Color {
-        Color.black.opacity(0.92)
-    }
-
     static var filenameForeground: Color {
         Color.white
-    }
-
-    static var selectedStroke: Color {
-        Color.black.opacity(0.56)
     }
 
     static var clipBoxStroke: Color {

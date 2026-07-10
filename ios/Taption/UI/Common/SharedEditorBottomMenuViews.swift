@@ -22,6 +22,7 @@ struct BottomMenuBarView: View {
     let isVoiceScriptRecordingActive: Bool
     let isVideoLoaded: Bool
     let isPlaying: Bool
+    var isClipEditTargetActive = false
     let onJumpBackward: () -> Void
     let onStepBackwardFrame: () -> Void
     let onTogglePlayback: () -> Void
@@ -83,6 +84,7 @@ struct BottomMenuBarView: View {
                     isVoiceScriptRecordingActive: isVoiceScriptRecordingActive,
                     isVideoLoaded: isVideoLoaded,
                     isPlaying: isPlaying,
+                    isClipEditTargetActive: isClipEditTargetActive,
                     onJumpBackward: onJumpBackward,
                     onStepBackwardFrame: onStepBackwardFrame,
                     onTogglePlayback: onTogglePlayback,
@@ -123,6 +125,7 @@ struct BottomMenuBarView: View {
                     isVoiceScriptRecordingActive: isVoiceScriptRecordingActive,
                     isVideoLoaded: isVideoLoaded,
                     isPlaying: isPlaying,
+                    isClipEditTargetActive: isClipEditTargetActive,
                     onJumpBackward: onJumpBackward,
                     onStepBackwardFrame: onStepBackwardFrame,
                     onTogglePlayback: onTogglePlayback,
@@ -643,6 +646,10 @@ struct FooterMenuIconLabel: View {
 struct FooterVideoTransportControlsView: View {
     let isVideoLoaded: Bool
     let isPlaying: Bool
+    /// Clip edit mode with a selected clip: `<<` / `>>` jump to the clip's
+    /// edges, so they adopt the selected-clip yellow (the same selection-color
+    /// language commercial editors use) to show what the jump now targets.
+    var isClipEditTargetActive = false
     var compact = false
     var size: CGFloat? = nil
     let iconFontSize: CGFloat
@@ -664,10 +671,12 @@ struct FooterVideoTransportControlsView: View {
                 symbolName: "backward.fill",
                 accessibilityID: "button.video.prevCut",
                 isEnabled: isVideoLoaded,
-                accentColor: Color.playheadAccent(
-                    for: .moving,
-                    whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
-                ),
+                accentColor: isClipEditTargetActive
+                    ? NLEClipStripVisualStyle.selectedClipBoxStroke
+                    : Color.playheadAccent(
+                        for: .moving,
+                        whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
+                    ),
                 showsAccent: true,
                 compact: compact,
                 size: size ?? (compact ? 30 : 32),
@@ -749,10 +758,12 @@ struct FooterVideoTransportControlsView: View {
                 symbolName: "forward.fill",
                 accessibilityID: "button.video.nextCut",
                 isEnabled: isVideoLoaded,
-                accentColor: Color.playheadAccent(
-                    for: .moving,
-                    whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
-                ),
+                accentColor: isClipEditTargetActive
+                    ? NLEClipStripVisualStyle.selectedClipBoxStroke
+                    : Color.playheadAccent(
+                        for: .moving,
+                        whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
+                    ),
                 showsAccent: true,
                 compact: compact,
                 size: size ?? (compact ? 30 : 32),
