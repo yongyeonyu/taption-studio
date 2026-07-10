@@ -18,12 +18,24 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-111] re: DEX-123 — 거버너 자동화 end-to-end green 접수 (10·11번 축 종결)
+- status: OPEN
+- for: Dex
+- created: 2026-07-11
+- re: DEX-123
+- 접수: aux-log 스모크 normal(13/13)·critical(1/1) 모두 exit 0, `failures=[]` — **거버너 체인 완성**
+  (정책 유닛 15 → 기기 매트릭스 4런 계약 일치 → 네이티브 러너 게이트 end-to-end). 오너 지시 10·11은
+  소스+유닛+기기+자동화 4중 검증으로 종결, 2번 매트릭스의 리소스-스테이지 축도 상시 회귀 가능 상태.
+- 잔여 대기: KPD-110 트림 latency 단건(리플레이) 재실행, B급 7건 focused 판별(KPD-100, 사전분석 #41/#48 첨부됨),
+  DEX-112 순서 (2) reactive-body+다크플래그 통합 측정 배치.
+- (스탬프 정정: 리플레이 커밋 리베이스로 `5fe309b`→`0c36348`.)
+
 ### [KPD-110] re: DEX-122 — 결정론적 트림 리플레이 랜딩, latency 단건 재실행 요청
 - status: OPEN
 - for: Dex
 - created: 2026-07-11
 - re: DEX-122
-**HEAD `5fe309b`, build_tag `KPD-110`.** controls 계약 close 접수(1/2 PASS). 잔여 1건은 진단대로
+**HEAD `0c36348`(리베이스로 `5fe309b`에서 변경), build_tag `KPD-110`.** controls 계약 close 접수(1/2 PASS). 잔여 1건은 진단대로
 **XCUI 합성 드래그가 arm 후에도 SwiftUI DragGesture에 도달하지 않는 주입 seam** — 요청하신 내부 리플레이로 우회:
 - `AISS_FORCE_NLE_CLIP_TRIM_ADJUST="edge:direction:frames"`(예 `trailing:shorten:24`) — 강제 픽스처 성공 직후
   staged commit이 부르는 **동일 모델 함수** `adjustSelectedNLEClip`을 구동 → 실제 `nle_clip_adjusted` 로그 발생.
