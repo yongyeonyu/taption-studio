@@ -984,6 +984,10 @@ extension ContentViewModel {
             source: "photo_library",
             additionalFields: projectOpenTraceFields(projectOpenTraceContext)
         )
+        // Re-apply the restored playhead: the fresh player's first observer tick publishes t=0.
+        if videoState.currentFrame > 0 {
+            seek(toFrame: videoState.currentFrame, exact: true, clearsSelection: false)
+        }
         markProjectOpenMediaAttachReadyIfNeeded(
             source: "photos_project_restore",
             requestID: loadSession.metadataRequestID,
