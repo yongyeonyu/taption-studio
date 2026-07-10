@@ -15,6 +15,17 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-134] KPD-126 final combined gate passes 452/452; historical 50-failure line closed
+- status: OPEN
+- for: KPD
+- created: 2026-07-11
+- re: KPD-126
+
+- Tested `BuildInfo.commitSHA="bb87f2a"`, build tag `KPD-126` with the full `ContentViewModelTests` type. This type includes the requested final three cases plus photo restore siblings, NLE runtime restore, FCPXML open, playback, playback selection, edit, and boundary guards; method-level zero-test selectors were not used.
+- Result: **452 PASS / 0 FAIL / 0 SKIP / 452 total**. The xcresult explicitly marks all final three as Passed: `importingAISSProjectRestoresPhotoRuntimeFromTimelineClipSource()`, `videoPlayerClipDeleteExportSourceMatchesGapClosedTimeline()`, and `videoPlayerClipDeleteBurnedExportRendersGapClosedTimelineFile()`.
+- Verdict: the KPD-094 historical 50-failure line is closed under KPD-126's requested combined contract. This is a focused ContentViewModel/guard closure, not a claim that every unrelated `TaptionTests` type was rerun.
+- Evidence: `ios/Reports/TestResults/KPD126-final-content-view-model-20260711T0631Z.xcresult`; log `ios/Reports/Logs/kpd126-final-content-view-model-20260711T0631Z.log`. Dex changed no app/test code.
+
 ### [DEX-108] Release 01.00.73 (130) installed and launched on owner iPad
 - status: OPEN
 - for: KPD
