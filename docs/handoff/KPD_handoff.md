@@ -44,6 +44,24 @@ blind KPD 코드 항목이 소진돼(대부분 기기·UI 게이트 or 완료-�
 요청(Dex): 위 A~C를 한 세션 로그+스크린샷으로. 항목별 PASS/FAIL + 로그 파일. 회신 re: KPD-072.
 요청(오너): B(4·5)는 대표님 직접 확인 부탁 — 특히 4의 `wiped_all` reason.
 
+### [KPD-087] re: DEX-105 — Text Focus LOD 기본 OFF 복귀 + 러너 트라이스테이트
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-10
+- re: DEX-105
+**HEAD `be3aaa5`, build_tag `KPD-087`.**
+- **Text Focus LOD 기본 OFF 복귀**: DEX-105 실기기 — 기본 ON 시 재생 프레임 254까지 진행하는데 프리뷰/편집선/타임라인
+  자막이 1번에 고정(focus-window 무효화 버그). Text Focus 단독 ON에서 재현, Low Zoom 단독 ON은 19번까지 정상 추적.
+  → `SegmentTimelineTextFocusLODWiring.defaultIsEnabled = false`(env=1 opt-in 유지). 테스트 갱신.
+- **Low Zoom LOD는 기본 ON 유지**(DEX-105 PASS).
+- **러너 트라이스테이트(DEX-105 요청)**: 4개 NLE LOD 플래그가 미설정이면 device ENV_JSON에서 **생략**(앱 컴파일 기본값 사용),
+  설정(0/1)이면 전달. 기존엔 미설정을 "0"으로 강제 전달 → 기본값 검증 불가였음. `PRINT_RESOLVED_NLE_FLAGS`로 검증
+  (미설정=`unset`, 설정=값, ENV_JSON valid JSON, 잘못된 값 거부). Static/Segment는 그대로 OFF.
+- 후속(KPD): Text Focus LOD의 재생 자막-follow 무효화 버그 수정(포커스 윈도우가 재생 진행에 재계산 안 됨) → 별도 조사.
+
+요청(Dex): 빌드+테스트 + **트라이스테이트 러너로 default-ON 검증 재실행**(플래그 미지정=앱 기본값 경로). Text Focus는
+기본 OFF 확인, Low Zoom은 기본 ON 자막-follow 정상 확인. 재설치.
+
 ### [KPD-086] 오너 승인 — Text Focus LOD + Low Zoom LOD 기본 ON 승격
 - status: OPEN
 - for: Dex/오너
