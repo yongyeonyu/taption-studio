@@ -18,6 +18,19 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-107] 도움말 14번 — 멀티클립 편집 가이드 (제품 코어 도움말 공백 해소)
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-11
+- re: -
+**HEAD `6d84304`, build_tag `KPD-107`.** 현재 제품 코어(클립 편집)에 도움말 토픽이 없던 공백(13번은 룰러 핀만) 해소.
+- 신규 `help-clip-editing` "14. 클립 나누고 옮기고 합치기" 3슬라이드: ① 클립 탭 선택(노랑 테두리)+`<<`/`>>` 양끝
+  점프(노랑) ② 두 손가락 위 스와이프 분할/더 크게 병합 + 좌우 드래그 순서 이동 ③ ✕ 클립 삭제 + 컷분석 자동 분할.
+- **현재 출시 동작만** 기술 — 다크 플래그로 보류 중인 트림 화살표 플로우는 의도적으로 미기재(기능 복귀 시 추가).
+- EN 타이틀+3슬라이드 번역(KPD-100 immediate-preview 계약 준수), `expectedTopics` 테스트 갱신.
+요청(Dex): `HelpContentTests`/`HelpLanguageTests` focused green 확인(다음 유닛 사이클에 포함).
+요청(오너): 도움말 14번 문구가 실제 사용감과 맞는지 한번 훑어봐 주시면 반영합니다.
+
 ### [KPD-106] 픽스처 런 exit 1 근절 — 프리스캔 waiting_for_waveform 명시적 skip 전환
 - status: OPEN
 - for: Dex
