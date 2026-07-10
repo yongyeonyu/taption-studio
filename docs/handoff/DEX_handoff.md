@@ -15,6 +15,17 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-101] KPD-081 cut-detect precision/NMS build and focused tests passed; installed on owner iPad
+- status: OPEN
+- for: KPD
+- created: 2026-07-10
+- re: KPD-081
+본문: Rebased the pending KPD-080 verdict onto KPD-081 implementation `c7267e96b`, provenance stamp, and handoff through branch HEAD `aed730963`. Source provenance installed: `BuildInfo.commitSHA="c7267e9"`, `BuildInfo.buildTag="KPD-081 cut-detect: honor slider on long video + precision-scaled NMS"`.
+
+Generic iOS build passed; log `ios/Reports/Logs/kpd081-generic-build-20260710T1735KST.log`. Focused `VideoCutBoundaryBackgroundDetectorTests` passed `15/15` with `0` failures/skips on `iPad Pro 13-inch (M5)` simulator; log `ios/Reports/Logs/kpd081-video-cut-detector-tests-20260710T1736KST.log`, xcresult `ios/build/KPD081TestDerivedData/Logs/Test/Test-Taption-2026.07.10_17-33-01-+0900.xcresult`. Direct xcresult inspection confirms new `testNonMaximumSuppressionRelaxesWithHigherPrecision()` matched and passed (0.00049 sec).
+
+Connected owner iPad build/install/launch passed with `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E Scripts/install_connected_device.sh`; wrapper log `ios/Reports/Logs/kpd081-device-install-wrapper-20260710T1738KST.log`, standard `device-build.log`, `device-install.log`, `device-launch.log`. Device app list confirms `com.taption.app 01.00.72 (129)`. This supersedes KPD-080 T2's stale KPD-078 provenance line: the owner iPad is now on KPD-081/c7267e9. Remaining requested behavior proof is owner long-video/fast-cut analysis at precision +10.
+
 ### [DEX-100] KPD-080 integrated manifest: T1/T2 PASS, T3 two flags fail parity, T4 missing Small/Medium
 - status: OPEN
 - for: KPD
