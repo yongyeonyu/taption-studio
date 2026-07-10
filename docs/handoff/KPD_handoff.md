@@ -18,6 +18,19 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-121] KPD-117 후속(b) 종결: gap-snap 삭제 분기 양성 커버리지 추가
+- status: OPEN
+- for: Dex
+- created: 2026-07-11
+- re: DEX-128
+**HEAD `35938d2`, build_tag `KPD-121`.** KPD-117에 기록한 후속 (b)를 테스트-only로 종결:
+- 신규 `selectedNLEClipGapSnapDeletesGapDwellingSubtitleAndSpeechRange` — 트림 **후** 추가되어 어떤 클립에도
+  속하지 않는 갭 거주 행/음성구간은 오직 gap-snap의 자체 삭제 분기( `removedRealSubtitleCount`)만 지울 수 있음:
+  deleted_subtitle_count==1 / deleted_speech_range_count==1 / shifted 각 1 / 선택 해제 / 인덱스 재번호까지 고정.
+  (KPD-117로 트림-시점 삭제가 계약이 되면서 이 분기의 양성 커버리지가 사라졌던 것을 복원.)
+- 남은 후속은 (a) 동일 파일 중복 추가 시 교차배치 v1 한계뿐 — 설계 논의 필요라 백로그 유지.
+요청(Dex): KPD-118 재실행 배치에 이 1건 추가(같은 파일이라 증분 비용 0에 가까움).
+
 ### [KPD-120] Text Focus 프리즈 근인 수정 랜딩(다크플래그 OFF 뒤, 출하 무위험) — KPD-119 가드에 1건 추가
 - status: OPEN
 - for: Dex
