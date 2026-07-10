@@ -723,9 +723,19 @@ nonisolated enum FinalCutProjectExport {
         for element in elements {
             let offsetString = timebase.timeString(frame: element.seqStartFrame)
             let durationString = timebase.timeString(frame: element.durationFrames)
-            let titles = placements.filter {
-                $0.startFrame >= element.seqStartFrame && $0.startFrame < element.seqEndFrame
-            }
+            // Owner decisions (2026-07-09, item #3): a subtitle straddling a cut
+            // boundary is SPLIT at the cut — each spine element renders only its
+            // intersection with the subtitle, so a spanning subtitle becomes one
+            // title per side, each clipped to the boundary. Fully-outside → not
+            // emitted. (The old start-containment filter handed the FULL duration
+            // to the element containing the start, overflowing past the cut.)
+            let titles: [(placement: CaptionPlacement, startFrame: Int, endFrame: Int)] =
+                placements.compactMap { placement in
+                    let start = max(placement.startFrame, element.seqStartFrame)
+                    let end = min(placement.endFrame, element.seqEndFrame)
+                    guard end > start else { return nil }
+                    return (placement, start, end)
+                }
             let openTag: String
             let closeTag: String
             switch element.kind {
@@ -738,18 +748,15 @@ nonisolated enum FinalCutProjectExport {
                 closeTag = #"            </gap>"#
             }
             lines.append(openTag)
-            for placement in titles {
+            for title in titles {
+                let placement = title.placement
                 // A nested <title>'s offset is parent-local: measured from the
                 // containing element's own start on the timeline, NOT the source
-                // in-point. So it is `subtitle.seqFrame − element.seqStart`
-                // (= subtitle.sourceFrame − clip.start), matching the proven
-                // single-clip path (title offset = seqFrame at clip offset 0s).
-                // The clip branch previously added `sourceStartFrame`, which put a
-                // subtitle in a clip trimmed to a late source in-point far past the
-                // clip's own length. Same formula for clip and gap now.
-                let localStartFrame = max(0, placement.startFrame - element.seqStartFrame)
+                // in-point — `clippedStart − element.seqStart`, matching the proven
+                // single-clip path. Duration uses the boundary-clipped range.
+                let localStartFrame = max(0, title.startFrame - element.seqStartFrame)
                 lines.append(contentsOf: [
-                    #"              <title ref="r3" lane="\#(placement.lane)" offset="\#(timebase.timeString(frame: localStartFrame))" duration="\#(timebase.timeString(frame: placement.endFrame - placement.startFrame))" name="\#(xmlAttribute(placement.subtitle.text))">"#,
+                    #"              <title ref="r3" lane="\#(placement.lane)" offset="\#(timebase.timeString(frame: localStartFrame))" duration="\#(timebase.timeString(frame: title.endFrame - title.startFrame))" name="\#(xmlAttribute(placement.subtitle.text))">"#,
                     #"                <param name="Position" key="9999/999166631/999166633/1/100/101" value="0 \#(calibratedYStr)"/>"#,
                     #"                <text>"#,
                     #"                  <text-style ref="ts1">\#(xmlText(placement.subtitle.text))</text-style>"#,

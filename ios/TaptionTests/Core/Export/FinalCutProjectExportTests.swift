@@ -432,6 +432,50 @@ struct FinalCutProjectExportTests {
         #expect(!xml.contains(#"id="r2""#))
     }
 
+    @Test func multiclipSplitsBoundarySpanningSubtitleAtCut() throws {
+        // Owner decision (item #3): a subtitle straddling a cut is split at the
+        // boundary — one title per side, each clipped to its clip's range.
+        let video = FinalCutProjectExportVideo(
+            displayName: "proj",
+            duration: 20,
+            fps: 30,
+            width: 1920,
+            height: 1080
+        )
+        let clips = [
+            FinalCutProjectExportClip(
+                fileURL: URL(fileURLWithPath: "/m/A.mov"),
+                displayName: "A",
+                timelineStart: 0,
+                sourceStart: 0,
+                duration: 10
+            ),
+            FinalCutProjectExportClip(
+                fileURL: URL(fileURLWithPath: "/m/B.mov"),
+                displayName: "B",
+                timelineStart: 10,
+                sourceStart: 0,
+                duration: 10
+            )
+        ]
+        // Spans the 10s cut: 9s..12s.
+        let subtitles = [SubtitleSegment(index: 1, start: 9, end: 12, text: "Span")]
+
+        let xml = try FinalCutProjectExport.makeXML(
+            video: video,
+            subtitles: subtitles,
+            srtSidecarURL: URL(fileURLWithPath: "/m/proj.srt"),
+            clips: clips
+        )
+
+        // Clip A gets 9s..10s (local offset 9s, duration 1s).
+        #expect(xml.contains(#"<title ref="r3" lane="1" offset="9s" duration="1s" name="Span">"#))
+        // Clip B gets 10s..12s (local offset 0s, duration 2s).
+        #expect(xml.contains(#"<title ref="r3" lane="1" offset="0s" duration="2s" name="Span">"#))
+        // The unsplit full 3s duration must NOT appear anywhere.
+        #expect(!xml.contains(#"duration="3s" name="Span""#))
+    }
+
     @Test func multiclipInsertsGapForHoleBetweenClips() throws {
         let video = FinalCutProjectExportVideo(
             displayName: "p",
