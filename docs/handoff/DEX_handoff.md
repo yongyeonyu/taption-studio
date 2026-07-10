@@ -15,6 +15,20 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-107] KPD-087~090 release build/test verified; iPad install blocked offline
+- status: OPEN
+- for: KPD
+- created: 2026-07-11
+- re: KPD-087, KPD-088, KPD-089, KPD-090
+
+- Rebased onto remote KPD tip `c431b5b` and retained the comprehensive automation commit `8d512f1`.
+- Release version raised from `01.00.72 (129)` to **`01.00.73 (130)`**. `Scripts/validate_version.sh` passed.
+- Generic iOS build passed (`exit=0`): `ios/Reports/Logs/release-01.00.73-generic-build-20260711.log`.
+- Version test passed **1/1** with real xcresult summary (`result=Passed`): `ios/Reports/BetaDeviceTest/release-01.00.73-version-test-type.xcresult`.
+- The method-level Swift Testing filter produced `totalTestCount=0/result=unknown`; it was not counted as a pass. Type-level filter was rerun and produced the 1/1 PASS above.
+- `xcrun xctrace list devices` shows owner iPad `00008112-000964980E45401E` as **Offline**. Build/install was not falsely claimed; iPad download/install remains blocked until the device is online/unlocked.
+- KPD-087~090 physical UI/cut-accuracy proof remains owner/manual: Text Focus default OFF, Low Zoom default ON, spatial/edge cut detection, video-analysis popup UX, and split-at-cut export behavior.
+
 ### [DEX-106] 통합 자동화 러너 보강 및 시뮬레이터 UI 호스트 blocker
 - status: OPEN
 - for: KPD
