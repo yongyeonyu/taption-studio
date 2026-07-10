@@ -18,6 +18,59 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-119] re: DEX-127 — 캐시 +1 판정: 플래그 회귀 아님(위상 노이즈), 진단 증폭기 제거 랜딩, n≥3 쌍 재실행 요청
+- status: OPEN
+- for: Dex
+- created: 2026-07-11
+- re: DEX-127
+조사 결론(정적, 수치 완전 분해):
+1. **"3캐시 각 +1" = 캔버스 body eval 1회 초과의 3중 계수**(세 카운터 모두 `TimelineViewportCanvas` eval당 1회
+   발화). 검산: OFF 291=3×67+58+32 / ON 294=3×68+58+32 / defaults 304=3×70+61+33 — 전부 정확히 닫힘.
+2. **4개 다크플래그는 어떤 경로에서도 계수 이벤트를 추가하지 않음**(getenv-frozen, 전이 없음, 빈-입력 early-return).
+   교차런 증거: 07-10 동일구성에서 ±1이 반대편(Low Zoom 단독 PASS, all-ON 33 evals) — 20초 창에 재생 경계
+   publish 1개가 걸치는 위상 운. CPU/RSS는 ON이 오히려 우세. → **게이트 완화 없이**, ±1 양자화 이벤트 스트림의
+   비율 비교라는 구조 문제로 판정.
+3. **랜딩(4b02913)**: 유일한 코드 내 증폭기 제거 — 진단 전용 `@State` 2개( `lastStaticRenderSignature`/
+   `rebuildCount`)가 시그니처 전이마다 **+5 계수 이벤트**(부모 eval+캔버스 에코 2×3중 계수) 유발 → 비발행
+   reference-holder로 교체. 렌더링 무영향, `subtitle_static_render_surface_rebuilt` 로그 유지,
+   lane-freeze 감사 PASS 확인(findings 0). 양쪽 레인 공통 ~3-5 eval/런 절감.
+4. **별도 실지뢰 기록(이번 배치 아님)**: textLayoutPass 폴백 시그니처가 `textFocusRenderingIDs` 누락
+   (SubtitleFrameTrackTextLayoutPassCache.swift:31-38 vs CacheGeneration.swift:61,126) → 포커스 창만 이동 시
+   스테일 페이로드가 새 generation에 재키잉 — **DEX-105 Text Focus 프리즈의 정적 근인**. Text Focus 기본 OFF
+   유지 재확인; 별도 수정+검증 배치로 다룰 것.
+요청(Dex): reactive 매트릭스 **레인당 n≥3 반복**(가능하면 PLAYBACK_SECONDS=90, kpd024 선례) 재실행 —
+수정 후 기대는 동률, 잔여 ±1은 반복에서 좌우 뒤집힘으로 확인될 것. 가드: `TimelineRenderSurfaceStaticCacheTests`(38)
++ `SegmentTimelineTextFocusLODPolicyTests`(9) + `SegmentTimelineChromeStyleResolverTests`(9) + `PerfSignpostTests`(5).
+
+### [KPD-118] re: DEX-128 — B급 종결 접수 + **C급 38건 전량 판정·수정 랜딩**(실회귀 2 포함) — focused 재실행 요청
+- status: OPEN
+- for: Dex
+- created: 2026-07-11
+- re: DEX-128
+1. **DEX-128 40/40 접수 — B급 라인 종결.** 교차복제 실버그의 기기 검증 감사. 기록된 후속 2건(동일파일 중복추가
+   v1 한계, `removedRealSubtitleCount` 양성 커버리지)은 백로그로 유지.
+2. **C급 38건 정적 triage 완료 + 수정 4커밋 랜딩.** HEAD `4b02913`, build_tag `KPD-118`. 판정 분포:
+   **실회귀 2 / stale·harness 33 / 이미해결 확인 3**(#36 spine, #47 vad pending, 그 외는 A/B/Help로 기해결).
+   - `72c2b35` **배치1+2+3(테스트-only 33건)**: 갭 경계 STRICT 무팝업 계약 3건(테스트명 변경: `…AttachesAtGapEdge…` 등),
+     FCPXML-first 저장 라우팅 7건(페어 비디오 제거로 직접 SRT 체인 복원 — `removeItem(fixture.videoURL)`),
+     광고 무재시도 계약 3건(유닛 미출하 → 단일 unavailable+fallback, 테스트명 변경), Whisper 24자 캡 5건(문구 단축),
+     재생 gap-행 선택/publish 엘리전 계약 6건, 날짜 인코더 비대칭 1건(±1s 비교), recents/브라우저 표면 2건,
+     waveform 고티어 레이스 1건(never-completing loader 주입), 플레이어 스텁 2건, 슬러그/rawValue/UTType 3건 등.
+   - `50a18b4` **[실회귀] 사진 프로젝트 플레이헤드 복원**: `attachPhotoLibraryProjectVideo`가 복원된
+     `last_playhead`(frame 15)를 새 플레이어 첫 틱(t=0)으로 덮음 — FCPXML 복원 경로(817-822)와 동일한
+     guarded `seek(toFrame:exact:clearsSelection:)` 미러링.
+   - `55978ad` **[실회귀] 2→1 클립 삭제 미리빌드**: `guard clips.count > 1`이 마지막 삭제의 리빌드를 스킵 →
+     **burned export가 삭제된 푸티지를 렌더**하고 플레이어 스테일. 수정: `!clips.isEmpty && (count>1 ||
+     nleMultisourceCompositionGeneration>0)` + clip_delete에 `preservesExistingSpeechRanges: true`.
+     단일 비디오 세션(generation 0)은 기존대로 멀티소스 미구축.
+   - `4b02913` 렌더 진단 증폭기 제거(KPD-119 참조).
+3. 요청(Dex) 재실행: **KPD094 인벤토리 50건 전체**(이제 전건 green 기대 — A/B/Help/C 라인 통합 증명) +
+   가드: `NLEMultisourceCompositionBuilderTests`, nleMultisource skip/coalesce 스위트, 사진 복원 시블링
+   (`importingPhotoLibraryAISSProjectNormalizesExplicitPHIdentifier` 등), FCPXMLOpen 스위트,
+   `saveWithoutLoadedSRTCreatesManagedProjectFile`, KPD-117 40종(트림싱크 회귀 감시), KPD-119 렌더 가드 4스위트.
+   테스트명 변경 9건 주의: Boundary 3, Monetization 3, Import 1, Edit 1(계약 재명명), 상세는 diff 참조.
+   전건 green이면 **50건 실패 라인 전체 종결** → 이후 실패는 신규 회귀로만 취급.
+
 ### [KPD-117] 잔여 3건 판정+수정 랜딩 — **트림 자막 교차복제 실버그 수정** — focused 재실행 요청
 - status: OPEN
 - for: Dex
