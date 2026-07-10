@@ -284,6 +284,7 @@ enum HelpLanguage: String, CaseIterable, Identifiable, Equatable {
             "help-styling": "11. Change Subtitle Style",
             "help-export": "12. Export Results",
             "help-ruler-cut-pins": "13. Edit Cut Boundaries with Ruler Pins",
+            "help-clip-editing": "14. Split, Move, and Merge Clips",
             "help-privacy-policy": "Privacy Policy",
             "help-open-source-licenses": "Open Source Licenses"
         ],
@@ -301,6 +302,7 @@ enum HelpLanguage: String, CaseIterable, Identifiable, Equatable {
             "help-styling": "11. 자막 스타일 바꾸기",
             "help-export": "12. 결과물 내보내기",
             "help-ruler-cut-pins": "13. 룰러 컷 핀으로 컷 경계 편집",
+            "help-clip-editing": "14. 클립 나누고 옮기고 합치기",
             "help-privacy-policy": "개인정보 처리방침",
             "help-open-source-licenses": "오픈소스 라이선스"
         ],
@@ -501,6 +503,13 @@ enum HelpLanguage: String, CaseIterable, Identifiable, Equatable {
             return "Long-press a pin without moving it to delete that cut boundary. Long-press an empty spot on the ruler to add a new cut boundary there."
         case "help-ruler-cut-pins-slide-3":
             return "Cut boundaries are magnetic snap targets: playhead scrubs and subtitle boundary drags stick to them. Turn on Subtitle Auto Snap in cut analysis to align nearby subtitles to the boundary."
+        // help-clip-editing
+        case "help-clip-editing-slide-1":
+            return "Tap a clip box on the timeline to select it — the selected clip shows a yellow border. While selected, the << and >> buttons turn yellow and jump to the clip's first/last frame."
+        case "help-clip-editing-slide-2":
+            return "Swipe up with two fingers over the clip area to split the clip at the playhead; swipe further up to delete the nearest cut boundary and merge the clips. Drag the selected clip left or right to reorder it."
+        case "help-clip-editing-slide-3":
+            return "Use the ✕ button on the video frame to delete the current clip. Run cut analysis from the Video Analysis menu to split clips automatically at detected cut boundaries."
         // help-privacy-policy
         case "help-privacy-policy-slide-1":
             return "Taption is an iPad subtitle editor. This policy explains how the app handles files, purchases, permissions, and app data."

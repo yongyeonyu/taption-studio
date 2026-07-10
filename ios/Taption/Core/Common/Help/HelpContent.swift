@@ -286,6 +286,25 @@ enum HelpContent {
             ]
         ),
         topic(
+            id: "help-clip-editing",
+            title: "14. 클립 나누고 옮기고 합치기",
+            summary: "클립을 선택해 분할·이동·삭제하고, 컷분석 결과로 자동 분할합니다.",
+            slides: [
+                (
+                    imageName: nil,
+                    description: "타임라인의 클립 박스를 탭하면 클립이 선택되고 노란 테두리로 표시됩니다. 선택 중에는 \"<<\" \">>\" 버튼이 노란색으로 바뀌고 클립의 처음/끝 프레임으로 이동합니다."
+                ),
+                (
+                    imageName: nil,
+                    description: "클립 영역에서 두 손가락으로 위로 쓸어올리면 플레이헤드 위치에서 클립이 분할되고, 더 크게 올리면 가까운 컷 경계가 삭제되어 클립이 합쳐집니다. 선택한 클립을 좌우로 드래그하면 순서를 옮길 수 있습니다."
+                ),
+                (
+                    imageName: nil,
+                    description: "영상 화면의 ✕ 버튼으로 현재 클립을 삭제할 수 있습니다. 영상 분석 메뉴에서 컷분석을 실행하면 찾은 컷 경계에서 클립이 자동으로 분할됩니다."
+                )
+            ]
+        ),
+        topic(
             id: "help-privacy-policy",
             title: "Privacy Policy",
             summary: "How Taption handles files, purchases, permissions, ads, and local app data.",

@@ -18,6 +18,7 @@ struct HelpContentTests {
             "11. 자막 스타일 바꾸기",
             "12. 결과물 내보내기",
             "13. 룰러 컷 핀으로 컷 경계 편집",
+            "14. 클립 나누고 옮기고 합치기",
             "Privacy Policy",
             "Open Source Notices"
         ]
