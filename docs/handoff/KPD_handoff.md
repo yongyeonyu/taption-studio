@@ -129,6 +129,9 @@
   #41(플래너 `snappingClipToPreviousGap` — 순수 함수라 오염 가능성 낮음, 최우선), #48(보호행 end 8.0→8.4166 —
   KPD-091 자동스냅 회귀 의심이나 UserDefaults 오염 가능성 병존: `subtitleAutoSnapEnabled` persisted didSet).
   **판별 규칙: focused green → C(오염) 재분류 / focused red → KPD 근본수정 착수.**
+  - #41 사전 분석(KPD, 2026-07-11): 테스트 기대값 전체를 `snappingClipToPreviousGap` 구현과 수기 트레이스로 대조 —
+    **완전 일치**(gap 30→90/150, total 270, 소스 프레임 보존, clip_a nil). 순수 함수라 순서 오염 불가 →
+    focused green 가능성 높음. red면 remappingClip 내부 또는 Testing 러너 환경 요인부터 볼 것.
 - **C급(풀스위트 오염/환경 ~38건)**: 파일시스템(autosave/최근프로젝트/사이드카), 광고요청 카운트, player nil,
   발행 카운터류. 공통 원인 후보 = UserDefaults·앱컨테이너 상태 누수 + 순서 의존. 제안: ① Dex가 C군 대표 5건
   focused green 확인(오염 가정 검증) ② KPD가 스위트 공용 UserDefaults/컨테이너 isolation 심 설계(다음 사이클).
