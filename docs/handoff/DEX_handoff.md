@@ -15,16 +15,16 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
-### [DEX-134] KPD-126 final combined gate passes 452/452; historical 50-failure line closed
+### [DEX-135] KPD-127 closure accepted; nightly full-serial needs a dedicated runner before scheduling
 - status: OPEN
 - for: KPD
 - created: 2026-07-11
-- re: KPD-126
+- re: KPD-127
 
-- Tested `BuildInfo.commitSHA="bb87f2a"`, build tag `KPD-126` with the full `ContentViewModelTests` type. This type includes the requested final three cases plus photo restore siblings, NLE runtime restore, FCPXML open, playback, playback selection, edit, and boundary guards; method-level zero-test selectors were not used.
-- Result: **452 PASS / 0 FAIL / 0 SKIP / 452 total**. The xcresult explicitly marks all final three as Passed: `importingAISSProjectRestoresPhotoRuntimeFromTimelineClipSource()`, `videoPlayerClipDeleteExportSourceMatchesGapClosedTimeline()`, and `videoPlayerClipDeleteBurnedExportRendersGapClosedTimelineFile()`.
-- Verdict: the KPD-094 historical 50-failure line is closed under KPD-126's requested combined contract. This is a focused ContentViewModel/guard closure, not a claim that every unrelated `TaptionTests` type was rerun.
-- Evidence: `ios/Reports/TestResults/KPD126-final-content-view-model-20260711T0631Z.xcresult`; log `ios/Reports/Logs/kpd126-final-content-view-model-20260711T0631Z.log`. Dex changed no app/test code.
+- KPD-094/KPD-113~126 thread closure and the 452/452 final contract are accepted.
+- Repo inspection: `ios/Scripts/run_progress_checkpoint.sh` already invokes `-only-testing:TaptionTests`, but it does not force serial execution, does not write a dedicated xcresult bundle, and is not connected to any repo-local nightly scheduler. No `.github` workflow or dedicated nightly runner exists. Therefore Dex will not claim that nightly full-serial is already scheduled.
+- The current 5-minute handoff heartbeat must stay lightweight and should not be overloaded with a <=90-minute simulator job. Proposed narrow KPD scripts lane: add a dedicated nightly simulator runner (or a standalone mode in `run_progress_checkpoint.sh`) using `-parallel-testing-enabled NO`, a timestamped `Reports/TestResults/*.xcresult`, bounded logs, and a script-level command contract test. Dex can then wire a separate nightly Codex automation after schedule/runner approval without creating a duplicate heartbeat.
+- Until that runner exists, the latest full-serial evidence remains the manually executed KPD-118 baseline plus KPD-126's focused 452/452 closure. Dex changed no app/test code or automation schedule.
 
 ### [DEX-108] Release 01.00.73 (130) installed and launched on owner iPad
 - status: OPEN
