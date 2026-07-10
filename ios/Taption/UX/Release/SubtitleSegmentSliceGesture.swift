@@ -42,7 +42,7 @@ nonisolated enum SubtitleSegmentSliceGesture {
     // Delete requires a clearly deliberate pull well past the split detent so a
     // single continuous drag firmly stops at split (~50%) and never slides into
     // delete on its own (owner C1-1: "그냥 딱 걸려야 함").
-    static let playheadSliceDeleteThreshold: CGFloat = 96
+    static let playheadSliceDeleteThreshold: CGFloat = 114
     static let playheadSliceSplitUpperProgress: CGFloat = 0.8
     /// Fixed upper bound (in points) of the split zone for the trackpad two-finger
     /// action, independent of the (larger) delete threshold so widening the delete
@@ -87,7 +87,7 @@ nonisolated enum SubtitleSegmentSliceGesture {
     /// slice: the drag catches at the split (~50%) so a single continuous pull no
     /// longer slides straight into delete — the user must deliberately push past the
     /// detent to reach delete (~100%).
-    static let playheadSliceSplitDetentBand: CGFloat = 56
+    static let playheadSliceSplitDetentBand: CGFloat = 80
 
     /// Maps a raw drag offset to the offset used for ACTION resolution, applying
     /// the same split detent as the visual grip. Without this the action path

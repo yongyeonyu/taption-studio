@@ -820,6 +820,10 @@ extension EditorCanvasView {
                     isWhisperRecognitionPopupPresented = false
                     isWaveformVADPopupPresented = true
                 },
+                isVideoAnalysisRunning: {
+                    if case .loading = waveformSpeechRegionLoadState { return true }
+                    return clipAnalysisProgress != nil
+                }(),
                 onVoice: {
                     switch VoiceInputMenuContextResolver.primaryToolbarButtonAction(
                         isPremiumActive: isPremiumActive,

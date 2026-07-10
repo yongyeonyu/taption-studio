@@ -267,6 +267,25 @@ enum HelpContent {
             ]
         ),
         topic(
+            id: "help-ruler-cut-pins",
+            title: "13. 룰러 컷 핀으로 컷 경계 편집",
+            summary: "타임라인 룰러 위 삼각 핀으로 컷 경계를 옮기고, 추가하고, 삭제합니다.",
+            slides: [
+                (
+                    imageName: nil,
+                    description: "룰러 상단의 삼각 핀은 영상 분석(VAD/컷 분석)이 찾은 컷 경계 위치입니다. 핀을 좌우로 드래그하면 컷 경계를 정밀하게 옮길 수 있습니다."
+                ),
+                (
+                    imageName: nil,
+                    description: "핀을 움직이지 않고 길게 누르면 그 컷 경계가 삭제됩니다. 빈 룰러를 길게 누르면 그 위치에 새 컷 경계가 추가됩니다."
+                ),
+                (
+                    imageName: nil,
+                    description: "컷 경계는 자석 스냅 대상이라 플레이헤드 스크럽과 자막 경계 드래그가 자동으로 달라붙습니다. 컷분석의 \"자막 자동 스냅\"을 켜면 근처 자막이 경계에 맞춰 정렬됩니다."
+                )
+            ]
+        ),
+        topic(
             id: "help-privacy-policy",
             title: "Privacy Policy",
             summary: "How Taption handles files, purchases, permissions, ads, and local app data.",

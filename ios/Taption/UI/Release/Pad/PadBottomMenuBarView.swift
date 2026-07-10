@@ -20,6 +20,7 @@ struct PadBottomMenuBarView: View {
     let showsSTT2CandidateControls: Bool
     let onSTTRecognitionMenu: () -> Void
     let onVADMenu: () -> Void
+    var isVideoAnalysisRunning = false
     let onVoice: () -> Void
     let onSettings: () -> Void
     let isVoiceEnabled: Bool
@@ -233,7 +234,7 @@ struct PadBottomMenuBarView: View {
                 showsInlineProgress: BottomMenuProgressPresentation.showsInlineSTTProgress(isPhone: false),
                 onPresentMenu: onSTTRecognitionMenu
             )
-            footerButton(.vad, AppUIStrings.videoAnalysisMenuTitle, action: onVADMenu)
+            footerButton(.vad, AppUIStrings.videoAnalysisMenuTitle, overrideColor: isVideoAnalysisRunning ? Color.blue : nil, action: onVADMenu)
             footerButton(.settings, AppUIStrings.settingsMenuTitle, translationKey: MainMenuTranslationKey.settings, action: onSettings)
             footerButton(.help, AppUIStrings.helpMenuTitle, translationKey: MainMenuTranslationKey.help, action: onHelp)
             footerButton(

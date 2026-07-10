@@ -20,6 +20,7 @@ struct PhoneBottomMenuBarView: View {
     let showsSTT2CandidateControls: Bool
     let onSTTRecognitionMenu: () -> Void
     let onVADMenu: () -> Void
+    var isVideoAnalysisRunning = false
     let onVoice: () -> Void
     let onSettings: () -> Void
     let isVoiceEnabled: Bool

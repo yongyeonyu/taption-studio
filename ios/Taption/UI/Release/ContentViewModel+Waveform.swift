@@ -371,7 +371,7 @@ extension ContentViewModel {
             )
             clipAnalysisProgress = 0
             let precisionStep = clipAnalysisPrecisionStep
-            cutBoundaryDetectionTask = Task(priority: .userInitiated) { [weak self] in
+            cutBoundaryDetectionTask = Task(priority: .utility) { [weak self] in
                 guard !Task.isCancelled else { return }
                 let result = await VideoCutBoundaryBackgroundDetector.detectPreciseClipCuts(
                     in: asset,

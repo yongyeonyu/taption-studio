@@ -9,6 +9,9 @@ struct BottomMenuBarView: View {
     let showsSTT2CandidateControls: Bool
     let onSTTRecognitionMenu: () -> Void
     let onVADMenu: () -> Void
+    /// Video analysis (VAD or cut analysis) currently running — tints the menu
+    /// button blue like Auto Caption does while recognizing (owner request).
+    var isVideoAnalysisRunning = false
     let onVoice: () -> Void
     let onSettings: () -> Void
     let isVoiceEnabled: Bool
@@ -69,6 +72,7 @@ struct BottomMenuBarView: View {
                     showsSTT2CandidateControls: showsSTT2CandidateControls,
                     onSTTRecognitionMenu: onSTTRecognitionMenu,
                     onVADMenu: onVADMenu,
+                    isVideoAnalysisRunning: isVideoAnalysisRunning,
                     onVoice: onVoice,
                     onSettings: onSettings,
                     isVoiceEnabled: isVoiceEnabled,
@@ -108,6 +112,7 @@ struct BottomMenuBarView: View {
                     showsSTT2CandidateControls: showsSTT2CandidateControls,
                     onSTTRecognitionMenu: onSTTRecognitionMenu,
                     onVADMenu: onVADMenu,
+                    isVideoAnalysisRunning: isVideoAnalysisRunning,
                     onVoice: onVoice,
                     onSettings: onSettings,
                     isVoiceEnabled: isVoiceEnabled,

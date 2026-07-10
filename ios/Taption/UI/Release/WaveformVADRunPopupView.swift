@@ -17,6 +17,7 @@ struct WaveformVADRunPopupView: View {
     let hasExistingClipSplits: Bool
     let precisionStep: Int
     let autoCutEnabled: Bool
+    let subtitleAutoSnapEnabled: Bool
     let clipAnalysisProgress: Double?
     /// Apply settings without starting (owner: Apply / Start 분리).
     let onApply: (EditorInterfaceSettings, Bool) -> Void
@@ -25,6 +26,7 @@ struct WaveformVADRunPopupView: View {
     let onOpenAdvanced: (EditorInterfaceSettings) -> Void
     let onChangePrecision: (Int) -> Void
     let onChangeAutoCut: (Bool) -> Void
+    let onChangeSubtitleAutoSnap: (Bool) -> Void
     let onStartClipAnalysis: () -> Void
     let onDismiss: () -> Void
 
@@ -41,12 +43,14 @@ struct WaveformVADRunPopupView: View {
         hasExistingClipSplits: Bool = false,
         precisionStep: Int = 0,
         autoCutEnabled: Bool = false,
+        subtitleAutoSnapEnabled: Bool = true,
         clipAnalysisProgress: Double? = nil,
         onApply: @escaping (EditorInterfaceSettings, Bool) -> Void = { _, _ in },
         onStart: @escaping (EditorInterfaceSettings, Bool) -> Void,
         onOpenAdvanced: @escaping (EditorInterfaceSettings) -> Void,
         onChangePrecision: @escaping (Int) -> Void = { _ in },
         onChangeAutoCut: @escaping (Bool) -> Void = { _ in },
+        onChangeSubtitleAutoSnap: @escaping (Bool) -> Void = { _ in },
         onStartClipAnalysis: @escaping () -> Void = {},
         onDismiss: @escaping () -> Void
     ) {
@@ -56,12 +60,14 @@ struct WaveformVADRunPopupView: View {
         self.hasExistingClipSplits = hasExistingClipSplits
         self.precisionStep = precisionStep
         self.autoCutEnabled = autoCutEnabled
+        self.subtitleAutoSnapEnabled = subtitleAutoSnapEnabled
         self.clipAnalysisProgress = clipAnalysisProgress
         self.onApply = onApply
         self.onStart = onStart
         self.onOpenAdvanced = onOpenAdvanced
         self.onChangePrecision = onChangePrecision
         self.onChangeAutoCut = onChangeAutoCut
+        self.onChangeSubtitleAutoSnap = onChangeSubtitleAutoSnap
         self.onStartClipAnalysis = onStartClipAnalysis
         self.onDismiss = onDismiss
         _draftSelectionMode = State(initialValue: normalized.waveformVADSelectionMode)
@@ -307,6 +313,7 @@ struct WaveformVADRunPopupView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             precisionRow
+            subtitleAutoSnapRow
             if let progress = clipAnalysisProgress {
                 progressRow(progress: progress)
             }
@@ -350,6 +357,19 @@ struct WaveformVADRunPopupView: View {
         .padding(10)
         .background(editorInterfaceSettings.palette.panelBackgroundAlt)
         .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+    }
+
+    private var subtitleAutoSnapRow: some View {
+        settingToggleRow(
+            title: uiText(AppUIStrings.cutAnalysisSubtitleAutoSnapTitle),
+            detail: subtitleAutoSnapEnabled
+                ? uiText(AppUIStrings.cutAnalysisSubtitleAutoSnapOnDetail)
+                : uiText(AppUIStrings.cutAnalysisSubtitleAutoSnapOffDetail),
+            isOn: subtitleAutoSnapEnabled,
+            accessibilityID: "toggle.clip_analysis.subtitle_auto_snap"
+        ) {
+            onChangeSubtitleAutoSnap(!subtitleAutoSnapEnabled)
+        }
     }
 
     private func progressRow(progress: Double) -> some View {

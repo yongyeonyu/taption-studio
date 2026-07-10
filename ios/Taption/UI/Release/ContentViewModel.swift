@@ -351,6 +351,11 @@ final class ContentViewModel: ObservableObject {
     /// 0…1 progress of an in-flight clip analysis, or nil when idle (drives the
     /// analysis progress bar, mirroring auto-subtitle recognition).
     @Published var clipAnalysisProgress: Double?
+    /// Whether subtitle edges near a new cut boundary auto-align onto it
+    /// (owner: 컷분석 "자막 자동 스냅"). Gates the generous split-time alignment.
+    @Published var subtitleAutoSnapToCutEnabled: Bool = ClipAnalysisSettingsStore.loadSubtitleAutoSnapEnabled() {
+        didSet { ClipAnalysisSettingsStore.saveSubtitleAutoSnapEnabled(subtitleAutoSnapToCutEnabled) }
+    }
     /// Guards the once-per-launch stale-transcode sweep (KPD-070 #1).
     private var hasSweptStaleArtifactsThisLaunch = false
     @Published var projectEditableFinalTrackURL: URL?

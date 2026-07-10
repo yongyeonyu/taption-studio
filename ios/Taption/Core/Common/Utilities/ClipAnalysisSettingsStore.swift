@@ -10,6 +10,7 @@ enum ClipAnalysisSettingsStore {
 
     private static let precisionKey = "taption.clipAnalysis.precisionStep"
     private static let autoCutKey = "taption.clipAnalysis.autoCutDuringVAD"
+    private static let subtitleAutoSnapKey = "taption.clipAnalysis.subtitleAutoSnapToCut"
 
     static func clampedPrecisionStep(_ value: Int) -> Int {
         min(maximumPrecisionStep, max(minimumPrecisionStep, value))
@@ -31,5 +32,17 @@ enum ClipAnalysisSettingsStore {
 
     static func saveAutoCutEnabled(_ value: Bool) {
         UserDefaults.standard.set(value, forKey: autoCutKey)
+    }
+
+    /// Subtitle auto-snap to cut boundaries (owner: 컷분석 메뉴 "자막 자동 스냅").
+    /// Default ON — a subtitle edge near a new cut aligns onto the boundary.
+    static func loadSubtitleAutoSnapEnabled() -> Bool {
+        let defaults = UserDefaults.standard
+        guard defaults.object(forKey: subtitleAutoSnapKey) != nil else { return true }
+        return defaults.bool(forKey: subtitleAutoSnapKey)
+    }
+
+    static func saveSubtitleAutoSnapEnabled(_ value: Bool) {
+        UserDefaults.standard.set(value, forKey: subtitleAutoSnapKey)
     }
 }

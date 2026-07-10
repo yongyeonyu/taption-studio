@@ -48,9 +48,11 @@ struct EditorCanvasView: View {
     let onStartVideoClipAnalysis: () -> Void
     let clipAnalysisPrecisionStep: Int
     let autoCutBoundaryDuringVADEnabled: Bool
+    let subtitleAutoSnapToCutEnabled: Bool
     let clipAnalysisProgress: Double?
     let onChangeClipAnalysisPrecision: (Int) -> Void
     let onChangeAutoCutBoundaryDuringVAD: (Bool) -> Void
+    let onChangeSubtitleAutoSnapToCut: (Bool) -> Void
     let onResetNLETimelineForFreshVAD: () -> Void
     let onSelectSubtitle: (UUID) -> Void
     let onSelectSubtitleWithPlayhead: (UUID, Int?) -> Void

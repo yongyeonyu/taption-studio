@@ -447,7 +447,13 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
         let step = Double(max(-10, min(10, precisionStep)))
         // Higher precision → more sensitive (scale < 1) and finer sampling.
         let sensitivityScale = max(0.4, 1.0 - step * 0.04)
-        let intervalScale = max(0.5, 1.0 - step * 0.03)
+        // Speed contract (owner): -10 must be the FASTEST mode. Negative steps
+        // widen the coarse interval steeply (at -10 ≈ 4.5x → ~1.6s spacing on the
+        // seek path), while non-negative steps keep the fine spacing; >= +5 switches
+        // to the sequential full scan where recall outranks elapsed time.
+        let intervalScale = step >= 0
+            ? max(0.5, 1.0 - step * 0.03)
+            : (1.0 + (-step) * 0.35)
 
         // Sequential full scan: decode every frame in order at a tiny resolution via
         // AVAssetReader and detect transitions at 1-frame precision in ONE pass — no
@@ -530,9 +536,14 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
         // every provisional boundary, then snap to the peak transition frame.
         let fineRadiusFrames = max(2, Int((interval * normalizedFPS).rounded()) + 2)
         let clampedMaxFrame = max(1, totalFrames - 1)
+        // Stride-2 fine sampling (owner: seek path "많이 느림"): zero-tolerance
+        // seeks are the dominant cost, and refinedCutFrame accepts adjacent
+        // samples up to 2 frames apart, so sampling every OTHER frame halves the
+        // precise seeks while keeping the snap within ±1 frame. The sequential
+        // full scan (precision >= +5) remains the exact 1-frame path.
         let fineFrames = Set(provisionalFrames.flatMap { frame -> [Int] in
             let center = min(max(1, frame), clampedMaxFrame)
-            return ((center - fineRadiusFrames)...(center + fineRadiusFrames)).map {
+            return stride(from: center - fineRadiusFrames, through: center + fineRadiusFrames, by: 2).map {
                 min(max(0, $0), clampedMaxFrame)
             }
         }).sorted()

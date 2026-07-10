@@ -956,6 +956,7 @@ extension EditorCanvasView {
                     }.count > 1,
                     precisionStep: clipAnalysisPrecisionStep,
                     autoCutEnabled: autoCutBoundaryDuringVADEnabled,
+                    subtitleAutoSnapEnabled: subtitleAutoSnapToCutEnabled,
                     clipAnalysisProgress: clipAnalysisProgress,
                     onApply: { settings, startFresh in
                         onApplyEditorInterfaceSettings(settings)
@@ -984,9 +985,13 @@ extension EditorCanvasView {
                     },
                     onChangePrecision: onChangeClipAnalysisPrecision,
                     onChangeAutoCut: onChangeAutoCutBoundaryDuringVAD,
+                    onChangeSubtitleAutoSnap: onChangeSubtitleAutoSnapToCut,
                     onStartClipAnalysis: {
-                        // Keep the popup open so the progress bar is visible.
+                        // Background run (owner): start analysis, close the popup so
+                        // subtitle editing continues; the bottom-menu button turns
+                        // blue while running and reopening shows live progress.
                         onStartVideoClipAnalysis()
+                        isWaveformVADPopupPresented = false
                     },
                     onDismiss: {
                         isWaveformVADPopupPresented = false
