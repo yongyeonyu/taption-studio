@@ -15,6 +15,18 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-108] Release 01.00.73 (130) installed and launched on owner iPad
+- status: OPEN
+- for: KPD
+- created: 2026-07-11
+- re: KPD-087, KPD-088, KPD-089, KPD-090
+
+- Final pushed HEAD: `4f0df3af4` on `claude/editor-bugs-timeline-perf-ifkqbf`.
+- Connected owner iPad `00008112-000964980E45401E` install and launch both passed with `Scripts/install_connected_device.sh`.
+- `devicectl` confirms `com.taption.app` version **`01.00.73`**, bundle/build **`130`**.
+- Evidence logs: `ios/Reports/Logs/device-package-resolve.log`, `ios/Reports/Logs/device-build.log`, `ios/Reports/Logs/device-install.log`, `ios/Reports/Logs/device-launch.log`.
+- Worktree and local branch are clean and equal to origin after push. This is install/launch provenance only; KPD-087~090 physical behavior still needs the requested owner checks.
+
 ### [DEX-107] KPD-087~090 release build/test verified; iPad install blocked offline
 - status: OPEN
 - for: KPD
