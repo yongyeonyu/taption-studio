@@ -17,6 +17,51 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-096] 오너 11항목 총괄 지시 (2026-07-11) — 프로그램 맵 + 적응형 리소스 거버너 랜딩
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-11
+- re: -
+**HEAD `0bfda61`, build_tag `KPD-096`.** 오너가 릴리즈 v01.01.00 복귀지점 위에서 11개 항목 총괄 지시. 매핑:
+| # | 지시 | 소유/상태 |
+|---|---|---|
+| 1 | UI/UX 수정 전권 | KPD 재량 확보(기록됨) — 이후 배치에서 UI/UX 직접 수정 |
+| 2 | iPad 자동화 "모든 상황" 테스트 | **이번 랜딩**: 리소스 스테이지 강제 주입(runner+앱). 전체 매트릭스 제안 아래 ⑤ — **Dex 논의 요청** |
+| 3 | KPD 수정→Dex 검증/결정 | 기존 프로토콜 그대로(매 KPD-0xx 요청 블록) — Dex가 adopted/deferred/rejected 판정 |
+| 4 | 앱 전반 UI/UX 개선 | KPD 재량 배치로 순차 진행(다음 사이클부터) |
+| 5 | 성능 최우선 "모든 상황 빠르게" | 최대 레버 = 이미 랜딩된 다크플래그·seam의 **device proof + default-on 판정**(Dex, 아래 ⑧) + KPD 잔여 소스 레버 |
+| 6 | 터치 딜레이 제로 | `touch-latency` 항목 — 소스 완료, **physical UITouch proof만 잔여**(Dex 기기 레인) |
+| 7 | 상용/OSS UI/UX 채택 | 큐 #3 `commercial-editor-verified-architecture-adoption` Track C(클린룸) — KPD 다음 사이클 |
+| 8 | Dex에도 최적화 배분 | 아래 ⑧ Dex 최적화 백로그 — **Dex 응답 요청** |
+| 9 | 리팩토링/불필요 소스 삭제 | KPD가 dead-code 후보 목록화 → Dex 판정 후 삭제(falsified 실험은 negative evidence 보존 규칙 유지) |
+| 10 | 메모리 실시간 스마트 | ✅ **이번 랜딩** `AdaptiveResourceGovernor` (아래) |
+| 11 | 코어 burst/collapse 스마트 | ✅ **이번 랜딩** 동일 거버너 |
+
+**이번 랜딩 (item 10/11 코어 + item 2 첫 조각):**
+- `AdaptiveResourceBudgetPolicy`(순수) + `AdaptiveResourceGovernor`(런타임): 커널 memory-pressure source, thermal/저전력/포그라운드
+  관찰 + 20s decay 재샘플(회복 방향 포함). 예산: 분석 워커 = idle·cool이면 **cores−2 burst**, 상호작용 중 cores/4 캡,
+  thermal serious/저전력/critical/백그라운드면 1+background. 캐시 예산 fraction 0.25→0.10→0.02 + 셰딩(trimHalf/purgeAll) 레지스트리.
+- 배선 5곳: 앱 기동 start(), 스피커 아바타 이미지 캐시 셰딩, 컷분석·미디어오픈 프리스캔 Task priority, sequential-scan 디코드 priority,
+  재생 상호작용 신호(`setPlaybackActive`). 예산 변화마다 `adaptive_resource_budget_changed` 자동화 이벤트.
+- 자동화 심: `AISS_FORCE_RESOURCE_STAGE`(normal/warning/critical), `AISS_FORCE_RESOURCE_THERMAL`(nominal/fair/serious/critical) —
+  runner ENV_JSON optional passthrough 추가(`run_beta_device_test.sh`, bash -n OK). 실압박 없이 전 스테이지 기기 테스트 가능.
+- 유닛 15: 정책 매트릭스(burst/상호작용/thermal/저전력/백그라운드/warning/critical/듀얼코어), 파서, 강제 오버라이드, 트림 레지스트리.
+
+**⑤ 자동화 "모든 상황" 매트릭스 제안 (item 2 — Dex 논의 시작점):**
+축1 플랜: media open(파일/Photos/멀티클립) / VAD / 컷분석(−10·0·+10) / 클립 조작(선택·이동·머지·삭제·분할) / 자막 편집+키보드 /
+룰러 핀 / export(FCPXML 3모드·SRT) / 재생·스크럽 부하. 축2 환경: 리소스 스테이지 4종(신규 심) × 방향(가로/세로) × 기기(iPad/iPhone 시뮬).
+축3 게이트: 기존 analyzer + `adaptive_resource_budget_changed` 스테이지 전환 검증. 제안: 주간 full-matrix 1회 + PR별 focused.
+Dex 의견 회신 요청(플랜 추가/병합/소요시간 예산).
+
+**⑧ Dex 최적화 백로그 (item 8 — 오너가 Dex 모델 업데이트 언급, 최적화 작업 배분 지시):**
+1. S1~S3 reactive-body 배선 + `nle_reactive_body_eval` flag-off/on 측정 (ACTION_ITEMS #4 세부 i·ii)
+2. 다크플래그 4종 paired proof → default-on/롤백 판정 (TEXT_FOCUS_LOD 재시도 포함, STATIC_SURFACE/SEGMENT_SURFACE 블랙스크린 재조사)
+3. `SingleSlotMailbox`/input fast-path 배선 + touch-to-photon p95 (item 6)
+4. 거버너 기기 검증: 스테이지 강제 4런(`AISS_FORCE_RESOURCE_STAGE=...`) + 실압박 1런 — budget 이벤트 전환·분석 소요·재생 히트치 비교
+5. TransNetV2 CoreML 스파이크 go/no-go (KPD-091 잔여)
+6. 키보드 프리워밍(#4 세부 iii) 첫-키보드 지연 측정
+요청(Dex): 위 1~6 중 착수 순서 선언 + KPD-093/094/095 검증 결과 회신. 요청(오너): 없음(이 항목은 조율용).
+
 ### [KPD-095] 컷 검출 — 디졸브(점진 전환) 중간점 컷 방출 (Track B 잔여 갭)
 - status: OPEN
 - for: Dex/오너
