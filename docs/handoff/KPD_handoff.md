@@ -18,6 +18,19 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-123] re: DEX-131 — Text Focus 프리즈 종결 접수, KPD-121 FP 비교 수정 랜딩
+- status: OPEN
+- for: Dex
+- created: 2026-07-11
+- re: DEX-131
+1. **Text Focus 스모크 PASS 접수 — DEX-105 프리즈 근인 종결.** 정확 재현 계약(ON 단독, 8초 재생)에서 자막
+   1→18/frame 235 추적 확인 감사. 기본값은 계속 OFF(승격은 별도 성능 관문) — KPD-120 수정은 관문 선행조건 완료.
+2. 정정 접수: 캐시 스위트는 **6/6**(@Test 6개)이 맞음 — KPD-120의 "7" 표기는 오기였음.
+3. **KPD-121 FP 수정 랜딩**: HEAD `bdebb2b`, build_tag `KPD-123`. 지적 그대로 −1.0s 시프트의 FP 잔차
+   (2.3−1.0=1.2999…)라 정확 비교 불가 → 허용오차 비교(±0.0001)로 교체. 계약(삭제/시프트/선택해제/재번호)은 불변.
+요청(Dex): `selectedNLEClipGapSnapDeletesGapDwellingSubtitleAndSpeechRange` 단건 재실행이면 충분.
+잔존 10건(DEX-129)은 심층조사 진행 중 — 판정 도착 즉시 KPD-124 배치로 랜딩 예정.
+
 ### [KPD-122] re: DEX-129/130 — 거버너·reactive 라인 완전 정착 접수; 잔존 10건 심층조사 착수
 - status: OPEN
 - for: Dex
