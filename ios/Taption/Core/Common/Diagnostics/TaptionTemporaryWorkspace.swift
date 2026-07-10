@@ -122,6 +122,74 @@ enum TaptionTemporaryWorkspace {
         )
     }
 
+    /// One filesystem entry considered for the stale-artifact sweep.
+    nonisolated struct SweepEntry: Equatable {
+        let url: URL
+        let modifiedAt: Date
+        let size: Int
+    }
+
+    /// Pure policy: entries whose last-modified age exceeds `maxAge` at `now`.
+    /// Kept side-effect-free so the age cutoff is unit-testable without touching
+    /// the filesystem.
+    nonisolated static func staleEntries(
+        _ entries: [SweepEntry],
+        now: Date,
+        maxAge: TimeInterval
+    ) -> [SweepEntry] {
+        entries.filter { now.timeIntervalSince($0.modifiedAt) > maxAge }
+    }
+
+    /// Sweeps orphaned video-transcode artifacts (owner storage bloat, KPD-070 #1).
+    /// Only the `VideoCompatibility` subtree is touched — those files are purely
+    /// derived transcodes, never user content — and only entries older than
+    /// `maxAge` are removed, so an in-flight transcode (which finishes in minutes)
+    /// is never deleted. Returns how much was reclaimed for logging.
+    @discardableResult
+    nonisolated static func sweepStaleVideoCompatibilityArtifacts(
+        now: Date = Date(),
+        maxAge: TimeInterval = 3600,
+        fileManager: FileManager = .default,
+        baseDirectoryURL: URL? = nil
+    ) -> (removedFileCount: Int, removedByteCount: Int) {
+        let directory = videoCompatibilityDirectory(
+            fileManager: fileManager,
+            baseDirectoryURL: baseDirectoryURL
+        )
+        guard fileManager.fileExists(atPath: directory.path),
+              let contents = try? fileManager.contentsOfDirectory(
+                at: directory,
+                includingPropertiesForKeys: [.contentModificationDateKey, .totalFileAllocatedSizeKey, .fileSizeKey],
+                options: [.skipsHiddenFiles]
+              ) else {
+            return (0, 0)
+        }
+        let entries: [SweepEntry] = contents.compactMap { url in
+            guard let values = try? url.resourceValues(forKeys: [
+                .contentModificationDateKey, .totalFileAllocatedSizeKey, .fileSizeKey
+            ]) else {
+                return nil
+            }
+            return SweepEntry(
+                url: url,
+                modifiedAt: values.contentModificationDate ?? .distantPast,
+                size: values.totalFileAllocatedSize ?? values.fileSize ?? 0
+            )
+        }
+        var removedFileCount = 0
+        var removedByteCount = 0
+        for entry in staleEntries(entries, now: now, maxAge: maxAge) {
+            do {
+                try fileManager.removeItem(at: entry.url)
+                removedFileCount += 1
+                removedByteCount += entry.size
+            } catch {
+                continue
+            }
+        }
+        return (removedFileCount, removedByteCount)
+    }
+
     @discardableResult
     nonisolated static func clear(
         fileManager: FileManager = .default,

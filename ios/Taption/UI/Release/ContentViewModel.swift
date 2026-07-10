@@ -351,6 +351,8 @@ final class ContentViewModel: ObservableObject {
     /// 0…1 progress of an in-flight clip analysis, or nil when idle (drives the
     /// analysis progress bar, mirroring auto-subtitle recognition).
     @Published var clipAnalysisProgress: Double?
+    /// Guards the once-per-launch stale-transcode sweep (KPD-070 #1).
+    private var hasSweptStaleArtifactsThisLaunch = false
     @Published var projectEditableFinalTrackURL: URL?
     @Published var recentProjects: [RecentProjectEntry]
     @Published var voiceInputSpeechSessionState: VoiceSegmentSpeechInputSessionState?
@@ -1606,6 +1608,32 @@ final class ContentViewModel: ObservableObject {
         runWhisperProgressiveProofIfRequested(environment: environment)
         runBetaDeviceTestIfRequested(environment: environment)
         prewarmSelectedWhisperRecognitionModelForEditorReady(environment: environment)
+        sweepStaleTemporaryArtifactsOnceAtLaunch()
+    }
+
+    /// Reclaims orphaned video-transcode artifacts left in the temporary workspace
+    /// by a prior crashed/killed session (owner storage bloat, KPD-070 #1). Runs
+    /// once per launch, off the main actor, and only removes VideoCompatibility
+    /// files older than an hour, so an in-flight transcode is never touched.
+    private func sweepStaleTemporaryArtifactsOnceAtLaunch() {
+        guard !hasSweptStaleArtifactsThisLaunch else { return }
+        hasSweptStaleArtifactsThisLaunch = true
+        Task.detached(priority: .background) { [weak self] in
+            let result = TaptionTemporaryWorkspace.sweepStaleVideoCompatibilityArtifacts()
+            guard result.removedFileCount > 0 else { return }
+            await MainActor.run { [weak self] in
+                self?.logAutomation(
+                    "temporary_artifact_sweep_completed",
+                    fields: [
+                        "category": .string("video_compatibility_transcode"),
+                        "removed_file_count": .int(result.removedFileCount),
+                        "removed_byte_count": .int(result.removedByteCount),
+                        "status": .string("ok")
+                    ]
+                )
+                self?.refreshTemporaryWorkspaceUsage()
+            }
+        }
     }
 
     func applySpeechAutoCaptionSegments(_ segments: [SubtitleSegment], sourceLabel: String) {
