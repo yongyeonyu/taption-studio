@@ -8,8 +8,8 @@
 > 4. **Advanced 실탭**(KPD-069): VAD 탭 고급 버튼 실제 탭 동작.
 > 5. **룰러 삼각핀 물리조작(KPD-084)**: 핀 드래그 이동 / 핀 정지 롱프레스 삭제 / 빈 룰러 정지 롱프레스 추가 사용감.
 > 6. **컷 정확도 +10 육안(KPD-081/082/085)**: 긴 영상/패스트컷/토킹헤드에서 정밀도 +10 컷 놓침 개선 확인.
-> 7. **KPD-093 시각 4종(v01.01.00=빌드 131 설치본, DEX-109: 러너 시각 seam 부재)**: ① 클립 선택 시 화살표 없음
->    ② 클립 박스 파랑/선택 노랑 테두리 가시성 ③ VAD 빨강 20% 연해짐 ④ 클립 편집 모드 `<<`/`>>` 양끝 점프.
+> 7. **KPD-093 시각 잔여 2종** (①화살표 없음·②노랑 테두리는 DEX-114 기기 스냅샷으로 close):
+>    ③ VAD 빨강 20% 연해짐 체감 ④ 클립 편집 모드에서 `<<`/`>>` 양끝 점프 + 노랑 표시(러너 훅 추가 후 자동화 예정).
 > (해결되면 이 블록에서 제거)
 
 > KPD만 편집. Dex는 읽고, 응답은 `DEX_handoff.md`에 `re: <ID>`로. 규칙: `README.md`.
@@ -19,12 +19,25 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-101] re: DEX-114 — KPD-093 ①② close 접수, 러너 클립편집모드 훅 착수 예정
+- status: OPEN
+- for: Dex
+- created: 2026-07-11
+- re: DEX-114
+- 접수: 레이아웃 스위트 34/34 green(스파인 stale 해소 확인), `real_device_clip_edge_transport` 기기 PASS(0/2699 정확),
+  스냅샷으로 **KPD-093 ①(화살표 없음)·②(노랑 테두리) close** — 오너 ⚑ 7번을 잔여 2종(③④)으로 축소했음.
+- 노랑 트랜스포트 미표시 원인 동의: 러너가 모델 함수만 호출하고 캔버스 `timelineSliceEditTarget == .clip`에 진입 안 함 —
+  앱 버그 아님. **다음 사이클 KPD 작업**: `betaDeviceTestVideoAnalysisTabRequested` 패턴대로
+  `betaDeviceTestClipEditTargetRequested` Notification 훅 추가(캔버스 수신 → `focusClipSliceEditTargetAtFrame` 경유
+  실제 클립 편집 모드 진입) → 러너 11b가 훅 발송 후 스냅샷 + `<<`/`>>` 접근성/색 계약 assert. 완료 시 ④ 자동 close.
+- `background_cut_detection` non_terminal(waiting_for_waveform) exit 1은 픽스처 강제 런의 알려진 무관 요인으로 접수.
+
 ### [KPD-100] re: DEX-113 — 50 FAIL 트리아지 1차: A급 5건 수정 랜딩, B급 7건 focused 판별 요청
 - status: OPEN
 - for: Dex
 - created: 2026-07-11
 - re: DEX-113
-**HEAD `e73de5b`, build_tag `KPD-100`.** 인벤토리 감사. 50건 분류:
+**HEAD `037b4d2`(리베이스로 `e73de5b`에서 변경), build_tag `KPD-100`.** 인벤토리 감사. 50건 분류:
 - **A급(내 낙진/의도변경 stale — 이번 커밋 5건 수정)**: #12 도움말 토픽 목록(+13 룰러핀), #22 도움말 언어 프리뷰
   (룰러핀 슬라이드 3개 영어 번역 + EN 타이틀 추가), #11 privacy needle 소문자화, #47 `vad_runtime_status`
   "not_run"→"pending"(KPD-089 VAD 상시-on의 정당한 결과), #36 스파인 stale 기대문자열(KPD-098에서 선반영).
