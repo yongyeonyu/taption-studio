@@ -29,6 +29,26 @@ extension AutomationLogValue: Encodable {
     }
 }
 
+/// Pure size-capping policy for the JSONL diagnostics log. Returns the most
+/// recent bytes trimmed to a line boundary, so the retained log is always a run
+/// of whole JSONL records (never a partial leading line).
+nonisolated enum AutomationLogTailPolicy {
+    static func tailData(from data: Data, retainingAtMost maxBytes: Int) -> Data {
+        guard maxBytes > 0 else { return Data() }
+        guard data.count > maxBytes else { return data }
+        let tailStart = data.count - maxBytes
+        // Advance to just past the first newline in the retained window so the
+        // result starts on a complete record (drop the partial leading line).
+        let newline: UInt8 = 0x0A
+        if let newlineIndex = data[tailStart...].firstIndex(of: newline) {
+            let recordStart = data.index(after: newlineIndex)
+            return data.subdata(in: recordStart..<data.endIndex)
+        }
+        // No newline in the window (one huge record) — keep the raw tail.
+        return data.subdata(in: tailStart..<data.endIndex)
+    }
+}
+
 nonisolated struct AutomationLogRecord: Encodable, Sendable {
     let event: String
     let timestamp: String
@@ -54,12 +74,23 @@ final class AutomationLogger: @unchecked Sendable {
         return formatter
     }()
 
+    /// Cap the append-only diagnostics log so it can't grow without bound across
+    /// long-running sessions (owner storage bloat; DEX-092 observed ~19.6MB and
+    /// climbing). When the file passes `maximumLogBytes` it is rewritten to its
+    /// most recent `retainedTailBytes` at a line boundary, so recent events — the
+    /// ones that matter for debugging — are preserved.
+    private static let maximumLogBytes = 8_000_000
+    private static let retainedTailBytes = 4_000_000
+    /// Only stat/rotate every ~256 KB of appends to keep `log()` cheap.
+    private static let rotationCheckByteInterval = 262_144
+
     private let outputURL: URL
     private let clock: () -> Date
     private let lock = NSLock()
     private let encoder: JSONEncoder
     private var fileHandle: FileHandle?
     private var directoryPrepared = false
+    private var bytesWrittenSinceRotationCheck = 0
 
     init(outputURL: URL, clock: @escaping () -> Date = Date.init) {
         self.outputURL = outputURL
@@ -140,11 +171,32 @@ final class AutomationLogger: @unchecked Sendable {
 
             let handle = try fileHandleForAppendingLocked()
             try handle.write(contentsOf: data)
+
+            bytesWrittenSinceRotationCheck += data.count
+            if bytesWrittenSinceRotationCheck >= Self.rotationCheckByteInterval {
+                bytesWrittenSinceRotationCheck = 0
+                try rotateIfOversizedLocked()
+            }
         } catch {
             #if DEBUG
             automationLoggerDiagnostics.error("AutomationLogger failed: \(error.localizedDescription, privacy: .public)")
             #endif
         }
+    }
+
+    /// Rewrites the log to its most recent tail when it exceeds the size cap.
+    /// Must be called with `lock` held.
+    private func rotateIfOversizedLocked() throws {
+        let attributes = try? FileManager.default.attributesOfItem(atPath: outputURL.path)
+        let size = (attributes?[.size] as? NSNumber)?.intValue ?? 0
+        guard size > Self.maximumLogBytes else { return }
+        guard let existing = try? Data(contentsOf: outputURL) else { return }
+        let tail = AutomationLogTailPolicy.tailData(
+            from: existing,
+            retainingAtMost: Self.retainedTailBytes
+        )
+        try closeFileHandleLocked()
+        try tail.write(to: outputURL, options: .atomic)
     }
 
     private func prepareDirectory() throws {

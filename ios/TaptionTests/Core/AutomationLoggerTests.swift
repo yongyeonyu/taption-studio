@@ -212,6 +212,45 @@ struct AutomationLoggerTests {
         #expect(try String(contentsOf: result.destinationURL, encoding: .utf8) == "sample log")
     }
 
+    @Test func tailPolicyReturnsWholeDataWhenUnderLimit() {
+        let data = Data("{\"a\":1}\n{\"b\":2}\n".utf8)
+        #expect(AutomationLogTailPolicy.tailData(from: data, retainingAtMost: 1000) == data)
+    }
+
+    @Test func tailPolicyTrimsToWholeRecordsAtLineBoundary() {
+        let data = Data("AAAA\nBBBB\nCCCC\nDDDD\n".utf8) // 4 records, 5 bytes each = 20 bytes
+        // Retain ~11 bytes → window starts inside "BBBB"; result must drop that
+        // partial line and begin at the next complete record.
+        let tail = AutomationLogTailPolicy.tailData(from: data, retainingAtMost: 11)
+        #expect(String(decoding: tail, as: UTF8.self) == "CCCC\nDDDD\n")
+    }
+
+    @Test func tailPolicyKeepsRawTailWhenNoNewlineInWindow() {
+        let data = Data("no-newlines-single-huge-record".utf8)
+        let tail = AutomationLogTailPolicy.tailData(from: data, retainingAtMost: 10)
+        #expect(tail.count == 10)
+        #expect(String(decoding: tail, as: UTF8.self) == "uge-record")
+    }
+
+    @Test func loggerRotatesToTailOnceItExceedsCap() throws {
+        let url = temporaryLogURL()
+        let logger = AutomationLogger(
+            outputURL: url,
+            clock: { Date(timeIntervalSince1970: 1_800_000_000) }
+        )
+        // Blow past the 8MB cap (each record ~1KB padding; 12k ≈ 12MB+) so a
+        // rotation check fires and rewrites the file to its recent tail.
+        let padding = String(repeating: "x", count: 1024)
+        for index in 0..<12_000 {
+            logger.log("bulk_event", fields: ["i": .int(index), "pad": .string(padding)])
+        }
+        let size = (try FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.intValue ?? 0
+        #expect(size <= 8_000_000)
+        let records = try readRecords(from: url)
+        #expect(!records.isEmpty)
+        #expect(records.last?["event"] as? String == "bulk_event")
+    }
+
     private func temporaryLogURL(filename: String = "latest.jsonl") -> URL {
         FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
