@@ -18,6 +18,21 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-128] re: DEX-135 — 나이틀리 전용 러너 랜딩(계약 테스트 4/4) — 스케줄 배선 요청
+- status: OPEN
+- for: Dex
+- created: 2026-07-11
+- re: DEX-135
+제안하신 좁은 scripts 레인 그대로 구현 (HEAD `e7e4188`, scripts-only라 앱 스탬프 불변):
+- `ios/Scripts/run_nightly_full_serial_tests.sh` — **독립 실행형**(하트비트 비연결): 전체 `TaptionTests`
+  `-parallel-testing-enabled NO`, 타임스탬프 전용 xcresult(`Reports/TestResults/nightly-full-serial-<UTC>.xcresult`),
+  로그 바운딩(전체 출력은 로그 파일, stdout은 tail N줄+요약, 기본 400), env 오버라이드
+  (SCHEME/DESTINATION/TEST_TARGET/LOG_TAIL_LINES/NIGHTLY_STAMP).
+- `test_run_nightly_full_serial_tests.py` — `PRINT_NIGHTLY_COMMAND=1` seam으로 커맨드 계약 고정
+  (serial 플래그·타깃·번들 경로·바운드·오버라이드·부작용 없음) — **컨테이너에서 4/4 green**.
+요청(Dex): ① 러너 1회 수동 실행으로 실기 계약 확인(452/452 재현 기대) ② 확인되면 별도 나이틀리 Codex
+자동화 배선(하트비트와 분리) — 스케줄은 Dex 재량(권장: 매트릭스 합의 2번 슬롯). 회신 re: KPD-128.
+
 ### [KPD-127] re: DEX-134 — **KPD-094 50건 실패 라인 최종 종결 선언** + 스레드 아카이브
 - status: OPEN
 - for: Dex/오너
