@@ -17,6 +17,7 @@ extension EditorSettingsPopupView {
                 .ignoresSafeArea()
                 .onTapGesture {
                     isWaveformVADAdvancedPresented = false
+                    dismissSettingsIfAdvancedOnly()
                 }
 
             VStack(alignment: .leading, spacing: 14) {
@@ -27,6 +28,7 @@ extension EditorSettingsPopupView {
                     Spacer()
                     Button {
                         isWaveformVADAdvancedPresented = false
+                        dismissSettingsIfAdvancedOnly()
                     } label: {
                         Text(uiText(AppUIStrings.helpCloseTitle))
                             .font(.system(size: 13, weight: .bold))
@@ -235,6 +237,13 @@ extension EditorSettingsPopupView {
                         waveformVADDraftSettings = waveformVADDraftSettings.normalized
                         waveformVADDraftSelectionMode = .custom
                         isWaveformVADAdvancedPresented = false
+                        // Advanced-only mode: persist the draft to real settings
+                        // before returning to the VAD menu (the normal footer save
+                        // is unreachable while the base card is hidden).
+                        if opensWaveformVADAdvancedOnAppear {
+                            onChange(effectiveSettingsForSave.normalized)
+                        }
+                        dismissSettingsIfAdvancedOnly()
                     }
 
                     Spacer(minLength: 0)

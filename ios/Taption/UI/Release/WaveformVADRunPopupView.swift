@@ -128,10 +128,10 @@ struct WaveformVADRunPopupView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("영상 분석")
+            Text(uiText(AppUIStrings.videoAnalysisMenuTitle))
                 .font(.system(size: 16, weight: .bold))
                 .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-            Text("음성(VAD)과 영상 컷 분석을 한곳에서 실행합니다.")
+            Text(uiText(AppUIStrings.videoAnalysisPopupSubtitle))
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
@@ -141,7 +141,7 @@ struct WaveformVADRunPopupView: View {
     private var tabBar: some View {
         HStack(spacing: 8) {
             tabButton(title: "VAD", tab: .vad, accessibilityID: "button.video_analysis.tab.vad")
-            tabButton(title: "컷 분석", tab: .cut, accessibilityID: "button.video_analysis.tab.cut")
+            tabButton(title: uiText(AppUIStrings.videoAnalysisCutTabTitle), tab: .cut, accessibilityID: "button.video_analysis.tab.cut")
         }
     }
 
@@ -180,10 +180,10 @@ struct WaveformVADRunPopupView: View {
 
     private var freshRow: some View {
         settingToggleRow(
-            title: "새로 시작 (전체 초기화)",
+            title: uiText(AppUIStrings.vadStartFreshTitle),
             detail: draftStartFresh
-                ? "기존 컷 분할을 초기화하고 처음부터 다시 검출합니다."
-                : "기존 컷 분할을 유지하고 새 경계만 추가합니다.",
+                ? uiText(AppUIStrings.vadStartFreshResetDetail)
+                : uiText(AppUIStrings.vadStartFreshKeepDetail),
             isOn: draftStartFresh,
             accessibilityID: "toggle.waveform_vad_run.start_fresh"
         ) {
@@ -193,10 +193,10 @@ struct WaveformVADRunPopupView: View {
 
     private var autoCutRow: some View {
         settingToggleRow(
-            title: "자동 컷 경계",
+            title: uiText(AppUIStrings.vadAutoCutTitle),
             detail: autoCutEnabled
-                ? "VAD 실행 시 영상 컷 경계도 함께 검출해 클립을 나눕니다."
-                : "VAD는 음성 구간만 검출합니다.",
+                ? uiText(AppUIStrings.vadAutoCutOnDetail)
+                : uiText(AppUIStrings.vadAutoCutOffDetail),
             isOn: autoCutEnabled,
             accessibilityID: "toggle.waveform_vad_run.auto_cut"
         ) {
@@ -274,7 +274,7 @@ struct WaveformVADRunPopupView: View {
             }
             Spacer(minLength: 0)
             footerButton(
-                title: "적용",
+                title: uiText(AppUIStrings.commonApplyTitle),
                 accessibilityID: "button.waveform_vad_run.apply",
                 isProminent: false,
                 isEnabled: !isLoading
@@ -282,7 +282,7 @@ struct WaveformVADRunPopupView: View {
                 onApply(appliedSettings, hasExistingClipSplits && draftStartFresh)
             }
             footerButton(
-                title: "VAD 시작",
+                title: uiText(AppUIStrings.vadStartButtonTitle),
                 accessibilityID: "button.waveform_vad_run.start",
                 isProminent: true,
                 isEnabled: canStartVAD
@@ -298,10 +298,10 @@ struct WaveformVADRunPopupView: View {
     private var cutTab: some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("영상 컷 분석 (클립 분리)")
+                Text(uiText(AppUIStrings.cutAnalysisSectionTitle))
                     .font(.system(size: 13, weight: .bold))
                     .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                Text("음성 VAD와 별개로, 영상 장면 전환을 1프레임 정밀도로 찾아 클립을 나눕니다.")
+                Text(uiText(AppUIStrings.cutAnalysisSectionDetail))
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
@@ -317,10 +317,10 @@ struct WaveformVADRunPopupView: View {
     private var precisionRow: some View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 3) {
-                Text("정밀도")
+                Text(uiText(AppUIStrings.cutAnalysisPrecisionTitle))
                     .font(.system(size: 13, weight: .bold))
                     .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                Text("높을수록 더 많은/미세한 컷을 잡고, 낮을수록 확실한 컷만 잡습니다. (−10 ~ +10)")
+                Text(uiText(AppUIStrings.cutAnalysisPrecisionDetail))
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
@@ -355,7 +355,7 @@ struct WaveformVADRunPopupView: View {
     private func progressRow(progress: Double) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text("분석 중…")
+                Text(uiText(AppUIStrings.cutAnalysisAnalyzingTitle))
                     .font(.system(size: 12, weight: .bold))
                     .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                 Spacer()
@@ -385,7 +385,7 @@ struct WaveformVADRunPopupView: View {
         HStack(spacing: 8) {
             Spacer(minLength: 0)
             footerButton(
-                title: isAnalyzing ? "분석 중…" : "컷분석 시작",
+                title: isAnalyzing ? uiText(AppUIStrings.cutAnalysisAnalyzingTitle) : uiText(AppUIStrings.cutAnalysisStartButtonTitle),
                 accessibilityID: "button.waveform_vad_run.clip_analysis",
                 isProminent: true,
                 isEnabled: !isLoading && !isAnalyzing

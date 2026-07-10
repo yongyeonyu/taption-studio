@@ -300,8 +300,8 @@ extension EditorSettingsPopupView {
         settingCard {
             HStack(alignment: .center, spacing: 10) {
                 settingLabelCell(
-                    title: "음성인식 모델 저장 공간",
-                    detail: "설치된 인식 모델이 차지하는 공간입니다. 선택 중인 모델을 제외한 나머지를 삭제해 공간을 확보할 수 있습니다."
+                    title: uiText(AppUIStrings.settingsModelStorageTitle),
+                    detail: uiText(AppUIStrings.settingsModelStorageDetail)
                 )
 
                 Spacer(minLength: 8)
@@ -310,13 +310,13 @@ extension EditorSettingsPopupView {
                     Text(modelStorageUsageDisplayText)
                         .font(.system(size: 13, weight: .bold, design: .monospaced))
                         .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                    Text("모델 \(whisperModelStorageSummary.installedModelCount)개 설치됨")
+                    Text(appUILocalization.text(AppUIStrings.settingsModelStorageInstalledTemplate, replacements: ["{count}": "\(whisperModelStorageSummary.installedModelCount)"]))
                         .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(editorInterfaceSettings.palette.mutedText)
                 }
 
                 Button(action: onDeleteUnusedWhisperModels) {
-                    Text("미사용 모델 삭제")
+                    Text(uiText(AppUIStrings.settingsModelStorageDeleteUnusedTitle))
                         .font(.system(size: 12, weight: .bold))
                         .foregroundStyle(
                             whisperModelStorageSummary.unusedModelIDs.isEmpty

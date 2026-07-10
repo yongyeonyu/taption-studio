@@ -113,6 +113,21 @@ struct EditorSettingsPopupView: View {
         }
     }
 
+    /// True while Advanced (entered from the video-analysis popup) is the only
+    /// thing the user should see; closing the advanced sheet then dismisses the
+    /// whole settings popup so the flow returns straight to the VAD menu.
+    var hidesBaseSettingsCard: Bool {
+        opensWaveformVADAdvancedOnAppear && isWaveformVADAdvancedPresented
+    }
+
+    /// In advanced-only mode there is no visible settings card to return to, so
+    /// closing the advanced sheet closes the whole settings popup (which routes
+    /// back to the video-analysis popup via `returnsToVideoAnalysisAfterSettings`).
+    func dismissSettingsIfAdvancedOnly() {
+        guard opensWaveformVADAdvancedOnAppear else { return }
+        onDismiss()
+    }
+
     private var normalizedSelectedCategory: SettingsCategory {
         if visibleCategories.contains(selectedCategory) {
             return selectedCategory
@@ -221,6 +236,11 @@ struct EditorSettingsPopupView: View {
             .background(chromeStyle.popupBackground)
             .overlay(RoundedRectangle(cornerRadius: 0).stroke(chromeStyle.popupBorder, lineWidth: 1))
             .shadow(color: chromeStyle.badgeShadow, radius: 22, x: 0, y: 12)
+            // Advanced entered from the video-analysis popup shows ONLY the VAD
+            // advanced sheet — the base settings card stays hidden behind it
+            // (owner: "고급을 누르면 설정 팝업이 같이 뜨는데 뜨지 않게").
+            .opacity(hidesBaseSettingsCard ? 0 : 1)
+            .allowsHitTesting(!hidesBaseSettingsCard)
 
             if let activeInfoPopup {
                 infoPopupOverlay(activeInfoPopup)

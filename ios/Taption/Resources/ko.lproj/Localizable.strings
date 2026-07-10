@@ -173,3 +173,26 @@
 "settings.category.display" = "화면";
 "settings.category.speech" = "음성";
 "settings.category.system" = "시스템";
+
+/* Video analysis popup (KPD-091 localization sweep) */
+"Video Analysis" = "영상 분석";
+"Run speech (VAD) and video cut analysis in one place." = "음성(VAD)과 영상 컷 분석을 한곳에서 실행합니다.";
+"Cut Analysis" = "컷 분석";
+"Start Fresh (Full Reset)" = "새로 시작 (전체 초기화)";
+"Clears existing cut splits and re-detects from scratch." = "기존 컷 분할을 초기화하고 처음부터 다시 검출합니다.";
+"Keeps existing cut splits and only adds new boundaries." = "기존 컷 분할을 유지하고 새 경계만 추가합니다.";
+"Auto Cut Boundaries" = "자동 컷 경계";
+"A VAD run also detects video cut boundaries and splits clips." = "VAD 실행 시 영상 컷 경계도 함께 검출해 클립을 나눕니다.";
+"VAD detects speech regions only." = "VAD는 음성 구간만 검출합니다.";
+"Apply" = "적용";
+"Start VAD" = "VAD 시작";
+"Video Cut Analysis (Clip Split)" = "영상 컷 분석 (클립 분리)";
+"Independently of speech VAD, finds scene changes with 1-frame precision and splits clips." = "음성 VAD와 별개로, 영상 장면 전환을 1프레임 정밀도로 찾아 클립을 나눕니다.";
+"Precision" = "정밀도";
+"Higher catches more and subtler cuts; lower keeps only confident cuts. (-10 to +10)" = "높을수록 더 많은/미세한 컷을 잡고, 낮을수록 확실한 컷만 잡습니다. (−10 ~ +10)";
+"Analyzing…" = "분석 중…";
+"Start Cut Analysis" = "컷분석 시작";
+"Recognition Model Storage" = "음성인식 모델 저장 공간";
+"Space used by installed recognition models. Delete all but the selected model to free space." = "설치된 인식 모델이 차지하는 공간입니다. 선택 중인 모델을 제외한 나머지를 삭제해 공간을 확보할 수 있습니다.";
+"{count} models installed" = "모델 {count}개 설치됨";
+"Delete Unused Models" = "미사용 모델 삭제";
