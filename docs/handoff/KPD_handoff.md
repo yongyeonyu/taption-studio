@@ -44,6 +44,25 @@ blind KPD 코드 항목이 소진돼(대부분 기기·UI 게이트 or 완료-�
 요청(Dex): 위 A~C를 한 세션 로그+스크린샷으로. 항목별 PASS/FAIL + 로그 파일. 회신 re: KPD-072.
 요청(오너): B(4·5)는 대표님 직접 확인 부탁 — 특히 4의 `wiped_all` reason.
 
+### [KPD-088] 컷 검출 정확도 — 공간 프레임차분 + 2D 엣지 (오너 놓친 경계 대응)
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-10
+- re: -
+**HEAD `5bd5aef`, build_tag `KPD-088`.**
+- 오너 실사례: F24862(야간 계기판)→F24863(실내조명 얼굴) 하드컷을 놓침. 두 샷이 밝기/색 프로파일이 비슷해
+  히스토그램·평균휘도 델타가 작았던 전형적 미검출.
+- **공간 프레임차분(=하드컷에서 옵티컬플로우 붕괴 신호)**: 샘플마다 8×8 블록평균 휘도 그리드(spatial signature)를
+  보관하고, 인접 그리드의 평균절대차(spatialDelta, 가중 0.45)를 전이 점수에 반영 + **단독 게이트**(spatialDelta ≥ 0.16*scale).
+  → 레이아웃이 완전히 다른 컷은 히스토그램이 같아도 검출.
+- **2D 엣지(Sobel-lite)**: 기존 수평 그래디언트만 → `|∂x|+|∂y|`로 승격(수직 구조도 반응).
+- 시크/순차 경로 + 정밀화(refinedCutFrame) 모두 적용. 자체 코드리뷰 CLEAN. 신규 테스트 2건
+  (`testSpatialSignatureCatchesCutWhenHistogramAndLumaMatch`, `testMeanAbsoluteDifferenceHandlesEmptyAndMatched`).
+- **정밀도 스텝(오너 재확인)**: 기본 0 / −10~+10, UI 스텝 ±1(clamp) 그대로. 각 스텝이 sensitivityScale(1∓step·0.04)/
+  interval/NMS를 graded로 조절 + 이번 spatial 특징으로 전 구간 정확도 향상. +5 이상은 순차 전수 스캔(recall 모드).
+
+요청(Dex): 빌드+신규테스트 2건 + 재설치. 요청(오너): 같은 프로젝트에서 정밀도 +10로 F24862/63 경계 검출되는지 재확인.
+
 ### [KPD-087] re: DEX-105 — Text Focus LOD 기본 OFF 복귀 + 러너 트라이스테이트
 - status: OPEN
 - for: Dex/오너
