@@ -833,13 +833,17 @@ struct NLEMulticlipTimelinePlannerTests {
                 timelineFPS: 30
             ) == nil
         )
-        #expect(
+        let clipCSnap = try #require(
             NLEMulticlipTimelinePlanner.snappingClipToPreviousGap(
                 clipID: "clip_c",
                 in: snapped.clips,
                 timelineFPS: 30
-            ) == nil
+            )
         )
+        #expect(clipCSnap.previousClipID == "clip_b")
+        #expect(clipCSnap.removedGapFrameCount == 60)
+        #expect(clipCSnap.timelineStartFrame == 150)
+        #expect(clipCSnap.timelineEndFrame == 210)
     }
 
     @Test func trailingLengthenRipplesFollowingClipsWhenNoGapExists() throws {

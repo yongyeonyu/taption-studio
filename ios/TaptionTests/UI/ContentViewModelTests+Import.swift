@@ -308,7 +308,7 @@ extension ContentViewModelTests {
         #expect(model.statusMessage == AppUIStrings.projectDeletedMessage("Delete Me.aissproj"))
     }
 
-    @Test func importingPlainTextBuildsTwoSecondSubtitleSeedsAndSkipsBlankLines() throws {
+    @Test func importingPlainTextBuildsPacedSubtitleSeedsAndSkipsBlankLines() throws {
         let model = ContentViewModel(previewMode: false)
         let fixture = try makeTextFixture(stem: "script_lines")
 
@@ -318,11 +318,11 @@ extension ContentViewModelTests {
         #expect(model.subtitles.count == 3)
         #expect(model.subtitles.map(\.text) == ["Line one", "Line two", "Line three"])
         #expect(abs(model.subtitles[0].start - 0.0) < 0.0001)
-        #expect(abs(model.subtitles[0].end - 2.0) < 0.0001)
-        #expect(abs(model.subtitles[1].start - 2.0) < 0.0001)
-        #expect(abs(model.subtitles[1].end - 4.0) < 0.0001)
-        #expect(abs(model.subtitles[2].start - 4.0) < 0.0001)
-        #expect(abs(model.subtitles[2].end - 6.0) < 0.0001)
+        #expect(abs(model.subtitles[0].end - 1.2) < 0.0001)
+        #expect(abs(model.subtitles[1].start - 1.2) < 0.0001)
+        #expect(abs(model.subtitles[1].end - 2.4) < 0.0001)
+        #expect(abs(model.subtitles[2].start - 2.4) < 0.0001)
+        #expect(abs(model.subtitles[2].end - 3.6) < 0.0001)
         #expect(model.statusMessage == AppUIStrings.loadedTextMessage(1))
     }
 

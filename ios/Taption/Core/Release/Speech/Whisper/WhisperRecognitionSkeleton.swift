@@ -1586,7 +1586,8 @@ nonisolated struct WhisperSubtitlePackagingProfile: Equatable, Codable, Sendable
 nonisolated enum WhisperSubtitlePackagingPolicy {
     static func sanitizedDrafts(
         from packets: [RecognitionDraftSubtitlePacket],
-        profile: WhisperSubtitlePackagingProfile = .koreanInitial
+        profile: WhisperSubtitlePackagingProfile = .koreanInitial,
+        extendsForReadability: Bool = true
     ) -> [RecognitionDraftSubtitlePacket] {
         let orderedPackets = packets.sorted { lhs, rhs in
             if lhs.start == rhs.start {
@@ -1607,7 +1608,12 @@ nonisolated enum WhisperSubtitlePackagingPolicy {
 
             var nextStart = max(max(0, packet.start), previousEnd)
             let rawDuration = max(packet.end - max(0, packet.start), profile.minDurationSec * Double(textChunks.count))
-            let durations = subtitleDurations(for: textChunks, rawDuration: rawDuration, profile: profile)
+            let durations = subtitleDurations(
+                for: textChunks,
+                rawDuration: rawDuration,
+                profile: profile,
+                extendsForReadability: extendsForReadability
+            )
 
             for (splitIndex, chunk) in textChunks.enumerated() {
                 let duration = durations.indices.contains(splitIndex) ? durations[splitIndex] : profile.minDurationSec
@@ -1735,16 +1741,22 @@ nonisolated enum WhisperSubtitlePackagingPolicy {
     private static func subtitleDurations(
         for chunks: [String],
         rawDuration: TimeInterval,
-        profile: WhisperSubtitlePackagingProfile
+        profile: WhisperSubtitlePackagingProfile,
+        extendsForReadability: Bool = true
     ) -> [TimeInterval] {
         guard !chunks.isEmpty else { return [] }
 
         let cappedMaximum = profile.hardMaxDurationSec * Double(chunks.count)
+        // extendsForReadability=false keeps recognized timing authoritative:
+        // rows are floored at minDurationSec but never stretched past the
+        // recognized end by the chars-per-second readability target.
         let baseDurations = chunks.map { chunk in
-            min(
-                profile.hardMaxDurationSec,
-                max(profile.minDurationSec, Double(chunk.count) / max(0.1, profile.maxCPS))
-            )
+            extendsForReadability
+                ? min(
+                    profile.hardMaxDurationSec,
+                    max(profile.minDurationSec, Double(chunk.count) / max(0.1, profile.maxCPS))
+                )
+                : profile.minDurationSec
         }
         let baseTotal = baseDurations.reduce(0, +)
         let targetTotal = min(cappedMaximum, max(rawDuration, baseTotal))

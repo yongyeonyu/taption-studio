@@ -1519,8 +1519,8 @@ extension ContentViewModelTests {
     @Test func localProjectSaveReopenRestoresEditedNLETimelineAndRebuildsComposition() async throws {
         let localProject = makeLocalProjectStore()
         defer { try? FileManager.default.removeItem(at: localProject.directory.deletingLastPathComponent()) }
-        let firstURL = temporaryNLEVideoURL(filename: "roundtrip-first.mov")
-        let secondURL = temporaryNLEVideoURL(filename: "roundtrip-second.mov")
+        let firstURL = temporaryNLEVideoURL(filename: "first.mov")
+        let secondURL = temporaryNLEVideoURL(filename: "second.mov")
         try await makeTinyNLEVideo(at: firstURL, frameCount: 60)
         try await makeTinyNLEVideo(at: secondURL, frameCount: 60)
 

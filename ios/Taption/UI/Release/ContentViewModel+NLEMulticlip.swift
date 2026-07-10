@@ -1654,7 +1654,11 @@ extension ContentViewModel {
         case (.leading, .lengthen):
             let movableGapFrames = max(0, availability.previousGapFrames)
             guard movableGapFrames > 0 else { return fallback }
-            let requestedDelta = min(requestedFrameDelta, movableGapFrames)
+            // A request larger than the movable gap must keep the planner's
+            // insert+ripple lengthen; clamping it to the gap here would silently
+            // shrink the requested delta.
+            guard requestedFrameDelta <= movableGapFrames else { return fallback }
+            let requestedDelta = requestedFrameDelta
             guard requestedDelta > 0 else { return fallback }
             requestedBoundaryFrame = currentStart - requestedDelta
             boundaryRange = (currentStart - movableGapFrames)...(currentStart - 1)

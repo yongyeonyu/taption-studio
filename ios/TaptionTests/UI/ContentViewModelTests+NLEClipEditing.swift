@@ -713,6 +713,7 @@ extension ContentViewModelTests {
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
             recorder.append(event, fields: fields)
         })
+        model.editorInterfaceSettings.enableMagnetSnapping = false
         appendNLEMetadataClip(
             to: model,
             sourceName: "First.mov",
@@ -800,8 +801,8 @@ extension ContentViewModelTests {
         let localProject = makeLocalProjectStore()
         defer { try? FileManager.default.removeItem(at: localProject.directory.deletingLastPathComponent()) }
         let recorder = AutomationEventRecorder()
-        let firstURL = temporaryNLEVideoURL(filename: "gap-snap-first.mov")
-        let secondURL = temporaryNLEVideoURL(filename: "gap-snap-second.mov")
+        let firstURL = temporaryNLEVideoURL(filename: "first.mov")
+        let secondURL = temporaryNLEVideoURL(filename: "second.mov")
         try await makeTinyNLEVideo(at: firstURL, frameCount: 30)
         try await makeTinyNLEVideo(at: secondURL, frameCount: 30)
 
@@ -812,6 +813,7 @@ extension ContentViewModelTests {
                 recorder.append(event, fields: fields)
             }
         )
+        model.editorInterfaceSettings.enableMagnetSnapping = false
         appendNLEMetadataClip(
             to: model,
             sourceName: firstURL.lastPathComponent,

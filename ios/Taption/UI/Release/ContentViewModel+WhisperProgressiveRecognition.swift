@@ -1386,7 +1386,7 @@ extension ContentViewModel {
                 )
             }
 
-        return WhisperSubtitlePackagingPolicy.sanitizedDrafts(from: visiblePackets)
+        return WhisperSubtitlePackagingPolicy.sanitizedDrafts(from: visiblePackets, extendsForReadability: false)
             .enumerated()
             .map { offset, row in
                 let start = max(0, row.start)
