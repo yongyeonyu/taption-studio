@@ -17,6 +17,23 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-095] 컷 검출 — 디졸브(점진 전환) 중간점 컷 방출 (Track B 잔여 갭)
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-11
+- re: -
+**HEAD `383644e`, build_tag `KPD-095`.** 딥리서치 Track B 확정 갭 중 "gradual-transition midpoint emission" 소스 랜딩.
+- 기존: `fadeVeto`가 단조 luma 램프를 전부 기각 → 장면 간 **디졸브 전환에서 컷이 아예 안 나옴**.
+- 수정: 램프 양끝 샘플의 **spatial signature MAD**로 구분 — 레이아웃 정지(조명/노출 페이드)면 기존대로 veto,
+  레이아웃 변형(장면 디졸브)이면 램프의 **luma 중간점 프레임**에서 `.confirmed` 방출 (`dissolveMidpointFrame`,
+  endpoint MAD ≥ 0.14). 시그니처 없는 샘플(구 경로)은 기존 veto 그대로 → 무회귀.
+- 스코프 정직 고지: ±2프레임 창 기반이라 **짧은 램프(수 프레임) 디졸브** 구제용. 1초+ 장 디졸브는 per-frame
+  델타가 작아 후보 자체가 안 떠서 이 경로에 안 옴 — 그건 TransNetV2 스파이크(go/no-go 대기) 영역.
+- 신규 테스트 2: `testVerificationPolicyConfirmsCrossSceneDissolveAtMidpoint`(중간점 120 확정),
+  `testVerificationPolicyStillVetoesLightingFadeWithStaticLayout`(정적 레이아웃 페이드 veto 유지). 기존 fadeVeto 테스트 그대로 green 예상.
+요청(Dex): `VideoCutBoundaryBackgroundDetectorTests` focused 실행. 디졸브 포함 실영상 있으면 컷분석 +0/+10에서
+디졸브 경계 검출 여부 스팟체크(없으면 유닛만으로 OK).
+
 ### [KPD-094] 릴리즈 v01.01.00 (131) — 오너 지정 복귀지점, Dex 싱크 요청
 - status: OPEN
 - for: Dex
