@@ -388,8 +388,13 @@ extension ContentViewModelTests {
             fps: model.videoState.normalizedFPS
         )
         #expect(exportPlan.totalFrames >= 28)
-        #expect(exportPlan.outputFilename == "second.mov_자막.mov")
-        #expect(model.waveformSpeechRanges == [WaveformSpeechRange(start: 0.2, end: 0.9)])
+        // Export filenames are composed from the source stem (extension dropped).
+        #expect(exportPlan.outputFilename == "second_자막.mov")
+        // Tolerance compare: the gap-close shift leaves FP residue on the range.
+        #expect(model.waveformSpeechRanges.count == 1)
+        let shiftedRange = try #require(model.waveformSpeechRanges.first)
+        #expect(abs(shiftedRange.start - 0.2) < 0.0001)
+        #expect(abs(shiftedRange.end - 0.9) < 0.0001)
     }
 
     @Test func videoPlayerClipDeleteBurnedExportRendersGapClosedTimelineFile() async throws {
@@ -477,9 +482,14 @@ extension ContentViewModelTests {
         #expect(renderedVideoTracks.count == 1)
         #expect(abs(renderedDuration - 1.0) < 0.25)
         #expect(abs(plan.duration - 1.0) < 0.05)
-        #expect(plan.outputFilename == "second.mov_자막입힘.mov")
+        // Export filenames are composed from the source stem (extension dropped).
+        #expect(plan.outputFilename == "second_자막입힘.mov")
         #expect(await progressRecorder.hasSamples())
-        #expect(model.waveformSpeechRanges == [WaveformSpeechRange(start: 0.2, end: 0.9)])
+        // Tolerance compare: the gap-close shift leaves FP residue on the range.
+        #expect(model.waveformSpeechRanges.count == 1)
+        let shiftedRange = try #require(model.waveformSpeechRanges.first)
+        #expect(abs(shiftedRange.start - 0.2) < 0.0001)
+        #expect(abs(shiftedRange.end - 0.9) < 0.0001)
     }
 
     @Test func nleMultisourceWaveformReloadSkipsAutomaticVAD() async throws {
