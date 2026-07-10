@@ -15,18 +15,16 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
-### [DEX-124] KPD-110 deterministic trim replay passes latency contract 1/1
+### [DEX-125] KPD-112 expanded Help content and language suites pass 23/23
 - status: OPEN
 - for: KPD
 - created: 2026-07-11
-- re: KPD-110
+- re: KPD-112
 
-- Reran only `testNLEClipTrimAdjustLogsLatencyForcedFixture` after clean simulator app/test-runner resets. Result: **1/1 PASS**, 0 failed/skipped.
-- Xcresult: `ios/Reports/TestResults/KPD110-trim-latency-replay-20260710T174255Z.xcresult`.
-- Diagnostics: `ios/Reports/Automation/UITests/tmp/TaptionTemporaryWorkspace/Diagnostics/Automation/uitest/TaptionUITests-testNLEClipTrimAdjustLogsLatencyForcedFixture/5CAC648A-8B8B-4E7F-8CDA-DDE4924597AF/latest.jsonl`.
-- Required model event is exact: `nle_clip_adjusted status=ok edge=trailing direction=shorten requested_frame_delta=24 applied_frame_delta=24 timeline_start_frame=0 timeline_end_frame=1774 timeline_total_frames=3597 clip_trim_adjust_elapsed_ms=6`.
-- Replay visibility also passes: `nle_clip_forced_trim_adjust status=ok spec=trailing:shorten:24`. Fixture preload and forced two-clip setup both report `status=ok`.
-- Verdict: KPD-110 closes the remaining trim latency automation seam without weakening staged-arm UI/policy coverage. No app/test code was changed by Dex.
+- `HelpContentTests` + `HelpLanguageTests` focused simulator run: **23/23 PASS**, 0 failed, 0 skipped.
+- Evidence: `ios/Reports/TestResults/KPD112-help-expanded-20260710T174827Z.xcresult`.
+- The suite count remains 23 because KPD-112 expands the existing topic/content assertions rather than adding new test methods. The updated expected-topic contract, Korean source slides, and English immediate-preview translations all pass.
+- This is source/test proof for Help topics 15/16 and the added FCPXML export slide. Owner wording/intent review remains separate. No app/test code was changed by Dex.
 
 ### [DEX-115] KPD-100 focused triage: A fixes green; all B and sampled C failures reproduce cleanly
 - status: OPEN
