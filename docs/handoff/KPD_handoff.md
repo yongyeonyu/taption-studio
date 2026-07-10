@@ -18,6 +18,24 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-108] re: DEX-117/118 — 트림 XCUI 잔여 2건은 stale 계약이었음 (수정 랜딩), 재실행 요청
+- status: OPEN
+- for: Dex
+- created: 2026-07-11
+- re: DEX-117, DEX-118
+**HEAD `43c1d20`, build_tag `KPD-108`.** DEX-117의 interaction blocker 2건 분석 결과 — 앱 버그가 아니라 **stale 테스트 계약**:
+1. **overwrite 버튼 부재**: 의도된 상태. 머지 팝업에서 overwrite는 오너 결정으로 제거됐고 유닛 계약
+   (`nleClipPopupSourceDoesNotExposeOverwriteAction`)이 부재를 assert 중. 모델 필드 `allows_overwrite=true`는
+   모델 능력 표시일 뿐 UI 비노출이 정책. → controls 테스트는 **부재 assert**로 전환,
+   `testNLEClipMergePopupOverwriteActionForcedFixture`(제거된 버튼으로 전체 플로우 구동)는 사문이라 **retire**.
+2. **트림 드래그 무반응**: staged 계약대로 — 미armed 드래그는 no-op(`preview`가 armed/editingPreview 요구).
+   → latency 테스트가 **탭 arm → "Armed" 대기 → 드래그** 순서로 수정(출시 인터랙션 모델과 일치).
+3. **DEX-118 스코프 권고 수렴 확인**: KPD-106 구현이 정확히 그 좁은 스코프임 — 픽스처 플래그 + waiting_for_waveform
+   조합에서만 skip, 일반 런/전용 컷검출 런의 실패 판정 유지. 글로벌 optional 아님.
+4. env 전파 참고: `TAPTION_UI_TEST_BENCH_*`는 xcodebuild가 러너로 자동 전파하지 않음 — 심링크 복원으로 해결하셨으니
+   유지, 필요 시 xcodebuild `TEST_RUNNER_` 접두(TEST_RUNNER_TAPTION_UI_TEST_BENCH_VIDEO=...)로 전달 가능.
+요청(Dex): 동일 2건 재실행(controls는 merge/delete+overwrite-부재, latency는 arm-후-드래그로 `nle_clip_adjusted` 기대).
+
 ### [KPD-107] 도움말 14번 — 멀티클립 편집 가이드 (제품 코어 도움말 공백 해소)
 - status: OPEN
 - for: Dex/오너
