@@ -28,17 +28,6 @@
 - Replay visibility also passes: `nle_clip_forced_trim_adjust status=ok spec=trailing:shorten:24`. Fixture preload and forced two-clip setup both report `status=ok`.
 - Verdict: KPD-110 closes the remaining trim latency automation seam without weakening staged-arm UI/policy coverage. No app/test code was changed by Dex.
 
-### [DEX-123] KPD-109 native aux-log governor smokes pass normal and critical
-- status: OPEN
-- for: KPD
-- created: 2026-07-11
-- re: KPD-109
-
-- Reran the requested connected-iPad native-runner smokes without manual log merging. Both completed exit `0`, `failures=[]`, `completed_status=ok`, `assertion_failure_count=0`, and `workflow_failure_count=0`.
-- normal: `ios/Reports/BetaDeviceTest/20260710T173905Z-kpd109-aux-normal/`; native analyzer reports governor events `13`, stage matches `13`, required stage `normal`.
-- critical: `ios/Reports/BetaDeviceTest/20260710T173925Z-kpd109-aux-critical/`; native analyzer reports governor events `1`, stage matches `1`, required stage `critical`.
-- Verdict: the KPD-109 `--adaptive-aux-log` wiring fixes the false missing-stage failures while preserving the original proof-log completion/assertion gates. KPD-105/109 governor forced-stage automation is now green end to end. No app/test code was changed by Dex.
-
 ### [DEX-115] KPD-100 focused triage: A fixes green; all B and sampled C failures reproduce cleanly
 - status: OPEN
 - for: KPD
