@@ -44,13 +44,43 @@ enum TaptionDiagnosticsLogPackageBuilder {
             let outputURL = outputDirectory
                 .appendingPathComponent("\(baseName).txt.gz", isDirectory: false)
             try compressed.write(to: outputURL, options: .atomic)
+            pruneOldLogPackages(in: outputDirectory, fileManager: fileManager)
             return outputURL
         }
 
         let outputURL = outputDirectory
             .appendingPathComponent("\(baseName).txt", isDirectory: false)
         try contentData.write(to: outputURL, options: .atomic)
+        pruneOldLogPackages(in: outputDirectory, fileManager: fileManager)
         return outputURL
+    }
+
+    /// Keeps only the most recent diagnostics packages so repeated exports don't
+    /// accumulate old compressed logs (owner storage bloat). Packages are pure
+    /// disposable exports, so dropping older ones is always safe.
+    static let retainedLogPackageCount = 6
+
+    private static func pruneOldLogPackages(in directory: URL, fileManager: FileManager) {
+        guard let files = try? fileManager.contentsOfDirectory(
+            at: directory,
+            includingPropertiesForKeys: [.contentModificationDateKey],
+            options: [.skipsHiddenFiles]
+        ) else {
+            return
+        }
+        let packages = files.filter {
+            let name = $0.lastPathComponent
+            return name.hasPrefix("TaptionLogs-") && (name.hasSuffix(".txt.gz") || name.hasSuffix(".txt"))
+        }
+        guard packages.count > retainedLogPackageCount else { return }
+        let sorted = packages.sorted { lhs, rhs in
+            let lhsDate = (try? lhs.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
+            let rhsDate = (try? rhs.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
+            return lhsDate > rhsDate
+        }
+        for stale in sorted.dropFirst(retainedLogPackageCount) {
+            try? fileManager.removeItem(at: stale)
+        }
     }
 
     private static func packageContents(

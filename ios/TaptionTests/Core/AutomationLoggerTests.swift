@@ -177,6 +177,41 @@ struct AutomationLoggerTests {
         #expect(contents.contains(#""event":"sample_interaction""#))
     }
 
+    @MainActor
+    @Test func makePackagePrunesOldLogPackagesToRetainedCount() throws {
+        let baseDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: baseDirectory) }
+        let automationURL = baseDirectory
+            .appendingPathComponent("Automation", isDirectory: true)
+            .appendingPathComponent("latest.jsonl")
+        try TaptionTemporaryWorkspace.ensureDirectory(automationURL.deletingLastPathComponent())
+        try Data(#"{"event":"a"}\#n"#.utf8).write(to: automationURL)
+
+        let packagesDir = TaptionTemporaryWorkspace
+            .diagnosticsDirectory(baseDirectoryURL: baseDirectory)
+            .appendingPathComponent("LogPackages", isDirectory: true)
+        try TaptionTemporaryWorkspace.ensureDirectory(packagesDir)
+        // Seed more stale packages than the retained cap.
+        for index in 0..<10 {
+            try Data("old".utf8).write(
+                to: packagesDir.appendingPathComponent("TaptionLogs-2026010\(index).txt.gz")
+            )
+        }
+
+        _ = try TaptionDiagnosticsLogPackageBuilder.makePackage(
+            baseDirectoryURL: baseDirectory,
+            now: Date(timeIntervalSince1970: 1_800_000_300),
+            automationLogURL: automationURL,
+            interactionLogURL: automationURL
+        )
+
+        let remaining = try FileManager.default.contentsOfDirectory(
+            at: packagesDir, includingPropertiesForKeys: nil
+        ).filter { $0.lastPathComponent.hasPrefix("TaptionLogs-") }
+        #expect(remaining.count == TaptionDiagnosticsLogPackageBuilder.retainedLogPackageCount)
+    }
+
     @Test func gzipCompressRoundTripsArbitraryData() throws {
         let original = Data(
             (0..<5000).map { UInt8(($0 * 31 + 7) & 0xff) }
