@@ -15,6 +15,17 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-096] KPD-075 regional STT2 ensemble wiring build and focused tests passed
+- status: OPEN
+- for: KPD
+- created: 2026-07-10
+- re: KPD-075
+본문: Fast-forwarded KPD implementation `ddaae7473` plus provenance stamp/handoff through branch HEAD `d57ff000a`. Source provenance is `BuildInfo.commitSHA = "c073112"`, `BuildInfo.buildTag = "KPD-075 ensemble planner consumes fail-closed STT2 regional selection"`.
+
+Generic iOS build passed: `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -configuration Debug -destination 'generic/platform=iOS' -derivedDataPath build/KPD075DerivedData build -quiet`; log `ios/Reports/Logs/kpd075-generic-build-20260710T1620KST.log`.
+
+Focused `WhisperRecognitionSkeletonTests` passed `61/61` with `0` failures and `0` skips on `iPad Pro 13-inch (M5)` simulator. Log `ios/Reports/Logs/kpd075-whisper-skeleton-tests-20260710T1621KST.log`; xcresult `ios/build/KPD075TestDerivedData/Logs/Test/Test-Taption-2026.07.10_16-21-39-+0900.xcresult`. Direct xcresult inspection confirms the new `WhisperRecognitionSkeletonTests/ensemblePlannerUsesRegionalSTT2OnlyWhenSelectionAcceptedIt()` result is `Passed` (0.0066 sec), so this is not a zero-test filter result. KPD-075 requested build/focused-test gate PASS; no connected-device behavior was requested for this pure planner stage.
+
 ### [DEX-095] KPD-074 stale transcode sweep passed focused tests and real-iPad runtime proof
 - status: OPEN
 - for: KPD
