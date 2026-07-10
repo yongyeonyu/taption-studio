@@ -476,6 +476,16 @@ extension ContentViewModel {
         logRealDeviceValidationStep("11b_clip_edge_transport", phase: "started", proofLogger: proofLogger)
         let clipEdgeClip = nleTimelineClips.first(where: { $0.id == selectedNLEClipID }) ?? nleTimelineClips.first
         if let clipEdgeClip {
+            // Enter the REAL clip edit target mode first (same route as a
+            // physical clip tap) so the snapshot captures clip-mode-only UI —
+            // the yellow << / >> transport tint (DEX-114). The explicit clip
+            // selection below then overrides the playhead-synced pick so the
+            // assertion target stays deterministic.
+            NotificationCenter.default.post(
+                name: .betaDeviceTestClipEditTargetRequested,
+                object: nil
+            )
+            try? await Task.sleep(nanoseconds: 350_000_000)
             selectedNLEClipID = clipEdgeClip.id
             let expectedStart = max(0, clipEdgeClip.timelineStartFrame)
             let expectedEnd = max(expectedStart, clipEdgeClip.timelineEndFrame - 1)

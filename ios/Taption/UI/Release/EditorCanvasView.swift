@@ -4,6 +4,15 @@ import SwiftUI
 import UIKit
 import Combine
 
+extension Notification.Name {
+    /// Beta device runner hook: enter the real clip edit target mode (the same
+    /// route as a physical clip tap) so device proofs can capture clip-mode-only
+    /// UI like the yellow `<<`/`>>` transport tint (DEX-114 gap).
+    static let betaDeviceTestClipEditTargetRequested = Notification.Name(
+        "BetaDeviceTestClipEditTargetRequested"
+    )
+}
+
 struct EditorCanvasView: View {
     let playTimePublisher: PassthroughSubject<(currentTime: TimeInterval, currentFrame: Int), Never>
     let statusMessage: String
@@ -897,6 +906,10 @@ struct EditorCanvasView: View {
         .accessibilityElement(children: .contain)
         .accessibilityValue(editorAccessibilityValue)
         .accessibilityIdentifier("screen.editor")
+        .onReceive(NotificationCenter.default.publisher(for: .betaDeviceTestClipEditTargetRequested)) { _ in
+            guard ProcessInfo.processInfo.environment["TAPTION_BETA_DEVICE_TEST"] == "1" else { return }
+            focusClipSliceEditTarget(source: "beta_device_test_hook")
+        }
     }
 
     private var editorAccessibilityValue: String {
