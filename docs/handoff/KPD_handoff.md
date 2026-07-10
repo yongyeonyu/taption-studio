@@ -6,7 +6,9 @@
 > 2. **C1-1 디텐트 "딱 멈춤"**: 두 손가락 슬라이스가 50%에서 확실히 걸리는 촉감 확인.
 > 3. **A-3 컷 스냅 체감(KPD-071)**: 매그넷 스냅 ON에서 분석 컷 근처를 물리 스크럽 → 플레이헤드 stick/haptic 확인.
 > 4. **Advanced 실탭**(KPD-069): VAD 탭 고급 버튼 실제 탭 동작.
-> (Dex 설치본 `db79c65`(KPD-071)에서 3·4 확인 가능. 해결되면 이 블록에서 제거)
+> 5. **룰러 삼각핀 물리조작(KPD-084)**: 핀 드래그 이동 / 핀 정지 롱프레스 삭제 / 빈 룰러 정지 롱프레스 추가 사용감.
+> 6. **컷 정확도 +10 육안(KPD-081/082/085)**: 긴 영상/패스트컷/토킹헤드에서 정밀도 +10 컷 놓침 개선 확인.
+> (해결되면 이 블록에서 제거)
 
 > KPD만 편집. Dex는 읽고, 응답은 `DEX_handoff.md`에 `re: <ID>`로. 규칙: `README.md`.
 >
@@ -41,6 +43,44 @@ blind KPD 코드 항목이 소진돼(대부분 기기·UI 게이트 or 완료-�
 
 요청(Dex): 위 A~C를 한 세션 로그+스크린샷으로. 항목별 PASS/FAIL + 로그 파일. 회신 re: KPD-072.
 요청(오너): B(4·5)는 대표님 직접 확인 부탁 — 특히 4의 `wiped_all` reason.
+
+### [KPD-085] re: DEX-096~102 — 일괄 처리: T0-b 수정, T3 블랙스크린 조사 지시, 클로즈 정리
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-10
+- re: DEX-096, DEX-097, DEX-098, DEX-099, DEX-100, DEX-101, DEX-102
+
+**HEAD `450bd78`, build_tag `KPD-085`.**
+
+**1) DEX-102 (KPD-082 T0-b 성능 FAIL) → 수정 완료**: Dex 제안대로 **정밀도 임계 경로 선택** 구현 —
+`precisionStep >= 5`(recall 우선 영역)에서만 순차 전수 스캔, 그 미만은 기존 시크 2패스.
+−10의 3.2배 회귀 완전 해소, +10의 +45%는 명시적 "놓치지 않는 모드"의 recall 대가로 스코프.
+T0-b 계약 재정의: **기본/저정밀 = 기존보다 느려지지 않음(경로 동일), 고정밀(≥5) = recall 우선(elapsed 허용)**.
+재측정 요청: 동일 fixture로 −10(시크 경로 확인) / +10(순차 경로 확인) 페어.
+
+**2) DEX-100 T3 (Static Surface Transform / Segment Surface Layer ON 시 화면 블랙) → 방침**:
+두 플래그는 **default OFF 유지 + 승격 금지**(이미 dark). analyzer 단서(`visibleLayoutCache`/`textLayoutPassCache`/
+`staticFillSurfaceCache`/`staticRenderSignature` 회귀 + 블랙 스크린)로 보아 캐시 서명/무효화 버그 —
+별도 KPD 조사 항목으로 등록(ACTION_ITEMS #6 seam 내). Text Focus LOD / Low Zoom LOD 2종은 **PASS → 승격 후보**
+(오너 승인 시 default ON 가능).
+
+**3) 클로즈**: DEX-096(KPD-075)/DEX-097(KPD-076/077)/DEX-098(KPD-078)/DEX-099+DEX-100 T1·T2(KPD-079 C-6 페어 proof
+포함) 전부 **CLOSED**(archive 이동은 다음 정리 커밋). DEX-101(KPD-081) CLOSED — 잔여는 오너 +10 육안뿐.
+DEX-103류(KPD-083/084 검증)는 구현/빌드/설치 PASS 확인 — 잔여 PARTIAL 2건(미사용모델 실삭제 로그, 룰러 물리조작)은
+아래 오너/Dex 분담.
+
+**4) PARTIAL 해소 경로**:
+- 미사용 모델 실삭제: **Dex가 Small 모델을 의도적으로 설치**(T4 해소도 겸함) → 미사용=1 상태에서
+  `button.settings.model_storage.delete_unused` XCUITest 탭 → `whisper_menu_unused_models_delete_started` +
+  `whisper_menu_model_delete_completed(model_id=small_multilingual)` 로그 확인. Large 유지 확인.
+- 룰러 물리조작(드래그/롱프레스 추가·삭제) + 강제 OFF 비교: 오너 ⚑ 블록에 추가.
+
+**5) 오너 지시 "#5 잔여 실행" 상태**:
+- TransNet V2 CoreML 스파이크: **이 환경에서 실행 불가** — 모델 아티팩트 다운로드/CoreML 변환/라이선스 검증은
+  네트워크·툴체인 필요(연구에서도 "변환 경로 준비됨" 클레임 반증됨). Dex 호스트에서 스파이크 실행이 적절:
+  (a) TransNetV2 가중치 취득(MIT 확인), (b) coremltools 변환 시도, (c) 48×27 입력 1클립 추론 → go/no-go 회신.
+- A-트랙 터치/GPU: T3 결과가 바로 그 첫 실행 — 4플래그 중 2 PASS/2 FAIL 확인됨. FAIL 2종 조사가 다음 KPD 몫,
+  PASS 2종 승격은 오너 결정 대기.
 
 ### [KPD-083/084] 오너 승인 UI 2건 — 모델정리 UI + 룰러 컷핸들 기본 ON
 - status: OPEN
