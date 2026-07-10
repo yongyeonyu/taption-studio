@@ -20,6 +20,53 @@ final class VideoCutBoundaryBackgroundDetectorTests: XCTestCase {
         XCTAssertEqual(frames, [60])
     }
 
+    func testSpatialSignatureCatchesCutWhenHistogramAndLumaMatch() {
+        // Two shots with IDENTICAL histogram, mean luma, and edge, but spatially
+        // rearranged (left-bright↔right-bright) — the dashboard→face case that
+        // histogram/luma-only detection missed. The spatial frame difference must
+        // still surface the cut.
+        func shot(frame: Int, leftBright: Bool) -> VideoCutBoundaryDetectionSample {
+            let side = VideoCutBoundaryDetectionSample.spatialSignatureSide
+            var grid = [Double](repeating: 0, count: side * side)
+            for y in 0..<side {
+                for x in 0..<side {
+                    let bright = x < side / 2 ? leftBright : !leftBright
+                    grid[y * side + x] = bright ? 0.8 : 0.2
+                }
+            }
+            // Same balanced histogram (half dark, half bright) for both shots.
+            var histogram = [Double](repeating: 0, count: 8)
+            histogram[1] = 0.5
+            histogram[6] = 0.5
+            return VideoCutBoundaryDetectionSample(
+                frame: frame, luma: 0.5, edge: 0.1, lumaHistogram: histogram, spatialSignature: grid
+            )
+        }
+        let samples = [
+            shot(frame: 0, leftBright: true),
+            shot(frame: 30, leftBright: true),
+            shot(frame: 60, leftBright: false),
+            shot(frame: 90, leftBright: false),
+            shot(frame: 120, leftBright: false)
+        ]
+        let frames = VideoCutBoundaryDetectionPolicy.detectedFrames(
+            from: samples,
+            totalFrames: 150,
+            minimumDistanceFrames: 12
+        )
+        XCTAssertEqual(frames, [60])
+    }
+
+    func testMeanAbsoluteDifferenceHandlesEmptyAndMatched() {
+        XCTAssertEqual(VideoCutBoundaryDetectionPolicy.meanAbsoluteDifference([], []), 0)
+        XCTAssertEqual(VideoCutBoundaryDetectionPolicy.meanAbsoluteDifference([0.2, 0.8], []), 0)
+        XCTAssertEqual(
+            VideoCutBoundaryDetectionPolicy.meanAbsoluteDifference([0.2, 0.8], [0.8, 0.2]),
+            0.6,
+            accuracy: 0.0001
+        )
+    }
+
     func testPolicyIgnoresGradualLumaRamp() {
         let samples = [
             sample(frame: 0, luma: 0.10, edge: 0.08, bucket: 1),

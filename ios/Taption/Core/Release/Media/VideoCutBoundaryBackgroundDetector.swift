@@ -7,12 +7,29 @@ nonisolated struct VideoCutBoundaryDetectionSample: Equatable, Sendable {
     let luma: Double
     let edge: Double
     let lumaHistogram: [Double]
+    /// Low-res row-major luma grid (spatialSignatureSide × side) kept so the
+    /// detector can measure a SPATIAL frame difference between two samples — the
+    /// practical form of "dense optical flow breaks down at a hard cut". Histograms
+    /// and mean luma miss cuts between two shots that share a brightness/color
+    /// profile but are spatially unrelated (e.g. a night dashboard vs a lit face);
+    /// the spatial grid catches those.
+    let spatialSignature: [Double]
 
-    init(frame: Int, luma: Double, edge: Double, lumaHistogram: [Double]) {
+    /// Side length of the square spatial signature grid.
+    static let spatialSignatureSide = 8
+
+    init(
+        frame: Int,
+        luma: Double,
+        edge: Double,
+        lumaHistogram: [Double],
+        spatialSignature: [Double] = []
+    ) {
         self.frame = frame
         self.luma = luma
         self.edge = edge
         self.lumaHistogram = lumaHistogram
+        self.spatialSignature = spatialSignature
     }
 }
 
@@ -84,12 +101,18 @@ nonisolated enum VideoCutBoundaryDetectionPolicy {
             let histogramDelta = histogramDistance(previous.lumaHistogram, current.lumaHistogram)
             let lumaDelta = abs(current.luma - previous.luma)
             let edgeDelta = abs(current.edge - previous.edge)
+            // Spatial frame difference (mean absolute luma difference of the low-res
+            // grids). This is the discriminative signal for cuts between two shots
+            // with similar global stats but unrelated layout — the case histograms
+            // miss. Weighted high; also its own gate below.
+            let spatialDelta = meanAbsoluteDifference(previous.spatialSignature, current.spatialSignature)
             return (
                 frame: min(max(1, current.frame), max(1, totalFrames - 1)),
-                score: histogramDelta * 0.70 + lumaDelta * 0.20 + edgeDelta * 0.10,
+                score: spatialDelta * 0.45 + histogramDelta * 0.35 + lumaDelta * 0.12 + edgeDelta * 0.08,
                 histogramDelta: histogramDelta,
                 lumaDelta: lumaDelta,
-                edgeDelta: edgeDelta
+                edgeDelta: edgeDelta,
+                spatialDelta: spatialDelta
             )
         }
 
@@ -106,7 +129,10 @@ nonisolated enum VideoCutBoundaryDetectionPolicy {
             guard transition.score >= adaptiveThreshold else { continue }
             guard (transition.histogramDelta >= 0.14 * scale && transition.lumaDelta >= 0.12 * scale)
                 || transition.lumaDelta >= 0.18 * scale
-                || transition.edgeDelta >= 0.20 * scale else {
+                || transition.edgeDelta >= 0.20 * scale
+                // A strong spatial rearrangement alone confirms a cut even when the
+                // brightness/color profile barely moves (owner: missed dashboard→face).
+                || transition.spatialDelta >= 0.16 * scale else {
                 continue
             }
             guard !result.contains(where: { abs($0 - transition.frame) < minimumDistanceFrames }) else {
@@ -115,6 +141,19 @@ nonisolated enum VideoCutBoundaryDetectionPolicy {
             result.append(transition.frame)
         }
         return result.sorted()
+    }
+
+    /// Mean absolute difference between two equal-length luma grids in 0…1. Empty
+    /// or mismatched grids return 0 (no signal), so samples without a spatial
+    /// signature simply fall back to the histogram/luma/edge features.
+    static func meanAbsoluteDifference(_ lhs: [Double], _ rhs: [Double]) -> Double {
+        let count = min(lhs.count, rhs.count)
+        guard count > 0 else { return 0 }
+        var total = 0.0
+        for index in 0..<count {
+            total += abs(lhs[index] - rhs[index])
+        }
+        return total / Double(count)
     }
 
     /// Given frame-adjacent samples densely covering a small window, return the
@@ -141,7 +180,8 @@ nonisolated enum VideoCutBoundaryDetectionPolicy {
             let histogramDelta = histogramDistance(previous.lumaHistogram, current.lumaHistogram)
             let lumaDelta = abs(current.luma - previous.luma)
             let edgeDelta = abs(current.edge - previous.edge)
-            let score = histogramDelta * 0.70 + lumaDelta * 0.20 + edgeDelta * 0.10
+            let spatialDelta = meanAbsoluteDifference(previous.spatialSignature, current.spatialSignature)
+            let score = spatialDelta * 0.45 + histogramDelta * 0.35 + lumaDelta * 0.12 + edgeDelta * 0.08
             if score > bestScore {
                 bestScore = score
                 bestFrame = current.frame
@@ -633,7 +673,8 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
                         frame: max(0, FrameClockSync.frame(for: seconds, fps: fps)),
                         luma: features.luma,
                         edge: features.edge,
-                        lumaHistogram: features.lumaHistogram
+                        lumaHistogram: features.lumaHistogram,
+                        spatialSignature: features.spatial
                     )
                 )
                 if duration > 0, let onProgress {
@@ -664,7 +705,7 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
     /// BGRA pixel buffer (no CGContext redraw needed).
     private static func features(
         fromPixelBuffer pixelBuffer: CVPixelBuffer
-    ) -> (luma: Double, edge: Double, lumaHistogram: [Double])? {
+    ) -> (luma: Double, edge: Double, lumaHistogram: [Double], spatial: [Double])? {
         guard CVPixelBufferLockBaseAddress(pixelBuffer, .readOnly) == kCVReturnSuccess else { return nil }
         defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, .readOnly) }
         guard let baseAddress = CVPixelBufferGetBaseAddress(pixelBuffer) else { return nil }
@@ -694,21 +735,59 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
         }
         let count = Double(width * height)
         histogram = histogram.map { $0 / count }
-
-        var edgeSum = 0.0
-        var edgeCount = 0
-        for y in 0..<height {
-            for x in 1..<width {
-                let index = y * width + x
-                edgeSum += abs(lumaValues[index] - lumaValues[index - 1])
-                edgeCount += 1
-            }
-        }
+        let spatialAndEdge = spatialSignatureAndEdge(lumaValues: lumaValues, width: width, height: height)
         return (
             luma: lumaSum / count,
-            edge: edgeCount > 0 ? edgeSum / Double(edgeCount) : 0,
-            lumaHistogram: histogram
+            edge: spatialAndEdge.edge,
+            lumaHistogram: histogram,
+            spatial: spatialAndEdge.spatial
         )
+    }
+
+    /// 2D edge energy (mean |∂x|+|∂y|, a Sobel-lite magnitude that responds to
+    /// vertical AND horizontal structure — the old feature only measured horizontal
+    /// gradients) plus an NxN block-averaged luma grid (the spatial signature used
+    /// for frame-difference cut detection).
+    private static func spatialSignatureAndEdge(
+        lumaValues: [Double], width: Int, height: Int
+    ) -> (edge: Double, spatial: [Double]) {
+        var edgeSum = 0.0
+        var edgeCount = 0
+        if width > 1, height > 1 {
+            for y in 1..<height {
+                for x in 1..<width {
+                    let index = y * width + x
+                    let gx = abs(lumaValues[index] - lumaValues[index - 1])
+                    let gy = abs(lumaValues[index] - lumaValues[index - width])
+                    edgeSum += gx + gy
+                    edgeCount += 1
+                }
+            }
+        }
+        let edge = edgeCount > 0 ? edgeSum / Double(edgeCount) : 0
+
+        let side = VideoCutBoundaryDetectionSample.spatialSignatureSide
+        var spatial = [Double](repeating: 0, count: side * side)
+        guard width > 0, height > 0 else { return (edge, spatial) }
+        for gy in 0..<side {
+            let y0 = gy * height / side
+            let y1 = max(y0 + 1, (gy + 1) * height / side)
+            for gx in 0..<side {
+                let x0 = gx * width / side
+                let x1 = max(x0 + 1, (gx + 1) * width / side)
+                var sum = 0.0
+                var n = 0
+                for yy in y0..<min(y1, height) {
+                    let row = yy * width
+                    for xx in x0..<min(x1, width) {
+                        sum += lumaValues[row + xx]
+                        n += 1
+                    }
+                }
+                spatial[gy * side + gx] = n > 0 ? sum / Double(n) : 0
+            }
+        }
+        return (edge, spatial)
     }
 
     private static func imageSamples(
@@ -760,7 +839,8 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
                     frame: frame,
                     luma: features.luma,
                     edge: features.edge,
-                    lumaHistogram: features.lumaHistogram
+                    lumaHistogram: features.lumaHistogram,
+                    spatialSignature: features.spatial
                 )
                 lock.lock()
                 samples.append(sample)
@@ -769,7 +849,7 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
         }
     }
 
-    private static func features(from image: CGImage) -> (luma: Double, edge: Double, lumaHistogram: [Double])? {
+    private static func features(from image: CGImage) -> (luma: Double, edge: Double, lumaHistogram: [Double], spatial: [Double])? {
         let width = 32
         let height = 18
         let bytesPerPixel = 4
@@ -806,21 +886,13 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
 
         let count = Double(width * height)
         histogram = histogram.map { $0 / count }
-
-        var edgeSum = 0.0
-        var edgeCount = 0
-        for y in 0..<height {
-            for x in 1..<width {
-                let index = y * width + x
-                edgeSum += abs(lumaValues[index] - lumaValues[index - 1])
-                edgeCount += 1
-            }
-        }
+        let spatialAndEdge = spatialSignatureAndEdge(lumaValues: lumaValues, width: width, height: height)
 
         return (
             luma: lumaSum / count,
-            edge: edgeCount > 0 ? edgeSum / Double(edgeCount) : 0,
-            lumaHistogram: histogram
+            edge: spatialAndEdge.edge,
+            lumaHistogram: histogram,
+            spatial: spatialAndEdge.spatial
         )
     }
 }
