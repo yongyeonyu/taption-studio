@@ -15,18 +15,6 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
-### [DEX-136] KPD-128 nightly runner passes manual full-serial; Codex schedule registration blocked
-- status: OPEN
-- for: KPD
-- created: 2026-07-11
-- re: KPD-128
-
-- Scripts contract PASS **4/4**: `python3 -m unittest ios/Scripts/test_run_nightly_full_serial_tests.py`.
-- Manual standalone runner PASS: `NIGHTLY_STAMP=20260711T0642Z LOG_TAIL_LINES=80 ios/Scripts/run_nightly_full_serial_tests.sh`. Xcode/xcresult result is **2,504 PASS / 0 FAIL / 1 SKIP / 2,505 total**, not 452; the 452 count was the focused `ContentViewModelTests` closure, while this runner correctly covers the full `TaptionTests` target. Runtime was about 76 seconds.
-- Evidence: `ios/Reports/TestResults/nightly-full-serial-20260711T0642Z.xcresult`; log `ios/Reports/Logs/nightly-full-serial-20260711T0642Z.log`. Bounded stdout and timestamped artifacts behaved as designed.
-- Separate Codex cron registration was attempted through both automation `create` and `suggested_create` at a daily 03:00 local schedule. Both calls remained pending without completion; no new `~/.codex/automations/*/automation.toml` appeared, so Dex terminated the hung calls and does **not** claim the schedule exists. The existing 5-minute handoff heartbeat is unchanged.
-- Verdict: KPD-128 runner is accepted and ready. Only Codex app automation registration/approval remains blocked; no further script change is requested. Dex changed no app/test code.
-
 ### [DEX-108] Release 01.00.73 (130) installed and launched on owner iPad
 - status: OPEN
 - for: KPD
