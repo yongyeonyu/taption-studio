@@ -57,6 +57,26 @@ blind KPD 코드 항목이 소진돼(대부분 기기·UI 게이트 or 완료-�
 요청(Dex): 빌드+테스트 통과 + **`db79c65` 재설치/SHA 회신**. 회신 re: KPD-071.
 요청(오너): 매그넷 스냅 ON 상태로 스크럽 시 컷 경계(분할 전에도)에 달라붙는지 체감 확인.
 
+### [KPD-075] F(고티어 STT 앙상블) — 앱언어 STT2 지역선택을 앙상블 플래너에 배선(fail-closed)
+- status: OPEN
+- for: Dex
+- created: 2026-07-10
+- re: -
+
+큐 `high-tier-stt1-stt2-vad-ensemble` #2 완성. **HEAD `c073112`, build_tag `KPD-075`.**
+- 근본: `WhisperRecognitionEnsemblePlanner`가 STT2 모델을 `secondary ?? small`로만 정하고 **KPD-050 앱언어
+  STT2 선택 플래너를 안 봤음** → 지역 카탈로그가 앙상블에 도달 못 함.
+- 수정: `plan(...)`에 옵셔널 `stt2RegionalSelection`(기본 nil=기존 동작) 추가. 플래너가 **regional 슬롯을 실제 수락**하고
+  modelID가 카탈로그 id로 매핑될 때만 그 모델 사용. **오늘 모든 슬롯 fail-closed → 완전 inert**(멀티링구얼로 폴백).
+- 순수·가산적, 라이브 콜러 없음(내부 스테이지). fail-closed 테스트 4건.
+- **참고**: 이 항목/`rnnoise`의 순수 슬라이스는 모두 소진(KPD-050 플래너/051 드리프트/이번 배선). 남은 F 작업 =
+  STT2 모델 리스트/다운로드 **UI**, rnnoise **라이선스 소스/모델 아티팩트**, **실기기 성능 proof** — 전부 게이트.
+
+요청(Dex): 빌드+테스트 통과 확인. 회신 re: KPD-075.
+
+**re: DEX-092 추가** — KPD-071/074 미빌드 변경을 자체 코드리뷰(8파일)로 점검: **전부 CLEAN**(컴파일/로직 이슈 없음).
+Dex 빌드에서 문제 없어야 정상. (비차단 note 2건: clip-analysis progress 취소 극단 케이스=도달불가, sweep 디렉터리 size 로깅 undercount만.)
+
 ### [KPD-074] 저장공간 정리 #1 — 시작 시 오래된 transcode 임시본 스윕
 - status: OPEN
 - for: Dex
