@@ -149,6 +149,50 @@ extension WhisperRecognitionSkeletonTests {
         })
     }
 
+    @Test func ensemblePlannerUsesRegionalSTT2OnlyWhenSelectionAcceptedIt() {
+        let highProfile = DeviceResourceManager.currentProfile(
+            processInfo: WhisperStubProcessInfo(
+                physicalMemory: 12_000_000_000,
+                processorCount: 10,
+                activeProcessorCount: 8,
+                lowPowerModeEnabled: false,
+                thermalState: .nominal
+            ),
+            device: WhisperStubDevice(idiom: .pad, systemVersion: "18.0")
+        )
+
+        func plan(with selection: WhisperRecognitionSTT2SelectionPlanner.Plan?) -> WhisperRecognitionEnsemblePlan {
+            WhisperRecognitionEnsemblePlanner.plan(
+                qualityMode: .highQuality,
+                secondaryModelID: .smallMultilingual,
+                profile: highProfile,
+                batteryLevel: 0.92,
+                internalBetaEnabled: true,
+                benchmarkProofAvailable: true,
+                connectedDeviceResourceProofAvailable: true,
+                stt2RegionalSelection: selection
+            )
+        }
+
+        // No regional selection → the existing secondary model is kept.
+        #expect(plan(with: nil).stt2ModelID == .smallMultilingual)
+        // Fallback (fail-closed) selection → no regional model leaks in.
+        let fallback = WhisperRecognitionSTT2SelectionPlanner.Plan(
+            choice: .fallback, modelID: "small_multilingual", slotID: "ko_regional", reason: "not_release_candidate"
+        )
+        #expect(plan(with: fallback).stt2ModelID == .smallMultilingual)
+        // Accepted regional selection whose model id is unknown → falls back safely.
+        let unknown = WhisperRecognitionSTT2SelectionPlanner.Plan(
+            choice: .regional, modelID: "korean_special_unreleased", slotID: "ko_regional", reason: "accepted"
+        )
+        #expect(plan(with: unknown).stt2ModelID == .smallMultilingual)
+        // Accepted regional selection with a valid catalog id → the ensemble uses it.
+        let accepted = WhisperRecognitionSTT2SelectionPlanner.Plan(
+            choice: .regional, modelID: "medium_multilingual", slotID: "ko_regional", reason: "accepted"
+        )
+        #expect(plan(with: accepted).stt2ModelID == .mediumMultilingual)
+    }
+
     @Test func ensembleArtifactWriterCreatesRecognitionFilesAndManifest() throws {
         let profile = DeviceResourceManager.currentProfile(
             processInfo: WhisperStubProcessInfo(

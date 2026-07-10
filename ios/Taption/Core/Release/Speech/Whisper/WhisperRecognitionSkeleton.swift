@@ -192,6 +192,7 @@ nonisolated struct WhisperRecognitionEnsemblePlanner {
         internalBetaEnabled: Bool,
         benchmarkProofAvailable: Bool,
         connectedDeviceResourceProofAvailable: Bool = false,
+        stt2RegionalSelection: WhisperRecognitionSTT2SelectionPlanner.Plan? = nil,
         backendReports: [WhisperRecognitionBackendSpikeReport] = WhisperRecognitionBackendSpikeCatalog.reports(
             sameClipProofPath: nil,
             baselineProofRunID: nil
@@ -199,7 +200,11 @@ nonisolated struct WhisperRecognitionEnsemblePlanner {
         windowStrategyID: WhisperRecognitionWindowStrategyID = .defaultStrategy,
         preprocessingMode: WhisperAudioPreprocessingMode = .denoisePlusClearVoice
     ) -> WhisperRecognitionEnsemblePlan {
-        let stt2ModelID = resolvedSTT2ModelID(qualityMode: qualityMode, secondaryModelID: secondaryModelID)
+        let stt2ModelID = resolvedSTT2ModelID(
+            qualityMode: qualityMode,
+            secondaryModelID: secondaryModelID,
+            regionalSelection: stt2RegionalSelection
+        )
         let vadEnabled = qualityMode == .highQuality || qualityMode == .desktopLikeInternal
         let decision = gateDecision(
             qualityMode: qualityMode,
@@ -227,12 +232,24 @@ nonisolated struct WhisperRecognitionEnsemblePlanner {
 
     private static func resolvedSTT2ModelID(
         qualityMode: WhisperRecognitionEnsembleQualityMode,
-        secondaryModelID: WhisperRecognitionModelID?
+        secondaryModelID: WhisperRecognitionModelID?,
+        regionalSelection: WhisperRecognitionSTT2SelectionPlanner.Plan?
     ) -> WhisperRecognitionModelID? {
         switch qualityMode {
         case .fast:
             return nil
         case .balanced, .highQuality, .desktopLikeInternal:
+            // Prefer an app-language regional STT2 model, but ONLY when the
+            // fail-closed selection planner actually accepted a regional slot AND
+            // its model maps to a known catalog id. Every slot is fail-closed today,
+            // so this stays inert (falls through to the multilingual default) until
+            // a regional model is fully proven and enabled — no unproven artifact
+            // can leak into selection. (item `high-tier-stt1-stt2-vad-ensemble` #2)
+            if let regionalSelection,
+               regionalSelection.choice == .regional,
+               let regionalModelID = WhisperRecognitionModelID(rawValue: regionalSelection.modelID) {
+                return regionalModelID
+            }
             return secondaryModelID ?? .smallMultilingual
         }
     }
