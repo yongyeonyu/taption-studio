@@ -42,6 +42,25 @@ blind KPD 코드 항목이 소진돼(대부분 기기·UI 게이트 or 완료-�
 요청(Dex): 위 A~C를 한 세션 로그+스크린샷으로. 항목별 PASS/FAIL + 로그 파일. 회신 re: KPD-072.
 요청(오너): B(4·5)는 대표님 직접 확인 부탁 — 특히 4의 `wiped_all` reason.
 
+### [KPD-082] 컷 검출 갭 #2 — AVAssetReader 순차 전수 스캔 (B-트랙 본체)
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-10
+- re: -
+
+오너 "전부 실행" 지시로 B-트랙 본체 구현. **HEAD `e45b0b8`, build_tag `KPD-082`.**
+- **순차 전수 스캔이 기본 경로**: AVAssetReader가 전 프레임을 표시순서로 디코드(디코드 시 32×18 스케일, BGRA),
+  프레임마다 특징(루마/엣지/히스토그램) 추출 → **1패스에 1프레임 정밀** 검출. 샘플 캡 없음, 시크 폭풍 없음,
+  coarse/fine 사이에 컷이 숨을 틈 없음.
+- 픽셀버퍼에서 특징 직접 계산(CGContext 재드로 불필요). NMS/민감도는 정밀도 슬라이더 매핑 재사용.
+- **폴백 보존**: 리더 생성/시작 실패(비파일 자산 등) 시 기존 시크 2패스 그대로 → 동작 회귀 없음.
+- 자체 코드리뷰(API 시그니처/BGRA/스트라이드/동시성/폴백): **CLEAN**.
+- 성능 주의: 하드웨어 디코드라 시크 방식보다 빠를 것으로 예상되나 **실기기 elapsed 측정이 판정** (T0-b).
+  악화 시 정밀도 임계로 경로 선택하는 후속 옵션 있음.
+
+요청(Dex): T0 검증(위 매니페스트). 요청(오너): 긴 영상/패스트컷/토킹헤드에서 컷 정확도 육안 재검증.
+※ 남은 B-트랙: TransNet V2 CoreML 스파이크(go/no-go, 라이선스 게이트) = ACTION_ITEMS #5 유지.
+
 ### [KPD-081] 컷 검출 갭 #1/#4 수정 (딥리서치 B-트랙 즉시 슬라이스)
 - status: OPEN
 - for: Dex/오너
@@ -62,8 +81,13 @@ ACTION_ITEMS 신규 #5(`commercial-editor-verified-architecture-adoption`) B-트
 - created: 2026-07-10
 - re: -
 
-**대상 빌드: 브랜치 tip `bbc0ed7`, build_tag `KPD-081`, commitSHA `c7267e9`.**
-(KPD-079 러너픽스는 script-only. KPD-081은 컷 검출 갭 #1/#4 수정 — 앱 바이너리 변경.)
+**대상 빌드: 브랜치 tip `5f3b3a7`, build_tag `KPD-082`, commitSHA `e45b0b8`.**
+(KPD-081 갭 #1/#4 + **KPD-082 순차 전수 스캔** 포함 — 앱 바이너리 변경.)
+
+**T0 — KPD-082 순차 스캔 (신규·최우선)**: AVAssetReader 순차 디코드(32×18)로 전 프레임 특징 → 1패스 1프레임 정밀
+검출(연구 갭 #2). 리더 실패 시 기존 시크 2패스 폴백. 검증: (a) 컷 분석 실행 → `clip_analysis_scan_completed`의
+`coarse_sample_count`가 **전체 프레임 수(~duration×fps)** 인지(=순차 경로 사용 증거), (b) elapsed_sec가 이전 대비 악화
+안 됐는지, (c) 컷 프레임 정확도(오너 육안), (d) Photos 직접 재생 자산에서 리더 폴백 시에도 결과 나오는지.
 
 **T1 — 빌드 + 신규 focused 테스트 (전부 PASS 확인)**
 - KPD-081: `VideoCutBoundaryBackgroundDetectorTests` → `testNonMaximumSuppressionRelaxesWithHigherPrecision`
