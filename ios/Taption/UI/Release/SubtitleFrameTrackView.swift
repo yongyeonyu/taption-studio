@@ -773,8 +773,14 @@ struct SubtitleFrameTrackView: View, Equatable {
     @State private var isSweepGestureAllowed = true
     @State var editModeSegmentPanAnchor: SubtitleEditModeSegmentPan.Anchor?
     @State var editModeSegmentPanLastFrame: Int?
-    @State private var lastStaticRenderSignature: SegmentTimelineStaticRenderSignature?
-    @State private var staticRenderSurfaceRebuildCount = 0
+    // Diagnostics-only bookkeeping. Reference-type holder so recording a
+    // static-surface rebuild never invalidates the view tree (each @State
+    // write here previously cost one extra body eval + two canvas echoes).
+    private final class StaticRenderSurfaceDiagnosticsRecorder {
+        var lastSignature: SegmentTimelineStaticRenderSignature?
+        var rebuildCount = 0
+    }
+    @State private var staticRenderSurfaceDiagnostics = StaticRenderSurfaceDiagnosticsRecorder()
     @State private var lastRenderPacketSampleUptime: TimeInterval = 0
     @State private var renderPacketSampleCount = 0
     @StateObject private var retainedRenderWindowCache = SubtitleSegmentRetainedRenderWindowCache()
@@ -1377,7 +1383,7 @@ struct SubtitleFrameTrackView: View, Equatable {
             )
             let _ = NLEReactiveBodyInstrumentationPolicy.logCacheBuild(
                 cache: PerfSignpost.Cache.staticRenderSignature.rawValue,
-                hit: staticRenderSignature == lastStaticRenderSignature
+                hit: staticRenderSignature == staticRenderSurfaceDiagnostics.lastSignature
             )
             let localizedPlaybackSegmentIDs: Set<UUID> = {
                 guard usesLocalizedPlaybackVisualTransaction else { return [] }
@@ -2703,18 +2709,18 @@ struct SubtitleFrameTrackView: View, Equatable {
                 contentWidth: contentWidth
               ),
               let reason = SegmentTimelineStaticRenderCachePolicy.rebuildReason(
-                previous: lastStaticRenderSignature,
+                previous: staticRenderSurfaceDiagnostics.lastSignature,
                 current: signature
               ) else {
             return
         }
-        staticRenderSurfaceRebuildCount += 1
-        lastStaticRenderSignature = signature
+        staticRenderSurfaceDiagnostics.rebuildCount += 1
+        staticRenderSurfaceDiagnostics.lastSignature = signature
         AutomationLogger.shared.log(
             "subtitle_static_render_surface_rebuilt",
             fields: SegmentTimelineStaticRenderDiagnostics.fields(
                 reason: reason,
-                rebuildCount: staticRenderSurfaceRebuildCount,
+                rebuildCount: staticRenderSurfaceDiagnostics.rebuildCount,
                 signature: signature,
                 contentWidth: contentWidth,
                 isPlaying: isPlaying,
