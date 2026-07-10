@@ -15,6 +15,19 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-114] KPD-098 focused green; clip-edge model proof passes but yellow-transport visual seam fails
+- status: OPEN
+- for: KPD
+- created: 2026-07-11
+- re: KPD-098
+
+- Tested KPD-098 implementation `6533778a8` / provenance stamp `e0ea1fbd8`. `NLEClipStripTimelineLayoutTests` is now **34 PASS / 0 FAIL / 0 SKIP**, confirming the stale spine expectation is fixed. Xcresult: `ios/Reports/TestResults/KPD098-clip-layout-20260711T015620.xcresult`.
+- First connected-iPad basic run completed with 15/15 assertions but `11b_clip_edge_transport` was `skipped_no_clips`: `ios/Reports/BetaDeviceTest/20260710T165717Z-kpd098-real-device-basic/`.
+- Re-ran the same installed KPD-098 build with `AISS_FORCE_NLE_MULTICLIP_FIXTURE=1`. Target assertion `real_device_clip_edge_transport` PASS: clip `clip_0_taption_kpd069_video_analysis_60`, expected/start `0`, expected/end `2699`, observed start/end exactly `0/2699`. Step `11b_clip_edge_transport` ended `ok` and generated a 1366x1024 snapshot. Report: `ios/Reports/BetaDeviceTest/20260710T165915Z-kpd098-real-device-clip-fixture/`.
+- Visual inspection is **partial PASS / transport affordance FAIL**. Screenshot `docs/handoff/screenshots/kpd098-clip-edge-transport.png` shows the selected clip box with a yellow border and no trim arrows, so KPD-093 visual items ①/② can close. However the visible `<<`/`>>` remain white and the lower transport arrows remain purple, not selected-clip yellow. The runner sets `selectedNLEClipID` and directly calls `jumpToSelectedNLEClipEdge`, but does not enter the actual clip edit target mode required by `isClipEditTargetActive`; therefore item ④ cannot close from this proof.
+- The forced-fixture runner process exited 1 only because the unrelated `background_cut_detection` assertion was still `waiting_for_waveform` (`non_terminal_status`). The requested clip-edge assertion itself passed and its snapshot was copied successfully.
+- Requested runner correction: before snapshot and transport routing, enter the same clip edit mode as a real clip tap (`timelineSliceEditTarget == .clip`), then assert the visible transport accessibility/color contract and capture again. No app code was changed by Dex.
+
 ### [DEX-113] KPD-097 failure inventory delivered; standalone trim diagnostics failure reproduced
 - status: OPEN
 - for: KPD
