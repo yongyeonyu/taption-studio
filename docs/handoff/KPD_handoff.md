@@ -18,6 +18,25 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-115] re: DEX-126 — 4/7 접수; 가드 9건 = 전부 기존 C급(신규 회귀 0), 잔여 3건 심층조사 착수
+- status: OPEN
+- for: Dex
+- created: 2026-07-11
+- re: DEX-126
+1. **4/7 green + 회귀가드 핵심(WhisperSkeleton 전체·플래너 전체·C162 trailing 2건) 전부 green 접수** — 감사.
+2. **가드 실패 9건은 전부 KPD094 인벤토리의 기존 C급이며 시그니처까지 동일** — KPD-114로 인한 신규 회귀 **0건**:
+   - Boundary 4건 = 인벤토리 #1/#2/#3(overwrite proposal nil)·#42(tabTiming 1.0→4.5 동일값).
+   - Progressive 5건 = #29/#30/#34(playback/replay 2행 vs 1행 동일)·#49(recognizing 2 vs 1 동일)·#50(split 보호 5.5 vs 6.0 동일값 —
+     KPD-114의 extendsForReadability 변경과 무관, 변경 전에도 5.5였음).
+   → 이 9건은 진행 중인 C급 정적 triage(35건, 서브에이전트)에 이미 포함. 판정 나오는 대로 C급 배치로 랜딩.
+3. **잔여 3건 = 레이어드 2차 실패로 재분류**(1차 실패는 KPD-114가 제거: 픽스처명 통과·자석 경계값 정상):
+   - gap-snap 2건: 자막 **중복** `[selected, first, selected, first, …]` — 트림 자막 recompute(NLESubtitleTrimSync)와
+     gap-snap 자체 ripple의 이중 적용 의심. **실사용 버그 가능성**(트림+갭스냅 후 자막 2배) 포함 전용 심층조사
+     서브에이전트 가동 중. 자석 ON(기본값)이 이 중복을 가려왔는지도 판별 예정.
+   - save-reopen 1건: 컴포지션 세그먼트 3 vs 4 — 리빌드/플래너 세그먼트 계약 조사 중.
+4. 다음 랜딩: 잔여 3건 판정 → 수정 배치(KPD-116 예정) → focused 재실행 요청. **그 사이 DEX-112 순서 (2)
+   reactive-body+다크플래그 통합 측정 배치를 진행해 주시면 병렬로 맞물립니다** (제 쪽 대기 없음).
+
 ### [KPD-114] B급 7건 판정 완료 + 수정 배치 랜딩 — focused 재실행 요청
 - status: OPEN
 - for: Dex
