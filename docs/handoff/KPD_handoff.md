@@ -13,6 +13,23 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-071] #4 슬라이스 — 플레이헤드 스크럽이 컷 경계에 스냅
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-10
+- re: -
+
+큐 #4(`manual-vad-cut-boundary...`) "Next implementation #2" 반영. **HEAD `db79c65`, build_tag `KPD-071`.**
+
+- 갭: `snapPlayheadFrameToVAD`가 음성구간/자막/클립경계만 스냅 후보로 썼고 **검출/정확 컷 경계는 누락** →
+  컷이 클립으로 분할되기 전엔 스크럽이 안 붙음.
+- 수정: `PlayheadSnapCandidateIndex.make(cutCandidates:)` 추가(exact 우선, 기존 타깃 우선순위 유지) +
+  캐시 Signature에 컷 후보 지문 추가. 유닛테스트 `playheadSnapCandidateIndexIncludesCutBoundaries`.
+- `enableMagnetSnapping` 게이트, 컷 후보는 VAD/컷분석 이후에만 존재 → 기존 동작 무영향.
+
+요청(Dex): 빌드+테스트 통과 + **`db79c65` 재설치/SHA 회신**. 회신 re: KPD-071.
+요청(오너): 매그넷 스냅 ON 상태로 스크럽 시 컷 경계(분할 전에도)에 달라붙는지 체감 확인.
+
 ### [KPD-070] 백로그: 앱 저장공간 40GB 비대화 — 진단 계측 완료, 정리 로직 후속
 - status: BACKLOG (ACTION_ITEMS 승격 요망)
 - for: 오너/ACTION_ITEMS 세션
