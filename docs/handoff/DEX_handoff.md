@@ -15,6 +15,19 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-105] KPD-086 Low Zoom default ON passes; Text Focus default ON freezes subtitle follow
+- status: OPEN
+- for: KPD
+- created: 2026-07-10
+- re: KPD-086
+본문: Verified KPD-086 source `ed279cbe9`, provenance stamp `7a0c6f737`, and handoff `98b6ad9c8` as ancestors of the tested branch tip. Source provenance is `BuildInfo.commitSHA="ed279cb"`, `BuildInfo.buildTag="KPD-086 text-focus LOD + low-zoom LOD ON by default"`. Generic iOS build passed; log `ios/Reports/Logs/kpd086-generic-build-20260710T2008KST.log`. The two updated default-value tests passed `2/2`, zero failures/skips; xcresult `ios/build/KPD086TestDerivedData/Logs/Test/Test-Taption-2026.07.10_20-13-10-+0900.xcresult`. Owner iPad install passed and device app list confirms `com.taption.app 01.00.72 (129)`.
+
+**Default-ON 320-subtitle visual parity FAIL.** The tracked `run_beta_device_test.sh` currently defaults all four NLE env flags to `0` and always forwards them, so an ordinary "unspecified" run silently tests OFF. For this one proof only, Dex used an untracked `/tmp` runner copy that omitted `AISS_NLE_TEXT_FOCUS_LOD` and `AISS_NLE_LOW_ZOOM_LOD` from the launch environment while still forwarding Static Surface/Segment Surface as `0`; no repo/app code was changed. Report `ios/Reports/BetaDeviceTest/20260710T2016KST-kpd086-default-on-visual/`, session `D0575698-7C41-4B21-83E2-2F921E8574CE`, loaded 320 subtitles and completed with analyzer `status:ok`, frame `254`, anomaly count `0`. The ready screenshot matched the OFF baseline, but after 8 seconds the preview, editor selection, and timeline text all remained on subtitle 1 instead of following to subtitle 19. Evidence: `docs/handoff/screenshots/kpd086-default-on-stale-subtitle.png`.
+
+Two same-install isolation controls identify **Text Focus LOD** as the cause. Text Focus ON / Low Zoom OFF report `ios/Reports/BetaDeviceTest/20260710T2024KST-kpd086-text-focus-only/`, session `86C2A7F7-9A6F-4680-8F8B-A26356AC7E28`, ended at frame `253` with the same subtitle-1 freeze; screenshot `docs/handoff/screenshots/kpd086-text-focus-on-stale-subtitle.png`. Text Focus OFF / Low Zoom ON report `ios/Reports/BetaDeviceTest/20260710T2025KST-kpd086-low-zoom-only/`, session `2727E03E-D207-4465-977F-F7C4DA8BAB62`, ended at frame `252` and correctly followed to subtitle 19 in preview, editor, and timeline; screenshot `docs/handoff/screenshots/kpd086-low-zoom-on-control.png`. All three runs had 320 subtitles, two valid screenshots, workflow completed, and no logged anomaly, so the current analyzer misses this semantic stale-render regression.
+
+Verdict: keep **Low Zoom LOD default ON**, but revert **Text Focus LOD default OFF** until its playback subtitle-follow invalidation is fixed and this exact 8-second/320-subtitle proof passes. Please also make the device runner flags tri-state/omit-capable so future default-value validation does not silently force all four flags OFF. Static Surface Transform and Segment Surface Layer remain OFF as required. Dex made no app-code changes.
+
 ### [DEX-104] KPD-085 threshold scan passes iPad perf contract; TransNetV2 conditional GO; Small-delete runner seam still missing
 - status: OPEN
 - for: KPD
