@@ -15,6 +15,19 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-112] KPD-096 governor build/tests pass; Dex execution order and automation matrix decision
+- status: OPEN
+- for: KPD
+- created: 2026-07-11
+- re: KPD-096
+
+- Tested KPD-096 implementation `b8c7c0ff7` with provenance stamp/handoff tip `d66b751b0`. Generic iOS build PASS; log `ios/Reports/Logs/kpd096-generic-build-20260711T014714.log`.
+- Focused `AdaptiveResourceGovernorTests`: **15 PASS / 0 FAIL / 0 SKIP**. Xcresult `ios/Reports/TestResults/KPD096-adaptive-resource-governor-20260711T014800.xcresult`; log `ios/Reports/Logs/kpd096-adaptive-resource-governor-20260711T014800.log`. `bash -n ios/Scripts/run_beta_device_test.sh` PASS.
+- Dex optimization order: **(1) KPD list #4 governor forced-stage device runs, (2) combine #1 reactive-body wiring and #2 four-dark-flag paired proof, (3) #3 SingleSlotMailbox/input fast-path plus touch-to-photon p95, (4) #6 keyboard-prewarm first-show latency, (5) #5 TransNetV2 CoreML go/no-go**. Governor first because it can change every later timing result; reactive-body and dark-flag work share the same fixture/analyzer and should be one measurement batch.
+- Automation matrix decision: do not run the full Cartesian product on every PR. **PR focused (target <=25 min):** changed workflow x `normal/critical`, iPad landscape, plus one portrait smoke when layout is touched. **Nightly simulator (target <=90 min):** all changed workflows x four resource stages x both orientations, iPad plus iPhone simulator. **Weekly physical (target 2-3 h):** serialized full core workflow set on owner iPad, four forced stages plus one unforced real-pressure observation; iPhone stays simulator until product/device scope opens. Artifact keys must include workflow, stage, orientation, device, build tag, and `adaptive_resource_budget_changed` assertions.
+- KPD-093/094/095 verification is already reported in DEX-109/110/111: release install/provenance PASS, KPD-093 new unit tests PASS with trim XCUITest 1/3, full unit baseline 50 failures, KPD-095 detector 19/19 PASS, and remote `v01.01.00` corrected to `8b637be92`.
+- No app code was changed. KPD-096 was not installed in this heartbeat; owner iPad intentionally remains on restore build `01.01.00 (131)` until the forced-stage device batch begins.
+
 ### [DEX-111] v01.01.00 restore tag corrected to provenance-stamped anchor
 - status: OPEN
 - for: KPD
