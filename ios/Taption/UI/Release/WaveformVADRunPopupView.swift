@@ -31,7 +31,6 @@ struct WaveformVADRunPopupView: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.appUILocalization) private var appUILocalization
     @State private var selectedTab: Tab = .vad
-    @State private var draftEnabled: Bool
     @State private var draftSelectionMode: WaveformVADSelectionMode
     @State private var draftPresetLevel: Int
     @State private var draftStartFresh: Bool
@@ -65,7 +64,6 @@ struct WaveformVADRunPopupView: View {
         self.onChangeAutoCut = onChangeAutoCut
         self.onStartClipAnalysis = onStartClipAnalysis
         self.onDismiss = onDismiss
-        _draftEnabled = State(initialValue: normalized.waveformVADEnabled)
         _draftSelectionMode = State(initialValue: normalized.waveformVADSelectionMode)
         _draftPresetLevel = State(initialValue: normalized.waveformVADPresetLevel)
         _draftStartFresh = State(initialValue: hasExistingClipSplits)
@@ -78,11 +76,13 @@ struct WaveformVADRunPopupView: View {
 
     private var isAnalyzing: Bool { clipAnalysisProgress != nil }
 
-    private var canStartVAD: Bool { draftEnabled && !isLoading }
+    private var canStartVAD: Bool { !isLoading }
 
     private var appliedSettings: EditorInterfaceSettings {
         var copy = settings
-        copy.waveformVADEnabled = draftEnabled
+        // The On/Off toggle was removed (owner): pressing "VAD 시작" IS the intent,
+        // so starting always enables detection.
+        copy.waveformVADEnabled = true
         copy.waveformVADSelectionMode = draftSelectionMode
         copy.waveformVADPresetLevel = draftPresetLevel
         return copy.normalized
@@ -103,9 +103,13 @@ struct WaveformVADRunPopupView: View {
                 case .cut:
                     cutTab
                 }
+                Spacer(minLength: 0)
             }
             .padding(14)
-            .frame(width: 390)
+            // Fixed size for BOTH tabs (owner: 팝업창 화면 큰걸로 통일) so switching
+            // tabs never resizes the popup; content top-aligns and the spacer
+            // absorbs the remainder.
+            .frame(width: 390, height: 470, alignment: .top)
             .background(editorInterfaceSettings.palette.popupBackground)
             .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.popupBorder, lineWidth: 1))
             .shadow(color: editorInterfaceSettings.palette.badgeShadow, radius: 22, x: 0, y: 12)
@@ -164,7 +168,6 @@ struct WaveformVADRunPopupView: View {
 
     private var vadTab: some View {
         VStack(alignment: .leading, spacing: 12) {
-            toggleRow
             if hasExistingClipSplits {
                 freshRow
             }
@@ -172,17 +175,6 @@ struct WaveformVADRunPopupView: View {
             modeRow
             autoCutRow
             vadFooter
-        }
-    }
-
-    private var toggleRow: some View {
-        settingToggleRow(
-            title: uiText(AppUIStrings.settingsWaveformVADTitle),
-            detail: nil,
-            isOn: draftEnabled,
-            accessibilityID: "toggle.waveform_vad_run.enabled"
-        ) {
-            draftEnabled.toggle()
         }
     }
 
@@ -290,7 +282,7 @@ struct WaveformVADRunPopupView: View {
                 onApply(appliedSettings, hasExistingClipSplits && draftStartFresh)
             }
             footerButton(
-                title: "시작",
+                title: "VAD 시작",
                 accessibilityID: "button.waveform_vad_run.start",
                 isProminent: true,
                 isEnabled: canStartVAD
@@ -393,7 +385,7 @@ struct WaveformVADRunPopupView: View {
         HStack(spacing: 8) {
             Spacer(minLength: 0)
             footerButton(
-                title: isAnalyzing ? "분석 중…" : "분석 시작",
+                title: isAnalyzing ? "분석 중…" : "컷분석 시작",
                 accessibilityID: "button.waveform_vad_run.clip_analysis",
                 isProminent: true,
                 isEnabled: !isLoading && !isAnalyzing

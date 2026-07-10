@@ -857,12 +857,19 @@ extension EditorCanvasView {
                         isEditorSettingsPopupPresented = false
                         editorSettingsInitialCategory = .control
                         editorSettingsOpensWaveformVADAdvanced = false
+                        returnsToVideoAnalysisAfterSettings = false
                         onOpenAdPrivacyOptions()
                     },
                     onDismiss: {
                         isEditorSettingsPopupPresented = false
                         editorSettingsInitialCategory = .control
                         editorSettingsOpensWaveformVADAdvanced = false
+                        // Advanced was entered from the video-analysis popup:
+                        // closing settings returns there (owner request).
+                        if returnsToVideoAnalysisAfterSettings {
+                            returnsToVideoAnalysisAfterSettings = false
+                            isWaveformVADPopupPresented = true
+                        }
                     }
                 )
             }
@@ -971,6 +978,7 @@ extension EditorCanvasView {
                         isWaveformVADPopupPresented = false
                         editorSettingsInitialCategory = .speech
                         editorSettingsOpensWaveformVADAdvanced = true
+                        returnsToVideoAnalysisAfterSettings = true
                         onRefreshTemporaryWorkspaceUsage()
                         isEditorSettingsPopupPresented = true
                     },

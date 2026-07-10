@@ -851,6 +851,7 @@ extension EditorCanvasView {
                     isWaveformVADPopupPresented = false
                     editorSettingsInitialCategory = .control
                     editorSettingsOpensWaveformVADAdvanced = false
+                    returnsToVideoAnalysisAfterSettings = false
                     onRefreshTemporaryWorkspaceUsage()
                     isEditorSettingsPopupPresented = true
                 },
