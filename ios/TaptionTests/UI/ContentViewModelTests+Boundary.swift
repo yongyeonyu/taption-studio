@@ -861,8 +861,11 @@ extension ContentViewModelTests {
         #expect(proposal2 == nil)
         #expect(model.subtitles.first(where: { $0.id == first.id })?.end == 2.0)
 
-        // 3. Dragging past the attached edge moves the paired boundary:
-        // both first.end and second.start follow the target frame.
+        // 3. End the gap-attach drag; a fresh drag from the now-attached
+        // boundary is a paired move: both edges follow the target frame.
+        // (Within the same drag session the detached-source contract would
+        // keep clamping at the gap edge instead.)
+        model.timelineDragSession = nil
         let proposal3 = model.adjustSubtitleBoundary(segmentID: first.id, edge: .end, targetFrame: 61)
         #expect(proposal3 == nil)
         let pairedBoundaryTime = FrameClockSync.time(for: 61, fps: 30.0)

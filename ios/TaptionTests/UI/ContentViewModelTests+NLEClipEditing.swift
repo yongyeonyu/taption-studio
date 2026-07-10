@@ -338,9 +338,14 @@ extension ContentViewModelTests {
 
         model.selectedNLEClipID = "clip_0_first"
         #expect(model.deleteFocusedNLEClipFromVideoPlayer())
+        // The append rebuild already logged this event name; wait for the
+        // clip_delete rebuild specifically or the export source is still nil.
         #expect(await waitForAutomationEvent(
             recorder,
-            named: "nle_multisource_composition_rebuild_completed"
+            matching: { event, fields in
+                event == "nle_multisource_composition_rebuild_completed"
+                    && fields["reason"] == .string("clip_delete")
+            }
         ))
 
         let rebuildEvent = recorder.events.last { event, fields in
@@ -431,9 +436,15 @@ extension ContentViewModelTests {
 
         model.selectedNLEClipID = "clip_0_first"
         #expect(model.deleteFocusedNLEClipFromVideoPlayer())
+        // Wait for the clip_delete rebuild specifically: the schedule call
+        // nils the export override synchronously and only the async build
+        // completion restores it.
         #expect(await waitForAutomationEvent(
             recorder,
-            named: "nle_multisource_composition_rebuild_completed"
+            matching: { event, fields in
+                event == "nle_multisource_composition_rebuild_completed"
+                    && fields["reason"] == .string("clip_delete")
+            }
         ))
 
         let exportSource = try #require(model.burnedSubtitleVideoExportSource)

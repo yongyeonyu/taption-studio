@@ -247,8 +247,9 @@ extension ContentViewModelTests {
         #expect(model.isImportPickerPresented)
         #expect(model.isProjectBrowserPresented == false)
         #expect(model.importPickerAllowsMultipleSelection == false)
-        if let projectType = UTType(filenameExtension: "aissproj") {
-            #expect(model.importPickerAllowedContentTypes == [projectType])
+        #expect(model.importPickerAllowedContentTypes == model.projectFileTypes)
+        if let fcpxmlProjectType = UTType(filenameExtension: "fcpxml") {
+            #expect(model.projectFileTypes == [fcpxmlProjectType])
         }
     }
 

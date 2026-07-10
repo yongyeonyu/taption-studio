@@ -1765,7 +1765,8 @@ extension ContentViewModelTests {
             #expect(budgetEvents.last?["frame_sample_count"] == .int(4))
             #expect(budgetEvents.last?["frame_time_source"] == .string("playback_time_observer_callback_interval"))
             #expect(budgetEvents.last?["source_fps"] == .double(30))
-            #expect(budgetEvents.last?["observer_fps"] == .int(30))
+            // Observer cadence follows the display, not the source fps.
+            #expect(budgetEvents.last?["observer_fps"] == .int(PlaybackRefreshClock.observerFPS(forSourceFPS: 30)))
             #expect(budgetEvents.last?["display_fps"] != nil)
             #expect(budgetEvents.last?["dropped_video_frames"] == .int(2))
             #expect(budgetEvents.last?["frame_drop_counter_source"] == .string("avplayer_access_log_latest"))
@@ -1832,7 +1833,10 @@ extension ContentViewModelTests {
             // Entry (none→subtitle) publishes; only subtitle→subtitle boundaries stay localized.
             #expect(model.videoState.currentFrame == 15)
             #expect(model.activeSubtitleID == second.id)
-            #expect(rootPublishCount == 0)
+            // The localized boundary still notifies playback presentation once
+            // (objectWillChange for activeSubtitleID readers) without a
+            // videoState publish.
+            #expect(rootPublishCount == 1)
             #expect(visualTransactions.count == 1)
             #expect(visualTransactions.first?.previousSubtitleID == first.id)
             #expect(visualTransactions.first?.activeSubtitleID == second.id)

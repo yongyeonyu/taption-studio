@@ -970,7 +970,9 @@ extension ContentViewModelTests {
         #expect(model.pendingWhisperProgressiveSnapshot == nil)
         #expect(model.subtitles.map(\.id) == [latestID])
         #expect(model.displayedSubtitles.map(\.id) == [latestID])
-        #expect(model.playbackTimelineCacheSnapshot == nil)
+        // Publish invalidates the stale snapshot, then the live projection
+        // refresh immediately re-derives it from the new rows.
+        #expect(model.playbackTimelineCacheSnapshot != nil)
         #expect(model.playbackHasDeferredTimelineCacheInvalidation == false)
         #expect(model.subtitles[0].text == "latest playback row")
         #expect(!events.contains("whisper_progressive_snapshot_coalesced_for_playback"))

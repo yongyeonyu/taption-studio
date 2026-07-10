@@ -1091,6 +1091,13 @@ extension ContentViewModelTests {
         try FileManager.default.removeItem(at: fixture.videoURL)
 
         model.handleImportResult(.success([fixture.srtURL]))
+        // Subtitle-only sessions record no recent media entry (media-gated);
+        // seed one carrying the autosave context so the temporary-save marker
+        // lifecycle is observable.
+        _ = recentStore.recordProject(
+            url: fixture.srtURL,
+            autosaveContext: model.subtitleAutosaveContext
+        )
         let firstID = try #require(model.subtitles.first?.id)
         model.updateSubtitleText(for: firstID, to: "Temporary cleanup text")
         await waitForViewModelTasks(until: {
