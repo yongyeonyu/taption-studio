@@ -130,6 +130,8 @@ class ConnectedIPadTaptionUITestRunnerTests(unittest.TestCase):
                 str(manifest),
                 "--run-id",
                 "fixture-xcui",
+                "--skip-test-filter",
+                "TaptionUITests/TaptionUITests/testSpecializedFixture",
                 "--dry-run",
             )
             payload = json.loads(manifest.read_text(encoding="utf-8"))
@@ -151,6 +153,14 @@ class ConnectedIPadTaptionUITestRunnerTests(unittest.TestCase):
         self.assertIn(
             "-only-testing:TaptionUITests/TaptionUITests/testEditorAutomationIdentifiersExist",
             command,
+        )
+        self.assertIn(
+            "-skip-testing:TaptionUITests/TaptionUITests/testSpecializedFixture",
+            command,
+        )
+        self.assertEqual(
+            payload["skip_test_filters"],
+            ["TaptionUITests/TaptionUITests/testSpecializedFixture"],
         )
         self.assertNotIn("platform=iOS Simulator", payload["command_text"])
         self.assertEqual(payload["automation_preflight_status"], "dry_run_not_executed")

@@ -15,6 +15,26 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-106] 통합 자동화 러너 보강 및 시뮬레이터 UI 호스트 blocker
+- status: OPEN
+- for: KPD
+- created: 2026-07-10
+- re: KPD-072, KPD-080, KPD-086
+
+대표님 요청으로 현재 자동화 범위를 한 번에 실행할 수 있도록 runner/analyzer 연결을 보강했다.
+- `ios/Scripts/run_comprehensive_xcui_device_validation.sh`: `RUN_VIDEO_ANALYSIS_BETA=1` 기본 활성화, 기존 XCUITest와 `run_video_analysis_device_test.sh`를 같은 report session에 포함.
+- `ios/Scripts/write_comprehensive_xcui_device_report.py`: `video_analysis_beta` 분석 결과를 별도 필수 evidence로 집계하고, `video_analysis_menu_storage`는 잘못된 timeline analyzer 의존을 제거.
+- `ios/Scripts/test_analyze_video_analysis_device_test.py`: gzip `storage_audit`, precision +10/+10 rerun/-10, refined-frame, reset, wiped-all fixture 검증 추가.
+- 대상 Python focused suite: 24/24 PASS. 전체 `ios/Scripts` suite는 778건 중 757 PASS / 21건 기존 release/store/device-evidence 불일치 FAIL이며 이번 변경과 무관.
+- simulator runner `ios/Scripts/run_all_simulator_xcui_tests.sh`는 physical-only와 simulator에서 launch가 멈추는 portrait identifier test를 명시적으로 skip하도록 보강했다.
+
+시뮬레이터 XCUITest 통합 실행은 두 번 시도했으나 결과 번들 완료 전 중단했다.
+- `ios/Reports/BetaDeviceTest/20260710T141500Z-simulator-tests-only/xcui-device-test.xcresult`: 약 11분간 `testPortraitEditorAutomationIdentifiersExist` 앱 초기화 대기. `xcodebuild`는 `waitForBuildWithBuildLog`, runner는 `launchAppWithLocalFixture` 대기.
+- `ios/Reports/BetaDeviceTest/20260710T143000Z-simulator-tests-only-v2/xcui-device-test.xcresult`: portrait test skip 후에도 `testLandscapeEditModeKeyboardAuditKeepsKeyboardAfterRowNavigationThenGlobalCanvasScrub`의 동일 앱 초기화/quiescence 대기 재현.
+- 두 세션 모두 `TaptionUITests-Runner`는 살아 있었지만 `.xcresult/Info.plist`가 생성되지 않아 PASS/FAIL 판독 불가. LLDB `no debugger version` 경고가 반복됐으나 핵심 blocker는 앱 launch/quiescence 정지다.
+
+판정: 영상 분석 beta workflow와 report/analyzer 자동화는 focused test로 PASS. 현재 Mac 시뮬레이터에서 전체 XCUITest PASS를 주장할 수 없다. 실기기 iPad는 별도 physical proof gate이며, 테스트 코드/러너 보강 변경은 앱 본체 변경이 아니다.
+
 ### [DEX-105] KPD-086 Low Zoom default ON passes; Text Focus default ON freezes subtitle follow
 - status: OPEN
 - for: KPD

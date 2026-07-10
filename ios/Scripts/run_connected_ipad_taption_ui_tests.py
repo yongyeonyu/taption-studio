@@ -419,6 +419,8 @@ def build_xcodebuild_command(
     ]
     for test_filter in args.test_filter:
         command.append(f"-only-testing:{test_filter}")
+    for test_filter in args.skip_test_filter:
+        command.append(f"-skip-testing:{test_filter}")
     return command
 
 
@@ -447,6 +449,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--result-bundle-path", type=Path)
     parser.add_argument("--xcodebuild-log-path", type=Path)
     parser.add_argument("--test-filter", action="append", default=[])
+    parser.add_argument("--skip-test-filter", action="append", default=[])
     parser.add_argument("--developer-tools-status-log", type=Path)
     parser.add_argument("--automation-mode-status-log", type=Path)
     parser.add_argument("--dry-run", action="store_true")
@@ -516,6 +519,7 @@ def main() -> int:
         "selected_device": selected_summary,
         "xcode_destination_id": destination_id,
         "test_filters": args.test_filter,
+        "skip_test_filters": args.skip_test_filter,
         "device_list": {
             "status": device_list["status"],
             "exit_code": device_list["exit_code"],

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Write a concise report for the physical iPad comprehensive XCUITest proof."""
+"""Write a concise report for comprehensive simulator and physical-iPad XCUITest proof."""
 
 from __future__ import annotations
 
@@ -357,6 +357,62 @@ def feature_matrix(subruns: dict[str, dict[str, Any]], include_beta: bool) -> li
             "evidence": "analyze_device_timeline_log gates for touch, keyboard, L-handle, multi-touch pinch",
         },
     ]
+    extended_subruns = [
+        (
+            "all_simulator_ui_tests",
+            "all simulator-compatible TaptionUITests",
+            "full TaptionUITests class minus the six staged physical-device tests",
+            False,
+        ),
+        (
+            "video_analysis_menu_storage",
+            "video analysis and storage XCUITest",
+            "staged video-analysis menu, cut/VAD, rerun, and storage-log assertions",
+            False,
+        ),
+        (
+            "video_analysis_beta",
+            "video analysis internal proof",
+            "app-internal KPD-068/069 assertions, clip-analysis fields, and storage audit package",
+            True,
+        ),
+        (
+            "downloads_video_picker",
+            "iPad Downloads picker XCUITest",
+            "real Files picker selection by configured filename prefix",
+            False,
+        ),
+        (
+            "stt_small_prewarm",
+            "installed Small STT prewarm XCUITest",
+            "installed Small model prewarm overlapping a real trackpad drag",
+            True,
+        ),
+    ]
+    for subrun_name, feature_name, evidence, requires_analysis in extended_subruns:
+        subrun = subruns.get(subrun_name)
+        if subrun is None:
+            continue
+        analysis_checks = [
+            (not requires_analysis) or bool(subrun.get("analysis_present")),
+            (not requires_analysis) or not subrun.get("analysis_failures", ["missing"]),
+        ]
+        rows.insert(
+            0,
+            {
+                "feature": feature_name,
+                "status": status_from_checks([
+                    subrun.get("xcresult_result") == "Passed",
+                    int(subrun.get("xcresult_failed_tests") or 0) == 0,
+                    *analysis_checks,
+                ]),
+                "evidence": evidence,
+                "metrics": {
+                    "passed_tests": int(subrun.get("xcresult_passed_tests") or 0),
+                    "failed_tests": int(subrun.get("xcresult_failed_tests") or 0),
+                },
+            },
+        )
     if include_beta:
         rows.append(
             {
@@ -374,7 +430,7 @@ def feature_matrix(subruns: dict[str, dict[str, Any]], include_beta: bool) -> li
 def markdown_report(run_id: str, subruns: dict[str, dict[str, Any]], rows: list[dict[str, Any]]) -> str:
     status = suite_status(rows)
     lines = [
-        f"# Comprehensive iPad XCUITest Device Validation - {run_id}",
+        f"# Comprehensive XCUITest Validation - {run_id}",
         "",
         "## Result",
         "",
@@ -411,7 +467,7 @@ def markdown_report(run_id: str, subruns: dict[str, dict[str, Any]], rows: list[
         [
             "## Notes",
             "",
-            "- This report is generated from current real-device logs, xcresult summaries, and exported attachments.",
+            "- This report combines the full local-fixture simulator class with staged real-iPad XCUITests.",
             "- A passed row means the named evidence was present and the corresponding analyzer gate did not report failures.",
             "- If host Automation Mode blocks before the XCUITest body starts, the report stays failed and points at the preflight JSON instead of treating missing analyzer logs as passing evidence.",
             "",
@@ -425,6 +481,11 @@ def main() -> int:
     parser.add_argument("--report-root", type=Path, required=True)
     parser.add_argument("--run-id", required=True)
     parser.add_argument("--include-beta-basic-features", action="store_true")
+    parser.add_argument("--include-all-simulator-ui-tests", action="store_true")
+    parser.add_argument("--include-video-analysis-xcui", action="store_true")
+    parser.add_argument("--include-video-analysis-beta", action="store_true")
+    parser.add_argument("--include-downloads-picker-xcui", action="store_true")
+    parser.add_argument("--include-stt-small-prewarm-xcui", action="store_true")
     args = parser.parse_args()
 
     report_root = args.report_root.resolve()
@@ -445,6 +506,36 @@ def main() -> int:
             ["two-finger-slice-xcui-analysis.json"],
         ),
     }
+    if args.include_all_simulator_ui_tests:
+        subruns["all_simulator_ui_tests"] = subrun_payload(
+            report_root,
+            "all_simulator_ui_tests",
+            [],
+        )
+    if args.include_video_analysis_xcui:
+        subruns["video_analysis_menu_storage"] = subrun_payload(
+            report_root,
+            "video_analysis_menu_storage",
+            ["two-finger-slice-xcui-analysis.json"],
+        )
+    if args.include_video_analysis_beta:
+        subruns["video_analysis_beta"] = subrun_payload(
+            report_root,
+            "video_analysis_beta",
+            ["video-analysis-device-analysis.json"],
+        )
+    if args.include_downloads_picker_xcui:
+        subruns["downloads_video_picker"] = subrun_payload(
+            report_root,
+            "downloads_video_picker",
+            [],
+        )
+    if args.include_stt_small_prewarm_xcui:
+        subruns["stt_small_prewarm"] = subrun_payload(
+            report_root,
+            "stt_small_prewarm",
+            ["beta-device-test-analysis.json", "stt-prewarm-touch-overlap-analysis.json"],
+        )
     if args.include_beta_basic_features:
         subruns["beta_basic_features"] = subrun_payload(
             report_root,

@@ -174,6 +174,99 @@ class ComprehensiveXCUIDeviceReportTests(unittest.TestCase):
             },
         )
 
+    def test_feature_matrix_includes_extended_xcui_subruns_in_suite_status(self) -> None:
+        subruns = {
+            "touch_keyboard_lhandle": {
+                "xcresult_result": "Passed",
+                "analysis_failures": [],
+                "analysis_present": True,
+                "screenshot_count": 1,
+                "attachment_text_count": 1,
+                "analysis": {},
+            },
+            "multitouch_pinch": {
+                "xcresult_result": "Passed",
+                "analysis_failures": [],
+                "analysis_present": True,
+                "analysis": {},
+            },
+            "two_finger_slice_replay": {
+                "xcresult_result": "Passed",
+                "analysis_failures": [],
+                "analysis_present": True,
+                "analysis": {},
+            },
+            "all_simulator_ui_tests": {
+                "xcresult_result": "Failed",
+                "xcresult_passed_tests": 81,
+                "xcresult_failed_tests": 1,
+                "analysis_present": False,
+                "analysis_failures": [],
+            },
+        }
+
+        rows = REPORT_MODULE.feature_matrix(subruns, include_beta=False)
+        all_ui = {row["feature"]: row for row in rows}["all simulator-compatible TaptionUITests"]
+
+        self.assertEqual(all_ui["status"], "failed")
+        self.assertEqual(all_ui["metrics"], {"passed_tests": 81, "failed_tests": 1})
+        self.assertEqual(REPORT_MODULE.suite_status(rows), "failed")
+
+    def test_extended_subrun_requires_clean_analysis_when_declared(self) -> None:
+        subruns = {
+            "touch_keyboard_lhandle": {
+                "xcresult_result": "Passed",
+                "analysis_failures": [],
+                "analysis_present": True,
+                "screenshot_count": 1,
+                "attachment_text_count": 1,
+                "analysis": {},
+            },
+            "multitouch_pinch": {
+                "xcresult_result": "Passed",
+                "analysis_failures": [],
+                "analysis_present": True,
+                "analysis": {},
+            },
+            "two_finger_slice_replay": {
+                "xcresult_result": "Passed",
+                "analysis_failures": [],
+                "analysis_present": True,
+                "analysis": {},
+            },
+            "stt_small_prewarm": {
+                "xcresult_result": "Passed",
+                "xcresult_passed_tests": 1,
+                "xcresult_failed_tests": 0,
+                "analysis_present": True,
+                "analysis_failures": ["missing STT prewarm completed window evidence"],
+            },
+        }
+
+        rows = REPORT_MODULE.feature_matrix(subruns, include_beta=False)
+        stt = {row["feature"]: row for row in rows}["installed Small STT prewarm XCUITest"]
+
+        self.assertEqual(stt["status"], "failed")
+
+    def test_video_analysis_beta_requires_internal_analysis(self) -> None:
+        subruns = {
+            "touch_keyboard_lhandle": {"xcresult_result": "Passed", "analysis": {}, "analysis_present": True, "analysis_failures": []},
+            "multitouch_pinch": {"xcresult_result": "Passed", "analysis": {}, "analysis_present": True, "analysis_failures": []},
+            "two_finger_slice_replay": {"xcresult_result": "Passed", "analysis": {}, "analysis_present": True, "analysis_failures": []},
+            "video_analysis_menu_storage": {"xcresult_result": "Passed", "xcresult_failed_tests": 0, "analysis_present": False, "analysis_failures": []},
+            "video_analysis_beta": {
+                "xcresult_result": None,
+                "xcresult_failed_tests": None,
+                "analysis_present": True,
+                "analysis_failures": ["subtitle_track_wiped_all"],
+                "analysis": {},
+            },
+        }
+
+        rows = REPORT_MODULE.feature_matrix(subruns, include_beta=False)
+        beta = {row["feature"]: row for row in rows}["video analysis internal proof"]
+        self.assertEqual(beta["status"], "failed")
+
     def test_markdown_report_surfaces_drag_metrics(self) -> None:
         report = REPORT_MODULE.markdown_report(
             "fixture-run",
