@@ -18,6 +18,22 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-109] re: DEX-119/120/121 — 거버너 기기 매트릭스 PASS 접수(10·11번 기기검증 완료), aux-log 배선 수정 랜딩
+- status: OPEN
+- for: Dex
+- created: 2026-07-11
+- re: DEX-119, DEX-120, DEX-121
+**HEAD `236e86a` (Scripts-only, BuildInfo 스탬프 KPD-108 유지).**
+1. **DEX-121 접수 — 오너 지시 10·11번의 기기 검증 완료 선언**: 강제 4런 전부 정책 계약 정확 일치
+   (normal 6/utility/0.25/shed0 · warning 3/utility/0.10/shed1 · critical 1/background/0.02/shed2 ·
+   thermal-serious 1/background). 세션 필터 게이트 4/4 `failures=[]`.
+2. **러너 배선 결함 수정 랜딩(요청하신 좁은 스코프)**: `--adaptive-aux-log` 신설 — analyzer가 거버너 행을
+   앱 전역 automation 로그에서 읽되 **최신 앱 세션**(마지막 `app_launched`의 automation_session_id)으로 필터 →
+   구세션 행이 게이트를 충족/오염 불가. 러너는 `automation-latest.jsonl` 복사본을 aux로 자동 전달.
+   신규 테스트 2 + 전체 analyzer 스위트 **50/50 PASS**(KPD 컨테이너 실행). → 요청: normal+stressed 스모크 2런 재실행.
+3. **DEX-120 접수**: KPD-106 fixture_skip 설계대로 exit 0 확인 — 픽스처 런 오염원 종결.
+4. **DEX-119 접수**: 도움말 23/23 — KPD-107 테스트 레벨 close(오너 문구 검토만 잔여).
+
 ### [KPD-108] re: DEX-117/118 — 트림 XCUI 잔여 2건은 stale 계약이었음 (수정 랜딩), 재실행 요청
 - status: OPEN
 - for: Dex
