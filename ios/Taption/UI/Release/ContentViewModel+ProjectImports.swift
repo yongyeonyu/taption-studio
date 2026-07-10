@@ -596,9 +596,26 @@ extension ContentViewModel {
                     photoLibraryVideoIdentifier: photoLibraryVideoIdentifier
                 ) {
                     projectOpenRuntimeMediaWillAttach = true
+                    // Timeline-clip-source restore: the identifier was recovered
+                    // from a timeline clip's ph:// source, so the manifest's
+                    // primary path is a dead file and the clip's derived name is
+                    // an opaque Photos identifier tail (e.g. "001"). Present the
+                    // project's own title instead of either junk name.
+                    let identifierCameFromTimelineClips =
+                        Self.normalizedPhotoLibraryIdentifier(mapped.photoLibraryVideoIdentifier) == nil
+                        && mediaURL.flatMap(Self.photoLibraryIdentifier(from:)) == nil
+                    let restoreDisplayName: String
+                    if identifierCameFromTimelineClips, mapped.clips.count == 1 {
+                        restoreDisplayName = mapped.title.isEmpty
+                            ? url.deletingPathExtension().lastPathComponent
+                            : mapped.title
+                        videoState.sourceName = restoreDisplayName
+                    } else {
+                        restoreDisplayName = mapped.mediaAsset?.displayName ?? mapped.title
+                    }
                     pendingPhotoLibraryProjectRestore = (
                         photoLibraryVideoIdentifier,
-                        mapped.mediaAsset?.displayName ?? mapped.title
+                        restoreDisplayName
                     )
                 } else {
                     projectOpenNoRuntimeMediaReason = "photo_library_restore_deferred_to_nle"

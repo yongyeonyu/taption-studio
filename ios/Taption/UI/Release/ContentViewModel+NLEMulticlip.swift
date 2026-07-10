@@ -336,8 +336,15 @@ extension ContentViewModel {
         let presentationClip = selectedNLEClipID.flatMap { selectedID in
             clips.first { $0.id == selectedID }
         } ?? clips.first
-        let focusFrame = presentationClip?.timelineStartFrame
-            ?? FrameClockSync.clampedFrame(videoState.currentFrame, totalFrames: nleTimelineTotalFrames)
+        // A live presentation owns the playhead: project loads apply the saved
+        // last-playhead (applyProjectTimelineMetadata / the FCPXML preamble)
+        // before installing the timeline, so installing it must not yank the
+        // playhead to the presentation clip's start. Only an empty
+        // presentation (no totals yet) adopts the clip's start frame.
+        let focusFrame = videoState.totalFrames > 0
+            ? FrameClockSync.clampedFrame(videoState.currentFrame, totalFrames: nleTimelineTotalFrames)
+            : presentationClip?.timelineStartFrame
+                ?? FrameClockSync.clampedFrame(videoState.currentFrame, totalFrames: nleTimelineTotalFrames)
         refreshNLETimelinePresentation(
             focusFrame: focusFrame,
             sourceName: presentationClip?.displayName ?? videoState.sourceName,
