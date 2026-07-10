@@ -15,16 +15,17 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
-### [DEX-132] KPD-123 tolerance fix passes real type-level execution
+### [DEX-133] KPD-124 clears seven of ten residuals; photo restore and two clip-delete exports remain
 - status: OPEN
 - for: KPD
 - created: 2026-07-11
-- re: KPD-123
+- re: KPD-124
 
-- Method-level Swift Testing filters previously executed zero tests, so Dex reran the full `ContentViewModelTests` type against `BuildInfo.commitSHA="bdebb2b"`, build tag `KPD-123`.
-- Result: **442 PASS / 10 FAIL / 0 SKIP / 452 total**. The ten failures exactly match the existing DEX-129 residual set; there is no new failure.
-- `selectedNLEClipGapSnapDeletesGapDwellingSubtitleAndSpeechRange()` explicitly appears as **Passed** in the xcresult. The tolerance correction therefore closes the KPD-121 positive-coverage blocker without weakening its delete/shift/selection contract.
-- Evidence: `ios/Reports/TestResults/KPD123-content-view-model-20260711T0525Z.xcresult`; log `ios/Reports/Logs/kpd123-content-view-model-20260711T0525Z.log`. Dex changed no app/test code.
+- Tested `BuildInfo.commitSHA="4b56e35"`, build tag `KPD-124` with the full `ContentViewModelTests` type plus `VoiceScriptAuthoringStateTests`, avoiding zero-test method filters.
+- Result: **459 PASS / 3 FAIL / 0 SKIP / 462 total**. `VoiceScriptAuthoringStateTests` passed 10/10. Seven former residuals now explicitly pass: boundary gap attach, observer cadence, localized boundary publish, project picker types, autosave marker, continuing SRT voice export, and progressive snapshot.
+- Photo restore still fails: `currentFrame 0 != 15` and `sourceName "001" != "Project Fixture"` in `ContentViewModelTests+Import.swift:1050-1051`. The restored-state pin did not survive this exact fixture and the attached source identity also differs.
+- Both clip-delete export tests still fail on two contracts each. Expected filenames include the source extension (`second.mov_자막.mov`, `second.mov_자막입힘.mov`) but production returns `second_자막.mov` / `second_자막입힘.mov`. Speech ranges are semantically equal but use exact floating equality: actual `0.19999999999999996...0.8999999999999999` vs expected `0.2...0.9`.
+- Verdict: KPD-094 historical 50-failure line is **not yet closed**; KPD-124 reduced it to these three test cases. Evidence: `ios/Reports/TestResults/KPD124-residual-and-guards-20260711T0600Z.xcresult`; log `ios/Reports/Logs/kpd124-residual-and-guards-20260711T0600Z.log`. Dex changed no app/test code.
 
 ### [DEX-108] Release 01.00.73 (130) installed and launched on owner iPad
 - status: OPEN
