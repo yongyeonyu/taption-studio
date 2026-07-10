@@ -35,6 +35,10 @@ private struct SubtitleFrameTrackTextLayoutPassSignature: Equatable {
     let editingSubtitleID: UUID?
     let timelineFontSize: CGFloat
     let maxDisplayLineCount: Int
+    // Must mirror the generation key: a focus-window move with otherwise
+    // identical layout would fallback-hit and re-key the stale payload to the
+    // new generation, freezing text-focus LOD rendering.
+    let textFocusRenderingIDs: [UUID]?
 }
 
 final class SubtitleFrameTrackTextLayoutPassCache: ObservableObject {
@@ -55,6 +59,7 @@ final class SubtitleFrameTrackTextLayoutPassCache: ObservableObject {
         editingSubtitleID: UUID?,
         timelineFontSize: CGFloat,
         maxDisplayLineCount: Int = SubtitleMultilineTextPolicy.maxExplicitLineCount,
+        textFocusRenderingIDs: Set<UUID>? = nil,
         usesAggressivePhoneSegmentSimplification: (CGFloat) -> Bool,
         build: () -> SubtitleFrameTrackTextLayoutPassCachePayload
     ) -> SubtitleFrameTrackTextLayoutPassCacheResolution {
@@ -97,7 +102,8 @@ final class SubtitleFrameTrackTextLayoutPassCache: ObservableObject {
             criticalSegmentIDs: criticalSegmentIDs.sorted { $0.uuidString < $1.uuidString },
             editingSubtitleID: editingSubtitleID,
             timelineFontSize: timelineFontSize,
-            maxDisplayLineCount: maxDisplayLineCount
+            maxDisplayLineCount: maxDisplayLineCount,
+            textFocusRenderingIDs: textFocusRenderingIDs?.sorted { $0.uuidString < $1.uuidString }
         )
         let cacheHit = signature == lastSignature && lastPayload != nil
         NLEReactiveBodyInstrumentationPolicy.logCacheBuild(

@@ -189,6 +189,47 @@ struct SubtitleFrameTrackTextLayoutPassCacheTests {
         #expect(generation(timelineFontSize: 18) != base)
         #expect(generation(maxDisplayLineCount: 4) != base)
         #expect(generation(aggressiveSimplificationStates: [true]) != base)
+        #expect(generation(textFocusRenderingIDs: [segmentID]) != base)
+    }
+
+    @Test func textFocusWindowMoveInvalidatesFallbackSignature() {
+        let segmentID = UUID(uuidString: "DDDDDDDD-DDDD-DDDD-DDDD-DDDDDDDDDDDD")!
+        let firstFocusID = UUID(uuidString: "EEEEEEEE-EEEE-EEEE-EEEE-EEEEEEEEEEEE")!
+        let secondFocusID = UUID(uuidString: "FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF")!
+        let layouts = [blockLayout(id: segmentID)]
+        let cache = SubtitleFrameTrackTextLayoutPassCache()
+
+        _ = cache.resolve(
+            generation: generation(textFocusRenderingIDs: [firstFocusID]),
+            visibleBlockLayouts: layouts,
+            sourceWindow: sourceWindow(),
+            criticalSegmentIDs: [],
+            editingSubtitleID: nil,
+            timelineFontSize: 15,
+            textFocusRenderingIDs: [firstFocusID],
+            usesAggressivePhoneSegmentSimplification: { _ in false }
+        ) {
+            payload(for: layouts, marker: "first")
+        }
+        // Identical layout with only the focus window moved: the fallback
+        // signature must miss (rebuild) instead of re-keying the stale
+        // payload to the new generation.
+        let moved = cache.resolve(
+            generation: generation(textFocusRenderingIDs: [secondFocusID]),
+            visibleBlockLayouts: layouts,
+            sourceWindow: sourceWindow(),
+            criticalSegmentIDs: [],
+            editingSubtitleID: nil,
+            timelineFontSize: 15,
+            textFocusRenderingIDs: [secondFocusID],
+            usesAggressivePhoneSegmentSimplification: { _ in false }
+        ) {
+            payload(for: layouts, marker: "moved")
+        }
+
+        #expect(!moved.cacheHit)
+        #expect(cache.rebuildCount == 2)
+        #expect(moved.textLayoutPass.displayLinesBySegmentID[segmentID] == ["moved"])
     }
 
     @Test func unchangedGenerationSkipsVisibleLayoutSignatureBuild() {
@@ -311,7 +352,8 @@ struct SubtitleFrameTrackTextLayoutPassCacheTests {
         editingSubtitleID: UUID? = nil,
         timelineFontSize: CGFloat = 15,
         maxDisplayLineCount: Int = SubtitleMultilineTextPolicy.maxExplicitLineCount,
-        aggressiveSimplificationStates: [Bool] = [false]
+        aggressiveSimplificationStates: [Bool] = [false],
+        textFocusRenderingIDs: Set<UUID>? = nil
     ) -> SubtitleFrameTrackCacheGeneration.TextLayoutPass {
         SubtitleFrameTrackCacheGeneration.textLayoutPass(
             visibleLayoutRevision: visibleLayoutRevision,
@@ -320,7 +362,8 @@ struct SubtitleFrameTrackTextLayoutPassCacheTests {
             editingSubtitleID: editingSubtitleID,
             timelineFontSize: timelineFontSize,
             maxDisplayLineCount: maxDisplayLineCount,
-            aggressiveSimplificationStates: aggressiveSimplificationStates
+            aggressiveSimplificationStates: aggressiveSimplificationStates,
+            textFocusRenderingIDs: textFocusRenderingIDs
         )
     }
 }

@@ -2676,6 +2676,7 @@ struct SubtitleFrameTrackView: View, Equatable {
             criticalSegmentIDs: criticalSegmentIDs,
             editingSubtitleID: context.editingSubtitleID,
             timelineFontSize: timelineFontSize,
+            textFocusRenderingIDs: textFocusRenderingIDs,
             usesAggressivePhoneSegmentSimplification: { displayWidth in
                 usesAggressivePhoneSegmentSimplification(displayWidth: displayWidth)
             }
