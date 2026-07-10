@@ -1465,6 +1465,9 @@ extension ContentViewModel {
     func setPlaybackActive(_ playing: Bool) {
         playbackController.syncPlaybackActive(playing)
         guard isPlaying != playing else { return }
+        // Playback is interaction-critical: the adaptive governor narrows the
+        // background-analysis core budget while frames must hit every vsync.
+        AdaptiveResourceGovernor.shared.noteInteractionCritical(playing)
         let now = ProcessInfo.processInfo.systemUptime
         let context = playbackPerformanceContext(for: videoState)
         let resource = playbackResourceSampleForCurrentState()

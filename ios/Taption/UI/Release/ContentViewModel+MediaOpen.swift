@@ -659,7 +659,9 @@ extension ContentViewModel {
             }
 
             cutBoundaryDetectionLastStatus = "waiting_for_waveform"
-            cutBoundaryDetectionTask = Task(priority: .utility) { [weak self] in
+            cutBoundaryDetectionTask = Task(
+                priority: AdaptiveResourceGovernor.shared.currentBudget.analysisTaskPriority
+            ) { [weak self] in
                 var waitedNanoseconds: UInt64 = 0
                 while !Task.isCancelled {
                     let shouldWaitForWaveform = await MainActor.run { [weak self] in

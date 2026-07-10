@@ -351,7 +351,31 @@ enum SpeakerAvatarCatalog {
         return sharedStore.fileURL(forAssetID: assetID)
     }
 
+    @MainActor private static var hasRegisteredImageCacheShedding = false
+
+    /// One-time hookup of the avatar image cache to the adaptive resource
+    /// governor: bounded when memory is free, halved under warning pressure,
+    /// emptied under critical pressure / backgrounding.
+    @MainActor private static func ensureImageCacheSheddingRegistration() {
+        guard !hasRegisteredImageCacheShedding else { return }
+        hasRegisteredImageCacheShedding = true
+        imageCache.countLimit = 256
+        AdaptiveResourceGovernor.shared.register(cacheTrimLabel: "speaker_avatar_images") { level in
+            Task { @MainActor in
+                switch level {
+                case .none:
+                    imageCache.countLimit = 256
+                case .trimHalf:
+                    imageCache.countLimit = 64
+                case .purgeAll:
+                    imageCache.removeAllObjects()
+                }
+            }
+        }
+    }
+
     @MainActor static func resolvedImage(for token: String) -> UIImage? {
+        ensureImageCacheSheddingRegistration()
         if builtInAvatar(for: token) != nil {
             let cacheKey = NSString(string: token)
             if let cachedImage = imageCache.object(forKey: cacheKey) {

@@ -158,7 +158,9 @@ extension ContentViewModel {
             // Manual-VAD ran, so the speech regions are available: pass them so a
             // real cut on a pause survives the visual same-scene veto.
             let speechRanges = waveformSpeechRanges
-            cutBoundaryDetectionTask = Task(priority: .utility) { [weak self] in
+            cutBoundaryDetectionTask = Task(
+                priority: AdaptiveResourceGovernor.shared.currentBudget.analysisTaskPriority
+            ) { [weak self] in
                 await MainActor.run { [weak self] in
                     guard let self,
                           self.waveformSpeechRegionSession.matches(requestID)
@@ -371,7 +373,9 @@ extension ContentViewModel {
             )
             clipAnalysisProgress = 0
             let precisionStep = clipAnalysisPrecisionStep
-            cutBoundaryDetectionTask = Task(priority: .utility) { [weak self] in
+            cutBoundaryDetectionTask = Task(
+                priority: AdaptiveResourceGovernor.shared.currentBudget.analysisTaskPriority
+            ) { [weak self] in
                 guard !Task.isCancelled else { return }
                 let result = await VideoCutBoundaryBackgroundDetector.detectPreciseClipCuts(
                     in: asset,

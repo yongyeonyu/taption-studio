@@ -704,7 +704,10 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
         }
         let sendableAsset = asset
         let sendableTrack = videoTrack
-        return await Task.detached(priority: .utility) { () -> [VideoCutBoundaryDetectionSample]? in
+        // Decode priority follows the adaptive budget: full-speed while the
+        // editor is idle, backing off under interaction/thermal/memory stress.
+        let decodePriority = AdaptiveResourceGovernor.shared.currentBudget.analysisTaskPriority
+        return await Task.detached(priority: decodePriority) { () -> [VideoCutBoundaryDetectionSample]? in
             guard let reader = try? AVAssetReader(asset: sendableAsset) else { return nil }
             let output = AVAssetReaderTrackOutput(
                 track: sendableTrack,

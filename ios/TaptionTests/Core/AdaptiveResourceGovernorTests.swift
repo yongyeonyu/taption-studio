@@ -1,0 +1,148 @@
+import Foundation
+import Testing
+@testable import Taption
+
+struct AdaptiveResourceGovernorTests {
+    private func signals(
+        cores: Int = 8,
+        thermal: ProcessInfo.ThermalState = .nominal,
+        lowPower: Bool = false,
+        stage: String = "normal",
+        interaction: Bool = false,
+        active: Bool = true
+    ) -> AdaptiveResourceSignals {
+        AdaptiveResourceSignals(
+            activeProcessorCount: cores,
+            thermalState: thermal,
+            lowPowerModeEnabled: lowPower,
+            memoryPressureStage: stage,
+            isInteractionCritical: interaction,
+            isAppActive: active
+        )
+    }
+
+    @Test func idleCoolDeviceBurstsToMaximumWorkers() {
+        let budget = AdaptiveResourceBudgetPolicy.budget(for: signals(cores: 8))
+        #expect(budget.analysisWorkerCount == 6)
+        #expect(budget.analysisTaskPriority == .utility)
+        #expect(budget.cacheSheddingLevel == .none)
+        #expect(budget.cacheBudgetFraction == 0.25)
+    }
+
+    @Test func interactionNarrowsWorkersToQuarterOfCores() {
+        let budget = AdaptiveResourceBudgetPolicy.budget(for: signals(cores: 8, interaction: true))
+        #expect(budget.analysisWorkerCount == 2)
+        #expect(budget.analysisTaskPriority == .utility)
+    }
+
+    @Test func seriousThermalCollapsesToSingleBackgroundWorker() {
+        let budget = AdaptiveResourceBudgetPolicy.budget(for: signals(cores: 8, thermal: .serious))
+        #expect(budget.analysisWorkerCount == 1)
+        #expect(budget.analysisTaskPriority == .background)
+    }
+
+    @Test func fairThermalHalvesBurstWidth() {
+        let budget = AdaptiveResourceBudgetPolicy.budget(for: signals(cores: 8, thermal: .fair))
+        #expect(budget.analysisWorkerCount == 3)
+        #expect(budget.analysisTaskPriority == .utility)
+    }
+
+    @Test func lowPowerModeCollapsesToSingleBackgroundWorker() {
+        let budget = AdaptiveResourceBudgetPolicy.budget(for: signals(cores: 8, lowPower: true))
+        #expect(budget.analysisWorkerCount == 1)
+        #expect(budget.analysisTaskPriority == .background)
+    }
+
+    @Test func backgroundedAppCollapsesBudget() {
+        let budget = AdaptiveResourceBudgetPolicy.budget(for: signals(cores: 8, active: false))
+        #expect(budget.analysisWorkerCount == 1)
+        #expect(budget.analysisTaskPriority == .background)
+    }
+
+    @Test func memoryWarningTrimsCachesAndHalvesWorkers() {
+        let budget = AdaptiveResourceBudgetPolicy.budget(for: signals(cores: 8, stage: "warning"))
+        #expect(budget.analysisWorkerCount == 3)
+        #expect(budget.cacheSheddingLevel == .trimHalf)
+        #expect(budget.cacheBudgetFraction == 0.10)
+    }
+
+    @Test func memoryCriticalPurgesCachesAndCollapsesWorkers() {
+        let budget = AdaptiveResourceBudgetPolicy.budget(for: signals(cores: 8, stage: "critical"))
+        #expect(budget.analysisWorkerCount == 1)
+        #expect(budget.analysisTaskPriority == .background)
+        #expect(budget.cacheSheddingLevel == .purgeAll)
+        #expect(budget.cacheBudgetFraction == 0.02)
+    }
+
+    @Test func dualCoreDeviceKeepsMinimumBurstWidthAndInteractionFloor() {
+        let idle = AdaptiveResourceBudgetPolicy.budget(for: signals(cores: 2))
+        #expect(idle.analysisWorkerCount == 2)
+        let interacting = AdaptiveResourceBudgetPolicy.budget(for: signals(cores: 2, interaction: true))
+        #expect(interacting.analysisWorkerCount == 1)
+    }
+
+    @Test func memoryStageNormalizationMapsUnknownToNormal() {
+        #expect(AdaptiveResourceBudgetPolicy.normalizedMemoryStage("critical") == "critical")
+        #expect(AdaptiveResourceBudgetPolicy.normalizedMemoryStage("WARNING") == "warning")
+        #expect(AdaptiveResourceBudgetPolicy.normalizedMemoryStage("urgent") == "warning")
+        #expect(AdaptiveResourceBudgetPolicy.normalizedMemoryStage("whatever") == "normal")
+    }
+
+    @Test func forcedStageParsersAcceptKnownValuesOnly() {
+        #expect(AdaptiveResourceBudgetPolicy.forcedMemoryStage(fromEnvironment: "critical") == "critical")
+        #expect(AdaptiveResourceBudgetPolicy.forcedMemoryStage(fromEnvironment: "Warning") == "warning")
+        #expect(AdaptiveResourceBudgetPolicy.forcedMemoryStage(fromEnvironment: "bogus") == nil)
+        #expect(AdaptiveResourceBudgetPolicy.forcedMemoryStage(fromEnvironment: nil) == nil)
+        #expect(AdaptiveResourceBudgetPolicy.forcedMemoryStage(fromEnvironment: "") == nil)
+        #expect(AdaptiveResourceBudgetPolicy.forcedThermalState(fromEnvironment: "serious") == .serious)
+        #expect(AdaptiveResourceBudgetPolicy.forcedThermalState(fromEnvironment: "NOMINAL") == .nominal)
+        #expect(AdaptiveResourceBudgetPolicy.forcedThermalState(fromEnvironment: "hot") == nil)
+    }
+
+    @Test func governorForcedStageOverridesSampledSignals() {
+        let governor = AdaptiveResourceGovernor(
+            environment: ["AISS_FORCE_RESOURCE_STAGE": "critical"]
+        )
+        let budget = governor.currentBudget
+        #expect(budget.cacheSheddingLevel == .purgeAll)
+        #expect(budget.cacheBudgetFraction == 0.02)
+        #expect(budget.analysisWorkerCount == 1)
+        #expect(budget.analysisTaskPriority == .background)
+    }
+
+    @Test func governorForcedThermalOverridesSampledSignals() {
+        let governor = AdaptiveResourceGovernor(
+            environment: [
+                "AISS_FORCE_RESOURCE_STAGE": "normal",
+                "AISS_FORCE_RESOURCE_THERMAL": "serious"
+            ]
+        )
+        #expect(governor.currentBudget.analysisWorkerCount == 1)
+        #expect(governor.currentBudget.analysisTaskPriority == .background)
+    }
+
+    @Test func cacheTrimRegistryFiresRegisteredTrimsAndHonorsUnregister() {
+        final class Recorder: @unchecked Sendable {
+            var levels: [AdaptiveCacheSheddingLevel] = []
+        }
+        let governor = AdaptiveResourceGovernor(
+            environment: ["AISS_FORCE_RESOURCE_STAGE": "normal"]
+        )
+        let recorder = Recorder()
+        let token = governor.register(cacheTrimLabel: "test_cache") { level in
+            recorder.levels.append(level)
+        }
+
+        governor.notifySheddingSynchronously(.trimHalf)
+        #expect(recorder.levels == [.trimHalf])
+
+        governor.unregister(cacheTrimToken: token)
+        governor.notifySheddingSynchronously(.purgeAll)
+        #expect(recorder.levels == [.trimHalf])
+    }
+
+    @Test func sheddingLevelsAreOrdered() {
+        #expect(AdaptiveCacheSheddingLevel.none < AdaptiveCacheSheddingLevel.trimHalf)
+        #expect(AdaptiveCacheSheddingLevel.trimHalf < AdaptiveCacheSheddingLevel.purgeAll)
+    }
+}
