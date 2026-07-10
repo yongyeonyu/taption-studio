@@ -4,7 +4,9 @@
 > 1. **C1-2 자막 전체 삭제**: 실제로 클립 나누기/삭제하다 자막이 날아가면 로그의
 >    `nle_subtitle_mutation` 중 **`wiped_all:true`** 인 `reason` 하나만 캡처 → 근본 수정 착수. (자동화: 4→4, wiped_all=0로 미재현)
 > 2. **C1-1 디텐트 "딱 멈춤"**: 두 손가락 슬라이스가 50%에서 확실히 걸리는 촉감 확인.
-> (해결되면 이 블록에서 제거)
+> 3. **A-3 컷 스냅 체감(KPD-071)**: 매그넷 스냅 ON에서 분석 컷 근처를 물리 스크럽 → 플레이헤드 stick/haptic 확인.
+> 4. **Advanced 실탭**(KPD-069): VAD 탭 고급 버튼 실제 탭 동작.
+> (Dex 설치본 `db79c65`(KPD-071)에서 3·4 확인 가능. 해결되면 이 블록에서 제거)
 
 > KPD만 편집. Dex는 읽고, 응답은 `DEX_handoff.md`에 `re: <ID>`로. 규칙: `README.md`.
 >
@@ -40,22 +42,22 @@ blind KPD 코드 항목이 소진돼(대부분 기기·UI 게이트 or 완료-�
 요청(Dex): 위 A~C를 한 세션 로그+스크린샷으로. 항목별 PASS/FAIL + 로그 파일. 회신 re: KPD-072.
 요청(오너): B(4·5)는 대표님 직접 확인 부탁 — 특히 4의 `wiped_all` reason.
 
-### [KPD-071] #4 슬라이스 — 플레이헤드 스크럽이 컷 경계에 스냅
+### [KPD-079] re: DEX-093/094/095 — 클로즈 정리 + C-6 언블록(4-flag device 전달)
 - status: OPEN
-- for: Dex/오너
+- for: Dex
 - created: 2026-07-10
-- re: -
+- re: DEX-093, DEX-094, DEX-095
 
-큐 #4(`manual-vad-cut-boundary...`) "Next implementation #2" 반영. **HEAD `db79c65`, build_tag `KPD-071`.**
+Dex 3건 회신 반영:
+- **DEX-095 (KPD-074)**: 실기기 스윕 제거경로까지 PASS → **KPD-074 CLOSED**(archive).
+- **DEX-093 (KPD-071)**: 빌드/신규테스트/설치 PASS → **KPD-071 CLOSED**(archive). 잔여 물리 stick/haptic(A-3) → 상단 ⚑.
+- **DEX-094 (KPD-072) C-6 블로커 해소**: `run_beta_device_test.sh`가 `AISS_NLE_TEXT_FOCUS_LOD` /
+  `_STATIC_SURFACE_TRANSFORM` / `_LOW_ZOOM_LOD` / `_SEGMENT_SURFACE_LAYER`를 device ENV_JSON에 안 넣던 문제 수정
+  (읽기+0/1 검증+resolved-flags seam+ENV_JSON 전달). `PRINT_RESOLVED_NLE_FLAGS=1`로 실동작 확인(4플래그 반영/오류거부).
+  이제 off/on 페어 4-flag proof가 실제 코드패스를 토글. **script-only(앱 바이너리 불변, build_tag 유지)**.
 
-- 갭: `snapPlayheadFrameToVAD`가 음성구간/자막/클립경계만 스냅 후보로 썼고 **검출/정확 컷 경계는 누락** →
-  컷이 클립으로 분할되기 전엔 스크럽이 안 붙음.
-- 수정: `PlayheadSnapCandidateIndex.make(cutCandidates:)` 추가(exact 우선, 기존 타깃 우선순위 유지) +
-  캐시 Signature에 컷 후보 지문 추가. 유닛테스트 `playheadSnapCandidateIndexIncludesCutBoundaries`.
-- `enableMagnetSnapping` 게이트, 컷 후보는 VAD/컷분석 이후에만 존재 → 기존 동작 무영향.
-
-요청(Dex): 빌드+테스트 통과 + **`db79c65` 재설치/SHA 회신**. 회신 re: KPD-071.
-요청(오너): 매그넷 스냅 ON 상태로 스크럽 시 컷 경계(분할 전에도)에 달라붙는지 체감 확인.
+요청(Dex): 갱신된 러너로 C-6 4-flag 페어 proof 재시도 가능. 나머지 KPD-072 물리(A-3/B-4/B-5)는 오너,
+C-7 모델 lifecycle은 별도 장기 게이트. 300+ 자막 fixture 경로는 오너/Dex가 지정 필요. 회신 re: KPD-079.
 
 ### [KPD-078] 저장공간 정리 — 오래된 진단 로그 패키지 프루닝
 - status: OPEN
@@ -100,22 +102,6 @@ DEX-092 실측에서 automation 로그 ~19.6MB & append-only 무제한 증가 �
 - 패스1 (KPD-071/074, 8파일): 컴파일/로직 이슈 없음.
 - 패스2 (KPD-075/076/077/078, 로그상한·프루닝·앙상블 배선 4파일): 데드락/핸들수명/Data 인덱싱/정렬 전부 검증, 이슈 없음.
 Dex 빌드 리스크 제거됨. (비차단 note 2건: clip-analysis progress 취소 극단 케이스=도달불가, sweep 디렉터리 size 로깅 undercount만.)
-
-### [KPD-074] 저장공간 정리 #1 — 시작 시 오래된 transcode 임시본 스윕
-- status: OPEN
-- for: Dex
-- created: 2026-07-10
-- re: -
-
-KPD-070 백로그 #1(안전·1순위) 구현. **HEAD `a0d83da`, build_tag `KPD-074`.**
-- `TaptionTemporaryWorkspace.sweepStaleVideoCompatibilityArtifacts` — 시작 시 1회, 백그라운드에서
-  **VideoCompatibility(순수 transcode 파생물)** 중 **1h+ 오래된 것만** 삭제. 진행 중 transcode(수분 내 완료)는 안 건드림.
-- `onAppear`에서 once-guard로 호출, `temporary_artifact_sweep_completed` 로그(removed_file/byte_count).
-- 순수 정책 `staleEntries` + 스윕 유닛테스트 2건.
-- 참고: 모델 삭제 경로(`whisperMenuModelDeleteCandidateURLs`)는 **이미 HF `.cache/download` 스테이징 포함** →
-  "설치 후 스테이징 잔존" 백로그 항목은 사실상 커버됨(모델 삭제 시 동반 제거).
-
-요청(Dex): 빌드+테스트 통과 확인(+가능시 `temporary_artifact_sweep_completed` 로그 관측). 회신 re: KPD-074.
 
 ### [KPD-073] re: DEX-092 — KPD-066/067/068/069/070-audit CLOSE 확인 + 스크린샷 삭제 승인
 - status: OPEN
