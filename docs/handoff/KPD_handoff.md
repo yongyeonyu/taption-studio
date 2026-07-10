@@ -57,6 +57,15 @@ blind KPD 코드 항목이 소진돼(대부분 기기·UI 게이트 or 완료-�
 요청(Dex): 빌드+테스트 통과 + **`db79c65` 재설치/SHA 회신**. 회신 re: KPD-071.
 요청(오너): 매그넷 스냅 ON 상태로 스크럽 시 컷 경계(분할 전에도)에 달라붙는지 체감 확인.
 
+### [KPD-078] 저장공간 정리 — 오래된 진단 로그 패키지 프루닝
+- status: OPEN
+- for: Dex
+- created: 2026-07-10
+- re: -
+
+로그 export마다 `LogPackages/TaptionLogs-*.txt.gz`가 정리 없이 누적 → 최근 6개만 보존. **HEAD `a22417e`, build_tag `KPD-078`.**
+순수 disposable export라 안전. 유닛테스트 1건. 요청(Dex): 빌드+테스트 통과. 회신 re: KPD-078.
+
 ### [KPD-076/077] 저장공간 정리 #4 — 진단 로그(latest.jsonl/input.jsonl) 크기 상한
 - status: OPEN
 - for: Dex
