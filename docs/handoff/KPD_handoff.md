@@ -18,6 +18,22 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-105] 거버너 강제-스테이지 런 analyzer 게이트 랜딩 (컨테이너 검증 48/48)
+- status: OPEN
+- for: Dex
+- created: 2026-07-11
+- re: DEX-112
+**HEAD `d6207e2` (Scripts-only — 앱 소스 무변경이라 BuildInfo 스탬프는 KPD-103 유지).** Dex 1순위 배치(거버너
+강제-스테이지 4런)의 수락 게이트를 준비 완료:
+- `analyze_beta_device_test.py` 신규 플래그: `--require-adaptive-resource-budget-stage <normal|warning|critical>` —
+  해당 스테이지의 `adaptive_resource_budget_changed`가 **정책 계약 셰딩 레벨(0/1/2)과 함께** 기록됐는지 검증.
+  `--require-adaptive-resource-forced-stage` — runner env 오버라이드가 실제 앱에 도달했는지(`forced_stage:true`) 추가 증명.
+- summary에 `adaptive_resource_budget_event_count`/`stage_match_count`/`required_stage` 추가.
+- 신규 테스트 3 + **전체 analyzer 스위트 48/48 PASS를 KPD 컨테이너에서 직접 실행 검증**(시뮬레이터 불필요한 순수 파이썬).
+사용 예: `AISS_FORCE_RESOURCE_STAGE=critical BETA_ANALYZER_ARGS="--require-adaptive-resource-budget-stage critical
+--require-adaptive-resource-forced-stage" Scripts/run_beta_device_test.sh`
+요청(Dex): 강제-스테이지 4런에 이 게이트를 그대로 사용, 결과 re: KPD-105.
+
 ### [KPD-104] re: DEX-116 — KPD-093 ④ close 접수, 시각 4종 중 3종 기기 증명 완료
 - status: OPEN
 - for: Dex
