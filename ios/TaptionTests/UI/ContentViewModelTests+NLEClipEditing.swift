@@ -296,8 +296,8 @@ extension ContentViewModelTests {
 
     @Test func videoPlayerClipDeleteExportSourceMatchesGapClosedTimeline() async throws {
         let recorder = AutomationEventRecorder()
-        let firstURL = temporaryNLEVideoURL(filename: "delete-export-first.mov")
-        let secondURL = temporaryNLEVideoURL(filename: "delete-export-second.mov")
+        let firstURL = temporaryNLEVideoURL(filename: "first.mov")
+        let secondURL = temporaryNLEVideoURL(filename: "second.mov")
         try await makeTinyNLEVideo(at: firstURL, frameCount: 30)
         try await makeTinyNLEVideo(at: secondURL, frameCount: 30)
 
@@ -363,7 +363,7 @@ extension ContentViewModelTests {
         #expect(exportSegments.count == 1)
         let exportDuration = try await runtimeAsset.asset.load(.duration).seconds
         #expect(abs(exportDuration - 1.0) < 0.05)
-        #expect(runtimeAsset.displayName == "1 clip")
+        #expect(runtimeAsset.displayName == "second.mov")
         #expect(!runtimeAsset.sourceID.contains("clip_0_first"))
         #expect(runtimeAsset.sourceID.contains("clip_1_second"))
 
@@ -383,14 +383,14 @@ extension ContentViewModelTests {
             fps: model.videoState.normalizedFPS
         )
         #expect(exportPlan.totalFrames >= 28)
-        #expect(exportPlan.outputFilename == "1 clip_자막.mov")
+        #expect(exportPlan.outputFilename == "second.mov_자막.mov")
         #expect(model.waveformSpeechRanges == [WaveformSpeechRange(start: 0.2, end: 0.9)])
     }
 
     @Test func videoPlayerClipDeleteBurnedExportRendersGapClosedTimelineFile() async throws {
         let recorder = AutomationEventRecorder()
-        let firstURL = temporaryNLEVideoURL(filename: "burned-delete-first.mov")
-        let secondURL = temporaryNLEVideoURL(filename: "burned-delete-second.mov")
+        let firstURL = temporaryNLEVideoURL(filename: "first.mov")
+        let secondURL = temporaryNLEVideoURL(filename: "second.mov")
         try await makeTinyNLEVideo(at: firstURL, frameCount: 30)
         try await makeTinyNLEVideo(at: secondURL, frameCount: 30)
 
@@ -466,7 +466,7 @@ extension ContentViewModelTests {
         #expect(renderedVideoTracks.count == 1)
         #expect(abs(renderedDuration - 1.0) < 0.25)
         #expect(abs(plan.duration - 1.0) < 0.05)
-        #expect(plan.outputFilename == "1 clip_자막입힘.mov")
+        #expect(plan.outputFilename == "second.mov_자막입힘.mov")
         #expect(await progressRecorder.hasSamples())
         #expect(model.waveformSpeechRanges == [WaveformSpeechRange(start: 0.2, end: 0.9)])
     }

@@ -574,7 +574,8 @@ extension ContentViewModel {
         }
         scheduleNLEMultisourcePlayerRebuild(
             reason: "clip_delete",
-            focusFrame: result.focusFrame
+            focusFrame: result.focusFrame,
+            preservesExistingSpeechRanges: true
         )
         logAutomation(
             "nle_clip_deleted",
@@ -2864,7 +2865,7 @@ extension ContentViewModel {
         projectOpenTraceContext: ProjectOpenTraceContext? = nil
     ) {
         let clips = nleTimelineClips
-        guard clips.count > 1 else { return }
+        guard !clips.isEmpty, clips.count > 1 || nleMultisourceCompositionGeneration > 0 else { return }
         let timelineFPS = nleTimelinePrimaryFPS
         let compositionCacheKey = Self.nleMultisourceWaveformCacheKey(
             clips: clips,
