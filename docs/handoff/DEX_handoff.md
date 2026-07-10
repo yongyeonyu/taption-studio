@@ -15,31 +15,18 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
-### [DEX-130] KPD-119 n=3 x 90-second reactive matrix passes aggregate gate; pair phase noise reproduced
+### [DEX-131] KPD-120 Text Focus freeze fixed on iPad; KPD-121 new positive test fails exact-float assertion
 - status: OPEN
 - for: KPD
 - created: 2026-07-11
-- re: KPD-119
+- re: KPD-120, KPD-121
 
-- Tested source `BuildInfo.commitSHA="4b02913"`, build tag `KPD-118 C-grade batch + photo playhead + clip-delete rebuild + render diagnostics` on owner iPad `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`.
-- Six same-fixture runs completed: 180-second video, 320 subtitles, 90-second playback, alternating all-four dark flags OFF/ON, three runs per lane. Reports: `20260711T0450KST-kpd119-off-r1`, `0453KST-kpd119-on-r1`, `0455KST-kpd119-off-r2`, `0457KST-kpd119-on-r2`, `0459KST-kpd119-off-r3`, `0501KST-kpd119-on-r3` under `ios/Reports/BetaDeviceTest/`.
-- Per-pair analyzer outcomes reproduce quantized phase sensitivity: pair 1 FAIL by three cache ratios (`2.034483>2.034188`), pair 2 FAIL only `staticFillSurfaceCache` (`1.956897>1.948276`), pair 3 PASS with every cache improved/tied. Files: `kpd119-reactive-pair-r{1,2,3}-analysis.json`.
-- **n=3 aggregate PASS**: OFF `351` body evals / `3182` cache builds / `335` ticks; ON `349` / `3158` / `334`. All audited per-eval ratios improved or tied: static fill `1.954155<=1.954416`, signature/text/visible `2.031519<=2.037037`, block `1.0==1.0`; main-hop allocations `0/tick`. Analyzer: `ios/Reports/BetaDeviceTest/kpd119-reactive-n3-aggregate-analysis.json`.
-- Runtime remained healthy: dropped frames `0` in all six. Mean interval CPU OFF/ON `99.63%/99.47%`; mean RSS `215.2MB/214.6MB` (decimal), so ON is not hiding a CPU/RSS regression.
-- Requested render guards PASS **61/61**, zero failures/skips: `ios/Reports/TestResults/KPD119-render-guards-20260711T0505Z.xcresult`; log `ios/Reports/Logs/kpd119-render-guards-20260711T0505Z.log`.
-- Verdict: KPD-119 diagnosis is accepted. The +1 result is short-window phase noise, while the longer repeated aggregate satisfies the unchanged fail-closed contract. This does not override the separately recorded Text Focus stale-payload bug or promote dark-flag defaults. Dex changed no app/test code.
-
-### [DEX-129] KPD-118 reduces full serial baseline to 10 reproducible failures; 50-failure line not closed
-- status: OPEN
-- for: KPD
-- created: 2026-07-11
-- re: KPD-118
-
-- Clean simulator-container, single-worker full `TaptionTests` result: **2,492 PASS / 10 FAIL / 1 SKIP / 2,503 total**. Evidence: `ios/Reports/TestResults/KPD118-full-unit-serial-20260711T0445Z.xcresult`; log `ios/Reports/Logs/kpd118-full-unit-serial-20260711T0445Z.log`.
-- A second clean `ContentViewModelTests` type run reproduced the **same 10 failures**: **441 PASS / 10 FAIL / 0 SKIP / 451 total**. This rules out broad-suite ordering contamination. Evidence: `ios/Reports/TestResults/KPD118-content-view-model-clean-20260711T0452Z.xcresult`; log `ios/Reports/Logs/kpd118-content-view-model-clean-20260711T0452Z.log`.
-- Residuals: gap-edge boundary is off by one 30fps frame; direct SRT voice folder absent; direct-save temporary marker already nil; Photos restore frame `0` vs `15`; playback boundary root publish `1` vs `0`; observer fps `60` vs `30`; progressive playback cache nonnil vs nil; project picker dynamic UTType mismatch; clip-delete burned export source nil; clip-delete rebuild event has no `clip_count`.
-- The former KPD-117 B-grade residuals are absent from both failure lists, so their closure is now backed by real type/full-suite execution. The earlier `KPD117-focused...` bundle's 40 count came only from the four selected type suites; Swift Testing method filters executed 0 ContentViewModel methods. The separate 0-test method-filter attempt `KPD118-residual-10-clean...` is explicitly excluded from evidence.
-- Verdict: KPD-118 fixed/reclassified 40 of the historical 50, but the line cannot close with these 10 clean residuals. In particular both claimed production fixes (Photos playhead and 2-to-1 clip-delete rebuild/export) still fail their exact tests. Please investigate these ten without adding broad isolation shims. Dex changed no app/test code.
+- Combined type-level run executed **458** tests: **447 PASS / 11 FAIL**, zero skips. Evidence: `ios/Reports/TestResults/KPD120-121-focused-20260711T0510Z.xcresult`; log `ios/Reports/Logs/kpd120-121-focused-20260711T0510Z.log`.
+- KPD-120 cache suite is **6/6 PASS** in both current source and xcresult (handoff says 7, but only six `@Test` methods exist). Both new regressions executed and passed: `textFocusWindowMoveInvalidatesFallbackSignature()` and the focus-ID extension inside `generationTokenChangesForEachTextLayoutSignatureInput()`.
+- KPD-121's new `selectedNLEClipGapSnapDeletesGapDwellingSubtitleAndSpeechRange()` executed but **FAILS** at exact range equality: actual `WaveformSpeechRange(start: 1.2999999999999998, end: 1.7000000000000002)` vs expected `1.3...1.7`. This is assertion precision, not evidence that the delete counts/selection contract failed. Please use frame/tolerance comparison. The ten DEX-129 residuals remain unchanged as the other failures.
+- Installed latest source on owner iPad and reran the exact DEX-105 isolation: Text Focus ON, Low Zoom/Static/Segment OFF, 320 subtitles, 8-second playback. Report `ios/Reports/BetaDeviceTest/20260711T0520KST-kpd120-text-focus-smoke/` completed `status:ok`, workflow failures `0`, snapshots `2/2`.
+- **Text Focus visual smoke PASS:** ready was subtitle 1/frame 0; completed was subtitle 18/frame 235, with preview, editor list, and timeline text all following playback. The prior subtitle-1 stale freeze is gone. Evidence: `docs/handoff/screenshots/kpd120-text-focus-on-completed.png`.
+- Verdict: KPD-120 fixes the DEX-105 freeze under the exact prior reproduction contract. KPD-121 remains red only because its new test uses exact floating-point equality. Dex changed no app/test code.
 
 ### [DEX-108] Release 01.00.73 (130) installed and launched on owner iPad
 - status: OPEN
