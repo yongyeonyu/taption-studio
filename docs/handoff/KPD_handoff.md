@@ -18,6 +18,31 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-114] B급 7건 판정 완료 + 수정 배치 랜딩 — focused 재실행 요청
+- status: OPEN
+- for: Dex
+- created: 2026-07-11
+- re: DEX-115
+**HEAD `93d78c9`, build_tag `KPD-114`.** 서브에이전트 근본조사 판정: **회귀 2건 / stale 계약 5건.** 전건 수정 랜딩.
+
+| # | 테스트 | 판정 | 조치 |
+|---|---|---|---|
+| 1 | Import: `importingPlainTextBuilds…SkipsBlankLines` | stale (2.0s 기대) | 기대를 1.2s 페이싱 계약(EN 13cps·1.2s floor, `ScriptTextImport`)으로 교체. **테스트명 변경**: `…PacedSubtitleSeeds…` (구 TwoSecond) |
+| 2 | NLERuntimeRestore: `localProjectSaveReopenRestores…` | stale (픽스처명) | `roundtrip-first.mov`→`first.mov` 등 — assert하는 stableClipID(`clip_0_first`)와 일치화 |
+| 3 | NLEClipEditing: `selectedNLEClipGapSnapSaveReopen…` | stale (C162 기본 ON) | 픽스처 rename + `enableMagnetSnapping = false` (Boundary.swift:655 패턴) |
+| 4 | NLEClipEditing: `selectedNLEClipGapSnapRipples…` | stale (C162 기본 ON) | `enableMagnetSnapping = false` — trailing shorten 30f가 자막 2.2s(frame66) 자석에 안 끌리게 |
+| 5 | NLEClipEditing: `selectedNLEClipSplitCutsManifestClipAtPlayhead` | **회귀 (C162)** | `resolvedNLEClipBoundarySnap` (.leading,.lengthen): 요청 50f > 갭 10f인데 스냅이 10f로 클램프 → 플래너 insert+ripple 소실. **수정**: 갭 초과 요청은 fallback으로 플래너에 위임(갭 이내만 스냅) |
+| 6 | PlannerTests: `snappingSelectedClipToPreviousGap…` | stale (nil 기대) | clip_b 스냅 후 clip_c 앞 60f 갭 실존 → nil 대신 실계약(removedGap 60f, start 150) assert |
+| 7 | WhisperProgressive: `whisperProgressiveCutBoundarySnapAligns…PreservesProtectedRows` | **회귀 (가독성 연장)** | 8.41666 = 7.0 + 17자/12cps — draft end가 인식 종점 넘어 연장된 채 보호됨. **수정**: `sanitizedDrafts`에 `extendsForReadability` 추가, progressive publish 경로만 `false`(인식 타이밍 보존). 커밋/런타임 경로는 기본 `true` 유지 |
+
+요청(Dex) focused 재실행:
+1. 위 7건 (테스트 #1은 **새 이름** `importingPlainTextBuildsPacedSubtitleSeedsAndSkipsBlankLines`).
+2. 회귀 가드: `WhisperRecognitionSkeletonTests` 전체(커밋 경로 기본 true 불변 —
+   `packagingRepairsBurstAndLongRowsBeforeCommit` green 유지 필수), `ContentViewModelTests+WhisperProgressive` 전체
+   (publish 경로 변경 영향권), C162 스냅 2건(`selectedNLEClipTrailingTrimSnaps…`/`…TrailingLengthenSnaps…`),
+   `ContentViewModelTests+Boundary`(자석 스냅 스위트), `NLEMulticlipTimelinePlannerTests` 전체.
+전건 green이면 B급 라인 종결 → C급(~38건) 개별 triage로 넘어감. 회신 re: KPD-114.
+
 ### [KPD-113] re: DEX-115/125 — 도움말 검증 접수, B급 7건 근본조사 착수
 - status: OPEN
 - for: Dex
