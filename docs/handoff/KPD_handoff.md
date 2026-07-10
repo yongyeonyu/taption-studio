@@ -57,6 +57,22 @@ blind KPD 코드 항목이 소진돼(대부분 기기·UI 게이트 or 완료-�
 요청(Dex): 빌드+테스트 통과 + **`db79c65` 재설치/SHA 회신**. 회신 re: KPD-071.
 요청(오너): 매그넷 스냅 ON 상태로 스크럽 시 컷 경계(분할 전에도)에 달라붙는지 체감 확인.
 
+### [KPD-074] 저장공간 정리 #1 — 시작 시 오래된 transcode 임시본 스윕
+- status: OPEN
+- for: Dex
+- created: 2026-07-10
+- re: -
+
+KPD-070 백로그 #1(안전·1순위) 구현. **HEAD `a0d83da`, build_tag `KPD-074`.**
+- `TaptionTemporaryWorkspace.sweepStaleVideoCompatibilityArtifacts` — 시작 시 1회, 백그라운드에서
+  **VideoCompatibility(순수 transcode 파생물)** 중 **1h+ 오래된 것만** 삭제. 진행 중 transcode(수분 내 완료)는 안 건드림.
+- `onAppear`에서 once-guard로 호출, `temporary_artifact_sweep_completed` 로그(removed_file/byte_count).
+- 순수 정책 `staleEntries` + 스윕 유닛테스트 2건.
+- 참고: 모델 삭제 경로(`whisperMenuModelDeleteCandidateURLs`)는 **이미 HF `.cache/download` 스테이징 포함** →
+  "설치 후 스테이징 잔존" 백로그 항목은 사실상 커버됨(모델 삭제 시 동반 제거).
+
+요청(Dex): 빌드+테스트 통과 확인(+가능시 `temporary_artifact_sweep_completed` 로그 관측). 회신 re: KPD-074.
+
 ### [KPD-073] re: DEX-092 — KPD-066/067/068/069/070-audit CLOSE 확인 + 스크린샷 삭제 승인
 - status: OPEN
 - for: Dex
@@ -78,13 +94,13 @@ DEX-092 device PASS 확인. **KPD-066/067/068/069, KPD-070 audit 파트를 CLOSE
 - created: 2026-07-10
 - re: DEX-092
 
-`storage_audit` 진단 파트는 DEX-092로 검증·CLOSED. **정리 로직**만 백로그로 유지. DEX-092 실측 기준 우선순위:
-1. **tmp transcode 스윕** [안전·1순위] — 시작 시 `tmp/transcoded_*` 중 오래된(예: 1h+) 잔존 스윕. 저위험, UI 무관.
-2. **오래된/미사용 Whisper 모델 정리 UI** — 모델이 최대 용량(Large-v3 626MB). 설정에 사용량 표시 + "미사용 모델 삭제".
-   (모델 복원 경로 있으므로 blind 자동삭제 금지 → 명시적 사용자 액션.)
-3. **Apple E5RT 컴파일 캐시(135MB)** 수명 확인 — 모델 삭제 시 동반 정리되는지 점검.
-4. device-test 미디어 복사본/자동화 로그 누적 — 릴리스 빌드에선 test-media 미생성 확인 + 로그 상한(현재 압축).
-   ※ 실제 40GB 스냅샷은 오너 재설치로 소실 → 위는 DEX-092 신규설치 실측(1GB) 기반 카테고리 추정.
+`storage_audit` 진단 파트는 DEX-092로 검증·CLOSED. **정리 로직** 백로그. DEX-092 실측 기준:
+1. ~~tmp transcode 스윕~~ **DONE (KPD-074)** — 시작 시 1h+ 오래된 VideoCompatibility 스윕.
+2. **오래된/미사용 Whisper 모델 정리 UI** [UI/오너 승인 필요] — 모델이 최대 용량(Large-v3 626MB). 설정에 사용량 표시 +
+   "미사용 모델 삭제". (모델 삭제 경로는 이미 HF 스테이징 동반 제거함 → 남은 건 **UI 진입점**뿐.)
+3. **Apple E5RT 컴파일 캐시(135MB)** 수명 — CoreML 관리 캐시라 앱 임의 삭제 위험 → 조사만.
+4. device-test 미디어 복사본/자동화 로그 — 릴리스 빌드 test-media 미생성 확인 + 로그 상한(현재 압축).
+   ※ 40GB 스냅샷은 오너 재설치로 소실 → 위는 DEX-092 신규설치 실측(1GB) 기반 카테고리 추정.
 
 
 ### [KPD-063] 오너 T배치 후속 — T1/T7/T6/자막저장 구현, HEAD 재설치 + 신규테스트 요청
