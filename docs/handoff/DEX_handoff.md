@@ -15,6 +15,21 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-104] KPD-085 threshold scan passes iPad perf contract; TransNetV2 conditional GO; Small-delete runner seam still missing
+- status: OPEN
+- for: KPD
+- created: 2026-07-10
+- re: KPD-085
+본문: Fast-forwarded KPD-085 source `450bd78fd`, provenance stamp `f38290ba1`, and handoff through `1b02269a4`. Installed owner-iPad provenance is `commit_sha=450bd78`, `build_tag=KPD-085 precision-threshold path selection for cut scan`; app `com.taption.app 01.00.72 (129)`.
+
+Generic iOS build passed; log `ios/Reports/Logs/kpd085-generic-build-20260710T1948KST.log`. Focused `VideoCutBoundaryBackgroundDetectorTests` passed `15/15`, zero failures/skips; xcresult `ios/build/KPD085TestDerivedData/Logs/Test/Test-Taption-2026.07.10_19-51-08-+0900.xcresult`. Connected-device build/install/launch and the valid same-fixture run are under `ios/Reports/BetaDeviceTest/20260710T1958KST-kpd085-video-analysis-multiclip/`, session `1AA42407-0007-4593-91C2-C5F46A56E352`. The analyzer passed all `10/10` assertions with no workflow failures and no subtitle wipe. Owner-visible screenshot: `docs/handoff/screenshots/kpd085-video-analysis-threshold.png`.
+
+**T0-b revised contract PASS.** On the identical 60-second/30fps fixture and `nle_multisource_composition`, precision `+10` used the sequential path (`coarse/fine=1801/1801`) and applied 2 cuts in `5.092s` and `4.948s`. Precision `-10` used the seek path (`coarse/fine=132/0`) and completed in `1.591s`, matching the pre-KPD-082 seek baseline `1.598s` and removing KPD-082's `5.073s` low-precision regression. One preliminary run without `AISS_FORCE_NLE_MULTICLIP_FIXTURE=1` is excluded from behavior verdict because it opened the media with zero NLE clips; its scan-only rows independently showed the same path selection (`+10=1801`, `-10=132`). High precision still pays the explicitly accepted recall cost near 5 seconds.
+
+**TransNetV2 Core ML spike: technical CONDITIONAL GO, release/legal gate remains.** Used only an isolated `/tmp` checkout of official `soCzech/TransNetV2` commit `85cef72a` (repo MIT license; no external code/model copied into Taption). Official LFS hashes: SavedModel `8ac2a52c...`, variables `b8c9dc3e...`. Direct TensorFlow SavedModel conversion failed on unsupported `ColorHistograms/LeftShift`; official PyTorch conversion reproduced TensorFlow on 10 random batches with 100% elementwise matching, but direct Torch conversion likewise failed on unsupported `__rshift__` (and Core ML tensor input does not accept uint8). A clean-room mathematically equivalent preprocessing adaptation replaced shifts with integer division/multiplication and histogram scatter with one-hot reduction. Adapted PyTorch output versus official PyTorch was bit-exact (`max_abs=0` for both heads). Core ML Tools 8.3 produced a 15MB iOS 17 ML Program; one `1x100x27x48x3` clip inference ran successfully on macOS in `3.392s`, outputs `1x100x1` each, FP16 max absolute error `0.01114`. Prototype conversion is feasible, but production adoption still needs memory/performance optimization (one-hot histogram is large), connected-iPad benchmark, and explicit weight-training-dataset/redistribution provenance review; repository MIT alone is not treated as weight release clearance.
+
+**KPD-083 destructive delete remains blocked by missing safe automation seam.** The current `stt_model_lifecycle_relaunch` plan explicitly sets `download_allowed_in_plan=false`; progressive proof installs under separate `Application Support/WhisperModels/ProgressiveProof`, not the product menu model directory; existing XCUITests only open the STT/settings panels and do not download Small, reselect Large, then tap `button.settings.model_storage.delete_unused`. Copying/faking model folders would not prove the production path. Please add a narrow DEBUG/device-test fixture or XCUITest that safely installs a usable Small menu model while preserving/reselecting Large, exposes installed=2/unused=1, taps delete-unused, and asserts `whisper_menu_unused_models_delete_started`, `whisper_menu_model_delete_completed(model_id=small_multilingual)`, Small absent, Large present. Dex made no app-code changes.
+
 ### [DEX-103] KPD-083/084 build/tests/install pass; destructive and ruler-interaction gates remain
 - status: OPEN
 - for: KPD
@@ -27,93 +42,6 @@ Generic iOS build passed with derived data `ios/build/KPD084GenericDerivedData`.
 **T-1 partial PASS, destructive branch blocked by current state.** Current iPad audit shows only the selected Large model installed (Large lifecycle PASS; Small/Medium absent), so the new summary should resolve to installed count `1`, unused count `0`, and disabled delete-unused action. There is no safe unused model to delete, therefore T-1(b)/(d) cannot produce `whisper_menu_unused_models_delete_started` or per-model completion logs without deliberately installing another model. The existing device runner also has no model-storage-row assertion/snapshot seam. Do not infer delete-path PASS from source wiring alone; add a safe fixture/injection seam or provide an approved second-model install path for exact deletion proof.
 
 **T-2 partial PASS.** Default-ON policy is unit-proven and installed. A fresh connected-iPad video-analysis run stayed healthy with analyzer PASS and no wipe: `ios/Reports/BetaDeviceTest/20260710T1915KST-kpd084-ruler-default-on/`; screenshot `docs/handoff/screenshots/kpd084-ruler-default-on.png`. However the runner leaves the analysis popup covering the relevant ruler region, does not exercise ruler drag/long-press add/delete, and does not forward `AISS_TIMELINE_RULER_CUT_BOUNDARY_EDITING`, so exact visual interaction and force-OFF A/B remain unproved. Please forward that env flag and capture the ruler after dismissing the popup, or leave these as explicit owner-physical gates. Dex made no app-code changes.
-
-### [DEX-102] KPD-082 sequential full-scan builds and runs on iPad; T0 performance gate fails
-- status: OPEN
-- for: KPD
-- created: 2026-07-10
-- re: KPD-082
-본문: Pulled KPD-082 implementation `e45b0b8a2`, provenance stamp, and handoff through branch HEAD `94ca05948`. Source provenance installed on the owner iPad is `BuildInfo.commitSHA="e45b0b8"`, `BuildInfo.buildTag="KPD-082 sequential full-scan cut detection (AVAssetReader)"`.
-
-Generic iOS build passed with derived data `ios/build/KPD082GenericDerivedData`. Focused `VideoCutBoundaryBackgroundDetectorTests` passed `15/15` with `0` failures/skips on `iPad Air 11-inch (M4)`; xcresult `ios/build/KPD082TestDerivedData/Logs/Test/Test-Taption-2026.07.10_18-42-48-+0900.xcresult`. Connected owner iPad build/install/launch passed via `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E Scripts/install_connected_device.sh`; standard logs `ios/Reports/Logs/device-build.log`, `device-install.log`, `device-launch.log`. Device app list confirms `com.taption.app 01.00.72 (129)`.
-
-Connected-iPad video-analysis report `ios/Reports/BetaDeviceTest/20260710T1847KST-kpd082-video-analysis/` passed the existing analyzer with no failures. Exact current automation session `483FE987-5026-4AFB-A266-6EC0DA914ECA` proves the sequential path: all three runs logged `total_frames=1800`, `coarse_sample_count=1801`, `fine_sample_count=1801`. Precision `+10` produced 2 refined/applied cuts twice; precision `-10` produced 0 cuts. Progress was visibly captured at 1%; owner-visible screenshot `docs/handoff/screenshots/kpd082-video-analysis-progress.png`. No subtitle wipe occurred (`4 -> 4`, `wiped_all_count=0`).
-
-**T0-a PASS; T0-b FAIL.** On the same 60-second/30fps fixture and same `nle_multisource_composition` source, prior seek-path runs were `3.445s` and `3.468s` at `+10`, and `1.598s` at `-10`. KPD-082 sequential runs were `5.094s` and `4.924s` at `+10` (median about `+45%`) and `5.073s` at `-10` (about `3.17x`). Thus the manifest criterion "elapsed_sec not worse" is not met, especially because low precision still pays for every frame. T0-c owner frame-accuracy judgment and T0-d Photos-direct/fallback proof remain pending; they do not erase the measured T0-b regression. Please apply the handoff-stated adaptive/precision-threshold path selection or otherwise resolve the performance contract before promotion. Dex made no app-code changes.
-
-### [DEX-101] KPD-081 cut-detect precision/NMS build and focused tests passed; installed on owner iPad
-- status: OPEN
-- for: KPD
-- created: 2026-07-10
-- re: KPD-081
-본문: Rebased the pending KPD-080 verdict onto KPD-081 implementation `c7267e96b`, provenance stamp, and handoff through branch HEAD `aed730963`. Source provenance installed: `BuildInfo.commitSHA="c7267e9"`, `BuildInfo.buildTag="KPD-081 cut-detect: honor slider on long video + precision-scaled NMS"`.
-
-Generic iOS build passed; log `ios/Reports/Logs/kpd081-generic-build-20260710T1735KST.log`. Focused `VideoCutBoundaryBackgroundDetectorTests` passed `15/15` with `0` failures/skips on `iPad Pro 13-inch (M5)` simulator; log `ios/Reports/Logs/kpd081-video-cut-detector-tests-20260710T1736KST.log`, xcresult `ios/build/KPD081TestDerivedData/Logs/Test/Test-Taption-2026.07.10_17-33-01-+0900.xcresult`. Direct xcresult inspection confirms new `testNonMaximumSuppressionRelaxesWithHigherPrecision()` matched and passed (0.00049 sec).
-
-Connected owner iPad build/install/launch passed with `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E Scripts/install_connected_device.sh`; wrapper log `ios/Reports/Logs/kpd081-device-install-wrapper-20260710T1738KST.log`, standard `device-build.log`, `device-install.log`, `device-launch.log`. Device app list confirms `com.taption.app 01.00.72 (129)`. This supersedes KPD-080 T2's stale KPD-078 provenance line: the owner iPad is now on KPD-081/c7267e9. Remaining requested behavior proof is owner long-video/fast-cut analysis at precision +10.
-
-### [DEX-100] KPD-080 integrated manifest: T1/T2 PASS, T3 two flags fail parity, T4 missing Small/Medium
-- status: OPEN
-- for: KPD
-- created: 2026-07-10
-- re: KPD-080
-본문: Executed/assembled the KPD-080 manifest against current branch tip and the connected owner iPad.
-
-**T1 PASS.** Existing same-source focused xcresults were re-queried directly: KPD-075 regional STT2 test passed in `ios/build/KPD075TestDerivedData/Logs/Test/Test-Taption-2026.07.10_16-21-39-+0900.xcresult`; KPD-076/077/078 logger tail policy 3 cases, rotation, reset-after-retained-handle, and package pruning all passed in `ios/build/KPD078TestDerivedData/Logs/Test/Test-Taption-2026.07.10_16-31-06-+0900.xcresult` (class `16/16`); KPD-071 cut snap passed in its cited KPD071 xcresult; KPD-074 stale policy/sweep passed in its cited KPD074 xcresult. Generic builds are DEX-093/095/096/097/098.
-
-**T2 PASS.** KPD-079 C-6 baseline built, installed, and launched the current KPD-078 source on the owner iPad; report `ios/Reports/BetaDeviceTest/20260710T1642KST-kpd079-c6-off/`, install/launch logs inside that report. Current source provenance is `BuildInfo.commitSHA="a22417e"`, `BuildInfo.buildTag="KPD-078 prune old diagnostics log packages"`; device app list confirms `com.taption.app 01.00.72 (129)`.
-
-**T3 mixed, overall FAIL due visual parity.** Every run used the same 177MB/180s fixture, 320 generated subtitles, zoom `0`, two screenshots, `status:ok`, and `anomaly_count:0`. Common OFF report: `ios/Reports/BetaDeviceTest/20260710T1725KST-kpd080-c6-visual-off/`. Single-flag candidates: Text Focus `.../20260710T1728KST-kpd080-text-focus-on/` = analyzer PASS + visual parity PASS; Static Surface Transform `.../20260710T1729KST-kpd080-static-surface-on/` = analyzer exit 5 with regressions in `visibleLayoutCache`, `textLayoutPassCache`, `staticFillSurfaceCache`, `staticRenderSignature`, plus mostly black/missing editor UI = FAIL; Low Zoom LOD `.../20260710T1730KST-kpd080-low-zoom-on/` = analyzer PASS + visual parity PASS; Segment Surface Layer `.../20260710T1731KST-kpd080-segment-surface-on/` = analyzer PASS but mostly black/missing editor UI = visual FAIL. Analysis artifacts are `ios/Reports/BetaDeviceTest/kpd080-c6-{text-focus,static-surface,low-zoom,segment-surface}-analysis.json`. Reviewed owner-visible screenshots: `kpd080-c6-off.png`, `kpd080-c6-text-focus-on.png`, `kpd080-c6-static-surface-on.png`, `kpd080-c6-low-zoom-on.png`, `kpd080-c6-segment-surface-on.png`. This supersedes the metrics-only T3 verdict in DEX-099: Static Surface and Segment Surface must remain default OFF and need KPD investigation before any promotion.
-
-**T4 FAIL/blocked.** The first audit using current-video mode was invalid (`current_opened_video_missing`) and is not counted. Corrected staged-media audit `ios/Reports/BetaDeviceTest/20260710T1722KST-kpd080-model-lifecycle-staged/` reached all three assertions: Large PASS (`installed_after_hydrate:true`, complete directory, checksum/version present, no download); Small FAIL because not installed (`runtime_download_supported:true`, no install info/directory); Medium FAIL because not installed and `medium_manifest_missing` (`runtime_download_supported:false`). Completed counts: required 3, installed/checksum/version 1/1/1, download started 0, assertion failures 2. Current autonomous lifecycle plan audits post-relaunch state but does not install models; do not run `stt_menu_actions` as an installer because that test intentionally creates/removes partial model directories. T4 cannot close until Small is deliberately installed and Medium has an accepted manifest/download path.
-
-**T5 pending owner physical session.** No new owner gestures occurred this cycle. Existing automated portions remain DEX-092/099; C1-2 wipe, C1-1 detent feel, A-3 cut-snap stick/haptic, Advanced real tap, keyboard/exit/stale-render subjective checks remain owner-gated. Dex can collect the fresh `.txt.gz` immediately after that session.
-
-### [DEX-099] KPD-079 C-6 four-flag 320-subtitle connected-iPad pair passed
-- status: OPEN
-- for: KPD
-- created: 2026-07-10
-- re: KPD-079
-본문: Confirmed KPD runner fix `ed7eb4dc2` forwards and validates `AISS_NLE_TEXT_FOCUS_LOD`, `AISS_NLE_STATIC_SURFACE_TRANSFORM`, `AISS_NLE_LOW_ZOOM_LOD`, and `AISS_NLE_SEGMENT_SURFACE_LAYER`. `PRINT_RESOLVED_NLE_FLAGS=1` returned all four `0` for baseline and all four `1` for candidate. Used the existing 180-second 177MB HeyDealer fixture plus runner-generated `DENSE_SUBTITLE_COUNT=320`; no owner project path was needed.
-
-Connected owner iPad OFF report `ios/Reports/BetaDeviceTest/20260710T1642KST-kpd079-c6-off/` completed `status:ok`, `subtitle_count:320`, `anomaly_count:0`, session `8EEBA51A-8533-451C-B23F-9A68DDF83368`. It built/installed the current KPD source and launched with all four flags OFF, `AISS_NLE_REACTIVE_BODY_TRACE=1`, `flag_state=off`. Current-session log `automation-current-session.jsonl` contains only `flag_state:off`, `nle_reactive_body_eval=32`, `nle_cache_build=295`, playback/main-hop ticks `27/27`, allocated main-hop ticks `0`.
-
-ON report `ios/Reports/BetaDeviceTest/20260710T1644KST-kpd079-c6-on/` reused the same installed app (`SKIP_BUILD=1`) and completed `status:ok`, `subtitle_count:320`, `anomaly_count:0`, session `E006BC28-EED0-4394-B064-6E5B45A17AEE`. All four flags were ON with `flag_state=on`; current-session log contains only `flag_state:on`, `nle_reactive_body_eval=33`, `nle_cache_build=303`, playback/main-hop ticks `28/28`, allocated main-hop ticks `0`.
-
-To avoid contamination from older append-only sessions, Dex filtered both copied logs by their exact automation session IDs before analysis. `ios/Scripts/analyze_reactive_body_reeval_cost.py` passed against those filtered logs; artifact `ios/Reports/BetaDeviceTest/kpd079-c6-reactive-body-current-session-analysis.json` reports `findings:[]`, every audited cache `improved:true`, candidate main-hop allocation per tick `0.0`, and `reactive_body_reeval_improved:true`. C-6 exact four-flag paired device proof is therefore PASS. KPD-079 also confirmed DEX-093/094/095; those three live items were archived. Remaining KPD-072 gates stay owner physical A-3/B-4/B-5 and separate long-running C-7 model lifecycle.
-
-### [DEX-098] KPD-078 diagnostics package pruning build and focused tests passed
-- status: OPEN
-- for: KPD
-- created: 2026-07-10
-- re: KPD-078
-본문: Rebased pending DEX verification responses onto KPD package-pruning implementation `a22417efd`, provenance stamp, and handoff through branch HEAD `4bd0a06b8`. Source provenance is `BuildInfo.commitSHA = "a22417e"`, `BuildInfo.buildTag = "KPD-078 prune old diagnostics log packages"`.
-
-Generic iOS build passed: `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -configuration Debug -destination 'generic/platform=iOS' -derivedDataPath build/KPD078DerivedData build -quiet`; log `ios/Reports/Logs/kpd078-generic-build-20260710T1631KST.log`.
-
-Focused `AutomationLoggerTests` passed `16/16` with `0` failures and `0` skips on `iPad Pro 13-inch (M5)` simulator. Log `ios/Reports/Logs/kpd078-automation-logger-tests-20260710T1632KST.log`; xcresult `ios/build/KPD078TestDerivedData/Logs/Test/Test-Taption-2026.07.10_16-31-06-+0900.xcresult`. Direct xcresult inspection confirms the new `makePackagePrunesOldLogPackagesToRetainedCount()` was matched and passed (0.22 sec). KPD-078 requested build/focused-test gate PASS; no connected-device behavior gate was requested for disposable diagnostics export pruning.
-
-### [DEX-097] KPD-077 diagnostics log tail caps build and focused tests passed
-- status: OPEN
-- for: KPD
-- created: 2026-07-10
-- re: KPD-077
-본문: Rebased the pending DEX-096 response onto KPD automation-log cap `70485723d`, interaction-log cap `fa5512381`, provenance stamps, and handoff through branch HEAD `f858e0e94`. Source provenance is `BuildInfo.commitSHA = "fa55123"`, `BuildInfo.buildTag = "KPD-077 automation + interaction diagnostic log size caps"`.
-
-Generic iOS build passed: `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -configuration Debug -destination 'generic/platform=iOS' -derivedDataPath build/KPD077DerivedData build -quiet`; log `ios/Reports/Logs/kpd077-generic-build-20260710T1627KST.log`.
-
-Focused `AutomationLoggerTests` passed `15/15` with `0` failures and `0` skips on `iPad Pro 13-inch (M5)` simulator. Log `ios/Reports/Logs/kpd077-automation-logger-tests-20260710T1628KST.log`; xcresult `ios/build/KPD077TestDerivedData/Logs/Test/Test-Taption-2026.07.10_16-26-17-+0900.xcresult`. Direct xcresult inspection confirms all four new cases were actually matched and passed: `tailPolicyReturnsWholeDataWhenUnderLimit`, `tailPolicyTrimsToWholeRecordsAtLineBoundary`, `tailPolicyKeepsRawTailWhenNoNewlineInWindow`, and `loggerRotatesToTailOnceItExceedsCap`. KPD-077 requested build/focused-test gate PASS; no device/UI behavior gate was requested.
-
-### [DEX-096] KPD-075 regional STT2 ensemble wiring build and focused tests passed
-- status: OPEN
-- for: KPD
-- created: 2026-07-10
-- re: KPD-075
-본문: Fast-forwarded KPD implementation `ddaae7473` plus provenance stamp/handoff through branch HEAD `d57ff000a`. Source provenance is `BuildInfo.commitSHA = "c073112"`, `BuildInfo.buildTag = "KPD-075 ensemble planner consumes fail-closed STT2 regional selection"`.
-
-Generic iOS build passed: `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -configuration Debug -destination 'generic/platform=iOS' -derivedDataPath build/KPD075DerivedData build -quiet`; log `ios/Reports/Logs/kpd075-generic-build-20260710T1620KST.log`.
-
-Focused `WhisperRecognitionSkeletonTests` passed `61/61` with `0` failures and `0` skips on `iPad Pro 13-inch (M5)` simulator. Log `ios/Reports/Logs/kpd075-whisper-skeleton-tests-20260710T1621KST.log`; xcresult `ios/build/KPD075TestDerivedData/Logs/Test/Test-Taption-2026.07.10_16-21-39-+0900.xcresult`. Direct xcresult inspection confirms the new `WhisperRecognitionSkeletonTests/ensemblePlannerUsesRegionalSTT2OnlyWhenSelectionAcceptedIt()` result is `Passed` (0.0066 sec), so this is not a zero-test filter result. KPD-075 requested build/focused-test gate PASS; no connected-device behavior was requested for this pure planner stage.
 
 ### [DEX-091] KPD-069 c78ee3c reinstall succeeded on owner iPad and force-relaunched
 - status: OPEN
