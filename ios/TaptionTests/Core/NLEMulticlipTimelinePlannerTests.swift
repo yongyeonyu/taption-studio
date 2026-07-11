@@ -944,6 +944,83 @@ struct NLEMulticlipTimelinePlannerTests {
         #expect(adjusted.clips[1].sourceEndFrame == 90)
         #expect(adjusted.timelineTotalFrames == 240)
     }
+
+    // MARK: - KPD-154 #5 per-instance lineage
+
+    // A media-add mints a fresh instance token every time, so re-adding the same
+    // file (same URL/displayName) yields independent instances.
+    @Test func appendedClipsMintDistinctLineagePerMediaAdd() {
+        let draft = NLEMulticlipTimelinePlanner.MediaDraft(
+            sourceURL: URL(fileURLWithPath: "/tmp/Same.mov"),
+            displayName: "Same.mov",
+            duration: 3,
+            fps: 30,
+            sourceSize: CGSize(width: 1280, height: 720)
+        )
+        let clips = NLEMulticlipTimelinePlanner.appendedClips(
+            after: [],
+            mediaDrafts: [draft, draft],
+            timelineFPS: 30
+        )
+        #expect(clips.count == 2)
+        #expect(clips[0].sourceInstanceID != clips[1].sourceInstanceID)
+
+        let laterClips = NLEMulticlipTimelinePlanner.appendedClips(
+            after: clips,
+            mediaDrafts: [draft],
+            timelineFPS: 30
+        )
+        #expect(laterClips[0].sourceInstanceID != clips[0].sourceInstanceID)
+        #expect(laterClips[0].sourceInstanceID != clips[1].sourceInstanceID)
+    }
+
+    // Split derives both pieces from one instance and must copy its lineage — a
+    // minted (non-fallback) origin token proves propagation, not coincidence.
+    @Test func splittingClipPropagatesLineageToBothPieces() throws {
+        let clips = [mappedClip(id: "clip_a", order: 0, startFrame: 0, endFrame: 90, instance: "minted-a")]
+        let result = try #require(
+            NLEMulticlipTimelinePlanner.splittingClip(
+                targetClipID: "clip_a",
+                at: 45,
+                in: clips,
+                timelineFPS: 30
+            )
+        )
+        #expect(result.clips.count == 2)
+        #expect(result.clips[0].sourceInstanceID == "minted-a")
+        #expect(result.clips[1].sourceInstanceID == "minted-a")
+    }
+
+    // Trim/adjust and reorder both route through `remappingClip`, so they retain
+    // the clip's instance lineage (as do join/overwrite/gap-snap/delete-shift).
+    @Test func adjustingAndMovingClipsKeepLineage() throws {
+        let clips = [
+            mappedClip(id: "clip_a", order: 0, startFrame: 0, endFrame: 90, instance: "minted-a"),
+            mappedClip(id: "clip_b", order: 1, startFrame: 90, endFrame: 150, instance: "minted-b")
+        ]
+        let adjusted = try #require(
+            NLEMulticlipTimelinePlanner.adjustingClip(
+                clipID: "clip_a",
+                edge: .trailing,
+                direction: .shorten,
+                frameDelta: 30,
+                in: clips,
+                timelineFPS: 30
+            )
+        )
+        #expect(adjusted.clips.first { $0.id == "clip_a" }?.sourceInstanceID == "minted-a")
+
+        let moved = try #require(
+            NLEMulticlipTimelinePlanner.movingClip(
+                clipID: "clip_b",
+                direction: .previous,
+                in: clips,
+                timelineFPS: 30
+            )
+        )
+        #expect(moved.clips.first { $0.id == "clip_a" }?.sourceInstanceID == "minted-a")
+        #expect(moved.clips.first { $0.id == "clip_b" }?.sourceInstanceID == "minted-b")
+    }
 }
 
 private func mappedClip(
@@ -958,7 +1035,8 @@ private func mappedClip(
     trackOrder: Int = 0,
     kind: MediaAssetKind = .video,
     sourceStartFrame: Int = 0,
-    sourceMediaFrameCount: Int? = nil
+    sourceMediaFrameCount: Int? = nil,
+    instance: String? = nil
 ) -> AISSProjectMappedClip {
     let duration = FrameClockSync.time(for: max(1, endFrame - startFrame), fps: 30)
     let sourceFrameCount = max(1, FrameClockSync.frameCount(duration: duration, fps: fps))
@@ -981,6 +1059,7 @@ private func mappedClip(
         sourceEndFrame: sourceStartFrame + sourceFrameCount,
         sourceMediaFrameCount: max(sourceMediaFrameCount ?? (sourceStartFrame + sourceFrameCount), sourceStartFrame + sourceFrameCount),
         fps: fps,
-        sourceSize: CGSize(width: 1920, height: 1080)
+        sourceSize: CGSize(width: 1920, height: 1080),
+        sourceInstanceID: instance
     )
 }

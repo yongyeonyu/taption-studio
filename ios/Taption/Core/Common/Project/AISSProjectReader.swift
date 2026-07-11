@@ -115,6 +115,10 @@ nonisolated struct AISSProjectClip: Equatable, Sendable {
     let sourceEndFrame: Int
     let sourceMediaFrameCount: Int
     let sourceMediaDuration: TimeInterval
+    /// Per-instance lineage token (KPD-154 #5). Optional so a legacy `.aiss`
+    /// doc with no `source_instance_id` key decodes to `nil`, letting the field
+    /// mapper apply the deterministic same-file-collapse fallback.
+    let sourceInstanceID: String?
 }
 
 nonisolated enum AISSProjectCutBoundaryKind: String, Codable, Equatable, Sendable {
@@ -351,7 +355,8 @@ nonisolated enum AISSProjectReader {
             sourceMediaDuration: double(
                 clip["source_media_duration"],
                 default: double(clip["source_total_duration"], default: double(clip["media_duration"]))
-            )
+            ),
+            sourceInstanceID: string(clip["source_instance_id"]).nilIfEmptyInstanceID
         )
     }
 
@@ -666,5 +671,14 @@ nonisolated enum AISSProjectReader {
 
     private static func normalizedFPS(_ fps: Double) -> Double {
         fps > 0 ? fps : 30
+    }
+}
+
+private extension String {
+    /// A blank `source_instance_id` (missing key → `string(...)` returns "")
+    /// reads as "no stored lineage", so the field mapper applies the legacy
+    /// deterministic fallback rather than treating "" as a real token.
+    var nilIfEmptyInstanceID: String? {
+        isEmpty ? nil : self
     }
 }

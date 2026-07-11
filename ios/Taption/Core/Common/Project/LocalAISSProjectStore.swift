@@ -612,7 +612,8 @@ struct LocalAISSProjectStore {
             "source_media_duration": clip.sourceMediaDuration,
             "fps": FrameClockSync.normalizeFPS(clip.fps),
             "width": width,
-            "height": height
+            "height": height,
+            "source_instance_id": clip.sourceInstanceID
         ]
     }
 

@@ -2792,7 +2792,10 @@ extension ContentViewModel {
             sourceMediaFrameCount: clip.sourceMediaFrameCount,
             sourceMediaDuration: clip.sourceMediaDuration,
             fps: clip.fps,
-            sourceSize: clip.sourceSize
+            sourceSize: clip.sourceSize,
+            // Photo source-URL healing derives from the same instance; keep the
+            // lineage so a healed clip still shares with its split siblings.
+            sourceInstanceID: clip.sourceInstanceID
         )
     }
 

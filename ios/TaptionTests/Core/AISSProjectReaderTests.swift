@@ -256,6 +256,96 @@ struct AISSProjectReaderTests {
             _ = try AISSProjectReader.read(data: Data("[]".utf8))
         }
     }
+
+    // MARK: - KPD-154 #5 per-instance lineage decode migration
+
+    private func lineageClip(displayName: String, sourcePath: String) -> AISSProjectMappedClip {
+        AISSProjectMappedClip(
+            id: "clip_\(displayName)",
+            order: 0,
+            kind: .video,
+            sourceURL: URL(fileURLWithPath: sourcePath),
+            displayName: displayName,
+            timelineStartFrame: 0,
+            timelineEndFrame: 90,
+            timelineStart: 0,
+            timelineEnd: 3,
+            sourceFrameCount: 90,
+            sourceDuration: 3,
+            sourceMediaFrameCount: 300,
+            fps: 30,
+            sourceSize: nil
+        )
+    }
+
+    /// Re-encode a clip but strip the `sourceInstanceID` key to model a
+    /// pre-KPD-154 saved project (autosave backups Codable-encode this type
+    /// directly). Encoding a real clip keeps `sourceURL`/`sourceSize` in exactly
+    /// the shape the decoder expects.
+    private func legacyEncodedClipData(_ clip: AISSProjectMappedClip) throws -> Data {
+        let data = try JSONEncoder().encode(clip)
+        var object = (try JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
+        object.removeValue(forKey: "sourceInstanceID")
+        return try JSONSerialization.data(withJSONObject: object)
+    }
+
+    @Test func legacyMappedClipDecodeFallsBackToSharedLineageForSameFile() throws {
+        let decoder = JSONDecoder()
+        let decodedA = try decoder.decode(
+            AISSProjectMappedClip.self,
+            from: legacyEncodedClipData(lineageClip(displayName: "same.mov", sourcePath: "/tmp/same.mov"))
+        )
+        let decodedB = try decoder.decode(
+            AISSProjectMappedClip.self,
+            from: legacyEncodedClipData(lineageClip(displayName: "same.mov", sourcePath: "/tmp/same.mov"))
+        )
+        let decodedOther = try decoder.decode(
+            AISSProjectMappedClip.self,
+            from: legacyEncodedClipData(lineageClip(displayName: "other.mov", sourcePath: "/tmp/other.mov"))
+        )
+
+        // Old project: same-file clips collapse to one shared lineage (pre-change
+        // cross-placement preserved); different files stay independent.
+        #expect(decodedA.sourceInstanceID == decodedB.sourceInstanceID)
+        #expect(decodedA.sourceInstanceID != decodedOther.sourceInstanceID)
+        // The fallback is exactly the documented deterministic identity function.
+        #expect(decodedA.sourceInstanceID == AISSProjectMappedClip.legacySourceInstanceID(
+            kind: .video,
+            timelineTrackID: "video_track_0",
+            timelineTrackType: "video",
+            timelineTrackOrder: 0,
+            sourceURL: URL(fileURLWithPath: "/tmp/same.mov"),
+            displayName: "same.mov",
+            sourceMediaFrameCount: 300,
+            fps: 30
+        ))
+    }
+
+    @Test func mappedClipEncodeDecodePreservesMintedInstanceToken() throws {
+        let minted = AISSProjectMappedClip(
+            id: "clip_minted",
+            order: 0,
+            kind: .video,
+            sourceURL: URL(fileURLWithPath: "/tmp/minted.mov"),
+            displayName: "minted.mov",
+            timelineStartFrame: 0,
+            timelineEndFrame: 90,
+            timelineStart: 0,
+            timelineEnd: 3,
+            sourceFrameCount: 90,
+            sourceDuration: 3,
+            fps: 30,
+            sourceSize: nil,
+            sourceInstanceID: "minted-token"
+        )
+        let restored = try JSONDecoder().decode(
+            AISSProjectMappedClip.self,
+            from: JSONEncoder().encode(minted)
+        )
+        // A new project round-trips its real minted token (not the fallback).
+        #expect(restored.sourceInstanceID == "minted-token")
+        #expect(restored == minted)
+    }
 }
 
 private let externalProjectJSON = """

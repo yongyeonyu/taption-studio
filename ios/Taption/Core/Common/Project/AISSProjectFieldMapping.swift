@@ -40,6 +40,13 @@ nonisolated struct AISSProjectMappedClip: Equatable, Codable, Sendable {
     let sourceMediaDuration: TimeInterval
     let fps: Double
     let sourceSize: CGSize?
+    /// Per-instance lineage token (KPD-154 #5). Every clip descending from a
+    /// single media-add — through split/trim/adjust/join/move/delete/gap-snap —
+    /// shares one `sourceInstanceID`; a new media-add (even of the same file)
+    /// mints a fresh one, so trimming one instance never cross-places subtitles
+    /// onto an independent sibling instance. Split-derived pieces keep sharing
+    /// because the derive path copies the token (KPD-117 split contract).
+    let sourceInstanceID: String
 
     nonisolated init(
         id: String,
@@ -63,7 +70,8 @@ nonisolated struct AISSProjectMappedClip: Equatable, Codable, Sendable {
         sourceMediaFrameCount: Int? = nil,
         sourceMediaDuration: TimeInterval? = nil,
         fps: Double,
-        sourceSize: CGSize?
+        sourceSize: CGSize?,
+        sourceInstanceID: String? = nil
     ) {
         let normalizedFPS = FrameClockSync.normalizeFPS(fps)
         let resolvedSourceStartFrame = max(0, sourceStartFrame)
@@ -109,6 +117,127 @@ nonisolated struct AISSProjectMappedClip: Equatable, Codable, Sendable {
         self.sourceMediaDuration = resolvedMediaDuration
         self.fps = fps
         self.sourceSize = sourceSize
+        self.sourceInstanceID = sourceInstanceID ?? Self.legacySourceInstanceID(
+            kind: kind,
+            timelineTrackID: timelineTrackID,
+            timelineTrackType: timelineTrackType,
+            timelineTrackOrder: timelineTrackOrder,
+            sourceURL: sourceURL,
+            displayName: displayName,
+            sourceMediaFrameCount: resolvedMediaFrameCount,
+            fps: fps
+        )
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case timelineTrackID
+        case timelineTrackType
+        case timelineTrackOrder
+        case order
+        case kind
+        case sourceURL
+        case displayName
+        case timelineStartFrame
+        case timelineEndFrame
+        case timelineStart
+        case timelineEnd
+        case sourceFrameCount
+        case sourceDuration
+        case sourceStartFrame
+        case sourceEndFrame
+        case sourceStart
+        case sourceEnd
+        case sourceMediaFrameCount
+        case sourceMediaDuration
+        case fps
+        case sourceSize
+        case sourceInstanceID
+    }
+
+    /// Custom decode so pre-KPD-154 saved projects (no `sourceInstanceID` key)
+    /// migrate soundly: a missing token falls back to a value derived purely
+    /// from the source-identity fields, so same-file clips in an OLD project
+    /// collapse to one shared lineage — i.e. they keep the pre-change
+    /// cross-placement behavior rather than silently splitting into
+    /// independent instances on first load. New projects round-trip their real
+    /// minted token. Encoding stays synthesized (writes every stored property,
+    /// including `sourceInstanceID`).
+    nonisolated init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let id = try container.decode(String.self, forKey: .id)
+        let timelineTrackID = try container.decode(String.self, forKey: .timelineTrackID)
+        let timelineTrackType = try container.decode(String.self, forKey: .timelineTrackType)
+        let timelineTrackOrder = try container.decode(Int.self, forKey: .timelineTrackOrder)
+        let kind = try container.decode(MediaAssetKind.self, forKey: .kind)
+        let sourceURL = try container.decodeIfPresent(URL.self, forKey: .sourceURL)
+        let displayName = try container.decode(String.self, forKey: .displayName)
+        let sourceMediaFrameCount = try container.decode(Int.self, forKey: .sourceMediaFrameCount)
+        let fps = try container.decode(Double.self, forKey: .fps)
+        self.id = id
+        self.timelineTrackID = timelineTrackID
+        self.timelineTrackType = timelineTrackType
+        self.timelineTrackOrder = timelineTrackOrder
+        self.order = try container.decode(Int.self, forKey: .order)
+        self.kind = kind
+        self.sourceURL = sourceURL
+        self.displayName = displayName
+        self.timelineStartFrame = try container.decode(Int.self, forKey: .timelineStartFrame)
+        self.timelineEndFrame = try container.decode(Int.self, forKey: .timelineEndFrame)
+        self.timelineStart = try container.decode(TimeInterval.self, forKey: .timelineStart)
+        self.timelineEnd = try container.decode(TimeInterval.self, forKey: .timelineEnd)
+        self.sourceFrameCount = try container.decode(Int.self, forKey: .sourceFrameCount)
+        self.sourceDuration = try container.decode(TimeInterval.self, forKey: .sourceDuration)
+        self.sourceStartFrame = try container.decode(Int.self, forKey: .sourceStartFrame)
+        self.sourceEndFrame = try container.decode(Int.self, forKey: .sourceEndFrame)
+        self.sourceStart = try container.decode(TimeInterval.self, forKey: .sourceStart)
+        self.sourceEnd = try container.decode(TimeInterval.self, forKey: .sourceEnd)
+        self.sourceMediaFrameCount = sourceMediaFrameCount
+        self.sourceMediaDuration = try container.decode(TimeInterval.self, forKey: .sourceMediaDuration)
+        self.fps = fps
+        self.sourceSize = try container.decodeIfPresent(CGSize.self, forKey: .sourceSize)
+        self.sourceInstanceID = try container.decodeIfPresent(String.self, forKey: .sourceInstanceID)
+            ?? Self.legacySourceInstanceID(
+                kind: kind,
+                timelineTrackID: timelineTrackID,
+                timelineTrackType: timelineTrackType,
+                timelineTrackOrder: timelineTrackOrder,
+                sourceURL: sourceURL,
+                displayName: displayName,
+                sourceMediaFrameCount: sourceMediaFrameCount,
+                fps: fps
+            )
+    }
+
+    /// Deterministic fallback lineage for clips created without an explicit
+    /// token (pre-KPD-154 saved projects, `.aiss` docs with no stored token,
+    /// and in-memory fixtures). Built from exactly the source-identity fields
+    /// `sharesSourceSpace`/`nleClipsShareSpeechRangeSource` compare, so two
+    /// clips that pre-change shared a source space produce the identical token
+    /// and keep sharing; genuinely different files produce different tokens and
+    /// never cross-place. Deterministic (no random/seeded hashing) so it is
+    /// stable across launches and decode round-trips.
+    nonisolated static func legacySourceInstanceID(
+        kind: MediaAssetKind,
+        timelineTrackID: String,
+        timelineTrackType: String,
+        timelineTrackOrder: Int,
+        sourceURL: URL?,
+        displayName: String,
+        sourceMediaFrameCount: Int,
+        fps: Double
+    ) -> String {
+        let identity = [
+            kind.rawValue,
+            timelineTrackID,
+            timelineTrackType,
+            String(timelineTrackOrder),
+            sourceURL?.absoluteString ?? "",
+            displayName,
+            String(sourceMediaFrameCount),
+            String(FrameClockSync.normalizeFPS(fps))
+        ].joined(separator: "\u{1F}")
+        return "legacy-instance\u{1F}\(identity)"
     }
 }
 
@@ -283,7 +412,8 @@ private nonisolated enum AISSProjectFieldMapper {
             sourceMediaFrameCount: sourceMediaFrameCount,
             sourceMediaDuration: sourceMediaDuration,
             fps: fps,
-            sourceSize: sourceSize(width: clip.width, height: clip.height)
+            sourceSize: sourceSize(width: clip.width, height: clip.height),
+            sourceInstanceID: clip.sourceInstanceID
         )
     }
 

@@ -109,14 +109,21 @@ nonisolated enum NLESubtitleTrimSync {
     }
 
     /// Mirrors `nleClipsShareSpeechRangeSource` (the shipped speech-range remap
-    /// contract); the id match covers the trimmed clip itself, whose compared
-    /// fields the planner preserves across trim/split/gap-snap.
+    /// contract) but adds per-instance lineage (`sourceInstanceID`, KPD-154 #5):
+    /// the same file added twice as two independent clips no longer cross-places
+    /// (the file-identity fields match, but the minted lineage differs), while
+    /// split-derived pieces still share because the derive path copies the
+    /// lineage. The id match covers the trimmed clip itself, whose compared
+    /// fields the planner preserves across trim/split/gap-snap. The file-identity
+    /// checks are kept alongside the lineage check as defence in depth so a
+    /// token collision can never cross-place across genuinely different files.
     private nonisolated static func sharesSourceSpace(
         _ lhs: AISSProjectMappedClip,
         _ rhs: AISSProjectMappedClip
     ) -> Bool {
         lhs.id == rhs.id || (
-            lhs.kind == rhs.kind &&
+            lhs.sourceInstanceID == rhs.sourceInstanceID &&
+                lhs.kind == rhs.kind &&
                 lhs.timelineTrackID == rhs.timelineTrackID &&
                 lhs.timelineTrackType == rhs.timelineTrackType &&
                 lhs.timelineTrackOrder == rhs.timelineTrackOrder &&

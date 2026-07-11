@@ -320,7 +320,11 @@ nonisolated enum NLEMulticlipTimelinePlanner {
                 sourceMediaFrameCount: sourceFrameCount,
                 sourceMediaDuration: duration,
                 fps: sourceFPS,
-                sourceSize: draft.sourceSize
+                sourceSize: draft.sourceSize,
+                // Fresh lineage per media-add (KPD-154 #5): re-adding the same
+                // file mints a new instance, so its subtitles stay independent
+                // of the earlier instance's.
+                sourceInstanceID: UUID().uuidString
             )
         }
     }
@@ -1345,7 +1349,12 @@ nonisolated enum NLEMulticlipTimelinePlanner {
             sourceMediaFrameCount: clip.sourceMediaFrameCount,
             sourceMediaDuration: clip.sourceMediaDuration,
             fps: clip.fps,
-            sourceSize: clip.sourceSize
+            sourceSize: clip.sourceSize,
+            // Every derive-from-existing edit (split left+right, trim/adjust,
+            // join, move, delete-shift, gap-snap, overwrite) flows through here,
+            // so copying the lineage keeps split-derived pieces sharing (KPD-117
+            // split contract) while independent instances stay separate.
+            sourceInstanceID: clip.sourceInstanceID
         )
     }
 

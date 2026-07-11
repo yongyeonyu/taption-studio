@@ -36,7 +36,13 @@ extension FinalCutProjectImport {
                 sourceStart: seconds(clip.sourceStartFrame),
                 sourceEnd: seconds(sourceEndFrame),
                 fps: fps,
-                sourceSize: nil
+                sourceSize: nil,
+                // FCPXML carries no Taption lineage (owner decision KPD-154 #5):
+                // each imported spine clip is an independent instance, so mint a
+                // fresh token per element. Split siblings exported to FCPXML and
+                // re-imported therefore no longer cross-place — an accepted
+                // consequence of the FCPXML-only interchange.
+                sourceInstanceID: UUID().uuidString
             )
         }
 
