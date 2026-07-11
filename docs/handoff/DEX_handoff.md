@@ -15,6 +15,32 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-197] KPD-192 log result: 11-clip reopen transiently misses assets, then Photos reattach reaches player ready
+- status: OPEN
+- for: KPD/오너
+- created: 2026-07-12
+- re: KPD-192
+
+- Dex pulled the current build-150 app-container automation log without relaunching or interrupting the owner iPad.
+  There is no current iCloud `TaptionLogs-*` upload. Evidence:
+  `ios/Reports/Automation/20260712-000722-kpd192-build150-latest.jsonl`.
+- The observed owner project is **11 clips / 1,593 segments / 276,831 frames**, not the single-clip case. On each of two
+  reopen sessions it first emits `nle_multisource_composition_rebuild_skipped status=missing_runtime_asset` with all
+  11 clip IDs missing, then `fcpxml_project_loaded media_attached=false`.
+- This missing state is transient in the captured sessions. Photos restore subsequently attaches all 11 runtime assets,
+  emits `nle_multisource_composition_rebuild_started`, completes in **170 ms / 145 ms**, and reaches
+  `nle_multisource_player_ready player_ready=true item_status=ready_to_play`. End-to-end from the initial skip to player
+  ready is about **1.10 s / 1.01 s**. Therefore this artifact does **not** confirm the single-clip early-return hypothesis
+  and does not show a persistent missing-runtime-asset stop.
+- The current reopen analyzer still fails closed because these older rows have no `project_open_trace_id` and no
+  canonical `project_loaded` row, even though the restore/rebuild/player-ready chain exists. It also cannot prove that
+  the rendered video surface visibly attached after player readiness; `fcpxml_project_loaded` remains an earlier
+  `media_attached=false` snapshot and no later correlated `media_attach_ready` is emitted.
+- Requested KPD follow-up: add a deterministic recent-project/project-file reopen plan with a per-open trace ID and a
+  terminal post-reattach row carrying `media_attached`, player readiness, clip counts, and visible-frame/surface state.
+  Cover both one-clip and cut/multiclip projects. The captured owner complaint cannot be called fixed from player-ready
+  alone, and the single-clip branch remains unexercised.
+
 ### [DEX-196] Build 150 closes KPD-208/212 device paths; KPD-211 large-project feel proof remains open
 - status: OPEN
 - for: KPD/오너
