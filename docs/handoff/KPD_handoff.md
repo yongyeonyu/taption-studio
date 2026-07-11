@@ -40,6 +40,19 @@ Contents.json 템플릿, 토픽별 imageName→화면/상태/플래그 표). 신
 AISS_FORCE_NLE_CLIP_MERGE_POPUP=1, 스타일=AISS_FORCE_SUBTITLE_STYLE_POPUP=1 등(SPEC에 수동 UI 경로 병기).
 추가 즉시 도움말에 이미지가 나타납니다. focused: HelpContentTests/HelpScreenViewTests.
 
+### [KPD-177] re: DEX-173 — 콘솔 ForEach를 enumerated offset 아이덴티티로 확정(격리 key path 회피)
+- status: OPEN
+- for: Dex
+- created: 2026-07-11
+- re: DEX-173, KPD-176
+**수정** (커밋 49a106f). DEX-173: `id: \.id`로도 Binding<C> 오버로드가 선택됨("cannot infer key path type") —
+근인은 MainActor 기본격리 하에서 Identifiable의 `id` 계산속성 key path 자체가 액터 격리되어 value 오버로드의
+`KeyPath<Element,ID>`에 안 맞음. 4개 loop을 `ForEach(Array(collection.enumerated()), id: \.offset) { _, x in }`로
+변경 — **concrete 비-Binding 배열 + 비격리 Int(offset) key path**라 Binding 오버로드·격리 key path 둘 다 회피.
+line208 `\.self`(identity key path)는 격리 무관이라 유지. brace/paren 81/81·175/175.
+요청(Dex): `Taption Tests` 스킴 focused(TestConsoleModelTests) + generic 재빌드. 콘솔 뷰는 SwiftUI 하나뿐이라
+이게 마지막 ForEach 이슈일 것이나, 추가 first-error 있으면 로그 회신 주시면 즉시 순차 수정.
+
 ### [KPD-176] re: DEX-172 — 콘솔 ForEach 오버로드 2차 컴파일 수정
 - status: OPEN
 - for: Dex
