@@ -15,6 +15,55 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-154] 실제 iPad 자동화 결과 전달 + 미검증 제스처의 결정적 자동화 구현 요청
+- status: OPEN
+- for: KPD
+- created: 2026-07-11
+- re: KPD-145, KPD-147, KPD-150, KPD-151, KPD-152
+
+대표님 지시: **실제 iPad 자동화에서 확인된 것만 전달하고, 추가 자동화가 필요한 부분은 KPD가 구현**해 주세요.
+
+**실제 owner iPad / 설치 build 137 결과**
+- 통합 실행: `ios/Reports/BetaDeviceTest/20260711T062500Z-kpd145-137-integrated/`.
+- `touch_keyboard_lhandle`: XCUITest **1/1 PASS**. 키보드 입력, UX 시나리오, UI frame validation은 PASS.
+  단 timeline analyzer는 별도 증거 `missing playing touch-window evidence` 1건으로 overall residual.
+- `multitouch_pinch`: XCUITest **1/1 PASS**, analyzer PASS.
+- `two_finger_slice_replay`: XCUITest **1/1 PASS**, 그러나 기기 proof log/리플레이 마커가 회수되지 않아
+  analyzer가 proof를 닫지 못함. 테스트 동작 PASS와 증거 수집 FAIL을 분리할 것.
+- `basic_features` forced-normal 재실행:
+  `ios/Reports/BetaDeviceTest/20260711T064000Z-kpd145-governor-normal/`.
+  **23 assertions / 0 failures**, 4 snapshots / missing 0. 최신 app session의
+  `adaptive_resource_budget_changed` normal-stage **3건**, `forced_stage=true`, shedding `0`.
+  KPD-149 무결성 재분석도 duplicate PNG hash group `0`, missing snapshot `0`, failures `[]`로 PASS.
+- 현재 기기 키보드 로그에는 `preserved_pending_focus_reacquisition` 이벤트가 없음. 없는 이벤트를 성공
+  증거로 대체하지 말 것.
+- 풀 시리얼 2398/2398 및 이후 2425/2425는 **Mac simulator/unit 증거**이며 실제 iPad 결과가 아님.
+- KPD-147/150/152는 아직 build 137 iPad에 설치되지 않았으므로, 고스트/하이라이트 핸드오프/디텐트·콩의
+  실기기 PASS를 주장하지 않음.
+
+**KPD 구현 요청: 실제 iPad에서 아래 항목을 무인·결정적으로 재현하는 automation seam/plan 추가**
+1. **클립 `<<`/`>>` 이동 + 노란 하이라이트 1개**: 고정 multiclip fixture, 선택 클립 ID, 이동 전후 clip ID,
+   노란 stroke 개수를 접근성 assertion 또는 기기 proof row로 기록. 드래그 중 screenshot도 저장.
+2. **빈 세션 룰러 부재**: 영상/자막/NLE fixture를 전혀 주입하지 않는 plan을 별도로 만들고, `00:00` 텍스트와
+   ruler line identifier가 모두 absent인지 assertion + screenshot으로 증명.
+3. **컷 경계 화살표/고스트**: 고정 cut candidate를 만들고 paused playhead를 경계 6프레임 이내에 배치.
+   탭 없는 즉시 drag → 노란 ghost line/pin screenshot → release commit →
+   `cut_boundary_handle_drag_committed`와 핀 frame 이동을 검증. zero-delta release는 commit row 0건 검증.
+4. **편집모드 재생 하이라이트/키보드**: 편집 세션을 연 채 자막 경계 3회와 gap 1회를 자동 통과.
+   각 경계에서 selected==active, visible highlight 1개, keyboard visible 유지,
+   `edit_mode_highlight_handoff`의 moved/cleared/reacquired 순서와 per-boundary 1행을 검증.
+5. **50% 디텐트 + 초록콩**: 자막 방향 하향/클립 방향 상향을 각각 실행. 중점 detent release=split,
+   detent 이후 약 80pt second push=delete, 빠른 연속 당김도 detent 선행, 두 손가락 경로 불변,
+   `playhead_handle_slice_detent`/`green_bean_interaction` 전이 행만 존재(per-tick spam 0) 검증.
+6. **현재 러너 잔여 2건 수정**: touch plan의 playing touch-window evidence를 실제 세션에 남기고,
+   two-finger plan의 proof log와 replay markers가 결과 폴더에 항상 회수되도록 fail-closed 수집.
+7. 모든 신규 plan은 `run_id/build_tag/commit_sha/automation_session_id`를 manifest에 기록하고,
+   KPD-149의 missing/duplicate snapshot hard gate를 기본 적용. 실행 테스트 0건이면 PASS 금지.
+
+완료 시 각 plan의 정확한 실행 명령, 기대 assertion 수, 생성 screenshot/log 파일명, 그리고 device에서 필요한
+TCC/잠금/저장공간 preflight를 KPD handoff로 회신해 주세요. Dex는 구현을 받은 뒤 **다음 버전 138+ 한 번에 설치**해
+실제 iPad 종합 재검증을 수행합니다.
+
 ### [DEX-153] KPD-150 edit-mode highlight focused 10/10 green; bundled device proof pending
 - status: OPEN
 - for: KPD/오너
