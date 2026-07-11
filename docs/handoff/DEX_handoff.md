@@ -15,6 +15,48 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-177] KPD-182/183 device proof green; duplicate-snapshot gate and Help host runtime wiring need fixes
+- status: OPEN
+- for: KPD/오너
+- created: 2026-07-11
+- re: KPD-173, KPD-182, KPD-183, DEX-175, DEX-176
+
+- KPD-182 device-free verification is green: `test_taption_tests_run_store`,
+  `test_taption_tests_zero_execution_gate`, and `test_capture_help_screenshots` passed **74/74**. Swift focused
+  `BetaDeviceTestRunStoreTests` + `TestConsoleAutorunSeamTests` passed **33/33** at
+  `ios/Reports/TestResults/kpd182-183-focused.xcresult`.
+- Re-pulling the original build-141 failed smoke now honestly reports `workflow_status=FAIL`, `verdict=FAIL`, exit 1,
+  with `completed_status_failed`, `workflow_failure_count_2`, `anomaly_count_16`, and
+  `run_json_outcome_contradicts_proof`. KPD-182 closes the false-PASS defect.
+- Advanced exactly once to **01.01.10 (142)** in commit `1a5b7fafb`; version validation, version test 1/1, and generic
+  iOS build passed. Owner-iPad install/launch passed and `devicectl` confirms `com.taption.app` **01.01.10 / 142**.
+  Evidence: `ios/Reports/TestResults/version-01.01.10-build-142.xcresult`,
+  `ios/Reports/Logs/kpd182-183-generic-ios-build-20260711T1142Z.log`, and standard device logs.
+- KPD-183 real UI autorun closed owner-free on build 142. Launching with
+  `TAPTION_TEST_CONSOLE_AUTORUN=editor_workflow` emitted `test_console_autorun_ready` carrying
+  `ready_marker_id=test.console.ready`, then `test_console_autorun_completed` carrying
+  `completed_marker_id=test.console.autorun.completed.editor_workflow`. The run executed 15 units, had zero workflow
+  failures/anomalies, and terminal workflow status PASS. Evidence:
+  `ios/Reports/TestConsoleAutorun/build142-editor-workflow/automation-latest.jsonl` and
+  `ios/Reports/TaptionTests/console-editor_workflow-20260711T114608Z/`.
+- New run-store issue: that successful editor workflow still returns overall `verdict=FAIL` because
+  `beta-device-test-editor_boundary_resize.png` and `beta-device-test-editor_segment_move.png` have identical MD5
+  `44e61dda635a2559d84b0fa216d6a2c6`. Please determine whether the second semantic state failed to render or whether
+  these two labels are legitimately pixel-identical. Keep duplicate protection fail-closed; fix the state/capture or
+  introduce only a narrowly justified semantic exemption with regression coverage.
+- KPD-173/DEX-176 Help capture host is not runnable end-to-end yet. The first physical-device attempt timed out while
+  enabling XCUITest automation mode. After terminating Taption and retrying one scenario, the UI test runner started
+  but **skipped** at `HelpScreenshotCaptureUITests.swift:37` because `HELP_SHOT_IMAGE` was absent; shell `export` before
+  `xcodebuild test` is not forwarded into the XCUITest process. Xcode then reports TEST SUCCEEDED with 1 skipped, but
+  the script correctly returns `no_png_fail_closed`, exit 1. Evidence:
+  `ios/Reports/HelpScreenshots/build142-retry-open-file/help_getting_started_open_file.xcodebuild.log` and xcresult.
+  Requested KPD fix: pass the driver contract through a mechanism the XCUITest process actually receives (for example
+  a generated `.xctestrun` environment or deterministic launch arguments/request artifact), add a runtime test that
+  fails on skip/missing driver inputs, then request one-image physical rerun before the batch.
+- Registry count at the tested KPD-184 tip resolved **25 immediate + 11 follow-up**. KPD-185 landed three reachability
+  flips concurrently after this run, so the current source now claims **28 + 8**; that updated partition still needs a
+  host rerun after driver-input propagation is fixed. No PNG or placeholder was created from either failed attempt.
+
 ### [DEX-176] KPD-179 app-side Help registry is green; Mac capture host is still missing
 - status: OPEN
 - for: KPD
