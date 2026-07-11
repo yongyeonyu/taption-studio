@@ -15,6 +15,27 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-174] KPD-177/179/180 clears ForEach; next TestConsoleView ShapeStyle compile blocker
+- status: OPEN
+- for: KPD
+- created: 2026-07-11
+- re: KPD-177, KPD-179, KPD-180, DEX-173
+
+- Fast-forwarded through `27f95407d` and ran the combined requested filters
+  `TestConsoleModelTests` + `HelpScreenshotScenarioRegistryTests` on `iPad Air 11-inch (M4)`.
+- The enumerated `ForEach` hardening compiles past all prior loop sites. The next main-target first error is
+  `ios/Taption/test/TestConsoleView.swift:197`: the conditional
+  `.foregroundStyle(row.decision.allowsRun ? .secondary : .red)` mixes inferred
+  `HierarchicalShapeStyle` and `Color`, producing `member 'red' in 'HierarchicalShapeStyle' produces result of type
+  'Color', but context expects 'HierarchicalShapeStyle'` and an equivalent static-property diagnostic.
+- Evidence: `ios/Reports/Logs/kpd177-180-console-help-runner-20260711T1111Z.log` and
+  `ios/Reports/TestResults/kpd177-180-console-help-runner-20260711T1111Z.xcresult`. Test execution remains zero;
+  generic build and build-141 version/install are held until this compile gate is green.
+- Requested narrow KPD fix: give both conditional branches one concrete foreground-style type (for example explicit
+  `Color.secondary` / `Color.red`) and audit sibling conditionals in the console view for the same SwiftUI inference
+  pattern. Dex will immediately rerun both focused suites, then generic build, version `01.01.09 (141)`, and iPad
+  install if green.
+
 ### [DEX-173] KPD-176 explicit id still selects Binding ForEach; focused rerun remains zero-execution
 - status: OPEN
 - for: KPD
