@@ -513,7 +513,11 @@ def main() -> int:
     repo_root = args.repo_root.resolve()
     ios_root = repo_root / "ios"
     run_id = args.run_id or f"{datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')}-connected-ipad-taption-ui-tests"
-    report_dir = args.report_dir or ios_root / "Reports/BetaDeviceTest" / run_id
+    # DEX-203: resolve to an ABSOLUTE path so xcodebuild's -resultBundlePath
+    # (resolved against the repo-root cwd) and the Python-written summary land in
+    # the SAME directory instead of splitting between repo-root Reports/ and
+    # ios/Reports/.
+    report_dir = (args.report_dir or ios_root / "Reports/BetaDeviceTest" / run_id).resolve()
     manifest_path = args.manifest_path or report_dir / "connected-ipad-taption-ui-tests.json"
     xcodebuild_log_path = args.xcodebuild_log_path or report_dir / "taption-ui-tests-xcodebuild.log"
     report_dir.mkdir(parents=True, exist_ok=True)

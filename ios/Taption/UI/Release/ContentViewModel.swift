@@ -1877,7 +1877,25 @@ final class ContentViewModel: ObservableObject {
         // KPD-220: also reclaim redundant Whisper model download staging
         // (`.cache/huggingface/download`), which the temp-workspace clear did
         // NOT cover and which can hold GBs after model installs.
-        let reclaimedModelCacheBytes = ContentViewModel.reclaimWhisperMenuDownloadCaches()
+        // DEX-204: fail closed while a model download is in flight — the staging
+        // tree being reclaimed IS the active download's working set, so deleting
+        // it mid-download would corrupt/fail the install. Defer instead.
+        let modelDownloadInFlight = !ContentViewModel.isModelDownloadCacheReclaimSafe(
+            downloadTaskActive: whisperModelDownloadTask != nil,
+            phaseDownloading: whisperRecognitionMenuState.phase == .downloading
+        )
+        let reclaimedModelCacheBytes = modelDownloadInFlight
+            ? 0
+            : ContentViewModel.reclaimWhisperMenuDownloadCaches()
+        if modelDownloadInFlight {
+            logAutomation(
+                "whisper_download_cache_reclaim_deferred",
+                fields: [
+                    "reason": .string("model_download_in_flight"),
+                    "status": .string("skipped")
+                ]
+            )
+        }
         recentProjects = recentProjectStore.clear()
         temporaryWorkspaceUsage = TaptionTemporaryWorkspace.usage()
         let totalReclaimedBytes = removedUsage.byteCount + reclaimedModelCacheBytes

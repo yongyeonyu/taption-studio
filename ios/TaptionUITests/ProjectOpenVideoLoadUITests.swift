@@ -16,9 +16,9 @@ import XCTest
 /// ios/Scripts/analyze_playhead_motion.py) and a `project_open_video_series`
 /// provenance row.
 ///
-/// Seam note: consumes ONLY already-existing a11y seams (`screen.editor`,
-/// `label.video.frame` rendering "F <frame> / <total>", `button.video.playPause`).
-/// No app-side change.
+/// Seam note: consumes ONLY already-existing a11y seams (`panel.global_canvas`
+/// as the editor-ready seam, `label.video.frame` rendering "F <frame> / <total>",
+/// `button.video.playPause`). No app-side change.
 ///
 /// Blocker flagged for review: a fully real project-BROWSER open flow (tap a
 /// saved entry in `projectBrowserSheet`) has no owner-free launch env that seeds
@@ -51,8 +51,11 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
     func testOpeningProjectLoadsVideoAndPlayheadIsUsable() throws {
         let app = launchProjectFixture()
 
-        let editorScreen = app.descendants(matching: .any)["screen.editor"].firstMatch
-        XCTAssertTrue(editorScreen.waitForExistence(timeout: 12), "Missing screen.editor after project open")
+        // DEX-203: `screen.editor` is a `.contain` container that does not
+        // reliably surface as a queryable element; its child `panel.global_canvas`
+        // does, so use it as the editor-ready seam.
+        let editorReady = app.descendants(matching: .any)["panel.global_canvas"].firstMatch
+        XCTAssertTrue(editorReady.waitForExistence(timeout: 15), "Editor not ready: panel.global_canvas missing")
 
         let frameLabel = app.descendants(matching: .any)["label.video.frame"].firstMatch
         XCTAssertTrue(frameLabel.waitForExistence(timeout: 12), "Missing label.video.frame after project open")

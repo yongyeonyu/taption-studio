@@ -41,6 +41,19 @@ extension ContentViewModelTests {
         defaults.removePersistentDomain(forName: "kpd220.ud")
     }
 
+    // DEX-204: the model download-cache reclaim must be blocked while a model
+    // download is in flight so it cannot delete the active .cache staging tree.
+    @Test func modelDownloadCacheReclaimBlockedDuringActiveDownload() {
+        #expect(ContentViewModel.isModelDownloadCacheReclaimSafe(
+            downloadTaskActive: false, phaseDownloading: false) == true)
+        #expect(ContentViewModel.isModelDownloadCacheReclaimSafe(
+            downloadTaskActive: true, phaseDownloading: false) == false)
+        #expect(ContentViewModel.isModelDownloadCacheReclaimSafe(
+            downloadTaskActive: false, phaseDownloading: true) == false)
+        #expect(ContentViewModel.isModelDownloadCacheReclaimSafe(
+            downloadTaskActive: true, phaseDownloading: true) == false)
+    }
+
     // The storage-reclaim size helper must sum regular-file bytes under a tree.
     @Test func directoryAllocatedSizeSumsFiles() throws {
         let fileManager = FileManager.default

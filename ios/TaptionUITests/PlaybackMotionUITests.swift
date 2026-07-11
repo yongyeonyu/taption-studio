@@ -45,8 +45,11 @@ final class PlaybackMotionUITests: XCTestCase {
     func testPlaybackPlayheadAdvancesAndUIResponsive() throws {
         let app = launchFixture()
 
-        let editorScreen = app.descendants(matching: .any)["screen.editor"].firstMatch
-        XCTAssertTrue(editorScreen.waitForExistence(timeout: 8), "Missing screen.editor")
+        // DEX-203: `screen.editor` is a `.contain` container that does not
+        // reliably surface as a queryable element; its child `panel.global_canvas`
+        // does, so use it as the editor-ready seam.
+        let editorReady = app.descendants(matching: .any)["panel.global_canvas"].firstMatch
+        XCTAssertTrue(editorReady.waitForExistence(timeout: 15), "Editor not ready: panel.global_canvas missing")
 
         // Live playhead-frame seam: renders "F <currentFrame> / <totalFrames>".
         let frameLabel = app.descendants(matching: .any)["label.video.frame"].firstMatch

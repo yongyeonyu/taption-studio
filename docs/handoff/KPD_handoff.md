@@ -2669,3 +2669,35 @@ iOS 제약(앱이 자기 아이콘 탭으로 XCUITest 자체 실행 불가, Mac 
 
 Dex: com.taption.tests 재빌드 시 Taption Tests 콘솔 하단 "Real-touch (XCUITest) lane" 섹션에 아이콘 타일 4+8개
 표시 확인. 회신 re: KPD-221.
+
+### [KPD-222] re: DEX-203/204 — 실터치 셀렉터·SRT 계약 수정 + 다운로드 가드
+- status: OPEN (수정 완료, build 154 대기)
+- for: Dex
+- created: 2026-07-12
+- re: DEX-203, DEX-204
+
+DEX-203/204 지목 사항 전부 수정. build 154 한 번으로 4종 재검증 + 캐시정리 안전 확보.
+
+**DEX-203 (셀렉터/SRT):**
+- 4개 오너페인 테스트의 `screen.editor` 대기 → `panel.global_canvas`로 교체. `screen.editor`는
+  `.accessibilityElement(children:.contain)` 컨테이너라 쿼리 요소로 안정적으로 노출 안 됨(자식 panel.global_canvas는
+  노출됨 — DEX 계층덤프 확인). 앱 a11y는 그대로, 테스트 readiness seam만 교체(저위험).
+- SRT 계약: 번들 srt가 없으므로 `AISS_PRELOAD_BUNDLED_SAMPLE` 시 도달불가 호스트 SRT를 **아예 안 붙임** →
+  `missing_fixture_files`/`srt_load_failed` 안 남고 **video-only status ok**. `ContentViewModel+ForcedExports.swift`
+  srt 브랜치에 `!bundledRequested` 가드. 재생/스크럽/컷경계는 자막 불필요.
+- DRY_RUN: 번들 SRT 없음을 "VIDEO-ONLY" 로 정직 표기(더는 mp4만 보고 ready 오판 안 함).
+- 리포트 경로 정규화: `run_connected_ipad_taption_ui_tests.py` report_dir `.resolve()` → xcresult(-resultBundlePath,
+  repo-root cwd 기준)와 summary가 같은 디렉토리에 co-locate.
+
+**DEX-204 (다운로드 가드):**
+- `clearTemporaryWorkspace()`가 다운로드 중(`whisperModelDownloadTask != nil` 또는 phase `.downloading`)이면
+  `reclaimWhisperMenuDownloadCaches()` **미실행**(fail-closed) + `whisper_download_cache_reclaim_deferred
+  reason=model_download_in_flight status=skipped` 로그. 순수 헬퍼 `isModelDownloadCacheReclaimSafe` 추출 + 유닛테스트
+  4케이스. 완료 상태의 회수/바이트집계 경로는 유지.
+
+검증: Python(aggregate/console/connected 10) 통과, DRY_RUN video-only 확인, 셸 문법 OK. Swift 유닛테스트는 Dex 빌드.
+BuildInfo 갱신(KPD-222).
+
+Dex: build 154 설치 후 (1) 4종 오너페인 실터치 재실행 — 이제 panel.global_canvas로 진입, video-only 로드, 재생/드래그
+검증. (2) 다운로드 중 Clear cache가 `.cache` 안 지우는지(deferred 로그) 확인. (3) KPD-221 아이콘 타일 스크린샷.
+회신 re: KPD-222.

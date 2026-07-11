@@ -53,7 +53,12 @@ extension ContentViewModel {
                 preloadURLs.append(URL(fileURLWithPath: path))
             } else if let bundled = Self.bundledPreloadSampleSubtitleURL(), bundledRequested || requestedSrtPath == nil || !requestedSrtExists {
                 preloadURLs.append(bundled)
-            } else if let path = requestedSrtPath {
+            } else if let path = requestedSrtPath, !bundledRequested {
+                // DEX-203: only surface a missing SRT when a real host SRT was
+                // expected. With the bundled sample (no paired .srt is shipped),
+                // omit the unreachable host SRT entirely — the fixture is a valid
+                // VIDEO-ONLY load (playback / scrub / cut-boundary need no
+                // subtitles), so this must not log missing_fixture_files.
                 preloadURLs.append(URL(fileURLWithPath: path))
                 missingPaths.append(path)
             }

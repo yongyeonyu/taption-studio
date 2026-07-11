@@ -106,7 +106,16 @@ if [[ "$DRY_RUN" == "1" ]]; then
   # just command wiring, before claiming "ready for a real run".
   bench_fixture="$ROOT_DIR/Taption/Resources/taption_test_sample.mp4"
   if [[ -f "$bench_fixture" ]]; then
-    log "DRY_RUN: LANE A fixture present ($bench_fixture) — owner-pain tests preload it on-device"
+    bench_srt="$ROOT_DIR/Taption/Resources/taption_test_sample.srt"
+    if [[ -f "$bench_srt" ]]; then
+      log "DRY_RUN: LANE A fixture present ($bench_fixture) with paired SRT — owner-pain tests preload it on-device"
+    else
+      # DEX-203: no bundled SRT ships; this is a VALID video-only contract
+      # (playback/scrub/cut-boundary need no subtitles). The app omits the
+      # unreachable host SRT under AISS_PRELOAD_BUNDLED_SAMPLE rather than
+      # logging missing_fixture_files.
+      log "DRY_RUN: LANE A fixture present ($bench_fixture) — VIDEO-ONLY (no bundled SRT; owner-pain tests need none)"
+    fi
   else
     log "DRY_RUN: LANE A fixture MISSING ($bench_fixture) — real-touch lane would be BLOCKED, not failed"
     missing=1

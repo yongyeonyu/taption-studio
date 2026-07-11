@@ -47,8 +47,8 @@ final class ScrubResponsivenessUITests: XCTestCase {
     func testTimelineScrubTracksPlayheadResponsively() throws {
         let app = launchFixture()
 
-        let editorScreen = app.descendants(matching: .any)["screen.editor"].firstMatch
-        XCTAssertTrue(editorScreen.waitForExistence(timeout: 10), "Missing screen.editor")
+        // DEX-203: rely on panel.global_canvas (below) as the readiness seam;
+        // `screen.editor` container does not reliably surface as an element.
 
         let globalCanvas = app.descendants(matching: .any)
             .matching(identifier: "panel.global_canvas")

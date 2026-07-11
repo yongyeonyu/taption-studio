@@ -173,6 +173,16 @@ extension ContentViewModel {
         return freed
     }
 
+    /// DEX-204: the Whisper download-cache reclaim is only safe when NO model
+    /// download is in flight — mid-download the `.cache` staging tree IS the
+    /// active download's working set, so deleting it would corrupt the install.
+    nonisolated static func isModelDownloadCacheReclaimSafe(
+        downloadTaskActive: Bool,
+        phaseDownloading: Bool
+    ) -> Bool {
+        !(downloadTaskActive || phaseDownloading)
+    }
+
     /// Sum of allocated sizes of every regular file under `url` (best effort).
     nonisolated static func directoryAllocatedSize(
         at url: URL,

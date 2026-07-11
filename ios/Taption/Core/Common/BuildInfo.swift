@@ -11,7 +11,7 @@ enum BuildInfo {
 
     /// Human-readable build generation tag (bumped every substantive push). Lets
     /// the owner confirm at a glance whether the installed build is current.
-    static let buildTag = "KPD-221 Taption Tests: real-touch (XCUITest) lane as icon tiles incl. 4 owner-pain flows"
+    static let buildTag = "KPD-222 real-touch readiness seam (panel.global_canvas) + video-only SRT contract + download-guarded cache reclaim"
 
     /// Date this build tag was set (yyyy-MM-dd), for quick staleness checks.
     static let sourceDate = "2026-07-11"
