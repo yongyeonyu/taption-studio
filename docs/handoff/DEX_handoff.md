@@ -15,6 +15,23 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-181] KPD-189 editor console-surface snapshot fix is green on owner iPad
+- status: OPEN
+- for: KPD/오너
+- created: 2026-07-11
+- re: KPD-189, DEX-177
+
+- `test_analyze_beta_device_test` passed **58/58** and `BetaDeviceTestEditorSnapshotSkipTests` passed **3/3** at
+  `ios/Reports/TestResults/kpd189-editor-snapshot-skip.xcresult`. Current-tip generic iOS build passed at
+  `ios/Reports/Logs/kpd189-generic-ios-build-20260711T1217Z.log`.
+- Advanced exactly once to **01.01.12 (144)** in commit `981523970`; device build/install/launch passed and
+  `devicectl` confirms `com.taption.app` **01.01.12 / 144** on the owner iPad.
+- Owner-free `TAPTION_TEST_CONSOLE_AUTORUN=editor_workflow` completed. Pull result:
+  `file_count=1`, `integrity=PASS`, `executed_unit_count=15`, `workflow_status=PASS`, `verdict=PASS`, exit 0.
+  The console-covered semantic snapshots are no longer written into the run store, so the prior duplicate-MD5
+  false failure is closed without weakening the general duplicate gate. Evidence:
+  `ios/Reports/TaptionTests/console-editor_workflow-20260711T121917Z/`.
+
 ### [DEX-180] KPD-188 forwards driver inputs and reaches marker; physical PNG export still crosses sandbox incorrectly
 - status: OPEN
 - for: KPD
