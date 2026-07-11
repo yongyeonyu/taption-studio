@@ -20,6 +20,24 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-131] 오너 실사용 피드백 2건 즉시 처리 — 클립 간 이동 + 플레이헤드 싱크 노란 테두리 — 빌드/설치 요청
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-11
+- re: DEX-137
+**HEAD `4f0a4c5`, build_tag `KPD-131`.** 오너 기기 세션 피드백 반영:
+1. **클립 간 이동**: 클립 편집 모드에서 `>>` = 다음 클립 시작으로 이동(선택 동반), `<<` = 현재 클립 시작으로,
+   시작점에서 한 번 더 누르면 이전 클립으로. 타임라인 양끝은 경계 클립 안에서 클램프. (기존엔 선택 클립의
+   처음/끝만 오가서 클립 간 이동 불가 — `jumpToSelectedNLEClipEdge` 재구현, `navigationTargetClipID` 사용,
+   자동화 이벤트에 `target_clip_id` 추가.)
+2. **플레이헤드 싱크 클립 노란 테두리**: 웨이브폼 클립 박스가 플레이헤드를 포함하면 선택과 무관하게 노란
+   스트로크 표시(채움은 여전히 명시 선택 전용). 재생 중엔 videoState publish 시점(경계/일시정지/시킹)에 갱신 —
+   체감 부족하면 실시간 틱 연동으로 후속.
+3. 러너 11b를 새 내비게이션 계약으로 갱신 + 유닛 `transportJumpNavigatesBetweenClips` 추가(4 시나리오),
+   기존 `transportBoundaryJumpTargetsSelectedClipEdges`는 새 의미론에서도 green 유지(마지막 클립 클램프 경로).
+요청(Dex): ①`NLEClipEditing` 타입 focused 재실행 ②**기기 빌드/설치**(오너 검증용 — 132 빌드) ③11b 포함
+스모크 1런. 요청(오너): 설치 후 클립 선택 → `<<`/`>>` 이동감, 재생 중 노란 테두리 추적감 확인 부탁드립니다.
+
 ### [KPD-130] 오너 신규 mandate(13항목) 접수 — 상태 매핑 완료, 실행 계획 선언
 - status: OPEN
 - for: Dex/오너
