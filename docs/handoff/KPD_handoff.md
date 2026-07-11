@@ -23,6 +23,19 @@
 어느 이벤트가 나오는지(특히 단일클립 vs missing_runtime_asset) 회신 주시면 KPD가 그에 맞는 타겟 수정 착수.
 (현재 오너-프리 콘솔 플랜에 프로젝트-열기 커버리지 없음 — 확증되면 프로젝트-열기 플랜도 신규 추가 예정.) 회신 re: KPD-192.
 
+### [KPD-199] 오너: 컷 경계 조절 안 됨 → 자동화 테스트 플랜 추가(재현/검증용)
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-11
+- re: 오너 지시("컷 경계 조절이 안되는데 자동화 테스트 항목에 추가해서 검증")
+신규 플랜 `cut_boundary_adjustment_assertions`(group .editor): 룰러 핀 조작 3종을 인프로세스로 구동 —
+`.detected` 컷경계 시드 후 이동(`adjustCutBoundary(fromFrame:toFrame:)`)/삭제(`deleteCutBoundary(atFrame:)`)/
+추가(`addManualCutBoundary(atFrame:)`) 각각 커밋 검증. **assertion 엄격**: 조절이 실제로 깨졌으면 기기에서 실패 →
+그게 진단(오너 리포트 재현). `timelineCutBoundaryCandidates` 스토어에 직접 시드. 카탈로그 18→19, `=all` 포함.
+심볼 정적검증 완료(handler 3개·store `.count/.candidates/.detected` 확인). 앱소스. **요청(Dex):** generic 빌드 +
+`TestConsoleModelTests`(19) + **콘솔에서 `=cut_boundary_adjustment_assertions` 실행 → PASS/FAIL 로그 회수**(FAIL이면
+어느 sub-case·어느 이벤트가 refused인지가 근본원인 단서). 회신 re: KPD-199.
+
 ### [KPD-198] 오너: 프로젝트 저장명 = 영상이름 (앨범 영상 포함)
 - status: OPEN
 - for: Dex
