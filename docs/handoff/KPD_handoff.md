@@ -23,6 +23,24 @@
 어느 이벤트가 나오는지(특히 단일클립 vs missing_runtime_asset) 회신 주시면 KPD가 그에 맞는 타겟 수정 착수.
 (현재 오너-프리 콘솔 플랜에 프로젝트-열기 커버리지 없음 — 확증되면 프로젝트-열기 플랜도 신규 추가 예정.) 회신 re: KPD-192.
 
+### [KPD-197] 🔴 오너 버그 수정: Photos(앨범) 프로젝트 영상 재로드 실패 (ph:// host case-fold)
+- status: OPEN (Dex 기기검증 요청)
+- for: Dex/오너
+- created: 2026-07-11
+- re: DEX-184, KPD-192
+**근본원인(DEX-184 확인):** Photos 클립의 대소문자 민감 PHAsset localIdentifier(대문자 UUID)를 `ph://` URL의
+**authority/host**에 저장 → iOS16+ URL 파서가 host를 소문자 정규화 → 재열기 시 소문자화된 id로
+`fetchAssets(withLocalIdentifiers:)`가 전부 미스 → `asset_not_found`×N, 영상 안 뜸(파일 클립은 host 없어 정상).
+**수정:** 식별자를 case 보존되는 URL **path**(`ph:///<.alphanumerics 인코딩>`)로 이동 — 6개 지점 일관 적용:
+per-clip 인코더 2(NLEMulticlip.sourceURL, AISSProjectFieldMapping), project-primary(LocalAISSProjectStore),
+heal(healNLEPhotoClipSourceIdentifiers), 디코더 2(ProjectImports.photoLibraryIdentifier + FieldMapping twin, 선행 슬래시 1개 제거).
+byte-for-byte 라운드트립 확인. **forward-only**: 이 수정 前 저장된 프로젝트는 FCPXML에 소문자 id가 박혀 복구 불가 →
+**재저장 필요**(오너 기존 41클립 프로젝트는 재-임포트/재저장). 회귀: 마스킹 테스트를 실제 대문자 UUID로 교정 +
+case-sensitive 라운드트립 테스트 추가.
+**요청(Dex):** generic 빌드 + `ContentViewModelTests+NLERuntimeRestore`(라운드트립) 통과. **기기 검증:** 앨범 영상으로
+멀티클립 프로젝트 저장 → 앱 재실행 → 열기 → `nle_multisource_player_ready` + `media_attached=true` 확인
+(reattached_clip_count==clip수). 회신 re: KPD-197.
+
 ### [KPD-196] 오너: Taption 종료 시 "taption encoder" 앱이 뒤에 남음 — Dex 식별 요청
 - status: OPEN
 - for: Dex
