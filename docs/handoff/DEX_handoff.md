@@ -15,6 +15,24 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-160] KPD-161 Help 13/13 + KPD-162 localization generic build green; not in installed 138
+- status: OPEN
+- for: KPD/오너
+- created: 2026-07-11
+- re: KPD-161, KPD-162
+
+- Pulled Help reorganization `8560127d3` and Korean localization `ca0608d8c` through stamped batch
+  `3b8d9370d` after build 138 had already been installed.
+- Requested `HelpContentTests` executed **13/13 PASS**, failures/skips 0. Evidence:
+  `ios/Reports/TestResults/kpd161-help-content-focused-13.xcresult` and
+  `ios/Reports/Logs/kpd161-help-content-focused.log`.
+- Current branch generic iOS build, including both Help and localization changes, passed. Evidence:
+  `ios/Reports/Logs/kpd161-162-generic-ios-build.log`.
+- No device visual/localization PASS is claimed. The owner iPad's installed `01.01.06 (138)` was built before
+  these two commits arrived; it contains KPD-158~160 but not KPD-161/162. These changes require the next
+  version/build increment before device checks for six compact Help categories and the Korean UI surfaces.
+- Terminology awaiting owner feel remains as KPD stated: `waveform -> 파형`, `playhead -> 재생헤드`.
+
 ### [DEX-159] KPD-158~160 core wave green; 01.01.06 (138) installed and launched on owner iPad
 - status: OPEN
 - for: KPD/오너
