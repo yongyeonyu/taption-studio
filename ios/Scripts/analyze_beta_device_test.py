@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import unicodedata
 from pathlib import Path
@@ -163,6 +164,26 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Analyze Taption beta device test proof logs.")
     parser.add_argument("--log", required=True, type=Path)
     parser.add_argument("--artifact-dir", type=Path)
+    parser.add_argument(
+        "--paired-artifact-dir",
+        action="append",
+        type=Path,
+        default=[],
+        help=(
+            "additional lane artifact directory whose PNGs join the "
+            "duplicate-content hash check (KPD-144 paired PASS/FAIL lanes); "
+            "may repeat"
+        ),
+    )
+    parser.add_argument(
+        "--allow-duplicate-snapshots",
+        action="store_true",
+        help=(
+            "report duplicate snapshot content hashes in the summary instead "
+            "of hard-failing (escape hatch for plans that legitimately "
+            "capture identical frames)"
+        ),
+    )
     parser.add_argument("--summary", type=Path)
     parser.add_argument("--require-ok", action="store_true")
     parser.add_argument("--min-subtitle-count", type=int, default=0)
@@ -858,13 +879,55 @@ def main() -> int:
     if snapshot_failures:
         failures.append(f"visual_snapshot_failure_count_{len(snapshot_failures)}")
 
+    # KPD-144 snapshot artifact integrity. These failures are objective
+    # evidence-pipeline defects (copy races, stale/duplicated artifacts), so
+    # they hard-fail the analyzer even without --require-ok: a judgment made
+    # on missing or duplicated evidence cannot be trusted either way.
+    snapshot_integrity_failures: list[str] = []
     missing_snapshot_files = []
     for record in snapshots:
         filename = str(field(record, "filename", ""))
         if field(record, "status") == "ok" and args.artifact_dir and not find_artifact(args.artifact_dir, filename):
             missing_snapshot_files.append(filename)
     if missing_snapshot_files:
-        failures.append(f"missing_snapshot_files_{len(missing_snapshot_files)}")
+        snapshot_integrity_failures.append(f"missing_snapshot_files_{len(missing_snapshot_files)}")
+    # Duplicate-content detection: hash every snapshot PNG referenced by this
+    # run's proof log, plus every PNG in any paired lane directory. Two
+    # distinct files with the same md5 mean duplicated evidence — a FAIL
+    # screenshot byte-identical to a PASS baseline (the KPD-144 incident) or
+    # a copy race that judged one frame twice.
+    snapshot_hash_by_path: dict[str, str] = {}
+    for record in snapshots:
+        filename = str(field(record, "filename", ""))
+        artifact = find_artifact(args.artifact_dir, filename)
+        if artifact is None or not artifact.is_file():
+            continue
+        path_key = str(artifact.resolve())
+        if path_key not in snapshot_hash_by_path:
+            snapshot_hash_by_path[path_key] = hashlib.md5(artifact.read_bytes()).hexdigest()
+    for lane_dir in args.paired_artifact_dir:
+        if not lane_dir.is_dir():
+            snapshot_integrity_failures.append(f"missing_paired_artifact_dir_{lane_dir}")
+            continue
+        for artifact in sorted(lane_dir.rglob("*.png")):
+            if not artifact.is_file():
+                continue
+            path_key = str(artifact.resolve())
+            if path_key not in snapshot_hash_by_path:
+                snapshot_hash_by_path[path_key] = hashlib.md5(artifact.read_bytes()).hexdigest()
+    paths_by_content_hash: dict[str, list[str]] = {}
+    for path_key, content_hash in snapshot_hash_by_path.items():
+        paths_by_content_hash.setdefault(content_hash, []).append(path_key)
+    duplicate_snapshot_content_groups = [
+        {"md5": content_hash, "files": sorted(paths)}
+        for content_hash, paths in sorted(paths_by_content_hash.items())
+        if len(paths) > 1
+    ]
+    if duplicate_snapshot_content_groups and not args.allow_duplicate_snapshots:
+        snapshot_integrity_failures.append(
+            f"duplicate_snapshot_content_group_count_{len(duplicate_snapshot_content_groups)}"
+        )
+    failures.extend(snapshot_integrity_failures)
     if args.require_portrait_loaded_video_snapshot and not portrait_loaded_video_snapshots:
         failures.append("missing_portrait_basic_video_loaded_snapshot")
     # Adaptive-resource governor stage gate (DEX-112 forced-stage device runs):
@@ -1181,6 +1244,12 @@ def main() -> int:
         "portrait_loaded_video_snapshot_count": len(portrait_loaded_video_snapshots),
         "portrait_loaded_video_snapshot_required": args.require_portrait_loaded_video_snapshot,
         "missing_snapshot_files": missing_snapshot_files,
+        "paired_artifact_dirs": [str(path) for path in args.paired_artifact_dir],
+        "snapshot_artifact_hash_count": len(snapshot_hash_by_path),
+        "duplicate_snapshot_content_group_count": len(duplicate_snapshot_content_groups),
+        "duplicate_snapshot_content_groups": duplicate_snapshot_content_groups,
+        "duplicate_snapshots_allowed": args.allow_duplicate_snapshots,
+        "snapshot_integrity_failures": snapshot_integrity_failures,
         "waveform_speech_region_auto_start_requested_count": len(waveform_auto_start_records),
         "waveform_speech_region_load_started_count": len(waveform_speech_region_load_started_records),
         "waveform_load_started_count": len(waveform_load_started_records),
@@ -1349,6 +1418,11 @@ def main() -> int:
         args.summary.write_text(text + "\n", encoding="utf-8")
 
     if args.require_ok and failures:
+        return 1
+    # Snapshot artifact integrity is a hard gate: even permissive
+    # (non --require-ok) invocations must not report success over missing or
+    # duplicated evidence files (KPD-144).
+    if snapshot_integrity_failures:
         return 1
     return 0
 

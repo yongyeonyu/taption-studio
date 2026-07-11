@@ -2035,5 +2035,229 @@ class AnalyzeBetaDeviceTestTests(unittest.TestCase):
         self.assertIn("missing_adaptive_resource_budget_stage_critical", payload["failures"])
 
 
+class SnapshotArtifactIntegrityTests(unittest.TestCase):
+    """KPD-144 objective artifact gates: duplicated or missing snapshot
+    evidence must hard-fail the analyzer, with or without --require-ok."""
+
+    def snapshot_record(self, label: str) -> dict:
+        return {
+            "event": "beta_device_test_visual_snapshot",
+            "filename": f"beta-device-test-{label}.png",
+            "label": label,
+            "status": "ok",
+        }
+
+    def run_with_artifacts(
+        self,
+        records: list[dict],
+        artifact_files: dict[str, bytes],
+        *args: str,
+        require_ok: bool = True,
+        paired_lanes: dict[str, dict[str, bytes]] | None = None,
+    ) -> subprocess.CompletedProcess[str]:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            log_path = root / "proof.jsonl"
+            log_path.write_text(
+                "".join(json.dumps(record, sort_keys=True) + "\n" for record in records),
+                encoding="utf-8",
+            )
+            artifact_dir = root / "device-test-output"
+            artifact_dir.mkdir()
+            for filename, content in artifact_files.items():
+                (artifact_dir / filename).write_bytes(content)
+            command = [
+                sys.executable,
+                str(SCRIPT),
+                "--log",
+                str(log_path),
+                "--artifact-dir",
+                str(artifact_dir),
+            ]
+            if require_ok:
+                command.append("--require-ok")
+            for lane_name, lane_files in (paired_lanes or {}).items():
+                lane_dir = root / lane_name
+                lane_dir.mkdir()
+                for filename, content in lane_files.items():
+                    (lane_dir / filename).write_bytes(content)
+                command += ["--paired-artifact-dir", str(lane_dir)]
+            command += list(args)
+            return subprocess.run(
+                command,
+                check=False,
+                text=True,
+                capture_output=True,
+            )
+
+    def completed_ok(self) -> dict:
+        return {"event": "beta_device_test_completed", "status": "ok"}
+
+    def test_unique_snapshot_content_passes(self) -> None:
+        result = self.run_with_artifacts(
+            [
+                self.snapshot_record("first"),
+                self.snapshot_record("second"),
+                self.completed_ok(),
+            ],
+            {
+                "beta-device-test-first.png": b"png-bytes-first",
+                "beta-device-test-second.png": b"png-bytes-second",
+            },
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["failures"], [])
+        self.assertEqual(payload["snapshot_artifact_hash_count"], 2)
+        self.assertEqual(payload["duplicate_snapshot_content_group_count"], 0)
+        self.assertEqual(payload["snapshot_integrity_failures"], [])
+
+    def test_duplicate_snapshot_content_hard_fails(self) -> None:
+        result = self.run_with_artifacts(
+            [
+                self.snapshot_record("first"),
+                self.snapshot_record("second"),
+                self.completed_ok(),
+            ],
+            {
+                "beta-device-test-first.png": b"identical-evidence-bytes",
+                "beta-device-test-second.png": b"identical-evidence-bytes",
+            },
+        )
+
+        self.assertEqual(result.returncode, 1, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertIn("duplicate_snapshot_content_group_count_1", payload["failures"])
+        self.assertEqual(payload["duplicate_snapshot_content_group_count"], 1)
+        group = payload["duplicate_snapshot_content_groups"][0]
+        self.assertEqual(len(group["files"]), 2)
+        self.assertTrue(group["md5"])
+
+    def test_duplicate_snapshot_content_fails_even_without_require_ok(self) -> None:
+        result = self.run_with_artifacts(
+            [
+                self.snapshot_record("first"),
+                self.snapshot_record("second"),
+                self.completed_ok(),
+            ],
+            {
+                "beta-device-test-first.png": b"identical-evidence-bytes",
+                "beta-device-test-second.png": b"identical-evidence-bytes",
+            },
+            require_ok=False,
+        )
+
+        self.assertEqual(result.returncode, 1, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertIn(
+            "duplicate_snapshot_content_group_count_1",
+            payload["snapshot_integrity_failures"],
+        )
+
+    def test_missing_snapshot_file_fails_even_without_require_ok(self) -> None:
+        result = self.run_with_artifacts(
+            [
+                self.snapshot_record("first"),
+                self.completed_ok(),
+            ],
+            {},
+            require_ok=False,
+        )
+
+        self.assertEqual(result.returncode, 1, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertIn("missing_snapshot_files_1", payload["snapshot_integrity_failures"])
+        self.assertEqual(payload["missing_snapshot_files"], ["beta-device-test-first.png"])
+
+    def test_cross_lane_duplicate_snapshot_content_fails(self) -> None:
+        result = self.run_with_artifacts(
+            [
+                self.snapshot_record("first"),
+                self.completed_ok(),
+            ],
+            {"beta-device-test-first.png": b"lane-shared-bytes"},
+            paired_lanes={
+                "pass-lane": {"beta-device-test-pass-first.png": b"lane-shared-bytes"},
+            },
+        )
+
+        self.assertEqual(result.returncode, 1, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertIn("duplicate_snapshot_content_group_count_1", payload["failures"])
+        group = payload["duplicate_snapshot_content_groups"][0]
+        self.assertEqual(len(group["files"]), 2)
+
+    def test_missing_paired_artifact_dir_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            log_path = root / "proof.jsonl"
+            log_path.write_text(
+                json.dumps(self.completed_ok()) + "\n",
+                encoding="utf-8",
+            )
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    str(SCRIPT),
+                    "--log",
+                    str(log_path),
+                    "--paired-artifact-dir",
+                    str(root / "missing-lane"),
+                    "--require-ok",
+                ],
+                check=False,
+                text=True,
+                capture_output=True,
+            )
+
+        self.assertEqual(result.returncode, 1, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertTrue(
+            any(
+                failure.startswith("missing_paired_artifact_dir_")
+                for failure in payload["snapshot_integrity_failures"]
+            ),
+            payload["snapshot_integrity_failures"],
+        )
+
+    def test_allow_duplicate_snapshots_downgrades_to_report_only(self) -> None:
+        result = self.run_with_artifacts(
+            [
+                self.snapshot_record("first"),
+                self.snapshot_record("second"),
+                self.completed_ok(),
+            ],
+            {
+                "beta-device-test-first.png": b"identical-evidence-bytes",
+                "beta-device-test-second.png": b"identical-evidence-bytes",
+            },
+            "--allow-duplicate-snapshots",
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["failures"], [])
+        self.assertTrue(payload["duplicate_snapshots_allowed"])
+        self.assertEqual(payload["duplicate_snapshot_content_group_count"], 1)
+
+    def test_same_filename_referenced_twice_is_not_a_duplicate(self) -> None:
+        # Two log records pointing at the SAME artifact file must not trip the
+        # duplicate gate; only distinct files with equal content hashes do.
+        result = self.run_with_artifacts(
+            [
+                self.snapshot_record("first"),
+                self.snapshot_record("first"),
+                self.completed_ok(),
+            ],
+            {"beta-device-test-first.png": b"png-bytes-first"},
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["snapshot_artifact_hash_count"], 1)
+        self.assertEqual(payload["duplicate_snapshot_content_group_count"], 0)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

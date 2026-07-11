@@ -473,6 +473,12 @@ echo "report=$REPORT_DIR"
 echo "status=$status"
 echo "proof_log=$REPORT_DIR/$PROOF_LOG_FILENAME"
 
+# Snapshot evidence provenance (KPD-144): both the remote source
+# ($REMOTE_TEST_DIR = .../TaptionBetaDeviceTest/$RUN_ID) and this local copy
+# destination embed $RUN_ID in their directory paths, so copied snapshot
+# files can never collide across runs. Filenames themselves are kept exactly
+# as the proof log records them because analyze_beta_device_test.py resolves
+# artifacts by that logged filename.
 OUTPUT_COPY_DIR="$REPORT_DIR/device-test-output"
 rm -rf "$OUTPUT_COPY_DIR"
 mkdir -p "$OUTPUT_COPY_DIR"
@@ -624,12 +630,69 @@ if [[ "$ANALYZE_BETA_DEVICE_TEST" == "1" && -f "$REPORT_DIR/$PROOF_LOG_FILENAME"
   if [[ -f "$AUTOMATION_LOG_COPY_PATH" ]]; then
     beta_analyzer_args+=(--adaptive-aux-log "$AUTOMATION_LOG_COPY_PATH")
   fi
+  # KPD-144 duplicated-evidence gate across paired lanes: point
+  # PAIRED_ARTIFACT_DIRS (space-separated) at sibling lane output dirs (e.g.
+  # the PASS lane's device-test-output) so byte-identical snapshot files
+  # across lanes hard-fail the analyzer.
+  if [[ -n "${PAIRED_ARTIFACT_DIRS:-}" ]]; then
+    for paired_artifact_dir in $PAIRED_ARTIFACT_DIRS; do
+      beta_analyzer_args+=(--paired-artifact-dir "$paired_artifact_dir")
+    done
+  fi
   if [[ -n "${BETA_ANALYZER_ARGS:-}" ]]; then
     # shellcheck disable=SC2206
     extra_beta_analyzer_args=($BETA_ANALYZER_ARGS)
     beta_analyzer_args+=("${extra_beta_analyzer_args[@]}")
   fi
   python3 "$ROOT_DIR/Scripts/analyze_beta_device_test.py" "${beta_analyzer_args[@]}"
+fi
+
+# KPD-144 objective pixel gate (opt-in): set PIXEL_GATE_BASELINE to a baseline
+# PNG to pixel-compare a copied device snapshot against it with
+# compare_snapshot_regions.py, replacing eyeball PASS/FAIL judgment.
+#   PIXEL_GATE_BASELINE            baseline PNG path (enables the gate)
+#   PIXEL_GATE_CANDIDATE           candidate PNG: absolute path, or a filename
+#                                  resolved inside $OUTPUT_COPY_DIR (required)
+#   PIXEL_GATE_REGIONS             space-separated name:x,y,w,h specs (optional;
+#                                  default = full image)
+#   PIXEL_GATE_MAX_MEAN_ABS_DIFF   fail regions differing more than this (optional)
+#   PIXEL_GATE_MIN_MEAN_ABS_DIFF   fail regions differing LESS than this (optional;
+#                                  use when the run must visibly differ from baseline)
+if [[ -n "${PIXEL_GATE_BASELINE:-}" ]]; then
+  if [[ ! -f "$PIXEL_GATE_BASELINE" ]]; then
+    echo "PIXEL_GATE_BASELINE is set but not a file: $PIXEL_GATE_BASELINE" >&2
+    exit 6
+  fi
+  pixel_gate_candidate="${PIXEL_GATE_CANDIDATE:-}"
+  if [[ -z "$pixel_gate_candidate" ]]; then
+    echo "PIXEL_GATE_BASELINE requires PIXEL_GATE_CANDIDATE (path or filename in $OUTPUT_COPY_DIR)" >&2
+    exit 6
+  fi
+  if [[ ! -f "$pixel_gate_candidate" ]]; then
+    pixel_gate_candidate="$(find "$OUTPUT_COPY_DIR" -type f -name "$PIXEL_GATE_CANDIDATE" -print 2>/dev/null | head -n 1 || true)"
+  fi
+  if [[ -z "$pixel_gate_candidate" || ! -f "$pixel_gate_candidate" ]]; then
+    echo "pixel gate candidate snapshot not found: PIXEL_GATE_CANDIDATE=$PIXEL_GATE_CANDIDATE (searched $OUTPUT_COPY_DIR)" >&2
+    exit 6
+  fi
+  pixel_gate_args=(
+    --candidate "$pixel_gate_candidate"
+    --baseline "$PIXEL_GATE_BASELINE"
+    --output "$REPORT_DIR/pixel-gate-report.json"
+  )
+  if [[ -n "${PIXEL_GATE_REGIONS:-}" ]]; then
+    for pixel_gate_region in $PIXEL_GATE_REGIONS; do
+      pixel_gate_args+=(--region "$pixel_gate_region")
+    done
+  fi
+  if [[ -n "${PIXEL_GATE_MAX_MEAN_ABS_DIFF:-}" ]]; then
+    pixel_gate_args+=(--max-mean-abs-diff "$PIXEL_GATE_MAX_MEAN_ABS_DIFF")
+  fi
+  if [[ -n "${PIXEL_GATE_MIN_MEAN_ABS_DIFF:-}" ]]; then
+    pixel_gate_args+=(--min-mean-abs-diff "$PIXEL_GATE_MIN_MEAN_ABS_DIFF")
+  fi
+  echo "pixel_gate_report=$REPORT_DIR/pixel-gate-report.json"
+  python3 "$ROOT_DIR/Scripts/compare_snapshot_regions.py" "${pixel_gate_args[@]}"
 fi
 
 terminate_launched_app "after_test"
