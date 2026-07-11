@@ -53,7 +53,34 @@ nonisolated enum BetaDeviceTestMediaFixture {
     private static let height = 240
     private static let fps: Double = 12
     /// Target clip length in seconds (kept tiny; independent of plan duration).
-    private static let clipSeconds: TimeInterval = 2
+    /// Lengthened from 2s so the multi-segment clip has room for several full
+    /// distinct-color segments the visual cut detector can find real boundaries
+    /// between (see `segmentColorsBGR`).
+    private static let clipSeconds: TimeInterval = 6
+
+    /// Deterministic per-segment fill colors (BGRA byte order, alpha implied 255).
+    /// The clip is divided into N contiguous equal-length segments, each filled
+    /// with a DISTINCT solid color, so the video-analysis cut detector
+    /// (`VideoCutBoundaryBackgroundDetector`, a purely VISUAL luma/histogram/
+    /// spatial-signature detector) registers a hard cut at every segment boundary.
+    /// Consecutive luma values swing widely (0 → 1.0 → 0.21 → 0.72 → 0.07 → 0.93),
+    /// each delta well past the detector's hard-cut thresholds, so every boundary
+    /// is a confirmed cut and the clip-count-increase assertions pass.
+    private static let segmentColorsBGR: [(b: UInt8, g: UInt8, r: UInt8)] = [
+        (0, 0, 0),        // black   luma 0.00
+        (255, 255, 255),  // white   luma 1.00
+        (0, 0, 255),      // red     luma 0.21
+        (0, 255, 0),      // green   luma 0.72
+        (255, 0, 0),      // blue    luma 0.07
+        (0, 255, 255)     // yellow  luma 0.93
+    ]
+
+    /// Well-known base filenames looked up in `Bundle.main` before synthesizing.
+    /// Once Dex commits a real sample into `ios/Taption/Resources/` under one of
+    /// these names, the resolver copies it in and the plan uses the REAL asset.
+    private static let bundledSampleExtensions = ["mp4", "mov", "m4v"]
+    private static let sharedBundledSampleBaseName = "taption_test_sample"
+    private static let av1BundledSampleBaseName = "taption_test_sample_av1"
 
     enum FixtureError: Error {
         case writerUnavailable
@@ -75,7 +102,11 @@ nonisolated enum BetaDeviceTestMediaFixture {
         guard TestConsoleCatalog.planItem(for: configuration.plan)?.requiresStagedMedia == true else {
             return configuration
         }
-        await materializeMedia(at: configuration.mediaURL, fileManager: fileManager)
+        await materializeMedia(
+            at: configuration.mediaURL,
+            plan: configuration.plan,
+            fileManager: fileManager
+        )
         if let subtitleURL = configuration.pairedSubtitleURL {
             materializeSubtitle(at: subtitleURL, fileManager: fileManager)
         }
@@ -95,10 +126,16 @@ nonisolated enum BetaDeviceTestMediaFixture {
         try? Data(subtitleBody.utf8).write(to: url, options: .atomic)
     }
 
-    /// Writes the media fixture if it is missing/empty. Tries a real
-    /// `AVAssetWriter` encode; always guarantees an existing file via a
-    /// deterministic placeholder fallback.
-    static func materializeMedia(at url: URL, fileManager: FileManager = .default) async {
+    /// Writes the media fixture if it is missing/empty. Resolution order:
+    ///   1. a REAL bundled sample in `Bundle.main` for the plan's needs (the hook
+    ///      for Dex's committed `Resources/` assets — especially the AV1 file),
+    ///   2. a real multi-segment `AVAssetWriter` encode with visual cuts,
+    ///   3. a deterministic placeholder fallback that always guarantees existence.
+    static func materializeMedia(
+        at url: URL,
+        plan: BetaDeviceTestPlan,
+        fileManager: FileManager = .default
+    ) async {
         if let existing = try? fileManager.attributesOfItem(atPath: url.path)[.size] as? Int,
            existing > 0 {
             return
@@ -109,6 +146,18 @@ nonisolated enum BetaDeviceTestMediaFixture {
         )
         try? fileManager.removeItem(at: url)
 
+        // (2) Bundle-resource resolution: prefer a real committed sample so that
+        // once Dex lands `Resources/taption_test_sample_av1.mp4` (etc.) the plan
+        // automatically uses the real asset instead of the synthetic fixture.
+        if let bundled = bundledSampleURL(for: plan) {
+            do {
+                try fileManager.copyItem(at: bundled, to: url)
+                return
+            } catch {
+                // Fall through to synthesis if the copy fails for any reason.
+            }
+        }
+
         // Mirror SubtitleVideoExportRenderer.renderSync: never drive AVAssetWriter
         // under XCTest — write the deterministic placeholder so the contract test
         // stays device-free and fast.
@@ -116,13 +165,50 @@ nonisolated enum BetaDeviceTestMediaFixture {
             || ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
         if !isRunningTests {
             do {
-                try await encodeSolidColorMP4(at: url)
+                try await encodeMultiSegmentMP4(at: url)
             } catch {
                 // Fall through to the placeholder guarantee below.
             }
         }
         if !fileManager.fileExists(atPath: url.path) {
             writePlaceholder(at: url, fileManager: fileManager)
+        }
+    }
+
+    /// Looks up a real bundled sample for the plan in `Bundle.main`. Plans in the
+    /// AV1 family prefer the AV1-specific asset (Dex's binary); all others fall
+    /// back to the shared sample. Returns nil when nothing is bundled (the current
+    /// state), so synthesis proceeds.
+    static func bundledSampleURL(for plan: BetaDeviceTestPlan) -> URL? {
+        for baseName in bundledSampleBaseNames(for: plan) {
+            for ext in bundledSampleExtensions {
+                if let url = Bundle.main.url(forResource: baseName, withExtension: ext) {
+                    return url
+                }
+            }
+        }
+        return nil
+    }
+
+    /// True when a real AV1 sample is bundled. The AV1 plans use this to decide
+    /// between an honest `needs_bundled_av1_asset` skip (no asset) and running the
+    /// real assertion (asset present). AV1 cannot be encoded on-device, so absent
+    /// a bundled binary the synthetic fixture is never AV1.
+    static func hasBundledAV1Sample() -> Bool {
+        for ext in bundledSampleExtensions {
+            if Bundle.main.url(forResource: av1BundledSampleBaseName, withExtension: ext) != nil {
+                return true
+            }
+        }
+        return false
+    }
+
+    private static func bundledSampleBaseNames(for plan: BetaDeviceTestPlan) -> [String] {
+        switch plan {
+        case .av1Route, .av1CancelCleanup:
+            return [av1BundledSampleBaseName, sharedBundledSampleBaseName]
+        default:
+            return [sharedBundledSampleBaseName]
         }
     }
 
@@ -141,10 +227,15 @@ nonisolated enum BetaDeviceTestMediaFixture {
         try? Data(bytes).write(to: url, options: .atomic)
     }
 
-    /// Encodes a short solid-color H.264 MP4 with `AVAssetWriter`, matching the
-    /// writer/adaptor idioms in `SubtitleVideoExportRenderer.render`.
-    private static func encodeSolidColorMP4(at url: URL) async throws {
+    /// Encodes a short multi-segment H.264 MP4 with `AVAssetWriter`, matching the
+    /// writer/adaptor idioms in `SubtitleVideoExportRenderer.render`. The clip is
+    /// split into `segmentColorsBGR.count` equal-length contiguous segments, each a
+    /// distinct solid color, so the visual cut detector finds a real boundary
+    /// between every pair — deterministic (fixed colors/durations), still fast.
+    private static func encodeMultiSegmentMP4(at url: URL) async throws {
         let totalFrames = max(1, Int((clipSeconds * fps).rounded()))
+        // Frames per color segment; kept ≥ 1 so short clips still yield segments.
+        let framesPerSegment = max(1, totalFrames / segmentColorsBGR.count)
         let outputSettings: [String: Any] = [
             AVVideoCodecKey: AVVideoCodecType.h264,
             AVVideoWidthKey: width,
@@ -194,7 +285,8 @@ nonisolated enum BetaDeviceTestMediaFixture {
                 writer.cancelWriting()
                 throw FixtureError.pixelBufferCreationFailed
             }
-            fillSolidColor(pixelBuffer)
+            let segmentIndex = (frame / framesPerSegment) % segmentColorsBGR.count
+            fillSolidColor(pixelBuffer, color: segmentColorsBGR[segmentIndex])
             let presentationTime = CMTime(
                 seconds: Double(frame) / fps,
                 preferredTimescale: preferredTimescale
@@ -220,9 +312,12 @@ nonisolated enum BetaDeviceTestMediaFixture {
         }
     }
 
-    /// Fills a BGRA pixel buffer with a deterministic uniform value (memset),
-    /// so every frame — and every regenerated fixture — is byte-identical.
-    private static func fillSolidColor(_ pixelBuffer: CVPixelBuffer) {
+    /// Fills a 32BGRA pixel buffer with a deterministic uniform color, so every
+    /// frame in a segment — and every regenerated fixture — is byte-identical.
+    private static func fillSolidColor(
+        _ pixelBuffer: CVPixelBuffer,
+        color: (b: UInt8, g: UInt8, r: UInt8)
+    ) {
         CVPixelBufferLockBaseAddress(pixelBuffer, CVPixelBufferLockFlags(rawValue: 0))
         defer {
             CVPixelBufferUnlockBaseAddress(pixelBuffer, CVPixelBufferLockFlags(rawValue: 0))
@@ -230,7 +325,19 @@ nonisolated enum BetaDeviceTestMediaFixture {
         guard let base = CVPixelBufferGetBaseAddress(pixelBuffer) else { return }
         let bytesPerRow = CVPixelBufferGetBytesPerRow(pixelBuffer)
         let bufferHeight = CVPixelBufferGetHeight(pixelBuffer)
-        memset(base, 0x10, bytesPerRow * bufferHeight)
+        let bufferWidth = CVPixelBufferGetWidth(pixelBuffer)
+        let pixels = base.assumingMemoryBound(to: UInt8.self)
+        for y in 0..<bufferHeight {
+            let row = y * bytesPerRow
+            for x in 0..<bufferWidth {
+                let offset = row + x * 4
+                // 32BGRA byte order: B, G, R, A.
+                pixels[offset] = color.b
+                pixels[offset + 1] = color.g
+                pixels[offset + 2] = color.r
+                pixels[offset + 3] = 255
+            }
+        }
     }
 }
 #endif

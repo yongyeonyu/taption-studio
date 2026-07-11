@@ -65,6 +65,37 @@ struct BetaDeviceTestMediaFixtureContractTests {
         }
     }
 
+    /// Bundle-resource resolution hook: until Dex commits real samples into
+    /// `Resources/`, no bundled asset resolves, so the resolver falls back to the
+    /// synthetic fixture (or, under XCTest, the deterministic placeholder). This
+    /// pins the current owner-free state and documents the hook Dex fills.
+    @Test func noBundledSampleResolvesUntilAssetsAreCommitted() {
+        // No real AV1 binary can be produced on-device / in-env, so it must be
+        // bundled by Dex; absent that, the AV1 skip path is the honest outcome.
+        #expect(!BetaDeviceTestMediaFixture.hasBundledAV1Sample())
+        #expect(BetaDeviceTestMediaFixture.bundledSampleURL(for: .av1Route) == nil)
+        #expect(BetaDeviceTestMediaFixture.bundledSampleURL(for: .av1CancelCleanup) == nil)
+        #expect(BetaDeviceTestMediaFixture.bundledSampleURL(for: .videoAnalysis) == nil)
+    }
+
+    /// An intentional `skipped` terminal (AV1 needs_bundled_av1_asset) must be
+    /// classified as non-failing by the run-store outcome, so the `=all`
+    /// aggregate is not falsely red on an asset that cannot be produced
+    /// on-device. Any OTHER non-"ok" completed status stays a failure.
+    @Test func intentionalSkipTerminalIsNotAFailure() {
+        let skipLine = """
+        {"event":"beta_device_test_completed","workflow":"av1_route","status":"skipped","reason":"needs_bundled_av1_asset"}
+        """
+        let skipOutcome = BetaDeviceTestRunStore.outcome(fromProofLogData: Data(skipLine.utf8))
+        #expect(skipOutcome.status == .completed)
+
+        let failLine = """
+        {"event":"beta_device_test_completed","workflow":"av1_route","status":"failed","reason":"source_not_av1"}
+        """
+        let failOutcome = BetaDeviceTestRunStore.outcome(fromProofLogData: Data(failLine.utf8))
+        #expect(failOutcome.status == .failed)
+    }
+
     @Test func nonStagedMediaPlanIsLeftUntouched() async throws {
         let plan = BetaDeviceTestPlan.modelStorageDeleteUnusedAssertions
         // Sanity: this plan is the catalog's non-staged plan.

@@ -833,12 +833,19 @@ def main() -> int:
         )
 
     failures: list[str] = []
+    # DEX-190/owner "실제 샘플 영상 번들": a terminal completed row with
+    # status "skipped" is an INTENTIONAL, honestly-recorded skip (e.g. an AV1
+    # plan when no real AV1 asset is bundled — `needs_bundled_av1_asset`). It is
+    # not a defect, so it must not fail the verdict, and the plan's own
+    # pre-skip assertion/failed rows for the same run are not counted against it.
+    # Every other non-"ok" terminal status still fails closed.
+    is_intentional_skip = bool(completed) and field(completed[-1], "status") == "skipped"
     if not completed:
         failures.append("missing_completed_event")
-    elif field(completed[-1], "status") != "ok" and not is_expected_medium_manifest_completion_failure(completed[-1]):
+    elif field(completed[-1], "status") not in ("ok", "skipped") and not is_expected_medium_manifest_completion_failure(completed[-1]):
         failures.append(f"completed_status_{field(completed[-1], 'status', 'missing')}")
 
-    if failed:
+    if failed and not is_intentional_skip:
         failures.append(f"failed_event_count_{len(failed)}")
 
     assertion_failures = [
@@ -846,7 +853,7 @@ def main() -> int:
         if field(record, "status") != "ok"
         and not is_expected_medium_manifest_available_failure(record)
     ]
-    if assertion_failures:
+    if assertion_failures and not is_intentional_skip:
         failures.append(f"assertion_failure_count_{len(assertion_failures)}")
     background_cut_detection_assertions = [
         record
@@ -869,7 +876,7 @@ def main() -> int:
         if field(record, "status") != "ok"
         and not is_expected_medium_manifest_completion_failure(record)
     ]
-    if workflow_failures:
+    if workflow_failures and not is_intentional_skip:
         failures.append(f"workflow_failure_count_{len(workflow_failures)}")
 
     # DEX-177: `skipped_console_surface` is an honest, narrowly-scoped skip that

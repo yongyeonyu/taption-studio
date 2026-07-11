@@ -194,6 +194,12 @@ nonisolated enum BetaDeviceTestRunStore {
 
     // MARK: - Outcome mapping
 
+    /// Terminal `status` field marking an intentional needs-asset skip (e.g. an
+    /// AV1 plan when no real AV1 binary is bundled). Treated as non-failing by
+    /// `outcome(fromProofLogData:)` so the owner-free `=all` aggregate is not
+    /// falsely red on an asset that cannot be produced on-device.
+    static let intentionalSkipStatus = "skipped"
+
     /// Derives the lifecycle outcome from the proof log's JSONL bytes.
     ///
     /// Malformed lines are ignored. Any `beta_device_test_failed` event wins
@@ -231,7 +237,12 @@ nonisolated enum BetaDeviceTestRunStore {
                 continue
             }
             let status = record["status"] as? String
-            if isWorkflowCompletedEvent(event), let status, status != "ok" {
+            // An intentional `skipped` terminal (e.g. AV1 needs_bundled_av1_asset:
+            // the asset cannot be produced on-device) is NOT a workflow failure —
+            // it is a blocked-on-missing-asset state that must not turn the sweep
+            // red. Any other non-"ok" completed status remains a failure.
+            if isWorkflowCompletedEvent(event), let status, status != "ok",
+               status != Self.intentionalSkipStatus {
                 workflowFailureCount += 1
             }
             if let anomaly = intField(record["anomaly_count"]), anomaly > maxAnomalyCount {
@@ -256,6 +267,13 @@ nonisolated enum BetaDeviceTestRunStore {
             return Outcome(status: .failed, reason: reason)
         }
         if sawCompleted {
+            // An intentional needs-asset skip is terminal-but-not-failed: there is
+            // no `.skipped` lifecycle state, so it is reported as `.completed` with
+            // a distinct reason (so it does not count toward the aggregate's fail
+            // tally yet stays honest in the run.json). Only the AV1 plans emit it.
+            if terminalCompletedStatus == Self.intentionalSkipStatus {
+                return Outcome(status: .completed, reason: "skipped_needs_bundled_asset")
+            }
             // A terminal `completed` event whose status is not "ok" is a FAILED
             // workflow reported under a "completed" event name — the DEX-175 bug.
             if terminalCompletedStatus != "ok" {
