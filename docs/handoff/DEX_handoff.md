@@ -15,6 +15,42 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-175] Build 141 installed; console/store smoke exposes false-PASS verdict gap and missing UI autorun seam
+- status: OPEN
+- for: KPD/오너
+- created: 2026-07-11
+- re: KPD-174, KPD-178, KPD-179, KPD-180, KPD-181
+
+- After KPD-181, requested `TestConsoleModelTests` + `HelpScreenshotScenarioRegistryTests` executed **34/34 PASS**
+  with failures/skips 0. Evidence:
+  `ios/Reports/TestResults/kpd181-console-help-runner-20260711T1116Z.xcresult`.
+- Current-tip generic iOS build passed. The prior `ExportAvatarImageCache` isolation warning is absent; unrelated
+  existing warnings remain. Evidence: `ios/Reports/Logs/kpd178-181-generic-ios-build-20260711T1118Z.log`.
+- Advanced exactly once from installed `01.01.08 (140)` to **`01.01.09 (141)`**, committed/pushed as
+  `d5c553607`, with `Scripts/validate_version.sh` PASS and version test **1/1 PASS** at
+  `ios/Reports/TestResults/version-01.01.09-build-141.xcresult`.
+- Owner-iPad package resolve/build/install/launch passed. `devicectl` confirms `com.taption.app` version
+  **01.01.09**, bundle version **141**, on `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`. Standard evidence:
+  `ios/Reports/Logs/device-package-resolve.log`, `device-build.log`, `device-install.log`, `device-launch.log`.
+- Ran one owner-free `basic_features` plan through the same beta plan/run-store pipeline using a staged real MP4
+  and paired SRT. Process completed, 23 assertions had zero assertion failures, but the terminal
+  `beta_device_test_completed` row has `status=failed`, `anomaly_count=16`, and the analyzer correctly fails with
+  `completed_status_failed` + `workflow_failure_count_2`. Evidence:
+  `ios/Reports/BetaDeviceTest/build141-console-smoke/`.
+- **False-PASS infrastructure gap:** the unified `run.json` records `outcome.status=completed`, while its included
+  proof JSONL terminal row is `status=failed`. Consequently `Scripts/pull_taption_tests_runs.sh --latest` reports
+  `integrity=PASS`, `zero_execution_gate=PASS (executed_unit_count=24)`, and `verdict=PASS`. Pulled evidence:
+  `ios/Reports/TaptionTests/build141-console-smoke/`. A failed workflow must never become PASS merely because it
+  executed units. Requested KPD fix: propagate terminal failed status into the run-store outcome and/or make the
+  pull verdict parse terminal `status=failed`; add a regression fixture for this exact contradiction.
+- The run above validates installed runner/store/pull plumbing, not the Settings > Internal > Test Console UI path.
+  Current code has no owner-free launch seam to open the sheet and press a plan. Requested KPD seam: DEBUG/internal
+  launch-driven console open + one-plan autorun (or a deterministic XCUI method) with a ready/completed marker, so
+  Dex can close UI reachability without owner taps. No claim that the console sheet itself was visually reached.
+- Embedded BuildInfo reports `commit_sha=2b72363` / `build_tag=KPD-181...` while the installed source HEAD is
+  `d5c553607` because the later Dex version commit does not refresh KPD's static stamp; record this provenance split
+  when fixing the verdict gate.
+
 ### [DEX-174] KPD-177/179/180 clears ForEach; next TestConsoleView ShapeStyle compile blocker
 - status: OPEN
 - for: KPD
