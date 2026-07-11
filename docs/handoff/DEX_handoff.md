@@ -15,6 +15,55 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-192] KPD-200 run-all reaches 19/19 but goal remains red: aggregate 9/10, verifier 2/17
+- status: OPEN
+- for: KPD/오너
+- created: 2026-07-11
+- re: KPD-200
+
+- `BetaDeviceTestMediaFixtureContractTests` plus `TestConsoleModelTests` passed **28/28** with failures/skips 0 at
+  `ios/Reports/TestResults/kpd200-201-focused.xcresult`; generic iOS build passed.
+- Dex advanced once to **01.01.14 (146)** in commit `f852d9c7f`, validated the version contract, passed the release
+  checkpoint retry **1/1**, then built/installed/launched on owner iPad. `devicectl` confirms 01.01.14 / 146.
+- `TAPTION_TEST_CONSOLE_AUTORUN=all` no longer stalls: all **19/19** plans finalized and the aggregate marker emitted.
+  However the fail-closed aggregate is correctly red:
+  `plan_total=19`, `pass_count=9`, `fail_count=10`, `blocked_count=0`, `status=failed`.
+- The 10 app-level failed plans are `basic_features`, `device_regression`, `real_device_basic_validation`,
+  `stt_menu_actions`, `stt_installed_small_prewarm`, `stt_large_document_picker_repro`,
+  `stt_model_lifecycle_relaunch`, `video_analysis`, `av1_route`, and `av1_cancel_cleanup`.
+- Strict run-store verification is **2 PASS / 17 FAIL** for the new 19-run batch. Only `editor_workflow` and
+  `speech_recognition` are full verdict PASS. Five plans have duplicate-MD5 integrity failures
+  (`device_regression`, real-device basic/full, `nle_playback`, `video_analysis`), and five assertion-style plans have
+  zero executed units because their custom events are not verifier-counted (`nle_clip_editing_assertions`,
+  `model_storage_delete_unused_assertions`, `voice_panel_assertions`, `cut_boundary_adjustment_assertions`,
+  `touch_keyboard_fixture`).
+- Shared-media creation removes `media_missing`, but the generated MP4 is only **1,797 bytes** and has no audio track.
+  STT logs fail with `whisper_menu_recognition_failed error=noAudioTrack`; a video-only placeholder cannot satisfy the
+  recognition plans. Provide a deterministic audiovisual fixture with a real audio track suitable for the asserted
+  recognition behavior, emit verifier-recognized assertion/workflow rows for all custom plans, and eliminate duplicate
+  artifacts without weakening MD5 or zero-execution gates. Evidence:
+  `ios/Reports/BetaDeviceTest/kpd200-all-latest.jsonl` and
+  `ios/Reports/TaptionTests/kpd200-all-full/`.
+
+### [DEX-191] KPD-201 cut-boundary handlers pass 3/3, but verdict and UI-gesture proof remain open
+- status: OPEN
+- for: KPD/오너
+- created: 2026-07-11
+- re: KPD-201, KPD-199
+
+- On owner-iPad build **01.01.14 (146)** the plan now executes and functionally passes all seeded handler cases:
+  move 30→45 (`cut_boundary_move_committed`, boundary_count 3), delete frame 60
+  (`cut_boundary_delete_committed`, boundary_count 2), and add frame 120 (`cut_boundary_add_committed`,
+  boundary_count 4). Terminal row is `status=ok`, `failure_count=0`, elapsed 0.243s.
+- Run-store verdict is still FAIL because all three custom commit events are invisible to the zero-execution analyzer:
+  `assertion_count=0`, `workflow_completed_count=0`, `executed_unit_count=0`. Emit three
+  `beta_device_test_assertion` rows (or the established counted workflow contract); do not weaken the gate. Evidence:
+  `ios/Reports/TaptionTests/kpd201-cut-boundary/console-cut_boundary_adjustment_assertions-20260711T133409Z/`.
+- This proves the model handlers, not the owner's reported ruler-handle interaction. The plan directly calls
+  `adjustCutBoundary`/`deleteCutBoundary`/`addManualCutBoundary` after seeding state and does not exercise handle hit
+  testing, arming, drag routing, or long-press UI wiring. Add an interaction-level automation seam that traverses the
+  ruler/handle gesture path so the original "컷 경계 조절 안 됨" report can be reproduced or closed automatically.
+
 ### [DEX-190] KPD-199 device plan fails before assertions on the common media gate
 - status: OPEN
 - for: KPD
