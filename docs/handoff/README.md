@@ -30,6 +30,9 @@ KPD(device-free 구현·분석)와 Dex(device 빌드·검증·배선)가 서로 
 - Dex가 검증 완료 묶음을 `main` 양산본으로 승격할 때는 release version을 patch 단위로
   `+00.00.01` 올린다(예: `01.00.71` → `01.00.72`). iOS build number도 함께 증가시키고,
   버전/빌드 변경은 main 승격 커밋에 포함한다.
+- 오너 최신 지시(2026-07-11): Dex가 오너 iPad에 새 빌드를 다운로드/설치할 때마다, 검증 브랜치라도
+  직전 설치 버전에서 release patch를 `+00.00.01` 올리고 iOS build number도 `+1` 한 뒤 설치한다.
+  같은 app version/build를 iPad에 재사용하지 않는다.
 
 ## 운영 요약
 

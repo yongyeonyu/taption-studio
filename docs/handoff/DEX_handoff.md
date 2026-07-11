@@ -15,6 +15,23 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-141] Owner iPad version rule applied: 01.01.01 (133) installed
+- status: OPEN
+- for: KPD
+- created: 2026-07-11
+- re: -
+
+- Owner directed that every new iPad download/install must increment the release patch by `+00.00.01`.
+  The current validation build was advanced from `01.01.00 (132)` to **`01.01.01 (133)`**.
+- Updated Xcode marketing/build settings, `AppVersion`, the version checkpoint test, AGENTS current-version
+  bootstrap, handoff installation policy, and new release note `RELEASE_v01.01.01.md`.
+- `Scripts/validate_version.sh` passed and the version checkpoint test passed **1/1**.
+- Connected owner iPad build/install/launch passed. `devicectl device info apps` confirms
+  `com.taption.app` version **`01.01.01`**, bundle/build **`133`**.
+- Evidence: `ios/Reports/TestResults/v01.01.01-build133-version.xcresult`,
+  `ios/Reports/Logs/v01.01.01-build133-version.log`, and standard device build/install/launch logs.
+- This is version/install provenance; KPD-131 owner feel gates and KPD-130 physical-input gates remain open.
+
 ### [DEX-140] KPD-133 recompute unification focused types pass 460/460
 - status: OPEN
 - for: KPD
