@@ -144,6 +144,237 @@ final class NLEMultisourceCompositionBuilderTests: XCTestCase {
         }
     }
 
+    // MARK: - Superseded rebuild early bail-out (coalescing by cancellation)
+
+    /// The pure coalescing decision: only the latest requested generation
+    /// should build; a burst of N requests collapses to exactly one build.
+    func testShouldBuildOnlyForLatestRequestedGeneration() {
+        XCTAssertFalse(NLEMultisourceCompositionBuilder.shouldBuild(
+            startedGeneration: 2,
+            latestRequestedGeneration: 11
+        ))
+        XCTAssertTrue(NLEMultisourceCompositionBuilder.shouldBuild(
+            startedGeneration: 11,
+            latestRequestedGeneration: 11
+        ))
+        let latestGeneration = 5
+        let generationsThatBuild = (1...latestGeneration).filter { generation in
+            NLEMultisourceCompositionBuilder.shouldBuild(
+                startedGeneration: generation,
+                latestRequestedGeneration: latestGeneration
+            )
+        }
+        XCTAssertEqual(generationsThatBuild, [latestGeneration])
+    }
+
+    /// A rebuild already superseded when it starts throws `.superseded` before
+    /// requesting or loading any asset — no expensive work is performed.
+    func testSupersededBuildBailsBeforeLoadingAnyAsset() async {
+        let clip = mappedClip(
+            id: "clip_superseded",
+            sourceURL: temporaryURL(filename: "never-loaded.mp4"),
+            displayName: "never-loaded.mp4",
+            timelineStartFrame: 0,
+            timelineEndFrame: 20,
+            sourceStartFrame: 0,
+            sourceFrameCount: 20,
+            sourceMediaFrameCount: 60
+        )
+        var assetForClipCallCount = 0
+        do {
+            _ = try await NLEMultisourceCompositionBuilder.build(
+                clips: [clip],
+                assetForClip: { clip in
+                    assetForClipCallCount += 1
+                    return try XCTUnwrap(clip.sourceURL.map(AVURLAsset.init(url:)))
+                },
+                timelineFPS: 30,
+                isSuperseded: { true }
+            )
+            XCTFail("Expected a superseded build to throw")
+        } catch let error as NLEMultisourceCompositionBuilder.BuildError {
+            XCTAssertEqual(error, .superseded)
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+        XCTAssertEqual(assetForClipCallCount, 0)
+    }
+
+    /// When a newer generation supersedes the build mid-way, the remaining
+    /// clips' asset load + track insertion are skipped: only clips processed
+    /// before supersession were loaded.
+    func testSupersededMidBuildStopsRemainingClipWork() async throws {
+        let firstURL = temporaryURL(filename: "mid-first.mp4")
+        try await makeTinyVideo(at: firstURL, frameCount: 60)
+        let firstClip = mappedClip(
+            id: "clip_first",
+            sourceURL: firstURL,
+            displayName: "mid-first.mp4",
+            timelineStartFrame: 0,
+            timelineEndFrame: 20,
+            sourceStartFrame: 0,
+            sourceFrameCount: 20,
+            sourceMediaFrameCount: 60
+        )
+        let secondClip = mappedClip(
+            id: "clip_second",
+            sourceURL: temporaryURL(filename: "mid-second-never-loaded.mp4"),
+            displayName: "mid-second-never-loaded.mp4",
+            order: 1,
+            timelineStartFrame: 20,
+            timelineEndFrame: 30,
+            sourceStartFrame: 0,
+            sourceFrameCount: 10,
+            sourceMediaFrameCount: 60
+        )
+        // isSuperseded is polled once before the composition and once at the top
+        // of each clip iteration: poll 1 = pre-composition, poll 2 = clip 1,
+        // poll 3 = clip 2. Report supersession on poll 3 so clip 1 finishes but
+        // clip 2 is skipped.
+        var supersededPollCount = 0
+        var loadedClipIDs: [String] = []
+        do {
+            _ = try await NLEMultisourceCompositionBuilder.build(
+                clips: [firstClip, secondClip],
+                assetForClip: { clip in
+                    loadedClipIDs.append(clip.id)
+                    return try XCTUnwrap(clip.sourceURL.map(AVURLAsset.init(url:)))
+                },
+                timelineFPS: 30,
+                isSuperseded: {
+                    supersededPollCount += 1
+                    return supersededPollCount >= 3
+                }
+            )
+            XCTFail("Expected a superseded build to throw")
+        } catch let error as NLEMultisourceCompositionBuilder.BuildError {
+            XCTAssertEqual(error, .superseded)
+        }
+        XCTAssertEqual(loadedClipIDs, ["clip_first"])
+    }
+
+    /// A burst of N generations where only the latest survives produces exactly
+    /// one composition, and it is identical to a lone, non-coalesced build of
+    /// the same clips — proving coalescing does not change the final output.
+    func testBurstBuildsOnlyLatestGenerationIdenticalToNonCoalescedResult() async throws {
+        let firstURL = temporaryURL(filename: "burst-first.mp4")
+        let secondURL = temporaryURL(filename: "burst-second.mp4")
+        try await makeTinyVideo(at: firstURL, frameCount: 60)
+        try await makeTinyVideo(at: secondURL, frameCount: 45)
+        let clips = [
+            mappedClip(
+                id: "clip_first",
+                sourceURL: firstURL,
+                displayName: "burst-first.mp4",
+                timelineStartFrame: 0,
+                timelineEndFrame: 20,
+                sourceStartFrame: 10,
+                sourceFrameCount: 20,
+                sourceMediaFrameCount: 60
+            ),
+            mappedClip(
+                id: "clip_second",
+                sourceURL: secondURL,
+                displayName: "burst-second.mp4",
+                order: 1,
+                timelineStartFrame: 20,
+                timelineEndFrame: 30,
+                sourceStartFrame: 5,
+                sourceFrameCount: 10,
+                sourceMediaFrameCount: 45
+            )
+        ]
+        let assetForClip: (AISSProjectMappedClip) async throws -> AVAsset = { clip in
+            try XCTUnwrap(clip.sourceURL.map(AVURLAsset.init(url:)))
+        }
+
+        // Reference: a lone build that nothing supersedes.
+        let reference = try await NLEMultisourceCompositionBuilder.build(
+            clips: clips,
+            assetForClip: assetForClip,
+            timelineFPS: 30
+        )
+
+        let latestGeneration = 5
+        var builtCompositionCount = 0
+        var latestComposition: AVMutableComposition?
+        for generation in 1...latestGeneration {
+            let shouldSurvive = NLEMultisourceCompositionBuilder.shouldBuild(
+                startedGeneration: generation,
+                latestRequestedGeneration: latestGeneration
+            )
+            do {
+                let composition = try await NLEMultisourceCompositionBuilder.build(
+                    clips: clips,
+                    assetForClip: assetForClip,
+                    timelineFPS: 30,
+                    isSuperseded: { !shouldSurvive }
+                )
+                builtCompositionCount += 1
+                latestComposition = composition
+                XCTAssertTrue(shouldSurvive, "Only the latest generation should build")
+            } catch let error as NLEMultisourceCompositionBuilder.BuildError {
+                XCTAssertEqual(error, .superseded)
+                XCTAssertFalse(shouldSurvive, "The latest generation must never bail")
+            }
+        }
+
+        XCTAssertEqual(builtCompositionCount, 1)
+        let surviving = try XCTUnwrap(latestComposition)
+        try await assertIdenticalVideoSegments(surviving, reference)
+    }
+
+    private func assertIdenticalVideoSegments(
+        _ produced: AVMutableComposition,
+        _ reference: AVMutableComposition,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) async throws {
+        let producedTracks = try await produced.loadTracks(withMediaType: .video)
+        let referenceTracks = try await reference.loadTracks(withMediaType: .video)
+        XCTAssertEqual(producedTracks.count, referenceTracks.count, "video track count", file: file, line: line)
+        for (producedTrack, referenceTrack) in zip(producedTracks, referenceTracks) {
+            XCTAssertEqual(
+                producedTrack.segments.count,
+                referenceTrack.segments.count,
+                "segment count",
+                file: file,
+                line: line
+            )
+            for (producedSegment, referenceSegment) in zip(producedTrack.segments, referenceTrack.segments) {
+                XCTAssertEqual(producedSegment.isEmpty, referenceSegment.isEmpty, file: file, line: line)
+                XCTAssertEqual(
+                    producedSegment.timeMapping.target.start.seconds,
+                    referenceSegment.timeMapping.target.start.seconds,
+                    accuracy: 0.0001,
+                    file: file,
+                    line: line
+                )
+                XCTAssertEqual(
+                    producedSegment.timeMapping.target.duration.seconds,
+                    referenceSegment.timeMapping.target.duration.seconds,
+                    accuracy: 0.0001,
+                    file: file,
+                    line: line
+                )
+                XCTAssertEqual(
+                    producedSegment.timeMapping.source.start.seconds,
+                    referenceSegment.timeMapping.source.start.seconds,
+                    accuracy: 0.0001,
+                    file: file,
+                    line: line
+                )
+                XCTAssertEqual(
+                    producedSegment.timeMapping.source.duration.seconds,
+                    referenceSegment.timeMapping.source.duration.seconds,
+                    accuracy: 0.0001,
+                    file: file,
+                    line: line
+                )
+            }
+        }
+    }
+
     private func temporaryURL(filename: String) -> URL {
         FileManager.default.temporaryDirectory
             .appendingPathComponent("NLEMultisourceCompositionBuilderTests", isDirectory: true)
