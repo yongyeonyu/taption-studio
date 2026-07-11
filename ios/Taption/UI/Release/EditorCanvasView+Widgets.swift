@@ -820,10 +820,17 @@ extension EditorCanvasView {
                     isWhisperRecognitionPopupPresented = false
                     isWaveformVADPopupPresented = true
                 },
-                isVideoAnalysisRunning: {
-                    if case .loading = waveformSpeechRegionLoadState { return true }
-                    return clipAnalysisProgress != nil
-                }(),
+                // VAD analysis is a separate mode from video / cut analysis, so a
+                // VAD run keeps the video-analysis indicator at 0 / off
+                // (owner: "vad 분석시 영상 분석 값은 0으로"). Only a real clip / cut
+                // analysis (published clipAnalysisProgress) lights this up.
+                isVideoAnalysisRunning: BottomMenuProgressPresentation.videoAnalysisIndicatorActive(
+                    isVADSpeechRegionLoading: {
+                        if case .loading = waveformSpeechRegionLoadState { return true }
+                        return false
+                    }(),
+                    clipAnalysisProgress: clipAnalysisProgress
+                ),
                 clipAnalysisProgress: clipAnalysisProgress,
                 onVoice: {
                     switch VoiceInputMenuContextResolver.primaryToolbarButtonAction(

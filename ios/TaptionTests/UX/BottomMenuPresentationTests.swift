@@ -79,6 +79,40 @@ struct BottomMenuPresentationTests {
         #expect(BottomMenuProgressPresentation.visibleFillFraction(1.4) == 1)
     }
 
+    @Test func vadRunKeepsVideoAnalysisIndicatorAtZero() {
+        // While VAD (speech-region) analysis runs, the video-analysis indicator
+        // must read 0 / off — VAD and video/cut analysis are separate modes
+        // (owner: "vad 분석시 영상 분석 값은 0으로").
+        #expect(
+            BottomMenuProgressPresentation.videoAnalysisIndicatorActive(
+                isVADSpeechRegionLoading: true,
+                clipAnalysisProgress: nil
+            ) == false
+        )
+        // A VAD run never publishes clipAnalysisProgress, but even a stale value
+        // must not be misread as VAD lighting up video analysis: only a real
+        // clip/cut analysis fraction counts.
+        #expect(
+            BottomMenuProgressPresentation.videoAnalysisIndicatorActive(
+                isVADSpeechRegionLoading: false,
+                clipAnalysisProgress: 0
+            ) == true
+        )
+        #expect(
+            BottomMenuProgressPresentation.videoAnalysisIndicatorActive(
+                isVADSpeechRegionLoading: false,
+                clipAnalysisProgress: 0.5
+            ) == true
+        )
+        // Idle: nothing running.
+        #expect(
+            BottomMenuProgressPresentation.videoAnalysisIndicatorActive(
+                isVADSpeechRegionLoading: false,
+                clipAnalysisProgress: nil
+            ) == false
+        )
+    }
+
     @Test func exitMenuUsesTextOnlyChromeInsteadOfDestructiveRole() {
         #expect(BottomMenuItemPresentation.exitChromePolicy == "textOnly")
         #expect(BottomMenuItemPresentation.exitButtonRole == nil)

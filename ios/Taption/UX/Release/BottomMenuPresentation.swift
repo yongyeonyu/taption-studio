@@ -72,6 +72,23 @@ enum BottomMenuProgressPresentation {
         guard progressFraction.isFinite else { return minimumVisibleFillFraction }
         return min(1, max(minimumVisibleFillFraction, CGFloat(progressFraction)))
     }
+
+    /// Whether the bottom "Video Analysis" (영상 분석) indicator should read as
+    /// running. VAD (speech-region) analysis is a SEPARATE mode from video / cut
+    /// analysis, so a VAD run must NOT light up the video-analysis indicator —
+    /// while VAD is running the video-analysis value is 0 / off
+    /// (owner: "vad 분석시 영상 분석 값은 0으로"). Only an actual clip / cut
+    /// analysis (a published `clipAnalysisProgress`) counts as video analysis.
+    static func videoAnalysisIndicatorActive(
+        isVADSpeechRegionLoading: Bool,
+        clipAnalysisProgress: Double?
+    ) -> Bool {
+        // `isVADSpeechRegionLoading` is intentionally ignored for the truthiness:
+        // it is a parameter only so callers/tests document that a VAD run maps to
+        // the 0/off state and never re-enters this indicator.
+        _ = isVADSpeechRegionLoading
+        return clipAnalysisProgress != nil
+    }
 }
 
 enum WhisperRecognitionMenuPresentation {
