@@ -2193,6 +2193,70 @@ final class TaptionUITests: XCTestCase {
     }
 
     @MainActor
+    func testNLEClipLeadingTrimEdgeAutoScrollConsumesViewportAndCommits() throws {
+        let app = launchAppWithStagedBetaDeviceFixture(
+            extraEnvironment: [
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
+                "AISS_FORCE_NLE_MULTICLIP_FIXTURE": "1",
+                "AISS_NLE_CLIP_TRIM_HANDLES": "1",
+                "TAPTION_BETA_DEVICE_TEST_PLAN": "touch_keyboard_fixture",
+                "TAPTION_BETA_DEVICE_TEST_DURATION": "60",
+                "TAPTION_BETA_DEVICE_TEST_VISUAL_SNAPSHOTS": "0",
+                "TAPTION_XCUI_NLE_CLIP_EDGE_AUTO_SCROLL_PROBE": "1"
+            ]
+        )
+
+        let strip = app.descendants(matching: .any)["strip.nle_clips"].firstMatch
+        XCTAssertTrue(strip.waitForExistence(timeout: 8), "Missing NLE clip strip")
+        let clipButtons = app.descendants(matching: .any).matching(
+            NSPredicate(format: "identifier BEGINSWITH %@", "button.nle_clip.")
+        )
+        XCTAssertGreaterThanOrEqual(clipButtons.count, 2, "Missing forced NLE clip buttons")
+        let leftClip = clipButtons.element(boundBy: 0)
+        let rightClip = clipButtons.element(boundBy: 1)
+        XCTAssertTrue(leftClip.waitForExistence(timeout: 8), "Missing left NLE clip")
+        XCTAssertTrue(rightClip.waitForExistence(timeout: 8), "Missing right NLE clip")
+
+        let zoomIn = app.descendants(matching: .any)["button.trackpad.zoom_in"].firstMatch
+        XCTAssertTrue(zoomIn.waitForExistence(timeout: 8), "Missing zoom-in button")
+        zoomIn.tap()
+        zoomIn.tap()
+
+        // Re-arm clip transport after zoom: the zoom tool intentionally starts
+        // ordinary timeline navigation, so `>>` otherwise remains a subtitle
+        // boundary jump even though the fixture has a selected clip.
+        leftClip.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.5)).tap()
+
+        let nextCut = app.descendants(matching: .any)["button.video.nextCut"].firstMatch
+        XCTAssertTrue(nextCut.waitForExistence(timeout: 8), "Missing next-clip transport")
+        nextCut.tap()
+        let selectedPredicate = NSPredicate(format: "value CONTAINS %@", "Selected clip")
+        expectation(for: selectedPredicate, evaluatedWith: rightClip)
+        let hittablePredicate = NSPredicate(format: "hittable == true")
+        expectation(for: hittablePredicate, evaluatedWith: rightClip)
+        waitForExpectations(timeout: 8)
+
+        let replay = app.descendants(matching: .any)["button.nle_clip.edge_auto_scroll_replay"].firstMatch
+        XCTAssertTrue(replay.waitForExistence(timeout: 8), "Missing clip edge auto-scroll replay")
+        XCTAssertTrue(replay.isHittable, "Clip edge auto-scroll replay is not hittable")
+        let widthBeforeDrag = rightClip.frame.width
+        replay.tap()
+
+        let clipWidthChanged = NSPredicate { _, _ in
+            // Replay contributes 24 pt of raw drag; require consumed edge
+            // movement beyond it from the immediate/display-link driver.
+            rightClip.exists && rightClip.frame.width < widthBeforeDrag - 30
+        }
+        expectation(for: clipWidthChanged, evaluatedWith: rightClip)
+        waitForExpectations(timeout: 8)
+
+        let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        screenshot.name = "nle-clip-leading-edge-auto-scroll-committed"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+    }
+
+    @MainActor
     func testNLEClipSplitLogsLatencyForcedFixture() throws {
         let app = launchAppWithLocalFixture(
             extraEnvironment: [

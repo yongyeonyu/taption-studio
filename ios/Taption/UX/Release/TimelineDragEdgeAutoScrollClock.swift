@@ -20,7 +20,12 @@ final class TimelineDragEdgeAutoScrollClock {
         self.onTick = onTick
     }
 
-    func start() {
+    func start(immediateTickInterval: TimeInterval? = nil) {
+        if let immediateTickInterval,
+           immediateTickInterval.isFinite,
+           immediateTickInterval > 0 {
+            onTick?(min(immediateTickInterval, maximumTickInterval))
+        }
         guard displayLink == nil else { return }
         let link = CADisplayLink(
             target: TimelineDragEdgeAutoScrollClockTargetProxy(target: self),

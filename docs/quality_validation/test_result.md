@@ -3,21 +3,37 @@
 ## Current verification snapshot
 
 - date: `2026-07-12`
-- validated candidate: `01.01.42 (174)`
+- validated candidate: `01.01.50 (182)`
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
-- installed app: `01.01.42 (174)`
-- release note: `docs/release_notes/RELEASE_v01.01.42.md`
+- installed app: `01.01.50 (182)`
+- release note: `docs/release_notes/RELEASE_v01.01.50.md`
 - live queue: `docs/planning_queue/ACTION_ITEMS.md`
 
 ### Source and build
 
 - `git diff --check`: PASS.
-- `Scripts/validate_version.sh`: `Version OK: 01.01.42`.
+- `Scripts/validate_version.sh`: `Version OK: 01.01.50`.
+- connected-iPad edge policy/state/clock tests: `50/50` PASS.
+- connected-iPad clip edge integration replay: `1/1` PASS.
 - focused video-analysis Python tests: `16/16` PASS.
 - connected-iPad version and cut-detection policy tests: `21/21` PASS.
 - generic Taption build: PASS,
   `ios/Reports/Logs/video-analysis-generic-build.log`.
 - connected-device build, install and selected workflows: PASS.
+
+### Current 182 clip-strip edge auto-scroll behavior
+
+- Raw trim-handle coordinate drag and model commit were proven separately;
+  XCUI arbitration across the overlapping trim/merge/clip gestures is not used
+  as proof of stationary edge consumption.
+- Probe-only on-device replay drove the production trim preview, session,
+  clock, fixed-center seek, ghost and model commit path.
+- Edge x=`1362` in a `1366`-point viewport produced repeated consumed ticks;
+  session frame advanced `900 -> 1110` and both ghost/model commits applied
+  leading/shorten `210` frames.
+- Evidence: `ios/Reports/BetaDeviceTest/clip-edge-auto-scroll-182/latest.jsonl`,
+  `ios/Reports/Logs/clip-edge-auto-scroll-ui-test-182.log`, and
+  `docs/handoff/screenshots/v01.01.50-nle-clip-edge-auto-scroll.png`.
 
 ### Current 174 video-analysis behavior
 

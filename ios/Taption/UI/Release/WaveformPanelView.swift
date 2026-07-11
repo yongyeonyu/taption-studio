@@ -2,6 +2,7 @@ import SwiftUI
 import Combine
 
 struct WaveformPanelView: View {
+    private static let timelineViewportCoordinateSpaceName = "waveform.timeline.viewport"
     @Environment(\.appUILocalization) private var appUILocalization
     let cache: WaveformLowResolutionCache
     let loadState: WaveformLoadState
@@ -213,6 +214,7 @@ struct WaveformPanelView: View {
                     _ = livePlaybackRevision
                 }
                 .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
+                .coordinateSpace(name: Self.timelineViewportCoordinateSpaceName)
             }
         }
         .overlay(alignment: .topLeading) {
@@ -475,6 +477,13 @@ struct WaveformPanelView: View {
                     moveAvailability: availability.moveAvailability,
                     totalFrames: resolvedTotalFrames,
                     layout: layout,
+                    viewportState: $viewportState,
+                    dragCoordinateSpaceName: Self.timelineViewportCoordinateSpaceName,
+                    currentFrame: videoState.currentFrame,
+                    onEdgeAutoScrollFrameNudge: { frame, finished in
+                        onClipSliceEditTargetFocusedAtFrame(frame)
+                        onScrubToFrame?(frame, finished)
+                    },
                     onSelectClip: { clipID in
                         onClipSliceEditTargetActivated()
                         onSelectNLEClip(clipID)

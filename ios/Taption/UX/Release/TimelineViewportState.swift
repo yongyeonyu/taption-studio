@@ -103,12 +103,14 @@ struct TimelineViewportState: Equatable, Sendable {
     /// Nudges the viewport by a small offset delta without resetting the pan
     /// gesture anchor. Used by continuous drivers (e.g. drag-edge
     /// auto-scroll) that apply per-tick deltas outside of a user pan gesture.
+    @discardableResult
     mutating func nudgeContentOffset(
         by delta: CGFloat,
         viewportWidth: CGFloat,
         contentWidth: CGFloat
-    ) {
-        guard delta.isFinite, delta != 0 else { return }
+    ) -> CGFloat {
+        guard delta.isFinite, delta != 0 else { return 0 }
+        let previousOffset = contentOffsetX
         releasePlaybackFollow()
         contentOffsetX = Self.clampedContentOffset(
             viewportWidth: viewportWidth,
@@ -116,6 +118,7 @@ struct TimelineViewportState: Equatable, Sendable {
             requestedContentOffsetX: contentOffsetX + delta
         )
         panStartContentOffsetX = contentOffsetX
+        return contentOffsetX - previousOffset
     }
 
     mutating func resetToFit() {

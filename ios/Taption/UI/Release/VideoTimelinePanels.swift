@@ -1176,6 +1176,13 @@ struct SubtitleSegmentsPanelView: View {
     }
 }
 
+@MainActor
+private final class NLEClipTrimEdgeAutoScrollSession {
+    var isActive = false
+    var dragScreenX: CGFloat = 0
+    var currentFrame = 0
+}
+
 struct NLEClipStripView: View {
     static let height: CGFloat = 34
     private static let selectedMinimumWidth: CGFloat = 148
@@ -1187,6 +1194,10 @@ struct NLEClipStripView: View {
     let moveAvailability: NLEMulticlipTimelinePlanner.ClipMoveAvailability?
     let totalFrames: Int
     let layout: TimelineViewportLayout
+    @Binding var viewportState: TimelineViewportState
+    let dragCoordinateSpaceName: String
+    let currentFrame: Int
+    let onEdgeAutoScrollFrameNudge: (Int, Bool) -> Void
     let onSelectClip: (String) -> Void
     let onMoveClip: (
         NLEMulticlipTimelinePlanner.ClipMoveDirection
@@ -1214,8 +1225,14 @@ struct NLEClipStripView: View {
     ) -> Void = { _, _ in }
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @State private var trimEdgeAutoScrollClock = TimelineDragEdgeAutoScrollClock()
+    @State private var trimEdgeAutoScrollSession = NLEClipTrimEdgeAutoScrollSession()
     @State private var activeTrimInteractionState = NLEClipTrimStagedInteractionState.inactive
     @State private var activeTrimLongPressEdge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge?
+    @State private var activeTrimRawTranslationX: CGFloat?
+    @State private var activeTrimDragViewportX: CGFloat?
+    @State private var activeTrimAutoScrollTargetFrame: Int?
+    @State private var activeTrimConsumedContentOffsetDelta: CGFloat = 0
 
     var body: some View {
         ZStack(alignment: .leading) {
@@ -1229,6 +1246,25 @@ struct NLEClipStripView: View {
 
             ForEach(blocks) { block in
                 clipButton(block)
+            }
+
+            if ProcessInfo.processInfo.environment["TAPTION_XCUI_NLE_CLIP_EDGE_AUTO_SCROLL_PROBE"] == "1",
+               let selectedTrimBlock {
+                Button {
+                    runClipTrimEdgeAutoScrollReplay()
+                } label: {
+                    Color.clear
+                        .frame(width: 44, height: Self.height)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Replay clip trim edge auto-scroll")
+                .accessibilityIdentifier("button.nle_clip.edge_auto_scroll_replay")
+                .position(
+                    x: contentX(forFrame: selectedTrimBlock.timelineStartFrame),
+                    y: Self.height / 2
+                )
+                .zIndex(20)
             }
         }
         .frame(width: max(layout.contentWidth, layout.viewportWidth), height: Self.height)
@@ -1303,10 +1339,10 @@ struct NLEClipStripView: View {
             phase: trimPhase
         )
             .contentShape(Rectangle())
-            .highPriorityGesture(clipTrimMergeProposalGesture(edge: edge, totalFrames: totalFrames))
+            .highPriorityGesture(clipTrimDragGesture(edge: edge, totalFrames: totalFrames))
+            .simultaneousGesture(clipTrimMergeProposalGesture(edge: edge, totalFrames: totalFrames))
             .simultaneousGesture(clipPreviousGapDoubleTapGesture(edge: edge))
             .simultaneousGesture(clipTrimArmTapGesture(edge: edge))
-            .gesture(clipTrimDragGesture(edge: edge, totalFrames: totalFrames))
             .accessibilityLabel(edge == .leading ? "Trim clip leading edge" : "Trim clip trailing edge")
             .accessibilityValue(trimPhase.accessibilityValue)
             .accessibilityIdentifier(edge == .leading ? "handle.nle_clip.leading.trim" : "handle.nle_clip.trailing.trim")
@@ -1340,30 +1376,38 @@ struct NLEClipStripView: View {
         edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
         totalFrames: Int
     ) -> some Gesture {
-        DragGesture(minimumDistance: 2)
+        DragGesture(minimumDistance: 2, coordinateSpace: .named(dragCoordinateSpaceName))
             .onChanged { value in
                 guard activeTrimLongPressEdge != edge else { return }
+                if activeTrimRawTranslationX == nil {
+                    activeTrimConsumedContentOffsetDelta = 0
+                }
+                activeTrimRawTranslationX = value.translation.width
+                activeTrimDragViewportX = value.location.x
                 updateClipTrimDragPreview(
                     edge: edge,
-                    translationX: value.translation.width,
+                    translationX: effectiveClipTrimTranslation(value.translation.width),
                     totalFrames: totalFrames
                 )
+                updateClipTrimEdgeAutoScrollSession(dragScreenX: value.location.x)
             }
             .onEnded { value in
+                let effectiveTranslationX = effectiveClipTrimTranslation(value.translation.width)
                 if activeTrimLongPressEdge != edge {
                     logClipTrimGhostCommit(
                         edge: edge,
-                        translationX: value.translation.width,
+                        translationX: effectiveTranslationX,
                         totalFrames: totalFrames
                     )
                     commitClipTrimDrag(
                         edge: edge,
-                        translationX: value.translation.width,
+                        translationX: effectiveTranslationX,
                         totalFrames: totalFrames
                     )
                 }
                 activeTrimInteractionState = .inactive
                 onClipTrimGhostPreview(nil, nil)
+                resetClipTrimAutoScrollState()
             }
     }
 
@@ -1408,6 +1452,7 @@ struct NLEClipStripView: View {
             case .first(true), .second(true, _):
                 activeTrimLongPressEdge = edge
                 activeTrimInteractionState = .inactive
+                resetClipTrimAutoScrollState()
                 // A merge long-press is not a boundary trim: drop any shadow the
                 // drag preview may have started so the two gestures don't fight.
                 onClipTrimGhostPreview(nil, nil)
@@ -1471,7 +1516,174 @@ struct NLEClipStripView: View {
             translationX: translationX,
             totalFrames: totalFrames
         ) {
+            activeTrimAutoScrollTargetFrame = ghost.ghostBoundaryFrame
             onClipTrimGhostPreview(edge, ghost.ghostBoundaryFrame)
+        } else {
+            activeTrimAutoScrollTargetFrame = nil
+        }
+    }
+
+    private func consumeClipTrimAutoScroll(_ consumedContentOffsetDelta: CGFloat) {
+        guard consumedContentOffsetDelta.isFinite, consumedContentOffsetDelta != 0,
+              let edge = activeTrimInteractionState.edge,
+              let rawTranslationX = activeTrimRawTranslationX else {
+            return
+        }
+        activeTrimConsumedContentOffsetDelta += consumedContentOffsetDelta
+        updateClipTrimDragPreview(
+            edge: edge,
+            translationX: effectiveClipTrimTranslation(rawTranslationX),
+            totalFrames: totalFrames
+        )
+    }
+
+    private func effectiveClipTrimTranslation(_ rawTranslationX: CGFloat) -> CGFloat {
+        TimelineDragEdgeAutoScrollPolicy.effectiveDragTranslation(
+            rawTranslationX: rawTranslationX,
+            consumedContentOffsetDelta: activeTrimConsumedContentOffsetDelta
+        )
+    }
+
+    private func runClipTrimEdgeAutoScrollReplay() {
+        let edge = NLEMulticlipTimelinePlanner.ClipAdjustmentEdge.leading
+        let rawTranslationX: CGFloat = 24
+        activeTrimConsumedContentOffsetDelta = 0
+        activeTrimRawTranslationX = rawTranslationX
+        activeTrimDragViewportX = max(0, layout.viewportWidth - 4)
+        updateClipTrimDragPreview(
+            edge: edge,
+            translationX: rawTranslationX,
+            totalFrames: totalFrames
+        )
+        updateClipTrimEdgeAutoScrollSession(dragScreenX: max(0, layout.viewportWidth - 4))
+
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(500))
+            let effectiveTranslationX = effectiveClipTrimTranslation(rawTranslationX)
+            logClipTrimGhostCommit(
+                edge: edge,
+                translationX: effectiveTranslationX,
+                totalFrames: totalFrames
+            )
+            commitClipTrimDrag(
+                edge: edge,
+                translationX: effectiveTranslationX,
+                totalFrames: totalFrames
+            )
+            activeTrimInteractionState = .inactive
+            onClipTrimGhostPreview(nil, nil)
+            resetClipTrimAutoScrollState()
+        }
+    }
+
+    private func updateClipTrimEdgeAutoScrollSession(dragScreenX: CGFloat) {
+        trimEdgeAutoScrollSession.dragScreenX = dragScreenX
+        guard !trimEdgeAutoScrollSession.isActive else { return }
+
+        trimEdgeAutoScrollSession.isActive = true
+        trimEdgeAutoScrollSession.currentFrame = currentFrame
+        if ProcessInfo.processInfo.environment["TAPTION_XCUI_NLE_CLIP_EDGE_AUTO_SCROLL_PROBE"] == "1" {
+            AutomationLogger.shared.log(
+                "timeline_drag_edge_auto_scroll_probe",
+                fields: [
+                    "source": .string("nle_clip_trim_direct"),
+                    "phase": .string("session_start"),
+                    "drag_screen_x": .double(Double(dragScreenX)),
+                    "viewport_width": .double(Double(layout.viewportWidth)),
+                    "content_width": .double(Double(layout.contentWidth)),
+                    "current_frame": .int(currentFrame)
+                ]
+            )
+        }
+        trimEdgeAutoScrollClock.configure { dt in
+            let resolvedDragScreenX = trimEdgeAutoScrollSession.dragScreenX
+            let velocity = TimelineDragEdgeAutoScrollPolicy.contentOffsetVelocity(
+                dragScreenX: resolvedDragScreenX,
+                viewportWidth: layout.viewportWidth
+            )
+            if ProcessInfo.processInfo.environment["TAPTION_XCUI_NLE_CLIP_EDGE_AUTO_SCROLL_PROBE"] == "1" {
+                AutomationLogger.shared.log(
+                    "timeline_drag_edge_auto_scroll_probe",
+                    fields: [
+                        "source": .string("nle_clip_trim_direct"),
+                        "phase": .string("clock_tick"),
+                        "drag_screen_x": .double(Double(resolvedDragScreenX)),
+                        "viewport_width": .double(Double(layout.viewportWidth)),
+                        "velocity_points_per_sec": .double(Double(velocity)),
+                        "interval_sec": .double(dt)
+                    ]
+                )
+            }
+            guard velocity != 0 else { return }
+
+            let requestedDelta = velocity * CGFloat(dt)
+            let beforeOffset = viewportState.contentOffsetX
+            let consumedDelta: CGFloat
+            let navigationMode: String
+            if FixedCenterPlayheadScrollPolicy.isEnabled {
+                guard let nudge = TimelineDragEdgeAutoScrollPolicy.fixedCenterNudge(
+                    requestedContentOffsetDelta: requestedDelta,
+                    contentWidth: layout.contentWidth,
+                    totalFrames: totalFrames,
+                    currentFrame: trimEdgeAutoScrollSession.currentFrame
+                ) else { return }
+                trimEdgeAutoScrollSession.currentFrame = nudge.targetFrame
+                consumedDelta = nudge.consumedContentOffsetDelta
+                onEdgeAutoScrollFrameNudge(nudge.targetFrame, false)
+                navigationMode = "fixed_center_frame"
+            } else {
+                var transaction = Transaction(animation: nil)
+                transaction.disablesAnimations = true
+                var resolvedConsumedDelta: CGFloat = 0
+                withTransaction(transaction) {
+                    resolvedConsumedDelta = viewportState.nudgeContentOffset(
+                        by: requestedDelta,
+                        viewportWidth: layout.viewportWidth,
+                        contentWidth: layout.contentWidth
+                    )
+                }
+                consumedDelta = resolvedConsumedDelta
+                navigationMode = "viewport_offset"
+            }
+            guard consumedDelta != 0 else { return }
+
+            consumeClipTrimAutoScroll(consumedDelta)
+            if ProcessInfo.processInfo.environment["TAPTION_XCUI_NLE_CLIP_EDGE_AUTO_SCROLL_PROBE"] == "1" {
+                AutomationLogger.shared.log(
+                    "timeline_drag_edge_auto_scroll_tick",
+                    fields: [
+                        "source": .string("nle_clip_trim"),
+                        "target_frame": .int(activeTrimAutoScrollTargetFrame ?? -1),
+                        "drag_screen_x": .double(Double(resolvedDragScreenX)),
+                        "viewport_width": .double(Double(layout.viewportWidth)),
+                        "content_width": .double(Double(layout.contentWidth)),
+                        "velocity_points_per_sec": .double(Double(velocity)),
+                        "requested_delta_x": .double(Double(requestedDelta)),
+                        "consumed_delta_x": .double(Double(consumedDelta)),
+                        "content_offset_before_x": .double(Double(beforeOffset)),
+                        "content_offset_after_x": .double(Double(beforeOffset + consumedDelta)),
+                        "navigation_mode": .string(navigationMode),
+                        "status": .string("consumed")
+                    ]
+                )
+            }
+        }
+        // Apply one frame immediately so edge scrolling never waits for the
+        // second CADisplayLink callback (the first callback only seeds dt).
+        trimEdgeAutoScrollClock.start(immediateTickInterval: 1.0 / 60.0)
+    }
+
+    private func resetClipTrimAutoScrollState() {
+        let didAutoScroll = activeTrimConsumedContentOffsetDelta != 0
+        let finalAutoScrollFrame = trimEdgeAutoScrollSession.currentFrame
+        trimEdgeAutoScrollClock.stop()
+        trimEdgeAutoScrollSession.isActive = false
+        activeTrimRawTranslationX = nil
+        activeTrimDragViewportX = nil
+        activeTrimAutoScrollTargetFrame = nil
+        activeTrimConsumedContentOffsetDelta = 0
+        if didAutoScroll {
+            onEdgeAutoScrollFrameNudge(finalAutoScrollFrame, true)
         }
     }
 

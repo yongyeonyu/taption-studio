@@ -44,4 +44,54 @@ struct TimelineDragEdgeAutoScrollPolicyTests {
 
         #expect(abs(velocity - 702) < 0.001)
     }
+
+    @Test func consumedViewportMovementExtendsContentSpaceDrag() {
+        #expect(
+            TimelineDragEdgeAutoScrollPolicy.effectiveDragTranslation(
+                rawTranslationX: 40,
+                consumedContentOffsetDelta: -120
+            ) == 160
+        )
+        #expect(
+            TimelineDragEdgeAutoScrollPolicy.effectiveDragTranslation(
+                rawTranslationX: -40,
+                consumedContentOffsetDelta: 120
+            ) == -160
+        )
+    }
+
+    @Test func fixedCenterNudgeConvertsOffsetDirectionToPlayheadFrame() throws {
+        let later = try #require(
+            TimelineDragEdgeAutoScrollPolicy.fixedCenterNudge(
+                requestedContentOffsetDelta: -12,
+                contentWidth: 1_200,
+                totalFrames: 1_200,
+                currentFrame: 600
+            )
+        )
+        #expect(later.targetFrame == 612)
+        #expect(later.consumedContentOffsetDelta == -12)
+
+        let earlier = try #require(
+            TimelineDragEdgeAutoScrollPolicy.fixedCenterNudge(
+                requestedContentOffsetDelta: 12,
+                contentWidth: 1_200,
+                totalFrames: 1_200,
+                currentFrame: 600
+            )
+        )
+        #expect(earlier.targetFrame == 588)
+        #expect(earlier.consumedContentOffsetDelta == 12)
+    }
+
+    @Test func fixedCenterNudgeStopsAtTimelineBounds() {
+        #expect(
+            TimelineDragEdgeAutoScrollPolicy.fixedCenterNudge(
+                requestedContentOffsetDelta: -12,
+                contentWidth: 1_200,
+                totalFrames: 1_200,
+                currentFrame: 1_200
+            ) == nil
+        )
+    }
 }

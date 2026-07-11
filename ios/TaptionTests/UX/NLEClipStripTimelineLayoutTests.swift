@@ -77,9 +77,9 @@ struct NLEClipStripTimelineLayoutTests {
     @Test func clipStripSourceKeepsTrimHandlesOnlyAndLongPressProposalPath() throws {
         let source = try sourceText("Taption/UI/Release/VideoTimelinePanels.swift")
 
-        #expect(source.contains(".highPriorityGesture(clipTrimMergeProposalGesture(edge: edge, totalFrames: totalFrames))"))
+        #expect(source.contains(".highPriorityGesture(clipTrimDragGesture(edge: edge, totalFrames: totalFrames))"))
+        #expect(source.contains(".simultaneousGesture(clipTrimMergeProposalGesture(edge: edge, totalFrames: totalFrames))"))
         #expect(source.contains(".simultaneousGesture(clipTrimArmTapGesture(edge: edge))"))
-        #expect(source.contains(".gesture(clipTrimDragGesture(edge: edge, totalFrames: totalFrames))"))
         #expect(source.contains(".simultaneousGesture(clipMoveDragGesture(block: block, visualWidth: visualWidth))"))
         #expect(source.contains("NLEClipTrimArrowHandleView("))
         #expect(source.contains("SubtitleBoundaryArrowShape(edge: subtitleEdge)"))
@@ -120,6 +120,35 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(source.contains("NLEClipTrimStagedInteractionPolicy.commit("))
         #expect(dragGestureSource.contains("commitClipTrimDrag("))
         #expect(commitSource.contains("onAdjustClip(commit.edge, commit.direction, commit.frameDelta)"))
+        #expect(changedSource.contains("updateClipTrimEdgeAutoScrollSession(dragScreenX: value.location.x)"))
+        #expect(sourceOrder(
+            in: String(changedSource),
+            first: "updateClipTrimDragPreview(",
+            second: "updateClipTrimEdgeAutoScrollSession(dragScreenX: value.location.x)"
+        ))
+        #expect(source.contains("trimEdgeAutoScrollClock.start(immediateTickInterval: 1.0 / 60.0)"))
+        #expect(source.contains("trimEdgeAutoScrollClock.stop()"))
+        #expect(source.contains("trimEdgeAutoScrollSession.currentFrame = nudge.targetFrame"))
+        #expect(source.contains("button.nle_clip.edge_auto_scroll_replay"))
+        #expect(source.contains("runClipTrimEdgeAutoScrollReplay()"))
+    }
+
+    @Test func edgeAutoScrollModifierStartsWhenItAppearsAlreadyActive() throws {
+        let source = try sourceText("Taption/UI/Release/SubtitleFrameTrackView.swift")
+        let modifierSource = try sourceSlice(
+            in: source,
+            from: "struct TimelineDragEdgeAutoScrollModifier: ViewModifier {",
+            to: "struct SubtitleTimelineTextLayoutPass {"
+        )
+        let appearSource = try sourceSlice(
+            in: String(modifierSource),
+            from: ".onAppear {",
+            to: ".onChange(of: isActive)"
+        )
+
+        #expect(appearSource.contains("refreshTick()"))
+        #expect(appearSource.contains("if isActive"))
+        #expect(appearSource.contains("clock.start()"))
     }
 
     @Test func waveformPanelHostsUnifiedClipStripOverlay() throws {

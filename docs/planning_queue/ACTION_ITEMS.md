@@ -7,10 +7,10 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 ## Current truth
 
 - canonical branch: `main`
-- current validated candidate: `01.01.40 (172)`
+- current validated candidate: `01.01.50 (182)`
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
-- iPad installed app: `01.01.40 (172)`
-- next iPad app install: `01.01.41 (173)` 이상
+- iPad installed app: `01.01.50 (182)`
+- next iPad app install: `01.01.51 (183)` 이상
 - paid-upfront public release, no ads
 - public v1 device scope: iPad landscape + portrait
 - current executor/final integrator: Dex. KPD heartbeat/delegation is stopped.
@@ -41,6 +41,11 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 - real saved-project browser row: XCUITest `1/1` PASS; prefetch load `14ms`,
   tap-to-shell `33ms`, first subtitle paint/media ready `39ms`, open complete
   `39ms`; row/open screenshots retained on `01.01.40 (172)`.
+- clip-strip leading-trim edge auto-scroll: device policy/state/clock tests
+  `50/50` PASS and on-device integration replay `1/1` PASS. The fixed-center
+  driver consumed repeated edge ticks from frame `900 -> 1110`; ghost and
+  model commit both applied `210` frames. Raw coordinate drag/hit proof and
+  deterministic replay proof remain separate evidence surfaces.
 
 ## Priority 1 — current-session device inputs
 
@@ -87,12 +92,6 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   open until observed on the current build.
 
 ## Priority 2 — implementable engineering work
-
-### Clip-strip edge auto-scroll
-
-- Wire the landed edge auto-scroll policy to clip-strip trim gestures.
-- Preserve subtitle-track behavior and frame-exact trim/undo contracts.
-- Validate focused policy tests, generic build and connected-iPad edge drag.
 
 ### Recognition lifecycle and quality
 
