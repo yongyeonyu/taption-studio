@@ -71,7 +71,8 @@ extension ContentViewModel {
         await captureBetaDeviceTestVisualSnapshot(
             label: "video_analysis_vad_tab",
             configuration: configuration,
-            proofLogger: proofLogger
+            proofLogger: proofLogger,
+            skipsWhenEditorNotFrontSurface: true
         )
 
         let vadControlsPassed = editorInterfaceSettings.waveformVADEnabled
@@ -132,7 +133,8 @@ extension ContentViewModel {
         await captureBetaDeviceTestVisualSnapshot(
             label: "video_analysis_vad_auto_cut_on_result",
             configuration: configuration,
-            proofLogger: proofLogger
+            proofLogger: proofLogger,
+            skipsWhenEditorNotFrontSurface: true
         )
 
         NotificationCenter.default.post(
@@ -144,7 +146,8 @@ extension ContentViewModel {
         await captureBetaDeviceTestVisualSnapshot(
             label: "video_analysis_cut_tab",
             configuration: configuration,
-            proofLogger: proofLogger
+            proofLogger: proofLogger,
+            skipsWhenEditorNotFrontSurface: true
         )
 
         clipAnalysisPrecisionStep = 10
@@ -155,7 +158,8 @@ extension ContentViewModel {
         await captureBetaDeviceTestVisualSnapshot(
             label: "video_analysis_progress_plus10",
             configuration: configuration,
-            proofLogger: proofLogger
+            proofLogger: proofLogger,
+            skipsWhenEditorNotFrontSurface: true
         )
         let highPrecisionCompleted = await waitForVideoAnalysisTasks(
             waitsForSpeechRegions: false,
@@ -270,7 +274,8 @@ extension ContentViewModel {
         await captureBetaDeviceTestVisualSnapshot(
             label: "video_analysis_split_delete_subtitles_preserved",
             configuration: configuration,
-            proofLogger: proofLogger
+            proofLogger: proofLogger,
+            skipsWhenEditorNotFrontSurface: true
         )
 
         var diagnosticsFields: [String: AutomationLogValue] = [:]

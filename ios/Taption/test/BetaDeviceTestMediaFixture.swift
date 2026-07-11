@@ -2,6 +2,7 @@ import Foundation
 
 #if DEBUG
 import AVFoundation
+import CoreMedia
 import CoreVideo
 
 /// DEX-178 fix #1: a deterministic, owner-free media + subtitle fixture for the
@@ -57,6 +58,21 @@ nonisolated enum BetaDeviceTestMediaFixture {
     /// distinct-color segments the visual cut detector can find real boundaries
     /// between (see `segmentColorsBGR`).
     private static let clipSeconds: TimeInterval = 6
+
+    /// DEX-192 fix: deterministic audio-track geometry. The synthetic clip was
+    /// video-only, so any plan that runs real recognition extracted zero audio
+    /// tracks and recorded `whisper_menu_recognition_failed error=noAudioTrack`
+    /// (see `WhisperRecognitionAudioExtractor` line ~215). We now mux a mono
+    /// AAC track of deterministic silence alongside the video so recognition
+    /// no longer errors on the missing track. Mono 44.1kHz 16-bit PCM source
+    /// samples are appended to an AAC writer input (encoded on the fly),
+    /// mirroring the mono AAC recording settings in `VoiceSegmentSpeechInput`.
+    private static let audioSampleRate: Double = 44_100
+    private static let audioChannels: UInt32 = 1
+    private static let audioBitsPerChannel: UInt32 = 16
+    /// Frames per appended silence chunk (kept small so the writer input stays
+    /// ready; the exact value is not observable in the output).
+    private static let audioFramesPerChunk = 1_024
 
     /// Deterministic per-segment fill colors (BGRA byte order, alpha implied 255).
     /// The clip is divided into N contiguous equal-length segments, each filled
@@ -254,6 +270,30 @@ nonisolated enum BetaDeviceTestMediaFixture {
         }
         writer.add(writerInput)
 
+        // DEX-192: add a deterministic mono AAC audio track so recognition does
+        // not fail with `noAudioTrack`. Silent samples suffice to clear the
+        // error; the input encodes appended 16-bit PCM to AAC. If the audio
+        // encoder is unavailable we proceed video-only rather than fail the
+        // whole encode (the placeholder path already has no audio anyway).
+        let audioOutputSettings: [String: Any] = [
+            AVFormatIDKey: kAudioFormatMPEG4AAC,
+            AVSampleRateKey: audioSampleRate,
+            AVNumberOfChannelsKey: Int(audioChannels),
+            AVEncoderBitRateKey: 64_000
+        ]
+        var audioInput: AVAssetWriterInput?
+        if writer.canApply(outputSettings: audioOutputSettings, forMediaType: .audio) {
+            let candidateAudioInput = AVAssetWriterInput(
+                mediaType: .audio,
+                outputSettings: audioOutputSettings
+            )
+            candidateAudioInput.expectsMediaDataInRealTime = false
+            if writer.canAdd(candidateAudioInput) {
+                writer.add(candidateAudioInput)
+                audioInput = candidateAudioInput
+            }
+        }
+
         let adaptor = AVAssetWriterInputPixelBufferAdaptor(
             assetWriterInput: writerInput,
             sourcePixelBufferAttributes: [
@@ -298,6 +338,16 @@ nonisolated enum BetaDeviceTestMediaFixture {
             }
         }
         writerInput.markAsFinished()
+
+        // Append deterministic silent audio spanning the full clip so the muxed
+        // MP4 has a real (if silent) audio track. Best-effort: any failure just
+        // finishes the audio input early, leaving a shorter track — recognition
+        // only needs the track to EXIST to clear `noAudioTrack`.
+        if let audioInput {
+            await writeSilentAudioTrack(to: audioInput, seconds: clipSeconds)
+            audioInput.markAsFinished()
+        }
+
         writer.endSession(
             atSourceTime: CMTime(
                 seconds: Double(totalFrames) / fps,
@@ -310,6 +360,136 @@ nonisolated enum BetaDeviceTestMediaFixture {
                 writer.error?.localizedDescription ?? "fixture finalize failed"
             )
         }
+    }
+
+    /// Appends deterministic silent 16-bit mono PCM sample buffers to the audio
+    /// writer input until `seconds` of audio have been written. The input's AAC
+    /// output settings encode the appended PCM. Silence is enough to clear the
+    /// `noAudioTrack` recognition error; the samples are all zero so the track
+    /// is byte-deterministic across regenerations.
+    private static func writeSilentAudioTrack(
+        to input: AVAssetWriterInput,
+        seconds: TimeInterval
+    ) async {
+        let totalSamples = max(1, Int((seconds * audioSampleRate).rounded()))
+        guard let formatDescription = makeSilentAudioFormatDescription() else {
+            return
+        }
+        var sampleOffset = 0
+        while sampleOffset < totalSamples {
+            let chunkSamples = min(audioFramesPerChunk, totalSamples - sampleOffset)
+            while !input.isReadyForMoreMediaData {
+                try? await Task.sleep(nanoseconds: 1_000_000)
+            }
+            guard let sampleBuffer = makeSilentAudioSampleBuffer(
+                formatDescription: formatDescription,
+                startSample: sampleOffset,
+                sampleCount: chunkSamples
+            ) else {
+                return
+            }
+            guard input.append(sampleBuffer) else {
+                return
+            }
+            sampleOffset += chunkSamples
+        }
+    }
+
+    /// Builds a `CMAudioFormatDescription` for mono 16-bit signed-integer
+    /// interleaved PCM at `audioSampleRate` — the source format of the silence
+    /// buffers appended to the AAC writer input.
+    private static func makeSilentAudioFormatDescription() -> CMAudioFormatDescription? {
+        let bytesPerFrame = audioChannels * (audioBitsPerChannel / 8)
+        var asbd = AudioStreamBasicDescription(
+            mSampleRate: audioSampleRate,
+            mFormatID: kAudioFormatLinearPCM,
+            mFormatFlags: kAudioFormatFlagIsSignedInteger | kAudioFormatFlagIsPacked,
+            mBytesPerPacket: bytesPerFrame,
+            mFramesPerPacket: 1,
+            mBytesPerFrame: bytesPerFrame,
+            mChannelsPerFrame: audioChannels,
+            mBitsPerChannel: audioBitsPerChannel,
+            mReserved: 0
+        )
+        var formatDescription: CMAudioFormatDescription?
+        let status = CMAudioFormatDescriptionCreate(
+            allocator: kCFAllocatorDefault,
+            asbd: &asbd,
+            layoutSize: 0,
+            layout: nil,
+            magicCookieSize: 0,
+            magicCookie: nil,
+            extensions: nil,
+            formatDescriptionOut: &formatDescription
+        )
+        return status == noErr ? formatDescription : nil
+    }
+
+    /// Creates a `CMSampleBuffer` of `sampleCount` zeroed (silent) PCM frames
+    /// timed at `startSample / audioSampleRate`, backed by a zero-filled
+    /// `CMBlockBuffer`.
+    private static func makeSilentAudioSampleBuffer(
+        formatDescription: CMAudioFormatDescription,
+        startSample: Int,
+        sampleCount: Int
+    ) -> CMSampleBuffer? {
+        let bytesPerFrame = Int(audioChannels * (audioBitsPerChannel / 8))
+        let dataLength = sampleCount * bytesPerFrame
+        var blockBuffer: CMBlockBuffer?
+        // A block buffer with a fresh zeroed memory allocation — `CMBlockBufferCreateWithMemoryBlock`
+        // with a nil memoryBlock allocates, and the kCMBlockBufferAssureMemoryNowFlag
+        // forces the allocation up front; we then zero it explicitly for determinism.
+        var status = CMBlockBufferCreateWithMemoryBlock(
+            allocator: kCFAllocatorDefault,
+            memoryBlock: nil,
+            blockLength: dataLength,
+            blockAllocator: kCFAllocatorDefault,
+            customBlockSource: nil,
+            offsetToData: 0,
+            dataLength: dataLength,
+            flags: kCMBlockBufferAssureMemoryNowFlag,
+            blockBufferOut: &blockBuffer
+        )
+        guard status == kCMBlockBufferNoErr, let blockBuffer else {
+            return nil
+        }
+        let zeroed = [UInt8](repeating: 0, count: dataLength)
+        status = zeroed.withUnsafeBytes { rawBuffer in
+            CMBlockBufferReplaceDataBytes(
+                with: rawBuffer.baseAddress!,
+                blockBuffer: blockBuffer,
+                offsetIntoDestination: 0,
+                dataLength: dataLength
+            )
+        }
+        guard status == kCMBlockBufferNoErr else {
+            return nil
+        }
+
+        var sampleBuffer: CMSampleBuffer?
+        var timing = CMSampleTimingInfo(
+            duration: CMTime(value: 1, timescale: CMTimeScale(audioSampleRate)),
+            presentationTimeStamp: CMTime(
+                value: CMTimeValue(startSample),
+                timescale: CMTimeScale(audioSampleRate)
+            ),
+            decodeTimeStamp: .invalid
+        )
+        status = CMSampleBufferCreate(
+            allocator: kCFAllocatorDefault,
+            dataBuffer: blockBuffer,
+            dataReady: true,
+            makeDataReadyCallback: nil,
+            refcon: nil,
+            formatDescription: formatDescription,
+            sampleCount: sampleCount,
+            sampleTimingEntryCount: 1,
+            sampleTimingArray: &timing,
+            sampleSizeEntryCount: 1,
+            sampleSizeArray: [bytesPerFrame],
+            sampleBufferOut: &sampleBuffer
+        )
+        return status == noErr ? sampleBuffer : nil
     }
 
     /// Fills a 32BGRA pixel buffer with a deterministic uniform color, so every

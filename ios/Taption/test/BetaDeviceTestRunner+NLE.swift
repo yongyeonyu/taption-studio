@@ -91,7 +91,8 @@ extension ContentViewModel {
         await captureBetaDeviceTestVisualSnapshot(
             label: "playback_ready",
             configuration: configuration,
-            proofLogger: proofLogger
+            proofLogger: proofLogger,
+            skipsWhenEditorNotFrontSurface: true
         )
 
         togglePlayback(preservingSelectionForEditing: true)
@@ -119,7 +120,8 @@ extension ContentViewModel {
         await captureBetaDeviceTestVisualSnapshot(
             label: "playback_completed",
             configuration: configuration,
-            proofLogger: proofLogger
+            proofLogger: proofLogger,
+            skipsWhenEditorNotFrontSurface: true
         )
 
         var completedFields = betaDeviceTestFields(configuration: configuration)

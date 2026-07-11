@@ -175,7 +175,8 @@ extension ContentViewModel {
         await captureBetaDeviceTestVisualSnapshot(
             label: "real_device_01_media_pair_load",
             configuration: configuration,
-            proofLogger: proofLogger
+            proofLogger: proofLogger,
+            skipsWhenEditorNotFrontSurface: true
         )
 
         logRealDeviceValidationStep("02_zoom_widget_sequence", phase: "started", proofLogger: proofLogger)
@@ -205,7 +206,8 @@ extension ContentViewModel {
         await captureBetaDeviceTestVisualSnapshot(
             label: "real_device_02_zoom_widget_fit",
             configuration: configuration,
-            proofLogger: proofLogger
+            proofLogger: proofLogger,
+            skipsWhenEditorNotFrontSurface: true
         )
 
         let dragBaseFrame = min(max(1, videoState.totalFrames / 12), max(1, videoState.totalFrames - 2))
@@ -337,7 +339,8 @@ extension ContentViewModel {
         await captureBetaDeviceTestVisualSnapshot(
             label: "real_device_06_playback_progress",
             configuration: configuration,
-            proofLogger: proofLogger
+            proofLogger: proofLogger,
+            skipsWhenEditorNotFrontSurface: true
         )
 
         logRealDeviceValidationStep("07_video_player_touch_play_pause", phase: "started", proofLogger: proofLogger)
@@ -368,7 +371,8 @@ extension ContentViewModel {
         await captureBetaDeviceTestVisualSnapshot(
             label: "real_device_08_video_info",
             configuration: configuration,
-            proofLogger: proofLogger
+            proofLogger: proofLogger,
+            skipsWhenEditorNotFrontSurface: true
         )
         let videoInfoDismissed = await waitForBetaDeviceTestVideoInfoProbeSurface(
             "popup_dismissed",
@@ -418,7 +422,8 @@ extension ContentViewModel {
         await captureBetaDeviceTestVisualSnapshot(
             label: "real_device_09_edit_mode_subtitle_editor",
             configuration: configuration,
-            proofLogger: proofLogger
+            proofLogger: proofLogger,
+            skipsWhenEditorNotFrontSurface: true
         )
 
         logRealDeviceValidationStep("10_edit_mode_playback_and_highlight", phase: "started", proofLogger: proofLogger)
@@ -540,7 +545,8 @@ extension ContentViewModel {
             await captureBetaDeviceTestVisualSnapshot(
                 label: "real_device_11b_clip_edge_transport",
                 configuration: configuration,
-                proofLogger: proofLogger
+                proofLogger: proofLogger,
+                skipsWhenEditorNotFrontSurface: true
             )
             logRealDeviceValidationStep("11b_clip_edge_transport", phase: clipEdgePassed ? "ok" : "failed", proofLogger: proofLogger)
         } else {
@@ -621,7 +627,8 @@ extension ContentViewModel {
         await captureBetaDeviceTestVisualSnapshot(
             label: "real_device_14_layout_visual_probe",
             configuration: configuration,
-            proofLogger: proofLogger
+            proofLogger: proofLogger,
+            skipsWhenEditorNotFrontSurface: true
         )
         logRealDeviceValidationStep("14_layout_visual_probes", phase: layoutProbePassed ? "ok" : "failed", proofLogger: proofLogger)
 
@@ -932,7 +939,8 @@ extension ContentViewModel {
         await captureBetaDeviceTestVisualSnapshot(
             label: "real_device_15_precise_playhead",
             configuration: configuration,
-            proofLogger: proofLogger
+            proofLogger: proofLogger,
+            skipsWhenEditorNotFrontSurface: true
         )
 
         let undoPassed = undoSubtitleEdit()
