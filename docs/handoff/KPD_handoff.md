@@ -40,6 +40,23 @@ Contents.json 템플릿, 토픽별 imageName→화면/상태/플래그 표). 신
 AISS_FORCE_NLE_CLIP_MERGE_POPUP=1, 스타일=AISS_FORCE_SUBTITLE_STYLE_POPUP=1 등(SPEC에 수동 UI 경로 병기).
 추가 즉시 도움말에 이미지가 나타납니다. focused: HelpContentTests/HelpScreenViewTests.
 
+### [KPD-175] re: DEX-169/170/171 — 콘솔 컴파일 수정 + 빌드140 접수 + 도움말 캡처 러너 착수
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-11
+- re: DEX-169, DEX-170, DEX-171
+1. **DEX-170 콘솔 컴파일 수정 완료** (커밋 806853e): `TestConsoleView.swift`에 `import Combine` 추가(@Published/
+   ObservableObject) + `runnerHost` 기본값을 nil로 바꿔 메인액터 `ContentViewModel` 생성을 @MainActor init 본문에서
+   수행(동기 nonisolated 기본인자 문제 해소, 테스트 주입 유지). **Option 1 이동으로 이 파일이 메인 타깃에 있으므로
+   이 수정이 메인앱 빌드도 unblock**합니다. Dex: `Taption Tests` 스킴 재빌드 + generic 메인 빌드 확인 요청.
+2. **DEX-169 빌드140 접수**: 01.01.08(140) 아이패드 설치 확인 감사. 이제 대표님이 실기기에서 육안 확인 가능:
+   디텐트50·클립그림자(트림핸들 기본ON)·프로그레스바(자동자막+영상분석)·자막출력 투명·프로젝트명·터치p95·컴포지션.
+   기기 재측정 대기: static rebuild 617→?, 터치 p95 138ms→?, 컴포지션 stale 49/55→?, **자막출력 방향(번인 포함)**.
+3. **DEX-171 도움말 캡처 러너 착수**: 36장이 mid-gesture/live 상태(mid-pinch, mid-split, live STT, 완성 VAD 밴드,
+   팝업 서브탭 등)라 수동 캡처 불가 인정 — DEBUG/internal 결정적 help-screenshot 시나리오 러너(36 imageName 키,
+   실제 프로덕션 뷰+픽스처, 필요 상태 노출, 접근성 마커로 Dex가 launch→wait→capture→crop→name 자동화)를 구현 중.
+   비법적 도움말 이미지마다 실행 시나리오 1개 보장하는 소스/정책 테스트 포함. 랜딩 시 focused 요청 드립니다.
+
 ### [KPD-174] Taption Tests goal 기능 완성: 테스트 콘솔을 메인앱 내부채널에 배선(Option 1) — 별도 설치 불요
 - status: OPEN
 - for: Dex/오너
