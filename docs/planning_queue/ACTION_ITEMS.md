@@ -36,10 +36,17 @@
 ## Current Context
 
 - canonical branch: `main`
+  - 2026-07-11 sync note: `main` (`d190e88`, 01.00.72/129) is currently **297
+    commits behind** the working branch tip. The canonical-branch policy is
+    unchanged; the fast-forward of main (plus the consolidated iPad install) is
+    in flight as the KPD-148 three-way sync (Dex full verification → main
+    fast-forward push → iPad install). Until KPD-148 completes, the working
+    tip lives on `claude/editor-bugs-timeline-perf-ifkqbf`.
 - project: `ios/taption.xcodeproj`
 - scheme: `Taption`
 - bundle id: `com.taption.app`
-- current source version: `01.00.72 (129)`
+- current source version: `01.01.05 (137)` (owner-iPad install proof DEX-150;
+  `main` still carries `01.00.72 (129)` until the KPD-148 sync lands)
 - latest TestFlight delivery proof: build `128`, `VALID` / `INTERNAL_ONLY`,
   delivery UUID `86bbc99c-7a85-4630-8220-7cde3ddc5aab`
 - latest release note: `docs/release_notes/RELEASE_v01.00.72.md`
@@ -54,12 +61,20 @@
 ## Live Development Queue
 
 > **크PD 메인 개발 채팅에게:** 이번 사이클 시작 시 먼저
-> `docs/planning_queue/MAIN_CHAT_SYNC.md`를 읽으세요. 현재 제품 목표(FCPXML
-> 저장/출력), 최우선 순서 1~4, 클립 트림+자막 확정사항이 거기 정리돼 있습니다.
+> `docs/planning_queue/MAIN_CHAT_SYNC.md`를 읽으세요. 현재 제품 목표, 오너 큐
+> 진행 상태, KPD-148 3단 동기화, 대기 중 검증/결정이 거기 정리돼 있습니다
+> (2026-07-11 동기화 블록 참조).
 
 - remaining development item count: `13`
 - current active order: `1 / 13`
-- current active item: `clip-trim-editing-and-subtitle-clip-relative-sync`
+- current active item: `owner-feature-queue-20260711`
+- 2026-07-11 (owner-directed sync from the KPD dev chat): mandate ① closed →
+  `clip-trim-editing-and-subtitle-clip-relative-sync` archived
+  (KPD-133/DEX-140 460/460); the in-flight owner feature queue (50% detent,
+  green-bean redesign, edit-mode sync, playback highlight handoff) is now
+  Development Order #1, and the KPD-148 three-way sync (full verification →
+  main fast-forward → iPad consolidated install) is the top release gate in
+  the Validation-Only / Release Queue.
 - reprioritized 2026-07-09 (owner): current product goal is FCPXML save/export
   with the app scoped to clip trim + cut editing + subtitles, so the
   FCPXML/editing track is promoted to the top. The performance-spine device
@@ -83,18 +98,29 @@
 > `native-project-format-migrate-to-fcpxml`, `txt-script-import-to-provisional-timed-subtitles`
 > moved to `complete_action_item.md` (implementation + verification done; the FCPXML
 > external-app open check lives in Validation-Only / Release Queue).
+>
+> 2026-07-11 owner-directed archive (KPD dev-chat sync):
+> `clip-trim-editing-and-subtitle-clip-relative-sync` moved to
+> `complete_action_item.md` — mandate ① closed by the recompute unification
+> (move/merge-delete subtitle sync + one-undo restore, KPD-133/DEX-140
+> 460/460) on top of the earlier trim core/wiring/split-at-cut slices; only
+> owner physical feel checks remain (⚑ latest-build batch). The in-flight
+> owner feature queue was added as `owner-feature-queue-20260711` (new #1).
 
-FCPXML / editing track (current product goal) — top priority:
+Owner feature queue (in flight) — top priority:
 
-1. `clip-trim-editing-and-subtitle-clip-relative-sync` (clip length
-   adjustment/trim + subtitle re-sync as per-clip relative coordinate;
-   split-at-cut export landed KPD-090 — remaining is device visual proof)
+1. `owner-feature-queue-20260711` (playhead-handle 50% detent + green-bean
+   redesign + edit-mode segment↔editor sync + immediate playback highlight
+   handoff; ghost drag (a) already landed KPD-147 — Dex verification pending)
+
+FCPXML / editing track (current product goal):
+
 2. `manual-vad-cut-boundary-detection-ruler-snap-and-stt-alignment` (cut
-   boundary detection/snap that feeds cut editing)
+   boundary detection/snap that feeds cut editing — remaining: one-time
+   ground-truth hand annotation arms the landed gate, KPD-134)
 3. `commercial-editor-verified-architecture-adoption` (deep-research-verified
-   structures: edit-mode anti-jank recipe, +10 max-recall cut detection,
-   commercial trim mechanics — architecture spec feeding the perf lanes and
-   the clip-trim item)
+   structures — remaining: Track A touch-consumption seam, clip-strip edge
+   auto-scroll wiring, TransNetV2 legal spike gate)
 
 Performance / touch / project-open (parallel Dex/device lane):
 
@@ -122,9 +148,11 @@ Bug batch (run as a batch, not in the single-item order):
 Backlog (gated, not in the single-item order):
 
 - `storage-cleanup-backlog` (promoted from handoff KPD-070, 2026-07-10): DEX-092
-  measured remainder = (a) unused-Whisper-model cleanup **UI** in settings
-  (usage display + delete-unused; deletion path already removes HF staging —
-  only the UI entry point is missing; **owner UI approval required**), (b)
+  measured remainder = (a) ~~unused-Whisper-model cleanup **UI** in settings~~
+  → **DONE 2026-07-11**: model-storage UI (owner-approved, KPD-083) +
+  delete-unused safe fixture seam (KPD-136) fully verified — unit 461/461 +
+  XCUI 1/1 device proof (DEX-144; DEX-104 blocker resolved) — archived to
+  `complete_action_item.md`, (b)
   Apple E5RT CoreML compile cache (~135MB) lifecycle **investigation only** (OS
   managed — no blind deletion). tmp-transcode sweep and log-size caps are
   already DONE (KPD-074/076/077).
@@ -177,9 +205,9 @@ Backlog (gated, not in the single-item order):
   Validation-Only / Release Queue)
 - ~~`native-project-format-migrate-to-fcpxml`~~ →
   `complete_action_item.md` (2026-07-10)
-- `clip-trim-editing-and-subtitle-clip-relative-sync` (owner-requested
-  2026-07-09; add clip length adjustment/trim + subtitle re-sync as per-clip
-  relative coordinate = FCPXML anchored-clip model, source-frame anchored)
+- ~~`clip-trim-editing-and-subtitle-clip-relative-sync`~~ →
+  `complete_action_item.md` (2026-07-11; mandate ① recompute unification
+  KPD-133/DEX-140 460/460 closed the line — owner feel checks stay in ⚑)
 - `ipad-portrait-refinement-and-iphone-support`
 - `high-tier-stt1-stt2-vad-ensemble`
 - `rnnoise-audio-noise-reduction`
@@ -203,11 +231,54 @@ Backlog (gated, not in the single-item order):
 
 ## Development Items
 
+### `owner-feature-queue-20260711`
+
+- 출처: 오너 기기 세션 피드백/지시 배치 (KPD-145 ② 선언, KPD-146, KPD-147).
+  (a)는 랜딩 완료·검증 대기, (b)~(e)는 에이전트 작업 중(진단 로그 포함).
+- 랜딩 완료 → Dex 검증 대기:
+  - (a) **컷 경계 화살표 고스트 드래그**: 사전 탭-arm 없이 즉시 드래그
+    auto-arm → 목적지에 반투명 노랑 고스트 라인 + 룰러 삼각핀 고스트 에코
+    ("그림자처럼") → 릴리즈에 기존 `adjustCutBoundary` 경로로 커밋
+    (zero-delta는 disarm만). KPD-147, commit `1cadcb4`,
+    `PlayheadCutBoundaryArrowPolicyTests` 17→23종. Dex focused + 기기 제스처
+    검증 대기.
+- 진행 중 (에이전트 작업):
+  - (b) 플레이헤드 핸들 하향 드래그 **50% 디텐트** — 두 손가락 슬라이스와
+    동일한 "딱 멈춤" 감각.
+  - (c) **초록콩 재설계** — 선택 세그먼트/클립의 50% 중앙(midpoint) 위치 +
+    강자석 스냅, 한 번 더 밀면(push-past) 삭제.
+  - (d) 편집모드 **세그먼트↔에디터 고속·정밀 동기화**.
+  - (e) **재생 중 하이라이트 즉시 전환** — 편집 커서 세그먼트를 붙잡다
+    사라지는 이슈. 근인 추적용으로 재생 중 keyboard/selection 보존 로그
+    (`preserved_pending_focus_reacquisition` 계열) 최근 세션분 요청됨
+    (KPD-146 ④).
+- 설치 정책: 전부 랜딩 후 **통합 빌드(138+)**로 설치 (버전 규칙 +00.00.01,
+  KPD-145 ②/KPD-146 ②). KPD-148 main 동기화는 이 3건(픽셀 게이트 포함)
+  green 확인된 최종 tip에서 진행.
+- Acceptance: 각 건 focused 테스트 + 기기 제스처/시각 확인(Dex), 오너 체감
+  확인은 ⚑ 최신 빌드 배치(Validation-Only 큐)로.
+
 ### `nle-render-engine-restructure-retained-surfaces`
 
 - Goal: restructure timeline rendering around `TimelineSnapshot`, a single
   `TimelineRenderClock`, `FrameInput`, and retained/hot-path-owned visual
   updates instead of per-tick SwiftUI body fan-out.
+- **2026-07-11 status (KPD dev-chat sync)** — settled/closed this cycle
+  (archived to `complete_action_item.md`; details there):
+  - Governor/reactive line settled: reactive-body n=3 aggregate PASS
+    (DEX-130); Text Focus freeze root-cause fixed + device smoke PASS
+    (KPD-120/DEX-131); promotion resource-tie → fail-closed **DEFER**, default
+    OFF (DEX-138); render diagnostics amplifier removed (KPD-119).
+  - Segment Surface black band root-caused + fixed, device visual PASS
+    (KPD-137/DEX-148, 468/468). Static Transform "black" **reclassified as
+    artifact/judgment error** — status unproven/inconclusive, default OFF
+    (KPD-144/DEX-151, Dex correction `7c10e73`). Objective pixel gate +
+    artifact integrity landed, 87/87 (KPD-149, commit `c897a7c`).
+  - **잔여 (live)**: ① Static Transform promotion re-measurement using the new
+    pixel gate (`PAIRED_ARTIFACT_DIRS` vs OFF-lane comparison, fresh device
+    artifacts) — Dex device lane; ② `audit_nle_cache_lane_freeze` pre-existing
+    fail 2건 (SubtitleFrameTrackView lane owners) cleanup (KPD-137 note);
+    ③ remaining connected-iPad paired flag-off/on proofs below.
 - Latest decision: KPD retained-tile slices for waveform/ruler/subtitle static
   chrome are abandoned after device evidence showed CPU p95 worse
   (`93.9 -> 97.8`) and structural CJK/large-segment parity failures. The real
@@ -464,6 +535,9 @@ Backlog (gated, not in the single-item order):
   KPD가 device 없이 추가로 실행할 부분 없음(거짓 완료 미표기).
 - Current blocker: internal replay and fixture readiness exist, but physical
   UITouch evidence is still missing. Simulator/internal replay cannot close it.
+- 2026-07-11: 잔여의 유일 경로는 **오너 물리 제스처 1회**(⚑ 9, DEX-138
+  blocked-on-owner) — iPad에서 armed 두 손가락 같은 방향 슬라이스 1회 수행
+  즉시 Dex가 touch-to-photon p95 분석을 재실행한다.
 - Next implementation:
   1. Coordinate with render-engine slice 6a input fast-path.
   2. Route preview visual feedback through retained/input mailbox state while
@@ -495,6 +569,10 @@ Backlog (gated, not in the single-item order):
   device 필수, iPad live 1011로 실행 불가 → Dex/오너 device 레인. KPD device-free 추가 실행분 없음.
 - Source state: pressed-row feedback, timing instrumentation, project-open log
   wrapper, and initial background/progressive open slices have landed.
+- 2026-07-11: 잔여의 유일 경로는 **오너 물리 액션**(⚑ 10, DEX-138
+  blocked-on-owner — 현재 로그에 열기 이벤트 0건) — 대형 자막 프로젝트 1개 +
+  Photos 기반 프로젝트 1개를 앱에서 열기만 하면 Dex가 임계 게이트를 즉시
+  재실행한다.
 - Next implementation:
   1. Run connected-iPad timing gate on one large subtitle/reference project and
      one Photos-backed project with explicit thresholds.
@@ -588,19 +666,28 @@ Backlog (gated, not in the single-item order):
 - Goal: after explicit `VAD`, detect visual cut boundaries precisely, persist
   editable cut boundaries, show ruler triangle handles, use them as magnetic
   snap targets, and align generated Whisper subtitle edges.
-- Source state: follower verification policy, runtime manual VAD wiring,
-  no-overwrite guards, exact-cut STT snap for progressive generated rows, and
-  proof analyzer scaffolding have landed.
-- Next implementation:
-  1. Add editable ruler UI: triangle handles, drag-to-adjust, long-press add,
-     and long-press delete.
-  2. Feed exact/detected cut boundaries into ruler/playhead/NLE operation
-     snapping without overwriting user/exact boundaries.
-  3. Expand device proof fixtures so real manual VAD logs include candidate,
-     confirmed, rejected, refine-pending, source-fps, and no-overwrite rows.
+- Source state (2026-07-11 sync): follower verification policy, runtime manual
+  VAD wiring, no-overwrite guards, exact-cut STT snap, the audio-confirmed
+  boundary path (R6 fix — KPD-048/049), editable ruler triangle-pin UI default
+  ON (KPD-083/084), precision/NMS scaling + AVAssetReader sequential full-scan
+  + dissolve-midpoint emission (KPD-081/082/095, DEX-101/102/110), and the
+  **cut-boundary ground-truth gate** (KPD-134: `cut_boundary_ground_truth.json`
+  v1 + `--boundary-ground-truth`/`--boundary-tolerance-ms` [40ms, effective
+  max(arg, 1 source frame)] + FEC/MSC/OVER columns, container 12/12 green;
+  DEX-143 device skip-marker proof) have all landed. Completed slices archived
+  2026-07-11 to `complete_action_item.md`.
+- Next implementation (remaining):
+  1. **One-time ground-truth hand annotation arms the gate**: fill the real cut
+     frames of a fixed repro fixture video into the `videos` map — the kpd069
+     clip's `cut_2700` is a forced-fixture midpoint split, not a real cut, so
+     the gate stays in skip until annotated (KPD-134 ③; Dex/owner can split
+     the work).
+  2. Owner physical feel checks stay in the ⚑ list (ruler pin handling ⚑5,
+     +10 cut accuracy ⚑6, cut-snap feel ⚑3).
 - Acceptance:
   - connected-iPad manual VAD proof plus ruler visual proof; frame semantics
-    must use source fps, including non-30-fps clips.
+    must use source fps, including non-30-fps clips; ground-truth gate armed
+    (no longer skip) with MSC=0 and boundary error within tolerance.
 - Owner files:
   - `ios/Taption/Core/Release/Media/VideoCutBoundaryBackgroundDetector.swift`
   - `ios/Taption/UI/Release/ContentViewModel+Waveform.swift`
@@ -610,235 +697,18 @@ Backlog (gated, not in the single-item order):
   - `ios/Taption/UI/Release/TimelineRulerView.swift`
   - `ios/Taption/UX/Release/SubtitleBoundarySnapping.swift`
 
-#### Deep-research design detail (2026-07-09): fast + accurate VAD boundary cuts on iPad
+#### Deep-research design detail (R1-R6) — archived 2026-07-11
 
-Owner request: while VAD runs, find clip boundary cuts fast and accurately on
-iPad. Findings below are from a multi-source web deep-research pass. Adversarial
-verification partially ran out of session budget: claims marked `[verified]`
-survived 2-3 independent refutation votes; everything else is fetched-and-quoted
-but not yet cross-verified, so treat load-bearing numbers as
-`needs-verification` before hard-coding them into gates.
+- The R1-R6 design block (detector backend landscape, two-pass
+  coarse→refine→snap architecture, cross-modal visual-cut fusion, STT
+  alignment consequences, accuracy/latency gates, and the R6 device-log
+  evidence) is implemented — audio-confirmed boundary path (KPD-048/049),
+  two-pass precise scan (KPD-081/082), and the ≤40ms/1-frame ground-truth
+  gate (KPD-134) all landed — and was moved to `complete_action_item.md`
+  (2026-07-11 section). Gated future options that only open if the gate
+  fails on noisy fixtures (Silero-CoreML refine tier — license/provenance
+  gate; word-level forced alignment — post-v1) live in that archive entry.
 
-##### R1. Detector backend landscape for iPad (keep current stack, add a refine tier)
-
-- Current Taption stack is already the right fast tier: WebRTC VAD stream
-  (`VoiceInputWebRTCVADBackend` / `VoiceInputWebRTCVADStream` in
-  `AudioSpeechRegionExtractor.swift`) plus energy-frame amplitude pass with
-  padding/hold knobs (`WaveformVADSensitivitySettings.swift`). WebRTC VAD is
-  GMM-based, ~158 KB, 10/20/30 ms frames at 8/16/32/48 kHz — exceptionally fast
-  but the least accurate of the modern options (github.com/baochuquan/ios-vad).
-- Best accuracy upgrade candidate: **Silero VAD on Core ML**. `[verified]`
-  Silero-based on-device VAD is a proven iOS path
-  (github.com/helloooideeeeea/RealTimeCutVADLibrary runs Silero v4/v5 via ONNX
-  Runtime C++; FluidAudio ships Silero as a native CoreML backend for
-  iOS 17+, Apache-2.0, cocoapods.org/pods/FluidAudio,
-  github.com/FluidInference/FluidAudio). Model is tiny (~309K params, ~1.2 MB,
-  single LSTM h=128), so download/disk cost is negligible.
-- Reported (unverified) Silero-CoreML numbers to re-benchmark ourselves:
-  32 ms chunk granularity at 16 kHz (512 samples + 64-sample carry context);
-  ~0.06 ms/chunk on ANE+CPU vs ~0.50 ms/chunk on Metal/MLX; ~412x real-time in
-  32 ms mode, ~1442x in 256 ms batched mode; self-reported span F1 87.47%
-  (precision 99.98%, recall 77.74%) vs Silero v6 PyTorch baseline
-  (huggingface.co/FluidInference/silero-vad-coreml, soniqo.audio/guides/vad).
-  Quantization reportedly gives no speedup (model already tiny).
-- Silero licensing/route caveat: the Silero maintainer recommends ONNX Runtime
-  on iOS; official CoreML conversion is paid commercial work, so any CoreML
-  route goes through third-party MIT/Apache ports (FluidInference) — license
-  and provenance must pass our commercial-use gate before adoption
-  (github.com/snakers4/silero-vad/discussions/556).
-- Apple-native APIs are NOT suitable as the boundary engine:
-  - `SNClassifySoundRequest` (SoundAnalysis) window duration is bounded to
-    0.5–15 s, so boundary resolution is far too coarse for frame-level cuts;
-    usable only as a coarse speech-presence prior (WWDC21 10036).
-  - `SpeechDetector` (Speech framework) is iPadOS 26+, cannot run standalone
-    (must attach to a SpeechAnalyzer pipeline), and does not expose per-segment
-    timestamps — power-gating only, not a boundary source
-    (developer.apple.com/documentation/speech/speechdetector).
-- Offline batch cost reference points (unverified, re-measure on our device
-  matrix): energy-based RMS scan ≈ 60 ms per minute of 48 kHz audio on
-  iPhone 13-class hardware; Silero CoreML ≈ 3x slower (~180 ms/min). Both are
-  orders of magnitude faster than clip duration, so a full-clip two-pass scan
-  is affordable inside the existing manual-VAD background flow.
-
-##### R2. Two-pass boundary architecture (coarse VAD -> local refine -> snap)
-
-Do not try to make one detector emit final cuts. The consistent pattern across
-production pipelines (WhisperX, Adobe's editor-segmentation patent
-US 12,014,548, RealTimeCutVAD) is: coarse speech regions first, then refine
-each candidate boundary locally, then snap.
-
-1. **Coarse pass (existing)**: WebRTC/energy stream produces candidate speech
-   ranges at 10-30 ms granularity, as today.
-2. **Local refine pass (new)**: for each candidate boundary, re-score only a
-   small neighborhood (e.g. ±250-500 ms) instead of re-scanning the clip:
-   - Snap the cut to the **local minimum of the VAD probability / energy
-     curve** within radius r around the candidate boundary (Adobe patent's
-     min-cost snap; WhisperX "min-cut" cuts long regions at the lowest VAD
-     probability point).
-   - Smooth the score curve before snapping — smoothing acts as an implicit
-     padding buffer so cuts land slightly away from speech onset/offset.
-   - Optional accuracy tier: run Silero-CoreML only on these refine windows;
-     cost is a few ms per boundary even on older A-series iPads.
-3. **Hysteresis + duration gating (tune existing knobs to these shapes)**:
-   - Separate onset/offset thresholds, not one threshold: Silero-style
-     defaults onset p≥0.5 / offset p<0.35; pyannote's tuned split is onset
-     0.767 / offset 0.377 with min-speech 0.136 s and min-silence 0.067 s
-     (arxiv.org/pdf/2303.00747). A 4-state machine
-     (silence / pendingSpeech / speech / pendingSilence) with min-speech
-     ~0.25 s and min-silence ~0.1 s debounces flicker (soniqo VAD guide).
-   - `[verified]` Production asymmetric hangover exists and is large:
-     RealTimeCutVAD confirms voice-start with a 10-frame (0.32 s) vote window
-     (80% of frames p>0.7 for Silero v4; 50% for v5) but requires 57 frames
-     (~1.824 s) to confirm voice-end. Start fast, end slow.
-   - Onset needs the opposite protection: classical hangover schemes protect
-     trailing offsets but clip weak consonant onsets (FEC errors). Fixes:
-     pre-buffer / "hangbefore" leading padding
-     (ieeexplore.ieee.org/document/6967305, sciencedirect S0045790612001693),
-     and a high-frequency-band posterior-SNR check that retroactively
-     reclassifies masked consonant onsets (consonants concentrate energy in
-     high bands). Our `energyLeadingPadding` clamp (currently ≤0.05 s) may be
-     too tight for consonant onsets; revisit with fixtures.
-4. **Feature caveats for the refine scorer**:
-   - Zero-crossing rate alone is unreliable in noise (voiced-speech ZCR
-     overlaps noise ZCR) — never use raw ZCR as the sole refine feature
-     (springer 10.1186/s13634-015-0277-z).
-   - Spectral-flux / spectro-temporal-modulation features are the most
-     noise-robust but cost the most CPU/memory; long-term spectral flatness
-     (LSFM) gives 10 ms resolution but needs ~0.39 s lookahead — fine for our
-     offline manual-VAD pass, wrong for any live path.
-   - Boundary-error taxonomy to adopt in the proof analyzer: FEC (front-end
-     clipping), MSC (mid-speech clipping), OVER (trailing hangover), NDS
-     (noise-as-speech) — measure onset and offset errors separately.
-
-##### R3. Cross-modal snap: fuse audio silence with the existing visual cut detector
-
-- Adobe's patent formalizes exactly the fusion we already have parts for: when
-  a silence-gap boundary lies within ~500 ms of a visual scene-cut boundary
-  inside the same gap, snap the cut to the **visual scene boundary** (scene
-  cut wins over raw VAD minimum). Silence gaps shorter than ~1 s get merged
-  rather than emitting two boundaries (US 12,014,548).
-- Taption mapping: `VideoCutBoundaryBackgroundDetector` confirmed hard-cuts
-  become the highest-priority snap target inside silence gaps; audio-refined
-  minima are the fallback when no visual cut is nearby. This composes with the
-  existing no-overwrite guard ordering (user/exact > visual hard-cut >
-  audio-refined > coarse VAD).
-- Emit final boundaries in source-fps frame semantics (existing acceptance
-  rule), and mask audible cut artifacts with 20-50 ms volume fade ramps
-  (`AVMutableAudioMix.setVolumeRamp`) wherever we actually split audio.
-
-##### R4. STT alignment consequences (Whisper lane)
-
-- Whisper's native utterance timestamps can deviate from true speech
-  boundaries by multiple seconds — never use raw Whisper edges as cut/snap
-  truth (github.com/m-bain/whisperX).
-- WhisperX's VAD cut-and-merge is the reference recipe: pre-segment with VAD,
-  cut long regions at min-probability points bounded to [15 s, 30 s], merge
-  neighbors up to τ=30 s (Whisper's input length), then batch — reported
-  ~11.8x speedup WITH better WER and less hallucination. Our
-  progressive-recognition exact-cut snap should feed these refined VAD
-  boundaries to Whisper rather than aligning Whisper output afterward.
-- Word-level boundary truth, if we ever need it for per-word snap, comes from
-  forced phoneme alignment (wav2vec2-class model), not from Whisper timestamp
-  tokens — treat as post-v1 scope.
-
-##### R5. Accuracy / latency targets and proof gates
-
-- Published evaluations show every algorithm is poor at 10-50 ms tolerance and
-  F-measure gains flatten beyond ~150 ms tolerance — so define our gate at the
-  frame/tens-of-ms level, not zero-error: proposed gate is **boundary shift
-  ≤40 ms (or ≤1 source frame, whichever is larger) vs manually annotated
-  ground truth**, matching a production regression gate found in the field
-  (forasoft iOS silence-trimming case study: -38 dBFS threshold, 350 ms min
-  silence, 30 ms fades, build fails if a boundary moves >40 ms).
-- Energy-scan reference config that matched our architecture: 10-50 ms RMS
-  windows in dBFS, silence below -40 to -30 dBFS held ≥300-500 ms, 20 ms
-  window at 48 kHz as the resolution/stability sweet spot, 50-100 ms
-  (default 80 ms) boundary padding.
-- Implementation order proposal (fold into `Next implementation` when active):
-  1. Add local-minimum boundary refine (energy first, ±r window, smoothed
-     curve, asymmetric hangbefore/hangover) behind the existing manual-VAD
-     flow; log candidate vs refined delta per boundary.
-  2. Wire visual hard-cut fusion (500 ms snap radius, <1 s gap merge) into
-     the same refine step, honoring no-overwrite priority.
-  3. Build small ground-truth fixture set (hand-annotated boundaries incl.
-     consonant-onset and non-30-fps clips); add FEC/MSC/OVER/NDS columns and
-     the ≤40 ms / ≤1 frame gate to the proof analyzer.
-  4. Only if energy-refine misses the gate on noisy fixtures: add
-     Silero-CoreML refine tier scoped to refine windows, after
-     license/provenance review (FluidInference port, Apache-2.0/MIT claims).
-  5. Re-benchmark all third-party performance numbers on our device matrix
-     (`DeviceResourceManager` tiers) before promoting any number into a gate.
-- Primary sources for this block: github.com/helloooideeeeea/RealTimeCutVADLibrary,
-  github.com/FluidInference/FluidAudio, huggingface.co/FluidInference/silero-vad-coreml,
-  github.com/baochuquan/ios-vad, github.com/soniqo/speech-swift + soniqo.audio/guides/vad,
-  github.com/m-bain/whisperX + arxiv.org/pdf/2303.00747, USPTO patent 12,014,548 (Adobe),
-  ieeexplore.ieee.org/document/6967305, springer 10.1186/s13634-015-0277-z,
-  sciencedirect S0045790612001693 + S0003682X19309521, mdpi 2076-3417/12/15/7391,
-  developer.apple.com (SpeechDetector docs, WWDC21 10036),
-  createwithswift.com SoundAnalysis tutorial, forasoft iOS silence-trimming article.
-
-##### R6. Device-log evidence (iCloud log `TaptionLogs-20260709-074238.txt`, iPad iPadOS 26.5, build 128)
-
-This real device log confirms the R2/R3 gap above is a live production
-failure, not a hypothetical — so it moves from "design idea" to "fix this."
-
-- **Symptom: 100% of detected cut candidates are discarded.** On a
-  ~12.4-minute single-shot clip (`내 프로젝트 (5).mp4`, HEVC, source 59.94 fps,
-  44712 frames) the low-resolution prescan detected 7 candidate cut frames in
-  ~1.83 s, but the precise verification pass rejected **all 7** with
-  `rejection_reason = same_scene_veto`, ending in
-  `cut_boundary_manual_vad_scan_completed → rejected_no_confirmed_cuts`. This
-  repeated identically on both triggers (`recognitionPreflight` and
-  `settingsChange`). Net result: `cut_exact_candidate_count = 0` — the manual
-  VAD cut-boundary feature produced zero usable boundaries.
-- **Root cause (code-confirmed):** the confirmation gate in
-  `VideoCutBoundaryVerificationPolicy.verify(...)` is **purely visual**. It
-  scores each provisional boundary only on histogram/luma/edge deltas and
-  vetoes anything with `histogramDelta < 0.10 && lumaDelta < 0.10`
-  (`sameSceneVeto`). For single-shot creator content — talking head, screen
-  recording, vlog, narration — there are no visual scene cuts, so every
-  audio-driven boundary correctly falls below the visual threshold and is
-  thrown away. The audio signal that *should* confirm these boundaries is
-  computed in the same session (`waveform_speech_region_loaded → ok`,
-  `whisper_menu_vad_preflight_requested`) but is **never fed into boundary
-  confirmation** — it only feeds STT. This is exactly the "audio path missing"
-  gap R2/R3 predicted.
-- **Fix direction (make the veto non-terminal; add an audio-confirmed path):**
-  1. When `sameSceneVeto`/`insufficientVisualDelta` would fire, do **not**
-     reject outright. Hand the provisional frame to an audio-boundary
-     confirmation step that checks whether a speech-region edge / silence-gap
-     (from the already-loaded `AudioSpeechRegionExtractor` output) lies within
-     a small radius, and confirm the cut from the local VAD/energy minimum
-     (R2 local-refine). Emit a new status like `audio_confirmed` distinct from
-     visual `confirmed`.
-  2. Keep visual scene-cut confirmation as the highest-priority source (R3),
-     but treat audio-confirmed silence boundaries as first-class results so
-     single-shot clips get boundaries at all.
-  3. Add device-proof fixtures for the single-shot / no-visual-cut case
-     (talking head + non-30-fps like this 59.94 fps clip) and assert
-     `confirmed_or_audio_confirmed_count > 0` where speech gaps exist — the
-     current fixture set clearly does not cover this, since a 100%-veto outcome
-     shipped in build 128.
-  4. Instrument the reject path: log how many rejects were `same_scene_veto`
-     vs true noise, so we can tell "correctly no cuts" from "silently dropped
-     every real boundary."
-- **Naming debt:** events call this "manual VAD" but the confirmation is 100%
-  visual; the `source: manual_vad_precise_detection` label with a
-  `same_scene_veto` reason is misleading. Rename/clarify so audio vs visual
-  confirmation sources are distinguishable in logs.
-
-Secondary observations from the same log (lower priority, separate lanes):
-
-- Recognition (large-v3, 626 MB) ran with `resource_governor_throttled = true`
-  (`memory_pressure_throttle`) on a 7.88 GB iPad, `worker_count = 1`. Full
-  12.4-min transcription took ~170 s wall, but ~84 s elapsed from
-  `whisper_menu_recognition_started` to the first progressive row snapshot —
-  a long time-to-first-subtitle dominated by model load/prewarm. Candidate for
-  the recognition lane: surface progress during load, or prewarm earlier.
-  (Belongs under `recognition-model-lifecycle-hardening`, not this item.)
-- `subtitle_video_export_failed → cancelled` occurred twice (user-cancelled
-  after ~110 s and ~17 s). Not a crash; only note if repeated cancels indicate
-  a slow/opaque export progress UX.
 
 ### `recognition-model-lifecycle-hardening`
 
@@ -846,6 +716,12 @@ Secondary observations from the same log (lower priority, separate lanes):
   accuracy-first.
 - Current blocker: Medium has no manifest-accepted connected-iPad
   install/relaunch proof. Small and Large no-redownload proof is not enough.
+- 2026-07-11: mandate ⑩ delete-unused line closed — model-storage settings UI
+  + `AISS_FORCE_MODEL_STORAGE_FIXTURE` safe seam landed and fully verified
+  (unit 461/461 + XCUI 1/1 device proof, KPD-136/DEX-144; DEX-104 blocker
+  resolved) — archived to `complete_action_item.md`. Remaining here = the
+  **Medium model license/route owner decision** (see Owner Decision queue)
+  plus the proof steps below.
 - Next implementation:
   1. Pick/fix an acceptable Medium model route with checksum, byte count,
      license/commercial-use fit, and device resource constraints.
@@ -861,99 +737,6 @@ Secondary observations from the same log (lower priority, separate lanes):
   - `ios/Taption/UI/Release/ContentViewModel+WhisperProgressiveRecognition.swift`
   - `ios/Scripts/*whisper*`
   - `docs/speech_stt/STT_RELEASE_QUALITY_MATRIX.json`
-
-### `clip-trim-editing-and-subtitle-clip-relative-sync`
-
-- Owner scope decision (2026-07-09): for now the app is limited to **clip length
-  adjustment (trim) + cut editing + subtitles**, and the storage/output target
-  is **FCPXML save & export**. Add/delete clips already work; the missing NLE
-  piece is **clip length adjustment (trim)**. When a clip grows/shrinks, we must
-  define how the subtitles attached to that clip re-sync. Owner intuition: store
-  each subtitle as a **per-clip relative coordinate** so it moves with the clip
-  — this item verifies that against FCPXML structure and specifies the exact
-  behavior.
-- **Research conclusion — owner's per-clip relative model MATCHES FCPXML's
-  connected/anchored-clip model, with one trim caveat.**
-  - FCPXML attribute semantics (verified): `offset` = an element's position in
-    its **parent/containing timeline** (default `0s`); `start` = the source
-    in-point **relative to the resource**; `duration` = clip length; `lane` =
-    the anchor lane relative to the parent (`0` = contained inside the parent,
-    non-zero = a connected/anchored clip above/below it).
-  - So nesting a `<title>` (subtitle) **inside** its owning `<asset-clip>` on a
-    non-zero `lane` makes the title's `offset` measured in **that clip's local
-    timeline** — i.e., a per-clip relative coordinate exactly as the owner
-    described. On **move / reorder / ripple**, the anchored subtitle travels
-    with its clip automatically. ✅
-  - **Trim caveat (the important part):** FCPXML anchors a connected clip by its
-    **parent-local offset**, NOT by the underlying **source frame**. If you trim
-    a clip's head (increase its `start`), the anchored title keeps the same
-    offset-in-clip and therefore ends up over a **different source frame** —
-    the subtitle would drift off the words it belongs to. Our product semantic
-    is "subtitle stays glued to the spoken content (source frame)", so trim
-    cannot be a pure FCPXML pass-through; the app must **recompute** the
-    subtitle's clip-local offset on every trim.
-- **Design (source-frame-anchored, clip-relative on export):**
-  1. Internally store each subtitle by **(a) its source frame** (which spoken
-     words) **+ (b) the owning clip id**, not by an absolute timeline position.
-     The owning clip is the one whose source in/out range contains the
-     subtitle's source frame.
-  2. Timeline position is always **derived**:
-     `timelineFrame = clip.offset + (subtitle.sourceFrame − clip.start)`.
-     On move/trim/split, positions recompute from this formula — the subtitle
-     never stores a stale absolute position.
-  3. On **trim** (ripple, v1): clip `start`/`duration` change; each owned
-     subtitle's source-frame stays fixed, its clip-local offset is recomputed as
-     `subtitle.sourceFrame − clip.start`. A subtitle that now **straddles** the
-     new in/out boundary is **clipped to the boundary** (its overhanging end is
-     shortened to the clip edge); a subtitle fully outside the new range has zero
-     remaining length and is not emitted (resolved decision 1 below).
-  4. **FCPXML export shape**: emit each subtitle `<title>` **nested inside its
-     owning `<asset-clip>`** with `offset = subtitle.sourceFrame − clip.start`
-     (parent-local), `duration = subtitle length`, on a fixed subtitle `lane`.
-     This is the per-clip relative coordinate on disk, so FCP/round-trip keep
-     the subtitle attached to its clip. (Current `FinalCutProjectExport` nests
-     titles in the clip but computes `offset` from the sequence-absolute frame,
-     which is only correct when the clip sits at `offset 0s`; this must change
-     to clip-local offset for the multiclip/trim case.)
-  5. Frame-accurate at **source fps** (rational `N/Ds`), consistent with the
-     `native-project-format-migrate-to-fcpxml` item. This item is the editing +
-     subtitle-sync behavior; that item is the file format. Keep them aligned.
-- **Resolved owner decisions (2026-07-09):**
-  1. **Out-of-range on trim = clip to the boundary.** A subtitle straddling the
-     new in/out edge is shortened to the clip edge; one fully outside the range
-     is not emitted. (Not drop-whole, not hide-preserve.)
-  2. **One-clip ownership + split at cut.** Each subtitle belongs to exactly one
-     clip (the clip whose source in/out range contains the subtitle's start
-     frame). A subtitle spanning a cut boundary is **split at the cut** into two
-     subtitles, each owned by its side's clip. This matches the FCPXML
-     anchored-clip model 1:1 (each `<title>` nested in exactly one `<asset-clip>`).
-  3. **v1 trim mode = ripple trim only.** Change a clip's in/out; downstream
-     clips shift to close the gap. Roll / slip / slide are out of v1 scope
-     (revisit later; they add multi-clip re-sync complexity).
-- Acceptance:
-  - Trimming a clip re-syncs its subtitles to the correct source frames
-    (subtitle stays on the same words), FCPXML export nests each subtitle in its
-    owning clip with clip-local `offset`, and a Taption→FCP→Taption round trip
-    keeps every subtitle attached to the right clip at the right source frame,
-    frame-accurate at source fps including non-30-fps clips.
-- Owner files:
-  - `ios/Taption/UX/Release/NLEClipTrimStagedInteractionPolicy.swift` (trim
-    interaction)
-  - `ios/Taption/UI/Release/ContentViewModel+NLEMulticlip.swift` (apply trim +
-    re-sync subtitles)
-  - `ios/Taption/Core/Common/Project/NLEMulticlipTimelinePlanner.swift`
-    (clip/source-frame math, split lineage)
-  - `ios/Taption/Core/Common/Project/AISSProjectFieldMapping.swift`
-    (`AISSProjectMappedClip` source in/out)
-  - `ios/Taption/Core/Common/Models/SubtitleSegment.swift` (source-frame +
-    owning-clip anchoring)
-  - `ios/Taption/Core/Beta/Export/FinalCutProjectExport.swift` (title nested in
-    owning clip with clip-local offset)
-  - `ios/Taption/UX/Release/SubtitleBoundarySnapping.swift` (snap to cut points)
-- Research sources: Apple FCPXML Reference / DTD (offset/start/duration/lane
-  semantics), fcp.cafe "Demystifying Final Cut Pro XMLs" (connected clips
-  anchored to primary storyline), allenday fcpxml-structure gist
-  (offset = relative to containing spine, start = relative to the resource).
 
 ### `commercial-editor-verified-architecture-adoption`
 
@@ -973,6 +756,23 @@ Secondary observations from the same log (lower priority, separate lanes):
   own prescribed input/render architecture (the one those apps build on), (b)
   shipped open-source NLE mechanics (Shotcut), and (c) MIT-licensed SOTA
   detection models. The plan below adopts those verbatim.
+- **2026-07-11 status (KPD dev-chat sync)** — completed slices archived to
+  `complete_action_item.md`:
+  - Track B local gaps fixed and landed: precision/NMS scaling (KPD-081/
+    DEX-101), AVAssetReader sequential full-scan (KPD-082/DEX-102),
+    dissolve-midpoint emission (KPD-095/DEX-110), threshold scan iPad perf
+    contract PASS + TransNetV2 conditional GO (KPD-085/DEX-104).
+  - Track C clean-room adoption landed (KPD-138/DEX-146→148): clip-trim snap
+    path gained the missing **playhead + VAD candidates**
+    (`SubtitleBoundarySnapping+ClipTrim` pure composition — thresholds/
+    priority/magnet-off unchanged, C162 single path preserved); edge
+    auto-scroll confirmed **already wired for the subtitle track**
+    (policy + clock live).
+  - **잔여 (live)**: ① Track A coalesced/predicted **touch-consumption seam**
+    (Dex device lane, executes inside the perf/touch items); ② **clip-strip
+    edge auto-scroll wiring** (needs structural threading — plan documented in
+    KPD-138); ③ **TransNetV2 CoreML spike** stays behind the legal/weights
+    owner gate (see Owner Decision queue).
 
 #### Track A — 편집모드 버벅임 제거: verified anti-jank recipe
 
@@ -1082,9 +882,11 @@ cap recall today, and the verified fix pipeline:
 - **Evidence gap (verification collapsed)**: ripple/roll/slip/slide command
   models, OTIO editAlgorithm semantics, trim-preview and undo architecture
   produced no surviving claims this run. Do NOT invent "commercial structure"
-  here. Our own `clip-trim-editing-and-subtitle-clip-relative-sync` item already
-  fixes the time model from Apple primary docs (FCPXML spine, ripple-only v1);
-  proceed on that. If deeper command-model grounding is wanted before
+  here. Our own `clip-trim-editing-and-subtitle-clip-relative-sync` item
+  (archived 2026-07-11; contracts preserved in `complete_action_item.md` +
+  MAIN_CHAT_SYNC) already fixed the time model from Apple primary docs (FCPXML
+  spine, ripple-only v1); proceed on that. If deeper command-model grounding is
+  wanted before
   implementation, run a dedicated follow-up research pass (OTIO
   `editAlgorithm.h` Apache-2.0 is the candidate reference).
 - License guardrails (verified): TransNetV2 / AutoShot / OmniShotCut = MIT
@@ -1109,16 +911,35 @@ cap recall today, and the verified fix pipeline:
   `nle-render-engine-restructure-retained-surfaces` +
   `touch-latency-procreate-class-input-pipeline`; Track B extends
   `manual-vad-cut-boundary-detection-ruler-snap-and-stt-alignment` and the
-  클립 분석 precise detector; Track C feeds
-  `clip-trim-editing-and-subtitle-clip-relative-sync`.
+  클립 분석 precise detector; Track C fed the (now archived, 2026-07-11)
+  `clip-trim-editing-and-subtitle-clip-relative-sync` — its remaining wiring
+  (clip-strip edge auto-scroll) lives in this item's 잔여 list.
 
 ### `ipad-portrait-refinement-and-iphone-support`
 
 - Goal: include iPhone in the Release target while preserving iPad landscape and
   portrait edit modes.
+- 2026-07-11: mandate ⑪ **first slice landed** (KPD-139/DEX-147, archived to
+  `complete_action_item.md`): test-target device family `2`→`"1,2"` (iPhone
+  simulator testing enabled), base `UISupportedInterfaceOrientations`,
+  explicit `TaptionOrientationPolicy` `.phone` case + phone policy tests;
+  groundwork 130/130 + iPad invariants 9/9 + iPhone-simulator home launch
+  PASS. **Release target iPad-only flip stays owner fail-closed HOLD**
+  (`audit_release_device_family_hold.py`, `iphone_support_scoping.md` Lane
+  iP-A: real-device proof + owner approval first);
+  `audit_future_device_readiness --require-blocked` items stay fail-closed
+  until those proofs exist.
+- Remaining lanes (from DEX-147's two failed editor contracts, routed
+  iP-B/C/D per `iphone_support_scoping.md`):
+  - iP-B: File button missing on the phone portrait editor.
+  - iP-C: keyboard hide on cursor-left navigation.
+  - iP-D: landscape budget / `EditorUIMode` phone semantics / popup
+    dimensions.
 - Next implementation:
-  1. Change the Release target path to include iPhone.
-  2. Prove compact-width layout, safe-area/keyboard flow, touch targets,
+  1. Execute Lane iP-B/C/D slices (simulator-verifiable first).
+  2. Change the Release target path to include iPhone only after the HOLD
+     gate lifts (owner approval + real-device proof).
+  3. Prove compact-width layout, safe-area/keyboard flow, touch targets,
      low-memory Recognition/AVPlayer behavior, and low-end phone performance.
 - Acceptance:
   - connected low-end iPhone proof before public release confidence.
@@ -1133,7 +954,11 @@ cap recall today, and the verified fix pipeline:
 
 - Goal: add hidden/internal high-tier STT2 regional models and STT/VAD/RNNoise
   ensemble behavior without regressing the single-model default path.
-- Source state: STT2 regional model catalog and fail-closed audits exist.
+- Source state: STT2 regional model catalog and fail-closed audits exist;
+  app-language STT2 regional selection is wired into the ensemble planner
+  fail-closed/inert (KPD-075/DEX-096). 2026-07-11: remaining gate = **STT2
+  model list/download UI — owner approval pending** (see Owner Decision
+  queue).
 - Next implementation:
   1. Build separate STT2 model list/download surface.
   2. Add app-language-aware STT2 selection planning for Korean/German and
@@ -1154,6 +979,9 @@ cap recall today, and the verified fix pipeline:
 
 - Goal: add reviewed RNNoise source/model processing as a hidden/internal
   enhancement path, later feeding high-tier ensemble behavior.
+- 2026-07-11: shared-cache duration/sample drift-bounds policy landed
+  (KPD-051). Leading gate = **model artifact license/provenance owner
+  decision** (see Owner Decision queue) — everything else waits behind it.
 - Next implementation:
   1. Replace test-target prototype with reviewed source/model wrapper.
   2. Preserve shared-cache manifest contract with duration/sample drift bounds.
@@ -1191,6 +1019,9 @@ cap recall today, and the verified fix pipeline:
   → 완료 후 검증은 배치 B 세션에 합류.
 
 - **배치 B — connected-iPad 단일 세션 proof (기기 1회 세션으로 전부, Dex/오너)**:
+  > 2026-07-11: 배치 B의 기기 확인 상당수는 **KPD-145 종합 실기기 7종
+  > 체크리스트**(137 빌드, Dex 실행 대기 — Validation-Only 큐 참조)로 흡수됨.
+  > 아래 목록 중 KPD-145에 없는 항목(#6 저줌 paired proof 등)만 별도 세션 유지.
   같은 프로젝트(세그먼트 300+)로 한 세션에서 순서대로:
   1. **#6 저줌 perf paired proof**: `AISS_NLE_REACTIVE_BODY_TRACE=1`로 flag-off/on 4종
      (`AISS_NLE_TEXT_FOCUS_LOD`/`_STATIC_SURFACE_TRANSFORM`/`_LOW_ZOOM_LOD`/`_SEGMENT_SURFACE_LAYER`)
@@ -1218,6 +1049,43 @@ cap recall today, and the verified fix pipeline:
 These are not counted as development items unless a proof run fails and opens a
 new source fix.
 
+- `kpd-148-three-way-sync` (2026-07-11, owner-directed — **top release gate**):
+  Dex full verification → main fast-forward → iPad consolidated install.
+  1. Full verification on the current tip: ① full serial runner 1회
+     (2,5xx/0 기대) ② KPD-145 comprehensive device 7-item checklist ③ KPD-147
+     ghost-drag focused 23 + device gesture ④ KPD-149 script suites included
+     in the verification stage (+ Static Transform re-measurement run with
+     `PAIRED_ARTIFACT_DIRS` OFF-lane comparison).
+  2. Wait for the 3 in-flight landings (pixel gate — landed `c897a7c`; 50%
+     detent + green-bean redesign; edit-mode sync + playback highlight
+     handoff) to go green on the final tip.
+  3. **main fast-forward/merge push by Dex** (main `d190e88` is 297 commits
+     behind; KPD tokens are claude/*-restricted so the main push is Dex's).
+  4. Same tip → consolidated iPad install with the version rule (+00.00.01)
+     so the owner can run the feel-check batch in one pass. 근거: KPD-148.
+- Pending Dex verifications (2026-07-11): ① KPD-145 comprehensive device
+  7-item (clip `<<`/`>>` navigation 11b / exactly-one yellow highlight during
+  drag / empty-session ruler absent / playhead cut-boundary arrows
+  arm→drag→commit logs / edit-mode keyboard retention smoke / governor normal
+  stage / full serial unit run); ② KPD-147 arrow ghost-drag auto-arm
+  (`PlayheadCutBoundaryArrowPolicyTests` 23 + device gesture + zero-delta
+  no-commit check); ③ KPD-149 pixel-gate script suites folded into the
+  KPD-148 verification stage.
+- Owner physical gates (⚑ consolidated, 2026-07-11 — details in the ⚑ block
+  at the top of `docs/handoff/KPD_handoff.md`):
+  - (i) latest-build (137+) feel batch: cut-boundary arrows + ghost drag
+    (KPD-143/147), single yellow highlight (KPD-142), clip `<<`/`>>`
+    navigation + playhead-synced yellow stroke (KPD-131), empty-session ruler
+    gone (KPD-135).
+  - (ii) touch p95: one physical armed two-finger same-direction slice
+    (⚑9, DEX-138 blocked-on-owner).
+  - (iii) project-open timing: open one large subtitle project + one
+    Photos-backed project (⚑10, DEX-138 blocked-on-owner).
+  - (iv) Mac Codex nightly automation approval prompt (⚑8, KPD-129).
+  - (v) VAD red 20% dimming feel (⚑7, KPD-093 ③).
+  - (vi) older ⚑ 1-6: C1-2 subtitle wipe log capture, C1-1 detent feel, A-3
+    cut-snap feel (KPD-071), Advanced real tap (KPD-069), ruler triangle-pin
+    physical handling (KPD-084), +10 cut accuracy visual (KPD-081/082/085).
 - `manual-vad-menu-and-explicit-speech-region-detection`: source is complete.
   Remaining proof: connected-iPad visual proof that media open does not auto-run
   VAD, the bottom `VAD` popup starts detection only after confirmation, and VAD
@@ -1244,6 +1112,17 @@ new source fix.
 
 ## Owner Decision / Deferred Intake
 
+- **Owner/account decisions pending (2026-07-11 consolidated)**:
+  1. **Medium model license/route** decision
+     (`recognition-model-lifecycle-hardening` T4 gate).
+  2. **STT2 model list/download UI approval**
+     (`high-tier-stt1-stt2-vad-ensemble` mandate ⑫ gate).
+  3. **RNNoise model artifact license/provenance** decision
+     (`rnnoise-audio-noise-reduction` mandate ⑬ leading gate).
+  4. **TransNetV2 weights legal diligence** (commercial-editor Track B CoreML
+     spike gate — MIT code, research-dataset weights need separate review).
+  5. **Same-file duplicate-add cross-placement design** (KPD-117 follow-up
+     (a) — design discussion requested in KPD-127/129).
 - Clean-room SRT sidecar + original-video passthrough export remains deferred.
   Promotion requires owner request, AVAssetExportSession passthrough feasibility,
   codec/container fallback policy, and UX proof.
@@ -1351,6 +1230,57 @@ new source fix.
   list were NOT archived: each still has an unresolved gate (device visual/perf
   proof, keyboard repro, model lifecycle T4, portrait UI, STT2 download UI,
   rnnoise artifact/license), so archiving them now would misstate completion.
+- 2026-07-11: Owner-directed sync from the KPD dev chat (계획채팅). Completion
+  sweep archived to `complete_action_item.md` (2026-07-11 section, evidence IDs
+  inline):
+  - KPD-094 historical 50-failure line fully closed — focused 452/452
+    (DEX-134) + full serial 2,504 PASS / 0 FAIL / 1 SKIP (DEX-136); 41 stale
+    contracts + 5 real bugs fixed (trim cross-source subtitle duplication
+    KPD-117/DEX-128 40/40; photo restore playhead+title KPD-126; 2→1
+    clip-delete rebuild; voice basename order; recent-media-session Photos
+    identifier wipe KPD-140/DEX-148 468/468).
+  - Governor/reactive line settled — n=3 aggregate PASS (DEX-130), Text Focus
+    freeze root-cause fix + device smoke PASS (KPD-120/DEX-131), promotion
+    DEFER (DEX-138), diagnostics amplifier removed (KPD-119).
+  - Blackscreen line — Segment Surface black band fixed + device visual PASS
+    (KPD-137/DEX-148); Static Transform "black" reclassified as
+    artifact/judgment error (KPD-144/DEX-151, `7c10e73`); objective pixel gate
+    + artifact integrity landed 87/87 (KPD-149, `c897a7c`).
+  - Mandate ① recompute unification (KPD-133/DEX-140 460/460) →
+    `clip-trim-editing-and-subtitle-clip-relative-sync` item archived (full
+    body moved; owner feel checks remain in ⚑).
+  - Mandate ② ground-truth gate slice (KPD-134 12/12 + DEX-143 device skip
+    proof) archived; the one-time hand annotation stays live in the item. The
+    R1-R6 deep-research block moved to the archive (implemented).
+  - Mandate ③ trim snap playhead+VAD candidates (KPD-138/DEX-146→148)
+    archived as a Track C slice; clip-strip edge auto-scroll wiring stays live.
+  - Mandate ⑩ delete-unused seam fully verified (KPD-136/DEX-144, 461/461 +
+    XCUI 1/1; DEX-104 blocker resolved) — `storage-cleanup-backlog` (a) marked
+    DONE; (b) E5RT investigation stays.
+  - Mandate ⑪ iPhone first slice (KPD-139/DEX-147, 130/130 + home launch)
+    archived; Release flip HOLD respected; iP-B/C/D stay live in the item.
+  - Owner features shipped: clip transport navigation + playhead-synced yellow
+    stroke (KPD-131/DEX-139 453/453 + 11b device PASS), single yellow
+    highlight (KPD-142/DEX-149), empty-session ruler hidden (KPD-135/DEX-142),
+    playhead cut-boundary arrows (KPD-143/DEX-150 27/27).
+  - Help refresh 16 topics (KPD-107/112, DEX-119/125 23/23) and the nightly
+    full-serial runner (KPD-128/DEX-135/136, manual proof 2,504/0/1) archived.
+  Live-queue changes: added `owner-feature-queue-20260711` as Development
+  Order #1 (ghost drag (a) landed KPD-147 `1cadcb4` — Dex verification
+  pending; (b) 50% detent, (c) green-bean redesign, (d) edit-mode
+  segment↔editor sync, (e) immediate playback highlight handoff in flight);
+  added `kpd-148-three-way-sync` + pending-Dex-verification list + the
+  consolidated owner ⚑ physical-gate list to the Validation-Only / Release
+  Queue; added the consolidated owner-decision block (Medium license, STT2 UI,
+  RNNoise provenance, TransNetV2 legal, duplicate-add cross-placement).
+  Development count stays 13 (1 archived, 1 added); current active item →
+  `owner-feature-queue-20260711`. Current Context updated: source version
+  01.01.05 (137); canonical-branch policy unchanged but `main` (`d190e88`) is
+  297 commits behind — pending sync via KPD-148. Checked: the gap-snap
+  delete-branch follow-up is already closed by KPD-121 (positive coverage
+  added) — no live item needed. `MAIN_CHAT_SYNC.md` updated with a 2026-07-11
+  sync block. Single-writer note: this edit was executed on direct owner
+  instruction overriding the dedicated-session rule for this sync only.
 
 ## Owner Inbox — new items (planning chat appends here; KPD triages up)
 

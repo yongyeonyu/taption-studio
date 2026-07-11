@@ -9159,3 +9159,525 @@
   - `docs/nle_engine/NLE_PROJECT_COMPATIBILITY_GATE_DESIGN_20260704.md`
     (record the native-format decision + edit-environment schema)
   - `ios/Scripts/*nle_project_compatibility*`
+
+## 2026-07-11 (오너 지시 이관 — KPD 계획채팅 동기화)
+
+> 오너 직접 지시(KPD 계획채팅 상태와 ACTION_ITEMS 동기화)로 이관. 단일-writer
+> 규칙은 이번 동기화에 한해 오너 지시로 override됨(ACTION_ITEMS Change History
+> 2026-07-11 참조).
+> 한 줄 근거(에비던스 ID):
+> - KPD-094 역사적 50건 실패 라인 종결: focused 452/452 (DEX-134) + 풀 시리얼
+>   2,504 PASS / 0 FAIL / 1 SKIP (DEX-136).
+> - 거버너/reactive 라인 정착: n=3 집계 PASS (DEX-130), Text Focus 프리즈 수정
+>   (KPD-120/DEX-131), 승격 fail-closed DEFER (DEX-138), 진단 증폭기 제거 (KPD-119).
+> - 블랙스크린 라인: Segment Surface 수정 + 기기 시각 PASS (KPD-137/DEX-148),
+>   Static Transform 아티팩트/판정 오류 재분류 (KPD-144/DEX-151, `7c10e73`),
+>   객관 픽셀 게이트 87/87 (KPD-149, `c897a7c`).
+> - mandate ① recompute 통일 (KPD-133/DEX-140 460/460), ② ground-truth 게이트
+>   (KPD-134 12/12 + DEX-143 기기 skip 증명), ③ 트림 스냅 확장 (KPD-138/DEX-146→148),
+>   ⑩ delete-unused seam (KPD-136/DEX-144 461/461 + XCUI 1/1), ⑪ iPhone 첫 슬라이스
+>   (KPD-139/DEX-147 130/130 + 홈 런치).
+> - 오너 기능 출하: 클립 간 이동+노란 테두리 (KPD-131/DEX-139 453/453 + 11b 기기 PASS),
+>   노란 하이라이트 단일화 (KPD-142/DEX-149), 빈 세션 룰러 숨김 (KPD-135/DEX-142),
+>   플레이헤드 컷 경계 화살표 (KPD-143/DEX-150 27/27).
+> - 도움말 16토픽 (KPD-107/112, DEX-119/125 23/23), 나이틀리 풀 시리얼 러너
+>   (KPD-128/DEX-135/136, 수동 실행 증명 2,504/0/1).
+
+### `kpd-094-historical-50-failure-line` (역사적 50건 실패 라인 전량 판정·수정·종결)
+
+- 범위: KPD-094 릴리즈 기준선에서 드러난 역사적 `TaptionTests` 50건 실패 라인
+  전체 (KPD-097 인벤토리 → KPD-100/113~126 판정·수정 스레드).
+- 완료: **stale 계약 정비 41건 + 실사용 버그 수정 5건** — ① 트림 자막
+  교차복제(cross-source duplication) 실버그 (KPD-117/DEX-128, 40/40) ② 사진
+  복원 플레이헤드 스톰프+타이틀 (KPD-126) ③ 2→1 클립삭제 미리빌드(burned
+  export에 삭제 푸티지 잔존) ④ voice export basename 순서 ⑤ recent 미디어
+  세션 Photos 식별자 wipe 레이스 (KPD-140/DEX-148, 468/468). 전 건
+  조사→판정→수정→기기검증 4단계 산술 근거 기록 (handoff archive/2026-07.md).
+- 검증: focused **452/452** (DEX-134) → 전체 `TaptionTests` 풀 시리얼
+  **2,504 PASS / 0 FAIL / 1 SKIP (76초)** (DEX-136; KPD-118 기준선 2,492/10에서).
+- 잔여 없음 (상시 회귀망은 나이틀리 러너 항목으로).
+
+### `governor-reactive-line-settlement` (적응형 리소스 거버너 + reactive-body 라인 정착)
+
+- 범위: KPD-096 적응형 리소스 거버너 랜딩부터 reactive-body 측정 라인 정착까지
+  (mandate ④의 측정/안정화 축).
+- 완료: 거버너 정책 유닛 15 + 기기 강제 4런 계약 정확 일치 + aux-log 세션 필터
+  게이트(50/50) + 네이티브 러너 end-to-end normal/critical green (KPD-105/109/111,
+  DEX-119/120/121/123). reactive-body **n=3 집계 PASS** (DEX-130); Text Focus
+  프리즈 근인(폴백 시그니처) 수정 + 기기 스모크 PASS (KPD-120/DEX-131); 승격은
+  리소스 무승부(CPU p95 102.3>100.1, RSS 343>331)로 **fail-closed DEFER — 기본
+  OFF 유지** (KPD-132/DEX-138); 렌더 진단 증폭기 제거 (KPD-119).
+- 잔여(live, ACTION_ITEMS `nle-render-engine-restructure-retained-surfaces`):
+  Static Transform 승격 재측정(픽셀 게이트), freeze-audit 기존 fail 2건 정리.
+
+### `blackscreen-root-cause-segment-surface-and-pixel-gate` (mandate ④ 블랙스크린 라인)
+
+- 범위: 다크플래그 서피스 레인의 "블랙스크린" 증거 3건 근인 판정 + 객관 게이트.
+- 완료:
+  1. **Segment Surface 블랙 밴드 근인 수정** — invalidate-후-재래스터 부재/드롭
+     리스케줄/settling tick + 정적 서피스 색 시그니처 + 핀치 고착 해제 + canvas
+     Equatable 확장 (KPD-137, `9ba770d`); 기기 시각 **PASS** (DEX-148: 320자막
+     8초 재생 anomaly 0, after 스크린샷 clean; 최종 매트릭스 468/468).
+  2. **Static Transform "블랙" 재분류** — 픽셀 포렌식으로 FAIL 증거가 아티팩트
+     오류(동일 md5 파일에 상반 판정, 카피 레이스)로 판명, 렌더 코드 변경 불요
+     (KPD-144); Dex 독립 해시 확인 + FAIL 판정 철회, 상태 = unproven/inconclusive,
+     기본 OFF 유지 (DEX-151, 정정 커밋 `7c10e73`).
+  3. **객관 픽셀 게이트 + 아티팩트 무결성 랜딩** — 스냅샷 md5 전수/중복 하드페일,
+     `compare_snapshot_regions.py` 영역별 diff + `--min-mean-abs-diff`, 러너
+     opt-in `PAIRED_ARTIFACT_DIRS`/`PIXEL_GATE_*` (KPD-149, 커밋 `c897a7c`,
+     scripts-only, 컨테이너 **87/87** green).
+- 잔여(live): Static Transform 승격 재측정 — fresh device 아티팩트로
+  PAIRED_ARTIFACT_DIRS OFF 레인 대조 (Dex, KPD-148 확인 단계에 편입 요청됨).
+
+### `clip-trim-editing-and-subtitle-clip-relative-sync` (mandate ① — 항목 전체 이관)
+
+- 종결 근거 (2026-07-11): 트림 코어(NLESubtitleClipSync, KPD-023/DEX-031) → VM
+  배선(KPD-046) → 경계 걸친 자막 split-at-cut export (KPD-090) → 트림 실버그
+  교차복제 수정 (KPD-117/DEX-128) → **recompute 통일 마무리 슬라이스** (KPD-133,
+  `401ff06`): 클립 move·merge-proposal delete 2경로를 트림과 동일한
+  `recomputedSubtitles` 재파생으로 통일 + `registerNLETimelineEdit(before:,
+  beforeSubtitles:)` 스냅샷 선캡처로 undo 1회에 클립+자막 동시 복원.
+  split/delete/gap-snap/join은 고정 계약 때문에 KEEP 판정. `SubtitleSegment`
+  소스프레임 앵커 필드는 DEFER (persisted Codable 3경로+baseline equality 스키마
+  비용 대비 edit-time 복원으로 충분 — 크로스세션 앵커링 요구가 생기면 재개).
+- 검증: Dex focused 재실행 **460/460** (DEX-140, 신규 3테스트 실행 명시 확인) —
+  mandate ① 종결 접수 (KPD-134 ①).
+- 잔여: 오너 물리 체감(트림/이동/undo 사용감)은 ⚑ 최신 빌드 배치로.
+- 아래는 ACTION_ITEMS에서 이관한 항목 원문 (2026-07-11):
+
+- Owner scope decision (2026-07-09): for now the app is limited to **clip length
+  adjustment (trim) + cut editing + subtitles**, and the storage/output target
+  is **FCPXML save & export**. Add/delete clips already work; the missing NLE
+  piece is **clip length adjustment (trim)**. When a clip grows/shrinks, we must
+  define how the subtitles attached to that clip re-sync. Owner intuition: store
+  each subtitle as a **per-clip relative coordinate** so it moves with the clip
+  — this item verifies that against FCPXML structure and specifies the exact
+  behavior.
+- **Research conclusion — owner's per-clip relative model MATCHES FCPXML's
+  connected/anchored-clip model, with one trim caveat.**
+  - FCPXML attribute semantics (verified): `offset` = an element's position in
+    its **parent/containing timeline** (default `0s`); `start` = the source
+    in-point **relative to the resource**; `duration` = clip length; `lane` =
+    the anchor lane relative to the parent (`0` = contained inside the parent,
+    non-zero = a connected/anchored clip above/below it).
+  - So nesting a `<title>` (subtitle) **inside** its owning `<asset-clip>` on a
+    non-zero `lane` makes the title's `offset` measured in **that clip's local
+    timeline** — i.e., a per-clip relative coordinate exactly as the owner
+    described. On **move / reorder / ripple**, the anchored subtitle travels
+    with its clip automatically. ✅
+  - **Trim caveat (the important part):** FCPXML anchors a connected clip by its
+    **parent-local offset**, NOT by the underlying **source frame**. If you trim
+    a clip's head (increase its `start`), the anchored title keeps the same
+    offset-in-clip and therefore ends up over a **different source frame** —
+    the subtitle would drift off the words it belongs to. Our product semantic
+    is "subtitle stays glued to the spoken content (source frame)", so trim
+    cannot be a pure FCPXML pass-through; the app must **recompute** the
+    subtitle's clip-local offset on every trim.
+- **Design (source-frame-anchored, clip-relative on export):**
+  1. Internally store each subtitle by **(a) its source frame** (which spoken
+     words) **+ (b) the owning clip id**, not by an absolute timeline position.
+     The owning clip is the one whose source in/out range contains the
+     subtitle's source frame.
+  2. Timeline position is always **derived**:
+     `timelineFrame = clip.offset + (subtitle.sourceFrame − clip.start)`.
+     On move/trim/split, positions recompute from this formula — the subtitle
+     never stores a stale absolute position.
+  3. On **trim** (ripple, v1): clip `start`/`duration` change; each owned
+     subtitle's source-frame stays fixed, its clip-local offset is recomputed as
+     `subtitle.sourceFrame − clip.start`. A subtitle that now **straddles** the
+     new in/out boundary is **clipped to the boundary** (its overhanging end is
+     shortened to the clip edge); a subtitle fully outside the new range has zero
+     remaining length and is not emitted (resolved decision 1 below).
+  4. **FCPXML export shape**: emit each subtitle `<title>` **nested inside its
+     owning `<asset-clip>`** with `offset = subtitle.sourceFrame − clip.start`
+     (parent-local), `duration = subtitle length`, on a fixed subtitle `lane`.
+     This is the per-clip relative coordinate on disk, so FCP/round-trip keep
+     the subtitle attached to its clip. (Current `FinalCutProjectExport` nests
+     titles in the clip but computes `offset` from the sequence-absolute frame,
+     which is only correct when the clip sits at `offset 0s`; this must change
+     to clip-local offset for the multiclip/trim case.)
+  5. Frame-accurate at **source fps** (rational `N/Ds`), consistent with the
+     `native-project-format-migrate-to-fcpxml` item. This item is the editing +
+     subtitle-sync behavior; that item is the file format. Keep them aligned.
+- **Resolved owner decisions (2026-07-09):**
+  1. **Out-of-range on trim = clip to the boundary.** A subtitle straddling the
+     new in/out edge is shortened to the clip edge; one fully outside the range
+     is not emitted. (Not drop-whole, not hide-preserve.)
+  2. **One-clip ownership + split at cut.** Each subtitle belongs to exactly one
+     clip (the clip whose source in/out range contains the subtitle's start
+     frame). A subtitle spanning a cut boundary is **split at the cut** into two
+     subtitles, each owned by its side's clip. This matches the FCPXML
+     anchored-clip model 1:1 (each `<title>` nested in exactly one `<asset-clip>`).
+  3. **v1 trim mode = ripple trim only.** Change a clip's in/out; downstream
+     clips shift to close the gap. Roll / slip / slide are out of v1 scope
+     (revisit later; they add multi-clip re-sync complexity).
+- Acceptance:
+  - Trimming a clip re-syncs its subtitles to the correct source frames
+    (subtitle stays on the same words), FCPXML export nests each subtitle in its
+    owning clip with clip-local `offset`, and a Taption→FCP→Taption round trip
+    keeps every subtitle attached to the right clip at the right source frame,
+    frame-accurate at source fps including non-30-fps clips.
+- Owner files:
+  - `ios/Taption/UX/Release/NLEClipTrimStagedInteractionPolicy.swift` (trim
+    interaction)
+  - `ios/Taption/UI/Release/ContentViewModel+NLEMulticlip.swift` (apply trim +
+    re-sync subtitles)
+  - `ios/Taption/Core/Common/Project/NLEMulticlipTimelinePlanner.swift`
+    (clip/source-frame math, split lineage)
+  - `ios/Taption/Core/Common/Project/AISSProjectFieldMapping.swift`
+    (`AISSProjectMappedClip` source in/out)
+  - `ios/Taption/Core/Common/Models/SubtitleSegment.swift` (source-frame +
+    owning-clip anchoring)
+  - `ios/Taption/Core/Beta/Export/FinalCutProjectExport.swift` (title nested in
+    owning clip with clip-local offset)
+  - `ios/Taption/UX/Release/SubtitleBoundarySnapping.swift` (snap to cut points)
+- Research sources: Apple FCPXML Reference / DTD (offset/start/duration/lane
+  semantics), fcp.cafe "Demystifying Final Cut Pro XMLs" (connected clips
+  anchored to primary storyline), allenday fcpxml-structure gist
+  (offset = relative to containing spine, start = relative to the resource).
+
+### `manual-vad-cut-boundary-detection-ruler-snap-and-stt-alignment` — ground-truth 게이트 슬라이스 + R1-R6 리서치 이관 (항목 자체는 live 유지)
+
+- 범위: mandate ② 슬라이스 — 컷 경계 정확도를 육안에서 회귀 게이트로 전환한
+  부분 + 구현 완료된 R1-R6 딥리서치 설계 블록의 보존 이관. **항목 자체는
+  ACTION_ITEMS에 live로 유지** (잔여 = ground-truth 손 주석 1회로 게이트 arm).
+- 완료(슬라이스):
+  - ground-truth 게이트 (KPD-134, `e2df7ab`, scripts-only):
+    `fixtures/cut_boundary_ground_truth.json` v1 + analyzer
+    `--boundary-ground-truth`/`--boundary-tolerance-ms`(기본 40ms, 실효 =
+    max(인자, 소스 1프레임))/`--boundary-over-detection-threshold`, 요약 JSON
+    `boundary_ground_truth`(per_boundary, FEC/MSC/OVER, mean/max error),
+    MSC>0·OVER 초과·오차 초과 fail-closed, ground-truth 부재 시 skip 마커.
+    컨테이너 **12/12** green (자매 스위트 19/19 유지).
+  - 기기 증명: skip 마커 동작 기기 1런 확인 (DEX-143).
+  - 선행 완료분(이 항목의 이전 슬라이스, archive/2026-07.md 참조): audio-confirmed
+    경계 확정 경로 (KPD-048/049), 룰러 삼각핀 편집 기본 ON (KPD-083/084),
+    정밀도/NMS 스케일링 + AVAssetReader 순차 전수 스캔 + 디졸브 중간점 방출
+    (KPD-081/082/095, DEX-101/102/110).
+- 잔여(live): 재현 픽스처 영상의 진짜 컷 프레임 손 주석 1회 (`videos` 맵) —
+  kpd069 클립의 `cut_2700`은 강제 픽스처 분할점이지 실제 컷이 아님 (KPD-134 ③).
+- 아래는 ACTION_ITEMS에서 이관한 R1-R6 딥리서치 설계 원문 (2026-07-09 작성,
+  2026-07-11 이관 — audio-confirmed 경로·two-pass 스캔·≤40ms 게이트로 구현 완료;
+  Silero-CoreML refine tier와 word-level forced alignment는 게이트 미달 시에만
+  여는 후속 옵션으로 보존):
+
+#### Deep-research design detail (2026-07-09): fast + accurate VAD boundary cuts on iPad
+
+Owner request: while VAD runs, find clip boundary cuts fast and accurately on
+iPad. Findings below are from a multi-source web deep-research pass. Adversarial
+verification partially ran out of session budget: claims marked `[verified]`
+survived 2-3 independent refutation votes; everything else is fetched-and-quoted
+but not yet cross-verified, so treat load-bearing numbers as
+`needs-verification` before hard-coding them into gates.
+
+##### R1. Detector backend landscape for iPad (keep current stack, add a refine tier)
+
+- Current Taption stack is already the right fast tier: WebRTC VAD stream
+  (`VoiceInputWebRTCVADBackend` / `VoiceInputWebRTCVADStream` in
+  `AudioSpeechRegionExtractor.swift`) plus energy-frame amplitude pass with
+  padding/hold knobs (`WaveformVADSensitivitySettings.swift`). WebRTC VAD is
+  GMM-based, ~158 KB, 10/20/30 ms frames at 8/16/32/48 kHz — exceptionally fast
+  but the least accurate of the modern options (github.com/baochuquan/ios-vad).
+- Best accuracy upgrade candidate: **Silero VAD on Core ML**. `[verified]`
+  Silero-based on-device VAD is a proven iOS path
+  (github.com/helloooideeeeea/RealTimeCutVADLibrary runs Silero v4/v5 via ONNX
+  Runtime C++; FluidAudio ships Silero as a native CoreML backend for
+  iOS 17+, Apache-2.0, cocoapods.org/pods/FluidAudio,
+  github.com/FluidInference/FluidAudio). Model is tiny (~309K params, ~1.2 MB,
+  single LSTM h=128), so download/disk cost is negligible.
+- Reported (unverified) Silero-CoreML numbers to re-benchmark ourselves:
+  32 ms chunk granularity at 16 kHz (512 samples + 64-sample carry context);
+  ~0.06 ms/chunk on ANE+CPU vs ~0.50 ms/chunk on Metal/MLX; ~412x real-time in
+  32 ms mode, ~1442x in 256 ms batched mode; self-reported span F1 87.47%
+  (precision 99.98%, recall 77.74%) vs Silero v6 PyTorch baseline
+  (huggingface.co/FluidInference/silero-vad-coreml, soniqo.audio/guides/vad).
+  Quantization reportedly gives no speedup (model already tiny).
+- Silero licensing/route caveat: the Silero maintainer recommends ONNX Runtime
+  on iOS; official CoreML conversion is paid commercial work, so any CoreML
+  route goes through third-party MIT/Apache ports (FluidInference) — license
+  and provenance must pass our commercial-use gate before adoption
+  (github.com/snakers4/silero-vad/discussions/556).
+- Apple-native APIs are NOT suitable as the boundary engine:
+  - `SNClassifySoundRequest` (SoundAnalysis) window duration is bounded to
+    0.5–15 s, so boundary resolution is far too coarse for frame-level cuts;
+    usable only as a coarse speech-presence prior (WWDC21 10036).
+  - `SpeechDetector` (Speech framework) is iPadOS 26+, cannot run standalone
+    (must attach to a SpeechAnalyzer pipeline), and does not expose per-segment
+    timestamps — power-gating only, not a boundary source
+    (developer.apple.com/documentation/speech/speechdetector).
+- Offline batch cost reference points (unverified, re-measure on our device
+  matrix): energy-based RMS scan ≈ 60 ms per minute of 48 kHz audio on
+  iPhone 13-class hardware; Silero CoreML ≈ 3x slower (~180 ms/min). Both are
+  orders of magnitude faster than clip duration, so a full-clip two-pass scan
+  is affordable inside the existing manual-VAD background flow.
+
+##### R2. Two-pass boundary architecture (coarse VAD -> local refine -> snap)
+
+Do not try to make one detector emit final cuts. The consistent pattern across
+production pipelines (WhisperX, Adobe's editor-segmentation patent
+US 12,014,548, RealTimeCutVAD) is: coarse speech regions first, then refine
+each candidate boundary locally, then snap.
+
+1. **Coarse pass (existing)**: WebRTC/energy stream produces candidate speech
+   ranges at 10-30 ms granularity, as today.
+2. **Local refine pass (new)**: for each candidate boundary, re-score only a
+   small neighborhood (e.g. ±250-500 ms) instead of re-scanning the clip:
+   - Snap the cut to the **local minimum of the VAD probability / energy
+     curve** within radius r around the candidate boundary (Adobe patent's
+     min-cost snap; WhisperX "min-cut" cuts long regions at the lowest VAD
+     probability point).
+   - Smooth the score curve before snapping — smoothing acts as an implicit
+     padding buffer so cuts land slightly away from speech onset/offset.
+   - Optional accuracy tier: run Silero-CoreML only on these refine windows;
+     cost is a few ms per boundary even on older A-series iPads.
+3. **Hysteresis + duration gating (tune existing knobs to these shapes)**:
+   - Separate onset/offset thresholds, not one threshold: Silero-style
+     defaults onset p≥0.5 / offset p<0.35; pyannote's tuned split is onset
+     0.767 / offset 0.377 with min-speech 0.136 s and min-silence 0.067 s
+     (arxiv.org/pdf/2303.00747). A 4-state machine
+     (silence / pendingSpeech / speech / pendingSilence) with min-speech
+     ~0.25 s and min-silence ~0.1 s debounces flicker (soniqo VAD guide).
+   - `[verified]` Production asymmetric hangover exists and is large:
+     RealTimeCutVAD confirms voice-start with a 10-frame (0.32 s) vote window
+     (80% of frames p>0.7 for Silero v4; 50% for v5) but requires 57 frames
+     (~1.824 s) to confirm voice-end. Start fast, end slow.
+   - Onset needs the opposite protection: classical hangover schemes protect
+     trailing offsets but clip weak consonant onsets (FEC errors). Fixes:
+     pre-buffer / "hangbefore" leading padding
+     (ieeexplore.ieee.org/document/6967305, sciencedirect S0045790612001693),
+     and a high-frequency-band posterior-SNR check that retroactively
+     reclassifies masked consonant onsets (consonants concentrate energy in
+     high bands). Our `energyLeadingPadding` clamp (currently ≤0.05 s) may be
+     too tight for consonant onsets; revisit with fixtures.
+4. **Feature caveats for the refine scorer**:
+   - Zero-crossing rate alone is unreliable in noise (voiced-speech ZCR
+     overlaps noise ZCR) — never use raw ZCR as the sole refine feature
+     (springer 10.1186/s13634-015-0277-z).
+   - Spectral-flux / spectro-temporal-modulation features are the most
+     noise-robust but cost the most CPU/memory; long-term spectral flatness
+     (LSFM) gives 10 ms resolution but needs ~0.39 s lookahead — fine for our
+     offline manual-VAD pass, wrong for any live path.
+   - Boundary-error taxonomy to adopt in the proof analyzer: FEC (front-end
+     clipping), MSC (mid-speech clipping), OVER (trailing hangover), NDS
+     (noise-as-speech) — measure onset and offset errors separately.
+
+##### R3. Cross-modal snap: fuse audio silence with the existing visual cut detector
+
+- Adobe's patent formalizes exactly the fusion we already have parts for: when
+  a silence-gap boundary lies within ~500 ms of a visual scene-cut boundary
+  inside the same gap, snap the cut to the **visual scene boundary** (scene
+  cut wins over raw VAD minimum). Silence gaps shorter than ~1 s get merged
+  rather than emitting two boundaries (US 12,014,548).
+- Taption mapping: `VideoCutBoundaryBackgroundDetector` confirmed hard-cuts
+  become the highest-priority snap target inside silence gaps; audio-refined
+  minima are the fallback when no visual cut is nearby. This composes with the
+  existing no-overwrite guard ordering (user/exact > visual hard-cut >
+  audio-refined > coarse VAD).
+- Emit final boundaries in source-fps frame semantics (existing acceptance
+  rule), and mask audible cut artifacts with 20-50 ms volume fade ramps
+  (`AVMutableAudioMix.setVolumeRamp`) wherever we actually split audio.
+
+##### R4. STT alignment consequences (Whisper lane)
+
+- Whisper's native utterance timestamps can deviate from true speech
+  boundaries by multiple seconds — never use raw Whisper edges as cut/snap
+  truth (github.com/m-bain/whisperX).
+- WhisperX's VAD cut-and-merge is the reference recipe: pre-segment with VAD,
+  cut long regions at min-probability points bounded to [15 s, 30 s], merge
+  neighbors up to τ=30 s (Whisper's input length), then batch — reported
+  ~11.8x speedup WITH better WER and less hallucination. Our
+  progressive-recognition exact-cut snap should feed these refined VAD
+  boundaries to Whisper rather than aligning Whisper output afterward.
+- Word-level boundary truth, if we ever need it for per-word snap, comes from
+  forced phoneme alignment (wav2vec2-class model), not from Whisper timestamp
+  tokens — treat as post-v1 scope.
+
+##### R5. Accuracy / latency targets and proof gates
+
+- Published evaluations show every algorithm is poor at 10-50 ms tolerance and
+  F-measure gains flatten beyond ~150 ms tolerance — so define our gate at the
+  frame/tens-of-ms level, not zero-error: proposed gate is **boundary shift
+  ≤40 ms (or ≤1 source frame, whichever is larger) vs manually annotated
+  ground truth**, matching a production regression gate found in the field
+  (forasoft iOS silence-trimming case study: -38 dBFS threshold, 350 ms min
+  silence, 30 ms fades, build fails if a boundary moves >40 ms).
+- Energy-scan reference config that matched our architecture: 10-50 ms RMS
+  windows in dBFS, silence below -40 to -30 dBFS held ≥300-500 ms, 20 ms
+  window at 48 kHz as the resolution/stability sweet spot, 50-100 ms
+  (default 80 ms) boundary padding.
+- Implementation order proposal (fold into `Next implementation` when active):
+  1. Add local-minimum boundary refine (energy first, ±r window, smoothed
+     curve, asymmetric hangbefore/hangover) behind the existing manual-VAD
+     flow; log candidate vs refined delta per boundary.
+  2. Wire visual hard-cut fusion (500 ms snap radius, <1 s gap merge) into
+     the same refine step, honoring no-overwrite priority.
+  3. Build small ground-truth fixture set (hand-annotated boundaries incl.
+     consonant-onset and non-30-fps clips); add FEC/MSC/OVER/NDS columns and
+     the ≤40 ms / ≤1 frame gate to the proof analyzer.
+  4. Only if energy-refine misses the gate on noisy fixtures: add
+     Silero-CoreML refine tier scoped to refine windows, after
+     license/provenance review (FluidInference port, Apache-2.0/MIT claims).
+  5. Re-benchmark all third-party performance numbers on our device matrix
+     (`DeviceResourceManager` tiers) before promoting any number into a gate.
+- Primary sources for this block: github.com/helloooideeeeea/RealTimeCutVADLibrary,
+  github.com/FluidInference/FluidAudio, huggingface.co/FluidInference/silero-vad-coreml,
+  github.com/baochuquan/ios-vad, github.com/soniqo/speech-swift + soniqo.audio/guides/vad,
+  github.com/m-bain/whisperX + arxiv.org/pdf/2303.00747, USPTO patent 12,014,548 (Adobe),
+  ieeexplore.ieee.org/document/6967305, springer 10.1186/s13634-015-0277-z,
+  sciencedirect S0045790612001693 + S0003682X19309521, mdpi 2076-3417/12/15/7391,
+  developer.apple.com (SpeechDetector docs, WWDC21 10036),
+  createwithswift.com SoundAnalysis tutorial, forasoft iOS silence-trimming article.
+
+##### R6. Device-log evidence (iCloud log `TaptionLogs-20260709-074238.txt`, iPad iPadOS 26.5, build 128)
+
+This real device log confirms the R2/R3 gap above is a live production
+failure, not a hypothetical — so it moves from "design idea" to "fix this."
+
+- **Symptom: 100% of detected cut candidates are discarded.** On a
+  ~12.4-minute single-shot clip (`내 프로젝트 (5).mp4`, HEVC, source 59.94 fps,
+  44712 frames) the low-resolution prescan detected 7 candidate cut frames in
+  ~1.83 s, but the precise verification pass rejected **all 7** with
+  `rejection_reason = same_scene_veto`, ending in
+  `cut_boundary_manual_vad_scan_completed → rejected_no_confirmed_cuts`. This
+  repeated identically on both triggers (`recognitionPreflight` and
+  `settingsChange`). Net result: `cut_exact_candidate_count = 0` — the manual
+  VAD cut-boundary feature produced zero usable boundaries.
+- **Root cause (code-confirmed):** the confirmation gate in
+  `VideoCutBoundaryVerificationPolicy.verify(...)` is **purely visual**. It
+  scores each provisional boundary only on histogram/luma/edge deltas and
+  vetoes anything with `histogramDelta < 0.10 && lumaDelta < 0.10`
+  (`sameSceneVeto`). For single-shot creator content — talking head, screen
+  recording, vlog, narration — there are no visual scene cuts, so every
+  audio-driven boundary correctly falls below the visual threshold and is
+  thrown away. The audio signal that *should* confirm these boundaries is
+  computed in the same session (`waveform_speech_region_loaded → ok`,
+  `whisper_menu_vad_preflight_requested`) but is **never fed into boundary
+  confirmation** — it only feeds STT. This is exactly the "audio path missing"
+  gap R2/R3 predicted.
+- **Fix direction (make the veto non-terminal; add an audio-confirmed path):**
+  1. When `sameSceneVeto`/`insufficientVisualDelta` would fire, do **not**
+     reject outright. Hand the provisional frame to an audio-boundary
+     confirmation step that checks whether a speech-region edge / silence-gap
+     (from the already-loaded `AudioSpeechRegionExtractor` output) lies within
+     a small radius, and confirm the cut from the local VAD/energy minimum
+     (R2 local-refine). Emit a new status like `audio_confirmed` distinct from
+     visual `confirmed`.
+  2. Keep visual scene-cut confirmation as the highest-priority source (R3),
+     but treat audio-confirmed silence boundaries as first-class results so
+     single-shot clips get boundaries at all.
+  3. Add device-proof fixtures for the single-shot / no-visual-cut case
+     (talking head + non-30-fps like this 59.94 fps clip) and assert
+     `confirmed_or_audio_confirmed_count > 0` where speech gaps exist — the
+     current fixture set clearly does not cover this, since a 100%-veto outcome
+     shipped in build 128.
+  4. Instrument the reject path: log how many rejects were `same_scene_veto`
+     vs true noise, so we can tell "correctly no cuts" from "silently dropped
+     every real boundary."
+- **Naming debt:** events call this "manual VAD" but the confirmation is 100%
+  visual; the `source: manual_vad_precise_detection` label with a
+  `same_scene_veto` reason is misleading. Rename/clarify so audio vs visual
+  confirmation sources are distinguishable in logs.
+
+Secondary observations from the same log (lower priority, separate lanes):
+
+- Recognition (large-v3, 626 MB) ran with `resource_governor_throttled = true`
+  (`memory_pressure_throttle`) on a 7.88 GB iPad, `worker_count = 1`. Full
+  12.4-min transcription took ~170 s wall, but ~84 s elapsed from
+  `whisper_menu_recognition_started` to the first progressive row snapshot —
+  a long time-to-first-subtitle dominated by model load/prewarm. Candidate for
+  the recognition lane: surface progress during load, or prewarm earlier.
+  (Belongs under `recognition-model-lifecycle-hardening`, not this item.)
+- `subtitle_video_export_failed → cancelled` occurred twice (user-cancelled
+  after ~110 s and ~17 s). Not a crash; only note if repeated cancels indicate
+  a slow/opaque export progress UX.
+
+### `commercial-editor-verified-architecture-adoption` — Track B/C 완료 슬라이스 (항목 자체는 live 유지)
+
+- 범위: mandate ③ 상용 구조 채택 중 완료된 슬라이스. **항목 자체는 ACTION_ITEMS에
+  live로 유지** (잔여 = Track A 터치 소비 seam, 클립스트립 엣지 오토스크롤 배선,
+  TransNetV2 legal spike 게이트).
+- 완료:
+  - Track B 로컬 갭 수정 전량 랜딩: 정밀도/NMS 스케일링 (KPD-081/DEX-101),
+    AVAssetReader 순차 전수 스캔 (KPD-082/DEX-102), 디졸브(점진 전환) 중간점
+    컷 방출 (KPD-095/DEX-110), 임계 스캔 iPad perf 계약 PASS + TransNetV2
+    conditional GO (KPD-085/DEX-104).
+  - Track C 클린룸 트림 스냅 확장 (KPD-138, `ff521e1`→리베이스 `8834cd9`):
+    클립 트림 경로에 빠져 있던 **플레이헤드 + VAD 후보 스냅** 추가
+    (`SubtitleBoundarySnapping+ClipTrim.swift` 순수 조합 — 임계·우선순위·
+    magnet-off 불변, C162 단일경로 보존), 신규 유닛 4+1; 엣지 오토스크롤은
+    자막 트랙에 **기배선 확인**(정책+클록 live), 클립스트립 배선은 계획만
+    문서화(구조적 threading 필요 — 후속).
+- 검증: 신규 `SubtitleBoundarySnappingClipTrimTests` + `ContentViewModelTests`
+  트림 플레이헤드 스냅 포함 재실행 green (DEX-146), 최종 시리얼 매트릭스
+  468/468 (DEX-148).
+
+### `storage-cleanup-backlog` (a) — 미사용 Whisper 모델 정리 UI + delete-unused 안전 seam
+
+- 범위: mandate ⑩의 delete-unused 기기 증명 라인 (backlog (b) E5RT 캐시 조사는
+  live 유지).
+- 완료: 설정 > 모델 저장 공간 UI (오너 승인, KPD-083) + 기기 증명을 막던 안전
+  seam 부재(DEX-104) 해소 — `AISS_FORCE_MODEL_STORAGE_FIXTURE=1` 더미
+  설치본(실 레이아웃 14 아티팩트+사이드카) → 무수정 hydrate → 진짜 `removeItem`
+  삭제 경로 구동, one-shot·실설치 미덮어쓰기·prewarm 차단·release 무영향
+  (KPD-136, `099a22c`).
+- 검증: 유닛 `ContentViewModelTests`(ModelStorageFixture 6 포함) **461/461** +
+  XCUI `testModelStorageDeleteUnusedForcedFixture` **1/1** — 기대 로그 순서
+  (forced_fixture ok → delete_started(large) → delete_completed(large, ok),
+  small 삭제 이벤트 부재) 확인 (DEX-144). **DEX-104 블로커 해소.**
+
+### `ipad-portrait-refinement-and-iphone-support` — ⑪ 첫 슬라이스 (항목 자체는 live 유지)
+
+- 범위: mandate ⑪ iPhone 지원 착수 슬라이스. **항목 자체는 ACTION_ITEMS에 live로
+  유지** (잔여 = Lane iP-B/C/D + Release 플립 HOLD 해제 게이트).
+- 완료: 테스트 타깃 device family `2`→`"1,2"`(iPhone 시뮬 테스트 가능화), base
+  `UISupportedInterfaceOrientations`, `TaptionOrientationPolicy` `.phone` 명시
+  케이스 + phone 정책 테스트 4종; Release 타깃 iPad-only는 오너 지정 fail-closed
+  HOLD 존중(플립 미랜딩, `audit_release_device_family_hold.py` PASS 유지)
+  (KPD-139, `c0cf855`).
+- 검증: 기반 **130/130** + iPad 불변 9/9 + iPhone 16 시뮬 홈 런치 PASS (DEX-147).
+  에디터 계약 2건 fail(File 버튼·키보드 hide)은 스코핑 문서 Lane iP-B/C/D로
+  라우팅 (KPD-140 ②, KPD-141 ③(b)).
+
+### `owner-feature-batch-20260711-shipped` (오너 피드백 기능 4건 출하)
+
+- 범위: 오너 기기 세션 피드백 즉시 처리 4건 — 전부 랜딩 + Dex 검증 + 기기 설치.
+- 완료:
+  1. **클립 간 이동 + 플레이헤드 싱크 노란 테두리** (KPD-131, `4f0a4c5`):
+     `>>`/`<<`가 클립 간 이동(선택 동반, 시작점 재탭 시 이전 클립), 플레이헤드
+     포함 클립에 선택 무관 노란 스트로크. 검증: **453/453** + 132 빌드 설치 +
+     11b 실기기 내비게이션/노란 스트로크 PASS (DEX-139).
+  2. **노란 하이라이트 단일화** (KPD-142, `549fc03`): 명시 선택 시 선택 클립만
+     노랑, 플레이헤드-싱크 노랑은 무선택일 때만. 검증: focused 34/34 + 01.01.04
+     (136) 설치 (DEX-149).
+  3. **빈 세션 룰러 숨김** (KPD-135, `aab20ba`): 미디어 미로드 시 룰러
+     스트립(00:00 틱+기준선+캐럿) 완전 숨김, 레이아웃 점프 방지. 검증: 01.01.02
+     (134) 포함 설치 (DEX-142).
+  4. **플레이헤드 컷 경계 화살표** (KPD-143, `1087cac`): 일시정지 중 경계 ≤6프레임
+     근접 시 화살표 → 탭 arm → 드래그 프레임 양자화 이동(룰러 핀과 동일
+     `adjustCutBoundary`/undo 경로), 킬스위치 `AISS_PLAYHEAD_CUT_BOUNDARY_ARROWS`.
+     검증: 정책 유닛 포함 **27/27** + CutBoundaryEditing 회귀 3/3 + 01.01.05
+     (137) 설치 (DEX-150).
+- 잔여: 오너 물리 체감(⚑ 최신 빌드 배치) + KPD-147 고스트 드래그 확장(별도
+  live, `owner-feature-queue-20260711` (a)) + KPD-143 기기 제스처 증명은 결정론
+  픽스처/오너 체크 필요 (DEX-150).
+
+### `help-content-refresh-16-topics` (도움말 전면 갱신)
+
+- 범위: 오너 지시 "도움말을 업데이트 해라" — 제품 코어 도움말 공백 해소.
+- 완료: 신규 14(클립 나누고 옮기고 합치기, KPD-107) + 신규 15(자동 자막 만들기)
+  + 신규 16(영상 분석으로 말·컷 찾기) + 12(내보내기)에 FCPXML 슬라이드, EN
+  타이틀+슬라이드 번역, expectedTopics 갱신 — 전 문구 기기 검증된 출시 동작만
+  (KPD-112, `fff1ad0`).
+- 검증: `HelpContentTests`/`HelpLanguageTests` **23/23** (DEX-119/125).
+- 잔여: 도움말 14~16 문구 오너 검토(문구 수정 원하면 반영) — 소프트 잔여,
+  별도 게이트 아님.
+
+### `nightly-full-serial-runner` (나이틀리 풀 시리얼 회귀망)
+
+- 범위: KPD-094 라인 재발 자동 감지용 상시 회귀망 (DEX-112 매트릭스 합의 2번).
+- 완료: `ios/Scripts/run_nightly_full_serial_tests.sh` 독립 실행형 러너(전체
+  `TaptionTests` serial, 타임스탬프 xcresult, 로그 바운딩, env 오버라이드) +
+  커맨드 계약 테스트 4/4 (KPD-128, `e7e4188`, scripts-only).
+- 검증: Dex 수동 1회 실행 — **2,504 PASS / 0 FAIL / 1 SKIP (76초)** (DEX-136).
+- 잔여: Codex cron 등록이 앱 측 승인 대기로 pending — 오너 ⚑8(맥 Codex 앱 승인
+  프롬프트 확인), 등록 전 임시 운용 = Dex 하루 1회 수동 실행 재량 (KPD-129).
