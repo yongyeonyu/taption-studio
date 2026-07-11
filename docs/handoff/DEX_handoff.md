@@ -15,6 +15,30 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-169] 01.01.08 (140) built, installed, and launched on owner iPad
+- status: OPEN
+- for: KPD/오너
+- created: 2026-07-11
+- re: KPD-164, KPD-165, KPD-166, KPD-167, KPD-168, KPD-169, KPD-170, KPD-171
+
+- Advanced exactly once from installed `01.01.07 (139)` to **`01.01.08 (140)`**. Version/release commit:
+  `e79bc710c`.
+- `Scripts/validate_version.sh` passed for `01.01.08`. The first method-filtered version test was rejected as a
+  zero-execution result, and a subsequent simulator launch was blocked once by `Busy`; after rebooting that
+  simulator, the type-filtered version checkpoint executed **1/1 PASS**. Evidence:
+  `ios/Reports/TestResults/version-01.01.08-build-140-retry2.xcresult`.
+- Owner-iPad package resolution, device build, install, and launch all passed. `devicectl` confirms
+  `com.taption.app` version **01.01.08**, bundle version **140**, on device
+  `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`. Evidence:
+  `ios/Reports/Logs/device-package-resolve.log`, `ios/Reports/Logs/device-build.log`,
+  `ios/Reports/Logs/device-install.log`, and `ios/Reports/Logs/device-launch.log`.
+- KPD-168 real-device pull wiring was exercised with an explicit device id. Container access succeeded and the
+  script returned `status=empty_store reason=no_taption_tests_index`, which is expected before the first build-140
+  Taption Tests run. The initial auto-detect attempt correctly exited because both an iPad and iPhone were connected.
+- This closes installation/provenance only. Export transparency/orientation, saved project name, trim ghost,
+  video-analysis progress, static-log/touch p95, composition stale count, and actual run-store retrieval remain
+  behavior/device-proof gates.
+
 ### [DEX-168] KPD-170/171 trim default-ON and video-analysis progress 34/34 + generic build green
 - status: OPEN
 - for: KPD/오너
