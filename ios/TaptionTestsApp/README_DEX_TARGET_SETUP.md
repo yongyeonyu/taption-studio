@@ -1,3 +1,10 @@
+> **OWNER DECISION (KPD-219, 2026-07-11): Option 2 — a separate "Taption Tests"
+> home-screen app icon (`com.taption.tests`).** Dex: create the target below,
+> sign, and install it. The unattended run then uses
+> `APP_BUNDLE_ID=com.taption.tests DEVICE_ID=<udid> ios/Scripts/run_all_taption_tests.sh`.
+> `TaptionTestsApp.swift` now reads `TAPTION_TEST_CONSOLE_AUTORUN` at launch
+> (KPD-219), so the standalone app autoruns every plan unattended.
+
 # Taption Tests app — Dex target-creation spec (KPD-151 slice ⑦)
 
 This directory holds the **source** for the standalone **"Taption Tests"**
@@ -57,8 +64,8 @@ project):
 | `SWIFT_VERSION` | `5.0` |
 | `DEVELOPMENT_TEAM` | `4FWG8XXYM7` |
 | `CODE_SIGN_STYLE` | `Automatic` |
-| `MARKETING_VERSION` | `01.01.07` (or current) |
-| `CURRENT_PROJECT_VERSION` | match the app build (e.g. `140`) |
+| `MARKETING_VERSION` | `01.01.19` (current) |
+| `CURRENT_PROJECT_VERSION` | `151` (current — match the app build) |
 
 1. **Add target** → iOS → **App**. Product Name: `Taption Tests`. Bundle
    Identifier: `com.taption.tests`. Interface: SwiftUI. Language: Swift. Do NOT

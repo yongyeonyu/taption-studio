@@ -35,7 +35,14 @@ struct TaptionTestsApp: App {
             // Full console. The DEBUG-only beta device-test runner types only
             // exist in a DEBUG build, which is also where the app channel
             // resolves to `.internalBuild`, so the console can run.
-            TestConsoleRootView()
+            // KPD-219: honor TAPTION_TEST_CONSOLE_AUTORUN so the standalone
+            // "Taption Tests" app (Option 2) runs unattended from
+            // run_all_taption_tests.sh — the ContentView-root autorun modifier
+            // is not on this app's launch path, so the flag is read here.
+            TestConsoleRootView(
+                autorunFlagValue: ProcessInfo.processInfo
+                    .environment[TestConsoleAutorunSeam.requestEnvironmentKey]
+            )
             #else
             // A Release build of this target has no runner types to call.
             TestConsoleUnavailableReleaseView()

@@ -2538,3 +2538,24 @@ a11y 값 시계열 캡쳐 후 분석**으로 커버. 함수레벨 아님 — 진
 `ALL_TAPTION_TESTS_REPORT.md` 회수 + 실행 후 아이패드에 "Taption Tests"만 남고 TaptionUITests-Runner 사라졌는지 확인.
 콘솔 단일앱 상시 설치는 KPD-151 Option 1(메인앱 내장, 이미 배선) 또는 Option 2(`com.taption.tests` 별도 타깃) 중 택1 —
 별도 아이콘 명시 원하면 Option 2 타깃 생성/서명/설치(Dex 몫).
+
+### [KPD-219b] 오너 결정: Option 2 (별도 'Taption Tests' 앱 아이콘) — Dex 타깃 생성/설치
+- status: OPEN (Dex 실행 대기)
+- for: Dex
+- created: 2026-07-11
+
+오너가 "별도 앱 아이콘(Option 2)" 선택. 홈화면에 독립 'Taption Tests'(`com.taption.tests`) 설치, 기존
+TaptionUITests-Runner는 제거(오케스트레이터가 실터치 실행 후 자동 uninstall).
+
+Dex 실행 순서(턴키):
+1. `ios/TaptionTestsApp/README_DEX_TARGET_SETUP.md` 스펙대로 `com.taption.tests` iOS App 타깃 생성.
+   현재값 고정: DEVELOPMENT_TEAM=4FWG8XXYM7, IPHONEOS_DEPLOYMENT_TARGET=18.0, MARKETING_VERSION=01.01.19,
+   CURRENT_PROJECT_VERSION=151. `SWIFT_ACTIVE_COMPILATION_CONDITIONS`에 Debug: `DEBUG TAPTION_TESTS_APP`,
+   Release: `TAPTION_TESTS_APP`. `Taption` 동기화 루트를 소스에 추가하되 `TaptionApp.swift`는 per-target 예외로 제외
+   (@main 1개 보장). Debug 구성으로 서명·설치.
+2. KPD-219: `TaptionTestsApp.swift`가 이제 `TAPTION_TEST_CONSOLE_AUTORUN`을 런치시 읽어 무인 오토런 지원(수정 완료).
+3. 통합 실행: `APP_BUNDLE_ID=com.taption.tests DEVICE_ID=<udid> ios/Scripts/run_all_taption_tests.sh`
+   (사전검증은 기기 없이 `DRY_RUN=1 ...`로 확인 가능 — KPD가 이미 통과). 산출물
+   `ios/Reports/AllTaptionTests/<run_id>/ALL_TAPTION_TESTS_REPORT.md` 회수.
+4. 확인: 실행 후 아이패드에 'Taption Tests' 아이콘 1개만 남고 TaptionUITests-Runner 사라졌는지, 콘솔 오토런이
+   무인으로 전 플랜 실행됐는지. 회신 re: KPD-219b.
