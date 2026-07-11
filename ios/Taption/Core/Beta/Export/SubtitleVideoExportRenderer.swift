@@ -148,7 +148,7 @@ enum SubtitleVideoExportRenderError: LocalizedError, Equatable, Sendable {
 /// Used strictly sequentially within a single export's render pass, so no locking
 /// is required; `@unchecked Sendable` only lets the `nonisolated` render helpers
 /// capture it.
-final class ExportAvatarImageCache: @unchecked Sendable {
+nonisolated final class ExportAvatarImageCache: @unchecked Sendable {
     private var storage: [String: CGImage?] = [:]
 
     nonisolated init() {}
