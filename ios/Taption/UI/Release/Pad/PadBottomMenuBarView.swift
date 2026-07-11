@@ -21,6 +21,7 @@ struct PadBottomMenuBarView: View {
     let onSTTRecognitionMenu: () -> Void
     let onVADMenu: () -> Void
     var isVideoAnalysisRunning = false
+    var clipAnalysisProgress: Double? = nil
     let onVoice: () -> Void
     let onSettings: () -> Void
     let isVoiceEnabled: Bool
@@ -236,7 +237,15 @@ struct PadBottomMenuBarView: View {
                 showsInlineProgress: BottomMenuProgressPresentation.showsInlineSTTProgress(isPhone: false),
                 onPresentMenu: onSTTRecognitionMenu
             )
-            footerButton(.vad, AppUIStrings.videoAnalysisMenuTitle, overrideColor: isVideoAnalysisRunning ? Color.blue : nil, action: onVADMenu)
+            footerButton(
+                .vad,
+                AppUIStrings.videoAnalysisMenuTitle,
+                overrideColor: isVideoAnalysisRunning ? Color.blue : nil,
+                progressFraction: clipAnalysisProgress,
+                progressAccessibilityID: "progress.video_analysis",
+                progressTint: Color.blue,
+                action: onVADMenu
+            )
             footerButton(.settings, AppUIStrings.settingsMenuTitle, translationKey: MainMenuTranslationKey.settings, action: onSettings)
             footerButton(.help, AppUIStrings.helpMenuTitle, translationKey: MainMenuTranslationKey.help, action: onHelp)
             footerButton(
@@ -257,6 +266,9 @@ struct PadBottomMenuBarView: View {
         showsPremiumBadge: Bool = false,
         backgroundColor: Color? = nil,
         borderColor: Color? = nil,
+        progressFraction: Double? = nil,
+        progressAccessibilityID: String? = nil,
+        progressTint: Color = Color.cyan,
         action: @escaping () -> Void
     ) -> some View {
         BottomMenuTextButton(
@@ -271,6 +283,9 @@ struct PadBottomMenuBarView: View {
             minHeight: 34,
             backgroundColor: backgroundColor,
             borderColor: borderColor,
+            progressFraction: progressFraction,
+            progressAccessibilityID: progressAccessibilityID,
+            progressTint: progressTint,
             action: action
         )
     }

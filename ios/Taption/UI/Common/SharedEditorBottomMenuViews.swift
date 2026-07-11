@@ -12,6 +12,10 @@ struct BottomMenuBarView: View {
     /// Video analysis (VAD or cut analysis) currently running — tints the menu
     /// button blue like Auto Caption does while recognizing (owner request).
     var isVideoAnalysisRunning = false
+    /// Determinate 0…1 progress for clip (video) analysis; `nil` = idle. Drives
+    /// the thin bar under the Video Analysis menu button, mirroring the Auto
+    /// Caption recognition bar (owner request).
+    var clipAnalysisProgress: Double? = nil
     let onVoice: () -> Void
     let onSettings: () -> Void
     let isVoiceEnabled: Bool
@@ -74,6 +78,7 @@ struct BottomMenuBarView: View {
                     onSTTRecognitionMenu: onSTTRecognitionMenu,
                     onVADMenu: onVADMenu,
                     isVideoAnalysisRunning: isVideoAnalysisRunning,
+                    clipAnalysisProgress: clipAnalysisProgress,
                     onVoice: onVoice,
                     onSettings: onSettings,
                     isVoiceEnabled: isVoiceEnabled,
@@ -115,6 +120,7 @@ struct BottomMenuBarView: View {
                     onSTTRecognitionMenu: onSTTRecognitionMenu,
                     onVADMenu: onVADMenu,
                     isVideoAnalysisRunning: isVideoAnalysisRunning,
+                    clipAnalysisProgress: clipAnalysisProgress,
                     onVoice: onVoice,
                     onSettings: onSettings,
                     isVoiceEnabled: isVoiceEnabled,
@@ -950,6 +956,9 @@ struct BottomMenuTextButton: View {
     var minHeight: CGFloat = 34
     var backgroundColor: Color? = nil
     var borderColor: Color? = nil
+    var progressFraction: Double? = nil
+    var progressAccessibilityID: String? = nil
+    var progressTint: Color = Color.cyan
     let action: () -> Void
 
     private var isSelected: Bool {
@@ -963,7 +972,10 @@ struct BottomMenuTextButton: View {
                 fontSize: compactMenuFontSize,
                 minWidth: 44,
                 minHeight: minHeight,
-                showsPremiumBadge: showsPremiumBadge
+                showsPremiumBadge: showsPremiumBadge,
+                progressFraction: progressFraction,
+                progressAccessibilityID: progressAccessibilityID,
+                progressTint: progressTint
             )
             .background {
                 if let backgroundColor {

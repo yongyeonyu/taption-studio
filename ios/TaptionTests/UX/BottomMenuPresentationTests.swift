@@ -57,6 +57,28 @@ struct BottomMenuPresentationTests {
         #expect(BottomMenuProgressPresentation.visibleFillFraction(.nan) == 0.22)
     }
 
+    @Test func videoAnalysisBarSharesRecognitionProgressPresentation() {
+        // The Video Analysis (클립 분석) bar is rendered by the same
+        // BottomMenuInlineProgressBar as Auto Caption, so it inherits the shared
+        // fill contract: a published clip-analysis fraction maps to a proportional
+        // fill, a tiny fraction stays visible, and a complete fraction fills the
+        // track. The show/hide gate (clipAnalysisProgress != nil) and the raw
+        // fraction pass-through live in BottomMenuTextLabel / BottomMenuTextButton
+        // and stay SwiftUI-only, mirroring the recognition bar's view-level gating.
+        #expect(BottomMenuProgressPresentation.barHeight == 4)
+        #expect(BottomMenuProgressPresentation.progressLayerZIndex > 0)
+        // Analysis just started: 0 (and any sub-threshold fraction) keeps a sliver visible.
+        #expect(
+            BottomMenuProgressPresentation.visibleFillFraction(0)
+                == BottomMenuProgressPresentation.minimumVisibleFillFraction
+        )
+        // Mid analysis: the real fraction passes straight through.
+        #expect(BottomMenuProgressPresentation.visibleFillFraction(0.5) == 0.5)
+        // Complete / overshoot: clamps to a full track.
+        #expect(BottomMenuProgressPresentation.visibleFillFraction(1) == 1)
+        #expect(BottomMenuProgressPresentation.visibleFillFraction(1.4) == 1)
+    }
+
     @Test func exitMenuUsesTextOnlyChromeInsteadOfDestructiveRole() {
         #expect(BottomMenuItemPresentation.exitChromePolicy == "textOnly")
         #expect(BottomMenuItemPresentation.exitButtonRole == nil)

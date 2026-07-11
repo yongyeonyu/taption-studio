@@ -824,6 +824,7 @@ extension EditorCanvasView {
                     if case .loading = waveformSpeechRegionLoadState { return true }
                     return clipAnalysisProgress != nil
                 }(),
+                clipAnalysisProgress: clipAnalysisProgress,
                 onVoice: {
                     switch VoiceInputMenuContextResolver.primaryToolbarButtonAction(
                         isPremiumActive: isPremiumActive,
