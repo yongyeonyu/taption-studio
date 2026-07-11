@@ -133,7 +133,7 @@ struct HelpScreenView: View {
                 selectedTopicID: $selectedTopicID,
                 isCompact: true
             )
-            .frame(height: 58)
+            .frame(height: 52)
 
             DividerLine()
 
@@ -362,7 +362,7 @@ private struct HelpTopicListView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     // Upper section: Scrollable regular help topics
                     ScrollView {
-                        VStack(alignment: .leading, spacing: 7) {
+                        VStack(alignment: .leading, spacing: 5) {
                             Text(language.topicsTitle)
                                 .font(.system(size: 11, weight: .bold, design: .monospaced))
                                 .foregroundStyle(Color.white.opacity(0.48))
@@ -384,7 +384,7 @@ private struct HelpTopicListView: View {
                         .padding(.horizontal, 10)
                         .padding(.vertical, 8)
 
-                    VStack(alignment: .leading, spacing: 7) {
+                    VStack(alignment: .leading, spacing: 5) {
                         ForEach(topics.filter { isLegalTopic($0) }) { topic in
                             topicButton(topic)
                         }
@@ -421,7 +421,7 @@ private struct HelpTopicListView: View {
     private func compactTopicLabel(_ topic: HelpTopic, selected: Bool) -> some View {
         topicTitle(topic, selected: selected, size: 13)
             .padding(.horizontal, 12)
-            .frame(height: 34)
+            .frame(height: 32)
             .background(topicBackground(selected: selected))
             .overlay(topicBorder(selected: selected))
     }
@@ -429,7 +429,7 @@ private struct HelpTopicListView: View {
     private func regularTopicLabel(_ topic: HelpTopic, selected: Bool) -> some View {
         topicTitle(topic, selected: selected, size: 14)
             .padding(.horizontal, 10)
-            .frame(maxWidth: .infinity, minHeight: 38, maxHeight: 38, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: 34, maxHeight: 34, alignment: .leading)
             .background(topicBackground(selected: selected))
             .overlay(topicBorder(selected: selected))
     }
@@ -517,7 +517,7 @@ private struct HelpTopicDetailView: View {
 
     private var localSlidesView: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: 14) {
                 // Topic Summary Section
                 VStack(alignment: .leading, spacing: 6) {
                     Text(topic.summary)
@@ -526,57 +526,69 @@ private struct HelpTopicDetailView: View {
                         .lineSpacing(4)
                 }
                 .padding(.horizontal, 24)
-                .padding(.top, 20)
-                .padding(.bottom, 10)
+                .padding(.top, 14)
+                .padding(.bottom, 6)
 
-                // Slide Cards
-                ForEach(topic.slides) { slide in
-                    VStack(alignment: .leading, spacing: 0) {
-                        if let imgName = slide.imageName, !imgName.isEmpty {
-                            // Image Card Layout
-                            Image(imgName)
-                                .resizable()
-                                .aspectRatio(contentMode: .fit)
-                                .frame(maxWidth: .infinity)
-                                .clipShape(RoundedRectangle(cornerRadius: 6))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 6)
-                                        .stroke(Color.white.opacity(0.12), lineWidth: 1)
-                                )
-                                .padding(.bottom, 14)
+                // Slide cards — numbered sub-points that keep each consolidated
+                // category readable as a compact, grouped step list.
+                ForEach(Array(topic.slides.enumerated()), id: \.element.id) { index, slide in
+                    HStack(alignment: .top, spacing: 12) {
+                        Text("\(index + 1)")
+                            .font(.system(size: 12, weight: .bold, design: .monospaced))
+                            .foregroundStyle(Color.cyan.opacity(0.9))
+                            .frame(width: 22, height: 22)
+                            .background(Circle().fill(Color.cyan.opacity(0.10)))
+                            .overlay(Circle().stroke(Color.cyan.opacity(0.35), lineWidth: 1))
+                            .padding(.top, 2)
+                            .accessibilityHidden(true)
 
-                            Text(slide.description)
-                                .font(.system(size: 14, weight: .regular))
-                                .foregroundStyle(Color.white.opacity(0.9))
-                                .lineSpacing(5)
-                                .padding(.horizontal, 4)
-                        } else {
-                            // Text-Only Gradient Card Layout (e.g. Shortcuts, Privacy, License)
-                            VStack(alignment: .leading, spacing: 10) {
-                                Text(slide.description)
-                                    .font(.system(size: 14, weight: .medium))
-                                    .foregroundStyle(Color.white.opacity(0.92))
-                                    .lineSpacing(5)
-                            }
-                            .padding(.all, 18)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(
-                                RoundedRectangle(cornerRadius: 8)
-                                    .fill(
-                                        LinearGradient(
-                                            colors: [
-                                                Color.cyan.opacity(0.07),
-                                                Color.white.opacity(0.01)
-                                            ],
-                                            startPoint: .topLeading,
-                                            endPoint: .bottomTrailing
-                                        )
+                        VStack(alignment: .leading, spacing: 0) {
+                            if let imgName = slide.imageName, !imgName.isEmpty {
+                                // Image Card Layout
+                                Image(imgName)
+                                    .resizable()
+                                    .aspectRatio(contentMode: .fit)
+                                    .frame(maxWidth: .infinity)
+                                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 6)
+                                            .stroke(Color.white.opacity(0.12), lineWidth: 1)
                                     )
-                            )
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 8)
-                                    .stroke(Color.white.opacity(0.08), lineWidth: 1)
-                            )
+                                    .padding(.bottom, 14)
+
+                                Text(slide.description)
+                                    .font(.system(size: 14, weight: .regular))
+                                    .foregroundStyle(Color.white.opacity(0.9))
+                                    .lineSpacing(5)
+                                    .padding(.horizontal, 4)
+                            } else {
+                                // Text-Only Gradient Card Layout (e.g. Shortcuts, Privacy, License)
+                                VStack(alignment: .leading, spacing: 10) {
+                                    Text(slide.description)
+                                        .font(.system(size: 14, weight: .medium))
+                                        .foregroundStyle(Color.white.opacity(0.92))
+                                        .lineSpacing(5)
+                                }
+                                .padding(.all, 14)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 8)
+                                        .fill(
+                                            LinearGradient(
+                                                colors: [
+                                                    Color.cyan.opacity(0.07),
+                                                    Color.white.opacity(0.01)
+                                                ],
+                                                startPoint: .topLeading,
+                                                endPoint: .bottomTrailing
+                                            )
+                                        )
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 8)
+                                        .stroke(Color.white.opacity(0.08), lineWidth: 1)
+                                )
+                            }
                         }
                     }
                     .padding(.horizontal, 24)
@@ -584,7 +596,7 @@ private struct HelpTopicDetailView: View {
                     .accessibilityIdentifier("help.slide.\(slide.id)")
                 }
             }
-            .padding(.bottom, 30)
+            .padding(.bottom, 24)
         }
         .background(Color.black)
     }

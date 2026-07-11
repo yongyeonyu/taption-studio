@@ -203,48 +203,30 @@ enum HelpLanguage: String, CaseIterable, Identifiable, Equatable {
         switch self {
         case .english:
             switch topicID {
-            case "help-file-open": return "Open video and subtitle files, then let matching names pair them automatically."
-            case "help-subtitle-editor": return "Select subtitle rows and edit text, timing, and state cues."
-            case "help-segment-adjustment": return "Drag waveform handles to adjust segment length, position, and boundaries."
-            case "help-playhead": return "Move the playhead and use direct split or delete gestures at the current frame."
-            case "help-video-player": return "Play, pause, resize the frame, and inspect detailed media information."
-            case "help-touch-widget": return "Use pinch, long-press, and two-finger swipes for fast timeline control."
-            case "help-zoom-widget": return "Zoom the timeline or fit the current content to useful viewing widths."
-            case "help-special-button": return "Jump to the previous or next subtitle and repeat the selected segment."
-            case "help-global-canvas": return "Scan the whole timeline structure and jump straight to the part you need."
-            case "help-shortcuts": return "Use undo, redo, and external keyboard shortcuts to speed up editing."
-            case "help-styling": return "Change fonts, alignment, size, and background styling for subtitles."
-            case "help-export": return "Export subtitle files or burn-in video results when editing is finished."
+            case "help-getting-started": return "Open video and subtitle files, then play and inspect the media to start editing."
+            case "help-timeline-navigation": return "See the whole structure, zoom in and out, and jump to any position fast."
+            case "help-subtitle-editing": return "Select subtitles to fix text, timing, and length, and edit faster with the playhead and shortcuts."
+            case "help-clip-cut-editing": return "Split, move, and merge timeline clips, and fine-tune cut boundaries on the ruler."
+            case "help-speech-analysis": return "Turn speech into subtitles, and analyze speech regions and scene changes."
+            case "help-style-export": return "Refine how subtitles look, then export the finished result in the format you need."
             case "help-privacy-policy": return "Review how Taption handles files, purchases, permissions, and local app data."
             case "help-open-source-licenses": return "View the open source software licenses bundled with Taption."
             default: return localizedTitle
             }
         case .korean:
             switch topicID {
-            case "help-file-open":
-                return "영상과 자막을 열고 자동 연결로 바로 편집을 시작합니다."
-            case "help-subtitle-editor":
-                return "자막을 선택하고 텍스트, 시간, 상태를 직접 수정합니다."
-            case "help-segment-adjustment":
-                return "파형 위에서 길이, 위치, 경계를 정밀하게 조절합니다."
-            case "help-playhead":
-                return "플레이헤드 위치를 옮기고 분할·삭제 동작을 직접 수행합니다."
-            case "help-video-player":
-                return "영상을 재생·정지하고 화면 크기와 상세 정보를 확인합니다."
-            case "help-touch-widget":
-                return "핀치, 길게 누르기, 두 손가락 스와이프로 타임라인을 빠르게 조작합니다."
-            case "help-zoom-widget":
-                return "타임라인을 확대·축소하거나 화면 너비에 맞게 정렬합니다."
-            case "help-special-button":
-                return "이전·다음 자막 이동과 선택 구간 반복 재생을 손쉽게 수행합니다."
-            case "help-global-canvas":
-                return "전체 구간을 색상으로 파악하고 원하는 위치로 빠르게 이동합니다."
-            case "help-shortcuts":
-                return "실행 취소와 외부 키보드 단축 조작으로 편집 속도를 높입니다."
-            case "help-styling":
-                return "자막의 글꼴, 크기, 정렬, 배경 스타일을 바꿉니다."
-            case "help-export":
-                return "편집이 끝난 자막 파일이나 버인 비디오를 결과물로 내보냅니다."
+            case "help-getting-started":
+                return "영상과 자막을 불러오고 재생하며 화면을 확인합니다."
+            case "help-timeline-navigation":
+                return "전체 구조를 보고 확대·축소하며 원하는 위치로 이동합니다."
+            case "help-subtitle-editing":
+                return "자막을 선택해 텍스트·시간·길이를 고치고 단축키로 빠르게 편집합니다."
+            case "help-clip-cut-editing":
+                return "클립을 나누고 합치며 룰러의 컷 경계를 편집합니다."
+            case "help-speech-analysis":
+                return "음성을 자막으로 바꾸고 말 구간과 장면 전환을 분석합니다."
+            case "help-style-export":
+                return "자막 모양을 다듬고 결과물을 원하는 형식으로 내보냅니다."
             case "help-privacy-policy":
                 return "Taption의 개인정보 처리방침 및 데이터 수집 안내입니다."
             case "help-open-source-licenses":
@@ -271,140 +253,92 @@ enum HelpLanguage: String, CaseIterable, Identifiable, Equatable {
 
     private static let localizedTopicTitles: [HelpLanguage: [String: String]] = [
         .english: [
-            "help-file-open": "1. Open and Pair Files",
-            "help-video-player": "2. Play and Inspect Video",
-            "help-global-canvas": "3. Scan the Whole Timeline",
-            "help-zoom-widget": "4. Zoom and Fit the Timeline",
-            "help-playhead": "5. Move and Slice with the Playhead",
-            "help-touch-widget": "6. Use Multi-Touch Controls",
-            "help-special-button": "7. Jump Between Segments and Loop",
-            "help-subtitle-editor": "8. Select and Edit Subtitle Rows",
-            "help-segment-adjustment": "9. Adjust Length and Boundaries",
-            "help-shortcuts": "10. Undo, Redo, and Shortcuts",
-            "help-styling": "11. Change Subtitle Style",
-            "help-export": "12. Export Results",
-            "help-ruler-cut-pins": "13. Edit Cut Boundaries with Ruler Pins",
-            "help-clip-editing": "14. Split, Move, and Merge Clips",
-            "help-auto-caption": "15. Create Auto Captions",
-            "help-video-analysis": "16. Find Speech and Cuts with Video Analysis",
+            "help-getting-started": "1. Get Started: Open and Play",
+            "help-timeline-navigation": "2. Navigate and Zoom the Timeline",
+            "help-subtitle-editing": "3. Edit Subtitles and Shortcuts",
+            "help-clip-cut-editing": "4. Edit Clips and Cuts",
+            "help-speech-analysis": "5. Speech Recognition and Video Analysis",
+            "help-style-export": "6. Style and Export",
             "help-privacy-policy": "Privacy Policy",
             "help-open-source-licenses": "Open Source Licenses"
         ],
         .korean: [
-            "help-file-open": "1. 파일 열고 자동 연결하기",
-            "help-video-player": "2. 재생하고 화면 확인하기",
-            "help-global-canvas": "3. 전체 구간 훑고 바로 이동하기",
-            "help-zoom-widget": "4. 확대 축소와 화면 맞추기",
-            "help-playhead": "5. 플레이헤드로 이동하고 자르기",
-            "help-touch-widget": "6. 멀티터치로 빠르게 조작하기",
-            "help-special-button": "7. 이전/다음 자막과 반복 재생",
-            "help-subtitle-editor": "8. 자막 선택하고 텍스트 고치기",
-            "help-segment-adjustment": "9. 길이와 경계 조절하기",
-            "help-shortcuts": "10. 실행 취소와 단축 조작",
-            "help-styling": "11. 자막 스타일 바꾸기",
-            "help-export": "12. 결과물 내보내기",
-            "help-ruler-cut-pins": "13. 룰러 컷 핀으로 컷 경계 편집",
-            "help-clip-editing": "14. 클립 나누고 옮기고 합치기",
-            "help-auto-caption": "15. 자동 자막 만들기",
-            "help-video-analysis": "16. 영상 분석으로 말·컷 찾기",
+            "help-getting-started": "1. 시작하기: 열고 재생하기",
+            "help-timeline-navigation": "2. 타임라인 이동과 확대",
+            "help-subtitle-editing": "3. 자막 편집과 단축키",
+            "help-clip-cut-editing": "4. 클립과 컷 편집",
+            "help-speech-analysis": "5. 음성 인식과 영상 분석",
+            "help-style-export": "6. 스타일과 내보내기",
             "help-privacy-policy": "개인정보 처리방침",
             "help-open-source-licenses": "오픈소스 라이선스"
         ],
         .japanese: [
-            "help-file-open": "1. ファイルを開く",
-            "help-video-player": "2. ビデオプレーヤー",
-            "help-global-canvas": "3. グローバルキャンバス",
-            "help-zoom-widget": "4. ズームウィジェット",
-            "help-playhead": "5. プレイヘッド機能",
-            "help-touch-widget": "6. タッチウィジェット",
-            "help-special-button": "7. スペシャルボタン",
-            "help-subtitle-editor": "8. 字幕エディタ",
-            "help-segment-adjustment": "9. 字幕セグメントの調整",
-            "help-shortcuts": "10. ショートカット",
+            "help-getting-started": "1. 開いて再生する",
+            "help-timeline-navigation": "2. タイムラインの移動とズーム",
+            "help-subtitle-editing": "3. 字幕編集とショートカット",
+            "help-clip-cut-editing": "4. クリップとカットの編集",
+            "help-speech-analysis": "5. 音声認識と映像解析",
+            "help-style-export": "6. スタイルと書き出し",
             "help-privacy-policy": "プライバシーポリシー",
             "help-open-source-licenses": "オープンソースライセンス"
         ],
         .spanish: [
-            "help-file-open": "1. Abrir archivos",
-            "help-video-player": "2. Reproductor de video",
-            "help-global-canvas": "3. Lienzo global",
-            "help-zoom-widget": "4. Widget de zoom",
-            "help-playhead": "5. Funciones de reproducción",
-            "help-touch-widget": "6. Widget táctil",
-            "help-special-button": "7. Botones especiales",
-            "help-subtitle-editor": "8. Editor de subtítulos",
-            "help-segment-adjustment": "9. Ajustar segmentos",
-            "help-shortcuts": "10. Atajos",
+            "help-getting-started": "1. Abrir y reproducir",
+            "help-timeline-navigation": "2. Navegar y ampliar la línea de tiempo",
+            "help-subtitle-editing": "3. Editar subtítulos y atajos",
+            "help-clip-cut-editing": "4. Editar clips y cortes",
+            "help-speech-analysis": "5. Reconocimiento de voz y análisis de video",
+            "help-style-export": "6. Estilo y exportación",
             "help-privacy-policy": "Política de privacidad",
             "help-open-source-licenses": "Licencias de código abierto"
         ],
         .french: [
-            "help-file-open": "1. Ouvrir des fichiers",
-            "help-video-player": "2. Lecteur vidéo",
-            "help-global-canvas": "3. Canvas global",
-            "help-zoom-widget": "4. Widget de zoom",
-            "help-playhead": "5. Fonctions de lecture",
-            "help-touch-widget": "6. Widget tactile",
-            "help-special-button": "7. Boutons spéciaux",
-            "help-subtitle-editor": "8. Éditeur de sous-titres",
-            "help-segment-adjustment": "9. Ajuster les segments",
-            "help-shortcuts": "10. Raccourcis",
+            "help-getting-started": "1. Ouvrir et lire",
+            "help-timeline-navigation": "2. Naviguer et zoomer la timeline",
+            "help-subtitle-editing": "3. Modifier les sous-titres et raccourcis",
+            "help-clip-cut-editing": "4. Modifier les clips et les coupes",
+            "help-speech-analysis": "5. Reconnaissance vocale et analyse vidéo",
+            "help-style-export": "6. Style et exportation",
             "help-privacy-policy": "Politique de confidentialité",
             "help-open-source-licenses": "Licences open source"
         ],
         .german: [
-            "help-file-open": "1. Dateien öffnen",
-            "help-video-player": "2. Videoplayer",
-            "help-global-canvas": "3. Globales Canvas",
-            "help-zoom-widget": "4. Zoom-Widget",
-            "help-playhead": "5. Playhead-Funktionen",
-            "help-touch-widget": "6. Touch-Widget",
-            "help-special-button": "7. Spezialtasten",
-            "help-subtitle-editor": "8. Untertitel-Editor",
-            "help-segment-adjustment": "9. Segmente anpassen",
-            "help-shortcuts": "10. Tastenkombinationen",
+            "help-getting-started": "1. Öffnen und abspielen",
+            "help-timeline-navigation": "2. Timeline navigieren und zoomen",
+            "help-subtitle-editing": "3. Untertitel bearbeiten und Kurzbefehle",
+            "help-clip-cut-editing": "4. Clips und Schnitte bearbeiten",
+            "help-speech-analysis": "5. Spracherkennung und Videoanalyse",
+            "help-style-export": "6. Stil und Export",
             "help-privacy-policy": "Datenschutzrichtlinie",
             "help-open-source-licenses": "Open-Source-Lizenzen"
         ],
         .portuguese: [
-            "help-file-open": "1. Abrir arquivos",
-            "help-video-player": "2. Reprodutor de vídeo",
-            "help-global-canvas": "3. Tela global",
-            "help-zoom-widget": "4. Widget de zoom",
-            "help-playhead": "5. Recursos do cursor",
-            "help-touch-widget": "6. Widget de toque",
-            "help-special-button": "7. Botões especiais",
-            "help-subtitle-editor": "8. Editor de legendas",
-            "help-segment-adjustment": "9. Ajustar segmentos",
-            "help-shortcuts": "10. Atalhos",
-            "help-privacy-policy": "Política de privacidad",
-            "help-open-source-licenses": "Licencias de código abierto"
+            "help-getting-started": "1. Abrir e reproduzir",
+            "help-timeline-navigation": "2. Navegar e ampliar a linha do tempo",
+            "help-subtitle-editing": "3. Editar legendas e atalhos",
+            "help-clip-cut-editing": "4. Editar clipes e cortes",
+            "help-speech-analysis": "5. Reconhecimento de voz e análise de vídeo",
+            "help-style-export": "6. Estilo e exportação",
+            "help-privacy-policy": "Política de privacidade",
+            "help-open-source-licenses": "Licenças de código aberto"
         ],
         .hindi: [
-            "help-file-open": "1. फ़ाइलें खोलें",
-            "help-video-player": "2. वीडियो प्लेयर",
-            "help-global-canvas": "3. 글로벌 कैनवास",
-            "help-zoom-widget": "4. ज़ूम विजेट",
-            "help-playhead": "5. प्लेहे드 विशेषताएं",
-            "help-touch-widget": "6. स्पर्श विजेट",
-            "help-special-button": "7. विशेष बटन",
-            "help-subtitle-editor": "8. सबटाइ틀 एडिटर",
-            "help-segment-adjustment": "9. सेगमेंट समायोजित करें",
-            "help-shortcuts": "10. शॉर्टकट",
+            "help-getting-started": "1. खोलें और चलाएं",
+            "help-timeline-navigation": "2. टाइमलाइन नेविगेट और ज़ूम करें",
+            "help-subtitle-editing": "3. सबटाइटल संपादन और शॉर्टकट",
+            "help-clip-cut-editing": "4. क्लिप और कट संपादन",
+            "help-speech-analysis": "5. वाक् पहचान और वीडियो विश्लेषण",
+            "help-style-export": "6. स्टाइल और निर्यात",
             "help-privacy-policy": "गोपनीयता नीति",
             "help-open-source-licenses": "ओपन सोर्स लाइसेंस"
         ],
         .chineseSimplified: [
-            "help-file-open": "1. 打开文件",
-            "help-video-player": "2. 视频播放器",
-            "help-global-canvas": "3. 全局画布",
-            "help-zoom-widget": "4. 缩放小部件",
-            "help-playhead": "5. 播放头功能",
-            "help-touch-widget": "6. 触控小部件",
-            "help-special-button": "7. 特殊按钮",
-            "help-subtitle-editor": "8. 字幕编辑器",
-            "help-segment-adjustment": "9. 调整字幕片段",
-            "help-shortcuts": "10. 快捷键",
+            "help-getting-started": "1. 打开并播放",
+            "help-timeline-navigation": "2. 浏览与缩放时间线",
+            "help-subtitle-editing": "3. 编辑字幕与快捷键",
+            "help-clip-cut-editing": "4. 编辑片段与剪切点",
+            "help-speech-analysis": "5. 语音识别与视频分析",
+            "help-style-export": "6. 样式与导出",
             "help-privacy-policy": "隐私政策",
             "help-open-source-licenses": "开源许可"
         ]
@@ -412,124 +346,84 @@ enum HelpLanguage: String, CaseIterable, Identifiable, Equatable {
 
     private func localizedSlideDescription(for slideID: String, fallback: String) -> String {
         switch slideID {
-        // help-file-open
-        case "help-file-open-slide-1":
-            return "If the video and subtitle files are in the same folder and have the same name, they will open automatically."
-        case "help-file-open-slide-2":
-            return "You can also manually select and open individual video or subtitle files separately."
-        // help-video-player
-        case "help-video-player-slide-1":
-            return "Tap the video screen to play or pause the video."
-        case "help-video-player-slide-2":
+        // help-getting-started
+        case "help-getting-started-slide-1":
+            return "File opens video and subtitle files from the Files app. If the video and subtitle share the same folder and the same name, they open together automatically."
+        case "help-getting-started-slide-2":
+            return "The Video menu also loads clips from your Photos library, and Project reopens saved work. You can also select and open a subtitle file on its own."
+        case "help-getting-started-slide-3":
+            return "The waveform is drawn automatically when you load a video. A video without audio can still be edited using the ruler and subtitle segments."
+        case "help-getting-started-slide-4":
+            return "Tap the video screen to toggle play and pause."
+        case "help-getting-started-slide-5":
             return "Drag the L-shaped handle in the bottom-left of the video screen to resize the playback area."
-        case "help-video-player-slide-3":
-            return "Tap the filename or format text at the top-right to view detailed media resolution info."
-        // help-global-canvas
-        case "help-global-canvas-slide-1":
-            return "In the global canvas at the top, empty regions are shown in purple and subtitle regions in blue to present the overall structure."
-        case "help-global-canvas-slide-2":
-            return "Scrub or tap a specific region on the global canvas to navigate immediately to that video position."
-        // help-zoom-widget
-        case "help-zoom-widget-slide-1":
-            return "Tap the plus and minus buttons on the zoom panel to scale the timeline waveform in or out."
-        case "help-zoom-widget-slide-2":
-            return "Tap the triangle icon to lock the timeline screen width to an 8-second interval."
-        case "help-zoom-widget-slide-3":
-            return "Tap the square icon to automatically fit all subtitles of the open media into a single view."
-        // help-playhead
-        case "help-playhead-slide-1":
-            return "Drag the green vertical playhead to navigate to the desired timestamp."
-        case "help-playhead-slide-2":
-            return "Swipe upward on a subtitle slice target to split the clip at the playhead."
-        case "help-playhead-slide-3":
-            return "Swipe the green playhead handle downward to align the nearest subtitle edge to the current playhead."
-        // help-touch-widget
-        case "help-touch-widget-slide-1":
-            return "Pinch or spread two fingers on the touch widget to zoom, and scrub horizontally to scroll the timeline."
-        case "help-touch-widget-slide-2":
-            return "Press and hold the touch widget to turn the playhead purple and enter fine-tuning frame-scrubbing mode."
-        case "help-touch-widget-slide-3":
-            return "Swipe down with two fingers on the touch widget to split the subtitle segment at the playhead position."
-        case "help-touch-widget-slide-4":
-            return "Swipe up with two fingers on a subtitle slice target to split the clip at the playhead."
-        // help-special-button
-        case "help-special-button-slide-1":
-            return "Use the previous and next subtitle buttons to the right of the trackpad to navigate between adjacent segments."
-        case "help-special-button-slide-2":
-            return "Tap the play/loop button to repeatedly listen to and verify only the audio of the selected segment."
-        // help-subtitle-editor
-        case "help-subtitle-editor-slide-1":
-            return "Card colors change: blue for selected, red for adjusted timing, and yellow for edited text."
-        case "help-subtitle-editor-slide-2":
-            return "Tap Cap to add a subtitle, Row to split empty space, and Del to delete the subtitle."
-        case "help-subtitle-editor-slide-3":
-            return "Tap the timestamp of a subtitle card to edit start/end times, or double-tap the text area to edit contents."
-        case "help-subtitle-editor-slide-4":
-            return "Enable LOCK beside the touch widget when you want the keyboard to stay open for continuous subtitle editing."
-        // help-segment-adjustment
-        case "help-segment-adjustment-slide-1":
-            return "Drag the arrow handles on either side of the segment to change the subtitle duration."
-        case "help-segment-adjustment-slide-2":
-            return "Tap a subtitle segment to select it, then use the arrow or diamond handles for timing adjustments."
-        case "help-segment-adjustment-slide-3":
-            return "Drag the diamond handle between subtitles to shift the boundary between adjacent segments."
-        case "help-segment-adjustment-slide-4":
-            return "Drag a segment adjustment handle over an adjacent subtitle to trigger the merge/overwrite popup."
-        // help-shortcuts
-        case "help-shortcuts-slide-1":
-            return "Without an external keyboard, tap with two fingers on the touch widget to undo, and three fingers to redo."
-        case "help-shortcuts-slide-2":
-            return "Press Space to play/pause or F2 to enter text editing mode when an external keyboard is connected."
-        case "help-shortcuts-slide-3":
-            return "Press Tab on an external keyboard, or tap I beside playback, to align the nearest subtitle boundary to the current playhead."
-        case "help-shortcuts-slide-4":
-            return "Use left/right arrows on an external keyboard to scrub frames, and up/down arrows to navigate between subtitles."
-        case "help-shortcuts-slide-5":
-            return "Hold Control/Shift + left/right arrows to adjust the start time, and Option/Alt + left/right arrows to adjust the end time."
-        case "help-shortcuts-slide-6":
-            return "Press Control + Delete on an external keyboard to delete the selected subtitle segment."
-        case "help-shortcuts-slide-7":
-            return "Without an external keyboard, swipe down with two fingers on the touch widget to split the subtitle at the playhead."
-        // help-styling
-        case "help-styling-slide-1":
-            return "Open the style panel to configure available fonts and adjust the text size."
-        case "help-styling-slide-2":
-            return "Customize alignment (left/center/right) and choose background box visibility or color."
-        // help-export
-        case "help-export-slide-1":
-            return "Click the export menu to save or share as a standard SubRip subtitle file (SRT)."
-        case "help-export-slide-3":
-            return "Use Export FCPXML in the menu to create a Final Cut-compatible project file. iPad and MacBook variants plus a video-excluded mode let you continue the project in other editors."
-        case "help-export-slide-2":
-            return "Render subtitles onto the video as a burn-in movie file (MP4, etc.) for final output."
-        // help-ruler-cut-pins
-        case "help-ruler-cut-pins-slide-1":
-            return "The triangle pins above the timeline ruler mark cut boundaries found by video analysis (VAD / cut analysis). Drag a pin left or right to move that cut boundary precisely."
-        case "help-ruler-cut-pins-slide-2":
-            return "Long-press a pin without moving it to delete that cut boundary. Long-press an empty spot on the ruler to add a new cut boundary there."
-        case "help-ruler-cut-pins-slide-3":
-            return "Cut boundaries are magnetic snap targets: playhead scrubs and subtitle boundary drags stick to them. Turn on Subtitle Auto Snap in cut analysis to align nearby subtitles to the boundary."
-        // help-clip-editing
-        case "help-clip-editing-slide-1":
-            return "Tap a clip box on the timeline to select it — the selected clip shows a yellow border. While selected, the << and >> buttons turn yellow and jump to the clip's first/last frame."
-        case "help-clip-editing-slide-2":
-            return "Swipe up with two fingers over the clip area to split the clip at the playhead; swipe further up to delete the nearest cut boundary and merge the clips. Drag the selected clip left or right to reorder it."
-        case "help-clip-editing-slide-3":
-            return "Use the ✕ button on the video frame to delete the current clip. Run cut analysis from the Video Analysis menu to split clips automatically at detected cut boundaries."
-        // help-auto-caption
-        case "help-auto-caption-slide-1":
-            return "Open Auto Caption in the bottom menu, download a recognition model, and press start to turn speech into subtitles. You can edit finished sentences while recognition is still running."
-        case "help-auto-caption-slide-2":
+        case "help-getting-started-slide-6":
+            return "Tap the filename or format text at the top-right to view detailed media info such as resolution and format."
+        // help-timeline-navigation
+        case "help-timeline-navigation-slide-1":
+            return "The global canvas at the top shows empty regions in purple and subtitle regions in blue for the overall structure. Scrub or tap a region to jump straight to that position."
+        case "help-timeline-navigation-slide-2":
+            return "Use the plus and minus buttons on the zoom panel to scale the waveform in or out precisely."
+        case "help-timeline-navigation-slide-3":
+            return "The triangle icon fits the screen width to an 8-second window; the square icon auto-scales so every subtitle fits in one view."
+        case "help-timeline-navigation-slide-4":
+            return "Pinch or spread two fingers on the touch widget to zoom the waveform, and scrub horizontally to scroll the timeline."
+        case "help-timeline-navigation-slide-5":
+            return "Press and hold the touch widget to turn the playhead purple and enter fine frame-scrubbing mode."
+        case "help-timeline-navigation-slide-6":
+            return "Use the previous and next buttons beside the trackpad to move between subtitles, and the loop button to repeat only the selected segment."
+        // help-subtitle-editing
+        case "help-subtitle-editing-slide-1":
+            return "Subtitle colors show state: blue for selected, red for adjusted timing, and yellow for edited text."
+        case "help-subtitle-editing-slide-2":
+            return "Cap adds a new subtitle, Row splits an empty gap, and Del deletes the selected subtitle. Tap a timestamp to edit start/end times, or double-tap the text to edit its content."
+        case "help-subtitle-editing-slide-3":
+            return "Drag the arrow handles on either side of a segment to change subtitle length; long-press a handle until it turns neon yellow to move the segment without changing its length."
+        case "help-subtitle-editing-slide-4":
+            return "Drag the diamond handle between subtitles to shift only the shared boundary, and drag an adjustment handle over an adjacent subtitle to open the merge/overwrite popup."
+        case "help-subtitle-editing-slide-5":
+            return "Drag the green playhead to move position. Swipe the playhead handle or two fingers on the touch widget downward to split the subtitle at the playhead; push firmly past the 50% detent to delete that subtitle."
+        case "help-subtitle-editing-slide-6":
+            return "Long-press the move button at the center of the floating keyboard until it lights up white to reposition the keyboard anywhere you like."
+        case "help-subtitle-editing-slide-7":
+            return "With an external keyboard: Space plays/pauses, F2 enters edit mode, left/right arrows scrub frames, and up/down arrows move between subtitles. Control/Shift + left/right adjust the start, Option/Alt + left/right adjust the end, and Tab aligns the nearest boundary to the playhead."
+        case "help-subtitle-editing-slide-8":
+            return "Undo with a two-finger tap on the touch widget and redo with a three-finger tap. With an external keyboard, press Control + Delete to remove the selected subtitle."
+        // help-clip-cut-editing
+        case "help-clip-cut-editing-slide-1":
+            return "Tap a clip box on the timeline to select it with a yellow border. While selected, the << and >> buttons turn yellow and jump to the clip's first and last frame."
+        case "help-clip-cut-editing-slide-2":
+            return "Swipe up with two fingers over the clip area to split the clip at the playhead; swipe further up to delete the nearest cut boundary and merge the clips. Drag a selected clip left or right to reorder it."
+        case "help-clip-cut-editing-slide-3":
+            return "Use the ✕ button on the video frame to delete the current clip. Running Cut Analysis from Video Analysis splits clips automatically at the detected cut boundaries."
+        case "help-clip-cut-editing-slide-4":
+            return "The triangle pins on the ruler mark cut boundaries. Drag a pin to move a boundary precisely, long-press it without moving to delete it, or long-press an empty spot on the ruler to add a new one."
+        case "help-clip-cut-editing-slide-5":
+            return "Cut boundaries are magnetic snap targets, so playhead scrubs and subtitle-boundary drags stick to them. Turn on Subtitle Auto Snap in Cut Analysis to align nearby subtitles to the boundaries."
+        // help-speech-analysis
+        case "help-speech-analysis-slide-1":
+            return "In Auto Caption (STT), pick a recognition model, download it, and press start to turn speech into subtitles. You can edit finished sentences before recognition completes."
+        case "help-speech-analysis-slide-2":
             return "While recognition runs, the menu button turns blue and shows progress. When it finishes, polish the sentences and save."
-        case "help-auto-caption-slide-3":
-            return "In Settings under System, Model Storage shows how much space downloaded models use and lets you delete unused models to free space."
-        // help-video-analysis
-        case "help-video-analysis-slide-1":
-            return "Video Analysis in the bottom menu has two tabs: VAD and Cut Analysis. Start VAD to mark speech regions as red bands on the waveform; start Cut Analysis to find scene-change cut boundaries."
-        case "help-video-analysis-slide-2":
-            return "Cut-analysis precision (−10 to +10) is faster with only strong cuts at low values and finds more cuts more thoroughly at high values. Analysis runs in the background so you can keep editing subtitles, and the menu shows blue while it runs."
-        case "help-video-analysis-slide-3":
-            return "Turn on Auto Cut Boundaries to chain cut detection after VAD, and Subtitle Auto Snap to align nearby subtitles to the boundaries. Move or delete detected boundaries with the triangle pins on the ruler."
+        case "help-speech-analysis-slide-3":
+            return "In Settings › System, Recognition Model Storage shows how much space downloaded models use and lets you delete unused models to free space."
+        case "help-speech-analysis-slide-4":
+            return "Video Analysis has two tabs, VAD and Cut Analysis. Start VAD to mark speech regions as red bands on the waveform; start Cut Analysis to find scene-change cut boundaries."
+        case "help-speech-analysis-slide-5":
+            return "Cut-analysis precision (−10 to +10) is faster with only strong cuts at low values and finds more cuts at high values. Analysis runs in the background so you can keep editing subtitles."
+        case "help-speech-analysis-slide-6":
+            return "Turn on Auto Cut Boundaries so cut detection follows VAD, and Subtitle Auto Snap so nearby subtitles align to the boundaries. Move or delete detected boundaries with the triangle pins on the ruler."
+        // help-style-export
+        case "help-style-export-slide-1":
+            return "In the Caption panel's Text tab, choose a font and size, and adjust alignment, line spacing, weight, and color."
+        case "help-style-export-slide-2":
+            return "The Background tab controls the background box visibility, color, and opacity; the Effect tab sets the border and shadow."
+        case "help-style-export-slide-3":
+            return "Use the Save menu to save or share a standard SubRip file (SRT). In Settings you can choose plain text or speaker-color formatting."
+        case "help-style-export-slide-4":
+            return "In the Caption panel's Export tab, render a subtitles-only video or a burn-in video with subtitles (MP4/MOV) for your final output."
+        case "help-style-export-slide-5":
+            return "In the FCPXML menu, choose For iPad or For Mac and an exclude-video mode to build a Final Cut-compatible project and continue in other editors."
         // help-privacy-policy
         case "help-privacy-policy-slide-1":
             return "Taption is an iPad subtitle editor. This policy explains how the app handles files, purchases, permissions, and app data."
