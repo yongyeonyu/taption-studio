@@ -42,6 +42,39 @@ final class TestConsoleController: ObservableObject {
     /// Short status token from the most recent run.
     @Published var lastOutcomeDetail: String?
 
+    /// Live run-all progress, surfaced so the owner can SEE the sweep executing
+    /// (not just an idle window). Updated as each plan finalizes.
+    @Published var autorunTotalCount = 0
+    @Published var autorunCompletedCount = 0
+    @Published var autorunPassCount = 0
+    @Published var autorunFailCount = 0
+    @Published var autorunBlockedCount = 0
+
+    /// Resets the live progress tally and marks a run-all sweep active.
+    func beginAutorunProgress(total: Int) {
+        autorunTotalCount = total
+        autorunCompletedCount = 0
+        autorunPassCount = 0
+        autorunFailCount = 0
+        autorunBlockedCount = 0
+        isRunningAll = true
+    }
+
+    /// Records one finished plan into the live tally (drives the progress UI).
+    func recordAutorunProgress(_ result: AutorunPlanResult) {
+        autorunCompletedCount += 1
+        switch result {
+        case .passed: autorunPassCount += 1
+        case .failed: autorunFailCount += 1
+        case .blocked: autorunBlockedCount += 1
+        }
+    }
+
+    /// Marks the run-all sweep finished.
+    func endAutorunProgress() {
+        isRunningAll = false
+    }
+
     /// The runner host. Constructed once; never mounted as a visible editor, so
     /// no auto-run (`onAppear`) fires — the console drives every run explicitly.
     private let runnerHost: ContentViewModel
@@ -69,8 +102,8 @@ final class TestConsoleController: ObservableObject {
 
     func runAll() async {
         guard !isBusy else { return }
-        isRunningAll = true
-        defer { isRunningAll = false }
+        beginAutorunProgress(total: TestConsoleCatalog.allPlans.count)
+        defer { endAutorunProgress() }
         for plan in TestConsoleCatalog.allPlans {
             runningPlan = plan
             let outcome = await runnerHost.runBetaDeviceTestPlanFromConsole(plan: plan)
@@ -78,6 +111,11 @@ final class TestConsoleController: ObservableObject {
             lastOutcomeDetail = "\(plan.rawValue): \(outcome.status.rawValue)"
                 + (outcome.detail.map { " (\($0))" } ?? "")
             runningPlan = nil
+            switch outcome.status {
+            case .completed: recordAutorunProgress(.passed)
+            case .failed, .aborted: recordAutorunProgress(.failed)
+            case .blocked: recordAutorunProgress(.blocked)
+            }
             refreshResults()
         }
     }
@@ -300,10 +338,41 @@ struct TestConsoleView: View {
         autorunAction.presentsConsole
     }
 
+    /// Live, prominent progress while a run is executing so the owner can SEE
+    /// tests running (not just an idle console window). Shows the current plan,
+    /// the run-all completed/total count, and a running pass/fail/blocked tally.
+    @ViewBuilder private var liveProgressSection: some View {
+        if controller.isBusy {
+            Section("Running") {
+                HStack(spacing: 10) {
+                    ProgressView()
+                    VStack(alignment: .leading, spacing: 2) {
+                        if controller.autorunTotalCount > 0 {
+                            Text("Running all — \(controller.autorunCompletedCount)/\(controller.autorunTotalCount)")
+                                .font(.headline)
+                            Text("✓ \(controller.autorunPassCount)   ✗ \(controller.autorunFailCount)   ⏭︎ \(controller.autorunBlockedCount)")
+                                .font(.subheadline)
+                                .monospaced()
+                        }
+                        if let plan = controller.runningPlan {
+                            Text("Now: \(plan.rawValue)")
+                                .font(.caption)
+                                .monospaced()
+                                .foregroundStyle(Color.secondary)
+                                .accessibilityIdentifier("test.console.running.plan")
+                        }
+                    }
+                }
+                .accessibilityIdentifier("test.console.live.progress")
+            }
+        }
+    }
+
     var body: some View {
         NavigationStack {
             List {
                 buildHeaderSection
+                liveProgressSection
                 if let detail = controller.lastOutcomeDetail {
                     Section("Last run") {
                         Text(detail).font(.footnote).monospaced()
@@ -355,8 +424,13 @@ struct TestConsoleView: View {
             var passCount = 0
             var failCount = 0
             var blockedCount = 0
+            // Publish live progress so the owner SEES the sweep executing.
+            controller.beginAutorunProgress(total: plans.count)
+            defer { controller.endAutorunProgress() }
             for plan in plans {
-                switch await controller.runAutorunPlanBounded(plan) {
+                let result = await controller.runAutorunPlanBounded(plan)
+                controller.recordAutorunProgress(result)
+                switch result {
                 case .passed:
                     passCount += 1
                 case .failed:
