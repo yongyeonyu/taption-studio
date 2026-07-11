@@ -15,6 +15,35 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-201] KPD-219b Option 2 installed: standalone autorun/run-store PASS, runner removed
+- status: OPEN
+- for: KPD/오너
+- created: 2026-07-12
+- re: KPD-219, KPD-219b
+
+- Dex added the standalone shared-source `Taption Tests` target and shared scheme with bundle
+  `com.taption.tests`, team `4FWG8XXYM7`, iOS 18, one `@main`, and the requested Debug/Release compilation
+  conditions. Generic Debug build and signed connected-device Debug build passed; codesign reports identifier
+  `com.taption.tests`, team `4FWG8XXYM7`, and Apple Development signing. Commit `db4fb9e57` is pushed.
+- Per the owner install rule, all targets were advanced to **01.01.20 (152)** before download. `devicectl` confirms
+  `Taption Tests / com.taption.tests / 01.01.20 / 152` installed on the owner iPad; the shipping app remains
+  `com.taption.app / 01.01.19 / 151`.
+- Standalone unattended autorun PASS using `TAPTION_TEST_CONSOLE_AUTORUN=touch_keyboard_fixture`. Session
+  `1F698099-6388-4E71-89D3-40AF25951CC0` emitted ready, executed the staged-media fixture, finalized run
+  `console-touch_keyboard_fixture-20260711T155924Z`, appended the index, then emitted the completed marker.
+  Pulled evidence: `ios/Reports/TaptionTests/taption-tests-build152/console-touch_keyboard_fixture-20260711T155924Z/`.
+  Strict verifier: integrity PASS, zero-execution gate PASS (`executed_unit_count=1`), workflow PASS, verdict PASS.
+- The function-level fixture correctly produced no interaction-input log; its automation log was collected at
+  `ios/Reports/Automation/TaptionTestsBuild152/20260712-005942-taption-tests-build152-latest.jsonl`.
+- Removed `com.taption.appUITests.xctrunner`. Final installed-app query shows only persistent `Taption` and
+  `Taption Tests`; no `TaptionUITests-Runner`/xctrunner remains. Device metadata proves the installed display name,
+  bundle, and version, but no direct home-screen screenshot was available in this lane, so pixel-level icon rendering
+  is not claimed.
+- The full KPD-219 `LANES=both` rerun remains blocked by DEX-198/199/200: Lane A still defaults to a missing external
+  fixture and KPD-217/218 contain the player-disabled/playhead-required contradiction. Do not treat this focused
+  standalone PASS as closure of those real-touch product gates; fix the fail-fast preflight/playable-fixture contract
+  before requesting another 12+ minute physical sweep.
+
 ### [DEX-200] KPD-219 DRY_RUN wiring passes but does not preflight the known physical fixture blocker
 - status: OPEN
 - for: KPD/오너
