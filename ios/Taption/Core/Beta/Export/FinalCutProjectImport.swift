@@ -69,10 +69,15 @@ nonisolated enum FinalCutProjectImport {
         var assetSources: [String: String] = [:]
         var currentClipRef: String?
         var currentClipIndex: Int?
+        // Split + trim once and reuse for both passes: over a large project
+        // (thousands of caption lines) re-splitting and re-trimming the whole
+        // document twice is pure duplicated work. Same lines, same order.
+        let lines = xml
+            .components(separatedBy: "\n")
+            .map { $0.trimmingCharacters(in: .whitespaces) }
         // First pass just for the format frame duration so clip frames convert
         // correctly even though <format> always precedes <spine> in our output.
-        for rawLine in xml.components(separatedBy: "\n") {
-            let line = rawLine.trimmingCharacters(in: .whitespaces)
+        for line in lines {
             guard line.hasPrefix("<format ") else { continue }
             if let raw = attribute("frameDuration", in: line),
                let seconds = FCPXMLRationalTime.seconds(fromRationalSeconds: raw),
@@ -90,8 +95,7 @@ nonisolated enum FinalCutProjectImport {
             return Int((seconds / frameDurationSeconds).rounded())
         }
 
-        for rawLine in xml.components(separatedBy: "\n") {
-            let line = rawLine.trimmingCharacters(in: .whitespaces)
+        for line in lines {
             if line.hasPrefix("<asset ") {
                 if let id = attribute("id", in: line) {
                     assetSources[id] = unescape(attribute("uid", in: line) ?? "")
@@ -155,8 +159,32 @@ nonisolated enum FinalCutProjectImport {
 
     // MARK: - Attribute reading
 
+    /// Attribute-reader regexes are keyed only by attribute name, so the same
+    /// handful of patterns (`name`, `offset`, `duration`, …) were being
+    /// recompiled on every attribute read — thousands of `NSRegularExpression`
+    /// compilations for a large project (41 clips × several attrs + 1925 titles
+    /// × 4 attrs). Compile each pattern once, up front, and reuse it. The
+    /// pattern string is byte-for-byte identical to the original, so parsing
+    /// results are unchanged. `NSRegularExpression` is immutable and
+    /// thread-safe once constructed. Any name outside this set (there are none
+    /// today) falls through to a one-off compile, preserving old behavior.
+    nonisolated(unsafe) private static let attributeRegexCache: [String: NSRegularExpression] = {
+        let names = [
+            "frameDuration", "id", "uid", "ref",
+            "name", "offset", "start", "duration", "lane"
+        ]
+        var cache: [String: NSRegularExpression] = [:]
+        for name in names {
+            if let regex = try? NSRegularExpression(pattern: "\\b\(name)=\"([^\"]*)\"") {
+                cache[name] = regex
+            }
+        }
+        return cache
+    }()
+
     private nonisolated static func attribute(_ name: String, in line: String) -> String? {
-        guard let regex = try? NSRegularExpression(pattern: "\\b\(name)=\"([^\"]*)\"") else {
+        guard let regex = attributeRegexCache[name]
+            ?? (try? NSRegularExpression(pattern: "\\b\(name)=\"([^\"]*)\"")) else {
             return nil
         }
         let range = NSRange(line.startIndex..<line.endIndex, in: line)

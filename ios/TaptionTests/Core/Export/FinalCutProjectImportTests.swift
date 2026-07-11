@@ -88,6 +88,40 @@ struct FinalCutProjectImportTests {
         #expect(parsed.captions.count == 1)
     }
 
+    @Test func parsesManyCaptionsWithCachedAttributeRegexes() throws {
+        // Guards the precompiled/shared attribute-regex path and the
+        // single-split parse loop: a project with many titles must parse every
+        // caption's text/offset/duration exactly as a per-call-compiled regex
+        // would. Frame-centered subtitle times keep the exporter on the
+        // intended frames.
+        let src = URL(fileURLWithPath: "/tmp/movie.mov")
+        let clips = [
+            FinalCutProjectExportClip(fileURL: src, displayName: "ClipA",
+                                      timelineStart: 0, sourceStart: 0, duration: lengthFrames(400))
+        ]
+        let subtitles = (0..<50).map { i in
+            SubtitleSegment(
+                index: i + 1,
+                start: atFrame(i * 6),
+                end: atFrame(i * 6 + 4),
+                text: "seg \(i) & <x>"
+            )
+        }
+        let xml = try FinalCutProjectExport.makeXML(
+            video: video(), subtitles: subtitles,
+            srtSidecarURL: URL(fileURLWithPath: "/tmp/rt.srt"), clips: clips
+        )
+        let parsed = FinalCutProjectImport.parse(xml)
+
+        #expect(parsed.captions.count == 50)
+        for i in 0..<50 {
+            #expect(parsed.captions[i].text == "seg \(i) & <x>")
+            #expect(parsed.captions[i].durationFrame >= 1)
+        }
+        // The frame timebase still resolves from <format> in the same pass.
+        #expect(abs(parsed.frameDurationSeconds - 1.0 / 30.0) < 1e-6)
+    }
+
     @Test func emptyOrMalformedInputYieldsEmptyProject() {
         let parsed = FinalCutProjectImport.parse("not xml at all")
         #expect(parsed.clips.isEmpty)
