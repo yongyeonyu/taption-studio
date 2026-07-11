@@ -866,81 +866,54 @@ struct BottomMenuTextLabel: View {
     var activityDotColor: Color = Color.cyan
 
     var body: some View {
-        ZStack(alignment: .top) {
-            Text(title)
-                .font(.system(size: fontSize, weight: .bold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.78)
-                .frame(minWidth: minWidth, minHeight: minHeight)
-            if reservesProgressArea {
-                ZStack {
-                    if let progressFraction {
-                        BottomMenuInlineProgressBar(
-                            progressFraction: progressFraction,
-                            tint: progressTint
-                        )
-                        .accessibilityIdentifier(progressAccessibilityID ?? "progress.bottom_menu")
-                        .zIndex(BottomMenuProgressPresentation.progressLayerZIndex)
-                    } else {
-                        Color.clear
-                            .accessibilityHidden(true)
+        // Progress is shown by filling the label TEXT itself left→right with the
+        // progress tint (owner request), instead of a separate inline bar under
+        // the label that was getting clipped by the menu row. The base text keeps
+        // its inherited color; an identically-styled tinted copy is overlaid and
+        // masked to the visible fill fraction, so the glyphs fill blue as the
+        // work progresses.
+        Text(title)
+            .font(.system(size: fontSize, weight: .bold))
+            .lineLimit(1)
+            .minimumScaleFactor(0.78)
+            .overlay(alignment: .leading) {
+                if let progressFraction {
+                    GeometryReader { proxy in
+                        Text(title)
+                            .font(.system(size: fontSize, weight: .bold))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.78)
+                            .foregroundStyle(progressTint)
+                            .frame(width: proxy.size.width, height: proxy.size.height, alignment: .leading)
+                            .mask(alignment: .leading) {
+                                Rectangle()
+                                    .frame(
+                                        width: proxy.size.width
+                                            * BottomMenuProgressPresentation.visibleFillFraction(progressFraction)
+                                    )
+                            }
                     }
+                    .allowsHitTesting(false)
+                    .accessibilityIdentifier(progressAccessibilityID ?? "progress.bottom_menu")
+                    .animation(.easeInOut(duration: 0.25), value: progressFraction)
                 }
-                .frame(width: max(42, minWidth - 2), height: BottomMenuProgressPresentation.barHeight)
-                .frame(minWidth: minWidth, minHeight: minHeight, alignment: .bottom)
-                .allowsHitTesting(false)
-                .zIndex(BottomMenuProgressPresentation.progressLayerZIndex)
             }
-        }
-        .frame(minWidth: minWidth, minHeight: minHeight)
-        .contentShape(Rectangle())
-        .overlay(alignment: .topLeading) {
-            if showsPremiumBadge {
-                PremiumCrownBadgeView(compact: true)
-                    .offset(x: -3, y: -2)
+            .frame(minWidth: minWidth, minHeight: minHeight)
+            .contentShape(Rectangle())
+            .overlay(alignment: .topLeading) {
+                if showsPremiumBadge {
+                    PremiumCrownBadgeView(compact: true)
+                        .offset(x: -3, y: -2)
+                }
             }
-        }
-        .overlay(alignment: .topTrailing) {
-            if showsActivityDot {
-                Circle()
-                    .fill(activityDotColor)
-                    .frame(width: 6, height: 6)
-                    .offset(x: 2, y: -1)
+            .overlay(alignment: .topTrailing) {
+                if showsActivityDot {
+                    Circle()
+                        .fill(activityDotColor)
+                        .frame(width: 6, height: 6)
+                        .offset(x: 2, y: -1)
+                }
             }
-        }
-    }
-
-    private var reservesProgressArea: Bool {
-        reservesProgressSlot || progressFraction != nil
-    }
-}
-
-private struct BottomMenuInlineProgressBar: View {
-    let progressFraction: Double
-    let tint: Color
-
-    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
-
-    private var trackColor: Color {
-        editorInterfaceSettings.whiteModeEnabled
-            ? Color.black.opacity(0.18)
-            : Color.white.opacity(0.24)
-    }
-
-    var body: some View {
-        GeometryReader { proxy in
-            let fillWidth = max(
-                BottomMenuProgressPresentation.barHeight,
-                proxy.size.width * BottomMenuProgressPresentation.visibleFillFraction(progressFraction)
-            )
-            ZStack(alignment: .leading) {
-                RoundedRectangle(cornerRadius: BottomMenuProgressPresentation.barHeight / 2)
-                    .fill(trackColor)
-                RoundedRectangle(cornerRadius: BottomMenuProgressPresentation.barHeight / 2)
-                    .fill(tint)
-                    .frame(width: fillWidth)
-            }
-        }
     }
 }
 

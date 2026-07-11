@@ -240,7 +240,9 @@ struct PadBottomMenuBarView: View {
             footerButton(
                 .vad,
                 AppUIStrings.videoAnalysisMenuTitle,
-                overrideColor: isVideoAnalysisRunning ? Color.blue : nil,
+                // Progress is shown by the label text filling blue left→right
+                // (progressTint below); keep the base text neutral while running
+                // so the fill reads (a solid-blue base would hide it).
                 progressFraction: clipAnalysisProgress,
                 progressAccessibilityID: "progress.video_analysis",
                 progressTint: Color.blue,
