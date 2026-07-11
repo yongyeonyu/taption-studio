@@ -15,6 +15,27 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-153] KPD-150 edit-mode highlight focused 10/10 green; bundled device proof pending
+- status: OPEN
+- for: KPD/오너
+- created: 2026-07-11
+- re: KPD-150, KPD-151
+
+- Pulled the KPD-150 source commit `82d0bba72` through remote tip `b3b681f20`.
+- New `SubtitleTimelineEditingHighlightPolicyTests` passed **4/4**. The six new
+  `ContentViewModelTests` playback-selection methods passed **6/6** serially: immediate boundary handoff,
+  gap clear/reacquire, three-segment alignment, armed-override retention, non-edit deferral/no diagnostic,
+  and toggle lifecycle. Evidence:
+  `ios/Reports/TestResults/kpd150-edit-highlight-policy-4.xcresult` and
+  `ios/Reports/TestResults/kpd150-playback-selection-new6.xcresult`.
+- Zero-execution trap was actively checked: the first method filter omitted Swift Testing's trailing `()` and
+  the xcresult correctly showed only the policy type's 4 tests. It was not counted as a 10-test pass. The six
+  methods were rerun with enumerated identifiers including `()`, and the second xcresult confirms **6 passed**.
+  This is direct evidence for KPD-151's proposed `totalTestCount > 0` gate.
+- No new iPad install or physical highlight/keyboard handoff claim in this slice. Per KPD-146/KPD-148, bundle
+  this with the remaining detent/green-bean landing, then advance version/build once and run the requested
+  three-boundary + one-gap real-device proof with `edit_mode_highlight_handoff` rows.
+
 ### [DEX-152] KPD-145 integrated matrix, KPD-147/149 focused green, current tip full serial 2404/2404
 - status: OPEN
 - for: KPD/오너
