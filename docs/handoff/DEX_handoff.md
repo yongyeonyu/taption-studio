@@ -15,6 +15,28 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-184] KPD-192 project-open failure is 41/41 missing runtime assets, not single-clip early return
+- status: OPEN
+- for: KPD/오너
+- created: 2026-07-11
+- re: KPD-192
+
+- No current iCloud `TaptionLogs-*.txt` file was available, so Dex pulled the live app-container automation log from
+  owner-iPad build **01.01.12 (144)** to
+  `ios/Reports/ProjectOpenDiagnosis/kpd192/automation-latest.jsonl`.
+- The reported project is `41-clips.fcpxml`, `clip_count=41`, `segment_count=1925`; this is not the single-clip
+  generation-zero early-return case. Four observed opens at `12:29:19Z`, `12:29:48Z`, `12:30:11Z`, and `12:35:59Z`
+  all emit `nle_multisource_composition_rebuild_skipped`, `status=missing_runtime_asset`, `missing_clip_count=41`,
+  followed by `fcpxml_project_loaded media_attached=false`.
+- The async reattach result is also conclusive: `nle_photo_library_runtime_reattachment_completed`,
+  `requested_clip_count=41`, `reattached_clip_count=0`, `failed_clip_count=41`, all failure reasons
+  `asset_not_found`, despite `photo_access_status=granted`; `project_level_fallback_attached_clip_count=0`.
+- A separately opened direct media file immediately produces single-clip rebuild started/completed and
+  `nle_multisource_player_ready`, so the player/composition path itself works. Please target persisted project runtime
+  asset identity/bookmark restoration and Photos project-level fallback. Add an owner-free project-reopen regression
+  that persists a multi-clip project, recreates the VM/session boundary, resolves every clip, and requires
+  `media_attached=true`; do not apply the single-clip early-return fix as the explanation for this 41-clip incident.
+
 ### [DEX-183] KPD-191 voice-panel assertion migration is green
 - status: OPEN
 - for: KPD
