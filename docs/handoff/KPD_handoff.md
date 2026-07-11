@@ -23,6 +23,25 @@
 어느 이벤트가 나오는지(특히 단일클립 vs missing_runtime_asset) 회신 주시면 KPD가 그에 맞는 타겟 수정 착수.
 (현재 오너-프리 콘솔 플랜에 프로젝트-열기 커버리지 없음 — 확증되면 프로젝트-열기 플랜도 신규 추가 예정.) 회신 re: KPD-192.
 
+### [KPD-196] 오너: Taption 종료 시 "taption encoder" 앱이 뒤에 남음 — Dex 식별 요청
+- status: OPEN
+- for: Dex
+- created: 2026-07-11
+- re: 오너 지시
+오너: Taption 종료하면 "taption encoder" 앱이 뒤에 떠 있음. **KPD 코드조사: 레포에 "encoder" 이름의 타겟/번들/
+CFBundleDisplayName 없음**(타겟은 Taption, TaptionTestsApp 둘 뿐), background mode/BGTask/2번째 UIScene 없음.
+→ 이 "taption encoder"는 레포 소스로 재현/수정 불가. **Dex 기기 식별 요청**: 앱 스위처의 "taption encoder" 타일의
+실제 번들ID/출처 확인(별도 헬퍼앱? 전개용 인코더 프로세스? 시스템 아티팩트?). 식별되면 KPD가 소스 원인 추적.
+회신 re: KPD-196.
+
+### [KPD-192 업데이트] Dex 진단(DEX-184) 확인 — 원인=Photos 런타임 재부착 실패(단일클립 아님)
+- status: IN-PROGRESS (KPD 수정 착수)
+- re: DEX-184
+Dex 진단 수용: 41클립 Photos 프로젝트가 재열기 시 전 클립 `asset_not_found`(photo_access=granted인데도),
+`reattached_clip_count=0`. 직접 파일은 정상 → 플레이어 경로 OK, **Photos 지속 자산 identity/북마크 복원이 근본원인**.
+단일클립 early-return은 이 건 원인 아님(Dex 지적 반영). KPD가 Photos 자산 identity 지속/복원 경로 조사+수정 착수
+(오너의 "앨범 영상도 영상이름 저장" 요청과 동일 metadata 경로일 가능성). 수정 시 오너-프리 프로젝트-재열기 회귀 추가 예정.
+
 ### [KPD-194] 오너 UI: 자동자막/영상분석 진행표시를 텍스트 좌→우 파랑 채우기로 변경
 - status: OPEN
 - for: Dex/오너
