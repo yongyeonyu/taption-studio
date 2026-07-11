@@ -182,6 +182,7 @@ final class TimelineFrameXCoordinateCacheOwner: ObservableObject {
         isPlaying: Bool = false,
         surfaceRole: String
     ) -> TimelineFrameXCoordinateCache {
+        let previousSignature = store.currentCache?.signature
         let previousRebuildCount = store.rebuildCount
         let cache = store.resolve(
             contentWidth: contentWidth,
@@ -202,11 +203,32 @@ final class TimelineFrameXCoordinateCacheOwner: ObservableObject {
                     "rebuild_count": .int(store.rebuildCount),
                     "is_playing": .bool(isPlaying),
                     "reason": .string(reason),
+                    // Which frame→content-x mapping input changed. The mapping
+                    // (content_width * frame / total_frames) is independent of
+                    // the scroll/content offset, so a rebuild is never caused by
+                    // scrolling — this attributes each one to a genuine zoom
+                    // (content_width), a project change (total_frames), or a
+                    // display-scale change.
+                    "mapping_change_axis": .string(
+                        Self.mappingChangeAxis(previous: previousSignature, current: cache.signature)
+                    ),
                     "surface_role": .string(surfaceRole)
                 ]
             )
         }
         return cache
+    }
+
+    private static func mappingChangeAxis(
+        previous: TimelineFrameXCoordinateCache.Signature?,
+        current: TimelineFrameXCoordinateCache.Signature
+    ) -> String {
+        guard let previous else { return "first_render" }
+        var axes: [String] = []
+        if previous.contentWidthMillis != current.contentWidthMillis { axes.append("content_width") }
+        if previous.totalFrames != current.totalFrames { axes.append("total_frames") }
+        if previous.displayScaleMillis != current.displayScaleMillis { axes.append("display_scale") }
+        return axes.isEmpty ? "none" : axes.joined(separator: "+")
     }
 
     var rebuildCount: Int {

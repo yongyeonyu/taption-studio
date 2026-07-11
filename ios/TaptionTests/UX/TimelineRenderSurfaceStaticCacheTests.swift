@@ -1851,6 +1851,183 @@ struct TimelineRenderSurfaceStaticCacheTests {
         #expect(Coalescing.coalesce(blocks: [], minRenderWidth: 5).isEmpty)
     }
 
+    // MARK: - Static rebuild emission: content change vs viewport-window scroll
+
+    @Test func staticRebuildEmissionCoalescesViewportScrollOverUnchangedContent() {
+        // A scrub scrolls the render window so a different SUBSET of blocks is
+        // visible, but the block collection revision and zoom width are
+        // unchanged: the drawn content is identical, so the redundant per-tick
+        // diagnostic is coalesced rather than emitted.
+        let segmentA = SubtitleSegment(index: 1, start: 1, end: 3, text: "Hello")
+        let segmentB = SubtitleSegment(index: 2, start: 3, end: 5, text: "World")
+        let previous = staticSignature(renderBlocks: [renderBlock(for: segmentA, x: 20)])
+        let current = staticSignature(renderBlocks: [renderBlock(for: segmentB, x: 40)])
+
+        #expect(previous.blocks != current.blocks)
+        #expect(
+            SegmentTimelineStaticRenderCachePolicy.rebuildEmission(
+                previous: previous,
+                current: current,
+                previousContentRevision: 7,
+                currentContentRevision: 7,
+                previousContentWidthMillis: 1_000_000,
+                currentContentWidthMillis: 1_000_000
+            ) == SegmentTimelineStaticRenderRebuildEmission.coalesceViewportGeometry
+        )
+    }
+
+    @Test func staticRebuildEmissionEmitsWhenBlockCollectionRevisionChanges() {
+        // Same zoom width, but the block collection revision advanced (a text /
+        // timing / boundary-drag edit): a genuine content change, always emitted
+        // — never coalesced away as a scroll.
+        let segment = SubtitleSegment(index: 1, start: 1, end: 3, text: "Hello")
+        let previous = staticSignature(renderBlocks: [renderBlock(for: segment, x: 20)])
+        let current = staticSignature(renderBlocks: [renderBlock(for: segment, x: 40)])
+
+        #expect(
+            SegmentTimelineStaticRenderCachePolicy.rebuildEmission(
+                previous: previous,
+                current: current,
+                previousContentRevision: 7,
+                currentContentRevision: 8,
+                previousContentWidthMillis: 1_000_000,
+                currentContentWidthMillis: 1_000_000
+            ) == SegmentTimelineStaticRenderRebuildEmission.emit(.geometry)
+        )
+    }
+
+    @Test func staticRebuildEmissionEmitsOnZoomWidthChange() {
+        // Same block collection revision, but the zoom (content width) changed:
+        // every block's rect rescaled, so it is emitted (not coalesced).
+        let segment = SubtitleSegment(index: 1, start: 1, end: 3, text: "Hello")
+        let previous = staticSignature(renderBlocks: [renderBlock(for: segment, x: 20)])
+        let current = staticSignature(renderBlocks: [renderBlock(for: segment, x: 40)])
+
+        #expect(
+            SegmentTimelineStaticRenderCachePolicy.rebuildEmission(
+                previous: previous,
+                current: current,
+                previousContentRevision: 7,
+                currentContentRevision: 7,
+                previousContentWidthMillis: 1_000_000,
+                currentContentWidthMillis: 1_500_000
+            ) == SegmentTimelineStaticRenderRebuildEmission.emit(.geometry)
+        )
+    }
+
+    @Test func staticRebuildEmissionAlwaysEmitsFirstRenderMergeAndPalette() {
+        let segment = SubtitleSegment(index: 1, start: 1, end: 3, text: "Hello")
+        let base = staticSignature(renderBlocks: [renderBlock(for: segment, x: 20)])
+
+        // First render (no previous) emits even with a stable revision/width.
+        #expect(
+            SegmentTimelineStaticRenderCachePolicy.rebuildEmission(
+                previous: nil,
+                current: base,
+                previousContentRevision: nil,
+                currentContentRevision: 1,
+                previousContentWidthMillis: nil,
+                currentContentWidthMillis: 1_000_000
+            ) == SegmentTimelineStaticRenderRebuildEmission.emit(.firstRender)
+        )
+
+        // Merge-preview and palette recolor the retained surface, so they emit
+        // even when the revision AND width are unchanged.
+        let mergeChange = staticSignature(
+            renderBlocks: [renderBlock(for: segment, x: 20)],
+            mergePreviewCandidateSegmentIDs: [segment.id]
+        )
+        #expect(
+            SegmentTimelineStaticRenderCachePolicy.rebuildEmission(
+                previous: base,
+                current: mergeChange,
+                previousContentRevision: 5,
+                currentContentRevision: 5,
+                previousContentWidthMillis: 1_000_000,
+                currentContentWidthMillis: 1_000_000
+            ) == SegmentTimelineStaticRenderRebuildEmission.emit(.mergePreview)
+        )
+
+        let paletteChange = staticSignature(
+            renderBlocks: [renderBlock(for: segment, x: 20)],
+            usesWhiteMode: true
+        )
+        #expect(
+            SegmentTimelineStaticRenderCachePolicy.rebuildEmission(
+                previous: base,
+                current: paletteChange,
+                previousContentRevision: 5,
+                currentContentRevision: 5,
+                previousContentWidthMillis: 1_000_000,
+                currentContentWidthMillis: 1_000_000
+            ) == SegmentTimelineStaticRenderRebuildEmission.emit(.palette)
+        )
+    }
+
+    @Test func staticRebuildEmissionExcludesSelectionAndEqualSignatures() {
+        // Active / selected / editing state stays excluded from the signature,
+        // so a scrub that only moves the playhead-under selection yields equal
+        // signatures and neither emits nor coalesces.
+        let segment = SubtitleSegment(index: 1, start: 1, end: 3, text: "Hello")
+        let base = staticSignature(renderBlocks: [renderBlock(for: segment, x: 20)])
+        let selectionChange = staticSignature(
+            renderBlocks: [renderBlock(for: segment, x: 20)],
+            activeSubtitleID: segment.id,
+            selectedSubtitleID: segment.id,
+            editingSubtitleID: segment.id
+        )
+
+        #expect(base == selectionChange)
+        #expect(
+            SegmentTimelineStaticRenderCachePolicy.rebuildEmission(
+                previous: base,
+                current: selectionChange,
+                previousContentRevision: 5,
+                currentContentRevision: 5,
+                previousContentWidthMillis: 1_000_000,
+                currentContentWidthMillis: 1_000_000
+            ) == SegmentTimelineStaticRenderRebuildEmission.none
+        )
+    }
+
+    @Test func staticContentWidthMillisCollapsesSubMilliPointZoomJitter() {
+        // Sub-milli-point width jitter maps to the same content-x for every
+        // frame, so it compares equal (coalesceable); a >= 0.001pt change does
+        // not.
+        #expect(
+            SegmentTimelineStaticRenderCachePolicy.contentWidthMillis(1_000.0001)
+                == SegmentTimelineStaticRenderCachePolicy.contentWidthMillis(1_000.0003)
+        )
+        #expect(
+            SegmentTimelineStaticRenderCachePolicy.contentWidthMillis(1_000.0)
+                != SegmentTimelineStaticRenderCachePolicy.contentWidthMillis(1_000.001)
+        )
+    }
+
+    @Test func staticRebuildDiagnosticsCarryCoalescedViewportGeometryCount() {
+        let segment = SubtitleSegment(index: 1, start: 1, end: 3, text: "Hello")
+        let coalescedFlush = SegmentTimelineStaticRenderDiagnostics.fields(
+            reason: .viewportGeometryCoalesced,
+            rebuildCount: 4,
+            signature: staticSignature(renderBlocks: [renderBlock(for: segment, x: 20)]),
+            contentWidth: 800,
+            isPlaying: false,
+            retainedPlaybackWindow: false,
+            coalescedViewportGeometryCount: 120
+        )
+        #expect(coalescedFlush["reason"] == .string("viewport_geometry_coalesced"))
+        #expect(coalescedFlush["coalesced_viewport_geometry_count"] == .int(120))
+
+        // A genuine rebuild record defaults the coalesced count to zero.
+        let genuine = SegmentTimelineStaticRenderDiagnostics.fields(
+            reason: .geometry,
+            rebuildCount: 5,
+            signature: staticSignature(renderBlocks: [renderBlock(for: segment, x: 20)]),
+            contentWidth: 800
+        )
+        #expect(genuine["coalesced_viewport_geometry_count"] == .int(0))
+    }
+
     private func signatureBlock(
         x: CGFloat,
         width: CGFloat,

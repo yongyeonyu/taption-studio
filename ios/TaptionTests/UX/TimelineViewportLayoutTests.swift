@@ -131,6 +131,33 @@ struct TimelineViewportLayoutTests {
         #expect(store.rebuildCount == 2)
     }
 
+    @Test func frameXCoordinateCacheStoreIsScrollOffsetInvariant() {
+        // The frame → content-x mapping (content_width * frame / total_frames)
+        // does not depend on the scroll/content offset, so panning the viewport
+        // during a scrub never invalidates the cache; only a zoom
+        // (content_width), a project change (total_frames) or a display-scale
+        // change does. This is the frame-x analogue of coalescing scroll churn.
+        var store = TimelineFrameXCoordinateCacheStore()
+        let cache = store.resolve(contentWidth: 4_000, totalFrames: 5_400, displayScale: 2)
+        #expect(store.rebuildCount == 1)
+
+        // Re-resolving with identical mapping inputs (only the caller's scroll
+        // offset moved, which is not a cache input) reuses the cache.
+        _ = store.resolve(contentWidth: 4_000, totalFrames: 5_400, displayScale: 2)
+        #expect(store.rebuildCount == 1)
+
+        // One cache maps the same frame to different viewport X across offsets
+        // without any rebuild.
+        let atRest = cache.viewportFrame(atViewportX: 500, contentOffsetX: 0)
+        let scrolled = cache.viewportFrame(atViewportX: 500, contentOffsetX: -1_200)
+        #expect(atRest != scrolled)
+        #expect(store.rebuildCount == 1)
+
+        // A genuine zoom (content_width) change rebuilds.
+        _ = store.resolve(contentWidth: 8_000, totalFrames: 5_400, displayScale: 2)
+        #expect(store.rebuildCount == 2)
+    }
+
     @Test func frameXCoordinateCacheEvaluatesLinearMappingAnalyticallyAtScale() {
         // No materialized coordinate table: a full-timeline (0% zoom) cache with
         // a very large frame count still resolves exact linear coordinates.

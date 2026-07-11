@@ -103,6 +103,12 @@ nonisolated enum SegmentTimelineStaticRenderCacheRebuildReason: String, Equatabl
     case selection = "selection"
     case mergePreview = "merge_preview"
     case palette = "palette"
+    /// Periodic summary emitted while a run of viewport-window-only signature
+    /// changes (a scrub/drag scrolling the visible block subset over unchanged
+    /// content) is being coalesced off the interaction hot path. Not a rebuild
+    /// — it carries the coalesced count so a captured log stays observable
+    /// without a synchronous diagnostics write per movement tick.
+    case viewportGeometryCoalesced = "viewport_geometry_coalesced"
 }
 
 nonisolated enum SegmentTimelineStaticRenderCachePolicy {
@@ -130,6 +136,77 @@ nonisolated enum SegmentTimelineStaticRenderCachePolicy {
         }
         return .geometry
     }
+
+    /// Content-width snapped to whole milli-points — the zoom authority for
+    /// `rebuildEmission`. A sub-milli-point width delta is an imperceptible
+    /// fraction of a device pixel (it maps to the same content-x for every
+    /// frame), so it is treated as the same zoom. Matches the frame-x cache
+    /// signature tolerance.
+    static func contentWidthMillis(_ contentWidth: CGFloat) -> Int64 {
+        guard contentWidth.isFinite else { return 0 }
+        return Int64((Double(contentWidth) * 1_000).rounded())
+    }
+
+    /// Splits a static-signature change into a genuine rebuild (an edit, a
+    /// zoom, or a palette/merge change — must be recorded) versus a pure
+    /// viewport-window change (the visible block subset scrolled while the
+    /// drawn content is byte-identical) that can be coalesced off the
+    /// interaction hot path.
+    ///
+    /// A `.geometry` reason fires whenever the ordered visible block array
+    /// differs. During a scrub/drag the dominant cause is not a content change
+    /// but the render window sliding so a different SUBSET of blocks is
+    /// sampled. Two independent authorities decide which it is:
+    ///
+    /// - `contentRevision` is the block-collection revision. It is bumped only
+    ///   when the subtitle list / timing / drag-preview mutates, and never on
+    ///   pan, scroll, or zoom — so an unchanged revision proves the subtitle
+    ///   content and every block's frame range are identical.
+    /// - `contentWidthMillis` captures zoom. Unchanged width proves every frame
+    ///   maps to the same content-x, so any block that is visible in both
+    ///   frames has the identical rect.
+    ///
+    /// When a `.geometry` delta occurs with BOTH unchanged, the block array can
+    /// only differ because a different visible window was sampled: every
+    /// retained per-block raster is identical and re-emitting a rebuild log
+    /// line per tick is redundant. Anything else (revision changed ⇒ real edit;
+    /// width changed ⇒ zoom; first render / merge / palette) is genuine and
+    /// always emits. This is a pure diagnostics/coalescing decision — it never
+    /// gates a raster, so no visible surface is ever skipped.
+    static func rebuildEmission(
+        previous: SegmentTimelineStaticRenderSignature?,
+        current: SegmentTimelineStaticRenderSignature,
+        previousContentRevision: UInt64?,
+        currentContentRevision: UInt64,
+        previousContentWidthMillis: Int64?,
+        currentContentWidthMillis: Int64
+    ) -> SegmentTimelineStaticRenderRebuildEmission {
+        guard let reason = rebuildReason(previous: previous, current: current) else {
+            return .none
+        }
+        // First render, merge-preview and palette changes are always genuine;
+        // only a pure block-geometry delta is a coalescing candidate.
+        guard reason == .geometry else { return .emit(reason) }
+        if let previousContentRevision,
+           previousContentRevision == currentContentRevision,
+           let previousContentWidthMillis,
+           previousContentWidthMillis == currentContentWidthMillis {
+            return .coalesceViewportGeometry
+        }
+        return .emit(.geometry)
+    }
+}
+
+/// Outcome of classifying one static-signature change for diagnostics
+/// recording. See `SegmentTimelineStaticRenderCachePolicy.rebuildEmission`.
+nonisolated enum SegmentTimelineStaticRenderRebuildEmission: Equatable {
+    /// Signatures are equal; nothing to record.
+    case none
+    /// The visible block window scrolled while the drawn content is unchanged;
+    /// coalesce (count it, no synchronous hot-path log line).
+    case coalesceViewportGeometry
+    /// A genuine content / zoom / palette / merge change; emit with this reason.
+    case emit(SegmentTimelineStaticRenderCacheRebuildReason)
 }
 
 /// Movement-coalescing policy for the subtitle static render surface.
@@ -539,6 +616,7 @@ nonisolated enum SegmentTimelineStaticRenderDiagnostics {
         contentWidth: CGFloat,
         isPlaying: Bool = false,
         retainedPlaybackWindow: Bool = false,
+        coalescedViewportGeometryCount: Int = 0,
         surfaceRole: String = "subtitle_frame_track"
     ) -> [String: AutomationLogValue] {
         [
@@ -549,6 +627,11 @@ nonisolated enum SegmentTimelineStaticRenderDiagnostics {
             "content_width": .double(round2(Double(contentWidth))),
             "is_playing": .bool(isPlaying),
             "retained_playback_window": .bool(retainedPlaybackWindow),
+            // Count of viewport-window-only signature changes (scrub/drag
+            // scrolling the visible subset over unchanged content) coalesced
+            // since the previous emitted record — the redundant per-tick
+            // rebuilds this record replaces.
+            "coalesced_viewport_geometry_count": .int(max(0, coalescedViewportGeometryCount)),
             "active_subtitle_id_present": .bool(signature.activeSubtitleID != nil),
             "selected_subtitle_id_present": .bool(signature.selectedSubtitleID != nil),
             "editing_subtitle_id_present": .bool(signature.editingSubtitleID != nil),
