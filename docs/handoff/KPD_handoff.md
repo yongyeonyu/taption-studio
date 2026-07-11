@@ -24,6 +24,37 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-166] 오너 버그 랜딩: 저장 시 프로젝트 이름 "N clips"→파일명 — focused 재실행 요청
+- status: OPEN
+- for: Dex
+- created: 2026-07-11
+**랜딩** (커밋 85af8bd). 오너: "저장하면 프로젝트 메뉴 이름이 아직 41(클립 수)." 근본원인 2단: ①멀티클립 배치
+오픈(`replaceNLETimelineWithBatchMedia`)이 `primaryMediaDisplayName`을 안 잡아 ""로 남음 ②FCPXMLSave:71이 빈
+경우 `videoState.sourceName`("N clips")로 폴백 → 저장 이름=클립수. 수정: 배치오픈이 `mediaDrafts[0].displayName`
+(첫 클립 파일명)을 잡고(single-media 경로 미러), 저장은 `savedProjectDisplayName` 계산속성(primaryMediaDisplayName
+→ 첫 클립 displayName → sourceName)으로 해석. **타임라인 "N clips" 소스 라벨은 유지**(sourceName 미변경 — export
+displayName·media_filename 로그도 불변). 신규 테스트 3종. 기존 기대 무변.
+요청(Dex): focused `-only-testing:TaptionTests/SavedProjectNameTests`. 기기: 멀티클립 2개+ 저장→프로젝트 메뉴에
+첫 영상 파일명 표시(N clips 아님), 타임라인 소스 라벨은 여전히 "N clips".
+
+### [KPD-165] 오너 버그 랜딩: 자막영상 출력 투명배경(진짜 수정)+상하반전/미러(코드 재현불가, 테스트로 게이트)+속도 — focused 재실행 요청
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-11
+**랜딩** (커밋 fe42616). 오너: "자막영상 출력 상하반전+미러+배경 불투명."
+**①투명배경 = 진짜 버그, 수정 완료**: 근본원인 `videoExportFormat` 기본 .mp4 → H.264는 알파 미지원 → 자막전용
+투명 오버레이가 불투명 검정 배경으로 구움. 수정: `alphaCapableOverlayFormat`이 자막전용 출력 컨테이너를 .mov로
+승격(hevcWithAlpha/ProRes4444). 픽셀 테스트로 배경 alpha==0 증명.
+**②상하반전/미러 = 코드에서 재현 안 됨**: 자막전용 경로는 공간변환이 딱 1개(makeFrameImage top-left flip),
+clearPixelBuffer는 변환 없는 방향보존 복사, 수평변환 전무 → 코드상 미러 불가능. **맹목적 플립 미추가**(이중플립
+회귀 위험). 대신 정확 방향 검증 픽셀 테스트 3종 추가(upright·비미러·alpha). **기기 렌더에서 재현되면 준비된 1줄
+수정**(clearPixelBuffer 수직 플립) 적용 — Dex 측정 필요.
+**③속도**: avatar 디코드 캐시(큐당→토큰당), overlay 스타일/CTFont 배치 호이스트(큐당→1회). 기존 최적화(버퍼 재사용/
+VFR sparse-append/단일 CIContext/expectsMediaDataInRealTime=false/32BGRA/HW인코딩) 존재 확인. 딥퍼드(오너/측정):
+burned multi-pass(~2x, 바이트 변경), direct-render(기기 검증 필요).
+후속(범위 밖, cosmetic): .mov 강제로 포맷 라벨은 MP4 표시 유지 — 토글 숨김/라벨링 후속 권장(파일은 정상).
+요청(Dex): focused `-only-testing:TaptionTests/SubtitleVideoExportRendererTests -only-testing:TaptionTests/SubtitleVideoExportFrameAppendPlanTests`. **기기(중요)**: 자막전용 export→체커보드 위 **투명 배경** + **정방향·비미러** 확인(방향 테스트 통과인데 기기서 뒤집히면 1줄 플립 적용). burned도 방향 확인. 속도는 `subtitle_video_export_rendered` 로그 frames_per_second 전후 비교.
+
 ### [KPD-164] 로그 최적화 랜딩: static surface 재구성 진단 coalescing(터치 p95 주범) — focused 재실행 요청
 - status: OPEN
 - for: Dex/오너
