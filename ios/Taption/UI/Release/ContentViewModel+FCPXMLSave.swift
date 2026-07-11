@@ -58,18 +58,13 @@ extension ContentViewModel {
             // fcpxml-recent-routing: tag the recent entry as an FCPXML project so
             // reopening from Recent routes to loadFCPXMLProject instead of the
             // `.aissproj` reader (which failed with AISSProjectReaderError). Use the
-            // video source name as the display title instead of the `.fcpxml`
-            // filename (e.g. "78-clips"), matching how projects showed before.
+            // media file name as the display title (see `savedProjectDisplayName`)
+            // instead of the `.fcpxml` filename, matching how projects showed before.
             recentProjects = recentProjectStore.recordProject(
                 url: result.projectURL,
                 autosaveContext: SubtitleAutosaveBackupStore.projectContext(for: result.projectURL),
                 sourceKind: .fcpxmlProject,
-                displayName: {
-                    let primary = primaryMediaDisplayName
-                        .trimmingCharacters(in: .whitespacesAndNewlines)
-                    if !primary.isEmpty { return primary }
-                    return videoState.sourceName
-                }()
+                displayName: savedProjectDisplayName
             )
             statusMessage = AppUIStrings.localProjectSavedMessage(result.projectURL.lastPathComponent)
             resetSubtitleSaveBaseline()
@@ -99,6 +94,24 @@ extension ContentViewModel {
             )
             return false
         }
+    }
+
+    /// The name shown for the saved project in the Project menu / Recent list.
+    /// Prefers the captured primary media title (`primaryMediaDisplayName`), then
+    /// the primary clip's file name, and only then the plain `videoState.sourceName`.
+    /// A multiclip timeline sets `videoState.sourceName` to the "N clips" timeline
+    /// SOURCE label, which must NEVER become the project's name — the owner reported
+    /// a saved multiclip whose Project menu showed the clip count instead of the
+    /// file name (owner P1). Mirrors the FCPXML open path's recent-name resolution
+    /// (`ContentViewModel+ProjectImports`), keeping open and save consistent.
+    var savedProjectDisplayName: String {
+        let primary = primaryMediaDisplayName
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if !primary.isEmpty { return primary }
+        let primaryClipName = (nleTimelineClips.first?.displayName ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if !primaryClipName.isEmpty { return primaryClipName }
+        return videoState.sourceName
     }
 
     /// The managed `.fcpxml` destination for a Save action. Re-saves in place when

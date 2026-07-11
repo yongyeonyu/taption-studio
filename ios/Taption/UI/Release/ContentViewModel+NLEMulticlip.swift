@@ -143,6 +143,14 @@ extension ContentViewModel {
         nleTimelinePrimaryFPS = timelineFPS
         nleTimelineClips = clips
         selectedNLEClipID = firstClip.id
+        // Capture the primary (first) clip's real file name as the stable media
+        // title. This open sets `videoState.sourceName` to the "N clips" timeline
+        // SOURCE label below; without capturing the file name here,
+        // `primaryMediaDisplayName` stays empty and a later save records the clip
+        // count ("N clips") as the project's Recent / Project-menu name instead of
+        // the file name (owner P1). Mirrors the single-media open path, which sets
+        // `primaryMediaDisplayName` in `openLoadedMedia`.
+        primaryMediaDisplayName = mediaDrafts[0].displayName
         for (clip, draft) in zip(clips, mediaDrafts) {
             registerNLERuntimeMedia(
                 asset: draft.runtimeAsset,
