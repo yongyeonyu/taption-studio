@@ -53,6 +53,12 @@ nonisolated enum TestConsoleCatalog {
         let reason: String
         /// The `Scripts/` harness that runs it on the Mac lane.
         let macLaneHarness: String
+        /// SF Symbol shown as the flow's tile icon in the console (KPD-221).
+        var iconSystemName: String = "hand.tap"
+        /// Owner-pain real-touch tests get a highlighted tile so the owner can
+        /// see the four "안 됨" flows (playback / cut-boundary / project-open /
+        /// scrub) surfaced as icons, even though execution stays Mac-driven.
+        var isOwnerPain: Bool = false
     }
 
     /// Canonical list of every in-app plan, in console display order. Pinned by
@@ -250,10 +256,43 @@ nonisolated enum TestConsoleCatalog {
     /// inside this app.
     static let macLaneFlows: [MacLaneFlow] = [
         MacLaneFlow(
+            id: "owner_pain_playback_motion",
+            title: "Playback advances the playhead",
+            reason: "Real Play tap; samples the frame badge to prove the playhead advances (owner: 재생 먹통).",
+            macLaneHarness: "Scripts/run_all_taption_tests.sh (PlaybackMotionUITests)",
+            iconSystemName: "play.circle",
+            isOwnerPain: true
+        ),
+        MacLaneFlow(
+            id: "owner_pain_cut_boundary_drag",
+            title: "Cut-boundary drag moves the pin",
+            reason: "Real press-drag of a ruler cut-boundary pin; asserts the boundary moves (owner: 컷 경계 조정 안 됨).",
+            macLaneHarness: "Scripts/run_all_taption_tests.sh (CutBoundaryDragUITests)",
+            iconSystemName: "scissors",
+            isOwnerPain: true
+        ),
+        MacLaneFlow(
+            id: "owner_pain_project_open_video",
+            title: "Project open loads a usable video",
+            reason: "Opens the project fixture; asserts positive frames + Play advances (owner: 프로젝트 영상 안 뜸).",
+            macLaneHarness: "Scripts/run_all_taption_tests.sh (ProjectOpenVideoLoadUITests)",
+            iconSystemName: "folder",
+            isOwnerPain: true
+        ),
+        MacLaneFlow(
+            id: "owner_pain_scrub_responsiveness",
+            title: "Scrub tracks a real drag",
+            reason: "Stepped press-drag across the canvas; asserts the frame tracks the scrub (owner: 동작속도).",
+            macLaneHarness: "Scripts/run_all_taption_tests.sh (ScrubResponsivenessUITests)",
+            iconSystemName: "slider.horizontal.below.rectangle",
+            isOwnerPain: true
+        ),
+        MacLaneFlow(
             id: "trackpad_multitouch_pinch",
             title: "Trackpad multi-touch pinch",
             reason: "Needs two real trackpad fingers; no in-app equivalent.",
-            macLaneHarness: "Scripts/run_multitouch_xcui_device_test.sh"
+            macLaneHarness: "Scripts/run_multitouch_xcui_device_test.sh",
+            iconSystemName: "hand.pinch"
         ),
         MacLaneFlow(
             id: "trackpad_two_finger_slice",

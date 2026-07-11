@@ -598,17 +598,41 @@ struct TestConsoleView: View {
     private var macLaneSection: some View {
         Section {
             ForEach(Array(TestConsoleCatalog.macLaneFlows.enumerated()), id: \.offset) { _, flow in
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(flow.title).font(.subheadline)
-                    Text(flow.reason).font(.caption2).foregroundStyle(.secondary)
-                    Text(flow.macLaneHarness).font(.caption2).monospaced().foregroundStyle(.secondary)
+                HStack(alignment: .top, spacing: 12) {
+                    Image(systemName: flow.iconSystemName)
+                        .font(.title3)
+                        .frame(width: 30, height: 30)
+                        .foregroundStyle(flow.isOwnerPain ? Color.accentColor : Color.secondary)
+                        .background(
+                            RoundedRectangle(cornerRadius: 7)
+                                .fill((flow.isOwnerPain ? Color.accentColor : Color.secondary).opacity(0.12))
+                        )
+                        .accessibilityIdentifier("tile.real_touch.\(flow.id)")
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            Text(flow.title).font(.subheadline)
+                            if flow.isOwnerPain {
+                                Text("real touch")
+                                    .font(.caption2).bold()
+                                    .padding(.horizontal, 5).padding(.vertical, 1)
+                                    .background(Capsule().fill(Color.accentColor.opacity(0.16)))
+                                    .foregroundStyle(Color.accentColor)
+                            }
+                        }
+                        Text(flow.reason).font(.caption2).foregroundStyle(.secondary)
+                        Text(flow.macLaneHarness).font(.caption2).monospaced().foregroundStyle(.secondary)
+                    }
                 }
+                .padding(.vertical, 2)
             }
         } header: {
-            Text("Mac lane only (not runnable in-app)")
+            Text("Real-touch (XCUITest) lane")
         } footer: {
-            Text("These real-touch XCUI flows need a Mac driving XCUIApplication. "
-                + "The console runs the in-app runner plans above, which re-express the underlying logic.")
+            Text("These real-touch finger/drag flows are surfaced here as tiles but "
+                + "run via a Mac driving XCUIApplication (Dex): "
+                + "`APP_BUNDLE_ID=com.taption.tests run_all_taption_tests.sh`. "
+                + "Apple does not let an app tap its own icon to launch XCUITest, so "
+                + "the console runs the in-app plans above, which re-express the same logic.")
         }
     }
 

@@ -2651,3 +2651,21 @@ DEX-198~200이 지목한 두 원인(48/57 실패 = 없는 호스트 픽스처, K
 `reclaimed_model_cache_byte_count` 증가 확인, (2) AV1 변환 후 원본옆 `_HEVC.mp4` 안 생기는지 확인.
 **기존 11GB 회수:** 오너가 설정→저장공간 비우기 + 미사용 모델 삭제로 회수. 컨테이너 밖(외부 Files) 원본옆 기존
 `_HEVC` 잔여본은 앱이 접근 못 하니 필요시 Dex가 devicectl로 정리. 회신 re: KPD-220.
+
+### [KPD-221] Taption Tests 앱에 실터치(XCUITest) 레인을 아이콘 타일로 노출
+- status: OPEN (Dex 빌드 대기)
+- for: Dex/오너
+- created: 2026-07-11
+
+오너 "XCUITest UI도 아이콘 같은 걸로 넣어줘" → 오너 선택: **Taption Tests 앱 안 실터치 섹션**(별도 아이콘 X).
+iOS 제약(앱이 자기 아이콘 탭으로 XCUITest 자체 실행 불가, Mac 필요)을 명시하고, UI로 노출하는 방식으로 구현.
+- `TestConsoleCatalog.MacLaneFlow`에 `iconSystemName`/`isOwnerPain` 추가. 기존 "Mac lane only" 섹션을
+  "Real-touch (XCUITest) lane"로 개편하고 각 플로우를 **SF Symbol 아이콘 타일**로 렌더.
+- 오너페인 4종(재생/컷경계/프로젝트오픈/스크럽)을 상단에 강조 타일(accent + "real touch" 뱃지, a11y
+  `tile.real_touch.<id>`)로 추가. 실행 지시는 `run_all_taption_tests.sh` 명기(Mac/Dex 구동).
+- footer에 "Apple 제약상 아이콘 탭 자체 실행 불가, 콘솔은 in-app 플랜으로 동일 로직 재현" 명시(정직).
+- 유닛테스트: macLaneFlows 아이콘 존재 + 오너페인 4 id 고정.
+- BuildInfo: 콘솔은 내부빌드(Taption Tests)에 컴파일되는 main 타깃 소스 → 스탬프 갱신(KPD-221).
+
+Dex: com.taption.tests 재빌드 시 Taption Tests 콘솔 하단 "Real-touch (XCUITest) lane" 섹션에 아이콘 타일 4+8개
+표시 확인. 회신 re: KPD-221.

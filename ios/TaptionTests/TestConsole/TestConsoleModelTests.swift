@@ -65,6 +65,16 @@ struct TestConsoleModelTests {
         #expect(!TestConsoleCatalog.macLaneFlows.isEmpty)
         let ids = TestConsoleCatalog.macLaneFlows.map(\.id)
         #expect(ids.count == Set(ids).count)
+        // KPD-221: every flow has a tile icon; the four owner-pain real-touch
+        // tests are surfaced and flagged.
+        #expect(TestConsoleCatalog.macLaneFlows.allSatisfy { !$0.iconSystemName.isEmpty })
+        let ownerPainIDs = Set(TestConsoleCatalog.macLaneFlows.filter(\.isOwnerPain).map(\.id))
+        #expect(ownerPainIDs == [
+            "owner_pain_playback_motion",
+            "owner_pain_cut_boundary_drag",
+            "owner_pain_project_open_video",
+            "owner_pain_scrub_responsiveness",
+        ])
     }
 
     // MARK: - index.jsonl parsing
