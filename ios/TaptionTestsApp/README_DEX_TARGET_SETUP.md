@@ -21,7 +21,6 @@ Console app source (this directory, `ios/TaptionTestsApp/`, OUTSIDE the main
 target's synced root):
 
 - `TaptionTestsApp.swift` — `@main` (gated behind `TAPTION_TESTS_APP`).
-- `TestConsoleView.swift` — the SwiftUI console (DEBUG-only).
 - `Info.plist` — minimal iOS app (no iCloud, no usage strings — see below).
 - `TaptionTests.entitlements` — minimal, no iCloud, no App Group.
 
@@ -29,6 +28,13 @@ Shared logic (added to the **main Taption target** under `ios/Taption/test/`, so
 it links into both the app and this console, and is unit-tested by
 `ios/TaptionTests`):
 
+- `TestConsoleView.swift` — the SwiftUI console, `TestConsoleRootView` /
+  `TestConsoleView` (DEBUG-only). **Moved** here from `ios/TaptionTestsApp/` so
+  it compiles into the main Taption target for Option 1 (main-app internal
+  entry). It still links into the separate console target too, because that
+  target compiles the whole `Taption` synced root (see step 3) — so the
+  standalone `@main` in `TaptionTestsApp.swift` still resolves
+  `TestConsoleRootView()`.
 - `TestConsoleCatalog.swift` — the 15 plans + Mac-lane flow list (pure).
 - `TestConsoleResultsModel.swift` — run-store parsing + zero-execution verdict (pure).
 - `TestConsolePreflight.swift` — Photos/storage/lock preflight decisions (pure).
@@ -59,8 +65,10 @@ project):
    let the template generate its own `App.swift`/`ContentView.swift` — delete
    those template files; this directory already provides the entry point.
 
-2. **Add this directory's files** to the new target:
-   `TaptionTestsApp.swift`, `TestConsoleView.swift`. Set:
+2. **Add this directory's files** to the new target: `TaptionTestsApp.swift`
+   only. (`TestConsoleView.swift` is no longer in this directory — it moved to
+   `ios/Taption/test/` and reaches this target through the `Taption` synced root
+   added in step 3, so do NOT add it explicitly or it double-compiles.) Set:
    - **Info.plist** build setting → `INFOPLIST_FILE = ios/TaptionTestsApp/Info.plist`.
    - **Code Signing Entitlements** → `CODE_SIGN_ENTITLEMENTS = ios/TaptionTestsApp/TaptionTests.entitlements`.
    - `GENERATE_INFOPLIST_FILE = NO` (we ship an explicit Info.plist).
@@ -144,28 +152,41 @@ the redundant installed app is removed.
 
 ---
 
-## Fallback: Option 1 (host the console inside the main app)
+## Option 1 (host the console inside the main app) — NOW WIRED
 
-If installing a *second* app hits the storage-install rejection again (the iPad
-rejected three installs in a row near a full volume), fall back to **Option 1**:
-host the same console inside the **main `com.taption.app`** behind the internal
-channel, so no second app is installed.
+Installing a *second* app kept hitting the storage-install rejection (the iPad
+rejected three installs in a row near a full volume), so **Option 1 is now
+implemented**: the same console is hosted inside the **main `com.taption.app`**
+behind the internal channel, so **no second app is installed**. It ships with
+the next main-app build — the runner already runs in the main app, and the
+console now rides along with it. No pbxproj surgery, no separate Dex install.
 
-The console is already structured for this — `TestConsoleRootView` and the
-runner hook live in the shared source. To toggle:
+How it is wired (all additive, DEBUG-only, internal-channel-gated):
 
-1. Do **not** create the `com.taption.tests` target. Instead, in the main app,
-   present `TestConsoleRootView()` from an internal-only entry point (e.g. a
-   sheet gated by `appEnvironment.channel == .internalBuild`, reachable from the
-   existing admin/secret-activation path, wrapped `#if DEBUG`).
-2. Because it runs inside `com.taption.app`, its run store is the main app's
+1. `TestConsoleView.swift` moved into the main target (`ios/Taption/test/`), so
+   `TestConsoleRootView()` compiles into `com.taption.app`.
+2. `EditorSettingsPopupView.swift` adds a **"Test Console"** button in the
+   existing internal-settings section (the footer block gated on
+   `internalBuildConfiguration != nil`). The button is additionally wrapped in
+   `#if DEBUG` and shown only when
+   `EditorSettingsPopupView.shouldShowTestConsoleEntry(channel:)` is true
+   (`channel == .internalBuild`) — the **same** gate the beta-device-test runner
+   (`ContentViewModel.runBetaDeviceTestPlanFromConsole`) uses. Tapping it
+   presents `TestConsoleRootView()` as a sheet. Release / non-internal users
+   never see it (in a release build the entry is not even compiled, because
+   `TestConsoleRootView` is `#if DEBUG`-only).
+3. Reaching it: the owner (internal build) opens editor **Settings → Internal →
+   Test Console**. (The internal section already requires the admin/secret
+   activation that produces `internalBuildConfiguration`.)
+4. Because it runs inside `com.taption.app`, its run store is the main app's
    Documents — so pull with the script's **default** bundle id (no `BUNDLE_ID`
    override needed): `ios/Scripts/pull_taption_tests_runs.sh --latest`.
-3. `TaptionTestsApp.swift` (this directory) stays unused — its `@main` is inert
-   without `TAPTION_TESTS_APP`, so leaving the files in the repo is harmless.
 
-Option 2 (separate app, this spec) is the owner-confirmed default; Option 1 is
-the storage-pressure escape hatch.
+**Option 2 (separate `com.taption.tests` app, the spec above) remains fully
+available** for a distinctly-named app: the source in this directory plus the
+moved `TestConsoleView.swift` (reached via the synced root, step 3) still build
+that target unchanged. Its `@main` in `TaptionTestsApp.swift` stays inert in the
+main app (no `TAPTION_TESTS_APP`), so both options coexist in the repo.
 
 ---
 
