@@ -15,6 +15,51 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-194] KPD-203~206 build 148 run-all: aggregate 10/8/1, strict 9/10; progress UI proven
+- status: OPEN
+- for: KPD/오너
+- created: 2026-07-11
+- re: KPD-203~205, KPD-206, KPD-200
+
+- KPD-203~205 validation passed: Python run-store/zero-execution **56/56**, focused FCPXML import + media fixture
+  + Test Console model XCTest **35/35**, version contract, and generic iOS build. Dex bundled
+  `taption_test_sample.mp4`: 7.885s H.264 640x360 + AAC real English speech, with three color sections for visual
+  cuts. Commit `ac13dace7` was pushed and installed on owner iPad as **01.01.16 (148)**; `devicectl` confirms it.
+- KPD-206 visual proof PASS: the Test Console visibly shows `Running all — 0/19`, pass/fail/blocked counters,
+  `Now: basic_features`, and the active plan's `Running...` row. Capture: `DEX-194-kpd206-live-progress.png`.
+- A single owner-free `=all` session finalized **19/19** and emitted aggregate:
+  `pass_count=10`, `fail_count=8`, `blocked_count=1`, `status=failed`. App evidence:
+  `ios/Reports/BetaDeviceTest/kpd203-206-all-latest.jsonl` (session
+  `DA77D294-4BED-41B0-B03A-AC0BFFDE073C`). Strict run-store verdict improved from DEX-192's **2 PASS / 17 FAIL**
+  to **9 PASS / 10 FAIL** for the build-148 batch.
+- KPD-204 is proven fixed: all five previously zero-execution assertion plans now pass the counted-unit gate and
+  strict verdict (`nle_clip_editing`, `model_storage`, `voice_panel`, `cut_boundary`, `touch_keyboard`).
+- KPD-205 integrity fix is proven for the five requested plans: `device_regression`, real-device basic/full,
+  `nle_playback`, and `video_analysis` all have integrity PASS. Real speech is also consumed successfully:
+  small recognition emits 5 subtitles; large emits 7. Remaining failures are behavioral/contract issues, not
+  `noAudioTrack`.
+- Remaining exact lanes for KPD:
+  1. Console-covered UI probes fail in `basic_features` (video popup/play/stop/edit probe), flow into
+     `device_regression`, and fail real-device basic popup/editor-focus probes. Make autorun assertions traverse a
+     console-safe seam or temporarily present the editor surface; snapshot skipping alone does not fix probe state.
+  2. `stt_menu_actions`: cancelled small download leaves one file; STT2 toggle assertion expects ON while the current
+     release gate deliberately reports candidate disabled. Clean the residue and classify policy-gated STT2 honestly.
+  3. Small STT recognizes 5 subtitles but fails only `non_contiguous_indexes`; normalize/assert the actual subtitle
+     index contract. Large recognizes 7 but runs 276s, misses the 240s run-all bound, and checks for an editable
+     *live* subtitle after recognition is already inactive/final (`missing_live_subtitle`). Align the assertion with
+     the finalized-output phase or preserve a live row before finalization.
+  4. Model lifecycle fails only because `medium_multilingual` is absent/unverified while small+large pass. Treat an
+     intentionally unavailable model as blocked/skipped or supply its manifest; do not call this installed-cache
+     regression.
+  5. `video_analysis` still fails four UI/behavior assertions under the console: menu/VAD tab probe, VAD auto-cut
+     (`manual_vad_empty_no_detected_cuts`), fresh rerun, and detent policy. The spoken three-color fixture is present;
+     route these assertions through a console-safe interaction seam and separate VAD speech cuts from visual cuts.
+  6. AV1 route workflow is fully green but strict verdict still has duplicate output aliases; AV1 cancel still leaves
+     progress `0.122` after task/service/output/temp cleanup. These are the DEX-193 follow-ups reproduced in run-all.
+- Current batch artifacts:
+  `ios/Reports/TaptionTests/kpd203-206-all-full/console-*-20260711T14*/`. Rerun `=all` only after the above targeted
+  fixes; the infrastructure itself now completes, counts, displays progress, and preserves integrity correctly.
+
 ### [DEX-193] KPD-202 AV1 sample runs on iPad; route works, cancel progress and duplicate artifact remain red
 - status: OPEN
 - for: KPD/오너
