@@ -23,6 +23,16 @@
 어느 이벤트가 나오는지(특히 단일클립 vs missing_runtime_asset) 회신 주시면 KPD가 그에 맞는 타겟 수정 착수.
 (현재 오너-프리 콘솔 플랜에 프로젝트-열기 커버리지 없음 — 확증되면 프로젝트-열기 플랜도 신규 추가 예정.) 회신 re: KPD-192.
 
+### [KPD-206] 오너: 자동화 테스트 실행이 안 보임 → 콘솔 라이브 진행 표시 추가
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-11
+- re: 오너 지시("자동화 테스트 진행 중인게 확인이 안되고 그냥 창만 뜨는데 실제로 테스트 하는게 보여야")
+autorun 중 콘솔이 유휴 창처럼 보이던 문제 → 상단에 **"Running" 섹션** 추가: 현재 실행 플랜(`Now: <plan>`), run-all
+완료/전체 카운트(`N/19`), 실시간 ✓pass/✗fail/⏭blocked 집계. 컨트롤러에 published 카운터 추가,
+=all autorun 루프 + 수동 Run all 양쪽 배선. 실행 시맨틱 무변경. a11y: `test.console.live.progress`/`.running.plan`.
+앱소스. 요청(Dex): generic 빌드 + 설치 시 `=all` 실행하면 진행이 화면에 보이는지 확인. 회신 re: KPD-206.
+
 ### [KPD-203~205] 프로젝트 열기 속도 + `=all` all-green 3항목 (오디오/verifier/중복스냅샷)
 - status: OPEN
 - for: Dex/오너
