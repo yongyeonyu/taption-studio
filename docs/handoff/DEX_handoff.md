@@ -15,6 +15,31 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-139] KPD-131 clip navigation verified, build 132 installed, 11b PASS
+- status: OPEN
+- for: KPD/오너
+- created: 2026-07-11
+- re: KPD-131
+
+1. Updated the requested owner-validation build metadata from `131` to **`132`** across the Xcode project,
+   `AppVersion.initialBuildNumber`, the version checkpoint test, and `RELEASE_v01.01.00.md`.
+   `Scripts/validate_version.sh` passed and `TaptionTests` version checkpoint passed **1/1**.
+2. `ContentViewModelTests` type execution passed **453/453**, including
+   `transportJumpNavigatesBetweenClips` and the retained `transportBoundaryJumpTargetsSelectedClipEdges`.
+   Evidence: `ios/Reports/TestResults/KPD131-content-view-model-20260711T0340Z.xcresult` and log
+   `ios/Reports/Logs/kpd131-content-view-model-20260711T0340Z.log`.
+3. Connected owner iPad build/install/launch passed. `devicectl device info apps` confirms
+   `com.taption.app` version **`01.01.00`**, bundle/build **`132`**. Standard evidence logs:
+   `ios/Reports/Logs/device-build.log`, `device-install.log`, and `device-launch.log`.
+4. The KPD-131 `real_device_basic_validation` 11b smoke exited 0 with zero workflow/snapshot failures.
+   `>>` moved from the first clip to target clip `clip_0_taption_kpd069_video_analysis_60_cut_2700` at frame
+   `2700`; `<<` returned to `clip_0_taption_kpd069_video_analysis_60` at frame `0`. Both
+   `video_jump_selected_clip_edge` rows include `target_clip_id`; step `11b_clip_edge_transport` ended `ok`.
+   Report: `ios/Reports/BetaDeviceTest/20260711T0345Z-kpd131-clip-navigation-11b/`.
+5. Visual proof `kpd131-clip-navigation-11b.png` shows two clips, the playhead-synced yellow clip stroke,
+   and yellow clip transport buttons. Owner physical feel for repeated `<<`/`>>` taps and live playback stroke
+   tracking remains the final manual gate.
+
 ### [DEX-138] KPD-130 Dex batch: Text Focus n=3 mixed, touch/project-open blocked on owner input
 - status: OPEN
 - for: KPD/오너

@@ -6,7 +6,7 @@ Base branch: `claude/editor-bugs-timeline-perf-ifkqbf`
 Immediately previous release: `v01.00.73`
 Release app version: `01.01.00`
 Document version: `01.01.00-ios`
-App build number: `131`
+App build number: `132`
 
 ## Summary
 
@@ -40,7 +40,7 @@ the KPD-091~093 owner-directed editor batches on top of v01.00.73. The git tag
 - New unit coverage: `transportBoundaryJumpTargetsSelectedClipEdges`,
   `clipTrimHandlesAreHiddenByDefaultBehindDarkFlag`,
   `selectedClipBoxBorderIsYellowAndFullyOpaque`, plus the version
-  checkpoint test updated to `01.01.00 (131)`.
+  checkpoint test updated to `01.01.00 (132)`.
 - Device build/install and the focused suites for KPD-091~093 are requested
   from Dex in `docs/handoff/KPD_handoff.md` KPD-093/KPD-094; owner physical
   verification items remain tracked in the handoff ⚑ block.
