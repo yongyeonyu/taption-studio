@@ -154,15 +154,41 @@ extension ContentViewModel {
             )
             return
         }
+        // KPD-151 slice 2: record the run in the Documents store up front so
+        // a crash mid-run still leaves a run.json (outcome aborted) behind.
+        let runStoreStartedAt = Date()
+        let runStoreRunID = BetaDeviceTestRunStore.runID(
+            testDirectoryName: initialConfiguration.testDirectory.lastPathComponent,
+            startedAt: runStoreStartedAt
+        )
+        recordBetaDeviceTestRunStoreStart(
+            runID: runStoreRunID,
+            startedAt: runStoreStartedAt,
+            configuration: initialConfiguration
+        )
         guard let configuration = resolveBetaDeviceTestConfiguration(
             initialConfiguration,
             proofLogger: proofLogger
         ) else {
+            Task { [weak self] in
+                await self?.finalizeBetaDeviceTestRunStore(
+                    runID: runStoreRunID,
+                    startedAt: runStoreStartedAt,
+                    configuration: initialConfiguration,
+                    proofLogger: proofLogger
+                )
+            }
             return
         }
 
         Task { [weak self] in
             await self?.performBetaDeviceTest(
+                configuration: configuration,
+                proofLogger: proofLogger
+            )
+            await self?.finalizeBetaDeviceTestRunStore(
+                runID: runStoreRunID,
+                startedAt: runStoreStartedAt,
                 configuration: configuration,
                 proofLogger: proofLogger
             )
