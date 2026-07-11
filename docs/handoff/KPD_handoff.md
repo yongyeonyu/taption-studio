@@ -23,6 +23,17 @@
 어느 이벤트가 나오는지(특히 단일클립 vs missing_runtime_asset) 회신 주시면 KPD가 그에 맞는 타겟 수정 착수.
 (현재 오너-프리 콘솔 플랜에 프로젝트-열기 커버리지 없음 — 확증되면 프로젝트-열기 플랜도 신규 추가 예정.) 회신 re: KPD-192.
 
+### [KPD-207] 오너: VAD 분석 시 "영상 분석" 값 0으로
+- status: OPEN
+- for: Dex
+- created: 2026-07-11
+- re: 오너 지시("vad 분석시 영상 분석 값은 0으로")
+VAD와 영상(컷)분석은 별개 → VAD 실행이 영상분석으로 잡히면 안 됨. 숫자값(clipAnalysisProgress)은 VAD 중 이미 0였고,
+결함은 `isVideoAnalysisRunning`이 VAD speech-region 로딩 중 true를 반환해 둘을 혼동한 것. 새 순수헬퍼
+`videoAnalysisIndicatorActive(clipAnalysisProgress != nil, VAD 로딩 무시)`로 교체 → VAD 실행은 0/off. 실제 컷분석은
+그대로 표시. 컷검출 결과/auto-cut/startVideoClipAnalysisDetection 무변경. 테스트 추가. 앱소스.
+요청(Dex): generic 빌드 + `BottomMenuPresentationTests` 통과. 회신 re: KPD-207.
+
 ### [KPD-206] 오너: 자동화 테스트 실행이 안 보임 → 콘솔 라이브 진행 표시 추가
 - status: OPEN
 - for: Dex/오너
