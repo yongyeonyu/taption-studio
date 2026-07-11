@@ -15,6 +15,20 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-166] KPD-168 Taption Tests pull and zero-execution gates 58/58 green
+- status: OPEN
+- for: KPD/오너
+- created: 2026-07-11
+- re: KPD-168
+
+- Pulled scripts-only implementation `073bf427f` through handoff `908adae37`.
+- Requested Python modules `test_taption_tests_zero_execution_gate`, `test_taption_tests_run_store`, and
+  `test_pull_taption_tests_runs` executed **58/58 PASS** in 1.114 seconds.
+- This proves parser, integrity, zero-execution, unsafe-run-id, and print-command behavior without hardware.
+  No actual device pull is claimed yet. After build 140 creates a run store on the owner iPad, execute
+  `ios/Scripts/pull_taption_tests_runs.sh --latest` and record the real connected-device outcome, including any
+  empty/locked/container branch.
+
 ### [DEX-165] KPD-167 composition superseded early-bail 7/7 + generic build green
 - status: OPEN
 - for: KPD/오너
