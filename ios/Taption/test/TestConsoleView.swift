@@ -19,6 +19,18 @@ import SwiftUI
 /// `README_DEX_TARGET_SETUP.md`.
 @MainActor
 final class TestConsoleController: ObservableObject {
+    /// DEX-178 fix #3: per-plan wall-clock cap for a `.runAll` autorun, so one
+    /// hanging plan cannot stall the whole owner-free sweep. Generous because a
+    /// real recognition over the tiny fixture is fast; this is only a backstop.
+    static let autorunPerPlanTimeoutSeconds: TimeInterval = 240
+
+    /// DEX-178 fix #3: fail-closed per-plan verdict for the run-all aggregate.
+    enum AutorunPlanResult: Equatable, Sendable {
+        case passed
+        case failed
+        case blocked
+    }
+
     /// The plan currently executing, or nil when idle.
     @Published var runningPlan: BetaDeviceTestPlan?
     /// True while a "Run all" sweep is in progress.
@@ -68,6 +80,75 @@ final class TestConsoleController: ObservableObject {
             runningPlan = nil
             refreshResults()
         }
+    }
+
+    /// DEX-178 fix #3: runs one autorun plan bounded by a per-plan timeout. A
+    /// hang is capped: the watchdog cancels the run task (its cooperative
+    /// `Task.sleep` awaits then unwind quickly), and the plan is recorded
+    /// `blocked` so the sweep continues and still emits an aggregate. Reuses the
+    /// existing runner + run-store outcome mapping; does not touch single-plan
+    /// autorun (`runPlan`).
+    func runAutorunPlanBounded(_ plan: BetaDeviceTestPlan) async -> AutorunPlanResult {
+        guard runningPlan == nil else { return .blocked }
+        runningPlan = plan
+        defer { runningPlan = nil }
+
+        let timeout = Self.autorunPerPlanTimeoutSeconds
+        let work = Task { @MainActor in
+            await self.runnerHost.runBetaDeviceTestPlanFromConsole(plan: plan)
+        }
+        let watchdog = Task {
+            try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
+            work.cancel()
+        }
+        let startedAt = ProcessInfo.processInfo.systemUptime
+        let outcome = await work.value
+        watchdog.cancel()
+        let elapsed = ProcessInfo.processInfo.systemUptime - startedAt
+
+        lastPreflight = outcome.preflight
+        refreshResults()
+
+        if elapsed >= timeout {
+            lastOutcomeDetail = "\(plan.rawValue): blocked (timed_out)"
+            return .blocked
+        }
+        lastOutcomeDetail = "\(plan.rawValue): \(outcome.status.rawValue)"
+            + (outcome.detail.map { " (\($0))" } ?? "")
+        switch outcome.status {
+        case .completed:
+            return .passed
+        case .failed, .aborted:
+            return .failed
+        case .blocked:
+            return .blocked
+        }
+    }
+
+    /// DEX-178 fix #3: emits the fail-closed run-all aggregate row carrying the
+    /// pass/fail/blocked counts and an overall status that is `ok` ONLY when
+    /// nothing failed or was blocked/timed-out. Emitted through the same JSONL
+    /// sink as the other autorun rows, and always emitted (the per-plan timeout
+    /// guarantees the loop terminates), so Dex always gets an honest tally.
+    func emitAutorunAllAggregate(
+        plans: [BetaDeviceTestPlan],
+        passCount: Int,
+        failCount: Int,
+        blockedCount: Int
+    ) {
+        let overallOK = failCount == 0 && blockedCount == 0
+        runnerHost.logAutomation(
+            "test_console_autorun_aggregate",
+            fields: [
+                "plan": .string("all"),
+                "plan_total": .int(plans.count),
+                "pass_count": .int(passCount),
+                "fail_count": .int(failCount),
+                "blocked_count": .int(blockedCount),
+                "completed_marker_id": .string(TestConsoleAutorunSeam.allCompletedMarkerID),
+                "status": .string(overallOK ? "ok" : "failed")
+            ]
+        )
     }
 
     /// Rebuilds the results list from the on-device run store. Reads
@@ -267,15 +348,41 @@ struct TestConsoleView: View {
         controller.emitAutorunReadyLog(action: autorunAction)
         let plans = autorunAction.autorunPlans
         guard !plans.isEmpty else { return }
-        for plan in plans {
-            await controller.runPlan(plan)
-            controller.emitAutorunCompletedLog(plan: plan)
-        }
         if case .runAll = autorunAction {
+            // DEX-178 fix #3: bound each plan with a per-plan timeout and tally a
+            // fail-closed aggregate so one hanging/failed plan cannot stall or
+            // silence the whole owner-free sweep.
+            var passCount = 0
+            var failCount = 0
+            var blockedCount = 0
+            for plan in plans {
+                switch await controller.runAutorunPlanBounded(plan) {
+                case .passed:
+                    passCount += 1
+                case .failed:
+                    failCount += 1
+                case .blocked:
+                    blockedCount += 1
+                }
+                controller.emitAutorunCompletedLog(plan: plan)
+            }
+            controller.emitAutorunAllAggregate(
+                plans: plans,
+                passCount: passCount,
+                failCount: failCount,
+                blockedCount: blockedCount
+            )
             controller.emitAutorunAllCompletedLog(plans: plans)
             autorunMarkerID = TestConsoleAutorunSeam.allCompletedMarkerID
-        } else if let plan = plans.last {
-            autorunMarkerID = TestConsoleAutorunSeam.completedMarkerID(for: plan)
+        } else {
+            // Single-plan autorun: unchanged behavior.
+            for plan in plans {
+                await controller.runPlan(plan)
+                controller.emitAutorunCompletedLog(plan: plan)
+            }
+            if let plan = plans.last {
+                autorunMarkerID = TestConsoleAutorunSeam.completedMarkerID(for: plan)
+            }
         }
     }
 

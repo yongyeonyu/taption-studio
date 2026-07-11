@@ -828,6 +828,14 @@ extension ContentViewModel {
             if !whisperMenuLastRecognitionPrepareProofFields.isEmpty {
                 return whisperMenuLastRecognitionPrepareProofFields
             }
+            // DEX-178 fix #2: a failed recognition never emits a prepare proof, so
+            // stop waiting the full timeout the moment recognition terminates in
+            // `.failed` (e.g. absent/unplayable media) and finalize promptly.
+            if whisperRecognitionMenuState.phase == .failed {
+                return whisperMenuLastRecognitionPrepareProofFields.isEmpty
+                    ? nil
+                    : whisperMenuLastRecognitionPrepareProofFields
+            }
             try? await Task.sleep(nanoseconds: 100_000_000)
         }
         return whisperMenuLastRecognitionPrepareProofFields.isEmpty
@@ -873,6 +881,14 @@ extension ContentViewModel {
             ]
             if passed {
                 return (true, latestFields)
+            }
+            // DEX-178 fix #2: recognition ended in `.failed` (e.g. absent/unplayable
+            // media) — no live snapshot will ever arrive, so finalize promptly
+            // instead of polling to the full timeout.
+            if whisperRecognitionMenuState.phase == .failed {
+                latestFields["status"] = .string("failed")
+                latestFields["short_circuit_reason"] = .string("recognition_failed")
+                return (false, latestFields)
             }
             try? await Task.sleep(nanoseconds: 250_000_000)
         }
@@ -965,6 +981,14 @@ extension ContentViewModel {
             latestFields.merge(whisperProgressiveLatestVADMetricFields, uniquingKeysWith: { _, new in new })
             if completed {
                 return (true, latestFields)
+            }
+            // DEX-178 fix #2: recognition terminated in `.failed` — completion will
+            // never arrive, so short-circuit the (long) completion wait instead of
+            // hanging to the full timeout.
+            if whisperRecognitionMenuState.phase == .failed {
+                latestFields["status"] = .string("failed")
+                latestFields["short_circuit_reason"] = .string("recognition_failed")
+                return (false, latestFields)
             }
             try? await Task.sleep(nanoseconds: 500_000_000)
         }

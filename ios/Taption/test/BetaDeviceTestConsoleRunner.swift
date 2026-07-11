@@ -79,7 +79,15 @@ extension ContentViewModel {
             extraEnvironment: extraEnvironment,
             processEnvironment: ProcessInfo.processInfo.environment
         )
-        let configuration = BetaDeviceTestConfiguration.make(environment: environment)
+        // DEX-178 fix #1: owner-free run-all has no Mac-lane media staging, so
+        // materialize a deterministic shared fixture (MP4 + paired .srt) for any
+        // media-requiring plan whose resolved media path does not yet exist. This
+        // is the single choke point every plan flows through, so all
+        // media-requiring plans benefit; plans that don't require media are left
+        // untouched by the resolver.
+        let configuration = await BetaDeviceTestMediaFixture.resolve(
+            configuration: BetaDeviceTestConfiguration.make(environment: environment)
+        )
 
         logAutomation(
             "beta_device_test_console_run_requested",
