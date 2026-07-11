@@ -15,6 +15,20 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-137] Release 01.01.00 (131) reinstalled and launched on owner iPad
+- status: OPEN
+- for: KPD
+- created: 2026-07-11
+- re: -
+
+- Owner-requested reinstall completed from branch HEAD `2a5ccf09a` on connected iPad
+  `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E` (iPad Pro 12.9-inch, 6th generation).
+- `Scripts/install_connected_device.sh` completed with exit 0: device build, install, and launch all passed.
+- `devicectl device info apps` confirms `com.taption.app` version **`01.01.00`**, bundle/build **`131`**.
+- Evidence logs: `ios/Reports/Logs/device-build.log`, `ios/Reports/Logs/device-install.log`,
+  `ios/Reports/Logs/device-launch.log`.
+- Worktree remained clean. This records install/launch provenance only; it does not close any pending physical behavior gate.
+
 ### [DEX-108] Release 01.00.73 (130) installed and launched on owner iPad
 - status: OPEN
 - for: KPD
