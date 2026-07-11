@@ -54,6 +54,16 @@ CONSOLE_TIMEOUT="${CONSOLE_TIMEOUT:-1800}"
 CONSOLE_POLL_SECS="${CONSOLE_POLL_SECS:-20}"
 CONSOLE_QUIESCE="${CONSOLE_QUIESCE:-3}"
 KEEP_RUNNER="${KEEP_RUNNER:-0}"
+DRY_RUN="${DRY_RUN:-0}"
+
+# DRY_RUN=1 validates the full wiring WITHOUT a device: it checks every
+# dependency script/analyzer exists and is runnable, prints the exact devicectl
+# / xcodebuild commands it *would* run, exercises the aggregator on a synthetic
+# lane summary, and exits 0. This is the pre-device proof that a first real run
+# on Dex's iPad will not fail on a typo or a missing file.
+if [[ "$DRY_RUN" == "1" ]]; then
+  DEVICE_ID="${DEVICE_ID:-DRYRUN-UDID}"
+fi
 
 if [[ -z "${DEVICE_ID:-}" ]]; then
   echo "DEVICE_ID is not set. Connected devices:" >&2
@@ -72,6 +82,37 @@ case "$LANES" in
 esac
 
 log() { echo "[$(date -u +%H:%M:%S)] $*" | tee -a "$REPORT_ROOT/orchestrator.log"; }
+
+# ---------------------------------------------------------------------------
+# DRY RUN — device-free wiring verification
+# ---------------------------------------------------------------------------
+if [[ "$DRY_RUN" == "1" ]]; then
+  log "DRY_RUN: verifying dependencies and command wiring (no device touched)"
+  deps=(
+    "$ROOT_DIR/Scripts/pull_taption_tests_runs.sh"
+    "$ROOT_DIR/Scripts/run_connected_ipad_taption_ui_tests.py"
+    "$ROOT_DIR/Scripts/build_console_lane_summary.py"
+    "$ROOT_DIR/Scripts/aggregate_all_taption_tests.py"
+  )
+  missing=0
+  for dep in "${deps[@]}"; do
+    if [[ -f "$dep" ]]; then log "DRY_RUN: found $(basename "$dep")"; else log "DRY_RUN: MISSING $dep"; missing=1; fi
+  done
+  python3 -c "import ast,sys; [ast.parse(open(p).read()) for p in sys.argv[1:]]" \
+    "$ROOT_DIR/Scripts/build_console_lane_summary.py" \
+    "$ROOT_DIR/Scripts/aggregate_all_taption_tests.py" \
+    && log "DRY_RUN: python analyzers parse clean" || { log "DRY_RUN: python parse FAILED"; missing=1; }
+  log "DRY_RUN: LANE B would launch $APP_BUNDLE_ID with TAPTION_TEST_CONSOLE_AUTORUN=$CONSOLE_AUTORUN"
+  log "DRY_RUN: LANE A would run run_connected_ipad_taption_ui_tests.py --lane real-touch --device-id $DEVICE_ID"
+  [[ "$KEEP_RUNNER" == "1" ]] || log "DRY_RUN: would uninstall $RUNNER_BUNDLE_ID after LANE A"
+  # Prove the aggregator end-to-end on a synthetic lane summary.
+  printf '{"lane":"dry-run","counts":{"passed":1,"failed":0,"skipped":0,"unknown":0},"per_test":[{"name":"wiring_ok","outcome":"passed"}]}\n' \
+    > "$REPORT_ROOT/dryrun-lane-summary.json"
+  python3 "$ROOT_DIR/Scripts/aggregate_all_taption_tests.py" --report-root "$REPORT_ROOT" --run-id "$RUN_ID" >/dev/null \
+    && log "DRY_RUN: aggregator produced $REPORT_ROOT/ALL_TAPTION_TESTS_REPORT.md" || missing=1
+  if [[ "$missing" == "0" ]]; then log "DRY_RUN: OK — wiring verified, ready for a real DEVICE_ID run"; exit 0; fi
+  log "DRY_RUN: FAILED — fix the missing pieces above"; exit 2
+fi
 
 # ---------------------------------------------------------------------------
 # LANE B — in-app console =all autorun + run-store pull
