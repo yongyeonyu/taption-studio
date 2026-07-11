@@ -1688,11 +1688,17 @@ extension ContentViewModel {
             nleTimelineClips.map(\.timelineEndFrame).max() ?? 0,
             boundaryRange.upperBound
         )
-        let candidates = SubtitleBoundarySnapping.candidates(
-            from: subtitles,
+        // Track C cross-track polish: clip-trim snapping considers the same
+        // candidate classes as subtitle-boundary drags — subtitle edges, cut
+        // and clip boundaries, plus the playhead and VAD speech edges. The
+        // moving clip's own current edges stay excluded below so the drag can
+        // always escape its origin.
+        let candidates = SubtitleBoundarySnapping.clipTrimCandidates(
+            subtitles: subtitles,
             fps: normalizedFPS,
             totalFrames: totalFrames,
-            excluding: UUID(),
+            playheadFrame: max(0, videoState.currentFrame),
+            speechRanges: waveformSpeechRanges,
             cutCandidates: timelineCutBoundaryCandidates
         )
         let result = SubtitleBoundarySnapping.snapResult(

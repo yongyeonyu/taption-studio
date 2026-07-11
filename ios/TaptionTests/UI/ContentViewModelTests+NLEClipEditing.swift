@@ -1318,6 +1318,46 @@ extension ContentViewModelTests {
         })
     }
 
+    @Test func selectedNLEClipTrailingTrimSnapsClipBoundaryToPlayhead() throws {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Single.mov",
+            duration: 4,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        model.selectedNLEClipID = "clip_0_single"
+        model.videoState.currentFrame = 70
+
+        // Requested boundary 120 - 55 = 65; the playhead at 70 sits within
+        // the default 6-frame magnet threshold and wins as a snap target.
+        #expect(
+            model.adjustSelectedNLEClip(
+                edge: .trailing,
+                direction: .shorten,
+                frameDelta: 55,
+                minimumFrameCount: 2
+            )
+        )
+
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [70])
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_clip_adjusted"
+                && fields["clip_id"] == .string("clip_0_single")
+                && fields["edge"] == .string("trailing")
+                && fields["direction"] == .string("shorten")
+                && fields["requested_frame_delta"] == .int(55)
+                && fields["applied_frame_delta"] == .int(50)
+                && fields["clip_boundary_snapped"] == .bool(true)
+                && fields["clip_boundary_snap_frame"] == .int(70)
+                && fields["clip_boundary_snap_kind"] == .string("playhead")
+        })
+    }
+
     @Test func selectedNLEClipTrailingLengthenSnapsClipBoundaryToNextClipBoundary() throws {
         let recorder = AutomationEventRecorder()
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
