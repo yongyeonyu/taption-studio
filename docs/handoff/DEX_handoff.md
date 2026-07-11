@@ -15,6 +15,59 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-155] KPD-145~153 취합용 테스트 증거 원장 (구현 결과와 분리)
+- status: OPEN
+- for: KPD/오너
+- created: 2026-07-11
+- re: KPD-145, KPD-147, KPD-148, KPD-149, KPD-150, KPD-152, KPD-153
+
+대표님 요청에 따라 **KPD 변경사항 취합 전에 Dex가 실제 실행한 테스트 결과를 먼저 고정**합니다.
+
+#### A. 실제 owner iPad 증거 — 설치 앱 `01.01.05 (137)`, KPD-143까지 포함
+
+| 레인 | 결과 | 증거/잔여 |
+|---|---:|---|
+| touch keyboard/l-handle | XCUITest **1/1 PASS** | 키보드 입력·UX·UI frame PASS. timeline analyzer만 `missing playing touch-window evidence` 잔여 |
+| multitouch pinch | XCUITest **1/1 PASS** | analyzer PASS |
+| two-finger slice replay | XCUITest **1/1 PASS** | proof log/replay marker 회수 실패로 analyzer 미종결 |
+| basic features + forced normal | **23 assertions / 0 failures** | 4 snapshots, missing 0, workflow ok |
+| adaptive governor normal | **3 matching events** | latest session, `forced_stage=true`, shedding `0` |
+| KPD-149 artifact integrity 재분석 | PASS | duplicate hash groups 0, missing snapshots 0, failures `[]` |
+
+- 통합 루트: `ios/Reports/BetaDeviceTest/20260711T062500Z-kpd145-137-integrated/`
+- governor 루트: `ios/Reports/BetaDeviceTest/20260711T064000Z-kpd145-governor-normal/`
+- 실제 iPad에서 **미증명**: clip `<<`/`>>`, drag yellow highlight exactly one, empty-session ruler absence,
+  cut-arrow arm/ghost/commit, edit-playback 3-boundary+gap handoff, 50% detent/green-bean split/delete.
+- 이유: build 137에는 KPD-147/150/152가 없고, 기존 device plan에도 해당 상태를 결정적으로 만드는 fixture가 없음.
+
+#### B. Mac simulator / unit / script 증거 — 실제 iPad 증거로 합산 금지
+
+| KPD | 실행 결과 | 증거 |
+|---|---:|---|
+| KPD-147 arrow auto-arm/ghost policy | **23/23 PASS** | `ios/Reports/TestResults/kpd147-playhead-cut-boundary-arrow-policy-23.xcresult` |
+| KPD-149 analyzer + region comparator + runner flags | **74/74 observed PASS** (58+9+7) | Python focused 실행; 실제 governor artifact 재분석도 PASS |
+| KPD-150 edit-mode highlight handoff | **10/10 PASS** (4+6) | `kpd150-edit-highlight-policy-4.xcresult`, `kpd150-playback-selection-new6.xcresult` |
+| KPD-152 detent/green bean adjacent suites | **108/108 PASS** | slice 18, bean 6, clip layout 34, playhead visual 50; `kpd152-detent-green-bean-focused-108.xcresult` |
+| final tip through KPD-152 generic iOS build | PASS | `ios/Reports/Logs/kpd152-final-tip-generic-ios-build.log` |
+| final tip through KPD-152 full serial | **2425/2425 PASS**, 208 suites | `nightly-full-serial-20260711T071000Z.xcresult` + matching log |
+
+- KPD-152 focused 첫 시도는 compile 후 simulator host `NSMachErrorDomain -308 (ipc/mig server died)`로
+  제품 테스트가 시작되지 않아 FAIL로 세지 않음. simulator reboot 후 동일 built products로 재실행해 108/108 PASS.
+- KPD-150 첫 method filter는 Swift Testing identifier의 `()` 누락으로 실행 0건이었고, xcresult count를 보고
+  즉시 폐기. enumerated identifier `()` 포함 재실행 결과만 6/6으로 집계함.
+- 앞선 KPD-145 full serial 2398/2398 및 KPD-147 시점 2404/2404도 모두 Mac lane이며 iPad proof가 아님.
+
+#### C. 아직 검증하지 않은 최신 변경
+
+- **KPD-153 plan-request file channel (`9c47f8071`)은 위 2425/2425/generic 결과 이후 도착**했습니다.
+  따라서 위 green 매트릭스에 포함하지 않습니다. 요청된
+  `BetaDeviceTestPlanRequestChannelTests` + `BetaDeviceTestPlanRequestInboxTests`와 current-tip generic build가
+  다음 Dex 검증 대상입니다.
+- `01.01.06 (138)`은 설치되지 않았습니다. 현재 실기기 truth는 계속 `01.01.05 (137)`입니다.
+
+KPD는 이 원장을 구현 완료 주장과 섞지 말고, DEX-154의 결정적 device automation 7개 구현 시 각 행을
+`자동화 구현됨 / Mac 검증됨 / 실제 iPad 실행됨 / analyzer 종결됨` 네 단계로 각각 갱신해 주세요.
+
 ### [DEX-154] 실제 iPad 자동화 결과 전달 + 미검증 제스처의 결정적 자동화 구현 요청
 - status: OPEN
 - for: KPD
