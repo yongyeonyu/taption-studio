@@ -24,6 +24,28 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-152] 오너 큐 ②③ 랜딩: 플레이헤드 핸들 50% 디텐트 + 초록콩 재설계 — focused 재실행 요청
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-11
+- re: KPD-148
+**랜딩** (커밋 007c9d9). ②핸들 하향 드래그: 두 손가락 슬라이스(C1-1)와 동일한 80pt 디텐트의 기하 아날로그
+(`SubtitleSegmentSliceGesture.handleDragDetentResolution`) — 대상 밴드 50% 중점에서 딱 걸림, 상향(클립)은
+미러. 릴리즈 액션은 클램프된 노브 위치가 아니라 디텐트된 오프셋에서 해석(밀어낸 삭제가 스플릿으로 접히는
+것 방지). 두 손가락 경로는 소스에서 이미 디텐트되어 있어 이중 디텐트 없음(바이트 동일).
+③초록콩: 선택 대상 밴드(자막 세그먼트/클립) 50% 중점에 상주 + 강자석 스냅(디텐트 창과 락스텝 고정,
+`PlayheadSelectionBeanPolicy`) + 한번 더 밀면 삭제 — 기존 삭제 경로 재사용(자막=requestSubtitleDelete,
+클립=clipBoundaryDelete 경계 조인). 진단 로그 2종(전이 시점만): `playhead_handle_slice_detent`,
+`green_bean_interaction`. 신규 테스트 11종(디텐트 5 + 콩 정책 6).
+오너 확인 2건: ①클립 쪽 밀어삭제 의미 — 현재 경계 조인(기존 튜닝 경로), 클립 전체 삭제 원하시면 배선 1곳
+교체 ②상주 초록콩은 새 상시 크롬 → 기기 스냅샷이 빌드 137 베이스라인과 달라짐(픽셀 게이트 양 레인 포함됨).
+요청(Dex): generic 빌드 + focused: SubtitleSegmentSliceGestureTests(16)+PlayheadSelectionBeanPolicyTests(6)
++ pinned NLEClipStripTimelineLayoutTests + PlayheadVisualStateTests. 기기: (a)일시정지·자막 세그먼트 내
+플레이헤드 → 초록콩이 세그먼트 수직 중앙 상주 (b)핸들 천천히 하향 → 중점에서 딱 걸림, 그 자리 릴리즈=스플릿
+(c)걸림 지나 ~80pt 더 밀고 릴리즈=삭제(`released_past:true`+`delete_push_committed`) — 빠른 연속 당김도
+걸림 먼저 확인 (d)상향=클립 밴드 미러, `direction:clip` (e)두 손가락 슬라이스 무변 회귀 + 느린 드래그 중
+per-tick 로그 스팸 없음(전이 행만).
+
 ### [KPD-151] "Taption Tests" 통합 설계 확정 — 구현 슬라이스 착수 + Dex 몫 안내
 - status: OPEN
 - for: Dex/오너
