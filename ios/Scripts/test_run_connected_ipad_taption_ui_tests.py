@@ -224,6 +224,69 @@ class ConnectedIPadTaptionUITestRunnerTests(unittest.TestCase):
         self.assertFalse(payload["connected_ipad_present"])
         self.assertEqual(payload["device_check"]["status"], "requested_unavailable")
 
+    def test_real_touch_lane_expands_to_full_manifest_filter_set(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            temp_path = Path(temp)
+            fixture = temp_path / "devices.json"
+            manifest = temp_path / "manifest.json"
+            write_device_fixture(fixture, [ipad_device()])
+
+            result = self.run_script(
+                "--device-list-json",
+                str(fixture),
+                "--manifest-path",
+                str(manifest),
+                "--lane",
+                "real-touch",
+                "--dry-run",
+            )
+            payload = json.loads(manifest.read_text(encoding="utf-8"))
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertEqual(payload["lane"], "real-touch")
+        self.assertEqual(payload["status"], "command_available")
+        # More than the single default filter, and the physical-touch proofs are in.
+        self.assertGreater(len(payload["test_filters"]), 20)
+        self.assertIn(
+            "TaptionUITests/TaptionUITests/testPhysicalDeviceTrackpadMultiTouchPinchProof",
+            payload["test_filters"],
+        )
+        self.assertIn(
+            "TaptionUITests/PlayheadSnapInteractionUITests/testDragEndArrowToCenteredPlayheadKeepsSnapTouchingTail",
+            payload["test_filters"],
+        )
+        # A LANE B (function-level) test must NOT be in the real-touch lane.
+        self.assertNotIn(
+            "TaptionUITests/TaptionUITests/testEditorAutomationIdentifiersExist",
+            payload["test_filters"],
+        )
+        # Every real-touch filter becomes an -only-testing: flag.
+        for flt in payload["test_filters"]:
+            self.assertIn(f"-only-testing:{flt}", payload["command"])
+
+    def test_default_lane_unchanged_backward_compatible(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            temp_path = Path(temp)
+            fixture = temp_path / "devices.json"
+            manifest = temp_path / "manifest.json"
+            write_device_fixture(fixture, [ipad_device()])
+
+            result = self.run_script(
+                "--device-list-json",
+                str(fixture),
+                "--manifest-path",
+                str(manifest),
+                "--dry-run",
+            )
+            payload = json.loads(manifest.read_text(encoding="utf-8"))
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertEqual(payload["lane"], "default")
+        self.assertEqual(
+            payload["test_filters"],
+            ["TaptionUITests/TaptionUITests/testEditorAutomationIdentifiersExist"],
+        )
+
     def test_proof_boundary_preserves_non_xcui_physical_requirements(self) -> None:
         source = SCRIPT.read_text(encoding="utf-8")
 

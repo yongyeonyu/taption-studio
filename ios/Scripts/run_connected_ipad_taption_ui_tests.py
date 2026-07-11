@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 from datetime import UTC, datetime
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -19,6 +20,17 @@ DEFAULT_TEST_FILTERS = [
     "TaptionUITests/TaptionUITests/testEditorAutomationIdentifiersExist",
 ]
 
+
+def load_real_touch_filters() -> list[str]:
+    """Import LANE A filters from lib/test_lane_manifest.py (pure, device-free)."""
+    manifest_path = Path(__file__).resolve().with_name("lib") / "test_lane_manifest.py"
+    spec = importlib.util.spec_from_file_location("test_lane_manifest", manifest_path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"cannot load manifest at {manifest_path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return list(module.real_touch_test_filters())
+
 PROOF_BOUNDARY = [
     "This harness runs TaptionUITests/XCUITest on a connected physical iPad only.",
     "status=skipped_no_connected_ipad is a recorded skip, not simulator proof.",
@@ -26,6 +38,7 @@ PROOF_BOUNDARY = [
     "status=skipped_host_automation_preflight is host readiness failure, not app UX proof.",
     "XCUITest can collect fixture, log, screenshot, tap, and drag proof.",
     "XCUITest does not replace physical multi-touch, real external keyboard, or manual feel proof.",
+    "--lane real-touch runs LANE A REAL_TOUCH_XCUI_TESTS; per-test outcome unknown means the test never ran (no false pass).",
 ]
 
 RECOVERY_COMMAND = "ios/Scripts/enable_xcui_host_automation.sh"
@@ -424,6 +437,34 @@ def build_xcodebuild_command(
     return command
 
 
+def summarize_test_results(log_text: str, filters: list[str]) -> dict[str, Any]:
+    """Parse per-test pass/fail from an xcodebuild log's 'Test Case' lines.
+
+    Honest by construction: a test that never appears in the log is recorded as
+    'unknown' (e.g. run skipped by preflight or no device), never as passed.
+    """
+    outcomes: dict[str, str] = {}
+    for line in log_text.splitlines():
+        stripped = line.strip()
+        if not stripped.startswith("Test Case '") or "[" not in stripped or "]" not in stripped:
+            continue
+        # Example: Test Case '-[TaptionUITests.TaptionUITests testFoo]' passed (1.2 seconds).
+        inner = stripped[stripped.index("[") + 1 : stripped.index("]")]
+        method = inner.split(" ")[-1]
+        for verb in ("passed", "failed", "skipped"):
+            if f"' {verb}" in stripped:
+                outcomes[method] = verb
+                break
+    counts = {"passed": 0, "failed": 0, "skipped": 0, "unknown": 0}
+    per_test = []
+    for flt in filters:
+        method = flt.split("/")[-1]
+        outcome = outcomes.get(method, "unknown")
+        counts[outcome] += 1
+        per_test.append({"filter": flt, "method": method, "outcome": outcome})
+    return {"counts": counts, "per_test": per_test}
+
+
 def current_git_sha(repo_root: Path) -> str:
     result = run_command(["git", "-C", str(repo_root), "rev-parse", "HEAD"], repo_root)
     return result["stdout"].strip() if result["exit_code"] == 0 else ""
@@ -450,6 +491,17 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--xcodebuild-log-path", type=Path)
     parser.add_argument("--test-filter", action="append", default=[])
     parser.add_argument("--skip-test-filter", action="append", default=[])
+    parser.add_argument(
+        "--lane",
+        choices=["default", "real-touch"],
+        default="default",
+        help="'real-touch' runs the full LANE A REAL_TOUCH_XCUI_TESTS set from the manifest.",
+    )
+    parser.add_argument(
+        "--all-real-touch",
+        action="store_true",
+        help="Alias for --lane real-touch: run every LANE A real-touch XCUITest.",
+    )
     parser.add_argument("--developer-tools-status-log", type=Path)
     parser.add_argument("--automation-mode-status-log", type=Path)
     parser.add_argument("--dry-run", action="store_true")
@@ -465,8 +517,12 @@ def main() -> int:
     manifest_path = args.manifest_path or report_dir / "connected-ipad-taption-ui-tests.json"
     xcodebuild_log_path = args.xcodebuild_log_path or report_dir / "taption-ui-tests-xcodebuild.log"
     report_dir.mkdir(parents=True, exist_ok=True)
+    lane = "real-touch" if args.all_real_touch else args.lane
     if not args.test_filter:
-        args.test_filter = list(DEFAULT_TEST_FILTERS)
+        if lane == "real-touch":
+            args.test_filter = load_real_touch_filters()
+        else:
+            args.test_filter = list(DEFAULT_TEST_FILTERS)
 
     device_list = load_device_list(repo_root, report_dir, args.device_list_json)
     selected_device, device_check = select_connected_ipad(device_list["payload"], args.device_id)
@@ -506,12 +562,23 @@ def main() -> int:
                 status = "passed" if xcode_result["exit_code"] == 0 else "failed"
                 exit_code = int(xcode_result["exit_code"])
 
+    test_summary: dict[str, Any] | None = None
+    if xcode_result is not None:
+        test_summary = summarize_test_results(read_text(xcodebuild_log_path), args.test_filter)
+        write_json(report_dir / "real-touch-lane-summary.json", {
+            "lane": lane,
+            "run_id": run_id,
+            "status": status,
+            **test_summary,
+        })
+
     payload = {
         "schema_version": 1,
         "run_id": run_id,
         "git_sha": current_git_sha(repo_root),
         "status": status,
         "dry_run": args.dry_run,
+        "lane": lane,
         "connected_ipad_present": connected_ipad_present,
         "simulator_substituted": False,
         "ui_test_harness_required_for_applicable_proof": connected_ipad_present,
@@ -520,6 +587,7 @@ def main() -> int:
         "xcode_destination_id": destination_id,
         "test_filters": args.test_filter,
         "skip_test_filters": args.skip_test_filter,
+        "test_summary": test_summary,
         "device_list": {
             "status": device_list["status"],
             "exit_code": device_list["exit_code"],
