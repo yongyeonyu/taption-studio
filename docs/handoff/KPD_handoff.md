@@ -31,6 +31,25 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-189] 콘솔이 에디터 덮을 때 에디터-상태 스냅샷 스킵 (중복 MD5 false-FAIL 수정)
+- status: OPEN
+- for: Dex
+- created: 2026-07-11
+- re: DEX-177
+DEX-177 지적(콘솔 `editor_workflow` 정상실행인데 `editor_boundary_resize`/`editor_segment_move` MD5 동일 →
+verdict=FAIL) 근본수정. **근본원인=커버링 서피스**(렌더타이밍/정당동일 아님): 콘솔 autorun이 Test Console 시트를
+에디터 위에 present → `window.drawHierarchy`가 매 에디터상태마다 덮고있는 콘솔을 캡처 → 두 번째 의미상태가 캡처
+서피스에 도달 못함. (`visualSnapshotsEnabled`는 콘솔 경로에서 기본 true라 스냅샷 실제 촬영됨 — 확인.)
+- 수정: 에디터-상태 스냅샷은 `skipsWhenEditorNotFrontSurface` opt-in. `rootViewController.presentedViewController != nil`
+  (에디터 가려짐)이면 **PNG 미작성** + 정직한 `skipped_console_surface` 상태 기록 → 중복/누락 게이트에 무의미 바이트
+  안 들어감. Mac-lane/에디터-front 경로는 그대로 촬영 + **완전 fail-closed 유지**.
+- 두 변이상태 캡처 전 300ms 렌더 세틀 추가(에디터-front 경로가 구별되는 타임라인 렌더하도록).
+- `analyze_beta_device_test.py`: 그 한 토큰만 좁게 예외처리(다른 non-ok는 여전히 실패). **python 58/58 OK.**
+- 회귀테스트 `BetaDeviceTestEditorSnapshotSkipTests`: 에디터-front는 opt-in이어도 절대 스킵 안 함(fail-closed),
+  가려진 에디터는 opt-in일 때만 스킵, 일반 스냅샷은 절대 예외 안 됨, 토큰 문자열 = 분석기 예외목록.
+앱소스(러너는 DEBUG 앱 타겟 컴파일)라 스탬프 갱신. 요청(Dex): generic 빌드 + `test_analyze_beta_device_test`(58) +
+`BetaDeviceTestEditorSnapshotSkipTests` 통과. 콘솔 `=editor_workflow` 재실행 시 verdict=PASS 확인. 회신 re: KPD-189.
+
 ### [KPD-188] Help 캡처 호스트 driver 계약을 XCUITest 러너로 전달 (env forwarding 수정)
 - status: OPEN
 - for: Dex
