@@ -107,6 +107,30 @@ REAL_TOUCH_XCUI_TESTS: list[str] = [
     # ios/Scripts/analyze_playhead_motion.py. Satisfies owner-pain #1.
     "TaptionUITests/PlaybackMotionUITests/testPlaybackPlayheadAdvancesAndUIResponsive",
 
+    # --- OWNER PAIN #2: cut-boundary pin real drag + long-press add (KPD-199) ---
+    # Real press-and-drag of a ruler cut-boundary pin (multi-clip fixture seeds
+    # the boundaries) that must MOVE the pin's anchored frame, plus a long-press
+    # add that must produce a new pin. Emits a `cut_boundary_drag_series` JSONL
+    # row consumed by ios/Scripts/analyze_cut_boundary_drag.py. Satisfies
+    # owner-pain #2.
+    "TaptionUITests/CutBoundaryDragUITests/testCutBoundaryPinRealDragMovesBoundaryAndLongPressAdds",
+
+    # --- OWNER PAIN #3: project-open video-load (KPD-197/203) ---
+    # Opens the multi-clip project fixture and asserts the video LOADS (positive
+    # total frames, not blank) and the playhead is USABLE (Play advances the
+    # frame). Emits a `project_open_video_series` row plus a reusable
+    # `playhead_motion_series` row (ios/Scripts/analyze_playhead_motion.py).
+    # Satisfies owner-pain #3.
+    "TaptionUITests/ProjectOpenVideoLoadUITests/testOpeningProjectLoadsVideoAndPlayheadIsUsable",
+
+    # --- OWNER PAIN #4: large-project scrub responsiveness (동작속도/스크럽) ---
+    # Stepped real drag across the global-canvas timeline; samples the playhead
+    # frame after each segment and asserts it TRACKS the drag (monotonic, not
+    # stuck, lands near target). Emits a `scrub_responsiveness_series` row plus a
+    # reusable `playhead_motion_series` row (ios/Scripts/analyze_playhead_motion.py).
+    # Satisfies owner-pain #4.
+    "TaptionUITests/ScrubResponsivenessUITests/testTimelineScrubTracksPlayheadResponsively",
+
     # --- Real trackpad drag / scrub / slider drag ---
     "TaptionUITests/TaptionUITests/testTrackpadDragKeepsMovedFrameAfterRelease",
     "TaptionUITests/TaptionUITests/testVideoPanelVolumeSliderCanBeDragged",
@@ -150,20 +174,20 @@ OWNER_PAIN_REAL_TOUCH_PRIORITIES: list[dict[str, str]] = [
     {
         "id": "cut_boundary_pin_drag",
         "complaint": "Cut-boundary adjustment '안 됨': drag the ruler cut-boundary pin, long-press to delete/add (KPD-199/201 covered the handlers function-level; the complaint is the real gesture).",
-        "existing_real_touch": "",
-        "recommended_new": "cut-boundary pin real drag + long-press delete/add capture+analyze (see doc).",
+        "existing_real_touch": "testCutBoundaryPinRealDragMovesBoundaryAndLongPressAdds",
+        "recommended_new": "DONE: CutBoundaryDragUITests/testCutBoundaryPinRealDragMovesBoundaryAndLongPressAdds (real pin press-drag move + long-press add, analyzed by ios/Scripts/analyze_cut_boundary_drag.py). NOTE: the multi-clip fixture seeds .exact (protected) boundaries, so real-touch delete is not asserted here — delete needs a .detected boundary fixture.",
     },
     {
         "id": "project_open_video_load",
         "complaint": "Project-open then video not loading / slow: open a saved project, verify video appears + playhead usable (KPD-197/203).",
-        "existing_real_touch": "",
-        "recommended_new": "project-open video-load real-touch capture+analyze (see doc).",
+        "existing_real_touch": "testOpeningProjectLoadsVideoAndPlayheadIsUsable",
+        "recommended_new": "DONE: ProjectOpenVideoLoadUITests/testOpeningProjectLoadsVideoAndPlayheadIsUsable (multi-clip project fixture open -> video-loaded + playhead-usable capture, analyzed by ios/Scripts/analyze_playhead_motion.py).",
     },
     {
         "id": "large_project_scrub_responsiveness",
         "complaint": "Timeline scrub / large-project responsiveness under real drag.",
-        "existing_real_touch": "testTimelineEditModeKeyboardAuditKeepsNavigationContextAfterGlobalCanvasScrubThenNext",
-        "recommended_new": "large-project scrub responsiveness capture+analyze (see doc).",
+        "existing_real_touch": "testTimelineScrubTracksPlayheadResponsively, testTimelineEditModeKeyboardAuditKeepsNavigationContextAfterGlobalCanvasScrubThenNext",
+        "recommended_new": "DONE: ScrubResponsivenessUITests/testTimelineScrubTracksPlayheadResponsively (stepped real global-canvas scrub -> playhead-tracks capture, analyzed by ios/Scripts/analyze_playhead_motion.py).",
     },
 ]
 

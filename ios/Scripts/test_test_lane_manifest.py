@@ -29,6 +29,9 @@ KNOWN_REAL_TOUCH = [
     "TaptionUITests/TaptionUITests/testSelectIPadDownloadsVideoByPrefix",
     "TaptionUITests/PlayheadSnapInteractionUITests/testDragEndArrowToCenteredPlayheadKeepsSnapTouchingTail",
     "TaptionUITests/HelpScreenshotCaptureUITests/testCaptureRequestedHelpScreenshot",
+    "TaptionUITests/CutBoundaryDragUITests/testCutBoundaryPinRealDragMovesBoundaryAndLongPressAdds",
+    "TaptionUITests/ProjectOpenVideoLoadUITests/testOpeningProjectLoadsVideoAndPlayheadIsUsable",
+    "TaptionUITests/ScrubResponsivenessUITests/testTimelineScrubTracksPlayheadResponsively",
 ]
 
 # A few methods that MUST NOT be real-touch: identifier-existence /
@@ -84,6 +87,22 @@ class TestLaneManifestTests(unittest.TestCase):
         ids = {p["id"] for p in MANIFEST.OWNER_PAIN_REAL_TOUCH_PRIORITIES}
         self.assertIn("playback_playhead_follow", ids)
         self.assertIn("cut_boundary_pin_drag", ids)
+        self.assertIn("project_open_video_load", ids)
+        self.assertIn("large_project_scrub_responsiveness", ids)
+
+    def test_owner_pain_recommended_new_marked_done(self) -> None:
+        done_ids = {
+            p["id"]
+            for p in MANIFEST.OWNER_PAIN_REAL_TOUCH_PRIORITIES
+            if p["recommended_new"].startswith("DONE:")
+        }
+        for expected in (
+            "playback_playhead_follow",
+            "cut_boundary_pin_drag",
+            "project_open_video_load",
+            "large_project_scrub_responsiveness",
+        ):
+            self.assertIn(expected, done_ids, f"owner pain not marked DONE: {expected}")
 
 
 if __name__ == "__main__":

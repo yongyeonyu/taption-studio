@@ -180,7 +180,7 @@ struct TimelineRulerView: View {
                     // per-eval map+clamp+markerX work off the common (editing-off)
                     // scroll/zoom path without changing any rendered output.
                     let cutBoundaryHandles = cutBoundaryHandles()
-                    ForEach(Array(cutBoundaryHandles.enumerated()), id: \.offset) { _, handle in
+                    ForEach(Array(cutBoundaryHandles.enumerated()), id: \.offset) { index, handle in
                         let displayedHandle = displayedCutBoundaryHandle(handle)
                         TimelineRulerCutBoundaryPin(
                             kind: displayedHandle.kind,
@@ -188,7 +188,13 @@ struct TimelineRulerView: View {
                         )
                         .position(x: displayedHandle.x, y: 33)
                         .allowsHitTesting(false)
-                        .accessibilityHidden(true)
+                        .modifier(
+                            TimelineRulerCutBoundaryPinAccessibility(
+                                index: index,
+                                frame: displayedHandle.frame,
+                                kind: displayedHandle.kind
+                            )
+                        )
                     }
 
                     Rectangle()
@@ -275,6 +281,49 @@ private struct TimelineMarkerPin: View {
         .fill(color)
         .frame(width: 9, height: 8)
         .shadow(color: .black.opacity(0.4), radius: 0.5, x: 0, y: 0.5)
+    }
+}
+
+/// Internal/test-only kill switch (default OFF) that surfaces the otherwise
+/// `accessibilityHidden` ruler cut-boundary pins to the XCUITest a11y tree so a
+/// real-touch test can locate a pin by identifier and read its anchored frame.
+/// Mirrors the `getenv`-gated idiom of `TimelineRulerCutBoundaryEditingPolicy`;
+/// it is never set in release, so production accessibility/visuals/behavior are
+/// unchanged. Only used by `CutBoundaryDragUITests`
+/// (env `AISS_EXPOSE_CUT_BOUNDARY_PIN_A11Y=1`).
+nonisolated enum TimelineRulerCutBoundaryPinAccessibilityPolicy {
+    nonisolated static let isExposed: Bool = {
+        guard let rawValue = getenv("AISS_EXPOSE_CUT_BOUNDARY_PIN_A11Y") else {
+            return false
+        }
+        switch String(cString: rawValue).lowercased() {
+        case "1", "true", "yes", "on":
+            return true
+        default:
+            return false
+        }
+    }()
+}
+
+/// Applies the default `accessibilityHidden(true)` to a ruler cut-boundary pin,
+/// EXCEPT when the internal exposure flag is set — in which case the pin becomes
+/// a queryable a11y element carrying `handle.cut_boundary_pin.<index>` and a
+/// `frame <n> kind <exact|detected>` value. Hit-testing is unaffected (the pin
+/// already has `allowsHitTesting(false)`; the drag gesture stays on the overlay).
+private struct TimelineRulerCutBoundaryPinAccessibility: ViewModifier {
+    let index: Int
+    let frame: Int
+    let kind: TimelineCutBoundaryCandidate.Kind
+
+    func body(content: Content) -> some View {
+        if TimelineRulerCutBoundaryPinAccessibilityPolicy.isExposed {
+            content
+                .accessibilityElement()
+                .accessibilityIdentifier("handle.cut_boundary_pin.\(index)")
+                .accessibilityValue("frame \(frame) kind \(kind.rawValue)")
+        } else {
+            content.accessibilityHidden(true)
+        }
     }
 }
 

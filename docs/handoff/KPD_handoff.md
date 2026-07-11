@@ -2481,3 +2481,28 @@ DEX-058(KPD-045 순수브릿지 검증, 13테스트) 확인 후 VM 배선. **이
 **오너 실기기 검증**: 클립 트림 시 자막이 원본 붙어 이동/경계클립/컷분할 되는지.
 → item#3 코어 완성(순수 로직 검증 + 트림 배선). 후속: split/join/delete 경로도 동일 recompute 통일(현재 trim만),
 `SubtitleSegment`에 소스프레임 앵커 필드 추가(현재 previous-clip 경유 변환).
+
+### [KPD-218] 오너 페인 3종 실제터치 캡쳐+분석 테스트 (cut-boundary drag / project-open / scrub)
+- status: OPEN (Dex 기기 실행 대기)
+- for: Dex/오너
+- created: 2026-07-11
+
+KPD-217(재생 플레이해드 전진)에 이어, 오너가 "안 된다"고 지목한 나머지 3개 페인포인트를 **실제 XCUITest 터치/드래그 +
+a11y 값 시계열 캡쳐 후 분석**으로 커버. 함수레벨 아님 — 진짜 손가락 입력.
+- `ios/TaptionUITests/CutBoundaryDragUITests.swift`: 룰러 컷경계 핀을 press-drag → 앵커 프레임이 실제로 이동하는지
+  확인(오너 "컷 경계 조정 안 됨"). `AISS_FORCE_NLE_MULTICLIP_FIXTURE=1` + `AISS_TIMELINE_RULER_CUT_BOUNDARY_EDITING=1`
+  + 신규 내부 게이트 `AISS_EXPOSE_CUT_BOUNDARY_PIN_A11Y=1`로 핀을 a11y 트리에 노출. `cut_boundary_drag_series` 방출.
+- `ios/TaptionUITests/ProjectOpenVideoLoadUITests.swift`: 멀티클립 프로젝트 열기 → totalFrames>0 + 재생 시 프레임 전진
+  (오너 "프로젝트 로딩 느림/영상 안뜸"). `project_open_video_series` + `playhead_motion_series` 방출.
+- `ios/TaptionUITests/ScrubResponsivenessUITests.swift`: `panel.global_canvas` 위 stepped press-drag → 프레임이
+  스크럽을 추적하는지(오너 "동작속도"). `scrub_responsiveness_series` 방출.
+- 분석기 `ios/Scripts/analyze_cut_boundary_drag.py`(+ 테스트 5) — moved/stuck 판정, fail-closed.
+- 앱소스 seam(유일한 릴리즈 코드 변경): `ios/Taption/UI/Release/TimelineRulerView.swift`에 DEBUG/내부게이트
+  `TimelineRulerCutBoundaryPinAccessibilityPolicy`(env `AISS_EXPOSE_CUT_BOUNDARY_PIN_A11Y`, 기본 OFF) +
+  `TimelineRulerCutBoundaryPinAccessibility` ViewModifier로 핀에 `handle.cut_boundary_pin.<index>` /
+  `frame <n> kind <cut_exact|cut_detected>` 노출. OFF일 때 기존 `.accessibilityHidden(true)` 유지, 히트테스트 불변.
+- 매니페스트 `ios/Scripts/lib/test_lane_manifest.py`에 3개 필터 등록, 오너페인 #2/#3/#4 recommended_new→DONE.
+- Python 테스트 전부 통과(analyze_cut_boundary_drag 5, test_lane_manifest 8).
+
+요청(Dex): `--lane real-touch` 실행으로 4개 오너페인(재생/컷경계/프로젝트오픈/스크럽) 실제터치 통과 확인. 회신 re: KPD-218.
+**오너**: 위 4개 동작 실기기 확인.
