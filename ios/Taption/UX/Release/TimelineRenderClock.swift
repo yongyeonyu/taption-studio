@@ -277,10 +277,18 @@ private final class TimelineRenderClockTargetProxy: NSObject {
     }
 }
 
-/// Launch-frozen spine flag (slice-0a convention): default OFF while the
-/// proving slice runs side by side with the legacy clocks.
+/// Launch-frozen spine flag (slice-0a convention).
+///
+/// KPD-211 (owner P0): the legacy `@Published` render clock re-evaluates the
+/// whole `TimelineViewportCanvas.body` (rebuilding the full segment tree) on
+/// every vsync during playback. On a large project (owner: 41 clips / 1925
+/// segments) that pegs the main actor — the playhead lurches/freezes and the
+/// buttons go unresponsive while AVPlayer keeps playing off-main. The retained
+/// CALayer spine moves the playhead via a layer transform with NO per-vsync
+/// SwiftUI body work, which is exactly this fix, so it is now default-ON.
+/// `AISS_NLE_RENDER_SPINE=0` still forces the legacy path for A/B on device.
 nonisolated enum TimelineRenderSpinePolicy {
-    nonisolated static let defaultIsEnabled = false
+    nonisolated static let defaultIsEnabled = true
 
     nonisolated static let isEnabled: Bool = {
         guard let rawValue = getenv("AISS_NLE_RENDER_SPINE") else {

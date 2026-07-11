@@ -185,9 +185,12 @@ final class TimelineRenderSpineTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(clock.maxTickGapMs, 250)
     }
 
-    func testSpineFlagDefaultsOff() {
-        XCTAssertFalse(TimelineRenderSpinePolicy.defaultIsEnabled)
-        XCTAssertFalse(TimelineRenderSpinePolicy.isEnabled, "proving slice must ship dark")
+    func testSpineFlagDefaultsOn() {
+        // KPD-211 (owner P0): the spine is now the default render path — the
+        // legacy per-vsync canvas re-render froze playback on large projects.
+        // `AISS_NLE_RENDER_SPINE=0` still forces the legacy path for A/B.
+        XCTAssertTrue(TimelineRenderSpinePolicy.defaultIsEnabled)
+        XCTAssertTrue(TimelineRenderSpinePolicy.isEnabled, "spine ships on by default")
     }
 
     // MARK: - TimelineTrackHostUIView
