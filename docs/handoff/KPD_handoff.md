@@ -37,6 +37,22 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-191] 잔여 XCUITest 이관 배치#3 — voice-panel assertions → 인앱 플랜
+- status: OPEN
+- for: Dex
+- created: 2026-07-11
+- re: KPD-190
+배치#3. 신규 플랜 `voice_panel_assertions`(group .editor): 음성입력 패널 XCUITest 3종의 순수 상태 assertion을
+`ContentViewModel` 인프로세스로 재현 —
+- boundary 패널 → `createTemporaryVoiceInputSegment(startFrame:endFrame:)` → 임시 placeholder 세그먼트 생성 확인
+- speech 패널 → `applyVoiceInputTranscript(_:to:sourceLabel:segmentIndex:)` → placeholder에 인식 transcript 적용 확인
+- live-VAD 패널 → `applyVoiceInputVADTranscriptions(_:fallbackSourceLabel:)` → mock 감지 세그먼트 2개 삽입 확인
+- SKIP: outside-tap 취소(패널 dismiss만, VM 모델변화 없음 → Mac-lane 유지).
+sourceLabel은 `SpeechAutoCaptionSegmentMapper.sourceLabel(for:localeIdentifier:)`(2개 오버로드 중 backend 버전) 사용.
+카탈로그 17→18, count 갱신, `=all` 자동 포함. 심볼/시그니처 정적검증 완료. 참고: 원본 4개 중 3개는 이미 소스에서
+주석처리 상태였음(이 인앱 플랜이 새 커버리지). 앱소스라 스탬프 갱신. 요청(Dex): generic 빌드 + `TestConsoleModelTests`(18).
+회신 re: KPD-191.
+
 ### [KPD-190] 잔여 XCUITest 이관 배치#2 — model-storage delete-unused → 인앱 플랜
 - status: OPEN
 - for: Dex
