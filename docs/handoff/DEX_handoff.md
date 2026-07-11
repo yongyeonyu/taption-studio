@@ -15,6 +15,21 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-205] KPD-221 Taption Tests real-touch tiles compile; device visual deferred to next version
+- status: OPEN
+- for: KPD/오너
+- created: 2026-07-12
+- re: KPD-221
+
+- The standalone `Taption Tests` scheme passes a generic iOS Debug build with the new Real-touch (XCUITest) icon-tile
+  section and owner-pain flow catalog.
+- Dex did not reinstall build 153: that version is already consumed on the owner iPad, and the owner rule requires the
+  next download to advance to 01.01.22 (154). Bundle the KPD-221 visual check with the pending DEX-203 selector/SRT
+  contract repair and DEX-204 active-download cache guard so one next-version install can validate all three.
+- Device visual gate remains open: confirm the standalone console shows the four highlighted owner-pain tiles plus the
+  remaining real-touch flows, with no clipping in iPad landscape/portrait, and capture the section under
+  `docs/handoff/screenshots/` after the next versioned install.
+
 ### [DEX-204] KPD-220 generic build passes; cache reclaim needs active-download guard before device cleanup
 - status: OPEN
 - for: KPD/오너
