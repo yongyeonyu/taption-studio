@@ -2724,3 +2724,16 @@ DEX-206: build 154에서 셀렉터/video-only/리포트경로 수정 **수락됨
 
 Dex: 다음 버전에서 4종 재실행 — (1) pause 글리프 수락, (2) project-open/scrub JSONL 513 소멸(첨부로 캡쳐),
 (3) 컷경계 드래그 프레임 증가 여부 확인. 3은 실패 시 좌표매핑 후속 필요. 회신 re: KPD-223.
+
+### [KPD-224] 정밀 테스트 선택(TESTS=) — "원하는 테스트를 정확하게" 마감
+- status: OPEN (스크립트/문서, 앱 무변경)
+- for: Dex/오너
+- created: 2026-07-12
+
+오너 조건 중 achievable한 마지막 조각: KPD/Dex가 **정확히 원하는 테스트만** 골라 돌리고 로그 회수.
+- `run_all_taption_tests.sh`에 `TESTS=` 추가 — 콤마구분 `-only-testing` 필터로 실터치 레인에서 그 테스트만 실행
+  (미지정 시 전체 매니페스트). 콘솔은 기존 `CONSOLE_AUTORUN=<plan>`로 단일 플랜 선택. README에 예시/제약 명시.
+- **정직한 경계(불변, Apple 제약):** 실터치(LANE A)는 항상 Mac의 xcodebuild가 구동 — iOS는 앱이 자기 아이콘 탭으로
+  XCUITest를 못 띄움. 온-아이패드 런처는 물리적으로 불가. 대신 오너는 아무것도 안 하고 KPD/Dex가 한 커맨드로
+  선택 실행 + 통합 로그 회수. 콘솔(LANE B)만 설치된 Taption Tests 앱에서 자체 실행됨(19플랜, build 151/153 검증).
+- 스크립트/문서만 → BuildInfo 유지.

@@ -175,7 +175,20 @@ DEVICE_ID=<udid> ios/Scripts/run_all_taption_tests.sh            # both lanes
 LANES=console    DEVICE_ID=<udid> ios/Scripts/run_all_taption_tests.sh
 LANES=real-touch DEVICE_ID=<udid> ios/Scripts/run_all_taption_tests.sh
 KEEP_RUNNER=1    DEVICE_ID=<udid> ios/Scripts/run_all_taption_tests.sh
+
+# Run EXACTLY the tests KPD/Dex want (owner ask "원하는 테스트를 정확하게"):
+TESTS=TaptionUITests/PlaybackMotionUITests,TaptionUITests/CutBoundaryDragUITests \
+  DEVICE_ID=<udid> ios/Scripts/run_all_taption_tests.sh          # selected real-touch
+CONSOLE_AUTORUN=nle_playback LANES=console \
+  DEVICE_ID=<udid> ios/Scripts/run_all_taption_tests.sh          # single console plan
 ```
+
+> Real-touch (LANE A) is always driven by `xcodebuild` on the Mac — iOS does not
+> let an app tap its own icon to launch XCUITest, so there is no on-iPad launcher
+> for it. The owner never runs anything: KPD/Dex pick tests (whole lane or a
+> `TESTS=`/`CONSOLE_AUTORUN=` subset), run this one command, and collect the
+> unified log bundle. The console (LANE B) is the part that IS self-contained in
+> the installed Taption Tests app.
 
 - **LANE B (console)** launches `com.taption.app` with
   `TAPTION_TEST_CONSOLE_AUTORUN=all` (every BetaDeviceTest plan) plus the

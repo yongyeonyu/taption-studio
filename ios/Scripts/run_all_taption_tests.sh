@@ -29,6 +29,9 @@
 # Env:
 #   DEVICE_ID           (required) physical iPad udid (xcrun devicectl list devices)
 #   LANES               console | real-touch | both   (default both)
+#   TESTS               comma-separated -only-testing filters to run EXACTLY
+#                       (e.g. TaptionUITests/PlaybackMotionUITests); empty = full
+#                       manifest. Console subset: set CONSOLE_AUTORUN=<planRawValue>.
 #   APP_BUNDLE_ID       app hosting the console        (default com.taption.app)
 #   RUNNER_BUNDLE_ID    xctrunner to remove after      (default com.taption.appUITests)
 #   CONSOLE_AUTORUN     autorun selector               (default all)
@@ -225,9 +228,23 @@ real_touch_lane() {
     write_blocked_real_touch_summary "configured bench video unreadable: $TAPTION_UI_TEST_BENCH_VIDEO"
     return 0
   fi
-  log "real-touch: fixture preflight OK ($BENCH_FIXTURE); running full LANE A manifest via xcodebuild test"
+  # Precise selection (owner ask: "원하는 테스트를 정확하게"): TESTS is a
+  # comma-separated list of -only-testing filters
+  # (e.g. TaptionUITests/PlaybackMotionUITests). When set, run EXACTLY those;
+  # otherwise run the full LANE A manifest.
+  local -a filter_args=()
+  if [[ -n "${TESTS:-}" ]]; then
+    local IFS=','
+    for t in $TESTS; do
+      [[ -n "$t" ]] && filter_args+=(--test-filter "$t")
+    done
+    log "real-touch: fixture preflight OK; running SELECTED tests: $TESTS"
+  else
+    filter_args+=(--lane real-touch)
+    log "real-touch: fixture preflight OK ($BENCH_FIXTURE); running full LANE A manifest via xcodebuild test"
+  fi
   python3 "$ROOT_DIR/Scripts/run_connected_ipad_taption_ui_tests.py" \
-    --lane real-touch \
+    "${filter_args[@]}" \
     --device-id "$DEVICE_ID" \
     --report-dir "$dir" >"$dir/run.log" 2>&1
   local status=$?
