@@ -89,6 +89,16 @@ extension ContentViewModel {
             ]
         )
 
+        // manual_vad_empty_no_detected_cuts (owner: "VAD와 영상(컷) 분석은 별개"):
+        // VAD is AUDIO speech-region detection; visual cut detection is a distinct
+        // pass. With the auto-cut toggle OFF a manual VAD run must produce speech
+        // regions (the audio path worked) while applying NO cuts to the timeline
+        // (the visual-cut path stays independent — clip count unchanged). The old
+        // `video_analysis_vad_auto_cut_off` only checked clip count, so a VAD that
+        // silently detected zero speech would still pass; asserting the speech
+        // path independently closes that hole. The fixture carries real speech AND
+        // real visual cuts, so a non-empty speech set with an unchanged clip count
+        // is the exact separation proof.
         _ = resetNLETimelineToSingleClipForFreshVAD()
         autoCutBoundaryDuringVADEnabled = false
         let vadOffClipCountBefore = betaDeviceTestVideoClipCount
@@ -98,13 +108,19 @@ extension ContentViewModel {
             timeout: 180
         )
         let vadOffClipCountAfter = betaDeviceTestVideoClipCount
+        let vadOffSpeechRegionCount = waveformSpeechRanges.count
         record(
-            "video_analysis_vad_auto_cut_off",
-            passed: vadOffCompleted && vadOffClipCountAfter == vadOffClipCountBefore,
+            "manual_vad_empty_no_detected_cuts",
+            passed: vadOffCompleted
+                && vadOffSpeechRegionCount > 0
+                && vadOffClipCountAfter == vadOffClipCountBefore,
             fields: [
                 "auto_cut_enabled": .bool(false),
+                "speech_region_count": .int(vadOffSpeechRegionCount),
+                "speech_path_detected_regions": .bool(vadOffSpeechRegionCount > 0),
                 "clip_count_before": .int(vadOffClipCountBefore),
                 "clip_count_after": .int(vadOffClipCountAfter),
+                "visual_cut_path_applied_cuts": .bool(vadOffClipCountAfter != vadOffClipCountBefore),
                 "speech_region_state": .string(waveformSpeechRegionLoadState.accessibilityValue),
                 "cut_scan_status": .string(cutBoundaryDetectionLastStatus)
             ]

@@ -2240,6 +2240,15 @@ extension ContentViewModel {
                 modelURL: finalModelURL,
                 checksum: installChecksum
             )
+            // DEX-194: a cancel that arrives during the async checksum computation
+            // above already ran `cancelWhisperRecognitionModelDownload` →
+            // `cleanupWhisperMenuPartialDownload`, which removed the model directory.
+            // Writing the install-info sidecar now would re-create ONE residual file
+            // (`taption-model-install.json`) that outlives that cleanup. Bail before
+            // the write so a cancelled download persists nothing; the cancellation
+            // then propagates to `performWhisperMenuModelDownload`'s CancellationError
+            // path, which is a no-op because the directory is already gone.
+            try Task.checkCancellation()
             Self.writeWhisperMenuModelInstallInfo(installInfo, modelURL: finalModelURL, fileManager: .default)
             return WhisperRecognitionModelRecord(
                 modelID: record.modelID,

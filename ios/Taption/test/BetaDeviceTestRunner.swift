@@ -2394,6 +2394,19 @@ extension ContentViewModel {
             .first(where: { $0.isKeyWindow })
     }
 
+    /// DEX-194: true only when nothing is presented over the editor root — the
+    /// same front-surface test the editor-state snapshot skip uses (DEX-177).
+    /// During an owner-free `=all` Test Console autorun the console is a `.sheet`
+    /// covering the editor, so this returns `false` and the covered-view probes
+    /// (video-info popup, edit-mode focus) that only a *visible* editor can
+    /// fulfill are honest-skipped rather than waited-out into a false failure.
+    /// The editor-front lanes (mac / real-device physical) still see `true` and
+    /// keep the probes fully fail-closed.
+    func betaDeviceTestEditorIsFrontSurface() -> Bool {
+        guard let window = Self.betaDeviceTestKeyWindow() else { return false }
+        return window.rootViewController?.presentedViewController == nil
+    }
+
     @MainActor private static func betaDeviceTestWindowOrientationProof(
         requiredOrientation: BetaDeviceTestRequiredInterfaceOrientation?
     ) -> (passed: Bool, fields: [String: AutomationLogValue]) {

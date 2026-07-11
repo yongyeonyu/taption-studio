@@ -19,10 +19,29 @@ import SwiftUI
 /// `README_DEX_TARGET_SETUP.md`.
 @MainActor
 final class TestConsoleController: ObservableObject {
-    /// DEX-178 fix #3: per-plan wall-clock cap for a `.runAll` autorun, so one
-    /// hanging plan cannot stall the whole owner-free sweep. Generous because a
+    /// DEX-178 fix #3: default per-plan wall-clock cap for a `.runAll` autorun, so
+    /// one hanging plan cannot stall the whole owner-free sweep. Generous because a
     /// real recognition over the tiny fixture is fast; this is only a backstop.
     static let autorunPerPlanTimeoutSeconds: TimeInterval = 240
+
+    /// DEX-194: the large-model STT repro runs a REAL large_multilingual
+    /// recognition over the bundled speech sample, which legitimately takes ~276s
+    /// on device — past the 240s default backstop, which would record it `blocked`.
+    /// Give only that one long plan a longer bound; every other plan keeps the
+    /// tight 240s cap so a genuine hang is still caught quickly.
+    static let autorunLargeSTTPlanTimeoutSeconds: TimeInterval = 360
+
+    /// Per-plan wall-clock cap for a `.runAll` autorun. Only the long large-model
+    /// STT recognition plan gets the extended bound; all other plans use the tight
+    /// default backstop.
+    static func autorunPerPlanTimeout(for plan: BetaDeviceTestPlan) -> TimeInterval {
+        switch plan {
+        case .sttLargeDocumentPickerRepro:
+            return autorunLargeSTTPlanTimeoutSeconds
+        default:
+            return autorunPerPlanTimeoutSeconds
+        }
+    }
 
     /// DEX-178 fix #3: fail-closed per-plan verdict for the run-all aggregate.
     enum AutorunPlanResult: Equatable, Sendable {
@@ -131,7 +150,7 @@ final class TestConsoleController: ObservableObject {
         runningPlan = plan
         defer { runningPlan = nil }
 
-        let timeout = Self.autorunPerPlanTimeoutSeconds
+        let timeout = Self.autorunPerPlanTimeout(for: plan)
         let work = Task { @MainActor in
             await self.runnerHost.runBetaDeviceTestPlanFromConsole(plan: plan)
         }

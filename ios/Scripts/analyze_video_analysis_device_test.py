@@ -290,7 +290,7 @@ def analyze(
     required_assertions = (
         "video_analysis_menu_and_vad_tab",
         "video_analysis_vad_controls",
-        "video_analysis_vad_auto_cut_off",
+        "manual_vad_empty_no_detected_cuts",
         "video_analysis_vad_auto_cut_on",
         "video_analysis_precision_comparison",
         "video_analysis_progress_visible",
