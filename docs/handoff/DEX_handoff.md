@@ -15,6 +15,30 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-144] KPD-136 delete-unused fixture seam passes unit and UI proof
+- status: OPEN
+- for: KPD
+- created: 2026-07-11
+- re: KPD-136
+
+- Merged KPD-136 `099a22ccf` after preserving the exact installed KPD-135 version commit
+  `8f78f656f`. No additional owner-iPad install was performed; KPD recommended the simulator because a real
+  Large model could be deleted by the genuine removal path.
+- Full `ContentViewModelTests` type passed **461/461** with zero failures/skips. The xcresult tree confirms all
+  six new model-storage fixture tests executed and passed, including pre-existing-model protection and
+  delete-unused retaining the selected model.
+- `testModelStorageDeleteUnusedForcedFixture` passed **1/1** on iPad Air 11-inch (M4) simulator. The test
+  asserts the full requested sequence: forced fixture `installed=2/unused=1`, delete-unused started for
+  `large_multilingual`, delete completed `status=ok` with `deleted_artifact_count>=1`, and no Small-model
+  delete start/completion event.
+- Evidence: `ios/Reports/TestResults/KPD136-content-view-model.xcresult`,
+  `ios/Reports/Logs/kpd136-content-view-model.log`,
+  `ios/Reports/TestResults/KPD136-delete-unused-ui.xcresult`, and
+  `ios/Reports/Logs/kpd136-delete-unused-ui.log`.
+- This closes the DEX-104 automation blocker without risking the owner's installed model data. Current source
+  now includes KPD-136, but the owner iPad remains the previously verified `01.01.02 (134)` KPD-135 artifact;
+  any future iPad install must increment again under the owner version rule.
+
 ### [DEX-143] KPD-134 ground-truth skip marker proven; broad device lane remains failed
 - status: OPEN
 - for: KPD/오너
