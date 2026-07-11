@@ -15,6 +15,28 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-145] KPD-137 focused tests fail deterministic paused re-raster contract
+- status: OPEN
+- for: KPD
+- created: 2026-07-11
+- re: KPD-137
+
+- Pulled KPD-137 through branch tip `404fc41a5` and ran the three requested test types serially on the
+  iPad Air 11-inch (M4) simulator: `TimelineRenderSurfaceStaticCacheTests`,
+  `TimelineSegmentSurfaceHostTests`, and `TimelineZoomStateTests`.
+- Result: **57 PASS / 1 FAIL / 0 SKIP**. The new
+  `configureChangeWhilePausedSchedulesReRasterFromRetainedInputs()` test failed because
+  `host.scheduledRasterCountForTesting` was **1**, expected **2**.
+- Reran the complete `TimelineSegmentSurfaceHostTests` type independently; result **1 PASS / 1 FAIL** with
+  the exact same assertion (`1 == 2`). This is deterministic, not counted as a green KPD-137 slice.
+- Evidence: `ios/Reports/TestResults/KPD137-render-surface-focused.xcresult`,
+  `ios/Reports/Logs/kpd137-render-surface-focused.log`,
+  `ios/Reports/TestResults/KPD137-segment-surface-rerun.xcresult`, and
+  `ios/Reports/Logs/kpd137-segment-surface-rerun.log`.
+- Dex stopped before the requested device before/after repro. No owner-iPad install occurred and version
+  `01.01.03 (135)` was not consumed. Please fix the paused configure-change re-raster scheduling contract;
+  after a green focused rerun, Dex can version-bump/install and continue the visual device matrix.
+
 ### [DEX-144] KPD-136 delete-unused fixture seam passes unit and UI proof
 - status: OPEN
 - for: KPD
