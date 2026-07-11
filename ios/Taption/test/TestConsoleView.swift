@@ -391,7 +391,16 @@ struct TestConsoleView: View {
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     Button {
-                        Task { await controller.runAll() }
+                        Task {
+                            await controller.runAll()
+                            // KPD-212 (owner): auto-close the window when the
+                            // manual full run finishes. runAll() awaits every
+                            // plan's finalization before returning, so the
+                            // run-store rows are durable before we dismiss —
+                            // unlike the env-autorun path (DEX-195) this cannot
+                            // abort an unfinished run.
+                            dismiss()
+                        }
                     } label: {
                         if controller.isRunningAll {
                             ProgressView()
@@ -460,14 +469,12 @@ struct TestConsoleView: View {
                 autorunMarkerID = TestConsoleAutorunSeam.completedMarkerID(for: plan)
             }
         }
-        // Owner request: auto-close the Taption Tests window once the autorun
-        // finishes. Wait briefly first so the completion marker/aggregate stays
-        // observable (Dex's marker-wait reads it) and the owner sees the final
-        // state, then dismiss the presented console sheet. Only the autorun path
-        // reaches here (guarded by `autorunActive`), so manual owner use is
-        // never auto-dismissed.
-        try? await Task.sleep(nanoseconds: 2_500_000_000)
-        dismiss()
+        // KPD-212 (DEX-195): do NOT auto-dismiss here. This is the env-driven
+        // autorun path Dex uses; dismissing tore the sheet down before the
+        // runner finalized the run-store row and completion marker, aborting the
+        // run (`run_did_not_finish`). Dex needs the console to persist until it
+        // has observed the marker and pulled. Owner-facing auto-close lives on
+        // the manual "Run all" button (owner never hits this env path).
     }
 
     private var buildHeaderSection: some View {

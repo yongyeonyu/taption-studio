@@ -7,11 +7,11 @@ import Foundation
 enum BuildInfo {
     /// Short git SHA of the branch tip this source was last synced to. Updated on
     /// each substantive push.
-    static let commitSHA = "30e4543"
+    static let commitSHA = "c42057f"
 
     /// Human-readable build generation tag (bumped every substantive push). Lets
     /// the owner confirm at a glance whether the installed build is current.
-    static let buildTag = "KPD-211 P0 playback freeze: enable render spine by default"
+    static let buildTag = "KPD-212 fix auto-dismiss aborting Dex runs; owner close on manual Run all"
 
     /// Date this build tag was set (yyyy-MM-dd), for quick staleness checks.
     static let sourceDate = "2026-07-11"
