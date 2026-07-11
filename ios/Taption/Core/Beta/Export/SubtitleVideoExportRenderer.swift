@@ -136,6 +136,36 @@ enum SubtitleVideoExportRenderError: LocalizedError, Equatable, Sendable {
     }
 }
 
+/// Per-export cache of decoded speaker-avatar bitmaps, keyed by avatar token.
+///
+/// Without it, a cue's avatar PNG is read from disk and decoded once per DISTINCT
+/// cue that carries it. Because a handful of speaker avatars recur across
+/// hundreds of cues, that repeats the same disk read + decode hundreds of times.
+/// Decoding each token once and reusing the immutable `CGImage` removes the
+/// redundant work while producing byte-identical pixels. A `nil` decode is cached
+/// too, so a missing/invalid token is not retried on every cue.
+///
+/// Used strictly sequentially within a single export's render pass, so no locking
+/// is required; `@unchecked Sendable` only lets the `nonisolated` render helpers
+/// capture it.
+final class ExportAvatarImageCache: @unchecked Sendable {
+    private var storage: [String: CGImage?] = [:]
+
+    nonisolated init() {}
+
+    nonisolated func image(for token: String, decode: (String) -> CGImage?) -> CGImage? {
+        if let cached = storage[token] {
+            return cached
+        }
+        let decoded = decode(token)
+        storage[token] = decoded
+        return decoded
+    }
+
+    /// Distinct tokens decoded so far. Exposed for tests to prove cache hits.
+    nonisolated var decodedTokenCount: Int { storage.count }
+}
+
 enum SubtitleVideoExportRenderer {
     private nonisolated static let logger = Logger(
         subsystem: "com.taption.app",
@@ -221,16 +251,43 @@ enum SubtitleVideoExportRenderer {
             } ?? fallbackBaseName
         )
 
+        // The subtitle-only track is always a transparent overlay (see the
+        // DEX-016 note above): it is composited over its source video in an NLE,
+        // so its frame background MUST stay transparent. Transparency requires an
+        // alpha-capable codec. H.264 — the codec the MP4 container uses, and MP4
+        // is the default `videoExportFormat` — has no alpha channel, so it bakes
+        // an opaque (black) background into the overlay and defeats its purpose.
+        // Promote any requested container to the alpha-capable path (MOV +
+        // HEVC-with-alpha, ProRes 4444 fallback) so the exported overlay is
+        // genuinely transparent regardless of the user's MP4/MOV toggle.
+        let transparentOverlayFormat = alphaCapableOverlayFormat(for: outputFormat)
+
         return SubtitleVideoExportPlan(
             widthMode: widthMode,
-            outputFormat: outputFormat,
+            outputFormat: transparentOverlayFormat,
             renderWidth: resolvedWidth,
             renderHeight: renderHeight,
             fps: normalizedFPS,
             duration: duration,
             totalFrames: totalFrames,
-            outputFilename: "\(baseName)_자막.\(outputFormat.rawValue)"
+            outputFilename: "\(baseName)_자막.\(transparentOverlayFormat.rawValue)"
         )
+    }
+
+    /// The subtitle-only overlay must be encoded with an alpha-capable codec so
+    /// its transparent background survives compression. On Apple platforms only
+    /// the MOV container carries alpha (HEVC-with-alpha, or ProRes 4444 as a
+    /// fallback); H.264/MP4 cannot, so a requested MP4 is promoted to MOV.
+    nonisolated static func alphaCapableOverlayFormat(
+        for requested: EditorInterfaceSettings.VideoExportFormat
+    ) -> EditorInterfaceSettings.VideoExportFormat {
+        switch requested {
+        case .mov:
+            return .mov
+        case .mp4:
+            // H.264 (MP4) has no alpha channel; fall through to the MOV path.
+            return .mov
+        }
     }
 
     nonisolated static func renderSync(
@@ -418,6 +475,9 @@ enum SubtitleVideoExportRenderer {
             width: plan.renderWidth,
             height: plan.renderHeight
         )
+        // Decode each speaker avatar once for the whole export instead of once
+        // per distinct cue that carries it (same token recurs across cues).
+        let avatarImageCache = ExportAvatarImageCache()
         let preferredTimescale = CMTimeScale(max(600, Int32((plan.fps * 100).rounded())))
         var activeCueIndex = 0
         var activeCueSignature = ""
@@ -465,7 +525,8 @@ enum SubtitleVideoExportRenderer {
                             cue: renderedCue,
                             width: plan.renderWidth,
                             height: plan.renderHeight,
-                            style: renderStyle
+                            style: renderStyle,
+                            avatarCache: avatarImageCache
                         )
                     }
                     activeCueSignature = renderedCue.renderSignature
@@ -711,6 +772,52 @@ enum SubtitleVideoExportRenderer {
         )
     }
 
+    /// Rasterizes overlay bitmaps for a batch of cues, computing the shared
+    /// render style (font, metrics, colors — identical for every cue at a fixed
+    /// size + style) and decoding speaker avatars ONCE for the whole batch
+    /// instead of once per cue. Cues that share a `renderSignature` rasterize a
+    /// single time and share the resulting immutable `CGImage`.
+    ///
+    /// The result is an array parallel to `cues` (`nil` where a cue failed to
+    /// rasterize). Output is pixel-identical to calling `makeOverlayImage(cue:)`
+    /// per cue — only the redundant per-cue font creation and avatar decoding are
+    /// removed. Used by the burned-in renderer, whose overlays all share one size
+    /// and style.
+    nonisolated static func makeOverlayImages(
+        cues: [SubtitleVideoExportRenderedCue],
+        width: Int,
+        height: Int,
+        settings: SubtitleStyleSettings,
+        referenceHeight: CGFloat? = nil
+    ) -> [CGImage?] {
+        let normalized = settings.normalized
+        let renderStyle = makeRenderStyle(
+            settings: normalized,
+            width: width,
+            height: height,
+            referenceHeight: referenceHeight
+        )
+        let avatarCache = ExportAvatarImageCache()
+        var imagesBySignature: [String: CGImage?] = [:]
+        return cues.map { cue in
+            let signature = cue.renderSignature
+            if let cached = imagesBySignature[signature] {
+                return cached
+            }
+            let image = try? autoreleasepool {
+                try makeFrameImage(
+                    cue: cue,
+                    width: width,
+                    height: height,
+                    style: renderStyle,
+                    avatarCache: avatarCache
+                )
+            }
+            imagesBySignature[signature] = image
+            return image
+        }
+    }
+
     private nonisolated static func makeRenderStyle(
         settings: SubtitleStyleSettings,
         width: Int,
@@ -798,7 +905,8 @@ enum SubtitleVideoExportRenderer {
         cue: SubtitleVideoExportRenderedCue,
         width: Int,
         height: Int,
-        style: RenderStyle
+        style: RenderStyle,
+        avatarCache: ExportAvatarImageCache? = nil
     ) throws -> CGImage {
         guard let context = SubtitleVideoExportRenderBuffers.bitmapContext(width: width, height: height) else {
             throw SubtitleVideoExportRenderError.pixelBufferCreationFailed
@@ -842,14 +950,15 @@ enum SubtitleVideoExportRenderer {
                 style: style,
                 fillAttributes: fillAttributes,
                 strokeAttributes: strokeAttributes,
-                shadowAttributes: shadowAttributes
+                shadowAttributes: shadowAttributes,
+                avatarCache: avatarCache
             )
         }
 
         let fillString = NSAttributedString(string: cue.text, attributes: fillAttributes)
         let fitBackgroundWidth = resolvedFitBackgroundWidth(for: style)
         let marginX = style.backgroundMargin
-        let avatarImage = exportAvatarImage(for: cue.avatarToken)
+        let avatarImage = exportAvatarImage(for: cue.avatarToken, cache: avatarCache)
         let avatarSize = avatarImage == nil
             ? 0
             : max(18, min(CTFontGetSize(style.font) * 1.12, style.renderHeight * 0.42))
@@ -983,12 +1092,13 @@ enum SubtitleVideoExportRenderer {
         style: RenderStyle,
         fillAttributes: [NSAttributedString.Key: Any],
         strokeAttributes: [NSAttributedString.Key: Any],
-        shadowAttributes: [NSAttributedString.Key: Any]?
+        shadowAttributes: [NSAttributedString.Key: Any]?,
+        avatarCache: ExportAvatarImageCache? = nil
     ) throws -> CGImage {
         let layouts = lines
             .filter { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
             .map { line -> RenderedLineLayout in
-                let avatarImage = exportAvatarImage(for: line.avatarToken)
+                let avatarImage = exportAvatarImage(for: line.avatarToken, cache: avatarCache)
                 let avatarSize = avatarImage == nil
                     ? 0
                     : max(18, min(CTFontGetSize(style.font) * 1.12, style.renderHeight * 0.42))
@@ -1119,9 +1229,17 @@ enum SubtitleVideoExportRenderer {
         return image
     }
 
-    private nonisolated static func exportAvatarImage(for token: String?) -> CGImage? {
+    private nonisolated static func exportAvatarImage(
+        for token: String?,
+        cache: ExportAvatarImageCache? = nil
+    ) -> CGImage? {
+        guard let token else { return nil }
+        guard let cache else { return decodeAvatarImage(for: token) }
+        return cache.image(for: token, decode: { decodeAvatarImage(for: $0) })
+    }
+
+    private nonisolated static func decodeAvatarImage(for token: String) -> CGImage? {
         guard
-            let token,
             let imageURL = SpeakerAvatarCatalog.imageURL(for: token),
             let source = CGImageSourceCreateWithURL(imageURL as CFURL, nil)
         else {

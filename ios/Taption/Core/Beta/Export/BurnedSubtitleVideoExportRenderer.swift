@@ -523,24 +523,29 @@ enum BurnedSubtitleVideoExportRenderer {
         // so at most one overlay bitmap is touched per frame — instead of keeping a
         // CALayer plus full-frame CGImage resident for every cue (which grew to
         // hundreds of layers / ~GB of memory on long subtitle tracks).
+        //
+        // Rasterize the bitmaps in one batch so the shared render style (font,
+        // metrics) and each speaker avatar are computed a single time for the
+        // whole set instead of once per distinct cue. The positioning and
+        // dedup-by-signature below are unchanged, so the composited output is
+        // identical — only the redundant per-cue setup work is removed.
+        let overlayImages = SubtitleVideoExportRenderer.makeOverlayImages(
+            cues: cues.map(\.renderedCue),
+            width: plan.renderWidth,
+            height: Int(overlayFrame.height.rounded()),
+            settings: settings,
+            referenceHeight: CGFloat(plan.renderHeight)
+        )
         var overlayCache: [String: CIImage] = [:]
         var positionedOverlays: [CIImage?] = []
         positionedOverlays.reserveCapacity(cues.count)
-        for cue in cues {
+        for (index, cue) in cues.enumerated() {
             let signature = cue.renderedCue.renderSignature
             if let cached = overlayCache[signature] {
                 positionedOverlays.append(cached)
                 continue
             }
-            guard let overlayCGImage = try? autoreleasepool(invoking: {
-                try SubtitleVideoExportRenderer.makeOverlayImage(
-                    cue: cue.renderedCue,
-                    width: plan.renderWidth,
-                    height: Int(overlayFrame.height.rounded()),
-                    settings: settings,
-                    referenceHeight: CGFloat(plan.renderHeight)
-                )
-            }) else {
+            guard let overlayCGImage = overlayImages[index] else {
                 positionedOverlays.append(nil)
                 continue
             }

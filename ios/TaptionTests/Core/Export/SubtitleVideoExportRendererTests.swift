@@ -46,9 +46,12 @@ struct SubtitleVideoExportRendererTests {
         )
 
         #expect(plan.widthMode == .custom)
-        #expect(plan.outputFormat == .mp4)
+        // The subtitle-only overlay is always transparent, which H.264/MP4 cannot
+        // carry, so a requested MP4 is promoted to the alpha-capable MOV
+        // (HEVC-with-alpha) path. See alphaCapableOverlayFormat.
+        #expect(plan.outputFormat == .mov)
         #expect(plan.renderWidth == 1536)
-        #expect(plan.outputFilename == "manual_width_자막.mp4")
+        #expect(plan.outputFilename == "manual_width_자막.mov")
     }
 
     @Test func subtitleOnlyDurationMatchesLoadedVideoWhenVideoIsLonger() throws {
@@ -541,4 +544,276 @@ struct SubtitleVideoExportRendererTests {
         let size = try #require(attributes[.size] as? NSNumber)
         #expect(size.intValue > 2)
     }
+
+    // MARK: - Transparency (alpha-capable codec)
+
+    @Test func subtitleOverlayFormatPromotesMP4ToAlphaCapableMOV() {
+        // H.264 (MP4) has no alpha channel, so the always-transparent overlay must
+        // be written to the alpha-capable MOV (HEVC-with-alpha) path.
+        #expect(SubtitleVideoExportRenderer.alphaCapableOverlayFormat(for: .mp4) == .mov)
+        #expect(SubtitleVideoExportRenderer.alphaCapableOverlayFormat(for: .mov) == .mov)
+    }
+
+    @Test func subtitleOnlyPlanForcesAlphaCapableFormatEvenWhenMP4Requested() throws {
+        let plan = try SubtitleVideoExportRenderer.makePlan(
+            subtitles: sampleSubtitles,
+            settings: .desktopDefault,
+            outputFormat: .mp4,
+            widthMode: .custom,
+            customWidth: 1280,
+            loadedVideoWidth: nil,
+            sourceDisplayName: "Clip.mp4",
+            fallbackBaseName: "fallback",
+            fps: 30
+        )
+        #expect(plan.outputFormat == .mov)
+        #expect(plan.outputFilename.hasSuffix(".mov"))
+    }
+
+    @Test func subtitleOverlayBitmapHasTransparentBackground() throws {
+        var settings = SubtitleStyleSettings.desktopDefault
+        settings.isBackgroundEnabled = false
+        settings.isShadowEnabled = false
+        settings.verticalOffset = 0
+        let image = try SubtitleVideoExportRenderer.makeOverlayImage(
+            text: "Hello",
+            width: 320,
+            height: 240,
+            settings: settings
+        )
+        let ink = try #require(overlayInkProfile(of: image))
+        // Text actually rendered, and a corner far from the bottom-aligned text is
+        // fully transparent (alpha 0) — i.e. the frame background is NOT opaque.
+        #expect(ink.inkPixels > 0)
+        #expect(ink.topLeftAlpha == 0)
+    }
+
+    // MARK: - Orientation (upright, non-mirrored)
+
+    @Test func subtitleOverlayBitmapRendersUprightNotUpsideDown() throws {
+        var settings = SubtitleStyleSettings.desktopDefault
+        settings.isBackgroundEnabled = false
+        settings.verticalOffset = 0
+        let image = try SubtitleVideoExportRenderer.makeOverlayImage(
+            text: "Taption",
+            width: 480,
+            height: 360,
+            settings: settings
+        )
+        let ink = try #require(overlayInkProfile(of: image))
+        // Subtitles are bottom-aligned. If the pipeline were vertically flipped,
+        // the ink would sit in the top half; prove it lands in the bottom half.
+        #expect(ink.inkPixels > 0)
+        #expect(ink.bottomInk > ink.topInk)
+        #expect(ink.centroidRow > Double(ink.height) / 2)
+    }
+
+    @Test func subtitleOverlayBitmapRendersLeftAlignedTextOnTheLeftNotMirrored() throws {
+        var settings = SubtitleStyleSettings.desktopDefault
+        settings.isBackgroundEnabled = false
+        settings.verticalOffset = 0
+        settings.alignment = .left
+        let image = try SubtitleVideoExportRenderer.makeOverlayImage(
+            text: "L",
+            width: 480,
+            height: 360,
+            settings: settings
+        )
+        let ink = try #require(overlayInkProfile(of: image))
+        // Left-aligned text hugs the left margin. A horizontal mirror would push
+        // the ink into the right half; prove it stays on the left half.
+        #expect(ink.inkPixels > 0)
+        #expect(ink.leftInk > ink.rightInk)
+        #expect(ink.centroidCol < Double(ink.width) / 2)
+    }
+
+    @Test func clearPixelBufferKeepsImageUprightNonMirroredAndPreservesAlpha() throws {
+        let size = 16
+        // Source: opaque red only in the VISUAL top-LEFT quadrant, transparent
+        // everywhere else. bitmapContext has a bottom-left origin (no flip), so CG
+        // y in [size/2, size] is the visual top and x in [0, size/2] is the left.
+        let context = try #require(SubtitleVideoExportRenderBuffers.bitmapContext(width: size, height: size))
+        context.clear(CGRect(x: 0, y: 0, width: size, height: size))
+        context.setFillColor(CGColor(red: 1, green: 0, blue: 0, alpha: 1))
+        context.fill(CGRect(x: 0, y: size / 2, width: size / 2, height: size / 2))
+        let source = try #require(context.makeImage())
+
+        let attributes = SubtitleVideoExportRenderBuffers.pixelBufferAttributes(width: size, height: size)
+        var pool: CVPixelBufferPool?
+        #expect(CVPixelBufferPoolCreate(nil, nil, attributes as CFDictionary, &pool) == kCVReturnSuccess)
+        let resolvedPool = try #require(pool)
+        let buffer = try #require(SubtitleVideoExportRenderBuffers.makePixelBuffer(from: resolvedPool))
+        #expect(SubtitleVideoExportRenderBuffers.clearPixelBuffer(buffer, image: source))
+
+        CVPixelBufferLockBaseAddress(buffer, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
+        let base = try #require(CVPixelBufferGetBaseAddress(buffer))
+        let bytesPerRow = CVPixelBufferGetBytesPerRow(buffer)
+        let pointer = base.assumingMemoryBound(to: UInt8.self)
+        // 32BGRA memory byte order is B,G,R,A → red at +2, alpha at +3.
+        func alpha(row: Int, col: Int) -> UInt8 { pointer[row * bytesPerRow + col * 4 + 3] }
+        func red(row: Int, col: Int) -> UInt8 { pointer[row * bytesPerRow + col * 4 + 2] }
+        let last = size - 1
+        // Video buffers are top-left origin (memory row 0 = top). The visual
+        // top-left red must land at buffer (0,0) — upright and non-mirrored.
+        #expect(alpha(row: 0, col: 0) > 200)
+        #expect(red(row: 0, col: 0) > 200)
+        // A vertical flip would move the red to the bottom-left; prove it did not.
+        #expect(alpha(row: last, col: 0) < 20)
+        // A horizontal mirror would move the red to the top-right; prove it did not.
+        #expect(alpha(row: 0, col: last) < 20)
+    }
+
+    // MARK: - Avatar decode cache + overlay batch
+
+    @Test func avatarImageCacheDecodesEachTokenOnce() {
+        let cache = ExportAvatarImageCache()
+        var decodeCalls = 0
+        _ = cache.image(for: "speaker-1", decode: { _ in decodeCalls += 1; return nil })
+        _ = cache.image(for: "speaker-1", decode: { _ in decodeCalls += 1; return nil })
+        _ = cache.image(for: "speaker-2", decode: { _ in decodeCalls += 1; return nil })
+        // "speaker-1" decodes once (the second call is a cache hit even though it
+        // resolved to nil); "speaker-2" decodes once.
+        #expect(decodeCalls == 2)
+        #expect(cache.decodedTokenCount == 2)
+    }
+
+    @Test func avatarImageCacheReusesTheSameDecodedImage() throws {
+        let cache = ExportAvatarImageCache()
+        let context = try #require(SubtitleVideoExportRenderBuffers.bitmapContext(width: 4, height: 4))
+        let decoded = try #require(context.makeImage())
+        var decodeCalls = 0
+        let first = cache.image(for: "tok", decode: { _ in decodeCalls += 1; return decoded })
+        let second = cache.image(for: "tok", decode: { _ in decodeCalls += 1; return decoded })
+        #expect(decodeCalls == 1)
+        #expect(first != nil)
+        #expect(first.map { ObjectIdentifier($0) } == second.map { ObjectIdentifier($0) })
+    }
+
+    @Test func makeOverlayImagesDeduplicatesIdenticalCuesAndMatchesPerCueRasterization() throws {
+        let cueHello = SubtitleVideoExportRenderedCue(
+            text: "Hello",
+            avatarToken: nil,
+            avatarCropMode: nil,
+            avatarShowsBorder: false,
+            speakerColorHex: nil
+        )
+        let cueHelloAgain = SubtitleVideoExportRenderedCue(
+            text: "Hello",
+            avatarToken: nil,
+            avatarCropMode: nil,
+            avatarShowsBorder: false,
+            speakerColorHex: nil
+        )
+        let cueWorld = SubtitleVideoExportRenderedCue(
+            text: "World",
+            avatarToken: nil,
+            avatarCropMode: nil,
+            avatarShowsBorder: false,
+            speakerColorHex: nil
+        )
+        let settings = SubtitleStyleSettings.desktopDefault
+        let images = SubtitleVideoExportRenderer.makeOverlayImages(
+            cues: [cueHello, cueHelloAgain, cueWorld],
+            width: 320,
+            height: 240,
+            settings: settings
+        )
+        #expect(images.count == 3)
+        // Identical render signatures collapse to the same immutable CGImage.
+        #expect(cueHello.renderSignature == cueHelloAgain.renderSignature)
+        #expect(images[0].map { ObjectIdentifier($0) } == images[1].map { ObjectIdentifier($0) })
+        #expect(images[0].map { ObjectIdentifier($0) } != images[2].map { ObjectIdentifier($0) })
+
+        // Batch rasterization equals the per-cue path (same style, same rasterizer):
+        // identical dimensions and identical non-transparent pixel counts.
+        let perCue = try SubtitleVideoExportRenderer.makeOverlayImage(
+            cue: cueWorld,
+            width: 320,
+            height: 240,
+            settings: settings
+        )
+        let batchWorld = try #require(images[2])
+        let batchInk = try #require(overlayInkProfile(of: batchWorld))
+        let perCueInk = try #require(overlayInkProfile(of: perCue))
+        #expect(batchInk.width == perCueInk.width)
+        #expect(batchInk.height == perCueInk.height)
+        #expect(batchInk.inkPixels == perCueInk.inkPixels)
+    }
+}
+
+/// Aggregate non-transparent-pixel profile of a rendered overlay bitmap, used to
+/// prove orientation (upright / non-mirrored) and transparency deterministically
+/// without a device. The readback context is top-row-first and CoreGraphics image
+/// drawing is orientation-preserving, so row 0 is the image's visual top.
+private struct OverlayInkProfile {
+    let width: Int
+    let height: Int
+    let inkPixels: Int
+    let centroidRow: Double
+    let centroidCol: Double
+    let topLeftAlpha: UInt8
+    let topInk: Int
+    let bottomInk: Int
+    let leftInk: Int
+    let rightInk: Int
+}
+
+private func overlayInkProfile(of image: CGImage) -> OverlayInkProfile? {
+    let width = image.width
+    let height = image.height
+    guard width > 0, height > 0 else { return nil }
+    let bytesPerRow = width * 4
+    var data = [UInt8](repeating: 0, count: bytesPerRow * height)
+    let bitmapInfo = CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
+    let drawn: Bool = data.withUnsafeMutableBytes { raw in
+        guard let context = CGContext(
+            data: raw.baseAddress,
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bytesPerRow: bytesPerRow,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: bitmapInfo
+        ) else {
+            return false
+        }
+        context.clear(CGRect(x: 0, y: 0, width: width, height: height))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        return true
+    }
+    guard drawn else { return nil }
+
+    var inkPixels = 0
+    var sumRow = 0.0
+    var sumCol = 0.0
+    var topInk = 0
+    var bottomInk = 0
+    var leftInk = 0
+    var rightInk = 0
+    for row in 0..<height {
+        for col in 0..<width {
+            // RGBA readback: alpha is the last byte of each pixel.
+            let alpha = data[row * bytesPerRow + col * 4 + 3]
+            if alpha > 16 {
+                inkPixels += 1
+                sumRow += Double(row)
+                sumCol += Double(col)
+                if row < height / 2 { topInk += 1 } else { bottomInk += 1 }
+                if col < width / 2 { leftInk += 1 } else { rightInk += 1 }
+            }
+        }
+    }
+    return OverlayInkProfile(
+        width: width,
+        height: height,
+        inkPixels: inkPixels,
+        centroidRow: inkPixels > 0 ? sumRow / Double(inkPixels) : 0,
+        centroidCol: inkPixels > 0 ? sumCol / Double(inkPixels) : 0,
+        topLeftAlpha: data[3],
+        topInk: topInk,
+        bottomInk: bottomInk,
+        leftInk: leftInk,
+        rightInk: rightInk
+    )
 }
