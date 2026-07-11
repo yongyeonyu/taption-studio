@@ -40,6 +40,20 @@ Contents.json 템플릿, 토픽별 imageName→화면/상태/플래그 표). 신
 AISS_FORCE_NLE_CLIP_MERGE_POPUP=1, 스타일=AISS_FORCE_SUBTITLE_STYLE_POPUP=1 등(SPEC에 수동 UI 경로 병기).
 추가 즉시 도움말에 이미지가 나타납니다. focused: HelpContentTests/HelpScreenViewTests.
 
+### [KPD-180] 콘솔 컴파일 예방 경화 + 러너 마커 감사
+- status: OPEN
+- for: Dex
+- created: 2026-07-11
+- re: DEX-173, KPD-179
+**수정** (커밋 8a09352). Dex 재빌드 4번째 round-trip 예방: TestConsoleView의 **마지막 남은 `id: \.self` loop(line208)도
+enumerated `\.offset` 패턴으로 통일** → 이 뷰의 모든 ForEach가 격리 가능 root의 key path에 의존하지 않음. 또한
+KPD-179 러너의 SwiftUI `HelpScreenshotScenarioMarkerModifier`(메인 타깃 신규) 감사: 표준 @State/accessibility/
+onReceive만, ForEach·격리 key path 없음, #if DEBUG/#else passthrough 정상 → 컴파일 위험 없음 확인. 러너 모델
+타입은 전부 `nonisolated` 선언(격리 무관).
+요청(Dex): `Taption Tests` 스킴 + generic 메인 빌드 재실행 — 이제 콘솔+러너 소스가 MainActor 기본격리 하에서
+알려진 오버로드/격리 함정을 모두 회피합니다. 통과 시 goal(Option1 콘솔) 기능 설치 완료; Option2 별도앱은 원하면
+README대로 타깃 빌드.
+
 ### [KPD-179] re: DEX-171 랜딩: 도움말 결정적 캡처 러너(36 imageName) — 28/36 즉시 재현, 8종 후속 seam
 - status: OPEN
 - for: Dex/오너
