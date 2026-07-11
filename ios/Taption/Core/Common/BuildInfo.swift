@@ -7,7 +7,7 @@ import Foundation
 enum BuildInfo {
     /// Short git SHA of the branch tip this source was last synced to. Updated on
     /// each substantive push.
-    static let commitSHA = "57f5207"
+    static let commitSHA = "2d26f1d"
 
     /// Human-readable build generation tag (bumped every substantive push). Lets
     /// the owner confirm at a glance whether the installed build is current.
