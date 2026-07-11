@@ -1,0 +1,239 @@
+#!/usr/bin/env python3
+"""Tests for the Taption Tests zero-execution gate (KPD-151 slice 5).
+
+The gate exists so a method-filter-0-execution run — a Swift Testing filter
+missing its trailing "()" that matches nothing yet exits 0, or a device run
+that "completed" without executing anything — can never be reported as PASS.
+These tests pin that contract. No device or Xcode is required.
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, str(Path(__file__).parent))
+from taption_tests_zero_execution_gate import (  # noqa: E402
+    ProofLogExecution,
+    count_proof_log_execution,
+    count_proof_log_execution_in_text,
+    count_xcresult_executed_tests,
+    evaluate_proof_log_texts,
+    evaluate_run_dir,
+    evaluate_xcresult_summary,
+    is_workflow_completed_event,
+)
+
+SCRIPT = Path(__file__).with_name("taption_tests_zero_execution_gate.py")
+
+
+def proof_log(*records: dict) -> str:
+    return "".join(json.dumps(r, sort_keys=True) + "\n" for r in records)
+
+
+class WorkflowEventClassificationTests(unittest.TestCase):
+    def test_non_terminal_workflow_completed_counts(self) -> None:
+        self.assertTrue(
+            is_workflow_completed_event("beta_device_test_basic_features_completed")
+        )
+        self.assertTrue(
+            is_workflow_completed_event(
+                "beta_device_test_stt_model_lifecycle_relaunch_completed"
+            )
+        )
+
+    def test_terminal_completed_does_not_count(self) -> None:
+        self.assertFalse(is_workflow_completed_event("beta_device_test_completed"))
+
+    def test_unrelated_events_do_not_count(self) -> None:
+        self.assertFalse(is_workflow_completed_event("beta_device_test_requested"))
+        self.assertFalse(is_workflow_completed_event("waveform_loaded"))
+        self.assertFalse(is_workflow_completed_event(None))
+
+
+class ProofLogExecutionCountTests(unittest.TestCase):
+    def test_terminal_only_run_has_zero_executed_units(self) -> None:
+        execution = count_proof_log_execution(
+            [
+                {"event": "beta_device_test_requested"},
+                {"event": "beta_device_test_completed", "status": "ok"},
+            ]
+        )
+        self.assertEqual(execution.executed_unit_count, 0)
+        self.assertEqual(execution.terminal_completed_count, 1)
+
+    def test_assertions_and_snapshots_and_workflows_count(self) -> None:
+        execution = count_proof_log_execution(
+            [
+                {"event": "beta_device_test_requested"},
+                {"event": "beta_device_test_assertion", "assertion": "a1"},
+                {"event": "beta_device_test_assertion", "assertion": "a2"},
+                {"event": "beta_device_test_visual_snapshot", "label": "x"},
+                {"event": "beta_device_test_basic_features_completed"},
+                {"event": "beta_device_test_completed", "status": "ok"},
+            ]
+        )
+        self.assertEqual(execution.assertion_count, 2)
+        self.assertEqual(execution.visual_snapshot_count, 1)
+        self.assertEqual(execution.workflow_completed_count, 1)
+        self.assertEqual(execution.executed_unit_count, 4)
+
+    def test_malformed_lines_are_counted_not_executed(self) -> None:
+        text = "not json\n" + proof_log({"event": "beta_device_test_assertion"})
+        execution = count_proof_log_execution_in_text(text)
+        self.assertEqual(execution.malformed_line_count, 1)
+        self.assertEqual(execution.executed_unit_count, 1)
+
+    def test_merge_sums_tallies(self) -> None:
+        a = ProofLogExecution(assertion_count=1)
+        b = ProofLogExecution(visual_snapshot_count=2)
+        merged = a.merge(b)
+        self.assertEqual(merged.executed_unit_count, 3)
+
+
+class XcresultCountTests(unittest.TestCase):
+    def test_total_test_count_top_level(self) -> None:
+        self.assertEqual(count_xcresult_executed_tests({"totalTestCount": 12}), 12)
+
+    def test_total_test_count_zero(self) -> None:
+        self.assertEqual(count_xcresult_executed_tests({"totalTestCount": 0}), 0)
+
+    def test_legacy_metrics_shape(self) -> None:
+        summary = {"metrics": {"testsCount": {"_value": "5"}}}
+        self.assertEqual(count_xcresult_executed_tests(summary), 5)
+
+    def test_sum_of_pass_fail_skip(self) -> None:
+        summary = {"passedTests": 3, "failedTests": 1, "skippedTests": 2}
+        self.assertEqual(count_xcresult_executed_tests(summary), 6)
+
+    def test_unknown_shape_returns_none(self) -> None:
+        self.assertIsNone(count_xcresult_executed_tests({"nope": True}))
+
+
+class EvaluateXcresultTests(unittest.TestCase):
+    def test_zero_total_fails(self) -> None:
+        result = evaluate_xcresult_summary({"totalTestCount": 0})
+        self.assertFalse(result.passed)
+        self.assertEqual(result.reason, "zero_execution_xcresult_total_test_count_0")
+
+    def test_positive_total_passes(self) -> None:
+        result = evaluate_xcresult_summary({"totalTestCount": 1})
+        self.assertTrue(result.passed)
+        self.assertEqual(result.reason, "")
+
+    def test_unavailable_fails_closed(self) -> None:
+        result = evaluate_xcresult_summary({"unrelated": 1})
+        self.assertFalse(result.passed)
+        self.assertEqual(result.reason, "xcresult_total_test_count_unavailable")
+
+    def test_below_min_fails(self) -> None:
+        result = evaluate_xcresult_summary({"totalTestCount": 2}, min_executed=5)
+        self.assertFalse(result.passed)
+        self.assertIn("below_min", result.reason)
+
+
+class EvaluateProofLogTests(unittest.TestCase):
+    def test_zero_execution_fails(self) -> None:
+        text = proof_log(
+            {"event": "beta_device_test_requested"},
+            {"event": "beta_device_test_completed", "status": "ok"},
+        )
+        result = evaluate_proof_log_texts([text])
+        self.assertFalse(result.passed)
+        self.assertEqual(
+            result.reason, "zero_execution_no_assertions_or_workflow_or_snapshot"
+        )
+
+    def test_one_assertion_passes(self) -> None:
+        text = proof_log(
+            {"event": "beta_device_test_assertion", "assertion": "a1"},
+            {"event": "beta_device_test_completed", "status": "ok"},
+        )
+        result = evaluate_proof_log_texts([text])
+        self.assertTrue(result.passed)
+        self.assertEqual(result.executed_unit_count, 1)
+
+
+class EvaluateRunDirTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.run_dir = Path(self._tmp.name)
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def _write(self, name: str, text: str) -> None:
+        (self.run_dir / name).write_text(text, encoding="utf-8")
+
+    def test_scans_manifest_listed_jsonl(self) -> None:
+        self._write(
+            "beta-device-test.jsonl",
+            proof_log({"event": "beta_device_test_assertion", "assertion": "a1"}),
+        )
+        manifest = {"files": [{"path": "beta-device-test.jsonl", "bytes": 1, "md5": "x"}]}
+        result = evaluate_run_dir(self.run_dir, manifest)
+        self.assertTrue(result.passed)
+        self.assertEqual(result.executed_unit_count, 1)
+
+    def test_no_proof_log_in_manifest_fails(self) -> None:
+        manifest = {"files": [{"path": "shot.png", "bytes": 1, "md5": "x"}]}
+        result = evaluate_run_dir(self.run_dir, manifest)
+        self.assertFalse(result.passed)
+        self.assertEqual(result.reason, "zero_execution_no_proof_log_in_manifest")
+
+    def test_path_traversal_ignored(self) -> None:
+        manifest = {"files": [{"path": "../evil.jsonl", "bytes": 1, "md5": "x"}]}
+        result = evaluate_run_dir(self.run_dir, manifest)
+        self.assertFalse(result.passed)
+
+
+class CliContractTests(unittest.TestCase):
+    def run_cli(self, *args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [sys.executable, str(SCRIPT), *args],
+            check=False,
+            text=True,
+            capture_output=True,
+        )
+
+    def test_xcresult_zero_exits_nonzero(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "summary.json"
+            path.write_text(json.dumps({"totalTestCount": 0}), encoding="utf-8")
+            result = self.run_cli("--xcresult-summary", str(path))
+        self.assertEqual(result.returncode, 1)
+        self.assertFalse(json.loads(result.stdout)["passed"])
+
+    def test_xcresult_positive_exits_zero(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "summary.json"
+            path.write_text(json.dumps({"totalTestCount": 9}), encoding="utf-8")
+            result = self.run_cli("--xcresult-summary", str(path))
+        self.assertEqual(result.returncode, 0)
+        self.assertTrue(json.loads(result.stdout)["passed"])
+
+    def test_proof_log_zero_exits_nonzero(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "proof.jsonl"
+            path.write_text(
+                proof_log({"event": "beta_device_test_completed", "status": "ok"}),
+                encoding="utf-8",
+            )
+            result = self.run_cli("--proof-log", str(path))
+        self.assertEqual(result.returncode, 1)
+
+    def test_min_executed_below_one_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "summary.json"
+            path.write_text(json.dumps({"totalTestCount": 9}), encoding="utf-8")
+            result = self.run_cli(
+                "--xcresult-summary", str(path), "--min-executed", "0"
+            )
+        self.assertEqual(result.returncode, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
