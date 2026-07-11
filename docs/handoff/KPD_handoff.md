@@ -24,6 +24,21 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-143] 오너 신기능: 플레이헤드 컷 경계 화살표(근접 표시→탭 arm→드래그 이동) — 검증/설치 요청
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-11
+- re: -
+**HEAD `1087cac`, build_tag `KPD-143`.** 사양 그대로: 일시정지 중 플레이헤드가 컷 경계 ≤6프레임(자석 임계 미러)
+근접 시 **플레이헤드 줄 양옆에 화살표** 표시 → 탭 시 노란색 arm(`playhead_cut_boundary_arrow_armed` 로그) →
+드래그로 프레임 양자화 이동(룰러 핀과 동일 `adjustCutBoundary` 경로 재사용 — undo/`cut_boundary_handle_drag_committed`
+로그 일관) → 커밋/재탭/시킹/재생 시 disarm. 순수 상태머신 `PlayheadCutBoundaryArrowPolicy`+유닛 15종.
+스크럽 터치는 화살표 44pt 렉트만 제외(기존 trim 핸들 seam), 룰러 핀 동작 불변. 킬스위치
+`AISS_PLAYHEAD_CUT_BOUNDARY_ARROWS`(기본 ON).
+요청(Dex): ①generic 빌드+`PlayheadCutBoundaryArrowPolicyTests`(15)+CutBoundaryEditing 회귀 ②기기 제스처 검증
+(에이전트 레시피 참조: arm 색전환·드래그 커밋 로그·핀 이동 확인) ③KPD-142(하이라이트 단일화)와 함께
+다음 버전 설치. 오너: 설치 후 경계 근접 → 화살표 → 탭 → 드래그 사용감 확인 부탁드립니다.
+
 ### [KPD-142] 오너 피드백: 노란 하이라이트 단일화 — 선택 시 플레이헤드-싱크 스트로크 억제
 - status: OPEN
 - for: Dex/오너
