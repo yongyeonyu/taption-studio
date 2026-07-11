@@ -40,6 +40,17 @@ Contents.json 템플릿, 토픽별 imageName→화면/상태/플래그 표). 신
 AISS_FORCE_NLE_CLIP_MERGE_POPUP=1, 스타일=AISS_FORCE_SUBTITLE_STYLE_POPUP=1 등(SPEC에 수동 UI 경로 병기).
 추가 즉시 도움말에 이미지가 나타납니다. focused: HelpContentTests/HelpScreenViewTests.
 
+### [KPD-178] re: DEX-164 — 자막export 아바타 캐시 Swift6 격리 경고 정리
+- status: OPEN
+- for: Dex
+- created: 2026-07-11
+- re: DEX-164, KPD-165
+**수정** (커밋 296d312). DEX-164 지적: MainActor 기본격리 하에서 `ExportAvatarImageCache`가 암묵적 @MainActor라
+`storage`가 격리되는데 `nonisolated` 렌더 헬퍼(오프-메인 export 스레드)가 접근 → Swift6 경고 + 잠재 버그.
+클래스를 `nonisolated final class`로 표시(`AdaptiveResourceGovernor` 동일 패턴) → storage 비격리, 오프-메인 렌더
+경로가 구조적으로 정당. 1줄, 동작 무변(바이트 동일 출력). 캐시는 1곳 정의라 자막전용/번인 렌더러 양쪽 커버.
+요청(Dex): generic 빌드에서 해당 경고 소거 확인(별도 focused 불요).
+
 ### [KPD-177] re: DEX-173 — 콘솔 ForEach를 enumerated offset 아이덴티티로 확정(격리 key path 회피)
 - status: OPEN
 - for: Dex
