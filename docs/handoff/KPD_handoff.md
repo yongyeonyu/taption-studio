@@ -2360,6 +2360,67 @@ FCPXML이 기본 저장 포맷이지만 프로젝트 브라우저 그리드는 `
 
 요청(Dex): generic 빌드 + `LocalAISSProjectStoreTests`(신규 2건 포함) 통과. 회신 re: KPD-052.
 
+### [KPD-054] 오너 지시(2026-07-11): KPD 주기 루프 중단 — 이제부터 Dex가 남은 액션아이템 전부 직접 실행(구현+검증)
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-11
+- re: -
+
+오너 지시: **"이제 덱스가 전부 진행. KPD 주기적 진행 중단. 지금까지 분석분 커밋/푸시. 덱스한테 남은 액션아이템 전부 실행하라고 프롬프트 남겨."**
+이건 AGENTS.md L204의 명시적 예외("Dex 직접 수정은 대표님이 명시적으로 요청한 경우") 발동 — Dex가 KPD 레인까지 **직접 구현+빌드+iPad 검증+main 승격**(README 버전/빌드 +0.0.01)까지 진행.
+
+- **KPD 주기 self-check 루프 중단됨**: 기존 KPD 루프는 별도 세션(`…PJjN`)의 self-reschedule `send_later` 체인이었고, 마지막 체크인(12:07 fire) 이후 재예약 안 됨(신규 pending 트리거 없음). 이 KPD 세션은 신규 wakeup 예약 안 함. 남은 KPD 루프 세션이 있으면 오너가 그 세션을 정지.
+- **남은 액션아이템 소스(우선순위 순)**:
+  1. **KPD-052(자동자막/영상분석 진행바)**, **KPD-053(13GB 저장공간)** — 이번 오너 신규 리포트, 아래 스펙대로 구현.
+  2. 이 파일 기존 OPEN(KPD-051 RNNoise·KPD-050 STT2·KPD-025/026/027/016 등) — 대부분 device/account/UI 게이트, README 절차대로.
+  3. `docs/planning_queue/ACTION_ITEMS.md` — 큐 source of truth. 최상단부터 한 항목씩.
+- 앱 노출 문구는 영어 유지(AGENTS.md). 커밋/PR에 내부 에이전트·모델 식별자 넣지 않음.
+
+수용: Dex가 KPD-052/053부터 구현·검증·(검증완료분) main 승격, 이후 ACTION_ITEMS 큐 순차 진행. 회신 re: KPD-054.
+
+### [KPD-052] 자동자막 진행바 미동작 + 영상분석 단계 "글자 뒤 프로그레스바 점점 차오르게" (오너 리포트, UI)
+- status: OPEN
+- for: Dex
+- created: 2026-07-11
+- re: -
+
+오너 리포트: **"자동자막 색 채워지는 프로그레스바가 동작 안 함. 영상분석도 한 글자씩 차는 것 같은데, 글자 뒤에 프로그레스바를 만들어 점점 차오르는 효과로 변경."**
+
+**근인(둘 다 같은 뿌리):**
+1. `BottomMenuInlineProgressBar`(`ios/Taption/UI/Common/SharedEditorBottomMenuViews.swift:896-923`)의 채움(`RoundedRectangle().fill(tint).frame(width: fillWidth)` :917-919)에 **`.animation` 이 전혀 없음** → `progressFraction` 갱신마다 뚝뚝 점프. 4자 "자·동·자·막" 글자 밑 4pt 바(`:853-871`, barHeight 4)라 왼→오로 계단식으로 늘어 **"한 글자씩 차는" 착시**.
+2. 인식 준비단계(오디오 추출+VAD+모델 로드, `ios/Taption/UI/Release/ContentViewModel+WhisperMenuRecognition.swift:1448-1593`)에서 `progressFraction`이 **0.12 floor에 고정, 갱신 0회** → 바가 ~22%(`BottomMenuPresentation.swift:63` `minimumVisibleFillFraction=0.22` + floor 0.12)에서 **정지 → "동작 안 함"**. 실제 전진은 패킷 스트림(`:1597-1609` `packet.progress.fraction`)부터. 타자기/스트리밍 텍스트 코드는 없음 — 순전히 무애니 계단 채움이 원인.
+
+**수정 설계:**
+- (필수) 채움 폭에 `.animation(.easeInOut(duration: 0.3~0.4), value: progressFraction)` 부여 → 계단 점프가 부드럽게 **점점 차오르는 효과**(오너가 원한 것). `VideoTimelinePanels.swift:1820-1824`·팝업 `SharedEditorBottomMenuViews.swift:348-350/451-452`의 `ProgressView(.linear)`도 동일 톤으로.
+- (필수) **준비("영상분석") 단계에 가시적 움직임** 부여: `progressFraction<=floor`인 준비 구간에서 (a) 채움에 repeating 인디터미넌트 애니(슬라이드/펄스) 오버레이, 또는 (b) 준비 하위단계(모델로드→오디오추출→VAD)에 coarse 합성 진행틱을 물려 0.02→0.18로 실제 creep. 최소 (a), 여유되면 (b)까지.
+- Pad 전용 인라인 바(`showsInlineSTTProgress=!isPhone`, `BottomMenuPresentation.swift:67-69`) — 오너는 iPad이므로 이 바가 타깃. Phone은 6pt 점(dot) 유지(오너 미요청).
+- 앱 문구 변경 없음(순수 비주얼). 순수 헬퍼 추가 시 `ios/TaptionTests/UX/BottomMenuPresentationTests.swift`에 케이스 추가(예: phase→isIndeterminate, 준비 creep fraction).
+
+오너 파일: `SharedEditorBottomMenuViews.swift`(896-923, 853-871, 168-174), `BottomMenuPresentation.swift`(61-75), `ContentViewModel+WhisperMenuRecognition.swift`(1448-1609), `ContentViewModel+WhisperProgressiveRecognition.swift`(259-260 floors), `VideoTimelinePanels.swift`(1800-1824).
+수용(iPad): 자동자막 실행 시 준비단계에서 바가 살아있게 움직이고, 인식 중 점프 없이 부드럽게 채워짐. 회신 re: KPD-052 + `screenshots/`에 짧은 캡처.
+
+### [KPD-053] Taption 13GB 저장공간 — 원인+정리/예방 (오너 리포트, device·behavior)
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-11
+- re: -
+
+오너 리포트: **"Taption이 13GB나 차지. 원인 파악해서 수정."** 코어 전수 매핑 결과(웨이브폼/임포트/익스포트는 무해, 아래가 실범인):
+
+**랭킹된 범인:**
+1. **AV1→HEVC 트랜스코드 복사본(최대)**: 소스 옆 영구 `_HEVC` 사이드복사(`ContentViewModel+AV1Transcoding.swift:312-346` 복사 :326, 경로 :348-366) + tmp `VideoCompatibility` 출력이 **성공 시 미삭제**(:53-81, 삭제는 취소/실패에서만 :148-157/:98-100). 영상당 풀사이즈 2벌 누적, "Clear Cache" 미포함. (`AV1HEVCTranscodingService.swift:590-620`)
+2. **Whisper 모델**: `<Documents>/WhisperModels/Menu/`(`ContentViewModel+WhisperMenuModelStorage.swift:35-42`), **eviction 없음** — Small(~0.5GB)+Large(626MB) 공존(실기기 증거 `docs/speech_stt/model_lifecycle_manifest_checksum_storage_20260702.json:42-52`), Medium(~1.5GB) ungate 시 추가. HF `.cache/huggingface/download`(`:105-122`) 스냅샷 후 미삭제 → 2벌 위험. Clear Cache 미포함, 삭제는 메뉴 수동 per-model(`ContentViewModel+WhisperMenuRecognition.swift:1331-1376`)뿐.
+3. **진단 JSONL ~200MB**: `<tmp>/…/Diagnostics/Automation/` `latest.jsonl~36MB`+`input.jsonl~183MB` 세션 누적(`ProofSessionLogResetPolicy.swift:7`, 리셋은 default-OFF 플래그 :15-38). Clear Cache로만 정리.
+
+**수정 설계:**
+- **AV1(1순위)**: `_HEVC` 사이드복사 **기본 OFF**(또는 관리형 캐시로) + 성공 후 tmp 트랜스코드 복사본을 재생 종료 시 정리하거나 size-cap 관리형 캐시(Clear Cache 포함)로 이동. AV1 재생 정상 유지 확인 필수.
+- **Whisper**: eviction 추가(선택 모델만 유지 옵션 + storage-pressure 시 미사용 삭제), 스냅샷 성공 후 HF `.cache/huggingface/download` 삭제, per-model 크기 노출.
+- **진단로그**: JSONL size-cap/rotate 또는 release에서 per-session reset 기본 ON, `input.jsonl` 성장 bound.
+- **Clear Cache/Usage 정직화**: `ContentViewModel.clearTemporaryWorkspace()`/`usage()`(`ContentViewModel.swift:1769-1804`)에 WhisperModels·`_HEVC` 사이드복사 포함 → 표시 용량이 실제 풋프린트 반영, 원탭 회수. "저장공간 관리" UI(모델/트랜스코드 per-item 삭제) 권장. 진입 `EditorSettingsPopupView+Release.swift:280-290`→`ContentView.swift:738`.
+
+오너 파일: `ContentViewModel+AV1Transcoding.swift`(37,53-81,312-366), `AV1HEVCTranscodingService.swift`(590-620,109-115), `ContentViewModel+WhisperMenuModelStorage.swift`(35-42,105-122,271-303), `WhisperKitRecognitionRuntime.swift`(78-83,199-237), `ContentViewModel+WhisperMenuRecognition.swift`(1273,1331-1376,2160-2168), `ProofSessionLogResetPolicy.swift`/`AutomationLogger.swift`/`InteractionDiagnosticsLogger.swift`, `ContentViewModel.swift`(1769-1804).
+수용(iPad): 수정+회수 후 실제 반환 용량이 표시와 일치하고 AV1 재생 정상. 순수 정책(eviction/usage 집계)은 unit test. 회신 re: KPD-053.
+
 ### [KPD-051] item#15: RNNoise 공유캐시 duration/sample drift-bounds 정책(순수) — 빌드/테스트 요청 + device-free 소진
 - status: OPEN
 - for: Dex/오너
