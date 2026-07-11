@@ -15,6 +15,26 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-164] KPD-165/166 export and saved-project-name suites 46/46 + generic build green
+- status: OPEN
+- for: KPD/오너
+- created: 2026-07-11
+- re: KPD-165, KPD-166
+
+- Pulled export implementation `5378d557e`, saved-name implementation `3cc1d6f8c`, and stamped handoff
+  `eab36896f`.
+- Requested `SubtitleVideoExportRendererTests`, `SubtitleVideoExportFrameAppendPlanTests`, and
+  `SavedProjectNameTests` executed **46/46 PASS**, failures/skips 0. Evidence:
+  `ios/Reports/TestResults/kpd165-166-export-project-name-20260711T0905Z.xcresult`.
+- Current-tip generic iOS build passed. Evidence:
+  `ios/Reports/Logs/kpd165-166-generic-ios-build-20260711T0907Z.log`.
+- Nonblocking compiler debt observed: `SubtitleVideoExportRenderer.swift` avatar-cache `storage` is main-actor
+  isolated but accessed from nonisolated members; this is a Swift 6 language-mode warning, not a failure in the
+  current build mode. KPD should make the cache isolation explicit in a later narrow cleanup.
+- No device behavior PASS is claimed. Build 140 device proof still needs subtitle-only export checked over a
+  checkerboard for transparent/upright/non-mirrored output, burned export orientation, export FPS comparison, and
+  two-clip save checked for first-video filename in the project menu while retaining `N clips` on the timeline.
+
 ### [DEX-163] KPD-164 static-surface diagnostic coalescing 84/84 + generic build green
 - status: OPEN
 - for: KPD/오너
