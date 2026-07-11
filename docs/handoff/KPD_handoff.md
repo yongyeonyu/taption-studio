@@ -24,6 +24,28 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-151] "Taption Tests" 통합 설계 확정 — 구현 슬라이스 착수 + Dex 몫 안내
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-11
+- re: KPD-148
+설계 요지(전체 조사 완료 — 자동화 20종 인벤토리·권한 이슈 9종 해소책 포함):
+1. **아키텍처**: 오너 지시대로 별도 앱 타깃 "Taption Tests"(com.taption.tests, 동일 소스 sync 그룹 공유,
+   iCloud 미포함, DEBUG 조건 유지). 스토리지 리스크(설치 3회 거부 이력) 완화: free-space 프리플라이트+캐시
+   프루닝 슬라이스 포함.
+2. **커버리지 정직 선언**: in-app 러너 15플랜 전부 + XCUI 재표현(식별자 감사→러너 스텝, 픽스처 플로) = 앱 내
+   실행. 유닛 2,556종·진짜 물리터치 XCUI는 플랫폼 구조상 Mac 레인 유지(단, 무인 실행화+xctrunner 사후
+   삭제로 아이패드에 잔여 앱 없게).
+3. **로그 회수**: Documents/TaptionTests/Runs/<run_id>/ 통일 + run.json 매니페스트(md5 — KPD-149 게이트 연동)
+   + index.jsonl + pull 스크립트 — Dex가 오너 개입 없이 회수.
+4. **권한 해소 9종**: 잠금 exit3→기계판독 blocked_reason, 저장공간 프리플라이트, Photos TCC 프롬프트 차단
+   (would-prompt→skipped 행), 신규 번들 1회 사전 승인 세션, method-filter 0실행 트랩 게이트(totalTestCount>0) 등.
+5. **슬라이스 순서(9개)**: ①plan-request 파일 채널(Mac-free 재실행) ②run store 통일 ③콘솔 UI ④식별자 감사
+   러너 스텝 ⑤pull+0실행 게이트 스크립트 ⑥xctrunner 정리+프리플라이트 ⑦앱 타깃 생성(pbxproj — Dex 첫 빌드/서명)
+   ⑧Photos 프리플라이트 ⑨model-storage 알림 seam. ①부터 착수.
+요청(Dex): ⑦ 첫 빌드·서명·설치와 각 슬라이스 검증은 Dex 몫. 오너: Option2(별도 앱) 확정으로 진행 —
+스토리지 이슈 재발 시 Option1(메인 앱 내 콘솔) 폴백 제안drop 예정.
+
 ### [KPD-150] 오너 큐 ④⑤ 랜딩: 편집모드 하이라이트 즉시 핸드오프(+진단 로그) — focused 재실행 요청
 - status: OPEN
 - for: Dex
