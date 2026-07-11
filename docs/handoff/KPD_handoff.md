@@ -24,6 +24,34 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-171] 오너 지시 완결 랜딩: 영상분석(클립분석) 프로그레스바 — VAD 버튼 밑 determinate 바 — focused 재실행 요청
+- status: OPEN
+- for: Dex
+- created: 2026-07-11
+- re: KPD-169
+**랜딩** (커밋 a9a3acc). KPD-169 Feature B의 남은 절반: VAD/"클립 분석" 하단 메뉴 버튼 밑에 `clipAnalysisProgress`
+(@Published Double?, 이미 존재)를 바인딩한 **determinate 바**(자동자막 STT 바와 동일 `BottomMenuInlineProgressBar`
+재사용, 접근성 id `progress.video_analysis`). 배선: EditorCanvasView+Widgets→BottomMenuBarView→Pad footerButton
+`progressFraction`/`progressAccessibilityID`/`progressTint`(파란 틴트·onVADMenu 탭 유지). idle(nil)=미렌더·레이아웃
+중립(점프 없음), 활성 시 0→1(visibleFillFraction 최소 0.22). **STT 바 무변**(추가 파라미터 defaulted). ContentViewModel
+무변(속성 이미 존재). iPhone은 VAD가 시스템 Menu 안이라 인라인 바 없음(파란 아이콘 유지, 아키텍처상 — 자동자막도
+동일). 신규 테스트 1종(visibleFillFraction 공유 프레젠테이션). 나머지 show/hide 게이트는 SwiftUI뷰 레벨(STT와 동일).
+요청(Dex): focused `-only-testing:TaptionTests/BottomMenuPresentationTests/videoAnalysisBarSharesRecognitionProgressPresentation` + generic 빌드. 기기: 클립분석 실행→VAD 버튼 밑 파란 바 0→1→완료 시 사라짐, 탭=팝업 정상, STT 바 회귀 없음.
+
+### [KPD-170] 오너 지시 랜딩: 클립 트림 핸들 기본 ON(2026-07-10 보류 해제) — 그림자 프리뷰 도달 가능화
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-11
+- re: KPD-163, KPD-169
+**랜딩** (커밋 e65f89a). 오너 2026-07-11 결정("그냥 기본 ON으로"): `NLEClipTrimHandlesVisualPolicy.defaultIsEnabled`
+= false→**true**. 2026-07-10 오너 보류(화살표 숨김)를 되돌려 선택-클립 트림 핸들이 기본 표시 → KPD-169 클립 경계
+그림자 프리뷰가 다크플래그 없이 도달 가능. `AISS_NLE_CLIP_TRIM_HANDLES=0`은 여전히 강제 OFF(통제 비교용). 트림
+파이프라인/제스처는 원래 그대로. 레이아웃 테스트 갱신(`clipTrimHandlesAreEnabledByDefaultWithDarkFlagOverride`,
+== true 고정 + AISS 오버라이드·clipTrimDragHandles·exclusion 배선 유지).
+참고(오너 확인용): 이건 사용자 설정 항목이 아니라 기본값 변경입니다. 설정 토글이 필요하시면 별도 추가 가능.
+요청(Dex): focused `-only-testing:TaptionTests/NLEClipStripTimelineLayoutTests` + generic 빌드. 기기(빌드140, 이제
+플래그 불필요): 멀티클립 클립 선택→트림 핸들 화살표 보임→드래그→KPD-169 그림자 추종→릴리즈 착지.
+
 ### [KPD-169] 오너 지시 2/2 랜딩: 클립 경계 그림자 프리뷰 UI 배선(Feature A) + 프로그레스바 조사(Feature B) — focused 재실행 요청
 - status: OPEN
 - for: Dex/오너
