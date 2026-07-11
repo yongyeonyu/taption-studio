@@ -46,12 +46,12 @@ enum NLEClipStripVisualStyle {
     static let selectedClipBoxStrokeLineWidth: CGFloat = 1.5
 }
 
-/// Clip length-adjust arrows on the selected NLE clip are deferred (owner
-/// 2026-07-10): the trim pipeline stays intact but the arrows are hidden by
-/// default. `AISS_NLE_CLIP_TRIM_HANDLES=1` re-enables them so device
-/// automation can still exercise the trim flows.
+/// Clip length-adjust arrows on the selected NLE clip. Re-enabled by default
+/// (owner 2026-07-11: reverses the 2026-07-10 deferral) so the clip-boundary
+/// shadow-preview (KPD-169) is reachable. `AISS_NLE_CLIP_TRIM_HANDLES=0` can
+/// still force them off for a controlled comparison.
 nonisolated enum NLEClipTrimHandlesVisualPolicy {
-    nonisolated static let defaultIsEnabled = false
+    nonisolated static let defaultIsEnabled = true
 
     nonisolated static let isEnabled: Bool = {
         guard let rawValue = getenv("AISS_NLE_CLIP_TRIM_HANDLES") else {

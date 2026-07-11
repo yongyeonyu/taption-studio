@@ -36,8 +36,11 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(segmentBoxSource.contains("lineWidth: NLEClipStripVisualStyle.selectedClipBoxStrokeLineWidth"))
     }
 
-    @Test func clipTrimHandlesAreHiddenByDefaultBehindDarkFlag() throws {
-        #expect(NLEClipTrimHandlesVisualPolicy.defaultIsEnabled == false)
+    @Test func clipTrimHandlesAreEnabledByDefaultWithDarkFlagOverride() throws {
+        // Owner 2026-07-11 reversed the 2026-07-10 deferral: trim handles ship on
+        // by default so the KPD-169 clip-boundary shadow-preview is reachable.
+        // The AISS_NLE_CLIP_TRIM_HANDLES override still exists for controlled off.
+        #expect(NLEClipTrimHandlesVisualPolicy.defaultIsEnabled == true)
 
         let timelineSource = try sourceText("Taption/UI/Release/VideoTimelinePanels.swift")
         let waveformSource = try sourceText("Taption/UI/Release/WaveformPanelView.swift")
