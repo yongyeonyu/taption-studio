@@ -236,7 +236,12 @@ struct WaveformPanelView: View {
         rulerHeight: CGFloat,
         dividerHeight: CGFloat
     ) -> some View {
-        if WaveformRetainedRenderWindowPolicy.isEnabled,
+        // Empty session (no media loaded): draw no ruler at all — a lone
+        // "00:00" tick over the placeholder reads as debris (owner 2026-07-11).
+        if videoState.duration <= 0, videoState.totalFrames <= 0 {
+            Color.clear
+                .frame(width: layout.viewportWidth, height: rulerHeight + dividerHeight)
+        } else if WaveformRetainedRenderWindowPolicy.isEnabled,
            let frameWindow = WaveformRetainedRenderWindowPolicy.frameWindow(
                 contentOffsetX: layout.contentOffsetX,
                 viewportWidth: layout.viewportWidth,
