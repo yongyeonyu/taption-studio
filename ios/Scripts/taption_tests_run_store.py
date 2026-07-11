@@ -40,6 +40,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from taption_tests_zero_execution_gate import (  # noqa: E402
     ZeroExecutionGateResult,
     evaluate_run_dir,
+    proof_log_paths_from_manifest,
+    scan_proof_workflow_status_in_texts,
 )
 
 MANIFEST_FILENAME = "run.json"
@@ -188,6 +190,9 @@ class VerifyResult:
     integrity_failures: list[str] = field(default_factory=list)
     duplicate_md5_groups: list[dict[str, Any]] = field(default_factory=list)
     gate: ZeroExecutionGateResult | None = None
+    # DEX-175: independent parse of the pulled proof-log terminal row. A verdict
+    # can never trust run.json's outcome alone — it must cross-check the proof.
+    workflow_failures: list[str] = field(default_factory=list)
 
     @property
     def integrity_passed(self) -> bool:
@@ -198,8 +203,15 @@ class VerifyResult:
         return self.gate is not None and self.gate.passed
 
     @property
+    def workflow_status_passed(self) -> bool:
+        return not self.workflow_failures
+
+    @property
     def passed(self) -> bool:
-        return self.integrity_passed and self.gate_passed
+        # Verdict = PASS only when integrity PASS, the zero-execution gate PASS,
+        # AND the proof terminal is a genuine success (DEX-175). A run.json that
+        # claims outcome=completed cannot override a proof terminal that failed.
+        return self.integrity_passed and self.gate_passed and self.workflow_status_passed
 
     def summary_dict(self) -> dict[str, Any]:
         return {
@@ -221,6 +233,8 @@ class VerifyResult:
             "duplicate_md5_groups": self.duplicate_md5_groups,
             "zero_execution_gate": self.gate.as_dict() if self.gate else None,
             "gate_passed": self.gate_passed,
+            "workflow_status_passed": self.workflow_status_passed,
+            "workflow_failures": self.workflow_failures,
             "passed": self.passed,
         }
 
@@ -237,12 +251,15 @@ class VerifyResult:
             f"integrity={'PASS' if self.integrity_passed else 'FAIL'}",
             f"zero_execution_gate={'PASS' if self.gate_passed else 'FAIL'} "
             f"(executed_unit_count={gate_count})",
+            f"workflow_status={'PASS' if self.workflow_status_passed else 'FAIL'}",
             f"verdict={'PASS' if self.passed else 'FAIL'}",
         ]
         for token in self.integrity_failures:
             lines.append(f"integrity_failure={token}")
         if self.gate and not self.gate.passed and self.gate.reason:
             lines.append(f"gate_failure={self.gate.reason}")
+        for token in self.workflow_failures:
+            lines.append(f"workflow_failure={token}")
         return lines
 
 
@@ -327,6 +344,22 @@ def verify_run(run_dir: Path, *, min_executed: int = 1) -> VerifyResult:
             result.integrity_failures.append(f"duplicate_md5_group:{digest}")
 
     result.gate = evaluate_run_dir(run_dir, manifest, min_executed=min_executed)
+
+    # DEX-175 verdict cross-check: independently parse the pulled proof-log
+    # terminal row(s). Even a wrong run.json (outcome=completed for a failed
+    # workflow) cannot make the verdict PASS — the proof is the source of truth.
+    proof_paths = proof_log_paths_from_manifest(run_dir, manifest)
+    texts: list[str] = []
+    for path in proof_paths:
+        try:
+            texts.append(path.read_text(encoding="utf-8"))
+        except OSError:
+            continue
+    workflow_status = scan_proof_workflow_status_in_texts(texts)
+    result.workflow_failures.extend(workflow_status.failure_tokens())
+    if workflow_status.failed and result.outcome_status == "completed":
+        # run.json disagrees with its own proof — the exact DEX-175 false PASS.
+        result.workflow_failures.append("run_json_outcome_contradicts_proof")
     return result
 
 

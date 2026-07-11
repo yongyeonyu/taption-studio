@@ -18,13 +18,17 @@ import unittest
 sys.path.insert(0, str(Path(__file__).parent))
 from taption_tests_zero_execution_gate import (  # noqa: E402
     ProofLogExecution,
+    ProofWorkflowStatus,
     count_proof_log_execution,
     count_proof_log_execution_in_text,
     count_xcresult_executed_tests,
     evaluate_proof_log_texts,
     evaluate_run_dir,
     evaluate_xcresult_summary,
+    is_any_workflow_completed_event,
     is_workflow_completed_event,
+    scan_proof_workflow_status,
+    scan_proof_workflow_status_in_texts,
 )
 
 SCRIPT = Path(__file__).with_name("taption_tests_zero_execution_gate.py")
@@ -92,6 +96,75 @@ class ProofLogExecutionCountTests(unittest.TestCase):
         b = ProofLogExecution(visual_snapshot_count=2)
         merged = a.merge(b)
         self.assertEqual(merged.executed_unit_count, 3)
+
+
+class ProofWorkflowStatusTests(unittest.TestCase):
+    """DEX-175: a FAILED workflow encoded under a `beta_device_test_completed`
+    event name (status field == "failed" / anomaly_count>0 / workflow row
+    status != "ok") must be detected as failed."""
+
+    def test_clean_completed_run_not_failed(self) -> None:
+        status = scan_proof_workflow_status(
+            [
+                {"event": "beta_device_test_assertion", "assertion": "a1", "status": "ok"},
+                {"event": "beta_device_test_basic_features_completed", "status": "ok"},
+                {"event": "beta_device_test_completed", "status": "ok"},
+            ]
+        )
+        self.assertFalse(status.failed)
+        self.assertEqual(status.failure_tokens(), [])
+
+    def test_completed_event_status_failed_is_failure(self) -> None:
+        # The build-141 shape: terminal completed row status == failed with
+        # anomaly_count>0 and a failed workflow row.
+        status = scan_proof_workflow_status(
+            [
+                {"event": "beta_device_test_basic_features_completed",
+                 "status": "failed", "anomaly_count": 16},
+                {"event": "beta_device_test_completed",
+                 "status": "failed", "anomaly_count": 16},
+            ]
+        )
+        self.assertTrue(status.failed)
+        tokens = status.failure_tokens()
+        self.assertIn("completed_status_failed", tokens)
+        self.assertIn("workflow_failure_count_2", tokens)
+        self.assertIn("anomaly_count_16", tokens)
+
+    def test_anomaly_count_alone_is_failure(self) -> None:
+        status = scan_proof_workflow_status(
+            [{"event": "beta_device_test_completed", "status": "ok", "anomaly_count": 3}]
+        )
+        self.assertTrue(status.failed)
+        self.assertIn("anomaly_count_3", status.failure_tokens())
+
+    def test_missing_terminal_status_is_failure(self) -> None:
+        status = scan_proof_workflow_status(
+            [{"event": "beta_device_test_completed"}]
+        )
+        self.assertTrue(status.failed)
+        self.assertIn("completed_status_missing", status.failure_tokens())
+
+    def test_failed_event_is_failure(self) -> None:
+        status = scan_proof_workflow_status(
+            [{"event": "beta_device_test_failed", "status": "failed"}]
+        )
+        self.assertTrue(status.failed)
+        self.assertIn("failed_event_count_1", status.failure_tokens())
+
+    def test_scan_in_texts_ignores_malformed(self) -> None:
+        text = "not json\n" + proof_log(
+            {"event": "beta_device_test_completed", "status": "failed"}
+        )
+        status = scan_proof_workflow_status_in_texts([text])
+        self.assertTrue(status.failed)
+
+    def test_is_any_workflow_completed_includes_terminal(self) -> None:
+        self.assertTrue(is_any_workflow_completed_event("beta_device_test_completed"))
+        self.assertTrue(
+            is_any_workflow_completed_event("beta_device_test_basic_features_completed")
+        )
+        self.assertFalse(is_any_workflow_completed_event("beta_device_test_requested"))
 
 
 class XcresultCountTests(unittest.TestCase):

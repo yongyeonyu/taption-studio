@@ -195,9 +195,19 @@ nonisolated enum BetaDeviceTestRunStore {
     // MARK: - Outcome mapping
 
     /// Derives the lifecycle outcome from the proof log's JSONL bytes.
-    /// Malformed lines are ignored; any `beta_device_test_failed` event wins
+    ///
+    /// Malformed lines are ignored. Any `beta_device_test_failed` event wins
     /// over `beta_device_test_completed`; neither present means the run never
     /// reached a terminal event (crash, kill, relaunch plan) → `aborted`.
+    ///
+    /// DEX-175 defense in depth: a failure can also be encoded *inside* a
+    /// `beta_device_test_completed` (or any `beta_device_test_<stage>_completed`)
+    /// row via its `status` FIELD being `failed`, an `anomaly_count` > 0, or a
+    /// workflow-completed row whose `status` != `ok`. The Mac analyzer
+    /// (`Scripts/analyze_beta_device_test.py`) fails such runs with
+    /// `completed_status_failed` / `workflow_failure_count_N`; the run.json
+    /// outcome MUST agree, so it is NEVER `completed` when the proof terminal
+    /// says failed. Reason tokens mirror the analyzer's exact semantics.
     static func outcome(fromProofLogData data: Data?) -> Outcome {
         guard let data, !data.isEmpty else {
             return Outcome(status: .aborted, reason: "proof_log_missing_or_empty")
@@ -205,6 +215,14 @@ nonisolated enum BetaDeviceTestRunStore {
         var sawCompleted = false
         var sawFailed = false
         var lastFailedStage: String?
+        // Terminal `beta_device_test_completed` status field ("ok" when the run
+        // genuinely passed; "failed" or missing when it did not). Last one wins.
+        var terminalCompletedStatus: String?
+        // Count of workflow `beta_device_test_<stage>_completed` rows (the
+        // terminal `beta_device_test_completed` included, matching the analyzer's
+        // `workflow_completed` set) whose `status` is present and != "ok".
+        var workflowFailureCount = 0
+        var maxAnomalyCount = 0
         let text = String(decoding: data, as: UTF8.self)
         for line in text.split(separator: "\n", omittingEmptySubsequences: true) {
             guard let object = try? JSONSerialization.jsonObject(with: Data(line.utf8)),
@@ -212,9 +230,17 @@ nonisolated enum BetaDeviceTestRunStore {
                   let event = record["event"] as? String else {
                 continue
             }
+            let status = record["status"] as? String
+            if isWorkflowCompletedEvent(event), let status, status != "ok" {
+                workflowFailureCount += 1
+            }
+            if let anomaly = intField(record["anomaly_count"]), anomaly > maxAnomalyCount {
+                maxAnomalyCount = anomaly
+            }
             switch event {
             case "beta_device_test_completed":
                 sawCompleted = true
+                terminalCompletedStatus = status
             case "beta_device_test_failed":
                 sawFailed = true
                 if let stage = record["stage"] as? String, !stage.isEmpty {
@@ -230,9 +256,43 @@ nonisolated enum BetaDeviceTestRunStore {
             return Outcome(status: .failed, reason: reason)
         }
         if sawCompleted {
+            // A terminal `completed` event whose status is not "ok" is a FAILED
+            // workflow reported under a "completed" event name — the DEX-175 bug.
+            if terminalCompletedStatus != "ok" {
+                return Outcome(
+                    status: .failed,
+                    reason: "completed_status_\(terminalCompletedStatus ?? "missing")"
+                )
+            }
+            if workflowFailureCount > 0 {
+                return Outcome(
+                    status: .failed,
+                    reason: "workflow_failure_count_\(workflowFailureCount)"
+                )
+            }
+            if maxAnomalyCount > 0 {
+                return Outcome(status: .failed, reason: "anomaly_count_\(maxAnomalyCount)")
+            }
             return Outcome(status: .completed, reason: nil)
         }
         return Outcome(status: .aborted, reason: "no_terminal_event")
+    }
+
+    /// True for a workflow `beta_device_test_<stage>_completed` event, matching
+    /// the Mac analyzer's `workflow_completed` set (which INCLUDES the terminal
+    /// `beta_device_test_completed`).
+    private static func isWorkflowCompletedEvent(_ event: String) -> Bool {
+        event.hasPrefix("beta_device_test_") && event.hasSuffix("_completed")
+    }
+
+    /// Best-effort non-boolean integer from a decoded JSON value.
+    private static func intField(_ value: Any?) -> Int? {
+        if let number = value as? NSNumber {
+            // Exclude JSON booleans, which bridge to NSNumber.
+            if CFGetTypeID(number) == CFBooleanGetTypeID() { return nil }
+            return number.intValue
+        }
+        return nil
     }
 
     // MARK: - Mirror plan

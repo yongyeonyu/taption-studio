@@ -87,6 +87,116 @@ def is_workflow_completed_event(event: Any) -> bool:
     )
 
 
+def is_any_workflow_completed_event(event: Any) -> bool:
+    """True for any `beta_device_test_<stage>_completed` event INCLUDING the
+    terminal `beta_device_test_completed`. Matches the Mac analyzer's
+    `workflow_completed` set (analyze_beta_device_test.py), which is what its
+    `workflow_failure_count_N` failure token is counted over."""
+    return (
+        isinstance(event, str)
+        and event.startswith(_WORKFLOW_PREFIX)
+        and event.endswith(_WORKFLOW_SUFFIX)
+    )
+
+
+@dataclass
+class ProofWorkflowStatus:
+    """Terminal workflow status scanned from beta device-test proof-log rows
+    (DEX-175). A run FAILED whenever the proof terminal encodes failure, even
+    if it is reported under a `beta_device_test_completed` event name:
+
+      * a `beta_device_test_failed` event appears, OR
+      * the terminal `beta_device_test_completed` row's `status` != "ok"
+        (missing status counts as failure, matching the analyzer), OR
+      * any workflow `_completed` row's `status` != "ok", OR
+      * an `anomaly_count` > 0 appears.
+
+    The failure tokens mirror the Mac analyzer's exact tokens
+    (`completed_status_failed`, `workflow_failure_count_N`,
+    `failed_event_count_N`, plus `anomaly_count_N`) so run.json, the pull
+    verdict, and the analyzer all agree.
+    """
+
+    saw_terminal_completed: bool = False
+    terminal_completed_status: str | None = None
+    terminal_failed_count: int = 0
+    workflow_failure_count: int = 0
+    max_anomaly_count: int = 0
+
+    @property
+    def failed(self) -> bool:
+        return (
+            self.terminal_failed_count > 0
+            or (self.saw_terminal_completed and self.terminal_completed_status != "ok")
+            or self.workflow_failure_count > 0
+            or self.max_anomaly_count > 0
+        )
+
+    def failure_tokens(self) -> list[str]:
+        tokens: list[str] = []
+        if self.terminal_failed_count > 0:
+            tokens.append(f"failed_event_count_{self.terminal_failed_count}")
+        if self.saw_terminal_completed and self.terminal_completed_status != "ok":
+            tokens.append(
+                f"completed_status_{self.terminal_completed_status or 'missing'}"
+            )
+        if self.workflow_failure_count > 0:
+            tokens.append(f"workflow_failure_count_{self.workflow_failure_count}")
+        if self.max_anomaly_count > 0:
+            tokens.append(f"anomaly_count_{self.max_anomaly_count}")
+        return tokens
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "saw_terminal_completed": self.saw_terminal_completed,
+            "terminal_completed_status": self.terminal_completed_status,
+            "terminal_failed_count": self.terminal_failed_count,
+            "workflow_failure_count": self.workflow_failure_count,
+            "max_anomaly_count": self.max_anomaly_count,
+            "failed": self.failed,
+            "failure_tokens": self.failure_tokens(),
+        }
+
+
+def scan_proof_workflow_status(records: Iterable[dict]) -> ProofWorkflowStatus:
+    """Scan already-parsed proof-log records for terminal workflow failure."""
+    status = ProofWorkflowStatus()
+    for record in records:
+        if not isinstance(record, dict):
+            continue
+        event = record.get("event")
+        st = record.get("status")
+        if is_any_workflow_completed_event(event) and st is not None and st != "ok":
+            status.workflow_failure_count += 1
+        anomaly = _coerce_int(record.get("anomaly_count"))
+        if anomaly is not None and anomaly > status.max_anomaly_count:
+            status.max_anomaly_count = anomaly
+        if event == "beta_device_test_completed":
+            status.saw_terminal_completed = True
+            status.terminal_completed_status = st if isinstance(st, str) else None
+        elif event == "beta_device_test_failed":
+            status.terminal_failed_count += 1
+    return status
+
+
+def scan_proof_workflow_status_in_texts(texts: Iterable[str]) -> ProofWorkflowStatus:
+    """Parse JSONL proof-log strings and scan for terminal workflow failure.
+    Malformed lines are ignored (they never encode a genuine PASS)."""
+    records: list[dict] = []
+    for text in texts:
+        for line in text.splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                record = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(record, dict):
+                records.append(record)
+    return scan_proof_workflow_status(records)
+
+
 def count_xcresult_executed_tests(summary: Any) -> int | None:
     """Extract the executed-test count from an xcresult / Swift Testing summary.
 

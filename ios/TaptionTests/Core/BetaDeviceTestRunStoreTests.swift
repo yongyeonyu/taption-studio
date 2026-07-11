@@ -122,6 +122,50 @@ struct BetaDeviceTestRunStoreTests {
         #expect(outcome.reason == "beta_device_test_failed_event")
     }
 
+    @Test func completedEventWithStatusFailedMapsToFailed() {
+        // DEX-175: a FAILED workflow reported under a `beta_device_test_completed`
+        // event name (status FIELD == "failed") must map outcome -> failed, never
+        // completed — mirroring the Mac analyzer's `completed_status_failed`.
+        let outcome = outcome(fromLines: [
+            #"{"event": "beta_device_test_requested", "status": "started"}"#,
+            #"{"event": "beta_device_test_basic_features_completed", "status": "failed", "anomaly_count": 16}"#,
+            #"{"event": "beta_device_test_completed", "status": "failed", "anomaly_count": 16}"#
+        ])
+
+        #expect(outcome.status == .failed)
+        #expect(outcome.reason == "completed_status_failed")
+    }
+
+    @Test func completedEventWithAnomalyCountMapsToFailed() {
+        let outcome = outcome(fromLines: [
+            #"{"event": "beta_device_test_completed", "status": "ok", "anomaly_count": 3}"#
+        ])
+
+        #expect(outcome.status == .failed)
+        #expect(outcome.reason == "anomaly_count_3")
+    }
+
+    @Test func workflowCompletedFailureWithOkTerminalMapsToFailed() {
+        // Terminal completed says ok, but an intermediate workflow row failed.
+        let outcome = outcome(fromLines: [
+            #"{"event": "beta_device_test_basic_features_completed", "status": "failed"}"#,
+            #"{"event": "beta_device_test_completed", "status": "ok"}"#
+        ])
+
+        #expect(outcome.status == .failed)
+        #expect(outcome.reason == "workflow_failure_count_1")
+    }
+
+    @Test func genuinelySuccessfulCompletedRowStaysCompleted() {
+        let outcome = outcome(fromLines: [
+            #"{"event": "beta_device_test_basic_features_completed", "status": "ok", "anomaly_count": 0}"#,
+            #"{"event": "beta_device_test_completed", "status": "ok", "anomaly_count": 0}"#
+        ])
+
+        #expect(outcome.status == .completed)
+        #expect(outcome.reason == nil)
+    }
+
     @Test func missingTerminalEventMapsToAborted() {
         let outcome = outcome(fromLines: [
             #"{"event": "beta_device_test_requested", "status": "started"}"#

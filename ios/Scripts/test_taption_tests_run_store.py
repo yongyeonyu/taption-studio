@@ -47,6 +47,20 @@ PROOF_ZERO = "\n".join(
         json.dumps({"event": "beta_device_test_completed", "status": "ok"}),
     ]
 ).encode("utf-8")
+# DEX-175 build-141 shape: work executed (so the zero-execution gate PASSES),
+# but the terminal `beta_device_test_completed` row encodes FAILURE via its
+# status field == "failed" (anomaly_count>0, workflow row failed). run.json
+# still (wrongly) claims outcome=completed; the verdict must FAIL anyway.
+PROOF_COMPLETED_STATUS_FAILED = "\n".join(
+    [
+        json.dumps({"event": "beta_device_test_requested", "status": "started"}),
+        json.dumps({"event": "beta_device_test_assertion", "assertion": "a1", "status": "ok"}),
+        json.dumps({"event": "beta_device_test_basic_features_completed",
+                    "status": "failed", "anomaly_count": 16}),
+        json.dumps({"event": "beta_device_test_completed",
+                    "status": "failed", "anomaly_count": 16}),
+    ]
+).encode("utf-8")
 
 
 class IndexParsingTests(unittest.TestCase):
@@ -199,6 +213,26 @@ class VerifyRunTests(unittest.TestCase):
         self.assertTrue(result.integrity_passed)
         self.assertFalse(result.gate_passed)
         self.assertFalse(result.passed)
+
+    def test_good_run_verdict_workflow_status_passes(self) -> None:
+        # A genuinely-successful completed run keeps a PASS verdict.
+        result = verify_run(self._make_run())
+        self.assertTrue(result.workflow_status_passed)
+        self.assertEqual(result.workflow_failures, [])
+
+    def test_completed_status_failed_fails_verdict_despite_run_json(self) -> None:
+        # The DEX-175 false PASS: run.json outcome=completed, gate PASS, but the
+        # proof terminal is a failed workflow. Verdict MUST be FAIL.
+        result = verify_run(self._make_run(proof=PROOF_COMPLETED_STATUS_FAILED))
+        self.assertTrue(result.integrity_passed)
+        self.assertTrue(result.gate_passed)
+        self.assertFalse(result.workflow_status_passed)
+        self.assertFalse(result.passed)
+        self.assertTrue(
+            any("completed_status_failed" in f for f in result.workflow_failures)
+        )
+        self.assertIn("workflow_failure_count_2", result.workflow_failures)
+        self.assertIn("run_json_outcome_contradicts_proof", result.workflow_failures)
 
     def test_missing_manifest_fails(self) -> None:
         empty = self.root / "empty"
