@@ -194,7 +194,7 @@ struct TestConsoleView: View {
                     Spacer()
                     Text(row.decision.token)
                         .font(.caption)
-                        .foregroundStyle(row.decision.allowsRun ? .secondary : .red)
+                        .foregroundStyle(row.decision.allowsRun ? Color.secondary : Color.red)
                 }
                 Text(row.decision.reason)
                     .font(.caption2)
