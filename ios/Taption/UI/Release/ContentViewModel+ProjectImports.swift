@@ -1751,9 +1751,10 @@ extension ContentViewModel {
            let photoLibraryVideoIdentifier {
             replaceSelectedPhotoLibraryVideo(with: photoLibraryVideoIdentifier)
             if !restoresAutosavedNLETimeline {
-                Task { [weak self] in
-                    await self?.handlePhotoLibraryVideoSelection(localIdentifier: photoLibraryVideoIdentifier)
-                }
+                restoreRecentMediaSessionPhotoVideo(
+                    localIdentifier: photoLibraryVideoIdentifier,
+                    displayName: entry.displayName
+                )
             }
         }
 
@@ -1766,6 +1767,56 @@ extension ContentViewModel {
             lastTemporarySaveAt: entry.lastTemporarySaveAt
         )
         restoreRecentAutosaveNLETimelineIfAvailable(for: entry)
+    }
+
+    /// Reattaches playback for a recent mixed-media session's Photos video.
+    /// Mirrors `restorePhotoLibraryVideoForProjectLoad`: the persisted
+    /// identifier is the session's durable identity, so a failed asset load
+    /// (revoked access, re-synced library, simulator without the asset) must
+    /// NOT clear `selectedPhotoLibraryVideoIdentifier` the way the
+    /// user-initiated picker failure path (`handlePhotoLibraryVideoOpenFailure`)
+    /// does — it only reports that playback is unavailable.
+    private func restoreRecentMediaSessionPhotoVideo(
+        localIdentifier: String,
+        displayName: String
+    ) {
+        let requestID = UUID()
+        photoLibraryVideoLoadRequestID = requestID
+        statusMessage = AppUIStrings.photoVideoOpeningMessage
+        logAutomation(
+            "photo_video_open_requested",
+            fields: [
+                "source": .string("recent_media_session"),
+                "has_identifier": .bool(true),
+                "status": .string("requested")
+            ]
+        )
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                let video = try await self.photoLibraryVideoProjectLoader(localIdentifier)
+                guard self.photoLibraryVideoLoadRequestID == requestID,
+                      Self.photoLibraryIdentifiersMatch(
+                        self.selectedPhotoLibraryVideoIdentifier,
+                        localIdentifier
+                      ) else {
+                    return
+                }
+                self.loadPhotoLibraryVideo(video)
+            } catch {
+                guard self.photoLibraryVideoLoadRequestID == requestID else { return }
+                self.statusMessage = AppUIStrings.photoVideoOpenFailed(error.localizedDescription)
+                self.logAutomation(
+                    "recent_media_session_photo_video_unavailable",
+                    fields: [
+                        "filename": .string(displayName),
+                        "source": .string("recent_media_session"),
+                        "status": .string("error"),
+                        "reason": .string(error.localizedDescription)
+                    ]
+                )
+            }
+        }
     }
 
     private func hasRecentAutosavedNLETimeline(for entry: RecentProjectEntry) -> Bool {
