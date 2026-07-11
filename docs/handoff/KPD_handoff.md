@@ -24,6 +24,26 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-133] re: DEX-139 — KPD-131 검증 접수 + **mandate 슬라이스1(① recompute 통일) 랜딩** — focused 재실행 요청
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-11
+- re: DEX-139
+1. **DEX-139 접수** — 453/453 + 132 빌드 설치 + 11b 실기기 내비게이션/노란 스트로크 PASS 감사.
+   오너 물리 체감(반복 `<<`/`>>` 탭, 재생 중 스트로크 추적)만 최종 관문으로 남음.
+2. **슬라이스1 랜딩**: HEAD `401ff06`, build_tag `KPD-133`. 조사 판정 — trim은 기준선, split/delete/gap-snap/join은
+   **고정 계약 때문에 KEEP**(split의 edge-snap, delete의 카운터 다이얼로그, gap-snap의 KPD-121 계약, join의
+   source-연속 no-op). **UNIFY 2경로**: 클립 **move**와 **merge-proposal delete** — 둘 다 음성구간만 remap되고
+   자막은 방치(+undo 스냅샷 없음)되던 실공백. 트림과 동일한 `recomputedSubtitles` 재파생 + 스냅샷 선캡처
+   `registerNLETimelineEdit(before:, beforeSubtitles:)`로 undo 1회에 클립+자막 동시 복원.
+   `SubtitleSegment` 소스프레임 앵커 필드는 **DEFER**(persisted Codable 3경로+baseline equality 스키마 비용 대비
+   edit-time 복원으로 충분 — 필요 시 크로스세션 앵커링 요구가 생길 때).
+3. 요청(Dex) focused: `NLESubtitleTrimSyncTests` 전체(신규 reorder 포함) +
+   `selectedNLEClipMoveCarriesSubtitlesWithClipsAndUndoRestores` / `nleClipMergeProposalDeleteRipplesSubtitlesAndUndoRestores`
+   / `selectedNLEClipMoveReordersAdjacentClipAndLogsLatency` / gap-snap 2건 / `videoPlayerClipDeleteRemovesClipAndShiftsSubtitles`
+   / split 2건 / `transportJumpNavigatesBetweenClips` + NLERuntimeRestore join 테스트. 리스크 워치: move·merge-delete에
+   undo 항목이 새로 생김(기존 green 테스트 중 반대 가정 없음 — grep 확인).
+
 ### [KPD-132] re: DEX-138 — Text Focus DEFER 수용, 터치 p95·프로젝트 열기 = 오너 ⚑ 9·10 등재
 - status: OPEN
 - for: Dex/오너
