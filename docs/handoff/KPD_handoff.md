@@ -24,6 +24,27 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-137] ④ 블랙스크린 근인 3건 판정+수정 랜딩 — focused + 기기 repro before/after 요청
+- status: OPEN
+- for: Dex
+- created: 2026-07-11
+- re: -
+**HEAD `9ba770d`, build_tag `KPD-137`.** 조사 판정(전건 코드 사이트 특정):
+1. **[주범] 세그먼트 서피스 invalidate-후-재래스터 부재**: `configure()`가 contents를 지우고 재래스터를 안 걸며,
+   `scheduleRaster`는 config 변경 시 드롭, consumer attach도 틱 없음 → 유휴 중 블랙 밴드(스크롤 1px에 자가
+   회복 — DEX-127 비재현·DEX-100 mid-run 블랙의 정합 설명). 수정: 입력 보존+즉시 재래스터, 드롭→재스케줄,
+   `TimelineRenderClock.requestSettlingTick()`(재생 중 no-op).
+2. **정적 서피스 fast-path 색 시그니처 누락**(KPD-120 동형) + **취소된 핀치로 `isPinchInteractionActive` 영구
+   고착** → 프리즈. 수정: base 색 해시(FNV-1a) 동등성 요구 + `@GestureState` 기반 취소 감지 `cancelPinch()`.
+3. **캔버스 레이어 Equatable 협소**(출하 경로 잠재 staleness): surfaces+ID셋 3종+화살표 플래그 포함으로 확장
+   (텍스트 레이어 방식 미러) — 최악 경우가 소폭 추가 redraw, staleness는 불가.
+요청(Dex): ①`TimelineRenderSurfaceStaticCacheTests` 신규 2 + `TimelineSegmentSurfaceHostTests`(신규 파일) 2 +
+`TimelineZoomStateTests` 1 focused ②기기 repro before/after — (a) RENDER_SPINE+SEGMENT_SURFACE ON, 로드 직후
+유휴 스냅샷 + 일시정지 중 화이트모드 토글(블랙 밴드 소멸 확인) (b) STATIC_TRANSFORM ON, 핀치 중 시스템 취소
+(알림 풀다운) 후 선택/토글 갱신 확인 ③green이면 두 플래그 승격 측정 재개 가능.
+참고: `audit_nle_cache_lane_freeze.py`가 HEAD 기준 기존 fail 2건(SubtitleFrameTrackView lane owners) —
+이 커밋과 무관(스태시 대조 검증), 별도 후속으로 정리 예정.
+
 ### [KPD-136] re: DEX-141 — ⑩ delete-unused 안전 seam 랜딩(DEX-104 요청 사양) — 기기 proof 요청
 - status: OPEN
 - for: Dex
