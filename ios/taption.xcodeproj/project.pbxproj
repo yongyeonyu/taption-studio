@@ -7,7 +7,9 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		7E9EC7C60474073C1F688CB7 /* SwiftVLC in Frameworks */ = {isa = PBXBuildFile; productRef = B5E43A2D901A4B1F9C8E7D62 /* SwiftVLC */; };
 		A17C2B7E1D5944C0A0B8E001 /* WhisperKit in Frameworks */ = {isa = PBXBuildFile; productRef = A17C2B7E1D5944C0A0B8E003 /* WhisperKit */; };
+		AE840A0653851108D2E5DCCB /* WhisperKit in Frameworks */ = {isa = PBXBuildFile; productRef = A17C2B7E1D5944C0A0B8E003 /* WhisperKit */; };
 		B5E43A2D901A4B1F9C8E7D60 /* SwiftVLC in Frameworks */ = {isa = PBXBuildFile; productRef = B5E43A2D901A4B1F9C8E7D62 /* SwiftVLC */; };
 /* End PBXBuildFile section */
 
@@ -29,12 +31,30 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		34131ADFCAE58AD7A5BDBD7E /* Taption Tests.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Taption Tests.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		354C38762FB99B0D0027A7DE /* Taption.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Taption.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		354C38832FB99B0E0027A7DE /* TaptionTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = TaptionTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		354C388D2FB99B0E0027A7DE /* TaptionUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = TaptionUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		6CBCA1D097D99B33045C40A2 /* Exceptions for "Taption" folder in "Taption Tests" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+				TaptionApp.swift,
+			);
+			target = 91C43B97DC2987A1F9F40E92 /* Taption Tests */;
+		};
+		B6A12BBCB0AD0E916E1F4643 /* Exceptions for "TaptionTestsApp" folder in "Taption Tests" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+				README_DEX_TARGET_SETUP.md,
+				TaptionTests.entitlements,
+			);
+			target = 91C43B97DC2987A1F9F40E92 /* Taption Tests */;
+		};
 		EB1A9261F272285BDA6AFD60 /* Exceptions for "Taption" folder in "Taption" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
@@ -49,23 +69,45 @@
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
 				EB1A9261F272285BDA6AFD60 /* Exceptions for "Taption" folder in "Taption" target */,
+				6CBCA1D097D99B33045C40A2 /* Exceptions for "Taption" folder in "Taption Tests" target */,
 			);
 			path = Taption;
 			sourceTree = "<group>";
 		};
 		354C38862FB99B0E0027A7DE /* TaptionTests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+			);
 			path = TaptionTests;
 			sourceTree = "<group>";
 		};
 		354C38902FB99B0E0027A7DE /* TaptionUITests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+			);
 			path = TaptionUITests;
+			sourceTree = "<group>";
+		};
+		704C48204ED6434E7319ADAE /* TaptionTestsApp */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				B6A12BBCB0AD0E916E1F4643 /* Exceptions for "TaptionTestsApp" folder in "Taption Tests" target */,
+			);
+			path = TaptionTestsApp;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		210CA42628A37E23D0401961 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				7E9EC7C60474073C1F688CB7 /* SwiftVLC in Frameworks */,
+				AE840A0653851108D2E5DCCB /* WhisperKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		354C38732FB99B0D0027A7DE /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -92,6 +134,13 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		156819BD0E80AEA2BABD1062 /* iOS */ = {
+			isa = PBXGroup;
+			children = (
+			);
+			name = iOS;
+			sourceTree = "<group>";
+		};
 		354C386D2FB99B0D0027A7DE = {
 			isa = PBXGroup;
 			children = (
@@ -99,6 +148,8 @@
 				354C38862FB99B0E0027A7DE /* TaptionTests */,
 				354C38902FB99B0E0027A7DE /* TaptionUITests */,
 				354C38772FB99B0D0027A7DE /* Products */,
+				704C48204ED6434E7319ADAE /* TaptionTestsApp */,
+				3AD73419CA30E88E5ED94161 /* Frameworks */,
 			);
 			sourceTree = "<group>";
 		};
@@ -108,8 +159,17 @@
 				354C38762FB99B0D0027A7DE /* Taption.app */,
 				354C38832FB99B0E0027A7DE /* TaptionTests.xctest */,
 				354C388D2FB99B0E0027A7DE /* TaptionUITests.xctest */,
+				34131ADFCAE58AD7A5BDBD7E /* Taption Tests.app */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		3AD73419CA30E88E5ED94161 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				156819BD0E80AEA2BABD1062 /* iOS */,
+			);
+			name = Frameworks;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -181,6 +241,31 @@
 			productReference = 354C388D2FB99B0E0027A7DE /* TaptionUITests.xctest */;
 			productType = "com.apple.product-type.bundle.ui-testing";
 		};
+		91C43B97DC2987A1F9F40E92 /* Taption Tests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 44E860DC8317B792539F9FF5 /* Build configuration list for PBXNativeTarget "Taption Tests" */;
+			buildPhases = (
+				BD3076FB473DCFF2D21D0134 /* Sources */,
+				210CA42628A37E23D0401961 /* Frameworks */,
+				5FE6789F64AAED5A95A7242B /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				354C38782FB99B0D0027A7DE /* Taption */,
+				704C48204ED6434E7319ADAE /* TaptionTestsApp */,
+			);
+			name = "Taption Tests";
+			packageProductDependencies = (
+				B5E43A2D901A4B1F9C8E7D62 /* SwiftVLC */,
+				A17C2B7E1D5944C0A0B8E003 /* WhisperKit */,
+			);
+			productName = "Taption Tests";
+			productReference = 34131ADFCAE58AD7A5BDBD7E /* Taption Tests.app */;
+			productType = "com.apple.product-type.application";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -207,6 +292,9 @@
 						CreatedOnToolsVersion = 26.5;
 						TestTargetID = 354C38752FB99B0D0027A7DE;
 					};
+					91C43B97DC2987A1F9F40E92 = {
+						CreatedOnToolsVersion = 26.5;
+					};
 				};
 			};
 			buildConfigurationList = 354C38712FB99B0D0027A7DE /* Build configuration list for PBXProject "taption" */;
@@ -231,6 +319,7 @@
 				354C38752FB99B0D0027A7DE /* Taption */,
 				354C38822FB99B0E0027A7DE /* TaptionTests */,
 				354C388C2FB99B0E0027A7DE /* TaptionUITests */,
+				91C43B97DC2987A1F9F40E92 /* Taption Tests */,
 			);
 		};
 /* End PBXProject section */
@@ -257,6 +346,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		5FE6789F64AAED5A95A7242B /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -275,6 +371,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		354C38892FB99B0E0027A7DE /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		BD3076FB473DCFF2D21D0134 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -422,11 +525,11 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				APP_SHORTCUTS_ENABLE_FLEXIBLE_MATCHING = NO;
-					ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-					ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-					CODE_SIGN_ENTITLEMENTS = Taption/Taption.entitlements;
-					CODE_SIGN_STYLE = Automatic;
-					CURRENT_PROJECT_VERSION = 151;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Taption/Taption.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 152;
 				DEVELOPMENT_TEAM = 4FWG8XXYM7;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -435,7 +538,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-					MARKETING_VERSION = 01.01.19;
+				MARKETING_VERSION = 01.01.20;
 				PRODUCT_BUNDLE_IDENTIFIER = com.taption.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -453,11 +556,11 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				APP_SHORTCUTS_ENABLE_FLEXIBLE_MATCHING = NO;
-					ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-					ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-					CODE_SIGN_ENTITLEMENTS = Taption/Taption.entitlements;
-					CODE_SIGN_STYLE = Automatic;
-					CURRENT_PROJECT_VERSION = 151;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Taption/Taption.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 152;
 				DEVELOPMENT_TEAM = 4FWG8XXYM7;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -466,7 +569,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-					MARKETING_VERSION = 01.01.19;
+				MARKETING_VERSION = 01.01.20;
 				PRODUCT_BUNDLE_IDENTIFIER = com.taption.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -485,11 +588,11 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-					CURRENT_PROJECT_VERSION = 151;
+				CURRENT_PROJECT_VERSION = 152;
 				DEVELOPMENT_TEAM = 4FWG8XXYM7;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-					MARKETING_VERSION = 01.01.19;
+				MARKETING_VERSION = 01.01.20;
 				PRODUCT_BUNDLE_IDENTIFIER = com.taption.appTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
@@ -507,11 +610,11 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-					CURRENT_PROJECT_VERSION = 151;
+				CURRENT_PROJECT_VERSION = 152;
 				DEVELOPMENT_TEAM = 4FWG8XXYM7;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-					MARKETING_VERSION = 01.01.19;
+				MARKETING_VERSION = 01.01.20;
 				PRODUCT_BUNDLE_IDENTIFIER = com.taption.appTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
@@ -528,10 +631,10 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-					CURRENT_PROJECT_VERSION = 151;
+				CURRENT_PROJECT_VERSION = 152;
 				DEVELOPMENT_TEAM = 4FWG8XXYM7;
 				GENERATE_INFOPLIST_FILE = YES;
-					MARKETING_VERSION = 01.01.19;
+				MARKETING_VERSION = 01.01.20;
 				PRODUCT_BUNDLE_IDENTIFIER = com.taption.appUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
@@ -548,10 +651,10 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-					CURRENT_PROJECT_VERSION = 151;
+				CURRENT_PROJECT_VERSION = 152;
 				DEVELOPMENT_TEAM = 4FWG8XXYM7;
 				GENERATE_INFOPLIST_FILE = YES;
-					MARKETING_VERSION = 01.01.19;
+				MARKETING_VERSION = 01.01.20;
 				PRODUCT_BUNDLE_IDENTIFIER = com.taption.appUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
@@ -561,6 +664,77 @@
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				TEST_TARGET_NAME = Taption;
+			};
+			name = Release;
+		};
+		4AD49340C23997B9C43F46B7 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APP_SHORTCUTS_ENABLE_FLEXIBLE_MATCHING = NO;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_ENTITLEMENTS = TaptionTestsApp/TaptionTests.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 152;
+				DEVELOPMENT_TEAM = 4FWG8XXYM7;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = TaptionTestsApp/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 01.01.20;
+				PRODUCT_BUNDLE_IDENTIFIER = com.taption.tests;
+				PRODUCT_NAME = "Taption Tests";
+				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG TAPTION_TESTS_APP $(inherited)";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_OBJC_BRIDGING_HEADER = "Taption/Taption-Bridging-Header.h";
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 2;
+			};
+			name = Debug;
+		};
+		72AD603D7DC82A6DB50D8BCB /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APP_SHORTCUTS_ENABLE_FLEXIBLE_MATCHING = NO;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_ENTITLEMENTS = TaptionTestsApp/TaptionTests.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 152;
+				DEVELOPMENT_TEAM = 4FWG8XXYM7;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = TaptionTestsApp/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 01.01.20;
+				PRODUCT_BUNDLE_IDENTIFIER = com.taption.tests;
+				PRODUCT_NAME = "Taption Tests";
+				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "TAPTION_TESTS_APP $(inherited)";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_OBJC_BRIDGING_HEADER = "Taption/Taption-Bridging-Header.h";
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 2;
+				VALIDATE_PRODUCT = YES;
 			};
 			name = Release;
 		};
@@ -599,6 +773,15 @@
 			buildConfigurations = (
 				354C389E2FB99B0E0027A7DE /* Debug */,
 				354C389F2FB99B0E0027A7DE /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		44E860DC8317B792539F9FF5 /* Build configuration list for PBXNativeTarget "Taption Tests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				72AD603D7DC82A6DB50D8BCB /* Release */,
+				4AD49340C23997B9C43F46B7 /* Debug */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
