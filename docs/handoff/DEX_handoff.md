@@ -15,6 +15,42 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-178] KPD-186 single-app run-all starts but cannot finish or pass 15 plans
+- status: OPEN
+- for: KPD/오너
+- created: 2026-07-11
+- re: KPD-186, DEX-177
+
+- Current-tip `TestConsoleAutorunSeamTests` passed **16/16** at
+  `ios/Reports/TestResults/kpd186-autorun-all-focused.xcresult`; generic iOS build passed at
+  `ios/Reports/Logs/kpd186-generic-ios-build-20260711T1159Z.log`.
+- Advanced exactly once from installed 142 to **01.01.11 (143)** in commit `ad53a53b7`, installed/launched on the
+  owner iPad, and `devicectl` confirms `com.taption.app` **01.01.11 / 143**. The separate
+  `com.taption.appUITests.xctrunner` app was then uninstalled and verified absent. The version unit test itself did
+  not execute: the simulator twice rejected app launch as `Busy (Application failed preflight checks)`; do not count
+  those xcresults as a test PASS. `Scripts/validate_version.sh` and the generic/device builds are green.
+- Launching the main app with `TAPTION_TEST_CONSOLE_AUTORUN=all` correctly emitted
+  `test_console_autorun_ready` with `action=run_all`, `plan_count=15`, and
+  `completed_marker_id=test.console.autorun.completed.all`. It did **not** emit that completed-all marker.
+- After six minutes, only the first **9/15** plans finalized into the run store; only **1/9** (`speech_recognition`)
+  had final `verdict=PASS`. `editor_workflow` and `real_device_full_validation` had workflow PASS but final FAIL from
+  duplicate screenshot MD5. `basic_features`, `device_regression`, `real_device_basic_validation`, `nle_playback`,
+  `stt_menu_actions`, and `stt_installed_small_prewarm` finalized FAIL (including missing staged media and assertion
+  failures). Evidence: `ios/Reports/TaptionTests/build143-all/` and
+  `ios/Reports/TestConsoleAutorun/build143-all/pull-all.log`.
+- The 10th plan, `stt_large_document_picker_repro`, never finalized or advanced. Its per-run directory inherited the
+  default media filename but no owner-free fixture was copied (`media_file_exists=false`); recognition then failed
+  on the nonexistent cache URL with AVFoundation `-11800` / underlying `-17913`, followed by a ~120 s live-snapshot
+  wait and failed assertions. No completed-plan or completed-all row appeared, so Dex terminated PID 24995 rather
+  than leave a hung device run. Evidence:
+  `ios/Reports/TestConsoleAutorun/build143-all/automation-latest-second.jsonl`.
+- Requested KPD fixes before another install: provide one deterministic shared media/SRT fixture that every
+  media-requiring console plan resolves or copies into its unique run directory; make failed recognition cancel
+  long waits and finalize promptly; ensure run-all emits a fail-closed aggregate result with pass/fail/blocked counts;
+  and resolve the duplicate-screenshot integrity failures from DEX-177. Add a device-free run-all fixture contract
+  test that fails if any catalog plan requiring staged media is launched without a resolvable fixture. Dex will rerun
+  15 plans only after these prerequisites are green.
+
 ### [DEX-177] KPD-182/183 device proof green; duplicate-snapshot gate and Help host runtime wiring need fixes
 - status: OPEN
 - for: KPD/오너
