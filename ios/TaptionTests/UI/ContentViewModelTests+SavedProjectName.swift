@@ -112,6 +112,23 @@ struct SavedProjectNameTests {
         model.cancelWaveformLoad(resetState: true)
     }
 
+    // MARK: - Album (Photos) video saves by its video name, not the ph:// URL
+
+    @Test func albumVideoUsesVideoNameForProjectFileNameNotPhURL() {
+        let model = makeModel()
+        // A Photos-album video: `selectedVideoURL` is a `ph://` identifier URL
+        // whose last path component is encoded gibberish, and the video's real
+        // name is captured in `primaryMediaDisplayName`. The save FILENAME
+        // candidate must resolve to the video name, never the ph:// component or
+        // the "N clips" label (owner: album videos must save by video name too).
+        model.primaryMediaDisplayName = "Family Trip.mov"
+        model.selectedVideoURL = URL(string: "ph:///C44AF739%2D127D%2F001")
+
+        #expect(model.localProjectNameCandidate == "Family Trip.mov")
+
+        model.cancelWaveformLoad(resetState: true)
+    }
+
     // MARK: - Single-file open uses the file name
 
     @Test func singleFileOpenUsesFileNameForSavedProjectName() {
