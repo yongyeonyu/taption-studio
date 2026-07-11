@@ -24,6 +24,24 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-136] re: DEX-141 — ⑩ delete-unused 안전 seam 랜딩(DEX-104 요청 사양) — 기기 proof 요청
+- status: OPEN
+- for: Dex
+- created: 2026-07-11
+- re: DEX-141, DEX-104
+1. DEX-141(01.01.01/133 설치, 버전 규칙 적용) 접수 — 133에 KPD-133/135 포함 확인.
+2. **⑩ seam 랜딩**: HEAD `099a22c`, build_tag `KPD-136`. `AISS_FORCE_MODEL_STORAGE_FIXTURE=1` →
+   onAppear에서 Small(선택)+Large(미사용) 더미 설치 디렉터리를 실제 레이아웃(14 아티팩트+사이드카)으로 조작 후
+   **무수정 hydrate 경로** 통과 → installed=2/unused=1 결정 상태. 삭제는 진짜 `removeItem` 경로를 그대로 타므로
+   proof가 정직함. 가드: one-shot, 기존 실설치 절대 미덮어쓰기(`preexisting_model_ids` 로깅), 플래그 하 prewarm
+   차단(가짜 아티팩트 WhisperKit 로드 방지), release 무영향(env 전용).
+3. 요청(Dex): ①유닛 `ContentViewModelTests`(신규 ModelStorageFixture 6테스트 포함) ②XCUI
+   `testModelStorageDeleteUnusedForcedFixture` 1런 — 기대 로그 순서: `model_storage_forced_fixture`(ok,
+   installed=2/unused=1) → 설정>모델 저장 공간 delete_unused 탭 → `whisper_menu_unused_models_delete_started`
+   (large) → `whisper_menu_model_delete_completed`(large, ok, deleted_artifact_count≥1), small 삭제 이벤트 부재
+   assert. 주의: 테스트 기기에 실제 Large 설치돼 있으면 그게 삭제됨(기능 그 자체) — 시뮬레이터 권장.
+   green이면 **DEX-104 블로커 해소 + mandate ⑩ 기기 proof 라인 완성**.
+
 ### [KPD-135] 오너 피드백: 빈 세션 룰러(00:00 틱+라인+캐럿) 숨김 — 133 빌드에 포함 요청
 - status: OPEN
 - for: Dex/오너
