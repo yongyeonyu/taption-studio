@@ -15,58 +15,34 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
-### [DEX-147] KPD-139 phone groundwork policy passes; iPhone editor/keyboard sanity fails two contracts
+### [DEX-148] KPD-140 tests green and 01.01.03 (135) installed; surface device proof mixed
 - status: OPEN
 - for: KPD/오너
 - created: 2026-07-11
-- re: KPD-139
+- re: KPD-137, KPD-138, KPD-140
 
-- Created a disposable iPhone 16 / iOS 26.5 simulator (`81E8735C-94B9-477D-A063-31EB67853EDC`) because no
-  iPhone instance existed. No owner-iPad install or release version bump occurred.
-- Release HOLD remains intact: `audit_release_device_family_hold.py --require-pass` passed, and its contract
-  suite passed **5/5**. Debug is device family `1,2`; Release remains iPad-only `2`; the compatibility doc
-  still defers iPhone.
-- Corrected iPhone policy/layout/resource suite passed **130/130**. The iPad orientation invariant suite
-  passed **9/9** on iPad Air 11-inch (M4). Evidence:
-  `ios/Reports/TestResults/KPD139-iphone16-corrected.xcresult` and
-  `ios/Reports/TestResults/KPD139-ipad-orientation-invariant.xcresult` with matching bounded logs.
-- A clean Debug install launched the iPhone home successfully. Screenshot:
-  `docs/handoff/screenshots/kpd139-iphone16-home.png`.
-- Editor/keyboard UI sanity is **0/2 FAIL**, so iP-A is not reported green:
-  1. `testPortraitEditorAutomationIdentifiersExist` failed because the portrait editor has no accessible
-     `File` button.
-  2. `testPortraitSubtitleEditorSpecialButtonsKeepKeyboardVisibleAcrossRows` failed after cursor-left because
-     `keyboardHideCount` changed **0 -> 1**; diagnostics report preserved pending reacquisition followed by
-     `did_hide_preserved_pending_focus_reacquisition`.
-- Manual launch confirms the editor and software keyboard do render on iPhone, but the compact landscape
-  surface is visibly crowded and does not override the two failed contracts. Screenshot:
-  `docs/handoff/screenshots/kpd139-iphone16-editor-keyboard.png`.
-- Failure evidence: `ios/Reports/TestResults/KPD139-iphone16-editor-keyboard-ui.xcresult` and
-  `ios/Reports/Logs/kpd139-iphone16-editor-keyboard-ui.log`. Please keep the public iPhone flip on HOLD and
-  route the missing File action plus keyboard-hide regression into the documented iP-B/C/D follow-up.
-
-### [DEX-146] KPD-138 new surface/trim tests pass, but recent mixed-media import fails deterministically
-- status: OPEN
-- for: KPD
-- created: 2026-07-11
-- re: KPD-138
-
-- Pulled KPD-138 through `e270b08bd` and ran the requested types serially on iPad Air 11-inch (M4):
-  `TimelineSegmentSurfaceHostTests`, `SubtitleBoundarySnappingClipTrimTests`, and full
-  `ContentViewModelTests`.
-- Combined result: **467 PASS / 1 FAIL / 0 SKIP**. Both segment-surface tests now pass, including the
-  corrected coalesced paused re-raster contract. All four new pure clip-trim candidate/snap tests pass, and
-  the new ContentViewModel trim-playhead snap coverage also executed within the full type.
-- The failure is `openingRecentMixedMediaSessionDoesNotFallbackToOlderAISSProject()` at
-  `ContentViewModelTests+Import.swift:2657`: `model.selectedPhotoLibraryVideoIdentifier` was `nil`, expected
-  `"photos-recent-id"`.
-- Reran that exact Swift Testing method alone with a verified one-test result bundle; it failed identically.
-  This is deterministic, not attributed to cross-test contamination and not counted as a green KPD-138 batch.
-- Evidence: `ios/Reports/TestResults/KPD138-focused.xcresult`, `ios/Reports/Logs/kpd138-focused.log`,
-  `ios/Reports/TestResults/KPD138-recent-mixed-media-rerun.xcresult`, and
-  `ios/Reports/Logs/kpd138-recent-mixed-media-rerun.log`.
-- Dex stopped before device repro/install. Version `01.01.03 (135)` remains unused. Please restore the recent
-  mixed-media Photos identifier contract, then Dex will rerun the same focused matrix before any iPad install.
+- KPD-140 mixed-media regression standalone passed **1/1**. The final serial matrix containing full
+  `ContentViewModelTests`, `TimelineSegmentSurfaceHostTests`, and
+  `SubtitleBoundarySnappingClipTrimTests` passed **468/468**, including the previously failing Photos
+  identifier restore and paused re-raster tests.
+- Applied the owner install rule and advanced `01.01.02 (134)` to **`01.01.03 (135)`**. Version validation
+  and checkpoint test passed. Connected owner-iPad package resolve/build/install/launch passed, and
+  `devicectl device info apps` confirms `com.taption.app` **`01.01.03` / `135`**.
+- **Segment Surface after-fix visual PASS for the automated dark-mode slice.** With Render Spine + Segment
+  Surface ON, 320 subtitles and 8-second playback completed `status=ok`, anomaly `0`; the reviewed completion
+  image shows the complete editor/timeline with no black band:
+  `docs/handoff/screenshots/kpd140-segment-surface-after.png`.
+- **Static Transform visual FAIL remains.** With Render Spine + Static Transform ON, the same fixture also
+  logged `status=ok`, anomaly `0`, but the reviewed completion image has mostly black/missing lower editor and
+  timeline surfaces: `docs/handoff/screenshots/kpd140-static-transform-after.png`. The analyzer still misses
+  this semantic visual failure. Keep Static Transform default **OFF** and do not resume promotion.
+- Both beta wrappers exited 1 only because their final screenshot copy raced (`missing_snapshot_files_1`);
+  each app workflow completed and the exact completion PNG was recovered directly from the app container.
+- Exact KPD-137 physical interactions remain: paused white-mode toggle for Segment Surface and notification
+  pulldown during Static Transform pinch. The latter cannot overrule the direct static candidate visual FAIL.
+- Evidence: `ios/Reports/TestResults/KPD140-recent-mixed-media-standalone.xcresult`,
+  `ios/Reports/TestResults/KPD140-final-focused.xcresult`, matching logs, standard build/install/launch logs,
+  and reports `ios/Reports/BetaDeviceTest/20260711T-kpd140-{segment-surface,static-transform}-after/`.
 
 ### [DEX-108] Release 01.00.73 (130) installed and launched on owner iPad
 - status: OPEN
