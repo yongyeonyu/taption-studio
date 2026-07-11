@@ -616,13 +616,37 @@ struct WaveformPanelView: View {
 
         if resolvedState.phase == .editingPreview,
            let previewFrame = resolvedState.previewFrame {
+            let ghostX = layout.contentX(frame: previewFrame, totalFrames: totalFrames)
+            // Owner build-137 feedback ("그림자처럼 이동할 부분을 미리 보게"):
+            // the ORIGINAL boundary stays marked while the ghost shows the
+            // frame-quantized destination, so the drag reads from → to.
             Rectangle()
-                .fill(NLEClipStripVisualStyle.selectedClipBoxStroke.opacity(0.9))
-                .frame(width: 2, height: waveformHeight)
+                .fill(Color.white.opacity(PlayheadCutBoundaryArrowMetrics.originMarkerOpacity))
+                .frame(width: 1, height: waveformHeight)
                 .position(
-                    x: layout.contentX(frame: previewFrame, totalFrames: totalFrames),
+                    x: layout.contentX(frame: boundaryFrame, totalFrames: totalFrames),
                     y: waveformTopY + waveformHeight / 2
                 )
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            // Ghost: semi-transparent yellow line spanning the waveform band
+            // at the destination; release commits the boundary there.
+            Rectangle()
+                .fill(
+                    NLEClipStripVisualStyle.selectedClipBoxStroke
+                        .opacity(PlayheadCutBoundaryArrowMetrics.ghostOpacity)
+                )
+                .frame(
+                    width: PlayheadCutBoundaryArrowMetrics.ghostLineWidth,
+                    height: waveformHeight
+                )
+                .position(x: ghostX, y: waveformTopY + waveformHeight / 2)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            // Ghost echo of the ruler triangle pin: the real pins sit at
+            // y = 33 in ruler space = waveformTopY - 14 at default scale.
+            PlayheadCutBoundaryGhostPin()
+                .position(x: ghostX, y: max(9, waveformTopY - 14))
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         }
@@ -633,11 +657,13 @@ struct WaveformPanelView: View {
                 toggleCutBoundaryArrowArm(boundaryFrame: boundaryFrame)
             },
             onDragPreview: { translationX in
+                // Drag auto-arms (boundaryFrame fallback): no prior tap needed.
                 cutBoundaryArrowState = PlayheadCutBoundaryArrowPolicy.preview(
                     from: PlayheadCutBoundaryArrowPolicy.resolvedState(
                         cutBoundaryArrowState,
                         nearestBoundaryFrame: boundaryFrame
                     ),
+                    boundaryFrame: boundaryFrame,
                     translationX: translationX,
                     totalFrames: totalFrames,
                     contentWidth: layout.contentWidth
@@ -686,6 +712,7 @@ struct WaveformPanelView: View {
                 cutBoundaryArrowState,
                 nearestBoundaryFrame: boundaryFrame
             ),
+            boundaryFrame: boundaryFrame,
             translationX: translationX,
             totalFrames: totalFrames,
             contentWidth: contentWidth

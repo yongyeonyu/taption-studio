@@ -5,6 +5,11 @@ import Testing
 /// Owner feature (2026-07-11): playhead-line cut-boundary arrows.
 /// Pure staged-interaction policy proof: proximity resolve, arm/disarm
 /// transitions, frame-quantized drag preview, and single-commit drag end.
+///
+/// Build 137 owner feedback ("화살표를 움직이면 그림자처럼 이동할 부분을
+/// 미리 보게 해준 다음, 손을 떼면 해당 위치로 경계가 옮겨지게. 지금은
+/// 안되네"): a drag no longer requires a prior arm tap — `preview`/`commit`
+/// take the resolved nearest boundary and auto-arm from `inactive`.
 struct PlayheadCutBoundaryArrowPolicyTests {
 
     // MARK: - Proximity threshold (magnet mirror)
@@ -151,10 +156,13 @@ struct PlayheadCutBoundaryArrowPolicyTests {
         )
     }
 
+    // Adapted for the auto-arm signature: `boundaryFrame: nil` proves the
+    // ARMED state's own boundary drives the drag (behavior unchanged).
     @Test func previewDragIsPaintOnlyAndFrameQuantized() {
         let armed = PlayheadCutBoundaryArrowPolicy.toggleArm(from: .inactive, boundaryFrame: 100).state
         let output = PlayheadCutBoundaryArrowPolicy.preview(
             from: armed,
+            boundaryFrame: nil,
             translationX: 20,
             totalFrames: 1_000,
             contentWidth: 500
@@ -167,9 +175,13 @@ struct PlayheadCutBoundaryArrowPolicyTests {
         #expect(!output.commitsModelMutation)
     }
 
-    @Test func previewFromInactiveDisarms() {
+    // Contract deliberately changed (build 137): a drag from `inactive` only
+    // disarms when NO boundary is resolved — with a resolved boundary it
+    // auto-arms (see dragFromInactiveAutoArmsIntoEditingPreview).
+    @Test func previewFromInactiveWithoutBoundaryDisarms() {
         let output = PlayheadCutBoundaryArrowPolicy.preview(
             from: .inactive,
+            boundaryFrame: nil,
             translationX: 20,
             totalFrames: 1_000,
             contentWidth: 500
@@ -183,6 +195,7 @@ struct PlayheadCutBoundaryArrowPolicyTests {
         let armedLow = PlayheadCutBoundaryArrowPolicy.toggleArm(from: .inactive, boundaryFrame: 5).state
         let low = PlayheadCutBoundaryArrowPolicy.preview(
             from: armedLow,
+            boundaryFrame: nil,
             translationX: -100,
             totalFrames: 1_000,
             contentWidth: 500
@@ -192,11 +205,125 @@ struct PlayheadCutBoundaryArrowPolicyTests {
         let armedHigh = PlayheadCutBoundaryArrowPolicy.toggleArm(from: .inactive, boundaryFrame: 990).state
         let high = PlayheadCutBoundaryArrowPolicy.preview(
             from: armedHigh,
+            boundaryFrame: nil,
             translationX: 100,
             totalFrames: 1_000,
             contentWidth: 500
         )
         #expect(high.state.previewFrame == 1_000)
+    }
+
+    // MARK: - Drag-from-inactive auto-arm (build 137 owner feedback)
+
+    @Test func dragFromInactiveAutoArmsIntoEditingPreview() {
+        // No prior tap: the drag itself enters editingPreview against the
+        // resolved nearest boundary.
+        let output = PlayheadCutBoundaryArrowPolicy.preview(
+            from: .inactive,
+            boundaryFrame: 100,
+            translationX: 20,
+            totalFrames: 1_000,
+            contentWidth: 500
+        )
+
+        #expect(output.state.phase == .editingPreview)
+        #expect(output.state.boundaryFrame == 100)
+        #expect(output.state.previewFrame == 140)
+        #expect(output.commit == nil)
+    }
+
+    @Test func autoArmedGhostFrameIsFrameQuantizedTarget() {
+        // Sub-frame translation quantizes to the source boundary: the ghost
+        // sits exactly ON the boundary, never at a fractional position.
+        let output = PlayheadCutBoundaryArrowPolicy.preview(
+            from: .inactive,
+            boundaryFrame: 100,
+            translationX: 0.4,
+            totalFrames: 1_000,
+            contentWidth: 500
+        )
+
+        #expect(output.state.phase == .editingPreview)
+        #expect(output.state.previewFrame == 100)
+    }
+
+    @Test func autoArmedDragReleaseCommitsAtGhostFrame() throws {
+        let previewed = PlayheadCutBoundaryArrowPolicy.preview(
+            from: .inactive,
+            boundaryFrame: 100,
+            translationX: 20,
+            totalFrames: 1_000,
+            contentWidth: 500
+        ).state
+
+        let output = PlayheadCutBoundaryArrowPolicy.commit(
+            from: previewed,
+            boundaryFrame: 100,
+            translationX: 20,
+            totalFrames: 1_000,
+            contentWidth: 500
+        )
+
+        let commit = try #require(output.commit)
+        #expect(commit.fromFrame == 100)
+        #expect(commit.toFrame == 140)
+        #expect(commit.toFrame == previewed.previewFrame)
+        #expect(output.state == .inactive)
+    }
+
+    @Test func autoArmedZeroDeltaReleaseDisarmsWithoutMutation() {
+        let previewed = PlayheadCutBoundaryArrowPolicy.preview(
+            from: .inactive,
+            boundaryFrame: 100,
+            translationX: 0.3,
+            totalFrames: 1_000,
+            contentWidth: 500
+        ).state
+
+        let output = PlayheadCutBoundaryArrowPolicy.commit(
+            from: previewed,
+            boundaryFrame: 100,
+            translationX: 0.3,
+            totalFrames: 1_000,
+            contentWidth: 500
+        )
+
+        #expect(output.state == .inactive)
+        #expect(output.commit == nil)
+        #expect(!output.commitsModelMutation)
+    }
+
+    @Test func singleEventDragEndFromInactiveStillCommits() throws {
+        // A drag whose onChanged never fired and that started un-armed must
+        // still commit against the resolved nearest boundary.
+        let output = PlayheadCutBoundaryArrowPolicy.commit(
+            from: .inactive,
+            boundaryFrame: 100,
+            translationX: -10,
+            totalFrames: 1_000,
+            contentWidth: 500
+        )
+
+        let commit = try #require(output.commit)
+        #expect(commit.fromFrame == 100)
+        #expect(commit.toFrame == 80)
+        #expect(output.state == .inactive)
+    }
+
+    @Test func previewPrefersArmedBoundaryOverResolvedNearest() {
+        // Once armed/editing, the staged boundary stays the drag source even
+        // if the caller passes a different resolved nearest boundary.
+        let armed = PlayheadCutBoundaryArrowPolicy.toggleArm(from: .inactive, boundaryFrame: 100).state
+        let output = PlayheadCutBoundaryArrowPolicy.preview(
+            from: armed,
+            boundaryFrame: 96,
+            translationX: 20,
+            totalFrames: 1_000,
+            contentWidth: 500
+        )
+
+        #expect(output.state.boundaryFrame == 100)
+        #expect(output.state.previewFrame == 140)
     }
 
     // MARK: - Commit (drag end)
@@ -205,6 +332,7 @@ struct PlayheadCutBoundaryArrowPolicyTests {
         let armed = PlayheadCutBoundaryArrowPolicy.toggleArm(from: .inactive, boundaryFrame: 100).state
         let previewed = PlayheadCutBoundaryArrowPolicy.preview(
             from: armed,
+            boundaryFrame: nil,
             translationX: 20,
             totalFrames: 1_000,
             contentWidth: 500
@@ -212,6 +340,7 @@ struct PlayheadCutBoundaryArrowPolicyTests {
 
         let output = PlayheadCutBoundaryArrowPolicy.commit(
             from: previewed,
+            boundaryFrame: nil,
             translationX: 20,
             totalFrames: 1_000,
             contentWidth: 500
@@ -230,6 +359,7 @@ struct PlayheadCutBoundaryArrowPolicyTests {
         let armed = PlayheadCutBoundaryArrowPolicy.toggleArm(from: .inactive, boundaryFrame: 100).state
         let output = PlayheadCutBoundaryArrowPolicy.commit(
             from: armed,
+            boundaryFrame: nil,
             translationX: -10,
             totalFrames: 1_000,
             contentWidth: 500
@@ -245,6 +375,7 @@ struct PlayheadCutBoundaryArrowPolicyTests {
         let armed = PlayheadCutBoundaryArrowPolicy.toggleArm(from: .inactive, boundaryFrame: 100).state
         let output = PlayheadCutBoundaryArrowPolicy.commit(
             from: armed,
+            boundaryFrame: nil,
             translationX: 0.2,
             totalFrames: 1_000,
             contentWidth: 500
@@ -255,9 +386,13 @@ struct PlayheadCutBoundaryArrowPolicyTests {
         #expect(!output.commitsModelMutation)
     }
 
-    @Test func commitFromInactiveNeverMutates() {
+    // Contract deliberately changed (build 137): commit from `inactive` is a
+    // no-op only when NO boundary is resolved — with a resolved boundary it
+    // commits (see singleEventDragEndFromInactiveStillCommits).
+    @Test func commitFromInactiveWithoutBoundaryNeverMutates() {
         let output = PlayheadCutBoundaryArrowPolicy.commit(
             from: .inactive,
+            boundaryFrame: nil,
             translationX: 40,
             totalFrames: 1_000,
             contentWidth: 500

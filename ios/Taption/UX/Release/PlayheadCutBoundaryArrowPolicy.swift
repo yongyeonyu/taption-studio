@@ -15,11 +15,14 @@ import Foundation
 ///    proximity window of a cut boundary (``nearestBoundaryFrame``).
 /// 2. A tap on either arrow ARMS the pair for that boundary
 ///    (``toggleArm`` — color flips to the clip-selection yellow in the view).
-/// 3. While armed, a horizontal drag previews a frame-quantized boundary move
-///    (``preview``) and drag end commits it (``commit``) through the *same*
-///    model mutation the ruler triangle pins use
-///    (`ContentViewModel.adjustCutBoundary`, automation event
-///    `cut_boundary_handle_drag_committed`).
+/// 3. A horizontal drag on either arrow — armed or NOT — previews a
+///    frame-quantized boundary move (``preview``; a drag beginning while
+///    `inactive` auto-arms for the resolved nearest boundary, build 137
+///    owner feedback: "화살표를 움직이면 그림자처럼 이동할 부분을 미리 보게
+///    해준 다음, 손을 떼면 해당 위치로 경계가 옮겨지게 해줘. 지금은 안되네")
+///    and drag end commits it (``commit``) through the *same* model mutation
+///    the ruler triangle pins use (`ContentViewModel.adjustCutBoundary`,
+///    automation event `cut_boundary_handle_drag_committed`).
 /// 4. Disarm happens on commit, on re-tap, and whenever the playhead leaves
 ///    the proximity window / the armed boundary disappears
 ///    (``resolvedState``).
@@ -180,14 +183,37 @@ nonisolated enum PlayheadCutBoundaryArrowPolicy {
         )
     }
 
-    /// Drag moved while armed: paint-only preview, never a model mutation.
+    /// The boundary a drag acts on: the armed boundary when the staged state
+    /// carries one, otherwise the resolved nearest boundary the arrows are
+    /// currently attached to (drag-from-inactive auto-arm; nil → no boundary,
+    /// so the drag is a no-op disarm).
+    private static func dragSourceBoundaryFrame(
+        state: PlayheadCutBoundaryArrowInteractionState,
+        resolvedNearestBoundaryFrame: Int?
+    ) -> Int? {
+        if state.isArmedOrEditing, let boundaryFrame = state.boundaryFrame {
+            return boundaryFrame
+        }
+        return resolvedNearestBoundaryFrame
+    }
+
+    /// Drag moved on an arrow: paint-only preview, never a model mutation.
+    ///
+    /// Build 137 owner feedback: dragging must NOT require a prior arm tap —
+    /// a drag beginning while `inactive` auto-arms for `boundaryFrame` (the
+    /// resolved nearest boundary) and enters `editingPreview` directly. The
+    /// tap toggle (``toggleArm``) stays as an additional affordance.
     static func preview(
         from state: PlayheadCutBoundaryArrowInteractionState,
+        boundaryFrame resolvedNearestBoundaryFrame: Int?,
         translationX: CGFloat,
         totalFrames: Int,
         contentWidth: CGFloat
     ) -> PlayheadCutBoundaryArrowOutput {
-        guard state.isArmedOrEditing, let boundaryFrame = state.boundaryFrame else {
+        guard let boundaryFrame = dragSourceBoundaryFrame(
+            state: state,
+            resolvedNearestBoundaryFrame: resolvedNearestBoundaryFrame
+        ) else {
             return disarm()
         }
         return PlayheadCutBoundaryArrowOutput(
@@ -208,13 +234,19 @@ nonisolated enum PlayheadCutBoundaryArrowPolicy {
     /// Drag ended: emits at most one model mutation (from → to) and always
     /// disarms. A zero-delta drag disarms without a commit so the existing
     /// `adjustCutBoundary` "unchanged_frame" refusal path is never entered.
+    /// Mirrors ``preview``'s auto-arm: a single-event drag end that never saw
+    /// an `onChanged` still commits against the resolved nearest boundary.
     static func commit(
         from state: PlayheadCutBoundaryArrowInteractionState,
+        boundaryFrame resolvedNearestBoundaryFrame: Int?,
         translationX: CGFloat,
         totalFrames: Int,
         contentWidth: CGFloat
     ) -> PlayheadCutBoundaryArrowOutput {
-        guard state.isArmedOrEditing, let boundaryFrame = state.boundaryFrame else {
+        guard let boundaryFrame = dragSourceBoundaryFrame(
+            state: state,
+            resolvedNearestBoundaryFrame: resolvedNearestBoundaryFrame
+        ) else {
             return disarm()
         }
         let targetFrame = previewFrame(

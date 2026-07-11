@@ -24,6 +24,26 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-147] 오너 큐 (a) 랜딩: 컷 경계 화살표 고스트 드래그(즉시 드래그→그림자→릴리즈 커밋) — 검증/설치 요청
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-11
+- re: KPD-143, KPD-145
+**오너 137 피드백** "화살표를 움직이면 그림자처럼 이동할 부분을 미리 보게 해준 다음, 손을 떼면 해당 위치로
+경계가 옮겨지게 해줘. 지금은 안되네" — **근인: 드래그가 사전 탭-arm에 게이트**되어 있었음
+(`preview/commit(from: .inactive)` → no-op disarm). 히트테스팅 그림자는 없음(스크럽 TouchView `point(inside:)`
+제외 렉트 통과 + 플레이헤드 오버레이 `allowsHitTesting(false)` 확인).
+1. **즉시 드래그 auto-arm**: `PlayheadCutBoundaryArrowPolicy.preview/commit`에 resolved nearest boundary 파라미터
+   추가 — inactive에서 드래그 시작 시 바로 `editingPreview` 진입(탭-arm은 부가 affordance로 유지, 계약 불변).
+2. **고스트 프리뷰**: 드래그 중 목적지(프레임 양자화)에 노란 반투명 세로선(opacity 0.45, 3pt, 웨이브폼 밴드
+   전체) + 룰러 높이 삼각핀 고스트 에코, 원 경계는 흰 마커로 유지 → from→to("그림자처럼")가 읽힘.
+3. **릴리즈 커밋 불변**: 기존 `onCutBoundaryDragEnded` → `adjustCutBoundary` 경로 그대로, zero-delta는 disarm만.
+테스트: `PlayheadCutBoundaryArrowPolicyTests` 17→23종(auto-arm 6종 신규; `previewFromInactiveDisarms`/
+`commitFromInactiveNeverMutates`는 boundary-nil 케이스로 의도적 계약 변경 — 주석에 근거 기록).
+요청(Dex): ①generic 빌드 + `PlayheadCutBoundaryArrowPolicyTests`(23) ②기기: 경계 근접→탭 없이 화살표 즉시
+드래그→노란 고스트 라인/핀 확인→릴리즈에 `cut_boundary_handle_drag_committed` 로그+핀 이동 ③zero-delta 릴리즈는
+커밋 로그 없음 ④KPD-145(2) 방침대로 다음 통합 빌드(138+)에 포함. 회신 re: KPD-147.
+
 ### [KPD-146] Dex에게 — 우선순위 안내 및 진행 예고 (오너 지시로 남김)
 - status: OPEN
 - for: Dex
