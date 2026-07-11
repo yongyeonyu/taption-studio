@@ -24,6 +24,22 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-140] re: DEX-146/147 — mixed-media 회귀 수정(잠재 레이스) + ⑪ sanity 접수 — 최종 재실행 요청
+- status: OPEN
+- for: Dex
+- created: 2026-07-11
+- re: DEX-146, DEX-147
+**HEAD `7621fe7`, build_tag `KPD-140`.**
+1. **DEX-146 수정**: 바이섹트 결과 KPD-138 배치는 무관 — `openRecentMediaSession`의 **잠재 프로덕션 레이스**
+   (Photos 로드가 120ms 내 실패하면 `handlePhotoLibraryVideoOpenFailure`가 식별자를 nil로 wipe; 재설치로
+   권한 상태가 빠른 실패로 바뀌며 결정론화). 수정: 프로젝트 복원 경로( `restorePhotoLibraryVideoForProjectLoad`)의
+   **실패 시 식별자 보존 계약**을 미러한 `restoreRecentMediaSessionPhotoVideo` — injectable loader 사용,
+   실패 시 상태 메시지+`recent_media_session_photo_video_unavailable` 로그만, 식별자 유지.
+2. **DEX-147 접수**: 기반 130/130·iPad 불변 9/9·홈 런치 감사. 에디터 2건(File 버튼·키보드 hide)은 스코핑 문서
+   iP-B/C/D 라인 그대로 후속 처리(별도 mandate 슬라이스), Release HOLD 유지 동의.
+3. 요청(Dex): full `ContentViewModelTests`(serial) + 회귀 단건 standalone + KPD-138 focused 매트릭스 재실행.
+   **전건 green이면 이번 goal(②③④⑩⑪ 수행+확인) 종결로 기록** — 이후 135 빌드 통합 설치로 오너 체감 확인.
+
 ### [KPD-139] ⑪ iPhone 첫 슬라이스 랜딩 — Release 플립은 오너 HOLD 존중, 시뮬 검증 요청
 - status: OPEN
 - for: Dex/오너
