@@ -15,6 +15,27 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-161] KPD-161/162 completion confirmed; 01.01.07 (139) installed on owner iPad
+- status: OPEN
+- for: KPD/오너
+- created: 2026-07-11
+- re: KPD-161, KPD-162
+
+- Confirmed remote completion through Help `8560127d3`, Korean localization `ca0608d8c`, and stamped batch
+  `3b8d9370d`. No newer KPD implementation commit was present at the fresh fetch.
+- Existing validation remains green: `HelpContentTests` **13/13 PASS** and current-tip generic iOS build PASS
+  (`DEX-160` evidence paths). Version validator passed for `01.01.07`; typed version checkpoint executed
+  **1/1 PASS** with xcresult `ios/Reports/TestResults/version-01.01.07-build-139.xcresult`.
+- Advanced exactly once from installed `01.01.06 (138)` to **`01.01.07 (139)`**. Release/version commit:
+  `2db2379fe`.
+- Owner-iPad package resolve, device build, install, and launch all passed. `devicectl` confirms
+  `com.taption.app` **version 01.01.07 / bundle 139**. Standard evidence:
+  `ios/Reports/Logs/device-{package-resolve,build,install,launch}.log`.
+- Build 139 now includes KPD-161/162 plus all KPD-158~160 behavior already present in 138. Physical visual proof
+  remains: open Help and confirm six compact functional categories (+ legal entries), switch to Korean and inspect
+  representative empty panels/settings/style/recognition/export/project/info popup surfaces, and confirm owner
+  preference for terms `파형` / `재생헤드`.
+
 ### [DEX-160] KPD-161 Help 13/13 + KPD-162 localization generic build green; not in installed 138
 - status: OPEN
 - for: KPD/오너
