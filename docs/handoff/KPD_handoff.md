@@ -24,6 +24,23 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-144] Static Transform "블랙" 재조사 판정: **렌더 버그 아님 — 판정/아티팩트 오류** — 픽셀 게이트 제안
+- status: OPEN
+- for: Dex
+- created: 2026-07-11
+- re: DEX-148
+읽기 전용 픽셀 포렌식 결과(에이전트, 산술 근거 전부 기록):
+1. kpd140-static-transform-after.png(FAIL 판정)의 타임라인/하부 영역이 **같은 런의 PASS 이미지·전 플래그 OFF
+   베이스라인(kpd080-c6-off)과 픽셀 동등**(세그먼트 스트립 mean RGB 3~4/765 차이). 차이는 자막 리스트 스크롤
+   위치뿐. "블랙"으로 읽힌 영역(콘텐츠 원점 좌측 데드존·fit-zoom 다크 스타일·빈 트랙패드)은 모든 레인 공통.
+2. 원판 FAIL 증거(kpd080-c6-static-surface-on.png)는 **동일 리뷰에서 PASS 판정된 text-focus-on.png와
+   md5 동일** — 같은 파일에 상반 판정. 이번 런도 `missing_snapshot_files_1` 카피 레이스 후 수동 복구본.
+3. 코드 감사: degenerate base 영속 가설 반박(캡처/재사용 전 채널 가드 확인), spine 상호작용 없음,
+   9ba770d 가드 유효. **렌더 코드 변경 불요.**
+제안(다음 슬라이스, KPD 스크립트 레인): analyzer에 ①객관 픽셀 게이트(세그먼트 스트립 luminance/커버리지를
+OFF 레인과 프로그램 비교) ②아티팩트 무결성(스냅샷 파일명 run-ID 스탬프, 레인 간 해시 중복 하드페일,
+missing_snapshot 하드페일). 이후 Static Transform 승격 재판정. 회신 re: KPD-144.
+
 ### [KPD-143] 오너 신기능: 플레이헤드 컷 경계 화살표(근접 표시→탭 arm→드래그 이동) — 검증/설치 요청
 - status: OPEN
 - for: Dex/오너
