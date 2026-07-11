@@ -76,6 +76,30 @@ struct NLESubtitleTrimSyncTests {
         #expect(result[0].index == 1 && result[1].index == 2) // renumbered
     }
 
+    @Test func clipReorderCarriesSubtitlesWithTheirClips() {
+        // Swapping A and B (a clip move) must carry each subtitle to its clip's
+        // new timeline position via the same source-frame anchoring as a trim.
+        let previous = [clip("A", tl: 0, src: 0, frames: 60), clip("B", tl: 60, src: 100, frames: 60)]
+        let updated = [clip("B", tl: 0, src: 100, frames: 60), clip("A", tl: 60, src: 0, frames: 60)]
+        let subtitles = [
+            SubtitleSegment(index: 1, start: t(10), end: t(20), text: "in A"),
+            SubtitleSegment(index: 2, start: t(70), end: t(80), text: "in B")
+        ]
+
+        let result = NLESubtitleTrimSync.recomputedSubtitles(
+            previousClips: previous, updatedClips: updated, subtitles: subtitles, fps: fps
+        )
+
+        #expect(result.map(\.text) == ["in B", "in A"])
+        #expect(result.map(\.index) == [1, 2])
+        #expect(abs(result[0].start - t(10)) < 0.001)
+        #expect(abs(result[0].end - t(20)) < 0.001)
+        #expect(abs(result[1].start - t(70)) < 0.001)
+        #expect(abs(result[1].end - t(80)) < 0.001)
+        #expect(result[0].id == subtitles[1].id) // ids preserved across the move
+        #expect(result[1].id == subtitles[0].id)
+    }
+
     @Test func subtitleNotOwnedByAnyClipPassesThroughUnchanged() {
         // Subtitle sits past clip A's timeline end (a gap) → untouched by A's trim.
         let previous = [clip("A", tl: 0, src: 0, frames: 50)]

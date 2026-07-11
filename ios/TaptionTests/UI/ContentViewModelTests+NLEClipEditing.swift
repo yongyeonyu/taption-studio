@@ -1801,4 +1801,131 @@ extension ContentViewModelTests {
         #expect(model.videoState.currentFrame == 0)
     }
 
+    // Unified subtitle sync (owner mandate ①): a clip move re-derives subtitle
+    // positions from the source content each subtitle covers via
+    // `NLESubtitleTrimSync.recomputedSubtitles`, exactly like a trim, and the
+    // edit registers an undo snapshot restoring subtitles + clips together.
+    @Test func selectedNLEClipMoveCarriesSubtitlesWithClipsAndUndoRestores() throws {
+        let model = ContentViewModel(previewMode: false)
+        model.editorInterfaceSettings.enableMagnetSnapping = false
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "First.mov",
+            duration: 3,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Second.mov",
+            duration: 2,
+            fps: 30,
+            resolution: CGSize(width: 1280, height: 720)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Third.mov",
+            duration: 1,
+            fps: 30,
+            resolution: CGSize(width: 960, height: 540)
+        )
+        let subtitlesBefore = [
+            SubtitleSegment(index: 1, start: 0.5, end: 0.9, text: "in first"),
+            SubtitleSegment(index: 2, start: 3.2, end: 3.6, text: "in second"),
+            SubtitleSegment(index: 3, start: 5.2, end: 5.6, text: "in third")
+        ]
+        model.subtitles = subtitlesBefore
+
+        #expect(model.focusNLEClip("clip_1_second"))
+        #expect(model.moveSelectedNLEClip(.previous))
+
+        // Clips: second [0,60), first [60,150), third [150,180).
+        #expect(model.nleTimelineClips.map(\.id) == ["clip_1_second", "clip_0_first", "clip_2_third"])
+        #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0, 60, 150])
+        // Each subtitle follows the source content of its clip.
+        #expect(model.subtitles.map(\.text) == ["in second", "in first", "in third"])
+        #expect(model.subtitles.map(\.index) == [1, 2, 3])
+        #expect(abs(model.subtitles[0].start - 0.2) < 0.0001)
+        #expect(abs(model.subtitles[0].end - 0.6) < 0.0001)
+        #expect(abs(model.subtitles[1].start - 2.5) < 0.0001)
+        #expect(abs(model.subtitles[1].end - 2.9) < 0.0001)
+        #expect(abs(model.subtitles[2].start - 5.2) < 0.0001)
+        #expect(abs(model.subtitles[2].end - 5.6) < 0.0001)
+
+        // One undo restores subtitles AND the clip order together.
+        #expect(model.undoSubtitleEdit())
+        #expect(model.nleTimelineClips.map(\.id) == ["clip_0_first", "clip_1_second", "clip_2_third"])
+        #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0, 90, 150])
+        #expect(model.subtitles == subtitlesBefore)
+    }
+
+    // Unified subtitle sync (owner mandate ①): deleting the covered clip of a
+    // merge proposal ripples later clips left; subtitles now follow via the same
+    // trim-sync recompute (covered clip's subtitles drop, later ones shift), and
+    // the edit is undoable.
+    @Test func nleClipMergeProposalDeleteRipplesSubtitlesAndUndoRestores() throws {
+        let model = ContentViewModel(previewMode: false)
+        model.editorInterfaceSettings.enableMagnetSnapping = false
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "First.mov",
+            duration: 3,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Second.mov",
+            duration: 2,
+            fps: 30,
+            resolution: CGSize(width: 1280, height: 720)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Third.mov",
+            duration: 1,
+            fps: 30,
+            resolution: CGSize(width: 960, height: 540)
+        )
+        let subtitlesBefore = [
+            SubtitleSegment(index: 1, start: 0.5, end: 0.9, text: "in first"),
+            SubtitleSegment(index: 2, start: 3.2, end: 3.6, text: "in second"),
+            SubtitleSegment(index: 3, start: 5.2, end: 5.6, text: "in third")
+        ]
+        model.subtitles = subtitlesBefore
+        #expect(model.focusNLEClip("clip_0_first"))
+        let proposal = NLEMulticlipTimelinePlanner.ClipMergeProposal(
+            clipID: "clip_0_first",
+            coveredClipID: "clip_1_second",
+            keepClipID: "clip_0_first",
+            leftClipID: "clip_0_first",
+            rightClipID: "clip_1_second",
+            target: .next,
+            edge: .trailing,
+            proposedStartFrame: 0,
+            proposedEndFrame: 150,
+            allowsMerge: true,
+            allowsOverwrite: false
+        )
+
+        #expect(model.deleteNLEClipMergeProposal(proposal))
+
+        // Clips: first [0,90), third rippled to [90,120).
+        #expect(model.nleTimelineClips.map(\.id) == ["clip_0_first", "clip_2_third"])
+        #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0, 90])
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [90, 120])
+        // The deleted clip's subtitle drops; the third clip's subtitle follows
+        // its source content left by the removed 2s.
+        #expect(model.subtitles.map(\.text) == ["in first", "in third"])
+        #expect(model.subtitles.map(\.index) == [1, 2])
+        #expect(abs(model.subtitles[1].start - 3.2) < 0.0001)
+        #expect(abs(model.subtitles[1].end - 3.6) < 0.0001)
+
+        // One undo restores subtitles AND clips together.
+        #expect(model.undoSubtitleEdit())
+        #expect(model.nleTimelineClips.map(\.id) == ["clip_0_first", "clip_1_second", "clip_2_third"])
+        #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0, 90, 150])
+        #expect(model.subtitles == subtitlesBefore)
+    }
+
 }

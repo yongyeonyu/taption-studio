@@ -1860,7 +1860,9 @@ extension ContentViewModel {
             return false
         }
 
+        let editSnapshotBefore = currentNLETimelineEditSnapshot()
         let previousClips = nleTimelineClips
+        let subtitlesBefore = subtitles
         let speechRangeCountBefore = waveformSpeechRanges.count
         reconcileNLERuntimeAssets(previousClips: previousClips, updatedClips: result.clips)
         nleTimelineClips = result.clips
@@ -1868,9 +1870,25 @@ extension ContentViewModel {
             previousClips: previousClips,
             updatedClips: result.clips
         )
+        // Same source-anchored re-derivation as the trim path: deleting the
+        // covered clip ripples later clips left, so subtitles must follow the
+        // source content they cover (previously only speech ranges moved).
+        let subtitleCountBeforeMergeDeleteSync = subtitles.count
+        subtitles = NLESubtitleTrimSync.recomputedSubtitles(
+            previousClips: previousClips,
+            updatedClips: result.clips,
+            subtitles: subtitlesBefore,
+            fps: nleTimelinePrimaryFPS
+        )
+        logNLESubtitleMutation(
+            reason: "clip_merge_proposal_delete_sync",
+            before: subtitleCountBeforeMergeDeleteSync
+        )
         selectedNLEClipID = result.clips.contains { $0.id == proposal.keepClipID }
             ? proposal.keepClipID
             : result.focusedClipID
+        // Pass the pre-delete subtitles so undo restores them alongside the clips.
+        registerNLETimelineEdit(before: editSnapshotBefore, beforeSubtitles: subtitlesBefore)
         refreshNLETimelineUnsavedChanges()
         let focusFrame = selectedNLEClipID
             .flatMap { id in result.clips.first(where: { $0.id == id })?.timelineStartFrame }
@@ -1934,7 +1952,9 @@ extension ContentViewModel {
             return false
         }
 
+        let editSnapshotBefore = currentNLETimelineEditSnapshot()
         let previousClips = nleTimelineClips
+        let subtitlesBefore = subtitles
         let speechRangeCountBefore = waveformSpeechRanges.count
         reconcileNLERuntimeAssets(previousClips: previousClips, updatedClips: result.clips)
         nleTimelineClips = result.clips
@@ -1942,7 +1962,21 @@ extension ContentViewModel {
             previousClips: previousClips,
             updatedClips: result.clips
         )
+        // Same source-anchored re-derivation as the trim path: a reordered clip
+        // carries the subtitles covering its source content to its new timeline
+        // position (previously only speech ranges were remapped, leaving the
+        // subtitle track stale after a move).
+        let subtitleCountBeforeMoveSync = subtitles.count
+        subtitles = NLESubtitleTrimSync.recomputedSubtitles(
+            previousClips: previousClips,
+            updatedClips: result.clips,
+            subtitles: subtitlesBefore,
+            fps: nleTimelinePrimaryFPS
+        )
+        logNLESubtitleMutation(reason: "clip_move_sync", before: subtitleCountBeforeMoveSync)
         self.selectedNLEClipID = result.movedClipID
+        // Pass the pre-move subtitles so undo restores them alongside the clips.
+        registerNLETimelineEdit(before: editSnapshotBefore, beforeSubtitles: subtitlesBefore)
         refreshNLETimelineUnsavedChanges()
         let focusedFrame = result.timelineStartFrame
         refreshNLETimelinePresentation(
