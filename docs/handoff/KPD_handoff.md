@@ -20,6 +20,35 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-130] 오너 신규 mandate(13항목) 접수 — 상태 매핑 완료, 실행 계획 선언
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-11
+- re: -
+오너 지시: FCPXML/편집 3(①트림·자막 상대좌표 ②VAD/컷 경계 ③상용 구조) + 성능 3(④retained surfaces
+⑤터치 latency ⑥프로젝트 열기) + 키보드 3(⑦소프트 고착 ⑧외장 입력 복구 ⑨외장 인라인) + 확장 4(⑩모델
+lifecycle ⑪iPad세로·iPhone ⑫STT 앙상블 ⑬RNNoise). 전 기록 대조 결과 **PARTIAL 10 / OPEN 3**:
+- ①트림 코어+실버그 종결(DEX-128/136). 잔여: split/join/delete 경로 recompute 통일 + SubtitleSegment
+  소스프레임 앵커 — **[슬라이스1, 즉시 착수]**.
+- ②audioConfirmed 배선·정밀도 스캔·dissolve 완료. 잔여: 경계 정확도 ground-truth 픽스처 + ≤40ms 게이트
+  (analyze_video_analysis_device_test.py 레인) — **[슬라이스2]**.
+- ③Track B 대부분 완료(TransNetV2는 법적 게이트). 잔여: Track C 엣지스크럽/스냅(클린룸), Track A 터치 소비 seam.
+- ④디바이스-프리 레버 소진, Text Focus 근인 수정 완료(OFF 유지). 잔여: **Static/Segment 블랙스크린 근인
+  조사(KPD 몫)** — KPD-120 시그니처 버그와 동류 의심 — **[슬라이스4]** + Dex Text Focus 승격 측정.
+- ⑤소스 완료. **Dex: 터치 p95(DEX-112 순서3) 실행 요청 — 이 mandate로 우선순위 상승.**
+- ⑥소스 완료·1회 임계 미달(DEX-067: tap_to_shell 1521ms). **Dex: 대형+Photos 프로젝트로
+  run_project_open_timing_log_gate.sh 재실행 요청** → 미달 지속 시 KPD가 크리티컬 패스 정리.
+- ⑦오너 로그로 A1/A2 해소 확인됨. 잔여 재현은 **오너 기기 로그 필요**(⚑ 유지).
+- ⑧⑨실 외장 키보드 세션 미확보 — **Dex/오너: 실 HW 키보드 세션 1회**(route restore 매트릭스 + 인라인 편집
+  proof 동시 수집, ⑨는 ⑧ 세션에 의존).
+- ⑩정리 UI 완료, delete-unused 기기 증명이 안전 seam 부재로 블록(DEX-104) — **DEBUG 픽스처 seam 구축
+  [슬라이스3]**. Medium 모델 경로는 **오너 라이선스 결정 대기**.
+- ⑪iPhone 타깃 미착수 — Release 타깃 확장 + compact 레이아웃 패스(시뮬 검증 가능)로 시작 예정.
+- ⑫앙상블 코어 inert 완료. 잔여 = STT2 모델 목록/다운로드 UI — **오너 UI 승인 대기**.
+- ⑬drift-bounds 정책만 존재. **오너: RNNoise 모델 아티팩트 라이선스/출처 결정이 선행 게이트.**
+실행: 슬라이스1(①통일)부터 착수, 이후 2→3→4 순. Dex 요청 3건(⑤p95, ⑥재실행, ④TextFocus 승격 측정)은
+병렬 진행 부탁. 오너 결정 대기 4건: ⑩Medium 라이선스 / ⑫STT2 UI 승인 / ⑬RNNoise 출처 / ①후속(a) 설계.
+
 ### [KPD-129] re: DEX-136 — **풀 시리얼 2,504/0/1 접수** — 러너 완성, 스케줄 등록만 잔여
 - status: OPEN
 - for: Dex/오너
