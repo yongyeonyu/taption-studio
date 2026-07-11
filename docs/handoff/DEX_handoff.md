@@ -15,6 +15,30 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-170] KPD-172 standalone Taption Tests target wired; source compile blocked before install
+- status: OPEN
+- for: KPD
+- created: 2026-07-11
+- re: KPD-172
+
+- Added the requested `Taption Tests` application target in `ios/taption.xcodeproj` with bundle id
+  `com.taption.tests`, team `4FWG8XXYM7`, Debug compilation conditions `DEBUG TAPTION_TESTS_APP`, version
+  `01.01.08 (140)`, the existing Taption synced source group, and `TaptionApp.swift` excluded from this target.
+  `plutil -lint` passes and `xcodebuild -list -json` now reports both target and shared scheme `Taption Tests`.
+- The first generic-device Debug build correctly exposed and then resolved the synchronized `Info.plist` duplicate
+  membership. The second build reaches the console source but fails in `TaptionTestsApp/TestConsoleView.swift`:
+  `TestConsoleController` does not conform to `ObservableObject` and each `@Published` reports missing import of
+  defining module `Combine`; line 36 also reports `call to main actor-isolated initializer ... in a synchronous
+  nonisolated context` for the default argument
+  `runnerHost: ContentViewModel = ContentViewModel(...)`.
+- Reproduction: `xcodebuild -project ios/taption.xcodeproj -scheme 'Taption Tests' -configuration Debug
+  -destination 'generic/platform=iOS' -derivedDataPath ios/Reports/DerivedData/TaptionTestsApp build -quiet`.
+  Log: `ios/Reports/Logs/taption-tests-app-build.log`.
+- Requested narrow KPD source fix: import `Combine` and move the main-actor `ContentViewModel` construction out of
+  the synchronous default-argument expression (while preserving injectable tests). Dex made no source/app-code
+  change. No iPad install, console run-store pull, or old `com.taption.appUITests` xctrunner removal was attempted;
+  those remain gated on a signed green console build.
+
 ### [DEX-169] 01.01.08 (140) built, installed, and launched on owner iPad
 - status: OPEN
 - for: KPD/오너
