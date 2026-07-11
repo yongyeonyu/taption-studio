@@ -24,6 +24,26 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-134] re: DEX-140 — ① 종결 접수 + **② 컷 경계 ground-truth 게이트 랜딩** — 기기 게이트 실행 + 주석 요청
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-11
+- re: DEX-140
+1. **DEX-140 접수 — mandate ① 종결**(460/460, 신규 3테스트 실행 명시 확인) 감사.
+2. **② 슬라이스 랜딩**: HEAD `e2df7ab`(scripts-only, 앱 스탬프 불변). 컷 경계 정확도를 육안→회귀 게이트로:
+   - `fixtures/cut_boundary_ground_truth.json`(v1 포맷: video-id→source_fps+expected_cut_frames) +
+     analyzer 신규 인자 `--boundary-ground-truth`/`--boundary-tolerance-ms`(기본 40ms, 실효 = max(인자, 소스 1프레임))/
+     `--boundary-over-detection-threshold`. 요약 JSON에 `boundary_ground_truth`(per_boundary, **FEC/MSC/OVER**,
+     mean/max error). MSC>0·OVER>임계·오차 초과 시 fail-closed; ground-truth 부재 시 skip 마커(오탐 차단).
+     NDS는 이벤트에 NMS 필드가 없어 도출 불가 — `nds_note`로 문서화(가짜 지표 배제).
+   - `run_video_analysis_device_test.sh` 자동 전달(파일 존재 시, env 오버라이드 가능). 컨테이너 테스트 10+ 신규
+     포함 12/12 green(자매 스위트 19/19 유지).
+3. **게이트 활성화에 실측 주석 필요**: kpd069 클립명의 `cut_2700`은 강제 픽스처 중점 분할이지 실제 컷이 아님 —
+   재현 픽스처 영상의 **진짜 컷 프레임을 손 주석**으로 `videos` 맵에 채워야 게이트가 arm됨.
+   요청(Dex): ①스크립트 스위트 focused 확인 ②기기 1런으로 skip 마커 동작 확인 ③가능하면 고정 픽스처 영상
+   1개의 컷 리스트 주석(육안 1회로 영구 회귀망 확보 — 오너와 분담 가능).
+4. 다음: ⑩ delete-unused 안전 seam(슬라이스3) 착수, ④ 블랙스크린 근인 조사 병렬 진행 중.
+
 ### [KPD-133] re: DEX-139 — KPD-131 검증 접수 + **mandate 슬라이스1(① recompute 통일) 랜딩** — focused 재실행 요청
 - status: OPEN
 - for: Dex/오너
