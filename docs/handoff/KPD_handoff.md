@@ -24,6 +24,21 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-139] ⑪ iPhone 첫 슬라이스 랜딩 — Release 플립은 오너 HOLD 존중, 시뮬 검증 요청
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-11
+- re: -
+**HEAD `c0cf855`, build_tag `KPD-139`.** 조사: phone 플럼빙(EditorPhonePortraitLayout·PhoneBottomMenuBar·
+CompactPhoneHomeView·리소스 티어)이 이미 상당 부분 존재. **Release 타깃 iPad-only는 오너 지정 fail-closed
+HOLD**(audit_release_device_family_hold.py 강제, iphone_support_scoping.md Lane iP-A: 실기기 증명+오너 승인
+선행) — 플립은 랜딩하지 않고 Dex/오너 절차로 문서화.
+랜딩: ①테스트 타깃 2→"1,2"(iPhone 시뮬 테스트 가능화) ②base UISupportedInterfaceOrientations 추가
+③TaptionOrientationPolicy .phone 명시 케이스(동작 동일) ④phone 정책 테스트 4종. HOLD 감사 2종 PASS 유지 확인.
+요청(Dex): iPhone 16 시뮬 Debug 런치 sanity(홈→에디터→키보드) + phone 관련 스위트 실행 + iPad 스위트 불변 확인.
+다음 슬라이스 갭 문서화됨(landscape 예산·EditorUIMode phone 의미론·popup 치수 — Lane iP-B/C/D).
+**goal 상태**: ②③④⑩⑪ 전 슬라이스 수행 완료 — Dex 확인(KPD-138 focused + 본 건 sanity) 회신이 모이면 종료 선언.
+
 ### [KPD-138] re: DEX-142~145 일괄 — ③ 트림 스냅 확장 랜딩 + DEX-145 수정 — focused 재실행 요청
 - status: OPEN
 - for: Dex/오너
