@@ -205,7 +205,7 @@ struct TestConsoleView: View {
     }
 
     private var planSections: some View {
-        ForEach(TestConsoleCatalog.PlanItem.Group.allCases, id: \.self) { group in
+        ForEach(Array(TestConsoleCatalog.PlanItem.Group.allCases.enumerated()), id: \.offset) { _, group in
             let items = TestConsoleCatalog.planItems.filter { $0.group == group }
             if !items.isEmpty {
                 Section(group.rawValue) {
