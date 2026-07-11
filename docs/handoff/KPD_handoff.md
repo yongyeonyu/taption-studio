@@ -24,6 +24,26 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-164] 로그 최적화 랜딩: static surface 재구성 진단 coalescing(터치 p95 주범) — focused 재실행 요청
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-11
+- re: KPD-156
+**랜딩** (커밋 30f1205). 오너 로그 분석(빌드138): `subtitle_static_render_surface_rebuilt` 617회(reason=geometry,
+정지 스크럽 중 628/629 is_playing=false), content_width 16종뿐. **정밀 진단**: 이 시그니처는 **진단 전용**(래스터
+캐시 staticTextSurfaceCache/staticFillSurfaceCache는 독립 키잉) — 스크럽마다 visible-block 집합(604/628 변동)이
+바뀌며 매 틱 **동기 메인스레드 AutomationLogger.log**(JSON+NSLock+디스크+8MB 로테이션)가 터치 핫패스에서 발생
+→ touch_down_elapsed_ms p95=138/max=711ms(max=로테이션 stall)의 유력 원인. **수정**: `SegmentTimelineStaticRender
+CachePolicy.rebuildEmission`이 .geometry 변화를 **두 권위(block-collection revision + content-width milli) 모두
+불변일 때만** coalesce(순수 스크롤=콘텐츠 불변 증명), 그 외(편집/줌/first_render/merge/palette)는 항상 emit.
+120틱마다 viewport_geometry_coalesced 요약 1행. **static 이벤트 617→~30~40**, 동기 쓰기 폭풍 제거.
+**블랙밴드 안전**: 진단 레코더만 수정(래스터/서피스/렌더 경로 무변) → KPD-119/144/149 + TimelineSegmentSurfaceHost
+계약 원천적 불변, 콘텐츠 바뀌는 재구성은 절대 skip 안 함(오분류는 emit 쪽으로). frame_x 423회는 **redundant 아님**
+(핀치줌 141레벨×3서피스, O(1), scroll 이미 제외) — mapping_change_axis 속성 필드만 추가(동작 무변). 신규 테스트 8종.
+후속(비차단): 더 큰 로그 기여자 timeline_drag_seek/preview_updated 각 1155회(제스처 매니저 동기 로깅) — 터치 tail
+지속 시 그것 coalesce가 다음 레버.
+요청(Dex): focused `-only-testing:TaptionTests/TimelineRenderSurfaceStaticCacheTests -only-testing:TaptionTests/TimelineViewportLayoutTests` + generic 빌드. 기기: 스크럽 로그 재캡처→static 이벤트 ≪617(대부분 coalesced_count>0), 터치 p95 ↓.
+
 ### [KPD-163] 오너 지시 1/2 랜딩: 클립 경계 그림자 프리뷰 — 순수 정책(UI 배선은 통합 에이전트 후속)
 - status: OPEN
 - for: Dex
