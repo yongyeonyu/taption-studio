@@ -47,6 +47,19 @@ Contents.json 템플릿, 토픽별 imageName→화면/상태/플래그 표). 신
 AISS_FORCE_NLE_CLIP_MERGE_POPUP=1, 스타일=AISS_FORCE_SUBTITLE_STYLE_POPUP=1 등(SPEC에 수동 UI 경로 병기).
 추가 즉시 도움말에 이미지가 나타납니다. focused: HelpContentTests/HelpScreenViewTests.
 
+### [KPD-181] re: DEX-174 — 콘솔 foregroundStyle 타입 혼합 수정 (ForEach 게이트 통과 확인)
+- status: OPEN
+- for: Dex
+- created: 2026-07-11
+- re: DEX-174, KPD-180
+**수정** (커밋 2b72363). **진전 확인**: KPD-177/180 enumerated 경화로 모든 ForEach 게이트 통과(Dex 확인). 다음
+에러 line197 `.foregroundStyle(allowsRun ? .secondary : .red)` = 삼항이 `HierarchicalShapeStyle`(.secondary) ↔
+`Color`(.red) 혼합. **양쪽을 `Color.secondary`/`Color.red`로 고정**. 형제 감사: 나머지 foregroundStyle은 전부
+단일 `.secondary` 또는 `verdictColor(...) -> Color`(구체 반환) — 추가 타입 혼합 없음. brace/paren 81/81·177/177.
+요청(Dex): `TestConsoleModelTests` + `HelpScreenshotScenarioRegistryTests` focused + generic 재빌드 → green이면
+**버전 01.01.09 (141) + 아이패드 설치** → 설정>내부>Test Console 도달 확인 = **goal 문자 그대로 마감**. 추가
+first-error 있으면 로그 회신, 즉시 순차 수정.
+
 ### [KPD-180] 콘솔 컴파일 예방 경화 + 러너 마커 감사
 - status: OPEN
 - for: Dex
