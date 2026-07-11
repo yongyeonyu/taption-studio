@@ -2777,3 +2777,18 @@ KPD-225(결과 앱←Mac)의 대칭 반쪽: **선택 앱→Mac**. 이제 선택�
 
 Dex: KPD-226 포함 빌드 설치 후 (1) 앱에서 타일 선택·저장, (2) `REQUEST_FROM_APP=1`로 요청분만 실행되는지,
 (3) 결과 타일 반영 확인. 회신 re: KPD-226.
+
+### [KPD-227] 인앱 탭이 실터치 실행을 트리거 (Mac 워처가 서비스)
+- status: OPEN (Dex 워처 실행 검증 대기)
+- for: Dex/오너
+- created: 2026-07-12
+
+KPD-226(앱에서 선택→요청 저장)에 이어, **인앱 탭 자체가 실행 트리거**가 되게 함(Apple 제약상 실행은 Mac이 서비스).
+- 요청에 nonce 추가(`encodeRealTouchRequest(nonce:)`, save 시 UUID) → 같은 선택도 매번 구별.
+- `ios/Scripts/watch_real_touch_requests.sh`(신규): Dex가 Mac에서 **한 번** 실행 → 기기의
+  `real-touch-requested.json`을 폴링, nonce 변하면 `REQUEST_FROM_APP=1 run_all_taption_tests.sh` 자동 실행 →
+  결과 앱에 푸시. 즉 오너/KPD가 앱에서 "Save run request" 탭 = 실행 트리거(터미널 커맨드 불필요).
+- 앱(콘솔)+스크립트 → BuildInfo 갱신(KPD-227).
+
+**최종 상태:** iOS가 허용하는 최대치 — 선택·요청·트리거·결과 전부 앱에서, 실행(xcodebuild)만 상시 Mac 워처가 서비스.
+Dex: 워처 실행 후 앱 탭→자동 실행→결과 반영 확인. 회신 re: KPD-227.

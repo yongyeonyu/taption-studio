@@ -719,7 +719,10 @@ struct TestConsoleView: View {
               ).first else { return }
         let dir = documents.appendingPathComponent("TaptionTests", isDirectory: true)
         let url = dir.appendingPathComponent("real-touch-requested.json", isDirectory: false)
-        let data = TestConsoleResultsModel.encodeRealTouchRequest(selectedKeys: Array(selectedRealTouch))
+        let data = TestConsoleResultsModel.encodeRealTouchRequest(
+            selectedKeys: Array(selectedRealTouch),
+            nonce: UUID().uuidString
+        )
         do {
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             try data.write(to: url, options: .atomic)

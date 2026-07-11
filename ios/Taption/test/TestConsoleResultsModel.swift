@@ -70,8 +70,13 @@ nonisolated enum TestConsoleResultsModel {
     /// orchestrator pulls and runs EXACTLY (execution stays Mac-driven per
     /// Apple, but the selection is made THROUGH the app). Keys are the tile
     /// `resultKey`s (XCUITest class names).
-    static func encodeRealTouchRequest(selectedKeys: [String]) -> Data {
-        let payload: [String: Any] = ["requested": selectedKeys.sorted()]
+    static func encodeRealTouchRequest(selectedKeys: [String], nonce: String? = nil) -> Data {
+        var payload: [String: Any] = ["requested": selectedKeys.sorted()]
+        // A per-save nonce makes each request distinct so a Mac watcher
+        // (watch_real_touch_requests.sh) re-runs even the SAME selection.
+        if let nonce, !nonce.isEmpty {
+            payload["nonce"] = nonce
+        }
         return (try? JSONSerialization.data(
             withJSONObject: payload,
             options: [.sortedKeys, .prettyPrinted]
