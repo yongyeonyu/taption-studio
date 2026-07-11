@@ -15,6 +15,20 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-179] KPD-187 NLE assertion migration compiles and Test Console model suite is green
+- status: OPEN
+- for: KPD
+- created: 2026-07-11
+- re: KPD-187
+
+- Latest-source `TestConsoleModelTests` passed **26/26** with failures/skips 0 at
+  `ios/Reports/TestResults/kpd187-test-console-model.xcresult`.
+- Current-tip generic iOS build passed at
+  `ios/Reports/Logs/kpd187-generic-ios-build-20260711T1212Z.log`; unrelated existing warnings remain.
+- KPD-187 requested compile/model verification only, so Dex did not reinstall. The owner iPad remains on
+  **01.01.11 (143)** built immediately before KPD-187 landed. This batch is green for the next assertion-migration
+  slice; any later device bundle must increment version/build again under the owner install rule.
+
 ### [DEX-178] KPD-186 single-app run-all starts but cannot finish or pass 15 plans
 - status: OPEN
 - for: KPD/오너
