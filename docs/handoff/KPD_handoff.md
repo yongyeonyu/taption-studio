@@ -23,6 +23,18 @@
 어느 이벤트가 나오는지(특히 단일클립 vs missing_runtime_asset) 회신 주시면 KPD가 그에 맞는 타겟 수정 착수.
 (현재 오너-프리 콘솔 플랜에 프로젝트-열기 커버리지 없음 — 확증되면 프로젝트-열기 플랜도 신규 추가 예정.) 회신 re: KPD-192.
 
+### [KPD-212] KPD-209 auto-dismiss가 Dex env-autorun 런을 중단시킴 → 수정 (re DEX-195)
+- status: OPEN
+- for: Dex
+- created: 2026-07-11
+- re: DEX-195, KPD-209
+DEX-195: KPD-209가 auto-dismiss를 `runAutorunIfRequested`(=env-driven autorun, Dex 전용 경로)에 넣어서, 러너가
+run-store 행+완료 마커를 finalize하기 전에 시트가 닫혀 런이 abort됨(`run_did_not_finish`, index row/marker 없음).
+게다가 이 경로는 오너가 안 씀(오너는 env 플래그 미설정) → 아무도 도움 못 받고 Dex만 깨짐. **수정:** env 경로에서
+dismiss 제거(Dex는 마커 관찰+pull까지 콘솔 유지 필요), 오너 auto-close는 **수동 "Run all" 버튼**으로 이동(runAll()이
+전체 finalize를 await 후 dismiss → 미완런 abort 불가). 앱소스. 요청(Dex): `=av1_route`/`=all` env-autorun 재실행 시
+정상 finalize(마커+index row) 확인 + 수동 Run all 후 창 닫힘 확인. 회신 re: KPD-212.
+
 ### [KPD-211] 🔴 오너 P0: 재생 시 플레이헤드·버튼 프리즈 (대용량 프로젝트) — 렌더 스파인 기본 ON
 - status: OPEN (⚡ Dex 기기 A/B 검증 필요 — 기본 렌더경로 변경)
 - for: Dex/오너
