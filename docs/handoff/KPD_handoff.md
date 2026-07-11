@@ -40,6 +40,24 @@ Contents.json 템플릿, 토픽별 imageName→화면/상태/플래그 표). 신
 AISS_FORCE_NLE_CLIP_MERGE_POPUP=1, 스타일=AISS_FORCE_SUBTITLE_STYLE_POPUP=1 등(SPEC에 수동 UI 경로 병기).
 추가 즉시 도움말에 이미지가 나타납니다. focused: HelpContentTests/HelpScreenViewTests.
 
+### [KPD-174] Taption Tests goal 기능 완성: 테스트 콘솔을 메인앱 내부채널에 배선(Option 1) — 별도 설치 불요
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-11
+- re: KPD-151, KPD-172
+**랜딩** (커밋 8ae18d5). goal이 "별도 앱 설치"에서 정체(스토리지 거부 3회 + pbxproj 위험) → KPD-151 승인 폴백
+Option 1 배선: `TestConsoleView.swift`를 `ios/TaptionTestsApp/`→`ios/Taption/test/`로 이동(git mv, 메인 타깃 합류),
+`EditorSettingsPopupView` 내부 섹션에 **"Test Console" 진입점**(sheet로 TestConsoleRootView 제시). **게이트=러너와
+동일**(#if DEBUG + `channel == .internalBuild`, 게다가 더 엄격한 `internalBuildConfiguration != nil`=admin 블록 안).
+릴리스 누출 불가 3중(DEBUG-only 심볼 부재 / 런타임 .release / admin 게이트). 별도앱 @main은 이동 파일이 synced
+root 안이라 그대로 해결(Option 2 유지, README step2 정정). 신규 테스트 3종(게이트 predicate=러너 조건 드리프트
+트립와이어 + 구성 스모크). **효과**: 러너가 이미 대표님 빌드에서 도는 것과 동일 채널이라, **다음 메인앱 빌드(140)에
+콘솔이 그대로 실려** 별도 설치 없이 설정>내부>Test Console에서 15플랜 실행→run store 기록→`pull_taption_tests_runs.sh
+--latest`(기본 bundle) 회수. **Taption Tests goal 기능 완성**(오너가 직접 테스트 안 하고 KPD/Dex가 실행·회수).
+후속(저우선): 콘솔 sheet에 명시적 Done 버튼(현재 swipe-dismiss). Option2 별도앱은 대표님이 원하면 Dex가 README대로.
+요청(Dex): generic 빌드 + focused TestConsoleModelTests. 빌드140 설치 후 설정>내부>Test Console 도달·1플랜 실행→
+run.json 회수 확인.
+
 ### [KPD-172] Taption Tests 통합 앱 소스 랜딩 (슬라이스③+⑦) + **Dex 타깃 생성·설치 요청** — goal 핵심
 - status: OPEN
 - for: Dex/오너
