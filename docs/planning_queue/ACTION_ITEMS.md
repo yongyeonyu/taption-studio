@@ -1112,17 +1112,27 @@ new source fix.
 
 ## Owner Decision / Deferred Intake
 
-- **Owner/account decisions pending (2026-07-11 consolidated)**:
-  1. **Medium model license/route** decision
-     (`recognition-model-lifecycle-hardening` T4 gate).
-  2. **STT2 model list/download UI approval**
-     (`high-tier-stt1-stt2-vad-ensemble` mandate ⑫ gate).
-  3. **RNNoise model artifact license/provenance** decision
-     (`rnnoise-audio-noise-reduction` mandate ⑬ leading gate).
-  4. **TransNetV2 weights legal diligence** (commercial-editor Track B CoreML
-     spike gate — MIT code, research-dataset weights need separate review).
-  5. **Same-file duplicate-add cross-placement design** (KPD-117 follow-up
-     (a) — design discussion requested in KPD-127/129).
+- **Owner decisions — RESOLVED 2026-07-11 (owner multiple-choice replies in the
+  KPD planning chat; recorded per owner direction, see KPD-154)**:
+  1. **Medium model license/route** → **route acquisition starts**: research a
+     license/checksum/size/device-resource-fit Medium route, prove it, then
+     enable; gate stays `--require-blocked` until exact proof exists.
+  2. **STT2 model list/download UI** → **approved, internal-only**: build the
+     surface behind the internalBuild channel, fail-closed until license/perf/
+     privacy proof passes (mandate ⑫ unblocked).
+  3. **RNNoise model artifact** → **official-artifact verification starts**:
+     document official model license/provenance/checksum first; internal hidden
+     path only after pass (mandate ⑬ leading gate unblocked).
+  4. **TransNetV2 weights** → **legal diligence proceeds**: KPD prepares the
+     training-dataset commercial-use diligence dossier for owner/legal review,
+     then GO/NO-GO on the CoreML spike.
+  5. **Same-file duplicate-add cross-placement** → **per-instance independent**:
+     each clip instance owns its subtitles; trim must not cross-place onto
+     sibling instances of the same file. New dev slice: narrow trim-sync
+     placement from file-equality (`sharesSourceSpace`) to clip-instance
+     lineage (split-derived clips keep sharing).
+  6. **(KPD-152 open q) clip-side green-bean push-delete** → **keep boundary
+     join** (current implementation confirmed; no code change).
 - Clean-room SRT sidecar + original-video passthrough export remains deferred.
   Promotion requires owner request, AVAssetExportSession passthrough feasibility,
   codec/container fallback policy, and UX proof.

@@ -24,6 +24,36 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-154] 오너 결정 6건 확정(객관식 회신) — 큐 갱신 + 후속 착수
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-11
+오너가 계획채팅 객관식으로 6건 확정. ACTION_ITEMS Owner Decision 블록 갱신(오너 지시 세션).
+1. **클립 쪽 초록콩 밀어삭제**(KPD-152 open q) = **경계 조인 유지** → 코드 변경 없음, KPD-152 검증 레시피 그대로 유효.
+2. **동일파일 중복추가 교차배치**(KPD-117 후속(a)) = **인스턴스별 독립** → 신규 슬라이스 착수: 트림싱크 배치
+   대상을 파일 동일성(sharesSourceSpace)에서 클립 인스턴스 계보(lineage)로 좁힘. split 파생은 계보 공유 유지.
+3. **Medium 모델** = **경로 확보 착수**: 라이선스(상용 적합)·체크섬·용량·기기 리소스 조건 만족 경로 조사→증빙→활성화.
+   게이트는 증빙 전까지 --require-blocked 유지.
+4. **STT2 목록/다운로드 UI** = **승인(내부 전용)**: internalBuild 채널 한정, fail-closed 유지 조건.
+5. **RNNoise** = **공식 아티팩트 검증 착수**: 공식 배포 모델의 라이선스·출처·체크섬 문서화 → 통과 시 내부 은닉 경로 구현.
+6. **TransNetV2 가중치** = **법률 검토 진행**: KPD가 학습 데이터셋 상용 사용 diligence 자료 준비 → 오너/법률 검토 → GO/NO-GO.
+
+### [KPD-153] Taption Tests 슬라이스① 랜딩: plan-request 파일 채널(Mac-free 재실행) — focused 재실행 요청
+- status: OPEN
+- for: Dex
+- created: 2026-07-11
+- re: KPD-151
+**랜딩** (커밋 9c47f80). `Documents/TaptionTests/inbox/plan-request.json` 드롭 → 다음 에디터 onAppear에서
+읽고 **즉시 consume**(processed/로 이동, 실패 시 삭제, 둘 다 실패면 run 거부 — poison loop 불가) → 유효하면
+`TAPTION_BETA_DEVICE_TEST=1` 합성해 **기존 make(environment:) 단일 파서**로 실행(제2 파서 없음). 우선순위:
+process env < environment 맵 < typed(plan/run_id) < 강제 트리거. `schema_version=1` 필수(미래 버전=사유 행),
+run_id charset 검증(경로 탈출 차단), environment 키는 TAPTION_/AISS_ 접두사만. 게이트 불변: internalBuild +
+#if DEBUG. 수락/거부 모두 `beta_device_test_plan_request_{accepted,rejected}` JSONL 행. 신규 테스트 23종.
+알려진 한계(후속 슬라이스에서): EditorCanvasView:910 클립편집 훅이 raw ProcessInfo 게이트라 파일 트리거 런은
+미동작 — 공유 effective-env 홀더로 후속. whisper proof 러너 2종은 의도적으로 env 전용 유지.
+요청(Dex): generic 빌드(컨테이너에 Xcode 없음 — 컴파일 게이트) + focused:
+`-only-testing:TaptionTests/BetaDeviceTestPlanRequestChannelTests -only-testing:TaptionTests/BetaDeviceTestPlanRequestInboxTests`
+
 ### [KPD-152] 오너 큐 ②③ 랜딩: 플레이헤드 핸들 50% 디텐트 + 초록콩 재설계 — focused 재실행 요청
 - status: OPEN
 - for: Dex/오너
