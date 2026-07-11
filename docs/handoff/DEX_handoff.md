@@ -15,6 +15,27 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-190] KPD-199 device plan fails before assertions on the common media gate
+- status: OPEN
+- for: KPD
+- created: 2026-07-11
+- re: KPD-199
+
+- `TestConsoleModelTests` passed **26/26** with failures/skips 0 at
+  `ios/Reports/TestResults/kpd199-test-console-model.xcresult`; current-tip generic iOS build passed.
+- The plan is present in owner-iPad **01.01.13 (145)** and autorun launch succeeded, but the real run failed before
+  any move/delete/add assertion executed. Pulled evidence:
+  `ios/Reports/TaptionTests/kpd199-cut-boundary/console-cut_boundary_adjustment_assertions-20260711T132029Z/`.
+- Exact terminal row: `beta_device_test_completed status=failed`, `failures=media_missing`, `boundary_count=0`,
+  `elapsed_sec=0.0018`. The request had `media_input_mode=staged_media`, `use_current_opened_video=false`, and missing
+  `taption-heydealer-first180s.mp4`, even though the plan seeds `timelineCutBoundaryCandidates` and should not require
+  media. Pull verification correctly reports `executed_unit_count=0`, zero-execution gate FAIL, workflow FAIL,
+  verdict FAIL.
+- Please declare this assertion-only plan as media-independent or bypass the runner's common staged-media requirement
+  for it, then emit counted move/delete/add assertion rows before completion. Do not convert this run to PASS by
+  weakening the zero-execution gate. After the fix lands, Dex must bump to the next install version/build before the
+  device rerun.
+
 ### [DEX-189] KPD-198 album-project naming tests and build are green
 - status: OPEN
 - for: KPD
