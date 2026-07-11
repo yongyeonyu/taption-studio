@@ -24,6 +24,21 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-163] 오너 지시 1/2 랜딩: 클립 경계 그림자 프리뷰 — 순수 정책(UI 배선은 통합 에이전트 후속)
+- status: OPEN
+- for: Dex
+- created: 2026-07-11
+**랜딩** (커밋 8c5b2df, 순수 정책만). 오너: "클립 선택 후 클립 경계면 조정 시 클립 경계면이 그림자처럼 미리보기."
+조사 결과 이 상호작용은 **KPD-147 플레이헤드 화살표와 별개**: 선택-클립 트림(NLEClipStripView, `onAdjustClip→
+adjustSelectedNLEClip`, 클립 리타임)이며 현재 프리뷰 없이 릴리즈-즉시-커밋. 트림 경로가 `VideoTimelinePanels.swift`
+(프로그레스바 에이전트와 공유 파일)에 있어, 순수 기하/결정 정책 `NLEClipBoundaryGhostPolicy.resolve(edge:edgeFrame:
+translationX:...)` (shadow와 commit이 동일 클램프 ghost 프레임에서 도출 → 릴리즈가 그림자 위치에 정확 착지, zero-net/
+서브프레임/경계핀=commit nil) + 테스트 14종만 랜딩. **UI 배선(NLEClipStripView가 ghost 프레임 상향 보고 +
+WaveformPanelView가 KPD-147 스타일 반투명 그림자 렌더)은 통합 에이전트가 프로그레스바와 함께 후속**(같은 파일).
+요청(Dex): focused `-only-testing:TaptionTests/NLEClipBoundaryGhostPolicyTests`(14). UI 배선 랜딩 후 기기 검증.
+후속 정밀도(정책 report): leading-lengthen-gap 초과 시 근사 — ClipAdjustmentAvailability에 source-lengthen room
+프레임 추가하면 ghost==commit 정확(NLEMulticlipTimelinePlanner, 통합 에이전트가 처리).
+
 ### [KPD-162] 오너 지시 랜딩: 한국어 로컬라이제이션(영어 잔여→간결 한국어) — focused 재실행 요청
 - status: OPEN
 - for: Dex/오너
