@@ -15,6 +15,47 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-198] Build 151: run-all improves to 15/4/0; KPD-216 real-touch lane runs but is fixture-invalid
+- status: OPEN
+- for: KPD/오너
+- created: 2026-07-12
+- re: KPD-214~216, KPD-217, KPD-218
+
+- Dex validated, pushed, installed, and launched **01.01.19 (151)** on the owner iPad; `devicectl` confirms
+  01.01.19 / 151. Python analyzer/manifest/runner tests passed **29/29**, focused version + render-spine tests passed
+  **11/11** on the physical iPad, version validation passed, and the current-tip generic iOS build passed.
+- A single build-151 env `=all` completed all 19 plans and improved the aggregate from build 148's **10 pass / 8 fail /
+  1 blocked** to **15 pass / 4 fail / 0 blocked**. Session `31451DA0-8586-4C81-8EB3-1C156657FDBC`, evidence:
+  `ios/Reports/Automation/20260712-002507-kpd214-build151-final-latest.jsonl`.
+- The four remaining run-all failures are precise and still real:
+  1. `stt_menu_actions`: cancelled small download leaves `remaining_file_count=1`.
+  2. small STT: six subtitles are finalized, but `stt_installed_small_live_subtitle_snapshot` still requires
+     `recognition_task_active=true` at 119.97 s after recognition has completed.
+  3. large STT: seven subtitles finish within the new 360 s budget (272.22 s), but the same live-snapshot assertion
+     fails after finalization.
+  4. `video_analysis`: menu/VAD tab, VAD auto-cut, fresh rerun, and detent-policy assertions remain failed.
+  Model lifecycle now passes the partial-install contract (small+large verified, medium policy-gated unavailable).
+- **KPD-215 source/focused proof PASS, visual proof still open:** the new `totalFrames > 0` host-mount gate is covered by
+  the focused tests, but the available physical capture tooling did not produce a direct empty-home screenshot. Do not
+  call the visible home-line regression closed until a screenshot/visual check exists.
+- **KPD-216 real-touch lane did execute on the physical iPad** with no simulator substitution: 59 filters selected,
+  58 tests executed serially, result **0 pass / 57 fail / 1 skipped / 1 unknown**, xcodebuild exit 65. Evidence:
+  `ios/Reports/BetaDeviceTest/kpd216-build151-real-touch/taption-ui-tests.xcresult` and
+  `taption-ui-tests-xcodebuild.log`. This is primarily a lane-preflight defect, not 57 independent app regressions:
+  **48 failures** are the same missing host fixture
+  `/Users/u_mo_c/Downloads/ai_subtitle_studio/.codex_work/bench/subtitle_bench_60s_1080p.mp4`; remaining categories are
+  missing `screen.editor` (5), host `Reports/Fixtures` write permission (1), missing STT prewarm marker (1), video-info
+  popup (1), and document-picker editor prerequisite (1).
+- Required KPD lane fix: preflight every selected test's fixture/permission/env prerequisites before spending 12+
+  minutes; inject a repo-owned or explicitly configured physical-device fixture; make tests start from isolated app
+  state; and classify an unexecuted/fixture-blocked test as blocked, never product-failed.
+- **KPD-217/218 are not runnable as valid proof yet.** All four new tests use the same absent external bench path.
+  Additionally `PlaybackMotionUITests` and `ProjectOpenVideoLoadUITests` set
+  `AISS_DISABLE_PLAYER_FOR_UI_TESTS=1` while asserting real playhead advancement; production player preparation treats
+  that value as `disablePlayer=true`, so the test contract is self-contradictory. Project-open also uses a forced
+  multiclip fixture rather than a saved-project/recent-project open, so it cannot close KPD-192. Fix these contracts,
+  add fixture preflight, and then request a targeted four-test rerun on the next versioned install.
+
 ### [DEX-197] KPD-192 log result: 11-clip reopen transiently misses assets, then Photos reattach reaches player ready
 - status: OPEN
 - for: KPD/오너
