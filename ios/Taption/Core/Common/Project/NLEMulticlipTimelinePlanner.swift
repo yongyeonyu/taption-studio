@@ -163,6 +163,17 @@ nonisolated enum NLEMulticlipTimelinePlanner {
         let canShortenTrailing: Bool
         let canLengthenLeading: Bool
         let canLengthenTrailing: Bool
+        /// Exact trailing-edge source-lengthen room in timeline frames — the
+        /// same `min(requested, …)` ceiling `adjustingClip` applies when the
+        /// trailing edge lengthens (`sourceMediaFrameCount − sourceEndFrame`
+        /// converted to timeline frames). The clip-boundary ghost preview clamps
+        /// the trailing shadow to `end + trailingLengthenRoomFrames`, so the
+        /// shadow lands exactly where the release commit does (owner 2026-07-11
+        /// "클립 경계 그림자 프리뷰"). The leading boundary needs no analogous
+        /// field: its earliest reach is bounded by `previousGapFrames` (a
+        /// leading-lengthen drag closes the preceding gap; lengthening past the
+        /// gap ripples the trailing end, never the leading boundary).
+        let trailingLengthenRoomFrames: Int
     }
 
     nonisolated struct ClipMoveAvailability: Equatable, Sendable {
@@ -622,6 +633,14 @@ nonisolated enum NLEMulticlipTimelinePlanner {
         let canShorten = frameCount > minimumFrames
         let hasLeadingSourceCapacity = clip.sourceStartFrame > 0
         let hasTrailingSourceCapacity = clip.sourceEndFrame < clip.sourceMediaFrameCount
+        // Exact trailing source-lengthen room in timeline frames, mirroring the
+        // `sourceAvailableFrames` ceiling `adjustingClip` applies for a trailing
+        // lengthen — so the ghost preview clamps to the same commit destination.
+        let trailingLengthenRoomFrames = timelineFrames(
+            forSourceFrameCount: max(0, clip.sourceMediaFrameCount - clip.sourceEndFrame),
+            sourceFPS: FrameClockSync.normalizeFPS(clip.fps),
+            timelineFPS: FrameClockSync.normalizeFPS(timelineFPS)
+        )
         let leadingProposal = clipMergeProposal(
             clipID: clipID,
             edge: .leading,
@@ -643,7 +662,8 @@ nonisolated enum NLEMulticlipTimelinePlanner {
             canShortenLeading: canShorten,
             canShortenTrailing: canShorten,
             canLengthenLeading: hasLeadingSourceCapacity || leadingProposal != nil,
-            canLengthenTrailing: hasTrailingSourceCapacity || trailingProposal != nil
+            canLengthenTrailing: hasTrailingSourceCapacity || trailingProposal != nil,
+            trailingLengthenRoomFrames: trailingLengthenRoomFrames
         )
     }
 

@@ -1,0 +1,275 @@
+import CoreGraphics
+import Foundation
+import Testing
+@testable import Taption
+
+/// Owner queue (2026-07-11, "클립 선택 후 클립 경계면 조정 진행 시 클립 경계면이
+/// 그림자 처럼 미리보기 되어야 한(다)"): the selected-clip trim drag must preview
+/// the destination boundary like a shadow and commit only on release.
+///
+/// `NLEClipBoundaryGhostPolicyTests` already proves the pure ghost geometry.
+/// This suite proves the *integration*: the achievable range `NLEClipStripView`
+/// feeds the policy — derived from the clip's frames and its
+/// `ClipAdjustmentAvailability` (including the new
+/// `trailingLengthenRoomFrames`) — clamps the ghost to exactly where the
+/// existing `adjustSelectedNLEClip` commit path lands, so the shadow and the
+/// release never disagree.
+struct NLEClipBoundaryGhostBoundsTests {
+    private let totalFrames = 1000
+    private let contentWidth: CGFloat = 1000
+
+    // MARK: - The new exact-room availability field
+
+    @Test func trailingLengthenRoomFramesEqualsTheCommitClamp() throws {
+        // clip_b has 80 source frames of trailing head-room (media 200, out 120).
+        let clips = gapClips()
+        let availability = try #require(
+            NLEMulticlipTimelinePlanner.adjustmentAvailability(
+                for: "clip_b", in: clips, timelineFPS: 30, minimumFrameCount: 1
+            )
+        )
+        #expect(availability.trailingLengthenRoomFrames == 80)
+
+        // A drag past the room commits exactly the room, never further.
+        let commit = NLEMulticlipTimelinePlanner.adjustingClip(
+            clipID: "clip_b", edge: .trailing, direction: .lengthen,
+            frameDelta: 10_000, in: clips, timelineFPS: 30, minimumFrameCount: 1
+        )
+        #expect(commit?.appliedFrameDelta == 80)
+        #expect(commit?.timelineEndFrame == 290)
+    }
+
+    @Test func noTrailingHeadRoomYieldsZeroRoom() throws {
+        // sourceEnd == sourceMediaFrameCount → nothing to lengthen into.
+        let clips = [
+            clip(id: "clip_a", order: 0, start: 0, end: 90),
+            clip(id: "clip_b", order: 1, start: 120, end: 210,
+                 sourceStartFrame: 30, sourceEndFrame: 120, sourceMediaFrameCount: 120)
+        ]
+        let availability = try #require(
+            NLEMulticlipTimelinePlanner.adjustmentAvailability(
+                for: "clip_b", in: clips, timelineFPS: 30, minimumFrameCount: 1
+            )
+        )
+        #expect(availability.trailingLengthenRoomFrames == 0)
+    }
+
+    // MARK: - Ghost lands where the commit lands (all four edge/direction cases)
+
+    @Test func trailingLengthenGhostLandsAtCommitEnd() throws {
+        let clips = gapClips()
+        let availability = try #require(adjustment(for: "clip_b", in: clips))
+        let bounds = ghostBounds(edge: .trailing, start: 120, end: 210, availability: availability)
+
+        let output = NLEClipBoundaryGhostPolicy.resolve(
+            edge: .trailing, edgeFrame: 210, translationX: 10_000,
+            totalFrames: totalFrames, contentWidth: contentWidth,
+            lowerBoundFrame: bounds.lower, upperBoundFrame: bounds.upper
+        )
+        #expect(output.ghostBoundaryFrame == 290)
+        #expect(output.commit?.direction == .lengthen)
+        #expect(output.commit?.frameDelta == 80)
+
+        let commit = NLEMulticlipTimelinePlanner.adjustingClip(
+            clipID: "clip_b", edge: .trailing, direction: .lengthen,
+            frameDelta: 10_000, in: clips, timelineFPS: 30, minimumFrameCount: 1
+        )
+        #expect(commit?.timelineEndFrame == output.ghostBoundaryFrame)
+    }
+
+    @Test func trailingShortenGhostLandsAtCommitEnd() throws {
+        let clips = gapClips()
+        let availability = try #require(adjustment(for: "clip_b", in: clips))
+        let bounds = ghostBounds(edge: .trailing, start: 120, end: 210, availability: availability)
+
+        let output = NLEClipBoundaryGhostPolicy.resolve(
+            edge: .trailing, edgeFrame: 210, translationX: -10_000,
+            totalFrames: totalFrames, contentWidth: contentWidth,
+            lowerBoundFrame: bounds.lower, upperBoundFrame: bounds.upper
+        )
+        #expect(output.ghostBoundaryFrame == 121) // start + minimumFrames
+        #expect(output.commit?.direction == .shorten)
+
+        let commit = NLEMulticlipTimelinePlanner.adjustingClip(
+            clipID: "clip_b", edge: .trailing, direction: .shorten,
+            frameDelta: 10_000, in: clips, timelineFPS: 30, minimumFrameCount: 1
+        )
+        #expect(commit?.timelineEndFrame == output.ghostBoundaryFrame)
+    }
+
+    @Test func leadingShortenGhostLandsAtCommitStart() throws {
+        let clips = gapClips()
+        let availability = try #require(adjustment(for: "clip_b", in: clips))
+        let bounds = ghostBounds(edge: .leading, start: 120, end: 210, availability: availability)
+
+        let output = NLEClipBoundaryGhostPolicy.resolve(
+            edge: .leading, edgeFrame: 120, translationX: 10_000,
+            totalFrames: totalFrames, contentWidth: contentWidth,
+            lowerBoundFrame: bounds.lower, upperBoundFrame: bounds.upper
+        )
+        #expect(output.ghostBoundaryFrame == 209) // end - minimumFrames
+        #expect(output.commit?.direction == .shorten)
+
+        let commit = NLEMulticlipTimelinePlanner.adjustingClip(
+            clipID: "clip_b", edge: .leading, direction: .shorten,
+            frameDelta: 10_000, in: clips, timelineFPS: 30, minimumFrameCount: 1
+        )
+        #expect(commit?.timelineStartFrame == output.ghostBoundaryFrame)
+    }
+
+    @Test func leadingLengthenGhostMatchesGapCloseDestination() throws {
+        // A leading-lengthen drag closes the preceding gap; the ghost is bounded
+        // by `previousGapFrames`, landing exactly where the gap snap moves the
+        // start (previous clip's end), which is what release does.
+        let clips = gapClips()
+        let availability = try #require(adjustment(for: "clip_b", in: clips))
+        let bounds = ghostBounds(edge: .leading, start: 120, end: 210, availability: availability)
+
+        let output = NLEClipBoundaryGhostPolicy.resolve(
+            edge: .leading, edgeFrame: 120, translationX: -10_000,
+            totalFrames: totalFrames, contentWidth: contentWidth,
+            lowerBoundFrame: bounds.lower, upperBoundFrame: bounds.upper
+        )
+        #expect(output.ghostBoundaryFrame == 90) // start - previousGapFrames(30)
+        #expect(output.commit?.direction == .lengthen)
+
+        let snap = NLEMulticlipTimelinePlanner.snappingClipToPreviousGap(
+            clipID: "clip_b", in: clips, timelineFPS: 30
+        )
+        #expect(snap?.timelineStartFrame == output.ghostBoundaryFrame)
+    }
+
+    @Test func leadingLengthenWithoutGapDoesNotMoveTheBoundary() throws {
+        // No preceding gap → the leading boundary can't move earlier (lengthen
+        // ripples the trailing end instead), so the ghost commits nothing.
+        let clips = [
+            clip(id: "clip_a", order: 0, start: 0, end: 90),
+            clip(id: "clip_b", order: 1, start: 90, end: 180,
+                 sourceStartFrame: 30, sourceEndFrame: 120, sourceMediaFrameCount: 200)
+        ]
+        let availability = try #require(adjustment(for: "clip_b", in: clips))
+        let bounds = ghostBounds(edge: .leading, start: 90, end: 180, availability: availability)
+
+        let output = NLEClipBoundaryGhostPolicy.resolve(
+            edge: .leading, edgeFrame: 90, translationX: -10_000,
+            totalFrames: totalFrames, contentWidth: contentWidth,
+            lowerBoundFrame: bounds.lower, upperBoundFrame: bounds.upper
+        )
+        #expect(output.ghostBoundaryFrame == 90)
+        #expect(output.commit == nil)
+    }
+
+    // MARK: - Wiring guards (shadow renders and reports through the ghost path)
+
+    @Test func clipStripReportsGhostThroughThePolicy() throws {
+        let source = try sourceText("Taption/UI/Release/VideoTimelinePanels.swift")
+        #expect(source.contains("var onClipTrimGhostPreview:"))
+        #expect(source.contains("NLEClipBoundaryGhostPolicy.resolve("))
+        #expect(source.contains("onClipTrimGhostPreview(edge, ghost.ghostBoundaryFrame)"))
+        #expect(source.contains("onClipTrimGhostPreview(nil, nil)"))
+        // One diagnostic row per ghost-drag commit, from → to frame.
+        #expect(source.contains("\"clip_boundary_ghost_drag_committed\""))
+        #expect(source.contains("availability.trailingLengthenRoomFrames"))
+        #expect(source.contains("availability.previousGapFrames"))
+    }
+
+    @Test func waveformPanelRendersTheKPD147GhostVisuals() throws {
+        let source = try sourceText("Taption/UI/Release/WaveformPanelView.swift")
+        #expect(source.contains("@State private var clipTrimGhostPreview: NLEClipTrimGhostPreview?"))
+        #expect(source.contains("onClipTrimGhostPreview: { edge, boundaryFrame in"))
+        #expect(source.contains("func nleClipTrimGhostOverlay("))
+        // Identical shadow visuals as the KPD-147 arrow ghost.
+        #expect(source.contains("PlayheadCutBoundaryGhostPin()"))
+        #expect(source.contains(".opacity(PlayheadCutBoundaryArrowMetrics.ghostOpacity)"))
+        #expect(source.contains("PlayheadCutBoundaryArrowMetrics.ghostLineWidth"))
+        #expect(source.contains("Color.white.opacity(PlayheadCutBoundaryArrowMetrics.originMarkerOpacity)"))
+        #expect(source.contains("NLEClipStripVisualStyle.selectedClipBoxStroke"))
+    }
+
+    // MARK: - Fixtures
+
+    /// Mirrors `NLEClipStripView.resolveClipTrimGhost`'s bound derivation so a
+    /// regression in either the view or this proof surfaces here.
+    private func ghostBounds(
+        edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
+        start: Int,
+        end: Int,
+        availability: NLEMulticlipTimelinePlanner.ClipAdjustmentAvailability
+    ) -> (lower: Int, upper: Int) {
+        let frameCount = max(0, end - start)
+        let shortenRoom = max(0, frameCount - availability.minimumFrameCount)
+        switch edge {
+        case .leading:
+            return (start - max(0, availability.previousGapFrames), start + shortenRoom)
+        case .trailing:
+            return (end - shortenRoom, end + max(0, availability.trailingLengthenRoomFrames))
+        }
+    }
+
+    private func adjustment(
+        for clipID: String,
+        in clips: [AISSProjectMappedClip]
+    ) -> NLEMulticlipTimelinePlanner.ClipAdjustmentAvailability? {
+        NLEMulticlipTimelinePlanner.adjustmentAvailability(
+            for: clipID, in: clips, timelineFPS: 30, minimumFrameCount: 1
+        )
+    }
+
+    /// clip_a [0,90], clip_b [120,210] — a 30-frame preceding gap and 80 frames
+    /// of trailing source head-room on clip_b.
+    private func gapClips() -> [AISSProjectMappedClip] {
+        [
+            clip(id: "clip_a", order: 0, start: 0, end: 90),
+            clip(id: "clip_b", order: 1, start: 120, end: 210,
+                 sourceStartFrame: 30, sourceEndFrame: 120, sourceMediaFrameCount: 200)
+        ]
+    }
+
+    private func clip(
+        id: String,
+        order: Int,
+        start: Int,
+        end: Int,
+        fps: Double = 30,
+        sourceStartFrame: Int = 0,
+        sourceEndFrame: Int? = nil,
+        sourceMediaFrameCount: Int? = nil
+    ) -> AISSProjectMappedClip {
+        let timelineFrameCount = max(1, end - start)
+        let resolvedSourceEnd = sourceEndFrame ?? (sourceStartFrame + timelineFrameCount)
+        let resolvedMedia = sourceMediaFrameCount ?? resolvedSourceEnd
+        let sourceFrameCount = max(1, resolvedSourceEnd - sourceStartFrame)
+        return AISSProjectMappedClip(
+            id: id,
+            timelineTrackID: "video_track_0",
+            timelineTrackType: "video",
+            timelineTrackOrder: 0,
+            order: order,
+            kind: .video,
+            sourceURL: URL(fileURLWithPath: "/tmp/\(id).mov"),
+            displayName: "\(id).mov",
+            timelineStartFrame: start,
+            timelineEndFrame: end,
+            timelineStart: FrameClockSync.time(for: start, fps: 30),
+            timelineEnd: FrameClockSync.time(for: end, fps: 30),
+            sourceFrameCount: sourceFrameCount,
+            sourceDuration: FrameClockSync.time(for: sourceFrameCount, fps: fps),
+            sourceStartFrame: sourceStartFrame,
+            sourceEndFrame: resolvedSourceEnd,
+            sourceMediaFrameCount: resolvedMedia,
+            fps: fps,
+            sourceSize: CGSize(width: 1920, height: 1080)
+        )
+    }
+
+    private func sourceText(_ path: String) throws -> String {
+        let iosRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        return try String(
+            contentsOf: iosRoot.appendingPathComponent(path),
+            encoding: .utf8
+        )
+    }
+}

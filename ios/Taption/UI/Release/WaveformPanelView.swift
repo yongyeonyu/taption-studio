@@ -58,6 +58,10 @@ struct WaveformPanelView: View {
     @State private var cutBoundaryArrowState = PlayheadCutBoundaryArrowInteractionState.inactive
     @StateObject private var nleClipStripBlockCache = NLEClipStripBlockCacheOwner()
     @StateObject private var nleClipAvailabilityCache = NLEClipAvailabilityCacheOwner()
+    // Owner 2026-07-11 ("클립 경계 그림자 프리뷰"): the selected-clip trim drag's
+    // frame-quantized ghost destination (edge + boundary frame), or nil while
+    // idle. Rendered as a KPD-147-style shadow; the real clip box never moves.
+    @State private var clipTrimGhostPreview: NLEClipTrimGhostPreview?
 
     var body: some View {
         let waveformRenderIdentity = WaveformPanelRenderIdentity(
@@ -178,6 +182,23 @@ struct WaveformPanelView: View {
                             )
                             .zIndex(3)
                         }
+
+                        // Owner 2026-07-11 ("클립 선택 후 클립 경계면 조정 진행
+                        // 시 클립 경계면이 그림자 처럼 미리보기"): the selected
+                        // clip's trim-drag shadow. Same KPD-147 ghost visuals
+                        // (translucent yellow line + pin + faint white origin
+                        // marker); the real clip box never moves mid-drag.
+                        if let ghost = clipTrimGhostPreview {
+                            nleClipTrimGhostOverlay(
+                                ghost: ghost,
+                                blocks: nleClipBlocks,
+                                layout: layout,
+                                totalFrames: totalFrames,
+                                waveformTopY: rulerHeight + rulerDividerHeight,
+                                waveformHeight: waveformPanelHeight
+                            )
+                            .zIndex(4)
+                        }
                     }
                     .frame(width: layout.contentWidth, height: size.height, alignment: .topLeading)
                     .contentShape(Rectangle())
@@ -252,10 +273,17 @@ struct WaveformPanelView: View {
             livePlaybackFrame = nil
             playbackTickScratch.reset()
             cutBoundaryArrowState = .inactive
+            clipTrimGhostPreview = nil
         }
         .onChange(of: timelineTotalFrames) { _, _ in
             livePlaybackFrame = nil
             playbackTickScratch.reset()
+            clipTrimGhostPreview = nil
+        }
+        .onChange(of: selectedNLEClipID) { _, _ in
+            // A different clip (or none) selected mid-drag can't keep a stale
+            // shadow anchored to the old boundary.
+            clipTrimGhostPreview = nil
         }
         .onDisappear {
             livePlaybackFrame = nil
@@ -461,6 +489,16 @@ struct WaveformPanelView: View {
                     onRequestClipMergeProposal: { edge, frameDelta in
                         onClipSliceEditTargetActivated()
                         return onRequestNLEClipMergeProposal(edge, frameDelta)
+                    },
+                    onClipTrimGhostPreview: { edge, boundaryFrame in
+                        if let edge, let boundaryFrame {
+                            clipTrimGhostPreview = NLEClipTrimGhostPreview(
+                                edge: edge,
+                                boundaryFrame: boundaryFrame
+                            )
+                        } else {
+                            clipTrimGhostPreview = nil
+                        }
                     }
                 )
                 .frame(width: layout.contentWidth, height: NLEClipStripView.height)
@@ -682,6 +720,82 @@ struct WaveformPanelView: View {
         .position(x: playheadContentX, y: arrowCenterY)
     }
 
+    // MARK: - Clip-boundary trim ghost (owner 2026-07-11)
+
+    /// The selected-clip trim-drag shadow. Reuses the KPD-147 arrow-ghost
+    /// visuals verbatim (translucent selection-yellow line + ruler-pin echo +
+    /// faint white origin marker) so the two previews look identical. The
+    /// destination frame is resolved by `NLEClipBoundaryGhostPolicy` inside
+    /// `NLEClipStripView`; the real clip box never moves mid-drag and the trim
+    /// commits on release through the existing `adjustSelectedNLEClip` path.
+    @ViewBuilder
+    private func nleClipTrimGhostOverlay(
+        ghost: NLEClipTrimGhostPreview,
+        blocks: [NLEMulticlipTimelinePlanner.ClipStripBlock],
+        layout: TimelineViewportLayout,
+        totalFrames: Int,
+        waveformTopY: CGFloat,
+        waveformHeight: CGFloat
+    ) -> some View {
+        let resolvedTotalFrames = max(totalFrames, blocks.map(\.timelineEndFrame).max() ?? 1)
+        let ghostX = NLEClipStripTimelineLayout.contentX(
+            forFrame: ghost.boundaryFrame,
+            totalFrames: resolvedTotalFrames,
+            contentWidth: layout.contentWidth,
+            viewportWidth: layout.viewportWidth
+        )
+        let centerY = waveformTopY + waveformHeight / 2
+
+        // The original boundary (where the trim started) stays marked in faint
+        // white while the ghost shows the destination, so the drag reads
+        // from → to — identical to the KPD-147 arrow ghost.
+        if let originFrame = clipTrimGhostOriginFrame(ghost: ghost, blocks: blocks) {
+            let originX = NLEClipStripTimelineLayout.contentX(
+                forFrame: originFrame,
+                totalFrames: resolvedTotalFrames,
+                contentWidth: layout.contentWidth,
+                viewportWidth: layout.viewportWidth
+            )
+            Rectangle()
+                .fill(Color.white.opacity(PlayheadCutBoundaryArrowMetrics.originMarkerOpacity))
+                .frame(width: 1, height: waveformHeight)
+                .position(x: originX, y: centerY)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+        // Ghost: semi-transparent selection-yellow line spanning the waveform
+        // band at the frame-quantized destination; release commits there.
+        Rectangle()
+            .fill(
+                NLEClipStripVisualStyle.selectedClipBoxStroke
+                    .opacity(PlayheadCutBoundaryArrowMetrics.ghostOpacity)
+            )
+            .frame(
+                width: PlayheadCutBoundaryArrowMetrics.ghostLineWidth,
+                height: waveformHeight
+            )
+            .position(x: ghostX, y: centerY)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        // Ghost echo of the ruler triangle pin at the destination.
+        PlayheadCutBoundaryGhostPin()
+            .position(x: ghostX, y: max(9, waveformTopY - 14))
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+
+    /// The trimmed edge's pre-drag frame (leading = start, trailing = end) of
+    /// the currently selected strip block — the ghost's faint white origin.
+    private func clipTrimGhostOriginFrame(
+        ghost: NLEClipTrimGhostPreview,
+        blocks: [NLEMulticlipTimelinePlanner.ClipStripBlock]
+    ) -> Int? {
+        guard let selectedBlock = blocks.first(where: { $0.isSelected }) else { return nil }
+        return ghost.edge == .leading
+            ? selectedBlock.timelineStartFrame
+            : selectedBlock.timelineEndFrame
+    }
+
     private func toggleCutBoundaryArrowArm(boundaryFrame: Int) {
         let output = PlayheadCutBoundaryArrowPolicy.toggleArm(
             from: PlayheadCutBoundaryArrowPolicy.resolvedState(
@@ -856,6 +970,14 @@ struct WaveformPanelView: View {
         }
         .frame(width: layout.contentWidth, height: widgetHeight, alignment: .topLeading)
     }
+}
+
+/// Owner 2026-07-11 ("클립 경계 그림자 프리뷰"): the in-flight selected-clip
+/// trim drag's ghost boundary — which edge is being dragged and the
+/// frame-quantized destination the shadow is drawn at. `nil` while idle.
+private struct NLEClipTrimGhostPreview: Equatable {
+    let edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge
+    let boundaryFrame: Int
 }
 
 @MainActor

@@ -1201,6 +1201,17 @@ struct NLEClipStripView: View {
         NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
         Int?
     ) -> Bool
+    /// Owner 2026-07-11 ("클립 선택 후 클립 경계면 조정 진행 시 클립 경계면이
+    /// 그림자 처럼 미리보기 되어야 한(다)"): reports the frame-quantized ghost
+    /// destination of an in-progress selected-clip trim drag as `(edge,
+    /// boundaryFrame)`, then `(nil, nil)` on release/cancel. The panel draws a
+    /// KPD-147-style shadow there while dragging; the real clip box never moves
+    /// mid-drag and the commit still lands on release through the existing
+    /// `onAdjustClip` (`adjustSelectedNLEClip`) path.
+    var onClipTrimGhostPreview: (
+        NLEMulticlipTimelinePlanner.ClipAdjustmentEdge?,
+        Int?
+    ) -> Void = { _, _ in }
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @State private var activeTrimInteractionState = NLEClipTrimStagedInteractionState.inactive
@@ -1340,6 +1351,11 @@ struct NLEClipStripView: View {
             }
             .onEnded { value in
                 if activeTrimLongPressEdge != edge {
+                    logClipTrimGhostCommit(
+                        edge: edge,
+                        translationX: value.translation.width,
+                        totalFrames: totalFrames
+                    )
                     commitClipTrimDrag(
                         edge: edge,
                         translationX: value.translation.width,
@@ -1347,6 +1363,7 @@ struct NLEClipStripView: View {
                     )
                 }
                 activeTrimInteractionState = .inactive
+                onClipTrimGhostPreview(nil, nil)
             }
     }
 
@@ -1391,6 +1408,9 @@ struct NLEClipStripView: View {
             case .first(true), .second(true, _):
                 activeTrimLongPressEdge = edge
                 activeTrimInteractionState = .inactive
+                // A merge long-press is not a boundary trim: drop any shadow the
+                // drag preview may have started so the two gestures don't fight.
+                onClipTrimGhostPreview(nil, nil)
             default:
                 break
             }
@@ -1399,6 +1419,7 @@ struct NLEClipStripView: View {
             defer {
                 activeTrimLongPressEdge = nil
                 activeTrimInteractionState = .inactive
+                onClipTrimGhostPreview(nil, nil)
             }
             guard case .second(true, let dragValue?) = value else { return }
             requestClipMergeProposal(
@@ -1440,6 +1461,105 @@ struct NLEClipStripView: View {
             contentWidth: trimTimelineWidth
         )
         activeTrimInteractionState = output.state
+
+        // Owner 2026-07-11 ("클립 경계 그림자 프리뷰"): report the frame-quantized
+        // ghost boundary so the panel renders a shadow at the destination. The
+        // real clip box stays put; the commit still lands on release through
+        // `commitClipTrimDrag` → `onAdjustClip`.
+        if let ghost = resolveClipTrimGhost(
+            edge: edge,
+            translationX: translationX,
+            totalFrames: totalFrames
+        ) {
+            onClipTrimGhostPreview(edge, ghost.ghostBoundaryFrame)
+        }
+    }
+
+    /// The selected clip's strip block (the one carrying the trim handles).
+    private var selectedTrimBlock: NLEMulticlipTimelinePlanner.ClipStripBlock? {
+        guard let selectedAvailability else { return nil }
+        return blocks.first(where: { $0.id == selectedAvailability.clipID })
+    }
+
+    /// The dragged edge's current timeline frame (leading = block start,
+    /// trailing = block end).
+    private func clipTrimEdgeFrame(
+        edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
+        block: NLEMulticlipTimelinePlanner.ClipStripBlock
+    ) -> Int {
+        edge == .leading ? block.timelineStartFrame : block.timelineEndFrame
+    }
+
+    /// Resolve the pure clip-boundary ghost for a drag sample. The achievable
+    /// range is derived from the selected clip's frames and its
+    /// `ClipAdjustmentAvailability`, matching exactly what `adjustingClip`
+    /// commits on release:
+    /// - trailing: `[start + minimumFrames, end + trailingLengthenRoomFrames]`
+    /// - leading:  `[start − previousGapFrames, end − minimumFrames]`
+    ///   (a leading-lengthen drag closes the preceding gap; past the gap the
+    ///   trailing end ripples, so the leading boundary never crosses the gap).
+    private func resolveClipTrimGhost(
+        edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
+        translationX: CGFloat,
+        totalFrames: Int
+    ) -> NLEClipBoundaryGhostPolicy.Output? {
+        guard let block = selectedTrimBlock,
+              let availability = selectedAvailability else {
+            return nil
+        }
+        let frameCount = max(0, block.timelineEndFrame - block.timelineStartFrame)
+        let shortenRoom = max(0, frameCount - availability.minimumFrameCount)
+        let edgeFrame = clipTrimEdgeFrame(edge: edge, block: block)
+        let lowerBound: Int
+        let upperBound: Int
+        switch edge {
+        case .leading:
+            lowerBound = edgeFrame - max(0, availability.previousGapFrames)
+            upperBound = edgeFrame + shortenRoom
+        case .trailing:
+            lowerBound = edgeFrame - shortenRoom
+            upperBound = edgeFrame + max(0, availability.trailingLengthenRoomFrames)
+        }
+        return NLEClipBoundaryGhostPolicy.resolve(
+            edge: edge,
+            edgeFrame: edgeFrame,
+            translationX: translationX,
+            totalFrames: totalFrames,
+            contentWidth: trimTimelineWidth,
+            lowerBoundFrame: lowerBound,
+            upperBoundFrame: upperBound
+        )
+    }
+
+    /// One diagnostic row per ghost-drag commit at drag end (event
+    /// `clip_boundary_ghost_drag_committed`, from → to frame), mirroring the
+    /// KPD-147 arrow logging. A zero-effect release (ghost pinned to the
+    /// boundary) logs nothing, matching the commit's own no-op path.
+    private func logClipTrimGhostCommit(
+        edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
+        translationX: CGFloat,
+        totalFrames: Int
+    ) {
+        guard let block = selectedTrimBlock,
+              let ghost = resolveClipTrimGhost(
+                edge: edge,
+                translationX: translationX,
+                totalFrames: totalFrames
+              ),
+              let commit = ghost.commit else {
+            return
+        }
+        AutomationLogger.shared.log(
+            "clip_boundary_ghost_drag_committed",
+            fields: [
+                "clip_id": .string(block.id),
+                "edge": .string(edge == .leading ? "leading" : "trailing"),
+                "direction": .string(commit.direction == .lengthen ? "lengthen" : "shorten"),
+                "from_frame": .int(clipTrimEdgeFrame(edge: edge, block: block)),
+                "to_frame": .int(ghost.ghostBoundaryFrame),
+                "frame_delta": .int(commit.frameDelta)
+            ]
+        )
     }
 
     private func commitClipTrimDrag(
