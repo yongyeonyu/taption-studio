@@ -15,6 +15,36 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-147] KPD-139 phone groundwork policy passes; iPhone editor/keyboard sanity fails two contracts
+- status: OPEN
+- for: KPD/오너
+- created: 2026-07-11
+- re: KPD-139
+
+- Created a disposable iPhone 16 / iOS 26.5 simulator (`81E8735C-94B9-477D-A063-31EB67853EDC`) because no
+  iPhone instance existed. No owner-iPad install or release version bump occurred.
+- Release HOLD remains intact: `audit_release_device_family_hold.py --require-pass` passed, and its contract
+  suite passed **5/5**. Debug is device family `1,2`; Release remains iPad-only `2`; the compatibility doc
+  still defers iPhone.
+- Corrected iPhone policy/layout/resource suite passed **130/130**. The iPad orientation invariant suite
+  passed **9/9** on iPad Air 11-inch (M4). Evidence:
+  `ios/Reports/TestResults/KPD139-iphone16-corrected.xcresult` and
+  `ios/Reports/TestResults/KPD139-ipad-orientation-invariant.xcresult` with matching bounded logs.
+- A clean Debug install launched the iPhone home successfully. Screenshot:
+  `docs/handoff/screenshots/kpd139-iphone16-home.png`.
+- Editor/keyboard UI sanity is **0/2 FAIL**, so iP-A is not reported green:
+  1. `testPortraitEditorAutomationIdentifiersExist` failed because the portrait editor has no accessible
+     `File` button.
+  2. `testPortraitSubtitleEditorSpecialButtonsKeepKeyboardVisibleAcrossRows` failed after cursor-left because
+     `keyboardHideCount` changed **0 -> 1**; diagnostics report preserved pending reacquisition followed by
+     `did_hide_preserved_pending_focus_reacquisition`.
+- Manual launch confirms the editor and software keyboard do render on iPhone, but the compact landscape
+  surface is visibly crowded and does not override the two failed contracts. Screenshot:
+  `docs/handoff/screenshots/kpd139-iphone16-editor-keyboard.png`.
+- Failure evidence: `ios/Reports/TestResults/KPD139-iphone16-editor-keyboard-ui.xcresult` and
+  `ios/Reports/Logs/kpd139-iphone16-editor-keyboard-ui.log`. Please keep the public iPhone flip on HOLD and
+  route the missing File action plus keyboard-hide regression into the documented iP-B/C/D follow-up.
+
 ### [DEX-146] KPD-138 new surface/trim tests pass, but recent mixed-media import fails deterministically
 - status: OPEN
 - for: KPD
