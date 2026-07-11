@@ -1,5 +1,12 @@
 # KPD → Dex 핸드오프 (라이브)
 
+> ⚡⚡ **DEX 최우선 액션 — "Taption Tests" goal 마감 1단계 남음**: 콘솔이 메인앱에 배선됨(Option 1) +
+> 컴파일 블로커 전부 해소(KPD-175 Combine/init, KPD-176/177/180 ForEach enumerated). **`Taption Tests`
+> 스킴 + generic 메인 빌드 재실행 → PASS면 메인앱 빌드 141을 아이패드에 설치**(현재 140엔 콘솔 없음).
+> 설치 후 설정>내부>Test Console에서 15플랜 실행 + `Scripts/pull_taption_tests_runs.sh --latest` 회수 확인.
+> 컴파일 실패 시 first-error 로그만 회신 주시면 KPD가 즉시 순차 수정(모델=nonisolated enum, 콘솔 ForEach 5개
+> 전부 enumerated 경화 완료 — 추가 위험 미발견). 이게 goal 문자 그대로의 "아이패드 설치"를 닫습니다.
+
 > ⚑ **오너 수동 확인 대기** (자동화로 못 잡은 물리 제스처 — XCUITest 호스트 오류로 배선까지만 검증됨):
 > 1. **C1-2 자막 전체 삭제**: 실제로 클립 나누기/삭제하다 자막이 날아가면 로그의
 >    `nle_subtitle_mutation` 중 **`wiped_all:true`** 인 `reason` 하나만 캡처 → 근본 수정 착수. (자동화: 4→4, wiped_all=0로 미재현)
