@@ -221,4 +221,26 @@ struct TimelineZoomStateTests {
         state.zoomToOneFrameRulerScale(totalFrames: 1_000, viewportWidth: 600)
         #expect(!state.isPinchInteractionActive)
     }
+
+    @Test func cancelPinchSettlesInteractionFlagWithoutChangingScale() {
+        var state = TimelineZoomState()
+        state.zoomToScale(3)
+
+        // System cancellation: no onEnded, the cancel path must clear the
+        // flag or the movement fast path freezes forever.
+        state.beginPinch()
+        state.updateDetailedPinch(magnification: 2)
+        let midGestureScale = state.scale
+        state.cancelPinch()
+        #expect(!state.isPinchInteractionActive)
+        #expect(state.scale == midGestureScale)
+
+        // A subsequent pinch starts from the settled scale.
+        state.beginPinch()
+        #expect(state.isPinchInteractionActive)
+        state.updatePinch(magnification: 1)
+        #expect(state.scale == midGestureScale)
+        state.endPinch(magnification: 1)
+        #expect(!state.isPinchInteractionActive)
+    }
 }

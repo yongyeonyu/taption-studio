@@ -70,6 +70,14 @@ struct TimelineZoomState: Equatable, Sendable {
         isPinchInteractionActive = false
     }
 
+    /// System gesture cancellation: settle the interaction flag without
+    /// changing the committed scale. Leaving the flag stuck `true` would
+    /// freeze the movement-retention fast path indefinitely.
+    mutating func cancelPinch() {
+        interactionStartScale = scale
+        isPinchInteractionActive = false
+    }
+
     mutating func fitToView() {
         scale = Self.fitScale
         interactionStartScale = Self.fitScale

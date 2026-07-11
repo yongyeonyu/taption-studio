@@ -80,6 +80,16 @@ final class TimelineRenderClock {
         self.segmentSurfaceConsumer = consumer
     }
 
+    /// One on-demand tick while the clock is idle (paused). Used when a
+    /// consumer attaches or reconfigures between model updates so retained
+    /// surfaces settle immediately instead of waiting for the next
+    /// model-driven `updateViewport` or playback tick. No-op mid-playback —
+    /// the display link already ticks every vsync.
+    func requestSettlingTick() {
+        guard !isPlaying else { return }
+        tickOnce()
+    }
+
     func updateSnapshot(_ snapshot: TimelineSnapshot) {
         self.snapshot = snapshot
     }

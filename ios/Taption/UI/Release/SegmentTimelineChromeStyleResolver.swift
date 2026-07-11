@@ -2858,6 +2858,7 @@ final class SubtitleTimelineStaticFillSurfaceCache: ObservableObject {
     private var movementRetentionBaseSignature: SegmentTimelineStaticRenderSignature?
     private var movementRetentionBaseContentWidth: CGFloat?
     private var movementRetentionBaseResolution: SubtitleTimelineStaticFillSurfaceResolution?
+    private var movementRetentionBaseColorHash: UInt64?
     private(set) var movementTransformReuseCount = 0
 
     func resolveSurfaces(
@@ -2872,6 +2873,7 @@ final class SubtitleTimelineStaticFillSurfaceCache: ObservableObject {
             movementRetentionBaseSignature = nil
             movementRetentionBaseContentWidth = nil
             movementRetentionBaseResolution = nil
+            movementRetentionBaseColorHash = nil
             return SubtitleTimelineStaticFillSurfaceResolution(
                 surfaces: [],
                 sourcePrimitiveCount: 0,
@@ -2890,12 +2892,17 @@ final class SubtitleTimelineStaticFillSurfaceCache: ObservableObject {
         // by an exact x-scale about the content origin instead of
         // re-rasterizing every pinch step; settle (or structural change,
         // or crispness drift past the bound) falls through to a rebuild.
+        // Color guard: geometryChangeClass only sees geometry, but the
+        // base raster baked fill colors in. Any change to a primitive's
+        // fillColorSignature (selection stroke fills, merge preview,
+        // white-mode/palette swaps) must refuse transform reuse.
         if let movementRetention,
            movementRetention.isMovementInFlight,
            let baseSignature = movementRetentionBaseSignature,
            let baseContentWidth = movementRetentionBaseContentWidth,
            let baseResolution = movementRetentionBaseResolution,
-           !baseResolution.surfaces.isEmpty {
+           !baseResolution.surfaces.isEmpty,
+           movementRetentionBaseColorHash == Self.colorHash(for: primitives) {
             let changeClass = SegmentTimelineStaticRenderCoalescingPolicy.geometryChangeClass(
                 previous: baseSignature,
                 current: movementRetention.signature
@@ -3054,10 +3061,12 @@ final class SubtitleTimelineStaticFillSurfaceCache: ObservableObject {
                 movementRetentionBaseSignature = nil
                 movementRetentionBaseContentWidth = nil
                 movementRetentionBaseResolution = nil
+                movementRetentionBaseColorHash = nil
             } else {
                 movementRetentionBaseSignature = movementRetention.signature
                 movementRetentionBaseContentWidth = movementRetention.contentWidth
                 movementRetentionBaseResolution = resolution
+                movementRetentionBaseColorHash = Self.colorHash(for: primitives)
             }
         }
         return resolution
@@ -3188,6 +3197,20 @@ final class SubtitleTimelineStaticFillSurfaceCache: ObservableObject {
         let first = orderedIDs.first?.prefix(16) ?? "none"
         let last = orderedIDs.last?.prefix(16) ?? "none"
         return "\(orderedIDs.count):\(first):\(last)"
+    }
+
+    /// Cheap order-sensitive FNV-1a over every primitive's
+    /// fillColorSignature — the movement-retention fast path compares it
+    /// against the base raster's stored value before transform reuse.
+    private static func colorHash(
+        for primitives: [SegmentTimelineStaticFillPrimitive]
+    ) -> UInt64 {
+        var hash: UInt64 = 14_695_981_039_346_656_037
+        append(primitives.count, to: &hash)
+        for primitive in primitives {
+            append(primitive.fillColorSignature, to: &hash)
+        }
+        return hash
     }
 
     private func resolutionSignature(
@@ -3544,7 +3567,16 @@ extension SubtitleSegmentTrackCanvasLayer: Equatable {
         lhs: SubtitleSegmentTrackCanvasLayer,
         rhs: SubtitleSegmentTrackCanvasLayer
     ) -> Bool {
-        lhs.staticRenderSignature == rhs.staticRenderSignature
+        // The body draws `surfaces` and colors fills from the stroke-state
+        // ID sets and showsBoundaryArrows, so equality must cover every
+        // draw input — not just the static render signature (mirrors
+        // `SubtitleSegmentTrackStaticTextLayer`).
+        lhs.staticRenderSignature == rhs.staticRenderSignature &&
+            lhs.surfaces == rhs.surfaces &&
+            lhs.overlappingSubtitleIDs == rhs.overlappingSubtitleIDs &&
+            lhs.boundaryDragAdjustedSegmentIDs == rhs.boundaryDragAdjustedSegmentIDs &&
+            lhs.longPressSelectedSegmentIDs == rhs.longPressSelectedSegmentIDs &&
+            lhs.showsBoundaryArrows == rhs.showsBoundaryArrows
     }
 }
 

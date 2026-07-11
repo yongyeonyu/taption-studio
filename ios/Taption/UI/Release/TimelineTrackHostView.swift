@@ -38,11 +38,19 @@ struct TimelineSegmentSurfaceHostView: UIViewRepresentable {
         view.onDismantle = { [renderClock] in
             renderClock.setSegmentSurfaceConsumer(nil)
         }
+        // A freshly attached consumer has no retained frame yet; while
+        // paused the clock is idle, so request one settling tick so the
+        // surface rasters without waiting for playback or a model update.
+        renderClock.requestSettlingTick()
         return view
     }
 
     func updateUIView(_ view: TimelineSegmentSurfaceHostUIView, context: Context) {
         view.configure(config)
+        // Config changes while paused (e.g. white-mode palette toggle)
+        // must not leave the surface cleared until the next model-driven
+        // tick; one settling tick re-feeds the consumer immediately.
+        renderClock.requestSettlingTick()
     }
 
     static func dismantleUIView(_ view: TimelineSegmentSurfaceHostUIView, coordinator: ()) {
@@ -56,7 +64,16 @@ final class TimelineSegmentSurfaceHostUIView: UIView {
     private var rasterDocumentVersion: UInt64?
     private var rasterContentWidth: CGFloat = 0
     private var isRasterScheduled = false
+    // Latest consumer inputs, retained so a config change while the render
+    // clock is idle (paused) can re-raster immediately instead of leaving
+    // the cleared surface black until the next tick.
+    private var lastSnapshot: TimelineSnapshot?
+    private var lastFrameInput: TimelineFrameInput?
     var onDismantle: (() -> Void)?
+
+#if DEBUG
+    private(set) var scheduledRasterCountForTesting = 0
+#endif
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -86,12 +103,25 @@ final class TimelineSegmentSurfaceHostUIView: UIView {
         rasterContentWidth = 0
         surfaceLayer.contents = nil
         surfaceLayer.isHidden = true
+        // Re-raster from the retained inputs right away; while paused no
+        // clock tick will arrive to do it, which previously left the track
+        // black until the next scroll/zoom/play.
+        if let lastSnapshot,
+           let lastFrameInput,
+           !lastSnapshot.segments.isEmpty,
+           TimelineSegmentSurfaceRasterPlan.supportsSurface(
+               currentContentWidth: lastFrameInput.contentWidth
+           ) {
+            scheduleRaster(snapshot: lastSnapshot, frameInput: lastFrameInput, config: config)
+        }
     }
 
     /// Per-vsync consumer (#6 slice-2): transform-only scalar math on the
     /// hot path; the raster rebuilds asynchronously (one scheduled task)
     /// on document mutation or crispness-bound breach.
     func applyFrame(snapshot: TimelineSnapshot, frameInput: TimelineFrameInput) {
+        lastSnapshot = snapshot
+        lastFrameInput = frameInput
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
@@ -133,12 +163,27 @@ final class TimelineSegmentSurfaceHostUIView: UIView {
     ) {
         guard !isRasterScheduled else { return }
         isRasterScheduled = true
+#if DEBUG
+        scheduledRasterCountForTesting += 1
+#endif
         let baseContentWidth = frameInput.contentWidth
         let contentOffsetX = frameInput.contentOffsetX
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.isRasterScheduled = false
-            guard self.config == config else { return }
+            guard self.config == config else {
+                // The config changed while this raster was queued. Dropping
+                // it silently left the cleared surface black; reschedule
+                // with the current config and the freshest retained inputs.
+                if let currentConfig = self.config {
+                    self.scheduleRaster(
+                        snapshot: self.lastSnapshot ?? snapshot,
+                        frameInput: self.lastFrameInput ?? frameInput,
+                        config: currentConfig
+                    )
+                }
+                return
+            }
             let fillRects = TimelineSegmentSurfaceRasterPlan.fillRects(
                 segments: snapshot.segments,
                 totalFrames: snapshot.totalFrames,

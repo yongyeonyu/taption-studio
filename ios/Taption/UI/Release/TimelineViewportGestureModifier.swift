@@ -12,6 +12,12 @@ struct TimelineViewportGestureModifier: ViewModifier {
 
     @State private var isPinching = false
     @State private var hasActivePan = false
+    // Mirrors the live pinch via `.updating`; SwiftUI resets @GestureState
+    // automatically when the system CANCELS the gesture (a case
+    // `.onEnded` never sees), so watching it flip false while `isPinching`
+    // is still true is the cancellation signal that settles
+    // `TimelineZoomState.isPinchInteractionActive`.
+    @GestureState private var isPinchGestureActive = false
 
     @ViewBuilder
     func body(content: Content) -> some View {
@@ -21,17 +27,35 @@ struct TimelineViewportGestureModifier: ViewModifier {
         if allowsPan, allowsPinch {
             base.simultaneousGesture(pinchGesture)
                 .gesture(panGesture)
+                .onChange(of: isPinchGestureActive) { _, active in
+                    settlePinchIfCancelled(isGestureActive: active)
+                }
         } else if allowsPan {
             base.gesture(panGesture)
         } else if allowsPinch {
             base.simultaneousGesture(pinchGesture)
+                .onChange(of: isPinchGestureActive) { _, active in
+                    settlePinchIfCancelled(isGestureActive: active)
+                }
         } else {
             base
         }
     }
 
+    /// System cancellation path: `.onEnded` never ran, so a stuck
+    /// `isPinchInteractionActive` would freeze the static-surface
+    /// movement fast path forever.
+    private func settlePinchIfCancelled(isGestureActive: Bool) {
+        guard !isGestureActive, isPinching else { return }
+        zoomState.cancelPinch()
+        isPinching = false
+    }
+
     private var pinchGesture: some Gesture {
         MagnificationGesture(minimumScaleDelta: 0.01)
+            .updating($isPinchGestureActive) { _, state, _ in
+                state = true
+            }
             .onChanged { magnification in
                 if !isPinching {
                     zoomState.beginPinch()

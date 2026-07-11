@@ -350,6 +350,150 @@ struct TimelineRenderSurfaceStaticCacheTests {
         #expect(structural.rebuildCount >= 1)
     }
 
+    @Test @MainActor func staticFillSurfaceCacheRefusesTransformReuseWhenFillColorsChange() {
+        // Color inputs (selection fills, merge preview, white mode /
+        // palette) are invisible to geometryChangeClass, but the base
+        // raster baked them in: a changed fillColorSignature mid-gesture
+        // must re-raster, never transform-reuse the stale colors.
+        let segment = SubtitleSegment(index: 1, start: 1, end: 3, text: "Hello")
+        let segmentID = segment.id
+        let cache = SubtitleTimelineStaticFillSurfaceCache()
+        func primitive(colorSignature: String) -> SegmentTimelineStaticFillPrimitive {
+            SegmentTimelineStaticFillPrimitive(
+                id: segmentID,
+                rect: CGRect(x: 100, y: 10, width: 200, height: 44),
+                fillColor: .systemBlue,
+                fillColorSignature: colorSignature
+            )
+        }
+        let signature = SegmentTimelineStaticRenderSignature.make(
+            renderBlocks: [
+                SegmentTimelineRenderBlock(
+                    id: segmentID,
+                    segment: segment,
+                    rect: CGRect(x: 100, y: 10, width: 200, height: 44)
+                )
+            ],
+            activeSubtitleID: nil,
+            selectedSubtitleID: nil,
+            editingSubtitleID: nil,
+            mergePreviewCandidateSegmentIDs: [],
+            usesWhiteMode: false
+        )
+
+        // Settled pass captures the base raster with "blue" fills.
+        let base = cache.resolveSurfaces(
+            primitives: [primitive(colorSignature: "blue")],
+            displayScale: 2,
+            movementRetention: .init(
+                signature: signature,
+                contentWidth: 1_000,
+                isMovementInFlight: false
+            )
+        )
+        #expect(base.rebuildCount == 1)
+        #expect(!base.surfaces.isEmpty)
+
+        // Same blocks/geometry, changed fill color signature, mid-gesture:
+        // transform reuse must be refused and the surface re-rastered.
+        let colorChanged = cache.resolveSurfaces(
+            primitives: [primitive(colorSignature: "white")],
+            displayScale: 2,
+            movementRetention: .init(
+                signature: signature,
+                contentWidth: 1_000,
+                isMovementInFlight: true
+            )
+        )
+        #expect(cache.movementTransformReuseCount == 0)
+        #expect(!colorChanged.stabilityKey.hasSuffix(":transform"))
+        #expect(colorChanged.rebuildCount == 1)
+
+        // Unchanged colors mid-gesture keep the transform fast path.
+        let sameColors = cache.resolveSurfaces(
+            primitives: [
+                SegmentTimelineStaticFillPrimitive(
+                    id: segmentID,
+                    rect: CGRect(x: 150, y: 10, width: 300, height: 44),
+                    fillColor: .systemBlue,
+                    fillColorSignature: "white"
+                )
+            ],
+            displayScale: 2,
+            movementRetention: .init(
+                signature: SegmentTimelineStaticRenderSignature.make(
+                    renderBlocks: [
+                        SegmentTimelineRenderBlock(
+                            id: segmentID,
+                            segment: segment,
+                            rect: CGRect(x: 150, y: 10, width: 300, height: 44)
+                        )
+                    ],
+                    activeSubtitleID: nil,
+                    selectedSubtitleID: nil,
+                    editingSubtitleID: nil,
+                    mergePreviewCandidateSegmentIDs: [],
+                    usesWhiteMode: false
+                ),
+                contentWidth: 1_500,
+                isMovementInFlight: true
+            )
+        )
+        #expect(cache.movementTransformReuseCount == 1)
+        #expect(sameColors.stabilityKey.hasSuffix(":transform"))
+        #expect(sameColors.rebuildCount == 0)
+    }
+
+    @Test @MainActor func canvasLayerEquatableCoversSurfacesStrokeStateAndBoundaryArrows() {
+        let segment = SubtitleSegment(index: 1, start: 1, end: 3, text: "Hello")
+        let block = renderBlock(for: segment, x: 20)
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 1, height: 1))
+        let cgImage = renderer.image { _ in }.cgImage!
+        func surface(id: String, cacheKey: String) -> SegmentTimelineStaticFillSurface {
+            SegmentTimelineStaticFillSurface(
+                id: id,
+                rect: CGRect(x: 0, y: 0, width: 10, height: 44),
+                cgImage: cgImage,
+                scale: 2,
+                cacheKey: cacheKey
+            )
+        }
+        func layer(
+            surfaces: [SegmentTimelineStaticFillSurface],
+            overlappingSubtitleIDs: Set<UUID> = [],
+            boundaryDragAdjustedSegmentIDs: Set<UUID> = [],
+            longPressSelectedSegmentIDs: Set<UUID> = [],
+            showsBoundaryArrows: Bool = true
+        ) -> SubtitleSegmentTrackCanvasLayer {
+            SubtitleSegmentTrackCanvasLayer(
+                renderBlocks: [block],
+                surfaces: surfaces,
+                activeSubtitleID: nil,
+                selectedSubtitleID: nil,
+                editingSubtitleID: nil,
+                overlappingSubtitleIDs: overlappingSubtitleIDs,
+                boundaryDragAdjustedSegmentIDs: boundaryDragAdjustedSegmentIDs,
+                longPressSelectedSegmentIDs: longPressSelectedSegmentIDs,
+                mergePreviewCandidateSegmentIDs: [],
+                usesWhiteMode: false,
+                showsBoundaryArrows: showsBoundaryArrows
+            )
+        }
+        let baseSurfaces = [surface(id: "0:a", cacheKey: "a")]
+        let base = layer(surfaces: baseSurfaces)
+
+        // Identical draw inputs compare equal (reuse preserved).
+        #expect(base == layer(surfaces: baseSurfaces))
+        // Equal static render signature but different surfaces must differ.
+        #expect(base.staticRenderSignature == layer(surfaces: [surface(id: "0:b", cacheKey: "b")]).staticRenderSignature)
+        #expect(base != layer(surfaces: [surface(id: "0:b", cacheKey: "b")]))
+        // Stroke-state ID sets and boundary arrows are draw inputs too.
+        #expect(base != layer(surfaces: baseSurfaces, overlappingSubtitleIDs: [segment.id]))
+        #expect(base != layer(surfaces: baseSurfaces, boundaryDragAdjustedSegmentIDs: [segment.id]))
+        #expect(base != layer(surfaces: baseSurfaces, longPressSelectedSegmentIDs: [segment.id]))
+        #expect(base != layer(surfaces: baseSurfaces, showsBoundaryArrows: false))
+    }
+
     @Test func staticSubtitleSurfaceDiagnosticsExposeStableLogFields() {
         let segment = SubtitleSegment(index: 1, start: 1, end: 3, text: "Hello")
         let signature = staticSignature(
