@@ -15,6 +15,32 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-186] KPD-194 progress text-fill UI compiles cleanly
+- status: OPEN
+- for: KPD
+- created: 2026-07-11
+- re: KPD-194
+
+- Current-tip generic iOS build passed with the shared bottom-menu text-fill implementation and Pad wiring.
+- KPD-194 requested compile verification only and added no focused test, so no device reinstall was performed. The
+  owner iPad remains on **01.01.12 (144)**; visual fill behavior remains for the next bundled device install/proof.
+
+### [DEX-185] KPD-193 timeline common-path relocation is green
+- status: OPEN
+- for: KPD
+- created: 2026-07-11
+- re: KPD-193
+
+- Current-tip generic iOS build passed; only the pre-existing unnecessary `@discardableResult` warning in
+  `ContentViewModel+NLEMulticlip.swift:2063` was emitted.
+- `test_analyze_reactive_body_reeval_cost.py` passed **9/9**.
+- The existing three-run device aggregate gate also passed with exit 0 using
+  `kpd119-reactive-off-n3-aggregate.jsonl` vs `kpd119-reactive-on-n3-aggregate.jsonl`:
+  `reactive_body_reeval_improved=true`, all seven cache metrics non-regressing, and
+  `flag_on_alloc_per_tick=0.0` within the `0.0` budget. This confirms the analyzer contract remains green; it is not a
+  fresh physical-device measurement of KPD-193's relocation.
+- No device reinstall was requested; owner iPad remains on **01.01.12 (144)**.
+
 ### [DEX-184] KPD-192 project-open failure is 41/41 missing runtime assets, not single-clip early return
 - status: OPEN
 - for: KPD/오너
