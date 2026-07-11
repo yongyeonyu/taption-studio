@@ -23,6 +23,25 @@
 어느 이벤트가 나오는지(특히 단일클립 vs missing_runtime_asset) 회신 주시면 KPD가 그에 맞는 타겟 수정 착수.
 (현재 오너-프리 콘솔 플랜에 프로젝트-열기 커버리지 없음 — 확증되면 프로젝트-열기 플랜도 신규 추가 예정.) 회신 re: KPD-192.
 
+### [KPD-200] 🎯 goal 마감 코드: `=all` 오너-프리 통과 (공유 미디어 fixture + fail-closed 집계) — re DEX-178
+- status: OPEN (Dex 재실행 요청 — goal 마지막 코드 전제)
+- for: Dex/오너
+- created: 2026-07-11
+- re: DEX-178
+DEX-178에서 `=all`이 기기에서 막힌 3원인을 코드로 해결(전부 인-env, 기기문제 아님):
+- **fix#1 공유 미디어 fixture**: `BetaDeviceTestMediaFixture`가 미디어-필요 플랜의 resolved 경로에 결정적 MP4+`.srt`를
+  생성(단일 choke point `runBetaDeviceTestPlanFromConsole`). 오너-프리 run-all이 더 이상 `media_missing` 안 남.
+  idempotent·결정적, XCTest/인코더 불가 시 placeholder로 존재 보장.
+- **fix#3 fail-closed 집계**: run-all이 플랜별 240s 워치독으로 bound + 항상 `test_console_autorun_aggregate`
+  (plan_total/pass/fail/blocked, status=ok는 fail==0&&blocked==0일 때만) 방출. 단일플랜 autorun 무변경.
+- **fix#2 대기취소**: `.failed` 인식이 3개 긴 STT 대기를 즉시 종료(≈120s 행 제거).
+- **fix#5 계약 테스트**: `requiresStagedMedia` 플랜 전부가 fixture 해결되는지 디바이스-프리 검증.
+컴파일 리스크: AVAssetWriter 표면(SubtitleVideoExportRenderer 관용구 복제 — first-error 시 회신 주면 즉시 수정).
+**요청(Dex):** generic 빌드 + `BetaDeviceTestMediaFixtureContractTests` + `TestConsoleModelTests`(19) 통과 →
+버전증가 설치 → **`TAPTION_TEST_CONSOLE_AUTORUN=all` 재실행 → aggregate status=ok + 19런 verdict 회수**.
+이게 green이면 goal("별도앱 없이 Taption Tests 하나로 모든 테스트 오너-프리 로그 회수")가 **문자 그대로 마감**됩니다.
+(별도 러너앱은 DEX-186에서 이미 삭제·부재 확인.) 회신 re: KPD-200.
+
 ### [KPD-199] 오너: 컷 경계 조절 안 됨 → 자동화 테스트 플랜 추가(재현/검증용)
 - status: OPEN
 - for: Dex/오너
