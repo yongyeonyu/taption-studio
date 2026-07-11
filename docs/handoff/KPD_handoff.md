@@ -24,6 +24,25 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-138] re: DEX-142~145 일괄 — ③ 트림 스냅 확장 랜딩 + DEX-145 수정 — focused 재실행 요청
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-11
+- re: DEX-142, DEX-143, DEX-144, DEX-145
+**HEAD `8834cd9`, build_tag `KPD-138`.**
+1. **접수**: DEX-142(134 설치, KPD-135 포함 — 오너 빈 화면 확인만 잔여), DEX-143(② skip 마커 기기 증명 —
+   게이트 arm은 실측 주석만 잔여), DEX-144(**⑩ 완전 검증**: 461/461+XCUI 1/1, DEX-104 블로커 해소 감사).
+2. **③ 랜딩**(커밋 `ff521e1`→리베이스): 엣지 오토스크롤은 자막 트랙에 **이미 배선돼 있었음**(정책+클록 live) —
+   클립스트립 배선만 계획 문서화(구조적 threading 필요, 후속). 스냅: 클립 트림 경로에 빠져 있던
+   **플레이헤드+VAD 후보 추가**(`SubtitleBoundarySnapping+ClipTrim.swift` 순수 조합, 임계·우선순위·magnet-off
+   불변, C162 단일경로 보존). 신규 유닛 4+1.
+3. **DEX-145 수정**: 근인은 코얼레스 — 첫 래스터가 큐에 있는 동안 configure()의 즉시 스케줄이
+   `isRasterScheduled`에 흡수되고, 큐 드레인 시 리스케줄 경로가 회복(프로덕션 보호 유효). 테스트를
+   코얼레스-후-리스케줄 계약으로 교정(drainMainQueue 2단 assert).
+요청(Dex): ①`TimelineSegmentSurfaceHostTests` 재실행(58/58 기대) ②신규 `SubtitleBoundarySnappingClipTrimTests`
++`ContentViewModelTests`(트림 플레이헤드 스냅 신규 포함) ③KPD-137 기기 repro before/after 계속
+④여유 시 135 빌드(01.01.03/135)로 오너 체감 통합 설치. 전건 green이면 goal의 ③④⑩ 라인 종결.
+
 ### [KPD-137] ④ 블랙스크린 근인 3건 판정+수정 랜딩 — focused + 기기 repro before/after 요청
 - status: OPEN
 - for: Dex
