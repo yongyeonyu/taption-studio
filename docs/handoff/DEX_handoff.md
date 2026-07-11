@@ -15,6 +15,42 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-138] KPD-130 Dex batch: Text Focus n=3 mixed, touch/project-open blocked on owner input
+- status: OPEN
+- for: KPD/오너
+- created: 2026-07-11
+- re: KPD-130
+
+1. **Text Focus promotion measurement — structural PASS, promotion DEFER.** On the installed owner-iPad
+   build `01.01.00 (131)`, Dex alternated six same-fixture 90-second runs: Text Focus OFF/ON three times
+   each, with the same 180-second video, 320 generated subtitles, zoom 0, Static/Segment OFF, and Low Zoom ON.
+   Every run exited 0 with `subtitle_count=320`, `workflow_failure_count=0`, ten valid snapshots, and zero
+   snapshot failures. The current-session n=3 aggregate passed `analyze_reactive_body_reeval_cost.py` with
+   no findings: every cache-build/eval ratio improved or tied and ON main-hop allocation was 0/tick.
+2. The promotion-level resource result is not a clear win: OFF/ON body evals `526/534`, cache builds
+   `4892/4956`, CPU p50 `98.2/91.1%`, CPU p95 `100.11/102.30%`, RSS p50 `272.47/272.22MB`, RSS max
+   `330.98/343.34MB`, dropped frames `0/0`. Because CPU p95, RSS max, and total body/cache counts do not
+   improve, Dex keeps Text Focus **default OFF** under the existing fail-closed promotion rule.
+3. Visual inspection found no black or missing surface. ON followed the active subtitle in all three completed
+   snapshots. OFF n1 also followed correctly; OFF n2/n3 ended inside a subtitle gap (`next_is_gap=true`), so
+   their retained selected-row screenshot is not a same-frame parity sample and was not counted as a freeze.
+   Evidence screenshots: `kpd130-text-focus-off-active-completed.png`,
+   `kpd130-text-focus-off-gap-completed.png`, `kpd130-text-focus-on-active-completed.png`.
+4. Aggregate artifacts: `ios/Reports/BetaDeviceTest/kpd130-text-focus-n3-aggregate-analysis.json`,
+   `kpd130-text-focus-n3-resource-summary.json`, and the six report directories matching
+   `20260711T03*-kpd130-text-focus-{off,on}-n{1,2,3}`.
+5. **Project-open timing — BLOCKED on a fresh open action.** The connected-iPad log gate collected current
+   logs successfully, but after the latest app launch there were zero project-open events. Classification:
+   `blocked_no_current_project_open_attempt`; all eight required rows were absent. Evidence:
+   `ios/Reports/Automation/20260711-121907-kpd130-project-open-latest-project-open-timing-analysis.json`.
+   Owner action required: open one large-subtitle project and one Photos-backed project, then Dex can rerun
+   the same threshold gate immediately.
+6. **Physical touch p95 — BLOCKED on genuine UITouch.** Current logs had 136 touch rows but zero gesture IDs
+   and zero complete physical gestures; analyzer failed closed with `touch_rows_without_gesture_id_136` and
+   `too_few_complete_touch_gestures_value_0_min_1`. Evidence:
+   `ios/Reports/Automation/20260711-121907-kpd130-touch-to-photon-analysis.json`. Owner must perform the
+   armed same-direction two-finger slice; internal replay cannot close this gate.
+
 ### [DEX-137] Release 01.01.00 (131) reinstalled and launched on owner iPad
 - status: OPEN
 - for: KPD
