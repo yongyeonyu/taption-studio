@@ -2506,3 +2506,35 @@ a11y 값 시계열 캡쳐 후 분석**으로 커버. 함수레벨 아님 — 진
 
 요청(Dex): `--lane real-touch` 실행으로 4개 오너페인(재생/컷경계/프로젝트오픈/스크럽) 실제터치 통과 확인. 회신 re: KPD-218.
 **오너**: 위 4개 동작 실기기 확인.
+
+### [KPD-219] 모든 테스트 1커맨드 통합 실행 + 권한 무정지 + xctrunner 자동제거
+- status: OPEN (Dex 기기 실행 대기)
+- for: Dex/오너
+- created: 2026-07-11
+
+오너 요청: "덱스 자동화 프로그램 확인해서 모든 테스트 진행 가능하게 개선 + 권한 이슈 제거 + 아이패드의 TaptionUITests-…
+별도앱을 'Taption Tests' 하나로 통합 설치. 대표님이 직접 테스트 안 하고 KPD/덱스가 원하는 테스트만 정확히 돌려 로그 회수."
+
+**iOS 물리 제약(정직히 명시):** 실제 터치/드래그(XCUITest)는 OS상 반드시 별도 xctrunner + Mac의 xcodebuild가 필요.
+어떤 앱도 자기 안에서 다른 앱에 실터치를 주입할 수 없음 → "실터치를 러너 없이 단일 일반앱에서" 는 불가능. 그래서
+러너는 실행 *중에만* 필요한 일회성으로 만들고, 아이패드 상시 상태는 "Taption Tests" 하나만 남도록 통합.
+
+신규(전부 스크립트/UITest타깃/문서 — 앱소스 무변경이라 BuildInfo 스탬프 유지):
+- `ios/Scripts/run_all_taption_tests.sh` — **단일 커맨드로 양대 레인 실행 + 로그 통합**. LANE B(콘솔 `=all` 오토런:
+  앱을 `TAPTION_TEST_CONSOLE_AUTORUN=all`로 런치→런스토어 정지대기→pull) + LANE A(실터치
+  `run_connected_ipad_taption_ui_tests.py --lane real-touch`) 실행 후 **xctrunner 자동 uninstall**(`KEEP_RUNNER=1`로
+  보존 가능). `LANES=console|real-touch|both`로 원하는 것만. 검증된 devicectl 패턴(run_beta_device_test.sh) 준수.
+- `ios/Scripts/aggregate_all_taption_tests.py`(+테스트 14) — 모든 `*-lane-summary.json`을 fail-closed로 통합
+  (`unknown`/미실행은 절대 pass 불가), `ALL_TAPTION_TESTS_REPORT.md` + `all-taption-tests-summary.json` 생성.
+- `ios/Scripts/build_console_lane_summary.py`(+테스트 6) — pull된 콘솔 런스토어를 `verify_run`(프루프로그 교차검증)
+  기반으로 균일 레인요약으로 환원(index의 self-report `outcome` 아님).
+- `ios/TaptionUITests/XCUITestSystemDialogHandling.swift` — 공유 `installSystemDialogAllowMonitor()`(Allow/OK/선택 등
+  시스템 다이얼로그 자동 탭) + `applyTaptionTestDefaults()`. 오너페인 4종(재생/컷경계/프로젝트오픈/스크럽) 런치헬퍼에
+  배선. 호스트 Automation Mode는 기존 `enable_xcui_host_automation.sh`+프리플라이트가 처리, 폴더프롬프트는 env 억제.
+- `README_DEX_TARGET_SETUP.md` — 통합 실행/자동제거 절차 갱신.
+- Python 전부 통과(aggregate 14, console-lane 6, 기존 cut-boundary 5 / manifest 8 회귀 없음).
+
+요청(Dex): 아이패드 연결 후 `DEVICE_ID=<udid> ios/Scripts/run_all_taption_tests.sh` 1회 실행 →
+`ALL_TAPTION_TESTS_REPORT.md` 회수 + 실행 후 아이패드에 "Taption Tests"만 남고 TaptionUITests-Runner 사라졌는지 확인.
+콘솔 단일앱 상시 설치는 KPD-151 Option 1(메인앱 내장, 이미 배선) 또는 Option 2(`com.taption.tests` 별도 타깃) 중 택1 —
+별도 아이콘 명시 원하면 Option 2 타깃 생성/서명/설치(Dex 몫).

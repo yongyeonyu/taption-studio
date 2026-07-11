@@ -126,6 +126,7 @@ final class CutBoundaryDragUITests: XCTestCase {
         app.launchEnvironment["AISS_TIMELINE_RULER_CUT_BOUNDARY_EDITING"] = "1"
         app.launchEnvironment["AISS_EXPOSE_CUT_BOUNDARY_PIN_A11Y"] = "1"
         app.launchArguments.append(contentsOf: ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"])
+        installSystemDialogAllowMonitor()
         app.launch()
         return app
     }

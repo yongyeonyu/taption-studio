@@ -150,6 +150,43 @@ The `TaptionUITests` **target stays in the project** — the real-touch XCUI sui
 still runs on the Mac lane via `Scripts/*xcui*` / `run_*_device_test.sh`; only
 the redundant installed app is removed.
 
+**As of KPD-219 this uninstall is automatic.** `Scripts/run_all_taption_tests.sh`
+removes the xctrunner at the end of every real-touch run (unless `KEEP_RUNNER=1`),
+so the iPad's steady state shows **only "Taption Tests"** with no manual cleanup.
+The runner is unavoidable *while* a real-touch test is executing — iOS synthesizes
+real touches only through an xctrunner driven by `xcodebuild` on the Mac; no app
+can inject touches into another from inside itself — but it no longer lingers.
+
+## Run EVERYTHING in one command (KPD-219)
+
+`Scripts/run_all_taption_tests.sh` is the single entry point that runs **both**
+lanes and writes one unified report — so KPD/Dex pick exactly what to run and the
+owner never touches the iPad:
+
+```sh
+DEVICE_ID=<udid> ios/Scripts/run_all_taption_tests.sh            # both lanes
+LANES=console    DEVICE_ID=<udid> ios/Scripts/run_all_taption_tests.sh
+LANES=real-touch DEVICE_ID=<udid> ios/Scripts/run_all_taption_tests.sh
+KEEP_RUNNER=1    DEVICE_ID=<udid> ios/Scripts/run_all_taption_tests.sh
+```
+
+- **LANE B (console)** launches `com.taption.app` with
+  `TAPTION_TEST_CONSOLE_AUTORUN=all` (every BetaDeviceTest plan) plus the
+  folder-prompt suppression, waits for the run store to quiesce, and pulls it.
+- **LANE A (real-touch)** runs `run_connected_ipad_taption_ui_tests.py
+  --lane real-touch` (finger/drag XCUITests), then uninstalls the xctrunner.
+- **Unified output** lands in `ios/Reports/AllTaptionTests/<run_id>/`:
+  `ALL_TAPTION_TESTS_REPORT.md` + `all-taption-tests-summary.json`, aggregated
+  fail-closed by `aggregate_all_taption_tests.py` (an `unknown`/never-ran test
+  can never make a lane pass).
+
+Permission stalls are handled without the owner: the host Automation Mode gate
+is enabled by `Scripts/enable_xcui_host_automation.sh` and preflighted by the
+run script; the app's folder prompt is env-suppressed; and every owner-pain
+real-touch test arms `installSystemDialogAllowMonitor()`
+(`TaptionUITests/XCUITestSystemDialogHandling.swift`) to tap through any residual
+system alert.
+
 ---
 
 ## Option 1 (host the console inside the main app) — NOW WIRED

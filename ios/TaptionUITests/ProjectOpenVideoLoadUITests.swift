@@ -123,6 +123,7 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
         // Multi-clip project fixture: exercises the project-restore/mapping path.
         app.launchEnvironment["AISS_FORCE_NLE_MULTICLIP_FIXTURE"] = "1"
         app.launchArguments.append(contentsOf: ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"])
+        installSystemDialogAllowMonitor()
         app.launch()
         return app
     }
