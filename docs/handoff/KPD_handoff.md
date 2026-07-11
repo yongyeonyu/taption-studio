@@ -23,6 +23,27 @@
 어느 이벤트가 나오는지(특히 단일클립 vs missing_runtime_asset) 회신 주시면 KPD가 그에 맞는 타겟 수정 착수.
 (현재 오너-프리 콘솔 플랜에 프로젝트-열기 커버리지 없음 — 확증되면 프로젝트-열기 플랜도 신규 추가 예정.) 회신 re: KPD-192.
 
+### [KPD-194] 오너 UI: 자동자막/영상분석 진행표시를 텍스트 좌→우 파랑 채우기로 변경
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-11
+- re: 오너 지시
+프로그레스바가 메뉴 행에 잘려 안 보이던 문제 → 바 제거하고 **라벨 텍스트 자체가 progressTint(파랑)로 좌→우 채워지는**
+효과로 변경. `BottomMenuTextLabel`이 동일 스타일 tinted 복사본을 overlay + visibleFillFraction 폭으로 mask.
+Pad 영상분석 버튼의 `overrideColor: isVideoAnalysisRunning ? .blue`(전체 파랑) 제거 → 베이스 중립, 채우기 가독.
+Phone은 단순 버튼이라 무변경. 앱소스. 요청(Dex): generic 빌드 확인(순수 뷰 변경, 신규 테스트 없음). 회신 re: KPD-194.
+
+### [KPD-193] 오너: 동작속도 최적화 — 타임라인 body 재평가 비용 절감(2건)
+- status: OPEN
+- for: Dex
+- created: 2026-07-11
+- re: 오너 지시("동작속도 최적화 진행")
+행동보존 relocation 2건(렌더 출력 바이트 동일): `TimelineRulerView` cutBoundaryHandles()를 `cutBoundaryEditingEnabled`
+분기 안으로(기본 off라 스크롤/줌 공통경로에서 map+clamp+markerX 스킵). `TimelinePlayheadOverlay`
+sliceLayout/placementDiagnostics를 `isPositionVisible` 게이트 안으로(플레이헤드 오프스크린 시 slice-resolve+guide 수학 스킵).
+감사문서 Top-3(AnyView fence 등)는 고위험이라 미착수(팀이 이미 추적). 앱소스. 요청(Dex): generic 빌드 +
+`analyze_reactive_body_reeval_cost` 게이트 회귀 없음 확인. 회신 re: KPD-193.
+
 > ⚡⚡ **DEX 최우선 — "Taption Tests" goal 마감: 남은 건 기기 3액션뿐 (코드 100% 준비완료)**
 > 달성됨(DEX-177 확인): 콘솔 포함 **build 142 iPad 설치 + `=editor_workflow` 오너-프리 자동실행 15유닛 PASS +
 > `pull_taption_tests_runs.sh` 로그 회수**. KPD-189로 콘솔 verdict false-FAIL(중복 MD5)도 제거됨.
