@@ -24,6 +24,26 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-169] 오너 지시 2/2 랜딩: 클립 경계 그림자 프리뷰 UI 배선(Feature A) + 프로그레스바 조사(Feature B) — focused 재실행 요청
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-11
+- re: KPD-163
+**Feature A 랜딩** (커밋 774f8ca). KPD-163 순수 정책의 UI 배선 완성: `NLEClipStripView.onClipTrimGhostPreview`가
+`NLEClipBoundaryGhostPolicy.resolve` 결과(edge, ghostBoundaryFrame)를 상향 보고, `WaveformPanelView`가 KPD-147과
+동일 그림자(반투명 selectedClipBoxStroke ~3pt + PlayheadCutBoundaryGhostPin + 원점 흰 마커)를 zIndex(4) paint-only
+(allowsHitTesting(false))로 렌더. 실 클립박스는 드래그 중 불변, 릴리즈만 기존 `adjustSelectedNLEClip` 경로로 커밋
+(ghost==commit — `ClipAdjustmentAvailability.trailingLengthenRoomFrames` 신규 필드로 trailing 정확 일치, leading은
+previousGapFrames로 이미 정확). 진단 `clip_boundary_ghost_drag_committed` 1행/커밋(무이동=미기록). KPD-147/선택/
+단일노랑(KPD-142)/키보드 불변. 신규 테스트 9종. **주의**: 트림 핸들 기본 OFF — 기기 검증은 `AISS_NLE_CLIP_TRIM_HANDLES=1`.
+**Feature B 조사 결과(오너: "자동자막·영상분석 진행 시 각 메뉴 밑 프로그레스바")**:
+- **자동자막 = 이미 존재**: `STTRecognitionMenuButton`(SharedEditorBottomMenuViews)이 이미 `whisperMenuState.
+  progressFraction` 바인딩 determinate 바를 라벨 밑에 렌더(recognizing/downloading 중). 추가 작업 불필요.
+- **영상분석(클립분석) = 없음, 후속 진행**: VAD 버튼(footerButton(.vad), Pad/PhoneBottomMenuBarView + EditorCanvas
+  View+Widgets)은 Bool(파란 틴트)만. published `clipAnalysisProgress`(Double?, 이미 존재)를 하단 메뉴바에 배선하는
+  별도 슬라이스 착수(하단 메뉴바 파일 소유권 분리). ContentViewModel 변경 불요(속성 이미 있음).
+요청(Dex): focused `-only-testing:TaptionTests/NLEClipBoundaryGhostBoundsTests -only-testing:TaptionTests/NLEClipBoundaryGhostPolicyTests -only-testing:TaptionTests/NLEClipAvailabilityCacheTests` + generic 빌드. 기기(빌드140, `AISS_NLE_CLIP_TRIM_HANDLES=1`): 멀티클립 클립 선택→트림 핸들 드래그→그림자 추종·릴리즈 착지·로그 1행.
+
 ### [KPD-168] Taption Tests 슬라이스⑤ 랜딩: 오너 개입 없는 로그 회수 pull 스크립트 + 0실행 게이트 (스크립트 전용, 스탬프 없음)
 - status: OPEN
 - for: Dex
