@@ -65,14 +65,15 @@ struct BetaDeviceTestMediaFixtureContractTests {
         }
     }
 
-    /// AV1 plans must resolve the real Dex-provided bundle sample. Other plans
-    /// continue to use their shared synthetic fixture unless a dedicated sample
-    /// is added for them.
-    @Test func bundledAV1SampleResolvesForAV1Plans() {
+    /// AV1 plans use the dedicated AV1 fixture while the remaining media plans
+    /// resolve the real speech sample shared by recognition and analysis.
+    @Test func bundledSamplesResolveForDevicePlans() {
         #expect(BetaDeviceTestMediaFixture.hasBundledAV1Sample())
         #expect(BetaDeviceTestMediaFixture.bundledSampleURL(for: .av1Route) != nil)
         #expect(BetaDeviceTestMediaFixture.bundledSampleURL(for: .av1CancelCleanup) != nil)
-        #expect(BetaDeviceTestMediaFixture.bundledSampleURL(for: .videoAnalysis) == nil)
+        #expect(BetaDeviceTestMediaFixture.bundledSampleURL(for: .videoAnalysis) != nil)
+        #expect(BetaDeviceTestMediaFixture.bundledSampleURL(for: .sttInstalledSmallPrewarm) != nil)
+        #expect(BetaDeviceTestMediaFixture.bundledSampleURL(for: .sttLargeDocumentPickerRepro) != nil)
     }
 
     /// An intentional `skipped` terminal (AV1 needs_bundled_av1_asset) must be
