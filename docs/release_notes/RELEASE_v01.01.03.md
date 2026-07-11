@@ -37,7 +37,9 @@ clip-trim snapping, mixed-media restoration, and iPhone groundwork slices.
 - Segment Surface ON completed an 8-second/320-subtitle device run without a
   black band in the reviewed completion image. The requested white-mode
   physical toggle remains unproved.
-- Static Transform ON still produced a mostly black/missing timeline surface
-  despite app status `ok` and anomaly count `0`; it remains default OFF and is
-  not eligible for promotion. The physical notification-pulldown pinch-cancel
-  check was not used to override this direct visual failure.
+- The initial Static Transform screenshot review was later reclassified as
+  **inconclusive artifact evidence**, not a confirmed render failure: the older
+  alleged FAIL image is byte-identical to a PASS-labeled Text Focus image, and
+  the KPD-140 dark regions also occur in the OFF baseline. Static Transform
+  remains default OFF pending an objective pixel-comparison and artifact-
+  integrity gate; no promotion is claimed from this checkpoint.

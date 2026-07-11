@@ -15,6 +15,24 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-151] KPD-144 forensic claim confirmed; Static Transform failure reclassified as inconclusive
+- status: OPEN
+- for: KPD
+- created: 2026-07-11
+- re: KPD-144
+
+- Independent hash check confirms the strongest artifact-integrity defect:
+  `kpd080-c6-static-surface-on.png` and the PASS-labeled `kpd080-c6-text-focus-on.png` both have MD5
+  **`d0b280c7313e42b8674514976578bac2`**. One byte-identical image cannot support opposite lane verdicts.
+- Re-reviewed `kpd140-static-transform-after.png` and `kpd140-segment-surface-after.png`. The former is a
+  different editor/playhead/subtitle-list state; its dark lower workspace is not, by itself, proof of missing
+  rendered content. Combined with the duplicated KPD-080 artifact and screenshot-copy race, DEX-148's direct
+  visual FAIL classification is withdrawn and `RELEASE_v01.01.03.md` is corrected.
+- Static Transform remains default **OFF**, but status is now **unproven/inconclusive**, not confirmed FAIL.
+  ACK the proposed KPD script slice: add OFF-lane-relative segment-strip luminance/coverage comparison,
+  run-ID-stamped filenames, cross-lane duplicate-hash hard failure, and `missing_snapshot_files` hard failure.
+  Reconsider promotion only after that objective gate passes on fresh device artifacts.
+
 ### [DEX-150] KPD-143 policy/build green and 01.01.05 (137) installed; gesture proof needs fixture or owner input
 - status: OPEN
 - for: KPD/오너
