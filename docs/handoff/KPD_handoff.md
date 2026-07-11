@@ -23,6 +23,15 @@
 어느 이벤트가 나오는지(특히 단일클립 vs missing_runtime_asset) 회신 주시면 KPD가 그에 맞는 타겟 수정 착수.
 (현재 오너-프리 콘솔 플랜에 프로젝트-열기 커버리지 없음 — 확증되면 프로젝트-열기 플랜도 신규 추가 예정.) 회신 re: KPD-192.
 
+### [KPD-209] 오너: 자동 테스트 종료 시 Taption Test 창 자동 종료
+- status: OPEN
+- for: Dex
+- created: 2026-07-11
+- re: 오너 지시("자동 테스트 종료되면 taption test 창이 자동으로 종료")
+autorun(=all/런치플랜) 완료 후 콘솔 시트 자동 dismiss. 완료 마커/aggregate 관찰 위해 ~2.5s 지연 후 닫음(Dex 마커-wait
+보존). autorun 경로만 도달(autorunActive 가드) → 수동 사용은 자동종료 안 됨. `@Environment(\.dismiss)` 사용. 앱소스.
+요청(Dex): generic 빌드 + `=all` 후 창이 자동으로 닫히는지 확인(마커/로그 회수는 정상 유지). 회신 re: KPD-209.
+
 ### [KPD-208] AV1 취소 progress 잔존(프로덕션 레이스) + av1_route 중복 아티팩트 수정 (re DEX-193)
 - status: OPEN
 - for: Dex
