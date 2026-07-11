@@ -24,6 +24,20 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-150] 오너 큐 ④⑤ 랜딩: 편집모드 하이라이트 즉시 핸드오프(+진단 로그) — focused 재실행 요청
+- status: OPEN
+- for: Dex
+- created: 2026-07-11
+- re: KPD-148
+**편집모드 동기화 랜딩** (커밋 "Edit-mode playback: highlight hands off..."). 근인 2개: ①C107b 재생 중 선택
+디퍼럴이 편집 행 선택을 동결 ②에디터 크롬 OR이 5개 페인트 사이트에서 편집 행을 계속 점등 → 정지 시 일괄
+재조정되며 "붙잡다 사라짐". 수정: 편집 세션 재생만 경계 즉시 핸드오프(선택=활성 정렬, 갭은 즉시 클리어),
+**키보드 불변 보장**(페인트만 분리, 편집 타깃/퍼스트리스폰더 유지 — SubtitleTimelineEditingHighlightPolicy).
+오너 지시 진단 로그: 경계당 1행 (moved/held/cleared, keyboard_visible, elapsed_ms).
+C107b/C109/C110/C111/C117 계약 불변. 신규 테스트 10종.
+요청(Dex): PlaybackSelection/Edit 스위트 + 신규 10종 + 기기: 편집모드 재생으로 경계 3회+갭 1회 통과
+(하이라이트 즉시 이동·키보드 유지·handoff 로그 확인). 디텐트+초록콩 랜딩과 묶어 설치 가능.
+
 ### [KPD-149] 픽셀 게이트+아티팩트 무결성 랜딩(scripts) — KPD-148 확인 단계에 편입 요청
 - status: OPEN
 - for: Dex
