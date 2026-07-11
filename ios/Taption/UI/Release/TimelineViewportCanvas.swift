@@ -1137,12 +1137,21 @@ struct TimelineViewportCanvas<Content: View>: View {
                     // Engine path (dark by default): retained CALayer playhead
                     // moved per vsync by the single spine render clock — no
                     // SwiftUI body work per tick.
-                    spinePlayheadHost(
-                        layout: layout,
-                        size: proxy.size,
-                        isInterpolatingPlayback: isInterpolatingPlayback
-                    )
-                    .zIndex(100)
+                    //
+                    // Gate the host mount on `videoState.totalFrames > 0` so the
+                    // retained playhead line is absent on the empty home state,
+                    // matching the legacy overlay below. The engine snapshot
+                    // forces `totalFrames` to `max(1, …)` (see makeSpineSnapshot),
+                    // so the host's own `snapshot.totalFrames > 0` guard cannot
+                    // hide it when no media is loaded — only this mount gate can.
+                    if videoState.totalFrames > 0 {
+                        spinePlayheadHost(
+                            layout: layout,
+                            size: proxy.size,
+                            isInterpolatingPlayback: isInterpolatingPlayback
+                        )
+                        .zIndex(100)
+                    }
                     if videoState.totalFrames > 0, layout.isPlayheadVisible, showsPlayheadMarker {
                         TimelineViewportLocalizedPlayheadView(
                             xPosition: layout.playheadScreenX,

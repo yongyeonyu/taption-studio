@@ -240,6 +240,58 @@ final class TimelineRenderSpineTests: XCTestCase {
         XCTAssertEqual(playhead?.position.x, 50)
     }
 
+    func testHostViewHidesPlayheadWhenSnapshotHasNoFrames() {
+        // KPD-211 regression guard: on the empty home state (no media loaded)
+        // the retained playhead line must not draw. The host hides the layer
+        // whenever the snapshot carries no frames. The canvas mount gates
+        // `spinePlayheadHost` on `videoState.totalFrames > 0` for the same
+        // reason — makeSpineSnapshot forces `max(1, …)`, so the host guard
+        // alone cannot see the empty state; both must hold.
+        let view = TimelineTrackHostUIView()
+        view.configurePlayhead(color: .red, topY: 10, height: 100)
+        let emptySnapshot = TimelineSnapshot(
+            documentVersion: 0,
+            totalFrames: 0,
+            fps: 30,
+            segments: [],
+            clips: []
+        )
+
+        view.applyFrame(
+            snapshot: emptySnapshot,
+            frameInput: TimelineFrameInput(
+                playheadTime: 0,
+                playheadFrame: 0,
+                contentOffsetX: 0,
+                contentWidth: 800,
+                viewportWidth: 800,
+                isPlaying: false
+            )
+        )
+        let playhead = view.layer.sublayers?.first
+        XCTAssertEqual(playhead?.isHidden, true, "no-media snapshot hides the retained playhead line")
+
+        // Sanity: the same host shows the playhead once the timeline has frames.
+        view.applyFrame(
+            snapshot: TimelineSnapshot(
+                documentVersion: 1,
+                totalFrames: 100,
+                fps: 30,
+                segments: [],
+                clips: []
+            ),
+            frameInput: TimelineFrameInput(
+                playheadTime: 0,
+                playheadFrame: 0,
+                contentOffsetX: 0,
+                contentWidth: 800,
+                viewportWidth: 800,
+                isPlaying: false
+            )
+        )
+        XCTAssertEqual(playhead?.isHidden, false, "loaded timeline shows the playhead")
+    }
+
     func testHostViewHidesPlayheadForNonFiniteScreenX() {
         let view = TimelineTrackHostUIView()
         view.configurePlayhead(color: .red, topY: 8, height: 100)
