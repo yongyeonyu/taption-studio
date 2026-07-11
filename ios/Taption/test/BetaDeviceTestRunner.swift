@@ -334,6 +334,11 @@ extension ContentViewModel {
                 configuration: configuration,
                 proofLogger: proofLogger
             )
+        case .voicePanelAssertions:
+            await performVoicePanelAssertionsBetaDeviceTest(
+                configuration: configuration,
+                proofLogger: proofLogger
+            )
         case .sttMenuActions:
             await performSTTMenuActionsBetaDeviceTest(
                 configuration: configuration,

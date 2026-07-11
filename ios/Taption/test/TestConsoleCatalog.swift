@@ -12,7 +12,7 @@ import Foundation
 ///
 /// `BetaDeviceTestPlan` is a raw-value enum without `CaseIterable`, so the
 /// canonical set of plans lives here in `allPlans`. The unit test pins this to
-/// the 17 known raw values — adding an 18th plan without updating the catalog
+/// the 18 known raw values — adding a 19th plan without updating the catalog
 /// fails the test, which is the intended tripwire.
 nonisolated enum TestConsoleCatalog {
     /// A single runnable console item: one in-app beta device-test plan.
@@ -56,7 +56,7 @@ nonisolated enum TestConsoleCatalog {
     }
 
     /// Canonical list of every in-app plan, in console display order. Pinned by
-    /// the unit test to exactly the 17 `BetaDeviceTestPlan` cases.
+    /// the unit test to exactly the 18 `BetaDeviceTestPlan` cases.
     static let allPlans: [BetaDeviceTestPlan] = [
         .basicFeatures,
         .deviceRegression,
@@ -67,6 +67,7 @@ nonisolated enum TestConsoleCatalog {
         .nleClipEditingAssertions,
         .speechRecognition,
         .modelStorageDeleteUnusedAssertions,
+        .voicePanelAssertions,
         .sttMenuActions,
         .sttInstalledSmallPrewarm,
         .sttLargeDocumentPickerRepro,
@@ -155,6 +156,14 @@ nonisolated enum TestConsoleCatalog {
             group: .stt,
             usesPhotos: false,
             requiresStagedMedia: false
+        ),
+        PlanItem(
+            plan: .voicePanelAssertions,
+            title: "Voice-input panel assertions",
+            summary: "In-process proof that the boundary panel creates a placeholder segment, the speech panel applies a recognized transcript, and the live-VAD panel inserts detected segments.",
+            group: .editor,
+            usesPhotos: false,
+            requiresStagedMedia: true
         ),
         PlanItem(
             plan: .sttMenuActions,

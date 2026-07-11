@@ -10,7 +10,7 @@ import Testing
 /// console run-request environment/run-id construction.
 struct TestConsoleModelTests {
 
-    // The canonical 17 in-app plan raw values. If an 18th plan is added to
+    // The canonical 18 in-app plan raw values. If a 19th plan is added to
     // `BetaDeviceTestPlan`, this list and `TestConsoleCatalog` must both grow —
     // the completeness tests below are the tripwire.
     static let canonicalPlanRawValues: Set<String> = [
@@ -23,6 +23,7 @@ struct TestConsoleModelTests {
         "nle_clip_editing_assertions",
         "speech_recognition",
         "model_storage_delete_unused_assertions",
+        "voice_panel_assertions",
         "stt_menu_actions",
         "stt_installed_small_prewarm",
         "stt_large_document_picker_repro",
@@ -36,7 +37,7 @@ struct TestConsoleModelTests {
     // MARK: - Catalog completeness
 
     @Test func catalogListsAllFifteenPlans() {
-        #expect(TestConsoleCatalog.allPlans.count == 17)
+        #expect(TestConsoleCatalog.allPlans.count == 18)
         #expect(Set(TestConsoleCatalog.allPlans.map(\.rawValue)) == Self.canonicalPlanRawValues)
         // Every canonical raw value round-trips to a real plan case.
         for raw in Self.canonicalPlanRawValues {
@@ -45,7 +46,7 @@ struct TestConsoleModelTests {
     }
 
     @Test func planItemsCoverEveryPlanExactlyOnce() {
-        #expect(TestConsoleCatalog.planItems.count == 17)
+        #expect(TestConsoleCatalog.planItems.count == 18)
         let itemPlans = TestConsoleCatalog.planItems.map(\.plan.rawValue)
         #expect(Set(itemPlans) == Self.canonicalPlanRawValues)
         #expect(itemPlans.count == Set(itemPlans).count) // no duplicates
