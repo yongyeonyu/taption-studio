@@ -1657,7 +1657,8 @@ final class ContentViewModel: ObservableObject {
         hasSweptStaleArtifactsThisLaunch = true
         Task.detached(priority: .background) { [weak self] in
             let result = TaptionTemporaryWorkspace.sweepStaleVideoCompatibilityArtifacts()
-            guard result.removedFileCount > 0 else { return }
+            let removedTestCache = TaptionManagedCacheWorkspace.sweepStaleBetaDeviceTestRuns()
+            guard result.removedFileCount > 0 || removedTestCache.fileCount > 0 else { return }
             await MainActor.run { [weak self] in
                 self?.logAutomation(
                     "temporary_artifact_sweep_completed",
@@ -1665,6 +1666,8 @@ final class ContentViewModel: ObservableObject {
                         "category": .string("video_compatibility_transcode"),
                         "removed_file_count": .int(result.removedFileCount),
                         "removed_byte_count": .int(result.removedByteCount),
+                        "removed_beta_test_cache_file_count": .int(removedTestCache.fileCount),
+                        "removed_beta_test_cache_byte_count": .int(Int(removedTestCache.byteCount)),
                         "status": .string("ok")
                     ]
                 )
@@ -1860,6 +1863,7 @@ final class ContentViewModel: ObservableObject {
 
     func refreshTemporaryWorkspaceUsage() {
         temporaryWorkspaceUsage = TaptionTemporaryWorkspace.usage()
+            .adding(TaptionManagedCacheWorkspace.usage())
         logAutomation(
             "temporary_workspace_usage_refreshed",
             fields: [
@@ -1887,6 +1891,14 @@ final class ContentViewModel: ObservableObject {
         let reclaimedModelCacheBytes = modelDownloadInFlight
             ? 0
             : ContentViewModel.reclaimWhisperMenuDownloadCaches()
+        let e5rtReclaimSafe = whisperUserRecognitionTask == nil
+            && whisperProgressiveProofTask == nil
+            && whisperModelPrewarmTask == nil
+            && whisperSTT2CandidatePrewarmTask == nil
+            && !modelDownloadInFlight
+        let removedManagedCacheUsage = (try? TaptionManagedCacheWorkspace.clear(
+            includesE5RT: e5rtReclaimSafe
+        )) ?? .empty
         if modelDownloadInFlight {
             logAutomation(
                 "whisper_download_cache_reclaim_deferred",
@@ -1898,19 +1910,25 @@ final class ContentViewModel: ObservableObject {
         }
         recentProjects = recentProjectStore.clear()
         temporaryWorkspaceUsage = TaptionTemporaryWorkspace.usage()
-        let totalReclaimedBytes = removedUsage.byteCount + reclaimedModelCacheBytes
+            .adding(TaptionManagedCacheWorkspace.usage())
+        let totalReclaimedBytes = removedUsage.byteCount
+            + removedManagedCacheUsage.byteCount
+            + reclaimedModelCacheBytes
         statusMessage = AppUIStrings.temporaryStorageClearedMessage(
             bytes: ByteCountFormatter.string(
                 fromByteCount: totalReclaimedBytes,
                 countStyle: .file
             ),
-            fileCount: removedUsage.fileCount
+            fileCount: removedUsage.fileCount + removedManagedCacheUsage.fileCount
         )
         logAutomation(
             "temporary_workspace_cleared",
             fields: [
                 "removed_byte_count": .int(Int(removedUsage.byteCount)),
                 "removed_file_count": .int(removedUsage.fileCount),
+                "removed_managed_cache_byte_count": .int(Int(removedManagedCacheUsage.byteCount)),
+                "removed_managed_cache_file_count": .int(removedManagedCacheUsage.fileCount),
+                "e5rt_cache_reclaim_safe": .bool(e5rtReclaimSafe),
                 "reclaimed_model_cache_byte_count": .int(Int(reclaimedModelCacheBytes)),
                 "recent_project_count": .int(recentProjects.count),
                 "recent_projects_cleared": .bool(true),

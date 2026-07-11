@@ -260,9 +260,11 @@ extension EditorSettingsPopupView {
                     Text(temporaryStorageUsageDisplayText)
                         .font(.system(size: 13, weight: .bold, design: .monospaced))
                         .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                        .accessibilityIdentifier("label.settings.temporary_storage.usage")
                     Text(temporaryStorageFileCountText)
                         .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(editorInterfaceSettings.palette.mutedText)
+                        .accessibilityIdentifier("label.settings.temporary_storage.file_count")
                 }
 
                 Button(action: onRefreshTemporaryWorkspaceUsage) {
@@ -310,9 +312,11 @@ extension EditorSettingsPopupView {
                     Text(modelStorageUsageDisplayText)
                         .font(.system(size: 13, weight: .bold, design: .monospaced))
                         .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                        .accessibilityIdentifier("label.settings.model_storage.usage")
                     Text(appUILocalization.text(AppUIStrings.settingsModelStorageInstalledTemplate, replacements: ["{count}": "\(whisperModelStorageSummary.installedModelCount)"]))
                         .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(editorInterfaceSettings.palette.mutedText)
+                        .accessibilityIdentifier("label.settings.model_storage.installed_count")
                 }
 
                 Button(action: onDeleteUnusedWhisperModels) {

@@ -6072,6 +6072,220 @@ final class TaptionUITests: XCTestCase {
     }
 
     @MainActor
+    func testAutoCaptionPreparationProgressCreepsAndCapturesFrames() throws {
+        let app = XCUIApplication()
+        app.launchEnvironment["AISS_PRELOAD_LOCAL_FIXTURE"] = "1"
+        app.launchEnvironment["AISS_PRELOAD_BUNDLED_SAMPLE"] = "1"
+        app.launchEnvironment["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] = "1"
+        app.launchEnvironment["AISS_MAX_PRELOAD_SEGMENTS"] = "0"
+        app.launchEnvironment["AISS_SUPPRESS_STARTUP_FOLDER_ACCESS_PROMPT"] = "1"
+        app.launchEnvironment["AISS_APP_CHANNEL"] = "internal"
+        app.launchEnvironment["AISS_PRODUCT_SURFACE"] = "beta"
+        app.launchEnvironment["TAPTION_DISABLE_WHISPER_EDITOR_READY_PREWARM"] = "1"
+        app.launchEnvironment["TAPTION_XCUI_WHISPER_PREPARATION_HOLD_SECONDS"] = "3.2"
+        app.launchArguments.append(contentsOf: ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"])
+        app.launch()
+
+        XCTAssertTrue(
+            app.descendants(matching: .any)["panel.global_canvas"].waitForExistence(timeout: 15),
+            "Missing editor before Auto Caption progress proof"
+        )
+        let sttButton = app.buttons["button.stt_recognition"].firstMatch
+        XCTAssertTrue(sttButton.waitForExistence(timeout: 8), "Missing Auto Caption button")
+        sttButton.tap()
+
+        let popup = app.otherElements["popup.stt_recognition"].firstMatch
+        XCTAssertTrue(popup.waitForExistence(timeout: 3), "Auto Caption popup did not open")
+        let startButton = popup.buttons["Start"].firstMatch
+        XCTAssertTrue(startButton.waitForExistence(timeout: 3), "Missing Auto Caption Start action")
+        XCTAssertTrue(startButton.isEnabled, "Auto Caption Start action is disabled for the installed model fixture")
+        startButton.tap()
+
+        let progress = app.descendants(matching: .any)["progress.stt_recognition"].firstMatch
+        XCTAssertTrue(progress.waitForExistence(timeout: 5), "Recognition progress did not become visible")
+
+        var samples: [Double] = []
+        for index in 0..<4 {
+            if let fraction = accessibilityProgressFraction(progress) {
+                samples.append(fraction)
+            }
+            let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            screenshot.name = "auto-caption-preparation-progress-\(index)"
+            screenshot.lifetime = .keepAlways
+            add(screenshot)
+            RunLoop.current.run(until: Date().addingTimeInterval(0.8))
+        }
+
+        XCTAssertGreaterThanOrEqual(samples.count, 3, "Missing readable progress samples: \(samples)")
+        XCTAssertEqual(samples, samples.sorted(), "Preparation progress regressed: \(samples)")
+        XCTAssertGreaterThan(
+            Set(samples.map { Int(($0 * 1_000).rounded()) }).count,
+            1,
+            "Preparation progress remained visually fixed: \(samples)"
+        )
+
+        let payload: [String: Any] = [
+            "event": "auto_caption_preparation_progress_series",
+            "samples": samples,
+            "monotonic": samples == samples.sorted(),
+            "distinct_sample_count": Set(samples).count
+        ]
+        let data = try JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted, .sortedKeys])
+        let seriesAttachment = XCTAttachment(data: data, uniformTypeIdentifier: "public.json")
+        seriesAttachment.name = "auto-caption-preparation-progress-series"
+        seriesAttachment.lifetime = .keepAlways
+        add(seriesAttachment)
+
+        if popup.buttons["Stop"].isHittable {
+            popup.buttons["Stop"].tap()
+        }
+    }
+
+    private func accessibilityProgressFraction(_ element: XCUIElement) -> Double? {
+        let raw = String(describing: element.value ?? element.label)
+        guard let number = raw.split(whereSeparator: { !$0.isNumber && $0 != "." })
+            .compactMap({ Double($0) })
+            .first else {
+            return nil
+        }
+        return number > 1 ? number / 100 : number
+    }
+
+    @MainActor
+    func testTemporaryStorageClearReclaimsManagedCaches() throws {
+        let app = XCUIApplication()
+        app.launchEnvironment["AISS_PRELOAD_LOCAL_FIXTURE"] = "1"
+        app.launchEnvironment["AISS_PRELOAD_BUNDLED_SAMPLE"] = "1"
+        app.launchEnvironment["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] = "1"
+        app.launchEnvironment["AISS_SUPPRESS_STARTUP_FOLDER_ACCESS_PROMPT"] = "1"
+        app.launchEnvironment["AISS_APP_CHANNEL"] = "internal"
+        app.launchEnvironment["AISS_PRODUCT_SURFACE"] = "beta"
+        app.launchEnvironment["TAPTION_DISABLE_WHISPER_EDITOR_READY_PREWARM"] = "1"
+        app.launchArguments.append(contentsOf: ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"])
+        app.launch()
+
+        XCTAssertTrue(
+            app.descendants(matching: .any)["panel.global_canvas"].waitForExistence(timeout: 15),
+            "Missing editor before storage cleanup proof"
+        )
+        let settingsButton = app.buttons[settingsTitle].firstMatch
+        XCTAssertTrue(settingsButton.waitForExistence(timeout: 8), "Missing Settings button")
+        settingsButton.tap()
+
+        let settingsPanel = app.descendants(matching: .any)["panel.settings"].firstMatch
+        XCTAssertTrue(settingsPanel.waitForExistence(timeout: 5), "Settings popup did not open")
+        let systemCategory = app.buttons["button.settings.category.system"].firstMatch
+        XCTAssertTrue(systemCategory.waitForExistence(timeout: 3), "Missing System settings category")
+        systemCategory.tap()
+
+        let refresh = app.buttons["button.settings.temporary_storage.refresh"].firstMatch
+        for _ in 0..<6 where !refresh.exists {
+            settingsPanel.swipeUp()
+        }
+        XCTAssertTrue(refresh.waitForExistence(timeout: 3), "Missing Temporary Storage refresh action")
+        refresh.tap()
+
+        let usage = app.staticTexts["label.settings.temporary_storage.usage"].firstMatch
+        XCTAssertTrue(usage.waitForExistence(timeout: 5), "Missing Temporary Storage usage label")
+        let before = usage.label
+        let beforeScreenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        beforeScreenshot.name = "temporary-storage-before-clear"
+        beforeScreenshot.lifetime = .keepAlways
+        add(beforeScreenshot)
+
+        let clear = app.buttons["button.settings.temporary_storage.clear"].firstMatch
+        XCTAssertTrue(clear.waitForExistence(timeout: 3), "Missing Temporary Storage clear action")
+        clear.tap()
+
+        let changed = NSPredicate(format: "label != %@", before)
+        expectation(for: changed, evaluatedWith: usage)
+        waitForExpectations(timeout: 45)
+        let after = usage.label
+        let afterScreenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        afterScreenshot.name = "temporary-storage-after-clear"
+        afterScreenshot.lifetime = .keepAlways
+        add(afterScreenshot)
+
+        let payload = try JSONSerialization.data(
+            withJSONObject: [
+                "event": "temporary_storage_clear_visual_proof",
+                "before": before,
+                "after": after
+            ],
+            options: [.prettyPrinted, .sortedKeys]
+        )
+        let attachment = XCTAttachment(data: payload, uniformTypeIdentifier: "public.json")
+        attachment.name = "temporary-storage-clear-series"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        XCTAssertNotEqual(before, after, "Temporary Storage usage did not change after Clear")
+    }
+
+    @MainActor
+    func testDeleteUnusedWhisperModelsReclaimsStorage() throws {
+        let app = XCUIApplication()
+        app.launchEnvironment["AISS_PRELOAD_LOCAL_FIXTURE"] = "1"
+        app.launchEnvironment["AISS_PRELOAD_BUNDLED_SAMPLE"] = "1"
+        app.launchEnvironment["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] = "1"
+        app.launchEnvironment["AISS_SUPPRESS_STARTUP_FOLDER_ACCESS_PROMPT"] = "1"
+        app.launchEnvironment["AISS_APP_CHANNEL"] = "internal"
+        app.launchEnvironment["AISS_PRODUCT_SURFACE"] = "beta"
+        app.launchEnvironment["TAPTION_DISABLE_WHISPER_EDITOR_READY_PREWARM"] = "1"
+        app.launchArguments.append(contentsOf: ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"])
+        app.launch()
+
+        XCTAssertTrue(
+            app.descendants(matching: .any)["panel.global_canvas"].waitForExistence(timeout: 15),
+            "Missing editor before model storage cleanup proof"
+        )
+        let settingsButton = app.buttons[settingsTitle].firstMatch
+        XCTAssertTrue(settingsButton.waitForExistence(timeout: 8), "Missing Settings button")
+        settingsButton.tap()
+        let settingsPanel = app.descendants(matching: .any)["panel.settings"].firstMatch
+        XCTAssertTrue(settingsPanel.waitForExistence(timeout: 5), "Settings popup did not open")
+        let systemCategory = app.buttons["button.settings.category.system"].firstMatch
+        XCTAssertTrue(systemCategory.waitForExistence(timeout: 3), "Missing System settings category")
+        systemCategory.tap()
+
+        let deleteUnused = app.buttons["button.settings.model_storage.delete_unused"].firstMatch
+        for _ in 0..<6 where !deleteUnused.exists {
+            settingsPanel.swipeUp()
+        }
+        XCTAssertTrue(deleteUnused.waitForExistence(timeout: 3), "Missing Delete Unused Models action")
+        XCTAssertTrue(deleteUnused.isEnabled, "No unused installed model is available for cleanup proof")
+        let usage = app.staticTexts["label.settings.model_storage.usage"].firstMatch
+        XCTAssertTrue(usage.waitForExistence(timeout: 3), "Missing Model Storage usage label")
+        let before = usage.label
+        let beforeScreenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        beforeScreenshot.name = "model-storage-before-delete-unused"
+        beforeScreenshot.lifetime = .keepAlways
+        add(beforeScreenshot)
+
+        deleteUnused.tap()
+        expectation(for: NSPredicate(format: "label != %@", before), evaluatedWith: usage)
+        waitForExpectations(timeout: 45)
+        let after = usage.label
+        let afterScreenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        afterScreenshot.name = "model-storage-after-delete-unused"
+        afterScreenshot.lifetime = .keepAlways
+        add(afterScreenshot)
+
+        let payload = try JSONSerialization.data(
+            withJSONObject: [
+                "event": "unused_whisper_model_storage_clear_visual_proof",
+                "before": before,
+                "after": after
+            ],
+            options: [.prettyPrinted, .sortedKeys]
+        )
+        let attachment = XCTAttachment(data: payload, uniformTypeIdentifier: "public.json")
+        attachment.name = "unused-whisper-model-storage-clear-series"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        XCTAssertNotEqual(before, after, "Model Storage usage did not change after deleting unused models")
+    }
+
+    @MainActor
     func testSelectIPadDownloadsVideoByPrefix() throws {
         let prefixes = downloadsVideoPrefixCandidates()
         XCTAssertFalse(prefixes.isEmpty, "TAPTION_XCUI_DOWNLOADS_VIDEO_PREFIXES resolved to an empty prefix list")

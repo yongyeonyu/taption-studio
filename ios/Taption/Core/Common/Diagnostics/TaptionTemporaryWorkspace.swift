@@ -12,6 +12,172 @@ struct TaptionTemporaryWorkspaceUsage: Equatable, Sendable {
     ) -> Bool {
         lhs.byteCount == rhs.byteCount && lhs.fileCount == rhs.fileCount
     }
+
+    nonisolated func adding(_ other: TaptionTemporaryWorkspaceUsage) -> TaptionTemporaryWorkspaceUsage {
+        TaptionTemporaryWorkspaceUsage(
+            byteCount: byteCount + other.byteCount,
+            fileCount: fileCount + other.fileCount
+        )
+    }
+}
+
+enum TaptionManagedCacheWorkspace {
+    nonisolated static let betaDeviceTestFolderName = "TaptionBetaDeviceTest"
+    nonisolated static let applicationCacheFolderName = "com.taption.app"
+    nonisolated static let e5rtCacheFolderName = "com.apple.e5rt.e5bundlecache"
+
+    nonisolated static func betaDeviceTestDirectory(
+        fileManager: FileManager = .default,
+        cachesDirectoryURL: URL? = nil
+    ) -> URL {
+        resolvedCachesDirectory(fileManager: fileManager, override: cachesDirectoryURL)
+            .appendingPathComponent(betaDeviceTestFolderName, isDirectory: true)
+    }
+
+    nonisolated static func e5rtCacheDirectory(
+        fileManager: FileManager = .default,
+        cachesDirectoryURL: URL? = nil
+    ) -> URL {
+        resolvedCachesDirectory(fileManager: fileManager, override: cachesDirectoryURL)
+            .appendingPathComponent(applicationCacheFolderName, isDirectory: true)
+            .appendingPathComponent(e5rtCacheFolderName, isDirectory: true)
+    }
+
+    nonisolated static func automationDocumentDirectories(
+        fileManager: FileManager = .default,
+        documentsDirectoryURL: URL? = nil
+    ) -> [URL] {
+        let documents = documentsDirectoryURL
+            ?? fileManager.urls(for: .documentDirectory, in: .userDomainMask).first
+            ?? fileManager.temporaryDirectory.appendingPathComponent("Documents", isDirectory: true)
+        return [
+            documents.appendingPathComponent("TaptionTests", isDirectory: true),
+            documents.appendingPathComponent("test", isDirectory: true)
+        ]
+    }
+
+    nonisolated static func usage(
+        fileManager: FileManager = .default,
+        cachesDirectoryURL: URL? = nil,
+        documentsDirectoryURL: URL? = nil
+    ) -> TaptionTemporaryWorkspaceUsage {
+        var total = directoryUsage(
+            betaDeviceTestDirectory(
+                fileManager: fileManager,
+                cachesDirectoryURL: cachesDirectoryURL
+            ),
+            fileManager: fileManager
+        ).adding(
+            directoryUsage(
+                e5rtCacheDirectory(
+                    fileManager: fileManager,
+                    cachesDirectoryURL: cachesDirectoryURL
+                ),
+                fileManager: fileManager
+            )
+        )
+        for directory in automationDocumentDirectories(
+            fileManager: fileManager,
+            documentsDirectoryURL: documentsDirectoryURL
+        ) {
+            total = total.adding(directoryUsage(directory, fileManager: fileManager))
+        }
+        return total
+    }
+
+    @discardableResult
+    nonisolated static func clear(
+        includesE5RT: Bool,
+        fileManager: FileManager = .default,
+        cachesDirectoryURL: URL? = nil,
+        documentsDirectoryURL: URL? = nil
+    ) throws -> TaptionTemporaryWorkspaceUsage {
+        let directories = [
+            betaDeviceTestDirectory(
+                fileManager: fileManager,
+                cachesDirectoryURL: cachesDirectoryURL
+            )
+        ] + automationDocumentDirectories(
+            fileManager: fileManager,
+            documentsDirectoryURL: documentsDirectoryURL
+        ) + (includesE5RT ? [
+            e5rtCacheDirectory(
+                fileManager: fileManager,
+                cachesDirectoryURL: cachesDirectoryURL
+            )
+        ] : [])
+        var removed = TaptionTemporaryWorkspaceUsage.empty
+        for directory in directories where fileManager.fileExists(atPath: directory.path) {
+            removed = removed.adding(directoryUsage(directory, fileManager: fileManager))
+            try fileManager.removeItem(at: directory)
+        }
+        return removed
+    }
+
+    /// Internal device-test inputs are copied into a unique cache directory per
+    /// run. Host-side reports are pulled immediately after completion, so runs
+    /// older than two hours are orphaned derived data and safe to evict.
+    @discardableResult
+    nonisolated static func sweepStaleBetaDeviceTestRuns(
+        now: Date = Date(),
+        maxAge: TimeInterval = 2 * 60 * 60,
+        fileManager: FileManager = .default,
+        cachesDirectoryURL: URL? = nil
+    ) -> TaptionTemporaryWorkspaceUsage {
+        let root = betaDeviceTestDirectory(
+            fileManager: fileManager,
+            cachesDirectoryURL: cachesDirectoryURL
+        )
+        guard let contents = try? fileManager.contentsOfDirectory(
+            at: root,
+            includingPropertiesForKeys: [.isDirectoryKey, .contentModificationDateKey],
+            options: [.skipsHiddenFiles]
+        ) else {
+            return .empty
+        }
+        var removed = TaptionTemporaryWorkspaceUsage.empty
+        for url in contents {
+            guard let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .contentModificationDateKey]),
+                  values.isDirectory == true,
+                  now.timeIntervalSince(values.contentModificationDate ?? .distantPast) > maxAge else {
+                continue
+            }
+            let candidateUsage = directoryUsage(url, fileManager: fileManager)
+            guard (try? fileManager.removeItem(at: url)) != nil else { continue }
+            removed = removed.adding(candidateUsage)
+        }
+        return removed
+    }
+
+    private nonisolated static func resolvedCachesDirectory(
+        fileManager: FileManager,
+        override: URL?
+    ) -> URL {
+        override
+            ?? fileManager.urls(for: .cachesDirectory, in: .userDomainMask).first
+            ?? fileManager.temporaryDirectory
+    }
+
+    private nonisolated static func directoryUsage(
+        _ directory: URL,
+        fileManager: FileManager
+    ) -> TaptionTemporaryWorkspaceUsage {
+        guard fileManager.fileExists(atPath: directory.path) else { return .empty }
+        let enumerator = fileManager.enumerator(
+            at: directory,
+            includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey],
+            options: [.skipsHiddenFiles]
+        )
+        var bytes: Int64 = 0
+        var files = 0
+        while let url = enumerator?.nextObject() as? URL {
+            guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+                  values.isRegularFile == true else { continue }
+            files += 1
+            bytes += Int64(values.fileSize ?? 0)
+        }
+        return TaptionTemporaryWorkspaceUsage(byteCount: bytes, fileCount: files)
+    }
 }
 
 enum TaptionTemporaryWorkspace {

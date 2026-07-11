@@ -895,6 +895,9 @@ struct BottomMenuTextLabel: View {
                     }
                     .allowsHitTesting(false)
                     .accessibilityIdentifier(progressAccessibilityID ?? "progress.bottom_menu")
+                    .accessibilityValue(
+                        "\(Int((BottomMenuProgressPresentation.visibleFillFraction(progressFraction) * 100).rounded())) percent"
+                    )
                     .animation(.easeInOut(duration: 0.25), value: progressFraction)
                 }
             }

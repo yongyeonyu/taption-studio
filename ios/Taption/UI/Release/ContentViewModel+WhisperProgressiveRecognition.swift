@@ -258,7 +258,7 @@ extension ContentViewModel {
     nonisolated static let whisperProgressivePlaceholderSourceLabel = "WhisperKit Progressive Silence"
     nonisolated static let whisperMenuInitialDownloadProgress = 0.02
     nonisolated static let whisperMenuInitialRecognitionProgress = 0.12
-    nonisolated static let whisperMenuPreparationProgressCeiling = 0.18
+    nonisolated static let whisperMenuPreparationProgressCeiling = 0.28
     nonisolated private static let whisperProgressivePlaybackCoalesceInterval: TimeInterval = 0.35
     nonisolated private static let whisperProgressiveInteractiveEditActiveWindow: TimeInterval = 1.5
     nonisolated static let whisperSharedClipAudioCacheTTL: TimeInterval = 30
@@ -337,13 +337,14 @@ extension ContentViewModel {
 
     /// Small, bounded display-only creep while model/audio/VAD preparation has
     /// no real packet progress to publish yet. It wakes only a handful of times
-    /// and never claims more than 18%; packet progress remains authoritative.
+    /// and never claims more than 28%; the 22% presentation floor otherwise
+    /// hides all preparation motion. Packet progress remains authoritative.
     nonisolated static func nextWhisperMenuPreparationDisplayProgress(current: Double) -> Double {
         let clampedCurrent = min(
             max(current, whisperMenuInitialRecognitionProgress),
             whisperMenuPreparationProgressCeiling
         )
-        return min(whisperMenuPreparationProgressCeiling, clampedCurrent + 0.01)
+        return min(whisperMenuPreparationProgressCeiling, clampedCurrent + 0.06)
     }
 
     nonisolated static func whisperMenuRecognitionDisplayProgress(

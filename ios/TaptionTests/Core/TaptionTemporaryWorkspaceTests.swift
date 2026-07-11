@@ -88,4 +88,73 @@ struct TaptionTemporaryWorkspaceTests {
         #expect(!FileManager.default.fileExists(atPath: staleURL.path))
         #expect(FileManager.default.fileExists(atPath: freshURL.path))
     }
+
+    @Test func managedCacheUsageAndClearIncludeBetaRunsAndE5RTOnlyWhenAllowed() throws {
+        let caches = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: caches) }
+        let documents = caches.appendingPathComponent("Documents", isDirectory: true)
+        let beta = TaptionManagedCacheWorkspace.betaDeviceTestDirectory(cachesDirectoryURL: caches)
+            .appendingPathComponent("run-1", isDirectory: true)
+        let e5rt = TaptionManagedCacheWorkspace.e5rtCacheDirectory(cachesDirectoryURL: caches)
+        try FileManager.default.createDirectory(at: beta, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: e5rt, withIntermediateDirectories: true)
+        let testRuns = documents.appendingPathComponent("TaptionTests/Runs", isDirectory: true)
+        let stagedTest = documents.appendingPathComponent("test", isDirectory: true)
+        try FileManager.default.createDirectory(at: testRuns, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: stagedTest, withIntermediateDirectories: true)
+        try Data(repeating: 1, count: 11).write(to: beta.appendingPathComponent("fixture.mp4"))
+        try Data(repeating: 2, count: 17).write(to: e5rt.appendingPathComponent("weights.bin"))
+        try Data(repeating: 3, count: 23).write(to: testRuns.appendingPathComponent("result.json"))
+        try Data(repeating: 4, count: 29).write(to: stagedTest.appendingPathComponent("fixture.mp4"))
+
+        #expect(TaptionManagedCacheWorkspace.usage(
+            cachesDirectoryURL: caches,
+            documentsDirectoryURL: documents
+        ).byteCount == 80)
+        let betaOnly = try TaptionManagedCacheWorkspace.clear(
+            includesE5RT: false,
+            cachesDirectoryURL: caches,
+            documentsDirectoryURL: documents
+        )
+        #expect(betaOnly.byteCount == 63)
+        #expect(FileManager.default.fileExists(atPath: e5rt.path))
+        let remaining = try TaptionManagedCacheWorkspace.clear(
+            includesE5RT: true,
+            cachesDirectoryURL: caches,
+            documentsDirectoryURL: documents
+        )
+        #expect(remaining.byteCount == 17)
+        #expect(TaptionManagedCacheWorkspace.usage(
+            cachesDirectoryURL: caches,
+            documentsDirectoryURL: documents
+        ) == .empty)
+    }
+
+    @Test func staleBetaRunSweepPreservesFreshRun() throws {
+        let caches = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: caches) }
+        let root = TaptionManagedCacheWorkspace.betaDeviceTestDirectory(cachesDirectoryURL: caches)
+        let stale = root.appendingPathComponent("stale", isDirectory: true)
+        let fresh = root.appendingPathComponent("fresh", isDirectory: true)
+        try FileManager.default.createDirectory(at: stale, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: fresh, withIntermediateDirectories: true)
+        try Data(repeating: 3, count: 13).write(to: stale.appendingPathComponent("old.mp4"))
+        try Data(repeating: 4, count: 19).write(to: fresh.appendingPathComponent("new.mp4"))
+        let now = Date()
+        try FileManager.default.setAttributes(
+            [.modificationDate: now.addingTimeInterval(-10_000)],
+            ofItemAtPath: stale.path
+        )
+
+        let removed = TaptionManagedCacheWorkspace.sweepStaleBetaDeviceTestRuns(
+            now: now,
+            maxAge: 7_200,
+            cachesDirectoryURL: caches
+        )
+        #expect(removed.byteCount == 13)
+        #expect(!FileManager.default.fileExists(atPath: stale.path))
+        #expect(FileManager.default.fileExists(atPath: fresh.path))
+    }
 }

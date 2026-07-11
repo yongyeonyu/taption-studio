@@ -792,6 +792,7 @@ extension ContentViewModel {
             "TAPTION_WHISPER_DEVICE_PROOF",
             "TAPTION_WHISPER_PROGRESSIVE_DEVICE_PROOF",
             "TAPTION_BETA_DEVICE_TEST",
+            "TAPTION_DISABLE_WHISPER_EDITOR_READY_PREWARM",
             // DEX-104: fixture model artifacts are fake — never prewarm them.
             whisperModelStorageFixtureEnvironmentKey
         ]
@@ -1536,6 +1537,24 @@ extension ContentViewModel {
                 }
             }
             defer { preparationProgressTask.cancel() }
+
+#if DEBUG
+            if let rawHold = ProcessInfo.processInfo.environment[
+                "TAPTION_XCUI_WHISPER_PREPARATION_HOLD_SECONDS"
+            ], let holdSeconds = Double(rawHold), holdSeconds > 0 {
+                let boundedHoldSeconds = min(holdSeconds, 10)
+                logAutomation(
+                    "whisper_menu_preparation_visual_proof_hold",
+                    fields: [
+                        "hold_sec": .double(boundedHoldSeconds),
+                        "status": .string("started")
+                    ]
+                )
+                try await Task.sleep(
+                    nanoseconds: UInt64(boundedHoldSeconds * 1_000_000_000)
+                )
+            }
+#endif
 
             let scratchURL = TaptionTemporaryWorkspace
                 .voiceDirectory(fileManager: .default)
