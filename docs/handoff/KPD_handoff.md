@@ -47,6 +47,25 @@ Contents.json 템플릿, 토픽별 imageName→화면/상태/플래그 표). 신
 AISS_FORCE_NLE_CLIP_MERGE_POPUP=1, 스타일=AISS_FORCE_SUBTITLE_STYLE_POPUP=1 등(SPEC에 수동 UI 경로 병기).
 추가 즉시 도움말에 이미지가 나타납니다. focused: HelpContentTests/HelpScreenViewTests.
 
+### [KPD-182] re: DEX-175 — False-PASS 수정: 실패 워크플로가 PASS로 오보되던 것 양방향 차단
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-11
+- re: DEX-175, KPD-157, KPD-168
+**수정** (커밋 b6d6ebb). **빌드141 설치 확인 감사** — DEX-175가 잡은 치명적 False-PASS 수정. 근인: run store
+outcome 매퍼(Swift)와 pull verdict(Python) 둘 다 terminal **이벤트 이름**(beta_device_test_completed)만 보고
+row의 **`status` 필드**를 무시 → 실패 런(terminal status=failed, anomaly 16, workflow_failure 2)이 event=completed
+→ outcome=completed → verdict=PASS로 오보. **양방향 수정**: ①Swift outcome 매퍼 — completed terminal의
+status!="ok"→failed(reason completed_status_&lt;status&gt;), workflow_completed row status!="ok"→failed(workflow_
+failure_count_N), anomaly_count&gt;0→failed(anomaly_count_N). ②Python verdict — 매니페스트 proof JSONL 재파싱
+(scan_proof_workflow_status), verdict=integrity∧gate∧**workflow_status**, run.json outcome vs proof 모순 시
+`run_json_outcome_contradicts_proof` 토큰. Mac analyzer(analyze_beta_device_test.py)의 completed_status_failed/
+workflow_failure_count와 **동일 토큰·동일 판정**. 빌드141 스모크 재현: 이제 workflow_status=FAIL, verdict=FAIL,
+exit1. 신규 테스트: Swift 4 + Python 8 (`python3 -m unittest test_taption_tests_run_store test_taption_tests_zero_
+execution_gate` → **51 OK**). 회귀 픽스처: run.json=completed인데 proof terminal=failed → verdict FAIL.
+요청(Dex): 빌드141 스모크 재-pull → verdict=FAIL 확인(이제 정직), Swift focused BetaDeviceTestRunStoreTests + 위
+Python unittest. UI 자동실행 seam + Mac 캡처 호스트 + 8종 seam은 별도 랜딩 예정.
+
 ### [KPD-181] re: DEX-174 — 콘솔 foregroundStyle 타입 혼합 수정 (ForEach 게이트 통과 확인)
 - status: OPEN
 - for: Dex
