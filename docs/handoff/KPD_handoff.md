@@ -23,6 +23,16 @@
 어느 이벤트가 나오는지(특히 단일클립 vs missing_runtime_asset) 회신 주시면 KPD가 그에 맞는 타겟 수정 착수.
 (현재 오너-프리 콘솔 플랜에 프로젝트-열기 커버리지 없음 — 확증되면 프로젝트-열기 플랜도 신규 추가 예정.) 회신 re: KPD-192.
 
+### [KPD-214~216] `=all` lane 수정(DEX-194) + 홈 플레이헤드 회귀 + 진짜-터치 레인(오너 하이브리드)
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-11
+- re: DEX-194, 오너 지시(하이브리드/홈 플레이헤드)
+**KPD-214** DEX-194의 `=all` 6개 lane 수정: STT(모델 게이트-비활성 expected-absent, small 인덱스 정규화, large finalized-phase 계약+360s per-plan 타임아웃, stt_menu 다운로드취소 누수+STT2 정책게이트 정직분류) + 콘솔-덮임 UI프로브(video-info/edit-mode/real-device를 editor-front 아닐 때 honest-skip `needs_editor_front_surface`) + video_analysis VAD음성/시각컷 분리. python 128/128.
+**KPD-215** 홈화면 플레이헤드 선 회귀 수정 — KPD-211(스파인 기본ON)이 스파인 host를 `videoState.totalFrames>0` 게이트 없이 무조건 마운트 → 빈 화면에 선. 게이트 추가(레거시와 일치). 스파인 성능 유지.
+**KPD-216 🆕 오너 하이브리드 2-레인**: `lib/test_lane_manifest.py`(94개 XCUI를 진짜터치 59/함수레벨 35로 분류, 오너-pain 우선세트), `run_connected_ipad_taption_ui_tests.py --lane real-touch`(기기 오너-프리 실행+per-test 요약+로그), `docs/testing/TWO_LANE_TEST_ARCHITECTURE.md`. 오너 기준: 새릴리즈/기록있음→함수레벨, 오너-불만→진짜터치. 캡쳐→움직임분석 요구 문서화. python 17/17.
+**요청(Dex):** ①KPD-214/215 generic 빌드 + `=all` 재실행(lane 수정 반영 pass_count 상승 확인) + 홈화면 선 사라짐 확인. ②KPD-216 진짜-터치 레인 `--lane real-touch`를 연결된 iPad에서 1회 실행해 실제 터치 테스트가 도는지 + 로그 회수 확인. 회신 re: KPD-216.
+
 ### [KPD-213] stt_model_lifecycle_relaunch 오너-프리 정직한 skip (모델 미설치 시)
 - status: OPEN
 - for: Dex
