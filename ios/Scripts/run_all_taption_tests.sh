@@ -265,10 +265,30 @@ uninstall_runner() {
     || log "runner: uninstall skipped/failed (maybe not installed) — see runner-uninstall.log"
 }
 
+# KPD-225: push the real-touch lane summary into the Taption Tests app container
+# so its console tiles show the latest pass/fail READ IN-APP — the achievable
+# half of "결과를 앱을 통해서 확인" (execution stays Mac-driven per Apple).
+push_real_touch_results_to_app() {
+  local summary="$REPORT_ROOT/real-touch-lane-summary.json"
+  [[ -f "$summary" ]] || return 0
+  local latest="$REPORT_ROOT/real-touch-latest.json"
+  cp "$summary" "$latest"
+  # Best-effort push into the console app's Documents/TaptionTests/.
+  local console_bundle="${TAPTION_TESTS_BUNDLE_ID:-com.taption.tests}"
+  if xcrun devicectl device copy to --device "$DEVICE_ID" \
+      --domain-type appDataContainer --domain-identifier "$console_bundle" \
+      --source "$latest" --destination "Documents/TaptionTests/real-touch-latest.json" \
+      >"$REPORT_ROOT/real-touch-results-push.log" 2>&1; then
+    log "real-touch: results pushed to $console_bundle — tiles will show outcomes in-app"
+  else
+    log "real-touch: results push skipped (see real-touch-results-push.log); summary still at $latest"
+  fi
+}
+
 console_status="skipped"
 realtouch_status="skipped"
 if (( run_console )); then console_lane; console_status=$?; fi
-if (( run_realtouch )); then real_touch_lane; realtouch_status=$?; uninstall_runner; fi
+if (( run_realtouch )); then real_touch_lane; realtouch_status=$?; push_real_touch_results_to_app; uninstall_runner; fi
 
 log "aggregating unified report"
 python3 "$ROOT_DIR/Scripts/aggregate_all_taption_tests.py" \

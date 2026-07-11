@@ -346,6 +346,9 @@ struct TestConsoleView: View {
     /// marker while the autorun is active, then switches to the per-plan
     /// completion marker once the autorun plan finishes.
     @State private var autorunMarkerID = TestConsoleAutorunSeam.readyMarkerID
+    /// KPD-225: latest real-touch (XCUITest) outcomes pushed into the app
+    /// container by Dex's run, so the tiles show pass/fail READ IN-APP.
+    @State private var realTouchResults: [String: String] = [:]
 
     /// The autorun action requested for this presentation (`.none` for normal
     /// owner use, since `autorunFlagValue` is nil then). The channel gate is
@@ -430,7 +433,10 @@ struct TestConsoleView: View {
                     .disabled(controller.isBusy)
                 }
             }
-            .onAppear { controller.refreshResults() }
+            .onAppear {
+                controller.refreshResults()
+                realTouchResults = Self.loadRealTouchResults()
+            }
             .accessibilityIdentifier(autorunActive ? autorunMarkerID : "")
             .task { await runAutorunIfRequested() }
         }
@@ -618,6 +624,14 @@ struct TestConsoleView: View {
                                     .background(Capsule().fill(Color.accentColor.opacity(0.16)))
                                     .foregroundStyle(Color.accentColor)
                             }
+                            if let outcome = realTouchOutcome(for: flow) {
+                                Text(outcome.uppercased())
+                                    .font(.caption2).bold()
+                                    .padding(.horizontal, 5).padding(.vertical, 1)
+                                    .background(Capsule().fill(realTouchOutcomeColor(outcome).opacity(0.18)))
+                                    .foregroundStyle(realTouchOutcomeColor(outcome))
+                                    .accessibilityIdentifier("tile.real_touch.\(flow.id).outcome")
+                            }
                         }
                         Text(flow.reason).font(.caption2).foregroundStyle(.secondary)
                         Text(flow.macLaneHarness).font(.caption2).monospaced().foregroundStyle(.secondary)
@@ -632,8 +646,36 @@ struct TestConsoleView: View {
                 + "run via a Mac driving XCUIApplication (Dex): "
                 + "`APP_BUNDLE_ID=com.taption.tests run_all_taption_tests.sh`. "
                 + "Apple does not let an app tap its own icon to launch XCUITest, so "
-                + "the console runs the in-app plans above, which re-express the same logic.")
+                + "the console runs the in-app plans above, which re-express the same logic. "
+                + "When Dex's run pushes results into this app, each tile shows the latest outcome.")
         }
+    }
+
+    private func realTouchOutcome(for flow: TestConsoleCatalog.MacLaneFlow) -> String? {
+        guard !flow.resultKey.isEmpty else { return nil }
+        return TestConsoleResultsModel.realTouchOutcome(forKey: flow.resultKey, in: realTouchResults)
+    }
+
+    private func realTouchOutcomeColor(_ outcome: String) -> Color {
+        switch outcome.lowercased() {
+        case "passed": return .green
+        case "failed": return .red
+        case "skipped": return .orange
+        default: return .secondary
+        }
+    }
+
+    /// Reads the real-touch results Dex's run pushed to
+    /// `Documents/TaptionTests/real-touch-latest.json` (absent → empty).
+    static func loadRealTouchResults() -> [String: String] {
+        guard let documents = FileManager.default.urls(
+            for: .documentDirectory, in: .userDomainMask
+        ).first else { return [:] }
+        let url = documents
+            .appendingPathComponent("TaptionTests", isDirectory: true)
+            .appendingPathComponent("real-touch-latest.json", isDirectory: false)
+        guard let data = try? Data(contentsOf: url) else { return [:] }
+        return TestConsoleResultsModel.parseRealTouchLatest(data)
     }
 
     private func verdictLabel(_ verdict: TestConsoleResultsModel.Verdict) -> String {

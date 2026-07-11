@@ -2737,3 +2737,23 @@ Dex: 다음 버전에서 4종 재실행 — (1) pause 글리프 수락, (2) proj
   XCUITest를 못 띄움. 온-아이패드 런처는 물리적으로 불가. 대신 오너는 아무것도 안 하고 KPD/Dex가 한 커맨드로
   선택 실행 + 통합 로그 회수. 콘솔(LANE B)만 설치된 Taption Tests 앱에서 자체 실행됨(19플랜, build 151/153 검증).
 - 스크립트/문서만 → BuildInfo 유지.
+
+### [KPD-225] 실터치 결과를 Taption Tests 앱 타일에 표시 (앱이 결과 인터페이스)
+- status: OPEN (Dex 빌드/푸시 검증 대기)
+- for: Dex/오너
+- created: 2026-07-12
+
+오너 조건 "test를 통해서 … 로그를 받아와서 진행"의 achievable 핵심: **결과를 앱에서 확인**. 실행은 Apple 제약상 Mac 구동이지만,
+결과 표시는 앱이 인터페이스가 되게 함.
+- `run_all_taption_tests.sh`가 실터치 요약을 `real-touch-latest.json`으로 쓰고 **console 앱 컨테이너
+  `Documents/TaptionTests/real-touch-latest.json`에 devicectl로 푸시**(best-effort, `TAPTION_TESTS_BUNDLE_ID`).
+- 콘솔이 그 파일을 읽어(`TestConsoleResultsModel.parseRealTouchLatest`) 오너페인 타일에 **PASS/FAIL 뱃지** 표시
+  (`tile.real_touch.<id>.outcome`). 파일 없으면 뱃지 없음(무해). 4 오너페인 flow에 `resultKey` 바인딩.
+- 유닛테스트 3(파서/매칭/resultKey 바인딩). 스크립트/콘솔(app) 변경 → BuildInfo 갱신(KPD-225).
+- 함께: `TESTS=`로 실터치 정밀 선택(KPD-224)도 문서화.
+
+**불변 경계(Apple):** 실터치 XCUITest는 아이패드 아이콘 탭으로 자체 실행 불가 — 여전히 Mac이 xcodebuild로 구동.
+이제 흐름은: KPD/Dex가 (앱 타일에서 무엇을 볼지 이미 아는 상태로) `TESTS=... run_all_taption_tests.sh` 한 커맨드 →
+실행 + 결과를 앱에 푸시 → **오너/KPD가 Taption Tests 앱에서 PASS/FAIL 확인**. 오너는 아무것도 구동 안 함.
+
+Dex: build에 KPD-225 포함해 설치 후, 실터치 실행 → 타일에 결과 뜨는지 확인(스크린샷 KPD-221 겸). 회신 re: KPD-225.

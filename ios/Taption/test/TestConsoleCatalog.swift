@@ -59,6 +59,10 @@ nonisolated enum TestConsoleCatalog {
         /// see the four "안 됨" flows (playback / cut-boundary / project-open /
         /// scrub) surfaced as icons, even though execution stays Mac-driven.
         var isOwnerPain: Bool = false
+        /// Key matched against the pushed real-touch results (KPD-225) so the
+        /// tile can show the latest pass/fail read in-app. Empty = no result
+        /// binding.
+        var resultKey: String = ""
     }
 
     /// Canonical list of every in-app plan, in console display order. Pinned by
@@ -261,7 +265,8 @@ nonisolated enum TestConsoleCatalog {
             reason: "Real Play tap; samples the frame badge to prove the playhead advances (owner: 재생 먹통).",
             macLaneHarness: "Scripts/run_all_taption_tests.sh (PlaybackMotionUITests)",
             iconSystemName: "play.circle",
-            isOwnerPain: true
+            isOwnerPain: true,
+            resultKey: "PlaybackMotionUITests"
         ),
         MacLaneFlow(
             id: "owner_pain_cut_boundary_drag",
@@ -269,7 +274,8 @@ nonisolated enum TestConsoleCatalog {
             reason: "Real press-drag of a ruler cut-boundary pin; asserts the boundary moves (owner: 컷 경계 조정 안 됨).",
             macLaneHarness: "Scripts/run_all_taption_tests.sh (CutBoundaryDragUITests)",
             iconSystemName: "scissors",
-            isOwnerPain: true
+            isOwnerPain: true,
+            resultKey: "CutBoundaryDragUITests"
         ),
         MacLaneFlow(
             id: "owner_pain_project_open_video",
@@ -277,7 +283,8 @@ nonisolated enum TestConsoleCatalog {
             reason: "Opens the project fixture; asserts positive frames + Play advances (owner: 프로젝트 영상 안 뜸).",
             macLaneHarness: "Scripts/run_all_taption_tests.sh (ProjectOpenVideoLoadUITests)",
             iconSystemName: "folder",
-            isOwnerPain: true
+            isOwnerPain: true,
+            resultKey: "ProjectOpenVideoLoadUITests"
         ),
         MacLaneFlow(
             id: "owner_pain_scrub_responsiveness",
@@ -285,7 +292,8 @@ nonisolated enum TestConsoleCatalog {
             reason: "Stepped press-drag across the canvas; asserts the frame tracks the scrub (owner: 동작속도).",
             macLaneHarness: "Scripts/run_all_taption_tests.sh (ScrubResponsivenessUITests)",
             iconSystemName: "slider.horizontal.below.rectangle",
-            isOwnerPain: true
+            isOwnerPain: true,
+            resultKey: "ScrubResponsivenessUITests"
         ),
         MacLaneFlow(
             id: "trackpad_multitouch_pinch",

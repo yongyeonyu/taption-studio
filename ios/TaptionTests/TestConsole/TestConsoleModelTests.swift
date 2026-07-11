@@ -77,6 +77,32 @@ struct TestConsoleModelTests {
         ])
     }
 
+    // MARK: - real-touch latest results (KPD-225)
+
+    @Test func parseRealTouchLatestMapsPerTestOutcomes() {
+        let json = """
+        {"lane":"real-touch","per_test":[
+          {"method":"testPlayback","filter":"TaptionUITests/PlaybackMotionUITests/testPlayback","outcome":"passed"},
+          {"name":"TaptionUITests/CutBoundaryDragUITests/testDrag","outcome":"failed"}
+        ]}
+        """
+        let map = TestConsoleResultsModel.parseRealTouchLatest(Data(json.utf8))
+        #expect(TestConsoleResultsModel.realTouchOutcome(forKey: "PlaybackMotionUITests", in: map) == "passed")
+        #expect(TestConsoleResultsModel.realTouchOutcome(forKey: "CutBoundaryDragUITests", in: map) == "failed")
+        #expect(TestConsoleResultsModel.realTouchOutcome(forKey: "ScrubResponsivenessUITests", in: map) == nil)
+    }
+
+    @Test func parseRealTouchLatestHandlesGarbage() {
+        #expect(TestConsoleResultsModel.parseRealTouchLatest(Data("not json".utf8)).isEmpty)
+        #expect(TestConsoleResultsModel.parseRealTouchLatest(Data("{}".utf8)).isEmpty)
+        #expect(TestConsoleResultsModel.realTouchOutcome(forKey: "", in: ["x": "passed"]) == nil)
+    }
+
+    @Test func ownerPainFlowsAllBindResultKeys() {
+        let ownerPain = TestConsoleCatalog.macLaneFlows.filter(\.isOwnerPain)
+        #expect(ownerPain.allSatisfy { !$0.resultKey.isEmpty })
+    }
+
     // MARK: - index.jsonl parsing
 
     @Test func parseIndexSkipsBlankAndMalformedLines() {

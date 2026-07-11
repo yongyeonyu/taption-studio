@@ -25,6 +25,45 @@ import Foundation
 nonisolated enum TestConsoleResultsModel {
     static let defaultMinimumExecutedUnits = 1
 
+    // MARK: - Real-touch (XCUITest) latest results
+
+    /// KPD-225: the real-touch lane runs on Dex's Mac (Apple constraint: an app
+    /// cannot launch XCUITest by tapping its own icon). To keep RESULTS visible
+    /// THROUGH the Taption Tests app — so KPD/Dex read outcomes in-app, not only
+    /// in a Mac terminal — Dex's run pushes the lane summary to
+    /// `Documents/TaptionTests/real-touch-latest.json`. This parses that
+    /// `{per_test:[{name|method|filter, outcome}]}` payload into a lowercased
+    /// name → outcome map. Absent/invalid file → empty (tiles show no verdict).
+    static func parseRealTouchLatest(_ data: Data) -> [String: String] {
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let perTest = object["per_test"] as? [[String: Any]] else {
+            return [:]
+        }
+        var map: [String: String] = [:]
+        for entry in perTest {
+            let name = (entry["name"] as? String)
+                ?? (entry["method"] as? String)
+                ?? (entry["filter"] as? String)
+                ?? ""
+            let outcome = (entry["outcome"] as? String) ?? "unknown"
+            guard !name.isEmpty else { continue }
+            map[name.lowercased()] = outcome
+        }
+        return map
+    }
+
+    /// Match a tile's `resultKey` (e.g. "PlaybackMotionUITests") against parsed
+    /// real-touch results (whose keys are the run's filters/methods). Returns the
+    /// outcome string, or nil when no result names contain the key.
+    static func realTouchOutcome(forKey key: String, in results: [String: String]) -> String? {
+        let needle = key.lowercased()
+        guard !needle.isEmpty else { return nil }
+        for (name, outcome) in results where name.contains(needle) {
+            return outcome
+        }
+        return nil
+    }
+
     // MARK: - index.jsonl
 
     /// Parses `index.jsonl` into its entries, newest last (file order). Blank
