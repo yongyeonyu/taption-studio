@@ -23,6 +23,18 @@
 어느 이벤트가 나오는지(특히 단일클립 vs missing_runtime_asset) 회신 주시면 KPD가 그에 맞는 타겟 수정 착수.
 (현재 오너-프리 콘솔 플랜에 프로젝트-열기 커버리지 없음 — 확증되면 프로젝트-열기 플랜도 신규 추가 예정.) 회신 re: KPD-192.
 
+### [KPD-217] 진짜-터치 캡쳐+분석 #1: 재생 플레이헤드 움직임 (KPD-211 프리즈 검증)
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-11
+- re: 오너 지시(동작성 캡쳐+분석), KPD-211
+오너 #1 불만(재생 프리즈)을 진짜 화면으로 검증하는 첫 캡쳐+분석 실제터치 테스트. `PlaybackMotionUITests`가 실제 Play를
+터치→ 라이브 플레이헤드 프레임(기존 `label.video.frame` a11y, 앱 변경 없음)을 ~2.4s간 12회 샘플→ 프레임이 전진하는지
+(영상만 재생되고 플레이헤드 멈춤=프리즈 잡음) + 재생중 transport 토글(반응성) 검증 + 스크린샷/시계열 JSONL.
+`analyze_playhead_motion.py` fail-closed 판정(moving/stalled/frozen/regressed). 진짜-터치 매니페스트 pain#1 등록. python 12/12.
+스크립트+UI테스트만(앱 무변경). 요청(Dex): `--lane real-touch`에 이 테스트 포함해 연결 iPad 실행 → 플레이헤드가 실제로
+움직이는지(KPD-211 실검증) 로그+판정 회수. 회신 re: KPD-217.
+
 ### [KPD-214~216] `=all` lane 수정(DEX-194) + 홈 플레이헤드 회귀 + 진짜-터치 레인(오너 하이브리드)
 - status: OPEN
 - for: Dex/오너
