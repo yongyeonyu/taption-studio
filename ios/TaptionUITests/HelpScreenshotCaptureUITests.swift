@@ -16,7 +16,13 @@ import XCTest
 // duplicate-content capture (md5 collision with an already-staged shot).
 //
 // Driven by `Scripts/capture_help_screenshots.sh`, which sets one scenario per
-// process via env:
+// process. `xcodebuild test` only forwards env vars carrying the `TEST_RUNNER_`
+// prefix into this runner process, so the driver exports each key as
+// `TEST_RUNNER_HELP_SHOT_*` and xcodebuild strips the prefix; the test reads the
+// unprefixed names below. A bare `export` never reaches this process.
+//   HELP_SHOT_REQUESTED         sentinel: capture was explicitly requested, so a
+//                               missing HELP_SHOT_IMAGE is a hard failure, not a
+//                               skip (guards against the contract not arriving)
 //   HELP_SHOT_IMAGE             the imageName to capture (marker suffix)
 //   HELP_SHOT_MARKER_ID         `help.shot.ready.<imageName>` (optional; derived)
 //   HELP_SHOT_LAUNCH_ENV_JSON   JSON dict of launch env to apply to the app
@@ -33,9 +39,25 @@ final class HelpScreenshotCaptureUITests: XCTestCase {
     @MainActor
     func testCaptureRequestedHelpScreenshot() throws {
         let env = ProcessInfo.processInfo.environment
-        guard let imageName = env["HELP_SHOT_IMAGE"], !imageName.isEmpty else {
-            throw XCTSkip("HELP_SHOT_IMAGE not set; this test is driven by capture_help_screenshots.sh")
+
+        // The driver (capture_help_screenshots.sh) always forwards
+        // HELP_SHOT_REQUESTED=1 (via TEST_RUNNER_HELP_SHOT_REQUESTED) when it
+        // invokes this test as part of a capture run. Its presence means "you
+        // MUST capture" — so a missing/blank HELP_SHOT_IMAGE is a hard failure,
+        // never a silent skip that xcodebuild would report as SUCCEEDED. Its
+        // absence means an ordinary full-suite run picked this test up
+        // incidentally; there is nothing to capture, so we skip (a legitimate
+        // no-op) rather than fail the suite.
+        let requested = (env["HELP_SHOT_REQUESTED"] ?? "").isEmpty == false
+        let imageNameRaw = env["HELP_SHOT_IMAGE"] ?? ""
+        guard !imageNameRaw.isEmpty else {
+            if requested {
+                XCTFail("Capture was requested (HELP_SHOT_REQUESTED set) but HELP_SHOT_IMAGE is missing/blank — the driver contract did not reach the test runner. Fail closed; no PNG written.")
+                return
+            }
+            throw XCTSkip("HELP_SHOT_IMAGE not set and capture not requested; this test is driven by capture_help_screenshots.sh")
         }
+        let imageName = imageNameRaw
         let markerID = env["HELP_SHOT_MARKER_ID"] ?? (markerPrefix + imageName)
         let outputDir = env["HELP_SHOT_OUTPUT_DIR"]
             ?? FileManager.default.temporaryDirectory.appendingPathComponent("HelpScreenshots/staging").path

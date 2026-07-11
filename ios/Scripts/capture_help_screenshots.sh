@@ -210,12 +210,27 @@ for image in images:
         "reachability": reg.scenario(image)["reachability"],
         "needs_fixture": needs_fixture,
         "launch_environment": env,
+        # `test_environment` documents the logical driver contract (the keys the
+        # XCUITest reads via ProcessInfo). `runner_environment` is how they are
+        # actually handed to `xcodebuild test`: each is prefixed `TEST_RUNNER_`
+        # so xcodebuild forwards it into the test RUNNER process (a bare export
+        # would never reach the runner). HELP_SHOT_REQUESTED is the always-set
+        # sentinel that turns a missing image into a hard failure, not a skip.
         "test_environment": {
+            "HELP_SHOT_REQUESTED": "1",
             "HELP_SHOT_IMAGE": image,
             "HELP_SHOT_MARKER_ID": reg.marker_id(image),
             "HELP_SHOT_OUTPUT_DIR": output_dir,
             "HELP_SHOT_MARKER_TIMEOUT": marker_timeout,
             "HELP_SHOT_LAUNCH_ENV_JSON": json.dumps(env, sort_keys=True),
+        },
+        "runner_environment": {
+            "TEST_RUNNER_HELP_SHOT_REQUESTED": "1",
+            "TEST_RUNNER_HELP_SHOT_IMAGE": image,
+            "TEST_RUNNER_HELP_SHOT_MARKER_ID": reg.marker_id(image),
+            "TEST_RUNNER_HELP_SHOT_OUTPUT_DIR": output_dir,
+            "TEST_RUNNER_HELP_SHOT_MARKER_TIMEOUT": marker_timeout,
+            "TEST_RUNNER_HELP_SHOT_LAUNCH_ENV_JSON": json.dumps(env, sort_keys=True),
         },
         "xcodebuild_test_argv": xcodebuild_test_argv(image),
     })
@@ -278,11 +293,22 @@ for img in "${SELECTED_IMAGES[@]}"; do
   result_bundle="$OUTPUT_DIR/$img.xcresult"
   rm -rf "$result_bundle"
 
-  export HELP_SHOT_IMAGE="$img"
-  export HELP_SHOT_MARKER_ID="$marker"
-  export HELP_SHOT_OUTPUT_DIR="$OUTPUT_DIR"
-  export HELP_SHOT_MARKER_TIMEOUT="$MARKER_TIMEOUT"
-  export HELP_SHOT_LAUNCH_ENV_JSON="$env_json"
+  # `xcodebuild test` only forwards env vars into the XCUITest RUNNER process
+  # when they carry the `TEST_RUNNER_` prefix (xcodebuild strips the prefix and
+  # injects the rest into the runner's environment). A plain `export FOO=...` is
+  # visible to xcodebuild itself but NEVER reaches the test process, so the old
+  # bare exports left HELP_SHOT_IMAGE absent inside the runner and the test
+  # skipped. Prefix every driver var so it actually lands in the runner.
+  #
+  # HELP_SHOT_REQUESTED is a sentinel the driver ALWAYS sets: it tells the test
+  # it was explicitly invoked as part of a capture run, so a missing/blank
+  # HELP_SHOT_IMAGE is a hard failure rather than a benign skip.
+  export TEST_RUNNER_HELP_SHOT_REQUESTED="1"
+  export TEST_RUNNER_HELP_SHOT_IMAGE="$img"
+  export TEST_RUNNER_HELP_SHOT_MARKER_ID="$marker"
+  export TEST_RUNNER_HELP_SHOT_OUTPUT_DIR="$OUTPUT_DIR"
+  export TEST_RUNNER_HELP_SHOT_MARKER_TIMEOUT="$MARKER_TIMEOUT"
+  export TEST_RUNNER_HELP_SHOT_LAUNCH_ENV_JSON="$env_json"
 
   set +e
   xcrun xcodebuild \

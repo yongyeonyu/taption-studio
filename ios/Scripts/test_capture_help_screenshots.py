@@ -121,6 +121,28 @@ class PrintCommandsTests(unittest.TestCase):
         self.assertEqual(
             cap["test_environment"]["HELP_SHOT_IMAGE"], "help_getting_started_open_file"
         )
+        # The driver contract must be forwarded via the TEST_RUNNER_ prefix, the
+        # only mechanism `xcodebuild test` injects into the test runner process.
+        # A bare export never reaches the runner and the test would skip.
+        self.assertEqual(
+            cap["runner_environment"]["TEST_RUNNER_HELP_SHOT_IMAGE"],
+            "help_getting_started_open_file",
+        )
+        # Always-set sentinel so a missing image is a hard failure, not a skip.
+        self.assertEqual(cap["runner_environment"]["TEST_RUNNER_HELP_SHOT_REQUESTED"], "1")
+        self.assertEqual(cap["test_environment"]["HELP_SHOT_REQUESTED"], "1")
+        # Every driver input (not just the image) is forwarded to the runner.
+        for key in (
+            "HELP_SHOT_MARKER_ID",
+            "HELP_SHOT_OUTPUT_DIR",
+            "HELP_SHOT_MARKER_TIMEOUT",
+            "HELP_SHOT_LAUNCH_ENV_JSON",
+        ):
+            self.assertIn("TEST_RUNNER_" + key, cap["runner_environment"])
+            self.assertEqual(
+                cap["runner_environment"]["TEST_RUNNER_" + key],
+                cap["test_environment"][key],
+            )
         self.assertIn("test", cap["xcodebuild_test_argv"])
         self.assertIn(
             "-only-testing:TaptionUITests/HelpScreenshotCaptureUITests/testCaptureRequestedHelpScreenshot",
@@ -187,6 +209,34 @@ class PrintCommandsTests(unittest.TestCase):
         result = run_print("--all-immediate", "--device", "D")
         self.assertEqual(result.returncode, 0)
         self.assertIn("follow_up_seam_pending", result.stderr)
+
+
+class RealRunForwardingTests(unittest.TestCase):
+    """The real (device) code path must hand the driver contract to the test
+    runner via the TEST_RUNNER_ prefix — the only env mechanism `xcodebuild
+    test` forwards into the runner process. Asserted at the source level since a
+    real run needs a device + Xcode."""
+
+    SOURCE = SCRIPT.read_text()
+
+    def test_real_run_exports_test_runner_prefixed_vars(self) -> None:
+        for var in (
+            "TEST_RUNNER_HELP_SHOT_REQUESTED",
+            "TEST_RUNNER_HELP_SHOT_IMAGE",
+            "TEST_RUNNER_HELP_SHOT_MARKER_ID",
+            "TEST_RUNNER_HELP_SHOT_OUTPUT_DIR",
+            "TEST_RUNNER_HELP_SHOT_MARKER_TIMEOUT",
+            "TEST_RUNNER_HELP_SHOT_LAUNCH_ENV_JSON",
+        ):
+            self.assertIn("export " + var, self.SOURCE, f"{var} not exported")
+
+    def test_real_run_does_not_rely_on_bare_export(self) -> None:
+        # A bare `export HELP_SHOT_IMAGE=` in the run loop would never reach the
+        # runner; the contract must go through the prefix.
+        self.assertNotIn("export HELP_SHOT_IMAGE=", self.SOURCE)
+
+    def test_requested_sentinel_always_set(self) -> None:
+        self.assertIn('export TEST_RUNNER_HELP_SHOT_REQUESTED="1"', self.SOURCE)
 
 
 class UsageTests(unittest.TestCase):
