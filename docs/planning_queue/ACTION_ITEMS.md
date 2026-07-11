@@ -1351,3 +1351,14 @@ new source fix.
   list were NOT archived: each still has an unresolved gate (device visual/perf
   proof, keyboard repro, model lifecycle T4, portrait UI, STT2 download UI,
   rnnoise artifact/license), so archiving them now would misstate completion.
+
+## Owner Inbox — new items (planning chat appends here; KPD triages up)
+
+> Two-writer partition (owner decision 2026-07-10): both the owner's planning
+> (ACTION_ITEMS) chat and the KPD main dev chat may write this file, but to avoid
+> line collisions they split by location — **the planning chat only appends
+> owner-directed new items in THIS bottom section**, and the **KPD main dev chat
+> triages them up into the Development Order / groups and owns completion
+> archiving + Change History above**. Newest append at the bottom.
+
+_(현재 대기 중인 신규 항목 없음 — no pending items.)_
