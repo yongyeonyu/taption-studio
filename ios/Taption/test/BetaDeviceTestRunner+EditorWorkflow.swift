@@ -486,25 +486,44 @@ extension ContentViewModel {
                 object: nil
             )
             try? await Task.sleep(nanoseconds: 350_000_000)
-            selectedNLEClipID = clipEdgeClip.id
-            let expectedStart = max(0, clipEdgeClip.timelineStartFrame)
-            let expectedEnd = max(expectedStart, clipEdgeClip.timelineEndFrame - 1)
+            let firstClip = nleTimelineClips.first ?? clipEdgeClip
+            selectedNLEClipID = firstClip.id
+            let firstStart = max(0, firstClip.timelineStartFrame)
+            let clipIndex = nleTimelineClips.firstIndex(where: { $0.id == firstClip.id }) ?? 0
+            let nextClip = nleTimelineClips.indices.contains(clipIndex + 1)
+                ? nleTimelineClips[clipIndex + 1]
+                : nil
+            // New contract (owner 2026-07-11): >> navigates to the NEXT clip's
+            // start; << at a clip start navigates back to the PREVIOUS clip.
+            // Single-clip timelines clamp inside the clip instead.
             jumpToSelectedNLEClipEdge(.end)
-            let frameAtClipEnd = videoState.currentFrame
+            let frameAfterForward = videoState.currentFrame
+            let selectedAfterForward = selectedNLEClipID ?? ""
             jumpToSelectedNLEClipEdge(.start)
-            let frameAtClipStart = videoState.currentFrame
-            let clipEdgePassed = frameAtClipEnd == expectedEnd && frameAtClipStart == expectedStart
+            let frameAfterBackward = videoState.currentFrame
+            let selectedAfterBackward = selectedNLEClipID ?? ""
+            let clipEdgePassed: Bool
+            if let nextClip {
+                clipEdgePassed = frameAfterForward == max(0, nextClip.timelineStartFrame)
+                    && selectedAfterForward == nextClip.id
+                    && frameAfterBackward == firstStart
+                    && selectedAfterBackward == firstClip.id
+            } else {
+                clipEdgePassed = frameAfterForward == max(firstStart, firstClip.timelineEndFrame - 1)
+                    && frameAfterBackward == firstStart
+            }
             record(clipEdgePassed)
             logRealDeviceValidationAssertion(
                 "real_device_clip_edge_transport",
                 passed: clipEdgePassed,
                 fields: [
-                    "clip_id": .string(clipEdgeClip.id),
-                    "expected_start_frame": .int(expectedStart),
-                    "expected_end_frame": .int(expectedEnd),
-                    "frame_at_clip_end": .int(frameAtClipEnd),
-                    "frame_at_clip_start": .int(frameAtClipStart),
-                    "probe_method": .string("model_equivalent_for_clip_edge_jump")
+                    "clip_id": .string(firstClip.id),
+                    "next_clip_id": .string(nextClip?.id ?? "none"),
+                    "frame_after_forward": .int(frameAfterForward),
+                    "selected_after_forward": .string(selectedAfterForward),
+                    "frame_after_backward": .int(frameAfterBackward),
+                    "selected_after_backward": .string(selectedAfterBackward),
+                    "probe_method": .string("model_equivalent_for_clip_navigation")
                 ],
                 proofLogger: proofLogger
             )

@@ -543,6 +543,9 @@ struct WaveformPanelView: View {
             let clipSegmentBorderLineWidth = 1 / max(displayScale, 1)
             let segmentY = max(0, (widgetHeight - clipSegmentHeight) / 2)
             let cornerSize = CGSize(width: 2, height: 2)
+            // The clip synced to the playhead shows the yellow stroke even
+            // when it is not the explicitly selected clip (owner 2026-07-11).
+            let playheadFrame = videoState.currentFrame
             var regularFillPath = Path()
             var selectedFillPath = Path()
             var regularStrokePath = Path()
@@ -562,7 +565,10 @@ struct WaveformPanelView: View {
                     viewportWidth: layout.viewportWidth
                 )
                 let visualWidth = max(1, endX - startX)
-                let strokeLineWidth = block.isSelected
+                let isPlayheadSynced = block.timelineStartFrame <= playheadFrame
+                    && playheadFrame < block.timelineEndFrame
+                let isHighlighted = block.isSelected || isPlayheadSynced
+                let strokeLineWidth = isHighlighted
                     ? NLEClipStripVisualStyle.selectedClipBoxStrokeLineWidth
                     : clipSegmentBorderLineWidth
                 let fillRect = TimelineCanvasPixelAlignmentPolicy.pixelAlignedRect(
@@ -589,7 +595,7 @@ struct WaveformPanelView: View {
                     continue
                 }
 
-                if block.isSelected {
+                if isHighlighted {
                     selectedStrokePath.addRoundedRect(in: strokeRect, cornerSize: cornerSize, style: .continuous)
                 } else {
                     regularStrokePath.addRoundedRect(in: strokeRect, cornerSize: cornerSize, style: .continuous)

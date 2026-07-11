@@ -460,19 +460,53 @@ extension ContentViewModel {
     }
 
     /// While the timeline is in clip edit mode with a selected NLE clip, the
-    /// `<<` / `>>` transport buttons jump to that clip's first/last frame
-    /// instead of subtitle boundaries (owner request 2026-07-10). The canvas
-    /// decides when clip mode is active; this is the seek it routes to.
+    /// `<<` / `>>` transport buttons navigate BETWEEN clips (owner request
+    /// 2026-07-11): `>>` focuses the next clip at its start; `<<` first
+    /// returns to the current clip's start, then focuses the previous clip.
+    /// At the timeline edges the jump clamps inside the boundary clip.
     func jumpToSelectedNLEClipEdge(_ edge: NLEClipTransportJumpEdge) {
-        guard let clipRange = selectedNLEClipTransportJumpFrameRange else { return }
-        let targetFrame = edge == .start ? clipRange.lowerBound : clipRange.upperBound
-        seek(toFrame: targetFrame, exact: true, clearsSelection: false)
+        guard let selectedNLEClipID,
+              let clip = nleTimelineClips.first(where: { $0.id == selectedNLEClipID }) else { return }
+        let clipStart = max(0, clip.timelineStartFrame)
+        var targetClipID = clip.id
+        let targetFrame: Int
+        switch edge {
+        case .end:
+            let nextID = NLEMulticlipTimelinePlanner.navigationTargetClipID(
+                from: clip.id,
+                direction: .next,
+                in: nleTimelineClips
+            )
+            if let nextID, nextID != clip.id, focusNLEClip(nextID) {
+                targetClipID = nextID
+                targetFrame = videoState.currentFrame
+            } else {
+                // Last clip: land on its final frame (half-open [start, end)).
+                targetFrame = max(clipStart, clip.timelineEndFrame - 1)
+                seek(toFrame: targetFrame, exact: true, clearsSelection: false)
+            }
+        case .start:
+            let previousID = NLEMulticlipTimelinePlanner.navigationTargetClipID(
+                from: clip.id,
+                direction: .previous,
+                in: nleTimelineClips
+            )
+            if videoState.currentFrame <= clipStart,
+               let previousID, previousID != clip.id, focusNLEClip(previousID) {
+                targetClipID = previousID
+                targetFrame = videoState.currentFrame
+            } else {
+                targetFrame = clipStart
+                seek(toFrame: targetFrame, exact: true, clearsSelection: false)
+            }
+        }
         syncEditorSelectionAfterBoundaryJump()
         logAutomation(
             "video_jump_selected_clip_edge",
             fields: [
                 "edge": .string(edge.rawValue),
-                "target_frame": .int(targetFrame)
+                "target_frame": .int(targetFrame),
+                "target_clip_id": .string(targetClipID)
             ]
         )
     }
