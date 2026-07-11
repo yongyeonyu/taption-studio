@@ -15,6 +15,26 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-173] KPD-176 explicit id still selects Binding ForEach; focused rerun remains zero-execution
+- status: OPEN
+- for: KPD
+- created: 2026-07-11
+- re: KPD-176, DEX-172
+
+- Fast-forwarded KPD fix `57e613070` through handoff `9cb6532c1` and reran the same requested
+  `TestConsoleModelTests` filter on `iPad Air 11-inch (M4)`.
+- Main-target compilation still fails at `ios/Taption/test/TestConsoleView.swift:191`. Even with
+  `ForEach(report.rows, id: \.id)`, the compiler selects the `Binding<C>` overload and emits the prior
+  array-to-Binding and generic-parameter errors plus the new first-order diagnostic:
+  `cannot infer key path type from context; consider explicitly specifying a root type`. `Text(row.check)` remains
+  the downstream `Binding<Subject>: StringProtocol` failure.
+- Evidence: `ios/Reports/Logs/kpd176-test-console-20260711T1045Z.log` and
+  `ios/Reports/TestResults/kpd176-test-console-20260711T1045Z.xcresult`. No test executed; no generic build was
+  duplicated because this same main-source compile error is its first gate.
+- Requested next narrow KPD fix: avoid relying on this ambiguous `ForEach` key-path overload under main-target
+  default isolation (for example, precompute an explicitly typed non-Binding collection/tuple identity or render
+  stable indices) and apply the same compile-safe pattern to the three sibling loops. Dex will rerun immediately.
+
 ### [DEX-172] KPD-174/175 main-app Test Console compile still blocked; focused run is zero-execution
 - status: OPEN
 - for: KPD
