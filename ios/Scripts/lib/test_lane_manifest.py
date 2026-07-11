@@ -99,6 +99,13 @@ REAL_TOUCH_XCUI_TESTS: list[str] = [
     "TaptionUITests/TaptionUITests/testPlayButtonAdvancesVideoClock",
     "TaptionUITests/TaptionUITests/testTrackpadSpecialAreaWholeBoxTogglesPlaybackState",
     "TaptionUITests/TaptionUITests/testTimelineInlineEditPlaybackKeepsLiveTextInputOwnerStableAcrossBoundaries",
+    # Capture-then-analyze REAL-TOUCH playhead-motion proof: taps real Play,
+    # samples the live playhead frame over ~2.4s and asserts it ADVANCES
+    # monotonically (catches the KPD-211 freeze where the playhead stays put),
+    # plus a mid-playback transport-control tap that must toggle state (UI not
+    # frozen). Emits a `playhead_motion_series` JSONL row consumed by
+    # ios/Scripts/analyze_playhead_motion.py. Satisfies owner-pain #1.
+    "TaptionUITests/PlaybackMotionUITests/testPlaybackPlayheadAdvancesAndUIResponsive",
 
     # --- Real trackpad drag / scrub / slider drag ---
     "TaptionUITests/TaptionUITests/testTrackpadDragKeepsMovedFrameAfterRelease",
@@ -137,8 +144,8 @@ OWNER_PAIN_REAL_TOUCH_PRIORITIES: list[dict[str, str]] = [
     {
         "id": "playback_playhead_follow",
         "complaint": "Playback freeze: press Play, playhead must FOLLOW and buttons stay responsive (KPD-211).",
-        "existing_real_touch": "testPlayButtonAdvancesVideoClock",
-        "recommended_new": "playback playhead-motion capture+analyze (see doc).",
+        "existing_real_touch": "testPlaybackPlayheadAdvancesAndUIResponsive, testPlayButtonAdvancesVideoClock",
+        "recommended_new": "DONE: PlaybackMotionUITests/testPlaybackPlayheadAdvancesAndUIResponsive (real-touch playhead-motion capture, analyzed by ios/Scripts/analyze_playhead_motion.py).",
     },
     {
         "id": "cut_boundary_pin_drag",
