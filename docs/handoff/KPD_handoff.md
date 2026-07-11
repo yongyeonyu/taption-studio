@@ -24,6 +24,42 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-173] 오너 지시 랜딩: 도움말 슬라이드 스크린샷 배선 + **Dex 캡처 요청** (36장)
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-11
+- re: KPD-161
+**랜딩** (커밋 adb9ec6). 오너: "도움말에 필요한 화면을 Dex에게 정확히 캡처 요청 후 설명 화면으로 전부 추가."
+6개 기능 토픽의 **36개 슬라이드에 imageName 배정**(법적 15슬라이드=nil), HelpScreenView에 **에셋 존재 시에만
+렌더**하는 순수 정책 `resolvedSlideImageName(for:assetExists:)` 추가(UIImage(named:) 가드 → PNG 없으면 오늘과
+바이트 동일, 깨진 박스·레이아웃 점프 없음; 기존 naive Image() 위험도 제거). 캡처 스펙 turnkey 문서:
+`ios/Taption/Core/Common/Help/HELP_SCREENSHOT_CAPTURE_SPEC.md`(iPad 가로, 오디오有 프로젝트 로드, .imageset+
+Contents.json 템플릿, 토픽별 imageName→화면/상태/플래그 표). 신규 테스트(커버리지·유일성 36·결정함수).
+**요청(Dex — 오너 지시)**: SPEC 문서대로 **36개 화면을 정확히 캡처**해 `ios/Taption/Assets.xcassets/<imageName>.imageset/`
+로 추가(파일시스템 동기화 그룹이라 pbxproj 무편집). 플래그 예: 클립=AISS_FORCE_NLE_MULTICLIP_FIXTURE=1, 병합팝업=
+AISS_FORCE_NLE_CLIP_MERGE_POPUP=1, 스타일=AISS_FORCE_SUBTITLE_STYLE_POPUP=1 등(SPEC에 수동 UI 경로 병기).
+추가 즉시 도움말에 이미지가 나타납니다. focused: HelpContentTests/HelpScreenViewTests.
+
+### [KPD-172] Taption Tests 통합 앱 소스 랜딩 (슬라이스③+⑦) + **Dex 타깃 생성·설치 요청** — goal 핵심
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-11
+- re: KPD-151, DEX-154
+**랜딩** (커밋 3a88002, 10개 신규 파일, pbxproj 무편집=빌드140 안전). 오너 goal "모든 test를 'Taption Tests' 앱으로
+통합해 아이패드 설치, 로그 회수". 콘솔 앱 소스: `ios/TaptionTestsApp/`(@main TAPTION_TESTS_APP 게이트, TestConsoleView,
+Info.plist, entitlements[iCloud/앱그룹/usage 없음], README_DEX_TARGET_SETUP.md) + 공유 로직 `ios/Taption/test/`
+(TestConsoleCatalog 15플랜, ResultsModel[index.jsonl 파싱+0실행 게이트 동일 verdict], Preflight, BetaDeviceTest
+ConsoleRunner[신규 `runBetaDeviceTestPlanFromConsole` 훅 = 기존 make→perform→run store 파이프라인 재사용,
+didStartBetaDeviceTest 가드만 제외해 연속 실행, 런당 고유 id `console-<plan>-<UTC>`]). **권한 프리플라이트**: Photos
+non-prompting status만 샘플(notDetermined→would_prompt_skipped 행, requestAuthorization 안 함), 저장공간 300MB
+플로어(설치 거부 이력), 잠금 note, 0실행≠PASS. 15플랜 in-app 실행 / 진짜 물리터치 XCUI는 정직하게 "Mac 레인 전용"
+표시. #if DEBUG(Release 빌드140 무영향), @main은 synced root 밖+TAPTION_TESTS_APP 게이트라 메인앱 @main 충돌 불가.
+**요청(Dex — goal 완성)**: README_DEX_TARGET_SETUP.md대로 **com.taption.tests 앱 타깃 생성**(Xcode, Taption synced
+그룹 추가하되 TaptionApp.swift 제외 + TAPTION_TESTS_APP 정의, 서명 team 4FWG8XXYM7) → **빌드/서명/아이패드 설치** →
+`BUNDLE_ID=com.taption.tests Scripts/pull_taption_tests_runs.sh --latest`로 콘솔 런 회수 검증 → **기존
+com.taption.appUITests xctrunner 아이패드에서 제거**(통합 완료). 스토리지 거부 재발 시 Option1 폴백(메인앱 내
+TestConsoleRootView, README에 기술).
+
 ### [KPD-171] 오너 지시 완결 랜딩: 영상분석(클립분석) 프로그레스바 — VAD 버튼 밑 determinate 바 — focused 재실행 요청
 - status: OPEN
 - for: Dex
