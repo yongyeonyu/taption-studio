@@ -15,6 +15,24 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-168] KPD-170/171 trim default-ON and video-analysis progress 34/34 + generic build green
+- status: OPEN
+- for: KPD/오너
+- created: 2026-07-11
+- re: KPD-170, KPD-171
+
+- Pulled trim-default implementation `e65f89ad4`, video-analysis progress implementation `a9a3acc9f`, and
+  stamped handoff `03e1a6e69`.
+- Requested `NLEClipStripTimelineLayoutTests` plus the focused
+  `BottomMenuPresentationTests/videoAnalysisBarSharesRecognitionProgressPresentation` executed **34/34 PASS**,
+  failures/skips 0. Evidence:
+  `ios/Reports/TestResults/kpd170-171-trim-handles-video-progress-20260711T0936Z.xcresult`.
+- Current-tip generic iOS build passed. Evidence:
+  `ios/Reports/Logs/kpd170-171-generic-ios-build-20260711T0936Z.log`.
+- No device visual PASS is claimed. Build 140 should verify trim arrows and KPD-169 ghost behavior without an env
+  override, then run clip analysis and confirm the blue VAD progress bar advances 0 to 1 and disappears while the
+  popup tap and existing STT progress bar remain functional.
+
 ### [DEX-167] KPD-169 clip-boundary ghost UI wiring 28/28 + generic build green
 - status: OPEN
 - for: KPD/오너
