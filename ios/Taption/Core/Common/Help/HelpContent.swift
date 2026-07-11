@@ -28,8 +28,18 @@ enum HelpContent {
     //    features so the topic list stays short and compact ("작게 표시").
     // 2. Each slide is one step/sub-point matched with one description.
     // 3. Add more sub-points by appending another `(imageName:, description:)` tuple.
-    // 4. Use `imageName: nil` when the image asset will be filled later.
-    // 5. Korean is the authoring base here; English lives in HelpLanguage.swift
+    // 4. Every feature-topic slide carries a stable `imageName` (lowercase_snake,
+    //    topic-prefixed) so Dex can drop a captured screenshot in without touching
+    //    this file. The screenshot is language-independent: the same `imageName`
+    //    illustrates the slide in every language. See
+    //    HELP_SCREENSHOT_CAPTURE_SPEC.md for the exact screen/state each name maps
+    //    to. Use `imageName: nil` only for purely textual/legal slides (Privacy,
+    //    Open Source) that no screenshot illustrates.
+    // 5. The renderer only shows the image when the asset actually exists
+    //    (`UIImage(named:)` guard in HelpScreenView), so an assigned name whose PNG
+    //    is not in Assets.xcassets yet renders nothing — the Help looks unchanged
+    //    until Dex adds the imageset.
+    // 6. Korean is the authoring base here; English lives in HelpLanguage.swift
     //    (localizedTopicTitles/.english, immediateSummary/.english,
     //    localizedSlideDescription). Keep both in sync when editing.
 
@@ -40,27 +50,27 @@ enum HelpContent {
             summary: "영상과 자막을 불러오고, 재생하며 화면을 확인하는 기본 단계입니다.",
             slides: [
                 (
-                    imageName: nil,
+                    imageName: "help_getting_started_open_file",
                     description: "파일(File)은 Files 앱에서 영상과 자막을 엽니다. 영상과 자막이 같은 폴더에 있고 파일명이 같으면 자동으로 함께 열립니다."
                 ),
                 (
-                    imageName: nil,
+                    imageName: "help_getting_started_open_sources",
                     description: "영상은 앨범(Video)에서 사진 보관함의 동영상으로도 불러올 수 있고, 저장해 둔 작업은 프로젝트(Project)에서 다시 엽니다. 자막만 따로 선택해 여는 것도 가능합니다."
                 ),
                 (
-                    imageName: nil,
+                    imageName: "help_getting_started_waveform_loaded",
                     description: "영상을 불러오면 파형이 자동으로 그려집니다. 오디오가 없는 영상은 룰러와 자막 세그먼트만으로 편집할 수 있습니다."
                 ),
                 (
-                    imageName: nil,
+                    imageName: "help_getting_started_video_playback",
                     description: "비디오 화면을 탭하면 재생과 일시정지가 전환됩니다."
                 ),
                 (
-                    imageName: nil,
+                    imageName: "help_getting_started_resize_handle",
                     description: "비디오 화면 왼쪽 아래의 니은 자 모양 핸들을 드래그하면 재생 영역 크기를 조절할 수 있습니다."
                 ),
                 (
-                    imageName: nil,
+                    imageName: "help_getting_started_media_info",
                     description: "오른쪽 위의 파일명이나 포맷 텍스트를 누르면 해상도와 규격 같은 상세 미디어 정보를 볼 수 있습니다."
                 )
             ]
@@ -71,27 +81,27 @@ enum HelpContent {
             summary: "전체 구조를 한눈에 보고, 확대·축소하며 원하는 위치로 빠르게 이동합니다.",
             slides: [
                 (
-                    imageName: nil,
+                    imageName: "help_timeline_global_canvas",
                     description: "화면 맨 위 글로벌 캔버스는 자막이 없는 구간을 보라색, 있는 구간을 파란색으로 표시해 전체 구조를 보여줍니다. 원하는 구간을 문지르거나 탭하면 그 위치로 즉시 이동합니다."
                 ),
                 (
-                    imageName: nil,
+                    imageName: "help_timeline_zoom_buttons",
                     description: "줌 패널의 플러스·마이너스 버튼으로 파형 배율을 세밀하게 확대하거나 축소합니다."
                 ),
                 (
-                    imageName: nil,
+                    imageName: "help_timeline_fit_presets",
                     description: "세모 아이콘은 화면 너비를 8초 기준으로 맞추고, 네모 아이콘은 전체 자막이 한 화면에 들어오도록 가로 배율을 자동 조정합니다."
                 ),
                 (
-                    imageName: nil,
+                    imageName: "help_timeline_touch_zoom",
                     description: "터치 위젯 위에서 두 손가락을 오므리거나 벌리면 파형이 확대·축소되고, 가로로 문지르면 타임라인이 스크롤됩니다."
                 ),
                 (
-                    imageName: nil,
+                    imageName: "help_timeline_frame_scrub",
                     description: "터치 위젯을 길게 누르면 플레이헤드가 보라색으로 바뀌고 프레임 단위 정밀 탐색 모드가 켜집니다."
                 ),
                 (
-                    imageName: nil,
+                    imageName: "help_timeline_nav_loop_buttons",
                     description: "트랙패드 옆의 이전·다음 버튼으로 앞뒤 자막으로 이동하고, 루프 버튼으로 선택한 자막 구간만 반복 재생해 확인합니다."
                 )
             ]
@@ -102,35 +112,35 @@ enum HelpContent {
             summary: "자막을 선택해 텍스트·시간·길이를 고치고, 플레이헤드와 단축키로 편집 속도를 높입니다.",
             slides: [
                 (
-                    imageName: nil,
+                    imageName: "help_subtitle_state_colors",
                     description: "선택된 자막은 파란색, 시간이 수정된 자막은 빨간색, 텍스트가 바뀐 자막은 노란색으로 표시됩니다."
                 ),
                 (
-                    imageName: nil,
+                    imageName: "help_subtitle_edit_buttons",
                     description: "Cap은 새 자막을 만들고, Row는 빈 구간을 나누며, Del은 선택한 자막을 삭제합니다. 타임스탬프를 탭하면 시작·종료 시각을, 텍스트를 두 번 탭하면 내용을 편집할 수 있습니다."
                 ),
                 (
-                    imageName: nil,
+                    imageName: "help_subtitle_resize_handles",
                     description: "세그먼트 좌우의 화살표 핸들을 드래그해 자막 길이를 바꾸고, 핸들을 길게 눌러 네온 노란색이 되면 길이는 유지한 채 위치만 옮깁니다."
                 ),
                 (
-                    imageName: nil,
+                    imageName: "help_subtitle_diamond_handle",
                     description: "자막 사이의 마름모 핸들을 드래그하면 앞뒤 경계선만 밀어서 조절하고, 조절 핸들을 옆 자막 위로 끌면 병합·덮어쓰기 팝업이 나타납니다."
                 ),
                 (
-                    imageName: nil,
+                    imageName: "help_subtitle_playhead_split",
                     description: "초록색 플레이헤드를 드래그해 위치를 옮깁니다. 플레이헤드 핸들이나 터치 위젯에서 두 손가락을 아래로 쓸면 재생선 위치에서 자막이 분할되고, 50% 지점(디텐트)을 지나 더 세게 밀면 그 자막이 삭제됩니다."
                 ),
                 (
-                    imageName: nil,
+                    imageName: "help_subtitle_floating_keyboard",
                     description: "플로팅 키보드 중앙의 이동 버튼을 길게 눌러 하얗게 활성화하면 키보드를 원하는 위치로 옮길 수 있습니다."
                 ),
                 (
-                    imageName: nil,
+                    imageName: "help_subtitle_keyboard_shortcuts",
                     description: "외부 키보드에서는 스페이스바로 재생·정지, F2로 편집 모드 진입, 좌우 방향키로 프레임 이동, 상하 방향키로 이전·다음 자막 이동을 합니다. Control·Shift+좌우로 시작점을, Option·Alt+좌우로 끝점을 조절하고, Tab으로 가장 가까운 경계를 플레이헤드에 맞춥니다."
                 ),
                 (
-                    imageName: nil,
+                    imageName: "help_subtitle_undo_redo",
                     description: "실행 취소는 터치 위젯 두 손가락 탭, 다시 실행은 세 손가락 탭입니다. 외부 키보드가 있으면 Control+Delete로 선택한 자막을 삭제할 수 있습니다."
                 )
             ]
@@ -141,23 +151,23 @@ enum HelpContent {
             summary: "타임라인 클립을 나누고 옮기고 합치며, 룰러의 컷 경계를 정밀하게 편집합니다.",
             slides: [
                 (
-                    imageName: nil,
+                    imageName: "help_clip_select_box",
                     description: "타임라인의 클립 박스를 탭하면 노란 테두리로 선택됩니다. 선택 중에는 << >> 버튼이 노란색으로 바뀌어 클립의 처음·끝 프레임으로 이동합니다."
                 ),
                 (
-                    imageName: nil,
+                    imageName: "help_clip_split_merge",
                     description: "클립 영역에서 두 손가락을 위로 쓸어올리면 플레이헤드 위치에서 클립이 분할되고, 더 크게 올리면 가까운 컷 경계가 삭제되어 클립이 합쳐집니다. 선택한 클립을 좌우로 드래그하면 순서를 옮길 수 있습니다."
                 ),
                 (
-                    imageName: nil,
+                    imageName: "help_clip_delete_and_cut_analysis",
                     description: "영상 화면의 ✕ 버튼으로 현재 클립을 삭제합니다. 영상 분석의 컷분석을 실행하면 찾은 컷 경계에서 클립이 자동으로 나뉩니다."
                 ),
                 (
-                    imageName: nil,
+                    imageName: "help_clip_ruler_cut_pins",
                     description: "룰러 상단의 삼각 핀은 컷 경계 위치입니다. 좌우로 드래그하면 경계를 정밀하게 옮기고, 움직이지 않고 길게 누르면 삭제되며, 빈 룰러를 길게 누르면 새 경계가 추가됩니다."
                 ),
                 (
-                    imageName: nil,
+                    imageName: "help_clip_magnetic_snap",
                     description: "컷 경계는 자석 스냅 대상이라 플레이헤드 스크럽과 자막 경계 드래그가 자동으로 달라붙습니다. 컷분석의 \"자막 자동 스냅\"을 켜면 근처 자막이 경계에 맞춰 정렬됩니다."
                 )
             ]
@@ -168,27 +178,27 @@ enum HelpContent {
             summary: "음성을 자막으로 바꾸고, 말 구간과 장면 전환을 분석해 편집을 돕습니다.",
             slides: [
                 (
-                    imageName: nil,
+                    imageName: "help_speech_stt_start",
                     description: "자동 자막(STT)에서 인식 모델을 선택해 내려받고 시작을 누르면 음성이 자막으로 변환됩니다. 인식이 끝나기 전에도 완성된 문장부터 바로 편집할 수 있습니다."
                 ),
                 (
-                    imageName: nil,
+                    imageName: "help_speech_recognition_progress",
                     description: "인식이 진행되는 동안 메뉴 버튼이 파란색으로 바뀌고 진행률이 표시됩니다. 완료 후 문장을 다듬어 저장합니다."
                 ),
                 (
-                    imageName: nil,
+                    imageName: "help_speech_model_storage",
                     description: "설정 › 시스템의 음성인식 모델 저장 공간에서 내려받은 모델의 사용량을 확인하고, 쓰지 않는 모델을 삭제해 공간을 확보할 수 있습니다."
                 ),
                 (
-                    imageName: nil,
+                    imageName: "help_speech_video_analysis_tabs",
                     description: "영상 분석에는 VAD와 컷분석 두 탭이 있습니다. VAD 시작은 말이 있는 구간을 찾아 파형 위에 붉은 띠로 표시하고, 컷분석 시작은 장면이 바뀌는 컷 경계를 찾습니다."
                 ),
                 (
-                    imageName: nil,
+                    imageName: "help_speech_cut_precision",
                     description: "컷분석 정밀도(−10~+10)는 낮을수록 굵직한 컷만 빠르게, 높을수록 더 많은 컷을 꼼꼼하게 찾습니다. 분석은 백그라운드로 실행되어 그동안 자막 편집을 계속할 수 있습니다."
                 ),
                 (
-                    imageName: nil,
+                    imageName: "help_speech_vad_options",
                     description: "VAD의 \"자동 컷 경계\"를 켜면 말 구간을 찾은 뒤 컷 경계 찾기가 이어지고, \"자막 자동 스냅\"을 켜면 경계 근처 자막이 맞춰 정렬됩니다. 찾은 경계는 룰러의 삼각 핀으로 옮기거나 지울 수 있습니다."
                 )
             ]
@@ -199,23 +209,23 @@ enum HelpContent {
             summary: "자막 모양을 다듬고, 완성한 결과물을 원하는 형식으로 내보냅니다.",
             slides: [
                 (
-                    imageName: nil,
+                    imageName: "help_style_text_tab",
                     description: "자막(Caption) 패널의 텍스트 탭에서 글꼴과 크기를 고르고 정렬·줄 간격·굵기·색상을 조정합니다."
                 ),
                 (
-                    imageName: nil,
+                    imageName: "help_style_background_effect_tabs",
                     description: "배경 탭에서 배경 박스의 표시 여부와 색상·투명도를, 효과 탭에서 테두리와 그림자를 설정합니다."
                 ),
                 (
-                    imageName: nil,
+                    imageName: "help_style_save_srt",
                     description: "저장(Save) 메뉴로 표준 자막 파일(SRT)을 저장하거나 공유합니다. 설정에서 일반 텍스트 또는 화자 색상 형식을 선택할 수 있습니다."
                 ),
                 (
-                    imageName: nil,
+                    imageName: "help_style_export_video",
                     description: "자막 패널의 내보내기 탭에서 자막만 담은 비디오나 자막을 입힌 비디오(MP4·MOV)를 렌더링해 최종 결과물을 만듭니다."
                 ),
                 (
-                    imageName: nil,
+                    imageName: "help_style_export_fcpxml",
                     description: "FCPXML 메뉴에서 iPad용·Mac용과 영상 제외 모드를 골라 Final Cut 호환 프로젝트를 만들면 다른 편집 앱에서 작업을 이어갈 수 있습니다."
                 )
             ]

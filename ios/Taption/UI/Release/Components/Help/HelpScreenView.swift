@@ -1,5 +1,6 @@
 import SwiftUI
 import Translation
+import UIKit
 
 enum HelpTranslationProofState: String, Equatable {
     case sourceTopics
@@ -289,6 +290,26 @@ struct HelpScreenView: View {
             pendingTranslationLanguage: nil
         )
     }
+
+    /// Pure, device-independent policy deciding whether a help slide should
+    /// render an illustrative screenshot, and under which asset name.
+    ///
+    /// Returns the trimmed `imageName` **only** when the slide declares a
+    /// non-empty name *and* the asset is actually present in the bundle
+    /// (`assetExists` is `true`). Otherwise returns `nil` so the caller shows the
+    /// text-only card instead. This is the missing-asset guard: a slide can carry
+    /// a stable `imageName` long before its screenshot is captured, and until that
+    /// PNG lands the Help renders exactly as it does today — no broken image box,
+    /// no layout jump.
+    static func resolvedSlideImageName(
+        for slide: HelpSlide,
+        assetExists: (String) -> Bool
+    ) -> String? {
+        guard let rawName = slide.imageName else { return nil }
+        let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, assetExists(name) else { return nil }
+        return name
+    }
 }
 
 private struct HelpHeaderView: View {
@@ -515,6 +536,21 @@ private struct HelpTopicDetailView: View {
             .accessibilityIdentifier("panel.help.topic_detail")
     }
 
+    /// Loads the slide's screenshot from the asset catalog, or `nil` when the
+    /// slide has no image or the asset is absent. `UIImage(named:)` is the
+    /// existence gate: it returns `nil` for a name that is not in any bundle,
+    /// which keeps a not-yet-captured screenshot invisible instead of rendering a
+    /// broken placeholder.
+    private func resolvedImage(for slide: HelpSlide) -> UIImage? {
+        guard let name = HelpScreenView.resolvedSlideImageName(
+            for: slide,
+            assetExists: { UIImage(named: $0) != nil }
+        ) else {
+            return nil
+        }
+        return UIImage(named: name)
+    }
+
     private var localSlidesView: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
@@ -532,6 +568,12 @@ private struct HelpTopicDetailView: View {
                 // Slide cards — numbered sub-points that keep each consolidated
                 // category readable as a compact, grouped step list.
                 ForEach(Array(topic.slides.enumerated()), id: \.element.id) { index, slide in
+                    // Resolve the illustrative screenshot for this slide. `nil`
+                    // when the slide has no `imageName` OR the asset is not in the
+                    // bundle yet — both fall back to the text-only card below, so
+                    // the layout is identical to today until the PNG is added.
+                    let slideImage = resolvedImage(for: slide)
+
                     HStack(alignment: .top, spacing: 12) {
                         Text("\(index + 1)")
                             .font(.system(size: 12, weight: .bold, design: .monospaced))
@@ -543,9 +585,10 @@ private struct HelpTopicDetailView: View {
                             .accessibilityHidden(true)
 
                         VStack(alignment: .leading, spacing: 0) {
-                            if let imgName = slide.imageName, !imgName.isEmpty {
-                                // Image Card Layout
-                                Image(imgName)
+                            if let slideImage {
+                                // Image Card Layout — only reached when the asset
+                                // actually exists (see `resolvedImage(for:)`).
+                                Image(uiImage: slideImage)
                                     .resizable()
                                     .aspectRatio(contentMode: .fit)
                                     .frame(maxWidth: .infinity)
@@ -554,6 +597,7 @@ private struct HelpTopicDetailView: View {
                                         RoundedRectangle(cornerRadius: 6)
                                             .stroke(Color.white.opacity(0.12), lineWidth: 1)
                                     )
+                                    .accessibilityLabel(Text(slide.description))
                                     .padding(.bottom, 14)
 
                                 Text(slide.description)
@@ -561,6 +605,10 @@ private struct HelpTopicDetailView: View {
                                     .foregroundStyle(Color.white.opacity(0.9))
                                     .lineSpacing(5)
                                     .padding(.horizontal, 4)
+                                    // The image already announces the slide text
+                                    // via its accessibilityLabel; hide the caption
+                                    // so VoiceOver does not read it twice.
+                                    .accessibilityHidden(true)
                             } else {
                                 // Text-Only Gradient Card Layout (e.g. Shortcuts, Privacy, License)
                                 VStack(alignment: .leading, spacing: 10) {

@@ -48,6 +48,65 @@ struct HelpContentTests {
         }
     }
 
+    // Every feature-topic slide must carry a screenshot asset name so none are
+    // forgotten when the Help screens are captured; legal topics stay imageless.
+    @Test func featureSlidesAssignImageNamesAndLegalSlidesDoNot() async throws {
+        for topic in HelpContent.topics {
+            if legalTopicIDs.contains(topic.id) {
+                #expect(
+                    topic.slides.allSatisfy { $0.imageName == nil },
+                    "Legal topic \(topic.id) must not carry slide images"
+                )
+            } else {
+                for slide in topic.slides {
+                    let name = try #require(
+                        slide.imageName,
+                        "\(slide.id) is missing an imageName"
+                    )
+                    #expect(
+                        !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                        "\(slide.id) has an empty imageName"
+                    )
+                }
+            }
+        }
+    }
+
+    // Screenshots are shared by asset-catalog name, so every assigned name must be
+    // unique across all slides or two slides would collide on one image.
+    @Test func slideImageNamesAreUniqueAcrossAllTopics() async throws {
+        let names = HelpContent.topics
+            .flatMap(\.slides)
+            .compactMap(\.imageName)
+
+        #expect(Set(names).count == names.count)
+        // 6 + 6 + 8 + 5 + 6 + 5 illustrated feature slides.
+        #expect(names.count == 36)
+    }
+
+    // Names are lowercase_snake and prefixed by their topic so the asset catalog
+    // stays grouped and collision-free.
+    @Test func slideImageNamesFollowTopicPrefixConvention() async throws {
+        let prefixes: [String: String] = [
+            "help-getting-started": "help_getting_started_",
+            "help-timeline-navigation": "help_timeline_",
+            "help-subtitle-editing": "help_subtitle_",
+            "help-clip-cut-editing": "help_clip_",
+            "help-speech-analysis": "help_speech_",
+            "help-style-export": "help_style_"
+        ]
+
+        for topic in HelpContent.topics where !legalTopicIDs.contains(topic.id) {
+            let prefix = try #require(prefixes[topic.id], "No prefix mapped for \(topic.id)")
+            for slide in topic.slides {
+                let name = try #require(slide.imageName)
+                #expect(name.hasPrefix(prefix), "\(name) should start with \(prefix)")
+                #expect(name == name.lowercased(), "\(name) must be lowercase")
+                #expect(!name.contains(" "), "\(name) must not contain spaces")
+            }
+        }
+    }
+
     // Every topic must carry both Korean (authoring base) and English text so no
     // string is left half-localized after the reorganization.
     @Test func everyHelpTopicHasBothKoreanAndEnglishText() async throws {

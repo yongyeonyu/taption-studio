@@ -145,4 +145,78 @@ struct HelpScreenViewTests {
         #expect(plan.displayedTopics.map(\.id) == sampleTopics.map(\.id))
         #expect(plan.displayedTopics != sampleTopics)
     }
+
+    // MARK: - Slide image render decision (missing-asset-safe fallback)
+
+    // A slide whose asset is present renders its image.
+    @Test func resolvedSlideImageNameReturnsNameWhenAssetExists() {
+        let slide = HelpSlide(id: "s", imageName: "help_sample", description: "Open a file.")
+
+        let resolved = HelpScreenView.resolvedSlideImageName(
+            for: slide,
+            assetExists: { $0 == "help_sample" }
+        )
+
+        #expect(resolved == "help_sample")
+    }
+
+    // A slide with no imageName renders no image, even if "everything exists".
+    @Test func resolvedSlideImageNameIsNilWhenImageNameIsNil() {
+        let slide = HelpSlide(id: "s", imageName: nil, description: "Legal text.")
+
+        let resolved = HelpScreenView.resolvedSlideImageName(
+            for: slide,
+            assetExists: { _ in true }
+        )
+
+        #expect(resolved == nil)
+    }
+
+    // The core guarantee: a slide names an asset Dex has NOT captured yet, so the
+    // asset is missing and the slide must fall back to text-only (return nil).
+    @Test func resolvedSlideImageNameIsNilWhenAssetMissing() {
+        let slide = HelpSlide(
+            id: "s",
+            imageName: "help_not_captured_yet",
+            description: "Pinch to zoom."
+        )
+
+        let resolved = HelpScreenView.resolvedSlideImageName(
+            for: slide,
+            assetExists: { _ in false }
+        )
+
+        #expect(resolved == nil)
+    }
+
+    // Empty or whitespace-only names never resolve to an image.
+    @Test func resolvedSlideImageNameIsNilForEmptyOrWhitespaceName() {
+        for raw in ["", "   ", "\n\t"] {
+            let slide = HelpSlide(id: "s", imageName: raw, description: "d")
+
+            let resolved = HelpScreenView.resolvedSlideImageName(
+                for: slide,
+                assetExists: { _ in true }
+            )
+
+            #expect(resolved == nil)
+        }
+    }
+
+    // The lookup is performed against the trimmed name.
+    @Test func resolvedSlideImageNameTrimsWhitespaceBeforeLookup() {
+        var lookedUp: [String] = []
+        let slide = HelpSlide(id: "s", imageName: "  help_sample  ", description: "d")
+
+        let resolved = HelpScreenView.resolvedSlideImageName(
+            for: slide,
+            assetExists: { name in
+                lookedUp.append(name)
+                return name == "help_sample"
+            }
+        )
+
+        #expect(resolved == "help_sample")
+        #expect(lookedUp == ["help_sample"])
+    }
 }

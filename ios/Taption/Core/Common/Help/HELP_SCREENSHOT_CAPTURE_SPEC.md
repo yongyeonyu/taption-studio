@@ -1,0 +1,179 @@
+# Help Screenshot Capture Spec (for Dex)
+
+Turnkey checklist for capturing the illustrative screenshots that the in-app Help
+shows for each topic. Every feature-topic slide already carries a stable
+`imageName` in `HelpContent.swift`; this doc maps each name to the exact screen and
+UI state to reproduce, and to the imageset you add under `Assets.xcassets`.
+
+Owner directive (KO): "도움말에 필요한 화면을 덱스한테 정확하게 캡쳐해달라고 한 다음 도움말을
+설명하기 위한 화면으로 전부 추가해줘" — capture these screens precisely, then they
+become the explanatory images for every Help topic.
+
+---
+
+## 0. How the Help consumes these images (read first)
+
+- Names live in `ios/Taption/Core/Common/Help/HelpContent.swift` only. They are
+  **language-independent** — one screenshot illustrates the slide in every
+  language. Do **not** duplicate per language.
+- The renderer (`HelpScreenView.swift`) shows the image **only when the asset
+  actually exists**. The gate is `UIImage(named:)` inside
+  `HelpScreenView.resolvedSlideImageName(for:assetExists:)`:
+  - asset present  → image card (rounded corners, aspect-fit, subtle border,
+    caption below, `accessibilityLabel` from the slide text);
+  - asset absent   → the slide falls back to the text-only gradient card, i.e.
+    **exactly today's look**. No broken box, no layout jump.
+- Therefore you can add imagesets **one at a time, in any order**. Each PNG you
+  drop in lights up its slide; the rest stay text-only until you get to them.
+- No `project.pbxproj` edit is needed — `Assets.xcassets` is a
+  file-system-synchronized resource; new `*.imageset` folders are picked up
+  automatically.
+
+## 1. Where each image goes
+
+For an `imageName` of `help_getting_started_open_file`, create:
+
+```
+ios/Taption/Assets.xcassets/help_getting_started_open_file.imageset/
+  Contents.json
+  help_getting_started_open_file@2x.png      (and optionally @3x)
+```
+
+`Contents.json` (universal, @2x/@3x — recommended):
+
+```json
+{
+  "images" : [
+    { "idiom" : "universal", "scale" : "1x" },
+    { "idiom" : "universal", "filename" : "help_getting_started_open_file@2x.png", "scale" : "2x" },
+    { "idiom" : "universal", "filename" : "help_getting_started_open_file@3x.png", "scale" : "3x" }
+  ],
+  "info" : { "author" : "xcode", "version" : 1 }
+}
+```
+
+Single-scale is also fine — put one PNG at `"scale" : "2x"` and omit the 1x/3x
+rows (leave those entries without a `filename`, or drop them).
+
+CRITICAL: never list a `filename` whose PNG is not actually in the folder — an
+imageset that references a missing file fails the asset compile. An imageset with
+an **empty** `"images": []` array is safe (compiles, returns nil) if you want a
+placeholder folder, but the simplest path is: only create the folder when you have
+the PNG.
+
+## 2. Global capture setup
+
+- **Device / orientation:** iPad, **landscape**, in the editor. (No slide here is
+  portrait-specific.) Use a device or the simulator at a clean 2x/3x scale.
+- **Load a representative project first** (most shots need it): open a real video
+  **with audio** plus a handful of subtitles so the waveform, segments, and
+  colors are visible. A 20–60s clip with 4–8 cues is ideal.
+- **Useful launch flags** (`ProcessInfo` env; set in the scheme or the beta
+  runner). Each is an accelerator — the manual UI path in the tables also works:
+  - `AISS_FORCE_HELP_SCREEN=1` — open the Help screen straight away (only needed
+    if you also want to shoot Help itself; not required for feature shots).
+  - `AISS_FORCE_NLE_MULTICLIP_FIXTURE=1` — load a multi-clip timeline fixture
+    (needed for Topic 4 clip/cut shots).
+  - `AISS_NLE_CLIP_TRIM_HANDLES=1` — enables the clip trim handles (dark flag,
+    default OFF) if you shoot the trim/length-adjust affordance.
+  - Popup/panel forcers (bool, `=1`), parsed in
+    `EditorCanvasDebugOverrides.swift`: `AISS_FORCE_SUBTITLE_STYLE_POPUP`,
+    `AISS_FORCE_SUBTITLE_SPLIT_POPUP`, `AISS_FORCE_SUBTITLE_MERGE_POPUP`,
+    `AISS_FORCE_NLE_CLIP_MERGE_POPUP`, `AISS_FORCE_VOICE_INPUT_PANEL`,
+    `AISS_FORCE_VOICE_SPEECH_PANEL`, `AISS_FORCE_VOICE_LIVE_VAD_PANEL`,
+    `AISS_FORCE_VIDEO_INFO_POPUP`, `AISS_FORCE_VIDEO_FRAME_JUMP_POPUP`,
+    `AISS_FORCE_KEYBOARD_LAYOUT`, `AISS_FORCE_EDITOR_SETTINGS_POPUP`,
+    `AISS_FORCE_SEGMENT_SELECTION_POPUP`, `AISS_FORCE_SILENCE_PLAYHEAD_ADD_POPUP`.
+- **Framing:** crop tight to the feature the slide describes (see "must show").
+  Landscape screenshots read best; keep the subject large. Consistent aspect
+  ratio across a topic looks best but is not required (renderer aspect-fits).
+- **Gesture shots:** where a slide describes a drag/swipe/long-press, capture the
+  mid-gesture state (handle highlighted, ghost/overlay visible) rather than an
+  idle frame, so the affordance is legible.
+
+---
+
+## Topic 1 — 시작하기: 열고 재생하기 (Get Started: Open and Play)
+
+| imageName | Screen + state to reproduce | Must clearly show |
+| --- | --- | --- |
+| `help_getting_started_open_file` | Home/open menu with the **File** open source. Optionally the Files picker with a matching video+subtitle pair in one folder. | The File open button; the idea that same-name video+subtitle auto-pair. |
+| `help_getting_started_open_sources` | Same open menu emphasizing **Video** (Photos), **Project**, and subtitle-only open. | Video (Photos) + Project entries + subtitle-only option. |
+| `help_getting_started_waveform_loaded` | Editor right after loading a video — waveform freshly drawn under the player. | The auto-drawn waveform + ruler + subtitle segments. |
+| `help_getting_started_video_playback` | Video player area; tap to toggle play/pause (capture with the play or pause affordance visible). | The video preview and its tap-to-play/pause behavior. |
+| `help_getting_started_resize_handle` | Video player showing the **L-shaped ("니은") handle** at the bottom-left corner. | The L-shaped resize handle in the bottom-left of the preview. |
+| `help_getting_started_media_info` | Video info popup — tap the filename/format text at top-right. Force: `AISS_FORCE_VIDEO_INFO_POPUP=1`. | Detailed media info (resolution, format/규격). |
+
+## Topic 2 — 타임라인 이동과 확대 (Navigate and Zoom the Timeline)
+
+| imageName | Screen + state to reproduce | Must clearly show |
+| --- | --- | --- |
+| `help_timeline_global_canvas` | Top **global canvas** strip with subtitles present. | Purple (empty) vs blue (subtitle) regions spanning the whole clip. |
+| `help_timeline_zoom_buttons` | Zoom panel with the **+ / −** buttons. | The plus/minus waveform zoom buttons. |
+| `help_timeline_fit_presets` | The **triangle** (fit to 8s) and **square** (fit all) preset icons in the zoom area. | Both fit-preset icons, ideally labeled by context. |
+| `help_timeline_touch_zoom` | Touch widget over the waveform, mid two-finger pinch/spread (or horizontal scrub). | The touch widget + pinch-to-zoom / scrub-to-scroll affordance. |
+| `help_timeline_frame_scrub` | Long-press the touch widget so the **playhead turns purple** (fine frame-scrub mode). | The purple playhead in frame-precise scrub mode. |
+| `help_timeline_nav_loop_buttons` | The **prev / next** subtitle buttons and the **loop** button beside the trackpad. | Prev/next + loop controls. |
+
+## Topic 3 — 자막 편집과 단축키 (Edit Subtitles and Shortcuts)
+
+| imageName | Screen + state to reproduce | Must clearly show |
+| --- | --- | --- |
+| `help_subtitle_state_colors` | Timeline with several subtitles in different states: one selected (blue), one with adjusted timing (red), one with edited text (yellow). | The three state colors side by side. |
+| `help_subtitle_edit_buttons` | Bottom menu showing **Cap / Row / Del**, plus a segment with a tappable timestamp / double-tap-to-edit text. | Cap/Row/Del buttons and the timestamp + text edit entry points. |
+| `help_subtitle_resize_handles` | A segment with the **arrow handles** on both sides; ideally a second frame where a long-pressed handle is **neon yellow** (move-without-resize). | Left/right arrow resize handles (+ the neon-yellow move state if possible). |
+| `help_subtitle_diamond_handle` | The **diamond handle** between two adjacent subtitles. Optionally the merge/overwrite popup (`AISS_FORCE_SUBTITLE_MERGE_POPUP=1`). | The shared-boundary diamond handle between two cues. |
+| `help_subtitle_playhead_split` | The **green playhead**, mid two-finger-down split; or the split popup (`AISS_FORCE_SUBTITLE_SPLIT_POPUP=1`). | The green playhead and the split-at-playhead affordance. |
+| `help_subtitle_floating_keyboard` | The **floating keyboard** with its center **move button** (long-pressed → white/active). Force: `AISS_FORCE_KEYBOARD_LAYOUT=1`. | The floating keyboard + the white move/reposition button. |
+| `help_subtitle_keyboard_shortcuts` | External-keyboard state: the keyboard navigation overlay / shortcut hints if surfaced, else a clean editor with an external keyboard attached. | The keyboard shortcut set (Space, F2, arrows, Control/Shift, Option/Alt, Tab). |
+| `help_subtitle_undo_redo` | The **touch widget** where undo (two-finger tap) / redo (three-finger tap) happen. Capture the widget clearly; annotate the multi-finger tap if possible. | The touch widget as the undo/redo (and Control+Delete) surface. |
+
+## Topic 4 — 클립과 컷 편집 (Edit Clips and Cuts)
+
+Load `AISS_FORCE_NLE_MULTICLIP_FIXTURE=1` (multi-clip timeline) for all of these.
+
+| imageName | Screen + state to reproduce | Must clearly show |
+| --- | --- | --- |
+| `help_clip_select_box` | A **clip box selected** (yellow border) on the timeline; the `<<` `>>` buttons turned **yellow**. | Yellow-bordered selected clip + yellow first/last-frame jump buttons. |
+| `help_clip_split_merge` | Mid two-finger swipe-up over the clip area (split), or the clip merge popup (`AISS_FORCE_NLE_CLIP_MERGE_POPUP=1`); optionally a clip mid-reorder drag. | Split-at-playhead / merge / reorder affordance on clips. |
+| `help_clip_delete_and_cut_analysis` | Video frame showing the **✕ delete-clip** button; optionally the Cut Analysis result splitting clips at detected boundaries. | The ✕ clip-delete button (and auto-split boundaries if shown). |
+| `help_clip_ruler_cut_pins` | The **ruler** with **triangle cut-boundary pins**; ideally one mid-drag. | Triangle pins on the ruler marking cut boundaries. |
+| `help_clip_magnetic_snap` | A playhead scrub or subtitle-boundary drag **snapping** to a cut boundary; or the Cut Analysis "자막 자동 스냅 (Subtitle Auto Snap)" toggle. | The magnetic snap to cut boundaries / the auto-snap toggle. |
+
+## Topic 5 — 음성 인식과 영상 분석 (Speech Recognition and Video Analysis)
+
+| imageName | Screen + state to reproduce | Must clearly show |
+| --- | --- | --- |
+| `help_speech_stt_start` | The **Auto Caption (STT)** panel: model picker + download + **Start**. | Model selection, download, and the Start button. |
+| `help_speech_recognition_progress` | Recognition running — the **menu button is blue** with a progress indicator. | The blue in-progress menu button + progress readout. |
+| `help_speech_model_storage` | **Settings › System › Recognition Model Storage** listing downloaded models and their sizes, with delete. | Per-model storage usage + delete-to-free-space control. |
+| `help_speech_video_analysis_tabs` | **Video Analysis** panel with the **VAD** and **Cut Analysis** tabs; VAD result showing **red speech bands** on the waveform. | Both tabs + red VAD speech bands. |
+| `help_speech_cut_precision` | The **Cut Analysis precision** control (−10 … +10). | The precision slider/stepper and its range. |
+| `help_speech_vad_options` | VAD options: **"자동 컷 경계" (Auto Cut Boundaries)** and **"자막 자동 스냅" (Subtitle Auto Snap)** toggles. | Both VAD toggles. |
+
+## Topic 6 — 스타일과 내보내기 (Style and Export)
+
+| imageName | Screen + state to reproduce | Must clearly show |
+| --- | --- | --- |
+| `help_style_text_tab` | Caption panel **Text tab** (`AISS_FORCE_SUBTITLE_STYLE_POPUP=1`): font, size, alignment, line spacing, weight, color. | Font/size + alignment/spacing/weight/color controls. |
+| `help_style_background_effect_tabs` | Caption panel **Background** tab (box visibility, color, opacity) and **Effect** tab (border, shadow). | Background box + effect (border/shadow) controls. |
+| `help_style_save_srt` | The **Save** menu saving/sharing an **SRT**; note the plain-text vs speaker-color option in Settings. | The SRT save/share entry point. |
+| `help_style_export_video` | Caption panel **Export** tab — subtitles-only video vs burn-in video (MP4/MOV). | The video export options. |
+| `help_style_export_fcpxml` | The **FCPXML** menu: For iPad / For Mac + exclude-video mode. | The Final Cut export options. |
+
+---
+
+## Legal topics — NO screenshots
+
+`Privacy Policy` (`help-privacy-policy`, 10 slides) and `Open Source Notices`
+(`help-open-source-licenses`, 5 slides) are purely textual. Their slides keep
+`imageName: nil` and render as text-only cards. **Do not** create imagesets for
+them.
+
+## Summary
+
+- 36 feature-topic slides illustrated (Topic 1: 6, Topic 2: 6, Topic 3: 8,
+  Topic 4: 5, Topic 5: 6, Topic 6: 5).
+- 15 legal slides left `nil` (no image).
+- Add imagesets incrementally; each missing one is safe and simply stays
+  text-only until its PNG lands.
