@@ -12,7 +12,7 @@ import Foundation
 ///
 /// `BetaDeviceTestPlan` is a raw-value enum without `CaseIterable`, so the
 /// canonical set of plans lives here in `allPlans`. The unit test pins this to
-/// the 15 known raw values — adding a 16th plan without updating the catalog
+/// the 16 known raw values — adding a 17th plan without updating the catalog
 /// fails the test, which is the intended tripwire.
 nonisolated enum TestConsoleCatalog {
     /// A single runnable console item: one in-app beta device-test plan.
@@ -56,7 +56,7 @@ nonisolated enum TestConsoleCatalog {
     }
 
     /// Canonical list of every in-app plan, in console display order. Pinned by
-    /// the unit test to exactly the 15 `BetaDeviceTestPlan` cases.
+    /// the unit test to exactly the 16 `BetaDeviceTestPlan` cases.
     static let allPlans: [BetaDeviceTestPlan] = [
         .basicFeatures,
         .deviceRegression,
@@ -64,6 +64,7 @@ nonisolated enum TestConsoleCatalog {
         .realDeviceBasicValidation,
         .realDeviceFullValidation,
         .nlePlayback,
+        .nleClipEditingAssertions,
         .speechRecognition,
         .sttMenuActions,
         .sttInstalledSmallPrewarm,
@@ -126,6 +127,14 @@ nonisolated enum TestConsoleCatalog {
             plan: .nlePlayback,
             title: "NLE timeline playback",
             summary: "Retained-engine timeline playback follows the playhead without stalls.",
+            group: .editor,
+            usesPhotos: false,
+            requiresStagedMedia: true
+        ),
+        PlanItem(
+            plan: .nleClipEditingAssertions,
+            title: "NLE clip-editing assertions",
+            summary: "In-process forced-fixture proof of clip merge-proposal, merge-popup delete, and close-button selected-clip delete.",
             group: .editor,
             usesPhotos: false,
             requiresStagedMedia: true

@@ -318,6 +318,11 @@ extension ContentViewModel {
                 configuration: configuration,
                 proofLogger: proofLogger
             )
+        case .nleClipEditingAssertions:
+            await performNLEClipEditingAssertionsBetaDeviceTest(
+                configuration: configuration,
+                proofLogger: proofLogger
+            )
         case .speechRecognition:
             await performSpeechRecognitionBetaDeviceTest(
                 configuration: configuration,

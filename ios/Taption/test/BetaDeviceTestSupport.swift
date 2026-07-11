@@ -10,6 +10,7 @@ enum BetaDeviceTestPlan: String {
     case realDeviceBasicValidation = "real_device_basic_validation"
     case realDeviceFullValidation = "real_device_full_validation"
     case nlePlayback = "nle_playback"
+    case nleClipEditingAssertions = "nle_clip_editing_assertions"
     case speechRecognition = "speech_recognition"
     case sttMenuActions = "stt_menu_actions"
     case sttInstalledSmallPrewarm = "stt_installed_small_prewarm"
