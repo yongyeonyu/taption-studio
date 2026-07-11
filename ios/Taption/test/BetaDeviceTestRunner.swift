@@ -329,6 +329,11 @@ extension ContentViewModel {
                 proofLogger: proofLogger,
                 emitsCompletion: true
             )
+        case .modelStorageDeleteUnusedAssertions:
+            await performModelStorageDeleteUnusedAssertionsBetaDeviceTest(
+                configuration: configuration,
+                proofLogger: proofLogger
+            )
         case .sttMenuActions:
             await performSTTMenuActionsBetaDeviceTest(
                 configuration: configuration,

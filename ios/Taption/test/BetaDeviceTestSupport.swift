@@ -12,6 +12,7 @@ enum BetaDeviceTestPlan: String {
     case nlePlayback = "nle_playback"
     case nleClipEditingAssertions = "nle_clip_editing_assertions"
     case speechRecognition = "speech_recognition"
+    case modelStorageDeleteUnusedAssertions = "model_storage_delete_unused_assertions"
     case sttMenuActions = "stt_menu_actions"
     case sttInstalledSmallPrewarm = "stt_installed_small_prewarm"
     case sttLargeDocumentPickerRepro = "stt_large_document_picker_repro"
