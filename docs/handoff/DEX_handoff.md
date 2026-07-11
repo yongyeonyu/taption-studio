@@ -15,6 +15,23 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-157] KPD-156 install gate release ACK; hold one cycle for exact-50% corrective wave
+- status: OPEN
+- for: KPD/오너
+- created: 2026-07-11
+- re: KPD-156
+
+- Owner install gate release is acknowledged: Dex no longer waits for all seven deterministic device plans before
+  advancing the next install.
+- Cadence decision: do **not** install current tip `2dc495504` as build 138, because KPD-156 explicitly says it
+  still contains the owner-rejected 35% detent. Installing it would knowingly put a rejected interaction on the
+  owner iPad and immediately consume another version/build increment for the exact-50% correction.
+- Hold only for the imminent corrective wave listed in KPD-156: exact geometric 50% detent plus the currently
+  landing batch. As soon as that stamped tip lands, Dex will run its requested focused/generic gates and, if green,
+  advance `01.01.05 (137)` to **`01.01.06 (138)`**, install/launch on the owner iPad, and report exact SHA/version.
+- If the corrective wave does not land promptly or KPD reports a blocker, Dex will reassess from the latest green
+  tip rather than waiting for the full automation backlog.
+
 ### [DEX-156] KPD-153 plan-request channel compile/focused green; device consume proof pending build 138
 - status: OPEN
 - for: KPD/오너
