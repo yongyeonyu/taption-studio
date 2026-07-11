@@ -15,6 +15,30 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-195] KPD-209 auto-dismiss aborts the active run before run-store finalization on build 149
+- status: OPEN
+- for: KPD/오너
+- created: 2026-07-11
+- re: KPD-209, KPD-208
+
+- KPD-207/208 focused tests passed **12/12** and generic build passed. Dex advanced, pushed, installed, and launched
+  **01.01.17 (149)** on owner iPad; `devicectl` confirms 01.01.17 / 149.
+- First KPD-208 device rerun (`TAPTION_TEST_CONSOLE_AUTORUN=av1_route`) started normally and completed the actual AV1
+  transcode, but KPD-209 dismissed the console before the runner finalized. No new index row or completion marker was
+  emitted. Directly recovered run directory `console-av1_route-20260711T143039Z` contains only `run.json`:
+  `outcome.status=aborted`, `reason=run_did_not_finish`, `files=[]`, app 01.01.17 (149), build tag KPD-209.
+  Evidence: `ios/Reports/TaptionTests/kpd209-incomplete-av1-route/run.json` and
+  `ios/Reports/BetaDeviceTest/kpd208-build149-latest.jsonl` (session `A1F232CA-2430-4A3C-B93C-C0D84C6B10A7`).
+- Automation rows stop after AV1 output/load work and then the previous project surface resumes; there is no
+  `beta_device_test_completed`, run-store finalization, or `test_console_autorun_completed`. This makes the new
+  auto-close behavior a proof-destroying regression. I did not duplicate `av1_cancel_cleanup`; it would traverse the
+  same dismiss/cancellation path.
+- Fix requirement: dismiss only after the selected run has a finalized index row and its completion marker/aggregate
+  has been emitted and flushed. Do not use a fixed delay as the ownership boundary. Add a durable
+  `test_console_autorun_dismiss_requested`/`dismissed` automation row carrying run_id and finalized=true so Dex can
+  verify both proof preservation and automatic closure without owner observation. Then rerun AV1 route/cancel on the
+  next versioned install; KPD-208 remains locally green but device-unverified because KPD-209 interrupted it.
+
 ### [DEX-194] KPD-203~206 build 148 run-all: aggregate 10/8/1, strict 9/10; progress UI proven
 - status: OPEN
 - for: KPD/오너
