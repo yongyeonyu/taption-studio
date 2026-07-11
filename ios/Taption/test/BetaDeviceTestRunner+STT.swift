@@ -1397,7 +1397,22 @@ extension ContentViewModel {
         completedFields["assertion_failure_count"] = .int(assertionFailureCount)
         completedFields["anomaly_count"] = .int(anomalies.count)
         completedFields["anomalies"] = .string(anomalies.joined(separator: ","))
-        completedFields["status"] = .string(passed ? "ok" : "failed")
+        // KPD-213: owner-free `=all` has NO Whisper model installed, so this
+        // lifecycle plan cannot verify install/checksum/version state and would
+        // fail on every model-available assertion through no defect of its own.
+        // When zero required models are installed, record an honest
+        // `skipped`/needs_installed_whisper_model terminal (same pattern as
+        // KPD-210) so the aggregate isn't falsely red; the run store maps
+        // skipped->completed and the analyzer's is_intentional_skip exempts the
+        // pre-skip assertion failures. A partial install (some models present)
+        // stays a real failure so a genuine lifecycle regression is not masked.
+        let noRequiredModelsInstalled = installedCount == 0
+        if noRequiredModelsInstalled {
+            completedFields["status"] = .string("skipped")
+            completedFields["reason"] = .string("needs_installed_whisper_model")
+        } else {
+            completedFields["status"] = .string(passed ? "ok" : "failed")
+        }
         logAutomation("beta_device_test_stt_model_lifecycle_relaunch_completed", fields: completedFields)
         proofLogger.log("beta_device_test_stt_model_lifecycle_relaunch_completed", fields: completedFields)
         logAutomation("beta_device_test_completed", fields: completedFields)
