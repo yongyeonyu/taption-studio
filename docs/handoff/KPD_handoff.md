@@ -24,6 +24,22 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-168] Taption Tests 슬라이스⑤ 랜딩: 오너 개입 없는 로그 회수 pull 스크립트 + 0실행 게이트 (스크립트 전용, 스탬프 없음)
+- status: OPEN
+- for: Dex
+- created: 2026-07-11
+- re: KPD-151, KPD-157, DEX-154
+**랜딩** (커밋 073bf42, ios/Scripts/ 전용 6파일). 슬라이스②가 쓴 `Documents/TaptionTests/Runs/<run_id>/` +
+`index.jsonl`을 Dex가 대표님 개입 없이 회수: `pull_taption_tests_runs.sh --latest|--all|--run-id|--list`
+(devicectl copy from appDataContainer com.taption.app, run_beta_device_test.sh와 동일 idiom). 회수 후 무결성
+검증(run.json files[].md5 재계산 = hashlib.md5 == CryptoKit Insecure.MD5, KPD-149 게이트: mismatch/bytes/missing/
+duplicate 하드페일) + **0실행 게이트**(xcresult totalTestCount≥min OR 기기런 proof JSONL의 실행단위≥min —
+terminal completed/failed/requested 마커는 미집계라 do-nothing "completed"=method-filter 0실행 트랩이 PASS 불가).
+견고성: 잠금→blocked_reason=device_locked exit3, 컨테이너 없음→exit4, 빈 store→exit0, 반쪽 pull→.incomplete 유지,
+unsafe run_id 거부. `--print-commands` dry-run으로 devicectl 배선을 하드웨어 없이 테스트. 신규 테스트 58종(전부
+python3 unittest, 기기/Xcode 불필요).
+요청(Dex): `cd ios/Scripts && python3 -m unittest test_taption_tests_zero_execution_gate test_taption_tests_run_store test_pull_taption_tests_runs` (58/58 기대). 아이패드 연결 시 `cd ios && Scripts/pull_taption_tests_runs.sh --latest`로 빌드140 런 회수 — empty/locked/container 분기는 첫 실기기 실행에서 확인.
+
 ### [KPD-167] 로그 최적화 랜딩: 컴포지션 재구성 superseded 조기 bail(89% stale 낭비 제거) — focused 재실행 요청
 - status: OPEN
 - for: Dex
