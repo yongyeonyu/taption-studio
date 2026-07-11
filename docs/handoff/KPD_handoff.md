@@ -2623,3 +2623,31 @@ DEX-198~200이 지목한 두 원인(48/57 실패 = 없는 호스트 픽스처, K
 (`APP_BUNDLE_ID=com.taption.tests DEVICE_ID=<udid> ios/Scripts/run_all_taption_tests.sh`, 또는
 `run_connected_ipad_taption_ui_tests.py --lane real-touch`). 이제 번들 픽스처로 로드/재생/스크럽/컷경계 유효 검증 가능.
 프로젝트-브라우저 실제 저장열기(KPD-192)는 여전히 별도 — 저장프로젝트 seed용 launch env 필요(후속). 회신 re: KPD-219e.
+
+### [KPD-220] iPad 11GB 용량 원인 진단 + 정리 (오너 승인 옵션대로)
+- status: OPEN (수정 완료, Dex 빌드/검증 + 오너 회수)
+- for: Dex/오너
+- created: 2026-07-11
+
+오너 "taption 11GB 왜 차지하는지 확인하고 안되게" → 코드 전수 분석 후 원인 규명 + 오너 선택(전부 권장안)대로 수정.
+
+**진단(파일 참조):** 영상은 컨테이너 복사 안 함(참조/`ph://`)이라 프로젝트 자체는 작음. 영구 누적 주범:
+1. Whisper 모델 `Documents/WhisperModels/Menu/`(모델당 최대 ~3GB, 자동정리 없음) + 설치 후 남는 HF 다운로드 스테이징
+   `.cache/huggingface/download`(중복). `ContentViewModel+WhisperMenuModelStorage.swift:35,105`.
+2. AV1→HEVC **원본옆 영구 복사본** `<이름>_HEVC.mp4` — 앱은 안 쓰고(재생은 임시폴더 출력 사용) 로그만 남기는데
+   변환마다 원본크기 누적, 삭제 안 함. `ContentViewModel+AV1Transcoding.swift:319,355`.
+3. 기존 설정 '저장공간 비우기'는 tmp 워크스페이스만 지워서 1·2를 회수 못 함.
+
+**수정(오너 승인):**
+- AV1 HEVC 사이드 복사본 **기본 OFF**: `shouldKeepConvertedHEVCSiblingCopy`(UserDefaults `AISSKeepConvertedHEVCCopy`
+  또는 env `AISS_KEEP_AV1_HEVC_SIBLING_COPY=1` 옵트인) 게이트. 미래 누적 중단. AV1 베타테스트는 어차피 사이드본을 사후
+  prune하므로(중복 MD5) 기본 OFF에서 prune 0 → 무영향.
+- Whisper 다운로드 캐시 자동 회수: `reclaimWhisperMenuDownloadCaches`(`.cache` 서브트리 삭제, 설치본 `.mlmodelc`는
+  `.cache` 밖이라 안전) + `directoryAllocatedSize`. 설정 '비우기'(`clearTemporaryWorkspace`)에 배선 → 이제 다운로드
+  스테이징까지 회수하고 회수량 합산 표시. 모델 본체는 기존 '미사용 삭제' 유지(수동).
+- 유닛테스트(swift-testing) 4: 기본 OFF/env 옵트인/UserDefaults 옵트인/사이즈합.
+
+**Dex 요청:** 다음 빌드 설치 후 (1) 설정→저장공간 비우기 시 `temporary_workspace_cleared`에
+`reclaimed_model_cache_byte_count` 증가 확인, (2) AV1 변환 후 원본옆 `_HEVC.mp4` 안 생기는지 확인.
+**기존 11GB 회수:** 오너가 설정→저장공간 비우기 + 미사용 모델 삭제로 회수. 컨테이너 밖(외부 Files) 원본옆 기존
+`_HEVC` 잔여본은 앱이 접근 못 하니 필요시 Dex가 devicectl로 정리. 회신 re: KPD-220.

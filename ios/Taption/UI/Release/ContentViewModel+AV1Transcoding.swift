@@ -54,10 +54,19 @@ extension ContentViewModel {
 
                 self.isAV1TranscodingInProgress = false
                 self.av1TranscodingProgress = 1.0
-                let siblingOutputURL = self.copyAV1TranscodeOutputNextToSourceIfPossible(
-                    prompt: prompt,
-                    transcodedURL: outputURL
-                )
+                // KPD-220: the permanent `<name>_HEVC.mp4` copy next to the
+                // source is OFF by default (owner: it silently accumulated a
+                // full-size video per AV1 transcode and the app never used it —
+                // playback uses the temp-workspace output loaded below). Opt in
+                // with the `AISSKeepConvertedHEVCCopy` default or the
+                // `AISS_KEEP_AV1_HEVC_SIBLING_COPY` env when a persistent
+                // compatible copy next to the original is actually wanted.
+                let siblingOutputURL = Self.shouldKeepConvertedHEVCSiblingCopy()
+                    ? self.copyAV1TranscodeOutputNextToSourceIfPossible(
+                        prompt: prompt,
+                        transcodedURL: outputURL
+                    )
+                    : nil
                 let copiedOutputURL = self.copyForcedAV1TranscodeOutputIfNeeded(sourceURL: outputURL)
                 self.logAutomation(
                     "av1_transcode_completed",
@@ -314,6 +323,22 @@ extension ContentViewModel {
             )
             return nil
         }
+    }
+
+    /// Whether an AV1 transcode should also leave a permanent `<name>_HEVC.mp4`
+    /// next to the source. Default OFF (KPD-220): the app plays the
+    /// temp-workspace output, so this copy was pure, unbounded storage growth.
+    /// Re-enable per user via the `AISSKeepConvertedHEVCCopy` UserDefaults flag,
+    /// or per launch via `AISS_KEEP_AV1_HEVC_SIBLING_COPY=1` (used by the AV1
+    /// device test to still exercise the copy path).
+    nonisolated static func shouldKeepConvertedHEVCSiblingCopy(
+        userDefaults: UserDefaults = .standard,
+        environment: [String: String] = ProcessInfo.processInfo.environment
+    ) -> Bool {
+        if environment["AISS_KEEP_AV1_HEVC_SIBLING_COPY"] == "1" {
+            return true
+        }
+        return userDefaults.bool(forKey: "AISSKeepConvertedHEVCCopy")
     }
 
     private func copyAV1TranscodeOutputNextToSourceIfPossible(

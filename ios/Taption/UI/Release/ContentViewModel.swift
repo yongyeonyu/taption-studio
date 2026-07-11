@@ -1874,11 +1874,16 @@ final class ContentViewModel: ObservableObject {
         AutomationLogger.shared.resetSilently()
         InteractionDiagnosticsLogger.shared.discardBufferedRecords()
         let removedUsage = (try? TaptionTemporaryWorkspace.clear()) ?? .empty
+        // KPD-220: also reclaim redundant Whisper model download staging
+        // (`.cache/huggingface/download`), which the temp-workspace clear did
+        // NOT cover and which can hold GBs after model installs.
+        let reclaimedModelCacheBytes = ContentViewModel.reclaimWhisperMenuDownloadCaches()
         recentProjects = recentProjectStore.clear()
         temporaryWorkspaceUsage = TaptionTemporaryWorkspace.usage()
+        let totalReclaimedBytes = removedUsage.byteCount + reclaimedModelCacheBytes
         statusMessage = AppUIStrings.temporaryStorageClearedMessage(
             bytes: ByteCountFormatter.string(
-                fromByteCount: removedUsage.byteCount,
+                fromByteCount: totalReclaimedBytes,
                 countStyle: .file
             ),
             fileCount: removedUsage.fileCount
@@ -1888,6 +1893,7 @@ final class ContentViewModel: ObservableObject {
             fields: [
                 "removed_byte_count": .int(Int(removedUsage.byteCount)),
                 "removed_file_count": .int(removedUsage.fileCount),
+                "reclaimed_model_cache_byte_count": .int(Int(reclaimedModelCacheBytes)),
                 "recent_project_count": .int(recentProjects.count),
                 "recent_projects_cleared": .bool(true),
                 "status": .string("ok")
