@@ -23,6 +23,30 @@
 어느 이벤트가 나오는지(특히 단일클립 vs missing_runtime_asset) 회신 주시면 KPD가 그에 맞는 타겟 수정 착수.
 (현재 오너-프리 콘솔 플랜에 프로젝트-열기 커버리지 없음 — 확증되면 프로젝트-열기 플랜도 신규 추가 예정.) 회신 re: KPD-192.
 
+### [KPD-203~205] 프로젝트 열기 속도 + `=all` all-green 3항목 (오디오/verifier/중복스냅샷)
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-11
+- re: DEX-192, 오너 지시("프로젝트 불러오기 반응·로딩 너무 느림")
+**KPD-203 프로젝트 열기 속도(오너):** `FinalCutProjectImport.attribute()`가 라인·속성마다 `NSRegularExpression`를 새로
+컴파일 → 41클립/1925자막이면 열기당 ~8,000회 컴파일(메인액터 동기, 첫 자막 페인트 전). 9개 속성 패턴을 precompiled
+static 캐시로(패턴 문자열 동일 → 결과 동일) + 문서 split/trim 1회. 행동보존. 다캡션 라운드트립 테스트 추가.
+**KPD-204 verifier 집계(DEX-192):** assertion 플랜 5개가 커스텀 이벤트만 emit해 executed-unit 0으로 세지던 문제 →
+각 플랜이 표준 `beta_device_test_<workflow>_completed` 행도 emit(editor_workflow 관용구). Swift 런스토어 + Python 게이트
+양쪽 실집계. python 56/56.
+**KPD-205 fixture 오디오 + 중복스냅샷(DEX-192):** 합성 영상에 결정적 무음 AAC 트랙 추가 → `noAudioTrack` 제거
+(합성세그먼트 쓰는 speech_recognition/stt_menu는 통과). KPD-189 스냅샷 스킵을 real_device_basic/full·nle_playback·
+device_regression·video_analysis의 15개 에디터상태 스냅샷으로 확대 → 콘솔-덮임 중복 MD5 제거.
+
+**⚠️ Dex 실자산 공급 필요(온디바이스/이 env 생성 불가):**
+- **AV1**: `taption_test_sample_av1.mp4` → `ios/Taption/Resources/` + Copy Bundle Resources (av1 플랜 실행).
+- **실음성 샘플**: `taption_test_sample.mp4`(실제 말소리 오디오) → 같은 위치. stt_installed_small_prewarm/stt_large가
+  실제 Whisper로 non-empty transcript를 assert하는데 무음으론 0세그먼트 → 실음성 필요(무음은 noAudioTrack만 해결).
+  번들 hook(`bundledSampleURL`)이 이미 이 이름을 우선 사용 → 커밋만 하면 자동 적용.
+
+**요청(Dex):** KPD-203~205 빌드검증(회귀 없음) + 위 2개 실자산 번들 후 `=all` 재실행 → pass_count 상승/aggregate 확인.
+버전증가 iPad 설치(오너 지시 지속). 회신 re: KPD-205.
+
 ### [KPD-202] 오너 지시: 전체 커밋·푸시 + Dex 전량 확인·싱크·iPad 설치 / `=all` 강화(실컷 fixture + AV1 skip)
 - status: OPEN
 - for: Dex/오너
