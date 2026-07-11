@@ -932,4 +932,238 @@ extension ContentViewModelTests {
         #expect(model.subtitles.count == subtitleCountBeforeGapAdd + 1)
         #expect(model.canUndoSubtitleEdit == true)
     }
+
+    // MARK: - Edit-session playback selection follow (owner: 재생 중 하이라이트 즉시 전환)
+
+    @Test func editModePlaybackSelectionHandsOffImmediatelyAtBoundary() {
+        var syncedEvents: [[String: AutomationLogValue]] = []
+        var handoffEvents: [[String: AutomationLogValue]] = []
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            if event == "playback_active_subtitle_synced" {
+                syncedEvents.append(fields)
+            }
+            if event == "edit_mode_highlight_handoff" {
+                handoffEvents.append(fields)
+            }
+        })
+        let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
+        let second = SubtitleSegment(index: 2, start: 1, end: 2, text: "Second")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "edit-follow-boundary.mp4"
+        )
+        model.subtitles = [first, second]
+        model.selectedSubtitleID = first.id
+        model.isPlaying = true
+        model.playbackEditingSessionSelectionFollowActive = true
+        var publishedIDs: [UUID?] = []
+        let cancellable = model.$selectedSubtitleID
+            .dropFirst()
+            .sink { publishedIDs.append($0) }
+
+        #expect(model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 15) == true)
+        #expect(model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 45) == true)
+
+        withExtendedLifetime(cancellable) {
+            // The strip/editor highlight hands off at the boundary tick itself,
+            // not on the playback-stop flush.
+            #expect(model.selectedSubtitleID == second.id)
+            #expect(model.pendingPlaybackSelectionSyncID == nil)
+            #expect(model.activeSubtitleID == second.id)
+            #expect(publishedIDs == [second.id])
+            #expect(syncedEvents.last?["c107b_selection_sync_policy"] == .string("immediate"))
+            #expect(syncedEvents.last?["c107b_selected_subtitle_publish_deferred"] == .bool(false))
+            #expect(handoffEvents.count == 1)
+            #expect(handoffEvents.first?["handoff_action"] == .string("moved"))
+            #expect(handoffEvents.first?["previous_selected_id_present"] == .bool(true))
+            #expect(handoffEvents.first?["previous_selected_id"] == .string(first.id.uuidString))
+            #expect(handoffEvents.first?["next_active_id_present"] == .bool(true))
+            #expect(handoffEvents.first?["next_active_id"] == .string(second.id.uuidString))
+            #expect(handoffEvents.first?["keyboard_visible"] == .bool(true))
+            #expect(handoffEvents.first?["boundary_frame"] == .int(30))
+            // Frame 45 observed the frame-30 boundary: 15 frames at 30 fps.
+            #expect(handoffEvents.first?["elapsed_ms"] == .double(500))
+            #expect(handoffEvents.first?["selection_sync_policy"] == .string("immediate"))
+        }
+    }
+
+    @Test func editModePlaybackSelectionClearsInGapAndReacquiresNextSubtitleImmediately() {
+        var handoffEvents: [[String: AutomationLogValue]] = []
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            if event == "edit_mode_highlight_handoff" {
+                handoffEvents.append(fields)
+            }
+        })
+        let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
+        let second = SubtitleSegment(index: 2, start: 2, end: 3, text: "Second")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "edit-follow-gap.mp4"
+        )
+        model.subtitles = [first, second]
+        model.selectedSubtitleID = first.id
+        model.isPlaying = true
+        model.playbackEditingSessionSelectionFollowActive = true
+
+        #expect(model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 15) == true)
+        #expect(model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 45) == true)
+        #expect(model.selectedSubtitleID == nil)
+        #expect(model.pendingPlaybackSelectionSyncID == nil)
+
+        #expect(model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 75) == true)
+        #expect(model.selectedSubtitleID == second.id)
+        #expect(model.pendingPlaybackSelectionSyncID == nil)
+        #expect(handoffEvents.count == 2)
+        #expect(handoffEvents.first?["handoff_action"] == .string("cleared"))
+        #expect(handoffEvents.first?["next_active_id_present"] == .bool(true))
+        #expect(handoffEvents.last?["handoff_action"] == .string("moved"))
+        #expect(handoffEvents.last?["next_active_id"] == .string(second.id.uuidString))
+    }
+
+    @Test func editModePlaybackSelectionFollowKeepsSelectionAndActiveSubtitleAligned() {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
+        let second = SubtitleSegment(index: 2, start: 1, end: 2, text: "Second")
+        let third = SubtitleSegment(index: 3, start: 2, end: 3, text: "Third")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "edit-follow-sweep.mp4"
+        )
+        model.subtitles = [first, second, third]
+        model.isPlaying = true
+        model.playbackEditingSessionSelectionFollowActive = true
+        var publishedIDs: [UUID?] = []
+        let cancellable = model.$selectedSubtitleID
+            .dropFirst()
+            .sink { publishedIDs.append($0) }
+
+        for frame in stride(from: 0, through: 85, by: 5) {
+            _ = model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: frame)
+            // 아주 빠르고 정확하게: at every tick the timeline highlight
+            // (selectedSubtitleID) and the editor's active row
+            // (activeSubtitleID) must reference the same segment.
+            #expect(model.selectedSubtitleID == model.activeSubtitleID)
+            #expect(model.pendingPlaybackSelectionSyncID == nil)
+        }
+
+        withExtendedLifetime(cancellable) {
+            // Exactly one selection publish per segment entry — no double
+            // publishes and no deferred replays.
+            #expect(publishedIDs == [first.id, second.id, third.id])
+        }
+    }
+
+    @Test func editModePlaybackSelectionFollowStillHonorsArmedOverrideUntilPlaybackReachesIt() {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
+        let second = SubtitleSegment(index: 2, start: 2, end: 3, text: "Second")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "edit-follow-override.mp4"
+        )
+        model.subtitles = [first, second]
+        model.isPlaying = true
+        model.playbackEditingSessionSelectionFollowActive = true
+        model.selectedSubtitleID = second.id
+        model.armPlaybackSelectionOverride(for: second.id, expectedFrameRange: 60...90)
+
+        #expect(model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 15) == true)
+
+        // A just-selected editing row stays selected until playback actually
+        // reaches it (stale-callback guard), even in edit-session follow mode.
+        #expect(model.selectedSubtitleID == second.id)
+        #expect(model.pendingPlaybackSelectionSyncID == nil)
+    }
+
+    @Test func nonEditPlaybackKeepsDeferralAndEmitsNoHighlightHandoffDiagnostics() {
+        var handoffEvents: [[String: AutomationLogValue]] = []
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            if event == "edit_mode_highlight_handoff" {
+                handoffEvents.append(fields)
+            }
+        })
+        let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
+        let second = SubtitleSegment(index: 2, start: 1, end: 2, text: "Second")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "normal-playback-deferral.mp4"
+        )
+        model.subtitles = [first, second]
+        model.selectedSubtitleID = first.id
+        model.isPlaying = true
+
+        #expect(model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 15) == true)
+        #expect(model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 45) == true)
+
+        // C107b pinned contract: without an edit session the boundary crossing
+        // stays deferred and the handoff diagnostic stays silent.
+        #expect(model.selectedSubtitleID == first.id)
+        #expect(model.pendingPlaybackSelectionSyncID == second.id)
+        #expect(handoffEvents.isEmpty)
+    }
+
+    @Test func togglePlaybackPreservingEditingArmsSelectionFollowAndPauseClearsIt() {
+        let model = ContentViewModel(previewMode: false)
+        let asset = AVURLAsset(url: URL(fileURLWithPath: "/tmp/playback-edit-follow.mov"))
+        let video = PhotoLibraryVideoPlaybackAsset(
+            localIdentifier: "playback-edit-follow",
+            displayName: "Playback Edit Follow.mov",
+            asset: asset
+        )
+        model.loadPhotoLibraryVideo(video)
+        let segment = SubtitleSegment(index: 1, start: 0, end: 1, text: "Edit")
+        model.subtitles = [segment]
+        model.selectedSubtitleID = segment.id
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 10,
+            currentFrame: 0,
+            totalFrames: 300,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "Playback Edit Follow.mov"
+        )
+
+        model.togglePlayback(preservingSelectionForEditing: true)
+
+        #expect(model.isPlaying == true)
+        #expect(model.playbackEditingSessionSelectionFollowActive == true)
+        #expect(model.selectedSubtitleID == segment.id)
+
+        model.togglePlayback(preservingSelectionForEditing: true)
+
+        #expect(model.isPlaying == false)
+        #expect(model.playbackEditingSessionSelectionFollowActive == false)
+
+        // A normal (non-editing) start must not arm the follow mode.
+        model.togglePlayback()
+
+        #expect(model.isPlaying == true)
+        #expect(model.playbackEditingSessionSelectionFollowActive == false)
+    }
 }

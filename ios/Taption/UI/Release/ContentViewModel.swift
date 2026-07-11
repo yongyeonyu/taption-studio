@@ -535,6 +535,15 @@ final class ContentViewModel: ObservableObject {
     var playbackDebugAVOnlyCPUProbeTickCount = 0
     #endif
     var pendingPlaybackSelectionOverride: PendingPlaybackSelectionOverride?
+    /// True while the current playback session was started from a live subtitle
+    /// edit session (`togglePlayback(preservingSelectionForEditing: true)` —
+    /// keyboard up, editing target retained). Playback selection sync then
+    /// applies IMMEDIATELY at boundary crossings so the strip/editor highlight
+    /// hands off to the next segment the moment the playhead crosses it
+    /// (owner: 재생 중 하이라이트 즉시 전환), instead of holding the edit-cursor row
+    /// until pause. Non-edit playback keeps the C107b selection-publish
+    /// deferral contract untouched. Cleared when playback stops.
+    var playbackEditingSessionSelectionFollowActive = false
     let playbackController = VideoPlaybackUXController()
     let waveformLoader: @MainActor @Sendable (WaveformAsyncLoadRequest) -> Task<WaveformAsyncLoadResult, Never>
     let speechRegionLoader: @MainActor @Sendable (WaveformSpeechRegionLoadRequest) -> Task<WaveformSpeechRegionLoadResult, Never>

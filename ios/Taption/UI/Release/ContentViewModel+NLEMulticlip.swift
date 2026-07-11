@@ -3347,6 +3347,7 @@ extension ContentViewModel {
         if !preservingSelectionForEditing {
             selectedSubtitleID = nil
         }
+        playbackEditingSessionSelectionFollowActive = preservingSelectionForEditing
         let postSTTStartup = isPostSTTPlaybackPublishThrottleActive
         playbackController.play(
             emitsStartupDiagnostic: !postSTTStartup,

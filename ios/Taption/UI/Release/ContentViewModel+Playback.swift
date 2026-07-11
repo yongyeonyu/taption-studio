@@ -1053,6 +1053,7 @@ extension ContentViewModel {
             )
             return false
         }
+        let selectedSubtitleIDBeforeSelectionSync = selectedSubtitleID
         let selectionSyncPolicy = syncPlaybackSelectionForActiveSubtitleIfNeeded(
             nextID: nextID,
             projection: projection,
@@ -1079,6 +1080,13 @@ extension ContentViewModel {
         if isBoundaryTransaction {
             playbackBoundaryTransactionIndex += 1
             playbackActiveSubtitleBoundaryCrossingCount += 1
+            logEditModeHighlightHandoffIfNeeded(
+                previousSelectedID: selectedSubtitleIDBeforeSelectionSync,
+                nextActiveID: nextID,
+                projection: projection,
+                currentFrame: currentFrame,
+                selectionSyncPolicy: selectionSyncPolicy
+            )
         }
         let boundaryTransactionOrdinal = isBoundaryTransaction
             ? playbackBoundaryTransactionIndex
@@ -1325,6 +1333,7 @@ extension ContentViewModel {
         isPlaying
             && pendingPlaybackSelectionOverride == nil
             && !isSelectedSubtitleLoopPlaybackActive
+            && !playbackEditingSessionSelectionFollowActive
     }
 
     func shouldLogPlaybackActiveSubtitleSync(
@@ -1349,6 +1358,58 @@ extension ContentViewModel {
         }
 
         return deferPlaybackSelectionSyncIfNeeded(selectionID)
+    }
+
+    /// Edit-mode playback highlight-handoff diagnostics (owner directive):
+    /// one automation row per playback boundary crossing while an edit-session
+    /// playback is active, so device sessions can prove whether the
+    /// strip/editor highlight handed off (`moved`/`cleared`) or wrongly held
+    /// on the edit-cursor segment (`held`). Boundary transitions only — never
+    /// per-tick.
+    func logEditModeHighlightHandoffIfNeeded(
+        previousSelectedID: UUID?,
+        nextActiveID: UUID?,
+        projection: FrameClockSegmentProjection?,
+        currentFrame: Int,
+        selectionSyncPolicy: String
+    ) {
+        guard playbackEditingSessionSelectionFollowActive, isPlaying else { return }
+        let selectedAfterHandoff = selectedSubtitleID
+        let handoffAction: String
+        if selectedAfterHandoff == previousSelectedID {
+            handoffAction = "held"
+        } else if selectedAfterHandoff == nil {
+            handoffAction = "cleared"
+        } else {
+            handoffAction = "moved"
+        }
+        let fps = max(videoState.normalizedFPS, 1)
+        let boundaryFrame = projection?.lowerBound ?? currentFrame
+        let elapsedMS = Double(max(0, currentFrame - boundaryFrame)) / fps * 1_000
+        logAutomation(
+            "edit_mode_highlight_handoff",
+            fields: [
+                "previous_selected_id_present": .bool(previousSelectedID != nil),
+                "previous_selected_id": .string(previousSelectedID?.uuidString ?? ""),
+                "next_active_id_present": .bool(nextActiveID != nil),
+                "next_active_id": .string(nextActiveID?.uuidString ?? ""),
+                "selected_after_handoff_id": .string(selectedAfterHandoff?.uuidString ?? ""),
+                "handoff_action": .string(handoffAction),
+                // The model cannot observe UIKit keyboard frames. While the
+                // edit-session playback flag is armed, the keyboard is retained
+                // by contract: this playback route is only taken from a live
+                // editing session and the view's playback selection handler
+                // keeps keyboard retention active without moving the typing
+                // target.
+                "keyboard_visible": .bool(true),
+                "keyboard_visible_source": .string("editing_session_retention_contract"),
+                "elapsed_ms": .double((elapsedMS * 100).rounded() / 100),
+                "boundary_frame": .int(boundaryFrame),
+                "current_frame": .int(currentFrame),
+                "selection_sync_policy": .string(selectionSyncPolicy),
+                "status": .string("ok")
+            ]
+        )
     }
 
     @discardableResult
@@ -1535,6 +1596,7 @@ extension ContentViewModel {
             resetPlaybackVisualActiveSubtitleState()
             videoState = silentVideoState
             flushDeferredPlaybackSelectionSyncIfNeeded(reason: "playback_stopped")
+            playbackEditingSessionSelectionFollowActive = false
             let flushedTimelineCache = flushDeferredPlaybackTimelineCacheInvalidationIfNeeded(reason: "playback_stopped")
             flushDeferredPlayheadSnapCandidateRefreshIfNeeded(reason: "playback_stopped")
             if !flushedTimelineCache {

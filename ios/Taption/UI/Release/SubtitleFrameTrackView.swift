@@ -752,6 +752,30 @@ private struct SubtitleFrameTrackLocalizedPlaybackVisualLayer: View {
     }
 }
 
+/// Strip-highlight source for the edit-mode editing segment (owner: 재생 중
+/// 하이라이트 즉시 전환). While playback runs, the keyboard/typing target stays
+/// pinned to the editing row, but its highlight chrome must hand off to the
+/// active/selected subtitle at each boundary instead of holding the
+/// edit-cursor row (editing/selected/active resolve to IDENTICAL chrome in
+/// `SegmentTimelineChromeStyleResolver.isActive`, so a pinned editing ID reads
+/// as a stuck highlight). Paused — or during selected-subtitle loop playback,
+/// where the loop row IS the editing row — the editing chrome renders as
+/// before. This feeds only the PAINT sites (fill/chrome/static signature);
+/// structural uses (inline text editor mount, critical-segment partition, tap
+/// routing) keep the real editing ID so the keyboard never drops.
+nonisolated enum SubtitleTimelineEditingHighlightPolicy {
+    static func renderedEditingHighlightID(
+        editingSubtitleID: UUID?,
+        isPlaying: Bool,
+        isSelectedSubtitleLoopPlaybackActive: Bool
+    ) -> UUID? {
+        guard isPlaying, !isSelectedSubtitleLoopPlaybackActive else {
+            return editingSubtitleID
+        }
+        return nil
+    }
+}
+
 struct SubtitleFrameTrackView: View, Equatable {
     let context: TimelinePresentationContext
     let callbacks: TimelineInteractionCallbacks
@@ -988,6 +1012,11 @@ struct SubtitleFrameTrackView: View, Equatable {
                 gestureManager.activeSelectionMoveDragKey == nil
             let renderedActiveSubtitleID = usesLocalizedPlaybackVisualTransaction ? nil : context.activeSubtitleID
             let renderedSelectedSubtitleID = usesLocalizedPlaybackVisualTransaction ? nil : context.selectedSubtitleID
+            let renderedEditingHighlightSubtitleID = SubtitleTimelineEditingHighlightPolicy.renderedEditingHighlightID(
+                editingSubtitleID: context.editingSubtitleID,
+                isPlaying: context.isPlaying,
+                isSelectedSubtitleLoopPlaybackActive: context.isSelectedSubtitleLoopPlaybackActive
+            )
             let normalRenderFrameRange = SubtitleSegmentRenderWindow.visibleFrameRangeWithViewportPadding(
                 for: layout,
                 totalFrames: totalFrames
@@ -1377,7 +1406,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                 renderBlocks: staticRenderBlocks,
                 activeSubtitleID: renderedActiveSubtitleID,
                 selectedSubtitleID: renderedSelectedSubtitleID,
-                editingSubtitleID: context.editingSubtitleID,
+                editingSubtitleID: renderedEditingHighlightSubtitleID,
                 mergePreviewCandidateSegmentIDs: renderedMergePreviewCandidateSegmentIDs,
                 usesWhiteMode: editorInterfaceSettings.whiteModeEnabled
             )
@@ -1434,7 +1463,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                     segment: blockLayout.block.segment,
                     activeSubtitleID: renderedActiveSubtitleID,
                     selectedSubtitleID: renderedSelectedSubtitleID,
-                    editingSubtitleID: context.editingSubtitleID,
+                    editingSubtitleID: renderedEditingHighlightSubtitleID,
                     mergePreviewCandidateSegmentIDs: renderedMergePreviewCandidateSegmentIDs
                 ) else { return nil }
                 let overlayX = blockLayout.block.segment.isGap ? blockLayout.startX : blockLayout.visualX
@@ -1800,7 +1829,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                         surfaces: viewportStaticFillSurfaces,
                         activeSubtitleID: renderedActiveSubtitleID,
                         selectedSubtitleID: renderedSelectedSubtitleID,
-                        editingSubtitleID: context.editingSubtitleID,
+                        editingSubtitleID: renderedEditingHighlightSubtitleID,
                         overlappingSubtitleIDs: renderedOverlapSegmentIDs,
                         boundaryDragAdjustedSegmentIDs: renderedBoundaryDragAdjustedSegmentIDsForDisplay,
                         longPressSelectedSegmentIDs: renderedLongPressSelectionIDs,
@@ -1831,7 +1860,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                     playheadTailPrimitives: viewportPlayheadTailPrimitives,
                     activeSubtitleID: renderedActiveSubtitleID,
                     selectedSubtitleID: renderedSelectedSubtitleID,
-                    editingSubtitleID: context.editingSubtitleID,
+                    editingSubtitleID: renderedEditingHighlightSubtitleID,
                     mergePreviewCandidateSegmentIDs: renderedMergePreviewCandidateSegmentIDs,
                     playheadVisualState: context.playheadVisualState,
                     whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
@@ -2039,7 +2068,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                         segment: blockLayout.block.segment,
                         activeSubtitleID: renderedActiveSubtitleID,
                         selectedSubtitleID: renderedSelectedSubtitleID,
-                        editingSubtitleID: context.editingSubtitleID,
+                        editingSubtitleID: renderedEditingHighlightSubtitleID,
                         overlappingSubtitleIDs: renderedOverlapSegmentIDs,
                         boundaryDragAdjustedSegmentIDs: renderedBoundaryDragAdjustedSegmentIDsForDisplay,
                         longPressSelectedSegmentIDs: renderedLongPressSelectionIDs,
