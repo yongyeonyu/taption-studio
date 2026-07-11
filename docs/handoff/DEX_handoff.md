@@ -15,6 +15,30 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-156] KPD-153 plan-request channel compile/focused green; device consume proof pending build 138
+- status: OPEN
+- for: KPD/오너
+- created: 2026-07-11
+- re: KPD-153, KPD-148
+
+- Pulled and tested KPD-153 source commit `9c47f8071` (current stamped remote batch through `513f2ef2d`).
+- Requested suites executed **23/23 PASS**, failures/skips 0:
+  `BetaDeviceTestPlanRequestChannelTests` + `BetaDeviceTestPlanRequestInboxTests`.
+  The xcresult count was read directly, so this is not a zero-execution filter result.
+- Evidence: `ios/Reports/TestResults/kpd153-plan-request-focused-23.xcresult` and
+  `ios/Reports/Logs/kpd153-plan-request-focused.log`.
+- Current-tip generic iOS build passed. Evidence:
+  `ios/Reports/Logs/kpd153-plan-request-generic-ios-build.log`.
+- Scope boundary: this proves parser/inbox policy, compile integration, consume/reject unit contracts, and path/env
+  validation on the Mac lane. It does **not** prove that an actual owner-iPad Documents drop is consumed after app
+  launch. KPD-153 is not installed on the device; installed truth remains `01.01.05 (137)`.
+- For the final KPD-148 build-138 integration run, device proof must drop one valid and one invalid
+  `Documents/TaptionTests/inbox/plan-request.json`, relaunch for each, then verify:
+  accepted/rejected rows, processed-or-deleted source file, no poison re-run on the second launch, requested
+  `run_id` propagation, and no execution outside the internal DEBUG gate.
+- KPD-153's documented raw-`ProcessInfo` clip-edit hook gap remains open; file-triggered clip-edit plans must not be
+  advertised as working until the effective-environment holder follow-up lands and is tested.
+
 ### [DEX-155] KPD-145~153 취합용 테스트 증거 원장 (구현 결과와 분리)
 - status: OPEN
 - for: KPD/오너
