@@ -10,7 +10,7 @@ import XCTest
 ///
 /// This test launches the multi-clip fixture (which seeds cut boundaries at the
 /// clip joins), then:
-///   1. reads the anchored frame of the first ruler cut-boundary pin,
+///   1. reads the owner model's cut-boundary frames through a test-only seam,
 ///   2. performs a REAL press-and-drag of that pin to a new x, and asserts its
 ///      anchored frame CHANGED (the boundary moved — the core complaint), and
 ///   3. long-presses an empty stretch of the ruler and asserts a NEW pin appears
@@ -39,7 +39,8 @@ final class CutBoundaryDragUITests: XCTestCase {
             ?? (NSTemporaryDirectory() as NSString).appendingPathComponent("cut_boundary_drag_series.jsonl")
     }
 
-    private let pinIdentifierPrefix = "handle.cut_boundary_pin."
+    private let rulerGestureIdentifier = "debug.cut_boundary_ruler_gesture"
+    private let modelStateIdentifier = "debug.cut_boundary_model_state"
 
     override func setUpWithError() throws {
         continueAfterFailure = false
@@ -56,29 +57,43 @@ final class CutBoundaryDragUITests: XCTestCase {
         let editorReady = app.descendants(matching: .any)["panel.global_canvas"].firstMatch
         XCTAssertTrue(editorReady.waitForExistence(timeout: 15), "Editor not ready: panel.global_canvas missing")
 
-        let firstPin = app.descendants(matching: .any)[pinIdentifierPrefix + "0"].firstMatch
+        let rulerGesture = activeRulerGesture(app)
         XCTAssertTrue(
-            firstPin.waitForExistence(timeout: 10),
-            "Missing ruler cut-boundary pin (expose flag off, or the multi-clip fixture seeded no boundaries)"
+            rulerGesture.waitForExistence(timeout: 10),
+            "Missing cut-boundary ruler gesture seam (expose flag off, or fixture not ready)"
         )
+        let modelState = app.descendants(matching: .any)[modelStateIdentifier].firstMatch
+        XCTAssertTrue(modelState.waitForExistence(timeout: 10), "Missing cut-boundary model-state seam")
 
-        let beforeFrame = parseFrame(String(describing: firstPin.value ?? ""))
-        XCTAssertNotNil(beforeFrame, "Could not read the pin's anchored frame from its a11y value")
+        let beforeFrames = cutBoundaryModelFrames(app)
+        XCTAssertFalse(beforeFrames.isEmpty, "Could not read frames from the model-state seam")
 
         let beforeScreenshot = XCUIScreen.main.screenshot()
         attach(beforeScreenshot, named: "cut-boundary-drag-before")
 
-        let pinCountBefore = cutBoundaryPinCount(app)
+        let pinCountBefore = beforeFrames.count
         XCTAssertGreaterThanOrEqual(pinCountBefore, 1, "Expected at least one seeded cut boundary")
 
-        // Real gesture: press-and-drag the pin to the right. A brief press (not a
-        // stationary long-press) commits a MOVE through the ruler's drag gesture.
-        // DEX-206: the earlier short drag left the frame unchanged (100->100).
-        // Arm with a longer press, drag farther, and HOLD at the end so the
-        // SwiftUI DragGesture.onEnded fires with the moved location (a bare
-        // thenDragTo can end before the tracked move commits).
-        let start = firstPin.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        let dragTarget = start.withOffset(CGVector(dx: 140, dy: 0))
+        // The multi-clip fixture keeps an exact boundary at the center of the
+        // active ruler. Target the gesture-owning overlay itself; a pin element
+        // may belong to a sibling retained render instance during transition.
+        let appFrame = app.frame
+        let rulerFrame = rulerGesture.frame
+        let startOffsetX: CGFloat = 0.5
+        let dragDeltaX: CGFloat = -140
+        let startPoint = CGPoint(x: rulerFrame.midX, y: rulerFrame.midY)
+        let start = rulerGesture.coordinate(
+            withNormalizedOffset: CGVector(dx: startOffsetX, dy: 0.5)
+        )
+        let dragTarget = start.withOffset(CGVector(dx: dragDeltaX, dy: 0))
+        attachDragGeometry(
+            appFrame: appFrame,
+            pinFrame: rulerFrame,
+            startOffsetX: startOffsetX,
+            resolvedStartPoint: startPoint,
+            dragDeltaX: dragDeltaX,
+            pinIsHittable: rulerGesture.isHittable
+        )
         start.press(
             forDuration: 0.25,
             thenDragTo: dragTarget,
@@ -87,13 +102,21 @@ final class CutBoundaryDragUITests: XCTestCase {
         )
 
         // Assert the boundary MOVED: the first pin's anchored frame changed.
-        let afterFrame = waitForPinFrameChange(firstPin, from: beforeFrame, timeout: 5)
-        XCTAssertNotNil(afterFrame, "Cut-boundary pin frame did not change after a real drag (boundary stuck)")
-        if let before = beforeFrame, let after = afterFrame {
-            XCTAssertGreaterThan(
+        let afterFrames = waitForModelFramesChange(app, from: beforeFrames, timeout: 5)
+        XCTAssertNotEqual(
+            afterFrames,
+            beforeFrames,
+            "No cut-boundary pin changed after a real drag (before=\(beforeFrames) after=\(afterFrames))"
+        )
+        let removedFrames = beforeFrames.filter { !afterFrames.contains($0) }
+        let addedFrames = afterFrames.filter { !beforeFrames.contains($0) }
+        XCTAssertEqual(removedFrames.count, 1, "Expected one moved source frame: \(removedFrames)")
+        XCTAssertEqual(addedFrames.count, 1, "Expected one moved target frame: \(addedFrames)")
+        if let before = removedFrames.first, let after = addedFrames.first {
+            XCTAssertLessThan(
                 after,
                 before,
-                "Dragging the pin right should increase its anchored frame (before=\(before) after=\(after))"
+                "The synthesized ruler drag moved left, so its committed frame must decrease (before=\(before) after=\(after))"
             )
         }
 
@@ -101,11 +124,17 @@ final class CutBoundaryDragUITests: XCTestCase {
         attach(afterScreenshot, named: "cut-boundary-drag-after")
 
         // Real gesture: long-press an empty stretch of the ruler to ADD a boundary.
-        let addAnchor = firstPin.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-            .withOffset(CGVector(dx: 150, dy: 0))
+        // The original edge location is empty after the pin moves inward, so it
+        // is a deterministic add target that cannot collide with the moved pin.
+        let addAnchor = app.coordinate(
+            withNormalizedOffset: CGVector(
+                dx: 0.5,
+                dy: (startPoint.y - appFrame.minY) / max(appFrame.height, 1)
+            )
+        )
         addAnchor.press(forDuration: 0.7)
 
-        let pinCountAfter = waitForPinCount(app, greaterThan: pinCountBefore, timeout: 5)
+        let pinCountAfter = waitForModelFrameCount(app, greaterThan: pinCountBefore, timeout: 5)
         attach(XCUIScreen.main.screenshot(), named: "cut-boundary-after-add")
         XCTAssertGreaterThan(
             pinCountAfter,
@@ -114,8 +143,8 @@ final class CutBoundaryDragUITests: XCTestCase {
         )
 
         try writeDragSeries(
-            beforeFrame: beforeFrame ?? -1,
-            afterFrame: afterFrame ?? (beforeFrame ?? -1),
+            beforeFrame: removedFrames.first ?? -1,
+            afterFrame: addedFrames.first ?? -1,
             pinCountBefore: pinCountBefore,
             pinCountAfter: pinCountAfter
         )
@@ -144,51 +173,97 @@ final class CutBoundaryDragUITests: XCTestCase {
         return app
     }
 
-    private func cutBoundaryPinCount(_ app: XCUIApplication) -> Int {
-        let predicate = NSPredicate(format: "identifier BEGINSWITH %@", pinIdentifierPrefix)
-        return app.descendants(matching: .any).matching(predicate).count
+    private func cutBoundaryModelFrames(_ app: XCUIApplication) -> [Int] {
+        let state = app.descendants(matching: .any)[modelStateIdentifier].firstMatch
+        guard state.exists else { return [] }
+        return parseFramesValue(state.value)
     }
 
-    private func waitForPinCount(
+    private func activeRulerGesture(_ app: XCUIApplication) -> XCUIElement {
+        let query = app.descendants(matching: .any).matching(identifier: rulerGestureIdentifier)
+        var best = query.firstMatch
+        var bestFrameCount = -1
+        for index in 0..<query.count {
+            let candidate = query.element(boundBy: index)
+            if candidate.exists, candidate.isHittable, candidate.frame.width > 100 {
+                let frameCount = parseFramesValue(candidate.value).count
+                if frameCount >= bestFrameCount {
+                    best = candidate
+                    bestFrameCount = frameCount
+                }
+            }
+        }
+        return best
+    }
+
+    private func parseFramesValue(_ rawValue: Any?) -> [Int] {
+        String(describing: rawValue ?? "")
+            .split(whereSeparator: { !$0.isNumber })
+            .compactMap { Int($0) }
+            .sorted()
+    }
+
+    private func waitForModelFrameCount(
         _ app: XCUIApplication,
         greaterThan baseline: Int,
         timeout: TimeInterval
     ) -> Int {
         let deadline = Date().addingTimeInterval(timeout)
-        var latest = cutBoundaryPinCount(app)
+        var latest = cutBoundaryModelFrames(app).count
         while Date() < deadline {
-            latest = cutBoundaryPinCount(app)
+            latest = cutBoundaryModelFrames(app).count
             if latest > baseline { return latest }
             RunLoop.current.run(until: Date().addingTimeInterval(0.1))
         }
         return latest
     }
 
-    private func waitForPinFrameChange(
-        _ pin: XCUIElement,
-        from beforeFrame: Int?,
+    private func waitForModelFramesChange(
+        _ app: XCUIApplication,
+        from beforeFrames: [Int],
         timeout: TimeInterval
-    ) -> Int? {
+    ) -> [Int] {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
-            if pin.exists, let current = parseFrame(String(describing: pin.value ?? "")) {
-                if current != beforeFrame { return current }
-            }
+            let current = cutBoundaryModelFrames(app)
+            if current != beforeFrames { return current }
             RunLoop.current.run(until: Date().addingTimeInterval(0.05))
         }
-        if pin.exists { return parseFrame(String(describing: pin.value ?? "")) }
-        return nil
-    }
-
-    /// Extracts the first integer from a "frame <n> kind <k>" a11y value.
-    private func parseFrame(_ value: String) -> Int? {
-        let digits = value.drop { !$0.isNumber }.prefix { $0.isNumber }
-        return Int(digits)
+        return cutBoundaryModelFrames(app)
     }
 
     private func attach(_ screenshot: XCUIScreenshot, named name: String) {
         let attachment = XCTAttachment(screenshot: screenshot)
         attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    private func attachDragGeometry(
+        appFrame: CGRect,
+        pinFrame: CGRect,
+        startOffsetX: CGFloat,
+        resolvedStartPoint: CGPoint,
+        dragDeltaX: CGFloat,
+        pinIsHittable: Bool
+    ) {
+        let payload: [String: Any] = [
+            "app_frame": NSCoder.string(for: appFrame),
+            "pin_frame": NSCoder.string(for: pinFrame),
+            "pin_mid_x": pinFrame.midX,
+            "start_offset_x": startOffsetX,
+            "resolved_start_x": resolvedStartPoint.x,
+            "resolved_start_y": resolvedStartPoint.y,
+            "drag_delta_x": dragDeltaX,
+            "pin_is_hittable": pinIsHittable,
+            "drag_direction": dragDeltaX > 0 ? "right_inward" : "left_inward"
+        ]
+        guard let data = try? JSONSerialization.data(
+            withJSONObject: payload,
+            options: [.prettyPrinted, .sortedKeys]
+        ) else { return }
+        let attachment = XCTAttachment(data: data, uniformTypeIdentifier: "public.json")
+        attachment.name = "cut-boundary-drag-geometry"
         attachment.lifetime = .keepAlways
         add(attachment)
     }

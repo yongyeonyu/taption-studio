@@ -45,17 +45,21 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .landscapeLeft
+        attachLifecycle(stage: "setup_completed")
     }
 
     @MainActor
     func testOpeningProjectLoadsVideoAndPlayheadIsUsable() throws {
+        attachLifecycle(stage: "before_app_launch")
         let app = launchProjectFixture()
+        attachLifecycle(stage: "after_app_launch", app: app)
 
         // DEX-203: `screen.editor` is a `.contain` container that does not
         // reliably surface as a queryable element; its child `panel.global_canvas`
         // does, so use it as the editor-ready seam.
         let editorReady = app.descendants(matching: .any)["panel.global_canvas"].firstMatch
         XCTAssertTrue(editorReady.waitForExistence(timeout: 15), "Editor not ready: panel.global_canvas missing")
+        attachLifecycle(stage: "editor_ready", app: app)
 
         let frameLabel = app.descendants(matching: .any)["label.video.frame"].firstMatch
         XCTAssertTrue(frameLabel.waitForExistence(timeout: 12), "Missing label.video.frame after project open")
@@ -159,6 +163,24 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
     private func attach(_ screenshot: XCUIScreenshot, named name: String) {
         let attachment = XCTAttachment(screenshot: screenshot)
         attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    private func attachLifecycle(stage: String, app: XCUIApplication? = nil) {
+        let payload: [String: Any] = [
+            "event": "project_open_test_lifecycle",
+            "stage": stage,
+            "runner_pid": ProcessInfo.processInfo.processIdentifier,
+            "app_state": app.map { String(describing: $0.state) } ?? "not_created",
+            "timestamp": ISO8601DateFormatter().string(from: Date())
+        ]
+        guard let data = try? JSONSerialization.data(
+            withJSONObject: payload,
+            options: [.prettyPrinted, .sortedKeys]
+        ) else { return }
+        let attachment = XCTAttachment(data: data, uniformTypeIdentifier: "public.json")
+        attachment.name = "project-open-lifecycle-\(stage)"
         attachment.lifetime = .keepAlways
         add(attachment)
     }

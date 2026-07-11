@@ -94,6 +94,36 @@ struct TimelineRulerCutBoundaryHandlePolicyTests {
         #expect(hit?.kind == .exact)
     }
 
+    @Test func scrubOverlayYieldsOnlyAroundVisibleRulerHandlesIncludingEdgePins() {
+        let handles = [
+            TimelineRulerCutBoundaryHandle(frame: 0, x: -40, kind: .exact),
+            TimelineRulerCutBoundaryHandle(frame: 60, x: 600, kind: .detected),
+            TimelineRulerCutBoundaryHandle(frame: 120, x: 1_366, kind: .exact),
+            TimelineRulerCutBoundaryHandle(frame: 180, x: 1_420, kind: .exact)
+        ]
+        let rects = TimelineRulerCutBoundaryHandlePolicy.scrubExclusionRects(
+            handles: handles,
+            rulerHeight: 44,
+            viewportSize: CGSize(width: 1_366, height: 300)
+        )
+
+        #expect(rects.count == 2)
+        #expect(rects[0].contains(CGPoint(x: 600, y: 20)))
+        #expect(rects[1].contains(CGPoint(x: 1_363, y: 20)))
+        #expect(!rects[0].contains(CGPoint(x: 600, y: 60)))
+    }
+
+    @Test func boundaryEditingYieldsTheWholeRulerToDragAndLongPressGestures() {
+        let rect = TimelineRulerCutBoundaryHandlePolicy.rulerScrubExclusionRect(
+            rulerHeight: 45,
+            viewportSize: CGSize(width: 1_366, height: 300)
+        )
+
+        #expect(rect == CGRect(x: 0, y: 0, width: 1_366, height: 45))
+        #expect(rect?.contains(CGPoint(x: 683, y: 23)) == true)
+        #expect(rect?.contains(CGPoint(x: 683, y: 60)) == false)
+    }
+
     // MARK: - 3. Drag x -> frame, clamped, using SOURCE fps semantics
 
     @Test func dragXResolvesToFrameUsingSourceFpsForNon30FpsClips() {

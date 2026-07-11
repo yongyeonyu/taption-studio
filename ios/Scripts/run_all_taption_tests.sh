@@ -130,7 +130,14 @@ if [[ "$DRY_RUN" == "1" ]]; then
     log "DRY_RUN: configured TAPTION_UI_TEST_BENCH_VIDEO unreadable ($TAPTION_UI_TEST_BENCH_VIDEO)"; missing=1
   fi
   log "DRY_RUN: LANE B would launch $APP_BUNDLE_ID with TAPTION_TEST_CONSOLE_AUTORUN=$CONSOLE_AUTORUN"
-  log "DRY_RUN: LANE A would run run_connected_ipad_taption_ui_tests.py --lane real-touch --device-id $DEVICE_ID"
+  dry_run_realtouch_args=(--lane real-touch)
+  if [[ -n "${TESTS:-}" ]]; then
+    IFS=',' read -r -a dry_run_tests <<<"$TESTS"
+    for test_filter in "${dry_run_tests[@]}"; do
+      [[ -n "$test_filter" ]] && dry_run_realtouch_args+=(--test-filter "$test_filter")
+    done
+  fi
+  log "DRY_RUN: LANE A would run run_connected_ipad_taption_ui_tests.py ${dry_run_realtouch_args[*]} --device-id $DEVICE_ID"
   [[ "$KEEP_RUNNER" == "1" ]] || log "DRY_RUN: would uninstall $RUNNER_BUNDLE_ID after LANE A"
   # Prove the aggregator end-to-end on a synthetic lane summary.
   printf '{"lane":"dry-run","counts":{"passed":1,"failed":0,"skipped":0,"unknown":0},"per_test":[{"name":"wiring_ok","outcome":"passed"}]}\n' \
@@ -235,7 +242,7 @@ real_touch_lane() {
   # comma-separated list of -only-testing filters
   # (e.g. TaptionUITests/PlaybackMotionUITests). When set, run EXACTLY those;
   # otherwise run the full LANE A manifest.
-  local -a filter_args=()
+  local -a selected_filter_args=()
   # KPD-226: honor an in-app selection. When REQUEST_FROM_APP=1, pull the request
   # KPD/Dex saved by tapping tiles in the Taption Tests app and run EXACTLY those.
   if [[ "${REQUEST_FROM_APP:-0}" == "1" && -z "${TESTS:-}" ]]; then
@@ -247,29 +254,29 @@ real_touch_lane() {
         --destination "$req" >"$dir/request-pull.log" 2>&1; then
       # Map requested tile keys (XCUITest class names) -> -only-testing filters.
       while IFS= read -r key; do
-        [[ -n "$key" ]] && filter_args+=(--test-filter "TaptionUITests/$key")
+        [[ -n "$key" ]] && selected_filter_args+=(--test-filter "TaptionUITests/$key")
       done < <(python3 -c 'import json,sys; print("\n".join(json.load(open(sys.argv[1])).get("requested",[])))' "$req" 2>/dev/null)
     fi
-    if (( ${#filter_args[@]} )); then
-      log "real-touch: honoring in-app request (${#filter_args[@]} test(s) selected in Taption Tests)"
+    if (( ${#selected_filter_args[@]} )); then
+      log "real-touch: honoring in-app request ($((${#selected_filter_args[@]} / 2)) test(s) selected in Taption Tests)"
     else
       log "real-touch: REQUEST_FROM_APP set but no in-app request found; falling back to full manifest"
     fi
   fi
-  if (( ${#filter_args[@]} )); then
+  if (( ${#selected_filter_args[@]} )); then
     : # already populated from the in-app request
   elif [[ -n "${TESTS:-}" ]]; then
     local IFS=','
     for t in $TESTS; do
-      [[ -n "$t" ]] && filter_args+=(--test-filter "$t")
+      [[ -n "$t" ]] && selected_filter_args+=(--test-filter "$t")
     done
     log "real-touch: fixture preflight OK; running SELECTED tests: $TESTS"
   else
-    filter_args+=(--lane real-touch)
     log "real-touch: fixture preflight OK ($BENCH_FIXTURE); running full LANE A manifest via xcodebuild test"
   fi
   python3 "$ROOT_DIR/Scripts/run_connected_ipad_taption_ui_tests.py" \
-    "${filter_args[@]}" \
+    --lane real-touch \
+    "${selected_filter_args[@]}" \
     --device-id "$DEVICE_ID" \
     --report-dir "$dir" >"$dir/run.log" 2>&1
   local status=$?

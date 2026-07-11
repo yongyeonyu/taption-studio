@@ -8,6 +8,22 @@ import Testing
 
 @MainActor
 extension ContentViewModelTests {
+    @Test func whisperPreparationProgressCreepsWithoutRegressingPacketProgress() {
+        var progress = ContentViewModel.whisperMenuInitialRecognitionProgress
+        for _ in 0..<20 {
+            progress = ContentViewModel.nextWhisperMenuPreparationDisplayProgress(current: progress)
+        }
+        #expect(progress == ContentViewModel.whisperMenuPreparationProgressCeiling)
+        #expect(ContentViewModel.whisperMenuRecognitionDisplayProgress(
+            reported: 0.10,
+            current: progress
+        ) == progress)
+        #expect(ContentViewModel.whisperMenuRecognitionDisplayProgress(
+            reported: 0.42,
+            current: progress
+        ) == 0.42)
+    }
+
     @Test func whisperMenuSelectsThreeModelsAndStartRequiresVideo() throws {
         var events: [String] = []
         let model = ContentViewModel(previewMode: false, automationLogger: { event, _ in

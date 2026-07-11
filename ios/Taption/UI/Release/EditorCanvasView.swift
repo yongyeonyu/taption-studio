@@ -796,6 +796,19 @@ struct EditorCanvasView: View {
         }
         .background(editorInterfaceSettings.palette.appBackground)
         .environment(\.editorInterfaceSettings, editorInterfaceSettings)
+        .overlay(alignment: .topLeading) {
+            if TimelineRulerCutBoundaryPinAccessibilityPolicy.isExposed {
+                let frames = timelineCutBoundaryCandidates.candidates.map(\.frame).sorted()
+                let value = frames.map(String.init).joined(separator: ",")
+                Color.clear
+                    .frame(width: 1, height: 1)
+                    .id("cut-boundary-model-state-\(value)")
+                    .accessibilityElement()
+                    .accessibilityIdentifier("debug.cut_boundary_model_state")
+                    .accessibilityValue("frames \(value)")
+                    .allowsHitTesting(false)
+            }
+        }
         .overlay {
             EditorMultiFingerUndoRedoGestureLayer(
                 onUndo: onUndoSubtitleEdit,

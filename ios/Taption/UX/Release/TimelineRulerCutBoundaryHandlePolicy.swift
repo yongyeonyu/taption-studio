@@ -42,6 +42,7 @@ nonisolated struct TimelineRulerCutBoundaryHandle: Equatable, Sendable {
 ///    `pointsPerSecond == pointsPerFrame * fps`
 ///    (i.e. `pointsPerSecond == contentWidth * fps / totalFrames`).
 nonisolated enum TimelineRulerCutBoundaryHandlePolicy {
+    static let defaultHitRadius: CGFloat = 22
 
     // MARK: - 1. Handle x-positions
 
@@ -108,6 +109,56 @@ nonisolated enum TimelineRulerCutBoundaryHandlePolicy {
             }
         }
         return best
+    }
+
+    /// Regions where the parent UIKit scrub overlay must return `false` from
+    /// hit-testing so the ruler pin's SwiftUI drag gesture can receive the
+    /// touch. Rects use viewport coordinates, matching `TouchView.point`.
+    static func scrubExclusionRects(
+        handles: [TimelineRulerCutBoundaryHandle],
+        rulerHeight: CGFloat,
+        viewportSize: CGSize,
+        hitRadius: CGFloat = defaultHitRadius
+    ) -> [CGRect] {
+        guard rulerHeight.isFinite,
+              viewportSize.width.isFinite,
+              viewportSize.height.isFinite,
+              hitRadius.isFinite,
+              rulerHeight > 0,
+              viewportSize.width > 0,
+              viewportSize.height > 0,
+              hitRadius >= 0 else {
+            return []
+        }
+        let height = min(rulerHeight, viewportSize.height)
+        return handles.compactMap { handle in
+            let rect = CGRect(
+                x: handle.x - hitRadius,
+                y: 0,
+                width: hitRadius * 2,
+                height: height
+            )
+            guard rect.maxX >= 0,
+                  rect.minX <= viewportSize.width else {
+                return nil
+            }
+            return rect
+        }
+    }
+
+    static func rulerScrubExclusionRect(
+        rulerHeight: CGFloat,
+        viewportSize: CGSize
+    ) -> CGRect? {
+        guard rulerHeight > 0, viewportSize.width > 0, viewportSize.height > 0 else {
+            return nil
+        }
+        return CGRect(
+            x: 0,
+            y: 0,
+            width: viewportSize.width,
+            height: min(rulerHeight, viewportSize.height)
+        )
     }
 
     // MARK: - 3. Drag x → frame (source-fps aware)

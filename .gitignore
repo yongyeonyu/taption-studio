@@ -7,6 +7,8 @@ Reports/
 .agents/*/
 ios/.env
 ios/Scripts/__pycache__/
+**/__pycache__/
+*.py[cod]
 ios/*.log
 ios/test_output*.txt
 test_run_audit.log

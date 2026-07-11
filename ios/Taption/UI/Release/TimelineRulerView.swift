@@ -31,7 +31,6 @@ struct TimelineRulerView: View {
     @StateObject private var renderCache = TimelineRulerRenderDataCache()
     @State private var activeCutBoundaryDrag: TimelineRulerCutBoundaryDragState?
 
-    private static let cutBoundaryHitRadius: CGFloat = 22
     private static let longPressDuration: TimeInterval = 0.45
     private static let longPressMovementTolerance: CGFloat = 8
 
@@ -200,7 +199,17 @@ struct TimelineRulerView: View {
                     Rectangle()
                         .fill(Color.clear)
                         .contentShape(Rectangle())
-                        .highPriorityGesture(cutBoundaryEditingGesture(handles: cutBoundaryHandles))
+                        .highPriorityGesture(
+                            cutBoundaryEditingGesture(
+                                handles: cutBoundaryHandles,
+                                rulerWidth: width
+                            )
+                        )
+                        .modifier(
+                            TimelineRulerCutBoundaryGestureAccessibility(
+                                handles: cutBoundaryHandles
+                            )
+                        )
                 }
             }
             .overlay(alignment: .bottom) {
@@ -212,7 +221,10 @@ struct TimelineRulerView: View {
         }
     }
 
-    private func cutBoundaryEditingGesture(handles: [TimelineRulerCutBoundaryHandle]) -> some Gesture {
+    private func cutBoundaryEditingGesture(
+        handles: [TimelineRulerCutBoundaryHandle],
+        rulerWidth: CGFloat
+    ) -> some Gesture {
         DragGesture(minimumDistance: 0, coordinateSpace: .named(TimelineBoundaryDragCoordinateSpace.name))
             .onChanged { value in
                 guard cutBoundaryEditingEnabled else { return }
@@ -220,13 +232,28 @@ struct TimelineRulerView: View {
                     let nearest = TimelineRulerCutBoundaryHandlePolicy.nearestHandle(
                         toX: value.startLocation.x,
                         in: handles,
-                        radius: Self.cutBoundaryHitRadius
+                        radius: TimelineRulerCutBoundaryHandlePolicy.defaultHitRadius
                     )
                     activeCutBoundaryDrag = TimelineRulerCutBoundaryDragState(
                         handle: nearest,
                         startLocation: value.startLocation,
                         previewFrame: nearest?.frame ?? cutBoundaryFrame(forRulerX: value.startLocation.x),
                         startedUptime: ProcessInfo.processInfo.systemUptime
+                    )
+                    AutomationLogger.shared.log(
+                        "cut_boundary_ruler_drag_probe",
+                        fields: [
+                            "phase": .string("began"),
+                            "start_x": .double(Double(value.startLocation.x)),
+                            "start_y": .double(Double(value.startLocation.y)),
+                            "ruler_width": .double(Double(rulerWidth)),
+                            "hit_target": .bool(nearest != nil),
+                            "nearest_frame": .int(nearest?.frame ?? -1),
+                            "nearest_x": .double(Double(nearest?.x ?? -1)),
+                            "hit_radius": .double(Double(TimelineRulerCutBoundaryHandlePolicy.defaultHitRadius)),
+                            "conversion_offset_x": .double(Double(cutBoundaryFrameConversionOffsetX())),
+                            "retained_window_active": .bool(retainedWindow != nil)
+                        ]
                     )
                 }
                 guard var drag = activeCutBoundaryDrag else { return }
@@ -251,11 +278,30 @@ struct TimelineRulerView: View {
                 let isStationaryLongPress =
                     elapsed >= Self.longPressDuration
                     && movement <= Self.longPressMovementTolerance
+                let targetFrame = cutBoundaryFrame(forRulerX: value.location.x)
+                AutomationLogger.shared.log(
+                    "cut_boundary_ruler_drag_probe",
+                    fields: [
+                        "phase": .string("ended"),
+                        "start_x": .double(Double(drag.startLocation.x)),
+                        "end_x": .double(Double(value.location.x)),
+                        "drag_delta_x": .double(Double(value.location.x - drag.startLocation.x)),
+                        "movement": .double(Double(movement)),
+                        "elapsed_ms": .double(elapsed * 1_000),
+                        "ruler_width": .double(Double(rulerWidth)),
+                        "hit_target": .bool(drag.handle != nil),
+                        "from_frame": .int(drag.handle?.frame ?? -1),
+                        "preview_frame": .int(drag.previewFrame),
+                        "target_frame": .int(targetFrame),
+                        "stationary_long_press": .bool(isStationaryLongPress),
+                        "conversion_offset_x": .double(Double(cutBoundaryFrameConversionOffsetX())),
+                        "retained_window_active": .bool(retainedWindow != nil)
+                    ]
+                )
                 if let handle = drag.handle {
                     if isStationaryLongPress {
                         onCutBoundaryDelete(handle.frame)
                     } else {
-                        let targetFrame = cutBoundaryFrame(forRulerX: value.location.x)
                         guard targetFrame != handle.frame else { return }
                         onCutBoundaryDragEnded(handle.frame, targetFrame)
                     }
@@ -318,9 +364,31 @@ private struct TimelineRulerCutBoundaryPinAccessibility: ViewModifier {
     func body(content: Content) -> some View {
         if TimelineRulerCutBoundaryPinAccessibilityPolicy.isExposed {
             content
+                .id("cut-boundary-pin-\(index)-\(frame)-\(kind.rawValue)")
                 .accessibilityElement()
                 .accessibilityIdentifier("handle.cut_boundary_pin.\(index)")
                 .accessibilityValue("frame \(frame) kind \(kind.rawValue)")
+        } else {
+            content.accessibilityHidden(true)
+        }
+    }
+}
+
+/// Test-only observability for the exact ruler overlay that owns the editing
+/// gesture. A retained and a viewport-pinned ruler can briefly coexist, so pin
+/// elements from a sibling render instance are not a reliable commit oracle.
+private struct TimelineRulerCutBoundaryGestureAccessibility: ViewModifier {
+    let handles: [TimelineRulerCutBoundaryHandle]
+
+    func body(content: Content) -> some View {
+        if TimelineRulerCutBoundaryPinAccessibilityPolicy.isExposed {
+            let frames = handles.map(\.frame).sorted()
+            let value = frames.map(String.init).joined(separator: ",")
+            content
+                .id("cut-boundary-ruler-gesture-\(value)")
+                .accessibilityElement()
+                .accessibilityIdentifier("debug.cut_boundary_ruler_gesture")
+                .accessibilityValue("frames \(value)")
         } else {
             content.accessibilityHidden(true)
         }

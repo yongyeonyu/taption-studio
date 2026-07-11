@@ -87,6 +87,8 @@ struct TestConsoleModelTests {
         ]}
         """
         let map = TestConsoleResultsModel.parseRealTouchLatest(Data(json.utf8))
+        #expect(map["testplayback"] == "passed")
+        #expect(map["taptionuitests/playbackmotionuitests/testplayback"] == "passed")
         #expect(TestConsoleResultsModel.realTouchOutcome(forKey: "PlaybackMotionUITests", in: map) == "passed")
         #expect(TestConsoleResultsModel.realTouchOutcome(forKey: "CutBoundaryDragUITests", in: map) == "failed")
         #expect(TestConsoleResultsModel.realTouchOutcome(forKey: "ScrubResponsivenessUITests", in: map) == nil)

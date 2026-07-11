@@ -1518,6 +1518,25 @@ extension ContentViewModel {
                 ensembleIndicators: Self.whisperMenuEnsembleIndicators(stt1: .running, stt2: stt2Status, vad: .running)
             )
 
+            let preparationProgressTask = Task { @MainActor [weak self] in
+                while !Task.isCancelled {
+                    try? await Task.sleep(nanoseconds: 700_000_000)
+                    guard !Task.isCancelled, let self,
+                          self.whisperRecognitionMenuState.phase == .recognizing else {
+                        return
+                    }
+                    let current = self.whisperRecognitionMenuState.progressFraction
+                    let next = Self.nextWhisperMenuPreparationDisplayProgress(current: current)
+                    guard next > current else { return }
+                    self.updateWhisperRecognitionMenuState(
+                        phase: .recognizing,
+                        progressFraction: next,
+                        detailText: self.whisperRecognitionMenuState.detailText
+                    )
+                }
+            }
+            defer { preparationProgressTask.cancel() }
+
             let scratchURL = TaptionTemporaryWorkspace
                 .voiceDirectory(fileManager: .default)
                 .appendingPathComponent("WhisperMenuRecognition", isDirectory: true)
@@ -1649,6 +1668,7 @@ extension ContentViewModel {
             var lastAudioPreprocessingMetrics: WhisperRecognitionAudioProcessingMetrics?
             var lastPacket: WhisperRecognitionProgressiveSnapshotPacket?
             for try await packet in stream {
+                preparationProgressTask.cancel()
                 try Task.checkCancellation()
                 snapshotCount += 1
                 lastPacket = packet
@@ -1656,7 +1676,10 @@ extension ContentViewModel {
                 await applyWhisperProgressiveSnapshotPreparingOffMain(packet)
                 updateWhisperRecognitionMenuState(
                     phase: .recognizing,
-                    progressFraction: packet.progress.fraction,
+                    progressFraction: Self.whisperMenuRecognitionDisplayProgress(
+                        reported: packet.progress.fraction,
+                        current: whisperRecognitionMenuState.progressFraction
+                    ),
                     detailText: Self.whisperProgressiveStatusMessage(
                         progress: packet.progress,
                         subtitleCount: subtitles.count

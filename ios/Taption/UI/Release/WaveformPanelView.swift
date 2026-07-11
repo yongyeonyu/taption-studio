@@ -112,6 +112,11 @@ struct WaveformPanelView: View {
                             totalFrames: totalFrames,
                             canvasSize: size,
                             centerY: waveformPlayheadCenterY
+                        ) + cutBoundaryRulerScrubExclusionRects(
+                            layout: layout,
+                            totalFrames: totalFrames,
+                            canvasSize: size,
+                            rulerHeight: rulerHeight + rulerDividerHeight
                         )
                     },
                     onUserNavigationStarted: {
@@ -607,6 +612,20 @@ struct WaveformPanelView: View {
             }
             return rect
         }
+    }
+
+    private func cutBoundaryRulerScrubExclusionRects(
+        layout: TimelineViewportLayout,
+        totalFrames: Int,
+        canvasSize: CGSize,
+        rulerHeight: CGFloat
+    ) -> [CGRect] {
+        guard cutBoundaryEditingEnabled, !cutBoundaries.isEmpty else { return [] }
+        guard let rect = TimelineRulerCutBoundaryHandlePolicy.rulerScrubExclusionRect(
+            rulerHeight: rulerHeight,
+            viewportSize: canvasSize
+        ) else { return [] }
+        return [rect]
     }
 
     // MARK: - Playhead cut-boundary arrows (owner 2026-07-11)

@@ -41,13 +41,14 @@ nonisolated enum TestConsoleResultsModel {
         }
         var map: [String: String] = [:]
         for entry in perTest {
-            let name = (entry["name"] as? String)
-                ?? (entry["method"] as? String)
-                ?? (entry["filter"] as? String)
-                ?? ""
             let outcome = (entry["outcome"] as? String) ?? "unknown"
-            guard !name.isEmpty else { continue }
-            map[name.lowercased()] = outcome
+            let identifiers = ["name", "method", "filter"].compactMap { key in
+                let value = entry[key] as? String
+                return value?.isEmpty == false ? value : nil
+            }
+            for identifier in identifiers {
+                map[identifier.lowercased()] = outcome
+            }
         }
         return map
     }
