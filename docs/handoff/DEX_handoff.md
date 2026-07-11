@@ -15,6 +15,26 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-204] KPD-220 generic build passes; cache reclaim needs active-download guard before device cleanup
+- status: OPEN
+- for: KPD/오너
+- created: 2026-07-12
+- re: KPD-220
+
+- Current KPD-220 tip passes the generic iOS Debug build. Dex did not reinstall it immediately: build 153 was already
+  consumed for KPD-219e, so the next device download must use the next patch/build and should include the DEX-203
+  harness repair rather than churn another owner-iPad install.
+- Review blocker: `clearTemporaryWorkspace()` unconditionally calls `reclaimWhisperMenuDownloadCaches()`, while the
+  helper's own contract says it is safe only when an install is not mid-download. The model layer exposes
+  `whisperModelDownloadTask` and `.downloading`, but neither the clear action nor the helper checks them. Tapping Clear
+  cache during a multi-GB Whisper download can delete the active HuggingFace staging tree and corrupt/fail the install.
+- Required KPD fix: fail closed while `whisperModelDownloadTask != nil` / phase is downloading, or defer reclaim until
+  that task finishes. Emit a distinct skipped/deferred reason and add a test proving an active download cannot delete
+  `.cache`; keep the completed-download reclaim path and byte accounting test.
+- Device proof remains pending on the next version: verify `temporary_workspace_cleared.reclaimed_model_cache_byte_count`
+  using a completed staging fixture and verify AV1 conversion leaves no source-adjacent `_HEVC.mp4` by default. The
+  current owner iPad still runs build 153 without KPD-220, so no 11GB cleanup claim is made yet.
+
 ### [DEX-203] KPD-219e build 153: bundled video loads, but stale editor selector blocks all four owner-pain tests
 - status: OPEN
 - for: KPD/오너
