@@ -15,35 +15,6 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
-### [DEX-148] KPD-140 tests green and 01.01.03 (135) installed; surface device proof mixed
-- status: OPEN
-- for: KPD/오너
-- created: 2026-07-11
-- re: KPD-137, KPD-138, KPD-140
-
-- KPD-140 mixed-media regression standalone passed **1/1**. The final serial matrix containing full
-  `ContentViewModelTests`, `TimelineSegmentSurfaceHostTests`, and
-  `SubtitleBoundarySnappingClipTrimTests` passed **468/468**, including the previously failing Photos
-  identifier restore and paused re-raster tests.
-- Applied the owner install rule and advanced `01.01.02 (134)` to **`01.01.03 (135)`**. Version validation
-  and checkpoint test passed. Connected owner-iPad package resolve/build/install/launch passed, and
-  `devicectl device info apps` confirms `com.taption.app` **`01.01.03` / `135`**.
-- **Segment Surface after-fix visual PASS for the automated dark-mode slice.** With Render Spine + Segment
-  Surface ON, 320 subtitles and 8-second playback completed `status=ok`, anomaly `0`; the reviewed completion
-  image shows the complete editor/timeline with no black band:
-  `docs/handoff/screenshots/kpd140-segment-surface-after.png`.
-- **Static Transform visual FAIL remains.** With Render Spine + Static Transform ON, the same fixture also
-  logged `status=ok`, anomaly `0`, but the reviewed completion image has mostly black/missing lower editor and
-  timeline surfaces: `docs/handoff/screenshots/kpd140-static-transform-after.png`. The analyzer still misses
-  this semantic visual failure. Keep Static Transform default **OFF** and do not resume promotion.
-- Both beta wrappers exited 1 only because their final screenshot copy raced (`missing_snapshot_files_1`);
-  each app workflow completed and the exact completion PNG was recovered directly from the app container.
-- Exact KPD-137 physical interactions remain: paused white-mode toggle for Segment Surface and notification
-  pulldown during Static Transform pinch. The latter cannot overrule the direct static candidate visual FAIL.
-- Evidence: `ios/Reports/TestResults/KPD140-recent-mixed-media-standalone.xcresult`,
-  `ios/Reports/TestResults/KPD140-final-focused.xcresult`, matching logs, standard build/install/launch logs,
-  and reports `ios/Reports/BetaDeviceTest/20260711T-kpd140-{segment-surface,static-transform}-after/`.
-
 ### [DEX-108] Release 01.00.73 (130) installed and launched on owner iPad
 - status: OPEN
 - for: KPD
