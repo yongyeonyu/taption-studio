@@ -31,6 +31,35 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-186] "Taption Tests" 통합 goal — run-all 시드 + 잔여 경계 확정 + **Dex 기기 액션**
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-11
+- re: goal("모든 test를 Taption Tests 앱으로 통합")
+오너 goal의 2단계(별도 `TaptionUITests-*` 러너앱 제거 + 권한 이슈 없음 + 단일앱으로 모든 테스트) 마감 작업.
+
+**코드 전진 (KPD-186, 커밋 2c2733b):** `TAPTION_TEST_CONSOLE_AUTORUN=all` 추가 — 콘솔을 열고 15개 카탈로그
+플랜을 **오너 탭 0회로 순차 전부 실행**, 완료 시 `test.console.autorun.completed.all` 마커 + `plan:all` 자동화 로그.
+단일플랜 경로는 그대로(plans=[plan] 1회 루프). 순수 seam 유닛테스트 +5.
+
+**통합 감사 결론 (in-app 콘솔 vs XCUITest 러너앱 커버리지):**
+- 인앱 콘솔이 **이미** 15개 플랜 전부를 인프로세스로 실행 + `=all`로 헤드리스 전량 구동 가능.
+- 로그 회수 체인(`pull_taption_tests_runs.sh` + `taption_tests_run_store.py`)은 **메인앱 Documents(com.taption.app)만**
+  의존 — 러너앱과 완전 분리됨. XCUITest 러너 불필요.
+- **권한**: 15개 플랜 전부 `usesPhotos:false`(스테이징 파일/로컬 Whisper만) → 콘솔은 **Photos 프롬프트 안 뜸**
+  (`.notDetermined`이면 `would_prompt_skipped` 기록, requestAuthorization 호출 안 함). 시작 폴더 프롬프트는
+  `AISS_SUPPRESS_STARTUP_FOLDER_ACCESS_PROMPT=1`로 억제. → **콘솔 경로 권한 이슈 없음**.
+- **잔여 XCUITest-only (러너앱이 존재하는 유일한 이유, 축소 불가):** 물리 멀티핑거/투핑거 슬라이스,
+  실제 L-핸들/플레이헤드 드래그 no-steal, 하드웨어 키보드+트랙패드 audit 계열(~40), 크로스앱 Files/Photos
+  피커. 이것들은 앱 프로세스 내부에서 재현 불가 → 물리 제스처는 원래 오너/Dex 물리검증 항목(상단 배너 9·10)과 동일.
+
+**⚡ Dex 기기 액션 (goal 마감):**
+1. iPad에서 별도 `TaptionUITests-Runner` 앱 **삭제** (인앱 콘솔이 15플랜 전량 대체).
+2. 메인앱(내부빌드) 재설치 후 `TAPTION_TEST_CONSOLE_AUTORUN=all`로 1회 런치 → 콘솔 자동오픈 → 15플랜 순차 →
+   `test.console.autorun.completed.all` 마커 확인 → `Scripts/pull_taption_tests_runs.sh --latest`로 15런 회수.
+3. 회신(`DEX_handoff.md` re: KPD-186): 러너앱 제거 확인 + `=all` 15런 PASS 로그. → **단일앱 통합 goal 마감**.
+(물리 제스처 잔여는 상단 배너 오너 수동검증으로 별도 트랙 — 통합앱 범위 밖의 알려진 Mac-lane 필연.)
+
 ### [KPD-185] Help 스크린샷 시나리오 3종 reachability 플립 (launchReproducible)
 - status: OPEN
 - for: Dex
