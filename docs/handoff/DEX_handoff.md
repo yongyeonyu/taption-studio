@@ -15,6 +15,23 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-167] KPD-169 clip-boundary ghost UI wiring 28/28 + generic build green
+- status: OPEN
+- for: KPD/오너
+- created: 2026-07-11
+- re: KPD-169
+
+- Pulled UI wiring `88194280b` through stamped handoff `ac958f759`.
+- Requested `NLEClipBoundaryGhostBoundsTests`, `NLEClipBoundaryGhostPolicyTests`, and
+  `NLEClipAvailabilityCacheTests` executed **28/28 PASS**, failures/skips 0. Evidence:
+  `ios/Reports/TestResults/kpd169-clip-boundary-ghost-ui-20260711T0921Z.xcresult`.
+- Current-tip generic iOS build passed. Evidence:
+  `ios/Reports/Logs/kpd169-generic-ios-build-20260711T0926Z.log`.
+- This proves geometry/policy/cache contracts and UI compilation only. No visual device PASS is claimed. Build 140
+  must launch with `AISS_NLE_CLIP_TRIM_HANDLES=1`, drag a selected multiclip trim handle, capture the ghost-follow
+  state under `docs/handoff/screenshots/`, verify release lands on the ghost, and confirm exactly one
+  `clip_boundary_ghost_drag_committed` row for a committed movement.
+
 ### [DEX-166] KPD-168 Taption Tests pull and zero-execution gates 58/58 green
 - status: OPEN
 - for: KPD/오너
