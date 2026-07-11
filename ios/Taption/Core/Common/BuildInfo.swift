@@ -7,11 +7,11 @@ import Foundation
 enum BuildInfo {
     /// Short git SHA of the branch tip this source was last synced to. Updated on
     /// each substantive push.
-    static let commitSHA = "d7b23ab"
+    static let commitSHA = "bade3b6"
 
     /// Human-readable build generation tag (bumped every substantive push). Lets
     /// the owner confirm at a glance whether the installed build is current.
-    static let buildTag = "KPD-191 voice-panel assertions in-app plan"
+    static let buildTag = "KPD-193 timeline body-eval perf (ruler+playhead)"
 
     /// Date this build tag was set (yyyy-MM-dd), for quick staleness checks.
     static let sourceDate = "2026-07-11"

@@ -211,13 +211,6 @@ struct TimelinePlayheadOverlayView: View {
                 isLivePlaybackProjection: livePlaybackPosition != nil,
                 isPlaying: isPlaying
             )
-            let sliceLayout = interactiveSliceLayout()
-            let placementDiagnostics = playheadPlacementDiagnostics(
-                positionBridge: positionBridge,
-                sliceLayout: sliceLayout,
-                liveProjectedBridge: liveProjectedBridge,
-                isLiveProjectionActive: livePlaybackPosition != nil
-            )
             let isPositionVisible = positionBridge.xPosition >= 0 && positionBridge.xPosition <= proxy.size.width
             ZStack(alignment: .topLeading) {
                 if showsBridgeLine && isPositionVisible {
@@ -225,6 +218,20 @@ struct TimelinePlayheadOverlayView: View {
                         .zIndex(1)
                 }
                 if isPositionVisible {
+                    // `sliceLayout`/`placementDiagnostics` are pure geometry with
+                    // no side effects and feed only the visible overlays below
+                    // (the unconditional `detachmentDiagnostic` above does not use
+                    // them). Deriving them inside the visibility gate skips the
+                    // slice-layout resolve + guide-resolution math on every body
+                    // eval where the playhead is scrolled off-screen, without
+                    // changing any rendered output.
+                    let sliceLayout = interactiveSliceLayout()
+                    let placementDiagnostics = playheadPlacementDiagnostics(
+                        positionBridge: positionBridge,
+                        sliceLayout: sliceLayout,
+                        liveProjectedBridge: liveProjectedBridge,
+                        isLiveProjectionActive: livePlaybackPosition != nil
+                    )
                     interactiveSliceOverlay(
                         positionBridge: positionBridge,
                         positionFrame: FrameClockSync.clampedFrame(

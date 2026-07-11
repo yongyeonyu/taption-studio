@@ -100,7 +100,6 @@ struct TimelineRulerView: View {
             let totalFrames = max(totalFrames, 1)
             let fps = videoState.normalizedFPS
             let width = max(proxy.size.width, 1)
-            let cutBoundaryHandles = cutBoundaryHandles()
             let renderData: TimelineRulerRenderData = {
                 if let retainedWindow {
                     return renderCache.retainedRenderData(
@@ -176,6 +175,11 @@ struct TimelineRulerView: View {
                 }
 
                 if cutBoundaryEditingEnabled {
+                    // Cut-boundary handles are only rendered / hit-tested while
+                    // editing is enabled. Deriving them lazily here keeps the
+                    // per-eval map+clamp+markerX work off the common (editing-off)
+                    // scroll/zoom path without changing any rendered output.
+                    let cutBoundaryHandles = cutBoundaryHandles()
                     ForEach(Array(cutBoundaryHandles.enumerated()), id: \.offset) { _, handle in
                         let displayedHandle = displayedCutBoundaryHandle(handle)
                         TimelineRulerCutBoundaryPin(
