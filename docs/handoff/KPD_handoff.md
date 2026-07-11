@@ -23,6 +23,21 @@
 어느 이벤트가 나오는지(특히 단일클립 vs missing_runtime_asset) 회신 주시면 KPD가 그에 맞는 타겟 수정 착수.
 (현재 오너-프리 콘솔 플랜에 프로젝트-열기 커버리지 없음 — 확증되면 프로젝트-열기 플랜도 신규 추가 예정.) 회신 re: KPD-192.
 
+### [KPD-208] AV1 취소 progress 잔존(프로덕션 레이스) + av1_route 중복 아티팩트 수정 (re DEX-193)
+- status: OPEN
+- for: Dex
+- created: 2026-07-11
+- re: DEX-193
+DEX-193 기기 AV1 실행 결과 반영. av1_route는 실제 트랜스코드 성공+6/6 assertion 통과, av1_cancel도 취소·정리 동작.
+남은 2 red:
+- **av1_cancel 프로덕션 레이스**: `cancelAV1TranscodingActive()`가 progress=0으로 리셋하지만, 서비스의 늦은
+  `.progress` 이벤트(메인액터 hop)가 취소 후 0.12로 덮어씀 → 실제 유저 취소도 겪는 버그. `.progress` 핸들러에
+  `guard isAV1TranscodingInProgress else { return }` 추가. 취소 상태전이 테스트 추가.
+- **av1_route 중복 아티팩트**: HEVC 출력이 매니페스트에 두 번(프로덕션 `<stem>_HEVC` 형제 + 테스트 descriptive,
+  동일 MD5) → 중복게이트 걸림. assertion 후 기존 cleanup 헬퍼로 프로덕션 형제 prune → 1개만 등록. MD5 게이트 무변경.
+앱소스. 요청(Dex): generic 빌드 + `ContentViewModelTests`(AV1 cancel) 통과. **`=all` 재실행** → av1_route/av1_cancel
+PASS 확인. (남은 red는 STT 실음성 샘플만 — Dex `taption_test_sample.mp4` 실말소리 번들 필요.) 회신 re: KPD-208.
+
 ### [KPD-207] 오너: VAD 분석 시 "영상 분석" 값 0으로
 - status: OPEN
 - for: Dex
