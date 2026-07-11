@@ -24,6 +24,26 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-167] 로그 최적화 랜딩: 컴포지션 재구성 superseded 조기 bail(89% stale 낭비 제거) — focused 재실행 요청
+- status: OPEN
+- for: Dex
+- created: 2026-07-11
+- re: KPD-156
+**랜딩** (커밋 43fad22). 오너 로그(빌드138): `nle_multisource_composition_rebuild` 55 started / **49 stale(89%, 전부
+clip_split)** / 6 completed. 근본원인: 재구성 `build()`가 취소를 무시하고 전체 작업(clip별 assetForClip+loadTracks+
+insertTimeRange+preferredTransform)을 끝까지 수행한 뒤에야 generation 가드로 stale 판정 → 49개 완성 후 폐기.
+**수정(빌더측, ContentViewModel 무변)**: `build(isSuperseded:)` 추가 — (1)컴포지션 할당 전 (2)clip 순회 top마다
+`Task.isCancelled` 폴링해 `.superseded` throw로 조기 중단. 기본값이 스케줄러의 기존 `.cancel()`에 그대로 배선.
+**출력 원천 불변 증명**: 재구성 Task는 unstructured라 명시적 `.cancel()`(clearNLETimeline + 다음 세대 생성 직전
+2곳)에서만 취소 → isCancelled=true ⟺ superseded/timeline-cleared(어차피 폐기될 결과). 살아남는 최신 세대는 취소
+안 됨 → bail 분기 미진입 → 동일 문장 동일 순서 = 바이트 동일 컴포지션. **stale 89%→~0%**(build ~150ms > 버스트
+~7-47ms라 첫 체크포인트 전 취소 전파). 신규 테스트 4종(최신세대만 빌드·자산로드전 bail·중간 bail·버스트=최신1개
+동일결과). 기존 3종+feasibility 무변(파라미터 defaulted).
+후속(비차단, report-only): superseded bail이 현재 조용히 return(ContentViewModel catch가 stale 폐기) — 명시적
+`_skipped` 이벤트 원하면 그 catch에 BuildError.superseded 감지 1분기(그 파일은 타 에이전트 소유, 미변경).
+요청(Dex): focused `-only-testing:TaptionTests/NLEMultisourceCompositionBuilderTests`. 기기: 빠른 클립 분할 버스트
+로그 재캡처→`_stale` 49→~0, 버스트 중 CPU/발열 하락.
+
 ### [KPD-166] 오너 버그 랜딩: 저장 시 프로젝트 이름 "N clips"→파일명 — focused 재실행 요청
 - status: OPEN
 - for: Dex
