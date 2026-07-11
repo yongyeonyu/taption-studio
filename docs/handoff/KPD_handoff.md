@@ -23,6 +23,23 @@
 어느 이벤트가 나오는지(특히 단일클립 vs missing_runtime_asset) 회신 주시면 KPD가 그에 맞는 타겟 수정 착수.
 (현재 오너-프리 콘솔 플랜에 프로젝트-열기 커버리지 없음 — 확증되면 프로젝트-열기 플랜도 신규 추가 예정.) 회신 re: KPD-192.
 
+### [KPD-211] 🔴 오너 P0: 재생 시 플레이헤드·버튼 프리즈 (대용량 프로젝트) — 렌더 스파인 기본 ON
+- status: OPEN (⚡ Dex 기기 A/B 검증 필요 — 기본 렌더경로 변경)
+- for: Dex/오너
+- created: 2026-07-11
+- re: 오너 P0 리포트
+**증상:** 재생 누르면 비디오만 나오고 **플레이헤드 멈춤 + 버튼 먹통**(UI 프리즈), 영상은 계속 재생.
+**근본원인(회귀 아님, KPD-193 아님 — 증명 제외됨):** `TimelineViewportCanvas.body`가 레거시 `@Published`
+`TimelinePlaybackRenderClock.interpolatedTime`를 읽어 **매 vsync마다 캔버스 전체(1925세그먼트 트리)를 재평가** →
+대용량(41클립/1925세그먼트)에서 메인액터 포화 → 플레이헤드 끊김/프리즈+버튼 먹통(AVPlayer는 오프메인이라 영상만 계속).
+스케일 절벽(원래 레거시가 기본). 목적성 수정인 **retained CALayer 스파인**(레이어 transform만, per-vsync body 작업 0)이
+이미 존재하나 proving slice로 **기본 OFF**였음.
+**수정:** `TimelineRenderSpinePolicy.defaultIsEnabled = true`. `AISS_NLE_RENDER_SPINE=0`로 레거시 강제 가능(A/B).
+**⚡ Dex 기기검증(중요, 기본 렌더경로 변경):** ①**대용량 프로젝트 재생 시 플레이헤드 부드럽게 따라오고 버튼 반응** 확인
+②소형 프로젝트도 시각/스크럽 회귀 없음 ③`AISS_NLE_RENDER_SPINE=0` vs 미설정 A/B. `TimelineRenderSpineTests` +
+관련 UX 테스트 통과. **스파인에 문제 있으면 회신** → 대안(레거시 경로에서 playhead만 leaf-isolation) 즉시 착수.
+버전증가 iPad 설치. 회신 re: KPD-211.
+
 ### [KPD-209] 오너: 자동 테스트 종료 시 Taption Test 창 자동 종료
 - status: OPEN
 - for: Dex
