@@ -336,7 +336,7 @@ struct TimelinePlayheadOverlayView: View {
             segmentKnobCenterY: layout.segmentKnobCenterY,
             segmentBlockHeight: layout.segmentBlockHeight,
             subtitleBottomY: layout.subtitleBottomY,
-            externalSliceDragOffsetY: trackpadSliceVisualOffsetY,
+            externalSliceDragOffsetY: geometricTrackpadSliceOffsetY(layout: layout),
             playheadScrubLayout: playheadScrubLayout,
             timelineTotalFrames: timelineTotalFrames,
             editTarget: sliceEditTarget,
@@ -426,7 +426,7 @@ struct TimelinePlayheadOverlayView: View {
         )
         let gripCenterY = SubtitleSegmentSliceGesture.guideResolution(
             restingY: sliceLayout.gripRestingCenterY,
-            dragOffsetY: trackpadSliceVisualOffsetY,
+            dragOffsetY: geometricTrackpadSliceOffsetY(layout: sliceLayout),
             clipTopY: sliceLayout.clipTopY,
             clipBottomY: sliceLayout.clipBottomY,
             subtitleTopY: sliceLayout.segmentTopY,
@@ -468,6 +468,23 @@ struct TimelinePlayheadOverlayView: View {
             editorInterfaceSettings: editorInterfaceSettings,
             waveformVerticalScale: waveformVerticalScale,
             editTarget: sliceEditTarget
+        )
+    }
+
+    /// The two-finger slice offset arrives already carrying the finger-travel
+    /// detent (`detentedActionOffsetY`, plateau at the fixed split threshold).
+    /// Remap it onto the live band geometry so the knob catches at the band's
+    /// true 50% midpoint (owner 2026-07-11) instead of ~35%. The stored
+    /// `trackpadSliceVisualOffsetY` and the committed action stay unchanged; only
+    /// the rendered knob and its placement diagnostic use this geometric offset.
+    private func geometricTrackpadSliceOffsetY(layout: PlayheadInteractiveSliceLayout) -> CGFloat {
+        SubtitleSegmentSliceGesture.geometricTwoFingerVisualOffsetY(
+            fingerTravelDetentedOffsetY: trackpadSliceVisualOffsetY,
+            restingY: layout.gripRestingCenterY,
+            clipTopY: layout.clipTopY,
+            clipBottomY: layout.clipBottomY,
+            subtitleTopY: layout.segmentTopY,
+            subtitleBottomY: layout.subtitleBottomY
         )
     }
 

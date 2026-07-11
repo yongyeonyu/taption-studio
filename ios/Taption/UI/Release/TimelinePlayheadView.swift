@@ -926,9 +926,11 @@ struct PlayheadInteractiveSliceOverlay: View {
     }
 
     /// 50% detent for the handle drag (owner queue (b)). Only the local handle
-    /// drag routes through the geometric detent — the two-finger trackpad
-    /// offset (`externalSliceDragOffsetY`) arrives already detented via
-    /// `detentedActionOffsetY` and must not be detented twice.
+    /// drag routes through this geometric detent — the two-finger trackpad
+    /// offset (`externalSliceDragOffsetY`) already arrives geometrically mapped
+    /// to the band's 50% midpoint (the overlay applies
+    /// `geometricTwoFingerVisualOffsetY` before passing it in) and must not be
+    /// detented again.
     private var currentDragDetentResolution: PlayheadHandleDragDetentResolution? {
         guard isDragging else { return nil }
         let rawOffsetY = dragCurrentLocY - dragStartLocY

@@ -100,20 +100,177 @@ struct SubtitleSegmentSliceGestureTests {
         #expect(SubtitleSegmentSliceGesture.playheadSliceOffsetY(translationY: 80, maxOffsetY: 40) == 40)
     }
 
-    @Test func playheadSliceCatchesAtSplitDetentBeforeDelete() {
+    // Owner 2026-07-11: the downward slice knob must catch at the band's true
+    // 50% midpoint (`maxOffsetY` = grip→midpoint travel), NOT at the old fixed
+    // 34pt threshold that landed at ~35%.
+    @Test func playheadSliceCatchesAtGeometricMidpointNotFixedThreshold() {
+        let split = SubtitleSegmentSliceGesture.playheadSliceSplitThreshold
+        // maxOffsetY 70 (≠ split): a drag of split+4 follows the finger toward
+        // the midpoint instead of catching early at the fixed split.
+        #expect(SubtitleSegmentSliceGesture.playheadSliceOffsetY(translationY: split + 4, maxOffsetY: 70) == split + 4)
+        #expect(SubtitleSegmentSliceGesture.playheadSliceOffsetY(translationY: split + 4, maxOffsetY: 70) != split)
+        // At and past the midpoint travel the knob holds exactly at the midpoint.
+        #expect(SubtitleSegmentSliceGesture.playheadSliceOffsetY(translationY: 70, maxOffsetY: 70) == 70)
+        #expect(SubtitleSegmentSliceGesture.playheadSliceOffsetY(translationY: 200, maxOffsetY: 70) == 70)
+        // Below the midpoint the knob follows the finger 1:1.
+        #expect(SubtitleSegmentSliceGesture.playheadSliceOffsetY(translationY: 20, maxOffsetY: 70) == 20)
+        // Upward (clip) keeps the legacy fixed finger-travel detent for the
+        // diagnostic grip helpers; the production clip catch is geometric via
+        // geometricTwoFingerVisualOffsetY / handleDragDetentResolution.
+        #expect(SubtitleSegmentSliceGesture.playheadSliceOffsetY(translationY: -(split + 4), maxOffsetY: 200) == -split)
+    }
+
+    // Owner 2026-07-11: the two-finger slice must catch at EXACTLY the 50%
+    // midpoint of the band, not the old fixed 34pt (~35%). Subtitle band
+    // [120, 260] (H = 140) with the grip resting at 100 → midpoint 190
+    // (= top + H/2), 90pt of travel; the old fixed catch would sit at 134.
+    @Test func twoFingerVisualCatchesAtSubtitleBandMidpoint() {
+        let resting: CGFloat = 100
+        let split = SubtitleSegmentSliceGesture.playheadSliceSplitThreshold
+        // The caught plateau input (finger-travel split) maps to the geometric
+        // midpoint travel, so the knob sits at the band's 50% point.
+        let caughtOffset = SubtitleSegmentSliceGesture.geometricTwoFingerVisualOffsetY(
+            fingerTravelDetentedOffsetY: split,
+            restingY: resting,
+            clipTopY: 20,
+            clipBottomY: 80,
+            subtitleTopY: 120,
+            subtitleBottomY: 260
+        )
+        #expect(caughtOffset == 90)
+        #expect(resting + caughtOffset == 190)              // == segmentTop 120 + H/2 70
+        #expect(resting + caughtOffset != resting + split)  // NOT the old ~35% catch (134)
+    }
+
+    // Upward (clip) two-finger slice catches at the clip band's 50% midpoint.
+    @Test func twoFingerVisualCatchesAtClipBandMidpoint() {
+        let resting: CGFloat = 100
+        let split = SubtitleSegmentSliceGesture.playheadSliceSplitThreshold
+        let caughtOffset = SubtitleSegmentSliceGesture.geometricTwoFingerVisualOffsetY(
+            fingerTravelDetentedOffsetY: -split,
+            restingY: resting,
+            clipTopY: 20,
+            clipBottomY: 80,
+            subtitleTopY: 120,
+            subtitleBottomY: 260
+        )
+        #expect(caughtOffset == -50)
+        #expect(resting + caughtOffset == 50)               // clip band [20, 80] midpoint
+        #expect(resting + caughtOffset != resting - split)  // NOT the old fixed catch (66)
+    }
+
+    // Pushing clearly past the band (finger-travel delete threshold) drives the
+    // two-finger knob to the band's far delete edge, resolving delete.
+    @Test func twoFingerVisualReachesDeleteEdgeWhenPushedPastTheBand() {
+        let resting: CGFloat = 100
+        let delete = SubtitleSegmentSliceGesture.playheadSliceDeleteThreshold
+        let deleteOffset = SubtitleSegmentSliceGesture.geometricTwoFingerVisualOffsetY(
+            fingerTravelDetentedOffsetY: delete,
+            restingY: resting,
+            clipTopY: 20,
+            clipBottomY: 80,
+            subtitleTopY: 120,
+            subtitleBottomY: 260
+        )
+        #expect(resting + deleteOffset == 260)              // subtitle band far (delete) edge
+        #expect(
+            SubtitleSegmentSliceGesture.guideResolution(
+                restingY: resting,
+                dragOffsetY: deleteOffset,
+                clipTopY: 20,
+                clipBottomY: 80,
+                subtitleTopY: 120,
+                subtitleBottomY: 260
+            ).action == .subtitleDelete
+        )
+    }
+
+    // A single continuous two-finger pull firmly STOPS at the 50% midpoint
+    // (owner "그냥 딱 걸려야 함") through the whole detent band, and only reaches
+    // delete once it is pushed past it. Chained through the real finger-travel
+    // action detent so the visual and the committed action stay in phase.
+    @Test func twoFingerVisualHoldsAtMidpointUntilPushedPastDetentBand() {
+        let resting: CGFloat = 100
         let split = SubtitleSegmentSliceGesture.playheadSliceSplitThreshold
         let band = SubtitleSegmentSliceGesture.playheadSliceSplitDetentBand
-        // Downward drag into the detent band holds at the split point (~50%)...
-        #expect(SubtitleSegmentSliceGesture.playheadSliceOffsetY(translationY: split + 4, maxOffsetY: 200) == split)
-        // ...until it is pushed clearly past the detent toward delete.
-        #expect(
-            SubtitleSegmentSliceGesture.playheadSliceOffsetY(translationY: split + band + 6, maxOffsetY: 200)
-                == split + band + 6
+        func visualOffset(rawFingerTravel: CGFloat) -> CGFloat {
+            SubtitleSegmentSliceGesture.geometricTwoFingerVisualOffsetY(
+                fingerTravelDetentedOffsetY:
+                    SubtitleSegmentSliceGesture.detentedActionOffsetY(rawOffsetY: rawFingerTravel),
+                restingY: resting,
+                clipTopY: 20,
+                clipBottomY: 80,
+                subtitleTopY: 120,
+                subtitleBottomY: 260
+            )
+        }
+        // Anywhere inside the detent band the knob holds at the 50% midpoint.
+        #expect(resting + visualOffset(rawFingerTravel: split + 1) == 190)
+        #expect(resting + visualOffset(rawFingerTravel: split + band - 1) == 190)
+        // One more push past the band jumps to the delete edge.
+        #expect(resting + visualOffset(rawFingerTravel: split + band) == 260)
+    }
+
+    // Handle drag, two-finger slice, and the resting green bean must all catch
+    // at the SAME 50% midpoint for a given band, so they can never drift.
+    @Test func handleTwoFingerAndBeanCatchAtSameBandMidpoint() {
+        let resting: CGFloat = 100
+        let split = SubtitleSegmentSliceGesture.playheadSliceSplitThreshold
+        // Subtitle band [120, 180] → midpoint 150.
+        let handleCatchY = resting + SubtitleSegmentSliceGesture.handleDragDetentResolution(
+            rawOffsetY: 50,
+            restingY: resting,
+            bandTopY: 120,
+            bandBottomY: 180
+        ).detentedOffsetY
+        let twoFingerCatchY = resting + SubtitleSegmentSliceGesture.geometricTwoFingerVisualOffsetY(
+            fingerTravelDetentedOffsetY: split,
+            restingY: resting,
+            clipTopY: 20,
+            clipBottomY: 80,
+            subtitleTopY: 120,
+            subtitleBottomY: 180
         )
-        // Upward (clip) drag mirrors the same catch at the split point.
-        #expect(SubtitleSegmentSliceGesture.playheadSliceOffsetY(translationY: -(split + 4), maxOffsetY: 200) == -split)
-        // Below the split threshold there is no catch — the handle follows the finger.
-        #expect(SubtitleSegmentSliceGesture.playheadSliceOffsetY(translationY: split - 5, maxOffsetY: 200) == split - 5)
+        let beanCatchY = PlayheadSelectionBeanPolicy.restingCenterY(
+            editTarget: .subtitle,
+            clipTopY: 20,
+            clipBottomY: 80,
+            subtitleTopY: 120,
+            subtitleBottomY: 180
+        )
+        #expect(handleCatchY == 150)
+        #expect(twoFingerCatchY == 150)
+        #expect(beanCatchY == 150)
+        #expect(handleCatchY == twoFingerCatchY)
+        #expect(twoFingerCatchY == beanCatchY)
+    }
+
+    // Degenerate geometry (band not on the drag's side of the resting point)
+    // passes the finger-travel offset through unchanged.
+    @Test func twoFingerVisualPassesThroughDegenerateGeometry() {
+        let split = SubtitleSegmentSliceGesture.playheadSliceSplitThreshold
+        // Subtitle band sits ABOVE the resting point → no usable downward catch.
+        #expect(
+            SubtitleSegmentSliceGesture.geometricTwoFingerVisualOffsetY(
+                fingerTravelDetentedOffsetY: split,
+                restingY: 200,
+                clipTopY: 20,
+                clipBottomY: 80,
+                subtitleTopY: 120,
+                subtitleBottomY: 180
+            ) == split
+        )
+        // Zero offset stays zero.
+        #expect(
+            SubtitleSegmentSliceGesture.geometricTwoFingerVisualOffsetY(
+                fingerTravelDetentedOffsetY: 0,
+                restingY: 100,
+                clipTopY: 20,
+                clipBottomY: 80,
+                subtitleTopY: 120,
+                subtitleBottomY: 180
+            ) == 0
+        )
     }
 
     @Test func deleteSliceCommitDetectsUpwardDrag() {

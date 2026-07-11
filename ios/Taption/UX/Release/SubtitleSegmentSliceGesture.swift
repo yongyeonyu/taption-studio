@@ -101,13 +101,21 @@ nonisolated enum SubtitleSegmentSliceGesture {
     static let playheadSliceSplitDetentBand: CGFloat = 80
 
     /// Maps a raw drag offset to the offset used for ACTION resolution, applying
-    /// the same split detent as the visual grip. Without this the action path
+    /// the split detent in FINGER-TRAVEL points. Without this the action path
     /// (`recordTrackpadSliceGestureAction` → `trackpadAction`) resolved delete off
     /// the raw centroid travel while the grip only *looked* like it caught at the
     /// split — so a single continuous pull slid straight into delete
     /// (owner: "50%에서 멈추는게 그렇게 어렵냐"). Routing the action through the same
     /// plateau makes the catch real: within the detent band the action stays at
     /// split, and delete only registers once the drag clearly passes the band.
+    ///
+    /// This stays in finger-travel points on purpose: `trackpadAction`'s split
+    /// zone is finger-travel-calibrated, so the split/delete BOUNDARIES (34pt
+    /// split, 34+80=114pt delete) live here. The two-finger knob's VISUAL catch
+    /// is moved to the band's geometric 50% midpoint downstream by
+    /// `geometricTwoFingerVisualOffsetY`, which preserves these same phase
+    /// boundaries — so what the user sees (caught at 50% → split; pushed past →
+    /// delete) still matches what the release commits.
     static func detentedActionOffsetY(rawOffsetY: CGFloat) -> CGFloat {
         if rawOffsetY < 0 {
             let clamped = max(-playheadSliceDeleteThreshold, rawOffsetY)
@@ -127,28 +135,109 @@ nonisolated enum SubtitleSegmentSliceGesture {
         return rawOffsetY
     }
 
+    /// Maps a slice-handle drag translation to the knob's vertical offset.
+    ///
+    /// Downward (into the subtitle band): the knob follows the finger and
+    /// CATCHES at the band's 50% midpoint. `maxOffsetY` is the grip→midpoint
+    /// travel the caller measures from the live geometry, so the clamp to
+    /// `maxOffsetY` *is* the 50% catch (owner 2026-07-11: "정확히 ... 자막세그먼트
+    /// 높이의 절반 지점에서 멈추게 해" — stop at the true 50% of the segment, not the
+    /// old fixed 34pt threshold). Holding past the midpoint keeps the knob
+    /// pinned there; this helper never renders past the midpoint (the subtitle
+    /// delete edge is resolved geometrically by `guideResolution`, which clamps
+    /// to the band bottom).
+    ///
+    /// Upward (into the clip band): the legacy fixed finger-travel detent is
+    /// retained for the diagnostic grip helpers that call this with no clip
+    /// geometry; the production clip catch is geometric via
+    /// `geometricTwoFingerVisualOffsetY` (two-finger) and
+    /// `handleDragDetentResolution` (handle drag).
     static func playheadSliceOffsetY(translationY: CGFloat, maxOffsetY: CGFloat) -> CGFloat {
         if translationY < 0 {
             let clamped = max(-playheadSliceDeleteThreshold, translationY)
-            // Detent: hold at the split threshold until the drag clearly passes it.
+            // Legacy finger-travel detent (clip side): hold at the split
+            // threshold until the drag clearly passes it.
             if clamped <= -playheadSliceSplitThreshold,
                clamped > -(playheadSliceSplitThreshold + playheadSliceSplitDetentBand) {
                 return -playheadSliceSplitThreshold
             }
             return clamped
-        } else {
-            let clamped = min(maxOffsetY, translationY)
-            // Only detent on the finger's travel, not when a short segment's
-            // maxOffsetY is what clamped the drag — otherwise a small segment whose
-            // delete edge sits inside the band could never reach delete.
-            let limitedBySegment = clamped < translationY
-            if !limitedBySegment,
-               clamped >= playheadSliceSplitThreshold,
-               clamped < playheadSliceSplitThreshold + playheadSliceSplitDetentBand {
-                return playheadSliceSplitThreshold
-            }
-            return clamped
         }
+        // Downward: the clamp to the grip→midpoint travel IS the geometric 50%
+        // catch, so there is no early fixed-threshold plateau anymore. A short
+        // segment (small `maxOffsetY`) still catches exactly at its own midpoint.
+        return min(maxOffsetY, max(0, translationY))
+    }
+
+    /// Remaps a two-finger slice offset that already carries the FINGER-TRAVEL
+    /// detent (`detentedActionOffsetY`: it follows the finger up to the split
+    /// threshold, plateaus there, then jumps to the delete threshold) onto the
+    /// target band's geometry, so the two-finger knob CATCHES at the band's true
+    /// 50% midpoint instead of the fixed split-travel point (owner 2026-07-11:
+    /// "지금 한 35% 정도에서 멈추는데 정확히 ... 절반 지점에서 멈추게 해"). Only the knob's
+    /// rendered position moves; the committed action keeps its finger-travel
+    /// detent (`trackpadAction` is finger-travel-calibrated), and because this
+    /// remap preserves the gesture PHASE — approach → caught-at-midpoint →
+    /// delete-edge — the knob never disagrees with the action the release
+    /// commits (the original C1-1 contract: split while caught, delete only once
+    /// the pull passes the detent band). Downward (positive) targets the
+    /// subtitle band, upward (negative) the clip band, mirroring
+    /// `guideResolution`.
+    static func geometricTwoFingerVisualOffsetY(
+        fingerTravelDetentedOffsetY: CGFloat,
+        restingY: CGFloat,
+        clipTopY: CGFloat,
+        clipBottomY: CGFloat,
+        subtitleTopY: CGFloat,
+        subtitleBottomY: CGFloat
+    ) -> CGFloat {
+        let offset = fingerTravelDetentedOffsetY
+        if offset > 0 {
+            let topY = min(subtitleTopY, subtitleBottomY)
+            let bottomY = max(subtitleTopY, subtitleBottomY)
+            return geometricSliceTravel(
+                fingerTravel: offset,
+                midpointTravel: (topY + bottomY) / 2 - restingY,
+                deleteEdgeTravel: bottomY - restingY
+            )
+        }
+        if offset < 0 {
+            let topY = min(clipTopY, clipBottomY)
+            let bottomY = max(clipTopY, clipBottomY)
+            return -geometricSliceTravel(
+                fingerTravel: -offset,
+                midpointTravel: restingY - (topY + bottomY) / 2,
+                deleteEdgeTravel: restingY - topY
+            )
+        }
+        return 0
+    }
+
+    /// Piecewise-linear remap of a non-negative finger-travel-detented magnitude
+    /// onto band geometry: `playheadSliceSplitThreshold` → `midpointTravel` (the
+    /// 50% catch) and `playheadSliceDeleteThreshold` → `deleteEdgeTravel` (the
+    /// band's far delete edge). Continuous and monotonic; degenerate geometry
+    /// (band not below/above the resting point, or midpoint at/past the delete
+    /// edge) passes the finger travel through unchanged.
+    private static func geometricSliceTravel(
+        fingerTravel: CGFloat,
+        midpointTravel: CGFloat,
+        deleteEdgeTravel: CGFloat
+    ) -> CGFloat {
+        let split = playheadSliceSplitThreshold
+        let delete = playheadSliceDeleteThreshold
+        guard midpointTravel > 0,
+              deleteEdgeTravel > midpointTravel,
+              split > 0,
+              delete > split else {
+            return fingerTravel
+        }
+        let clamped = min(max(0, fingerTravel), delete)
+        if clamped <= split {
+            return clamped / split * midpointTravel
+        }
+        let releaseProgress = (clamped - split) / (delete - split)
+        return midpointTravel + releaseProgress * (deleteEdgeTravel - midpointTravel)
     }
 
     /// Geometric analog of `detentedActionOffsetY` for the playhead-HANDLE
