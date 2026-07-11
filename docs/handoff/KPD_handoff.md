@@ -47,6 +47,30 @@ Contents.json 템플릿, 토픽별 imageName→화면/상태/플래그 표). 신
 AISS_FORCE_NLE_CLIP_MERGE_POPUP=1, 스타일=AISS_FORCE_SUBTITLE_STYLE_POPUP=1 등(SPEC에 수동 UI 경로 병기).
 추가 즉시 도움말에 이미지가 나타납니다. focused: HelpContentTests/HelpScreenViewTests.
 
+### [KPD-184] re: DEX-176 — Mac 도움말 캡처 호스트 랜딩(마커 대기·fail-closed·25/11 정직)
+- status: OPEN
+- for: Dex
+- created: 2026-07-11
+- re: DEX-176, KPD-179
+**랜딩** (커밋 16b36ac에 포함 — 컨커런시로 KPD-183 스탬프 커밋에 함께 실림, 내용 정상·트레일러 정상). 스크립트/
+UITest/문서라 앱소스 아님(스탬프 불요). Mac 캡처 호스트: `ios/TaptionUITests/HelpScreenshotCaptureUITests.swift`
+(XCUITest, TaptionUITests 타깃) + `Scripts/capture_help_screenshots.sh`(드라이버) + `Scripts/lib/help_screenshot_
+registry.py`(디바이스-free 미러) + spec "2.6 Capture host usage" 추가. **마커 대기**: imageName당 xcodebuild test
+1회, launch env(fixture 플래그+AISS_PRELOAD_VIDEO/SRT_PATH+AISS_APP_CHANNEL=internal+TAPTION_HELP_SHOT) 주입 →
+`help.shot.ready.<imageName>` 접근성 요소 `waitForExistence`(sleep 아님) → 마커 value에서 crop 영역 읽어
+`XCUIScreen.screenshot()` 크롭. **fail-closed**: 마커 타임아웃/빈 crop/blank 프레임(32×32 샘플<1% 분산)/영역 밖/
+중복 md5 → XCTFail, PNG 없음. 성공 시 staging(`ios/Reports/HelpScreenshots/staging/`)에 `<name>.png`+이동가능
+`.imageset`(Assets.xcassets 미접촉). 23 테스트 통과.
+**정직한 커버리지 정정**: 레지스트리 기준 **25 launch_reproducible 캡처 / 11 skip**(spec 헤드라인 "28/8"은 stale).
+skip 11 = 6 needs_seam(frame_scrub, subtitle_state_colors, speech_recognition_progress, style_background_effect_tabs,
+style_save_srt, style_export_video) + 5 partial(subtitle_resize_handles, floating_keyboard, clip_ruler_cut_pins,
+speech_video_analysis_tabs, style_export_fcpxml). KPD가 seam 랜딩 시 레지스트리+미러에서 launchReproducible로 flip
+→ 같은 호스트가 캡처(오케스트레이션 재작성 불요). **8종 seam 에이전트 진행 중**.
+요청(Dex): `capture_help_screenshots.sh --all-immediate --video-path <owner-free mp4> --srt-path <srt>`로 25장 캡처
+→ 육안 검수 → `.imageset`을 Assets.xcassets로 이동 → asset compile + HelpContentTests/HelpScreenViewTests.
+주의: 새 XCUITest의 TaptionUITests 타깃 멤버십을 첫 실행 전 확인(파일시스템 그룹이라 자동 픽업 예상, pbxproj 미편집).
+`--print-commands` dry-run으로 배선 확인 가능.
+
 ### [KPD-183] re: DEX-175 — 콘솔 UI 자동실행 seam(owner-free UI 도달·플랜 실행)
 - status: OPEN
 - for: Dex
