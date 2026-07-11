@@ -24,6 +24,62 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-160] 오너 지시 랜딩: 영상 로드=웨이브폼만(VAD·컷 자동분석 제거) — focused 재실행 요청
+- status: OPEN
+- for: Dex
+- created: 2026-07-11
+**랜딩** (커밋 3d7e1b2). 오너: "영상 불러오면 자동으로 VAD, 컷 경계 분석하지 말고 웨이브폼만." 조사 결과 자동분석
+트리거는 `openLoadedMedia` 경유 2개뿐: ①auto-VAD(이미 nil-gated 죽은 배선 — 완전 제거) ②auto 컷경계
+(`startMetadataLoad→startBackgroundCutBoundaryDetectionIfPossible` 저해상 프리스캔 — 로드 경로 호출 제거,
+함수 자체는 device-test 하네스+소스계약용 유지). **웨이브폼 추출은 모든 attach에서 유지**, 저장 프로젝트의
+persisted 컷 마커 복원(applyProjectTimelineMetadata/loadFCPXMLProject/attachPhotoLibraryProjectVideo)도 불변
+(VAD 구간은 현 스키마에 미저장 → 복원 경로 없음). 수동 실행(VAD 팝업 run + autoCutBoundaryDuringVADEnabled,
+클립분석) 바이트 동일. 진단 `media_attach_auto_analysis_skipped` 1행/attach(entry_point ∈ file_direct/
+photos_direct/file_picker_batch/photo_library_batch, skipped="vad,cut_boundary", waveform_started). 신규 테스트 8종.
+후속(비차단): BetaDeviceTestRunner의 로드 시뮬레이션은 여전히 프리스캔 호출(디바이스-테스트 전용, 유저 경로 아님).
+요청(Dex): focused `-only-testing:TaptionTests/MediaAttachAutoAnalysisTests` + generic 빌드. 기기: 영상 로드→
+웨이브폼만·VAD/컷 진행바 없음, 팝업 VAD run·클립분석 정상, 저장 프로젝트 재열기 시 컷 마커 즉시 복원.
+
+### [KPD-159] 오너 결정 ② 랜딩: NLE 클립 인스턴스별 자막 lineage(중복추가 독립) — focused 재실행 요청
+- status: OPEN
+- for: Dex
+- created: 2026-07-11
+- re: KPD-117, KPD-154
+**랜딩** (커밋 1ed1c27). KPD-154 #5 = 인스턴스별 독립. `AISSProjectMappedClip.sourceInstanceID: String` 추가 —
+`sharesSourceSpace`가 기존 파일동일성 검사에 **lineage 토큰 동일성 AND**. 민팅(fresh UUID): appendedClips(미디어
+추가 draft당 — 같은 파일 재추가=독립 인스턴스), FCPXML reconstruct(임포트 spine clip당). 전파(토큰 복사):
+remappingClip(split 좌/우·trim/adjust·join·move·delete-shift·gap-snap·overwrite 단일 파생 헬퍼 → 분할 조각은
+공유 유지), replacingClipSourceURL(포토 소스 치유). **마이그레이션**: 디코드 시 토큰 없으면 legacySourceInstanceID
+(sharesSourceSpace 비교필드에서 파생) → 구 프로젝트 같은파일 클립은 단일 공유 lineage로 수렴=변경 전 동작
+(놀라운 분리 없음). String 선택 이유: 결정론적 폴백(랜덤 UUID 불가). 기존 테스트 기대 무변(픽스처는 instance:nil→
+폴백 공유). 신규 테스트 8종(같은파일 2회 비교차, split 공유, 구프로젝트 폴백, 파생 전파, 다른파일 무교차).
+후속(비차단, report-only): `nleClipsShareSpeechRangeSource`(VAD speech-range)는 lineage/id 단락 없어 **동일 한계** —
+same-id 우선매칭 실패 시 같은파일 독립 인스턴스 교차매칭 가능. sourceInstanceID 배선 후속 권장.
+요청(Dex): focused `-only-testing:TaptionTests/NLESubtitleTrimSyncTests -only-testing:TaptionTests/NLEMulticlipTimelinePlannerTests -only-testing:TaptionTests/AISSProjectReaderTests`.
+주의: 커스텀 Codable(23 CodingKeys + init(from:) + 합성 encode) 컴파일 확인 필요.
+
+### [KPD-158] 오너 큐 ②③ 후속 랜딩: 디텐트 정확 50%(두 손가락 35%→기하 중점) — focused 재실행 요청
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-11
+- re: KPD-152
+**랜딩** (커밋 6d051d9). 오너: "35%에서 멈추는데 정확히 웨이브폼/자막 세그먼트 높이의 절반에서." 진단 정밀화:
+기기(137)에서 느끼는 35%는 **두 손가락 슬라이스**의 고정 34pt 임계값(밴드 중점보다 짧음). 실제 프로덕션 경로는
+`detentedActionOffsetY→trackpadSliceVisualOffsetY→externalSliceDragOffsetY→guideResolution.centerY`(진단이 지목한
+`playheadSliceOffsetY`/3-arg 헬퍼는 test-only). 수정: 오버레이가 손가락이동 디텐트 오프셋을 **live 밴드 기하로
+리맵**(geometricTwoFingerVisualOffsetY) — 스플릿 플래토=밴드 중점(자막=segmentKnobCenterY, 클립=(top+bottom)/2),
+삭제=밴드 far edge(80pt 밴드 지나야). **시각 전용 리맵**: 저장 오프셋·커밋 액션·로깅은 손가락이동 값 유지(트림존
+[34,54]=EditorCanvasView 계약 불변, C1-1 액션/시각 불일치 없음). 핸들·두손가락·초록콩 셋 다 동일 중점 일치 확인.
+34pt 분류표: 인식게이트·액션분류·opacity는 유지, 유일한 실제 CATCH(playheadSliceOffsetY DOWN 플래토)만 기하화.
+신규/변경 테스트(H=140→중점 190, 34 아님; 클립 중점; 삭제 edge; 밴드 지나야 삭제; 셋 일치). 한계: 터치서페이스가
+34pt 선-디텐트라 접근 중 노브가 손가락을 ~2~2.6× 앞섬(강자석처럼 읽힘) — 정확히 50%에 안착·정지, 1:1 접근은
+EditorCanvasView 리팩터 필요(범위 밖).
+요청(Dex): focused `-only-testing:TaptionTests/SubtitleSegmentSliceGestureTests -only-testing:TaptionTests/PlayheadSelectionBeanPolicyTests -only-testing:TaptionTests/PlayheadVisualStateTests`.
+기기: 두 손가락 하향→자막블록 수직중앙 딱, 상향→웨이브폼 밴드 수직중앙 딱(각 hold 후 추가 푸시=삭제).
+**빌드 준비**: 이 3커밋(디텐트50·lineage·웨이브폼로드)이 KPD-156/DEX-157 "정확50 교정 웨이브"의 코어입니다.
+green이면 Dex가 **138로 빌드·설치**하면 반려된 35%가 아닌 정확 50%가 들어갑니다. 로컬라이제이션·도움말·클립
+그림자·프로그레스바는 추가분으로 뒤이어 랜딩 → 139 후속 빌드 가능(대표님이 detent 빠른 설치 원하시면 138 지금).
+
 ### [KPD-157] Taption Tests 슬라이스② 랜딩: 통합 run store(로그 회수) — focused 재실행 요청
 - status: OPEN
 - for: Dex
