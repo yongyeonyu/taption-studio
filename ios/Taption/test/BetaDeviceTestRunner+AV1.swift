@@ -160,6 +160,28 @@ extension ContentViewModel {
             proofLogger: proofLogger
         )
 
+        // Only ONE HEVC artifact may land in the run manifest. Production also
+        // copies the transcode output next to the source as `<stem>_HEVC.mp4`
+        // (copyAV1TranscodeOutputNextToSourceIfPossible), which is byte-identical
+        // to the descriptive `beta-device-test-av1-hevc-output.mp4` copied above.
+        // Two identical files would (correctly) trip the duplicate-MD5 integrity
+        // gate. Prune the redundant sibling so exactly one copy is registered —
+        // the descriptive artifact the `av1_output_artifact_copied` assertion
+        // references. The player uses the temp-directory output (selectedVideoURL),
+        // so removing the sibling does not disturb playback, and the MD5 gate
+        // itself is untouched.
+        let prunedRedundantSiblings = cleanBetaDeviceTestAV1GeneratedOutputs(
+            for: configuration.mediaURL,
+            in: configuration.testDirectory
+        )
+        logAutomation(
+            "beta_device_test_av1_redundant_sibling_pruned",
+            fields: [
+                "removed_count": .int(prunedRedundantSiblings.count),
+                "removed_filenames": .string(prunedRedundantSiblings.filenames)
+            ]
+        )
+
         await captureBetaDeviceTestVisualSnapshot(
             label: "av1_route_loaded",
             configuration: configuration,

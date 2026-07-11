@@ -208,6 +208,13 @@ extension ContentViewModel {
         case .statusMessage(let message):
             statusMessage = message
         case .progress(let progress):
+            // A cancelled transcode clears `isAV1TranscodingInProgress` and
+            // resets `av1TranscodingProgress` to 0 in `cancelAV1TranscodingActive()`.
+            // The transcode service may still deliver an in-flight progress event
+            // after that (the event closure hops to the main actor), which would
+            // overwrite the reset value and leave a stale progress reading behind.
+            // Ignore progress once a transcode is no longer active so cancel wins.
+            guard isAV1TranscodingInProgress else { return }
             av1TranscodingProgress = min(max(progress, 0), 0.99)
         case .sessionPrepared(let context):
             logAV1TranscodePreparedSession(
