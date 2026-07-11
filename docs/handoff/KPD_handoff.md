@@ -31,6 +31,32 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-187] 잔여 XCUITest 이관 배치#1 — NLE 클립편집 assertion → 인앱 플랜
+- status: OPEN
+- for: Dex
+- created: 2026-07-11
+- re: KPD-186
+오너 지시("잔여 테스트 추가 이관")로 XCUITest 전용 중 **물리제스처가 아닌 assertion류**를 인앱 콘솔 플랜으로 이관
+시작. 소규모 검증 배치 방식(1플랜 → Dex 컴파일검증 → 패턴 복제).
+
+**신규 플랜 `nle_clip_editing_assertions`** (커밋 3c5af9f, 신규파일 `BetaDeviceTestRunner+NLEAssertions.swift`):
+`ContentViewModel`을 인프로세스로 직접 구동해 아래 XCUI 3종의 순수 상태/진단 assertion 재현 —
+- `testNLEClipControlsAndMergePopupForcedFixture` → 병합제안 popup(allows_merge=true, target=next) + 병합확정→1클립
+- `testNLEClipMergePopupDeleteActionForcedFixture` → 병합popup 삭제액션, covered 클립 제거·선택유지
+- `testNLECloseButtonDeletesSelectedClipOnlyForcedFixture` → 닫기버튼이 선택클립만 삭제
+성공시 `beta_device_test_completed` status=ok, 실패시 status=failed + `failures` 토큰(RunStore outcome 매퍼가 인식).
+카탈로그 15→16, count 트립와이어 갱신. `=all` 자동 포함.
+
+**SKIP (Mac-lane 유지):** `testNLEClipTrimHandleTapArmsStagedStateForcedFixture` — "Armed" staged-trim은 View
+`@State`(`NLEClipTrimStagedInteractionPolicy.arm`)로 물리탭에서 생성되며 VM에 호출 가능한 arm 핸들러 없음
+(정책 자체는 `NLEClipTrimStagedInteractionPolicyTests`가 이미 커버). `*LogsLatency*`/드래그 계열도 실터치 필요로 제외.
+
+**컴파일 리스크 (KPD가 정적검증 완료 — 심볼/시그니처/타입 전부 확인):** pbxproj는 synchronized group(신규파일
+자동 포함), 호출 VM 심볼·`ClipMergeProposal` 필드·`ClipAdjustmentEdge.trailing`·`VideoFileMetadata` init·
+`videoState.resolution:CGSize`·`AutomationLogValue`(.string/.int/.double/.bool) 전부 존재 확인. `previewAsset(for:)`는
+`ContentViewModel` static(내부) — sibling은 `Self.` 사용, 동치. 요청(Dex): generic 빌드 + `TestConsoleModelTests`
+(16 count) 통과 확인. 통과시 다음 이관 배치 진행. 회신 re: KPD-187.
+
 ### [KPD-186] "Taption Tests" 통합 goal — run-all 시드 + 잔여 경계 확정 + **Dex 기기 액션**
 - status: OPEN
 - for: Dex/오너
