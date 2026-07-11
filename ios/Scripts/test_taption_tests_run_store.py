@@ -47,6 +47,19 @@ PROOF_ZERO = "\n".join(
         json.dumps({"event": "beta_device_test_completed", "status": "ok"}),
     ]
 ).encode("utf-8")
+# DEX-192 assertion-plan shape: custom proof rows the gate does NOT count, plus
+# the standard `beta_device_test_<workflow>_completed` workflow row (counted) and
+# the terminal. A full verdict must PASS: integrity + gate + workflow status.
+PROOF_ASSERTION_PLAN = "\n".join(
+    [
+        json.dumps({"event": "beta_device_test_requested", "status": "started"}),
+        json.dumps({"event": "cut_boundary_move_committed", "sub_case": "move",
+                    "status": "moved"}),
+        json.dumps({"event": "beta_device_test_cut_boundary_adjustment_assertions_completed",
+                    "status": "ok"}),
+        json.dumps({"event": "beta_device_test_completed", "status": "ok"}),
+    ]
+).encode("utf-8")
 # DEX-175 build-141 shape: work executed (so the zero-execution gate PASSES),
 # but the terminal `beta_device_test_completed` row encodes FAILURE via its
 # status field == "failed" (anomaly_count>0, workflow row failed). run.json
@@ -213,6 +226,17 @@ class VerifyRunTests(unittest.TestCase):
         self.assertTrue(result.integrity_passed)
         self.assertFalse(result.gate_passed)
         self.assertFalse(result.passed)
+
+    def test_assertion_plan_run_passes_full_verdict(self) -> None:
+        # DEX-192: the assertion-plan shape now counts as executed (via its
+        # standard workflow-completed row) and passes integrity + gate +
+        # workflow status, so the full verdict is PASS.
+        result = verify_run(self._make_run(proof=PROOF_ASSERTION_PLAN))
+        self.assertTrue(result.integrity_passed)
+        self.assertTrue(result.gate_passed)
+        self.assertEqual(result.gate.executed_unit_count, 1)
+        self.assertTrue(result.workflow_status_passed)
+        self.assertTrue(result.passed)
 
     def test_good_run_verdict_workflow_status_passes(self) -> None:
         # A genuinely-successful completed run keeps a PASS verdict.

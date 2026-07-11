@@ -230,6 +230,64 @@ class EvaluateProofLogTests(unittest.TestCase):
         self.assertEqual(result.executed_unit_count, 1)
 
 
+class AssertionPlanExecutionTests(unittest.TestCase):
+    """DEX-192: the owner-free assertion plans (`cut_boundary_adjustment_assertions`,
+    `nle_clip_editing_assertions`, `model_storage_delete_unused_assertions`,
+    `voice_panel_assertions`, `touch_keyboard_fixture`) emit custom proof rows
+    that the gate does NOT count, plus a terminal `beta_device_test_completed`.
+    They now ALSO emit the standard `beta_device_test_<workflow>_completed`
+    workflow row (matching editor_workflow), which the gate counts — so an
+    assertion plan that ran counts as executed, while an empty run still fails."""
+
+    def test_cut_boundary_assertion_plan_counts_as_executed(self) -> None:
+        text = proof_log(
+            {"event": "cut_boundary_move_committed", "sub_case": "move", "status": "moved"},
+            {"event": "cut_boundary_delete_committed", "sub_case": "delete", "status": "deleted"},
+            {"event": "cut_boundary_add_committed", "sub_case": "add", "status": "added"},
+            {"event": "beta_device_test_cut_boundary_adjustment_assertions_completed",
+             "status": "ok"},
+            {"event": "beta_device_test_completed", "status": "ok"},
+        )
+        result = evaluate_proof_log_texts([text])
+        self.assertTrue(result.passed)
+        # Exactly one executed unit: the standard workflow-completed row. The
+        # three custom `*_committed` rows and the terminal are not counted.
+        self.assertEqual(result.executed_unit_count, 1)
+
+    def test_touch_keyboard_fixture_ready_row_alone_is_not_counted(self) -> None:
+        # The custom `_ready` row (ends in `_ready`, not `_completed`) plus the
+        # terminal is a zero-execution run — the trap DEX-192 fixes.
+        text = proof_log(
+            {"event": "beta_device_test_touch_keyboard_fixture_ready", "status": "ok"},
+            {"event": "beta_device_test_completed", "status": "ok"},
+        )
+        result = evaluate_proof_log_texts([text])
+        self.assertFalse(result.passed)
+        self.assertEqual(result.executed_unit_count, 0)
+
+    def test_touch_keyboard_fixture_completed_row_counts(self) -> None:
+        text = proof_log(
+            {"event": "beta_device_test_touch_keyboard_fixture_ready", "status": "ok"},
+            {"event": "beta_device_test_touch_keyboard_fixture_completed", "status": "ok"},
+            {"event": "beta_device_test_completed", "status": "ok"},
+        )
+        result = evaluate_proof_log_texts([text])
+        self.assertTrue(result.passed)
+        self.assertEqual(result.executed_unit_count, 1)
+
+    def test_assertion_plan_with_only_custom_rows_still_fails(self) -> None:
+        # A plan that emitted its custom proof rows but NO standard
+        # workflow-completed row (e.g. the pre-DEX-192 shape) still fails: the
+        # gate is not weakened for genuinely-uncounted output.
+        text = proof_log(
+            {"event": "voice_panel_speech_transcript_applied", "status": "ok"},
+            {"event": "beta_device_test_completed", "status": "ok"},
+        )
+        result = evaluate_proof_log_texts([text])
+        self.assertFalse(result.passed)
+        self.assertEqual(result.executed_unit_count, 0)
+
+
 class EvaluateRunDirTests(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()

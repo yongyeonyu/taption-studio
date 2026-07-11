@@ -160,6 +160,12 @@ extension ContentViewModel {
         fields["failure_count"] = .int(failures.count)
         fields["failures"] = .string(failures.joined(separator: ","))
         fields["status"] = .string(failures.isEmpty ? "ok" : "failed")
+        // DEX-192: emit the standard workflow-completed row (matching
+        // editor_workflow) so the zero-execution gate counts this assertion plan
+        // as having executed units. The custom `nle_clip_*` proof rows above are
+        // not in the gate's counted set; this one is.
+        logAutomation("beta_device_test_nle_clip_editing_assertions_completed", fields: fields)
+        proofLogger.log("beta_device_test_nle_clip_editing_assertions_completed", fields: fields)
         logAutomation("beta_device_test_completed", fields: fields)
         proofLogger.log("beta_device_test_completed", fields: fields)
     }

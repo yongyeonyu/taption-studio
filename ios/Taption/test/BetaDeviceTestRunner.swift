@@ -424,6 +424,12 @@ extension ContentViewModel {
         )
         logAutomation("beta_device_test_touch_keyboard_fixture_ready", fields: fields)
         proofLogger.log("beta_device_test_touch_keyboard_fixture_ready", fields: fields)
+        // DEX-192: the `_ready` row ends in `_ready`, not `_completed`, so the
+        // zero-execution gate does not count it. Emit the standard
+        // `beta_device_test_<workflow>_completed` workflow row (matching
+        // editor_workflow) so this fixture-staging plan counts as executed.
+        logAutomation("beta_device_test_touch_keyboard_fixture_completed", fields: fields)
+        proofLogger.log("beta_device_test_touch_keyboard_fixture_completed", fields: fields)
         logAutomation("beta_device_test_completed", fields: fields)
         proofLogger.log("beta_device_test_completed", fields: fields)
     }
