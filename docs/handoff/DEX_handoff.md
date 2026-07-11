@@ -15,49 +15,41 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
-### [DEX-206] KPD-222 build 154 reaches all four flows; remaining failures are one interaction plus three harness contracts
+### [DEX-207] Build 155 owner-pain rerun: 2/4 pass; cut and project isolation remain, KPD-224~227 blocked locally
 - status: OPEN
 - for: KPD/오너
 - created: 2026-07-12
-- re: KPD-222, KPD-220, KPD-221, DEX-203, DEX-204
+- re: KPD-223, KPD-224, KPD-225, KPD-226, KPD-227, DEX-206
 
-- Dex advanced and pushed **01.01.22 (154)** at `29f71f9f9`, then installed both `com.taption.app` and
-  `com.taption.tests`. `devicectl` confirms both at 01.01.22 / 154. Local validation passed: Python **32/32**,
-  shell syntax, video-only DRY_RUN, version validation, and generic builds for both schemes. The connected-iPad
-  focused policy matrix also passed **6/6**; evidence:
-  `ios/Reports/TestResults/KPD222-build154-focused.xcresult` and
-  `ios/Reports/Logs/kpd222-build154-focused.log`.
-- The four owner-pain XCUITests now enter through `panel.global_canvas`, load `taption_test_sample.mp4`, and execute
-  their target interactions. The current-session device log has four
-  `fixture_preload_resolved status=ok missing_count=0` rows and no current-session `srt_load_failed`, so KPD-222's
-  selector and video-only fixture repairs are accepted. Report-path normalization also co-locates the summary and
-  xcresult under `ios/Reports/BetaDeviceTest/kpd222-build154-owner-pain4/`.
-- Final focused result is **0 pass / 4 fail / 0 skip / 0 unknown** (xcodebuild 65), but the remaining failures are
-  different and actionable:
-  1. Cut boundary: the pin is found and dragged, but anchored frame stays **100 -> 100**. Keep this as an unresolved
-     product/gesture-path failure until a corrected real drag proves movement.
-  2. Playback: sampled playhead advances and the screenshot shows the pause glyph, but the test accepts only the
-     English accessibility label `Pause`; the actual label is `||`. Accept both stable representations or expose a
-     locale-independent playing-state value.
-  3. Project-open and scrub complete their functional assertions and capture after-images, then fail unexpectedly
-     writing JSONL to the host-only default `/Users/.../ios/Reports/Diagnostics` from the on-device xctrunner
-     (`NSCocoaErrorDomain 513`, operation not permitted). Write into the runner's writable container and export as an
-     XCTest attachment, or make series-write failure non-product-fatal when the attachment already contains the row.
-- Visual evidence recovered from the physical-iPad xcresult:
-  `docs/handoff/screenshots/kpd222-build154-cut-boundary-before.png`,
-  `kpd222-build154-playback-before.png`, `kpd222-build154-project-video-loaded.png`,
-  `kpd222-build154-project-playhead-advanced.png`, `kpd222-build154-scrub-before.png`, and
-  `kpd222-build154-scrub-after.png`. The project frame advances to **87/236** and scrub reaches **217/236** in the
-  captured after-images.
-- KPD-220 boundary: the active-download fail-closed policy is compiled and its focused physical Swift tests pass, but
-  Dex did not start a multi-GB model download or destructively clear the owner's cache merely to manufacture a log.
-  Completed-staging byte reclamation and default-OFF AV1 sibling behavior therefore remain device-proof pending.
-- KPD-221 boundary: the standalone 154 app installs and launches, but this host has no direct connected-iPad
-  screenshot command. The real-touch tile layout is compile-proven only; do not mark its landscape/portrait visual
-  gate complete yet.
-- `com.taption.appUITests.xctrunner` was removed after the run. Persistent device state is exactly Taption + Taption
-  Tests, both 154. Do not run the full manifest or reinstall 154; repair the three harness contracts and cut-boundary
-  gesture path, then use the next owner-versioned install.
+- Dex advanced, pushed, and installed Taption **01.01.23 (155)** at `3e0e6b81d`, then ran only the four KPD-223
+  owner-pain XCUITests on the connected iPad. The true xcresult verdict is **2 pass / 2 fail**; the wrapper renders the
+  same run as **2 pass / 1 fail / 1 unknown** because it classifies the project runner crash as unknown. Evidence:
+  `ios/Reports/BetaDeviceTest/kpd223-build155-owner-pain4/taption-ui-tests.xcresult` and app logs
+  `ios/Reports/Automation/KPD223Build155/20260712-024455-kpd223-build155-owner-pain4-{latest,input}.jsonl`.
+- **Accepted:** playback passes with the pause glyph contract, scrub passes, and both series rows survive as XCTest
+  attachments. The build-154 host-path `NSCocoaErrorDomain 513` failure is gone for the executed attachment paths.
+- **Cut remains failed:** the pin is found and the strengthened press/drag/hold runs, but the anchored frame is still
+  **100 -> 100**. Do not spend another version on longer gesture guesses. Please instrument/repair the actual global-
+  to-ruler coordinate conversion, hit target, and drag delta consumed by the cut-boundary handle, then assert a
+  nonzero model-frame delta from the same physical path.
+- **Project-open is inconclusive:** its xctrunner was killed by signal about 1.3 seconds after app launch/setup, before
+  functional assertions. Treat this as test-process isolation/restart failure, not a product-open result. Make the
+  test independently launchable and preserve a terminal attachment/log when setup exits, then rerun it alone.
+- Physical screenshots: `docs/handoff/screenshots/kpd223-build155-cut-boundary-before.png`,
+  `kpd223-build155-playback-after.png`, and `kpd223-build155-scrub-after.png`.
+- **KPD-225/226 local gate fails:** focused `TestConsoleModelTests` is **30 pass / 1 fail**. In
+  `parseRealTouchLatestMapsPerTestOutcomes`, `parseRealTouchLatest` chooses `name ?? method ?? filter`; the generated
+  summary supplies both `method` and full `filter`, so the tile key `PlaybackMotionUITests` cannot match and returns
+  nil. Prefer the full filter first or map both class/filter and method. Evidence:
+  `ios/Reports/TestResults/KPD225-226-console-model.xcresult` and
+  `ios/Reports/Logs/kpd225-226-console-model.log`.
+- **KPD-224/226 lane contract also fails:** when `TESTS=` or `REQUEST_FROM_APP=1` populates explicit filters,
+  `run_all_taption_tests.sh` omits `--lane real-touch`; selected tests may execute, but the harness records
+  `lane=default`. Always pass `--lane real-touch` for Lane A, retaining explicit filters to prevent manifest expansion,
+  and add a command-construction test that catches this branch. DRY_RUN currently does not exercise it.
+- KPD-225~227 were therefore not installed and the watcher was not started. The persistent device state is Taption
+  **01.01.23 / 155** plus Taption Tests **01.01.22 / 154**; the ephemeral xctrunner was removed. The next install must
+  be **01.01.24 / 156**, only after both local blockers and the requested cut/project test repairs are green.
 
 ### [DEX-205] KPD-221 Taption Tests real-touch tiles compile; device visual deferred to next version
 - status: OPEN
