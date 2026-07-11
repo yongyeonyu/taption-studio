@@ -96,11 +96,36 @@ struct SubtitleStylePopupView: View {
         _subtitleVideoExportWidthSelection = State(
             initialValue: initialWidthSelection
         )
+        #if DEBUG
+        if let forcedTab = Self.forcedInitialStyleTab() {
+            _selectedTab = State(initialValue: forcedTab)
+        }
+        #endif
     }
 
     static func availableTabIDs(showsSpeakerSettings: Bool) -> [String] {
         availableTabs(showsSpeakerSettings: showsSpeakerSettings).map(\.rawValue)
     }
+
+    #if DEBUG
+    /// Help-screenshot force-state seam (DEBUG + internal only). The style popup
+    /// always opens on the Text tab; the `help_style_background_effect_tabs` and
+    /// `help_style_export_video` slides need it pinned to another tab at launch.
+    /// `AISS_FORCE_SUBTITLE_STYLE_POPUP_TAB=background|effect|export` selects it.
+    /// Pure decision logic (env value -> tab) so it is unit-testable; release
+    /// builds never compile this and render exactly as today.
+    static func forcedInitialStyleTab(
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        channelEligible: Bool = HelpScreenshotForceState.isChannelEligible
+    ) -> StyleTab? {
+        guard let raw = HelpScreenshotForceState.value(
+            "AISS_FORCE_SUBTITLE_STYLE_POPUP_TAB",
+            environment: environment,
+            channelEligible: channelEligible
+        ) else { return nil }
+        return StyleTab(rawValue: raw)
+    }
+    #endif
 
     private static func availableTabs(showsSpeakerSettings: Bool) -> [StyleTab] {
         showsSpeakerSettings

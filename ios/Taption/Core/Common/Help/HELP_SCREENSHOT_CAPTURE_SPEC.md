@@ -303,6 +303,49 @@ Load `AISS_FORCE_NLE_MULTICLIP_FIXTURE=1` (multi-clip timeline) for all of these
 
 ---
 
+## 2.6 Follow-up force-state seams — implementation status (DEX-171/173/176)
+
+The 8 follow-up seams named in the runner registry are being landed incrementally.
+All seams route through `HelpScreenshotForceState` (DEBUG-oriented + internal-channel
+gated) and are `#if DEBUG` at every call site, so release builds are provably inert.
+
+**IMPLEMENTED (seam live — flip registry reachability to `launchReproducible`):**
+
+| imageName | Flag | Forced state | View file |
+| --- | --- | --- | --- |
+| `help_timeline_frame_scrub` | `AISS_FORCE_FINE_SCRUB_PLAYHEAD=1` | Waveform playhead rendered statically in its `.moving` (purple, frame-precise) appearance. | `TimelinePlayheadView.swift` (`TimelineViewportPlayheadView`) |
+| `help_style_background_effect_tabs` | `AISS_FORCE_SUBTITLE_STYLE_POPUP_TAB=background` (or `effect`) | Style popup opens pre-selected on the Background / Effect tab. | `SubtitleStylePanelView.swift` |
+| `help_style_export_video` | `AISS_FORCE_SUBTITLE_STYLE_POPUP_TAB=export` | Style popup opens pre-selected on the Export tab. | `SubtitleStylePanelView.swift` |
+
+For the two style-tab shots the launch flag `AISS_FORCE_SUBTITLE_STYLE_POPUP=1`
+(opens the popup) must still be set alongside the new `..._TAB=` pin.
+
+**STILL DEFERRED (seam NOT yet landed — leave reachability as-is):** these live in
+large / entangled / Metal-rendered surfaces where a minimal additive static force
+was judged too risky to land blind (no local compiler), per the DEX-171 "stop and
+report rather than ship a wrong/risky state" directive:
+
+- `help_subtitle_state_colors` (`AISS_FORCE_SUBTITLE_STATE_COLOR_FIXTURE`) — the
+  three state colors are Metal-rendered from per-segment edit state
+  (`SegmentTimelineChromeStyleResolver`); seeding dirty states needs a data-model
+  change.
+- `help_subtitle_resize_handles` neon move (`AISS_FORCE_SUBTITLE_HANDLE_MOVE_HIGHLIGHT`).
+- `help_subtitle_floating_keyboard` active button (`AISS_FORCE_KEYBOARD_MOVE_BUTTON_ACTIVE`).
+- `help_clip_ruler_cut_pins` mid-drag highlight (`AISS_FORCE_CUT_PIN_DRAG_HIGHLIGHT`).
+- `help_speech_recognition_progress` (`AISS_FORCE_STT_PROGRESS_STATE`) — needs
+  pinning `ContentViewModel` whisper-recognition live state to a fixed fraction.
+- `help_speech_video_analysis_tabs` red bands (`AISS_FORCE_VAD_RESULT_BANDS_FIXTURE`)
+  — red speech bands render on the Metal waveform from completed analysis results.
+- `help_style_save_srt` (`AISS_FORCE_SAVE_MENU`) — the SRT save entry is a SwiftUI
+  `Menu` in the bottom bar and cannot be opened programmatically at launch without
+  a UI refactor.
+- `help_style_export_fcpxml` `menu` mode — `AISS_FORCE_FCPXML_EXPORT=menu` is
+  currently unrecognized (`ContentViewModel+ForcedExports` logs `unsupported` and
+  neither exports nor presents a menu); a menu-only presentation surface is a
+  larger follow-up.
+
+---
+
 ## Legal topics — NO screenshots
 
 `Privacy Policy` (`help-privacy-policy`, 10 slides) and `Open Source Notices`

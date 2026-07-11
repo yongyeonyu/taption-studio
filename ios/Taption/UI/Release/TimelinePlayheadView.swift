@@ -695,13 +695,32 @@ struct TimelineViewportPlayheadView: View {
     let videoState: VideoPresentationState
     let activeSubtitleText: String
 
+    /// Help-screenshot force-state seam. DEBUG + internal-channel gated so release
+    /// builds are provably inert (this evaluates to `false` outside DEBUG).
+    static var forcesFineScrubPlayhead: Bool {
+        #if DEBUG
+        return HelpScreenshotForceState.isEnabled("AISS_FORCE_FINE_SCRUB_PLAYHEAD")
+        #else
+        return false
+        #endif
+    }
+
     var body: some View {
         GeometryReader { proxy in
             let clampedXPosition = min(max(0, xPosition), max(0, proxy.size.width))
             let markerY = max(6, min(proxy.size.height - 6, circleY))
             let resolvedLineHeight = max(1, min(proxy.size.height, lineEndY ?? proxy.size.height))
+            // Help-screenshot seam (DEBUG + internal only): the purple frame-precise
+            // scrub playhead is normally only visible mid long-press. When
+            // AISS_FORCE_FINE_SCRUB_PLAYHEAD is set on an internal DEBUG build the
+            // waveform playhead renders in its `.moving` (purple) appearance
+            // statically so the `help_timeline_frame_scrub` slide can be captured.
+            // Release builds ignore the flag entirely and render exactly as today.
+            let effectiveVisualState = TimelineViewportPlayheadView.forcesFineScrubPlayhead
+                ? PlayheadVisualState.moving
+                : visualState
             let accent = Color.playheadAccent(
-                for: visualState,
+                for: effectiveVisualState,
                 whiteModeEnabled: whiteModeEnabled
             )
             let lineColor = isPlayheadSnapped
