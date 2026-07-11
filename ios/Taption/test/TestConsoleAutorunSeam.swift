@@ -12,6 +12,9 @@ import SwiftUI
 // (`TAPTION_TEST_CONSOLE_AUTORUN`) that:
 //   - `=open`            -> opens the real console sheet, no run
 //   - `=first`           -> opens + autoruns the first catalog plan
+//   - `=all`             -> opens + autoruns EVERY catalog plan in order
+//                           (one owner-free run of the whole suite; stamps
+//                           `test.console.autorun.completed.all` when done)
 //   - `=<planRawValue>`  -> opens + autoruns exactly that catalog plan
 //   - unknown value      -> opens the sheet only (documented safe fallback:
 //                           UI reachability is still exercised, no run attempted)
@@ -42,11 +45,25 @@ nonisolated enum TestConsoleAutorunAction: Equatable, Sendable {
     case openOnly
     /// Open the console sheet and autorun exactly this catalogued plan.
     case runPlan(BetaDeviceTestPlan)
+    /// Open the console sheet and autorun every catalogued plan in order.
+    case runAll([BetaDeviceTestPlan])
 
-    /// The plan this action will autorun, or nil for `none`/`openOnly`.
+    /// The single plan this action will autorun, or nil for
+    /// `none`/`openOnly`/`runAll` (use `autorunPlans` for the full list).
     var autorunPlan: BetaDeviceTestPlan? {
         if case let .runPlan(plan) = self { return plan }
         return nil
+    }
+
+    /// The ordered plans this action will autorun: `[plan]` for `.runPlan`, the
+    /// full list for `.runAll`, empty for `none`/`openOnly`. Lets the view drive
+    /// one or many runs through a single loop.
+    var autorunPlans: [BetaDeviceTestPlan] {
+        switch self {
+        case .none, .openOnly: return []
+        case let .runPlan(plan): return [plan]
+        case let .runAll(plans): return plans
+        }
     }
 
     /// Whether the action should present the console sheet at launch.
@@ -60,6 +77,7 @@ nonisolated enum TestConsoleAutorunAction: Equatable, Sendable {
         case .none: return "none"
         case .openOnly: return "open_only"
         case .runPlan: return "run_plan"
+        case .runAll: return "run_all"
         }
     }
 }
@@ -71,6 +89,8 @@ nonisolated enum TestConsoleAutorunSeam {
     static let openValue = "open"
     /// Flag value that opens the sheet and runs the first catalog plan.
     static let firstValue = "first"
+    /// Flag value that opens the sheet and runs every catalog plan in order.
+    static let allValue = "all"
 
     /// Accessibility identifier stamped on the console root once the autorun
     /// sheet is presented. Dex waits on this before observing.
@@ -78,6 +98,8 @@ nonisolated enum TestConsoleAutorunSeam {
     /// Prefix for the per-plan completion marker
     /// (`test.console.autorun.completed.<planRawValue>`).
     static let completedMarkerPrefix = "test.console.autorun.completed."
+    /// Completion marker id stamped once a `.runAll` autorun finishes every plan.
+    static let allCompletedMarkerID = "test.console.autorun.completed.all"
 
     /// Deterministic completion marker id derived purely from the plan, so a plan
     /// value cannot silently drift away from its marker.
@@ -90,7 +112,8 @@ nonisolated enum TestConsoleAutorunSeam {
     /// `resolvedAction(forFlagValue:channel:)`).
     ///
     /// Fallbacks: absent/empty -> `.none`; `open` -> `.openOnly`; `first` ->
-    /// first catalog plan (or `.openOnly` if the catalog is somehow empty); an
+    /// first catalog plan (or `.openOnly` if the catalog is somehow empty);
+    /// `all` -> every catalog plan (`.runAll`, or `.openOnly` if empty); an
     /// exact catalogued plan raw value -> `.runPlan`; any other (unknown) value
     /// -> `.openOnly` (documented safe fallback — still exercises UI reachability
     /// without attempting an unknown run).
@@ -105,6 +128,11 @@ nonisolated enum TestConsoleAutorunSeam {
         if trimmed == firstValue {
             guard let first = TestConsoleCatalog.allPlans.first else { return .openOnly }
             return .runPlan(first)
+        }
+        if trimmed == allValue {
+            let plans = TestConsoleCatalog.allPlans
+            guard !plans.isEmpty else { return .openOnly }
+            return .runAll(plans)
         }
         if let plan = BetaDeviceTestPlan(rawValue: trimmed),
            TestConsoleCatalog.allPlans.contains(plan) {

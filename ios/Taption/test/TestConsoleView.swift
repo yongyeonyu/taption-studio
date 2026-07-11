@@ -116,6 +116,12 @@ final class TestConsoleController: ObservableObject {
             fields["completed_marker_id"] = .string(
                 TestConsoleAutorunSeam.completedMarkerID(for: plan)
             )
+        } else if case let .runAll(plans) = action {
+            fields["plan"] = .string("all")
+            fields["plan_count"] = .string(String(plans.count))
+            fields["completed_marker_id"] = .string(
+                TestConsoleAutorunSeam.allCompletedMarkerID
+            )
         }
         runnerHost.logAutomation("test_console_autorun_ready", fields: fields)
     }
@@ -130,6 +136,24 @@ final class TestConsoleController: ObservableObject {
                 "outcome": .string(lastOutcomeDetail ?? ""),
                 "completed_marker_id": .string(
                     TestConsoleAutorunSeam.completedMarkerID(for: plan)
+                ),
+                "status": .string("ok")
+            ]
+        )
+    }
+
+    /// Emitted once a `.runAll` autorun finishes the whole suite, carrying the
+    /// plan count and the last outcome so Dex sees the suite terminate through
+    /// the same JSONL sink as a single-plan completion.
+    func emitAutorunAllCompletedLog(plans: [BetaDeviceTestPlan]) {
+        runnerHost.logAutomation(
+            "test_console_autorun_completed",
+            fields: [
+                "plan": .string("all"),
+                "plan_count": .string(String(plans.count)),
+                "outcome": .string(lastOutcomeDetail ?? ""),
+                "completed_marker_id": .string(
+                    TestConsoleAutorunSeam.allCompletedMarkerID
                 ),
                 "status": .string("ok")
             ]
@@ -241,10 +265,18 @@ struct TestConsoleView: View {
         guard autorunActive, !didStartAutorun else { return }
         didStartAutorun = true
         controller.emitAutorunReadyLog(action: autorunAction)
-        guard let plan = autorunAction.autorunPlan else { return }
-        await controller.runPlan(plan)
-        controller.emitAutorunCompletedLog(plan: plan)
-        autorunMarkerID = TestConsoleAutorunSeam.completedMarkerID(for: plan)
+        let plans = autorunAction.autorunPlans
+        guard !plans.isEmpty else { return }
+        for plan in plans {
+            await controller.runPlan(plan)
+            controller.emitAutorunCompletedLog(plan: plan)
+        }
+        if case .runAll = autorunAction {
+            controller.emitAutorunAllCompletedLog(plans: plans)
+            autorunMarkerID = TestConsoleAutorunSeam.allCompletedMarkerID
+        } else if let plan = plans.last {
+            autorunMarkerID = TestConsoleAutorunSeam.completedMarkerID(for: plan)
+        }
     }
 
     private var buildHeaderSection: some View {

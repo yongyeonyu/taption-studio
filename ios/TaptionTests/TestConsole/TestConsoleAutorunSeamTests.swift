@@ -32,6 +32,14 @@ struct TestConsoleAutorunSeamTests {
         #expect(TestConsoleAutorunSeam.action(forFlagValue: "first") == .runPlan(first!))
     }
 
+    @Test func allValueRunsEveryCatalogPlanInOrder() {
+        let plans = TestConsoleCatalog.allPlans
+        #expect(!plans.isEmpty)
+        #expect(TestConsoleAutorunSeam.action(forFlagValue: "all") == .runAll(plans))
+        // Whitespace is trimmed, same as the other tokens.
+        #expect(TestConsoleAutorunSeam.action(forFlagValue: "  all ") == .runAll(plans))
+    }
+
     @Test func exactPlanRawValueRunsThatPlan() {
         #expect(
             TestConsoleAutorunSeam.action(forFlagValue: "editor_workflow")
@@ -83,6 +91,10 @@ struct TestConsoleAutorunSeamTests {
                 channel: .release
             ) == .none
         )
+        #expect(
+            TestConsoleAutorunSeam.resolvedAction(forFlagValue: "all", channel: .release)
+                == .none
+        )
     }
 
     @Test func resolvedActionOnInternalChannelMatchesFlagParse() {
@@ -113,12 +125,39 @@ struct TestConsoleAutorunSeamTests {
 
         #expect(TestConsoleAutorunAction.runPlan(.nlePlayback).autorunPlan == .nlePlayback)
         #expect(TestConsoleAutorunAction.runPlan(.nlePlayback).presentsConsole == true)
+
+        // runAll carries the whole list via autorunPlans, but no single autorunPlan.
+        let all = TestConsoleAutorunAction.runAll(TestConsoleCatalog.allPlans)
+        #expect(all.autorunPlan == nil)
+        #expect(all.presentsConsole == true)
+    }
+
+    @Test func autorunPlansEnumeratesOneOrManyOrNone() {
+        #expect(TestConsoleAutorunAction.none.autorunPlans.isEmpty)
+        #expect(TestConsoleAutorunAction.openOnly.autorunPlans.isEmpty)
+        #expect(
+            TestConsoleAutorunAction.runPlan(.nlePlayback).autorunPlans == [.nlePlayback]
+        )
+        #expect(
+            TestConsoleAutorunAction.runAll(TestConsoleCatalog.allPlans).autorunPlans
+                == TestConsoleCatalog.allPlans
+        )
+    }
+
+    @Test func allCompletedMarkerIsStable() {
+        #expect(
+            TestConsoleAutorunSeam.allCompletedMarkerID == "test.console.autorun.completed.all"
+        )
     }
 
     @Test func automationTokensAreStable() {
         #expect(TestConsoleAutorunAction.none.automationToken == "none")
         #expect(TestConsoleAutorunAction.openOnly.automationToken == "open_only")
         #expect(TestConsoleAutorunAction.runPlan(.videoAnalysis).automationToken == "run_plan")
+        #expect(
+            TestConsoleAutorunAction.runAll(TestConsoleCatalog.allPlans).automationToken
+                == "run_all"
+        )
     }
 
     // MARK: - Marker id derivation
