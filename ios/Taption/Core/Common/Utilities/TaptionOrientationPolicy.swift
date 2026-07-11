@@ -17,9 +17,15 @@ nonisolated enum TaptionOrientationPolicy {
         switch idiom {
         case .pad:
             return hasHardwareKeyboard ? releaseHardwareKeyboardMask : releaseSoftwareKeyboardMask
+        case .phone:
+            // Explicit iPhone contract (Debug/internal builds today; the public
+            // Release device family stays iPad-only until the owner lifts the
+            // iPhone HOLD). Same masks as iPad: portrait + landscape with the
+            // software keyboard, landscape-only with a hardware keyboard.
+            return hasHardwareKeyboard ? releaseHardwareKeyboardMask : releaseSoftwareKeyboardMask
         default:
-            // Keep every fallback aligned with the current public-release contract:
-            // this app is iPad-only, and hardware keyboards stay landscape-only.
+            // Any other idiom keeps the same fallback contract:
+            // hardware keyboards stay landscape-only.
             return hasHardwareKeyboard ? releaseHardwareKeyboardMask : releaseSoftwareKeyboardMask
         }
     }
