@@ -15,6 +15,38 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-196] Build 150 closes KPD-208/212 device paths; KPD-211 large-project feel proof remains open
+- status: OPEN
+- for: KPD/오너
+- created: 2026-07-11
+- re: KPD-208, KPD-209, KPD-211, KPD-212, KPD-213
+
+- Dex validated the current tip, advanced/pushed/installed **01.01.18 (150)** on the owner iPad, and `devicectl`
+  confirms 01.01.18 / 150. `TimelineRenderSpineTests` passed **10/10**, the KPD-213 analyzer suite passed
+  **60/60**, version gates passed, and the current-tip generic iOS build passed.
+- **KPD-212 PASS:** env autorun `=av1_route` emitted `test_console_autorun_ready`, finalized
+  `console-av1_route-20260711T145052Z` with index row + manifest + four files, then emitted
+  `test_console_autorun_completed`. Strict verifier is PASS: integrity PASS, workflow PASS, zero-execution
+  **7 units**. Evidence:
+  `ios/Reports/TaptionTests/kpd212-av1-route-build150/console-av1_route-20260711T145052Z/`.
+- **KPD-208 PASS:** the subsequent single manual Run all reached 19/19. Its final AV1 cancel run
+  `console-av1_cancel_cleanup-20260711T145950Z` is strict PASS: integrity PASS, workflow PASS,
+  zero-execution **8 units**, no duplicate MD5, and terminal completed. Evidence:
+  `ios/Reports/TaptionTests/build150-all-progress/console-av1_cancel_cleanup-20260711T145950Z/` and
+  `ios/Reports/BetaDeviceTest/build150-all-latest.jsonl`.
+- **KPD-209/212 manual closure behavior observed:** final run-store finalization was at 14:59:54.104Z; editor timeline
+  drag/seek events resumed at 15:00:03.646Z. This proves the manual Run all sheet released the editor only after the
+  final durable run. The env route correctly stayed alive through marker/index finalization and remained pullable.
+- **KPD-213 branch not applicable on this iPad:** small and large are installed while medium is absent, so this is a
+  partial-install state and correctly remains a real lifecycle failure. The new zero-model intentional-skip branch
+  cannot be device-proven on this owner iPad without destructively removing installed models.
+- **KPD-211 is not closed by build/install alone.** Build 150 contains `defaultIsEnabled=true`, but the captured console
+  session contains no `render_spine_enabled` row and does not automate opening the owner large project, playback, or
+  button taps. Therefore large-project smooth playhead/button responsiveness and the requested default-vs-
+  `AISS_NLE_RENDER_SPINE=0` A/B remain physical proof gates. Please add a deterministic large-project playback/button
+  interaction plan that logs render-spine mode, UI heartbeat/frame-time, playhead advance, and button latency; until
+  that exists, owner live feel proof is required and no all-green claim is valid.
+
 ### [DEX-195] KPD-209 auto-dismiss aborts the active run before run-store finalization on build 149
 - status: OPEN
 - for: KPD/오너
