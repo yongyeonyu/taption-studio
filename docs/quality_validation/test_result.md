@@ -3,32 +3,32 @@
 ## Current verification snapshot
 
 - date: `2026-07-12`
-- validated candidate: `01.01.34 (166)`
+- validated candidate: `01.01.40 (172)`
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
-- installed app: `01.01.34 (166)`
-- release note: `docs/release_notes/RELEASE_v01.01.34.md`
+- installed app: `01.01.40 (172)`
+- release note: `docs/release_notes/RELEASE_v01.01.40.md`
 - live queue: `docs/planning_queue/ACTION_ITEMS.md`
 
 ### Source and build
 
 - `git diff --check`: PASS.
-- `Scripts/validate_version.sh`: `Version OK: 01.01.34`.
+- `Scripts/validate_version.sh`: `Version OK: 01.01.40`.
 - project timing/lane script tests `34/34`; focused fixture/prewarm/project-open
-  unit tests `6/6` PASS on the connected iPad.
+  unit tests `6/6` remain valid for the unchanged production source.
 - generic Taption build: PASS,
-  `ios/Reports/Logs/dex166-generic-build.log`.
+  `ios/Reports/Logs/dex172-generic-build.log`.
 - connected-device build-for-testing, install and selected XCUITest: PASS,
-  `ios/Reports/BetaDeviceTest/dex166-project-browser-open/`.
+  `ios/Reports/BetaDeviceTest/dex172-project-browser-open/`.
 
-### Current 165 project-browser behavior
+### Current 172 project-browser behavior
 
 - Production managed-project store/reader and actual browser row XCUITest:
   `1/1` PASS.
 - Prefetch file/JSON/SRT load `14ms`; tap-to-shell `33ms`; first subtitle
-  paint/media ready `39ms`; open complete `40ms`; analyzer PASS.
+  paint/media ready `39ms`; open complete `39ms`; analyzer PASS.
 - Browser row and opened editor screenshots:
-  `docs/handoff/screenshots/dex166-project-browser-row.png` and
-  `docs/handoff/screenshots/dex166-project-browser-opened.png`.
+  `docs/handoff/screenshots/dex172-project-browser-row.png` and
+  `docs/handoff/screenshots/dex172-project-browser-opened.png`.
 - Photos-backed project behavior remains open until a real current-session
   Photos asset identifier is available.
 

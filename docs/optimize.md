@@ -5,7 +5,7 @@ KPD의 2026-07-11 성능 리서치를 현재 코드와 대조한 뒤, 이미 구
 
 ## Current measured baseline
 
-- iPad Pro 12.9-inch (6th generation), Taption `01.01.34 (166)`.
+- iPad Pro 12.9-inch (6th generation), Taption `01.01.40 (172)`.
 - dense 320-subtitle paired run, 120Hz, frame drops 0/0.
 - render spine off/on CPU p95: `100.1% -> 98.9%`.
 - seven audited cache builds/body-eval: all non-regressing.
@@ -14,7 +14,7 @@ KPD의 2026-07-11 성능 리서치를 현재 코드와 대조한 뒤, 이미 구
   about `185ms`, so gesture classification/first preview remains the latency
   target rather than steady visual propagation.
 - real managed 320-subtitle project-browser row: prefetch load `14ms`,
-  tap-to-shell `33ms`, first paint/media ready `39ms`, open complete `40ms`.
+  tap-to-shell `33ms`, first paint/media ready `39ms`, open complete `39ms`.
 
 ## Remaining optimization work
 
