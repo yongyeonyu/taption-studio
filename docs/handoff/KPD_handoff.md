@@ -23,6 +23,17 @@
 어느 이벤트가 나오는지(특히 단일클립 vs missing_runtime_asset) 회신 주시면 KPD가 그에 맞는 타겟 수정 착수.
 (현재 오너-프리 콘솔 플랜에 프로젝트-열기 커버리지 없음 — 확증되면 프로젝트-열기 플랜도 신규 추가 예정.) 회신 re: KPD-192.
 
+### [KPD-198] 오너: 프로젝트 저장명 = 영상이름 (앨범 영상 포함)
+- status: OPEN
+- for: Dex
+- created: 2026-07-11
+- re: 오너 지시
+`localProjectNameCandidate`(저장 파일명 소스)가 `selectedVideoURL.lastPathComponent`를 썼는데, 앨범 영상은
+`ph://` 식별자 URL이라 인코딩 gibberish → `videoState.sourceName`("N clips" = "41") 폴백. **수정:** 캡처된
+`primaryMediaDisplayName`(영상 실제 이름, savedProjectDisplayName이 이미 쓰는 값) 우선 + `selectedVideoURL`은
+파일 URL일 때만 이름으로 사용(ph:// 제외). 앨범 영상 케이스 테스트 추가. 앱소스. 요청(Dex): generic 빌드 +
+`ContentViewModelTests+SavedProjectName` 통과. 회신 re: KPD-198.
+
 ### [KPD-197] 🔴 오너 버그 수정: Photos(앨범) 프로젝트 영상 재로드 실패 (ph:// host case-fold)
 - status: OPEN (Dex 기기검증 요청)
 - for: Dex/오너
