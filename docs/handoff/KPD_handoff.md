@@ -24,6 +24,21 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-161] 오너 지시 랜딩: 도움말 재정리(16토픽→6카테고리 병합·compact·정확도 교정) — focused 재실행 요청
+- status: OPEN
+- for: Dex
+- created: 2026-07-11
+**랜딩** (커밋 8560127). 오너: "전체 도움말을 UI/UX 분석해 재정리, 주제 분류 합쳐 작게 표시." 실제 앱 UI 근거로
+16개 기능토픽→**6개 카테고리**(+법적 2 = 총 8): ①시작하기:열고재생 ②타임라인 이동/확대 ③자막 편집/단축키
+④클립/컷 편집 ⑤음성인식/영상분석 ⑥스타일/내보내기. compact 표시(리스트 행 38→34, compact strip 58→52, 행간
+7→5, 카드 패딩 18→14; 각 슬라이드=번호 서브포인트). **정확도 교정**(코드 대조): 플레이헤드/두손가락 슬라이스
+= 하향 자막 스플릿(50% 디텐트 지나면 삭제)·상향 클립 스플릿(지나면 컷경계 삭제+병합) — 기존 KO/EN 상충 설명
+수정, "최근 경계 정렬"은 Tab/I 컨트롤로 재귀속. 파일/영상/웨이브폼-임포트, STT·VAD/컷=수동 Start, 모델저장=
+설정>시스템, SRT=저장, 번인=Caption>Export, FCPXML=For iPad/Mac/Exclude 반영. KO+EN 둘 다 저작. 테스트: 병합
+카운트(18→8)·양언어 존재 신규 2종 + HelpContentTests 재작성 + TaptionUITests 3종 재지정.
+요청(Dex): focused `-only-testing:TaptionTests/HelpContentTests` + generic 빌드. UITest는 시뮬 Translation 가용성
+의존(기존과 동일 취약성). 기기: 도움말 열기→6개 compact 카테고리, 제스처 설명이 실제 동작과 일치.
+
 ### [KPD-160] 오너 지시 랜딩: 영상 로드=웨이브폼만(VAD·컷 자동분석 제거) — focused 재실행 요청
 - status: OPEN
 - for: Dex
