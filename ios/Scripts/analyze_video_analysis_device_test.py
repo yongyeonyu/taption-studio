@@ -33,6 +33,68 @@ def event_records(records: list[dict[str, Any]], event: str) -> list[dict[str, A
     return [record for record in records if record.get("event") == event]
 
 
+def evaluate_vad_explicit_contract(records: list[dict[str, Any]]) -> tuple[dict[str, Any], list[str]]:
+    """Prove media-open/Apply stay idle until the explicit VAD Start action."""
+    failures: list[str] = []
+    first_manual_index = next(
+        (
+            index
+            for index, record in enumerate(records)
+            if record.get("event") == "cut_boundary_manual_vad_scan_started"
+        ),
+        None,
+    )
+    pre_start_records = records[:first_manual_index] if first_manual_index is not None else records
+    premature_events = [
+        str(record.get("event"))
+        for record in pre_start_records
+        if record.get("event") in {
+            "waveform_speech_region_auto_start_requested",
+            "waveform_speech_region_load_started",
+            "cut_boundary_manual_vad_scan_started",
+        }
+    ]
+    assertions = {
+        record.get("assertion"): record
+        for record in event_records(records, "beta_device_test_assertion")
+    }
+    controls = assertions.get("video_analysis_vad_controls", {})
+    vad_only = assertions.get("manual_vad_empty_no_detected_cuts", {})
+    auto_cut = assertions.get("video_analysis_vad_auto_cut_on", {})
+    speech_loaded = bool(event_records(records, "waveform_speech_region_loaded"))
+    apply_start_distinct = controls.get("apply_start_are_distinct") is True
+    vad_only_preserved_clips = (
+        int_field(vad_only, "clip_count_before") is not None
+        and int_field(vad_only, "clip_count_before") == int_field(vad_only, "clip_count_after")
+    )
+    auto_cut_added_clips = (
+        int_field(auto_cut, "clip_count_before") is not None
+        and int_field(auto_cut, "clip_count_after") is not None
+        and int_field(auto_cut, "clip_count_after") > int_field(auto_cut, "clip_count_before")
+    )
+
+    if premature_events:
+        failures.append("vad_started_before_explicit_start")
+    if not apply_start_distinct:
+        failures.append("vad_apply_start_controls_not_distinct")
+    if first_manual_index is None or not speech_loaded:
+        failures.append("vad_explicit_start_did_not_complete")
+    if vad_only.get("status") != "ok" or not vad_only_preserved_clips:
+        failures.append("vad_only_changed_clip_count")
+    if auto_cut.get("status") != "ok" or not auto_cut_added_clips:
+        failures.append("vad_auto_cut_did_not_add_clips")
+
+    return {
+        "status": "failed" if failures else "passed",
+        "premature_start_events": premature_events,
+        "apply_start_are_distinct": apply_start_distinct,
+        "explicit_start_event_present": first_manual_index is not None,
+        "speech_load_completed": speech_loaded,
+        "vad_only_preserved_clip_count": vad_only_preserved_clips,
+        "auto_cut_added_clips": auto_cut_added_clips,
+    }, failures
+
+
 def int_field(record: dict[str, Any], key: str) -> int | None:
     value = record.get(key)
     if isinstance(value, bool):
@@ -68,6 +130,10 @@ def storage_audit(text: str) -> dict[str, Any]:
 
 BOUNDARY_CANDIDATE_EVENT = "cut_boundary_manual_vad_candidate_verified"
 BOUNDARY_ACCEPTED_STATUSES = {"confirmed", "audio_confirmed", "refine_pending"}
+CLIP_ANALYSIS_STARTED_EVENT = "clip_analysis_scan_started"
+CLIP_ANALYSIS_COMPLETED_EVENT = "clip_analysis_scan_completed"
+CLIP_ANALYSIS_BOUNDARY_EVENT = "clip_analysis_boundary_detected"
+CLIP_SPLIT_EVENT = "nle_clip_split"
 
 
 def load_boundary_ground_truth(path: Path) -> dict[str, Any] | None:
@@ -81,8 +147,62 @@ def load_boundary_ground_truth(path: Path) -> dict[str, Any] | None:
     return payload
 
 
+def detected_clip_analysis_boundaries(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Boundaries committed by the latest successful +10 Video Analysis run."""
+    completed_runs: list[dict[str, Any]] = []
+    active_run: dict[str, Any] | None = None
+    for record in records:
+        event = record.get("event")
+        if event == CLIP_ANALYSIS_STARTED_EVENT:
+            if int_field(record, "precision_step") != 10:
+                active_run = None
+                continue
+            active_run = {
+                "source_name": record.get("source_name"),
+                "source_fps": record.get("fps"),
+                "boundary_frames": [],
+                "frames": [],
+            }
+            continue
+        if active_run is None:
+            continue
+        if event == CLIP_ANALYSIS_BOUNDARY_EVENT and record.get("status") == "confirmed":
+            frame = int_field(record, "timeline_frame")
+            if frame is not None:
+                active_run["boundary_frames"].append(frame)
+            continue
+        if event == CLIP_SPLIT_EVENT and record.get("status") == "ok":
+            frame = int_field(record, "split_frame")
+            if frame is not None:
+                active_run["frames"].append(frame)
+            continue
+        if event == CLIP_ANALYSIS_COMPLETED_EVENT:
+            if record.get("status") == "ok":
+                completed_runs.append(active_run)
+            active_run = None
+
+    if not completed_runs:
+        return []
+    latest = completed_runs[-1]
+    frames = latest["boundary_frames"] or latest["frames"]
+    return [
+        {
+            "event": "clip_analysis_boundary_detected",
+            "source": "clip_analysis_precise_detection",
+            "source_name": latest.get("source_name"),
+            "source_fps": latest.get("source_fps"),
+            "status": "confirmed",
+            "timeline_frame": frame,
+        }
+        for frame in sorted(set(frames))
+    ]
+
+
 def detected_boundaries(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Unique accepted cut-boundary detections (frame-deduped, frame-sorted)."""
+    """Unique +10 Video Analysis boundaries, with legacy manual-VAD fallback."""
+    clip_analysis = detected_clip_analysis_boundaries(records)
+    if clip_analysis:
+        return clip_analysis
     by_frame: dict[int, dict[str, Any]] = {}
     for record in event_records(records, BOUNDARY_CANDIDATE_EVENT):
         if record.get("status") not in BOUNDARY_ACCEPTED_STATUSES:
@@ -101,7 +221,12 @@ def match_ground_truth_entry(
     if not isinstance(videos, dict):
         return None
     source_names: list[str] = []
-    for record in event_records(records, BOUNDARY_CANDIDATE_EVENT):
+    source_records = detected_boundaries(records) + [
+        record
+        for record in records
+        if record.get("event") in {CLIP_ANALYSIS_STARTED_EVENT, BOUNDARY_CANDIDATE_EVENT}
+    ]
+    for record in source_records:
         name = record.get("source_name")
         if isinstance(name, str) and name and name not in source_names:
             source_names.append(name)
@@ -355,6 +480,9 @@ def analyze(
         )
         failures.extend(boundary_failures)
 
+    vad_explicit_contract, vad_contract_failures = evaluate_vad_explicit_contract(session_records)
+    failures.extend(vad_contract_failures)
+
     return {
         "status": "passed" if not failures else "failed",
         "latest_log": str(latest),
@@ -381,6 +509,7 @@ def analyze(
         "wiped_all_reasons": [record.get("reason") for record in wiped],
         "storage_audit": audit,
         "boundary_ground_truth": boundary_section,
+        "vad_explicit_contract": vad_explicit_contract,
         "warnings": warnings,
         "failures": failures,
     }

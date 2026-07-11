@@ -20,6 +20,10 @@ def proof_records(*, wiped: bool = False) -> list[dict[str, object]]:
     session = "video-analysis-fixture"
     records: list[dict[str, object]] = [
         {"event": "beta_device_test_requested", "automation_session_id": session},
+        {"event": "beta_device_test_video_analysis_started", "automation_session_id": session},
+        {"event": "cut_boundary_manual_vad_scan_started", "automation_session_id": session},
+        {"event": "waveform_speech_region_load_started", "automation_session_id": session},
+        {"event": "waveform_speech_region_loaded", "automation_session_id": session},
         {"event": "nle_clip_vad_auto_split_completed", "automation_session_id": session},
     ]
     for precision, refined, reset in ((10, 40, False), (10, 38, True), (-10, 12, True)):
@@ -50,12 +54,19 @@ def proof_records(*, wiped: bool = False) -> list[dict[str, object]]:
         "video_analysis_split_delete_no_wipe",
         "video_analysis_storage_audit_package",
     ):
-        records.append({
+        assertion_record: dict[str, object] = {
             "event": "beta_device_test_assertion",
             "automation_session_id": session,
             "assertion": assertion,
             "status": "failed" if wiped and assertion == "video_analysis_split_delete_no_wipe" else "ok",
-        })
+        }
+        if assertion == "video_analysis_vad_controls":
+            assertion_record["apply_start_are_distinct"] = True
+        elif assertion == "manual_vad_empty_no_detected_cuts":
+            assertion_record.update({"clip_count_before": 1, "clip_count_after": 1})
+        elif assertion == "video_analysis_vad_auto_cut_on":
+            assertion_record.update({"clip_count_before": 1, "clip_count_after": 4})
+        records.append(assertion_record)
     records.append({
         "event": "nle_subtitle_mutation",
         "automation_session_id": session,
@@ -107,6 +118,30 @@ class VideoAnalysisDeviceTestAnalyzerTests(unittest.TestCase):
         self.assertIn("subtitle_track_wiped_all", payload["failures"])
         self.assertEqual(payload["wiped_all_reasons"], ["fixture_delete_path"])
 
+    def test_fails_when_vad_auto_starts_before_explicit_start(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            rows = proof_records()
+            manual_index = next(
+                index
+                for index, row in enumerate(rows)
+                if row.get("event") == "cut_boundary_manual_vad_scan_started"
+            )
+            rows.insert(manual_index, {
+                "event": "waveform_speech_region_auto_start_requested",
+                "automation_session_id": "video-analysis-fixture",
+            })
+            latest = root / "latest.jsonl"
+            latest.write_text("\n".join(json.dumps(row) for row in rows) + "\n", encoding="utf-8")
+            package = root / "TaptionLogs-20260710.txt.gz"
+            with gzip.open(package, "wt", encoding="utf-8") as handle:
+                handle.write(package_text())
+
+            payload = MODULE.analyze(latest, None, package)
+
+        self.assertEqual(payload["vad_explicit_contract"]["status"], "failed")
+        self.assertIn("vad_started_before_explicit_start", payload["failures"])
+
 
 def boundary_records(frames: list[int], *, fps: float = 30.0, statuses: list[str] | None = None) -> list[dict[str, object]]:
     session = "video-analysis-fixture"
@@ -124,6 +159,46 @@ def boundary_records(frames: list[int], *, fps: float = 30.0, statuses: list[str
             "source_fps": fps,
             "total_frames": 5400,
         })
+    return rows
+
+
+def clip_analysis_boundary_records(
+    frames: list[int],
+    *,
+    source_name: str = "taption_kpd069_video_analysis_60.mp4",
+    fps: float = 30.0,
+    emits_boundary_events: bool = True,
+) -> list[dict[str, object]]:
+    session = "video-analysis-fixture"
+    rows: list[dict[str, object]] = [{
+        "event": "clip_analysis_scan_started",
+        "automation_session_id": session,
+        "precision_step": 10,
+        "source_name": source_name,
+        "fps": fps,
+    }]
+    if emits_boundary_events:
+        rows.extend({
+            "event": "clip_analysis_boundary_detected",
+            "automation_session_id": session,
+            "source_name": source_name,
+            "source_fps": fps,
+            "precision_step": 10,
+            "timeline_frame": frame,
+            "status": "confirmed",
+        } for frame in frames)
+    rows.extend({
+        "event": "nle_clip_split",
+        "automation_session_id": session,
+        "split_frame": frame,
+        "status": "ok",
+    } for frame in frames)
+    rows.append({
+        "event": "clip_analysis_scan_completed",
+        "automation_session_id": session,
+        "status": "ok",
+        "applied_split_count": len(frames),
+    })
     return rows
 
 
@@ -178,10 +253,50 @@ class BoundaryGroundTruthGateTests(unittest.TestCase):
         self.assertEqual(section["msc"], 0)
         self.assertEqual(section["over"], 0)
         self.assertEqual(section["fec"], 0)
+
+    def test_latest_plus_ten_clip_analysis_run_drives_ground_truth_gate(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            rows = (
+                proof_records()
+                + boundary_records([901, 2701, 4501])
+                + clip_analysis_boundary_records([900, 2700, 4500])
+            )
+            latest = root / "latest.jsonl"
+            latest.write_text("\n".join(json.dumps(row) for row in rows) + "\n", encoding="utf-8")
+            package = root / "TaptionLogs-20260710.txt.gz"
+            with gzip.open(package, "wt", encoding="utf-8") as handle:
+                handle.write(package_text())
+            ground_truth_path = root / "cut_boundary_ground_truth.json"
+            ground_truth_path.write_text(json.dumps(GROUND_TRUTH), encoding="utf-8")
+
+            payload = MODULE.analyze(
+                latest,
+                None,
+                package,
+                boundary_ground_truth=ground_truth_path,
+            )
+
+            section = payload["boundary_ground_truth"]
+            self.assertEqual(section["status"], "passed")
+            self.assertEqual(
+                [row["detected_frame"] for row in section["per_boundary"]],
+                [900, 2700, 4500],
+            )
         self.assertEqual(section["mean_abs_error_ms"], 0.0)
         # 30 fps: one frame is 33.33 ms, so the 40 ms floor is the gate.
         self.assertAlmostEqual(section["effective_tolerance_ms"], 40.0)
         self.assertIsNone(section["nds"])
+
+    def test_split_events_remain_a_legacy_fallback(self) -> None:
+        rows = clip_analysis_boundary_records(
+            [900, 2700, 4500],
+            emits_boundary_events=False,
+        )
+        self.assertEqual(
+            [row["timeline_frame"] for row in MODULE.detected_boundaries(rows)],
+            [900, 2700, 4500],
+        )
 
     def test_one_missed_cut_fails(self) -> None:
         payload = self.analyze_with_ground_truth([900, 4500])
@@ -191,6 +306,31 @@ class BoundaryGroundTruthGateTests(unittest.TestCase):
         self.assertIn("boundary_ground_truth_missed_cuts_1", payload["failures"])
         missed = [row for row in section["per_boundary"] if row["status"] == "missed"]
         self.assertEqual([row["expected_frame"] for row in missed], [2700])
+
+    def test_zero_clip_analysis_detections_fails_all_expected_boundaries(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            rows = proof_records() + clip_analysis_boundary_records([])
+            latest = root / "latest.jsonl"
+            latest.write_text("\n".join(json.dumps(row) for row in rows) + "\n", encoding="utf-8")
+            package = root / "TaptionLogs-20260710.txt.gz"
+            with gzip.open(package, "wt", encoding="utf-8") as handle:
+                handle.write(package_text())
+            ground_truth_path = root / "cut_boundary_ground_truth.json"
+            ground_truth_path.write_text(json.dumps(GROUND_TRUTH), encoding="utf-8")
+
+            payload = MODULE.analyze(
+                latest,
+                None,
+                package,
+                boundary_ground_truth=ground_truth_path,
+            )
+
+        section = payload["boundary_ground_truth"]
+        self.assertEqual(section["status"], "failed")
+        self.assertEqual(section["detected_cut_count"], 0)
+        self.assertEqual(section["msc"], 3)
+        self.assertIn("boundary_ground_truth_missed_cuts_3", payload["failures"])
 
     def test_one_over_detection_fails(self) -> None:
         payload = self.analyze_with_ground_truth([900, 2700, 3300, 4500])

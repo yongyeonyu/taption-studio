@@ -1,7 +1,7 @@
 import Foundation
 
 enum AppVersion {
-    static let current = "01.01.40"
+    static let current = "01.01.42"
     static let releaseTag = "v\(current)"
     static let documentVersion = "\(current)-ios"
     static let initialBuildNumber = "172"

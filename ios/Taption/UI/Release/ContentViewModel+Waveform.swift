@@ -411,6 +411,21 @@ extension ContentViewModel {
                     if !refinedFrames.isEmpty {
                         splitCount = self.autoSplitNLETimelineAtConfirmedCutBoundaries(refinedFrames)
                     }
+                    for (index, frame) in refinedFrames.enumerated() {
+                        self.logAutomation(
+                            "clip_analysis_boundary_detected",
+                            fields: [
+                                "source": .string(detectionSource),
+                                "source_name": .string(sourceName),
+                                "source_fps": .double(fps),
+                                "precision_step": .int(precisionStep),
+                                "boundary_index": .int(index),
+                                "timeline_frame": .int(frame),
+                                "timeline_sec": .double(Double(frame) / fps),
+                                "status": .string("confirmed")
+                            ]
+                        )
+                    }
                     let status = refinedFrames.isEmpty ? "empty_no_cuts" : "ok"
                     self.cutBoundaryDetectionLastStatus = "clip_analysis_\(status)"
                     self.cutBoundaryDetectionLastSampleCount = result.sampleCount

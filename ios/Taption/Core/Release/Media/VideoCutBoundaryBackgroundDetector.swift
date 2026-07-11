@@ -95,7 +95,7 @@ nonisolated enum VideoCutBoundaryDetectionPolicy {
         sensitivityScale: Double = 1.0
     ) -> [Int] {
         guard samples.count >= 2, totalFrames > 1 else { return [] }
-        let scale = max(0.3, sensitivityScale)
+        let scale = max(0.2, sensitivityScale)
         let ordered = samples.sorted { $0.frame < $1.frame }
         let transitions = zip(ordered, ordered.dropFirst()).map { previous, current in
             let histogramDelta = histogramDistance(previous.lumaHistogram, current.lumaHistogram)
@@ -493,8 +493,12 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
         }
 
         let step = Double(max(-10, min(10, precisionStep)))
-        // Higher precision → more sensitive (scale < 1) and finer sampling.
-        let sensitivityScale = max(0.4, 1.0 - step * 0.04)
+        // +10 is the recall/ground-truth lane: the previous 0.6 floor only kept
+        // the four strongest transitions in the fixed real-video fixture. The
+        // 0.2 floor admits its weaker hard/jump cuts, while the independent
+        // component gate still rejects camera-motion transitions with a similar
+        // aggregate score.
+        let sensitivityScale = detectionSensitivityScale(precisionStep: precisionStep)
         // Speed contract (owner): -10 must be the FASTEST mode. Negative steps
         // widen the coarse interval steeply (at -10 ≈ 4.5x → ~1.6s spacing on the
         // seek path), while non-negative steps keep the fine spacing; >= +5 switches
@@ -641,6 +645,11 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
     /// mode pays the measured ~1.5x elapsed for exhaustive coverage; below this the
     /// fast two-pass seek path is used). DEX-102 device measurement drove this.
     static let sequentialScanMinimumPrecisionStep = 5
+
+    static func detectionSensitivityScale(precisionStep: Int) -> Double {
+        let step = Double(max(-10, min(10, precisionStep)))
+        return max(0.2, 1.0 - step * 0.08)
+    }
 
     /// Non-maximum-suppression distance (in frames) for cut detection, scaled by the
     /// precision slider: at +10 (fast-cut mode) cuts as close as ~0.1s survive so

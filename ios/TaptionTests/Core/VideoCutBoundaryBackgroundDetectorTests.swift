@@ -103,6 +103,50 @@ final class VideoCutBoundaryBackgroundDetectorTests: XCTestCase {
         XCTAssertTrue([30, 36].contains(frames[0]))
     }
 
+    func testPlusTenGroundTruthSensitivityKeepsWeakCutButRejectsMotion() {
+        XCTAssertEqual(
+            VideoCutBoundaryBackgroundDetector.detectionSensitivityScale(precisionStep: 0),
+            1.0,
+            accuracy: 0.000_001
+        )
+        XCTAssertEqual(
+            VideoCutBoundaryBackgroundDetector.detectionSensitivityScale(precisionStep: 10),
+            0.2,
+            accuracy: 0.000_001
+        )
+
+        let weakCut = transitionSamples(
+            histogramDelta: 0.05035,
+            lumaDelta: 0.01250,
+            edgeDelta: 0.00311,
+            spatialDelta: 0.03889
+        )
+        let motion = transitionSamples(
+            histogramDelta: 0.07465,
+            lumaDelta: 0.01682,
+            edgeDelta: 0.00948,
+            spatialDelta: 0.01710
+        )
+        XCTAssertEqual(
+            VideoCutBoundaryDetectionPolicy.detectedFrames(
+                from: weakCut,
+                totalFrames: 3,
+                minimumDistanceFrames: 1,
+                sensitivityScale: 0.2
+            ),
+            [1]
+        )
+        XCTAssertEqual(
+            VideoCutBoundaryDetectionPolicy.detectedFrames(
+                from: motion,
+                totalFrames: 3,
+                minimumDistanceFrames: 1,
+                sensitivityScale: 0.2
+            ),
+            []
+        )
+    }
+
     func testVerificationPolicyConfirmsHardCutAtFirstPostCutFrame() {
         let samples = [
             sample(frame: 118, luma: 0.12, edge: 0.06, bucket: 1),
@@ -417,5 +461,36 @@ final class VideoCutBoundaryBackgroundDetectorTests: XCTestCase {
             lumaHistogram: histogram,
             spatialSignature: grid
         )
+    }
+
+
+    private func transitionSamples(
+        histogramDelta: Double,
+        lumaDelta: Double,
+        edgeDelta: Double,
+        spatialDelta: Double
+    ) -> [VideoCutBoundaryDetectionSample] {
+        var beforeHistogram = [Double](repeating: 0, count: 8)
+        beforeHistogram[0] = 1
+        var afterHistogram = beforeHistogram
+        afterHistogram[0] -= histogramDelta
+        afterHistogram[1] += histogramDelta
+        let side = VideoCutBoundaryDetectionSample.spatialSignatureSide
+        return [
+            VideoCutBoundaryDetectionSample(
+                frame: 0,
+                luma: 0.5,
+                edge: 0.1,
+                lumaHistogram: beforeHistogram,
+                spatialSignature: [Double](repeating: 0.5, count: side * side)
+            ),
+            VideoCutBoundaryDetectionSample(
+                frame: 1,
+                luma: 0.5 + lumaDelta,
+                edge: 0.1 + edgeDelta,
+                lumaHistogram: afterHistogram,
+                spatialSignature: [Double](repeating: 0.5 + spatialDelta, count: side * side)
+            )
+        ]
     }
 }

@@ -2,11 +2,12 @@
   "schema": "taption_cut_boundary_ground_truth_v1",
   "notes": [
     "Ground-truth cut-boundary fixture for the video-analysis device proof gate (ACTION_ITEMS R5 step 3).",
-    "Keys of `videos` are matched against the `source_name` field of cut_boundary_manual_vad_candidate_verified automation events (exact match, then basename match).",
+    "Keys of `videos` are matched against the `source_name` field of clip_analysis_boundary_detected events, with the legacy manual-VAD candidate event retained only as a fallback (exact match, then basename match).",
     "`expected_cut_frames` are SOURCE-FPS frame indices of hand-annotated true cut boundaries; `source_fps` is the clip's normalized source fps and is used to convert frame errors to milliseconds.",
     "Gate semantics (analyze_video_analysis_device_test.py --boundary-ground-truth): a run FAILS when any expected cut is missed (MSC>0), over-detections exceed --boundary-over-detection-threshold (default 0), or mean/max matched-boundary error exceeds the effective tolerance max(--boundary-tolerance-ms, one source frame).",
     "When the run's video id has no entry in `videos`, the gate SKIPS (summary marker boundary_ground_truth.status=skipped) — it fails closed only when ground truth IS provided for the run's video.",
-    "STATUS: TEMPLATE ONLY. No authoritative cut list for taption_kpd069_video_analysis_60 exists in-repo: that media is an externally supplied mp4, and the clip id suffix `_cut_2700` records the forced NLE multiclip midpoint split (AISS_FORCE_NLE_MULTICLIP_FIXTURE, durationFrames/2), not a detector-verified scene cut. Populate `videos` from hand annotation before relying on this gate (build-128 lesson: the 100%-veto regression shipped because no ground-truth fixture existed).",
+    "The heydealer fixture was hand-annotated from adjacent-frame contact sheets on 2026-07-12. All 11 listed transitions are visible hard edits or jump cuts.",
+    "The fastcuts-dissolve fixture is deterministically derived from the same real footage by build_video_analysis_transition_fixture.sh. It contains hard cuts at frames 120, 240, 255 and 270 plus a six-frame dissolve spanning frames 384...390; the annotated dissolve boundary is its midpoint frame 387.",
     "NDS (noise-as-speech / near-duplicate suppression) is intentionally NOT reported: the current automation events carry no NMS/suppression fields, so it cannot be derived honestly."
   ],
   "template_example": {
@@ -16,5 +17,32 @@
       "annotation_source": "hand-annotated <who/when/tool>"
     }
   },
-  "videos": {}
+  "videos": {
+    "taption-heydealer-first180s.mp4": {
+      "source_fps": 59.94005994005994,
+      "source_frame_rate": "60000/1001",
+      "source_duration_seconds": 60.00995,
+      "source_frame_count": 3597,
+      "expected_cut_frames": [134, 383, 976, 1073, 1153, 1271, 1680, 1802, 2186, 2571, 2992],
+      "transition_types": ["hard_cut", "hard_cut", "hard_cut", "jump_cut", "layout_cut", "jump_cut", "hard_cut", "hard_cut", "hard_cut", "hard_cut", "hard_cut"],
+      "annotation_source": "Dex hand annotation, adjacent-frame contact sheets, 2026-07-12",
+      "annotation_evidence": [
+        "ios/Reports/video-analysis-ground-truth-contact-sheet.png",
+        "ios/Reports/video-analysis-ground-truth-wide-contact-sheet.png",
+        "ios/Reports/video-analysis-ground-truth-ambiguous-cuts.png"
+      ],
+      "dissolve_coverage": "absent_from_source"
+    },
+    "taption-real-fastcuts-dissolve.mp4": {
+      "source_fps": 59.94005994005994,
+      "source_frame_rate": "60000/1001",
+      "source_duration_seconds": 8.4,
+      "source_frame_count": 503,
+      "expected_cut_frames": [120, 240, 255, 270, 387],
+      "transition_types": ["hard_cut", "hard_cut", "fast_hard_cut", "fast_hard_cut", "dissolve_midpoint"],
+      "dissolve_frame_range": [384, 390],
+      "annotation_source": "Deterministic real-footage edit recipe plus adjacent-frame inspection, 2026-07-12",
+      "fixture_recipe": "ios/Scripts/build_video_analysis_transition_fixture.sh"
+    }
+  }
 }

@@ -3,22 +3,40 @@
 ## Current verification snapshot
 
 - date: `2026-07-12`
-- validated candidate: `01.01.40 (172)`
+- validated candidate: `01.01.42 (174)`
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
-- installed app: `01.01.40 (172)`
-- release note: `docs/release_notes/RELEASE_v01.01.40.md`
+- installed app: `01.01.42 (174)`
+- release note: `docs/release_notes/RELEASE_v01.01.42.md`
 - live queue: `docs/planning_queue/ACTION_ITEMS.md`
 
 ### Source and build
 
 - `git diff --check`: PASS.
-- `Scripts/validate_version.sh`: `Version OK: 01.01.40`.
-- project timing/lane script tests `34/34`; focused fixture/prewarm/project-open
-  unit tests `6/6` remain valid for the unchanged production source.
+- `Scripts/validate_version.sh`: `Version OK: 01.01.42`.
+- focused video-analysis Python tests: `16/16` PASS.
+- connected-iPad version and cut-detection policy tests: `21/21` PASS.
 - generic Taption build: PASS,
-  `ios/Reports/Logs/dex172-generic-build.log`.
-- connected-device build-for-testing, install and selected XCUITest: PASS,
-  `ios/Reports/BetaDeviceTest/dex172-project-browser-open/`.
+  `ios/Reports/Logs/video-analysis-generic-build.log`.
+- connected-device build, install and selected workflows: PASS.
+
+### Current 174 video-analysis behavior
+
+- Hand-annotated 60-second real fixture: `+10` detected `11/11`, missed `0`,
+  over-detected `0`, mean/max error `0ms`; repeat run produced the same 11
+  boundaries and `-10` produced none.
+- Deterministic real-footage fast-cut/dissolve fixture: hard cuts at frames
+  `120, 240, 255, 270`; dissolve midpoint expected `387`, detected `385`
+  (`33.37ms`); missed `0`, over-detected `0`.
+- Explicit VAD contract: no media-open/Apply premature start; Start completed;
+  VAD-only kept one clip; auto-cut changed `1 -> 5` clips.
+- Split/delete preserved both subtitle rows; no whole-track wipe.
+- Evidence:
+  `ios/Reports/BetaDeviceTest/dex174-video-analysis-ground-truth/` and
+  `ios/Reports/BetaDeviceTest/dex174-video-analysis-fastcuts-dissolve/`.
+- Visual evidence:
+  `docs/handoff/screenshots/dex174-video-analysis-progress-plus10.png`,
+  `docs/handoff/screenshots/dex174-video-analysis-vad-auto-cut.png`, and
+  `docs/handoff/screenshots/dex174-video-analysis-subtitles-preserved.png`.
 
 ### Current 172 project-browser behavior
 

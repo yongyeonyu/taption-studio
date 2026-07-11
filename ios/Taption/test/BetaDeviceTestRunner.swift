@@ -515,11 +515,13 @@ extension ContentViewModel {
     func prepareBetaDeviceTestMedia(
         mediaURL: URL,
         duration: TimeInterval,
-        pairedSubtitleURL: URL? = nil
+        pairedSubtitleURL: URL? = nil,
+        preparesNLETimeline: Bool = false,
+        sourceFPS: Double = 30
     ) -> BetaDeviceTestPreparedMediaSummary {
         selectedVideoURL = mediaURL
         selectedPhotoLibraryVideoIdentifier = nil
-        let fps: Double = 30
+        let fps = FrameClockSync.normalizeFPS(sourceFPS)
         player = playbackController.preparePlayer(
             for: mediaURL,
             disablePlayer: false,
@@ -562,6 +564,13 @@ extension ContentViewModel {
             subtitles = Self.betaDeviceTestSubtitles(duration: duration)
         }
         selectedSubtitleID = subtitles.first?.id
+        if preparesNLETimeline {
+            prepareBetaDeviceTestNLETimelineIfNeeded(
+                mediaURL: mediaURL,
+                duration: duration,
+                fps: fps
+            )
+        }
         prepareForcedNLEMulticlipFixtureIfNeeded(
             mediaURL: mediaURL,
             duration: duration,
@@ -610,10 +619,23 @@ extension ContentViewModel {
         fps: Double
     ) {
         let environment = ProcessInfo.processInfo.environment
-        guard environment["AISS_FORCE_NLE_MULTICLIP_FIXTURE"] == "1",
-              nleTimelineClips.isEmpty else {
+        guard environment["AISS_FORCE_NLE_MULTICLIP_FIXTURE"] == "1" else {
             return
         }
+
+        prepareBetaDeviceTestNLETimelineIfNeeded(
+            mediaURL: mediaURL,
+            duration: duration,
+            fps: fps
+        )
+    }
+
+    func prepareBetaDeviceTestNLETimelineIfNeeded(
+        mediaURL: URL,
+        duration: TimeInterval,
+        fps: Double
+    ) {
+        guard nleTimelineClips.isEmpty else { return }
 
         let requestID = UUID()
         let runtimeAsset = Self.previewAsset(for: mediaURL)

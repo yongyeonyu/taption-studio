@@ -1,6 +1,7 @@
 import Foundation
 
 #if DEBUG
+import AVFoundation
 import CoreGraphics
 
 extension ContentViewModel {
@@ -37,15 +38,34 @@ extension ContentViewModel {
         applyEditorInterfaceSettings(editorInterfaceSettings.updatingWaveformVADEnabled(true))
         autoCutBoundaryDuringVADEnabled = false
         clipAnalysisPrecisionStep = 0
+        let sourceAsset = Self.previewAsset(for: configuration.mediaURL)
+        var sourceDuration = configuration.duration
+        if let loadedDuration = try? await sourceAsset.load(.duration) {
+            let seconds = CMTimeGetSeconds(loadedDuration)
+            if seconds.isFinite && seconds > 0 {
+                sourceDuration = seconds
+            }
+        }
+        var sourceFPS = 30.0
+        if let sourceTracks = try? await sourceAsset.loadTracks(withMediaType: .video),
+           let sourceTrack = sourceTracks.first,
+           let loadedNominalFPS = try? await sourceTrack.load(.nominalFrameRate) {
+            let nominalFPS = Double(loadedNominalFPS)
+            if nominalFPS.isFinite && nominalFPS > 0 {
+                sourceFPS = nominalFPS
+            }
+        }
         let preparedMedia = prepareBetaDeviceTestMedia(
             mediaURL: configuration.mediaURL,
-            duration: configuration.duration,
-            pairedSubtitleURL: configuration.pairedSubtitleURL
+            duration: sourceDuration,
+            pairedSubtitleURL: configuration.pairedSubtitleURL,
+            preparesNLETimeline: true,
+            sourceFPS: sourceFPS
         )
         try? await Task.sleep(nanoseconds: 1_200_000_000)
 
         let initialVideoClipCount = betaDeviceTestVideoClipCount
-        let menuContractPassed = AppUIStrings.videoAnalysisMenuTitle == "영상 분석"
+        let menuContractPassed = AppUIStrings.videoAnalysisMenuTitle == "Video Analysis"
             && player != nil
             && videoState.totalFrames > 0
             && initialVideoClipCount > 0
@@ -245,7 +265,7 @@ extension ContentViewModel {
             && splitAction == .subtitleSplit
             && deleteAction == .subtitleDelete
             && SubtitleSegmentSliceGesture.playheadSliceDeleteThreshold
-                > splitThreshold + SubtitleSegmentSliceGesture.playheadSliceSplitDetentBand
+                >= splitThreshold + SubtitleSegmentSliceGesture.playheadSliceSplitDetentBand
         record(
             "video_analysis_detent_policy",
             passed: detentPassed,

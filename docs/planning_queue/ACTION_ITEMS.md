@@ -94,15 +94,6 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 - Preserve subtitle-track behavior and frame-exact trim/undo contracts.
 - Validate focused policy tests, generic build and connected-iPad edge drag.
 
-### Video-analysis ground-truth gate
-
-- Hand-annotate real cut frames for a fixed fixture. Do not use the synthetic
-  forced midpoint as truth.
-- Run +10 detection with missing-cut count 0 and boundary error <= max(40ms,
-  one source frame), including fast cuts and a dissolve.
-- Run the explicit VAD menu lane: media open must not auto-run VAD; Apply must
-  not start; Start must; VAD-only must not split clips; auto-cut must.
-
 ### Recognition lifecycle and quality
 
 - Select a commercially acceptable Medium model route with exact license,
