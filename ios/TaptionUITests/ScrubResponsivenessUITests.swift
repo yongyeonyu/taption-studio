@@ -31,7 +31,7 @@ final class ScrubResponsivenessUITests: XCTestCase {
     }
     private var seriesPath: String {
         ProcessInfo.processInfo.environment["AISS_SCRUB_RESPONSIVENESS_SERIES_PATH"]
-            ?? "/Users/u_mo_c/Documents/taption/ios/Reports/Diagnostics/scrub_responsiveness_series.jsonl"
+            ?? (NSTemporaryDirectory() as NSString).appendingPathComponent("scrub_responsiveness_series.jsonl")
     }
 
     private let scrubSteps = 6
@@ -186,7 +186,7 @@ final class ScrubResponsivenessUITests: XCTestCase {
         startFrame: Int
     ) throws {
         let url = URL(fileURLWithPath: seriesPath)
-        try FileManager.default.createDirectory(
+        try? FileManager.default.createDirectory(
             at: url.deletingLastPathComponent(),
             withIntermediateDirectories: true
         )
@@ -241,7 +241,7 @@ final class ScrubResponsivenessUITests: XCTestCase {
             existing.write(Data(line.utf8))
             existing.closeFile()
         } else {
-            try line.write(to: url, atomically: true, encoding: .utf8)
+            try? line.write(to: url, atomically: true, encoding: .utf8)
         }
         let attachment = XCTAttachment(data: Data(line.utf8), uniformTypeIdentifier: "public.json")
         attachment.name = (row["event"] as? String) ?? "scrub-series"

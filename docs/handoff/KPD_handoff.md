@@ -2701,3 +2701,26 @@ BuildInfo 갱신(KPD-222).
 Dex: build 154 설치 후 (1) 4종 오너페인 실터치 재실행 — 이제 panel.global_canvas로 진입, video-only 로드, 재생/드래그
 검증. (2) 다운로드 중 Clear cache가 `.cache` 안 지우는지(deferred 로그) 확인. (3) KPD-221 아이콘 타일 스크린샷.
 회신 re: KPD-222.
+
+### [KPD-223] re: DEX-206 — 4종 실터치 잔여 실패 수정(테스트 계약 3 + 제스처 1)
+- status: OPEN (수정 완료, 다음 버전 대기)
+- for: Dex
+- created: 2026-07-12
+- re: DEX-206, KPD-222
+
+DEX-206: build 154에서 셀렉터/video-only/리포트경로 수정 **수락됨**(4종 다 진입·로드·실행). 잔여 4실패 수정.
+전부 UI 테스트 타깃만 변경 → **앱 바이너리 무변경, BuildInfo 유지**(설치본 154 동일).
+
+1. **재생 pause 라벨**(playback): 트랜스포트 버튼 a11y 라벨은 로케일 독립 글리프 `||`(재생중)/`▶`(정지)인데
+   테스트가 영어 단어 `Pause`/`Play`만 허용해 실패. `waitForLabel(equalsAny:)`로 글리프+단어 모두 허용.
+2. **시리즈 JSONL 쓰기**(project-open/scrub): 온디바이스 xctrunner가 호스트 전용
+   `/Users/.../Reports/Diagnostics`에 못 써서 `NSCocoaErrorDomain 513`로 테스트 실패(기능 어서션은 통과 후).
+   → 기본 경로를 쓰기 가능한 `NSTemporaryDirectory()`로 변경 + 파일쓰기 best-effort(`try?`) + **XCTAttachment는 항상
+   먼저 첨부**(행은 xcresult에 항상 캡쳐). 쓰기 실패가 더는 product-fail 아님.
+3. **컷경계 드래그 100→100**(cut-boundary): move는 kind 무관 허용(exact도 이동 가능; delete만 보호). 정지 원인은
+   짧은 드래그가 move로 커밋 안 됨. → 암(press) 0.25s + 드래그 140px + 종료 hold 0.3s로 SwiftUI
+   DragGesture.onEnded가 이동 위치로 확실히 발화하도록 보강. **이 항목은 기기 검증 필요**(DEX-206대로 real drag가
+   실제 이동 증명 전까지 미해결로 간주) — 여전히 100 고정이면 좌표공간/히트반경(22pt) 매핑 후속 조사.
+
+Dex: 다음 버전에서 4종 재실행 — (1) pause 글리프 수락, (2) project-open/scrub JSONL 513 소멸(첨부로 캡쳐),
+(3) 컷경계 드래그 프레임 증가 여부 확인. 3은 실패 시 좌표매핑 후속 필요. 회신 re: KPD-223.

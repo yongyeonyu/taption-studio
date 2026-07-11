@@ -36,7 +36,7 @@ final class CutBoundaryDragUITests: XCTestCase {
     }
     private var dragSeriesPath: String {
         ProcessInfo.processInfo.environment["AISS_CUT_BOUNDARY_DRAG_SERIES_PATH"]
-            ?? "/Users/u_mo_c/Documents/taption/ios/Reports/Diagnostics/cut_boundary_drag_series.jsonl"
+            ?? (NSTemporaryDirectory() as NSString).appendingPathComponent("cut_boundary_drag_series.jsonl")
     }
 
     private let pinIdentifierPrefix = "handle.cut_boundary_pin."
@@ -73,9 +73,18 @@ final class CutBoundaryDragUITests: XCTestCase {
 
         // Real gesture: press-and-drag the pin to the right. A brief press (not a
         // stationary long-press) commits a MOVE through the ruler's drag gesture.
+        // DEX-206: the earlier short drag left the frame unchanged (100->100).
+        // Arm with a longer press, drag farther, and HOLD at the end so the
+        // SwiftUI DragGesture.onEnded fires with the moved location (a bare
+        // thenDragTo can end before the tracked move commits).
         let start = firstPin.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        let dragTarget = start.withOffset(CGVector(dx: 90, dy: 0))
-        start.press(forDuration: 0.12, thenDragTo: dragTarget)
+        let dragTarget = start.withOffset(CGVector(dx: 140, dy: 0))
+        start.press(
+            forDuration: 0.25,
+            thenDragTo: dragTarget,
+            withVelocity: .default,
+            thenHoldForDuration: 0.3
+        )
 
         // Assert the boundary MOVED: the first pin's anchored frame changed.
         let afterFrame = waitForPinFrameChange(firstPin, from: beforeFrame, timeout: 5)
@@ -191,7 +200,7 @@ final class CutBoundaryDragUITests: XCTestCase {
         pinCountAfter: Int
     ) throws {
         let url = URL(fileURLWithPath: dragSeriesPath)
-        try FileManager.default.createDirectory(
+        try? FileManager.default.createDirectory(
             at: url.deletingLastPathComponent(),
             withIntermediateDirectories: true
         )
@@ -219,7 +228,7 @@ final class CutBoundaryDragUITests: XCTestCase {
             existing.write(Data(line.utf8))
             existing.closeFile()
         } else {
-            try line.write(to: url, atomically: true, encoding: .utf8)
+            try? line.write(to: url, atomically: true, encoding: .utf8)
         }
 
         let attachment = XCTAttachment(data: Data(line.utf8), uniformTypeIdentifier: "public.json")

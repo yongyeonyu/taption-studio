@@ -36,7 +36,7 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
     }
     private var seriesPath: String {
         ProcessInfo.processInfo.environment["AISS_PROJECT_OPEN_VIDEO_SERIES_PATH"]
-            ?? "/Users/u_mo_c/Documents/taption/ios/Reports/Diagnostics/project_open_video_series.jsonl"
+            ?? (NSTemporaryDirectory() as NSString).appendingPathComponent("project_open_video_series.jsonl")
     }
 
     private let sampleCount = 12
@@ -165,7 +165,7 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
 
     private func writeSeries(_ samples: [(t: TimeInterval, frame: Int)], totalFrames: Int) throws {
         let url = URL(fileURLWithPath: seriesPath)
-        try FileManager.default.createDirectory(
+        try? FileManager.default.createDirectory(
             at: url.deletingLastPathComponent(),
             withIntermediateDirectories: true
         )
@@ -217,7 +217,7 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
             existing.write(Data(line.utf8))
             existing.closeFile()
         } else {
-            try line.write(to: url, atomically: true, encoding: .utf8)
+            try? line.write(to: url, atomically: true, encoding: .utf8)
         }
         let attachment = XCTAttachment(data: Data(line.utf8), uniformTypeIdentifier: "public.json")
         attachment.name = (row["event"] as? String) ?? "project-open-series"

@@ -30,7 +30,7 @@ final class PlaybackMotionUITests: XCTestCase {
     }
     private var motionSeriesPath: String {
         ProcessInfo.processInfo.environment["AISS_PLAYHEAD_MOTION_SERIES_PATH"]
-            ?? "/Users/u_mo_c/Documents/taption/ios/Reports/Diagnostics/playhead_motion_series.jsonl"
+            ?? (NSTemporaryDirectory() as NSString).appendingPathComponent("playhead_motion_series.jsonl")
     }
 
     private let sampleCount = 12
@@ -101,17 +101,18 @@ final class PlaybackMotionUITests: XCTestCase {
             XCTFail("No playhead frame samples captured")
         }
 
-        // Responsiveness proof: while playing the transport control reads "Pause".
-        // Tapping it must flip the state to "Play" — proving the UI is live, not
-        // frozen. If the app were frozen the tap would not register.
+        // Responsiveness proof: while playing the transport control reads the
+        // pause glyph "||" (or "Pause"). Tapping it must flip to the play glyph
+        // "▶" (or "Play") — proving the UI is live, not frozen. If the app were
+        // frozen the tap would not register.
         XCTAssertTrue(
-            waitForLabel(playButton, equals: "Pause", timeout: 3),
-            "Play/pause control did not read Pause during playback (label=\(playButton.label))"
+            waitForLabel(playButton, equalsAny: ["||", "Pause"], timeout: 3),
+            "Play/pause control did not read the playing (pause) state during playback (label=\(playButton.label))"
         )
         playButton.tap()
         XCTAssertTrue(
-            waitForLabel(playButton, equals: "Play", timeout: 3),
-            "Play/pause control did not toggle to Play after mid-playback tap (label=\(playButton.label))"
+            waitForLabel(playButton, equalsAny: ["▶", "▶︎", "Play"], timeout: 3),
+            "Play/pause control did not toggle to the paused (play) state after mid-playback tap (label=\(playButton.label))"
         )
 
         let afterScreenshot = XCUIScreen.main.screenshot()
@@ -148,14 +149,26 @@ final class PlaybackMotionUITests: XCTestCase {
         equals expected: String,
         timeout: TimeInterval
     ) -> Bool {
+        waitForLabel(element, equalsAny: [expected], timeout: timeout)
+    }
+
+    /// DEX-206: the play/pause control's accessibility label is the transport
+    /// GLYPH (`||` while playing, `▶` while paused) — locale-independent but not
+    /// the English words. Accept the glyph and the word so the assertion is
+    /// stable across representations.
+    private func waitForLabel(
+        _ element: XCUIElement,
+        equalsAny expected: [String],
+        timeout: TimeInterval
+    ) -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
-            if element.exists && element.label == expected {
+            if element.exists && expected.contains(element.label) {
                 return true
             }
             RunLoop.current.run(until: Date().addingTimeInterval(0.05))
         }
-        return element.exists && element.label == expected
+        return element.exists && expected.contains(element.label)
     }
 
     private func attach(_ screenshot: XCUIScreenshot, named name: String) {
@@ -169,7 +182,7 @@ final class PlaybackMotionUITests: XCTestCase {
     /// can consume the same series the in-test assertions checked.
     private func writeMotionSeries(_ samples: [(t: TimeInterval, frame: Int)]) throws {
         let url = URL(fileURLWithPath: motionSeriesPath)
-        try FileManager.default.createDirectory(
+        try? FileManager.default.createDirectory(
             at: url.deletingLastPathComponent(),
             withIntermediateDirectories: true
         )
@@ -198,7 +211,7 @@ final class PlaybackMotionUITests: XCTestCase {
             existing.write(Data(line.utf8))
             existing.closeFile()
         } else {
-            try line.write(to: url, atomically: true, encoding: .utf8)
+            try? line.write(to: url, atomically: true, encoding: .utf8)
         }
 
         let attachment = XCTAttachment(data: Data(line.utf8), uniformTypeIdentifier: "public.json")
