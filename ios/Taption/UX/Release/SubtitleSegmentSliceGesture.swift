@@ -36,6 +36,17 @@ nonisolated struct PlayheadSliceGuideResolution: Equatable, Sendable {
     let centerY: CGFloat
 }
 
+nonisolated struct PlayheadHandleDragDetentResolution: Equatable, Sendable {
+    /// Offset to feed `guideResolution`: follows the finger up to the target
+    /// band's 50% midpoint, plateaus there for the detent band of extra finger
+    /// travel, then resumes at (or beyond) the band's delete edge.
+    let detentedOffsetY: CGFloat
+    /// Finger travel past the 50% catch point (negative before the catch).
+    /// nil when the drag direction has no usable band geometry — the raw
+    /// offset then passes through untouched.
+    let travelPastMidpoint: CGFloat?
+}
+
 nonisolated enum SubtitleSegmentSliceGesture {
     static let defaultSegmentHeight: CGFloat = 70
     static let playheadSliceSplitThreshold: CGFloat = 34
@@ -138,6 +149,92 @@ nonisolated enum SubtitleSegmentSliceGesture {
             }
             return clamped
         }
+    }
+
+    /// Geometric analog of `detentedActionOffsetY` for the playhead-HANDLE
+    /// slice drag (owner queue (b) 2026-07-11: "플레이헤드 핸들을 아래로 내리면 50%
+    /// 부분에서 멈추지 않는데 동일하게 멈추게 해줘"). The handle drag positions the
+    /// knob geometrically inside the target band, so the catch sits at the
+    /// band's 50% midpoint instead of a fixed travel: the knob follows the
+    /// finger to the midpoint, holds there ("딱") for `detentBand` points of
+    /// extra travel, and one further deliberate push resumes at the band's
+    /// delete edge — mirroring the two-finger detent, whose plateau also ends
+    /// exactly at the delete threshold (owner queue (c): "한번 더 밀면 지우는
+    /// 동작"). Applies to both directions: downward = subtitle band, upward =
+    /// clip band, same as `detentedActionOffsetY`.
+    static func handleDragDetentResolution(
+        rawOffsetY: CGFloat,
+        restingY: CGFloat,
+        bandTopY: CGFloat,
+        bandBottomY: CGFloat,
+        detentBand: CGFloat = playheadSliceSplitDetentBand
+    ) -> PlayheadHandleDragDetentResolution {
+        let topY = min(bandTopY, bandBottomY)
+        let bottomY = max(bandTopY, bandBottomY)
+        let midpointY = (topY + bottomY) / 2
+
+        if rawOffsetY > 0 {
+            // Downward drag into a band below the resting point (subtitle side).
+            let midpointTravel = midpointY - restingY
+            let deleteTravel = bottomY - restingY
+            guard midpointTravel > 0, deleteTravel > midpointTravel else {
+                return PlayheadHandleDragDetentResolution(
+                    detentedOffsetY: rawOffsetY,
+                    travelPastMidpoint: nil
+                )
+            }
+            let travelPastMidpoint = rawOffsetY - midpointTravel
+            if travelPastMidpoint < 0 {
+                return PlayheadHandleDragDetentResolution(
+                    detentedOffsetY: rawOffsetY,
+                    travelPastMidpoint: travelPastMidpoint
+                )
+            }
+            if travelPastMidpoint < detentBand {
+                return PlayheadHandleDragDetentResolution(
+                    detentedOffsetY: midpointTravel,
+                    travelPastMidpoint: travelPastMidpoint
+                )
+            }
+            return PlayheadHandleDragDetentResolution(
+                detentedOffsetY: max(rawOffsetY, deleteTravel),
+                travelPastMidpoint: travelPastMidpoint
+            )
+        }
+
+        if rawOffsetY < 0 {
+            // Upward drag into a band above the resting point (clip side).
+            let midpointTravel = restingY - midpointY
+            let deleteTravel = restingY - topY
+            guard midpointTravel > 0, deleteTravel > midpointTravel else {
+                return PlayheadHandleDragDetentResolution(
+                    detentedOffsetY: rawOffsetY,
+                    travelPastMidpoint: nil
+                )
+            }
+            let travelPastMidpoint = -rawOffsetY - midpointTravel
+            if travelPastMidpoint < 0 {
+                return PlayheadHandleDragDetentResolution(
+                    detentedOffsetY: rawOffsetY,
+                    travelPastMidpoint: travelPastMidpoint
+                )
+            }
+            if travelPastMidpoint < detentBand {
+                return PlayheadHandleDragDetentResolution(
+                    detentedOffsetY: -midpointTravel,
+                    travelPastMidpoint: travelPastMidpoint
+                )
+            }
+            return PlayheadHandleDragDetentResolution(
+                detentedOffsetY: min(rawOffsetY, -deleteTravel),
+                travelPastMidpoint: travelPastMidpoint
+            )
+        }
+
+        return PlayheadHandleDragDetentResolution(
+            detentedOffsetY: 0,
+            travelPastMidpoint: nil
+        )
     }
 
     static func trackpadAction(offsetY: CGFloat) -> PlayheadSliceGestureAction? {

@@ -778,6 +778,8 @@ struct PlayheadInteractiveSliceOverlay: View {
     let target: PlayheadSliceTarget?
     let silenceTarget: PlayheadSilenceTarget?
     let clipTarget: PlayheadClipSliceTarget?
+    let beanAnchor: PlayheadSelectionBeanAnchor?
+    let isPlaying: Bool
     let allowsClipActions: Bool
     let allowsSubtitleActions: Bool
     let onBeginSliceDrag: () -> Void
@@ -798,6 +800,7 @@ struct PlayheadInteractiveSliceOverlay: View {
     @State private var dragStartLocY: CGFloat = 0
     @State private var dragCurrentLocY: CGFloat = 0
     @State private var playheadDragStartLayout: TimelineViewportLayout?
+    @State private var beanPhase: PlayheadSelectionBeanPhase = .resting
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     private var isScrubbingActive: Bool {
@@ -859,6 +862,25 @@ struct PlayheadInteractiveSliceOverlay: View {
                 .zIndex(2)
                 .opacity(redKnobOpacity)
 
+            // "초록콩" resting placement (owner queue (c)): while no slice drag
+            // is in flight and the current slice-edit target is actionable, the
+            // green split circle rests at the 50% midpoint of the selected
+            // target's band instead of appearing only mid-slice.
+            if showsRestingSelectionBean {
+                Circle()
+                    .fill(restingSelectionBeanAccent)
+                    .frame(width: knobDiameter, height: knobDiameter)
+                    .overlay(
+                        Circle()
+                            .stroke(Color.white.opacity(0.86), lineWidth: 1)
+                    )
+                    .shadow(color: restingSelectionBeanAccent.opacity(0.5), radius: 6, y: 1)
+                    .position(x: xPosition, y: restingSelectionBeanCenterY)
+                    .allowsHitTesting(false)
+                    .opacity(0.92)
+                    .zIndex(1.8)
+            }
+
             Capsule(style: .continuous)
                 .fill(accent.opacity(0.34))
                 .overlay(
@@ -891,15 +913,54 @@ struct PlayheadInteractiveSliceOverlay: View {
             transaction.disablesAnimations = true
             transaction.animation = nil
         }
+        .onAppear {
+            logSelectionBeanPositionResolvedIfNeeded(beanAnchor)
+        }
+        .onChange(of: beanAnchor) { _, newAnchor in
+            logSelectionBeanPositionResolvedIfNeeded(newAnchor)
+        }
     }
 
     private var currentHandleLineStartY: CGFloat {
         gripRestingCenterY + CGFloat(PlayheadVisualState.subtitleTrackMarkerDiameter / 2)
     }
 
+    /// 50% detent for the handle drag (owner queue (b)). Only the local handle
+    /// drag routes through the geometric detent — the two-finger trackpad
+    /// offset (`externalSliceDragOffsetY`) arrives already detented via
+    /// `detentedActionOffsetY` and must not be detented twice.
+    private var currentDragDetentResolution: PlayheadHandleDragDetentResolution? {
+        guard isDragging else { return nil }
+        let rawOffsetY = dragCurrentLocY - dragStartLocY
+        if rawOffsetY > 0 {
+            return SubtitleSegmentSliceGesture.handleDragDetentResolution(
+                rawOffsetY: rawOffsetY,
+                restingY: gripRestingCenterY,
+                bandTopY: segmentTopY,
+                bandBottomY: subtitleBottomY
+            )
+        }
+        if rawOffsetY < 0 {
+            return SubtitleSegmentSliceGesture.handleDragDetentResolution(
+                rawOffsetY: rawOffsetY,
+                restingY: gripRestingCenterY,
+                bandTopY: clipTopY,
+                bandBottomY: clipBottomY
+            )
+        }
+        return PlayheadHandleDragDetentResolution(
+            detentedOffsetY: 0,
+            travelPastMidpoint: nil
+        )
+    }
+
+    /// The slice offset every visual and the release action resolve from.
+    private var currentSliceOffsetY: CGFloat {
+        currentDragDetentResolution?.detentedOffsetY ?? externalSliceDragOffsetY
+    }
+
     private var draggingKnobCenterY: CGFloat {
-        let offsetY = isDragging ? dragCurrentLocY - dragStartLocY : externalSliceDragOffsetY
-        return guideResolution(for: offsetY).centerY
+        guideResolution(for: currentSliceOffsetY).centerY
     }
 
     private var draggingKnobTopY: CGFloat {
@@ -922,7 +983,7 @@ struct PlayheadInteractiveSliceOverlay: View {
     }
 
     private var redKnobOpacity: Double {
-        let offsetY = isDragging ? dragCurrentLocY - dragStartLocY : externalSliceDragOffsetY
+        let offsetY = currentSliceOffsetY
         if offsetY != 0 {
             let progress = min(1.0, abs(offsetY) / SubtitleSegmentSliceGesture.playheadSliceSplitThreshold)
             return 0.3 + 0.7 * Double(progress)
@@ -960,8 +1021,28 @@ struct PlayheadInteractiveSliceOverlay: View {
     }
 
     private var isSliceVisualActive: Bool {
-        let offsetY = isDragging ? dragCurrentLocY - dragStartLocY : externalSliceDragOffsetY
-        return abs(offsetY) >= CGFloat(PlayheadVisualState.subtitleTrackSliceKnobRevealThreshold)
+        abs(currentSliceOffsetY) >= CGFloat(PlayheadVisualState.subtitleTrackSliceKnobRevealThreshold)
+    }
+
+    private var showsRestingSelectionBean: Bool {
+        beanAnchor != nil && !isSliceVisualActive
+    }
+
+    private var restingSelectionBeanCenterY: CGFloat {
+        PlayheadSelectionBeanPolicy.restingCenterY(
+            editTarget: editTarget,
+            clipTopY: clipTopY,
+            clipBottomY: clipBottomY,
+            subtitleTopY: segmentTopY,
+            subtitleBottomY: subtitleBottomY
+        )
+    }
+
+    private var restingSelectionBeanAccent: Color {
+        Color.playheadAccent(
+            for: ovalHandleVisualState,
+            whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
+        )
     }
 
     private var effectiveOvalHandleIsPurple: Bool {
@@ -969,8 +1050,7 @@ struct PlayheadInteractiveSliceOverlay: View {
     }
 
     private var currentGuideAction: PlayheadSliceGestureAction? {
-        let offsetY = isDragging ? dragCurrentLocY - dragStartLocY : externalSliceDragOffsetY
-        return guideResolution(for: offsetY).action
+        guideResolution(for: currentSliceOffsetY).action
     }
 
     private var currentGuideStyle: StrokeStyle {
@@ -1042,7 +1122,17 @@ struct PlayheadInteractiveSliceOverlay: View {
                 switch dragIntent {
                 case .slice:
                     dragCurrentLocY = gripRestingCenterY + value.translation.height
-                    onSliceDragOffsetChanged(value.translation.height)
+                    let detentResolution = currentDragDetentResolution
+                    // Report the detented offset so the parent-side visuals and
+                    // diagnostics see the same plateau the local knob renders.
+                    onSliceDragOffsetChanged(
+                        detentResolution?.detentedOffsetY ?? value.translation.height
+                    )
+                    updateSelectionBeanPhase(
+                        travelPastMidpoint: detentResolution?.travelPastMidpoint,
+                        rawOffsetY: value.translation.height,
+                        isDragging: true
+                    )
                 case .playheadDrag:
                     onScrubPlayheadFrame(
                         playheadFrame(forHorizontalTranslation: value.translation.width),
@@ -1059,20 +1149,37 @@ struct PlayheadInteractiveSliceOverlay: View {
                         resetDragState()
                         return
                     }
-                    let finalStartLocY = dragStartLocY
-                    let finalCurrentLocY = draggingKnobCenterY
+                    // Resolve the action from the detented drag offset, not the
+                    // clamped knob center: past the detent the offset sits at or
+                    // beyond the delete edge, and re-deriving it from the clamped
+                    // center would fold it back into the magnet window.
+                    let finalOffsetY = currentSliceOffsetY
+                    let finalBeanPhase = beanPhase
 
                     defer {
                         onSliceDragActivityChanged(false)
                         onSliceDragOffsetChanged(0)
+                        updateSelectionBeanPhase(
+                            travelPastMidpoint: nil,
+                            rawOffsetY: 0,
+                            isDragging: false
+                        )
                         withAnimation(.easeOut(duration: 0.12)) {
                             resetDragState()
                         }
                     }
 
                     guard let action = guideResolution(
-                        for: finalCurrentLocY - finalStartLocY
+                        for: finalOffsetY
                     ).action else { return }
+                    if action.isDelete, finalBeanPhase == .deleteArmed, let beanAnchor {
+                        logSelectionBeanInteraction(
+                            event: "delete_push_committed",
+                            anchor: beanAnchor,
+                            snapped: false,
+                            deleteTriggered: true
+                        )
+                    }
                     switch action {
                     case .clipSplit:
                         if let clipTarget {
@@ -1111,6 +1218,87 @@ struct PlayheadInteractiveSliceOverlay: View {
         let adjustedTranslation = editorInterfaceSettings.invertsTrackpadDirection ? -translationX : translationX
         let viewportX = layout.playheadScreenX + adjustedTranslation
         return layout.frame(atViewportX: viewportX, totalFrames: timelineTotalFrames)
+    }
+
+    /// Advances the green-bean state machine and emits the transition-only
+    /// diagnostics rows (owner directive): `playhead_handle_slice_detent` on
+    /// detent enter/exit, plus a `green_bean_interaction` row when the magnet
+    /// snaps. Never logs per drag tick — only on phase changes involving the
+    /// magnet or the delete arm (`isLoggablePhaseTransition`).
+    private func updateSelectionBeanPhase(
+        travelPastMidpoint: CGFloat?,
+        rawOffsetY: CGFloat,
+        isDragging: Bool
+    ) {
+        let nextPhase = PlayheadSelectionBeanPolicy.phase(
+            travelPastMidpoint: travelPastMidpoint,
+            isDragging: isDragging
+        )
+        guard nextPhase != beanPhase else { return }
+        let previousPhase = beanPhase
+        beanPhase = nextPhase
+        guard PlayheadSelectionBeanPolicy.isLoggablePhaseTransition(
+            from: previousPhase,
+            to: nextPhase
+        ) else { return }
+        let direction = rawOffsetY > 0 ? "subtitle" : (rawOffsetY < 0 ? "clip" : "none")
+        // ratio: finger travel relative to the 50% catch point — 1.0 exactly at
+        // the catch, >1 while pushing past it.
+        let travel = travelPastMidpoint ?? 0
+        let midpointTravel = abs(rawOffsetY) - travel
+        let ratio = midpointTravel > 0 ? Double(abs(rawOffsetY) / midpointTravel) : 0
+        AutomationLogger.shared.log(
+            "playhead_handle_slice_detent",
+            fields: [
+                "ratio": .double((ratio * 100).rounded() / 100),
+                "engaged": .bool(nextPhase == .magnetSnapped),
+                "released_past": .bool(nextPhase == .deleteArmed),
+                "direction": .string(direction),
+                "phase": .string(nextPhase.rawValue),
+                "previous_phase": .string(previousPhase.rawValue)
+            ]
+        )
+        if nextPhase == .magnetSnapped, let beanAnchor {
+            logSelectionBeanInteraction(
+                event: "magnet_snapped",
+                anchor: beanAnchor,
+                snapped: true,
+                deleteTriggered: false
+            )
+        }
+    }
+
+    /// Position-resolve diagnostics: one row per anchor change while paused
+    /// (playback crossings would produce a row per segment — that is playback
+    /// telemetry, not interaction debugging, so it is skipped).
+    private func logSelectionBeanPositionResolvedIfNeeded(
+        _ anchor: PlayheadSelectionBeanAnchor?
+    ) {
+        guard !isPlaying, let anchor else { return }
+        logSelectionBeanInteraction(
+            event: "position_resolved",
+            anchor: anchor,
+            snapped: false,
+            deleteTriggered: false
+        )
+    }
+
+    private func logSelectionBeanInteraction(
+        event: String,
+        anchor: PlayheadSelectionBeanAnchor,
+        snapped: Bool,
+        deleteTriggered: Bool
+    ) {
+        AutomationLogger.shared.log(
+            "green_bean_interaction",
+            fields: [
+                "event": .string(event),
+                "target_kind": .string(anchor.targetKind.rawValue),
+                "midpoint_frame": .int(anchor.midpointFrame),
+                "snapped": .bool(snapped),
+                "delete_triggered": .bool(deleteTriggered)
+            ]
+        )
     }
 
     private func resetDragState() {

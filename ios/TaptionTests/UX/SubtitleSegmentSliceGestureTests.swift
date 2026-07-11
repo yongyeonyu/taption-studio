@@ -165,6 +165,152 @@ struct SubtitleSegmentSliceGestureTests {
         )
     }
 
+    // Owner queue (b) 2026-07-11: the playhead-HANDLE downward drag must catch
+    // at the 50% midpoint of the subtitle band like the two-finger detent.
+    // Geometry mirrors the guideResolution tests: resting 100, clip band
+    // 20...80, subtitle band 120...180 → subtitle catch at 50pt of travel,
+    // delete edge at 80pt; clip catch at -50, delete edge at -80.
+    @Test func handleDragDetentCatchesAtSubtitleBandMidpoint() {
+        let band = SubtitleSegmentSliceGesture.playheadSliceSplitDetentBand
+        // Before the midpoint the knob follows the finger.
+        let approaching = SubtitleSegmentSliceGesture.handleDragDetentResolution(
+            rawOffsetY: 40,
+            restingY: 100,
+            bandTopY: 120,
+            bandBottomY: 180
+        )
+        #expect(approaching.detentedOffsetY == 40)
+        #expect(approaching.travelPastMidpoint == -10)
+        // At and past the midpoint the magnet holds for the whole detent band.
+        let caught = SubtitleSegmentSliceGesture.handleDragDetentResolution(
+            rawOffsetY: 50,
+            restingY: 100,
+            bandTopY: 120,
+            bandBottomY: 180
+        )
+        #expect(caught.detentedOffsetY == 50)
+        #expect(caught.travelPastMidpoint == 0)
+        let held = SubtitleSegmentSliceGesture.handleDragDetentResolution(
+            rawOffsetY: 50 + band - 1,
+            restingY: 100,
+            bandTopY: 120,
+            bandBottomY: 180
+        )
+        #expect(held.detentedOffsetY == 50)
+        #expect(held.travelPastMidpoint == band - 1)
+    }
+
+    @Test func handleDragDetentJumpsToDeleteEdgePastTheMagnetWindow() {
+        let band = SubtitleSegmentSliceGesture.playheadSliceSplitDetentBand
+        let released = SubtitleSegmentSliceGesture.handleDragDetentResolution(
+            rawOffsetY: 50 + band,
+            restingY: 100,
+            bandTopY: 120,
+            bandBottomY: 180
+        )
+        #expect(released.travelPastMidpoint == band)
+        // The released offset reaches (or passes) the delete edge (80pt), so
+        // the guide resolves subtitleDelete — "one more push deletes".
+        #expect(released.detentedOffsetY >= 80)
+        #expect(
+            SubtitleSegmentSliceGesture.guideResolution(
+                restingY: 100,
+                dragOffsetY: released.detentedOffsetY,
+                clipTopY: 20,
+                clipBottomY: 80,
+                subtitleTopY: 120,
+                subtitleBottomY: 180
+            ).action == .subtitleDelete
+        )
+        // A tall band still jumps to the delete edge even when the finger has
+        // not travelled that far yet: midpoint 260 → catch at 160, edge at 300.
+        let tallBand = SubtitleSegmentSliceGesture.handleDragDetentResolution(
+            rawOffsetY: 160 + band,
+            restingY: 100,
+            bandTopY: 120,
+            bandBottomY: 400
+        )
+        #expect(tallBand.detentedOffsetY == 300)
+    }
+
+    @Test func handleDragDetentHoldResolvesSplitNotDelete() {
+        let band = SubtitleSegmentSliceGesture.playheadSliceSplitDetentBand
+        let held = SubtitleSegmentSliceGesture.handleDragDetentResolution(
+            rawOffsetY: 50 + band - 1,
+            restingY: 100,
+            bandTopY: 120,
+            bandBottomY: 180
+        )
+        #expect(
+            SubtitleSegmentSliceGesture.guideResolution(
+                restingY: 100,
+                dragOffsetY: held.detentedOffsetY,
+                clipTopY: 20,
+                clipBottomY: 80,
+                subtitleTopY: 120,
+                subtitleBottomY: 180
+            ) == PlayheadSliceGuideResolution(action: .subtitleSplit, centerY: 150)
+        )
+    }
+
+    @Test func handleDragDetentMirrorsUpwardIntoClipBand() {
+        let band = SubtitleSegmentSliceGesture.playheadSliceSplitDetentBand
+        let approaching = SubtitleSegmentSliceGesture.handleDragDetentResolution(
+            rawOffsetY: -49,
+            restingY: 100,
+            bandTopY: 20,
+            bandBottomY: 80
+        )
+        #expect(approaching.detentedOffsetY == -49)
+        #expect(approaching.travelPastMidpoint == -1)
+        let held = SubtitleSegmentSliceGesture.handleDragDetentResolution(
+            rawOffsetY: -55,
+            restingY: 100,
+            bandTopY: 20,
+            bandBottomY: 80
+        )
+        #expect(held.detentedOffsetY == -50)
+        #expect(held.travelPastMidpoint == 5)
+        let released = SubtitleSegmentSliceGesture.handleDragDetentResolution(
+            rawOffsetY: -(50 + band),
+            restingY: 100,
+            bandTopY: 20,
+            bandBottomY: 80
+        )
+        #expect(released.detentedOffsetY <= -80)
+        #expect(
+            SubtitleSegmentSliceGesture.guideResolution(
+                restingY: 100,
+                dragOffsetY: released.detentedOffsetY,
+                clipTopY: 20,
+                clipBottomY: 80,
+                subtitleTopY: 120,
+                subtitleBottomY: 180
+            ).action == .clipBoundaryDelete
+        )
+    }
+
+    @Test func handleDragDetentPassesThroughDegenerateGeometry() {
+        // Resting point already below the band midpoint: no usable catch.
+        let inverted = SubtitleSegmentSliceGesture.handleDragDetentResolution(
+            rawOffsetY: 30,
+            restingY: 160,
+            bandTopY: 120,
+            bandBottomY: 180
+        )
+        #expect(inverted.detentedOffsetY == 30)
+        #expect(inverted.travelPastMidpoint == nil)
+        // Zero offset passes through untouched.
+        let idle = SubtitleSegmentSliceGesture.handleDragDetentResolution(
+            rawOffsetY: 0,
+            restingY: 100,
+            bandTopY: 120,
+            bandBottomY: 180
+        )
+        #expect(idle.detentedOffsetY == 0)
+        #expect(idle.travelPastMidpoint == nil)
+    }
+
     @Test func guideResolutionUsesFirstEightyPercentForSplitAndEdgeOnlyForDelete() {
         #expect(
             SubtitleSegmentSliceGesture.guideResolution(

@@ -323,6 +323,7 @@ struct TimelinePlayheadOverlayView: View {
             fps: videoState.normalizedFPS
         )
         let clipTarget = playheadClipSliceTarget(playheadFrame: positionFrame)
+        let beanAnchor = selectionBeanAnchor(targets: targets, clipTarget: clipTarget)
         PlayheadInteractiveSliceOverlay(
             xPosition: positionBridge.xPosition,
             ovalHandleVisualState: currentPlayheadVisualState,
@@ -342,6 +343,8 @@ struct TimelinePlayheadOverlayView: View {
             target: targets?.slice,
             silenceTarget: targets?.silence,
             clipTarget: clipTarget,
+            beanAnchor: beanAnchor,
+            isPlaying: isPlaying,
             allowsClipActions: clipTarget != nil || hasClipUnderPlayhead(playheadFrame: positionFrame),
             allowsSubtitleActions: targets?.slice != nil || targets?.silence != nil,
             onBeginSliceDrag: onBeginSliceDrag,
@@ -369,6 +372,46 @@ struct TimelinePlayheadOverlayView: View {
             },
             onSliceDragOffsetChanged: onSliceDragOffsetChanged
         )
+    }
+
+    /// Anchor for the "초록콩" (green bean): the actionable target of the
+    /// current slice-edit mode, with its temporal 50% midpoint for diagnostics.
+    /// nil when the mode has nothing actionable at the playhead — the bean
+    /// then stays hidden.
+    private func selectionBeanAnchor(
+        targets: (slice: PlayheadSliceTarget?, silence: PlayheadSilenceTarget?)?,
+        clipTarget: PlayheadClipSliceTarget?
+    ) -> PlayheadSelectionBeanAnchor? {
+        switch sliceEditTarget {
+        case .clip:
+            guard let clipTarget,
+                  let clip = nleTimelineClips.first(where: { $0.id == clipTarget.clipID }) else {
+                return nil
+            }
+            return PlayheadSelectionBeanAnchor(
+                targetKind: .clip,
+                midpointFrame: PlayheadSelectionBeanPolicy.midpointFrame(
+                    startFrame: clip.timelineStartFrame,
+                    endFrame: clip.timelineEndFrame
+                )
+            )
+        case .subtitle:
+            let anchorSegment: SubtitleSegment?
+            if let sliceTarget = targets?.slice {
+                anchorSegment = timelineSubtitles.first { $0.id == sliceTarget.segmentID }
+            } else {
+                anchorSegment = targets?.silence?.silenceSegment
+            }
+            guard let anchorSegment else { return nil }
+            let fps = videoState.normalizedFPS
+            return PlayheadSelectionBeanAnchor(
+                targetKind: .subtitle,
+                midpointFrame: PlayheadSelectionBeanPolicy.midpointFrame(
+                    startFrame: FrameClockSync.frame(for: anchorSegment.start, fps: fps),
+                    endFrame: FrameClockSync.frame(for: anchorSegment.end, fps: fps)
+                )
+            )
+        }
     }
 
     private func playheadPlacementDiagnostics(
