@@ -356,6 +356,11 @@ struct ContentView: View {
                     model.tearDownPlaybackObservers()
                 }
                 .modifier(HelpScreenshotScenarioMarkerModifier())
+                // DEX-175: owner-free launch autorun for the Test Console. On an
+                // internal DEBUG build with `TAPTION_TEST_CONSOLE_AUTORUN` set,
+                // this presents the real console sheet (and optionally runs one
+                // plan) without an owner tap. Release compiles to a passthrough.
+                .modifier(TestConsoleAutorunModifier(channel: model.appEnvironment.channel))
         }
     }
 

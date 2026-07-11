@@ -102,6 +102,40 @@ final class TestConsoleController: ObservableObject {
         results = rows
     }
 
+    /// DEX-175: emits the `test_console_autorun_ready` automation row through the
+    /// runner host's logger (the same non-preview JSONL sink the console's runs
+    /// use), so Dex sees the seam engage the moment the sheet presents.
+    func emitAutorunReadyLog(action: TestConsoleAutorunAction) {
+        var fields: [String: AutomationLogValue] = [
+            "ready_marker_id": .string(TestConsoleAutorunSeam.readyMarkerID),
+            "action": .string(action.automationToken),
+            "status": .string("ok")
+        ]
+        if let plan = action.autorunPlan {
+            fields["plan"] = .string(plan.rawValue)
+            fields["completed_marker_id"] = .string(
+                TestConsoleAutorunSeam.completedMarkerID(for: plan)
+            )
+        }
+        runnerHost.logAutomation("test_console_autorun_ready", fields: fields)
+    }
+
+    /// DEX-175: emits the `test_console_autorun_completed` automation row after
+    /// the autorun plan finishes, carrying the plan and its outcome token.
+    func emitAutorunCompletedLog(plan: BetaDeviceTestPlan) {
+        runnerHost.logAutomation(
+            "test_console_autorun_completed",
+            fields: [
+                "plan": .string(plan.rawValue),
+                "outcome": .string(lastOutcomeDetail ?? ""),
+                "completed_marker_id": .string(
+                    TestConsoleAutorunSeam.completedMarkerID(for: plan)
+                ),
+                "status": .string("ok")
+            ]
+        )
+    }
+
     /// Reads the first manifest-listed `.jsonl` proof log (path-traversal safe
     /// by construction: manifest paths are run-directory-relative).
     private static func proofLogText(
@@ -121,10 +155,13 @@ final class TestConsoleController: ObservableObject {
 /// Console root. Gates on the internal channel and otherwise shows the console.
 struct TestConsoleRootView: View {
     private let appEnvironment = AppEnvironment.current
+    /// DEX-175: the raw `TAPTION_TEST_CONSOLE_AUTORUN` flag value when the console
+    /// was auto-opened by the launch seam, else nil for normal owner-tap use.
+    var autorunFlagValue: String? = nil
 
     var body: some View {
         if appEnvironment.channel == .internalBuild {
-            TestConsoleView()
+            TestConsoleView(autorunFlagValue: autorunFlagValue)
         } else {
             TestConsoleUnavailableView(
                 headline: "Taption Tests is unavailable",
@@ -137,6 +174,26 @@ struct TestConsoleRootView: View {
 
 struct TestConsoleView: View {
     @StateObject private var controller = TestConsoleController()
+    /// DEX-175: raw autorun flag value threaded from the launch seam (nil for
+    /// normal owner-tap use, which leaves every autorun path inert).
+    var autorunFlagValue: String? = nil
+    @State private var didStartAutorun = false
+    /// The accessibility marker exposed on the console root. Starts at the ready
+    /// marker while the autorun is active, then switches to the per-plan
+    /// completion marker once the autorun plan finishes.
+    @State private var autorunMarkerID = TestConsoleAutorunSeam.readyMarkerID
+
+    /// The autorun action requested for this presentation (`.none` for normal
+    /// owner use, since `autorunFlagValue` is nil then). The channel gate is
+    /// already enforced upstream (launch modifier + `TestConsoleRootView`), so
+    /// reaching here means the internal channel; only the flag needs parsing.
+    private var autorunAction: TestConsoleAutorunAction {
+        TestConsoleAutorunSeam.action(forFlagValue: autorunFlagValue)
+    }
+
+    private var autorunActive: Bool {
+        autorunAction.presentsConsole
+    }
 
     var body: some View {
         NavigationStack {
@@ -170,7 +227,24 @@ struct TestConsoleView: View {
                 }
             }
             .onAppear { controller.refreshResults() }
+            .accessibilityIdentifier(autorunActive ? autorunMarkerID : "")
+            .task { await runAutorunIfRequested() }
         }
+    }
+
+    /// DEX-175: drives one owner-free autorun through the REAL controller. Emits
+    /// the ready row + stamps `test.console.ready` when the sheet appears; for a
+    /// `.runPlan` action it reuses the existing `controller.runPlan(_:)` path,
+    /// then emits the completed row + switches the marker to
+    /// `test.console.autorun.completed.<plan>`. Guarded so it fires exactly once.
+    private func runAutorunIfRequested() async {
+        guard autorunActive, !didStartAutorun else { return }
+        didStartAutorun = true
+        controller.emitAutorunReadyLog(action: autorunAction)
+        guard let plan = autorunAction.autorunPlan else { return }
+        await controller.runPlan(plan)
+        controller.emitAutorunCompletedLog(plan: plan)
+        autorunMarkerID = TestConsoleAutorunSeam.completedMarkerID(for: plan)
     }
 
     private var buildHeaderSection: some View {
