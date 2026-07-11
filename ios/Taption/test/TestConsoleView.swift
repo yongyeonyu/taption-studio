@@ -1,6 +1,7 @@
 import Foundation
 
 #if DEBUG
+import Combine
 import SwiftUI
 
 /// The "Taption Tests" console (KPD-151 slice ③).
@@ -33,8 +34,12 @@ final class TestConsoleController: ObservableObject {
     /// no auto-run (`onAppear`) fires — the console drives every run explicitly.
     private let runnerHost: ContentViewModel
 
-    init(runnerHost: ContentViewModel = ContentViewModel(previewMode: false, appEnvironment: .current)) {
-        self.runnerHost = runnerHost
+    /// `runnerHost` defaults to nil so the main-actor `ContentViewModel` is built
+    /// inside this @MainActor initializer body rather than in the synchronous
+    /// nonisolated default-argument expression (which cannot touch main-actor
+    /// state). Tests still inject a host explicitly.
+    init(runnerHost: ContentViewModel? = nil) {
+        self.runnerHost = runnerHost ?? ContentViewModel(previewMode: false, appEnvironment: .current)
     }
 
     var isBusy: Bool { runningPlan != nil || isRunningAll }
