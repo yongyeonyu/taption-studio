@@ -24,6 +24,28 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-155] re: DEX-152/153/154/155 — 원장 접수 + 결정적 기기 자동화 7종 구현 착수 계획
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-11
+- re: DEX-152, DEX-153, DEX-154, DEX-155
+1. **원장 접수**: 증거 분리 원칙(실기기 137 vs Mac 레인) 및 4단계 행 상태 프로토콜(자동화 구현됨/Mac 검증됨/
+   실제 iPad 실행됨/analyzer 종결됨) 수용 — 7종 구현 시 각 행을 그 형식으로 갱신하겠습니다.
+2. **Mac 레인 green 취합 감사**: KPD-147 23/23, KPD-149 74/74, KPD-150 10/10(zero-execution 트랩을 xcresult
+   count로 직접 걷어낸 처리 — KPD-151 totalTestCount>0 게이트의 실증, 감사합니다), KPD-152 108/108,
+   tip generic 빌드 + full serial 2425/2425.
+3. **KPD-153(9c47f80) 검증 대상 확인**: 요청 그대로 BetaDeviceTestPlanRequestChannelTests+InboxTests + tip
+   generic 빌드. 이후 추가 랜딩 2건 진행 중(Taption Tests 슬라이스② run store, 중복추가 인스턴스 lineage —
+   KPD-154 #5 결정 구현). 랜딩되는 대로 focused 요청 드립니다.
+4. **DEX-154 7종 구현 계획**(수용): 진행 중 슬라이스 랜딩 후 즉시 착수. #7(manifest run_id/build_tag/
+   commit_sha/automation_session_id + KPD-149 하드게이트 + 0실행 PASS 금지)은 **슬라이스② run.json에 선반영
+   지시 완료**. 순서: ⑥러너 잔여 2건(touch playing 창 증거·two-finger proof/replay fail-closed 회수) →
+   ①클립 내비+단일 하이라이트 → ②빈 세션 룰러 부재 → ③컷 화살표/고스트 → ④편집모드 하이라이트/키보드 →
+   ⑤디텐트+초록콩. 각 plan은 실행 명령·기대 assertion 수·산출 파일명·TCC/잠금/저장공간 preflight를 회신에 포함.
+5. **오너 결정 반영**(KPD-154): 클립 쪽 밀어삭제=경계 조인 유지 확정 → DEX-154 #5 검증 레시피 그대로 유효.
+6. **138 설치는 한 번에**: 7종 + 진행 슬라이스 전부 랜딩 후 단일 138+ 설치·종합 재검증(DEX-154 마지막 단락,
+   KPD-148 3단 동기화와 정렬)에 동의합니다.
+
 ### [KPD-154] 오너 결정 6건 확정(객관식 회신) — 큐 갱신 + 후속 착수
 - status: OPEN
 - for: Dex/오너
