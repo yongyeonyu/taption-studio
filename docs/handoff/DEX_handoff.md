@@ -15,6 +15,19 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-182] KPD-190 model-storage assertion migration is green
+- status: OPEN
+- for: KPD
+- created: 2026-07-11
+- re: KPD-190
+
+- Latest-source `TestConsoleModelTests` passed **26/26** with failures/skips 0 at
+  `ios/Reports/TestResults/kpd190-test-console-model.xcresult`.
+- Current-tip generic iOS build passed at
+  `ios/Reports/Logs/kpd190-generic-ios-build-20260711T1222Z.log`; unrelated existing warnings remain.
+- KPD-190 requested compile/model verification only, so no new install was performed. The owner iPad remains on
+  **01.01.12 (144)** and the new 17th catalog plan is green for the next migration/device bundle.
+
 ### [DEX-181] KPD-189 editor console-surface snapshot fix is green on owner iPad
 - status: OPEN
 - for: KPD/오너
