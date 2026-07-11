@@ -349,6 +349,10 @@ struct TestConsoleView: View {
     /// KPD-225: latest real-touch (XCUITest) outcomes pushed into the app
     /// container by Dex's run, so the tiles show pass/fail READ IN-APP.
     @State private var realTouchResults: [String: String] = [:]
+    /// KPD-226: real-touch tiles KPD/Dex selected in-app; saved as a run request
+    /// Dex's Mac orchestrator services (execution stays Mac-driven per Apple).
+    @State private var selectedRealTouch: Set<String> = []
+    @State private var realTouchRequestMessage: String?
 
     /// The autorun action requested for this presentation (`.none` for normal
     /// owner use, since `autorunFlagValue` is nil then). The channel gate is
@@ -614,6 +618,13 @@ struct TestConsoleView: View {
                                 .fill((flow.isOwnerPain ? Color.accentColor : Color.secondary).opacity(0.12))
                         )
                         .accessibilityIdentifier("tile.real_touch.\(flow.id)")
+                        .overlay(alignment: .topTrailing) {
+                            if !flow.resultKey.isEmpty, selectedRealTouch.contains(flow.resultKey) {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .font(.caption2)
+                                    .foregroundStyle(Color.accentColor)
+                            }
+                        }
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 6) {
                             Text(flow.title).font(.subheadline)
@@ -636,18 +647,39 @@ struct TestConsoleView: View {
                         Text(flow.reason).font(.caption2).foregroundStyle(.secondary)
                         Text(flow.macLaneHarness).font(.caption2).monospaced().foregroundStyle(.secondary)
                     }
+                    Spacer(minLength: 0)
                 }
                 .padding(.vertical, 2)
+                .contentShape(Rectangle())
+                .onTapGesture { toggleRealTouchSelection(flow) }
+            }
+
+            if TestConsoleCatalog.macLaneFlows.contains(where: { !$0.resultKey.isEmpty }) {
+                Button {
+                    saveRealTouchRequest()
+                } label: {
+                    Label(
+                        selectedRealTouch.isEmpty
+                            ? "Tap tiles to select, then save a run request"
+                            : "Save run request (\(selectedRealTouch.count) selected)",
+                        systemImage: "square.and.arrow.up"
+                    )
+                }
+                .disabled(selectedRealTouch.isEmpty)
+                .accessibilityIdentifier("button.real_touch.save_request")
+                if let message = realTouchRequestMessage {
+                    Text(message).font(.caption2).foregroundStyle(.secondary)
+                }
             }
         } header: {
             Text("Real-touch (XCUITest) lane")
         } footer: {
-            Text("These real-touch finger/drag flows are surfaced here as tiles but "
-                + "run via a Mac driving XCUIApplication (Dex): "
-                + "`APP_BUNDLE_ID=com.taption.tests run_all_taption_tests.sh`. "
-                + "Apple does not let an app tap its own icon to launch XCUITest, so "
-                + "the console runs the in-app plans above, which re-express the same logic. "
-                + "When Dex's run pushes results into this app, each tile shows the latest outcome.")
+            Text("Select tiles here to REQUEST a real-touch run, then Dex's Mac "
+                + "orchestrator (`REQUEST_FROM_APP=1 run_all_taption_tests.sh`) runs "
+                + "exactly those and pushes results back — each tile then shows its "
+                + "latest outcome. Apple does not let an app tap its own icon to "
+                + "launch XCUITest, so execution stays Mac-driven; selection and "
+                + "results happen through this app.")
         }
     }
 
@@ -662,6 +694,39 @@ struct TestConsoleView: View {
         case "failed": return .red
         case "skipped": return .orange
         default: return .secondary
+        }
+    }
+
+    private func toggleRealTouchSelection(_ flow: TestConsoleCatalog.MacLaneFlow) {
+        guard !flow.resultKey.isEmpty else { return }
+        if selectedRealTouch.contains(flow.resultKey) {
+            selectedRealTouch.remove(flow.resultKey)
+        } else {
+            selectedRealTouch.insert(flow.resultKey)
+        }
+        realTouchRequestMessage = nil
+    }
+
+    /// KPD-226: write the selected real-touch tiles as a run request into the app
+    /// container. Dex's Mac orchestrator pulls
+    /// `Documents/TaptionTests/real-touch-requested.json` and runs EXACTLY these
+    /// (`REQUEST_FROM_APP=1 run_all_taption_tests.sh`) — the selection is made
+    /// THROUGH the app; only the Apple-mandated execution stays Mac-driven.
+    private func saveRealTouchRequest() {
+        guard !selectedRealTouch.isEmpty,
+              let documents = FileManager.default.urls(
+                  for: .documentDirectory, in: .userDomainMask
+              ).first else { return }
+        let dir = documents.appendingPathComponent("TaptionTests", isDirectory: true)
+        let url = dir.appendingPathComponent("real-touch-requested.json", isDirectory: false)
+        let data = TestConsoleResultsModel.encodeRealTouchRequest(selectedKeys: Array(selectedRealTouch))
+        do {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            try data.write(to: url, options: .atomic)
+            realTouchRequestMessage = "Saved request for \(selectedRealTouch.count) test(s). "
+                + "Dex's next run (REQUEST_FROM_APP=1) will run exactly these and push results back."
+        } catch {
+            realTouchRequestMessage = "Could not save request: \(error.localizedDescription)"
         }
     }
 

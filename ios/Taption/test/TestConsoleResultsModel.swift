@@ -64,6 +64,30 @@ nonisolated enum TestConsoleResultsModel {
         return nil
     }
 
+    /// KPD-226: encode an in-app real-touch RUN REQUEST. KPD/Dex select tiles in
+    /// the Taption Tests app; this writes the chosen keys to
+    /// `Documents/TaptionTests/real-touch-requested.json`, which Dex's Mac
+    /// orchestrator pulls and runs EXACTLY (execution stays Mac-driven per
+    /// Apple, but the selection is made THROUGH the app). Keys are the tile
+    /// `resultKey`s (XCUITest class names).
+    static func encodeRealTouchRequest(selectedKeys: [String]) -> Data {
+        let payload: [String: Any] = ["requested": selectedKeys.sorted()]
+        return (try? JSONSerialization.data(
+            withJSONObject: payload,
+            options: [.sortedKeys, .prettyPrinted]
+        )) ?? Data("{}".utf8)
+    }
+
+    /// Parse a real-touch request payload back into its requested keys (round-trip
+    /// with `encodeRealTouchRequest`; also what the orchestrator reads).
+    static func parseRealTouchRequest(_ data: Data) -> [String] {
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let requested = object["requested"] as? [String] else {
+            return []
+        }
+        return requested.filter { !$0.isEmpty }
+    }
+
     // MARK: - index.jsonl
 
     /// Parses `index.jsonl` into its entries, newest last (file order). Blank

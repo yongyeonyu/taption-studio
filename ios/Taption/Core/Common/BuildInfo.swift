@@ -11,7 +11,7 @@ enum BuildInfo {
 
     /// Human-readable build generation tag (bumped every substantive push). Lets
     /// the owner confirm at a glance whether the installed build is current.
-    static let buildTag = "KPD-225 Taption Tests: real-touch results shown in-app on tiles (Dex push) + TESTS= precise selection"
+    static let buildTag = "KPD-226 Taption Tests: select real-touch tiles in-app to request a run (Dex services REQUEST_FROM_APP)"
 
     /// Date this build tag was set (yyyy-MM-dd), for quick staleness checks.
     static let sourceDate = "2026-07-11"

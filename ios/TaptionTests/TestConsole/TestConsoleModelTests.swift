@@ -103,6 +103,20 @@ struct TestConsoleModelTests {
         #expect(ownerPain.allSatisfy { !$0.resultKey.isEmpty })
     }
 
+    @Test func realTouchRequestRoundTrips() {
+        let data = TestConsoleResultsModel.encodeRealTouchRequest(
+            selectedKeys: ["PlaybackMotionUITests", "ScrubResponsivenessUITests", ""]
+        )
+        let parsed = TestConsoleResultsModel.parseRealTouchRequest(data)
+        // Empty keys dropped, order normalized (sorted).
+        #expect(parsed == ["PlaybackMotionUITests", "ScrubResponsivenessUITests"])
+    }
+
+    @Test func parseRealTouchRequestHandlesGarbage() {
+        #expect(TestConsoleResultsModel.parseRealTouchRequest(Data("nope".utf8)).isEmpty)
+        #expect(TestConsoleResultsModel.parseRealTouchRequest(Data("{}".utf8)).isEmpty)
+    }
+
     // MARK: - index.jsonl parsing
 
     @Test func parseIndexSkipsBlankAndMalformedLines() {

@@ -32,6 +32,9 @@
 #   TESTS               comma-separated -only-testing filters to run EXACTLY
 #                       (e.g. TaptionUITests/PlaybackMotionUITests); empty = full
 #                       manifest. Console subset: set CONSOLE_AUTORUN=<planRawValue>.
+#   REQUEST_FROM_APP    1 = pull the in-app selection saved from the Taption Tests
+#                       tiles (Documents/TaptionTests/real-touch-requested.json)
+#                       and run exactly those. TESTS overrides this.
 #   APP_BUNDLE_ID       app hosting the console        (default com.taption.app)
 #   RUNNER_BUNDLE_ID    xctrunner to remove after      (default com.taption.appUITests)
 #   CONSOLE_AUTORUN     autorun selector               (default all)
@@ -233,7 +236,29 @@ real_touch_lane() {
   # (e.g. TaptionUITests/PlaybackMotionUITests). When set, run EXACTLY those;
   # otherwise run the full LANE A manifest.
   local -a filter_args=()
-  if [[ -n "${TESTS:-}" ]]; then
+  # KPD-226: honor an in-app selection. When REQUEST_FROM_APP=1, pull the request
+  # KPD/Dex saved by tapping tiles in the Taption Tests app and run EXACTLY those.
+  if [[ "${REQUEST_FROM_APP:-0}" == "1" && -z "${TESTS:-}" ]]; then
+    local console_bundle="${TAPTION_TESTS_BUNDLE_ID:-com.taption.tests}"
+    local req="$dir/real-touch-requested.json"
+    if xcrun devicectl device copy from --device "$DEVICE_ID" \
+        --domain-type appDataContainer --domain-identifier "$console_bundle" \
+        --source "Documents/TaptionTests/real-touch-requested.json" \
+        --destination "$req" >"$dir/request-pull.log" 2>&1; then
+      # Map requested tile keys (XCUITest class names) -> -only-testing filters.
+      while IFS= read -r key; do
+        [[ -n "$key" ]] && filter_args+=(--test-filter "TaptionUITests/$key")
+      done < <(python3 -c 'import json,sys; print("\n".join(json.load(open(sys.argv[1])).get("requested",[])))' "$req" 2>/dev/null)
+    fi
+    if (( ${#filter_args[@]} )); then
+      log "real-touch: honoring in-app request (${#filter_args[@]} test(s) selected in Taption Tests)"
+    else
+      log "real-touch: REQUEST_FROM_APP set but no in-app request found; falling back to full manifest"
+    fi
+  fi
+  if (( ${#filter_args[@]} )); then
+    : # already populated from the in-app request
+  elif [[ -n "${TESTS:-}" ]]; then
     local IFS=','
     for t in $TESTS; do
       [[ -n "$t" ]] && filter_args+=(--test-filter "$t")

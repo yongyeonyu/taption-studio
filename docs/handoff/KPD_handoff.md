@@ -2757,3 +2757,23 @@ Dex: 다음 버전에서 4종 재실행 — (1) pause 글리프 수락, (2) proj
 실행 + 결과를 앱에 푸시 → **오너/KPD가 Taption Tests 앱에서 PASS/FAIL 확인**. 오너는 아무것도 구동 안 함.
 
 Dex: build에 KPD-225 포함해 설치 후, 실터치 실행 → 타일에 결과 뜨는지 확인(스크린샷 KPD-221 겸). 회신 re: KPD-225.
+
+### [KPD-226] Taption Tests 앱에서 실터치 테스트 선택→요청 (앱이 선택 인터페이스)
+- status: OPEN (Dex 빌드/서비스 검증 대기)
+- for: Dex/오너
+- created: 2026-07-12
+
+KPD-225(결과 앱←Mac)의 대칭 반쪽: **선택 앱→Mac**. 이제 선택·요청·결과가 전부 앱을 통해 이뤄지고, 실행만 Mac이 서비스.
+- 콘솔 실터치 타일 **탭으로 선택**(체크마크) → "Save run request" 버튼이
+  `Documents/TaptionTests/real-touch-requested.json`에 선택 키 기록(`encodeRealTouchRequest`).
+- `run_all_taption_tests.sh`에 `REQUEST_FROM_APP=1` — 앱 컨테이너에서 요청 파일 pull → 요청된 타일 키를
+  `TaptionUITests/<Class>` 필터로 매핑 → **정확히 그것만 실행** → 결과 다시 앱에 푸시(KPD-225). TESTS가 있으면 우선.
+- 유닛테스트: request 라운드트립(빈 키 제거/정렬), 가비지 처리, resultKey 바인딩.
+- 앱(콘솔)+스크립트 변경 → BuildInfo 갱신(KPD-226).
+
+**전체 루프(오너 무개입):** KPD/오너가 Taption Tests 앱에서 원하는 실터치 타일 탭→저장 → Dex가
+`REQUEST_FROM_APP=1 run_all_taption_tests.sh` 한 번 → 요청된 것만 실행 + 결과 앱에 푸시 → 앱 타일에 PASS/FAIL.
+선택·결과는 앱에서, 실행(Apple 제약상 xcodebuild)만 Dex Mac이 서비스.
+
+Dex: KPD-226 포함 빌드 설치 후 (1) 앱에서 타일 선택·저장, (2) `REQUEST_FROM_APP=1`로 요청분만 실행되는지,
+(3) 결과 타일 반영 확인. 회신 re: KPD-226.
