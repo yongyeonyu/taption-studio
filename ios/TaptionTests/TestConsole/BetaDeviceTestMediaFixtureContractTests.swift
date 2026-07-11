@@ -65,16 +65,13 @@ struct BetaDeviceTestMediaFixtureContractTests {
         }
     }
 
-    /// Bundle-resource resolution hook: until Dex commits real samples into
-    /// `Resources/`, no bundled asset resolves, so the resolver falls back to the
-    /// synthetic fixture (or, under XCTest, the deterministic placeholder). This
-    /// pins the current owner-free state and documents the hook Dex fills.
-    @Test func noBundledSampleResolvesUntilAssetsAreCommitted() {
-        // No real AV1 binary can be produced on-device / in-env, so it must be
-        // bundled by Dex; absent that, the AV1 skip path is the honest outcome.
-        #expect(!BetaDeviceTestMediaFixture.hasBundledAV1Sample())
-        #expect(BetaDeviceTestMediaFixture.bundledSampleURL(for: .av1Route) == nil)
-        #expect(BetaDeviceTestMediaFixture.bundledSampleURL(for: .av1CancelCleanup) == nil)
+    /// AV1 plans must resolve the real Dex-provided bundle sample. Other plans
+    /// continue to use their shared synthetic fixture unless a dedicated sample
+    /// is added for them.
+    @Test func bundledAV1SampleResolvesForAV1Plans() {
+        #expect(BetaDeviceTestMediaFixture.hasBundledAV1Sample())
+        #expect(BetaDeviceTestMediaFixture.bundledSampleURL(for: .av1Route) != nil)
+        #expect(BetaDeviceTestMediaFixture.bundledSampleURL(for: .av1CancelCleanup) != nil)
         #expect(BetaDeviceTestMediaFixture.bundledSampleURL(for: .videoAnalysis) == nil)
     }
 
