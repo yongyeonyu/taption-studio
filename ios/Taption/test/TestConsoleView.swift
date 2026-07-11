@@ -188,7 +188,7 @@ struct TestConsoleView: View {
 
     private func preflightSection(_ report: TestConsolePreflight.Report) -> some View {
         Section("Permission preflight (last run)") {
-            ForEach(report.rows, id: \.id) { row in
+            ForEach(Array(report.rows.enumerated()), id: \.offset) { _, row in
                 HStack {
                     Text(row.check).font(.subheadline)
                     Spacer()
@@ -209,7 +209,7 @@ struct TestConsoleView: View {
             let items = TestConsoleCatalog.planItems.filter { $0.group == group }
             if !items.isEmpty {
                 Section(group.rawValue) {
-                    ForEach(items, id: \.id) { item in
+                    ForEach(Array(items.enumerated()), id: \.offset) { _, item in
                         planRow(item)
                     }
                 }
@@ -249,7 +249,7 @@ struct TestConsoleView: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             } else {
-                ForEach(controller.results, id: \.id) { result in
+                ForEach(Array(controller.results.enumerated()), id: \.offset) { _, result in
                     resultRow(result)
                 }
             }
@@ -274,7 +274,7 @@ struct TestConsoleView: View {
 
     private var macLaneSection: some View {
         Section {
-            ForEach(TestConsoleCatalog.macLaneFlows, id: \.id) { flow in
+            ForEach(Array(TestConsoleCatalog.macLaneFlows.enumerated()), id: \.offset) { _, flow in
                 VStack(alignment: .leading, spacing: 2) {
                     Text(flow.title).font(.subheadline)
                     Text(flow.reason).font(.caption2).foregroundStyle(.secondary)
