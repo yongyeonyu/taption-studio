@@ -243,15 +243,10 @@ nonisolated enum HelpScreenshotScenarioRegistry {
         ),
         HelpScreenshotScenario(
             imageName: "help_timeline_frame_scrub",
-            launchEnvironment: editor(),
+            launchEnvironment: editor(["AISS_FORCE_FINE_SCRUB_PLAYHEAD": "1"]),
             targetScreen: .editor,
             cropRegion: .timelineStrip,
-            reachability: .needsFollowUpSeam(
-                note: "Purple fine-scrub playhead is only rendered mid long-press. "
-                    + "Needs a DEBUG flag (e.g. AISS_FORCE_FINE_SCRUB_PLAYHEAD) that "
-                    + "renders the playhead in its purple frame-precise appearance "
-                    + "in the playhead color resolver."
-            ),
+            reachability: .launchReproducible,
             mustShow: "The purple playhead in frame-precise scrub mode."
         ),
         HelpScreenshotScenario(
@@ -473,15 +468,13 @@ nonisolated enum HelpScreenshotScenarioRegistry {
         ),
         HelpScreenshotScenario(
             imageName: "help_style_background_effect_tabs",
-            launchEnvironment: editor(["AISS_FORCE_SUBTITLE_STYLE_POPUP": "1"]),
+            launchEnvironment: editor([
+                "AISS_FORCE_SUBTITLE_STYLE_POPUP": "1",
+                "AISS_FORCE_SUBTITLE_STYLE_POPUP_TAB": "background",
+            ]),
             targetScreen: .editorPopup,
             cropRegion: .centerPopup,
-            reachability: .needsFollowUpSeam(
-                note: "The style popup opens on the Text tab. The Background and "
-                    + "Effect tabs need a DEBUG flag (e.g. "
-                    + "AISS_FORCE_SUBTITLE_STYLE_POPUP_TAB=background|effect) that "
-                    + "pins the selected tab."
-            ),
+            reachability: .launchReproducible,
             mustShow: "Background box + effect (border/shadow) controls."
         ),
         HelpScreenshotScenario(
@@ -498,14 +491,13 @@ nonisolated enum HelpScreenshotScenarioRegistry {
         ),
         HelpScreenshotScenario(
             imageName: "help_style_export_video",
-            launchEnvironment: editor(["AISS_FORCE_SUBTITLE_STYLE_POPUP": "1"]),
+            launchEnvironment: editor([
+                "AISS_FORCE_SUBTITLE_STYLE_POPUP": "1",
+                "AISS_FORCE_SUBTITLE_STYLE_POPUP_TAB": "export",
+            ]),
             targetScreen: .editorPopup,
             cropRegion: .centerPopup,
-            reachability: .needsFollowUpSeam(
-                note: "The Export tab lives inside the caption panel. Needs the same "
-                    + "AISS_FORCE_SUBTITLE_STYLE_POPUP_TAB=export tab-pin seam as "
-                    + "the background/effect shot."
-            ),
+            reachability: .launchReproducible,
             mustShow: "The video export options (subtitles-only vs burn-in)."
         ),
         HelpScreenshotScenario(
