@@ -339,6 +339,11 @@ extension ContentViewModel {
                 configuration: configuration,
                 proofLogger: proofLogger
             )
+        case .cutBoundaryAdjustmentAssertions:
+            await performCutBoundaryAdjustmentAssertionsBetaDeviceTest(
+                configuration: configuration,
+                proofLogger: proofLogger
+            )
         case .sttMenuActions:
             await performSTTMenuActionsBetaDeviceTest(
                 configuration: configuration,

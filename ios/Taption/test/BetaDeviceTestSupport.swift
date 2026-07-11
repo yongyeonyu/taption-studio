@@ -14,6 +14,7 @@ enum BetaDeviceTestPlan: String {
     case speechRecognition = "speech_recognition"
     case modelStorageDeleteUnusedAssertions = "model_storage_delete_unused_assertions"
     case voicePanelAssertions = "voice_panel_assertions"
+    case cutBoundaryAdjustmentAssertions = "cut_boundary_adjustment_assertions"
     case sttMenuActions = "stt_menu_actions"
     case sttInstalledSmallPrewarm = "stt_installed_small_prewarm"
     case sttLargeDocumentPickerRepro = "stt_large_document_picker_repro"

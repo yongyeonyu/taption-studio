@@ -12,7 +12,7 @@ import Foundation
 ///
 /// `BetaDeviceTestPlan` is a raw-value enum without `CaseIterable`, so the
 /// canonical set of plans lives here in `allPlans`. The unit test pins this to
-/// the 18 known raw values — adding a 19th plan without updating the catalog
+/// the 19 known raw values — adding a 20th plan without updating the catalog
 /// fails the test, which is the intended tripwire.
 nonisolated enum TestConsoleCatalog {
     /// A single runnable console item: one in-app beta device-test plan.
@@ -56,7 +56,7 @@ nonisolated enum TestConsoleCatalog {
     }
 
     /// Canonical list of every in-app plan, in console display order. Pinned by
-    /// the unit test to exactly the 18 `BetaDeviceTestPlan` cases.
+    /// the unit test to exactly the 19 `BetaDeviceTestPlan` cases.
     static let allPlans: [BetaDeviceTestPlan] = [
         .basicFeatures,
         .deviceRegression,
@@ -68,6 +68,7 @@ nonisolated enum TestConsoleCatalog {
         .speechRecognition,
         .modelStorageDeleteUnusedAssertions,
         .voicePanelAssertions,
+        .cutBoundaryAdjustmentAssertions,
         .sttMenuActions,
         .sttInstalledSmallPrewarm,
         .sttLargeDocumentPickerRepro,
@@ -161,6 +162,14 @@ nonisolated enum TestConsoleCatalog {
             plan: .voicePanelAssertions,
             title: "Voice-input panel assertions",
             summary: "In-process proof that the boundary panel creates a placeholder segment, the speech panel applies a recognized transcript, and the live-VAD panel inserts detected segments.",
+            group: .editor,
+            usesPhotos: false,
+            requiresStagedMedia: true
+        ),
+        PlanItem(
+            plan: .cutBoundaryAdjustmentAssertions,
+            title: "Cut-boundary adjustment assertions",
+            summary: "In-process proof that a seeded timeline cut boundary can be moved to a new frame, deleted, and a new manual boundary added — the pin drag / long-press-delete / long-press-add ruler adjustments.",
             group: .editor,
             usesPhotos: false,
             requiresStagedMedia: true
