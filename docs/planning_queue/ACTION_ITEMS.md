@@ -1,1304 +1,184 @@
 # ACTION_ITEMS.md
 
-## Operating Rules
+Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 이 파일에
+남기지 않습니다. 완료 증거는 release note, `docs/quality_validation/`,
+`ios/Reports/`, Git 이력에서 확인합니다.
 
-- This file is the single source of truth for remaining Taption work.
-- Keep only work that still needs product implementation, behavior proof, release
-  action, or owner/account decision here.
-- Completed source slices and proof summaries move to
-  `docs/planning_queue/complete_action_item.md`.
-- Rejected experiments and false proof methods move to
-  `docs/planning_queue/waste_action_item.md`.
-- `docs/nle_engine/*`, `docs/speech_stt/*`, release notes, validation evidence,
-  and handoff files are reference/proof ledgers only. If a future task still
-  needs action, copy the action here and keep the other document non-live.
-- UI / UX changes are allowed only when the owner explicitly requested them.
-- Broad simulator/full regression runs are owner-requested only. Default
-  validation is focused test/build/log proof for the touched owner path.
-- Connected iPad proof is preferred when the owner reports an iPad-only runtime,
-  touch, playback, keyboard, or STT symptom.
-
-### Ownership & sync protocol (2026-07-09)
-
-- **Editing/curation of this file** (add / edit / delete / archive action items)
-  is done by the owner's dedicated ACTION_ITEMS session. That session is the
-  only writer that commits and pushes this file (plus its archive files
-  `complete_action_item.md` / `waste_action_item.md`). It does not write code.
-- **The KPD main development chat** is a separate session that implements from
-  this file. Its sync rule (pull model): at the start of each work cycle,
-  `git pull` and read the `## Change History` tail at the bottom of this file to
-  pick up new/changed items, then continue development. It does not need to poll
-  any other file or wait for a message.
-- Completed items are archived, not deleted (see Operating Rules above). Every
-  owner-directed change is appended to `## Change History` so the KPD dev chat
-  has one place to diff what moved.
-
-## Current Context
+## Current truth
 
 - canonical branch: `main`
-  - 2026-07-11 sync note: `main` (`d190e88`, 01.00.72/129) is currently **297
-    commits behind** the working branch tip. The canonical-branch policy is
-    unchanged; the fast-forward of main (plus the consolidated iPad install) is
-    in flight as the KPD-148 three-way sync (Dex full verification → main
-    fast-forward push → iPad install). Until KPD-148 completes, the working
-    tip lives on `claude/editor-bugs-timeline-perf-ifkqbf`.
-- project: `ios/taption.xcodeproj`
-- scheme: `Taption`
-- bundle id: `com.taption.app`
-- current source version: `01.01.05 (137)` (owner-iPad install proof DEX-150;
-  `main` still carries `01.00.72 (129)` until the KPD-148 sync lands)
-- latest TestFlight delivery proof: build `128`, `VALID` / `INTERNAL_ONLY`,
-  delivery UUID `86bbc99c-7a85-4630-8220-7cde3ddc5aab`
-- latest release note: `docs/release_notes/RELEASE_v01.00.72.md`
-- release/behavior boundary: archive/export/upload and TestFlight `VALID` prove
-  delivery only. Runtime UX closure still requires the item-specific iPad/log
-  proof listed below.
-- connected iPad used for current proof lanes:
-  `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
-- current product direction: paid-upfront first public release, no ads in the
-  public paid product, on-device Recognition included as a paid value pillar.
-
-## Live Development Queue
-
-> **크PD 메인 개발 채팅에게:** 이번 사이클 시작 시 먼저
-> `docs/planning_queue/MAIN_CHAT_SYNC.md`를 읽으세요. 현재 제품 목표, 오너 큐
-> 진행 상태, KPD-148 3단 동기화, 대기 중 검증/결정이 거기 정리돼 있습니다
-> (2026-07-11 동기화 블록 참조).
-
-- remaining development item count: `13`
-- current active order: `1 / 13`
-- current active item: `owner-feature-queue-20260711`
-- 2026-07-11 (owner-directed sync from the KPD dev chat): mandate ① closed →
-  `clip-trim-editing-and-subtitle-clip-relative-sync` archived
-  (KPD-133/DEX-140 460/460); the in-flight owner feature queue (50% detent,
-  green-bean redesign, edit-mode sync, playback highlight handoff) is now
-  Development Order #1, and the KPD-148 three-way sync (full verification →
-  main fast-forward → iPad consolidated install) is the top release gate in
-  the Validation-Only / Release Queue.
-- reprioritized 2026-07-09 (owner): current product goal is FCPXML save/export
-  with the app scoped to clip trim + cut editing + subtitles, so the
-  FCPXML/editing track is promoted to the top. The performance-spine device
-  proof (`nle-render-engine-restructure-retained-surfaces`) remains a parallel
-  open lane owned by Dex/device; it is not blocked by and does not block the
-  FCPXML work.
-- Items removed from this development count because source is done or the work
-  is now proof/account-only:
-  - `photos-album-project-reopen-video-restore-regression` is closed by owner
-    device confirmation and archived.
-  - `manual-vad-menu-and-explicit-speech-region-detection` is source-complete;
-    remaining connected-iPad visual proof is listed in Validation-Only Queue.
-  - `commercial-nle-editing-ux-adoption` candidates 1-7 and marker persistence
-    are source-complete; remaining physical UX proof is folded into the NLE
-    multiclip/staged-trim validation rows.
-  - `app-store-closeout` is release/account work, not product development.
-
-### Development Order
-
-> 2026-07-10 owner-directed archive: `nle-project-compatibility-and-multiclip-editing`,
-> `native-project-format-migrate-to-fcpxml`, `txt-script-import-to-provisional-timed-subtitles`
-> moved to `complete_action_item.md` (implementation + verification done; the FCPXML
-> external-app open check lives in Validation-Only / Release Queue).
->
-> 2026-07-11 owner-directed archive (KPD dev-chat sync):
-> `clip-trim-editing-and-subtitle-clip-relative-sync` moved to
-> `complete_action_item.md` — mandate ① closed by the recompute unification
-> (move/merge-delete subtitle sync + one-undo restore, KPD-133/DEX-140
-> 460/460) on top of the earlier trim core/wiring/split-at-cut slices; only
-> owner physical feel checks remain (⚑ latest-build batch). The in-flight
-> owner feature queue was added as `owner-feature-queue-20260711` (new #1).
-
-Owner feature queue (in flight) — top priority:
-
-1. `owner-feature-queue-20260711` (playhead-handle 50% detent + green-bean
-   redesign + edit-mode segment↔editor sync + immediate playback highlight
-   handoff; ghost drag (a) already landed KPD-147 — Dex verification pending)
-
-FCPXML / editing track (current product goal):
-
-2. `manual-vad-cut-boundary-detection-ruler-snap-and-stt-alignment` (cut
-   boundary detection/snap that feeds cut editing — remaining: one-time
-   ground-truth hand annotation arms the landed gate, KPD-134)
-3. `commercial-editor-verified-architecture-adoption` (deep-research-verified
-   structures — remaining: Track A touch-consumption seam, clip-strip edge
-   auto-scroll wiring, TransNetV2 legal spike gate)
-
-Performance / touch / project-open (parallel Dex/device lane):
-
-4. `nle-render-engine-restructure-retained-surfaces`
-5. `touch-latency-procreate-class-input-pipeline`
-6. `project-open-time-to-interactive-and-browser-tap-feedback`
-
-Keyboard / focus:
-
-7. `ipad-keyboard-spurious-popup-stuck-dismissal`
-8. `restore-external-keyboard-input-regression`
-9. `hardware-keyboard-inline-subtitle-edit-mode`
-
-Recognition / product expansion:
-
-10. `recognition-model-lifecycle-hardening`
-11. `ipad-portrait-refinement-and-iphone-support`
-12. `high-tier-stt1-stt2-vad-ensemble`
-13. `rnnoise-audio-noise-reduction`
-
-Bug batch (run as a batch, not in the single-item order):
-
-- `editor-mode-bug-batch-20260708`
-
-Backlog (gated, not in the single-item order):
-
-- `storage-cleanup-backlog` (promoted from handoff KPD-070, 2026-07-10): DEX-092
-  measured remainder = (a) ~~unused-Whisper-model cleanup **UI** in settings~~
-  → **DONE 2026-07-11**: model-storage UI (owner-approved, KPD-083) +
-  delete-unused safe fixture seam (KPD-136) fully verified — unit 461/461 +
-  XCUI 1/1 device proof (DEX-144; DEX-104 blocker resolved) — archived to
-  `complete_action_item.md`, (b)
-  Apple E5RT CoreML compile cache (~135MB) lifecycle **investigation only** (OS
-  managed — no blind deletion). tmp-transcode sweep and log-size caps are
-  already DONE (KPD-074/076/077).
-
-## Execution Grouping
-
-### Group A — Performance Spine / Touch / Project Open
-
-- `nle-render-engine-restructure-retained-surfaces`
-- `touch-latency-procreate-class-input-pipeline`
-- `project-open-time-to-interactive-and-browser-tap-feedback`
-- 성능 개선 항목 실행 상태(2026-07-08, KPD): **device-free/source 실행분 3개 항목 모두 ✅ 완료**
-  (A1 cache-signature hoist 랜딩 + 하드닝 + freeze 게이트 재-baseline; touch input fast-path/
-  mailbox source; project-open instrumentation/progressive slices; 시뮬레이터 perceived-delay
-  게이트 green). **공통 잔여 = connected-iPad device proof 100%** (CPU p95 flag-off/on, physical
-  UITouch, project_open_trace_id 실기기 체인) — 시뮬레이터 무효, 실기기 필수. iPad live 접근이
-  error 1011로 차단돼 KPD가 실행 불가, Dex/오너 device 레인 소유. 어떤 항목도 device proof 없이
-  '완전 완료' 미표기(거짓 완료 방지). 상세: handoff `20260708T-kpd-perf-item-a1-device-free-closeout.md`.
-- Current focus: stop reactive SwiftUI hot-path re-evaluation, prove the
-  retained spine/input mailbox on device, then use that proof to close touch
-  latency and project-open perceived speed.
-- KPD note: KPD may work only in isolated worktrees, behind dark flags, with
-  exact `KPD_LANE_CLAIM` file lists. KPD retained-tile CALayer experiment is
-  falsified and preserved only as negative evidence on its lane branch; do not
-  merge or repeat it.
-
-### Group B — Keyboard / Focus
-
-- `ipad-keyboard-spurious-popup-stuck-dismissal`
-- `restore-external-keyboard-input-regression`
-- `hardware-keyboard-inline-subtitle-edit-mode`
-- Current focus: use current-session logs and real external-keyboard proof to
-  separate stuck software keyboard, restored shortcut/text routes, and the new
-  no-software-lift hardware keyboard edit mode.
-
-### Group C — VAD / Cut Boundaries / Recognition
-
-- `manual-vad-cut-boundary-detection-ruler-snap-and-stt-alignment`
-- `recognition-model-lifecycle-hardening`
-- Current focus: finish editable cut-boundary ruler/snap/STT behavior on top of
-  the landed follower detector wiring, and fix Medium/Recognition lifecycle
-  proof before release.
-
-### Group E — NLE Multiclip / Product Expansion
-
-- ~~`txt-script-import-to-provisional-timed-subtitles`~~ →
-  `complete_action_item.md` (2026-07-10 owner-directed archive)
-- ~~`nle-project-compatibility-and-multiclip-editing`~~ →
-  `complete_action_item.md` (2026-07-10; FCP/루마 외부 앱 열기 확인은
-  Validation-Only / Release Queue)
-- ~~`native-project-format-migrate-to-fcpxml`~~ →
-  `complete_action_item.md` (2026-07-10)
-- ~~`clip-trim-editing-and-subtitle-clip-relative-sync`~~ →
-  `complete_action_item.md` (2026-07-11; mandate ① recompute unification
-  KPD-133/DEX-140 460/460 closed the line — owner feel checks stay in ⚑)
-- `ipad-portrait-refinement-and-iphone-support`
-- `high-tier-stt1-stt2-vad-ensemble`
-- `rnnoise-audio-noise-reduction`
-- Current focus: device-proof the multiclip/staged trim routes, attempt native
-  compatibility only with real schema/sample evidence, expand iPhone support
-  with low-end proof, and keep high-tier audio/STT hidden until internal proof
-  passes.
-
-## Agent Distribution
-
-- Dex is final integration owner for all live items.
-- 보조1/보조2/보조3 may work in parallel on bounded, non-overlapping branches.
-- 크PD may execute owner-approved performance-overhaul lanes in isolated
-  worktrees, but main merge/default-on/cutover remains Dex-owned.
-- Jammini/Antigravity is out of scope while tokens are unavailable.
-- Agent output is advisory until Dex classifies it as adopted,
-  adopted-with-modifications, deferred, or rejected.
-- Group completion requires Dex final review, focused tests, generic iOS build,
-  connected-iPad proof when device-gated, main commit/push, and iPad install
-  before the item moves to `complete_action_item.md`.
-
-## Development Items
-
-### `owner-feature-queue-20260711`
-
-- 출처: 오너 기기 세션 피드백/지시 배치 (KPD-145 ② 선언, KPD-146, KPD-147).
-  (a)는 랜딩 완료·검증 대기, (b)~(e)는 에이전트 작업 중(진단 로그 포함).
-- 랜딩 완료 → Dex 검증 대기:
-  - (a) **컷 경계 화살표 고스트 드래그**: 사전 탭-arm 없이 즉시 드래그
-    auto-arm → 목적지에 반투명 노랑 고스트 라인 + 룰러 삼각핀 고스트 에코
-    ("그림자처럼") → 릴리즈에 기존 `adjustCutBoundary` 경로로 커밋
-    (zero-delta는 disarm만). KPD-147, commit `1cadcb4`,
-    `PlayheadCutBoundaryArrowPolicyTests` 17→23종. Dex focused + 기기 제스처
-    검증 대기.
-- 진행 중 (에이전트 작업):
-  - (b) 플레이헤드 핸들 하향 드래그 **50% 디텐트** — 두 손가락 슬라이스와
-    동일한 "딱 멈춤" 감각.
-  - (c) **초록콩 재설계** — 선택 세그먼트/클립의 50% 중앙(midpoint) 위치 +
-    강자석 스냅, 한 번 더 밀면(push-past) 삭제.
-  - (d) 편집모드 **세그먼트↔에디터 고속·정밀 동기화**.
-  - (e) **재생 중 하이라이트 즉시 전환** — 편집 커서 세그먼트를 붙잡다
-    사라지는 이슈. 근인 추적용으로 재생 중 keyboard/selection 보존 로그
-    (`preserved_pending_focus_reacquisition` 계열) 최근 세션분 요청됨
-    (KPD-146 ④).
-- 설치 정책: 전부 랜딩 후 **통합 빌드(138+)**로 설치 (버전 규칙 +00.00.01,
-  KPD-145 ②/KPD-146 ②). KPD-148 main 동기화는 이 3건(픽셀 게이트 포함)
-  green 확인된 최종 tip에서 진행.
-- Acceptance: 각 건 focused 테스트 + 기기 제스처/시각 확인(Dex), 오너 체감
-  확인은 ⚑ 최신 빌드 배치(Validation-Only 큐)로.
-
-### `nle-render-engine-restructure-retained-surfaces`
-
-- Goal: restructure timeline rendering around `TimelineSnapshot`, a single
-  `TimelineRenderClock`, `FrameInput`, and retained/hot-path-owned visual
-  updates instead of per-tick SwiftUI body fan-out.
-- **2026-07-11 status (KPD dev-chat sync)** — settled/closed this cycle
-  (archived to `complete_action_item.md`; details there):
-  - Governor/reactive line settled: reactive-body n=3 aggregate PASS
-    (DEX-130); Text Focus freeze root-cause fixed + device smoke PASS
-    (KPD-120/DEX-131); promotion resource-tie → fail-closed **DEFER**, default
-    OFF (DEX-138); render diagnostics amplifier removed (KPD-119).
-  - Segment Surface black band root-caused + fixed, device visual PASS
-    (KPD-137/DEX-148, 468/468). Static Transform "black" **reclassified as
-    artifact/judgment error** — status unproven/inconclusive, default OFF
-    (KPD-144/DEX-151, Dex correction `7c10e73`). Objective pixel gate +
-    artifact integrity landed, 87/87 (KPD-149, commit `c897a7c`).
-  - **잔여 (live)**: ① Static Transform promotion re-measurement using the new
-    pixel gate (`PAIRED_ARTIFACT_DIRS` vs OFF-lane comparison, fresh device
-    artifacts) — Dex device lane; ② `audit_nle_cache_lane_freeze` pre-existing
-    fail 2건 (SubtitleFrameTrackView lane owners) cleanup (KPD-137 note);
-    ③ remaining connected-iPad paired flag-off/on proofs below.
-- Latest decision: KPD retained-tile slices for waveform/ruler/subtitle static
-  chrome are abandoned after device evidence showed CPU p95 worse
-  (`93.9 -> 97.8`) and structural CJK/large-segment parity failures. The real
-  CPU target is reactive body re-evaluation and signature/fan-out cost, not
-  retaining already-cached rasterization.
-- **자막 렌더링 지연 근본 해결 — 3 slice (2026-07-08 진단 → 오너 승인 추가).**
-  진단: `SubtitleFrameTrackView.body`(~2000줄)가 재생 틱/스크롤/제스처마다 통째로 재평가됨.
-  `context`가 값-struct라 부모(`EditorCanvasView`)가 `ContentViewModel` `@Published`(playhead
-  frame / activeSubtitleID / videoState) 변경마다 새 context를 내려 body 전체를 재평가. 캐시(A1
-  hoist)는 무거운 재계산은 막지만 **재평가 빈도·뷰 리빌드는 못 막음**. 근거: perf 리서치 A1–A7
-  "reactive body 재평가 감소" 클러스터(`docs/nle_engine/PERF_TECHNIQUE_RESEARCH_20260708.md`).
-  - **S1 (A2, @Observable 세분화 관찰):** `context`를 값-struct 대신 `@Observable`(iOS17) 기반
-    세분화 관찰로 전환해, playhead 틱이 자막 `body`를 재평가시키지 않게 격리. 재생 시각/활성 자막만
-    바뀔 때 자막 트랙 전체 body가 안 도는 것이 목표.
-  - **S2 (A1 다음 단계, body 밖 hoist):** `displaySubtitles`(`SubtitleSegmentSplitPreview.rows`)
-    /preview frame-range 계산을 `body` 밖 모델로 hoist → 매 재평가 배열 할당·전처리 제거(캐시 히트
-    시에도 지금은 무조건 도는 비용).
-  - **S3 (A3/A6, leaf 서브뷰 분리):** playhead/재생 시각만 바뀌는 부분(플레이헤드 라인·활성 하이라이트)을
-    leaf 서브뷰로 추출 + `onReceive` leaf 격리해 Combine fan-out 차단 → 재생 중 상위 body 재평가 억제.
-  - Acceptance: connected-iPad 재생/스크럽에서 `nle_reactive_body_eval` 카운트 flag-on ≤ flag-off,
-    CPU p95 개선, 시각 parity drift 없음(`analyze_reactive_body_reeval_cost.py` paired proof).
-  - Ownership: **Dex 렌더-코어 + device proof**(hot-path 변경). KPD는 device-free 선행분 가능
-    (순수 모델 hoist 헬퍼/서명, S2 추출용 pure seam + 테스트) — Dex coordination window에서 배선.
-  - Owner files(추가): `ios/Taption/UI/Release/TimelineContexts.swift`,
-    `ios/Taption/UI/Release/EditorCanvasView.swift`, `ios/Taption/UI/Release/ContentViewModel.swift`.
-  - **편집모드 렉·키보드 지연 리서치 확정 (2026-07-08 deep-research, 101에이전트·25클레임 중 20확인/5기각).**
-    위 3 slice 방향 검증됨 + 실행 세부 2건 + 설계 금지선. 이미 랜딩된 편집모드 dense reducer 확장 +
-    reset-log 폭주 수정이 최대 레버였음을 재확인.
-    - (1) **근본 원인 동일**: 편집모드 진입 렉과 키보드(`becomeFirstResponder`) 지연은 **둘 다** 메인스레드가
-      300+ 세그먼트 body 재평가로 점유돼 first-responder/키보드 이벤트가 그 뒤에서 대기하는 것 → S1~S3로
-      body 재평가를 줄이면 키보드 지연도 함께 완화(Apple: hang은 "거의 항상" 메인스레드, 단위작업 <100ms 예산).
-    - (2) **선택/편집 컬렉션 의존성 함정 = S1의 정확한 타깃 (Apple WWDC25 306, Instruments 검증)**:
-      세그먼트 뷰가 공유 `selectedIDs` Set 멤버십/`firstIndex`로 상태를 읽으면 `@Observable`이 전 세그먼트에
-      "컬렉션 전체" 의존성을 만들어 **선택 1건 변경이 300+ body 전체를 무효화**. 해법 = 아이템별 tightly-coupled
-      per-item `@Observable`(`isSelected`/`isEditing`)로 변경된 세그먼트 body만 재실행. Ownership: Dex 배선 +
-      device proof; KPD device-free 선행 = per-item view-model seam + 테스트.
-    - (3) **키보드 프리워밍 (독립 완화책, medium 신뢰)**: 기동/한가한 시점에 throwaway `UITextField`
-      `becomeFirstResponder`→`resignFirstResponder`로 첫 키보드 사전 캐시(첫 becomeFirstResponder 비용을
-      편집진입 밖으로 이동). 단 scene 기반 key window 필요(구 `windows.lastObject` deprecated), iOS17
-      out-of-process 키보드(iPhone) 이득 미입증, iPad in-process 잔존 가능(미확인). Ownership: 키보드 owner
-      파일(`EditorCanvasView+Keyboard.swift`) Dex + device 첫-키보드 지연 측정.
-    - **경계 (기각된 것 — 설계 근거로 쓰지 말 것)**: per-view '노드 수'는 1차 비용 동인 **아님**(0-3 기각;
-      진짜는 업데이트 **양** + body 비용) → dense reducer는 '재평가 수' 축소라 유효하나 순수 노드수 감소에
-      과투자 금지; fit-zoom 전세그 가시 시나리오에선 lazy 컨테이너 무효(0-3, 오프스크린 없음);
-      `drawingGroup()`/`Canvas` 래스터화는 렌더만 개선하고 CA-backed 뷰(UITextField)는 내부에서 placeholder로
-      대체 → 인라인 편집필드·핸들은 래스터 서브트리 **밖 오버레이** 필수(미검증 추론); 프로 NLE
-      (FCP/CapCut/LumaFusion) 밀집 타임라인 처리 방식은 검증 통과 소스 0(미답). 전체: 워크플로 `wf_ec2babce-bcd`.
-    - **구현 작업 상세 (다음 착수분)**:
-      i. (device-free, KPD 가능) per-item seam — `@Observable final class SegmentInteractionModel {
-         var isSelected: Bool; var isEditing: Bool }` + `selectedIDs`(Set)/편집 상태를 per-id 모델로 매핑하는
-         body 밖 순수 store + 테스트(선택 1건 변경 시 해당 id 모델만 변경·나머지 불변 검증). 계약: 컬렉션
-         멤버십/`firstIndex` 조회를 세그먼트 뷰에서 완전 제거.
-         ✅ **코어 랜딩(device-free)**: `SegmentInteractionInvalidation.changedSegmentIDs(from:to:)` —
-         old/new 선택·편집 상태의 최소 무효화 집합(선택 symmetric diff ∪ 편집 이전/이후) 산출 +
-         `isIsolated(within:)`. 테스트 8(선택 1건→1개만, 300개 중 1개 추가→1개, 편집 이동→2개 등).
-         **잔여(Dex)**: per-item `@Observable` 모델에 이 집합만 반영하도록 세그먼트 뷰 배선 + device 측정.
-      ii. (Dex 배선) 세그먼트 뷰가 `selectedIDs.contains(id)` 대신 주입된 per-item 모델의 `isSelected`/
-          `isEditing`만 읽도록 전환 → 편집모드 진입/선택 시 재평가 세그먼트 수 ~1 확인
-          (`AISS_NLE_REACTIVE_BODY_TRACE`로 `nle_reactive_body_eval` flag-off/on device 측정). 무회귀 =
-          시각 선택/하이라이트 parity drift 0.
-      iii. (Dex, 키보드) 프리워밍 — scene key window에 throwaway `UITextField` 1개로 기동 후 idle 시점에
-           `becomeFirstResponder`→`resignFirstResponder` 1회 후 제거 → 첫 키보드 지연 device 측정(iPad
-           in-process 여부 실측). 구 `windows.lastObject`(iOS15+ deprecated) 금지, scene 기반 key window 사용.
-      - Ownership: (i) device-free KPD 선행 가능, (ii)(iii) Dex hot-path/키보드 owner 파일 배선 + connected-iPad
-        proof. 시뮬레이터 무효, device proof 전 '완료' 미표기.
-- **자막 트랙을 "비디오처럼" — single-surface + transform 근본안 (오너 아이디어 + KPD 종합 + OSS, 2026-07-08).**
-  - 관찰(오너): 0% 줌에서 화면 가득 세그먼트가 올라간 상태로 드래그/이동하면 심하게 버벅임. 반문:
-    "비디오는 훨씬 데이터가 많은데도 스크럽이 빠른데, 왜 자막 탐색이 이렇게 느린가?" + 제안: 전체를 다
-    탐색하지 말고 현재 프레임 기준으로 필요한 것만 불러오면 되지 않나.
-  - 진단(KPD): **데이터 양이 아니라 렌더 모델 불일치**다. 비디오는 어느 순간 **현재 프레임 1장**만 GPU
-    텍스처로 실체화(VideoToolbox 하드웨어 디코드 → 텍스처 교체 = O(1), off-main); 나머지 프레임은 그 순간
-    존재하지 않음. 자막 트랙은 0% 줌에서 **수천 세그먼트가 전부 살아있는 SwiftUI/UIKit 뷰 노드**로 존재해
-    매 드래그 스텝 메인 스레드가 diff/레이아웃/합성(= O(N)/frame, CPU). "현재 프레임만 불러오기"는 0% 줌엔
-    그대로 못 씀(전체 오버뷰가 그 화면의 목적이라 나머지를 숨길 수 없음). 활성 자막 조회는 이미 프레임 인덱스
-    O(log n), 영상은 이미 1프레임만 디코드 → **병목은 자막 트랙 N천 블록의 재계산·재합성**.
-  - 북극성: **자막 트랙을 비디오와 동일한 "현재 상태 1장 + transform" 모델로 붕괴**. N천 뷰 노드 → 캐시된
-    단일 표면(텍스처) 1장으로 굽고, 이동은 표면 transform(GPU)로 O(1). 이미 랜딩된 B(frame-X O(1)) ·
-    A(transform-decoupled surface) · D(이동 중 재raster 금지) · C/E(저줌 LOD)가 이 축의 부분해이며, 본
-    항목은 그 종착점(트랙 전체를 즉시모드/rasterized 단일 표면으로 완전 붕괴)의 프레이밍이다.
-  - OSS 근거 기법(`docs/nle_engine/PERF_TECHNIQUE_RESEARCH_20260708.md`, 이미 후보 등록): 즉시모드 단일
-    패스 드로우로 per-segment 뷰 노드 제거 = `Canvas`+`TimelineView`(C1); 이동 = `UIViewRepresentable`+CALayer
-    transform(C3, = A의 실체); 평탄화 = `drawingGroup()`(C2)/`shouldRasterize`(C4); 텍스트 = 정적 라벨
-    rasterize(H5)/CTLine·framesetter 캐시(H1)/CATextLayer 오버레이(H4); 상한 CATiledLayer(C5)·SDF/MSDF
-    글리프 아틀라스(H3). PART2의 H(자막-텍스트) 클러스터와 정합.
-  - GPU 렌더-표면 선택 (오너: "3D도 아닌 단순 2D인데 왜 이렇게 무겁나, GPU로 가볍게 그려라"): 진단은
-    정확 — **GPU가 느린 게 아니라 GPU가 거의 안 쓰이고 있다.** 수천 개 2D 사각형은 GPU엔 사실상 공짜인데,
-    병목은 그걸 **N천 개 SwiftUI/UIKit 뷰 노드**로 만들어 CPU(메인 스레드)가 diff/레이아웃/합성하는 것.
-    → 해법은 "GPU 파워 추가"가 아니라 **per-segment 뷰 노드를 없애고 1회 GPU 패스로 그리기**.
-    - **OpenGL은 iOS deprecated(iOS 12, 2018)** → 신규 채택 금지(미래 OS/기기 리스크). Apple GPU 경로는
-      **Metal**, 또는 그 위의 **SwiftUI `Canvas`(즉시모드 `GraphicsContext`, GPU 백드)** / `drawingGroup()`
-      (서브트리를 Metal 텍스처 1장으로 flatten) / `CAShapeLayer`·`CATextLayer`.
-    - 권장 1순위 = **SwiftUI `Canvas` 즉시모드**: 뷰 노드 0, 블록 fill/stroke를 단일 패스로 드로우 — Metal
-      셰이더 복잡도 없이 "1 패스" 효과를 얻음. 상한 부족 시 Metal(C6/C7)로 승급.
-    - **가드레일(증거 우선)**: 과거 KPD retained-tile CALayer 실험은 device에서 CPU p95 악화(93.9→97.8) +
-      CJK/대형 세그먼트 parity 실패로 **falsified**(위 Latest decision). "GPU/레이어로 옮기면 빨라진다"는
-      순진한 스왑은 이미 회귀함 → 반드시 dark-flag + connected-iPad 측정으로만 채택, blind rewrite 금지.
-    - KPD device-free 선행분: 렌더 블록 → **단일 패스 2D draw-command plan**(fill/stroke/텍스트 run;
-      가시 윈도우 + E coalescing + focus-LOD 반영, 기존 `SegmentTimelineStaticFillPrimitive` 재사용) 순수
-      코어 + 테스트. `Canvas`/Metal 뷰 배선·프로파일·land는 Dex device 레인.
-      - ✅(코어) fill 레이어 착수 (KPD, PR #3): `SegmentTimelineCanvasDrawPlan.fillCommands` —
-        `FillBlock`(id/rect/isGap/fillColorSignature) → 가시 윈도우 컬링 + 같은 kind·color sub-pixel run을
-        true-union fill로 병합 → `FillCommand[]`(단일 Canvas/Metal 패스, sourceIDs 보존). 뷰 노드 0, pure,
-        테스트 5. **잔여(Dex 레인)**: dark-flag `Canvas` 뷰 배선 + coalesce 임계 튜닝 + iPad 측정(vs SwiftUI
-        트랙, reason=geometry/뷰 리빌드 감소·시각 parity). 텍스트는 focus-LOD로 별도.
-        근거: handoff `20260708T-kpd-bug6-canvas-single-pass-draw-plan-core.md`.
-      - ✅(코어) 텍스트 focus-LOD (KPD, PR #3): `SegmentTimelineTextFocusLODPolicy` — 저줌(밀도 임계 초과)에서
-        **현재 프레임 창 + focused(선택/활성/편집)** 이면서 legible(`>= minTextWidth`)인 블록만 텍스트, 나머지 fill-only.
-        `isActive`/`isWithinFocusWindow`/`rendersText`/`textRenderingIDs(...) -> Set<UUID>`. 뷰 배선 0, pure, 테스트 5.
-        Canvas fill 코어와 상보(fill=1패스, 텍스트=focus만). **잔여(Dex 레인)**: 텍스트 레이어 배선 +
-        activation/window/minWidth device 튜닝 + iPad 측정. 근거: handoff `20260708T-kpd-bug6-text-focus-lod-core.md`.
-        - 다크플래그 배선 랜딩(20260708, 오너 직접 지시): `AISS_NLE_TEXT_FOCUS_LOD`(기본 off) —
-          `SegmentTimelineTextFocusLODWiring`(activation 96, half-span 12s, half-span 버킷 양자화로
-          재생 틱 캐시 churn 차단) → text layout pass 필터 + `SegmentTimelineBlockView.suppressesTextForFocusLOD`
-          (fallback 우회 차단, 편집 세그먼트 항상 보존). generation 토큰에 focus ID 포함. 잔여 = device 튜닝/측정만.
-  - frame-focused LOD (오너 "현재 프레임 중심" 아이디어의 정식화): 현재 프레임 + 선택/활성 주변 좁은 윈도우만
-    풀 fidelity(텍스트·하이라이트)로, 나머지는 오버뷰 1장으로 붕괴(E coalescing의 강화판). "rich vs overview"
-    영역 결정은 device-free 순수 코어로 KPD 선행 가능(현재 프레임·선택·윈도우 폭 입력 → 영역 분류 + 테스트);
-    실제 표면 배선·측정은 device.
-  - 검증/순서(추측 배선 금지): (1) 먼저 A/D를 device 배선·proof로 닫아 "1장 transform" 실효를 실측
-    (`analyze_reactive_body_reeval_cost.py` flag-off/on + 저줌 zoom/pan frame-time + `reason=geometry`
-    실 raster 감소). (2) 그 실측으로 C1/C3 즉시모드 전면 전환의 필요/ROI를 판정. (3) 남는 저줌 비용이
-    유의미할 때만 frame-focused LOD·C/E 추가 배선. 시뮬레이터 무효, connected-iPad 필수.
-  - 슬라이스-2 다크플래그 배선 랜딩(20260708, 오너 직접 지시, 기본 off): `AISS_NLE_SEGMENT_SURFACE_LAYER`
-    (스파인 `AISS_NLE_RENDER_SPINE` AND 게이트) — `TimelineSegmentSurfaceRasterPlan` 순수 코어(fillRects
-    선형 매핑 + rasterDecision: 문서버전 변경/drift>2/degenerate→reraster, 그 외 x-scale reuse; 저줌
-    활성창 contentWidth<=8192) + `TimelineSegmentSurfaceHostView`(콘텐츠 아래 마운트, per-vsync transform-only,
-    re-raster는 async 1회 스케줄) + `TimelineRenderClock` 2번째 consumer 슬롯 + idle scroll/zoom/문서변경 시
-    `syncSpineIdleState`(paused 1-tick) + flag-on 시 레거시 SwiftUI fill canvas 스탠드다운. 스냅샷은
-    `TimelineViewportCanvas.spineSegments/spineDocumentVersion`으로 실데이터 주입(재생 onReceive 경로 포함).
-    알려진 parity 갭(flag-on 한정): merge-preview fill 색, 세그먼트 fill의 화이트모드 trait 즉시 반영은
-    config 변경 재raster에 의존. 유닛테스트 4(plan core) + 스위트 회귀 121 green. **connected-iPad 페어드
-    proof 전 default-on 금지(과거 retained-tile falsified 가드레일 유지).**
-  - Ownership: Dex 렌더-코어 + connected-iPad proof(hot-path/표면 변경). KPD device-free 선행분 =
-    frame-focused LOD rich-vs-overview 순수 코어/서명 + 테스트(Dex coordination window에서 배선).
-- Next implementation:
-  1. Continue Dex-owned retained-spine health and paired flag-off/flag-on
-     connected-iPad proof.
-  2. Let KPD/worker lanes address only non-overlapping dark-flag reductions:
-     AnyView widget-host fence, diagnostic-off pre-gates, and proof harnesses.
-  3. Keep `ContentViewModel+MediaOpen`, `+Waveform`,
-     `+WhisperProgressiveRecognition`, and `+NLEMulticlip` out of KPD Lane B
-     until Dex opens a coordination window.
-- Acceptance:
-  - connected-iPad paired proof at zoom > 1 with flag-on CPU p95 <= flag-off,
-    no frame-drop regression, no visual parity drift, and no stale log proof.
-  - legacy deletion/default-on only after two consecutive device passes.
-- Owner files:
-  - `ios/Taption/UX/Release/TimelineSnapshot.swift`
-  - `ios/Taption/UX/Release/TimelineRenderClock.swift`
-  - `ios/Taption/UI/Release/TimelineTrackHostView.swift`
-  - `ios/Taption/UI/Release/TimelineViewportCanvas.swift`
-  - `ios/Taption/UI/Release/SubtitleFrameTrackView.swift`
-  - `ios/Taption/UI/Release/TimelineRulerView.swift`
-  - `ios/Taption/UI/Release/WaveformPanelView.swift`
-  - `ios/Taption/UI/Release/EditorCanvasView.swift`
-  - `ios/Scripts/*` retained-engine proof gates
-- Performance technique backlog (OSS + 상용 리서치 유래, 후보):
-  - ✅ 랜딩된 순수 KPD seam (Dex가 배선): `TimelineIntervalIndex`(L1/L3, O(log n) 컬링/히트테스트, 9e37221b4);
-    `SingleSlotMailbox`(B1/J5, per-tick Task 할당 제거 mailbox, 3b1dc265e);
-    `TimelineRenderChunkPlanner`(F3/F4/N7, 청크 사전렌더+샤딩 export, 83a205f4f);
-    `PerfSignpost`(M4, 계측 어휘 잠금 — 게이트↔emit drift 차단, 673a9748b). 4 seam 29 focused 테스트 green.
-    코드리뷰 완료(전부 CLEAN, chunkCount 오버플로만 수정). Dex 배선 진행: 룰러 cut-boundary 편집 + Priority-2
-    per-tick Task 제거 + reactive-body trace 랜딩(49e189541), KPD advisory ADOPT 판정.
-  - ✅ A1 cache-signature hoist 랜딩(147b10129, Dex): `SubtitleFrameTrackCacheGeneration` generation-token으로
-    blockCollection/visibleLayout/textLayoutPass 캐시 앞단 gate. KPD device-free 하드닝 완료(branch
-    `kpd/a1-freeze-gate-rebaseline`, Dex 판정/land 대기): (a) `PerfSignpost.Cache`↔`analyze_reactive_body`
-    게이트 cross-language parity 테스트, (b) `frameGeometry.xPosition` scroll-invariance 테스트(visibleLayout
-    토큰 contentWidth-only 추출 정당화), (c) A1이 남긴 `audit_nle_cache_lane_freeze` red 재-baseline
-    (owner 88→89, test 8→9). 검증(device-free): analyzer suite 해당 게이트 green + TimelineViewportLayoutTests 34 green.
-  - ✅ frame-X 좌표 캐시 O(1) 해석적화 (#6-B, KPD, PR #1 `6b51a84`): `TimelineFrameXCoordinateCache`의
-    O(totalFrames) `coordinates[]` 테이블 제거 → `contentWidth * frame / totalFrames` O(1) 직접 산출,
-    `contentFrame`은 동일 uniform-grid 이진탐색을 배열 없이 수행. **bit-identical 출력 + store
-    rebuild-count 계약 불변** → 기존 `TimelineViewportLayoutTests` 전부 유지 + 신규 2(analytic-at-scale,
-    contentFrame round-trip). 0% 줌(전체 프레임 가시)에서 매 zoom/pan마다 돌던 전체 테이블 재-alloc/fill
-    비용을 O(1)로 제거. **device 잔여(Dex 레인)**: 저줌 프레임타임 + `timeline_frame_x_cache_rebuild`
-    실비용 개선 connected-iPad proof. 근거: handoff `20260708T-kpd-review-editor-batch-and-bug6-lowzoom-advisory.md`.
-  - ✅(코어) static rebuild coalescing 정책 (#6-D, KPD, device-free 순수 코어): `SegmentTimelineStaticRenderCoalescingPolicy`
-    추가 — `geometryChangeClass`(transformOnly=pan/zoom/scroll rect 이동 / structural=block set·gap flip)
-    + `decision`(이동 중 transform-only만 retain+viewport transform, 나머지·settle은 rebuild). 뷰 배선 0
-    (순수 additive, 기존 경로 미변경) + 테스트 3. **잔여(Dex 레인)**: movement/settle 신호·retain transform
-    배선 + `reason=geometry` 실 rebuild 감소 flag-off/on connected-iPad proof.
-    근거: handoff `20260708T-kpd-bug6-D-static-rebuild-coalescing-policy.md`.
-  - ✅(코어) transform-decoupled static surface 정책 (#6-A, KPD, device-free 순수 코어, PR #2):
-    `SegmentTimelineStaticSurfaceTransformPolicy` — block rect가 contentWidth에 순수 선형이므로 base
-    배율 raster를 content 원점 기준 scale(k=current/base, drift 0)로 정확 재배치. `viewportTransform`
-    (scaleX=current/base, translateX=0) + `projection`(structural→reraster / crispness LOD drift
-    bound 초과→reraster / else reuse(transform)). #6-D geometryChangeClass를 base 서명 대비로 재사용.
-    뷰 배선 0 + 테스트 3. **잔여(Dex 레인)**: base raster 캡처 + layer transform 배선 + crispness bound
-    device 튜닝 + `reason=geometry` 실 raster 감소·시각 parity connected-iPad proof.
-    근거: handoff `20260708T-kpd-bug6-A-transform-decoupled-static-surface-policy.md`.
-  - ✅(코어) 저줌 LOD C/E 정책 (#6-C/E, KPD, device-free 순수 코어, PR #2): C=`SegmentTimelineStaticRenderQuantizationPolicy`
-    (줌-aware bucket으로 rect x-edge 스냅 → 비가시 sub-pixel 이동 collapse), E=`SegmentTimelineLowZoomBlockCoalescingPolicy`
-    (인접 same-kind sub-pixel 블록 run을 union aggregate로 병합, kind 경계 분리, 소스 id 보존). 뷰 배선 0 + 테스트 4.
-    **주의**: advisory 기준 가장 작은 레버 → A/D 이후 남는 비중을 device 측정으로 확인 후 배선 권장. bucket/threshold=device 튜닝값.
-    **잔여(Dex 레인)**: 서명/렌더 배선 + 튜닝 + 시각 비가시성 proof. 근거: handoff `20260708T-kpd-bug6-CE-lod-quantization-and-coalescing-policy.md`.
-    → #6 device-free 순수 레버(B/D/A/C/E) 상한 도달; 이후는 Dex 배선·device 결과 기반.
-  - A/D·C/E 다크플래그 배선 랜딩(20260708, 오너 직접 지시, 기본 전부 off):
-    - **A/D** `AISS_NLE_STATIC_SURFACE_TRANSFORM`: `TimelineZoomState.isPinchInteractionActive`
-      (beginPinch=true, end/discrete zoom=false, stale-true는 crispness 지연만) →
-      `SubtitleTimelineStaticFillSurfaceCache.resolveSurfaces(movementRetention:)` — in-flight +
-      transformOnly + drift<=2 이면 base raster rect x-scale 재배치(재raster 0), settle/structural/경계
-      초과는 rebuild 후 base 재캡처. fill 서페이스 우선(텍스트 서페이스는 후속).
-    - **C/E** `AISS_NLE_LOW_ZOOM_LOD`: `SegmentTimelineLowZoomLODWiring.staticRenderBlocks` —
-      half-device-pixel 버킷 양자화 + sub-device-pixel same-kind run 병합을 static 서명/fill/canvas
-      입력에만 적용(인터랙션·텍스트 경로 원본 유지, merge-preview 활성 시 병합 pause).
-    - 잔여 = connected-iPad flag-off/on proof + 임계 튜닝만. 유닛테스트: fill 캐시 transform-reuse 4단계
-      + zoom pinch flag lifecycle + C/E 양자화/병합 3건 green.
-  - TimelineIntervalIndex 배선 재평가(KPD advisory 20260708T): 자막 트랙 후보 3곳(`visibleBlockIndexRange`
-    /`segmentIDForFrame`/`overlappingSegmentIDs`) 전부 이미 log-n + 계약/의미론 불일치라 배선 redundant/risky.
-    실제 용처는 NLE multiclip window-culling(item 9, device-gated). 오너/Dex: 인덱스 보존 vs 제거 결정 대기.
-  - Dex/오너 잔여(전부 device-gated, 현재 iPad unavailable로 KPD closeable 아님): 벤치 게이트 flag-off/on
-    device paired proof + `SingleSlotMailbox`/`TimelineRenderChunkPlanner` 배선 device proof +
-    fixed-center/키보드/manual-VAD device proof + default-on/cutover + 릴리즈/iPad.
-  근거 문서 `docs/nle_engine/PERF_TECHNIQUE_RESEARCH_20260708.md` (상용/Apple·WWDC/Zed +
-  SwiftUI·Metal + Blender/Kdenlive/Shotcut/Olive/MLT/Remotion/OpenCut 종합). 전부 후보 —
-  적용은 Dex 렌더-코어 + connected-iPad device proof, 벤치는
-  `ios/Scripts/analyze_reactive_body_reeval_cost.py`로 flag-off/on 검증. ROI 순:
-  1. 계측 baseline: Instruments SwiftUI(cause-and-effect / Long View Body Updates) + `Self._printChanges()`.
-  2. reeval 감소(저위험·최고 직접타): 서명/캐시키 계산을 `body` 밖 모델로 hoist(A1);
-     `ObservableObject`→`@Observable`(A2); 서브뷰 struct 추출(A3); `Equatable`+커스텀 `==`로 무거운 서명 skip(A4);
-     뷰당 최소 입력·메서드참조(A5); `onReceive` leaf 격리로 Combine fan-out 축소(A6); `AnyView` 회피·안정 ID(A7).
-  3. 클록 통합: per-tick `Task{@MainActor}`→단일 `CADisplayLink`+사전할당 mailbox(B1);
-     플레이헤드를 vsync `targetTimestamp` 보간·periodic observer는 coarse+background(B2);
-     단일 vsync 클록 `preferredFrameRateRange(120)`(B3); off-main 계산 1-hop(B5); 런루프 배칭(B6).
-  4. retained 핫패스: `Canvas`+`TimelineView`(C1) 또는 `UIViewRepresentable`+CALayer transform 이동(C3);
-     `drawingGroup()`(C2)/`shouldRasterize`(C4)/`CATiledLayer`(C5) 선택.
-  5. 미디어 캐시: 파형 mipmap peak 피라미드(D2) + 백그라운드 영속 썸네일/파형(D3); decoder 세션 풀링(D6);
-     decoded↔composited 다층 프레임 캐시(D5); proxy 미디어(D1, 고비트레이트 최대 레버).
-  6. 터치: predicted touches(E1) + coalesced touches(E2).
-  7. 구조: 순수 타임라인 데이터모델(F1) → 결정론적 frame-number 클록(F2/F4) → 플레이헤드 앞 prefetch/청크 캐시(F3).
-  8. Metal(C6/C7/D7 = VideoToolbox→CVMetalTextureCache→Metal 합성): 비디오 프리뷰 표면 한정, CALayer/Canvas가
-     120Hz 못 낼 때만.
-  - 반복 원칙(전 에디터 공통): 프레임 드롭하는 렌더-스레드 분리 / decoded·composited 캐시 분리 / time-range 무효화.
-- Performance technique backlog Part 2 (심화·보완, 후보):
-  근거 문서 `docs/nle_engine/PERF_TECHNIQUE_RESEARCH_PART2_20260708.md` (자막-텍스트 + AVFoundation/VideoToolbox +
-  동시성/backpressure + 메모리/써멀 + 타임라인 자료구조 + perf CI 게이트 + 엔진 teardown 종합, Part 1과 무중복).
-  KPD 소유 가능(고정 실기기 필요) = perf CI 게이트(M1–M7); 나머지는 Dex 렌더-코어 + device proof:
-  - **자막/텍스트(H)**: CTLine/framesetter 캐시(H1), 정적 라벨 rasterize(H5), CATextLayer 오버레이(H4), TextKit2 뷰포트 레이아웃(H2), SwiftUI 트랙 List 재활용+Equatable(H6); 상한 SDF/MSDF 글리프 아틀라스(H3).
-  - **비디오 프리뷰/디코드(I)**: seek coalescing zero-tolerance(I6, 즉시 win) → AVPlayerItemVideoOutput+CADisplayLink(I1)+zero-copy CVPixelBuffer→MTLTexture(I2) → AVAssetReader 튜닝(I3); 상한 VTDecompressionSession/AVSampleBufferDisplayLayer/AVSampleBufferGenerator(I4/I5/I7/I8, 프레임정확 step/reverse).
-  - **동시성(J)**: `OSAllocatedUnfairLock` mailbox(J5), actor-work 배칭(J1), `assumeIsolated` 동기 콜백(J2), watermark backpressure(J3)/MPSC 채널(J4), 구조적 prefetch 취소(J7); 상한 atomic 더블버퍼(J6).
-  - **메모리/써멀(K)**: 메모리압박 dispatch source(K1), ImageIO 다운샘플(K5), `NSCache`+purgeable(K3), CVPixelBufferPool 재활용(K4), 써멀 down-clock(K6), `os_proc_available_memory` 예산(K2)/jetsam 회피(K7).
-  - **타임라인 자료구조(L)**: 정렬배열+이진탐색(L3, 우선) → interval/segment tree(L1/L2) → `TreeDictionary` persistent undo(L4).
-  - **perf CI 게이트(M, KPD 소유 가능)**: `OSSignposter` 4-hot 계측(M4) → `XCTOSSignpostMetric` 히치 게이트(M2, 임계 5/10ms/s M3) + `XCTCPUMetric` 스크럽 틱(M1), 고정 실기기·median/p95 tolerance(M7); MetricKit 필드(M5); CADisplayLink 드롭카운터(M6, GPU 맹점 주의).
-  - **엔진 teardown(N, Dex 근거)**: Procreate Metal-native(N1)·TBDR memoryless 1패스 합성(N2)·MTLHeap+decode-ahead(N3)·전용 GPU 스레드 zero-copy(N5)·MPSGraph ML 오프로드(N6)·F4 결정론 클록 샤딩 export(N7).
-
-### `touch-latency-procreate-class-input-pipeline`
-
-- Goal: make timeline touch response feel immediate on real iPad, especially
-  same-direction two-finger slice and playhead/viewport drag.
-- 성능 실행 상태(2026-07-08, KPD): **device-free/source 구현 ✅ 완료** (input fast-path,
-  retained/input mailbox preview 경로, replay+fixture readiness는 2026-07-07 pass에 랜딩).
-  **잔여 = physical UITouch device proof 100%** — touch-to-photon p95는 시뮬레이터 무효,
-  connected-iPad 필수. iPad live 접근 error 1011로 현재 실행 불가 → Dex/오너 device 레인.
-  KPD가 device 없이 추가로 실행할 부분 없음(거짓 완료 미표기).
-- Current blocker: internal replay and fixture readiness exist, but physical
-  UITouch evidence is still missing. Simulator/internal replay cannot close it.
-- 2026-07-11: 잔여의 유일 경로는 **오너 물리 제스처 1회**(⚑ 9, DEX-138
-  blocked-on-owner) — iPad에서 armed 두 손가락 같은 방향 슬라이스 1회 수행
-  즉시 Dex가 touch-to-photon p95 분석을 재실행한다.
-- Next implementation:
-  1. Coordinate with render-engine slice 6a input fast-path.
-  2. Route preview visual feedback through retained/input mailbox state while
-     keeping undo/model commits debounced behind final gesture commit.
-  3. Capture physical `touch_event_source=ui_touch` evidence for same-direction
-     two-finger slice and touch-to-photon p95.
-- Acceptance:
-  - connected-iPad logs show physical mode/visual/request/drag-summary/model
-    commit rows, lower touch-to-photon p95, no visual drift, and no increased
-    SwiftUI publish/fan-out counters.
-- Owner files:
-  - `ios/Taption/UI/Release/TimelineTrackpadView.swift`
-  - `ios/Taption/UI/Release/TimelineTrackpadTouchSurface.swift`
-  - `ios/Taption/UX/Release/TimelineTrackpadGesturePolicy.swift`
-  - `ios/Taption/UX/Release/TimelineTrackpadCompletionPolicy.swift`
-  - `ios/Taption/UX/Release/TimelineViewportState.swift`
-  - `ios/Taption/UX/Release/TimelineRenderClock.swift`
-  - `ios/Taption/UX/Release/TimelineSnapshot.swift`
-  - `ios/Taption/UI/Release/TimelineTrackHostView.swift`
-
-### `project-open-time-to-interactive-and-browser-tap-feedback`
-
-- Goal: project rows show immediate tactile feedback and project open reaches
-  an interactive shell quickly.
-- 성능 실행 상태(2026-07-08, KPD): **device-free/source 구현 ✅ 완료** (pressed-row feedback,
-  timing instrumentation, project-open log wrapper, background/progressive open slices
-  랜딩됨). 시뮬레이터 feasible perceived-delay 게이트(`analyze_nle_perceived_delay.py`)도
-  green. **잔여 = connected-iPad timing gate proof** (`project_open_trace_id` 실기기 체인) —
-  device 필수, iPad live 1011로 실행 불가 → Dex/오너 device 레인. KPD device-free 추가 실행분 없음.
-- Source state: pressed-row feedback, timing instrumentation, project-open log
-  wrapper, and initial background/progressive open slices have landed.
-- 2026-07-11: 잔여의 유일 경로는 **오너 물리 액션**(⚑ 10, DEX-138
-  blocked-on-owner — 현재 로그에 열기 이벤트 0건) — 대형 자막 프로젝트 1개 +
-  Photos 기반 프로젝트 1개를 앱에서 열기만 하면 Dex가 임계 게이트를 즉시
-  재실행한다.
-- Next implementation:
-  1. Run connected-iPad timing gate on one large subtitle/reference project and
-     one Photos-backed project with explicit thresholds.
-  2. If tap-to-shell or first-paint misses, move sidecar metadata, autosave
-     restore, or bookmark/security-scope work out of the critical path.
-  3. Keep Photos album reopen correctness separate; it is closed and archived.
-- Acceptance:
-  - current app logs carry one `project_open_trace_id` chain from row touch to
-    shell/first-paint/media/waveform/open-complete, within owner-approved
-    thresholds, plus visual row pressed-state proof.
-- Owner files:
-  - `ios/Taption/UI/Release/ContentViewModel+ProjectImports.swift`
-  - `ios/Taption/Core/Common/Project/AISSProjectEditableTrackLoader.swift`
-  - `ios/Taption/Core/Common/Project/AISSProjectReader.swift`
-  - `ios/Taption/Core/Common/Project/LocalAISSProjectStore.swift`
-  - `ios/Taption/Core/Common/Project/RecentProjectStore.swift`
-  - `ios/Taption/UI/Common/SharedEditorHomeViews.swift`
-  - `ios/Taption/ContentView.swift`
-
-### `ipad-keyboard-spurious-popup-stuck-dismissal`
-
-- Goal: stop unwanted software-keyboard popup/stuck-dismissal behavior without
-  regressing intentional text edit, LOCK/continuous editing, or retention flows.
-- Current blocker: source fixes and diagnostics exist, but the affected
-  owner-session workflow still needs fresh current-session logs.
-- Next implementation:
-  1. Capture the affected workflow on connected iPad.
-  2. Classify `keyboard_visible`, `keyboard_height`, pending explicit hide,
-     retention state, first responder, and `text_focus` phases.
-  3. Patch only the remaining dismissal/focus route proven by those logs.
-- Acceptance:
-  - connected-iPad proof shows the keyboard does not appear or remain stuck
-    after the reported workflow, while intentional edit paths still work.
-- Owner files:
-  - `ios/Taption/UI/Release/EditorCanvasView+Keyboard.swift`
-  - `ios/Taption/UX/Release/EditorTextInputNavigationController.swift`
-  - `ios/Taption/UX/Release/KeyboardNavigationOverlayPolicy.swift`
-  - `ios/Taption/UI/Release/SubtitleMultilineTextInputView.swift`
-  - `ios/Taption/UI/Release/VideoTimelinePanels.swift`
-
-### `restore-external-keyboard-input-regression`
-
-- Goal: restore previously shipped real external-keyboard shortcuts and text
-  routes before layering new hardware-keyboard inline behavior.
-- Source state: responder lifecycle/probe instrumentation, route-dispatch test
-  seam, route matrix classifier, and proof wrapper are in place.
-- Next implementation:
-  1. Reproduce on connected iPad with a real external keyboard.
-  2. Restore/prove Space, F2, Ctrl+Delete, Tab, plain arrow repeat,
-     modifier-arrow boundary adjustment, Up/Down row movement, Escape edit
-     exit, Enter/Shift+Enter, and text cursor/transfer routes.
-  3. Add host/integration guard only if logs show overlay/window responder-chain
-     loss.
-- Acceptance:
-  - `external_keyboard_route_restore` matrix passes on current-session real
-    keyboard logs. One generic key event is not enough.
-- Owner files:
-  - `ios/Taption/UI/Release/GlobalKeyboardShortcutView.swift`
-  - `ios/Taption/UI/Release/KeyboardRetentionResponderView.swift`
-  - `ios/Taption/UX/Release/EditorTextInputNavigationController.swift`
-  - `ios/Taption/UI/Release/SubtitleMultilineTextInputView.swift`
-  - `ios/Taption/UI/Release/EditorCanvasView.swift`
-  - `ios/Taption/UI/Release/EditorCanvasView+Keyboard.swift`
-
-### `hardware-keyboard-inline-subtitle-edit-mode`
-
-- Goal: with an external hardware keyboard connected, edit entry enters yellow
-  subtitle text edit/cursor state without software keyboard layout lift.
-- Source state: zero/low-height hardware-keyboard policy preservation and
-  diagnostic fields are in place.
-- Next implementation:
-  1. Prove real external-keyboard edit entry keeps focused text ownership and
-     suppresses software lift.
-  2. Prove no-hardware control still shows the normal software keyboard/lift.
-  3. Handle connect/disconnect state changes; consider `inputAssistantItem`
-     cleanup only if the proof shows shortcut-bar residue.
-- Acceptance:
-  - current-session connected-iPad logs show `hardware_keyboard_present=true`,
-    text edit owner/focused text commit, no synthetic keyboard lift, and
-    no-hardware control pass.
-- Owner files:
-  - `ios/Taption/UI/Release/EditorCanvasView+Keyboard.swift`
-  - `ios/Taption/UI/Release/EditMode/EditorCanvasView+SubtitleSegmentEditMode.swift`
-  - `ios/Taption/UX/Release/EditorTextInputNavigationController.swift`
-  - `ios/Taption/UX/Release/KeyboardNavigationOverlayPolicy.swift`
-  - `ios/Taption/UI/Release/SubtitleMultilineTextInputView.swift`
-  - `ios/Taption/UX/Release/SubtitleEditModeCoordinator.swift`
-
-### `manual-vad-cut-boundary-detection-ruler-snap-and-stt-alignment`
-
-- Goal: after explicit `VAD`, detect visual cut boundaries precisely, persist
-  editable cut boundaries, show ruler triangle handles, use them as magnetic
-  snap targets, and align generated Whisper subtitle edges.
-- Source state (2026-07-11 sync): follower verification policy, runtime manual
-  VAD wiring, no-overwrite guards, exact-cut STT snap, the audio-confirmed
-  boundary path (R6 fix — KPD-048/049), editable ruler triangle-pin UI default
-  ON (KPD-083/084), precision/NMS scaling + AVAssetReader sequential full-scan
-  + dissolve-midpoint emission (KPD-081/082/095, DEX-101/102/110), and the
-  **cut-boundary ground-truth gate** (KPD-134: `cut_boundary_ground_truth.json`
-  v1 + `--boundary-ground-truth`/`--boundary-tolerance-ms` [40ms, effective
-  max(arg, 1 source frame)] + FEC/MSC/OVER columns, container 12/12 green;
-  DEX-143 device skip-marker proof) have all landed. Completed slices archived
-  2026-07-11 to `complete_action_item.md`.
-- Next implementation (remaining):
-  1. **One-time ground-truth hand annotation arms the gate**: fill the real cut
-     frames of a fixed repro fixture video into the `videos` map — the kpd069
-     clip's `cut_2700` is a forced-fixture midpoint split, not a real cut, so
-     the gate stays in skip until annotated (KPD-134 ③; Dex/owner can split
-     the work).
-  2. Owner physical feel checks stay in the ⚑ list (ruler pin handling ⚑5,
-     +10 cut accuracy ⚑6, cut-snap feel ⚑3).
-- Acceptance:
-  - connected-iPad manual VAD proof plus ruler visual proof; frame semantics
-    must use source fps, including non-30-fps clips; ground-truth gate armed
-    (no longer skip) with MSC=0 and boundary error within tolerance.
-- Owner files:
-  - `ios/Taption/Core/Release/Media/VideoCutBoundaryBackgroundDetector.swift`
-  - `ios/Taption/UI/Release/ContentViewModel+Waveform.swift`
-  - `ios/Taption/UI/Release/ContentViewModel+WhisperProgressiveRecognition.swift`
-  - `ios/Taption/Core/Common/Project/LocalAISSProjectStore.swift`
-  - `ios/Taption/Core/Common/Project/SubtitleAutosaveBackupStore.swift`
-  - `ios/Taption/UI/Release/TimelineRulerView.swift`
-  - `ios/Taption/UX/Release/SubtitleBoundarySnapping.swift`
-
-#### Deep-research design detail (R1-R6) — archived 2026-07-11
-
-- The R1-R6 design block (detector backend landscape, two-pass
-  coarse→refine→snap architecture, cross-modal visual-cut fusion, STT
-  alignment consequences, accuracy/latency gates, and the R6 device-log
-  evidence) is implemented — audio-confirmed boundary path (KPD-048/049),
-  two-pass precise scan (KPD-081/082), and the ≤40ms/1-frame ground-truth
-  gate (KPD-134) all landed — and was moved to `complete_action_item.md`
-  (2026-07-11 section). Gated future options that only open if the gate
-  fails on noisy fixtures (Silero-CoreML refine tier — license/provenance
-  gate; word-level forced alignment — post-v1) live in that archive entry.
-
-
-### `recognition-model-lifecycle-hardening`
-
-- Goal: make model lifecycle/download/relaunch behavior release-safe and
-  accuracy-first.
-- Current blocker: Medium has no manifest-accepted connected-iPad
-  install/relaunch proof. Small and Large no-redownload proof is not enough.
-- 2026-07-11: mandate ⑩ delete-unused line closed — model-storage settings UI
-  + `AISS_FORCE_MODEL_STORAGE_FIXTURE` safe seam landed and fully verified
-  (unit 461/461 + XCUI 1/1 device proof, KPD-136/DEX-144; DEX-104 blocker
-  resolved) — archived to `complete_action_item.md`. Remaining here = the
-  **Medium model license/route owner decision** (see Owner Decision queue)
-  plus the proof steps below.
-- Next implementation:
-  1. Pick/fix an acceptable Medium model route with checksum, byte count,
-     license/commercial-use fit, and device resource constraints.
-  2. Capture connected-iPad manifest-accepted install and post-relaunch
-     no-redownload proof for Small/Medium/Large.
-  3. Finish accurate progressive publishing and VAD-assisted Whisper accuracy
-     benchmark before enabling release gates.
-- Acceptance:
-  - `audit_medium_model_enablement_gate.py` can move from `--require-blocked`
-    to `--require-accepted` only after exact Medium proof exists.
-- Owner files:
-  - `ios/Taption/Core/Release/Speech/Whisper/*`
-  - `ios/Taption/UI/Release/ContentViewModel+WhisperProgressiveRecognition.swift`
-  - `ios/Scripts/*whisper*`
-  - `docs/speech_stt/STT_RELEASE_QUALITY_MATRIX.json`
-
-### `commercial-editor-verified-architecture-adoption`
-
-- Owner directive (2026-07-10): find the structures commercial tools and open
-  source actually use for (A) edit-mode stutter/responsiveness, (B) cut-boundary
-  detection that misses nothing at precision `+10`, and (C) commercial-grade
-  clip trim — and **adopt those structures**. This item is the verified
-  adoption plan; each track lists what is proven, from where, and how it maps
-  onto our lanes.
-- Research provenance: deep-research run `wf_9b46c6af-47e` (2026-07-10, 105
-  agents; 23 claims confirmed 3-0/2-1, 2 refuted 0-3; primary sources = Apple
-  docs/WWDC, Zed/GPUI shipping code, Shotcut master source, TransNetV2/AutoShot/
-  OmniShotCut papers + official repos, Kdenlive GitLab).
-- **Honesty note on "상용 100%"**: no claims about LumaFusion / CapCut / DaVinci
-  iPad / Procreate *internals* survived verification (closed source — their
-  internals are not public). What IS verified and adoptable 100% is (a) Apple's
-  own prescribed input/render architecture (the one those apps build on), (b)
-  shipped open-source NLE mechanics (Shotcut), and (c) MIT-licensed SOTA
-  detection models. The plan below adopts those verbatim.
-- **2026-07-11 status (KPD dev-chat sync)** — completed slices archived to
-  `complete_action_item.md`:
-  - Track B local gaps fixed and landed: precision/NMS scaling (KPD-081/
-    DEX-101), AVAssetReader sequential full-scan (KPD-082/DEX-102),
-    dissolve-midpoint emission (KPD-095/DEX-110), threshold scan iPad perf
-    contract PASS + TransNetV2 conditional GO (KPD-085/DEX-104).
-  - Track C clean-room adoption landed (KPD-138/DEX-146→148): clip-trim snap
-    path gained the missing **playhead + VAD candidates**
-    (`SubtitleBoundarySnapping+ClipTrim` pure composition — thresholds/
-    priority/magnet-off unchanged, C162 single path preserved); edge
-    auto-scroll confirmed **already wired for the subtitle track**
-    (policy + clock live).
-  - **잔여 (live)**: ① Track A coalesced/predicted **touch-consumption seam**
-    (Dex device lane, executes inside the perf/touch items); ② **clip-strip
-    edge auto-scroll wiring** (needs structural threading — plan documented in
-    KPD-138); ③ **TransNetV2 CoreML spike** stays behind the legal/weights
-    owner gate (see Owner Decision queue).
-
-#### Track A — 편집모드 버벅임 제거: verified anti-jank recipe
-
-All six structures are verified from primary sources and compose into one
-pipeline. Slices 1-4 execute inside the existing
-`nle-render-engine-restructure-retained-surfaces` /
-`touch-latency-procreate-class-input-pipeline` lanes (do NOT open a duplicate
-lane; this item is their architecture spec). Slices 5-6 are new.
-
-1. **Input mailbox (Apple-prescribed, WWDC16 220)**: never draw in touch
-   handlers — copy touch data out of `UITouch` into our own model, mark dirty
-   (`setNeedsDisplay` / `MTKView.enableSetNeedsDisplay` + `isPaused=true`), let
-   the render callback draw once per refresh. This is the accumulate-then-render
-   structure that bypasses per-touch SwiftUI observation churn. (Our existing
-   input-mailbox source work matches this — keep, and finish device proof.)
-2. **Coalesced touches (`UIEvent.coalescedTouches(for:)`)**: digitizer scans at
-   2x display refresh on 60Hz-display iPads (Pencil 240Hz); reading only the
-   main touch in `touchesMoved` silently drops up to half the samples → choppy
-   drag/trim. Consume coalesced samples in the timeline drag/trim/scrub paths.
-3. **Predicted touches (`UIEvent.predictedTouches(for:)`)**: render predictions
-   speculatively, treat as temporary, discard on each new real event, never
-   commit to the model — requires the drag model to separate committed vs
-   provisional samples. Cuts perceived latency on drag/trim handles.
-4. **GPU-resident timeline surfaces (Kdenlive lesson, medium confidence 2-1)**:
-   Kdenlive's profiled QML-timeline jank was CPU-image→GPU-texture upload, not
-   drawing. Keep waveform/thumbnail/static-text surfaces resident as textures;
-   never re-upload CPU images during scroll/zoom. (Our C116/C119/C122 surface
-   caches already point this way — this is the external confirmation.)
-5. **NEW — CAMetalDisplayLink frame pacing (iPadOS 17+, Apple)**: Apple's
-   purpose-built pacing API for ProMotion — init against the timeline's
-   `CAMetalLayer`, use `preferredFrameRateRange`/`preferredFrameLatency`.
-   Applies when/if the retained spine lands on a Metal layer; non-Metal paths
-   keep `CADisplayLink` (Apple's own guidance).
-6. **NEW — VRR keep-warm render policy (Zed/GPUI, shipped)**: on
-   variable-refresh displays, present a drawable every frame **and keep
-   rendering ~1s after the last input event** so the panel never downclocks
-   mid-interaction (Zed engages it at ≥60 input events/sec over 100ms).
-   Caveat: verified on macOS; iPadOS behavior unproven → implement behind a
-   flag + measure on device before default-on.
-- Acceptance (Track A): edit-mode drag/trim/scrub on a 300+ segment project
-  holds target frame pacing on device with flag-off/on paired proof (existing
-  `analyze_reactive_body_reeval_cost.py` + frame-time lanes); coalesced/
-  predicted-touch consumption visible in input traces.
-
-#### Track B — 컷 경계 최대 재현율 (+10 = "놓치지 않는" 모드)
-
-Local code gaps (verified in `VideoCutBoundaryBackgroundDetector.swift`) that
-cap recall today, and the verified fix pipeline:
-
-- Gap 1 — **`maximumCoarseSampleCount = 1200` defeats the +10 slider on long
-  videos**: a 12.4-min clip gets ~0.62s effective sampling even at +10 (slider
-  target 0.245s). Cuts between samples are structurally missed.
-- Gap 2 — **AVAssetImageGenerator per-seek sampling** makes dense scanning
-  expensive (why the cap exists). Replace the coarse pass with **AVAssetReader
-  sequential decode at tiny resolution** — the verified SOTA detector operates
-  at 48×27, proving frame-exhaustive scanning at trivial per-frame cost is the
-  correct structure.
-- Gap 3 — **global histogram/luma/edge features miss same-scene jump cuts**
-  (talking-head/vlog — our main content). This is exactly where learned
-  detectors win.
-- Gap 4 — **NMS `minimumDistanceFrames = max(12, fps×0.45)` merges fast cuts**
-  closer than ~0.45s even at +10.
-- Verified pipeline to adopt:
-  1. **Two-pass over-detect-then-verify** (research-confirmed necessity: recall
-     failures concentrate in gradual transitions — 54% of misses vs 30%
-     prevalence; even 2026 SOTA recall is 0.859 on hard content, TransNetV2
-     0.735). At +10: frame-exhaustive AVAssetReader pass with lowered accept
-     thresholds (over-detect), then our existing exact-frame verifier
-     (histogram/luma/edge + audio `audio_confirmed` path from R6) prunes false
-     positives. A veto must stay non-terminal (R6 rule).
-  2. **Dedicated gradual-transition (fade/dissolve) handling**: current
-     `isGradualFade` *rejects* fades; at +10 a fade/dissolve should emit a cut
-     at the transition midpoint instead of being dropped (over-detect pass
-     flags a candidate range; verifier picks the center frame).
-  3. **Scale NMS with precision**: at +10 drop `minimumDistanceFrames` to
-     ~0.1s-equivalent so fast cuts survive; keep 0.45s at default.
-  4. **TransNet V2 CoreML spike (gated)**: MIT-licensed, near-SOTA (F1 77.9
-     ClipShots / 96.2 BBC; within 0.004 Range-F1 of May-2026 SOTA on BBC),
-     input 48×27 × 100-frame windows, single `threshold=0.5` decode dial =
-     direct recall knob (lower it → over-detect, then verify; very low θ can
-     merge adjacent transitions into one run → verifier must split runs).
-     **Refuted claim guard (0-3): a ready PyTorch→CoreML conversion path does
-     NOT exist** — 3D dilated convs on ANE are unproven. This is a spike with a
-     go/no-go gate (convert → parity test → device latency/energy per minute),
-     not a committed dependency. Energy/heat budget per
-     `DeviceResourceManager` tiers.
-  5. AutoShot (MIT) only matters if we target short-form vertical UGC (+4.2 F1
-     there, ~1pt elsewhere) — note for later, not v1.
-- Acceptance (Track B): on a fixture set including talking-head jump cuts,
-  fast cuts (<0.45s apart), and fades: `+10` finds 100% of human-labeled cut
-  boundaries (recall 1.0, precision may drop — that is the contract), default
-  level keeps current precision; scan time for a 12-min clip stays within the
-  current progress-UI budget on device.
-
-#### Track C — 상용 트림 구조: verified pieces + honest gap
-
-- Verified and adoptable now (Shotcut master, GPL → **pattern only,
-  clean-room**, no code port):
-  1. **Edge scrub / drag auto-scroll**: 25ms repeating timer gated on pointer
-     <50px from viewport edge, stepping playhead/contentX a fixed unit per tick;
-     pointer-to-time seek = `(contentX + x) / scaleFactor`. Simple, shipped,
-     fits our trackpad drag.
-  2. **Broadcast per-track snapping**: dragged clip's edges checked per-track
-     (own clips + origin + markers + playhead), no precomputed global snap
-     index — shipped-adequate at NLE scale. Maps onto
-     `SubtitleBoundarySnapping`/ruler cut-boundary snap targets.
-- **Evidence gap (verification collapsed)**: ripple/roll/slip/slide command
-  models, OTIO editAlgorithm semantics, trim-preview and undo architecture
-  produced no surviving claims this run. Do NOT invent "commercial structure"
-  here. Our own `clip-trim-editing-and-subtitle-clip-relative-sync` item
-  (archived 2026-07-11; contracts preserved in `complete_action_item.md` +
-  MAIN_CHAT_SYNC) already fixed the time model from Apple primary docs (FCPXML
-  spine, ripple-only v1); proceed on that. If deeper command-model grounding is
-  wanted before
-  implementation, run a dedicated follow-up research pass (OTIO
-  `editAlgorithm.h` Apache-2.0 is the candidate reference).
-- License guardrails (verified): TransNetV2 / AutoShot / OmniShotCut = MIT
-  (adoptable; TransNetV2 *weights* trained on research datasets = separate
-  diligence before shipping). Shotcut / Kdenlive = GPL (study patterns,
-  clean-room reimplement, never port code — AGENTS boundary). Apple docs/WWDC
-  and Zed blog patterns = freely implementable.
-- Owner files:
-  - Track A: `ios/Taption/UX/Release/*` input mailbox/touch policy owners,
-    `ios/Taption/UI/Release/TimelineViewportCanvas.swift`,
-    `ios/Taption/UI/Release/VideoTimelinePanels.swift` (+ retained-spine lane
-    files in `nle-render-engine-restructure-retained-surfaces`)
-  - Track B: `ios/Taption/Core/Release/Media/VideoCutBoundaryBackgroundDetector.swift`
-    (reader-based coarse pass, gradual handling, NMS scaling),
-    `ios/Taption/Core/Release/Media/AudioSpeechRegionExtractor.swift` (audio
-    ensemble), new CoreML spike target under `ios/Taption/Core/Release/Media/`,
-    `ios/Taption/Core/Common/Utilities/DeviceResourceManager.swift` (tier gates)
-  - Track C: `ios/Taption/UX/Release/SubtitleBoundarySnapping.swift`,
-    `ios/Taption/UX/Release/NLEClipTrimStagedInteractionPolicy.swift`,
-    `ios/Taption/UI/Release/ContentViewModel+NLEMulticlip.swift`
-- Cross-references (no duplicate lanes): Track A ⊂ items
-  `nle-render-engine-restructure-retained-surfaces` +
-  `touch-latency-procreate-class-input-pipeline`; Track B extends
-  `manual-vad-cut-boundary-detection-ruler-snap-and-stt-alignment` and the
-  클립 분석 precise detector; Track C fed the (now archived, 2026-07-11)
-  `clip-trim-editing-and-subtitle-clip-relative-sync` — its remaining wiring
-  (clip-strip edge auto-scroll) lives in this item's 잔여 list.
-
-### `ipad-portrait-refinement-and-iphone-support`
-
-- Goal: include iPhone in the Release target while preserving iPad landscape and
-  portrait edit modes.
-- 2026-07-11: mandate ⑪ **first slice landed** (KPD-139/DEX-147, archived to
-  `complete_action_item.md`): test-target device family `2`→`"1,2"` (iPhone
-  simulator testing enabled), base `UISupportedInterfaceOrientations`,
-  explicit `TaptionOrientationPolicy` `.phone` case + phone policy tests;
-  groundwork 130/130 + iPad invariants 9/9 + iPhone-simulator home launch
-  PASS. **Release target iPad-only flip stays owner fail-closed HOLD**
-  (`audit_release_device_family_hold.py`, `iphone_support_scoping.md` Lane
-  iP-A: real-device proof + owner approval first);
-  `audit_future_device_readiness --require-blocked` items stay fail-closed
-  until those proofs exist.
-- Remaining lanes (from DEX-147's two failed editor contracts, routed
-  iP-B/C/D per `iphone_support_scoping.md`):
-  - iP-B: File button missing on the phone portrait editor.
-  - iP-C: keyboard hide on cursor-left navigation.
-  - iP-D: landscape budget / `EditorUIMode` phone semantics / popup
-    dimensions.
-- Next implementation:
-  1. Execute Lane iP-B/C/D slices (simulator-verifiable first).
-  2. Change the Release target path to include iPhone only after the HOLD
-     gate lifts (owner approval + real-device proof).
-  3. Prove compact-width layout, safe-area/keyboard flow, touch targets,
-     low-memory Recognition/AVPlayer behavior, and low-end phone performance.
-- Acceptance:
-  - connected low-end iPhone proof before public release confidence.
-- Owner files:
-  - `ios/Taption/Core/Common/Utilities/TaptionOrientationPolicy.swift`
-  - `ios/Taption/Core/Common/Utilities/DeviceResourceManager.swift`
-  - `ios/Taption/UI/Release/Pad/*`
-  - `ios/Taption/UI/Release/Phone/*`
-  - `docs/project_reference/COMPATIBLE_DEVICES.md`
-
-### `high-tier-stt1-stt2-vad-ensemble`
-
-- Goal: add hidden/internal high-tier STT2 regional models and STT/VAD/RNNoise
-  ensemble behavior without regressing the single-model default path.
-- Source state: STT2 regional model catalog and fail-closed audits exist;
-  app-language STT2 regional selection is wired into the ensemble planner
-  fail-closed/inert (KPD-075/DEX-096). 2026-07-11: remaining gate = **STT2
-  model list/download UI — owner approval pending** (see Owner Decision
-  queue).
-- Next implementation:
-  1. Build separate STT2 model list/download surface.
-  2. Add app-language-aware STT2 selection planning for Korean/German and
-     fallback locales.
-  3. Keep all catalog entries fail-closed until license, checksum, byte size,
-     runtime compatibility, privacy wording, quality, and connected-device
-     performance proof pass.
-- Acceptance:
-  - update `docs/validation_evidence/whisper_ensemble_mode_proof.json` only
-    after internal proof and owner enablement are recorded.
-- Owner files:
-  - `docs/speech_stt/STT2_REGIONAL_MODEL_CATALOG.json`
-  - `ios/Taption/Core/Release/Speech/Whisper/*`
-  - `ios/Taption/UI/Release/ContentViewModel+WhisperProgressiveRecognition.swift`
-  - `ios/Scripts/*stt*`
-
-### `rnnoise-audio-noise-reduction`
-
-- Goal: add reviewed RNNoise source/model processing as a hidden/internal
-  enhancement path, later feeding high-tier ensemble behavior.
-- 2026-07-11: shared-cache duration/sample drift-bounds policy landed
-  (KPD-051). Leading gate = **model artifact license/provenance owner
-  decision** (see Owner Decision queue) — everything else waits behind it.
-- Next implementation:
-  1. Replace test-target prototype with reviewed source/model wrapper.
-  2. Preserve shared-cache manifest contract with duration/sample drift bounds.
-  3. Add low-end iPad/iPhone CPU, memory, thermal, battery, Recognition latency,
-     and playback/edit responsiveness proof before any user-visible UI.
-  4. Resolve model artifact license/provenance or replace the model artifact.
-- Acceptance:
-  - hidden/internal proof first; no user-visible route until provenance,
-    performance, privacy/App Review, and artifact evidence pass.
-- Owner files:
-  - `ios/Taption/Core/Release/Audio/*`
-  - `ios/Taption/Core/Release/Speech/Whisper/*`
-  - `ios/Scripts/*rnnoise*`
-  - `docs/validation_evidence/*rnnoise*`
-
-### `editor-mode-bug-batch-20260708`
-
-- 출처: 오너 iPad 육안 + 로그 `TaptionLogs-20260708-154125.txt` → 01.00.71(128) 로그
-  `TaptionLogs20260708222802.txt`까지 반영. 실행은 아래 **배치 단위(한 번에 수행)**로 묶는다.
-- ✅ 이관 완료(`complete_action_item.md` 2026-07-08): #4 경계 이중 하이라이트, 플레이헤드 알약 진단
-  rail→gap band, **#3+#8**(자막위젯 폭·경계이동 키보드 hide, Dex `8362d04b`), **편집모드 reset 로그
-  폭주 수정 + exit 라우팅 계측**(`69dbc3d`+`593a3d7`), `timeline-movement-fanout-reduction-perf`
-  전 슬라이스(S1/A4·S2·S3). 각 항목의 잔여 device 확인은 아래 배치 B로 흡수.
-- ✅ 이관 완료(`complete_action_item.md` 2026-07-09, source): **#1**(landscape 재생메뉴 중앙 기본 +
-  좌측만 이동, `min(landscapeEditingMainPlaybackHalfWidth, controlMinX)` + `EditorFrameLayoutTests`
-  전용 회귀), **#2**(편집모드 터치위젯/트랙패드 드래그 키보드 유지 = KPD-053 `isKeyboardRetentionActive`
-  보존판정 가드; 글로벌 캔버스 스크럽·트랙패드 드래그 동일 stale-release 경로 커버). 잔여 device 시각
-  proof는 아래 배치 B로 흡수.
-
-- **배치 A — Dex device-visual 구현 (남은 소스 수정 1건, 배치 B와 같이)**:
-  1. **#5 편집모드 플레이헤드 알약 핸들 안 나옴**:
-     `TimelineViewportCanvas` `showsPlayheadMarker`/`PlayheadVisualState` 편집모드 분기 활성.
-     (01.00.71 로그에 placement sample 발행 = 렌더 정황 → 실기기 화면으로 확정.)
-     ※ blind 수치 변경은 레이아웃 파손 위험(UI 관찰 원칙) → 실기기 화면 관찰 후 착수.
-  → 완료 후 검증은 배치 B 세션에 합류.
-
-- **배치 B — connected-iPad 단일 세션 proof (기기 1회 세션으로 전부, Dex/오너)**:
-  > 2026-07-11: 배치 B의 기기 확인 상당수는 **KPD-145 종합 실기기 7종
-  > 체크리스트**(137 빌드, Dex 실행 대기 — Validation-Only 큐 참조)로 흡수됨.
-  > 아래 목록 중 KPD-145에 없는 항목(#6 저줌 paired proof 등)만 별도 세션 유지.
-  같은 프로젝트(세그먼트 300+)로 한 세션에서 순서대로:
-  1. **#6 저줌 perf paired proof**: `AISS_NLE_REACTIVE_BODY_TRACE=1`로 flag-off/on 4종
-     (`AISS_NLE_TEXT_FOCUS_LOD`/`_STATIC_SURFACE_TRANSFORM`/`_LOW_ZOOM_LOD`/`_SEGMENT_SURFACE_LAYER`)
-     0% 줌 드래그 측정(`analyze_reactive_body_reeval_cost.py`) + 시각 parity. 상세 측정포인트는
-     `nle-render-engine-restructure-retained-surfaces` seam 목록. ledger 가드레일: 시뮬레이터 무효,
-     proof 전 default-on 금지.
-  2. **S1/A4 stale-render 확인**: 선택/드래그/스크럽/화이트모드 전환 시 자막 트랙 시각 상태 정상.
-  3. **편집모드 렉 체감**: reset 로그폭주 수정 후 터치패드 왕복 드래그 —
-     `input_subtitle_boundary_handle` reset이 실제 인터랙션 후에만 소수 발생 + 렉 개선.
-  4. **#3/#8 시각 확인**: 키보드 표시 시 자막위젯 미덮임 + `<<`/`>>` 후 키보드 hide 1회 동작.
-  5. **"튕김" 재현 분류**: 재현 시 `exit_request_routed`의 `source`/`seconds_since_last_explicit_seek`로
-     오터치(작은 값 + editor_bottom_menu_exit) vs 라우팅 버그(예상 밖 source) 확정.
-  6. 배치 A 항목(#1/#2/#5) 시각 확인.
-
-- **배치 C — 측정 후 후속 (배치 B 결과로 게이트, 순서 미정)**:
-  - **#7 편집모드 비디오 위젯 `ㄴ` 리사이즈 입력 지연** [perf/debug, KPD]: `editor_layout_l_handle_drag`,
-    `keyboardEditingFrames`/landscape frame 재계산, resize fan-out, SwiftUI publish 수 분리 계측 →
-    값 게이트/leaf 격리/drag coalescing 중 최소 조치. proof 전 완료 표기 금지.
-  - #6 임계 튜닝(coalesceBelowWidth/activation/half-span/minWidth) + parity 갭(merge-preview fill 색·
-    화이트모드 즉시반영 config 재raster 의존) — 배치 B 측정이 유의미할 때만.
-  - "튕김"이 오터치로 확정되면: 드래그 직후 Exit grace/히트타깃 조정 — **오너 UX 결정 필요**.
-
-## Validation-Only / Release Queue
-
-These are not counted as development items unless a proof run fails and opens a
-new source fix.
-
-- `kpd-148-three-way-sync` (2026-07-11, owner-directed — **top release gate**):
-  Dex full verification → main fast-forward → iPad consolidated install.
-  1. Full verification on the current tip: ① full serial runner 1회
-     (2,5xx/0 기대) ② KPD-145 comprehensive device 7-item checklist ③ KPD-147
-     ghost-drag focused 23 + device gesture ④ KPD-149 script suites included
-     in the verification stage (+ Static Transform re-measurement run with
-     `PAIRED_ARTIFACT_DIRS` OFF-lane comparison).
-  2. Wait for the 3 in-flight landings (pixel gate — landed `c897a7c`; 50%
-     detent + green-bean redesign; edit-mode sync + playback highlight
-     handoff) to go green on the final tip.
-  3. **main fast-forward/merge push by Dex** (main `d190e88` is 297 commits
-     behind; KPD tokens are claude/*-restricted so the main push is Dex's).
-  4. Same tip → consolidated iPad install with the version rule (+00.00.01)
-     so the owner can run the feel-check batch in one pass. 근거: KPD-148.
-- Pending Dex verifications (2026-07-11): ① KPD-145 comprehensive device
-  7-item (clip `<<`/`>>` navigation 11b / exactly-one yellow highlight during
-  drag / empty-session ruler absent / playhead cut-boundary arrows
-  arm→drag→commit logs / edit-mode keyboard retention smoke / governor normal
-  stage / full serial unit run); ② KPD-147 arrow ghost-drag auto-arm
-  (`PlayheadCutBoundaryArrowPolicyTests` 23 + device gesture + zero-delta
-  no-commit check); ③ KPD-149 pixel-gate script suites folded into the
-  KPD-148 verification stage.
-- Owner physical gates (⚑ consolidated, 2026-07-11 — details in the ⚑ block
-  at the top of `docs/handoff/KPD_handoff.md`):
-  - (i) latest-build (137+) feel batch: cut-boundary arrows + ghost drag
-    (KPD-143/147), single yellow highlight (KPD-142), clip `<<`/`>>`
-    navigation + playhead-synced yellow stroke (KPD-131), empty-session ruler
-    gone (KPD-135).
-  - (ii) touch p95: one physical armed two-finger same-direction slice
-    (⚑9, DEX-138 blocked-on-owner).
-  - (iii) project-open timing: open one large subtitle project + one
-    Photos-backed project (⚑10, DEX-138 blocked-on-owner).
-  - (iv) Mac Codex nightly automation approval prompt (⚑8, KPD-129).
-  - (v) VAD red 20% dimming feel (⚑7, KPD-093 ③).
-  - (vi) older ⚑ 1-6: C1-2 subtitle wipe log capture, C1-1 detent feel, A-3
-    cut-snap feel (KPD-071), Advanced real tap (KPD-069), ruler triangle-pin
-    physical handling (KPD-084), +10 cut accuracy visual (KPD-081/082/085).
-- `manual-vad-menu-and-explicit-speech-region-detection`: source is complete.
-  Remaining proof: connected-iPad visual proof that media open does not auto-run
-  VAD, the bottom `VAD` popup starts detection only after confirmation, and VAD
-  overlays stay synchronized after physical multiclip edits.
-- `fcpxml-external-app-open-proof` (2026-07-10, from archived
-  `nle-project-compatibility-and-multiclip-editing`): open a Taption-exported
-  FCPXML in real Final Cut Pro and LumaFusion (import path) and confirm clip
-  count/in-out/order/cuts and editable titles survive; capture the round-trip
-  loss report. Owner/Dex host lane.
-- `commercial-nle-editing-ux-adoption`: candidates 1-7, marker persistence,
-  context menu, F7/split-frame policy, and related source slices are landed.
-  Remaining proof: candidate-specific connected-iPad drag/trim/ripple behavior,
-  now tracked under `nle-project-compatibility-and-multiclip-editing`.
-- `app-store-closeout`: account-side App Store text, metadata, privacy,
-  screenshots, review notes, support URL, paid pricing, and future version
-  validation. This is owner/account release work.
-- `connected-ipad-taption-uitests-validation-harness`: harness exists; use it
-  whenever it can exercise a device-gated path. Do not substitute simulator
-  proof for physical touch, real external keyboard, or owner feel checks.
-- `photos-album-project-reopen-video-restore-regression`: closed by owner
-  device confirmation. Optional hygiene proof may run
-  `Scripts/run_photos_project_reopen_log_gate.sh` if the exact project is
-  reopened again, but lack of that optional log does not reopen the item.
-
-## Owner Decision / Deferred Intake
-
-- **Owner decisions — RESOLVED 2026-07-11 (owner multiple-choice replies in the
-  KPD planning chat; recorded per owner direction, see KPD-154)**:
-  1. **Medium model license/route** → **route acquisition starts**: research a
-     license/checksum/size/device-resource-fit Medium route, prove it, then
-     enable; gate stays `--require-blocked` until exact proof exists.
-  2. **STT2 model list/download UI** → **approved, internal-only**: build the
-     surface behind the internalBuild channel, fail-closed until license/perf/
-     privacy proof passes (mandate ⑫ unblocked).
-  3. **RNNoise model artifact** → **official-artifact verification starts**:
-     document official model license/provenance/checksum first; internal hidden
-     path only after pass (mandate ⑬ leading gate unblocked).
-  4. **TransNetV2 weights** → **legal diligence proceeds**: KPD prepares the
-     training-dataset commercial-use diligence dossier for owner/legal review,
-     then GO/NO-GO on the CoreML spike.
-  5. **Same-file duplicate-add cross-placement** → **per-instance independent**:
-     each clip instance owns its subtitles; trim must not cross-place onto
-     sibling instances of the same file. New dev slice: narrow trim-sync
-     placement from file-equality (`sharesSourceSpace`) to clip-instance
-     lineage (split-derived clips keep sharing).
-  6. **(KPD-152 open q) clip-side green-bean push-delete** → **keep boundary
-     join** (current implementation confirmed; no code change).
-- Clean-room SRT sidecar + original-video passthrough export remains deferred.
-  Promotion requires owner request, AVAssetExportSession passthrough feasibility,
-  codec/container fallback policy, and UX proof.
-- **자막영상 export 성능 (오너 지시 fix 2건 + 추가 레버, 로그 근거)**:
-  - 랜딩(PR #7, device 검증 대기): fix #1 자막전용 `SubtitleVideoExportRenderer` CVPixelBuffer
-    재사용(per-frame memset+full-frame blit → 콘텐츠 런당 1회, 비트 동일); fix #2 번인
-    `BurnedSubtitleVideoExportRenderer` CoreImage 프레임별 활성-cue 합성(CALayer 폭탄 제거).
-    빌드 수정: CIFilter factory 라벨 `withAsset:`→`with:`(구 빌드 컴파일 에러로 fix 미탑재였음).
-  - 로그 `TaptionLogs20260709074238`(01.00.71 = **fix 미포함 구빌드**): 3840×368 자막전용,
-    **45,644 프레임**, 2회 모두 취소(110s/17s 후 = 느려서 포기, 크래시 아님). → **다음 단계 = PR #7
-    빌드로 재측정**(fix #1 실효 확인).
-  - **VFR sparse-append 구현됨 (PR #7, 오너 승인 후 랜딩, device 검증 대기)**: 자막전용은 내용이 컷
-    경계에서만 바뀌므로 `renderSync`가 프레임마다 append하던 것을 **콘텐츠 변경 시에만 append**하도록
-    게이트(`lastAppendedSignature`) + 루프 후 마지막 프레임 1회 강제 append로 총 길이 고정. 45,644 →
-    ~콘텐츠 런 수(수백)로 인코더/append 작업 수십 배 감소. 출력은 **가변 프레임레이트(VFR)** — 오너가
-    사용자 파일 VFR 허용 결정함. **device 검증 필요**: (a) 출력 총 길이 = 소스 길이(±1프레임), (b) 컷
-    타이밍 정확, (c) 재생/외부앱 열기 정상, (d) 실측 속도 개선. 문제 시 대안=CFR 유지 + overlay
-    fps/해상도 하향.
-- AV1 current-path 정책(고정): 현재 AV1 release path는 direct original-AV1 editor playback이 아니라 AV1 detection → HEVC compatibility transcode → native AVPlayer editing이다.
-  Direct original-AV1 editor playback은 별도 future gate이며, 활성 문서에 direct-AV1 계약으로
-  기술하지 않는다(`audit_av1_current_path.py` 가드).
-- Proprietary/undocumented native project formats remain unproven until official
-  docs, vendor permission, or owner-provided samples exist.
-- Default-on/cutover for any retained-engine path remains closed until current
-  device proof passes and Dex opens a coordination window.
-
-## Change History
-
-- 2026-07-09 (KPD): Moved `editor-mode-bug-batch-20260708` 배치 A #1 (landscape
-  playback menu center-default / left-only shift) and #2 (edit-mode drag keyboard
-  retention) to `complete_action_item.md` as source-complete. #1 was already
-  landed with `min(landscapeEditingMainPlaybackHalfWidth, controlMinX)` +
-  `EditorFrameLayoutTests` regression; #2 is closed by the KPD-053
-  `isKeyboardRetentionActive` preservation-predicate guard (same stale-release
-  seam as the owner-reported canvas-scrub keyboard loss). Batch A now has one
-  source item left (#5 playhead pill handle, device-visual). Device-visual proof
-  for #1/#2 stays in Batch B.
-- 2026-07-09: Added `R6. Device-log evidence` to
-  `manual-vad-cut-boundary-detection-ruler-snap-and-stt-alignment` — real iPad
-  log `TaptionLogs-20260709-074238.txt` shows all 7 detected cut candidates
-  rejected by `same_scene_veto` (visual-only confirmation), so audio-confirmed
-  boundary path is now a fix, not just a design idea.
-- 2026-07-09: Added new item
-  `native-project-format-migrate-to-fcpxml` (Group E) — owner decision to make
-  FCPXML the native project format (cuts stored natively in the FCPXML spine,
-  edit status in a separate environment file, no `.aissproj` back-compat).
-  Refined per owner: cut positions live in the spine (not a sidecar); only
-  app-only edit status goes to the environment file.
-- 2026-07-09: Synced ACTION_ITEMS-only changes to GitHub (this file committed
-  and pushed alone; unrelated dirty worktree files left untouched).
-- 2026-07-09: Established ownership & sync protocol (see Operating Rules →
-  "Ownership & sync protocol"). Owner's ACTION_ITEMS session is the sole writer
-  of this file; KPD main dev chat uses a pull model (git pull + read this
-  Change History tail each cycle). No cross-session messaging or handoff-file
-  hop required for ACTION_ITEMS sync.
-- 2026-07-09: Added new item `clip-trim-editing-and-subtitle-clip-relative-sync`
-  (Group E). Scoped app to clip trim + cut edit + subtitles with FCPXML
-  save/export. Research verified owner's per-clip relative-coordinate idea maps
-  to FCPXML connected/anchored-clip nesting (title inside asset-clip,
-  offset=parent-local), with the trim caveat that FCPXML anchors by parent-local
-  offset not source frame → app must recompute subtitle clip-local offset from
-  its source frame on every trim. Item lists 3 open owner decisions (out-of-range
-  subtitle handling, one-clip ownership / boundary split, trim modes in scope).
-- 2026-07-09: Resolved the 3 open decisions on
-  `clip-trim-editing-and-subtitle-clip-relative-sync`: (1) subtitle straddling a
-  trimmed edge is clipped to the boundary (fully-outside = not emitted); (2)
-  one-clip ownership with split-at-cut for boundary-spanning subtitles; (3) v1
-  trim mode = ripple trim only (roll/slip/slide deferred).
-- 2026-07-09: Reprioritized Development Order (owner). Promoted the FCPXML/editing
-  track to the top (1. nle-project-compatibility-and-multiclip-editing, 2.
-  native-project-format-migrate-to-fcpxml, 3.
-  clip-trim-editing-and-subtitle-clip-relative-sync, 4. manual-vad cut boundary),
-  reflecting the current product goal (FCPXML save/export; app scoped to clip
-  trim + cut editing + subtitles). Count 12→15 (two new FCPXML items now slotted;
-  performance-spine device proof demoted to a parallel lane). Bug batch listed
-  separately.
-- 2026-07-09: Added `docs/planning_queue/MAIN_CHAT_SYNC.md` (owner ACTION_ITEMS
-  session is sole writer) as the KPD main dev chat's start prompt — current goal,
-  priority 1-4, and clip-trim/subtitle decisions. Added a pointer memo at the top
-  of Live Development Queue so the main chat reads that file first each cycle.
-- 2026-07-10: Added new item `commercial-editor-verified-architecture-adoption`
-  as Development Order #5 (count 15→16) from deep-research run `wf_9b46c6af-47e`
-  (105 agents, 23 confirmed / 2 refuted). Track A: six verified anti-jank
-  structures (Apple input mailbox / coalesced+predicted touches /
-  CAMetalDisplayLink pacing / VRR keep-warm / GPU-resident surfaces) mapped onto
-  existing perf lanes. Track B: max-recall +10 cut-detection plan — local code
-  gaps confirmed (1200-sample cap defeats slider on long videos, seek-based
-  sampling, same-scene jump-cut blindness, 0.45s NMS) + two-pass
-  over-detect-then-verify, gradual-transition midpoint emission, NMS scaling,
-  gated TransNet V2 CoreML spike (MIT; ready CoreML path REFUTED 0-3 → spike
-  gate). Track C: Shotcut scrub/snapping patterns verified (GPL → clean-room);
-  ripple/roll command-model evidence collapsed in verification → proceed on our
-  own clip-trim item, optional follow-up pass. Also promoted `storage-cleanup-
-  backlog` from handoff KPD-070 (model-cleanup UI [owner approval] + E5RT cache
-  investigation) as a gated backlog line.
-- 2026-07-10: Owner-directed completion sweep (executed by the KPD main chat on
-  direct owner instruction): moved `txt-script-import-to-provisional-timed-subtitles`,
-  `nle-project-compatibility-and-multiclip-editing`, and
-  `native-project-format-migrate-to-fcpxml` to `complete_action_item.md`
-  (implementation + tests + device verification done; KPD-010/011 closed,
-  DEX-092 device batch, split-at-cut export KPD-090). The one open residual —
-  opening exported FCPXML in real FCP/LumaFusion — moved to the Validation-Only
-  / Release Queue as `fcpxml-external-app-open-proof`. Development Order
-  renumbered 16 → 13; Group E strikethroughs added. Items 4~16 of the owner's
-  list were NOT archived: each still has an unresolved gate (device visual/perf
-  proof, keyboard repro, model lifecycle T4, portrait UI, STT2 download UI,
-  rnnoise artifact/license), so archiving them now would misstate completion.
-- 2026-07-11: Owner-directed sync from the KPD dev chat (계획채팅). Completion
-  sweep archived to `complete_action_item.md` (2026-07-11 section, evidence IDs
-  inline):
-  - KPD-094 historical 50-failure line fully closed — focused 452/452
-    (DEX-134) + full serial 2,504 PASS / 0 FAIL / 1 SKIP (DEX-136); 41 stale
-    contracts + 5 real bugs fixed (trim cross-source subtitle duplication
-    KPD-117/DEX-128 40/40; photo restore playhead+title KPD-126; 2→1
-    clip-delete rebuild; voice basename order; recent-media-session Photos
-    identifier wipe KPD-140/DEX-148 468/468).
-  - Governor/reactive line settled — n=3 aggregate PASS (DEX-130), Text Focus
-    freeze root-cause fix + device smoke PASS (KPD-120/DEX-131), promotion
-    DEFER (DEX-138), diagnostics amplifier removed (KPD-119).
-  - Blackscreen line — Segment Surface black band fixed + device visual PASS
-    (KPD-137/DEX-148); Static Transform "black" reclassified as
-    artifact/judgment error (KPD-144/DEX-151, `7c10e73`); objective pixel gate
-    + artifact integrity landed 87/87 (KPD-149, `c897a7c`).
-  - Mandate ① recompute unification (KPD-133/DEX-140 460/460) →
-    `clip-trim-editing-and-subtitle-clip-relative-sync` item archived (full
-    body moved; owner feel checks remain in ⚑).
-  - Mandate ② ground-truth gate slice (KPD-134 12/12 + DEX-143 device skip
-    proof) archived; the one-time hand annotation stays live in the item. The
-    R1-R6 deep-research block moved to the archive (implemented).
-  - Mandate ③ trim snap playhead+VAD candidates (KPD-138/DEX-146→148)
-    archived as a Track C slice; clip-strip edge auto-scroll wiring stays live.
-  - Mandate ⑩ delete-unused seam fully verified (KPD-136/DEX-144, 461/461 +
-    XCUI 1/1; DEX-104 blocker resolved) — `storage-cleanup-backlog` (a) marked
-    DONE; (b) E5RT investigation stays.
-  - Mandate ⑪ iPhone first slice (KPD-139/DEX-147, 130/130 + home launch)
-    archived; Release flip HOLD respected; iP-B/C/D stay live in the item.
-  - Owner features shipped: clip transport navigation + playhead-synced yellow
-    stroke (KPD-131/DEX-139 453/453 + 11b device PASS), single yellow
-    highlight (KPD-142/DEX-149), empty-session ruler hidden (KPD-135/DEX-142),
-    playhead cut-boundary arrows (KPD-143/DEX-150 27/27).
-  - Help refresh 16 topics (KPD-107/112, DEX-119/125 23/23) and the nightly
-    full-serial runner (KPD-128/DEX-135/136, manual proof 2,504/0/1) archived.
-  Live-queue changes: added `owner-feature-queue-20260711` as Development
-  Order #1 (ghost drag (a) landed KPD-147 `1cadcb4` — Dex verification
-  pending; (b) 50% detent, (c) green-bean redesign, (d) edit-mode
-  segment↔editor sync, (e) immediate playback highlight handoff in flight);
-  added `kpd-148-three-way-sync` + pending-Dex-verification list + the
-  consolidated owner ⚑ physical-gate list to the Validation-Only / Release
-  Queue; added the consolidated owner-decision block (Medium license, STT2 UI,
-  RNNoise provenance, TransNetV2 legal, duplicate-add cross-placement).
-  Development count stays 13 (1 archived, 1 added); current active item →
-  `owner-feature-queue-20260711`. Current Context updated: source version
-  01.01.05 (137); canonical-branch policy unchanged but `main` (`d190e88`) is
-  297 commits behind — pending sync via KPD-148. Checked: the gap-snap
-  delete-branch follow-up is already closed by KPD-121 (positive coverage
-  added) — no live item needed. `MAIN_CHAT_SYNC.md` updated with a 2026-07-11
-  sync block. Single-writer note: this edit was executed on direct owner
-  instruction overriding the dedicated-session rule for this sync only.
-
-## Owner Inbox — new items (planning chat appends here; KPD triages up)
-
-> Two-writer partition (owner decision 2026-07-10): both the owner's planning
-> (ACTION_ITEMS) chat and the KPD main dev chat may write this file, but to avoid
-> line collisions they split by location — **the planning chat only appends
-> owner-directed new items in THIS bottom section**, and the **KPD main dev chat
-> triages them up into the Development Order / groups and owns completion
-> archiving + Change History above**. Newest append at the bottom.
-
-_(현재 대기 중인 신규 항목 없음 — no pending items.)_
+- current validated candidate: `01.01.26 (158)`
+- connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
+- iPad installed app: `01.01.26 (158)`
+- next iPad app install: `01.01.27 (159)` 이상
+- paid-upfront public release, no ads
+- public v1 device scope: iPad landscape + portrait
+- current executor/final integrator: Dex. KPD heartbeat/delegation is stopped.
+
+## Proof already established for the current candidate
+
+이 절은 작업 항목이 아니라, 중복 실행을 막기 위한 최신 기준선입니다.
+
+- generic Taption build PASS; generic `Taption Tests` build-for-testing PASS.
+- real-device full validation: assertions 25/25, failures 0, screenshots 7,
+  duplicate evidence 0, paired SRT loaded.
+- real-device multiclip validation: clip `<<`/`>>` navigation PASS with visual
+  snapshot; workflow failures 0.
+- selected real-touch XCUITest: cut-boundary drag/add + project video
+  load/playhead 2/2 PASS.
+- multitouch pinch: XCUITest PASS, two-or-more-touch rows 5, keyboard hide 0;
+  first pinch preview p95 185.46ms, move-to-visual p95 0.38ms.
+- two-finger slice replay: XCUITest PASS; request/mode/visual/model-commit all
+  present, keyboard hide 0. This is deterministic replay proof, not a manual
+  same-direction physical finger gesture.
+- dense 320-subtitle retained/render-spine paired proof: assertion failures 0,
+  frame drops 0/0, display 120Hz, seven cache ratios non-regressing, main-hop
+  allocation/tick 0, CPU p95 100.1% -> 98.9%.
+- Auto Caption preparation progress: visible 22% -> 24% -> 28%, monotonic,
+  physical XCUITest PASS.
+- managed storage reclaim: approximately 18.1GiB -> 0.58GiB measured; E5RT,
+  beta-device artifacts, stale test artifacts and unused Whisper models covered.
+
+## Priority 1 — current-session device inputs
+
+### Project-browser open timing
+
+- Need one real saved large-subtitle project and one Photos-backed project.
+- Open each by tapping its project-browser row, not by launch fixture.
+- Required chain: `project_row_touch_down` through one `project_open_trace_id`
+  to shell, first paint, media ready, waveform ready and open complete.
+- Capture pressed-row feedback and timing thresholds separately.
+- Current fixture launch proves video load/playhead usability only; it does not
+  close browser-row latency or Photos security-scope behavior.
+
+### Manual same-direction two-finger touch latency
+
+- Need one owner/manual same-direction two-finger slice on the installed build.
+- Required fields: `touch_event_source=ui_touch`, physical slice mode, visual,
+  request, drag summary, model commit and touch-to-photon p95.
+- XCUITest pinch and deterministic slice replay remain useful but are not a
+  substitute for this physical gesture.
+
+### Keyboard owner repro
+
+- Reproduce the reported unwanted/stuck software keyboard workflow once on the
+  current build and retain the current-session log.
+- Classify focus owner, retention state, pending hide, keyboard height and
+  `text_focus` phases before changing source.
+
+### Real external keyboard matrix
+
+- Requires an actual connected hardware keyboard.
+- Prove Space, F2, Ctrl+Delete, Tab, arrow repeat, modifier-arrow boundary edit,
+  Up/Down, Escape, Enter/Shift+Enter and text cursor/transfer routes.
+- Prove inline subtitle edit retains focus without software-keyboard layout
+  lift; also run a no-hardware control.
+
+### Owner visual feel batch
+
+- Cut-arrow ghost drag destination and zero-delta no-commit.
+- Playhead/green-bean 50% detent and push-past delete feel.
+- Single yellow highlight during drag and immediate playback handoff.
+- VAD red-overlay dimming and ruler triangle-pin handling.
+- Automated source/model proofs exist, but these tactile/visual judgments stay
+  open until observed on the current build.
+
+## Priority 2 — implementable engineering work
+
+### Project-browser deterministic automation seam
+
+- Add an internal fixture that seeds a saved project and recent-project row,
+  then taps the real browser row in XCUITest.
+- Preserve the same production reader/store/security-scope route and emit a
+  terminal lifecycle attachment even if the runner exits.
+- Add a separate Photos-backed lane only when a real asset identifier can be
+  supplied without fabricating account state.
+
+### Clip-strip edge auto-scroll
+
+- Wire the landed edge auto-scroll policy to clip-strip trim gestures.
+- Preserve subtitle-track behavior and frame-exact trim/undo contracts.
+- Validate focused policy tests, generic build and connected-iPad edge drag.
+
+### Video-analysis ground-truth gate
+
+- Hand-annotate real cut frames for a fixed fixture. Do not use the synthetic
+  forced midpoint as truth.
+- Run +10 detection with missing-cut count 0 and boundary error <= max(40ms,
+  one source frame), including fast cuts and a dissolve.
+- Run the explicit VAD menu lane: media open must not auto-run VAD; Apply must
+  not start; Start must; VAD-only must not split clips; auto-cut must.
+
+### Recognition lifecycle and quality
+
+- Select a commercially acceptable Medium model route with exact license,
+  checksum, byte size and device-resource fit.
+- Prove Small/Medium/Large manifest acceptance and post-relaunch no-redownload.
+- Benchmark progressive publishing and VAD-assisted accuracy before release
+  enablement.
+
+### Internal STT2 surface
+
+- Build the approved internal-only model list/download surface.
+- Keep every model fail-closed until license, checksum, size, runtime,
+  privacy, quality and connected-device performance pass.
+
+### iPhone lanes
+
+- Fix phone editor File button, cursor-left keyboard behavior and landscape
+  layout/popup budgets.
+- Keep the Release target iPad-only until owner approval and a connected
+  low-end iPhone proof cover memory, Recognition, playback and touch targets.
+
+### Export performance proof
+
+- Re-measure subtitle-only VFR sparse append and burned-subtitle export on the
+  current implementation.
+- Require duration within one source frame, exact cue timing, normal playback
+  and external-app open, plus elapsed-time improvement.
+- AVAssetExportSession-owned burned export does not need a hand-written
+  audio/video queue split. Only parallelize a manual reader/writer path after
+  profiling proves it is serial-bound.
+
+### Performance measurement gaps
+
+- Add a real interaction-level `XCTOSSignpostMetric` gate only after the
+  current `PerfSignpost` vocabulary is wrapped around measurable intervals;
+  a synthetic signpost test alone is not acceptance.
+- Measure first-frame launch time and large AV1/HEVC peak memory on device.
+- Keep `SubtitleEditorPanelView` on its custom `LazyVStack` until a `List`
+  prototype proves scroll-position/edit-focus parity; do not switch from a
+  generic benchmark alone.
+
+## Priority 3 — external/legal/account gates
+
+### FCPXML external compatibility
+
+- Open a Taption export in real Final Cut Pro and LumaFusion.
+- Verify clip count, in/out, order, cuts, editable titles and round-trip loss.
+
+### App Store closeout
+
+- Owner/account work: paid pricing, metadata, privacy, screenshots, review
+  notes, support URL and future-version validation.
+
+### RNNoise provenance
+
+- Record official artifact license/provenance/checksum before integrating a
+  hidden reviewed runtime path. Then require low-end CPU, memory, thermal,
+  battery and Recognition-latency proof.
+
+### TransNetV2 legal gate
+
+- Complete training-dataset/weights commercial-use diligence before any
+  CoreML conversion spike. The code license alone is insufficient.
+
+## Release rules
+
+- Each newly installed Taption app increments patch by `00.00.01` and build by
+  one. Never reinstall the same app version/build as a new release.
+- Tests/build/install/runtime/visual proof are different evidence stages.
+- Do not close owner-touch, external-keyboard, Photos/account, legal or App
+  Store gates with simulator or synthetic evidence.
+- Merge and push only validated changes; keep unrelated dirty files and
+  `아이패드 로그/` out of commits.

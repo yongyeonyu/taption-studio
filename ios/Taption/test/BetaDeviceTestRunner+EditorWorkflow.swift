@@ -201,6 +201,13 @@ extension ContentViewModel {
         let zoomStarted = ProcessInfo.processInfo.systemUptime
         timelineZoomScale = min(12, max(1.25, originalZoomScale * 1.5))
         let zoomInScale = timelineZoomScale
+        try? await Task.sleep(nanoseconds: 150_000_000)
+        await captureBetaDeviceTestVisualSnapshot(
+            label: "real_device_02_zoom_widget_in",
+            configuration: configuration,
+            proofLogger: proofLogger,
+            skipsWhenEditorNotFrontSurface: true
+        )
         timelineZoomScale = max(0.5, zoomInScale / 1.5)
         let zoomOutScale = timelineZoomScale
         timelineZoomScale = 1.0
@@ -220,12 +227,6 @@ extension ContentViewModel {
             proofLogger: proofLogger
         )
         logRealDeviceValidationStep("02_zoom_widget_sequence", phase: zoomPassed ? "ok" : "failed", proofLogger: proofLogger)
-        await captureBetaDeviceTestVisualSnapshot(
-            label: "real_device_02_zoom_widget_fit",
-            configuration: configuration,
-            proofLogger: proofLogger,
-            skipsWhenEditorNotFrontSurface: true
-        )
 
         let dragBaseFrame = min(max(1, videoState.totalFrames / 12), max(1, videoState.totalFrames - 2))
         let dragTargetFrame = min(dragBaseFrame + 90, max(1, videoState.totalFrames - 1))

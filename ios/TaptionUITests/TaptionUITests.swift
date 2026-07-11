@@ -1197,7 +1197,7 @@ final class TaptionUITests: XCTestCase {
         let cursorRightButton = specialElement(app, id: "button.trackpad.special.cursor_right")
         let previousCount = app.buttons.matching(identifier: "button.trackpad.special.previous").count
         let nextCount = app.buttons.matching(identifier: "button.trackpad.special.next").count
-        let editorValue = app.descendants(matching: .any)["screen.editor"].value as? String ?? "nil"
+        let editorValue = editorDebugValue(app) ?? "nil"
         return [
             "keyboard=\(app.keyboards.firstMatch.exists)",
             "previous=\(previousButton.exists)/\(previousButton.isHittable)/count=\(previousCount)/frame=\(NSCoder.string(for: previousButton.frame))",
@@ -1229,7 +1229,7 @@ final class TaptionUITests: XCTestCase {
     }
 
     private func keyboardHideCount(_ app: XCUIApplication) -> Int {
-        let editorValue = app.descendants(matching: .any)["screen.editor"].value as? String ?? ""
+        let editorValue = editorDebugValue(app) ?? ""
         let pattern = #"keyboardHide\s+(\d+)"#
         guard let regex = try? NSRegularExpression(pattern: pattern),
               let match = regex.firstMatch(in: editorValue, range: NSRange(editorValue.startIndex..., in: editorValue)),
@@ -1241,7 +1241,7 @@ final class TaptionUITests: XCTestCase {
     }
 
     private func editorDebugMetric(_ app: XCUIApplication, key: String) -> Int? {
-        let editorValue = app.descendants(matching: .any)["screen.editor"].value as? String ?? ""
+        let editorValue = editorDebugValue(app) ?? ""
         let pattern = #"\#(key)\s+(-?\d+)"#
         guard let regex = try? NSRegularExpression(pattern: pattern),
               let match = regex.firstMatch(in: editorValue, range: NSRange(editorValue.startIndex..., in: editorValue)),
@@ -1250,6 +1250,16 @@ final class TaptionUITests: XCTestCase {
             return nil
         }
         return value
+    }
+
+    private func editorDebugValue(_ app: XCUIApplication) -> String? {
+        // `screen.editor` uses `.contain` and can disappear from the query tree
+        // while its children remain fully accessible (notably with the software
+        // keyboard visible on a physical iPad). Avoid asking XCUI for the value
+        // of a missing match, which raises a test failure instead of returning nil.
+        let editor = app.descendants(matching: .any)["screen.editor"].firstMatch
+        guard editor.exists else { return nil }
+        return editor.value as? String
     }
 
     private func waitForEditorDebugMetric(
@@ -5794,7 +5804,10 @@ final class TaptionUITests: XCTestCase {
             .firstMatch
         let replayButton = app.buttons["button.trackpad.two_finger_slice_replay"].firstMatch
 
-        XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 12), "Missing screen.editor")
+        XCTAssertTrue(
+            app.descendants(matching: .any)["panel.global_canvas"].firstMatch.waitForExistence(timeout: 12),
+            "Editor not ready: panel.global_canvas missing"
+        )
         XCTAssertTrue(
             app.descendants(matching: .any)["label.video.filename"].waitForExistence(timeout: 15),
             "Missing video filename before two-finger slice replay"

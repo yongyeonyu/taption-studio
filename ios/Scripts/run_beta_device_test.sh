@@ -19,7 +19,15 @@ if [[ "$USE_CURRENT_IPAD_VIDEO" == "1" && -z "$MEDIA_FILENAME" ]]; then
 fi
 SUBTITLE_PATH="${SUBTITLE_PATH:-}"
 SUBTITLE_FILENAME="${SUBTITLE_FILENAME:-${MEDIA_FILENAME%.*}.srt}"
-STAGE_PAIRED_SUBTITLE="${STAGE_PAIRED_SUBTITLE:-0}"
+# Passing an explicit subtitle fixture is itself a request to stage it. The old
+# default silently ignored SUBTITLE_PATH unless callers also knew to repeat the
+# intent through STAGE_PAIRED_SUBTITLE=1, which made real-device media-pair
+# validation fall back to synthetic subtitles.
+if [[ -n "$SUBTITLE_PATH" ]]; then
+  STAGE_PAIRED_SUBTITLE="${STAGE_PAIRED_SUBTITLE:-1}"
+else
+  STAGE_PAIRED_SUBTITLE="${STAGE_PAIRED_SUBTITLE:-0}"
+fi
 STAGE_DENSE_SUBTITLE="${STAGE_DENSE_SUBTITLE:-0}"
 DENSE_SUBTITLE_COUNT="${DENSE_SUBTITLE_COUNT:-48}"
 PROOF_LOG_FILENAME="${PROOF_LOG_FILENAME:-beta-device-test.jsonl}"
@@ -201,8 +209,8 @@ fi
 # label/trace ↔ perf-overhaul consistency; LOD flags show "unset" when omitted)
 # and exit before any device work.
 if [[ "${PRINT_RESOLVED_NLE_FLAGS:-0}" == "1" ]]; then
-  printf '{"AISS_NLE_RENDER_SPINE":"%s","AISS_NLE_REACTIVE_BODY_FLAG_STATE":"%s","AISS_NLE_REACTIVE_BODY_TRACE":"%s","AISS_NLE_PERF_OVERHAUL":"%s",%s}\n' \
-    "$NLE_RENDER_SPINE" "$NLE_REACTIVE_BODY_FLAG_STATE" "$NLE_REACTIVE_BODY_TRACE" "$NLE_PERF_OVERHAUL" \
+  printf '{"AISS_NLE_RENDER_SPINE":"%s","AISS_NLE_REACTIVE_BODY_FLAG_STATE":"%s","AISS_NLE_REACTIVE_BODY_TRACE":"%s","AISS_NLE_PERF_OVERHAUL":"%s","STAGE_PAIRED_SUBTITLE":"%s",%s}\n' \
+    "$NLE_RENDER_SPINE" "$NLE_REACTIVE_BODY_FLAG_STATE" "$NLE_REACTIVE_BODY_TRACE" "$NLE_PERF_OVERHAUL" "$STAGE_PAIRED_SUBTITLE" \
     "$NLE_LOD_FLAGS_RESOLVED"
   exit 0
 fi

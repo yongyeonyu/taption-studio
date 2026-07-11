@@ -79,6 +79,22 @@ class BetaDeviceTestNLEFlagsTests(unittest.TestCase):
             "0",
         )
 
+    def test_explicit_subtitle_path_stages_paired_fixture_by_default(self) -> None:
+        self.assertEqual(
+            resolve_flags(SUBTITLE_PATH="/tmp/paired.srt")["STAGE_PAIRED_SUBTITLE"],
+            "1",
+        )
+        self.assertEqual(resolve_flags()["STAGE_PAIRED_SUBTITLE"], "0")
+
+    def test_explicit_stage_override_can_disable_supplied_subtitle(self) -> None:
+        self.assertEqual(
+            resolve_flags(
+                SUBTITLE_PATH="/tmp/paired.srt",
+                STAGE_PAIRED_SUBTITLE="0",
+            )["STAGE_PAIRED_SUBTITLE"],
+            "0",
+        )
+
     def test_invalid_label_fails_closed(self) -> None:
         completed = subprocess.run(
             ["bash", str(SCRIPT)],

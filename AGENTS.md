@@ -12,9 +12,8 @@
 - 먼저 이 파일 기준으로 현재 상태를 복구한다.
 - 바로 `git status --short`로 워크트리와 미커밋 변경을 확인한다.
 - 새 채팅 시작 시 외부 자동 에이전트 bootstrap/status/probe/watch 명령은 실행하지 않는다.
-  KPD↔Dex 협업/heartbeat/브랜치 운영 작업은 먼저 `docs/handoff/README.md`를 읽고 따른다.
-  Dex는 현재 scheduling thread의 1분 heartbeat, KPD는 독립 self-check cadence가 기본이며,
-  대표님 수동 붙여넣기 경로는 fallback이다.
+  KPD heartbeat/delegation은 중지됐으며 새 heartbeat·watcher를 만들지 않는다.
+  Dex가 구현, 테스트, 빌드, iPad 검증, 커밋·푸시까지 직접 담당한다.
 - 사용자가 별도 범위를 주지 않았다면, 현재 활성 hotfix 배치와 가장 가까운 owner 파일부터 읽고 좁게 수정한다.
 - 관련 없는 dirty worktree는 절대 되돌리지 않는다.
 - 구현 후에는 가장 작은 proving test부터 돌린다.
@@ -42,68 +41,40 @@
   - 첫 공개 릴리즈는 `iPad landscape + iPad portrait integrated edit mode`로 본다. 다음 device roadmap은 `iPhone support`다. 성능/해상도/메모리 정책은 `DeviceResourceManager`에 먼저 반영하고, 지원 기기 문서는 `docs/project_reference/COMPATIBLE_DEVICES.md`를 source of truth로 유지한다.
 
 ## 현재 작업 스냅샷
-- 기준 날짜: `2026-07-08`
+- 기준 날짜: `2026-07-12`
 - canonical branch: `main`
 - current working branch는 항상 `git status --short --branch`로 확인한다.
 - canonical project identity:
   - project: `ios/taption.xcodeproj`
   - scheme: `Taption`
   - bundle id: `com.taption.app`
-  - current source version: `01.01.09 (141)`
+  - current source version: `01.01.26 (158)`
   - latest TestFlight checkpoint: `01.00.71` / build `128` (`VALID` / `INTERNAL_ONLY`)
   - delivery UUID: `86bbc99c-7a85-4630-8220-7cde3ddc5aab`
   - archive: `ios/Reports/Archives/Taption-01.00.71-128.xcarchive`
   - export: `ios/Reports/TestFlightExport/01.00.71-128/Taption.ipa`
   - upload log: `ios/Reports/Logs/testflight-upload-01.00.71-128.log`
-  - latest release note: `docs/release_notes/RELEASE_v01.01.09.md`
-  - latest main checkpoint at this AGENTS update: `8362d04b1 Fix edit-mode boundary navigation and slice undo`
+  - latest release note: `docs/release_notes/RELEASE_v01.01.26.md`
+  - latest validated installed checkpoint: `01.01.26 (158)`; exact Git checkpoint는 `git log -1`로 확인
   - TestFlight `VALID`와 iPad install/launch는 배포/실행 증거일 뿐 behavior proof가 아니다.
   - 최신 behavior truth는 `docs/planning_queue/ACTION_ITEMS.md`, `docs/quality_validation/test_result.md`,
     최신 iCloud/app-container logs, 사용자 artifact를 우선한다.
-  - 남은 주요 device lane: boundary-jump visual single-highlight, low-zoom/fit-zoom frame-time,
-    Canvas/focus-LOD render-path wiring proof, edit-mode keyboard/subtitle focus regressions.
-  - 현재 성능 다음 유력 후보는 C114 dense subtitle track primitive reducer를 playback-only가 아니라
-    idle/fit-zoom drag 구간에도 적용하는 방향이다. 이 후속은 아직 main에 구현되지 않았다.
+  - 최신 실기기 증거와 남은 외부 게이트는 `docs/planning_queue/ACTION_ITEMS.md`만 따른다.
   - 구현 우선순위는 여전히 `docs/planning_queue/ACTION_ITEMS.md`가 source of truth다.
 
-## KPD ↔ Dex 협업 체계 (핸드오프 자동화)
+## 현재 운영 체계
 
-### 역할
-- **Dex**: device 빌드·설치·자동화 실행·검증·배선(wiring), commit/push/TestFlight/App Store/iPad
-  install/device proof/최종 main 락인, 사용자 보고 owner. Codex 쪽 reviewer / final integrator.
-- **KPD**: device-free 구현(순수 코어·정책·헬퍼)·분석(로그/성능 측정)·테스트 작성. hot-path/출력/
-  디바이스-비주얼 변경은 설계·구현하되 device proof + 배선은 Dex 레인.
-- **잼민이(Antigravity)**: **휴직 중** — 찾거나 배정하지 않는다. 다만 복직 가능성이 있으므로 항목은
-  남겨둔다(제거 금지). 복직 지시가 있기 전까지 어떤 작업도 잼민이에게 넘기지 않는다.
-
-### 핸드오프 자동화 (기본 경로)
-- 라이브 인계는 `docs/handoff/`를 사용한다. 핸드오프/heartbeat/브랜치 운영 전에는
-  `docs/handoff/README.md`를 먼저 읽고 그 규칙을 따른다.
-- **각자 자기 파일만 쓴다**: KPD → `docs/handoff/KPD_handoff.md`, Dex → `docs/handoff/DEX_handoff.md`.
-  상대 파일은 읽기만(동시편집 클로버·git 충돌 방지).
-- **Dex 1분 heartbeat / KPD 독립 self-check**: Dex는 현재 scheduling thread의 1분 heartbeat마다
-  `KPD_handoff.md`의 `status: OPEN` + `for: Dex` 항목을 처리한다. KPD는 KPD 쪽 독립
-  self-check cadence로 같은 규칙을 따른다. 응답은 자기 파일에 `re: <상대ID>`로 남기고,
-  완료/확인된 항목은 `docs/handoff/archive/<yyyy-MM>.md`로 이관(**삭제 금지**)한다.
-- **브랜치 역할**: KPD 선행개발 브랜치는 빠른 구현 레인이고, `main`은 Dex가 최종 검증한 양산 기준
-  브랜치다. Dex가 검증 완료 묶음을 `main`으로 승격할 때 release patch version `+00.00.01`과
-  iOS build number를 함께 올린다.
-- **실기기 visual proof**: 실기기 테스트에서 시각 확인이 필요한 경우 `docs/handoff/screenshots/`에
-  캡처를 남기고 `DEX_handoff.md`에 파일명을 적어 대표님이 원격으로 확인할 수 있게 한다.
-- 완료/폐기된 큰 결론은 개발문서(`docs/planning_queue/ACTION_ITEMS.md`, `docs/nle_engine/*`)로 승격.
-- 대표님 수동 붙여넣기 경로는 fallback으로만 유지한다(자동 핸드오프 루프가 우선).
-
-### 불변 규칙
-- `덱스`는 Codex 쪽 reviewer / final integrator / 검증 / 사용자 보고 owner다.
-- `크피디` 수동 채팅 경로(대표님이 프롬프트 전달·결과 붙여넣기)는 핸드오프 자동화의 fallback이다.
-  - 덱스는 `cpd_delegate.sh`로 크피디를 직접 호출하지 않는다.
-  - 덱스는 크피디에게 보낼 프롬프트와 회수 결과에 대한 리뷰/검증/판정만 담당한다.
-  - 크피디 산출물은 대표님이 붙여넣은 채팅 내용, diff, branch, handoff 문서를 근거로 검토한다.
-  - commit, push, TestFlight, App Store, iPad install/device proof, 최종 main 락인은 덱스/오너 영역이다.
-- 비자명 구현 작업의 기본 운영은 KPD 구현 전담 / Dex 검증·최종 락인이다.
-  - Dex가 직접 파일을 고치는 예외는 대표님이 명시적으로 “덱스가 직접 수정”이라고 지시한 경우다.
-  - KPD 수정이 필요하면 Dex는 직접 패치하지 않고, 대표님이 KPD 채팅에 붙여넣을 프롬프트를 작성한다.
-  - Dex는 회수된 KPD diff를 `채택 / 수정채택 / 보류 / 폐기`로 판정하고 필요한 검증을 수행한다.
+- Dex가 단독으로 코드 개발, 테스트, generic build, iPad 설치, 실기기
+  자동화/시각 검증, 문서 정리, 커밋·푸시와 최종 `main` 락인을 담당한다.
+- KPD heartbeat, self-check, watcher, 자동 위임은 중지 상태다. 새 자동화를
+  만들지 않는다.
+- KPD 산출물은 이미 병합된 코드/Git 이력과 대표님이 제공한 인수인계만
+  근거로 감사한다. `docs/handoff/`는 현재 live cross-agent 요청이 없으면
+  비워 둔다.
+- `main`은 검증된 양산 기준이다. iPad에 새 앱을 설치할 때마다 release
+  patch `+00.00.01`, build `+1`을 함께 적용하며 같은 앱 버전을 새 릴리즈로
+  재설치하지 않는다.
+- 잼민이(Antigravity)는 휴직 중이며 복직 지시 전에는 배정하지 않는다.
 - 외부 agent 레포나 프롬프트를 참고할 때는 코드, 스크립트, 긴 프롬프트를 그대로 들여오지 않는다. 필요한 운영 원칙만 clean-room으로 요약해 로컬 문서와 로컬 구현에 반영한다.
 - Fable / FableCodex 계열 지시를 가져올 때는 다음 경계를 지킨다.
   - Codex가 Claude, Anthropic, Fable, Mythos라고 주장하지 않는다. 실제 provider가 확인되지 않으면 `Fable-style workflow`만 말한다.
@@ -199,9 +170,7 @@
 - 사용자에게 보이는 앱 문구는 영어로 유지한다.
 - 기능 변화가 있으면 Help, 테스트, 필요한 경우 보고 문서도 같은 배치에서 갱신한다.
 - 검색은 `rg`, 편집은 `apply_patch`를 기본으로 한다.
-- 비자명 구현 작업은 기본적으로 KPD가 구현하고 Dex가 리뷰/검증/최종 락인한다.
-  KPD에게 넘길 내용은 대표님이 별도 KPD 채팅에 붙여넣을 수 있는 프롬프트로 작성한다.
-  Dex 직접 수정은 대표님이 명시적으로 요청한 경우에 한한다.
+- 현재 명시적 운영 예외에 따라 Dex가 비자명 구현도 직접 수행하고 검증·최종 락인한다.
 - 요청을 받으면 먼저 작업 크기에 맞는 최소 규율을 고른다. 단건 수정은 좁은 구현 루프, 원인 미상 버그는 `재현 -> 3가설 -> 가장 싼 구분 실험`, 다중트랙 작업은 `docs/planning_queue/ACTION_ITEMS.md` 또는 active handoff 기준의 증거 게이트를 사용한다.
 - 추측보다 증거를 우선한다.
   - gesture / timeline / touch 문제는 스냅샷만으로 끝내지 않는다.
@@ -351,10 +320,8 @@ cd ios && Scripts/write_morning_report.sh
 
 ## 새 채팅에서 이렇게 행동하면 된다
 - 이 파일만 보고 현재 브랜치와 dirty worktree를 확인한다.
-- 협업/heartbeat/브랜치 운영이 필요한 작업이면 먼저 `docs/handoff/README.md`를 읽는다.
-  그다음 `docs/handoff/`의 상대 파일 OPEN 항목을 확인한다(Dex 1분 heartbeat / KPD 독립
-  self-check). 자기 파일에만 응답을 적고 확인된 항목은 archive로 이관한다. 대표님 수동 채팅
-  인계는 fallback이다.
+- `docs/handoff/README.md`에서 단독 운영 상태를 확인한다. heartbeat, watcher,
+  KPD 자동 위임을 시작하지 않는다.
 - 외부 agent harness 아이디어를 적용할 때는 `docs/workflow_operations/AGENT_HARNESS.md`의 source boundary와 completion contract를 먼저 확인한다.
 - 요청 종류에 맞는 최소 규율을 먼저 정한다. 원인 미상 버그는 재현과 경쟁 가설부터, 단건 구현은 좁은 루프부터, 장시간/다중트랙 작업은 `docs/planning_queue/ACTION_ITEMS.md` 또는 active handoff 증거 게이트부터 시작한다.
 - 그다음 `docs/planning_queue/ACTION_ITEMS.md` 최상단 item의 `Dex 확인`을 먼저 읽고 실행 범위를 고정한다.

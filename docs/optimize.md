@@ -1,259 +1,76 @@
-# Taption 런타임 성능 최적화 — 리서치 & 적용 가이드 (`optimize.md`)
+# Taption optimization queue
 
-> 목적: Taption(iOS SwiftUI + AVFoundation NLE·자막 편집기)의 런타임 성능을 최대로 끌어올리기 위한
-> **일반 iOS/SwiftUI/AVFoundation 베스트프랙티스**를 근거·측정도구·트레이드오프와 함께 정리하고,
-> 각 기법을 Taption 실제 구조에 매핑한다.
->
-> - 생성일: 2026-07-11
-> - 방법: deep-research 하네스(5개 검색 각도 → 25개 소스 fetch → 108개 클레임 추출 → 상위 25개 **3표 적대적 검증** → **23 confirmed / 2 refuted / 0 unverified** → 종합 13개 finding).
-> - 범위: 일반 베스트프랙티스(특정 앱 비종속). 마지막 "Taption 적용 매핑" 절만 본 레포 지식 기반 파생 가이드(웹 출처 아님).
-> - 신뢰도 표기: `high`(Apple 1차 출처 다수) / `medium`(블로그·벤더 벤치 등 약한 근거). `vote`는 검증 표결(찬성-반대).
+KPD의 2026-07-11 성능 리서치를 현재 코드와 대조한 뒤, 이미 구현된 권고는
+삭제하고 아직 실행 가치가 있는 항목만 남긴 문서입니다.
 
----
+## Current measured baseline
 
-## Executive Summary
+- iPad Pro 12.9-inch (6th generation), Taption `01.01.26 (158)`.
+- dense 320-subtitle paired run, 120Hz, frame drops 0/0.
+- render spine off/on CPU p95: `100.1% -> 98.9%`.
+- seven audited cache builds/body-eval: all non-regressing.
+- main-hop Task allocations/playback tick: `0`.
+- physical pinch move-to-visual p95: `0.38ms`; first-preview/mode-lock p95:
+  about `185ms`, so gesture classification/first preview remains the latency
+  target rather than steady visual propagation.
 
-SwiftUI/AVFoundation NLE·자막 앱의 성능은 **서로 맞물린 4개 규율**로 요약된다.
+## Remaining optimization work
 
-1. **렌더링/타임라인 부드러움** — 고빈도 스크럽·시간 동기는 AVPlayer periodic observer(시스템이 콜백을
-   합쳐 버림)가 아니라 **CADisplayLink**로 구동한다. 120Hz ProMotion은 "dummy" CADisplayLink +
-   `preferredFrameRateRange`로 **명시적 opt-in**(시스템이 최대 주사율의 약수 중 하나로 고정). 프레임 예산은
-   120Hz에서 **8.3ms/프레임(실사용 ~5ms)**. SwiftUI **body 재평가**를 공격적으로 줄인다(body 평가는 렌더링과
-   별개이며 배치됨; 컬렉션 전체를 `@Observable` 의존하면 원소 하나 변경에 전 뷰 재실행 → per-item 뷰모델로 분리;
-   큰 리스트는 `LazyVStack`보다 `List`).
-2. **실행/메모리** — 첫 프레임을 **~400ms**(시스템 ~100ms + 앱 ~300ms) 안에 그린다. **dyld3/4 웜런치 캐시**를
-   지키려면 의존성 hard-link, 미사용 프레임워크 제거, 런타임 `dlopen` 회피.
-3. **연산 처리량** — 인·디코드는 **VideoToolbox** 하드웨어 경로, export는 **AVAssetReader/Writer를 트랙별
-   직렬 큐 + 단일 dispatch group**으로 병렬화, on-device STT는 **WhisperKit(ANE+Metal)** 로 수십 배 실시간.
-4. **전력·발열** — **GCD QoS**를 올바로 배정(export/transcode/STT는 Utility/Background로 낮춤 → 효율 코어),
-   **`ProcessInfo.thermalState`**를 감시해 Serious 단계부터 프레임레이트·transcode·필터를 선제적으로 줄인다.
+### 1. First-preview latency
 
-측정은 Apple의 **hitch-ratio 기준**(`<5ms/s` 양호, `≥10ms/s` 즉시조치, 활성 중 `<45FPS`=결함)과
-**Instruments 26 SwiftUI instrument**, **`XCTOSSignpostMetric`** 회귀 자동화로 건다.
+- Instrument the classification window separately from visual callback time.
+- Compare a manual same-direction two-finger slice with XCUITest pinch and
+  deterministic replay; do not combine their source types.
+- Optimize only after the trace identifies whether the 185ms is intentional
+  ambiguity/detent policy, recognizer arbitration or render scheduling.
 
-> 근거 강도: 축1(부드러움)·축4(전력/발열)는 Apple 1차 출처(WWDC·프레임워크 문서·에너지/발열 가이드) 중심으로
-> 강함. 단 **~5ms 실사용 예산**은 블로그 휴리스틱, **STT 42x/72x**는 벤더(Argmax) 기기특정 벤치, **메모리
-> 풋프린트**는 확증 근거가 가장 얇은 축이다(아래 "한계" 참조).
+### 2. Interaction signpost metric
 
----
+- `PerfSignpost` names and JSONL counters exist, but no real
+  `XCTOSSignpostMetric` interaction interval is currently measured.
+- Wrap actual scrub/drag/playback interactions with begin/end intervals, then
+  add a fixed-device metric test. A synthetic interval is not sufficient.
+- Gate hitch ratio and frame rate only after repeated-device variance is known.
 
-## 축 1 — 렌더링 / 재생 / 타임라인 부드러움
+### 3. Launch and project-open latency
 
-### 1.1 스크럽·플레이헤드 시간 동기는 CADisplayLink로 (AVPlayer periodic observer ❌) — `high` (3-0)
-- **요지**: `addPeriodicTimeObserver`는 매우 짧은 간격을 요청하면 시스템이 콜백을 **요청보다 덜** 호출한다("현재
-  시간 표시" 갱신용으로만 충분). p95-민감한 스크럽/타임라인 플레이헤드는 **CADisplayLink에 동기**해 매 프레임
-  `AVPlayer.itemTime(forHostTime:)`로 시간을 뽑아야 한다.
-- **트레이드오프/주의**: CADisplayLink는 표시 주사율에 묶이므로 콜백 내부 작업을 프레임 예산 안에 유지해야 함.
-- 출처: [addPeriodicTimeObserver (Apple)](https://developer.apple.com/documentation/avfoundation/avplayer/1385829-addperiodictimeobserver), [QA1820 (Apple)](https://developer.apple.com/library/archive/qa/qa1820)
+- Measure first-frame launch and the real saved-project browser row path.
+- Keep media/bookmark/waveform phases on the existing trace ID so critical-path
+  work can be moved only when a measured phase misses budget.
+- No runtime `dlopen`/`NSBundleLoad` use was found in the current app source.
 
-### 1.2 120Hz ProMotion는 명시적 opt-in — `high` (3-0 메커니즘 / 2-1 기본캡 프레이밍)
-- **요지**: 서드파티 CoreAnimation 렌더링은 (특히 ProMotion iPhone 도입기) 기본 60FPS로 캡될 수 있다. 120Hz를
-  얻으려면 **"dummy" CADisplayLink + `preferredFrameRateRange`(CAFrameRateRange)** 를 쓰고 iPhone은
-  Info.plist `CADisableMinimumFrameDurationOnPhone=YES`를 켠다. 시스템은 **최대 주사율의 약수**(120→120/60/40/30/24)
-  중 일관된 값을 고른다.
-- **트레이드오프/주의**: `preferredFrameRateRange`는 **보장이 아니라 힌트**. **저전력 모드는 60Hz로 캡**. iOS 15.4
-  이후 일부 맥락에서 120Hz가 더 자동화됨(버전 의존).
-- 출처: [CADisplayLink.preferredFrameRateRange (Apple)](https://developer.apple.com/documentation/quartzcore/cadisplaylink/preferredframeraterange), [Optimizing ProMotion (Apple)](https://developer.apple.com/documentation/quartzcore/optimizing-promotion-refresh-rates-for-iphone-13-pro-and-ipad-pro), [FrameRateRequest (GitHub)](https://github.com/duraidabdul/FrameRateRequest)
+### 4. Large-media peak memory
 
-### 1.3 120Hz 프레임 예산 = 8.3ms(실사용 ~5ms) — `medium` (3-0)
-- **요지**: 120Hz는 프레임당 `1000/120 = 8.333ms`(60Hz는 16.67ms). 시스템 오버헤드를 빼면 메인스레드가 실제로
-  쓸 수 있는 건 **약 5ms**라는 게 실무 휴리스틱. 메인스레드는 레이아웃/뷰업데이트/commit을 소유(GPU 합성은
-  렌더서버에서 별도 스레드).
-- **주의**: 5ms는 측정 상수가 아니라 규칙 of thumb. "모든 렌더링이 메인스레드"는 단순화.
-- 출처: [Jacob's Tech Tavern — SwiftUI 120FPS](https://blog.jacobstechtavern.com/p/swiftui-scroll-performance-the-120fps)
+- Record peak resident memory for AV1 -> HEVC and large HEVC open, including
+  cold/warm runs and cancellation.
+- Count VideoToolbox hardware selection and software fallback explicitly.
+- Keep the managed-cache/storage cleanup separate from transient peak memory.
 
-### 1.4 SwiftUI body 재평가 최소화(컬렉션 전체 @Observable 의존 회피) — `high` (3-0)
-- **요지**: body 평가는 **렌더링과 별개**이고 런루프 끝에 **배치**된다(한 사이클에 두 번 무효화돼도 1회 평가).
-  `@Observable` **컬렉션의 속성을 읽으면** 원소 하나만 바뀌어도 그걸 읽는 **모든 뷰의 body가 재실행**된다. 해법은
-  **per-item `@Observable` 뷰모델**로 쪼개 각 뷰가 자기 상태에만 의존하게 하는 것.
-- **트레이드오프/주의**: iOS 17+ Observation 프레임워크 특성. 타임라인처럼 대량 아이템이 매 프레임 갱신되는
-  화면에서 효과가 큼.
-- 출처: [WWDC25 s306 — Optimize SwiftUI with Instruments](https://developer.apple.com/videos/play/wwdc2025/306/), [SwiftUI render loop (rensbr.eu)](https://rensbr.eu/blog/swiftui-render-loop/)
+### 5. Export throughput
 
-### 1.5 큰 스크롤 컬렉션은 `List` > `LazyVStack`/`VStack` — `high` (3-0)
-- **요지**: `List`는 UITableView/UICollectionView **셀 재사용**을 쓰고, `LazyVStack`은 오프스크린 뷰를 **지연 생성은
-  하되 해제하지 않는다**. STRV 벤치(1,000개): `List` 5.53s / ~4.6 hang, `LazyVStack` 52.3s / ~78 hang + 메모리 급증.
-- **트레이드오프/주의**: `List`도 초고속 스크롤에서 1~2프레임 hitch는 있음("hitch-free"는 다소 과장). 커스텀
-  스크롤 이펙트·정밀 배치가 필요하면 `LazyVStack`을 의도적으로 선택.
-- 출처: [Jacob's Tech Tavern — SwiftUI 120FPS](https://blog.jacobstechtavern.com/p/swiftui-scroll-performance-the-120fps)
+- Re-measure VFR sparse subtitle export and AVAssetExportSession burned export
+  before restructuring queues.
+- Only the manual reader/writer AV1 transcode is a candidate for track-level
+  concurrency; prove serial-bound time and writer safety first.
 
-> (참고) `drawingGroup()`(Metal 오프스크린 합성)은 복잡한 벡터/블렌딩이 많은 서브트리에서 렌더링을 가속하지만,
-> 단순 뷰엔 오버헤드가 될 수 있어 프로파일 후 선택 적용한다. — [Hacking with Swift](https://www.hackingwithswift.com/books/ios-swiftui/enabling-high-performance-metal-rendering-with-drawinggroup)
+### 6. Subtitle editor row reuse
 
----
+- The editor intentionally uses a custom `LazyVStack` for exact scroll/focus
+  behavior. Prototype `List` behind a test-only flag and require scroll target,
+  selection, inline edit, keyboard and large-project parity before adoption.
 
-## 축 2 — 앱 실행 속도 / 메모리
+### 7. iPhone ProMotion
 
-### 2.1 첫 프레임 ~400ms 목표(앱 몫 ~300ms) — `high` (3-0)
-- **요지**: 런치 애니메이션 길이에 맞춰 **첫 프레임을 400ms 안에** 그리는 게 목표. 시스템 초기화 ~100ms,
-  앱(뷰 생성·초기 콘텐츠 로드·첫 프레임)이 쓸 수 있는 예산 ~300ms. NLE 앱은 뷰 구성 + 초기 콘텐츠 로드를 이 안에
-  넣어야 한다.
-- 출처: [WWDC19 s423 — Optimizing App Launch](https://developer.apple.com/videos/play/wwdc2019/423/), [Reducing launch time (Apple)](https://developer.apple.com/documentation/xcode/reducing-your-app-s-launch-time)
+- Add `CADisableMinimumFrameDurationOnPhone` only with the iPhone Release-target
+  enablement batch. iPad CADisplayLink/preferred-frame-rate paths already exist.
 
-### 2.2 dyld3/4 웜런치 캐시 보존 — `high` (3-0)
-- **요지**: iOS 13부터 서드파티도 런치 클로저를 캐시(웜런치). 이를 지키려면 **의존성 hard-link**,
-  **미사용 프레임워크 링크 금지**, **런타임 `dlopen`/`NSBundleLoad` 회피**(캐시 이득을 포기하게 됨).
-- **주의**: 2022년 dyld3→dyld4로 바뀌었지만 권고는 그대로 유효.
-- 출처: [WWDC19 s423 (Apple)](https://developer.apple.com/videos/play/wwdc2019/423/)
+## Guardrails
 
-### 2.3 메모리 — (본 리서치에서 가장 얇은 축, 확증 부족)
-- 확증된 정량 finding 없음. 다만 검증 전 수집 소스에 **미검증 제보**가 있어 조사 리드로만 남긴다:
-  - AVAssetReader로 큰 프레임(예: 2048×2048 RGBA) 리드 시 **"Other Processes" 범주로 수백 MB** 소모(프로파일
-    난이도 높음). — [Apple Forums #129888](https://developer.apple.com/forums/thread/129888)
-  - 다수 미디어 루프에서 `AVAsset.metadata` 접근이 **지속적으로 증가하는 메모리**를 유발. — [Apple Forums #132683](https://developer.apple.com/forums/thread/132683)
-  - → 대용량 AV1/HEVC 로드 시 **오토릴리즈 풀 배수(drain)**, 피크 메모리 상한, 콜드/웜 메모리 거동은 아래
-    "열린 질문"으로 별도 실측 필요.
-
----
-
-## 축 3 — 연산 처리량 (인·디코드 / STT / export)
-
-### 3.1 VideoToolbox 하드웨어 인·디코드 — `high` (3-0)
-- **요지**: VideoToolbox는 **하드웨어 인코더/디코더 직접 접근**을 주는 저수준 프레임워크(HEVC/AV1 디코드,
-  transcode, export 가속의 토대). AVFoundation보다 세밀한 제어가 필요할 때(VTCompression/DecompressionSession).
-- **주의**: 오류 시 AVFoundation/VideoToolbox가 **소프트웨어 디코드로 투명 폴백**할 수 있음(문서는 "의도된 HW
-  능력"을 기술, 배타성 아님).
-- 출처: [VideoToolbox (Apple)](https://developer.apple.com/documentation/videotoolbox)
-
-### 3.2 export 파이프라인 병렬화(트랙별 직렬 큐 + 단일 dispatch group) — `high` (3-0)
-- **요지**: 재인코딩 시 **오디오·비디오 트랙을 각자의 직렬 큐에서 비동기 처리**해 전체 처리량을 올리되, 두 큐를
-  **하나의 dispatch group**에 넣어 완료를 감지한다. AVAssetReader/Writer·CIFilter export에 유효(비폐기).
-- 출처: [AVFoundation PG — Export (Apple)](https://developer.apple.com/library/archive/documentation/AudioVideo/Conceptual/AVFoundationPG/Articles/05_Export.html)
-
-### 3.3 on-device STT는 WhisperKit(ANE+Metal) — `medium` (3-0)
-- **요지**: WhisperKit `large-v3-turbo`가 ANE 단독 **~42x 실시간**, GPU(Metal)+ANE 조합 **~72x 실시간**(M2 Ultra).
-  방향성: on-device Whisper가 자막 생성에 **수십 배 실시간 여유**.
-- **주의**: 벤더(Argmax) 자체 벤치, 기기 특정(M2 Ultra), 72x는 "as fast as" 피크값(독립 재현 아님). A-시리즈 iPad에서의
-  수치는 별도 실측 필요.
-- 출처: [Argmax discussion #243 (GitHub)](https://github.com/argmaxinc/argmax-oss-swift/discussions/243), [whipscribe — WhisperKit](https://whipscribe.com/tools/whisperkit)
-
-> ⚠️ **반증됨**: "CoreML(M3 Max)로 Whisper 디코더 지연을 8.4→4.6 ms/token(45%↓)" 주장은 **0-3 반증**. 토큰당
-> STT 지연 수치는 신뢰하지 말 것(아래 "반증" 참조).
-
----
-
-## 축 4 — 전력 / 발열 / QoS
-
-### 4.1 GCD QoS 올바른 배정 — `high` (3-0)
-- **요지**: 시스템은 QoS로 스케줄 우선순위·CPU/I-O 처리량·타이머 지연을 조정한다. 높은 QoS는 빠르지만 에너지↑.
-  **비대화형 작업(export·transcode·STT)은 Utility/Background로 낮춘다.** 사용자 활동이 없을 땐 Utility 이하로
-  90%+ 시간을 유지 권고. **Background**는 분/시간 단위 배치(인덱싱·동기·백업)용으로 **에너지 효율에 최적화**되며,
-  Apple Silicon에서 저QoS는 **효율(E) 코어**로 라우팅.
-- 출처: [Energy Guide — Prioritize Work with QoS (Apple)](https://developer.apple.com/library/archive/documentation/Performance/Conceptual/EnergyGuide-iOS/PrioritizeWorkWithQoS.html)
-
-### 4.2 `ProcessInfo.thermalState` 선제 대응 — `high` (3-0)
-- **요지**: thermalState는 nominal/fair/serious/critical 4단계. Apple 처방(Table 18-1)은 **Serious부터** 앱이
-  스스로 **CPU/GPU/I-O·프레임레이트를 낮추고 저품질 시각효과 사용**(=transcode/export 지연, 비필수 필터 off),
-  Critical에선 최소로 줄이고 주변장치(카메라) 중단. `thermalStateDidChangeNotification`로 감시.
-- **주의**: 스로틀링은 Critical이 아니라 **Serious에서 이미 시작**될 수 있으니 그 전에 반응.
-- 출처: [ProcessInfo.ThermalState (Apple)](https://developer.apple.com/documentation/foundation/processinfo/thermalstate-swift.enum), [Energy Guide (Apple)](https://developer.apple.com/library/archive/documentation/Performance/Conceptual/EnergyGuide-iOS/PrioritizeWorkWithQoS.html)
-
-> ⚠️ **반증됨**: "중급 기기에서 지속 CPU >~50%면 수 분 내 스로틀링" 주장은 **0-3 반증**. **고정 CPU-% 스로틀링
-> 임계값은 없다** — thermalState로 반응할 것.
-
----
-
-## 축 5 — 측정 / 프로파일링 (관통)
-
-### 5.1 Apple의 정량 부드러움 기준 + 도구 — `high` (3-0)
-- **hitch ratio**: `<5 ms/s` 양호, `5–10` 조사, `≥10` 즉시조치. 활성 사용 중 **지속 `<45 FPS` = 결함**(45–54 조사,
-  `≥55` 수용). 이상값 0 ms/s.
-- **도구**:
-  - **Instruments 26 SwiftUI instrument**(Xcode 26 + 프로파일 기기 최신 OS 필요): Update Groups / Long View Body
-    Updates / Long Representable Updates / Other Long Updates 레인, hitch·hang 가능성별 주황/빨강 색코딩.
-  - **`XCTOSSignpostMetric`** + `animationBegin` os_signpost 구간 → hitch 수/시간/비율·프레임레이트·프레임수 자동
-    리포트로 **회귀 테스트 자동화**.
-  - Time Profiler / os_signpost / MetricKit(필드 지표).
-- 출처: [WWDC20 s10077](https://developer.apple.com/videos/play/wwdc2020/10077/), [WWDC25 s306](https://developer.apple.com/videos/play/wwdc2025/306/), [InfoQ — metrics-driven iOS perf](https://www.infoq.com/articles/metrics-driven-approach-ios-performance/), [Time Profiler (polpiella.dev)](https://www.polpiella.dev/time-profiler-instruments/), [MetricKit+os_signpost (Medium)](https://medium.com/@wesleymatlock/%EF%B8%8F-beyond-firebase-using-metrickit-os-signpost-and-instruments-in-a-modern-swiftui-app-f6dfdfb8d1e1)
-
----
-
-## 반증된 주장 (기록 — 따르지 말 것)
-
-| 주장 | 표결 | 출처 |
-| :-- | :-- | :-- |
-| CoreML(M3 Max)로 Whisper 디코더 4.6 ms/token(45%↓) | **0-3** | whipscribe |
-| 지속 CPU >~50% → 수 분 내 스로틀링(고정 임계값) | **0-3** | InfoQ |
-
----
-
-## 한계 / 주의 (caveats)
-
-- **소스 강도 편차**: 축1·축4는 Apple 1차 출처로 강함. 단 두 핵심 수치는 약함 — **~5ms 실사용 예산**(블로그
-  휴리스틱), **`<45 FPS` 결함선**(InfoQ 운영기준; hitch-ratio 계층 자체는 Apple).
-- **축3 STT 처리량(42x/72x)**: 벤더(Argmax)·기기특정(M2 Ultra). 72x는 피크값, 독립 재현 아님.
-- **버전 게이팅**: Instruments 26 = Xcode 26 + 기기 최신 OS 필요. `@Observable` diffing = iOS 17+ Observation.
-  ProMotion opt-in 거동은 iOS 버전 따라 변함(15.4 자동화↑). dyld3→dyld4(2022, 권고 불변).
-  `preferredFrameRateRange`는 힌트, 저전력모드 60Hz 캡.
-- **메모리 축이 가장 얇음**: 대용량 비디오 로드 시 피크 메모리·오토릴리즈 스파이크·콜드/웜 거동을 정량화한 확증
-  근거 없음(열린 질문).
-
----
-
-## 열린 질문 (후속 실측 필요)
-
-1. 타임라인 스크럽 전용 **touch-to-photon p95** 현실 목표치와 계측법(제스처→프레임 os_signpost 구간).
-2. 대용량 비디오 로드의 **메모리 상한·오토릴리즈 배수 전략**, 큰 AV1/HEVC 디코드 시 스파이크 회피.
-3. 현재 iPhone/iPad 라인업의 **하드웨어 AV1 디코더 유무**와 AV1→HEVC transcode 실측 처리량(HW vs SW 폴백).
-4. A-시리즈/M-시리즈에서 **독립(비벤더) on-device Whisper 지연·처리량** 벤치(반증된 토큰 지연 수치 대체).
-
----
-
-## Taption 적용 매핑 (파생 가이드 — 본 레포 지식 기반, 웹 출처 아님)
-
-> 컴포넌트명 기준(라인 번호는 main 진행으로 이동하므로 생략). 실제 파일은 `docs/project_reference/CODEMAP.md`·
-> `term_mapping.md`로 확인.
-
-| # | 리서치 기법 | Taption 적용 포인트 | 우선순위 |
-| :-- | :-- | :-- | :-- |
-| 1.1 | 스크럽 동기 = CADisplayLink | `PlaybackRefreshClock`/timeline visual clock·`PlayheadVisualState`·`TimelinePlayheadView`. term_mapping이 이미 "120Hz는 AVPlayer observer가 아니라 timeline visual clock 담당"으로 명시 → **원칙 부합**. periodic observer는 coarse 표시로만 쓰는지 감사. | 유지·감사 |
-| 1.2/1.3 | 120Hz opt-in + 8.3ms 예산 | iPad Pro 120Hz 경로 확인, iPhone 로드맵에선 Info.plist `CADisableMinimumFrameDurationOnPhone`. 타임라인 드래그 hot-path를 5ms 예산으로 프로파일. | 중 |
-| 1.4 | body 재평가↓ / per-item @Observable | `ContentViewModel` 관찰의존이 세그먼트 컬렉션 전체를 트리거하는지 점검 → per-segment 뷰모델. 기존 `C114 dense subtitle primitive reducer`를 playback뿐 아니라 idle/fit-zoom drag에도 확장(AGENTS 후속 후보와 일치). `VideoTimelinePanels`·`TimelineSubtitleSegmentVisuals`. | **높음** |
-| 1.5 | 큰 리스트 List>LazyVStack | 자막 에디터 행/타임라인 대량 세그먼트 렌더가 LazyVStack이면 List(셀 재사용) 검토. `SubtitleEditorPanelView`. | 중 |
-| 2.1/2.2 | 400ms 런치 / dyld 캐시 | `TaptionApp` 런치 경로 지연초기화, 미사용 프레임워크·`dlopen` 감사. 첫 프레임 예산 측정. | 중 |
-| 2.3 | 대용량 비디오 메모리 | AV1 transcode·`PhotoLibraryVideoPlaybackPipeline`·AVAssetReader 경로 피크 메모리 실측, `AVAsset.metadata` 반복 접근 회피. (13GB 저장 이슈 KPD-053과 인접) | **높음** |
-| 3.1 | VideoToolbox HW 경로 | `AV1HEVCTranscodingService` 계열이 HW 디코드/인코드 경로인지, SW 폴백 빈도 로깅. | 중 |
-| 3.2 | export 트랙 병렬화 | `SubtitleVideoExportRenderer`/`BurnedSubtitleVideoExportRenderer`를 오디오·비디오 트랙별 직렬 큐 + 단일 dispatch group으로. (KPD 자막영상 export 성능 트랙과 연계) | 중 |
-| 3.3 | WhisperKit ANE+Metal | 현 STT가 ANE/Metal 구성을 최대로 쓰는지, A-시리즈 iPad 실측 처리량 확보. | 중 |
-| 4.1 | QoS 낮춤 | transcode/STT/export dispatch 큐 QoS를 Utility/Background로(효율코어). | **높음(저비용)** |
-| 4.2 | thermalState 선제대응 | `ProcessInfo.thermalState` 감시 훅 추가 → Serious부터 transcode/export/필터/프레임레이트 스케일다운. | 중 |
-| 5.x | hitch-ratio 게이트 | 기존 `PerfSignpost`(os_signpost)에 `XCTOSSignpostMetric` 회귀 게이트(`<5ms/s`, `<45FPS` 결함) 추가. | 중 |
-
-### Taption 우선순위 제안 (연구 → 실행)
-1. **저비용·고효과 먼저**: (4.1) export/transcode/STT **QoS 낮춤**, (5.x) hitch-ratio **회귀 게이트** 수립.
-2. **부드러움 핵심**: (1.4) `ContentViewModel` 관찰의존 **per-segment 분리** + dense reducer 확장.
-3. **메모리·저장 인접**: (2.3) 대용량 비디오 로드 **피크 메모리 실측**(진행 중 13GB/KPD-053과 함께).
-4. **발열 방어**: (4.2) `thermalState` 훅으로 장시간 편집 스로틀 회피.
-
----
-
-## 출처 목록
-
-| 출처 | 품질 | 각도 |
-| :-- | :-- | :-- |
-| [addPeriodicTimeObserver](https://developer.apple.com/documentation/avfoundation/avplayer/1385829-addperiodictimeobserver) | primary | 렌더링/타임라인 |
-| [QA1820 — CADisplayLink 시간동기](https://developer.apple.com/library/archive/qa/qa1820) | primary | 렌더링/타임라인 |
-| [CADisplayLink.preferredFrameRateRange](https://developer.apple.com/documentation/quartzcore/cadisplaylink/preferredframeraterange) | primary | 렌더링·전력 |
-| [Optimizing ProMotion refresh rates](https://developer.apple.com/documentation/quartzcore/optimizing-promotion-refresh-rates-for-iphone-13-pro-and-ipad-pro) | primary | 렌더링/타임라인 |
-| [FrameRateRequest (GitHub)](https://github.com/duraidabdul/FrameRateRequest) | secondary | 렌더링/타임라인 |
-| [SwiftUI 120FPS (Jacob's Tech Tavern)](https://blog.jacobstechtavern.com/p/swiftui-scroll-performance-the-120fps) | blog | 렌더링/타임라인 |
-| [SwiftUI render loop (rensbr.eu)](https://rensbr.eu/blog/swiftui-render-loop/) | blog | 렌더링/타임라인 |
-| [drawingGroup (Hacking with Swift)](https://www.hackingwithswift.com/books/ios-swiftui/enabling-high-performance-metal-rendering-with-drawinggroup) | blog | 렌더링/타임라인 |
-| [WWDC19 s423 — App Launch](https://developer.apple.com/videos/play/wwdc2019/423/) | primary | 실행/메모리 |
-| [Reducing launch time (Apple)](https://developer.apple.com/documentation/xcode/reducing-your-app-s-launch-time) | primary | 실행/메모리 |
-| [Apple Forums #129888 (AVAssetReader 메모리)](https://developer.apple.com/forums/thread/129888) | forum | 실행/메모리 |
-| [Apple Forums #132683 (AVAsset.metadata 메모리)](https://developer.apple.com/forums/thread/132683) | forum | 실행/메모리 |
-| [VideoToolbox (Apple)](https://developer.apple.com/documentation/videotoolbox) | primary | 처리량 |
-| [AVFoundation PG — Export](https://developer.apple.com/library/archive/documentation/AudioVideo/Conceptual/AVFoundationPG/Articles/05_Export.html) | primary | 처리량 |
-| [Argmax discussion #243 (GitHub)](https://github.com/argmaxinc/argmax-oss-swift/discussions/243) | secondary | 처리량(STT) |
-| [whipscribe — WhisperKit](https://whipscribe.com/tools/whisperkit) | secondary | 처리량(STT) |
-| [Energy Guide — QoS (Apple)](https://developer.apple.com/library/archive/documentation/Performance/Conceptual/EnergyGuide-iOS/PrioritizeWorkWithQoS.html) | primary | 전력/발열 |
-| [ProcessInfo.ThermalState (Apple)](https://developer.apple.com/documentation/foundation/processinfo/thermalstate-swift.enum) | primary | 전력/발열 |
-| [Thermal States on iOS (wesleydegroot.nl)](https://wesleydegroot.nl/blog/Thermal-States-on-iOS) | blog | 전력/발열 |
-| [WWDC20 s10077 — hitch 기준](https://developer.apple.com/videos/play/wwdc2020/10077/) | primary | 측정 |
-| [WWDC25 s306 — SwiftUI + Instruments](https://developer.apple.com/videos/play/wwdc2025/306/) | primary | 측정 |
-| [Time Profiler (polpiella.dev)](https://www.polpiella.dev/time-profiler-instruments/) | blog | 측정 |
-| [InfoQ — metrics-driven iOS perf](https://www.infoq.com/articles/metrics-driven-approach-ios-performance/) | secondary | 측정 |
-| [MetricKit + os_signpost (Medium)](https://medium.com/@wesleymatlock/%EF%B8%8F-beyond-firebase-using-metrickit-os-signpost-and-instruments-in-a-modern-swiftui-app-f6dfdfb8d1e1) | blog | 측정 |
-
-<sub>통계: 5각도 · 25소스 fetch · 108클레임 → 25검증(23 confirmed / 2 refuted / 0 unverified) · 종합 13 finding · 107 agent calls.</sub>
+- QoS utility/background routing, thermal-state observation, WhisperKit
+  acceleration, VideoToolbox route ownership, CADisplayLink clocks and the
+  dense primitive reducer are already present; do not reopen them without a
+  failing measurement.
+- Treat 5ms frame work and vendor Whisper throughput as hypotheses, not device
+  acceptance thresholds.
+- Prefer current-session device artifacts over simulator or generic benchmark
+  claims.
