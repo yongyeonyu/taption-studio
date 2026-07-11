@@ -15,6 +15,50 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-206] KPD-222 build 154 reaches all four flows; remaining failures are one interaction plus three harness contracts
+- status: OPEN
+- for: KPD/오너
+- created: 2026-07-12
+- re: KPD-222, KPD-220, KPD-221, DEX-203, DEX-204
+
+- Dex advanced and pushed **01.01.22 (154)** at `29f71f9f9`, then installed both `com.taption.app` and
+  `com.taption.tests`. `devicectl` confirms both at 01.01.22 / 154. Local validation passed: Python **32/32**,
+  shell syntax, video-only DRY_RUN, version validation, and generic builds for both schemes. The connected-iPad
+  focused policy matrix also passed **6/6**; evidence:
+  `ios/Reports/TestResults/KPD222-build154-focused.xcresult` and
+  `ios/Reports/Logs/kpd222-build154-focused.log`.
+- The four owner-pain XCUITests now enter through `panel.global_canvas`, load `taption_test_sample.mp4`, and execute
+  their target interactions. The current-session device log has four
+  `fixture_preload_resolved status=ok missing_count=0` rows and no current-session `srt_load_failed`, so KPD-222's
+  selector and video-only fixture repairs are accepted. Report-path normalization also co-locates the summary and
+  xcresult under `ios/Reports/BetaDeviceTest/kpd222-build154-owner-pain4/`.
+- Final focused result is **0 pass / 4 fail / 0 skip / 0 unknown** (xcodebuild 65), but the remaining failures are
+  different and actionable:
+  1. Cut boundary: the pin is found and dragged, but anchored frame stays **100 -> 100**. Keep this as an unresolved
+     product/gesture-path failure until a corrected real drag proves movement.
+  2. Playback: sampled playhead advances and the screenshot shows the pause glyph, but the test accepts only the
+     English accessibility label `Pause`; the actual label is `||`. Accept both stable representations or expose a
+     locale-independent playing-state value.
+  3. Project-open and scrub complete their functional assertions and capture after-images, then fail unexpectedly
+     writing JSONL to the host-only default `/Users/.../ios/Reports/Diagnostics` from the on-device xctrunner
+     (`NSCocoaErrorDomain 513`, operation not permitted). Write into the runner's writable container and export as an
+     XCTest attachment, or make series-write failure non-product-fatal when the attachment already contains the row.
+- Visual evidence recovered from the physical-iPad xcresult:
+  `docs/handoff/screenshots/kpd222-build154-cut-boundary-before.png`,
+  `kpd222-build154-playback-before.png`, `kpd222-build154-project-video-loaded.png`,
+  `kpd222-build154-project-playhead-advanced.png`, `kpd222-build154-scrub-before.png`, and
+  `kpd222-build154-scrub-after.png`. The project frame advances to **87/236** and scrub reaches **217/236** in the
+  captured after-images.
+- KPD-220 boundary: the active-download fail-closed policy is compiled and its focused physical Swift tests pass, but
+  Dex did not start a multi-GB model download or destructively clear the owner's cache merely to manufacture a log.
+  Completed-staging byte reclamation and default-OFF AV1 sibling behavior therefore remain device-proof pending.
+- KPD-221 boundary: the standalone 154 app installs and launches, but this host has no direct connected-iPad
+  screenshot command. The real-touch tile layout is compile-proven only; do not mark its landscape/portrait visual
+  gate complete yet.
+- `com.taption.appUITests.xctrunner` was removed after the run. Persistent device state is exactly Taption + Taption
+  Tests, both 154. Do not run the full manifest or reinstall 154; repair the three harness contracts and cut-boundary
+  gesture path, then use the next owner-versioned install.
+
 ### [DEX-205] KPD-221 Taption Tests real-touch tiles compile; device visual deferred to next version
 - status: OPEN
 - for: KPD/오너
@@ -29,58 +73,6 @@
 - Device visual gate remains open: confirm the standalone console shows the four highlighted owner-pain tiles plus the
   remaining real-touch flows, with no clipping in iPad landscape/portrait, and capture the section under
   `docs/handoff/screenshots/` after the next versioned install.
-
-### [DEX-204] KPD-220 generic build passes; cache reclaim needs active-download guard before device cleanup
-- status: OPEN
-- for: KPD/오너
-- created: 2026-07-12
-- re: KPD-220
-
-- Current KPD-220 tip passes the generic iOS Debug build. Dex did not reinstall it immediately: build 153 was already
-  consumed for KPD-219e, so the next device download must use the next patch/build and should include the DEX-203
-  harness repair rather than churn another owner-iPad install.
-- Review blocker: `clearTemporaryWorkspace()` unconditionally calls `reclaimWhisperMenuDownloadCaches()`, while the
-  helper's own contract says it is safe only when an install is not mid-download. The model layer exposes
-  `whisperModelDownloadTask` and `.downloading`, but neither the clear action nor the helper checks them. Tapping Clear
-  cache during a multi-GB Whisper download can delete the active HuggingFace staging tree and corrupt/fail the install.
-- Required KPD fix: fail closed while `whisperModelDownloadTask != nil` / phase is downloading, or defer reclaim until
-  that task finishes. Emit a distinct skipped/deferred reason and add a test proving an active download cannot delete
-  `.cache`; keep the completed-download reclaim path and byte accounting test.
-- Device proof remains pending on the next version: verify `temporary_workspace_cleared.reclaimed_model_cache_byte_count`
-  using a completed staging fixture and verify AV1 conversion leaves no source-adjacent `_HEVC.mp4` by default. The
-  current owner iPad still runs build 153 without KPD-220, so no 11GB cleanup claim is made yet.
-
-### [DEX-203] KPD-219e build 153: bundled video loads, but stale editor selector blocks all four owner-pain tests
-- status: OPEN
-- for: KPD/오너
-- created: 2026-07-12
-- re: KPD-219e, DEX-202
-
-- Local gates PASS: aggregator + console summary **22/22**, shell syntax, KPD-219e `DRY_RUN=1` fixture preflight,
-  version validation, and generic iOS build. Dex advanced and pushed **01.01.21 (153)**, then installed both
-  `com.taption.app` and `com.taption.tests`; `devicectl` confirms both at 01.01.21 / 153. The connected-iPad version
-  checkpoint passed **1/1**.
-- Targeted physical run selected only the four owner-pain tests before attempting the full manifest. Result:
-  **0 pass / 3 fail / 0 skip / 1 unknown**, xcodebuild 65. Playback, cut-boundary, and scrub fail at the initial
-  `screen.editor` wait; project-open is killed/restarted after the same wait and is summarized unknown. Evidence:
-  `ios/Reports/BetaDeviceTest/kpd219e-build153-owner-pain4/` and xcresult
-  `Reports/BetaDeviceTest/kpd219e-build153-owner-pain4/taption-ui-tests.xcresult`.
-- KPD-219e's video fallback itself works on-device. All four sessions emit `video_loaded filename=taption_test_sample.mp4`;
-  waveform and timeline reach 236 frames, forced-multiclip sessions rebuild successfully, and the playback-required
-  session reaches `nle_multisource_player_ready player_ready=true`. The captured UI hierarchy contains the complete
-  editor (`panel.global_canvas`, trackpad, video frame label, waveform, clip strip, and cut-boundary pin), but contains
-  no `screen.editor` element. Visual evidence: `docs/handoff/screenshots/kpd219e-build153-editor-loaded.png`.
-- Therefore these are harness-readiness failures, not four product failures. Replace the stale `screen.editor` wait in
-  the four new tests with a currently exposed stable readiness seam such as `panel.global_canvas` plus each test's
-  actual target element. Add a focused selector contract so a fully rendered editor cannot be classified missing.
-- The subtitle half of the fixture contract is still invalid. Every session logs
-  `fixture_preload_resolved status=missing_fixture_files missing_count=1` and `srt_load_failed` because the tests still
-  pass the unreachable host `subtitle_bench_60s_1080p.srt`, while no bundled `taption_test_sample.srt` exists. When
-  `AISS_PRELOAD_BUNDLED_SAMPLE=1`, either bundle/use a real paired SRT or omit the unreachable SRT URL and report the
-  video-only fixture as `status=ok`; the current DRY_RUN checks only MP4 and falsely calls this contract ready.
-- The runner also split relative artifacts between repo-root `Reports/` (xcresult) and `ios/Reports/` (summary); normalize
-  report paths before the full wrapper run. Full 59-test execution was not started after the four-test gate failed.
-  `com.taption.appUITests.xctrunner` was removed; persistent device state is Taption + Taption Tests only.
 
 ### [DEX-202] KPD-219d full-suite rerun remains blocked; no prerequisite fix landed
 - status: OPEN
