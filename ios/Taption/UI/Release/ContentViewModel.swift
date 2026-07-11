@@ -1639,6 +1639,11 @@ final class ContentViewModel: ObservableObject {
             processEnvironment: environment
         )
         runBetaDeviceTestIfRequested(environment: betaDeviceTestEnvironment)
+        #if DEBUG
+        // DEX-171: stage a Help-screenshot scenario (TAPTION_HELP_SHOT=<imageName>).
+        // Internal-channel + DEBUG gated inside the runner; release never sees it.
+        runHelpScreenshotScenarioIfRequested(environment: betaDeviceTestEnvironment)
+        #endif
         prewarmSelectedWhisperRecognitionModelForEditorReady(environment: betaDeviceTestEnvironment)
         sweepStaleTemporaryArtifactsOnceAtLaunch()
     }

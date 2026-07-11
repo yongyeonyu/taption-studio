@@ -355,6 +355,7 @@ struct ContentView: View {
                 .onDisappear {
                     model.tearDownPlaybackObservers()
                 }
+                .modifier(HelpScreenshotScenarioMarkerModifier())
         }
     }
 

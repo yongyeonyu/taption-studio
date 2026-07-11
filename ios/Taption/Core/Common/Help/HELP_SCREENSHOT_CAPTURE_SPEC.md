@@ -93,6 +93,97 @@ the PNG.
 
 ---
 
+## 2.5 Automated capture — `HelpScreenshotScenarioRunner` (DEX-171)
+
+The manual UI paths in the per-topic tables still work, but the turnkey path is
+the scenario runner (`ios/Taption/test/HelpScreenshotScenarioRunner.swift`).
+It is `#if DEBUG` + internal-channel gated (release never exposes it) and keyed
+by the 36 stable `imageName`s.
+
+**How Dex uses it (launch → wait → capture → crop → name):**
+
+1. Launch the internal DEBUG build with `TAPTION_HELP_SHOT=<imageName>` **plus**
+   the scenario's launch flags from the table below (all are existing,
+   additive `AISS_FORCE_*` / preload seams — the runner does not invent new
+   injection). `TAPTION_HELP_SHOT=all` stages nothing on screen but emits one
+   `help_screenshot_scenario_ready` catalog row per shot so you can fetch the
+   whole plan.
+2. **Wait on the marker.** The runner stamps the root view's
+   **accessibility identifier** `help.shot.ready.<imageName>` (crop region in the
+   accessibility *value*) once the scene is staged, and emits an automation JSONL
+   row `help_screenshot_scenario_ready` carrying `image_name`, `marker_id`,
+   `crop_region`, `target_screen`, `launch_environment`,
+   `launch_environment_satisfied`, `reachability`, and (when applicable)
+   `follow_up_seam`. Wait on either the a11y id or the JSONL row.
+3. **Capture**, then **crop** to `crop_region`, then save the PNG as
+   `<imageName>@2x.png` per §1.
+4. If `reachability` is `needs_follow_up_seam` / `partial_needs_follow_up_seam`,
+   the base surface is captured but one detail of the slide still needs the
+   named follow-up seam. **Do not** substitute an unrelated screen — capture the
+   partial or defer until the seam lands.
+
+**Runner invocation table** (marker id is always `help.shot.ready.<imageName>`):
+
+| imageName | Extra launch flags (with `TAPTION_HELP_SHOT=<imageName>`) | Crop region | Reachability |
+| --- | --- | --- | --- |
+| help_getting_started_open_file | (none) | homeMenu | auto |
+| help_getting_started_open_sources | (none) | homeMenu | auto |
+| help_getting_started_waveform_loaded | `AISS_PRELOAD_LOCAL_FIXTURE=1 AISS_FORCE_SEEK_TO_FIRST_SUBTITLE=1` | timelineStrip | auto |
+| help_getting_started_video_playback | fixture + `AISS_FORCE_VIDEO_PLAYBACK_TAP_OVERLAY=1` | videoPreview | auto |
+| help_getting_started_resize_handle | fixture | videoPreview | auto |
+| help_getting_started_media_info | fixture + `AISS_FORCE_VIDEO_INFO_POPUP=1` | centerPopup | auto |
+| help_timeline_global_canvas | fixture + `AISS_FORCE_GLOBAL_CANVAS_OVERLAP=1` | topGlobalCanvas | auto |
+| help_timeline_zoom_buttons | fixture | timelineStrip | auto |
+| help_timeline_fit_presets | fixture | timelineStrip | auto |
+| help_timeline_touch_zoom | fixture | timelineStrip | auto |
+| help_timeline_frame_scrub | fixture | timelineStrip | **follow-up**: purple fine-scrub playhead seam (`AISS_FORCE_FINE_SCRUB_PLAYHEAD`) |
+| help_timeline_nav_loop_buttons | fixture | bottomEditMenu | auto |
+| help_subtitle_state_colors | fixture | timelineStrip | **follow-up**: 3-state color fixture seam (`AISS_FORCE_SUBTITLE_STATE_COLOR_FIXTURE`) |
+| help_subtitle_edit_buttons | fixture | bottomEditMenu | auto |
+| help_subtitle_resize_handles | fixture | timelineStrip | partial: arrows auto; neon move state seam (`AISS_FORCE_SUBTITLE_HANDLE_MOVE_HIGHLIGHT`) |
+| help_subtitle_diamond_handle | fixture + `AISS_FORCE_SUBTITLE_MERGE_POPUP=1` | timelineStrip | auto |
+| help_subtitle_playhead_split | fixture + `AISS_FORCE_SUBTITLE_SPLIT_POPUP=1` | centerPopup | auto |
+| help_subtitle_floating_keyboard | fixture + `AISS_FORCE_KEYBOARD_LAYOUT=1` | floatingKeyboard | partial: keyboard auto; active move-button seam (`AISS_FORCE_KEYBOARD_MOVE_BUTTON_ACTIVE`) |
+| help_subtitle_keyboard_shortcuts | fixture + `AISS_FORCE_KEYBOARD_NAVIGATION_OVERLAY_MODE=shortcuts` | fullScreen | auto |
+| help_subtitle_undo_redo | fixture | bottomEditMenu | auto |
+| help_clip_select_box | `AISS_PRELOAD_LOCAL_FIXTURE=1 AISS_FORCE_NLE_MULTICLIP_FIXTURE=1 AISS_FORCE_NLE_MULTICLIP_FIXTURE_FOCUS_SELECTED_MIDPOINT=1` | timelineStrip | auto |
+| help_clip_split_merge | multiclip + `AISS_FORCE_NLE_CLIP_MERGE_POPUP=1` | centerPopup | auto |
+| help_clip_delete_and_cut_analysis | multiclip | videoPreview | auto |
+| help_clip_ruler_cut_pins | multiclip + `AISS_TIMELINE_RULER_CUT_BOUNDARY_EDITING=1 AISS_PLAYHEAD_CUT_BOUNDARY_ARROWS=1` | timelineStrip | partial: pins auto; mid-drag highlight seam (`AISS_FORCE_CUT_PIN_DRAG_HIGHLIGHT`) |
+| help_clip_magnetic_snap | multiclip + `AISS_FORCE_SUBTITLE_SNAP_FEEDBACK=1 AISS_FORCE_SUBTITLE_SNAP_FEEDBACK_KIND=cut_boundary` | timelineStrip | auto |
+| help_speech_stt_start | fixture + `AISS_FORCE_VOICE_SPEECH_PANEL=1` | rightPanel | auto |
+| help_speech_recognition_progress | fixture + `AISS_FORCE_VOICE_SPEECH_PANEL=1` | bottomEditMenu | **follow-up**: live-progress pin seam (`AISS_FORCE_STT_PROGRESS_STATE`) |
+| help_speech_model_storage | fixture + `AISS_FORCE_MODEL_STORAGE_FIXTURE=1 AISS_FORCE_EDITOR_SETTINGS_POPUP=1` | settingsPanel | auto |
+| help_speech_video_analysis_tabs | fixture + `AISS_FORCE_VIDEO_ANALYSIS_POPUP=1` | centerPopup | partial: tabs auto; red VAD bands seam (`AISS_FORCE_VAD_RESULT_BANDS_FIXTURE`) |
+| help_speech_cut_precision | fixture + `AISS_FORCE_VIDEO_ANALYSIS_POPUP=1` | centerPopup | auto |
+| help_speech_vad_options | fixture + `AISS_FORCE_VIDEO_ANALYSIS_POPUP=1` | centerPopup | auto |
+| help_style_text_tab | fixture + `AISS_FORCE_SUBTITLE_STYLE_POPUP=1` | centerPopup | auto |
+| help_style_background_effect_tabs | fixture + `AISS_FORCE_SUBTITLE_STYLE_POPUP=1` | centerPopup | **follow-up**: style-popup tab pin seam (`AISS_FORCE_SUBTITLE_STYLE_POPUP_TAB=background\|effect`) |
+| help_style_save_srt | fixture | bottomEditMenu | **follow-up**: save-menu launch seam (`AISS_FORCE_SAVE_MENU`) |
+| help_style_export_video | fixture + `AISS_FORCE_SUBTITLE_STYLE_POPUP=1` | centerPopup | **follow-up**: style-popup tab pin seam (`AISS_FORCE_SUBTITLE_STYLE_POPUP_TAB=export`) |
+| help_style_export_fcpxml | fixture + `AISS_FORCE_FCPXML_EXPORT=menu` | centerPopup | partial: verify `menu` mode surfaces options vs exporting |
+
+`fixture` = `AISS_PRELOAD_LOCAL_FIXTURE=1 AISS_FORCE_SEEK_TO_FIRST_SUBTITLE=1`;
+`multiclip` = `AISS_PRELOAD_LOCAL_FIXTURE=1 AISS_FORCE_NLE_MULTICLIP_FIXTURE=1`.
+Both preload seams also require Dex to point the local fixture at real media:
+`AISS_PRELOAD_VIDEO_PATH=<video>` (a 20–60s clip with audio) and, ideally,
+`AISS_PRELOAD_SRT_PATH=<srt>` (4–8 cues). Supplying an owner-free fixture clip
+keeps the whole flow deterministic and owner-free — the runner only forces the
+UI state, it does not fabricate media.
+
+**Reachability tally (honest):** 28 of 36 are fully launch-reproducible today;
+8 still need a small additive follow-up force-state seam (the exact `AISS_FORCE_*`
+flag is named per row and in the runner's `reachability` note). The 8 are:
+frame_scrub, subtitle_state_colors, subtitle_resize_handles (neon move only),
+subtitle_floating_keyboard (active button only), clip_ruler_cut_pins (drag
+highlight only), speech_recognition_progress, speech_video_analysis_tabs (red
+bands only), style_background_effect_tabs, style_save_srt, style_export_video,
+style_export_fcpxml (needs verification). The registry (`scenarios`) is the
+single source of truth; `HelpScreenshotScenarioRegistryTests` fails if a Help
+image is added without a scenario.
+
+---
+
 ## Topic 1 — 시작하기: 열고 재생하기 (Get Started: Open and Play)
 
 | imageName | Screen + state to reproduce | Must clearly show |
