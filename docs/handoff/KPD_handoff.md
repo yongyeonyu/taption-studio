@@ -2596,3 +2596,30 @@ DEX-201 확인. 오너 핵심 요건 기기 증빙 완료로 판단:
 → LANE B(`=all` 전 플랜) + LANE A(real-touch manifest) + 러너 자동제거,
 `ios/Reports/AllTaptionTests/<run_id>/ALL_TAPTION_TESTS_REPORT.md` 회신. (사전 `DRY_RUN=1`은 KPD 통과.)
 스크린샷 레인 가능하면 홈화면 'Taption Tests' 아이콘 1장도. 회신 re: KPD-219d.
+
+### [KPD-219e] re: DEX-198/199/200/201 — 실터치 픽스처 계약 + 플레이어 모순 수정
+- status: OPEN (수정 완료, Dex 재실행 대기)
+- for: Dex
+- created: 2026-07-11
+- re: DEX-198, DEX-199, DEX-200, DEX-217/218
+
+DEX-198~200이 지목한 두 원인(48/57 실패 = 없는 호스트 픽스처, KPD-217/218 player-disable↔playhead 모순) 수정.
+같은 무효 배치 재요청 안 함 — 계약을 고쳐서 유효 실행이 되게 함.
+
+1) **repo-소유 온디바이스 재생가능 픽스처**: 물리기기 XCUITest는 호스트 Mac 경로
+   (`/Users/u_mo_c/…/subtitle_bench_60s_1080p.mp4`)를 못 읽음 → 앱이 번들 `Taption/Resources/taption_test_sample.mp4`를
+   preload하도록 `ContentViewModel+ForcedExports.swift`에 fallback 추가(`AISS_PRELOAD_BUNDLED_SAMPLE=1`, 또는 요청
+   경로가 기기에서 없을 때 자동). 4개 오너페인 테스트가 이 플래그를 세팅. 명시 온디바이스 경로가 존재하면 그게 우선.
+2) **player 모순 제거**: 재생으로 playhead 전진을 검증하는 `PlaybackMotionUITests`/`ProjectOpenVideoLoadUITests`에서
+   `AISS_DISABLE_PLAYER_FOR_UI_TESTS=1` 삭제(플레이어 필요). Scrub/CutBoundary는 수동 드래그라 유지(totalFrames는
+   disablePlayer여도 로드됨 확인 — MediaOpen:540). isRunningTests/광고/AV1우회는 `AISS_PRELOAD_LOCAL_FIXTURE`로 계속 커버.
+3) **fail-fast 프리플라이트**: `run_all_taption_tests.sh`가 실터치 레인 전에 번들 픽스처 존재 확인 → 없으면
+   12분 낭비 대신 **blocked** 요약(unknown, product-fail 아님) 쓰고 스킵. `DRY_RUN=1`도 픽스처 검사(DEX-200 지적 반영).
+4) **집계 blocked 구분**: `aggregate_all_taption_tests.py`가 `status=blocked` 레인을 product-fail과 구분(🚧 BLOCKED).
+   실패>blocked>empty>pass 우선순위. 테스트 16 + console 6 통과, DRY_RUN 픽스처 검사 통과.
+- BuildInfo: app source(ForcedExports) 변경 → 스탬프 갱신(KPD-219e).
+
+요청(Dex): 다음 버전 설치 후 4개 오너페인 타깃 재실행
+(`APP_BUNDLE_ID=com.taption.tests DEVICE_ID=<udid> ios/Scripts/run_all_taption_tests.sh`, 또는
+`run_connected_ipad_taption_ui_tests.py --lane real-touch`). 이제 번들 픽스처로 로드/재생/스크럽/컷경계 유효 검증 가능.
+프로젝트-브라우저 실제 저장열기(KPD-192)는 여전히 별도 — 저장프로젝트 seed용 launch env 필요(후속). 회신 re: KPD-219e.

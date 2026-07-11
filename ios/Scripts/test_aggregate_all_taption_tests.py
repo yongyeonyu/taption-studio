@@ -82,6 +82,24 @@ class AggregateTests(unittest.TestCase):
         lanes = [agg.normalize_lane({"per_test": [{"name": "a", "outcome": "skipped"}]}, "console")]
         self.assertEqual(agg.aggregate(lanes)["overall"], "empty")
 
+    def test_blocked_lane_is_blocked_not_fail(self):
+        lanes = [
+            agg.normalize_lane({"status": "blocked", "counts": {"passed": 0, "failed": 0, "skipped": 0, "unknown": 1},
+                                "per_test": [{"name": "preflight", "outcome": "unknown"}]}, "real-touch"),
+            agg.normalize_lane({"per_test": [{"name": "a", "outcome": "passed"}]}, "console"),
+        ]
+        summary = agg.aggregate(lanes)
+        self.assertEqual(summary["overall"], "blocked")
+        self.assertEqual(summary["lanes"][0]["verdict"], "blocked")
+
+    def test_real_failure_dominates_blocked(self):
+        lanes = [
+            agg.normalize_lane({"status": "blocked", "counts": {"passed": 0, "failed": 0, "skipped": 0, "unknown": 1},
+                                "per_test": []}, "real-touch"),
+            agg.normalize_lane({"per_test": [{"name": "a", "outcome": "failed"}]}, "console"),
+        ]
+        self.assertEqual(agg.aggregate(lanes)["overall"], "fail")
+
 
 class EndToEndTests(unittest.TestCase):
     def test_main_reads_lane_files_and_writes_report(self):

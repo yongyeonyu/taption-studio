@@ -116,6 +116,7 @@ final class CutBoundaryDragUITests: XCTestCase {
         app.launchEnvironment["AISS_PRELOAD_LOCAL_FIXTURE"] = "1"
         app.launchEnvironment["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] = "1"
         app.launchEnvironment["AISS_MAX_PRELOAD_SEGMENTS"] = "40"
+        app.launchEnvironment["AISS_PRELOAD_BUNDLED_SAMPLE"] = "1"
         app.launchEnvironment["AISS_PRELOAD_VIDEO_PATH"] = localVideoPath
         app.launchEnvironment["AISS_PRELOAD_SRT_PATH"] = localSrtPath
         app.launchEnvironment["AISS_SUPPRESS_STARTUP_FOLDER_ACCESS_PROMPT"] = "1"

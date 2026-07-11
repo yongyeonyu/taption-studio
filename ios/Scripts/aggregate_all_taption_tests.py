@@ -77,7 +77,11 @@ def normalize_lane(raw: dict[str, Any], fallback_name: str) -> dict[str, Any]:
     return {"lane": lane, "status": str(raw.get("status", "")), "counts": counts, "per_test": per_test}
 
 
-def lane_verdict(counts: dict[str, int]) -> str:
+def lane_verdict(counts: dict[str, int], status: str = "") -> str:
+    # A preflight-blocked lane (missing fixture/permission prerequisite) is
+    # reported as blocked, never as product failures (DEX-198/200).
+    if status == "blocked":
+        return "blocked"
     executed = counts["passed"] + counts["failed"]
     if counts["failed"] > 0:
         return "fail"
@@ -105,21 +109,28 @@ def load_lane_summaries(report_root: Path) -> list[dict[str, Any]]:
 def aggregate(lanes: list[dict[str, Any]]) -> dict[str, Any]:
     totals = {key: 0 for key in COUNT_KEYS}
     lane_reports = []
+    verdicts = []
     for lane in lanes:
         for key in COUNT_KEYS:
             totals[key] += lane["counts"][key]
+        verdict = lane_verdict(lane["counts"], lane.get("status", ""))
+        verdicts.append(verdict)
         lane_reports.append({
             "lane": lane["lane"],
-            "verdict": lane_verdict(lane["counts"]),
+            "verdict": verdict,
             "counts": lane["counts"],
             "per_test": lane["per_test"],
         })
 
+    # Overall precedence: a real failure dominates; then a blocked prerequisite
+    # (distinct from failure); then empty; else pass.
     if not lanes:
         overall = "no_lanes"
-    elif totals["failed"] > 0 or totals["unknown"] > 0:
+    elif "fail" in verdicts:
         overall = "fail"
-    elif totals["passed"] == 0:
+    elif "blocked" in verdicts:
+        overall = "blocked"
+    elif all(v == "empty" for v in verdicts):
         overall = "empty"
     else:
         overall = "pass"
@@ -131,6 +142,7 @@ def render_markdown(summary: dict[str, Any], run_id: str) -> str:
     badge = {
         "pass": "✅ PASS",
         "fail": "❌ FAIL",
+        "blocked": "🚧 BLOCKED (missing prerequisite, not a product failure)",
         "empty": "⚪ EMPTY (nothing executed)",
         "no_lanes": "⚪ NO LANES (no *-lane-summary.json found)",
     }.get(summary["overall"], summary["overall"].upper())
@@ -198,7 +210,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if summary["overall"] == "fail":
         return 1
-    if args.require_executed and summary["overall"] in ("empty", "no_lanes"):
+    if args.require_executed and summary["overall"] in ("empty", "no_lanes", "blocked"):
         return 3
     return 0
 

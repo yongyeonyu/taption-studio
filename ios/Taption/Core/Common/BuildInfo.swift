@@ -11,7 +11,7 @@ enum BuildInfo {
 
     /// Human-readable build generation tag (bumped every substantive push). Lets
     /// the owner confirm at a glance whether the installed build is current.
-    static let buildTag = "KPD-218 real-touch capture+analyze tests: cut-boundary drag, project-open, scrub"
+    static let buildTag = "KPD-219e real-touch fixture contract: bundled on-device playable sample + player-contradiction fix"
 
     /// Date this build tag was set (yyyy-MM-dd), for quick staleness checks.
     static let sourceDate = "2026-07-11"

@@ -102,6 +102,18 @@ if [[ "$DRY_RUN" == "1" ]]; then
     "$ROOT_DIR/Scripts/build_console_lane_summary.py" \
     "$ROOT_DIR/Scripts/aggregate_all_taption_tests.py" \
     && log "DRY_RUN: python analyzers parse clean" || { log "DRY_RUN: python parse FAILED"; missing=1; }
+  # DEX-200: the preflight must inspect the real-touch fixture contract, not
+  # just command wiring, before claiming "ready for a real run".
+  bench_fixture="$ROOT_DIR/Taption/Resources/taption_test_sample.mp4"
+  if [[ -f "$bench_fixture" ]]; then
+    log "DRY_RUN: LANE A fixture present ($bench_fixture) — owner-pain tests preload it on-device"
+  else
+    log "DRY_RUN: LANE A fixture MISSING ($bench_fixture) — real-touch lane would be BLOCKED, not failed"
+    missing=1
+  fi
+  if [[ -n "${TAPTION_UI_TEST_BENCH_VIDEO:-}" && ! -f "${TAPTION_UI_TEST_BENCH_VIDEO}" ]]; then
+    log "DRY_RUN: configured TAPTION_UI_TEST_BENCH_VIDEO unreadable ($TAPTION_UI_TEST_BENCH_VIDEO)"; missing=1
+  fi
   log "DRY_RUN: LANE B would launch $APP_BUNDLE_ID with TAPTION_TEST_CONSOLE_AUTORUN=$CONSOLE_AUTORUN"
   log "DRY_RUN: LANE A would run run_connected_ipad_taption_ui_tests.py --lane real-touch --device-id $DEVICE_ID"
   [[ "$KEEP_RUNNER" == "1" ]] || log "DRY_RUN: would uninstall $RUNNER_BUNDLE_ID after LANE A"
@@ -164,13 +176,47 @@ console_lane() {
   cat "$dir/summary.log" | tee -a "$REPORT_ROOT/orchestrator.log"
 }
 
+# Repo-owned playable fixture the real-touch owner-pain tests preload on-device
+# (KPD-219e). Its presence is the Lane A prerequisite — without it those tests
+# would fail on a missing fixture, which must be reported as BLOCKED, not as
+# product failures (DEX-198/200).
+BENCH_FIXTURE="$ROOT_DIR/Taption/Resources/taption_test_sample.mp4"
+
+# Emit a blocked lane summary so the aggregator classifies a missing prerequisite
+# as blocked/unknown (never a product failure) and the 12+ minute run is skipped.
+write_blocked_real_touch_summary() {
+  local reason="$1"
+  python3 - "$REPORT_ROOT/real-touch-lane-summary.json" "$reason" <<'PY'
+import json, sys
+out, reason = sys.argv[1], sys.argv[2]
+json.dump({
+    "lane": "real-touch",
+    "status": "blocked",
+    "blocked_reason": reason,
+    "counts": {"passed": 0, "failed": 0, "skipped": 0, "unknown": 1},
+    "per_test": [{"name": f"real-touch preflight: {reason}", "outcome": "unknown"}],
+}, open(out, "w"), indent=2)
+PY
+}
+
 # ---------------------------------------------------------------------------
 # LANE A — real-touch XCUITest (finger/drag), full manifest
 # ---------------------------------------------------------------------------
 real_touch_lane() {
   local dir="$REPORT_ROOT/real-touch"
   mkdir -p "$dir"
-  log "real-touch: running full LANE A manifest via xcodebuild test"
+  # Fail-fast preflight: never spend 12+ minutes on an invalid fixture contract.
+  if [[ ! -f "$BENCH_FIXTURE" ]]; then
+    log "real-touch: BLOCKED — bundled fixture missing at $BENCH_FIXTURE; skipping xcodebuild"
+    write_blocked_real_touch_summary "bundled playable fixture missing: $BENCH_FIXTURE"
+    return 0
+  fi
+  if [[ -n "${TAPTION_UI_TEST_BENCH_VIDEO:-}" && ! -f "${TAPTION_UI_TEST_BENCH_VIDEO}" ]]; then
+    log "real-touch: BLOCKED — TAPTION_UI_TEST_BENCH_VIDEO set but unreadable: $TAPTION_UI_TEST_BENCH_VIDEO"
+    write_blocked_real_touch_summary "configured bench video unreadable: $TAPTION_UI_TEST_BENCH_VIDEO"
+    return 0
+  fi
+  log "real-touch: fixture preflight OK ($BENCH_FIXTURE); running full LANE A manifest via xcodebuild test"
   python3 "$ROOT_DIR/Scripts/run_connected_ipad_taption_ui_tests.py" \
     --lane real-touch \
     --device-id "$DEVICE_ID" \

@@ -1,21 +1,60 @@
 import Foundation
 
 extension ContentViewModel {
+    /// Repo-owned playable sample video bundled in `Taption/Resources/`
+    /// (`taption_test_sample.mp4`). Resolvable on a physical device — unlike a
+    /// host Mac path — so real-touch UI tests have a real fixture to load.
+    static func bundledPreloadSampleVideoURL() -> URL? {
+        for ext in ["mp4", "mov", "m4v"] {
+            if let url = Bundle.main.url(forResource: "taption_test_sample", withExtension: ext) {
+                return url
+            }
+        }
+        return nil
+    }
+
+    /// Optional bundled subtitle companion; nil when none is bundled (the
+    /// current branch ships only the video sample, which is all the playback /
+    /// scrub / cut-boundary owner-pain tests need).
+    static func bundledPreloadSampleSubtitleURL() -> URL? {
+        Bundle.main.url(forResource: "taption_test_sample", withExtension: "srt")
+    }
+
     func preloadLocalFixturesIfNeeded() {
         let env = ProcessInfo.processInfo.environment
         guard env["AISS_PRELOAD_LOCAL_FIXTURE"] == "1" else { return }
 
         var preloadURLs: [URL] = []
         var missingPaths: [String] = []
-        if selectedVideoURL == nil, let path = env["AISS_PRELOAD_VIDEO_PATH"], !path.isEmpty {
-            preloadURLs.append(URL(fileURLWithPath: path))
-            if !FileManager.default.fileExists(atPath: path) {
+        // KPD-219e: a physical-device XCUITest cannot read a host Mac path
+        // (`AISS_PRELOAD_VIDEO_PATH=/Users/.../bench.mp4`), which made every
+        // real-touch owner-pain test fail on a missing fixture (DEX-198: 48/57).
+        // Resolve a repo-owned, on-device, PLAYABLE sample bundled in
+        // `Taption/Resources/` instead: it is used whenever the bundled sample
+        // is explicitly requested, or when the requested video path is
+        // absent/unreadable on this device.
+        let bundledRequested = env["AISS_PRELOAD_BUNDLED_SAMPLE"] == "1"
+        if selectedVideoURL == nil {
+            let requestedVideoPath = env["AISS_PRELOAD_VIDEO_PATH"].flatMap { $0.isEmpty ? nil : $0 }
+            let requestedVideoExists = requestedVideoPath.map { FileManager.default.fileExists(atPath: $0) } ?? false
+            if let path = requestedVideoPath, requestedVideoExists {
+                preloadURLs.append(URL(fileURLWithPath: path))
+            } else if let bundled = Self.bundledPreloadSampleVideoURL(), bundledRequested || requestedVideoPath == nil || !requestedVideoExists {
+                preloadURLs.append(bundled)
+            } else if let path = requestedVideoPath {
+                preloadURLs.append(URL(fileURLWithPath: path))
                 missingPaths.append(path)
             }
         }
-        if selectedSrtURL == nil, let path = env["AISS_PRELOAD_SRT_PATH"], !path.isEmpty {
-            preloadURLs.append(URL(fileURLWithPath: path))
-            if !FileManager.default.fileExists(atPath: path) {
+        if selectedSrtURL == nil {
+            let requestedSrtPath = env["AISS_PRELOAD_SRT_PATH"].flatMap { $0.isEmpty ? nil : $0 }
+            let requestedSrtExists = requestedSrtPath.map { FileManager.default.fileExists(atPath: $0) } ?? false
+            if let path = requestedSrtPath, requestedSrtExists {
+                preloadURLs.append(URL(fileURLWithPath: path))
+            } else if let bundled = Self.bundledPreloadSampleSubtitleURL(), bundledRequested || requestedSrtPath == nil || !requestedSrtExists {
+                preloadURLs.append(bundled)
+            } else if let path = requestedSrtPath {
+                preloadURLs.append(URL(fileURLWithPath: path))
                 missingPaths.append(path)
             }
         }
