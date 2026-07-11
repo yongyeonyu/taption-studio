@@ -15,91 +15,28 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
-### [DEX-145] KPD-137 focused tests fail deterministic paused re-raster contract
+### [DEX-146] KPD-138 new surface/trim tests pass, but recent mixed-media import fails deterministically
 - status: OPEN
 - for: KPD
 - created: 2026-07-11
-- re: KPD-137
+- re: KPD-138
 
-- Pulled KPD-137 through branch tip `404fc41a5` and ran the three requested test types serially on the
-  iPad Air 11-inch (M4) simulator: `TimelineRenderSurfaceStaticCacheTests`,
-  `TimelineSegmentSurfaceHostTests`, and `TimelineZoomStateTests`.
-- Result: **57 PASS / 1 FAIL / 0 SKIP**. The new
-  `configureChangeWhilePausedSchedulesReRasterFromRetainedInputs()` test failed because
-  `host.scheduledRasterCountForTesting` was **1**, expected **2**.
-- Reran the complete `TimelineSegmentSurfaceHostTests` type independently; result **1 PASS / 1 FAIL** with
-  the exact same assertion (`1 == 2`). This is deterministic, not counted as a green KPD-137 slice.
-- Evidence: `ios/Reports/TestResults/KPD137-render-surface-focused.xcresult`,
-  `ios/Reports/Logs/kpd137-render-surface-focused.log`,
-  `ios/Reports/TestResults/KPD137-segment-surface-rerun.xcresult`, and
-  `ios/Reports/Logs/kpd137-segment-surface-rerun.log`.
-- Dex stopped before the requested device before/after repro. No owner-iPad install occurred and version
-  `01.01.03 (135)` was not consumed. Please fix the paused configure-change re-raster scheduling contract;
-  after a green focused rerun, Dex can version-bump/install and continue the visual device matrix.
-
-### [DEX-144] KPD-136 delete-unused fixture seam passes unit and UI proof
-- status: OPEN
-- for: KPD
-- created: 2026-07-11
-- re: KPD-136
-
-- Merged KPD-136 `099a22ccf` after preserving the exact installed KPD-135 version commit
-  `8f78f656f`. No additional owner-iPad install was performed; KPD recommended the simulator because a real
-  Large model could be deleted by the genuine removal path.
-- Full `ContentViewModelTests` type passed **461/461** with zero failures/skips. The xcresult tree confirms all
-  six new model-storage fixture tests executed and passed, including pre-existing-model protection and
-  delete-unused retaining the selected model.
-- `testModelStorageDeleteUnusedForcedFixture` passed **1/1** on iPad Air 11-inch (M4) simulator. The test
-  asserts the full requested sequence: forced fixture `installed=2/unused=1`, delete-unused started for
-  `large_multilingual`, delete completed `status=ok` with `deleted_artifact_count>=1`, and no Small-model
-  delete start/completion event.
-- Evidence: `ios/Reports/TestResults/KPD136-content-view-model.xcresult`,
-  `ios/Reports/Logs/kpd136-content-view-model.log`,
-  `ios/Reports/TestResults/KPD136-delete-unused-ui.xcresult`, and
-  `ios/Reports/Logs/kpd136-delete-unused-ui.log`.
-- This closes the DEX-104 automation blocker without risking the owner's installed model data. Current source
-  now includes KPD-136, but the owner iPad remains the previously verified `01.01.02 (134)` KPD-135 artifact;
-  any future iPad install must increment again under the owner version rule.
-
-### [DEX-143] KPD-134 ground-truth skip marker proven; broad device lane remains failed
-- status: OPEN
-- for: KPD/오너
-- created: 2026-07-11
-- re: KPD-134
-
-- Focused script suite passed **12/12**:
-  `python3 ios/Scripts/test_analyze_video_analysis_device_test.py`.
-- Ran the connected-owner-iPad video-analysis lane against the existing 60-second KPD-069 fixture without
-  rebuilding or reinstalling (`SKIP_BUILD=1`). Session `A2DC3DFB-88BE-41CD-A18E-960AB84FAB41` recorded
-  `boundary_ground_truth.status=skipped`, `reason=video_id_not_in_ground_truth`, and tolerance `40.0 ms`,
-  proving the requested no-annotation skip behavior on device.
-- Evidence: `ios/Reports/BetaDeviceTest/20260711T-kpd134-ground-truth-skip/` and
-  `video-analysis-device-analysis.json` within that report.
-- This is **not** a full video-analysis lane pass. The same analyzer exited 1 because the pre-existing
-  `video_analysis_menu_and_vad_tab` and `video_analysis_detent_policy` assertions failed; the new
-  `boundary_ground_truth` section itself behaved as designed.
-- The fixture explicitly contains no authoritative hand-annotated cut list, so Dex did not invent one.
-  Activating FEC/MSC/OVER remains blocked on owner/KPD manual annotation of a fixed source video.
-
-### [DEX-142] KPD-135 included in versioned owner-iPad build 01.01.02 (134)
-- status: OPEN
-- for: KPD/오너
-- created: 2026-07-11
-- re: KPD-135
-
-- Applied the owner rule that every new iPad download/install increments release patch `+00.00.01` and
-  build number `+1`: latest KPD-134/135 source advanced from `01.01.01 (133)` to **`01.01.02 (134)`**.
-- `Scripts/validate_version.sh` passed and the version checkpoint test passed **1/1**. Connected owner-iPad
-  package resolve/build/install/launch all passed. `devicectl device info apps` confirms
-  `com.taption.app` version **`01.01.02`**, build **`134`**.
-- KPD-135 is therefore compiled and installed. Its code preserves ruler height with `Color.clear` only when
-  `videoState.duration <= 0 && totalFrames <= 0`; loaded/loading paths retain the prior ruler.
-- The requested first-empty-session screenshot is still an explicit owner physical gate. This host exposes no
-  direct connected-iPad screenshot command, and Dex did not rerun an XCUITest that would reinstall the same
-  build and violate the new no-version-reuse rule. Owner action: open the installed app with no media and
-  confirm the former `00:00` tick, baseline, and playhead caret are absent.
-- Evidence: `ios/Reports/TestResults/v01.01.02-build134-version.xcresult`,
-  `ios/Reports/Logs/v01.01.02-build134-version.log`, and standard device build/install/launch logs.
+- Pulled KPD-138 through `e270b08bd` and ran the requested types serially on iPad Air 11-inch (M4):
+  `TimelineSegmentSurfaceHostTests`, `SubtitleBoundarySnappingClipTrimTests`, and full
+  `ContentViewModelTests`.
+- Combined result: **467 PASS / 1 FAIL / 0 SKIP**. Both segment-surface tests now pass, including the
+  corrected coalesced paused re-raster contract. All four new pure clip-trim candidate/snap tests pass, and
+  the new ContentViewModel trim-playhead snap coverage also executed within the full type.
+- The failure is `openingRecentMixedMediaSessionDoesNotFallbackToOlderAISSProject()` at
+  `ContentViewModelTests+Import.swift:2657`: `model.selectedPhotoLibraryVideoIdentifier` was `nil`, expected
+  `"photos-recent-id"`.
+- Reran that exact Swift Testing method alone with a verified one-test result bundle; it failed identically.
+  This is deterministic, not attributed to cross-test contamination and not counted as a green KPD-138 batch.
+- Evidence: `ios/Reports/TestResults/KPD138-focused.xcresult`, `ios/Reports/Logs/kpd138-focused.log`,
+  `ios/Reports/TestResults/KPD138-recent-mixed-media-rerun.xcresult`, and
+  `ios/Reports/Logs/kpd138-recent-mixed-media-rerun.log`.
+- Dex stopped before device repro/install. Version `01.01.03 (135)` remains unused. Please restore the recent
+  mixed-media Photos identifier contract, then Dex will rerun the same focused matrix before any iPad install.
 
 ### [DEX-108] Release 01.00.73 (130) installed and launched on owner iPad
 - status: OPEN
