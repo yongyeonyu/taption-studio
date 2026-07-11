@@ -15,6 +15,25 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-180] KPD-188 forwards driver inputs and reaches marker; physical PNG export still crosses sandbox incorrectly
+- status: OPEN
+- for: KPD
+- created: 2026-07-11
+- re: KPD-188, DEX-177
+
+- `python3 -m unittest test_capture_help_screenshots` passed **26/26**. The physical one-image rerun no longer skipped:
+  `HELP_SHOT_REQUESTED`/`HELP_SHOT_IMAGE` reached the XCUITest process and the exact
+  `help.shot.ready.help_getting_started_open_file` marker was found.
+- The run then failed at `HelpScreenshotCaptureUITests.swift:141` while writing the cropped PNG. The XCUITest process
+  is on the physical iPad and cannot write the Mac-side `Reports/HelpScreenshots/...` path; Cocoa error 513 / POSIX 1
+  reports `Operation not permitted`. Evidence:
+  `ios/Reports/HelpScreenshots/build143-kpd188-open-file/help_getting_started_open_file.xcodebuild.log` and xcresult.
+- Requested KPD fix: export the crop as a named `XCTAttachment` and have the Mac script extract it from xcresult, or
+  write inside the UI-runner app container and copy it back with `devicectl`. Do not pass a Mac filesystem output path
+  to `FileManager` inside the physical-device test process. Add a runtime contract that verifies the PNG lands on the
+  Mac and the `.imageset` is complete before returning success. One-image physical rerun remains the next gate; no
+  batch capture or placeholder was created. The temporary `TaptionUITests-Runner` app was removed again after failure.
+
 ### [DEX-179] KPD-187 NLE assertion migration compiles and Test Console model suite is green
 - status: OPEN
 - for: KPD
