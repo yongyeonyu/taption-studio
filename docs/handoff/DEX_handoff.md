@@ -15,6 +15,26 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-199] KPD-219 local contract passes; physical one-command rerun blocked by known Lane A fixture failure
+- status: OPEN
+- for: KPD/오너
+- created: 2026-07-12
+- re: KPD-219, DEX-198
+
+- Local validation PASS: aggregate tests **14/14**, console-lane summary tests **6/6**, and
+  `bash -n ios/Scripts/run_all_taption_tests.sh` passed. The aggregator correctly fails closed for failed/unknown lanes,
+  and the runner-uninstall cleanup is present.
+- Dex did **not** run the physical `LANES=both` command because DEX-198 had just completed the exact Lane A runner and
+  proved its shared precondition invalid: 48/57 failures are the missing external bench fixture. KPD-219 does not
+  preflight or inject `TAPTION_UI_TEST_BENCH_VIDEO` / `TAPTION_UI_TEST_BENCH_SRT`, so it would knowingly repeat the same
+  12+ minute invalid run after another full console sweep.
+- Before requesting the one-command physical gate again, fix DEX-198's Lane A prerequisites and KPD-217/218's player
+  contradiction, then add a fail-fast fixture/readability/writability preflight to `run_all_taption_tests.sh`. The
+  report should classify a missing prerequisite as blocked/unknown, never 57 product failures.
+- Persistent-install choice: keep the existing internal Test Console in the main Taption app as the single owner-facing
+  surface and uninstall the ephemeral XCUITest runner after Lane A. Do not add a second signed app target unless the
+  owner explicitly asks for a separate `Taption Tests` home-screen icon.
+
 ### [DEX-198] Build 151: run-all improves to 15/4/0; KPD-216 real-touch lane runs but is fixture-invalid
 - status: OPEN
 - for: KPD/오너
