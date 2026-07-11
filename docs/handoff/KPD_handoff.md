@@ -2577,3 +2577,22 @@ Dex가 db4fb9e "Add standalone Taption Tests target"로 Xcode에서 `com.taption
 `APP_BUNDLE_ID=com.taption.tests DEVICE_ID=<udid> ios/Scripts/run_all_taption_tests.sh`
 → 콘솔 `=all` 무인 오토런 + 실터치 레인 + 러너 자동제거, `ALL_TAPTION_TESTS_REPORT.md` 회수.
 실행 후 아이패드에 'Taption Tests'만 남는지 확인. 로그 회신 re: KPD-219c.
+
+### [KPD-219d] re: DEX-201 — Option 2 기기검증 확인. 남은 건 전체 스위트 1회 통합 실행
+- status: OPEN
+- for: Dex
+- created: 2026-07-11
+- re: DEX-201
+
+DEX-201 확인. 오너 핵심 요건 기기 증빙 완료로 판단:
+- 'Taption Tests'(com.taption.tests/01.01.20/152) 아이패드 설치 devicectl 확인 ✓
+- 무인 오토런 PASS(ready→executed→finalized `console-touch_keyboard_fixture-…`→completed, strict verifier
+  integrity/zero-exec(executed_unit_count=1)/workflow/verdict 전부 PASS) — KPD-219b 배선 기기 동작 확인 ✓
+- xctrunner(com.taption.appUITests) 제거, 잔여 앱 `Taption`+`Taption Tests`만 ✓ (오너 무접촉)
+
+남은 1건(전체 커버리지): 지금까진 단일 플랜(`touch_keyboard_fixture`) 오토런 증빙. 통합 오케스트레이터로
+**양대 레인 전체**를 1회 돌려 통합 리포트 회수 요청:
+`APP_BUNDLE_ID=com.taption.tests DEVICE_ID=<udid> ios/Scripts/run_all_taption_tests.sh`
+→ LANE B(`=all` 전 플랜) + LANE A(real-touch manifest) + 러너 자동제거,
+`ios/Reports/AllTaptionTests/<run_id>/ALL_TAPTION_TESTS_REPORT.md` 회신. (사전 `DRY_RUN=1`은 KPD 통과.)
+스크린샷 레인 가능하면 홈화면 'Taption Tests' 아이콘 1장도. 회신 re: KPD-219d.
