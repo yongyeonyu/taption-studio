@@ -317,6 +317,8 @@ struct TestConsoleRootView: View {
 
 struct TestConsoleView: View {
     @StateObject private var controller = TestConsoleController()
+    /// Dismisses the presented console sheet (used to auto-close after autorun).
+    @Environment(\.dismiss) private var dismiss
     /// DEX-175: raw autorun flag value threaded from the launch seam (nil for
     /// normal owner-tap use, which leaves every autorun path inert).
     var autorunFlagValue: String? = nil
@@ -458,6 +460,14 @@ struct TestConsoleView: View {
                 autorunMarkerID = TestConsoleAutorunSeam.completedMarkerID(for: plan)
             }
         }
+        // Owner request: auto-close the Taption Tests window once the autorun
+        // finishes. Wait briefly first so the completion marker/aggregate stays
+        // observable (Dex's marker-wait reads it) and the owner sees the final
+        // state, then dismiss the presented console sheet. Only the autorun path
+        // reaches here (guarded by `autorunActive`), so manual owner use is
+        // never auto-dismissed.
+        try? await Task.sleep(nanoseconds: 2_500_000_000)
+        dismiss()
     }
 
     private var buildHeaderSection: some View {
