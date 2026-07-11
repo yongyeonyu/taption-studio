@@ -190,6 +190,66 @@ class AnalyzeBetaDeviceTestTests(unittest.TestCase):
         self.assertEqual(payload["background_cut_detection_app_logic_failure_count"], 1)
         self.assertIn("assertion_failure_count_1", payload["failures"])
 
+    def test_stt_needs_bundled_speech_sample_skip_is_intentional(self) -> None:
+        # An STT real-recognition plan over the synthetic SILENT fixture with no
+        # bundled speech sample records a terminal `skipped` /
+        # `needs_bundled_speech_sample`. Its own pre-skip failed live-snapshot
+        # assertion must NOT fail the verdict (is_intentional_skip exemption),
+        # mirroring the AV1 `needs_bundled_av1_asset` skip.
+        result = self.run_analyzer([
+            {
+                "assertion": "stt_installed_small_live_subtitle_snapshot",
+                "event": "beta_device_test_assertion",
+                "status": "waiting",
+                "visible_generated_row_count": 0,
+                "workflow": "stt_installed_small_prewarm",
+            },
+            {
+                "event": "beta_device_test_stt_installed_small_prewarm_completed",
+                "reason": "needs_bundled_speech_sample",
+                "status": "skipped",
+                "workflow": "stt_installed_small_prewarm",
+            },
+            {
+                "event": "beta_device_test_completed",
+                "reason": "needs_bundled_speech_sample",
+                "status": "skipped",
+                "workflow": "stt_installed_small_prewarm",
+            },
+        ])
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["failures"], [])
+
+    def test_stt_needs_installed_whisper_model_skip_is_intentional(self) -> None:
+        # No installed Whisper model (runtime download unavailable/offline): the
+        # STT plan records a terminal `skipped` / `needs_installed_whisper_model`.
+        result = self.run_analyzer([
+            {
+                "assertion": "stt_installed_small_model_available",
+                "event": "beta_device_test_assertion",
+                "status": "failed",
+                "workflow": "stt_large_document_picker_repro",
+            },
+            {
+                "event": "beta_device_test_stt_installed_small_prewarm_completed",
+                "reason": "needs_installed_whisper_model",
+                "status": "skipped",
+                "workflow": "stt_large_document_picker_repro",
+            },
+            {
+                "event": "beta_device_test_completed",
+                "reason": "needs_installed_whisper_model",
+                "status": "skipped",
+                "workflow": "stt_large_document_picker_repro",
+            },
+        ])
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["failures"], [])
+
     def test_close_indicator_visual_contract_accepts_red_dim_behind_x(self) -> None:
         result = self.run_analyzer([
             self.close_indicator_visual_contract_assertion(),

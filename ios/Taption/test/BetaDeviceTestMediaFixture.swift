@@ -219,6 +219,21 @@ nonisolated enum BetaDeviceTestMediaFixture {
         return false
     }
 
+    /// True when a real shared speech sample is bundled. The STT real-recognition
+    /// plans use this to decide between an honest `needs_bundled_speech_sample`
+    /// skip (no asset → the synthetic fixture is deterministic SILENCE, so live
+    /// recognition yields an empty transcript) and running the real, strict
+    /// non-empty-transcript assertion (asset present). Checks the shared sample
+    /// base name (NOT the AV1-specific one).
+    static func hasBundledSpeechSample() -> Bool {
+        for ext in bundledSampleExtensions {
+            if Bundle.main.url(forResource: sharedBundledSampleBaseName, withExtension: ext) != nil {
+                return true
+            }
+        }
+        return false
+    }
+
     private static func bundledSampleBaseNames(for plan: BetaDeviceTestPlan) -> [String] {
         switch plan {
         case .av1Route, .av1CancelCleanup:

@@ -270,7 +270,9 @@ nonisolated enum BetaDeviceTestRunStore {
             // An intentional needs-asset skip is terminal-but-not-failed: there is
             // no `.skipped` lifecycle state, so it is reported as `.completed` with
             // a distinct reason (so it does not count toward the aggregate's fail
-            // tally yet stays honest in the run.json). Only the AV1 plans emit it.
+            // tally yet stays honest in the run.json). The AV1 plans
+            // (needs_bundled_av1_asset) and the STT real-recognition plans
+            // (needs_installed_whisper_model / needs_bundled_speech_sample) emit it.
             if terminalCompletedStatus == Self.intentionalSkipStatus {
                 return Outcome(status: .completed, reason: "skipped_needs_bundled_asset")
             }
