@@ -1,0 +1,20 @@
+{
+  "schema": "taption_cut_boundary_ground_truth_v1",
+  "notes": [
+    "Ground-truth cut-boundary fixture for the video-analysis device proof gate (ACTION_ITEMS R5 step 3).",
+    "Keys of `videos` are matched against the `source_name` field of cut_boundary_manual_vad_candidate_verified automation events (exact match, then basename match).",
+    "`expected_cut_frames` are SOURCE-FPS frame indices of hand-annotated true cut boundaries; `source_fps` is the clip's normalized source fps and is used to convert frame errors to milliseconds.",
+    "Gate semantics (analyze_video_analysis_device_test.py --boundary-ground-truth): a run FAILS when any expected cut is missed (MSC>0), over-detections exceed --boundary-over-detection-threshold (default 0), or mean/max matched-boundary error exceeds the effective tolerance max(--boundary-tolerance-ms, one source frame).",
+    "When the run's video id has no entry in `videos`, the gate SKIPS (summary marker boundary_ground_truth.status=skipped) — it fails closed only when ground truth IS provided for the run's video.",
+    "STATUS: TEMPLATE ONLY. No authoritative cut list for taption_kpd069_video_analysis_60 exists in-repo: that media is an externally supplied mp4, and the clip id suffix `_cut_2700` records the forced NLE multiclip midpoint split (AISS_FORCE_NLE_MULTICLIP_FIXTURE, durationFrames/2), not a detector-verified scene cut. Populate `videos` from hand annotation before relying on this gate (build-128 lesson: the 100%-veto regression shipped because no ground-truth fixture existed).",
+    "NDS (noise-as-speech / near-duplicate suppression) is intentionally NOT reported: the current automation events carry no NMS/suppression fields, so it cannot be derived honestly."
+  ],
+  "template_example": {
+    "taption_kpd069_video_analysis_60.mp4": {
+      "source_fps": 30.0,
+      "expected_cut_frames": [900, 1800, 2700, 3600, 4500],
+      "annotation_source": "hand-annotated <who/when/tool>"
+    }
+  },
+  "videos": {}
+}

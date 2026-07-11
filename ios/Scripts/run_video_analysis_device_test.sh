@@ -41,6 +41,17 @@ analyzer_args=(
 if [[ -s "$input_log" ]]; then
   analyzer_args+=(--input "$input_log")
 fi
+# Cut-boundary accuracy gate (ACTION_ITEMS R5 step 3): when a ground-truth
+# fixture exists, hand it to the analyzer. The analyzer itself SKIPS unless the
+# run's video id has an entry in the fixture, and fails closed when it does.
+BOUNDARY_GROUND_TRUTH="${BOUNDARY_GROUND_TRUTH:-$ROOT_DIR/Scripts/fixtures/cut_boundary_ground_truth.json}"
+if [[ -s "$BOUNDARY_GROUND_TRUTH" ]]; then
+  analyzer_args+=(
+    --boundary-ground-truth "$BOUNDARY_GROUND_TRUTH"
+    --boundary-tolerance-ms "${BOUNDARY_TOLERANCE_MS:-40}"
+    --boundary-over-detection-threshold "${BOUNDARY_OVER_DETECTION_THRESHOLD:-0}"
+  )
+fi
 if [[ -s "$latest_log" && -n "$log_package" && -s "$log_package" ]]; then
   python3 "$ROOT_DIR/Scripts/analyze_video_analysis_device_test.py" "${analyzer_args[@]}" \
     | tee "$REPORT_DIR/video-analysis-device-analysis.txt" || analysis_status=$?

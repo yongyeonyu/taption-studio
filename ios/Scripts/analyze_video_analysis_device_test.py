@@ -66,7 +66,186 @@ def storage_audit(text: str) -> dict[str, Any]:
     }
 
 
-def analyze(latest: Path, input_log: Path | None, log_package: Path) -> dict[str, Any]:
+BOUNDARY_CANDIDATE_EVENT = "cut_boundary_manual_vad_candidate_verified"
+BOUNDARY_ACCEPTED_STATUSES = {"confirmed", "audio_confirmed", "refine_pending"}
+
+
+def load_boundary_ground_truth(path: Path) -> dict[str, Any] | None:
+    """Load a taption_cut_boundary_ground_truth_v1 file; None when unreadable."""
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    if not isinstance(payload, dict) or not isinstance(payload.get("videos"), dict):
+        return None
+    return payload
+
+
+def detected_boundaries(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Unique accepted cut-boundary detections (frame-deduped, frame-sorted)."""
+    by_frame: dict[int, dict[str, Any]] = {}
+    for record in event_records(records, BOUNDARY_CANDIDATE_EVENT):
+        if record.get("status") not in BOUNDARY_ACCEPTED_STATUSES:
+            continue
+        frame = int_field(record, "timeline_frame")
+        if frame is None:
+            continue
+        by_frame.setdefault(frame, record)
+    return [by_frame[frame] for frame in sorted(by_frame)]
+
+
+def match_ground_truth_entry(
+    ground_truth: dict[str, Any], records: list[dict[str, Any]]
+) -> tuple[str, dict[str, Any]] | None:
+    videos = ground_truth.get("videos")
+    if not isinstance(videos, dict):
+        return None
+    source_names: list[str] = []
+    for record in event_records(records, BOUNDARY_CANDIDATE_EVENT):
+        name = record.get("source_name")
+        if isinstance(name, str) and name and name not in source_names:
+            source_names.append(name)
+    for video_id, entry in videos.items():
+        if not isinstance(entry, dict):
+            continue
+        for name in source_names:
+            if name == video_id or Path(name).name == Path(video_id).name:
+                return video_id, entry
+    return None
+
+
+def evaluate_boundary_ground_truth(
+    records: list[dict[str, Any]],
+    ground_truth_path: Path,
+    tolerance_ms: float,
+    over_detection_threshold: int,
+) -> tuple[dict[str, Any], list[str]]:
+    """FEC/MSC/OVER boundary-accuracy gate against a ground-truth fixture.
+
+    NDS (noise-as-speech / near-duplicate suppression) is deliberately omitted:
+    the automation events carry no NMS/suppression fields to derive it from.
+    Returns (summary_section, failures).
+    """
+    failures: list[str] = []
+    section: dict[str, Any] = {
+        "ground_truth_path": str(ground_truth_path),
+        "tolerance_ms": tolerance_ms,
+        "over_detection_threshold": over_detection_threshold,
+        "nds": None,
+        "nds_note": "not derivable: automation events carry no NMS/suppression fields",
+    }
+    if not ground_truth_path.exists():
+        section.update({"status": "skipped", "reason": "ground_truth_file_missing"})
+        return section, failures
+    ground_truth = load_boundary_ground_truth(ground_truth_path)
+    if ground_truth is None:
+        section.update({"status": "failed", "reason": "ground_truth_file_invalid"})
+        failures.append("boundary_ground_truth_file_invalid")
+        return section, failures
+    matched_entry = match_ground_truth_entry(ground_truth, records)
+    if matched_entry is None:
+        section.update({"status": "skipped", "reason": "video_id_not_in_ground_truth"})
+        return section, failures
+
+    video_id, entry = matched_entry
+    expected_frames = sorted(
+        int(frame)
+        for frame in entry.get("expected_cut_frames", [])
+        if isinstance(frame, (int, float)) and not isinstance(frame, bool)
+    )
+    detections = detected_boundaries(records)
+    fps = None
+    for record in detections:
+        value = record.get("source_fps")
+        if isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0:
+            fps = float(value)
+            break
+    if fps is None:
+        value = entry.get("source_fps")
+        fps = float(value) if isinstance(value, (int, float)) and value > 0 else 30.0
+    frame_duration_ms = 1000.0 / fps
+    # R5 gate: <=40 ms or <=1 source frame, whichever is larger.
+    effective_tolerance_ms = max(tolerance_ms, frame_duration_ms)
+
+    detected_frames = [int_field(record, "timeline_frame") for record in detections]
+    detected_frames = sorted(frame for frame in detected_frames if frame is not None)
+
+    # One-to-one nearest-first matching within the effective tolerance.
+    candidate_pairs = sorted(
+        (abs(detected - expected) * frame_duration_ms, expected, detected)
+        for expected in expected_frames
+        for detected in detected_frames
+    )
+    matched_expected: dict[int, tuple[int, float]] = {}
+    used_detected: set[int] = set()
+    for error_ms, expected, detected in candidate_pairs:
+        if error_ms > effective_tolerance_ms:
+            break
+        if expected in matched_expected or detected in used_detected:
+            continue
+        matched_expected[expected] = (detected, error_ms)
+        used_detected.add(detected)
+
+    per_boundary = []
+    for expected in expected_frames:
+        match = matched_expected.get(expected)
+        per_boundary.append(
+            {
+                "expected_frame": expected,
+                "detected_frame": match[0] if match else None,
+                "abs_error_ms": round(match[1], 3) if match else None,
+                "status": "matched" if match else "missed",
+            }
+        )
+    over_frames = [frame for frame in detected_frames if frame not in used_detected]
+    errors_ms = [match[1] for match in matched_expected.values()]
+    frame_error_count = sum(
+        1 for expected, (detected, _) in matched_expected.items() if detected != expected
+    )
+    mean_abs_error_ms = sum(errors_ms) / len(errors_ms) if errors_ms else 0.0
+    max_abs_error_ms = max(errors_ms) if errors_ms else 0.0
+    missed_count = len(expected_frames) - len(matched_expected)
+    over_count = len(over_frames)
+
+    if missed_count > 0:
+        failures.append(f"boundary_ground_truth_missed_cuts_{missed_count}")
+    if over_count > over_detection_threshold:
+        failures.append(
+            f"boundary_ground_truth_over_detections_{over_count}_exceeds_{over_detection_threshold}"
+        )
+    if errors_ms and mean_abs_error_ms > effective_tolerance_ms:
+        failures.append("boundary_ground_truth_mean_error_exceeds_tolerance")
+    if errors_ms and max_abs_error_ms > effective_tolerance_ms:
+        failures.append("boundary_ground_truth_max_error_exceeds_tolerance")
+
+    section.update(
+        {
+            "status": "failed" if failures else "passed",
+            "video_id": video_id,
+            "source_fps": fps,
+            "effective_tolerance_ms": round(effective_tolerance_ms, 3),
+            "expected_cut_count": len(expected_frames),
+            "detected_cut_count": len(detected_frames),
+            "per_boundary": per_boundary,
+            "fec": frame_error_count,
+            "mean_abs_error_ms": round(mean_abs_error_ms, 3),
+            "max_abs_error_ms": round(max_abs_error_ms, 3),
+            "msc": missed_count,
+            "over": over_count,
+            "over_detected_frames": over_frames,
+        }
+    )
+    return section, failures
+
+
+def analyze(
+    latest: Path,
+    input_log: Path | None,
+    log_package: Path,
+    boundary_ground_truth: Path | None = None,
+    boundary_tolerance_ms: float = 40.0,
+    boundary_over_detection_threshold: int = 0,
+) -> dict[str, Any]:
     records = read_jsonl(latest)
     input_records = read_jsonl(input_log) if input_log and input_log.exists() else []
     requested = event_records(records, "beta_device_test_requested")
@@ -166,6 +345,16 @@ def analyze(latest: Path, input_log: Path | None, log_package: Path) -> dict[str
         if expected_subtree not in audit.get("subtree_labels", []):
             warnings.append(f"storage_audit_subtree_absent_{expected_subtree}")
 
+    boundary_section: dict[str, Any] | None = None
+    if boundary_ground_truth is not None:
+        boundary_section, boundary_failures = evaluate_boundary_ground_truth(
+            session_records,
+            boundary_ground_truth,
+            boundary_tolerance_ms,
+            boundary_over_detection_threshold,
+        )
+        failures.extend(boundary_failures)
+
     return {
         "status": "passed" if not failures else "failed",
         "latest_log": str(latest),
@@ -191,6 +380,7 @@ def analyze(latest: Path, input_log: Path | None, log_package: Path) -> dict[str
         "wiped_all_count": len(wiped),
         "wiped_all_reasons": [record.get("reason") for record in wiped],
         "storage_audit": audit,
+        "boundary_ground_truth": boundary_section,
         "warnings": warnings,
         "failures": failures,
     }
@@ -202,9 +392,33 @@ def main() -> int:
     parser.add_argument("--input", type=Path)
     parser.add_argument("--log-package", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument(
+        "--boundary-ground-truth",
+        type=Path,
+        help="taption_cut_boundary_ground_truth_v1 JSON; enables the FEC/MSC/OVER boundary-accuracy gate",
+    )
+    parser.add_argument(
+        "--boundary-tolerance-ms",
+        type=float,
+        default=40.0,
+        help="max boundary error in ms; effective tolerance is max(this, one source frame)",
+    )
+    parser.add_argument(
+        "--boundary-over-detection-threshold",
+        type=int,
+        default=0,
+        help="max allowed over-detections (false-positive cuts) before the gate fails",
+    )
     args = parser.parse_args()
 
-    payload = analyze(args.latest, args.input, args.log_package)
+    payload = analyze(
+        args.latest,
+        args.input,
+        args.log_package,
+        boundary_ground_truth=args.boundary_ground_truth,
+        boundary_tolerance_ms=args.boundary_tolerance_ms,
+        boundary_over_detection_threshold=args.boundary_over_detection_threshold,
+    )
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     print(json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True))

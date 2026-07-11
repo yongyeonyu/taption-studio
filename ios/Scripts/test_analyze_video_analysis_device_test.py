@@ -108,5 +108,158 @@ class VideoAnalysisDeviceTestAnalyzerTests(unittest.TestCase):
         self.assertEqual(payload["wiped_all_reasons"], ["fixture_delete_path"])
 
 
+def boundary_records(frames: list[int], *, fps: float = 30.0, statuses: list[str] | None = None) -> list[dict[str, object]]:
+    session = "video-analysis-fixture"
+    rows: list[dict[str, object]] = []
+    for index, frame in enumerate(frames):
+        rows.append({
+            "event": "cut_boundary_manual_vad_candidate_verified",
+            "automation_session_id": session,
+            "source": "manual_vad_precise_detection",
+            "source_name": "taption_kpd069_video_analysis_60.mp4",
+            "status": statuses[index] if statuses else "confirmed",
+            "timeline_frame": frame,
+            "provisional_frame": frame,
+            "timeline_sec": frame / fps,
+            "source_fps": fps,
+            "total_frames": 5400,
+        })
+    return rows
+
+
+GROUND_TRUTH = {
+    "schema": "taption_cut_boundary_ground_truth_v1",
+    "videos": {
+        "taption_kpd069_video_analysis_60.mp4": {
+            "source_fps": 30.0,
+            "expected_cut_frames": [900, 2700, 4500],
+        }
+    },
+}
+
+
+class BoundaryGroundTruthGateTests(unittest.TestCase):
+    def analyze_with_ground_truth(
+        self,
+        detected_frames: list[int],
+        *,
+        ground_truth: dict[str, object] | None = GROUND_TRUTH,
+        statuses: list[str] | None = None,
+        tolerance_ms: float = 40.0,
+        over_threshold: int = 0,
+    ) -> dict[str, object]:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            rows = proof_records() + boundary_records(detected_frames, statuses=statuses)
+            latest = root / "latest.jsonl"
+            latest.write_text("\n".join(json.dumps(row) for row in rows) + "\n", encoding="utf-8")
+            input_log = root / "input.jsonl"
+            input_log.write_text(json.dumps({"touch_replay_source": "xcui_internal_two_finger_slice_replay"}) + "\n", encoding="utf-8")
+            package = root / "TaptionLogs-20260710.txt.gz"
+            with gzip.open(package, "wt", encoding="utf-8") as handle:
+                handle.write(package_text())
+            ground_truth_path = root / "cut_boundary_ground_truth.json"
+            if ground_truth is not None:
+                ground_truth_path.write_text(json.dumps(ground_truth), encoding="utf-8")
+            return MODULE.analyze(
+                latest,
+                input_log,
+                package,
+                boundary_ground_truth=ground_truth_path,
+                boundary_tolerance_ms=tolerance_ms,
+                boundary_over_detection_threshold=over_threshold,
+            )
+
+    def test_perfect_match_passes(self) -> None:
+        payload = self.analyze_with_ground_truth([900, 2700, 4500])
+        section = payload["boundary_ground_truth"]
+        self.assertEqual(section["status"], "passed")
+        self.assertEqual(payload["status"], "passed")
+        self.assertEqual(section["msc"], 0)
+        self.assertEqual(section["over"], 0)
+        self.assertEqual(section["fec"], 0)
+        self.assertEqual(section["mean_abs_error_ms"], 0.0)
+        # 30 fps: one frame is 33.33 ms, so the 40 ms floor is the gate.
+        self.assertAlmostEqual(section["effective_tolerance_ms"], 40.0)
+        self.assertIsNone(section["nds"])
+
+    def test_one_missed_cut_fails(self) -> None:
+        payload = self.analyze_with_ground_truth([900, 4500])
+        section = payload["boundary_ground_truth"]
+        self.assertEqual(payload["status"], "failed")
+        self.assertEqual(section["msc"], 1)
+        self.assertIn("boundary_ground_truth_missed_cuts_1", payload["failures"])
+        missed = [row for row in section["per_boundary"] if row["status"] == "missed"]
+        self.assertEqual([row["expected_frame"] for row in missed], [2700])
+
+    def test_one_over_detection_fails(self) -> None:
+        payload = self.analyze_with_ground_truth([900, 2700, 3300, 4500])
+        section = payload["boundary_ground_truth"]
+        self.assertEqual(payload["status"], "failed")
+        self.assertEqual(section["over"], 1)
+        self.assertEqual(section["over_detected_frames"], [3300])
+        self.assertIn("boundary_ground_truth_over_detections_1_exceeds_0", payload["failures"])
+
+    def test_offset_beyond_tolerance_fails_as_missed_plus_over(self) -> None:
+        # 2 frames at 30 fps = 66.7 ms > 40 ms effective tolerance.
+        payload = self.analyze_with_ground_truth([900, 2702, 4500])
+        section = payload["boundary_ground_truth"]
+        self.assertEqual(payload["status"], "failed")
+        self.assertEqual(section["msc"], 1)
+        self.assertEqual(section["over"], 1)
+
+    def test_offset_within_tolerance_passes(self) -> None:
+        # 1 frame at 30 fps = 33.3 ms < 40 ms effective tolerance.
+        payload = self.analyze_with_ground_truth([900, 2701, 4500])
+        section = payload["boundary_ground_truth"]
+        self.assertEqual(payload["status"], "passed")
+        self.assertEqual(section["msc"], 0)
+        self.assertEqual(section["over"], 0)
+        self.assertEqual(section["fec"], 1)
+        self.assertAlmostEqual(section["max_abs_error_ms"], 1000.0 / 30.0, places=2)
+
+    def test_rejected_detections_are_ignored(self) -> None:
+        payload = self.analyze_with_ground_truth(
+            [900, 2700, 4500, 5000],
+            statuses=["confirmed", "audio_confirmed", "refine_pending", "rejected"],
+        )
+        section = payload["boundary_ground_truth"]
+        self.assertEqual(section["status"], "passed")
+        self.assertEqual(section["detected_cut_count"], 3)
+
+    def test_absent_ground_truth_file_skips_gate(self) -> None:
+        payload = self.analyze_with_ground_truth([900], ground_truth=None)
+        section = payload["boundary_ground_truth"]
+        self.assertEqual(section["status"], "skipped")
+        self.assertEqual(section["reason"], "ground_truth_file_missing")
+        self.assertEqual(payload["status"], "passed")
+
+    def test_unlisted_video_id_skips_gate(self) -> None:
+        ground_truth = {"schema": "taption_cut_boundary_ground_truth_v1", "videos": {"other_video.mp4": {"source_fps": 30.0, "expected_cut_frames": [1]}}}
+        payload = self.analyze_with_ground_truth([900], ground_truth=ground_truth)
+        section = payload["boundary_ground_truth"]
+        self.assertEqual(section["status"], "skipped")
+        self.assertEqual(section["reason"], "video_id_not_in_ground_truth")
+        self.assertEqual(payload["status"], "passed")
+
+    def test_repo_template_fixture_skips_gate(self) -> None:
+        template = json.loads((SCRIPT.parent / "fixtures" / "cut_boundary_ground_truth.json").read_text(encoding="utf-8"))
+        self.assertEqual(template["schema"], "taption_cut_boundary_ground_truth_v1")
+        payload = self.analyze_with_ground_truth([900], ground_truth=template)
+        self.assertEqual(payload["boundary_ground_truth"]["status"], "skipped")
+
+    def test_no_ground_truth_argument_keeps_legacy_summary_shape(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            latest = root / "latest.jsonl"
+            latest.write_text("\n".join(json.dumps(row) for row in proof_records()) + "\n", encoding="utf-8")
+            package = root / "TaptionLogs-20260710.txt.gz"
+            with gzip.open(package, "wt", encoding="utf-8") as handle:
+                handle.write(package_text())
+            payload = MODULE.analyze(latest, None, package)
+        self.assertIsNone(payload["boundary_ground_truth"])
+        self.assertEqual(payload["status"], "passed")
+
+
 if __name__ == "__main__":
     unittest.main()
