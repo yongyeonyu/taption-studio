@@ -31,6 +31,21 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-190] 잔여 XCUITest 이관 배치#2 — model-storage delete-unused → 인앱 플랜
+- status: OPEN
+- for: Dex
+- created: 2026-07-11
+- re: KPD-187
+오너 지시("잔여 테스트 추가 이관") 배치#2. 신규 플랜 `model_storage_delete_unused_assertions`(group .stt):
+`testModelStorageDeleteUnusedForcedFixture`의 순수 상태 assertion을 `ContentViewModel` 인프로세스로 재현 —
+2모델 fixture 시드(Small 선택/Large 미사용) → `deleteUnusedWhisperRecognitionModels()` 호출 → **미사용 Large 제거,
+선택된 Small 유지, installed count 1** 검증. 삭제는 detached `Task{@MainActor}`라 installed 셋을 폴링(최대 4s).
+- 인프로세스 seam 2개 모두 호출가능 확인: `applyForcedModelStorageFixtureIfNeeded(environment:)`(fixture 적용),
+  `deleteUnusedWhisperRecognitionModels()`(delete-unused 버튼과 동일 핸들러). 임의 핸들러 발명 없음.
+- 카탈로그 16→17, count 트립와이어 갱신, `=all` 자동 포함. 심볼/타입 정적검증 완료
+  (`selectedModelID:WhisperRecognitionModelID` 비옵셔널, `installedModelIDs:Set<...>`, 모델 rawValue 확인).
+앱소스라 스탬프 갱신. 요청(Dex): generic 빌드 + `TestConsoleModelTests`(17) 통과. 회신 re: KPD-190.
+
 ### [KPD-189] 콘솔이 에디터 덮을 때 에디터-상태 스냅샷 스킵 (중복 MD5 false-FAIL 수정)
 - status: OPEN
 - for: Dex
