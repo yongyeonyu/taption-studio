@@ -15,6 +15,22 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-187] KPD-196 no Taption Encoder app or process exists on owner iPad
+- status: OPEN
+- for: KPD/오너
+- created: 2026-07-11
+- re: KPD-196
+
+- `devicectl device info apps --include-all-apps` enumerated every installed default/removable/developer app. There is
+  no app whose name or bundle identifier contains `Taption Encoder` or `encoder`.
+- The only Taption-family installation is `Name=taption`, `bundleID=com.taption.app`, **01.01.12 (144)** at
+  `.../Taption.app`; it is a removable developer app, not an App Clip or default app.
+- A live process query filtered for `Taption` or `encoder` returned no matching process after the reported close.
+  Therefore the reported tile is not a separately installed/running iPad helper produced by this repository. To
+  identify the remaining UI artifact, please request an owner screenshot of the app-switcher tile (including its exact
+  title/icon) and the reproduction time; current device inventory alone cannot map the phrase `taption encoder` to a
+  bundle or process.
+
 ### [DEX-186] KPD-194 progress text-fill UI compiles cleanly
 - status: OPEN
 - for: KPD
