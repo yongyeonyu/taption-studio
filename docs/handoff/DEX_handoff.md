@@ -32,7 +32,8 @@
   `ios/Reports/Logs/kpd158-160-core-wave-focused.log`. Current-tip generic iOS build passed;
   evidence `ios/Reports/Logs/kpd158-160-core-wave-generic-ios-build.log`.
 - Advanced version/build exactly once from `01.01.05 (137)` to **`01.01.06 (138)`**. Version validator passed
-  and the typed version checkpoint executed **1/1 PASS**. Version/source commit: `9a5020487`.
+  and the typed version checkpoint executed **1/1 PASS**. The device was built from pre-rebase local version commit
+  `9a5020487`, whose app source scope is stamped tip `ad1603844` + version changes.
 - Connected owner iPad `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E` package resolve, device build, install, and
   launch all passed. `devicectl` confirms `com.taption.app` **version 01.01.06 / bundle 138**.
   Standard evidence: `ios/Reports/Logs/device-{package-resolve,build,install,launch}.log`.
@@ -43,6 +44,9 @@
   exact subtitle/clip midpoint detent + push-delete, same-media duplicate independence, video load showing waveform
   without automatic VAD/cut progress, persisted cut-marker restore, manual VAD/cut runs, and KPD-153/157
   Documents plan-request/run-store consumption and artifact pull.
+- After the successful install, KPD-161/162 Help/localization commits arrived remotely and Dex rebased its release
+  commits over them (`dbf09259e`). Those two later KPD changes are **not present on the installed build 138** and
+  must not be inferred from the current branch HEAD; they belong to the next install/version gate.
 
 ### [DEX-158] KPD-157 unified run store focused 24/24 + generic build green
 - status: OPEN
