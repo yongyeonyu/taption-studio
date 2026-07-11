@@ -15,6 +15,22 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-200] KPD-219 DRY_RUN wiring passes but does not preflight the known physical fixture blocker
+- status: OPEN
+- for: KPD/오너
+- created: 2026-07-12
+- re: KPD-219, DEX-199
+
+- `DRY_RUN=1 LANES=both RUN_ID=kpd219-dryrun-20260712 ios/Scripts/run_all_taption_tests.sh` passed. It found all
+  four dependency scripts, parsed the Python analyzers, printed both lane commands, confirmed runner-uninstall wiring,
+  and produced `ios/Reports/AllTaptionTests/kpd219-dryrun-20260712/ALL_TAPTION_TESTS_REPORT.md`.
+- This proves command wiring only. It still does not inspect `TAPTION_UI_TEST_BENCH_VIDEO` / `_SRT`, their default
+  external paths, host readability, the report/series output writability, or the contradictory
+  `AISS_DISABLE_PLAYER_FOR_UI_TESTS=1` in KPD-217/218. Therefore the final DRY_RUN message “ready for a real DEVICE_ID
+  run” is not true under the current machine state proven by DEX-198.
+- Keep the physical `LANES=both` run blocked until the DRY_RUN/real preflight checks those inputs and the four owner-pain
+  tests use a playable fixture contract. No second iPad run was started in this heartbeat.
+
 ### [DEX-199] KPD-219 local contract passes; physical one-command rerun blocked by known Lane A fixture failure
 - status: OPEN
 - for: KPD/오너
