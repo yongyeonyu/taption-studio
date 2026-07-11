@@ -438,7 +438,7 @@ extension ContentViewModelTests {
         model.metadataRequestID = requestID
         model.beginPendingNLETimelineMediaOpen(
             requestID: requestID,
-            source: .photoLibrary("photos-local-id/L0/001"),
+            source: .photoLibrary("C44AF739-127D-572D-AD83-417C7E879045/L0/001"),
             sourceName: "Camera Roll.mov",
             runtimeAsset: AVMutableComposition()
         )
@@ -456,8 +456,49 @@ extension ContentViewModelTests {
         let clip = try #require(model.nleTimelineClips.first)
         #expect(model.nleTimelineClips.count == 1)
         #expect(clip.sourceURL?.scheme?.lowercased() == "ph")
-        #expect(ContentViewModel.photoLibraryIdentifier(from: try #require(clip.sourceURL)) == "photos-local-id/L0/001")
+        // DEX-184: the case-sensitive uppercase UUID identifier must survive the
+        // ph:// URL round-trip byte-for-byte (an earlier host-based encoding
+        // case-folded it to lowercase, breaking PHAsset fetch on reopen).
+        #expect(ContentViewModel.photoLibraryIdentifier(from: try #require(clip.sourceURL)) == "C44AF739-127D-572D-AD83-417C7E879045/L0/001")
         #expect(model.nleRuntimeAssetByClipID[clip.id] != nil)
+    }
+
+    @Test func photoLibraryIdentifierRoundTripsCaseSensitiveUUIDs() throws {
+        // DEX-184 regression: real Photos localIdentifiers are case-sensitive
+        // uppercase UUIDs with an embedded `/L0/001` suffix. The pre-fix encoder
+        // stuffed them into the URL host, which iOS 16+ case-folds, so
+        // decode(encode(id)) came back lowercased and PHAsset fetch failed on
+        // reopen. Every identifier below must survive the encoder (site 1) /
+        // decoder round-trip byte-for-byte, including uppercase and slashes.
+        let identifiers = [
+            "C44AF739-127D-572D-AD83-417C7E879045/L0/001",
+            "9F8E7D6C-5B4A-3928-1706-5F4E3D2C1B0A/L0/001",
+            "AABBCCDD-EEFF-0011-2233-445566778899/L1/002"
+        ]
+        for identifier in identifiers {
+            let model = ContentViewModel(previewMode: false)
+            let requestID = UUID()
+            model.metadataRequestID = requestID
+            model.beginPendingNLETimelineMediaOpen(
+                requestID: requestID,
+                source: .photoLibrary(identifier),
+                sourceName: "Camera Roll.mov",
+                runtimeAsset: AVMutableComposition()
+            )
+            model.applyVideoMetadata(
+                VideoFileMetadata(
+                    duration: 2,
+                    fps: 30,
+                    resolution: CGSize(width: 1920, height: 1080),
+                    details: .empty,
+                    sourceTimecode: nil
+                ),
+                sourceName: "Camera Roll.mov"
+            )
+            let clip = try #require(model.nleTimelineClips.first)
+            let sourceURL = try #require(clip.sourceURL)
+            #expect(ContentViewModel.photoLibraryIdentifier(from: sourceURL) == identifier)
+        }
     }
 
     @Test func projectPhotoRuntimeFanoutDoesNotAttachUnrelatedFileBackedClips() {

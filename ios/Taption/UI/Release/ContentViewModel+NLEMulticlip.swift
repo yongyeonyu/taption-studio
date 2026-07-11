@@ -2748,9 +2748,12 @@ extension ContentViewModel {
         projectOpenTraceContext: ProjectOpenTraceContext? = nil
     ) -> Int {
         guard !clipIDs.isEmpty else { return 0 }
-        let encoded = workingIdentifier.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed)
+        // DEX-184: heal into the path-form `ph:///…` (empty authority,
+        // `.alphanumerics`) so the healed clip URL round-trips its
+        // case-sensitive PHAsset id instead of re-corrupting it via the host.
+        let encoded = workingIdentifier.addingPercentEncoding(withAllowedCharacters: .alphanumerics)
             ?? workingIdentifier
-        guard let healedURL = URL(string: "ph://\(encoded)") else { return 0 }
+        guard let healedURL = URL(string: "ph:///\(encoded)") else { return 0 }
         let healTargets = Set(clipIDs)
         var healedClipIDs: [String] = []
         nleTimelineClips = nleTimelineClips.map { clip in
@@ -3504,8 +3507,14 @@ private extension ContentViewModel.NLELoadedMediaTimelineSource {
         case .file(let url):
             return url
         case .photoLibrary(let identifier):
-            let encoded = identifier.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? identifier
-            return URL(string: "ph://\(encoded)")
+            // DEX-184: put the PHAsset localIdentifier in the URL *path* (after
+            // `ph:///`, empty authority), never the authority/host, because iOS
+            // 16+ case-folds URL hosts and the identifier is a case-sensitive
+            // uppercase UUID (e.g. `C44AF739-.../L0/001`). `.alphanumerics`
+            // percent-encodes the `/` and `-` so the whole opaque identifier
+            // survives as one path token and round-trips byte-for-byte.
+            let encoded = identifier.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? identifier
+            return URL(string: "ph:///\(encoded)")
         }
     }
 }

@@ -1506,9 +1506,10 @@ extension ContentViewModel {
     static func photoLibraryIdentifier(from url: URL) -> String? {
         guard url.scheme?.lowercased() == "ph" else { return nil }
         let prefix = "ph://"
-        let raw = url.absoluteString.hasPrefix(prefix)
+        var raw = url.absoluteString.hasPrefix(prefix)
             ? String(url.absoluteString.dropFirst(prefix.count))
             : "\(url.host ?? "")\(url.path)"
+        if raw.hasPrefix("/") { raw.removeFirst() }   // ph:/// path separator, not part of the id
         let decoded = raw.removingPercentEncoding ?? raw
         let trimmed = decoded.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? nil : trimmed

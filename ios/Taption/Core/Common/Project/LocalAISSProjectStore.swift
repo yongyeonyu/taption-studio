@@ -625,10 +625,14 @@ struct LocalAISSProjectStore {
     ) {
         if let identifier = request.selectedPhotoLibraryVideoIdentifier?.trimmingCharacters(in: .whitespacesAndNewlines),
            !identifier.isEmpty {
-            let encoded = identifier.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? identifier
+            // DEX-184: encode the PHAsset id into the URL *path* (`ph:///…`,
+            // empty authority) with `.alphanumerics`, never the authority/host,
+            // so iOS host case-folding cannot corrupt the case-sensitive
+            // uppercase UUID. Matches the per-clip encoder / decoder.
+            let encoded = identifier.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? identifier
             let displayName = nonEmpty(request.selectedPhotoLibraryVideoDisplayName)
                 ?? request.videoState.sourceName
-            return ("ph://\(encoded)", "photo_library", identifier, displayName)
+            return ("ph:///\(encoded)", "photo_library", identifier, displayName)
         }
         if let selectedVideoURL = request.selectedVideoURL {
             return (

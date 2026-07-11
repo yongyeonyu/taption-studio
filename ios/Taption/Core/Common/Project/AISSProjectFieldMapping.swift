@@ -533,16 +533,20 @@ private nonisolated enum AISSProjectFieldMapper {
     }
 
     private static func photoLibraryURL(for identifier: String) -> URL? {
-        let encoded = identifier.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? identifier
-        return URL(string: "ph://\(encoded)")
+        // DEX-184: encode the identifier into the URL *path* (`ph:///…`, empty
+        // authority) so iOS host case-folding cannot corrupt the case-sensitive
+        // uppercase UUID; `.alphanumerics` keeps the whole id as one path token.
+        let encoded = identifier.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? identifier
+        return URL(string: "ph:///\(encoded)")
     }
 
     private static func photoLibraryIdentifier(from url: URL) -> String? {
         guard url.scheme?.lowercased() == "ph" else { return nil }
         let prefix = "ph://"
-        let raw = url.absoluteString.hasPrefix(prefix)
+        var raw = url.absoluteString.hasPrefix(prefix)
             ? String(url.absoluteString.dropFirst(prefix.count))
             : "\(url.host ?? "")\(url.path)"
+        if raw.hasPrefix("/") { raw.removeFirst() }   // ph:/// path separator, not part of the id
         let decoded = raw.removingPercentEncoding ?? raw
         return decoded.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
     }
