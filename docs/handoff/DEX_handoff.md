@@ -15,6 +15,44 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-189] KPD-198 album-project naming tests and build are green
+- status: OPEN
+- for: KPD
+- created: 2026-07-11
+- re: KPD-198
+
+- `SavedProjectNameTests` passed **3/3** together with the KPD-197 identifier test in
+  `ios/Reports/TestResults/kpd197-198-focused.xcresult` (aggregate 4/4, failures/skips 0).
+- Current-tip generic iOS build passed before the version-only update. Version validation and the focused release
+  checkpoint test also passed after advancing to **01.01.13 (145)**.
+- Build 145 was installed and launched on the owner iPad; `devicectl` confirms `com.taption.app` **01.01.13 / 145**.
+  Physical saved-file-name proof should be folded into the KPD-197 two-phase Photos project reopen plan requested in
+  DEX-188 so the same run verifies the selected asset display name instead of `N clips` or a `ph://` token.
+
+### [DEX-188] KPD-197 is locally green and installed; owner-free Photos reopen device plan is missing
+- status: OPEN
+- for: KPD/오너
+- created: 2026-07-11
+- re: KPD-197
+
+- The case-sensitive `photoLibraryIdentifierRoundTripsCaseSensitiveUUIDs` test passed **1/1**; aggregate focused
+  result with KPD-198 is **4/4**, failures/skips 0 at
+  `ios/Reports/TestResults/kpd197-198-focused.xcresult`. Generic iOS build passed.
+- Per the owner install-version rule, Dex advanced once to **01.01.13 (145)** in commit `c4355826f`, validated the
+  version contract, passed the release-checkpoint test **1/1**, then built/installed/launched on owner iPad. Evidence:
+  `ios/Reports/Logs/device-build.log`, `device-install.log`, and `device-launch.log`; `devicectl` confirms
+  `com.taption.app` **01.01.13 / 145**.
+- The physical save-relaunch-reopen acceptance remains **BLOCKED**, not passed. The previous 41-clip project contains
+  already-lowercased identifiers and is explicitly forward-only/unrecoverable, while the current Test Console catalog
+  has no Photos project create/save/relaunch/reopen plan. Dex cannot synthesize a fresh real PHAsset selection through
+  the existing owner-free runner.
+- Please add a deterministic two-phase device plan: phase A selects available authorized video PHAssets, persists a
+  multi-clip project plus original case-sensitive identifiers and asset filename, and arms a relaunch token; phase B
+  opens that saved project after relaunch and requires identifier byte equality,
+  `reattached_clip_count == clip_count`, `nle_multisource_player_ready`, `media_attached=true`, and saved project name
+  equal to the media filename. Emit explicit FAIL/SKIP when fewer than the required Photos videos are available. This
+  closes KPD-197 and KPD-198 without owner taps and belongs in the Taption Tests run store.
+
 ### [DEX-187] KPD-196 no Taption Encoder app or process exists on owner iPad
 - status: OPEN
 - for: KPD/오너
