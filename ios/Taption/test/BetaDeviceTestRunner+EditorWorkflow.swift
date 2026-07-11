@@ -24,7 +24,8 @@ extension ContentViewModel {
         await captureBetaDeviceTestVisualSnapshot(
             label: "editor_initial",
             configuration: configuration,
-            proofLogger: proofLogger
+            proofLogger: proofLogger,
+            skipsWhenEditorNotFrontSurface: true
         )
 
         let boundaryLeft = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Boundary left", source: "Beta Device Test")
@@ -46,10 +47,15 @@ extension ContentViewModel {
             ],
             proofLogger: proofLogger
         )
+        // DEX-177: let the mutated 2-segment (one edge-resized) timeline render
+        // before capturing so the editor-front path produces bytes distinct from
+        // the later 3-segment move state (the duplicate gate stays fail-closed).
+        try? await Task.sleep(nanoseconds: 300_000_000)
         await captureBetaDeviceTestVisualSnapshot(
             label: "editor_boundary_resize",
             configuration: configuration,
-            proofLogger: proofLogger
+            proofLogger: proofLogger,
+            skipsWhenEditorNotFrontSurface: true
         )
 
         let previous = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Previous", source: "Beta Device Test")
@@ -72,10 +78,14 @@ extension ContentViewModel {
             ],
             proofLogger: proofLogger
         )
+        // DEX-177: settle the 3-segment (one moved) timeline before capture so
+        // the editor-front snapshot differs from editor_boundary_resize.
+        try? await Task.sleep(nanoseconds: 300_000_000)
         await captureBetaDeviceTestVisualSnapshot(
             label: "editor_segment_move",
             configuration: configuration,
-            proofLogger: proofLogger
+            proofLogger: proofLogger,
+            skipsWhenEditorNotFrontSurface: true
         )
 
         let anomalies = betaDeviceTestTimelineAnomalies()

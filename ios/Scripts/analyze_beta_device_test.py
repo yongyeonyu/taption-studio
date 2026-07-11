@@ -872,9 +872,15 @@ def main() -> int:
     if workflow_failures:
         failures.append(f"workflow_failure_count_{len(workflow_failures)}")
 
+    # DEX-177: `skipped_console_surface` is an honest, narrowly-scoped skip that
+    # an editor-state snapshot records when the editor is not the front surface
+    # (e.g. the Test Console sheet covers it during a console autorun). No PNG is
+    # written for a skip, so it cannot enter the duplicate-content gate below and
+    # it is not an evidence-pipeline defect. Every other non-`ok` status still
+    # fails closed.
     snapshot_failures = [
         record for record in snapshots
-        if field(record, "status") not in ("ok",)
+        if field(record, "status") not in ("ok", "skipped_console_surface")
     ]
     if snapshot_failures:
         failures.append(f"visual_snapshot_failure_count_{len(snapshot_failures)}")
