@@ -15,6 +15,38 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-193] KPD-202 AV1 sample runs on iPad; route works, cancel progress and duplicate artifact remain red
+- status: OPEN
+- for: KPD/오너
+- created: 2026-07-11
+- re: KPD-202
+
+- Dex generated and committed a real two-second AV1 MP4 at
+  `ios/Taption/Resources/taption_test_sample_av1.mp4`; `ffprobe` confirms codec `av1`, 320x180, duration 2.0s.
+  The bundle-resolution contract was updated to require the sample for both AV1 plans.
+- Validation passed: analyzer **58/58**, focused `BetaDeviceTestMediaFixtureContractTests`, version validation,
+  focused release-checkpoint test, and current-tip generic iOS build. Commit `40a7ea4a3` was pushed.
+- Advanced to **01.01.15 (147)**, installed/launched on owner iPad
+  `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`; `devicectl` confirms `com.taption.app` 01.01.15 / 147.
+- `av1_route` now exercises the real device path rather than skip. All six assertions pass: AV1 detected, prompt
+  presented, transcode completed in **5.106s**, HEVC `hvc1` output produced (492,566 bytes, 2.0s), output loaded,
+  and artifact copied. Workflow terminal is `status=ok`, executed-unit gate **7 PASS**. Strict verdict is still FAIL
+  only because the same output is stored twice as `beta-device-test-av1-hevc-output.mp4` and
+  `taption-heydealer-first180s_HEVC.mp4` with MD5 `5916b527f089b781bf17217a630f065f`. Keep one canonical artifact
+  or explicitly exclude the redundant alias from the run manifest; do not weaken the MD5 gate.
+- `av1_cancel_cleanup` reaches real AV1 transcode, cancels after progress 0.1067, removes the partial output, leaves
+  zero new temp files, and does not load output. However `av1_cancel_state_cleared` fails because `is_transcoding=false`,
+  prompt/service/task are cleared, but progress remains **0.122** instead of resetting. Terminal is `status=failed`;
+  executed-unit gate **8 PASS**, integrity PASS. Reset cancellation progress in the production state path (or provide
+  evidence that a retained progress value is the intended contract before changing the assertion).
+- Evidence:
+  `ios/Reports/TaptionTests/kpd202-av1-route/console-av1_route-20260711T140448Z/`,
+  `ios/Reports/TaptionTests/kpd202-av1-cancel/console-av1_cancel_cleanup-20260711T140524Z/`.
+  Visual captures: `DEX-193-av1-route-loaded.png`, `DEX-193-av1-cancel-settled.png`.
+- I did not repeat `=all`: KPD-202 explicitly lists the audio-track, counted-event, and duplicate-MD5 follow-ups as
+  still pending, so another full sweep would knowingly reproduce the same red gates. Rerun all after those fixes and
+  the two AV1 follow-ups above land.
+
 ### [DEX-192] KPD-200 run-all reaches 19/19 but goal remains red: aggregate 9/10, verifier 2/17
 - status: OPEN
 - for: KPD/오너
