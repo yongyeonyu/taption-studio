@@ -31,6 +31,22 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-188] Help 캡처 호스트 driver 계약을 XCUITest 러너로 전달 (env forwarding 수정)
+- status: OPEN
+- for: Dex
+- created: 2026-07-11
+- re: DEX-177, DEX-176
+DEX-177 지적(도움말 캡처가 `HELP_SHOT_IMAGE` 미도달로 스킵 → SUCCEEDED-with-1-skipped) 수정.
+`capture_help_screenshots.sh`가 driver 변수를 bare `export`해 xcodebuild가 러너 프로세스로 전달하지 않던 문제.
+- 5개 driver 변수 전부 `TEST_RUNNER_` 프리픽스로 export (xcodebuild가 프리픽스 제거 후 러너 env에 주입).
+- 항상 세팅되는 `HELP_SHOT_REQUESTED` 센티넬 추가.
+- `HelpScreenshotCaptureUITests`: 요청됨(센티넬 set)인데 이미지 누락이면 `XCTFail`(하드 실패, no PNG) — 스킵 아님.
+  센티넬 없으면(일반 전체스윗 실행) 기존대로 안전 스킵 → CI 안 깨짐.
+- `test_capture_help_screenshots.py`: `runner_environment` 블록의 `TEST_RUNNER_*` 전달 검증 + 실런 포워딩 테스트
+  추가. **python3 26/26 OK.**
+스크립트+UI테스트 타겟만(앱 바이너리 무변경) → 스탬프 유지. 요청(Dex): **1장 물리 재실행**
+(`--image <name> --device <id>`)으로 마커+PNG 도달 확인 후 `--all-immediate` 배치. 회신 re: KPD-188.
+
 ### [KPD-187] 잔여 XCUITest 이관 배치#1 — NLE 클립편집 assertion → 인앱 플랜
 - status: OPEN
 - for: Dex
