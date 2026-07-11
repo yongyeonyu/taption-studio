@@ -791,7 +791,9 @@ extension ContentViewModel {
         let disabledFlags = [
             "TAPTION_WHISPER_DEVICE_PROOF",
             "TAPTION_WHISPER_PROGRESSIVE_DEVICE_PROOF",
-            "TAPTION_BETA_DEVICE_TEST"
+            "TAPTION_BETA_DEVICE_TEST",
+            // DEX-104: fixture model artifacts are fake — never prewarm them.
+            whisperModelStorageFixtureEnvironmentKey
         ]
         return !disabledFlags.contains { environment[$0] == "1" }
     }
@@ -2624,6 +2626,18 @@ extension ContentViewModel {
             return "runtime_download_unsupported"
         }
         return "runtime_download_supported"
+    }
+
+    /// DEX-104 model-storage fixture: pins the selected model without the
+    /// prewarm side effect of `selectWhisperRecognitionModel` (the fixture
+    /// artifacts are fake and must never be loaded by WhisperKit).
+    func selectWhisperMenuModelForModelStorageFixture(_ modelID: WhisperRecognitionModelID) {
+        updateWhisperRecognitionMenuState(
+            selectedModelID: modelID,
+            phase: whisperRecognitionMenuState.phase,
+            progressFraction: whisperRecognitionMenuState.progressFraction,
+            detailText: whisperRecognitionMenuState.detailText
+        )
     }
 
     private func updateWhisperRecognitionMenuState(

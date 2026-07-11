@@ -610,6 +610,8 @@ final class ContentViewModel: ObservableObject {
     var didForceSeekToFirstSubtitle = false
     var didForceAV1TranscodeConfirmation = false
     var didForceNLEMulticlipFixture = false
+    /// DEX-104: one-shot guard for the env-gated model-storage fixture.
+    var didForceModelStorageFixture = false
     var didForceNLEClipTrimAdjust = false
     var voiceInputSpeechSessionStartUptime: TimeInterval?
     var voiceInputSpeechLastMeterUpdateUptime: TimeInterval?
@@ -1614,6 +1616,7 @@ final class ContentViewModel: ObservableObject {
         }
         preloadLocalFixturesIfNeeded()
         requestForcedSRTExportAdGateIfNeeded()
+        applyForcedModelStorageFixtureIfNeeded(environment: environment)
         hydrateWhisperMenuInstalledModelsFromDisk(reason: "editor_appear")
         runWhisperDeviceProofIfRequested(environment: environment)
         runWhisperProgressiveProofIfRequested(environment: environment)

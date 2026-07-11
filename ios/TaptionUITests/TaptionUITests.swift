@@ -2708,6 +2708,83 @@ final class TaptionUITests: XCTestCase {
         }
     }
 
+    /// DEX-104 / KPD-083 device proof: with the env-gated model-storage
+    /// fixture the app fabricates two tiny installed models (Small selected,
+    /// Large unused) without any network download, then this test drives the
+    /// real settings "모델 저장 공간" delete-unused button and asserts the
+    /// genuine deletion automation logs — unused model removed, active model
+    /// intact.
+    @MainActor
+    func testModelStorageDeleteUnusedForcedFixture() throws {
+        let app = launchAppWithLocalFixture(
+            extraEnvironment: [
+                "AISS_FORCE_MODEL_STORAGE_FIXTURE": "1"
+            ]
+        )
+
+        XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 8), "Missing screen.editor")
+        _ = waitForDiagnosticsEntry(
+            fileName: "latest.jsonl",
+            event: "model_storage_forced_fixture",
+            timeout: 12
+        ) {
+            ($0["status"] as? String) == "ok"
+                && ($0["installed_model_count"] as? Int) == 2
+                && ($0["unused_model_count"] as? Int) == 1
+                && ($0["unused_model_ids"] as? String) == "large_multilingual"
+                && ($0["selected_model_id"] as? String) == "small_multilingual"
+        }
+
+        let settingsButton = app.buttons[settingsTitle]
+        XCTAssertTrue(settingsButton.waitForExistence(timeout: 8), "Missing Settings button")
+        settingsButton.tap()
+
+        let systemCategoryButton = app.buttons["button.settings.category.system"]
+        XCTAssertTrue(systemCategoryButton.waitForExistence(timeout: 5), "Missing System settings category")
+        systemCategoryButton.tap()
+
+        let deleteUnusedButton = app.descendants(matching: .any)["button.settings.model_storage.delete_unused"].firstMatch
+        XCTAssertTrue(deleteUnusedButton.waitForExistence(timeout: 5), "Missing model storage delete-unused button")
+        if !deleteUnusedButton.isHittable {
+            app.descendants(matching: .any)["panel.settings"].swipeUp()
+        }
+        XCTAssertTrue(deleteUnusedButton.isEnabled, "Delete-unused should be enabled with one unused fixture model")
+        deleteUnusedButton.tap()
+
+        _ = waitForDiagnosticsEntry(
+            fileName: "latest.jsonl",
+            event: "whisper_menu_unused_models_delete_started",
+            timeout: 8
+        ) {
+            ($0["status"] as? String) == "started"
+                && ($0["unused_model_ids"] as? String) == "large_multilingual"
+                && ($0["unused_model_count"] as? Int) == 1
+                && ($0["selected_model_id"] as? String) == "small_multilingual"
+        }
+        _ = waitForDiagnosticsEntry(
+            fileName: "latest.jsonl",
+            event: "whisper_menu_model_delete_completed",
+            timeout: 12
+        ) {
+            ($0["status"] as? String) == "ok"
+                && ($0["model_id"] as? String) == "large_multilingual"
+                && (($0["deleted_artifact_count"] as? Int) ?? 0) >= 1
+        }
+
+        // Active model must stay intact: no delete event for the selected
+        // Small model anywhere in this run's diagnostics.
+        let entries = latestDiagnosticsEntries(timeout: 2)
+        let smallDeleteEvents = entries.filter {
+            (($0["event"] as? String) == "whisper_menu_model_delete_completed"
+                || ($0["event"] as? String) == "whisper_menu_model_delete_started")
+                && ($0["model_id"] as? String) == "small_multilingual"
+        }
+        XCTAssertTrue(
+            smallDeleteEvents.isEmpty,
+            "Delete-unused must not touch the active Small model; saw \(smallDeleteEvents)"
+        )
+    }
+
     private func assertStableFrame(_ actual: CGRect, _ expected: CGRect, label: String) {
         XCTAssertEqual(actual.minX, expected.minX, accuracy: 0.5, "\(label) minX changed")
         XCTAssertEqual(actual.minY, expected.minY, accuracy: 0.5, "\(label) minY changed")
