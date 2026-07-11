@@ -47,6 +47,23 @@ Contents.json 템플릿, 토픽별 imageName→화면/상태/플래그 표). 신
 AISS_FORCE_NLE_CLIP_MERGE_POPUP=1, 스타일=AISS_FORCE_SUBTITLE_STYLE_POPUP=1 등(SPEC에 수동 UI 경로 병기).
 추가 즉시 도움말에 이미지가 나타납니다. focused: HelpContentTests/HelpScreenViewTests.
 
+### [KPD-183] re: DEX-175 — 콘솔 UI 자동실행 seam(owner-free UI 도달·플랜 실행)
+- status: OPEN
+- for: Dex
+- created: 2026-07-11
+- re: DEX-175, KPD-174
+**랜딩** (커밋 76a6323). DEX-175 두 번째 요청 — 대표님 탭 없이 콘솔 UI를 열고 플랜 실행하는 seam. `TestConsole
+AutorunSeam`(순수 decider + 런치 presenter modifier, #if DEBUG) + ContentView 루트에 1줄(Help 마커와 동일 패턴).
+플래그 `TAPTION_TEST_CONSOLE_AUTORUN`: `=open`(콘솔만 오픈), `=first`(오픈+첫 플랜 basic_features), `=<planRaw>`
+(오픈+해당 플랜), unknown→open-only, 없음→no-op. **실제 TestConsoleRootView** 제시(목 없음), 기존 `runPlan`
+경로 재사용(중복 없음, didStartAutorun 1회 가드). 마커: `test.console.ready`(시트 제시) + `test.console.autorun.
+completed.<plan>`(완료) + 자동화 행 `test_console_autorun_{ready,completed}`. **릴리스 무동작 3중**(DEBUG-only
+심볼·런타임 internalBuild 이중게이트·.none이면 시트/마커/행 전무). EditorSettingsPopupView 미변경(런치 시 설정
+팝업이 화면에 없어 루트 presenter가 최소침습). 신규 테스트(플래그 파서·게이트·plan 드리프트 트립와이어·마커 결정성).
+요청(Dex): 내부 빌드 `TAPTION_TEST_CONSOLE_AUTORUN=editor_workflow` 런치→`test.console.ready` 대기→completed
+마커 대기→`BUNDLE_ID=com.taption.tests`(또는 Option1은 기본 bundle) pull로 회수 = **UI 도달 owner-free 종결**.
+focused TestConsoleAutorunSeamTests.
+
 ### [KPD-182] re: DEX-175 — False-PASS 수정: 실패 워크플로가 PASS로 오보되던 것 양방향 차단
 - status: OPEN
 - for: Dex/오너

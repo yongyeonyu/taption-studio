@@ -1,0 +1,308 @@
+import CryptoKit
+import XCTest
+
+// Mac-side Help-screenshot CAPTURE HOST (DEX-176), XCUITest half.
+//
+// The app-side runner (KPD-179, HelpScreenshotScenarioRunner.swift) drives the
+// real editor into a Help slide's exact state when launched with
+// `TAPTION_HELP_SHOT=<imageName>`, then stamps the root view's ACCESSIBILITY
+// IDENTIFIER `help.shot.ready.<imageName>` (crop region in the accessibility
+// VALUE). This test waits on that real marker (never a fixed sleep), reads the
+// crop region, crops the screenshot to it, and writes `<imageName>.png` into a
+// STAGING dir plus a ready-to-move `<imageName>.imageset`.
+//
+// It FAILS CLOSED — never emits a PNG under a real imageName — on: marker
+// timeout, a blank / near-uniform frame, a zero-area or out-of-bounds crop, or a
+// duplicate-content capture (md5 collision with an already-staged shot).
+//
+// Driven by `Scripts/capture_help_screenshots.sh`, which sets one scenario per
+// process via env:
+//   HELP_SHOT_IMAGE             the imageName to capture (marker suffix)
+//   HELP_SHOT_MARKER_ID         `help.shot.ready.<imageName>` (optional; derived)
+//   HELP_SHOT_LAUNCH_ENV_JSON   JSON dict of launch env to apply to the app
+//   HELP_SHOT_OUTPUT_DIR        staging dir for the PNG + imageset
+//   HELP_SHOT_MARKER_TIMEOUT    marker waitForExistence timeout seconds
+final class HelpScreenshotCaptureUITests: XCTestCase {
+    private let markerPrefix = "help.shot.ready."
+
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .landscapeLeft
+    }
+
+    @MainActor
+    func testCaptureRequestedHelpScreenshot() throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let imageName = env["HELP_SHOT_IMAGE"], !imageName.isEmpty else {
+            throw XCTSkip("HELP_SHOT_IMAGE not set; this test is driven by capture_help_screenshots.sh")
+        }
+        let markerID = env["HELP_SHOT_MARKER_ID"] ?? (markerPrefix + imageName)
+        let outputDir = env["HELP_SHOT_OUTPUT_DIR"]
+            ?? FileManager.default.temporaryDirectory.appendingPathComponent("HelpScreenshots/staging").path
+        let markerTimeout = TimeInterval(env["HELP_SHOT_MARKER_TIMEOUT"] ?? "30") ?? 30
+
+        let app = launchApp(imageName: imageName, launchEnvJSON: env["HELP_SHOT_LAUNCH_ENV_JSON"])
+
+        // 1. Wait on the REAL accessibility marker (not a sleep). The runner
+        // stamps `help.shot.ready.<imageName>` once the exact scene is staged.
+        let marker = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier == %@", markerID))
+            .firstMatch
+        XCTAssertTrue(
+            marker.waitForExistence(timeout: markerTimeout),
+            "Marker \(markerID) never appeared within \(markerTimeout)s — the runner did not stage \(imageName). Fail closed; no PNG written."
+        )
+
+        // 2. Read + validate the crop region from the marker's accessibility value.
+        let cropRegionRaw = (marker.value as? String) ?? ""
+        XCTAssertFalse(
+            cropRegionRaw.isEmpty,
+            "Marker \(markerID) exposed an empty crop region value. Fail closed."
+        )
+        guard let region = HelpCropRegion(rawValue: cropRegionRaw) else {
+            XCTFail("Unknown crop region \(cropRegionRaw) for \(imageName). Fail closed.")
+            return
+        }
+
+        // 3. Capture the full screen and crop to the region.
+        let screenshot = XCUIScreen.main.screenshot()
+        guard let fullImage = screenshot.image.cgImage else {
+            XCTFail("Screenshot produced no cgImage for \(imageName). Fail closed.")
+            return
+        }
+        let fullWidth = fullImage.width
+        let fullHeight = fullImage.height
+        XCTAssertTrue(fullWidth > 0 && fullHeight > 0, "Zero-size screenshot for \(imageName). Fail closed.")
+
+        // 3a. Blank / near-uniform frame guard on the FULL frame (a solid launch
+        // screen or an all-black capture must never be emitted).
+        XCTAssertFalse(
+            imageIsNearUniform(fullImage),
+            "Captured frame for \(imageName) is blank / near-uniform. Fail closed."
+        )
+
+        // 3b. Zero-area / out-of-bounds crop guard.
+        let cropRect = region.pixelRect(imageWidth: fullWidth, imageHeight: fullHeight)
+        XCTAssertTrue(
+            cropRect.width >= 1 && cropRect.height >= 1,
+            "Crop region \(cropRegionRaw) resolved to a zero-area rect for \(imageName). Fail closed."
+        )
+        let bounds = CGRect(x: 0, y: 0, width: fullWidth, height: fullHeight)
+        XCTAssertTrue(
+            bounds.contains(cropRect),
+            "Crop region \(cropRegionRaw) (\(cropRect)) is out of screen bounds \(bounds) for \(imageName). Fail closed."
+        )
+        guard let cropped = fullImage.cropping(to: cropRect) else {
+            XCTFail("Cropping failed for \(imageName) region \(cropRegionRaw). Fail closed.")
+            return
+        }
+        XCTAssertFalse(
+            imageIsNearUniform(cropped),
+            "Cropped region \(cropRegionRaw) for \(imageName) is blank / near-uniform. Fail closed."
+        )
+
+        // 4. Encode PNG.
+        guard let pngData = pngData(from: cropped) else {
+            XCTFail("PNG encoding failed for \(imageName). Fail closed.")
+            return
+        }
+
+        // 4a. Duplicate-content guard: an identical md5 to an already-staged shot
+        // means two scenarios captured the same pixels — a wrong-screen capture.
+        let digest = Insecure.MD5.hash(data: pngData).map { String(format: "%02x", $0) }.joined()
+        if let clash = existingStagedShotWithDigest(digest, in: outputDir, excluding: imageName) {
+            XCTFail("Capture for \(imageName) is byte-identical (md5 \(digest)) to already-staged \(clash) — wrong-screen / stale capture. Fail closed.")
+            return
+        }
+
+        // 5. Write the staged PNG + a ready-to-move imageset.
+        try writeStagedOutputs(imageName: imageName, pngData: pngData, outputDir: outputDir)
+
+        let attachment = XCTAttachment(data: pngData, uniformTypeIdentifier: "public.png")
+        attachment.name = "help-screenshot-\(imageName)"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    // MARK: - App launch
+
+    @MainActor
+    private func launchApp(imageName: String, launchEnvJSON: String?) -> XCUIApplication {
+        let app = XCUIApplication()
+        // Deterministic internal-channel launch; the runtime hook is
+        // internal-channel + DEBUG gated (runHelpScreenshotScenarioIfRequested).
+        app.launchEnvironment["AISS_APP_CHANNEL"] = "internal"
+        app.launchEnvironment["AISS_SUPPRESS_STARTUP_FOLDER_ACCESS_PROMPT"] = "1"
+        if let json = launchEnvJSON,
+           let data = json.data(using: .utf8),
+           let dict = (try? JSONSerialization.jsonObject(with: data)) as? [String: String] {
+            for (key, value) in dict {
+                app.launchEnvironment[key] = value
+            }
+        }
+        // Always request the shot, even if the JSON already carries it.
+        app.launchEnvironment["TAPTION_HELP_SHOT"] = imageName
+        app.launchArguments.append(contentsOf: ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"])
+        app.launch()
+        return app
+    }
+
+    // MARK: - Staging output
+
+    private func writeStagedOutputs(imageName: String, pngData: Data, outputDir: String) throws {
+        let fm = FileManager.default
+        let stagingURL = URL(fileURLWithPath: outputDir, isDirectory: true)
+        try fm.createDirectory(at: stagingURL, withIntermediateDirectories: true)
+
+        // Stable flat PNG (what the driver checks for and Dex inspects).
+        let flatPNG = stagingURL.appendingPathComponent("\(imageName).png")
+        try pngData.write(to: flatPNG, options: .atomic)
+
+        // Ready-to-move imageset so Dex just copies the folder into
+        // Assets.xcassets after visual inspection.
+        let imagesetURL = stagingURL.appendingPathComponent("\(imageName).imageset", isDirectory: true)
+        try fm.createDirectory(at: imagesetURL, withIntermediateDirectories: true)
+        let scaledPNG = imagesetURL.appendingPathComponent("\(imageName)@2x.png")
+        try pngData.write(to: scaledPNG, options: .atomic)
+        let contents = """
+        {
+          "images" : [
+            { "idiom" : "universal", "scale" : "1x" },
+            { "idiom" : "universal", "filename" : "\(imageName)@2x.png", "scale" : "2x" },
+            { "idiom" : "universal", "scale" : "3x" }
+          ],
+          "info" : { "author" : "xcode", "version" : 1 }
+        }
+        """
+        try contents.write(
+            to: imagesetURL.appendingPathComponent("Contents.json"),
+            atomically: true,
+            encoding: .utf8
+        )
+    }
+
+    private func existingStagedShotWithDigest(_ digest: String, in outputDir: String, excluding imageName: String) -> String? {
+        let fm = FileManager.default
+        let stagingURL = URL(fileURLWithPath: outputDir, isDirectory: true)
+        guard let entries = try? fm.contentsOfDirectory(at: stagingURL, includingPropertiesForKeys: nil) else {
+            return nil
+        }
+        for entry in entries where entry.pathExtension == "png" {
+            let other = entry.deletingPathExtension().lastPathComponent
+            if other == imageName { continue }
+            guard let data = try? Data(contentsOf: entry) else { continue }
+            let otherDigest = Insecure.MD5.hash(data: data).map { String(format: "%02x", $0) }.joined()
+            if otherDigest == digest { return other }
+        }
+        return nil
+    }
+
+    // MARK: - Pixel helpers
+
+    private func pngData(from cgImage: CGImage) -> Data? {
+        let uiImage = UIImage(cgImage: cgImage)
+        return uiImage.pngData()
+    }
+
+    /// True when almost every sampled pixel matches the top-left pixel — a blank
+    /// / solid / near-uniform frame that must never be emitted.
+    private func imageIsNearUniform(_ cgImage: CGImage) -> Bool {
+        let width = cgImage.width
+        let height = cgImage.height
+        guard width > 0, height > 0 else { return true }
+
+        let bytesPerPixel = 4
+        let bytesPerRow = bytesPerPixel * width
+        var pixels = [UInt8](repeating: 0, count: bytesPerRow * height)
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        guard let context = CGContext(
+            data: &pixels,
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bytesPerRow: bytesPerRow,
+            space: colorSpace,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else {
+            return false
+        }
+        context.draw(cgImage, in: CGRect(x: 0, y: 0, width: width, height: height))
+
+        func sample(_ x: Int, _ y: Int) -> (UInt8, UInt8, UInt8) {
+            let offset = y * bytesPerRow + x * bytesPerPixel
+            return (pixels[offset], pixels[offset + 1], pixels[offset + 2])
+        }
+
+        let base = sample(0, 0)
+        let gridX = 32
+        let gridY = 32
+        var samples = 0
+        var differing = 0
+        let tolerance: Int = 12
+        for gy in 0..<gridY {
+            for gx in 0..<gridX {
+                let x = min(width - 1, gx * width / gridX)
+                let y = min(height - 1, gy * height / gridY)
+                let (r, g, b) = sample(x, y)
+                samples += 1
+                if abs(Int(r) - Int(base.0)) > tolerance
+                    || abs(Int(g) - Int(base.1)) > tolerance
+                    || abs(Int(b) - Int(base.2)) > tolerance {
+                    differing += 1
+                }
+            }
+        }
+        guard samples > 0 else { return true }
+        let differingFraction = Double(differing) / Double(samples)
+        // Fewer than 1% of samples differing from the corner → treat as uniform.
+        return differingFraction < 0.01
+    }
+}
+
+// MARK: - Crop regions
+
+/// Mirrors `HelpScreenshotCropRegion` (the runner publishes the rawValue as the
+/// marker's accessibility value). Each region maps to a normalized rect of the
+/// iPad-landscape editor; Dex visually inspects and re-crops as needed, so these
+/// are legibility hints, not pixel-exact contracts. Origin is top-left.
+private enum HelpCropRegion: String {
+    case fullScreen
+    case homeMenu
+    case topGlobalCanvas
+    case timelineStrip
+    case bottomEditMenu
+    case videoPreview
+    case centerPopup
+    case leftPanel
+    case rightPanel
+    case settingsPanel
+    case floatingKeyboard
+
+    /// Normalized rect (x, y, w, h) in 0...1, top-left origin.
+    private var normalized: (CGFloat, CGFloat, CGFloat, CGFloat) {
+        switch self {
+        case .fullScreen: return (0.0, 0.0, 1.0, 1.0)
+        case .homeMenu: return (0.0, 0.0, 1.0, 1.0)
+        case .topGlobalCanvas: return (0.0, 0.06, 1.0, 0.16)
+        case .timelineStrip: return (0.0, 0.60, 1.0, 0.32)
+        case .bottomEditMenu: return (0.0, 0.86, 1.0, 0.14)
+        case .videoPreview: return (0.0, 0.10, 0.62, 0.52)
+        case .centerPopup: return (0.18, 0.16, 0.64, 0.68)
+        case .leftPanel: return (0.0, 0.08, 0.32, 0.84)
+        case .rightPanel: return (0.68, 0.08, 0.32, 0.84)
+        case .settingsPanel: return (0.16, 0.08, 0.68, 0.84)
+        case .floatingKeyboard: return (0.14, 0.50, 0.72, 0.46)
+        }
+    }
+
+    func pixelRect(imageWidth: Int, imageHeight: Int) -> CGRect {
+        let (nx, ny, nw, nh) = normalized
+        let w = CGFloat(imageWidth)
+        let h = CGFloat(imageHeight)
+        let x = (nx * w).rounded(.down)
+        let y = (ny * h).rounded(.down)
+        let width = min((nw * w).rounded(.down), w - x)
+        let height = min((nh * h).rounded(.down), h - y)
+        return CGRect(x: x, y: y, width: width, height: height)
+    }
+}

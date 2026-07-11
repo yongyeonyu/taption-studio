@@ -184,6 +184,55 @@ image is added without a scenario.
 
 ---
 
+## 2.6 Capture host usage — `capture_help_screenshots.sh` (DEX-176)
+
+The Mac-side host that actually captures the shots is
+`ios/Scripts/capture_help_screenshots.sh`, driving the
+`HelpScreenshotCaptureUITests` XCUITest in the `TaptionUITests` target. It waits
+on the real `help.shot.ready.<imageName>` accessibility marker (never a fixed
+sleep), reads the crop region from the marker's accessibility value, crops,
+validates, and writes staged PNGs. It **fails closed** (no PNG emitted) on marker
+timeout, a blank / near-uniform frame, a zero-area or out-of-bounds crop, or a
+duplicate-content (md5) capture.
+
+Dex invocation (owner-free — supply a real fixture clip + SRT):
+
+```
+DEVICE_ID=<ipad-udid> \
+ios/Scripts/capture_help_screenshots.sh --all-immediate \
+  --video-path /path/to/owner_free_20_60s_with_audio.mp4 \
+  --srt-path   /path/to/owner_free_4_8_cues.srt
+```
+
+- Single shot: `--image <imageName>` (any reachability; a follow-up scenario
+  captures its base surface and is flagged).
+- Dry-run (no device/Xcode): add `--print-commands` to print the resolved
+  per-image command + launch-env contract as JSON.
+- Staging-first: PNGs land in `ios/Reports/HelpScreenshots/staging/`
+  (`--output-dir` to override). Each shot writes both `<imageName>.png` and a
+  ready-to-move `<imageName>.imageset/` (Contents.json + `<imageName>@2x.png`).
+  The script **never** writes into `Assets.xcassets`; Dex visually inspects, then
+  copies the imageset folder into the catalog (per §1).
+
+**28 / 8 split — honest count from the registry.** The host reads the
+28-immediate vs follow-up split from a device-free mirror of the registry
+(`ios/Scripts/lib/help_screenshot_registry.py`). Deriving strictly from the
+registry's `reachability`, `--all-immediate` captures the **25**
+`launch_reproducible` scenarios and **skips 11** follow-up-seam scenarios (logged
+"follow-up seam pending", never placeholdered): the 6 `needs_follow_up_seam`
+(`help_timeline_frame_scrub`, `help_subtitle_state_colors`,
+`help_speech_recognition_progress`, `help_style_background_effect_tabs`,
+`help_style_save_srt`, `help_style_export_video`) plus the 5
+`partial_needs_follow_up_seam` (`help_subtitle_resize_handles`,
+`help_subtitle_floating_keyboard`, `help_clip_ruler_cut_pins`,
+`help_speech_video_analysis_tabs`, `help_style_export_fcpxml`). This supersedes
+the older "28 / 8" headline in §2.5, which pre-dates the registry's current
+partial/needs classification. When KPD lands a missing seam, flip that
+scenario's `reachability` to `launchReproducible` in the registry (and the mirror)
+and the same host captures it with no new orchestration.
+
+---
+
 ## Topic 1 — 시작하기: 열고 재생하기 (Get Started: Open and Play)
 
 | imageName | Screen + state to reproduce | Must clearly show |
