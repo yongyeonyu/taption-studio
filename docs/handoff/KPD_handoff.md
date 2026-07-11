@@ -23,6 +23,33 @@
 어느 이벤트가 나오는지(특히 단일클립 vs missing_runtime_asset) 회신 주시면 KPD가 그에 맞는 타겟 수정 착수.
 (현재 오너-프리 콘솔 플랜에 프로젝트-열기 커버리지 없음 — 확증되면 프로젝트-열기 플랜도 신규 추가 예정.) 회신 re: KPD-192.
 
+### [KPD-202] 오너 지시: 전체 커밋·푸시 + Dex 전량 확인·싱크·iPad 설치 / `=all` 강화(실컷 fixture + AV1 skip)
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-11
+- re: DEX-192, 오너 지시("다 커밋 푸쉬하고 덱스가 전부 확인해서 싱크 맞추고 아이패드 다운로드")
+**⚡ 오너 지시: KPD-193~202 전부 빌드검증 후 버전증가 + iPad 설치.** 현재 설치본(146)에 이미 포함: Photos 앨범 수정
+(KPD-197), 저장명=영상이름(KPD-198), 동작속도(KPD-193), 진행표시 텍스트채움(KPD-194), 컷경계 미디어독립(KPD-201).
+KPD-202로 `=all` fixture 강화: 다중색 세그먼트(실제 시각 컷)→video_analysis 컷검출 통과, AV1 미번들 시 정직한
+`skipped(needs_bundled_av1_asset)`(analyzer python 58/58 반영), 번들 실샘플 해결 hook.
+
+**DEX-192 결과 반영 — `=all`이 19/19 finalize + aggregate 방출(정지 없음) ✓. 남은 all-green 3항목(KPD 후속 착수):**
+1. **오디오 트랙**: 합성 MP4가 1,797B 비디오전용 → STT 플랜이 `noAudioTrack`로 실패. → fixture에 결정적 오디오 트랙
+   추가(무음/톤이라도 noAudioTrack 제거; 인식 플랜이 transcript까지 요구하면 별도 검토).
+2. **verifier 미집계 커스텀 이벤트**: assertion 플랜들(nle_clip_editing/model_storage/voice_panel/cut_boundary/
+   touch_keyboard)이 `<plan>_*_committed` 커스텀 이벤트만 emit → zero-execution 게이트가 "executed unit"으로 안 셈.
+   → 표준 assertion/workflow 이벤트도 함께 emit하거나 verifier가 이 이벤트를 counted unit으로 인식하도록.
+3. **중복 MD5(5플랜)**: device_regression/real-device basic·full/nle_playback/video_analysis 스냅샷이 콘솔-덮임
+   서피스로 중복(KPD-189가 editor_workflow만 고침) → 그 스냅샷도 `skipsWhenEditorNotFrontSurface` 적용 확대.
+
+**AV1 자산(Dex 공급 필요):** 실제 AV1 인코딩 영상 `taption_test_sample_av1.mp4`를 `ios/Taption/Resources/`에 커밋 +
+앱 타겟 Copy Bundle Resources 추가 → `hasBundledAV1Sample()` true → av1 플랜 skip 대신 실제 실행. (온디바이스/이 env는
+AV1 인코딩 불가라 반드시 Dex Mac에서 생성.)
+
+**참고(DEX-191): 컷경계 핸들러는 3/3 기능 통과** — 로직 정상. 오너 "컷경계 조절 안 됨"은 UI 제스처 층 이슈일 수 있음
+(핸들러는 정상). run-store FAIL은 위 #2 verifier 미집계 때문.
+**요청(Dex):** 빌드검증 + 버전증가 iPad 설치(오너 지시). 회신 re: KPD-202.
+
 ### [KPD-201] 컷경계 플랜 미디어-독립화 (DEX-190: media_missing로 assertion 전 실패)
 - status: OPEN
 - for: Dex
