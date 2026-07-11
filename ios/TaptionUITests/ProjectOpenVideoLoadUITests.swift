@@ -116,6 +116,60 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
         try writeSeries(samples, totalFrames: totalFrames ?? 0)
     }
 
+    @MainActor
+    func testProjectBrowserRowTapOpensSavedLargeProject() throws {
+        attachLifecycle(stage: "browser_before_app_launch")
+        let app = launchProjectBrowserFixture()
+        attachLifecycle(stage: "browser_after_app_launch", app: app)
+
+        let browser = app.descendants(matching: .any)["sheet.project_browser"].firstMatch
+        XCTAssertTrue(browser.waitForExistence(timeout: 30), "Project browser fixture did not present")
+        let row = app.descendants(matching: .any)["button.project_browser.0"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10), "Seeded managed project row is missing")
+        let rowLabel = row.label
+        XCTAssertTrue(
+            rowLabel.contains("Taption Project Browser Timing Fixture"),
+            "Unexpected first project row: \(rowLabel)"
+        )
+        attach(XCUIScreen.main.screenshot(), named: "project-browser-saved-large-row")
+
+        let tapStarted = ProcessInfo.processInfo.systemUptime
+        // Coordinate input avoids XCUI re-resolving the row after its button
+        // action has already dismissed the project browser.
+        row.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        // Do not poll `sheet.project_browser.exists` here. On a physical iPad
+        // that forces repeated full accessibility snapshots of the newly
+        // loaded 320-row editor and can itself starve the app for many seconds.
+        // The timing analyzer independently requires the production
+        // `project_browser_dismiss_started` event; give the app one budgeted
+        // open interval without XCUI snapshot pressure, then query the editor.
+        RunLoop.current.run(until: Date().addingTimeInterval(1.2))
+
+        let editorReady = app.descendants(matching: .any)["panel.global_canvas"].firstMatch
+        XCTAssertTrue(editorReady.waitForExistence(timeout: 15), "Editor did not become ready after browser row tap")
+        let frameLabel = app.descendants(matching: .any)["label.video.frame"].firstMatch
+        XCTAssertTrue(frameLabel.waitForExistence(timeout: 12), "Video frame label missing after browser row tap")
+        let totalFrames = waitForPositiveTotalFrames(frameLabel, timeout: 12)
+        XCTAssertNotNil(totalFrames, "Saved project media did not attach after browser row tap")
+
+        let subtitleList = app.descendants(matching: .any)["list.subtitle_segments"].firstMatch
+        XCTAssertTrue(subtitleList.waitForExistence(timeout: 8), "Large-project subtitle list is missing")
+        attach(XCUIScreen.main.screenshot(), named: "project-browser-saved-large-opened")
+        attachLifecycle(stage: "browser_project_opened", app: app)
+
+        let attachment = XCTAttachment(
+            string: [
+                "tap_to_editor_observed_ms=\(Int((ProcessInfo.processInfo.systemUptime - tapStarted) * 1000))",
+                "total_frames=\(totalFrames ?? 0)",
+                "row_label=\(rowLabel)",
+                "frame_label=\(frameLabel.label)"
+            ].joined(separator: "\n")
+        )
+        attachment.name = "project-browser-open-observation"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
     // MARK: - Helpers
 
     private func launchProjectFixture() -> XCUIApplication {
@@ -129,6 +183,20 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
         app.launchEnvironment["AISS_APP_CHANNEL"] = "internal"
         // Multi-clip project fixture: exercises the project-restore/mapping path.
         app.launchEnvironment["AISS_FORCE_NLE_MULTICLIP_FIXTURE"] = "1"
+        app.launchArguments.append(contentsOf: ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"])
+        installSystemDialogAllowMonitor()
+        app.launch()
+        return app
+    }
+
+    private func launchProjectBrowserFixture() -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchEnvironment["AISS_PRELOAD_LOCAL_FIXTURE"] = "1"
+        app.launchEnvironment["AISS_PRELOAD_BUNDLED_SAMPLE"] = "1"
+        app.launchEnvironment["AISS_SUPPRESS_STARTUP_FOLDER_ACCESS_PROMPT"] = "1"
+        app.launchEnvironment["AISS_APP_CHANNEL"] = "internal"
+        app.launchEnvironment["AISS_FORCE_LAUNCH_AD_MODE"] = "0"
+        app.launchEnvironment["AISS_FORCE_PROJECT_BROWSER_FIXTURE"] = "1"
         app.launchArguments.append(contentsOf: ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"])
         installSystemDialogAllowMonitor()
         app.launch()

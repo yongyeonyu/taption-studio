@@ -7,10 +7,10 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 ## Current truth
 
 - canonical branch: `main`
-- current validated candidate: `01.01.26 (158)`
+- current validated candidate: `01.01.34 (166)`
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
-- iPad installed app: `01.01.26 (158)`
-- next iPad app install: `01.01.27 (159)` 이상
+- iPad installed app: `01.01.34 (166)`
+- next iPad app install: `01.01.35 (167)` 이상
 - paid-upfront public release, no ads
 - public v1 device scope: iPad landscape + portrait
 - current executor/final integrator: Dex. KPD heartbeat/delegation is stopped.
@@ -38,18 +38,21 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   physical XCUITest PASS.
 - managed storage reclaim: approximately 18.1GiB -> 0.58GiB measured; E5RT,
   beta-device artifacts, stale test artifacts and unused Whisper models covered.
+- real saved-project browser row: XCUITest `1/1` PASS; prefetch load `14ms`,
+  tap-to-shell `33ms`, first subtitle paint/media ready `39ms`, open complete
+  `40ms`; row/open screenshots retained.
 
 ## Priority 1 — current-session device inputs
 
-### Project-browser open timing
+### Photos-backed project-browser open timing
 
-- Need one real saved large-subtitle project and one Photos-backed project.
-- Open each by tapping its project-browser row, not by launch fixture.
+- The real managed 320-subtitle saved-project row is closed on `01.01.34 (166)`.
+- Need one real Photos-backed project with a current asset identifier.
+- Open it by tapping its project-browser row, not by launch fixture.
 - Required chain: `project_row_touch_down` through one `project_open_trace_id`
   to shell, first paint, media ready, waveform ready and open complete.
 - Capture pressed-row feedback and timing thresholds separately.
-- Current fixture launch proves video load/playhead usability only; it does not
-  close browser-row latency or Photos security-scope behavior.
+- The managed-project proof does not close Photos security-scope behavior.
 
 ### Manual same-direction two-finger touch latency
 
@@ -84,15 +87,6 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   open until observed on the current build.
 
 ## Priority 2 — implementable engineering work
-
-### Project-browser deterministic automation seam
-
-- Add an internal fixture that seeds a saved project and recent-project row,
-  then taps the real browser row in XCUITest.
-- Preserve the same production reader/store/security-scope route and emit a
-  terminal lifecycle attachment even if the runner exits.
-- Add a separate Photos-backed lane only when a real asset identifier can be
-  supplied without fabricating account state.
 
 ### Clip-strip edge auto-scroll
 

@@ -3,26 +3,36 @@
 ## Current verification snapshot
 
 - date: `2026-07-12`
-- validated candidate: `01.01.26 (158)`
+- validated candidate: `01.01.34 (166)`
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
-- installed app: `01.01.26 (158)`
-- release note: `docs/release_notes/RELEASE_v01.01.26.md`
+- installed app: `01.01.34 (166)`
+- release note: `docs/release_notes/RELEASE_v01.01.34.md`
 - live queue: `docs/planning_queue/ACTION_ITEMS.md`
 
 ### Source and build
 
 - `git diff --check`: PASS.
-- `Scripts/validate_version.sh`: `Version OK: 01.01.26`.
-- paired-subtitle harness contract tests `9/9`; reactive-body analyzer tests
-  `9/9`; focused version checkpoint `1/1` PASS.
+- `Scripts/validate_version.sh`: `Version OK: 01.01.34`.
+- project timing/lane script tests `34/34`; focused fixture/prewarm/project-open
+  unit tests `6/6` PASS on the connected iPad.
 - generic Taption build: PASS,
-  `ios/Reports/Logs/dex158-final-generic-app-build.log`.
-- generic `Taption Tests` build-for-testing: PASS,
-  `ios/Reports/Logs/dex158-final-generic-tests-build.log`.
-- connected-device build/install/launch: PASS,
-  `ios/Reports/Logs/dex158-install-connected-device.log`.
+  `ios/Reports/Logs/dex166-generic-build.log`.
+- connected-device build-for-testing, install and selected XCUITest: PASS,
+  `ios/Reports/BetaDeviceTest/dex166-project-browser-open/`.
 
-### Current 158 device behavior
+### Current 165 project-browser behavior
+
+- Production managed-project store/reader and actual browser row XCUITest:
+  `1/1` PASS.
+- Prefetch file/JSON/SRT load `14ms`; tap-to-shell `33ms`; first subtitle
+  paint/media ready `39ms`; open complete `40ms`; analyzer PASS.
+- Browser row and opened editor screenshots:
+  `docs/handoff/screenshots/dex166-project-browser-row.png` and
+  `docs/handoff/screenshots/dex166-project-browser-opened.png`.
+- Photos-backed project behavior remains open until a real current-session
+  Photos asset identifier is available.
+
+### Retained 158 device behavior
 
 - Full real-device plan: assertion failures `0`, workflow failures `0`, seven
   snapshots, duplicate evidence `0`, paired SRT loaded.
@@ -57,8 +67,7 @@
 
 ### Proof boundaries still open
 
-- project-browser row timing on one real large project and one Photos-backed
-  project;
+- Photos-backed project-browser row timing with a real asset identifier;
 - manual same-direction two-finger `ui_touch` latency;
 - real external-keyboard route matrix and hardware-keyboard inline layout;
 - owner tactile/visual feel checks;

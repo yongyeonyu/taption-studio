@@ -5,7 +5,7 @@ KPD의 2026-07-11 성능 리서치를 현재 코드와 대조한 뒤, 이미 구
 
 ## Current measured baseline
 
-- iPad Pro 12.9-inch (6th generation), Taption `01.01.26 (158)`.
+- iPad Pro 12.9-inch (6th generation), Taption `01.01.34 (166)`.
 - dense 320-subtitle paired run, 120Hz, frame drops 0/0.
 - render spine off/on CPU p95: `100.1% -> 98.9%`.
 - seven audited cache builds/body-eval: all non-regressing.
@@ -13,6 +13,8 @@ KPD의 2026-07-11 성능 리서치를 현재 코드와 대조한 뒤, 이미 구
 - physical pinch move-to-visual p95: `0.38ms`; first-preview/mode-lock p95:
   about `185ms`, so gesture classification/first preview remains the latency
   target rather than steady visual propagation.
+- real managed 320-subtitle project-browser row: prefetch load `14ms`,
+  tap-to-shell `33ms`, first paint/media ready `39ms`, open complete `40ms`.
 
 ## Remaining optimization work
 
@@ -32,11 +34,9 @@ KPD의 2026-07-11 성능 리서치를 현재 코드와 대조한 뒤, 이미 구
   add a fixed-device metric test. A synthetic interval is not sufficient.
 - Gate hitch ratio and frame rate only after repeated-device variance is known.
 
-### 3. Launch and project-open latency
+### 3. Launch latency
 
-- Measure first-frame launch and the real saved-project browser row path.
-- Keep media/bookmark/waveform phases on the existing trace ID so critical-path
-  work can be moved only when a measured phase misses budget.
+- Measure first-frame launch on the connected iPad.
 - No runtime `dlopen`/`NSBundleLoad` use was found in the current app source.
 
 ### 4. Large-media peak memory

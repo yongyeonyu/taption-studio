@@ -31,6 +31,7 @@ KNOWN_REAL_TOUCH = [
     "TaptionUITests/HelpScreenshotCaptureUITests/testCaptureRequestedHelpScreenshot",
     "TaptionUITests/CutBoundaryDragUITests/testCutBoundaryPinRealDragMovesBoundaryAndLongPressAdds",
     "TaptionUITests/ProjectOpenVideoLoadUITests/testOpeningProjectLoadsVideoAndPlayheadIsUsable",
+    "TaptionUITests/ProjectOpenVideoLoadUITests/testProjectBrowserRowTapOpensSavedLargeProject",
     "TaptionUITests/ScrubResponsivenessUITests/testTimelineScrubTracksPlayheadResponsively",
 ]
 

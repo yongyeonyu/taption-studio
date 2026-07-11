@@ -587,6 +587,10 @@ final class ContentViewModel: ObservableObject {
     var metadataLoadTask: Task<Void, Never>?
     var cutBoundaryDetectionTask: Task<Void, Never>?
     var projectOpenLoadTask: Task<Void, Never>?
+    var projectBrowserPrefetchTask: Task<Void, Never>?
+    var projectBrowserPrefetchEntryID: String?
+    var projectBrowserPrefetchModifiedAt: Date?
+    var projectBrowserPrefetchedResult: AISSProjectEditableTrackLoadResult?
     var projectOpenTimingTrace: ProjectOpenTimingTrace?
     var photoLibraryProjectRestoreTraceContext: ProjectOpenTraceContext?
     var cutBoundaryDetectionLastStatus = "idle"
@@ -619,6 +623,8 @@ final class ContentViewModel: ObservableObject {
     var didForceSeekToFirstSubtitle = false
     var didForceAV1TranscodeConfirmation = false
     var didForceNLEMulticlipFixture = false
+    var didRequestForcedProjectBrowserFixture = false
+    var didForceProjectBrowserFixture = false
     /// DEX-104: one-shot guard for the env-gated model-storage fixture.
     var didForceModelStorageFixture = false
     var didForceNLEClipTrimAdjust = false
@@ -1556,6 +1562,9 @@ final class ContentViewModel: ObservableObject {
         clearCompanionFolderImportState()
         isImportPickerPresented = false
         isProjectBrowserPresented = true
+        if let entry = projectBrowserEntries.first(where: { $0.sourceKind == .aissProject }) {
+            prefetchProjectBrowserEntryForOpen(entry)
+        }
     }
 
     func dismissProjectBrowser() {
@@ -1574,6 +1583,13 @@ final class ContentViewModel: ObservableObject {
     }
 
     func deleteProjectBrowserEntry(_ entry: RecentProjectEntry) {
+        if projectBrowserPrefetchEntryID == entry.id {
+            projectBrowserPrefetchTask?.cancel()
+            projectBrowserPrefetchTask = nil
+            projectBrowserPrefetchEntryID = nil
+            projectBrowserPrefetchModifiedAt = nil
+            projectBrowserPrefetchedResult = nil
+        }
         let projectURL = URL(fileURLWithPath: entry.path).standardizedFileURL
         do {
             let removed = try localProjectStore.deleteProject(at: projectURL)

@@ -731,7 +731,7 @@ extension ContentViewModel {
         let runtime = whisperRecognitionRuntime
         whisperModelPrewarmModelID = modelID
         whisperModelPrewarmModelPath = modelPath
-        whisperModelPrewarmTask = Task { [weak self] in
+        whisperModelPrewarmTask = Task(priority: .background) { [weak self] in
             do {
                 let result = try await runtime.prepareSmallModel(from: modelURL)
                 try Task.checkCancellation()
@@ -787,7 +787,10 @@ extension ContentViewModel {
         }
     }
 
-    private static func whisperEditorReadyPrewarmIsEnabled(environment: [String: String]) -> Bool {
+    static func whisperEditorReadyPrewarmIsEnabled(environment: [String: String]) -> Bool {
+        guard environment["TAPTION_ENABLE_WHISPER_EDITOR_READY_PREWARM"] == "1" else {
+            return false
+        }
         let disabledFlags = [
             "TAPTION_WHISPER_DEVICE_PROOF",
             "TAPTION_WHISPER_PROGRESSIVE_DEVICE_PROOF",
@@ -800,7 +803,7 @@ extension ContentViewModel {
     }
 
     @discardableResult
-    private func requestCancelWhisperMenuModelPrewarm(
+    func requestCancelWhisperMenuModelPrewarm(
         modelID: WhisperRecognitionModelID? = nil,
         reason: String
     ) -> Task<WhisperKitRecognitionPreparationResult?, Never>? {

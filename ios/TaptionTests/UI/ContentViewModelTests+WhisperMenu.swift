@@ -1200,6 +1200,19 @@ extension ContentViewModelTests {
         #expect(!events.contains("whisper_menu_model_prewarm_started"))
     }
 
+    @Test func whisperMenuEditorReadyPrewarmIsExplicitlyOptIn() {
+        #expect(!ContentViewModel.whisperEditorReadyPrewarmIsEnabled(environment: [:]))
+        #expect(ContentViewModel.whisperEditorReadyPrewarmIsEnabled(
+            environment: ["TAPTION_ENABLE_WHISPER_EDITOR_READY_PREWARM": "1"]
+        ))
+        #expect(!ContentViewModel.whisperEditorReadyPrewarmIsEnabled(
+            environment: [
+                "TAPTION_ENABLE_WHISPER_EDITOR_READY_PREWARM": "1",
+                "TAPTION_DISABLE_WHISPER_EDITOR_READY_PREWARM": "1"
+            ]
+        ))
+    }
+
     @Test func whisperMenuDeleteCleansMediumRuntimeArtifacts() async throws {
         let fileManager = FileManager.default
         let menuBaseURL = ContentViewModel.whisperMenuModelBaseURL(fileManager: fileManager)

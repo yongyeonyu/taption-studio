@@ -307,12 +307,16 @@ extension ContentViewModel {
     }
 
     @discardableResult
-    func saveCurrentLocalProjectSnapshot(reason: String, updatesStatus: Bool) -> LocalAISSProjectSaveResult? {
+    func saveCurrentLocalProjectSnapshot(
+        reason: String,
+        updatesStatus: Bool,
+        projectNameOverride: String? = nil
+    ) -> LocalAISSProjectSaveResult? {
         guard canSaveLocalProjectSnapshot else { return nil }
         do {
             let result = try localProjectStore.save(
                 LocalAISSProjectSaveRequest(
-                    projectName: localProjectNameCandidate,
+                    projectName: projectNameOverride ?? localProjectNameCandidate,
                     subtitles: correctedSubtitlesForCurrentFPS(),
                     referenceTracks: projectReferenceTracks,
                     speakerColorMode: effectiveSRTSaveFormat,
@@ -1565,7 +1569,64 @@ extension ContentViewModel {
         )
     }
 
+    func prefetchProjectBrowserEntryForOpen(_ entry: RecentProjectEntry) {
+        guard entry.sourceKind == .aissProject else { return }
+        projectBrowserPrefetchTask?.cancel()
+        projectBrowserPrefetchEntryID = entry.id
+        projectBrowserPrefetchModifiedAt = entry.lastOpenedAt
+        projectBrowserPrefetchedResult = nil
+
+        let access = recentProjectStore.resolvedAccess(for: entry)
+        guard FileManager.default.fileExists(atPath: access.url.path) else {
+            access.stopAccessingIfNeeded()
+            return
+        }
+        let loader = projectEditableTrackLoader
+        projectBrowserPrefetchTask = Task.detached(priority: .userInitiated) { [weak self, access, entry, loader] in
+            defer { access.stopAccessingIfNeeded() }
+            do {
+                let startedAt = DispatchTime.now().uptimeNanoseconds
+                let result = try loader(access.url)
+                let durationMS = Int(
+                    (DispatchTime.now().uptimeNanoseconds - startedAt) / 1_000_000
+                )
+                guard !Task.isCancelled else { return }
+                await MainActor.run { [weak self] in
+                    guard let self,
+                          self.projectBrowserPrefetchEntryID == entry.id,
+                          self.projectBrowserPrefetchModifiedAt == entry.lastOpenedAt else { return }
+                    self.projectBrowserPrefetchedResult = result
+                    self.projectBrowserPrefetchTask = nil
+                    self.logAutomation(
+                        "project_browser_prefetch_finished",
+                        fields: [
+                            "filename": .string(AutomationLogger.pathTail(access.url)),
+                            "loader_duration_ms": .int(durationMS),
+                            "status": .string("ready")
+                        ]
+                    )
+                }
+            } catch {
+                guard !Task.isCancelled else { return }
+                await MainActor.run { [weak self] in
+                    guard let self, self.projectBrowserPrefetchEntryID == entry.id else { return }
+                    self.projectBrowserPrefetchTask = nil
+                    self.projectBrowserPrefetchedResult = nil
+                    self.logAutomation(
+                        "project_browser_prefetch_finished",
+                        fields: [
+                            "filename": .string(AutomationLogger.pathTail(access.url)),
+                            "reason": .string(error.localizedDescription),
+                            "status": .string("error")
+                        ]
+                    )
+                }
+            }
+        }
+    }
+
     func openRecentProject(_ entry: RecentProjectEntry) {
+        requestCancelWhisperMenuModelPrewarm(reason: "project_open")
         if entry.sourceKind == .mediaSession {
             openRecentMediaSession(entry)
             return
@@ -1618,42 +1679,75 @@ extension ContentViewModel {
             ], context: currentProjectOpenTraceContext())
         )
         projectOpenLoadTask?.cancel()
+        if projectBrowserPrefetchEntryID == entry.id,
+           projectBrowserPrefetchModifiedAt == entry.lastOpenedAt,
+           let prefetchedResult = projectBrowserPrefetchedResult {
+            projectBrowserPrefetchedResult = nil
+            projectBrowserPrefetchEntryID = nil
+            projectBrowserPrefetchModifiedAt = nil
+            logAutomation(
+                "project_open_background_load_finished",
+                fields: fieldsWithProjectOpenTrace([
+                    "filename": .string(AutomationLogger.pathTail(access.url)),
+                    "loader_queue_delay_ms": .int(0),
+                    "loader_duration_ms": .int(0),
+                    "source": .string("project_browser_prefetch_cache"),
+                    "status": .string("loaded")
+                ], context: currentProjectOpenTraceContext())
+            )
+            loadAISSProject(from: access.url, preloadedResult: prefetchedResult)
+            restoreRecentAutosaveNLETimelineIfAvailable(for: entry)
+            access.stopAccessingIfNeeded()
+            projectOpenLoadTask = nil
+            return
+        }
         let loader = projectEditableTrackLoader
-        projectOpenLoadTask = Task { [weak self, access, entry, loader] in
+        let loaderQueuedAt = DispatchTime.now().uptimeNanoseconds
+        projectOpenLoadTask = Task.detached(priority: .userInitiated) { [weak self, access, entry, loader] in
             defer {
                 access.stopAccessingIfNeeded()
             }
             do {
-                let result = try await Task.detached(priority: .userInitiated) {
-                    try loader(access.url)
-                }.value
+                let startedAt = DispatchTime.now().uptimeNanoseconds
+                let result = try loader(access.url)
+                let finishedAt = DispatchTime.now().uptimeNanoseconds
                 guard !Task.isCancelled else { return }
-                self?.logAutomation(
-                    "project_open_background_load_finished",
-                    fields: self?.fieldsWithProjectOpenTrace([
-                        "filename": .string(AutomationLogger.pathTail(access.url)),
-                        "source": .string("recent_project_open"),
-                        "status": .string("loaded")
-                    ], context: self?.currentProjectOpenTraceContext()) ?? [:]
-                )
-                self?.loadAISSProject(from: access.url, preloadedResult: result)
-                self?.restoreRecentAutosaveNLETimelineIfAvailable(for: entry)
-                self?.projectOpenLoadTask = nil
+                let queueDelayMS = Int((startedAt - loaderQueuedAt) / 1_000_000)
+                let loaderDurationMS = Int((finishedAt - startedAt) / 1_000_000)
+                await MainActor.run { [weak self] in
+                    guard let self else { return }
+                    self.logAutomation(
+                        "project_open_background_load_finished",
+                        fields: self.fieldsWithProjectOpenTrace([
+                            "filename": .string(AutomationLogger.pathTail(access.url)),
+                            "loader_queue_delay_ms": .int(queueDelayMS),
+                            "loader_duration_ms": .int(loaderDurationMS),
+                            "source": .string("recent_project_open"),
+                            "status": .string("loaded")
+                        ], context: self.currentProjectOpenTraceContext())
+                    )
+                    self.loadAISSProject(from: access.url, preloadedResult: result)
+                    self.restoreRecentAutosaveNLETimelineIfAvailable(for: entry)
+                    self.projectOpenLoadTask = nil
+                }
             } catch is CancellationError {
                 return
             } catch {
                 guard !Task.isCancelled else { return }
-                self?.logAutomation(
-                    "project_open_background_load_finished",
-                    fields: self?.fieldsWithProjectOpenTrace([
+                await MainActor.run { [weak self] in
+                    guard let self else { return }
+                    self.logAutomation(
+                        "project_open_background_load_finished",
+                        fields: self.fieldsWithProjectOpenTrace([
                         "filename": .string(AutomationLogger.pathTail(access.url)),
                         "source": .string("recent_project_open"),
                         "status": .string("error"),
                         "reason": .string(error.localizedDescription)
-                    ], context: self?.currentProjectOpenTraceContext()) ?? [:]
-                )
-                self?.reportAISSProjectLoadFailure(error, url: access.url)
-                self?.projectOpenLoadTask = nil
+                        ], context: self.currentProjectOpenTraceContext())
+                    )
+                    self.reportAISSProjectLoadFailure(error, url: access.url)
+                    self.projectOpenLoadTask = nil
+                }
             }
         }
     }

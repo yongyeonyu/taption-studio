@@ -122,6 +122,7 @@ REAL_TOUCH_XCUI_TESTS: list[str] = [
     # `playhead_motion_series` row (ios/Scripts/analyze_playhead_motion.py).
     # Satisfies owner-pain #3.
     "TaptionUITests/ProjectOpenVideoLoadUITests/testOpeningProjectLoadsVideoAndPlayheadIsUsable",
+    "TaptionUITests/ProjectOpenVideoLoadUITests/testProjectBrowserRowTapOpensSavedLargeProject",
 
     # --- OWNER PAIN #4: large-project scrub responsiveness (동작속도/스크럽) ---
     # Stepped real drag across the global-canvas timeline; samples the playhead

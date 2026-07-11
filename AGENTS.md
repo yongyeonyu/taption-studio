@@ -48,14 +48,14 @@
   - project: `ios/taption.xcodeproj`
   - scheme: `Taption`
   - bundle id: `com.taption.app`
-  - current source version: `01.01.26 (158)`
+  - current source version: `01.01.34 (166)`
   - latest TestFlight checkpoint: `01.00.71` / build `128` (`VALID` / `INTERNAL_ONLY`)
   - delivery UUID: `86bbc99c-7a85-4630-8220-7cde3ddc5aab`
   - archive: `ios/Reports/Archives/Taption-01.00.71-128.xcarchive`
   - export: `ios/Reports/TestFlightExport/01.00.71-128/Taption.ipa`
   - upload log: `ios/Reports/Logs/testflight-upload-01.00.71-128.log`
-  - latest release note: `docs/release_notes/RELEASE_v01.01.26.md`
-  - latest validated installed checkpoint: `01.01.26 (158)`; exact Git checkpoint는 `git log -1`로 확인
+  - latest release note: `docs/release_notes/RELEASE_v01.01.34.md`
+  - latest validated installed checkpoint: `01.01.34 (166)`; exact Git checkpoint는 `git log -1`로 확인
   - TestFlight `VALID`와 iPad install/launch는 배포/실행 증거일 뿐 behavior proof가 아니다.
   - 최신 behavior truth는 `docs/planning_queue/ACTION_ITEMS.md`, `docs/quality_validation/test_result.md`,
     최신 iCloud/app-container logs, 사용자 artifact를 우선한다.

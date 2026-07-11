@@ -89,7 +89,91 @@ extension ContentViewModel {
         requestForcedVideoWithSubtitlesExportIfNeeded()
         requestForcedSubtitleOnlyExportIfNeeded()
         requestForcedFCPXMLExportIfNeeded()
+        #if DEBUG
+        requestForcedProjectBrowserFixtureIfNeeded()
+        #endif
     }
+
+    #if DEBUG
+    /// Seeds a genuine managed `.aissproj`, then presents the production
+    /// project browser so XCUITest can press its real row. This closes the gap
+    /// between launch fixtures and `projectBrowserSheet`: save, listing,
+    /// row-touch feedback, project reader, media attach and timing trace all
+    /// stay on their production paths. The hook is Debug + internal-channel +
+    /// explicit-env gated and cannot run in a release build.
+    private func requestForcedProjectBrowserFixtureIfNeeded() {
+        let environment = ProcessInfo.processInfo.environment
+        guard environment["AISS_FORCE_PROJECT_BROWSER_FIXTURE"] == "1",
+              environment["AISS_APP_CHANNEL"] == "internal",
+              !didRequestForcedProjectBrowserFixture else {
+            return
+        }
+        didRequestForcedProjectBrowserFixture = true
+        attemptForcedProjectBrowserFixture(attempt: 0)
+    }
+
+    private func attemptForcedProjectBrowserFixture(attempt: Int) {
+        guard !didForceProjectBrowserFixture else { return }
+        let isReady = selectedVideoURL != nil
+            && player != nil
+            && videoState.totalFrames > 0
+            && videoState.durationFrameTime > 0
+        guard isReady else {
+            guard attempt < ProjectBrowserAutomationFixture.maximumReadyAttempts else {
+                logAutomation(
+                    "project_browser_fixture_seeded",
+                    fields: [
+                        "attempt": .int(attempt),
+                        "has_video_url": .bool(selectedVideoURL != nil),
+                        "has_player": .bool(player != nil),
+                        "total_frames": .int(videoState.totalFrames),
+                        "status": .string("timeout_waiting_for_media")
+                    ]
+                )
+                return
+            }
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: ProjectBrowserAutomationFixture.retryDelayNanoseconds)
+                self?.attemptForcedProjectBrowserFixture(attempt: attempt + 1)
+            }
+            return
+        }
+
+        let denseSubtitles = ProjectBrowserAutomationFixture.makeDenseSubtitles(
+            duration: videoState.durationFrameTime
+        )
+        subtitles = denseSubtitles
+        selectedSubtitleID = denseSubtitles.first?.id
+
+        guard let result = saveCurrentLocalProjectSnapshot(
+            reason: "project_browser_xcui_fixture",
+            updatesStatus: false,
+            projectNameOverride: ProjectBrowserAutomationFixture.projectName
+        ) else {
+            logAutomation(
+                "project_browser_fixture_seeded",
+                fields: [
+                    "attempt": .int(attempt),
+                    "subtitle_count": .int(denseSubtitles.count),
+                    "status": .string("save_failed")
+                ]
+            )
+            return
+        }
+
+        didForceProjectBrowserFixture = true
+        logAutomation(
+            "project_browser_fixture_seeded",
+            fields: [
+                "project_filename": .string(AutomationLogger.pathTail(result.projectURL)),
+                "subtitle_count": .int(result.subtitleCount),
+                "project_open_scenario": .string("large_subtitle_reference"),
+                "status": .string("ok")
+            ]
+        )
+        presentProjectBrowser()
+    }
+    #endif
 
     /// Automation hook: with `AISS_FORCE_SUBTITLE_ONLY_EXPORT=1`, run the
     /// subtitle-only (transparent-strip, VFR) export once subtitles are ready.
@@ -393,6 +477,31 @@ extension ContentViewModel {
             return "fcpxml_include_video"
         case .none:
             return "unknown"
+        }
+    }
+}
+
+nonisolated enum ProjectBrowserAutomationFixture {
+    static let projectName = "Taption Project Browser Timing Fixture"
+    static let subtitleCount = 320
+    static let minimumSubtitleTimelineDuration: TimeInterval = 180
+    static let maximumReadyAttempts = 80
+    static let retryDelayNanoseconds: UInt64 = 250_000_000
+
+    static func makeDenseSubtitles(duration: TimeInterval) -> [SubtitleSegment] {
+        let resolvedDuration = max(duration, minimumSubtitleTimelineDuration)
+        let slot = resolvedDuration / Double(subtitleCount)
+        let cueDuration = min(max(slot * 0.72, 0.04), slot)
+        return (0..<subtitleCount).map { offset in
+            let start = min(Double(offset) * slot, resolvedDuration - 0.001)
+            let end = min(resolvedDuration, max(start + 0.001, start + cueDuration))
+            return SubtitleSegment(
+                index: offset + 1,
+                start: start,
+                end: end,
+                text: "Project browser timing subtitle \(offset + 1)",
+                source: "Project Browser Automation Fixture"
+            )
         }
     }
 }
