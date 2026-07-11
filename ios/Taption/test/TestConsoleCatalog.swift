@@ -172,7 +172,10 @@ nonisolated enum TestConsoleCatalog {
             summary: "In-process proof that a seeded timeline cut boundary can be moved to a new frame, deleted, and a new manual boundary added — the pin drag / long-press-delete / long-press-add ruler adjustments.",
             group: .editor,
             usesPhotos: false,
-            requiresStagedMedia: true
+            // DEX-190: seeds the cut-boundary store directly and never plays the
+            // video, so it must run without staged media (else it fails the media
+            // gate before any assertion executes).
+            requiresStagedMedia: false
         ),
         PlanItem(
             plan: .sttMenuActions,

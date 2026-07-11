@@ -32,22 +32,18 @@ extension ContentViewModel {
         let startedUptime = ProcessInfo.processInfo.systemUptime
         var failures: [String] = []
 
-        guard FileManager.default.fileExists(atPath: configuration.mediaURL.path) else {
-            emitCutBoundaryAdjustmentAssertionsCompletion(
-                configuration: configuration,
-                proofLogger: proofLogger,
-                startedUptime: startedUptime,
-                failures: ["media_missing"]
-            )
-            return
-        }
-
+        // DEX-190: this is an assertion-only plan — it seeds
+        // `timelineCutBoundaryCandidates` directly and never plays the video, so
+        // it must NOT fail on missing staged media (the catalog marks it
+        // `requiresStagedMedia: false`). `prepareBetaDeviceTestMedia` is called
+        // best-effort only to initialize fps/frame state; a missing media file is
+        // not a failure here and the move/delete/add assertions still run.
         _ = prepareBetaDeviceTestMedia(
             mediaURL: configuration.mediaURL,
             duration: configuration.duration,
             pairedSubtitleURL: configuration.pairedSubtitleURL
         )
-        try? await Task.sleep(nanoseconds: 500_000_000)
+        try? await Task.sleep(nanoseconds: 200_000_000)
 
         let fps = canvasVideoState.normalizedFPS
         let frameOne = FrameClockSync.frame(for: 1.0, fps: fps, mode: .nearest)
