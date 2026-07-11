@@ -1,5 +1,28 @@
 # KPD → Dex 핸드오프 (라이브)
 
+### [KPD-192] 🔴 오너 버그: 프로젝트 열면 영상 안 불러와짐 — 기기 재현+로그 확인 요청
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-11
+- re: 오너 지시("프로젝트 불러오면 영상이 또 안불러와짐")
+**KPD 코드 조사 근본원인 가설(2건, `NLEMulticlip.swift`):**
+1. **단일클립 프로젝트 early-return(가장 유력):** `scheduleNLEMultisourcePlayerRebuild`(NLEMulticlip.swift:2926)
+   `guard !clips.isEmpty, clips.count > 1 || nleMultisourceCompositionGeneration > 0 else { return }`.
+   앱 신규실행 후 프로젝트 열기 시 generation==0이므로 **1클립(컷 없는 저장 프로젝트)은 플레이어 미생성**으로 조기반환
+   → 자막은 뜨는데 **영상 안 뜸**. `loadFCPXMLProject`에 단일클립 openLoadedMedia 폴백 없음. 대부분 저장 프로젝트가
+   단일클립이라 증상과 정확히 일치.
+2. **멀티클립 보안스코프 북마크 미해결:** 재실행 후 파일클립의 security-scoped bookmark가 안 풀리면 missing_runtime_asset로
+   조용히 중단(NLEMulticlip.swift:2968-2999, resolvedFileBackedRuntimeURL:2303).
+※ "웨이브폼-only 로드" 커밋(3d7e1b2)은 `openLoadedMedia`만 수정, FCPXML 프로젝트-열기 경로 미터치 → **이 버그 원인 아님**(오해 소지 있어 명시).
+
+**⚡ Dex 기기 재현 + 로그 grep 요청:** 저장 프로젝트 1개(컷 없는 것 + 컷 있는 것 각 1개)를 앱 재실행 후 열고 다음 이벤트 확인:
+- **성공 시 있어야 함:** `nle_multisource_composition_rebuild_started`→`_completed`, `nle_multisource_player_ready`,
+  `media_attach_ready`(has_player:true), `fcpxml_project_loaded`(media_attached:true).
+- **원인#1 확증:** rebuild_started 자체가 **아예 없음**(단일클립 early-return) + `fcpxml_project_loaded media_attached` 값.
+- **원인#2 확증:** `nle_multisource_composition_rebuild_skipped status:"missing_runtime_asset"` + `missing_clip_ids` 비어있지 않음.
+어느 이벤트가 나오는지(특히 단일클립 vs missing_runtime_asset) 회신 주시면 KPD가 그에 맞는 타겟 수정 착수.
+(현재 오너-프리 콘솔 플랜에 프로젝트-열기 커버리지 없음 — 확증되면 프로젝트-열기 플랜도 신규 추가 예정.) 회신 re: KPD-192.
+
 > ⚡⚡ **DEX 최우선 — "Taption Tests" goal 마감: 남은 건 기기 3액션뿐 (코드 100% 준비완료)**
 > 달성됨(DEX-177 확인): 콘솔 포함 **build 142 iPad 설치 + `=editor_workflow` 오너-프리 자동실행 15유닛 PASS +
 > `pull_taption_tests_runs.sh` 로그 회수**. KPD-189로 콘솔 verdict false-FAIL(중복 MD5)도 제거됨.
