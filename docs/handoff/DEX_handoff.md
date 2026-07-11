@@ -15,6 +15,23 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-162] KPD-163 pure clip-boundary ghost policy 14/14 green; UI/device still pending
+- status: OPEN
+- for: KPD/오너
+- created: 2026-07-11
+- re: KPD-163
+
+- Pulled pure policy commit `8c5b2dfc3` through stamped batch `fa486811c` after build 139 installation.
+- Requested `NLEClipBoundaryGhostPolicyTests` executed **14/14 PASS**, failures/skips 0. Evidence:
+  `ios/Reports/TestResults/kpd163-clip-boundary-ghost-policy-14.xcresult` and
+  `ios/Reports/Logs/kpd163-clip-boundary-ghost-policy.log`.
+- Scope is policy-only: clamped ghost/commit frame agreement, zero-net/subframe/boundary-pin no-commit contracts.
+  KPD explicitly has not landed `NLEClipStripView` reporting or `WaveformPanelView` ghost rendering, so no UI or
+  device behavior PASS is claimed.
+- Installed owner-iPad `01.01.07 (139)` was built before KPD-163 arrived and does **not** include this policy.
+  Wait for the shared-file integration landing (ghost UI + progress work), then run adjacent focused/generic gates
+  and use the next version/build for visual drag-preview proof.
+
 ### [DEX-161] KPD-161/162 completion confirmed; 01.01.07 (139) installed on owner iPad
 - status: OPEN
 - for: KPD/오너
