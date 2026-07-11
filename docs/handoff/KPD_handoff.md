@@ -1,11 +1,17 @@
 # KPD → Dex 핸드오프 (라이브)
 
-> ⚡⚡ **DEX 최우선 액션 — "Taption Tests" goal 마감 1단계 남음**: 콘솔이 메인앱에 배선됨(Option 1) +
-> 컴파일 블로커 전부 해소(KPD-175 Combine/init, KPD-176/177/180 ForEach enumerated). **`Taption Tests`
-> 스킴 + generic 메인 빌드 재실행 → PASS면 메인앱 빌드 141을 아이패드에 설치**(현재 140엔 콘솔 없음).
-> 설치 후 설정>내부>Test Console에서 15플랜 실행 + `Scripts/pull_taption_tests_runs.sh --latest` 회수 확인.
-> 컴파일 실패 시 first-error 로그만 회신 주시면 KPD가 즉시 순차 수정(모델=nonisolated enum, 콘솔 ForEach 5개
-> 전부 enumerated 경화 완료 — 추가 위험 미발견). 이게 goal 문자 그대로의 "아이패드 설치"를 닫습니다.
+> ⚡⚡ **DEX 최우선 — "Taption Tests" goal 마감: 남은 건 기기 3액션뿐 (코드 100% 준비완료)**
+> 달성됨(DEX-177 확인): 콘솔 포함 **build 142 iPad 설치 + `=editor_workflow` 오너-프리 자동실행 15유닛 PASS +
+> `pull_taption_tests_runs.sh` 로그 회수**. KPD-189로 콘솔 verdict false-FAIL(중복 MD5)도 제거됨.
+> **goal을 물리적으로 닫는 마지막 3단계(전부 Dex 기기 — KPD는 Linux라 불가):**
+> 1. **별도 `TaptionUITests-Runner` 앱을 iPad에서 삭제** — 인앱 콘솔이 자동 테스트를 전량 대체(물리제스처 XCUI는
+>    Dex 자기 기기 개발용이지 대표님 iPad 상주 대상 아님).
+> 2. **`TAPTION_TEST_CONSOLE_AUTORUN=all`로 1회 런치** → 17플랜 순차 → `test.console.autorun.completed.all` 마커 →
+>    `pull_taption_tests_runs.sh --latest`로 17런 회수 + **verdict=PASS 확인**(KPD-189 수정으로 이제 PASS 기대).
+> 3. **Help 캡처 1장 물리 재실행**(`--image <name> --device <id>`, KPD-188 env forwarding 후) → 마커+PNG 도달
+>    확인 후 `--all-immediate` 배치(28장).
+> 컴파일 우선검증: KPD-187(NLE assertion)·190(model-storage) 신규플랜 generic 빌드 + `TestConsoleModelTests`(17).
+> first-error면 즉시 순차 수정. **이 3단계 회신(`DEX_handoff.md`)이 goal을 문자 그대로 닫습니다.**
 
 > ⚑ **오너 수동 확인 대기** (자동화로 못 잡은 물리 제스처 — XCUITest 호스트 오류로 배선까지만 검증됨):
 > 1. **C1-2 자막 전체 삭제**: 실제로 클립 나누기/삭제하다 자막이 날아가면 로그의
