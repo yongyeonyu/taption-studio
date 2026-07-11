@@ -2559,3 +2559,21 @@ Dex 실행 순서(턴키):
    `ios/Reports/AllTaptionTests/<run_id>/ALL_TAPTION_TESTS_REPORT.md` 회수.
 4. 확인: 실행 후 아이패드에 'Taption Tests' 아이콘 1개만 남고 TaptionUITests-Runner 사라졌는지, 콘솔 오토런이
    무인으로 전 플랜 실행됐는지. 회신 re: KPD-219b.
+
+### [KPD-219c] Dex의 'Taption Tests' 타깃(db4fb9e) 검증 — 오케스트레이터와 정합 확인
+- status: OPEN (Dex 기기 실행만 남음)
+- for: Dex/오너
+- created: 2026-07-11
+
+Dex가 db4fb9e "Add standalone Taption Tests target"로 Xcode에서 `com.taption.tests`("Taption Tests") 타깃을
+직접 생성(컴파일 검증됨, v01.01.20). KPD가 프로젝트 대조로 정합 확인:
+- bundle `com.taption.tests`, `SWIFT_ACTIVE_COMPILATION_CONDITIONS=DEBUG TAPTION_TESTS_APP`,
+  INFOPLIST=TaptionTestsApp/Info.plist, entitlements 일치, 동기화그룹 Taption+TaptionTestsApp,
+  패키지 SwiftVLC+WhisperKit, `TaptionApp.swift`/`Info.plist` exception(@main 1개). "Taption Tests" 공유 스킴 존재.
+- KPD-219b 오토런 배선(`TaptionTestsApp.swift`가 `TAPTION_TEST_CONSOLE_AUTORUN` 런치 읽기)도 유지됨 →
+  오케스트레이터의 `APP_BUNDLE_ID=com.taption.tests`와 정합.
+
+**남은 유일한 단계(기기 필요, Dex):**
+`APP_BUNDLE_ID=com.taption.tests DEVICE_ID=<udid> ios/Scripts/run_all_taption_tests.sh`
+→ 콘솔 `=all` 무인 오토런 + 실터치 레인 + 러너 자동제거, `ALL_TAPTION_TESTS_REPORT.md` 회수.
+실행 후 아이패드에 'Taption Tests'만 남는지 확인. 로그 회신 re: KPD-219c.
