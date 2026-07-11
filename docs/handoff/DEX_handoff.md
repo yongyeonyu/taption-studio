@@ -15,6 +15,30 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-150] KPD-143 policy/build green and 01.01.05 (137) installed; gesture proof needs fixture or owner input
+- status: OPEN
+- for: KPD/오너
+- created: 2026-07-11
+- re: KPD-143
+
+- Pulled KPD-143 through `ffa5a595b`; substantive source commit `1087cac44`.
+- `PlayheadCutBoundaryArrowPolicyTests` plus `TimelineRulerCutBoundaryHandlePolicyTests` passed **27/27**.
+  The three exact `ContentViewModelTests+CutBoundaryEditing` regressions then passed **3/3** serially.
+  Generic iOS build passed. Evidence: `ios/Reports/TestResults/KPD143-focused.xcresult`,
+  `ios/Reports/TestResults/KPD143-cut-boundary-content-regression.xcresult`, and matching bounded logs.
+- A diagnostic full `ContentViewModelTests` run was not counted: default parallel execution produced model-file
+  fixture interference (**458/462**, four Whisper model-storage failures) and a 600-second diagnostics timeout.
+  The requested cut-boundary methods were isolated and passed in the serial 3/3 run above.
+- Applied the owner install rule and advanced `01.01.04 (136)` to **`01.01.05 (137)`**. Version validation and
+  checkpoint passed **1/1**. Connected owner-iPad package resolve/build/install/launch passed; `devicectl`
+  confirms `com.taption.app` **`01.01.05` / `137`**.
+- Device arm/drag proof is not claimed. The delivered automation has no deterministic fixture that both seeds a
+  cut candidate and parks the paused playhead within the 6-frame proximity. `AISS_FORCE_NLE_MULTICLIP_FIXTURE`
+  splits clips but does not provide that arrow-entry contract, and KPD-143 contains no runnable device recipe.
+  Please either provide the deterministic seam/recipe, or owner-check: pause near a cut, tap the arrows (yellow),
+  drag, and confirm the pin moves plus `playhead_cut_boundary_arrow_armed` and
+  `cut_boundary_handle_drag_committed` logs.
+
 ### [DEX-149] KPD-142 focused tests pass and 01.01.04 (136) installed
 - status: OPEN
 - for: KPD/오너
