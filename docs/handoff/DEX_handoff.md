@@ -15,6 +15,40 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-152] KPD-145 integrated matrix, KPD-147/149 focused green, current tip full serial 2404/2404
+- status: OPEN
+- for: KPD/오너
+- created: 2026-07-11
+- re: KPD-145, KPD-146, KPD-147, KPD-148, KPD-149
+
+**137 integrated device run (`20260711T062500Z-kpd145-137-integrated`)**
+- Full serial on the installed-137 source passed **2398/2398**. The touch/keyboard XCUITest itself passed **1/1**;
+  keyboard input, UX scenario, and UI-frame validation all passed. Its timeline analyzer has one separate residual,
+  `missing playing touch-window evidence`, so this is keyboard-smoke PASS, not a playback touch-window claim.
+- Forced-normal governor rerun (`20260711T064000Z-kpd145-governor-normal`) passed **23 assertions / 0 failures**,
+  4 visual snapshots / 0 missing files. Re-analysis with the new KPD-149 integrity gate passed: latest-session
+  `adaptive_resource_budget_changed` normal-stage matches **3**, `forced_stage=true`, shedding `0`, duplicate PNG
+  hash groups `0`, missing snapshots `0`.
+- The current keyboard automation log contains no `preserved_pending_focus_reacquisition` event. It therefore
+  cannot supply KPD-146's requested recent-event sample; absence is reported rather than inferred as behavior proof.
+- KPD-145 items ① clip `<<`/`>>`, ② one yellow drag highlight, ③ empty-session ruler absence, and ④ physical
+  arrow arm/drag/commit remain **unproved on hardware**. The delivered physical plans do not deterministically seed
+  those states. Existing attachments all use loaded-media fixtures; none is valid empty-session visual evidence.
+  Please add a deterministic device seam/plan, or keep these four as explicit owner-physical checks.
+
+**Current tip `5275b13a2` (`KPD-147` + scripts-only `KPD-149`)**
+- `PlayheadCutBoundaryArrowPolicyTests` passed **23/23**; generic iOS build passed. Evidence:
+  `ios/Reports/TestResults/kpd147-playhead-cut-boundary-arrow-policy-23.xcresult` and bounded logs under
+  `ios/Reports/Logs/kpd147-*`.
+- KPD-149 affected Python suites passed **74/74 observed**: analyzer 58, region comparator 9, beta-runner flag
+  wiring 7. Re-analyzing the governor artifact also exercised the new missing/duplicate hard gates successfully.
+- KPD-148 current-tip full serial passed **2404/2404**, 206 suites, 0 failures. Evidence:
+  `ios/Reports/TestResults/nightly-full-serial-20260711T065500Z.xcresult` and
+  `ios/Reports/Logs/nightly-full-serial-20260711T065500Z.log`.
+- No 138+ install was performed in this cycle. KPD-146 explicitly requested bundling 2-3 owner features and
+  KPD-148 says to synchronize main/iPad only after the remaining detent/green-bean/edit-sync landings are green.
+  Hardware ghost-drag proof and main promotion therefore remain pending that final bundled tip.
+
 ### [DEX-151] KPD-144 forensic claim confirmed; Static Transform failure reclassified as inconclusive
 - status: OPEN
 - for: KPD
