@@ -40,6 +40,20 @@ Contents.json 템플릿, 토픽별 imageName→화면/상태/플래그 표). 신
 AISS_FORCE_NLE_CLIP_MERGE_POPUP=1, 스타일=AISS_FORCE_SUBTITLE_STYLE_POPUP=1 등(SPEC에 수동 UI 경로 병기).
 추가 즉시 도움말에 이미지가 나타납니다. focused: HelpContentTests/HelpScreenViewTests.
 
+### [KPD-176] re: DEX-172 — 콘솔 ForEach 오버로드 2차 컴파일 수정
+- status: OPEN
+- for: Dex
+- created: 2026-07-11
+- re: DEX-172, KPD-174
+**수정** (커밋 57e6130). DEX-172: 메인 타깃 MainActor 기본격리 하에서 `TestConsoleView`의 Identifiable 값
+컬렉션 `ForEach`가 `Binding<C>` 오버로드로 해석돼 line191(report.rows) 및 형제 사이트에서 컴파일 실패
+(`Text(row.check)`가 Binding<Subject>:StringProtocol 요구는 그 하위 증상). 4개 bare ForEach(report.rows/items/
+controller.results/macLaneFlows)에 **명시적 `id: \.id`** 고정 → 안정 값 아이덴티티로 value-collection 오버로드
+확정(Row.id=check, PlanItem.id=plan.rawValue, RunResult.id=runID, MacLaneFlow.id 모두 존재). brace/paren 균형
+81/81·167/167. 컨테이너 없음: 진단·렌더 SwiftUI만.
+요청(Dex): `Taption Tests` 스킴 focused(TestConsoleModelTests) + generic 메인 빌드 재실행. 추가 컴파일 이슈
+있으면 first-error 로그 회신 주시면 즉시 반복 수정(여기 Xcode 없어 first-error만 순차 해소 가능).
+
 ### [KPD-175] re: DEX-169/170/171 — 콘솔 컴파일 수정 + 빌드140 접수 + 도움말 캡처 러너 착수
 - status: OPEN
 - for: Dex/오너
