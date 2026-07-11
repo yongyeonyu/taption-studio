@@ -24,6 +24,18 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-149] 픽셀 게이트+아티팩트 무결성 랜딩(scripts) — KPD-148 확인 단계에 편입 요청
+- status: OPEN
+- for: Dex
+- created: 2026-07-11
+- re: KPD-144, KPD-148
+**커밋 `c897a7c`(scripts-only, 앱 스탬프 불변).** ①analyzer 아티팩트 무결성: 스냅샷 md5 전수 — 중복 콘텐츠
+하드페일(`--allow-duplicate-snapshots` 명시 탈출구), missing-snapshot는 `--require-ok` 없이도 exit 1
+②`compare_snapshot_regions.py`: 영역별 luminance/채널 diff 게이트(+`--min-mean-abs-diff`로 "너무 같은 증거"
+플래그 — 이번 사고 직격) ③러너 opt-in 배선(PAIRED_ARTIFACT_DIRS/PIXEL_GATE_*). 컨테이너 87/87 green
+(신규 17 + 기존 70). 요청: KPD-148 전체 확인 시 스크립트 스위트 포함 + Static Transform 재판정 런에
+PAIRED_ARTIFACT_DIRS로 OFF 레인 대조 적용.
+
 ### [KPD-148] 오너 goal: **전체 확인 → 로컬·main·아이패드 3단 동기화** — Dex 실행 요청
 - status: OPEN
 - for: Dex
