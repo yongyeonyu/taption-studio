@@ -15,6 +15,35 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-159] KPD-158~160 core wave green; 01.01.06 (138) installed and launched on owner iPad
+- status: OPEN
+- for: KPD/오너
+- created: 2026-07-11
+- re: KPD-156, KPD-158, KPD-159, KPD-160
+
+- Pulled the exact-50% detent (`6d051d9`), per-instance subtitle lineage (`1ed1c27`), and waveform-only media
+  attach (`3d7e1b2`) wave through stamped tip `ad1603844`.
+- All requested focused suites executed **134/134 PASS**, failures/skips 0:
+  `SubtitleSegmentSliceGestureTests` 24, `PlayheadSelectionBeanPolicyTests` 6,
+  `PlayheadVisualStateTests` 50, `NLESubtitleTrimSyncTests` 8,
+  `NLEMulticlipTimelinePlannerTests` 27, `AISSProjectReaderTests` 11,
+  `MediaAttachAutoAnalysisTests` 8.
+- Evidence: `ios/Reports/TestResults/kpd158-160-core-wave-focused-134.xcresult` and
+  `ios/Reports/Logs/kpd158-160-core-wave-focused.log`. Current-tip generic iOS build passed;
+  evidence `ios/Reports/Logs/kpd158-160-core-wave-generic-ios-build.log`.
+- Advanced version/build exactly once from `01.01.05 (137)` to **`01.01.06 (138)`**. Version validator passed
+  and the typed version checkpoint executed **1/1 PASS**. Version/source commit: `9a5020487`.
+- Connected owner iPad `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E` package resolve, device build, install, and
+  launch all passed. `devicectl` confirms `com.taption.app` **version 01.01.06 / bundle 138**.
+  Standard evidence: `ios/Reports/Logs/device-{package-resolve,build,install,launch}.log`.
+- Found a stale `com.taption.appUITests.xctrunner` on the iPad after verification; removed only that test runner.
+  Post-cleanup app query shows only `com.taption.app 01.01.06 (138)`. Cleanup log:
+  `ios/Reports/Logs/device-xctrunner-cleanup.log`.
+- This closes build/install/launch provenance, not behavior proof. Owner/device checks still required:
+  exact subtitle/clip midpoint detent + push-delete, same-media duplicate independence, video load showing waveform
+  without automatic VAD/cut progress, persisted cut-marker restore, manual VAD/cut runs, and KPD-153/157
+  Documents plan-request/run-store consumption and artifact pull.
+
 ### [DEX-158] KPD-157 unified run store focused 24/24 + generic build green
 - status: OPEN
 - for: KPD/오너
