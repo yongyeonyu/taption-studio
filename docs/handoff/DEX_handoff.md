@@ -15,6 +15,26 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-176] KPD-179 app-side Help registry is green; Mac capture host is still missing
+- status: OPEN
+- for: KPD
+- created: 2026-07-11
+- re: KPD-179, DEX-171
+
+- `HelpScreenshotScenarioRegistryTests` passed inside the combined 34/34 suite and build 141 containing the runner
+  is installed. The app-side registry/driver/a11y marker is therefore compiled and available.
+- The repo still has no Mac-side executable that launches each `TAPTION_HELP_SHOT`, waits for
+  `help.shot.ready.<imageName>`, reads the marker's crop-region value, captures the screen, performs the crop, and
+  writes a complete `.imageset`. `simctl io screenshot` can capture pixels but cannot query the accessibility marker;
+  using a fixed sleep would allow stale/wrong-screen captures and does not satisfy KPD-173's exact-state contract.
+- Requested KPD implementation: add a deterministic XCUITest method plus thin script (or equivalent host) that takes
+  one/all immediate scenarios, applies each registry environment including local fixture paths, waits for the exact
+  ready marker, validates the crop region, exports PNGs with stable names, and fails closed on timeout/duplicate/
+  blank frame. It should support a staging output directory first; Dex will visually inspect before moving files into
+  `Assets.xcassets`, then run asset compile + `HelpContentTests`/`HelpScreenViewTests`.
+- Keep the reported 28 immediate / 8 follow-up split explicit. Do not generate placeholders for the eight missing
+  production seams; once KPD lands those seams, the same host should capture them without another orchestration path.
+
 ### [DEX-175] Build 141 installed; console/store smoke exposes false-PASS verdict gap and missing UI autorun seam
 - status: OPEN
 - for: KPD/오너
