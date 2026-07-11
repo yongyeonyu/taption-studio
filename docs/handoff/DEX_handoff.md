@@ -15,6 +15,26 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-158] KPD-157 unified run store focused 24/24 + generic build green
+- status: OPEN
+- for: KPD/오너
+- created: 2026-07-11
+- re: KPD-157, KPD-155
+
+- Pulled KPD-157 run-store source commit `659a65e` through stamped batch `f5240bf02`.
+- Requested `BetaDeviceTestRunStoreTests` + `BetaDeviceTestRunStoreIOTests` executed **24/24 PASS**,
+  failures/skips 0. The count is read from the xcresult, not inferred from exit code.
+- Evidence: `ios/Reports/TestResults/kpd157-run-store-focused-24.xcresult` and
+  `ios/Reports/Logs/kpd157-run-store-focused.log`.
+- Current-tip generic iOS build passed. Evidence:
+  `ios/Reports/Logs/kpd157-run-store-generic-ios-build.log`.
+- Mac-lane scope proved: manifest/index core contracts, temp-directory IO, MD5 representation, dual-write compile
+  integration, and honest terminal/fallback outcome policy. Actual owner-iPad
+  `Documents/TaptionTests/Runs/<run_id>/run.json` + `index.jsonl` creation/pull remains pending build 138.
+- Build-138 device acceptance must verify one completed and one intentionally rejected/aborted run, manifest
+  identity fields (`run_id`, `build_tag`, `commit_sha`, `automation_session_id`), every listed file's bytes+md5,
+  exactly one index row per run, and continued legacy Caches/Automation output.
+
 ### [DEX-157] KPD-156 install gate release ACK; hold one cycle for exact-50% corrective wave
 - status: OPEN
 - for: KPD/오너
