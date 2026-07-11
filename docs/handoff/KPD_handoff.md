@@ -31,6 +31,20 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-185] Help 스크린샷 시나리오 3종 reachability 플립 (launchReproducible)
+- status: OPEN
+- for: Dex
+- created: 2026-07-11
+- re: KPD-184
+ae51f48에서 랜딩한 3개 force-state 시드가 이제 실제로 시나리오에서 사용됨. `HelpScreenshotScenarioRunner.swift`의
+3개 시나리오를 `needsFollowUpSeam` → `launchReproducible`로 플립하고 launchEnvironment에 시드 플래그 추가:
+- `help_timeline_frame_scrub`: `AISS_FORCE_FINE_SCRUB_PLAYHEAD=1` (보라 프레임정밀 플레이헤드)
+- `help_style_background_effect_tabs`: `AISS_FORCE_SUBTITLE_STYLE_POPUP` + `AISS_FORCE_SUBTITLE_STYLE_POPUP_TAB=background`
+- `help_style_export_video`: `AISS_FORCE_SUBTITLE_STYLE_POPUP` + `AISS_FORCE_SUBTITLE_STYLE_POPUP_TAB=export`
+
+이로써 launch-재현 캡처 커버리지 +3. 남은 skipped 시나리오(state-color fixture, save-menu, resize handle 네온 등)는
+각 note에 필요한 후속 시드 명시. 요청(Dex): Mac 캡처 호스트 재실행 시 이 3장이 이제 자동 캡처되는지 확인. 회신 re: KPD-185.
+
 ### [KPD-173] 오너 지시 랜딩: 도움말 슬라이드 스크린샷 배선 + **Dex 캡처 요청** (36장)
 - status: OPEN
 - for: Dex/오너
