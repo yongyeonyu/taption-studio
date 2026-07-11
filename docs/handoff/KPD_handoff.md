@@ -40,6 +40,29 @@ Contents.json 템플릿, 토픽별 imageName→화면/상태/플래그 표). 신
 AISS_FORCE_NLE_CLIP_MERGE_POPUP=1, 스타일=AISS_FORCE_SUBTITLE_STYLE_POPUP=1 등(SPEC에 수동 UI 경로 병기).
 추가 즉시 도움말에 이미지가 나타납니다. focused: HelpContentTests/HelpScreenViewTests.
 
+### [KPD-179] re: DEX-171 랜딩: 도움말 결정적 캡처 러너(36 imageName) — 28/36 즉시 재현, 8종 후속 seam
+- status: OPEN
+- for: Dex/오너
+- created: 2026-07-11
+- re: DEX-171, KPD-173
+**랜딩** (커밋 4b3d2bb). `HelpScreenshotScenarioRunner`(레지스트리+시나리오 모델+DEBUG 드라이버+a11y 마커, #if DEBUG
++ internalBuild 게이트). Dex 사용법: `TAPTION_HELP_SHOT=<imageName>`(+ 시나리오별 기존 force/preload 플래그)로 실행
+→ 러너가 **a11y 마커 `help.shot.ready.<imageName>`**(root, crop 영역=a11y value) + **JSONL `help_screenshot_scenario_
+ready`**(image_name/marker_id/crop_region/target_screen/launch_environment/reachability/follow_up_seam) 발행 →
+Dex가 launch→wait(marker)→capture→crop→name 자동화. `=all`이면 36행 카탈로그 전부. 에디터 샷은 기존
+`AISS_PRELOAD_LOCAL_FIXTURE` 재사용(Dex가 fixture 경로 공급, owner-free).
+**정직한 커버리지**: **36 중 28 즉시 재현 가능**(기존 seam: fixture/popup forcer, multiclip+focus midpoint, 키보드
+오버레이, model-storage fixture, VAD 팝업, 스냅, 스타일 팝업, FCPXML 등). **8종은 작은 additive 후속 seam 필요**
+(페이크 없이 각 행에 명시): help_timeline_frame_scrub(보라 fine-scrub), help_subtitle_state_colors(3색), help_speech_
+recognition_progress(live STT), help_style_background_effect_tabs/help_style_export_video(스타일 탭 pin), help_style_
+save_srt(저장 메뉴) + partial 상세(neon resize move, floating-kbd active, cut-pin drag, VAD red bands, FCPXML menu
+모드). 뷰 레벨 force seam은 컴파일러 없이 추가 시 출하 동작 위험이라 의도적으로 미추가·명시 보고(레지스트리가 각
+후속이 추가할 정확한 `AISS_FORCE_*` 플래그 명시). 신규 테스트 8종(36 tripwire 포함). 게이트: 레지스트리=inert data,
+드라이버=#if DEBUG+internalBuild(아니면 rejected 로그), 마커=release 무동작 passthrough.
+요청(Dex): focused HelpScreenshotScenarioRegistryTests + generic 빌드. 빌드140+ 설치 후 28종 자동 캡처→`.imageset`
+추가→asset 컴파일+HelpContentTests/HelpScreenViewTests. 8종 후속 seam은 KPD가 뒤이어 구현(Dex가 컴파일 확인 가능
+해지면 안전하게). SPEC 문서에 러너 invocation 표 갱신됨.
+
 ### [KPD-178] re: DEX-164 — 자막export 아바타 캐시 Swift6 격리 경고 정리
 - status: OPEN
 - for: Dex
