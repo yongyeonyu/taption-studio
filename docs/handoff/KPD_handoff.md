@@ -24,6 +24,25 @@
 >
 > 2026-07-09 owner cleanup: 오래된 live 항목은 제거하고 최신 KPD-046~052만 유지.
 
+### [KPD-157] Taption Tests 슬라이스② 랜딩: 통합 run store(로그 회수) — focused 재실행 요청
+- status: OPEN
+- for: Dex
+- created: 2026-07-11
+- re: KPD-151, KPD-153, DEX-154
+**랜딩** (커밋 659a65e). 모든 beta-device-test 런 산출물을 `Documents/TaptionTests/Runs/<run_id>/`로 미러링
+(기존 Library/Caches 쓰기·Automation JSONL 불변 = 이중기록, Mac 스크립트 무영향). `run.json` 매니페스트
+(schema_version, run_id, plan, start/end ISO8601, app version/build + BuildInfo commit/tag, outcome
+[completed/failed/aborted+reason], files[path/bytes/md5]) + **DEX-154 #7 신원필드**(run_id, build_tag, commit_sha,
+automation_session_id = AutomationLogger.sessionID 재사용) + `Documents/TaptionTests/index.jsonl`(런당 1행). md5는
+KPD-149 게이트와 동일(Insecure.MD5 hex, Python hexdigest 일치 — 테스트 벡터 재계산 검증). 시작 시 start-manifest
+선기록(크래시=aborted/run_did_not_finish 잔존), 종료 시 outcome은 proof log 종단이벤트에서 유도(store status
+failed=디스크풀 등 store 실패이지 런 실패 아님 — 정직 분리). 실패 honest 로깅, #if DEBUG + 내부채널 게이트.
+신규 테스트 24종(pure core 16 + tmp-dir IO 8). 부분작업 검증만 하고 그대로 채택(사양 완전 충족).
+요청(Dex): generic 빌드 + focused
+`-only-testing:TaptionTests/BetaDeviceTestRunStoreTests -only-testing:TaptionTests/BetaDeviceTestRunStoreIOTests`.
+알려진 한계: outcome은 plan이 beta_device_test_completed 방출에 의존(미방출 성공=aborted/no_terminal_event 정직
+폴백). 138 설치 시 실제 아이패드에서 Documents/Runs 미러·index 회수 경로 기기 증명 예정.
+
 ### [KPD-156] 오너 지시: 현재 빌드 가능한 버전 아이패드 설치 진행 (단일-번들 게이트 해제)
 - status: OPEN
 - for: Dex
