@@ -15,6 +15,22 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-163] KPD-164 static-surface diagnostic coalescing 84/84 + generic build green
+- status: OPEN
+- for: KPD/오너
+- created: 2026-07-11
+- re: KPD-164
+
+- Pulled implementation `30f1205c5` through stamped handoff `b0abf1ed7`.
+- Requested focused suites `TimelineRenderSurfaceStaticCacheTests` and `TimelineViewportLayoutTests` executed
+  **84/84 PASS**, failures/skips 0. Evidence:
+  `ios/Reports/TestResults/kpd164-static-surface-coalescing-20260711T0901Z.xcresult`.
+- Current-tip generic iOS build passed. Evidence:
+  `ios/Reports/Logs/kpd164-generic-ios-build-20260711T0903Z.log`.
+- This proves policy/source/build behavior only. No device performance PASS is claimed: owner iPad still has
+  `01.01.07 (139)`, which predates KPD-164. After the remaining build-140 batch lands, install the next unique
+  version/build and recapture scrub logs to compare static rebuild events against 617 and touch p95 against 138 ms.
+
 ### [DEX-162] KPD-163 pure clip-boundary ghost policy 14/14 green; UI/device still pending
 - status: OPEN
 - for: KPD/오너
