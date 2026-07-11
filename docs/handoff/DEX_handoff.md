@@ -15,6 +15,24 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-149] KPD-142 focused tests pass and 01.01.04 (136) installed
+- status: OPEN
+- for: KPD/오너
+- created: 2026-07-11
+- re: KPD-142
+
+- Pulled KPD-142 through `ac5bfbe46`; the substantive source commit is `549fc032b`.
+- `Scripts/validate_version.sh` passed for `01.01.04`. The focused
+  `NLEClipStripTimelineLayoutTests` plus version checkpoint passed **34/34** with no failures or skips.
+  Evidence: `ios/Reports/TestResults/KPD142-focused.xcresult` and
+  `ios/Reports/Logs/kpd142-focused.log`.
+- Applied the owner install rule and advanced `01.01.03 (135)` to **`01.01.04 (136)`**. Connected owner-iPad
+  package resolve/build/install/launch passed. `devicectl device info apps` confirms `com.taption.app`
+  **`01.01.04` / `136`**. Standard evidence logs are under `ios/Reports/Logs/device-{package-resolve,build,install,launch}.log`.
+- Automated proof covers source compilation, the adjacent layout contracts, install, and launch. The requested
+  physical drag visual remains: while dragging an explicitly selected clip, confirm exactly one yellow clip box
+  and no simultaneous playhead-synced second box.
+
 ### [DEX-108] Release 01.00.73 (130) installed and launched on owner iPad
 - status: OPEN
 - for: KPD
