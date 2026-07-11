@@ -52,6 +52,9 @@ struct WaveformPanelView: View {
     @State private var livePlaybackFrame: Int?
     @State private var livePlaybackRefreshRevision = 0
     @State private var playbackTickScratch = PlaybackTickScratchBox()
+    // Owner 2026-07-11: playhead-line cut-boundary arrows staged interaction
+    // (armed → editingPreview → commit through the ruler-pin mutation path).
+    @State private var cutBoundaryArrowState = PlayheadCutBoundaryArrowInteractionState.inactive
     @StateObject private var nleClipStripBlockCache = NLEClipStripBlockCacheOwner()
     @StateObject private var nleClipAvailabilityCache = NLEClipAvailabilityCacheOwner()
 
@@ -99,6 +102,11 @@ struct WaveformPanelView: View {
                             totalFrames: totalFrames,
                             canvasSize: size,
                             widgetTopY: rulerHeight + rulerDividerHeight
+                        ) + playheadCutBoundaryArrowScrubExclusionRects(
+                            layout: layout,
+                            totalFrames: totalFrames,
+                            canvasSize: size,
+                            centerY: waveformPlayheadCenterY
                         )
                     },
                     onUserNavigationStarted: {
@@ -152,6 +160,23 @@ struct WaveformPanelView: View {
                         .offset(y: rulerHeight + rulerDividerHeight)
                         .allowsHitTesting(false)
                         .zIndex(2)
+
+                        // Owner 2026-07-11: cut-boundary arrows on the
+                        // playhead line whenever the (paused) playhead is at
+                        // a cut boundary. Additional affordance — the ruler
+                        // triangle pin gestures are untouched; commit reuses
+                        // the exact same onCutBoundaryDragEnded model path.
+                        if let arrowBoundaryFrame = resolvedPlayheadCutBoundaryFrame(totalFrames: totalFrames) {
+                            playheadCutBoundaryArrowOverlay(
+                                boundaryFrame: arrowBoundaryFrame,
+                                layout: layout,
+                                totalFrames: totalFrames,
+                                arrowCenterY: waveformPlayheadCenterY,
+                                waveformTopY: rulerHeight + rulerDividerHeight,
+                                waveformHeight: waveformPanelHeight
+                            )
+                            .zIndex(3)
+                        }
                     }
                     .frame(width: layout.contentWidth, height: size.height, alignment: .topLeading)
                     .contentShape(Rectangle())
@@ -204,6 +229,7 @@ struct WaveformPanelView: View {
                 livePlaybackFrame = nil
                 playbackTickScratch.reset()
             }
+            syncCutBoundaryArrowStateAfterContextChange()
         }
         .onChange(of: videoState.currentFrame) { _, newFrame in
             if !isPlaying {
@@ -214,10 +240,17 @@ struct WaveformPanelView: View {
                     totalFrames: max(timelineTotalFrames, 1)
                 )
             }
+            // Disarm the cut-boundary arrows when the playhead leaves the
+            // boundary's proximity window (tap elsewhere / scrub / seek).
+            syncCutBoundaryArrowStateAfterContextChange()
+        }
+        .onChange(of: cutBoundaries) { _, _ in
+            syncCutBoundaryArrowStateAfterContextChange()
         }
         .onChange(of: videoState.sourceName) { _, _ in
             livePlaybackFrame = nil
             playbackTickScratch.reset()
+            cutBoundaryArrowState = .inactive
         }
         .onChange(of: timelineTotalFrames) { _, _ in
             livePlaybackFrame = nil
@@ -535,6 +568,176 @@ struct WaveformPanelView: View {
             }
             return rect
         }
+    }
+
+    // MARK: - Playhead cut-boundary arrows (owner 2026-07-11)
+
+    /// The cut boundary the arrows should attach to, or `nil` (hidden).
+    /// Visible only while paused, with cut-boundary editing enabled, and the
+    /// playhead within the magnet proximity window of a boundary.
+    private func resolvedPlayheadCutBoundaryFrame(totalFrames: Int) -> Int? {
+        guard PlayheadCutBoundaryArrowVisualPolicy.isEnabled,
+              cutBoundaryEditingEnabled,
+              !isPlaying,
+              videoState.totalFrames > 0,
+              !cutBoundaries.isEmpty else {
+            return nil
+        }
+        return PlayheadCutBoundaryArrowPolicy.nearestBoundaryFrame(
+            playheadFrame: FrameClockSync.clampedFrame(
+                videoState.currentFrame,
+                totalFrames: max(totalFrames, 1)
+            ),
+            boundaryFrames: cutBoundaries.candidates.map(\.frame),
+            fps: videoState.normalizedFPS
+        )
+    }
+
+    @ViewBuilder
+    private func playheadCutBoundaryArrowOverlay(
+        boundaryFrame: Int,
+        layout: TimelineViewportLayout,
+        totalFrames: Int,
+        arrowCenterY: CGFloat,
+        waveformTopY: CGFloat,
+        waveformHeight: CGFloat
+    ) -> some View {
+        let resolvedState = PlayheadCutBoundaryArrowPolicy.resolvedState(
+            cutBoundaryArrowState,
+            nearestBoundaryFrame: boundaryFrame
+        )
+        let playheadContentX = layout.contentX(
+            frame: FrameClockSync.clampedFrame(
+                videoState.currentFrame,
+                totalFrames: max(totalFrames, 1)
+            ),
+            totalFrames: totalFrames
+        )
+
+        if resolvedState.phase == .editingPreview,
+           let previewFrame = resolvedState.previewFrame {
+            Rectangle()
+                .fill(NLEClipStripVisualStyle.selectedClipBoxStroke.opacity(0.9))
+                .frame(width: 2, height: waveformHeight)
+                .position(
+                    x: layout.contentX(frame: previewFrame, totalFrames: totalFrames),
+                    y: waveformTopY + waveformHeight / 2
+                )
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+
+        PlayheadCutBoundaryArrowsView(
+            interactionState: resolvedState,
+            onToggleArm: {
+                toggleCutBoundaryArrowArm(boundaryFrame: boundaryFrame)
+            },
+            onDragPreview: { translationX in
+                cutBoundaryArrowState = PlayheadCutBoundaryArrowPolicy.preview(
+                    from: PlayheadCutBoundaryArrowPolicy.resolvedState(
+                        cutBoundaryArrowState,
+                        nearestBoundaryFrame: boundaryFrame
+                    ),
+                    translationX: translationX,
+                    totalFrames: totalFrames,
+                    contentWidth: layout.contentWidth
+                ).state
+            },
+            onDragCommit: { translationX in
+                commitCutBoundaryArrowDrag(
+                    translationX: translationX,
+                    boundaryFrame: boundaryFrame,
+                    totalFrames: totalFrames,
+                    contentWidth: layout.contentWidth
+                )
+            }
+        )
+        .position(x: playheadContentX, y: arrowCenterY)
+    }
+
+    private func toggleCutBoundaryArrowArm(boundaryFrame: Int) {
+        let output = PlayheadCutBoundaryArrowPolicy.toggleArm(
+            from: PlayheadCutBoundaryArrowPolicy.resolvedState(
+                cutBoundaryArrowState,
+                nearestBoundaryFrame: boundaryFrame
+            ),
+            boundaryFrame: boundaryFrame
+        )
+        cutBoundaryArrowState = output.state
+        AutomationLogger.shared.log(
+            "playhead_cut_boundary_arrow_armed",
+            fields: [
+                "boundary_frame": .int(boundaryFrame),
+                "playhead_frame": .int(videoState.currentFrame),
+                "armed": .bool(output.state.phase == .armed),
+                "source_fps": .double(videoState.normalizedFPS)
+            ]
+        )
+    }
+
+    private func commitCutBoundaryArrowDrag(
+        translationX: CGFloat,
+        boundaryFrame: Int,
+        totalFrames: Int,
+        contentWidth: CGFloat
+    ) {
+        let output = PlayheadCutBoundaryArrowPolicy.commit(
+            from: PlayheadCutBoundaryArrowPolicy.resolvedState(
+                cutBoundaryArrowState,
+                nearestBoundaryFrame: boundaryFrame
+            ),
+            translationX: translationX,
+            totalFrames: totalFrames,
+            contentWidth: contentWidth
+        )
+        cutBoundaryArrowState = output.state
+        if let commit = output.commit {
+            // Same model call as the ruler triangle pins: keeps undo/unsaved
+            // tracking and the cut_boundary_handle_drag_committed automation
+            // event consistent.
+            onCutBoundaryDragEnded(commit.fromFrame, commit.toFrame)
+        }
+    }
+
+    /// Disarm path for spec item 4: re-resolve the armed state whenever the
+    /// playhead frame, play state, or the boundary set changes. Keeps the
+    /// armed state only while the armed boundary is still the resolved
+    /// nearest boundary; everything else (seek away, tap elsewhere → seek,
+    /// playback start, boundary moved/deleted) drops back to inactive.
+    private func syncCutBoundaryArrowStateAfterContextChange() {
+        guard cutBoundaryArrowState != .inactive else { return }
+        let resolved = PlayheadCutBoundaryArrowPolicy.resolvedState(
+            cutBoundaryArrowState,
+            nearestBoundaryFrame: resolvedPlayheadCutBoundaryFrame(
+                totalFrames: max(timelineTotalFrames, 1)
+            )
+        )
+        if resolved != cutBoundaryArrowState {
+            cutBoundaryArrowState = resolved
+        }
+    }
+
+    private func playheadCutBoundaryArrowScrubExclusionRects(
+        layout: TimelineViewportLayout,
+        totalFrames: Int,
+        canvasSize: CGSize,
+        centerY: CGFloat
+    ) -> [CGRect] {
+        guard resolvedPlayheadCutBoundaryFrame(totalFrames: totalFrames) != nil else {
+            return []
+        }
+        let playheadViewportX = layout.contentX(
+            frame: FrameClockSync.clampedFrame(
+                videoState.currentFrame,
+                totalFrames: max(totalFrames, 1)
+            ),
+            totalFrames: totalFrames
+        ) + layout.contentOffsetX
+        return PlayheadCutBoundaryArrowMetrics.scrubExclusionRects(
+            playheadViewportX: playheadViewportX,
+            centerY: centerY,
+            canvasSize: canvasSize
+        )
     }
 
     private func nleClipSegmentBoxes(
