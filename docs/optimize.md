@@ -5,7 +5,9 @@ KPD의 2026-07-11 성능 리서치를 현재 코드와 대조한 뒤, 이미 구
 
 ## Current measured baseline
 
-- iPad Pro 12.9-inch (6th generation), Taption `01.01.40 (172)`.
+- iPad Pro 12.9-inch (6th generation), current validated Taption
+  `01.01.50 (182)`; retained dense-performance baseline was measured on
+  `01.01.40 (172)` and remains the comparison source until re-profiled.
 - dense 320-subtitle paired run, 120Hz, frame drops 0/0.
 - render spine off/on CPU p95: `100.1% -> 98.9%`.
 - seven audited cache builds/body-eval: all non-regressing.

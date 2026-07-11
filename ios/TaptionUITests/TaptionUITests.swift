@@ -6097,21 +6097,34 @@ final class TaptionUITests: XCTestCase {
     }
 
     @MainActor
-    func testWhisperMenuIsAvailableBesideSubtitleTrack() throws {
-        let app = launchAppWithLocalFixture(maxPreloadSegments: "8")
+    func testInternalSTT2ModelSurfaceIsAvailableInAutoCaptionPopup() throws {
+        let app = launchAppWithStagedBetaDeviceFixture(
+            extraEnvironment: [
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
+                "AISS_TEST_FORCE_ADMIN_MODE": "1",
+                "TAPTION_BETA_DEVICE_TEST_PLAN": "touch_keyboard_fixture",
+                "TAPTION_BETA_DEVICE_TEST_DURATION": "60",
+                "TAPTION_BETA_DEVICE_TEST_VISUAL_SNAPSHOTS": "0"
+            ]
+        )
 
-        XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 8), "Missing screen.editor")
+        let sttButton = app.buttons["button.stt_recognition"].firstMatch
+        XCTAssertTrue(sttButton.waitForExistence(timeout: 12), "Missing Auto Caption button")
+        XCTAssertTrue(sttButton.isHittable, "Auto Caption button should be hittable")
+        sttButton.tap()
 
-        let whisperMenu = app.buttons["button.subtitle_track.whisper_menu"]
-        XCTAssertTrue(whisperMenu.waitForExistence(timeout: 8), "Missing Whisper menu beside subtitle track")
-        XCTAssertTrue(whisperMenu.isHittable, "Whisper menu should be hittable")
-
-        whisperMenu.tap()
-
-        XCTAssertTrue(app.buttons["Download Model"].waitForExistence(timeout: 3), "Missing Download Model menu item")
-        XCTAssertTrue(app.buttons["Start Auto Caption"].exists, "Missing Start Auto Caption menu item")
-        XCTAssertTrue(app.buttons["Stop Auto Caption"].exists, "Missing Stop Auto Caption menu item")
-        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Small Multilingual")).firstMatch.exists)
+        let popup = app.otherElements["popup.stt_recognition"].firstMatch
+        XCTAssertTrue(popup.waitForExistence(timeout: 3), "Auto Caption popup did not open")
+        XCTAssertTrue(popup.buttons["Download"].exists, "Missing Download action")
+        XCTAssertTrue(popup.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Small Multilingual")).firstMatch.exists)
+        XCTAssertTrue(popup.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Medium Multilingual")).firstMatch.exists)
+        XCTAssertTrue(popup.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Large Multilingual")).firstMatch.exists)
+        XCTAssertTrue(
+            popup.descendants(matching: .any)
+                .matching(NSPredicate(format: "label == %@", "Use STT2"))
+                .firstMatch.exists,
+            "Missing internal-only Use STT2 control"
+        )
 
         let screenshot = XCUIScreen.main.screenshot()
         let attachment = XCTAttachment(screenshot: screenshot)

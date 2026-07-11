@@ -46,6 +46,9 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   driver consumed repeated edge ticks from frame `900 -> 1110`; ghost and
   model commit both applied `210` frames. Raw coordinate drag/hit proof and
   deterministic replay proof remain separate evidence surfaces.
+- internal STT2 surface: connected-iPad UI `1/1` PASS with Small/Medium/Large
+  model rows, model-file controls and `Use STT2`; internal-allow/public-reject
+  device unit contracts `2/2` PASS. Public/default exposure remains fail-closed.
 
 ## Priority 1 — current-session device inputs
 
@@ -93,20 +96,6 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 
 ## Priority 2 — implementable engineering work
 
-### Recognition lifecycle and quality
-
-- Select a commercially acceptable Medium model route with exact license,
-  checksum, byte size and device-resource fit.
-- Prove Small/Medium/Large manifest acceptance and post-relaunch no-redownload.
-- Benchmark progressive publishing and VAD-assisted accuracy before release
-  enablement.
-
-### Internal STT2 surface
-
-- Build the approved internal-only model list/download surface.
-- Keep every model fail-closed until license, checksum, size, runtime,
-  privacy, quality and connected-device performance pass.
-
 ### iPhone lanes
 
 - Fix phone editor File button, cursor-left keyboard behavior and landscape
@@ -135,6 +124,16 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   generic benchmark alone.
 
 ## Priority 3 — external/legal/account gates
+
+### Medium model artifact and lifecycle gate
+
+- Owner/legal must select and accept a commercially usable Medium artifact and
+  its exact license before runtime download can be enabled.
+- Then pin the Taption manifest checksum and byte count, produce a
+  manifest-accepted connected-iPad download, and prove Small/Medium/Large all
+  survive relaunch without redownload.
+- Current audits intentionally pass only in blocked mode: Medium runtime
+  download is off and every regional STT2 slot remains fail-closed.
 
 ### FCPXML external compatibility
 

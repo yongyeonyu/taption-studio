@@ -29,3 +29,14 @@ depending on XCUI's overlapping SwiftUI gesture arbitration.
 - visual evidence: `docs/handoff/screenshots/v01.01.50-nle-clip-edge-auto-scroll.png`.
 - proof boundary: raw physical coordinate drag/hit and deterministic replay are
   reported separately; the replay does not claim owner tactile feel.
+
+## Additional retained verification
+
+- connected-iPad internal STT2 surface UI: `1/1` PASS with Small/Medium/Large,
+  model-file controls and `Use STT2` visible only under the explicit internal
+  admin gate.
+- connected-iPad internal-allow/public-reject STT2 contracts: `2/2` PASS.
+- visual evidence:
+  `docs/handoff/screenshots/v01.01.50-internal-stt2-surface.png`.
+- Medium/public and regional STT2 models remain intentionally fail-closed until
+  owner/legal artifact acceptance and complete lifecycle proof exist.

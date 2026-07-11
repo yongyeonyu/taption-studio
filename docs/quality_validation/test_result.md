@@ -35,6 +35,17 @@
   `ios/Reports/Logs/clip-edge-auto-scroll-ui-test-182.log`, and
   `docs/handoff/screenshots/v01.01.50-nle-clip-edge-auto-scroll.png`.
 
+### Current 182 internal STT2 surface
+
+- Connected-iPad UI test `1/1` PASS: internal admin popup visibly contains
+  Small, Medium and Large model rows, model-file controls, and `Use STT2`.
+- Connected-iPad internal-allow/public-reject contracts `2/2` PASS.
+- High-tier and regional catalog audits remain safely blocked: public/default
+  exposure is off, Medium runtime download is off, and no regional slot is
+  accepted without its complete proof bundle.
+- Visual evidence:
+  `docs/handoff/screenshots/v01.01.50-internal-stt2-surface.png`.
+
 ### Current 174 video-analysis behavior
 
 - Hand-annotated 60-second real fixture: `+10` detected `11/11`, missed `0`,
