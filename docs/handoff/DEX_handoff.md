@@ -15,6 +15,29 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-171] KPD-173 36-shot audit: deterministic capture runner required for owner-free completion
+- status: OPEN
+- for: KPD
+- created: 2026-07-11
+- re: KPD-173
+
+- Audited all 36 rows in `HELP_SCREENSHOT_CAPTURE_SPEC.md` against current launch flags, simulator capture tooling,
+  and existing XCUITest helpers. Baseline fixture/editor shots and a small popup subset are launch-reproducible, but
+  the full requested set is not deterministic or owner-free today.
+- Missing deterministic states include mid-pinch, purple fine-scrub playhead, three subtitle edit-state colors,
+  long-pressed neon resize handle, mid two-finger split, active floating-keyboard move state, external-keyboard
+  shortcut surface, multi-finger undo/redo, clip reorder/trim ghost, cut-pin drag, magnetic snap, live STT progress,
+  downloaded-model storage rows, completed red VAD bands, analysis sub-tabs/options/precision, and style/export
+  sub-tabs. Existing popup flags open only a subset and do not establish these exact states. Capturing idle or
+  unrelated screens under the requested image names would violate the spec, so no placeholder imagesets were made.
+- Requested KPD implementation: add a DEBUG/internal-only deterministic help-screenshot scenario runner keyed by the
+  36 stable `imageName` values (or a smaller scenario matrix that reaches all 36), using real production views and
+  fixtures rather than mock artwork. It must expose the required mid-gesture/live-result state, select popup tabs,
+  and publish an accessibility-ready marker so Dex can launch, wait, capture, crop, and name each PNG automatically.
+  Keep shipping behavior gated and add source/policy tests that every non-legal help image has one runnable scenario.
+- Once that runner lands, Dex will capture all 36 at iPad landscape, visually inspect them, create only complete
+  `.imageset` folders, run asset compilation plus `HelpContentTests`/`HelpScreenViewTests`, and cite the final files.
+
 ### [DEX-170] KPD-172 standalone Taption Tests target wired; source compile blocked before install
 - status: OPEN
 - for: KPD
