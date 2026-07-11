@@ -45,7 +45,7 @@ struct TimelineSegmentSurfaceHostTests {
         )
     }
 
-    @Test func configureChangeWhilePausedSchedulesReRasterFromRetainedInputs() {
+    @Test func configureChangeWhilePausedSchedulesReRasterFromRetainedInputs() async {
         let host = TimelineSegmentSurfaceHostUIView()
         host.configure(config(subtitleFill: .systemBlue))
         // No frame consumed yet: nothing retained, nothing to raster.
@@ -56,14 +56,26 @@ struct TimelineSegmentSurfaceHostTests {
         host.applyFrame(snapshot: snapshot, frameInput: pausedFrameInput)
         #expect(host.scheduledRasterCountForTesting == 1)
 
-        // Config change while paused (white-mode toggle) must schedule a
-        // re-raster immediately — previously it only cleared the layer.
+        // Config change while the initial raster is still queued: the
+        // immediate re-raster coalesces into the queued one, and the queued
+        // block reschedules for the new config once it drains — previously
+        // it dropped silently and left the cleared surface black.
         host.configure(config(subtitleFill: .white))
+        #expect(host.scheduledRasterCountForTesting == 1)
+        await drainMainQueue()
         #expect(host.scheduledRasterCountForTesting == 2)
 
         // Unchanged config schedules nothing new.
+        await drainMainQueue()
+        let settled = host.scheduledRasterCountForTesting
         host.configure(config(subtitleFill: .white))
-        #expect(host.scheduledRasterCountForTesting == 2)
+        #expect(host.scheduledRasterCountForTesting == settled)
+    }
+
+    private func drainMainQueue() async {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
+        }
     }
 
     @Test func settlingTickFeedsSegmentSurfaceConsumerWhilePaused() {
