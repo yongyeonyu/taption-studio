@@ -17,6 +17,7 @@ struct DiagnosticsLogShareSheet: UIViewControllerRepresentable {
 }
 
 struct DiagnosticsLogSharePresentationModifier: ViewModifier {
+    @Environment(\.appUILocalization) private var appUILocalization
     @Binding var shareItem: DiagnosticsLogPackageShareItem?
     @Binding var successMessage: String?
     @Binding var isSuccessPresented: Bool
@@ -29,10 +30,10 @@ struct DiagnosticsLogSharePresentationModifier: ViewModifier {
                 DiagnosticsLogShareSheet(fileURL: item.fileURL)
             }
             .alert(
-                AppUIStrings.diagnosticsLogPackageCompletedTitle,
+                appUILocalization.text(AppUIStrings.diagnosticsLogPackageCompletedTitle),
                 isPresented: $isSuccessPresented
             ) {
-                Button(AppUIStrings.subtitleImportRepairOKTitle, role: .cancel) {
+                Button(appUILocalization.text(AppUIStrings.subtitleImportRepairOKTitle), role: .cancel) {
                     successMessage = nil
                     isSuccessPresented = false
                 }
@@ -40,10 +41,10 @@ struct DiagnosticsLogSharePresentationModifier: ViewModifier {
                 Text(successMessage ?? "")
             }
             .alert(
-                AppUIStrings.diagnosticsLogPackageFailedTitle,
+                appUILocalization.text(AppUIStrings.diagnosticsLogPackageFailedTitle),
                 isPresented: $isErrorPresented
             ) {
-                Button(AppUIStrings.subtitleImportRepairOKTitle, role: .cancel) {
+                Button(appUILocalization.text(AppUIStrings.subtitleImportRepairOKTitle), role: .cancel) {
                     errorMessage = nil
                     isErrorPresented = false
                 }

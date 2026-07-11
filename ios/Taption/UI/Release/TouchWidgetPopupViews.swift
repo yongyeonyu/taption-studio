@@ -711,6 +711,7 @@ struct SubtitleTimeEditDraftState: Equatable {
 }
 
 struct SubtitleTimeEditPopupView: View {
+    @Environment(\.appUILocalization) private var appUILocalization
     let draft: SubtitleTimeEditDraftState
     let onApply: (_ startText: String, _ endText: String) -> Void
 
@@ -739,20 +740,20 @@ struct SubtitleTimeEditPopupView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(AppUIStrings.subtitleTimeEditTitle)
+            Text(appUILocalization.text(AppUIStrings.subtitleTimeEditTitle))
                 .font(.system(size: 16, weight: .bold))
                 .foregroundStyle(Color.white)
                 .padding(.bottom, 2)
 
             if let segmentIndex = draft.segmentIndex {
-                Text("Segment #\(segmentIndex)")
+                Text("\(appUILocalization.text(AppUIStrings.voiceInputSpeechSegmentTitle)) #\(segmentIndex)")
                     .font(.system(size: 12, weight: .medium, design: .monospaced))
                     .foregroundStyle(Color.white.opacity(0.76))
             }
 
             HStack(alignment: .top, spacing: 20) {
                 timeEditRow(
-                    title: AppUIStrings.subtitleTimeEditStartTitle,
+                    title: appUILocalization.text(AppUIStrings.subtitleTimeEditStartTitle),
                     minuteText: $startMinutesText,
                     secondText: $startSecondsText,
                     centiText: $startCentisecondsText,
@@ -768,7 +769,7 @@ struct SubtitleTimeEditPopupView: View {
                 )
 
                 timeEditRow(
-                    title: AppUIStrings.subtitleTimeEditEndTitle,
+                    title: appUILocalization.text(AppUIStrings.subtitleTimeEditEndTitle),
                     minuteText: $endMinutesText,
                     secondText: $endSecondsText,
                     centiText: $endCentisecondsText,
@@ -785,7 +786,7 @@ struct SubtitleTimeEditPopupView: View {
             }
 
             HStack(spacing: 10) {
-                Button(AppUIStrings.subtitleTimeEditApplyTitle) {
+                Button(appUILocalization.text(AppUIStrings.subtitleTimeEditApplyTitle)) {
                     apply()
                 }
                 .buttonStyle(.plain)

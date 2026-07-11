@@ -140,6 +140,7 @@ struct VideoInfoDetailPopupView: View {
 }
 
 struct VideoFrameJumpPopupView: View {
+    @Environment(\.appUILocalization) private var appUILocalization
     @State private var draft: VideoFrameJumpDraftState
 
     let onPreview: (Int) -> Void
@@ -167,7 +168,7 @@ struct VideoFrameJumpPopupView: View {
                 }
 
             VStack(alignment: .leading, spacing: 14) {
-                Text(AppUIStrings.frameJumpTitle)
+                Text(appUILocalization.text(AppUIStrings.frameJumpTitle))
                     .font(.system(size: 18, weight: .bold))
                     .foregroundStyle(Color.white)
 
@@ -209,7 +210,7 @@ struct VideoFrameJumpPopupView: View {
 
                 HStack(spacing: 10) {
                     Spacer()
-                    Button(AppUIStrings.frameJumpOKTitle) {
+                    Button(appUILocalization.text(AppUIStrings.frameJumpOKTitle)) {
                         if let frame = draft.committedFrame {
                             onCommit(frame)
                         }
@@ -240,11 +241,12 @@ struct VideoFrameJumpPopupView: View {
 }
 
 struct FrameJumpValueDisplayView: View {
+    @Environment(\.appUILocalization) private var appUILocalization
     let draft: VideoFrameJumpDraftState
 
     var body: some View {
         let displayText = draft.frameText.isEmpty
-            ? AppUIStrings.frameJumpInputPlaceholder
+            ? appUILocalization.text(AppUIStrings.frameJumpInputPlaceholder)
             : draft.frameText
         let foreground = draft.frameText.isEmpty
             ? Color.white.opacity(0.42)
@@ -265,7 +267,7 @@ struct FrameJumpValueDisplayView: View {
                 RoundedRectangle(cornerRadius: 0)
                     .stroke(strokeColor, lineWidth: 1)
             )
-            .accessibilityLabel(AppUIStrings.frameJumpTitle)
+            .accessibilityLabel(appUILocalization.text(AppUIStrings.frameJumpTitle))
             .accessibilityValue(displayText)
             .accessibilityIdentifier("label.video.frame_jump_input")
     }

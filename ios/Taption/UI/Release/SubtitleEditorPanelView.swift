@@ -20,6 +20,7 @@ nonisolated enum SubtitleEditorFocusCenteringPolicy {
 }
 
 struct SubtitleEditorPanelView: View {
+    @Environment(\.appUILocalization) private var appUILocalization
     let subtitles: [SubtitleSegment]
     let activeSubtitleID: UUID?
     let selectedSubtitleID: UUID?
@@ -66,7 +67,7 @@ struct SubtitleEditorPanelView: View {
             VStack(spacing: 0) {
                 Group {
                     if subtitles.isEmpty {
-                        Text(AppUIStrings.emptySubtitlesMessage)
+                        Text(appUILocalization.text(AppUIStrings.emptySubtitlesMessage))
                             .font(.system(size: 18, weight: .medium))
                             .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -283,7 +284,7 @@ struct SubtitleEditorPanelView: View {
             .contentShape(Circle())
             .padding(6)
             .zIndex(60)
-            .accessibilityLabel(AppUIStrings.closeSubtitlesButtonTitle)
+            .accessibilityLabel(appUILocalization.text(AppUIStrings.closeSubtitlesButtonTitle))
             .accessibilityIdentifier("button.subtitle_editor.close_subtitles")
         }
     }

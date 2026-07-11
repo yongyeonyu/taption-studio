@@ -32,6 +32,7 @@ nonisolated struct VideoPlayerClipDeletionConfirmation: Equatable, Identifiable 
 }
 
 struct VideoPlayerPanelView: View {
+    @Environment(\.appUILocalization) private var appUILocalization
     let player: AVPlayer?
     let videoState: VideoPresentationState
     let videoCanvasDisplaySettings: VideoCanvasDisplaySettings
@@ -161,11 +162,11 @@ struct VideoPlayerPanelView: View {
                             .position(x: videoPlayerHostRect.midX, y: videoPlayerHostRect.midY)
                             .clipped()
                         } else if isVideoLoaded {
-                            Text(AppUIStrings.videoReadyMessage)
+                            Text(appUILocalization.text(AppUIStrings.videoReadyMessage))
                                 .font(.system(size: 18, weight: .medium))
                                 .foregroundStyle(chromeStyle.secondaryText)
                         } else {
-                            Text(AppUIStrings.emptyVideoMessage)
+                            Text(appUILocalization.text(AppUIStrings.emptyVideoMessage))
                                 .font(.system(size: 18, weight: .medium))
                                 .foregroundStyle(chromeStyle.secondaryText)
                         }
@@ -304,7 +305,7 @@ struct VideoPlayerPanelView: View {
                     }
                 }
                 .overlay(alignment: .topLeading) {
-                    Button(AppUIStrings.seekZeroTitle) {
+                    Button(appUILocalization.text(AppUIStrings.seekZeroTitle)) {
                         onSeekZero()
                     }
                     .font(.system(size: 1))
@@ -476,11 +477,11 @@ struct VideoPlayerPanelView: View {
             ),
             presenting: pendingClipDeletionConfirmation
         ) { _ in
-            Button(AppUIStrings.deleteNLEClipConfirmButtonTitle, role: .destructive) {
+            Button(appUILocalization.text(AppUIStrings.deleteNLEClipConfirmButtonTitle), role: .destructive) {
                 pendingClipDeletionConfirmation = nil
                 onDeleteNLEClip()
             }
-            Button(AppUIStrings.deleteNLEClipCancelButtonTitle, role: .cancel) {
+            Button(appUILocalization.text(AppUIStrings.deleteNLEClipCancelButtonTitle), role: .cancel) {
                 pendingClipDeletionConfirmation = nil
             }
         } message: { confirmation in
@@ -748,13 +749,14 @@ private struct VideoCanvasAdjustModeButton: View {
     var compact = false
     let onToggle: () -> Void
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @Environment(\.appUILocalization) private var appUILocalization
 
     var body: some View {
         Button(action: onToggle) {
             HStack(spacing: compact ? 4 : 6) {
                 Image(systemName: "hand.draw.fill")
                     .font(.system(size: compact ? 12 : 13, weight: .bold))
-                Text(AppUIStrings.videoCanvasAdjustTitle)
+                Text(appUILocalization.text(AppUIStrings.videoCanvasAdjustTitle))
                     .font(.system(size: compact ? 10 : 11, weight: .bold))
                     .lineLimit(1)
                     .minimumScaleFactor(0.76)
@@ -774,7 +776,7 @@ private struct VideoCanvasAdjustModeButton: View {
         .disabled(!isEnabled)
         .opacity(isEnabled ? 1.0 : 0.42)
         .accessibilityIdentifier("button.video.canvas_adjust")
-        .accessibilityLabel(AppUIStrings.videoCanvasAdjustTitle)
+        .accessibilityLabel(appUILocalization.text(AppUIStrings.videoCanvasAdjustTitle))
     }
 
     private var foregroundColor: Color {

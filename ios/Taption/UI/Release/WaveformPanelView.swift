@@ -2,6 +2,7 @@ import SwiftUI
 import Combine
 
 struct WaveformPanelView: View {
+    @Environment(\.appUILocalization) private var appUILocalization
     let cache: WaveformLowResolutionCache
     let loadState: WaveformLoadState
     let speechRegionLoadState: WaveformSpeechRegionLoadState
@@ -354,7 +355,7 @@ struct WaveformPanelView: View {
                     .frame(width: layout.viewportWidth, height: waveformHeight)
                     .accessibilityValue(loadState.accessibilityValue)
                 } else {
-                    Text(AppUIStrings.emptyWaveformMessage)
+                    Text(appUILocalization.text(AppUIStrings.emptyWaveformMessage))
                         .font(.system(size: 16, weight: .medium))
                         .foregroundStyle(editorInterfaceSettings.palette.faintText)
                         .frame(width: layout.viewportWidth, height: waveformHeight)

@@ -476,6 +476,7 @@ extension SubtitleEditorRowView {
 /// silence controls). No-op during text editing so it never contends with
 /// the keyboard/selection.
 struct SubtitleEditorRowContextMenuModifier: ViewModifier {
+    @Environment(\.appUILocalization) private var appUILocalization
     let segment: SubtitleSegment
     let isEditingText: Bool
     let onContextAction: (SubtitleSegment, SubtitleEditorRowContextAction) -> Void
@@ -488,18 +489,18 @@ struct SubtitleEditorRowContextMenuModifier: ViewModifier {
                 Button {
                     onContextAction(segment, .splitAtPlayhead)
                 } label: {
-                    Label(AppUIStrings.segmentContextMenuSplitTitle, systemImage: "scissors")
+                    Label(appUILocalization.text(AppUIStrings.segmentContextMenuSplitTitle), systemImage: "scissors")
                 }
                 Button {
                     onContextAction(segment, .addMarker)
                 } label: {
-                    Label(AppUIStrings.segmentContextMenuAddMarkerTitle, systemImage: "bookmark")
+                    Label(appUILocalization.text(AppUIStrings.segmentContextMenuAddMarkerTitle), systemImage: "bookmark")
                 }
                 Divider()
                 Button(role: .destructive) {
                     onContextAction(segment, .delete)
                 } label: {
-                    Label(AppUIStrings.segmentContextMenuDeleteTitle, systemImage: "trash")
+                    Label(appUILocalization.text(AppUIStrings.segmentContextMenuDeleteTitle), systemImage: "trash")
                 }
             }
         }

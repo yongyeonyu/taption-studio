@@ -16,12 +16,13 @@ struct HomeRecentProjectsView: View {
     let onOpenProject: (RecentProjectEntry) -> Void
 
     @Environment(\.projectOpenRowTouchDownHandler) private var projectOpenRowTouchDownHandler
+    @Environment(\.appUILocalization) private var appUILocalization
 
     var body: some View {
         let visibleEntries = Array(entries.prefix(5).enumerated())
 
         VStack(alignment: .leading, spacing: 8) {
-            Text(AppUIStrings.recentProjectsTitle)
+            Text(appUILocalization.text(AppUIStrings.recentProjectsTitle))
                 .font(.system(size: 13, weight: .bold, design: .monospaced))
                 .foregroundStyle(Color.white.opacity(0.88))
                 .lineLimit(1)
@@ -103,6 +104,7 @@ struct ProjectBrowserView: View {
     let onDismiss: () -> Void
 
     @Environment(\.projectOpenRowTouchDownHandler) private var projectOpenRowTouchDownHandler
+    @Environment(\.appUILocalization) private var appUILocalization
 
     var body: some View {
         NavigationStack {
@@ -110,9 +112,9 @@ struct ProjectBrowserView: View {
                 if entries.isEmpty {
                     Section {
                         VStack(alignment: .leading, spacing: 8) {
-                            Text(AppUIStrings.projectBrowserEmptyTitle)
+                            Text(appUILocalization.text(AppUIStrings.projectBrowserEmptyTitle))
                                 .font(.headline)
-                            Text(AppUIStrings.projectBrowserEmptyDetail)
+                            Text(appUILocalization.text(AppUIStrings.projectBrowserEmptyDetail))
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
                         }
@@ -174,7 +176,7 @@ struct ProjectBrowserView: View {
                                 Button(role: .destructive) {
                                     onDeleteProject(entry)
                                 } label: {
-                                    Label(AppUIStrings.projectBrowserDeleteTitle, systemImage: "trash.fill")
+                                    Label(appUILocalization.text(AppUIStrings.projectBrowserDeleteTitle), systemImage: "trash.fill")
                                 }
                                 .tint(.red)
                             }
@@ -182,14 +184,14 @@ struct ProjectBrowserView: View {
                     }
                 }
             }
-            .navigationTitle(AppUIStrings.projectBrowserTitle)
+            .navigationTitle(appUILocalization.text(AppUIStrings.projectBrowserTitle))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(AppUIStrings.subtitleStyleCancelTitle, action: onDismiss)
+                    Button(appUILocalization.text(AppUIStrings.subtitleStyleCancelTitle), action: onDismiss)
                 }
 
                 ToolbarItem(placement: .primaryAction) {
-                    Button(AppUIStrings.projectBrowserImportTitle, action: onImportProjectFile)
+                    Button(appUILocalization.text(AppUIStrings.projectBrowserImportTitle), action: onImportProjectFile)
                 }
             }
         }

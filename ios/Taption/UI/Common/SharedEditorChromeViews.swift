@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct KeyboardEditBarView: View {
+    @Environment(\.appUILocalization) private var appUILocalization
     var body: some View {
         HStack(spacing: 10) {
             Button(action: {}) {
@@ -12,11 +13,11 @@ struct KeyboardEditBarView: View {
                     .clipShape(Circle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(AppUIStrings.keyboardEditSettingsTitle)
+            .accessibilityLabel(appUILocalization.text(AppUIStrings.keyboardEditSettingsTitle))
             .accessibilityIdentifier("button.keyboard_edit.settings")
 
             HStack {
-                Text(AppUIStrings.keyboardEditPlaceholder)
+                Text(appUILocalization.text(AppUIStrings.keyboardEditPlaceholder))
                     .font(.system(size: 15, weight: .medium))
                     .foregroundStyle(Color.white.opacity(0.44))
                     .lineLimit(1)
@@ -35,7 +36,7 @@ struct KeyboardEditBarView: View {
                     .frame(width: 38, height: 38)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(AppUIStrings.keyboardEditApplyTitle)
+            .accessibilityLabel(appUILocalization.text(AppUIStrings.keyboardEditApplyTitle))
             .accessibilityIdentifier("button.keyboard_edit.apply")
         }
         .padding(.horizontal, 12)
