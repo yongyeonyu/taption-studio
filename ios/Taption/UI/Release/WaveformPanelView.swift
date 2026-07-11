@@ -548,9 +548,12 @@ struct WaveformPanelView: View {
             let clipSegmentBorderLineWidth = 1 / max(displayScale, 1)
             let segmentY = max(0, (widgetHeight - clipSegmentHeight) / 2)
             let cornerSize = CGSize(width: 2, height: 2)
-            // The clip synced to the playhead shows the yellow stroke even
-            // when it is not the explicitly selected clip (owner 2026-07-11).
+            // At most ONE yellow stroke: with an explicit selection only the
+            // selected clip highlights; the playhead-synced highlight applies
+            // only when nothing is selected — a selected-clip drag previously
+            // showed two yellow boxes (owner 2026-07-11).
             let playheadFrame = videoState.currentFrame
+            let hasSelectedBlock = blocks.contains { $0.isSelected }
             var regularFillPath = Path()
             var selectedFillPath = Path()
             var regularStrokePath = Path()
@@ -572,7 +575,7 @@ struct WaveformPanelView: View {
                 let visualWidth = max(1, endX - startX)
                 let isPlayheadSynced = block.timelineStartFrame <= playheadFrame
                     && playheadFrame < block.timelineEndFrame
-                let isHighlighted = block.isSelected || isPlayheadSynced
+                let isHighlighted = block.isSelected || (!hasSelectedBlock && isPlayheadSynced)
                 let strokeLineWidth = isHighlighted
                     ? NLEClipStripVisualStyle.selectedClipBoxStrokeLineWidth
                     : clipSegmentBorderLineWidth
