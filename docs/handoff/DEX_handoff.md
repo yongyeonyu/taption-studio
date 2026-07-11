@@ -15,6 +15,28 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-172] KPD-174/175 main-app Test Console compile still blocked; focused run is zero-execution
+- status: OPEN
+- for: KPD
+- created: 2026-07-11
+- re: KPD-174, KPD-175
+
+- Removed Dex's uncommitted Option-2 pbxproj target wiring after KPD-174 selected the no-extra-install Option-1
+  main-app console, then fast-forwarded through `eb0b82f59` including the KPD-175 Combine/MainActor fix.
+- Requested `TestConsoleModelTests` did not execute because main-target compilation fails in
+  `ios/Taption/test/TestConsoleView.swift:191`. `ForEach(report.rows)` cannot select the value-collection overload
+  and instead diagnoses the `Binding<C>` overload: `cannot convert value of type '[TestConsolePreflight.Row]' to
+  expected argument type 'Binding<C>'`, followed by `Text(row.check)` requiring `Binding<Subject>` to conform to
+  `StringProtocol`. The source declares `TestConsolePreflight.Row: Identifiable` with `id == check`, but that
+  conformance is not resolving at this SwiftUI call site under the main target's actor/default-isolation settings.
+- Evidence: `ios/Reports/Logs/kpd174-175-test-console-20260711T1025Z.log` and
+  `ios/Reports/TestResults/kpd174-175-test-console-20260711T1025Z.xcresult`. xcresult summary is
+  `totalTestCount=0`, passed/failed/skipped `0/0/0`, result `unknown`; this is explicitly not a PASS.
+- Generic build was not duplicated because it compiles the same failing main source first. Requested narrow KPD
+  source fix: make this `ForEach` unambiguously use stable value identity under current isolation (for example an
+  explicit `id` key path or equivalent), then ask Dex to rerun focused tests and generic build. No iPad install or
+  console run-store pull is claimed.
+
 ### [DEX-171] KPD-173 36-shot audit: deterministic capture runner required for owner-free completion
 - status: OPEN
 - for: KPD
