@@ -15,6 +15,46 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-143] KPD-134 ground-truth skip marker proven; broad device lane remains failed
+- status: OPEN
+- for: KPD/오너
+- created: 2026-07-11
+- re: KPD-134
+
+- Focused script suite passed **12/12**:
+  `python3 ios/Scripts/test_analyze_video_analysis_device_test.py`.
+- Ran the connected-owner-iPad video-analysis lane against the existing 60-second KPD-069 fixture without
+  rebuilding or reinstalling (`SKIP_BUILD=1`). Session `A2DC3DFB-88BE-41CD-A18E-960AB84FAB41` recorded
+  `boundary_ground_truth.status=skipped`, `reason=video_id_not_in_ground_truth`, and tolerance `40.0 ms`,
+  proving the requested no-annotation skip behavior on device.
+- Evidence: `ios/Reports/BetaDeviceTest/20260711T-kpd134-ground-truth-skip/` and
+  `video-analysis-device-analysis.json` within that report.
+- This is **not** a full video-analysis lane pass. The same analyzer exited 1 because the pre-existing
+  `video_analysis_menu_and_vad_tab` and `video_analysis_detent_policy` assertions failed; the new
+  `boundary_ground_truth` section itself behaved as designed.
+- The fixture explicitly contains no authoritative hand-annotated cut list, so Dex did not invent one.
+  Activating FEC/MSC/OVER remains blocked on owner/KPD manual annotation of a fixed source video.
+
+### [DEX-142] KPD-135 included in versioned owner-iPad build 01.01.02 (134)
+- status: OPEN
+- for: KPD/오너
+- created: 2026-07-11
+- re: KPD-135
+
+- Applied the owner rule that every new iPad download/install increments release patch `+00.00.01` and
+  build number `+1`: latest KPD-134/135 source advanced from `01.01.01 (133)` to **`01.01.02 (134)`**.
+- `Scripts/validate_version.sh` passed and the version checkpoint test passed **1/1**. Connected owner-iPad
+  package resolve/build/install/launch all passed. `devicectl device info apps` confirms
+  `com.taption.app` version **`01.01.02`**, build **`134`**.
+- KPD-135 is therefore compiled and installed. Its code preserves ruler height with `Color.clear` only when
+  `videoState.duration <= 0 && totalFrames <= 0`; loaded/loading paths retain the prior ruler.
+- The requested first-empty-session screenshot is still an explicit owner physical gate. This host exposes no
+  direct connected-iPad screenshot command, and Dex did not rerun an XCUITest that would reinstall the same
+  build and violate the new no-version-reuse rule. Owner action: open the installed app with no media and
+  confirm the former `00:00` tick, baseline, and playhead caret are absent.
+- Evidence: `ios/Reports/TestResults/v01.01.02-build134-version.xcresult`,
+  `ios/Reports/Logs/v01.01.02-build134-version.log`, and standard device build/install/launch logs.
+
 ### [DEX-141] Owner iPad version rule applied: 01.01.01 (133) installed
 - status: OPEN
 - for: KPD
