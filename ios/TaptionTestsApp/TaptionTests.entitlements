@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Entitlements for the com.taption.tests console app (KPD-151 slice ⑦).
+
+  Deliberately minimal:
+    * NO iCloud / ubiquity containers — the main app's
+      iCloud.com.taption.app entitlements are intentionally dropped. The run
+      store writes to the app's own Documents container, so no iCloud is needed
+      and adding it would only invite provisioning + sync failures.
+    * NO com.apple.security.application-groups — the run store writes to THIS
+      app's own Documents (BetaDeviceTestRunStoreIO defaults to
+      .documentDirectory), so no shared App Group container is required. Pull
+      with BUNDLE_ID=com.taption.tests (see README_DEX_TARGET_SETUP.md).
+
+  Development signing adds application-identifier / get-task-allow automatically;
+  this file intentionally declares no additional capabilities.
+-->
+<plist version="1.0">
+	<dict/>
+</plist>
