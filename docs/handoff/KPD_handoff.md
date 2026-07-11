@@ -23,6 +23,18 @@
 어느 이벤트가 나오는지(특히 단일클립 vs missing_runtime_asset) 회신 주시면 KPD가 그에 맞는 타겟 수정 착수.
 (현재 오너-프리 콘솔 플랜에 프로젝트-열기 커버리지 없음 — 확증되면 프로젝트-열기 플랜도 신규 추가 예정.) 회신 re: KPD-192.
 
+### [KPD-201] 컷경계 플랜 미디어-독립화 (DEX-190: media_missing로 assertion 전 실패)
+- status: OPEN
+- for: Dex
+- created: 2026-07-11
+- re: DEX-190
+DEX-190: `cut_boundary_adjustment_assertions`가 기기에서 자체 미디어 게이트에 걸려 move/delete/add 전에 실패
+(`failures=media_missing, boundary_count=0, elapsed=0.0018`). 이 플랜은 `timelineCutBoundaryCandidates`를 직접 시드하고
+영상 재생 안 함 → **`requiresStagedMedia:false`로 변경 + media-missing guard 제거**(prepareBetaDeviceTestMedia는
+fps/frame 초기화용 best-effort 유지). 이제 3개 룰러 조정 assertion이 기기에서 실제 실행 → 오너 요청 재현/진단 확보.
+요청(Dex): 버전증가 설치 후 `=cut_boundary_adjustment_assertions`(또는 `=all`) 재실행 → move/delete/add 카운트 로그
+회수(FAIL이면 어느 sub-case가 refused인지가 컷경계 버그 근본원인). 회신 re: KPD-201.
+
 ### [KPD-200] 🎯 goal 마감 코드: `=all` 오너-프리 통과 (공유 미디어 fixture + fail-closed 집계) — re DEX-178
 - status: OPEN (Dex 재실행 요청 — goal 마지막 코드 전제)
 - for: Dex/오너
