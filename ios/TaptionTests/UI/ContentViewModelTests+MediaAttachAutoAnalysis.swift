@@ -1,0 +1,272 @@
+import AVFoundation
+import CoreGraphics
+import Foundation
+import Testing
+@testable import Taption
+
+/// Owner directive (2026-07, "영상 불러오면 자동으로 VAD, 컷 경계 분석하지 말고 웨이브폼만
+/// 불러오는 걸로 변경"): loading media must only extract the waveform. Automatic VAD
+/// (speech-region) analysis and automatic cut-boundary / "클립 분석" detection are
+/// severed for every load entry point. The explicit VAD-popup run and the explicit
+/// 클립 분석 run stay working, and reopening a saved project still restores the
+/// persisted cut markers without recomputing them.
+///
+/// Behavioural coverage drives the view-model-reachable single-media entry points
+/// (`loadVideo`, `loadPhotoLibraryVideo`) which reach `openLoadedMedia` synchronously
+/// under XCTest (AV1 prompt bypassed). The batch entry points
+/// (`loadVideosAsNLEMulticlip` / `loadPhotoLibraryVideosAsNLEMulticlip`) and the
+/// cut-boundary severance inside the async metadata-load completion are UI/async-only
+/// paths that a synchronous unit test cannot observe deterministically, so those are
+/// pinned with source-structure assertions in the same style the codebase already
+/// uses for the prescan/manual-VAD contracts (see NLEClipStripTimelineLayoutTests).
+@MainActor
+struct MediaAttachAutoAnalysisTests {
+    // MARK: - Behavioural: single-media attach loads waveform, skips analysis
+
+    @Test func fileMediaAttachStartsWaveformSkipsAutoAnalysisAndLogsSkip() {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(
+            previewMode: false,
+            waveformLoader: { request in Self.neverCompletingWaveform(request) },
+            automationLogger: { event, fields in recorder.append(event, fields: fields) }
+        )
+
+        model.loadVideo(from: URL(fileURLWithPath: "/tmp/attach_waveform_only.mp4"))
+
+        // Waveform extraction begins on attach.
+        #expect(model.waveformLoadState.isLoading)
+        // VAD (speech regions) does not auto-run — the manual-only model stays idle.
+        #expect(model.waveformSpeechRegionLoadState == .idle)
+        #expect(model.waveformSpeechRanges.isEmpty)
+        // Cut-boundary / clip analysis does not auto-run.
+        #expect(model.clipAnalysisProgress == nil)
+        #expect(model.cutBoundaryDetectionLastStatus == "idle")
+
+        // Exactly one skip diagnostic row for this attach, with the expected fields.
+        let skipRows = recorder.events.filter { $0.0 == "media_attach_auto_analysis_skipped" }
+        #expect(skipRows.count == 1)
+        #expect(skipRows.first?.1["entry_point"] == .string("file_direct"))
+        #expect(skipRows.first?.1["skipped"] == .string("vad,cut_boundary"))
+        #expect(skipRows.first?.1["waveform_started"] == .bool(true))
+
+        // The retired auto-VAD start row and the auto cut-boundary prescan rows must
+        // not appear on a fresh load.
+        #expect(!recorder.events.contains { $0.0 == "waveform_speech_region_auto_start_requested" })
+        #expect(!recorder.events.contains { $0.0 == "cut_boundary_background_scan_started" })
+        #expect(!recorder.events.contains { $0.0 == "cut_boundary_background_scan_skipped" })
+
+        model.cancelWaveformLoad(resetState: true)
+    }
+
+    @Test func photoLibraryMediaAttachSkipsAutoAnalysisAndLogsSkip() {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(
+            previewMode: false,
+            waveformLoader: { request in Self.neverCompletingWaveform(request) },
+            automationLogger: { event, fields in recorder.append(event, fields: fields) }
+        )
+
+        let asset = AVURLAsset(url: URL(fileURLWithPath: "/tmp/attach_photo_waveform_only.mov"))
+        let video = PhotoLibraryVideoPlaybackAsset(
+            localIdentifier: "attach-photo-waveform-only",
+            displayName: "Attach Photo.mov",
+            asset: asset
+        )
+        model.loadPhotoLibraryVideo(video)
+
+        #expect(model.waveformLoadState.isLoading)
+        #expect(model.waveformSpeechRegionLoadState == .idle)
+        #expect(model.waveformSpeechRanges.isEmpty)
+        #expect(model.clipAnalysisProgress == nil)
+        #expect(model.cutBoundaryDetectionLastStatus == "idle")
+
+        let skipRows = recorder.events.filter { $0.0 == "media_attach_auto_analysis_skipped" }
+        #expect(skipRows.count == 1)
+        #expect(skipRows.first?.1["entry_point"] == .string("photos_direct"))
+        #expect(skipRows.first?.1["skipped"] == .string("vad,cut_boundary"))
+        #expect(skipRows.first?.1["waveform_started"] == .bool(true))
+
+        model.cancelWaveformLoad(resetState: true)
+    }
+
+    // MARK: - Behavioural: explicit runs still work
+
+    @Test func explicitVADRunStillLoadsSpeechRegionsAfterMediaAttach() async {
+        let speechRanges = [
+            WaveformSpeechRange(start: 0.4, end: 0.9),
+            WaveformSpeechRange(start: 1.3, end: 1.8),
+        ]
+        let model = ContentViewModel(
+            previewMode: false,
+            waveformLoader: { request in Self.neverCompletingWaveform(request) },
+            speechRegionLoader: { request in
+                let requestID = request.requestID
+                return Task.detached(priority: .utility) {
+                    try? await Task.sleep(nanoseconds: 5_000_000)
+                    return WaveformSpeechRegionLoadResult(
+                        requestID: requestID,
+                        extraction: AudioSpeechRegionExtractionResult(
+                            speechRanges: speechRanges,
+                            duration: 2,
+                            detectorLabel: "WebRTC VAD (BSD)",
+                            detectorSource: "webrtc_vad_bsd"
+                        ),
+                        elapsedMilliseconds: 5,
+                        isCancelled: false
+                    )
+                }
+            }
+        )
+
+        model.loadVideo(from: URL(fileURLWithPath: "/tmp/explicit_vad_after_attach.mp4"))
+        // No auto VAD on load.
+        #expect(model.waveformSpeechRegionLoadState == .idle)
+        #expect(model.waveformSpeechRanges.isEmpty)
+
+        // The explicit VAD run (waveform VAD popup "run") still works. The auto-cut
+        // toggle being off must not block the speech-region run.
+        model.editorInterfaceSettings.waveformVADEnabled = true
+        model.autoCutBoundaryDuringVADEnabled = false
+        model.startManualWaveformSpeechRegionDetection()
+
+        let startedLoading: Bool
+        if case .loading = model.waveformSpeechRegionLoadState {
+            startedLoading = true
+        } else {
+            startedLoading = false
+        }
+        #expect(startedLoading)
+
+        await waitForViewModelTasks(until: { model.waveformSpeechRanges == speechRanges })
+        #expect(model.waveformSpeechRanges == speechRanges)
+
+        model.cancelWaveformLoad(resetState: true)
+    }
+
+    @Test func explicitClipAnalysisRunStillStartsAfterMediaAttach() {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(
+            previewMode: false,
+            waveformLoader: { request in Self.neverCompletingWaveform(request) },
+            automationLogger: { event, fields in recorder.append(event, fields: fields) }
+        )
+
+        model.loadVideo(from: URL(fileURLWithPath: "/tmp/explicit_clip_analysis.mp4"))
+        // Metadata never loads for a synthetic path, so pin a timeline the explicit
+        // 클립 분석 run can operate on.
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 2,
+            currentFrame: 0,
+            totalFrames: 60,
+            fps: 30,
+            resolution: CGSize(width: 1280, height: 720),
+            sourceName: "explicit_clip_analysis.mp4"
+        )
+
+        model.startVideoClipAnalysisDetection()
+
+        // The explicit 클립 분석 run is not severed: it engages synchronously.
+        #expect(model.cutBoundaryDetectionLastStatus == "clip_analysis_started")
+        #expect(recorder.events.contains { $0.0 == "clip_analysis_scan_started" })
+
+        model.cancelBackgroundCutBoundaryDetection(reason: "test_cleanup")
+        model.cancelWaveformLoad(resetState: true)
+    }
+
+    // MARK: - Source-structure contracts (async / UI-only paths)
+
+    @Test func metadataLoadNoLongerStartsCutBoundaryPrescanOnAttach() throws {
+        let source = try Self.sourceText("Taption/UI/Release/ContentViewModel+MediaOpen.swift")
+        let body = try Self.sourceSlice(
+            in: source,
+            from: "func startMetadataLoad(",
+            to: "func startBackgroundCutBoundaryDetectionIfPossible("
+        )
+        // Metadata still applies, but the automatic prescan invocation is gone.
+        #expect(body.contains("self.applyVideoMetadata(metadata, sourceName: sourceName)"))
+        #expect(!body.contains("startBackgroundCutBoundaryDetectionIfPossible"))
+    }
+
+    @Test func batchMediaAttachLogsAutoAnalysisSkipForEachEntryPoint() throws {
+        let source = try Self.sourceText("Taption/UI/Release/ContentViewModel+MediaOpen.swift")
+        #expect(source.contains("logMediaAttachAutoAnalysisSkipped("))
+        #expect(source.contains(#"entryPoint: "file_picker_batch""#))
+        #expect(source.contains(#"entryPoint: "photo_library_batch""#))
+        // The skip helper reports both analyses as skipped.
+        #expect(source.contains(#""skipped": .string("vad,cut_boundary")"#))
+    }
+
+    @Test func projectTimelineMetadataRestoresPersistedCutsWithoutRecompute() throws {
+        let source = try Self.sourceText("Taption/UI/Release/ContentViewModel+MediaOpen.swift")
+        let body = try Self.sourceSlice(
+            in: source,
+            from: "func applyProjectTimelineMetadata(",
+            to: "createPreloadedVoiceInputPlaceholderIfNeeded()"
+        )
+        // Restore path cancels any in-flight scan and rebuilds candidates from the
+        // persisted project cut boundaries — it never launches a fresh prescan.
+        #expect(body.contains(#"cancelBackgroundCutBoundaryDetection(reason: "project_timeline_metadata")"#))
+        #expect(body.contains("TimelineCutBoundaryCandidateStore.projectMetadata("))
+        #expect(body.contains("cutBoundaries: mappedFields.cutBoundaries"))
+        #expect(body.contains("timelineCutBoundaryCandidates = cutBoundaryStore"))
+        #expect(body.contains("applyLoadedProjectMarkers(mappedFields.markers)"))
+        #expect(!body.contains("startBackgroundCutBoundaryDetectionIfPossible"))
+    }
+
+    @Test func explicitVADRunStillHonorsAutoCutBoundaryToggle() throws {
+        let source = try Self.sourceText("Taption/UI/Release/ContentViewModel+Waveform.swift")
+        let body = try Self.sourceSlice(
+            in: source,
+            from: "func startManualVADCutBoundaryDetectionIfPossible(",
+            to: "cut_boundary_manual_vad_scan_completed"
+        )
+        // The VAD-with-auto-cut behaviour (owner "자동 컷 경계" toggle) is unchanged.
+        #expect(body.contains("if self.autoCutBoundaryDuringVADEnabled"))
+        #expect(body.contains("self.autoSplitNLETimelineAtConfirmedCutBoundaries(autoSplitFrames)"))
+    }
+
+    // MARK: - Helpers
+
+    nonisolated private static func neverCompletingWaveform(
+        _ request: WaveformAsyncLoadRequest
+    ) -> Task<WaveformAsyncLoadResult, Never> {
+        let requestID = request.requestID
+        let durationHint = request.durationHint
+        return Task.detached(priority: .utility) {
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 50_000_000)
+            }
+            return WaveformAsyncLoadResult(
+                requestID: requestID,
+                waveform: WaveformPeakResult(waveform: [], duration: durationHint ?? 0),
+                cache: .empty,
+                elapsedMilliseconds: 0,
+                isCancelled: true,
+                cacheHit: false,
+                cacheSource: "cancelled"
+            )
+        }
+    }
+
+    private static func sourceText(_ path: String) throws -> String {
+        let iosRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        return try String(
+            contentsOf: iosRoot.appendingPathComponent(path),
+            encoding: .utf8
+        )
+    }
+
+    private static func sourceSlice(
+        in source: String,
+        from startNeedle: String,
+        to endNeedle: String
+    ) throws -> Substring {
+        let start = try #require(source.range(of: startNeedle))
+        let end = try #require(source.range(of: endNeedle, range: start.upperBound..<source.endIndex))
+        return source[start.lowerBound..<end.lowerBound]
+    }
+}

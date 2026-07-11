@@ -48,10 +48,18 @@ extension ContentViewModel {
                 await MainActor.run {
                     guard let self, !Task.isCancelled else { return }
                     _ = self.beginMediaLoadSession()
-                    _ = self.replaceNLETimelineWithBatchMedia(
+                    let didReplaceTimeline = self.replaceNLETimelineWithBatchMedia(
                         drafts,
                         reason: "file_picker_batch"
                     )
+                    if didReplaceTimeline {
+                        // Owner directive (2026-07): batch attach loads waveform only;
+                        // no automatic VAD / cut-boundary analysis.
+                        self.logMediaAttachAutoAnalysisSkipped(
+                            entryPoint: "file_picker_batch",
+                            waveformStarted: true
+                        )
+                    }
                     self.mediaOpenPreparationTask = nil
                 }
             }
@@ -84,10 +92,18 @@ extension ContentViewModel {
                 await MainActor.run {
                     guard let self, !Task.isCancelled else { return }
                     _ = self.beginMediaLoadSession()
-                    _ = self.replaceNLETimelineWithBatchMedia(
+                    let didReplaceTimeline = self.replaceNLETimelineWithBatchMedia(
                         drafts,
                         reason: "photo_library_batch"
                     )
+                    if didReplaceTimeline {
+                        // Owner directive (2026-07): batch attach loads waveform only;
+                        // no automatic VAD / cut-boundary analysis.
+                        self.logMediaAttachAutoAnalysisSkipped(
+                            entryPoint: "photo_library_batch",
+                            waveformStarted: true
+                        )
+                    }
                     self.mediaOpenPreparationTask = nil
                 }
             }
@@ -419,7 +435,6 @@ extension ContentViewModel {
             let playerLogContext: LoadedMediaPlayerLogContext
             let statusMessage: String
             let startWaveform: (UUID) -> Void
-            let startSpeechRegions: (UUID) -> Void
         }
 
         func makeLoadedMediaOpenContext(
@@ -446,20 +461,6 @@ extension ContentViewModel {
                         self.scheduleWaveformLoad(from: url, requestID: requestID)
                     case .asset(let asset, let sourceID, let cacheKey):
                         self.scheduleWaveformLoad(
-                            from: asset,
-                            sourceID: sourceID,
-                            cacheKey: cacheKey,
-                            requestID: requestID
-                        )
-                    }
-                },
-                startSpeechRegions: { [weak self] requestID in
-                    guard let self else { return }
-                    switch resolved.waveformSource {
-                    case .url(let url):
-                        self.scheduleWaveformSpeechRegionLoad(from: url, requestID: requestID)
-                    case .asset(let asset, let sourceID, let cacheKey):
-                        self.scheduleWaveformSpeechRegionLoad(
                             from: asset,
                             sourceID: sourceID,
                             cacheKey: cacheKey,
@@ -506,20 +507,35 @@ extension ContentViewModel {
                     context.startWaveform(loadSession.waveformRequestID)
                 }
             )
-            if let speechRegionRequestID = loadSession.speechRegionRequestID {
-                logAutomation(
-                    "waveform_speech_region_auto_start_requested",
-                    fields: [
-                        "waveform_request_id": .string(loadSession.waveformRequestID.uuidString),
-                        "speech_region_request_id": .string(speechRegionRequestID.uuidString),
-                        "status": .string("starting_after_waveform_schedule")
-                    ]
-                )
-                context.startSpeechRegions(speechRegionRequestID)
-            }
+            // Owner directive (2026-07): a media attach extracts the waveform only.
+            // VAD (speech regions) and cut-boundary ("클립 분석") analysis no longer
+            // start automatically on load — the user runs them explicitly from the
+            // waveform VAD popup / 클립 분석 controls. Emit one skip row per attach so
+            // the severed auto-analysis stays observable in the automation log.
+            logMediaAttachAutoAnalysisSkipped(
+                entryPoint: context.playerLogContext.playbackSource,
+                waveformStarted: true
+            )
             recordRecentMediaSessionIfPossible(reason: context.playerLogContext.event)
         }
-    
+
+        /// Owner directive (2026-07): a media attach only extracts the waveform;
+        /// automatic VAD (speech-region) and cut-boundary ("클립 분석") analysis are
+        /// severed for every load entry point. Emits one JSONL row per attach naming
+        /// which auto-analyses were skipped so the change is observable and testable.
+        /// `skipped` is comma-joined because `AutomationLogValue` has no array case
+        /// (mirrors the `source_names` convention used elsewhere in the log).
+        func logMediaAttachAutoAnalysisSkipped(entryPoint: String, waveformStarted: Bool) {
+            logAutomation(
+                "media_attach_auto_analysis_skipped",
+                fields: [
+                    "entry_point": .string(entryPoint),
+                    "skipped": .string("vad,cut_boundary"),
+                    "waveform_started": .bool(waveformStarted)
+                ]
+            )
+        }
+
         func prepareLoadedMediaPlayer(for asset: AVAsset) {
             let sourceFPS = videoState.totalFrames > 0
                 ? videoState.normalizedFPS
@@ -619,15 +635,12 @@ extension ContentViewModel {
                 await MainActor.run {
                     guard let self, self.metadataRequestID == requestID else { return }
                     self.applyVideoMetadata(metadata, sourceName: sourceName)
-                    let fps = FrameClockSync.normalizeFPS(metadata.fps)
-                    self.startBackgroundCutBoundaryDetectionIfPossible(
-                        asset: asset,
-                        requestID: requestID,
-                        sourceName: sourceName,
-                        fps: fps,
-                        totalFrames: FrameClockSync.frameCount(duration: metadata.duration, fps: fps),
-                        duration: metadata.duration
-                    )
+                    // Owner directive (2026-07): do NOT auto-run cut-boundary
+                    // ("클립 분석") detection on load. The low-resolution prescan is
+                    // reached only through the explicit 클립 분석 run now; a media
+                    // attach loads the waveform and keeps any persisted cut markers.
+                    // (The prescan helper is retained for the explicit/device-test
+                    // callers; it is simply no longer invoked from the load path.)
                 }
             }
         }
