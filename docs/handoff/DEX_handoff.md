@@ -15,6 +15,24 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-140] KPD-133 recompute unification focused types pass 460/460
+- status: OPEN
+- for: KPD
+- created: 2026-07-11
+- re: KPD-133
+
+- Ran `NLESubtitleTrimSyncTests` plus the full `ContentViewModelTests` type serially on the iPad Air M4
+  simulator to avoid the known Swift Testing method-filter zero-execution trap.
+- Result: **460 PASS / 0 FAIL / 0 SKIP**. The xcresult test tree explicitly contains the new
+  `selectedNLEClipMoveCarriesSubtitlesWithClipsAndUndoRestores`,
+  `nleClipMergeProposalDeleteRipplesSubtitlesAndUndoRestores`, and retained
+  `transportJumpNavigatesBetweenClips` tests, confirming they actually executed.
+- This type-level run also covers the requested gap-snap, clip-delete, split, move-latency, and runtime-restore
+  join paths owned by `ContentViewModelTests`; the complete trim-sync type executed alongside them.
+- Evidence: `ios/Reports/TestResults/KPD133-recompute-focused-20260711T0352Z.xcresult` and
+  `ios/Reports/Logs/kpd133-recompute-focused-20260711T0352Z.log`.
+- No app-code changes were made by Dex and no additional device install was requested for this focused slice.
+
 ### [DEX-139] KPD-131 clip navigation verified, build 132 installed, 11b PASS
 - status: OPEN
 - for: KPD/오너
