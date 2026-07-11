@@ -52,6 +52,67 @@ extension ContentViewModel {
         }
     }
 
+    /// Resolves the launch environment for the beta device test runner by
+    /// overlaying a pending `Documents/TaptionTests/inbox/plan-request.json`
+    /// request (KPD-151 slice 1) onto the process environment. File values win
+    /// over env values and a valid file alone synthesizes
+    /// `TAPTION_BETA_DEVICE_TEST=1`. The request file is always consumed once
+    /// read — even when malformed — so a relaunch can never re-trigger the
+    /// same run. Outside the internal channel the file is left untouched and
+    /// the environment passes through unchanged, matching the runner's gate.
+    func betaDeviceTestEnvironmentApplyingPlanRequestFile(
+        processEnvironment: [String: String]
+    ) -> [String: String] {
+        guard appEnvironment.channel == .internalBuild else { return processEnvironment }
+        let inbox = BetaDeviceTestPlanRequestInbox()
+        guard let taken = inbox.takeRequestFile() else { return processEnvironment }
+        let decision = BetaDeviceTestPlanRequestChannel.decide(
+            requestFile: taken.requestFile,
+            processEnvironment: processEnvironment
+        )
+
+        var fields: [String: AutomationLogValue] = [
+            "request_file": .string(inbox.requestFileURL.path)
+        ]
+        switch taken.consumption {
+        case .movedToProcessed(let processedURL):
+            fields["consumption"] = .string("moved_to_processed")
+            fields["consumed_to"] = .string(processedURL.lastPathComponent)
+        case .deletedAfterMoveFailure(let detail):
+            fields["consumption"] = .string("deleted_after_move_failure")
+            fields["consumption_detail"] = .string(detail)
+        case .failed(let detail):
+            fields["consumption"] = .string("failed")
+            fields["consumption_detail"] = .string(detail)
+        }
+
+        guard BetaDeviceTestPlanRequestChannel.allowsRun(after: taken.consumption) else {
+            fields["reason"] = .string("request_file_not_consumed")
+            fields["status"] = .string("rejected")
+            logAutomation("beta_device_test_plan_request_rejected", fields: fields)
+            return processEnvironment
+        }
+
+        if let reason = decision.rejectionReason {
+            fields["reason"] = .string(reason)
+            if let detail = decision.rejectionDetail {
+                fields["detail"] = .string(detail)
+            }
+            fields["status"] = .string("rejected")
+            logAutomation("beta_device_test_plan_request_rejected", fields: fields)
+            return decision.effectiveEnvironment
+        }
+
+        if let request = decision.acceptedRequest {
+            fields["plan"] = .string(request.plan ?? "")
+            fields["run_id"] = .string(request.runID ?? "")
+            fields["environment_override_count"] = .int(request.environment?.count ?? 0)
+        }
+        fields["status"] = .string("ok")
+        logAutomation("beta_device_test_plan_request_accepted", fields: fields)
+        return decision.effectiveEnvironment
+    }
+
     func runBetaDeviceTestIfRequested(environment: [String: String]) {
         guard Self.isBetaDeviceTestRequested(environment: environment) else { return }
         guard appEnvironment.channel == .internalBuild else {
@@ -2492,6 +2553,12 @@ extension ContentViewModel {
 extension ContentViewModel {
     nonisolated static func isBetaDeviceTestRequested(environment: [String: String]) -> Bool {
         false
+    }
+
+    func betaDeviceTestEnvironmentApplyingPlanRequestFile(
+        processEnvironment: [String: String]
+    ) -> [String: String] {
+        processEnvironment
     }
 
     func runBetaDeviceTestIfRequested(environment: [String: String]) {}

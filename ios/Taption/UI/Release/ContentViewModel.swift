@@ -1629,8 +1629,17 @@ final class ContentViewModel: ObservableObject {
         hydrateWhisperMenuInstalledModelsFromDisk(reason: "editor_appear")
         runWhisperDeviceProofIfRequested(environment: environment)
         runWhisperProgressiveProofIfRequested(environment: environment)
-        runBetaDeviceTestIfRequested(environment: environment)
-        prewarmSelectedWhisperRecognitionModelForEditorReady(environment: environment)
+        // KPD-151: a pending plan-request file (Documents/TaptionTests/inbox)
+        // overlays the process environment so the beta device test runner can
+        // be re-triggered without a Mac. File values win over env values; the
+        // editor-ready prewarm sees the same effective environment so a
+        // file-triggered run suppresses prewarm exactly like an env-triggered
+        // one.
+        let betaDeviceTestEnvironment = betaDeviceTestEnvironmentApplyingPlanRequestFile(
+            processEnvironment: environment
+        )
+        runBetaDeviceTestIfRequested(environment: betaDeviceTestEnvironment)
+        prewarmSelectedWhisperRecognitionModelForEditorReady(environment: betaDeviceTestEnvironment)
         sweepStaleTemporaryArtifactsOnceAtLaunch()
     }
 
