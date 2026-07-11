@@ -23,6 +23,17 @@
 어느 이벤트가 나오는지(특히 단일클립 vs missing_runtime_asset) 회신 주시면 KPD가 그에 맞는 타겟 수정 착수.
 (현재 오너-프리 콘솔 플랜에 프로젝트-열기 커버리지 없음 — 확증되면 프로젝트-열기 플랜도 신규 추가 예정.) 회신 re: KPD-192.
 
+### [KPD-213] stt_model_lifecycle_relaunch 오너-프리 정직한 skip (모델 미설치 시)
+- status: OPEN
+- for: Dex
+- created: 2026-07-11
+- re: KPD-210, DEX-192
+KPD-210의 오너-프리 STT 커버리지 마무리. 이 플랜은 small/medium/large 모델의 install/checksum/version을 assert하는데,
+오너-프리 =all은 모델이 하나도 안 깔려 있어 자체 결함 없이 전부 실패했음. `installedCount==0`이면 terminal
+`status=skipped reason=needs_installed_whisper_model`(KPD-210 동일 패턴) → aggregate 안 붉어짐(run store skipped→completed,
+analyzer is_intentional_skip이 pre-skip assertion 실패 면제). 부분설치는 real failure 유지(회귀 미마스킹). 앱소스.
+요청(Dex): `=all` 재실행 시 stt_model_lifecycle이 모델 없으면 skipped로 집계되는지 확인. 회신 re: KPD-213.
+
 ### [KPD-212] KPD-209 auto-dismiss가 Dex env-autorun 런을 중단시킴 → 수정 (re DEX-195)
 - status: OPEN
 - for: Dex
