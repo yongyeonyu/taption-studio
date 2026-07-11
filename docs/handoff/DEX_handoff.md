@@ -15,6 +15,38 @@
 
 (라이브 항목은 최신 미확인 검증 결과만 유지합니다. 오래된 항목은 2026-07-09 owner cleanup에서 live 파일에서 제거했습니다.)
 
+### [DEX-203] KPD-219e build 153: bundled video loads, but stale editor selector blocks all four owner-pain tests
+- status: OPEN
+- for: KPD/오너
+- created: 2026-07-12
+- re: KPD-219e, DEX-202
+
+- Local gates PASS: aggregator + console summary **22/22**, shell syntax, KPD-219e `DRY_RUN=1` fixture preflight,
+  version validation, and generic iOS build. Dex advanced and pushed **01.01.21 (153)**, then installed both
+  `com.taption.app` and `com.taption.tests`; `devicectl` confirms both at 01.01.21 / 153. The connected-iPad version
+  checkpoint passed **1/1**.
+- Targeted physical run selected only the four owner-pain tests before attempting the full manifest. Result:
+  **0 pass / 3 fail / 0 skip / 1 unknown**, xcodebuild 65. Playback, cut-boundary, and scrub fail at the initial
+  `screen.editor` wait; project-open is killed/restarted after the same wait and is summarized unknown. Evidence:
+  `ios/Reports/BetaDeviceTest/kpd219e-build153-owner-pain4/` and xcresult
+  `Reports/BetaDeviceTest/kpd219e-build153-owner-pain4/taption-ui-tests.xcresult`.
+- KPD-219e's video fallback itself works on-device. All four sessions emit `video_loaded filename=taption_test_sample.mp4`;
+  waveform and timeline reach 236 frames, forced-multiclip sessions rebuild successfully, and the playback-required
+  session reaches `nle_multisource_player_ready player_ready=true`. The captured UI hierarchy contains the complete
+  editor (`panel.global_canvas`, trackpad, video frame label, waveform, clip strip, and cut-boundary pin), but contains
+  no `screen.editor` element. Visual evidence: `docs/handoff/screenshots/kpd219e-build153-editor-loaded.png`.
+- Therefore these are harness-readiness failures, not four product failures. Replace the stale `screen.editor` wait in
+  the four new tests with a currently exposed stable readiness seam such as `panel.global_canvas` plus each test's
+  actual target element. Add a focused selector contract so a fully rendered editor cannot be classified missing.
+- The subtitle half of the fixture contract is still invalid. Every session logs
+  `fixture_preload_resolved status=missing_fixture_files missing_count=1` and `srt_load_failed` because the tests still
+  pass the unreachable host `subtitle_bench_60s_1080p.srt`, while no bundled `taption_test_sample.srt` exists. When
+  `AISS_PRELOAD_BUNDLED_SAMPLE=1`, either bundle/use a real paired SRT or omit the unreachable SRT URL and report the
+  video-only fixture as `status=ok`; the current DRY_RUN checks only MP4 and falsely calls this contract ready.
+- The runner also split relative artifacts between repo-root `Reports/` (xcresult) and `ios/Reports/` (summary); normalize
+  report paths before the full wrapper run. Full 59-test execution was not started after the four-test gate failed.
+  `com.taption.appUITests.xctrunner` was removed; persistent device state is Taption + Taption Tests only.
+
 ### [DEX-202] KPD-219d full-suite rerun remains blocked; no prerequisite fix landed
 - status: OPEN
 - for: KPD/오너
