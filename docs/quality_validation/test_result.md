@@ -3,16 +3,21 @@
 ## Current verification snapshot
 
 - date: `2026-07-12`
-- validated candidate: `01.01.52 (184)`
+- validated candidate: `01.01.54 (186)`
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
-- installed app: `01.01.52 (184)`
-- release note: `docs/release_notes/RELEASE_v01.01.52.md`
+- installed app: `01.01.54 (186)`
+- release note: `docs/release_notes/RELEASE_v01.01.54.md`
 - live queue: `docs/planning_queue/ACTION_ITEMS.md`
 
 ### Source and build
 
 - `git diff --check`: PASS.
-- `Scripts/validate_version.sh`: `Version OK: 01.01.52`.
+- `Scripts/validate_version.sh`: `Version OK: 01.01.54`.
+- connected-iPad PerfSignpost vocabulary tests: `6/6` PASS.
+- interaction analyzer unit tests: `4/4` PASS.
+- connected-iPad actual scrub metric: `1/1` PASS; metric/app-log analyzer PASS.
+- connected-iPad scrub responsiveness: `1/1` PASS; six monotonic samples
+  `64 -> 94 -> 125 -> 156 -> 186 -> 217`.
 - connected-iPad memory accumulator tests: `7/7` PASS.
 - media-memory analyzer unit tests: `5/5` PASS; current five-run device bundle
   PASS.
@@ -66,6 +71,20 @@
   `400.6/400.6MB`, player ready/keep-up, subtitle anomalies `0`.
 - Evidence: `docs/validation_evidence/media_peak_memory_v01.01.52.md` and
   `ios/Reports/BetaDeviceTest/perf-memory-184-analysis.json`.
+
+### Current 186 interaction metric behavior
+
+- Actual global-canvas scrub drove five measured signpost intervals on iPad;
+  frame-rate mean/range `47.73 / 43.42–54.86fps`.
+- Hitch ratio mean/range `6.80 / 0–18.90ms/s`; interval duration mean/range
+  `2.208 / 2.202–2.211s`.
+- App JSONL recorded six matched start/completion pairs including warm-up.
+- Independent functional scrub series advanced monotonically `64 -> 217` with
+  matching video-frame samples.
+- Initial `185` owner mismatch and first `186` automation-mode timeout are
+  excluded and documented separately from the accepted `186-r2` product proof.
+- Evidence: `docs/validation_evidence/interaction_signpost_v01.01.54.md` and
+  `ios/Reports/TestResults/interaction-scrub-metric-ipad-186-r2.xcresult`.
 
 ### Current 182 clip-strip edge auto-scroll behavior
 

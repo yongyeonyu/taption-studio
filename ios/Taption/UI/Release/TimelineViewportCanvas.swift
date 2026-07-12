@@ -1560,6 +1560,7 @@ private struct TimelineViewportScrubModifier: ViewModifier {
     ) -> some Gesture {
         DragGesture(minimumDistance: 0, coordinateSpace: .local)
             .onChanged { value in
+                PerformanceInteractionIntervalRecorder.shared.begin(.scrub)
                 onScrubSelectionChanged(true)
                 onUserNavigationStarted()
                 let targetFrame = NLEDragSkimmingPolicy.frame(
@@ -1572,6 +1573,7 @@ private struct TimelineViewportScrubModifier: ViewModifier {
                 onScrubFrame?(targetFrame, false)
             }
             .onEnded { value in
+                defer { PerformanceInteractionIntervalRecorder.shared.end(.scrub) }
                 let targetFrame = NLEDragSkimmingPolicy.frame(
                     atViewportX: value.location.x,
                     layout: layout,
@@ -1667,6 +1669,7 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
         func tearDown() {
             if hasActiveTouch {
                 onScrubSelectionChanged(false)
+                PerformanceInteractionIntervalRecorder.shared.cancel(.scrub)
             }
             cancelPendingPlayheadLongPress()
             hasActiveTouch = false
@@ -1691,6 +1694,7 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
             }
             switch phase {
             case .began:
+                PerformanceInteractionIntervalRecorder.shared.begin(.scrub)
                 hasActiveTouch = true
                 isScrubbing = false
                 didTriggerPlayheadLongPress = false
@@ -1768,6 +1772,7 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
                 }
             case .ended:
                 guard hasActiveTouch else { return }
+                defer { PerformanceInteractionIntervalRecorder.shared.end(.scrub) }
                 let targetFrame = targetFrame(at: location)
                 let wasTapped = isAwaitingAxisArbitration
                 isAwaitingAxisArbitration = false
@@ -1794,6 +1799,7 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
                 fixedCenterScrubAnchor = nil
             case .cancelled:
                 guard hasActiveTouch else { return }
+                PerformanceInteractionIntervalRecorder.shared.cancel(.scrub)
                 isAwaitingAxisArbitration = false
                 arbitrationStartPoint = nil
                 onScrubSelectionChanged(false)
@@ -1817,6 +1823,7 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
                 }
                 self.didTriggerPlayheadLongPress = true
                 self.onScrubSelectionChanged(false)
+                PerformanceInteractionIntervalRecorder.shared.cancel(.scrub)
                 onPlayheadLongPress()
             }
             longPressWorkItem = workItem

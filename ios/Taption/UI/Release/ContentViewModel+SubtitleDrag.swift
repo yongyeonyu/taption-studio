@@ -8,6 +8,7 @@ extension ContentViewModel {
         edge: SubtitleBoundaryEdge,
         behavior: SubtitleBoundaryDragBehavior = .pairedBoundary
     ) {
+        PerformanceInteractionIntervalRecorder.shared.begin(.drag)
         flushDeferredPlaybackTimelineCacheInvalidationIfNeeded(reason: "boundary_drag_started")
         flushDeferredPlayheadSnapCandidateRefreshIfNeeded(reason: "boundary_drag_started")
         selectedSubtitleID = segmentID
@@ -63,6 +64,7 @@ extension ContentViewModel {
 
     func beginSubtitleSegmentMove(segmentID: UUID) {
         guard subtitles.contains(where: { $0.id == segmentID && !$0.isGap }) else { return }
+        PerformanceInteractionIntervalRecorder.shared.begin(.drag)
         flushDeferredPlaybackTimelineCacheInvalidationIfNeeded(reason: "segment_move_started")
         flushDeferredPlayheadSnapCandidateRefreshIfNeeded(reason: "segment_move_started")
         selectedSubtitleID = segmentID
@@ -94,6 +96,7 @@ extension ContentViewModel {
     }
 
     func finishSubtitleSegmentMove(segmentID: UUID, targetStartFrame: Int) {
+        defer { PerformanceInteractionIntervalRecorder.shared.end(.drag) }
         let before = subtitleSegmentMoveSource(segmentID: segmentID)
         let rows = finishedSubtitleSegmentMoveRows(
             from: before,
@@ -142,6 +145,7 @@ extension ContentViewModel {
               subtitles.contains(where: { selectedIDs.contains($0.id) && !$0.isGap }) else {
             return
         }
+        PerformanceInteractionIntervalRecorder.shared.begin(.drag)
         flushDeferredPlaybackTimelineCacheInvalidationIfNeeded(reason: "selection_move_started")
         flushDeferredPlayheadSnapCandidateRefreshIfNeeded(reason: "selection_move_started")
         selectedSubtitleID = selection.anchorSegmentID
@@ -172,6 +176,7 @@ extension ContentViewModel {
     }
 
     func finishSubtitleSelectionMove(_ selection: SubtitleSegmentSelectionActionState, targetStartFrame: Int) {
+        defer { PerformanceInteractionIntervalRecorder.shared.end(.drag) }
         let before = subtitleSelectionMoveSource(selection)
         let rows = movedSubtitleSelectionRows(
             from: before,
@@ -219,6 +224,7 @@ extension ContentViewModel {
         behavior: SubtitleBoundaryDragBehavior = .pairedBoundary,
         targetFrame: Int
     ) {
+        defer { PerformanceInteractionIntervalRecorder.shared.end(.drag) }
         let before = subtitleBoundaryDragSource(segmentID: segmentID, edge: edge, behavior: behavior)
         recordContentBoundarySummaryUpdate(enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping)
         let singleGapStarted = ProcessInfo.processInfo.systemUptime
@@ -277,6 +283,7 @@ extension ContentViewModel {
     }
 
     func cancelSubtitleBoundaryDrag() {
+        PerformanceInteractionIntervalRecorder.shared.cancel(.drag)
         timelineDragSession = nil
         logAutomation("subtitle_boundary_drag_cancelled", fields: ["status": .string("ok")])
         emitContentBoundaryAdjustmentSummary(status: "cancelled")

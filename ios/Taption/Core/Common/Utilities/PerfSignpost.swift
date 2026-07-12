@@ -18,6 +18,7 @@ import os
 nonisolated enum PerfSignpost {
     static let subsystem = "com.taption.perf"
     static let category = "reactive_body_reeval"
+    static let interactionCategory = "interaction"
 
     /// The four audited hot-path boundaries from the cost audit.
     /// `logEventName` is the exact string the benchmark gate expects.
@@ -43,6 +44,20 @@ nonisolated enum PerfSignpost {
             case .cacheBuild: return "cache_build"
             case .playbackTick: return "playback_tick"
             case .playbackTickMainHop: return "playback_tick_mainhop"
+            }
+        }
+    }
+
+    nonisolated enum Interaction: String, CaseIterable, Hashable, Sendable {
+        case scrub
+        case drag
+        case playback
+
+        var signpostName: StaticString {
+            switch self {
+            case .scrub: return "scrub"
+            case .drag: return "drag"
+            case .playback: return "playback"
             }
         }
     }
@@ -80,4 +95,64 @@ nonisolated enum PerfSignpost {
     /// Shared signposter (near-zero cost when the log isn't being captured, so it
     /// is safe to leave wired in shipping builds).
     static let signposter = OSSignposter(subsystem: subsystem, category: category)
+    static let interactionSignposter = OSSignposter(
+        subsystem: subsystem,
+        category: interactionCategory
+    )
+}
+
+@MainActor
+final class PerformanceInteractionIntervalRecorder {
+    static let shared = PerformanceInteractionIntervalRecorder()
+
+    private struct ActiveInterval {
+        let state: OSSignpostIntervalState
+        let startedUptime: TimeInterval
+    }
+
+    private var activeIntervals: [PerfSignpost.Interaction: ActiveInterval] = [:]
+
+    func begin(_ interaction: PerfSignpost.Interaction) {
+        guard activeIntervals[interaction] == nil else { return }
+        let state = PerfSignpost.interactionSignposter.beginAnimationInterval(
+            interaction.signpostName
+        )
+        activeIntervals[interaction] = ActiveInterval(
+            state: state,
+            startedUptime: ProcessInfo.processInfo.systemUptime
+        )
+        AutomationLogger.shared.log(
+            "performance_interaction_interval_started",
+            fields: [
+                "interaction": .string(interaction.rawValue),
+                "signpost_category": .string(PerfSignpost.interactionCategory),
+                "status": .string("started")
+            ]
+        )
+    }
+
+    func end(_ interaction: PerfSignpost.Interaction, status: String = "finished") {
+        guard let active = activeIntervals.removeValue(forKey: interaction) else { return }
+        PerfSignpost.interactionSignposter.endInterval(
+            interaction.signpostName,
+            active.state
+        )
+        let durationMS = max(
+            0,
+            (ProcessInfo.processInfo.systemUptime - active.startedUptime) * 1_000
+        )
+        AutomationLogger.shared.log(
+            "performance_interaction_interval_completed",
+            fields: [
+                "interaction": .string(interaction.rawValue),
+                "duration_ms": .double((durationMS * 100).rounded() / 100),
+                "signpost_category": .string(PerfSignpost.interactionCategory),
+                "status": .string(status)
+            ]
+        )
+    }
+
+    func cancel(_ interaction: PerfSignpost.Interaction) {
+        end(interaction, status: "cancelled")
+    }
 }

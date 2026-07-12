@@ -6,7 +6,7 @@ KPD의 2026-07-11 성능 리서치를 현재 코드와 대조한 뒤, 이미 구
 ## Current measured baseline
 
 - iPad Pro 12.9-inch (6th generation), current validated Taption
-  `01.01.52 (184)`; retained dense-performance baseline was measured on
+  `01.01.54 (186)`; retained dense-performance baseline was measured on
   `01.01.40 (172)` and remains the comparison source until re-profiled.
 - dense 320-subtitle paired run, 120Hz, frame drops 0/0.
 - render spine off/on CPU p95: `100.1% -> 98.9%`.
@@ -27,6 +27,9 @@ KPD의 2026-07-11 성능 리서치를 현재 코드와 대조한 뒤, 이미 구
   `13.104/13.087s`; large HEVC cold/warm playback peak RSS `400.6/400.6MB`.
 - 4K AV1 cancellation peak RSS `476.9MB`, temp files after cancel `0`; thermal
   state remained nominal in all AV1 runs.
+- real global-canvas scrub signpost, five iPad iterations: frame-rate mean
+  `47.73fps` (range `43.42–54.86`), hitch-ratio mean `6.80ms/s` (range
+  `0–18.90`), duration mean `2.208s`.
 
 ## Remaining optimization work
 
@@ -38,21 +41,13 @@ KPD의 2026-07-11 성능 리서치를 현재 코드와 대조한 뒤, 이미 구
 - Optimize only after the trace identifies whether the 185ms is intentional
   ambiguity/detent policy, recognizer arbitration or render scheduling.
 
-### 2. Interaction signpost metric
-
-- `PerfSignpost` names and JSONL counters exist, but no real
-  `XCTOSSignpostMetric` interaction interval is currently measured.
-- Wrap actual scrub/drag/playback interactions with begin/end intervals, then
-  add a fixed-device metric test. A synthetic interval is not sufficient.
-- Gate hitch ratio and frame rate only after repeated-device variance is known.
-
-### 3. Subtitle editor row reuse
+### 2. Subtitle editor row reuse
 
 - The editor intentionally uses a custom `LazyVStack` for exact scroll/focus
   behavior. Prototype `List` behind a test-only flag and require scroll target,
   selection, inline edit, keyboard and large-project parity before adoption.
 
-### 4. iPhone ProMotion
+### 3. iPhone ProMotion
 
 - Add `CADisableMinimumFrameDurationOnPhone` only with the iPhone Release-target
   enablement batch. iPad CADisplayLink/preferred-frame-rate paths already exist.

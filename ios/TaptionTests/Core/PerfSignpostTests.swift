@@ -38,4 +38,12 @@ import Testing
         #expect(PerfSignpost.auditedCacheNames.contains("staticRenderSignature"))
         #expect(PerfSignpost.Cache.allCases.map(\.rawValue) == PerfSignpost.auditedCacheNames)
     }
+
+    @Test func interactionMetricVocabularyIsStableAndUnique() {
+        #expect(PerfSignpost.interactionCategory == "interaction")
+        #expect(PerfSignpost.Interaction.allCases.map(\.rawValue) == [
+            "scrub", "drag", "playback"
+        ])
+        #expect(Set(PerfSignpost.Interaction.allCases.map(\.rawValue)).count == 3)
+    }
 }

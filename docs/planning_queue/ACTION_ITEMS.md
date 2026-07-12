@@ -7,10 +7,10 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 ## Current truth
 
 - canonical branch: `main`
-- current device-validated candidate: `01.01.52 (184)`
+- current device-validated candidate: `01.01.54 (186)`
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
-- iPad installed app: `01.01.52 (184)`
-- next iPad app install: `01.01.53 (185)` 이상
+- iPad installed app: `01.01.54 (186)`
+- next iPad app install: `01.01.55 (187)` 이상
 - paid-upfront public release, no ads
 - public v1 device scope: iPad landscape + portrait
 - current executor/final integrator: Dex. KPD heartbeat/delegation is stopped.
@@ -61,6 +61,12 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   HEVC cold/warm playback peak RSS `400.6/400.6MB`; 4K AV1 cancel peak
   `476.9MB` with temp files `0`. All AV1 thermal end states were nominal and
   the five-run fail-closed analyzer passed.
+- real interaction metric: global-canvas scrub `XCTOSSignpostMetric` `1/1`
+  PASS, five iterations; frame-rate mean `47.73fps`, hitch-ratio mean
+  `6.80ms/s`, duration mean `2.208s`. App JSONL recorded six complete interval
+  pairs including warm-up. Independent responsiveness test advanced six
+  monotonic samples `64 -> 217`. No regression threshold is set from one
+  candidate.
 
 ## Priority 1 — current-session device inputs
 
@@ -115,11 +121,8 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 - Keep the Release target iPad-only until owner approval and a connected
   low-end iPhone proof cover memory, Recognition, playback and touch targets.
 
-### Performance measurement gaps
+### Subtitle editor row reuse experiment
 
-- Add a real interaction-level `XCTOSSignpostMetric` gate only after the
-  current `PerfSignpost` vocabulary is wrapped around measurable intervals;
-  a synthetic signpost test alone is not acceptance.
 - Keep `SubtitleEditorPanelView` on its custom `LazyVStack` until a `List`
   prototype proves scroll-position/edit-focus parity; do not switch from a
   generic benchmark alone.

@@ -129,6 +129,9 @@ struct SubtitleGlobalCanvasView: View {
             playbackTickScratch.reset()
         }
         .onDisappear {
+            if isScrubGestureActive {
+                PerformanceInteractionIntervalRecorder.shared.cancel(.scrub)
+            }
             isScrubGestureActive = false
             livePlaybackFrame = nil
             playbackTickScratch.reset()
@@ -151,6 +154,7 @@ struct SubtitleGlobalCanvasView: View {
             .onChanged { value in
                 if !isScrubGestureActive {
                     isScrubGestureActive = true
+                    PerformanceInteractionIntervalRecorder.shared.begin(.scrub)
                     onUserNavigationStarted()
                 }
                 navigate(
@@ -161,7 +165,9 @@ struct SubtitleGlobalCanvasView: View {
                 )
             }
             .onEnded { value in
+                defer { PerformanceInteractionIntervalRecorder.shared.end(.scrub) }
                 if !isScrubGestureActive {
+                    PerformanceInteractionIntervalRecorder.shared.begin(.scrub)
                     onUserNavigationStarted()
                 }
                 navigate(

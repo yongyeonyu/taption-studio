@@ -121,6 +121,34 @@ final class ScrubResponsivenessUITests: XCTestCase {
         try writeSeries(samples, startFrame: startFrame)
     }
 
+    @MainActor
+    func testTimelineScrubEmitsRealInteractionMetric() throws {
+        let app = launchFixture()
+        let globalCanvas = app.descendants(matching: .any)
+            .matching(identifier: "panel.global_canvas")
+            .firstMatch
+        XCTAssertTrue(globalCanvas.waitForExistence(timeout: 10), "Missing scrub metric surface")
+
+        let metric = XCTOSSignpostMetric(
+            subsystem: "com.taption.perf",
+            category: "interaction",
+            name: "scrub"
+        )
+        let options = XCTMeasureOptions()
+        options.iterationCount = 5
+        measure(metrics: [metric], options: options) {
+            let start = globalCanvas.coordinate(
+                withNormalizedOffset: CGVector(dx: scrubStartFraction, dy: 0.5)
+            )
+            let end = globalCanvas.coordinate(
+                withNormalizedOffset: CGVector(dx: scrubEndFraction, dy: 0.5)
+            )
+            start.press(forDuration: 0.05, thenDragTo: end)
+        }
+
+        attach(XCUIScreen.main.screenshot(), named: "scrub-signpost-metric")
+    }
+
     // MARK: - Helpers
 
     private func launchFixture() -> XCUIApplication {
