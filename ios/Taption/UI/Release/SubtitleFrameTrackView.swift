@@ -2788,11 +2788,23 @@ struct SubtitleFrameTrackView: View, Equatable {
         timelineFontSize: CGFloat,
         textFocusRenderingIDs: Set<UUID>? = nil
     ) -> SubtitleFrameTrackTextLayoutPassCacheResolution {
-        let aggressiveSimplificationStates = visibleBlockLayouts.map { blockLayout in
-            let segment = blockLayout.block.segment
-            let displayWidth = segment.isGap ? blockLayout.width : blockLayout.visualWidth
-            return usesAggressivePhoneSegmentSimplification(displayWidth: displayWidth)
-        }
+        let eligibility: SubtitleFrameTrackTextLayoutEligibility? = {
+            guard SubtitleFrameTrackEmptyTextPassWiring.isEnabled else { return nil }
+            return SubtitleFrameTrackTextLayoutEligibility.resolve(
+                visibleBlockLayouts: visibleBlockLayouts,
+                editingSubtitleID: context.editingSubtitleID,
+                textFocusRenderingIDs: textFocusRenderingIDs,
+                usesAggressivePhoneSegmentSimplification: { displayWidth in
+                    usesAggressivePhoneSegmentSimplification(displayWidth: displayWidth)
+                }
+            )
+        }()
+        let aggressiveSimplificationStates = eligibility?.aggressiveSimplificationStates
+            ?? visibleBlockLayouts.map { blockLayout in
+                let segment = blockLayout.block.segment
+                let displayWidth = segment.isGap ? blockLayout.width : blockLayout.visualWidth
+                return usesAggressivePhoneSegmentSimplification(displayWidth: displayWidth)
+            }
         let generation = SubtitleFrameTrackCacheGeneration.textLayoutPass(
             visibleLayoutRevision: visibleLayoutRevision,
             sourceWindow: sourceWindow,
@@ -2803,6 +2815,9 @@ struct SubtitleFrameTrackView: View, Equatable {
             aggressiveSimplificationStates: aggressiveSimplificationStates,
             textFocusRenderingIDs: textFocusRenderingIDs
         )
+        if eligibility?.hasRenderableText == false {
+            return textLayoutPassCache.resolveEmpty(generation: generation)
+        }
         return textLayoutPassCache.resolve(
             generation: generation,
             visibleBlockLayouts: visibleBlockLayouts,

@@ -1,6 +1,16 @@
 import Combine
 import SwiftUI
 
+enum SubtitleFrameTrackEmptyTextPassWiring {
+    static let defaultIsEnabled = false
+    static let isEnabled: Bool = {
+        guard let rawValue = getenv("AISS_NLE_EMPTY_TEXT_PASS_FAST_PATH") else {
+            return defaultIsEnabled
+        }
+        return !["0", "false", "no", "off"].contains(String(cString: rawValue).lowercased())
+    }()
+}
+
 struct SubtitleFrameTrackTextLayoutPassCachePayload {
     let staticTextSourceResolution: SubtitleTimelineStaticTextSourceResolution
     let textLayoutPass: SubtitleTimelineTextLayoutPass
@@ -10,6 +20,48 @@ struct SubtitleFrameTrackTextLayoutPassCacheResolution {
     let staticTextSourceResolution: SubtitleTimelineStaticTextSourceResolution
     let textLayoutPass: SubtitleTimelineTextLayoutPass
     let cacheHit: Bool
+}
+
+struct SubtitleFrameTrackTextLayoutEligibility {
+    let aggressiveSimplificationStates: [Bool]
+    let hasRenderableText: Bool
+
+    static func resolve(
+        visibleBlockLayouts: [SubtitleFrameTrackView.VisibleBlockLayout],
+        editingSubtitleID: UUID?,
+        textFocusRenderingIDs: Set<UUID>?,
+        usesAggressivePhoneSegmentSimplification: (CGFloat) -> Bool
+    ) -> SubtitleFrameTrackTextLayoutEligibility {
+        var simplificationStates: [Bool] = []
+        simplificationStates.reserveCapacity(visibleBlockLayouts.count)
+        var hasRenderableText = false
+
+        for blockLayout in visibleBlockLayouts {
+            let segment = blockLayout.block.segment
+            let displayWidth = segment.isGap ? blockLayout.width : blockLayout.visualWidth
+            let usesAggressiveSimplification = usesAggressivePhoneSegmentSimplification(displayWidth)
+            simplificationStates.append(usesAggressiveSimplification)
+
+            guard !hasRenderableText, !segment.isGap else { continue }
+            let isTextEditing = editingSubtitleID == segment.id
+            guard TimelineSubtitleSegmentContentVisibilityPolicy.shouldRenderText(
+                blockDisplayWidth: Double(displayWidth),
+                isTextEditing: isTextEditing,
+                usesAggressivePhoneSegmentSimplification: usesAggressiveSimplification
+            ) else { continue }
+            if let textFocusRenderingIDs,
+               !isTextEditing,
+               !textFocusRenderingIDs.contains(segment.id) {
+                continue
+            }
+            hasRenderableText = true
+        }
+
+        return SubtitleFrameTrackTextLayoutEligibility(
+            aggressiveSimplificationStates: simplificationStates,
+            hasRenderableText: hasRenderableText
+        )
+    }
 }
 
 private struct SubtitleFrameTrackTextLayoutPassBlockSignature: Equatable {
@@ -47,9 +99,51 @@ final class SubtitleFrameTrackTextLayoutPassCache: ObservableObject {
     private var lastGeneration: SubtitleFrameTrackCacheGeneration.TextLayoutPass?
     private var lastSignature: SubtitleFrameTrackTextLayoutPassSignature?
     private var lastPayload: SubtitleFrameTrackTextLayoutPassCachePayload?
+    private var lastPayloadWasEmpty = false
     private(set) var lookupCount = 0
     private(set) var hitCount = 0
     private(set) var rebuildCount = 0
+
+    func resolveEmpty(
+        generation: SubtitleFrameTrackCacheGeneration.TextLayoutPass
+    ) -> SubtitleFrameTrackTextLayoutPassCacheResolution {
+        lookupCount += 1
+        let cacheHit = lastPayloadWasEmpty && lastPayload != nil
+        NLEReactiveBodyInstrumentationPolicy.logCacheBuild(
+            cache: PerfSignpost.Cache.textLayoutPass.rawValue,
+            hit: cacheHit
+        )
+        if cacheHit, let lastPayload {
+            lastGeneration = generation
+            hitCount += 1
+            return SubtitleFrameTrackTextLayoutPassCacheResolution(
+                staticTextSourceResolution: lastPayload.staticTextSourceResolution,
+                textLayoutPass: lastPayload.textLayoutPass,
+                cacheHit: true
+            )
+        }
+
+        let payload = SubtitleFrameTrackTextLayoutPassCachePayload(
+            staticTextSourceResolution: SubtitleTimelineStaticTextSourceResolution(
+                blockLayouts: [],
+                diagnostics: .zero
+            ),
+            textLayoutPass: SubtitleTimelineTextLayoutPass(
+                diagnostics: .zero,
+                displayLinesBySegmentID: [:]
+            )
+        )
+        rebuildCount += 1
+        lastGeneration = generation
+        lastSignature = nil
+        lastPayload = payload
+        lastPayloadWasEmpty = true
+        return SubtitleFrameTrackTextLayoutPassCacheResolution(
+            staticTextSourceResolution: payload.staticTextSourceResolution,
+            textLayoutPass: payload.textLayoutPass,
+            cacheHit: false
+        )
+    }
 
     func resolve(
         generation: SubtitleFrameTrackCacheGeneration.TextLayoutPass,
@@ -64,7 +158,8 @@ final class SubtitleFrameTrackTextLayoutPassCache: ObservableObject {
         build: () -> SubtitleFrameTrackTextLayoutPassCachePayload
     ) -> SubtitleFrameTrackTextLayoutPassCacheResolution {
         lookupCount += 1
-        if generation == lastGeneration,
+        if !lastPayloadWasEmpty,
+           generation == lastGeneration,
            let lastPayload {
             NLEReactiveBodyInstrumentationPolicy.logCacheBuild(
                 cache: PerfSignpost.Cache.textLayoutPass.rawValue,
@@ -126,6 +221,7 @@ final class SubtitleFrameTrackTextLayoutPassCache: ObservableObject {
         lastGeneration = generation
         lastSignature = signature
         lastPayload = payload
+        lastPayloadWasEmpty = false
         return SubtitleFrameTrackTextLayoutPassCacheResolution(
             staticTextSourceResolution: payload.staticTextSourceResolution,
             textLayoutPass: payload.textLayoutPass,

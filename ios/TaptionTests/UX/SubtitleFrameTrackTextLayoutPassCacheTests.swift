@@ -3,6 +3,10 @@ import Testing
 @testable import Taption
 
 struct SubtitleFrameTrackTextLayoutPassCacheTests {
+    @Test func emptyTextPassFastPathRemainsDarkWithoutMeasuredCPUImprovement() {
+        #expect(!SubtitleFrameTrackEmptyTextPassWiring.defaultIsEnabled)
+    }
+
     @Test func cacheReusesPassForIdenticalSignature() {
         let segmentID = UUID(uuidString: "66666666-6666-6666-6666-666666666666")!
         let layouts = [blockLayout(id: segmentID)]
@@ -268,6 +272,73 @@ struct SubtitleFrameTrackTextLayoutPassCacheTests {
         #expect(rebuilds == 1)
         #expect(skipped.textLayoutPass.displayLinesBySegmentID[firstID] == ["first"])
         #expect(skipped.textLayoutPass.displayLinesBySegmentID[secondID] == nil)
+    }
+
+    @Test func eligibilitySkipsNarrowOrOutOfFocusTextButKeepsWideAndEditingText() {
+        let segmentID = UUID(uuidString: "12121212-1212-1212-1212-121212121212")!
+        let narrow = [blockLayout(id: segmentID, visualWidth: 72)]
+        let wide = [blockLayout(id: segmentID, visualWidth: 160)]
+
+        let narrowResult = SubtitleFrameTrackTextLayoutEligibility.resolve(
+            visibleBlockLayouts: narrow,
+            editingSubtitleID: nil,
+            textFocusRenderingIDs: nil,
+            usesAggressivePhoneSegmentSimplification: { _ in false }
+        )
+        let wideResult = SubtitleFrameTrackTextLayoutEligibility.resolve(
+            visibleBlockLayouts: wide,
+            editingSubtitleID: nil,
+            textFocusRenderingIDs: nil,
+            usesAggressivePhoneSegmentSimplification: { _ in false }
+        )
+        let outOfFocusResult = SubtitleFrameTrackTextLayoutEligibility.resolve(
+            visibleBlockLayouts: wide,
+            editingSubtitleID: nil,
+            textFocusRenderingIDs: [],
+            usesAggressivePhoneSegmentSimplification: { _ in false }
+        )
+        let editingResult = SubtitleFrameTrackTextLayoutEligibility.resolve(
+            visibleBlockLayouts: narrow,
+            editingSubtitleID: segmentID,
+            textFocusRenderingIDs: [],
+            usesAggressivePhoneSegmentSimplification: { _ in false }
+        )
+
+        #expect(!narrowResult.hasRenderableText)
+        #expect(wideResult.hasRenderableText)
+        #expect(!outOfFocusResult.hasRenderableText)
+        #expect(editingResult.hasRenderableText)
+        #expect(narrowResult.aggressiveSimplificationStates == [false])
+    }
+
+    @Test func emptyPassReusesAcrossGeometryGenerationsAndPopulatedPassDoesNotReuseIt() {
+        let segmentID = UUID(uuidString: "34343434-3434-3434-3434-343434343434")!
+        let layouts = [blockLayout(id: segmentID, visualWidth: 160)]
+        let cache = SubtitleFrameTrackTextLayoutPassCache()
+
+        let first = cache.resolveEmpty(generation: generation(visibleLayoutRevision: 1))
+        let second = cache.resolveEmpty(generation: generation(visibleLayoutRevision: 2))
+        let populated = cache.resolve(
+            generation: generation(visibleLayoutRevision: 2),
+            visibleBlockLayouts: layouts,
+            sourceWindow: sourceWindow(),
+            criticalSegmentIDs: [],
+            editingSubtitleID: nil,
+            timelineFontSize: 15,
+            usesAggressivePhoneSegmentSimplification: { _ in false }
+        ) {
+            payload(for: layouts, marker: "populated")
+        }
+
+        #expect(!first.cacheHit)
+        #expect(second.cacheHit)
+        #expect(second.staticTextSourceResolution.blockLayouts.isEmpty)
+        #expect(second.textLayoutPass.displayLinesBySegmentID.isEmpty)
+        #expect(!populated.cacheHit)
+        #expect(populated.textLayoutPass.displayLinesBySegmentID[segmentID] == ["populated"])
+        #expect(cache.lookupCount == 3)
+        #expect(cache.hitCount == 1)
+        #expect(cache.rebuildCount == 2)
     }
 
     private func blockLayout(

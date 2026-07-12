@@ -79,6 +79,24 @@ class BetaDeviceTestNLEFlagsTests(unittest.TestCase):
             "0",
         )
 
+    def test_empty_text_pass_flag_keeps_tristate_contract(self) -> None:
+        self.assertEqual(
+            resolve_flags()["AISS_NLE_EMPTY_TEXT_PASS_FAST_PATH"],
+            "unset",
+        )
+        self.assertEqual(
+            resolve_flags(AISS_NLE_EMPTY_TEXT_PASS_FAST_PATH="0")[
+                "AISS_NLE_EMPTY_TEXT_PASS_FAST_PATH"
+            ],
+            "0",
+        )
+        self.assertEqual(
+            resolve_flags(AISS_NLE_EMPTY_TEXT_PASS_FAST_PATH="1")[
+                "AISS_NLE_EMPTY_TEXT_PASS_FAST_PATH"
+            ],
+            "1",
+        )
+
     def test_explicit_subtitle_path_stages_paired_fixture_by_default(self) -> None:
         self.assertEqual(
             resolve_flags(SUBTITLE_PATH="/tmp/paired.srt")["STAGE_PAIRED_SUBTITLE"],

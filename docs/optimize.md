@@ -360,6 +360,18 @@ Memory (thin axis):
 
 SwiftUI / render micro:
 
+Execution audit (`01.02.03 (235)`): a same-binary `01.02.01 (233)` physical
+A/B tested a low-zoom empty text-layout fast path against the existing path on
+the 180-second / 320-subtitle scenario. It reduced `textLayoutPassCache` misses
+from `25` to `1` in both pairs, but whole-process CPU p95 medians were
+`100.35%` (off) and `100.60%` (on), with frame drops `0/0`. Because the required
+CPU improvement was not measured, the path remains launch-frozen and default
+OFF (`AISS_NLE_EMPTY_TEXT_PASS_FAST_PATH=1` is experiment-only). Build 235
+bypasses even the eligibility scan while default OFF, restoring the original
+production path; connected-iPad focused tests are
+`75/75 PASS`, Debug/Release generic builds pass, and normal launch succeeds.
+Evidence: `docs/validation_evidence/optimize_empty_text_pass_experiment_20260713.md`.
+
 - ★ **Text-measurement cache:** memoize measured subtitle size by (string, width,
   font); stop re-measuring per frame.
 - **Cut overdraw:** `isOpaque = true` on opaque layers; minimize blur/shadow;

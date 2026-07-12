@@ -63,6 +63,7 @@
 | **AV1 / HW 코덱 없음 / SW 재생 / SW 인코딩 / H.265 출력** | `MediaCodecRouteOwner` / TaptionEncoder `CodecRoutePlanner` / `SW_AV1HEVCCodecAlgorithm` / `SW_SoftwareCodecBackendRegistry` | TaptionEncoder의 route-based codec 구조를 Taption에 편입하는 목표입니다. 첫 source codec은 AV1이며, hardware AV1 decode가 없으면 software decode를 사용하고, hardware HEVC encode가 없거나 부적합하면 software HEVC encode로 H.265 / HEVC MP4 또는 MOV 출력을 만듭니다. 이후 codec은 같은 route model에 하나씩 추가합니다. |
 | **AV1 `_enc` 재사용 / 변환 캐시** | `AV1EncodedMediaCache` / `ContentViewModel+MediaOpen` / `ContentViewModel+AV1Transcoding` | 파일 AV1을 HEVC로 한 번 변환한 뒤 bounded `Library/Caches/TaptionEncodedMedia`에 `<name>_enc`로 보관한다. 다음 열기에는 원본 크기·수정 시각·재생 길이가 모두 같을 때만 재사용하고, 불일치·빈 출력은 폐기한다. Clear Cache 용량/삭제에 포함한다. |
 | **저해상도 preview proxy / 원본 export 유지** | `VideoPreviewProxyPolicy` / `VideoPreviewProxyCache` / `VideoPreviewProxyService` / `ContentViewModel+PreviewProxy` | 중간 tier는 720p, 저사양 tier는 540p proxy를 첫 열기 후 utility background에서 생성한다. 다음 열기부터 editor playback asset만 proxy로 교체하고, 선택 원본·metadata·waveform·NLE source·project/export는 원본을 유지한다. |
+| **빈 텍스트 패스 / empty text-layout fast path** | `SubtitleFrameTrackEmptyTextPassWiring` / `SubtitleFrameTrackTextLayoutEligibility` / `SubtitleFrameTrackTextLayoutPassCache.resolveEmpty` | 저배율에서 표시 가능한 자막 텍스트가 0개일 때 상세 text-layout signature와 배열 생성을 생략하는 내부 성능 실험. 현재 iPad A/B에서 cache miss는 줄었지만 CPU p95 개선이 없어 기본 OFF이며, 최저 지원 iPad에서만 다시 승격 판단한다. |
 
 
 ---
