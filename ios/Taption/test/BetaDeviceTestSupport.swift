@@ -21,6 +21,7 @@ enum BetaDeviceTestPlan: String {
     case sttModelLifecycleRelaunch = "stt_model_lifecycle_relaunch"
     case touchKeyboardFixture = "touch_keyboard_fixture"
     case videoAnalysis = "video_analysis"
+    case previewProxy = "preview_proxy"
     case av1Route = "av1_route"
     case av1CancelCleanup = "av1_cancel_cleanup"
 }

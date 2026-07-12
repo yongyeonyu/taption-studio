@@ -2,8 +2,8 @@ import AVFoundation
 import CoreGraphics
 
 enum VideoPreviewPerformancePolicy {
-    static var displayOnlyMaximumResolution: CGSize {
-        DeviceResourceManager.currentProfile().preferredPreviewMaximumResolution
+    static var proxyMaximumResolution: CGSize {
+        VideoPreviewProxyPolicy.maximumResolution
     }
 
     static var preferredForwardBufferDuration: TimeInterval {
@@ -37,10 +37,6 @@ enum VideoPreviewPerformancePolicy {
         )
     }
 
-    static var usesDisplayOnly720pHint: Bool {
-        boolValue(name: "AISS_VIDEO_PREVIEW_720P_HINT", defaultValue: true)
-    }
-
     static var minimizesStartupLatency: Bool {
         boolValue(name: "AISS_VIDEO_PREVIEW_FAST_STARTUP", defaultValue: false)
     }
@@ -51,13 +47,9 @@ enum VideoPreviewPerformancePolicy {
 
     static func applyPreviewTuning(to item: AVPlayerItem) {
         item.preferredPeakBitRate = 0
-        guard usesDisplayOnly720pHint else { return }
-        let maximumResolution = displayOnlyMaximumResolution
-        if maximumResolution == .zero {
-            item.preferredMaximumResolution = .zero
-        } else {
-            item.preferredMaximumResolution = maximumResolution
-        }
+        // This property does not create a low-resolution decode path for local
+        // files. Real preview scaling is owned by VideoPreviewProxyService.
+        item.preferredMaximumResolution = .zero
     }
 
     private static func boolValue(name: String, defaultValue: Bool) -> Bool {

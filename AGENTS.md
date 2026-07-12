@@ -53,15 +53,15 @@
   - project: `ios/taption.xcodeproj`
   - scheme: `Taption`
   - bundle id: `com.taption.app`
-  - current source version: `01.01.98 (230)`
+  - current source version: `01.01.99 (231)`
   - latest TestFlight checkpoint: `01.00.71` / build `128` (`VALID` / `INTERNAL_ONLY`)
   - delivery UUID: `86bbc99c-7a85-4630-8220-7cde3ddc5aab`
   - archive: `ios/Reports/Archives/Taption-01.00.71-128.xcarchive`
   - export: `ios/Reports/TestFlightExport/01.00.71-128/Taption.ipa`
   - upload log: `ios/Reports/Logs/testflight-upload-01.00.71-128.log`
-  - latest release note: `docs/release_notes/RELEASE_v01.01.98.md`
-  - latest validated installed checkpoint: `01.01.98 (230)`; managed AV1 `_enc` policy and active-entry Clear Cache protection `8/8 PASS`, real 4K AV1 first transcode/reopen reuse proof inherited from `01.01.96 (228)`, continued background completion gate remains open, exact Git checkpoint는 `git log -1`로 확인
-  - next iPad app install: `01.01.99 (231)` 이상
+  - latest release note: `docs/release_notes/RELEASE_v01.01.99.md`
+  - latest validated installed checkpoint: `01.01.99 (231)`; preview-proxy policy/cache/player/console `14/14 PASS`, real 4K HEVC generated 960x540 proxy in `1.70s`, same-source reopen reused it while original URL/timeline source/3840x2160 metadata remained intact, continued background completion gate remains open, exact Git checkpoint는 `git log -1`로 확인
+  - next iPad app install: `01.02.00 (232)` 이상
   - current cut-analysis contract: each resolved precision boundary is applied to the NLE timeline immediately so completed clips appear before the full scan finishes; completion performs duplicate-safe reconciliation.
   - TestFlight `VALID`와 iPad install/launch는 배포/실행 증거일 뿐 behavior proof가 아니다.
   - 최신 behavior truth는 `docs/planning_queue/ACTION_ITEMS.md`, `docs/quality_validation/test_result.md`,

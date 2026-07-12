@@ -115,17 +115,19 @@ extension ContentViewModel {
             displayName: String,
             skipAV1Prompt: Bool
         ) {
-            let openDirectVideo = { [weak self] in
+            let sourceAsset = Self.previewAsset(for: url)
+            let openVideo: (URL, String, URL?) -> Void = { [weak self] playbackURL, playbackSource, proxyURL in
                 guard let self else { return }
-                let directAsset = Self.previewAsset(for: url)
+                let playbackAsset = Self.previewAsset(for: playbackURL)
+                self.activePreviewProxyURL = proxyURL
                 self.openLoadedMedia(
                     using: self.makeLoadedMediaOpenContext(
                         sourceName: displayName,
                         nleTimelineSource: .file(url),
                         resolved: ResolvedVideoPlaybackAsset(
-                            playbackAsset: directAsset,
-                            metadataAsset: directAsset,
-                            playbackSource: "file_direct",
+                            playbackAsset: playbackAsset,
+                            metadataAsset: sourceAsset,
+                            playbackSource: playbackSource,
                             runtimeOverrides: nil,
                             waveformSource: .url(url)
                         ),
@@ -135,7 +137,7 @@ extension ContentViewModel {
                         playerLogContext: LoadedMediaPlayerLogContext(
                             event: "video_loaded",
                             filename: AutomationLogger.pathTail(url),
-                            playbackSource: "file_direct"
+                            playbackSource: playbackSource
                         ),
                         statusMessage: AppUIStrings.videoLoadedMessage(displayName)
                     )
@@ -144,9 +146,11 @@ extension ContentViewModel {
 
             self.mediaOpenPreparationTask?.cancel()
             self.mediaOpenPreparationTask = nil
+            self.previewProxyGenerationTask?.cancel()
+            self.previewProxyGenerationTask = nil
 
             guard !skipAV1Prompt, !previewMode, !Self.shouldBypassAV1Prompt() else {
-                openDirectVideo()
+                openVideo(url, "file_direct", nil)
                 return
             }
 
@@ -158,11 +162,12 @@ extension ContentViewModel {
                         url.stopAccessingSecurityScopedResource()
                     }
                 }
-                let sourceAsset = Self.previewAsset(for: url)
-                let isAV1 = await self.detectAV1Codec(in: sourceAsset)
+                async let metadataLoad = VideoFileMetadata.load(from: sourceAsset)
+                async let av1Detection = self.detectAV1Codec(in: sourceAsset)
+                let (sourceMetadata, isAV1) = await (metadataLoad, av1Detection)
                 guard !Task.isCancelled else { return }
                 if isAV1 {
-                    let sourceDuration = ((try? await sourceAsset.load(.duration).seconds) ?? 0)
+                    let sourceDuration = sourceMetadata.duration
                     switch AV1EncodedMediaCache.lookup(
                         sourceURL: url,
                         sourceDuration: sourceDuration
@@ -200,7 +205,48 @@ extension ContentViewModel {
                         source: "file_direct"
                     )
                 } else {
-                    openDirectVideo()
+                    let maximumResolution = VideoPreviewPerformancePolicy.proxyMaximumResolution
+                    guard let plan = VideoPreviewProxyPolicy.plan(
+                        sourceResolution: sourceMetadata.resolution,
+                        maximumResolution: maximumResolution
+                    ) else {
+                        openVideo(url, "file_direct", nil)
+                        return
+                    }
+                    switch VideoPreviewProxyCache.lookup(
+                        sourceURL: url,
+                        sourceDuration: sourceMetadata.duration,
+                        plan: plan
+                    ) {
+                    case .hit(let proxyURL):
+                        self.logAutomation(
+                            "preview_proxy_cache_hit",
+                            fields: [
+                                "filename": .string(displayName),
+                                "proxy_filename": .string(proxyURL.lastPathComponent),
+                                "target_resolution": .string(plan.label),
+                                "status": .string("reused")
+                            ]
+                        )
+                        openVideo(proxyURL, "file_preview_proxy", proxyURL)
+                    case .miss(let reason):
+                        self.logAutomation(
+                            "preview_proxy_cache_miss",
+                            fields: [
+                                "filename": .string(displayName),
+                                "reason": .string(reason.rawValue),
+                                "target_resolution": .string(plan.label),
+                                "status": .string("generation_scheduled")
+                            ]
+                        )
+                        openVideo(url, "file_direct_proxy_pending", nil)
+                        self.schedulePreviewProxyGeneration(
+                            sourceURL: url,
+                            displayName: displayName,
+                            sourceDuration: sourceMetadata.duration,
+                            plan: plan
+                        )
+                    }
                 }
             }
             self.mediaOpenPreparationTask = detectionTask

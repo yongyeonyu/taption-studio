@@ -66,7 +66,7 @@ nonisolated enum TestConsoleCatalog {
     }
 
     /// Canonical list of every in-app plan, in console display order. Pinned by
-    /// the unit test to exactly the 19 `BetaDeviceTestPlan` cases.
+    /// the unit test to exactly the 20 `BetaDeviceTestPlan` cases.
     static let allPlans: [BetaDeviceTestPlan] = [
         .basicFeatures,
         .deviceRegression,
@@ -85,6 +85,7 @@ nonisolated enum TestConsoleCatalog {
         .sttModelLifecycleRelaunch,
         .touchKeyboardFixture,
         .videoAnalysis,
+        .previewProxy,
         .av1Route,
         .av1CancelCleanup
     ]
@@ -231,6 +232,14 @@ nonisolated enum TestConsoleCatalog {
             plan: .videoAnalysis,
             title: "Video analysis",
             summary: "Video-analysis menu progress and storage-audit readiness.",
+            group: .media,
+            usesPhotos: false,
+            requiresStagedMedia: true
+        ),
+        PlanItem(
+            plan: .previewProxy,
+            title: "Preview proxy",
+            summary: "Generate and reuse a tier-sized local preview proxy while preserving the original project source.",
             group: .media,
             usesPhotos: false,
             requiresStagedMedia: true

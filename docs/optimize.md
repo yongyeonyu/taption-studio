@@ -134,6 +134,21 @@ evidence are recorded. Profiling-first: do not rewrite before measuring.
 
 ### Media path (likely oldest-device bottleneck)
 
+Execution status (`01.01.99 (231)` candidate): local-file
+`preferredMaximumResolution` hint was removed as a false proxy mechanism.
+`VideoPreviewProxyService` now plans a real 720p proxy for medium tier and 540p
+for low tier, exports it at utility priority after the first open, and reuses a
+source-signature + target-resolution keyed bounded cache on later opens. Only
+editor playback uses the proxy; original metadata, waveform, timeline/project
+source and export ownership remain unchanged. Current-device proof is recorded
+below; oldest-supported-device performance acceptance remains open.
+Connected-iPad focused policy/cache/player/console proof is `14/14 PASS`. A real
+3840x2160 HEVC source produced a 960x540 / 2.86MB proxy in `1.70s`; same-source
+reopen reused it without another generation while selected URL, NLE source and
+3840x2160 metadata stayed original. Debug/Release generic builds and normal-app
+launch pass. Evidence:
+`docs/validation_evidence/optimize_preview_proxy_20260713.md`.
+
 - Proxy / low-resolution scrubbing media; full-resolution only for export.
 - Move decode / thumbnail / waveform off the main thread.
 - Avoid on-the-fly AV1→HEVC transcode on old devices (pre-transcode / cache).

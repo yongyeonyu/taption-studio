@@ -62,6 +62,7 @@
 | **AVPlayer는 동영상 프레임만큼만 재생** | `PlaybackRefreshClock.observerInterval(forSourceFPS:)` / `LightweightVideoPlayerView` / `PlaybackClockOwner` 설계 방향 | AVPlayer/decoder/periodic observer는 소스 영상 FPS까지만 책임진다는 뜻입니다. 29.97/30fps 영상은 30Hz 근처, 59.94/60fps 영상은 60Hz 근처가 기준이며, iPad Pro 120Hz 부드러움은 AVPlayer observer가 아니라 timeline visual clock과 dynamic overlay transform이 담당합니다. |
 | **AV1 / HW 코덱 없음 / SW 재생 / SW 인코딩 / H.265 출력** | `MediaCodecRouteOwner` / TaptionEncoder `CodecRoutePlanner` / `SW_AV1HEVCCodecAlgorithm` / `SW_SoftwareCodecBackendRegistry` | TaptionEncoder의 route-based codec 구조를 Taption에 편입하는 목표입니다. 첫 source codec은 AV1이며, hardware AV1 decode가 없으면 software decode를 사용하고, hardware HEVC encode가 없거나 부적합하면 software HEVC encode로 H.265 / HEVC MP4 또는 MOV 출력을 만듭니다. 이후 codec은 같은 route model에 하나씩 추가합니다. |
 | **AV1 `_enc` 재사용 / 변환 캐시** | `AV1EncodedMediaCache` / `ContentViewModel+MediaOpen` / `ContentViewModel+AV1Transcoding` | 파일 AV1을 HEVC로 한 번 변환한 뒤 bounded `Library/Caches/TaptionEncodedMedia`에 `<name>_enc`로 보관한다. 다음 열기에는 원본 크기·수정 시각·재생 길이가 모두 같을 때만 재사용하고, 불일치·빈 출력은 폐기한다. Clear Cache 용량/삭제에 포함한다. |
+| **저해상도 preview proxy / 원본 export 유지** | `VideoPreviewProxyPolicy` / `VideoPreviewProxyCache` / `VideoPreviewProxyService` / `ContentViewModel+PreviewProxy` | 중간 tier는 720p, 저사양 tier는 540p proxy를 첫 열기 후 utility background에서 생성한다. 다음 열기부터 editor playback asset만 proxy로 교체하고, 선택 원본·metadata·waveform·NLE source·project/export는 원본을 유지한다. |
 
 
 ---

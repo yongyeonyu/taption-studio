@@ -26,6 +26,7 @@ enum TaptionManagedCacheWorkspace {
     nonisolated static let applicationCacheFolderName = "com.taption.app"
     nonisolated static let e5rtCacheFolderName = "com.apple.e5rt.e5bundlecache"
     nonisolated static let encodedMediaCacheFolderName = "TaptionEncodedMedia"
+    nonisolated static let previewProxyCacheFolderName = "TaptionPreviewProxies"
 
     nonisolated static func betaDeviceTestDirectory(
         fileManager: FileManager = .default,
@@ -50,6 +51,14 @@ enum TaptionManagedCacheWorkspace {
     ) -> URL {
         resolvedCachesDirectory(fileManager: fileManager, override: cachesDirectoryURL)
             .appendingPathComponent(encodedMediaCacheFolderName, isDirectory: true)
+    }
+
+    nonisolated static func previewProxyCacheDirectory(
+        fileManager: FileManager = .default,
+        cachesDirectoryURL: URL? = nil
+    ) -> URL {
+        resolvedCachesDirectory(fileManager: fileManager, override: cachesDirectoryURL)
+            .appendingPathComponent(previewProxyCacheFolderName, isDirectory: true)
     }
 
     nonisolated static func automationDocumentDirectories(
@@ -92,6 +101,14 @@ enum TaptionManagedCacheWorkspace {
                 ),
                 fileManager: fileManager
             )
+        ).adding(
+            directoryUsage(
+                previewProxyCacheDirectory(
+                    fileManager: fileManager,
+                    cachesDirectoryURL: cachesDirectoryURL
+                ),
+                fileManager: fileManager
+            )
         )
         for directory in automationDocumentDirectories(
             fileManager: fileManager,
@@ -106,6 +123,7 @@ enum TaptionManagedCacheWorkspace {
     nonisolated static func clear(
         includesE5RT: Bool,
         preservingEncodedMediaURL: URL? = nil,
+        preservingPreviewProxyURL: URL? = nil,
         fileManager: FileManager = .default,
         cachesDirectoryURL: URL? = nil,
         documentsDirectoryURL: URL? = nil
@@ -134,6 +152,16 @@ enum TaptionManagedCacheWorkspace {
                 preserving: preservingEncodedMediaURL,
                 fileManager: fileManager,
                 cachesDirectoryURL: cachesDirectoryURL
+            )
+        )
+        removed = removed.adding(
+            try clearDerivedMediaCache(
+                root: previewProxyCacheDirectory(
+                    fileManager: fileManager,
+                    cachesDirectoryURL: cachesDirectoryURL
+                ),
+                preserving: preservingPreviewProxyURL,
+                fileManager: fileManager
             )
         )
         return removed
@@ -168,6 +196,34 @@ enum TaptionManagedCacheWorkspace {
             if preservedPath == entryPath || preservedPath.hasPrefix(entryPath + "/") {
                 continue
             }
+            removed = removed.adding(directoryUsage(entry, fileManager: fileManager))
+            try fileManager.removeItem(at: entry)
+        }
+        return removed
+    }
+
+    private nonisolated static func clearDerivedMediaCache(
+        root: URL,
+        preserving preservedURL: URL?,
+        fileManager: FileManager
+    ) throws -> TaptionTemporaryWorkspaceUsage {
+        guard fileManager.fileExists(atPath: root.path) else { return .empty }
+        let rootPath = root.standardizedFileURL.path
+        guard let preservedPath = preservedURL?.standardizedFileURL.path,
+              preservedPath.hasPrefix(rootPath + "/") else {
+            let usage = directoryUsage(root, fileManager: fileManager)
+            try fileManager.removeItem(at: root)
+            return usage
+        }
+        let entries = try fileManager.contentsOfDirectory(
+            at: root,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        )
+        var removed = TaptionTemporaryWorkspaceUsage.empty
+        for entry in entries {
+            let entryPath = entry.standardizedFileURL.path
+            if preservedPath == entryPath || preservedPath.hasPrefix(entryPath + "/") { continue }
             removed = removed.adding(directoryUsage(entry, fileManager: fileManager))
             try fileManager.removeItem(at: entry)
         }

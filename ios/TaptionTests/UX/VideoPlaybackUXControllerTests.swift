@@ -35,7 +35,7 @@ struct VideoPlaybackUXControllerTests {
         #expect(controller.player === player)
         #expect(player?.automaticallyWaitsToMinimizeStalling == VideoPreviewPerformancePolicy.waitsToMinimizeStalling)
         #expect(player?.currentItem?.preferredForwardBufferDuration == VideoPreviewPerformancePolicy.preferredForwardBufferDuration)
-        #expect(player?.currentItem?.preferredMaximumResolution == VideoPreviewPerformancePolicy.displayOnlyMaximumResolution)
+        #expect(player?.currentItem?.preferredMaximumResolution == .zero)
         #expect(player?.currentItem?.preferredPeakBitRate == 0)
         #expect(player?.actionAtItemEnd == .pause)
 
@@ -59,7 +59,7 @@ struct VideoPlaybackUXControllerTests {
         #expect(player?.currentItem?.asset === asset)
         #expect(controller.player === player)
         #expect(player?.currentItem?.preferredForwardBufferDuration == VideoPreviewPerformancePolicy.preferredForwardBufferDuration)
-        #expect(player?.currentItem?.preferredMaximumResolution == VideoPreviewPerformancePolicy.displayOnlyMaximumResolution)
+        #expect(player?.currentItem?.preferredMaximumResolution == .zero)
         #expect(player?.currentItem?.preferredPeakBitRate == 0)
     }
 

@@ -381,6 +381,8 @@ final class ContentViewModel: ObservableObject {
     @Published var whisperRecognitionMenuState = WhisperRecognitionMenuState()
     var activeAV1TranscodeTask: Task<Void, Never>? = nil
     var activeAV1TranscodeService: AV1HEVCTranscodingService? = nil
+    var previewProxyGenerationTask: Task<Void, Never>? = nil
+    var activePreviewProxyURL: URL? = nil
     var loadedMediaRuntimeOverrides: LoadedMediaRuntimeOverrides?
     var mediaOpenPreparationTask: Task<Void, Never>?
     var pendingNLETimelineMediaOpen: PendingNLETimelineMediaOpen?
@@ -984,6 +986,7 @@ final class ContentViewModel: ObservableObject {
         whisperProgressiveProofTask?.cancel()
         let transcodeService = activeAV1TranscodeService
         activeAV1TranscodeTask?.cancel()
+        previewProxyGenerationTask?.cancel()
         activeAV1TranscodeTask = nil
         activeAV1TranscodeService = nil
         Task { @MainActor [transcodeService] in
@@ -1893,6 +1896,8 @@ final class ContentViewModel: ObservableObject {
     func clearTemporaryWorkspace() {
         AutomationLogger.shared.resetSilently()
         InteractionDiagnosticsLogger.shared.discardBufferedRecords()
+        previewProxyGenerationTask?.cancel()
+        previewProxyGenerationTask = nil
         let removedUsage = (try? TaptionTemporaryWorkspace.clear()) ?? .empty
         // KPD-220: also reclaim redundant Whisper model download staging
         // (`.cache/huggingface/download`), which the temp-workspace clear did
@@ -1914,7 +1919,8 @@ final class ContentViewModel: ObservableObject {
             && !modelDownloadInFlight
         let removedManagedCacheUsage = (try? TaptionManagedCacheWorkspace.clear(
             includesE5RT: e5rtReclaimSafe,
-            preservingEncodedMediaURL: selectedVideoURL
+            preservingEncodedMediaURL: selectedVideoURL,
+            preservingPreviewProxyURL: activePreviewProxyURL
         )) ?? .empty
         if modelDownloadInFlight {
             logAutomation(
@@ -1953,6 +1959,7 @@ final class ContentViewModel: ObservableObject {
                         return url.standardizedFileURL.path.hasPrefix(cacheRoot + "/")
                     } ?? false
                 ),
+                "active_preview_proxy_cache_preserved": .bool(activePreviewProxyURL != nil),
                 "reclaimed_model_cache_byte_count": .int(Int(reclaimedModelCacheBytes)),
                 "recent_project_count": .int(recentProjects.count),
                 "recent_projects_cleared": .bool(true),

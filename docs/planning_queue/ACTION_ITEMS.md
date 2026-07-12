@@ -7,11 +7,11 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 ## Current truth
 
 - canonical branch: `main`
-- current source candidate: `01.01.98 (230)`
+- current source candidate: `01.01.99 (231)`
 - current candidate implementation: each resolved precision cut is merged and split into the NLE timeline immediately; final scan completion only reconciles missing/duplicate-safe boundaries
-- latest device-validated candidate: `01.01.98 (230)` install/launch, managed AV1 `_enc` policy plus active-entry Clear Cache protection `8/8 PASS`, real 4K AV1 first transcode `hvc1` and same-source prompt-free/transcode-free cache reuse inherited from `01.01.96 (228)`; background completion remains open
+- latest device-validated candidate: `01.01.99 (231)` install/launch, preview proxy focused `14/14 PASS`, real 4K HEVC 960x540 generation/reopen reuse and original source ownership `4/4` assertions PASS; inherits managed AV1 `_enc` proof, background completion remains open
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
-- iPad installed app: `01.01.98 (230)`
+- iPad installed app: `01.01.99 (231)`
 - current candidate Auto Caption proof: focused connected-iPad tests `29/29`
   PASS; runtime automation `11/11` assertions, recognition progress visible at
   `0.12` and advanced to `0.28`, workflow failures `0`.
@@ -19,7 +19,7 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   snapshots and workflow failures `0`; this does not replace the full
   `01.01.65 (197)` behavior baseline.
 - current candidate WebRTC APM proof: focused physical tests `3/3 PASS`; real 180.05-second media processed in `1,804 ms` with `177` speech ranges and APM detector provenance. Visual/runtime evidence is in `docs/validation_evidence/webrtc_apm_vad_noise_suppression_20260712.md`.
-- next iPad app install: `01.01.99 (231)` 이상
+- next iPad app install: `01.02.00 (232)` 이상
 - paid-upfront public release, no ads
 - public v1 device scope: iPad landscape + portrait
 - current executor/final integrator: Dex. KPD heartbeat/delegation is stopped.
@@ -72,6 +72,17 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 - VAD red-overlay dimming and ruler triangle-pin handling.
 - Automated source/model proofs exist, but these tactile/visual judgments stay
   open until observed on the current build.
+
+### Oldest-supported-iPad optimization A/B
+
+- `docs/optimize.md` requires SwiftUI Long View Body Updates + Time Profiler and
+  scrub/open/playback A/B on the oldest supported iPad before the complete
+  optimization backlog can be promoted.
+- Current connected iPad Pro 12.9-inch (6th generation) proves functional proxy
+  generation/reuse and current-device regression safety, but is not the oldest
+  supported hardware. Keep the final oldest-device performance gate open until an
+  iPad (7th generation), iPad mini (5th generation), iPad Air (3rd generation),
+  or equivalent oldest supported tier is connected.
 
 ## Priority 2 — external/legal/account gates
 

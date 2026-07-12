@@ -378,6 +378,11 @@ extension ContentViewModel {
                 configuration: configuration,
                 proofLogger: proofLogger
             )
+        case .previewProxy:
+            await performPreviewProxyBetaDeviceTest(
+                configuration: configuration,
+                proofLogger: proofLogger
+            )
         case .av1Route:
             await performAV1RouteBetaDeviceTest(
                 configuration: configuration,
