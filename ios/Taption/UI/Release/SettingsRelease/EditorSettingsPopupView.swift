@@ -165,8 +165,22 @@ struct EditorSettingsPopupView: View {
     var body: some View {
         let chromeStyle = editorInterfaceSettings.palette
         let activeCategory = normalizedSelectedCategory
-
-        ZStack {
+        GeometryReader { proxy in
+            let panelSize = PopupViewportPolicy.panelSize(
+                preferred: CGSize(width: popupWidth, height: popupHeight),
+                viewport: proxy.size
+            )
+            let isViewportConstrained = panelSize.width < popupWidth || panelSize.height < popupHeight
+            let resolvedTabContentHeight = max(
+                64,
+                PopupViewportPolicy.flexibleContentHeight(
+                    preferred: tabContentHeight,
+                    preferredPanelHeight: popupHeight,
+                    resolvedPanelHeight: panelSize.height,
+                    minimum: 64
+                ) - (isViewportConstrained ? 32 : 0)
+            )
+            ZStack {
             chromeStyle.overlayScrim
                 .ignoresSafeArea()
                 .onTapGesture {
@@ -183,7 +197,7 @@ struct EditorSettingsPopupView: View {
                     .fill(Color.clear)
                     .accessibilityIdentifier("panel.settings")
 
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: isViewportConstrained ? 4 : 8) {
                     header
 
                     // Category Tab Selector
@@ -223,7 +237,7 @@ struct EditorSettingsPopupView: View {
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .top)
-                    .frame(height: tabContentHeight, alignment: .top)
+                    .frame(height: resolvedTabContentHeight, alignment: .top)
                     .clipped()
 
                     /*
@@ -234,9 +248,9 @@ struct EditorSettingsPopupView: View {
                     Spacer(minLength: 0)
                     footer
                 }
-                .padding(5)
+                .padding(isViewportConstrained ? 4 : 5)
             }
-            .frame(width: popupWidth, height: popupHeight, alignment: .topLeading)
+            .frame(width: panelSize.width, height: panelSize.height, alignment: .topLeading)
             .background(chromeStyle.popupBackground)
             .overlay(RoundedRectangle(cornerRadius: 0).stroke(chromeStyle.popupBorder, lineWidth: 1))
             .shadow(color: chromeStyle.badgeShadow, radius: 22, x: 0, y: 12)
@@ -296,6 +310,7 @@ struct EditorSettingsPopupView: View {
                     .shadow(color: Color.black.opacity(0.5), radius: 12, x: 0, y: 6)
                 }
                 .zIndex(100)
+            }
             }
         }
         .accessibilityElement(children: .contain)

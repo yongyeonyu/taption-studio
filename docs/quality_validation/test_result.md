@@ -3,16 +3,22 @@
 ## Current verification snapshot
 
 - date: `2026-07-12`
-- validated candidate: `01.01.50 (182)`
+- validated candidate: `01.01.51 (183)`
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
-- installed app: `01.01.50 (182)`
-- release note: `docs/release_notes/RELEASE_v01.01.50.md`
+- installed app: `01.01.51 (183)`
+- release note: `docs/release_notes/RELEASE_v01.01.51.md`
 - live queue: `docs/planning_queue/ACTION_ITEMS.md`
 
 ### Source and build
 
 - `git diff --check`: PASS.
-- `Scripts/validate_version.sh`: `Version OK: 01.01.50`.
+- `Scripts/validate_version.sh`: `Version OK: 01.01.51`.
+- generic Taption build and generic `Taption Tests` build-for-testing: PASS.
+- connected-iPad compact layout/popup policy tests: `43/43` PASS.
+- connected-iPad File, cursor/keyboard-retention and popup UI tests: `3/3`
+  PASS; cursor keyboard-hide count remained `0 -> 0`.
+- iPhone simulator File, cursor/keyboard-retention and popup UI tests: `3/3`
+  PASS. Connected-iPhone proof remains open until the iPhone is unlocked.
 - connected-iPad edge policy/state/clock tests: `50/50` PASS.
 - connected-iPad clip edge integration replay: `1/1` PASS.
 - focused video-analysis Python tests: `16/16` PASS.
@@ -20,6 +26,28 @@
 - generic Taption build: PASS,
   `ios/Reports/Logs/video-analysis-generic-build.log`.
 - connected-device build, install and selected workflows: PASS.
+
+### Current 183 compact-device and export behavior
+
+- The phone File control exposes the primary open action while retaining its
+  long-press overflow menu.
+- Vertical subtitle-row navigation transfers first responder through the
+  keyboard-retention field; the connected-iPad run recorded no keyboard hide.
+- Phone-landscape editor/style/settings budgets stay inside the available
+  viewport in simulator and connected-iPad tests.
+- Connected-iPad visual evidence:
+  `docs/handoff/screenshots/v01.01.51-ipad-file-menu.png`,
+  `docs/handoff/screenshots/v01.01.51-ipad-cursor-keyboard-retention.png`,
+  `docs/handoff/screenshots/v01.01.51-ipad-landscape-style-popup.png`, and
+  `docs/handoff/screenshots/v01.01.51-ipad-landscape-settings-popup.png`.
+- Subtitle-only VFR export: `1.789s`, duration delta `0.0007s`, maximum cue
+  boundary error `3.333ms`, `3597 -> 4` frames.
+- Burned export: `24.118s`, duration delta `0.0007s`; full decode, upright
+  subtitle visuals and Photos save PASS. QuickTime and AVFoundation accepted
+  both outputs.
+- Evidence: `docs/validation_evidence/export_performance_v01.01.51.md`,
+  `ios/Reports/BetaDeviceTest/export-perf-183-subtitle/`, and
+  `ios/Reports/BetaDeviceTest/export-perf-183-burned-r2/`.
 
 ### Current 182 clip-strip edge auto-scroll behavior
 

@@ -235,15 +235,21 @@ struct PhoneBottomMenuBarView: View {
                 action: onExit
             )
         } label: {
-            FooterMenuIconLabel(
-                symbolName: "line.3.horizontal",
-                isSelected: selectedMenuID != nil && selectedMenuID != .exit,
-                accentColor: menuIconAccentColor,
-                size: footerSideButtonSize
-            )
+            VStack(spacing: 1) {
+                Image(systemName: "folder")
+                    .font(.system(size: 14, weight: .semibold))
+                Text(uiText(AppUIStrings.openFilesMenuTitle, key: MainMenuTranslationKey.file))
+                    .font(.system(size: 8, weight: .bold))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(menuIconAccentColor ?? editorInterfaceSettings.palette.primaryText)
+            .frame(width: 44, height: footerSideButtonSize)
+            .contentShape(Rectangle())
+        } primaryAction: {
+            onOpenFiles()
         }
-        .accessibilityLabel("Menu")
-        .accessibilityIdentifier("button.footer_menu")
+        .accessibilityLabel(uiText(AppUIStrings.openFilesMenuTitle, key: MainMenuTranslationKey.file))
+        .accessibilityIdentifier(AppUIStrings.openFilesMenuTitle)
     }
 
     private func sttRecognitionMenuButton(compact: Bool) -> some View {

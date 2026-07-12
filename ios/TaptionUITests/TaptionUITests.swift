@@ -42,6 +42,14 @@ final class TaptionUITests: XCTestCase {
     private var currentDiagnosticsStartDate: Date?
     private var currentDiagnosticsRootURL: URL?
 
+    private var usesPhysicalDeviceStagedFixture: Bool {
+        #if targetEnvironment(simulator)
+        return false
+        #else
+        return true
+        #endif
+    }
+
     override func setUpWithError() throws {
         // Put setup code here. This method is called before the invocation of each test method in the class.
 
@@ -2911,6 +2919,56 @@ final class TaptionUITests: XCTestCase {
     }
 
     @MainActor
+    func testPhoneLandscapePopupBudgetsStayInsideViewport() throws {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let styleEnvironment = ["AISS_FORCE_SUBTITLE_STYLE_POPUP": "1"]
+        let styleApp = usesPhysicalDeviceStagedFixture
+            ? launchAppWithStagedTrackpadFixture(extraEnvironment: styleEnvironment)
+            : launchAppWithLocalFixture(extraEnvironment: styleEnvironment)
+        let stylePanel = styleApp.descendants(matching: .any)["panel.subtitle_style"].firstMatch
+        let applyButton = styleApp.buttons["button.subtitle_style.apply"].firstMatch
+        XCTAssertTrue(stylePanel.waitForExistence(timeout: 8), "Missing forced landscape style panel")
+        XCTAssertTrue(applyButton.waitForExistence(timeout: 3), "Missing landscape style Apply button")
+        XCTAssertTrue(
+            styleApp.frame.insetBy(dx: -1, dy: -1).contains(stylePanel.frame),
+            "Landscape style panel escaped the phone viewport: panel=\(stylePanel.frame) viewport=\(styleApp.frame)"
+        )
+        XCTAssertTrue(
+            styleApp.frame.insetBy(dx: -1, dy: -1).contains(applyButton.frame),
+            "Style footer escaped the phone viewport: button=\(applyButton.frame) viewport=\(styleApp.frame)"
+        )
+        let styleScreenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        styleScreenshot.name = "phone-landscape-style-popup-budget"
+        styleScreenshot.lifetime = .keepAlways
+        add(styleScreenshot)
+
+        styleApp.terminate()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.4))
+
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let settingsEnvironment = ["AISS_FORCE_EDITOR_SETTINGS_POPUP": "1"]
+        let settingsApp = usesPhysicalDeviceStagedFixture
+            ? launchAppWithStagedTrackpadFixture(extraEnvironment: settingsEnvironment)
+            : launchAppWithLocalFixture(extraEnvironment: settingsEnvironment)
+        let settingsPanel = settingsApp.descendants(matching: .any)["panel.settings"].firstMatch
+        let settingsSaveButton = settingsApp.buttons["button.settings.save_user_default"].firstMatch
+        XCTAssertTrue(settingsPanel.waitForExistence(timeout: 8), "Missing forced landscape settings panel")
+        XCTAssertTrue(settingsSaveButton.waitForExistence(timeout: 3), "Missing landscape settings Save button")
+        XCTAssertTrue(
+            settingsApp.frame.insetBy(dx: -1, dy: -1).contains(settingsPanel.frame),
+            "Landscape settings panel escaped the phone viewport: panel=\(settingsPanel.frame) viewport=\(settingsApp.frame)"
+        )
+        XCTAssertTrue(
+            settingsApp.frame.insetBy(dx: -1, dy: -1).contains(settingsSaveButton.frame),
+            "Settings footer escaped the phone viewport: button=\(settingsSaveButton.frame) viewport=\(settingsApp.frame)"
+        )
+        let settingsScreenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        settingsScreenshot.name = "phone-landscape-settings-popup-budget"
+        settingsScreenshot.lifetime = .keepAlways
+        add(settingsScreenshot)
+    }
+
+    @MainActor
     func testFloatingKeyboardNavigationOverlayAppearsForSubtitleEditorEdit() throws {
         let app = launchAppWithLocalFixture(
             extraEnvironment: [
@@ -4657,32 +4715,52 @@ final class TaptionUITests: XCTestCase {
     @MainActor
     func testPortraitEditorAutomationIdentifiersExist() throws {
         XCUIDevice.shared.orientation = .portrait
-        let app = launchAppWithLocalFixture()
+        let launchEnvironment = ["AISS_FORCE_SOFTWARE_KEYBOARD_ORIENTATION": "1"]
+        let app = usesPhysicalDeviceStagedFixture
+            ? launchAppWithStagedTrackpadFixture(extraEnvironment: launchEnvironment)
+            : launchAppWithLocalFixture(extraEnvironment: launchEnvironment)
 
-        XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 8), "Missing screen.editor in portrait")
-        XCTAssertTrue(app.buttons[openFileTitle].waitForExistence(timeout: 5), "Missing Open File button in portrait")
+        let editorScreen = app.descendants(matching: .any)["screen.editor"].firstMatch
+        let globalCanvas = app.descendants(matching: .any)["panel.global_canvas"].firstMatch
+        XCTAssertTrue(
+            editorScreen.waitForExistence(timeout: 8) || globalCanvas.waitForExistence(timeout: 2),
+            "Missing portrait editor surface"
+        )
+        let fileButton = app.buttons[openFileTitle].firstMatch
+        XCTAssertTrue(fileButton.waitForExistence(timeout: 5), "Missing Open File button in portrait")
+        XCTAssertTrue(specialElement(app, id: "button.trackpad.special.previous").waitForExistence(timeout: 5), "Missing portrait special previous button")
+        XCTAssertTrue(specialElement(app, id: "button.trackpad.special.next").exists, "Missing portrait special next button")
+        XCTAssertTrue(specialElement(app, id: "button.trackpad.special.playback").exists, "Missing portrait playback button")
+        XCTAssertTrue(specialElement(app, id: "button.trackpad.special.repeat").exists, "Missing portrait repeat button")
+        XCTAssertFalse(app.keyboards.firstMatch.exists, "Portrait normal mode should not auto-open the keyboard")
+
+        let openedPhoneFileMenu = !app.buttons[videoTitle].exists
+        if openedPhoneFileMenu {
+            fileButton.press(forDuration: 1.0)
+        }
         XCTAssertTrue(app.buttons[videoTitle].waitForExistence(timeout: 5), "Missing Video button in portrait")
         XCTAssertTrue(app.buttons[saveTitle].waitForExistence(timeout: 5), "Missing Save button in portrait")
         XCTAssertTrue(app.buttons[captionTitle].waitForExistence(timeout: 5), "Missing Caption button in portrait")
         XCTAssertTrue(app.buttons[settingsTitle].waitForExistence(timeout: 5), "Missing Settings button in portrait")
         XCTAssertTrue(app.buttons[helpTitle].waitForExistence(timeout: 5), "Missing Help button in portrait")
         XCTAssertTrue(app.buttons[exitTitle].waitForExistence(timeout: 5), "Missing Exit button in portrait")
-        XCTAssertTrue(specialElement(app, id: "button.trackpad.special.previous").waitForExistence(timeout: 5), "Missing portrait special previous button")
-        XCTAssertTrue(specialElement(app, id: "button.trackpad.special.next").exists, "Missing portrait special next button")
-        XCTAssertTrue(specialElement(app, id: "button.trackpad.special.playback").exists, "Missing portrait playback button")
-        XCTAssertTrue(specialElement(app, id: "button.trackpad.special.repeat").exists, "Missing portrait repeat button")
-        XCTAssertFalse(app.keyboards.firstMatch.exists, "Portrait normal mode should not auto-open the keyboard")
+        let fileMenuScreenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        fileMenuScreenshot.name = "phone-file-menu-accessibility"
+        fileMenuScreenshot.lifetime = .keepAlways
+        add(fileMenuScreenshot)
     }
 
     @MainActor
     func testPortraitSubtitleEditorSpecialButtonsKeepKeyboardVisibleAcrossRows() throws {
         XCUIDevice.shared.orientation = .portrait
-        let app = launchAppWithLocalFixture(
-            extraEnvironment: [
-                "AISS_FORCE_SUBTITLE_EDITOR_INLINE_EDIT": "1",
-                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0"
-            ]
-        )
+        let launchEnvironment = [
+            "AISS_FORCE_SUBTITLE_EDITOR_INLINE_EDIT": "1",
+            "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
+            "AISS_FORCE_SOFTWARE_KEYBOARD_ORIENTATION": "1"
+        ]
+        let app = usesPhysicalDeviceStagedFixture
+            ? launchAppWithStagedTouchKeyboardFixture(extraEnvironment: launchEnvironment)
+            : launchAppWithLocalFixture(extraEnvironment: launchEnvironment)
 
         let nextButton = specialElement(app, id: "button.trackpad.special.next")
         let previousButton = specialElement(app, id: "button.trackpad.special.previous")
@@ -4739,6 +4817,20 @@ final class TaptionUITests: XCTestCase {
             initialHideCount,
             "Portrait cursor-right special button must not trigger keyboard hide/recreate: \(keyboardNavigationDebugSummary(app))"
         )
+        let keyboardSummary = XCTAttachment(
+            string: [
+                "initial_hide_count=\(initialHideCount)",
+                "final_hide_count=\(keyboardHideCount(app))",
+                "diagnostics=\(keyboardNavigationDebugSummary(app))"
+            ].joined(separator: "\n")
+        )
+        keyboardSummary.name = "phone-cursor-keyboard-retention-summary"
+        keyboardSummary.lifetime = .keepAlways
+        add(keyboardSummary)
+        let keyboardScreenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        keyboardScreenshot.name = "phone-cursor-keyboard-retention"
+        keyboardScreenshot.lifetime = .keepAlways
+        add(keyboardScreenshot)
     }
 
     @MainActor

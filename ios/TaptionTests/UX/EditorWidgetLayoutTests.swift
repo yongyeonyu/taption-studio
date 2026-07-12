@@ -164,6 +164,21 @@ struct EditorWidgetLayoutTests {
         }
     }
 
+    @Test func phoneLandscapeBudgetPreservesTopAndTimelineSurfaces() throws {
+        for size in [CGSize(width: 568, height: 320), CGSize(width: 852, height: 393)] {
+            let layout = try #require(EditorWidgetLayoutBuilder.padLandscapeLayout(for: size))
+            let specs = layout.specs
+
+            #expect(layout.bottomHeight == EditorBottomMenuLayoutMetrics.minimumPhoneHeight)
+            #expect(layout.topHeight >= 120)
+            #expect(layout.segmentsHeight >= 90)
+            #expect(layout.videoWidth >= 180)
+            #expect(layout.subtitleWidth >= 200)
+            #expect(specs.allSatisfy { $0.frame.minX >= 0 && $0.frame.minY >= 0 })
+            #expect(specs.allSatisfy { $0.frame.maxX <= size.width && $0.frame.maxY <= size.height })
+        }
+    }
+
     @Test func padPortraitIntegratedLayoutUsesScreenshotLikeTopAndInputSplit() throws {
         let size = CGSize(width: 768, height: 1024)
         let layout = try #require(EditorWidgetLayoutBuilder.padPortraitIntegratedLayout(for: size))

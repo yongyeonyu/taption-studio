@@ -134,7 +134,22 @@ struct SubtitleStylePopupView: View {
     }
 
     var body: some View {
-        ZStack {
+        GeometryReader { proxy in
+            let panelSize = PopupViewportPolicy.panelSize(
+                preferred: CGSize(width: popupWidth, height: popupHeight),
+                viewport: proxy.size
+            )
+            let isViewportConstrained = panelSize.width < popupWidth || panelSize.height < popupHeight
+            let resolvedTabContentHeight = max(
+                44,
+                PopupViewportPolicy.flexibleContentHeight(
+                    preferred: tabContentHeight,
+                    preferredPanelHeight: popupHeight,
+                    resolvedPanelHeight: panelSize.height,
+                    minimum: 44
+                ) - (isViewportConstrained ? 20 : 0)
+            )
+            ZStack {
             Color.black.opacity(0.58)
                 .ignoresSafeArea()
                 .onTapGesture {
@@ -146,24 +161,45 @@ struct SubtitleStylePopupView: View {
                     }
                 }
 
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: isViewportConstrained ? 6 : 12) {
                 header
                 styleTabs
                 preview
+                    .frame(height: isViewportConstrained ? 52 : nil)
+                    .clipped()
                 if showsIconAlignment {
                     iconAlignmentMenu
                 }
                 tabContentContainer
+                    .frame(height: resolvedTabContentHeight, alignment: .top)
                 Spacer(minLength: 0)
-                footer
+                if !isViewportConstrained {
+                    footer
+                }
             }
-            .padding(horizontalSizeClass == .compact ? 14 : 18)
-            .frame(width: popupWidth, height: popupHeight, alignment: .topLeading)
-            .background(Color(red: 0.035, green: 0.038, blue: 0.042))
+            .padding(isViewportConstrained ? 8 : (horizontalSizeClass == .compact ? 14 : 18))
+            .frame(width: panelSize.width, height: panelSize.height, alignment: .topLeading)
+            .overlay(alignment: .bottom) {
+                if isViewportConstrained {
+                    footer
+                        .padding(.horizontal, 8)
+                        .padding(.bottom, 8)
+                }
+            }
+            .background {
+                Color(red: 0.035, green: 0.038, blue: 0.042)
+                    .overlay {
+                        Color.clear
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel("Subtitle style panel")
+                            .accessibilityIdentifier("panel.subtitle_style")
+                    }
+            }
             .overlay(
                 RoundedRectangle(cornerRadius: 0)
                     .stroke(editorInterfaceSettings.palette.popupBorder, lineWidth: 1)
             )
+            .clipped()
             .shadow(color: Color.black.opacity(0.55), radius: 28, x: 0, y: 18)
             .padding(.horizontal, 18)
 
@@ -206,6 +242,7 @@ struct SubtitleStylePopupView: View {
                     .shadow(color: Color.black.opacity(0.5), radius: 12, x: 0, y: 6)
                 }
                 .zIndex(100)
+            }
             }
         }
         .task {
@@ -333,7 +370,6 @@ struct SubtitleStylePopupView: View {
             tabContent
                 .frame(maxWidth: .infinity, alignment: .topLeading)
         }
-        .frame(height: tabContentHeight, alignment: .top)
         .clipped()
     }
 

@@ -591,6 +591,7 @@ final class EditorTextInputNavigationController: ObservableObject {
         keyboardNavigationInteractionSourceID = segmentID
         focusAcquisitionShieldSegmentID = segmentID
         activateKeyboardRetention()
+        claimKeyboardRetentionFirstResponderForVerticalTransfer()
         logLifecycle(
             phase: "fast_vertical_navigation_began",
             fields: [
@@ -1074,6 +1075,21 @@ final class EditorTextInputNavigationController: ObservableObject {
         }
         keyboardRetentionTextField.becomeFirstResponder()
         logLifecycle(phase: "keyboard_retention_first_responder_claimed", flush: true)
+    }
+
+    private func claimKeyboardRetentionFirstResponderForVerticalTransfer() {
+        guard activeTextView?.isFirstResponder == true,
+              let keyboardRetentionTextField,
+              keyboardRetentionTextField.window != nil,
+              !keyboardRetentionTextField.isFirstResponder else {
+            return
+        }
+        let claimed = keyboardRetentionTextField.becomeFirstResponder()
+        logLifecycle(
+            phase: "keyboard_retention_vertical_transfer_claimed",
+            fields: ["first_responder_claimed": .bool(claimed)],
+            flush: true
+        )
     }
 
     private func scheduleKeyboardRetentionReleaseIfNeeded() {

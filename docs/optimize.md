@@ -6,7 +6,7 @@ KPD의 2026-07-11 성능 리서치를 현재 코드와 대조한 뒤, 이미 구
 ## Current measured baseline
 
 - iPad Pro 12.9-inch (6th generation), current validated Taption
-  `01.01.50 (182)`; retained dense-performance baseline was measured on
+  `01.01.51 (183)`; retained dense-performance baseline was measured on
   `01.01.40 (172)` and remains the comparison source until re-profiled.
 - dense 320-subtitle paired run, 120Hz, frame drops 0/0.
 - render spine off/on CPU p95: `100.1% -> 98.9%`.
@@ -17,6 +17,10 @@ KPD의 2026-07-11 성능 리서치를 현재 코드와 대조한 뒤, 이미 구
   target rather than steady visual propagation.
 - real managed 320-subtitle project-browser row: prefetch load `14ms`,
   tap-to-shell `33ms`, first paint/media ready `39ms`, open complete `39ms`.
+- current iPad export: subtitle-only VFR `1.789s`, duration delta `0.0007s`,
+  cue error max `3.333ms`, `3597 -> 4` frames; burned export `24.118s`, duration
+  delta `0.0007s`, full decode/visual/Photos PASS. Both outputs opened in
+  QuickTime and loaded as playable AVFoundation assets.
 
 ## Remaining optimization work
 
@@ -48,20 +52,13 @@ KPD의 2026-07-11 성능 리서치를 현재 코드와 대조한 뒤, 이미 구
 - Count VideoToolbox hardware selection and software fallback explicitly.
 - Keep the managed-cache/storage cleanup separate from transient peak memory.
 
-### 5. Export throughput
-
-- Re-measure VFR sparse subtitle export and AVAssetExportSession burned export
-  before restructuring queues.
-- Only the manual reader/writer AV1 transcode is a candidate for track-level
-  concurrency; prove serial-bound time and writer safety first.
-
-### 6. Subtitle editor row reuse
+### 5. Subtitle editor row reuse
 
 - The editor intentionally uses a custom `LazyVStack` for exact scroll/focus
   behavior. Prototype `List` behind a test-only flag and require scroll target,
   selection, inline edit, keyboard and large-project parity before adoption.
 
-### 7. iPhone ProMotion
+### 6. iPhone ProMotion
 
 - Add `CADisableMinimumFrameDurationOnPhone` only with the iPhone Release-target
   enablement batch. iPad CADisplayLink/preferred-frame-rate paths already exist.

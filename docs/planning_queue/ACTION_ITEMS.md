@@ -7,10 +7,10 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 ## Current truth
 
 - canonical branch: `main`
-- current validated candidate: `01.01.50 (182)`
+- current device-validated candidate: `01.01.51 (183)`
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
-- iPad installed app: `01.01.50 (182)`
-- next iPad app install: `01.01.51 (183)` 이상
+- iPad installed app: `01.01.51 (183)`
+- next iPad app install: `01.01.52 (184)` 이상
 - paid-upfront public release, no ads
 - public v1 device scope: iPad landscape + portrait
 - current executor/final integrator: Dex. KPD heartbeat/delegation is stopped.
@@ -49,6 +49,10 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 - internal STT2 surface: connected-iPad UI `1/1` PASS with Small/Medium/Large
   model rows, model-file controls and `Use STT2`; internal-allow/public-reject
   device unit contracts `2/2` PASS. Public/default exposure remains fail-closed.
+- export performance: current iPad subtitle-only VFR `1.789s`, duration delta
+  `0.0007s`, cue error max `3.333ms`, `3597 -> 4` frames; burned export
+  `24.118s`, duration delta `0.0007s`, full decode/visual/Photos PASS. Both
+  outputs opened in QuickTime and loaded as playable AVFoundation assets.
 
 ## Priority 1 — current-session device inputs
 
@@ -102,16 +106,6 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   layout/popup budgets.
 - Keep the Release target iPad-only until owner approval and a connected
   low-end iPhone proof cover memory, Recognition, playback and touch targets.
-
-### Export performance proof
-
-- Re-measure subtitle-only VFR sparse append and burned-subtitle export on the
-  current implementation.
-- Require duration within one source frame, exact cue timing, normal playback
-  and external-app open, plus elapsed-time improvement.
-- AVAssetExportSession-owned burned export does not need a hand-written
-  audio/video queue split. Only parallelize a manual reader/writer path after
-  profiling proves it is serial-bound.
 
 ### Performance measurement gaps
 
