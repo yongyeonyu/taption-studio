@@ -85,6 +85,34 @@ dominant cost and a measured candidate improves it.
 - Acceptance includes gesture correctness, popup/snap behavior and zero model
   mutation on cancellation.
 
+## 6. Array and cache usage
+
+Extends the ACTION_ITEMS data-structure policy (contiguous arrays, binary search,
+ID dictionaries, retained viewport caches).
+
+- Store segments and frame ranges as **sorted `ContiguousArray`s of 1D intervals**;
+  `reserveCapacity` on load/build to avoid reallocation; look up and cull by
+  **binary search over ordered start frames**, never `firstIndex`; keep an
+  **ID→index dictionary** for O(1) lookup.
+- In the per-frame draw/scan loop, prefer **struct-of-arrays** for the few fields
+  read each frame (start, end, style) for cache locality; apply Accelerate/SIMD
+  only to measured numeric kernels; keep the editable document as source of truth.
+- **No per-tick allocation** in gesture/scroll/draw hot paths — reuse preallocated
+  buffers, use index loops over allocating `map`/`filter`, and keep a single owner
+  during mutation to avoid accidental copy-on-write copies.
+- **Memoize expensive derived data** keyed by (input identity + version): text
+  measurement `(string, width, font) → size`, `frame→X` map, visible-window layout.
+  Invalidate precisely on edit.
+- **Bounded, evictable caches only:** `NSCache` (`totalCostLimit`/`countLimit`) or
+  purgeable memory for thumbnails/decoded tiles so they drop under memory pressure —
+  never an unbounded dictionary (that recreates the storage-bloat problem). Keep LOD
+  levels for waveform/thumbnails and a retained viewport cache reused across frames
+  with delta-only recompute on scroll/zoom.
+- **Persist** waveform/thumbnail/frame maps to disk keyed by (source id, version)
+  with invalidation and storage accounting (see section 4) for instant reopen.
+- Discipline: cache only expensive + reused data, measure hit rate (a low-hit cache
+  is pure overhead), and treat exact invalidation as mandatory.
+
 ## Evidence retained outside this worklist
 
 Historical completed proof remains in Git history, release notes and
