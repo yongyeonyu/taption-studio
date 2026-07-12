@@ -365,3 +365,52 @@ SwiftUI/AVFoundation NLE·자막 앱의 성능은 **서로 맞물린 4개 규율
 | [Maestro vs Appium 2025 (devicelab)](https://devicelab.dev/blog/maestro-vs-appium-2025) | blog | 프레임워크 비교 |
 
 <sub>통계: 5각도 · 23소스 fetch · 102클레임 → 25검증(22 confirmed / 3 refuted / 0 unverified) · 종합 8 finding · 105 agent calls.</sub>
+
+---
+---
+
+# 부록 B — 통합 실행 액션 아이템 (우선순위순)
+
+> 본문(성능)과 부록 A(테스트 자동화)의 검증된 finding에서 **바로 실행 가능한 작업만** 뽑아 우선순위로 통합.
+> 각 항목: 근거(§finding) · owner 컴포넌트(라인 생략, `term_mapping.md`/`CODEMAP.md` 확인) · 검증법.
+> 실제 구현·기기검증은 Dex 레인, 순수 로직·정책·테스트는 KPD 레인(app-visible 문구는 영어 유지).
+
+## P0 — 저비용·고효과 (먼저)
+
+- [ ] **export/transcode/STT 큐 QoS 낮추기** (§4.1) — dispatch 큐 QoS를 Utility/Background로 → 효율(E)코어, 발열·전력↓.
+      owner: `AV1HEVCTranscodingService`, export 렌더러, WhisperKit 실행 경로. 검증: 발열/전력 프로파일 + 기능 회귀.
+- [ ] **swift-snapshot-testing 도입** (부록 §A.2) — 자막/에디터 핵심 뷰 스냅샷 회귀. 러너 없는 유닛 속도, 플래키 0.
+      owner: `TaptionTests/UI`, `SubtitleEditorPanelView`·`VideoTimelinePanels` 뷰. 검증: 시뮬레이터 유닛 실행.
+- [ ] **hitch-ratio 회귀 게이트** (§5.1) — 기존 `PerfSignpost`(os_signpost)에 `XCTOSSignpostMetric`+`animationBegin`
+      추가, 기준 `<5ms/s`·`<45FPS`=결함. 검증: 성능 테스트 리포트.
+- [ ] **시뮬레이터 권한 원큐** (부록 §A.1) — CI setUp에서 `xcrun simctl privacy grant` **서비스명 명시**(photos/microphone).
+      ⚠️ `grant all` 금지(반증). 검증: 권한 다이얼로그 없이 전체 스위트 완주.
+
+## P1 — 핵심 개선
+
+- [ ] **`ContentViewModel` 관찰의존 per-segment 분리** (§1.4) — 세그먼트 컬렉션 전체 `@Observable` 의존을 per-item
+      뷰모델로 쪼개 body 재평가 대량 재실행 제거. `C114 dense reducer`를 idle/fit-zoom drag까지 확장.
+      owner: `ContentViewModel`, `VideoTimelinePanels`, `TimelineSubtitleSegmentVisuals`. 검증: Instruments SwiftUI instrument.
+- [ ] **스크럽 시간동기 = CADisplayLink 감사** (§1.1) — periodic observer를 coarse 표시로만 쓰는지 확인, 플레이헤드는
+      visual clock. owner: `PlaybackRefreshClock`/`PlayheadVisualState`/`TimelinePlayheadView`. 검증: 스크럽 p95 os_signpost.
+- [ ] **대용량 비디오 피크 메모리 실측** (§2.3) — AV1/HEVC 로드·AVAssetReader 경로 피크 메모리, `AVAsset.metadata` 반복
+      접근 회피. (13GB/KPD-053와 인접) owner: AV1 transcoder, `PhotoLibraryVideoPlaybackPipeline`. 검증: Allocations/Leaks.
+- [ ] **자동화 이원화 확정** (부록 §Taption 적용) — (a) 앱내 결정적 하네스(뷰모델/명령 + deep-link 상태주입) / (b) 실터치
+      XCUITest=Mac 구동. 앱은 (b)의 선택·트리거·결과표시만. **Mac 없는 실터치 완주는 불가**(우회 코드 요구 시 불가 설명).
+
+## P2 — 후속
+
+- [ ] **큰 리스트 `List` 전환 검토** (§1.5) — 자막 에디터 행/타임라인 대량 세그먼트가 `LazyVStack`이면 `List`(셀 재사용).
+- [ ] **export 트랙 병렬화** (§3.2) — 오디오·비디오 트랙별 직렬 큐 + 단일 dispatch group. owner: export 렌더러.
+- [ ] **`ProcessInfo.thermalState` 훅** (§4.2) — Serious부터 transcode/export/필터/프레임레이트 스케일다운.
+- [ ] **런치 400ms/dyld 감사** (§2.1–2.2) — 지연초기화, 미사용 프레임워크·`dlopen` 제거. owner: `TaptionApp`.
+- [ ] **VideoToolbox HW 경로 확인** (§3.1) — transcode가 HW 경로인지, SW 폴백 빈도 로깅.
+- [ ] **SwiftMonkey 스모크** (부록 §A.2) — 랜덤 입력 크래시 헌팅(러너 의존, Mac 레인).
+- [ ] **build-for-testing + 병렬/샤딩** (부록 §A.3) — 빌드 1회 → 병렬 destination/시뮬 클론 + 타이밍 샤딩.
+
+## 미검증(후속 조사 필요, 반증 아님)
+
+launch-arg/deep-link 상태주입, property/model-based testing, test-plan 병렬 시뮬 클론, 자동 플래키 재시도,
+Firebase Test Lab/BrowserStack, 실기기 메모리 상한 — 이번 리서치 패스에서 확정 근거 없음.
+
+<sub>범례: §N = 본문 finding, 부록 §A.n = 부록 A finding. `[ ]`는 미착수. 실행 시 owner 라인은 `CODEMAP.md`로 확인.</sub>
