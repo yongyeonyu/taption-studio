@@ -8444,6 +8444,17 @@ def main() -> int:
     touch_drag_summary_render_rebuild_total = 0
     touch_drag_summary_swiftui_publish_total = 0
     touch_drag_summary_detail_field_counts: Counter[str] = Counter()
+    touch_latency_breakdown_values: dict[str, list[float]] = {
+        "touch_down_to_two_finger_pending_ms": [],
+        "two_finger_pending_to_first_move_ms": [],
+        "two_finger_pending_to_mode_lock_ms": [],
+        "first_move_to_mode_lock_ms": [],
+        "mode_lock_to_first_preview_ms": [],
+        "first_move_to_first_preview_ms": [],
+        "gesture_arbitration_wait_ms": [],
+        "gesture_classification_window_ms": [],
+        "visual_callback_after_lock_ms": [],
+    }
     touch_drag_summary_missing_current_session_marker = 0
     touch_drag_summary_windows: list[tuple[dt.datetime, dt.datetime]] = []
     touch_drag_summary_missing_window_duration = 0
@@ -8896,6 +8907,12 @@ def main() -> int:
                 gesture_intent_lock = numeric(record, "gesture_intent_lock_ms")
                 if gesture_intent_lock is not None and gesture_intent_lock >= 0:
                     touch_drag_summary_detail_field_counts["gesture_intent_lock_ms"] += 1
+                for field_name, values in touch_latency_breakdown_values.items():
+                    value = numeric(record, field_name)
+                    if value is not None:
+                        touch_drag_summary_detail_field_counts[field_name] += 1
+                        if value >= 0:
+                            values.append(value)
                 coalesced_total = numeric(record, "coalesced_touch_total", "coalesced_touch_count")
                 if coalesced_total is not None:
                     touch_drag_summary_detail_field_counts["coalesced_touch_total"] += 1
@@ -10841,6 +10858,18 @@ def main() -> int:
         "gesture_intent_lock_p50_ms": percentile(touch_mode_lock_values, 50),
         "gesture_intent_lock_p95_ms": touch_mode_lock_p95,
         "gesture_intent_lock_max_ms": max(touch_mode_lock_values) if touch_mode_lock_values else None,
+        "touch_latency_breakdown_p50_ms": {
+            key: percentile(values, 50)
+            for key, values in sorted(touch_latency_breakdown_values.items())
+        },
+        "touch_latency_breakdown_p95_ms": {
+            key: percentile(values, 95)
+            for key, values in sorted(touch_latency_breakdown_values.items())
+        },
+        "touch_latency_breakdown_max_ms": {
+            key: max(values) if values else None
+            for key, values in sorted(touch_latency_breakdown_values.items())
+        },
         "touch_trackpad_sample_count": touch_trackpad_samples,
         "touch_coalesced_count_sum": touch_coalesced_count_sum,
         "touch_coalesced_count_max": touch_coalesced_count_max,

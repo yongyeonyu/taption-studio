@@ -6,7 +6,7 @@ KPD의 2026-07-11 성능 리서치를 현재 코드와 대조한 뒤, 이미 구
 ## Current measured baseline
 
 - iPad Pro 12.9-inch (6th generation), current validated Taption
-  `01.01.54 (186)`; retained dense-performance baseline was measured on
+  `01.01.56 (188)`; retained dense-performance baseline was measured on
   `01.01.40 (172)` and remains the comparison source until re-profiled.
 - dense 320-subtitle paired run, 120Hz, frame drops 0/0.
 - render spine off/on CPU p95: `100.1% -> 98.9%`.
@@ -30,6 +30,8 @@ KPD의 2026-07-11 성능 리서치를 현재 코드와 대조한 뒤, 이미 구
 - real global-canvas scrub signpost, five iPad iterations: frame-rate mean
   `47.73fps` (range `43.42–54.86`), hitch-ratio mean `6.80ms/s` (range
   `0–18.90`), duration mean `2.208s`.
+- XCUITest pinch first-preview `186.79ms`: pending-to-first-move `28.13ms`,
+  first-move-to-mode-lock `155.46ms`, mode-lock-to-preview `0.29ms`.
 
 ## Remaining optimization work
 
@@ -38,8 +40,10 @@ KPD의 2026-07-11 성능 리서치를 현재 코드와 대조한 뒤, 이미 구
 - Instrument the classification window separately from visual callback time.
 - Compare a manual same-direction two-finger slice with XCUITest pinch and
   deterministic replay; do not combine their source types.
-- Optimize only after the trace identifies whether the 185ms is intentional
-  ambiguity/detent policy, recognizer arbitration or render scheduling.
+- The XCUITest pinch trace now places `155.46ms` in classification and only
+  `0.29ms` after lock. Record scale/distance/centroid decision inputs at first
+  move and lock before changing thresholds; manual same-direction slice remains
+  required.
 
 ### 2. Subtitle editor row reuse
 

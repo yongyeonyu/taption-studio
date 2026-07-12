@@ -3,16 +3,19 @@
 ## Current verification snapshot
 
 - date: `2026-07-12`
-- validated candidate: `01.01.54 (186)`
+- validated candidate: `01.01.56 (188)`
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
-- installed app: `01.01.54 (186)`
-- release note: `docs/release_notes/RELEASE_v01.01.54.md`
+- installed app: `01.01.56 (188)`
+- release note: `docs/release_notes/RELEASE_v01.01.56.md`
 - live queue: `docs/planning_queue/ACTION_ITEMS.md`
 
 ### Source and build
 
 - `git diff --check`: PASS.
-- `Scripts/validate_version.sh`: `Version OK: 01.01.54`.
+- `Scripts/validate_version.sh`: `Version OK: 01.01.56`.
+- connected-iPad trackpad gesture policy tests: `47/47` PASS.
+- first-preview analyzer focused test: PASS.
+- connected-iPad XCUITest pinch and internal slice replay: `2/2` PASS.
 - connected-iPad PerfSignpost vocabulary tests: `6/6` PASS.
 - interaction analyzer unit tests: `4/4` PASS.
 - connected-iPad actual scrub metric: `1/1` PASS; metric/app-log analyzer PASS.
@@ -85,6 +88,17 @@
   excluded and documented separately from the accepted `186-r2` product proof.
 - Evidence: `docs/validation_evidence/interaction_signpost_v01.01.54.md` and
   `ios/Reports/TestResults/interaction-scrub-metric-ipad-186-r2.xcresult`.
+
+### Current 188 first-preview breakdown
+
+- XCUITest pinch: touch-down to first preview `186.79ms`; pending to first move
+  `28.13ms`, first move to mode lock `155.46ms`, mode lock to preview `0.29ms`.
+- Move-to-visual p95 was `0.053ms`, isolating classification rather than render
+  propagation as the dominant stage.
+- Internal two-finger slice replay: total `0.64ms`, classification `0ms`, visual
+  after lock `0.58ms`, model commit `1`; it is not physical-input proof.
+- Evidence:
+  `docs/validation_evidence/first_preview_latency_breakdown_v01.01.56.md`.
 
 ### Current 182 clip-strip edge auto-scroll behavior
 

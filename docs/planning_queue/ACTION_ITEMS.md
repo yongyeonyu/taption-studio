@@ -7,10 +7,10 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 ## Current truth
 
 - canonical branch: `main`
-- current device-validated candidate: `01.01.54 (186)`
+- current device-validated candidate: `01.01.56 (188)`
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
-- iPad installed app: `01.01.54 (186)`
-- next iPad app install: `01.01.55 (187)` 이상
+- iPad installed app: `01.01.56 (188)`
+- next iPad app install: `01.01.57 (189)` 이상
 - paid-upfront public release, no ads
 - public v1 device scope: iPad landscape + portrait
 - current executor/final integrator: Dex. KPD heartbeat/delegation is stopped.
@@ -67,6 +67,10 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   pairs including warm-up. Independent responsiveness test advanced six
   monotonic samples `64 -> 217`. No regression threshold is set from one
   candidate.
+- first-preview decomposition: XCUITest pinch total `186.79ms`; pending to
+  first move `28.13ms`, first move to mode lock `155.46ms`, mode lock to preview
+  `0.29ms`, move-to-visual p95 `0.053ms`. Internal replay total `0.64ms` and is
+  kept separate from physical input.
 
 ## Priority 1 — current-session device inputs
 

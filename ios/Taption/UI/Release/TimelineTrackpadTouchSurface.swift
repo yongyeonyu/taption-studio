@@ -209,8 +209,11 @@ nonisolated struct TimelineTrackpadDragSummaryDiagnostic: Equatable {
     private var visualLatencyValues: [Double] = []
     private var lastVisualCallbackCompletedUptime: CFTimeInterval?
     private var maxVisualCallbackGapMilliseconds: Double?
+    private var twoFingerPendingUptime: CFTimeInterval?
     private var firstMoveUptime: CFTimeInterval?
     private var lastMoveUptime: CFTimeInterval?
+    private var gestureIntentLockUptime: CFTimeInterval?
+    private var firstPreviewUptime: CFTimeInterval?
 
     init(sequenceID: Int, beganUptime: CFTimeInterval) {
         self.sequenceID = sequenceID
@@ -245,6 +248,7 @@ nonisolated struct TimelineTrackpadDragSummaryDiagnostic: Equatable {
         visualCallbackCount += 1
         if firstPreviewMilliseconds == nil {
             firstPreviewMilliseconds = max(0, (callbackCompletedUptime - beganUptime) * 1_000)
+            firstPreviewUptime = callbackCompletedUptime
         }
         if countsAsModelCommit {
             modelCommitCount += 1
@@ -270,6 +274,12 @@ nonisolated struct TimelineTrackpadDragSummaryDiagnostic: Equatable {
     mutating func recordGestureIntentLock(lockedUptime: CFTimeInterval) {
         guard gestureIntentLockMilliseconds == nil else { return }
         gestureIntentLockMilliseconds = max(0, (lockedUptime - beganUptime) * 1_000)
+        gestureIntentLockUptime = lockedUptime
+    }
+
+    mutating func recordTwoFingerPending(at uptime: CFTimeInterval) {
+        guard twoFingerPendingUptime == nil else { return }
+        twoFingerPendingUptime = uptime
     }
 
     var shouldEmit: Bool {
@@ -297,6 +307,12 @@ nonisolated struct TimelineTrackpadDragSummaryDiagnostic: Equatable {
         let maxMoveToVisual = visualLatencyValues.max() ?? -1
         let visualLatencyPercentiles = percentiles([50, 95])
         let firstPreview = firstPreviewMilliseconds ?? -1
+        let touchDownToPending = intervalMilliseconds(from: beganUptime, to: twoFingerPendingUptime)
+        let pendingToFirstMove = intervalMilliseconds(from: twoFingerPendingUptime, to: firstMoveUptime)
+        let firstMoveToModeLock = intervalMilliseconds(from: firstMoveUptime, to: gestureIntentLockUptime)
+        let pendingToModeLock = intervalMilliseconds(from: twoFingerPendingUptime, to: gestureIntentLockUptime)
+        let modeLockToFirstPreview = intervalMilliseconds(from: gestureIntentLockUptime, to: firstPreviewUptime)
+        let firstMoveToFirstPreview = intervalMilliseconds(from: firstMoveUptime, to: firstPreviewUptime)
         return [
             "touch_sequence_id": .int(sequenceID),
             "phase": .string(phase),
@@ -323,6 +339,15 @@ nonisolated struct TimelineTrackpadDragSummaryDiagnostic: Equatable {
             "touch_sample_count": .int(touchSampleCount),
             "touch_move_event_count": .int(moveEventCount),
             "gesture_intent_lock_ms": .double(gestureIntentLockMilliseconds ?? -1),
+            "touch_down_to_two_finger_pending_ms": .double(touchDownToPending),
+            "two_finger_pending_to_first_move_ms": .double(pendingToFirstMove),
+            "two_finger_pending_to_mode_lock_ms": .double(pendingToModeLock),
+            "first_move_to_mode_lock_ms": .double(firstMoveToModeLock),
+            "mode_lock_to_first_preview_ms": .double(modeLockToFirstPreview),
+            "first_move_to_first_preview_ms": .double(firstMoveToFirstPreview),
+            "gesture_arbitration_wait_ms": .double(pendingToFirstMove),
+            "gesture_classification_window_ms": .double(firstMoveToModeLock),
+            "visual_callback_after_lock_ms": .double(modeLockToFirstPreview),
             "changed_touch_count": .int(changedTouchCount),
             "coalesced_touch_count": .int(coalescedTouchCount),
             "coalesced_touch_total": .int(coalescedTouchCount),
@@ -366,6 +391,15 @@ nonisolated struct TimelineTrackpadDragSummaryDiagnostic: Equatable {
             let fraction = rank - Double(lower)
             return (target, sorted[lower] + (sorted[upper] - sorted[lower]) * fraction)
         })
+    }
+
+    private func intervalMilliseconds(
+        from start: CFTimeInterval?,
+        to end: CFTimeInterval?
+    ) -> Double {
+        guard let start, let end, end >= start else { return -1 }
+        let milliseconds = max(0, (end - start) * 1_000)
+        return (milliseconds * 100).rounded() / 100
     }
 }
 
@@ -605,6 +639,7 @@ final class TimelineTrackpadUIView: UIView {
             sequenceID: sequenceID,
             beganUptime: beganUptime
         )
+        diagnostic.recordTwoFingerPending(at: beganUptime)
 
         var beganFields = TimelineTrackpadLatencyDiagnostic.fields(
             sequenceID: sequenceID,
@@ -843,6 +878,7 @@ final class TimelineTrackpadUIView: UIView {
         twoFingerStartCentroid = sample.centroid
         twoFingerLatestCentroid = twoFingerStartCentroid
         twoFingerStartTimestamp = CACurrentMediaTime()
+        dragSummaryDiagnostic?.recordTwoFingerPending(at: twoFingerStartTimestamp)
         didCrossTwoFingerSliceCommitThreshold = false
         resetTwoFingerSliceVisualOffset()
         lastPinchMagnification = 1

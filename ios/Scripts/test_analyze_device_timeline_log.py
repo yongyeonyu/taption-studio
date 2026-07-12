@@ -7101,6 +7101,15 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
                         "touch_sample_count": 24,
                         "touch_move_event_count": 12,
                         "gesture_intent_lock_ms": 6,
+                        "touch_down_to_two_finger_pending_ms": 2,
+                        "two_finger_pending_to_first_move_ms": 3,
+                        "two_finger_pending_to_mode_lock_ms": 4,
+                        "first_move_to_mode_lock_ms": 1,
+                        "mode_lock_to_first_preview_ms": 12,
+                        "first_move_to_first_preview_ms": 13,
+                        "gesture_arbitration_wait_ms": 3,
+                        "gesture_classification_window_ms": 1,
+                        "visual_callback_after_lock_ms": 12,
                         "coalesced_touch_total": 4,
                         "predicted_touch_total": 2,
                         "model_commit_count_per_drag": 3,
@@ -7139,6 +7148,10 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
         self.assertIn('"touch_move_event_count": 1', result.stdout)
         self.assertIn('"touch_visual_callback_gap_max_ms": 1', result.stdout)
         self.assertIn('"gesture_intent_lock_ms": 1', result.stdout)
+        self.assertIn('"touch_down_to_two_finger_pending_ms": 2.0', result.stdout)
+        self.assertIn('"two_finger_pending_to_first_move_ms": 3.0', result.stdout)
+        self.assertIn('"gesture_classification_window_ms": 1.0', result.stdout)
+        self.assertIn('"visual_callback_after_lock_ms": 12.0', result.stdout)
 
     def test_touch_drag_retained_render_packet_evidence_uses_drag_window(self) -> None:
         start = datetime.now(timezone.utc).replace(microsecond=0)

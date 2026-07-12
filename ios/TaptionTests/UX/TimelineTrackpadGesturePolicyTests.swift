@@ -9,6 +9,7 @@ struct TimelineTrackpadGesturePolicyTests {
             sequenceID: 42,
             beganUptime: 100
         )
+        diagnostic.recordTwoFingerPending(at: 100.004)
 
         diagnostic.recordMove(
             changedTouchCount: 1,
@@ -66,6 +67,15 @@ struct TimelineTrackpadGesturePolicyTests {
         let gestureIntentLockMS = Self.doubleValue(fields["gesture_intent_lock_ms"]) ?? -1
         #expect(gestureIntentLockMS > 11.9)
         #expect(gestureIntentLockMS < 12.1)
+        #expect(Self.doubleValue(fields["touch_down_to_two_finger_pending_ms"]) == 4)
+        #expect(Self.doubleValue(fields["two_finger_pending_to_first_move_ms"]) == 6)
+        #expect(Self.doubleValue(fields["first_move_to_mode_lock_ms"]) == 2)
+        #expect(Self.doubleValue(fields["two_finger_pending_to_mode_lock_ms"]) == 8)
+        #expect(Self.doubleValue(fields["mode_lock_to_first_preview_ms"]) == 6)
+        #expect(Self.doubleValue(fields["first_move_to_first_preview_ms"]) == 8)
+        #expect(Self.doubleValue(fields["gesture_arbitration_wait_ms"]) == 6)
+        #expect(Self.doubleValue(fields["gesture_classification_window_ms"]) == 2)
+        #expect(Self.doubleValue(fields["visual_callback_after_lock_ms"]) == 6)
         let firstPreviewMS = Self.doubleValue(fields["touch_down_to_first_preview_ms"]) ?? -1
         let firstPreviewAliasMS = Self.doubleValue(fields["touch_first_preview_latency_ms"]) ?? -1
         #expect(firstPreviewMS > 17.9)
