@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Unit tests for analyze_export_output.evaluate_export (pure verdict logic)."""
 
+import tempfile
 import unittest
+from pathlib import Path
 
-from analyze_export_output import evaluate_export
+from analyze_export_output import evaluate_cue_timing, evaluate_export, srt_cue_boundaries
 
 
 def _check(result, name):
@@ -106,6 +108,34 @@ class EvaluateExportTests(unittest.TestCase):
             fps=30,
         )
         self.assertFalse(result["passed"])
+
+    def test_cue_timing_passes_within_one_source_frame(self):
+        result = evaluate_cue_timing(
+            frame_pts=[0.0, 2.001667, 4.003333, 59.993333],
+            cue_boundaries=[0.0, 2.0, 2.0, 4.0],
+            fps=59.94005994,
+        )
+        self.assertTrue(result["passed"])
+        self.assertEqual(result["cue_boundary_count"], 3)
+
+    def test_cue_timing_fails_beyond_one_source_frame(self):
+        result = evaluate_cue_timing(
+            frame_pts=[0.0, 2.05, 4.0],
+            cue_boundaries=[0.0, 2.0, 4.0],
+            fps=30,
+        )
+        self.assertFalse(result["passed"])
+        self.assertFalse(result["matches"][1]["passed"])
+
+    def test_srt_parser_returns_unique_ready_boundaries(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "fixture.srt"
+            path.write_text(
+                "1\n00:00:00,000 --> 00:00:02,000\nFirst\n\n"
+                "2\n00:00:02,000 --> 00:00:04,000\nSecond\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(srt_cue_boundaries(path), [0.0, 2.0, 2.0, 4.0])
 
 
 if __name__ == "__main__":
