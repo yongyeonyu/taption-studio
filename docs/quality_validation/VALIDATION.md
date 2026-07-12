@@ -14,6 +14,14 @@ Use these when Swift or Objective-C source changed:
 cd ios && Scripts/build_simulator.sh
 ```
 
+Before a release-facing commit or after any version bump, verify that Xcode,
+`AppVersion.swift`, `AGENTS.md`, the live queue, the latest test snapshot,
+release note and current-candidate proof all agree:
+
+```bash
+python3 ios/Scripts/audit_active_release_snapshot.py --repo-root . --require-pass
+```
+
 When the simulator run itself is the thing you need to prove, or when duplicate
 same-named devices / stale `xcodebuild` sessions have been causing noisy
 failures, use the explicit-UDID runner:
