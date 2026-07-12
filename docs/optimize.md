@@ -168,6 +168,26 @@ do not rewrite before measuring.
   the dense, per-frame-changing timeline segment / waveform surface; keep the rest
   native. It also does not fix the media-decode bottleneck.
 
+### What "vectorize" actually means here — model data → primitive draw, one pass
+
+- ✅ **Fast (the real meaning):** keep segments as **model data (a 1D frame
+  interval, fixed height)** and draw them as **primitives (rounded rects / quads)
+  directly in a single pass**. This is "vector-like" GPU/immediate drawing, and it
+  is what makes a dense timeline cheap.
+- ❌ **Slow / wrong tool:** turning each segment into a **vector image file
+  (SVG/PDF asset)**. Segments are dynamic (width/position change on scroll/zoom,
+  content changes on edit), so a static vector file must be re-parsed /
+  re-rasterized per change; for what is essentially a filled rounded rect this is
+  pure overhead. Vector *files* are only for complex, static, reused icons
+  (toolbar glyphs / SF Symbols) — not the bottleneck.
+- **Raster-tile cache is a separate, valid technique (old sprite trick):** do
+  **not** cache the cheap dynamic segment rects/text; **do** cache the expensive,
+  reusable **waveform / thumbnail tiles** as **in-memory textures** (invalidate on
+  zoom), not as disk vector files.
+- **Generation seam:** put segment model / draw-list generation in its own
+  function/owner (cacheable, off-main, testable, matches `TimelineRenderSurfaceOwner`)
+  — but the speed comes from *retained + culled* data, not from the separation itself.
+
 ### Concurrency / heterogeneous-core scheduling
 
 - iOS exposes no manual core pinning. Express intent via GCD / Swift Concurrency
