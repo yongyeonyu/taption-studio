@@ -234,6 +234,27 @@ do not rewrite before measuring.
   function/owner (cacheable, off-main, testable, matches `TimelineRenderSurfaceOwner`)
   — but the speed comes from *retained + culled* data, not from the separation itself.
 
+### CAD-tool techniques worth borrowing (render axis only)
+
+- The timeline is the same problem CAD / vector editors solve (pan/zoom over many
+  primitives), so borrow their render architecture — but these fix **rendering,
+  not media decode**, and you borrow the *architecture*, not a vector kernel.
+- **LOD by zoom:** draw less detail when zoomed out — coarse blocks only; render
+  per-segment text and full waveform/thumbnail detail **only when the segment is
+  wide enough**. Reuse the existing waveform decimation levels
+  (`WaveformLowResolutionCache`, 8 levels). (Highest-value, currently under-used.)
+- **Tile cache:** tile the timeline along the time axis; cache rendered
+  waveform/thumbnail tiles as **in-memory textures**; re-render only dirty tiles
+  (invalidate on zoom/edit).
+- **Local-origin rebasing:** at extreme zoom over long timelines, rebase to a
+  local origin (CAD floating-origin trick) to avoid float jitter in `frame→x`;
+  reuse the `frame_x` cache / boundary conventions.
+- **1D culling + instancing:** the timeline is 1D, so cull by binary-searching the
+  sorted segment start times (no quadtree/BVH needed) and draw visible segments as
+  **instanced quads in one pass**.
+- (Retained model + single viewport transform is already covered above; these four
+  layer on top of it.)
+
 ### Concurrency / heterogeneous-core scheduling
 
 - iOS exposes no manual core pinning. Express intent via GCD / Swift Concurrency
