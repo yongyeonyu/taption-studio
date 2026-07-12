@@ -174,6 +174,37 @@ extension ContentViewModel {
             proofLogger: proofLogger
         )
 
+        // Reopen the exact same source in the same run. Clear the selected URL
+        // first so the wait cannot pass on stale state from the initial load.
+        // A valid managed `_enc` entry must bypass both the prompt and a second
+        // transcode, then select the same cached playback URL again.
+        selectedVideoURL?.stopAccessingSecurityScopedResource()
+        selectedVideoURL = nil
+        av1TranscodingPrompt = nil
+        loadVideoDirectlyIfAllowed(
+            from: configuration.mediaURL,
+            displayName: configuration.mediaURL.lastPathComponent,
+            skipAV1Prompt: false
+        )
+        let cacheReuse = await waitForBetaDeviceTestAV1CacheReuse(
+            expectedOutputURL: outputURL,
+            timeout: 15
+        )
+        logBetaDeviceTestAssertion(
+            "av1_managed_cache_reused_on_reopen",
+            passed: cacheReuse,
+            fields: [
+                "prompt_present": .bool(av1TranscodingPrompt != nil),
+                "second_transcode_started": .bool(isAV1TranscodingInProgress),
+                "expected_output_filename": .string(outputURL.map(AutomationLogger.pathTail) ?? ""),
+                "reopened_output_filename": .string(selectedVideoURL.map(AutomationLogger.pathTail) ?? ""),
+                "cache_output_exists": .bool(outputURL.map {
+                    FileManager.default.fileExists(atPath: $0.path)
+                } ?? false)
+            ],
+            proofLogger: proofLogger
+        )
+
         // Only ONE HEVC artifact may land in the run manifest. Production also
         // copies the transcode output next to the source as `<stem>_HEVC.mp4`
         // (copyAV1TranscodeOutputNextToSourceIfPossible), which is byte-identical
@@ -217,7 +248,10 @@ extension ContentViewModel {
         completedFields["player_ready"] = .bool(player != nil)
         completedFields["total_frames"] = .int(videoState.totalFrames)
         completedFields.merge(memoryRecorder.fields()) { _, latest in latest }
-        completedFields["status"] = .string(outputLoaded && outputArtifactURL != nil ? "ok" : "failed")
+        completedFields["managed_cache_reused_on_reopen"] = .bool(cacheReuse)
+        completedFields["status"] = .string(
+            outputLoaded && outputArtifactURL != nil && cacheReuse ? "ok" : "failed"
+        )
         logAutomation("beta_device_test_completed", fields: completedFields)
         proofLogger.log("beta_device_test_completed", fields: completedFields)
     }
@@ -450,6 +484,29 @@ extension ContentViewModel {
                 return true
             }
             try? await Task.sleep(nanoseconds: 500_000_000)
+        }
+        return false
+    }
+
+    func waitForBetaDeviceTestAV1CacheReuse(
+        expectedOutputURL: URL?,
+        timeout: TimeInterval
+    ) async -> Bool {
+        guard let expectedOutputURL else { return false }
+        let expected = expectedOutputURL.standardizedFileURL
+        let deadline = ProcessInfo.processInfo.systemUptime + timeout
+        while ProcessInfo.processInfo.systemUptime < deadline {
+            if !isAV1TranscodingInProgress,
+               av1TranscodingPrompt == nil,
+               selectedVideoURL?.standardizedFileURL == expected,
+               player != nil,
+               videoState.totalFrames > 0 {
+                return true
+            }
+            if av1TranscodingPrompt != nil || isAV1TranscodingInProgress {
+                return false
+            }
+            try? await Task.sleep(nanoseconds: 250_000_000)
         }
         return false
     }

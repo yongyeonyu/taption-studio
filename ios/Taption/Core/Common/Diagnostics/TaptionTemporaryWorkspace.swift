@@ -25,6 +25,7 @@ enum TaptionManagedCacheWorkspace {
     nonisolated static let betaDeviceTestFolderName = "TaptionBetaDeviceTest"
     nonisolated static let applicationCacheFolderName = "com.taption.app"
     nonisolated static let e5rtCacheFolderName = "com.apple.e5rt.e5bundlecache"
+    nonisolated static let encodedMediaCacheFolderName = "TaptionEncodedMedia"
 
     nonisolated static func betaDeviceTestDirectory(
         fileManager: FileManager = .default,
@@ -41,6 +42,14 @@ enum TaptionManagedCacheWorkspace {
         resolvedCachesDirectory(fileManager: fileManager, override: cachesDirectoryURL)
             .appendingPathComponent(applicationCacheFolderName, isDirectory: true)
             .appendingPathComponent(e5rtCacheFolderName, isDirectory: true)
+    }
+
+    nonisolated static func encodedMediaCacheDirectory(
+        fileManager: FileManager = .default,
+        cachesDirectoryURL: URL? = nil
+    ) -> URL {
+        resolvedCachesDirectory(fileManager: fileManager, override: cachesDirectoryURL)
+            .appendingPathComponent(encodedMediaCacheFolderName, isDirectory: true)
     }
 
     nonisolated static func automationDocumentDirectories(
@@ -75,6 +84,14 @@ enum TaptionManagedCacheWorkspace {
                 ),
                 fileManager: fileManager
             )
+        ).adding(
+            directoryUsage(
+                encodedMediaCacheDirectory(
+                    fileManager: fileManager,
+                    cachesDirectoryURL: cachesDirectoryURL
+                ),
+                fileManager: fileManager
+            )
         )
         for directory in automationDocumentDirectories(
             fileManager: fileManager,
@@ -88,6 +105,7 @@ enum TaptionManagedCacheWorkspace {
     @discardableResult
     nonisolated static func clear(
         includesE5RT: Bool,
+        preservingEncodedMediaURL: URL? = nil,
         fileManager: FileManager = .default,
         cachesDirectoryURL: URL? = nil,
         documentsDirectoryURL: URL? = nil
@@ -110,6 +128,48 @@ enum TaptionManagedCacheWorkspace {
         for directory in directories where fileManager.fileExists(atPath: directory.path) {
             removed = removed.adding(directoryUsage(directory, fileManager: fileManager))
             try fileManager.removeItem(at: directory)
+        }
+        removed = removed.adding(
+            try clearEncodedMediaCache(
+                preserving: preservingEncodedMediaURL,
+                fileManager: fileManager,
+                cachesDirectoryURL: cachesDirectoryURL
+            )
+        )
+        return removed
+    }
+
+    private nonisolated static func clearEncodedMediaCache(
+        preserving preservedURL: URL?,
+        fileManager: FileManager,
+        cachesDirectoryURL: URL?
+    ) throws -> TaptionTemporaryWorkspaceUsage {
+        let root = encodedMediaCacheDirectory(
+            fileManager: fileManager,
+            cachesDirectoryURL: cachesDirectoryURL
+        )
+        guard fileManager.fileExists(atPath: root.path) else { return .empty }
+        let preservedPath = preservedURL?.standardizedFileURL.path
+        let rootPath = root.standardizedFileURL.path
+        guard let preservedPath,
+              preservedPath.hasPrefix(rootPath + "/") else {
+            let usage = directoryUsage(root, fileManager: fileManager)
+            try fileManager.removeItem(at: root)
+            return usage
+        }
+        let entries = try fileManager.contentsOfDirectory(
+            at: root,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        )
+        var removed = TaptionTemporaryWorkspaceUsage.empty
+        for entry in entries {
+            let entryPath = entry.standardizedFileURL.path
+            if preservedPath == entryPath || preservedPath.hasPrefix(entryPath + "/") {
+                continue
+            }
+            removed = removed.adding(directoryUsage(entry, fileManager: fileManager))
+            try fileManager.removeItem(at: entry)
         }
         return removed
     }

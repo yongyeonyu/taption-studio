@@ -97,8 +97,10 @@ struct TaptionTemporaryWorkspaceTests {
         let beta = TaptionManagedCacheWorkspace.betaDeviceTestDirectory(cachesDirectoryURL: caches)
             .appendingPathComponent("run-1", isDirectory: true)
         let e5rt = TaptionManagedCacheWorkspace.e5rtCacheDirectory(cachesDirectoryURL: caches)
+        let encoded = TaptionManagedCacheWorkspace.encodedMediaCacheDirectory(cachesDirectoryURL: caches)
         try FileManager.default.createDirectory(at: beta, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: e5rt, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: encoded, withIntermediateDirectories: true)
         let testRuns = documents.appendingPathComponent("TaptionTests/Runs", isDirectory: true)
         let stagedTest = documents.appendingPathComponent("test", isDirectory: true)
         try FileManager.default.createDirectory(at: testRuns, withIntermediateDirectories: true)
@@ -107,17 +109,19 @@ struct TaptionTemporaryWorkspaceTests {
         try Data(repeating: 2, count: 17).write(to: e5rt.appendingPathComponent("weights.bin"))
         try Data(repeating: 3, count: 23).write(to: testRuns.appendingPathComponent("result.json"))
         try Data(repeating: 4, count: 29).write(to: stagedTest.appendingPathComponent("fixture.mp4"))
+        try Data(repeating: 5, count: 31).write(to: encoded.appendingPathComponent("source_enc.mp4"))
 
         #expect(TaptionManagedCacheWorkspace.usage(
             cachesDirectoryURL: caches,
             documentsDirectoryURL: documents
-        ).byteCount == 80)
+        ).byteCount == 111)
         let betaOnly = try TaptionManagedCacheWorkspace.clear(
             includesE5RT: false,
             cachesDirectoryURL: caches,
             documentsDirectoryURL: documents
         )
-        #expect(betaOnly.byteCount == 63)
+        #expect(betaOnly.byteCount == 94)
+        #expect(!FileManager.default.fileExists(atPath: encoded.path))
         #expect(FileManager.default.fileExists(atPath: e5rt.path))
         let remaining = try TaptionManagedCacheWorkspace.clear(
             includesE5RT: true,
@@ -156,5 +160,37 @@ struct TaptionTemporaryWorkspaceTests {
         #expect(removed.byteCount == 13)
         #expect(!FileManager.default.fileExists(atPath: stale.path))
         #expect(FileManager.default.fileExists(atPath: fresh.path))
+    }
+
+    @Test func managedCacheClearPreservesOnlyActiveEncodedMediaEntry() throws {
+        let caches = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: caches) }
+        let documents = caches.appendingPathComponent("Documents", isDirectory: true)
+        let encodedRoot = TaptionManagedCacheWorkspace.encodedMediaCacheDirectory(
+            cachesDirectoryURL: caches
+        )
+        let activeEntry = encodedRoot.appendingPathComponent("active", isDirectory: true)
+        let staleEntry = encodedRoot.appendingPathComponent("stale", isDirectory: true)
+        try FileManager.default.createDirectory(at: activeEntry, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: staleEntry, withIntermediateDirectories: true)
+        let activeOutput = activeEntry.appendingPathComponent("active_enc.mp4")
+        try Data(repeating: 1, count: 10).write(to: activeOutput)
+        try Data(repeating: 2, count: 20).write(to: staleEntry.appendingPathComponent("stale_enc.mp4"))
+
+        let removed = try TaptionManagedCacheWorkspace.clear(
+            includesE5RT: false,
+            preservingEncodedMediaURL: activeOutput,
+            cachesDirectoryURL: caches,
+            documentsDirectoryURL: documents
+        )
+
+        #expect(removed.byteCount == 20)
+        #expect(FileManager.default.fileExists(atPath: activeOutput.path))
+        #expect(!FileManager.default.fileExists(atPath: staleEntry.path))
+        #expect(TaptionManagedCacheWorkspace.usage(
+            cachesDirectoryURL: caches,
+            documentsDirectoryURL: documents
+        ).byteCount == 10)
     }
 }

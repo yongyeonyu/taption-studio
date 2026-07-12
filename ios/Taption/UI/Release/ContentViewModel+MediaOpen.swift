@@ -158,13 +158,45 @@ extension ContentViewModel {
                         url.stopAccessingSecurityScopedResource()
                     }
                 }
-                let isAV1 = await self.detectAV1Codec(in: Self.previewAsset(for: url))
+                let sourceAsset = Self.previewAsset(for: url)
+                let isAV1 = await self.detectAV1Codec(in: sourceAsset)
                 guard !Task.isCancelled else { return }
                 if isAV1 {
+                    let sourceDuration = ((try? await sourceAsset.load(.duration).seconds) ?? 0)
+                    switch AV1EncodedMediaCache.lookup(
+                        sourceURL: url,
+                        sourceDuration: sourceDuration
+                    ) {
+                    case .hit(let cachedURL):
+                        self.logAutomation(
+                            "av1_transcode_cache_hit",
+                            fields: [
+                                "filename": .string(displayName),
+                                "cached_filename": .string(cachedURL.lastPathComponent),
+                                "status": .string("reused")
+                            ]
+                        )
+                        self.loadVideoDirectlyIfAllowed(
+                            from: cachedURL,
+                            displayName: displayName,
+                            skipAV1Prompt: true
+                        )
+                        return
+                    case .miss(let reason):
+                        self.logAutomation(
+                            "av1_transcode_cache_miss",
+                            fields: [
+                                "filename": .string(displayName),
+                                "reason": .string(reason.rawValue),
+                                "status": .string("transcode_required")
+                            ]
+                        )
+                    }
                     self.presentAV1TranscodingPrompt(
                         sourceURL: url,
                         photoAsset: nil,
                         displayName: displayName,
+                        sourceDuration: sourceDuration,
                         source: "file_direct"
                     )
                 } else {
@@ -222,10 +254,12 @@ extension ContentViewModel {
                 let isAV1 = await self.detectAV1Codec(in: video.asset)
                 guard !Task.isCancelled else { return }
                 if isAV1 {
+                    let sourceDuration = ((try? await video.asset.load(.duration).seconds) ?? 0)
                     self.presentAV1TranscodingPrompt(
                         sourceURL: nil,
                         photoAsset: video,
                         displayName: video.displayName,
+                        sourceDuration: sourceDuration,
                         source: "photo_library"
                     )
                 } else {
@@ -239,12 +273,14 @@ extension ContentViewModel {
             sourceURL: URL?,
             photoAsset: PhotoLibraryVideoPlaybackAsset?,
             displayName: String,
+            sourceDuration: TimeInterval,
             source: String
         ) {
             av1TranscodingPrompt = AV1TranscodingAlertPromptState(
                 sourceURL: sourceURL,
                 photoAsset: photoAsset,
-                displayName: displayName
+                displayName: displayName,
+                sourceDuration: sourceDuration
             )
             statusMessage = "AV1 video detected. Transcode required before editing."
             logAutomation(

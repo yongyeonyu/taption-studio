@@ -108,12 +108,13 @@ No owner-free optimization item remains. Reopen a body/appendix item only with
 a failing current-session measurement, a newly supported hardware route, or an
 explicit owner gate in `docs/planning_queue/ACTION_ITEMS.md`.
 
-## Runtime optimization backlog (owner discussion 2026-07-11)
+## Runtime optimization backlog execution (started 2026-07-13)
 
 Owner-directed consolidation of the rendering / media / oldest-device / core
-discussion. This is **planning content (not executed)** — the executed record is
-the body + Appendix A/B above. Owner gate per the Reopen rule. Profiling-first:
-do not rewrite before measuring.
+discussion. The body + Appendix A/B above remains the original completed batch.
+The items below are now being converted from planning into measured implementation
+batches; an item is complete only when its own code, test/build and required-device
+evidence are recorded. Profiling-first: do not rewrite before measuring.
 
 ### Goal & baseline
 
@@ -138,6 +139,19 @@ do not rewrite before measuring.
 - Avoid on-the-fly AV1→HEVC transcode on old devices (pre-transcode / cache).
 
 ### Persistent AV1 transcode — encode once, reuse ("_enc" sibling)
+
+Execution status (`01.01.98 (230)` candidate): implemented a default managed
+`Library/Caches/TaptionEncodedMedia` `_enc` cache for file-based AV1 sources.
+Reuse requires an exact source size + modification time + duration signature;
+stale/missing/empty outputs are removed. The cache is LRU bounded to 3 entries /
+4 GiB, is included in Settings usage and Clear Cache, and leaves the original
+untouched. Connected-iPad policy proof is `7/7 PASS`. A real 4K AV1 10-second
+source encoded to `hvc1` in `13.25s`; the same-source reopen selected the identical
+`_enc` with no prompt and no second transcode. Clear Cache preserves only the
+currently selected `_enc` while reclaiming all other cache entries; the complete
+policy set passes `8/8` on `01.01.98 (230)`. Debug/Release generic builds and
+normal-app launch pass. Evidence:
+`docs/validation_evidence/optimize_av1_enc_cache_20260713.md`.
 
 - Owner idea (2026-07-11): when the app transcodes AV1 → HEVC, write the encoded
   output **once** as `<name>_enc.<ext>` (HEVC `.mov`/`.mp4`) next to the source

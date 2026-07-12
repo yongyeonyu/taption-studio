@@ -1913,7 +1913,8 @@ final class ContentViewModel: ObservableObject {
             && whisperSTT2CandidatePrewarmTask == nil
             && !modelDownloadInFlight
         let removedManagedCacheUsage = (try? TaptionManagedCacheWorkspace.clear(
-            includesE5RT: e5rtReclaimSafe
+            includesE5RT: e5rtReclaimSafe,
+            preservingEncodedMediaURL: selectedVideoURL
         )) ?? .empty
         if modelDownloadInFlight {
             logAutomation(
@@ -1945,6 +1946,13 @@ final class ContentViewModel: ObservableObject {
                 "removed_managed_cache_byte_count": .int(Int(removedManagedCacheUsage.byteCount)),
                 "removed_managed_cache_file_count": .int(removedManagedCacheUsage.fileCount),
                 "e5rt_cache_reclaim_safe": .bool(e5rtReclaimSafe),
+                "active_encoded_media_cache_preserved": .bool(
+                    selectedVideoURL.map { url in
+                        let cacheRoot = TaptionManagedCacheWorkspace.encodedMediaCacheDirectory()
+                            .standardizedFileURL.path
+                        return url.standardizedFileURL.path.hasPrefix(cacheRoot + "/")
+                    } ?? false
+                ),
                 "reclaimed_model_cache_byte_count": .int(Int(reclaimedModelCacheBytes)),
                 "recent_project_count": .int(recentProjects.count),
                 "recent_projects_cleared": .bool(true),

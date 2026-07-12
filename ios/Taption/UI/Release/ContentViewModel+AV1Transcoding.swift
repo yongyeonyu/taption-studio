@@ -29,7 +29,11 @@ extension ContentViewModel {
 
         let transcodeTask = Task { @MainActor [weak self] in
             guard let self else { return }
+            let isAccessingSource = prompt.sourceURL?.startAccessingSecurityScopedResource() == true
             defer {
+                if isAccessingSource {
+                    prompt.sourceURL?.stopAccessingSecurityScopedResource()
+                }
                 self.activeAV1TranscodeTask = nil
                 self.activeAV1TranscodeService = nil
             }
@@ -67,6 +71,16 @@ extension ContentViewModel {
                         transcodedURL: outputURL
                     )
                     : nil
+                let managedCacheOutputURL: URL?
+                if let sourceURL = prompt.sourceURL {
+                    managedCacheOutputURL = try? AV1EncodedMediaCache.store(
+                        transcodedURL: outputURL,
+                        sourceURL: sourceURL,
+                        sourceDuration: prompt.sourceDuration
+                    )
+                } else {
+                    managedCacheOutputURL = nil
+                }
                 let copiedOutputURL = self.copyForcedAV1TranscodeOutputIfNeeded(sourceURL: outputURL)
                 self.logAutomation(
                     "av1_transcode_completed",
@@ -76,6 +90,8 @@ extension ContentViewModel {
                             "filename": .string(prompt.displayName),
                             "strategy": .string(transcodeResult.strategy.rawValue),
                             "output_filename": .string(AutomationLogger.pathTail(outputURL)),
+                            "managed_cache_filename": .string(managedCacheOutputURL.map(AutomationLogger.pathTail) ?? ""),
+                            "managed_cache_stored": .bool(managedCacheOutputURL != nil),
                             "sibling_output_filename": .string(siblingOutputURL.map(AutomationLogger.pathTail) ?? ""),
                             "copied_output_filename": .string(copiedOutputURL.map(AutomationLogger.pathTail) ?? "")
                         ],
@@ -83,8 +99,12 @@ extension ContentViewModel {
                     )
                 )
 
+                let playbackURL = managedCacheOutputURL ?? outputURL
+                if managedCacheOutputURL != nil, playbackURL != outputURL {
+                    try? FileManager.default.removeItem(at: outputURL)
+                }
                 self.loadVideoDirectlyIfAllowed(
-                    from: outputURL,
+                    from: playbackURL,
                     displayName: prompt.displayName,
                     skipAV1Prompt: true
                 )
