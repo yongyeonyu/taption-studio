@@ -7110,6 +7110,10 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
                         "gesture_arbitration_wait_ms": 3,
                         "gesture_classification_window_ms": 1,
                         "visual_callback_after_lock_ms": 12,
+                        "first_move_to_pinch_scale_0p5_ms": 20,
+                        "first_move_to_pinch_scale_1p0_ms": 60,
+                        "first_move_to_pinch_scale_1p5_ms": 100,
+                        "first_move_to_pinch_scale_2p0_ms": 150,
                         "two_finger_first_decision": "pending",
                         "two_finger_first_pinch_scale_met": True,
                         "two_finger_first_pinch_distance_met": False,
@@ -7162,6 +7166,10 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
         self.assertIn('"two_finger_pending_to_first_move_ms": 3.0', result.stdout)
         self.assertIn('"gesture_classification_window_ms": 1.0', result.stdout)
         self.assertIn('"visual_callback_after_lock_ms": 12.0', result.stdout)
+        self.assertIn('"first_move_to_pinch_scale_0p5_ms": 20.0', result.stdout)
+        self.assertIn('"first_move_to_pinch_scale_1p0_ms": 60.0', result.stdout)
+        self.assertIn('"first_move_to_pinch_scale_1p5_ms": 100.0', result.stdout)
+        self.assertIn('"first_move_to_pinch_scale_2p0_ms": 150.0', result.stdout)
         self.assertIn('"two_finger_first_decision_counts": {', result.stdout)
         self.assertIn('"pinch_distance_met": 1', result.stdout)
         self.assertIn('"two_finger_locked_decision_counts": {', result.stdout)

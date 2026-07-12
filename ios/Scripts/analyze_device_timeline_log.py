@@ -8454,6 +8454,10 @@ def main() -> int:
         "gesture_arbitration_wait_ms": [],
         "gesture_classification_window_ms": [],
         "visual_callback_after_lock_ms": [],
+        "first_move_to_pinch_scale_0p5_ms": [],
+        "first_move_to_pinch_scale_1p0_ms": [],
+        "first_move_to_pinch_scale_1p5_ms": [],
+        "first_move_to_pinch_scale_2p0_ms": [],
     }
     two_finger_first_decision_counts: Counter[str] = Counter()
     two_finger_locked_decision_counts: Counter[str] = Counter()

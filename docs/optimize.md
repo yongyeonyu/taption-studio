@@ -6,7 +6,7 @@ KPD의 2026-07-11 성능 리서치를 현재 코드와 대조한 뒤, 이미 구
 ## Current measured baseline
 
 - iPad Pro 12.9-inch (6th generation), current validated Taption
-  `01.01.57 (189)`; retained dense-performance baseline was measured on
+  `01.01.58 (190)`; retained dense-performance baseline was measured on
   `01.01.40 (172)` and remains the comparison source until re-profiled.
 - dense 320-subtitle paired run, 120Hz, frame drops 0/0.
 - render spine off/on CPU p95: `100.1% -> 98.9%`.
@@ -40,11 +40,12 @@ KPD의 2026-07-11 성능 리서치를 현재 코드와 대조한 뒤, 이미 구
 - Instrument the classification window separately from visual callback time.
 - Compare a manual same-direction two-finger slice with XCUITest pinch and
   deterministic replay; do not combine their source types.
-- The XCUITest pinch trace now places `155.46ms` in classification and only
-  `0.29ms` after lock. Decision trace now shows the sole first-move blocker is
-  the `2%` scale threshold (`0.376%` first -> `2.045%` lock); distance and both
-  dominance guards already pass. Measure counterfactual crossing times before
-  changing the threshold; manual same-direction slice remains required.
+- The XCUITest pinch trace places about `159ms` in classification and `0.28ms`
+  after lock. With distance and both dominance guards already true, measured
+  scale-threshold crossings were `0.5%=8.29ms`, `1.0%=50.01ms`,
+  `1.5%=150.17ms`, and `2.0%=158.55ms`. Add slice/noise ambiguity guards before
+  selecting a lower production threshold; manual same-direction slice remains
+  required.
 
 ### 2. Subtitle editor row reuse
 

@@ -217,6 +217,7 @@ nonisolated struct TimelineTrackpadDragSummaryDiagnostic: Equatable {
     private var twoFingerDecisionSampleCount = 0
     private var firstTwoFingerDecisionTrace: TimelineTrackpadTwoFingerDecisionTrace?
     private var lockedTwoFingerDecisionTrace: TimelineTrackpadTwoFingerDecisionTrace?
+    private var pinchScaleCrossingUptimes: [Int: CFTimeInterval] = [:]
 
     init(sequenceID: Int, beganUptime: CFTimeInterval) {
         self.sequenceID = sequenceID
@@ -285,13 +286,30 @@ nonisolated struct TimelineTrackpadDragSummaryDiagnostic: Equatable {
         twoFingerPendingUptime = uptime
     }
 
-    mutating func recordTwoFingerDecisionTrace(_ trace: TimelineTrackpadTwoFingerDecisionTrace) {
+    mutating func recordTwoFingerDecisionTrace(
+        _ trace: TimelineTrackpadTwoFingerDecisionTrace,
+        at uptime: CFTimeInterval
+    ) {
         twoFingerDecisionSampleCount += 1
         if firstTwoFingerDecisionTrace == nil {
             firstTwoFingerDecisionTrace = trace
         }
         if trace.decision != .pending, lockedTwoFingerDecisionTrace == nil {
             lockedTwoFingerDecisionTrace = trace
+        }
+        guard trace.pinchDistanceMet,
+              trace.pinchCentroidDominanceMet,
+              trace.pinchVerticalDominanceMet else {
+            return
+        }
+        for (key, threshold) in [
+            (5, CGFloat(0.005)),
+            (10, CGFloat(0.010)),
+            (15, CGFloat(0.015)),
+            (20, CGFloat(0.020))
+        ]
+        where trace.scaleDelta >= threshold && pinchScaleCrossingUptimes[key] == nil {
+            pinchScaleCrossingUptimes[key] = uptime
         }
     }
 
@@ -363,6 +381,18 @@ nonisolated struct TimelineTrackpadDragSummaryDiagnostic: Equatable {
             "gesture_arbitration_wait_ms": .double(pendingToFirstMove),
             "gesture_classification_window_ms": .double(firstMoveToModeLock),
             "visual_callback_after_lock_ms": .double(modeLockToFirstPreview),
+            "first_move_to_pinch_scale_0p5_ms": .double(
+                intervalMilliseconds(from: firstMoveUptime, to: pinchScaleCrossingUptimes[5])
+            ),
+            "first_move_to_pinch_scale_1p0_ms": .double(
+                intervalMilliseconds(from: firstMoveUptime, to: pinchScaleCrossingUptimes[10])
+            ),
+            "first_move_to_pinch_scale_1p5_ms": .double(
+                intervalMilliseconds(from: firstMoveUptime, to: pinchScaleCrossingUptimes[15])
+            ),
+            "first_move_to_pinch_scale_2p0_ms": .double(
+                intervalMilliseconds(from: firstMoveUptime, to: pinchScaleCrossingUptimes[20])
+            ),
             "two_finger_decision_sample_count": .int(twoFingerDecisionSampleCount),
             "two_finger_first_decision": .string(firstTrace.map { String(describing: $0.decision) } ?? "unobserved"),
             "two_finger_first_translation_x": .double(Double(firstTrace?.translationX ?? 0)),
@@ -674,7 +704,6 @@ final class TimelineTrackpadUIView: UIView {
             beganUptime: beganUptime
         )
         diagnostic.recordTwoFingerPending(at: beganUptime)
-        diagnostic.recordTwoFingerDecisionTrace(decisionTrace)
 
         var beganFields = TimelineTrackpadLatencyDiagnostic.fields(
             sequenceID: sequenceID,
@@ -716,6 +745,7 @@ final class TimelineTrackpadUIView: UIView {
             predictedTouchCount: 0,
             at: moveUptime
         )
+        diagnostic.recordTwoFingerDecisionTrace(decisionTrace, at: moveUptime)
         diagnostic.recordGestureIntentLock(lockedUptime: moveUptime)
 
         var sliceModeFields = TimelineTrackpadLatencyDiagnostic.fields(
@@ -1056,7 +1086,10 @@ final class TimelineTrackpadUIView: UIView {
                 currentDistance: sample.distance,
                 allowsSlice: allowsTwoFingerSlice
             )
-            dragSummaryDiagnostic?.recordTwoFingerDecisionTrace(decisionTrace)
+            dragSummaryDiagnostic?.recordTwoFingerDecisionTrace(
+                decisionTrace,
+                at: currentMoveBeganUptime ?? CACurrentMediaTime()
+            )
             switch decisionTrace.decision {
             case .pending:
                 break

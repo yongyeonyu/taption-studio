@@ -7,10 +7,11 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 ## Current truth
 
 - canonical branch: `main`
-- current device-validated candidate: `01.01.57 (189)`
+- current source candidate: `01.01.58 (190)`
+- latest device-validated candidate: `01.01.58 (190)`
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
-- iPad installed app: `01.01.57 (189)`
-- next iPad app install: `01.01.58 (190)` 이상
+- iPad installed app: `01.01.58 (190)`
+- next iPad app install: `01.01.59 (191)` 이상
 - paid-upfront public release, no ads
 - public v1 device scope: iPad landscape + portrait
 - current executor/final integrator: Dex. KPD heartbeat/delegation is stopped.
@@ -75,6 +76,10 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   delta `2.97pt`; distance/centroid/vertical guards passed and only the `2%`
   scale condition failed. Lock occurred at scale `2.045%` after 17 samples;
   current-session classification window `153.39ms`.
+- pinch threshold counterfactual: on the current iPad XCUITest gesture, all
+  non-scale pinch guards had passed when scale crossed `0.5/1.0/1.5/2.0%` at
+  `8.29/50.01/150.17/158.55ms` after the first move. This is measurement only;
+  production remains at `2.0%` on build 190.
 
 ## Priority 1 — current-session device inputs
 

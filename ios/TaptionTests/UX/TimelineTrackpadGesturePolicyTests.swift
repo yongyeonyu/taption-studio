@@ -16,7 +16,8 @@ struct TimelineTrackpadGesturePolicyTests {
                 currentCentroid: CGPoint(x: 4, y: 2),
                 startDistance: 96,
                 currentDistance: 98
-            )
+            ),
+            at: 100.010
         )
         diagnostic.recordTwoFingerDecisionTrace(
             TimelineTrackpadGesturePolicy.twoFingerDecisionTrace(
@@ -24,7 +25,8 @@ struct TimelineTrackpadGesturePolicyTests {
                 currentCentroid: CGPoint(x: 2, y: 1),
                 startDistance: 96,
                 currentDistance: 99
-            )
+            ),
+            at: 100.012
         )
 
         diagnostic.recordMove(
@@ -97,6 +99,10 @@ struct TimelineTrackpadGesturePolicyTests {
         #expect(fields["two_finger_first_pinch_distance_met"] == .bool(false))
         #expect(fields["two_finger_locked_decision"] == .string("pinch"))
         #expect(fields["two_finger_locked_pinch_distance_met"] == .bool(true))
+        #expect(Self.doubleValue(fields["first_move_to_pinch_scale_0p5_ms"]) == 2)
+        #expect(Self.doubleValue(fields["first_move_to_pinch_scale_1p0_ms"]) == 2)
+        #expect(Self.doubleValue(fields["first_move_to_pinch_scale_1p5_ms"]) == 2)
+        #expect(Self.doubleValue(fields["first_move_to_pinch_scale_2p0_ms"]) == 2)
         let firstPreviewMS = Self.doubleValue(fields["touch_down_to_first_preview_ms"]) ?? -1
         let firstPreviewAliasMS = Self.doubleValue(fields["touch_first_preview_latency_ms"]) ?? -1
         #expect(firstPreviewMS > 17.9)
