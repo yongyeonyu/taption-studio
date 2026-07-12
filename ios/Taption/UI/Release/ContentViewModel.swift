@@ -398,6 +398,8 @@ final class ContentViewModel: ObservableObject {
     var pendingNLEMultisourcePlaybackAfterRuntimeReattach = false
     var pendingNLEMultisourcePlaybackAfterRuntimeReattachPreservesSelection = false
     var nlePhotoLibraryRuntimeReattachmentTask: Task<Void, Never>?
+    var progressiveClipAnalysisEditSnapshot: NLETimelineEditSnapshot?
+    var progressiveClipAnalysisSubtitlesBefore: [SubtitleSegment]?
     private var progressObserver: Any?
     private var waveformProgressObserver: Any?
 

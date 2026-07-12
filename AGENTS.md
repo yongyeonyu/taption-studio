@@ -53,15 +53,15 @@
   - project: `ios/taption.xcodeproj`
   - scheme: `Taption`
   - bundle id: `com.taption.app`
-  - current source version: `01.02.13 (245)`
+  - current source version: `01.02.14 (246)`
   - latest TestFlight checkpoint: `01.00.71` / build `128` (`VALID` / `INTERNAL_ONLY`)
   - delivery UUID: `86bbc99c-7a85-4630-8220-7cde3ddc5aab`
   - archive: `ios/Reports/Archives/Taption-01.00.71-128.xcarchive`
   - export: `ios/Reports/TestFlightExport/01.00.71-128/Taption.ipa`
   - upload log: `ios/Reports/Logs/testflight-upload-01.00.71-128.log`
-  - latest release note: `docs/release_notes/RELEASE_v01.02.13.md`
-  - latest validated installed checkpoint: `01.02.13 (245)`; VP8 WebM cancellation was observed with zero temporary leftovers; implemented VP8 route full conversion proof remains on 01.02.12 (244) and VP9 equivalent proof on 01.02.11 (243); exact Git checkpoint는 `git log -1`로 확인
-  - next iPad app install: `01.02.14 (246)` 이상
+  - latest release note: `docs/release_notes/RELEASE_v01.02.14.md`
+  - latest validated installed checkpoint: `01.02.14 (246)`; focused cut-snap/packaging/popup-state tests passed, while a real boundary-crossing popup and full large-project clip-analysis visual/performance proof remain open; exact Git checkpoint는 `git log -1`로 확인
+  - next iPad app install: `01.02.15 (247)` 이상
   - current cut-analysis contract: each resolved precision boundary is applied to the NLE timeline immediately so completed clips appear before the full scan finishes; completion performs duplicate-safe reconciliation.
   - TestFlight `VALID`와 iPad install/launch는 배포/실행 증거일 뿐 behavior proof가 아니다.
   - 최신 behavior truth는 `docs/planning_queue/ACTION_ITEMS.md`, `docs/quality_validation/test_result.md`,

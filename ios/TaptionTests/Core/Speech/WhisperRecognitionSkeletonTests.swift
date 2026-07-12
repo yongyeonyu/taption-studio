@@ -1796,7 +1796,7 @@ struct WhisperRecognitionSkeletonTests {
         let segments = controller.finalizedSegments(sourceLabel: "WhisperKit Small")
 
         #expect(sanitized[0].start == 0)
-        #expect(sanitized[0].end == 5.0)
+        #expect(sanitized[0].end == 5.5)
         #expect(sanitized[0].text == "hello")
         #expect(segments.count == 1)
         #expect(segments[0].source == "WhisperKit Small")
@@ -1842,18 +1842,18 @@ struct WhisperRecognitionSkeletonTests {
             let duration = packet.end - packet.start
             let displayGlyphCount = packet.text.filter { !$0.isWhitespace }.count
             #expect(duration >= 0.3)
-            #expect(duration <= 5.0)
+            #expect(duration <= 5.5)
             #expect(Double(displayGlyphCount) / duration <= 10.0001)
             #expect(!packet.text.contains("\n"))
             #expect(!packet.text.contains("\r"))
-            #expect(packet.text.count <= 26)
+            #expect(displayGlyphCount <= 24)
         }
         for index in sanitized.indices.dropFirst() {
             #expect(sanitized[index].start >= sanitized[index - 1].end)
         }
     }
 
-    @Test func packagingRepairsBurstAndLongRowsBeforeCommit() {
+    @Test func packagingMergesBurstsAndRepairsLongRowsBeforeCommit() {
         let jobID = UUID()
         let windowID = UUID()
         var packets: [RecognitionDraftSubtitlePacket] = []
@@ -1882,14 +1882,91 @@ struct WhisperRecognitionSkeletonTests {
 
         let sanitized = WhisperSubtitlePackagingPolicy.sanitizedDrafts(from: packets)
 
-        #expect(sanitized.count > packets.count)
+        #expect(sanitized.count < packets.count)
         #expect(sanitized.allSatisfy { $0.end > $0.start })
         #expect(sanitized.allSatisfy { $0.end - $0.start >= 0.3 - 0.001 })
-        #expect(sanitized.allSatisfy { $0.end - $0.start <= 5.0 + 0.001 })
+        #expect(sanitized.allSatisfy { $0.end - $0.start <= 5.5 + 0.001 })
         #expect(sanitized.allSatisfy { !$0.text.contains("\n") && !$0.text.contains("\r") })
         for index in sanitized.indices.dropFirst() {
             #expect(sanitized[index].start >= sanitized[index - 1].end)
         }
+    }
+
+    @Test func packagingAppliesDesktopLoRADeepProfileValues() {
+        let profile = WhisperSubtitlePackagingProfile.koreanInitial
+
+        #expect(profile.targetCompactChars == 16...20)
+        #expect(profile.hardMaxCompactChars == 24)
+        #expect(profile.hardMaxDurationSec == 5.5)
+        #expect(profile.minDurationSec == 0.3)
+        #expect(profile.maxCPS == 10)
+        #expect(profile.maxDisplayLines == 1)
+        #expect(profile.wordGapBreakSec == 0.65)
+    }
+
+    @Test func packagingRemovesEveryPeriodFromRecognizedText() throws {
+        let packet = RecognitionDraftSubtitlePacket(
+            id: UUID(),
+            jobID: UUID(),
+            windowID: UUID(),
+            start: 0,
+            end: 2,
+            text: "안녕하세요. 3.5입니다.",
+            isStable: true,
+            sequence: 1
+        )
+
+        let sanitized = WhisperSubtitlePackagingPolicy.sanitizedDrafts(from: [packet])
+
+        let only = try #require(sanitized.first)
+        #expect(only.text == "안녕하세요 35입니다")
+        #expect(sanitized.allSatisfy { !$0.text.contains(".") })
+    }
+
+    @Test func packagingMergesShortAdjacentRecognitionRowsWithoutCrossingQuestionBoundary() {
+        let jobID = UUID()
+        let windowID = UUID()
+        let rows = [
+            RecognitionDraftSubtitlePacket(
+                id: UUID(), jobID: jobID, windowID: windowID,
+                start: 0, end: 0.2, text: "아주", isStable: true, sequence: 1
+            ),
+            RecognitionDraftSubtitlePacket(
+                id: UUID(), jobID: jobID, windowID: windowID,
+                start: 0.3, end: 0.55, text: "짧은 자막", isStable: true, sequence: 2
+            ),
+            RecognitionDraftSubtitlePacket(
+                id: UUID(), jobID: jobID, windowID: windowID,
+                start: 0.6, end: 1.0, text: "맞나요?", isStable: true, sequence: 3
+            ),
+            RecognitionDraftSubtitlePacket(
+                id: UUID(), jobID: jobID, windowID: windowID,
+                start: 1.1, end: 1.5, text: "다음 답변", isStable: true, sequence: 4
+            )
+        ]
+
+        let sanitized = WhisperSubtitlePackagingPolicy.sanitizedDrafts(from: rows)
+
+        #expect(sanitized.map(\.text) == ["아주 짧은 자막 맞나요?", "다음 답변"])
+    }
+
+    @Test func packagingPrefersLearnedNaturalBreakBeforeLengthFallback() {
+        let packet = RecognitionDraftSubtitlePacket(
+            id: UUID(),
+            jobID: UUID(),
+            windowID: UUID(),
+            start: 0,
+            end: 5,
+            text: "이 차는 정말 빠른가요? 다음 도로에서 직접 확인해 보겠습니다",
+            isStable: true,
+            sequence: 1
+        )
+
+        let sanitized = WhisperSubtitlePackagingPolicy.sanitizedDrafts(from: [packet])
+
+        #expect(sanitized.count >= 2)
+        #expect(sanitized.first?.text == "이 차는 정말 빠른가요?")
+        #expect(sanitized.allSatisfy { $0.text.filter { !$0.isWhitespace }.count <= 24 })
     }
 
     @Test func desktopProfileBridgeRequiresManifestChecksumAndSourceVersion() {

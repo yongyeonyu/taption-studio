@@ -7,11 +7,11 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 ## Current truth
 
 - canonical branch: `main`
-- current source candidate: `01.02.13 (245)`
-- current candidate implementation: each resolved precision cut is merged and split into the NLE timeline immediately; final scan completion only reconciles missing/duplicate-safe boundaries
-- latest device-validated candidate: `01.02.13 (245)` install/launch and VP8 cancellation cleanup PASS with zero temporary leftovers; implemented VP8 full conversion PASS remains on build 244 and VP9 equivalent PASS on build 243; `.webm` document import, compatibility prompt and managed-cache editor open are code/focused-build proven
+- current source candidate: `01.02.14 (246)`
+- current candidate implementation: each resolved precision cut is split into the NLE timeline immediately; conflicting short captions are merged before cut-edge alignment, and expensive composition rebuild/undo registration is batched once at scan completion
+- latest device-validated candidate: `01.02.14 (246)` install/launch and focused cut-snap/packaging/popup-state tests PASS; real boundary-crossing popup plus full large-project clip-analysis visual/performance proof remain open
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
-- iPad installed app: `01.02.13 (245)`
+- iPad installed app: `01.02.14 (246)`
 - current candidate Auto Caption proof: focused connected-iPad tests `29/29`
   PASS; runtime automation `11/11` assertions, recognition progress visible at
   `0.12` and advanced to `0.28`, workflow failures `0`.
@@ -19,7 +19,7 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   snapshots and workflow failures `0`; this does not replace the full
   `01.01.65 (197)` behavior baseline.
 - current candidate WebRTC APM proof: focused physical tests `3/3 PASS`; real 180.05-second media processed in `1,804 ms` with `177` speech ranges and APM detector provenance. Visual/runtime evidence is in `docs/validation_evidence/webrtc_apm_vad_noise_suppression_20260712.md`.
-- next iPad app install: `01.02.05 (237)` 이상
+- next iPad app install: `01.02.15 (247)` 이상
 - paid-upfront public release, no ads
 - public v1 device scope: iPad landscape + portrait
 - current executor/final integrator: Dex. KPD heartbeat/delegation is stopped.
@@ -27,6 +27,20 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   `docs/validation_evidence/current_candidate_proof_v01.01.65.md`
 
 ## Priority 1 — current-session device inputs
+
+### Large-project cut alignment, popup and visible-window performance proof
+
+- Implementation in `01.02.14 (246)`: compatible short captions merge before
+  cut-edge snapping; boundary overwrite requires the action popup; progressive
+  cut publication defers composition rebuild/undo registration to one batch;
+  boundary-drag proposals no longer copy all preview subtitles.
+- Dex proof complete: connected-iPad focused tests `13/13 PASS`, install/launch
+  metadata `01.02.14 (246)`, popup host-source guard `1/1 PASS`.
+- OPEN owner/device proof: on the representative large project, cross a real
+  subtitle boundary and visually confirm the popup; run clip analysis once and
+  confirm global-canvas/timeline/editor movement stays synchronized, generated
+  SRT overlap count is zero, and composition rebuild starts once at completion.
+- Final Cut validation is intentionally deferred by owner direction.
 
 ### Manual same-direction two-finger touch latency
 

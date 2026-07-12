@@ -121,6 +121,11 @@ enum SpeakerPresentation {
 
 enum SubtitleEditorSpeakerLaneLayout {
     nonisolated static let subtitleEditorDisplayMaxLineCount = 20
+    nonisolated static let phoneSubtitleEditorDisplayMaxLineCount = 3
+
+    nonisolated static func displayMaxLineCount(isPhone: Bool) -> Int {
+        isPhone ? phoneSubtitleEditorDisplayMaxLineCount : subtitleEditorDisplayMaxLineCount
+    }
 
     nonisolated static func timeTagColumnWidth(
         fontSize: CGFloat,

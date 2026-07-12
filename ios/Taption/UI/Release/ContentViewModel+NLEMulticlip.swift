@@ -623,7 +623,11 @@ extension ContentViewModel {
     }
 
     @discardableResult
-    func splitNLEClip(_ clipID: String, atFrame splitFrame: Int) -> Bool {
+    func splitNLEClip(
+        _ clipID: String,
+        atFrame splitFrame: Int,
+        defersExpensiveMediaRefresh: Bool = false
+    ) -> Bool {
         let operationStartedAt = ProcessInfo.processInfo.systemUptime
         guard let result = NLEMulticlipTimelinePlanner.splittingClip(
             targetClipID: clipID,
@@ -655,11 +659,13 @@ extension ContentViewModel {
         nleTimelineClips = result.clips
         selectedNLEClipID = result.rightClipID
         let speechRangeCountAfter = splitWaveformSpeechRanges(atTimelineFrame: result.splitFrame)
-        let snappedSubtitleEdgeCount = snapSubtitleEdgesToNLEClipBoundary(
+        let subtitleAlignment = snapSubtitleEdgesToNLEClipBoundary(
             atTimelineFrame: result.splitFrame
         )
-        registerNLETimelineEdit(before: editSnapshotBefore, beforeSubtitles: subtitlesBefore)
-        refreshNLETimelineUnsavedChanges()
+        if !defersExpensiveMediaRefresh {
+            registerNLETimelineEdit(before: editSnapshotBefore, beforeSubtitles: subtitlesBefore)
+            refreshNLETimelineUnsavedChanges()
+        }
         refreshNLETimelinePresentation(
             focusFrame: result.splitFrame,
             sourceName: result.clips.first(where: { $0.id == result.rightClipID })?.displayName ?? videoState.sourceName,
@@ -667,12 +673,14 @@ extension ContentViewModel {
             details: videoState.details,
             sourceTimecode: videoState.sourceTimecode
         )
-        seek(toFrame: result.splitFrame, exact: true, clearsSelection: false)
-        scheduleNLEMultisourcePlayerRebuild(
-            reason: "clip_split",
-            focusFrame: result.splitFrame,
-            preservesExistingSpeechRanges: true
-        )
+        if !defersExpensiveMediaRefresh {
+            seek(toFrame: result.splitFrame, exact: true, clearsSelection: false)
+            scheduleNLEMultisourcePlayerRebuild(
+                reason: "clip_split",
+                focusFrame: result.splitFrame,
+                preservesExistingSpeechRanges: true
+            )
+        }
         logAutomation(
             "nle_clip_split",
             fields: [
@@ -684,7 +692,9 @@ extension ContentViewModel {
                 "vad_reused": .bool(true),
                 "speech_range_count_before": .int(speechRangeCountBefore),
                 "speech_range_count_after": .int(speechRangeCountAfter),
-                "snapped_subtitle_edge_count": .int(snappedSubtitleEdgeCount),
+                "snapped_subtitle_edge_count": .int(subtitleAlignment.snappedEdgeCount),
+                "merged_subtitle_count": .int(subtitleAlignment.mergedSubtitleCount),
+                "deferred_expensive_media_refresh": .bool(defersExpensiveMediaRefresh),
                 "operation_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
                 "clip_split_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
                 "status": .string("ok")
@@ -702,7 +712,10 @@ extension ContentViewModel {
     /// split changes the clip set. Frames already on a clip boundary are skipped
     /// (`splittingClip` returns nil), so re-running a scan does not duplicate splits.
     @discardableResult
-    func autoSplitNLETimelineAtConfirmedCutBoundaries(_ timelineFrames: [Int]) -> Int {
+    func autoSplitNLETimelineAtConfirmedCutBoundaries(
+        _ timelineFrames: [Int],
+        defersExpensiveMediaRefresh: Bool = false
+    ) -> Int {
         let uniqueSortedFrames = Array(Set(timelineFrames)).sorted()
         guard !uniqueSortedFrames.isEmpty else { return 0 }
         let subtitleRangesBefore = SubtitleBoundaryAdjustment.frameRangesByID(
@@ -718,7 +731,11 @@ extension ContentViewModel {
             }) else {
                 continue
             }
-            if splitNLEClip(containingClip.id, atFrame: frame) {
+            if splitNLEClip(
+                containingClip.id,
+                atFrame: frame,
+                defersExpensiveMediaRefresh: defersExpensiveMediaRefresh
+            ) {
                 splitCount += 1
             }
         }
@@ -747,10 +764,65 @@ extension ContentViewModel {
                 "snapped_subtitle_edge_count": .int(snappedSubtitleEdgeCount),
                 "snapped_subtitle_ids": .string(AutomationLogger.idList(snappedSubtitleIDs)),
                 "subtitle_snap_priority": .string("cut_exact"),
+                "deferred_expensive_media_refresh": .bool(defersExpensiveMediaRefresh),
                 "status": .string(splitCount > 0 ? "ok" : "no_split")
             ]
         )
         return splitCount
+    }
+
+    func beginProgressiveClipAnalysisEditBatch() {
+        guard progressiveClipAnalysisEditSnapshot == nil else { return }
+        progressiveClipAnalysisEditSnapshot = currentNLETimelineEditSnapshot()
+        progressiveClipAnalysisSubtitlesBefore = subtitles
+        logAutomation(
+            "clip_analysis_edit_batch_started",
+            fields: [
+                "clip_count_before": .int(nleTimelineClips.count),
+                "subtitle_count_before": .int(subtitles.count),
+                "status": .string("ok")
+            ]
+        )
+    }
+
+    func completeProgressiveClipAnalysisEditBatch(focusFrame: Int?) {
+        guard let snapshot = progressiveClipAnalysisEditSnapshot else { return }
+        let subtitlesBefore = progressiveClipAnalysisSubtitlesBefore ?? subtitles
+        progressiveClipAnalysisEditSnapshot = nil
+        progressiveClipAnalysisSubtitlesBefore = nil
+        let didChange = snapshot != currentNLETimelineEditSnapshot() || subtitlesBefore != subtitles
+        if didChange {
+            registerNLETimelineEdit(before: snapshot, beforeSubtitles: subtitlesBefore)
+            refreshNLETimelineUnsavedChanges()
+            scheduleNLEMultisourcePlayerRebuild(
+                reason: "clip_analysis_batch_completed",
+                focusFrame: focusFrame,
+                preservesExistingSpeechRanges: true
+            )
+        }
+        logAutomation(
+            "clip_analysis_edit_batch_completed",
+            fields: [
+                "clip_count_after": .int(nleTimelineClips.count),
+                "subtitle_count_after": .int(subtitles.count),
+                "single_composition_rebuild_requested": .bool(didChange),
+                "status": .string(didChange ? "ok" : "unchanged")
+            ]
+        )
+    }
+
+    func cancelProgressiveClipAnalysisEditBatch(reason: String) {
+        let hadBatch = progressiveClipAnalysisEditSnapshot != nil
+        progressiveClipAnalysisEditSnapshot = nil
+        progressiveClipAnalysisSubtitlesBefore = nil
+        guard hadBatch else { return }
+        logAutomation(
+            "clip_analysis_edit_batch_cancelled",
+            fields: [
+                "reason": .string(reason),
+                "status": .string("cancelled")
+            ]
+        )
     }
 
     /// vad-fresh-reset (owner "새로 시작하면 다시 첨부터"): collapse every video clip
@@ -809,16 +881,28 @@ extension ContentViewModel {
         return true
     }
 
+    private struct CutBoundarySubtitleAlignmentResult {
+        let snappedEdgeCount: Int
+        let mergedSubtitleCount: Int
+
+        static let empty = CutBoundarySubtitleAlignmentResult(
+            snappedEdgeCount: 0,
+            mergedSubtitleCount: 0
+        )
+    }
+
     @discardableResult
-    private func snapSubtitleEdgesToNLEClipBoundary(atTimelineFrame boundaryFrame: Int) -> Int {
-        guard subtitleAutoSnapToCutEnabled, !subtitles.isEmpty else { return 0 }
+    private func snapSubtitleEdgesToNLEClipBoundary(
+        atTimelineFrame boundaryFrame: Int
+    ) -> CutBoundarySubtitleAlignmentResult {
+        guard subtitleAutoSnapToCutEnabled, !subtitles.isEmpty else { return .empty }
         let fps = FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS)
         let totalFrames = max(
             videoState.totalFrames,
             nleTimelineClips.map(\.timelineEndFrame).max() ?? 0,
             boundaryFrame
         )
-        guard totalFrames > 1 else { return 0 }
+        guard totalFrames > 1 else { return .empty }
         let boundary = FrameClockSync.clampedFrame(boundaryFrame, totalFrames: totalFrames)
         // Cut-boundary alignment is deliberately more generous than the interactive
         // magnet threshold (owner: "컷경계에 자막이 근처에 있으면 경계 기준으로 이전,
@@ -834,6 +918,8 @@ extension ContentViewModel {
         )
         let minimumFrames = max(1, FrameClockSync.frame(for: 0.1, fps: fps, mode: .ceil))
         var snappedEdgeCount = 0
+        var changedSegmentIDs: Set<UUID> = []
+        var originalRangesByID: [UUID: ClosedRange<Int>] = [:]
         var updated: [SubtitleSegment] = []
         updated.reserveCapacity(subtitles.count)
 
@@ -844,6 +930,7 @@ extension ContentViewModel {
             }
 
             let range = FrameClockSync.segmentFrameRange(for: segment, fps: fps)
+            originalRangesByID[segment.id] = range
             var startFrame = range.lowerBound
             var endFrame = range.upperBound
 
@@ -861,6 +948,7 @@ extension ContentViewModel {
             }
 
             if startFrame != range.lowerBound || endFrame != range.upperBound {
+                changedSegmentIDs.insert(segment.id)
                 updated.append(
                     segment.updatingTiming(
                         start: FrameClockSync.time(for: startFrame, fps: fps),
@@ -872,15 +960,153 @@ extension ContentViewModel {
             }
         }
 
-        guard snappedEdgeCount > 0 else { return 0 }
+        guard snappedEdgeCount > 0 else { return .empty }
+        let reconciliation = reconcileSubtitleOverlapsCreatedByCutSnap(
+            in: updated,
+            changedSegmentIDs: changedSegmentIDs,
+            originalRangesByID: originalRangesByID,
+            fps: fps,
+            minimumFrames: minimumFrames
+        )
         let subtitleCountBeforeEdgeSnap = subtitles.count
-        subtitles = SubtitleTimelineRows.renumber(updated)
-        logNLESubtitleMutation(reason: "subtitle_edge_snap", before: subtitleCountBeforeEdgeSnap)
+        subtitles = SubtitleTimelineRows.renumber(reconciliation.subtitles)
+        logNLESubtitleMutation(
+            reason: reconciliation.mergedSubtitleCount > 0
+                ? "subtitle_merge_before_cut_edge_snap"
+                : "subtitle_edge_snap",
+            before: subtitleCountBeforeEdgeSnap
+        )
+        logAutomation(
+            "subtitle_cut_boundary_alignment_completed",
+            fields: [
+                "boundary_frame": .int(boundary),
+                "snapped_subtitle_edge_count": .int(snappedEdgeCount),
+                "merged_subtitle_count": .int(reconciliation.mergedSubtitleCount),
+                "subtitle_source_revision": .int(subtitleSourceRevision),
+                "status": .string("ok")
+            ]
+        )
         if let selectedSubtitleID,
            !subtitles.contains(where: { $0.id == selectedSubtitleID }) {
             self.selectedSubtitleID = nil
         }
-        return snappedEdgeCount
+        return CutBoundarySubtitleAlignmentResult(
+            snappedEdgeCount: snappedEdgeCount,
+            mergedSubtitleCount: reconciliation.mergedSubtitleCount
+        )
+    }
+
+    private func reconcileSubtitleOverlapsCreatedByCutSnap(
+        in subtitles: [SubtitleSegment],
+        changedSegmentIDs: Set<UUID>,
+        originalRangesByID: [UUID: ClosedRange<Int>],
+        fps: Double,
+        minimumFrames: Int
+    ) -> (subtitles: [SubtitleSegment], mergedSubtitleCount: Int) {
+        let orderedReal = subtitles.filter { !$0.isGap }.sorted {
+            if $0.start == $1.start { return $0.index < $1.index }
+            return $0.start < $1.start
+        }
+        var reconciled: [SubtitleSegment] = []
+        reconciled.reserveCapacity(orderedReal.count)
+        var removedIDs: Set<UUID> = []
+        var mergedSubtitleCount = 0
+
+        for candidate in orderedReal {
+            guard let previous = reconciled.last else {
+                reconciled.append(candidate)
+                continue
+            }
+            let previousRange = FrameClockSync.segmentFrameRange(for: previous, fps: fps)
+            let candidateRange = FrameClockSync.segmentFrameRange(for: candidate, fps: fps)
+            let wasChanged = changedSegmentIDs.contains(previous.id)
+                || changedSegmentIDs.contains(candidate.id)
+            guard wasChanged, previousRange.upperBound > candidateRange.lowerBound else {
+                reconciled.append(candidate)
+                continue
+            }
+
+            if shouldMergeCutSnappedSubtitles(previous, candidate, fps: fps) {
+                reconciled.removeLast()
+                reconciled.append(
+                    SubtitleSegment(
+                        id: previous.id,
+                        index: previous.index,
+                        start: min(previous.start, candidate.start),
+                        end: max(previous.end, candidate.end),
+                        text: [previous.text, candidate.text]
+                            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                            .filter { !$0.isEmpty }
+                            .joined(separator: " "),
+                        speaker: previous.speaker ?? candidate.speaker,
+                        speakerLineAssignments: previous.speakerLineAssignments
+                            ?? candidate.speakerLineAssignments,
+                        isGap: false,
+                        source: previous.source ?? candidate.source
+                    )
+                )
+                removedIDs.insert(candidate.id)
+                mergedSubtitleCount += 1
+                continue
+            }
+
+            // A long pair should not be merged into an unreadable caption. Revert
+            // only the edge that introduced the overlap and preserve both rows.
+            var resolvedCandidate = candidate
+            if changedSegmentIDs.contains(candidate.id),
+               let original = originalRangesByID[candidate.id],
+               original.lowerBound >= previousRange.upperBound,
+               original.upperBound >= original.lowerBound + minimumFrames {
+                resolvedCandidate = candidate.updatingTiming(
+                    start: FrameClockSync.time(for: original.lowerBound, fps: fps),
+                    end: candidate.end
+                )
+            } else if changedSegmentIDs.contains(previous.id),
+                      let original = originalRangesByID[previous.id],
+                      original.upperBound <= candidateRange.lowerBound,
+                      original.upperBound >= original.lowerBound + minimumFrames {
+                reconciled[reconciled.count - 1] = previous.updatingTiming(
+                    start: previous.start,
+                    end: FrameClockSync.time(for: original.upperBound, fps: fps)
+                )
+            }
+            reconciled.append(resolvedCandidate)
+        }
+
+        let replacementByID = Dictionary(uniqueKeysWithValues: reconciled.map { ($0.id, $0) })
+        var result: [SubtitleSegment] = []
+        result.reserveCapacity(max(0, subtitles.count - removedIDs.count))
+        for segment in subtitles {
+            if removedIDs.contains(segment.id) { continue }
+            if let replacement = replacementByID[segment.id] {
+                result.append(replacement)
+            } else {
+                result.append(segment)
+            }
+        }
+        return (result, mergedSubtitleCount)
+    }
+
+    private func shouldMergeCutSnappedSubtitles(
+        _ lhs: SubtitleSegment,
+        _ rhs: SubtitleSegment,
+        fps: Double
+    ) -> Bool {
+        if let leftSpeaker = lhs.speaker,
+           let rightSpeaker = rhs.speaker,
+           leftSpeaker != rightSpeaker {
+            return false
+        }
+        let leftCharacters = lhs.text.filter { !$0.isWhitespace }.count
+        let rightCharacters = rhs.text.filter { !$0.isWhitespace }.count
+        let leftFrames = FrameClockSync.segmentFrameRange(for: lhs, fps: fps).count
+        let rightFrames = FrameClockSync.segmentFrameRange(for: rhs, fps: fps).count
+        let microDurationFrames = max(1, FrameClockSync.frame(for: 0.3, fps: fps, mode: .ceil))
+        return leftCharacters <= 4
+            || rightCharacters <= 4
+            || leftFrames <= microDurationFrames
+            || rightFrames <= microDurationFrames
+            || leftCharacters + rightCharacters <= 24
     }
 
     private func nleClipSplitIgnoredReason(clipID: String, splitFrame: Int) -> String {
@@ -2084,7 +2310,6 @@ extension ContentViewModel {
         return fields
     }
 
-    @discardableResult
     /// Records every mutation of the `subtitles` array from NLE timeline edits so a
     /// captured log pins exactly which path emptied the track (owner C1-1: clip
     /// split/delete "전체 자막이 날라가는" data loss). `real_count` excludes silence

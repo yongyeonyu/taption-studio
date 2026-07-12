@@ -10,6 +10,8 @@
 | :--- | :--- | :--- |
 | **자막 에디터 행 / 텍스트 행** | [SubtitleEditorRowView.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UI/Release/SubtitleEditorRowView.swift) | 좌측(또는 리스트 영역)에 나열된 자막 텍스트 행 및 입력창 |
 | **자막 에디터 / 자막 에디터 패널** | [SubtitleEditorPanelView.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UI/Release/SubtitleEditorPanelView.swift) | 에디터 화면 좌측에 배치된 자막 리스트 패널. 스크롤, 자동 스크롤(Auto Scroll), 개별 자막 행들의 목록을 렌더링하고 상태를 관리하는 컨트롤러 뷰. |
+| **아이폰 자막 에디터 3줄** | `SubtitleEditorSpeakerLaneLayout.displayMaxLineCount(isPhone:)` / `SubtitleEditorRowComponents.swift` | 자막 목록을 3개로 제한한다는 뜻이 아니라, iPhone 자막 에디터에서 자막 한 항목의 본문을 최대 3행으로 표시한다는 뜻. 자막 원문 데이터와 iPad의 기존 표시 한도는 유지한다. |
+| **AI Subtitle Studio LoRA/Deep 자막 기준** | `WhisperSubtitlePackagingProfile.koreanInitial` / `WhisperSubtitlePackagingPolicy` | 자동 자막 인식 결과에만 적용하는 clean-room 후처리 정책. 현재 기준은 16자 목표, 20자 LoRA floor, 24자 hard max, 5.5초, 10 CPS, 0.65초 발화 경계이며 짧은 인접 행 합침, 자연 문장부호 경계 우선 분리, 인식 결과의 ASCII 마침표 제거를 포함한다. 실제 데스크탑 사용자 코퍼스나 비어 있는 어댑터 출력 폴더는 앱에 반입하지 않는다. |
 | **타임태그 / 시간 태그 / 타임스탬프** | `subtitleTimeTagButton` / `SubtitleEditorRowComponents.swift` | 자막 행 좌측에 표시되는 자막의 시작/종료 시각 단추 (예: `01:23.45`). 클릭하여 해당 행의 자막 시간대를 수동으로 편집 가능. |
 | **자막 세그먼트 / 타임라인 블록** | [SegmentTimelineBlockView.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UI/Release/SegmentTimelineBlockView.swift) | 우측 타임라인 영역 위에 표시되는 자막 블록(막대기) |
 | **자막 에디터 편집 모드** | `EditorMode.editingSubtitleEditor` | 자막 텍스트 행을 더블 클릭하여 자막의 텍스트 포커스를 획득한 입력 모드 |

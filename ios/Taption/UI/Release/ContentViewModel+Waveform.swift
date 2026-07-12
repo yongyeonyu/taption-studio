@@ -432,6 +432,7 @@ extension ContentViewModel {
             )
             ContinuedAnalysisTaskCoordinator.shared.begin(components: [.videoCutAnalysis])
             clipAnalysisProgress = 0
+            beginProgressiveClipAnalysisEditBatch()
             let precisionStep = clipAnalysisPrecisionStep
             let analysisPriority: TaskPriority = allowsMaximumPerformance
                 ? .userInitiated
@@ -469,7 +470,10 @@ extension ContentViewModel {
                                 totalFrames: totalFrames
                             )
                             self.refreshCutBoundaryUnsavedChanges()
-                            let splitCount = self.autoSplitNLETimelineAtConfirmedCutBoundaries([frame])
+                            let splitCount = self.autoSplitNLETimelineAtConfirmedCutBoundaries(
+                                [frame],
+                                defersExpensiveMediaRefresh: true
+                            )
                             self.logAutomation(
                                 "clip_analysis_boundary_applied_progressively",
                                 fields: [
@@ -490,6 +494,7 @@ extension ContentViewModel {
                     guard let self else { return }
                     self.clipAnalysisProgress = nil
                     guard self.videoState.totalFrames == totalFrames else {
+                        self.cancelProgressiveClipAnalysisEditBatch(reason: "stale_video")
                         self.cutBoundaryDetectionLastStatus = "clip_analysis_stale"
                         self.cutBoundaryDetectionTask = nil
                         ContinuedAnalysisTaskCoordinator.shared.finish(
@@ -510,7 +515,13 @@ extension ContentViewModel {
                     // Progressive callbacks normally applied every split already;
                     // this final pass only reconciles a callback skipped by
                     // cancellation/stale-state timing and is duplicate-safe.
-                    _ = self.autoSplitNLETimelineAtConfirmedCutBoundaries(refinedFrames)
+                    _ = self.autoSplitNLETimelineAtConfirmedCutBoundaries(
+                        refinedFrames,
+                        defersExpensiveMediaRefresh: true
+                    )
+                    self.completeProgressiveClipAnalysisEditBatch(
+                        focusFrame: refinedFrames.last
+                    )
                     let splitCount = max(0, self.nleTimelineClips.count - initialClipCount)
                     for (index, frame) in refinedFrames.enumerated() {
                         self.logAutomation(

@@ -1573,12 +1573,13 @@ nonisolated struct WhisperSubtitlePackagingProfile: Equatable, Codable, Sendable
 
     /// Sanitized aggregate learned from the desktop subtitle-packaging corpus.
     /// No transcript, audio attachment, model adapter, or user path is bundled.
-    /// The source distribution's p50/p90 compact character counts are 16/26,
-    /// p90 reading speed is 9.851 CPS, and p90 duration is 3.787 seconds.
+    /// The source distribution's p50/p90 compact character counts are 16/26;
+    /// the current desktop runtime uses a 20-character LoRA floor, a 24-character
+    /// hard cap, a 5.5-second hard duration, and a 10 CPS readability ceiling.
     static let koreanInitial = WhisperSubtitlePackagingProfile(
-        targetCompactChars: 16...22,
-        hardMaxCompactChars: 26,
-        hardMaxDurationSec: 5.0,
+        targetCompactChars: 16...20,
+        hardMaxCompactChars: 24,
+        hardMaxDurationSec: 5.5,
         minDurationSec: 0.3,
         maxCPS: 10,
         maxDisplayLines: 1,
@@ -1588,6 +1589,8 @@ nonisolated struct WhisperSubtitlePackagingProfile: Equatable, Codable, Sendable
 }
 
 nonisolated enum WhisperSubtitlePackagingPolicy {
+    private static let naturalBreakMinimumCompactChars = 9
+
     static func sanitizedDrafts(
         from packets: [RecognitionDraftSubtitlePacket],
         profile: WhisperSubtitlePackagingProfile = .koreanInitial,
@@ -1600,10 +1603,11 @@ nonisolated enum WhisperSubtitlePackagingPolicy {
             return lhs.start < rhs.start
         }
 
+        let mergedPackets = mergeLearnedShortPackets(orderedPackets, profile: profile)
         var packaged: [RecognitionDraftSubtitlePacket] = []
         var previousEnd: TimeInterval = 0
 
-        for packet in orderedPackets {
+        for packet in mergedPackets {
             let normalizedText = normalizedDisplayText(packet.text)
             guard !normalizedText.isEmpty else { continue }
 
@@ -1643,10 +1647,87 @@ nonisolated enum WhisperSubtitlePackagingPolicy {
 
     private static func normalizedDisplayText(_ text: String) -> String {
         text
+            .replacingOccurrences(of: ".", with: "")
             .components(separatedBy: .whitespacesAndNewlines)
             .filter { !$0.isEmpty }
             .joined(separator: " ")
             .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private static func mergeLearnedShortPackets(
+        _ packets: [RecognitionDraftSubtitlePacket],
+        profile: WhisperSubtitlePackagingProfile
+    ) -> [RecognitionDraftSubtitlePacket] {
+        var merged: [RecognitionDraftSubtitlePacket] = []
+        for packet in packets {
+            let normalizedText = normalizedDisplayText(packet.text)
+            guard !normalizedText.isEmpty else { continue }
+            let normalizedPacket = RecognitionDraftSubtitlePacket(
+                id: packet.id,
+                jobID: packet.jobID,
+                windowID: packet.windowID,
+                start: packet.start,
+                end: packet.end,
+                text: normalizedText,
+                speakerID: packet.speakerID,
+                isStable: packet.isStable,
+                sequence: packet.sequence
+            )
+            guard let previous = merged.last,
+                  canMerge(previous, normalizedPacket, profile: profile) else {
+                merged.append(normalizedPacket)
+                continue
+            }
+            merged[merged.count - 1] = RecognitionDraftSubtitlePacket(
+                id: previous.id,
+                jobID: previous.jobID,
+                windowID: previous.windowID,
+                start: previous.start,
+                end: max(previous.end, normalizedPacket.end),
+                text: "\(previous.text) \(normalizedPacket.text)",
+                speakerID: previous.speakerID,
+                isStable: previous.isStable && normalizedPacket.isStable,
+                sequence: previous.sequence
+            )
+        }
+        return merged
+    }
+
+    private static func canMerge(
+        _ left: RecognitionDraftSubtitlePacket,
+        _ right: RecognitionDraftSubtitlePacket,
+        profile: WhisperSubtitlePackagingProfile
+    ) -> Bool {
+        guard left.jobID == right.jobID,
+              left.speakerID == right.speakerID,
+              !hasStrongTerminalBoundary(left.text) else {
+            return false
+        }
+        let gap = right.start - left.end
+        guard gap >= 0, gap < profile.wordGapBreakSec else { return false }
+        let leftCharacters = compactCharacterCount(left.text)
+        let rightCharacters = compactCharacterCount(right.text)
+        let mergedCharacters = leftCharacters + rightCharacters
+        let mergedDuration = max(left.end, right.end) - left.start
+        guard mergedDuration <= profile.hardMaxDurationSec else { return false }
+
+        let hasMicroSide = (left.end - left.start) < profile.minDurationSec
+            || (right.end - right.start) < profile.minDurationSec
+            || leftCharacters <= max(2, Int(Double(profile.targetCompactChars.upperBound) * 0.45))
+            || rightCharacters <= max(2, Int(Double(profile.targetCompactChars.upperBound) * 0.45))
+        let characterLimit = hasMicroSide
+            ? profile.hardMaxCompactChars
+            : profile.targetCompactChars.upperBound
+        return mergedCharacters <= characterLimit
+    }
+
+    private static func hasStrongTerminalBoundary(_ text: String) -> Bool {
+        guard let last = text.last else { return false }
+        return "?!~".contains(last)
+    }
+
+    private static func compactCharacterCount(_ text: String) -> Int {
+        text.filter { !$0.isWhitespace }.count
     }
 
     private static func subtitleTextChunks(
@@ -1692,7 +1773,7 @@ nonisolated enum WhisperSubtitlePackagingPolicy {
 
             if current.isEmpty {
                 current = word
-            } else if current.count + 1 + word.count <= maximumCharacters {
+            } else if compactCharacterCount(current) + compactCharacterCount(word) <= maximumCharacters {
                 current += " " + word
             } else {
                 chunks.append(current)
@@ -1720,10 +1801,12 @@ nonisolated enum WhisperSubtitlePackagingPolicy {
         let preferredMaximum = min(hardMaximum, max(1, targetRange.upperBound))
         let preferredMinimum = min(preferredMaximum, max(1, targetRange.lowerBound))
 
+        let words = normalized.split(separator: " ").map(String.init)
         var chunks: [String] = []
         var current = ""
-        for word in normalized.split(separator: " ").map(String.init) {
-            if word.count > hardMaximum {
+        for (index, word) in words.enumerated() {
+            let wordCharacters = compactCharacterCount(word)
+            if wordCharacters > hardMaximum {
                 if !current.isEmpty {
                     chunks.append(current)
                     current = ""
@@ -1735,9 +1818,19 @@ nonisolated enum WhisperSubtitlePackagingPolicy {
                 current = word
                 continue
             }
+            let remainingCharacters = words[index...]
+                .reduce(0) { $0 + compactCharacterCount($1) }
+            if compactCharacterCount(current) >= naturalBreakMinimumCompactChars,
+               hasNaturalBreakSuffix(current),
+               remainingCharacters > 4 {
+                chunks.append(current)
+                current = word
+                continue
+            }
             let candidate = current + " " + word
-            if candidate.count <= preferredMaximum
-                || (current.count < preferredMinimum && candidate.count <= hardMaximum) {
+            let candidateCharacters = compactCharacterCount(candidate)
+            if candidateCharacters <= preferredMaximum
+                || (compactCharacterCount(current) < preferredMinimum && candidateCharacters <= hardMaximum) {
                 current = candidate
             } else {
                 chunks.append(current)
@@ -1748,6 +1841,11 @@ nonisolated enum WhisperSubtitlePackagingPolicy {
             chunks.append(current)
         }
         return chunks
+    }
+
+    private static func hasNaturalBreakSuffix(_ text: String) -> Bool {
+        guard let last = text.last else { return false }
+        return ",?!~".contains(last)
     }
 
     private static func splitLongToken(_ token: String, maximumCharacters: Int) -> [String] {
@@ -1808,7 +1906,10 @@ nonisolated enum WhisperSubtitlePackagingPolicy {
             extendsForReadability
                 ? min(
                     profile.hardMaxDurationSec,
-                    max(profile.minDurationSec, Double(chunk.count) / max(0.1, profile.maxCPS))
+                    max(
+                        profile.minDurationSec,
+                        Double(compactCharacterCount(chunk)) / max(0.1, profile.maxCPS)
+                    )
                 )
                 : profile.minDurationSec
         }

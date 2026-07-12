@@ -43,10 +43,9 @@ struct SubtitleMergeProposalActionMenuStateTests {
         #expect(state.mergeEnabled)
         #expect(state.overwriteEnabled)
         #expect(state.deleteEnabled)
-        #expect(proposal.appliesAutomaticallyAsBoundaryOverwrite)
     }
 
-    @Test func longPressProposalStillRequiresExplicitActionMenu() {
+    @Test func longPressProposalKeepsExplicitActionMenu() {
         let proposal = SubtitleSegmentMergeProposal(
             leftSegmentID: UUID(),
             rightSegmentID: UUID(),
@@ -59,7 +58,10 @@ struct SubtitleMergeProposalActionMenuStateTests {
             presentation: .segmentLongPress
         )
 
-        #expect(!proposal.appliesAutomaticallyAsBoundaryOverwrite)
+        let state = SubtitleMergeProposalActionMenuState.resolve(from: proposal)
+        #expect(state.mergeEnabled)
+        #expect(state.overwriteEnabled)
+        #expect(state.deleteEnabled)
     }
 
     @Test func selectionMenuKeepsDeleteEnabledForAnchorOnlySelection() {

@@ -2,6 +2,20 @@ import Foundation
 import Testing
 
 struct EditorCanvasPopupKeyboardCleanupSourceTests {
+    @Test func boundaryOverwriteRequestPresentsExplicitActionPopup() throws {
+        let source = try sourceFile("Taption/UI/Release/EditorCanvasView+Popups.swift")
+        let requestSource = try sourceSlice(
+            source,
+            from: "func requestSubtitleMergeProposal(_ proposal: SubtitleSegmentMergeProposal)",
+            to: "func requestSubtitleSelectionAction"
+        )
+
+        #expect(requestSource.contains("pendingSubtitleMergeProposal = proposal"))
+        #expect(requestSource.contains("subtitle_merge_proposal_popup_presented"))
+        #expect(!requestSource.contains("onOverwriteSubtitleMergeProposal(proposal)"))
+        #expect(!requestSource.contains("popup_presented\"] = .bool(false)"))
+    }
+
     @Test func nonTextPopupEntrypointsReleaseTransientKeyboardStateBeforePresentation() throws {
         let popupsSource = try sourceFile("Taption/UI/Release/EditorCanvasView+Popups.swift")
         let widgetsSource = try sourceFile("Taption/UI/Release/EditorCanvasView+Widgets.swift")

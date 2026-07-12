@@ -3,15 +3,30 @@
 ## Current verification snapshot
 
 - date: `2026-07-13`
-- validated candidate: `01.02.04 (236)`
+- validated candidate: `01.02.14 (246)`
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
-- installed app: `01.02.04 (236)`
-- release note: `docs/release_notes/RELEASE_v01.02.04.md`
+- installed app: `01.02.14 (246)`
+- release note: `docs/release_notes/RELEASE_v01.02.14.md`
 - completed baseline:
   `docs/validation_evidence/current_candidate_proof_v01.01.65.md`
 - live queue: `docs/planning_queue/ACTION_ITEMS.md`
 
-### Source and build
+### Current 01.02.14 delta proof
+
+- `git diff --check`: PASS.
+- `Scripts/validate_version.sh`: `Version OK: 01.02.14`.
+- generic iOS build: PASS,
+  `ios/Reports/Logs/cut-snap-popup-visible-edit-generic-build-246-final.log`.
+- connected-iPad focused cut-snap, progressive batch, popup-state, packaging
+  and phone-layout tests: `13/13 PASS` after one fixed-ID test correction.
+- simulator-only host-source popup guard: `1/1 PASS`; cut-snap merge/edge-revert
+  supplement: `2/2 PASS`.
+- connected-iPad build/install/launch: PASS; installed metadata and runtime log
+  both report `01.02.14 (246)`.
+- visual real-drag popup and full large-project clip-analysis synchronization /
+  performance proof remain OPEN and are not implied by the tests above.
+
+### Retained earlier source and build
 
 - `git diff --check`: PASS.
 - `Scripts/validate_version.sh`: `Version OK: 01.02.04`.
@@ -79,9 +94,9 @@
 - AV1 QoS/parallel experiments on builds 199–201 failed device proof three
   times and were removed. Build 202 retains the previous AV1 implementation;
   failed runner output is not counted as product completion.
-- the installed `01.02.04 (236)` codec-inspection proof does not replace the full
-  `01.01.65 (197)` behavior baseline. The next changed install is
-  `01.02.05 (237)` or later.
+- the historical `01.02.04 (236)` codec-inspection proof does not replace the
+  full `01.01.65 (197)` behavior baseline. After the current `01.02.14 (246)`
+  install, the next changed install is `01.02.15 (247)` or later.
 
 ### Proof boundaries still open
 
@@ -89,6 +104,8 @@
 - current-session software-keyboard owner repro;
 - real iPad-connected external-keyboard matrix;
 - owner tactile/visual feel checks;
+- real boundary-crossing overwrite popup and full large-project cut-analysis
+  global-canvas/performance proof;
 - oldest-supported-iPad Instruments A/B from `docs/optimize.md`;
 - low-end iPhone plus public Release approval;
 - model/license/account/legal gates in `ACTION_ITEMS.md`;

@@ -1426,6 +1426,111 @@ extension ContentViewModelTests {
         #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [30, 75, 120])
     }
 
+    @Test func progressiveCutBatchDefersHeavyMediaRefreshAndRegistersOneUndo() {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Progressive batch.mov",
+            duration: 4,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+
+        model.beginProgressiveClipAnalysisEditBatch()
+        #expect(model.autoSplitNLETimelineAtConfirmedCutBoundaries(
+            [30],
+            defersExpensiveMediaRefresh: true
+        ) == 1)
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [30, 120])
+        #expect(model.autoSplitNLETimelineAtConfirmedCutBoundaries(
+            [75],
+            defersExpensiveMediaRefresh: true
+        ) == 1)
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [30, 75, 120])
+        #expect(model.canUndoSubtitleEdit == false)
+
+        model.completeProgressiveClipAnalysisEditBatch(focusFrame: 75)
+
+        #expect(model.canUndoSubtitleEdit == true)
+        #expect(recorder.events.filter { $0.0 == "nle_multisource_composition_rebuild_started" }.count <= 1)
+        #expect(recorder.events.contains { event, fields in
+            event == "clip_analysis_edit_batch_completed"
+                && fields["single_composition_rebuild_requested"] == .bool(true)
+        })
+        #expect(model.undoSubtitleEdit())
+        #expect(model.nleTimelineClips.count == 1)
+    }
+
+    @Test func cutSnapMergesShortCaptionsBeforeTheirIndependentEdgesCanOverlap() throws {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Cut snap.mov",
+            duration: 4,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        let first = SubtitleSegment(index: 1, start: 1.2, end: 1.3, text: "수 있습니다.")
+        let second = SubtitleSegment(index: 2, start: 1.4, end: 1.8, text: "이 콧구멍")
+        model.subtitles = [first, second]
+        let revisionBefore = model.subtitleSourceRevision
+        let clipID = try #require(model.nleTimelineClips.first?.id)
+
+        #expect(model.splitNLEClip(clipID, atFrame: 30))
+
+        let realSubtitles = model.subtitles.filter { !$0.isGap }
+        #expect(realSubtitles.count == 1)
+        #expect(realSubtitles[0].id == first.id)
+        #expect(realSubtitles[0].text == "수 있습니다. 이 콧구멍")
+        #expect(FrameClockSync.segmentFrameRange(for: realSubtitles[0], fps: 30) == 30...54)
+        #expect(model.subtitleSourceRevision > revisionBefore)
+        #expect(SubtitleTimelineRows.overlappingSegmentIDs(for: model.subtitles, fps: 30).isEmpty)
+        #expect(recorder.events.contains { event, fields in
+            event == "subtitle_cut_boundary_alignment_completed"
+                && fields["boundary_frame"] == .int(30)
+                && fields["merged_subtitle_count"] == .int(1)
+        })
+    }
+
+    @Test func cutSnapPreservesLongCaptionsAndRevertsOnlyTheConflictingEdge() throws {
+        let model = ContentViewModel(previewMode: false)
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Long cut snap.mov",
+            duration: 4,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        let first = SubtitleSegment(
+            index: 1,
+            start: 31.0 / 30.0,
+            end: 41.0 / 30.0,
+            text: "This is a sufficiently long first caption"
+        )
+        let second = SubtitleSegment(
+            index: 2,
+            start: 42.0 / 30.0,
+            end: 55.0 / 30.0,
+            text: "This is a sufficiently long second caption"
+        )
+        model.subtitles = [first, second]
+        let clipID = try #require(model.nleTimelineClips.first?.id)
+
+        #expect(model.splitNLEClip(clipID, atFrame: 30))
+
+        let realSubtitles = model.subtitles.filter { !$0.isGap }
+        #expect(realSubtitles.count == 2)
+        #expect(FrameClockSync.segmentFrameRange(for: realSubtitles[0], fps: 30) == 30...41)
+        #expect(FrameClockSync.segmentFrameRange(for: realSubtitles[1], fps: 30) == 42...55)
+        #expect(SubtitleTimelineRows.overlappingSegmentIDs(for: model.subtitles, fps: 30).isEmpty)
+    }
+
     @Test func selectedNLEClipSplitReusesVADRangesAndRecordsUndoSnapshot() throws {
         let recorder = AutomationEventRecorder()
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in

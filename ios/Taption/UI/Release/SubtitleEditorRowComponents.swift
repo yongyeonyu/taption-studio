@@ -266,14 +266,20 @@ extension SubtitleEditorRowView {
     var displayedLineCount: Int {
         SubtitleLineDisplayPolicy.displayLines(
             for: draftText,
-            maxLines: SubtitleEditorSpeakerLaneLayout.subtitleEditorDisplayMaxLineCount
+            maxLines: subtitleEditorDisplayMaxLineCount
         ).count
+    }
+
+    var subtitleEditorDisplayMaxLineCount: Int {
+        SubtitleEditorSpeakerLaneLayout.displayMaxLineCount(
+            isPhone: UIDevice.current.userInterfaceIdiom == .phone
+        )
     }
 
     var subtitleEditorDisplayText: some View {
         let displayLines = SubtitleLineDisplayPolicy.displayLines(
             for: draftText,
-            maxLines: SubtitleEditorSpeakerLaneLayout.subtitleEditorDisplayMaxLineCount
+            maxLines: subtitleEditorDisplayMaxLineCount
         )
         return VStack(alignment: .leading, spacing: SubtitleEditorPanelLayoutMetrics.subtitleLineSpacing) {
             ForEach(Array(displayLines.enumerated()), id: \.offset) { _, line in
@@ -299,7 +305,8 @@ extension SubtitleEditorRowView {
         }
         return SubtitleEditorPanelLayoutMetrics.rowHeight(
             forDisplayedLineCount: displayedLineCount,
-            settings: editorInterfaceSettings
+            settings: editorInterfaceSettings,
+            maxLineCount: subtitleEditorDisplayMaxLineCount
         )
     }
 

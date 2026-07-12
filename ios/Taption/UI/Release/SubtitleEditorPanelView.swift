@@ -208,7 +208,8 @@ struct SubtitleEditorPanelView: View {
                                         SubtitleEditorScrollbarView(
                                             contentHeight: SubtitleEditorPanelLayoutMetrics.contentHeight(
                                                 for: subtitles,
-                                                settings: editorInterfaceSettings
+                                                settings: editorInterfaceSettings,
+                                                maxLineCount: subtitleEditorDisplayMaxLineCount
                                             ),
                                             viewportHeight: geometry.size.height,
                                             contentOffsetY: scrollOffsetY,
@@ -356,7 +357,8 @@ struct SubtitleEditorPanelView: View {
         for segment in subtitles {
             let rowHeight = SubtitleEditorPanelLayoutMetrics.rowHeight(
                 for: segment,
-                settings: editorInterfaceSettings
+                settings: editorInterfaceSettings,
+                maxLineCount: subtitleEditorDisplayMaxLineCount
             )
             let currentMaxY = currentMinY + rowHeight
             if segment.id == id {
@@ -373,7 +375,8 @@ struct SubtitleEditorPanelView: View {
             0,
             SubtitleEditorPanelLayoutMetrics.contentHeight(
                 for: subtitles,
-                settings: editorInterfaceSettings
+                settings: editorInterfaceSettings,
+                maxLineCount: subtitleEditorDisplayMaxLineCount
             ) - scrollViewportHeight
         )
         let clampedTarget = min(max(0, targetOffsetY), scaledMaximumOffsetY)
@@ -402,7 +405,8 @@ struct SubtitleEditorPanelView: View {
         for segment in subtitles {
             let rowHeight = SubtitleEditorPanelLayoutMetrics.rowHeight(
                 for: segment,
-                settings: editorInterfaceSettings
+                settings: editorInterfaceSettings,
+                maxLineCount: subtitleEditorDisplayMaxLineCount
             )
             if targetOffsetY <= runningOffsetY + rowHeight {
                 return segment.id
@@ -411,6 +415,12 @@ struct SubtitleEditorPanelView: View {
         }
 
         return subtitles.last?.id
+    }
+
+    private var subtitleEditorDisplayMaxLineCount: Int {
+        SubtitleEditorSpeakerLaneLayout.displayMaxLineCount(
+            isPhone: UIDevice.current.userInterfaceIdiom == .phone
+        )
     }
 
 

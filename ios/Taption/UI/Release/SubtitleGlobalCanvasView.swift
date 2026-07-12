@@ -24,6 +24,7 @@ struct SubtitleGlobalCanvasView: View {
     @State private var livePlaybackFrame: Int?
     @State private var livePlaybackRefreshRevision = 0
     @State private var playbackTickScratch = PlaybackTickScratchBox()
+    @State private var nleClipMutationFocusFrame: Int?
     @StateObject private var snapshotGeometryCache = SubtitleGlobalCanvasSnapshotGeometryCacheOwner()
 
     var body: some View {
@@ -34,7 +35,7 @@ struct SubtitleGlobalCanvasView: View {
             let resolvedCurrentFrame = currentFrameForRendering(totalFrames: totalFrames)
             let followsLivePlayback = followsPlaybackCentered || isPlaying || livePlaybackFrame != nil
             let previewFrame = SubtitleGlobalCanvasSnapshot.previewFrame(
-                navigationFocusFrame: navigationFocusFrame,
+                navigationFocusFrame: nleClipMutationFocusFrame ?? navigationFocusFrame,
                 currentFrame: resolvedCurrentFrame,
                 totalFrames: totalFrames,
                 followsPlaybackCentered: followsLivePlayback
@@ -84,6 +85,15 @@ struct SubtitleGlobalCanvasView: View {
             }
         }
         .frame(minHeight: 28)
+        .onChange(of: nleTimelineClips.count) { _, _ in
+            // Progressive cut analysis publishes each completed clip immediately.
+            // Follow that same frame in the global overview even when a stale
+            // navigation-focus token still exists from an earlier editor action.
+            nleClipMutationFocusFrame = videoState.currentFrame
+        }
+        .onChange(of: navigationFocusFrame) { _, _ in
+            nleClipMutationFocusFrame = nil
+        }
         .onReceive(playTimePublisher) { timeInfo in
             let frame = FrameClockSync.clampedFrame(timeInfo.currentFrame, totalFrames: max(totalFrames, 1))
             if livePlaybackFrame == frame {

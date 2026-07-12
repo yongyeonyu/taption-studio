@@ -57,6 +57,35 @@ struct SubtitleEditorPanelLayoutMetricsTests {
         #expect(SubtitleEditorPanelLayoutMetrics.rowHeight(for: multi, settings: smaller) < 54)
     }
 
+    @Test func phoneSubtitleRowsCapDisplayAndLayoutAtThreeLines() {
+        #expect(
+            SubtitleEditorSpeakerLaneLayout.displayMaxLineCount(isPhone: true) == 3
+        )
+        #expect(
+            SubtitleEditorSpeakerLaneLayout.displayMaxLineCount(isPhone: false) == 20
+        )
+
+        let subtitle = SubtitleSegment(
+            index: 1,
+            start: 0,
+            end: 2,
+            text: "One\nTwo\nThree\nFour\nFive"
+        )
+        let phoneMaxLineCount = SubtitleEditorSpeakerLaneLayout
+            .displayMaxLineCount(isPhone: true)
+
+        #expect(
+            SubtitleEditorPanelLayoutMetrics.rowHeight(
+                for: subtitle,
+                maxLineCount: phoneMaxLineCount
+            )
+                == SubtitleEditorPanelLayoutMetrics.rowHeight(
+                    forDisplayedLineCount: 3,
+                    maxLineCount: phoneMaxLineCount
+                )
+        )
+    }
+
     @Test func scrollbarThumbTracksClampedScrollOffset() {
         let metrics = SubtitleEditorScrollbarMetrics.resolve(
             contentHeight: 1_000,

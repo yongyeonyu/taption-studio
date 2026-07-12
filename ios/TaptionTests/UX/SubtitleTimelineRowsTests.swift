@@ -263,8 +263,7 @@ struct SubtitleTimelineRowsTests {
         #expect(proposal?.selectedSegmentIDs == [first.id, second.id, current.id])
         #expect(proposal?.mergeSegmentIDs.left == first.id)
         #expect(proposal?.mergeSegmentIDs.right == current.id)
-        #expect(proposal?.previewSubtitles.count == 1)
-        #expect(proposal?.previewSubtitles.first?.id == current.id)
+        #expect(proposal?.previewSubtitles.isEmpty == true)
         #expect(proposal?.proposedStartFrame == 0)
         #expect(proposal?.proposedEndFrame == 120)
     }
@@ -339,10 +338,7 @@ struct SubtitleTimelineRowsTests {
         #expect(proposal?.target == .previous)
         #expect(proposal?.coveredSegmentIDs == [second.id])
         #expect(proposal?.selectedSegmentIDs == [second.id, current.id])
-        #expect(proposal?.previewSubtitles.count == 2)
-        #expect(proposal?.previewSubtitles[0].id == first.id)
-        #expect(FrameClockSync.segmentFrameRange(for: proposal!.previewSubtitles[0], fps: 30).upperBound == 15)
-        #expect(FrameClockSync.segmentFrameRange(for: proposal!.previewSubtitles[1], fps: 30).lowerBound == 15)
+        #expect(proposal?.previewSubtitles.isEmpty == true)
         #expect(proposal?.proposedStartFrame == 15)
         #expect(proposal?.proposedEndFrame == 120)
     }
@@ -476,8 +472,7 @@ struct SubtitleTimelineRowsTests {
         #expect(proposal?.selectedSegmentIDs == [current.id, next.id, outer.id])
         #expect(proposal?.mergeSegmentIDs.left == current.id)
         #expect(proposal?.mergeSegmentIDs.right == outer.id)
-        #expect(proposal?.previewSubtitles.count == 1)
-        #expect(proposal?.previewSubtitles.first?.id == current.id)
+        #expect(proposal?.previewSubtitles.isEmpty == true)
         #expect(proposal?.proposedStartFrame == 0)
         #expect(proposal?.proposedEndFrame == 121)
     }

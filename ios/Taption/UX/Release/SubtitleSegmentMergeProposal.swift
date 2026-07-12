@@ -85,13 +85,6 @@ struct SubtitleSegmentMergeProposal: Identifiable, Equatable, Sendable {
         !isMergeOnly
     }
 
-    /// Boundary-length drags are direct manipulation. When they fully cover a
-    /// neighboring subtitle, commit the existing overwrite result immediately
-    /// instead of interrupting the drag with the merge/delete action popup.
-    var appliesAutomaticallyAsBoundaryOverwrite: Bool {
-        presentation == .boundary && allowsOverwrite
-    }
-
     static func == (lhs: SubtitleSegmentMergeProposal, rhs: SubtitleSegmentMergeProposal) -> Bool {
         lhs.leftSegmentID == rhs.leftSegmentID &&
             lhs.rightSegmentID == rhs.rightSegmentID &&
@@ -148,23 +141,24 @@ struct SubtitleSegmentMergeProposal: Identifiable, Equatable, Sendable {
         case .singleEdge:
             let allSourceRows = orderedSubtitleRows(from: subtitles)
             let sourceRows = allSourceRows.filter { !$0.isGap }
-            let previewRows = orderedRealSubtitleRows(
-                from: SubtitleBoundaryAdjustment.adjustedRows(
-                    from: sourceRows,
-                    segmentID: segmentID,
-                    edge: edge,
-                    targetFrame: targetFrame,
-                    fps: fps,
-                    totalFrames: totalFrames,
-                    behavior: behavior,
-                    enableMagnetSnapping: enableMagnetSnapping,
-                    magnetSnappingStrengthStep: magnetSnappingStrengthStep
-                )
+            // Boundary dragging only needs the resulting frame ranges to decide
+            // which neighboring rows are covered. Avoid materializing and copying
+            // every subtitle into `previewSubtitles` on every finger update; the
+            // confirmed action applies the proposal to the full source once.
+            let previewRanges = SubtitleBoundaryAdjustment.adjustedFrameRanges(
+                from: sourceRows,
+                segmentID: segmentID,
+                edge: edge,
+                targetFrame: targetFrame,
+                fps: fps,
+                totalFrames: totalFrames,
+                behavior: behavior,
+                enableMagnetSnapping: enableMagnetSnapping,
+                magnetSnappingStrengthStep: magnetSnappingStrengthStep
             )
-            let previewIDs = Set(previewRows.map(\.id))
             let coveredSegmentIDs = sourceRows
                 .map(\.id)
-                .filter { $0 != segmentID && !previewIDs.contains($0) }
+                .filter { $0 != segmentID && previewRanges[$0] == nil }
             guard !hasSilenceGapBetween(
                 segmentID: segmentID,
                 coveredSegmentIDs: coveredSegmentIDs,
@@ -173,14 +167,13 @@ struct SubtitleSegmentMergeProposal: Identifiable, Equatable, Sendable {
                 return nil
             }
             guard !coveredSegmentIDs.isEmpty,
-                  let keepSegment = previewRows.first(where: { $0.id == segmentID }) else {
+                  let keepRange = previewRanges[segmentID] else {
                 return nil
             }
             let selectedSegmentIDs = sourceRows
                 .map(\.id)
                 .filter { $0 == segmentID || coveredSegmentIDs.contains($0) }
             let selectedSegments = sourceRows.filter { selectedSegmentIDs.contains($0.id) }
-            let keepRange = FrameClockSync.segmentFrameRange(for: keepSegment, fps: fps)
             return SubtitleSegmentMergeProposal(
                 leftSegmentID: selectedSegmentIDs.first ?? segmentID,
                 rightSegmentID: selectedSegmentIDs.last ?? segmentID,
@@ -190,9 +183,9 @@ struct SubtitleSegmentMergeProposal: Identifiable, Equatable, Sendable {
                 draggedSegmentID: segmentID,
                 isMergeOnly: selectedSegments.contains(where: \.isBlankManualAddRow),
                 target: edge == .start ? .previous : .next,
-                proposedStartFrame: keepRange.lowerBound,
-                proposedEndFrame: keepRange.upperBound,
-                previewSubtitles: previewRows
+                proposedStartFrame: keepRange.startFrame,
+                proposedEndFrame: keepRange.endFrame,
+                previewSubtitles: []
             )
         case .pairedBoundary:
             return nil
@@ -276,10 +269,6 @@ struct SubtitleSegmentMergeProposal: Identifiable, Equatable, Sendable {
             }
         }
         return resolved
-    }
-
-    private static func orderedRealSubtitleRows(from subtitles: [SubtitleSegment]) -> [SubtitleSegment] {
-        orderedSubtitleRows(from: subtitles).filter { !$0.isGap }
     }
 
     private static func orderedSubtitleRows(from subtitles: [SubtitleSegment]) -> [SubtitleSegment] {

@@ -24,23 +24,29 @@ enum SubtitleEditorPanelLayoutMetrics {
 
     static func rowHeight(
         for segment: SubtitleSegment,
-        settings: EditorInterfaceSettings = EditorInterfaceSettings()
+        settings: EditorInterfaceSettings = EditorInterfaceSettings(),
+        maxLineCount: Int = SubtitleEditorSpeakerLaneLayout.subtitleEditorDisplayMaxLineCount
     ) -> CGFloat {
         guard !segment.isGap else {
             return EditorTextScaleMetrics.editorSingleLineRowHeight(for: settings)
         }
         let displayLineCount = SubtitleLineDisplayPolicy.displayLines(
             for: segment.text,
-            maxLines: SubtitleEditorSpeakerLaneLayout.subtitleEditorDisplayMaxLineCount
+            maxLines: maxLineCount
         ).count
-        return rowHeight(forDisplayedLineCount: displayLineCount, settings: settings)
+        return rowHeight(
+            forDisplayedLineCount: displayLineCount,
+            settings: settings,
+            maxLineCount: maxLineCount
+        )
     }
 
     static func rowHeight(
         forDisplayedLineCount lineCount: Int,
-        settings: EditorInterfaceSettings = EditorInterfaceSettings()
+        settings: EditorInterfaceSettings = EditorInterfaceSettings(),
+        maxLineCount: Int = SubtitleEditorSpeakerLaneLayout.subtitleEditorDisplayMaxLineCount
     ) -> CGFloat {
-        let resolvedLineCount = max(1, min(lineCount, SubtitleEditorSpeakerLaneLayout.subtitleEditorDisplayMaxLineCount))
+        let resolvedLineCount = max(1, min(lineCount, max(1, maxLineCount)))
         guard resolvedLineCount > 1 else {
             return EditorTextScaleMetrics.editorSingleLineRowHeight(for: settings)
         }
@@ -57,10 +63,15 @@ enum SubtitleEditorPanelLayoutMetrics {
 
     static func contentHeight(
         for subtitles: [SubtitleSegment],
-        settings: EditorInterfaceSettings = EditorInterfaceSettings()
+        settings: EditorInterfaceSettings = EditorInterfaceSettings(),
+        maxLineCount: Int = SubtitleEditorSpeakerLaneLayout.subtitleEditorDisplayMaxLineCount
     ) -> CGFloat {
         subtitles.reduce(0) { total, segment in
-            total + rowHeight(for: segment, settings: settings)
+            total + rowHeight(
+                for: segment,
+                settings: settings,
+                maxLineCount: maxLineCount
+            )
         }
     }
 }
