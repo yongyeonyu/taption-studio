@@ -19,6 +19,8 @@
   PASS; cursor keyboard-hide count remained `0 -> 0`.
 - iPhone simulator File, cursor/keyboard-retention and popup UI tests: `3/3`
   PASS. Connected-iPhone proof remains open until the iPhone is unlocked.
+- connected-iPad launch performance: `1/1` PASS; five AppLaunch samples, mean
+  `0.827s`, median `0.806s`, range `0.804–0.902s`.
 - connected-iPad edge policy/state/clock tests: `50/50` PASS.
 - connected-iPad clip edge integration replay: `1/1` PASS.
 - focused video-analysis Python tests: `16/16` PASS.
@@ -48,6 +50,8 @@
 - Evidence: `docs/validation_evidence/export_performance_v01.01.51.md`,
   `ios/Reports/BetaDeviceTest/export-perf-183-subtitle/`, and
   `ios/Reports/BetaDeviceTest/export-perf-183-burned-r2/`.
+- Launch evidence: `docs/validation_evidence/launch_performance_v01.01.51.md`
+  and `ios/Reports/BetaDeviceTest/launch-performance-183.xcresult`.
 
 ### Current 182 clip-strip edge auto-scroll behavior
 

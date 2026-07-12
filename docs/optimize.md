@@ -21,6 +21,8 @@ KPD의 2026-07-11 성능 리서치를 현재 코드와 대조한 뒤, 이미 구
   cue error max `3.333ms`, `3597 -> 4` frames; burned export `24.118s`, duration
   delta `0.0007s`, full decode/visual/Photos PASS. Both outputs opened in
   QuickTime and loaded as playable AVFoundation assets.
+- current iPad AppLaunch metric, five launches: mean `0.827s`, median `0.806s`,
+  range `0.804–0.902s`.
 
 ## Remaining optimization work
 
@@ -40,25 +42,20 @@ KPD의 2026-07-11 성능 리서치를 현재 코드와 대조한 뒤, 이미 구
   add a fixed-device metric test. A synthetic interval is not sufficient.
 - Gate hitch ratio and frame rate only after repeated-device variance is known.
 
-### 3. Launch latency
-
-- Measure first-frame launch on the connected iPad.
-- No runtime `dlopen`/`NSBundleLoad` use was found in the current app source.
-
-### 4. Large-media peak memory
+### 3. Large-media peak memory
 
 - Record peak resident memory for AV1 -> HEVC and large HEVC open, including
   cold/warm runs and cancellation.
 - Count VideoToolbox hardware selection and software fallback explicitly.
 - Keep the managed-cache/storage cleanup separate from transient peak memory.
 
-### 5. Subtitle editor row reuse
+### 4. Subtitle editor row reuse
 
 - The editor intentionally uses a custom `LazyVStack` for exact scroll/focus
   behavior. Prototype `List` behind a test-only flag and require scroll target,
   selection, inline edit, keyboard and large-project parity before adoption.
 
-### 6. iPhone ProMotion
+### 5. iPhone ProMotion
 
 - Add `CADisableMinimumFrameDurationOnPhone` only with the iPhone Release-target
   enablement batch. iPad CADisplayLink/preferred-frame-rate paths already exist.

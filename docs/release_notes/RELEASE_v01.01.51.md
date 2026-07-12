@@ -23,6 +23,8 @@ target remains iPad-only while the iPhone lane is under device validation.
 - connected-iPad File, cursor/keyboard and popup UI contracts: `3/3` PASS;
   cursor keyboard-hide count `0 -> 0`.
 - iPhone simulator File, cursor/keyboard and popup UI contracts: `3/3` PASS.
+- connected-iPad AppLaunch metric: `1/1` PASS; five launches, mean `0.827s`,
+  median `0.806s`, range `0.804–0.902s`.
 - connected-iPhone 14 Pro proof: pending device unlock. This candidate is not
   an iPhone public-release approval and Release remains iPad-only.
 - export performance proof: subtitle-only VFR `1.789s`, duration delta

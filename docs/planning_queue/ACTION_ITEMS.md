@@ -53,6 +53,10 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   `0.0007s`, cue error max `3.333ms`, `3597 -> 4` frames; burned export
   `24.118s`, duration delta `0.0007s`, full decode/visual/Photos PASS. Both
   outputs opened in QuickTime and loaded as playable AVFoundation assets.
+- iPad launch performance: `XCTApplicationLaunchMetric` `1/1` PASS across five
+  launches; mean `0.827s`, median `0.806s`, range `0.804–0.902s`. A regression
+  threshold remains intentionally unset until repeated-candidate variance is
+  known.
 
 ## Priority 1 — current-session device inputs
 
