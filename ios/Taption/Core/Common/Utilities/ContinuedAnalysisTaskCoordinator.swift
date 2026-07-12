@@ -8,6 +8,35 @@ nonisolated enum ContinuedAnalysisComponent: String, CaseIterable, Hashable, Sen
     case autoCaption = "auto_caption"
     case vad = "vad"
     case videoCutAnalysis = "video_cut_analysis"
+
+    var displayTitle: String {
+        switch self {
+        case .vad:
+            return "VAD"
+        case .videoCutAnalysis:
+            return "Clip Analysis"
+        case .autoCaption:
+            return "Auto Caption"
+        }
+    }
+
+    private var displayOrder: Int {
+        switch self {
+        case .vad:
+            return 0
+        case .videoCutAnalysis:
+            return 1
+        case .autoCaption:
+            return 2
+        }
+    }
+
+    static func joinedDisplayTitle(for components: Set<Self>) -> String {
+        components
+            .sorted { $0.displayOrder < $1.displayOrder }
+            .map(\.displayTitle)
+            .joined(separator: " + ")
+    }
 }
 
 @MainActor
@@ -49,6 +78,7 @@ final class ContinuedAnalysisTaskCoordinator {
         let identifier = "\(Self.submittedIdentifierPrefix).\(UUID().uuidString.lowercased())"
         sessionIdentifier = identifier
         AdaptiveResourceGovernor.shared.noteContinuedProcessingActive(true)
+        let displayTitle = ContinuedAnalysisComponent.joinedDisplayTitle(for: normalized)
 
         #if os(iOS)
         if #available(iOS 26.0, *) {
@@ -79,8 +109,8 @@ final class ContinuedAnalysisTaskCoordinator {
             }
             let request = BGContinuedProcessingTaskRequest(
                 identifier: identifier,
-                title: "Auto Caption + Video Analysis",
-                subtitle: "Recognizing speech and detecting cuts"
+                title: displayTitle,
+                subtitle: "Preparing analysis"
             )
             request.strategy = .queue
             request.requiredResources = []
@@ -178,7 +208,7 @@ final class ContinuedAnalysisTaskCoordinator {
     private func beginFallbackBackgroundTask(identifier: String) {
         guard fallbackTaskIdentifier == .invalid else { return }
         fallbackTaskIdentifier = UIApplication.shared.beginBackgroundTask(
-            withName: "Taption combined analysis"
+            withName: "Taption \(activeDisplayTitle)"
         ) { [weak self] in
             Task { @MainActor in
                 guard let self else { return }
@@ -211,7 +241,7 @@ final class ContinuedAnalysisTaskCoordinator {
            let continuedTask = continuedTask as? BGContinuedProcessingTask {
             continuedTask.progress.completedUnitCount = Int64((fraction * 1_000).rounded())
             continuedTask.updateTitle(
-                "Auto Caption + Video Analysis",
+                activeDisplayTitle,
                 subtitle: pendingComponents.isEmpty
                     ? "Finishing"
                     : "\(Int((fraction * 100).rounded()))% complete"
@@ -223,6 +253,7 @@ final class ContinuedAnalysisTaskCoordinator {
             fields: [
                 "progress_fraction": .double(fraction),
                 "pending_components": .string(componentList(pendingComponents)),
+                "display_title": .string(activeDisplayTitle),
                 "status": .string("running")
             ]
         )
@@ -266,6 +297,7 @@ final class ContinuedAnalysisTaskCoordinator {
         var fields: [String: AutomationLogValue] = [
             "identifier": .string(identifier),
             "components": .string(componentList(pendingComponents)),
+            "display_title": .string(activeDisplayTitle),
             "route": .string(route),
             "status": .string(status)
         ]
@@ -277,6 +309,11 @@ final class ContinuedAnalysisTaskCoordinator {
 
     private func componentList(_ components: Set<ContinuedAnalysisComponent>) -> String {
         components.map(\.rawValue).sorted().joined(separator: ",")
+    }
+
+    private var activeDisplayTitle: String {
+        let title = ContinuedAnalysisComponent.joinedDisplayTitle(for: pendingComponents)
+        return title.isEmpty ? "Analysis" : title
     }
 }
 

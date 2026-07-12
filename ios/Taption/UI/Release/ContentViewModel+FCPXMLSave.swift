@@ -13,7 +13,12 @@ extension ContentViewModel {
             statusMessage = AppUIStrings.fcpxmlExportNoVideoMessage
             return false
         }
-        let subtitles = correctedSubtitlesForCurrentFPS()
+        let correctedSubtitles = correctedSubtitlesForCurrentFPS()
+        let createdVideoOnlyBlankSubtitle = correctedSubtitles.isEmpty
+        let subtitles = Self.projectSubtitlesForFCPXMLSave(
+            correctedSubtitles,
+            videoDuration: video.duration
+        )
         let clips = FinalCutProjectExport.exportClips(from: nleTimelineClips)
 
         // Include the media reference (so our own reopen restores the video) when a
@@ -55,6 +60,10 @@ extension ContentViewModel {
             replaceSelectedSrtURL(with: result.srtSidecarURL)
             loadedAISSProjectURL = result.projectURL
             projectEditableFinalTrackURL = result.srtSidecarURL
+            if createdVideoOnlyBlankSubtitle, let blankSubtitle = subtitles.first {
+                self.subtitles = subtitles
+                selectedSubtitleID = blankSubtitle.id
+            }
             // fcpxml-recent-routing: tag the recent entry as an FCPXML project so
             // reopening from Recent routes to loadFCPXMLProject instead of the
             // `.aissproj` reader (which failed with AISSProjectReaderError). Use the
@@ -77,6 +86,7 @@ extension ContentViewModel {
                     "srt": .string(AutomationLogger.pathTail(result.srtSidecarURL)),
                     "clip_count": .int(result.clipCount),
                     "subtitle_count": .int(result.subtitleCount),
+                    "created_video_only_blank_subtitle": .bool(createdVideoOnlyBlankSubtitle),
                     "video_mode": .string(videoMode.rawValue),
                     "status": .string("ok")
                 ]
@@ -94,6 +104,22 @@ extension ContentViewModel {
             )
             return false
         }
+    }
+
+    nonisolated static func projectSubtitlesForFCPXMLSave(
+        _ subtitles: [SubtitleSegment],
+        videoDuration: TimeInterval
+    ) -> [SubtitleSegment] {
+        guard subtitles.isEmpty else { return subtitles }
+        return [
+            SubtitleSegment(
+                index: 1,
+                start: 0,
+                end: max(0.1, videoDuration),
+                text: "",
+                source: "video_only_project_placeholder"
+            )
+        ]
     }
 
     /// The name shown for the saved project in the Project menu / Recent list.

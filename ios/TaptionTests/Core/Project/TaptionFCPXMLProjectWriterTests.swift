@@ -83,6 +83,86 @@ struct TaptionFCPXMLProjectWriterTests {
         #expect(decoded.media?.mediaSource == "file")
     }
 
+    @Test func writesVideoOnlyProjectWithOneFullDurationBlankSubtitle() throws {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory
+            .appendingPathComponent("FCPXMLVideoOnly-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: dir) }
+
+        let src = URL(fileURLWithPath: "/tmp/video_only_source.mov")
+        let video = FinalCutProjectExportVideo(
+            fileURL: src,
+            displayName: "video_only_source.mov",
+            duration: atFrame(180),
+            fps: 30,
+            width: 1920,
+            height: 1080
+        )
+        let clips = [
+            FinalCutProjectExportClip(
+                fileURL: src,
+                displayName: "video_only_source.mov",
+                timelineStart: 0,
+                sourceStart: 0,
+                duration: lengthFrames(180)
+            )
+        ]
+        let environment = TaptionEditEnvironment(
+            editor: TaptionEditEnvironment.EditorState(
+                lastPlayheadFrame: 0,
+                selectedNLEClipID: nil,
+                subtitleStorage: "external_srt",
+                subtitleSRTPath: "VideoOnly.srt",
+                subtitleSegmentCount: 1,
+                canvasDisplay: nil
+            ),
+            media: TaptionEditEnvironment.MediaIdentity(
+                mediaSource: "file",
+                photoLibraryIdentifier: nil,
+                securityScopedBookmarkBase64: nil
+            ),
+            sttTracks: nil,
+            vad: nil
+        )
+
+        let projectSubtitles = ContentViewModel.projectSubtitlesForFCPXMLSave(
+            [],
+            videoDuration: video.duration
+        )
+        let result = try TaptionFCPXMLProjectWriter().write(
+            to: dir.appendingPathComponent("VideoOnly.fcpxml"),
+            video: video,
+            subtitles: projectSubtitles,
+            clips: clips,
+            environment: environment,
+            styleSettings: SubtitleStyleSettings()
+        )
+
+        #expect(projectSubtitles.count == 1)
+        #expect(projectSubtitles[0].start == 0)
+        #expect(projectSubtitles[0].end == video.duration)
+        #expect(projectSubtitles[0].text.isEmpty)
+        #expect(result.subtitleCount == 1)
+        #expect(result.clipCount == 1)
+        #expect(fm.fileExists(atPath: result.projectURL.path))
+        #expect(fm.fileExists(atPath: result.sidecarURL.path))
+        #expect(fm.fileExists(atPath: result.srtSidecarURL.path))
+        #expect(try String(contentsOf: result.srtSidecarURL, encoding: .utf8).isEmpty)
+
+        let xml = try String(contentsOf: result.projectURL, encoding: .utf8)
+        let reconstruction = FinalCutProjectImport.reconstruct(FinalCutProjectImport.parse(xml))
+        #expect(reconstruction.clips.count == 1)
+        #expect(reconstruction.subtitles.count == 1)
+        #expect(reconstruction.subtitles[0].start == 0)
+        #expect(abs(reconstruction.subtitles[0].end - video.duration) < (1.0 / video.fps))
+        #expect(reconstruction.subtitles[0].text.isEmpty)
+
+        let decoded = try TaptionEditEnvironment.decode(from: Data(contentsOf: result.sidecarURL))
+        #expect(decoded.editor?.subtitleSegmentCount == 1)
+        #expect(decoded.media?.mediaSource == "file")
+    }
+
     @Test func backsUpPreviousSrtAsSingleTimestampedFile() throws {
         let fm = FileManager.default
         let dir = fm.temporaryDirectory

@@ -471,6 +471,9 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
     /// `precisionStep` is the owner's −10…+10 slider (0 = tuned default): higher
     /// catches more/subtler cuts and samples finer, lower is stricter and coarser.
     /// `onProgress` reports 0…1 completion for the analysis progress bar.
+    /// `onResolvedBoundary` fires as soon as one boundary's precision window is
+    /// resolved, allowing the editor to display completed clip splits without
+    /// waiting for the remaining candidates.
     static func detectPreciseClipCuts(
         in asset: AVAsset,
         fps: Double,
@@ -481,7 +484,8 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
         precisionStep: Int = 0,
         speechRanges: [WaveformSpeechRange] = [],
         taskPriority: TaskPriority? = nil,
-        onProgress: (@Sendable (Double) -> Void)? = nil
+        onProgress: (@Sendable (Double) -> Void)? = nil,
+        onResolvedBoundary: (@Sendable (_ frame: Int, _ boundaryIndex: Int) async -> Void)? = nil
     ) async -> VideoCutBoundaryDetectionResult {
         let started = Date()
         let normalizedFPS = FrameClockSync.normalizeFPS(fps)
@@ -541,6 +545,9 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
                     speechRanges: speechRanges
                 )
             }
+            for (index, frame) in frames.enumerated() {
+                await onResolvedBoundary?(frame, index)
+            }
             onProgress?(1)
             return VideoCutBoundaryDetectionResult(
                 frames: frames,
@@ -595,35 +602,54 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
         // samples up to 2 frames apart, so sampling every OTHER frame halves the
         // precise seeks while keeping the snap within ±1 frame. The sequential
         // full scan (precision >= +5) remains the exact 1-frame path.
-        let fineFrames = Set(provisionalFrames.flatMap { frame -> [Int] in
-            let center = min(max(1, frame), clampedMaxFrame)
-            return stride(from: center - fineRadiusFrames, through: center + fineRadiusFrames, by: 2).map {
-                min(max(0, $0), clampedMaxFrame)
-            }
-        }).sorted()
-        let fineTimes = fineFrames.map { frame in
-            NSValue(time: CMTime(seconds: Double(frame) / normalizedFPS, preferredTimescale: 60_000))
-        }
-        let fineSamples = await imageSamples(
-            from: asset,
-            times: fineTimes,
-            fps: normalizedFPS,
-            requestedTimeToleranceBefore: .zero,
-            requestedTimeToleranceAfter: .zero,
-            onProgress: onProgress.map { cb in { @Sendable fraction in cb(0.6 + fraction * 0.4) } }
-        )
-        onProgress?(1)
-
+        // Resolve one candidate window at a time. Previously all fine samples
+        // were collected before any split could be applied, so the timeline
+        // stayed as one clip until analysis reached 100%. A completed window now
+        // emits immediately while later windows continue decoding.
         var refinedFrames: [Int] = []
-        for provisional in provisionalFrames {
-            let window = fineSamples.filter { abs($0.frame - provisional) <= fineRadiusFrames }
+        var fineSamplesByFrame: [Int: VideoCutBoundaryDetectionSample] = [:]
+        let candidateCount = max(1, provisionalFrames.count)
+        for (candidateIndex, provisional) in provisionalFrames.enumerated() {
+            let center = min(max(1, provisional), clampedMaxFrame)
+            let windowFrames = stride(
+                from: center - fineRadiusFrames,
+                through: center + fineRadiusFrames,
+                by: 2
+            ).map { min(max(0, $0), clampedMaxFrame) }
+            let windowTimes = Array(Set(windowFrames)).sorted().map { frame in
+                NSValue(
+                    time: CMTime(
+                        seconds: Double(frame) / normalizedFPS,
+                        preferredTimescale: 60_000
+                    )
+                )
+            }
+            let window = await imageSamples(
+                from: asset,
+                times: windowTimes,
+                fps: normalizedFPS,
+                requestedTimeToleranceBefore: .zero,
+                requestedTimeToleranceAfter: .zero,
+                onProgress: onProgress.map { callback in
+                    { @Sendable fraction in
+                        let fineFraction = (Double(candidateIndex) + fraction) / Double(candidateCount)
+                        callback(0.6 + fineFraction * 0.4)
+                    }
+                }
+            )
+            for sample in window {
+                fineSamplesByFrame[sample.frame] = sample
+            }
             let refined = VideoCutBoundaryDetectionPolicy.refinedCutFrame(from: window) ?? provisional
             let clamped = min(max(1, refined), clampedMaxFrame)
             if !refinedFrames.contains(where: { abs($0 - clamped) < minimumDistance }) {
                 refinedFrames.append(clamped)
+                await onResolvedBoundary?(clamped, refinedFrames.count - 1)
             }
         }
         refinedFrames.sort()
+        let fineSamples = fineSamplesByFrame.values.sorted { $0.frame < $1.frame }
+        onProgress?(1)
 
         let verificationResults = refinedFrames.map { frame in
             VideoCutBoundaryVerificationPolicy.verify(

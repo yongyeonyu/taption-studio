@@ -1405,6 +1405,27 @@ extension ContentViewModelTests {
         })
     }
 
+    @Test func progressiveCutApplicationPublishesEachCompletedClipImmediately() {
+        let model = ContentViewModel(previewMode: false)
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Progressive.mov",
+            duration: 4,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+
+        #expect(model.nleTimelineClips.count == 1)
+        #expect(model.autoSplitNLETimelineAtConfirmedCutBoundaries([30]) == 1)
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [30, 120])
+
+        #expect(model.autoSplitNLETimelineAtConfirmedCutBoundaries([75]) == 1)
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [30, 75, 120])
+
+        #expect(model.autoSplitNLETimelineAtConfirmedCutBoundaries([30, 75]) == 0)
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [30, 75, 120])
+    }
+
     @Test func selectedNLEClipSplitReusesVADRangesAndRecordsUndoSnapshot() throws {
         let recorder = AutomationEventRecorder()
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in

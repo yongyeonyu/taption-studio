@@ -436,6 +436,7 @@ extension ContentViewModel {
             let analysisPriority: TaskPriority = allowsMaximumPerformance
                 ? .userInitiated
                 : AdaptiveResourceGovernor.shared.currentBudget.analysisTaskPriority
+            let initialClipCount = nleTimelineClips.count
             cutBoundaryDetectionTask = Task(
                 priority: analysisPriority
             ) { [weak self] in
@@ -454,6 +455,33 @@ extension ContentViewModel {
                             ContinuedAnalysisTaskCoordinator.shared.update(
                                 .videoCutAnalysis,
                                 progress: fraction
+                            )
+                        }
+                    },
+                    onResolvedBoundary: { frame, boundaryIndex in
+                        await MainActor.run { [weak self] in
+                            guard let self,
+                                  !Task.isCancelled,
+                                  self.videoState.totalFrames == totalFrames
+                            else { return }
+                            self.timelineCutBoundaryCandidates = self.timelineCutBoundaryCandidates.merging(
+                                [TimelineCutBoundaryCandidate(frame: frame, kind: .exact)],
+                                totalFrames: totalFrames
+                            )
+                            self.refreshCutBoundaryUnsavedChanges()
+                            let splitCount = self.autoSplitNLETimelineAtConfirmedCutBoundaries([frame])
+                            self.logAutomation(
+                                "clip_analysis_boundary_applied_progressively",
+                                fields: [
+                                    "source": .string(detectionSource),
+                                    "source_name": .string(sourceName),
+                                    "boundary_index": .int(boundaryIndex),
+                                    "timeline_frame": .int(frame),
+                                    "timeline_sec": .double(Double(frame) / fps),
+                                    "split_applied": .bool(splitCount > 0),
+                                    "clip_count_after": .int(self.nleTimelineClips.count),
+                                    "status": .string("displayed")
+                                ]
                             )
                         }
                     }
@@ -479,10 +507,11 @@ extension ContentViewModel {
                         totalFrames: totalFrames
                     )
                     self.refreshCutBoundaryUnsavedChanges()
-                    var splitCount = 0
-                    if !refinedFrames.isEmpty {
-                        splitCount = self.autoSplitNLETimelineAtConfirmedCutBoundaries(refinedFrames)
-                    }
+                    // Progressive callbacks normally applied every split already;
+                    // this final pass only reconciles a callback skipped by
+                    // cancellation/stale-state timing and is duplicate-safe.
+                    _ = self.autoSplitNLETimelineAtConfirmedCutBoundaries(refinedFrames)
+                    let splitCount = max(0, self.nleTimelineClips.count - initialClipCount)
                     for (index, frame) in refinedFrames.enumerated() {
                         self.logAutomation(
                             "clip_analysis_boundary_detected",

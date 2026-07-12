@@ -170,7 +170,8 @@ nonisolated enum FinalCutProjectExport {
         mediaReferenceMode: FinalCutProjectExportMediaReferenceMode = .absolute,
         projectName: String? = nil,
         styleSettings: SubtitleStyleSettings = .desktopDefault,
-        clips: [FinalCutProjectExportClip] = []
+        clips: [FinalCutProjectExportClip] = [],
+        allowsEmptySubtitles: Bool = false
     ) throws -> String {
         // Phase 1 multiclip: when `clips` is non-empty the exporter lays the video
         // clips as the lane-0 primary storyline (offset/start/duration + gaps) and
@@ -188,14 +189,19 @@ nonisolated enum FinalCutProjectExport {
         }
 
         let renderableSubtitles = subtitles
-            .filter { !$0.isGap && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            .filter {
+                !$0.isGap && (
+                    allowsEmptySubtitles
+                        || !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                )
+            }
             .sorted {
                 if $0.start == $1.start {
                     return $0.index < $1.index
                 }
                 return $0.start < $1.start
             }
-        guard !renderableSubtitles.isEmpty else {
+        guard allowsEmptySubtitles || !renderableSubtitles.isEmpty else {
             throw FinalCutProjectExportError.noSubtitles
         }
 

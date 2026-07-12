@@ -69,6 +69,24 @@ nonisolated struct TaptionFCPXMLProjectWriter {
         )
         try srtContents.write(to: srtURL, atomically: true, encoding: .utf8)
 
+        // A freshly imported, unedited video has one full-length NLE clip. The
+        // multiclip exporter splits a connected title at every clip boundary;
+        // using the equivalent single-asset spine here preserves the owner's
+        // required one full-duration blank subtitle as exactly one row when the
+        // project is reopened. Trimmed or genuinely multiclip projects retain
+        // their explicit clip spine.
+        let fcpxmlClips: [FinalCutProjectExportClip]
+        if subtitles.count == 1,
+           subtitles[0].source == "video_only_project_placeholder",
+           clips.count == 1,
+           clips[0].timelineStart == 0,
+           clips[0].sourceStart == 0,
+           abs(clips[0].duration - video.duration) <= max(0.05, 1 / max(1, video.fps)) {
+            fcpxmlClips = []
+        } else {
+            fcpxmlClips = clips
+        }
+
         let xml = try FinalCutProjectExport.makeXML(
             video: video,
             subtitles: subtitles,
@@ -76,7 +94,8 @@ nonisolated struct TaptionFCPXMLProjectWriter {
             videoMode: videoMode,
             mediaReferenceMode: .absolute,
             styleSettings: styleSettings,
-            clips: clips
+            clips: fcpxmlClips,
+            allowsEmptySubtitles: true
         )
         try xml.write(to: fcpxmlURL, atomically: true, encoding: .utf8)
 

@@ -262,6 +262,29 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(!body.contains("self.timelineCutBoundaryCandidates.mergingDetected("))
     }
 
+    @Test func clipAnalysisDisplaysEachResolvedCutBeforeFinalReconciliation() throws {
+        let source = try sourceText("Taption/UI/Release/ContentViewModel+Waveform.swift")
+        let detectorCall = try sourceSlice(
+            in: source,
+            from: "let result = await VideoCutBoundaryBackgroundDetector.detectPreciseClipCuts(",
+            to: "                )\n                await MainActor.run { [weak self] in"
+        )
+
+        #expect(detectorCall.contains("onResolvedBoundary: { frame, boundaryIndex in"))
+        #expect(detectorCall.contains("TimelineCutBoundaryCandidate(frame: frame, kind: .exact)"))
+        #expect(detectorCall.contains("autoSplitNLETimelineAtConfirmedCutBoundaries([frame])"))
+        #expect(detectorCall.contains("clip_analysis_boundary_applied_progressively"))
+        #expect(detectorCall.contains(#""status": .string("displayed")"#))
+
+        let completion = try sourceSlice(
+            in: source,
+            from: "// Progressive callbacks normally applied every split already;",
+            to: "self.cutBoundaryDetectionLastStatus ="
+        )
+        #expect(completion.contains("autoSplitNLETimelineAtConfirmedCutBoundaries(refinedFrames)"))
+        #expect(completion.contains("nleTimelineClips.count - initialClipCount"))
+    }
+
     @Test func videoCanvasMenuIsAboveKeyboardPreservingPlaybackOverlay() throws {
         let panelSource = try sourceText("Taption/UI/Release/VideoPlayerPanelView.swift")
         let overlaySource = try sourceText("Taption/UI/Release/VideoPlayerPanelOverlays.swift")
