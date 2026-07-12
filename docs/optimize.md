@@ -137,6 +137,32 @@ do not rewrite before measuring.
 - Move decode / thumbnail / waveform off the main thread.
 - Avoid on-the-fly AV1→HEVC transcode on old devices (pre-transcode / cache).
 
+### Persistent AV1 transcode — encode once, reuse ("_enc" sibling)
+
+- Owner idea (2026-07-11): when the app transcodes AV1 → HEVC, write the encoded
+  output **once** as `<name>_enc.<ext>` (HEVC `.mov`/`.mp4`) next to the source
+  (original folder) and/or into the source's Photos album, and **reuse it on later
+  opens** instead of re-transcoding. This removes the single biggest oldest-device
+  cost — repeated AV1 software decode/transcode on chips without a hardware AV1
+  decoder.
+- On open: if a valid `<name>_enc` exists (matches the source, not stale), load it
+  and **skip transcode**. Keep the original file untouched.
+- Owner files: `AV1HEVCTranscodingService` / `ContentViewModel+AV1Transcoding`.
+  A `_HEVC` sibling-copy path already exists (see storage item KPD-053); repurpose
+  it into an **intentional, reusable `_enc` cache with reuse-detection** rather
+  than an unmanaged duplicate.
+- Must manage (or it re-creates the 13 GB storage problem):
+  - **Storage:** trades disk for speed → couple with eviction / a "manage storage"
+    surface and include `_enc` files in Clear Cache + usage accounting (ties to
+    KPD-053). Do not accumulate unbounded.
+  - **Permissions:** writing next to the source needs file-write access; writing to
+    Photos needs `PHPhotoLibrary` add authorization. Do not silently clutter the
+    user's library — make it a managed cache and/or user-visible/opt-in.
+  - **Validity:** invalidate `_enc` when the source changes (size/mtime/duration
+    mismatch) so a stale encode is never used.
+- Net: first open pays the transcode once; every later open is instant — highest
+  value on the oldest devices lacking hardware AV1 decode.
+
 ### Device-tier adaptive quality
 
 - Use existing `DeviceResourceManager` / `AdaptiveResourceGovernor` to lower
