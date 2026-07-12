@@ -132,6 +132,19 @@ evidence are recorded. Profiling-first: do not rewrite before measuring.
   hardware AV1 decoder), (d) memory pressure. Do not build a render engine before
   profiling confirms (a).
 
+Harness status (`01.02.13 (245)`):
+`Scripts/run_oldest_ipad_instruments_ab.sh` now records same-device baseline /
+candidate SwiftUI + Time Profiler traces, drives a 320-subtitle NLE playback
+fixture, and fails closed on non-iPad-7 hardware unless explicitly run as a
+rehearsal. `Scripts/analyze_instruments_trace.py` extracts Taption CPU/main-thread,
+P/E-core, SwiftUI update, hitch/hang and dominant-stack categories. Current
+iPad Pro 12.9-inch (6th generation) rehearsal classified the workload as
+`swiftui_layout`, but the candidate did not improve it: sampled CPU `+1.452pp`,
+main-thread CPU `+0.332pp`, SwiftUI updates `+8,660`, hitches/hangs unchanged at
+zero. No render-spine promotion is justified. The actual iPad 7th-generation
+trace plus scrub signpost and open/playback review remains mandatory. Evidence:
+`docs/validation_evidence/optimize_instruments_harness_rehearsal_20260713.md`.
+
 ### Media path (likely oldest-device bottleneck)
 
 Execution status (`01.01.99 (231)` candidate): local-file

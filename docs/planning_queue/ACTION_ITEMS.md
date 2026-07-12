@@ -80,22 +80,13 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   optimization backlog can be promoted.
 - Current connected iPad Pro 12.9-inch (6th generation) proves functional proxy
   generation/reuse and current-device regression safety, but is not the oldest
-  supported hardware. Keep the final oldest-device performance gate open until an
-  iPad (7th generation), iPad mini (5th generation), iPad Air (3rd generation),
-  or equivalent oldest supported tier is connected.
-
-### VP8 / VP9 audio-preserving compatibility transcode
-
-- `01.02.04 (236)` closes the real-WebM inspection gate: VP8 and VP9 FourCC,
-  `640x360`, `60fps`, `5.008s` and Opus stereo `48kHz` were parsed on the
-  connected iPad; focused tests `49/49 PASS`.
-- Keep route support `planned` until one shared libVLC decode → Apple HEVC/AAC
-  writer preserves video and audio, writes into the managed `_enc` cache and
-  proves output codec/duration/audio playback, cancellation cleanup, thermal/
-  memory behavior and same-source reuse for both codecs.
-- Do not add retired FFmpegKit. `libvpx`/`libwebm` remain optional alternatives,
-  not bundled dependencies. Evidence:
-  `docs/validation_evidence/optimize_vp8_vp9_inspection_20260713.md`.
+  supported hardware. The new fail-closed harness and current-device rehearsal
+  are recorded in
+  `docs/validation_evidence/optimize_instruments_harness_rehearsal_20260713.md`.
+  The rehearsal classified SwiftUI as dominant but rejected the candidate
+  (`CPU +1.452pp`, main-thread `+0.332pp`, SwiftUI updates `+8,660`). Keep the
+  final gate open until an iPad (7th generation, `iPad7,11` or `iPad7,12`) runs
+  the same A/B plus retained scrub signpost and manual open/playback review.
 
 ## Priority 2 — external/legal/account gates
 

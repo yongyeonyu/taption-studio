@@ -19,3 +19,6 @@ App build number: `245`
   (`ios/Reports/BetaDeviceTest/codec-transcode-cancel-vp8-245/`).
 - Focused Test Console plan/autorun tests: `47/47 PASS`
   (`ios/Reports/Logs/webm-cancel-focused.xcresult`).
+- Added a fail-closed oldest-iPad Instruments A/B harness and trace analyzer.
+  Current iPad rehearsal completed but rejected the render-spine candidate; it
+  is not oldest-device completion proof.

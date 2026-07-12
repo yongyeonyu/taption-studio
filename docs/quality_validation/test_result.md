@@ -47,10 +47,14 @@
 
 ### Current automation/optimization proof
 
-- Real VP8/VP9 WebM inspection now passes on the connected iPad. Both routes
-  remain `planned` until audio-preserving Apple HEVC/AAC `_enc` output is
-  implemented and verified. Evidence:
-  `docs/validation_evidence/optimize_vp8_vp9_inspection_20260713.md`.
+- VP8/VP9 WebM routes are implemented and connected-iPad verified for HEVC/AAC,
+  duration/audio preservation, managed `_enc` reuse, playback and cancellation
+  cleanup. Evidence:
+  `docs/validation_evidence/optimize_webm_hevc_execution_20260713.md`.
+- The oldest-device Instruments harness is implemented and current-device
+  rehearsal is fail-closed: SwiftUI was dominant, but the candidate increased
+  CPU/main-thread/SwiftUI-update counts and was not promoted. Evidence:
+  `docs/validation_evidence/optimize_instruments_harness_rehearsal_20260713.md`.
 - Existing AV1 software-codec release audit is PASS after archived C79/C80/C81/
   C85 evidence references were corrected; this does not approve VP8/VP9.
 
@@ -86,7 +90,6 @@
 - real iPad-connected external-keyboard matrix;
 - owner tactile/visual feel checks;
 - oldest-supported-iPad Instruments A/B from `docs/optimize.md`;
-- VP8/VP9 audio-preserving HEVC/AAC `_enc` execution proof;
 - low-end iPhone plus public Release approval;
 - model/license/account/legal gates in `ACTION_ITEMS.md`;
 - FCPXML external-app validation, explicitly deferred by the owner.
