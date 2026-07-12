@@ -268,6 +268,38 @@ do not rewrite before measuring.
 - Export/transcode/STT QoS is already lowered (see Performance body); extend the
   same discipline to decode / thumbnail / waveform.
 
+### Touch & Apple Pencil responsiveness
+
+- Goal: minimize **touch-to-photon p95** for scrub / boundary-drag / select /
+  Pencil. Gate on the measured `ui_touch` physical-slice touch-to-photon p95
+  (ACTION_ITEMS Priority 1) — before/after, no gesture-correctness regression.
+- **A. Capture fidelity + latency hiding:**
+  - **Coalesced touches** (`event.coalescedTouches(for:)`) — consume all sub-frame
+    samples (digitizer/Pencil up to ~240Hz) for smooth drag/scrub.
+  - **Predicted touches** (`event.predictedTouches(for:)`) — draw ahead on velocity
+    prediction to hide latency; correct on real arrival (can overshoot on sharp curves).
+  - **Pencil estimated properties** (`estimatedProperties` /
+    `touchesEstimatedPropertiesUpdated`) — react on the estimate, refine on update.
+  - **Pencil hover** (Pencil Pro / M2 iPad, `UIHoverGestureRecognizer`) —
+    pre-highlight targets before contact.
+  - Branch on `UITouch.type` (`.pencil` vs `.direct`) to tune per input type.
+- **B. Render / pipeline:**
+  - Decouple capture from render: touch updates the model, **CADisplayLink** renders.
+  - **ProMotion 120Hz** lowers input latency.
+  - Low-latency Metal (`CAMetalLayer.presentsWithTransaction`) only on a measured
+    need — A+B is usually enough for scrub/drag. PencilKit only if actually drawing.
+- **C. Don't block the touch loop:**
+  - Keep `touchesMoved` / gesture handlers **cheap** — model update only, offload
+    heavy work off-main.
+  - **Cheap hit-testing:** with the render surface, hit-test against 1D model
+    intervals (binary search), not the view tree.
+  - Gesture-recognizer tuning: `delaysTouchesBegan=false`, minimize simultaneous
+    recognizers, drop needless `cancelsTouchesInView`.
+  - Degrade non-essential render quality while a touch/Pencil is down; restore on release.
+- Taption priority: (1) coalesced+predicted on scrub/boundary-drag, (2) light
+  handlers + model-interval hit-test, (3) CADisplayLink render + 120Hz, (4) gesture
+  tuning / Pencil hover / drag-time degrade.
+
 ### Acceptance / gate
 
 - Before/after A/B on the oldest device (and the retained scrub scenario): scrub
