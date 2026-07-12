@@ -35,10 +35,9 @@ KPD의 2026-07-11 성능 리서치를 현재 코드와 대조한 뒤, 이미 구
 
 ## Remaining optimization work
 
-### 1. iPhone ProMotion
-
-- Add `CADisableMinimumFrameDurationOnPhone` only with the iPhone Release-target
-  enablement batch. iPad CADisplayLink/preferred-frame-rate paths already exist.
+No owner-free optimization item remains. iPhone ProMotion belongs to the
+owner-approved public iPhone Release enablement gate in `ACTION_ITEMS.md`, not
+the current iPad performance queue.
 
 ## Guardrails
 

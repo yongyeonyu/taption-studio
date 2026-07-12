@@ -90,6 +90,10 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   not be proven because iPad XCUITest exposed nested row text/buttons as
   non-hittable in both prototype and baseline containers. Adoption was rejected
   before performance comparison; production remains on the custom `LazyVStack`.
+- iPhone 14 Pro build 193 proof: File menu, portrait cursor-left/keyboard row
+  navigation, and landscape Settings/Subtitle Style popup budgets each passed
+  `1/1` on the connected device. Phone popup/layout/keyboard policy suites passed
+  `3/3`, `40/40`, and `52/52`. Visual captures show no viewport clipping.
 
 ## Priority 1 — current-session device inputs
 
@@ -135,16 +139,16 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 - Automated source/model proofs exist, but these tactile/visual judgments stay
   open until observed on the current build.
 
-## Priority 2 — implementable engineering work
-
-### iPhone lanes
-
-- Fix phone editor File button, cursor-left keyboard behavior and landscape
-  layout/popup budgets.
-- Keep the Release target iPad-only until owner approval and a connected
-  low-end iPhone proof cover memory, Recognition, playback and touch targets.
-
 ## Priority 3 — external/legal/account gates
+
+### iPhone public Release enablement
+
+- Current iPhone 14 Pro functional proof is complete, but public v1 remains
+  iPad-only.
+- Requires owner approval plus a connected low-end supported iPhone proof for
+  memory, Recognition, playback, thermal behavior and touch targets.
+- Only in that enablement batch add `CADisableMinimumFrameDurationOnPhone` and
+  re-run the full phone device matrix; do not change the Release target earlier.
 
 ### Medium model artifact and lifecycle gate
 

@@ -21,3 +21,8 @@ measurement-only build 192 experiment.
 - connected-iPad `SubtitleEditorFocusCenteringPolicyTests`: `3/3` PASS.
 - installed app metadata: `01.01.61 (193)`.
 - prototype source/test code diff against the pre-experiment baseline: empty.
+- connected iPhone 14 Pro installed metadata: `01.01.61 (193)`.
+- iPhone device policy tests: popup `3/3`, layout `40/40`, keyboard `52/52` PASS.
+- iPhone UI tests: File menu `1/1`, cursor-left/keyboard `1/1`, landscape
+  popup budgets `1/1` PASS, with visual captures inspected.
+- evidence: `docs/validation_evidence/iphone_lanes_v01.01.61.md`.
