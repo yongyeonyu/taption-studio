@@ -54,7 +54,7 @@
   - scheme: `Taption`
   - bundle id: `com.taption.app`
   - current source version: `01.02.14 (246)`
-  - current exact checkpoint: `f187b2442` (`main`, pushed to `origin/main`)
+  - current product-code checkpoint: `f187b2442`; docs-only handoff commits may follow, so the exact repository checkpoint is always confirmed with `git log -1`
   - latest TestFlight checkpoint: `01.00.71` / build `128` (`VALID` / `INTERNAL_ONLY`)
   - delivery UUID: `86bbc99c-7a85-4630-8220-7cde3ddc5aab`
   - archive: `ios/Reports/Archives/Taption-01.00.71-128.xcarchive`
