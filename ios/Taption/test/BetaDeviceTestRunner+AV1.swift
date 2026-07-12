@@ -99,9 +99,23 @@ extension ContentViewModel {
             return
         }
 
+        let memoryRecorder = BetaDeviceTestMemoryPeakRecorder()
+        memoryRecorder.record()
+        logAutomation(
+            MemorySnapshot.eventName,
+            fields: MemorySnapshot.capture(reason: "av1_transcode_start")
+        )
         confirmAV1Transcoding()
         let timeout = max(45, min(360, configuration.duration * 5))
-        let transcodeWait = await waitForBetaDeviceTestAV1TranscodeCompletion(timeout: timeout)
+        let transcodeWait = await waitForBetaDeviceTestAV1TranscodeCompletion(
+            timeout: timeout,
+            memoryRecorder: memoryRecorder
+        )
+        memoryRecorder.record()
+        logAutomation(
+            MemorySnapshot.eventName,
+            fields: MemorySnapshot.capture(reason: "av1_transcode_end")
+        )
         let transcodeElapsed = ProcessInfo.processInfo.systemUptime - startedUptime
         let outputURL = selectedVideoURL
         let outputCodec = await betaDeviceTestFirstVideoCodecFourCC(outputURL)
@@ -202,6 +216,7 @@ extension ContentViewModel {
         completedFields["thermal_state_end"] = .string(betaDeviceTestThermalState())
         completedFields["player_ready"] = .bool(player != nil)
         completedFields["total_frames"] = .int(videoState.totalFrames)
+        completedFields.merge(memoryRecorder.fields()) { _, latest in latest }
         completedFields["status"] = .string(outputLoaded && outputArtifactURL != nil ? "ok" : "failed")
         logAutomation("beta_device_test_completed", fields: completedFields)
         proofLogger.log("beta_device_test_completed", fields: completedFields)
@@ -302,8 +317,17 @@ extension ContentViewModel {
             return
         }
 
+        let memoryRecorder = BetaDeviceTestMemoryPeakRecorder()
+        memoryRecorder.record()
+        logAutomation(
+            MemorySnapshot.eventName,
+            fields: MemorySnapshot.capture(reason: "av1_cancel_transcode_start")
+        )
         confirmAV1Transcoding()
-        let startState = await waitForBetaDeviceTestAV1TranscodeStart(timeout: 30)
+        let startState = await waitForBetaDeviceTestAV1TranscodeStart(
+            timeout: 30,
+            memoryRecorder: memoryRecorder
+        )
         let outputURLAtCancel = startState.outputURL
         logBetaDeviceTestAssertion(
             "av1_transcode_started_before_cancel",
@@ -320,7 +344,13 @@ extension ContentViewModel {
         let settleState = await waitForBetaDeviceTestAV1CancellationSettle(
             outputURL: outputURLAtCancel,
             tempFilesBefore: tempFilesBefore,
-            timeout: 12
+            timeout: 12,
+            memoryRecorder: memoryRecorder
+        )
+        memoryRecorder.record()
+        logAutomation(
+            MemorySnapshot.eventName,
+            fields: MemorySnapshot.capture(reason: "av1_cancel_transcode_end")
         )
         let selectedURLAfterCancel = selectedVideoURL
         let selectedVideoUnchanged = selectedURLAfterCancel?.standardizedFileURL
@@ -388,6 +418,7 @@ extension ContentViewModel {
         completedFields["output_filename"] = .string(outputURLAtCancel.map(AutomationLogger.pathTail) ?? "")
         completedFields["new_temp_file_count_after_cancel"] = .int(settleState.newTempFilesAfterCancel.count)
         completedFields["thermal_state_end"] = .string(betaDeviceTestThermalState())
+        completedFields.merge(memoryRecorder.fields()) { _, latest in latest }
         completedFields["status"] = .string(passed ? "ok" : "failed")
         logAutomation("beta_device_test_completed", fields: completedFields)
         proofLogger.log("beta_device_test_completed", fields: completedFields)
@@ -404,9 +435,13 @@ extension ContentViewModel {
         return av1TranscodingPrompt != nil
     }
 
-    func waitForBetaDeviceTestAV1TranscodeCompletion(timeout: TimeInterval) async -> Bool {
+    func waitForBetaDeviceTestAV1TranscodeCompletion(
+        timeout: TimeInterval,
+        memoryRecorder: BetaDeviceTestMemoryPeakRecorder? = nil
+    ) async -> Bool {
         let deadline = ProcessInfo.processInfo.systemUptime + timeout
         while ProcessInfo.processInfo.systemUptime < deadline {
+            memoryRecorder?.record()
             if !isAV1TranscodingInProgress,
                av1TranscodingPrompt == nil,
                selectedVideoURL != nil,
@@ -420,10 +455,12 @@ extension ContentViewModel {
     }
 
     func waitForBetaDeviceTestAV1TranscodeStart(
-        timeout: TimeInterval
+        timeout: TimeInterval,
+        memoryRecorder: BetaDeviceTestMemoryPeakRecorder? = nil
     ) async -> (started: Bool, outputURL: URL?, progress: Double) {
         let deadline = ProcessInfo.processInfo.systemUptime + timeout
         while ProcessInfo.processInfo.systemUptime < deadline {
+            memoryRecorder?.record()
             let outputURL = activeAV1TranscodeService?.activeOutputURL
             if isAV1TranscodingInProgress,
                av1TranscodingPrompt == nil,
@@ -442,7 +479,8 @@ extension ContentViewModel {
     func waitForBetaDeviceTestAV1CancellationSettle(
         outputURL: URL?,
         tempFilesBefore: Set<String>,
-        timeout: TimeInterval
+        timeout: TimeInterval,
+        memoryRecorder: BetaDeviceTestMemoryPeakRecorder? = nil
     ) async -> (settled: Bool, outputExistsAfterCancel: Bool, newTempFilesAfterCancel: Set<String>) {
         let deadline = ProcessInfo.processInfo.systemUptime + timeout
         var stableSince: TimeInterval?
@@ -450,6 +488,7 @@ extension ContentViewModel {
         var latestNewTempFiles: Set<String> = []
 
         while ProcessInfo.processInfo.systemUptime < deadline {
+            memoryRecorder?.record()
             latestOutputExists = outputURL.map { FileManager.default.fileExists(atPath: $0.path) } ?? false
             latestNewTempFiles = betaDeviceTestAV1TranscodeTempFilenames().subtracting(tempFilesBefore)
             let stateCleared = !isAV1TranscodingInProgress
@@ -596,6 +635,19 @@ extension ContentViewModel {
         ], encoding: .ascii)?
             .trimmingCharacters(in: .controlCharacters.union(.whitespacesAndNewlines))
             .lowercased() ?? ""
+    }
+}
+
+@MainActor
+final class BetaDeviceTestMemoryPeakRecorder {
+    private var accumulator = MemoryPeakAccumulator()
+
+    func record() {
+        accumulator.record(PlaybackResourceSampler.memoryOnlySample())
+    }
+
+    func fields() -> [String: AutomationLogValue] {
+        accumulator.fields()
     }
 }
 #endif

@@ -7,10 +7,10 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 ## Current truth
 
 - canonical branch: `main`
-- current device-validated candidate: `01.01.51 (183)`
+- current device-validated candidate: `01.01.52 (184)`
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
-- iPad installed app: `01.01.51 (183)`
-- next iPad app install: `01.01.52 (184)` 이상
+- iPad installed app: `01.01.52 (184)`
+- next iPad app install: `01.01.53 (185)` 이상
 - paid-upfront public release, no ads
 - public v1 device scope: iPad landscape + portrait
 - current executor/final integrator: Dex. KPD heartbeat/delegation is stopped.
@@ -57,6 +57,10 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   launches; mean `0.827s`, median `0.806s`, range `0.804–0.902s`. A regression
   threshold remains intentionally unset until repeated-candidate variance is
   known.
+- 4K media peak memory: AV1 -> HEVC cold/warm peak RSS `507.0/509.3MB`, large
+  HEVC cold/warm playback peak RSS `400.6/400.6MB`; 4K AV1 cancel peak
+  `476.9MB` with temp files `0`. All AV1 thermal end states were nominal and
+  the five-run fail-closed analyzer passed.
 
 ## Priority 1 — current-session device inputs
 
@@ -116,7 +120,6 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 - Add a real interaction-level `XCTOSSignpostMetric` gate only after the
   current `PerfSignpost` vocabulary is wrapped around measurable intervals;
   a synthetic signpost test alone is not acceptance.
-- Measure first-frame launch time and large AV1/HEVC peak memory on device.
 - Keep `SubtitleEditorPanelView` on its custom `LazyVStack` until a `List`
   prototype proves scroll-position/edit-focus parity; do not switch from a
   generic benchmark alone.

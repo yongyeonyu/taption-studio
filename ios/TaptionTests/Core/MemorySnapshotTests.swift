@@ -73,4 +73,37 @@ struct MemorySnapshotTests {
             #expect(fields[key] != nil)
         }
     }
+
+    @Test func peakAccumulatorRetainsPeakAndPressureAcrossIntermediateSamples() {
+        var accumulator = MemoryPeakAccumulator()
+        accumulator.record(sample(rssMB: 200, availableMB: 4_000))
+        accumulator.record(sample(rssMB: 700, availableMB: 2_000))
+        accumulator.record(sample(rssMB: 300, availableMB: 3_000))
+
+        let summary = accumulator.summary
+        #expect(summary.sampleCount == 3)
+        #expect(summary.startRSSBytes == 200 * 1_048_576)
+        #expect(summary.peakRSSBytes == 700 * 1_048_576)
+        #expect(summary.endRSSBytes == 300 * 1_048_576)
+        #expect(summary.minimumAvailableMemoryBytes == 2_000 * 1_048_576)
+        #expect(summary.peakPressureStage == "warning")
+        #expect(accumulator.fields()["memory_rss_peak_mb"] == .double(700.0))
+    }
+
+    @Test func emptyPeakAccumulatorProducesExplicitZeroFields() {
+        let accumulator = MemoryPeakAccumulator()
+        #expect(accumulator.summary.sampleCount == 0)
+        #expect(accumulator.fields()["memory_rss_peak_bytes"] == .int(0))
+        #expect(accumulator.fields()["memory_pressure_peak_stage"] == .string("normal"))
+    }
+
+    private func sample(rssMB: Int, availableMB: Int) -> PlaybackResourceSample {
+        PlaybackResourceSample(
+            memoryBytes: 4_000 * 1_048_576,
+            availableMemoryBytes: availableMB * 1_048_576,
+            processRSSBytes: rssMB * 1_048_576,
+            processVirtualBytes: 2_000 * 1_048_576,
+            processCPUPercent: 0
+        )
+    }
 }

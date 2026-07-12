@@ -47,3 +47,73 @@ enum MemorySnapshot {
         (max(0, min(1, ratio)) * 1000).rounded() / 1000
     }
 }
+
+struct MemoryPeakSummary: Equatable, Sendable {
+    let sampleCount: Int
+    let startRSSBytes: Int
+    let peakRSSBytes: Int
+    let endRSSBytes: Int
+    let minimumAvailableMemoryBytes: Int
+    let peakPressureStage: String
+}
+
+/// Pure accumulator used by device automation to retain a real peak instead of
+/// inferring it from start/end snapshots.
+struct MemoryPeakAccumulator: Equatable, Sendable {
+    private(set) var sampleCount = 0
+    private(set) var startRSSBytes = 0
+    private(set) var peakRSSBytes = 0
+    private(set) var endRSSBytes = 0
+    private(set) var minimumAvailableMemoryBytes = 0
+    private(set) var peakPressureStage = "normal"
+
+    mutating func record(_ sample: PlaybackResourceSample) {
+        if sampleCount == 0 {
+            startRSSBytes = sample.processRSSBytes
+            minimumAvailableMemoryBytes = sample.availableMemoryBytes
+        } else {
+            minimumAvailableMemoryBytes = min(
+                minimumAvailableMemoryBytes,
+                sample.availableMemoryBytes
+            )
+        }
+        sampleCount += 1
+        peakRSSBytes = max(peakRSSBytes, sample.processRSSBytes)
+        endRSSBytes = sample.processRSSBytes
+        if Self.pressureRank(sample.pressureStage) > Self.pressureRank(peakPressureStage) {
+            peakPressureStage = sample.pressureStage
+        }
+    }
+
+    var summary: MemoryPeakSummary {
+        MemoryPeakSummary(
+            sampleCount: sampleCount,
+            startRSSBytes: startRSSBytes,
+            peakRSSBytes: peakRSSBytes,
+            endRSSBytes: endRSSBytes,
+            minimumAvailableMemoryBytes: minimumAvailableMemoryBytes,
+            peakPressureStage: peakPressureStage
+        )
+    }
+
+    func fields(prefix: String = "memory") -> [String: AutomationLogValue] {
+        let megabytes = Double(max(0, peakRSSBytes)) / 1_048_576.0
+        return [
+            "\(prefix)_sample_count": .int(sampleCount),
+            "\(prefix)_rss_start_bytes": .int(startRSSBytes),
+            "\(prefix)_rss_peak_bytes": .int(peakRSSBytes),
+            "\(prefix)_rss_peak_mb": .double((megabytes * 10).rounded() / 10),
+            "\(prefix)_rss_end_bytes": .int(endRSSBytes),
+            "\(prefix)_available_min_bytes": .int(minimumAvailableMemoryBytes),
+            "\(prefix)_pressure_peak_stage": .string(peakPressureStage)
+        ]
+    }
+
+    private static func pressureRank(_ stage: String) -> Int {
+        switch stage {
+        case "critical": return 2
+        case "warning": return 1
+        default: return 0
+        }
+    }
+}

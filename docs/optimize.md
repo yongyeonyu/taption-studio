@@ -6,7 +6,7 @@ KPD의 2026-07-11 성능 리서치를 현재 코드와 대조한 뒤, 이미 구
 ## Current measured baseline
 
 - iPad Pro 12.9-inch (6th generation), current validated Taption
-  `01.01.51 (183)`; retained dense-performance baseline was measured on
+  `01.01.52 (184)`; retained dense-performance baseline was measured on
   `01.01.40 (172)` and remains the comparison source until re-profiled.
 - dense 320-subtitle paired run, 120Hz, frame drops 0/0.
 - render spine off/on CPU p95: `100.1% -> 98.9%`.
@@ -23,6 +23,10 @@ KPD의 2026-07-11 성능 리서치를 현재 코드와 대조한 뒤, 이미 구
   QuickTime and loaded as playable AVFoundation assets.
 - current iPad AppLaunch metric, five launches: mean `0.827s`, median `0.806s`,
   range `0.804–0.902s`.
+- 4K AV1 -> HEVC cold/warm peak RSS `507.0/509.3MB`, elapsed
+  `13.104/13.087s`; large HEVC cold/warm playback peak RSS `400.6/400.6MB`.
+- 4K AV1 cancellation peak RSS `476.9MB`, temp files after cancel `0`; thermal
+  state remained nominal in all AV1 runs.
 
 ## Remaining optimization work
 
@@ -42,20 +46,13 @@ KPD의 2026-07-11 성능 리서치를 현재 코드와 대조한 뒤, 이미 구
   add a fixed-device metric test. A synthetic interval is not sufficient.
 - Gate hitch ratio and frame rate only after repeated-device variance is known.
 
-### 3. Large-media peak memory
-
-- Record peak resident memory for AV1 -> HEVC and large HEVC open, including
-  cold/warm runs and cancellation.
-- Count VideoToolbox hardware selection and software fallback explicitly.
-- Keep the managed-cache/storage cleanup separate from transient peak memory.
-
-### 4. Subtitle editor row reuse
+### 3. Subtitle editor row reuse
 
 - The editor intentionally uses a custom `LazyVStack` for exact scroll/focus
   behavior. Prototype `List` behind a test-only flag and require scroll target,
   selection, inline edit, keyboard and large-project parity before adoption.
 
-### 5. iPhone ProMotion
+### 4. iPhone ProMotion
 
 - Add `CADisableMinimumFrameDurationOnPhone` only with the iPhone Release-target
   enablement batch. iPad CADisplayLink/preferred-frame-rate paths already exist.

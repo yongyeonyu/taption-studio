@@ -3,16 +3,19 @@
 ## Current verification snapshot
 
 - date: `2026-07-12`
-- validated candidate: `01.01.51 (183)`
+- validated candidate: `01.01.52 (184)`
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
-- installed app: `01.01.51 (183)`
-- release note: `docs/release_notes/RELEASE_v01.01.51.md`
+- installed app: `01.01.52 (184)`
+- release note: `docs/release_notes/RELEASE_v01.01.52.md`
 - live queue: `docs/planning_queue/ACTION_ITEMS.md`
 
 ### Source and build
 
 - `git diff --check`: PASS.
-- `Scripts/validate_version.sh`: `Version OK: 01.01.51`.
+- `Scripts/validate_version.sh`: `Version OK: 01.01.52`.
+- connected-iPad memory accumulator tests: `7/7` PASS.
+- media-memory analyzer unit tests: `5/5` PASS; current five-run device bundle
+  PASS.
 - generic Taption build and generic `Taption Tests` build-for-testing: PASS.
 - connected-iPad compact layout/popup policy tests: `43/43` PASS.
 - connected-iPad File, cursor/keyboard-retention and popup UI tests: `3/3`
@@ -52,6 +55,17 @@
   `ios/Reports/BetaDeviceTest/export-perf-183-burned-r2/`.
 - Launch evidence: `docs/validation_evidence/launch_performance_v01.01.51.md`
   and `ios/Reports/BetaDeviceTest/launch-performance-183.xcresult`.
+
+### Current 184 media peak-memory behavior
+
+- 4K AV1 -> HEVC cold/warm: `13.104/13.087s`, peak RSS `507.0/509.3MB`,
+  software AV1 decode -> Apple VideoToolbox HEVC encode, thermal nominal.
+- 4K AV1 cancellation: peak RSS `476.9MB`, progress `0.0392`, new temp files
+  after cancel `0`, thermal nominal.
+- 4K HEVC cold/warm open and playback: `56/62` samples, peak RSS
+  `400.6/400.6MB`, player ready/keep-up, subtitle anomalies `0`.
+- Evidence: `docs/validation_evidence/media_peak_memory_v01.01.52.md` and
+  `ios/Reports/BetaDeviceTest/perf-memory-184-analysis.json`.
 
 ### Current 182 clip-strip edge auto-scroll behavior
 
