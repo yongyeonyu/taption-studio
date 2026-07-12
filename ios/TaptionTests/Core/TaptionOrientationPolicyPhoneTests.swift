@@ -20,7 +20,7 @@ struct TaptionOrientationPolicyPhoneTests {
         #expect(!mask.contains(.portraitUpsideDown))
     }
 
-    @Test func phoneHardwareKeyboardStaysLandscapeOnly() {
+    @Test func phoneHardwareKeyboardKeepsNormalOrientationOptions() {
         let mask = TaptionOrientationPolicy.supportedMask(
             for: .phone,
             hasHardwareKeyboard: true,
@@ -28,7 +28,7 @@ struct TaptionOrientationPolicyPhoneTests {
         )
 
         #expect(mask == TaptionOrientationPolicy.releaseHardwareKeyboardMask)
-        #expect(!mask.contains(.portrait))
+        #expect(mask.contains(.portrait))
     }
 
     @Test func phoneMaskMatchesPadMaskForBothKeyboardStates() {

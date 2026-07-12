@@ -72,7 +72,7 @@ extension EditorCanvasView {
     ) -> some View {
         if KeyboardNavigationOverlayPolicy.shouldUsePhoneOutsideKeyboardEditDismissOverlay(
             baseMode: baseMode,
-            keyboardHeight: keyboardHeight,
+            keyboardHeight: layoutKeyboardHeight,
             isSubtitleEditorTextFocused: isSubtitleEditorTextFocused,
             isTimelineSubtitleTextFocused: isTimelineSubtitleTextFocused,
             editingSubtitleEditorID: editingSubtitleEditorID,
@@ -80,7 +80,7 @@ extension EditorCanvasView {
         ),
            let frame = KeyboardNavigationOverlayPolicy.phoneOutsideKeyboardEditDismissFrame(
                containerSize: containerSize,
-               keyboardHeight: keyboardHeight
+               keyboardHeight: layoutKeyboardHeight
            ) {
             Color.black.opacity(0.001)
                 .frame(width: frame.width, height: frame.height)
@@ -1004,7 +1004,7 @@ extension EditorCanvasView {
                 subtitleSelectionActionState: pendingSubtitleSelectionAction,
                 playheadSliceActionState: pendingPlayheadSliceAction,
                 nleClipMergeProposal: pendingNLEClipMergeProposal,
-                keyboardHeight: keyboardHeight,
+                keyboardHeight: layoutKeyboardHeight,
                 placementSource: "editor_root",
                 logsLayout: true,
                 onCancelSubtitleSplit: cancelSubtitleSplitPopup,

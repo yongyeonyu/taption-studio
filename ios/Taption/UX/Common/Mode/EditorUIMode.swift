@@ -1,4 +1,14 @@
+import CoreGraphics
 import Foundation
+
+nonisolated enum EditorKeyboardLayoutPolicy {
+    static func effectiveSoftwareKeyboardHeight(
+        measuredHeight: CGFloat,
+        isHardwareKeyboardActive: Bool
+    ) -> CGFloat {
+        isHardwareKeyboardActive ? 0 : max(0, measuredHeight)
+    }
+}
 
 nonisolated enum EditorUIMode: Equatable, Sendable {
     case landscapeNormal
@@ -49,24 +59,29 @@ nonisolated enum EditorUIMode: Equatable, Sendable {
         baseMode: EditorWidgetLayoutMode,
         editorMode: EditorMode,
         keyboardFocus: EditorKeyboardFocusContext,
-        routesTextNavigation: Bool
+        routesTextNavigation: Bool,
+        isHardwareKeyboardActive: Bool = false
     ) -> EditorUIMode? {
         resolve(
             baseMode: baseMode,
             isEditingOrRetaining: editorMode.isEditing
                 || keyboardFocus != .none
-                || routesTextNavigation
+                || routesTextNavigation,
+            isHardwareKeyboardActive: isHardwareKeyboardActive
         )
     }
 
     static func resolve(
         baseMode: EditorWidgetLayoutMode,
-        isEditingOrRetaining: Bool
+        isEditingOrRetaining: Bool,
+        isHardwareKeyboardActive: Bool = false
     ) -> EditorUIMode? {
         switch baseMode {
         case .padLandscape:
+            if isHardwareKeyboardActive { return .landscapeNormal }
             return isEditingOrRetaining ? .landscapeEditing : .landscapeNormal
         case .padPortraitIntegrated:
+            if isHardwareKeyboardActive { return .portraitNormal }
             return isEditingOrRetaining ? .portraitEditing : .portraitNormal
         case .phonePortrait, .keyboardFocused:
             return nil

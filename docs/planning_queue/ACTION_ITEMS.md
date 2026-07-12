@@ -7,17 +7,17 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 ## Current truth
 
 - canonical branch: `main`
-- current source candidate: `01.01.75 (207)`
-- latest device-validated candidate: `01.01.75 (207)`
+- current source candidate: `01.01.79 (211)`
+- latest device-validated candidate: `01.01.79 (211)`
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
-- iPad installed app: `01.01.75 (207)`
+- iPad installed app: `01.01.79 (211)`
 - current candidate Auto Caption proof: focused connected-iPad tests `29/29`
   PASS; runtime automation `11/11` assertions, recognition progress visible at
   `0.12` and advanced to `0.28`, workflow failures `0`.
 - current candidate basic-feature proof: `23/23` assertions, four visual
   snapshots and workflow failures `0`; this does not replace the full
   `01.01.65 (197)` behavior baseline.
-- next iPad app install: `01.01.76 (208)` 이상
+- next iPad app install: `01.01.80 (212)` 이상
 - paid-upfront public release, no ads
 - public v1 device scope: iPad landscape + portrait
 - current executor/final integrator: Dex. KPD heartbeat/delegation is stopped.
@@ -44,6 +44,16 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 ### Real external keyboard matrix
 
 - Requires an actual connected hardware keyboard.
+- 2026-07-12 `01.01.77 (209)` focused device gate: source/orientation policy
+  tests `14/14` PASS, but the app reported `hardwareKeyboard 0`; the physical
+  external-keyboard UI assertion correctly failed.
+- 2026-07-12 `01.01.79 (211)` connected-keyboard proof closes the UI-layout
+  contract: `hardwareKeyboard 1`, effective layout height `0`,
+  `landscape_normal`, inline editing active, no software-keyboard landscape
+  frame; focused result `15/15` PASS. Screenshot:
+  `ios/Reports/XCResult/external-keyboard-normal-ui-211-attachments/A91CF137-EF93-497C-A1E4-E41AF24D8BF8.png`.
+- The broader key-command matrix below remains separate from this closed layout
+  regression.
 - 2026-07-12 environment audit: `AULA F108 5.0` is connected to the Mac, not
   the iPad. Do not count the Mac Bluetooth state as iPad hardware-keyboard
   proof; pair a keyboard to the iPad before running this matrix.

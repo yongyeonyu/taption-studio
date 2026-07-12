@@ -20,12 +20,12 @@ final class TaptionOrientationPolicyTests: XCTestCase {
         XCTAssertFalse(mask.contains(.portraitUpsideDown))
     }
 
-    func testPadWithHardwareKeyboardStaysLandscapeOnly() {
+    func testPadWithHardwareKeyboardKeepsNormalOrientationOptions() {
         let mask = TaptionOrientationPolicy.supportedMask(for: .pad, hasHardwareKeyboard: true)
 
         XCTAssertTrue(mask.contains(.landscapeLeft))
         XCTAssertTrue(mask.contains(.landscapeRight))
-        XCTAssertFalse(mask.contains(.portrait))
+        XCTAssertTrue(mask.contains(.portrait))
         XCTAssertFalse(mask.contains(.portraitUpsideDown))
     }
 

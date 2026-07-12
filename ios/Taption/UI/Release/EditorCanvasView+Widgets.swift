@@ -70,7 +70,7 @@ extension EditorCanvasView {
             frames[.subtitleEditor] = liftedEditorFrame
         }
 
-        guard keyboardHeight > 80,
+        guard layoutKeyboardHeight > 80,
               editingTimelineSubtitleID != nil,
               let liftedSegmentsFrame,
               let subtitleEditorFrame = widgetFrame(
@@ -103,7 +103,7 @@ extension EditorCanvasView {
         frames.merge(
             EditorWidgetLayoutBuilder.keyboardEditingFrames(
                 containerHeight: containerHeight,
-                keyboardHeight: keyboardHeight,
+                keyboardHeight: layoutKeyboardHeight,
                 topReservedHeight: topReservedHeight,
                 liftedSegmentsFrame: liftedSegmentsFrame,
                 subtitleEditorFrame: subtitleEditorFrame,
@@ -121,7 +121,7 @@ extension EditorCanvasView {
         bottomMenuFrame: CGRect?,
         containerHeight: CGFloat
     ) -> Bool {
-        keyboardHeight > 80
+        layoutKeyboardHeight > 80
             && editingTimelineSubtitleID != nil
             && (bottomMenuFrame?.width ?? 0) > containerHeight
     }
@@ -571,7 +571,7 @@ extension EditorCanvasView {
                 padLandscapeLayoutIsActive: padLandscapeLayout != nil,
                 containerHeight: containerHeight,
                 subtitleSegmentsSurfaceWidth: subtitleSegmentsSurfaceWidth,
-                keyboardHeight: keyboardHeight,
+                keyboardHeight: layoutKeyboardHeight,
                 preservesTimelineTextEditing: preservesTimelineTextEditing
             )
             let isPortraitIntegratedEditMode = editorUIMode == .portraitEditing
@@ -613,7 +613,7 @@ extension EditorCanvasView {
                     focusedEditingSubtitleID: focusedTimelineSubtitleID,
                     editorUIMode: editorUIMode,
                     keepsTouchWidgetVisibleDuringEditing: isPortraitIntegratedEditMode,
-                    isSoftwareKeyboardVisibleDuringEditing: keyboardHeight > 80 && hasKeyboardNavigationContext,
+                    isSoftwareKeyboardVisibleDuringEditing: layoutKeyboardHeight > 80 && hasKeyboardNavigationContext,
                     keyboardNavigationMode: hasKeyboardNavigationContext ? resolvedKeyboardNavigationMode : nil,
                     portraitSpecialControlColumnBottomExtension: portraitSpecialControlColumnBottomExtension,
                     showsEmbeddedTouchControls: true,
@@ -761,7 +761,7 @@ extension EditorCanvasView {
                 topReservedHeight: topReservedHeight
             )
             let locksPlaybackTransportToKeyboardEdge =
-                keyboardHeight > 80
+                layoutKeyboardHeight > 80
                 && editingTimelineSubtitleID != nil
             let playbackTransportLiftAdjustment = transportLiftAdjustment(
                 subtitleSegmentsFrame: widgetFrame(

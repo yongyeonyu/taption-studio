@@ -3,31 +3,19 @@ import UIKit
 
 nonisolated enum TaptionOrientationPolicy {
     static let releaseSoftwareKeyboardMask: UIInterfaceOrientationMask = [.landscapeLeft, .landscapeRight, .portrait]
-    static let releaseHardwareKeyboardMask: UIInterfaceOrientationMask = [.landscapeLeft, .landscapeRight]
+    static let releaseHardwareKeyboardMask: UIInterfaceOrientationMask = releaseSoftwareKeyboardMask
 
     static func supportedMask(
         for idiom: UIUserInterfaceIdiom,
         hasHardwareKeyboard: Bool = GCKeyboard.coalesced != nil,
         forcesSoftwareKeyboardOrientation: Bool = forceSoftwareKeyboardOrientationForAutomation
     ) -> UIInterfaceOrientationMask {
-        if forcesSoftwareKeyboardOrientation {
-            return releaseSoftwareKeyboardMask
-        }
-
-        switch idiom {
-        case .pad:
-            return hasHardwareKeyboard ? releaseHardwareKeyboardMask : releaseSoftwareKeyboardMask
-        case .phone:
-            // Explicit iPhone contract (Debug/internal builds today; the public
-            // Release device family stays iPad-only until the owner lifts the
-            // iPhone HOLD). Same masks as iPad: portrait + landscape with the
-            // software keyboard, landscape-only with a hardware keyboard.
-            return hasHardwareKeyboard ? releaseHardwareKeyboardMask : releaseSoftwareKeyboardMask
-        default:
-            // Any other idiom keeps the same fallback contract:
-            // hardware keyboards stay landscape-only.
-            return hasHardwareKeyboard ? releaseHardwareKeyboardMask : releaseSoftwareKeyboardMask
-        }
+        // Hardware keyboards add input/navigation only. Connecting or removing
+        // one must not rotate the app or select a different UI layout.
+        _ = idiom
+        _ = hasHardwareKeyboard
+        _ = forcesSoftwareKeyboardOrientation
+        return releaseSoftwareKeyboardMask
     }
 
     private static var forceSoftwareKeyboardOrientationForAutomation: Bool {

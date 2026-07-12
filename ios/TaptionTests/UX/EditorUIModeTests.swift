@@ -88,6 +88,41 @@ struct EditorUIModeTests {
         )
     }
 
+    @Test func hardwareKeyboardKeepsNormalLayoutWhileEditingRoutesStayActive() {
+        let segmentID = UUID()
+
+        #expect(
+            EditorUIMode.resolve(
+                baseMode: .padLandscape,
+                editorMode: .editingTimeline(segmentID: segmentID),
+                keyboardFocus: .timeline,
+                routesTextNavigation: true,
+                isHardwareKeyboardActive: true
+            ) == .landscapeNormal
+        )
+        #expect(
+            EditorUIMode.resolve(
+                baseMode: .padPortraitIntegrated,
+                editorMode: .editingSubtitleEditor(segmentID: segmentID),
+                keyboardFocus: .subtitleEditor,
+                routesTextNavigation: true,
+                isHardwareKeyboardActive: true
+            ) == .portraitNormal
+        )
+        #expect(
+            EditorKeyboardLayoutPolicy.effectiveSoftwareKeyboardHeight(
+                measuredHeight: 420,
+                isHardwareKeyboardActive: true
+            ) == 0
+        )
+        #expect(
+            EditorKeyboardLayoutPolicy.effectiveSoftwareKeyboardHeight(
+                measuredHeight: 420,
+                isHardwareKeyboardActive: false
+            ) == 420
+        )
+    }
+
     @Test func exposesModeFlagsAndLogValues() {
         #expect(EditorUIMode.landscapeNormal.isLandscape)
         #expect(EditorUIMode.landscapeNormal.isNormal)

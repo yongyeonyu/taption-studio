@@ -215,6 +215,7 @@ struct EditorCanvasView: View {
     let betaDeviceTestVideoInfoProbeRequestID: UUID?
     let onBetaDeviceTestVideoInfoProbeResolved: (UUID, Bool, String) -> Void
     @State var keyboardHeight: CGFloat = 0
+    @State var isHardwareKeyboardConnected = GCKeyboard.coalesced != nil
     @State var editorMode: EditorMode = .normal(selectedID: nil)
 
     var isSubtitleEditorTextFocused: Bool {
@@ -333,7 +334,7 @@ struct EditorCanvasView: View {
     }
 
     var activeKeyboardNavigationMode: KeyboardNavigationOverlayMode? {
-        guard keyboardHeight > 80 else {
+        guard layoutKeyboardHeight > 80 else {
             return currentKeyboardFocusContext == .subtitleEditor ? .subtitleEditor
                 : currentKeyboardFocusContext == .timeline ? .timeline : nil
         }
@@ -360,8 +361,8 @@ struct EditorCanvasView: View {
         guard ignoresKeyboard else {
             return 0
         }
-        if keyboardHeight > 80 {
-            return keyboardHeight
+        if layoutKeyboardHeight > 80 {
+            return layoutKeyboardHeight
         }
         return KeyboardConfig.shared.forcedKeyboardNavigationOverlayMode == nil
             ? 0
@@ -558,7 +559,7 @@ struct EditorCanvasView: View {
             editingSubtitleEditorID: editingSubtitleEditorID,
             isTimelineSubtitleTextFocused: isTimelineSubtitleTextFocused,
             editingTimelineSubtitleID: editingTimelineSubtitleID,
-            keyboardHeight: keyboardHeight
+            keyboardHeight: layoutKeyboardHeight
         )
     }
 
@@ -671,7 +672,7 @@ struct EditorCanvasView: View {
                     containerSize: proxy.size,
                     topReservedHeight: topReservedHeight,
                     keyboardHeight: EditorFrameLayout.landscapeEditingVisibleKeyboardHeight(
-                        from: keyboardHeight
+                        from: layoutKeyboardHeight
                     ),
                     videoStartX: resolvedLandscapeEditingVideoStartX
                 )
@@ -731,6 +732,19 @@ struct EditorCanvasView: View {
                 .frame(width: 0, height: 0)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
+                #if DEBUG
+                Color.clear
+                    .frame(width: 1, height: 1)
+                    .accessibilityElement()
+                    .accessibilityIdentifier("debug.external_keyboard_layout_contract")
+                    .accessibilityValue(
+                        "hardwareKeyboard \(isHardwareKeyboardConnected ? 1 : 0) | "
+                            + "layoutKeyboardHeight \(Int(layoutKeyboardHeight.rounded())) | "
+                            + "uiMode \(editorUIMode?.logValue ?? "fallback") | "
+                            + "editing \(editorMode.isEditing ? 1 : 0)"
+                    )
+                    .allowsHitTesting(false)
+                #endif
             }
             .overlay(alignment: .topLeading) {
                 if landscapeEditingFrameLayout == nil {
@@ -837,6 +851,14 @@ struct EditorCanvasView: View {
         )
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { notification in
             updateKeyboardHeight(from: notification)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name.GCKeyboardDidConnect)) { _ in
+            isHardwareKeyboardConnected = true
+            keyboardHeight = 0
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name.GCKeyboardDidDisconnect)) { _ in
+            isHardwareKeyboardConnected = false
+            keyboardHeight = 0
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
             handleKeyboardWillHide()
@@ -951,6 +973,8 @@ struct EditorCanvasView: View {
             "activeReg \(textInputNavigationController.hasAnyActiveTextInputRegistration ? 1 : 0)",
             "focusedReg \(textInputNavigationController.hasFocusedTextInputRegistration ? 1 : 0)",
             "visibleSession \(keyboardWasVisibleDuringTextEditingSession ? 1 : 0)",
+            "hardwareKeyboard \(isHardwareKeyboardConnected ? 1 : 0)",
+            "layoutKeyboardHeight \(Int(layoutKeyboardHeight.rounded()))",
             "pending \(textInputNavigationController.pendingSubtitleEditorTransferTargetID != nil ? 1 : 0)",
             "acquire \(textInputNavigationController.hasPendingSubtitleEditorFocusAcquisition ? 1 : 0)",
             "selectedIndex \(selectedIndex)",

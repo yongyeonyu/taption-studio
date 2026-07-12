@@ -12,7 +12,7 @@ extension EditorCanvasView {
     ) -> TimelinePresentationContext {
         let preservesTimelineTextEditing = editingTimelineSubtitleID != nil
         let preservesSoftwareKeyboardForEditing =
-            keyboardHeight > 80 && isEditingOrRetainingKeyboard(editorUIMode: editorUIMode)
+            layoutKeyboardHeight > 80 && isEditingOrRetainingKeyboard(editorUIMode: editorUIMode)
         let resolvedKeyboardNavigationMode = activeKeyboardNavigationMode
             ?? textInputNavigationController.activeMode
             ?? (editingTimelineSubtitleID != nil ? .timeline : nil)
@@ -31,7 +31,7 @@ extension EditorCanvasView {
             padLandscapeLayoutIsActive: padLandscapeLayout != nil,
             containerHeight: containerHeight,
             subtitleSegmentsSurfaceWidth: subtitleSegmentsSurfaceWidth,
-            keyboardHeight: keyboardHeight,
+            keyboardHeight: layoutKeyboardHeight,
             preservesTimelineTextEditing: preservesTimelineTextEditing
         )
         let isPortraitIntegratedEditMode = editorUIMode == .portraitEditing
@@ -82,7 +82,7 @@ extension EditorCanvasView {
             focusedEditingSubtitleID: focusedTimelineSubtitleID,
             editorUIMode: editorUIMode,
             keepsTouchWidgetVisibleDuringEditing: isPortraitIntegratedEditMode,
-            isSoftwareKeyboardVisibleDuringEditing: keyboardHeight > 80 && hasKeyboardNavigationContext,
+            isSoftwareKeyboardVisibleDuringEditing: layoutKeyboardHeight > 80 && hasKeyboardNavigationContext,
             keyboardNavigationMode: hasKeyboardNavigationContext ? resolvedKeyboardNavigationMode : nil,
             portraitSpecialControlColumnBottomExtension: portraitSpecialControlColumnBottomExtension,
             showsEmbeddedTouchControls: showsEmbeddedTouchControls,

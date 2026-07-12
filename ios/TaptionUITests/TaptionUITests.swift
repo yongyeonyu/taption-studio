@@ -2618,6 +2618,65 @@ final class TaptionUITests: XCTestCase {
     }
 
     @MainActor
+    func testPhysicalHardwareKeyboardKeepsNormalEditorLayoutDuringInlineEditing() throws {
+        let app = XCUIApplication()
+        app.launchEnvironment["AISS_PRELOAD_LOCAL_FIXTURE"] = "1"
+        app.launchEnvironment["AISS_PRELOAD_BUNDLED_SAMPLE"] = "1"
+        app.launchEnvironment["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] = "1"
+        app.launchEnvironment["AISS_MAX_PRELOAD_SEGMENTS"] = "4"
+        app.launchEnvironment["AISS_SUPPRESS_STARTUP_FOLDER_ACCESS_PROMPT"] = "1"
+        app.launchEnvironment["AISS_APP_CHANNEL"] = "internal"
+        app.launchEnvironment["AISS_PRODUCT_SURFACE"] = "beta"
+        app.launchEnvironment["AISS_ENABLE_KEYBOARD_HIDE_DEBUG"] = "1"
+        app.launchEnvironment["AISS_PRELOAD_VOICE_INPUT_PLACEHOLDER"] = "1"
+        app.launchEnvironment["AISS_FORCE_TIMELINE_INLINE_EDIT"] = "1"
+        app.launchArguments.append(contentsOf: ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"])
+        app.launch()
+
+        XCTAssertTrue(
+            app.descendants(matching: .any)["panel.global_canvas"].firstMatch.waitForExistence(timeout: 15),
+            "Missing editor global canvas"
+        )
+        let timelineTextInput = app.textViews
+            .matching(NSPredicate(format: "identifier BEGINSWITH %@", "field.subtitle_timeline_text."))
+            .firstMatch
+        XCTAssertTrue(
+            timelineTextInput.waitForExistence(timeout: 8),
+            "External keyboard must retain inline text editing functionality"
+        )
+
+        let contract = app.descendants(matching: .any)["debug.external_keyboard_layout_contract"].firstMatch
+        XCTAssertTrue(contract.waitForExistence(timeout: 5), "Missing external-keyboard layout contract seam")
+        let contractValue = String(describing: contract.value ?? "")
+        XCTAssertTrue(
+            contractValue.contains("hardwareKeyboard 1"),
+            "This physical-device gate requires an actually connected external keyboard: \(contractValue)"
+        )
+        XCTAssertTrue(
+            contractValue.contains("layoutKeyboardHeight 0"),
+            "External keyboard must never reserve software-keyboard layout height: \(contractValue)"
+        )
+        XCTAssertTrue(
+            contractValue.contains("uiMode landscape_normal"),
+            "External keyboard editing must preserve landscape normal mode: \(contractValue)"
+        )
+        XCTAssertTrue(
+            contractValue.contains("editing 1"),
+            "External keyboard must retain editing functionality: \(contractValue)"
+        )
+
+        XCTAssertFalse(
+            app.descendants(matching: .any)["frame.landscape.video_player"].exists,
+            "External keyboard must not switch the normal editor into the software-keyboard landscape layout"
+        )
+
+        let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        screenshot.name = "hardware-keyboard-normal-layout-inline-edit"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+    }
+
+    @MainActor
     func testNarrowVideoPlayerKeepsFullFilenameVisible() throws {
         let app = launchAppWithLocalFixture(
             extraEnvironment: [

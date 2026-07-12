@@ -1,6 +1,13 @@
 import SwiftUI
 
 extension EditorCanvasView {
+    var layoutKeyboardHeight: CGFloat {
+        EditorKeyboardLayoutPolicy.effectiveSoftwareKeyboardHeight(
+            measuredHeight: keyboardHeight,
+            isHardwareKeyboardActive: isHardwareKeyboardConnected
+        )
+    }
+
     func editorUIMode(
         for size: CGSize,
         topReservedHeight: CGFloat,
@@ -21,7 +28,8 @@ extension EditorCanvasView {
             baseMode: baseMode,
             editorMode: editorMode,
             keyboardFocus: keyboardFocus,
-            routesTextNavigation: textInputNavigationController.shouldRouteSpecialNavigationToTextEditing
+            routesTextNavigation: textInputNavigationController.shouldRouteSpecialNavigationToTextEditing,
+            isHardwareKeyboardActive: isHardwareKeyboardConnected
         )
     }
 
@@ -37,7 +45,7 @@ extension EditorCanvasView {
             isKeyboardRetentionActive: textInputNavigationController.isKeyboardRetentionActive,
             isSubtitleEditorTextFocused: isSubtitleEditorTextFocused,
             isTimelineSubtitleTextFocused: isTimelineSubtitleTextFocused,
-            keyboardHeight: keyboardHeight
+            keyboardHeight: layoutKeyboardHeight
         )
     }
 
@@ -52,6 +60,6 @@ extension EditorCanvasView {
         guard editorMode.isEditing || editorUIMode?.isEditing == true else {
             return hasLiveTextInputRoute
         }
-        return hasLiveTextInputRoute || keyboardHeight > 80
+        return hasLiveTextInputRoute || layoutKeyboardHeight > 80
     }
 }
