@@ -97,3 +97,38 @@ the latest implemented media paths remain available at:
 - `docs/validation_evidence/optimize_vp8_vp9_inspection_20260713.md`
 - `docs/validation_evidence/optimize_webm_hevc_execution_20260713.md`
 - `docs/validation_evidence/optimize_empty_text_pass_experiment_20260713.md`
+
+## References — verified iOS APIs (deep-research 2026-07-12)
+
+Concrete API references backing the media / adaptive / concurrency work above
+(26 primary sources; re-verify against current Apple docs before use).
+
+- **Proxy / low-res scrub:** downscale via `AVAssetReader`/`AVAssetWriter`
+  (`kCVPixelBufferWidthKey`/`kCVPixelBufferHeightKey`) or `AVVideoComposition.renderSize`,
+  or a low-res `AVAssetExportSession` preset. ⚠️ `AVPlayerItem.preferredMaximumResolution`
+  does **not** do this — it limits *download* resolution over expensive networks
+  (refuted as a proxy mechanism).
+- **Off-main thumbnails:** `AVAssetImageGenerator.generateCGImagesAsynchronously(forTimes:)`
+  + `maximumSize` (decode downscaled) + loose `requestedTimeToleranceBefore/After`;
+  cancel offscreen. Still images: `CGImageSourceCreateThumbnailAtIndex` +
+  `kCGImageSourceThumbnailMaxPixelSize`.
+- **HW decode probe:** `VTIsHardwareDecodeSupported(_:)`. Hardware **AV1 decode
+  exists only on ~A17 Pro / M3 and later**; older chips fall back to software AV1
+  decode (expensive) — so proxy/`_enc`/off-main matter most on the oldest devices.
+- **Adaptive (device-max FPS held):** `ProcessInfo.thermalState` +
+  `thermalStateDidChangeNotification`, `isLowPowerModeEnabled`;
+  `CADisplayLink.preferredFrameRateRange` targets the device maximum.
+- **Concurrency:** QoS (`userInteractive` UI/touch; `utility`/`background` media/export);
+  `DispatchQueue.concurrentPerform` for data-parallel batches (watch priority
+  inversion); actors for shared state; run AVFoundation reading/generation off-main.
+
+Primary sources:
+[generateCGImagesAsynchronously](https://developer.apple.com/documentation/avfoundation/avassetimagegenerator/generatecgimagesasynchronously(fortimes:completionhandler:)) ·
+[AVAssetImageGenerator.maximumSize](https://developer.apple.com/documentation/avfoundation/avassetimagegenerator/maximumsize) ·
+[VTIsHardwareDecodeSupported](https://developer.apple.com/documentation/videotoolbox/vtishardwaredecodesupported(_:)) ·
+[ProcessInfo.thermalState](https://developer.apple.com/documentation/foundation/processinfo/thermalstate-swift.enum) ·
+[isLowPowerModeEnabled](https://developer.apple.com/documentation/foundation/processinfo/islowpowermodeenabled) ·
+[CADisplayLink.preferredFrameRateRange](https://developer.apple.com/documentation/quartzcore/cadisplaylink/preferredframeraterange) ·
+[AVPlayerItem.preferredMaximumResolution](https://developer.apple.com/documentation/avfoundation/avplayeritem/preferredmaximumresolution) (refuted use) ·
+[WWDC21 "Swift concurrency: Behind the scenes" (10254)](https://developer.apple.com/videos/play/wwdc2021/10254/) ·
+[Apple AV1 support overview](https://bitmovin.com/blog/apple-av1-support/)
