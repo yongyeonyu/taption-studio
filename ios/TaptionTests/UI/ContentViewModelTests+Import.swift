@@ -226,11 +226,14 @@ extension ContentViewModelTests {
         })
     }
 
-    @Test func openFileTypesIncludeMovieSrtTextAndAISSProject() {
+    @Test func openFileTypesIncludeMovieWebMSrtTextAndAISSProject() {
         let model = ContentViewModel(previewMode: false)
 
         #expect(model.openFileTypes.contains(.movie))
         #expect(model.openFileTypes.contains(.plainText))
+        if let webMType = UTType(filenameExtension: "webm") {
+            #expect(model.openFileTypes.contains(webMType))
+        }
         if let srtType = UTType(filenameExtension: "srt") {
             #expect(model.openFileTypes.contains(srtType))
         }

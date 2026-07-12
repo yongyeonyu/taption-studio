@@ -194,14 +194,16 @@ normal-app launch pass. Evidence:
 
 ### Codec encode/transcode via TaptionEncoder (AV1; extend to VP8/VP9)
 
-Execution status (`01.02.04 (236)`): the existing SwiftVLC/libVLC dependency now
-inspects real WebM track metadata and maps VP8/VP9 FourCC values into the shared
-codec route model. Connected-iPad VP8 and VP9 fixtures each passed codec, video
-geometry and Opus audio assertions; focused tests are `49/49 PASS`, and Debug /
-Release generic builds pass. The routes remain explicitly `planned`: this does
-not yet implement audio-preserving HEVC/AAC `_enc` output. FFmpegKit was rejected
-because upstream is retired; no new codec binary was added. Evidence:
-`docs/validation_evidence/optimize_vp8_vp9_inspection_20260713.md`.
+Execution status (`01.02.13 (245)`): VP8/VP9 WebM routes are `implemented` using
+the existing SwiftVLC/libVLC decode dependency and Apple HEVC/AAC encode path.
+Both connected-iPad fixtures preserve 640x360 geometry, 5.008-second duration
+and all `240384/240384` decoded Opus samples, then reuse the managed `_enc` cache
+and advance playback. `.webm` document import now enters the same compatibility
+prompt/cache/editor-open flow used for AV1. A focused cancellation run observed
+task cancellation with zero temporary output leftovers. No new codec binary was
+added. Evidence:
+`docs/validation_evidence/optimize_vp8_vp9_inspection_20260713.md` and
+`docs/validation_evidence/optimize_webm_hevc_execution_20260713.md`.
 
 - Route codec decode/encode through **TaptionEncoder** — the route-based software
   codec structure being folded into Taption (`docs/project_reference/term_mapping.md`):
@@ -220,9 +222,10 @@ because upstream is retired; no new codec binary was added. Evidence:
   cache so old devices pay it once. Confirm codec-library licensing (e.g. SVT-AV1,
   libvpx) for a paid app via the same provenance gate as the WebRTC APM / TransNetV2
   items in `ACTION_ITEMS.md`.
-- Open execution gate: feed libVLC-decoded VP8/VP9 video and Opus audio into an
-  Apple HEVC/AAC writer, then verify duration/audio/cancellation/thermal/memory
-  and managed `_enc` reuse before changing route support to `implemented`.
+- Completed execution gate: libVLC-decoded VP8/VP9 video and Opus audio feed an
+  Apple HEVC/AAC writer; current-device duration/audio/cancellation/thermal/
+  memory and managed `_enc` reuse proof is recorded above. Oldest-supported-iPad
+  performance acceptance remains part of the device A/B gate below.
 
 ### Device-tier adaptive quality (hold device-max frame rate)
 

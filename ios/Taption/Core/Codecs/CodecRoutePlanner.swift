@@ -15,14 +15,14 @@ nonisolated enum MediaCodecRoutePlanner {
             sourceCodec: .vp8,
             outputCodec: firstReleaseOutputCodec,
             supportedOutputContainers: [.mp4, .mov],
-            releaseLane: "software_codec_inspection_lane"
+            releaseLane: "software_codec_first_lane"
         ),
         MediaCodecRouteDefinition(
             id: "vp9_to_hevc",
             sourceCodec: .vp9,
             outputCodec: firstReleaseOutputCodec,
             supportedOutputContainers: [.mp4, .mov],
-            releaseLane: "software_codec_inspection_lane"
+            releaseLane: "software_codec_first_lane"
         )
     ]
 
@@ -104,7 +104,7 @@ nonisolated enum MediaCodecRoutePlanner {
                 hardwareSupport: hardwareSupport
             )
         case (.vp8, .hevc), (.vp9, .hevc):
-            return selectPlannedWebMToHEVC(
+            return selectWebMToHEVC(
                 route: route,
                 requestedMode: requestedMode,
                 hardwareSupport: hardwareSupport
@@ -119,7 +119,7 @@ nonisolated enum MediaCodecRoutePlanner {
         }
     }
 
-    private static func selectPlannedWebMToHEVC(
+    private static func selectWebMToHEVC(
         route: MediaCodecRoute,
         requestedMode: MediaCodecRouteMode,
         hardwareSupport: MediaCodecHardwareSupportProfile
@@ -151,9 +151,9 @@ nonisolated enum MediaCodecRoutePlanner {
                 ? .appleVideoToolbox
                 : .softwareHEVCEncode,
             executionKind: hardwareSupport.supportsHEVCHardwareEncode ? .mixed : .software,
-            support: .planned,
+            support: .implemented,
             hardwareSupport: hardwareSupport,
-            reason: "WebM inspection and libVLC decode are available; audio-preserving H.265 execution remains gated."
+            reason: "WebM video and Opus audio are decoded with libVLC, then encoded as duration-normalized H.265/AAC media."
         )
     }
 

@@ -20,7 +20,7 @@ extension ContentViewModel {
                 to: [
                     "filename": .string(prompt.displayName)
                 ],
-                sourceCodecLabel: "AV1"
+                sourceCodecLabel: prompt.sourceCodec.displayName
             )
         )
 
@@ -40,6 +40,13 @@ extension ContentViewModel {
             await Task.yield()
             let localDirectory = TaptionTemporaryWorkspace.videoCompatibilityDirectory()
             do {
+                if prompt.sourceCodec == .vp8 || prompt.sourceCodec == .vp9 {
+                    try await self.performWebMCompatibilityTranscode(
+                        prompt: prompt,
+                        outputDirectory: localDirectory
+                    )
+                    return
+                }
                 let displayName = prompt.displayName
                 let owner = self
                 let request = try makeAV1TranscodeRequest(
@@ -95,7 +102,7 @@ extension ContentViewModel {
                             "sibling_output_filename": .string(siblingOutputURL.map(AutomationLogger.pathTail) ?? ""),
                             "copied_output_filename": .string(copiedOutputURL.map(AutomationLogger.pathTail) ?? "")
                         ],
-                        sourceCodecLabel: "AV1"
+                        sourceCodecLabel: prompt.sourceCodec.displayName
                     )
                 )
 
@@ -139,12 +146,67 @@ extension ContentViewModel {
                             "error_domain": .string(exportError?.domain ?? ""),
                             "error_code": .int(exportError?.code ?? 0)
                         ],
-                        sourceCodecLabel: "AV1"
+                        sourceCodecLabel: prompt.sourceCodec.displayName
                     )
                 )
             }
         }
         activeAV1TranscodeTask = transcodeTask
+    }
+
+    @MainActor
+    private func performWebMCompatibilityTranscode(
+        prompt: AV1TranscodingAlertPromptState,
+        outputDirectory: URL
+    ) async throws {
+        guard let sourceURL = prompt.sourceURL else {
+            throw NSError(
+                domain: "TaptionWebMTranscoder",
+                code: -20,
+                userInfo: [NSLocalizedDescriptionKey: "Missing WebM transcode source."]
+            )
+        }
+        let owner = self
+        let result = try await WebMHEVCTranscodingService().transcode(
+            sourceURL: sourceURL,
+            outputDirectory: outputDirectory
+        ) { progress in
+            await MainActor.run {
+                guard owner.isAV1TranscodingInProgress else { return }
+                owner.av1TranscodingProgress = min(max(progress, 0), 0.99)
+            }
+        }
+        let managedCacheOutputURL = try? AV1EncodedMediaCache.store(
+            transcodedURL: result.outputURL,
+            sourceURL: sourceURL,
+            sourceDuration: prompt.sourceDuration
+        )
+        let playbackURL = managedCacheOutputURL ?? result.outputURL
+        isAV1TranscodingInProgress = false
+        av1TranscodingProgress = 1
+        logAutomation(
+            "webm_transcode_completed",
+            fields: Self.appendingCodecRouteAutomationFields(
+                to: [
+                    "status": .string("ok"),
+                    "filename": .string(prompt.displayName),
+                    "output_filename": .string(AutomationLogger.pathTail(playbackURL)),
+                    "managed_cache_stored": .bool(managedCacheOutputURL != nil),
+                    "source_duration_sec": .double(result.sourceInspection.durationSeconds),
+                    "output_duration_sec": .double(result.outputInspection.durationSeconds),
+                    "decoded_audio_sample_count": .int(result.decodedAudioSampleCount)
+                ],
+                sourceCodecLabel: prompt.sourceCodec.displayName
+            )
+        )
+        if managedCacheOutputURL != nil, playbackURL != result.outputURL {
+            try? FileManager.default.removeItem(at: result.outputURL)
+        }
+        loadVideoDirectlyIfAllowed(
+            from: playbackURL,
+            displayName: prompt.displayName,
+            skipAV1Prompt: true
+        )
     }
 
     func cancelAV1Transcoding() {

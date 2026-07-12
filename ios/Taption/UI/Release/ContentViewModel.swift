@@ -1409,6 +1409,9 @@ final class ContentViewModel: ObservableObject {
 
     var openFileTypes: [UTType] {
         var result: [UTType] = [.movie, .plainText]
+        if let webMType = UTType(filenameExtension: "webm") {
+            result.append(webMType)
+        }
         if let srtType = UTType(filenameExtension: "srt") {
             result.append(srtType)
         }

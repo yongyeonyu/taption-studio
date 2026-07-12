@@ -6,12 +6,55 @@ import CoreVideo
 import Darwin
 import Foundation
 
+private final class AV1SendablePixelBufferBox: @unchecked Sendable {
+    let pixelBuffer: CVPixelBuffer
+
+    init(_ pixelBuffer: CVPixelBuffer) {
+        self.pixelBuffer = pixelBuffer
+    }
+}
+
 enum AV1VLCVideoOnlyHEVCTranscoder {
     static func transcode(
         sourceURL: URL,
         configuration: AV1HEVCVLCConfiguration,
         progressHandler: @escaping (Double) async -> Void
     ) async throws {
+        _ = try await transcodeInternal(
+            sourceURL: sourceURL,
+            configuration: configuration,
+            audioConfiguration: nil,
+            progressHandler: progressHandler
+        )
+    }
+
+    static func transcodeWithAudio(
+        sourceURL: URL,
+        configuration: AV1HEVCVLCConfiguration,
+        audioConfiguration: VLCAudioPCMExtractionConfiguration,
+        progressHandler: @escaping (Double) async -> Void
+    ) async throws -> VLCAudioPCMExtractionResult {
+        guard let result = try await transcodeInternal(
+            sourceURL: sourceURL,
+            configuration: configuration,
+            audioConfiguration: audioConfiguration,
+            progressHandler: progressHandler
+        ) else {
+            throw NSError(
+                domain: "AV1Transcoder",
+                code: -68,
+                userInfo: [NSLocalizedDescriptionKey: "The combined libVLC decoder produced no audio result."]
+            )
+        }
+        return result
+    }
+
+    private static func transcodeInternal(
+        sourceURL: URL,
+        configuration: AV1HEVCVLCConfiguration,
+        audioConfiguration: VLCAudioPCMExtractionConfiguration?,
+        progressHandler: @escaping (Double) async -> Void
+    ) async throws -> VLCAudioPCMExtractionResult? {
         try? FileManager.default.createDirectory(
             at: configuration.videoOnlyOutputURL.deletingLastPathComponent(),
             withIntermediateDirectories: true
@@ -70,11 +113,28 @@ enum AV1VLCVideoOnlyHEVCTranscoder {
             progressHandler: progressHandler
         )
         let opaque = Unmanaged.passRetained(context).toOpaque()
+        let audioContext: VLCAudioPCMWriterContext? = try audioConfiguration.map { configuration in
+            try FileManager.default.createDirectory(
+                at: configuration.outputURL.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
+            try? FileManager.default.removeItem(at: configuration.outputURL)
+            return try VLCAudioPCMWriterContext(
+                outputURL: configuration.outputURL,
+                sampleRate: configuration.resolvedSampleRate,
+                channelCount: configuration.resolvedChannelCount,
+                expectedSampleCount: configuration.expectedSampleCount
+            )
+        }
+        let audioOpaque = audioContext.map { Unmanaged.passRetained($0).toOpaque() }
         let instance = try makeInstance()
-        let media = try makeMedia(sourceURL: sourceURL)
+        let media = try makeMedia(sourceURL: sourceURL, includesAudio: audioContext != nil)
         guard let player = libvlc_media_player_new_from_media(instance, media) else {
             libvlc_media_release(media)
             libvlc_release(instance)
+            if let audioOpaque {
+                Unmanaged<VLCAudioPCMWriterContext>.fromOpaque(audioOpaque).release()
+            }
             Unmanaged<AV1VLCFrameWriterContext>.fromOpaque(opaque).release()
             throw NSError(
                 domain: "AV1Transcoder",
@@ -85,6 +145,7 @@ enum AV1VLCVideoOnlyHEVCTranscoder {
 
         defer {
             context.requestCancellation()
+            audioContext?.requestCancellation()
             _ = libvlc_media_player_stop_async(player)
             waitForVLCQuiescence(player)
             libvlc_video_set_callbacks(player, nil, nil, nil, nil)
@@ -92,6 +153,9 @@ enum AV1VLCVideoOnlyHEVCTranscoder {
             libvlc_media_player_release(player)
             libvlc_media_release(media)
             libvlc_release(instance)
+            if let audioOpaque {
+                Unmanaged<VLCAudioPCMWriterContext>.fromOpaque(audioOpaque).release()
+            }
             Unmanaged<AV1VLCFrameWriterContext>.fromOpaque(opaque).release()
         }
 
@@ -107,6 +171,25 @@ enum AV1VLCVideoOnlyHEVCTranscoder {
             av1VLCFormatCallback,
             av1VLCCleanupCallback
         )
+        if let audioContext, let audioOpaque {
+            libvlc_audio_set_callbacks(
+                player,
+                taptionVLCAudioPlayCallback,
+                nil,
+                nil,
+                taptionVLCAudioFlushCallback,
+                taptionVLCAudioDrainCallback,
+                audioOpaque
+            )
+            "S16N".withCString {
+                libvlc_audio_set_format(
+                    player,
+                    $0,
+                    UInt32(audioContext.sampleRate),
+                    UInt32(audioContext.channelCount)
+                )
+            }
+        }
 
         guard libvlc_media_player_play(player) == 0 else {
             throw NSError(
@@ -120,7 +203,9 @@ enum AV1VLCVideoOnlyHEVCTranscoder {
         var stopRequested = false
         var sawAnyFrame = false
         var lastObservedFrameCount = 0
+        var lastObservedAudioSampleCount = 0
         var lastFrameProgressUptime = startUptime
+        var lastMediaProgressUptime = startUptime
         var lastLoggedFrameCount = 0
         var didLogStallState = false
 
@@ -128,6 +213,9 @@ enum AV1VLCVideoOnlyHEVCTranscoder {
             try AV1ReaderWriterHEVCTranscoder.throwIfCancelled()
 
             if let error = context.snapshotError() {
+                throw error
+            }
+            if let error = audioContext?.snapshotError() {
                 throw error
             }
 
@@ -138,7 +226,13 @@ enum AV1VLCVideoOnlyHEVCTranscoder {
             if frameCount != lastObservedFrameCount {
                 lastObservedFrameCount = frameCount
                 lastFrameProgressUptime = ProcessInfo.processInfo.systemUptime
+                lastMediaProgressUptime = lastFrameProgressUptime
                 didLogStallState = false
+            }
+            let audioSampleCount = audioContext?.sampleCount ?? 0
+            if audioSampleCount != lastObservedAudioSampleCount {
+                lastObservedAudioSampleCount = audioSampleCount
+                lastMediaProgressUptime = ProcessInfo.processInfo.systemUptime
             }
             if frameCount >= lastLoggedFrameCount + 180 {
                 lastLoggedFrameCount = frameCount
@@ -151,7 +245,11 @@ enum AV1VLCVideoOnlyHEVCTranscoder {
                 )
             }
 
-            if context.didReachExpectedFrameCount, !stopRequested {
+            let audioIsComplete = audioContext == nil
+                || audioContext?.didReachExpectedSampleCount == true
+            if context.didReachExpectedFrameCount,
+               audioIsComplete,
+               !stopRequested {
                 stopRequested = true
                 _ = libvlc_media_player_stop_async(player)
             }
@@ -165,12 +263,13 @@ enum AV1VLCVideoOnlyHEVCTranscoder {
                     ? Double(playbackTimeMilliseconds) / 1000.0
                     : 0
                 let idleDuration = ProcessInfo.processInfo.systemUptime - lastFrameProgressUptime
+                let mediaIdleDuration = ProcessInfo.processInfo.systemUptime - lastMediaProgressUptime
                 if (state == libvlc_Stopped || state == libvlc_Stopping),
-                   idleDuration > max(0.5, configuration.frameDuration.seconds * 6) {
+                   mediaIdleDuration > max(0.5, configuration.frameDuration.seconds * 6) {
                     break
                 }
                 if stopRequested,
-                   idleDuration > max(1.0, configuration.frameDuration.seconds * 12) {
+                   mediaIdleDuration > max(1.0, configuration.frameDuration.seconds * 12) {
                     break
                 }
                 let isNearPlaybackEnd = playbackPosition >= 0.995
@@ -192,7 +291,8 @@ enum AV1VLCVideoOnlyHEVCTranscoder {
                     )
                 }
                 if isNearPlaybackEnd,
-                   idleDuration > max(0.5, configuration.frameDuration.seconds * 6) {
+                   (audioContext == nil || audioContext?.didDrain == true),
+                   mediaIdleDuration > max(0.5, configuration.frameDuration.seconds * 6) {
                     break
                 }
             }
@@ -221,6 +321,16 @@ enum AV1VLCVideoOnlyHEVCTranscoder {
             throw error
         }
         try await context.finishWriting()
+        guard let audioContext, let audioConfiguration else {
+            return nil
+        }
+        let sampleCount = try audioContext.finish()
+        return VLCAudioPCMExtractionResult(
+            outputURL: audioConfiguration.outputURL,
+            sampleCount: sampleCount,
+            sampleRate: audioConfiguration.resolvedSampleRate,
+            channelCount: audioConfiguration.resolvedChannelCount
+        )
     }
 
     private static func makeInstance() throws -> OpaquePointer {
@@ -250,7 +360,7 @@ enum AV1VLCVideoOnlyHEVCTranscoder {
         return instance
     }
 
-    private static func makeMedia(sourceURL: URL) throws -> OpaquePointer {
+    private static func makeMedia(sourceURL: URL, includesAudio: Bool) throws -> OpaquePointer {
         let media: OpaquePointer? = if sourceURL.isFileURL {
             sourceURL.path.withCString { libvlc_media_new_path($0) }
         } else {
@@ -265,7 +375,9 @@ enum AV1VLCVideoOnlyHEVCTranscoder {
             )
         }
 
-        libvlc_media_add_option(media, ":no-audio")
+        if !includesAudio {
+            libvlc_media_add_option(media, ":no-audio")
+        }
         libvlc_media_add_option(media, ":no-sub-autodetect-file")
         libvlc_media_add_option(media, ":no-snapshot-preview")
         libvlc_media_add_option(media, ":avcodec-hw=none")
@@ -298,6 +410,7 @@ private final class AV1VLCFrameWriterContext: @unchecked Sendable {
     nonisolated(unsafe) private let progressHandler: (Double) async -> Void
     private let stateLock = NSLock()
     private let writerQueue = DispatchQueue(label: "com.taption.av1.vlc.writer")
+    private let pendingFrameSlots = DispatchSemaphore(value: 8)
 
     nonisolated(unsafe) private var decodePool: CVPixelBufferPool?
     nonisolated(unsafe) private var currentFrameCountStorage = 0
@@ -413,7 +526,15 @@ private final class AV1VLCFrameWriterContext: @unchecked Sendable {
     }
 
     nonisolated func appendDecodedPixelBuffer(_ pixelBuffer: CVPixelBuffer) {
-        writerQueue.sync {
+        while pendingFrameSlots.wait(timeout: .now() + .milliseconds(50)) != .success {
+            stateLock.lock()
+            let shouldAbort = cancellationRequested || pendingError != nil
+            stateLock.unlock()
+            if shouldAbort { return }
+        }
+        let pixelBufferBox = AV1SendablePixelBufferBox(pixelBuffer)
+        writerQueue.async { [self, pixelBufferBox] in
+            defer { pendingFrameSlots.signal() }
             stateLock.lock()
             let shouldAbort = cancellationRequested || pendingError != nil || currentFrameCountStorage >= expectedFrameCount
             stateLock.unlock()

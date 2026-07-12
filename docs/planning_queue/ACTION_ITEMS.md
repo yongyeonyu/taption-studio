@@ -7,11 +7,11 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 ## Current truth
 
 - canonical branch: `main`
-- current source candidate: `01.02.04 (236)`
+- current source candidate: `01.02.13 (245)`
 - current candidate implementation: each resolved precision cut is merged and split into the NLE timeline immediately; final scan completion only reconciles missing/duplicate-safe boundaries
-- latest device-validated candidate: `01.02.04 (236)` install/launch; real VP8/VP9 WebM codec/video/Opus-audio inspection PASS, focused codec/console tests `49/49 PASS`, Debug/Release generic builds PASS; VP8/VP9 audio-preserving HEVC `_enc` execution and background completion remain open
+- latest device-validated candidate: `01.02.13 (245)` install/launch and VP8 cancellation cleanup PASS with zero temporary leftovers; implemented VP8 full conversion PASS remains on build 244 and VP9 equivalent PASS on build 243; `.webm` document import, compatibility prompt and managed-cache editor open are code/focused-build proven
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
-- iPad installed app: `01.02.04 (236)`
+- iPad installed app: `01.02.13 (245)`
 - current candidate Auto Caption proof: focused connected-iPad tests `29/29`
   PASS; runtime automation `11/11` assertions, recognition progress visible at
   `0.12` and advanced to `0.28`, workflow failures `0`.

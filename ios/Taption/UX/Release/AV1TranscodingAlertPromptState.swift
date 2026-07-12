@@ -5,11 +5,13 @@ struct AV1TranscodingAlertPromptState: Equatable {
     let photoAsset: PhotoLibraryVideoPlaybackAsset?
     let displayName: String
     let sourceDuration: TimeInterval
+    let sourceCodec: MediaCodecVideoCodec
 
     static func == (lhs: AV1TranscodingAlertPromptState, rhs: AV1TranscodingAlertPromptState) -> Bool {
         return lhs.sourceURL == rhs.sourceURL &&
             lhs.photoAsset?.localIdentifier == rhs.photoAsset?.localIdentifier &&
             lhs.displayName == rhs.displayName &&
-            lhs.sourceDuration == rhs.sourceDuration
+            lhs.sourceDuration == rhs.sourceDuration &&
+            lhs.sourceCodec == rhs.sourceCodec
     }
 }

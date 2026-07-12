@@ -383,6 +383,16 @@ extension ContentViewModel {
                 configuration: configuration,
                 proofLogger: proofLogger
             )
+        case .codecTranscode:
+            await performCodecTranscodeBetaDeviceTest(
+                configuration: configuration,
+                proofLogger: proofLogger
+            )
+        case .codecTranscodeCancel:
+            await performCodecTranscodeCancellationBetaDeviceTest(
+                configuration: configuration,
+                proofLogger: proofLogger
+            )
         case .previewProxy:
             await performPreviewProxyBetaDeviceTest(
                 configuration: configuration,

@@ -164,10 +164,20 @@ extension ContentViewModel {
                 }
                 async let metadataLoad = VideoFileMetadata.load(from: sourceAsset)
                 async let av1Detection = self.detectAV1Codec(in: sourceAsset)
-                let (sourceMetadata, isAV1) = await (metadataLoad, av1Detection)
+                async let compatibilityInspection: MediaCompatibilityInspection? = try? await MediaCompatibilityInspector.inspect(url: url)
+                let (sourceMetadata, isAV1, inspection) = await (
+                    metadataLoad,
+                    av1Detection,
+                    compatibilityInspection
+                )
                 guard !Task.isCancelled else { return }
-                if isAV1 {
-                    let sourceDuration = sourceMetadata.duration
+                let compatibilityCodec = inspection?.codec ?? .unknown
+                let requiresCompatibilityTranscode = isAV1
+                    || compatibilityCodec == .vp8
+                    || compatibilityCodec == .vp9
+                if requiresCompatibilityTranscode {
+                    let sourceCodec: MediaCodecVideoCodec = isAV1 ? .av1 : compatibilityCodec
+                    let sourceDuration = inspection?.durationSeconds ?? sourceMetadata.duration
                     switch AV1EncodedMediaCache.lookup(
                         sourceURL: url,
                         sourceDuration: sourceDuration
@@ -202,7 +212,8 @@ extension ContentViewModel {
                         photoAsset: nil,
                         displayName: displayName,
                         sourceDuration: sourceDuration,
-                        source: "file_direct"
+                        source: "file_direct",
+                        sourceCodec: sourceCodec
                     )
                 } else {
                     let maximumResolution = VideoPreviewPerformancePolicy.proxyMaximumResolution
@@ -306,7 +317,8 @@ extension ContentViewModel {
                         photoAsset: video,
                         displayName: video.displayName,
                         sourceDuration: sourceDuration,
-                        source: "photo_library"
+                        source: "photo_library",
+                        sourceCodec: .av1
                     )
                 } else {
                     openDirectVideo()
@@ -320,15 +332,17 @@ extension ContentViewModel {
             photoAsset: PhotoLibraryVideoPlaybackAsset?,
             displayName: String,
             sourceDuration: TimeInterval,
-            source: String
+            source: String,
+            sourceCodec: MediaCodecVideoCodec
         ) {
             av1TranscodingPrompt = AV1TranscodingAlertPromptState(
                 sourceURL: sourceURL,
                 photoAsset: photoAsset,
                 displayName: displayName,
-                sourceDuration: sourceDuration
+                sourceDuration: sourceDuration,
+                sourceCodec: sourceCodec
             )
-            statusMessage = "AV1 video detected. Transcode required before editing."
+            statusMessage = "\(sourceCodec.displayName) video detected. Transcode required before editing."
             logAutomation(
                 "av1_transcode_prompt_presented",
                 fields: Self.appendingCodecRouteAutomationFields(
@@ -336,7 +350,7 @@ extension ContentViewModel {
                         "source": .string(source),
                         "filename": .string(displayName)
                     ],
-                    sourceCodecLabel: "AV1"
+                    sourceCodecLabel: sourceCodec.displayName
                 )
             )
         }

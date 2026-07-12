@@ -53,6 +53,14 @@ struct TestConsoleAutorunSeamTests {
             TestConsoleAutorunSeam.action(forFlagValue: "codec_inspection")
                 == .runPlan(.codecInspection)
         )
+        #expect(
+            TestConsoleAutorunSeam.action(forFlagValue: "codec_transcode")
+                == .runPlan(.codecTranscode)
+        )
+        #expect(
+            TestConsoleAutorunSeam.action(forFlagValue: "codec_transcode_cancel")
+                == .runPlan(.codecTranscodeCancel)
+        )
     }
 
     @Test func unknownValueFallsBackToOpenOnly() {

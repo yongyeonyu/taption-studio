@@ -13,7 +13,7 @@ struct MediaCodecRouteOwnerTests {
         #expect(MediaCodecVideoCodec.from(label: nil) == .unknown)
     }
 
-    @Test func webMCodecsUseHonestPlannedSoftwareRoutes() {
+    @Test func webMCodecsUseImplementedSoftwareRoutes() {
         let vp8 = MediaCodecRouteOwner.routeSelection(
             sourceCodecLabel: "VP80",
             hardwareSupport: .softwareOnly
@@ -24,12 +24,12 @@ struct MediaCodecRouteOwnerTests {
         )
 
         #expect(vp8.route.sourceCodec == .vp8)
-        #expect(vp8.support == .planned)
+        #expect(vp8.support == .implemented)
         #expect(vp8.executionKind == .software)
         #expect(vp8.decodeBackend == .libVLCSoftwareDecode)
         #expect(vp8.encodeBackend == .softwareHEVCEncode)
         #expect(vp9.route.sourceCodec == .vp9)
-        #expect(vp9.support == .planned)
+        #expect(vp9.support == .implemented)
         #expect(vp9.executionKind == .mixed)
         #expect(vp9.decodeBackend == .libVLCSoftwareDecode)
         #expect(vp9.encodeBackend == .appleVideoToolbox)
@@ -106,6 +106,7 @@ struct MediaCodecRouteOwnerTests {
         #expect(definitions.map(\.sourceCodec) == [.av1, .vp8, .vp9])
         #expect(definitions.map(\.outputCodec) == [.hevc, .hevc, .hevc])
         #expect(definitions.first?.releaseLane == "software_codec_first_lane")
+        #expect(definitions.allSatisfy { $0.releaseLane == "software_codec_first_lane" })
         #expect(definitions.first?.route(outputContainer: .mp4)?.outputContainer == .mp4)
         #expect(definitions.first?.route(outputContainer: .mov)?.outputContainer == .mov)
     }

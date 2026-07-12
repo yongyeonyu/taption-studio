@@ -405,6 +405,7 @@ struct KeyboardAccessibilitySentinel: View {
 }
 
 struct AV1TranscodingPromptPopupView: View {
+    let codecName: String
     let onConfirm: () -> Void
     let onCancel: () -> Void
 
@@ -417,10 +418,10 @@ struct AV1TranscodingPromptPopupView: View {
                     .frame(width: 32, height: 32)
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("AV1 Video Detected")
+                    Text("\(codecName) Video Detected")
                         .font(.system(size: 18, weight: .bold))
                         .foregroundStyle(Color.white)
-                    Text("This video is encoded in AV1. To open it in Taption, it will be transcoded to H.265 (HEVC) with the same resolution and frame rate, using the highest available HEVC quality preset.")
+                    Text("This video is encoded in \(codecName). To open it in Taption, it will be transcoded to H.265 (HEVC) while preserving its resolution, duration, and audio.")
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(Color.white.opacity(0.68))
                         .fixedSize(horizontal: false, vertical: true)

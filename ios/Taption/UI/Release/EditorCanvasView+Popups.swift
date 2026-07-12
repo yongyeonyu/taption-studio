@@ -1194,13 +1194,14 @@ extension EditorCanvasView {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            if av1TranscodingPrompt != nil {
+            if let av1TranscodingPrompt {
                 ZStack {
                     Color.black.opacity(0.58)
                         .contentShape(Rectangle())
                         .onTapGesture(perform: onCancelAV1Transcoding)
 
                     AV1TranscodingPromptPopupView(
+                        codecName: av1TranscodingPrompt.sourceCodec.displayName,
                         onConfirm: onConfirmAV1Transcoding,
                         onCancel: onCancelAV1Transcoding
                     )

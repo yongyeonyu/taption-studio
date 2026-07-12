@@ -22,6 +22,8 @@ enum BetaDeviceTestPlan: String {
     case touchKeyboardFixture = "touch_keyboard_fixture"
     case videoAnalysis = "video_analysis"
     case codecInspection = "codec_inspection"
+    case codecTranscode = "codec_transcode"
+    case codecTranscodeCancel = "codec_transcode_cancel"
     case previewProxy = "preview_proxy"
     case av1Route = "av1_route"
     case av1CancelCleanup = "av1_cancel_cleanup"

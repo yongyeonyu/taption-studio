@@ -21,7 +21,7 @@ nonisolated enum TestConsoleCatalog {
         let summary: String
         /// Group heading in the console (Basics / Editor / STT / Media).
         let group: Group
-        /// True if the plan reaches the Photos library at runtime. All 15
+        /// True if the plan reaches the Photos library at runtime. All 23
         /// current plans operate on staged file media or local Whisper models,
         /// so none require Photos — the console never triggers a Photos prompt.
         /// Kept explicit so a future Photos-touching plan flips one flag and the
@@ -84,6 +84,8 @@ nonisolated enum TestConsoleCatalog {
         .touchKeyboardFixture,
         .videoAnalysis,
         .codecInspection,
+        .codecTranscode,
+        .codecTranscodeCancel,
         .previewProxy,
         .av1Route,
         .av1CancelCleanup
@@ -239,6 +241,22 @@ nonisolated enum TestConsoleCatalog {
             plan: .codecInspection,
             title: "Media codec inspection",
             summary: "Parse staged video/audio metadata through libVLC and identify its source codec.",
+            group: .media,
+            usesPhotos: false,
+            requiresStagedMedia: true
+        ),
+        PlanItem(
+            plan: .codecTranscode,
+            title: "WebM compatibility transcode",
+            summary: "Decode VP8/VP9 + audio with libVLC, produce HEVC media, and verify managed cache reuse.",
+            group: .media,
+            usesPhotos: false,
+            requiresStagedMedia: true
+        ),
+        PlanItem(
+            plan: .codecTranscodeCancel,
+            title: "WebM transcode cancellation",
+            summary: "Cancel an active VP8/VP9 conversion and verify all temporary output is reclaimed.",
             group: .media,
             usesPhotos: false,
             requiresStagedMedia: true
