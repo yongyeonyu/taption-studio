@@ -6,15 +6,15 @@ KPD의 2026-07-11 성능 리서치를 현재 코드와 대조한 뒤, 이미 구
 ## Current measured baseline
 
 - iPad Pro 12.9-inch (6th generation), current validated Taption
-  `01.01.58 (190)`; retained dense-performance baseline was measured on
+  `01.01.59 (191)`; retained dense-performance baseline was measured on
   `01.01.40 (172)` and remains the comparison source until re-profiled.
 - dense 320-subtitle paired run, 120Hz, frame drops 0/0.
 - render spine off/on CPU p95: `100.1% -> 98.9%`.
 - seven audited cache builds/body-eval: all non-regressing.
 - main-hop Task allocations/playback tick: `0`.
-- physical pinch move-to-visual p95: `0.38ms`; first-preview/mode-lock p95:
-  about `185ms`, so gesture classification/first preview remains the latency
-  target rather than steady visual propagation.
+- physical pinch first preview improved from `186.23ms` to `40.55ms` after the
+  guarded scale threshold moved from `2.0%` to `0.5%`; first-move-to-mode-lock
+  improved from `158.78ms` to `10.45ms`, with `0.12ms` lock-to-preview.
 - real managed 320-subtitle project-browser row: prefetch load `14ms`,
   tap-to-shell `33ms`, first paint/media ready `39ms`, open complete `39ms`.
 - current iPad export: subtitle-only VFR `1.789s`, duration delta `0.0007s`,
@@ -35,25 +35,13 @@ KPD의 2026-07-11 성능 리서치를 현재 코드와 대조한 뒤, 이미 구
 
 ## Remaining optimization work
 
-### 1. First-preview latency
-
-- Instrument the classification window separately from visual callback time.
-- Compare a manual same-direction two-finger slice with XCUITest pinch and
-  deterministic replay; do not combine their source types.
-- The XCUITest pinch trace places about `159ms` in classification and `0.28ms`
-  after lock. With distance and both dominance guards already true, measured
-  scale-threshold crossings were `0.5%=8.29ms`, `1.0%=50.01ms`,
-  `1.5%=150.17ms`, and `2.0%=158.55ms`. Add slice/noise ambiguity guards before
-  selecting a lower production threshold; manual same-direction slice remains
-  required.
-
-### 2. Subtitle editor row reuse
+### 1. Subtitle editor row reuse
 
 - The editor intentionally uses a custom `LazyVStack` for exact scroll/focus
   behavior. Prototype `List` behind a test-only flag and require scroll target,
   selection, inline edit, keyboard and large-project parity before adoption.
 
-### 3. iPhone ProMotion
+### 2. iPhone ProMotion
 
 - Add `CADisableMinimumFrameDurationOnPhone` only with the iPhone Release-target
   enablement batch. iPad CADisplayLink/preferred-frame-rate paths already exist.

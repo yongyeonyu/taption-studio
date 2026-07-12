@@ -38,7 +38,7 @@ nonisolated enum PlayheadHandleDragIntentDecision: Equatable {
 nonisolated enum TimelineTrackpadGesturePolicy {
     static let singleFingerPlayheadHoldDelay: TimeInterval = 0.18
     static let singleFingerPanTranslationThreshold: CGFloat = 4.5
-    static let twoFingerPinchScaleThreshold: CGFloat = 0.020
+    static let twoFingerPinchScaleThreshold: CGFloat = 0.005
     static let twoFingerPinchDistanceThreshold: CGFloat = 2.5
     static let twoFingerPinchDominanceRatio: CGFloat = 0.60
     static let twoFingerSliceTranslationThreshold: CGFloat = 14

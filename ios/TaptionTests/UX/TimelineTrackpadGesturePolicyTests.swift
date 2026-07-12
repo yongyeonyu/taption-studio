@@ -269,6 +269,39 @@ struct TimelineTrackpadGesturePolicyTests {
         #expect(decision == .pending)
     }
 
+    @Test func productionHalfPercentPinchLocksWhenAllDominanceGuardsPass() {
+        let decision = TimelineTrackpadGesturePolicy.twoFingerDecision(
+            startCentroid: CGPoint(x: 120, y: 40),
+            currentCentroid: CGPoint(x: 121, y: 40),
+            startDistance: 800,
+            currentDistance: 804.1
+        )
+
+        #expect(decision == .pinch)
+    }
+
+    @Test func halfPercentDistanceNoiseWithCentroidDriftStaysPending() {
+        let decision = TimelineTrackpadGesturePolicy.twoFingerDecision(
+            startCentroid: CGPoint(x: 120, y: 40),
+            currentCentroid: CGPoint(x: 132, y: 40),
+            startDistance: 800,
+            currentDistance: 806
+        )
+
+        #expect(decision == .pending)
+    }
+
+    @Test func halfPercentDistanceNoiseDoesNotStealVerticalSlice() {
+        let decision = TimelineTrackpadGesturePolicy.twoFingerDecision(
+            startCentroid: CGPoint(x: 120, y: 100),
+            currentCentroid: CGPoint(x: 121, y: 80),
+            startDistance: 800,
+            currentDistance: 804
+        )
+
+        #expect(decision == .slice)
+    }
+
     @Test func twoFingerDecisionTraceExposesPendingPinchBlockers() {
         let trace = TimelineTrackpadGesturePolicy.twoFingerDecisionTrace(
             startCentroid: CGPoint(x: 120, y: 40),
