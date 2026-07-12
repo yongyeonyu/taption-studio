@@ -7,11 +7,11 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 ## Current truth
 
 - canonical branch: `main`
-- current source candidate: `01.01.63 (195)`
-- latest device-validated candidate: `01.01.63 (195)`
+- current source candidate: `01.01.65 (197)`
+- latest device-validated candidate: `01.01.65 (197)`
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
-- iPad installed app: `01.01.63 (195)`
-- next iPad app install: `01.01.64 (196)` 이상
+- iPad installed app: `01.01.65 (197)`
+- next iPad app install: `01.01.66 (198)` 이상
 - paid-upfront public release, no ads
 - public v1 device scope: iPad landscape + portrait
 - current executor/final integrator: Dex. KPD heartbeat/delegation is stopped.
@@ -100,6 +100,10 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   `1/1` passed; log analyzer status `passed`, failures 0, missing steps 0.
   Row touch to shell/first paint/open complete/player ready measured
   `28/35/278/441ms`, and screenshots show the row and playable video.
+- current public-iPad screenshot capture on build 197: selected physical-device
+  XCUITest `1/1` PASS; editor, project browser, two subtitle-style tabs,
+  settings and Help exported as six `2732x2048` PNGs and visually inspected.
+  This is local visual evidence, not App Store Connect approval.
 
 ## Priority 1 — current-session device inputs
 
@@ -182,13 +186,13 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 
 - Owner/account work: paid pricing, metadata, privacy, screenshots, review
   notes, support URL and future-version validation.
-- Local App Store Text for `01.01.63 (195)` is generated as
+- Local App Store Text for `01.01.65 (197)` is generated as
   `docs/validation_evidence/app_store_text_submission_packet_20260712.json` and
-  passes local text field/copy budgets. Current App Store screenshot files are
-  not present, so full account-entry readiness remains false. The last read-only
-  account probe is historical `01.00.64 (121)` evidence and must not be reused
-  as current delivery/account proof; the current packet intentionally has no
-  delivery UUID or verified account-side fields.
+  passes local text field/copy/screenshot-presence and `2732x2048` landscape
+  dimension gates with six current iPad captures. The last read-only account
+  probe is historical `01.00.64 (121)`
+  evidence and must not be reused as current delivery/account proof; the current
+  packet intentionally has no delivery UUID or verified account-side fields.
 
 ### RNNoise provenance
 

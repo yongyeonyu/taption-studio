@@ -5,10 +5,12 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import re
+import struct
 import subprocess
 import sys
 import tempfile
 import unittest
+import zlib
 
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -26,6 +28,27 @@ def current_project_target() -> tuple[str, str]:
         assert len(matches) == 1
         values.append(next(iter(matches)))
     return values[0], values[1]
+
+
+def png_fixture(width: int, height: int) -> bytes:
+    def chunk(kind: bytes, payload: bytes) -> bytes:
+        return (
+            struct.pack(">I", len(payload))
+            + kind
+            + payload
+            + struct.pack(">I", zlib.crc32(kind + payload) & 0xFFFFFFFF)
+        )
+
+    scanline = b"\x00" + (b"\x00\x00\x00" * width)
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress(scanline * height, level=9))
+        + chunk(b"IEND", b"")
+    )
+
+
+LANDSCAPE_IPAD_PNG = png_fixture(2732, 2048)
 
 
 def run_writer(root: Path, output: Path, *extra: str) -> subprocess.CompletedProcess[str]:
@@ -53,7 +76,7 @@ class AppStoreTextSubmissionPacketWriterTests(unittest.TestCase):
             screenshot_dir = Path(temp) / "screenshots"
             screenshot_dir.mkdir()
             for index in range(6):
-                (screenshot_dir / f"screenshot-{index}.png").write_bytes(b"png fixture")
+                (screenshot_dir / f"screenshot-{index}.png").write_bytes(LANDSCAPE_IPAD_PNG)
             completed = run_writer(
                 REPO_ROOT,
                 output,
@@ -85,6 +108,7 @@ class AppStoreTextSubmissionPacketWriterTests(unittest.TestCase):
         self.assertEqual(packet["missing_review_note_tokens"], [])
         self.assertEqual(packet["forbidden_public_claims"], [])
         self.assertTrue(packet["proof"]["ready_for_account_entry"])
+        self.assertTrue(packet["proof"]["screenshot_dimensions_valid"])
         self.assertFalse(packet["proof"]["account_side_closeout_ready"])
         self.assertEqual(packet["proof"]["budget_violations"], [])
         self.assertEqual(packet["proof"]["missing_description_tokens"], [])
@@ -127,7 +151,7 @@ class AppStoreTextSubmissionPacketWriterTests(unittest.TestCase):
             screenshot_dir = Path(temp) / "screenshots"
             screenshot_dir.mkdir()
             for index in range(6):
-                (screenshot_dir / f"screenshot-{index}.png").write_bytes(b"png fixture")
+                (screenshot_dir / f"screenshot-{index}.png").write_bytes(LANDSCAPE_IPAD_PNG)
             completed = run_writer(
                 REPO_ROOT,
                 output,
@@ -152,6 +176,29 @@ class AppStoreTextSubmissionPacketWriterTests(unittest.TestCase):
         self.assertTrue(packet["ready_for_text_entry"])
         self.assertTrue(packet["ready_for_account_entry"])
         self.assertFalse(packet["account_side_closeout_ready"])
+
+    def test_require_ready_rejects_portrait_or_unrotated_screenshots(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp) / "packet.json"
+            screenshot_dir = Path(temp) / "screenshots"
+            screenshot_dir.mkdir()
+            portrait_png = png_fixture(2048, 2732)
+            for index in range(6):
+                (screenshot_dir / f"screenshot-{index}.png").write_bytes(portrait_png)
+            completed = run_writer(
+                REPO_ROOT,
+                output,
+                "--screenshot-dir",
+                str(screenshot_dir),
+                "--require-ready",
+            )
+
+            self.assertEqual(completed.returncode, 5, completed.stderr + completed.stdout)
+            packet = json.loads(output.read_text(encoding="utf-8"))
+
+        self.assertTrue(packet["proof"]["screenshot_files_present"])
+        self.assertFalse(packet["proof"]["screenshot_dimensions_valid"])
+        self.assertFalse(packet["proof"]["ready_for_account_entry"])
 
 
 if __name__ == "__main__":

@@ -8,6 +8,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import struct
 import sys
 from typing import Any
 
@@ -15,7 +16,7 @@ from typing import Any
 COPY_SOURCE = Path("ios/Taption/Core/Common/AppStore/AppStoreProductPageCopy.swift")
 DEFAULT_ACCOUNT_PROBE = Path("docs/validation_evidence/app_store_connect_account_probe_20260703.json")
 DEFAULT_OUTPUT = Path("docs/validation_evidence/app_store_text_submission_packet_20260712.json")
-DEFAULT_SCREENSHOT_DIR = Path("ios/Reports/Snapshots/app_store_submission_2026-06-11/screenshots")
+DEFAULT_SCREENSHOT_ROOT = Path("docs/handoff/screenshots")
 PROJECT_FILE = Path("ios/taption.xcodeproj/project.pbxproj")
 
 STRING_FIELDS = [
@@ -64,6 +65,8 @@ REQUIRED_REVIEW_NOTE_TOKENS = [
     "not executable code",
     "does not upload user media",
 ]
+
+REQUIRED_SCREENSHOT_DIMENSIONS = (2732, 2048)
 
 
 def read_text(path: Path) -> str:
@@ -140,10 +143,18 @@ def screenshot_entries(screenshot_dir: Path) -> list[dict[str, Any]]:
     for path in sorted(screenshot_dir.iterdir()):
         if path.suffix.lower() not in {".png", ".jpg", ".jpeg"}:
             continue
+        width: int | None = None
+        height: int | None = None
+        if path.suffix.lower() == ".png":
+            header = path.read_bytes()[:24]
+            if len(header) == 24 and header[:8] == b"\x89PNG\r\n\x1a\n":
+                width, height = struct.unpack(">II", header[16:24])
         entries.append({
             "path": str(path),
             "byte_count": path.stat().st_size,
             "sha256": sha256(path),
+            "pixel_width": width,
+            "pixel_height": height,
         })
     return entries
 
@@ -202,13 +213,22 @@ def make_packet(
         if token in description or token in review_text
     ]
     screenshot_files_present = len(screenshots) >= len(screenshot_captions)
+    screenshot_dimensions_valid = screenshot_files_present and all(
+        (entry.get("pixel_width"), entry.get("pixel_height"))
+        == REQUIRED_SCREENSHOT_DIMENSIONS
+        for entry in screenshots
+    )
     ready_for_text_entry = (
         not budget_violations
         and not missing_description_tokens
         and not missing_review_note_tokens
         and not forbidden_public_claims
     )
-    ready_for_account_entry = ready_for_text_entry and screenshot_files_present
+    ready_for_account_entry = (
+        ready_for_text_entry
+        and screenshot_files_present
+        and screenshot_dimensions_valid
+    )
 
     probe_version = str(account_probe.get("version") or "")
     probe_build = str(account_probe.get("build") or "")
@@ -302,6 +322,8 @@ def make_packet(
             "missing_review_note_tokens": missing_review_note_tokens,
             "forbidden_public_claims": forbidden_public_claims,
             "screenshot_files_present": screenshot_files_present,
+            "screenshot_dimensions_valid": screenshot_dimensions_valid,
+            "required_screenshot_dimensions": list(REQUIRED_SCREENSHOT_DIMENSIONS),
             "ready_for_text_entry": ready_for_text_entry,
             "ready_for_account_entry": ready_for_account_entry,
             "account_side_closeout_ready": False,
@@ -319,7 +341,7 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo-root", default=".", help="Taption repository root")
     parser.add_argument("--account-probe", default=str(DEFAULT_ACCOUNT_PROBE))
-    parser.add_argument("--screenshot-dir", default=str(DEFAULT_SCREENSHOT_DIR))
+    parser.add_argument("--screenshot-dir")
     parser.add_argument("--output", default=str(DEFAULT_OUTPUT))
     parser.add_argument("--target-version")
     parser.add_argument("--target-build")
@@ -335,9 +357,21 @@ def main() -> int:
     account_probe_path = Path(args.account_probe)
     if not account_probe_path.is_absolute():
         account_probe_path = repo_root / account_probe_path
-    screenshot_dir = Path(args.screenshot_dir)
-    if not screenshot_dir.is_absolute():
-        screenshot_dir = repo_root / screenshot_dir
+    if args.screenshot_dir:
+        screenshot_dir = Path(args.screenshot_dir)
+        if not screenshot_dir.is_absolute():
+            screenshot_dir = repo_root / screenshot_dir
+    else:
+        project_version, _ = current_project_target(repo_root)
+        account_probe = load_json(account_probe_path)
+        resolved_version = (
+            args.target_version
+            or project_version
+            or str(account_probe.get("version") or "unknown")
+        )
+        screenshot_dir = (
+            repo_root / DEFAULT_SCREENSHOT_ROOT / f"app_store_submission_v{resolved_version}"
+        )
     output = Path(args.output)
     if not output.is_absolute():
         output = repo_root / output

@@ -12,7 +12,7 @@
     "Paste review notes and verify reviewer-facing Auto Caption/privacy/ad-surface wording."
   ],
   "budget_violations": [],
-  "build": "195",
+  "build": "197",
   "bundle_id": "com.taption.app",
   "delivery_uuid": null,
   "field_lengths": {
@@ -59,9 +59,14 @@
     "metadata_packet_present": true,
     "missing_description_tokens": [],
     "missing_review_note_tokens": [],
-    "ready_for_account_entry": false,
+    "ready_for_account_entry": true,
     "ready_for_text_entry": true,
-    "screenshot_files_present": false
+    "required_screenshot_dimensions": [
+      2732,
+      2048
+    ],
+    "screenshot_dimensions_valid": true,
+    "screenshot_files_present": true
   },
   "proof_boundary": [
     "This packet prepares local App Store Text/account-entry content.",
@@ -69,7 +74,7 @@
     "It does not prove account-side metadata, privacy answers, screenshots, review notes, or pricing were saved.",
     "A historical account probe is not carried forward when its version/build differs from this packet target."
   ],
-  "ready_for_account_entry": false,
+  "ready_for_account_entry": true,
   "ready_for_text_entry": true,
   "review_notes": [
     "The current build is an on-device SRT subtitle editor for iPad. Public release scope is iPad only, landscape plus portrait integrated edit mode.",
@@ -92,13 +97,56 @@
       "Style subtitle overlays with touch-friendly controls.",
       "Open matching subtitle and video files together."
     ],
-    "directory": "/Users/u_mo_c/Documents/taption/ios/Reports/Snapshots/app_store_submission_2026-06-11/screenshots",
-    "files": [],
-    "screenshot_count": 0
+    "directory": "/Users/u_mo_c/Documents/taption/docs/handoff/screenshots/app_store_submission_v01.01.65",
+    "files": [
+      {
+        "byte_count": 991933,
+        "path": "/Users/u_mo_c/Documents/taption/docs/handoff/screenshots/app_store_submission_v01.01.65/app-store-01-editor.png",
+        "pixel_height": 2048,
+        "pixel_width": 2732,
+        "sha256": "d3aab8f4d44c92eb32c928e9d7ab376d49fed434ab7021eb6152797bba1ba4ac"
+      },
+      {
+        "byte_count": 771770,
+        "path": "/Users/u_mo_c/Documents/taption/docs/handoff/screenshots/app_store_submission_v01.01.65/app-store-02-project-browser.png",
+        "pixel_height": 2048,
+        "pixel_width": 2732,
+        "sha256": "6788d6aa0a5556b184addb958d4d801a70b6452690167ad58c2b676a23ec16c6"
+      },
+      {
+        "byte_count": 747594,
+        "path": "/Users/u_mo_c/Documents/taption/docs/handoff/screenshots/app_store_submission_v01.01.65/app-store-03-caption-style-text.png",
+        "pixel_height": 2048,
+        "pixel_width": 2732,
+        "sha256": "eaf1cfbc02635d17e851d247c8abafd383bd9663f14367509a16358df8231544"
+      },
+      {
+        "byte_count": 732218,
+        "path": "/Users/u_mo_c/Documents/taption/docs/handoff/screenshots/app_store_submission_v01.01.65/app-store-04-caption-style-background.png",
+        "pixel_height": 2048,
+        "pixel_width": 2732,
+        "sha256": "09d0bce5561824b4eeeee5f8514716fcc08b0d9eafee1f0a71e5fca8b47578ff"
+      },
+      {
+        "byte_count": 742127,
+        "path": "/Users/u_mo_c/Documents/taption/docs/handoff/screenshots/app_store_submission_v01.01.65/app-store-05-settings.png",
+        "pixel_height": 2048,
+        "pixel_width": 2732,
+        "sha256": "1cbfa398565a79c1608291d816d7496bb6ce48e1610c785394ce4d8c6dd93b32"
+      },
+      {
+        "byte_count": 694645,
+        "path": "/Users/u_mo_c/Documents/taption/docs/handoff/screenshots/app_store_submission_v01.01.65/app-store-06-help.png",
+        "pixel_height": 2048,
+        "pixel_width": 2732,
+        "sha256": "2855f022d2af0b3645ed4697e32d128bb6da3f091e1b966d935b1a5021e08d72"
+      }
+    ],
+    "screenshot_count": 6
   },
   "sku": "taption-ios-001",
   "source_path": "ios/Taption/Core/Common/AppStore/AppStoreProductPageCopy.swift",
   "source_sha256": "eec1b571a0c85c3b529d56007197d89acc4e26766aa1bcb13f024b1afea4447a",
   "target_source": "xcode_project",
-  "version": "01.01.63"
+  "version": "01.01.65"
 }
