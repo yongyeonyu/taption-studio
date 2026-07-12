@@ -20,6 +20,7 @@ Device: iPad Pro 12.9-inch (6th generation), iPadOS 26.5
 - Device and simulator arm64 archives are source-built and pinned by SHA-256 in `ios/ThirdParty/WebRTCAPM/SOURCE.md`.
 - WebRTC BSD license/PATENTS, Abseil Apache-2.0, and the upstream RNNoise BSD notice are included in the repository and app resources.
 - The final linked implementation includes upstream RNNoise RNN VAD symbols and fixed weights. This is not a separately downloaded Taption recognition model.
+- `RNNoiseSharedCacheDriftPolicy` exists only under `TaptionTests`; Taption does not have a standalone RNNoise filter or reusable RNNoise product pipeline.
 
 ## Proof stages
 
@@ -41,8 +42,15 @@ Device: iPad Pro 12.9-inch (6th generation), iPadOS 26.5
   - completed waveform/VAD overlay: `ios/Reports/XCResult/webrtc-apm-final-218-attachments/5A68F72F-90BD-43F0-A645-117367B2E872.png`.
 - Final connected-iPad install/launch: PASS, `01.01.87 (219)`.
 
+## Recognition-quality boundary
+
+- This proof establishes APM processing, VAD detector provenance, runtime, and UI behavior. It does not establish improved Whisper WER.
+- The option filters the PCM used to derive VAD speech windows. It does not replace the audio supplied to Whisper recognition with APM-filtered PCM.
+- Before expanding APM to Whisper recognition audio or changing the option to default ON, compare OFF/ON on the same real noisy and clean Taption media. Record transcript reference, WER/no-harm, selected VAD windows, latency, and failure rate separately.
+
 ## Remaining gate
 
 - The feature is default OFF and does not remove any supported iPad.
 - Low-end supported-iPad CPU, thermal, battery, and Recognition-latency comparison remains open before changing the default to ON.
+- Same-content Whisper OFF/ON WER and clean-audio no-harm evidence remains open; the current `177`-range device proof is not a substitute for recognition-quality proof.
 - Final Cut/FCPXML validation is outside this batch and remains deferred by owner direction.

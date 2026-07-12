@@ -120,12 +120,20 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   the current packet intentionally has no delivery UUID or verified account
   fields.
 
-### WebRTC APM embedded RNNoise low-end performance
+### WebRTC APM embedded RNNoise low-end performance and recognition-quality gate
 
 - WebRTC APM v2.1 source, commit, device/simulator archive checksums, WebRTC
   BSD/PATENTS, Abseil Apache-2.0 and embedded RNNoise BSD provenance are
   recorded in `ios/ThirdParty/WebRTCAPM/` and bundled notices.
 - The default-OFF VAD path is implemented and proven on the connected iPad.
+- `RNNoiseSharedCacheDriftPolicy` is test-only policy code, not an existing
+  standalone RNNoise product pipeline. The shipped APM binary contains its own
+  upstream RNNoise RNN-VAD symbols; do not describe that as a separately
+  reusable Taption RNNoise filter.
+- Current proof covers APM-filtered VAD-window derivation, not Whisper WER or
+  APM-filtered recognition PCM. Before expanding the processing scope, require
+  same-content OFF/ON transcription A/B on noisy and clean media with measured
+  WER/no-harm, selected-window, latency and failure-rate evidence.
 - Before changing the default to ON, require a low-end supported iPad CPU,
   memory, thermal, battery and Recognition-latency comparison.
 
