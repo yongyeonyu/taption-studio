@@ -183,11 +183,19 @@ do not rewrite before measuring.
   libvpx) for a paid app via the same provenance gate as the WebRTC APM / TransNetV2
   items in `ACTION_ITEMS.md`.
 
-### Device-tier adaptive quality
+### Device-tier adaptive quality (hold device-max frame rate)
 
-- Use existing `DeviceResourceManager` / `AdaptiveResourceGovernor` to lower
-  preview resolution, cap refresh (e.g. 60Hz), and reduce overlay effects /
-  waveform levels on old devices.
+- **Invariant (owner): always run at the device's maximum refresh rate (120Hz
+  ProMotion where available). Do NOT downgrade the frame rate to cope with load** —
+  the high refresh is what makes it feel snappy. Adapt everything *else* to sustain it.
+- Use existing `DeviceResourceManager` / `AdaptiveResourceGovernor` to sustain the
+  max frame rate on old devices by lowering **render scale / preview resolution**,
+  dropping to coarser **LOD**, reducing **overlay effects / shadows / waveform
+  levels**, and using **proxy** media — never by capping the refresh rate.
+- `CADisplayLink.preferredFrameRateRange` targets the device **maximum** (e.g.
+  `.init(minimum: 80, maximum: 120, preferred: 120)`), not a lower cap. Frame-rate
+  reduction is a last resort only under `thermalState == .critical`, after every
+  quality lever is exhausted.
 
 ### Timeline render surface (only if profiling shows render-bound)
 
@@ -300,9 +308,84 @@ do not rewrite before measuring.
   handlers + model-interval hit-test, (3) CADisplayLink render + 120Hz, (4) gesture
   tuning / Pencil hover / drag-time degrade.
 
+### Additional optimization levers
+
+Media / scrub:
+
+- ★ **Tolerant seek while scrubbing:** `seek(to:toleranceBefore:toleranceAfter:)`
+  with a loose tolerance during scrub; exact (`.zero`) only on release. Exact seek
+  is slow.
+- ★ **Thumbnails downsampled at decode** (not decode-then-scale): see Application
+  plan. For still images, `CGImageSourceCreateThumbnailAtIndex` +
+  `kCGImageSourceThumbnailMaxPixelSize`.
+- **AVPlayer buffering:** `automaticallyWaitsToMinimizeStalling`,
+  `preferredForwardBufferDuration`, preroll.
+- **Waveform:** progressive / on-demand at the needed resolution only.
+
+Memory (thin axis):
+
+- ★ **`autoreleasepool { }` inside batch decode/thumbnail loops** → kill autorelease
+  spikes (old-device OOM guard).
+- **`NSCache` with `totalCostLimit`** + purgeable memory; evict under pressure.
+- **Memory-mapped reads** (`Data(contentsOf:options:.mappedIfSafe)`) for large media.
+
+SwiftUI / render micro:
+
+- ★ **Text-measurement cache:** memoize measured subtitle size by (string, width,
+  font); stop re-measuring per frame.
+- **Cut overdraw:** `isOpaque = true` on opaque layers; minimize blur/shadow;
+  `layer.shouldRasterize` (+ `rasterizationScale`) for static shadows.
+- `.equatable()` / EquatableView; stable `ForEach` identity; avoid `AnyView` in hot lists.
+
+Scheduling / pacing:
+
+- ★ **Frame time-slicing:** spread heavy batch work (thumbnails) across frames,
+  N-per-frame with yields → no single frame blows the budget.
+- **Predictive render:** use `CADisplayLink.targetTimestamp` to render for the next
+  vsync, not now.
+- **Scroll-velocity prefetch** + **idle-time speculative precompute** of the region
+  about to enter the viewport.
+
+Persistence:
+
+- ★ **Derived-data disk cache:** persist `frame→X` maps, waveform, thumbnails keyed
+  by (source id, version) → instant project reopen; invalidate on edit.
+
+Binary / launch:
+
+- `-Osize` + dead-code strip; On-Demand Resources; asset-catalog optimization.
+
+### Application plan — verified iOS APIs (grounded in Apple primary sources)
+
+> From the "concrete implementation" research (26 primary sources; its auto-synthesis
+> returned a malformed placeholder, so this is written from the verified sources +
+> Apple docs, not presented as adversarially-verified findings).
+
+- **Proxy / low-res scrub media:** downscale with `AVAssetReader`/`AVAssetWriter`
+  (pixel-buffer `kCVPixelBufferWidthKey`/`HeightKey`) or an `AVVideoComposition.renderSize`,
+  or a low-res `AVAssetExportSession` preset. Scrub the proxy; switch to the original
+  for playback/export. ⚠️ **Refuted:** `AVPlayerItem.preferredMaximumResolution` does
+  **not** downscale local decode for a proxy — it constrains *download* resolution
+  over expensive networks; do not use it as the proxy mechanism.
+- **Off-main thumbnails / waveform:** `AVAssetImageGenerator.generateCGImagesAsynchronously(forTimes:)`
+  (off-main) + `maximumSize` to decode downscaled; loosen `requestedTimeToleranceBefore/After`
+  for speed; cancel in-flight on scroll. Waveform via `AVAssetReader` PCM downsample.
+- **Old-chip decode reality:** query `VTIsHardwareDecodeSupported(_:)` before assuming
+  hardware decode. Hardware **AV1 decode exists only on recent Apple silicon (~A17 Pro /
+  M3 and later)**; older chips fall back to **software AV1 decode** (expensive) — which
+  is exactly why the `_enc` / proxy / off-main levers matter most on the oldest devices.
+- **Adaptive (with the max-FPS invariant):** `ProcessInfo.thermalState` +
+  `thermalStateDidChangeNotification` and `isLowPowerModeEnabled` drive **quality**
+  scale-back; `CADisplayLink.preferredFrameRateRange` targets device **max**. Low Power
+  Mode is the one case iOS itself caps ProMotion to 60Hz — respect it, don't fight it.
+- **Concurrency:** QoS (`userInteractive` for UI/touch; `utility`/`background` for
+  decode/thumbnail/waveform/export). `DispatchQueue.concurrentPerform` for data-parallel
+  batches — beware priority inversion (don't block a high-QoS thread on low-QoS work);
+  prefer actors for shared mutable state; run AVFoundation reading/generation off-main.
+
 ### Acceptance / gate
 
 - Before/after A/B on the oldest device (and the retained scrub scenario): scrub
-  fps up, hitch ms/s down, CPU p95 down, open/playback smooth. No regression to
-  editor text-editing correctness or accessibility snapshots. Promote only on a
-  measured improvement.
+  fps up, hitch ms/s down, CPU p95 down, open/playback smooth, **device-max refresh
+  held**. No regression to editor text-editing correctness or accessibility
+  snapshots. Promote only on a measured improvement.
