@@ -184,6 +184,9 @@
 "Auto Cut Boundaries" = "자동 컷 경계";
 "A VAD run also detects video cut boundaries and splits clips." = "VAD 실행 시 영상 컷 경계도 함께 검출해 클립을 나눕니다.";
 "VAD detects speech regions only." = "VAD는 음성 구간만 검출합니다.";
+"Noise Reduction (WebRTC APM)" = "노이즈 감소 (WebRTC APM)";
+"Reduces steady background noise in the VAD analysis input. Original audio is unchanged." = "VAD 분석 입력의 지속적인 배경 노이즈를 줄입니다. 원본 오디오는 변경하지 않습니다.";
+"Uses the original analysis audio without noise reduction." = "노이즈 감소 없이 원본 분석 오디오를 사용합니다.";
 "Apply" = "적용";
 "Start VAD" = "VAD 시작";
 "Video Cut Analysis (Clip Split)" = "영상 컷 분석 (클립 분리)";

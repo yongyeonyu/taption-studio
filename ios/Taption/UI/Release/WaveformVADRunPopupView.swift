@@ -35,6 +35,7 @@ struct WaveformVADRunPopupView: View {
     @State private var selectedTab: Tab = .vad
     @State private var draftSelectionMode: WaveformVADSelectionMode
     @State private var draftPresetLevel: Int
+    @State private var draftNoiseSuppressionEnabled: Bool
     @State private var draftStartFresh: Bool
 
     init(
@@ -72,6 +73,7 @@ struct WaveformVADRunPopupView: View {
         self.onDismiss = onDismiss
         _draftSelectionMode = State(initialValue: normalized.waveformVADSelectionMode)
         _draftPresetLevel = State(initialValue: normalized.waveformVADPresetLevel)
+        _draftNoiseSuppressionEnabled = State(initialValue: normalized.waveformVADNoiseSuppressionEnabled)
         _draftStartFresh = State(initialValue: hasExistingClipSplits)
     }
 
@@ -89,6 +91,7 @@ struct WaveformVADRunPopupView: View {
         // The On/Off toggle was removed (owner): pressing "VAD 시작" IS the intent,
         // so starting always enables detection.
         copy.waveformVADEnabled = true
+        copy.waveformVADNoiseSuppressionEnabled = draftNoiseSuppressionEnabled
         copy.waveformVADSelectionMode = draftSelectionMode
         copy.waveformVADPresetLevel = draftPresetLevel
         return copy.normalized
@@ -115,13 +118,14 @@ struct WaveformVADRunPopupView: View {
             // Fixed size for BOTH tabs (owner: 팝업창 화면 큰걸로 통일) so switching
             // tabs never resizes the popup; content top-aligns and the spacer
             // absorbs the remainder.
-            .frame(width: 390, height: 470, alignment: .top)
+            .frame(width: 390, height: 540, alignment: .top)
             .background(editorInterfaceSettings.palette.popupBackground)
             .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.popupBorder, lineWidth: 1))
             .shadow(color: editorInterfaceSettings.palette.badgeShadow, radius: 22, x: 0, y: 12)
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("popup.waveform_vad_run")
+        .accessibilityValue(loadState.accessibilityValue)
         .onReceive(NotificationCenter.default.publisher(for: .betaDeviceTestVideoAnalysisTabRequested)) { notification in
             guard ProcessInfo.processInfo.environment["TAPTION_BETA_DEVICE_TEST_PLAN"] == "video_analysis",
                   let rawTab = notification.userInfo?["tab"] as? String,
@@ -179,6 +183,7 @@ struct WaveformVADRunPopupView: View {
             }
             presetRow
             modeRow
+            noiseSuppressionRow
             autoCutRow
             vadFooter
         }
@@ -207,6 +212,19 @@ struct WaveformVADRunPopupView: View {
             accessibilityID: "toggle.waveform_vad_run.auto_cut"
         ) {
             onChangeAutoCut(!autoCutEnabled)
+        }
+    }
+
+    private var noiseSuppressionRow: some View {
+        settingToggleRow(
+            title: uiText(AppUIStrings.vadNoiseSuppressionTitle),
+            detail: draftNoiseSuppressionEnabled
+                ? uiText(AppUIStrings.vadNoiseSuppressionOnDetail)
+                : uiText(AppUIStrings.vadNoiseSuppressionOffDetail),
+            isOn: draftNoiseSuppressionEnabled,
+            accessibilityID: "toggle.waveform_vad_run.noise_suppression"
+        ) {
+            draftNoiseSuppressionEnabled.toggle()
         }
     }
 

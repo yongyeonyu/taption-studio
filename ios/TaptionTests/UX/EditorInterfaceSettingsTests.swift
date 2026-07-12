@@ -388,6 +388,7 @@ struct EditorInterfaceSettingsTests {
     @Test func waveformVADSettingsPersistThroughCodableRoundTrip() throws {
         let settings = EditorInterfaceSettings(
             waveformVADEnabled: false,
+            waveformVADNoiseSuppressionEnabled: true,
             waveformVADSelectionMode: .custom,
             waveformVADPresetLevel: 2,
             waveformVADCustomSettings: WaveformVADSensitivitySettings(
@@ -412,6 +413,7 @@ struct EditorInterfaceSettingsTests {
         let decoded = try JSONDecoder().decode(EditorInterfaceSettings.self, from: data)
 
         #expect(decoded.waveformVADEnabled == false)
+        #expect(decoded.waveformVADNoiseSuppressionEnabled == true)
         #expect(decoded.waveformVADSelectionMode == .custom)
         #expect(decoded.waveformVADPresetLevel == 2)
         #expect(decoded.waveformVADCustomSettings == settings.waveformVADCustomSettings.normalized)
@@ -421,10 +423,13 @@ struct EditorInterfaceSettingsTests {
         let base = EditorInterfaceSettings()
         let disabled = base.updatingWaveformVADEnabled(false)
         let enabled = disabled.updatingWaveformVADEnabled(true)
+        let noiseSuppressionEnabled = base.updatingWaveformVADNoiseSuppressionEnabled(true)
 
         #expect(base.waveformVADEnabled == true)
+        #expect(base.waveformVADNoiseSuppressionEnabled == false)
         #expect(disabled.waveformVADEnabled == false)
         #expect(enabled.waveformVADEnabled == true)
+        #expect(noiseSuppressionEnabled.waveformVADNoiseSuppressionEnabled == true)
     }
 
     @Test func voiceInputLocaleIdentifierDefaultsToAutomatic() {

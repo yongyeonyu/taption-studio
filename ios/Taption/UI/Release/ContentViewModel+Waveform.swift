@@ -618,12 +618,14 @@ extension ContentViewModel {
                 url: url,
                 sourceID: url.lastPathComponent,
                 durationHint: videoState.duration > 0 ? videoState.duration : nil,
-                sensitivitySettings: editorInterfaceSettings.effectiveWaveformVADSettings
+                sensitivitySettings: editorInterfaceSettings.effectiveWaveformVADSettings,
+                noiseSuppressionEnabled: editorInterfaceSettings.waveformVADNoiseSuppressionEnabled
             )
             logAutomation(
                 "waveform_speech_region_load_started",
                 fields: [
                     "filename": .string(AutomationLogger.pathTail(url)),
+                    "noise_suppression": .string(request.noiseSuppressionEnabled ? "webrtc_apm_moderate" : "off"),
                     "status": .string("loading"),
                     "async": .bool(true)
                 ]
@@ -647,13 +649,15 @@ extension ContentViewModel {
                 sourceID: sourceID,
                 cacheKey: cacheKey,
                 durationHint: videoState.duration > 0 ? videoState.duration : nil,
-                sensitivitySettings: editorInterfaceSettings.effectiveWaveformVADSettings
+                sensitivitySettings: editorInterfaceSettings.effectiveWaveformVADSettings,
+                noiseSuppressionEnabled: editorInterfaceSettings.waveformVADNoiseSuppressionEnabled
             )
             logAutomation(
                 "waveform_speech_region_load_started",
                 fields: [
                     "filename": .string(sourceID),
                     "source": .string("photo_library"),
+                    "noise_suppression": .string(request.noiseSuppressionEnabled ? "webrtc_apm_moderate" : "off"),
                     "status": .string("loading"),
                     "async": .bool(true)
                 ]
@@ -681,7 +685,8 @@ extension ContentViewModel {
                 cacheKey: cacheKey,
                 durationHint: videoState.duration > 0 ? videoState.duration : nil,
                 fps: videoState.fps,
-                sensitivitySettings: editorInterfaceSettings.effectiveWaveformVADSettings
+                sensitivitySettings: editorInterfaceSettings.effectiveWaveformVADSettings,
+                noiseSuppressionEnabled: editorInterfaceSettings.waveformVADNoiseSuppressionEnabled
             )
             let commonFields: [String: AutomationLogValue] = [
                 "filename": .string(sourceID),
@@ -691,6 +696,7 @@ extension ContentViewModel {
                 "cache_key_length": .int(cacheKey?.count ?? 0),
                 "waveform_request_id": .string(waveformRequestID.uuidString),
                 "speech_region_request_id": .string(speechRegionRequestID.uuidString),
+                "noise_suppression": .string(request.noiseSuppressionEnabled ? "webrtc_apm_moderate" : "off"),
                 "status": .string("loading"),
                 "async": .bool(true)
             ]
@@ -756,6 +762,7 @@ extension ContentViewModel {
                     "elapsed_ms": .int(result.elapsedMilliseconds),
                     "detector_label": .string(result.extraction.detectorLabel),
                     "detector_source": .string(result.extraction.detectorSource),
+                    "failure": .string(result.extraction.failureDescription ?? ""),
                     "cache_hit": .bool(result.cacheHit),
                     "cache_source": .string(result.cacheSource),
                     "state": .string(waveformSpeechRegionLoadState.accessibilityValue),

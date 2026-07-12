@@ -136,10 +136,12 @@ extension ContentViewModel {
             let normalized = settings.normalized
             guard editorInterfaceSettings != normalized else { return }
             let previousVADEnabled = editorInterfaceSettings.waveformVADEnabled
+            let previousVADNoiseSuppressionEnabled = editorInterfaceSettings.waveformVADNoiseSuppressionEnabled
             let previousVADSettings = editorInterfaceSettings.effectiveWaveformVADSettings
             editorInterfaceSettings = normalized
             editorInterfaceSettingsStore.save(normalized)
             if previousVADEnabled != normalized.waveformVADEnabled
+                || previousVADNoiseSuppressionEnabled != normalized.waveformVADNoiseSuppressionEnabled
                 || (
                     normalized.waveformVADEnabled
                     && previousVADSettings != normalized.effectiveWaveformVADSettings
@@ -168,6 +170,7 @@ extension ContentViewModel {
                     "waveform_height_percent": .int(normalized.waveformHeightPercent),
                     "waveform_resolution": .string(normalized.waveformResolution.rawValue),
                     "waveform_vad_enabled": .bool(normalized.waveformVADEnabled),
+                    "waveform_vad_noise_suppression_enabled": .bool(normalized.waveformVADNoiseSuppressionEnabled),
                     "waveform_vad_selection_mode": .string(normalized.waveformVADSelectionMode.rawValue),
                     "waveform_vad_preset_level": .int(normalized.waveformVADPresetLevel),
                     "diamond_handle_position": .string(normalized.diamondHandlePosition.rawValue),
@@ -183,6 +186,7 @@ extension ContentViewModel {
 
         func loadEditorInterfaceUserSettingsFromSavedDefault() {
             let previousVADEnabled = editorInterfaceSettings.waveformVADEnabled
+            let previousVADNoiseSuppressionEnabled = editorInterfaceSettings.waveformVADNoiseSuppressionEnabled
             let previousVADSettings = editorInterfaceSettings.effectiveWaveformVADSettings
             let normalized = editorInterfaceUserSettingsStore
                 .load(defaultSettings: editorInterfaceSettings)
@@ -190,6 +194,7 @@ extension ContentViewModel {
             editorInterfaceSettings = normalized
             editorInterfaceSettingsStore.save(normalized)
             if previousVADEnabled != normalized.waveformVADEnabled
+                || previousVADNoiseSuppressionEnabled != normalized.waveformVADNoiseSuppressionEnabled
                 || (
                     normalized.waveformVADEnabled
                     && previousVADSettings != normalized.effectiveWaveformVADSettings
@@ -209,11 +214,13 @@ extension ContentViewModel {
                 return
             }
             let previousVADEnabled = editorInterfaceSettings.waveformVADEnabled
+            let previousVADNoiseSuppressionEnabled = editorInterfaceSettings.waveformVADNoiseSuppressionEnabled
             let previousVADSettings = editorInterfaceSettings.effectiveWaveformVADSettings
             let normalized = saved.normalized
             editorInterfaceSettings = normalized
             editorInterfaceSettingsStore.save(normalized)
             if previousVADEnabled != normalized.waveformVADEnabled
+                || previousVADNoiseSuppressionEnabled != normalized.waveformVADNoiseSuppressionEnabled
                 || (
                     normalized.waveformVADEnabled
                     && previousVADSettings != normalized.effectiveWaveformVADSettings
@@ -273,6 +280,7 @@ extension ContentViewModel {
                 "waveform_height_percent": .int(normalized.waveformHeightPercent),
                 "waveform_resolution": .string(normalized.waveformResolution.rawValue),
                 "waveform_vad_enabled": .bool(normalized.waveformVADEnabled),
+                "waveform_vad_noise_suppression_enabled": .bool(normalized.waveformVADNoiseSuppressionEnabled),
                 "waveform_vad_selection_mode": .string(normalized.waveformVADSelectionMode.rawValue),
                 "waveform_vad_preset_level": .int(normalized.waveformVADPresetLevel),
                 "diamond_handle_position": .string(normalized.diamondHandlePosition.rawValue),

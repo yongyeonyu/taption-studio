@@ -6051,6 +6051,70 @@ final class TaptionUITests: XCTestCase {
     }
 
     @MainActor
+    func testPhysicalDeviceWebRTCAPMNoiseSuppressionVAD() throws {
+        let app = launchAppWithStagedTrackpadFixture(
+            extraEnvironment: [
+                "AISS_FORCE_PLAYHEAD_MOVEMENT_LOCK": "0"
+            ]
+        )
+
+        XCTAssertTrue(
+            app.descendants(matching: .any)["label.video.filename"].waitForExistence(timeout: 30),
+            "Video fixture did not load"
+        )
+
+        let videoAnalysisButton = app.descendants(matching: .any)["button.vad"].firstMatch
+        XCTAssertTrue(videoAnalysisButton.waitForExistence(timeout: 10), "Missing video-analysis button")
+        videoAnalysisButton.tap()
+
+        let popup = app.descendants(matching: .any)["popup.waveform_vad_run"].firstMatch
+        let noiseSuppressionToggle = app.descendants(matching: .any)["toggle.waveform_vad_run.noise_suppression"].firstMatch
+        let autoCutToggle = app.descendants(matching: .any)["toggle.waveform_vad_run.auto_cut"].firstMatch
+        let startButton = app.descendants(matching: .any)["button.waveform_vad_run.start"].firstMatch
+        XCTAssertTrue(popup.waitForExistence(timeout: 5), "Missing VAD popup")
+        XCTAssertTrue(noiseSuppressionToggle.waitForExistence(timeout: 5), "Missing WebRTC APM toggle")
+        XCTAssertEqual(noiseSuppressionToggle.value as? String, "off", "WebRTC APM must default to off")
+
+        noiseSuppressionToggle.tap()
+        XCTAssertEqual(noiseSuppressionToggle.value as? String, "on", "WebRTC APM toggle did not turn on")
+        if autoCutToggle.value as? String != "off" {
+            autoCutToggle.tap()
+        }
+        attachDeviceScreenshot(name: "webrtc-apm-vad-toggle-on")
+
+        startButton.tap()
+        XCTAssertFalse(popup.waitForExistence(timeout: 2), "Start should dismiss the VAD popup")
+        waitForWaveformVADToFinish(app)
+        XCTAssertTrue(app.exists, "App stopped during WebRTC APM VAD analysis")
+
+        videoAnalysisButton.tap()
+        XCTAssertTrue(popup.waitForExistence(timeout: 5), "Could not reopen VAD popup")
+        XCTAssertEqual(
+            noiseSuppressionToggle.value as? String,
+            "on",
+            "WebRTC APM selection did not persist after analysis"
+        )
+        let loadStateValue = popup.value as? String ?? ""
+        XCTAssertTrue(loadStateValue.hasPrefix("loaded "), "APM VAD did not produce loaded speech ranges: \(loadStateValue)")
+        XCTAssertTrue(loadStateValue.contains("APM Noise Suppression"), "APM detector provenance missing: \(loadStateValue)")
+        attachDeviceScreenshot(name: "webrtc-apm-vad-completed")
+
+        let summary = XCTAttachment(
+            string: [
+                "app_version=01.01.87",
+                "app_build=219",
+                "noise_suppression_toggle=on",
+                "auto_cut=off",
+                "vad_completed=true",
+                "load_state=\(loadStateValue)"
+            ].joined(separator: "\n")
+        )
+        summary.name = "webrtc-apm-vad-summary"
+        summary.lifetime = .keepAlways
+        add(summary)
+    }
+
+    @MainActor
     func testPhysicalDeviceVideoAnalysisMenuAndStorageAudit() throws {
         let app = launchAppWithStagedTrackpadFixture(
             extraEnvironment: [

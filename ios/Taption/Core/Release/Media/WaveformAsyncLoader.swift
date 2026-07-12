@@ -701,6 +701,7 @@ struct WaveformSpeechRegionCombinedAssetLoadRequest: @unchecked Sendable {
     let durationHint: TimeInterval?
     let fps: Double
     let sensitivitySettings: WaveformVADSensitivitySettings
+    let noiseSuppressionEnabled: Bool
 
     init(
         waveformRequestID: UUID,
@@ -710,7 +711,8 @@ struct WaveformSpeechRegionCombinedAssetLoadRequest: @unchecked Sendable {
         cacheKey: String? = nil,
         durationHint: TimeInterval? = nil,
         fps: Double,
-        sensitivitySettings: WaveformVADSensitivitySettings = .default
+        sensitivitySettings: WaveformVADSensitivitySettings = .default,
+        noiseSuppressionEnabled: Bool = false
     ) {
         self.waveformRequestID = waveformRequestID
         self.speechRegionRequestID = speechRegionRequestID
@@ -720,6 +722,7 @@ struct WaveformSpeechRegionCombinedAssetLoadRequest: @unchecked Sendable {
         self.durationHint = durationHint
         self.fps = fps
         self.sensitivitySettings = sensitivitySettings.normalized
+        self.noiseSuppressionEnabled = noiseSuppressionEnabled
     }
 }
 
@@ -746,7 +749,7 @@ nonisolated struct WaveformSpeechRegionCombinedLoadResult: Equatable, Sendable {
 }
 
 enum WaveformSpeechRegionCombinedAsyncLoader {
-    private nonisolated static let cacheSchema = "taption.waveform_speech_region_combined_cache.v1"
+    private nonisolated static let cacheSchema = "taption.waveform_speech_region_combined_cache.v2"
     private nonisolated static let detectorLabel = "WebRTC VAD (BSD)"
     private nonisolated static let detectorSource = "webrtc_vad_bsd"
 
@@ -814,6 +817,7 @@ enum WaveformSpeechRegionCombinedAsyncLoader {
         await AudioWaveformSpeechExtractor.load(
             from: request.asset,
             sensitivitySettings: request.sensitivitySettings,
+            noiseSuppressionEnabled: request.noiseSuppressionEnabled,
             waveformProgressHandler: waveformProgressPublisher(for: request, startedAt: startedAt),
             speechProgressHandler: speechProgressPublisher(for: request)
         )
@@ -946,6 +950,7 @@ enum WaveformSpeechRegionCombinedAsyncLoader {
             detectorSource,
             detectorLabel,
             request.sensitivitySettings.cacheKeyComponent,
+            request.noiseSuppressionEnabled ? "apm_ns_on" : "apm_ns_off",
             String(duration)
         ].joined(separator: "|")
     }

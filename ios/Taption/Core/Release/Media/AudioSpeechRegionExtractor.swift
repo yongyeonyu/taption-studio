@@ -7,12 +7,39 @@ nonisolated struct AudioSpeechRegionExtractionResult: Equatable, Sendable {
     let duration: TimeInterval
     let detectorLabel: String
     let detectorSource: String
+    let failureDescription: String?
+
+    init(
+        speechRanges: [WaveformSpeechRange],
+        duration: TimeInterval,
+        detectorLabel: String,
+        detectorSource: String,
+        failureDescription: String? = nil
+    ) {
+        self.speechRanges = speechRanges
+        self.duration = duration
+        self.detectorLabel = detectorLabel
+        self.detectorSource = detectorSource
+        self.failureDescription = failureDescription
+    }
 }
 
 enum AudioSpeechRegionExtractor {
     private enum OfflineVADTuning {
         nonisolated static let defaults = WaveformVADSensitivitySettings.default
         nonisolated static let preferredSampleRate = 16_000
+    }
+
+    nonisolated static func detectorLabel(noiseSuppressionEnabled: Bool) -> String {
+        noiseSuppressionEnabled
+            ? "WebRTC VAD + APM Noise Suppression (BSD)"
+            : VoiceInputWebRTCVADBackend.defaultDetectorLabel
+    }
+
+    nonisolated static func detectorSource(noiseSuppressionEnabled: Bool) -> String {
+        noiseSuppressionEnabled
+            ? "webrtc_vad_bsd+webrtc_apm_ns_bsd"
+            : VoiceInputWebRTCVADBackend.detectorSource
     }
 
     private struct EnergyFrameAmplitudeSummary {
@@ -92,29 +119,38 @@ enum AudioSpeechRegionExtractor {
     static func load(
         from url: URL,
         sensitivitySettings: WaveformVADSensitivitySettings = OfflineVADTuning.defaults,
+        noiseSuppressionEnabled: Bool = false,
         onProgress: (@Sendable (Double) -> Void)? = nil
     ) async -> AudioSpeechRegionExtractionResult {
         let asset = AVURLAsset(
             url: url,
             options: [AVURLAssetPreferPreciseDurationAndTimingKey: false]
         )
-        return await load(from: asset, sensitivitySettings: sensitivitySettings, onProgress: onProgress)
+        return await load(
+            from: asset,
+            sensitivitySettings: sensitivitySettings,
+            noiseSuppressionEnabled: noiseSuppressionEnabled,
+            onProgress: onProgress
+        )
     }
 
     static func load(
         from asset: AVAsset,
         sensitivitySettings: WaveformVADSensitivitySettings = OfflineVADTuning.defaults,
+        noiseSuppressionEnabled: Bool = false,
         onProgress: (@Sendable (Double) -> Void)? = nil
     ) async -> AudioSpeechRegionExtractionResult {
         let fallback = AudioSpeechRegionExtractionResult(
             speechRanges: [],
             duration: 0,
-            detectorLabel: VoiceInputWebRTCVADBackend.defaultDetectorLabel,
-            detectorSource: VoiceInputWebRTCVADBackend.detectorSource
+            detectorLabel: detectorLabel(noiseSuppressionEnabled: noiseSuppressionEnabled),
+            detectorSource: detectorSource(noiseSuppressionEnabled: noiseSuppressionEnabled)
         )
 
+        var resolvedDuration: TimeInterval = 0
         do {
             let duration = max(try await asset.load(.duration).seconds, 0)
+            resolvedDuration = duration
             let tracks = try await asset.loadTracks(withMediaType: .audio)
             guard let track = tracks.first, duration > 0 else {
                 return AudioSpeechRegionExtractionResult(
@@ -129,10 +165,17 @@ enum AudioSpeechRegionExtractor {
                 track: track,
                 duration: duration,
                 sensitivitySettings: sensitivitySettings.normalized,
+                noiseSuppressionEnabled: noiseSuppressionEnabled,
                 onProgress: onProgress
             )
         } catch {
-            return fallback
+            return AudioSpeechRegionExtractionResult(
+                speechRanges: [],
+                duration: resolvedDuration,
+                detectorLabel: fallback.detectorLabel,
+                detectorSource: fallback.detectorSource,
+                failureDescription: String(reflecting: error)
+            )
         }
     }
 
@@ -140,19 +183,26 @@ enum AudioSpeechRegionExtractor {
         fromMonoPCMInt16 samples: [Int16],
         sampleRate: Int,
         durationLimit: TimeInterval? = nil,
-        sensitivitySettings: WaveformVADSensitivitySettings = OfflineVADTuning.defaults
+        sensitivitySettings: WaveformVADSensitivitySettings = OfflineVADTuning.defaults,
+        noiseSuppressionEnabled: Bool = false
     ) throws -> AudioSpeechRegionExtractionResult {
         let resolvedSettings = sensitivitySettings.normalized
         let preferredSampleRate = OfflineVADTuning.preferredSampleRate
-        let detectorSamples = sampleRate == preferredSampleRate
+        let resampledDetectorSamples = sampleRate == preferredSampleRate
             ? samples
             : resampleMonoInt16(samples, fromSampleRate: sampleRate, toSampleRate: preferredSampleRate)
+        let detectorSamples = noiseSuppressionEnabled
+            ? try WebRTCAPMNoiseSuppressor.process(
+                resampledDetectorSamples,
+                sampleRate: preferredSampleRate
+            )
+            : resampledDetectorSamples
 
         let detector = try VoiceInputWebRTCVADStream(
             sampleRate: preferredSampleRate,
             mode: resolvedSettings.mode,
-            detectorLabel: VoiceInputWebRTCVADBackend.defaultDetectorLabel,
-            detectorSource: VoiceInputWebRTCVADBackend.detectorSource,
+            detectorLabel: detectorLabel(noiseSuppressionEnabled: noiseSuppressionEnabled),
+            detectorSource: detectorSource(noiseSuppressionEnabled: noiseSuppressionEnabled),
             frameDurationMilliseconds: resolvedSettings.frameDurationMilliseconds,
             minimumSpeechDuration: resolvedSettings.minimumSpeechDuration,
             silenceHoldDuration: resolvedSettings.silenceHoldDuration,
@@ -308,6 +358,7 @@ enum AudioSpeechRegionExtractor {
         track: AVAssetTrack,
         duration: TimeInterval,
         sensitivitySettings: WaveformVADSensitivitySettings,
+        noiseSuppressionEnabled: Bool,
         onProgress: (@Sendable (Double) -> Void)? = nil
     ) throws -> AudioSpeechRegionExtractionResult {
         let reader = try AVAssetReader(asset: asset)
@@ -320,8 +371,8 @@ enum AudioSpeechRegionExtractor {
             return AudioSpeechRegionExtractionResult(
                 speechRanges: [],
                 duration: duration,
-                detectorLabel: VoiceInputWebRTCVADBackend.defaultDetectorLabel,
-                detectorSource: VoiceInputWebRTCVADBackend.detectorSource
+                detectorLabel: detectorLabel(noiseSuppressionEnabled: noiseSuppressionEnabled),
+                detectorSource: detectorSource(noiseSuppressionEnabled: noiseSuppressionEnabled)
             )
         }
         output.alwaysCopiesSampleData = false
@@ -329,8 +380,8 @@ enum AudioSpeechRegionExtractor {
             return AudioSpeechRegionExtractionResult(
                 speechRanges: [],
                 duration: duration,
-                detectorLabel: VoiceInputWebRTCVADBackend.defaultDetectorLabel,
-                detectorSource: VoiceInputWebRTCVADBackend.detectorSource
+                detectorLabel: detectorLabel(noiseSuppressionEnabled: noiseSuppressionEnabled),
+                detectorSource: detectorSource(noiseSuppressionEnabled: noiseSuppressionEnabled)
             )
         }
 
@@ -339,12 +390,15 @@ enum AudioSpeechRegionExtractor {
             return AudioSpeechRegionExtractionResult(
                 speechRanges: [],
                 duration: duration,
-                detectorLabel: VoiceInputWebRTCVADBackend.defaultDetectorLabel,
-                detectorSource: VoiceInputWebRTCVADBackend.detectorSource
+                detectorLabel: detectorLabel(noiseSuppressionEnabled: noiseSuppressionEnabled),
+                detectorSource: detectorSource(noiseSuppressionEnabled: noiseSuppressionEnabled)
             )
         }
 
         var detector: VoiceInputWebRTCVADStream?
+        let noiseSuppressor = noiseSuppressionEnabled
+            ? try WebRTCAPMNoiseSuppressor(sampleRate: OfflineVADTuning.preferredSampleRate)
+            : nil
         var detectedSegments: [VoiceInputVADSegment] = []
         var detectorSampleRate: Int?
         let energyFrameSampleCount = max(
@@ -370,15 +424,18 @@ enum AudioSpeechRegionExtractor {
                 let prepared = try prepareDetectorSamples(
                     from: sampleBuffer,
                     existingDetector: detector,
-                    sensitivitySettings: sensitivitySettings
+                    sensitivitySettings: sensitivitySettings,
+                    noiseSuppressionEnabled: noiseSuppressionEnabled
                 )
                 detector = prepared.detector
+                detectorSampleRate = prepared.detector.sampleRate
+                let processedSamples = try noiseSuppressor?.append(prepared.samples) ?? prepared.samples
+                if !processedSamples.isEmpty {
+                    energyFrameAccumulator.append(processedSamples)
+                    detectedSegments.append(contentsOf: try prepared.detector.consume(samples: processedSamples))
+                }
                 if !prepared.samples.isEmpty {
-                    detectorSampleRate = prepared.detector.sampleRate
-                    energyFrameAccumulator.append(prepared.samples)
-                    detectedSegments.append(contentsOf: try prepared.detector.consume(samples: prepared.samples))
-                    let frameDuration = Double(prepared.samples.count) / Double(prepared.detector.sampleRate)
-                    processedDuration += frameDuration
+                    processedDuration += Double(prepared.samples.count) / Double(prepared.detector.sampleRate)
                     publishProgressIfNeeded(
                         processedDuration: processedDuration,
                         duration: duration,
@@ -394,9 +451,16 @@ enum AudioSpeechRegionExtractor {
             return AudioSpeechRegionExtractionResult(
                 speechRanges: [],
                 duration: duration,
-                detectorLabel: detector?.detectorLabel ?? VoiceInputWebRTCVADBackend.defaultDetectorLabel,
-                detectorSource: detector?.detectorSource ?? VoiceInputWebRTCVADBackend.detectorSource
+                detectorLabel: detector?.detectorLabel ?? detectorLabel(noiseSuppressionEnabled: noiseSuppressionEnabled),
+                detectorSource: detector?.detectorSource ?? detectorSource(noiseSuppressionEnabled: noiseSuppressionEnabled)
             )
+        }
+
+        if let trailingSamples = try noiseSuppressor?.finalize(),
+           !trailingSamples.isEmpty,
+           let detector {
+            energyFrameAccumulator.append(trailingSamples)
+            detectedSegments.append(contentsOf: try detector.consume(samples: trailingSamples))
         }
 
         if let detector {
@@ -428,8 +492,8 @@ enum AudioSpeechRegionExtractor {
                 sensitivitySettings: sensitivitySettings
             ),
             duration: duration,
-            detectorLabel: detector?.detectorLabel ?? VoiceInputWebRTCVADBackend.defaultDetectorLabel,
-            detectorSource: detector?.detectorSource ?? VoiceInputWebRTCVADBackend.detectorSource
+            detectorLabel: detector?.detectorLabel ?? detectorLabel(noiseSuppressionEnabled: noiseSuppressionEnabled),
+            detectorSource: detector?.detectorSource ?? detectorSource(noiseSuppressionEnabled: noiseSuppressionEnabled)
         )
     }
 
@@ -636,7 +700,8 @@ enum AudioSpeechRegionExtractor {
     private static func prepareDetectorSamples(
         from sampleBuffer: CMSampleBuffer,
         existingDetector: VoiceInputWebRTCVADStream?,
-        sensitivitySettings: WaveformVADSensitivitySettings
+        sensitivitySettings: WaveformVADSensitivitySettings,
+        noiseSuppressionEnabled: Bool
     ) throws -> (samples: [Int16], detector: VoiceInputWebRTCVADStream) {
         guard let blockBuffer = CMSampleBufferGetDataBuffer(sampleBuffer) else {
             throw VoiceInputWebRTCVADStreamError.invalidFrame
@@ -670,6 +735,8 @@ enum AudioSpeechRegionExtractor {
             resolvedDetector = try VoiceInputWebRTCVADStream(
                 sampleRate: preferredSampleRate,
                 mode: sensitivitySettings.mode,
+                detectorLabel: detectorLabel(noiseSuppressionEnabled: noiseSuppressionEnabled),
+                detectorSource: detectorSource(noiseSuppressionEnabled: noiseSuppressionEnabled),
                 frameDurationMilliseconds: sensitivitySettings.frameDurationMilliseconds,
                 minimumSpeechDuration: sensitivitySettings.minimumSpeechDuration,
                 silenceHoldDuration: sensitivitySettings.silenceHoldDuration,

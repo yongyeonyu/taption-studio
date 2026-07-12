@@ -2,8 +2,8 @@ import AVFoundation
 import Foundation
 
 enum VoiceInputWebRTCVADBackend {
-    static let defaultDetectorLabel = "WebRTC VAD (BSD)"
-    static let detectorSource = "webrtc_vad_bsd"
+    nonisolated static let defaultDetectorLabel = "WebRTC VAD (BSD)"
+    nonisolated static let detectorSource = "webrtc_vad_bsd"
     static let mockDetectorSource = "mock_webrtc_vad_bsd"
     static let defaultMode = 2
     static let defaultFrameDurationMilliseconds = 20

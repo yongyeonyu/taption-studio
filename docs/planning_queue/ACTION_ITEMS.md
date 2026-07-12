@@ -7,17 +7,18 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 ## Current truth
 
 - canonical branch: `main`
-- current source candidate: `01.01.79 (211)`
-- latest device-validated candidate: `01.01.79 (211)`
+- current source candidate: `01.01.87 (219)`
+- latest device-validated candidate: `01.01.86 (218)`
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
-- iPad installed app: `01.01.79 (211)`
+- iPad installed app: `01.01.87 (219)`
 - current candidate Auto Caption proof: focused connected-iPad tests `29/29`
   PASS; runtime automation `11/11` assertions, recognition progress visible at
   `0.12` and advanced to `0.28`, workflow failures `0`.
 - current candidate basic-feature proof: `23/23` assertions, four visual
   snapshots and workflow failures `0`; this does not replace the full
   `01.01.65 (197)` behavior baseline.
-- next iPad app install: `01.01.80 (212)` 이상
+- current candidate WebRTC APM proof: focused physical tests `3/3 PASS`; real 180.05-second media processed in `1,804 ms` with `177` speech ranges and APM detector provenance. Visual/runtime evidence is in `docs/validation_evidence/webrtc_apm_vad_noise_suppression_20260712.md`.
+- next iPad app install: `01.01.88 (220)` 이상
 - paid-upfront public release, no ads
 - public v1 device scope: iPad landscape + portrait
 - current executor/final integrator: Dex. KPD heartbeat/delegation is stopped.
@@ -119,12 +120,14 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   the current packet intentionally has no delivery UUID or verified account
   fields.
 
-### RNNoise provenance
+### WebRTC APM embedded RNNoise low-end performance
 
-- Record official artifact license/provenance/checksum before integrating a
-  hidden reviewed runtime path.
-- Then require low-end CPU, memory, thermal, battery and Recognition-latency
-  proof.
+- WebRTC APM v2.1 source, commit, device/simulator archive checksums, WebRTC
+  BSD/PATENTS, Abseil Apache-2.0 and embedded RNNoise BSD provenance are
+  recorded in `ios/ThirdParty/WebRTCAPM/` and bundled notices.
+- The default-OFF VAD path is implemented and proven on the connected iPad.
+- Before changing the default to ON, require a low-end supported iPad CPU,
+  memory, thermal, battery and Recognition-latency comparison.
 
 ### TransNetV2 legal gate
 

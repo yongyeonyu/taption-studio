@@ -2066,13 +2066,15 @@ extension ContentViewModel {
             url: vadURL,
             sourceID: mediaURL.lastPathComponent,
             durationHint: duration > 0 ? duration : nil,
-            sensitivitySettings: editorInterfaceSettings.effectiveWaveformVADSettings
+            sensitivitySettings: editorInterfaceSettings.effectiveWaveformVADSettings,
+            noiseSuppressionEnabled: editorInterfaceSettings.waveformVADNoiseSuppressionEnabled
         )
         logAutomation(
             "whisper_menu_vad_started",
             fields: [
                 "vad_source": .string(vadSource),
                 "media_filename": .string(mediaURL.lastPathComponent),
+                "noise_suppression": .string(request.noiseSuppressionEnabled ? "webrtc_apm_moderate" : "off"),
                 "vad_uses_shared_clip_audio_cache": .bool(sharedClipAudioCache != nil),
                 "vad_shared_clip_audio_cache_elapsed_sec": .double(sharedClipAudioCache?.elapsed ?? 0),
                 "status": .string("started")

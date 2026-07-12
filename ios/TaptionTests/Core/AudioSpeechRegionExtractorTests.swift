@@ -2,6 +2,40 @@ import XCTest
 @testable import Taption
 
 final class AudioSpeechRegionExtractorTests: XCTestCase {
+    func testWebRTCAPMNoiseSuppressorPreservesSamplesAcrossChunkBoundaries() throws {
+        let samples = (0..<1_007).map { index in
+            Int16((index * 7_919) % 20_000 - 10_000)
+        }
+        let whole = try WebRTCAPMNoiseSuppressor.process(samples, sampleRate: 16_000)
+
+        let streaming = try WebRTCAPMNoiseSuppressor(sampleRate: 16_000)
+        var chunked: [Int16] = []
+        var offset = 0
+        for chunkSize in [37, 211, 5, 400, 354] {
+            let end = min(samples.count, offset + chunkSize)
+            chunked.append(contentsOf: try streaming.append(Array(samples[offset..<end])))
+            offset = end
+        }
+        chunked.append(contentsOf: try streaming.finalize())
+
+        XCTAssertEqual(whole.count, samples.count)
+        XCTAssertEqual(chunked, whole)
+    }
+
+    func testWebRTCAPMNoiseSuppressionMarksDetectorProvenance() throws {
+        let silence = Array(repeating: Int16(0), count: 16_000)
+
+        let result = try AudioSpeechRegionExtractor.detectSpeechRanges(
+            fromMonoPCMInt16: silence,
+            sampleRate: 16_000,
+            noiseSuppressionEnabled: true
+        )
+
+        XCTAssertTrue(result.speechRanges.isEmpty)
+        XCTAssertEqual(result.detectorLabel, "WebRTC VAD + APM Noise Suppression (BSD)")
+        XCTAssertEqual(result.detectorSource, "webrtc_vad_bsd+webrtc_apm_ns_bsd")
+    }
+
     func testDownmixInterleavedStereoSamplesToMonoAveragesChannels() {
         let stereoFrames: [Int16] = [
             10_000, -2_000,

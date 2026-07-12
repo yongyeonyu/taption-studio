@@ -75,6 +75,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         case showsTimeFrameWidget
         case showsSubtitlePreviewWidget
         case waveformVADEnabled
+        case waveformVADNoiseSuppressionEnabled
         case waveformVADSelectionMode
         case waveformVADPresetLevel
         case waveformVADCustomSettings
@@ -119,6 +120,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     static let voiceInputMicrophoneGainStepDecibels: Double = 1
     static let defaultVoiceInputMicrophoneGainDecibels: Double = 0
     static let defaultWaveformVADEnabled = true
+    static let defaultWaveformVADNoiseSuppressionEnabled = false
     static let defaultWaveformVADSelectionMode: WaveformVADSelectionMode = .preset
     static let defaultWaveformVADPresetLevel = WaveformVADSensitivitySettings.defaultPresetLevel
 
@@ -144,6 +146,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     var showsTimeFrameWidget = true
     var showsSubtitlePreviewWidget = true
     var waveformVADEnabled = defaultWaveformVADEnabled
+    var waveformVADNoiseSuppressionEnabled = defaultWaveformVADNoiseSuppressionEnabled
     var waveformVADSelectionMode: WaveformVADSelectionMode = defaultWaveformVADSelectionMode
     var waveformVADPresetLevel = defaultWaveformVADPresetLevel
     var waveformVADCustomSettings: WaveformVADSensitivitySettings = .default
@@ -173,6 +176,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         rawShowsTimeFrameWidget: Bool,
         rawShowsSubtitlePreviewWidget: Bool,
         rawWaveformVADEnabled: Bool,
+        rawWaveformVADNoiseSuppressionEnabled: Bool,
         rawWaveformVADSelectionMode: WaveformVADSelectionMode,
         rawWaveformVADPresetLevel: Int,
         rawWaveformVADCustomSettings: WaveformVADSensitivitySettings,
@@ -201,6 +205,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         showsTimeFrameWidget = rawShowsTimeFrameWidget
         showsSubtitlePreviewWidget = rawShowsSubtitlePreviewWidget
         waveformVADEnabled = rawWaveformVADEnabled
+        waveformVADNoiseSuppressionEnabled = rawWaveformVADNoiseSuppressionEnabled
         waveformVADSelectionMode = rawWaveformVADSelectionMode
         waveformVADPresetLevel = Self.clampedWaveformVADPresetLevel(rawWaveformVADPresetLevel)
         waveformVADCustomSettings = rawWaveformVADCustomSettings.normalized
@@ -231,6 +236,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         showsTimeFrameWidget: Bool = true,
         showsSubtitlePreviewWidget: Bool = true,
         waveformVADEnabled: Bool = defaultWaveformVADEnabled,
+        waveformVADNoiseSuppressionEnabled: Bool = defaultWaveformVADNoiseSuppressionEnabled,
         waveformVADSelectionMode: WaveformVADSelectionMode = defaultWaveformVADSelectionMode,
         waveformVADPresetLevel: Int = defaultWaveformVADPresetLevel,
         waveformVADCustomSettings: WaveformVADSensitivitySettings = .default,
@@ -260,6 +266,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawShowsTimeFrameWidget: showsTimeFrameWidget,
             rawShowsSubtitlePreviewWidget: showsSubtitlePreviewWidget,
             rawWaveformVADEnabled: waveformVADEnabled,
+            rawWaveformVADNoiseSuppressionEnabled: waveformVADNoiseSuppressionEnabled,
             rawWaveformVADSelectionMode: waveformVADSelectionMode,
             rawWaveformVADPresetLevel: waveformVADPresetLevel,
             rawWaveformVADCustomSettings: waveformVADCustomSettings,
@@ -292,6 +299,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawShowsTimeFrameWidget: showsTimeFrameWidget,
             rawShowsSubtitlePreviewWidget: showsSubtitlePreviewWidget,
             rawWaveformVADEnabled: waveformVADEnabled,
+            rawWaveformVADNoiseSuppressionEnabled: waveformVADNoiseSuppressionEnabled,
             rawWaveformVADSelectionMode: waveformVADSelectionMode,
             rawWaveformVADPresetLevel: waveformVADPresetLevel,
             rawWaveformVADCustomSettings: waveformVADCustomSettings,
@@ -532,6 +540,12 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         return copy.normalized
     }
 
+    func updatingWaveformVADNoiseSuppressionEnabled(_ enabled: Bool) -> EditorInterfaceSettings {
+        var copy = self
+        copy.waveformVADNoiseSuppressionEnabled = enabled
+        return copy.normalized
+    }
+
     func updatingWaveformVADSelectionMode(_ mode: WaveformVADSelectionMode) -> EditorInterfaceSettings {
         var copy = self
         copy.waveformVADSelectionMode = mode
@@ -609,6 +623,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         let showsTimeFrameWidget = try container.decodeIfPresent(Bool.self, forKey: .showsTimeFrameWidget) ?? true
         let showsSubtitlePreviewWidget = try container.decodeIfPresent(Bool.self, forKey: .showsSubtitlePreviewWidget) ?? true
         let waveformVADEnabled = try container.decodeIfPresent(Bool.self, forKey: .waveformVADEnabled) ?? Self.defaultWaveformVADEnabled
+        let waveformVADNoiseSuppressionEnabled = try container.decodeIfPresent(Bool.self, forKey: .waveformVADNoiseSuppressionEnabled) ?? Self.defaultWaveformVADNoiseSuppressionEnabled
         let waveformVADSelectionMode = try container.decodeIfPresent(WaveformVADSelectionMode.self, forKey: .waveformVADSelectionMode) ?? Self.defaultWaveformVADSelectionMode
         let waveformVADPresetLevel = try container.decodeIfPresent(Int.self, forKey: .waveformVADPresetLevel) ?? Self.defaultWaveformVADPresetLevel
         let waveformVADCustomSettings = try container.decodeIfPresent(WaveformVADSensitivitySettings.self, forKey: .waveformVADCustomSettings) ?? .default
@@ -638,6 +653,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
             rawShowsTimeFrameWidget: showsTimeFrameWidget,
             rawShowsSubtitlePreviewWidget: showsSubtitlePreviewWidget,
             rawWaveformVADEnabled: waveformVADEnabled,
+            rawWaveformVADNoiseSuppressionEnabled: waveformVADNoiseSuppressionEnabled,
             rawWaveformVADSelectionMode: waveformVADSelectionMode,
             rawWaveformVADPresetLevel: waveformVADPresetLevel,
             rawWaveformVADCustomSettings: waveformVADCustomSettings,
@@ -672,6 +688,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         try container.encode(normalized.showsTimeFrameWidget, forKey: .showsTimeFrameWidget)
         try container.encode(normalized.showsSubtitlePreviewWidget, forKey: .showsSubtitlePreviewWidget)
         try container.encode(normalized.waveformVADEnabled, forKey: .waveformVADEnabled)
+        try container.encode(normalized.waveformVADNoiseSuppressionEnabled, forKey: .waveformVADNoiseSuppressionEnabled)
         try container.encode(normalized.waveformVADSelectionMode, forKey: .waveformVADSelectionMode)
         try container.encode(normalized.waveformVADPresetLevel, forKey: .waveformVADPresetLevel)
         try container.encode(normalized.waveformVADCustomSettings.normalized, forKey: .waveformVADCustomSettings)

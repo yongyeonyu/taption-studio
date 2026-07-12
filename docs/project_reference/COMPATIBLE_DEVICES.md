@@ -12,11 +12,12 @@ Last updated: `2026-06-27`
 ## Runtime resource policy
 - Taption uses `DeviceResourceManager` to auto-tune preview resolution, waveform density, and deferred loading based on device memory, CPU, low-power mode, and thermal state.
 - The current public release intentionally targets only the iPad family. Landscape remains the full editing surface, while portrait is limited to the integrated edit mode with software keyboard and touchpad.
-- External hardware keyboard sessions stay landscape-only.
+- External hardware keyboards add editing and shortcut input without changing the current normal-mode layout or orientation.
 - Older supported iPads may run with lower preview resolution or lighter waveform density, but they remain in the supported list.
 - AV1 source media is currently opened through Taption's compatibility-transcode path: the source is detected as AV1, converted to H.265 / HEVC, and the HEVC output is loaded into the native AVPlayer editor path. Direct AV1 editor playback with a software decoder is not the current release path and needs a separate proof gate if revived.
 - On-device Auto Caption uses `DeviceResourceManager` and `WhisperRecognitionPerformanceProfile` to choose worker count, clip/window limits, and warnings. The first public release keeps Small Multilingual as the default model path; Medium/Large remain gated until model manifest, checksum, thermal, battery, memory, and real-device proof are accepted.
 - Auto Caption model resources are stored in the app container and are removable from the subtitle-side Auto Caption menu. Removing a model must not delete final subtitles or local project data.
+- VAD offers default-OFF WebRTC APM noise suppression on 16 kHz mono analysis PCM. It does not rewrite media or remove any supported iPad; low-end CPU/thermal/battery proof remains required before changing the default to ON.
 
 ## Deferred device families
 - iPhone is not part of the first public release.

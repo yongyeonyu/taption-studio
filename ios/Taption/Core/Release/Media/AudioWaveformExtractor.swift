@@ -468,6 +468,7 @@ enum AudioWaveformSpeechExtractor {
     static func load(
         from asset: AVAsset,
         sensitivitySettings: WaveformVADSensitivitySettings = .default,
+        noiseSuppressionEnabled: Bool = false,
         waveformProgressHandler: (@Sendable (WaveformPeakResult) -> Void)? = nil,
         speechProgressHandler: (@Sendable (Double) -> Void)? = nil
     ) async -> AudioWaveformSpeechExtractionResult {
@@ -505,6 +506,7 @@ enum AudioWaveformSpeechExtractor {
                             duration: duration,
                             extractionPolicy: extractionPolicy,
                             sensitivitySettings: sensitivitySettings.normalized,
+                            noiseSuppressionEnabled: noiseSuppressionEnabled,
                             waveformProgressHandler: waveformProgressHandler,
                             speechProgressHandler: speechProgressHandler
                         )
@@ -525,6 +527,7 @@ enum AudioWaveformSpeechExtractor {
         duration: TimeInterval,
         extractionPolicy: AudioWaveformExtractor.ExtractionPolicy,
         sensitivitySettings: WaveformVADSensitivitySettings,
+        noiseSuppressionEnabled: Bool,
         waveformProgressHandler: (@Sendable (WaveformPeakResult) -> Void)?,
         speechProgressHandler: (@Sendable (Double) -> Void)?
     ) throws -> AudioWaveformSpeechExtractionResult {
@@ -588,7 +591,8 @@ enum AudioWaveformSpeechExtractor {
             fromMonoPCMInt16: detectorSamples,
             sampleRate: detectorSampleRate,
             durationLimit: duration,
-            sensitivitySettings: sensitivitySettings
+            sensitivitySettings: sensitivitySettings,
+            noiseSuppressionEnabled: noiseSuppressionEnabled
         )
         return AudioWaveformSpeechExtractionResult(waveform: waveform, speech: speech)
     }
@@ -598,6 +602,7 @@ enum AudioWaveformSpeechExtractor {
         sampleRate: Int,
         durationLimit: TimeInterval,
         sensitivitySettings: WaveformVADSensitivitySettings,
+        noiseSuppressionEnabled: Bool = false,
         detectSpeechRanges: (
             [Int16],
             Int,
@@ -613,7 +618,10 @@ enum AudioWaveformSpeechExtractor {
         }
     ) -> AudioSpeechRegionExtractionResult {
         do {
-            return try detectSpeechRanges(samples, sampleRate, durationLimit, sensitivitySettings)
+            let analysisSamples = noiseSuppressionEnabled
+                ? try WebRTCAPMNoiseSuppressor.process(samples, sampleRate: sampleRate)
+                : samples
+            return try detectSpeechRanges(analysisSamples, sampleRate, durationLimit, sensitivitySettings)
         } catch {
             return emptySpeechResult(duration: durationLimit)
         }
