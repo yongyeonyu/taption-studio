@@ -53,15 +53,15 @@
   - project: `ios/taption.xcodeproj`
   - scheme: `Taption`
   - bundle id: `com.taption.app`
-  - current source version: `01.02.03 (235)`
+  - current source version: `01.02.04 (236)`
   - latest TestFlight checkpoint: `01.00.71` / build `128` (`VALID` / `INTERNAL_ONLY`)
   - delivery UUID: `86bbc99c-7a85-4630-8220-7cde3ddc5aab`
   - archive: `ios/Reports/Archives/Taption-01.00.71-128.xcarchive`
   - export: `ios/Reports/TestFlightExport/01.00.71-128/Taption.ipa`
   - upload log: `ios/Reports/Logs/testflight-upload-01.00.71-128.log`
-  - latest release note: `docs/release_notes/RELEASE_v01.02.03.md`
-  - latest validated installed checkpoint: `01.02.03 (235)`; low-zoom empty text-layout fast path remains default OFF and bypasses its eligibility scan because same-binary A/B reduced cache misses but did not improve CPU p95, focused `75/75 PASS`, Debug/Release generic builds, default-off 320-subtitle device workflow and normal launch PASS; preview-proxy and managed AV1 `_enc` proof are inherited, continued background completion gate remains open, exact Git checkpoint는 `git log -1`로 확인
-  - next iPad app install: `01.02.04 (236)` 이상
+  - latest release note: `docs/release_notes/RELEASE_v01.02.04.md`
+  - latest validated installed checkpoint: `01.02.04 (236)`; real VP8/VP9 WebM codec/video/Opus-audio inspection PASS, focused codec/console tests `49/49 PASS`, Debug/Release generic builds and normal launch PASS; routes remain `planned` until audio-preserving HEVC `_enc` execution proof, preview-proxy and managed AV1 `_enc` proof are inherited, continued background completion gate remains open, exact Git checkpoint는 `git log -1`로 확인
+  - next iPad app install: `01.02.05 (237)` 이상
   - current cut-analysis contract: each resolved precision boundary is applied to the NLE timeline immediately so completed clips appear before the full scan finishes; completion performs duplicate-safe reconciliation.
   - TestFlight `VALID`와 iPad install/launch는 배포/실행 증거일 뿐 behavior proof가 아니다.
   - 최신 behavior truth는 `docs/planning_queue/ACTION_ITEMS.md`, `docs/quality_validation/test_result.md`,

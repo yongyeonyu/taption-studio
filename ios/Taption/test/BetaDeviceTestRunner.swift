@@ -378,6 +378,11 @@ extension ContentViewModel {
                 configuration: configuration,
                 proofLogger: proofLogger
             )
+        case .codecInspection:
+            await performCodecInspectionBetaDeviceTest(
+                configuration: configuration,
+                proofLogger: proofLogger
+            )
         case .previewProxy:
             await performPreviewProxyBetaDeviceTest(
                 configuration: configuration,

@@ -127,6 +127,21 @@ class BetaDeviceTestNLEFlagsTests(unittest.TestCase):
         )
         self.assertEqual(completed.returncode, 2, completed.stdout + completed.stderr)
 
+    def test_invalid_expected_codec_fails_closed_before_device_work(self) -> None:
+        completed = subprocess.run(
+            ["bash", str(SCRIPT)],
+            check=False,
+            text=True,
+            capture_output=True,
+            env={
+                "PATH": "/usr/bin:/bin",
+                "PRINT_RESOLVED_NLE_FLAGS": "1",
+                "EXPECTED_CODEC": "theora",
+            },
+        )
+        self.assertEqual(completed.returncode, 2, completed.stdout + completed.stderr)
+        self.assertIn("EXPECTED_CODEC must be", completed.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

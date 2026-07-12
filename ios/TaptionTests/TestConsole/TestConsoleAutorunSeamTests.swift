@@ -49,6 +49,10 @@ struct TestConsoleAutorunSeamTests {
             TestConsoleAutorunSeam.action(forFlagValue: "av1_cancel_cleanup")
                 == .runPlan(.av1CancelCleanup)
         )
+        #expect(
+            TestConsoleAutorunSeam.action(forFlagValue: "codec_inspection")
+                == .runPlan(.codecInspection)
+        )
     }
 
     @Test func unknownValueFallsBackToOpenOnly() {

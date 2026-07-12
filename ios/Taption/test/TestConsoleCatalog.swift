@@ -11,9 +11,8 @@ import Foundation
 /// `FileManager`/UIKit state so it can be unit-tested in `TaptionTests`.
 ///
 /// `BetaDeviceTestPlan` is a raw-value enum without `CaseIterable`, so the
-/// canonical set of plans lives here in `allPlans`. The unit test pins this to
-/// the 19 known raw values — adding a 20th plan without updating the catalog
-/// fails the test, which is the intended tripwire.
+/// canonical set of plans lives here in `allPlans`. The unit test pins the
+/// known raw values so adding a plan without updating the catalog fails.
 nonisolated enum TestConsoleCatalog {
     /// A single runnable console item: one in-app beta device-test plan.
     struct PlanItem: Equatable, Sendable, Identifiable {
@@ -65,8 +64,7 @@ nonisolated enum TestConsoleCatalog {
         var resultKey: String = ""
     }
 
-    /// Canonical list of every in-app plan, in console display order. Pinned by
-    /// the unit test to exactly the 20 `BetaDeviceTestPlan` cases.
+    /// Canonical list of every in-app plan, in console display order.
     static let allPlans: [BetaDeviceTestPlan] = [
         .basicFeatures,
         .deviceRegression,
@@ -85,6 +83,7 @@ nonisolated enum TestConsoleCatalog {
         .sttModelLifecycleRelaunch,
         .touchKeyboardFixture,
         .videoAnalysis,
+        .codecInspection,
         .previewProxy,
         .av1Route,
         .av1CancelCleanup
@@ -232,6 +231,14 @@ nonisolated enum TestConsoleCatalog {
             plan: .videoAnalysis,
             title: "Video analysis",
             summary: "Video-analysis menu progress and storage-audit readiness.",
+            group: .media,
+            usesPhotos: false,
+            requiresStagedMedia: true
+        ),
+        PlanItem(
+            plan: .codecInspection,
+            title: "Media codec inspection",
+            summary: "Parse staged video/audio metadata through libVLC and identify its source codec.",
             group: .media,
             usesPhotos: false,
             requiresStagedMedia: true

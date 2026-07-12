@@ -7,11 +7,11 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 ## Current truth
 
 - canonical branch: `main`
-- current source candidate: `01.02.03 (235)`
+- current source candidate: `01.02.04 (236)`
 - current candidate implementation: each resolved precision cut is merged and split into the NLE timeline immediately; final scan completion only reconciles missing/duplicate-safe boundaries
-- latest device-validated candidate: `01.02.03 (235)` install/launch, empty text-layout experiment default OFF with the eligibility scan itself bypassed after same-binary CPU A/B showed no improvement, focused `75/75 PASS`, Debug/Release generic builds and default-off 320-subtitle device workflow PASS; inherits preview proxy and managed AV1 `_enc` proof, background completion remains open
+- latest device-validated candidate: `01.02.04 (236)` install/launch; real VP8/VP9 WebM codec/video/Opus-audio inspection PASS, focused codec/console tests `49/49 PASS`, Debug/Release generic builds PASS; VP8/VP9 audio-preserving HEVC `_enc` execution and background completion remain open
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
-- iPad installed app: `01.02.03 (235)`
+- iPad installed app: `01.02.04 (236)`
 - current candidate Auto Caption proof: focused connected-iPad tests `29/29`
   PASS; runtime automation `11/11` assertions, recognition progress visible at
   `0.12` and advanced to `0.28`, workflow failures `0`.
@@ -19,7 +19,7 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   snapshots and workflow failures `0`; this does not replace the full
   `01.01.65 (197)` behavior baseline.
 - current candidate WebRTC APM proof: focused physical tests `3/3 PASS`; real 180.05-second media processed in `1,804 ms` with `177` speech ranges and APM detector provenance. Visual/runtime evidence is in `docs/validation_evidence/webrtc_apm_vad_noise_suppression_20260712.md`.
-- next iPad app install: `01.02.04 (236)` 이상
+- next iPad app install: `01.02.05 (237)` 이상
 - paid-upfront public release, no ads
 - public v1 device scope: iPad landscape + portrait
 - current executor/final integrator: Dex. KPD heartbeat/delegation is stopped.
@@ -83,6 +83,19 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   supported hardware. Keep the final oldest-device performance gate open until an
   iPad (7th generation), iPad mini (5th generation), iPad Air (3rd generation),
   or equivalent oldest supported tier is connected.
+
+### VP8 / VP9 audio-preserving compatibility transcode
+
+- `01.02.04 (236)` closes the real-WebM inspection gate: VP8 and VP9 FourCC,
+  `640x360`, `60fps`, `5.008s` and Opus stereo `48kHz` were parsed on the
+  connected iPad; focused tests `49/49 PASS`.
+- Keep route support `planned` until one shared libVLC decode → Apple HEVC/AAC
+  writer preserves video and audio, writes into the managed `_enc` cache and
+  proves output codec/duration/audio playback, cancellation cleanup, thermal/
+  memory behavior and same-source reuse for both codecs.
+- Do not add retired FFmpegKit. `libvpx`/`libwebm` remain optional alternatives,
+  not bundled dependencies. Evidence:
+  `docs/validation_evidence/optimize_vp8_vp9_inspection_20260713.md`.
 
 ## Priority 2 — external/legal/account gates
 

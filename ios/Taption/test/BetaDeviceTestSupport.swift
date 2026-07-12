@@ -21,6 +21,7 @@ enum BetaDeviceTestPlan: String {
     case sttModelLifecycleRelaunch = "stt_model_lifecycle_relaunch"
     case touchKeyboardFixture = "touch_keyboard_fixture"
     case videoAnalysis = "video_analysis"
+    case codecInspection = "codec_inspection"
     case previewProxy = "preview_proxy"
     case av1Route = "av1_route"
     case av1CancelCleanup = "av1_cancel_cleanup"
@@ -89,6 +90,7 @@ struct BetaDeviceTestConfiguration {
     let useCurrentOpenedVideo: Bool
     let whisperModelID: WhisperRecognitionModelID
     let sttPlaybackDuringRecognition: Bool
+    let expectedCodec: MediaCodecVideoCodec?
 
     nonisolated static func make(
         environment: [String: String],
@@ -202,6 +204,12 @@ struct BetaDeviceTestConfiguration {
             in: environment,
             defaultValue: false
         )
+        let expectedCodecLabel = Self.optionalString(
+            "TAPTION_BETA_DEVICE_TEST_EXPECTED_CODEC",
+            in: environment
+        )
+        let expectedCodec = expectedCodecLabel.map { MediaCodecVideoCodec.from(label: $0) }
+            .flatMap { $0 == .unknown ? nil : $0 }
         let mediaURL: URL
         if let path = environment["TAPTION_BETA_DEVICE_TEST_MEDIA_PATH"],
            !path.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -238,7 +246,8 @@ struct BetaDeviceTestConfiguration {
             requiredInterfaceOrientation: requiredInterfaceOrientation,
             useCurrentOpenedVideo: useCurrentOpenedVideo,
             whisperModelID: whisperModelID,
-            sttPlaybackDuringRecognition: sttPlaybackDuringRecognition
+            sttPlaybackDuringRecognition: sttPlaybackDuringRecognition,
+            expectedCodec: expectedCodec
         )
     }
 
@@ -260,7 +269,8 @@ struct BetaDeviceTestConfiguration {
             requiredInterfaceOrientation: requiredInterfaceOrientation,
             useCurrentOpenedVideo: useCurrentOpenedVideo,
             whisperModelID: whisperModelID,
-            sttPlaybackDuringRecognition: sttPlaybackDuringRecognition
+            sttPlaybackDuringRecognition: sttPlaybackDuringRecognition,
+            expectedCodec: expectedCodec
         )
     }
 

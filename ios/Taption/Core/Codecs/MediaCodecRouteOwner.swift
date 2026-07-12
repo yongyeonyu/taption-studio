@@ -43,6 +43,8 @@ nonisolated enum MediaCodecRouteOwner {
             "supports_av1_hardware_decode": String(selection.hardwareSupport.supportsAV1HardwareDecode),
             "supports_hevc_hardware_encode": String(selection.hardwareSupport.supportsHEVCHardwareEncode),
             "supports_software_av1_decode": String(selection.hardwareSupport.supportsSoftwareAV1Decode),
+            "supports_software_vp8_decode": String(selection.hardwareSupport.supportsSoftwareVP8Decode),
+            "supports_software_vp9_decode": String(selection.hardwareSupport.supportsSoftwareVP9Decode),
             "supports_software_hevc_encode": String(selection.hardwareSupport.supportsSoftwareHEVCEncode),
             "reason": selection.reason
         ]

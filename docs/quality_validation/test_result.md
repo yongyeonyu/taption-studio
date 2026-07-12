@@ -2,11 +2,11 @@
 
 ## Current verification snapshot
 
-- date: `2026-07-12`
-- validated candidate: `01.01.65 (197)`
+- date: `2026-07-13`
+- validated candidate: `01.02.04 (236)`
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
-- installed app: `01.01.71 (203)`
-- release note: `docs/release_notes/RELEASE_v01.01.71.md`
+- installed app: `01.02.04 (236)`
+- release note: `docs/release_notes/RELEASE_v01.02.04.md`
 - completed baseline:
   `docs/validation_evidence/current_candidate_proof_v01.01.65.md`
 - live queue: `docs/planning_queue/ACTION_ITEMS.md`
@@ -14,12 +14,19 @@
 ### Source and build
 
 - `git diff --check`: PASS.
-- `Scripts/validate_version.sh`: `Version OK: 01.01.71`.
+- `Scripts/validate_version.sh`: `Version OK: 01.02.04`.
+- VP8/VP9 codec/console focused connected-iPad tests: `49/49 PASS`.
+- VP8 and VP9 real-WebM inspection plans: `3/3 PASS` each, including Opus
+  audio metadata.
+- current Debug and Release generic iOS builds: PASS,
+  `ios/Reports/Logs/codec-inspection-generic-debug-236.log` and
+  `ios/Reports/Logs/codec-inspection-generic-release-236.log`.
 - optimize automation/analyzer/runner/sharding tests: `19/19` PASS.
 - focused policy and visual snapshot tests: `18/18` PASS.
 - generic Taption build: PASS,
   `ios/Reports/Logs/optimize-generic-ios-203.log`.
-- installed app metadata verified as `01.01.71 (203)`.
+- installed app metadata verified as `01.02.04 (236)`; final normal-app launch
+  PASS.
 - connected-iPad package resolve, build, one-time install and basic-feature
   execution: PASS.
 - latest app-container event records `app_launched`, `version=01.01.71`,
@@ -39,6 +46,13 @@
   entry, pricing, privacy, review-note or screenshot approval.
 
 ### Current automation/optimization proof
+
+- Real VP8/VP9 WebM inspection now passes on the connected iPad. Both routes
+  remain `planned` until audio-preserving Apple HEVC/AAC `_enc` output is
+  implemented and verified. Evidence:
+  `docs/validation_evidence/optimize_vp8_vp9_inspection_20260713.md`.
+- Existing AV1 software-codec release audit is PASS after archived C79/C80/C81/
+  C85 evidence references were corrected; this does not approve VP8/VP9.
 
 - KPD optimization body/appendix commits `a1698a497` and `af682e397` have a
   complete implementation/proof/rejection disposition in `docs/optimize.md`.
@@ -61,9 +75,9 @@
 - AV1 QoS/parallel experiments on builds 199–201 failed device proof three
   times and were removed. Build 202 retains the previous AV1 implementation;
   failed runner output is not counted as product completion.
-- the installed `01.01.71 (203)` basic-feature proof does not replace the full
+- the installed `01.02.04 (236)` codec-inspection proof does not replace the full
   `01.01.65 (197)` behavior baseline. The next changed install is
-  `01.01.72 (204)` or later.
+  `01.02.05 (237)` or later.
 
 ### Proof boundaries still open
 
@@ -71,6 +85,8 @@
 - current-session software-keyboard owner repro;
 - real iPad-connected external-keyboard matrix;
 - owner tactile/visual feel checks;
+- oldest-supported-iPad Instruments A/B from `docs/optimize.md`;
+- VP8/VP9 audio-preserving HEVC/AAC `_enc` execution proof;
 - low-end iPhone plus public Release approval;
 - model/license/account/legal gates in `ACTION_ITEMS.md`;
 - FCPXML external-app validation, explicitly deferred by the owner.

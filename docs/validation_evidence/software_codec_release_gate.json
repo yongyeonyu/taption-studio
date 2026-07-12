@@ -29,13 +29,13 @@
     "status": "pass",
     "evidence_refs": [
       "docs/validation_evidence/software_codec_av1_real_device_route_proof.json",
-      "docs/nle_engine/NLE_C79_AV1_REAL_DEVICE_ROUTE_PROOF_CHECKPOINT_20260627.md",
+      "docs/archive_legacy/nle_checkpoints_20260708/NLE_C79_AV1_REAL_DEVICE_ROUTE_PROOF_CHECKPOINT_20260627.md",
       "docs/validation_evidence/software_codec_av1_cancellation_cleanup_proof.json",
-      "docs/nle_engine/NLE_C80_AV1_CANCELLATION_CLEANUP_PROOF_CHECKPOINT_20260627.md",
+      "docs/archive_legacy/nle_checkpoints_20260708/NLE_C80_AV1_CANCELLATION_CLEANUP_PROOF_CHECKPOINT_20260627.md",
       "docs/validation_evidence/software_codec_av1_90s_soak_proof.json",
-      "docs/nle_engine/NLE_C81_AV1_90S_SOAK_PROOF_CHECKPOINT_20260627.md",
+      "docs/archive_legacy/nle_checkpoints_20260708/NLE_C81_AV1_90S_SOAK_PROOF_CHECKPOINT_20260627.md",
       "docs/validation_evidence/nle_validation_matrix_real_device_proof.json",
-      "docs/nle_engine/NLE_C85_VALIDATION_MATRIX_REAL_DEVICE_PROOF_CHECKPOINT_20260627.md"
+      "docs/archive_legacy/nle_checkpoints_20260708/NLE_C85_VALIDATION_MATRIX_REAL_DEVICE_PROOF_CHECKPOINT_20260627.md"
     ],
     "notes": "Connected-iPad AV1 route, cancellation cleanup, 90-second soak, and validation-matrix proofs pass, including HEVC output artifacts, editor load, fallback retry events, cancel cleanup, nominal thermal start/end, current-session automation error count 0, and post-test termination. Owner approved the remaining release gates on 2026-06-27."
   }

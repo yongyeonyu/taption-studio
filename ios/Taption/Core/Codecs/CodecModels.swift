@@ -2,6 +2,8 @@ import Foundation
 
 nonisolated enum MediaCodecVideoCodec: String, Equatable, Sendable {
     case av1
+    case vp8
+    case vp9
     case hevc
     case h264
     case unknown
@@ -10,6 +12,10 @@ nonisolated enum MediaCodecVideoCodec: String, Equatable, Sendable {
         switch self {
         case .av1:
             return "AV1"
+        case .vp8:
+            return "VP8"
+        case .vp9:
+            return "VP9"
         case .hevc:
             return "H.265 / HEVC"
         case .h264:
@@ -25,7 +31,14 @@ nonisolated enum MediaCodecVideoCodec: String, Equatable, Sendable {
         if lowered.contains("av1") || lowered.contains("av01") {
             return .av1
         }
-        if lowered.contains("hevc") || lowered.contains("h.265") || lowered.contains("h265") {
+        if lowered.contains("vp8") || lowered.contains("vp80") {
+            return .vp8
+        }
+        if lowered.contains("vp9") || lowered.contains("vp90") {
+            return .vp9
+        }
+        if lowered.contains("hevc") || lowered.contains("h.265") || lowered.contains("h265")
+            || lowered.contains("hvc1") || lowered.contains("hev1") {
             return .hevc
         }
         if lowered.contains("avc") || lowered.contains("h.264") || lowered.contains("h264") {
@@ -52,6 +65,7 @@ nonisolated enum MediaCodecBackend: String, Equatable, Sendable {
     case appleAVAssetExport = "apple_avasset_export"
     case appleVideoToolbox = "apple_videotoolbox"
     case av1SoftwareDecode = "av1_software_decode"
+    case libVLCSoftwareDecode = "libvlc_software_decode"
     case softwareHEVCEncode = "software_hevc_encode"
 }
 
@@ -64,6 +78,7 @@ nonisolated enum MediaCodecRouteExecutionKind: String, Equatable, Sendable {
 
 nonisolated enum MediaCodecRouteSupport: String, Equatable, Sendable {
     case implemented
+    case planned
     case unsupported
 }
 
@@ -98,12 +113,16 @@ nonisolated struct MediaCodecHardwareSupportProfile: Equatable, Sendable {
     let supportsAV1HardwareDecode: Bool
     let supportsHEVCHardwareEncode: Bool
     let supportsSoftwareAV1Decode: Bool
+    let supportsSoftwareVP8Decode: Bool
+    let supportsSoftwareVP9Decode: Bool
     let supportsSoftwareHEVCEncode: Bool
 
     static let softwareOnly = MediaCodecHardwareSupportProfile(
         supportsAV1HardwareDecode: false,
         supportsHEVCHardwareEncode: false,
         supportsSoftwareAV1Decode: true,
+        supportsSoftwareVP8Decode: true,
+        supportsSoftwareVP9Decode: true,
         supportsSoftwareHEVCEncode: true
     )
 
@@ -111,6 +130,8 @@ nonisolated struct MediaCodecHardwareSupportProfile: Equatable, Sendable {
         supportsAV1HardwareDecode: false,
         supportsHEVCHardwareEncode: true,
         supportsSoftwareAV1Decode: true,
+        supportsSoftwareVP8Decode: true,
+        supportsSoftwareVP9Decode: true,
         supportsSoftwareHEVCEncode: true
     )
 
@@ -118,6 +139,8 @@ nonisolated struct MediaCodecHardwareSupportProfile: Equatable, Sendable {
         supportsAV1HardwareDecode: true,
         supportsHEVCHardwareEncode: true,
         supportsSoftwareAV1Decode: true,
+        supportsSoftwareVP8Decode: true,
+        supportsSoftwareVP9Decode: true,
         supportsSoftwareHEVCEncode: true
     )
 
@@ -125,6 +148,8 @@ nonisolated struct MediaCodecHardwareSupportProfile: Equatable, Sendable {
         supportsAV1HardwareDecode: true,
         supportsHEVCHardwareEncode: false,
         supportsSoftwareAV1Decode: true,
+        supportsSoftwareVP8Decode: true,
+        supportsSoftwareVP9Decode: true,
         supportsSoftwareHEVCEncode: true
     )
 }

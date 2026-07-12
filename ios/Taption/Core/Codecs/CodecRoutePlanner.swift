@@ -9,6 +9,20 @@ nonisolated enum MediaCodecRoutePlanner {
             outputCodec: firstReleaseOutputCodec,
             supportedOutputContainers: [.mp4, .mov],
             releaseLane: "software_codec_first_lane"
+        ),
+        MediaCodecRouteDefinition(
+            id: "vp8_to_hevc",
+            sourceCodec: .vp8,
+            outputCodec: firstReleaseOutputCodec,
+            supportedOutputContainers: [.mp4, .mov],
+            releaseLane: "software_codec_inspection_lane"
+        ),
+        MediaCodecRouteDefinition(
+            id: "vp9_to_hevc",
+            sourceCodec: .vp9,
+            outputCodec: firstReleaseOutputCodec,
+            supportedOutputContainers: [.mp4, .mov],
+            releaseLane: "software_codec_inspection_lane"
         )
     ]
 
@@ -89,6 +103,12 @@ nonisolated enum MediaCodecRoutePlanner {
                 requestedMode: requestedMode,
                 hardwareSupport: hardwareSupport
             )
+        case (.vp8, .hevc), (.vp9, .hevc):
+            return selectPlannedWebMToHEVC(
+                route: route,
+                requestedMode: requestedMode,
+                hardwareSupport: hardwareSupport
+            )
         default:
             return unsupportedSelection(
                 route: route,
@@ -97,6 +117,44 @@ nonisolated enum MediaCodecRoutePlanner {
                 reason: "Route \(routeDefinition.id) is registered without a planner implementation."
             )
         }
+    }
+
+    private static func selectPlannedWebMToHEVC(
+        route: MediaCodecRoute,
+        requestedMode: MediaCodecRouteMode,
+        hardwareSupport: MediaCodecHardwareSupportProfile
+    ) -> MediaCodecRouteSelection {
+        let canDecode: Bool
+        switch route.sourceCodec {
+        case .vp8:
+            canDecode = hardwareSupport.supportsSoftwareVP8Decode
+        case .vp9:
+            canDecode = hardwareSupport.supportsSoftwareVP9Decode
+        default:
+            canDecode = false
+        }
+        guard canDecode else {
+            return unsupportedSelection(
+                route: route,
+                requestedMode: requestedMode,
+                hardwareSupport: hardwareSupport,
+                reason: "The required libVLC software decode backend is unavailable."
+            )
+        }
+
+        return MediaCodecRouteSelection(
+            route: route,
+            requestedMode: requestedMode,
+            selectedMode: .software,
+            decodeBackend: .libVLCSoftwareDecode,
+            encodeBackend: hardwareSupport.supportsHEVCHardwareEncode
+                ? .appleVideoToolbox
+                : .softwareHEVCEncode,
+            executionKind: hardwareSupport.supportsHEVCHardwareEncode ? .mixed : .software,
+            support: .planned,
+            hardwareSupport: hardwareSupport,
+            reason: "WebM inspection and libVLC decode are available; audio-preserving H.265 execution remains gated."
+        )
     }
 
     private static func selectAV1ToHEVC(

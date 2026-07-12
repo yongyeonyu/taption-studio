@@ -288,7 +288,7 @@ enum HelpContent {
                 ),
                 (
                     imageName: nil,
-                    description: "SwiftVLC and libVLC components may be used for AV1 compatibility conversion before native Apple playback."
+                    description: "SwiftVLC and libVLC components may be used to inspect and convert media that Apple playback does not support natively."
                 ),
                 (
                     imageName: nil,

@@ -3,12 +3,36 @@ import Testing
 @testable import Taption
 
 struct MediaCodecRouteOwnerTests {
-    @Test func codecLabelMappingDetectsAV1HEVCAndH264() {
+    @Test func codecLabelMappingDetectsAV1VP8VP9HEVCAndH264() {
         #expect(MediaCodecVideoCodec.from(label: "AV1") == .av1)
         #expect(MediaCodecVideoCodec.from(label: "Main 10 av01") == .av1)
+        #expect(MediaCodecVideoCodec.from(label: "VP80") == .vp8)
+        #expect(MediaCodecVideoCodec.from(label: "Google VP9 / vp90") == .vp9)
         #expect(MediaCodecVideoCodec.from(label: "HEVC / H.265") == .hevc)
         #expect(MediaCodecVideoCodec.from(label: "H.264 / AVC") == .h264)
         #expect(MediaCodecVideoCodec.from(label: nil) == .unknown)
+    }
+
+    @Test func webMCodecsUseHonestPlannedSoftwareRoutes() {
+        let vp8 = MediaCodecRouteOwner.routeSelection(
+            sourceCodecLabel: "VP80",
+            hardwareSupport: .softwareOnly
+        )
+        let vp9 = MediaCodecRouteOwner.routeSelection(
+            sourceCodecLabel: "VP90",
+            hardwareSupport: .hevcEncodeHardwareOnly
+        )
+
+        #expect(vp8.route.sourceCodec == .vp8)
+        #expect(vp8.support == .planned)
+        #expect(vp8.executionKind == .software)
+        #expect(vp8.decodeBackend == .libVLCSoftwareDecode)
+        #expect(vp8.encodeBackend == .softwareHEVCEncode)
+        #expect(vp9.route.sourceCodec == .vp9)
+        #expect(vp9.support == .planned)
+        #expect(vp9.executionKind == .mixed)
+        #expect(vp9.decodeBackend == .libVLCSoftwareDecode)
+        #expect(vp9.encodeBackend == .appleVideoToolbox)
     }
 
     @Test func av1ToHEVCUsesSoftwareWhenNoHardwareIsAvailable() {
@@ -78,9 +102,9 @@ struct MediaCodecRouteOwnerTests {
     @Test func firstReleaseRouteTableRegistersAV1ToHEVCForBothContainers() {
         let definitions = MediaCodecRoutePlanner.firstReleaseRouteDefinitions
 
-        #expect(definitions.map(\.id) == ["av1_to_hevc"])
-        #expect(definitions.map(\.sourceCodec) == [.av1])
-        #expect(definitions.map(\.outputCodec) == [.hevc])
+        #expect(definitions.map(\.id) == ["av1_to_hevc", "vp8_to_hevc", "vp9_to_hevc"])
+        #expect(definitions.map(\.sourceCodec) == [.av1, .vp8, .vp9])
+        #expect(definitions.map(\.outputCodec) == [.hevc, .hevc, .hevc])
         #expect(definitions.first?.releaseLane == "software_codec_first_lane")
         #expect(definitions.first?.route(outputContainer: .mp4)?.outputContainer == .mp4)
         #expect(definitions.first?.route(outputContainer: .mov)?.outputContainer == .mov)
@@ -112,12 +136,16 @@ struct MediaCodecRouteOwnerTests {
             av1HardwareDecodeProbe: { true },
             hevcHardwareEncodeProbe: { false },
             supportsSoftwareAV1Decode: true,
+            supportsSoftwareVP8Decode: false,
+            supportsSoftwareVP9Decode: true,
             supportsSoftwareHEVCEncode: false
         )
 
         #expect(profile.supportsAV1HardwareDecode)
         #expect(!profile.supportsHEVCHardwareEncode)
         #expect(profile.supportsSoftwareAV1Decode)
+        #expect(!profile.supportsSoftwareVP8Decode)
+        #expect(profile.supportsSoftwareVP9Decode)
         #expect(!profile.supportsSoftwareHEVCEncode)
     }
 
