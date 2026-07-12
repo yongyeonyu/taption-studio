@@ -11,9 +11,9 @@ lives in `docs/archive_legacy/live_doc_full_snapshots_20260628/HANDOFF_full.md`.
 - scheme: `Taption`
 - bundle id: `com.taption.app`
 - canonical branch: `main`
-- current product checkpoint: `01.02.14 (246)`, code commit `f187b2442`; confirm the latest docs-only repository checkpoint with `git log -1`
-- latest installed iPad checkpoint: `01.02.14 (246)`
-- next changed iPad install: `01.02.15 (247)` or later
+- current source checkpoint: `01.02.15 (247)`; product behavior commit remains `f187b2442`, and the latest docs-only repository checkpoint is confirmed with `git log -1`
+- latest installed iPad/iPhone checkpoint: `01.02.15 (247)`; install/launch proof only
+- next changed iPad install: `01.02.16 (248)` or later
 - latest TestFlight checkpoint: `01.00.71 (128)` / `VALID` / `INTERNAL_ONLY`
 - latest release tag: `v01.00.19`
 - active execution queue: `docs/planning_queue/ACTION_ITEMS.md`
@@ -33,7 +33,7 @@ evidence surfaces.
   (`feat: improve caption alignment and large-project editing`); subsequent
   docs-only handoff commits are also pushed to `main`, so verify the exact HEAD
   with `git log -1`. The worktree was clean before this docs-only handoff update.
-- `01.02.14 (246)` is installed on connected iPad
+- `01.02.15 (247)` is installed and launched on the connected iPad and iPhone
   `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`. Generic build, focused connected-iPad
   tests `13/13`, popup host-source guard `1/1`, and cut reconciliation simulator
   supplement `2/2` passed. Install/test/build proof does not close visual

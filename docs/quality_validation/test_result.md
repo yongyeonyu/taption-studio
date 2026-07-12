@@ -3,15 +3,32 @@
 ## Current verification snapshot
 
 - date: `2026-07-13`
-- validated candidate: `01.02.14 (246)`
+- validated candidate: `01.02.15 (247)` for source/build/install; behavior baseline remains `01.02.14 (246)`
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
-- installed app: `01.02.14 (246)`
-- release note: `docs/release_notes/RELEASE_v01.02.14.md`
+- connected iPhone: `C44AF739-127D-572D-AD83-417C7E879045`
+- installed apps: iPad and iPhone `01.02.15 (247)`
+- release note: `docs/release_notes/RELEASE_v01.02.15.md`
 - completed baseline:
   `docs/validation_evidence/current_candidate_proof_v01.01.65.md`
 - live queue: `docs/planning_queue/ACTION_ITEMS.md`
 
-### Current 01.02.14 delta proof
+### Current 01.02.15 install delta
+
+- `docs/optimize.md` completed entries removed after source/Git/evidence audit;
+  remaining oldest-device, adaptive-quality, render-surface, media-scheduling
+  and touch/Pencil gates stay open.
+- `git diff --check`: PASS.
+- `Scripts/validate_version.sh`: `Version OK: 01.02.15`.
+- generic iOS build: PASS,
+  `ios/Reports/Logs/optimize-cleanup-generic-build-247.log`.
+- connected iPad build/install/launch and installed metadata: `01.02.15 (247)`
+  PASS.
+- connected iPhone build/install/launch and installed metadata: `01.02.15 (247)`
+  PASS. This internal development install does not approve public iPhone support.
+- No new focused behavior test or visual proof is claimed for this docs-only
+  product delta; `01.02.14 (246)` remains the behavior source below.
+
+### Retained 01.02.14 behavior proof
 
 - `git diff --check`: PASS.
 - `Scripts/validate_version.sh`: `Version OK: 01.02.14`.
@@ -73,8 +90,9 @@
 - Existing AV1 software-codec release audit is PASS after archived C79/C80/C81/
   C85 evidence references were corrected; this does not approve VP8/VP9.
 
-- KPD optimization body/appendix commits `a1698a497` and `af682e397` have a
-  complete implementation/proof/rejection disposition in `docs/optimize.md`.
+- Completed optimization body/appendix dispositions remain in Git history,
+  release notes and retained `docs/validation_evidence/` artifacts; completed
+  checklist text was removed from the active `docs/optimize.md` worklist.
 - deterministic randomized public-XCUI smoke: seed `20260712`, `32/32` actions,
   three action kinds, failures `0`, foreground retained.
 - parallel simulator proof: two independent classes on Clone 1/Clone 2,
@@ -95,8 +113,8 @@
   times and were removed. Build 202 retains the previous AV1 implementation;
   failed runner output is not counted as product completion.
 - the historical `01.02.04 (236)` codec-inspection proof does not replace the
-  full `01.01.65 (197)` behavior baseline. After the current `01.02.14 (246)`
-  install, the next changed install is `01.02.15 (247)` or later.
+  full `01.01.65 (197)` behavior baseline. After the current `01.02.15 (247)`
+  installs, the next changed iPad install is `01.02.16 (248)` or later.
 
 ### Proof boundaries still open
 

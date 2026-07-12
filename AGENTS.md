@@ -53,16 +53,16 @@
   - project: `ios/taption.xcodeproj`
   - scheme: `Taption`
   - bundle id: `com.taption.app`
-  - current source version: `01.02.14 (246)`
+  - current source version: `01.02.15 (247)`
   - current product-code checkpoint: `f187b2442`; docs-only handoff commits may follow, so the exact repository checkpoint is always confirmed with `git log -1`
   - latest TestFlight checkpoint: `01.00.71` / build `128` (`VALID` / `INTERNAL_ONLY`)
   - delivery UUID: `86bbc99c-7a85-4630-8220-7cde3ddc5aab`
   - archive: `ios/Reports/Archives/Taption-01.00.71-128.xcarchive`
   - export: `ios/Reports/TestFlightExport/01.00.71-128/Taption.ipa`
   - upload log: `ios/Reports/Logs/testflight-upload-01.00.71-128.log`
-  - latest release note: `docs/release_notes/RELEASE_v01.02.14.md`
-  - latest validated installed checkpoint: `01.02.14 (246)`; focused cut-snap/packaging/popup-state tests passed, while a real boundary-crossing popup and full large-project clip-analysis visual/performance proof remain open; exact Git checkpoint는 `git log -1`로 확인
-  - next iPad app install: `01.02.15 (247)` 이상
+  - latest release note: `docs/release_notes/RELEASE_v01.02.15.md`
+  - latest installed checkpoint: `01.02.15 (247)` on the connected iPad and iPhone; this docs/optimization-worklist cleanup build passed generic/device builds and install/launch, while behavior truth remains the `01.02.14 (246)` focused proof and the real boundary-crossing popup/full large-project analysis gates remain open; exact Git checkpoint는 `git log -1`로 확인
+  - next iPad app install: `01.02.16 (248)` 이상
   - current cut-analysis contract: each resolved precision boundary is applied to the lightweight NLE timeline immediately so completed clips appear before the full scan finishes; expensive composition rebuild and undo registration are batched once at completion.
   - next performance implementation is NOT started: interactive drag/move/resize should use a visible-window local preview overlay, keep the full subtitle document immutable during the gesture, and perform one global reconciliation/commit on release. Cancellation discards the overlay without a document mutation.
   - long-running analysis must not keep all truth only in volatile preview state: resolved cut records remain incrementally durable, while offscreen derived layout/cache/composition work is deferred to a bounded batch or completion.
@@ -176,15 +176,15 @@
   visible-window pruning을 우선한다.
 
 ## 검증 상태 요약
-- 최신 release proof는 `docs/quality_validation/test_result.md`와 `docs/release_notes/RELEASE_v01.02.14.md`를 source of truth로 본다.
-- `01.02.14 (246)` 현재 증거:
+- 최신 release proof는 `docs/quality_validation/test_result.md`와 `docs/release_notes/RELEASE_v01.02.15.md`를 source of truth로 본다.
+- `01.02.15 (247)` 설치 증거와 유지되는 `01.02.14 (246)` behavior 증거:
   - `git diff --check` PASS
   - `Scripts/validate_version.sh` PASS
   - generic iOS build PASS
   - connected-iPad focused tests `13/13 PASS`
   - popup host-source guard `1/1 PASS`
   - cut reconciliation simulator supplement `2/2 PASS`
-  - iPad build/install/launch와 installed metadata `01.02.14 (246)` PASS
+  - iPad 및 iPhone build/install/launch와 installed metadata `01.02.15 (247)` PASS
   - real boundary-crossing popup 및 full large-project Clip Analysis의 시각/
     성능/SRT overlap-zero proof는 OPEN
 - 아래 항목은 유지되는 과거 release/performance reference다.

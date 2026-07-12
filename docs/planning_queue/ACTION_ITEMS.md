@@ -7,11 +7,11 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 ## Current truth
 
 - canonical branch: `main`
-- current source candidate: `01.02.14 (246)`
+- current source candidate: `01.02.15 (247)`
 - current candidate implementation: each resolved precision cut is split into the NLE timeline immediately; conflicting short captions are merged before cut-edge alignment, and expensive composition rebuild/undo registration is batched once at scan completion
 - latest device-validated candidate: `01.02.14 (246)` install/launch and focused cut-snap/packaging/popup-state tests PASS; real boundary-crossing popup plus full large-project clip-analysis visual/performance proof remain open
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
-- iPad installed app: `01.02.14 (246)`
+- installed apps: iPad and iPhone `01.02.15 (247)`; install/launch only, not behavior closure
 - current candidate Auto Caption proof: focused connected-iPad tests `29/29`
   PASS; runtime automation `11/11` assertions, recognition progress visible at
   `0.12` and advanced to `0.28`, workflow failures `0`.
@@ -19,7 +19,7 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   snapshots and workflow failures `0`; this does not replace the full
   `01.01.65 (197)` behavior baseline.
 - current candidate WebRTC APM proof: focused physical tests `3/3 PASS`; real 180.05-second media processed in `1,804 ms` with `177` speech ranges and APM detector provenance. Visual/runtime evidence is in `docs/validation_evidence/webrtc_apm_vad_noise_suppression_20260712.md`.
-- next iPad app install: `01.02.15 (247)` 이상
+- next iPad app install: `01.02.16 (248)` 이상
 - paid-upfront public release, no ads
 - public v1 device scope: iPad landscape + portrait
 - current executor/final integrator: Dex. KPD heartbeat/delegation is stopped.
@@ -80,8 +80,8 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   - popup/overwrite/merge behavior and snap priority remain unchanged;
   - current large-project comparison records preview p50/p95, main-thread time,
     static-surface rebuild count and composition rebuild count.
-- Device gate: current iPad remains `01.02.14 (246)`. Any changed install must
-  be `01.02.15 (247)` or later. Real finger popup and full large-project scan
+- Device gate: current iPad is `01.02.15 (247)`. Any changed install must be
+  `01.02.16 (248)` or later. Real finger popup and full large-project scan
   remain required; simulator evidence cannot close them.
 
 ### Manual same-direction two-finger touch latency
