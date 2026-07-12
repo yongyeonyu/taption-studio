@@ -16,6 +16,10 @@
 		<string>$(MARKETING_VERSION)</string>
 		<key>CFBundleVersion</key>
 		<string>$(CURRENT_PROJECT_VERSION)</string>
+		<key>BGTaskSchedulerPermittedIdentifiers</key>
+		<array>
+			<string>com.taption.app.combined-analysis.*</string>
+		</array>
 		<key>ITSAppUsesNonExemptEncryption</key>
 		<false/>
 		<key>LSSupportsOpeningDocumentsInPlace</key>
@@ -55,6 +59,10 @@
 		<true/>
 		<key>UIFileSharingEnabled</key>
 		<true/>
+		<key>UIBackgroundModes</key>
+		<array>
+			<string>processing</string>
+		</array>
 		<key>UISupportedInterfaceOrientations</key>
 		<array>
 			<string>UIInterfaceOrientationPortrait</string>

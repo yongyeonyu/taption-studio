@@ -37,6 +37,18 @@ struct WaveformProgressApplicationState: Equatable {
 
 // MARK: - Extension
 extension ContentViewModel {
+        func handleContinuedAnalysisExpiration() {
+            if whisperUserRecognitionTask != nil {
+                stopWhisperRecognition()
+            }
+            cancelBackgroundCutBoundaryDetection(reason: "continued_processing_expired")
+            cancelWaveformLoad(resetState: false)
+            logAutomation(
+                "continued_analysis_runtime_cancelled_after_expiration",
+                fields: ["status": .string("cancelled")]
+            )
+        }
+
         func reloadWaveformSpeechRegionsForCurrentMedia() {
             reloadWaveformSpeechRegionsForCurrentMedia(reason: .settingsChange)
         }
@@ -63,6 +75,10 @@ extension ContentViewModel {
                 resetWaveformSpeechRegionDisplayProgress()
                 return
             }
+
+            ContinuedAnalysisTaskCoordinator.shared.begin(
+                components: [.vad, .videoCutAnalysis]
+            )
 
             if let runtimeOverrides = loadedMediaRuntimeOverrides,
                runtimeOverrides.prefersPlayerAssetWaveformReload,
@@ -105,6 +121,8 @@ extension ContentViewModel {
 
             guard let asset = player?.currentItem?.asset else {
                 waveformSpeechRegionSession.cancel(resetRequestID: true)
+                ContinuedAnalysisTaskCoordinator.shared.finish(.vad, success: false)
+                ContinuedAnalysisTaskCoordinator.shared.finish(.videoCutAnalysis, success: false)
                 return
             }
 
@@ -149,6 +167,7 @@ extension ContentViewModel {
                         "status": .string("missing_asset_or_empty_timeline")
                     ]
                 )
+                ContinuedAnalysisTaskCoordinator.shared.finish(.videoCutAnalysis, success: false)
                 return
             }
 
@@ -202,6 +221,10 @@ extension ContentViewModel {
                                 "sample_count": .int(result.sampleCount),
                                 "status": .string("stale_result_ignored")
                             ]
+                        )
+                        ContinuedAnalysisTaskCoordinator.shared.finish(
+                            .videoCutAnalysis,
+                            success: false
                         )
                         return
                     }
@@ -303,6 +326,10 @@ extension ContentViewModel {
                         ]
                     )
                     self.cutBoundaryDetectionTask = nil
+                    ContinuedAnalysisTaskCoordinator.shared.finish(
+                        .videoCutAnalysis,
+                        success: true
+                    )
                 }
             }
         }
@@ -329,13 +356,39 @@ extension ContentViewModel {
         /// Standalone "클립 분석" (clip analysis): frame-precise video-cut detection
         /// decoupled from speech VAD (owner V1). Runs the precise detector, then
         /// splits the NLE timeline at every refined cut boundary.
-        func startVideoClipAnalysisDetection() {
+        @discardableResult
+        func startVideoClipAnalysisDetection(
+            prefersMaximumPerformance: Bool = false,
+            resetsExistingSplits: Bool = true
+        ) -> Bool {
+            let thermalState = ProcessInfo.processInfo.thermalState
+            let memoryStage = PlaybackResourceSampler.memoryOnlySample().pressureStage
+            let allowsMaximumPerformance = prefersMaximumPerformance
+                && thermalState != .serious
+                && thermalState != .critical
+                && memoryStage.lowercased() != "critical"
+            if cutBoundaryDetectionTask != nil,
+               cutBoundaryDetectionLastStatus == "clip_analysis_started" {
+                logAutomation(
+                    "clip_analysis_scan_reused",
+                    fields: [
+                        "source": .string("clip_analysis_precise_detection"),
+                        "performance_mode": .string(
+                            allowsMaximumPerformance ? "concurrent_max" : "adaptive_safe"
+                        ),
+                        "status": .string("already_running")
+                    ]
+                )
+                return true
+            }
             cancelBackgroundCutBoundaryDetection(reason: "clip_analysis_started")
             // clip-analysis-fresh-rerun: re-running is a "detect from scratch" action,
             // so collapse any existing cut splits first. Otherwise every refined frame
             // already sits on a boundary and the min-distance guard skips them all —
             // a re-run appeared to do nothing (owner V-3: "재실행 해도 뭐 변화 없음").
-            let didResetSplits = resetNLETimelineToSingleClipForFreshVAD()
+            let didResetSplits = resetsExistingSplits
+                ? resetNLETimelineToSingleClipForFreshVAD()
+                : false
             let detectionSource = "clip_analysis_precise_detection"
             let totalFrames = max(0, videoState.totalFrames)
             let duration = videoState.durationFrameTime
@@ -350,7 +403,7 @@ extension ContentViewModel {
                         "status": .string("missing_asset_or_empty_timeline")
                     ]
                 )
-                return
+                return false
             }
 
             let asset = resolved.asset
@@ -368,13 +421,23 @@ extension ContentViewModel {
                     "fps": .double(fps),
                     "duration_sec": .double(duration),
                     "did_reset_existing_splits": .bool(didResetSplits),
-                    "precision_step": .int(clipAnalysisPrecisionStep)
+                    "precision_step": .int(clipAnalysisPrecisionStep),
+                    "performance_mode": .string(
+                        allowsMaximumPerformance ? "concurrent_max" : "adaptive_safe"
+                    ),
+                    "concurrent_auto_caption": .bool(prefersMaximumPerformance),
+                    "thermal_state": .int(Int(thermalState.rawValue)),
+                    "memory_pressure_stage": .string(memoryStage)
                 ]
             )
+            ContinuedAnalysisTaskCoordinator.shared.begin(components: [.videoCutAnalysis])
             clipAnalysisProgress = 0
             let precisionStep = clipAnalysisPrecisionStep
+            let analysisPriority: TaskPriority = allowsMaximumPerformance
+                ? .userInitiated
+                : AdaptiveResourceGovernor.shared.currentBudget.analysisTaskPriority
             cutBoundaryDetectionTask = Task(
-                priority: AdaptiveResourceGovernor.shared.currentBudget.analysisTaskPriority
+                priority: analysisPriority
             ) { [weak self] in
                 guard !Task.isCancelled else { return }
                 let result = await VideoCutBoundaryBackgroundDetector.detectPreciseClipCuts(
@@ -384,9 +447,14 @@ extension ContentViewModel {
                     duration: duration,
                     precisionStep: precisionStep,
                     speechRanges: speechRanges,
+                    taskPriority: analysisPriority,
                     onProgress: { fraction in
                         Task { @MainActor [weak self] in
                             self?.clipAnalysisProgress = min(1, max(0, fraction))
+                            ContinuedAnalysisTaskCoordinator.shared.update(
+                                .videoCutAnalysis,
+                                progress: fraction
+                            )
                         }
                     }
                 )
@@ -396,6 +464,10 @@ extension ContentViewModel {
                     guard self.videoState.totalFrames == totalFrames else {
                         self.cutBoundaryDetectionLastStatus = "clip_analysis_stale"
                         self.cutBoundaryDetectionTask = nil
+                        ContinuedAnalysisTaskCoordinator.shared.finish(
+                            .videoCutAnalysis,
+                            success: false
+                        )
                         return
                     }
                     let refinedFrames = result.frames
@@ -443,8 +515,13 @@ extension ContentViewModel {
                         ]
                     )
                     self.cutBoundaryDetectionTask = nil
+                    ContinuedAnalysisTaskCoordinator.shared.finish(
+                        .videoCutAnalysis,
+                        success: true
+                    )
                 }
             }
+            return true
         }
 
         func startWaveformLoad(from url: URL, requestID: UUID) {
@@ -740,6 +817,7 @@ extension ContentViewModel {
                         "status": .string("cancelled")
                     ]
                 )
+                ContinuedAnalysisTaskCoordinator.shared.finish(.vad, success: false)
                 return
             }
 
@@ -769,6 +847,7 @@ extension ContentViewModel {
                     "status": .string(waveformSpeechRanges.isEmpty ? "empty" : "ok")
                 ]
             )
+            ContinuedAnalysisTaskCoordinator.shared.finish(.vad, success: true)
         }
 
         func applyCombinedWaveformSpeechRegionLoadResult(
@@ -816,6 +895,8 @@ extension ContentViewModel {
         }
 
         func cancelWaveformLoad(resetState: Bool) {
+            let cancelledSpeechRegionWork = waveformSpeechRegionSession.loadTask != nil
+                || waveformSpeechRegionCombinedLoadTask != nil
             deferredWaveformStartTask?.cancel()
             deferredWaveformStartTask = nil
             waveformLoadTask?.cancel()
@@ -824,6 +905,9 @@ extension ContentViewModel {
             waveformSpeechRegionCombinedLoadTask = nil
             waveformProgressApplicationState.reset()
             waveformSpeechRegionSession.cancel(resetRequestID: resetState)
+            if cancelledSpeechRegionWork {
+                ContinuedAnalysisTaskCoordinator.shared.finish(.vad, success: false)
+            }
             resetWaveformSpeechRegionDisplayProgress()
             if resetState {
                 waveformLoadState = .idle
@@ -1110,6 +1194,7 @@ extension ContentViewModel {
             guard case .loading(let currentRequestID, _) = waveformSpeechRegionLoadState,
                   currentRequestID == requestID else { return }
             waveformSpeechRegionLoadState = .loading(requestID: requestID, progress: progress)
+            ContinuedAnalysisTaskCoordinator.shared.update(.vad, progress: progress)
         }
 
         func beginWaveformSpeechRegionDisplayProgress(requestID: UUID) {

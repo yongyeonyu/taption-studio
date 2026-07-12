@@ -18,6 +18,10 @@ nonisolated struct AdaptiveResourceSignals: Equatable, Sendable {
     /// flight): background work must stay off the interaction cores.
     var isInteractionCritical: Bool
     var isAppActive: Bool
+    /// True only while a user-started Auto Caption / VAD / cut-analysis job
+    /// owns an iOS continued-processing assertion. Backgrounding must not by
+    /// itself collapse that job to one worker or purge its live caches.
+    var isContinuedProcessingActive: Bool = false
 }
 
 /// How aggressively registered caches must shed right now.
@@ -117,7 +121,7 @@ nonisolated enum AdaptiveResourceBudgetPolicy {
         let burstWidth = max(2, signals.activeProcessorCount - 2)
         var workers = burstWidth
         var priority: TaskPriority = .utility
-        let isStressed = !signals.isAppActive
+        let isStressed = (!signals.isAppActive && !signals.isContinuedProcessingActive)
             || signals.lowPowerModeEnabled
             || signals.thermalState == .serious
             || signals.thermalState == .critical
@@ -318,8 +322,15 @@ nonisolated final class AdaptiveResourceGovernor: @unchecked Sendable {
         ) { [weak self] _ in
             self?.signalQueue.async {
                 self?.refreshSignals { $0.isAppActive = false }
-                // Backgrounded editors are jetsam candidates: shed everything.
-                self?.dispatchShedding(.purgeAll)
+                let continuedProcessingActive = self?.state.withLock {
+                    $0.signals.isContinuedProcessingActive
+                } ?? false
+                // Idle backgrounded editors are jetsam candidates. A user-
+                // started continued analysis keeps its working set unless the
+                // real memory/thermal signals request shedding.
+                if !continuedProcessingActive {
+                    self?.dispatchShedding(.purgeAll)
+                }
             }
         }
         #endif
@@ -332,6 +343,12 @@ nonisolated final class AdaptiveResourceGovernor: @unchecked Sendable {
     func noteInteractionCritical(_ isActive: Bool) {
         signalQueue.async { [weak self] in
             self?.refreshSignals { $0.isInteractionCritical = isActive }
+        }
+    }
+
+    func noteContinuedProcessingActive(_ isActive: Bool) {
+        signalQueue.async { [weak self] in
+            self?.refreshSignals { $0.isContinuedProcessingActive = isActive }
         }
     }
 
@@ -447,6 +464,7 @@ nonisolated final class AdaptiveResourceGovernor: @unchecked Sendable {
                 "low_power_mode": .bool(snapshot.signals.lowPowerModeEnabled),
                 "interaction_critical": .bool(snapshot.signals.isInteractionCritical),
                 "app_active": .bool(snapshot.signals.isAppActive),
+                "continued_processing_active": .bool(snapshot.signals.isContinuedProcessingActive),
                 "active_processor_count": .int(snapshot.signals.activeProcessorCount),
                 "forced_stage": .bool(forcedMemoryStage != nil || forcedThermalState != nil)
             ]

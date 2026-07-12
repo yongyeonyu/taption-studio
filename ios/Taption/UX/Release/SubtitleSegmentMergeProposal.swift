@@ -85,6 +85,13 @@ struct SubtitleSegmentMergeProposal: Identifiable, Equatable, Sendable {
         !isMergeOnly
     }
 
+    /// Boundary-length drags are direct manipulation. When they fully cover a
+    /// neighboring subtitle, commit the existing overwrite result immediately
+    /// instead of interrupting the drag with the merge/delete action popup.
+    var appliesAutomaticallyAsBoundaryOverwrite: Bool {
+        presentation == .boundary && allowsOverwrite
+    }
+
     static func == (lhs: SubtitleSegmentMergeProposal, rhs: SubtitleSegmentMergeProposal) -> Bool {
         lhs.leftSegmentID == rhs.leftSegmentID &&
             lhs.rightSegmentID == rhs.rightSegmentID &&

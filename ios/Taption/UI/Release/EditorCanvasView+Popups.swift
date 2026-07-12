@@ -107,6 +107,29 @@ extension EditorCanvasView {
     }
 
     func requestSubtitleMergeProposal(_ proposal: SubtitleSegmentMergeProposal) {
+        if proposal.appliesAutomaticallyAsBoundaryOverwrite {
+            handleTimelineUserNavigationStarted()
+            cancelVoiceInputPanels()
+            onCancelSubtitleBoundaryDrag()
+            onSelectSubtitle(proposal.draggedSegmentID)
+            timelineSelectionFocusToken = nil
+            pendingSubtitleSplitDraft = nil
+            pendingSilencePlayheadAddDraft = nil
+            editorMode = .normal(selectedID: proposal.draggedSegmentID)
+            pendingVideoFrameJumpDraft = nil
+            pendingSubtitleMergeProposal = nil
+            pendingSubtitleSelectionAction = nil
+            pendingPlayheadSliceAction = nil
+            pendingNLEClipMergeProposal = nil
+            activeSubtitleSelectionMove = nil
+            var fields = AutomationLogger.proposalFields(prefix: "proposal", proposal: proposal)
+            fields["action"] = .string("overwrite")
+            fields["trigger"] = .string("boundary_crossing")
+            fields["popup_presented"] = .bool(false)
+            AutomationLogger.shared.log("subtitle_boundary_overwrite_auto_applied", fields: fields)
+            onOverwriteSubtitleMergeProposal(proposal)
+            return
+        }
         prepareNonTextPopupPresentation("subtitle_merge_proposal")
         handleTimelineUserNavigationStarted()
         cancelVoiceInputPanels()

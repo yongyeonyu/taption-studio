@@ -480,6 +480,7 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
         maximumCoarseSampleCount: Int = 4000,
         precisionStep: Int = 0,
         speechRanges: [WaveformSpeechRange] = [],
+        taskPriority: TaskPriority? = nil,
         onProgress: (@Sendable (Double) -> Void)? = nil
     ) async -> VideoCutBoundaryDetectionResult {
         let started = Date()
@@ -521,6 +522,7 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
             from: asset,
             fps: normalizedFPS,
             duration: duration,
+            taskPriority: taskPriority,
             onProgress: onProgress.map { cb in { @Sendable fraction in cb(fraction * 0.95) } }
         ), sequentialSamples.count >= 2 {
             let minimumDistance = nonMaximumSuppressionFrames(fps: normalizedFPS, precisionStep: precisionStep)
@@ -706,6 +708,7 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
         from asset: AVAsset,
         fps: Double,
         duration: TimeInterval,
+        taskPriority: TaskPriority? = nil,
         onProgress: (@Sendable (Double) -> Void)? = nil
     ) async -> [VideoCutBoundaryDetectionSample]? {
         guard let videoTrack = try? await asset.loadTracks(withMediaType: .video).first else {
@@ -715,7 +718,7 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
         let sendableTrack = videoTrack
         // Decode priority follows the adaptive budget: full-speed while the
         // editor is idle, backing off under interaction/thermal/memory stress.
-        let decodePriority = AdaptiveResourceGovernor.shared.currentBudget.analysisTaskPriority
+        let decodePriority = taskPriority ?? AdaptiveResourceGovernor.shared.currentBudget.analysisTaskPriority
         return await Task.detached(priority: decodePriority) { () -> [VideoCutBoundaryDetectionSample]? in
             guard let reader = try? AVAssetReader(asset: sendableAsset) else { return nil }
             let output = AVAssetReaderTrackOutput(

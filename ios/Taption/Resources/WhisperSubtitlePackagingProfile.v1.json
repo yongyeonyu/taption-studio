@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "profile_id": "desktop-learned-sanitized-ko-v1",
+  "source_kind": "aggregate_subtitle_packaging_statistics",
+  "privacy": {
+    "contains_audio": false,
+    "contains_transcripts": false,
+    "contains_user_paths": false,
+    "contains_model_adapter": false
+  },
+  "source_summary": {
+    "truth_row_count": 12000,
+    "timing_pattern_count": 497,
+    "compact_chars_p50": 16,
+    "compact_chars_p90": 26,
+    "characters_per_second_p50": 6.874,
+    "characters_per_second_p90": 9.851,
+    "duration_seconds_p50": 2.243,
+    "duration_seconds_p90": 3.787
+  },
+  "policy": {
+    "target_compact_chars_min": 16,
+    "target_compact_chars_max": 22,
+    "hard_max_compact_chars": 26,
+    "hard_max_duration_seconds": 5.0,
+    "minimum_duration_seconds": 0.3,
+    "maximum_characters_per_second": 10.0,
+    "maximum_display_lines": 1
+  }
+}

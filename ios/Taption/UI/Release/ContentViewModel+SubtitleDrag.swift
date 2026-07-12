@@ -244,6 +244,10 @@ extension ContentViewModel {
             behavior: behavior,
             targetFrame: adjustedTargetFrame
         )
+        let resultingRealIDs = Set(rows.filter { !$0.isGap }.map(\.id))
+        let overwrittenSegmentIDs = before
+            .filter { !$0.isGap && $0.id != segmentID && !resultingRealIDs.contains($0.id) }
+            .map(\.id)
         recordContentBoundaryAdjustedRows(startedAt: adjustedRowsStarted)
         timelineDragSession = nil
         selectedSubtitleID = segmentID
@@ -265,8 +269,8 @@ extension ContentViewModel {
                 "behavior": .string(behavior.rawValue),
                 "target_frame": .int(targetFrame),
                 "adjusted_target_frame": .int(adjustedTargetFrame),
-                "is_overwrite_triggered": .bool(false),
-                "overwritten_segment_ids": .string(""),
+                "is_overwrite_triggered": .bool(!overwrittenSegmentIDs.isEmpty),
+                "overwritten_segment_ids": .string(AutomationLogger.idList(overwrittenSegmentIDs)),
                 "before_count": .int(before.count),
                 "after_count": .int(rows.count),
                 "result_start_frame": .int(rows.first(where: { $0.id == segmentID }).map { FrameClockSync.segmentFrameRange(for: $0, fps: videoState.normalizedFPS).lowerBound } ?? -1),
@@ -379,6 +383,10 @@ extension ContentViewModel {
         )
         recordContentBoundaryAdjustedRows(startedAt: adjustedRowsStarted)
         guard rows != before else { return nil }
+        let resultingRealIDs = Set(rows.filter { !$0.isGap }.map(\.id))
+        let overwrittenSegmentIDs = before
+            .filter { !$0.isGap && $0.id != segmentID && !resultingRealIDs.contains($0.id) }
+            .map(\.id)
         subtitles = rows
         selectedSubtitleID = segmentID
         registerSubtitleEdit(before: before)
@@ -391,8 +399,8 @@ extension ContentViewModel {
                 "target_frame": .int(adjustedTargetFrame),
                 "raw_target_frame": .int(targetFrame),
                 "single_gap_attachment_frame": .int(singleGapAttachmentFrame ?? -1),
-                "is_overwrite_triggered": .bool(false),
-                "overwritten_segment_ids": .string(""),
+                "is_overwrite_triggered": .bool(!overwrittenSegmentIDs.isEmpty),
+                "overwritten_segment_ids": .string(AutomationLogger.idList(overwrittenSegmentIDs)),
                 "current_is_attached": .bool(currentIsAttached),
                 "source_is_attached": .bool(sourceIsAttached),
                 "adjustment_uses_magnet_snapping": .bool(adjustmentUsesMagnetSnapping),

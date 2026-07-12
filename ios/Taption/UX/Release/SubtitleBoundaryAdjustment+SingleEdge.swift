@@ -168,12 +168,11 @@ extension SubtitleBoundaryAdjustment {
             if index > 0, let previousRange = ranges[rows[index - 1].id] {
                 let hasGap = previousRange.endFrame < currentStartFrame
                 if hasGap {
-                    // [STRICT CONTRACT - DO NOT MODIFY]
-                    // 무음 구간이 있을 때는 드래그 포인터가 이전 자막 경계를 넘어가더라도
-                    // 이전 자막을 침범하여 덮어쓰지 않고, 경계선에서 딱 멈추며(Lower limit = endFrame)
-                    // 덮어쓰기 팝업 또한 노출되지 않고 자석 스냅이 강제 결합되도록 제한합니다.
-                    if targetFrame <= previousRange.endFrame {
-                        lowerFrame = previousRange.endFrame
+                    // A gap closes normally at the adjacent edge. Once the owner
+                    // drags past that real subtitle edge, the pointer becomes the
+                    // overwrite boundary and may trim/delete the crossed rows.
+                    if targetFrame < previousRange.endFrame {
+                        lowerFrame = 0
                     } else {
                         let minimumGapFrame = min(currentStartFrame, previousRange.endFrame + 1)
                         lowerFrame = gapClosingAttachmentAllowed(
@@ -227,12 +226,11 @@ extension SubtitleBoundaryAdjustment {
             if index + 1 < rows.count, let nextRange = ranges[rows[index + 1].id] {
                 let hasGap = nextRange.startFrame > currentEndFrame
                 if hasGap {
-                    // [STRICT CONTRACT - DO NOT MODIFY]
-                    // 무음 구간이 있을 때는 드래그 포인터가 다음 자막 경계를 넘어가더라도
-                    // 다음 자막을 침범하여 덮어쓰지 않고, 경계선에서 딱 멈추며(Upper limit = startFrame)
-                    // 덮어쓰기 팝업 또한 노출되지 않고 자석 스냅이 강제 결합되도록 제한합니다.
-                    if targetFrame >= nextRange.startFrame {
-                        upperFrame = nextRange.startFrame
+                    // Keep an exact edge attachment non-destructive, but treat a
+                    // real crossing as an overwrite even when a silence gap was
+                    // traversed first.
+                    if targetFrame > nextRange.startFrame {
+                        upperFrame = resolvedTotalFrames
                     } else {
                         let maximumGapFrame = max(currentEndFrame, nextRange.startFrame - 1)
                         upperFrame = gapClosingAttachmentAllowed(

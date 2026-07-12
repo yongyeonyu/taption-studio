@@ -705,6 +705,10 @@ extension ContentViewModel {
     func autoSplitNLETimelineAtConfirmedCutBoundaries(_ timelineFrames: [Int]) -> Int {
         let uniqueSortedFrames = Array(Set(timelineFrames)).sorted()
         guard !uniqueSortedFrames.isEmpty else { return 0 }
+        let subtitleRangesBefore = SubtitleBoundaryAdjustment.frameRangesByID(
+            from: subtitles,
+            fps: FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS)
+        )
         var splitCount = 0
         for frame in uniqueSortedFrames {
             guard let containingClip = nleTimelineClips.first(where: { clip in
@@ -718,12 +722,31 @@ extension ContentViewModel {
                 splitCount += 1
             }
         }
+        let subtitleRangesAfter = SubtitleBoundaryAdjustment.frameRangesByID(
+            from: subtitles,
+            fps: FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS)
+        )
+        var snappedSubtitleIDs: [UUID] = []
+        var snappedSubtitleEdgeCount = 0
+        for (segmentID, beforeRange) in subtitleRangesBefore {
+            guard let afterRange = subtitleRangesAfter[segmentID] else { continue }
+            let changedStart = beforeRange.startFrame != afterRange.startFrame
+            let changedEnd = beforeRange.endFrame != afterRange.endFrame
+            guard changedStart || changedEnd else { continue }
+            snappedSubtitleIDs.append(segmentID)
+            snappedSubtitleEdgeCount += (changedStart ? 1 : 0) + (changedEnd ? 1 : 0)
+        }
         logAutomation(
             "nle_clip_vad_auto_split_completed",
             fields: [
                 "requested_boundary_count": .int(uniqueSortedFrames.count),
                 "split_count": .int(splitCount),
                 "clip_count_after": .int(nleTimelineClips.count),
+                "subtitle_auto_snap_enabled": .bool(subtitleAutoSnapToCutEnabled),
+                "snapped_subtitle_count": .int(snappedSubtitleIDs.count),
+                "snapped_subtitle_edge_count": .int(snappedSubtitleEdgeCount),
+                "snapped_subtitle_ids": .string(AutomationLogger.idList(snappedSubtitleIDs)),
+                "subtitle_snap_priority": .string("cut_exact"),
                 "status": .string(splitCount > 0 ? "ok" : "no_split")
             ]
         )
@@ -788,7 +811,7 @@ extension ContentViewModel {
 
     @discardableResult
     private func snapSubtitleEdgesToNLEClipBoundary(atTimelineFrame boundaryFrame: Int) -> Int {
-        guard !subtitles.isEmpty else { return 0 }
+        guard subtitleAutoSnapToCutEnabled, !subtitles.isEmpty else { return 0 }
         let fps = FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS)
         let totalFrames = max(
             videoState.totalFrames,
@@ -805,9 +828,10 @@ extension ContentViewModel {
             fps: fps,
             magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
         )
-        let snapThreshold = subtitleAutoSnapToCutEnabled
-            ? max(magnetThreshold, max(1, FrameClockSync.frame(for: 0.5, fps: fps, mode: .ceil)))
-            : magnetThreshold
+        let snapThreshold = max(
+            magnetThreshold,
+            max(1, FrameClockSync.frame(for: 0.5, fps: fps, mode: .ceil))
+        )
         let minimumFrames = max(1, FrameClockSync.frame(for: 0.1, fps: fps, mode: .ceil))
         var snappedEdgeCount = 0
         var updated: [SubtitleSegment] = []

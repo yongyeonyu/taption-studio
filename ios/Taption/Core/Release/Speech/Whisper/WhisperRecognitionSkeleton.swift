@@ -1571,12 +1571,16 @@ nonisolated struct WhisperSubtitlePackagingProfile: Equatable, Codable, Sendable
     let orphanLineMaxChars: Int
     let wordGapBreakSec: TimeInterval
 
+    /// Sanitized aggregate learned from the desktop subtitle-packaging corpus.
+    /// No transcript, audio attachment, model adapter, or user path is bundled.
+    /// The source distribution's p50/p90 compact character counts are 16/26,
+    /// p90 reading speed is 9.851 CPS, and p90 duration is 3.787 seconds.
     static let koreanInitial = WhisperSubtitlePackagingProfile(
         targetCompactChars: 16...22,
-        hardMaxCompactChars: 24,
-        hardMaxDurationSec: 5.5,
-        minDurationSec: 0.2,
-        maxCPS: 12,
+        hardMaxCompactChars: 26,
+        hardMaxDurationSec: 5.0,
+        minDurationSec: 0.3,
+        maxCPS: 10,
         maxDisplayLines: 1,
         orphanLineMaxChars: 4,
         wordGapBreakSec: 0.65
@@ -1649,8 +1653,14 @@ nonisolated enum WhisperSubtitlePackagingPolicy {
         from text: String,
         profile: WhisperSubtitlePackagingProfile
     ) -> [String] {
-        let maximumChunkLength = max(1, profile.hardMaxCompactChars * max(1, profile.maxDisplayLines))
-        return splitText(text, maximumCharacters: maximumChunkLength)
+        let lineMultiplier = max(1, profile.maxDisplayLines)
+        return splitText(
+            text,
+            targetRange: (profile.targetCompactChars.lowerBound * lineMultiplier)...(
+                profile.targetCompactChars.upperBound * lineMultiplier
+            ),
+            hardMaximumCharacters: profile.hardMaxCompactChars * lineMultiplier
+        )
     }
 
     private static func displayText(
@@ -1690,6 +1700,50 @@ nonisolated enum WhisperSubtitlePackagingPolicy {
             }
         }
 
+        if !current.isEmpty {
+            chunks.append(current)
+        }
+        return chunks
+    }
+
+    /// Learned packaging split: prefer the target range but allow the current
+    /// row to grow to the p90 hard ceiling when breaking early would create a
+    /// short orphan. This remains deterministic and runs fully on-device.
+    private static func splitText(
+        _ text: String,
+        targetRange: ClosedRange<Int>,
+        hardMaximumCharacters: Int
+    ) -> [String] {
+        let normalized = normalizedDisplayText(text)
+        guard !normalized.isEmpty else { return [] }
+        let hardMaximum = max(1, hardMaximumCharacters)
+        let preferredMaximum = min(hardMaximum, max(1, targetRange.upperBound))
+        let preferredMinimum = min(preferredMaximum, max(1, targetRange.lowerBound))
+
+        var chunks: [String] = []
+        var current = ""
+        for word in normalized.split(separator: " ").map(String.init) {
+            if word.count > hardMaximum {
+                if !current.isEmpty {
+                    chunks.append(current)
+                    current = ""
+                }
+                chunks.append(contentsOf: splitLongToken(word, maximumCharacters: hardMaximum))
+                continue
+            }
+            guard !current.isEmpty else {
+                current = word
+                continue
+            }
+            let candidate = current + " " + word
+            if candidate.count <= preferredMaximum
+                || (current.count < preferredMinimum && candidate.count <= hardMaximum) {
+                current = candidate
+            } else {
+                chunks.append(current)
+                current = word
+            }
+        }
         if !current.isEmpty {
             chunks.append(current)
         }

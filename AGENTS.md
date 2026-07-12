@@ -36,6 +36,8 @@
   - 앱에 보이는 문구는 영어
   - 한국어 UI 메뉴 표기는 `자동 자막`, `영상 분석`처럼 띄어 쓴다.
   - 외부 키보드는 편집·단축키 입력만 추가하며 연결 여부로 일반 모드 UI나 지원 방향을 바꾸지 않는다.
+  - 자막 경계 핸들이 이전/다음 자막을 침범하면 경계 드래그 자체가 즉시 덮어쓰기를 적용한다. 경계 덮어쓰기에 선택 팝업을 끼우지 않으며, 길게 누르기 기반 병합/삭제 메뉴는 별도 동작으로 유지한다.
+  - 사용자 시작 `자동 자막` / VAD / `영상 분석`은 iPadOS 26 continued-processing route를 등록한다. CPU route 등록·시작은 실기기에서 확인됐지만 AVFoundation 컷 디코드는 백그라운드 직후 정지했으며, `Background GPU Access` capability가 현재 provisioning profile에 없어 완료 게이트는 열려 있다. iPadOS 18~25는 유한 background task만 지원하고 앱 전환기 강제 종료 뒤 실행은 보장하지 않는다.
   - 첫 공개 릴리즈는 paid-upfront / no-ads 앱으로 본다. public v1에는 banner,
     interstitial, rewarded ad, public Remove Ads upsell을 넣지 않는다.
   - 데스크탑과 같은 기능은 먼저 데스크탑 동작을 확인
@@ -50,15 +52,15 @@
   - project: `ios/taption.xcodeproj`
   - scheme: `Taption`
   - bundle id: `com.taption.app`
-  - current source version: `01.01.87 (219)`
+  - current source version: `01.01.89 (221)`
   - latest TestFlight checkpoint: `01.00.71` / build `128` (`VALID` / `INTERNAL_ONLY`)
   - delivery UUID: `86bbc99c-7a85-4630-8220-7cde3ddc5aab`
   - archive: `ios/Reports/Archives/Taption-01.00.71-128.xcarchive`
   - export: `ios/Reports/TestFlightExport/01.00.71-128/Taption.ipa`
   - upload log: `ios/Reports/Logs/testflight-upload-01.00.71-128.log`
-  - latest release note: `docs/release_notes/RELEASE_v01.01.87.md`
-  - latest validated installed checkpoint: `01.01.87 (219)`; WebRTC APM functional proof is unchanged from `01.01.86 (218)`, exact Git checkpoint는 `git log -1`로 확인
-  - next iPad app install: `01.01.88 (220)` 이상
+  - latest release note: `docs/release_notes/RELEASE_v01.01.89.md`
+  - latest validated installed checkpoint: `01.01.89 (221)`; `01.01.88 (220)` boundary overwrite/cut-snap focused proof is inherited, continued background completion gate remains open, exact Git checkpoint는 `git log -1`로 확인
+  - next iPad app install: `01.01.90 (222)` 이상
   - TestFlight `VALID`와 iPad install/launch는 배포/실행 증거일 뿐 behavior proof가 아니다.
   - 최신 behavior truth는 `docs/planning_queue/ACTION_ITEMS.md`, `docs/quality_validation/test_result.md`,
     최신 iCloud/app-container logs, 사용자 artifact를 우선한다.

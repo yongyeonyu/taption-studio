@@ -381,7 +381,8 @@ actor WhisperKitRecognitionRuntime {
                             modelID: modelID,
                             playbackActive: batchGovernorState.playbackActive,
                             editActive: batchGovernorState.editActive,
-                            memoryPressureStage: batchGovernorState.memoryPressureStage
+                            memoryPressureStage: batchGovernorState.memoryPressureStage,
+                            prefersMaximumPerformance: batchGovernorState.prefersMaximumPerformance
                         )
                         let batchWindowCount = Self.progressiveBatchWindowCount(
                             startingAt: windowIndex,
@@ -525,7 +526,8 @@ actor WhisperKitRecognitionRuntime {
                             modelID: modelID,
                             playbackActive: governorState.playbackActive,
                             editActive: governorState.editActive,
-                            memoryPressureStage: governorState.memoryPressureStage
+                            memoryPressureStage: governorState.memoryPressureStage,
+                            prefersMaximumPerformance: governorState.prefersMaximumPerformance
                         )
                         let options = Self.progressiveDecodingOptions(
                             languageCode: languageCode,

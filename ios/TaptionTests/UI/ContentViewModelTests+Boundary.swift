@@ -534,7 +534,7 @@ extension ContentViewModelTests {
         #expect(model.subtitles == [current, next])
     }
 
-    @Test func segmentArrowDragClosesSingleGapWithoutOverwritingDetachedNextSubtitle() {
+    @Test func segmentArrowDragAcrossDetachedNeighborOverwritesWithoutPopup() {
         let model = ContentViewModel(previewMode: false)
         let current = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Current")
         let next = SubtitleSegment(index: 2, start: 1.5, end: 2.0, text: "Next")
@@ -546,10 +546,9 @@ extension ContentViewModelTests {
 
         model.finishSubtitleBoundaryDrag(segmentID: current.id, edge: .end, behavior: .singleEdge, targetFrame: 75)
 
-        #expect(model.subtitles.map(\.id) == [current.id, next.id])
+        #expect(model.subtitles.map(\.id) == [current.id])
         #expect(abs(model.subtitles[0].start - 0.0) < 0.0001)
-        #expect(abs(model.subtitles[0].end - 1.5) < 0.0001)
-        #expect(abs(model.subtitles[1].start - 1.5) < 0.0001)
+        #expect(abs(model.subtitles[0].end - 2.5) < 0.0001)
         #expect(model.canUndoSubtitleEdit == true)
         model.undoSubtitleEdit()
         #expect(model.subtitles == [current, next])

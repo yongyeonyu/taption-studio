@@ -363,6 +363,21 @@ extension ContentViewModel {
             return
         }
 
+        ContinuedAnalysisTaskCoordinator.shared.begin(
+            components: [.autoCaption, .vad, .videoCutAnalysis]
+        )
+        // Owner contract: Auto Caption and precise video-cut analysis share one
+        // foreground user action and run concurrently. Preserve existing clip
+        // edits; the cut lane adds newly confirmed boundaries and gives them
+        // priority in both current and future subtitle snapshot alignment.
+        let concurrentCutAnalysisActive = startVideoClipAnalysisDetection(
+            prefersMaximumPerformance: true,
+            resetsExistingSplits: false
+        )
+        if !concurrentCutAnalysisActive {
+            ContinuedAnalysisTaskCoordinator.shared.finish(.videoCutAnalysis, success: false)
+        }
+
         let resourceProfile = DeviceResourceManager.currentProfile()
         let basePerformanceProfile = WhisperRecognitionPerformanceProfile.firstProof(for: resourceProfile)
         let duration = Self.whisperMenuRecognitionDuration(
@@ -381,7 +396,10 @@ extension ContentViewModel {
             modelID: modelID,
             playbackActive: resourceGovernorPlaybackActive,
             editActive: resourceGovernorEditActive,
-            memoryPressureStage: PlaybackResourceSampler.memoryOnlySample().pressureStage
+            memoryPressureStage: PlaybackResourceSampler.memoryOnlySample().pressureStage,
+            prefersMaximumPerformance: concurrentCutAnalysisActive
+                && ProcessInfo.processInfo.thermalState != .serious
+                && ProcessInfo.processInfo.thermalState != .critical
         )
         let performanceProfile = resourceGovernorDecision.profile
         let recognitionStartedUptime = ProcessInfo.processInfo.systemUptime
@@ -425,6 +443,11 @@ extension ContentViewModel {
             "resource_governor_throttled": .bool(resourceGovernorDecision.isThrottled),
             "resource_governor_playback_active": .bool(resourceGovernorPlaybackActive),
             "resource_governor_edit_active": .bool(resourceGovernorEditActive),
+            "concurrent_cut_analysis_active": .bool(concurrentCutAnalysisActive),
+            "combined_analysis_priority": .string("cut_exact_then_subtitle_packaging"),
+            "combined_analysis_performance_mode": .string(
+                concurrentCutAnalysisActive ? "foreground_concurrent_max" : "recognition_only"
+            ),
             "recognition_background_task_priority": .string(
                 Self.whisperRecognitionBackgroundTaskPriorityLabel(
                     modelID: modelID,
@@ -475,7 +498,7 @@ extension ContentViewModel {
             startedUptime: recognitionStartedUptime
         )
 
-        whisperUserRecognitionTask = Task { @MainActor [weak self] in
+        whisperUserRecognitionTask = Task(priority: .userInitiated) { @MainActor [weak self] in
             await self?.performWhisperMenuRecognition(
                 recognitionSource: recognitionSource,
                 modelID: modelID,
@@ -1486,7 +1509,10 @@ extension ContentViewModel {
             modelID: modelID,
             playbackActive: isPlaying || playbackController.isPlaying,
             editActive: timelineDragSession != nil,
-            memoryPressureStage: PlaybackResourceSampler.memoryOnlySample().pressureStage
+            memoryPressureStage: PlaybackResourceSampler.memoryOnlySample().pressureStage,
+            prefersMaximumPerformance: cutBoundaryDetectionTask != nil
+                && ProcessInfo.processInfo.thermalState != .serious
+                && ProcessInfo.processInfo.thermalState != .critical
         ).profile
     }
 
@@ -1665,6 +1691,10 @@ extension ContentViewModel {
             }
             let sharedClipAudioCache = sharedClipAudioLease.cache
             let vadPlan = await vadTask.value
+            ContinuedAnalysisTaskCoordinator.shared.finish(
+                .vad,
+                success: vadPlan.runtimeStatus != "unavailable"
+            )
             try Task.checkCancellation()
             let stream = await whisperRecognitionRuntime.transcribeSmallModelMediaProgressively(
                 mediaURL: mediaURL,
@@ -1706,6 +1736,10 @@ extension ContentViewModel {
                         progress: packet.progress,
                         subtitleCount: subtitles.count
                     )
+                )
+                ContinuedAnalysisTaskCoordinator.shared.update(
+                    .autoCaption,
+                    progress: packet.progress.fraction
                 )
             }
             let timelinePrewarmFields = prewarmWhisperPostRecognitionPlaybackTimelineCache(
@@ -1789,6 +1823,8 @@ extension ContentViewModel {
                 uniquingKeysWith: { _, new in new }
             )
             logAutomation("whisper_menu_recognition_completed", fields: fields)
+            ContinuedAnalysisTaskCoordinator.shared.finish(.autoCaption, success: true)
+            ContinuedAnalysisTaskCoordinator.shared.finish(.vad, success: true)
         } catch is CancellationError {
             let cancelInstallChecksum = await refreshWhisperMenuModelInstallInfoAfterPrepareIfAvailable(modelID: modelID)
             cleanupWhisperMenuPartialDownload(modelID: modelID, reason: "recognition_cancelled")
@@ -1832,6 +1868,8 @@ extension ContentViewModel {
                 "whisper_menu_recognition_cancelled",
                 fields: fields
             )
+            ContinuedAnalysisTaskCoordinator.shared.finish(.autoCaption, success: false)
+            ContinuedAnalysisTaskCoordinator.shared.finish(.vad, success: false)
         } catch {
             if let fallbackModelID = fallbackWhisperRecognitionModelID(
                 after: error,
@@ -1945,6 +1983,8 @@ extension ContentViewModel {
                 uniquingKeysWith: { _, new in new }
             )
             logAutomation("whisper_menu_recognition_failed", fields: fields)
+            ContinuedAnalysisTaskCoordinator.shared.finish(.autoCaption, success: false)
+            ContinuedAnalysisTaskCoordinator.shared.finish(.vad, success: false)
         }
     }
 

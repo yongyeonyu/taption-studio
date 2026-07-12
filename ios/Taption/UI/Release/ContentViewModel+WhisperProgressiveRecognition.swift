@@ -994,7 +994,11 @@ extension ContentViewModel {
         return WhisperRecognitionResourceGovernorState(
             playbackActive: isPlaying || playbackController.isPlaying,
             editActive: editActive,
-            memoryPressureStage: PlaybackResourceSampler.memoryOnlySample().pressureStage
+            memoryPressureStage: PlaybackResourceSampler.memoryOnlySample().pressureStage,
+            prefersMaximumPerformance: whisperUserRecognitionTask != nil
+                && cutBoundaryDetectionTask != nil
+                && ProcessInfo.processInfo.thermalState != .serious
+                && ProcessInfo.processInfo.thermalState != .critical
         )
     }
 

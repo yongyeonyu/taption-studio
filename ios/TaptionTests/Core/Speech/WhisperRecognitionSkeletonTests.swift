@@ -1694,6 +1694,22 @@ struct WhisperRecognitionSkeletonTests {
             editActive: true,
             memoryPressureStage: "critical"
         )
+        let concurrentMaximum = WhisperRecognitionResourceGovernor.governedProfile(
+            baseProfile: base,
+            modelID: .mediumMultilingual,
+            playbackActive: true,
+            editActive: true,
+            memoryPressureStage: "warning",
+            prefersMaximumPerformance: true
+        )
+        let concurrentCritical = WhisperRecognitionResourceGovernor.governedProfile(
+            baseProfile: base,
+            modelID: .mediumMultilingual,
+            playbackActive: true,
+            editActive: true,
+            memoryPressureStage: "critical",
+            prefersMaximumPerformance: true
+        )
 
         #expect(medium.isThrottled)
         #expect(medium.policyID == "interactive_throttle")
@@ -1719,6 +1735,11 @@ struct WhisperRecognitionSkeletonTests {
         #expect(interactiveCriticalLarge.isThrottled)
         #expect(interactiveCriticalLarge.policyID == "interactive_throttle")
         #expect(!interactiveCriticalLarge.profile.batchesDraftSubtitlePublishes)
+        #expect(!concurrentMaximum.isThrottled)
+        #expect(concurrentMaximum.policyID == "foreground_concurrent_max")
+        #expect(concurrentMaximum.profile == base)
+        #expect(concurrentCritical.isThrottled)
+        #expect(concurrentCritical.profile.transcriptionWorkerCount == 1)
     }
 
     @Test func accuracyFirstLiveDraftPublishingUsesStableUnbatchedProgressiveWindows() {
@@ -1775,7 +1796,7 @@ struct WhisperRecognitionSkeletonTests {
         let segments = controller.finalizedSegments(sourceLabel: "WhisperKit Small")
 
         #expect(sanitized[0].start == 0)
-        #expect(sanitized[0].end == 5.5)
+        #expect(sanitized[0].end == 5.0)
         #expect(sanitized[0].text == "hello")
         #expect(segments.count == 1)
         #expect(segments[0].source == "WhisperKit Small")
@@ -1820,12 +1841,12 @@ struct WhisperRecognitionSkeletonTests {
         for packet in sanitized {
             let duration = packet.end - packet.start
             let displayGlyphCount = packet.text.filter { !$0.isWhitespace }.count
-            #expect(duration >= 0.2)
-            #expect(duration <= 5.5)
-            #expect(Double(displayGlyphCount) / duration <= 12.0001)
+            #expect(duration >= 0.3)
+            #expect(duration <= 5.0)
+            #expect(Double(displayGlyphCount) / duration <= 10.0001)
             #expect(!packet.text.contains("\n"))
             #expect(!packet.text.contains("\r"))
-            #expect(packet.text.count <= 24)
+            #expect(packet.text.count <= 26)
         }
         for index in sanitized.indices.dropFirst() {
             #expect(sanitized[index].start >= sanitized[index - 1].end)
@@ -1863,8 +1884,8 @@ struct WhisperRecognitionSkeletonTests {
 
         #expect(sanitized.count > packets.count)
         #expect(sanitized.allSatisfy { $0.end > $0.start })
-        #expect(sanitized.allSatisfy { $0.end - $0.start >= 0.2 - 0.001 })
-        #expect(sanitized.allSatisfy { $0.end - $0.start <= 5.5 + 0.001 })
+        #expect(sanitized.allSatisfy { $0.end - $0.start >= 0.3 - 0.001 })
+        #expect(sanitized.allSatisfy { $0.end - $0.start <= 5.0 + 0.001 })
         #expect(sanitized.allSatisfy { !$0.text.contains("\n") && !$0.text.contains("\r") })
         for index in sanitized.indices.dropFirst() {
             #expect(sanitized[index].start >= sanitized[index - 1].end)

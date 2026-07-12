@@ -9,7 +9,8 @@ struct AdaptiveResourceGovernorTests {
         lowPower: Bool = false,
         stage: String = "normal",
         interaction: Bool = false,
-        active: Bool = true
+        active: Bool = true,
+        continuedProcessing: Bool = false
     ) -> AdaptiveResourceSignals {
         AdaptiveResourceSignals(
             activeProcessorCount: cores,
@@ -17,7 +18,8 @@ struct AdaptiveResourceGovernorTests {
             lowPowerModeEnabled: lowPower,
             memoryPressureStage: stage,
             isInteractionCritical: interaction,
-            isAppActive: active
+            isAppActive: active,
+            isContinuedProcessingActive: continuedProcessing
         )
     }
 
@@ -57,6 +59,29 @@ struct AdaptiveResourceGovernorTests {
         let budget = AdaptiveResourceBudgetPolicy.budget(for: signals(cores: 8, active: false))
         #expect(budget.analysisWorkerCount == 1)
         #expect(budget.analysisTaskPriority == .background)
+    }
+
+    @Test func continuedBackgroundAnalysisKeepsBurstBudget() {
+        let budget = AdaptiveResourceBudgetPolicy.budget(
+            for: signals(cores: 8, active: false, continuedProcessing: true)
+        )
+        #expect(budget.analysisWorkerCount == 6)
+        #expect(budget.analysisTaskPriority == .utility)
+        #expect(budget.cacheSheddingLevel == .none)
+    }
+
+    @Test func criticalMemoryStillOverridesContinuedBackgroundAnalysis() {
+        let budget = AdaptiveResourceBudgetPolicy.budget(
+            for: signals(
+                cores: 8,
+                stage: "critical",
+                active: false,
+                continuedProcessing: true
+            )
+        )
+        #expect(budget.analysisWorkerCount == 1)
+        #expect(budget.analysisTaskPriority == .background)
+        #expect(budget.cacheSheddingLevel == .purgeAll)
     }
 
     @Test func memoryWarningTrimsCachesAndHalvesWorkers() {

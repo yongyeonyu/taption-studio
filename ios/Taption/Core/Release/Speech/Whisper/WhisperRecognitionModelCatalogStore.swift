@@ -664,21 +664,25 @@ nonisolated struct WhisperRecognitionResourceGovernorState: Equatable, Sendable 
     let playbackActive: Bool
     let editActive: Bool
     let memoryPressureStage: String
+    let prefersMaximumPerformance: Bool
 
     init(
         playbackActive: Bool,
         editActive: Bool,
-        memoryPressureStage: String = "normal"
+        memoryPressureStage: String = "normal",
+        prefersMaximumPerformance: Bool = false
     ) {
         self.playbackActive = playbackActive
         self.editActive = editActive
         self.memoryPressureStage = Self.normalizedMemoryPressureStage(memoryPressureStage)
+        self.prefersMaximumPerformance = prefersMaximumPerformance
     }
 
     nonisolated static let idle = WhisperRecognitionResourceGovernorState(
         playbackActive: false,
         editActive: false,
-        memoryPressureStage: "normal"
+        memoryPressureStage: "normal",
+        prefersMaximumPerformance: false
     )
 
     nonisolated static func normalizedMemoryPressureStage(_ stage: String) -> String {
@@ -697,7 +701,8 @@ nonisolated enum WhisperRecognitionResourceGovernor {
         modelID: WhisperRecognitionModelID,
         playbackActive: Bool,
         editActive: Bool,
-        memoryPressureStage: String = "normal"
+        memoryPressureStage: String = "normal",
+        prefersMaximumPerformance: Bool = false
     ) -> WhisperRecognitionResourceGovernorDecision {
         let modelNeedsThrottle = modelID == .mediumMultilingual || modelID == .largeMultilingual
         let interactiveThrottle = editActive || (playbackActive && modelNeedsThrottle)
@@ -705,6 +710,13 @@ nonisolated enum WhisperRecognitionResourceGovernor {
             WhisperRecognitionResourceGovernorState.normalizedMemoryPressureStage(memoryPressureStage)
         let memoryPressureThrottle =
             normalizedMemoryPressureStage == "warning" || normalizedMemoryPressureStage == "critical"
+        if prefersMaximumPerformance && normalizedMemoryPressureStage != "critical" {
+            return WhisperRecognitionResourceGovernorDecision(
+                profile: baseProfile,
+                policyID: "foreground_concurrent_max",
+                isThrottled: false
+            )
+        }
         let shouldThrottle = interactiveThrottle || memoryPressureThrottle
         guard shouldThrottle else {
             return WhisperRecognitionResourceGovernorDecision(

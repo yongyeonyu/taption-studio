@@ -786,17 +786,29 @@ extension ContentViewModel {
 
         func cancelBackgroundCutBoundaryDetection(reason: String) {
             guard cutBoundaryDetectionTask != nil else { return }
+            let wasClipAnalysis = cutBoundaryDetectionLastStatus == "clip_analysis_started"
+                || clipAnalysisProgress != nil
             cutBoundaryDetectionTask?.cancel()
             cutBoundaryDetectionTask = nil
+            clipAnalysisProgress = nil
             cutBoundaryDetectionLastStatus = "cancelled"
             logAutomation(
                 "cut_boundary_background_scan_cancelled",
                 fields: [
-                    "source": .string("low_resolution_prescan"),
+                    "source": .string(
+                        wasClipAnalysis ? "clip_analysis_precise_detection" : "low_resolution_prescan"
+                    ),
                     "reason": .string(reason),
                     "drag_time_analysis_count": .int(0),
                     "status": .string("cancelled")
                 ]
+            )
+            // No-op when the cancelled task was an untracked low-resolution
+            // prescan; closes both standalone clip analysis and the cut lane
+            // paired with a manual VAD continued-analysis session.
+            ContinuedAnalysisTaskCoordinator.shared.finish(
+                .videoCutAnalysis,
+                success: false
             )
         }
     

@@ -348,9 +348,25 @@ struct ContentView: View {
                     applyAppUILanguage(currentAppLanguage)
                 }
                 .onChange(of: scenePhase) { _, nextPhase in
+                    if ContinuedAnalysisTaskCoordinator.shared.isActive {
+                        model.logAutomation(
+                            "continued_analysis_scene_phase_changed",
+                            fields: [
+                                "scene_phase": .string(String(describing: nextPhase)),
+                                "continued_analysis_active": .bool(true)
+                            ]
+                        )
+                    }
                     guard nextPhase == .background else { return }
                     InteractionDiagnosticsLogger.shared.flush()
                     model.prepareForBackgroundEnergySaving()
+                }
+                .onReceive(
+                    NotificationCenter.default.publisher(
+                        for: .taptionContinuedAnalysisExpired
+                    )
+                ) { _ in
+                    model.handleContinuedAnalysisExpiration()
                 }
                 .onDisappear {
                     model.tearDownPlaybackObservers()

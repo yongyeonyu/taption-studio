@@ -1,0 +1,285 @@
+import Foundation
+import BackgroundTasks
+#if os(iOS)
+import UIKit
+#endif
+
+nonisolated enum ContinuedAnalysisComponent: String, CaseIterable, Hashable, Sendable {
+    case autoCaption = "auto_caption"
+    case vad = "vad"
+    case videoCutAnalysis = "video_cut_analysis"
+}
+
+@MainActor
+final class ContinuedAnalysisTaskCoordinator {
+    static let shared = ContinuedAnalysisTaskCoordinator()
+    static let permittedIdentifier = "com.taption.app.combined-analysis.*"
+    private static let submittedIdentifierPrefix = "com.taption.app.combined-analysis"
+
+    private var sessionIdentifier: String?
+    private var pendingComponents: Set<ContinuedAnalysisComponent> = []
+    private var progressByComponent: [ContinuedAnalysisComponent: Double] = [:]
+    private var componentFailures: Set<ContinuedAnalysisComponent> = []
+
+    #if os(iOS)
+    /// Stored type stays deployment-target-safe; every downcast is guarded by
+    /// the iOS 26 availability check that owns the continued-processing API.
+    private var continuedTask: AnyObject?
+    private var fallbackTaskIdentifier: UIBackgroundTaskIdentifier = .invalid
+    #endif
+
+    var isActive: Bool {
+        sessionIdentifier != nil && !pendingComponents.isEmpty
+    }
+
+    func begin(components: Set<ContinuedAnalysisComponent>) {
+        let normalized = components.isEmpty ? Set([ContinuedAnalysisComponent.autoCaption]) : components
+        if isActive {
+            pendingComponents.formUnion(normalized)
+            for component in normalized where progressByComponent[component] == nil {
+                progressByComponent[component] = 0
+            }
+            publishProgress()
+            return
+        }
+
+        pendingComponents = normalized
+        progressByComponent = Dictionary(uniqueKeysWithValues: normalized.map { ($0, 0) })
+        componentFailures = []
+        let identifier = "\(Self.submittedIdentifierPrefix).\(UUID().uuidString.lowercased())"
+        sessionIdentifier = identifier
+        AdaptiveResourceGovernor.shared.noteContinuedProcessingActive(true)
+
+        #if os(iOS)
+        if #available(iOS 26.0, *) {
+            // The plist permits the wildcard prefix, while BackgroundTasks
+            // requires the handler and request to share this job's unique
+            // concrete identifier. Continued-processing handlers are allowed
+            // to register after application launch.
+            let didRegister = BGTaskScheduler.shared.register(
+                forTaskWithIdentifier: identifier,
+                using: nil
+            ) { task in
+                Task { @MainActor in
+                    ContinuedAnalysisTaskCoordinator.shared.attach(task)
+                }
+            }
+            AutomationLogger.shared.log(
+                "continued_analysis_handler_registered",
+                fields: [
+                    "identifier": .string(identifier),
+                    "permitted_identifier": .string(Self.permittedIdentifier),
+                    "registered": .bool(didRegister),
+                    "status": .string(didRegister ? "ok" : "failed")
+                ]
+            )
+            guard didRegister else {
+                beginFallbackBackgroundTask(identifier: identifier)
+                return
+            }
+            let request = BGContinuedProcessingTaskRequest(
+                identifier: identifier,
+                title: "Auto Caption + Video Analysis",
+                subtitle: "Recognizing speech and detecting cuts"
+            )
+            request.strategy = .queue
+            request.requiredResources = []
+            do {
+                try BGTaskScheduler.shared.submit(request)
+                logSubmission(
+                    identifier: identifier,
+                    route: "continued_processing",
+                    status: "submitted"
+                )
+                return
+            } catch {
+                logSubmission(
+                    identifier: identifier,
+                    route: "continued_processing",
+                    status: "fallback",
+                    error: error
+                )
+            }
+        }
+        beginFallbackBackgroundTask(identifier: identifier)
+        #endif
+    }
+
+    func update(_ component: ContinuedAnalysisComponent, progress: Double) {
+        guard pendingComponents.contains(component) else { return }
+        progressByComponent[component] = min(1, max(progressByComponent[component] ?? 0, progress))
+        publishProgress()
+    }
+
+    func finish(_ component: ContinuedAnalysisComponent, success: Bool) {
+        guard pendingComponents.contains(component) else { return }
+        progressByComponent[component] = 1
+        pendingComponents.remove(component)
+        if !success {
+            componentFailures.insert(component)
+        }
+        publishProgress()
+        guard pendingComponents.isEmpty else { return }
+        completeSession(success: componentFailures.isEmpty)
+    }
+
+    func cancelAll(reason: String) {
+        guard isActive else { return }
+        AutomationLogger.shared.log(
+            "continued_analysis_cancelled",
+            fields: [
+                "reason": .string(reason),
+                "pending_components": .string(componentList(pendingComponents)),
+                "status": .string("cancelled")
+            ]
+        )
+        completeSession(success: false)
+    }
+
+    #if os(iOS)
+    @available(iOS 26.0, *)
+    private func attach(_ task: BGTask) {
+        guard let task = task as? BGContinuedProcessingTask else {
+            task.setTaskCompleted(success: false)
+            return
+        }
+        continuedTask = task
+        task.progress.totalUnitCount = 1_000
+        task.expirationHandler = {
+            Task { @MainActor in
+                AutomationLogger.shared.log(
+                    "continued_analysis_expired",
+                    fields: [
+                        "identifier": .string(task.identifier),
+                        "pending_components": .string(
+                            ContinuedAnalysisTaskCoordinator.shared.componentList(
+                                ContinuedAnalysisTaskCoordinator.shared.pendingComponents
+                            )
+                        ),
+                        "status": .string("expired")
+                    ]
+                )
+                NotificationCenter.default.post(name: .taptionContinuedAnalysisExpired, object: nil)
+                ContinuedAnalysisTaskCoordinator.shared.completeSession(success: false)
+            }
+        }
+        publishProgress()
+        AutomationLogger.shared.log(
+            "continued_analysis_started",
+            fields: [
+                "identifier": .string(task.identifier),
+                "components": .string(componentList(pendingComponents)),
+                "route": .string("continued_processing"),
+                "status": .string("running")
+            ]
+        )
+    }
+
+    private func beginFallbackBackgroundTask(identifier: String) {
+        guard fallbackTaskIdentifier == .invalid else { return }
+        fallbackTaskIdentifier = UIApplication.shared.beginBackgroundTask(
+            withName: "Taption combined analysis"
+        ) { [weak self] in
+            Task { @MainActor in
+                guard let self else { return }
+                AutomationLogger.shared.log(
+                    "continued_analysis_expired",
+                    fields: [
+                        "identifier": .string(identifier),
+                        "pending_components": .string(self.componentList(self.pendingComponents)),
+                        "route": .string("legacy_finite_background_time"),
+                        "status": .string("expired")
+                    ]
+                )
+                NotificationCenter.default.post(name: .taptionContinuedAnalysisExpired, object: nil)
+                self.completeSession(success: false)
+            }
+        }
+        logSubmission(
+            identifier: identifier,
+            route: "legacy_finite_background_time",
+            status: fallbackTaskIdentifier == .invalid ? "unavailable" : "submitted"
+        )
+    }
+    #endif
+
+    private func publishProgress() {
+        let componentCount = max(1, progressByComponent.count)
+        let fraction = progressByComponent.values.reduce(0, +) / Double(componentCount)
+        #if os(iOS)
+        if #available(iOS 26.0, *),
+           let continuedTask = continuedTask as? BGContinuedProcessingTask {
+            continuedTask.progress.completedUnitCount = Int64((fraction * 1_000).rounded())
+            continuedTask.updateTitle(
+                "Auto Caption + Video Analysis",
+                subtitle: pendingComponents.isEmpty
+                    ? "Finishing"
+                    : "\(Int((fraction * 100).rounded()))% complete"
+            )
+        }
+        #endif
+        AutomationLogger.shared.log(
+            "continued_analysis_progress",
+            fields: [
+                "progress_fraction": .double(fraction),
+                "pending_components": .string(componentList(pendingComponents)),
+                "status": .string("running")
+            ]
+        )
+    }
+
+    private func completeSession(success: Bool) {
+        let identifier = sessionIdentifier ?? ""
+        #if os(iOS)
+        if #available(iOS 26.0, *),
+           let continuedTask = continuedTask as? BGContinuedProcessingTask {
+            continuedTask.progress.completedUnitCount = 1_000
+            continuedTask.setTaskCompleted(success: success)
+            self.continuedTask = nil
+        }
+        if fallbackTaskIdentifier != .invalid {
+            UIApplication.shared.endBackgroundTask(fallbackTaskIdentifier)
+            fallbackTaskIdentifier = .invalid
+        }
+        #endif
+        AutomationLogger.shared.log(
+            "continued_analysis_completed",
+            fields: [
+                "identifier": .string(identifier),
+                "failed_components": .string(componentList(componentFailures)),
+                "status": .string(success ? "ok" : "failed")
+            ]
+        )
+        sessionIdentifier = nil
+        pendingComponents = []
+        progressByComponent = [:]
+        componentFailures = []
+        AdaptiveResourceGovernor.shared.noteContinuedProcessingActive(false)
+    }
+
+    private func logSubmission(
+        identifier: String,
+        route: String,
+        status: String,
+        error: Error? = nil
+    ) {
+        var fields: [String: AutomationLogValue] = [
+            "identifier": .string(identifier),
+            "components": .string(componentList(pendingComponents)),
+            "route": .string(route),
+            "status": .string(status)
+        ]
+        if let error {
+            fields["error"] = .string(String(describing: error))
+        }
+        AutomationLogger.shared.log("continued_analysis_submitted", fields: fields)
+    }
+
+    private func componentList(_ components: Set<ContinuedAnalysisComponent>) -> String {
+        components.map(\.rawValue).sorted().joined(separator: ",")
+    }
+}
+
+extension Notification.Name {
+    static let taptionContinuedAnalysisExpired = Notification.Name("TaptionContinuedAnalysisExpired")
+}
