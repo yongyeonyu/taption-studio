@@ -7110,6 +7110,16 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
                         "gesture_arbitration_wait_ms": 3,
                         "gesture_classification_window_ms": 1,
                         "visual_callback_after_lock_ms": 12,
+                        "two_finger_first_decision": "pending",
+                        "two_finger_first_pinch_scale_met": True,
+                        "two_finger_first_pinch_distance_met": False,
+                        "two_finger_first_pinch_centroid_dominance_met": False,
+                        "two_finger_first_pinch_vertical_dominance_met": False,
+                        "two_finger_locked_decision": "pinch",
+                        "two_finger_locked_pinch_scale_met": True,
+                        "two_finger_locked_pinch_distance_met": True,
+                        "two_finger_locked_pinch_centroid_dominance_met": True,
+                        "two_finger_locked_pinch_vertical_dominance_met": True,
                         "coalesced_touch_total": 4,
                         "predicted_touch_total": 2,
                         "model_commit_count_per_drag": 3,
@@ -7152,6 +7162,9 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
         self.assertIn('"two_finger_pending_to_first_move_ms": 3.0', result.stdout)
         self.assertIn('"gesture_classification_window_ms": 1.0', result.stdout)
         self.assertIn('"visual_callback_after_lock_ms": 12.0', result.stdout)
+        self.assertIn('"two_finger_first_decision_counts": {', result.stdout)
+        self.assertIn('"pinch_distance_met": 1', result.stdout)
+        self.assertIn('"two_finger_locked_decision_counts": {', result.stdout)
 
     def test_touch_drag_retained_render_packet_evidence_uses_drag_window(self) -> None:
         start = datetime.now(timezone.utc).replace(microsecond=0)

@@ -214,6 +214,9 @@ nonisolated struct TimelineTrackpadDragSummaryDiagnostic: Equatable {
     private var lastMoveUptime: CFTimeInterval?
     private var gestureIntentLockUptime: CFTimeInterval?
     private var firstPreviewUptime: CFTimeInterval?
+    private var twoFingerDecisionSampleCount = 0
+    private var firstTwoFingerDecisionTrace: TimelineTrackpadTwoFingerDecisionTrace?
+    private var lockedTwoFingerDecisionTrace: TimelineTrackpadTwoFingerDecisionTrace?
 
     init(sequenceID: Int, beganUptime: CFTimeInterval) {
         self.sequenceID = sequenceID
@@ -282,6 +285,16 @@ nonisolated struct TimelineTrackpadDragSummaryDiagnostic: Equatable {
         twoFingerPendingUptime = uptime
     }
 
+    mutating func recordTwoFingerDecisionTrace(_ trace: TimelineTrackpadTwoFingerDecisionTrace) {
+        twoFingerDecisionSampleCount += 1
+        if firstTwoFingerDecisionTrace == nil {
+            firstTwoFingerDecisionTrace = trace
+        }
+        if trace.decision != .pending, lockedTwoFingerDecisionTrace == nil {
+            lockedTwoFingerDecisionTrace = trace
+        }
+    }
+
     var shouldEmit: Bool {
         moveEventCount > 0 || visualCallbackCount > 0 || modelCommitCount > 0
     }
@@ -313,6 +326,8 @@ nonisolated struct TimelineTrackpadDragSummaryDiagnostic: Equatable {
         let pendingToModeLock = intervalMilliseconds(from: twoFingerPendingUptime, to: gestureIntentLockUptime)
         let modeLockToFirstPreview = intervalMilliseconds(from: gestureIntentLockUptime, to: firstPreviewUptime)
         let firstMoveToFirstPreview = intervalMilliseconds(from: firstMoveUptime, to: firstPreviewUptime)
+        let firstTrace = firstTwoFingerDecisionTrace
+        let lockedTrace = lockedTwoFingerDecisionTrace
         return [
             "touch_sequence_id": .int(sequenceID),
             "phase": .string(phase),
@@ -348,6 +363,25 @@ nonisolated struct TimelineTrackpadDragSummaryDiagnostic: Equatable {
             "gesture_arbitration_wait_ms": .double(pendingToFirstMove),
             "gesture_classification_window_ms": .double(firstMoveToModeLock),
             "visual_callback_after_lock_ms": .double(modeLockToFirstPreview),
+            "two_finger_decision_sample_count": .int(twoFingerDecisionSampleCount),
+            "two_finger_first_decision": .string(firstTrace.map { String(describing: $0.decision) } ?? "unobserved"),
+            "two_finger_first_translation_x": .double(Double(firstTrace?.translationX ?? 0)),
+            "two_finger_first_translation_y": .double(Double(firstTrace?.translationY ?? 0)),
+            "two_finger_first_distance_delta": .double(Double(firstTrace?.distanceDelta ?? 0)),
+            "two_finger_first_scale_delta": .double(Double(firstTrace?.scaleDelta ?? 0)),
+            "two_finger_first_pinch_scale_met": .bool(firstTrace?.pinchScaleMet ?? false),
+            "two_finger_first_pinch_distance_met": .bool(firstTrace?.pinchDistanceMet ?? false),
+            "two_finger_first_pinch_centroid_dominance_met": .bool(firstTrace?.pinchCentroidDominanceMet ?? false),
+            "two_finger_first_pinch_vertical_dominance_met": .bool(firstTrace?.pinchVerticalDominanceMet ?? false),
+            "two_finger_locked_decision": .string(lockedTrace.map { String(describing: $0.decision) } ?? "unobserved"),
+            "two_finger_locked_translation_x": .double(Double(lockedTrace?.translationX ?? 0)),
+            "two_finger_locked_translation_y": .double(Double(lockedTrace?.translationY ?? 0)),
+            "two_finger_locked_distance_delta": .double(Double(lockedTrace?.distanceDelta ?? 0)),
+            "two_finger_locked_scale_delta": .double(Double(lockedTrace?.scaleDelta ?? 0)),
+            "two_finger_locked_pinch_scale_met": .bool(lockedTrace?.pinchScaleMet ?? false),
+            "two_finger_locked_pinch_distance_met": .bool(lockedTrace?.pinchDistanceMet ?? false),
+            "two_finger_locked_pinch_centroid_dominance_met": .bool(lockedTrace?.pinchCentroidDominanceMet ?? false),
+            "two_finger_locked_pinch_vertical_dominance_met": .bool(lockedTrace?.pinchVerticalDominanceMet ?? false),
             "changed_touch_count": .int(changedTouchCount),
             "coalesced_touch_count": .int(coalescedTouchCount),
             "coalesced_touch_total": .int(coalescedTouchCount),
@@ -611,14 +645,14 @@ final class TimelineTrackpadUIView: UIView {
         let beganUptime = CACurrentMediaTime()
         let startCentroid = CGPoint(x: max(1, bounds.midX), y: max(48, bounds.midY))
         let endCentroid = CGPoint(x: startCentroid.x, y: max(0, startCentroid.y - 42))
-        let decision = TimelineTrackpadGesturePolicy.twoFingerDecision(
+        let decisionTrace = TimelineTrackpadGesturePolicy.twoFingerDecisionTrace(
             startCentroid: startCentroid,
             currentCentroid: endCentroid,
             startDistance: 84,
             currentDistance: 84,
             allowsSlice: allowsTwoFingerSlice
         )
-        guard decision == .slice else {
+        guard decisionTrace.decision == .slice else {
             InteractionDiagnosticsLogger.shared.log(
                 "input_touch_trackpad_replay",
                 fields: [
@@ -640,6 +674,7 @@ final class TimelineTrackpadUIView: UIView {
             beganUptime: beganUptime
         )
         diagnostic.recordTwoFingerPending(at: beganUptime)
+        diagnostic.recordTwoFingerDecisionTrace(decisionTrace)
 
         var beganFields = TimelineTrackpadLatencyDiagnostic.fields(
             sequenceID: sequenceID,
@@ -1014,14 +1049,15 @@ final class TimelineTrackpadUIView: UIView {
         case .twoFingerPending:
             let sample = currentTwoFingerTouchSample()
             twoFingerLatestCentroid = sample.centroid
-            let decision = TimelineTrackpadGesturePolicy.twoFingerDecision(
+            let decisionTrace = TimelineTrackpadGesturePolicy.twoFingerDecisionTrace(
                 startCentroid: twoFingerStartCentroid,
                 currentCentroid: twoFingerLatestCentroid,
                 startDistance: pinchStartDistance,
                 currentDistance: sample.distance,
                 allowsSlice: allowsTwoFingerSlice
             )
-            switch decision {
+            dragSummaryDiagnostic?.recordTwoFingerDecisionTrace(decisionTrace)
+            switch decisionTrace.decision {
             case .pending:
                 break
             case .slice:

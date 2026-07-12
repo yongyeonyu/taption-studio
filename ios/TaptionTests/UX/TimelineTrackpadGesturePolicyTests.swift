@@ -10,6 +10,22 @@ struct TimelineTrackpadGesturePolicyTests {
             beganUptime: 100
         )
         diagnostic.recordTwoFingerPending(at: 100.004)
+        diagnostic.recordTwoFingerDecisionTrace(
+            TimelineTrackpadGesturePolicy.twoFingerDecisionTrace(
+                startCentroid: CGPoint(x: 0, y: 0),
+                currentCentroid: CGPoint(x: 4, y: 2),
+                startDistance: 96,
+                currentDistance: 98
+            )
+        )
+        diagnostic.recordTwoFingerDecisionTrace(
+            TimelineTrackpadGesturePolicy.twoFingerDecisionTrace(
+                startCentroid: CGPoint(x: 0, y: 0),
+                currentCentroid: CGPoint(x: 2, y: 1),
+                startDistance: 96,
+                currentDistance: 99
+            )
+        )
 
         diagnostic.recordMove(
             changedTouchCount: 1,
@@ -76,6 +92,11 @@ struct TimelineTrackpadGesturePolicyTests {
         #expect(Self.doubleValue(fields["gesture_arbitration_wait_ms"]) == 6)
         #expect(Self.doubleValue(fields["gesture_classification_window_ms"]) == 2)
         #expect(Self.doubleValue(fields["visual_callback_after_lock_ms"]) == 6)
+        #expect(fields["two_finger_decision_sample_count"] == .int(2))
+        #expect(fields["two_finger_first_decision"] == .string("pending"))
+        #expect(fields["two_finger_first_pinch_distance_met"] == .bool(false))
+        #expect(fields["two_finger_locked_decision"] == .string("pinch"))
+        #expect(fields["two_finger_locked_pinch_distance_met"] == .bool(true))
         let firstPreviewMS = Self.doubleValue(fields["touch_down_to_first_preview_ms"]) ?? -1
         let firstPreviewAliasMS = Self.doubleValue(fields["touch_first_preview_latency_ms"]) ?? -1
         #expect(firstPreviewMS > 17.9)
@@ -240,6 +261,36 @@ struct TimelineTrackpadGesturePolicyTests {
         )
 
         #expect(decision == .pending)
+    }
+
+    @Test func twoFingerDecisionTraceExposesPendingPinchBlockers() {
+        let trace = TimelineTrackpadGesturePolicy.twoFingerDecisionTrace(
+            startCentroid: CGPoint(x: 120, y: 40),
+            currentCentroid: CGPoint(x: 124, y: 42),
+            startDistance: 96,
+            currentDistance: 98
+        )
+
+        #expect(trace.decision == .pending)
+        #expect(trace.pinchScaleMet)
+        #expect(!trace.pinchDistanceMet)
+        #expect(!trace.pinchCentroidDominanceMet)
+        #expect(!trace.pinchVerticalDominanceMet)
+    }
+
+    @Test func twoFingerDecisionTraceLocksAllPinchConditions() {
+        let trace = TimelineTrackpadGesturePolicy.twoFingerDecisionTrace(
+            startCentroid: CGPoint(x: 120, y: 40),
+            currentCentroid: CGPoint(x: 122, y: 41),
+            startDistance: 96,
+            currentDistance: 99
+        )
+
+        #expect(trace.decision == .pinch)
+        #expect(trace.pinchScaleMet)
+        #expect(trace.pinchDistanceMet)
+        #expect(trace.pinchCentroidDominanceMet)
+        #expect(trace.pinchVerticalDominanceMet)
     }
 
     @Test func shortStillTwoFingerGestureQualifiesAsTapTimingCommand() {

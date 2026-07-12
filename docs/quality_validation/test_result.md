@@ -3,16 +3,19 @@
 ## Current verification snapshot
 
 - date: `2026-07-12`
-- validated candidate: `01.01.56 (188)`
+- validated candidate: `01.01.57 (189)`
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
-- installed app: `01.01.56 (188)`
-- release note: `docs/release_notes/RELEASE_v01.01.56.md`
+- installed app: `01.01.57 (189)`
+- release note: `docs/release_notes/RELEASE_v01.01.57.md`
 - live queue: `docs/planning_queue/ACTION_ITEMS.md`
 
 ### Source and build
 
 - `git diff --check`: PASS.
-- `Scripts/validate_version.sh`: `Version OK: 01.01.56`.
+- `Scripts/validate_version.sh`: `Version OK: 01.01.57`.
+- connected-iPad trackpad gesture policy tests: `49/49` PASS.
+- two-finger decision analyzer focused test: PASS.
+- connected-iPad XCUITest pinch decision trace: `1/1` PASS.
 - connected-iPad trackpad gesture policy tests: `47/47` PASS.
 - first-preview analyzer focused test: PASS.
 - connected-iPad XCUITest pinch and internal slice replay: `2/2` PASS.
@@ -99,6 +102,17 @@
   after lock `0.58ms`, model commit `1`; it is not physical-input proof.
 - Evidence:
   `docs/validation_evidence/first_preview_latency_breakdown_v01.01.56.md`.
+
+### Current 189 decision-condition trace
+
+- First delivered pinch decision: pending, scale `0.376%`, distance delta
+  `2.97pt`; only `pinch_scale_met` was false.
+- Locked decision: pinch, scale `2.045%`, distance delta `16.12pt`; all four
+  pinch conditions true after 17 decision samples.
+- Current-session classification window `153.39ms`, visual after lock `1.16ms`.
+- No threshold changed; counterfactual crossing times and manual input remain
+  the next gate.
+- Evidence: `docs/validation_evidence/two_finger_decision_trace_v01.01.57.md`.
 
 ### Current 182 clip-strip edge auto-scroll behavior
 

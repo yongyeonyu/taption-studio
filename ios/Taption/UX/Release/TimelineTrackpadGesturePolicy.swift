@@ -7,10 +7,26 @@ nonisolated enum TimelineTrackpadSingleFingerGestureDecision: Equatable {
     case pan
 }
 
-nonisolated enum TimelineTrackpadTwoFingerGestureDecision: Equatable {
+nonisolated enum TimelineTrackpadTwoFingerGestureDecision: Equatable, Sendable {
     case pending
     case slice
     case pinch
+}
+
+nonisolated struct TimelineTrackpadTwoFingerDecisionTrace: Equatable, Sendable {
+    let decision: TimelineTrackpadTwoFingerGestureDecision
+    let translationX: CGFloat
+    let translationY: CGFloat
+    let distanceDelta: CGFloat
+    let scaleDelta: CGFloat
+    let sliceTranslationMet: Bool
+    let sliceAxisDominanceMet: Bool
+    let sliceDistanceDominanceMet: Bool
+    let sliceScaleStabilityMet: Bool
+    let pinchScaleMet: Bool
+    let pinchDistanceMet: Bool
+    let pinchCentroidDominanceMet: Bool
+    let pinchVerticalDominanceMet: Bool
 }
 
 nonisolated enum PlayheadHandleDragIntentDecision: Equatable {
@@ -132,6 +148,34 @@ nonisolated enum TimelineTrackpadGesturePolicy {
         sliceVerticalDominanceRatio: CGFloat = Self.twoFingerSliceVerticalDominanceRatio,
         sliceMaximumScaleDelta: CGFloat = Self.twoFingerSliceMaximumScaleDelta
     ) -> TimelineTrackpadTwoFingerGestureDecision {
+        twoFingerDecisionTrace(
+            startCentroid: startCentroid,
+            currentCentroid: currentCentroid,
+            startDistance: startDistance,
+            currentDistance: currentDistance,
+            allowsSlice: allowsSlice,
+            pinchScaleThreshold: pinchScaleThreshold,
+            pinchDistanceThreshold: pinchDistanceThreshold,
+            pinchDominanceRatio: pinchDominanceRatio,
+            sliceTranslationThreshold: sliceTranslationThreshold,
+            sliceVerticalDominanceRatio: sliceVerticalDominanceRatio,
+            sliceMaximumScaleDelta: sliceMaximumScaleDelta
+        ).decision
+    }
+
+    static func twoFingerDecisionTrace(
+        startCentroid: CGPoint,
+        currentCentroid: CGPoint,
+        startDistance: CGFloat,
+        currentDistance: CGFloat,
+        allowsSlice: Bool = true,
+        pinchScaleThreshold: CGFloat = Self.twoFingerPinchScaleThreshold,
+        pinchDistanceThreshold: CGFloat = Self.twoFingerPinchDistanceThreshold,
+        pinchDominanceRatio: CGFloat = Self.twoFingerPinchDominanceRatio,
+        sliceTranslationThreshold: CGFloat = Self.twoFingerSliceTranslationThreshold,
+        sliceVerticalDominanceRatio: CGFloat = Self.twoFingerSliceVerticalDominanceRatio,
+        sliceMaximumScaleDelta: CGFloat = Self.twoFingerSliceMaximumScaleDelta
+    ) -> TimelineTrackpadTwoFingerDecisionTrace {
         let safeStartDistance = max(1, startDistance)
         let safeCurrentDistance = max(1, currentDistance)
         let translationX = currentCentroid.x - startCentroid.x
@@ -142,25 +186,47 @@ nonisolated enum TimelineTrackpadGesturePolicy {
         let scaleDelta = abs(safeCurrentDistance / safeStartDistance - 1)
         let effectivePinchDominanceRatio = max(0, pinchDominanceRatio)
         let pinchDominanceRatioSquared = effectivePinchDominanceRatio * effectivePinchDominanceRatio
+        let sliceTranslationMet = abs(translationY) >= sliceTranslationThreshold
+        let sliceAxisDominanceMet = abs(translationY) > abs(translationX) * sliceVerticalDominanceRatio
+        let sliceDistanceDominanceMet = abs(translationY) > distanceDelta * sliceVerticalDominanceRatio
+        let sliceScaleStabilityMet = scaleDelta <= sliceMaximumScaleDelta
+        let pinchScaleMet = scaleDelta >= pinchScaleThreshold
+        let pinchDistanceMet = distanceDelta >= pinchDistanceThreshold
+        let pinchCentroidDominanceMet = distanceDeltaSquared >= centroidDeltaSquared * pinchDominanceRatioSquared
+        let pinchVerticalDominanceMet = distanceDelta > abs(translationY) * 1.5
 
         // 1. Slice (Vertical Swipe): Dominant vertical translation with minimal scale/pinch change
+        let decision: TimelineTrackpadTwoFingerGestureDecision
         if allowsSlice,
-           abs(translationY) >= sliceTranslationThreshold,
-           abs(translationY) > abs(translationX) * sliceVerticalDominanceRatio,
-           abs(translationY) > distanceDelta * sliceVerticalDominanceRatio,
-           scaleDelta <= sliceMaximumScaleDelta {
-            return .slice
+           sliceTranslationMet,
+           sliceAxisDominanceMet,
+           sliceDistanceDominanceMet,
+           sliceScaleStabilityMet {
+            decision = .slice
+        } else if pinchScaleMet,
+                  pinchDistanceMet,
+                  pinchCentroidDominanceMet,
+                  pinchVerticalDominanceMet {
+            // 2. Pinch: dominant distance change with minimal centroid drift.
+            decision = .pinch
+        } else {
+            decision = .pending
         }
-
-        // 2. Pinch (Horizontal Zoom): Dominant change in finger distance with minimal vertical swipe
-        if scaleDelta >= pinchScaleThreshold,
-           distanceDelta >= pinchDistanceThreshold,
-           distanceDeltaSquared >= centroidDeltaSquared * pinchDominanceRatioSquared,
-           distanceDelta > abs(translationY) * 1.5 {
-            return .pinch
-        }
-
-        return .pending
+        return TimelineTrackpadTwoFingerDecisionTrace(
+            decision: decision,
+            translationX: translationX,
+            translationY: translationY,
+            distanceDelta: distanceDelta,
+            scaleDelta: scaleDelta,
+            sliceTranslationMet: sliceTranslationMet,
+            sliceAxisDominanceMet: sliceAxisDominanceMet,
+            sliceDistanceDominanceMet: sliceDistanceDominanceMet,
+            sliceScaleStabilityMet: sliceScaleStabilityMet,
+            pinchScaleMet: pinchScaleMet,
+            pinchDistanceMet: pinchDistanceMet,
+            pinchCentroidDominanceMet: pinchCentroidDominanceMet,
+            pinchVerticalDominanceMet: pinchVerticalDominanceMet
+        )
     }
 
     static func isTwoFingerTap(

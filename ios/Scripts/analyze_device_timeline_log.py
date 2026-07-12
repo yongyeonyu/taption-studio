@@ -8455,6 +8455,10 @@ def main() -> int:
         "gesture_classification_window_ms": [],
         "visual_callback_after_lock_ms": [],
     }
+    two_finger_first_decision_counts: Counter[str] = Counter()
+    two_finger_locked_decision_counts: Counter[str] = Counter()
+    two_finger_first_blocking_condition_counts: Counter[str] = Counter()
+    two_finger_locked_condition_failure_counts: Counter[str] = Counter()
     touch_drag_summary_missing_current_session_marker = 0
     touch_drag_summary_windows: list[tuple[dt.datetime, dt.datetime]] = []
     touch_drag_summary_missing_window_duration = 0
@@ -8913,6 +8917,22 @@ def main() -> int:
                         touch_drag_summary_detail_field_counts[field_name] += 1
                         if value >= 0:
                             values.append(value)
+                first_decision = record.get("two_finger_first_decision")
+                if isinstance(first_decision, str) and first_decision != "unobserved":
+                    two_finger_first_decision_counts[first_decision] += 1
+                locked_decision = record.get("two_finger_locked_decision")
+                if isinstance(locked_decision, str) and locked_decision != "unobserved":
+                    two_finger_locked_decision_counts[locked_decision] += 1
+                for condition in [
+                    "pinch_scale_met",
+                    "pinch_distance_met",
+                    "pinch_centroid_dominance_met",
+                    "pinch_vertical_dominance_met",
+                ]:
+                    if bool_value(record, f"two_finger_first_{condition}") is False:
+                        two_finger_first_blocking_condition_counts[condition] += 1
+                    if bool_value(record, f"two_finger_locked_{condition}") is False:
+                        two_finger_locked_condition_failure_counts[condition] += 1
                 coalesced_total = numeric(record, "coalesced_touch_total", "coalesced_touch_count")
                 if coalesced_total is not None:
                     touch_drag_summary_detail_field_counts["coalesced_touch_total"] += 1
@@ -10870,6 +10890,14 @@ def main() -> int:
             key: max(values) if values else None
             for key, values in sorted(touch_latency_breakdown_values.items())
         },
+        "two_finger_first_decision_counts": dict(two_finger_first_decision_counts),
+        "two_finger_locked_decision_counts": dict(two_finger_locked_decision_counts),
+        "two_finger_first_blocking_condition_counts": dict(
+            two_finger_first_blocking_condition_counts
+        ),
+        "two_finger_locked_condition_failure_counts": dict(
+            two_finger_locked_condition_failure_counts
+        ),
         "touch_trackpad_sample_count": touch_trackpad_samples,
         "touch_coalesced_count_sum": touch_coalesced_count_sum,
         "touch_coalesced_count_max": touch_coalesced_count_max,
