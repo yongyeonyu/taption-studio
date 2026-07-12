@@ -107,3 +107,83 @@ baseline `01.01.65 (197)`과 이번 basic-feature proof를 분리해 기록합�
 No owner-free optimization item remains. Reopen a body/appendix item only with
 a failing current-session measurement, a newly supported hardware route, or an
 explicit owner gate in `docs/planning_queue/ACTION_ITEMS.md`.
+
+## Runtime optimization backlog (owner discussion 2026-07-11)
+
+Owner-directed consolidation of the rendering / media / oldest-device / core
+discussion. This is **planning content (not executed)** — the executed record is
+the body + Appendix A/B above. Owner gate per the Reopen rule. Profiling-first:
+do not rewrite before measuring.
+
+### Goal & baseline
+
+- Feel snappy on the **oldest iOS-supported device** in scope
+  (`docs/project_reference/COMPATIBLE_DEVICES.md` is the source of truth). Other
+  video apps feel instant; the current-iPad baseline is scrub `47.73fps /
+  6.80ms-s hitch / render-spine CPU p95 ~99%`, and will be worse on the oldest.
+
+### Profile-first gate (mandatory)
+
+- Profile scrub / open / playback on the actual oldest iPad with the Instruments
+  SwiftUI instrument (Long View Body Updates) + Time Profiler. Classify the
+  dominant cost: (a) SwiftUI per-segment view/layout, (b) text measurement,
+  (c) AVFoundation decode/thumbnail (esp. AV1 software decode on chips without a
+  hardware AV1 decoder), (d) memory pressure. Do not build a render engine before
+  profiling confirms (a).
+
+### Media path (likely oldest-device bottleneck)
+
+- Proxy / low-resolution scrubbing media; full-resolution only for export.
+- Move decode / thumbnail / waveform off the main thread.
+- Avoid on-the-fly AV1→HEVC transcode on old devices (pre-transcode / cache).
+
+### Device-tier adaptive quality
+
+- Use existing `DeviceResourceManager` / `AdaptiveResourceGovernor` to lower
+  preview resolution, cap refresh (e.g. 60Hz), and reduce overlay effects /
+  waveform levels on old devices.
+
+### Timeline render surface (only if profiling shows render-bound)
+
+- Move segment VISUALS to one GPU/`Canvas` draw pass. ("Raw-level screen control"
+  and "vectorize the segments" are two framings of this same axis; they fix
+  rendering, not media decode.)
+- Data model: segments in model space keyed by time/frame; fixed track height →
+  a 1D frame interval `[startFrame,endFrame]` per segment (no 2-corner rect); a
+  single viewport transform `(scrollOffset, zoomScale)` so scroll/zoom is O(1);
+  cull to the visible frame range; guard float precision at high zoom (reuse the
+  `frame_x` cache / boundary conventions). Reuse `TimelineRenderSurfaceOwner`
+  seams — an extension, not a new engine.
+- Hard rule: keep text editing native (`UITextView`/SwiftUI) for Korean IME,
+  selection, VoiceOver, Dynamic Type, RTL. Hybrid: GPU-drawn track, native edit
+  view only on the segment being edited.
+
+### Whole-UI vectorization — NOT recommended (partial only)
+
+- Do **not** convert the entire UI to vector / immediate-mode drawing. SwiftUI /
+  UIKit already GPU-composite and redraw only what changed (retained); a full
+  immediate-mode vector UI redraws everything every frame (overdraw) and can be
+  **slower**. It also loses native text (IME / accessibility / Dynamic Type) and
+  cannot vectorize raster video / thumbnails. Apply vector/GPU drawing **only** to
+  the dense, per-frame-changing timeline segment / waveform surface; keep the rest
+  native. It also does not fix the media-decode bottleneck.
+
+### Concurrency / heterogeneous-core scheduling
+
+- iOS exposes no manual core pinning. Express intent via GCD / Swift Concurrency
+  QoS (`userInteractive` → performance cores, `utility`/`background` → efficiency
+  cores); the OS places work. Use actors / `@MainActor` for isolation.
+- Keep the main thread for touch input + UI + playhead only; offload decode /
+  thumbnail / waveform / heavy compute to background queues; use
+  `DispatchQueue.concurrentPerform` for data-parallel batches.
+- Route work to specialized engines: Metal (GPU) for render, Core ML / Neural
+  Engine for STT, VideoToolbox for decode/encode, Accelerate/vDSP for DSP.
+- Export/transcode/STT QoS is already lowered (see Performance body); extend the
+  same discipline to decode / thumbnail / waveform.
+
+### Acceptance / gate
+
+- Before/after A/B on the oldest device (and the retained scrub scenario): scrub
+  fps up, hitch ms/s down, CPU p95 down, open/playback smooth. No regression to
+  editor text-editing correctness or accessibility snapshots. Promote only on a
+  measured improvement.
