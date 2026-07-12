@@ -1,0 +1,25 @@
+{
+  "library_schema": "aiss_taption.subtitle_policy_library.v1",
+  "library_version": "1.0.0",
+  "policy_schema": "aiss_taption.subtitle_learning_policy.v1",
+  "profile_id": "korean_lora_deep_v1",
+  "source_sha256": "d7f8c5d7732d91c60fb221d5ddfbf2c58736136c40b5789a66000165bedb77a0",
+  "final_source_sha256": null,
+  "learning_batch_ready": false,
+  "release_eligible": false,
+  "parity_passed": true,
+  "timing_priority": {
+    "highest": "cut_exact",
+    "order": [
+      "cut_exact",
+      "source_stt_start",
+      "source_stt_end",
+      "line_break_and_split",
+      "gap_bridge"
+    ],
+    "immutable_cut_aligned_edges": true,
+    "forbid_gap_bridge_across_exact_cut": true,
+    "preserve_exact_cut_after_packaging": true
+  },
+  "update_trigger": "ai_subtitle_studio_learning_batch_ready"
+}

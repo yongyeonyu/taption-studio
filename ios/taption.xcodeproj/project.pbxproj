@@ -7,6 +7,9 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		D1A55A010000000000000003 /* TaptionSubtitlePolicy in Frameworks */ = {isa = PBXBuildFile; productRef = D1A55A010000000000000002 /* TaptionSubtitlePolicy */; };
+		D1A55A010000000000000004 /* TaptionSubtitlePolicy in Frameworks */ = {isa = PBXBuildFile; productRef = D1A55A010000000000000002 /* TaptionSubtitlePolicy */; };
+		D1A55A010000000000000005 /* TaptionSubtitlePolicy in Frameworks */ = {isa = PBXBuildFile; productRef = D1A55A010000000000000002 /* TaptionSubtitlePolicy */; };
 		C4A8E102A7B5498D842F0001 /* SnapshotTesting in Frameworks */ = {isa = PBXBuildFile; productRef = C4A8E103A7B5498D842F0002 /* SnapshotTesting */; };
 		7E9EC7C60474073C1F688CB7 /* SwiftVLC in Frameworks */ = {isa = PBXBuildFile; productRef = B5E43A2D901A4B1F9C8E7D62 /* SwiftVLC */; };
 		A17C2B7E1D5944C0A0B8E001 /* WhisperKit in Frameworks */ = {isa = PBXBuildFile; productRef = A17C2B7E1D5944C0A0B8E003 /* WhisperKit */; };
@@ -107,6 +110,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				D1A55A010000000000000004 /* TaptionSubtitlePolicy in Frameworks */,
 				F2A7A1000000000000000002 /* TaptionWebRTCAPM.xcframework in Frameworks */,
 				7E9EC7C60474073C1F688CB7 /* SwiftVLC in Frameworks */,
 				AE840A0653851108D2E5DCCB /* WhisperKit in Frameworks */,
@@ -117,6 +121,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				D1A55A010000000000000003 /* TaptionSubtitlePolicy in Frameworks */,
 				F2A7A1000000000000000001 /* TaptionWebRTCAPM.xcframework in Frameworks */,
 				A17C2B7E1D5944C0A0B8E001 /* WhisperKit in Frameworks */,
 				B5E43A2D901A4B1F9C8E7D60 /* SwiftVLC in Frameworks */,
@@ -127,6 +132,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				D1A55A010000000000000005 /* TaptionSubtitlePolicy in Frameworks */,
 				C4A8E102A7B5498D842F0001 /* SnapshotTesting in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -200,6 +206,7 @@
 			);
 			name = Taption;
 			packageProductDependencies = (
+				D1A55A010000000000000002 /* TaptionSubtitlePolicy */,
 				B5E43A2D901A4B1F9C8E7D62 /* SwiftVLC */,
 				A17C2B7E1D5944C0A0B8E003 /* WhisperKit */,
 			);
@@ -225,6 +232,7 @@
 			);
 			name = TaptionTests;
 			packageProductDependencies = (
+				D1A55A010000000000000002 /* TaptionSubtitlePolicy */,
 				C4A8E103A7B5498D842F0002 /* SnapshotTesting */,
 			);
 			productName = TaptionTests;
@@ -270,6 +278,7 @@
 			);
 			name = "Taption Tests";
 			packageProductDependencies = (
+				D1A55A010000000000000002 /* TaptionSubtitlePolicy */,
 				B5E43A2D901A4B1F9C8E7D62 /* SwiftVLC */,
 				A17C2B7E1D5944C0A0B8E003 /* WhisperKit */,
 			);
@@ -319,6 +328,7 @@
 			mainGroup = 354C386D2FB99B0D0027A7DE;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
+				D1A55A010000000000000001 /* XCLocalSwiftPackageReference "TaptionSubtitlePolicy" */,
 				B5E43A2D901A4B1F9C8E7D61 /* XCRemoteSwiftPackageReference "SwiftVLC" */,
 				A17C2B7E1D5944C0A0B8E002 /* XCRemoteSwiftPackageReference "argmax-oss-swift" */,
 				C4A8E104A7B5498D842F0003 /* XCRemoteSwiftPackageReference "swift-snapshot-testing" */,
@@ -827,7 +837,19 @@
 		};
 /* End XCRemoteSwiftPackageReference section */
 
+/* Begin XCLocalSwiftPackageReference section */
+		D1A55A010000000000000001 /* XCLocalSwiftPackageReference "TaptionSubtitlePolicy" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/TaptionSubtitlePolicy;
+		};
+/* End XCLocalSwiftPackageReference section */
+
 /* Begin XCSwiftPackageProductDependency section */
+		D1A55A010000000000000002 /* TaptionSubtitlePolicy */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = D1A55A010000000000000001 /* XCLocalSwiftPackageReference "TaptionSubtitlePolicy" */;
+			productName = TaptionSubtitlePolicy;
+		};
 		C4A8E103A7B5498D842F0002 /* SnapshotTesting */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = C4A8E104A7B5498D842F0003 /* XCRemoteSwiftPackageReference "swift-snapshot-testing" */;

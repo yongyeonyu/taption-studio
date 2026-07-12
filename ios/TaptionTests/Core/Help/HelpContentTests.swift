@@ -190,7 +190,8 @@ struct HelpContentTests {
     }
 
     @Test func helpVersionLabelTracksAppVersion() async throws {
-        #expect(HelpContent.versionLabel == AppVersion.bundleReleaseTag)
+        #expect(HelpContent.versionLabel.contains(AppVersion.bundleReleaseTag))
+        #expect(HelpContent.versionLabel.contains("LoRA Policy v1.0.0"))
     }
 
     @Test func helpPrivacyPolicyMentionsDataAndCollect() async throws {

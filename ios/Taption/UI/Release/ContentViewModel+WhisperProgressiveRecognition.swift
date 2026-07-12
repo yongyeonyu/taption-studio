@@ -1220,7 +1220,10 @@ extension ContentViewModel {
         let generatedSegments = subtitleSegments(
             from: packet.snapshot,
             sourceLabel: sourceLabel,
-            includesRecognizingRows: publishesRecognizingRows
+            includesRecognizingRows: publishesRecognizingRows,
+            exactCutTimes: cutCandidates.exactFrames.map { frame in
+                FrameClockSync.time(for: frame, fps: fps)
+            }
         )
         let cutBoundaryAlignedGeneratedSegments = snapWhisperGeneratedSubtitleEdgesToCutBoundaries(
             generatedSegments,
@@ -1380,7 +1383,8 @@ extension ContentViewModel {
     nonisolated private static func subtitleSegments(
         from snapshot: WhisperRecognitionDraftTimelineSnapshot,
         sourceLabel: String,
-        includesRecognizingRows: Bool
+        includesRecognizingRows: Bool,
+        exactCutTimes: [TimeInterval]
     ) -> [SubtitleSegment] {
         let jobID = UUID()
         let visiblePackets = snapshot.rows
@@ -1410,7 +1414,11 @@ extension ContentViewModel {
                 )
             }
 
-        return WhisperSubtitlePackagingPolicy.sanitizedDrafts(from: visiblePackets, extendsForReadability: false)
+        return WhisperSubtitlePackagingPolicy.sanitizedDrafts(
+            from: visiblePackets,
+            extendsForReadability: false,
+            exactCutTimes: exactCutTimes
+        )
             .enumerated()
             .map { offset, row in
                 let start = max(0, row.start)

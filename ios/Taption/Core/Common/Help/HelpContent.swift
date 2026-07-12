@@ -1,4 +1,5 @@
 import Foundation
+import TaptionSubtitlePolicy
 
 struct HelpSlide: Identifiable, Codable, Equatable, Sendable {
     let id: String
@@ -21,7 +22,9 @@ struct HelpTopic: Identifiable, Codable, Equatable, Sendable {
 }
 
 enum HelpContent {
-    static var versionLabel: String { AppVersion.bundleReleaseTag }
+    static var versionLabel: String {
+        "\(AppVersion.bundleReleaseTag) · \(SubtitleLearningPolicyLibrary.helpVersionLabel)"
+    }
 
     // Edit guide:
     // 1. Each topic is one consolidated category that groups several related

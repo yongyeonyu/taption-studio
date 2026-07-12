@@ -28,6 +28,31 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 
 ## Priority 1 — current-session device inputs
 
+### Versioned LoRA + Deep subtitle policy library
+
+- Implemented source candidate: vendored Swift Package
+  `Packages/TaptionSubtitlePolicy` library `1.0.0`, profile
+  `korean_lora_deep_v1`. Current synchronized source snapshot SHA-256 is
+  `d7f8c5d7732d91c60fb221d5ddfbf2c58736136c40b5789a66000165bedb77a0`,
+  but the final release hash remains OPEN until the full-video plus every
+  independent 3-minute-window benchmark completes.
+- Shared policy covers compact length, duration/CPS, natural line break,
+  split fallback, short-packet merge, near-contiguous previous-end bridge and
+  benchmark priority. `cut_exact` start/end alignment remains the highest timing
+  constraint and gap bridge/merge cannot cross it.
+- Local proof: Python snapshot/update/parity tests PASS; Swift package tests
+  PASS; Taption generic iOS build and selected connected-device
+  `build-for-testing` PASS without installing/replacing `01.02.15 (247)`.
+- OPEN device proof: after the next version bump/install, visually confirm Help
+  shows `LoRA Policy v1.0.0`, execute focused Swift fixture parity, and verify a
+  real Auto Caption result preserves exact-cut edges, overlap zero and the
+  previous-end-only gap bridge contract.
+- Update gate: AI Subtitle Studio emits a newer semantic version only after its
+  learned batch and benchmark gate pass. Taption alerts only for a newer manifest
+  with valid schema/profile/hash, parity pass and retained exact-cut priority;
+  there is no watcher or automatic runtime replacement. Current
+  `learning_batch_ready=false`, so no update alert may open.
+
 ### Large-project cut alignment, popup and visible-window performance proof
 
 - Implementation in `01.02.14 (246)`: compatible short captions merge before

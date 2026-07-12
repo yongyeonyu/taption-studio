@@ -1,0 +1,53 @@
+{
+  "schema": "aiss_taption.subtitle_packaging_fixture.v1",
+  "profile_id": "korean_lora_deep_v1",
+  "cases": [
+    {
+      "id": "natural_line_break_before_hard_limit",
+      "rows": [
+        {"scope": "scope-a", "cut": "cut-1", "speaker": "s1", "start": 0.0, "end": 2.0, "text": "123456789, 다음자막내용"}
+      ],
+      "expected_texts": ["123456789,", "다음자막내용"]
+    },
+    {
+      "id": "hard_split_fallback_for_long_token",
+      "rows": [
+        {"scope": "scope-a", "cut": "cut-1", "speaker": "s1", "start": 0.0, "end": 4.0, "text": "가나다라마바사아자차카타파하가나다라마바사아자차카타파하가나"}
+      ],
+      "expected_texts": ["가나다라마바사아자차카타파하가나다라마바사아자차카타", "파하가나"]
+    },
+    {
+      "id": "short_packets_merge_in_sparse_style",
+      "rows": [
+        {"scope": "scope-a", "cut": "cut-1", "speaker": "s1", "start": 0.0, "end": 0.2, "text": "아주"},
+        {"scope": "scope-a", "cut": "cut-1", "speaker": "s1", "start": 0.3, "end": 0.55, "text": "짧은 자막"}
+      ],
+      "expected_texts": ["아주 짧은 자막"]
+    },
+    {
+      "id": "merge_requires_same_cut_and_speaker",
+      "rows": [
+        {"scope": "scope-a", "cut": "cut-1", "speaker": "s1", "start": 0.0, "end": 0.2, "text": "첫 자막"},
+        {"scope": "scope-a", "cut": "cut-2", "speaker": "s1", "start": 0.3, "end": 0.5, "text": "다른 컷"},
+        {"scope": "scope-a", "cut": "cut-2", "speaker": "s2", "start": 0.6, "end": 0.8, "text": "다른 화자"}
+      ],
+      "expected_texts": ["첫 자막", "다른 컷", "다른 화자"]
+    },
+    {
+      "id": "near_contiguous_disables_character_only_micro_merge",
+      "rows": [
+        {"scope": "scope-a", "cut": "cut-1", "speaker": "s1", "start": 0.0, "end": 0.5, "text": "짧은"},
+        {"scope": "scope-a", "cut": "cut-1", "speaker": "s1", "start": 0.505, "end": 1.005, "text": "자막"}
+      ],
+      "expected_texts": ["짧은", "자막"]
+    },
+    {
+      "id": "strong_terminal_prevents_merge",
+      "rows": [
+        {"scope": "scope-a", "cut": "cut-1", "speaker": "s1", "start": 0.0, "end": 0.2, "text": "맞나요?"},
+        {"scope": "scope-a", "cut": "cut-1", "speaker": "s1", "start": 0.3, "end": 0.5, "text": "다음 답변"}
+      ],
+      "expected_texts": ["맞나요?", "다음 답변"]
+    }
+  ]
+}

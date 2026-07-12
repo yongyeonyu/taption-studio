@@ -1,0 +1,68 @@
+{
+  "schema": "aiss_taption.subtitle_learning_policy.v1",
+  "policy_version": "1.0.0",
+  "profile_id": "korean_lora_deep_v1",
+  "learning_batch_ready": false,
+  "timing_priority": {
+    "order": [
+      "cut_exact",
+      "source_stt_start",
+      "source_stt_end",
+      "line_break_and_split",
+      "gap_bridge"
+    ],
+    "immutable_cut_aligned_edges": true,
+    "gap_bridge_must_not_cross_cut": true
+  },
+  "packaging": {
+    "target_compact_chars_min": 16,
+    "target_compact_chars_max": 20,
+    "hard_max_compact_chars": 26,
+    "hard_max_duration_min_sec": 2.8,
+    "hard_max_duration_sec": 3.2,
+    "min_duration_sec": 0.3,
+    "max_cps": 10.0,
+    "max_display_lines": 1,
+    "orphan_line_max_chars": 4,
+    "word_gap_break_sec": 0.65
+  },
+  "selection": {
+    "minimum_coverage_ratio": 0.985,
+    "maximum_gap_p95_sec": 0.12
+  },
+  "line_break": {
+    "natural_break_min_compact_chars": 9,
+    "preferred_suffixes": [",", "?", "!", "~"],
+    "fallback": "target_then_hard_max",
+    "preserve_source_order": true
+  },
+  "split": {
+    "prefer_natural_boundary": true,
+    "fallback": "compact_character_limit",
+    "preserve_source_text": true,
+    "preserve_source_order": true
+  },
+  "merge": {
+    "enabled_for_short_packets": true,
+    "require_same_scope": true,
+    "require_same_speaker": true,
+    "maximum_gap_sec": 0.65,
+    "strong_terminal_suffixes": ["?", "!", "~"],
+    "respect_hard_max_chars": true,
+    "respect_hard_max_duration": true
+  },
+  "gap_bridge": {
+    "maximum_gap_sec": 5.0,
+    "direction": "extend_previous_end",
+    "require_same_scope": true
+  },
+  "benchmark": {
+    "parenthetical_text_score": "ignore",
+    "primary_metrics": [
+      "segment_duration",
+      "line_break_position",
+      "start_time",
+      "end_time"
+    ]
+  }
+}

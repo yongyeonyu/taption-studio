@@ -1842,7 +1842,7 @@ struct WhisperRecognitionSkeletonTests {
             let duration = packet.end - packet.start
             let displayGlyphCount = packet.text.filter { !$0.isWhitespace }.count
             #expect(duration >= 0.3)
-            #expect(duration <= 5.5)
+            #expect(duration <= 3.2)
             #expect(Double(displayGlyphCount) / duration <= 10.0001)
             #expect(!packet.text.contains("\n"))
             #expect(!packet.text.contains("\r"))
@@ -1885,7 +1885,7 @@ struct WhisperRecognitionSkeletonTests {
         #expect(sanitized.count < packets.count)
         #expect(sanitized.allSatisfy { $0.end > $0.start })
         #expect(sanitized.allSatisfy { $0.end - $0.start >= 0.3 - 0.001 })
-        #expect(sanitized.allSatisfy { $0.end - $0.start <= 5.5 + 0.001 })
+        #expect(sanitized.allSatisfy { $0.end - $0.start <= 3.2 + 0.001 })
         #expect(sanitized.allSatisfy { !$0.text.contains("\n") && !$0.text.contains("\r") })
         for index in sanitized.indices.dropFirst() {
             #expect(sanitized[index].start >= sanitized[index - 1].end)
@@ -1896,8 +1896,8 @@ struct WhisperRecognitionSkeletonTests {
         let profile = WhisperSubtitlePackagingProfile.koreanInitial
 
         #expect(profile.targetCompactChars == 16...20)
-        #expect(profile.hardMaxCompactChars == 24)
-        #expect(profile.hardMaxDurationSec == 5.5)
+        #expect(profile.hardMaxCompactChars == 26)
+        #expect(profile.hardMaxDurationSec == 3.2)
         #expect(profile.minDurationSec == 0.3)
         #expect(profile.maxCPS == 10)
         #expect(profile.maxDisplayLines == 1)
