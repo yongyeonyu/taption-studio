@@ -145,4 +145,32 @@ struct AdaptiveResourceGovernorTests {
         #expect(AdaptiveCacheSheddingLevel.none < AdaptiveCacheSheddingLevel.trimHalf)
         #expect(AdaptiveCacheSheddingLevel.trimHalf < AdaptiveCacheSheddingLevel.purgeAll)
     }
+
+    @Test func coolNonRealtimeExportUsesUtilityPriority() {
+        let budget = AdaptiveResourceBudgetPolicy.budget(for: signals(cores: 8))
+        for workKind in [
+            BackgroundMediaWorkKind.subtitleOnlyExport,
+            .burnedSubtitleExport
+        ] {
+            let plan = BackgroundMediaExecutionPolicy.plan(
+                for: workKind,
+                budget: budget
+            )
+            #expect(plan.workKind == workKind)
+            #expect(plan.priority == .utility)
+            #expect(plan.priorityLabel == "utility")
+        }
+    }
+
+    @Test func stressedNonRealtimeExportUsesBackgroundPriority() {
+        let budget = AdaptiveResourceBudgetPolicy.budget(
+            for: signals(cores: 8, thermal: .serious)
+        )
+        let plan = BackgroundMediaExecutionPolicy.plan(
+            for: .burnedSubtitleExport,
+            budget: budget
+        )
+        #expect(plan.priority == .background)
+        #expect(plan.priorityLabel == "background")
+    }
 }

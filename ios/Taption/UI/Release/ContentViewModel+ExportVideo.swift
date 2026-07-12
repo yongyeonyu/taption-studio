@@ -144,6 +144,10 @@ extension ContentViewModel {
         subtitleVideoExportOperation = .subtitleOnly
         subtitleVideoExportProgress = 0
         statusMessage = AppUIStrings.subtitleVideoExportPreparingMessage
+        let executionPlan = BackgroundMediaExecutionPolicy.plan(
+            for: .subtitleOnlyExport,
+            budget: AdaptiveResourceGovernor.shared.currentBudget
+        )
         logAutomation(
             "subtitle_video_export_requested",
             fields: [
@@ -154,7 +158,8 @@ extension ContentViewModel {
                 "render_width": .int(plan.renderWidth),
                 "render_height": .int(plan.renderHeight),
                 "total_frames": .int(plan.totalFrames),
-                "output_filename": .string(plan.outputFilename)
+                "output_filename": .string(plan.outputFilename),
+                "task_priority": .string(executionPlan.priorityLabel)
             ]
         )
         logAutomation(
@@ -162,7 +167,7 @@ extension ContentViewModel {
             fields: MemorySnapshot.capture(reason: "subtitle_video_export_start")
         )
 
-        subtitleVideoExportTask = Task { [weak self] in
+        subtitleVideoExportTask = Task(priority: executionPlan.priority) { [weak self] in
             do {
                 let progressRelay = SubtitleVideoExportProgressRelay { [weak self] progress in
                     self?.subtitleVideoExportProgress = progress
@@ -321,12 +326,17 @@ extension ContentViewModel {
         subtitleVideoExportOperation = .videoWithSubtitles
         subtitleVideoExportProgress = 0
         statusMessage = AppUIStrings.videoWithSubtitlesExportPreparingMessage
+        let executionPlan = BackgroundMediaExecutionPolicy.plan(
+            for: .burnedSubtitleExport,
+            budget: AdaptiveResourceGovernor.shared.currentBudget
+        )
         logAutomation(
             "video_with_subtitles_export_requested",
             fields: [
                 "status": .string("started"),
                 "output_format": .string(outputFormat.rawValue),
-                "source_name": .string(exportSource.displayName)
+                "source_name": .string(exportSource.displayName),
+                "task_priority": .string(executionPlan.priorityLabel)
             ]
         )
         logAutomation(
@@ -334,7 +344,7 @@ extension ContentViewModel {
             fields: MemorySnapshot.capture(reason: "video_with_subtitles_export_start")
         )
 
-        subtitleVideoExportTask = Task { [weak self] in
+        subtitleVideoExportTask = Task(priority: executionPlan.priority) { [weak self] in
             do {
                 let progressRelay = SubtitleVideoExportProgressRelay { [weak self] progress in
                     self?.subtitleVideoExportProgress = progress

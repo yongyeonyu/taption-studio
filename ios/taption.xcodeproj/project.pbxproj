@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		C4A8E102A7B5498D842F0001 /* SnapshotTesting in Frameworks */ = {isa = PBXBuildFile; productRef = C4A8E103A7B5498D842F0002 /* SnapshotTesting */; };
 		7E9EC7C60474073C1F688CB7 /* SwiftVLC in Frameworks */ = {isa = PBXBuildFile; productRef = B5E43A2D901A4B1F9C8E7D62 /* SwiftVLC */; };
 		A17C2B7E1D5944C0A0B8E001 /* WhisperKit in Frameworks */ = {isa = PBXBuildFile; productRef = A17C2B7E1D5944C0A0B8E003 /* WhisperKit */; };
 		AE840A0653851108D2E5DCCB /* WhisperKit in Frameworks */ = {isa = PBXBuildFile; productRef = A17C2B7E1D5944C0A0B8E003 /* WhisperKit */; };
@@ -121,6 +122,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				C4A8E102A7B5498D842F0001 /* SnapshotTesting in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -216,6 +218,9 @@
 				354C38862FB99B0E0027A7DE /* TaptionTests */,
 			);
 			name = TaptionTests;
+			packageProductDependencies = (
+				C4A8E103A7B5498D842F0002 /* SnapshotTesting */,
+			);
 			productName = TaptionTests;
 			productReference = 354C38832FB99B0E0027A7DE /* TaptionTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
@@ -310,6 +315,7 @@
 			packageReferences = (
 				B5E43A2D901A4B1F9C8E7D61 /* XCRemoteSwiftPackageReference "SwiftVLC" */,
 				A17C2B7E1D5944C0A0B8E002 /* XCRemoteSwiftPackageReference "argmax-oss-swift" */,
+				C4A8E104A7B5498D842F0003 /* XCRemoteSwiftPackageReference "swift-snapshot-testing" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 354C38772FB99B0D0027A7DE /* Products */;
@@ -529,7 +535,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = Taption/Taption.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 198;
+				CURRENT_PROJECT_VERSION = 203;
 				DEVELOPMENT_TEAM = 4FWG8XXYM7;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -538,7 +544,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 01.01.66;
+				MARKETING_VERSION = 01.01.71;
 				PRODUCT_BUNDLE_IDENTIFIER = com.taption.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -560,7 +566,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = Taption/Taption.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 198;
+				CURRENT_PROJECT_VERSION = 203;
 				DEVELOPMENT_TEAM = 4FWG8XXYM7;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -569,7 +575,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 01.01.66;
+				MARKETING_VERSION = 01.01.71;
 				PRODUCT_BUNDLE_IDENTIFIER = com.taption.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -588,11 +594,11 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 198;
+				CURRENT_PROJECT_VERSION = 203;
 				DEVELOPMENT_TEAM = 4FWG8XXYM7;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-				MARKETING_VERSION = 01.01.66;
+				MARKETING_VERSION = 01.01.71;
 				PRODUCT_BUNDLE_IDENTIFIER = com.taption.appTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
@@ -610,11 +616,11 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 198;
+				CURRENT_PROJECT_VERSION = 203;
 				DEVELOPMENT_TEAM = 4FWG8XXYM7;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-				MARKETING_VERSION = 01.01.66;
+				MARKETING_VERSION = 01.01.71;
 				PRODUCT_BUNDLE_IDENTIFIER = com.taption.appTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
@@ -631,10 +637,10 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 198;
+				CURRENT_PROJECT_VERSION = 203;
 				DEVELOPMENT_TEAM = 4FWG8XXYM7;
 				GENERATE_INFOPLIST_FILE = YES;
-				MARKETING_VERSION = 01.01.66;
+				MARKETING_VERSION = 01.01.71;
 				PRODUCT_BUNDLE_IDENTIFIER = com.taption.appUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
@@ -651,10 +657,10 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 198;
+				CURRENT_PROJECT_VERSION = 203;
 				DEVELOPMENT_TEAM = 4FWG8XXYM7;
 				GENERATE_INFOPLIST_FILE = YES;
-				MARKETING_VERSION = 01.01.66;
+				MARKETING_VERSION = 01.01.71;
 				PRODUCT_BUNDLE_IDENTIFIER = com.taption.appUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
@@ -676,7 +682,7 @@
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_ENTITLEMENTS = TaptionTestsApp/TaptionTests.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 198;
+				CURRENT_PROJECT_VERSION = 203;
 				DEVELOPMENT_TEAM = 4FWG8XXYM7;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -686,7 +692,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 01.01.66;
+				MARKETING_VERSION = 01.01.71;
 				PRODUCT_BUNDLE_IDENTIFIER = com.taption.tests;
 				PRODUCT_NAME = "Taption Tests";
 				SDKROOT = iphoneos;
@@ -711,7 +717,7 @@
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_ENTITLEMENTS = TaptionTestsApp/TaptionTests.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 198;
+				CURRENT_PROJECT_VERSION = 203;
 				DEVELOPMENT_TEAM = 4FWG8XXYM7;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -721,7 +727,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 01.01.66;
+				MARKETING_VERSION = 01.01.71;
 				PRODUCT_BUNDLE_IDENTIFIER = com.taption.tests;
 				PRODUCT_NAME = "Taption Tests";
 				SDKROOT = iphoneos;
@@ -789,6 +795,14 @@
 /* End XCConfigurationList section */
 
 /* Begin XCRemoteSwiftPackageReference section */
+		C4A8E104A7B5498D842F0003 /* XCRemoteSwiftPackageReference "swift-snapshot-testing" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/pointfreeco/swift-snapshot-testing.git";
+			requirement = {
+				kind = exactVersion;
+				version = 1.19.2;
+			};
+		};
 		A17C2B7E1D5944C0A0B8E002 /* XCRemoteSwiftPackageReference "argmax-oss-swift" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/argmaxinc/argmax-oss-swift.git";
@@ -808,6 +822,11 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		C4A8E103A7B5498D842F0002 /* SnapshotTesting */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = C4A8E104A7B5498D842F0003 /* XCRemoteSwiftPackageReference "swift-snapshot-testing" */;
+			productName = SnapshotTesting;
+		};
 		A17C2B7E1D5944C0A0B8E003 /* WhisperKit */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = A17C2B7E1D5944C0A0B8E002 /* XCRemoteSwiftPackageReference "argmax-oss-swift" */;

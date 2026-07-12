@@ -48,6 +48,49 @@ nonisolated struct AdaptiveResourceBudget: Equatable, Sendable {
     let cacheSheddingLevel: AdaptiveCacheSheddingLevel
 }
 
+nonisolated enum BackgroundMediaWorkKind: String, Sendable {
+    case subtitleOnlyExport = "subtitle_only_export"
+    case burnedSubtitleExport = "burned_subtitle_export"
+}
+
+nonisolated struct BackgroundMediaExecutionPlan: Sendable {
+    let workKind: BackgroundMediaWorkKind
+    let priority: TaskPriority
+    let priorityLabel: String
+}
+
+/// Maps the live governor budget to explicit non-real-time export QoS. The AV1
+/// software fallback is intentionally excluded because it captures a real-time
+/// VLC frame stream and failed its frame contract when its top-level task was
+/// lowered during connected-device validation.
+nonisolated enum BackgroundMediaExecutionPolicy {
+    static func plan(
+        for workKind: BackgroundMediaWorkKind,
+        budget: AdaptiveResourceBudget
+    ) -> BackgroundMediaExecutionPlan {
+        return BackgroundMediaExecutionPlan(
+            workKind: workKind,
+            priority: budget.analysisTaskPriority,
+            priorityLabel: priorityLabel(budget.analysisTaskPriority)
+        )
+    }
+
+    static func priorityLabel(_ priority: TaskPriority) -> String {
+        switch priority {
+        case .background:
+            return "background"
+        case .utility:
+            return "utility"
+        case .userInitiated:
+            return "userInitiated"
+        case .high:
+            return "high"
+        default:
+            return "raw_\(priority.rawValue)"
+        }
+    }
+}
+
 // MARK: - Pure decision policy
 
 /// Pure signals → budget mapping. Kept side-effect free so every stage
@@ -392,7 +435,11 @@ nonisolated final class AdaptiveResourceGovernor: @unchecked Sendable {
             fields: [
                 "reason": .string(reason),
                 "analysis_worker_count": .int(snapshot.budget.analysisWorkerCount),
-                "analysis_task_priority": .string(Self.priorityName(snapshot.budget.analysisTaskPriority)),
+                "analysis_task_priority": .string(
+                    BackgroundMediaExecutionPolicy.priorityLabel(
+                        snapshot.budget.analysisTaskPriority
+                    )
+                ),
                 "cache_budget_fraction": .double(snapshot.budget.cacheBudgetFraction),
                 "cache_shedding_level": .int(snapshot.budget.cacheSheddingLevel.rawValue),
                 "memory_pressure_stage": .string(snapshot.signals.memoryPressureStage),
@@ -406,18 +453,4 @@ nonisolated final class AdaptiveResourceGovernor: @unchecked Sendable {
         )
     }
 
-    private static func priorityName(_ priority: TaskPriority) -> String {
-        switch priority {
-        case .background:
-            return "background"
-        case .utility:
-            return "utility"
-        case .userInitiated:
-            return "userInitiated"
-        case .high:
-            return "high"
-        default:
-            return "raw_\(priority.rawValue)"
-        }
-    }
 }

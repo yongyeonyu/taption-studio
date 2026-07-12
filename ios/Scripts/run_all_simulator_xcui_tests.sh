@@ -10,6 +10,11 @@ LOG_PATH="${XCODEBUILD_LOG_PATH:-$REPORT_DIR/xcui-simulator-test.log}"
 BUILD_FOR_TESTING_LOG_PATH="${BUILD_FOR_TESTING_LOG_PATH:-$REPORT_DIR/xcui-simulator-build-for-testing.log}"
 PRIVACY_PREFLIGHT_LOG_PATH="${PRIVACY_PREFLIGHT_LOG_PATH:-$REPORT_DIR/simulator-privacy-preflight.log}"
 PREGRANT_SIMULATOR_PRIVACY="${PREGRANT_SIMULATOR_PRIVACY:-1}"
+PARALLEL_TESTING_ENABLED="${PARALLEL_TESTING_ENABLED:-YES}"
+PARALLEL_WORKER_COUNT="${PARALLEL_WORKER_COUNT:-2}"
+TIMING_SHARD_MANIFEST="${TIMING_SHARD_MANIFEST:-}"
+SHARD_COUNT="${SHARD_COUNT:-1}"
+SHARD_INDEX="${SHARD_INDEX:-0}"
 
 # shellcheck disable=SC1091
 source "$ROOT_DIR/Scripts/lib/xcode_logging.sh"
@@ -30,16 +35,40 @@ physical_only_tests=(
   "testPortraitEditorAutomationIdentifiersExist"
 )
 
+only_testing_args=(
+  -only-testing:TaptionUITests/TaptionUITests
+)
+if [[ -n "$TIMING_SHARD_MANIFEST" ]]; then
+  only_testing_args=()
+  while IFS= read -r test_filter; do
+    [[ -n "$test_filter" ]] && only_testing_args+=("-only-testing:$test_filter")
+  done < <(
+    python3 "$ROOT_DIR/Scripts/shard_xcui_test_filters.py" \
+      --manifest "$TIMING_SHARD_MANIFEST" \
+      --shard-count "$SHARD_COUNT" \
+      --shard-index "$SHARD_INDEX"
+  )
+  if [[ "${#only_testing_args[@]}" -eq 0 ]]; then
+    echo "timing shard selected no XCUITest filters" >&2
+    exit 2
+  fi
+fi
+
 base_xcode_args=(
   -project "$ROOT_DIR/taption.xcodeproj"
   -scheme Taption
   -configuration Debug
   -destination "$DESTINATION"
   -derivedDataPath "$DERIVED_DATA_PATH"
-  -parallel-testing-enabled NO
+  -parallel-testing-enabled "$PARALLEL_TESTING_ENABLED"
   -jobs 2
-  -only-testing:TaptionUITests/TaptionUITests
+  "${only_testing_args[@]}"
 )
+if [[ "$PARALLEL_TESTING_ENABLED" == "YES" ]]; then
+  base_xcode_args+=(
+    -parallel-testing-worker-count "$PARALLEL_WORKER_COUNT"
+  )
+fi
 for test_name in "${physical_only_tests[@]}"; do
   base_xcode_args+=("-skip-testing:TaptionUITests/TaptionUITests/$test_name")
 done

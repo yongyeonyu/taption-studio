@@ -33,6 +33,18 @@ class RunAllSimulatorXCUITestsContractTests(unittest.TestCase):
         self.assertIn("test-without-building", self.source)
         self.assertNotIn("xcode_args+=(test)", self.source)
 
+    def test_parallel_workers_are_enabled_with_an_opt_out(self) -> None:
+        self.assertIn('PARALLEL_TESTING_ENABLED="${PARALLEL_TESTING_ENABLED:-YES}"', self.source)
+        self.assertIn('PARALLEL_WORKER_COUNT="${PARALLEL_WORKER_COUNT:-2}"', self.source)
+        self.assertIn('-parallel-testing-worker-count "$PARALLEL_WORKER_COUNT"', self.source)
+
+    def test_optional_timing_manifest_selects_only_the_requested_shard(self) -> None:
+        self.assertIn('TIMING_SHARD_MANIFEST="${TIMING_SHARD_MANIFEST:-}"', self.source)
+        self.assertIn('SHARD_COUNT="${SHARD_COUNT:-1}"', self.source)
+        self.assertIn('SHARD_INDEX="${SHARD_INDEX:-0}"', self.source)
+        self.assertIn("Scripts/shard_xcui_test_filters.py", self.source)
+        self.assertIn('only_testing_args+=("-only-testing:$test_filter")', self.source)
+
     def test_privacy_preflight_grants_only_named_services(self) -> None:
         self.assertIn("for service in photos microphone", self.source)
         self.assertIn(

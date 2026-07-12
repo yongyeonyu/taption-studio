@@ -1,65 +1,76 @@
-# KPD optimize appendix integration audit — 2026-07-12
+# KPD optimize body/appendix execution audit — 2026-07-12
 
 ## Scope
 
-- KPD source commits:
-  - `a1698a497` — test-automation research (Appendix A)
-  - `af682e397` — consolidated checklist (Appendix B)
-- Audit baseline: current `main`, Taption `01.01.65 (197)`.
-- The source branch changed only `docs/optimize.md`; it contained research and
-  unchecked proposals, not app code.
+- KPD source commits: `a1698a497` (Appendix A) and `af682e397`
+  (performance body + Appendix B).
+- final source/install candidate: Taption `01.01.71 (203)` on iPad Pro
+  12.9-inch (6th generation).
+- Final Cut validation excluded by owner direction.
 
-## Adopted in this integration
+## Promoted changes
 
-- `ios/Scripts/run_all_simulator_xcui_tests.sh` now builds once with
-  `build-for-testing`, installs the built app on the exact resolved simulator,
-  grants only `photos` and `microphone`, and runs with
-  `test-without-building`. It never uses a `grant all` shortcut.
-- `ios/Scripts/resolve_simulator_destination.py` resolves explicit IDs or exact
-  name/OS pairs from `simctl` JSON and fails closed on unavailable devices.
-- `ios/Scripts/lib/xcode_logging.sh` no longer crashes under macOS Bash when
-  `TAPTION_XCODEBUILD_PACKAGE_AUTH_PROVIDER` is intentionally empty.
-- `ios/Scripts/analyze_interaction_signpost_metrics.py` accepts optional mean
-  frame-rate and hitch-ratio thresholds. The retained build-186 artifact passes
-  a provisional mean gate of `>=45fps` and `<=10ms/s` (`47.732fps`,
-  `6.797ms/s`). This is a re-analysis of retained evidence, not a new device run.
-- Focused Python/shell integration coverage proves simulator resolution and the
-  order `build -> install -> named grants -> test-without-building`.
+- non-real-time subtitle-only/burned export Tasks use explicit
+  `AdaptiveResourceGovernor` utility/background priority and log the selected
+  priority; policy tests cover cool and stressed budgets.
+- `swift-snapshot-testing` `1.19.2` is attached only to `TaptionTests`; the
+  production Taption target and binary remain free of the test framework.
+- a deterministic public-XCUI randomized smoke records seed, every action,
+  foreground state, failures and a final screenshot; its analyzer fails closed.
+- simulator automation builds once, uses `test-without-building`, grants only
+  named privacy services, defaults to two Xcode workers and optionally balances
+  retained-duration test filters across explicit shards.
 
-## Appendix B disposition
+## Existing proof retained
 
-| Proposal | Current disposition and evidence |
-| --- | --- |
-| Lower export/transcode/STT QoS | Already implemented through `AdaptiveResourceGovernor`, utility/background task priorities, and thermal-aware policies. Current AV1 and Recognition device proofs are retained in the live baseline. |
-| Add `swift-snapshot-testing` | Adapted, without adding a third-party package. Taption already has first-party `compare_snapshot_regions.py`, `screenshot_diff_harness.py`, deterministic Help scenarios, and physical XCUITest screenshot attachments. Adding a second snapshot dependency would duplicate the active proof path. |
-| Add hitch-ratio regression gate | Adopted as configurable mean thresholds. The research's fixed `<5ms/s` value was not hard-coded because the accepted five-run device baseline averages `6.80ms/s`; a threshold that rejects the baseline would be an invalid gate. |
-| Pre-grant simulator permissions | Adopted for named `photos` and `microphone` services; `grant all` remains forbidden. |
-| Split per-segment observation / extend dense reducer | Already implemented by the dense primitive reducer and its idle/fit-zoom extension (`b8139b2da`, `92c842c62`). Current dense baseline remains non-regressing. |
-| Audit scrub clock | Already implemented: playback/timeline visual clocks use `CADisplayLink` and `PlaybackRefreshClock`; real scrub `XCTOSSignpostMetric` evidence is retained. |
-| Measure large-media peak memory | Already completed for 4K AV1 and large HEVC cold/warm/cancellation runs; current values are summarized in `docs/optimize.md`. |
-| Keep deterministic in-app and real-touch lanes separate | Already implemented. In-app beta plans drive command/model seams; XCUITest remains the Mac-hosted physical input lane. No private touch injection is shipped. |
-| Replace large editor stack with `List` | Experimented and rejected in `7b3ad8314`; it regressed the editor surface and was not promoted. |
-| Parallelize export tracks | Not promoted without a failing measurement. Current subtitle-only and burned exports pass timing, decode, visual, and Photos proof; speculative concurrency would widen ordering and memory risk. `TimelineRenderChunkPlanner` remains the tested pure sharding seam. |
-| Add thermal hooks | Already implemented in `DeviceResourceManager`, `AdaptiveResourceGovernor`, burned-export policy, and Recognition diagnostics. |
-| Audit launch/dyld | Already measured on current iPad: five-launch mean `0.827s`, median `0.806s`. No failing launch measurement remains. |
-| Confirm VideoToolbox route | Already owned by `MediaCodecRouteOwner` and `CodecRouteDiagnostics`, with unit coverage and device codec-route fields. |
-| Add SwiftMonkey | Not adopted. Random runner input does not close deterministic touch/keyboard requirements and adds another external dependency; existing deterministic model, replay, XCUITest and physical-touch lanes remain authoritative. |
-| Reuse builds and shard tests | Build reuse is adopted in the full simulator XCUITest runner. Parallel sharding remains off for the shared-state suite; physical-only cases are explicitly excluded and real-device lanes remain serialized. |
+- CADisplayLink/playback visual clock, dense primitive reduction, large-media
+  memory, thermal hooks, Whisper governor, VideoToolbox route and launch metrics
+  were already implemented and measured.
+- retained scrub signpost re-analysis passes mean `>=45fps` and `<=10ms/s` at
+  `47.732fps` and `6.797ms/s`.
+- the previous `List` replacement experiment remains rejected because it
+  regressed the editor surface.
 
-## Result
+## Rejected AV1 experiment
 
-All KPD Appendix A/B proposals have a current-main disposition. No unchecked
-copy is retained in the live optimization queue. Future work is reopened only
-by a failing current-session measurement or an owner/external gate in
-`docs/planning_queue/ACTION_ITEMS.md`.
+The first implementation lowered top-level AV1 QoS and added optional parallel
+AVFoundation audio/video track pumps. Connected-iPad runs on builds 199–201
+proved that this iPad cannot enter AVFoundation AV1 reader/writer decode
+(`-11833`) and instead uses the real-time VLC frame-stream fallback.
 
-Validation for this script/document integration:
+- build 199/background and build 200/utility both reached about 181/300 captured
+  frames and failed the H.265 frame contract.
+- build 201 restored inherited task priority but reproduced the frame-contract
+  error; the proof runner then timed out after the app session ended.
+- after the third failure, every AV1 QoS/parallel source change was removed.
+  Final build 202 retains the last known-good AV1 source. The failed artifacts
+  remain under `ios/Reports/BetaDeviceTest/optimize-av1-*` as non-promotion
+  evidence.
 
-- focused Python/shell tests: `29/29` PASS.
-- retained physical-device signpost re-analysis: PASS at mean `>=45fps` and
-  `<=10ms/s`.
-- version validation: PASS, unchanged `01.01.65 (197)`.
+## Final validation
+
+- automation/analyzer/runner/sharding tests: `19/19` PASS.
+- policy + snapshot tests: `18/18` PASS,
+  `ios/Reports/TestResults/optimize-final-policy-snapshot-202.xcresult`.
+- seeded random UI smoke: `32/32`, three action kinds, foreground retained,
+  failures `0`,
+  `ios/Reports/BetaDeviceTest/optimize-randomized-runner-198/`.
+- parallel Xcode clone proof: two classes on Clone 1/Clone 2, `2/2` PASS,
+  `ios/Reports/TestResults/optimize-parallel-sharding-198.xcresult`.
 - generic iOS build: PASS,
-  `ios/Reports/Logs/kpd-appendix-automation-generic-ios-197.log`.
-- no iPad install was performed because no app-target source or release version
-  changed; the next changed install remains `01.01.66 (198)` or later.
+  `ios/Reports/Logs/optimize-generic-ios-203.log`.
+- installed app metadata: `com.taption.app`, `01.01.71 (203)`.
+- current iPad basic-feature proof: `23/23` assertions, workflow failures `0`,
+  waveform/VAD idle PASS and four valid visual snapshots,
+  `ios/Reports/BetaDeviceTest/optimize-final-basic-features-203/`.
+- current iPad subtitle-only export: governed `utility` priority, 360 frames,
+  `2060.8ms`, `174.7fps`, render `ok` and memory start/end evidence,
+  `ios/Reports/BetaDeviceTest/optimize-subtitle-only-export-qos-203/`.
+- burned export is hidden in the current product surface; the direct launch
+  stopped at `hidden_in_current_surface` before a render Task. Its current QoS
+  policy is unit/build-proven while behavior proof remains the retained
+  `24.118s` device artifact.
+
+All performance-body and Appendix A/B proposals now have a current-main
+implementation, retained proof, or explicit rejection. No unchecked checklist
+copy remains in the live queue.
