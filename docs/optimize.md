@@ -39,6 +39,12 @@ No owner-free optimization item remains. iPhone ProMotion belongs to the
 owner-approved public iPhone Release enablement gate in `ACTION_ITEMS.md`, not
 the current iPad performance queue.
 
+KPD commits `a1698a497` and `af682e397` were audited against current main. Their
+automation/checklist proposals were implemented, adapted to existing first-party
+proof, or rejected with evidence in
+`docs/validation_evidence/kpd_optimize_appendix_audit_20260712.md`; completed
+checkbox copies are intentionally not retained here.
+
 ## Guardrails
 
 - QoS utility/background routing, thermal-state observation, WhisperKit

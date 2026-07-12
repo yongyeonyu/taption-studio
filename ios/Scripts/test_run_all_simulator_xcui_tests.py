@@ -1,0 +1,166 @@
+#!/usr/bin/env python3
+
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+
+
+SCRIPT = Path(__file__).with_name("run_all_simulator_xcui_tests.sh")
+
+
+class RunAllSimulatorXCUITestsContractTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.source = SCRIPT.read_text(encoding="utf-8")
+
+    def test_shell_syntax_is_valid(self) -> None:
+        completed = subprocess.run(
+            ["bash", "-n", str(SCRIPT)],
+            check=False,
+            text=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+
+    def test_build_is_reused_for_test_execution(self) -> None:
+        self.assertIn("build-for-testing", self.source)
+        self.assertIn("test-without-building", self.source)
+        self.assertNotIn("xcode_args+=(test)", self.source)
+
+    def test_privacy_preflight_grants_only_named_services(self) -> None:
+        self.assertIn("for service in photos microphone", self.source)
+        self.assertIn(
+            'simctl privacy "$simulator_udid" grant "$service" com.taption.app',
+            self.source,
+        )
+        self.assertNotIn("privacy booted grant all", self.source)
+        self.assertNotIn('grant "all"', self.source)
+
+    def test_privacy_preflight_installs_built_app_before_grant(self) -> None:
+        install_index = self.source.index(
+            'simctl install "$simulator_udid" "$app_path"'
+        )
+        grant_index = self.source.index(
+            'simctl privacy "$simulator_udid" grant "$service"'
+        )
+        self.assertLess(install_index, grant_index)
+
+    def test_simulator_destination_uses_tested_resolver(self) -> None:
+        self.assertIn("resolve_simulator_destination.py", self.source)
+        self.assertIn("simctl list devices available -j", self.source)
+
+    def test_physical_only_skip_contract_is_preserved(self) -> None:
+        self.assertIn("physical_only_tests=(", self.source)
+        self.assertIn(
+            'base_xcode_args+=("-skip-testing:TaptionUITests/TaptionUITests/$test_name")',
+            self.source,
+        )
+
+    def test_runner_builds_installs_grants_then_tests_without_rebuilding(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            fake_bin = root / "bin"
+            fake_bin.mkdir()
+            command_log = root / "commands.log"
+            derived_data = root / "derived"
+            report_dir = root / "reports"
+            simulator_payload = {
+                "devices": {
+                    "com.apple.CoreSimulator.SimRuntime.iOS-26-5": [
+                        {
+                            "name": "iPad Air 11-inch (M4)",
+                            "udid": "FIXTURE-UDID",
+                            "isAvailable": True,
+                        }
+                    ]
+                }
+            }
+
+            xcodebuild = fake_bin / "xcodebuild"
+            xcodebuild.write_text(
+                "#!/usr/bin/env bash\n"
+                "set -euo pipefail\n"
+                'printf "xcodebuild %s\\n" "$*" >> "$FAKE_COMMAND_LOG"\n'
+                'if [[ " $* " == *" build-for-testing "* ]]; then\n'
+                '  mkdir -p "$DERIVED_DATA_PATH/Build/Products/Debug-iphonesimulator/Taption.app"\n'
+                "fi\n",
+                encoding="utf-8",
+            )
+            xcodebuild.chmod(0o755)
+
+            xcrun = fake_bin / "xcrun"
+            xcrun.write_text(
+                "#!/usr/bin/env bash\n"
+                "set -euo pipefail\n"
+                'printf "xcrun %s\\n" "$*" >> "$FAKE_COMMAND_LOG"\n'
+                'if [[ "$*" == "simctl list devices available -j" ]]; then\n'
+                '  printf "%s\\n" "$SIMULATOR_LIST_JSON"\n'
+                "fi\n",
+                encoding="utf-8",
+            )
+            xcrun.chmod(0o755)
+
+            environment = os.environ.copy()
+            environment.update(
+                {
+                    "PATH": f"{fake_bin}:{environment['PATH']}",
+                    "FAKE_COMMAND_LOG": str(command_log),
+                    "DERIVED_DATA_PATH": str(derived_data),
+                    "REPORT_DIR": str(report_dir),
+                    "SIMULATOR_DESTINATION": (
+                        "platform=iOS Simulator,name=iPad Air 11-inch (M4),OS=26.5"
+                    ),
+                    "SIMULATOR_LIST_JSON": json.dumps(simulator_payload),
+                }
+            )
+            completed = subprocess.run(
+                ["bash", str(SCRIPT)],
+                check=False,
+                env=environment,
+                text=True,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+            )
+            self.assertEqual(completed.returncode, 0, completed.stderr)
+
+            commands = command_log.read_text(encoding="utf-8").splitlines()
+            build_index = next(
+                index for index, line in enumerate(commands) if "build-for-testing" in line
+            )
+            install_index = commands.index(
+                "xcrun simctl install FIXTURE-UDID "
+                f"{derived_data}/Build/Products/Debug-iphonesimulator/Taption.app"
+            )
+            photos_index = commands.index(
+                "xcrun simctl privacy FIXTURE-UDID grant photos com.taption.app"
+            )
+            microphone_index = commands.index(
+                "xcrun simctl privacy FIXTURE-UDID grant microphone com.taption.app"
+            )
+            test_index = next(
+                index
+                for index, line in enumerate(commands)
+                if "test-without-building" in line
+            )
+            self.assertLess(build_index, install_index)
+            self.assertLess(install_index, photos_index)
+            self.assertLess(photos_index, microphone_index)
+            self.assertLess(microphone_index, test_index)
+            self.assertEqual(
+                sum("build-for-testing" in line for line in commands),
+                1,
+            )
+            self.assertEqual(
+                sum("test-without-building" in line for line in commands),
+                1,
+            )
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

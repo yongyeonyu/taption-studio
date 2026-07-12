@@ -52,6 +52,38 @@ class InteractionSignpostMetricTests(unittest.TestCase):
         logs[1]["duration_ms"] = 0
         self.assertFalse(evaluate(self.metrics(), logs)["passed"])
 
+    def test_optional_mean_thresholds_pass(self):
+        result = evaluate(
+            self.metrics(),
+            self.logs(),
+            minimum_frame_rate_mean=3,
+            maximum_hitch_ratio_mean=3,
+        )
+        self.assertTrue(result["passed"])
+        checks = {row["check"]: row for row in result["checks"]}
+        self.assertEqual(checks["minimum_frame_rate_mean"]["actual"], 3)
+        self.assertEqual(checks["maximum_hitch_ratio_mean"]["actual"], 3)
+
+    def test_optional_frame_rate_mean_threshold_fails_closed(self):
+        result = evaluate(
+            self.metrics(),
+            self.logs(),
+            minimum_frame_rate_mean=3.1,
+        )
+        self.assertFalse(result["passed"])
+        checks = {row["check"]: row for row in result["checks"]}
+        self.assertFalse(checks["minimum_frame_rate_mean"]["passed"])
+
+    def test_optional_hitch_ratio_mean_threshold_fails_closed(self):
+        result = evaluate(
+            self.metrics(),
+            self.logs(),
+            maximum_hitch_ratio_mean=2.9,
+        )
+        self.assertFalse(result["passed"])
+        checks = {row["check"]: row for row in result["checks"]}
+        self.assertFalse(checks["maximum_hitch_ratio_mean"]["passed"])
+
 
 if __name__ == "__main__":
     unittest.main()

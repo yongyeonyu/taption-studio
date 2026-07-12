@@ -104,6 +104,13 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   XCUITest `1/1` PASS; editor, project browser, two subtitle-style tabs,
   settings and Help exported as six `2732x2048` PNGs and visually inspected.
   This is local visual evidence, not App Store Connect approval.
+- KPD automation appendices `a1698a497`/`af682e397` are fully audited. The
+  simulator XCUITest runner now resolves the exact simulator, builds once,
+  installs before granting named `photos`/`microphone` services, and executes
+  with `test-without-building`; no `grant all` or app-injected private touch is
+  used. Completed/rejected proposals are recorded in
+  `docs/validation_evidence/kpd_optimize_appendix_audit_20260712.md`, not kept as
+  live checkboxes.
 
 ## Priority 1 — current-session device inputs
 

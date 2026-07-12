@@ -14,7 +14,14 @@ REQUIRED_METRICS = {
 }
 
 
-def evaluate(metrics_payload, log_records, *, minimum_measurements=5):
+def evaluate(
+    metrics_payload,
+    log_records,
+    *,
+    minimum_measurements=5,
+    minimum_frame_rate_mean=None,
+    maximum_hitch_ratio_mean=None,
+):
     metric_rows = []
     for test in metrics_payload:
         for run in test.get("testRuns", []):
@@ -65,6 +72,24 @@ def evaluate(metrics_payload, log_records, *, minimum_measurements=5):
             "mean": sum(values) / len(values),
             "unit": row.get("unitOfMeasurement", ""),
         }
+    frame_rate_mean = summaries.get("Frame Rate (scrub)", {}).get("mean")
+    hitch_ratio_mean = summaries.get("Hitch Time Ratio (scrub)", {}).get("mean")
+    if minimum_frame_rate_mean is not None:
+        checks.append({
+            "check": "minimum_frame_rate_mean",
+            "passed": frame_rate_mean is not None
+            and frame_rate_mean >= minimum_frame_rate_mean,
+            "actual": frame_rate_mean,
+            "minimum": minimum_frame_rate_mean,
+        })
+    if maximum_hitch_ratio_mean is not None:
+        checks.append({
+            "check": "maximum_hitch_ratio_mean",
+            "passed": hitch_ratio_mean is not None
+            and hitch_ratio_mean <= maximum_hitch_ratio_mean,
+            "actual": hitch_ratio_mean,
+            "maximum": maximum_hitch_ratio_mean,
+        })
     return {
         "passed": all(check["passed"] for check in checks),
         "checks": checks,
@@ -94,6 +119,8 @@ def main(argv=None):
     parser.add_argument("--metrics", required=True)
     parser.add_argument("--app-log", required=True)
     parser.add_argument("--minimum-measurements", type=int, default=5)
+    parser.add_argument("--minimum-frame-rate-mean", type=float)
+    parser.add_argument("--maximum-hitch-ratio-mean", type=float)
     parser.add_argument("--output")
     args = parser.parse_args(argv)
     try:
@@ -101,6 +128,8 @@ def main(argv=None):
             json.loads(Path(args.metrics).read_text(encoding="utf-8")),
             _read_jsonl(args.app_log),
             minimum_measurements=args.minimum_measurements,
+            minimum_frame_rate_mean=args.minimum_frame_rate_mean,
+            maximum_hitch_ratio_mean=args.maximum_hitch_ratio_mean,
         )
     except (OSError, ValueError, json.JSONDecodeError) as error:
         result = {"passed": False, "error": str(error)}

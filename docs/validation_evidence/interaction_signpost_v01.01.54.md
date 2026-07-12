@@ -29,6 +29,11 @@
   xcresult but is not accepted as frame-count proof.
 - This establishes the first fixed-device baseline. It does not set a release
   regression threshold until a later candidate provides repeated variance.
+- The analyzer now supports optional mean thresholds. Re-analysis of this
+  retained artifact passes `--minimum-frame-rate-mean 45` and
+  `--maximum-hitch-ratio-mean 10` at `47.732fps` and `6.797ms/s`. These are
+  provisional guardrails for repeat comparison, not a new device measurement
+  or a universal hardware threshold.
 
 ## Excluded attempts
 

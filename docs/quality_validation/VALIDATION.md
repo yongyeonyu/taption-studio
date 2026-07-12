@@ -59,6 +59,19 @@ UI smoke path:
 cd ios && Scripts/run_ui_tests.sh
 ```
 
+The broad simulator UI runner is opt-in:
+
+```bash
+cd ios && Scripts/run_all_simulator_xcui_tests.sh
+```
+
+It resolves the requested simulator by exact ID or name/OS, builds once with
+`build-for-testing`, installs the built app, grants only the named `photos` and
+`microphone` services, then uses `test-without-building`. Set
+`PREGRANT_SIMULATOR_PRIVACY=0` only when the permission dialogs themselves are
+the behavior under test. This runner remains broad coverage and is not the
+default proof for a narrow change.
+
 Checkpoint path that chains fixtures, version check, unit tests, build, UI
 tests, snapshot, and morning report:
 

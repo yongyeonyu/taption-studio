@@ -7,6 +7,9 @@ DESTINATION="${SIMULATOR_DESTINATION:-platform=iOS Simulator,name=iPad Air 11-in
 DERIVED_DATA_PATH="${DERIVED_DATA_PATH:-$ROOT_DIR/build/AllSimulatorXCUITestsDerivedData}"
 RESULT_BUNDLE_PATH="${RESULT_BUNDLE_PATH:-$REPORT_DIR/xcui-device-test.xcresult}"
 LOG_PATH="${XCODEBUILD_LOG_PATH:-$REPORT_DIR/xcui-simulator-test.log}"
+BUILD_FOR_TESTING_LOG_PATH="${BUILD_FOR_TESTING_LOG_PATH:-$REPORT_DIR/xcui-simulator-build-for-testing.log}"
+PRIVACY_PREFLIGHT_LOG_PATH="${PRIVACY_PREFLIGHT_LOG_PATH:-$REPORT_DIR/simulator-privacy-preflight.log}"
+PREGRANT_SIMULATOR_PRIVACY="${PREGRANT_SIMULATOR_PRIVACY:-1}"
 
 # shellcheck disable=SC1091
 source "$ROOT_DIR/Scripts/lib/xcode_logging.sh"
@@ -27,7 +30,7 @@ physical_only_tests=(
   "testPortraitEditorAutomationIdentifiersExist"
 )
 
-xcode_args=(
+base_xcode_args=(
   -project "$ROOT_DIR/taption.xcodeproj"
   -scheme Taption
   -configuration Debug
@@ -35,12 +38,78 @@ xcode_args=(
   -derivedDataPath "$DERIVED_DATA_PATH"
   -parallel-testing-enabled NO
   -jobs 2
-  -resultBundlePath "$RESULT_BUNDLE_PATH"
   -only-testing:TaptionUITests/TaptionUITests
 )
 for test_name in "${physical_only_tests[@]}"; do
-  xcode_args+=("-skip-testing:TaptionUITests/TaptionUITests/$test_name")
+  base_xcode_args+=("-skip-testing:TaptionUITests/TaptionUITests/$test_name")
 done
-xcode_args+=(test)
 
-run_xcodebuild_quiet "$LOG_PATH" "${xcode_args[@]}"
+destination_value() {
+  local wanted_key="$1"
+  local part key
+  local -a destination_parts
+  IFS=',' read -r -a destination_parts <<< "$DESTINATION"
+  for part in "${destination_parts[@]}"; do
+    part="${part#"${part%%[![:space:]]*}"}"
+    key="${part%%=*}"
+    if [[ "$key" == "$wanted_key" ]]; then
+      printf '%s\n' "${part#*=}"
+      return 0
+    fi
+  done
+  return 1
+}
+
+resolve_simulator_udid() {
+  if [[ -n "${SIMULATOR_UDID:-}" ]]; then
+    printf '%s\n' "$SIMULATOR_UDID"
+    return 0
+  fi
+
+  local destination_id
+  destination_id="$(destination_value id || true)"
+  if [[ -n "$destination_id" ]]; then
+    printf '%s\n' "$destination_id"
+    return 0
+  fi
+
+  xcrun simctl list devices available -j \
+    | python3 "$ROOT_DIR/Scripts/resolve_simulator_destination.py" \
+        --destination "$DESTINATION"
+}
+
+pregrant_simulator_privacy() {
+  local simulator_udid app_path service
+  simulator_udid="$(resolve_simulator_udid)"
+  app_path="$DERIVED_DATA_PATH/Build/Products/Debug-iphonesimulator/Taption.app"
+  if [[ ! -d "$app_path" ]]; then
+    echo "built simulator app not found: $app_path" >&2
+    return 1
+  fi
+
+  xcrun simctl boot "$simulator_udid" >/dev/null 2>&1 || true
+  xcrun simctl bootstatus "$simulator_udid" -b
+  xcrun simctl install "$simulator_udid" "$app_path"
+  for service in photos microphone; do
+    xcrun simctl privacy "$simulator_udid" grant "$service" com.taption.app
+  done
+}
+
+run_xcodebuild_quiet \
+  "$BUILD_FOR_TESTING_LOG_PATH" \
+  "${base_xcode_args[@]}" \
+  build-for-testing
+
+if [[ "$PREGRANT_SIMULATOR_PRIVACY" == "1" ]]; then
+  if ! pregrant_simulator_privacy >"$PRIVACY_PREFLIGHT_LOG_PATH" 2>&1; then
+    echo "simulator privacy preflight failed: $PRIVACY_PREFLIGHT_LOG_PATH" >&2
+    tail -n 80 "$PRIVACY_PREFLIGHT_LOG_PATH" >&2 || true
+    exit 1
+  fi
+fi
+
+run_xcodebuild_quiet \
+  "$LOG_PATH" \
+  "${base_xcode_args[@]}" \
+  -resultBundlePath "$RESULT_BUNDLE_PATH" \
+  test-without-building

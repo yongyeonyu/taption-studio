@@ -78,7 +78,7 @@ run_xcodebuild_quiet() {
   mkdir -p "$(dirname "$log_path")"
 
   local provider="${TAPTION_XCODEBUILD_PACKAGE_AUTH_PROVIDER-netrc}"
-  local default_package_auth_args=()
+  local xcodebuild_args=("$@")
   local arg
   if [[ -n "$provider" ]]; then
     for arg in "$@"; do
@@ -89,7 +89,7 @@ run_xcodebuild_quiet() {
     done
   fi
   if [[ -n "$provider" ]]; then
-    default_package_auth_args=(-packageAuthorizationProvider "$provider")
+    xcodebuild_args=(-packageAuthorizationProvider "$provider" "${xcodebuild_args[@]}")
   fi
 
   local start_epoch end_epoch status git_sha manifest_path logging_dir repo_root
@@ -99,7 +99,7 @@ run_xcodebuild_quiet() {
   git_sha="$(git -C "$repo_root" rev-parse HEAD 2>/dev/null || true)"
   manifest_path="${log_path}.json"
 
-  if xcodebuild "${default_package_auth_args[@]}" "$@" -quiet >"$log_path" 2>&1; then
+  if xcodebuild "${xcodebuild_args[@]}" -quiet >"$log_path" 2>&1; then
     status=0
     end_epoch="$(date -u '+%s')"
     write_xcodebuild_run_manifest \
@@ -109,8 +109,7 @@ run_xcodebuild_quiet() {
       "$start_epoch" \
       "$end_epoch" \
       "$git_sha" \
-      "${default_package_auth_args[@]}" \
-      "$@"
+      "${xcodebuild_args[@]}"
     echo "xcodebuild succeeded: $log_path"
     return 0
   else
@@ -123,8 +122,7 @@ run_xcodebuild_quiet() {
       "$start_epoch" \
       "$end_epoch" \
       "$git_sha" \
-      "${default_package_auth_args[@]}" \
-      "$@"
+      "${xcodebuild_args[@]}"
     echo "xcodebuild failed: $log_path" >&2
     tail -n "$(xcode_log_tail_lines)" "$log_path" >&2 || true
     return 1
@@ -144,7 +142,7 @@ read_xcode_build_setting() {
   mkdir -p "$(dirname "$log_path")"
 
   local provider="${TAPTION_XCODEBUILD_PACKAGE_AUTH_PROVIDER-netrc}"
-  local default_package_auth_args=()
+  local xcodebuild_args=("$@")
   local arg
   if [[ -n "$provider" ]]; then
     for arg in "$@"; do
@@ -155,12 +153,12 @@ read_xcode_build_setting() {
     done
   fi
   if [[ -n "$provider" ]]; then
-    default_package_auth_args=(-packageAuthorizationProvider "$provider")
+    xcodebuild_args=(-packageAuthorizationProvider "$provider" "${xcodebuild_args[@]}")
   fi
 
   local value
   value="$(
-    xcodebuild "${default_package_auth_args[@]}" "$@" -showBuildSettings 2>"$log_path" |
+    xcodebuild "${xcodebuild_args[@]}" -showBuildSettings 2>"$log_path" |
       awk -F'= ' -v key="$setting" '$1 ~ "^[[:space:]]*" key "[[:space:]]*$" { print $2; exit }'
   )"
 
