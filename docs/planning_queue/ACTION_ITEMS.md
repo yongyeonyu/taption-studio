@@ -182,6 +182,13 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 
 - Owner/account work: paid pricing, metadata, privacy, screenshots, review
   notes, support URL and future-version validation.
+- Local App Store Text for `01.01.63 (195)` is generated as
+  `docs/validation_evidence/app_store_text_submission_packet_20260712.json` and
+  passes local text field/copy budgets. Current App Store screenshot files are
+  not present, so full account-entry readiness remains false. The last read-only
+  account probe is historical `01.00.64 (121)` evidence and must not be reused
+  as current delivery/account proof; the current packet intentionally has no
+  delivery UUID or verified account-side fields.
 
 ### RNNoise provenance
 

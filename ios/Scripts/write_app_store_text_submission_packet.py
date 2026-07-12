@@ -14,8 +14,9 @@ from typing import Any
 
 COPY_SOURCE = Path("ios/Taption/Core/Common/AppStore/AppStoreProductPageCopy.swift")
 DEFAULT_ACCOUNT_PROBE = Path("docs/validation_evidence/app_store_connect_account_probe_20260703.json")
-DEFAULT_OUTPUT = Path("docs/validation_evidence/app_store_text_submission_packet_20260703.json")
+DEFAULT_OUTPUT = Path("docs/validation_evidence/app_store_text_submission_packet_20260712.json")
 DEFAULT_SCREENSHOT_DIR = Path("ios/Reports/Snapshots/app_store_submission_2026-06-11/screenshots")
+PROJECT_FILE = Path("ios/taption.xcodeproj/project.pbxproj")
 
 STRING_FIELDS = [
     "displayName",
@@ -83,6 +84,19 @@ def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def current_project_target(repo_root: Path) -> tuple[str, str]:
+    project_path = repo_root / PROJECT_FILE
+    project_text = read_text(project_path) if project_path.is_file() else ""
+    values: dict[str, str] = {}
+    for name in ("MARKETING_VERSION", "CURRENT_PROJECT_VERSION"):
+        matches = {
+            match.group(1).strip().strip('"')
+            for match in re.finditer(rf"\b{re.escape(name)}\s*=\s*([^;]+);", project_text)
+        }
+        values[name] = next(iter(matches)) if len(matches) == 1 else ""
+    return values["MARKETING_VERSION"], values["CURRENT_PROJECT_VERSION"]
+
+
 def parse_string_literal(text: str, name: str) -> str:
     pattern = rf"\bstatic\s+let\s+{re.escape(name)}\s*=\s*\"([^\"]*)\""
     match = re.search(pattern, text)
@@ -134,7 +148,13 @@ def screenshot_entries(screenshot_dir: Path) -> list[dict[str, Any]]:
     return entries
 
 
-def make_packet(repo_root: Path, account_probe_path: Path, screenshot_dir: Path) -> dict[str, Any]:
+def make_packet(
+    repo_root: Path,
+    account_probe_path: Path,
+    screenshot_dir: Path,
+    target_version: str | None = None,
+    target_build: str | None = None,
+) -> dict[str, Any]:
     source_path = repo_root / COPY_SOURCE
     source_text = read_text(source_path)
     account_probe = load_json(account_probe_path)
@@ -182,16 +202,37 @@ def make_packet(repo_root: Path, account_probe_path: Path, screenshot_dir: Path)
         if token in description or token in review_text
     ]
     screenshot_files_present = len(screenshots) >= len(screenshot_captions)
-    ready_for_account_entry = (
+    ready_for_text_entry = (
         not budget_violations
         and not missing_description_tokens
         and not missing_review_note_tokens
         and not forbidden_public_claims
-        and screenshot_files_present
+    )
+    ready_for_account_entry = ready_for_text_entry and screenshot_files_present
+
+    probe_version = str(account_probe.get("version") or "")
+    probe_build = str(account_probe.get("build") or "")
+    project_version, project_build = current_project_target(repo_root)
+    if target_version and target_build:
+        version = target_version
+        build = target_build
+        target_source = "explicit"
+    elif project_version and project_build:
+        version = project_version
+        build = project_build
+        target_source = "xcode_project"
+    else:
+        version = probe_version or None
+        build = probe_build or None
+        target_source = "account_probe_fallback"
+    account_probe_matches_target = bool(
+        version and build and version == probe_version and build == probe_build
     )
 
     account_side_fields = account_probe.get("account_side_fields")
     if not isinstance(account_side_fields, dict):
+        account_side_fields = {}
+    if not account_probe_matches_target:
         account_side_fields = {}
 
     return {
@@ -200,9 +241,14 @@ def make_packet(repo_root: Path, account_probe_path: Path, screenshot_dir: Path)
         "source_path": str(COPY_SOURCE),
         "source_sha256": sha256(source_path),
         "account_probe_path": str(account_probe_path),
-        "version": account_probe.get("version"),
-        "build": account_probe.get("build"),
-        "delivery_uuid": account_probe.get("delivery_uuid"),
+        "version": version,
+        "build": build,
+        "target_source": target_source,
+        "delivery_uuid": (
+            account_probe.get("delivery_uuid") if account_probe_matches_target else None
+        ),
+        "account_probe_matches_target": account_probe_matches_target,
+        "ready_for_text_entry": ready_for_text_entry,
         "ready_for_account_entry": ready_for_account_entry,
         "account_side_closeout_ready": False,
         "budget_violations": budget_violations,
@@ -256,6 +302,7 @@ def make_packet(repo_root: Path, account_probe_path: Path, screenshot_dir: Path)
             "missing_review_note_tokens": missing_review_note_tokens,
             "forbidden_public_claims": forbidden_public_claims,
             "screenshot_files_present": screenshot_files_present,
+            "ready_for_text_entry": ready_for_text_entry,
             "ready_for_account_entry": ready_for_account_entry,
             "account_side_closeout_ready": False,
         },
@@ -263,6 +310,7 @@ def make_packet(repo_root: Path, account_probe_path: Path, screenshot_dir: Path)
             "This packet prepares local App Store Text/account-entry content.",
             "It does not prove App Store Connect version text exists.",
             "It does not prove account-side metadata, privacy answers, screenshots, review notes, or pricing were saved.",
+            "A historical account probe is not carried forward when its version/build differs from this packet target.",
         ],
     }
 
@@ -273,12 +321,16 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--account-probe", default=str(DEFAULT_ACCOUNT_PROBE))
     parser.add_argument("--screenshot-dir", default=str(DEFAULT_SCREENSHOT_DIR))
     parser.add_argument("--output", default=str(DEFAULT_OUTPUT))
+    parser.add_argument("--target-version")
+    parser.add_argument("--target-build")
     parser.add_argument("--require-ready", action="store_true")
     return parser.parse_args()
 
 
 def main() -> int:
     args = parse_args()
+    if bool(args.target_version) != bool(args.target_build):
+        raise SystemExit("--target-version and --target-build must be provided together")
     repo_root = Path(args.repo_root).resolve()
     account_probe_path = Path(args.account_probe)
     if not account_probe_path.is_absolute():
@@ -290,7 +342,13 @@ def main() -> int:
     if not output.is_absolute():
         output = repo_root / output
 
-    packet = make_packet(repo_root, account_probe_path, screenshot_dir)
+    packet = make_packet(
+        repo_root,
+        account_probe_path,
+        screenshot_dir,
+        target_version=args.target_version,
+        target_build=args.target_build,
+    )
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(packet, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     print(f"wrote={output}")

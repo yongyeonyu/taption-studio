@@ -128,19 +128,20 @@ class AppStoreConnectAccountProbeAuditTests(unittest.TestCase):
         )
         return proof
 
-    def test_current_probe_is_safely_blocked_when_current_version_text_is_missing(self) -> None:
-        completed = run_audit(Path(__file__).resolve().parents[2], "--require-blocked")
+    def test_checked_in_probe_fails_closed_after_project_version_advances(self) -> None:
+        completed = run_audit(Path(__file__).resolve().parents[2])
 
-        self.assertEqual(completed.returncode, 0, completed.stderr + completed.stdout)
+        self.assertEqual(completed.returncode, 5, completed.stderr + completed.stdout)
         payload = json.loads(completed.stdout)
-        self.assertEqual(payload["status"], "blocked")
-        self.assertTrue(payload["safely_blocked"])
-        self.assertEqual(payload["facts"]["version"], payload["facts"]["current_version"])
-        self.assertEqual(payload["facts"]["build"], payload["facts"]["current_build"])
-        self.assertTrue(payload["gates"]["proof_matches_current_version_target"])
-        self.assertEqual(payload["findings"], [])
-        self.assertFalse(payload["gates"]["app_store_text_version_created"])
-        self.assertTrue(payload["gates"]["build_status_tracked_evidence_confirms_valid"])
+        self.assertEqual(payload["status"], "fail")
+        self.assertFalse(payload["safely_blocked"])
+        self.assertFalse(payload["gates"]["proof_matches_current_version_target"])
+        self.assertNotEqual(payload["facts"]["version"], payload["facts"]["current_version"])
+        self.assertNotEqual(payload["facts"]["build"], payload["facts"]["current_build"])
+        self.assertIn(
+            "proof_matches_current_version_target",
+            {finding["gate"] for finding in payload["findings"]},
+        )
 
     def test_missing_version_text_blocks_even_when_build_is_valid(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
