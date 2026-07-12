@@ -257,3 +257,111 @@ SwiftUI/AVFoundation NLE·자막 앱의 성능은 **서로 맞물린 4개 규율
 | [MetricKit + os_signpost (Medium)](https://medium.com/@wesleymatlock/%EF%B8%8F-beyond-firebase-using-metrickit-os-signpost-and-instruments-in-a-modern-swiftui-app-f6dfdfb8d1e1) | blog | 측정 |
 
 <sub>통계: 5각도 · 25소스 fetch · 108클레임 → 25검증(23 confirmed / 2 refuted / 0 unverified) · 종합 13 finding · 107 agent calls.</sub>
+
+---
+---
+
+# 부록 A — 자동화 테스트: "권한 한 번 허용 → 전 동작 자동" 실전 가이드 (리서치)
+
+> 목적: Taption 자동화 UI 테스트를 더 정확·다양·빠르게, 그리고 "권한 한 번 허용하면 모든 동작 자동 실행"에
+> 가장 가까운 현실 경로를 조사. **특히 "실기기 실터치를 Mac 없이 앱에서"가 iOS 보안모델상 가능한지 1차 출처로 정직 검증.**
+>
+> - 생성일: 2026-07-11
+> - 방법: deep-research(5각도 → 23소스 → 102클레임 → 상위 25개 **3표 적대적 검증** → **22 confirmed / 3 refuted / 0 unverified** → 8 finding).
+> - 범위: 네이티브 XCUITest/XCTest + Maestro/Appium/스냅샷 등 대안.
+
+## 핵심 결론 (정직하게)
+
+- ⛔ **"실기기(iPad) 실터치 자동화를 Mac/xcodebuild 없이 앱 단독으로"는 불가능** — `high` (3-0, 7클레임 병합).
+  XCUITest·Appium·Maestro **전부** macOS+Xcode 호스트가 **별도 러너 프로세스**(XCUITest `-Runner` /
+  `WebDriverAgent-Runner`)를 빌드·설치하고, 그 러너가 기기 내 HTTP 서버(USB 포트포워딩)로 대상 앱을 구동한다.
+  **테스트 대상 앱은 자기 UI에 터치를 주입하지 않는다.** Maestro는 실기기 iOS 네이티브 미지원(공식: iOS는 "시뮬레이터
+  전체 지원"만); 커뮤니티 패치도 macOS+Xcode CLI+개발자계정 필요. 클라우드 팜(Sauce/BrowserStack)도 macOS 호스트를
+  빌려 쓰는 것이라 반례 아님.
+- ⛔ 앱이 자기 UI에 터치를 합성하는 유일한 방법은 **비공개 API**(GraphicsServices `GSEvent`, private `UITouch`/`UIEvent`
+  필드) — `high` (3-0). **SDK 계약 위반 + App Store 리젝**(Guideline 2.5.1, 바이너리 심볼 스캔). 출시 불가 dead end.
+  (2008/2013 코드라 현대 64-bit iOS에서 그대로는 동작도 안 함; "비공개 API로 Mac 없이 된다"는 강한 주장은 **0-3 반증**.)
+- ✅ **정직한 경계**: 실터치의 **물리 실행은 반드시 Mac이 서비스**. 앱에서 가능한 것은 **선택·요청·트리거·결과표시**뿐.
+  이는 이미 프로젝트 real-touch lane 설계와 **정확히 일치**한다. 이 제약을 우회하는 코드 요구는 정중히 불가함을 설명해야 함.
+
+## A.1 권한 "한 번 허용" (사진·마이크·카메라·알림)
+
+- **시뮬레이터: `xcrun simctl privacy`가 최선 레버** — `medium` (reset 3-0 / `grant all` 형태 0-3 반증).
+  `xcrun simctl privacy reset <service> <bundle>`(booted)로 리셋, 서비스명(**photos/camera/microphone/location**)을
+  **명시**해 setUp에서 사전 grant → 다이얼로그 없이 결정적 실행. ⚠️ 편의 명령 `simctl privacy booted grant all <bundle>`은
+  **반증(0-3)** — `all`은 서비스 인자로 쓰지 말 것. 실기기엔 simctl 등가물 **없음**(결론 1 재확인).
+- **네이티브 XCUITest `addUIInterruptionMonitor`는 되지만 플래키** — `high` (3-0). 핸들러가 **알림이 뜰 때가 아니라
+  다음 상호작용이 막힐 때** 발동한다(LIFO, 권한마다 모니터 필요, 트리거하려면 `app.tap()`/`swipeUp()` 등 후속 조작 필요).
+  iOS 17 SpringBoard 알림은 아예 처리 안 되는 사례 보고 → **simctl 사전허용을 선호**.
+- **Appium은 `autoAcceptAlerts`/`autoDismissAlerts`로 일급 처리** — `high` (3-0). 위치·연락처·사진 등 모든 iOS 권한
+  팝업 자동 수락/닫기. 단 iOS 13+ 버튼 **3개 이상** 알림은 accept/dismiss 매핑이 뒤집힘. 그리고 이 경로도 **여전히
+  Mac 호스트+WDA 러너 필요**(결론 1).
+
+## A.2 다양성 / 커버리지
+
+- **SwiftMonkey(zalando): 랜덤 "몽키" 입력**으로 rare 크래시 스트레스 발굴 — `high` (3-0). 단 XCTest UI 타깃에 통합돼
+  **러너 의존**(Mac 제약). 입력 다양성↑이지만 구조적/체계적 커버리지는 아님.
+- **swift-snapshot-testing(pointfree): SwiftUI 스냅샷 회귀를 in-process 유닛테스트로** — `high` (3-0). UI 러너·합성터치
+  **없이** 시뮬레이터에서 뷰를 이미지로 렌더해 회귀 비교 → **빠르고 플래키 없음**. 단 렌더 외형/상태 검증이지 인터랙션
+  플로우는 아님(XCUITest 보완재). Swift Testing 지원(v1.17+).
+
+## A.3 속도
+
+- **build-for-testing / test-without-building(Xcode 8+)** — `high` (3-0). 빌드 **1회**로 `.xctestrun` 생성 → 여러
+  `-destination`/시뮬레이터 클론에 배포해 병렬 실행. 이전 실행 타이밍 기반 샤딩(예: CircleCI `--split-by=timings`)으로
+  스위트를 균등 분할. → build-once + 병렬 destination + 타이밍 샤딩.
+
+## 반증 3건 (따르지 말 것)
+
+| 주장 | 표결 |
+| :-- | :-- |
+| `xcrun simctl privacy booted grant all <bundle>`로 전 권한 일괄 허용 | **0-3** (`all` 인자 불가) |
+| "러너는 합성터치가 아니라 Accessibility 액션만 프록시한다" | **0-3** (부정확) |
+| "비공개 GraphicsServices로 Mac 없이 앱 내 합성터치 가능" | **0-3** |
+
+## 한계 / 미검증 (이번 패스에서 확정 근거 없음 = 반증 아님, 후속 조사 대상)
+
+- **launch argument/환경변수 사전동의 주입**, **deep-link 상태주입**(네비게이션 스킵), **property-based(SwiftCheck)**·
+  **model-based UI testing**, **test-plan 병렬 시뮬 클론**, **자동 플래키 재시도**, **EarlGrey/KIF/Firebase Test
+  Lab/Fastlane scan** — 이번 검증에서 살아남은 finding 없음(있음직하나 미확인).
+- 시간민감: Maestro가 2025-12 기준 실기기 iOS **"내년 공식 지원" 계획** 보도 — 나와도 **Mac 빌드/서명 요구는 안
+  사라지고** 서드파티 패치 의존만 줄어듦.
+
+## Taption 적용 (파생 가이드)
+
+1. **자동화 목표를 현실 구조로 이원화**:
+   - (a) **콘솔 in-app 자체실행** = XCTest가 아닌 **앱 내부 결정적 하네스**(뷰모델/명령 레벨 + deep-link 상태주입).
+     앱 단독·권한 무관·고속. "원탭 → 전부 자동"의 대부분은 여기로 흡수.
+   - (b) **실터치 XCUITest** = **Mac 구동 필수**. 앱은 (b)의 **선택·요청·트리거·결과표시**만. (프로젝트 real-touch lane과 일치)
+2. **권한 원큐**: 시뮬레이터 CI는 setUp에서 `simctl privacy grant` **서비스명 명시**(photos/microphone). 실기기는 최초
+   1회 수동 허용 후 **권한 리셋을 피하면 재프롬프트가 안 뜬다**(원큐 유지).
+3. **다양성 저비용 추가**: **SwiftMonkey 스모크**(크래시 헌팅) + **swift-snapshot-testing**(자막/에디터 뷰 회귀).
+   특히 스냅샷은 러너 없이 **유닛 속도** → 도입 ROI 최고.
+4. **속도**: `build-for-testing` 1회 + 병렬 destination/시뮬 클론 + 타이밍 샤딩. 플래키는 재시도보다 **안정 셀렉터
+   (accessibility id) + 상태주입**으로 근본 감소.
+
+## 출처 목록 (부록 A)
+
+| 출처 | 품질 | 각도 |
+| :-- | :-- | :-- |
+| [Appium XCUITest real devices](https://appium.readthedocs.io/en/latest/en/drivers/ios-xcuitest-real-devices/) | primary | 실기기·Mac 필요성 |
+| [maestro-ios-device (GitHub)](https://github.com/devicelab-dev/maestro-ios-device) | primary | 실기기·Mac 필요성 |
+| [Maestro supported platforms](https://docs.maestro.dev/get-started/supported-platform/ios) | primary | 실기기·Mac 필요성 |
+| [Maestro on real iOS (Requestly)](https://requestly.com/blog/maestro-testing-on-real-ios-devices/) | blog | 실기기·Mac 필요성 |
+| [Fundamentals of XCUITest (Tauk)](https://medium.com/tauk-blog/fundamentals-of-xcuitest-7dcbc23c4ee) | blog | 러너 아키텍처 |
+| [Synthesizing touch (Cocoa With Love)](https://www.cocoawithlove.com/2008/10/synthesizing-touch-event-on-iphone.html) | blog | 비공개 API 터치주입 |
+| [Faking touch events (lazerwalker)](https://blog.lazerwalker.com/objective-c/code/2013/10/16/faking-touch-events-on-ios-for-fun-and-profit.html) | blog | 비공개 API 터치주입 |
+| [Handling system alerts (Use Your Loaf)](https://useyourloaf.com/blog/handling-system-alerts-in-ui-tests/) | blog | 권한 자동수락 |
+| [XCTest alerts & permissions (Akhmat S.)](https://medium.com/@akhmat-s/xctest-interaction-with-ios-alerts-and-permissions-in-ui-testing-c800bb94983d) | blog | 권한 자동수락 |
+| [How to test permissions (Mobot)](https://www.mobot.io/blog/how-to-test-permissions-on-ios) | blog | simctl privacy |
+| [Appium autoAccept/Dismiss (BrowserStack)](https://www.browserstack.com/docs/app-automate/appium/advanced-features/handle-permission-pop-ups) | secondary | 권한 자동수락 |
+| [SwiftMonkey (GitHub)](https://github.com/zalando/SwiftMonkey) | primary | 다양성(몽키) |
+| [swift-snapshot-testing (GitHub)](https://github.com/pointfreeco/swift-snapshot-testing) | primary | 다양성(스냅샷) |
+| [SwiftCheck (GitHub)](https://github.com/typelift/SwiftCheck) | primary | 다양성(property-based) |
+| [XCUITest parallel execution (CircleCI)](https://circleci.com/blog/xcuitest-parallel-execution/) | blog | 속도·병렬 |
+| [Parallelism / faster jobs (CircleCI docs)](https://circleci.com/docs/guides/optimize/parallelism-faster-jobs/) | primary | 속도·샤딩 |
+| [Launch arguments for UI tests (polpiella)](https://www.polpiella.dev/configuring-ui-tests-with-launch-arguments) | blog | 속도·상태주입 |
+| [Re-running flaky XCUI tests (XCBlog)](https://medium.com/xcblog/stabilizing-ios-ci-by-re-runing-flaky-xcui-tests-fd202525263f) | blog | 플래키 재시도 |
+| [Maestro vs Appium 2025 (devicelab)](https://devicelab.dev/blog/maestro-vs-appium-2025) | blog | 프레임워크 비교 |
+
+<sub>통계: 5각도 · 23소스 fetch · 102클레임 → 25검증(22 confirmed / 3 refuted / 0 unverified) · 종합 8 finding · 105 agent calls.</sub>
