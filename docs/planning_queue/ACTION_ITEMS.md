@@ -121,6 +121,9 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 ### Real external keyboard matrix
 
 - Requires an actual connected hardware keyboard.
+- 2026-07-12 environment audit: `AULA F108 5.0` is connected to the Mac, not
+  the iPad. Do not count the Mac Bluetooth state as iPad hardware-keyboard
+  proof; pair a keyboard to the iPad before running this matrix.
 - Prove Space, F2, Ctrl+Delete, Tab, arrow repeat, modifier-arrow boundary edit,
   Up/Down, Escape, Enter/Shift+Enter and text cursor/transfer routes.
 - Prove inline subtitle edit retains focus without software-keyboard layout
@@ -141,6 +144,8 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 
 - Current iPhone 14 Pro functional proof is complete, but public v1 remains
   iPad-only.
+- 2026-07-12 environment audit: the only connected phone is the already-proven
+  iPhone 14 Pro. It does not satisfy the required low-end-device gate.
 - Requires owner approval plus a connected low-end supported iPhone proof for
   memory, Recognition, playback, thermal behavior and touch targets.
 - Only in that enablement batch add `CADisableMinimumFrameDurationOnPhone` and
@@ -158,7 +163,13 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 
 ### FCPXML external compatibility
 
+- Owner deferred this validation on 2026-07-12; do not resume until requested.
 - Open a Taption export in real Final Cut Pro and LumaFusion.
+- 2026-07-12 environment audit: Final Cut Pro 12.3 is installed on the Mac, but
+  launch stops at the Creator Studio subscription screen before an editing
+  library can open. No subscription or purchase was authorized. LumaFusion is
+  not installed on the connected iPad. XML well-formedness alone must not close
+  this external-app gate.
 - Verify clip count, in/out, order, cuts, editable titles and round-trip loss.
 
 ### App Store closeout
