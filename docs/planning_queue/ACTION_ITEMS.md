@@ -7,11 +7,11 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 ## Current truth
 
 - canonical branch: `main`
-- current source candidate: `01.01.59 (191)`
-- latest device-validated candidate: `01.01.59 (191)`
+- current source candidate: `01.01.61 (193)`
+- latest device-validated candidate: `01.01.61 (193)`
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
-- iPad installed app: `01.01.59 (191)`
-- next iPad app install: `01.01.60 (192)` 이상
+- iPad installed app: `01.01.61 (193)`
+- next iPad app install: `01.01.62 (194)` 이상
 - paid-upfront public release, no ads
 - public v1 device scope: iPad landscape + portrait
 - current executor/final integrator: Dex. KPD heartbeat/delegation is stopped.
@@ -85,6 +85,11 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   policy tests `52/52`, pinch XCUITest `1/1`, and slice replay `1/1` passed.
   First preview improved `186.23ms -> 40.55ms`; first move to mode lock improved
   `158.78ms -> 10.45ms`. Manual same-direction slice remains a separate gate.
+- subtitle editor `List` reuse experiment on iPad build 192: a real 104-row SRT
+  scrolled from the first rows to row 89, but selection/edit-focus parity could
+  not be proven because iPad XCUITest exposed nested row text/buttons as
+  non-hittable in both prototype and baseline containers. Adoption was rejected
+  before performance comparison; production remains on the custom `LazyVStack`.
 
 ## Priority 1 — current-session device inputs
 
@@ -138,12 +143,6 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   layout/popup budgets.
 - Keep the Release target iPad-only until owner approval and a connected
   low-end iPhone proof cover memory, Recognition, playback and touch targets.
-
-### Subtitle editor row reuse experiment
-
-- Keep `SubtitleEditorPanelView` on its custom `LazyVStack` until a `List`
-  prototype proves scroll-position/edit-focus parity; do not switch from a
-  generic benchmark alone.
 
 ## Priority 3 — external/legal/account gates
 

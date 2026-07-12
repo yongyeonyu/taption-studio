@@ -1,0 +1,23 @@
+# RELEASE v01.01.61
+
+Release date: 2026-07-12
+Phase: DEVICE_VALIDATED
+Base branch: `codex/subtitle-editor-list-prototype-192`
+Immediately previous installed measurement candidate: `v01.01.60`
+Release app version: `01.01.61`
+Document version: `01.01.61-ios`
+App build number: `193`
+
+## Summary
+
+Remove the rejected subtitle editor `List` prototype and retain the production
+custom `LazyVStack`. This build restores source/device identity after the
+measurement-only build 192 experiment.
+
+## Validation
+
+- version validation: PASS.
+- generic iOS build: PASS.
+- connected-iPad `SubtitleEditorFocusCenteringPolicyTests`: `3/3` PASS.
+- installed app metadata: `01.01.61 (193)`.
+- prototype source/test code diff against the pre-experiment baseline: empty.

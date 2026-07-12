@@ -6,7 +6,7 @@ KPD의 2026-07-11 성능 리서치를 현재 코드와 대조한 뒤, 이미 구
 ## Current measured baseline
 
 - iPad Pro 12.9-inch (6th generation), current validated Taption
-  `01.01.59 (191)`; retained dense-performance baseline was measured on
+  `01.01.61 (193)`; retained dense-performance baseline was measured on
   `01.01.40 (172)` and remains the comparison source until re-profiled.
 - dense 320-subtitle paired run, 120Hz, frame drops 0/0.
 - render spine off/on CPU p95: `100.1% -> 98.9%`.
@@ -35,13 +35,7 @@ KPD의 2026-07-11 성능 리서치를 현재 코드와 대조한 뒤, 이미 구
 
 ## Remaining optimization work
 
-### 1. Subtitle editor row reuse
-
-- The editor intentionally uses a custom `LazyVStack` for exact scroll/focus
-  behavior. Prototype `List` behind a test-only flag and require scroll target,
-  selection, inline edit, keyboard and large-project parity before adoption.
-
-### 2. iPhone ProMotion
+### 1. iPhone ProMotion
 
 - Add `CADisableMinimumFrameDurationOnPhone` only with the iPhone Release-target
   enablement batch. iPad CADisplayLink/preferred-frame-rate paths already exist.
