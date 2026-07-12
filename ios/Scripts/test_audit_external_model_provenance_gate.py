@@ -18,9 +18,9 @@ SPEC.loader.exec_module(MODULE)
 
 
 class ExternalModelProvenanceGateTests(unittest.TestCase):
-    def test_current_repo_passes_fail_closed_gate(self) -> None:
+    def test_current_repo_accounts_for_internal_medium_and_blocked_transnet(self) -> None:
         result = MODULE.audit(REPO_ROOT)
-        self.assertEqual(result["status"], "passed_blocked")
+        self.assertEqual(result["status"], "passed_accounted")
         self.assertEqual(result["findings"], [])
 
     def _fixture(self) -> tuple[tempfile.TemporaryDirectory[str], Path]:
@@ -48,7 +48,7 @@ class ExternalModelProvenanceGateTests(unittest.TestCase):
             payload = json.loads(path.read_text(encoding="utf-8"))
             payload["candidates"]["medium_multilingual"]["status"] = "accepted"
             path.write_text(json.dumps(payload), encoding="utf-8")
-            self.assertIn("medium_stays_blocked", MODULE.audit(root)["findings"])
+            self.assertIn("medium_internal_runtime_accounted", MODULE.audit(root)["findings"])
 
     def test_rejects_transnet_app_target_integration(self) -> None:
         temporary, root = self._fixture()

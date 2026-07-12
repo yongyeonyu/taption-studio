@@ -85,7 +85,7 @@ COMMANDS_BY_ITEM = {
         "cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests -quiet",
     ],
     "recognition-model-lifecycle-hardening": [
-        "python3 ios/Scripts/audit_medium_model_enablement_gate.py --repo-root . --require-blocked",
+        "python3 ios/Scripts/audit_medium_model_enablement_gate.py --repo-root . --require-bootstrap",
         "python3 ios/Scripts/audit_whisper_vad_benchmark.py --repo-root . --require-no-vad-accuracy-regression",
         "ios/Scripts/run_stt_medium_manifest_gate_beta_plan.sh",
         "ios/Scripts/run_stt_model_lifecycle_relaunch_beta_plan.sh",

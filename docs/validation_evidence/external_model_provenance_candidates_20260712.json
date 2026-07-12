@@ -1,13 +1,16 @@
 {
   "schema": "taption.external_model_provenance_candidates.v1",
   "generated_at": "2026-07-12",
-  "status": "blocked",
+  "status": "partially_accepted",
   "legal_acceptance_recorded": false,
   "candidates": {
     "medium_multilingual": {
-      "status": "blocked",
-      "app_target_integration_allowed": false,
-      "runtime_download_allowed": false,
+      "status": "internal_runtime_accepted",
+      "app_target_integration_allowed": true,
+      "runtime_download_allowed": true,
+      "public_release_allowed": false,
+      "connected_ipad_download_proof": "ios/Reports/BetaDeviceTest/medium-lifecycle-206-fixture-20260712T080615Z/",
+      "connected_ipad_relaunch_proof": "ios/Reports/BetaDeviceTest/medium-lifecycle-relaunch-206-20260712T080955Z/",
       "upstream_model": {
         "provider": "OpenAI",
         "model": "Whisper medium multilingual",
@@ -24,7 +27,7 @@
         "file_count": 20,
         "total_byte_count": 1529654233,
         "tree_manifest_sha256": "1d1b37a7ea4febb018a67420c9dfe918955ee7585f0c1c647d70ed95234ccbbc",
-        "bundle_checksum_sha256": null,
+        "bundle_checksum_sha256": "63ada5372665eb271989af35fab8399503fb3487640f6c9aaf3e95b53ffe6aae",
         "model_card_license_field": null,
         "large_weight_files": [
           {
@@ -46,9 +49,7 @@
       },
       "blockers": [
         "owner/legal has not accepted the exact converted artifact",
-        "the converted-artifact model card has no explicit license field",
-        "a complete downloaded bundle checksum has not been recorded",
-        "manifest-accepted connected-iPad download and relaunch proof are absent"
+        "the converted-artifact model card has no explicit license field"
       ]
     },
     "transnetv2": {

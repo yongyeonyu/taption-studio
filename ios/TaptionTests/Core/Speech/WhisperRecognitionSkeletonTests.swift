@@ -64,10 +64,12 @@ struct WhisperRecognitionSkeletonTests {
             smallProof: smallProof
         )
 
-        #expect(missingMedium.reason == "medium_manifest_missing")
-        #expect(mediumWithoutDownload.reason == "medium_download_proof_missing")
+        #expect(missingMedium.reason == "medium_catalog_manifest_pinned")
+        #expect(missingMedium.isDownloadEnabled)
+        #expect(mediumWithoutDownload.reason == "medium_catalog_manifest_pinned")
         #expect(medium.isExpansionEligible)
         #expect(medium.isDownloadEnabled)
+        #expect(medium.reason == "medium_catalog_manifest_pinned")
         #expect(medium.requiredProofFields.isEmpty)
         #expect(largeWithoutSmall.reason == "large_requires_small_pipeline_proof")
         #expect(large.isExpansionEligible)
@@ -161,6 +163,16 @@ struct WhisperRecognitionSkeletonTests {
         #expect(!byteCountMismatchProof.isAccepted)
         #expect(!mismatchDecision.isDownloadEnabled)
         #expect(mismatchDecision.reason == "medium_download_proof_missing")
+    }
+
+    @Test func modelChecksumNormalizesPrivateVarAliasBeforeRelativePathHashing() throws {
+        let directoryURL = URL(fileURLWithPath: "/var/mobile/Containers/Data/model", isDirectory: true)
+        let fileURL = URL(fileURLWithPath: "/private/var/mobile/Containers/Data/model/TextDecoder.mlmodelc/model.mil")
+
+        #expect(
+            try WhisperRecognitionModelChecksum.relativePath(for: fileURL, under: directoryURL)
+                == "TextDecoder.mlmodelc/model.mil"
+        )
     }
 
     @Test func speakerIDMapperNormalizesLocalRecognitionIDsToPresentationSlots() {

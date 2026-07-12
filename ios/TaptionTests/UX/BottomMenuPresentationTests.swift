@@ -118,7 +118,7 @@ struct BottomMenuPresentationTests {
         #expect(BottomMenuItemPresentation.exitButtonRole == nil)
     }
 
-    @Test func installedMediumCanStartEvenWhenRuntimeDownloadIsBlocked() throws {
+    @Test func installedMediumCanStartWithPinnedRuntimeDownload() throws {
         let state = WhisperRecognitionMenuState(
             selectedModelID: .mediumMultilingual,
             installedModelIDs: [.mediumMultilingual],
@@ -128,7 +128,7 @@ struct BottomMenuPresentationTests {
             WhisperRecognitionModelCatalog.descriptor(for: .mediumMultilingual)
         )
 
-        #expect(!WhisperRecognitionMenuPresentation.canDownloadModel(.mediumMultilingual))
+        #expect(WhisperRecognitionMenuPresentation.canDownloadModel(.mediumMultilingual))
         #expect(WhisperRecognitionMenuPresentation.canStartRecognition(state))
         #expect(
             WhisperRecognitionMenuPresentation.selectedModelStatusText(
@@ -144,7 +144,7 @@ struct BottomMenuPresentationTests {
         )
     }
 
-    @Test func uninstalledMediumStillShowsUnavailableUntilManifestProof() throws {
+    @Test func uninstalledMediumShowsPinnedDownloadAvailable() throws {
         let state = WhisperRecognitionMenuState(
             selectedModelID: .mediumMultilingual,
             detailText: "Whisper ready"
@@ -153,18 +153,18 @@ struct BottomMenuPresentationTests {
             WhisperRecognitionModelCatalog.descriptor(for: .mediumMultilingual)
         )
 
-        #expect(!WhisperRecognitionMenuPresentation.canStartRecognition(state))
+        #expect(WhisperRecognitionMenuPresentation.canStartRecognition(state))
         #expect(
             WhisperRecognitionMenuPresentation.selectedModelStatusText(
                 state: state,
                 descriptor: descriptor
-            ) == "Medium Multilingual · unavailable"
+            ) == "Medium Multilingual · not downloaded"
         )
         #expect(
             WhisperRecognitionMenuPresentation.modelTitle(
                 for: descriptor,
                 state: state
-            ) == "Medium Multilingual · unavailable"
+            ) == "Medium Multilingual"
         )
     }
 

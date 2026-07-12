@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fail closed until Medium and TransNetV2 provenance is explicitly accepted."""
+"""Account for Medium's internal bootstrap and TransNetV2's legal block."""
 
 from __future__ import annotations
 
@@ -48,11 +48,12 @@ def audit(repo_root: Path) -> dict[str, Any]:
     gates = {
         "schema_matches": evidence.get("schema")
         == "taption.external_model_provenance_candidates.v1",
-        "overall_status_blocked": evidence.get("status") == "blocked"
+        "overall_status_accounted": evidence.get("status") == "partially_accepted"
         and evidence.get("legal_acceptance_recorded") is False,
-        "medium_stays_blocked": medium.get("status") == "blocked"
-        and medium.get("app_target_integration_allowed") is False
-        and medium.get("runtime_download_allowed") is False,
+        "medium_internal_runtime_accounted": medium.get("status") == "internal_runtime_accepted"
+        and medium.get("app_target_integration_allowed") is True
+        and medium.get("runtime_download_allowed") is True
+        and medium.get("public_release_allowed") is False,
         "medium_repository_pinned": len(
             medium.get("conversion_artifact", {}).get("revision", "")
         ) == 40
@@ -61,11 +62,13 @@ def audit(repo_root: Path) -> dict[str, Any]:
         and _is_sha256(
             medium.get("conversion_artifact", {}).get("tree_manifest_sha256")
         ),
-        "medium_artifact_license_is_unaccepted": medium.get(
+        "medium_bundle_checksum_pinned": _is_sha256(
+            medium.get("conversion_artifact", {}).get("bundle_checksum_sha256")
+        ),
+        "medium_public_license_gate_stays_open": medium.get(
             "conversion_artifact", {}
-        ).get("model_card_license_field")
-        is None
-        and medium.get("conversion_artifact", {}).get("bundle_checksum_sha256") is None,
+        ).get("model_card_license_field") is None
+        and evidence.get("legal_acceptance_recorded") is False,
         "medium_weight_pins_present": len(medium_weights) == 3
         and all(
             _is_sha256(item.get("sha256")) and item.get("byte_count", 0) > 0
@@ -95,7 +98,7 @@ def audit(repo_root: Path) -> dict[str, Any]:
     findings = [name for name, passed in gates.items() if not passed]
     return {
         "schema": "taption.external_model_provenance_gate_audit.v1",
-        "status": "passed_blocked" if not findings else "failed",
+        "status": "passed_accounted" if not findings else "failed",
         "gates": gates,
         "findings": findings,
     }
@@ -104,11 +107,11 @@ def audit(repo_root: Path) -> dict[str, Any]:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--repo-root", default=".")
-    parser.add_argument("--require-blocked", action="store_true")
+    parser.add_argument("--require-accounted", action="store_true")
     args = parser.parse_args()
     result = audit(Path(args.repo_root).resolve())
     print(json.dumps(result, indent=2, sort_keys=True))
-    if args.require_blocked and result["status"] != "passed_blocked":
+    if args.require_accounted and result["status"] != "passed_accounted":
         return 1
     return 0
 

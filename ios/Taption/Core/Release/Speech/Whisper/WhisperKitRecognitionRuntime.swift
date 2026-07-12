@@ -87,7 +87,7 @@ actor WhisperKitRecognitionRuntime {
         )
         let checksumSource: String
         let checksum: String
-        if let cachedInstallInfo {
+        if let cachedInstallInfo, !descriptor.hasPinnedArtifactManifest {
             checksum = cachedInstallInfo.checksum
             checksumSource = WhisperRecognitionModelChecksumSource.cachedInstallInfo
         } else {
@@ -96,6 +96,28 @@ actor WhisperKitRecognitionRuntime {
                 excludingRelativePaths: [Self.modelInstallInfoFilename]
             )
             checksumSource = WhisperRecognitionModelChecksumSource.artifactDigest
+        }
+        let installedByteCount = try WhisperRecognitionModelChecksum.byteCount(
+            for: modelFolder,
+            excludingRelativePaths: [Self.modelInstallInfoFilename]
+        )
+        if descriptor.gate == .blockedUntilManifestProof {
+            guard descriptor.hasPinnedArtifactManifest else {
+                throw WhisperKitRecognitionRuntimeError.artifactManifestMissing(descriptor.runtimeVariant)
+            }
+            guard descriptor.pinnedArtifactMatches(
+                checksum: checksum,
+                byteCount: installedByteCount
+            ) else {
+                try? FileManager.default.removeItem(at: modelFolder)
+                throw WhisperKitRecognitionRuntimeError.artifactIntegrityMismatch(
+                    runtimeVariant: descriptor.runtimeVariant,
+                    expectedChecksum: descriptor.checksum ?? "",
+                    actualChecksum: checksum,
+                    expectedByteCount: descriptor.expectedByteCount ?? 0,
+                    actualByteCount: installedByteCount
+                )
+            }
         }
         let installInfo = Self.modelInstallInfo(
             descriptor: descriptor,
@@ -735,4 +757,12 @@ nonisolated struct WhisperRecognitionTranscriptionOutput: Equatable, Sendable {
 nonisolated enum WhisperKitRecognitionRuntimeError: Error, Equatable, Sendable {
     case unsupportedModel
     case unsupportedRuntimeVariant(String)
+    case artifactManifestMissing(String)
+    case artifactIntegrityMismatch(
+        runtimeVariant: String,
+        expectedChecksum: String,
+        actualChecksum: String,
+        expectedByteCount: Int,
+        actualByteCount: Int
+    )
 }

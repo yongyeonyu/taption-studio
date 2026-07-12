@@ -100,17 +100,19 @@ class MediumModelEnablementGateAuditTests(unittest.TestCase):
             encoding="utf-8",
         )
 
-    def test_current_repo_is_safely_blocked(self) -> None:
-        completed = run_audit(REPO_ROOT, "--require-blocked")
+    def test_current_repo_is_accepted(self) -> None:
+        completed = run_audit(REPO_ROOT, "--require-accepted")
 
         self.assertEqual(completed.returncode, 0, completed.stderr + completed.stdout)
         payload = json.loads(completed.stdout)
-        self.assertEqual(payload["status"], "blocked")
-        self.assertFalse(payload["facts"]["medium_runtime_download_supported"])
+        self.assertEqual(payload["status"], "accepted")
+        self.assertTrue(payload["accepted"])
+        self.assertTrue(payload["bootstrap_ready"])
+        self.assertTrue(payload["facts"]["medium_runtime_download_supported"])
         self.assertTrue(payload["facts"]["taption_controlled_manifest_entry_present"])
         self.assertTrue(payload["facts"]["local_manifest_acceptance_code_proof_present"])
 
-    def test_flag_flip_without_connected_proof_fails(self) -> None:
+    def test_pinned_bootstrap_does_not_require_post_download_proof(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             self.write_fixture_repo(
@@ -119,14 +121,14 @@ class MediumModelEnablementGateAuditTests(unittest.TestCase):
                 manifest_download_proof=False,
                 relaunch_all_models_proof=False,
             )
-            completed = run_audit(root)
+            completed = run_audit(root, "--require-bootstrap")
 
-        self.assertEqual(completed.returncode, 5)
+        self.assertEqual(completed.returncode, 0)
         payload = json.loads(completed.stdout)
-        self.assertFalse(payload["gates"]["runtime_enabled_requires_connected_manifest_download_proof"])
-        self.assertFalse(payload["gates"]["runtime_enabled_requires_post_relaunch_all_models_proof"])
+        self.assertTrue(payload["bootstrap_ready"])
+        self.assertFalse(payload["accepted"])
 
-    def test_flag_flip_with_only_manifest_download_proof_still_fails(self) -> None:
+    def test_download_proof_without_relaunch_remains_bootstrap_ready(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             self.write_fixture_repo(
@@ -135,12 +137,12 @@ class MediumModelEnablementGateAuditTests(unittest.TestCase):
                 manifest_download_proof=True,
                 relaunch_all_models_proof=False,
             )
-            completed = run_audit(root)
+            completed = run_audit(root, "--require-bootstrap")
 
-        self.assertEqual(completed.returncode, 5)
+        self.assertEqual(completed.returncode, 0)
         payload = json.loads(completed.stdout)
-        self.assertTrue(payload["gates"]["runtime_enabled_requires_connected_manifest_download_proof"])
-        self.assertFalse(payload["gates"]["runtime_enabled_requires_post_relaunch_all_models_proof"])
+        self.assertTrue(payload["bootstrap_ready"])
+        self.assertFalse(payload["accepted"])
 
     def test_runtime_enabled_with_connected_proofs_but_missing_local_manifest_proof_fails(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
@@ -159,8 +161,6 @@ class MediumModelEnablementGateAuditTests(unittest.TestCase):
         self.assertFalse(payload["accepted"])
         self.assertFalse(payload["facts"]["local_manifest_proof_present"])
         self.assertFalse(payload["gates"]["runtime_enabled_requires_expected_byte_count_proof"])
-        self.assertTrue(payload["gates"]["runtime_enabled_requires_connected_manifest_download_proof"])
-        self.assertTrue(payload["gates"]["runtime_enabled_requires_post_relaunch_all_models_proof"])
 
     def test_runtime_enabled_with_all_proof_is_accepted(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

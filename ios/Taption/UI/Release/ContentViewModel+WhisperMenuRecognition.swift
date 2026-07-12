@@ -2637,6 +2637,10 @@ extension ContentViewModel {
             switch runtimeError {
             case .unsupportedModel, .unsupportedRuntimeVariant:
                 return "\(displayName) download failed · unsupported model variant"
+            case .artifactManifestMissing:
+                return "\(displayName) download failed · artifact manifest missing"
+            case .artifactIntegrityMismatch:
+                return "\(displayName) download failed · artifact verification failed"
             }
         }
         return "\(displayName) download failed"

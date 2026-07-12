@@ -374,8 +374,8 @@
         "docs/speech_stt/model_lifecycle_manifest_checksum_storage_20260702.json"
       ],
       "expected_json": {
-        "model_gate.medium_runtime_download_enabled": false,
-        "model_gate.medium_manifest_gate_reason": "medium_manifest_missing",
+        "model_gate.medium_runtime_download_enabled": true,
+        "model_gate.medium_manifest_gate_reason": "medium_catalog_manifest_pinned",
         "model_gate.medium_delete_cleans_aliases": true,
         "install_hydrate.requires_complete_artifact_set": true,
         "install_hydrate.rejects_mel_only_partial_folder": true,
@@ -395,15 +395,15 @@
       }
     },
     {
-      "id": "medium_model_unavailable_until_manifest",
+      "id": "medium_model_pinned_lifecycle_accepted",
       "required": true,
-      "description": "Medium must remain intentionally unavailable until Taption-controlled manifest/checksum/download proof is present.",
+      "description": "Medium runtime download must remain bound to the pinned checksum and connected-iPad lifecycle proof.",
       "evidence_paths": [
         "docs/planning_queue/ACTION_ITEMS.md"
       ],
       "expected_text_tokens": [
-        "Medium remains runtime-download unavailable",
-        "Keep Medium unavailable until a Taption-controlled manifest entry"
+        "Medium model artifact and lifecycle gate — technical gate closed",
+        "restores Small/Medium/Large with zero redownloads"
       ]
     },
     {

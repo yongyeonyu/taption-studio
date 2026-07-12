@@ -46,8 +46,18 @@ extension WhisperRecognitionSkeletonTests {
         #expect(enabled.map(\.id) == [.smallMultilingual])
         #expect(WhisperRecognitionModelCatalog.firstProofModel.requiresChecksum)
         #expect(WhisperRecognitionModelCatalog.runtimeDownloadIsSupported(for: .smallMultilingual))
-        #expect(!WhisperRecognitionModelCatalog.runtimeDownloadIsSupported(for: .mediumMultilingual))
+        #expect(WhisperRecognitionModelCatalog.runtimeDownloadIsSupported(for: .mediumMultilingual))
         #expect(WhisperRecognitionModelCatalog.runtimeDownloadIsSupported(for: .largeMultilingual))
+        #expect(WhisperRecognitionModelCatalog.descriptor(for: .mediumMultilingual)?.hasPinnedArtifactManifest == true)
+        #expect(WhisperRecognitionModelCatalog.descriptor(for: .mediumMultilingual)?.expectedByteCount == 1_529_654_233)
+        #expect(WhisperRecognitionModelCatalog.descriptor(for: .mediumMultilingual)?.pinnedArtifactMatches(
+            checksum: "63ada5372665eb271989af35fab8399503fb3487640f6c9aaf3e95b53ffe6aae",
+            byteCount: 1_529_654_233
+        ) == true)
+        #expect(WhisperRecognitionModelCatalog.descriptor(for: .mediumMultilingual)?.pinnedArtifactMatches(
+            checksum: String(repeating: "0", count: 64),
+            byteCount: 1_529_654_233
+        ) == false)
         #expect(WhisperRecognitionModelCatalog.descriptor(for: .largeMultilingual)?.runtimeVariant == "openai_whisper-large-v3-v20240930_626MB")
     }
 

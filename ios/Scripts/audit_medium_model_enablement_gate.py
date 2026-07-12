@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Audit that Medium STT runtime download is not enabled before proof exists."""
+"""Audit Medium's pinned artifact bootstrap and post-download lifecycle proof."""
 
 from __future__ import annotations
 
@@ -189,17 +189,8 @@ def audit(repo_root: Path, evidence_path: Path) -> dict[str, Any]:
         "runtime_enabled_requires_local_manifest_acceptance_code_proof": (
             runtime_supported is not True or local_manifest_acceptance_code_proof
         ),
-        "runtime_enabled_requires_connected_manifest_download_proof": (
-            runtime_supported is not True or manifest_download_proof
-        ),
-        "runtime_enabled_requires_post_relaunch_all_models_proof": (
-            runtime_supported is not True or relaunch_all_models_proof
-        ),
         "runtime_enabled_requires_medium_descriptor_checksum_fields": (
             runtime_supported is not True or medium_checksum_fields_present
-        ),
-        "blocked_evidence_keeps_runtime_disabled": (
-            evidence_allows_medium or runtime_supported is False
         ),
     }
     findings = [
@@ -213,16 +204,26 @@ def audit(repo_root: Path, evidence_path: Path) -> dict[str, Any]:
         and runtime_supported is False
         and not evidence_allows_medium
     )
-    accepted = (
+    bootstrap_ready = (
         gates["evidence_loaded"]
         and gates["medium_descriptor_found"]
         and runtime_supported is True
-        and evidence_allows_medium
+        and local_manifest_proof
         and medium_checksum_fields_present
     )
+    accepted = (
+        bootstrap_ready
+        and manifest_download_proof
+        and relaunch_all_models_proof
+    )
     return {
-        "status": "accepted" if accepted else ("blocked" if safely_blocked else "fail"),
+        "status": (
+            "accepted"
+            if accepted
+            else ("bootstrap_ready" if bootstrap_ready else ("blocked" if safely_blocked else "fail"))
+        ),
         "accepted": accepted,
+        "bootstrap_ready": bootstrap_ready,
         "safely_blocked": safely_blocked,
         "evidence_path": str(evidence_path),
         "model_catalog_path": str(repo_root / MODEL_CATALOG_PATH),
@@ -241,9 +242,8 @@ def audit(repo_root: Path, evidence_path: Path) -> dict[str, Any]:
         "gates": gates,
         "findings": findings,
         "notes": [
-            "Medium must not be enabled by flipping isRuntimeDownloadSupported alone.",
-            "Accepted requires local Taption manifest/checksum/byte-count/code proof, connected-iPad manifest-accepted download proof, and post-relaunch Small/Medium/Large no-redownload proof.",
-            "Accepted also requires the Medium descriptor itself to carry non-placeholder checksum/checksumAlgorithm and a positive expectedByteCount.",
+            "Runtime bootstrap requires a local Taption manifest plus pinned checksum and byte count; connected-device proof is collected after download begins.",
+            "Accepted requires a connected-iPad verified download and post-relaunch Small/Medium/Large no-redownload proof.",
         ],
     }
 
@@ -253,6 +253,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--repo-root", default=".", help="Taption repository root")
     parser.add_argument("--evidence", default=str(DEFAULT_EVIDENCE_PATH), help="Model lifecycle evidence JSON")
     parser.add_argument("--require-blocked", action="store_true", help="Require the current fail-closed Medium state")
+    parser.add_argument("--require-bootstrap", action="store_true", help="Require pinned Medium download bootstrap readiness")
     parser.add_argument("--require-accepted", action="store_true", help="Require Medium runtime download to be accepted")
     return parser.parse_args()
 
@@ -266,6 +267,8 @@ def main() -> int:
     result = audit(repo_root, evidence_path)
     print(json.dumps(result, indent=2, sort_keys=True))
     if args.require_blocked and not result["safely_blocked"]:
+        return 5
+    if args.require_bootstrap and not result["bootstrap_ready"]:
         return 5
     if args.require_accepted and not result["accepted"]:
         return 5

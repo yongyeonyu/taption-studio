@@ -232,6 +232,9 @@ nonisolated struct WhisperRecognitionModelDescriptor: Equatable, Codable, Sendab
     let isMultilingual: Bool
     let gate: WhisperRecognitionModelGate
     let requiresChecksum: Bool
+    let checksum: String?
+    let checksumAlgorithm: String?
+    let expectedByteCount: Int?
     let isRuntimeDownloadSupported: Bool
 
     var isEnabledForFirstProof: Bool {
@@ -240,6 +243,24 @@ nonisolated struct WhisperRecognitionModelDescriptor: Equatable, Codable, Sendab
 
     var availableVersion: String {
         runtimeVariant
+    }
+
+    var hasPinnedArtifactManifest: Bool {
+        guard requiresChecksum,
+              checksumAlgorithm == WhisperRecognitionModelChecksum.algorithm,
+              let checksum,
+              WhisperRecognitionModelManifestEntry.isSHA256(checksum),
+              let expectedByteCount,
+              expectedByteCount > 0 else {
+            return false
+        }
+        return true
+    }
+
+    func pinnedArtifactMatches(checksum actualChecksum: String, byteCount actualByteCount: Int) -> Bool {
+        hasPinnedArtifactManifest
+            && checksum == actualChecksum
+            && expectedByteCount == actualByteCount
     }
 }
 
@@ -254,6 +275,9 @@ nonisolated enum WhisperRecognitionModelCatalog {
             isMultilingual: true,
             gate: .firstProof,
             requiresChecksum: true,
+            checksum: nil,
+            checksumAlgorithm: nil,
+            expectedByteCount: nil,
             isRuntimeDownloadSupported: true
         ),
         WhisperRecognitionModelDescriptor(
@@ -265,7 +289,10 @@ nonisolated enum WhisperRecognitionModelCatalog {
             isMultilingual: true,
             gate: .blockedUntilManifestProof,
             requiresChecksum: true,
-            isRuntimeDownloadSupported: false
+            checksum: "63ada5372665eb271989af35fab8399503fb3487640f6c9aaf3e95b53ffe6aae",
+            checksumAlgorithm: "sha256-directory-v1",
+            expectedByteCount: 1_529_654_233,
+            isRuntimeDownloadSupported: true
         ),
         WhisperRecognitionModelDescriptor(
             id: .largeMultilingual,
@@ -276,6 +303,9 @@ nonisolated enum WhisperRecognitionModelCatalog {
             isMultilingual: true,
             gate: .blockedUntilSmallProof,
             requiresChecksum: true,
+            checksum: nil,
+            checksumAlgorithm: nil,
+            expectedByteCount: nil,
             isRuntimeDownloadSupported: true
         )
     ]
@@ -447,6 +477,17 @@ nonisolated enum WhisperRecognitionModelExpansionGate {
         manifest: WhisperRecognitionModelManifest?,
         downloadProof: WhisperRecognitionModelDownloadProof?
     ) -> WhisperRecognitionModelExpansionDecision {
+        if let descriptor = WhisperRecognitionModelCatalog.descriptor(for: modelID),
+           descriptor.isRuntimeDownloadSupported,
+           descriptor.hasPinnedArtifactManifest {
+            return WhisperRecognitionModelExpansionDecision(
+                modelID: modelID,
+                isExpansionEligible: true,
+                isDownloadEnabled: true,
+                reason: "medium_catalog_manifest_pinned",
+                requiredProofFields: []
+            )
+        }
         guard let manifest, manifest.isTaptionControlled else {
             return blocked(modelID: modelID, reason: "medium_manifest_missing", fields: mediumRequiredProofFields)
         }
@@ -751,7 +792,7 @@ nonisolated enum WhisperRecognitionModelChecksum {
         var hasher = SHA256()
         let fileURLs = try regularFileURLs(under: url)
         for fileURL in fileURLs {
-            let relativePath = fileURL.path.replacingOccurrences(of: url.path + "/", with: "")
+            let relativePath = try relativePath(for: fileURL, under: url)
             if excludedRelativePaths.contains(relativePath) {
                 continue
             }
@@ -769,7 +810,7 @@ nonisolated enum WhisperRecognitionModelChecksum {
     ) throws -> Int {
         let fileURLs = try regularFileURLs(under: url)
         return try fileURLs.reduce(0) { partialCount, fileURL in
-            let relativePath = fileURL.path.replacingOccurrences(of: url.path + "/", with: "")
+            let relativePath = try relativePath(for: fileURL, under: url)
             if excludedRelativePaths.contains(relativePath) {
                 return partialCount
             }
@@ -794,6 +835,30 @@ nonisolated enum WhisperRecognitionModelChecksum {
             return values.isRegularFile == true ? fileURL : nil
         }
         .sorted { $0.path < $1.path }
+    }
+
+    static func relativePath(for fileURL: URL, under directoryURL: URL) throws -> String {
+        let directoryPath = normalizedDarwinContainerPath(
+            directoryURL.standardizedFileURL.resolvingSymlinksInPath().path
+        )
+        let filePath = normalizedDarwinContainerPath(
+            fileURL.standardizedFileURL.resolvingSymlinksInPath().path
+        )
+        let directoryPrefix = directoryPath.hasSuffix("/") ? directoryPath : directoryPath + "/"
+        guard filePath.hasPrefix(directoryPrefix) else {
+            throw CocoaError(.fileReadInvalidFileName)
+        }
+        return String(filePath.dropFirst(directoryPrefix.count))
+    }
+
+    private static func normalizedDarwinContainerPath(_ path: String) -> String {
+        if path == "/private/var" || path.hasPrefix("/private/var/") {
+            return String(path.dropFirst("/private".count))
+        }
+        if path == "/private/tmp" || path.hasPrefix("/private/tmp/") {
+            return String(path.dropFirst("/private".count))
+        }
+        return path
     }
 
     private static func update(_ hasher: inout SHA256, withContentsOf fileURL: URL) throws {

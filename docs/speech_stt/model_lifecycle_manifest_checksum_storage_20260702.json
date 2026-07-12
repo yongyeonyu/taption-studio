@@ -1,10 +1,10 @@
 {
   "schema": "taption.model_lifecycle_manifest_checksum_storage.v1",
-  "status": "partial",
+  "status": "accepted",
   "generated_at": "2026-07-02",
   "model_gate": {
-    "medium_runtime_download_enabled": false,
-    "medium_manifest_gate_reason": "medium_manifest_missing",
+    "medium_runtime_download_enabled": true,
+    "medium_manifest_gate_reason": "medium_catalog_manifest_pinned",
     "medium_manifest_download_rejection_connected_ipad_proof_present": true,
     "medium_local_complete_artifact_usable": true,
     "medium_delete_cleans_aliases": true
@@ -24,7 +24,7 @@
     "expected_checksum_proof_present": true,
     "expected_byte_count_proof_present": true,
     "local_manifest_acceptance_code_proof_present": true,
-    "connected_ipad_manifest_accepted_download_proof_present": false
+    "connected_ipad_manifest_accepted_download_proof_present": true
   },
   "storage": {
     "partial_download_cleanup_proof_present": true,
@@ -37,18 +37,18 @@
     "post_relaunch_small_connected_ipad_proof_present": true,
     "post_relaunch_large_connected_ipad_proof_present": true,
     "post_relaunch_small_large_connected_ipad_proof_present": true,
-    "post_relaunch_small_medium_large_connected_ipad_proof_present": false
+    "post_relaunch_small_medium_large_connected_ipad_proof_present": true
   },
   "device_file_state": {
-    "current_connected_ipad_file_list": "ios/Reports/Logs/device-file-list/whisper-menu-files-current.json",
-    "openai_whisper_small_hits": 118,
-    "openai_whisper_small_install_json_hits": 2,
+    "current_connected_ipad_file_list": "ios/Reports/Logs/device-file-list/whisper-menu-files-medium-206.json",
+    "openai_whisper_small_hits": 30,
+    "openai_whisper_small_install_json_hits": 1,
     "openai_whisper_small_incomplete_hits": 0,
-    "openai_whisper_medium_hits": 0,
-    "openai_whisper_medium_install_json_hits": 0,
+    "openai_whisper_medium_hits": 61,
+    "openai_whisper_medium_install_json_hits": 1,
     "openai_whisper_medium_incomplete_hits": 0,
-    "openai_whisper_large_hits": 110,
-    "openai_whisper_large_install_json_hits": 2,
+    "openai_whisper_large_hits": 55,
+    "openai_whisper_large_install_json_hits": 1,
     "openai_whisper_large_incomplete_hits": 0
   },
   "evidence": {
@@ -87,7 +87,10 @@
       "ContentViewModelTests/whisperMenuDownloadFailureRollbackRemovesPartialModelArtifacts verifies download_failed rollback removes partial artifacts and logs whisper_menu_model_download_rollback_completed",
       "Medium gate focused tests attempted but simulator RequestDenied/Busy prevented test body execution",
       "git diff --check passed",
-      "generic iOS build passed"
+      "generic iOS build passed",
+      "01.01.74 (206) connected-iPad Medium proof ios/Reports/BetaDeviceTest/medium-lifecycle-206-fixture-20260712T080615Z/ downloaded the exact 20-file 1,529,654,233-byte artifact, verified checksum 63ada5372665eb271989af35fab8399503fb3487640f6c9aaf3e95b53ffe6aae, prepared Core ML in 25.674s, started recognition in 14.872ms, produced 2 subtitles, and passed 11 assertions with failures=[]",
+      "01.01.74 (206) connected-iPad lifecycle proof ios/Reports/BetaDeviceTest/medium-lifecycle-relaunch-206-20260712T080955Z/ restored Small, Medium, and Large after relaunch with checksums and versions present, post_relaunch_download_started_count=0, 3 assertions passed, and failures=[]",
+      "Connected-iPad file listing ios/Reports/Logs/device-file-list/whisper-menu-files-medium-206.json contains 20 Medium artifact files plus taption-model-install.json; artifact bytes excluding install metadata equal 1,529,654,233"
     ]
   }
 }

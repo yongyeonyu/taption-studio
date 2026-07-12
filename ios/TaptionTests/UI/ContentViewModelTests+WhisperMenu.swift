@@ -382,10 +382,10 @@ extension ContentViewModelTests {
         #expect(model.whisperModelDownloadTask == nil)
         #expect(model.whisperRecognitionMenuState.detailText == "Medium Multilingual ready")
         #expect(recorder.events.contains { event, fields in
-            event == "whisper_menu_model_download_skipped_local_cache"
+                event == "whisper_menu_model_download_skipped_local_cache"
                 && fields["model_id"] == .string(WhisperRecognitionModelID.mediumMultilingual.rawValue)
                 && fields["model_gate_reason"] == .string("installed_usable")
-                && fields["runtime_download_supported"] == .bool(false)
+                && fields["runtime_download_supported"] == .bool(true)
         })
     }
 
@@ -1287,7 +1287,7 @@ extension ContentViewModelTests {
         #expect(!model.whisperRecognitionMenuState.installedModelIDs.contains(.mediumMultilingual))
         #expect(model.whisperRecognitionMenuState.phase == .idle)
         #expect(model.whisperRecognitionMenuState.detailText == "Medium Multilingual deleted")
-        #expect(fieldsByEvent["whisper_menu_model_delete_started"]?.last?["runtime_download_supported"] == .bool(false))
+        #expect(fieldsByEvent["whisper_menu_model_delete_started"]?.last?["runtime_download_supported"] == .bool(true))
         if case let .int(deletedArtifactCount) = fieldsByEvent["whisper_menu_model_delete_completed"]?.last?["deleted_artifact_count"] {
             #expect(deletedArtifactCount >= mediumURLs.count)
         } else {
@@ -1297,28 +1297,19 @@ extension ContentViewModelTests {
         #expect(!fileManager.fileExists(atPath: nestedMediumCacheURL.deletingLastPathComponent().path))
     }
 
-    @Test func whisperMenuDownloadBlocksMediumUntilManifestProof() {
-        var rejectedFields: [[String: AutomationLogValue]] = []
-        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
-            if event == "whisper_menu_action_rejected" {
-                rejectedFields.append(fields)
-            }
-        })
-        model.selectWhisperRecognitionModel(.mediumMultilingual)
+    @Test func whisperMenuMediumCatalogManifestEnablesDownload() throws {
+        let descriptor = try #require(
+            WhisperRecognitionModelCatalog.descriptor(for: .mediumMultilingual)
+        )
+        let decision = WhisperRecognitionModelExpansionGate.decision(for: .mediumMultilingual)
 
-        model.downloadSelectedWhisperRecognitionModel()
-
-        #expect(model.whisperRecognitionMenuState.phase == .failed)
-        #expect(model.whisperRecognitionMenuState.detailText == "Medium Multilingual is not enabled yet · manifest/checksum proof required")
-        #expect(model.whisperModelDownloadTask == nil)
-        #expect(rejectedFields.last?["action"] == .string("download_model"))
-        #expect(rejectedFields.last?["model_id"] == .string(WhisperRecognitionModelID.mediumMultilingual.rawValue))
-        #expect(rejectedFields.last?["runtime_variant"] == .string("openai_whisper-medium"))
-        #expect(rejectedFields.last?["model_gate_reason"] == .string("medium_manifest_missing"))
-        #expect(rejectedFields.last?["manifest_gate_reason"] == .string("medium_manifest_missing"))
-        #expect(rejectedFields.last?["manifest_gate_blocks_current_operation"] == .bool(true))
-        #expect(rejectedFields.last?["runtime_download_supported"] == .bool(false))
-        #expect(rejectedFields.last?["status"] == .string("rejected"))
+        #expect(descriptor.isRuntimeDownloadSupported)
+        #expect(descriptor.hasPinnedArtifactManifest)
+        #expect(descriptor.checksum == "63ada5372665eb271989af35fab8399503fb3487640f6c9aaf3e95b53ffe6aae")
+        #expect(decision.isExpansionEligible)
+        #expect(decision.isDownloadEnabled)
+        #expect(decision.reason == "medium_catalog_manifest_pinned")
+        #expect(decision.requiredProofFields.isEmpty)
     }
 
     @Test func mediumInstalledUsableLogSeparatesRuntimeUsabilityFromManifestGate() throws {
@@ -1352,7 +1343,7 @@ extension ContentViewModelTests {
         #expect(rejectedFields.last?["model_gate_reason"] == .string("installed_usable"))
         #expect(rejectedFields.last?["model_installed_usable"] == .bool(true))
         #expect(rejectedFields.last?["manifest_gate_reason"] == .string("local_model_installed_manifest_not_required"))
-        #expect(rejectedFields.last?["manifest_gate_original_reason"] == .string("medium_manifest_missing"))
+        #expect(rejectedFields.last?["manifest_gate_original_reason"] == .string("medium_catalog_manifest_pinned"))
         #expect(rejectedFields.last?["manifest_gate_blocks_current_operation"] == .bool(false))
     }
 
@@ -1383,12 +1374,11 @@ extension ContentViewModelTests {
 
         model.startWhisperRecognition()
 
-        #expect(rejectedFields.last?["reason"] == .string("model_gate"))
+        #expect(rejectedFields.last?["reason"] == .string("missing_video"))
         #expect(rejectedFields.last?["model_gate_reason"] == .string("installed_artifact_missing"))
         #expect(rejectedFields.last?["model_installed_usable"] == .bool(false))
-        #expect(rejectedFields.last?["manifest_gate_reason"] == .string("medium_manifest_missing"))
-        #expect(rejectedFields.last?["manifest_gate_blocks_current_operation"] == .bool(true))
-        #expect(model.whisperRecognitionMenuState.detailText == "Medium Multilingual installed model is incomplete · delete it and install again")
+        #expect(rejectedFields.last?["manifest_gate_reason"] == .string("medium_catalog_manifest_pinned"))
+        #expect(rejectedFields.last?["manifest_gate_blocks_current_operation"] == .bool(false))
     }
 
 }

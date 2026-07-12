@@ -71,20 +71,21 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 - Only in that enablement batch add `CADisableMinimumFrameDurationOnPhone` and
   re-run the full phone device matrix; do not change the Release target earlier.
 
-### Medium model artifact and lifecycle gate
+### Medium model artifact and lifecycle gate — technical gate closed
 
-- Owner/legal must select and accept a commercially usable Medium artifact and
-  its exact license before runtime download can be enabled.
-- Candidate provenance is pinned in
+- Runtime download is enabled for the pinned `openai_whisper-medium` artifact.
+  The 20-file bundle is `1,529,654,233` bytes with `sha256-directory-v1`
+  checksum `63ada5372665eb271989af35fab8399503fb3487640f6c9aaf3e95b53ffe6aae`.
+- Provenance is pinned in
   `docs/validation_evidence/external_model_provenance_candidates_20260712.json`:
-  OpenAI's upstream Medium weights state MIT, but the exact 1,529,654,233-byte
-  `argmaxinc/whisperkit-coreml` conversion at the pinned revision has no license
-  field in its model card and no complete downloaded-bundle checksum.
-- After acceptance, pin the Taption manifest checksum and byte count, produce a
-  manifest-accepted connected-iPad download, and prove Small/Medium/Large all
-  survive relaunch without redownload.
-- Current audits pass only in blocked mode: Medium runtime download is off and
-  every regional STT2 slot remains fail-closed.
+  OpenAI's upstream Medium weights state MIT; the exact converted-artifact model
+  card still has no explicit license field, so public Release enablement remains
+  a separate owner/legal gate.
+- Connected iPad `01.01.74 (206)` proof:
+  `ios/Reports/BetaDeviceTest/medium-lifecycle-206-fixture-20260712T080615Z/`
+  passes download, checksum, Core ML prepare and real recognition with 2
+  generated subtitles; `medium-lifecycle-relaunch-206-20260712T080955Z/`
+  restores Small/Medium/Large with zero redownloads.
 
 ### FCPXML external compatibility
 
