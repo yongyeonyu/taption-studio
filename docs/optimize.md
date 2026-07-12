@@ -163,6 +163,26 @@ do not rewrite before measuring.
 - Net: first open pays the transcode once; every later open is instant — highest
   value on the oldest devices lacking hardware AV1 decode.
 
+### Codec encode/transcode via TaptionEncoder (AV1; extend to VP8/VP9)
+
+- Route codec decode/encode through **TaptionEncoder** — the route-based software
+  codec structure being folded into Taption (`docs/project_reference/term_mapping.md`):
+  `MediaCodecRouteOwner` / `CodecRoutePlanner` / `SW_AV1HEVCCodecAlgorithm` /
+  `SW_SoftwareCodecBackendRegistry`.
+- **AV1:** use TaptionEncoder's **AV1 codec** — software decode when there is no
+  hardware AV1 decoder, then software HEVC encode → H.265 MP4/MOV output. The
+  `_enc` persistent-transcode output above is produced by this path.
+- **Add VP8 / VP9** as additional source codecs on the **same route model**
+  (term_mapping: "이후 codec은 같은 route model에 하나씩 추가"). iOS/AVFoundation has
+  no native VP8 encode and limited/absent VP8/VP9 support, so route them through
+  TaptionEncoder's software backend exactly like AV1 (SW decode → SW HEVC encode →
+  reusable `_enc`).
+- Verify before shipping each codec (do not assume): software AV1/VP8/VP9 encode is
+  CPU-heavy → pair with the QoS/thermal/adaptive levers and the encode-once `_enc`
+  cache so old devices pay it once. Confirm codec-library licensing (e.g. SVT-AV1,
+  libvpx) for a paid app via the same provenance gate as the WebRTC APM / TransNetV2
+  items in `ACTION_ITEMS.md`.
+
 ### Device-tier adaptive quality
 
 - Use existing `DeviceResourceManager` / `AdaptiveResourceGovernor` to lower
