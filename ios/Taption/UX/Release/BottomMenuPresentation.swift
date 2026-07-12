@@ -68,6 +68,13 @@ enum BottomMenuProgressPresentation {
         !isPhone
     }
 
+    static func usesSolidSTTActivityTint(
+        isRecognizing: Bool,
+        showsInlineProgress: Bool
+    ) -> Bool {
+        isRecognizing && !showsInlineProgress
+    }
+
     static func visibleFillFraction(_ progressFraction: Double) -> CGFloat {
         guard progressFraction.isFinite else { return minimumVisibleFillFraction }
         return min(1, max(minimumVisibleFillFraction, CGFloat(progressFraction)))

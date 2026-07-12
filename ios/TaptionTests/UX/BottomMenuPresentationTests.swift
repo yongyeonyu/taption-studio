@@ -51,6 +51,18 @@ struct BottomMenuPresentationTests {
         #expect(BottomMenuProgressPresentation.progressLayerZIndex > 0)
         #expect(BottomMenuProgressPresentation.showsInlineSTTProgress(isPhone: false))
         #expect(!BottomMenuProgressPresentation.showsInlineSTTProgress(isPhone: true))
+        #expect(
+            !BottomMenuProgressPresentation.usesSolidSTTActivityTint(
+                isRecognizing: true,
+                showsInlineProgress: true
+            )
+        )
+        #expect(
+            BottomMenuProgressPresentation.usesSolidSTTActivityTint(
+                isRecognizing: true,
+                showsInlineProgress: false
+            )
+        )
         #expect(BottomMenuProgressPresentation.visibleFillFraction(0.12) == 0.22)
         #expect(BottomMenuProgressPresentation.visibleFillFraction(0.62) == 0.62)
         #expect(BottomMenuProgressPresentation.visibleFillFraction(1.7) == 1)

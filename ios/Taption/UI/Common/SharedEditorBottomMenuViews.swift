@@ -209,7 +209,16 @@ struct STTRecognitionMenuButton: View {
             )
         }
         .buttonStyle(BottomMenuTextButtonStyle(isEnabled: true, isSelected: selectedMenuID == .stt))
-        .environment(\.bottomMenuOverrideColor, isRecognizing ? Color.blue : nil)
+        // On iPad the progressive blue label fill must remain visible while
+        // recognition advances. A solid blue override is reserved for compact
+        // layouts that intentionally hide inline progress.
+        .environment(
+            \.bottomMenuOverrideColor,
+            BottomMenuProgressPresentation.usesSolidSTTActivityTint(
+                isRecognizing: isRecognizing,
+                showsInlineProgress: showsInlineProgress
+            ) ? Color.blue : nil
+        )
         .accessibilityLabel("Auto Caption")
         .accessibilityValue(accessibilityValue)
         .accessibilityIdentifier("button.stt_recognition")
