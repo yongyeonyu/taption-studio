@@ -170,6 +170,51 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
         add(attachment)
     }
 
+    @MainActor
+    func testProjectBrowserRowTapOpensSavedPhotosProject() throws {
+        attachLifecycle(stage: "photos_browser_before_app_launch")
+        let app = launchPhotosProjectBrowserFixture()
+        attachLifecycle(stage: "photos_browser_after_app_launch", app: app)
+
+        let browser = app.descendants(matching: .any)["sheet.project_browser"].firstMatch
+        XCTAssertTrue(browser.waitForExistence(timeout: 45), "Photos project browser fixture did not present")
+        let row = app.descendants(matching: .any)["button.project_browser.0"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10), "Seeded Photos-backed project row is missing")
+        XCTAssertTrue(
+            row.label.contains("Taption Photos Project Browser Fixture"),
+            "Unexpected Photos-backed project row: \(row.label)"
+        )
+        attach(XCUIScreen.main.screenshot(), named: "project-browser-photos-row")
+
+        row.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+
+        let editorReady = app.descendants(matching: .any)["panel.global_canvas"].firstMatch
+        XCTAssertTrue(editorReady.waitForExistence(timeout: 20), "Photos project did not reach the editor")
+        let frameLabel = app.descendants(matching: .any)["label.video.frame"].firstMatch
+        XCTAssertTrue(frameLabel.waitForExistence(timeout: 12), "Photos project frame label is missing")
+        let totalFrames = waitForPositiveTotalFrames(frameLabel, timeout: 15)
+        XCTAssertNotNil(totalFrames, "Photos-backed project media did not reattach")
+
+        let initialFrame = parseCurrentFrame(frameLabel.label) ?? 0
+        let playButton = app.descendants(matching: .any)["button.video.playPause"].firstMatch
+        XCTAssertTrue(playButton.waitForExistence(timeout: 5), "Photos project play button is missing")
+        playButton.tap()
+        let deadline = Date().addingTimeInterval(5)
+        var advancedFrame = initialFrame
+        while Date() < deadline, advancedFrame <= initialFrame {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+            advancedFrame = parseCurrentFrame(frameLabel.label) ?? advancedFrame
+        }
+        XCTAssertGreaterThan(
+            advancedFrame,
+            initialFrame,
+            "Photos-backed project loaded but its playhead did not advance"
+        )
+        attach(XCUIScreen.main.screenshot(), named: "project-browser-photos-opened")
+        attachLifecycle(stage: "photos_browser_project_opened", app: app)
+    }
+
     // MARK: - Helpers
 
     private func launchProjectFixture() -> XCUIApplication {
@@ -197,6 +242,22 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
         app.launchEnvironment["AISS_APP_CHANNEL"] = "internal"
         app.launchEnvironment["AISS_FORCE_LAUNCH_AD_MODE"] = "0"
         app.launchEnvironment["AISS_FORCE_PROJECT_BROWSER_FIXTURE"] = "1"
+        app.launchArguments.append(contentsOf: ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"])
+        installSystemDialogAllowMonitor()
+        app.launch()
+        return app
+    }
+
+    private func launchPhotosProjectBrowserFixture() -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchEnvironment["AISS_PRELOAD_LOCAL_FIXTURE"] = "1"
+        app.launchEnvironment["AISS_PRELOAD_BUNDLED_SAMPLE"] = "1"
+        app.launchEnvironment["AISS_SUPPRESS_STARTUP_FOLDER_ACCESS_PROMPT"] = "1"
+        app.launchEnvironment["AISS_APP_CHANNEL"] = "internal"
+        app.launchEnvironment["AISS_FORCE_LAUNCH_AD_MODE"] = "0"
+        app.launchEnvironment["AISS_FORCE_PROJECT_BROWSER_FIXTURE"] = "1"
+        app.launchEnvironment["AISS_FORCE_PROJECT_BROWSER_PHOTOS_FIXTURE"] = "1"
+        app.launchEnvironment["AISS_PROOF_SESSION_LOG_RESET"] = "1"
         app.launchArguments.append(contentsOf: ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"])
         installSystemDialogAllowMonitor()
         app.launch()

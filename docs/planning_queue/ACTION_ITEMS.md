@@ -7,11 +7,11 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 ## Current truth
 
 - canonical branch: `main`
-- current source candidate: `01.01.61 (193)`
-- latest device-validated candidate: `01.01.61 (193)`
+- current source candidate: `01.01.63 (195)`
+- latest device-validated candidate: `01.01.63 (195)`
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
-- iPad installed app: `01.01.61 (193)`
-- next iPad app install: `01.01.62 (194)` 이상
+- iPad installed app: `01.01.63 (195)`
+- next iPad app install: `01.01.64 (196)` 이상
 - paid-upfront public release, no ads
 - public v1 device scope: iPad landscape + portrait
 - current executor/final integrator: Dex. KPD heartbeat/delegation is stopped.
@@ -94,18 +94,14 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   navigation, and landscape Settings/Subtitle Style popup budgets each passed
   `1/1` on the connected device. Phone popup/layout/keyboard policy suites passed
   `3/3`, `40/40`, and `52/52`. Visual captures show no viewport clipping.
+- real Photos-backed project-browser reopen on iPad build 195: one current
+  PhotoKit asset was resolved from stored edit sidecars, saved as a production
+  `.aissproj`, and opened by tapping its real project row. Policy `4/4` and UI
+  `1/1` passed; log analyzer status `passed`, failures 0, missing steps 0.
+  Row touch to shell/first paint/open complete/player ready measured
+  `28/35/278/441ms`, and screenshots show the row and playable video.
 
 ## Priority 1 — current-session device inputs
-
-### Photos-backed project-browser open timing
-
-- The real managed 320-subtitle saved-project row is closed on `01.01.40 (172)`.
-- Need one real Photos-backed project with a current asset identifier.
-- Open it by tapping its project-browser row, not by launch fixture.
-- Required chain: `project_row_touch_down` through one `project_open_trace_id`
-  to shell, first paint, media ready, waveform ready and open complete.
-- Capture pressed-row feedback and timing thresholds separately.
-- The managed-project proof does not close Photos security-scope behavior.
 
 ### Manual same-direction two-finger touch latency
 

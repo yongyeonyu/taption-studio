@@ -109,12 +109,75 @@ extension ContentViewModel {
             return
         }
         didRequestForcedProjectBrowserFixture = true
-        attemptForcedProjectBrowserFixture(attempt: 0)
+        if environment[ProjectBrowserAutomationFixture.photosFixtureEnvironmentKey] == "1" {
+            Task { @MainActor [weak self] in
+                await self?.prepareForcedPhotosProjectBrowserFixture()
+            }
+        } else {
+            attemptForcedProjectBrowserFixture(attempt: 0)
+        }
+    }
+
+    private func prepareForcedPhotosProjectBrowserFixture() async {
+        let projectDirectory = FileManager.default.urls(
+            for: .documentDirectory,
+            in: .userDomainMask
+        )[0].appendingPathComponent("project", isDirectory: true)
+        let identifiers = ProjectBrowserAutomationFixture.photoLibraryIdentifiers(
+            in: projectDirectory
+        )
+        guard !identifiers.isEmpty else {
+            logAutomation(
+                "project_browser_photos_fixture_source_resolved",
+                fields: [
+                    "candidate_count": .int(0),
+                    "status": .string("missing_project_photo_identifiers")
+                ]
+            )
+            return
+        }
+
+        var failureCount = 0
+        for (index, identifier) in identifiers.enumerated() {
+            do {
+                let video = try await PhotoLibraryVideoPlaybackPipeline.load(
+                    localIdentifier: identifier
+                )
+                selectedPhotoLibraryVideoIdentifier = video.localIdentifier
+                loadPhotoLibraryVideo(video)
+                logAutomation(
+                    "project_browser_photos_fixture_source_resolved",
+                    fields: [
+                        "candidate_count": .int(identifiers.count),
+                        "candidate_index": .int(index),
+                        "failed_candidate_count": .int(failureCount),
+                        "display_name": .string(video.displayName),
+                        "status": .string("ok")
+                    ]
+                )
+                attemptForcedProjectBrowserFixture(attempt: 0)
+                return
+            } catch {
+                failureCount += 1
+            }
+        }
+
+        logAutomation(
+            "project_browser_photos_fixture_source_resolved",
+            fields: [
+                "candidate_count": .int(identifiers.count),
+                "failed_candidate_count": .int(failureCount),
+                "status": .string("no_resolvable_photo_asset")
+            ]
+        )
     }
 
     private func attemptForcedProjectBrowserFixture(attempt: Int) {
         guard !didForceProjectBrowserFixture else { return }
-        let isReady = selectedVideoURL != nil
+        let isReady = ProjectBrowserAutomationFixture.hasReadyMediaSource(
+            selectedVideoURL: selectedVideoURL,
+            selectedPhotoLibraryVideoIdentifier: selectedPhotoLibraryVideoIdentifier
+        )
             && player != nil
             && videoState.totalFrames > 0
             && videoState.durationFrameTime > 0
@@ -125,6 +188,9 @@ extension ContentViewModel {
                     fields: [
                         "attempt": .int(attempt),
                         "has_video_url": .bool(selectedVideoURL != nil),
+                        "has_photo_identifier": .bool(
+                            selectedPhotoLibraryVideoIdentifier?.isEmpty == false
+                        ),
                         "has_player": .bool(player != nil),
                         "total_frames": .int(videoState.totalFrames),
                         "status": .string("timeout_waiting_for_media")
@@ -145,10 +211,15 @@ extension ContentViewModel {
         subtitles = denseSubtitles
         selectedSubtitleID = denseSubtitles.first?.id
 
+        let isPhotosFixture = ProcessInfo.processInfo.environment[
+            ProjectBrowserAutomationFixture.photosFixtureEnvironmentKey
+        ] == "1"
         guard let result = saveCurrentLocalProjectSnapshot(
             reason: "project_browser_xcui_fixture",
             updatesStatus: false,
-            projectNameOverride: ProjectBrowserAutomationFixture.projectName
+            projectNameOverride: isPhotosFixture
+                ? ProjectBrowserAutomationFixture.photosProjectName
+                : ProjectBrowserAutomationFixture.projectName
         ) else {
             logAutomation(
                 "project_browser_fixture_seeded",
@@ -167,7 +238,13 @@ extension ContentViewModel {
             fields: [
                 "project_filename": .string(AutomationLogger.pathTail(result.projectURL)),
                 "subtitle_count": .int(result.subtitleCount),
-                "project_open_scenario": .string("large_subtitle_reference"),
+                "project_open_scenario": .string(
+                    isPhotosFixture ? "photos_backed_current_identifier" : "large_subtitle_reference"
+                ),
+                "media_source": .string(isPhotosFixture ? "photo_library" : "file"),
+                "has_photo_identifier": .bool(
+                    isPhotosFixture && selectedPhotoLibraryVideoIdentifier?.isEmpty == false
+                ),
                 "status": .string("ok")
             ]
         )
@@ -483,10 +560,44 @@ extension ContentViewModel {
 
 nonisolated enum ProjectBrowserAutomationFixture {
     static let projectName = "Taption Project Browser Timing Fixture"
+    static let photosProjectName = "Taption Photos Project Browser Fixture"
+    static let photosFixtureEnvironmentKey = "AISS_FORCE_PROJECT_BROWSER_PHOTOS_FIXTURE"
     static let subtitleCount = 320
     static let minimumSubtitleTimelineDuration: TimeInterval = 180
     static let maximumReadyAttempts = 80
     static let retryDelayNanoseconds: UInt64 = 250_000_000
+
+    static func hasReadyMediaSource(
+        selectedVideoURL: URL?,
+        selectedPhotoLibraryVideoIdentifier: String?
+    ) -> Bool {
+        selectedVideoURL != nil || selectedPhotoLibraryVideoIdentifier?.isEmpty == false
+    }
+
+    static func photoLibraryIdentifiers(
+        in projectDirectory: URL,
+        fileManager: FileManager = .default
+    ) -> [String] {
+        let files = (try? fileManager.contentsOfDirectory(
+            at: projectDirectory,
+            includingPropertiesForKeys: nil,
+            options: [.skipsHiddenFiles]
+        )) ?? []
+        var identifiers: [String] = []
+        for url in files.sorted(by: { $0.lastPathComponent < $1.lastPathComponent })
+        where url.lastPathComponent.lowercased().hasSuffix(".taption.json") {
+            guard let data = try? Data(contentsOf: url),
+                  let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let media = root["media"] as? [String: Any],
+                  let rawIdentifier = media["photo_library_identifier"] as? String else {
+                continue
+            }
+            let identifier = rawIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !identifier.isEmpty, !identifiers.contains(identifier) else { continue }
+            identifiers.append(identifier)
+        }
+        return identifiers
+    }
 
     static func makeDenseSubtitles(duration: TimeInterval) -> [SubtitleSegment] {
         let resolvedDuration = max(duration, minimumSubtitleTimelineDuration)
