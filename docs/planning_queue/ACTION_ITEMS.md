@@ -147,6 +147,76 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 - The provenance gate requires this candidate to remain blocked and absent from
   the app target until owner/legal acceptance is recorded.
 
+## Priority 3 — Runtime optimization (owner discussion 2026-07-11)
+
+Owner-requested consolidation of the rendering / media / oldest-device / core
+scheduling discussion. Profiling-first — do not rewrite before measuring.
+Already-executed perf work (dense reducer, per-segment observation, CADisplayLink
+clock, static-canvas pruning, QoS, hitch gate) is recorded in `docs/optimize.md`
+(body + Appendix A/B); the items below are the remaining open levers.
+
+### Profile-first gate (oldest supported device)
+
+- Goal: feel snappy on the oldest iOS-supported device in scope
+  (`docs/project_reference/COMPATIBLE_DEVICES.md` is the source of truth). Other
+  video apps feel instant; our baseline on a current iPad is scrub `47.73fps /
+  6.80ms-s hitch / render-spine CPU p95 ~99%`, and will be worse on the oldest.
+- Mandatory first step: profile scrub / open / playback on the actual oldest
+  iPad with the Instruments SwiftUI instrument (Long View Body Updates) + Time
+  Profiler. Classify the dominant cost: (a) SwiftUI per-segment view/layout,
+  (b) text measurement, (c) AVFoundation decode/thumbnail (esp. AV1 software
+  decode on chips without a hardware AV1 decoder), (d) memory pressure.
+- Do not build a render engine before profiling confirms (a).
+
+### Media path (likely oldest-device bottleneck)
+
+- Proxy / low-resolution scrubbing media; full-resolution only for export.
+- Move decode / thumbnail / waveform off the main thread.
+- Avoid on-the-fly AV1→HEVC transcode on old devices (pre-transcode / cache).
+
+### Device-tier adaptive quality
+
+- Use existing `DeviceResourceManager` / `AdaptiveResourceGovernor` to lower
+  preview resolution, cap refresh (e.g. 60Hz), and reduce overlay effects /
+  waveform levels on old devices.
+
+### Timeline render surface (only if profiling shows render-bound)
+
+- Move segment VISUALS to one GPU/`Canvas` draw pass. ("Raw-level screen
+  control" and "vectorize all segments" are two framings of this same axis; they
+  fix rendering, not media decode.)
+- Data model: segments in model space keyed by time/frame; fixed track height →
+  a 1D frame interval `[startFrame,endFrame]` per segment (no 2-corner rect);
+  a single viewport transform `(scrollOffset, zoomScale)` so scroll/zoom is O(1);
+  cull to the visible frame range; guard float precision at high zoom (reuse the
+  `frame_x` cache / boundary conventions). Reuse `TimelineRenderSurfaceOwner`
+  seams — an extension, not a new engine.
+- Hard rule: keep text editing native (`UITextView`/SwiftUI) for Korean IME,
+  selection, VoiceOver, Dynamic Type, RTL. Hybrid: GPU-drawn track, native edit
+  view only on the segment being edited.
+- Do not: build a from-scratch 2D engine for editing; use `List` (already
+  rejected, `7b3ad8314`); build before profiling.
+
+### Concurrency / heterogeneous-core scheduling
+
+- iOS exposes no manual core pinning. Express intent via GCD / Swift Concurrency
+  QoS (`userInteractive` → performance cores, `utility`/`background` → efficiency
+  cores); the OS places work. Use actors / `@MainActor` for isolation.
+- Keep the main thread for touch input + UI + playhead only; offload decode /
+  thumbnail / waveform / heavy compute to background queues; use
+  `DispatchQueue.concurrentPerform` for data-parallel batches.
+- Route work to specialized engines: Metal (GPU) for render, Core ML / Neural
+  Engine for STT, VideoToolbox for decode/encode, Accelerate/vDSP for DSP.
+- Export/transcode/STT QoS is already lowered (see `docs/optimize.md`); extend
+  the same discipline to decode/thumbnail/waveform.
+
+### Acceptance / gate
+
+- Before/after A/B on the oldest device (and the retained scrub scenario): scrub
+  fps up, hitch ms/s down, CPU p95 down, open/playback smooth. No regression to
+  editor text-editing correctness or accessibility snapshots. Promote only on a
+  measured improvement.
+
 ## Release rules
 
 - Each newly installed Taption app increments patch by `00.00.01` and build by
