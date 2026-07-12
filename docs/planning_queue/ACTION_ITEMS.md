@@ -155,6 +155,12 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 
 - Owner/legal must select and accept a commercially usable Medium artifact and
   its exact license before runtime download can be enabled.
+- Candidate provenance is pinned in
+  `docs/validation_evidence/external_model_provenance_candidates_20260712.json`:
+  OpenAI's upstream Medium weights state MIT, but the exact 1,529,654,233-byte
+  `argmaxinc/whisperkit-coreml` conversion at the pinned revision has no license
+  field in its model card and no complete downloaded-bundle checksum. It remains
+  blocked; upstream license alone is not acceptance of the converted artifact.
 - Then pin the Taption manifest checksum and byte count, produce a
   manifest-accepted connected-iPad download, and prove Small/Medium/Large all
   survive relaunch without redownload.
@@ -187,6 +193,11 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 
 - Complete training-dataset/weights commercial-use diligence before any
   CoreML conversion spike. The code license alone is insufficient.
+- The pinned repository revision, MIT source archive, three LFS weight hashes,
+  and the paper's reported IACC.3/ClipShots training sources are recorded in
+  `docs/validation_evidence/external_model_provenance_candidates_20260712.json`.
+  The automated provenance gate requires this candidate to stay blocked and
+  absent from the app target until owner/legal acceptance is recorded.
 
 ## Release rules
 

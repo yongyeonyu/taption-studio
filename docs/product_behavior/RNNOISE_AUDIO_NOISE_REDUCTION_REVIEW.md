@@ -180,6 +180,10 @@
   `docs/validation_evidence/rnnoise_source_model_acceptance_20260702.json`
   remains `blocked`, and `audit_rnnoise_source_model_acceptance.py` must report
   `accepted` before any RNNoise source/model code moves into the app target.
+- `2026-07-12`: the pure shared-cache drift policy was moved from
+  `ios/Taption/` to `ios/TaptionTests/` after the release-surface audit caught
+  its accidental app-target membership. Its policy proof remains available,
+  while the production target again contains no RNNoise runtime symbol.
 - `2026-07-02`: model artifact name, version/checksum, byte count, and content
   checksums are pinned from the official Xiph model tarball. The acceptance gate
   remains blocked because the model license, App Review/privacy approval, and

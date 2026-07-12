@@ -1,0 +1,96 @@
+{
+  "schema": "taption.external_model_provenance_candidates.v1",
+  "generated_at": "2026-07-12",
+  "status": "blocked",
+  "legal_acceptance_recorded": false,
+  "candidates": {
+    "medium_multilingual": {
+      "status": "blocked",
+      "app_target_integration_allowed": false,
+      "runtime_download_allowed": false,
+      "upstream_model": {
+        "provider": "OpenAI",
+        "model": "Whisper medium multilingual",
+        "repository_url": "https://github.com/openai/whisper",
+        "license_url": "https://github.com/openai/whisper/blob/main/LICENSE",
+        "license": "MIT",
+        "model_card_url": "https://github.com/openai/whisper/blob/main/model-card.md"
+      },
+      "conversion_artifact": {
+        "repository": "argmaxinc/whisperkit-coreml",
+        "repository_url": "https://huggingface.co/argmaxinc/whisperkit-coreml",
+        "revision": "97a5bf9bbc74c7d9c12c755d04dea59e672e3808",
+        "path": "openai_whisper-medium",
+        "file_count": 20,
+        "total_byte_count": 1529654233,
+        "tree_manifest_sha256": "1d1b37a7ea4febb018a67420c9dfe918955ee7585f0c1c647d70ed95234ccbbc",
+        "bundle_checksum_sha256": null,
+        "model_card_license_field": null,
+        "large_weight_files": [
+          {
+            "path": "openai_whisper-medium/AudioEncoder.mlmodelc/weights/weight.bin",
+            "byte_count": 614460544,
+            "sha256": "577c78ed7e0ae71f9ed6fdb063dc74a0f4c0c44d04118111650458973f7ddae6"
+          },
+          {
+            "path": "openai_whisper-medium/MelSpectrogram.mlmodelc/weights/weight.bin",
+            "byte_count": 354080,
+            "sha256": "801024dbc7a89c677be1f8b285de3409e35f7d1786c9c8d9d0d6842ac57a1c83"
+          },
+          {
+            "path": "openai_whisper-medium/TextDecoder.mlmodelc/weights/weight.bin",
+            "byte_count": 913428274,
+            "sha256": "283878d285cb0e557eeb1c6a1524eb5fd33cae2c289a114bc9e72ca76c0bfc75"
+          }
+        ]
+      },
+      "blockers": [
+        "owner/legal has not accepted the exact converted artifact",
+        "the converted-artifact model card has no explicit license field",
+        "a complete downloaded bundle checksum has not been recorded",
+        "manifest-accepted connected-iPad download and relaunch proof are absent"
+      ]
+    },
+    "transnetv2": {
+      "status": "blocked",
+      "app_target_integration_allowed": false,
+      "coreml_conversion_allowed": false,
+      "repository_url": "https://github.com/soCzech/TransNetV2",
+      "revision": "85cef72af9a916bdfd7cc94a670c9cdfbf12d1ed",
+      "source_archive_url": "https://github.com/soCzech/TransNetV2/archive/85cef72af9a916bdfd7cc94a670c9cdfbf12d1ed.tar.gz",
+      "source_archive_byte_count": 44538,
+      "source_archive_sha256": "929c779126a8e7a485816954c5afad2a99f1a71c2ef70cf9bacc9ce213588902",
+      "repository_license": "MIT",
+      "license_url": "https://github.com/soCzech/TransNetV2/blob/85cef72af9a916bdfd7cc94a670c9cdfbf12d1ed/LICENSE",
+      "weight_files": [
+        {
+          "path": "inference/transnetv2-weights/saved_model.pb",
+          "byte_count": 5933260,
+          "sha256": "8ac2a52c5719690d512805b6eaf5ce12097c1d8860b3d9de245dcbbc3100f554"
+        },
+        {
+          "path": "inference/transnetv2-weights/variables/variables.data-00000-of-00001",
+          "byte_count": 30516656,
+          "sha256": "b8c9dc3eb807583e6215cabee9ca61737b3eb1bceff68418b43bf71459669367"
+        },
+        {
+          "path": "inference/transnetv2-weights/variables/variables.index",
+          "byte_count": 5526,
+          "sha256": "8b99e28b4ad11372d9a1ad9703298c2e370df14859da4245fdbe818e92dd403f"
+        }
+      ],
+      "paper_url": "https://arxiv.org/abs/2008.04838",
+      "reported_training_sources": [
+        "TRECVID IACC.3",
+        "ClipShots"
+      ],
+      "weights_license_acceptance_status": "blocked_owner_legal_review",
+      "training_data_commercial_diligence_status": "blocked",
+      "blockers": [
+        "owner/legal has not accepted the pretrained weights for commercial distribution",
+        "commercial-use diligence for the reported IACC.3 and ClipShots training sources is incomplete",
+        "no Core ML artifact, checksum, device performance, or quality proof is accepted"
+      ]
+    }
+  }
+}
