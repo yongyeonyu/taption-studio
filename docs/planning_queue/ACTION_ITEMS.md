@@ -42,6 +42,48 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   SRT overlap count is zero, and composition rebuild starts once at completion.
 - Final Cut validation is intentionally deferred by owner direction.
 
+#### Next implementation — visible-window local preview, single release commit
+
+- Status: DESIGN ACCEPTED BY OWNER, implementation not started.
+- Goal: during subtitle boundary drag, whole-segment move and length adjustment,
+  update only the visible viewport plus the directly affected neighboring rows.
+  Do not republish the full subtitle document or rebuild global derived surfaces
+  on every gesture tick.
+- Interaction contract:
+  1. Gesture begin captures one immutable document snapshot and reuses sorted
+     frame ranges, ID indexes, snap candidates and cut candidates.
+  2. Gesture updates write only a local preview overlay for the active row,
+     covered neighbors and current visible window.
+  3. Gesture release performs one full-document overwrite/merge/snap
+     reconciliation, then publishes subtitles, undo, unsaved state and autosave
+     exactly once.
+  4. Gesture cancellation discards the preview with zero document mutation.
+- Clip Analysis contract: confirmed cut records remain incrementally durable and
+  completed clips remain visible immediately. Only visible-window presentation
+  updates synchronously; offscreen derived layout and player composition are
+  coalesced into bounded batches or the completion commit.
+- Data-structure policy: prefer contiguous arrays, binary search over ordered
+  frame ranges, ID dictionaries and retained viewport caches. Use Accelerate /
+  SIMD only for measured numeric kernels; do not blanket-vectorize SwiftUI or
+  document mutation code.
+- Primary owners:
+  `SubtitleFrameTrackGestureManager+Drag.swift`,
+  `ContentViewModel+SubtitleDrag.swift`, `SubtitleBoundaryDragging.swift`,
+  `SubtitleSegmentMergeProposal.swift`, `ContentViewModel+NLEMulticlip.swift`,
+  `SubtitleFrameTrackView.swift`.
+- Acceptance evidence:
+  - drag-tick full `subtitles` publish count `0`;
+  - drag-tick undo/autosave/global-cache invalidation count `0`;
+  - release document publish and undo registration count `1/1`;
+  - cancel model diff count `0`;
+  - visible render-node count stays bounded by viewport + margin;
+  - popup/overwrite/merge behavior and snap priority remain unchanged;
+  - current large-project comparison records preview p50/p95, main-thread time,
+    static-surface rebuild count and composition rebuild count.
+- Device gate: current iPad remains `01.02.14 (246)`. Any changed install must
+  be `01.02.15 (247)` or later. Real finger popup and full large-project scan
+  remain required; simulator evidence cannot close them.
+
 ### Manual same-direction two-finger touch latency
 
 - Need one owner/manual same-direction two-finger slice on the installed build.

@@ -46,7 +46,7 @@
   - 첫 공개 릴리즈는 `iPad landscape + iPad portrait integrated edit mode`로 본다. 다음 device roadmap은 `iPhone support`다. 성능/해상도/메모리 정책은 `DeviceResourceManager`에 먼저 반영하고, 지원 기기 문서는 `docs/project_reference/COMPATIBLE_DEVICES.md`를 source of truth로 유지한다.
 
 ## 현재 작업 스냅샷
-- 기준 날짜: `2026-07-12`
+- 기준 날짜: `2026-07-13`
 - canonical branch: `main`
 - current working branch는 항상 `git status --short --branch`로 확인한다.
 - canonical project identity:
@@ -54,6 +54,7 @@
   - scheme: `Taption`
   - bundle id: `com.taption.app`
   - current source version: `01.02.14 (246)`
+  - current exact checkpoint: `f187b2442` (`main`, pushed to `origin/main`)
   - latest TestFlight checkpoint: `01.00.71` / build `128` (`VALID` / `INTERNAL_ONLY`)
   - delivery UUID: `86bbc99c-7a85-4630-8220-7cde3ddc5aab`
   - archive: `ios/Reports/Archives/Taption-01.00.71-128.xcarchive`
@@ -62,7 +63,9 @@
   - latest release note: `docs/release_notes/RELEASE_v01.02.14.md`
   - latest validated installed checkpoint: `01.02.14 (246)`; focused cut-snap/packaging/popup-state tests passed, while a real boundary-crossing popup and full large-project clip-analysis visual/performance proof remain open; exact Git checkpoint는 `git log -1`로 확인
   - next iPad app install: `01.02.15 (247)` 이상
-  - current cut-analysis contract: each resolved precision boundary is applied to the NLE timeline immediately so completed clips appear before the full scan finishes; completion performs duplicate-safe reconciliation.
+  - current cut-analysis contract: each resolved precision boundary is applied to the lightweight NLE timeline immediately so completed clips appear before the full scan finishes; expensive composition rebuild and undo registration are batched once at completion.
+  - next performance implementation is NOT started: interactive drag/move/resize should use a visible-window local preview overlay, keep the full subtitle document immutable during the gesture, and perform one global reconciliation/commit on release. Cancellation discards the overlay without a document mutation.
+  - long-running analysis must not keep all truth only in volatile preview state: resolved cut records remain incrementally durable, while offscreen derived layout/cache/composition work is deferred to a bounded batch or completion.
   - TestFlight `VALID`와 iPad install/launch는 배포/실행 증거일 뿐 behavior proof가 아니다.
   - 최신 behavior truth는 `docs/planning_queue/ACTION_ITEMS.md`, `docs/quality_validation/test_result.md`,
     최신 iCloud/app-container logs, 사용자 artifact를 우선한다.
@@ -141,13 +144,50 @@
   - `Taption/Core/Help/HelpContent.swift`
 
 ## 현재 우선순위
-1. `docs/planning_queue/ACTION_ITEMS.md` 최상단 live queue부터 한 항목씩 처리한다.
+1. `docs/planning_queue/ACTION_ITEMS.md` 최상단 `Large-project cut alignment, popup and visible-window performance proof`부터 처리한다. 첫 구현 후보는 visible-window local preview / release-time single commit이다.
 2. queue-only 요청이면 코드 구현으로 넘어가지 말고 문서만 갱신한다.
 3. 사용자가 요청한 경우 연결된 iPad 재설치/실행으로 현재 dirty worktree를 바로 실기기 proof 한다.
 4. release/commit/push 직전에는 최소한 build/install 성공 여부와 dirty 범위를 다시 확인한다.
 
+## 다음 채팅 구현 경계
+
+- 먼저 `01.02.14 (246)`의 실제 대형 프로젝트 로그와 현재 drag preview
+  mutation 경로를 다시 측정한다. 측정 전에 blanket SIMD/행렬 전환이나
+  광범위한 UI 리팩터링을 시작하지 않는다.
+- 드래그 중에는 현재 viewport와 앞뒤 충돌 후보만 별도 preview state로
+  표시하고, `ContentViewModel.subtitles`, undo, autosave, 전체 timeline cache를
+  매 tick 갱신하지 않는다.
+- 스냅/충돌 검색은 전체 UI 재생성이 아니라 정렬 frame-range 배열,
+  `SubtitleIndexByIDCache`, cut-candidate cache를 사용한다.
+- release 시 전체 문서 기준으로 overwrite/merge/snap 정합성을 한 번 계산하고
+  한 번 publish/register/autosave한다. cancel 시 모델 diff는 0이어야 한다.
+- Clip Analysis는 확정 cut record를 즉시 저장하되 화면에는 visible window만
+  갱신하고, offscreen derived layout과 composition은 bounded batch 또는 완료 시
+  갱신한다.
+- 우선 owner:
+  - `Taption/UI/Release/SubtitleFrameTrackGestureManager+Drag.swift`
+  - `Taption/UI/Release/ContentViewModel+SubtitleDrag.swift`
+  - `Taption/UX/Release/SubtitleBoundaryDragging.swift`
+  - `Taption/UX/Release/SubtitleSegmentMergeProposal.swift`
+  - `Taption/UI/Release/ContentViewModel+NLEMulticlip.swift`
+  - `Taption/UI/Release/SubtitleFrameTrackView.swift`
+- 행렬/SIMD는 픽셀·오디오 수치 kernel처럼 측정상 이득이 있는 곳에만 쓴다.
+  자막 문서/gesture state는 contiguous array, 정렬 index, dictionary cache,
+  visible-window pruning을 우선한다.
+
 ## 검증 상태 요약
-- 최신 release proof는 `docs/quality_validation/test_result.md`와 `docs/release_notes/RELEASE_v01.00.40.md`를 source of truth로 본다.
+- 최신 release proof는 `docs/quality_validation/test_result.md`와 `docs/release_notes/RELEASE_v01.02.14.md`를 source of truth로 본다.
+- `01.02.14 (246)` 현재 증거:
+  - `git diff --check` PASS
+  - `Scripts/validate_version.sh` PASS
+  - generic iOS build PASS
+  - connected-iPad focused tests `13/13 PASS`
+  - popup host-source guard `1/1 PASS`
+  - cut reconciliation simulator supplement `2/2 PASS`
+  - iPad build/install/launch와 installed metadata `01.02.14 (246)` PASS
+  - real boundary-crossing popup 및 full large-project Clip Analysis의 시각/
+    성능/SRT overlap-zero proof는 OPEN
+- 아래 항목은 유지되는 과거 release/performance reference다.
 - `01.00.19 (75)` release prep에서 확인한 증거:
   - `git diff --check`
   - `cd ios && Scripts/validate_version.sh`
@@ -163,11 +203,11 @@
   - install/launch: `ios/Reports/Logs/device-build.log`, `ios/Reports/Logs/device-install.log`, `ios/Reports/Logs/device-launch.log`
 - 최신 UI regression proof는 `01.00.40 (96)` 빌드 위의 C126/playhead live-projection detachment guard proof다.
   - 핵심 fields: time widget applied width min `108.0`, measured max `100.5`, subtitle preview applied width min `240.0`, subtitle preview measured max `227.5`, applied-below-measured `0/0`, handle-line desync max `0.0px`, grip-line desync max `0.0px`, handle rail violation `0`, idle grip detach `0`, current-session detachment event `0`.
-- TestFlight delivery proof는 build `120` 기준이다:
-  - archive: `ios/Reports/Archives/Taption-01.00.63-120.xcarchive`
-  - export: `ios/Reports/TestFlightExport/01.00.63-120/Taption.ipa`
-  - delivery UUID: `11eede48-f022-43b7-83f5-6949bc34aa99`
-- 이전 01.00.13 build 48은 edit-mode 안정성 비교용 과거 reference로 유지한다. active local/device behavior truth는 각 live item의 최신 connected-iPad proof를 따르며, latest TestFlight accepted build는 `01.00.63 (120)`이다.
+- TestFlight delivery proof는 build `128` 기준이다:
+  - archive: `ios/Reports/Archives/Taption-01.00.71-128.xcarchive`
+  - export: `ios/Reports/TestFlightExport/01.00.71-128/Taption.ipa`
+  - delivery UUID: `86bbc99c-7a85-4630-8220-7cde3ddc5aab`
+- 이전 01.00.13 build 48은 edit-mode 안정성 비교용 과거 reference로 유지한다. active local/device behavior truth는 각 live item의 최신 connected-iPad proof를 따르며, latest TestFlight accepted build는 `01.00.71 (128)`이다.
 - build/install/upload proof와 실제 UX behavior proof는 분리한다. 사용자가 keyboard hide, overwrite popup, playback hitch, playhead/editor cursor sync 문제를 새로 보고하면 최신 direct iPad automation/input log와 artifact를 먼저 본다.
 - 남은 큰 제품 결정은 paid App Store metadata/privacy/screenshot closeout, iPad portrait refinement, iPhone roadmap이다.
 

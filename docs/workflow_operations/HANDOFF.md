@@ -11,8 +11,10 @@ lives in `docs/archive_legacy/live_doc_full_snapshots_20260628/HANDOFF_full.md`.
 - scheme: `Taption`
 - bundle id: `com.taption.app`
 - canonical branch: `main`
-- current local checkpoint: `01.00.63 (120)`
-- latest TestFlight checkpoint: `01.00.63 (120)` / `VALID` / `INTERNAL_ONLY`
+- current local checkpoint: `01.02.14 (246)`, commit `f187b2442`
+- latest installed iPad checkpoint: `01.02.14 (246)`
+- next changed iPad install: `01.02.15 (247)` or later
+- latest TestFlight checkpoint: `01.00.71 (128)` / `VALID` / `INTERNAL_ONLY`
 - latest release tag: `v01.00.19`
 - active execution queue: `docs/planning_queue/ACTION_ITEMS.md`
 - agent workflow router: `docs/workflow_operations/AGENT_HARNESS.md`
@@ -24,6 +26,47 @@ TestFlight/build/install proof and actual UX behavior proof as separate
 evidence surfaces.
 
 ## Latest Repository Note
+
+2026-07-13:
+
+- `main` and `origin/main` are aligned at `f187b2442`
+  (`feat: improve caption alignment and large-project editing`); the worktree
+  was clean before this docs-only handoff update.
+- `01.02.14 (246)` is installed on connected iPad
+  `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`. Generic build, focused connected-iPad
+  tests `13/13`, popup host-source guard `1/1`, and cut reconciliation simulator
+  supplement `2/2` passed. Install/test/build proof does not close visual
+  behavior.
+- Latest large-project device artifact showed 785 real captions, 7 overlapping
+  exported rows, 317 progressive clip splits/composition requests with 315
+  stale rebuilds, and boundary overwrite auto-application with
+  `popup_presented=false`. The landed fix merges compatible short captions
+  before cut-edge alignment, requires the action popup, keeps progressive clip
+  publication, batches composition rebuild/undo registration once, removes the
+  full preview-subtitle copy, and synchronizes global-canvas focus with newly
+  published clips.
+- Still OPEN: reproduce a real boundary-crossing finger drag and visually
+  confirm the popup; rerun the representative large-project Clip Analysis and
+  confirm global canvas/timeline/editor synchronization, exported SRT overlap
+  count `0`, and one completion composition rebuild. Final Cut validation is
+  deferred by owner direction.
+- Owner accepted the next performance design, but it is not implemented:
+  gesture begin captures an immutable full-document snapshot and ordered
+  indexes; drag/move/resize ticks update only a visible-window local preview;
+  release performs one global reconciliation/document publish/undo/autosave;
+  cancel produces zero document mutation. Long-running analysis keeps resolved
+  cut records incrementally durable while offscreen derived layout and
+  composition work is coalesced.
+- Prefer contiguous arrays, binary-searchable frame ranges, ID dictionaries and
+  retained viewport caches for editor state. Use Accelerate/SIMD only for
+  measured pixel/audio numeric kernels; do not blanket-vectorize SwiftUI or
+  document mutation code.
+- Next owners are
+  `SubtitleFrameTrackGestureManager+Drag.swift`,
+  `ContentViewModel+SubtitleDrag.swift`, `SubtitleBoundaryDragging.swift`,
+  `SubtitleSegmentMergeProposal.swift`, `ContentViewModel+NLEMulticlip.swift`
+  and `SubtitleFrameTrackView.swift`. Acceptance gates and metrics are recorded
+  at the top of `docs/planning_queue/ACTION_ITEMS.md`.
 
 2026-07-07:
 
@@ -185,7 +228,7 @@ evidence surfaces.
   different-identifier defer behavior, and single Photos project restore passed;
   `git diff --check` and generic iOS build passed. Fresh iPad install/download
   and manual album-project reopen remain the behavior proof surface.
-- `01.00.63 (120)` is the current local and TestFlight checkpoint.
+- At that historical handoff, `01.00.63 (120)` was the local and TestFlight checkpoint.
   Archive/export/upload passed; App Store Connect processing returned
   `VALID` / `INTERNAL_ONLY`, delivery UUID
   `11eede48-f022-43b7-83f5-6949bc34aa99`. Latest public release tag remains
