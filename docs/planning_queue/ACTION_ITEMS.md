@@ -7,11 +7,11 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 ## Current truth
 
 - canonical branch: `main`
-- current source candidate: `01.01.65 (197)`
+- current source candidate: `01.01.66 (198)`
 - latest device-validated candidate: `01.01.65 (197)`
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
-- iPad installed app: `01.01.65 (197)`
-- next iPad app install: `01.01.66 (198)` 이상
+- iPad installed app: `01.01.66 (198)`
+- next iPad app install: `01.01.67 (199)` 이상
 - paid-upfront public release, no ads
 - public v1 device scope: iPad landscape + portrait
 - current executor/final integrator: Dex. KPD heartbeat/delegation is stopped.

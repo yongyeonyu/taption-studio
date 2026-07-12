@@ -12,7 +12,7 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parents[1]
 sys.path.insert(0, str(SCRIPT_DIR))
 
-from audit_active_release_snapshot import audit  # noqa: E402
+from audit_active_release_snapshot import audit, next_patch  # noqa: E402
 
 
 class ActiveReleaseSnapshotAuditTests(unittest.TestCase):
@@ -22,13 +22,21 @@ class ActiveReleaseSnapshotAuditTests(unittest.TestCase):
         *,
         version: str = "01.01.65",
         build: str = "197",
+        validated_version: str | None = None,
+        validated_build: str | None = None,
     ) -> None:
-        next_version = "01.01.66"
-        next_build = "198"
+        validated_version = validated_version or version
+        validated_build = validated_build or build
+        next_version = next_patch(version)
+        next_build = str(int(build) + 1)
         current = f"{version} ({build})"
+        validated = f"{validated_version} ({validated_build})"
         next_install = f"{next_version} ({next_build})"
         release_note = f"docs/release_notes/RELEASE_v{version}.md"
-        proof = f"docs/validation_evidence/current_candidate_proof_v{version}.md"
+        proof = (
+            "docs/validation_evidence/"
+            f"current_candidate_proof_v{validated_version}.md"
+        )
 
         files = {
             "ios/taption.xcodeproj/project.pbxproj": (
@@ -41,18 +49,18 @@ class ActiveReleaseSnapshotAuditTests(unittest.TestCase):
             ),
             "AGENTS.md": (
                 f"current source version: `{current}`\n"
-                f"latest validated installed checkpoint: `{current}`\n"
+                f"latest validated installed checkpoint: `{validated}`\n"
                 f"next iPad app install: `{next_install}`\n"
                 f"latest release note: `{release_note}`\n"
             ),
             "docs/planning_queue/ACTION_ITEMS.md": (
                 f"current source candidate: `{current}`\n"
-                f"latest device-validated candidate: `{current}`\n"
+                f"latest device-validated candidate: `{validated}`\n"
                 f"iPad installed app: `{current}`\n"
                 f"next iPad app install: `{next_install}`\n"
             ),
             "docs/quality_validation/test_result.md": (
-                f"validated candidate: `{current}`\n"
+                f"validated candidate: `{validated}`\n"
                 f"installed app: `{current}`\n"
                 f"release note: `{release_note}`\n"
                 f"completed baseline: `{proof}`\n"
@@ -76,6 +84,21 @@ class ActiveReleaseSnapshotAuditTests(unittest.TestCase):
             result = audit(root)
         self.assertTrue(result["passed"], result)
 
+    def test_installed_source_can_be_ahead_of_behavior_validated_candidate(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_fixture(
+                root,
+                version="01.01.66",
+                build="198",
+                validated_version="01.01.65",
+                validated_build="197",
+            )
+            result = audit(root)
+        self.assertTrue(result["passed"], result)
+        self.assertEqual(result["version"], "01.01.66")
+        self.assertEqual(result["validated_version"], "01.01.65")
+
     def test_stale_test_result_fails(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -88,7 +111,7 @@ class ActiveReleaseSnapshotAuditTests(unittest.TestCase):
             result = audit(root)
         self.assertFalse(result["passed"])
         failed = {row["check"] for row in result["checks"] if not row["passed"]}
-        self.assertIn("test_result_validated", failed)
+        self.assertIn("validated_candidates_match", failed)
         self.assertIn("test_result_installed", failed)
 
     def test_wrong_next_install_fails(self) -> None:

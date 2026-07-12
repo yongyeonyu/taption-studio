@@ -5,8 +5,8 @@
 - date: `2026-07-12`
 - validated candidate: `01.01.65 (197)`
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
-- installed app: `01.01.65 (197)`
-- release note: `docs/release_notes/RELEASE_v01.01.65.md`
+- installed app: `01.01.66 (198)`
+- release note: `docs/release_notes/RELEASE_v01.01.66.md`
 - completed baseline:
   `docs/validation_evidence/current_candidate_proof_v01.01.65.md`
 - live queue: `docs/planning_queue/ACTION_ITEMS.md`
@@ -14,11 +14,15 @@
 ### Source and build
 
 - `git diff --check`: PASS.
-- `Scripts/validate_version.sh`: `Version OK: 01.01.65`.
+- `Scripts/validate_version.sh`: `Version OK: 01.01.66`.
 - focused App Store/provenance automation: `43/43` PASS.
 - current screenshot XCUITest: `1/1` PASS.
 - generic Taption build and generic UI build-for-testing: PASS.
-- installed app metadata verified as `01.01.65 (197)`.
+- installed app metadata verified as `01.01.66 (198)`.
+- connected-iPad package resolve, build, one-time install and launch: PASS.
+- no-reinstall relaunch returned PID `27098` and the process remained present.
+- latest app-container event records `app_launched`, `version=01.01.66`,
+  `build=198`; this is runtime-entry evidence, not editor behavior proof.
 
 ### Current public-iPad visual proof
 
@@ -37,13 +41,14 @@
   into main with a complete disposition audit.
 - simulator destination/build reuse/privacy preflight, Xcode logger and
   interaction-threshold focused tests: `29/29` PASS.
-- active release snapshot audit tests: `5/5` PASS; current repository version,
-  build, next install, release note and baseline links pass `18/18` checks.
+- active release snapshot audit tests: `6/6` PASS; current repository version,
+  build, next install, release note and baseline links pass `20/20` checks.
 - retained physical scrub artifact re-analysis: PASS at mean `>=45fps` and
   `<=10ms/s`, actual `47.732fps` and `6.797ms/s`.
 - generic iOS build through the shared quiet logger: PASS.
-- no iPad install was performed for the script/document-only automation batch;
-  the next changed install remains `01.01.66 (198)` or later.
+- the later owner-requested download installed and launched `01.01.66 (198)`;
+  this install/launch proof does not replace the `01.01.65 (197)` behavior
+  baseline. The next changed install is `01.01.67 (199)` or later.
 
 ### Proof boundaries still open
 
