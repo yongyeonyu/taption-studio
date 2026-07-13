@@ -8,14 +8,14 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 
 - canonical branch: `main`
 - current source candidate: `01.02.21 (253)`
-- current release-source checkpoint: pending release commit; functional source
-  checkpoint `a6a27ad7b` is included
+- current release-source checkpoint: `3af7f90ee`; functional source checkpoint
+  `a6a27ad7b` is included
 - current candidate implementation: each resolved precision cut is split into the NLE timeline and its cut-aligned subtitle timing is published immediately; conflicting short captions are merged before cut-edge alignment, and expensive composition rebuild/undo registration is batched once at scan completion
 - latest device-validated candidate: `01.02.14 (246)` install/launch and focused cut-snap/packaging/popup-state tests PASS; real boundary-crossing popup plus full large-project clip-analysis visual/performance proof remain open
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
 - installed app checkpoint: `01.02.15 (247)` on iPad and iPhone; install/launch only, not behavior closure
-- latest TestFlight: `01.02.20 (252)` / `VALID` / `INTERNAL_ONLY`, delivery
-  UUID `e7522fdc-865f-4b76-945b-6f38b6a7a814`
+- latest TestFlight: `01.02.21 (253)` / `VALID` / `INTERNAL_ONLY`, delivery
+  UUID `bd91d3be-76d6-4f12-bd6b-2802f0b10aaa`
 - current candidate Auto Caption proof: focused connected-iPad tests `29/29`
   PASS; runtime automation `11/11` assertions, recognition progress visible at
   `0.12` and advanced to `0.28`, workflow failures `0`.
@@ -109,8 +109,9 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   iPhone internal-channel/Admin-off regression suite `6/6 PASS`; generic iOS
   build PASS. Evidence:
   `docs/validation_evidence/selective_stt2_turbo_20260713.md`.
-- The screenshot-reported receipt-materialization fix is in source candidate
-  `01.02.21 (253)`; `01.02.20 (252)` remains retained distribution proof only.
+- The screenshot-reported receipt-materialization fix is distributed in
+  `01.02.21 (253)` as `VALID / INTERNAL_ONLY`; physical menu/download and
+  recognition behavior proof remains open.
 - OPEN: run real Turbo download/prepare and same-media iPhone/high-tier-iPad
   recognition with selected-range/latency/final-track evidence. Public App
   Store enablement remains a separate owner decision.

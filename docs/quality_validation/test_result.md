@@ -3,12 +3,12 @@
 ## Current verification snapshot
 
 - date: `2026-07-13`
-- current source/release candidate: `01.02.21 (253)` with the verified StoreKit
-  STT2 visibility fallback and localized drag preview. Focused tests and generic
-  build pass; release distribution is pending. Physical install remains `01.02.15
+- current source/TestFlight candidate: `01.02.21 (253)` with the verified StoreKit
+  STT2 visibility fallback and localized drag preview. Focused tests, release
+  build, archive/export/upload and App Store processing pass. Physical install remains `01.02.15
   (247)` and the retained physical behavior baseline remains `01.02.14 (246)`.
-- current release-source checkpoint: pending release commit; functional source
-  checkpoint `a6a27ad7b` is included
+- current release-source checkpoint: `3af7f90ee`; functional source checkpoint
+  `a6a27ad7b` is included
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
 - connected iPhone: `C44AF739-127D-572D-AD83-417C7E879045`
 - installed app checkpoint: `01.02.15 (247)` on iPad and iPhone
@@ -238,8 +238,16 @@
   `ios/Reports/XCResult/testflight-01.02.21-253-focused.xcresult`.
 - Generic Release iOS build: PASS;
   `ios/Reports/Logs/testflight-generic-release-build-01.02.21-253.log`.
-- Archive/export/upload and App Store Connect processing are pending the clean
-  release-source checkpoint. No physical-device validation is claimed.
+- Archive/export: PASS,
+  `ios/Reports/Archives/Taption-01.02.21-253.xcarchive` and
+  `ios/Reports/TestFlightExport/01.02.21-253/Taption.ipa`.
+- IPA metadata: `01.02.21 (253)`, iPhone+iPad `[1,2]`, Apple Distribution
+  signed; SHA-256
+  `016f6c128ca7c083a1b73d159e86d2043db8cb0aa2fc0298633d10836f5673e9`.
+- Upload PASS; delivery UUID `bd91d3be-76d6-4f12-bd6b-2802f0b10aaa`;
+  App Store Connect `VALID / INTERNAL_ONLY`, errors `0`;
+  `ios/Reports/Logs/testflight-upload-01.02.21-253.log`.
+- No physical-device validation is claimed.
 
 ### Retained 01.02.20 TestFlight candidate
 
@@ -443,7 +451,7 @@
   failed runner output is not counted as product completion.
 - the historical `01.02.04 (236)` codec-inspection proof does not replace the
   full `01.01.65 (197)` behavior baseline. After the current `01.02.15 (247)`
-  physical installs, the next changed iPad/iPhone install is `01.02.20 (252)`
+  physical installs, the next changed iPad/iPhone install is `01.02.21 (253)`
   or later.
 
 ### Proof boundaries still open

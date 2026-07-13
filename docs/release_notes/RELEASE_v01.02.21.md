@@ -34,8 +34,18 @@ App build number: `253`
   `ios/Reports/XCResult/testflight-01.02.21-253-focused.xcresult`.
 - Generic Release iOS build: PASS;
   `ios/Reports/Logs/testflight-generic-release-build-01.02.21-253.log`.
-- Archive, export, upload and App Store Connect status are filled after the
-  release-source checkpoint.
+- Release-source checkpoint: `3af7f90ee`; functional checkpoint `a6a27ad7b`.
+- Archive: PASS,
+  `ios/Reports/Archives/Taption-01.02.21-253.xcarchive`.
+- Export: PASS,
+  `ios/Reports/TestFlightExport/01.02.21-253/Taption.ipa`.
+- IPA metadata: `01.02.21 (253)`, iPhone+iPad `[1,2]`, Apple Distribution
+  signed; SHA-256
+  `016f6c128ca7c083a1b73d159e86d2043db8cb0aa2fc0298633d10836f5673e9`.
+- Upload: PASS, delivery UUID
+  `bd91d3be-76d6-4f12-bd6b-2802f0b10aaa`,
+  `ios/Reports/Logs/testflight-upload-01.02.21-253.log`.
+- App Store Connect: `VALID` / `INTERNAL_ONLY`, errors `0`.
 
 ## Proof boundary
 

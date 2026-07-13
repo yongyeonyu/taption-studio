@@ -11,10 +11,10 @@ lives in `docs/archive_legacy/live_doc_full_snapshots_20260628/HANDOFF_full.md`.
 - scheme: `Taption`
 - bundle id: `com.taption.app`
 - canonical branch: `main`
-- current source/release candidate: `01.02.21 (253)`; release-source checkpoint is pending and includes functional checkpoint `a6a27ad7b`
+- current source/TestFlight candidate: `01.02.21 (253)`; release-source checkpoint `3af7f90ee` includes functional checkpoint `a6a27ad7b`
 - latest installed iPad/iPhone checkpoint: `01.02.15 (247)`; install/launch proof only
 - next changed iPad/iPhone physical install: `01.02.21 (253)` or later; install/behavior proof remains separate from distribution
-- latest TestFlight checkpoint: `01.02.20 (252)` / `VALID` / `INTERNAL_ONLY`, delivery UUID `e7522fdc-865f-4b76-945b-6f38b6a7a814`
+- latest TestFlight checkpoint: `01.02.21 (253)` / `VALID` / `INTERNAL_ONLY`, delivery UUID `bd91d3be-76d6-4f12-bd6b-2802f0b10aaa`
 - latest release tag: `v01.00.19`
 - active execution queue: `docs/planning_queue/ACTION_ITEMS.md`
 - agent workflow router: `docs/workflow_operations/AGENT_HARNESS.md`
@@ -29,6 +29,13 @@ evidence surfaces.
 
 2026-07-13:
 
+- `01.02.21 (253)` archive/export/upload completed from clean release-source
+  checkpoint `3af7f90ee`. App Store Connect reports `VALID` /
+  `INTERNAL_ONLY`, delivery UUID
+  `bd91d3be-76d6-4f12-bd6b-2802f0b10aaa`. The IPA is iPhone+iPad `[1,2]`,
+  Apple Distribution signed, SHA-256
+  `016f6c128ca7c083a1b73d159e86d2043db8cb0aa2fc0298633d10836f5673e9`.
+  Distribution does not close physical behavior gates.
 - Current source fixes the remaining iPhone STT2 TestFlight visibility cause:
   receipt URL classification no longer waits for a materialized file, and a
   verified StoreKit sandbox AppTransaction asynchronously unlocks the internal
@@ -39,7 +46,7 @@ evidence surfaces.
 - `docs/optimize2.md` was reconciled and deleted. The seven unprofiled axes now
   live only in `docs/planning_queue/ACTION_ITEMS.md`; local analyzer/audit tests
   pass, while physical performance and behavior gates remain open.
-- Current `01.02.20 (252)` source separates STT2 availability from hidden
+- Retained `01.02.20 (252)` source separated STT2 availability from hidden
   Admin Mode: the internal/TestFlight channel shows and permits the Turbo
   download/toggles on iPhone and iPad, while public App Store builds remain
   hidden and fail-closed. Version plus focused iPhone regression tests are
