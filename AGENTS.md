@@ -53,16 +53,16 @@
   - project: `ios/taption.xcodeproj`
   - scheme: `Taption`
   - bundle id: `com.taption.app`
-  - current source version: `01.02.16 (248)`
+  - current source version: `01.02.17 (249)`
   - current product-code checkpoint: iPhone Release, FCPXML assets project support and final LoRA pin are at the latest `main`; confirm the exact repository checkpoint with `git log -1`
-  - latest TestFlight checkpoint: `01.00.71` / build `128` (`VALID` / `INTERNAL_ONLY`)
-  - delivery UUID: `86bbc99c-7a85-4630-8220-7cde3ddc5aab`
-  - archive: `ios/Reports/Archives/Taption-01.00.71-128.xcarchive`
-  - export: `ios/Reports/TestFlightExport/01.00.71-128/Taption.ipa`
-  - upload log: `ios/Reports/Logs/testflight-upload-01.00.71-128.log`
-  - latest release note: `docs/release_notes/RELEASE_v01.02.16.md`
+  - latest TestFlight checkpoint: `01.02.17` / build `249` (`VALID` / `INTERNAL_ONLY`)
+  - delivery UUID: `47843da0-8727-4c3a-9bb0-428b4bc1ed3f`
+  - archive: `ios/Reports/Archives/Taption-01.02.17-249.xcarchive`
+  - export: `ios/Reports/TestFlightExport/01.02.17-249/Taption.ipa`
+  - upload log: `ios/Reports/Logs/testflight-upload-01.02.17-249.log`
+  - latest release note: `docs/release_notes/RELEASE_v01.02.17.md`
   - latest installed checkpoint: `01.02.15 (247)` on the connected iPad and iPhone; this docs/optimization-worklist cleanup build passed generic/device builds and install/launch, while behavior truth remains the `01.02.14 (246)` focused proof and the real boundary-crossing popup/full large-project analysis gates remain open; exact Git checkpoint는 `git log -1`로 확인
-  - next iPad/iPhone physical install: `01.02.16 (248)`; current iPad is away and both physical devices are unavailable, so current-session proof is simulator/build only
+  - next iPad/iPhone physical install: `01.02.17 (249)`; TestFlight delivery is VALID, while physical install/launch/behavior proof remains separate
   - current cut-analysis contract: each resolved precision boundary is applied to the lightweight NLE timeline immediately so completed clips appear before the full scan finishes; expensive composition rebuild and undo registration are batched once at completion.
   - next performance implementation is NOT started: interactive drag/move/resize should use a visible-window local preview overlay, keep the full subtitle document immutable during the gesture, and perform one global reconciliation/commit on release. Cancellation discards the overlay without a document mutation.
   - long-running analysis must not keep all truth only in volatile preview state: resolved cut records remain incrementally durable, while offscreen derived layout/cache/composition work is deferred to a bounded batch or completion.
@@ -176,8 +176,8 @@
   visible-window pruning을 우선한다.
 
 ## 검증 상태 요약
-- 최신 release proof는 `docs/quality_validation/test_result.md`와 `docs/release_notes/RELEASE_v01.02.16.md`를 source of truth로 본다.
-- `01.02.16 (248)` source/simulator proof, `01.02.15 (247)` install evidence,
+- 최신 release proof는 `docs/quality_validation/test_result.md`와 `docs/release_notes/RELEASE_v01.02.17.md`를 source of truth로 본다.
+- `01.02.17 (249)` TestFlight distribution proof, `01.02.16 (248)` source/simulator proof, `01.02.15 (247)` install evidence,
   and retained `01.02.14 (246)` behavior evidence:
   - `git diff --check` PASS
   - `Scripts/validate_version.sh` PASS
@@ -188,8 +188,10 @@
     tests `42/42 PASS`; iPad Canvas UI smoke `1/1 PASS`
   - final LoRA hash `c32ba64257a9dc46...`; Python `6/6`, Swift Package `1/1`,
     iPad simulator Swift parity/layout `45/45`, FCPXML manifest pin `4/4` PASS
+  - TestFlight archive/export/upload PASS; App Store Connect `VALID` /
+    `INTERNAL_ONLY`, delivery UUID `47843da0-8727-4c3a-9bb0-428b4bc1ed3f`
   - iPad 및 iPhone build/install/launch와 installed metadata `01.02.15 (247)` PASS
-  - physical `01.02.16 (248)` install/launch/visual proof is OPEN
+  - physical `01.02.17 (249)` install/launch/visual proof is OPEN
   - real boundary-crossing popup 및 full large-project Clip Analysis의 시각/
     성능/SRT overlap-zero proof는 OPEN
 - 아래 항목은 유지되는 과거 release/performance reference다.
@@ -208,13 +210,14 @@
   - install/launch: `ios/Reports/Logs/device-build.log`, `ios/Reports/Logs/device-install.log`, `ios/Reports/Logs/device-launch.log`
 - 최신 UI regression proof는 `01.00.40 (96)` 빌드 위의 C126/playhead live-projection detachment guard proof다.
   - 핵심 fields: time widget applied width min `108.0`, measured max `100.5`, subtitle preview applied width min `240.0`, subtitle preview measured max `227.5`, applied-below-measured `0/0`, handle-line desync max `0.0px`, grip-line desync max `0.0px`, handle rail violation `0`, idle grip detach `0`, current-session detachment event `0`.
-- TestFlight delivery proof는 build `128` 기준이다:
-  - archive: `ios/Reports/Archives/Taption-01.00.71-128.xcarchive`
-  - export: `ios/Reports/TestFlightExport/01.00.71-128/Taption.ipa`
-  - delivery UUID: `86bbc99c-7a85-4630-8220-7cde3ddc5aab`
-- 이전 01.00.13 build 48은 edit-mode 안정성 비교용 과거 reference로 유지한다. active local/device behavior truth는 각 live item의 최신 connected-iPad proof를 따르며, latest TestFlight accepted build는 `01.00.71 (128)`이다.
+- TestFlight delivery proof는 build `249` 기준이다:
+  - archive: `ios/Reports/Archives/Taption-01.02.17-249.xcarchive`
+  - export: `ios/Reports/TestFlightExport/01.02.17-249/Taption.ipa`
+  - delivery UUID: `47843da0-8727-4c3a-9bb0-428b4bc1ed3f`
+- 이전 01.00.13 build 48은 edit-mode 안정성 비교용 과거 reference로 유지한다. active local/device behavior truth는 각 live item의 최신 connected-iPad proof를 따르며, latest TestFlight accepted build는 `01.02.17 (249)`이다.
 - build/install/upload proof와 실제 UX behavior proof는 분리한다. 사용자가 keyboard hide, overwrite popup, playback hitch, playhead/editor cursor sync 문제를 새로 보고하면 최신 direct iPad automation/input log와 artifact를 먼저 본다.
-- 남은 큰 제품 결정은 paid App Store metadata/privacy/screenshot closeout, iPad portrait refinement, iPhone roadmap이다.
+- 남은 큰 제품 결정은 paid App Store metadata/privacy/screenshot closeout,
+  iPad portrait refinement, iPhone/iPad physical behavior proof다.
 
 ## 기본 작업 원칙
 - 사용자가 명시적으로 다른 지시를 하지 않는 한 한 번에 한 작업만 처리한다.

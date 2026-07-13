@@ -3,16 +3,32 @@
 ## Current verification snapshot
 
 - date: `2026-07-13`
-- validated candidate: `01.02.16 (248)` for source/build/simulator; physical install remains `01.02.15 (247)` and behavior baseline remains `01.02.14 (246)`
+- validated candidate: `01.02.17 (249)` for TestFlight distribution; source/simulator behavior is `01.02.16 (248)`, physical install remains `01.02.15 (247)`, and behavior baseline remains `01.02.14 (246)`
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
 - connected iPhone: `C44AF739-127D-572D-AD83-417C7E879045`
 - installed apps: iPad and iPhone `01.02.15 (247)`
-- release note: `docs/release_notes/RELEASE_v01.02.16.md`
+- release note: `docs/release_notes/RELEASE_v01.02.17.md`
 - completed baseline:
   `docs/validation_evidence/current_candidate_proof_v01.01.65.md`
 - live queue: `docs/planning_queue/ACTION_ITEMS.md`
 
-### Current 01.02.16 source and simulator delta
+### Current 01.02.17 TestFlight distribution
+
+- version validation: `Version OK: 01.02.17`; target family `1,2`.
+- Generic Release build PASS:
+  `ios/Reports/Logs/testflight-generic-release-build-01.02.17-249.log`.
+- archive/export PASS:
+  `ios/Reports/Archives/Taption-01.02.17-249.xcarchive` and
+  `ios/Reports/TestFlightExport/01.02.17-249/Taption.ipa`.
+- IPA metadata: `01.02.17 (249)`, iPhone+iPad `[1,2]`, Apple Distribution
+  signed; SHA-256
+  `49613550380ff668d0961554a0514f411c6a02fa8c8cd0e91e8f8a3763e77259`.
+- upload PASS; delivery UUID `47843da0-8727-4c3a-9bb0-428b4bc1ed3f`;
+  App Store Connect `VALID` / `INTERNAL_ONLY`, errors `0`.
+- This is distribution proof only; physical install/launch and live behavior
+  remain OPEN.
+
+### Retained 01.02.16 source and simulator delta
 
 - iPad+iPhone Release target, Phone overlay menu/X/three-row layout, canonical
   FCPXML plus sibling assets, actual confirmed-cut clip splitting and Release
@@ -134,7 +150,7 @@
   failed runner output is not counted as product completion.
 - the historical `01.02.04 (236)` codec-inspection proof does not replace the
   full `01.01.65 (197)` behavior baseline. After the current `01.02.15 (247)`
-  installs, the next changed iPad install is `01.02.16 (248)` or later.
+  physical installs, the next changed iPad/iPhone install is `01.02.17 (249)`.
 
 ### Proof boundaries still open
 

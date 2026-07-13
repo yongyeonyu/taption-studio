@@ -11,10 +11,10 @@ lives in `docs/archive_legacy/live_doc_full_snapshots_20260628/HANDOFF_full.md`.
 - scheme: `Taption`
 - bundle id: `com.taption.app`
 - canonical branch: `main`
-- current source checkpoint: `01.02.16 (248)`; final commit for iPhone Release and FCPXML assets project support is confirmed with `git log -1`
+- current source checkpoint: `01.02.17 (249)`; TestFlight distribution commit is confirmed with `git log -1`
 - latest installed iPad/iPhone checkpoint: `01.02.15 (247)`; install/launch proof only
-- next changed iPad/iPhone physical install: `01.02.16 (248)`; both devices are currently unavailable and the iPad is away
-- latest TestFlight checkpoint: `01.00.71 (128)` / `VALID` / `INTERNAL_ONLY`
+- next changed iPad/iPhone physical install: `01.02.17 (249)`
+- latest TestFlight checkpoint: `01.02.17 (249)` / `VALID` / `INTERNAL_ONLY`, delivery UUID `47843da0-8727-4c3a-9bb0-428b4bc1ed3f`
 - latest release tag: `v01.00.19`
 - active execution queue: `docs/planning_queue/ACTION_ITEMS.md`
 - agent workflow router: `docs/workflow_operations/AGENT_HARNESS.md`
@@ -29,6 +29,10 @@ evidence surfaces.
 
 2026-07-13:
 
+- `01.02.17 (249)` iPhone+iPad archive/export/upload completed. App Store
+  Connect reports `VALID` / `INTERNAL_ONLY`, delivery UUID
+  `47843da0-8727-4c3a-9bb0-428b4bc1ed3f`. Distribution does not close physical
+  install, Help/Auto Caption or live project round-trip behavior gates.
 - `01.02.16 (248)` adds iPhone to Release with shared behavior and Phone-only
   layout, adds the top-left hamburger menu and persistent top-right video X,
   and makes `<VideoName>.fcpxml` plus `<VideoName>.assets/` the sole project
