@@ -765,6 +765,7 @@ struct EditorCanvasView: View {
                         "hardwareKeyboard \(isHardwareKeyboardConnected ? 1 : 0) | "
                             + "layoutKeyboardHeight \(Int(layoutKeyboardHeight.rounded())) | "
                             + "uiMode \(editorUIMode?.logValue ?? "fallback") | "
+                            + "textEntryMode \(editorTextEntryMode.rawValue) | "
                             + "editing \(editorMode.isEditing ? 1 : 0)"
                     )
                     .allowsHitTesting(false)

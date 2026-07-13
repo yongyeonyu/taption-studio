@@ -6,8 +6,8 @@ extension EditorCanvasView {
     func beginSubtitleEditorTextEditing(_ segmentID: UUID) {
         beginSubtitleEditorTextEditing(
             segmentID,
-            syncPlayback: !isPlaying,
-            recenterSelection: !isPlaying
+            syncPlayback: false,
+            recenterSelection: false
         )
     }
 

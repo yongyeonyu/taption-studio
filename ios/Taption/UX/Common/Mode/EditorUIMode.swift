@@ -10,6 +10,28 @@ nonisolated enum EditorKeyboardLayoutPolicy {
     }
 }
 
+nonisolated enum EditorTextEntryMode: String, Equatable, Sendable {
+    case normal
+    case softwareKeyboardEditing = "software_keyboard_editing"
+    case hardwareKeyboardEditing = "hardware_keyboard_editing"
+
+    static func resolve(
+        isEditingOrRetaining: Bool,
+        isHardwareKeyboardActive: Bool
+    ) -> Self {
+        guard isEditingOrRetaining else { return .normal }
+        return isHardwareKeyboardActive ? .hardwareKeyboardEditing : .softwareKeyboardEditing
+    }
+
+    var allowsTouchWidgetDoubleTapEditingEntry: Bool {
+        self != .hardwareKeyboardEditing
+    }
+
+    var usesSoftwareKeyboardLayout: Bool {
+        self == .softwareKeyboardEditing
+    }
+}
+
 nonisolated enum EditorUIMode: Equatable, Sendable {
     case landscapeNormal
     case landscapeEditing

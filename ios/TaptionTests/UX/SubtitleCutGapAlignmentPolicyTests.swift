@@ -48,18 +48,19 @@ struct SubtitleCutGapAlignmentPolicyTests {
         #expect(result.midpointAlignedGapCount == 0)
     }
 
-    @Test func OneSecondGapIsNotClosed() {
+    @Test func ThreeSecondGapIsClosedAtExactCut() {
         let result = align(
             leftEnd: 30,
-            rightStart: 60,
-            exactCutFrames: [45],
+            rightStart: 120,
+            exactCutFrames: [75],
             speechRanges: [WaveformSpeechRange(start: 0, end: 1.3)]
         )
 
-        #expect(frameRange(result.subtitles[0]).upperBound == 30)
-        #expect(frameRange(result.subtitles[1]).lowerBound == 60)
-        #expect(!result.didChange)
-        #expect(result.closedGapCount == 0)
+        #expect(frameRange(result.subtitles[0]).upperBound == 75)
+        #expect(frameRange(result.subtitles[1]).lowerBound == 75)
+        #expect(result.didChange)
+        #expect(result.closedGapCount == 1)
+        #expect(result.cutAlignedGapCount == 1)
     }
 
     @Test func OpposingExactEdgesRemainImmutable() {
@@ -114,14 +115,14 @@ struct SubtitleCutGapAlignmentPolicyTests {
             SubtitleSegment(
                 index: 2,
                 start: FrameClockSync.time(for: rightStart, fps: fps),
-                end: 3,
+                end: FrameClockSync.time(for: max(rightStart + 30, 150), fps: fps),
                 text: "Right"
             )
         ]
         return SubtitleCutGapAlignmentPolicy.align(
             source,
             fps: fps,
-            totalFrames: 90,
+            totalFrames: max(180, rightStart + 60),
             exactCutFrames: exactCutFrames,
             speechRanges: speechRanges,
             nearbyCutSnapThresholdFrames: 0,

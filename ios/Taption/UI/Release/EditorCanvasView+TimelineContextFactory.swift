@@ -80,7 +80,7 @@ extension EditorCanvasView {
             isPlaying: isPlaying,
             playbackClockIsPlaying: playbackClockIsPlaying,
             isSelectedSubtitleLoopPlaybackActive: isSelectedSubtitleLoopPlaybackActive,
-            editingSubtitleID: editingTimelineSubtitleID,
+            editingSubtitleID: editingTimelineSubtitleID ?? editingSubtitleEditorID,
             focusedEditingSubtitleID: focusedTimelineSubtitleID,
             editorUIMode: editorUIMode,
             keepsTouchWidgetVisibleDuringEditing: isPortraitIntegratedEditMode,
@@ -178,9 +178,12 @@ extension EditorCanvasView {
             },
             onFocusViewportCenterFrame: scrubGlobalCanvasTimelineNavigation,
             onTrackpadTouchShouldDismissEditing: endInlineTextEditingForTouchWidgetTouch,
-            onTrackpadDoubleTap: { frame in
-                beginTrackpadSubtitleTextEditing(at: frame)
-            },
+                    onTrackpadDoubleTap: { frame in
+                        handleTrackpadDoubleTapTextEntry(
+                            at: frame,
+                            source: "timeline_context"
+                        )
+                    },
             onTrackpadTwoFingerSliceTriggered: requestTrackpadTwoFingerSlice,
             onTrackpadTwoFingerTapTriggered: requestTrackpadTabTiming,
             onTrackpadTwoFingerSliceVisualOffsetChanged: updateTrackpadSliceVisualOffset,

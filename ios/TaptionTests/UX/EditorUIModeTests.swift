@@ -139,4 +139,24 @@ struct EditorUIModeTests {
         #expect(EditorUIMode.portraitNormal.logValue == "portrait_normal")
         #expect(EditorUIMode.portraitEditing.logValue == "portrait_editing")
     }
+
+    @Test func textEntryModeSeparatesNormalSoftwareAndHardwareOwnership() {
+        #expect(EditorTextEntryMode.resolve(
+            isEditingOrRetaining: false,
+            isHardwareKeyboardActive: false
+        ) == .normal)
+        #expect(EditorTextEntryMode.resolve(
+            isEditingOrRetaining: true,
+            isHardwareKeyboardActive: false
+        ) == .softwareKeyboardEditing)
+        #expect(EditorTextEntryMode.resolve(
+            isEditingOrRetaining: true,
+            isHardwareKeyboardActive: true
+        ) == .hardwareKeyboardEditing)
+
+        #expect(EditorTextEntryMode.softwareKeyboardEditing.allowsTouchWidgetDoubleTapEditingEntry)
+        #expect(!EditorTextEntryMode.hardwareKeyboardEditing.allowsTouchWidgetDoubleTapEditingEntry)
+        #expect(EditorTextEntryMode.softwareKeyboardEditing.usesSoftwareKeyboardLayout)
+        #expect(!EditorTextEntryMode.hardwareKeyboardEditing.usesSoftwareKeyboardLayout)
+    }
 }

@@ -556,10 +556,12 @@ extension EditorCanvasView {
                 ?? (editingSubtitleEditorID != nil ? .subtitleEditor : nil)
             let hasKeyboardNavigationContext = resolvedKeyboardNavigationMode != nil
                 || textInputNavigationController.shouldRouteSpecialNavigationToTextEditing
-            let suppressesInlineTextFocusAcquisition = suppressTimelineInlineTextFocusDuringUserNavigation || isPlaying
+            let suppressesInlineTextFocusAcquisition = suppressTimelineInlineTextFocusDuringUserNavigation
+                || isPlaying
+                || editingSubtitleEditorID != nil
             let focusedTimelineSubtitleID = KeyboardNavigationOverlayPolicy.focusedTimelineSubtitleID(
                 explicitFocusTargetID: subtitleEditTextFocusTargetID,
-                editingSubtitleID: editingTimelineSubtitleID,
+                editingSubtitleID: editingTimelineSubtitleID ?? editingSubtitleEditorID,
                 suppressesFocusAcquisition: suppressesInlineTextFocusAcquisition,
                 hasPendingExplicitKeyboardHide: textInputNavigationController.hasPendingExplicitKeyboardHide,
                 hasFocusedTextInputRegistration: textInputNavigationController.hasFocusedTextInputRegistration
@@ -612,7 +614,7 @@ extension EditorCanvasView {
                     isPlaying: isPlaying,
                     playbackClockIsPlaying: playbackClockIsPlaying,
                     isSelectedSubtitleLoopPlaybackActive: isSelectedSubtitleLoopPlaybackActive,
-                    editingSubtitleID: editingTimelineSubtitleID,
+                    editingSubtitleID: editingTimelineSubtitleID ?? editingSubtitleEditorID,
                     focusedEditingSubtitleID: focusedTimelineSubtitleID,
                     editorUIMode: editorUIMode,
                     keepsTouchWidgetVisibleDuringEditing: isPortraitIntegratedEditMode,
@@ -708,7 +710,10 @@ extension EditorCanvasView {
                     onFocusViewportCenterFrame: scrubGlobalCanvasTimelineNavigation,
                     onTrackpadTouchShouldDismissEditing: endInlineTextEditingForTouchWidgetTouch,
                     onTrackpadDoubleTap: { frame in
-                        beginTrackpadSubtitleTextEditing(at: frame)
+                        handleTrackpadDoubleTapTextEntry(
+                            at: frame,
+                            source: "embedded_timeline_widget"
+                        )
                     },
                     onTrackpadTwoFingerSliceTriggered: requestTrackpadTwoFingerSlice,
                     onTrackpadTwoFingerTapTriggered: requestTrackpadTabTiming,

@@ -157,3 +157,38 @@ enum WhisperRecognitionMenuPresentation {
         return nil
     }
 }
+
+enum STTRecognitionPopupTapAction: Equatable {
+    case startRecognition
+    case setSTT2(Bool)
+    case promptSTT1Download
+    case promptSTT2Download
+}
+
+enum STTRecognitionPopupModelRowAction: String, Equatable, Sendable {
+    case download
+    case update
+    case cancel
+    case delete
+}
+
+enum STTRecognitionPopupInteractionPolicy {
+    static func startTap(state: WhisperRecognitionMenuState) -> STTRecognitionPopupTapAction {
+        state.isSelectedModelInstalled ? .startRecognition : .promptSTT1Download
+    }
+
+    static func stt2Tap(enabled: Bool, state: WhisperRecognitionMenuState) -> STTRecognitionPopupTapAction {
+        enabled && !state.isSTT2TurboInstalled ? .promptSTT2Download : .setSTT2(enabled)
+    }
+
+    static func modelRowActions(
+        isInstalled: Bool,
+        isDownloading: Bool,
+        hasUpdate: Bool
+    ) -> [STTRecognitionPopupModelRowAction] {
+        if isDownloading { return [.cancel] }
+        if hasUpdate { return [.update, .delete] }
+        if isInstalled { return [.delete] }
+        return [.download]
+    }
+}

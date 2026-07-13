@@ -1350,6 +1350,19 @@ struct NLEClipStripView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .simultaneousGesture(
+                SpatialTapGesture()
+                    .onEnded { value in
+                        onSelectClip(block.id)
+                        let targetFrame = NLEClipTapSeekPolicy.targetFrame(
+                            localX: value.location.x,
+                            visualWidth: visualWidth,
+                            startFrame: block.timelineStartFrame,
+                            endFrame: block.timelineEndFrame
+                        )
+                        onEdgeAutoScrollFrameNudge(targetFrame, true)
+                    }
+            )
             .simultaneousGesture(clipMoveDragGesture(block: block, visualWidth: visualWidth))
             .accessibilityLabel(block.displayName)
             .accessibilityValue(block.isSelected ? "Selected clip, drag left or right to move" : "Clip")

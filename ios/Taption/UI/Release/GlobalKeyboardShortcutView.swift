@@ -157,7 +157,7 @@ nonisolated enum GlobalKeyboardShortcutRouteClassifier {
         let modifiers = input.modifiers
 
         if keyCode == .keyboardDeleteOrBackspace || keyCode == .keyboardDeleteForward {
-            if modifiers.contains(.control) {
+            if modifiers.intersection([.shift, .alternate, .command]).isEmpty {
                 return .handled("delete_selected")
             }
         }

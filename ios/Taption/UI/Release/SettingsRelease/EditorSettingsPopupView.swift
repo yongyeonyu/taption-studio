@@ -107,7 +107,6 @@ struct EditorSettingsPopupView: View {
     @State var selectedCategory: SettingsCategory = .control
     @State var didApplyInitialNavigation = false
     // Owner-approved commercial-NLE UX candidate: keyboard shortcuts help.
-    @State var isKeyboardShortcutsHelpPresented = false
 
     private var visibleCategories: [SettingsCategory] {
         if showsVoiceSettings {
@@ -268,13 +267,6 @@ struct EditorSettingsPopupView: View {
             }
             if isWaveformVADAdvancedPresented {
                 waveformVADAdvancedOverlay
-            }
-
-            if isKeyboardShortcutsHelpPresented {
-                KeyboardShortcutsHelpView {
-                    isKeyboardShortcutsHelpPresented = false
-                }
-                .zIndex(90)
             }
 
             if isSaveConfirmationPresented {

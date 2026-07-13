@@ -1,6 +1,38 @@
 import SwiftUI
 
 extension EditorCanvasView {
+    var editorTextEntryMode: EditorTextEntryMode {
+        EditorTextEntryMode.resolve(
+            isEditingOrRetaining: editorMode.isEditing
+                || isSubtitleEditorTextFocused
+                || isTimelineSubtitleTextFocused
+                || textInputNavigationController.hasAnyActiveTextInputRegistration
+                || textInputNavigationController.isKeyboardRetentionActive
+                || textInputNavigationController.shouldRouteSpecialNavigationToTextEditing,
+            isHardwareKeyboardActive: isHardwareKeyboardConnected
+        )
+    }
+
+    func handleTrackpadDoubleTapTextEntry(
+        at frame: Int,
+        source: String
+    ) {
+        guard editorTextEntryMode.allowsTouchWidgetDoubleTapEditingEntry else {
+            logEditorInteractionTrace(
+                action: "trackpad_double_tap_text_entry",
+                phase: "blocked_hardware_keyboard_mode",
+                source: source,
+                fields: [
+                    "target_frame": .int(frame),
+                    "text_entry_mode": .string(editorTextEntryMode.rawValue)
+                ],
+                flush: true
+            )
+            return
+        }
+        beginTrackpadSubtitleTextEditing(at: frame)
+    }
+
     var layoutKeyboardHeight: CGFloat {
         EditorKeyboardLayoutPolicy.effectiveSoftwareKeyboardHeight(
             measuredHeight: keyboardHeight,

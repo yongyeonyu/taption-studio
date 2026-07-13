@@ -204,4 +204,32 @@ struct BottomMenuPresentationTests {
             ) == "Small Multilingual"
         )
     }
+
+    @Test func sttPopupPromptsForMissingModelsAndExposesPerRowActions() {
+        let missing = WhisperRecognitionMenuState(selectedModelID: .smallMultilingual)
+        #expect(STTRecognitionPopupInteractionPolicy.startTap(state: missing) == .promptSTT1Download)
+        #expect(STTRecognitionPopupInteractionPolicy.stt2Tap(enabled: true, state: missing) == .promptSTT2Download)
+
+        let installed = WhisperRecognitionMenuState(
+            selectedModelID: .smallMultilingual,
+            installedModelIDs: [.smallMultilingual, .largeV3TurboSTT2]
+        )
+        #expect(STTRecognitionPopupInteractionPolicy.startTap(state: installed) == .startRecognition)
+        #expect(STTRecognitionPopupInteractionPolicy.stt2Tap(enabled: true, state: installed) == .setSTT2(true))
+        #expect(STTRecognitionPopupInteractionPolicy.modelRowActions(
+            isInstalled: false,
+            isDownloading: false,
+            hasUpdate: false
+        ) == [.download])
+        #expect(STTRecognitionPopupInteractionPolicy.modelRowActions(
+            isInstalled: false,
+            isDownloading: true,
+            hasUpdate: false
+        ) == [.cancel])
+        #expect(STTRecognitionPopupInteractionPolicy.modelRowActions(
+            isInstalled: true,
+            isDownloading: false,
+            hasUpdate: true
+        ) == [.update, .delete])
+    }
 }

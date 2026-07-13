@@ -263,34 +263,14 @@ struct STTRecognitionPopupView: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.appUILocalization) private var appUILocalization
+    @State private var guidance: STTPopupGuidance?
 
     private var selectedDescriptor: WhisperRecognitionModelDescriptor? {
         WhisperRecognitionModelCatalog.descriptor(for: state.selectedModelID)
     }
 
     private var canStartRecognition: Bool {
-        WhisperRecognitionMenuPresentation.canStartRecognition(state)
-    }
-
-    private var isModelOperationBusy: Bool {
-        switch state.phase {
-        case .downloading, .deleting:
-            return true
-        case .recognizing, .idle, .installed, .cancelled, .failed:
-            return false
-        }
-    }
-
-    private var isDownloadingSelectedModel: Bool {
-        state.phase == .downloading
-    }
-
-    private var selectedModelCanDownload: Bool {
-        WhisperRecognitionMenuPresentation.canDownloadModel(state.selectedModelID)
-    }
-
-    private var selectedModelCanDelete: Bool {
-        selectedDescriptor != nil
+        state.isSelectedModelInstalled && !state.phase.isBusy
     }
 
     var body: some View {
@@ -303,20 +283,18 @@ struct STTRecognitionPopupView: View {
                 header
                 sectionTitle("Whisper Model")
                 modelRows
-                sectionTitle("Model Files")
-                modelFileControls
                 if showsSTT2CandidateControls {
-                    sectionTitle("STT2 Turbo")
-                    stt2ModelControls
+                    sectionTitle("STT2 Turbo Whisper Model")
+                    stt2ModelRow
                 }
                 sectionTitle(appUILocalization.text(key: "menu.stt", source: AppUIStrings.sttMenuTitle))
                 if showsSTT2CandidateControls {
                     stt2Controls
                 }
-                recognitionControls
                 sectionTitle(AppUIStrings.sttSubtitleTimingSectionTitle)
                 subtitleTimingControls
                 statusPanel
+                recognitionControls
             }
             .padding(horizontalSizeClass == .compact ? 14 : 18)
             .frame(width: popupWidth, alignment: .topLeading)
@@ -330,6 +308,28 @@ struct STTRecognitionPopupView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("popup.stt_recognition")
+        .onAppear {
+            UIDevice.current.isBatteryMonitoringEnabled = true
+        }
+        .alert(item: $guidance) { guidance in
+            Alert(
+                title: Text(guidance.title),
+                message: Text(guidance.message),
+                primaryButton: .default(Text("OK")) {
+                    switch guidance.action {
+                    case .downloadSTT1:
+                        onDownloadModel()
+                    case .downloadSTT2:
+                        onDownloadSTT2TurboModel()
+                    case .acknowledge:
+                        break
+                    }
+                },
+                secondaryButton: guidance.action == .acknowledge
+                    ? .cancel(Text("Close"))
+                    : .cancel()
+            )
+        }
     }
 
     private var header: some View {
@@ -361,66 +361,32 @@ struct STTRecognitionPopupView: View {
     private var modelRows: some View {
         VStack(spacing: 6) {
             ForEach(WhisperRecognitionModelCatalog.primaryDescriptors, id: \.id) { descriptor in
-                STTPopupRowButton(
+                STTManagedModelRow(
                     title: descriptor.displayName,
                     subtitle: descriptor.gate.rawValue,
-                    systemImage: descriptor.id == state.selectedModelID ? "checkmark.circle.fill" : "circle",
                     isSelected: descriptor.id == state.selectedModelID,
                     trailingText: modelRowTrailingText(for: descriptor),
-                    action: {
+                    isInstalled: state.installedModelIDs.contains(descriptor.id),
+                    isDownloading: state.phase == .downloading
+                        && !isDownloadingSTT2Turbo
+                        && descriptor.id == state.selectedModelID,
+                    canDownload: WhisperRecognitionMenuPresentation.canDownloadModel(descriptor.id),
+                    isBusy: state.phase.isBusy || state.isRecognitionRunning,
+                    hasUpdate: state.modelInstallInfosByID[descriptor.id]?.isUpdateAvailable == true,
+                    onSelect: { onSelectModel(descriptor.id) },
+                    onDownload: {
                         onSelectModel(descriptor.id)
+                        onDownloadModel()
+                    },
+                    onUpdate: {
+                        onSelectModel(descriptor.id)
+                        onUpdateModel()
+                    },
+                    onCancel: onCancelDownload,
+                    onDelete: {
+                        onSelectModel(descriptor.id)
+                        onDeleteModel()
                     }
-                )
-            }
-        }
-    }
-
-    private var modelFileControls: some View {
-        VStack(spacing: 8) {
-            if isDownloadingSelectedModel {
-                let visibleProgress = min(max(state.progressFraction, 0.02), 1)
-                VStack(alignment: .leading, spacing: 5) {
-                    ProgressView(value: visibleProgress)
-                        .progressViewStyle(.linear)
-                        .tint(Color.pink)
-                        .accessibilityIdentifier("progress.stt_popup_model_download")
-                    Text("Download \(Int((visibleProgress * 100).rounded()))%")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(Color.pink)
-                }
-            }
-            HStack(spacing: 8) {
-                STTPopupCommandButton(
-                    title: "Download",
-                    systemImage: "arrow.down.circle",
-                    isEnabled: selectedModelCanDownload
-                        && !isModelOperationBusy
-                        && !state.isRecognitionRunning
-                        && !state.isSelectedModelInstalled,
-                    action: onDownloadModel
-                )
-                if state.isSelectedModelUpdateAvailable {
-                    STTPopupCommandButton(
-                        title: "Update",
-                        systemImage: "arrow.triangle.2.circlepath",
-                        isEnabled: selectedModelCanDownload
-                            && !isModelOperationBusy
-                            && !state.isRecognitionRunning,
-                        action: onUpdateModel
-                    )
-                }
-                STTPopupCommandButton(
-                    title: "Cancel",
-                    systemImage: "xmark.circle",
-                    isEnabled: isDownloadingSelectedModel,
-                    action: onCancelDownload
-                )
-                STTPopupCommandButton(
-                    title: "Delete",
-                    systemImage: "trash",
-                    isEnabled: selectedModelCanDelete && !isModelOperationBusy && !state.isRecognitionRunning,
-                    isDestructive: true,
-                    action: onDeleteModel
                 )
             }
         }
@@ -431,10 +397,18 @@ struct STTRecognitionPopupView: View {
             STTPopupCommandButton(
                 title: "Start",
                 systemImage: "waveform.badge.mic",
-                isEnabled: canStartRecognition,
+                isEnabled: !state.phase.isBusy,
+                showsDisabledAppearance: !canStartRecognition,
                 action: {
-                    onStartRecognition()
-                    onDismiss()
+                    switch STTRecognitionPopupInteractionPolicy.startTap(state: state) {
+                    case .startRecognition:
+                        onStartRecognition()
+                        onDismiss()
+                    case .promptSTT1Download:
+                        guidance = .missingSTT1(selectedModelName: selectedDescriptor?.displayName ?? "Whisper")
+                    case .setSTT2, .promptSTT2Download:
+                        break
+                    }
                 }
             )
             STTPopupCommandButton(
@@ -459,26 +433,23 @@ struct STTRecognitionPopupView: View {
         .accessibilityIdentifier("button.stt_popup.align_cuts_and_gaps")
     }
 
-    private var stt2ModelControls: some View {
-        HStack(spacing: 8) {
-            Text(state.isSTT2TurboInstalled ? "Turbo ready" : "Turbo not installed")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
-            Spacer(minLength: 6)
-            STTPopupCommandButton(
-                title: "Download",
-                systemImage: "arrow.down.circle",
-                isEnabled: !state.isSTT2TurboInstalled && !state.phase.isBusy,
-                action: onDownloadSTT2TurboModel
-            )
-            STTPopupCommandButton(
-                title: "Delete",
-                systemImage: "trash",
-                isEnabled: state.isSTT2TurboInstalled && !state.phase.isBusy,
-                isDestructive: true,
-                action: onDeleteSTT2TurboModel
-            )
-        }
+    private var stt2ModelRow: some View {
+        STTManagedModelRow(
+            title: "Large V3 Turbo",
+            subtitle: "STT2 · 632 MB",
+            isSelected: false,
+            trailingText: state.isSTT2TurboInstalled ? "Downloaded" : nil,
+            isInstalled: state.isSTT2TurboInstalled,
+            isDownloading: isDownloadingSTT2Turbo,
+            canDownload: true,
+            isBusy: state.phase.isBusy || state.isRecognitionRunning,
+            hasUpdate: false,
+            onSelect: {},
+            onDownload: onDownloadSTT2TurboModel,
+            onUpdate: {},
+            onCancel: onCancelDownload,
+            onDelete: onDeleteSTT2TurboModel
+        )
     }
 
     private var stt2Controls: some View {
@@ -487,7 +458,16 @@ struct STTRecognitionPopupView: View {
                 "Use STT2",
                 isOn: Binding(
                     get: { state.usesSTT2Candidate },
-                    set: onToggleSTT2Candidate
+                    set: { enabled in
+                        switch STTRecognitionPopupInteractionPolicy.stt2Tap(enabled: enabled, state: state) {
+                        case .promptSTT2Download:
+                            guidance = .missingSTT2
+                        case .setSTT2(let resolvedEnabled):
+                            onToggleSTT2Candidate(resolvedEnabled)
+                        case .startRecognition, .promptSTT1Download:
+                            break
+                        }
+                    }
                 )
             )
             .accessibilityIdentifier("toggle.stt_popup.use_stt2")
@@ -496,20 +476,47 @@ struct STTRecognitionPopupView: View {
                 "Full STT2 Comparison",
                 isOn: Binding(
                     get: { state.usesFullSTT2Comparison },
-                    set: onToggleSTT2FullComparison
+                    set: { enabled in
+                        if enabled && !state.isSTT2TurboInstalled {
+                            guidance = .missingSTT2
+                        } else if enabled, let reason = fullSTT2UnavailableReason {
+                            guidance = .fullSTT2Unavailable(reason: reason)
+                        } else {
+                            onToggleSTT2FullComparison(enabled)
+                        }
+                    }
                 )
-            )
-            .disabled(
-                !state.usesSTT2Candidate
-                    || UIDevice.current.userInterfaceIdiom == .phone
-                    || state.phase.isBusy
             )
             .accessibilityIdentifier("toggle.stt_popup.full_stt2_comparison")
         }
         .toggleStyle(.switch)
         .font(.system(size: 12, weight: .bold))
         .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-        .disabled(state.phase.isBusy || !state.isSTT2TurboInstalled)
+        .disabled(state.phase.isBusy)
+    }
+
+    private var fullSTT2UnavailableReason: String? {
+        let profile = DeviceResourceManager.currentProfile()
+        if profile.idiom == .phone { return "Full comparison is unavailable on iPhone. Selective STT2 remains available." }
+        if profile.performanceTier != .high { return "Full comparison requires a high-performance iPad." }
+        if profile.physicalMemoryBytes < WhisperRecognitionSTT2ExecutionPolicy.minimumPhysicalMemoryBytes {
+            return "Full comparison requires at least 7 GB of physical memory."
+        }
+        if profile.lowPowerModeEnabled { return "Turn off Low Power Mode before enabling full comparison." }
+        if profile.thermalState != .nominal { return "Wait until the iPad thermal state returns to nominal." }
+        switch UIDevice.current.batteryState {
+        case .charging, .full:
+            return nil
+        case .unknown, .unplugged:
+            return "Connect the iPad to power before enabling full comparison."
+        @unknown default:
+            return "Connect the iPad to power before enabling full comparison."
+        }
+    }
+
+    private var isDownloadingSTT2Turbo: Bool {
+        state.phase == .downloading
+            && state.detailText.localizedCaseInsensitiveContains("turbo")
     }
 
     private var statusPanel: some View {
@@ -584,53 +591,150 @@ struct STTRecognitionPopupView: View {
     }
 }
 
-private struct STTPopupRowButton: View {
+private struct STTPopupGuidance: Identifiable {
+    enum Action: Equatable {
+        case downloadSTT1
+        case downloadSTT2
+        case acknowledge
+    }
+
+    let id: String
+    let title: String
+    let message: String
+    let action: Action
+
+    static func missingSTT1(selectedModelName: String) -> Self {
+        Self(
+            id: "missing_stt1",
+            title: "Whisper Model Required",
+            message: "Download \(selectedModelName) before starting Auto Caption.",
+            action: .downloadSTT1
+        )
+    }
+
+    static let missingSTT2 = Self(
+        id: "missing_stt2",
+        title: "STT2 Model Required",
+        message: "Download the STT2 Turbo Whisper model before enabling STT2.",
+        action: .downloadSTT2
+    )
+
+    static func fullSTT2Unavailable(reason: String) -> Self {
+        Self(
+            id: "full_stt2_unavailable",
+            title: "Full STT2 Comparison Unavailable",
+            message: reason,
+            action: .acknowledge
+        )
+    }
+}
+
+private struct STTManagedModelRow: View {
     let title: String
     let subtitle: String
-    let systemImage: String
     let isSelected: Bool
     let trailingText: String?
-    let action: () -> Void
+    let isInstalled: Bool
+    let isDownloading: Bool
+    let canDownload: Bool
+    let isBusy: Bool
+    let hasUpdate: Bool
+    let onSelect: () -> Void
+    let onDownload: () -> Void
+    let onUpdate: () -> Void
+    let onCancel: () -> Void
+    let onDelete: () -> Void
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: 10) {
-                Image(systemName: systemImage)
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(isSelected ? Color.cyan : editorInterfaceSettings.palette.secondaryText)
-                    .frame(width: 20)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                    Text(subtitle)
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+        HStack(spacing: 6) {
+            Button(action: onSelect) {
+                HStack(spacing: 8) {
+                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(isSelected ? Color.cyan : editorInterfaceSettings.palette.secondaryText)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(title)
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                        Text(subtitle)
+                            .font(.system(size: 9, weight: .medium))
+                            .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                    }
+                    Spacer(minLength: 2)
+                    if let trailingText {
+                        Text(trailingText)
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(Color.cyan)
+                            .lineLimit(1)
+                    }
                 }
-                Spacer(minLength: 8)
-                if let trailingText {
-                    Text(trailingText)
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(Color.cyan)
-                        .lineLimit(1)
-                }
+                .contentShape(Rectangle())
             }
-            .padding(.horizontal, 10)
-            .frame(height: 42)
-            .background(rowBackground)
-            .overlay(RoundedRectangle(cornerRadius: 0).stroke(rowBorder, lineWidth: 1))
+            .buttonStyle(.plain)
+            .disabled(isBusy && !isDownloading)
+
+            rowAction(
+                title: hasUpdate ? "Update" : "Download",
+                systemImage: hasUpdate ? "arrow.triangle.2.circlepath" : "arrow.down.circle",
+                enabled: canDownload && !isBusy && (!isInstalled || hasUpdate),
+                action: hasUpdate ? onUpdate : onDownload
+            )
+            rowAction(
+                title: "Cancel",
+                systemImage: "xmark.circle",
+                enabled: isDownloading,
+                action: onCancel
+            )
+            rowAction(
+                title: "Delete",
+                systemImage: "trash",
+                enabled: isInstalled && !isBusy,
+                destructive: true,
+                action: onDelete
+            )
+        }
+        .padding(.horizontal, 9)
+        .frame(height: 46)
+        .background(isSelected ? Color.cyan.opacity(0.13) : Color.white.opacity(0.035))
+        .overlay(
+            RoundedRectangle(cornerRadius: 0)
+                .stroke(
+                    isSelected ? Color.cyan.opacity(0.82) : editorInterfaceSettings.palette.popupBorder.opacity(0.55),
+                    lineWidth: 1
+                )
+        )
+    }
+
+    private func rowAction(
+        title: String,
+        systemImage: String,
+        enabled: Bool,
+        destructive: Bool = false,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            VStack(spacing: 1) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 12, weight: .bold))
+                Text(title)
+                    .font(.system(size: 8, weight: .bold))
+            }
+            .foregroundStyle(
+                enabled
+                    ? (destructive ? Color(red: 1, green: 0.22, blue: 0.30) : editorInterfaceSettings.palette.primaryText)
+                    : editorInterfaceSettings.palette.mutedText.opacity(0.58)
+            )
+            .frame(width: 50, height: 32)
+            .overlay(
+                RoundedRectangle(cornerRadius: 0)
+                    .stroke(editorInterfaceSettings.palette.popupBorder.opacity(enabled ? 0.65 : 0.28), lineWidth: 1)
+            )
         }
         .buttonStyle(.plain)
-    }
-
-    private var rowBackground: Color {
-        isSelected ? Color.cyan.opacity(0.13) : Color.white.opacity(0.035)
-    }
-
-    private var rowBorder: Color {
-        isSelected ? Color.cyan.opacity(0.82) : editorInterfaceSettings.palette.popupBorder.opacity(0.55)
+        .disabled(!enabled)
+        .accessibilityLabel(title)
     }
 }
 
@@ -638,6 +742,7 @@ private struct STTPopupCommandButton: View {
     let title: String
     let systemImage: String
     var isEnabled = true
+    var showsDisabledAppearance = false
     var isDestructive = false
     let action: () -> Void
 
@@ -664,7 +769,7 @@ private struct STTPopupCommandButton: View {
     }
 
     private var foregroundColor: Color {
-        guard isEnabled else {
+        guard isEnabled && !showsDisabledAppearance else {
             return editorInterfaceSettings.palette.mutedText.opacity(0.58)
         }
         if isDestructive {
@@ -674,7 +779,7 @@ private struct STTPopupCommandButton: View {
     }
 
     private var borderColor: Color {
-        guard isEnabled else {
+        guard isEnabled && !showsDisabledAppearance else {
             return editorInterfaceSettings.palette.popupBorder.opacity(0.28)
         }
         if isDestructive {

@@ -40,7 +40,7 @@ struct SubtitleCutGapAlignmentResult: Equatable, Sendable {
 /// gap are already attached to different exact cuts the policy leaves the gap
 /// untouched rather than moving either authoritative edge.
 enum SubtitleCutGapAlignmentPolicy {
-    static let maximumShortGapSeconds: TimeInterval = 1.0
+    static let maximumShortGapSeconds: TimeInterval = 3.0
 
     static func align(
         _ subtitles: [SubtitleSegment],
@@ -137,7 +137,7 @@ enum SubtitleCutGapAlignmentPolicy {
             }
         }
 
-        let oneSecondFrames = max(
+        let maximumShortGapFrames = max(
             1,
             FrameClockSync.frame(
                 for: maximumShortGapSeconds,
@@ -172,7 +172,7 @@ enum SubtitleCutGapAlignmentPolicy {
                 continue
             }
             let gapFrames = rightRange.lowerBound - leftRange.upperBound
-            guard gapFrames > 0, gapFrames < oneSecondFrames else { continue }
+            guard gapFrames > 0, gapFrames <= maximumShortGapFrames else { continue }
 
             let midpoint = leftRange.upperBound + (gapFrames / 2)
             let leftIsExact = cuts.contains(leftRange.upperBound)

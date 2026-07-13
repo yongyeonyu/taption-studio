@@ -2721,6 +2721,10 @@ final class TaptionUITests: XCTestCase {
             "External keyboard editing must preserve landscape normal mode: \(contractValue)"
         )
         XCTAssertTrue(
+            contractValue.contains("textEntryMode hardware_keyboard_editing"),
+            "External keyboard input must use the dedicated hardware mode: \(contractValue)"
+        )
+        XCTAssertTrue(
             contractValue.contains("editing 1"),
             "External keyboard must retain editing functionality: \(contractValue)"
         )
@@ -5511,16 +5515,24 @@ final class TaptionUITests: XCTestCase {
         XCTAssertTrue(subtitleTopic.waitForExistence(timeout: 5), "Missing Subtitle Editing Help topic button")
         subtitleTopic.tap()
 
-        XCTAssertTrue(app.staticTexts["3. Edit Subtitles and Shortcuts"].waitForExistence(timeout: 5), "Subtitle Editing Help topic did not become visible")
+        XCTAssertTrue(
+            app.descendants(matching: .any)["help.slide.help-subtitle-editing-slide-1"].waitForExistence(timeout: 5),
+            "Subtitle Editing Help topic did not become visible"
+        )
         assertHelpTextContains(app, "Drag the green playhead")
         assertHelpTextContains(app, "split the subtitle at the playhead")
         assertHelpTextContains(app, "past the 50% detent to delete")
+        assertHelpTextContains(app, "Shift+Enter inserts exactly one line break")
+        assertHelpTextContains(app, "Hardware-keyboard mode blocks touch double-tap")
 
         let timelineTopic = app.buttons["button.help.topic.help-timeline-navigation"]
         XCTAssertTrue(timelineTopic.waitForExistence(timeout: 5), "Missing Timeline Navigation Help topic button")
         timelineTopic.tap()
 
-        XCTAssertTrue(app.staticTexts["2. Navigate and Zoom the Timeline"].waitForExistence(timeout: 5), "Timeline Navigation Help topic did not become visible")
+        XCTAssertTrue(
+            app.descendants(matching: .any)["help.slide.help-timeline-navigation-slide-1"].waitForExistence(timeout: 5),
+            "Timeline Navigation Help topic did not become visible"
+        )
         assertHelpTextContains(app, "Pinch or spread two fingers")
         assertHelpTextContains(app, "Press and hold the touch widget")
     }
@@ -6325,6 +6337,15 @@ final class TaptionUITests: XCTestCase {
                 .firstMatch.exists,
             "Missing internal-only Use STT2 control"
         )
+        XCTAssertTrue(
+            popup.descendants(matching: .any)
+                .matching(NSPredicate(format: "label CONTAINS[c] %@", "STT2 Turbo Whisper Model"))
+                .firstMatch.exists,
+            "Missing STT2 Turbo Whisper Model section"
+        )
+        XCTAssertGreaterThanOrEqual(popup.buttons.matching(NSPredicate(format: "label == %@", "Download")).count, 4)
+        XCTAssertGreaterThanOrEqual(popup.buttons.matching(NSPredicate(format: "label == %@", "Cancel")).count, 4)
+        XCTAssertGreaterThanOrEqual(popup.buttons.matching(NSPredicate(format: "label == %@", "Delete")).count, 4)
 
         let screenshot = XCUIScreen.main.screenshot()
         let attachment = XCTAttachment(screenshot: screenshot)
@@ -6335,12 +6356,17 @@ final class TaptionUITests: XCTestCase {
 
     @MainActor
     func testBottomSTTRecognitionMenuOpensAsEditorPopup() throws {
-        let app = launchAppWithLocalFixture(maxPreloadSegments: "8")
-
-        XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 8), "Missing screen.editor")
+        let app = launchAppWithStagedBetaDeviceFixture(
+            extraEnvironment: [
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
+                "TAPTION_BETA_DEVICE_TEST_PLAN": "touch_keyboard_fixture",
+                "TAPTION_BETA_DEVICE_TEST_DURATION": "60",
+                "TAPTION_BETA_DEVICE_TEST_VISUAL_SNAPSHOTS": "0"
+            ]
+        )
 
         let sttButton = app.buttons["button.stt_recognition"].firstMatch
-        XCTAssertTrue(sttButton.waitForExistence(timeout: 8), "Missing bottom STT button")
+        XCTAssertTrue(sttButton.waitForExistence(timeout: 20), "Missing bottom STT button")
         XCTAssertTrue(sttButton.isHittable, "Bottom STT button should be hittable")
 
         sttButton.tap()

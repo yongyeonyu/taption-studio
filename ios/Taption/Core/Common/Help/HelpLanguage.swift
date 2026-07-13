@@ -386,9 +386,9 @@ enum HelpLanguage: String, CaseIterable, Identifiable, Equatable {
         case "help-subtitle-editing-slide-6":
             return "Long-press the move button at the center of the floating keyboard until it lights up white to reposition the keyboard anywhere you like."
         case "help-subtitle-editing-slide-7":
-            return "An external keyboard keeps the normal screen layout while editing. Space plays/pauses, F2 enters edit mode, ESC cancels editing, left/right arrows scrub frames, and up/down arrows move between subtitles. Control/Shift + left/right adjust the start, Option/Alt + left/right adjust the end, and Tab aligns the nearest boundary to the playhead. The software keyboard hide button also closes editing focus when no subtitles exist."
+            return "Keyboard shortcuts: Space plays or pauses, F2 edits the selected subtitle, ESC cancels editing or clip selection, and left/right arrows step one frame (hold to scan quickly). Tab aligns a subtitle boundary within 3 seconds to the playhead. While editing text, up/down moves to the beginning/end of the current subtitle, and Shift+Enter inserts exactly one line break."
         case "help-subtitle-editing-slide-8":
-            return "Undo with a two-finger tap on the touch widget and redo with a three-finger tap. With an external keyboard, press Control + Delete to remove the selected subtitle."
+            return "Editing shortcuts: Delete removes a character while the text caret is active; with a subtitle segment selected, Delete removes that subtitle as one undo step. Press Shift alone to open subtitle slicing. In the split window, move the diamond head with left/right and press Enter to apply. Control/Shift + left/right adjusts the start boundary; Option/Alt + left/right adjusts the end. Undo with a two-finger touch-widget tap and redo with three fingers. Hardware-keyboard mode blocks touch double-tap from opening the software keyboard."
         // help-clip-cut-editing
         case "help-clip-cut-editing-slide-1":
             return "Tap a clip box on the timeline to select it with a yellow border. The yellow << and >> buttons stay independent of that selection and visit the nearest subtitle or clip boundary around the playhead."

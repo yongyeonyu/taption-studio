@@ -73,6 +73,30 @@ struct SubtitleMultilineTextInputViewTests {
     }
 
     @MainActor
+    @Test func verticalHardwareArrowsMoveToCurrentDocumentStartAndEnd() {
+        let textView = SubtitleMultilineUITextView(frame: CGRect(x: 0, y: 0, width: 320, height: 80))
+        textView.text = "가나다\n라마바"
+        textView.selectedRange = NSRange(location: 3, length: 1)
+
+        #expect(textView.moveCursorToDocumentStart())
+        #expect(textView.selectedRange == NSRange(location: 0, length: 0))
+        #expect(textView.moveCursorToDocumentEnd())
+        #expect(textView.selectedRange == NSRange(location: (textView.text as NSString).length, length: 0))
+    }
+
+    @MainActor
+    @Test func shiftEnterInsertionProducesExactlyOneLineBreak() {
+        let textView = SubtitleMultilineUITextView(frame: CGRect(x: 0, y: 0, width: 320, height: 80))
+        textView.text = "가나다라마바사"
+        textView.selectedRange = NSRange(location: 3, length: 0)
+
+        #expect(textView.insertSoftBreakAtSelection())
+        #expect(textView.text == "가나다\n라마바사")
+        #expect(textView.selectedRange == NSRange(location: 4, length: 0))
+        #expect(textView.text.filter { $0 == "\n" }.count == 1)
+    }
+
+    @MainActor
     @Test func escapeKeyCommandSignalsCancellationAndHardwareKeyboardActivity() {
         let textView = SubtitleMultilineUITextView(frame: CGRect(x: 0, y: 0, width: 320, height: 40))
         var escapeCount = 0

@@ -141,6 +141,23 @@ final class SubtitleMultilineUITextView: UITextView {
         return true
     }
 
+    @discardableResult
+    func moveCursorToDocumentStart() -> Bool {
+        guard selectedRange != NSRange(location: 0, length: 0) else { return false }
+        selectedRange = NSRange(location: 0, length: 0)
+        delegate?.textViewDidChangeSelection?(self)
+        return true
+    }
+
+    @discardableResult
+    func moveCursorToDocumentEnd() -> Bool {
+        let end = ((text ?? "") as NSString).length
+        guard selectedRange != NSRange(location: end, length: 0) else { return false }
+        selectedRange = NSRange(location: end, length: 0)
+        delegate?.textViewDidChangeSelection?(self)
+        return true
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
         recenterVisibleTextIfNeeded()
@@ -197,7 +214,7 @@ final class SubtitleMultilineUITextView: UITextView {
 
         if key.keyCode == .keyboardReturnOrEnter {
             if key.modifierFlags.contains(.shift) {
-                super.pressesBegan(presses, with: event)
+                insertSoftBreakAtSelection()
             } else {
                 onReturnWithoutShift?()
             }
@@ -205,20 +222,12 @@ final class SubtitleMultilineUITextView: UITextView {
         }
 
         if key.keyCode == .keyboardUpArrow {
-            if isCursorOnFirstLine() {
-                onMoveUp?()
-            } else {
-                super.pressesBegan(presses, with: event)
-            }
+            moveCursorToDocumentStart()
             return
         }
 
         if key.keyCode == .keyboardDownArrow {
-            if isCursorOnLastLine() {
-                onMoveDown?()
-            } else {
-                super.pressesBegan(presses, with: event)
-            }
+            moveCursorToDocumentEnd()
             return
         }
 
@@ -318,7 +327,8 @@ final class SubtitleMultilineUITextView: UITextView {
         onTabPressed = nil
     }
 
-    private func insertSoftBreakAtSelection() {
+    @discardableResult
+    func insertSoftBreakAtSelection() -> Bool {
         let currentText = text ?? ""
         let range = selectedRange
         guard SubtitleMultilineTextPolicy.canReplace(range: range, in: currentText, with: "\n"),
@@ -327,11 +337,13 @@ final class SubtitleMultilineUITextView: UITextView {
                 in: currentText,
                 with: "\n"
               ) else {
-            return
+            return false
         }
         text = candidate
         selectedRange = NSRange(location: range.location + 1, length: 0)
         delegate?.textViewDidChange?(self)
+        delegate?.textViewDidChangeSelection?(self)
+        return true
     }
 
     private func recenterVisibleTextIfNeeded() {

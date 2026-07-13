@@ -161,8 +161,8 @@ struct GlobalKeyboardShortcutResponderTests {
         #expect(playPauseCount == 1)
 
         #expect(begin(responder, "f2", .keyboardF2) == .handled("edit_selected"))
-        #expect(begin(responder, "delete", .keyboardDeleteOrBackspace, [.control]) == .handled("delete_selected"))
-        #expect(begin(responder, "forward_delete", .keyboardDeleteForward, [.control]) == .handled("delete_selected"))
+        #expect(begin(responder, "delete", .keyboardDeleteOrBackspace) == .handled("delete_selected"))
+        #expect(begin(responder, "forward_delete", .keyboardDeleteForward) == .handled("delete_selected"))
         #expect(begin(responder, "tab", .keyboardTab) == .handled("tab"))
         #expect(editCount == 1)
         #expect(deleteCount == 2)
@@ -643,8 +643,8 @@ struct GlobalKeyboardShortcutResponderTests {
         // Discrete routes.
         #expect(classify(.keyboardDeleteOrBackspace, [.control]) == .handled("delete_selected"))
         #expect(classify(.keyboardDeleteForward, [.control]) == .handled("delete_selected"))
-        #expect(classify(.keyboardDeleteOrBackspace) == .ignored)
-        #expect(classify(.keyboardDeleteForward) == .ignored)
+        #expect(classify(.keyboardDeleteOrBackspace) == .handled("delete_selected"))
+        #expect(classify(.keyboardDeleteForward) == .handled("delete_selected"))
         #expect(classify(.keyboardF2) == .handled("edit_selected"))
         #expect(classify(.keyboardF2, [.shift]) == .handled("edit_selected"))
         #expect(classify(.keyboardTab) == .handled("tab"))

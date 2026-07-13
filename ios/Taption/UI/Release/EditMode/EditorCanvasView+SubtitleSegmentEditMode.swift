@@ -15,8 +15,8 @@ extension EditorCanvasView {
     func beginTimelineSubtitleTextEditing(_ segmentID: UUID) {
         beginTimelineSubtitleTextEditing(
             segmentID,
-            syncPlayback: !isPlaying,
-            recenterSelection: !isPlaying
+            syncPlayback: false,
+            recenterSelection: false
         )
     }
 

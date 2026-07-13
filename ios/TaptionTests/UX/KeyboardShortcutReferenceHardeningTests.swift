@@ -45,7 +45,7 @@ import Testing
         #expect(counts == [
             "playback": 1,
             "navigation": 3,
-            "editing": 2,
+            "editing": 4,
             "markers": 2,
             "boundary_adjust": 2
         ])
@@ -53,7 +53,8 @@ import Testing
 
     @Test func modifierBearingEntriesCarryTheirModifiers() {
         let entries = Dictionary(uniqueKeysWithValues: sections.flatMap { $0.entries }.map { ($0.id, $0) })
-        #expect(entries["delete_subtitle"]?.keys == ["⌃", "⌫"])
+        #expect(entries["delete_subtitle"]?.keys == ["⌫"])
+        #expect(entries["soft_break"]?.keys == ["⇧", "Return"])
         #expect(entries["adjust_start"]?.keys.first == "⌘")
         #expect(entries["adjust_end"]?.keys.first == "⌥")
     }

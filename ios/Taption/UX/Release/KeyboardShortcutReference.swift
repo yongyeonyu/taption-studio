@@ -57,7 +57,7 @@ nonisolated struct KeyboardShortcutReference: Equatable, Sendable {
                     id: "move_subtitle",
                     keys: ["↑", "↓"],
                     localizationKey: "shortcuts.move_subtitle",
-                    fallbackLabel: "Select previous / next subtitle (hold to repeat)"
+                    fallbackLabel: "Move to the current subtitle text start / end while editing"
                 ),
                 Entry(
                     id: "snap_boundary",
@@ -80,9 +80,21 @@ nonisolated struct KeyboardShortcutReference: Equatable, Sendable {
                 ),
                 Entry(
                     id: "delete_subtitle",
-                    keys: ["⌃", "⌫"],
+                    keys: ["⌫"],
                     localizationKey: "shortcuts.delete_subtitle",
-                    fallbackLabel: "Delete the selected subtitle"
+                    fallbackLabel: "Delete text at the caret, or delete the selected subtitle outside text entry"
+                ),
+                Entry(
+                    id: "soft_break",
+                    keys: ["⇧", "Return"],
+                    localizationKey: "shortcuts.soft_break",
+                    fallbackLabel: "Insert one line break while editing text"
+                ),
+                Entry(
+                    id: "slice",
+                    keys: ["⇧"],
+                    localizationKey: "shortcuts.slice",
+                    fallbackLabel: "Open subtitle slicing; use arrows and Return to apply"
                 )
             ]
         ),
