@@ -212,3 +212,47 @@ Apply in this order — earlier tiers dominate:
    does strength reduction (power-of-2 mul/div → shifts) and out-schedules hand
    assembly on ARM64; manual `>>` can even change signed rounding and introduce
    bugs. Reach for tiers 1–3, not raw asm.
+
+## iPhone-specific optimization (low-end phone tier)
+
+Public v1 is iPad + iPhone, and iPhone is disproportionately slow. The cause is
+**not render count** (smaller screen = fewer visible segments) but **thermal
+throttling, memory pressure, weaker sustained silicon, and iPad-first code paths**.
+Ties directly to the open low-end-iPhone gate in `ACTION_ITEMS.md`.
+
+Diagnosis (profile on the actual lowest supported iPhone — the bottleneck differs
+from iPad):
+
+- Thermal: the small chassis throttles far sooner under sustained decode/STT/transcode.
+- Memory: base iPhones ~4–6 GB vs iPad ~8–16 GB; 4K decode + timeline + waveform →
+  memory pressure / jetsam termination.
+- Weaker sustained clock, fewer performance cores.
+- AV1 software decode (most iPhones have no hardware AV1 decoder) is especially costly.
+
+Levers (priority):
+
+1. **Profile on the actual lowest supported iPhone** (the ACTION_ITEMS low-end gate
+   is open; only iPhone 14 Pro is currently connected, which is high-end).
+2. **iPhone device tier** in `DeviceResourceManager`/`AdaptiveResourceGovernor`:
+   lower preview resolution, aggressive proxy, reduced overlay effects / shadows /
+   waveform detail / thumbnail tiles — a lower tier than iPad. Still **hold the
+   device max refresh** (60 on non-Pro, 120 on Pro).
+3. **Memory (top priority on iPhone):** downsampled decode (`maximumSize`),
+   `autoreleasepool` in batch loops, lower `NSCache` cost limits on iPhone, purgeable
+   memory, respond to memory-pressure notifications, avoid full-res 4K decode.
+4. **Real-time preview without re-encoding, when possible:** probe
+   `VTIsHardwareDecodeSupported`. If the source is hardware-decodable at full res,
+   scrub the original with `maximumSize` + keyframe/tolerant seek (no proxy needed).
+   If **decode itself is the wall** (4K AV1 software decode on iPhone), generate the
+   `_enc`/proxy **once** in the background, then scrub the proxy in real time.
+   `maximumSize` reduces output/memory only — it does **not** reduce full-resolution
+   decode cost (you cannot decode HEVC/AV1 below native resolution).
+5. **Thermal:** react earlier (at `.serious`) on iPhone — back off transcode/STT/
+   effects sooner than on iPad.
+6. **Concurrency:** scale `concurrentPerform` width / background worker count to the
+   iPhone's fewer performance cores; respect Low Power Mode (caps ProMotion to 60 and
+   reduces CPU).
+7. Keep the iPhone layout tight (already a 3-row editor cap) to minimize realized bodies.
+
+The algorithmic wins (findings + math toolbox above) help all devices, but on iPhone
+**memory + thermal dominate** — the answer is resource adaptation, not a render rewrite.
