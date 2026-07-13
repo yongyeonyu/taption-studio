@@ -2983,6 +2983,7 @@ final class SubtitleTimelineStaticFillSurfaceCache: ObservableObject {
     private var cache: [CacheKey: CachedSurface] = [:]
     private var lastResolutionSignature: ResolutionSignature?
     private var lastResolution: SubtitleTimelineStaticFillSurfaceResolution?
+    private var lastGeneration: UInt64?
     private var movementRetentionBaseSignature: SegmentTimelineStaticRenderSignature?
     private var movementRetentionBaseContentWidth: CGFloat?
     private var movementRetentionBaseResolution: SubtitleTimelineStaticFillSurfaceResolution?
@@ -2992,12 +2993,14 @@ final class SubtitleTimelineStaticFillSurfaceCache: ObservableObject {
     func resolveSurfaces(
         primitives: [SegmentTimelineStaticFillPrimitive],
         displayScale: CGFloat,
+        generation: UInt64? = nil,
         movementRetention: MovementRetentionInput? = nil
     ) -> SubtitleTimelineStaticFillSurfaceResolution {
         guard !primitives.isEmpty else {
             cache.removeAll(keepingCapacity: true)
             lastResolutionSignature = nil
             lastResolution = nil
+            lastGeneration = generation
             movementRetentionBaseSignature = nil
             movementRetentionBaseContentWidth = nil
             movementRetentionBaseResolution = nil
@@ -3012,6 +3015,29 @@ final class SubtitleTimelineStaticFillSurfaceCache: ObservableObject {
                 fallbackRenderCount: 0,
                 evictionCount: 0,
                 stabilityKey: "idle"
+            )
+        }
+
+        if let generation,
+           generation == lastGeneration,
+           movementRetention?.isMovementInFlight != true,
+           let lastResolution,
+           !lastResolution.surfaces.isEmpty {
+            NLEReactiveBodyInstrumentationPolicy.logCacheBuild(
+                cache: PerfSignpost.Cache.staticFillSurface.rawValue,
+                hit: true
+            )
+            let lookupCount = lastResolution.surfaces.count
+            return SubtitleTimelineStaticFillSurfaceResolution(
+                surfaces: lastResolution.surfaces,
+                sourcePrimitiveCount: primitives.count,
+                lookupCount: lookupCount,
+                hitCount: lookupCount,
+                missCount: 0,
+                rebuildCount: 0,
+                fallbackRenderCount: 0,
+                evictionCount: 0,
+                stabilityKey: lastResolution.stabilityKey
             )
         }
 
@@ -3088,6 +3114,7 @@ final class SubtitleTimelineStaticFillSurfaceCache: ObservableObject {
         if resolutionCacheHit,
            let lastResolution,
            !lastResolution.surfaces.isEmpty {
+            lastGeneration = generation
             let lookupCount = lastResolution.surfaces.count
             return SubtitleTimelineStaticFillSurfaceResolution(
                 surfaces: lastResolution.surfaces,
@@ -3177,9 +3204,11 @@ final class SubtitleTimelineStaticFillSurfaceCache: ObservableObject {
         if fallbackRenderCount > 0 {
             lastResolutionSignature = nil
             lastResolution = nil
+            lastGeneration = nil
         } else {
             lastResolutionSignature = signature
             lastResolution = resolution
+            lastGeneration = generation
         }
         // #6 levers A/D: a fully-rastered pass becomes the new transform
         // base; fallback passes clear it so retention never reuses a

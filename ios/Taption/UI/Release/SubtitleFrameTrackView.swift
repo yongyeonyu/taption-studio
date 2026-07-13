@@ -914,6 +914,8 @@ struct SubtitleFrameTrackView: View, Equatable {
     @StateObject private var blockCollectionCache = SubtitleFrameTrackBlockCollectionCache()
     @StateObject private var visibleLayoutCache = SubtitleFrameTrackVisibleLayoutCache()
     @StateObject private var textLayoutPassCache = SubtitleFrameTrackTextLayoutPassCache()
+    @StateObject private var textLayoutPreparationCache = SubtitleFrameTrackTextLayoutPreparationCache()
+    @StateObject private var staticRenderPreparationCache = SubtitleFrameTrackStaticRenderPreparationCache()
     @StateObject private var staticTextSourceWindowCache = SubtitleTimelineStaticTextSourceWindowCache()
     @StateObject private var displayLineCache = SubtitleTimelineDisplayLineCache()
     @StateObject private var displayRowsCache = SubtitleTimelineDisplayRowsCache()
@@ -1433,49 +1435,91 @@ struct SubtitleFrameTrackView: View, Equatable {
                 }
                 return ids
             }()
-            let visibleRenderBlocks: [SegmentTimelineRenderBlock] = visibleBlockLayouts.map { blockLayout in
-                let resolvedWidth = max(2, abs(blockLayout.endX - blockLayout.startX))
-                let resolvedX = min(blockLayout.startX, blockLayout.endX)
-                return SegmentTimelineRenderBlock(
-                    id: blockLayout.id,
-                    segment: blockLayout.block.segment,
-                    rect: CGRect(
-                        x: resolvedX,
-                        y: segmentCenterY - segmentBlockHeight / 2,
-                        width: resolvedWidth,
-                        height: segmentBlockHeight
+            let lodCoalescingMultiplier = CGFloat(
+                AdaptiveResourceGovernor.shared.currentBudget
+                    .editorPresentationQuality
+                    .timelineLODCoalescingMultiplier
+            )
+            let staticRenderPreparation = staticRenderPreparationCache.resolve(
+                key: SubtitleFrameTrackStaticRenderPreparationKey(
+                    visibleLayoutRevision: visibleLayoutResolution.generation,
+                    segmentCenterY: segmentCenterY,
+                    segmentBlockHeight: segmentBlockHeight,
+                    allowsTimelineEditing: allowsTimelineEditing,
+                    contentWidth: layout.contentWidth,
+                    duration: context.videoState.duration,
+                    displayScale: displayScale,
+                    lodCoalescingMultiplier: lodCoalescingMultiplier,
+                    interactionCriticalSegmentIDs: c114InteractionCriticalSegmentIDs,
+                    overlappingSubtitleIDs: renderedOverlapSegmentIDs,
+                    boundaryDragAdjustedSegmentIDs: renderedBoundaryDragAdjustedSegmentIDsForDisplay,
+                    longPressSelectedSegmentIDs: renderedLongPressSelectionIDs,
+                    mergePreviewCandidateSegmentIDs: renderedMergePreviewCandidateSegmentIDs,
+                    usesWhiteMode: editorInterfaceSettings.whiteModeEnabled
+                )
+            ) {
+                let visibleRenderBlocks: [SegmentTimelineRenderBlock] = visibleBlockLayouts.map { blockLayout in
+                    let resolvedWidth = max(2, abs(blockLayout.endX - blockLayout.startX))
+                    let resolvedX = min(blockLayout.startX, blockLayout.endX)
+                    return SegmentTimelineRenderBlock(
+                        id: blockLayout.id,
+                        segment: blockLayout.block.segment,
+                        rect: CGRect(
+                            x: resolvedX,
+                            y: segmentCenterY - segmentBlockHeight / 2,
+                            width: resolvedWidth,
+                            height: segmentBlockHeight
+                        )
                     )
+                }
+                // #6 C/E low-zoom LOD (dark-flagged): quantize sub-pixel x-edges
+                // and coalesce adjacent same-kind sub-pixel runs for the static
+                // pipeline only (signature, fill primitives, canvas draw).
+                let visualGroupingEnabled = SegmentTimelineReadOnlyVisualGroupingPolicy.isEnabled(
+                    allowsTimelineEditing: allowsTimelineEditing,
+                    visibleBlockCount: visibleRenderBlocks.count,
+                    pixelsPerSecond: CGFloat(layout.contentWidth)
+                        / CGFloat(max(context.videoState.duration, 0.001))
+                        * max(1, displayScale)
+                )
+                let staticRenderBlocks: [SegmentTimelineRenderBlock] = SegmentTimelineLowZoomLODWiring.isEnabled
+                    ? SegmentTimelineLowZoomLODWiring.staticRenderBlocks(
+                        renderBlocks: visibleRenderBlocks,
+                        displayScale: displayScale,
+                        disablesCoalescing: !renderedMergePreviewCandidateSegmentIDs.isEmpty,
+                        lodCoalescingMultiplier: lodCoalescingMultiplier,
+                        visualGroupingMaxGap: visualGroupingEnabled
+                            ? SegmentTimelineReadOnlyVisualGroupingPolicy.maximumPointGap(displayScale: displayScale)
+                            : 0,
+                        preservedIDs: c114InteractionCriticalSegmentIDs
+                    )
+                    : visibleRenderBlocks
+                let signature = SegmentTimelineStaticRenderSignature.make(
+                    renderBlocks: staticRenderBlocks,
+                    activeSubtitleID: nil,
+                    selectedSubtitleID: nil,
+                    editingSubtitleID: nil,
+                    mergePreviewCandidateSegmentIDs: renderedMergePreviewCandidateSegmentIDs,
+                    usesWhiteMode: editorInterfaceSettings.whiteModeEnabled
+                )
+                let fillPrimitives = SubtitleSegmentTrackStaticFillPrimitiveFactory.primitives(
+                    renderBlocks: staticRenderBlocks,
+                    overlappingSubtitleIDs: renderedOverlapSegmentIDs,
+                    boundaryDragAdjustedSegmentIDs: renderedBoundaryDragAdjustedSegmentIDsForDisplay,
+                    longPressSelectedSegmentIDs: renderedLongPressSelectionIDs,
+                    mergePreviewCandidateSegmentIDs: renderedMergePreviewCandidateSegmentIDs,
+                    usesWhiteMode: editorInterfaceSettings.whiteModeEnabled,
+                    palette: editorInterfaceSettings.palette
+                )
+                return SubtitleFrameTrackStaticRenderPreparationPayload(
+                    visibleRenderBlocks: visibleRenderBlocks,
+                    staticRenderBlocks: staticRenderBlocks,
+                    staticRenderSignature: signature,
+                    staticFillPrimitives: fillPrimitives
                 )
             }
-            // #6 C/E low-zoom LOD (dark-flagged): quantize sub-pixel x-edges
-            // and coalesce adjacent same-kind sub-pixel runs for the static
-            // pipeline only (signature, fill primitives, canvas draw);
-            // interaction/text paths keep exact per-segment geometry.
-            // Merge-preview recolors individual blocks, so coalescing pauses
-            // while one is active to keep fills exact.
-            let visualGroupingEnabled = SegmentTimelineReadOnlyVisualGroupingPolicy.isEnabled(
-                allowsTimelineEditing: allowsTimelineEditing,
-                visibleBlockCount: visibleRenderBlocks.count,
-                pixelsPerSecond: CGFloat(layout.contentWidth)
-                    / CGFloat(max(context.videoState.duration, 0.001))
-                    * max(1, displayScale)
-            )
-            let staticRenderBlocks: [SegmentTimelineRenderBlock] = SegmentTimelineLowZoomLODWiring.isEnabled
-                ? SegmentTimelineLowZoomLODWiring.staticRenderBlocks(
-                    renderBlocks: visibleRenderBlocks,
-                    displayScale: displayScale,
-                    disablesCoalescing: !renderedMergePreviewCandidateSegmentIDs.isEmpty,
-                    lodCoalescingMultiplier: CGFloat(
-                        AdaptiveResourceGovernor.shared.currentBudget
-                            .editorPresentationQuality
-                            .timelineLODCoalescingMultiplier
-                    ),
-                    visualGroupingMaxGap: visualGroupingEnabled
-                        ? SegmentTimelineReadOnlyVisualGroupingPolicy.maximumPointGap(displayScale: displayScale)
-                        : 0,
-                    preservedIDs: c114InteractionCriticalSegmentIDs
-                )
-                : visibleRenderBlocks
+            let visibleRenderBlocks = staticRenderPreparation.payload.visibleRenderBlocks
+            let staticRenderBlocks = staticRenderPreparation.payload.staticRenderBlocks
             let viewportOverdrawDiagnostics = SegmentTimelineViewportOverdrawDiagnostics(
                 viewportWidth: layout.viewportWidth,
                 contentWidth: layout.contentWidth,
@@ -1550,18 +1594,7 @@ struct SubtitleFrameTrackView: View, Equatable {
             let c125StaticTextSourceResolution = textLayoutPassCacheResolution.staticTextSourceResolution
             let resolvedTextLayoutPass = textLayoutPassCacheResolution.textLayoutPass
             let textLayoutDiagnostics = resolvedTextLayoutPass.diagnostics
-            let staticRenderSignature = SegmentTimelineStaticRenderSignature.make(
-                renderBlocks: staticRenderBlocks,
-                activeSubtitleID: renderedActiveSubtitleID,
-                selectedSubtitleID: renderedSelectedSubtitleID,
-                editingSubtitleID: renderedEditingHighlightSubtitleID,
-                mergePreviewCandidateSegmentIDs: renderedMergePreviewCandidateSegmentIDs,
-                usesWhiteMode: editorInterfaceSettings.whiteModeEnabled
-            )
-            let _ = NLEReactiveBodyInstrumentationPolicy.logCacheBuild(
-                cache: PerfSignpost.Cache.staticRenderSignature.rawValue,
-                hit: staticRenderSignature == staticRenderSurfaceDiagnostics.lastSignature
-            )
+            let staticRenderSignature = staticRenderPreparation.payload.staticRenderSignature
             let localizedPlaybackSegmentIDs: Set<UUID> = {
                 guard usesLocalizedPlaybackVisualTransaction else { return [] }
                 var ids = Set<UUID>()
@@ -1706,21 +1739,14 @@ struct SubtitleFrameTrackView: View, Equatable {
                 tiles: c116StaticTextRasterResolution.tiles,
                 displayScale: displayScale
             )
-            let c122StaticFillPrimitives = SubtitleSegmentTrackStaticFillPrimitiveFactory.primitives(
-                renderBlocks: staticRenderBlocks,
-                overlappingSubtitleIDs: renderedOverlapSegmentIDs,
-                boundaryDragAdjustedSegmentIDs: renderedBoundaryDragAdjustedSegmentIDsForDisplay,
-                longPressSelectedSegmentIDs: renderedLongPressSelectionIDs,
-                mergePreviewCandidateSegmentIDs: renderedMergePreviewCandidateSegmentIDs,
-                usesWhiteMode: editorInterfaceSettings.whiteModeEnabled,
-                palette: editorInterfaceSettings.palette
-            )
+            let c122StaticFillPrimitives = staticRenderPreparation.payload.staticFillPrimitives
             // #6 levers A/D (dark-flagged): during a continuous zoom
             // gesture the fill surface cache reuses its base raster via an
             // exact x-scale transform; settle re-rasterizes once, crisp.
             let c122StaticFillSurfaceResolution = staticFillSurfaceCache.resolveSurfaces(
                 primitives: c122StaticFillPrimitives,
                 displayScale: displayScale,
+                generation: staticRenderPreparation.generation,
                 movementRetention: SegmentTimelineStaticSurfaceTransformWiring.isEnabled
                     ? .init(
                         signature: staticRenderSignature,
@@ -2857,6 +2883,36 @@ struct SubtitleFrameTrackView: View, Equatable {
     }
 
     private func cachedTextLayoutPassResolution(
+        visibleLayoutRevision: UInt64,
+        visibleBlockLayouts: [VisibleBlockLayout],
+        sourceWindow: SegmentTimelineViewportStaticTextSourceWindow,
+        criticalSegmentIDs: Set<UUID>,
+        timelineFontSize: CGFloat,
+        textFocusRenderingIDs: Set<UUID>? = nil
+    ) -> SubtitleFrameTrackTextLayoutPassCacheResolution {
+        let preparationKey = SubtitleFrameTrackTextLayoutPreparationKey(
+            visibleLayoutRevision: visibleLayoutRevision,
+            sourceWindow: sourceWindow,
+            criticalSegmentIDs: criticalSegmentIDs,
+            editingSubtitleID: context.editingSubtitleID,
+            timelineFontSize: timelineFontSize,
+            maxDisplayLineCount: SubtitleMultilineTextPolicy.maxExplicitLineCount,
+            textFocusRenderingIDs: textFocusRenderingIDs,
+            usesPhoneSimplificationPolicy: UIDevice.current.userInterfaceIdiom == .phone
+        )
+        return textLayoutPreparationCache.resolve(key: preparationKey) {
+            uncachedTextLayoutPassResolution(
+                visibleLayoutRevision: visibleLayoutRevision,
+                visibleBlockLayouts: visibleBlockLayouts,
+                sourceWindow: sourceWindow,
+                criticalSegmentIDs: criticalSegmentIDs,
+                timelineFontSize: timelineFontSize,
+                textFocusRenderingIDs: textFocusRenderingIDs
+            )
+        }
+    }
+
+    private func uncachedTextLayoutPassResolution(
         visibleLayoutRevision: UInt64,
         visibleBlockLayouts: [VisibleBlockLayout],
         sourceWindow: SegmentTimelineViewportStaticTextSourceWindow,
