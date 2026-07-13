@@ -35,7 +35,13 @@ struct SubtitleSegmentFrameGridTests {
         let degenerate = makeSegment().updatingTiming(startFrame: 90, endFrame: 90, fps: fps)
         #expect(degenerate.start == Double(90) / fps)
         #expect(degenerate.end == Double(91) / fps)
-        #expect(degenerate.end - degenerate.start == Double(1) / fps)
+        // Subtracting two independently represented frame-grid seconds is not
+        // bit-exact in binary floating point. Prove the model contract in the
+        // authoritative frame domain instead of comparing the seconds delta.
+        #expect(
+            FrameClockSync.frame(for: degenerate.end, fps: fps, mode: .nearest)
+                - FrameClockSync.frame(for: degenerate.start, fps: fps, mode: .nearest) == 1
+        )
         // Inverted input is clamped to start + 1 frame.
         let inverted = makeSegment().updatingTiming(startFrame: 100, endFrame: 40, fps: fps)
         #expect(inverted.start == Double(100) / fps)
