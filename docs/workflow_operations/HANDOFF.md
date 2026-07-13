@@ -11,10 +11,10 @@ lives in `docs/archive_legacy/live_doc_full_snapshots_20260628/HANDOFF_full.md`.
 - scheme: `Taption`
 - bundle id: `com.taption.app`
 - canonical branch: `main`
-- current source candidate: `01.02.18 (250)`; product code checkpoint `fb5a9c39a`, with later release/docs commits possible
+- current source/TestFlight candidate: `01.02.18 (250)`; release-source checkpoint `c7cd0c601` includes functional checkpoint `fb5a9c39a`, with later docs commits possible
 - latest installed iPad/iPhone checkpoint: `01.02.15 (247)`; install/launch proof only
 - next changed iPad/iPhone physical install: `01.02.18 (250)` or later; install/behavior proof remains separate from distribution
-- latest TestFlight checkpoint: `01.02.17 (249)` / `VALID` / `INTERNAL_ONLY`, delivery UUID `47843da0-8727-4c3a-9bb0-428b4bc1ed3f`
+- latest TestFlight checkpoint: `01.02.18 (250)` / `VALID` / `INTERNAL_ONLY`, delivery UUID `238ecfd0-82b0-4b4a-bd81-c0fad2839561`
 - latest release tag: `v01.00.19`
 - active execution queue: `docs/planning_queue/ACTION_ITEMS.md`
 - agent workflow router: `docs/workflow_operations/AGENT_HARNESS.md`
@@ -29,6 +29,13 @@ evidence surfaces.
 
 2026-07-13:
 
+- `01.02.18 (250)` archive/export/upload completed from clean release-source
+  checkpoint `c7cd0c601`. App Store Connect reports `VALID` /
+  `INTERNAL_ONLY`, delivery UUID
+  `238ecfd0-82b0-4b4a-bd81-c0fad2839561`. The IPA is iPhone+iPad `[1,2]`,
+  Apple Distribution signed, SHA-256
+  `47145063fa434de4a8853672c96f1a59b65ef1dbe4ce9314e1023c7d3f7b29a8`.
+  Distribution does not close physical behavior gates.
 - Current source fixes the logged background Auto Caption GPU-permission
   failure by loading WhisperKit with CPU + Neural Engine compute, publishes
   cut-aligned subtitle timing with each progressively resolved clip boundary,
@@ -38,7 +45,7 @@ evidence surfaces.
   pressure policies. Focused tests and the combined generic build pass; all
   physical Home/lock, keyboard, large-project and oldest-device gates remain
   open.
-- `01.02.17 (249)` iPhone+iPad archive/export/upload completed. App Store
+- Retained `01.02.17 (249)` iPhone+iPad archive/export/upload completed. App Store
   Connect reports `VALID` / `INTERNAL_ONLY`, delivery UUID
   `47843da0-8727-4c3a-9bb0-428b4bc1ed3f`. Distribution does not close physical
   install, Help/Auto Caption or live project round-trip behavior gates.

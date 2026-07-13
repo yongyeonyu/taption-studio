@@ -3,14 +3,17 @@
 ## Current verification snapshot
 
 - date: `2026-07-13`
-- current source candidate: `01.02.18 (250)`; version/focused tests and Generic
-  Release build pass. Archive/export/upload remain pending. Physical install
-  remains `01.02.15 (247)` and the retained physical behavior baseline remains
-  `01.02.14 (246)`.
-- current product-code checkpoint: `fb5a9c39a`
+- current source/TestFlight candidate: `01.02.18 (250)`; version/focused tests,
+  Generic Release build, archive, export, upload and App Store Connect processing
+  pass. Physical install remains `01.02.15 (247)` and the retained physical
+  behavior baseline remains `01.02.14 (246)`.
+- current release-source checkpoint: `c7cd0c601`; functional source checkpoint
+  `fb5a9c39a` is included
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
 - connected iPhone: `C44AF739-127D-572D-AD83-417C7E879045`
-- installed apps: iPad and iPhone `01.02.15 (247)`
+- installed app checkpoint: `01.02.15 (247)` on iPad and iPhone
+- validated candidate: `01.02.14 (246)`
+- next iPad/iPhone physical install: `01.02.18 (250)` or later
 - release note: `docs/release_notes/RELEASE_v01.02.18.md`
 - completed baseline:
   `docs/validation_evidence/current_candidate_proof_v01.01.65.md`
@@ -168,7 +171,28 @@
   stale-real-subtitle-ID state from the device log; it is not counted as a
   product failure or behavior pass.
 
-### Current 01.02.17 TestFlight distribution
+### Current 01.02.18 TestFlight distribution
+
+- version validation: `Version OK: 01.02.18`; target family `1,2`.
+- active release snapshot audit v2 PASS; audit unit tests `7/7 PASS` with
+  source/TestFlight, installed-app and device-validated behavior checkpoints
+  audited independently.
+- focused version/background-compute tests: `3/3 PASS`, failures `0`, skipped
+  `0`.
+- Generic Release build PASS:
+  `ios/Reports/Logs/testflight-generic-release-build-01.02.18-250.log`.
+- archive/export PASS:
+  `ios/Reports/Archives/Taption-01.02.18-250.xcarchive` and
+  `ios/Reports/TestFlightExport/01.02.18-250/Taption.ipa`.
+- IPA metadata: `01.02.18 (250)`, iPhone+iPad `[1,2]`, Apple Distribution
+  signed; SHA-256
+  `47145063fa434de4a8853672c96f1a59b65ef1dbe4ce9314e1023c7d3f7b29a8`.
+- upload PASS; delivery UUID `238ecfd0-82b0-4b4a-bd81-c0fad2839561`;
+  App Store Connect `VALID` / `INTERNAL_ONLY`, errors `0`.
+- This is distribution proof only; physical install/launch and live behavior
+  remain OPEN.
+
+### Retained 01.02.17 TestFlight distribution
 
 - version validation: `Version OK: 01.02.17`; target family `1,2`.
 - Generic Release build PASS:

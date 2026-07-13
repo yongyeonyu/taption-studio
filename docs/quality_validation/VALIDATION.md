@@ -15,8 +15,10 @@ cd ios && Scripts/build_simulator.sh
 ```
 
 Before a release-facing commit or after any version bump, verify that Xcode,
-`AppVersion.swift`, `AGENTS.md`, the live queue, the latest test snapshot,
-release note and current-candidate proof all agree:
+`AppVersion.swift`, `AGENTS.md`, the live queue, the latest test snapshot and
+release note agree. The audit keeps source/TestFlight, physical install,
+device-validated behavior and the retained completed baseline as separate proof
+surfaces:
 
 ```bash
 python3 ios/Scripts/audit_active_release_snapshot.py --repo-root . --require-pass

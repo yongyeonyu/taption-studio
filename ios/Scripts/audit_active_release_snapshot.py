@@ -41,6 +41,14 @@ def candidate_value(text: str, label: str) -> tuple[str, str] | None:
     return value
 
 
+def candidate_value_any(
+    text: str,
+    labels: tuple[str, ...],
+) -> tuple[str, str] | None:
+    values = {value for label in labels if (value := candidate_value(text, label))}
+    return next(iter(values)) if len(values) == 1 else None
+
+
 def audit(repo_root: Path) -> dict[str, Any]:
     project_text = (repo_root / PROJECT).read_text(encoding="utf-8")
     app_version_text = (repo_root / APP_VERSION).read_text(encoding="utf-8")
@@ -64,15 +72,27 @@ def audit(repo_root: Path) -> dict[str, Any]:
         app_version_text,
         r'static let initialBuildNumber\s*=\s*"([0-9]+)"',
     )
-    agents_validated = candidate_value(
-        agents_text,
-        "latest validated installed checkpoint",
-    )
+    agents_validated = candidate_value(agents_text, "latest device-validated candidate")
     action_validated = candidate_value(
         action_text,
         "latest device-validated candidate",
     )
     test_result_validated = candidate_value(test_result_text, "validated candidate")
+    agents_installed = candidate_value(agents_text, "installed app checkpoint")
+    action_installed = candidate_value(action_text, "installed app checkpoint")
+    test_result_installed = candidate_value(test_result_text, "installed app checkpoint")
+    agents_next_install = candidate_value_any(
+        agents_text,
+        ("next iPad/iPhone physical install", "next iPad app install"),
+    )
+    action_next_install = candidate_value_any(
+        action_text,
+        ("next iPad/iPhone physical install", "next iPad app install"),
+    )
+    test_result_next_install = candidate_value_any(
+        test_result_text,
+        ("next iPad/iPhone physical install", "next iPad app install"),
+    )
 
     checks: list[dict[str, Any]] = []
 
@@ -101,22 +121,23 @@ def audit(repo_root: Path) -> dict[str, Any]:
         action_items=action_validated,
         test_result=test_result_validated,
     )
+    check(
+        "installed_candidates_match",
+        agents_installed is not None
+        and agents_installed == action_installed == test_result_installed,
+        agents=agents_installed,
+        action_items=action_installed,
+        test_result=test_result_installed,
+    )
 
     if version is not None and build is not None:
         current = f"{version} ({build})"
-        next_version = next_patch(version)
-        next_build = str(int(build) + 1)
-        next_install = f"{next_version} ({next_build})"
         release_note = f"docs/release_notes/RELEASE_v{version}.md"
 
         expected_tokens = {
             "agents_current_source": (agents_text, f"current source version: `{current}`"),
-            "agents_next_install": (agents_text, f"next iPad app install: `{next_install}`"),
             "agents_release_note": (agents_text, f"latest release note: `{release_note}`"),
             "action_current_source": (action_text, f"current source candidate: `{current}`"),
-            "action_installed_app": (action_text, f"iPad installed app: `{current}`"),
-            "action_next_install": (action_text, f"next iPad app install: `{next_install}`"),
-            "test_result_installed": (test_result_text, f"installed app: `{current}`"),
             "test_result_release_note": (
                 test_result_text,
                 f"release note: `{release_note}`",
@@ -129,12 +150,36 @@ def audit(repo_root: Path) -> dict[str, Any]:
             (repo_root / release_note).is_file(),
             expected=release_note,
         )
+        if agents_installed is not None:
+            installed_version, installed_build = agents_installed
+            installed = f"{installed_version} ({installed_build})"
+            installed_not_newer = int(installed_build) <= int(build)
+            check(
+                "installed_candidate_not_newer_than_source",
+                installed_not_newer,
+                source=current,
+                installed=installed,
+            )
+            if installed_not_newer:
+                if int(installed_build) < int(build):
+                    expected_next_install = (version, build)
+                else:
+                    expected_next_install = (next_patch(version), str(int(build) + 1))
+                check(
+                    "next_install_candidates_match",
+                    agents_next_install is not None
+                    and agents_next_install
+                    == action_next_install
+                    == test_result_next_install
+                    == expected_next_install,
+                    expected=expected_next_install,
+                    agents=agents_next_install,
+                    action_items=action_next_install,
+                    test_result=test_result_next_install,
+                )
         if agents_validated is not None:
             validated_version, validated_build = agents_validated
             validated = f"{validated_version} ({validated_build})"
-            proof_path = (
-                f"docs/validation_evidence/current_candidate_proof_v{validated_version}.md"
-            )
             check(
                 "validated_candidate_not_newer_than_source",
                 int(validated_build) <= int(build),
@@ -144,7 +189,7 @@ def audit(repo_root: Path) -> dict[str, Any]:
             validated_tokens = {
                 "agents_latest_validated": (
                     agents_text,
-                    f"latest validated installed checkpoint: `{validated}`",
+                    f"latest device-validated candidate: `{validated}`",
                 ),
                 "action_latest_validated": (
                     action_text,
@@ -154,22 +199,32 @@ def audit(repo_root: Path) -> dict[str, Any]:
                     test_result_text,
                     f"validated candidate: `{validated}`",
                 ),
-                "test_result_completed_baseline": (test_result_text, proof_path),
             }
             for name, (text, token) in validated_tokens.items():
                 check(name, token in text, expected=token)
-            check(
-                "validated_candidate_proof_exists",
-                (repo_root / proof_path).is_file(),
-                expected=proof_path,
+
+        proof_paths = set(
+            re.findall(
+                r"docs/validation_evidence/current_candidate_proof_v[0-9.]+\.md",
+                test_result_text,
             )
+        )
+        proof_path = next(iter(proof_paths)) if len(proof_paths) == 1 else None
+        check("completed_baseline_proof_unique", proof_path is not None, actual=proof_path)
+        check(
+            "completed_baseline_proof_exists",
+            proof_path is not None and (repo_root / proof_path).is_file(),
+            expected=proof_path,
+        )
 
     return {
-        "schema": "taption.active_release_snapshot_audit.v1",
+        "schema": "taption.active_release_snapshot_audit.v2",
         "version": version,
         "build": build,
         "validated_version": agents_validated[0] if agents_validated else None,
         "validated_build": agents_validated[1] if agents_validated else None,
+        "installed_version": agents_installed[0] if agents_installed else None,
+        "installed_build": agents_installed[1] if agents_installed else None,
         "passed": bool(checks) and all(row["passed"] for row in checks),
         "checks": checks,
     }
@@ -188,7 +243,7 @@ def main() -> int:
         result = audit(Path(args.repo_root).resolve())
     except (OSError, ValueError) as error:
         result = {
-            "schema": "taption.active_release_snapshot_audit.v1",
+            "schema": "taption.active_release_snapshot_audit.v2",
             "passed": False,
             "error": str(error),
         }

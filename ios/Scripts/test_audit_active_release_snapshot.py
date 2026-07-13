@@ -24,13 +24,22 @@ class ActiveReleaseSnapshotAuditTests(unittest.TestCase):
         build: str = "197",
         validated_version: str | None = None,
         validated_build: str | None = None,
+        installed_version: str | None = None,
+        installed_build: str | None = None,
     ) -> None:
         validated_version = validated_version or version
         validated_build = validated_build or build
-        next_version = next_patch(version)
-        next_build = str(int(build) + 1)
+        installed_version = installed_version or version
+        installed_build = installed_build or build
+        if int(installed_build) < int(build):
+            next_version = version
+            next_build = build
+        else:
+            next_version = next_patch(version)
+            next_build = str(int(build) + 1)
         current = f"{version} ({build})"
         validated = f"{validated_version} ({validated_build})"
+        installed = f"{installed_version} ({installed_build})"
         next_install = f"{next_version} ({next_build})"
         release_note = f"docs/release_notes/RELEASE_v{version}.md"
         proof = (
@@ -49,19 +58,21 @@ class ActiveReleaseSnapshotAuditTests(unittest.TestCase):
             ),
             "AGENTS.md": (
                 f"current source version: `{current}`\n"
-                f"latest validated installed checkpoint: `{validated}`\n"
-                f"next iPad app install: `{next_install}`\n"
+                f"latest device-validated candidate: `{validated}`\n"
+                f"installed app checkpoint: `{installed}`\n"
+                f"next iPad/iPhone physical install: `{next_install}`\n"
                 f"latest release note: `{release_note}`\n"
             ),
             "docs/planning_queue/ACTION_ITEMS.md": (
                 f"current source candidate: `{current}`\n"
                 f"latest device-validated candidate: `{validated}`\n"
-                f"iPad installed app: `{current}`\n"
-                f"next iPad app install: `{next_install}`\n"
+                f"installed app checkpoint: `{installed}`\n"
+                f"next iPad/iPhone physical install: `{next_install}`\n"
             ),
             "docs/quality_validation/test_result.md": (
                 f"validated candidate: `{validated}`\n"
-                f"installed app: `{current}`\n"
+                f"installed app checkpoint: `{installed}`\n"
+                f"next iPad/iPhone physical install: `{next_install}`\n"
                 f"release note: `{release_note}`\n"
                 f"completed baseline: `{proof}`\n"
             ),
@@ -99,6 +110,22 @@ class ActiveReleaseSnapshotAuditTests(unittest.TestCase):
         self.assertEqual(result["version"], "01.01.66")
         self.assertEqual(result["validated_version"], "01.01.65")
 
+    def test_testflight_source_can_be_ahead_of_installed_candidate(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_fixture(
+                root,
+                version="01.01.67",
+                build="199",
+                validated_version="01.01.65",
+                validated_build="197",
+                installed_version="01.01.66",
+                installed_build="198",
+            )
+            result = audit(root)
+        self.assertTrue(result["passed"], result)
+        self.assertEqual(result["installed_version"], "01.01.66")
+
     def test_stale_test_result_fails(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -112,7 +139,7 @@ class ActiveReleaseSnapshotAuditTests(unittest.TestCase):
         self.assertFalse(result["passed"])
         failed = {row["check"] for row in result["checks"] if not row["passed"]}
         self.assertIn("validated_candidates_match", failed)
-        self.assertIn("test_result_installed", failed)
+        self.assertIn("installed_candidates_match", failed)
 
     def test_wrong_next_install_fails(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
@@ -126,7 +153,7 @@ class ActiveReleaseSnapshotAuditTests(unittest.TestCase):
             result = audit(root)
         self.assertFalse(result["passed"])
         failed = {row["check"] for row in result["checks"] if not row["passed"]}
-        self.assertIn("action_next_install", failed)
+        self.assertIn("next_install_candidates_match", failed)
 
     def test_split_project_versions_fail(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
