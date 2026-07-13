@@ -1379,16 +1379,17 @@ extension ContentViewModel {
         updated.reserveCapacity(currentSubtitles.count)
         var removedRealSubtitleCount = 0
         var shiftedSubtitleCount = 0
+        // Ripple surviving subtitles in the frame domain so the shift lands on
+        // the clip frame grid instead of preserving sub-frame seconds offsets.
+        let fps = canvasVideoState.normalizedFPS
+        let removedFrames = FrameClockSync.frame(for: removedDuration, fps: fps, mode: .nearest)
         for segment in currentSubtitles {
             if segment.end <= deletingStartTime {
                 updated.append(segment)
             } else if segment.start >= deletingEndTime {
-                updated.append(
-                    segment.updatingTiming(
-                        start: segment.start - removedDuration,
-                        end: segment.end - removedDuration
-                    )
-                )
+                let shiftedStartFrame = max(0, FrameClockSync.frame(for: segment.start, fps: fps, mode: .nearest) - removedFrames)
+                let shiftedEndFrame = max(shiftedStartFrame + 1, FrameClockSync.frame(for: segment.end, fps: fps, mode: .nearest) - removedFrames)
+                updated.append(segment.updatingTiming(startFrame: shiftedStartFrame, endFrame: shiftedEndFrame, fps: fps))
                 shiftedSubtitleCount += 1
             } else if !segment.isGap {
                 removedRealSubtitleCount += 1
@@ -1494,6 +1495,10 @@ extension ContentViewModel {
         updated.reserveCapacity(currentSubtitles.count)
         var removedRealSubtitleCount = 0
         var shiftedSubtitleCount = 0
+        // Ripple surviving subtitles in the frame domain so the gap-close shift
+        // lands on the clip frame grid instead of preserving sub-frame offsets.
+        let fps = canvasVideoState.normalizedFPS
+        let removedFrames = FrameClockSync.frame(for: removedDuration, fps: fps, mode: .nearest)
         for segment in currentSubtitles {
             if segment.end > gapStartTime, segment.start < gapEndTime {
                 if !segment.isGap {
@@ -1503,12 +1508,9 @@ extension ContentViewModel {
             }
             if segment.start >= selectedOriginalStartTime,
                segment.end <= selectedOriginalEndTime {
-                updated.append(
-                    segment.updatingTiming(
-                        start: segment.start - removedDuration,
-                        end: segment.end - removedDuration
-                    )
-                )
+                let shiftedStartFrame = max(0, FrameClockSync.frame(for: segment.start, fps: fps, mode: .nearest) - removedFrames)
+                let shiftedEndFrame = max(shiftedStartFrame + 1, FrameClockSync.frame(for: segment.end, fps: fps, mode: .nearest) - removedFrames)
+                updated.append(segment.updatingTiming(startFrame: shiftedStartFrame, endFrame: shiftedEndFrame, fps: fps))
                 shiftedSubtitleCount += 1
             } else {
                 updated.append(segment)
