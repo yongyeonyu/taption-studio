@@ -54,20 +54,21 @@
   - project: `ios/taption.xcodeproj`
   - scheme: `Taption`
   - bundle id: `com.taption.app`
-  - current source version: `01.02.23 (255)`
-  - current release-source checkpoint: `048824e26`; later docs-only commits may follow, so confirm exact repository HEAD with `git log -1`
-  - latest TestFlight checkpoint: `01.02.23` / build `255` (`VALID` / `INTERNAL_ONLY`)
-  - delivery UUID: `b1554aaa-d9fe-4fd0-bfad-4e37ac50f2f0`
-  - archive: `ios/Reports/Archives/Taption-01.02.23-255.xcarchive`
-  - export: `ios/Reports/TestFlightExport/01.02.23-255/Taption.ipa`
-  - upload log: `ios/Reports/Logs/testflight-upload-01.02.23-255.log`
-  - latest release note: `docs/release_notes/RELEASE_v01.02.23.md`
-  - installed app checkpoint: `01.02.23 (255)` on the connected iPad and iPhone; iPad launch PASS, iPhone automatic launch denied because the device was locked. Install/build/upload proof remains separate from behavior truth, whose retained baseline is `01.02.14 (246)`.
-  - latest device-validated candidate: `01.02.14 (246)`; focused cut-snap/packaging/popup-state proof passed, while current-session boundary-crossing and full large-project proof remain open
-  - next physical gate: unlocked iPhone launch plus current-session edit gesture, external-keyboard, performance and codec behavior proof; no reinstall is required for the already installed `01.02.23 (255)`
-  - next iPad/iPhone physical install: `01.02.24 (256)` 이상
+  - current source version: `01.02.25 (257)`
+  - current release-source checkpoint: `f60d404b0`; STT2 lane-handoff checkpoint `a02f26a05`; later docs-only commits may follow, so confirm exact repository HEAD with `git log -1`
+  - latest TestFlight checkpoint: `01.02.25` / build `257` (`VALID` / `INTERNAL_ONLY`)
+  - delivery UUID: `57157331-d04a-4549-9608-a6ecb9076d72`
+  - archive: `ios/Reports/Archives/Taption-01.02.25-257.xcarchive`
+  - export: `ios/Reports/TestFlightExport/01.02.25-257/Taption.ipa`
+  - upload log: `ios/Reports/Logs/testflight-upload-01.02.25-257.log`
+  - latest release note: `docs/release_notes/RELEASE_v01.02.25.md`
+  - installed app checkpoint: Release `01.02.25 (257)` on the connected iPad and `01.02.23 (255)` on the connected iPhone. Install/build/upload proof remains separate from behavior truth, whose retained baseline is `01.02.14 (246)`.
+  - latest device-validated candidate: `01.02.25 (257)` for STT2/video-analysis/current-iPad codec routes and Release install; `01.02.14 (246)` remains the retained cut-snap/packaging/popup-state baseline while current-session boundary-crossing/full large-project proof stays open
+  - next physical gate: current-session edit gesture/external-keyboard, Home/lock background completion, iPhone STT2/codec and oldest-device performance proof
+  - next iPad/iPhone physical install after a shipping-code batch: `01.02.26 (258)` 이상
   - current cut-analysis contract: each resolved precision boundary is applied to the lightweight NLE timeline immediately so completed clips appear before the full scan finishes. The same callback publishes cut-aligned subtitle timing immediately, including when the clip boundary already existed before the current subtitle snapshot; expensive composition rebuild and undo registration are batched once at completion.
-  - Optimize2 source work is implemented in the current source: boundary/segment/selection moves reuse one immutable rows/ranges/ID context, publish only changed rows and affected neighbors to the display-link preview, keep the full subtitle document immutable during the gesture, commit once on release and discard cancellation without a model/undo mutation. Snap-cache reuse, lazy diagnostics, indexed playhead targeting, equality-gated row/block/global-canvas bodies and bounded AV1/cut-analysis transient memory are also retained. Physical p50/p95/body-count/RSS A/B remains open.
+  - Optimize2 source work is implemented in the current source: boundary/segment/selection moves reuse one immutable rows/ranges/ID context, publish only changed rows and affected neighbors to the display-link preview, keep the full subtitle document immutable during the gesture, commit once on release and discard cancellation without a model/undo mutation. Snap-cache reuse, lazy diagnostics, indexed playhead targeting, equality-gated row/block/global-canvas bodies and bounded AV1/cut-analysis transient memory are also retained. Current-iPad session-filtered body/RSS A/B passed; physical SwiftUI Instruments trace and oldest-supported-iPad p50/p95 remain OPEN.
+  - current STT2 proof: `01.02.25 (257)` connected-iPad selective and Full STT2 actual Turbo inference both PASS. STT1 stream/cache is released before a bounded memory-recovery gate, Turbo is released after use, and public/iPhone resource gates remain unchanged. Cold network download and iPhone selective behavior remain OPEN.
   - AI Subtitle Studio dense segment grouping is presentation-only in Taption: read-only ultra-dense static spans within 4 device pixels may aggregate, while interaction-critical IDs and the full triangle-to-maximum editing range stay individual; source text/order/timing/cut edges are never merged.
   - current timeline interaction range: the triangle preset (default 8 visible seconds) is the minimum editable zoom. Triangle-to-maximum zoom enables editing; wider zoom and fit-to-view are read-only overview surfaces and must not materialize per-segment editing bodies or boundary handles.
   - current external-keyboard hotfix: actual physical `UIPress` activity is a fallback hardware-keyboard connection signal when `GCKeyboard` misses the device. Hardware-keyboard text editing keeps the normal layout with effective keyboard height 0, and ESC exits editing instead of preserving keyboard retention. Current-session physical keyboard behavior proof remains required after install.

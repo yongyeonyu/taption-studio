@@ -3,23 +3,54 @@
 ## Current verification snapshot
 
 - date: `2026-07-14`
-- current source/device candidate: `01.02.24 (256)` with explicit three-mode
-  text entry, synchronized editor/timeline caret, three-second alignment,
-  exact clip-tap seek, Help shortcut content and row-based STT model controls.
-- current release-source checkpoint: `6a1da1f2d`; DEBUG validation fix
-  `34822d6b5`
+- current source/device candidate: `01.02.25 (257)` with explicit three-mode
+  text entry plus sequential STT1/Turbo residency and real selective/full STT2
+  connected-iPad proof.
+- current release-source checkpoint: `f60d404b0`; functional STT2 handoff
+  checkpoint `a02f26a05`
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
 - connected iPhone: `C44AF739-127D-572D-AD83-417C7E879045`
-- installed app checkpoint: Release `01.02.24 (256)` on iPad, install/launch
+- installed app checkpoint: Release `01.02.25 (257)` on iPad, install/launch
   and metadata readback PASS. iPhone remains at `01.02.23 (255)`.
-- validated candidate: `01.02.14 (246)`
+- validated candidate: `01.02.25 (257)` for the STT2/video-analysis/codec lanes;
+  `01.02.14 (246)` remains the retained large-project cut/popup baseline
 - next physical gate: actual external-keyboard input, direct finger/two-finger
-  feel, codec/background and performance behavior proof
-- next shipping-code iPad install: `01.02.25 (257)` or later
-- release note: `docs/release_notes/RELEASE_v01.02.24.md`
+  feel, Home/lock background completion, iPhone codec/STT2 and oldest-device
+  performance proof
+- next shipping-code iPad install: `01.02.26 (258)` or later
+- release note: `docs/release_notes/RELEASE_v01.02.25.md`
 - completed baseline:
   `docs/validation_evidence/current_candidate_proof_v01.01.65.md`
 - live queue: `docs/planning_queue/ACTION_ITEMS.md`
+
+### `01.02.25 (257)` STT2 lane handoff and remaining-device proof
+
+- Focused policy/configuration tests `25/25 PASS`; adjacent focused batch
+  `138/138 PASS`; script tests `11/11 PASS`; failures `0`. Version validation,
+  `git diff --check`, generic iOS and generic Release builds PASS.
+- Connected iPad Pro 12.9-inch (6th generation), DEBUG automation:
+  - selective STT2: preflight/final PASS, lane `complete`, 181.05s, candidate
+    rows `2`, inserted rows `2`, final publish count `1`, final subtitles `6`;
+  - Full STT2 Comparison: preflight/final PASS, lane `complete`, 181.92s,
+    six-second full-track comparison, workflow failures `0`;
+  - video analysis: app assertions `10/10 PASS`, workflow failures `0`;
+  - AV1 route `7/7 PASS`, VP8 transcode `5/5 PASS`, VP9 transcode `5/5 PASS`.
+- STT2 root cause/fix proof: pre-handoff memory was `warning`; after the STT1
+  stream/cache lifetime ended, bounded recovery reached `normal` and Turbo ran.
+  A separate full-comparison run began at `normal` with zero recovery polls.
+- Current-iPad dense-timeline app-log A/B: body evals `11/11`; every audited
+  cache build/eval rate non-regressing; main-hop allocation/tick `0`; RSS p95
+  `146.66 MB -> 143.16 MB`. Three physical SwiftUI Instruments candidate
+  captures did not produce valid SwiftUI data, so trace p50/p95 and the oldest
+  supported iPad gate remain OPEN.
+- Archive/export/upload PASS. App Store Connect `VALID / INTERNAL_ONLY`,
+  delivery UUID `57157331-d04a-4549-9608-a6ecb9076d72`. Connected iPad Release
+  install/launch/readback `com.taption.app` / `01.02.25 (257)` PASS.
+- Evidence:
+  `ios/Reports/BetaDeviceTest/01.02.25-257-stt2-selective-physical-r2/`,
+  `ios/Reports/BetaDeviceTest/01.02.25-257-stt2-full-physical-r2/`,
+  `ios/Reports/BetaDeviceTest/01.02.25-257-video-analysis-alignment-physical/`,
+  and `ios/Reports/Instruments/01.02.25-257-current-ipad-ab-r2/`.
 
 ### `01.02.24 (256)` integrated keyboard/STT release proof
 

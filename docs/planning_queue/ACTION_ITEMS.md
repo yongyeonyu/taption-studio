@@ -7,18 +7,22 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 ## Current truth
 
 - canonical branch: `main`
-- current source/device candidate: `01.02.24 (256)`
-- current source candidate: `01.02.24 (256)`
-- current release-source checkpoint: `6a1da1f2d`; current HEAD includes the
-  DEBUG-only physical STT model-action isolation fix `34822d6b5`
+- current source/device candidate: `01.02.25 (257)`
+- current source candidate: `01.02.25 (257)`
+- current release-source checkpoint: `f60d404b0`; STT1-to-STT2 sequential
+  residency fix `a02f26a05`
 - current candidate implementation: each resolved precision cut is split into the NLE timeline and its cut-aligned subtitle timing is published immediately; conflicting short captions are merged before cut-edge alignment, and expensive composition rebuild/undo registration is batched once at scan completion
-- latest device-validated candidate: `01.02.14 (246)` install/launch and focused cut-snap/packaging/popup-state tests PASS; real boundary-crossing popup plus full large-project clip-analysis visual/performance proof remain open
+- latest device-validated candidate: `01.02.25 (257)` for STT2,
+  video-analysis automation, current-iPad codec routes and Release install;
+  retained `01.02.14 (246)` cut-snap/packaging/popup-state proof remains the
+  large-project baseline, with real boundary-crossing popup/full visual proof
+  still open
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
-- installed app checkpoint: Release `01.02.24 (256)` on the connected iPad,
+- installed app checkpoint: Release `01.02.25 (257)` on the connected iPad,
   install/launch/readback PASS (`com.taption.app`). The connected iPhone retains
   `01.02.23 (255)` until a Phone-specific physical batch requires reinstall.
-- latest TestFlight: `01.02.24 (256)` / `VALID` / `INTERNAL_ONLY`, delivery
-  UUID `e9a3edf8-d7aa-4666-90a9-6fece5cffbee`
+- latest TestFlight: `01.02.25 (257)` / `VALID` / `INTERNAL_ONLY`, delivery
+  UUID `57157331-d04a-4549-9608-a6ecb9076d72`
 - current candidate Auto Caption proof: focused connected-iPad tests `29/29`
   PASS; runtime automation `11/11` assertions, recognition progress visible at
   `0.12` and advanced to `0.28`, workflow failures `0`.
@@ -29,11 +33,17 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 - current `01.02.24` iPad automation: touch-keyboard fixture PASS, editor
   workflow `11/11 PASS`, STT menu actions `19/19 PASS`; physical XCUITest key
   injection did not start because iPad Automation Mode enablement timed out.
-- next physical gate: actual-keyboard matrix and direct finger/two-finger feel,
-  plus current codec/background/performance plans. TestFlight/install evidence
-  does not close those behavior gates.
-- next iPad physical install after a shipping-code batch: `01.02.25 (257)` or
-  later. Automation-only reruns of `01.02.24 (256)` do not increment version.
+- `01.02.25` iPad DEBUG automation: selective STT2 and Full STT2 Comparison
+  actual Turbo inference PASS; video-analysis assertions `10/10 PASS`; AV1
+  route `7/7 PASS`; VP8 and VP9 transcode `5/5 PASS` each. Current-iPad
+  session-filtered reactive-body/RSS A/B PASS, while SwiftUI Instruments trace
+  capture remains invalid and does not close the oldest-iPad gate.
+- next physical gate: actual-keyboard matrix, direct finger/two-finger feel,
+  Home/lock background completion, iPhone codec/STT2 behavior and external
+  application compatibility. TestFlight/install evidence does not close those
+  behavior gates.
+- next iPad physical install after a shipping-code batch: `01.02.26 (258)` or
+  later. Automation-only reruns of `01.02.25 (257)` do not increment version.
 - paid-upfront public release, no ads
 - public v1 device scope: iPad + iPhone; algorithms and UX scenarios are
   shared, with device-specific layout only
@@ -100,9 +110,13 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   were inspected directly, strict code-sign PASS, and `01.02.23 (255)` reached
   App Store Connect `VALID / INTERNAL_ONLY`. This closes packaging acceptance,
   not codec behavior or legal/product approval.
+- Current iPad functional route proof is complete: AV1 decode/HEVC conversion
+  `7/7 PASS`, VP8 and VP9 WebM decode/HEVC conversion `5/5 PASS` each, with no
+  workflow failures. Evidence is under
+  `ios/Reports/BetaDeviceTest/01.02.24-256-{av1-route,vp8-transcode,vp9-transcode}-physical/`.
 - OPEN before release: fresh legal/product, binary-size and App Store risk
-  approvals plus current iPad/iPhone AV1 and VP8/VP9 WebM behavior/thermal
-  proof. The prior VLC-era approval packet is not accepted for this runtime.
+  approvals plus iPhone AV1/VP8/VP9 behavior and longer thermal/peak-memory
+  soak. The prior VLC-era approval packet is not accepted for this runtime.
 
 ### iPhone public Release + FCPXML assets project contract
 
@@ -146,10 +160,11 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 - Local proof: Python snapshot/update/parity tests PASS; Swift package tests
   PASS; Taption generic iOS build PASS; connected iPad now runs
   `01.02.22 (254)`.
-- OPEN device proof: visually confirm Help
-  shows `LoRA Policy v1.0.0`, execute focused Swift fixture parity, and verify a
-  real Auto Caption result preserves exact-cut edges, overlap zero and the
-  previous-end-only gap bridge contract.
+- Focused Help and Swift fixture parity are current and PASS in the
+  `01.02.25` adjacent `138/138` batch, including profile/version/hash identity.
+- OPEN device proof: visually confirm Help shows `LoRA Policy v1.0.0` and
+  verify a real Auto Caption result preserves exact-cut edges, overlap zero and
+  the previous-end-only gap bridge contract.
 - Update gate: AI Subtitle Studio emits a newer semantic version only after its
   learned batch and benchmark gate pass. Taption alerts only for a newer manifest
   with valid schema/profile/hash, parity pass and retained exact-cut priority;
@@ -158,7 +173,7 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   library `1.0.0` is release-eligible; no alert is needed because it is the
   currently installed library version rather than a newer semantic version.
 
-### Selective STT2 Turbo refinement — physical proof gate
+### Selective STT2 Turbo refinement — remaining phone/cold-download gate
 
 - Current source implements a downloadable STT2 Turbo 632 MB model, `Use STT2`
   check and explicit `Full STT2 Comparison` check in Auto Caption. The controls
@@ -179,12 +194,16 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   iPhone internal-channel/Admin-off regression suite `6/6 PASS`; generic iOS
   build PASS. Evidence:
   `docs/validation_evidence/selective_stt2_turbo_20260713.md`.
-- The screenshot-reported receipt-materialization fix is distributed in
-  `01.02.21 (253)` as `VALID / INTERNAL_ONLY`; physical menu/download and
-  recognition behavior proof remains open.
-- OPEN: run real Turbo download/prepare and same-media iPhone/high-tier-iPad
-  recognition with selected-range/latency/final-track evidence. Public App
-  Store enablement remains a separate owner decision.
+- Connected high-tier iPad proof is complete in `01.02.25 (257)`. Selective
+  Turbo inference passed after STT1 stream/cache release and bounded memory
+  recovery: 181.05s, two inserted rows and one final publish. Full comparison
+  passed on a six-second track in 181.92s. Both lanes ended `complete` with
+  workflow failures `0`; reports are
+  `ios/Reports/BetaDeviceTest/01.02.25-257-stt2-selective-physical-r2/` and
+  `ios/Reports/BetaDeviceTest/01.02.25-257-stt2-full-physical-r2/`.
+- OPEN: prove a cold network Turbo download and the selective lane on an
+  iPhone, including latency/thermal/final-track evidence. Public App Store
+  enablement remains a separate owner decision.
 
 ### Large-project cut alignment, popup and visible-window performance proof
 
@@ -232,6 +251,10 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   cuts exist, watch one later cut arrive during analysis, invoke Align Cuts &
   Gaps, and press yellow `<<` / `>>` across interleaved subtitle/clip edges.
   This visual/touch gate does not block the source implementation result.
+- Current-iPad automated video-analysis rerun on `01.02.25 (257)` passed all
+  ten app assertions with workflow failures `0`, including progressive result,
+  VAD/cut state and storage audit. This closes the automated lane only; the
+  visible in-flight movement and boundary-popup observation above stays OPEN.
 
 - Implementation in `01.02.14 (246)`: compatible short captions merge before
   cut-edge snapping; boundary overwrite requires the action popup; progressive
@@ -413,8 +436,12 @@ reopened as unfinished work.
   gates for editor rows/timeline blocks/global canvas; revision-indexed
   frame-to-subtitle/clip lookup; nonvolatile snap-candidate caching; lazy drag
   diagnostics; target-size/autorelease-pooled AV1 frame generation; and
-  autorelease-pooled reusable cut-analysis scratch memory. The live gate is the
-  current-device p50/p95/body-count/peak-RSS comparison, not another rewrite.
+  autorelease-pooled reusable cut-analysis scratch memory. Current-iPad
+  session-filtered A/B on the same dense fixture passed: every audited cache
+  build/eval rate was non-regressing, main-hop allocations/tick were `0`, and
+  RSS p95 improved `146.66 MB -> 143.16 MB`. The SwiftUI Instruments candidate
+  trace contained no SwiftUI data after three capture attempts, so trace-based
+  p50/p95 and oldest-device completion remain OPEN.
 - Repeated-work policy: use revision-keyed memoization, sorted interval binary
   search, prefix sums/range summaries, neighbor-only incremental maintenance,
   two-pointer sweeps, retained multi-resolution data, integer frame arithmetic,

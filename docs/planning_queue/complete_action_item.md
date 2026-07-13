@@ -15,6 +15,34 @@
 
 ## 2026-07-14
 
+### `01.02.25 (257)` STT2 sequential-residency and remaining-device batch
+
+- Source commits: STT2 lane handoff `a02f26a05`, release `f60d404b0`.
+- Completed: STT1 progressive stream lifetime is isolated before STT2; the
+  primary Core ML cache is released before resource sampling; memory recovery
+  is polled for at most one second and still fails closed when warning/critical
+  persists. Runtime summary fields now retain the actual completed/blocked
+  postpass result.
+- Focused proof: policy/configuration `25/25 PASS`, adjacent batch
+  `138/138 PASS`, script tests `11/11 PASS`; version/diff checks and generic
+  Debug/Release builds PASS.
+- Connected-iPad STT2 proof: selective 12-second run completed in `181.05s`,
+  inserted two Turbo rows and published once; Full STT2 Comparison completed a
+  six-second full-track run in `181.92s`. Both final lane states were
+  `complete`, workflow failures `0`.
+- Additional current-iPad proof moved out of the live implementation queue:
+  video-analysis app assertions `10/10 PASS`; AV1 route `7/7 PASS`; VP8 and VP9
+  transcode `5/5 PASS` each. Session-filtered dense-timeline A/B retained equal
+  body evaluations, non-regressing audited cache rates, zero main-hop
+  allocations/tick and RSS p95 `146.66 MB -> 143.16 MB`.
+- Distribution/device proof: TestFlight `VALID / INTERNAL_ONLY`, delivery UUID
+  `57157331-d04a-4549-9608-a6ecb9076d72`; Release install/launch/readback on
+  the connected iPad `com.taption.app` / `01.02.25 (257)` PASS.
+- Not moved: cold network Turbo download, iPhone STT2/codec runs, SwiftUI
+  Instruments trace and oldest-iPad performance, Home/lock completion,
+  external keyboard, tactile/two-finger, legal and public-release gates remain
+  OPEN in `ACTION_ITEMS.md`.
+
 ### `01.02.24 (256)` keyboard/STT integrated release batch
 
 - Source commits: functional `a708d638f`, release `6a1da1f2d`, physical STT
