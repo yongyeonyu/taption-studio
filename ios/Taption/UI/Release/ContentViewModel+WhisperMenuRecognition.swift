@@ -13,6 +13,12 @@ nonisolated private struct WhisperMenuBatterySnapshot: Sendable {
     let state: String
 }
 
+nonisolated private struct WhisperMenuSTT1ProgressiveResult: Sendable {
+    let snapshotCount: Int
+    let lastAudioPreprocessingMetrics: WhisperRecognitionAudioProcessingMetrics?
+    let lastPacket: WhisperRecognitionProgressiveSnapshotPacket?
+}
+
 extension ContentViewModel {
     func selectWhisperRecognitionModel(_ modelID: WhisperRecognitionModelID) {
         let descriptor = WhisperRecognitionModelCatalog.descriptor(for: modelID)
@@ -1700,52 +1706,23 @@ extension ContentViewModel {
                 success: vadPlan.runtimeStatus != "unavailable"
             )
             try Task.checkCancellation()
-            let stream = await whisperRecognitionRuntime.transcribeSmallModelMediaProgressively(
+            preparationProgressTask.cancel()
+            // Consume STT1 in a nested async scope. Returning from this helper
+            // releases the stream task and its local WhisperKit reference before
+            // the separate Turbo lane samples memory pressure.
+            let stt1Result = try await consumeWhisperMenuSTT1ProgressiveStream(
                 mediaURL: mediaURL,
-                modelFolder: modelURL,
-                scratchDirectory: scratchURL,
+                modelURL: modelURL,
+                scratchURL: scratchURL,
                 duration: duration,
-                windowDuration: performanceProfile.firstStableWindowDuration,
-                localeIdentifier: editorInterfaceSettings.voiceInputLocaleIdentifier ?? "ko-KR",
-                modelID: modelID,
-                sourceLabel: Self.whisperProgressiveRecognitionSourceLabel,
                 performanceProfile: performanceProfile,
-                windowStrategy: .defaultStrategy,
-                vadSpeechRanges: vadPlan.speechRanges,
-                vadWindowPolicy: vadPlan.vadWindowPolicy,
-                vadElapsed: vadPlan.elapsed,
-                cachedClipAudioResult: sharedClipAudioCache.audioResult,
-                cachedClipAudioElapsed: sharedClipAudioCache.elapsed,
-                resourceGovernorStateProvider: { [weak self] in
-                    self?.whisperRecognitionResourceGovernorState() ?? .idle
-                }
+                modelID: modelID,
+                sharedClipAudioCache: sharedClipAudioCache,
+                vadPlan: vadPlan
             )
-            var snapshotCount = 0
-            var lastAudioPreprocessingMetrics: WhisperRecognitionAudioProcessingMetrics?
-            var lastPacket: WhisperRecognitionProgressiveSnapshotPacket?
-            for try await packet in stream {
-                preparationProgressTask.cancel()
-                try Task.checkCancellation()
-                snapshotCount += 1
-                lastPacket = packet
-                lastAudioPreprocessingMetrics = packet.audioPreprocessingMetrics
-                await applyWhisperProgressiveSnapshotPreparingOffMain(packet)
-                updateWhisperRecognitionMenuState(
-                    phase: .recognizing,
-                    progressFraction: Self.whisperMenuRecognitionDisplayProgress(
-                        reported: packet.progress.fraction,
-                        current: whisperRecognitionMenuState.progressFraction
-                    ),
-                    detailText: Self.whisperProgressiveStatusMessage(
-                        progress: packet.progress,
-                        subtitleCount: subtitles.count
-                    )
-                )
-                ContinuedAnalysisTaskCoordinator.shared.update(
-                    .autoCaption,
-                    progress: packet.progress.fraction
-                )
-            }
+            let snapshotCount = stt1Result.snapshotCount
+            let lastAudioPreprocessingMetrics = stt1Result.lastAudioPreprocessingMetrics
+            let lastPacket = stt1Result.lastPacket
             let stt2Postpass = try await performWhisperMenuSTT2Postpass(
                 primaryModelID: modelID,
                 primaryModelURL: modelURL,
@@ -1802,7 +1779,6 @@ extension ContentViewModel {
                 ),
                 uniquingKeysWith: { _, new in new }
             )
-            fields.merge(stt2Postpass.fields, uniquingKeysWith: { _, new in new })
             fields.merge(
                 Self.whisperMenuRecognitionRuntimeFields(
                     stt2CandidateEnabled: stt2CandidateEnabled,
@@ -1811,6 +1787,10 @@ extension ContentViewModel {
                 ),
                 uniquingKeysWith: { _, new in new }
             )
+            // The runtime summary supplies defaults for an unexecuted STT2
+            // lane. Apply the real postpass result last so completed/blocked
+            // diagnostics cannot be overwritten by those defaults.
+            fields.merge(stt2Postpass.fields, uniquingKeysWith: { _, new in new })
             fields.merge(Self.whisperRecognitionVADFields(vadPlan), uniquingKeysWith: { _, new in new })
             fields.merge(
                 Self.whisperMenuRecognitionComputeFields(workerCount: performanceProfile.transcriptionWorkerCount),
@@ -2014,6 +1994,68 @@ extension ContentViewModel {
         }
     }
 
+    private func consumeWhisperMenuSTT1ProgressiveStream(
+        mediaURL: URL,
+        modelURL: URL,
+        scratchURL: URL,
+        duration: TimeInterval,
+        performanceProfile: WhisperRecognitionPerformanceProfile,
+        modelID: WhisperRecognitionModelID,
+        sharedClipAudioCache: WhisperRecognitionSharedClipAudioCache,
+        vadPlan: WhisperRecognitionVADWindowPlan
+    ) async throws -> WhisperMenuSTT1ProgressiveResult {
+        let stream = await whisperRecognitionRuntime.transcribeSmallModelMediaProgressively(
+            mediaURL: mediaURL,
+            modelFolder: modelURL,
+            scratchDirectory: scratchURL,
+            duration: duration,
+            windowDuration: performanceProfile.firstStableWindowDuration,
+            localeIdentifier: editorInterfaceSettings.voiceInputLocaleIdentifier ?? "ko-KR",
+            modelID: modelID,
+            sourceLabel: Self.whisperProgressiveRecognitionSourceLabel,
+            performanceProfile: performanceProfile,
+            windowStrategy: .defaultStrategy,
+            vadSpeechRanges: vadPlan.speechRanges,
+            vadWindowPolicy: vadPlan.vadWindowPolicy,
+            vadElapsed: vadPlan.elapsed,
+            cachedClipAudioResult: sharedClipAudioCache.audioResult,
+            cachedClipAudioElapsed: sharedClipAudioCache.elapsed,
+            resourceGovernorStateProvider: { [weak self] in
+                self?.whisperRecognitionResourceGovernorState() ?? .idle
+            }
+        )
+        var snapshotCount = 0
+        var lastAudioPreprocessingMetrics: WhisperRecognitionAudioProcessingMetrics?
+        var lastPacket: WhisperRecognitionProgressiveSnapshotPacket?
+        for try await packet in stream {
+            try Task.checkCancellation()
+            snapshotCount += 1
+            lastPacket = packet
+            lastAudioPreprocessingMetrics = packet.audioPreprocessingMetrics
+            await applyWhisperProgressiveSnapshotPreparingOffMain(packet)
+            updateWhisperRecognitionMenuState(
+                phase: .recognizing,
+                progressFraction: Self.whisperMenuRecognitionDisplayProgress(
+                    reported: packet.progress.fraction,
+                    current: whisperRecognitionMenuState.progressFraction
+                ),
+                detailText: Self.whisperProgressiveStatusMessage(
+                    progress: packet.progress,
+                    subtitleCount: subtitles.count
+                )
+            )
+            ContinuedAnalysisTaskCoordinator.shared.update(
+                .autoCaption,
+                progress: packet.progress.fraction
+            )
+        }
+        return WhisperMenuSTT1ProgressiveResult(
+            snapshotCount: snapshotCount,
+            lastAudioPreprocessingMetrics: lastAudioPreprocessingMetrics,
+            lastPacket: lastPacket
+        )
+    }
+
     private func performWhisperMenuSTT2Postpass(
         primaryModelID: WhisperRecognitionModelID,
         primaryModelURL: URL,
@@ -2026,7 +2068,36 @@ extension ContentViewModel {
     ) async throws -> WhisperMenuSTT2PostpassResult {
         let profile = DeviceResourceManager.currentProfile()
         let battery = Self.whisperMenuBatterySnapshot()
-        let memoryPressure = PlaybackResourceSampler.memoryOnlySample().pressureStage
+        let candidate = WhisperRecognitionSTT2Candidate.fixed
+        let stt2ModelURL = installedWhisperMenuModelURL(for: candidate.runtimeModelID)
+        let shouldReleasePrimaryBeforeSTT2Gate =
+            WhisperRecognitionSTT2LaneHandoffPolicy.shouldReleasePrimaryCacheBeforeResourceGate(
+                stt2Enabled: whisperRecognitionMenuState.usesSTT2Candidate,
+                primaryModelID: primaryModelID,
+                candidateModelID: candidate.runtimeModelID,
+                candidateInstalled: stt2ModelURL != nil
+            )
+        if shouldReleasePrimaryBeforeSTT2Gate {
+            // STT1 and Turbo must never be resident together on mobile. Sample
+            // the STT2 resource gate only after the STT1 Core ML cache is gone;
+            // otherwise a transient warning caused by the still-resident STT1
+            // model blocks the very lane handoff that would release it.
+            await whisperRecognitionRuntime.clearCachedModel(at: primaryModelURL)
+        }
+        let initialMemoryPressure = PlaybackResourceSampler.memoryOnlySample().pressureStage
+        var memoryPressure = initialMemoryPressure
+        var recoveryPolls = 0
+        while recoveryPolls < WhisperRecognitionSTT2LaneHandoffPolicy.recoveryPollCount,
+              WhisperRecognitionSTT2LaneHandoffPolicy.requiresBoundedRecoveryPoll(
+                didReleasePrimaryLane: shouldReleasePrimaryBeforeSTT2Gate,
+                memoryPressureStage: memoryPressure
+              ) {
+            try await Task.sleep(
+                nanoseconds: WhisperRecognitionSTT2LaneHandoffPolicy.recoveryPollNanoseconds
+            )
+            recoveryPolls += 1
+            memoryPressure = PlaybackResourceSampler.memoryOnlySample().pressureStage
+        }
         let decision = WhisperRecognitionSTT2ExecutionPolicy.decision(
             stt2Enabled: whisperRecognitionMenuState.usesSTT2Candidate,
             fullComparisonRequested: whisperRecognitionMenuState.usesFullSTT2Comparison,
@@ -2043,6 +2114,11 @@ extension ContentViewModel {
             "stt2_full_comparison_requested": .bool(whisperRecognitionMenuState.usesFullSTT2Comparison),
             "stt2_mobile_track_presentation": .string("final_assembled_only"),
             "stt2_stt1_visible_before_postpass": .bool(true),
+            "stt2_stt1_runtime_cache_released_before_gate": .bool(
+                shouldReleasePrimaryBeforeSTT2Gate
+            ),
+            "stt2_memory_pressure_stage_before_recovery": .string(initialMemoryPressure),
+            "stt2_memory_recovery_poll_count": .int(recoveryPolls),
             "memory_pressure_stage": .string(memoryPressure),
             "battery_state": .string(battery.state),
             "battery_level": .double(battery.level ?? -1)
@@ -2069,7 +2145,6 @@ extension ContentViewModel {
             )
         }
 
-        let candidate = WhisperRecognitionSTT2Candidate.fixed
         guard candidate.runtimeModelID != primaryModelID else {
             fields["stt2_runtime_status"] = .string("same_model_as_stt1")
             logAutomation("whisper_menu_stt2_postpass_skipped", fields: fields)
@@ -2079,7 +2154,7 @@ extension ContentViewModel {
                 fields: fields
             )
         }
-        guard let stt2ModelURL = installedWhisperMenuModelURL(for: candidate.runtimeModelID) else {
+        guard let stt2ModelURL else {
             fields["stt2_runtime_status"] = .string("model_not_installed")
             logAutomation("whisper_menu_stt2_postpass_skipped", fields: fields)
             return WhisperMenuSTT2PostpassResult(
@@ -2088,8 +2163,9 @@ extension ContentViewModel {
                 fields: fields
             )
         }
-        await whisperRecognitionRuntime.clearCachedModel(at: primaryModelURL)
-        fields["stt2_stt1_runtime_cache_released"] = .bool(true)
+        fields["stt2_stt1_runtime_cache_released"] = .bool(
+            shouldReleasePrimaryBeforeSTT2Gate
+        )
 
         updateWhisperRecognitionMenuState(
             phase: .recognizing,

@@ -14,6 +14,37 @@ nonisolated struct WhisperRecognitionSTT2ExecutionDecision: Equatable, Sendable 
     var isAllowed: Bool { mode != .off }
 }
 
+/// Mobile lane-handoff contract: when a distinct installed Turbo lane was
+/// requested, evict STT1 before sampling memory pressure for STT2. This keeps
+/// the two Core ML graphs from overlapping and prevents STT1's own resident
+/// footprint from falsely failing the STT2 gate.
+nonisolated enum WhisperRecognitionSTT2LaneHandoffPolicy {
+    static let recoveryPollCount = 4
+    static let recoveryPollNanoseconds: UInt64 = 250_000_000
+
+    static func shouldReleasePrimaryCacheBeforeResourceGate(
+        stt2Enabled: Bool,
+        primaryModelID: WhisperRecognitionModelID,
+        candidateModelID: WhisperRecognitionModelID,
+        candidateInstalled: Bool
+    ) -> Bool {
+        stt2Enabled
+            && primaryModelID != candidateModelID
+            && candidateInstalled
+    }
+
+    static func requiresBoundedRecoveryPoll(
+        didReleasePrimaryLane: Bool,
+        memoryPressureStage: String
+    ) -> Bool {
+        guard didReleasePrimaryLane else { return false }
+        let normalized = memoryPressureStage
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+        return normalized == "warning" || normalized == "critical"
+    }
+}
+
 /// Device gate for the internal STT2 lane. Public builds remain fail-closed.
 /// iPhone may run only the bounded selective lane. Full-track comparison is an
 /// explicit high-quality option for a high-tier iPad on external power with a

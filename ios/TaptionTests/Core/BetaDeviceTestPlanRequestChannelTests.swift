@@ -95,6 +95,28 @@ struct BetaDeviceTestPlanRequestChannelTests {
         #expect(configuration.plan == .editorWorkflow)
     }
 
+    @Test func stt2ExecutionModeMapsThroughExistingConfigurationParser() {
+        let configuration = BetaDeviceTestConfiguration.make(
+            environment: [
+                "TAPTION_BETA_DEVICE_TEST_PLAN": "stt2_refinement",
+                "TAPTION_BETA_DEVICE_TEST_STT2_MODE": "full_comparison"
+            ]
+        )
+
+        #expect(configuration.plan == .stt2Refinement)
+        #expect(configuration.stt2ExecutionMode == .fullComparison)
+        #expect(
+            BetaDeviceTestConfiguration.make(
+                environment: ["TAPTION_BETA_DEVICE_TEST_STT2_MODE": "selective"]
+            ).stt2ExecutionMode == .selective
+        )
+        #expect(
+            BetaDeviceTestConfiguration.make(
+                environment: ["TAPTION_BETA_DEVICE_TEST_STT2_MODE": "unknown"]
+            ).stt2ExecutionMode == nil
+        )
+    }
+
     @Test func unknownPlanNameDelegatesToExistingParserFallback() {
         let decision = decide(#"{"schema_version": 1, "plan": "does_not_exist"}"#)
 

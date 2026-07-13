@@ -363,6 +363,13 @@ extension ContentViewModel {
                 workflow: "stt_large_document_picker_repro",
                 modelID: configuration.whisperModelID
             )
+        case .stt2Refinement:
+            await performSTTInstalledSmallPrewarmBetaDeviceTest(
+                configuration: configuration,
+                proofLogger: proofLogger,
+                workflow: "stt2_refinement",
+                modelID: configuration.whisperModelID
+            )
         case .sttModelLifecycleRelaunch:
             await performSTTModelLifecycleRelaunchBetaDeviceTest(
                 configuration: configuration,
@@ -1504,6 +1511,7 @@ extension ContentViewModel {
                 "playback_seconds": .double(configuration.playbackSeconds),
                 "start_delay_sec": .double(configuration.startDelaySeconds),
                 "stt_prewarm_delay_sec": .double(configuration.sttPrewarmDelaySeconds),
+                "stt2_execution_mode": .string(configuration.stt2ExecutionMode?.rawValue ?? "off"),
                 "use_current_opened_video": .bool(configuration.useCurrentOpenedVideo),
                 "media_input_mode": .string(configuration.useCurrentOpenedVideo ? "current_opened_ipad_video" : "staged_media"),
                 "requested_whisper_model_id": .string(configuration.whisperModelID.rawValue),

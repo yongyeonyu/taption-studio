@@ -18,6 +18,7 @@ enum BetaDeviceTestPlan: String {
     case sttMenuActions = "stt_menu_actions"
     case sttInstalledSmallPrewarm = "stt_installed_small_prewarm"
     case sttLargeDocumentPickerRepro = "stt_large_document_picker_repro"
+    case stt2Refinement = "stt2_refinement"
     case sttModelLifecycleRelaunch = "stt_model_lifecycle_relaunch"
     case touchKeyboardFixture = "touch_keyboard_fixture"
     case videoAnalysis = "video_analysis"
@@ -92,6 +93,7 @@ struct BetaDeviceTestConfiguration {
     let useCurrentOpenedVideo: Bool
     let whisperModelID: WhisperRecognitionModelID
     let sttPlaybackDuringRecognition: Bool
+    let stt2ExecutionMode: WhisperRecognitionSTT2ExecutionMode?
     let expectedCodec: MediaCodecVideoCodec?
 
     nonisolated static func make(
@@ -206,6 +208,10 @@ struct BetaDeviceTestConfiguration {
             in: environment,
             defaultValue: false
         )
+        let stt2ExecutionMode = Self.optionalString(
+            "TAPTION_BETA_DEVICE_TEST_STT2_MODE",
+            in: environment
+        ).flatMap(WhisperRecognitionSTT2ExecutionMode.init(rawValue:))
         let expectedCodecLabel = Self.optionalString(
             "TAPTION_BETA_DEVICE_TEST_EXPECTED_CODEC",
             in: environment
@@ -249,6 +255,7 @@ struct BetaDeviceTestConfiguration {
             useCurrentOpenedVideo: useCurrentOpenedVideo,
             whisperModelID: whisperModelID,
             sttPlaybackDuringRecognition: sttPlaybackDuringRecognition,
+            stt2ExecutionMode: stt2ExecutionMode,
             expectedCodec: expectedCodec
         )
     }
@@ -272,6 +279,7 @@ struct BetaDeviceTestConfiguration {
             useCurrentOpenedVideo: useCurrentOpenedVideo,
             whisperModelID: whisperModelID,
             sttPlaybackDuringRecognition: sttPlaybackDuringRecognition,
+            stt2ExecutionMode: stt2ExecutionMode,
             expectedCodec: expectedCodec
         )
     }

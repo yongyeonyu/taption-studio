@@ -1047,6 +1047,42 @@ extension ContentViewModel {
                 ]
             )
 
+            if let requestedSTT2Mode = configuration.stt2ExecutionMode {
+                let turboID = WhisperRecognitionModelID.largeV3TurboSTT2
+                let turboURL = Self.betaDeviceTestWhisperMenuModelDirectoryURL(
+                    for: turboID,
+                    fileManager: fileManager
+                )
+                hydrateWhisperMenuInstalledModelsFromDisk(reason: "\(workflow)_stt2_preflight")
+                selectWhisperRecognitionModel(modelID)
+                let turboInstalled = betaDeviceTestWhisperMenuModelIsUsable(
+                    modelID: turboID,
+                    fallbackURL: turboURL,
+                    fileManager: fileManager
+                )
+                setWhisperRecognitionSTT2CandidateEnabled(true)
+                if requestedSTT2Mode == .fullComparison {
+                    setWhisperRecognitionSTT2FullComparisonEnabled(true)
+                }
+                let requestedModeEnabled = whisperRecognitionMenuState.usesSTT2Candidate
+                    && (requestedSTT2Mode != .fullComparison
+                        || whisperRecognitionMenuState.usesFullSTT2Comparison)
+                recordAssertion(
+                    "stt2_physical_preflight_\(requestedSTT2Mode.rawValue)",
+                    passed: turboInstalled && requestedModeEnabled,
+                    fields: [
+                        "workflow": .string(workflow),
+                        "model_id": .string(modelID.rawValue),
+                        "stt2_model_id": .string(turboID.rawValue),
+                        "stt2_mode": .string(requestedSTT2Mode.rawValue),
+                        "stt2_model_installed": .bool(turboInstalled),
+                        "stt2_candidate_enabled": .bool(whisperRecognitionMenuState.usesSTT2Candidate),
+                        "stt2_full_comparison_enabled": .bool(whisperRecognitionMenuState.usesFullSTT2Comparison),
+                        "status": .string(turboInstalled && requestedModeEnabled ? "ok" : "failed")
+                    ]
+                )
+            }
+
             let resourceProfile = DeviceResourceManager.currentProfile()
             let performanceProfile = WhisperRecognitionPerformanceProfile.firstProof(for: resourceProfile)
             let recognitionBackgroundPlaybackActiveAtStart = isPlaying || playbackController.isPlaying
@@ -1305,7 +1341,9 @@ extension ContentViewModel {
                 )
             }
 
-            if honestSkipReason == nil, workflow == "stt_large_document_picker_repro" {
+            let requiresFinalRecognitionCompletion = workflow == "stt_large_document_picker_repro"
+                || workflow == "stt2_refinement"
+            if honestSkipReason == nil, requiresFinalRecognitionCompletion {
                 let completion = await waitForBetaDeviceTestWhisperRecognitionCompletion(
                     workflow: workflow,
                     modelID: modelID,
@@ -1316,6 +1354,29 @@ extension ContentViewModel {
                     passed: completion.passed,
                     fields: completion.fields
                 )
+                if let requestedSTT2Mode = configuration.stt2ExecutionMode {
+                    let stt2LaneStatus = whisperRecognitionMenuState.ensembleIndicators
+                        .first(where: { $0.lane == .stt2 })?.status
+                    let fullModeRetained = requestedSTT2Mode != .fullComparison
+                        || whisperRecognitionMenuState.usesFullSTT2Comparison
+                    let stt2Completed = completion.passed
+                        && stt2LaneStatus == .complete
+                        && fullModeRetained
+                    recordAssertion(
+                        "stt2_physical_completed_\(requestedSTT2Mode.rawValue)",
+                        passed: stt2Completed,
+                        fields: [
+                            "workflow": .string(workflow),
+                            "model_id": .string(modelID.rawValue),
+                            "stt2_mode": .string(requestedSTT2Mode.rawValue),
+                            "stt2_lane_status": .string(stt2LaneStatus?.rawValue ?? "missing"),
+                            "stt2_candidate_enabled": .bool(whisperRecognitionMenuState.usesSTT2Candidate),
+                            "stt2_full_comparison_enabled": .bool(whisperRecognitionMenuState.usesFullSTT2Comparison),
+                            "subtitle_count": .int(subtitles.count),
+                            "status": .string(stt2Completed ? "ok" : "failed")
+                        ]
+                    )
+                }
                 if playbackDuringRecognitionStarted && isPlaying {
                     togglePlayback(preservingSelectionForEditing: true)
                     try? await Task.sleep(nanoseconds: 250_000_000)

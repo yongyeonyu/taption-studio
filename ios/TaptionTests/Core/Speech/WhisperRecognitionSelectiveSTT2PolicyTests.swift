@@ -4,6 +4,59 @@ import UIKit
 @testable import Taption
 
 struct WhisperRecognitionSelectiveSTT2PolicyTests {
+    @Test func laneHandoffReleasesSTT1BeforeGateOnlyForDistinctInstalledTurbo() {
+        #expect(
+            WhisperRecognitionSTT2LaneHandoffPolicy.shouldReleasePrimaryCacheBeforeResourceGate(
+                stt2Enabled: true,
+                primaryModelID: .smallMultilingual,
+                candidateModelID: .largeV3TurboSTT2,
+                candidateInstalled: true
+            )
+        )
+        #expect(
+            !WhisperRecognitionSTT2LaneHandoffPolicy.shouldReleasePrimaryCacheBeforeResourceGate(
+                stt2Enabled: false,
+                primaryModelID: .smallMultilingual,
+                candidateModelID: .largeV3TurboSTT2,
+                candidateInstalled: true
+            )
+        )
+        #expect(
+            !WhisperRecognitionSTT2LaneHandoffPolicy.shouldReleasePrimaryCacheBeforeResourceGate(
+                stt2Enabled: true,
+                primaryModelID: .largeV3TurboSTT2,
+                candidateModelID: .largeV3TurboSTT2,
+                candidateInstalled: true
+            )
+        )
+        #expect(
+            !WhisperRecognitionSTT2LaneHandoffPolicy.shouldReleasePrimaryCacheBeforeResourceGate(
+                stt2Enabled: true,
+                primaryModelID: .smallMultilingual,
+                candidateModelID: .largeV3TurboSTT2,
+                candidateInstalled: false
+            )
+        )
+        #expect(
+            WhisperRecognitionSTT2LaneHandoffPolicy.requiresBoundedRecoveryPoll(
+                didReleasePrimaryLane: true,
+                memoryPressureStage: "warning"
+            )
+        )
+        #expect(
+            !WhisperRecognitionSTT2LaneHandoffPolicy.requiresBoundedRecoveryPoll(
+                didReleasePrimaryLane: false,
+                memoryPressureStage: "warning"
+            )
+        )
+        #expect(
+            !WhisperRecognitionSTT2LaneHandoffPolicy.requiresBoundedRecoveryPoll(
+                didReleasePrimaryLane: true,
+                memoryPressureStage: "normal"
+            )
+        )
+    }
+
     @Test func executionPolicyKeepsPublicOffAndIPhoneSelectiveOnly() {
         let phone = profile(idiom: .phone, memory: 8_000_000_000, thermal: .nominal)
 
