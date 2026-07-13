@@ -11,9 +11,9 @@ lives in `docs/archive_legacy/live_doc_full_snapshots_20260628/HANDOFF_full.md`.
 - scheme: `Taption`
 - bundle id: `com.taption.app`
 - canonical branch: `main`
-- current source/TestFlight candidate: `01.02.19 (251)`; release-source checkpoint `0307594e8` includes functional checkpoint `3b913cbb0`
+- current source candidate: `01.02.20 (252)`; functional checkpoint `0ecc7df35`; release-source checkpoint follows the version-prep commit
 - latest installed iPad/iPhone checkpoint: `01.02.15 (247)`; install/launch proof only
-- next changed iPad/iPhone physical install: `01.02.19 (251)` or later; install/behavior proof remains separate from distribution
+- next changed iPad/iPhone physical install: `01.02.20 (252)` or later; install/behavior proof remains separate from distribution
 - latest TestFlight checkpoint: `01.02.19 (251)` / `VALID` / `INTERNAL_ONLY`, delivery UUID `ed9f54cd-039e-4c96-a03f-8f2b66afbfbd`
 - latest release tag: `v01.00.19`
 - active execution queue: `docs/planning_queue/ACTION_ITEMS.md`
@@ -29,6 +29,12 @@ evidence surfaces.
 
 2026-07-13:
 
+- Current `01.02.20 (252)` source separates STT2 availability from hidden
+  Admin Mode: the internal/TestFlight channel shows and permits the Turbo
+  download/toggles on iPhone and iPad, while public App Store builds remain
+  hidden and fail-closed. Version plus focused iPhone regression tests are
+  `7/7 PASS`; local fixtures, active release audit and Generic Release build
+  pass. Archive/export/upload remain pending.
 - `01.02.19 (251)` archive/export/upload completed from clean release-source
   checkpoint `0307594e8`. App Store Connect reports `VALID` /
   `INTERNAL_ONLY`, delivery UUID

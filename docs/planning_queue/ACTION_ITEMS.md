@@ -7,9 +7,9 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 ## Current truth
 
 - canonical branch: `main`
-- current source candidate: `01.02.19 (251)`
-- current release-source checkpoint: `0307594e8`; functional source
-  checkpoint `3b913cbb0` is included
+- current source candidate: `01.02.20 (252)`
+- current functional source checkpoint: `0ecc7df35`; the exact release-source
+  checkpoint follows the version-prep commit
 - current candidate implementation: each resolved precision cut is split into the NLE timeline and its cut-aligned subtitle timing is published immediately; conflicting short captions are merged before cut-edge alignment, and expensive composition rebuild/undo registration is batched once at scan completion
 - latest device-validated candidate: `01.02.14 (246)` install/launch and focused cut-snap/packaging/popup-state tests PASS; real boundary-crossing popup plus full large-project clip-analysis visual/performance proof remain open
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
@@ -23,7 +23,7 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   snapshots and workflow failures `0`; this does not replace the full
   `01.01.65 (197)` behavior baseline.
 - current candidate WebRTC APM proof: focused physical tests `3/3 PASS`; real 180.05-second media processed in `1,804 ms` with `177` speech ranges and APM detector provenance. Visual/runtime evidence is in `docs/validation_evidence/webrtc_apm_vad_noise_suppression_20260712.md`.
-- next iPad/iPhone physical install: `01.02.19 (251)` or later; install and
+- next iPad/iPhone physical install: `01.02.20 (252)` or later; install and
   behavior proof remain separate from archive/export/upload.
 - paid-upfront public release, no ads
 - public v1 device scope: iPad + iPhone; algorithms and UX scenarios are
@@ -56,7 +56,7 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   plus overlay/no-overlap UI `42/42 PASS`; iPad Canvas UI smoke `1/1 PASS`
   after classifying one simulator
   runner Busy preflight as runner noise and rerunning cleanly.
-- OPEN: reconnect iPhone/iPad, install/launch Release `01.02.19 (251)` or later, verify
+- OPEN: reconnect iPhone/iPad, install/launch Release `01.02.20 (252)` or later, verify
   installed metadata, capture the phone hamburger/Canvas/X/three-row layout,
   and execute one saved-project round trip from the live app.
 - AI Subtitle Studio parity remains OPEN until its current dirty benchmark
@@ -188,7 +188,7 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   - current large-project comparison records preview p50/p95, main-thread time,
     static-surface rebuild count and composition rebuild count.
 - Device gate: current iPad is `01.02.15 (247)`. The next changed install must
-  be `01.02.19 (251)` or later. Real finger popup and full large-project scan
+  be `01.02.20 (252)` or later. Real finger popup and full large-project scan
   remain required; simulator evidence cannot close them.
 
 #### Optimize2 render/index/memory source pass
