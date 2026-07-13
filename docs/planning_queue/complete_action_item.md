@@ -13,6 +13,28 @@
   `docs/archive_legacy/history_ledgers_20260628/complete_action_item_complete.md`로
   분리 이관했다.
 
+## 2026-07-14
+
+### `01.02.24 (256)` keyboard/STT integrated release batch
+
+- Source commits: functional `a708d638f`, release `6a1da1f2d`, physical STT
+  fixture isolation `34822d6b5` (DEBUG-only).
+- Completed: explicit normal/software-keyboard/hardware-keyboard modes; playhead,
+  selection and UTF-16 caret preservation; editor/timeline live text and caret
+  synchronization; Up/Down, Shift+Enter, Delete, ESC, Space, Tab, Shift and
+  split-popup key routing; three-second cut/VAD/midpoint alignment; integer-frame
+  clip-tap seek; equal-width zoom/special panels; detailed Korean/English Help
+  shortcuts; per-model STT1/STT2 Download/Cancel/Delete and guidance dialogs.
+- Automated proof: focused tests `134 PASS`; three focused popup/Help/STT2
+  XCUITest paths PASS; generic iOS and Release builds PASS; version/diff checks
+  PASS. Connected-iPad in-app automation: touch-keyboard fixture PASS, editor
+  workflow `11/11 PASS`, STT menu actions `19/19 PASS`.
+- Distribution/device proof: TestFlight `VALID / INTERNAL_ONLY`, delivery UUID
+  `e9a3edf8-d7aa-4666-90a9-6fece5cffbee`; connected iPad Release
+  install/launch/readback `com.taption.app` / `01.02.24 (256)` PASS.
+- Physical external-keyboard injection and direct finger/two-finger feel were
+  not moved here; they remain short OPEN gates in `ACTION_ITEMS.md`.
+
 ## 2026-07-09
 
 ### `editor-mode-bug-batch-20260708` 배치 A #1 landscape 재생메뉴 중앙 기본 + 좌측만 이동 (KPD)

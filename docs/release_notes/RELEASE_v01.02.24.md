@@ -30,12 +30,21 @@ App build number: `256`
 - Focused Auto Caption STT2 surface, Help detail and per-model popup XCUITests:
   PASS (three independent paths).
 - Generic iOS build: PASS.
-- Generic Release build, TestFlight delivery, connected-iPad install and
-  current-session automatic behavior evidence are recorded after distribution.
+- Generic Release build: PASS.
+- TestFlight archive/export/upload: PASS. App Store Connect reports `VALID` /
+  `INTERNAL_ONLY`; delivery UUID
+  `e9a3edf8-d7aa-4666-90a9-6fece5cffbee`.
+- Connected iPad Pro 12.9-inch (6th generation) Release install/launch/readback:
+  PASS, `com.taption.app` / `01.02.24 (256)`.
+- Connected-iPad DEBUG automation: touch-keyboard fixture PASS; editor workflow
+  `11/11 PASS`; STT menu actions `19/19 PASS`, failures `0`. The STT runner
+  backs up and restores all real model directories around destructive fixtures.
 
 ## Proof boundary
 
 - Software automation does not replace a physical external-keyboard key matrix
   or direct finger/two-finger gesture proof.
+- A physical XCUITest key-injection attempt did not start because the device
+  timed out enabling Automation Mode; the actual-keyboard matrix remains OPEN.
 - Public App Store distribution remains on the existing licensing and product
   approval HOLD; this release is internal TestFlight only.

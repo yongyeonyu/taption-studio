@@ -7,17 +7,18 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 ## Current truth
 
 - canonical branch: `main`
-- current source/device candidate: `01.02.23 (255)`
-- current source candidate: `01.02.23 (255)`
-- current release-source checkpoint: `048824e26`
+- current source/device candidate: `01.02.24 (256)`
+- current source candidate: `01.02.24 (256)`
+- current release-source checkpoint: `6a1da1f2d`; current HEAD includes the
+  DEBUG-only physical STT model-action isolation fix `34822d6b5`
 - current candidate implementation: each resolved precision cut is split into the NLE timeline and its cut-aligned subtitle timing is published immediately; conflicting short captions are merged before cut-edge alignment, and expensive composition rebuild/undo registration is batched once at scan completion
 - latest device-validated candidate: `01.02.14 (246)` install/launch and focused cut-snap/packaging/popup-state tests PASS; real boundary-crossing popup plus full large-project clip-analysis visual/performance proof remain open
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
-- installed app checkpoint: `01.02.23 (255)` on iPad and iPhone. iPad launch
-  PASS; iPhone automatic launch was denied only because the phone was locked.
-  Install metadata on both devices is `com.taption.app` / `01.02.23 (255)`.
-- latest TestFlight: `01.02.23 (255)` / `VALID` / `INTERNAL_ONLY`, delivery
-  UUID `b1554aaa-d9fe-4fd0-bfad-4e37ac50f2f0`
+- installed app checkpoint: Release `01.02.24 (256)` on the connected iPad,
+  install/launch/readback PASS (`com.taption.app`). The connected iPhone retains
+  `01.02.23 (255)` until a Phone-specific physical batch requires reinstall.
+- latest TestFlight: `01.02.24 (256)` / `VALID` / `INTERNAL_ONLY`, delivery
+  UUID `e9a3edf8-d7aa-4666-90a9-6fece5cffbee`
 - current candidate Auto Caption proof: focused connected-iPad tests `29/29`
   PASS; runtime automation `11/11` assertions, recognition progress visible at
   `0.12` and advanced to `0.28`, workflow failures `0`.
@@ -25,11 +26,14 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   snapshots and workflow failures `0`; this does not replace the full
   `01.01.65 (197)` behavior baseline.
 - current candidate WebRTC APM proof: focused physical tests `3/3 PASS`; real 180.05-second media processed in `1,804 ms` with `177` speech ranges and APM detector provenance. Visual/runtime evidence is in `docs/validation_evidence/webrtc_apm_vad_noise_suppression_20260712.md`.
-- next physical gate: unlock and launch the installed iPhone build, then run the
-  current-session touch/external-keyboard/codec behavior matrix. Installation,
-  archive/export and upload are complete but do not close behavior proof.
-- next iPad/iPhone physical install: `01.02.24 (256)` or later; the current
-  `01.02.23 (255)` behavior gate does not require reinstalling either device.
+- current `01.02.24` iPad automation: touch-keyboard fixture PASS, editor
+  workflow `11/11 PASS`, STT menu actions `19/19 PASS`; physical XCUITest key
+  injection did not start because iPad Automation Mode enablement timed out.
+- next physical gate: actual-keyboard matrix and direct finger/two-finger feel,
+  plus current codec/background/performance plans. TestFlight/install evidence
+  does not close those behavior gates.
+- next iPad physical install after a shipping-code batch: `01.02.25 (257)` or
+  later. Automation-only reruns of `01.02.24 (256)` do not increment version.
 - paid-upfront public release, no ads
 - public v1 device scope: iPad + iPhone; algorithms and UX scenarios are
   shared, with device-specific layout only
@@ -39,34 +43,17 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 
 ## Priority 1 — current-session device inputs
 
-### Integrated edit-mode interaction hotfix
+### Integrated edit-mode interaction — physical proof only
 
-- Current implementation batch: restore the edit-mode playhead handle/red and
-  green markers and its slice gestures; keep the current playhead frame centered
-  across normal/edit transitions and while playback advances; center the main
-  playback controls inside the actual touchpad frame.
-- Replace edit-mode `<<` / `>>` with Backspace / Space text controls while
-  leaving normal-mode yellow unified-boundary navigation unchanged. Add
-  press-and-hold fast scanning to the shared `<` / `>` frame controls.
-- Keep subtitle-editor and timeline text/caret state live and synchronized,
-  route ESC/Space/Shift correctly for an external keyboard, and add arrow/Enter/
-  ESC control to the subtitle split popup.
-- Add a mandatory 50% slice detent with an approximately one-second dwell before
-  the destructive second stage, shrink the split popup footprint, and open the
-  existing merge/overwrite proposal from a boundary-arrow double tap without a
-  pre-choice document mutation.
-- Preserve the already-implemented upward clip-boundary delete/join route and
-  verify its outer-edge no-op and single-undo behavior. Cheapest-first proof is
-  focused policy/source tests, then generic iOS build; connected-iPad visual,
-  external-keyboard and performance proof remains a separate closeout gate.
-- Automated proof complete: focused connected-iPad logic tests `121/121 PASS`,
-  simulator source-inspection tests `50/50 PASS`, generic Simulator and generic
-  Release iOS builds PASS. `01.02.23 (255)` is installed on both devices; iPad
-  launch PASS and iPhone launch remains blocked only by the locked screen.
+- Source, focused tests, build, TestFlight and the non-key-injection iPad
+  automation batch are complete in `01.02.24 (256)` and moved to
+  `complete_action_item.md`.
 - OPEN physical behavior proof: confirm handle/red-green grips, the 50% + 1s
   detent, live editor/timeline caret, mode-transition frame retention, hold scan,
   boundary-arrow double tap, popup keyboard control and ESC/Space/Shift on the
   actual external keyboard. Record edit-mode touch p50/p95 and body/RSS A/B.
+- The attempted physical XCUITest was blocked before test launch by iPad
+  Automation Mode enablement timeout; do not count that as product PASS/FAIL.
 
 ### Permissive AV1 codec cutover
 

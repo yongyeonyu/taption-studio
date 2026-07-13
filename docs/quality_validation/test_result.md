@@ -3,23 +3,45 @@
 ## Current verification snapshot
 
 - date: `2026-07-14`
-- current source/device candidate: `01.02.23 (255)` with the integrated editor
-  interaction hotfix and permissive AV1 + VP8/VP9 compatibility stack.
-  TestFlight is `VALID / INTERNAL_ONLY`; retained physical behavior baseline
-  remains `01.02.14 (246)` until the new touch matrix is observed.
-- current release-source checkpoint: `048824e26`
+- current source/device candidate: `01.02.24 (256)` with explicit three-mode
+  text entry, synchronized editor/timeline caret, three-second alignment,
+  exact clip-tap seek, Help shortcut content and row-based STT model controls.
+- current release-source checkpoint: `6a1da1f2d`; DEBUG validation fix
+  `34822d6b5`
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
 - connected iPhone: `C44AF739-127D-572D-AD83-417C7E879045`
-- installed app checkpoint: `01.02.23 (255)` on iPad and iPhone. iPad launch
-  PASS; iPhone automatic launch denied because the device remained locked.
+- installed app checkpoint: Release `01.02.24 (256)` on iPad, install/launch
+  and metadata readback PASS. iPhone remains at `01.02.23 (255)`.
 - validated candidate: `01.02.14 (246)`
-- next physical gate: unlocked iPhone launch plus current-session editor,
-  keyboard, performance and codec behavior proof
-- next iPad/iPhone physical install: `01.02.24 (256)` or later
-- release note: `docs/release_notes/RELEASE_v01.02.23.md`
+- next physical gate: actual external-keyboard input, direct finger/two-finger
+  feel, codec/background and performance behavior proof
+- next shipping-code iPad install: `01.02.25 (257)` or later
+- release note: `docs/release_notes/RELEASE_v01.02.24.md`
 - completed baseline:
   `docs/validation_evidence/current_candidate_proof_v01.01.65.md`
 - live queue: `docs/planning_queue/ACTION_ITEMS.md`
+
+### `01.02.24 (256)` integrated keyboard/STT release proof
+
+- Focused policy/input/layout/Help/STT tests: `134 PASS`, failures `0`, skipped
+  `0`; focused STT2 surface, Help detail and popup XCUITests PASS.
+- Generic iOS and generic Release builds PASS; version validation and
+  `git diff --check` PASS.
+- Archive/export/upload PASS. App Store Connect: `VALID` / `INTERNAL_ONLY`,
+  delivery UUID `e9a3edf8-d7aa-4666-90a9-6fece5cffbee`.
+- Connected iPad Pro 12.9-inch (6th generation): Release install/launch/readback
+  PASS at `01.02.24 (256)`.
+- In-app physical DEBUG automation: touch-keyboard fixture completed with two
+  paired SRT rows; editor workflow `11/11 PASS` with three snapshots; STT menu
+  actions `19/19 PASS` with download/cancel/delete/toggle/start-stop paths and
+  real model backup/restore. Evidence:
+  `ios/Reports/BetaDeviceTest/01.02.24-256-touch-keyboard-debug/`,
+  `ios/Reports/BetaDeviceTest/01.02.24-256-editor-workflow-debug/`, and
+  `ios/Reports/BetaDeviceTest/01.02.24-256-stt-menu-actions-debug-r2/`.
+- Physical XCUITest key injection remains OPEN: the runner timed out enabling
+  device Automation Mode before the test body began. This is not counted as an
+  app assertion failure. No July 14 iCloud-uploaded Taption log was present;
+  current-session app-container automation logs are the runtime evidence.
 
 ### Current source — integrated edit-mode interaction hotfix
 
