@@ -1,17 +1,25 @@
 # Compatible Devices
 
-Last updated: `2026-06-27`
+Last updated: `2026-07-13`
 
 ## Current app target
 - Platform target: `iOS / iPadOS 18.0`
-- Device families: `iPad`
-- Public release scope: `iPad landscape + iPad portrait integrated edit mode`
-- Next device roadmap: `iPhone support`
+- Device families: `iPad + iPhone`
+- Public release scope: shared editing/analysis/export behavior on iPad and
+  iPhone, with device-specific screen layout only
+- Current iPhone validation baseline: `iPhone 14 Pro (iPhone15,2)`
 - Current rule: if a future feature or SDK change removes support for any device below, update this file and mention the drop in the release summary before shipping.
 
 ## Runtime resource policy
 - Taption uses `DeviceResourceManager` to auto-tune preview resolution, waveform density, and deferred loading based on device memory, CPU, low-power mode, and thermal state.
-- The current public release intentionally targets only the iPad family. Landscape remains the full editing surface, while portrait is limited to the integrated edit mode with software keyboard and touchpad.
+- The current public release targets iPad and iPhone. Editing algorithms, UX
+  scenarios, project I/O, Auto Caption, Video Analysis, timeline behavior and
+  export policy are shared; only the screen layout is split by device family.
+- iPhone uses the Phone layout and `DeviceResourceManager` resource tier. The
+  video overlay menu is placed before Canvas, and subtitle editor rows display
+  exactly three standard rows without truncating stored subtitle text. The
+  top-positioned main playback widget owns a separate 64pt lane above the
+  touch widget so it does not overlap the zoom toolbar or trackpad.
 - External hardware keyboards add editing and shortcut input without changing the current normal-mode layout or orientation.
 - Older supported iPads may run with lower preview resolution or lighter waveform density, but they remain in the supported list.
 - AV1 source media is currently opened through Taption's compatibility-transcode path: the source is detected as AV1, converted to H.265 / HEVC, and the HEVC output is loaded into the native AVPlayer editor path. Direct AV1 editor playback with a software decoder is not the current release path and needs a separate proof gate if revived.
@@ -23,9 +31,12 @@ Last updated: `2026-06-27`
 - User-started Auto Caption, VAD, and Video Analysis share a continued-analysis session. On iPadOS 26 and later, Taption can submit a CPU `BGContinuedProcessingTaskRequest`; iPadOS 18 through 25 use finite `beginBackgroundTask` time. Current real-iPad proof shows the request registers and starts, but AVFoundation frame decoding stops shortly after Home because the shipping provisioning profile does not include Background GPU Access. Do not claim long-media background completion until that account capability and a new device proof pass.
 - Continued analysis keeps the normal burst worker budget after backgrounding, but critical memory pressure, serious/critical thermal state, Low Power Mode, system expiration, user force-quit, and unavailable Background GPU capability remain safety/OS gates. No supported device is removed by the CPU route.
 
-## Deferred device families
-- iPhone is not part of the first public release.
-- The next device-surface roadmap is `iPhone support`.
+## Supported iPhone models
+- iPhone 14 Pro is the current connected-device release proof baseline.
+- Other iOS 18-compatible iPhones remain enabled through the same target and
+  automatic low/medium resource tuning. Oldest-device performance and memory
+  proof remains an explicit release-quality gate rather than a different UX or
+  algorithm contract.
 
 ## Supported iPad models
 - iPad Pro (M4)

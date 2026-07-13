@@ -27,7 +27,7 @@
 
 ## 프로젝트 요약
 - 제품명: `Taption`
-- 성격: 터치 기반 자막 편집기. 첫 공개 릴리즈는 `iPad landscape + iPad portrait integrated edit mode`다.
+- 성격: 터치 기반 자막 편집기. 공개 릴리즈는 `iPad + iPhone`을 지원하며 알고리즘과 UX 시나리오는 동일하고 화면 배치만 기기별로 분리한다.
 - 기준 레포: 데스크탑 AI Subtitle Studio
   - `/Users/u_mo_c/Downloads/ai_subtitle_studio`
 - 현재 레포:
@@ -43,7 +43,7 @@
     interstitial, rewarded ad, public Remove Ads upsell을 넣지 않는다.
   - 데스크탑과 같은 기능은 먼저 데스크탑 동작을 확인
   - 모바일 이유로 다르게 구현하면 이유를 문서에 남김
-  - 첫 공개 릴리즈는 `iPad landscape + iPad portrait integrated edit mode`로 본다. 다음 device roadmap은 `iPhone support`다. 성능/해상도/메모리 정책은 `DeviceResourceManager`에 먼저 반영하고, 지원 기기 문서는 `docs/project_reference/COMPATIBLE_DEVICES.md`를 source of truth로 유지한다.
+  - 공개 릴리즈는 `iPad + iPhone` 공용 동작을 기준으로 본다. iPhone은 Phone 레이아웃만 사용하고 알고리즘/UX 시나리오/프로젝트 형식은 iPad와 동일하다. 성능/해상도/메모리 정책은 `DeviceResourceManager`에 먼저 반영하고, 지원 기기 문서는 `docs/project_reference/COMPATIBLE_DEVICES.md`를 source of truth로 유지한다.
 
 ## 현재 작업 스냅샷
 - 기준 날짜: `2026-07-13`
@@ -53,16 +53,16 @@
   - project: `ios/taption.xcodeproj`
   - scheme: `Taption`
   - bundle id: `com.taption.app`
-  - current source version: `01.02.15 (247)`
-  - current product-code checkpoint: `f187b2442`; docs-only handoff commits may follow, so the exact repository checkpoint is always confirmed with `git log -1`
+  - current source version: `01.02.16 (248)`
+  - current product-code checkpoint: iPhone Release, FCPXML assets project support and final LoRA pin are at the latest `main`; confirm the exact repository checkpoint with `git log -1`
   - latest TestFlight checkpoint: `01.00.71` / build `128` (`VALID` / `INTERNAL_ONLY`)
   - delivery UUID: `86bbc99c-7a85-4630-8220-7cde3ddc5aab`
   - archive: `ios/Reports/Archives/Taption-01.00.71-128.xcarchive`
   - export: `ios/Reports/TestFlightExport/01.00.71-128/Taption.ipa`
   - upload log: `ios/Reports/Logs/testflight-upload-01.00.71-128.log`
-  - latest release note: `docs/release_notes/RELEASE_v01.02.15.md`
+  - latest release note: `docs/release_notes/RELEASE_v01.02.16.md`
   - latest installed checkpoint: `01.02.15 (247)` on the connected iPad and iPhone; this docs/optimization-worklist cleanup build passed generic/device builds and install/launch, while behavior truth remains the `01.02.14 (246)` focused proof and the real boundary-crossing popup/full large-project analysis gates remain open; exact Git checkpoint는 `git log -1`로 확인
-  - next iPad app install: `01.02.16 (248)` 이상
+  - next iPad/iPhone physical install: `01.02.16 (248)`; current iPad is away and both physical devices are unavailable, so current-session proof is simulator/build only
   - current cut-analysis contract: each resolved precision boundary is applied to the lightweight NLE timeline immediately so completed clips appear before the full scan finishes; expensive composition rebuild and undo registration are batched once at completion.
   - next performance implementation is NOT started: interactive drag/move/resize should use a visible-window local preview overlay, keep the full subtitle document immutable during the gesture, and perform one global reconciliation/commit on release. Cancellation discards the overlay without a document mutation.
   - long-running analysis must not keep all truth only in volatile preview state: resolved cut records remain incrementally durable, while offscreen derived layout/cache/composition work is deferred to a bounded batch or completion.
@@ -176,15 +176,20 @@
   visible-window pruning을 우선한다.
 
 ## 검증 상태 요약
-- 최신 release proof는 `docs/quality_validation/test_result.md`와 `docs/release_notes/RELEASE_v01.02.15.md`를 source of truth로 본다.
-- `01.02.15 (247)` 설치 증거와 유지되는 `01.02.14 (246)` behavior 증거:
+- 최신 release proof는 `docs/quality_validation/test_result.md`와 `docs/release_notes/RELEASE_v01.02.16.md`를 source of truth로 본다.
+- `01.02.16 (248)` source/simulator proof, `01.02.15 (247)` install evidence,
+  and retained `01.02.14 (246)` behavior evidence:
   - `git diff --check` PASS
   - `Scripts/validate_version.sh` PASS
-  - generic iOS build PASS
-  - connected-iPad focused tests `13/13 PASS`
-  - popup host-source guard `1/1 PASS`
-  - cut reconciliation simulator supplement `2/2 PASS`
+  - generic Release iOS build PASS
+  - iPad Air 11-inch (M4) simulator FCPXML/project focused tests `21 PASS`,
+    removed legacy tests `7 SKIP`, failures `0`
+  - iPhone Phone-layout/three-row/playback no-overlap/hamburger/Canvas/X/Exit
+    tests `42/42 PASS`; iPad Canvas UI smoke `1/1 PASS`
+  - final LoRA hash `c32ba64257a9dc46...`; Python `6/6`, Swift Package `1/1`,
+    iPad simulator Swift parity/layout `45/45`, FCPXML manifest pin `4/4` PASS
   - iPad 및 iPhone build/install/launch와 installed metadata `01.02.15 (247)` PASS
+  - physical `01.02.16 (248)` install/launch/visual proof is OPEN
   - real boundary-crossing popup 및 full large-project Clip Analysis의 시각/
     성능/SRT overlap-zero proof는 OPEN
 - 아래 항목은 유지되는 과거 release/performance reference다.

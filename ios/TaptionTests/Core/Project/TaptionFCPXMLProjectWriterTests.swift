@@ -1,11 +1,9 @@
 import Foundation
+import TaptionSubtitlePolicy
 import Testing
 @testable import Taption
 
-/// Native FCPXML SAVE round trip (item#2, staged coexistence). Writing a project
-/// as `.fcpxml` + `.taption.json` sidecar + `.srt` must round-trip: the fcpxml
-/// re-parses to the clip spine + subtitles, and the sidecar re-decodes to the
-/// app-only edit status. Device-free (pure writer, no view model).
+/// Native FCPXML + `<name>.assets` round trip.
 struct TaptionFCPXMLProjectWriterTests {
     private func atFrame(_ frame: Int) -> TimeInterval { (Double(frame) + 0.5) / 30.0 }
     private func lengthFrames(_ frames: Int) -> TimeInterval { (Double(frames) - 0.5) / 30.0 }
@@ -58,13 +56,19 @@ struct TaptionFCPXMLProjectWriterTests {
             styleSettings: SubtitleStyleSettings()
         )
 
-        // All three co-located files exist with the expected names.
+        // Canonical FCPXML and all required assets exist with the expected names.
         #expect(fm.fileExists(atPath: result.projectURL.path))
         #expect(fm.fileExists(atPath: result.sidecarURL.path))
         #expect(fm.fileExists(atPath: result.srtSidecarURL.path))
-        #expect(result.sidecarURL.lastPathComponent == "MyProject.taption.json")
+        #expect(fm.fileExists(atPath: result.manifestURL.path))
+        #expect(result.assetsDirectoryURL.lastPathComponent == "MyProject.assets")
+        #expect(result.sidecarURL.lastPathComponent == "taption-project.json")
         #expect(result.srtSidecarURL.lastPathComponent == "MyProject.srt")
         #expect(result.clipCount == 2)
+        let manifestText = try String(contentsOf: result.manifestURL, encoding: .utf8)
+        #expect(manifestText.contains(SubtitleLearningPolicyLibrary.libraryVersion))
+        #expect(manifestText.contains(SubtitleLearningPolicyLibrary.sourceSHA256))
+        #expect(manifestText.contains("c32ba64257a9dc46c8b46e49c7a4843084872f533aa970eb809dd4e62eb68897"))
 
         // FCPXML re-parses to the clip spine + subtitle.
         let xml = try String(contentsOf: result.projectURL, encoding: .utf8)
@@ -74,8 +78,10 @@ struct TaptionFCPXMLProjectWriterTests {
         #expect(recon.subtitles.count == 1)
         #expect(recon.subtitles.first?.text == "cap")
 
-        // Sidecar re-decodes the app-only edit status.
-        let decoded = try TaptionEditEnvironment.decode(from: Data(contentsOf: result.sidecarURL))
+        // Manifest hashes validate before app-only state is accepted.
+        let loadedState = try TaptionFCPXMLProjectAssetsReader.validatedState(for: fcpxmlURL)
+        let state = try #require(loadedState)
+        let decoded = state.editEnvironment
         #expect(decoded.schemaVersion == TaptionEditEnvironment.currentSchemaVersion)
         #expect(decoded.editor?.lastPlayheadFrame == 42)
         #expect(decoded.editor?.selectedNLEClipID == "fcpxml_clip_1")
@@ -158,7 +164,8 @@ struct TaptionFCPXMLProjectWriterTests {
         #expect(abs(reconstruction.subtitles[0].end - video.duration) < (1.0 / video.fps))
         #expect(reconstruction.subtitles[0].text.isEmpty)
 
-        let decoded = try TaptionEditEnvironment.decode(from: Data(contentsOf: result.sidecarURL))
+        let loadedState = try TaptionFCPXMLProjectAssetsReader.validatedState(for: result.projectURL)
+        let decoded = try #require(loadedState).editEnvironment
         #expect(decoded.editor?.subtitleSegmentCount == 1)
         #expect(decoded.media?.mediaSource == "file")
     }
@@ -190,7 +197,8 @@ struct TaptionFCPXMLProjectWriterTests {
             )
         }
         func backups() -> [URL] {
-            let all = (try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
+            let assets = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: fcpxmlURL)
+            let all = (try? fm.contentsOfDirectory(at: assets, includingPropertiesForKeys: nil)) ?? []
             return all.filter {
                 $0.pathExtension.lowercased() == "srt"
                     && $0.deletingPathExtension().lastPathComponent.hasPrefix("Proj_")
@@ -219,5 +227,36 @@ struct TaptionFCPXMLProjectWriterTests {
         #expect(try String(contentsOf: afterThird[0], encoding: .utf8).contains("BBB"))
         let currentSRT = TaptionFCPXMLProjectWriter.srtSidecarURL(for: fcpxmlURL)
         #expect(try String(contentsOf: currentSRT, encoding: .utf8).contains("CCC"))
+    }
+
+    @Test func manifestValidationFailsAfterCanonicalSRTTamper() throws {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory
+            .appendingPathComponent("FCPXMLTamper-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: dir) }
+
+        let source = URL(fileURLWithPath: "/tmp/tamper.mov")
+        let video = FinalCutProjectExportVideo(
+            fileURL: source,
+            duration: 2,
+            fps: 30,
+            width: 1920,
+            height: 1080
+        )
+        let result = try TaptionFCPXMLProjectWriter().write(
+            to: dir.appendingPathComponent("tamper.fcpxml"),
+            video: video,
+            subtitles: [SubtitleSegment(index: 1, start: 0, end: 1, text: "original")],
+            clips: [],
+            environment: .empty,
+            styleSettings: .desktopDefault
+        )
+        #expect(try TaptionFCPXMLProjectAssetsReader.validatedState(for: result.projectURL) != nil)
+
+        try "tampered".write(to: result.srtSidecarURL, atomically: true, encoding: .utf8)
+        #expect(throws: TaptionFCPXMLProjectAssetsError.self) {
+            try TaptionFCPXMLProjectAssetsReader.validatedState(for: result.projectURL)
+        }
     }
 }

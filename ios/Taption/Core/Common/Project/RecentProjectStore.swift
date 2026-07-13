@@ -130,7 +130,7 @@ struct RecentProjectStore {
               let entries = try? JSONDecoder().decode([RecentProjectEntry].self, from: data) else {
             return []
         }
-        return normalized(entries)
+        return normalized(entries.filter { $0.sourceKind != .aissProject })
     }
 
     @discardableResult
@@ -148,7 +148,7 @@ struct RecentProjectStore {
                 path: path,
                 bookmarkData: existing?.bookmarkData ?? makeBookmarkData(for: project.url),
                 lastOpenedAt: existing?.lastOpenedAt ?? project.modifiedAt,
-                sourceKind: .aissProject,
+                sourceKind: .fcpxmlProject,
                 autosaveContext: existing?.autosaveContext,
                 lastTemporarySaveAt: existing?.lastTemporarySaveAt
             )
@@ -165,7 +165,7 @@ struct RecentProjectStore {
         now: Date = Date(),
         autosaveContext: SubtitleAutosaveBackupContext? = nil,
         lastTemporarySaveAt: Date? = nil,
-        sourceKind: RecentProjectSourceKind = .aissProject,
+        sourceKind: RecentProjectSourceKind = .fcpxmlProject,
         displayName: String? = nil
     ) -> [RecentProjectEntry] {
         let path = normalizedPath(for: url)

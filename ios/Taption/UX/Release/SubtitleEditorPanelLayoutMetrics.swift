@@ -18,7 +18,7 @@ enum SubtitleEditorPanelLayoutMetrics {
     static let timeTagColumnWidth: CGFloat = 110
     static let selectionSafeHorizontalInset: CGFloat = 0
     static let selectionSafeVerticalInset: CGFloat = 3
-    static let singleLineRowHeight: CGFloat = 32
+    nonisolated static let singleLineRowHeight: CGFloat = 32
     static let multilineRowHeight: CGFloat = 54
     static let subtitleLineSpacing: CGFloat = 2
 

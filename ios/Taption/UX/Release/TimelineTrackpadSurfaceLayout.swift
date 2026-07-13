@@ -14,6 +14,7 @@ nonisolated struct TimelineTrackpadSurfaceLayout: Equatable {
     static let minimumMainTrackpadWidth: CGFloat = 72
     static let topPlaybackBorderBottomExtension: CGFloat = 10
     static let topPlaybackTransportLiftExtension: CGFloat = 10
+    static let phoneTopPlaybackTransportLaneHeight: CGFloat = 64
 
     static var controlColumnWidth: CGFloat {
         (3 * toolButtonSize) + 32.2

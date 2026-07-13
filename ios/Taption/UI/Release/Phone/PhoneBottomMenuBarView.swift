@@ -1,5 +1,85 @@
 import SwiftUI
 
+/// Phone-only main menu shown before Canvas in the video widget. It owns the
+/// same project/editor actions as the footer menu, but lives in the topmost
+/// video overlay so playback gestures can never intercept its first touch.
+struct PhoneVideoOverlayMainMenuButton: View {
+    let onOpenFiles: () -> Void
+    let onOpenVideo: () -> Void
+    let onOpenProjectFile: () -> Void
+    let onSave: () -> Void
+    let showsFCPXMLMenu: Bool
+    let onExportFCPXML: (FinalCutProjectExportVideoMode) -> Void
+    let showsLumaMenu: Bool
+    let onExportLuma: () -> Void
+    let showsVoiceMenu: Bool
+    let isVoiceEnabled: Bool
+    let onVoice: () -> Void
+    let onStyle: () -> Void
+    let onAutoCaption: () -> Void
+    let onVideoAnalysis: () -> Void
+    let onSettings: () -> Void
+    let onHelp: () -> Void
+    let onExit: () -> Void
+
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @Environment(\.appUILocalization) private var appUILocalization
+
+    var body: some View {
+        Menu {
+            Button(text(AppUIStrings.openFilesMenuTitle, key: "menu.file"), action: onOpenFiles)
+            Button(text(AppUIStrings.openVideoMenuTitle, key: "menu.video"), action: onOpenVideo)
+            Button(text(AppUIStrings.openProjectMenuTitle, key: "menu.project"), action: onOpenProjectFile)
+            Button(text(AppUIStrings.saveMenuTitle, key: "menu.save"), action: onSave)
+            if showsFCPXMLMenu {
+                Menu(text(AppUIStrings.fcpxmlExportMenuTitle)) {
+                    Button(text(AppUIStrings.fcpxmlExportIPadMenuTitle)) { onExportFCPXML(.ipad) }
+                    Button(text(AppUIStrings.fcpxmlExportMacBookMenuTitle)) { onExportFCPXML(.macbook) }
+                    Button(text(AppUIStrings.fcpxmlExportExcludeVideoMenuTitle)) { onExportFCPXML(.excludeVideo) }
+                }
+            }
+            if showsLumaMenu {
+                Button(text(AppUIStrings.lumaMenuTitle), action: onExportLuma)
+            }
+            Divider()
+            if showsVoiceMenu {
+                Button(text(AppUIStrings.voiceMenuTitle), action: onVoice)
+                    .disabled(!isVoiceEnabled)
+            }
+            Button(text(AppUIStrings.styleMenuTitle, key: "menu.caption"), action: onStyle)
+            Button(text(AppUIStrings.sttMenuTitle, key: "menu.stt"), action: onAutoCaption)
+            Button(text(AppUIStrings.videoAnalysisMenuTitle), action: onVideoAnalysis)
+            Button(text(AppUIStrings.settingsMenuTitle, key: "menu.settings"), action: onSettings)
+            Button(text(AppUIStrings.helpMenuTitle, key: "menu.help"), action: onHelp)
+            Divider()
+            Button(
+                text(AppUIStrings.exitMenuTitle, key: "menu.exit"),
+                role: BottomMenuItemPresentation.exitButtonRole,
+                action: onExit
+            )
+        } label: {
+            Image(systemName: "line.3.horizontal")
+                .font(.system(size: 17, weight: .bold))
+                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                .frame(
+                    width: EditorCloseIndicatorVisualContract.hitTargetSize,
+                    height: EditorCloseIndicatorVisualContract.hitTargetSize
+                )
+                .background(editorInterfaceSettings.palette.panelBackground.opacity(0.92))
+                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .contentShape(Rectangle())
+        }
+        .menuOrder(.fixed)
+        .accessibilityLabel("Menu")
+        .accessibilityIdentifier("button.phone.video_overlay_menu")
+    }
+
+    private func text(_ source: String, key: String? = nil) -> String {
+        guard let key else { return appUILocalization.text(source) }
+        return appUILocalization.text(key: key, source: source)
+    }
+}
+
 struct PhoneBottomMenuBarView: View {
     private enum MainMenuTranslationKey {
         static let file = "menu.file"

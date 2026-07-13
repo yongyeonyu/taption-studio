@@ -11,9 +11,9 @@ lives in `docs/archive_legacy/live_doc_full_snapshots_20260628/HANDOFF_full.md`.
 - scheme: `Taption`
 - bundle id: `com.taption.app`
 - canonical branch: `main`
-- current source checkpoint: `01.02.15 (247)`; product behavior commit remains `f187b2442`, and the latest docs-only repository checkpoint is confirmed with `git log -1`
+- current source checkpoint: `01.02.16 (248)`; final commit for iPhone Release and FCPXML assets project support is confirmed with `git log -1`
 - latest installed iPad/iPhone checkpoint: `01.02.15 (247)`; install/launch proof only
-- next changed iPad install: `01.02.16 (248)` or later
+- next changed iPad/iPhone physical install: `01.02.16 (248)`; both devices are currently unavailable and the iPad is away
 - latest TestFlight checkpoint: `01.00.71 (128)` / `VALID` / `INTERNAL_ONLY`
 - latest release tag: `v01.00.19`
 - active execution queue: `docs/planning_queue/ACTION_ITEMS.md`
@@ -29,6 +29,17 @@ evidence surfaces.
 
 2026-07-13:
 
+- `01.02.16 (248)` adds iPhone to Release with shared behavior and Phone-only
+  layout, adds the top-left hamburger menu and persistent top-right video X,
+  and makes `<VideoName>.fcpxml` plus `<VideoName>.assets/` the sole project
+  contract. Confirmed cuts are real same-source FCPXML clip splits. Phone keeps
+  exactly three standard subtitle rows and reserves a 64pt no-overlap lane for
+  the top main playback widget.
+- Generic Release build passed. iPad simulator project suites are `21 PASS`,
+  `7` removed legacy skips, failures `0`; iPhone layout/overlay/no-overlap tests
+  are `42/42 PASS` and iPad Canvas UI smoke is `1/1 PASS`. Final LoRA Python,
+  package and iPad Swift parity gates pass at hash `c32ba64257a9dc46...`.
+  Physical `248` install/visual proof remains open.
 - Product code is landed at `f187b2442`
   (`feat: improve caption alignment and large-project editing`); subsequent
   docs-only handoff commits are also pushed to `main`, so verify the exact HEAD

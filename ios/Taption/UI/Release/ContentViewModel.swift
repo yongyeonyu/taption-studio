@@ -1417,9 +1417,6 @@ final class ContentViewModel: ObservableObject {
         if let srtType = UTType(filenameExtension: "srt") {
             result.append(srtType)
         }
-        if let projectType = UTType(filenameExtension: "aissproj") {
-            result.append(projectType)
-        }
         if let fcpxmlType = UTType(filenameExtension: "fcpxml") {
             result.append(fcpxmlType)
         }

@@ -16,7 +16,7 @@ extension ContentViewModel {
 
     func applyImportedProjects(_ projectURLs: [URL]) {
         guard !projectURLs.isEmpty else { return }
-        projectURLs.forEach { loadAISSProject(from: $0) }
+        statusMessage = AppUIStrings.unsupportedFilesMessage
     }
 
     /// Opens Taption-authored `.fcpxml` files as projects (native FCPXML open).
@@ -80,10 +80,10 @@ extension ContentViewModel {
     }
 
     func importedFileBatch(from urls: [URL]) -> ImportedFileBatch {
-        let projectURLs = urls.filter(PairedFileResolver.isAISSProjectFile)
+        let projectURLs: [URL] = []
         let fcpxmlURLs = urls.filter(PairedFileResolver.isFCPXMLFile)
         let remainingURLs = urls.filter {
-            !PairedFileResolver.isAISSProjectFile($0) && !PairedFileResolver.isFCPXMLFile($0)
+            !PairedFileResolver.isFCPXMLFile($0)
         }
         let videos = remainingURLs.filter(PairedFileResolver.isVideoFile)
         let srts = remainingURLs.filter(PairedFileResolver.isSRTFile)

@@ -19,7 +19,11 @@ extension ContentViewModel {
             correctedSubtitles,
             videoDuration: video.duration
         )
-        let clips = FinalCutProjectExport.exportClips(from: nleTimelineClips)
+        let clips = FinalCutProjectExport.exportClips(
+            from: nleTimelineClips,
+            video: video,
+            confirmedCutFrames: timelineCutBoundaryCandidates.candidates.map(\.frame)
+        )
 
         // Include the media reference (so our own reopen restores the video) when a
         // file URL or timeline clip exists. A photo-library-only project with no
@@ -36,15 +40,34 @@ extension ContentViewModel {
                 subtitleStorage: "external_srt",
                 subtitleSRTPath: srtName,
                 subtitleSegmentCount: subtitles.count,
-                canvasDisplay: nil
+                canvasDisplay: TaptionEditEnvironment.CanvasDisplay(
+                    resolutionPreset: videoCanvasDisplaySettings.resolutionPreset.rawValue,
+                    aspectRatioPreset: videoCanvasDisplaySettings.aspectRatioPreset.rawValue,
+                    fitMethod: videoCanvasDisplaySettings.fitMethod.rawValue,
+                    customWidth: videoCanvasDisplaySettings.customWidth,
+                    customHeight: videoCanvasDisplaySettings.customHeight,
+                    customAspectWidth: videoCanvasDisplaySettings.customAspectWidth,
+                    customAspectHeight: videoCanvasDisplaySettings.customAspectHeight
+                )
             ),
             media: TaptionEditEnvironment.MediaIdentity(
                 mediaSource: (selectedPhotoLibraryVideoIdentifier?.isEmpty == false) ? "photo_library" : "file",
                 photoLibraryIdentifier: selectedPhotoLibraryVideoIdentifier,
                 securityScopedBookmarkBase64: nil
             ),
-            sttTracks: nil,
-            vad: nil
+            sttTracks: projectReferenceTracks.map {
+                TaptionEditEnvironment.STTTrack(
+                    id: $0.track.key,
+                    provider: $0.track.source,
+                    signature: $0.track.signature
+                )
+            },
+            vad: TaptionEditEnvironment.VADSettings(
+                enabled: editorInterfaceSettings.waveformVADEnabled,
+                threshold: Double(editorInterfaceSettings.effectiveWaveformVADSettings.energyThreshold),
+                minSilenceSeconds: editorInterfaceSettings.effectiveWaveformVADSettings.silenceHoldDuration,
+                waveformDownsample: nil
+            )
         )
 
         do {
@@ -55,6 +78,23 @@ extension ContentViewModel {
                 clips: clips,
                 environment: environment,
                 styleSettings: subtitleStyleSettings,
+                cutCandidates: timelineCutBoundaryCandidates,
+                speechRanges: waveformSpeechRanges,
+                videoCanvasDisplaySettings: videoCanvasDisplaySettings,
+                waveformVADSettings: editorInterfaceSettings.effectiveWaveformVADSettings,
+                waveformVADEnabled: editorInterfaceSettings.waveformVADEnabled,
+                waveformVADNoiseSuppressionEnabled: editorInterfaceSettings.waveformVADNoiseSuppressionEnabled,
+                referenceTracks: projectReferenceTracks.map {
+                    TaptionFCPXMLProjectAssetState.ReferenceTrackState(
+                        key: $0.track.key,
+                        source: $0.track.source,
+                        role: $0.track.role.rawValue,
+                        format: $0.track.format,
+                        segmentCount: $0.preservedSegmentCount,
+                        signature: $0.track.signature,
+                        originalText: $0.rawContent
+                    )
+                },
                 videoMode: videoMode
             )
             replaceSelectedSrtURL(with: result.srtSidecarURL)
@@ -84,6 +124,8 @@ extension ContentViewModel {
                     "project_filename": .string(AutomationLogger.pathTail(result.projectURL)),
                     "sidecar": .string(AutomationLogger.pathTail(result.sidecarURL)),
                     "srt": .string(AutomationLogger.pathTail(result.srtSidecarURL)),
+                    "assets": .string(AutomationLogger.pathTail(result.assetsDirectoryURL)),
+                    "manifest": .string(AutomationLogger.pathTail(result.manifestURL)),
                     "clip_count": .int(result.clipCount),
                     "subtitle_count": .int(result.subtitleCount),
                     "created_video_only_blank_subtitle": .bool(createdVideoOnlyBlankSubtitle),

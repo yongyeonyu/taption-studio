@@ -3,16 +3,35 @@
 ## Current verification snapshot
 
 - date: `2026-07-13`
-- validated candidate: `01.02.15 (247)` for source/build/install; behavior baseline remains `01.02.14 (246)`
+- validated candidate: `01.02.16 (248)` for source/build/simulator; physical install remains `01.02.15 (247)` and behavior baseline remains `01.02.14 (246)`
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
 - connected iPhone: `C44AF739-127D-572D-AD83-417C7E879045`
 - installed apps: iPad and iPhone `01.02.15 (247)`
-- release note: `docs/release_notes/RELEASE_v01.02.15.md`
+- release note: `docs/release_notes/RELEASE_v01.02.16.md`
 - completed baseline:
   `docs/validation_evidence/current_candidate_proof_v01.01.65.md`
 - live queue: `docs/planning_queue/ACTION_ITEMS.md`
 
-### Current 01.02.15 install delta
+### Current 01.02.16 source and simulator delta
+
+- iPad+iPhone Release target, Phone overlay menu/X/three-row layout, canonical
+  FCPXML plus sibling assets, actual confirmed-cut clip splitting and Release
+  `.aissproj` removal are implemented.
+- `git diff --check`: PASS; version validation: `Version OK: 01.02.16`.
+- Generic Release iOS build: PASS,
+  `ios/Reports/Logs/fcpxml-iphone-ipad-generic-release-build-248.log`.
+- iPad Air 11-inch (M4) simulator focused project suites: `21 PASS`, `7 SKIP`,
+  failures `0`; UI Canvas smoke `1/1 PASS`.
+- iPhone 16 simulator Phone layout/policy plus overlay menu/Canvas/X/Exit,
+  three-row editor and playback-widget no-overlap checks: `42/42 PASS`.
+- Final LoRA source hash matches the AI Subtitle Studio source byte-for-byte;
+  Python `6/6`, Swift Package `1/1`, and iPad simulator Swift parity/layout
+  `45/45` PASS.
+- Physical iPad/iPhone `01.02.16 (248)` install/launch/visual proof is OPEN;
+  both devices are unavailable and the iPad is away. Installed physical
+  checkpoint remains `01.02.15 (247)`.
+
+### Retained 01.02.15 install delta
 
 - `docs/optimize.md` completed entries removed after source/Git/evidence audit;
   remaining oldest-device, adaptive-quality, render-surface, media-scheduling

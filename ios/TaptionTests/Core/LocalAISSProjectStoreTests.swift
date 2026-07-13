@@ -4,7 +4,8 @@ import Testing
 @testable import Taption
 
 struct LocalAISSProjectStoreTests {
-    @Test func savesManagedProjectInProjectDirectoryAndReloadsFinalTrack() throws {
+    @Test(.disabled("Legacy .aissproj project support was removed"))
+    func savesManagedProjectInProjectDirectoryAndReloadsFinalTrack() throws {
         let projectDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent("local-project-store-\(UUID().uuidString)", isDirectory: true)
             .appendingPathComponent("project", isDirectory: true)
@@ -72,7 +73,8 @@ struct LocalAISSProjectStoreTests {
         #expect(loaded.subtitles.map(\.text) == ["First managed line", "Second managed line"])
     }
 
-    @Test func savingSameProjectNameReusesOneProjectFile() throws {
+    @Test(.disabled("Legacy .aissproj project support was removed"))
+    func savingSameProjectNameReusesOneProjectFile() throws {
         let projectDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent("local-project-store-\(UUID().uuidString)", isDirectory: true)
             .appendingPathComponent("project", isDirectory: true)
@@ -100,7 +102,8 @@ struct LocalAISSProjectStoreTests {
         #expect(loaded.subtitles.map(\.text) == ["Second version"])
     }
 
-    @Test func deleteProjectRemovesProjectFileAndAssetsDirectory() throws {
+    @Test(.disabled("Legacy .aissproj project support was removed"))
+    func deleteProjectRemovesProjectFileAndAssetsDirectory() throws {
         let projectDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent("local-project-store-\(UUID().uuidString)", isDirectory: true)
             .appendingPathComponent("project", isDirectory: true)
@@ -123,7 +126,7 @@ struct LocalAISSProjectStoreTests {
         #expect(store.projectFiles().isEmpty)
     }
 
-    @Test func projectFilesListsNativeFCPXMLProjectsAlongsideAISS() throws {
+    @Test func projectFilesListsOnlyNativeFCPXMLProjects() throws {
         let projectDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent("local-project-store-\(UUID().uuidString)", isDirectory: true)
             .appendingPathComponent("project", isDirectory: true)
@@ -131,26 +134,19 @@ struct LocalAISSProjectStoreTests {
         try FileManager.default.createDirectory(at: projectDirectory, withIntermediateDirectories: true)
 
         let store = LocalAISSProjectStore(projectDirectoryURL: projectDirectory)
-        let aiss = try store.save(makeSaveRequest(projectName: "Legacy", text: "aiss"))
+        let legacyURL = projectDirectory.appendingPathComponent("Legacy.aissproj")
+        try "{}".write(to: legacyURL, atomically: true, encoding: .utf8)
 
-        // A native FCPXML project + its companions (spine, edit-status, subtitle).
+        // A native FCPXML project + its assets tree.
         let fcpxmlURL = projectDirectory.appendingPathComponent("Native.fcpxml")
         try "<fcpxml/>".write(to: fcpxmlURL, atomically: true, encoding: .utf8)
-        try "{}".write(
-            to: projectDirectory.appendingPathComponent("Native.taption.json"),
-            atomically: true, encoding: .utf8
-        )
-        try "1\n00:00:00,000 --> 00:00:01,000\nhi\n".write(
-            to: projectDirectory.appendingPathComponent("Native.srt"),
-            atomically: true, encoding: .utf8
-        )
+        let assetsURL = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: fcpxmlURL)
+        try FileManager.default.createDirectory(at: assetsURL, withIntermediateDirectories: true)
+        try "{}".write(to: assetsURL.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
 
         let listed = Set(store.projectFiles().map { $0.url.lastPathComponent })
-        // Both project types listed; the `.taption.json`/`.srt` companions are not.
-        #expect(listed == ["Legacy.aissproj", "Native.fcpxml"])
-        #expect(!listed.contains("Native.taption.json"))
-        #expect(!listed.contains("Native.srt"))
-        _ = aiss
+        #expect(listed == ["Native.fcpxml"])
+        #expect(!listed.contains("Legacy.aissproj"))
     }
 
     @Test func deleteProjectRemovesFCPXMLProjectAndCompanions() throws {
@@ -162,21 +158,24 @@ struct LocalAISSProjectStoreTests {
 
         let store = LocalAISSProjectStore(projectDirectoryURL: projectDirectory)
         let fcpxmlURL = projectDirectory.appendingPathComponent("Native.fcpxml")
-        let sidecarURL = projectDirectory.appendingPathComponent("Native.taption.json")
-        let srtURL = projectDirectory.appendingPathComponent("Native.srt")
-        let backupURL = projectDirectory.appendingPathComponent("Native_2026-07-09-1200.srt")
-        for url in [fcpxmlURL, sidecarURL, srtURL, backupURL] {
+        try "x".write(to: fcpxmlURL, atomically: true, encoding: .utf8)
+        let assetsURL = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: fcpxmlURL)
+        try FileManager.default.createDirectory(at: assetsURL, withIntermediateDirectories: true)
+        let sidecarURL = assetsURL.appendingPathComponent("taption-project.json")
+        let srtURL = assetsURL.appendingPathComponent("Native.srt")
+        let manifestURL = assetsURL.appendingPathComponent("manifest.json")
+        for url in [sidecarURL, srtURL, manifestURL] {
             try "x".write(to: url, atomically: true, encoding: .utf8)
         }
 
         #expect(try store.deleteProject(at: fcpxmlURL))
-        for url in [fcpxmlURL, sidecarURL, srtURL, backupURL] {
-            #expect(!FileManager.default.fileExists(atPath: url.path))
-        }
+        #expect(!FileManager.default.fileExists(atPath: fcpxmlURL.path))
+        #expect(!FileManager.default.fileExists(atPath: assetsURL.path))
         #expect(store.projectFiles().isEmpty)
     }
 
-    @Test func savesNLEMulticlipTimelineManifestWithSourceRanges() throws {
+    @Test(.disabled("Legacy .aissproj project support was removed"))
+    func savesNLEMulticlipTimelineManifestWithSourceRanges() throws {
         let projectDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent("local-project-store-\(UUID().uuidString)", isDirectory: true)
             .appendingPathComponent("project", isDirectory: true)
@@ -237,7 +236,8 @@ struct LocalAISSProjectStoreTests {
         #expect(mapped.clips.map(\.sourceEndFrame) == [90, 54])
     }
 
-    @Test func savesSplitPhotoLibraryMulticlipManifestWithPHClipSources() throws {
+    @Test(.disabled("Legacy .aissproj project support was removed"))
+    func savesSplitPhotoLibraryMulticlipManifestWithPHClipSources() throws {
         let projectDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent("local-project-store-\(UUID().uuidString)", isDirectory: true)
             .appendingPathComponent("project", isDirectory: true)
@@ -313,7 +313,8 @@ struct LocalAISSProjectStoreTests {
         })
     }
 
-    @Test func savesCutBoundariesInManifestAnalysisPayload() throws {
+    @Test(.disabled("Legacy .aissproj project support was removed"))
+    func savesCutBoundariesInManifestAnalysisPayload() throws {
         let projectDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent("local-project-store-\(UUID().uuidString)", isDirectory: true)
             .appendingPathComponent("project", isDirectory: true)
@@ -355,7 +356,8 @@ struct LocalAISSProjectStoreTests {
         #expect(document.mappedFields().cutBoundaries.map(\.frame) == [12, 24])
     }
 
-    @Test func savesTimelineMarkersInManifestAnalysisPayload() throws {
+    @Test(.disabled("Legacy .aissproj project support was removed"))
+    func savesTimelineMarkersInManifestAnalysisPayload() throws {
         let projectDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent("local-project-store-\(UUID().uuidString)", isDirectory: true)
             .appendingPathComponent("project", isDirectory: true)

@@ -2,7 +2,7 @@
   "schema": "aiss_taption.subtitle_learning_policy.v1",
   "policy_version": "1.0.0",
   "profile_id": "korean_lora_deep_v1",
-  "learning_batch_ready": false,
+  "learning_batch_ready": true,
   "timing_priority": {
     "order": [
       "cut_exact",

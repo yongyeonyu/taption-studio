@@ -59,6 +59,7 @@ struct VideoPlayerPanelView: View {
     let allowsVideoClose: Bool
     let onCloseVideo: () -> Void
     let onDeleteNLEClip: () -> Void
+    var phoneTopMenuOverlay: AnyView? = nil
     @State private var transientCenterOverlaySymbolName: String?
     @State private var transientCenterOverlayVisible = false
     @State private var transientCenterOverlayScale: CGFloat = 0.82
@@ -367,12 +368,8 @@ struct VideoPlayerPanelView: View {
                 .simultaneousGesture(phoneSourceStatusRevealGesture(isPhone: isPhone), including: .gesture)
                 .simultaneousGesture(keyboardPreservingTouchGesture, including: .gesture)
                 .overlay(alignment: .topTrailing) {
-                    Group {
-                        if isVideoLoaded,
-                           VideoSourceStatusVisibilityPolicy.shouldRender(
-                               isPhone: isPhone,
-                               isPhoneStatusVisible: isPhoneSourceStatusVisible
-                            ) {
+                    if isVideoLoaded {
+                        Group {
                             HStack(alignment: .top, spacing: compact ? 6 : 8) {
                                 let closeActionSpacing: CGFloat = compact ? 6 : 8
                                 let closeActionWidth = showsTopRightCloseAction
@@ -382,14 +379,19 @@ struct VideoPlayerPanelView: View {
                                     120,
                                     Self.sourceStatusWidth(containerWidth: proxy.size.width, compact: compact) - closeActionWidth
                                 )
-                                VideoSourceStatusView(
-                                    videoState: videoState,
-                                    isVideoLoaded: isVideoLoaded,
-                                    availableWidth: statusWidth,
-                                    compact: compact,
-                                    onRequestVideoInfo: onRequestVideoInfo
-                                )
-                                .frame(width: statusWidth, alignment: .trailing)
+                                if VideoSourceStatusVisibilityPolicy.shouldRender(
+                                    isPhone: isPhone,
+                                    isPhoneStatusVisible: isPhoneSourceStatusVisible
+                                ) {
+                                    VideoSourceStatusView(
+                                        videoState: videoState,
+                                        isVideoLoaded: isVideoLoaded,
+                                        availableWidth: statusWidth,
+                                        compact: compact,
+                                        onRequestVideoInfo: onRequestVideoInfo
+                                    )
+                                    .frame(width: statusWidth, alignment: .trailing)
+                                }
 
                                 if showsTopRightCloseAction {
                                     topRightCloseActionButton(palette: chromeStyle)
@@ -397,14 +399,19 @@ struct VideoPlayerPanelView: View {
                                 }
                             }
                         }
+                        .padding(.top, compact ? 8 : 10)
+                        .padding(.trailing, compact ? 8 : 10)
+                        .zIndex(70)
                     }
-                    .padding(.top, compact ? 8 : 10)
-                    .padding(.trailing, compact ? 8 : 10)
-                    .zIndex(70)
                 }
                 .overlay(alignment: .topLeading) {
                     if isVideoLoaded {
                         HStack(alignment: .top, spacing: compact ? 6 : 8) {
+                            if isPhone, let phoneTopMenuOverlay {
+                                phoneTopMenuOverlay
+                                    .zIndex(20_000)
+                            }
+
                             VideoCanvasControlsMenuView(
                                 settings: videoCanvasDisplaySettings,
                                 onUpdate: onUpdateVideoCanvasDisplaySettings,
@@ -422,7 +429,7 @@ struct VideoPlayerPanelView: View {
                         }
                         .padding(.top, compact ? 8 : 10)
                         .padding(.leading, compact ? 8 : 10)
-                        .zIndex(isCanvasControlsPresented ? 10_000 : 140)
+                        .zIndex(isPhone ? 20_000 : (isCanvasControlsPresented ? 10_000 : 140))
                     }
                 }
                 .onChange(of: canAdjustVideoCanvas) { _, enabled in

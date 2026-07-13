@@ -105,7 +105,7 @@ struct RecentProjectStoreTests {
         ])
 
         #expect(entries.map(\.displayName) == ["Existing", "Folder Managed"])
-        #expect(entries.map(\.sourceKind) == [.aissProject, .aissProject])
+        #expect(entries.map(\.sourceKind) == [.fcpxmlProject, .fcpxmlProject])
         #expect(entries.map(\.path) == [
             existingURL.standardizedFileURL.path,
             folderURL.standardizedFileURL.path
@@ -113,7 +113,7 @@ struct RecentProjectStoreTests {
         #expect(store.load() == entries)
     }
 
-    @Test func mergeManagedProjectsToleratesDuplicateStoredIDsWithoutRefreshingRecency() throws {
+    @Test func mergeManagedProjectsDropsDuplicateLegacyHistoryAndUsesFCPXMLFileDate() throws {
         let suiteName = "RecentProjectStoreTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
@@ -151,7 +151,7 @@ struct RecentProjectStoreTests {
 
         #expect(entries.count == 1)
         #expect(entries.first?.path == path)
-        #expect(entries.first?.lastOpenedAt == Date(timeIntervalSince1970: 2))
+        #expect(entries.first?.lastOpenedAt == Date(timeIntervalSince1970: 3))
     }
 
     @Test func recordMediaSessionUsesSubtitleAndPhotoIdentifierIdentity() throws {
@@ -232,7 +232,7 @@ struct RecentProjectStoreTests {
         #expect(defaults.data(forKey: RecentProjectStore.defaultStorageKey) == nil)
     }
 
-    @Test func loadDefaultsLegacyEntriesToAISSProjectKind() throws {
+    @Test func loadDropsLegacyProjectEntriesWithoutBackwardCompatibility() throws {
         let suiteName = "RecentProjectStoreTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
@@ -246,9 +246,7 @@ struct RecentProjectStoreTests {
 
         let entries = RecentProjectStore(defaults: defaults).load()
 
-        #expect(entries.count == 1)
-        #expect(entries[0].sourceKind == .aissProject)
-        #expect(entries[0].subtitlePath == nil)
+        #expect(entries.isEmpty)
     }
 
     @Test func resolvedURLPrefersBookmarkWhenStoredPathIsOutdated() throws {

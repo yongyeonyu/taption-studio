@@ -139,9 +139,6 @@ extension ContentViewModel {
             if saveSelectedSRTIfNeeded() {
                 return
             }
-            if saveCurrentLocalProjectForSaveAction(reason: "save_action") {
-                return
-            }
             presentSRTExporter(
                 defaultFilename: SRTExport.defaultFilename(for: activeSRTSaveURL),
                 action: action
@@ -462,7 +459,6 @@ extension ContentViewModel {
                 resetSubtitleSaveBaseline()
                 refreshPlaybackAfterExternalPresentation(reason: "aiss_project_final_track_save_success")
                 statusMessage = AppUIStrings.projectFinalTrackSavedMessage(result.trackURL.lastPathComponent)
-                _ = saveCurrentLocalProjectSnapshot(reason: "project_final_track_save", updatesStatus: true)
                 let saveAction = SRTSaveAction.save
                 logAutomation(
                     "aiss_project_final_srt_saved",
@@ -536,9 +532,6 @@ extension ContentViewModel {
 
         func completeSRTSaveSuccess(to url: URL, mode: String) {
             let saveAction = pendingSRTSaveAction ?? .save
-            // Capture before the project snapshot below repoints selectedSrtURL
-            // at the managed "final.srt" (the voice folder would inherit the
-            // basename "final" instead of the user's file name).
             let voiceScriptExportBaseName = voiceScriptSaveBaseName
             statusMessage = AppUIStrings.srtExportCompletedMessage(url.lastPathComponent)
             srtExportStatusBeforeRequest = nil
@@ -548,10 +541,6 @@ extension ContentViewModel {
             removeAutosaveBackupIfPossible(reason: .explicitSave)
             resetSubtitleSaveBaseline()
             refreshPlaybackAfterExternalPresentation(reason: "srt_save_success")
-            _ = saveCurrentLocalProjectSnapshot(
-                reason: "srt_save_success",
-                updatesStatus: saveAction == .save
-            )
             logAutomation(
                 "srt_export_completed",
                 fields: [

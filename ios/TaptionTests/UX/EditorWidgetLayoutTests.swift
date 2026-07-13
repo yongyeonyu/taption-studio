@@ -113,8 +113,11 @@ struct EditorWidgetLayoutTests {
         #expect(videoFrame.width == size.width)
         #expect(layout.editorY == layout.videoHeight)
         #expect(layout.editorHeight == layout.subtitleEditorHeight)
-        #expect(layout.editorHeight >= 170)
-        #expect(layout.editorHeight <= 220)
+        #expect(
+            layout.editorHeight
+                == SubtitleEditorPanelLayoutMetrics.singleLineRowHeight
+                    * CGFloat(EditorWidgetLayoutBuilder.phoneVisibleSubtitleRowCount)
+        )
         #expect(subtitleEditorFrame.minY == videoFrame.maxY)
         #expect(subtitleEditorFrame.height == layout.editorHeight)
         #expect(layout.waveformHeight == min(max(72, size.height * 0.12), 120))
@@ -871,6 +874,21 @@ struct EditorWidgetLayoutTests {
         #expect(metrics.trackpadHeight == normalMetrics.trackpadHeight)
         #expect(metrics.trackHeight == normalMetrics.trackHeight)
         #expect(metrics.trackHeight + metrics.globalCanvasHeight + metrics.trackpadHeight == 240)
+    }
+
+    @Test func phoneTopPlaybackTransportOwnsASeparateLaneAboveTouchWidget() {
+        let metrics = SubtitleSegmentsPanelLayoutMetrics.resolve(
+            for: 300,
+            isPlaybackWidgetAtTop: true,
+            reservesPlaybackTransportLane: true
+        )
+
+        #expect(
+            metrics.playbackTransportLaneHeight
+                == TimelineTrackpadSurfaceLayout.phoneTopPlaybackTransportLaneHeight
+        )
+        #expect(metrics.touchWidgetHeight == metrics.trackpadHeight - metrics.playbackTransportLaneHeight)
+        #expect(metrics.trackHeight + metrics.globalCanvasHeight + metrics.trackpadHeight == 300)
     }
 
 }

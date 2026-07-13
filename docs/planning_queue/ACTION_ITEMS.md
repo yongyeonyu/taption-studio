@@ -7,7 +7,7 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 ## Current truth
 
 - canonical branch: `main`
-- current source candidate: `01.02.15 (247)`
+- current source candidate: `01.02.16 (248)`
 - current candidate implementation: each resolved precision cut is split into the NLE timeline immediately; conflicting short captions are merged before cut-edge alignment, and expensive composition rebuild/undo registration is batched once at scan completion
 - latest device-validated candidate: `01.02.14 (246)` install/launch and focused cut-snap/packaging/popup-state tests PASS; real boundary-crossing popup plus full large-project clip-analysis visual/performance proof remain open
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
@@ -19,23 +19,52 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   snapshots and workflow failures `0`; this does not replace the full
   `01.01.65 (197)` behavior baseline.
 - current candidate WebRTC APM proof: focused physical tests `3/3 PASS`; real 180.05-second media processed in `1,804 ms` with `177` speech ranges and APM detector provenance. Visual/runtime evidence is in `docs/validation_evidence/webrtc_apm_vad_noise_suppression_20260712.md`.
-- next iPad app install: `01.02.16 (248)` 이상
+- next iPad/iPhone app install: `01.02.16 (248)`; Release binary is built.
+  The iPad is away and both physical devices are currently unavailable.
 - paid-upfront public release, no ads
-- public v1 device scope: iPad landscape + portrait
+- public v1 device scope: iPad + iPhone; algorithms and UX scenarios are
+  shared, with device-specific layout only
 - current executor/final integrator: Dex. KPD heartbeat/delegation is stopped.
 - current completed-proof baseline:
   `docs/validation_evidence/current_candidate_proof_v01.01.65.md`
 
 ## Priority 1 — current-session device inputs
 
+### iPhone public Release + FCPXML assets project contract
+
+- Implemented candidate `01.02.16 (248)`: Release target includes iPad+iPhone;
+  iPhone keeps the shared algorithms/UX and uses only the Phone layout.
+- Phone UI: subtitle editor viewport is capped at three standard rows; the
+  video-player close X remains top-right; a new hamburger menu sits before
+  Canvas with the shared project/editor actions and Exit at the highest video
+  overlay touch priority. The top main playback widget owns a separate 64pt
+  lane and no longer overlaps the zoom toolbar/touchpad.
+- Sole project format: `<VideoName>.fcpxml` plus
+  `<VideoName>.assets/<VideoName>.srt`, `manifest.json`, and
+  `taption-project.json`. Legacy `.aissproj` is excluded from picker, managed
+  listing, recent history and delete/open routing.
+- FCPXML authority: Clip Analysis boundaries become actual same-source clip
+  splits; subtitle titles are embedded in FCPXML. JSON stores non-FCPXML editor,
+  VAD/STT, LoRA identity, cut evidence, speech ranges, style and graph state.
+- Current proof: generic Release build PASS; earlier connected-iPad focused
+  suites `29 PASS` with `7` removed legacy tests skipped; iPad Air 11-inch
+  (M4) simulator rerun `21 PASS`, `7 SKIP`, failures `0`; iPhone layout/policy
+  plus overlay/no-overlap UI `42/42 PASS`; iPad Canvas UI smoke `1/1 PASS`
+  after classifying one simulator
+  runner Busy preflight as runner noise and rerunning cleanly.
+- OPEN: reconnect iPhone/iPad, install/launch Release `01.02.16 (248)`, verify
+  installed metadata, capture the phone hamburger/Canvas/X/three-row layout,
+  and execute one saved-project round trip from the live app.
+- AI Subtitle Studio parity remains OPEN until its current dirty benchmark
+  batch closes and the same FCPXML/assets fixture plus Taption cut policy port
+  passes there.
+
 ### Versioned LoRA + Deep subtitle policy library
 
 - Implemented source candidate: vendored Swift Package
   `Packages/TaptionSubtitlePolicy` library `1.0.0`, profile
-  `korean_lora_deep_v1`. Current synchronized source snapshot SHA-256 is
-  `d7f8c5d7732d91c60fb221d5ddfbf2c58736136c40b5789a66000165bedb77a0`,
-  but the final release hash remains OPEN until the full-video plus every
-  independent 3-minute-window benchmark completes.
+  `korean_lora_deep_v1`. Final synchronized source SHA-256 is
+  `c32ba64257a9dc46c8b46e49c7a4843084872f533aa970eb809dd4e62eb68897`.
 - Shared policy covers compact length, duration/CPS, natural line break,
   split fallback, short-packet merge, near-contiguous previous-end bridge and
   benchmark priority. `cut_exact` start/end alignment remains the highest timing
@@ -50,8 +79,10 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 - Update gate: AI Subtitle Studio emits a newer semantic version only after its
   learned batch and benchmark gate pass. Taption alerts only for a newer manifest
   with valid schema/profile/hash, parity pass and retained exact-cut priority;
-  there is no watcher or automatic runtime replacement. Current
-  `learning_batch_ready=false`, so no update alert may open.
+  there is no watcher or automatic runtime replacement. The full-video and all
+  independent 3-minute windows are complete, `learning_batch_ready=true`, and
+  library `1.0.0` is release-eligible; no alert is needed because it is the
+  currently installed library version rather than a newer semantic version.
 
 ### Large-project cut alignment, popup and visible-window performance proof
 

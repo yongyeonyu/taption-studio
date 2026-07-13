@@ -312,6 +312,10 @@ extension ContentViewModel {
         updatesStatus: Bool,
         projectNameOverride: String? = nil
     ) -> LocalAISSProjectSaveResult? {
+#if DEBUG
+        // Legacy snapshot construction remains only as a DEBUG fixture seam for
+        // older project-browser automation. Public Release can never create an
+        // `.aissproj`; FCPXML + assets is the sole project save route.
         guard canSaveLocalProjectSnapshot else { return nil }
         do {
             let result = try localProjectStore.save(
@@ -378,6 +382,12 @@ extension ContentViewModel {
             )
             return nil
         }
+#else
+        _ = reason
+        _ = updatesStatus
+        _ = projectNameOverride
+        return nil
+#endif
     }
 
     @discardableResult
@@ -765,12 +775,27 @@ extension ContentViewModel {
         let clips = reconstructed.clips
         let totalFrames = max(0, clips.map(\.timelineEndFrame).max() ?? 0)
 
-        // App-only edit status from the paired `.taption.json` sidecar (written by
-        // the native FCPXML save). Absent/unreadable (e.g. a third-party FCPXML, or
-        // a sibling the picker didn't scope) → nil, and edit status resets.
-        let sidecarURL = TaptionFCPXMLProjectWriter.sidecarURL(for: url)
-        let editEnvironment = (try? Data(contentsOf: sidecarURL))
-            .flatMap { try? TaptionEditEnvironment.decode(from: $0) }
+        // Taption-authored projects validate every `<name>.assets` hash before
+        // using app-only state. A third-party standalone FCPXML has no manifest
+        // and opens with reset app state; a present but corrupt asset tree fails
+        // closed instead of silently mixing stale JSON with the canonical spine.
+        let assetState: TaptionFCPXMLProjectAssetState?
+        do {
+            assetState = try TaptionFCPXMLProjectAssetsReader.validatedState(for: url)
+        } catch {
+            statusMessage = AppUIStrings.projectLoadFailed(error.localizedDescription)
+            logAutomation(
+                "fcpxml_project_load_failed",
+                fields: [
+                    "filename": .string(AutomationLogger.pathTail(url)),
+                    "status": .string("error"),
+                    "reason": .string("asset_validation_failed"),
+                    "error": .string(error.localizedDescription)
+                ]
+            )
+            return
+        }
+        let editEnvironment = assetState?.editEnvironment
         // Restore the saved selected clip only when its id still exists in the
         // reconstructed spine; otherwise select the first clip.
         let restoredSelectedClipID = editEnvironment?.editor?.selectedNLEClipID
@@ -811,6 +836,18 @@ extension ContentViewModel {
             cutBoundaries: [],
             totalFrames: totalFrames
         )
+        if let assetState {
+            subtitleStyleSettings = assetState.subtitleStyle.normalized
+            videoCanvasDisplaySettings = assetState.videoCanvasDisplaySettings
+            waveformSpeechRanges = assetState.speechRanges
+            var restoredSettings = editorInterfaceSettings
+            restoredSettings.waveformVADEnabled = assetState.waveformVADEnabled
+            restoredSettings.waveformVADNoiseSuppressionEnabled =
+                assetState.waveformVADNoiseSuppressionEnabled
+            restoredSettings.waveformVADSelectionMode = .custom
+            restoredSettings.waveformVADCustomSettings = assetState.waveformVADSettings
+            editorInterfaceSettings = restoredSettings.normalized
+        }
 
         subtitles = normalizedImportedSubtitles(
             reconstructed.subtitles,
@@ -856,6 +893,11 @@ extension ContentViewModel {
         }
 
         loadedAISSProjectURL = url
+        let canonicalSRTURL = TaptionFCPXMLProjectWriter.srtSidecarURL(for: url)
+        if FileManager.default.fileExists(atPath: canonicalSRTURL.path) {
+            replaceSelectedSrtURL(with: canonicalSRTURL)
+            projectEditableFinalTrackURL = canonicalSRTURL
+        }
         // fcpxml-recent-routing: record the opened FCPXML in Recent tagged as an
         // FCPXML project (so a later Recent tap routes to loadFCPXMLProject, not the
         // `.aissproj` reader) with the video title rather than the `.fcpxml` filename.
@@ -891,6 +933,7 @@ extension ContentViewModel {
                 "total_frames": .int(totalFrames),
                 "media_attached": .bool(mediaExists),
                 "edit_environment": .bool(editEnvironment != nil),
+                "asset_manifest_validated": .bool(assetState != nil),
                 "status": .string("ok")
             ]
         )

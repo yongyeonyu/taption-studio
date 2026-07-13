@@ -462,7 +462,8 @@ extension EditorCanvasView {
                 onDeleteNLEClip: {
                     _ = endSubtitleEditorTextEditingForVideoWidgetTouch()
                     onDeleteNLEClipFromVideoPlayer()
-                }
+                },
+                phoneTopMenuOverlay: AnyView(phoneVideoOverlayMainMenuButton())
             )
             // .clipped() removed: blocks UIKit gesture delivery to volume slider
             .overlay {
@@ -976,5 +977,111 @@ extension EditorCanvasView {
             KeyboardEditBarView()
                 .environment(\.editorInterfaceSettings, editorInterfaceSettings)
         }
+    }
+
+    func phoneVideoOverlayMainMenuButton() -> some View {
+        PhoneVideoOverlayMainMenuButton(
+            onOpenFiles: {
+                preparePhoneMainMenuAction()
+                onOpenFiles()
+            },
+            onOpenVideo: {
+                preparePhoneMainMenuAction()
+                onOpenVideo()
+            },
+            onOpenProjectFile: {
+                preparePhoneMainMenuAction()
+                onOpenProjectFile()
+            },
+            onSave: {
+                preparePhoneMainMenuAction()
+                onSaveSRT()
+            },
+            showsFCPXMLMenu: featureAccessSnapshot.finalCutProjectExport.isVisible,
+            onExportFCPXML: { mode in
+                preparePhoneMainMenuAction()
+                guard isPremiumActive else {
+                    presentPremiumFeaturePrompt(.finalCutProjectExport)
+                    return
+                }
+                onExportFCPXML(mode)
+            },
+            showsLumaMenu: featureAccessSnapshot.lumaTools.isVisible,
+            onExportLuma: {
+                preparePhoneMainMenuAction()
+                guard isPremiumActive else {
+                    presentPremiumFeaturePrompt(.lumaTools)
+                    return
+                }
+                onExportLuma()
+            },
+            showsVoiceMenu: featureAccessSnapshot.voiceTools.isVisible,
+            isVoiceEnabled: featureAccessSnapshot.voiceTools.isEnabled,
+            onVoice: {
+                switch VoiceInputMenuContextResolver.primaryToolbarButtonAction(
+                    isPremiumActive: isPremiumActive,
+                    isVoiceScriptModeActive: voiceScriptState.isActive,
+                    hasActiveSpeechSession: voiceInputSpeechSessionState != nil,
+                    hasActiveLiveVADSession: voiceInputLiveVADSessionState != nil,
+                    isVoiceInputPanelPresented: isVoiceInputPanelPresented,
+                    directTargetSegmentID: directVoiceInputTargetSegmentID
+                ) {
+                case .presentPremiumPrompt:
+                    presentPremiumFeaturePrompt(.speechRecognition)
+                case .exitCurrentMode:
+                    cancelVoiceInputPanels()
+                    onStopVoiceScriptAuthoring()
+                case .startDirectInput(let targetSegmentID):
+                    beginDirectVoiceInputMode(targetSegmentID: targetSegmentID)
+                case .noTarget:
+                    break
+                }
+            },
+            onStyle: {
+                preparePhoneMainMenuAction()
+                prepareNonTextPopupPresentation("subtitle_style")
+                isSubtitleStylePopupPresented = true
+            },
+            onAutoCaption: {
+                preparePhoneMainMenuAction()
+                prepareNonTextPopupPresentation("stt_recognition")
+                onPrewarmWhisperRecognitionModel()
+                isWhisperRecognitionPopupPresented = true
+            },
+            onVideoAnalysis: {
+                preparePhoneMainMenuAction()
+                prepareNonTextPopupPresentation("waveform_vad")
+                isWaveformVADPopupPresented = true
+            },
+            onSettings: {
+                preparePhoneMainMenuAction()
+                prepareNonTextPopupPresentation("editor_settings")
+                editorSettingsInitialCategory = .control
+                editorSettingsOpensWaveformVADAdvanced = false
+                returnsToVideoAnalysisAfterSettings = false
+                onRefreshTemporaryWorkspaceUsage()
+                isEditorSettingsPopupPresented = true
+            },
+            onHelp: {
+                preparePhoneMainMenuAction()
+                onHelp()
+            },
+            onExit: {
+                preparePhoneMainMenuAction()
+                onExit()
+            }
+        )
+        .environment(\.editorInterfaceSettings, editorInterfaceSettings)
+    }
+
+    private func preparePhoneMainMenuAction() {
+        cancelVoiceInputPanels()
+        onStopVoiceScriptAuthoring()
+        pendingSubtitleSelectionAction = nil
+        activeSubtitleSelectionMove = nil
+        isEditorSettingsPopupPresented = false
+        isSubtitleStylePopupPresented = false
+        isWhisperRecognitionPopupPresented = false
+        isWaveformVADPopupPresented = false
     }
 }

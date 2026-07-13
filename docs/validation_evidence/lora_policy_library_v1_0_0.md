@@ -9,12 +9,10 @@ Date: `2026-07-13`
 - profile: `korean_lora_deep_v1`
 - AI Subtitle Studio source:
   `core/subtitle_policy/profiles/korean_lora_deep_v1.json`
-- source SHA-256:
-  interim synchronized snapshot
-  `d7f8c5d7732d91c60fb221d5ddfbf2c58736136c40b5789a66000165bedb77a0`;
-  final release hash pending the full-video + all independent 3-minute-window
-  benchmark
-- learning batch: `ready=false`; update alert and release eligibility closed
+- final source SHA-256:
+  `c32ba64257a9dc46c8b46e49c7a4843084872f533aa970eb809dd4e62eb68897`
+- learning batch: `ready=true`; library `1.0.0` is release-eligible after the
+  full-video plus all independent 3-minute-window benchmark and parity gate
 - shipping dependency: repository-local Swift Package only; no AI Subtitle
   Studio absolute path or runtime JSON dependency
 
@@ -37,7 +35,7 @@ Date: `2026-07-13`
 ## Validation
 
 - Python source snapshot, update-decision, gap bridge and packaging fixture
-  tests: PASS (`6` tests).
+  tests: PASS (`6` tests) against the final hash.
 - generator verification against the common profile and fixtures: PASS.
 - Swift Package test: PASS (`1` test).
 - `git diff --check`: PASS.
@@ -55,6 +53,5 @@ Date: `2026-07-13`
   install (`01.02.16 (248)` or later).
 - A real Auto Caption run must still prove exact-cut start/end retention,
   previous-end-only bridging, source text/order preservation and overlap zero.
-- The final AI Subtitle Studio source hash must be pinned after its full/chunk
-  benchmark before this library is release-eligible or installed as changed
-  behavior.
+- Device Help and real Auto Caption proof remain separate OPEN gates even
+  though the final source hash and release eligibility are now pinned.

@@ -240,7 +240,7 @@ enum HelpContent {
             slides: [
                 (
                     imageName: nil,
-                    description: "Taption is an iPad subtitle editor. This page explains how the app handles files, purchases, permissions, ads, and local app data."
+                    description: "Taption is an iPad and iPhone subtitle editor. Both devices share the same editing workflows and project format; only the screen layout changes. This page explains how the app handles files, purchases, permissions, ads, and local app data."
                 ),
                 (
                     imageName: nil,

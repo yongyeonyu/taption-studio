@@ -123,6 +123,11 @@ struct SubtitleSegmentsPanelView: View {
             GeometryReader { proxy in
                 let segmentBlockHeight = EditorTextScaleMetrics.timelineSegmentBlockHeight(for: editorInterfaceSettings)
                 let isPlaybackWidgetAtTop = editorInterfaceSettings.playbackWidgetPosition == .topOfTouchpad
+                let putsTouchWidgetAboveTimeline = context.keepsTouchWidgetVisibleDuringEditing
+                    && editorInterfaceSettings.portraitKeyboardPosition == .aboveTrackpad
+                let reservesPhonePlaybackTransportLane = UIDevice.current.userInterfaceIdiom == .phone
+                    && isPlaybackWidgetAtTop
+                    && !putsTouchWidgetAboveTimeline
                 let usesLandscapeEditingControlColumn = context.showsEmbeddedTouchControls
                     && VideoTimelineModePresentationPolicy.usesLandscapeEditingControlColumn(
                     editorUIMode: context.editorUIMode,
@@ -138,6 +143,7 @@ struct SubtitleSegmentsPanelView: View {
                         for: proxy.size.height,
                         trackHeightOverride: segmentBlockHeight + 6,
                         isPlaybackWidgetAtTop: isPlaybackWidgetAtTop,
+                        reservesPlaybackTransportLane: reservesPhonePlaybackTransportLane,
                         globalCanvasHeightScale: globalCanvasHeightScale
                     )
                     : SubtitleSegmentsPanelLayoutMetrics.timelineStackOnly(
@@ -145,8 +151,6 @@ struct SubtitleSegmentsPanelView: View {
                         trackHeightOverride: segmentBlockHeight + 6
                     )
                 let showsTouchWidgetArea = context.showsEmbeddedTouchControls && metrics.trackpadHeight > 0
-                let putsTouchWidgetAboveTimeline = context.keepsTouchWidgetVisibleDuringEditing
-                    && editorInterfaceSettings.portraitKeyboardPosition == .aboveTrackpad
                 let showsControlColumnOnLeft = TimelineTrackpadControlColumnPolicy.showsControlColumnOnLeft(
                     toolColumnSide: editorInterfaceSettings.trackpadToolColumnSide,
                     forceRightForLandscapeTextEditing: forceRightControlColumnForLandscapeTextEditing
@@ -178,8 +182,13 @@ struct SubtitleSegmentsPanelView: View {
                         globalCanvas(metrics: metrics)
 
                         if showsTouchWidgetArea, !putsTouchWidgetAboveTimeline {
+                            if metrics.playbackTransportLaneHeight > 0 {
+                                Color.clear
+                                    .frame(height: metrics.playbackTransportLaneHeight)
+                                    .accessibilityHidden(true)
+                            }
                             touchWidgetArea(
-                                trackpadHeight: metrics.trackpadHeight,
+                                trackpadHeight: metrics.touchWidgetHeight,
                                 totalWidth: timelineContentWidth,
                                 showsControlColumn: !usesLandscapeEditingControlColumn
                             )
@@ -1953,6 +1962,11 @@ struct SubtitleSegmentsPanelLayoutMetrics: Equatable {
     let trackHeight: CGFloat
     let globalCanvasHeight: CGFloat
     let trackpadHeight: CGFloat
+    let playbackTransportLaneHeight: CGFloat
+
+    var touchWidgetHeight: CGFloat {
+        max(0, trackpadHeight - playbackTransportLaneHeight)
+    }
 
     var keyboardLiftVisibleHeight: CGFloat {
         trackHeight + globalCanvasHeight
@@ -1970,6 +1984,7 @@ struct SubtitleSegmentsPanelLayoutMetrics: Equatable {
         for height: CGFloat,
         trackHeightOverride: CGFloat? = nil,
         isPlaybackWidgetAtTop: Bool = false,
+        reservesPlaybackTransportLane: Bool = false,
         globalCanvasHeightScale: CGFloat = 1
     ) -> SubtitleSegmentsPanelLayoutMetrics {
         let panelHeight = height
@@ -1979,11 +1994,15 @@ struct SubtitleSegmentsPanelLayoutMetrics: Equatable {
         let trackHeight = trackHeightOverride ?? min(max(82, panelHeight * 0.25), max(1, panelHeight - desiredGlobalHeight))
         let globalCanvasHeight = min(desiredGlobalHeight, max(1, panelHeight - trackHeight))
         let trackpadHeight = max(0, panelHeight - trackHeight - globalCanvasHeight)
+        let playbackTransportLaneHeight = reservesPlaybackTransportLane && isPlaybackWidgetAtTop
+            ? min(TimelineTrackpadSurfaceLayout.phoneTopPlaybackTransportLaneHeight, trackpadHeight)
+            : 0
 
         return SubtitleSegmentsPanelLayoutMetrics(
             trackHeight: trackHeight,
             globalCanvasHeight: globalCanvasHeight,
-            trackpadHeight: trackpadHeight
+            trackpadHeight: trackpadHeight,
+            playbackTransportLaneHeight: playbackTransportLaneHeight
         )
     }
 
@@ -1996,7 +2015,8 @@ struct SubtitleSegmentsPanelLayoutMetrics: Equatable {
         return SubtitleSegmentsPanelLayoutMetrics(
             trackHeight: trackHeight,
             globalCanvasHeight: max(1, panelHeight - trackHeight),
-            trackpadHeight: 0
+            trackpadHeight: 0,
+            playbackTransportLaneHeight: 0
         )
     }
 }

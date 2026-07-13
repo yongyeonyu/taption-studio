@@ -2459,7 +2459,12 @@ final class TaptionUITests: XCTestCase {
             ]
         )
 
-        XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 8), "Missing screen.editor")
+        let editorScreen = app.descendants(matching: .any)["screen.editor"].firstMatch
+        let globalCanvas = app.descendants(matching: .any)["panel.global_canvas"].firstMatch
+        XCTAssertTrue(
+            editorScreen.waitForExistence(timeout: 8) || globalCanvas.waitForExistence(timeout: 2),
+            "Missing editor surface"
+        )
         let canvasButton = app.buttons["button.video.canvas_settings"].firstMatch
         XCTAssertTrue(canvasButton.waitForExistence(timeout: 8), "Missing video canvas settings button")
         canvasButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
@@ -2473,6 +2478,56 @@ final class TaptionUITests: XCTestCase {
         ) {
             ($0["status"] as? String) == "opened"
         }
+    }
+
+    @MainActor
+    func testPhoneVideoOverlayMenuPrecedesCanvasAndContainsExit() throws {
+        XCUIDevice.shared.orientation = .portrait
+        let app = launchAppWithLocalFixture(
+            extraEnvironment: [
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
+                "AISS_FORCE_NLE_MULTICLIP_FIXTURE": "1",
+                "AISS_FORCE_SOFTWARE_KEYBOARD_ORIENTATION": "1"
+            ]
+        )
+
+        let editorScreen = app.descendants(matching: .any)["screen.editor"].firstMatch
+        let globalCanvas = app.descendants(matching: .any)["panel.global_canvas"].firstMatch
+        XCTAssertTrue(
+            editorScreen.waitForExistence(timeout: 8) || globalCanvas.waitForExistence(timeout: 2),
+            "Missing phone editor surface"
+        )
+        let menuButton = app.buttons["button.phone.video_overlay_menu"].firstMatch
+        let canvasButton = app.buttons["button.video.canvas_settings"].firstMatch
+        let closeButton = app.buttons["button.video.close"].firstMatch
+        let subtitleEditor = app.descendants(matching: .any)["panel.subtitle_editor"].firstMatch
+        let playbackTransport = app.descendants(matching: .any)["group.video.transport"].firstMatch
+        let trackpadToolbar = app.descendants(matching: .any)["toolbar.trackpad.zoom"].firstMatch
+        XCTAssertTrue(menuButton.waitForExistence(timeout: 8), "Missing phone video-overlay menu")
+        XCTAssertTrue(canvasButton.waitForExistence(timeout: 8), "Missing Canvas button")
+        XCTAssertTrue(closeButton.waitForExistence(timeout: 8), "Missing video close button")
+        XCTAssertTrue(subtitleEditor.waitForExistence(timeout: 8), "Missing phone subtitle editor")
+        XCTAssertTrue(playbackTransport.waitForExistence(timeout: 8), "Missing main playback widget")
+        XCTAssertTrue(trackpadToolbar.waitForExistence(timeout: 8), "Missing trackpad toolbar")
+        XCTAssertLessThan(menuButton.frame.minX, canvasButton.frame.minX, "Phone menu must sit before Canvas")
+        XCTAssertLessThanOrEqual(
+            subtitleEditor.frame.height,
+            (32 * 3) + 1,
+            "Phone subtitle editor must expose at most three standard rows"
+        )
+        XCTAssertLessThanOrEqual(
+            playbackTransport.frame.maxY,
+            trackpadToolbar.frame.minY,
+            "Phone main playback widget must not overlap the trackpad toolbar"
+        )
+
+        menuButton.tap()
+        XCTAssertTrue(app.buttons[exitTitle].waitForExistence(timeout: 5), "Phone overlay menu must include Exit")
+
+        let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        screenshot.name = "phone-video-overlay-menu-before-canvas"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
     }
 
     @MainActor

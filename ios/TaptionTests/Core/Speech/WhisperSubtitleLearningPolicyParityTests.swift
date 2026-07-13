@@ -71,7 +71,7 @@ import Testing
         #expect(SubtitleLearningPolicyLibrary.libraryVersion == "1.0.0")
         #expect(SubtitleLearningPolicyLibrary.schema == "aiss_taption.subtitle_learning_policy.v1")
         #expect(SubtitleLearningPolicyLibrary.profileID == "korean_lora_deep_v1")
-        #expect(SubtitleLearningPolicyLibrary.sourceSHA256 == "d7f8c5d7732d91c60fb221d5ddfbf2c58736136c40b5789a66000165bedb77a0")
+        #expect(SubtitleLearningPolicyLibrary.sourceSHA256 == "c32ba64257a9dc46c8b46e49c7a4843084872f533aa970eb809dd4e62eb68897")
         #expect(SubtitleLearningPolicyLibrary.learnedTargetCompactChars == 18)
         #expect(SubtitleLearningPolicyLibrary.hardMaxCompactChars == 26)
         #expect(SubtitleLearningPolicyLibrary.hardMaxDurationSec == 3.2)
@@ -85,8 +85,8 @@ import Testing
             "gap_bridge"
         ])
         #expect(SubtitleLearningPolicyLibrary.forbidsGapBridgeAcrossExactCut)
-        #expect(!SubtitleLearningPolicyLibrary.learningBatchReady)
-        #expect(!SubtitleLearningPolicyLibrary.isReleaseEligible)
+        #expect(SubtitleLearningPolicyLibrary.learningBatchReady)
+        #expect(SubtitleLearningPolicyLibrary.isReleaseEligible)
     }
 
     @Test func bundledSourceJSONMatchesGeneratedLibraryHash() throws {

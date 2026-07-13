@@ -75,4 +75,36 @@ struct FinalCutProjectExportClipMappingTests {
     @Test func emptyClipsMapToEmptyForSingleClipFallback() {
         #expect(FinalCutProjectExport.exportClips(from: []).isEmpty)
     }
+
+    @Test func confirmedCutFramesBecomeSameSourceFCPXMLClipSplits() throws {
+        let source = URL(fileURLWithPath: "/tmp/cut-source.mov")
+        let video = FinalCutProjectExportVideo(
+            fileURL: source,
+            duration: 10,
+            fps: 30,
+            width: 1920,
+            height: 1080
+        )
+        let clips = FinalCutProjectExport.exportClips(
+            from: [],
+            video: video,
+            confirmedCutFrames: [90, 210]
+        )
+
+        #expect(clips.count == 3)
+        #expect(clips.map(\.fileURL) == [source, source, source])
+        #expect(clips.map { Int(($0.timelineStart * 30).rounded()) } == [0, 90, 210])
+        #expect(clips.map { Int(($0.sourceStart * 30).rounded()) } == [0, 90, 210])
+        #expect(clips.map { Int(($0.duration * 30).rounded()) } == [90, 120, 90])
+
+        let xml = try FinalCutProjectExport.makeXML(
+            video: video,
+            subtitles: [SubtitleSegment(index: 1, start: 0, end: 10, text: "caption")],
+            srtSidecarURL: URL(fileURLWithPath: "/tmp/cut-source.srt"),
+            clips: clips
+        )
+        let reconstructed = FinalCutProjectImport.reconstruct(FinalCutProjectImport.parse(xml))
+        #expect(reconstructed.clips.map(\.timelineStartFrame) == [0, 90, 210])
+        #expect(reconstructed.subtitles.count == 3)
+    }
 }

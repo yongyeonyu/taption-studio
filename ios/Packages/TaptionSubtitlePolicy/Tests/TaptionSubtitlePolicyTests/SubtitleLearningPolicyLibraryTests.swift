@@ -15,7 +15,7 @@ import Testing
         ])
         #expect(SubtitleLearningPolicyLibrary.forbidsGapBridgeAcrossExactCut)
         #expect(SubtitleLearningPolicyLibrary.helpVersionLabel == "LoRA Policy v1.0.0")
-        #expect(!SubtitleLearningPolicyLibrary.learningBatchReady)
-        #expect(!SubtitleLearningPolicyLibrary.isReleaseEligible)
+        #expect(SubtitleLearningPolicyLibrary.learningBatchReady)
+        #expect(SubtitleLearningPolicyLibrary.isReleaseEligible)
     }
 }

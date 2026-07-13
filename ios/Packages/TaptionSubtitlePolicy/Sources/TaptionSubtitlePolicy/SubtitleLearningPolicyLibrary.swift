@@ -10,12 +10,11 @@ public enum SubtitleLearningPolicyLibrary: Sendable {
 
     public static let schema = "aiss_taption.subtitle_learning_policy.v1"
     public static let profileID = "korean_lora_deep_v1"
-    /// Interim source snapshot while the full-video + all independent 3-minute
-    /// benchmark is still running. A release update remains closed until the AI
-    /// source owner supplies the final pinned hash.
-    public static let sourceSHA256 = "d7f8c5d7732d91c60fb221d5ddfbf2c58736136c40b5789a66000165bedb77a0"
-    public static let finalSourceSHA256: String? = nil
-    public static let learningBatchReady = false
+    /// Final source snapshot after the full-video and every independent
+    /// three-minute benchmark window passed the shared parity gate.
+    public static let sourceSHA256 = "c32ba64257a9dc46c8b46e49c7a4843084872f533aa970eb809dd4e62eb68897"
+    public static let finalSourceSHA256: String? = "c32ba64257a9dc46c8b46e49c7a4843084872f533aa970eb809dd4e62eb68897"
+    public static let learningBatchReady = true
 
     public static let targetCompactCharsMin = 16
     public static let targetCompactCharsMax = 20

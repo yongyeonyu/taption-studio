@@ -1,6 +1,8 @@
 import CoreGraphics
 
 extension EditorWidgetLayoutBuilder {
+    nonisolated static let phoneVisibleSubtitleRowCount = 3
+
     nonisolated static func phonePortraitSpecs(for size: CGSize) -> [EditorWidgetSpec] {
         makePhonePortraitLayout(for: size).specs
     }
@@ -28,7 +30,8 @@ extension EditorWidgetLayoutBuilder {
     nonisolated static func makePhonePortraitLayout(for size: CGSize) -> EditorPhonePortraitLayout {
         let bottomHeight = EditorBottomMenuLayoutMetrics.minimumPhoneHeight
         let videoHeight = max(160, size.height * 0.27)
-        let subtitleEditorHeight = min(max(170, size.height * 0.24), 220)
+        let subtitleEditorHeight = SubtitleEditorPanelLayoutMetrics.singleLineRowHeight
+            * CGFloat(phoneVisibleSubtitleRowCount)
         let waveformHeight = min(max(72, size.height * 0.12), 120)
         let availableSegmentsHeight = max(
             1,

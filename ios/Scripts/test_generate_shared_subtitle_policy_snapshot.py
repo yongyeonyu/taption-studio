@@ -27,7 +27,7 @@ class SharedSubtitlePolicySnapshotTests(unittest.TestCase):
             MODULE.snapshot_values(policy, source_hash),
         )
 
-        self.assertEqual(source_hash, "d7f8c5d7732d91c60fb221d5ddfbf2c58736136c40b5789a66000165bedb77a0")
+        self.assertEqual(source_hash, "c32ba64257a9dc46c8b46e49c7a4843084872f533aa970eb809dd4e62eb68897")
         self.assertEqual(failures, [])
 
     def test_python_reference_matches_all_shared_gap_bridge_fixtures(self):

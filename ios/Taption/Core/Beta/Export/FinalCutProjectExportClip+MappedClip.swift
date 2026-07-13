@@ -45,4 +45,65 @@ extension FinalCutProjectExport {
             .sorted { $0.order < $1.order }
             .map(FinalCutProjectExportClip.init(mappedClip:))
     }
+
+    /// Materializes confirmed Clip Analysis boundaries as real primary-storyline
+    /// clip splits. A split preserves the same media reference while advancing
+    /// `sourceStart`, `timelineStart`, and `duration` on exact frame boundaries.
+    nonisolated static func exportClips(
+        from mappedClips: [AISSProjectMappedClip],
+        video: FinalCutProjectExportVideo,
+        confirmedCutFrames: [Int]
+    ) -> [FinalCutProjectExportClip] {
+        let mapped = exportClips(from: mappedClips)
+        let baseClips: [FinalCutProjectExportClip]
+        if mapped.isEmpty, let fileURL = video.fileURL, video.duration > 0 {
+            baseClips = [
+                FinalCutProjectExportClip(
+                    fileURL: fileURL,
+                    displayName: video.displayName,
+                    timelineStart: 0,
+                    sourceStart: 0,
+                    duration: video.duration
+                )
+            ]
+        } else {
+            baseClips = mapped
+        }
+        return splitClips(
+            baseClips,
+            atTimelineFrames: confirmedCutFrames,
+            fps: video.fps
+        )
+    }
+
+    nonisolated static func splitClips(
+        _ clips: [FinalCutProjectExportClip],
+        atTimelineFrames frames: [Int],
+        fps: Double
+    ) -> [FinalCutProjectExportClip] {
+        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
+        let cuts = Array(Set(frames.filter { $0 > 0 })).sorted()
+        guard !cuts.isEmpty else { return clips }
+
+        return clips.flatMap { clip in
+            let startFrame = FrameClockSync.frame(for: clip.timelineStart, fps: normalizedFPS, mode: .floor)
+            let durationFrames = max(1, FrameClockSync.frame(for: clip.duration, fps: normalizedFPS, mode: .ceil))
+            let endFrame = startFrame + durationFrames
+            let interiorCuts = cuts.filter { $0 > startFrame && $0 < endFrame }
+            guard !interiorCuts.isEmpty else { return [clip] }
+
+            let boundaries = [startFrame] + interiorCuts + [endFrame]
+            return zip(boundaries, boundaries.dropFirst()).map { lower, upper in
+                let relativeStartFrames = lower - startFrame
+                return FinalCutProjectExportClip(
+                    fileURL: clip.fileURL,
+                    displayName: clip.displayName,
+                    timelineStart: FrameClockSync.time(for: lower, fps: normalizedFPS),
+                    sourceStart: clip.sourceStart
+                        + FrameClockSync.time(for: relativeStartFrames, fps: normalizedFPS),
+                    duration: FrameClockSync.time(for: upper - lower, fps: normalizedFPS)
+                )
+            }
+        }
+    }
 }
