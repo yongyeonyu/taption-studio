@@ -145,3 +145,57 @@ isn't the GPU faster for simple math?"
 - Policy: use Accelerate / SIMD only on measured numeric kernels; do not add a GPU
   compute pass for small timeline math, and do not blanket-vectorize SwiftUI or
   document-mutation code.
+
+## Reducing repeated operations — math / algorithm techniques
+
+Most repeated cost in this app is "recomputing already-sorted / rarely-changing
+data from scratch every tick." The fix is "compute once → O(1)/O(log n) reads."
+
+### Top 3 dramatic wins (this app)
+
+1. **Revision-keyed memoization + incremental maintenance** — turn `renumber`,
+   `frameRangesByID`, overlap detection and snap candidates from "recompute every
+   tick" into "compute once per change" (keyed on the existing `subtitlesRevision`).
+   Directly fixes finding #1; largest felt gain.
+2. **Sorted array + binary search / interval index** — make every "frame → segment"
+   lookup O(log n).
+3. **Prefix sums / summed-area tables** — make waveform and cumulative-range
+   computation O(1) range queries.
+
+### Repeated op → technique (Big-O)
+
+| Repeated op | Current | Technique | After |
+| --- | --- | --- | --- |
+| Segment/clip at frame X (per tick) | O(n) scan | sorted start-frame binary search / interval index; bounded range → `frame→bucket` array | O(log n) / O(1) |
+| `renumber` (sort) | O(n log n) | already-sorted check + insert-in-order on edit + revision memoize | O(1) read |
+| `frameRangesByID` (dict rebuild) | O(n) | incremental maintenance or revision-keyed cache | O(1) read |
+| Overlap detection | O(n log n) sweep | sweep once per revision + cache; neighbor-only check on edit (non-overlapping invariant) | O(1)/edit |
+| Snap candidates + nearest | O(n) rebuild+scan/tick | compute once per drag + binary-search nearest | O(log n) |
+| `autoSplit` clip lookup | O(frames·clips) | two-pointer merge sweep | O(frames+clips) |
+| Waveform window energy/peak | O(window)/query | prefix-sum / summed-area (sparse table for range-max) | O(1) |
+| `frame→x` per segment/frame | recompute | single affine transform; scroll = translation delta; scale once per zoom | O(1)/segment |
+| Scene/cut frame diff | O(pixels) | downsample + perceptual hash (DCT pHash) | O(1) compare |
+
+### Math toolbox (reusable principles)
+
+1. **Binary search / interval trees** — exploit the sorted invariant, O(n)→O(log n)
+   (frame→segment, snap-nearest).
+2. **Prefix sums / summed-area tables / sparse tables** — range queries (waveform
+   energy, cumulative length/offset) in O(1). The key "dramatic" lever for
+   waveform/cumulative math.
+3. **Incremental update + revision-keyed memoization** — compute once per change,
+   reuse across all frames/reads (`subtitlesRevision` already exists → wire
+   renumber/ranges/overlap/candidates to it).
+4. **Two-pointer / merge sweep** — nested loops O(n·m) → linear O(n+m).
+5. **Multi-resolution pyramids (mip / decimation)** — coarse level when zoomed out
+   (waveform already has 8 levels).
+6. **SIMD (Accelerate `vDSP`)** — genuine numeric kernels only (waveform
+   RMS/peak/FFT). Note: the compiler already emits shifts for power-of-2 mul/div and
+   out-schedules hand assembly on ARM64 — reach for SIMD/Metal, not hand asm or
+   manual shift substitution.
+7. **Integer / fixed-point frame arithmetic** — the timeline is frame-quantized; use
+   integer frame math instead of float time (exact, fast, removes recompute/precision
+   issues).
+8. **Affine transform reuse + dirty-flag lazy + coalesce** — positions in model space
+   with one matrix; recompute only when a dependency is dirty; coalesce per-tick
+   triggers to one per frame.
