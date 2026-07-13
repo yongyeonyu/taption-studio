@@ -118,3 +118,30 @@ count / peak RSS) before promoting, and keep behavior + accessibility unchanged.
 - Acceptance per item: A/B on the affected path (drag-tick main-thread time,
   body-eval count, or peak RSS), device-max refresh held, no behavior/accessibility
   regression.
+
+## Compute placement — GPU vs SIMD vs ANE vs algorithm
+
+Guidance for "if compute is the bottleneck, use a compute-optimized core — and
+isn't the GPU faster for simple math?"
+
+- The measured hot-path costs above are **redundant work, allocations, O(n) scans
+  and SwiftUI re-evals — algorithmic, not compute-bound.** Fix by doing the work
+  once, binary search, and `Equatable` views; the GPU does not help a cheap
+  operation that is simply called too many times.
+- The GPU wins **only at large N + high arithmetic intensity**, where the
+  transfer + kernel-launch + sync overhead is amortized. Small-N, latency-sensitive,
+  branchy work (timeline math over a few hundred segments) is **faster on CPU / SIMD**
+  than a separate GPU compute dispatch. "Simple compute → GPU" holds only at scale.
+- Route each workload to its right unit:
+  - Dense timeline segment **visuals** → **GPU as rendering** (instanced quads; the
+    viewport transform rides along with drawing — not a separate compute pass).
+  - Pixel / image work (thumbnail scale, filters, color, compositing) → **Metal /
+    Core Image / vImage / MPS**.
+  - Audio / waveform DSP (peaks, FFT, resample) → **Accelerate `vDSP` (CPU SIMD)** —
+    1D signal data rarely justifies the GPU transfer.
+  - ML (STT / denoise) → **Core ML / Neural Engine**.
+  - Hot-path scans / re-derivation / re-eval (findings 1–6) → **CPU algorithm**
+    (binary search, cache / context reuse, batching).
+- Policy: use Accelerate / SIMD only on measured numeric kernels; do not add a GPU
+  compute pass for small timeline math, and do not blanket-vectorize SwiftUI or
+  document-mutation code.
