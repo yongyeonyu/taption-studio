@@ -301,3 +301,43 @@ is **measurement**. The highest-value next step is not more ideas — it is to p
 the oldest supported iPad and a low-end iPhone (Instruments SwiftUI / Time Profiler /
 Allocations) and let data pick which of this backlog is a real cost, then implement
 findings #1–#3 above first. (Ties to the profile-first gate in `ACTION_ITEMS.md`.)
+
+## Dawn device-profiling runbook
+
+Batch one connected session to capture before/after for the findings above. Order:
+**oldest supported iPad first, then a low-end iPhone.**
+
+**Setup**
+- Devices: oldest supported iPad (`docs/project_reference/COMPATIBLE_DEVICES.md`) and
+  one low-end supported iPhone. (iPhone 14 Pro does NOT satisfy the low-end gate.)
+- Build: current source candidate; use `Scripts/run_oldest_ipad_instruments_ab.sh`
+  where applicable.
+- Fixture: the representative large project (dense subtitles + long/4K, and an AV1
+  source if available).
+- Instruments: SwiftUI template (Update Groups / Long View Body Updates), Time
+  Profiler, Allocations/VM Tracker, plus the retained scrub-signpost / hitch analyzer.
+
+**Capture matrix (per device)**
+
+| Item | Drive this scenario | Instrument | Record (before → after) |
+| --- | --- | --- | --- |
+| Finding #1 (drag context) | subtitle boundary drag on the large project | Time Profiler + os_signpost | drag-tick main-thread ms; renumber/`frameRangesByID` calls per tick |
+| Finding #2 (Equatable rows/blocks) | play across many subtitle boundaries | SwiftUI (Long View Body Updates) | body-eval count per active-subtitle boundary |
+| Finding #3 (frame→segment index) | playback scrub + slice overlay | Time Profiler | per-tick scan time in `resolvePlayheadSliceTargets` |
+| Finding #4 (globalCanvas equatable) | trigger context regeneration via state changes | SwiftUI | globalCanvas body evals per regeneration |
+| Scrub smoothness (overall) | 5-iteration global-canvas scrub | signpost / hitch analyzer | mean fps, hitch ms/s, render-spine CPU p95; device-max refresh held |
+| Memory (esp. iPhone) | open 4K/large + waveform + scrub | Allocations / VM Tracker | peak RSS; memory-pressure / jetsam events |
+| Findings #7/#8 (transcode/detect memory) | run AV1 transcode + clip analysis | Allocations | peak RSS during the loop |
+| Decode-probe | open an AV1 source on this device | log `VTIsHardwareDecodeSupported` | HW vs SW decode path; scrub fps on original vs `_enc`/proxy |
+| Thermal (iPhone) | sustained decode/STT ~a few minutes | `ProcessInfo.thermalState` log | time-to-`.serious`; fps/quality under throttle |
+
+**Order**
+1. Oldest iPad: baseline scrub / open / playback → classify dominant cost (SwiftUI vs
+   decode vs memory).
+2. Low-end iPhone: the same, plus thermal + memory-pressure + decode-probe (AV1).
+3. After a finding fix lands, re-capture the same metric on the same fixture for the
+   A/B "after".
+
+**Acceptance (per finding):** target metric improves, **device-max refresh held**, no
+behavior/accessibility regression. Save traces + numbers under
+`docs/validation_evidence/` per the existing pattern.
