@@ -716,6 +716,51 @@ Acceptance:
 - Ties to the Priority 1 interaction-range contract, the accepted visible-window local
   preview, and the "Editing/scrub performance — viewport update windowing" item above.
 
+### Frame-grid write-back leaks (minor) — close raw-seconds paths in gen/edit
+
+Frame-vs-time audit (verified): the interactive edit engine is frame-native and its
+seconds↔frame write-back round-trip is non-drifting (`time = frame/fps` is exact), but
+the canonical stored type is seconds (`SubtitleSegment.start/end: TimeInterval`; frames
+are derived via `FrameClockSync`). Keep the seconds-canonical storage — do NOT refactor
+to frame-native storage (the round-trip is already non-drifting; that refactor is not
+worth it). Just snap these four gen/edit paths, which fabricate/mutate timing in raw
+seconds and bypass the frame grid, back onto the frame grid:
+
+- `ContentViewModel+SubtitleSegmentEdit.swift:136` `addSubtitleRow` — new-row timing built
+  in raw seconds (`last.end + 0.1`, `start + 1.0`) and appended with no frame round-trip →
+  off-grid seconds persist. Fix: build on the frame grid — `prevEndFrame =
+  FrameClockSync.frame(for:, .nearest)`, `startFrame = prevEndFrame + gapFrames`,
+  `endFrame = startFrame + defaultLenFrames`, write via `FrameClockSync.time(for:fps:)`;
+  fall back to seconds only when no fps is available.
+- `ContentViewModel+SubtitleSegmentEdit.swift:113` manual numeric time editor — stores
+  parsed seconds on a centisecond grid (`SubtitleTimeEditing`), off the frame grid. Fix:
+  snap each edge to the frame grid before `updatingTiming`; drive the editor step in frames.
+- `SubtitleSegment.swift:162` `updatingTiming` (the universal write-back seam) — enforces
+  a seconds min-duration `max(start + 0.1, end)`; `0.1s` is fps-dependent (6f@60, ~2.4f@24)
+  and un-aligns short edits. Fix: express the minimum as `>= 1 frame` (thread fps and clamp
+  via `FrameClockSync.time(for: startFrame+1)`, or move the guarantee into the frame-domain
+  callers and make `updatingTiming` a pure normalize-and-set).
+- `ContentViewModel+NLEMulticlip.swift:1357/1477` ripple / gap-close — shifts surviving
+  subtitles by `start/end - removedDuration` entirely in seconds (boundary tests in seconds
+  too), preserving sub-frame offsets. Fix: ripple in the frame domain (`removedFrames`; per
+  segment `frame(for:, .nearest) - removedFrames`, clamp `>= 0`, `time(for:)` back; compare
+  boundaries in frames).
+- Do not touch (legit time boundaries): `SubtitleSegment` seconds storage, STT output
+  conversion (WhisperKit/VAD), `FrameClockSync` (the frame↔seconds↔CMTime authority),
+  AVPlayer/CMTime seams, and SRT/FCPXML/burned-render.
+- Acceptance: every gen/edit write lands on the frame grid (`start/end == time(for: frame)`
+  for some frame at the clip fps); no drift after N repeated edits; no behavior regression.
+
+### SRT load + identity convention
+
+- Parse the full SRT into a **sorted in-memory array once** — SRT file order == time order,
+  so trust it and verify with an is-sorted check to **skip re-sort**. Data loading is cheap;
+  do not lazy-load subtitle text — window only the **view** materialization (see the
+  zoom-gated item). Hold the set compactly (SoA / `Int32` frames).
+- Identity: keep **UUID as the in-memory stable id**. The SRT sequence number is
+  **save-time ordering only** (it renumbers on every insert/delete/move) — not an identity.
+  Fast access = sorted-array position + ID→index dict.
+
 ## Priority 2 — external/legal/account gates
 
 ### Open-source license release gate (P0 HOLD) — permissive codecs + Whisper notices
