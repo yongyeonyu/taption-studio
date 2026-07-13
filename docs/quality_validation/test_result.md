@@ -3,15 +3,15 @@
 ## Current verification snapshot
 
 - date: `2026-07-13`
-- current source version stamp: `01.02.17 (249)`; the existing TestFlight
-  artifact with that version predates this source batch, so the next install
-  must be `01.02.18 (250)` or later. Physical install remains `01.02.15 (247)`
-  and the retained physical behavior baseline remains `01.02.14 (246)`.
+- current source candidate: `01.02.18 (250)`; version/focused tests and Generic
+  Release build pass. Archive/export/upload remain pending. Physical install
+  remains `01.02.15 (247)` and the retained physical behavior baseline remains
+  `01.02.14 (246)`.
 - current product-code checkpoint: `fb5a9c39a`
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
 - connected iPhone: `C44AF739-127D-572D-AD83-417C7E879045`
 - installed apps: iPad and iPhone `01.02.15 (247)`
-- release note: `docs/release_notes/RELEASE_v01.02.17.md`
+- release note: `docs/release_notes/RELEASE_v01.02.18.md`
 - completed baseline:
   `docs/validation_evidence/current_candidate_proof_v01.01.65.md`
 - live queue: `docs/planning_queue/ACTION_ITEMS.md`

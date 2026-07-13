@@ -11,9 +11,9 @@ lives in `docs/archive_legacy/live_doc_full_snapshots_20260628/HANDOFF_full.md`.
 - scheme: `Taption`
 - bundle id: `com.taption.app`
 - canonical branch: `main`
-- current source version stamp: `01.02.17 (249)`; product code checkpoint `fb5a9c39a`, with later docs-only commits possible
+- current source candidate: `01.02.18 (250)`; product code checkpoint `fb5a9c39a`, with later release/docs commits possible
 - latest installed iPad/iPhone checkpoint: `01.02.15 (247)`; install/launch proof only
-- next changed iPad/iPhone physical install: `01.02.18 (250)` or later; the existing `01.02.17 (249)` TestFlight artifact predates the current source batch
+- next changed iPad/iPhone physical install: `01.02.18 (250)` or later; install/behavior proof remains separate from distribution
 - latest TestFlight checkpoint: `01.02.17 (249)` / `VALID` / `INTERNAL_ONLY`, delivery UUID `47843da0-8727-4c3a-9bb0-428b4bc1ed3f`
 - latest release tag: `v01.00.19`
 - active execution queue: `docs/planning_queue/ACTION_ITEMS.md`

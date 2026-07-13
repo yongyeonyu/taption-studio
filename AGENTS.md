@@ -53,16 +53,16 @@
   - project: `ios/taption.xcodeproj`
   - scheme: `Taption`
   - bundle id: `com.taption.app`
-  - current source version: `01.02.17 (249)`
+  - current source version: `01.02.18 (250)`
   - current product-code checkpoint: `fb5a9c39a` (`feat: stabilize analysis and editor interaction policies`); later docs-only commits may follow, so confirm exact repository HEAD with `git log -1`
   - latest TestFlight checkpoint: `01.02.17` / build `249` (`VALID` / `INTERNAL_ONLY`)
   - delivery UUID: `47843da0-8727-4c3a-9bb0-428b4bc1ed3f`
   - archive: `ios/Reports/Archives/Taption-01.02.17-249.xcarchive`
   - export: `ios/Reports/TestFlightExport/01.02.17-249/Taption.ipa`
   - upload log: `ios/Reports/Logs/testflight-upload-01.02.17-249.log`
-  - latest release note: `docs/release_notes/RELEASE_v01.02.17.md`
+  - latest release note: `docs/release_notes/RELEASE_v01.02.18.md`
   - latest installed checkpoint: `01.02.15 (247)` on the connected iPad and iPhone; this docs/optimization-worklist cleanup build passed generic/device builds and install/launch, while behavior truth remains the `01.02.14 (246)` focused proof and the real boundary-crossing popup/full large-project analysis gates remain open; exact Git checkpoint는 `git log -1`로 확인
-  - next iPad/iPhone physical install: `01.02.18 (250)` 이상; existing `01.02.17 (249)` TestFlight delivery predates the current source batch, while physical install/launch/behavior proof remains separate
+  - next iPad/iPhone physical install: `01.02.18 (250)` 이상; physical install/launch/behavior proof remains separate from the release build and TestFlight delivery
   - current cut-analysis contract: each resolved precision boundary is applied to the lightweight NLE timeline immediately so completed clips appear before the full scan finishes. The same callback publishes cut-aligned subtitle timing immediately, including when the clip boundary already existed before the current subtitle snapshot; expensive composition rebuild and undo registration are batched once at completion.
   - next performance implementation is NOT started: interactive drag/move/resize should use a visible-window local preview overlay, keep the full subtitle document immutable during the gesture, and perform one global reconciliation/commit on release. Cancellation discards the overlay without a document mutation.
   - current timeline interaction range: the triangle preset (default 8 visible seconds) is the minimum editable zoom. Triangle-to-maximum zoom enables editing; wider zoom and fit-to-view are read-only overview surfaces and must not materialize per-segment editing bodies or boundary handles.
@@ -182,7 +182,7 @@
   visible-window pruning을 우선한다.
 
 ## 검증 상태 요약
-- 최신 release proof는 `docs/quality_validation/test_result.md`와 `docs/release_notes/RELEASE_v01.02.17.md`를 source of truth로 본다.
+- 최신 release proof는 `docs/quality_validation/test_result.md`와 `docs/release_notes/RELEASE_v01.02.18.md`를 source of truth로 본다.
 - `01.02.17 (249)` TestFlight distribution proof, `01.02.16 (248)` source/simulator proof, `01.02.15 (247)` install evidence,
   and retained `01.02.14 (246)` behavior evidence:
   - `git diff --check` PASS
@@ -197,7 +197,7 @@
   - TestFlight archive/export/upload PASS; App Store Connect `VALID` /
     `INTERNAL_ONLY`, delivery UUID `47843da0-8727-4c3a-9bb0-428b4bc1ed3f`
   - iPad 및 iPhone build/install/launch와 installed metadata `01.02.15 (247)` PASS
-  - physical `01.02.17 (249)` install/launch/visual proof is OPEN
+  - physical `01.02.18 (250)` install/launch/visual proof is OPEN
   - real boundary-crossing popup 및 full large-project Clip Analysis의 시각/
     성능/SRT overlap-zero proof는 OPEN
 - 아래 항목은 유지되는 과거 release/performance reference다.
