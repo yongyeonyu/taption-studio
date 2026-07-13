@@ -740,22 +740,24 @@ to frame-native storage (the round-trip is already non-drifting; that refactor i
 worth it). Just snap these four gen/edit paths, which fabricate/mutate timing in raw
 seconds and bypass the frame grid, back onto the frame grid:
 
-- `ContentViewModel+SubtitleSegmentEdit.swift:136` `addSubtitleRow` — new-row timing built
+- `ContentViewModel+SubtitleSegmentEdit.swift` `addSubtitleRow()` (≈133) — new-row timing built
   in raw seconds (`last.end + 0.1`, `start + 1.0`) and appended with no frame round-trip →
   off-grid seconds persist. Fix: build on the frame grid — `prevEndFrame =
   FrameClockSync.frame(for:, .nearest)`, `startFrame = prevEndFrame + gapFrames`,
   `endFrame = startFrame + defaultLenFrames`, write via `FrameClockSync.time(for:fps:)`;
   fall back to seconds only when no fps is available.
-- `ContentViewModel+SubtitleSegmentEdit.swift:113` manual numeric time editor — stores
-  parsed seconds on a centisecond grid (`SubtitleTimeEditing`), off the frame grid. Fix:
+- `ContentViewModel+SubtitleSegmentEdit.swift` manual numeric time editor (the
+  `updatingTiming(start: newStart, end: newEnd)` commit, ≈113) — stores parsed seconds on a
+  centisecond grid (`SubtitleTimeEditing.parse`, ≈69), off the frame grid. Fix:
   snap each edge to the frame grid before `updatingTiming`; drive the editor step in frames.
-- `SubtitleSegment.swift:162` `updatingTiming` (the universal write-back seam) — enforces
+- `SubtitleSegment.swift` `updatingTiming(start:end:)` (≈160, the universal write-back seam) — enforces
   a seconds min-duration `max(start + 0.1, end)`; `0.1s` is fps-dependent (6f@60, ~2.4f@24)
   and un-aligns short edits. Fix: express the minimum as `>= 1 frame` (thread fps and clamp
   via `FrameClockSync.time(for: startFrame+1)`, or move the guarantee into the frame-domain
   callers and make `updatingTiming` a pure normalize-and-set).
-- `ContentViewModel+NLEMulticlip.swift:1357/1477` ripple / gap-close — shifts surviving
-  subtitles by `start/end - removedDuration` entirely in seconds (boundary tests in seconds
+- `ContentViewModel+NLEMulticlip.swift` ripple / gap-close — the surviving-subtitle shift
+  helper (`segment.updatingTiming(start: segment.start - removedDuration, end: segment.end -
+  removedDuration)`, ≈1387) shifts subtitles entirely in seconds (boundary tests in seconds
   too), preserving sub-frame offsets. Fix: ripple in the frame domain (`removedFrames`; per
   segment `frame(for:, .nearest) - removedFrames`, clamp `>= 0`, `time(for:)` back; compare
   boundaries in frames).
