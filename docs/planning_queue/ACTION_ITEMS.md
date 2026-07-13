@@ -38,7 +38,7 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   video-player close X remains top-right; a new hamburger menu sits before
   Canvas with the shared project/editor actions and Exit at the highest video
   overlay touch priority. The top main playback widget owns a separate 64pt
-  lane and no longer overlaps the zoom toolbar/touchpad.
+  lane and no longer overlaps the global canvas/zoom toolbar/touchpad.
 - Sole project format: `<VideoName>.fcpxml` plus
   `<VideoName>.assets/<VideoName>.srt`, `manifest.json`, and
   `taption-project.json`. Legacy `.aissproj` is excluded from picker, managed

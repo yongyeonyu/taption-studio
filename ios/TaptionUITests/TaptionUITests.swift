@@ -2520,6 +2520,11 @@ final class TaptionUITests: XCTestCase {
             trackpadToolbar.frame.minY,
             "Phone main playback widget must not overlap the trackpad toolbar"
         )
+        XCTAssertGreaterThanOrEqual(
+            playbackTransport.frame.minY,
+            globalCanvas.frame.maxY,
+            "Phone main playback widget must not overlap the global canvas"
+        )
 
         menuButton.tap()
         XCTAssertTrue(app.buttons[exitTitle].waitForExistence(timeout: 5), "Phone overlay menu must include Exit")

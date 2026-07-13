@@ -14,7 +14,7 @@ App build number: `248`
 - Keeps the iPhone subtitle editor viewport at three standard rows without
   truncating the stored subtitle list or text, retains the video-player top-right close
   action, and reserves a separate 64pt lane for the top main playback widget so
-  it does not overlap the zoom toolbar or touchpad.
+  it does not overlap the global canvas, zoom toolbar or touchpad.
 - Makes FCPXML the sole project format. Legacy `.aissproj` files are no longer
   listed, selected or opened.
 - Saves `<VideoName>.fcpxml` with `<VideoName>.assets/<VideoName>.srt`,
@@ -33,7 +33,7 @@ App build number: `248`
 - `git diff --check`: PASS.
 - `Scripts/validate_version.sh`: `Version OK: 01.02.16`.
 - Generic Release iOS build: PASS,
-  `ios/Reports/Logs/fcpxml-iphone-ipad-generic-release-build-248.log`.
+  `ios/Reports/Logs/phone-playback-global-canvas-no-overlap-release-build-248.log`.
 - iPad Air 11-inch (M4), iOS 26.5 simulator FCPXML/project suites:
   `21 PASS`, `7` removed legacy tests skipped, failures `0`.
 - iPhone 16, iOS 26.5 simulator Phone layout/policy plus

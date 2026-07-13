@@ -19,11 +19,12 @@
   `.aissproj` removal are implemented.
 - `git diff --check`: PASS; version validation: `Version OK: 01.02.16`.
 - Generic Release iOS build: PASS,
-  `ios/Reports/Logs/fcpxml-iphone-ipad-generic-release-build-248.log`.
+  `ios/Reports/Logs/phone-playback-global-canvas-no-overlap-release-build-248.log`.
 - iPad Air 11-inch (M4) simulator focused project suites: `21 PASS`, `7 SKIP`,
   failures `0`; UI Canvas smoke `1/1 PASS`.
 - iPhone 16 simulator Phone layout/policy plus overlay menu/Canvas/X/Exit,
-  three-row editor and playback-widget no-overlap checks: `42/42 PASS`.
+  three-row editor and playback-widget global-canvas/toolbar no-overlap checks:
+  `42/42 PASS`, plus final focused placement rerun `1/1 PASS`.
 - Final LoRA source hash matches the AI Subtitle Studio source byte-for-byte;
   Python `6/6`, Swift Package `1/1`, and iPad simulator Swift parity/layout
   `45/45` PASS.

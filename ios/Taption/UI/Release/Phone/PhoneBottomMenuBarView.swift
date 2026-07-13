@@ -171,9 +171,30 @@ struct PhoneBottomMenuBarView: View {
             let barBottomPadding: CGFloat = compact ? compactBarBottomPadding : expandedBarBottomPadding
             let menuBottomPadding: CGFloat = compact ? compactMenuBottomPadding : expandedMenuBottomPadding
             let safeBottomInset = max(0, proxy.safeAreaInsets.bottom)
-            let transportVerticalLift = (compact ? compactTransportVerticalLift : expandedTransportVerticalLift)
-                + (locksPlaybackTransportToKeyboardEdge ? 0 : transportLiftAdjustment)
-                + max(0, safeBottomInset - 2)
+            // The top-of-touchpad transport already uses the complete trackpad
+            // lift. Applying the home-indicator inset again pulls it upward over
+            // the global canvas. Bottom/keyboard-edge placement still keeps the
+            // original safe-area lift.
+            let usesTopPlaybackLane = transportLiftAdjustment > 0
+                && !locksPlaybackTransportToKeyboardEdge
+            let safeAreaTransportLift = usesTopPlaybackLane
+                ? 0
+                : max(0, safeBottomInset - 2)
+            let baseTransportLift = usesTopPlaybackLane
+                ? 0
+                : (compact ? compactTransportVerticalLift : expandedTransportVerticalLift)
+            let placementTransportLift: CGFloat = {
+                guard !locksPlaybackTransportToKeyboardEdge else { return 0 }
+                guard usesTopPlaybackLane else { return transportLiftAdjustment }
+                return max(
+                    0,
+                    transportLiftAdjustment
+                        - TimelineTrackpadSurfaceLayout.topPlaybackTransportLiftExtension
+                )
+            }()
+            let transportVerticalLift = baseTransportLift
+                + placementTransportLift
+                + safeAreaTransportLift
             let chromeStyle = editorInterfaceSettings.palette
 
             ZStack {

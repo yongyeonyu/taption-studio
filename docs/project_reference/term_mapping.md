@@ -37,7 +37,7 @@
 | **다이아몬드 / 다이아몬드 핸들** | `showsStartDiamond` / `showsEndDiamond` / `SubtitleBoundaryAdjustment.isAttachedBoundary` | 인접 자막이 서로 연결된 경계에 표시되는 다이아몬드 핸들. 드래그하여 경계를 동시에 이동시킴. |
 | **빨콩 / 빨간색 핸들 / 슬라이스 핸들 (자르기 / 슬라이스)** | `redKnobCenterY` / `TimelinePlayheadView.swift` 내부 빨간색 원 | 플레이헤드에 붙어 있는 빨간색 미세 조정 원. 위로 쓸어올리면 삭제, 아래로 쓸어내리면 자막 자르기(슬라이스/분할)를 수행합니다. |
 | **보라콩 / 보라색 플레이헤드 마커** | `PlayheadVisualState.moving` 상태의 플레이헤드 핸들/마커 | 터치패드(터치 위젯)를 길게 눌러 프레임 미세 조정 스크러빙 모드에 진입하거나 슬라이스 드래그가 활성화되어 플레이헤드가 보라색으로 변한 상태. |
-| **메인플레이백 위젯 / 메인 플레이백 위젯 위치** | `PlaybackWidgetPosition` / `EditorInterfaceSettings.swift` / `TimelineTrackpadSurfaceLayout.phoneTopPlaybackTransportLaneHeight` | 터치패드 제어 스트립(또는 하단 영역)에 있는 재생 및 루프 제어 영역. 설정에서 위치를 위(Top) 또는 아래(Bottom)로 변경 가능. iPhone Top 배치는 64pt 전용 레인을 사용해 줌 툴바/터치패드와 겹치지 않는다. |
+| **메인플레이백 위젯 / 메인 플레이백 위젯 위치** | `PlaybackWidgetPosition` / `EditorInterfaceSettings.swift` / `TimelineTrackpadSurfaceLayout.phoneTopPlaybackTransportLaneHeight` | 터치패드 제어 스트립(또는 하단 영역)에 있는 재생 및 루프 제어 영역. 설정에서 위치를 위(Top) 또는 아래(Bottom)로 변경 가능. iPhone Top 배치는 64pt 전용 레인을 사용해 글로벌 캔버스·줌 툴바·터치패드와 겹치지 않는다. |
 | **줌 위젯 / 줌 툴바** | `segmentToolButtons(viewportWidth:)` / `VideoTimelinePanels.swift` | 플러스(+), 마이너스(-), 8초 구간 돋보기(세모 = 8초 줌), 전체 시간 크기 맞춤(네모 = 화면 맞춤 줌 및 % 수치 표시) 버튼으로 타임라인 줌 배율을 제어하는 위젯. |
 | **스페셜 버튼 / 스페셜 터치 영역 / 사이드 버튼 위젯** | [TrackpadSpecialTouchAreaView.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UI/Release/TrackpadSpecialTouchAreaView.swift) | 터치패드 바로 옆에 배치되어 이전/다음 자막 이동, 재생/일시정지, 구간 반복 제어 등을 신속하게 제어할 수 있는 보조 제어판 영역. (베타 모드 활성화 시 녹음 및 재시작 버튼 추가) |
 | **무음 세그먼트 / 무음 구간 / Gap** | `isGap == true` 인 `SubtitleTimelineRow` | 자막이 지정되지 않은 음성 비활성 구간(빈 공간) |

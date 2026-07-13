@@ -19,7 +19,8 @@ Last updated: `2026-07-13`
   video overlay menu is placed before Canvas, and subtitle editor rows display
   exactly three standard rows without truncating stored subtitle text. The
   top-positioned main playback widget owns a separate 64pt lane above the
-  touch widget so it does not overlap the zoom toolbar or trackpad.
+  touch widget so it does not overlap the global canvas, zoom toolbar or
+  trackpad.
 - External hardware keyboards add editing and shortcut input without changing the current normal-mode layout or orientation.
 - Older supported iPads may run with lower preview resolution or lighter waveform density, but they remain in the supported list.
 - AV1 source media is currently opened through Taption's compatibility-transcode path: the source is detected as AV1, converted to H.265 / HEVC, and the HEVC output is loaded into the native AVPlayer editor path. Direct AV1 editor playback with a software decoder is not the current release path and needs a separate proof gate if revived.
