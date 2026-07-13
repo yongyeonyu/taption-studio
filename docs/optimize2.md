@@ -256,3 +256,20 @@ Levers (priority):
 
 The algorithmic wins (findings + math toolbox above) help all devices, but on iPhone
 **memory + thermal dominate** — the answer is resource adaptation, not a render rewrite.
+
+## Real-time proxy vs one-time encode (decode-probe rule)
+
+Whether a low-res scrub preview needs a pre-encoded proxy is decided per source per
+device by probing `VTIsHardwareDecodeSupported`:
+
+- **Source is hardware-decodable at full res** → **no proxy / no encode.** Scrub the
+  original in real time with `AVAssetImageGenerator.maximumSize` (downsized output +
+  memory win) and keyframe/tolerant seek (decode only I-frames while scrubbing).
+- **Decode itself is the wall** (e.g. 4K AV1 software decode on iPhones without a
+  hardware AV1 decoder) → **encode a `_enc`/proxy once** in the background (to a
+  cheap-to-decode HEVC), then scrub the proxy in real time. The encode is a one-time
+  cost, not per-frame; every later scrub is real time.
+- **Key fact:** `maximumSize` / `AVVideoComposition.renderSize` reduce only the
+  **output** buffer size / scaling / memory — the decoder still runs at native
+  resolution (HEVC/AV1 cannot decode below native). So output-downsampling never
+  fixes a decode-bound source; only a proxy does.
