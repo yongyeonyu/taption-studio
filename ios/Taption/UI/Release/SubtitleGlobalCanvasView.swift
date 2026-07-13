@@ -1,8 +1,9 @@
 import Combine
 import SwiftUI
 
-struct SubtitleGlobalCanvasView: View {
+struct SubtitleGlobalCanvasView: View, Equatable {
     let subtitles: [SubtitleSegment]
+    let subtitlesRevision: Int
     let overlappingSubtitleIDs: Set<UUID>
     let videoState: VideoPresentationState
     let playTimePublisher: PassthroughSubject<(currentTime: TimeInterval, currentFrame: Int), Never>
@@ -26,6 +27,37 @@ struct SubtitleGlobalCanvasView: View {
     @State private var playbackTickScratch = PlaybackTickScratchBox()
     @State private var nleClipMutationFocusFrame: Int?
     @StateObject private var snapshotGeometryCache = SubtitleGlobalCanvasSnapshotGeometryCacheOwner()
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        let bothPlaying = lhs.isPlaying && rhs.isPlaying
+        let videoStateMatches = (bothPlaying || (
+            lhs.videoState.currentTime == rhs.videoState.currentTime &&
+            lhs.videoState.currentFrame == rhs.videoState.currentFrame
+        )) &&
+            lhs.videoState.duration == rhs.videoState.duration &&
+            lhs.videoState.totalFrames == rhs.videoState.totalFrames &&
+            lhs.videoState.fps == rhs.videoState.fps &&
+            lhs.videoState.resolution == rhs.videoState.resolution &&
+            lhs.videoState.sourceName == rhs.videoState.sourceName &&
+            lhs.videoState.details == rhs.videoState.details &&
+            lhs.videoState.sourceTimecode == rhs.videoState.sourceTimecode
+
+        return lhs.subtitlesRevision == rhs.subtitlesRevision &&
+            lhs.subtitles.count == rhs.subtitles.count &&
+            lhs.overlappingSubtitleIDs == rhs.overlappingSubtitleIDs &&
+            videoStateMatches &&
+            lhs.playTimePublisher === rhs.playTimePublisher &&
+            lhs.totalFrames == rhs.totalFrames &&
+            lhs.navigationFocusFrame == rhs.navigationFocusFrame &&
+            lhs.zoomState == rhs.zoomState &&
+            lhs.viewportState == rhs.viewportState &&
+            lhs.followsPlaybackCentered == rhs.followsPlaybackCentered &&
+            lhs.isPlaying == rhs.isPlaying &&
+            lhs.nleTimelineClips == rhs.nleTimelineClips &&
+            lhs.selectedNLEClipID == rhs.selectedNLEClipID &&
+            lhs.showsPlayheadIndicator == rhs.showsPlayheadIndicator &&
+            lhs.prefersHighPriorityScrubGesture == rhs.prefersHighPriorityScrubGesture
+    }
 
     var body: some View {
         GeometryReader { proxy in

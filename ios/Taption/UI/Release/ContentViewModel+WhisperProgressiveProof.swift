@@ -2059,6 +2059,7 @@ extension ContentViewModel {
                     end: row.end,
                     text: text,
                     speakerID: row.speakerID,
+                    confidence: row.confidence,
                     state: row.state,
                     sourceWindowID: row.sourceWindowID
                 )

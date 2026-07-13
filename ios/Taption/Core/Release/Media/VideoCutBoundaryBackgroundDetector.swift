@@ -918,88 +918,112 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
             var completed = 0
             var samples: [VideoCutBoundaryDetectionSample] = []
             samples.reserveCapacity(times.count)
+            let featureScratch = CutBoundaryImageFeatureScratch()
 
             generator.generateCGImagesAsynchronously(forTimes: times) { requestedTime, image, actualTime, result, _ in
-                defer {
-                    lock.lock()
-                    remaining -= 1
-                    completed += 1
-                    let progressFraction = Double(completed) / Double(total)
-                    let isFinished = remaining == 0
-                    let resolved = samples.sorted { $0.frame < $1.frame }
-                    lock.unlock()
-                    onProgress?(progressFraction)
-                    if isFinished {
-                        continuation.resume(returning: resolved)
+                autoreleasepool {
+                    defer {
+                        lock.lock()
+                        remaining -= 1
+                        completed += 1
+                        let progressFraction = Double(completed) / Double(total)
+                        let isFinished = remaining == 0
+                        let resolved = isFinished ? samples.sorted { $0.frame < $1.frame } : []
+                        lock.unlock()
+                        onProgress?(progressFraction)
+                        if isFinished {
+                            continuation.resume(returning: resolved)
+                        }
                     }
-                }
 
-                guard result == .succeeded,
-                      let image,
-                      let features = features(from: image)
-                else {
-                    return
+                    guard result == .succeeded,
+                          let image,
+                          let features = featureScratch.features(from: image)
+                    else {
+                        return
+                    }
+                    let time = actualTime.isValid ? actualTime : requestedTime
+                    let frame = max(0, FrameClockSync.frame(for: time.seconds, fps: fps))
+                    let sample = VideoCutBoundaryDetectionSample(
+                        frame: frame,
+                        luma: features.luma,
+                        edge: features.edge,
+                        lumaHistogram: features.lumaHistogram,
+                        spatialSignature: features.spatial
+                    )
+                    lock.lock()
+                    samples.append(sample)
+                    lock.unlock()
                 }
-                let time = actualTime.isValid ? actualTime : requestedTime
-                let frame = max(0, FrameClockSync.frame(for: time.seconds, fps: fps))
-                let sample = VideoCutBoundaryDetectionSample(
-                    frame: frame,
-                    luma: features.luma,
-                    edge: features.edge,
-                    lumaHistogram: features.lumaHistogram,
-                    spatialSignature: features.spatial
-                )
-                lock.lock()
-                samples.append(sample)
-                lock.unlock()
             }
         }
     }
 
-    private static func features(from image: CGImage) -> (luma: Double, edge: Double, lumaHistogram: [Double], spatial: [Double])? {
-        let width = 32
-        let height = 18
-        let bytesPerPixel = 4
-        let bytesPerRow = width * bytesPerPixel
-        var pixels = [UInt8](repeating: 0, count: bytesPerRow * height)
-        guard let context = CGContext(
-            data: &pixels,
-            width: width,
-            height: height,
-            bitsPerComponent: 8,
-            bytesPerRow: bytesPerRow,
-            space: CGColorSpaceCreateDeviceRGB(),
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        ) else {
-            return nil
-        }
-        context.interpolationQuality = .low
-        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+    private final class CutBoundaryImageFeatureScratch: @unchecked Sendable {
+        private let width = 32
+        private let height = 18
+        private let bytesPerPixel = 4
+        private let bytesPerRow: Int
+        private let data: UnsafeMutableRawPointer
+        private var context: CGContext?
+        private let lock = NSLock()
 
-        var lumaValues = [Double](repeating: 0, count: width * height)
-        var histogram = [Double](repeating: 0, count: 8)
-        var lumaSum = 0.0
-        for index in 0..<(width * height) {
-            let offset = index * bytesPerPixel
-            let red = Double(pixels[offset]) / 255
-            let green = Double(pixels[offset + 1]) / 255
-            let blue = Double(pixels[offset + 2]) / 255
-            let luma = 0.2126 * red + 0.7152 * green + 0.0722 * blue
-            lumaValues[index] = luma
-            lumaSum += luma
-            let bucket = min(histogram.count - 1, Int((luma * Double(histogram.count)).rounded(.down)))
-            histogram[bucket] += 1
+        init() {
+            bytesPerRow = width * bytesPerPixel
+            data = UnsafeMutableRawPointer.allocate(
+                byteCount: bytesPerRow * height,
+                alignment: MemoryLayout<UInt8>.alignment
+            )
+            data.initializeMemory(as: UInt8.self, repeating: 0, count: bytesPerRow * height)
+            context = CGContext(
+                data: data,
+                width: width,
+                height: height,
+                bitsPerComponent: 8,
+                bytesPerRow: bytesPerRow,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            )
+            context?.interpolationQuality = .low
         }
 
-        let count = Double(width * height)
-        histogram = histogram.map { $0 / count }
-        let spatialAndEdge = spatialSignatureAndEdge(lumaValues: lumaValues, width: width, height: height)
+        deinit {
+            context = nil
+            data.deallocate()
+        }
 
-        return (
-            luma: lumaSum / count,
-            edge: spatialAndEdge.edge,
-            lumaHistogram: histogram,
-            spatial: spatialAndEdge.spatial
-        )
+        func features(from image: CGImage) -> (luma: Double, edge: Double, lumaHistogram: [Double], spatial: [Double])? {
+            lock.lock()
+            defer { lock.unlock() }
+            guard let context else { return nil }
+            context.clear(CGRect(x: 0, y: 0, width: width, height: height))
+            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+
+            let pixels = data.assumingMemoryBound(to: UInt8.self)
+            var lumaValues = [Double](repeating: 0, count: width * height)
+            var histogram = [Double](repeating: 0, count: 8)
+            var lumaSum = 0.0
+            for index in 0..<(width * height) {
+                let offset = index * bytesPerPixel
+                let red = Double(pixels[offset]) / 255
+                let green = Double(pixels[offset + 1]) / 255
+                let blue = Double(pixels[offset + 2]) / 255
+                let luma = 0.2126 * red + 0.7152 * green + 0.0722 * blue
+                lumaValues[index] = luma
+                lumaSum += luma
+                let bucket = min(histogram.count - 1, Int((luma * Double(histogram.count)).rounded(.down)))
+                histogram[bucket] += 1
+            }
+
+            let count = Double(width * height)
+            histogram = histogram.map { $0 / count }
+            let spatialAndEdge = spatialSignatureAndEdge(lumaValues: lumaValues, width: width, height: height)
+            return (
+                luma: lumaSum / count,
+                edge: spatialAndEdge.edge,
+                lumaHistogram: histogram,
+                spatial: spatialAndEdge.spatial
+            )
+        }
     }
 }

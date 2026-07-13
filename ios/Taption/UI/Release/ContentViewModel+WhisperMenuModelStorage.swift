@@ -594,6 +594,9 @@ extension ContentViewModel {
             rawTokens.append("medium")
         case .largeMultilingual:
             rawTokens.append("large")
+        case .largeV3TurboSTT2:
+            rawTokens.append("turbo")
+            rawTokens.append("stt2")
         }
         return Set(rawTokens.map(whisperMenuModelDeletionToken).filter { $0.count >= 5 })
     }

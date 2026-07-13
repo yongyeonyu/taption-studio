@@ -187,6 +187,9 @@ struct SubtitleFrameTrackGestureManagerTests {
             subtitles: timelineRows,
             videoState: videoState
         )
+        #expect(manager.boundaryDragContext?.rows.map(\.id) == timelineRows.map(\.id))
+        #expect(manager.boundaryDragContext?.ranges.count == timelineRows.count)
+        #expect(manager.boundaryDragRealRowsContext?.rows.allSatisfy { !$0.isGap } == true)
         manager.updateBoundaryDrag(
             segmentID: current.id,
             edge: .end,
@@ -1529,6 +1532,8 @@ struct SubtitleFrameTrackGestureManagerTests {
         )
 
         #expect(finishedTargetFrame == 45)
+        #expect(manager.boundaryDragContext == nil)
+        #expect(manager.boundaryDragRealRowsContext == nil)
     }
 
     @Test func boundaryDragReusesSessionSnapCandidateCacheAcrossPreviewAndRelease() {

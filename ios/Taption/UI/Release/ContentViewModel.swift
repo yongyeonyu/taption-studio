@@ -662,13 +662,11 @@ final class ContentViewModel: ObservableObject {
     var whisperProgressiveProofTask: Task<Void, Never>?
     var whisperUserRecognitionTask: Task<Void, Never>?
     var whisperModelDownloadTask: Task<Void, Never>?
+    var whisperModelDownloadModelID: WhisperRecognitionModelID?
     var whisperModelDownloadProgressTask: Task<Void, Never>?
     var whisperModelPrewarmTask: Task<WhisperKitRecognitionPreparationResult?, Never>?
     var whisperModelPrewarmModelID: WhisperRecognitionModelID?
     var whisperModelPrewarmModelPath: String?
-    var whisperSTT2CandidatePrewarmTask: Task<WhisperKitRecognitionPreparationResult?, Never>?
-    var whisperSTT2CandidatePrewarmModelID: WhisperRecognitionModelID?
-    var whisperSTT2CandidatePrewarmModelPath: String?
     var whisperMenuModelURLsByID: [WhisperRecognitionModelID: URL] = [:]
     var whisperMenuLastRecognitionPrepareProofFields: [String: AutomationLogValue] = [:]
     var whisperProgressivePlaceholderSegmentIDs: Set<UUID> = []
@@ -984,7 +982,6 @@ final class ContentViewModel: ObservableObject {
         whisperModelDownloadTask?.cancel()
         whisperModelDownloadProgressTask?.cancel()
         whisperModelPrewarmTask?.cancel()
-        whisperSTT2CandidatePrewarmTask?.cancel()
         whisperProgressiveProofTask?.cancel()
         let transcodeService = activeAV1TranscodeService
         activeAV1TranscodeTask?.cancel()
@@ -1917,7 +1914,6 @@ final class ContentViewModel: ObservableObject {
         let e5rtReclaimSafe = whisperUserRecognitionTask == nil
             && whisperProgressiveProofTask == nil
             && whisperModelPrewarmTask == nil
-            && whisperSTT2CandidatePrewarmTask == nil
             && !modelDownloadInFlight
         let removedManagedCacheUsage = (try? TaptionManagedCacheWorkspace.clear(
             includesE5RT: e5rtReclaimSafe,

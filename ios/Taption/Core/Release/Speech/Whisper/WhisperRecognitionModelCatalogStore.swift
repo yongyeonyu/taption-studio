@@ -5,6 +5,7 @@ nonisolated enum WhisperRecognitionModelID: String, CaseIterable, Codable, Hasha
     case smallMultilingual = "small_multilingual"
     case mediumMultilingual = "medium_multilingual"
     case largeMultilingual = "large_multilingual"
+    case largeV3TurboSTT2 = "large_v3_turbo_stt2"
 }
 
 nonisolated enum WhisperRecognitionMenuPhase: String, Equatable, Sendable {
@@ -56,6 +57,7 @@ nonisolated struct WhisperRecognitionMenuState: Equatable, Sendable {
     var installedModelIDs: Set<WhisperRecognitionModelID>
     var modelInstallInfosByID: [WhisperRecognitionModelID: WhisperRecognitionModelInstallInfo]
     var usesSTT2Candidate: Bool
+    var usesFullSTT2Comparison: Bool
     var phase: WhisperRecognitionMenuPhase
     var progressFraction: Double
     var detailText: String
@@ -66,6 +68,7 @@ nonisolated struct WhisperRecognitionMenuState: Equatable, Sendable {
         installedModelIDs: Set<WhisperRecognitionModelID> = [],
         modelInstallInfosByID: [WhisperRecognitionModelID: WhisperRecognitionModelInstallInfo] = [:],
         usesSTT2Candidate: Bool = false,
+        usesFullSTT2Comparison: Bool = false,
         phase: WhisperRecognitionMenuPhase = .idle,
         progressFraction: Double = 0,
         detailText: String = "Whisper ready",
@@ -75,6 +78,7 @@ nonisolated struct WhisperRecognitionMenuState: Equatable, Sendable {
         self.installedModelIDs = installedModelIDs
         self.modelInstallInfosByID = modelInstallInfosByID
         self.usesSTT2Candidate = usesSTT2Candidate
+        self.usesFullSTT2Comparison = usesFullSTT2Comparison
         self.phase = phase
         self.progressFraction = min(1, max(0, progressFraction))
         self.detailText = detailText
@@ -95,6 +99,10 @@ nonisolated struct WhisperRecognitionMenuState: Equatable, Sendable {
 
     var isSelectedModelUpdateAvailable: Bool {
         selectedModelInstallInfo?.isUpdateAvailable == true
+    }
+
+    var isSTT2TurboInstalled: Bool {
+        installedModelIDs.contains(.largeV3TurboSTT2)
     }
 
     static let defaultEnsembleIndicators: [WhisperRecognitionEnsembleIndicator] = [
@@ -209,11 +217,11 @@ nonisolated struct WhisperRecognitionSTT2Candidate: Equatable, Codable, Sendable
         sourceModelID: "openai/whisper-large-v3-turbo",
         sourceModelCardURL: "https://huggingface.co/openai/whisper-large-v3-turbo",
         sourceLicense: "mit",
-        runtimeModelID: .largeMultilingual,
-        runtimeVariant: "openai_whisper-large-v3-v20240930_626MB",
+        runtimeModelID: .largeV3TurboSTT2,
+        runtimeVariant: "openai_whisper-large-v3-v20240930_turbo_632MB",
         modelRepository: "argmaxinc/whisperkit-coreml",
         licenseMetadataStatus: "source_license_mit_checked_2026-06-28_release_review_required",
-        releaseGate: "candidate_metadata_only"
+        releaseGate: "internal_selective_only"
     )
 }
 
@@ -307,8 +315,26 @@ nonisolated enum WhisperRecognitionModelCatalog {
             checksumAlgorithm: nil,
             expectedByteCount: nil,
             isRuntimeDownloadSupported: true
+        ),
+        WhisperRecognitionModelDescriptor(
+            id: .largeV3TurboSTT2,
+            displayName: "STT2 Turbo",
+            family: "Whisper",
+            runtimeVariant: "openai_whisper-large-v3-v20240930_turbo_632MB",
+            modelRepository: "argmaxinc/whisperkit-coreml",
+            isMultilingual: true,
+            gate: .blockedUntilSmallProof,
+            requiresChecksum: true,
+            checksum: nil,
+            checksumAlgorithm: nil,
+            expectedByteCount: nil,
+            isRuntimeDownloadSupported: true
         )
     ]
+
+    static var primaryDescriptors: [WhisperRecognitionModelDescriptor] {
+        descriptors.filter { $0.id != .largeV3TurboSTT2 }
+    }
 
     static var firstProofModel: WhisperRecognitionModelDescriptor {
         descriptors.first { $0.gate == .firstProof }!
@@ -467,7 +493,7 @@ nonisolated enum WhisperRecognitionModelExpansionGate {
             )
         case .mediumMultilingual:
             return mediumDecision(modelID: modelID, manifest: manifest, downloadProof: downloadProof)
-        case .largeMultilingual:
+        case .largeMultilingual, .largeV3TurboSTT2:
             return largeDecision(modelID: modelID, smallProof: smallProof)
         }
     }
@@ -638,7 +664,7 @@ nonisolated struct WhisperRecognitionPerformanceProfile: Equatable, Sendable {
             return tier == .low ? 8 : 5
         case .mediumMultilingual:
             return tier == .low ? 10 : 8
-        case .largeMultilingual:
+        case .largeMultilingual, .largeV3TurboSTT2:
             return tier == .low ? 12 : 8
         }
     }

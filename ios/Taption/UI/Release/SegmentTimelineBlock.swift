@@ -1,7 +1,7 @@
 import Foundation
 import UIKit
 
-struct SegmentTimelineBlock: Identifiable {
+struct SegmentTimelineBlock: Identifiable, Equatable {
     let id: UUID
     let segment: SubtitleSegment
     let startFrame: Int

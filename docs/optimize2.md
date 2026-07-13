@@ -9,6 +9,15 @@ revision-gated `@StateObject` caches — so these are **incremental** wins. Each
 grounded in `file:line`; verify and A/B (per-path main-thread time / body-eval
 count / peak RSS) before promoting, and keep behavior + accessibility unchanged.
 
+## Execution status
+
+The eight source changes were implemented on 2026-07-13 together with AI
+Subtitle Studio-compatible read-only dense visual aggregation. Focused simulator
+tests and generic iOS build pass. Current-session physical p50/p95, body-count
+and peak-RSS A/B remain open and are tracked in
+`docs/validation_evidence/optimize2_execution_20260713.md` and the live action
+queue; those device gates are not replaced by simulator evidence.
+
 ## Ranked findings
 
 ### 1. ★★ Boundary drag recomputes renumber + ranges 6–8× per tick (biggest win)

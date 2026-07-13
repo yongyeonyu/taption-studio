@@ -108,6 +108,8 @@ struct SubtitleSegmentMergeProposal: Identifiable, Equatable, Sendable {
         targetFrame: Int,
         fps: Double,
         totalFrames: Int,
+        dragContext: SubtitleBoundaryDragContext? = nil,
+        realRowsContext: SubtitleBoundaryDragContext? = nil,
         enableMagnetSnapping: Bool = true,
         magnetSnappingStrengthStep: Int = EditorInterfaceSettings.defaultMagnetSnappingStrengthStep
     ) -> SubtitleSegmentMergeProposal? {
@@ -119,6 +121,8 @@ struct SubtitleSegmentMergeProposal: Identifiable, Equatable, Sendable {
             targetFrame: targetFrame,
             fps: fps,
             totalFrames: totalFrames,
+            dragContext: dragContext,
+            realRowsContext: realRowsContext,
             enableMagnetSnapping: enableMagnetSnapping,
             magnetSnappingStrengthStep: magnetSnappingStrengthStep
         )
@@ -132,6 +136,8 @@ struct SubtitleSegmentMergeProposal: Identifiable, Equatable, Sendable {
         targetFrame: Int,
         fps: Double,
         totalFrames: Int,
+        dragContext: SubtitleBoundaryDragContext? = nil,
+        realRowsContext: SubtitleBoundaryDragContext? = nil,
         enableMagnetSnapping: Bool = true,
         magnetSnappingStrengthStep: Int = EditorInterfaceSettings.defaultMagnetSnappingStrengthStep
     ) -> SubtitleSegmentMergeProposal? {
@@ -139,8 +145,8 @@ struct SubtitleSegmentMergeProposal: Identifiable, Equatable, Sendable {
         case .singleEdgeMove:
             return nil
         case .singleEdge:
-            let allSourceRows = orderedSubtitleRows(from: subtitles)
-            let sourceRows = allSourceRows.filter { !$0.isGap }
+            let allSourceRows = dragContext?.rows ?? orderedSubtitleRows(from: subtitles)
+            let sourceRows = realRowsContext?.rows ?? allSourceRows.filter { !$0.isGap }
             // Boundary dragging only needs the resulting frame ranges to decide
             // which neighboring rows are covered. Avoid materializing and copying
             // every subtitle into `previewSubtitles` on every finger update; the
@@ -153,6 +159,7 @@ struct SubtitleSegmentMergeProposal: Identifiable, Equatable, Sendable {
                 fps: fps,
                 totalFrames: totalFrames,
                 behavior: behavior,
+                context: realRowsContext,
                 enableMagnetSnapping: enableMagnetSnapping,
                 magnetSnappingStrengthStep: magnetSnappingStrengthStep
             )
@@ -258,11 +265,13 @@ struct SubtitleSegmentMergeProposal: Identifiable, Equatable, Sendable {
         proposal: SubtitleSegmentMergeProposal?,
         previewFrameRanges: [UUID: SubtitleBoundaryFrameRange],
         from subtitles: [SubtitleSegment],
-        fps: Double
+        fps: Double,
+        originalFrameRanges: [UUID: SubtitleBoundaryFrameRange]? = nil
     ) -> [UUID: SubtitleBoundaryFrameRange] {
         guard let proposal else { return previewFrameRanges }
         var resolved = previewFrameRanges
-        let originalRanges = SubtitleBoundaryAdjustment.frameRanges(from: subtitles, fps: fps)
+        let originalRanges = originalFrameRanges
+            ?? SubtitleBoundaryAdjustment.frameRanges(from: subtitles, fps: fps)
         for coveredSegmentID in proposal.coveredSegmentIDs {
             if let coveredRange = originalRanges[coveredSegmentID] {
                 resolved[coveredSegmentID] = coveredRange

@@ -430,7 +430,9 @@ nonisolated enum SegmentTimelineLowZoomBlockCoalescingPolicy {
 
     static func coalesce(
         blocks: [SegmentTimelineStaticRenderSignature.Block],
-        minRenderWidth: CGFloat
+        minRenderWidth: CGFloat,
+        maxVisualGap: CGFloat = 0,
+        preservedIDs: Set<UUID> = []
     ) -> [AggregateBlock] {
         guard !blocks.isEmpty else { return [] }
         guard minRenderWidth.isFinite, minRenderWidth > 0 else {
@@ -464,14 +466,15 @@ nonisolated enum SegmentTimelineLowZoomBlockCoalescingPolicy {
             runIDs = []
         }
 
+        let resolvedMaxVisualGap = maxVisualGap.isFinite ? max(0, maxVisualGap) : 0
         for block in blocks {
-            let isSubThreshold = block.rect.width < minRenderWidth
-            if !isSubThreshold {
+            let isSubThreshold = block.rect.width <= minRenderWidth
+            if !isSubThreshold || preservedIDs.contains(block.id) {
                 flushRun()
                 aggregates.append(AggregateBlock(ids: [block.id], rect: block.rect, isGap: block.isGap))
                 continue
             }
-            let touchesRun = block.rect.minX <= runMaxX
+            let touchesRun = block.rect.minX <= runMaxX + resolvedMaxVisualGap
             if !runIDs.isEmpty, touchesRun, runIsGap == block.isGap {
                 runIDs.append(block.id)
                 runMinX = min(runMinX, block.rect.minX)
@@ -569,7 +572,9 @@ nonisolated enum SegmentTimelineLowZoomLODWiring {
         renderBlocks: [SegmentTimelineRenderBlock],
         displayScale: CGFloat,
         disablesCoalescing: Bool,
-        lodCoalescingMultiplier: CGFloat = 1
+        lodCoalescingMultiplier: CGFloat = 1,
+        visualGroupingMaxGap: CGFloat = 0,
+        preservedIDs: Set<UUID> = []
     ) -> [SegmentTimelineRenderBlock] {
         guard !renderBlocks.isEmpty else { return renderBlocks }
         let scale = displayScale.isFinite && displayScale > 0 ? displayScale : 1
@@ -595,10 +600,15 @@ nonisolated enum SegmentTimelineLowZoomLODWiring {
         }
         let aggregates = SegmentTimelineLowZoomBlockCoalescingPolicy.coalesce(
             blocks: signatureBlocks,
-            minRenderWidth: coalescingMinRenderWidth(
-                displayScale: scale,
-                lodCoalescingMultiplier: lodCoalescingMultiplier
-            )
+            minRenderWidth: max(
+                coalescingMinRenderWidth(
+                    displayScale: scale,
+                    lodCoalescingMultiplier: lodCoalescingMultiplier
+                ),
+                visualGroupingMaxGap
+            ),
+            maxVisualGap: visualGroupingMaxGap,
+            preservedIDs: preservedIDs
         )
         guard aggregates.count < quantized.count else { return quantized }
 
@@ -615,6 +625,31 @@ nonisolated enum SegmentTimelineLowZoomLODWiring {
                 rect: aggregate.rect
             )
         }
+    }
+}
+
+/// Mirrors AI Subtitle Studio's ultra-dense timeline aggregation contract.
+/// This is presentation-only: source subtitle ids, text, timings, cut edges,
+/// hit testing and editing remain owned by the ungrouped model/layout paths.
+nonisolated enum SegmentTimelineReadOnlyVisualGroupingPolicy {
+    static let maximumDevicePixelGap: CGFloat = 4
+
+    static func isEnabled(
+        allowsTimelineEditing: Bool,
+        visibleBlockCount: Int,
+        pixelsPerSecond: CGFloat
+    ) -> Bool {
+        guard !allowsTimelineEditing else { return false }
+        let count = max(0, visibleBlockCount)
+        let density = pixelsPerSecond.isFinite ? max(0, pixelsPerSecond) : 0
+        return count >= 180
+            || (count >= 72 && density < 24)
+            || (count >= 32 && density < 10)
+    }
+
+    static func maximumPointGap(displayScale: CGFloat) -> CGFloat {
+        let scale = displayScale.isFinite && displayScale > 0 ? displayScale : 1
+        return maximumDevicePixelGap / scale
     }
 }
 

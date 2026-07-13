@@ -2,6 +2,17 @@
 import Foundation
 import UIKit
 
+nonisolated private struct WhisperMenuSTT2PostpassResult: Sendable {
+    let laneStatus: WhisperRecognitionEnsembleLaneStatus
+    let runtimeStatus: String
+    let fields: [String: AutomationLogValue]
+}
+
+nonisolated private struct WhisperMenuBatterySnapshot: Sendable {
+    let level: Double?
+    let state: String
+}
+
 extension ContentViewModel {
     func selectWhisperRecognitionModel(_ modelID: WhisperRecognitionModelID) {
         let descriptor = WhisperRecognitionModelCatalog.descriptor(for: modelID)
@@ -152,9 +163,10 @@ extension ContentViewModel {
         let candidate = WhisperRecognitionSTT2Candidate.fixed
         updateWhisperRecognitionMenuState(
             usesSTT2Candidate: enabled,
+            usesFullSTT2Comparison: enabled ? nil : false,
             phase: whisperRecognitionMenuState.phase,
             progressFraction: whisperRecognitionMenuState.progressFraction,
-            detailText: enabled ? "Use STT2 queued" : "Use STT2 disabled",
+            detailText: enabled ? "Selective STT2 enabled" : "STT2 disabled",
             ensembleIndicators: Self.whisperMenuEnsembleIndicators(
                 stt1: whisperMenuCurrentLaneStatus(.stt1, fallback: .off),
                 stt2: enabled ? .queued : .off,
@@ -177,14 +189,75 @@ extension ContentViewModel {
         logAutomation("whisper_menu_stt2_candidate_toggled", fields: fields)
         if enabled {
             prewarmWhisperSTT2CandidateModelIfAvailable(reason: "stt2_candidate_queued")
-        } else {
-            requestCancelWhisperSTT2CandidatePrewarm(reason: "stt2_candidate_disabled")
         }
     }
 
+    func setWhisperRecognitionSTT2FullComparisonEnabled(_ enabled: Bool) {
+        guard appEnvironment.isInternalBuild else {
+            logAutomation(
+                "whisper_menu_stt2_full_comparison_toggle_ignored",
+                fields: [
+                    "requested_enabled": .bool(enabled),
+                    "reason": .string("internal_only")
+                ]
+            )
+            return
+        }
+        guard !whisperRecognitionMenuState.phase.isBusy else {
+            logAutomation(
+                "whisper_menu_stt2_full_comparison_toggle_ignored",
+                fields: [
+                    "requested_enabled": .bool(enabled),
+                    "reason": .string("busy")
+                ]
+            )
+            return
+        }
+        guard UIDevice.current.userInterfaceIdiom != .phone || !enabled else {
+            logAutomation(
+                "whisper_menu_stt2_full_comparison_toggle_ignored",
+                fields: [
+                    "requested_enabled": .bool(enabled),
+                    "reason": .string("iphone_full_comparison_disabled")
+                ]
+            )
+            return
+        }
+        updateWhisperRecognitionMenuState(
+            usesSTT2Candidate: enabled ? true : whisperRecognitionMenuState.usesSTT2Candidate,
+            usesFullSTT2Comparison: enabled,
+            phase: whisperRecognitionMenuState.phase,
+            progressFraction: whisperRecognitionMenuState.progressFraction,
+            detailText: enabled ? "Full STT2 comparison enabled" : "Selective STT2 enabled"
+        )
+        logAutomation(
+            "whisper_menu_stt2_full_comparison_toggled",
+            fields: [
+                "enabled": .bool(enabled),
+                "stt2_enabled": .bool(enabled || whisperRecognitionMenuState.usesSTT2Candidate),
+                "status": .string("ok")
+            ]
+        )
+    }
+
     func downloadSelectedWhisperRecognitionModel() {
+        downloadWhisperRecognitionModel(whisperRecognitionMenuState.selectedModelID)
+    }
+
+    func downloadWhisperRecognitionSTT2TurboModel() {
+        guard appEnvironment.isInternalBuild else {
+            rejectWhisperMenuAction(
+                "download_stt2_turbo",
+                modelID: .largeV3TurboSTT2,
+                reason: "internal_only"
+            )
+            return
+        }
+        downloadWhisperRecognitionModel(.largeV3TurboSTT2)
+    }
+
+    private func downloadWhisperRecognitionModel(_ modelID: WhisperRecognitionModelID) {
         guard canRunWhisperMenuModelOperation else { return }
-        let modelID = whisperRecognitionMenuState.selectedModelID
         if let modelURL = installedWhisperMenuModelURL(for: modelID) {
             let installChecksum = (try? WhisperRecognitionModelChecksum.digest(
                 for: modelURL,
@@ -245,6 +318,7 @@ extension ContentViewModel {
         logAutomation("whisper_menu_model_download_started", fields: fields)
 
         startWhisperModelDownloadProgressTicker(modelID: modelID)
+        whisperModelDownloadModelID = modelID
         whisperModelDownloadTask = Task { @MainActor [weak self] in
             await self?.performWhisperMenuModelDownload(modelID: modelID)
         }
@@ -289,11 +363,12 @@ extension ContentViewModel {
     }
 
     func cancelWhisperRecognitionModelDownload() {
+        let modelID = whisperModelDownloadModelID ?? whisperRecognitionMenuState.selectedModelID
         guard let task = whisperModelDownloadTask else {
             logAutomation(
                 "whisper_menu_model_download_cancel_ignored",
                 fields: [
-                    "model_id": .string(whisperRecognitionMenuState.selectedModelID.rawValue),
+                    "model_id": .string(modelID.rawValue),
                     "reason": .string("not_downloading")
                 ]
             )
@@ -301,9 +376,10 @@ extension ContentViewModel {
         }
         task.cancel()
         whisperModelDownloadTask = nil
+        whisperModelDownloadModelID = nil
         whisperModelDownloadProgressTask?.cancel()
         whisperModelDownloadProgressTask = nil
-        cleanupWhisperMenuPartialDownload(modelID: whisperRecognitionMenuState.selectedModelID, reason: "cancelled")
+        cleanupWhisperMenuPartialDownload(modelID: modelID, reason: "cancelled")
         updateWhisperRecognitionMenuState(
             phase: .cancelled,
             progressFraction: whisperRecognitionMenuState.progressFraction,
@@ -312,7 +388,7 @@ extension ContentViewModel {
         logAutomation(
             "whisper_menu_model_download_cancelled",
             fields: [
-                "model_id": .string(whisperRecognitionMenuState.selectedModelID.rawValue),
+                "model_id": .string(modelID.rawValue),
                 "progress_fraction": .double(whisperRecognitionMenuState.progressFraction),
                 "status": .string("cancelled")
             ]
@@ -320,7 +396,23 @@ extension ContentViewModel {
     }
 
     func deleteSelectedWhisperRecognitionModel() {
-        let modelID = whisperRecognitionMenuState.selectedModelID
+        deleteWhisperRecognitionModel(whisperRecognitionMenuState.selectedModelID)
+    }
+
+    func deleteWhisperRecognitionSTT2TurboModel() {
+        guard appEnvironment.isInternalBuild else {
+            rejectWhisperMenuAction(
+                "delete_stt2_turbo",
+                modelID: .largeV3TurboSTT2,
+                reason: "internal_only"
+            )
+            return
+        }
+        setWhisperRecognitionSTT2CandidateEnabled(false)
+        deleteWhisperRecognitionModel(.largeV3TurboSTT2)
+    }
+
+    private func deleteWhisperRecognitionModel(_ modelID: WhisperRecognitionModelID) {
         if whisperModelDownloadTask != nil {
             cancelWhisperRecognitionModelDownload()
         }
@@ -1026,103 +1118,11 @@ extension ContentViewModel {
             logWhisperSTT2CandidatePrewarmSkipped(modelID: modelID, reason: "model_missing", trigger: reason)
             return
         }
-
-        let modelPath = modelURL.standardizedFileURL.path
-        if whisperSTT2CandidatePrewarmModelID == modelID,
-           whisperSTT2CandidatePrewarmModelPath == modelPath,
-           whisperSTT2CandidatePrewarmTask != nil {
-            logWhisperSTT2CandidatePrewarmSkipped(modelID: modelID, reason: "existing_task", trigger: reason)
-            return
-        }
-        if whisperSTT2CandidatePrewarmTask != nil {
-            requestCancelWhisperSTT2CandidatePrewarm(reason: "model_path_changed")
-        }
-
-        logAutomation(
-            "whisper_menu_stt2_candidate_prewarm_started",
-            fields: [
-                "model_id": .string(modelID.rawValue),
-                "model_folder": .string(modelURL.lastPathComponent),
-                "trigger": .string(reason),
-                "stt2_prepare_mitigation_policy": .string("deferred_dedicated_runtime_prewarm"),
-                "stt2_prepare_mitigation_status": .string("source_internal_stt2_prewarm_no_public_exposure"),
-                "status": .string("started")
-            ]
+        logWhisperSTT2CandidatePrewarmSkipped(
+            modelID: modelID,
+            reason: "deferred_until_stt1_complete",
+            trigger: "\(reason):\(modelURL.lastPathComponent)"
         )
-
-        let runtime = whisperSTT2CandidatePrewarmRuntime
-        whisperSTT2CandidatePrewarmModelID = modelID
-        whisperSTT2CandidatePrewarmModelPath = modelPath
-        whisperSTT2CandidatePrewarmTask = Task { [weak self] in
-            do {
-                let result = try await runtime.prepareSmallModel(from: modelURL)
-                try Task.checkCancellation()
-                await MainActor.run {
-                    self?.logAutomation(
-                        "whisper_menu_stt2_candidate_prewarm_completed",
-                        fields: [
-                            "model_id": .string(modelID.rawValue),
-                            "model_folder": .string(modelURL.lastPathComponent),
-                            "trigger": .string(reason),
-                            "whisperkit_prepare_elapsed_sec": .double(result.elapsed),
-                            "whisperkit_cache_hit": .bool(result.cacheHit),
-                            "stt2_prepare_mitigation_policy": .string("deferred_dedicated_runtime_prewarm"),
-                            "stt2_prepare_mitigation_status": .string("source_internal_stt2_prewarm_no_public_exposure"),
-                            "status": .string("ok")
-                        ]
-                    )
-                }
-                return result
-            } catch is CancellationError {
-                await MainActor.run {
-                    self?.logAutomation(
-                        "whisper_menu_stt2_candidate_prewarm_cancelled",
-                        fields: [
-                            "model_id": .string(modelID.rawValue),
-                            "model_folder": .string(modelURL.lastPathComponent),
-                            "trigger": .string(reason),
-                            "status": .string("cancelled")
-                        ]
-                    )
-                }
-                return nil
-            } catch {
-                await MainActor.run {
-                    self?.logAutomation(
-                        "whisper_menu_stt2_candidate_prewarm_failed",
-                        fields: [
-                            "model_id": .string(modelID.rawValue),
-                            "model_folder": .string(modelURL.lastPathComponent),
-                            "trigger": .string(reason),
-                            "error": .string(String(describing: error)),
-                            "status": .string("failed")
-                        ]
-                    )
-                }
-                return nil
-            }
-        }
-    }
-
-    @discardableResult
-    private func requestCancelWhisperSTT2CandidatePrewarm(reason: String) -> Task<WhisperKitRecognitionPreparationResult?, Never>? {
-        guard let task = whisperSTT2CandidatePrewarmTask else { return nil }
-        let cancelledModelID = whisperSTT2CandidatePrewarmModelID
-        let cancelledModelPath = whisperSTT2CandidatePrewarmModelPath
-        task.cancel()
-        whisperSTT2CandidatePrewarmTask = nil
-        whisperSTT2CandidatePrewarmModelID = nil
-        whisperSTT2CandidatePrewarmModelPath = nil
-        logAutomation(
-            "whisper_menu_stt2_candidate_prewarm_cancel_requested",
-            fields: [
-                "model_id": .string(cancelledModelID?.rawValue ?? ""),
-                "model_path_tail": .string(URL(fileURLWithPath: cancelledModelPath ?? "").lastPathComponent),
-                "reason": .string(reason),
-                "status": .string("cancelled")
-            ]
-        )
-        return task
     }
 
     private func logWhisperSTT2CandidatePrewarmSkipped(
@@ -1136,8 +1136,8 @@ extension ContentViewModel {
                 "model_id": .string(modelID.rawValue),
                 "trigger": .string(trigger),
                 "reason": .string(reason),
-                "stt2_prepare_mitigation_policy": .string("deferred_dedicated_runtime_prewarm"),
-                "stt2_prepare_mitigation_status": .string("source_internal_stt2_prewarm_skipped"),
+                "stt2_prepare_mitigation_policy": .string("sequential_after_stt1"),
+                "stt2_prepare_mitigation_status": .string("source_internal_stt2_load_deferred_until_stt1_complete"),
                 "status": .string("skipped")
             ]
         )
@@ -1146,6 +1146,7 @@ extension ContentViewModel {
     private func performWhisperMenuModelDownload(modelID: WhisperRecognitionModelID) async {
         defer {
             whisperModelDownloadTask = nil
+            whisperModelDownloadModelID = nil
             whisperModelDownloadProgressTask?.cancel()
             whisperModelDownloadProgressTask = nil
         }
@@ -1528,6 +1529,9 @@ extension ContentViewModel {
         let stt2CandidateEnabled = whisperRecognitionMenuState.usesSTT2Candidate
         let stt2Status: WhisperRecognitionEnsembleLaneStatus = stt2CandidateEnabled ? .queued : .off
         var recognitionModelURL: URL?
+        if stt2CandidateEnabled {
+            await whisperSTT2CandidatePrewarmRuntime.clearCachedModel(at: nil)
+        }
         do {
             let record = try await ensureWhisperMenuModelDownloaded(modelID)
             guard let modelURL = record.localURL ?? whisperMenuModelURLsByID[modelID] else {
@@ -1742,6 +1746,16 @@ extension ContentViewModel {
                     progress: packet.progress.fraction
                 )
             }
+            let stt2Postpass = try await performWhisperMenuSTT2Postpass(
+                primaryModelID: modelID,
+                primaryModelURL: modelURL,
+                duration: duration,
+                performanceProfile: performanceProfile,
+                scratchDirectory: scratchURL,
+                sharedClipAudioCache: sharedClipAudioCache,
+                vadPlan: vadPlan,
+                stt1FinalPacket: lastPacket
+            )
             let timelinePrewarmFields = prewarmWhisperPostRecognitionPlaybackTimelineCache(
                 modelID: modelID,
                 snapshotCount: snapshotCount
@@ -1759,7 +1773,11 @@ extension ContentViewModel {
                 phase: .installed,
                 progressFraction: 1,
                 detailText: "Auto Caption complete",
-                ensembleIndicators: Self.whisperMenuEnsembleIndicators(stt1: .complete, stt2: stt2Status, vad: .complete)
+                ensembleIndicators: Self.whisperMenuEnsembleIndicators(
+                    stt1: .complete,
+                    stt2: stt2Postpass.laneStatus,
+                    vad: .complete
+                )
             )
             statusMessage = "Auto Caption complete · \(subtitles.count) draft rows"
             var fields: [String: AutomationLogValue] = [
@@ -1776,7 +1794,15 @@ extension ContentViewModel {
                 "status": .string("ok")
             ]
             fields.merge(timelinePrewarmFields, uniquingKeysWith: { _, new in new })
-            fields.merge(Self.whisperMenuEnsembleFields(stt1: .complete, stt2: stt2Status, vad: .complete), uniquingKeysWith: { _, new in new })
+            fields.merge(
+                Self.whisperMenuEnsembleFields(
+                    stt1: .complete,
+                    stt2: stt2Postpass.laneStatus,
+                    vad: .complete
+                ),
+                uniquingKeysWith: { _, new in new }
+            )
+            fields.merge(stt2Postpass.fields, uniquingKeysWith: { _, new in new })
             fields.merge(
                 Self.whisperMenuRecognitionRuntimeFields(
                     stt2CandidateEnabled: stt2CandidateEnabled,
@@ -1985,6 +2011,232 @@ extension ContentViewModel {
             logAutomation("whisper_menu_recognition_failed", fields: fields)
             ContinuedAnalysisTaskCoordinator.shared.finish(.autoCaption, success: false)
             ContinuedAnalysisTaskCoordinator.shared.finish(.vad, success: false)
+        }
+    }
+
+    private func performWhisperMenuSTT2Postpass(
+        primaryModelID: WhisperRecognitionModelID,
+        primaryModelURL: URL,
+        duration: TimeInterval,
+        performanceProfile: WhisperRecognitionPerformanceProfile,
+        scratchDirectory: URL,
+        sharedClipAudioCache: WhisperRecognitionSharedClipAudioCache,
+        vadPlan: WhisperRecognitionVADWindowPlan,
+        stt1FinalPacket: WhisperRecognitionProgressiveSnapshotPacket?
+    ) async throws -> WhisperMenuSTT2PostpassResult {
+        let profile = DeviceResourceManager.currentProfile()
+        let battery = Self.whisperMenuBatterySnapshot()
+        let memoryPressure = PlaybackResourceSampler.memoryOnlySample().pressureStage
+        let decision = WhisperRecognitionSTT2ExecutionPolicy.decision(
+            stt2Enabled: whisperRecognitionMenuState.usesSTT2Candidate,
+            fullComparisonRequested: whisperRecognitionMenuState.usesFullSTT2Comparison,
+            internalBuild: appEnvironment.isInternalBuild,
+            profile: profile,
+            batteryState: battery.state,
+            memoryPressureStage: memoryPressure
+        )
+        var fields: [String: AutomationLogValue] = [
+            "stt2_mode": .string(decision.mode.rawValue),
+            "stt2_gate_reason": .string(decision.reason),
+            "stt2_model_id": .string(WhisperRecognitionSTT2Candidate.fixed.runtimeModelID.rawValue),
+            "stt2_runtime_variant": .string(WhisperRecognitionSTT2Candidate.fixed.runtimeVariant),
+            "stt2_full_comparison_requested": .bool(whisperRecognitionMenuState.usesFullSTT2Comparison),
+            "stt2_mobile_track_presentation": .string("final_assembled_only"),
+            "stt2_stt1_visible_before_postpass": .bool(true),
+            "memory_pressure_stage": .string(memoryPressure),
+            "battery_state": .string(battery.state),
+            "battery_level": .double(battery.level ?? -1)
+        ]
+        guard decision.isAllowed else {
+            fields["stt2_runtime_status"] = .string("blocked")
+            let laneStatus: WhisperRecognitionEnsembleLaneStatus = decision.reason == "user_disabled"
+                ? .off
+                : .blocked
+            logAutomation("whisper_menu_stt2_postpass_skipped", fields: fields)
+            return WhisperMenuSTT2PostpassResult(
+                laneStatus: laneStatus,
+                runtimeStatus: "blocked",
+                fields: fields
+            )
+        }
+        guard let stt1FinalPacket else {
+            fields["stt2_runtime_status"] = .string("missing_stt1_final")
+            logAutomation("whisper_menu_stt2_postpass_skipped", fields: fields)
+            return WhisperMenuSTT2PostpassResult(
+                laneStatus: .failed,
+                runtimeStatus: "missing_stt1_final",
+                fields: fields
+            )
+        }
+
+        let candidate = WhisperRecognitionSTT2Candidate.fixed
+        guard candidate.runtimeModelID != primaryModelID else {
+            fields["stt2_runtime_status"] = .string("same_model_as_stt1")
+            logAutomation("whisper_menu_stt2_postpass_skipped", fields: fields)
+            return WhisperMenuSTT2PostpassResult(
+                laneStatus: .blocked,
+                runtimeStatus: "same_model_as_stt1",
+                fields: fields
+            )
+        }
+        guard let stt2ModelURL = installedWhisperMenuModelURL(for: candidate.runtimeModelID) else {
+            fields["stt2_runtime_status"] = .string("model_not_installed")
+            logAutomation("whisper_menu_stt2_postpass_skipped", fields: fields)
+            return WhisperMenuSTT2PostpassResult(
+                laneStatus: .blocked,
+                runtimeStatus: "model_not_installed",
+                fields: fields
+            )
+        }
+        await whisperRecognitionRuntime.clearCachedModel(at: primaryModelURL)
+        fields["stt2_stt1_runtime_cache_released"] = .bool(true)
+
+        updateWhisperRecognitionMenuState(
+            phase: .recognizing,
+            progressFraction: max(whisperRecognitionMenuState.progressFraction, 0.96),
+            detailText: decision.mode == .fullComparison
+                ? "Full STT2 comparison running"
+                : "Selected STT2 refinement running",
+            ensembleIndicators: Self.whisperMenuEnsembleIndicators(
+                stt1: .complete,
+                stt2: .running,
+                vad: .complete
+            )
+        )
+        logAutomation("whisper_menu_stt2_postpass_started", fields: fields)
+
+        do {
+            let stt2Rows: [WhisperRecognitionDraftRow]
+            let recheckPlan: WhisperRecognitionSTT2RecheckPlan
+            let elapsed: TimeInterval
+            if decision.mode == .fullComparison {
+                recheckPlan = WhisperRecognitionSTT2RecheckPlan(
+                    ranges: [],
+                    rawRangeCount: 0,
+                    totalAudioDuration: duration
+                )
+                let started = ProcessInfo.processInfo.systemUptime
+                let stream = await whisperSTT2CandidatePrewarmRuntime.transcribeSmallModelMediaProgressively(
+                    mediaURL: sharedClipAudioCache.audioResult.audioURL,
+                    modelFolder: stt2ModelURL,
+                    scratchDirectory: scratchDirectory,
+                    duration: duration,
+                    windowDuration: performanceProfile.firstStableWindowDuration,
+                    localeIdentifier: editorInterfaceSettings.voiceInputLocaleIdentifier ?? "ko-KR",
+                    modelID: candidate.runtimeModelID,
+                    sourceLabel: "STT2 Turbo Full Comparison",
+                    performanceProfile: performanceProfile,
+                    windowStrategy: .defaultStrategy,
+                    vadSpeechRanges: vadPlan.speechRanges,
+                    vadWindowPolicy: vadPlan.vadWindowPolicy,
+                    vadElapsed: vadPlan.elapsed,
+                    cachedClipAudioResult: sharedClipAudioCache.audioResult,
+                    cachedClipAudioElapsed: sharedClipAudioCache.elapsed,
+                    resourceGovernorStateProvider: { [weak self] in
+                        self?.whisperRecognitionResourceGovernorState() ?? .idle
+                    }
+                )
+                var lastSTT2Packet: WhisperRecognitionProgressiveSnapshotPacket?
+                for try await packet in stream {
+                    try Task.checkCancellation()
+                    lastSTT2Packet = packet
+                }
+                stt2Rows = lastSTT2Packet?.snapshot.rows ?? []
+                elapsed = max(0, ProcessInfo.processInfo.systemUptime - started)
+            } else {
+                recheckPlan = WhisperRecognitionSelectiveSTT2Planner.plan(
+                    stt1Rows: stt1FinalPacket.snapshot.rows,
+                    vadRanges: vadPlan.speechRanges,
+                    mediaDuration: duration
+                )
+                fields["stt2_raw_range_count"] = .int(recheckPlan.rawRangeCount)
+                fields["stt2_range_count"] = .int(recheckPlan.ranges.count)
+                fields["stt2_range_audio_sec"] = .double(recheckPlan.totalAudioDuration)
+                guard !recheckPlan.ranges.isEmpty else {
+                    await whisperSTT2CandidatePrewarmRuntime.clearCachedModel(at: stt2ModelURL)
+                    fields["stt2_runtime_status"] = .string("no_ranges")
+                    logAutomation("whisper_menu_stt2_postpass_completed", fields: fields)
+                    return WhisperMenuSTT2PostpassResult(
+                        laneStatus: .complete,
+                        runtimeStatus: "no_ranges",
+                        fields: fields
+                    )
+                }
+                let output = try await whisperSTT2CandidatePrewarmRuntime.transcribeSelectiveSTT2Ranges(
+                    sourceAudioURL: sharedClipAudioCache.audioResult.audioURL,
+                    modelFolder: stt2ModelURL,
+                    scratchDirectory: scratchDirectory,
+                    ranges: recheckPlan.ranges,
+                    localeIdentifier: editorInterfaceSettings.voiceInputLocaleIdentifier ?? "ko-KR",
+                    performanceProfile: performanceProfile
+                )
+                stt2Rows = output.rows
+                elapsed = output.elapsed
+                fields["stt2_prepared_range_count"] = .int(output.preparedRangeCount)
+            }
+
+            try Task.checkCancellation()
+            let assembly = WhisperRecognitionSelectiveSTT2AssemblyPolicy.assemble(
+                stt1Rows: stt1FinalPacket.snapshot.rows,
+                stt2Rows: stt2Rows,
+                recheckPlan: recheckPlan,
+                mode: decision.mode
+            )
+            if decision.mode == .selective,
+               assembly.replacedRowCount > 0 || assembly.insertedRowCount > 0 {
+                let finalPacket = WhisperRecognitionProgressiveSnapshotPacket(
+                    jobID: stt1FinalPacket.jobID,
+                    windowID: stt1FinalPacket.windowID,
+                    windowRange: stt1FinalPacket.windowRange,
+                    snapshot: WhisperRecognitionDraftTimelineSnapshot(
+                        rows: assembly.finalRows,
+                        dirtyRanges: recheckPlan.ranges.map {
+                            WhisperRecognitionDirtyRange(start: $0.start, end: $0.end)
+                        },
+                        generatedThrough: stt1FinalPacket.snapshot.generatedThrough
+                    ),
+                    progress: stt1FinalPacket.progress,
+                    sequence: stt1FinalPacket.sequence,
+                    isFinal: true,
+                    windowStrategyID: stt1FinalPacket.windowStrategyID,
+                    vadWindowPolicy: stt1FinalPacket.vadWindowPolicy,
+                    plannedWindowCount: stt1FinalPacket.plannedWindowCount,
+                    effectiveWindowDuration: stt1FinalPacket.effectiveWindowDuration,
+                    audioPreprocessingMetrics: stt1FinalPacket.audioPreprocessingMetrics,
+                    runtimeMetrics: stt1FinalPacket.runtimeMetrics
+                )
+                await applyWhisperProgressiveSnapshotPreparingOffMain(finalPacket)
+            }
+            fields["stt2_runtime_status"] = .string("completed")
+            fields["stt2_latency_sec"] = .double(elapsed)
+            fields["stt2_candidate_row_count"] = .int(assembly.candidateRowCount)
+            fields["stt2_replaced_row_count"] = .int(assembly.replacedRowCount)
+            fields["stt2_inserted_row_count"] = .int(assembly.insertedRowCount)
+            fields["stt2_final_publish_count"] = .int(
+                assembly.replacedRowCount > 0 || assembly.insertedRowCount > 0 ? 1 : 0
+            )
+            await whisperSTT2CandidatePrewarmRuntime.clearCachedModel(at: stt2ModelURL)
+            fields["stt2_runtime_cache_released"] = .bool(true)
+            logAutomation("whisper_menu_stt2_postpass_completed", fields: fields)
+            return WhisperMenuSTT2PostpassResult(
+                laneStatus: .complete,
+                runtimeStatus: "completed",
+                fields: fields
+            )
+        } catch is CancellationError {
+            await whisperSTT2CandidatePrewarmRuntime.clearCachedModel(at: stt2ModelURL)
+            throw CancellationError()
+        } catch {
+            await whisperSTT2CandidatePrewarmRuntime.clearCachedModel(at: stt2ModelURL)
+            fields["stt2_runtime_status"] = .string("failed")
+            fields["stt2_runtime_cache_released"] = .bool(true)
+            fields["stt2_error"] = .string(String(describing: error))
+            logAutomation("whisper_menu_stt2_postpass_failed", fields: fields)
+            return WhisperMenuSTT2PostpassResult(
+                laneStatus: .failed,
+                runtimeStatus: "failed",
+                fields: fields
+            )
         }
     }
 
@@ -2745,6 +2997,7 @@ extension ContentViewModel {
         installedModelIDs: Set<WhisperRecognitionModelID>? = nil,
         modelInstallInfosByID: [WhisperRecognitionModelID: WhisperRecognitionModelInstallInfo]? = nil,
         usesSTT2Candidate: Bool? = nil,
+        usesFullSTT2Comparison: Bool? = nil,
         phase: WhisperRecognitionMenuPhase,
         progressFraction: Double,
         detailText: String,
@@ -2755,6 +3008,7 @@ extension ContentViewModel {
             installedModelIDs: installedModelIDs ?? whisperRecognitionMenuState.installedModelIDs,
             modelInstallInfosByID: modelInstallInfosByID ?? whisperRecognitionMenuState.modelInstallInfosByID,
             usesSTT2Candidate: usesSTT2Candidate ?? whisperRecognitionMenuState.usesSTT2Candidate,
+            usesFullSTT2Comparison: usesFullSTT2Comparison ?? whisperRecognitionMenuState.usesFullSTT2Comparison,
             phase: phase,
             progressFraction: progressFraction,
             detailText: detailText,
@@ -2882,6 +3136,15 @@ extension ContentViewModel {
     }
 
     private static func whisperMenuBatteryFields() -> [String: AutomationLogValue] {
+        let snapshot = whisperMenuBatterySnapshot()
+        return [
+            "battery_level": .double(snapshot.level ?? -1),
+            "battery_level_status": .string(snapshot.level == nil ? "unavailable" : "sampled"),
+            "battery_state": .string(snapshot.state)
+        ]
+    }
+
+    private static func whisperMenuBatterySnapshot() -> WhisperMenuBatterySnapshot {
         let device = UIDevice.current
         let wasBatteryMonitoringEnabled = device.isBatteryMonitoringEnabled
         device.isBatteryMonitoringEnabled = true
@@ -2891,11 +3154,10 @@ extension ContentViewModel {
         if !wasBatteryMonitoringEnabled {
             device.isBatteryMonitoringEnabled = false
         }
-        return [
-            "battery_level": .double(batteryLevelIsAvailable ? batteryLevel : -1),
-            "battery_level_status": .string(batteryLevelIsAvailable ? "sampled" : "unavailable"),
-            "battery_state": .string(batteryState)
-        ]
+        return WhisperMenuBatterySnapshot(
+            level: batteryLevelIsAvailable ? batteryLevel : nil,
+            state: batteryState
+        )
     }
 
     private static func whisperMenuBatteryStateName(_ state: UIDevice.BatteryState) -> String {

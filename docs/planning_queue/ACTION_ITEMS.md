@@ -88,6 +88,29 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   library `1.0.0` is release-eligible; no alert is needed because it is the
   currently installed library version rather than a newer semantic version.
 
+### Selective STT2 Turbo refinement — physical proof gate
+
+- Current source implements an internal-only downloadable STT2 Turbo 632 MB
+  model, `Use STT2` check and explicit `Full STT2 Comparison` check in Auto
+  Caption. STT1 publishes progressively first; mobile displays only one final
+  assembled subtitle track.
+- Desktop-parity selective planning covers STT1 omissions, speech-backed long
+  gaps and confidence `<= 0.64`, with 0.45-second padding, 8-range / 45-second
+  budgets and minimum replacement improvement `0.02`. Replacement preserves
+  the STT1 row identity/timing; exact cut-aligned edges remain immutable.
+- Turbo loading is deferred until STT1 completes. The STT1 cache is released at
+  lane handoff and the Turbo cache is released after STT2 so both Core ML models
+  do not remain resident on mobile.
+- Public builds remain off. iPhone is selective-only. Full comparison requires
+  a high-tier iPad, at least 7 GB memory, nominal thermal state, external power,
+  Low Power Mode off and safe memory pressure.
+- Local proof: policy `4/4 PASS`, menu/catalog adjacency `5/5 PASS`, generic iOS
+  build PASS. Evidence:
+  `docs/validation_evidence/selective_stt2_turbo_20260713.md`.
+- OPEN: real Turbo download/prepare and same-media iPhone/high-tier-iPad run,
+  selected-range/latency/final-track evidence, and a separate owner decision
+  before any public/TestFlight enablement.
+
 ### Large-project cut alignment, popup and visible-window performance proof
 
 - Implementation in `01.02.14 (246)`: compatible short captions merge before
@@ -113,7 +136,11 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 
 #### Next implementation — visible-window local preview, single release commit
 
-- Status: DESIGN ACCEPTED BY OWNER, implementation not started.
+- Status: DESIGN ACCEPTED BY OWNER. Optimize2 phase 1 is implemented: boundary
+  drag captures and reuses immutable sorted rows/frame ranges/ID indexes and one
+  snap cache; volatile requested frames no longer invalidate that cache, and
+  drag diagnostics are lazy. The broader visible-window overlay and one global
+  release reconciliation remain the next implementation phase.
 - Goal: during subtitle boundary drag, whole-segment move and length adjustment,
   update only the visible viewport plus the directly affected neighboring rows.
   Do not republish the full subtitle document or rebuild global derived surfaces
@@ -160,6 +187,22 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 - Device gate: current iPad is `01.02.15 (247)`. The next changed install must
   be `01.02.18 (250)` or later. Real finger popup and full large-project scan
   remain required; simulator evidence cannot close them.
+
+#### Optimize2 render/index/memory source pass
+
+- Implemented: explicit equality boundaries for subtitle rows, timeline blocks
+  and global canvas; revision-cached playhead subtitle/clip indexes; target-size
+  AV1 image generation; autorelease-pooled/reusable cut-feature scratch memory.
+- AI Subtitle Studio dense grouping is ported as visual-only static aggregation:
+  maximum 4 device-pixel gaps, desktop ultra-dense thresholds, interaction IDs
+  preserved, and disabled in the triangle-to-maximum editing range. Source
+  subtitle text/order/timing and exact cut edges are never grouped or mutated.
+- Proof: focused iPad Air 11-inch (M4) simulator suites `156/156 PASS`, generic
+  iOS build PASS. Evidence:
+  `docs/validation_evidence/optimize2_execution_20260713.md`.
+- OPEN: current-session physical Instruments A/B for drag p50/p95, SwiftUI body
+  evaluation count and peak RSS; maximum device refresh and behavior parity
+  must be confirmed separately.
 
 ### Manual same-direction two-finger touch latency
 

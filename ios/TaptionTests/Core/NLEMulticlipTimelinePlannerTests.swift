@@ -306,6 +306,20 @@ struct NLEMulticlipTimelinePlannerTests {
         #expect(movedIndex.syncedClipID(at: 100) == "clip_a")
     }
 
+    @Test func playheadClipIndexPreservesStrictActionBoundaryContract() {
+        let clip = mappedClip(id: "clip_a", order: 0, startFrame: 0, endFrame: 90)
+        let index = TimelinePlayheadClipIndex(clips: [clip])
+
+        #expect(index.syncedClipID(at: 90) == clip.id)
+        #expect(index.hasClipStrictlyContaining(frame: 0) == false)
+        #expect(index.hasClipStrictlyContaining(frame: 1))
+        #expect(index.hasClipStrictlyContaining(frame: 89))
+        #expect(index.hasClipStrictlyContaining(frame: 90) == false)
+        #expect(index.splittableClipID(clip.id, at: 0) == nil)
+        #expect(index.splittableClipID(clip.id, at: 1) == clip.id)
+        #expect(index.clip(id: clip.id) == clip)
+    }
+
     @Test func movingClipReordersAdjacentSameTrackClipsAndPreservesSourceRanges() throws {
         let clips = [
             mappedClip(id: "clip_a", order: 0, startFrame: 0, endFrame: 90, displayName: "A.mov", sourceStartFrame: 10, sourceMediaFrameCount: 160),

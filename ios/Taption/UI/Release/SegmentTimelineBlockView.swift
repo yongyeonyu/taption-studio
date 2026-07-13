@@ -21,7 +21,7 @@ private struct SegmentTimelineStaticTextBody: View, Equatable {
     }
 }
 
-struct SegmentTimelineBlockView: View {
+struct SegmentTimelineBlockView: View, Equatable {
     let block: SegmentTimelineBlock
     let isActive: Bool
     let isSelected: Bool
@@ -34,6 +34,8 @@ struct SegmentTimelineBlockView: View {
     let staticDisplayLines: [String]?
     let usesRetainedStaticTextLayer: Bool
     let suppressesTextForFocusLOD: Bool
+    let isSelectionMoveParticipant: Bool
+    let isLongPressSelectionMoveParticipant: Bool
     let onTouchSelectSegment: (UUID) -> Void
     let onSelectSegment: (UUID, Int?) -> Void
     let onAddSubtitleFromSilenceSegment: (SubtitleSegment) -> Void
@@ -50,6 +52,7 @@ struct SegmentTimelineBlockView: View {
     let contentWidth: CGFloat
     let contentStartX: CGFloat
     let contentTopY: CGFloat
+    let interactionViewportOffsetX: CGFloat
     let totalFrames: Int
     let drawsCanvasChrome: Bool
     let isInteractionLocked: Bool
@@ -97,6 +100,8 @@ struct SegmentTimelineBlockView: View {
         staticDisplayLines: [String]? = nil,
         usesRetainedStaticTextLayer: Bool = false,
         suppressesTextForFocusLOD: Bool = false,
+        isSelectionMoveParticipant: Bool = false,
+        isLongPressSelectionMoveParticipant: Bool = false,
         onTouchSelectSegment: @escaping (UUID) -> Void,
         onSelectSegment: @escaping (UUID, Int?) -> Void,
         onAddSubtitleFromSilenceSegment: @escaping (SubtitleSegment) -> Void,
@@ -113,6 +118,7 @@ struct SegmentTimelineBlockView: View {
         contentWidth: CGFloat,
         contentStartX: CGFloat,
         contentTopY: CGFloat,
+        interactionViewportOffsetX: CGFloat = 0,
         totalFrames: Int,
         drawsCanvasChrome: Bool = true,
         isInteractionLocked: Bool = false,
@@ -143,6 +149,8 @@ struct SegmentTimelineBlockView: View {
         self.staticDisplayLines = staticDisplayLines
         self.usesRetainedStaticTextLayer = usesRetainedStaticTextLayer
         self.suppressesTextForFocusLOD = suppressesTextForFocusLOD
+        self.isSelectionMoveParticipant = isSelectionMoveParticipant
+        self.isLongPressSelectionMoveParticipant = isLongPressSelectionMoveParticipant
         self.onTouchSelectSegment = onTouchSelectSegment
         self.onSelectSegment = onSelectSegment
         self.onAddSubtitleFromSilenceSegment = onAddSubtitleFromSilenceSegment
@@ -159,6 +167,7 @@ struct SegmentTimelineBlockView: View {
         self.contentWidth = contentWidth
         self.contentStartX = contentStartX
         self.contentTopY = contentTopY
+        self.interactionViewportOffsetX = interactionViewportOffsetX
         self.totalFrames = totalFrames
         self.drawsCanvasChrome = drawsCanvasChrome
         self.isInteractionLocked = isInteractionLocked
@@ -178,6 +187,39 @@ struct SegmentTimelineBlockView: View {
         self.onAssignNextSpeaker = onAssignNextSpeaker
         _draftText = State(initialValue: block.segment.text)
         _isTextFocused = State(initialValue: isTextEditing)
+    }
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.block == rhs.block &&
+            lhs.isActive == rhs.isActive &&
+            lhs.isSelected == rhs.isSelected &&
+            lhs.isTextEditing == rhs.isTextEditing &&
+            lhs.isSliceDeleteActive == rhs.isSliceDeleteActive &&
+            lhs.hasUnsavedTextChange == rhs.hasUnsavedTextChange &&
+            lhs.isLongPressSelected == rhs.isLongPressSelected &&
+            lhs.isOverlappingSegment == rhs.isOverlappingSegment &&
+            lhs.isBoundaryDragAdjustedSegment == rhs.isBoundaryDragAdjustedSegment &&
+            lhs.staticDisplayLines == rhs.staticDisplayLines &&
+            lhs.usesRetainedStaticTextLayer == rhs.usesRetainedStaticTextLayer &&
+            lhs.suppressesTextForFocusLOD == rhs.suppressesTextForFocusLOD &&
+            lhs.isSelectionMoveParticipant == rhs.isSelectionMoveParticipant &&
+            lhs.isLongPressSelectionMoveParticipant == rhs.isLongPressSelectionMoveParticipant &&
+            lhs.activeEditingSegmentID == rhs.activeEditingSegmentID &&
+            lhs.focusedEditingSegmentID == rhs.focusedEditingSegmentID &&
+            ObjectIdentifier(lhs.keyboardNavigationController) == ObjectIdentifier(rhs.keyboardNavigationController) &&
+            lhs.suppressesTextFocusAcquisition == rhs.suppressesTextFocusAcquisition &&
+            lhs.displayWidth == rhs.displayWidth &&
+            lhs.contentWidth == rhs.contentWidth &&
+            lhs.contentStartX == rhs.contentStartX &&
+            lhs.contentTopY == rhs.contentTopY &&
+            lhs.interactionViewportOffsetX == rhs.interactionViewportOffsetX &&
+            lhs.totalFrames == rhs.totalFrames &&
+            lhs.drawsCanvasChrome == rhs.drawsCanvasChrome &&
+            lhs.isInteractionLocked == rhs.isInteractionLocked &&
+            lhs.allowsBodyDrag == rhs.allowsBodyDrag &&
+            lhs.allowsSurfacePan == rhs.allowsSurfacePan &&
+            lhs.usesLiveMovePreview == rhs.usesLiveMovePreview &&
+            lhs.allowsLongPressMerge == rhs.allowsLongPressMerge
     }
 
     var body: some View {

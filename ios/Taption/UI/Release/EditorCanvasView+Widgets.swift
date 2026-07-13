@@ -252,7 +252,9 @@ extension EditorCanvasView {
                     playTimePublisher: playTimePublisher,
                     timelineTotalFrames: timelineTotalFrames,
                     timelineSubtitles: timelineSubtitles,
+                    timelineSubtitlesRevision: subtitleSourceRevision,
                     nleTimelineClips: nleTimelineClips,
+                    nleTimelineClipIndex: TimelinePlayheadClipIndex(clips: nleTimelineClips),
                     selectedNLEClipID: selectedNLEClipID,
                     currentPlayheadVisualState: currentPlayheadVisualState,
                     showsBridgeLine: !isPlayheadSliceDragActive,
@@ -750,7 +752,10 @@ extension EditorCanvasView {
                 onDownloadWhisperModel: onDownloadWhisperRecognitionModel,
                 onUpdateWhisperModel: onUpdateWhisperRecognitionModel,
                 onDeleteWhisperModel: onDeleteWhisperRecognitionModel,
+                onDownloadWhisperSTT2TurboModel: onDownloadWhisperRecognitionSTT2TurboModel,
+                onDeleteWhisperSTT2TurboModel: onDeleteWhisperRecognitionSTT2TurboModel,
                 onToggleWhisperSTT2Candidate: onToggleWhisperRecognitionSTT2Candidate,
+                onToggleWhisperSTT2FullComparison: onToggleWhisperRecognitionSTT2FullComparison,
                 onStartWhisperRecognition: onStartWhisperRecognition,
                 onStopWhisperRecognition: onStopWhisperRecognition
             )

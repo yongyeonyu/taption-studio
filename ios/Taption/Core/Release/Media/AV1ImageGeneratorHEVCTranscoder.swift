@@ -71,6 +71,9 @@ enum AV1ImageGeneratorHEVCTranscoder {
         let asset = AVURLAsset(url: sourceURL)
         let generator = AVAssetImageGenerator(asset: asset)
         generator.appliesPreferredTrackTransform = true
+        // Decode near the writer's target size instead of materializing a full
+        // native-resolution (often 4K) CGImage before the CI render step.
+        generator.maximumSize = configuration.targetSize
         generator.requestedTimeToleranceBefore = .zero
         generator.requestedTimeToleranceAfter = .zero
 
@@ -100,33 +103,35 @@ enum AV1ImageGeneratorHEVCTranscoder {
 
                 let cgImage = try await generator.image(at: presentationTime).image
 
-                var pixelBuffer: CVPixelBuffer?
-                guard CVPixelBufferPoolCreatePixelBuffer(
-                    kCFAllocatorDefault,
-                    pixelBufferPool,
-                    &pixelBuffer
-                ) == kCVReturnSuccess,
-                let pixelBuffer else {
-                    throw NSError(
-                        domain: "AV1Transcoder",
-                        code: -74,
-                        userInfo: [NSLocalizedDescriptionKey: "Failed to allocate a frame-generator pixel buffer."]
-                    )
-                }
+                try autoreleasepool {
+                    var pixelBuffer: CVPixelBuffer?
+                    guard CVPixelBufferPoolCreatePixelBuffer(
+                        kCFAllocatorDefault,
+                        pixelBufferPool,
+                        &pixelBuffer
+                    ) == kCVReturnSuccess,
+                    let pixelBuffer else {
+                        throw NSError(
+                            domain: "AV1Transcoder",
+                            code: -74,
+                            userInfo: [NSLocalizedDescriptionKey: "Failed to allocate a frame-generator pixel buffer."]
+                        )
+                    }
 
-                let sourceImage = CIImage(cgImage: cgImage)
-                let sourceExtent = sourceImage.extent
-                let scaleX = frameRect.width / max(sourceExtent.width, 1)
-                let scaleY = frameRect.height / max(sourceExtent.height, 1)
-                let renderImage = sourceImage.transformed(by: CGAffineTransform(scaleX: scaleX, y: scaleY))
-                ciContext.render(renderImage, to: pixelBuffer, bounds: frameRect, colorSpace: colorSpace)
+                    let sourceImage = CIImage(cgImage: cgImage)
+                    let sourceExtent = sourceImage.extent
+                    let scaleX = frameRect.width / max(sourceExtent.width, 1)
+                    let scaleY = frameRect.height / max(sourceExtent.height, 1)
+                    let renderImage = sourceImage.transformed(by: CGAffineTransform(scaleX: scaleX, y: scaleY))
+                    ciContext.render(renderImage, to: pixelBuffer, bounds: frameRect, colorSpace: colorSpace)
 
-                guard adaptor.append(pixelBuffer, withPresentationTime: presentationTime) else {
-                    throw writer.error ?? NSError(
-                        domain: "AV1Transcoder",
-                        code: -75,
-                        userInfo: [NSLocalizedDescriptionKey: "Failed to append a frame-generator video frame to the H.265 writer."]
-                    )
+                    guard adaptor.append(pixelBuffer, withPresentationTime: presentationTime) else {
+                        throw writer.error ?? NSError(
+                            domain: "AV1Transcoder",
+                            code: -75,
+                            userInfo: [NSLocalizedDescriptionKey: "Failed to append a frame-generator video frame to the H.265 writer."]
+                        )
+                    }
                 }
 
                 wroteAnyFrame = true

@@ -274,6 +274,7 @@ struct SubtitleEditorPanelView: View {
             onKeyboardEscapePressed: onKeyboardEscapePressed,
             onContextAction: onSegmentContextAction
         )
+        .equatable()
         .id(segment.id)
         .allowsHitTesting(allowsEditing)
     }

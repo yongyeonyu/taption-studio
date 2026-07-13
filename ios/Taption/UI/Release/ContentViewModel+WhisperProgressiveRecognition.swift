@@ -1406,6 +1406,7 @@ extension ContentViewModel {
                     end: row.end,
                     text: row.text,
                     speakerID: row.speakerID,
+                    confidence: row.confidence,
                     isStable: true,
                     sequence: offset + 1
                 )

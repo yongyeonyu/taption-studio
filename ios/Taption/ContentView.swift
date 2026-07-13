@@ -480,8 +480,17 @@ struct ContentView: View {
             onDeleteWhisperRecognitionModel: {
                 model.deleteSelectedWhisperRecognitionModel()
             },
+            onDownloadWhisperRecognitionSTT2TurboModel: {
+                model.downloadWhisperRecognitionSTT2TurboModel()
+            },
+            onDeleteWhisperRecognitionSTT2TurboModel: {
+                model.deleteWhisperRecognitionSTT2TurboModel()
+            },
             onToggleWhisperRecognitionSTT2Candidate: { enabled in
                 model.setWhisperRecognitionSTT2CandidateEnabled(enabled)
+            },
+            onToggleWhisperRecognitionSTT2FullComparison: { enabled in
+                model.setWhisperRecognitionSTT2FullComparisonEnabled(enabled)
             },
             onPrewarmWhisperRecognitionModel: {
                 model.prewarmSelectedWhisperRecognitionModelForMenu()

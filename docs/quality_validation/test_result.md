@@ -29,6 +29,42 @@
 - Historical release notes retain their original wording; current documentation
   no longer depends on the deleted path.
 
+### Current source — Optimize2 hot paths and desktop visual grouping parity
+
+- Boundary drag reuses one immutable rows/ranges/ID context and snap cache for
+  the gesture; volatile requested frames no longer poison the cache key, and
+  diagnostic payload derivation is lazy.
+- Subtitle row/timeline block/global-canvas equality boundaries and indexed
+  playhead subtitle/clip lookup remove unchanged-body/full-array work from live
+  playback ticks.
+- AV1 target-size image generation and per-frame autorelease scoping reduce
+  transient decode memory. Cut analysis reuses a locked 32x18 bitmap scratch
+  and sorts samples only once at completion.
+- AI Subtitle Studio's dense aggregation was ported only to the read-only static
+  render surface. Up to 4 device-pixel gaps may be visually joined at its
+  ultra-dense thresholds; interaction-critical segments and the entire
+  triangle-to-maximum editing range remain ungrouped.
+- Focused iPad Air 11-inch (M4) simulator suites: `156/156 PASS`, failures `0`,
+  skipped `0`; generic iOS build PASS. Evidence:
+  `docs/validation_evidence/optimize2_execution_20260713.md`.
+- Physical Instruments p50/p95/body-count/peak-RSS comparison remains OPEN and
+  is not replaced by simulator or build evidence.
+
+### Current source — selective STT2 Turbo refinement
+
+- Internal Auto Caption now owns a separate Turbo 632 MB download/delete
+  surface, `Use STT2` check and explicit full-comparison check. Public builds
+  remain fail-closed; iPhone is selective-only and full iPad comparison is
+  resource/power gated.
+- STT1 is visible progressively. STT2 rechecks only low-confidence, uncovered
+  VAD speech and speech-backed long-gap ranges; mobile publishes no separate
+  candidate track and at most one final assembled snapshot.
+- Focused policy tests `4/4 PASS` and menu/catalog adjacency `5/5 PASS`, failures
+  `0`; generic iOS build PASS. Evidence:
+  `docs/validation_evidence/selective_stt2_turbo_20260713.md`.
+- Real 632 MB Turbo download/prepare and same-media iPhone/high-tier-iPad
+  latency/quality/thermal proof remain OPEN.
+
 ### Current source — background Auto Caption GPU-permission failure
 
 - Artifact: iCloud `TaptionLogs-20260713-124940.txt.gz`, generated

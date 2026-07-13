@@ -44,8 +44,27 @@ enum TimelineDragSession: Equatable, Sendable {
 struct SubtitleBoundaryDragContext: Equatable, Sendable {
     let rows: [SubtitleSegment]
     let ranges: [UUID: SubtitleBoundaryFrameRange]
+    let rowIndexByID: [UUID: Int]
     let normalizedFPS: Double
     let totalFrames: Int
+
+    init(
+        rows: [SubtitleSegment],
+        ranges: [UUID: SubtitleBoundaryFrameRange],
+        normalizedFPS: Double,
+        totalFrames: Int
+    ) {
+        self.rows = rows
+        self.ranges = ranges
+        var rowIndexByID: [UUID: Int] = [:]
+        rowIndexByID.reserveCapacity(rows.count)
+        for (index, row) in rows.enumerated() {
+            rowIndexByID[row.id] = index
+        }
+        self.rowIndexByID = rowIndexByID
+        self.normalizedFPS = normalizedFPS
+        self.totalFrames = totalFrames
+    }
 }
 
 nonisolated struct SubtitleBoundaryFrameRange: Equatable, Sendable {
@@ -119,12 +138,15 @@ enum SubtitleBoundaryAdjustment {
         segmentID: UUID,
         edge: SubtitleBoundaryEdge,
         fps: Double,
-        frameRanges overrideFrameRanges: [UUID: SubtitleBoundaryFrameRange]? = nil
+        frameRanges overrideFrameRanges: [UUID: SubtitleBoundaryFrameRange]? = nil,
+        context: SubtitleBoundaryDragContext? = nil
     ) -> Bool {
-        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
-        let rows = SubtitleTimelineRows.renumber(subtitles)
-        let ranges = overrideFrameRanges ?? frameRangesByID(from: rows, fps: normalizedFPS)
-        guard let index = rows.firstIndex(where: { $0.id == segmentID }) else {
+        let normalizedFPS = context?.normalizedFPS ?? FrameClockSync.normalizeFPS(fps)
+        let rows = context?.rows ?? SubtitleTimelineRows.renumber(subtitles)
+        let ranges = overrideFrameRanges ?? context?.ranges
+            ?? frameRangesByID(from: rows, fps: normalizedFPS)
+        guard let index = context?.rowIndexByID[segmentID]
+            ?? rows.firstIndex(where: { $0.id == segmentID }) else {
             return false
         }
         return isBoundaryAttached(rows: rows, ranges: ranges, index: index, edge: edge)

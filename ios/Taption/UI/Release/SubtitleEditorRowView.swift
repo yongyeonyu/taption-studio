@@ -11,7 +11,7 @@ enum SubtitleEditorRowContextAction: Equatable, Sendable {
     case delete
 }
 
-struct SubtitleEditorRowView: View {
+struct SubtitleEditorRowView: View, Equatable {
     let segment: SubtitleSegment
     let isActive: Bool
     let isSelected: Bool
@@ -108,6 +108,23 @@ struct SubtitleEditorRowView: View {
         self.onTabPressed = onTabPressed
         self.onContextAction = onContextAction
         _draftText = State(initialValue: segment.text)
+    }
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.segment == rhs.segment &&
+            lhs.isActive == rhs.isActive &&
+            lhs.isSelected == rhs.isSelected &&
+            lhs.isTimingOverlapping == rhs.isTimingOverlapping &&
+            lhs.hasUnsavedTimingChange == rhs.hasUnsavedTimingChange &&
+            lhs.hasUnsavedTextChange == rhs.hasUnsavedTextChange &&
+            lhs.subtitleStyleSettings == rhs.subtitleStyleSettings &&
+            lhs.isPremiumActive == rhs.isPremiumActive &&
+            lhs.showsSpeakerIcon == rhs.showsSpeakerIcon &&
+            lhs.activeEditingSubtitleEditorID == rhs.activeEditingSubtitleEditorID &&
+            lhs.forceTextFocus == rhs.forceTextFocus &&
+            lhs.suppressTextFocus == rhs.suppressTextFocus &&
+            (lhs.onTabPressed != nil) == (rhs.onTabPressed != nil) &&
+            ObjectIdentifier(lhs.keyboardNavigationController) == ObjectIdentifier(rhs.keyboardNavigationController)
     }
 
     var body: some View {

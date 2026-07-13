@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct BottomMenuBarView: View {
     let statusMessage: String
@@ -249,7 +250,10 @@ struct STTRecognitionPopupView: View {
     let onUpdateModel: () -> Void
     let onCancelDownload: () -> Void
     let onDeleteModel: () -> Void
+    var onDownloadSTT2TurboModel: () -> Void = {}
+    var onDeleteSTT2TurboModel: () -> Void = {}
     let onToggleSTT2Candidate: (Bool) -> Void
+    var onToggleSTT2FullComparison: (Bool) -> Void = { _ in }
     let onStartRecognition: () -> Void
     let onStopRecognition: () -> Void
     let onDismiss: () -> Void
@@ -299,9 +303,13 @@ struct STTRecognitionPopupView: View {
                 modelRows
                 sectionTitle("Model Files")
                 modelFileControls
+                if showsSTT2CandidateControls {
+                    sectionTitle("STT2 Turbo")
+                    stt2ModelControls
+                }
                 sectionTitle(appUILocalization.text(key: "menu.stt", source: AppUIStrings.sttMenuTitle))
                 if showsSTT2CandidateControls {
-                    stt2Toggle
+                    stt2Controls
                 }
                 recognitionControls
                 statusPanel
@@ -348,7 +356,7 @@ struct STTRecognitionPopupView: View {
 
     private var modelRows: some View {
         VStack(spacing: 6) {
-            ForEach(WhisperRecognitionModelCatalog.descriptors, id: \.id) { descriptor in
+            ForEach(WhisperRecognitionModelCatalog.primaryDescriptors, id: \.id) { descriptor in
                 STTPopupRowButton(
                     title: descriptor.displayName,
                     subtitle: descriptor.gate.rawValue,
@@ -434,19 +442,57 @@ struct STTRecognitionPopupView: View {
         }
     }
 
-    private var stt2Toggle: some View {
-        Toggle(
-            "Use STT2",
-            isOn: Binding(
-                get: { state.usesSTT2Candidate },
-                set: onToggleSTT2Candidate
+    private var stt2ModelControls: some View {
+        HStack(spacing: 8) {
+            Text(state.isSTT2TurboInstalled ? "Turbo ready" : "Turbo not installed")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+            Spacer(minLength: 6)
+            STTPopupCommandButton(
+                title: "Download",
+                systemImage: "arrow.down.circle",
+                isEnabled: !state.isSTT2TurboInstalled && !state.phase.isBusy,
+                action: onDownloadSTT2TurboModel
             )
-        )
+            STTPopupCommandButton(
+                title: "Delete",
+                systemImage: "trash",
+                isEnabled: state.isSTT2TurboInstalled && !state.phase.isBusy,
+                isDestructive: true,
+                action: onDeleteSTT2TurboModel
+            )
+        }
+    }
+
+    private var stt2Controls: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Toggle(
+                "Use STT2",
+                isOn: Binding(
+                    get: { state.usesSTT2Candidate },
+                    set: onToggleSTT2Candidate
+                )
+            )
+            .accessibilityIdentifier("toggle.stt_popup.use_stt2")
+
+            Toggle(
+                "Full STT2 Comparison",
+                isOn: Binding(
+                    get: { state.usesFullSTT2Comparison },
+                    set: onToggleSTT2FullComparison
+                )
+            )
+            .disabled(
+                !state.usesSTT2Candidate
+                    || UIDevice.current.userInterfaceIdiom == .phone
+                    || state.phase.isBusy
+            )
+            .accessibilityIdentifier("toggle.stt_popup.full_stt2_comparison")
+        }
         .toggleStyle(.switch)
         .font(.system(size: 12, weight: .bold))
         .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-        .disabled(state.phase.isBusy)
-        .accessibilityIdentifier("toggle.stt_popup.use_stt2")
+        .disabled(state.phase.isBusy || !state.isSTT2TurboInstalled)
     }
 
     private var statusPanel: some View {

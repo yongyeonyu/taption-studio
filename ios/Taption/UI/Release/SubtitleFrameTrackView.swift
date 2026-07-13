@@ -1452,6 +1452,13 @@ struct SubtitleFrameTrackView: View, Equatable {
             // interaction/text paths keep exact per-segment geometry.
             // Merge-preview recolors individual blocks, so coalescing pauses
             // while one is active to keep fills exact.
+            let visualGroupingEnabled = SegmentTimelineReadOnlyVisualGroupingPolicy.isEnabled(
+                allowsTimelineEditing: allowsTimelineEditing,
+                visibleBlockCount: visibleRenderBlocks.count,
+                pixelsPerSecond: CGFloat(layout.contentWidth)
+                    / CGFloat(max(context.videoState.duration, 0.001))
+                    * max(1, displayScale)
+            )
             let staticRenderBlocks: [SegmentTimelineRenderBlock] = SegmentTimelineLowZoomLODWiring.isEnabled
                 ? SegmentTimelineLowZoomLODWiring.staticRenderBlocks(
                     renderBlocks: visibleRenderBlocks,
@@ -1461,7 +1468,11 @@ struct SubtitleFrameTrackView: View, Equatable {
                         AdaptiveResourceGovernor.shared.currentBudget
                             .editorPresentationQuality
                             .timelineLODCoalescingMultiplier
-                    )
+                    ),
+                    visualGroupingMaxGap: visualGroupingEnabled
+                        ? SegmentTimelineReadOnlyVisualGroupingPolicy.maximumPointGap(displayScale: displayScale)
+                        : 0,
+                    preservedIDs: c114InteractionCriticalSegmentIDs
                 )
                 : visibleRenderBlocks
             let viewportOverdrawDiagnostics = SegmentTimelineViewportOverdrawDiagnostics(
@@ -2066,6 +2077,8 @@ struct SubtitleFrameTrackView: View, Equatable {
                         staticDisplayLines: resolvedTextLayoutPass.displayLinesBySegmentID[segmentID],
                         usesRetainedStaticTextLayer: c116StaticTextLayerSegmentIDs.contains(segmentID),
                         suppressesTextForFocusLOD: textFocusRenderingIDs.map { !$0.contains(segmentID) } ?? false,
+                        isSelectionMoveParticipant: isSelectionMoveParticipant,
+                        isLongPressSelectionMoveParticipant: isLongPressSelectionMoveParticipant,
                         onTouchSelectSegment: callbacks.onTouchSelectSubtitleSegment,
                         onSelectSegment: handleSelectSegment,
                         onAddSubtitleFromSilenceSegment: callbacks.onAddSubtitleFromSilenceSegment,
@@ -2082,6 +2095,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                         contentWidth: layout.contentWidth,
                         contentStartX: contentStartX,
                         contentTopY: segmentCenterY - segmentBlockHeight / 2,
+                        interactionViewportOffsetX: layout.contentOffsetX,
                         totalFrames: totalFrames,
                         drawsCanvasChrome: false,
                         isInteractionLocked: isInteractionLockedBlock,
@@ -2105,6 +2119,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                             callbacks.onAssignNextSpeaker(segmentID)
                         }
                     )
+                    .equatable()
                     .frame(
                         width: displayWidth,
                         height: segmentBlockHeight

@@ -53,6 +53,7 @@ nonisolated struct RecognitionDraftSubtitlePacket: Identifiable, Equatable, Send
     let end: TimeInterval
     let text: String
     let speakerID: String?
+    let confidence: Double?
     let isStable: Bool
     let sequence: Int
 
@@ -64,6 +65,7 @@ nonisolated struct RecognitionDraftSubtitlePacket: Identifiable, Equatable, Send
         end: TimeInterval,
         text: String,
         speakerID: String? = nil,
+        confidence: Double? = nil,
         isStable: Bool,
         sequence: Int
     ) {
@@ -74,6 +76,7 @@ nonisolated struct RecognitionDraftSubtitlePacket: Identifiable, Equatable, Send
         self.end = end
         self.text = text
         self.speakerID = speakerID
+        self.confidence = confidence.map { min(1, max(0, $0)) }
         self.isStable = isStable
         self.sequence = sequence
     }
@@ -422,6 +425,7 @@ nonisolated enum WhisperRecognitionEnsembleAssemblyPolicy {
                 end: stt1Row.end,
                 text: stt2Row.text,
                 speakerID: stt1Row.speakerID ?? stt2Row.speakerID,
+                confidence: stt2Row.confidence,
                 state: .finalized,
                 sourceWindowID: stt1Row.sourceWindowID ?? stt2Row.sourceWindowID
             )
@@ -695,6 +699,7 @@ nonisolated struct WhisperRecognitionDraftRow: Identifiable, Equatable, Sendable
     let end: TimeInterval
     let text: String
     let speakerID: String?
+    let confidence: Double?
     let state: WhisperRecognitionDraftState
     let sourceWindowID: UUID?
 
@@ -704,6 +709,7 @@ nonisolated struct WhisperRecognitionDraftRow: Identifiable, Equatable, Sendable
         end: TimeInterval,
         text: String,
         speakerID: String? = nil,
+        confidence: Double? = nil,
         state: WhisperRecognitionDraftState,
         sourceWindowID: UUID?
     ) {
@@ -712,6 +718,7 @@ nonisolated struct WhisperRecognitionDraftRow: Identifiable, Equatable, Sendable
         self.end = end
         self.text = text
         self.speakerID = speakerID
+        self.confidence = confidence.map { min(1, max(0, $0)) }
         self.state = state
         self.sourceWindowID = sourceWindowID
     }
@@ -1326,6 +1333,7 @@ nonisolated struct WhisperRecognitionDraftTimelineController {
             end: packet.end,
             text: packet.text,
             speakerID: WhisperRecognitionSpeakerIDMapper.normalizedSpeakerID(packet.speakerID),
+            confidence: packet.confidence,
             state: packet.isStable ? .stableDraft : .recognizing,
             sourceWindowID: packet.windowID
         )
@@ -1370,6 +1378,7 @@ nonisolated struct WhisperRecognitionDraftTimelineController {
                 end: row.end,
                 text: row.text,
                 speakerID: row.speakerID,
+                confidence: row.confidence,
                 state: .stableDraft,
                 sourceWindowID: row.sourceWindowID
             )
@@ -1391,6 +1400,7 @@ nonisolated struct WhisperRecognitionDraftTimelineController {
                 end: row.end,
                 text: text,
                 speakerID: row.speakerID,
+                confidence: row.confidence,
                 state: .userEdited,
                 sourceWindowID: row.sourceWindowID
             )
@@ -1641,6 +1651,7 @@ nonisolated enum WhisperSubtitleGapBridgePolicy {
                 end: right.start,
                 text: left.text,
                 speakerID: left.speakerID,
+                confidence: left.confidence,
                 isStable: left.isStable,
                 sequence: left.sequence
             )
@@ -1750,6 +1761,7 @@ nonisolated enum WhisperSubtitlePackagingPolicy {
                     end: resolvedEnd,
                     text: displayText(for: chunk, profile: profile),
                     speakerID: packet.speakerID,
+                    confidence: packet.confidence,
                     isStable: packet.isStable,
                     sequence: splitSequence(base: packet.sequence, splitIndex: splitIndex)
                 ))
@@ -1791,6 +1803,7 @@ nonisolated enum WhisperSubtitlePackagingPolicy {
                 end: packet.end,
                 text: normalizedText,
                 speakerID: packet.speakerID,
+                confidence: packet.confidence,
                 isStable: packet.isStable,
                 sequence: packet.sequence
             )
@@ -1820,6 +1833,9 @@ nonisolated enum WhisperSubtitlePackagingPolicy {
                 end: max(previous.end, normalizedPacket.end),
                 text: mergedText,
                 speakerID: previous.speakerID,
+                confidence: [previous.confidence, normalizedPacket.confidence]
+                    .compactMap { $0 }
+                    .min(),
                 isStable: previous.isStable && normalizedPacket.isStable,
                 sequence: previous.sequence
             )

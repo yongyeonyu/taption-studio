@@ -100,19 +100,153 @@ struct PlayheadOverlayDetachmentDiagnostic: Equatable {
     }
 }
 
-struct PlayheadSliceTarget: Equatable, Sendable {
+nonisolated struct PlayheadSliceTarget: Equatable, Sendable {
     let segmentID: UUID
     let splitFrame: Int
 }
 
-struct PlayheadSilenceTarget: Equatable, Sendable {
+nonisolated struct PlayheadSilenceTarget: Equatable, Sendable {
     let silenceSegment: SubtitleSegment
     let playheadFrame: Int
 }
 
-struct PlayheadClipSliceTarget: Equatable, Sendable {
+nonisolated struct PlayheadClipSliceTarget: Equatable, Sendable {
     let clipID: String
     let splitFrame: Int
+}
+
+/// Immutable per-subtitle-revision index used by the live playhead overlay.
+/// Inclusive ranges intentionally preserve the pre-index boundary behavior.
+nonisolated struct TimelinePlayheadSubtitleIndex: Sendable {
+    private let intervals: TimelineIntervalIndex<UUID>
+    private let segmentsByID: [UUID: SubtitleSegment]
+    private let sourceOrderByID: [UUID: Int]
+    private let fps: Double
+
+    init(subtitles: [SubtitleSegment], fps: Double) {
+        self.fps = FrameClockSync.normalizeFPS(fps)
+        var triples: [(id: UUID, start: Int, end: Int)] = []
+        triples.reserveCapacity(subtitles.count)
+        var byID: [UUID: SubtitleSegment] = [:]
+        byID.reserveCapacity(subtitles.count)
+        var sourceOrder: [UUID: Int] = [:]
+        sourceOrder.reserveCapacity(subtitles.count)
+        for (index, segment) in subtitles.enumerated() {
+            triples.append((
+                id: segment.id,
+                start: FrameClockSync.frame(for: segment.start, fps: self.fps),
+                end: FrameClockSync.frame(for: segment.end, fps: self.fps)
+            ))
+            byID[segment.id] = segment
+            sourceOrder[segment.id] = index
+        }
+        intervals = TimelineIntervalIndex(triples)
+        segmentsByID = byID
+        sourceOrderByID = sourceOrder
+    }
+
+    func segment(id: UUID) -> SubtitleSegment? {
+        segmentsByID[id]
+    }
+
+    func targets(
+        playheadFrame: Int
+    ) -> (slice: PlayheadSliceTarget?, silence: PlayheadSilenceTarget?)? {
+        let candidates = intervals.containing(playheadFrame).sorted {
+            sourceOrderByID[$0.id, default: .max] < sourceOrderByID[$1.id, default: .max]
+        }
+        let minimumSideFrames = max(1, FrameClockSync.frame(for: 0.1, fps: fps, mode: .ceil))
+        var sliceTarget: PlayheadSliceTarget?
+        var silenceTarget: PlayheadSilenceTarget?
+        for candidate in candidates {
+            guard let segment = segmentsByID[candidate.id] else { continue }
+            if segment.isGap {
+                if silenceTarget == nil {
+                    silenceTarget = PlayheadSilenceTarget(
+                        silenceSegment: segment,
+                        playheadFrame: playheadFrame
+                    )
+                }
+            } else if sliceTarget == nil,
+                      let splitFrame = SubtitleSegmentSliceGesture.playheadSplitFrame(
+                        currentFrame: playheadFrame,
+                        segmentStartFrame: candidate.start,
+                        segmentEndFrame: candidate.end,
+                        minimumSideFrames: minimumSideFrames
+                      ) {
+                sliceTarget = PlayheadSliceTarget(segmentID: segment.id, splitFrame: splitFrame)
+            }
+        }
+        return (sliceTarget, silenceTarget)
+    }
+}
+
+@MainActor
+private final class TimelinePlayheadSubtitleIndexOwner: ObservableObject {
+    private var revision = Int.min
+    private var fps = 0.0
+    private var index = TimelinePlayheadSubtitleIndex(subtitles: [], fps: FrameClockSync.defaultFPS)
+
+    func resolve(
+        subtitles: [SubtitleSegment],
+        revision: Int,
+        fps: Double
+    ) -> TimelinePlayheadSubtitleIndex {
+        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
+        if self.revision != revision || self.fps != normalizedFPS {
+            index = TimelinePlayheadSubtitleIndex(subtitles: subtitles, fps: normalizedFPS)
+            self.revision = revision
+            self.fps = normalizedFPS
+        }
+        return index
+    }
+}
+
+nonisolated struct TimelinePlayheadClipIndex: Sendable {
+    private let syncedIndex: NLEMulticlipTimelinePlanner.SyncedClipIndex
+    private let strictInteriorIndex: TimelineIntervalIndex<String>
+    private let clipsByID: [String: AISSProjectMappedClip]
+
+    init(clips: [AISSProjectMappedClip]) {
+        syncedIndex = NLEMulticlipTimelinePlanner.SyncedClipIndex(clips: clips)
+        var byID: [String: AISSProjectMappedClip] = [:]
+        byID.reserveCapacity(clips.count)
+        for clip in clips {
+            byID[clip.id] = clip
+        }
+        clipsByID = byID
+        strictInteriorIndex = TimelineIntervalIndex(
+            clips.compactMap { clip in
+                let start = clip.timelineStartFrame + 1
+                let end = clip.timelineEndFrame - 1
+                guard start <= end else { return nil }
+                return (id: clip.id, start: start, end: end)
+            }
+        )
+    }
+
+    func clip(id: String) -> AISSProjectMappedClip? {
+        clipsByID[id]
+    }
+
+    func syncedClipID(at frame: Int) -> String? {
+        syncedIndex.syncedClipID(at: frame)
+    }
+
+    func hasClipStrictlyContaining(frame: Int) -> Bool {
+        strictInteriorIndex.first(containing: frame) != nil
+    }
+
+    func splittableClipID(_ id: String, at frame: Int) -> String? {
+        guard let clip = clipsByID[id],
+              clip.timelineEndFrame - clip.timelineStartFrame >= 2,
+              frame >= clip.timelineStartFrame + 1,
+              frame <= clip.timelineEndFrame - 1,
+              clip.sourceEndFrame - clip.sourceStartFrame >= 2 else {
+            return nil
+        }
+        return id
+    }
 }
 
 func resolvePlayheadSliceTargets(
@@ -120,42 +254,8 @@ func resolvePlayheadSliceTargets(
     playheadFrame: Int,
     fps: Double
 ) -> (slice: PlayheadSliceTarget?, silence: PlayheadSilenceTarget?)? {
-    let minimumSideFrames = max(1, FrameClockSync.frame(for: 0.1, fps: fps, mode: .ceil))
-    var sliceTarget: PlayheadSliceTarget?
-    var silenceTarget: PlayheadSilenceTarget?
-
-    for segment in timelineSubtitles {
-        let startFrame = FrameClockSync.frame(for: segment.start, fps: fps)
-        let endFrame = FrameClockSync.frame(for: segment.end, fps: fps)
-
-        if segment.isGap {
-            if silenceTarget == nil,
-               playheadFrame >= startFrame,
-               playheadFrame <= endFrame {
-                silenceTarget = PlayheadSilenceTarget(
-                    silenceSegment: segment,
-                    playheadFrame: playheadFrame
-                )
-            }
-            continue
-        }
-
-        guard sliceTarget == nil else { continue }
-        guard playheadFrame >= startFrame,
-              playheadFrame <= endFrame else {
-            continue
-        }
-        if let splitFrame = SubtitleSegmentSliceGesture.playheadSplitFrame(
-            currentFrame: playheadFrame,
-            segmentStartFrame: startFrame,
-            segmentEndFrame: endFrame,
-            minimumSideFrames: minimumSideFrames
-        ) {
-            sliceTarget = PlayheadSliceTarget(segmentID: segment.id, splitFrame: splitFrame)
-        }
-    }
-
-    return (sliceTarget, silenceTarget)
+    TimelinePlayheadSubtitleIndex(subtitles: timelineSubtitles, fps: fps)
+        .targets(playheadFrame: playheadFrame)
 }
 
 struct TimelinePlayheadOverlayView: View {
@@ -166,7 +266,9 @@ struct TimelinePlayheadOverlayView: View {
     let playTimePublisher: PassthroughSubject<(currentTime: TimeInterval, currentFrame: Int), Never>
     let timelineTotalFrames: Int
     let timelineSubtitles: [SubtitleSegment]
+    let timelineSubtitlesRevision: Int
     let nleTimelineClips: [AISSProjectMappedClip]
+    let nleTimelineClipIndex: TimelinePlayheadClipIndex
     let selectedNLEClipID: String?
     let currentPlayheadVisualState: PlayheadVisualState
     let showsBridgeLine: Bool
@@ -194,6 +296,7 @@ struct TimelinePlayheadOverlayView: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @State private var livePlaybackPosition: (currentTime: TimeInterval, currentFrame: Int)?
     @State private var lastDetachmentDiagnosticSignature: String?
+    @StateObject private var subtitleIndexOwner = TimelinePlayheadSubtitleIndexOwner()
 
     var body: some View {
         GeometryReader { proxy in
@@ -392,7 +495,7 @@ struct TimelinePlayheadOverlayView: View {
         switch sliceEditTarget {
         case .clip:
             guard let clipTarget,
-                  let clip = nleTimelineClips.first(where: { $0.id == clipTarget.clipID }) else {
+                  let clip = nleTimelineClipIndex.clip(id: clipTarget.clipID) else {
                 return nil
             }
             return PlayheadSelectionBeanAnchor(
@@ -405,7 +508,7 @@ struct TimelinePlayheadOverlayView: View {
         case .subtitle:
             let anchorSegment: SubtitleSegment?
             if let sliceTarget = targets?.slice {
-                anchorSegment = timelineSubtitles.first { $0.id == sliceTarget.segmentID }
+                anchorSegment = resolvedSubtitleIndex.segment(id: sliceTarget.segmentID)
             } else {
                 anchorSegment = targets?.silence?.silenceSegment
             }
@@ -500,10 +603,7 @@ struct TimelinePlayheadOverlayView: View {
         let selectedClipID = selectedNLEClipID.flatMap { clipID in
             splittableClipID(clipID, playheadFrame: playheadFrame)
         }
-        let syncedClipID = NLEMulticlipTimelinePlanner.syncedClipID(
-            at: playheadFrame,
-            in: nleTimelineClips
-        ).flatMap { clipID in
+        let syncedClipID = nleTimelineClipIndex.syncedClipID(at: playheadFrame).flatMap { clipID in
             splittableClipID(clipID, playheadFrame: playheadFrame)
         }
         guard let clipID = selectedClipID ?? syncedClipID else { return nil }
@@ -511,31 +611,25 @@ struct TimelinePlayheadOverlayView: View {
     }
 
     private func splittableClipID(_ clipID: String, playheadFrame: Int) -> String? {
-        guard NLEMulticlipTimelinePlanner.splittingClip(
-            targetClipID: clipID,
-            at: playheadFrame,
-            in: nleTimelineClips,
-            timelineFPS: videoState.normalizedFPS
-        ) != nil else {
-            return nil
-        }
-        return clipID
+        nleTimelineClipIndex.splittableClipID(clipID, at: playheadFrame)
     }
 
     private func hasClipUnderPlayhead(playheadFrame: Int) -> Bool {
-        nleTimelineClips.contains {
-            $0.timelineStartFrame < playheadFrame && playheadFrame < $0.timelineEndFrame
-        }
+        nleTimelineClipIndex.hasClipStrictlyContaining(frame: playheadFrame)
     }
 
     private func playheadSliceTargets(
         playheadFrame: Int,
         fps: Double
     ) -> (slice: PlayheadSliceTarget?, silence: PlayheadSilenceTarget?)? {
-        resolvePlayheadSliceTargets(
-            timelineSubtitles: timelineSubtitles,
-            playheadFrame: playheadFrame,
-            fps: fps
+        resolvedSubtitleIndex.targets(playheadFrame: playheadFrame)
+    }
+
+    private var resolvedSubtitleIndex: TimelinePlayheadSubtitleIndex {
+        subtitleIndexOwner.resolve(
+            subtitles: timelineSubtitles,
+            revision: timelineSubtitlesRevision,
+            fps: videoState.normalizedFPS
         )
     }
 }

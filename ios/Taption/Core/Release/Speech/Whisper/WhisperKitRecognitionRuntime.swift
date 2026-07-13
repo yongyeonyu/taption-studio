@@ -14,6 +14,18 @@ private struct WhisperRecognitionProgressiveWindowAudio {
     let extractionElapsed: TimeInterval
 }
 
+private struct WhisperRecognitionSTT2PreparedRangeAudio {
+    let range: WhisperRecognitionSTT2RecheckRange
+    let windowID: UUID
+    let audioResult: WhisperRecognitionAudioExtractionResult
+}
+
+nonisolated struct WhisperRecognitionSTT2TranscriptionOutput: Equatable, Sendable {
+    let rows: [WhisperRecognitionDraftRow]
+    let elapsed: TimeInterval
+    let preparedRangeCount: Int
+}
+
 nonisolated struct WhisperKitRecognitionComputePolicy: Equatable, Sendable {
     let melCompute: String
     let audioEncoderCompute: String
@@ -644,6 +656,106 @@ actor WhisperKitRecognitionRuntime {
         }
     }
 
+    /// Runs STT2 only for the bounded ranges selected after STT1 has finished.
+    /// The caller keeps STT1 visible and publishes the assembled result once.
+    func transcribeSelectiveSTT2Ranges(
+        sourceAudioURL: URL,
+        modelFolder: URL,
+        scratchDirectory: URL,
+        ranges: [WhisperRecognitionSTT2RecheckRange],
+        localeIdentifier: String,
+        performanceProfile: WhisperRecognitionPerformanceProfile
+    ) async throws -> WhisperRecognitionSTT2TranscriptionOutput {
+        guard !ranges.isEmpty else {
+            return WhisperRecognitionSTT2TranscriptionOutput(
+                rows: [],
+                elapsed: 0,
+                preparedRangeCount: 0
+            )
+        }
+        let started = ProcessInfo.processInfo.systemUptime
+        let whisperKit = try await whisperKit(for: modelFolder).kit
+        let extractor = WhisperRecognitionMediaAudioExtractor()
+        let jobID = UUID()
+        var prepared: [WhisperRecognitionSTT2PreparedRangeAudio] = []
+        do {
+            for range in ranges {
+                try Task.checkCancellation()
+                let audioResult = try await extractor.extractAudio(
+                    request: WhisperRecognitionAudioExtractionRequest(
+                        sourceMediaURL: sourceAudioURL,
+                        outputDirectory: scratchDirectory,
+                        maximumDuration: range.duration,
+                        startTime: range.start,
+                        preprocessingMode: .filterOff
+                    )
+                )
+                prepared.append(
+                    WhisperRecognitionSTT2PreparedRangeAudio(
+                        range: range,
+                        windowID: UUID(),
+                        audioResult: audioResult
+                    )
+                )
+            }
+        } catch {
+            prepared.forEach { removeTemporaryRecognitionAudio($0.audioResult) }
+            throw error
+        }
+        defer {
+            prepared.forEach { removeTemporaryRecognitionAudio($0.audioResult) }
+        }
+
+        let languageCode = localeIdentifier.split(separator: "-").first.map(String.init)
+        let options = Self.progressiveDecodingOptions(
+            languageCode: languageCode,
+            workerCount: min(2, performanceProfile.transcriptionWorkerCount)
+        )
+        let results = await whisperKit.transcribeWithResults(
+            audioPaths: prepared.map { $0.audioResult.audioURL.path },
+            decodeOptions: options
+        )
+        try Task.checkCancellation()
+        var rows: [WhisperRecognitionDraftRow] = []
+        for (preparedRange, result) in zip(prepared, results) {
+            let transcriptionResults = try result.get()
+            let rawPackets = makeDraftPackets(
+                from: transcriptionResults,
+                sourceLabel: "STT2 Turbo",
+                jobID: jobID,
+                windowID: preparedRange.windowID,
+                timeOffset: preparedRange.range.start,
+                isStable: true
+            )
+            let packaged = WhisperSubtitlePackagingPolicy.sanitizedDrafts(
+                from: rawPackets,
+                extendsForReadability: false
+            )
+            rows.append(contentsOf: packaged.map { packet in
+                WhisperRecognitionDraftRow(
+                    id: packet.id,
+                    start: packet.start,
+                    end: packet.end,
+                    text: packet.text,
+                    speakerID: packet.speakerID,
+                    confidence: packet.confidence,
+                    state: .stableDraft,
+                    sourceWindowID: packet.windowID
+                )
+            })
+        }
+        rows.sort {
+            if $0.start != $1.start { return $0.start < $1.start }
+            if $0.end != $1.end { return $0.end < $1.end }
+            return $0.id.uuidString < $1.id.uuidString
+        }
+        return WhisperRecognitionSTT2TranscriptionOutput(
+            rows: rows,
+            elapsed: max(0, ProcessInfo.processInfo.systemUptime - started),
+            preparedRangeCount: prepared.count
+        )
+    }
+
     private nonisolated static func progressiveDecodingOptions(
         languageCode: String?,
         workerCount: Int
@@ -756,10 +868,23 @@ actor WhisperKitRecognitionRuntime {
                     start: timeOffset + TimeInterval(segment.start),
                     end: timeOffset + TimeInterval(segment.end),
                     text: segment.text,
+                    confidence: Self.segmentConfidence(
+                        averageLogProbability: Double(segment.avgLogprob),
+                        noSpeechProbability: Double(segment.noSpeechProb)
+                    ),
                     isStable: isStable,
                     sequence: offset + 1
                 )
             }
+    }
+
+    private nonisolated static func segmentConfidence(
+        averageLogProbability: Double,
+        noSpeechProbability: Double
+    ) -> Double {
+        let tokenConfidence = exp(min(0, averageLogProbability))
+        let speechConfidence = 1 - min(1, max(0, noSpeechProbability))
+        return min(1, max(0, tokenConfidence * speechConfidence))
     }
 }
 

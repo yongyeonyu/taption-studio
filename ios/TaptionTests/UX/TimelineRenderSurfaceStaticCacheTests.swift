@@ -1838,6 +1838,45 @@ struct TimelineRenderSurfaceStaticCacheTests {
         #expect(result.map(\.rect) == [left.rect, separated.rect])
     }
 
+    @Test func readOnlyVisualGroupingMatchesDesktopUltraDenseThresholds() {
+        typealias Policy = SegmentTimelineReadOnlyVisualGroupingPolicy
+
+        #expect(Policy.isEnabled(allowsTimelineEditing: false, visibleBlockCount: 180, pixelsPerSecond: 100))
+        #expect(Policy.isEnabled(allowsTimelineEditing: false, visibleBlockCount: 72, pixelsPerSecond: 23.9))
+        #expect(Policy.isEnabled(allowsTimelineEditing: false, visibleBlockCount: 32, pixelsPerSecond: 9.9))
+        #expect(!Policy.isEnabled(allowsTimelineEditing: true, visibleBlockCount: 500, pixelsPerSecond: 1))
+        #expect(!Policy.isEnabled(allowsTimelineEditing: false, visibleBlockCount: 71, pixelsPerSecond: 24))
+        #expect(Policy.maximumPointGap(displayScale: 2) == 2)
+    }
+
+    @Test func readOnlyVisualGroupingCoalescesSmallGapsButPreservesInteractiveBlock() {
+        typealias Coalescing = SegmentTimelineLowZoomBlockCoalescingPolicy
+
+        let left = signatureBlock(x: 0, width: 2, isGap: false)
+        let selected = signatureBlock(x: 4, width: 2, isGap: false)
+        let right = signatureBlock(x: 8, width: 2, isGap: false)
+        let far = signatureBlock(x: 16, width: 2, isGap: false)
+
+        let result = Coalescing.coalesce(
+            blocks: [left, selected, right, far],
+            minRenderWidth: 2,
+            maxVisualGap: 2,
+            preservedIDs: [selected.id]
+        )
+
+        #expect(result.map(\.ids) == [[left.id], [selected.id], [right.id], [far.id]])
+
+        let unselected = Coalescing.coalesce(
+            blocks: [left, selected, right, far],
+            minRenderWidth: 2,
+            maxVisualGap: 2
+        )
+        #expect(unselected.map(\.ids) == [[left.id, selected.id, right.id], [far.id]])
+        // The aggregation result contains only visual representatives; all
+        // source ids remain recoverable and the source blocks are untouched.
+        #expect(unselected.flatMap(\.ids) == [left.id, selected.id, right.id, far.id])
+    }
+
     @Test func lowZoomCoalescingPassesThroughWhenThresholdDisabledOrEmpty() {
         typealias Coalescing = SegmentTimelineLowZoomBlockCoalescingPolicy
 

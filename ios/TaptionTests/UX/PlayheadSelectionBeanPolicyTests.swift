@@ -194,4 +194,24 @@ struct PlayheadSelectionBeanPolicyTests {
             ).action == .subtitleSplit
         )
     }
+
+    @Test func playheadSubtitleIndexPreservesSourceOrderAndInclusiveBoundaries() {
+        let first = SubtitleSegment(index: 0, start: 0, end: 3, text: "first")
+        let second = SubtitleSegment(index: 1, start: 1, end: 4, text: "second")
+        let silence = SubtitleSegment(index: 2, start: 3, end: 5, text: "", isGap: true)
+        let index = TimelinePlayheadSubtitleIndex(
+            subtitles: [first, second, silence],
+            fps: 10
+        )
+
+        let overlap = index.targets(playheadFrame: 15)
+        #expect(overlap?.slice?.segmentID == first.id)
+        #expect(overlap?.silence == nil)
+
+        // Frame 30 is the inclusive end of `first` and inclusive start of
+        // `silence`, matching the previous linear-scan behavior.
+        let boundary = index.targets(playheadFrame: 30)
+        #expect(boundary?.silence?.silenceSegment.id == silence.id)
+        #expect(index.segment(id: second.id) == second)
+    }
 }

@@ -48,6 +48,7 @@ extension WhisperRecognitionSkeletonTests {
         #expect(WhisperRecognitionModelCatalog.runtimeDownloadIsSupported(for: .smallMultilingual))
         #expect(WhisperRecognitionModelCatalog.runtimeDownloadIsSupported(for: .mediumMultilingual))
         #expect(WhisperRecognitionModelCatalog.runtimeDownloadIsSupported(for: .largeMultilingual))
+        #expect(WhisperRecognitionModelCatalog.runtimeDownloadIsSupported(for: .largeV3TurboSTT2))
         #expect(WhisperRecognitionModelCatalog.descriptor(for: .mediumMultilingual)?.hasPinnedArtifactManifest == true)
         #expect(WhisperRecognitionModelCatalog.descriptor(for: .mediumMultilingual)?.expectedByteCount == 1_529_654_233)
         #expect(WhisperRecognitionModelCatalog.descriptor(for: .mediumMultilingual)?.pinnedArtifactMatches(
@@ -59,6 +60,8 @@ extension WhisperRecognitionSkeletonTests {
             byteCount: 1_529_654_233
         ) == false)
         #expect(WhisperRecognitionModelCatalog.descriptor(for: .largeMultilingual)?.runtimeVariant == "openai_whisper-large-v3-v20240930_626MB")
+        #expect(WhisperRecognitionModelCatalog.descriptor(for: .largeV3TurboSTT2)?.runtimeVariant == "openai_whisper-large-v3-v20240930_turbo_632MB")
+        #expect(!WhisperRecognitionModelCatalog.primaryDescriptors.contains { $0.id == .largeV3TurboSTT2 })
     }
 
     @Test func menuStateKeepsFixedSTT2CandidateMetadataOffByDefault() {
@@ -70,10 +73,10 @@ extension WhisperRecognitionSkeletonTests {
         #expect(candidate.sourceModelID == "openai/whisper-large-v3-turbo")
         #expect(candidate.sourceModelCardURL == "https://huggingface.co/openai/whisper-large-v3-turbo")
         #expect(candidate.sourceLicense == "mit")
-        #expect(candidate.runtimeModelID == .largeMultilingual)
-        #expect(candidate.runtimeVariant == "openai_whisper-large-v3-v20240930_626MB")
+        #expect(candidate.runtimeModelID == .largeV3TurboSTT2)
+        #expect(candidate.runtimeVariant == "openai_whisper-large-v3-v20240930_turbo_632MB")
         #expect(candidate.licenseMetadataStatus == "source_license_mit_checked_2026-06-28_release_review_required")
-        #expect(candidate.releaseGate == "candidate_metadata_only")
+        #expect(candidate.releaseGate == "internal_selective_only")
     }
 
     @Test func ensemblePlannerBlocksUnsafeModesAndAllowsHighTierSmallPairWithProof() {

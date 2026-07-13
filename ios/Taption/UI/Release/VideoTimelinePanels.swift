@@ -78,7 +78,10 @@ struct SubtitleSegmentsPanelView: View {
     let onDownloadWhisperModel: () -> Void
     let onUpdateWhisperModel: () -> Void
     let onDeleteWhisperModel: () -> Void
+    let onDownloadWhisperSTT2TurboModel: () -> Void
+    let onDeleteWhisperSTT2TurboModel: () -> Void
     let onToggleWhisperSTT2Candidate: (Bool) -> Void
+    let onToggleWhisperSTT2FullComparison: (Bool) -> Void
     let onStartWhisperRecognition: () -> Void
     let onStopWhisperRecognition: () -> Void
 
@@ -92,7 +95,10 @@ struct SubtitleSegmentsPanelView: View {
         onDownloadWhisperModel: @escaping () -> Void = {},
         onUpdateWhisperModel: @escaping () -> Void = {},
         onDeleteWhisperModel: @escaping () -> Void = {},
+        onDownloadWhisperSTT2TurboModel: @escaping () -> Void = {},
+        onDeleteWhisperSTT2TurboModel: @escaping () -> Void = {},
         onToggleWhisperSTT2Candidate: @escaping (Bool) -> Void = { _ in },
+        onToggleWhisperSTT2FullComparison: @escaping (Bool) -> Void = { _ in },
         onStartWhisperRecognition: @escaping () -> Void = {},
         onStopWhisperRecognition: @escaping () -> Void = {}
     ) {
@@ -103,7 +109,10 @@ struct SubtitleSegmentsPanelView: View {
         self.onDownloadWhisperModel = onDownloadWhisperModel
         self.onUpdateWhisperModel = onUpdateWhisperModel
         self.onDeleteWhisperModel = onDeleteWhisperModel
+        self.onDownloadWhisperSTT2TurboModel = onDownloadWhisperSTT2TurboModel
+        self.onDeleteWhisperSTT2TurboModel = onDeleteWhisperSTT2TurboModel
         self.onToggleWhisperSTT2Candidate = onToggleWhisperSTT2Candidate
+        self.onToggleWhisperSTT2FullComparison = onToggleWhisperSTT2FullComparison
         self.onStartWhisperRecognition = onStartWhisperRecognition
         self.onStopWhisperRecognition = onStopWhisperRecognition
     }
@@ -260,6 +269,7 @@ struct SubtitleSegmentsPanelView: View {
     private func globalCanvas(metrics: SubtitleSegmentsPanelLayoutMetrics) -> some View {
         SubtitleGlobalCanvasView(
             subtitles: context.subtitles,
+            subtitlesRevision: context.subtitlesRevision,
             overlappingSubtitleIDs: context.overlappingSubtitleIDs,
             videoState: context.videoState,
             playTimePublisher: context.playTimePublisher,
@@ -276,6 +286,7 @@ struct SubtitleSegmentsPanelView: View {
             onUserNavigationStarted: callbacks.onUserNavigationStarted,
             onScrubFrame: callbacks.onScrubToFrame
         )
+        .equatable()
         .frame(height: metrics.globalCanvasHeight)
         .padding(.top, -2)
         .overlay {
@@ -2113,7 +2124,7 @@ private struct WhisperRecognitionMenuButton: View {
     var body: some View {
         Menu {
             Section("Whisper Model") {
-                ForEach(WhisperRecognitionModelCatalog.descriptors, id: \.id) { descriptor in
+                ForEach(WhisperRecognitionModelCatalog.primaryDescriptors, id: \.id) { descriptor in
                     Button {
                         onSelectModel(descriptor.id)
                     } label: {

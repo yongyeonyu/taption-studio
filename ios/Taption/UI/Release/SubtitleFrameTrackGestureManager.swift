@@ -180,6 +180,8 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
     @Published var boundaryMergePauseSignature: String?
     @Published var boundaryMergePauseFrame: Int?
     @Published var boundaryMergePauseUntil: Date?
+    var boundaryDragContext: SubtitleBoundaryDragContext?
+    var boundaryDragRealRowsContext: SubtitleBoundaryDragContext?
     var boundaryDragSnapCandidateCache: SubtitleBoundarySnapCandidateCache?
     var lastBoundaryDragDiagnosticSignature: String?
     var boundaryDragAdjustmentSummary: SubtitleBoundaryDragAdjustmentSummary?

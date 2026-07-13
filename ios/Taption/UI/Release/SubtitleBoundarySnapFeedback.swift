@@ -19,19 +19,28 @@ struct SubtitleBoundarySnapFeedback: Equatable, Sendable {
         playheadFrame: Int? = nil,
         speechRanges: [WaveformSpeechRange] = [],
         cutCandidates: TimelineCutBoundaryCandidateStore = .empty,
+        context: SubtitleBoundaryDragContext? = nil,
         candidateCache: SubtitleBoundarySnapCandidateCache? = nil,
         enableMagnetSnapping: Bool = true,
         magnetSnappingStrengthStep: Int = EditorInterfaceSettings.defaultMagnetSnappingStrengthStep
     ) -> SubtitleBoundarySnapFeedback? {
         guard enableMagnetSnapping else { return nil }
-        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
-        guard let segment = subtitles.first(where: { $0.id == segmentID }) else {
+        let normalizedFPS = context?.normalizedFPS ?? FrameClockSync.normalizeFPS(fps)
+        let rows = context?.rows ?? subtitles
+        let segment = context?.rowIndexByID[segmentID].flatMap { index in
+            rows.indices.contains(index) ? rows[index] : nil
+        } ?? subtitles.first(where: { $0.id == segmentID })
+        guard let segment else {
             return nil
         }
         let segmentRange = FrameClockSync.segmentFrameRange(for: segment, fps: normalizedFPS)
         let originalFrame = edge == .start ? segmentRange.lowerBound : segmentRange.upperBound
-        let inferredTotalFrames = FrameClockSync.maxUpperFrame(for: subtitles, fps: normalizedFPS)
-        let resolvedTotalFrames = max(1, totalFrames, inferredTotalFrames, requestedFrame, originalFrame)
+        let inferredTotalFrames = context?.totalFrames
+            ?? FrameClockSync.maxUpperFrame(for: subtitles, fps: normalizedFPS)
+        // The candidate domain belongs to the immutable drag session. Keeping
+        // the volatile finger frame out of this bound lets the per-session snap
+        // candidate cache hit even when the pointer briefly moves past the end.
+        let resolvedTotalFrames = max(1, totalFrames, inferredTotalFrames, originalFrame)
         if let prioritizedPlayheadFrame = prioritizedPlayheadSnapFrame(
             requestedFrame: requestedFrame,
             originalFrame: originalFrame,
@@ -71,7 +80,7 @@ struct SubtitleBoundarySnapFeedback: Equatable, Sendable {
         )
         guard let candidate = result.candidate else {
             return resolvePreviewAttachment(
-                from: subtitles,
+                from: rows,
                 segmentID: segmentID,
                 edge: edge,
                 behavior: behavior,
