@@ -1,10 +1,26 @@
-# Frame-grid write-back leaks — apply-ready patch draft
+# Frame-grid write-back leaks — patch (implemented in source)
 
-Draft for the `Frame-grid write-back leaks (minor)` item in
-`docs/planning_queue/ACTION_ITEMS.md`. This is a **device-free draft**: the
-author has an analysis-only environment (no Xcode), so **no source file was
-touched by this draft** — `main` is left exactly as Dex sees it. Dex applies
-these edits, compiles, and runs the acceptance tests on device before landing.
+## Status: IMPLEMENTED in source — pending Dex build + device proof
+
+The patches below are now applied to `main` (authored in an analysis-only
+environment, so **build-unverified**; Dex build-gates and device-verifies before
+landing in a release). Commits:
+
+- `7c3393e61` — patch #3: additive `SubtitleSegment.updatingTiming(startFrame:endFrame:fps:)`
+- `4e667d174` — patches #1 + #2: `addSubtitleRow` + manual timing editor snap to frame grid
+- `edc2360bd` — patch #4: ripple in the frame domain on timeline-range delete **and** selected-clip gap close (two subtitle sites; waveform VAD ranges left in seconds)
+- `cbc2af45d` — acceptance tests (`SubtitleSegmentFrameGridTests`, auto-included via the TaptionTests synchronized group)
+
+Dex to-do: generic iOS + Release build, run `SubtitleSegmentFrameGridTests` and
+the VM-level checks below on the connected iPad, confirm no regression in
+add-row / manual-timing / ripple-delete / gap-close flows and 120 Hz preserved.
+
+---
+
+Original draft context (for reference). This began as a **device-free draft**:
+the author has an analysis-only environment (no Xcode). The design was validated
+against real APIs and then applied to source per the owner's direction that KPD
+edits source directly and Dex finalizes.
 
 Goal (unchanged from the finding): keep seconds-canonical storage
 (`SubtitleSegment.start/end: TimeInterval`) but stop four gen/edit paths from
@@ -152,7 +168,13 @@ scopes the four real-subtitle paths, so this is optional and can be deferred.
 
 ---
 
-## Patch #4 — ripple / gap-close (`ContentViewModel+NLEMulticlip.swift`, `recalculatedSubtitlesAfterDeletingTimelineRange` ≈1387)
+## Patch #4 — ripple / gap-close (`ContentViewModel+NLEMulticlip.swift`)
+
+Two subtitle shift sites, both fixed identically: `recalculatedSubtitlesAfterDeletingTimelineRange`
+(timeline-range delete) and `recalculatedSubtitlesAfterClosingSelectedClipGap`
+(selected-clip gap close). The waveform VAD speech-range shifts in the sibling
+`recalculatedSpeechRanges…` functions are **left in seconds** (legitimate time
+boundaries). Pattern shown once below; apply to both.
 
 The surviving-subtitle shift subtracts `removedDuration` in raw seconds, which
 preserves any sub-frame offset the source had and accumulates across repeated

@@ -732,9 +732,14 @@ Acceptance:
 
 ### Frame-grid write-back leaks (minor) — close raw-seconds paths in gen/edit
 
-> Apply-ready patch draft (device-free, source untouched):
-> `docs/planning_queue/write_back_framegrid_patch_draft.md` — exact before/after
-> for all four sites + a frame-native `updatingTiming` overload + acceptance tests.
+> **IMPLEMENTED in source — pending Dex build + device proof.** All four sites
+> snapped to the frame grid via an additive
+> `SubtitleSegment.updatingTiming(startFrame:endFrame:fps:)` seam
+> (commits `7c3393e61`, `4e667d174`, `edc2360bd`; tests `cbc2af45d`). The ripple
+> fix covers **two** subtitle sites (timeline-range delete + selected-clip gap
+> close); waveform VAD speech-range shifts are intentionally left in seconds.
+> Detail + Dex verify checklist: `docs/planning_queue/write_back_framegrid_patch_draft.md`.
+> Build-unverified (analysis-only env); Dex build-gates before landing.
 
 Frame-vs-time audit (verified): the interactive edit engine is frame-native and its
 seconds↔frame write-back round-trip is non-drifting (`time = frame/fps` is exact), but
