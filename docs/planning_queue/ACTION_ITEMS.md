@@ -512,6 +512,36 @@ Acceptance:
   small per-frame visible window and SwiftUI/document code scalar — do not
   blanket-vectorize.
 
+### Zoom-gated + load-on-settle segment materialization (owner design)
+
+Stutter grows with total subtitle-segment count. Materialize only what is on screen,
+and defer loading the rest until movement settles. Triggers are the playhead position
+and the zoom ratio (viewport transform).
+
+- **Zoom gate:** per-segment text and edit bodies load only from the triangle
+  visible-duration preset (default 8 s) through 100% zoom — the existing
+  interaction-range contract. Below the triangle, keep the read-only static overview and
+  load **no** subtitle-segment edit bodies/text/handles. From the triangle onward, text
+  becomes visible and segments materialize.
+- **Visible-window focus:** within the edit range, materialize only the segments inside
+  the current viewport window (from playhead position + zoom ratio → `[v0, v1] + margin`,
+  binary-searched over the sorted intervals). Off-window segments are not loaded.
+- **Load-on-settle:** during active pan/scroll/playhead motion, render only the visible
+  window; defer materializing newly-entered / off-window segments until motion settles
+  (debounced "movement confirmed"), so navigation stays fast. Optionally pre-warm a
+  one-screen margin.
+
+Acceptance:
+
+- Navigation/scroll stays smooth regardless of total segment count; the materialized
+  segment count is bounded by the viewport window, not the document.
+- Entering the edit range from the triangle materializes only the visible window; below
+  the triangle, materialized segment bodies = `0`.
+- During motion, off-window materialization = `0`; it completes after settle.
+- Device-max refresh held; no edit/behavior/accessibility regression.
+- Ties to the Priority 1 interaction-range contract, the accepted visible-window local
+  preview, and the "Editing/scrub performance — viewport update windowing" item above.
+
 ## Priority 2 — external/legal/account gates
 
 ### Open-source license release gate (P0 HOLD) — libVLC/SwiftVLC + Whisper notices
