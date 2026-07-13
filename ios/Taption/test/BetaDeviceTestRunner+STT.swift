@@ -239,6 +239,30 @@ extension ContentViewModel {
             try? Data("partial:\(descriptor.id.rawValue)".utf8).write(to: markerURL, options: .atomic)
             let beforeStats = Self.betaDeviceTestDirectoryStats(modelURL, fileManager: fileManager)
 
+            // The physical-device menu fixture may start with real models
+            // installed. Their directories are moved to the per-run backup
+            // above, so mirror that temporary uninstalled state in the menu
+            // snapshot as well. Otherwise production cleanup correctly refuses
+            // to delete an "installed" model and the synthetic partial marker
+            // makes every cancel assertion fail despite the real cache being
+            // safely backed up.
+            var fixtureInstalledModelIDs = whisperRecognitionMenuState.installedModelIDs
+            fixtureInstalledModelIDs.remove(descriptor.id)
+            var fixtureInstallInfos = whisperRecognitionMenuState.modelInstallInfosByID
+            fixtureInstallInfos[descriptor.id] = nil
+            whisperRecognitionMenuState = WhisperRecognitionMenuState(
+                selectedModelID: descriptor.id,
+                installedModelIDs: fixtureInstalledModelIDs,
+                modelInstallInfosByID: fixtureInstallInfos,
+                usesSTT2Candidate: whisperRecognitionMenuState.usesSTT2Candidate,
+                usesFullSTT2Comparison: whisperRecognitionMenuState.usesFullSTT2Comparison,
+                phase: .idle,
+                progressFraction: 0,
+                detailText: "Whisper ready",
+                ensembleIndicators: whisperRecognitionMenuState.ensembleIndicators
+            )
+            whisperMenuModelURLsByID[descriptor.id] = nil
+
             selectWhisperRecognitionModel(descriptor.id)
             downloadSelectedWhisperRecognitionModel()
             let downloadStarted = whisperRecognitionMenuState.phase == .downloading
@@ -458,7 +482,11 @@ extension ContentViewModel {
         //  - release build    → toggle is gated off → expect candidate OFF ("STT2 off")
         // Both are the honest, expected contract for their build; neither masks a
         // defect (a build that failed to honor the toggle it SHOULD honor still fails).
-        let stt2CandidateToggleHonored = appEnvironment.isInternalBuild
+        // STT2 is available to every internal/TestFlight control surface and
+        // intentionally does not require the separate hidden Admin Mode flag.
+        // Match the production gate used by the toggle instead of the legacy
+        // admin-only `isInternalBuild` predicate.
+        let stt2CandidateToggleHonored = showsWhisperSTT2CandidateControls
         let stt2ToggleOnPassed: Bool
         if stt2CandidateToggleHonored {
             stt2ToggleOnPassed = whisperRecognitionMenuState.usesSTT2Candidate
