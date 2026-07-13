@@ -732,6 +732,10 @@ Acceptance:
 
 ### Frame-grid write-back leaks (minor) — close raw-seconds paths in gen/edit
 
+> Apply-ready patch draft (device-free, source untouched):
+> `docs/planning_queue/write_back_framegrid_patch_draft.md` — exact before/after
+> for all four sites + a frame-native `updatingTiming` overload + acceptance tests.
+
 Frame-vs-time audit (verified): the interactive edit engine is frame-native and its
 seconds↔frame write-back round-trip is non-drifting (`time = frame/fps` is exact), but
 the canonical stored type is seconds (`SubtitleSegment.start/end: TimeInterval`; frames
