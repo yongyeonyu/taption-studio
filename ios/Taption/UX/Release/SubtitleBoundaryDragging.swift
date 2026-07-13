@@ -159,7 +159,10 @@ enum SubtitleBoundaryAdjustment {
     ) -> Set<SubtitleBoundaryHandleKey> {
         let normalizedFPS = FrameClockSync.normalizeFPS(fps)
         let rows = SubtitleTimelineRows.renumber(subtitles)
-        let ranges = overrideFrameRanges ?? frameRangesByID(from: rows, fps: normalizedFPS)
+        var ranges = frameRangesByID(from: rows, fps: normalizedFPS)
+        if let overrideFrameRanges {
+            ranges.merge(overrideFrameRanges) { _, preview in preview }
+        }
         var keys: Set<SubtitleBoundaryHandleKey> = []
         for index in rows.indices {
             let segmentID = rows[index].id
@@ -394,4 +397,18 @@ struct ResolvedFrameAdjustment {
     let ranges: [UUID: SubtitleBoundaryFrameRange]
     var deletedIDs: Set<UUID> = []
     let didAdjust: Bool
+}
+
+enum SubtitleDragPreviewOverlay {
+    static func changedFrameRanges(
+        source: [UUID: SubtitleBoundaryFrameRange],
+        preview: [UUID: SubtitleBoundaryFrameRange]
+    ) -> [UUID: SubtitleBoundaryFrameRange] {
+        var overlay: [UUID: SubtitleBoundaryFrameRange] = [:]
+        overlay.reserveCapacity(min(preview.count, 8))
+        for (segmentID, previewRange) in preview where source[segmentID] != previewRange {
+            overlay[segmentID] = previewRange
+        }
+        return overlay
+    }
 }

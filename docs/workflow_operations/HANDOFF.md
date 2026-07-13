@@ -29,6 +29,16 @@ evidence surfaces.
 
 2026-07-13:
 
+- Current source fixes the remaining iPhone STT2 TestFlight visibility cause:
+  receipt URL classification no longer waits for a materialized file, and a
+  verified StoreKit sandbox AppTransaction asynchronously unlocks the internal
+  controls. Production remains fail-closed. It also completes the accepted
+  local-preview phase for boundary/segment/selection moves: full ranges stay in
+  one immutable gesture context, SwiftUI receives only changed rows/neighbors,
+  release commits once and cancellation has zero document/undo mutation.
+- `docs/optimize2.md` was reconciled and deleted. The seven unprofiled axes now
+  live only in `docs/planning_queue/ACTION_ITEMS.md`; local analyzer/audit tests
+  pass, while physical performance and behavior gates remain open.
 - Current `01.02.20 (252)` source separates STT2 availability from hidden
   Admin Mode: the internal/TestFlight channel shows and permits the Turbo
   download/toggles on iPhone and iPad, while public App Store builds remain
@@ -102,22 +112,18 @@ evidence surfaces.
   confirm global canvas/timeline/editor synchronization, exported SRT overlap
   count `0`, and one completion composition rebuild. Final Cut validation is
   deferred by owner direction.
-- Owner accepted the next performance design, but it is not implemented:
-  gesture begin captures an immutable full-document snapshot and ordered
-  indexes; drag/move/resize ticks update only a visible-window local preview;
-  release performs one global reconciliation/document publish/undo/autosave;
-  cancel produces zero document mutation. Long-running analysis keeps resolved
-  cut records incrementally durable while offscreen derived layout and
-  composition work is coalesced.
+- The accepted performance design is implemented for boundary, segment and
+  selection moves: gesture begin captures an immutable full-document range
+  snapshot and ordered indexes; ticks publish only a changed-row/neighbor local
+  preview; release performs one global reconciliation/document
+  publish/undo/autosave; cancel produces zero document mutation. Long-running
+  analysis keeps resolved cut records incrementally durable while offscreen
+  derived layout and composition work is coalesced.
 - Prefer contiguous arrays, binary-searchable frame ranges, ID dictionaries and
   retained viewport caches for editor state. Use Accelerate/SIMD only for
   measured pixel/audio numeric kernels; do not blanket-vectorize SwiftUI or
   document mutation code.
-- Next owners are
-  `SubtitleFrameTrackGestureManager+Drag.swift`,
-  `ContentViewModel+SubtitleDrag.swift`, `SubtitleBoundaryDragging.swift`,
-  `SubtitleSegmentMergeProposal.swift`, `ContentViewModel+NLEMulticlip.swift`
-  and `SubtitleFrameTrackView.swift`. Acceptance gates and metrics are recorded
+- Remaining physical acceptance owners and metrics are recorded
   at the top of `docs/planning_queue/ACTION_ITEMS.md`.
 
 2026-07-07:

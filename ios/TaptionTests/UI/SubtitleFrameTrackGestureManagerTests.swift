@@ -1160,6 +1160,50 @@ struct SubtitleFrameTrackGestureManagerTests {
         #expect(manager.segmentMoveInsertionCursorRange?.endFrame == 90)
     }
 
+    @Test func boundaryDragPublishesOnlyLocalizedPreviewOverlayForLargeDocument() {
+        let manager = SubtitleFrameTrackGestureManager()
+        let subtitles = (0..<100).map { index in
+            SubtitleSegment(
+                index: index + 1,
+                start: Double(index),
+                end: Double(index + 1),
+                text: "Row \(index + 1)"
+            )
+        }
+        let current = subtitles[49]
+        let videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 100,
+            currentFrame: 0,
+            totalFrames: 3_000,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "large-preview.mp4"
+        )
+
+        manager.beginBoundaryDrag(
+            segmentID: current.id,
+            edge: .end,
+            behavior: .pairedBoundary,
+            subtitles: subtitles,
+            videoState: videoState
+        )
+        manager.updateBoundaryDrag(
+            segmentID: current.id,
+            edge: .end,
+            behavior: .pairedBoundary,
+            targetFrame: 1_515,
+            subtitles: subtitles,
+            videoState: videoState,
+            totalFrames: 3_000,
+            enableMagnetSnapping: false
+        )
+
+        #expect(manager.dragPreviewSourceFrameRanges?.count == 100)
+        #expect(manager.boundaryDragAdjustmentSummary?.dragPreviewScheduleCount == 1)
+        #expect(manager.boundaryDragAdjustmentSummary?.dragPreviewScheduledRangeCountMax == 2)
+    }
+
     @Test func boundaryMoveUsesLeadingInsertionCursorWhenStartHandleDragsLeft() {
         let manager = SubtitleFrameTrackGestureManager()
         let current = SubtitleSegment(index: 1, start: 1.0, end: 2.0, text: "Current")

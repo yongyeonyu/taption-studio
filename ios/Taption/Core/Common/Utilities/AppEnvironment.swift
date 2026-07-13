@@ -1,4 +1,5 @@
 import Foundation
+import StoreKit
 
 enum AppChannel: String, Sendable {
     case release
@@ -62,10 +63,24 @@ struct AppEnvironment: Equatable, Sendable {
     private nonisolated static func hasTestFlightSandboxReceipt(
         bundle: Bundle = .main
     ) -> Bool {
-        let sandboxReceiptURL = bundle.bundleURL
-            .appendingPathComponent("StoreKit", isDirectory: true)
-            .appendingPathComponent("sandboxReceipt", isDirectory: false)
-        return FileManager.default.fileExists(atPath: sandboxReceiptURL.path)
+        isTestFlightSandboxReceiptURL(bundle.appStoreReceiptURL)
+    }
+
+    nonisolated static func isTestFlightSandboxReceiptURL(_ url: URL?) -> Bool {
+        url?.lastPathComponent == "sandboxReceipt"
+    }
+
+    nonisolated static func hasVerifiedTestFlightAppTransaction() async -> Bool {
+        do {
+            switch try await AppTransaction.shared {
+            case .verified(let transaction):
+                return transaction.environment == .sandbox
+            case .unverified:
+                return false
+            }
+        } catch {
+            return false
+        }
     }
 
     nonisolated var isInternalBuild: Bool {

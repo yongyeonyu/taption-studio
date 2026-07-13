@@ -10,6 +10,11 @@ extension SubtitleFrameTrackGestureManager {
         activeSegmentMoveDragKey = "\(segmentID.uuidString)-center"
         segmentMoveFrameSmoother.reset(anchorFrame: anchorFrame)
         segmentMoveOriginalSubtitles = subtitles
+        segmentMoveContext = SubtitleBoundaryAdjustment.dragContext(
+            from: subtitles,
+            fps: videoState.normalizedFPS,
+            totalFrames: videoState.totalFrames
+        )
         lastSegmentMoveResolution = nil
         lastSegmentMoveDiagnosticSignature = nil
         applySegmentMoveInsertionCursorFrame(anchorFrame)
@@ -63,8 +68,12 @@ extension SubtitleFrameTrackGestureManager {
         )
         lastSegmentMoveResolution = (segmentID: segmentID, resolution: resolution)
         segmentMoveSuppressesGapCandidateAttachment = resolution.suppressesGapCandidateAttachment
-        applyBoundaryPreviewFrameRanges(resolution.movedFrameRanges)
-        dragPreviewClock.scheduleBoundaryFrameRanges(resolution.movedFrameRanges)
+        let previewOverlay = SubtitleDragPreviewOverlay.changedFrameRanges(
+            source: segmentMoveContext?.ranges ?? [:],
+            preview: resolution.movedFrameRanges
+        )
+        applyBoundaryPreviewFrameRanges(previewOverlay)
+        dragPreviewClock.scheduleBoundaryFrameRanges(previewOverlay)
         applySegmentMoveInsertionCursorFrame(resolution.cursorFrame)
         applySegmentMoveInsertionCursorRange(resolution.cursorRange)
         applyBoundarySnapFeedback(resolution.snapFeedback)
@@ -81,6 +90,7 @@ extension SubtitleFrameTrackGestureManager {
         fields["cursor_frame"] = .int(resolution.cursorFrame)
         fields["direction"] = .string(Self.moveDirectionName(resolution.direction))
         fields["moved_range_count"] = .int(resolution.movedFrameRanges.count)
+        fields["preview_overlay_range_count"] = .int(previewOverlay.count)
         fields["suppresses_gap_candidate_attachment"] = .bool(resolution.suppressesGapCandidateAttachment)
         fields["enable_magnet_snapping"] = .bool(enableMagnetSnapping)
         fields["magnet_snapping_strength_step"] = .int(magnetSnappingStrengthStep)
@@ -157,6 +167,7 @@ extension SubtitleFrameTrackGestureManager {
             activeSegmentMoveDragKey = nil
             activeBoundarySnapFeedback = nil
             segmentMoveOriginalSubtitles = nil
+            segmentMoveContext = nil
             segmentMoveInsertionCursorFrame = nil
             segmentMoveInsertionCursorRange = nil
             segmentMoveSuppressesGapCandidateAttachment = false
@@ -179,11 +190,14 @@ extension SubtitleFrameTrackGestureManager {
         enableMagnetSnapping: Bool,
         magnetSnappingStrengthStep: Int
     ) -> SubtitleSegmentMoveResolution {
-        let sourceRows = SubtitleTimelineRows.renumber(source)
-        let sourceFrameRanges = SubtitleBoundaryAdjustment.frameRangesByID(
-            from: sourceRows,
-            fps: fps
-        )
+        let moveContext = segmentMoveContext
+            ?? SubtitleBoundaryAdjustment.dragContext(
+                from: source,
+                fps: fps,
+                totalFrames: totalFrames
+            )
+        let sourceRows = moveContext.rows
+        let sourceFrameRanges = moveContext.ranges
         guard let segment = source.first(where: { $0.id == segmentID }) else {
             let fallbackFrame = FrameClockSync.clampedFrame(targetStartFrame, totalFrames: totalFrames)
             let fallbackRange = SubtitleBoundaryFrameRange(
@@ -246,6 +260,7 @@ extension SubtitleFrameTrackGestureManager {
             targetStartFrame: commitTargetStartFrame,
             fps: fps,
             totalFrames: totalFrames,
+            context: moveContext,
             enableMagnetSnapping: false,
             magnetSnappingStrengthStep: magnetSnappingStrengthStep
         )
@@ -437,6 +452,7 @@ extension SubtitleFrameTrackGestureManager {
             activeSegmentMoveDragKey = nil
             activeBoundarySnapFeedback = nil
             segmentMoveOriginalSubtitles = nil
+            segmentMoveContext = nil
             segmentMoveInsertionCursorFrame = nil
             segmentMoveInsertionCursorRange = nil
             segmentMoveSuppressesGapCandidateAttachment = false
@@ -458,6 +474,11 @@ extension SubtitleFrameTrackGestureManager {
         activeSelectionMoveDragKey = "\(selection.anchorSegmentID.uuidString)-selection"
         selectionMoveFrameSmoother.reset(anchorFrame: selection.startFrame)
         selectionMoveOriginalSubtitles = subtitles
+        selectionMoveContext = SubtitleBoundaryAdjustment.dragContext(
+            from: subtitles,
+            fps: videoState.normalizedFPS,
+            totalFrames: videoState.totalFrames
+        )
         lastSelectionMoveDiagnosticSignature = nil
         segmentMovePauseLock.reset()
         dragPreviewClock.beginInteraction()
@@ -502,6 +523,7 @@ extension SubtitleFrameTrackGestureManager {
             targetStartFrame: smoothedTargetStartFrame,
             fps: videoState.normalizedFPS,
             totalFrames: totalFrames,
+            context: selectionMoveContext,
             enableMagnetSnapping: enableMagnetSnapping,
             magnetSnappingStrengthStep: magnetSnappingStrengthStep
         )
@@ -532,6 +554,7 @@ extension SubtitleFrameTrackGestureManager {
                 targetStartFrame: effectiveTargetStartFrame,
                 fps: videoState.normalizedFPS,
                 totalFrames: totalFrames,
+                context: selectionMoveContext,
                 enableMagnetSnapping: enableMagnetSnapping,
                 magnetSnappingStrengthStep: magnetSnappingStrengthStep
             )
@@ -551,8 +574,12 @@ extension SubtitleFrameTrackGestureManager {
             totalFrames: totalFrames,
             enableMagnetSnapping: enableMagnetSnapping
         )
-        applyBoundaryPreviewFrameRanges(movedFrameRanges)
-        dragPreviewClock.scheduleBoundaryFrameRanges(movedFrameRanges)
+        let previewOverlay = SubtitleDragPreviewOverlay.changedFrameRanges(
+            source: selectionMoveContext?.ranges ?? [:],
+            preview: movedFrameRanges
+        )
+        applyBoundaryPreviewFrameRanges(previewOverlay)
+        dragPreviewClock.scheduleBoundaryFrameRanges(previewOverlay)
         applySegmentMoveInsertionCursorFrame(insertionCursorFrame)
         let selectionMinStart = movedFrameRanges.values.map(\.startFrame).min() ?? effectiveTargetStartFrame
         let fallbackSelectionDurationFrames = max(1, selection.endFrame - selection.startFrame)
@@ -565,6 +592,7 @@ extension SubtitleFrameTrackGestureManager {
         fields["effective_target_start_frame"] = .int(effectiveTargetStartFrame)
         fields["insertion_cursor_frame"] = .int(insertionCursorFrame)
         fields["moved_range_count"] = .int(movedFrameRanges.count)
+        fields["preview_overlay_range_count"] = .int(previewOverlay.count)
         fields["enable_magnet_snapping"] = .bool(enableMagnetSnapping)
         fields["magnet_snapping_strength_step"] = .int(magnetSnappingStrengthStep)
         fields.merge(AutomationLogger.snapFields(prefix: "requested_snap", feedback: requestedSnapFeedback), uniquingKeysWith: { _, new in new })
@@ -638,6 +666,7 @@ extension SubtitleFrameTrackGestureManager {
             activeSelectionMoveDragKey = nil
             activeBoundarySnapFeedback = nil
             selectionMoveOriginalSubtitles = nil
+            selectionMoveContext = nil
             segmentMoveInsertionCursorFrame = nil
             segmentMoveInsertionCursorRange = nil
             lastSelectionMoveDiagnosticSignature = nil
@@ -664,6 +693,7 @@ extension SubtitleFrameTrackGestureManager {
             activeSelectionMoveDragKey = nil
             activeBoundarySnapFeedback = nil
             selectionMoveOriginalSubtitles = nil
+            selectionMoveContext = nil
             segmentMoveInsertionCursorFrame = nil
             segmentMoveInsertionCursorRange = nil
             lastSelectionMoveDiagnosticSignature = nil

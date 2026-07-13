@@ -1123,10 +1123,11 @@ struct SubtitleFrameTrackView: View, Equatable {
                 : gestureManager.boundaryDragPreviewFrameRanges
             let sourceFrameRangesForPreviewComparison: [UUID: SubtitleBoundaryFrameRange] = {
                 guard activeDragPreviewFrameRanges != nil else { return [:] }
-                return SubtitleBoundaryAdjustment.frameRanges(
-                    from: displaySubtitles,
-                    fps: context.videoState.normalizedFPS
-                )
+                return gestureManager.dragPreviewSourceFrameRanges
+                    ?? SubtitleBoundaryAdjustment.frameRanges(
+                        from: displaySubtitles,
+                        fps: context.videoState.normalizedFPS
+                    )
             }()
             let renderedBoundaryDragAdjustedSegmentIDs = changedSegmentIDs(
                 sourceFrameRanges: sourceFrameRangesForPreviewComparison,

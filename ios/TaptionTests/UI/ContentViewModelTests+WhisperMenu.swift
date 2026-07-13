@@ -557,6 +557,20 @@ extension ContentViewModelTests {
         #expect(model.whisperRecognitionMenuState.compactEnsembleStatusText == "STT1 off · STT2 queued · VAD on")
     }
 
+    @Test func whisperMenuShowsSTT2AfterVerifiedTestFlightFallback() async {
+        let model = ContentViewModel(
+            previewMode: false,
+            appEnvironment: AppEnvironment(environment: ["AISS_APP_CHANNEL": "release"])
+        )
+        #expect(!model.showsWhisperSTT2CandidateControls)
+
+        await model.refreshWhisperSTT2DistributionAccess { true }
+
+        #expect(model.showsWhisperSTT2CandidateControls)
+        model.setWhisperRecognitionSTT2CandidateEnabled(true)
+        #expect(model.whisperRecognitionMenuState.usesSTT2Candidate)
+    }
+
     @Test func whisperMenuStartShowsProgressAndVADOnImmediately() {
         var startedFields: [[String: AutomationLogValue]] = []
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in

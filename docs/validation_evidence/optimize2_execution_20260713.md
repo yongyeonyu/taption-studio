@@ -18,6 +18,11 @@
 - Cut-boundary image callbacks use an autorelease pool and one lock-protected
   reusable 32x18 bitmap context/buffer. Final sample sorting occurs once at
   completion instead of after every callback.
+- The follow-up interaction phase keeps one immutable full frame-range context
+  for boundary, segment and selection moves, but exposes only changed rows and
+  directly affected neighbors to the display-link preview overlay. Release
+  still performs one document reconciliation/commit; cancellation discards the
+  overlay without changing document state or undo depth.
 
 ## AI Subtitle Studio visual grouping parity
 
@@ -53,6 +58,16 @@ Taption now applies the same contract to the retained static timeline surface:
 - The convenience simulator build script reached link but its x86_64 route
   cannot link the arm64-only WebRTC APM XCFramework. The arm64 focused test run
   and generic iOS build are the applicable proof surfaces.
+- Follow-up local-preview focused iPhone simulator tests: PASS. They cover a
+  100-row localized overlay, partial overlay/source merging, segment and
+  selection moves, one-commit semantics and cancellation with zero model/undo
+  mutation.
+  - logs: `ios/Reports/Logs/stt2-local-preview-focused-tests.log`,
+    `ios/Reports/Logs/local-preview-move-adjacent-tests.log`
+- Project-open/export/cache-lane local analyzer tests: `45/45 PASS`;
+  `ios/Reports/Logs/optimize2-migrated-local-analyzers-tests.log`.
+- Post-follow-up generic iOS build: PASS;
+  `ios/Reports/Logs/stt2-optimize2-local-preview-generic-build.log`.
 
 ## Open physical evidence
 
@@ -62,3 +77,11 @@ Taption now applies the same contract to the retained static timeline surface:
   Clip Analysis visual/performance proof.
 - Device maximum refresh must remain unchanged; no source policy in this batch
   changes the display refresh rate.
+
+## Remaining profile-first axes
+
+Launch/first-caption, document I/O, undo memory, export/burn-in, lifecycle,
+Observation/Combine fan-out and precise cache invalidation were moved to the
+sole live queue in `docs/planning_queue/ACTION_ITEMS.md`. The standalone
+`docs/optimize2.md` was removed after its completed findings and device runbook
+were reconciled with this evidence and the queue.

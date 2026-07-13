@@ -137,13 +137,13 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   plus generic iOS build, pass. Focused iPhone 16 and iPad Air 11-inch (M4)
   simulator UI tests both confirm read-only -> triangle editing -> read-only.
 
-#### Next implementation — visible-window local preview, single release commit
+#### Visible-window local preview — source phase complete, physical A/B open
 
-- Status: DESIGN ACCEPTED BY OWNER. Optimize2 phase 1 is implemented: boundary
-  drag captures and reuses immutable sorted rows/frame ranges/ID indexes and one
-  snap cache; volatile requested frames no longer invalidate that cache, and
-  drag diagnostics are lazy. The broader visible-window overlay and one global
-  release reconciliation remain the next implementation phase.
+- Current source completes the non-device implementation phase. Boundary drag,
+  whole-segment move and multi-selection move capture one immutable source
+  context, keep full reconciliation ranges private to the gesture manager and
+  publish only the changed row/neighbor frame ranges to the SwiftUI preview
+  clock. The full subtitle document remains unchanged until release.
 - Goal: during subtitle boundary drag, whole-segment move and length adjustment,
   update only the visible viewport plus the directly affected neighboring rows.
   Do not republish the full subtitle document or rebuild global derived surfaces
@@ -169,6 +169,12 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   11-inch (M4) simulator focused runtime/source tests `3/3 PASS` and generic iOS
   build PASS. Current-session representative large-project physical proof stays
   OPEN because no iPad/iPhone is connected.
+- Local-preview proof: focused iPhone simulator policy/manager/model tests cover
+  a 100-row document, segment move, selection move, commit and cancellation.
+  The scheduled preview overlay is limited to the changed rows while the
+  immutable source context retains the complete range map. Cancellation keeps
+  the document and undo depth unchanged. Final counts and build evidence are in
+  `docs/validation_evidence/optimize2_execution_20260713.md`.
 - Data-structure policy: prefer contiguous arrays, binary search over ordered
   frame ranges, ID dictionaries and retained viewport caches. Use Accelerate /
   SIMD only for measured numeric kernels; do not blanket-vectorize SwiftUI or
@@ -344,6 +350,35 @@ dominant cost and a measured candidate improves it.
   without changing direct-touch behavior.
 - Acceptance includes gesture correctness, popup/snap behavior and zero model
   mutation on cancellation.
+
+#### 6. Profile-first optimization axes
+
+These remaining `optimize2.md` axes are now owned only by this queue. Do not
+implement speculative rewrites before the named measurement identifies a real
+cost; local analyzers and source tests may prepare the gate, but physical
+latency, thermal and peak-RSS claims remain device evidence.
+
+1. Launch and first-caption latency: measure cold launch and first Whisper
+   result, then defer only the initializer/model work shown on the critical
+   path.
+2. Document I/O: profile autosave and large FCPXML/assets save/open; consider
+   debounce, incremental serialization and background atomic write only after
+   full-rewrite cost is demonstrated.
+3. Undo/redo memory: measure retained history on a large project before moving
+   any remaining full snapshots to command/diff storage.
+4. Export/burn-in: profile Core Image passes, compositing and hardware encode;
+   keep export truth unchanged and retain the AV1 reader/writer external gate.
+5. App lifecycle: measure timers, cache residency and speculative prefetch
+   across inactive/background transitions before adding release/pause policy.
+6. Observation/Combine graph: count publisher fan-out and body invalidations,
+   then coalesce only proven storms and retain progressive recognition updates.
+7. Precise cache invalidation: instrument broad revision changes and narrow
+   only keys that are proven to trigger unrelated recomputation.
+
+Current non-device execution closes the highest-priority preview mutation path;
+the repository already provides project-open/export analyzers and focused
+source tests for later gates. None of the seven axes has enough current-session
+measurement to justify another implementation in this batch.
 
 #### Retained evidence
 

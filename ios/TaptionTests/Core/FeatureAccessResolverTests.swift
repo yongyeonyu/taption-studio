@@ -48,6 +48,20 @@ struct FeatureAccessResolverTests {
         )
     }
 
+    @Test func appEnvironmentRecognizesSandboxReceiptURLBeforeReceiptFileExists() {
+        #expect(
+            AppEnvironment.isTestFlightSandboxReceiptURL(
+                URL(fileURLWithPath: "/private/app/StoreKit/sandboxReceipt")
+            )
+        )
+        #expect(
+            !AppEnvironment.isTestFlightSandboxReceiptURL(
+                URL(fileURLWithPath: "/private/app/StoreKit/receipt")
+            )
+        )
+        #expect(!AppEnvironment.isTestFlightSandboxReceiptURL(nil))
+    }
+
     @Test func whenFeatureIsNotVisibleThenAccessStateIsHidden() {
         let appEnv = AppEnvironment(environment: ["AISS_APP_CHANNEL": "release"])
         let productManager = ProductManager(appEnvironment: appEnv, defaults: UserDefaults.standard)

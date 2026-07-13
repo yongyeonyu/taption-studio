@@ -231,6 +231,9 @@ struct ContentView: View {
             adConsentManager.refreshConsentStatusIfNeeded()
         }
         model.onAppear()
+        Task {
+            await model.refreshWhisperSTT2DistributionAccess()
+        }
         model.checkPhotoLibraryAccessAtLaunchIfNeeded()
         applyAppUILanguage(currentAppLanguage)
         presentForcedHelpIfNeeded()

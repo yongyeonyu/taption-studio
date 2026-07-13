@@ -322,9 +322,7 @@ final class ContentViewModel: ObservableObject {
     @Published var monetizationState: MonetizationState
     @Published var featureAccessSnapshot: FeatureAccessSnapshot
     @Published var internalBuildConfiguration: InternalBuildConfiguration?
-    var showsWhisperSTT2CandidateControls: Bool {
-        appEnvironment.supportsInternalBuildControls
-    }
+    @Published private(set) var showsWhisperSTT2CandidateControls: Bool
     @Published var requestedPremiumFeaturePrompt: PremiumFeature?
     @Published var premiumProductPresentation: RemoveAdsProductPresentation
     @Published var isLaunchInterstitialBlocking = false
@@ -831,6 +829,7 @@ final class ContentViewModel: ObservableObject {
                 accessMode: resolvedMonetizationManager.accessMode
             )
             : nil
+        self.showsWhisperSTT2CandidateControls = appEnvironment.supportsInternalBuildControls
         self.premiumProductPresentation = .unavailable
         self.subtitleStyleSettings = initialSubtitleStyleSettings
         self.savedSubtitleStyleBaseline = initialSubtitleStyleSettings
@@ -1667,6 +1666,36 @@ final class ContentViewModel: ObservableObject {
         #endif
         prewarmSelectedWhisperRecognitionModelForEditorReady(environment: betaDeviceTestEnvironment)
         sweepStaleTemporaryArtifactsOnceAtLaunch()
+    }
+
+    func refreshWhisperSTT2DistributionAccess(
+        resolver: @escaping @Sendable () async -> Bool = {
+            await AppEnvironment.hasVerifiedTestFlightAppTransaction()
+        }
+    ) async {
+        guard !showsWhisperSTT2CandidateControls else { return }
+        let isVerifiedTestFlight = await resolver()
+        guard isVerifiedTestFlight else {
+            logAutomation(
+                "whisper_stt2_distribution_access_resolved",
+                fields: [
+                    "allowed": .bool(false),
+                    "app_channel": .string(appEnvironment.channel.rawValue),
+                    "source": .string("verified_app_transaction")
+                ]
+            )
+            return
+        }
+
+        showsWhisperSTT2CandidateControls = true
+        logAutomation(
+            "whisper_stt2_distribution_access_resolved",
+            fields: [
+                "allowed": .bool(true),
+                "app_channel": .string(appEnvironment.channel.rawValue),
+                "source": .string("verified_app_transaction")
+            ]
+        )
     }
 
     /// Reclaims orphaned video-transcode artifacts left in the temporary workspace

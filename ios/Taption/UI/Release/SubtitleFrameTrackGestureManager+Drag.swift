@@ -39,8 +39,8 @@ extension SubtitleFrameTrackGestureManager {
                 totalFrames: videoState.totalFrames
             )
         let previewFrameRanges = isContinuingSameBoundaryDrag
-            ? (boundaryDragPreviewFrameRanges ?? dragContext.ranges)
-            : dragContext.ranges
+            ? (boundaryDragPreviewFrameRanges ?? [:])
+            : [:]
         callbacks?.onCancelSubtitleSelectionMove()
         activeBoundaryDragKey = "\(segmentID.uuidString)-\(edge.rawValue)-\(behavior.rawValue)"
         activeBoundaryMergePreview = nil
@@ -252,12 +252,16 @@ extension SubtitleFrameTrackGestureManager {
             magnetSnappingStrengthStep: magnetSnappingStrengthStep
         )
         recordBoundaryAdjustedFrameRanges(startedAt: adjustedFrameRangesStarted)
-        let previewFrameRanges = SubtitleSegmentMergeProposal.previewFrameRangesRestoringCoveredSegment(
+        let resolvedPreviewFrameRanges = SubtitleSegmentMergeProposal.previewFrameRangesRestoringCoveredSegment(
             proposal: proposal,
             previewFrameRanges: adjustedFrameRanges,
             from: source,
             fps: videoState.normalizedFPS,
             originalFrameRanges: boundaryDragContext?.ranges
+        )
+        let previewFrameRanges = SubtitleDragPreviewOverlay.changedFrameRanges(
+            source: boundaryDragContext?.ranges ?? [:],
+            preview: resolvedPreviewFrameRanges
         )
         if behavior == .singleEdgeMove {
             let previewRange = previewFrameRanges[segmentID]
@@ -365,7 +369,7 @@ extension SubtitleFrameTrackGestureManager {
         guard behavior != .singleEdgeMove else { return }
         guard previewFrameRanges != boundaryDragPreviewFrameRanges else { return }
         recordBoundaryPreviewFrameRangesChanged()
-        recordBoundaryDragPreviewSchedule()
+        recordBoundaryDragPreviewSchedule(rangeCount: previewFrameRanges.count)
         dragPreviewClock.scheduleBoundaryFrameRanges(previewFrameRanges)
     }
 
@@ -1136,8 +1140,8 @@ private extension SubtitleFrameTrackGestureManager {
         boundaryDragAdjustmentSummary?.recordPreviewFrameRangesChanged()
     }
 
-    func recordBoundaryDragPreviewSchedule() {
-        boundaryDragAdjustmentSummary?.recordDragPreviewSchedule()
+    func recordBoundaryDragPreviewSchedule(rangeCount: Int) {
+        boundaryDragAdjustmentSummary?.recordDragPreviewSchedule(rangeCount: rangeCount)
     }
 
     func emitBoundaryAdjustmentSummary(status: String) {

@@ -47,6 +47,7 @@ struct SubtitleBoundaryDragAdjustmentSummary {
     var snapCandidateCacheCutCandidateCount = 0
     var previewFrameRangesChangedCount = 0
     var dragPreviewScheduleCount = 0
+    var dragPreviewScheduledRangeCountMax = 0
 
     init(
         segmentID: UUID,
@@ -121,8 +122,9 @@ struct SubtitleBoundaryDragAdjustmentSummary {
         previewFrameRangesChangedCount += 1
     }
 
-    mutating func recordDragPreviewSchedule() {
+    mutating func recordDragPreviewSchedule(rangeCount: Int) {
         dragPreviewScheduleCount += 1
+        dragPreviewScheduledRangeCountMax = max(dragPreviewScheduledRangeCountMax, rangeCount)
     }
 
     func fields(status: String) -> [String: AutomationLogValue] {
@@ -158,6 +160,7 @@ struct SubtitleBoundaryDragAdjustmentSummary {
             "snap_candidate_cache_owner": .string("boundary_drag_session"),
             "preview_frame_ranges_changed_count": .int(previewFrameRangesChangedCount),
             "drag_preview_schedule_count": .int(dragPreviewScheduleCount),
+            "drag_preview_scheduled_range_count_max": .int(dragPreviewScheduledRangeCountMax),
             "current_session_marker": .bool(true),
             "status": .string(status)
         ]
@@ -196,12 +199,14 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
     @Published var segmentMoveSuppressesGapCandidateAttachment = false
     var lastSegmentMoveResolution: (segmentID: UUID, resolution: SubtitleSegmentMoveResolution)?
     var lastSegmentMoveDiagnosticSignature: String?
+    var segmentMoveContext: SubtitleBoundaryDragContext?
 
     // Selection Move
     @Published var activeSelectionMoveDragKey: String?
     @Published var selectionMoveFrameSmoother = SubtitleDragFrameSmoother.wholeSegmentMove()
     @Published var selectionMoveOriginalSubtitles: [SubtitleSegment]?
     var lastSelectionMoveDiagnosticSignature: String?
+    var selectionMoveContext: SubtitleBoundaryDragContext?
 
     // Long Press & Drag Selection
     @Published var activeSegmentLongPressSelectionAction: SubtitleSegmentSelectionActionState?
@@ -247,6 +252,19 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
     func dragSegmentID(from key: String?) -> UUID? {
         guard let key, key.count >= 36 else { return nil }
         return UUID(uuidString: String(key.prefix(36)))
+    }
+
+    var dragPreviewSourceFrameRanges: [UUID: SubtitleBoundaryFrameRange]? {
+        if activeBoundaryDragKey != nil {
+            return boundaryDragContext?.ranges
+        }
+        if activeSegmentMoveDragKey != nil {
+            return segmentMoveContext?.ranges
+        }
+        if activeSelectionMoveDragKey != nil {
+            return selectionMoveContext?.ranges
+        }
+        return nil
     }
 
     func pinnedSegmentIDs(activeSubtitleID: UUID?, selectedSubtitleID: UUID?, editingSubtitleID: UUID?, subtitleSelectionMoveState: SubtitleSegmentSelectionActionState?) -> Set<UUID> {

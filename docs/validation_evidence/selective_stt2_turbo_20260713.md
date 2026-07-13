@@ -54,6 +54,16 @@ Date: `2026-07-13`
   Log: `ios/Reports/Logs/stt2-testflight-visibility-iphone-tests.log`.
 - Post-fix generic iOS build: PASS.
   Log: `ios/Reports/Logs/stt2-testflight-visibility-generic-build.log`.
+- The `01.02.20 (252)` iPhone screenshot disproved the first TestFlight
+  visibility assumption: checking for an already materialized sandbox receipt
+  file can be false on launch even for the TestFlight binary. Current source
+  first recognizes the bundle receipt URL name without requiring the file and
+  then resolves verified `StoreKit.AppTransaction.environment == .sandbox`
+  asynchronously. Production transactions and public Release actions remain
+  fail-closed.
+- Receipt/channel plus async verified-transaction and Auto Caption visibility
+  focused iPhone simulator tests: PASS.
+  Log: `ios/Reports/Logs/stt2-testflight-storekit-fallback-iphone-tests.log`.
 
 ## Open physical proof
 

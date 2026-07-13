@@ -69,4 +69,22 @@ struct ContentViewModelDragTransactionTests {
         model.undoSubtitleEdit()
         #expect(model.subtitles == [previous, current, next])
     }
+
+    @Test func boundaryDragCancellationDiscardsSessionWithoutDocumentMutation() {
+        let model = ContentViewModel(previewMode: false)
+        let left = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Left")
+        let right = SubtitleSegment(index: 2, start: 1.0, end: 2.0, text: "Right")
+        model.subtitles = [left, right]
+
+        model.beginSubtitleBoundaryDrag(
+            segmentID: left.id,
+            edge: .end,
+            behavior: .singleEdge
+        )
+        model.cancelSubtitleBoundaryDrag()
+
+        #expect(model.subtitles == [left, right])
+        #expect(model.canUndoSubtitleEdit == false)
+        #expect(model.timelineDragSession == nil)
+    }
 }

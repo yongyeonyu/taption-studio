@@ -28,6 +28,9 @@
   references now share the same live queue owner.
 - Historical release notes retain their original wording; current documentation
   no longer depends on the deleted path.
+- The completed Optimize2 findings and device runbook were reconciled into
+  retained evidence and this queue. Its remaining profile-first axes now live
+  only in `ACTION_ITEMS.md`; `docs/optimize2.md` was deleted.
 
 ### Current source — Optimize2 hot paths and desktop visual grouping parity
 
@@ -44,9 +47,18 @@
   render surface. Up to 4 device-pixel gaps may be visually joined at its
   ultra-dense thresholds; interaction-critical segments and the entire
   triangle-to-maximum editing range remain ungrouped.
+- Boundary, segment and selection moves now retain the complete immutable range
+  map inside one gesture context while scheduling only changed rows/neighbors
+  for SwiftUI preview. Release remains one full reconciliation/commit, and
+  cancellation preserves document content and undo depth.
 - Focused iPad Air 11-inch (M4) simulator suites: `156/156 PASS`, failures `0`,
   skipped `0`; generic iOS build PASS. Evidence:
   `docs/validation_evidence/optimize2_execution_20260713.md`.
+- Follow-up localized-preview and StoreKit/STT2 focused iPhone simulator runs:
+  `13/13 PASS`; adjacent segment/selection/boundary move tests: `4/4 PASS`.
+  Project-open/export/cache-lane local analyzer tests: `45/45 PASS`; the NLE
+  freeze audit is synchronized to the implemented display-rows cache at
+  `90/90` source owner instances.
 - Physical Instruments p50/p95/body-count/peak-RSS comparison remains OPEN and
   is not replaced by simulator or build evidence.
 
@@ -67,6 +79,11 @@
   build PASS;
   `ios/Reports/Logs/stt2-testflight-visibility-generic-build.log`. Evidence:
   `docs/validation_evidence/selective_stt2_turbo_20260713.md`.
+- The `01.02.20 (252)` iPhone screenshot showed that requiring the sandbox
+  receipt file itself was insufficient. Current source recognizes the bundle
+  receipt URL without a file-existence dependency and asynchronously verifies
+  `StoreKit.AppTransaction` sandbox environment as fallback. Production/public
+  Release remains fail-closed.
 - Real 632 MB Turbo download/prepare and same-media iPhone/high-tier-iPad
   latency/quality/thermal proof remain OPEN.
 

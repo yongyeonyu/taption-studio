@@ -755,6 +755,45 @@ struct SubtitleTimelineRowsTests {
         #expect(keys.contains(SubtitleBoundaryHandleKey(segmentID: next.id, edge: .start)))
     }
 
+    @Test func attachedBoundaryHandleKeysMergeLocalizedPreviewOverlayWithSourceRanges() {
+        let current = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Current")
+        let next = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Next")
+        let localizedOverlay = [
+            current.id: SubtitleBoundaryFrameRange(startFrame: 0, endFrame: 60)
+        ]
+
+        let keys = SubtitleBoundaryAdjustment.attachedBoundaryHandleKeys(
+            from: [current, next],
+            fps: 30,
+            frameRanges: localizedOverlay
+        )
+
+        #expect(keys.contains(SubtitleBoundaryHandleKey(segmentID: current.id, edge: .end)))
+        #expect(keys.contains(SubtitleBoundaryHandleKey(segmentID: next.id, edge: .start)))
+    }
+
+    @Test func dragPreviewOverlayContainsOnlyChangedRows() {
+        let unchangedID = UUID()
+        let movedID = UUID()
+        let source = [
+            unchangedID: SubtitleBoundaryFrameRange(startFrame: 0, endFrame: 30),
+            movedID: SubtitleBoundaryFrameRange(startFrame: 30, endFrame: 60)
+        ]
+        let preview = [
+            unchangedID: SubtitleBoundaryFrameRange(startFrame: 0, endFrame: 30),
+            movedID: SubtitleBoundaryFrameRange(startFrame: 45, endFrame: 75)
+        ]
+
+        let overlay = SubtitleDragPreviewOverlay.changedFrameRanges(
+            source: source,
+            preview: preview
+        )
+
+        #expect(overlay.count == 1)
+        #expect(overlay[movedID] == preview[movedID])
+        #expect(overlay[unchangedID] == nil)
+    }
+
     @Test func attachedBoundaryPlayheadSnapPolicySharesSnapWithNeighborBoundaryAtSameFrame() {
         let current = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Current")
         let next = SubtitleSegment(index: 2, start: 1.0, end: 2.0, text: "Next")
