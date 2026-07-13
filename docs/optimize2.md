@@ -199,3 +199,16 @@ data from scratch every tick." The fix is "compute once → O(1)/O(log n) reads.
 8. **Affine transform reuse + dirty-flag lazy + coalesce** — positions in model space
    with one matrix; recompute only when a dependency is dirty; coalesce per-tick
    triggers to one per frame.
+
+## Optimization priority (and the hand-assembly caution)
+
+Apply in this order — earlier tiers dominate:
+
+1. **Algorithm** (O(n)→O(log n), memoization, dedup) — **10–100×**. Start here.
+2. **Memory / cache locality** (struct-of-arrays, contiguous arrays) — large;
+   a cache miss (~100+ cycles) dwarfs any arithmetic op (~1 cycle).
+3. **SIMD on numeric kernels only** (`vDSP` / Metal) — 4–16×, portable.
+4. **Hand assembly / manual shift substitution** — **almost never.** LLVM already
+   does strength reduction (power-of-2 mul/div → shifts) and out-schedules hand
+   assembly on ARM64; manual `>>` can even change signed rounding and introduce
+   bugs. Reach for tiers 1–3, not raw asm.
