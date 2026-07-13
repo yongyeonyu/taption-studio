@@ -437,6 +437,39 @@ Primary sources:
 
 ## Priority 2 — external/legal/account gates
 
+### Open-source license release gate (P0 HOLD) — libVLC/SwiftVLC + Whisper notices
+
+- HOLD public App Store release of `01.02.21 (253)`. TestFlight `VALID` does not
+  certify license compliance. Not legal advice; require open-source counsel sign-off
+  before public release. Verified by deep-research against primary sources (LGPL 2.1
+  §6, FSF App Store precedent, libVLC LGPL/GPL split, FFmpeg GPL transitivity).
+- **P0 — SwiftVLC / libVLC (blocks public release):**
+  - Decisive fact to measure first: symbol-scan the actually-bundled `libvlc.a` /
+    MobileVLCKit (`otool -L` / `nm`). If `x264`, `--enable-gpl` FFmpeg, or GPL output
+    modules are present, the linked output is GPL → closed-source App Store
+    distribution is impossible.
+  - libVLC's core is LGPL 2.1+, but its **audio/video output modules remain GPLv2**,
+    and App Store code-signing/DRM conflicts with LGPL §6(a) relinking and GPL §6
+    "further restrictions" (the FSF/VideoLAN GNU Go 2010 / VLC 2011 App Store removal).
+  - Recommended fix: **remove SwiftVLC/libVLC from the public target → AVFoundation-only**
+    (matches `docs/product_behavior/MOV_SUBTITLE_BURN_IN_EXPORT_DESIGN.md` "no LGPL
+    encoder in mobile v1"); gate it behind a build flag so the public build excludes it.
+  - Keeping libVLC (high risk): pure-LGPL build (no x264/GPL FFmpeg/GPL modules,
+    verified) + dynamic framework (§6b) + relinkable objects/source offer + in-app full
+    LGPL text/user-rights/written source offer + counsel sign-off — all pre-conditions.
+- **P1 — Whisper notices (standard requirements; this deep-research pass did not
+  verify them — re-verify):**
+  - Add NOTICE/attribution for WhisperKit (MIT) and `swift-transformers`
+    (Apache-2.0 NOTICE) to the IPA and the in-app licenses screen.
+  - Resolve the Argmax `whisperkit-coreml` converted-model license (repo has no
+    explicit LICENSE); OpenAI Whisper (MIT) base does not auto-inherit to converted
+    weights. Record provenance + legal sign-off in `docs/validation_evidence/`.
+- **P2:** remove the synthetic test video/audio (no generation-tool / voice-license
+  evidence) from the public app, or replace with owned/clearly-licensed assets.
+- **Process:** upgrade `ios/Scripts/audit_software_codec_release_gate.py` to verify real
+  compliance — GPL-symbol scan + presence of LGPL full text / written source offer /
+  NOTICE — not just an `approved` flag and help-text presence.
+
 ### Background analysis GPU capability and completion gate
 
 - `01.01.88 (220)` on iPadOS 26.5 registers and starts a unique
