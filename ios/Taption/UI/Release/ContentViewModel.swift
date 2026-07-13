@@ -322,6 +322,9 @@ final class ContentViewModel: ObservableObject {
     @Published var monetizationState: MonetizationState
     @Published var featureAccessSnapshot: FeatureAccessSnapshot
     @Published var internalBuildConfiguration: InternalBuildConfiguration?
+    var showsWhisperSTT2CandidateControls: Bool {
+        appEnvironment.supportsInternalBuildControls
+    }
     @Published var requestedPremiumFeaturePrompt: PremiumFeature?
     @Published var premiumProductPresentation: RemoveAdsProductPresentation
     @Published var isLaunchInterstitialBlocking = false

@@ -50,17 +50,22 @@
 - Physical Instruments p50/p95/body-count/peak-RSS comparison remains OPEN and
   is not replaced by simulator or build evidence.
 
-### Current source — selective STT2 Turbo refinement
+### Current source — selective STT2 Turbo refinement and TestFlight visibility hotfix
 
-- Internal Auto Caption now owns a separate Turbo 632 MB download/delete
-  surface, `Use STT2` check and explicit full-comparison check. Public builds
-  remain fail-closed; iPhone is selective-only and full iPad comparison is
+- Internal/TestFlight Auto Caption now owns a separate Turbo 632 MB
+  download/delete surface, `Use STT2` check and explicit full-comparison check
+  without requiring hidden Admin Mode. Public App Store builds remain
+  fail-closed; iPhone is selective-only and full iPad comparison is
   resource/power gated.
 - STT1 is visible progressively. STT2 rechecks only low-confidence, uncovered
   VAD speech and speech-backed long-gap ranges; mobile publishes no separate
   candidate track and at most one final assembled snapshot.
-- Focused policy tests `4/4 PASS` and menu/catalog adjacency `5/5 PASS`, failures
-  `0`; generic iOS build PASS. Evidence:
+- Focused policy tests `4/4 PASS` and menu/catalog adjacency `5/5 PASS`. The
+  iPhone internal-channel/Admin-off regression lane is `6/6 PASS`, failures
+  `0`, skipped `0`;
+  `ios/Reports/Logs/stt2-testflight-visibility-iphone-tests.log`. Generic iOS
+  build PASS;
+  `ios/Reports/Logs/stt2-testflight-visibility-generic-build.log`. Evidence:
   `docs/validation_evidence/selective_stt2_turbo_20260713.md`.
 - Real 632 MB Turbo download/prepare and same-media iPhone/high-tier-iPad
   latency/quality/thermal proof remain OPEN.

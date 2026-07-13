@@ -10,8 +10,9 @@ Date: `2026-07-13`
   completed, the STT1 Core ML cache is released before Turbo loads, and the
   Turbo cache is released after the postpass so both models do not remain
   resident.
-- The internal Auto Caption menu can download or delete the dedicated
-  `openai_whisper-large-v3-v20240930_turbo_632MB` model and enable `Use STT2`.
+- The internal/TestFlight Auto Caption menu can download or delete the
+  dedicated `openai_whisper-large-v3-v20240930_turbo_632MB` model and enable
+  `Use STT2` without hidden Admin Mode.
 - The default STT2 lane rechecks only STT1 low-confidence rows, uncovered VAD
   speech and speech-backed long gaps. It collapses overlapping ranges and caps
   one pass at 8 ranges / 45 seconds of audio.
@@ -22,7 +23,7 @@ Date: `2026-07-13`
 - `Full STT2 Comparison` is an explicit internal high-quality option. It is
   evidence-only, matching the desktop authority rule, so it does not publish a
   second mobile track or overwrite the final STT1 authority.
-- Public builds remain fail-closed. iPhone is selective-only even when full
+- Public App Store builds remain fail-closed. iPhone is selective-only even when full
   comparison is requested. Full iPad comparison requires high tier, at least
   7 GB physical memory, nominal thermal state, external power, no Low Power
   Mode and no warning/critical memory pressure.
@@ -46,6 +47,13 @@ Date: `2026-07-13`
   `/Users/u_mo_c/Library/Developer/Xcode/DerivedData/taption-eqnrshdxlcillvbnfybcyxodkgzi/Logs/Test/Test-Taption-2026.07.13_16-33-10-+0900.xcresult`.
 - Generic iOS build: PASS.
   Log: `ios/Reports/Logs/stt2-selective-generic-build.log`.
+- TestFlight visibility regression on the iPhone 16 simulator: `6/6 PASS`,
+  failures `0`, skipped `0`. It proves the internal channel remains available
+  after startup clears Admin Mode, while the public release stays hidden and
+  rejects STT2 actions.
+  Log: `ios/Reports/Logs/stt2-testflight-visibility-iphone-tests.log`.
+- Post-fix generic iOS build: PASS.
+  Log: `ios/Reports/Logs/stt2-testflight-visibility-generic-build.log`.
 
 ## Open physical proof
 
@@ -55,5 +63,6 @@ Date: `2026-07-13`
   latency, replacement/insertion counts and the single final mobile track.
 - Confirm iPhone never runs full comparison and an eligible charging iPad can
   run it without thermal or memory-pressure failure.
-- Public/TestFlight enablement remains a separate release decision; this source
-  keeps the existing internal-only gate.
+- TestFlight visibility is enabled by the internal distribution channel and no
+  longer depends on Admin Mode. Public App Store enablement remains a separate
+  release decision.

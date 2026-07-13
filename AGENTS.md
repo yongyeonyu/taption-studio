@@ -39,7 +39,7 @@
   - 자막 경계 핸들이 이전/다음 자막을 침범하면 경계 드래그 자체가 즉시 덮어쓰기를 적용한다. 경계 덮어쓰기에 선택 팝업을 끼우지 않으며, 길게 누르기 기반 병합/삭제 메뉴는 별도 동작으로 유지한다.
   - 영상만 불러온 상태에서 Save하면 영상 시작 `0`부터 영상 끝까지 이어지는 빈 자막 1개를 생성해 프로젝트 파일에 저장하고 현재 편집기에도 선택된 자막으로 반영한다.
   - 사용자 시작 `자동 자막` / VAD / `영상 분석`은 iPadOS 26 continued-processing route를 등록한다. `01.02.17 (249)` iCloud 로그의 Auto Caption 실패는 백그라운드 mel GPU 제출 권한 부족으로 확정되어, current source는 WhisperKit의 mel/audio encoder/text decoder를 모델 로드부터 CPU + Neural Engine으로 고정한다. `Background GPU Access`는 향후 선택적 가속 게이트이며 정확성 의존성이 아니다. AVFoundation 컷 디코드와 결합 분석의 Home/lock 완료 실기기 proof는 계속 OPEN이다. iPadOS 18~25는 유한 background task만 지원하고 앱 전환기 강제 종료 뒤 실행은 보장하지 않는다.
-  - STT2는 내부 Auto Caption 메뉴에서 별도 Turbo 632MB 모델을 내려받고 명시적으로 켜는 선택 경로다. 기본은 STT1 누락·긴 공백·낮은 신뢰도 구간만 재인식하며 STT1 결과를 먼저 표시한 뒤 한 번 조립된 최종 자막만 publish한다. STT2 로드는 STT1 완료까지 미루고 lane 전환/완료 시 각각의 Core ML cache를 해제해 두 모델을 동시에 상주시킬 수 없다. iPhone은 선택 구간 전용이고, 고성능 iPad의 전체 비교는 충전·nominal thermal·7GB 이상·정상 memory pressure 조건에서만 허용한다. 공개 빌드는 계속 fail-closed다.
+  - STT2는 내부/TestFlight Auto Caption 메뉴에서 관리자 모드와 무관하게 별도 Turbo 632MB 모델을 내려받고 명시적으로 켜는 선택 경로다. 기본은 STT1 누락·긴 공백·낮은 신뢰도 구간만 재인식하며 STT1 결과를 먼저 표시한 뒤 한 번 조립된 최종 자막만 publish한다. STT2 로드는 STT1 완료까지 미루고 lane 전환/완료 시 각각의 Core ML cache를 해제해 두 모델을 동시에 상주시킬 수 없다. iPhone은 선택 구간 전용이고, 고성능 iPad의 전체 비교는 충전·nominal thermal·7GB 이상·정상 memory pressure 조건에서만 허용한다. 공개 App Store 빌드는 계속 fail-closed다.
   - 첫 공개 릴리즈는 paid-upfront / no-ads 앱으로 본다. public v1에는 banner,
     interstitial, rewarded ad, public Remove Ads upsell을 넣지 않는다.
   - 데스크탑과 같은 기능은 먼저 데스크탑 동작을 확인

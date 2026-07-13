@@ -127,6 +127,7 @@ struct EditorCanvasView: View {
     let isPremiumActive: Bool
     let featureAccessSnapshot: FeatureAccessSnapshot
     let internalBuildConfiguration: InternalBuildConfiguration?
+    let showsSTT2CandidateControls: Bool
     let externalPremiumFeaturePrompt: PremiumFeature?
     let premiumProductPresentation: RemoveAdsProductPresentation
     let isPremiumPurchaseInProgress: Bool

@@ -525,6 +525,7 @@ extension ContentViewModelTests {
         model.setWhisperRecognitionSTT2CandidateEnabled(true)
 
         #expect(!model.whisperRecognitionMenuState.usesSTT2Candidate)
+        #expect(!model.showsWhisperSTT2CandidateControls)
         #expect(model.whisperRecognitionMenuState.compactEnsembleStatusText == "STT1 off · STT2 off · VAD on")
         #expect(ignoredFields.last?["requested_stt2_candidate_enabled"] == .bool(true))
         #expect(ignoredFields.last?["current_stt2_candidate_enabled"] == .bool(false))
@@ -532,6 +533,28 @@ extension ContentViewModelTests {
         #expect(ignoredFields.last?["stt2_runtime_status"] == .string("not_run"))
         #expect(ignoredFields.last?["recognition_runtime_mode"] == .string("single_whisperkit_progressive"))
         #expect(ignoredFields.last?["reason"] == .string("internal_only"))
+    }
+
+    @Test func whisperMenuShowsSTT2OnInternalChannelWithoutAdminMode() {
+        defer {
+            AppEnvironment.adminModeOverride = nil
+            ContentViewModel.adminModeOverrideResetEnabledInTests = false
+        }
+        ContentViewModel.adminModeOverrideResetEnabledInTests = true
+        AppEnvironment.adminModeOverride = true
+        let model = ContentViewModel(
+            previewMode: false,
+            appEnvironment: AppEnvironment(environment: ["AISS_APP_CHANNEL": "internal"])
+        )
+
+        #expect(AppEnvironment.adminModeOverride == nil)
+        #expect(model.internalBuildConfiguration == nil)
+        #expect(model.showsWhisperSTT2CandidateControls)
+
+        model.setWhisperRecognitionSTT2CandidateEnabled(true)
+
+        #expect(model.whisperRecognitionMenuState.usesSTT2Candidate)
+        #expect(model.whisperRecognitionMenuState.compactEnsembleStatusText == "STT1 off · STT2 queued · VAD on")
     }
 
     @Test func whisperMenuStartShowsProgressAndVADOnImmediately() {

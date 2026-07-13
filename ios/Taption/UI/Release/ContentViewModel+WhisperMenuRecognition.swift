@@ -114,7 +114,7 @@ extension ContentViewModel {
     }
 
     func setWhisperRecognitionSTT2CandidateEnabled(_ enabled: Bool) {
-        guard appEnvironment.isInternalBuild else {
+        guard appEnvironment.supportsInternalBuildControls else {
             var fields = Self.whisperMenuSTT2CandidateFields(
                 enabled: whisperRecognitionMenuState.usesSTT2Candidate,
                 runtimeStatus: "not_run"
@@ -193,7 +193,7 @@ extension ContentViewModel {
     }
 
     func setWhisperRecognitionSTT2FullComparisonEnabled(_ enabled: Bool) {
-        guard appEnvironment.isInternalBuild else {
+        guard appEnvironment.supportsInternalBuildControls else {
             logAutomation(
                 "whisper_menu_stt2_full_comparison_toggle_ignored",
                 fields: [
@@ -245,7 +245,7 @@ extension ContentViewModel {
     }
 
     func downloadWhisperRecognitionSTT2TurboModel() {
-        guard appEnvironment.isInternalBuild else {
+        guard appEnvironment.supportsInternalBuildControls else {
             rejectWhisperMenuAction(
                 "download_stt2_turbo",
                 modelID: .largeV3TurboSTT2,
@@ -400,7 +400,7 @@ extension ContentViewModel {
     }
 
     func deleteWhisperRecognitionSTT2TurboModel() {
-        guard appEnvironment.isInternalBuild else {
+        guard appEnvironment.supportsInternalBuildControls else {
             rejectWhisperMenuAction(
                 "delete_stt2_turbo",
                 modelID: .largeV3TurboSTT2,
@@ -1106,7 +1106,7 @@ extension ContentViewModel {
 
     private func prewarmWhisperSTT2CandidateModelIfAvailable(reason: String) {
         let modelID = WhisperRecognitionSTT2Candidate.fixed.runtimeModelID
-        guard appEnvironment.isInternalBuild else {
+        guard appEnvironment.supportsInternalBuildControls else {
             logWhisperSTT2CandidatePrewarmSkipped(modelID: modelID, reason: "internal_only", trigger: reason)
             return
         }
@@ -2030,7 +2030,7 @@ extension ContentViewModel {
         let decision = WhisperRecognitionSTT2ExecutionPolicy.decision(
             stt2Enabled: whisperRecognitionMenuState.usesSTT2Candidate,
             fullComparisonRequested: whisperRecognitionMenuState.usesFullSTT2Comparison,
-            internalBuild: appEnvironment.isInternalBuild,
+            internalBuild: appEnvironment.supportsInternalBuildControls,
             profile: profile,
             batteryState: battery.state,
             memoryPressureStage: memoryPressure

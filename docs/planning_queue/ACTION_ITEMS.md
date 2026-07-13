@@ -90,10 +90,11 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 
 ### Selective STT2 Turbo refinement — physical proof gate
 
-- Current source implements an internal-only downloadable STT2 Turbo 632 MB
-  model, `Use STT2` check and explicit `Full STT2 Comparison` check in Auto
-  Caption. STT1 publishes progressively first; mobile displays only one final
-  assembled subtitle track.
+- Current source implements a downloadable STT2 Turbo 632 MB model, `Use STT2`
+  check and explicit `Full STT2 Comparison` check in Auto Caption. The controls
+  are visible and actionable on the internal/TestFlight channel without Admin
+  Mode; public App Store builds remain hidden and fail-closed. STT1 publishes
+  progressively first; mobile displays only one final assembled subtitle track.
 - Desktop-parity selective planning covers STT1 omissions, speech-backed long
   gaps and confidence `<= 0.64`, with 0.45-second padding, 8-range / 45-second
   budgets and minimum replacement improvement `0.02`. Replacement preserves
@@ -101,15 +102,17 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 - Turbo loading is deferred until STT1 completes. The STT1 cache is released at
   lane handoff and the Turbo cache is released after STT2 so both Core ML models
   do not remain resident on mobile.
-- Public builds remain off. iPhone is selective-only. Full comparison requires
+- Public App Store builds remain off. iPhone is selective-only. Full comparison requires
   a high-tier iPad, at least 7 GB memory, nominal thermal state, external power,
   Low Power Mode off and safe memory pressure.
-- Local proof: policy `4/4 PASS`, menu/catalog adjacency `5/5 PASS`, generic iOS
+- Local proof: policy `4/4 PASS`, menu/catalog adjacency `5/5 PASS`; the focused
+  iPhone internal-channel/Admin-off regression suite `6/6 PASS`; generic iOS
   build PASS. Evidence:
   `docs/validation_evidence/selective_stt2_turbo_20260713.md`.
-- OPEN: real Turbo download/prepare and same-media iPhone/high-tier-iPad run,
-  selected-range/latency/final-track evidence, and a separate owner decision
-  before any public/TestFlight enablement.
+- OPEN: upload the TestFlight visibility hotfix, then run real Turbo
+  download/prepare and same-media iPhone/high-tier-iPad recognition with
+  selected-range/latency/final-track evidence. Public App Store enablement
+  remains a separate owner decision.
 
 ### Large-project cut alignment, popup and visible-window performance proof
 

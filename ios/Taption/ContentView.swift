@@ -606,6 +606,7 @@ struct ContentView: View {
             isPremiumActive: model.monetizationState.removesAds,
             featureAccessSnapshot: model.featureAccessSnapshot,
             internalBuildConfiguration: model.internalBuildConfiguration,
+            showsSTT2CandidateControls: model.showsWhisperSTT2CandidateControls,
             externalPremiumFeaturePrompt: model.requestedPremiumFeaturePrompt,
             premiumProductPresentation: model.premiumProductPresentation,
             isPremiumPurchaseInProgress: model.isPremiumPurchaseInProgress,

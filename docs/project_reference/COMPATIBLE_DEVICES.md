@@ -27,7 +27,8 @@ Last updated: `2026-07-13`
 - File-based AV1 compatibility output is stored as a bounded, purgeable `_enc` cache in `Library/Caches`. Reopen reuses it only when source size, modification time, and duration still match; Clear Cache removes it. This reduces repeated software transcode cost without removing older iPads from support.
 - Medium/low resource tiers generate a purgeable 720p/540p local preview proxy in the background after the first open. Later opens use the proxy only for editor playback; metadata, waveform, timeline source, project save and export remain bound to the original full-resolution media. High tier keeps direct original playback.
 - On-device Auto Caption uses `DeviceResourceManager` and `WhisperRecognitionPerformanceProfile` to choose worker count, clip/window limits, and warnings. The first public release keeps Small Multilingual as the default model path; Medium/Large remain gated until model manifest, checksum, thermal, battery, memory, and real-device proof are accepted.
-- The optional internal STT2 lane uses a separately downloadable Whisper
+- The optional internal/TestFlight STT2 lane is visible without Admin Mode and
+  uses a separately downloadable Whisper
   Large-v3 Turbo 632 MB resource. Its default mode rechecks only STT1 omissions,
   speech-backed long gaps and low-confidence ranges, then publishes one final
   assembled subtitle track. iPhone is selective-only; full-track comparison is

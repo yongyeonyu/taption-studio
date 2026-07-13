@@ -803,7 +803,7 @@ extension EditorCanvasView {
                     onOpenProjectFile()
                 },
                 whisperRecognitionMenuState: whisperRecognitionMenuState,
-                showsSTT2CandidateControls: internalBuildConfiguration != nil,
+                showsSTT2CandidateControls: showsSTT2CandidateControls,
                 onSTTRecognitionMenu: {
                     prepareNonTextPopupPresentation("stt_recognition")
                     cancelVoiceInputPanels()
