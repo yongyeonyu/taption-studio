@@ -3,18 +3,18 @@
 ## Current verification snapshot
 
 - date: `2026-07-13`
-- current source/TestFlight candidate: `01.02.20 (252)` with the STT2 visibility
-  hotfix; focused iPhone tests, Generic Release build, archive, export, upload
-  and App Store Connect processing pass. Physical install remains `01.02.15
+- current source/release candidate: `01.02.21 (253)` with the verified StoreKit
+  STT2 visibility fallback and localized drag preview. Focused tests and generic
+  build pass; release distribution is pending. Physical install remains `01.02.15
   (247)` and the retained physical behavior baseline remains `01.02.14 (246)`.
-- current release-source checkpoint: `13c88c330`; functional source checkpoint
-  `0ecc7df35` is included
+- current release-source checkpoint: pending release commit; functional source
+  checkpoint `a6a27ad7b` is included
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
 - connected iPhone: `C44AF739-127D-572D-AD83-417C7E879045`
 - installed app checkpoint: `01.02.15 (247)` on iPad and iPhone
 - validated candidate: `01.02.14 (246)`
-- next iPad/iPhone physical install: `01.02.20 (252)` or later
-- release note: `docs/release_notes/RELEASE_v01.02.20.md`
+- next iPad/iPhone physical install: `01.02.21 (253)` or later
+- release note: `docs/release_notes/RELEASE_v01.02.21.md`
 - completed baseline:
   `docs/validation_evidence/current_candidate_proof_v01.01.65.md`
 - live queue: `docs/planning_queue/ACTION_ITEMS.md`
@@ -229,7 +229,19 @@
   stale-real-subtitle-ID state from the device log; it is not counted as a
   product failure or behavior pass.
 
-### Current 01.02.20 TestFlight candidate
+### Current 01.02.21 release candidate
+
+- version validation: `Version OK: 01.02.21`; target family `1,2`.
+- local fixtures, active release snapshot audit and its `7/7` unit tests: PASS.
+- version plus iPhone STT2/TestFlight channel focused tests: `6/6 PASS`,
+  failures `0`, skipped `0`;
+  `ios/Reports/XCResult/testflight-01.02.21-253-focused.xcresult`.
+- Generic Release iOS build: PASS;
+  `ios/Reports/Logs/testflight-generic-release-build-01.02.21-253.log`.
+- Archive/export/upload and App Store Connect processing are pending the clean
+  release-source checkpoint. No physical-device validation is claimed.
+
+### Retained 01.02.20 TestFlight candidate
 
 - version validation: `Version OK: 01.02.20`; target family `1,2`.
 - active release snapshot audit v2 PASS; audit unit tests `7/7 PASS`.

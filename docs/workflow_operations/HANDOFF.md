@@ -11,9 +11,9 @@ lives in `docs/archive_legacy/live_doc_full_snapshots_20260628/HANDOFF_full.md`.
 - scheme: `Taption`
 - bundle id: `com.taption.app`
 - canonical branch: `main`
-- current source/TestFlight candidate: `01.02.20 (252)`; release-source checkpoint `13c88c330` includes functional checkpoint `0ecc7df35`
+- current source/release candidate: `01.02.21 (253)`; release-source checkpoint is pending and includes functional checkpoint `a6a27ad7b`
 - latest installed iPad/iPhone checkpoint: `01.02.15 (247)`; install/launch proof only
-- next changed iPad/iPhone physical install: `01.02.20 (252)` or later; install/behavior proof remains separate from distribution
+- next changed iPad/iPhone physical install: `01.02.21 (253)` or later; install/behavior proof remains separate from distribution
 - latest TestFlight checkpoint: `01.02.20 (252)` / `VALID` / `INTERNAL_ONLY`, delivery UUID `e7522fdc-865f-4b76-945b-6f38b6a7a814`
 - latest release tag: `v01.00.19`
 - active execution queue: `docs/planning_queue/ACTION_ITEMS.md`
