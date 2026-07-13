@@ -254,6 +254,8 @@ struct STTRecognitionPopupView: View {
     var onDeleteSTT2TurboModel: () -> Void = {}
     let onToggleSTT2Candidate: (Bool) -> Void
     var onToggleSTT2FullComparison: (Bool) -> Void = { _ in }
+    var canAlignCutsAndGaps = false
+    var onAlignCutsAndGaps: () -> Void = {}
     let onStartRecognition: () -> Void
     let onStopRecognition: () -> Void
     let onDismiss: () -> Void
@@ -312,6 +314,8 @@ struct STTRecognitionPopupView: View {
                     stt2Controls
                 }
                 recognitionControls
+                sectionTitle(AppUIStrings.sttSubtitleTimingSectionTitle)
+                subtitleTimingControls
                 statusPanel
             }
             .padding(horizontalSizeClass == .compact ? 14 : 18)
@@ -440,6 +444,19 @@ struct STTRecognitionPopupView: View {
                 action: onStopRecognition
             )
         }
+    }
+
+    private var subtitleTimingControls: some View {
+        STTPopupCommandButton(
+            title: AppUIStrings.sttAlignCutsAndGapsTitle,
+            systemImage: "arrow.left.and.right",
+            isEnabled: canAlignCutsAndGaps && !state.phase.isBusy,
+            action: {
+                onAlignCutsAndGaps()
+                onDismiss()
+            }
+        )
+        .accessibilityIdentifier("button.stt_popup.align_cuts_and_gaps")
     }
 
     private var stt2ModelControls: some View {
@@ -707,9 +724,8 @@ struct FooterMenuIconLabel: View {
 struct FooterVideoTransportControlsView: View {
     let isVideoLoaded: Bool
     let isPlaying: Bool
-    /// Clip edit mode with a selected clip: `<<` / `>>` jump to the clip's
-    /// edges, so they adopt the selected-clip yellow (the same selection-color
-    /// language commercial editors use) to show what the jump now targets.
+    /// Retained for call-site compatibility. Boundary jumps are now always
+    /// selection-independent and permanently use the clip-boundary yellow.
     var isClipEditTargetActive = false
     var compact = false
     var size: CGFloat? = nil
@@ -732,12 +748,7 @@ struct FooterVideoTransportControlsView: View {
                 symbolName: "backward.fill",
                 accessibilityID: "button.video.prevCut",
                 isEnabled: isVideoLoaded,
-                accentColor: isClipEditTargetActive
-                    ? NLEClipStripVisualStyle.selectedClipBoxStroke
-                    : Color.playheadAccent(
-                        for: .moving,
-                        whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
-                    ),
+                accentColor: NLEClipStripVisualStyle.selectedClipBoxStroke,
                 showsAccent: true,
                 compact: compact,
                 size: size ?? (compact ? 30 : 32),
@@ -754,6 +765,7 @@ struct FooterVideoTransportControlsView: View {
                 size: size ?? (compact ? 30 : 32),
                 iconFontSize: iconFontSize,
                 iconScale: 0.66,
+                longPressAction: onStepBackwardFrame,
                 action: onStepBackwardFrame
             )
             VideoTransportButton(
@@ -812,6 +824,7 @@ struct FooterVideoTransportControlsView: View {
                 size: size ?? (compact ? 30 : 32),
                 iconFontSize: iconFontSize,
                 iconScale: 0.66,
+                longPressAction: onStepForwardFrame,
                 action: onStepForwardFrame
             )
             VideoTransportButton(
@@ -819,12 +832,7 @@ struct FooterVideoTransportControlsView: View {
                 symbolName: "forward.fill",
                 accessibilityID: "button.video.nextCut",
                 isEnabled: isVideoLoaded,
-                accentColor: isClipEditTargetActive
-                    ? NLEClipStripVisualStyle.selectedClipBoxStroke
-                    : Color.playheadAccent(
-                        for: .moving,
-                        whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
-                    ),
+                accentColor: NLEClipStripVisualStyle.selectedClipBoxStroke,
                 showsAccent: true,
                 compact: compact,
                 size: size ?? (compact ? 30 : 32),
@@ -857,11 +865,20 @@ struct VideoTransportButton: View {
     let size: CGFloat
     let iconFontSize: CGFloat
     var iconScale: CGFloat = 1
+    var longPressAction: (() -> Void)? = nil
     let action: () -> Void
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @State private var repeatTask: Task<Void, Never>?
+    @State private var suppressReleaseTap = false
 
     var body: some View {
-        Button(action: action) {
+        Button {
+            if suppressReleaseTap {
+                suppressReleaseTap = false
+            } else {
+                action()
+            }
+        } label: {
             Group {
                 if let symbolName {
                     Image(systemName: symbolName)
@@ -881,10 +898,36 @@ struct VideoTransportButton: View {
             .accessibilityIdentifier(accessibilityID)
         }
         .buttonStyle(.plain)
+        .onLongPressGesture(
+            minimumDuration: 0.32,
+            maximumDistance: 24,
+            pressing: { pressing in
+                if !pressing {
+                    repeatTask?.cancel()
+                    repeatTask = nil
+                }
+            },
+            perform: startFastScan
+        )
+        .onDisappear {
+            repeatTask?.cancel()
+            repeatTask = nil
+        }
         .disabled(!isEnabled)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
         .accessibilityIdentifier(accessibilityID)
+    }
+
+    private func startFastScan() {
+        guard isEnabled, let longPressAction, repeatTask == nil else { return }
+        suppressReleaseTap = true
+        repeatTask = Task { @MainActor in
+            while !Task.isCancelled {
+                longPressAction()
+                try? await Task.sleep(nanoseconds: 42_000_000)
+            }
+        }
     }
 
     private var iconColor: Color {

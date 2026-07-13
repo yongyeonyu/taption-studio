@@ -6,8 +6,8 @@ extension EditorCanvasView {
     func beginSubtitleEditorTextEditing(_ segmentID: UUID) {
         beginSubtitleEditorTextEditing(
             segmentID,
-            syncPlayback: true,
-            recenterSelection: true
+            syncPlayback: !isPlaying,
+            recenterSelection: !isPlaying
         )
     }
 
@@ -16,15 +16,22 @@ extension EditorCanvasView {
         syncPlayback: Bool,
         recenterSelection: Bool
     ) {
-        beginTimelineSubtitleTextEditing(
+        guard allowsSubtitleTimelineEditingAtCurrentZoom else { return }
+        focusSubtitleSliceEditTarget(source: "subtitle_editor_text_edit")
+        beginSubtitleTextEditingCommon(
             segmentID,
             syncPlayback: syncPlayback,
-            recenterSelection: recenterSelection
+            recenterSelection: recenterSelection,
+            focusTokenPrefix: "subtitle-editor-edit",
+            mode: .editingSubtitleEditor(segmentID: segmentID),
+            onPrepare: {
+                self.handleTimelineUserNavigationStarted(cancelsPendingTextEditingTransfer: false)
+            }
         )
     }
 
     func handleSubtitleEditorTextFocusChanged(segmentID: UUID, focused: Bool) {
-        handleTextFocusChanged(segmentID: segmentID, focused: focused, mode: .timeline)
+        handleTextFocusChanged(segmentID: segmentID, focused: focused, mode: .subtitleEditor)
     }
 
     func endSubtitleEditorTextEditingForVideoWidgetTouch() -> Bool {

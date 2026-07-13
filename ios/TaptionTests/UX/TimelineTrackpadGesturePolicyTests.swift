@@ -442,7 +442,7 @@ struct TimelineTrackpadGesturePolicyTests {
     }
 
     @Test func twoFingerSliceCallbacksAreBlockedDuringSubtitleEditing() {
-        #expect(!TimelineTrackpadGesturePolicy.shouldRouteTwoFingerSliceCallbacks(isEditingSubtitle: true))
+        #expect(TimelineTrackpadGesturePolicy.shouldRouteTwoFingerSliceCallbacks(isEditingSubtitle: true))
         #expect(TimelineTrackpadGesturePolicy.shouldRouteTwoFingerSliceCallbacks(isEditingSubtitle: false))
     }
 

@@ -508,7 +508,7 @@ struct SubtitleSegmentsPanelView: View {
                 viewportState: context.viewportState,
                 interactionState: touchWidgetPopupInteractionState,
                 forcePlayheadMovementMode: context.forceTrackpadPlayheadMovementMode,
-                allowsTwoFingerSlice: !context.isTimelineTextEditingOrPreservingKeyboard,
+                allowsTwoFingerSlice: true,
                 preservesKeyboardOnTouch: context.isTimelineTextEditingOrPreservingKeyboard,
                 touchPointEdgeInset: shouldHideLandscapeEditingBoundary
                     ? 0
@@ -623,6 +623,14 @@ struct SubtitleSegmentsPanelView: View {
                         callbacks.onKeyboardNavigationMoveRight()
                         logTrackpadSpecialAction("cursor_right")
                     },
+                    onBackspace: {
+                        _ = context.keyboardNavigationController.deleteBackward()
+                        logTrackpadSpecialAction("backspace")
+                    },
+                    onInsertSpace: {
+                        _ = context.keyboardNavigationController.insertSpace()
+                        logTrackpadSpecialAction("space")
+                    },
                     onEditingNavigationTouchBegan: callbacks.onKeyboardNavigationTouchBegan,
                     onEditingNavigationTouchEnded: callbacks.onKeyboardNavigationTouchEnded,
                     onScriptRestart: {
@@ -692,8 +700,14 @@ struct SubtitleSegmentsPanelView: View {
             if usesFloatingTextNavigationWidget {
                 TrackpadFloatingTextNavigationWidgetView(
                     sideLength: floatingNavigationSideLength,
-                    onPrevious: triggerSpecialPrevious,
-                    onNext: triggerSpecialNext,
+                    onBackspace: {
+                        _ = context.keyboardNavigationController.deleteBackward()
+                        logTrackpadSpecialAction("backspace")
+                    },
+                    onInsertSpace: {
+                        _ = context.keyboardNavigationController.insertSpace()
+                        logTrackpadSpecialAction("space")
+                    },
                     onCursorLeft: {
                         dismissPortraitEditingForTouchpadInput()
                         callbacks.onKeyboardNavigationMoveLeft()
@@ -827,6 +841,14 @@ struct SubtitleSegmentsPanelView: View {
                 dismissPortraitEditingForTouchpadInput()
                 callbacks.onKeyboardNavigationMoveRight()
                 logTrackpadSpecialAction("cursor_right")
+            },
+            onBackspace: {
+                _ = context.keyboardNavigationController.deleteBackward()
+                logTrackpadSpecialAction("backspace")
+            },
+            onInsertSpace: {
+                _ = context.keyboardNavigationController.insertSpace()
+                logTrackpadSpecialAction("space")
             },
             onEditingNavigationTouchBegan: callbacks.onKeyboardNavigationTouchBegan,
             onEditingNavigationTouchEnded: callbacks.onKeyboardNavigationTouchEnded,

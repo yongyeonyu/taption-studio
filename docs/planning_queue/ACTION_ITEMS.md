@@ -7,15 +7,18 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 ## Current truth
 
 - canonical branch: `main`
-- current source candidate: `01.02.21 (253)`
-- current release-source checkpoint: `3af7f90ee`; functional source checkpoint
-  `a6a27ad7b` is included
+- current source/device candidate: `01.02.23 (255)`
+- current source candidate: `01.02.23 (255)`
+- current release-source checkpoint: current verified working tree; final main
+  commit is recorded after lock-in
 - current candidate implementation: each resolved precision cut is split into the NLE timeline and its cut-aligned subtitle timing is published immediately; conflicting short captions are merged before cut-edge alignment, and expensive composition rebuild/undo registration is batched once at scan completion
 - latest device-validated candidate: `01.02.14 (246)` install/launch and focused cut-snap/packaging/popup-state tests PASS; real boundary-crossing popup plus full large-project clip-analysis visual/performance proof remain open
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
-- installed app checkpoint: `01.02.15 (247)` on iPad and iPhone; install/launch only, not behavior closure
-- latest TestFlight: `01.02.21 (253)` / `VALID` / `INTERNAL_ONLY`, delivery
-  UUID `bd91d3be-76d6-4f12-bd6b-2802f0b10aaa`
+- installed app checkpoint: `01.02.23 (255)` on iPad and iPhone. iPad launch
+  PASS; iPhone automatic launch was denied only because the phone was locked.
+  Install metadata on both devices is `com.taption.app` / `01.02.23 (255)`.
+- latest TestFlight: `01.02.23 (255)` / `VALID` / `INTERNAL_ONLY`, delivery
+  UUID `b1554aaa-d9fe-4fd0-bfad-4e37ac50f2f0`
 - current candidate Auto Caption proof: focused connected-iPad tests `29/29`
   PASS; runtime automation `11/11` assertions, recognition progress visible at
   `0.12` and advanced to `0.28`, workflow failures `0`.
@@ -23,8 +26,11 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   snapshots and workflow failures `0`; this does not replace the full
   `01.01.65 (197)` behavior baseline.
 - current candidate WebRTC APM proof: focused physical tests `3/3 PASS`; real 180.05-second media processed in `1,804 ms` with `177` speech ranges and APM detector provenance. Visual/runtime evidence is in `docs/validation_evidence/webrtc_apm_vad_noise_suppression_20260712.md`.
-- next iPad/iPhone physical install: `01.02.21 (253)` or later; install and
-  behavior proof remain separate from archive/export/upload.
+- next physical gate: unlock and launch the installed iPhone build, then run the
+  current-session touch/external-keyboard/codec behavior matrix. Installation,
+  archive/export and upload are complete but do not close behavior proof.
+- next iPad/iPhone physical install: `01.02.24 (256)` or later; the current
+  `01.02.23 (255)` behavior gate does not require reinstalling either device.
 - paid-upfront public release, no ads
 - public v1 device scope: iPad + iPhone; algorithms and UX scenarios are
   shared, with device-specific layout only
@@ -33,6 +39,84 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   `docs/validation_evidence/current_candidate_proof_v01.01.65.md`
 
 ## Priority 1 — current-session device inputs
+
+### Integrated edit-mode interaction hotfix
+
+- Current implementation batch: restore the edit-mode playhead handle/red and
+  green markers and its slice gestures; keep the current playhead frame centered
+  across normal/edit transitions and while playback advances; center the main
+  playback controls inside the actual touchpad frame.
+- Replace edit-mode `<<` / `>>` with Backspace / Space text controls while
+  leaving normal-mode yellow unified-boundary navigation unchanged. Add
+  press-and-hold fast scanning to the shared `<` / `>` frame controls.
+- Keep subtitle-editor and timeline text/caret state live and synchronized,
+  route ESC/Space/Shift correctly for an external keyboard, and add arrow/Enter/
+  ESC control to the subtitle split popup.
+- Add a mandatory 50% slice detent with an approximately one-second dwell before
+  the destructive second stage, shrink the split popup footprint, and open the
+  existing merge/overwrite proposal from a boundary-arrow double tap without a
+  pre-choice document mutation.
+- Preserve the already-implemented upward clip-boundary delete/join route and
+  verify its outer-edge no-op and single-undo behavior. Cheapest-first proof is
+  focused policy/source tests, then generic iOS build; connected-iPad visual,
+  external-keyboard and performance proof remains a separate closeout gate.
+- Automated proof complete: focused connected-iPad logic tests `121/121 PASS`,
+  simulator source-inspection tests `50/50 PASS`, generic Simulator and generic
+  Release iOS builds PASS. `01.02.23 (255)` is installed on both devices; iPad
+  launch PASS and iPhone launch remains blocked only by the locked screen.
+- OPEN physical behavior proof: confirm handle/red-green grips, the 50% + 1s
+  detent, live editor/timeline caret, mode-transition frame retention, hold scan,
+  boundary-arrow double tap, popup keyboard control and ESC/Space/Shift on the
+  actual external keyboard. Record edit-mode touch p50/p95 and body/RSS A/B.
+
+### Permissive AV1 codec cutover
+
+- Owner direction on 2026-07-13: remove SwiftVLC/libVLC from every shipping
+  target and package resolution surface. Import only separately auditable,
+  permissively licensed codec sources from Codex task
+  `019f2d34-14ee-7a11-937a-c88a78316618`; no FFmpeg or VLC binary/source is
+  allowed in this cutover.
+- AV1 is the first priority. Pin `dav1d 1.5.2` as a standalone BSD-2-Clause
+  decoder, reproduce both its copyright/license and AOM Patent License, and
+  connect only the compressed AV1 decode stage to the existing
+  AVFoundation/Core Media/VideoToolbox H.265 conversion pipeline. Apple
+  frameworks remain authoritative for container IO, audio, output and normal
+  hardware paths.
+- Preserve already-generated valid `_enc` HEVC cache reuse. WebM is demuxed by
+  pinned `libwebm 1.0.0.32`; VP8/VP9 are decoded by decoder-only
+  `libvpx 1.15.2`, and Opus audio is decoded by `Opus 1.5.2`. The decoded
+  video/audio is written only through AVFoundation/Core Media/VideoToolbox as
+  HEVC/AAC. The source archives, notices, patent grants and reproducible build
+  scripts are vendored independently from VLC and FFmpeg.
+- Remove the libVLC frame/audio decoder owners, SwiftVLC package pin/link
+  products and app/test-console routes that claim a VLC fallback. Retain
+  historical release evidence as historical proof only.
+- Validation gate: pinned dav1d/libwebm/libvpx/Opus source and binary hashes and
+  notices are present; no
+  `SwiftVLC`, `CLibVLC`, `libvlc` or FFmpeg reference exists in the current app
+  target/package graph; focused codec/AV1/media-open/help/license tests PASS;
+  generic iOS build PASS; built app has no VLC/FFmpeg symbol or bundled
+  artifact. Physical AV1 behavior remains a separate device proof.
+- Current source proof: iPhone simulator route/inspection/help and real
+  AV1/VP8/VP9 fixture decode/transcode `34/34 PASS`, fixture-relocation codec
+  subset `4/4 PASS`, Python release/license/support audits `32/32 PASS`, and
+  generic device Release build PASS. Built-app inspection has VLC/FFmpeg bundle
+  names `0`, forbidden symbols `0`, WebM test fixtures `0`, and new notice files
+  `7`.
+- Both source build scripts produce byte-identical device/simulator framework
+  hashes across two consecutive clean rebuilds; the dav1d simulator cross-build
+  also proves its prefixed ARM NEON symbols at link and runtime.
+- Connected iPad Pro 12.9-inch (6th generation) Release build/install/launch and
+  installed metadata `com.taption.app` / `01.02.22 (254)` PASS. This closes only
+  the install gate, not physical codec behavior or thermal proof.
+- App Store packaging follow-up: both vendored framework bundles now include
+  required version metadata on device and simulator slices. The archive and IPA
+  were inspected directly, strict code-sign PASS, and `01.02.23 (255)` reached
+  App Store Connect `VALID / INTERNAL_ONLY`. This closes packaging acceptance,
+  not codec behavior or legal/product approval.
+- OPEN before release: fresh legal/product, binary-size and App Store risk
+  approvals plus current iPad/iPhone AV1 and VP8/VP9 WebM behavior/thermal
+  proof. The prior VLC-era approval packet is not accepted for this runtime.
 
 ### iPhone public Release + FCPXML assets project contract
 
@@ -74,9 +158,9 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   benchmark priority. `cut_exact` start/end alignment remains the highest timing
   constraint and gap bridge/merge cannot cross it.
 - Local proof: Python snapshot/update/parity tests PASS; Swift package tests
-  PASS; Taption generic iOS build and selected connected-device
-  `build-for-testing` PASS without installing/replacing `01.02.15 (247)`.
-- OPEN device proof: after the next version bump/install, visually confirm Help
+  PASS; Taption generic iOS build PASS; connected iPad now runs
+  `01.02.22 (254)`.
+- OPEN device proof: visually confirm Help
   shows `LoRA Policy v1.0.0`, execute focused Swift fixture parity, and verify a
   real Auto Caption result preserves exact-cut edges, overlap zero and the
   previous-end-only gap bridge contract.
@@ -117,6 +201,51 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   Store enablement remains a separate owner decision.
 
 ### Large-project cut alignment, popup and visible-window performance proof
+
+#### Imported subtitle timing alignment and unified transport navigation
+
+- Owner-approved batch: when an external SRT/TXT subtitle track is imported
+  after cut analysis, align nearby subtitle edges to existing exact clip/cut
+  boundaries before publishing the imported document.
+- Close every imported gap shorter than 1.0 second at one shared frame. Target
+  priority is `cut_exact`, then a VAD range edge inside the gap, then the
+  frame-quantized 50:50 midpoint. Preserve subtitle IDs, text, source order,
+  speaker metadata and minimum frame duration; produce no overlap.
+- Each newly confirmed Clip Analysis boundary applies the same policy and
+  publishes the changed subtitle rows immediately. The expensive player
+  composition rebuild, undo registration and autosave remain one completion
+  batch.
+- Auto Caption adds an explicit `Align Cuts & Gaps` command. It applies the
+  current exact-cut/VAD/midpoint policy in one undoable document commit and is
+  idempotent when no timing changes remain.
+- Main playback `<<` / `>>` stay yellow whenever video transport is enabled and
+  ignore clip/subtitle selection as a navigation input. They move through the
+  sorted, deduplicated union of every real subtitle start/end, every video clip
+  start/end and the timeline endpoints, using the playhead as the directional
+  cursor.
+- Required proof: pure priority/one-second/identity/overlap tests, import-time
+  integration, progressive-cut display publication, one-shot menu commit and
+  idempotence, selection-independent transport ordering, phone/pad yellow
+  presentation and generic iOS build.
+- Current source implementation complete: external subtitle import applies the
+  common frame policy before its first document publish; the common target
+  order is `cut_exact > VAD > 50:50 midpoint`, exact-aligned edges are
+  immutable, and only gaps strictly shorter than 1.0 second are closed.
+  Progressive cut callbacks reuse the same policy while retaining one heavy
+  completion commit. Auto Caption exposes `Align Cuts & Gaps` as an idempotent,
+  one-undo command.
+- Connected-iPad focused policy/import/progressive-display/manual-command/
+  transport/Help tests: `19/19 PASS`, failures `0`, skipped `0`. Host UI
+  contract check confirms two permanent yellow boundary controls, no selected-
+  clip routing in the main jump handler, and the Auto Caption command callback.
+  Generic iOS build PASS. Logs:
+  `ios/Reports/Logs/approved-subtitle-alignment-focused-device-tests-rerun.log`
+  and
+  `ios/Reports/Logs/approved-subtitle-alignment-generic-build-final.log`.
+- OPEN visual proof: on the current iPad and iPhone build, import an SRT after
+  cuts exist, watch one later cut arrive during analysis, invoke Align Cuts &
+  Gaps, and press yellow `<<` / `>>` across interleaved subtitle/clip edges.
+  This visual/touch gate does not block the source implementation result.
 
 - Implementation in `01.02.14 (246)`: compatible short captions merge before
   cut-edge snapping; boundary overwrite requires the action popup; progressive
@@ -169,8 +298,8 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   batches or the completion commit.
 - Current source proof for progressive clip/subtitle publication: iPad Air
   11-inch (M4) simulator focused runtime/source tests `3/3 PASS` and generic iOS
-  build PASS. Current-session representative large-project physical proof stays
-  OPEN because no iPad/iPhone is connected.
+  build PASS. The connected iPad runs `01.02.22 (254)`, but current-session
+  representative large-project physical behavior proof has not yet been run.
 - Local-preview proof: focused iPhone simulator policy/manager/model tests cover
   a 100-row document, segment move, selection move, commit and cancellation.
   The scheduled preview overlay is limited to the changed rows while the
@@ -195,9 +324,9 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   - popup/overwrite/merge behavior and snap priority remain unchanged;
   - current large-project comparison records preview p50/p95, main-thread time,
     static-surface rebuild count and composition rebuild count.
-- Device gate: current iPad is `01.02.15 (247)`. The next changed install must
-  be `01.02.21 (253)` or later. Real finger popup and full large-project scan
-  remain required; simulator evidence cannot close them.
+- Device gate: current iPad is `01.02.22 (254)`. Real-finger popup and full
+  large-project scan remain required; install and simulator evidence cannot
+  close them.
 
 #### Optimize2 render/index/memory source pass
 
@@ -234,7 +363,7 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 - Current source treats zero document-backed timeline rows as an explicit
   hide boundary before focus retention, clears deferred focus/retention and
   exits editing. Focused keyboard policy/controller tests `97/97 PASS`; generic
-  iOS build PASS. OPEN: install a bumped candidate and confirm one real iPad
+  iOS build PASS; `01.02.22 (254)` is installed. OPEN: confirm one real iPad
   software-keyboard hide produces `empty_timeline_editing_dismissed`, keyboard
   height 0 and editing -> normal without a refocus loop.
 
@@ -285,6 +414,52 @@ work. The former standalone worklist was consolidated here and deleted on
 `2026-07-13`. Completed execution items were removed after checking current
 source, Git history and retained validation artifacts. Re-add an item only when
 a current-session regression or a new owner requirement reopens it.
+
+#### Optimize2 migration completeness ledger
+
+The standalone `docs/optimize2.md` no longer exists. Its complete semantic
+content is retained here as live gates and operating constraints; implemented
+source findings keep their detailed proof in
+`docs/validation_evidence/optimize2_execution_20260713.md` rather than being
+reopened as unfinished work.
+
+- Implemented findings 1–8: immutable boundary-drag context reuse; equality
+  gates for editor rows/timeline blocks/global canvas; revision-indexed
+  frame-to-subtitle/clip lookup; nonvolatile snap-candidate caching; lazy drag
+  diagnostics; target-size/autorelease-pooled AV1 frame generation; and
+  autorelease-pooled reusable cut-analysis scratch memory. The live gate is the
+  current-device p50/p95/body-count/peak-RSS comparison, not another rewrite.
+- Repeated-work policy: use revision-keyed memoization, sorted interval binary
+  search, prefix sums/range summaries, neighbor-only incremental maintenance,
+  two-pointer sweeps, retained multi-resolution data, integer frame arithmetic,
+  one affine viewport transform and dirty-flag/coalesced publication. Preserve
+  Swift Array as editable source truth unless a measured numeric kernel proves
+  a different representation wins.
+- Compute-placement policy: redundant scans, allocations and SwiftUI body work
+  stay CPU algorithm problems; dense static visuals may use GPU rendering;
+  pixels/compositing use Core Image/Metal/vImage; waveform DSP uses Accelerate;
+  STT/denoise use Core ML/Neural Engine. Optimize in order: algorithm, memory
+  locality, measured SIMD/numeric kernels, and almost never hand assembly.
+- iPhone policy: profile the actual lowest supported phone; reduce preview
+  resolution, cache limits, waveform/detail/effects and worker width before
+  refresh rate; react early to thermal/memory pressure; keep the three-row Phone
+  layout; never substitute the connected iPhone 14 Pro for the low-end gate.
+- Decode/proxy rule: if `VTIsHardwareDecodeSupported` says the source is
+  hardware-decodable, scrub the original with tolerant/keyframe seeking and
+  bounded output size. If native decode is the bottleneck, create `_enc` HEVC
+  once off-main and reuse it. Output downsampling does not make native AV1/HEVC
+  decode cheaper by itself.
+- Remaining axes are the seven profile-first items below: launch/first caption,
+  document I/O, undo memory, export/burn-in, lifecycle, Observation/Combine and
+  precise invalidation. Measurement, not additional speculative ideas, selects
+  implementation.
+- Device runbook order remains oldest supported iPad first, then a low-end
+  supported iPhone. Use one representative dense/long/4K project plus AV1 and
+  VP8/VP9 samples; capture SwiftUI, Time Profiler, Allocations/VM, scrub
+  signposts, decode route and thermal state before/after on the same fixture.
+  Record drag-tick main-thread time, range rebuild calls, body evaluations,
+  frame-target lookup time, scrub FPS/hitch/CPU p95, peak RSS, hardware/software
+  decode selection, time to thermal degradation and device-max refresh.
 
 #### Acceptance baseline
 

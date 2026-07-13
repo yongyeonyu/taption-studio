@@ -155,7 +155,7 @@ enum HelpContent {
             slides: [
                 (
                     imageName: "help_clip_select_box",
-                    description: "타임라인의 클립 박스를 탭하면 노란 테두리로 선택됩니다. 선택 중에는 << >> 버튼이 노란색으로 바뀌어 클립의 처음·끝 프레임으로 이동합니다."
+                    description: "타임라인의 클립 박스를 탭하면 노란 테두리로 선택됩니다. 노란색 << >> 버튼은 선택과 무관하게 플레이헤드에서 가장 가까운 자막 시작·끝 또는 클립 경계를 정렬된 순서로 이동합니다."
                 ),
                 (
                     imageName: "help_clip_split_merge",
@@ -171,7 +171,7 @@ enum HelpContent {
                 ),
                 (
                     imageName: "help_clip_magnetic_snap",
-                    description: "컷 경계는 자석 스냅 대상이라 플레이헤드 스크럽과 자막 경계 드래그가 자동으로 달라붙습니다. 컷분석의 \"자막 자동 스냅\"을 켜면 찾은 경계마다 근처 자막이 즉시 정렬되어 화면에 표시됩니다."
+                    description: "컷 경계는 자석 스냅 대상이라 플레이헤드 스크럽과 자막 경계 드래그가 자동으로 달라붙습니다. 기존 컷이 있으면 자막을 불러오는 즉시 정렬되고, 컷분석 중에는 확정되는 경계마다 자막이 다시 정렬되어 화면에 표시됩니다."
                 )
             ]
         ),
@@ -202,7 +202,7 @@ enum HelpContent {
                 ),
                 (
                     imageName: "help_speech_vad_options",
-                    description: "VAD의 \"노이즈 감소 (WebRTC APM)\"를 켜면 원본 오디오는 바꾸지 않고 분석 입력의 지속적인 배경 노이즈를 줄입니다. \"자동 컷 경계\"를 켜면 말 구간을 찾은 뒤 컷 경계 찾기가 이어집니다."
+                    description: "VAD의 \"노이즈 감소 (WebRTC APM)\"를 켜면 원본 오디오는 바꾸지 않고 분석 입력의 지속적인 배경 노이즈를 줄입니다. 자동 자막의 \"Align Cuts & Gaps\"는 1초 미만 갭을 컷 경계, VAD, 50:50 중점 순서로 한 번에 정렬합니다."
                 )
             ]
         ),
@@ -291,7 +291,15 @@ enum HelpContent {
                 ),
                 (
                     imageName: nil,
-                    description: "SwiftVLC and libVLC components may be used to inspect and convert media that Apple playback does not support natively."
+                    description: "dav1d 1.5.2 (BSD 2-Clause License and AOM Patent License 1.0) decodes AV1 only when the native Apple media path cannot decode the source."
+                ),
+                (
+                    imageName: nil,
+                    description: "libwebm 1.0.0.32 demuxes WebM, libvpx 1.15.2 decodes VP8/VP9, and Opus 1.5.2 decodes Opus audio under BSD 3-Clause terms and the applicable WebM patent grants."
+                ),
+                (
+                    imageName: nil,
+                    description: "AVFoundation, Core Media, and VideoToolbox create the HEVC/AAC compatibility output. Taption does not bundle VLC or FFmpeg."
                 ),
                 (
                     imageName: nil,
@@ -303,7 +311,7 @@ enum HelpContent {
                 ),
                 (
                     imageName: nil,
-                    description: "Redistribution and use in source and binary forms, with or without modification, are permitted when the BSD 3-Clause License conditions are met."
+                    description: "Redistribution and use in source and binary forms, with or without modification, are permitted when the bundled BSD license conditions are met. Complete third-party notices are included in the app bundle."
                 )
             ]
         )

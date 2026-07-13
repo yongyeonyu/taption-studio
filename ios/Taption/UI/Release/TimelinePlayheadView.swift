@@ -820,6 +820,8 @@ struct PlayheadInteractiveSliceOverlay: View {
     @State private var dragCurrentLocY: CGFloat = 0
     @State private var playheadDragStartLayout: TimelineViewportLayout?
     @State private var beanPhase: PlayheadSelectionBeanPhase = .resting
+    @State private var sliceTemporalDetentState = PlayheadSliceTemporalDetentState()
+    @State private var temporallyResolvedSliceOffsetY: CGFloat = 0
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     private var isScrubbingActive: Bool {
@@ -952,7 +954,7 @@ struct PlayheadInteractiveSliceOverlay: View {
     /// detented again.
     private var currentDragDetentResolution: PlayheadHandleDragDetentResolution? {
         guard isDragging else { return nil }
-        let rawOffsetY = dragCurrentLocY - dragStartLocY
+        let rawOffsetY = temporallyResolvedSliceOffsetY
         if rawOffsetY > 0 {
             return SubtitleSegmentSliceGesture.handleDragDetentResolution(
                 rawOffsetY: rawOffsetY,
@@ -1130,6 +1132,8 @@ struct PlayheadInteractiveSliceOverlay: View {
                         dragIntent = .slice
                         isDragging = true
                         dragStartLocY = gripRestingCenterY
+                        sliceTemporalDetentState.reset()
+                        temporallyResolvedSliceOffsetY = 0
                         onBeginSliceDrag()
                         onSliceDragActivityChanged(true)
                     case .playheadDrag:
@@ -1143,6 +1147,18 @@ struct PlayheadInteractiveSliceOverlay: View {
                 switch dragIntent {
                 case .slice:
                     dragCurrentLocY = gripRestingCenterY + value.translation.height
+                    let rawOffsetY = value.translation.height
+                    let splitOffsetY: CGFloat
+                    if rawOffsetY > 0 {
+                        splitOffsetY = ((segmentTopY + subtitleBottomY) / 2) - gripRestingCenterY
+                    } else {
+                        splitOffsetY = ((clipTopY + clipBottomY) / 2) - gripRestingCenterY
+                    }
+                    temporallyResolvedSliceOffsetY = sliceTemporalDetentState.resolve(
+                        rawOffsetY: rawOffsetY,
+                        splitOffsetY: splitOffsetY,
+                        now: ProcessInfo.processInfo.systemUptime
+                    )
                     let detentResolution = currentDragDetentResolution
                     // Report the detented offset so the parent-side visuals and
                     // diagnostics see the same plateau the local knob renders.
@@ -1186,6 +1202,8 @@ struct PlayheadInteractiveSliceOverlay: View {
                             isDragging: false
                         )
                         withAnimation(.easeOut(duration: 0.12)) {
+                            sliceTemporalDetentState.reset()
+                            temporallyResolvedSliceOffsetY = 0
                             resetDragState()
                         }
                     }

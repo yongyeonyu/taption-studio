@@ -72,6 +72,7 @@ struct EditorCanvasView: View {
     let onToggleWhisperRecognitionSTT2Candidate: (Bool) -> Void
     let onToggleWhisperRecognitionSTT2FullComparison: (Bool) -> Void
     let onPrewarmWhisperRecognitionModel: () -> Void
+    let onAlignSubtitleCutsAndGaps: () -> Void
     let onStartWhisperRecognition: () -> Void
     let onStopWhisperRecognition: () -> Void
     let onStartWaveformVADDetection: () -> Void
@@ -165,6 +166,7 @@ struct EditorCanvasView: View {
     let onUpdateVideoCanvasDisplaySettings: (VideoCanvasDisplaySettings) -> Void
     let onApplyVideoCanvasDisplaySettingsToAllClips: (VideoCanvasDisplaySettings) -> Void
     let onSelectNLEClip: (String) -> Void
+    let onClearNLEClipSelection: () -> Void
     let onSplitNLEClip: (String, Int) -> Bool
     let onAdjustSelectedNLEClip: (
         NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
@@ -820,6 +822,16 @@ struct EditorCanvasView: View {
                             previousMode: oldValue,
                             currentMode: newValue
                         )
+                        preservePlayheadViewportAcrossEditorModeTransition(
+                            previousMode: oldValue,
+                            currentMode: newValue,
+                            normalViewportWidth: waveformWidgetFrame?.width
+                                ?? subtitleSegmentsWidgetFrame?.width
+                                ?? proxy.size.width,
+                            landscapeEditingViewportWidth: landscapeEditingFrameLayout?
+                                .slot(for: .timelineStack)?.frame.width
+                                ?? proxy.size.width
+                        )
                     }
                     .onChange(of: activeLandscapeEditingVideoStartX) { _, newValue in
                         syncPadLandscapePreferenceFromLandscapeEditingVideoStartX(
@@ -1029,7 +1041,7 @@ struct EditorCanvasView: View {
 
     private var globalKeyboardShortcutOverlay: some View {
         GlobalKeyboardShortcutView(
-            isEditing: editorMode.isEditing,
+            isEditing: editorMode.isEditing && pendingSubtitleSplitDraft == nil,
             editorModeDescription: editorMode.keyboardShortcutDiagnosticsDescription,
             firstResponderProbe: {
                 GlobalKeyboardFirstResponderProbe(
@@ -1051,11 +1063,21 @@ struct EditorCanvasView: View {
             onMoveUp: moveUpForKeyboardShortcut,
             onMoveDown: moveDownForKeyboardShortcut,
             onTabPressed: { handleTabPressed(source: "keyboard_tab") },
+            onEscapePressed: handleKeyboardEscapePressed,
+            isSubtitleSplitPopupPresented: pendingSubtitleSplitDraft != nil,
+            onAdjustSubtitleSplitCursor: adjustSubtitleSplitCursorByKeyboard,
+            onConfirmSubtitleSplit: confirmPendingSubtitleSplitFromKeyboard,
             onToggleMarker: onToggleTimelineMarker,
             onJumpToAdjacentMarker: onJumpToAdjacentTimelineMarker
         )
         .frame(width: 1, height: 1)
         .allowsHitTesting(false)
+        .onReceive(NotificationCenter.default.publisher(for: .taptionSubtitleSliceShortcutRequested)) { _ in
+            guard pendingSubtitleSplitDraft == nil,
+                  pendingSubtitleMergeProposal == nil,
+                  pendingNLEClipMergeProposal == nil else { return }
+            performPlayheadSlice()
+        }
     }
 
     private func deleteSelectedSubtitleForKeyboardShortcut() {

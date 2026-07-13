@@ -56,9 +56,12 @@ OPEN_SOURCE_NOTICE_PATHS = [
 REQUIRED_OPEN_SOURCE_NOTICE_TOKENS = [
     "Open Source Notices",
     "libfvad",
+    "dav1d",
+    "libwebm",
+    "libvpx",
+    "Opus",
+    "BSD 2-Clause",
     "BSD 3-Clause",
-    "SwiftVLC",
-    "libVLC",
 ]
 
 REQUIRED_APP_STORE_COPY_TOKENS = [

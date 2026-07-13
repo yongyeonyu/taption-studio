@@ -1,5 +1,7 @@
+import AVFoundation
+import CoreMedia
 import Foundation
-import SwiftVLC
+import TaptionWebMCodecs
 
 nonisolated struct MediaCompatibilityInspection: Equatable, Sendable {
     let codec: MediaCodecVideoCodec
@@ -16,31 +18,72 @@ nonisolated struct MediaCompatibilityInspection: Equatable, Sendable {
 nonisolated enum MediaCompatibilityInspector {
     enum InspectionError: Error {
         case videoTrackMissing
+        case webMOpenFailed(String)
     }
 
     static func inspect(url: URL) async throws -> MediaCompatibilityInspection {
-        let media = try Media(url: url)
-        _ = try await media.parse(timeout: .seconds(15))
-        let tracks = media.tracks()
-        guard let video = tracks.first(where: { $0.type == .video }) else {
+        if url.pathExtension.lowercased() == "webm" {
+            return try inspectWebM(url: url)
+        }
+        let asset = AVURLAsset(url: url)
+        guard let video = try await asset.loadTracks(withMediaType: .video).first else {
             throw InspectionError.videoTrackMissing
         }
-        let audio = tracks.first(where: { $0.type == .audio })
-        let durationComponents = media.duration?.components
-        let durationSeconds = durationComponents.map {
-            Double($0.seconds) + Double($0.attoseconds) / 1_000_000_000_000_000_000
-        } ?? 0
+        let formatDescription = try await video.load(.formatDescriptions).first
+        let codecType = formatDescription.map(CMFormatDescriptionGetMediaSubType) ?? 0
+        let dimensions = formatDescription.map(CMVideoFormatDescriptionGetDimensions)
+        let duration = try await asset.load(.duration)
+        let nominalFrameRate = try await video.load(.nominalFrameRate)
+        let minimumFrameDuration = try await video.load(.minFrameDuration)
+        let resolvedFPS = nominalFrameRate > 0
+            ? Double(nominalFrameRate)
+            : (minimumFrameDuration.seconds > 0 ? 1 / minimumFrameDuration.seconds : 0)
+
+        let audio = try await asset.loadTracks(withMediaType: .audio).first
+        let audioDescription = try await audio?.load(.formatDescriptions).first
+        let audioStreamDescription = audioDescription.flatMap {
+            CMAudioFormatDescriptionGetStreamBasicDescription($0)?.pointee
+        }
 
         return MediaCompatibilityInspection(
-            codec: codec(fromFourCC: video.codec),
-            codecFourCC: preferredFourCCString(for: video.codec),
-            durationSeconds: durationSeconds,
-            width: video.width ?? 0,
-            height: video.height ?? 0,
-            framesPerSecond: video.frameRate ?? 0,
+            codec: codec(fromFourCC: Int(codecType)),
+            codecFourCC: preferredFourCCString(for: Int(codecType)),
+            durationSeconds: duration.seconds.isFinite ? max(duration.seconds, 0) : 0,
+            width: Int(dimensions?.width ?? 0),
+            height: Int(dimensions?.height ?? 0),
+            framesPerSecond: resolvedFPS,
             hasAudio: audio != nil,
-            audioChannels: audio?.channels,
-            audioSampleRate: audio?.sampleRate
+            audioChannels: audioStreamDescription.map { Int($0.mChannelsPerFrame) },
+            audioSampleRate: audioStreamDescription.map { Int($0.mSampleRate.rounded()) }
+        )
+    }
+
+    private static func inspectWebM(url: URL) throws -> MediaCompatibilityInspection {
+        var info = TaptionWebMMediaInfo()
+        let decoder = url.path.withCString {
+            taption_webm_decoder_open($0, &info)
+        }
+        guard let decoder else {
+            throw InspectionError.webMOpenFailed(
+                "\(url.lastPathComponent): \(String(cString: taption_webm_last_open_error()))"
+            )
+        }
+        defer { taption_webm_decoder_close(decoder) }
+        let codec: MediaCodecVideoCodec = switch info.videoCodec {
+        case 8: .vp8
+        case 9: .vp9
+        default: .unknown
+        }
+        return MediaCompatibilityInspection(
+            codec: codec,
+            codecFourCC: codec == .vp8 ? "VP80" : (codec == .vp9 ? "VP90" : ""),
+            durationSeconds: max(Double(info.durationNanoseconds) / 1_000_000_000, 0),
+            width: Int(info.width),
+            height: Int(info.height),
+            framesPerSecond: max(info.framesPerSecond, 0),
+            hasAudio: info.audioCodec != 0,
+            audioChannels: info.audioChannels > 0 ? Int(info.audioChannels) : nil,
+            audioSampleRate: info.audioSampleRate > 0 ? Int(info.audioSampleRate) : nil
         )
     }
 

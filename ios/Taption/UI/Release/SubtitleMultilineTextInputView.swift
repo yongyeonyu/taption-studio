@@ -9,7 +9,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
     let textColor: Color
     var textAlignment: NSTextAlignment = .left
     let accessibilityIdentifier: String
-    var keyboardNavigationController: EditorTextInputNavigationController?
+    @ObservedObject var keyboardNavigationController: EditorTextInputNavigationController
     var keyboardNavigationMode: KeyboardNavigationOverlayMode?
     var keyboardNavigationSegmentID: UUID?
     var onReturnWithoutShift: () -> Void = {}
@@ -17,6 +17,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
     var onMoveDown: (() -> Void)?
     var onEscapePressed: (() -> Void)?
     var onTabPressed: (() -> Void)? = nil
+    var onFocusRequested: (() -> Void)? = nil
     var isInputLocked = false
     var allowsFocusAcquisition = true
     var keepsKeyboardLocked = false
@@ -90,20 +91,26 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
             if parent.keepsKeyboardLocked {
                 return true
             }
-            guard let keyboardNavigationController = parent.keyboardNavigationController,
-                  let keyboardNavigationSegmentID = parent.keyboardNavigationSegmentID else {
+            guard let keyboardNavigationSegmentID = parent.keyboardNavigationSegmentID else {
                 return false
             }
-            return keyboardNavigationController.shouldBlockKeyboardResignDuringNavigation(
+            return parent.keyboardNavigationController.shouldBlockKeyboardResignDuringNavigation(
                 for: keyboardNavigationSegmentID
             )
         }
 
-        let clampedText = SubtitleMultilineTextPolicy.clampedToMaxLines(text)
+        let synchronizedState = keyboardNavigationSegmentID.flatMap { segmentID in
+            keyboardNavigationController.synchronizedTextState.flatMap {
+                $0.segmentID == segmentID ? $0 : nil
+            }
+        }
+        let renderedText = (!uiView.isFirstResponder ? synchronizedState?.text : nil) ?? text
+        let clampedText = SubtitleMultilineTextPolicy.clampedToMaxLines(renderedText)
         if uiView.text != clampedText {
             uiView.text = clampedText
         }
-        if text != clampedText {
+        uiView.mirroredCaretRange = uiView.isFirstResponder ? nil : synchronizedState?.selectedRange
+        if synchronizedState == nil, text != clampedText {
             DispatchQueue.main.async {
                 text = clampedText
             }
@@ -125,9 +132,8 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         coordinator.isDismantled = true
         coordinator.cancelPendingFocusRetry()
         uiView.clearKeyboardCallbacks()
-        if let keyboardNavigationController = coordinator.parent.keyboardNavigationController,
-           let segmentID = coordinator.parent.keyboardNavigationSegmentID {
-            keyboardNavigationController.unregisterDismantledTextView(
+        if let segmentID = coordinator.parent.keyboardNavigationSegmentID {
+            coordinator.parent.keyboardNavigationController.unregisterDismantledTextView(
                 uiView,
                 segmentID: segmentID
             )
@@ -239,11 +245,10 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         private func shouldSuppressFocusForExplicitKeyboardHide(
             textView: SubtitleMultilineUITextView
         ) -> Bool {
-            guard let keyboardNavigationController = parent.keyboardNavigationController,
-                  let keyboardNavigationSegmentID = parent.keyboardNavigationSegmentID else {
+            guard let keyboardNavigationSegmentID = parent.keyboardNavigationSegmentID else {
                 return false
             }
-            return keyboardNavigationController.shouldSuppressRefocusAfterExplicitHide(
+            return parent.keyboardNavigationController.shouldSuppressRefocusAfterExplicitHide(
                 for: keyboardNavigationSegmentID
             )
         }
@@ -284,15 +289,14 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
             )
             parent.isFocused = true
             if let textView = textView as? SubtitleMultilineUITextView,
-               let keyboardNavigationController = parent.keyboardNavigationController,
                let keyboardNavigationMode = parent.keyboardNavigationMode,
                let keyboardNavigationSegmentID = parent.keyboardNavigationSegmentID {
-                keyboardNavigationController.register(
+                parent.keyboardNavigationController.register(
                     textView: textView,
                     mode: keyboardNavigationMode,
                     segmentID: keyboardNavigationSegmentID
                 )
-                keyboardNavigationController.completeSubtitleEditorTransferIfNeeded(
+                parent.keyboardNavigationController.completeSubtitleEditorTransferIfNeeded(
                     focusedSegmentID: keyboardNavigationSegmentID
                 )
             }
@@ -309,8 +313,8 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
             }
             let shouldIgnoreFocusLossDuringAcquisition: Bool
             if let textView = textView as? SubtitleMultilineUITextView,
-               let keyboardNavigationController = parent.keyboardNavigationController,
                let keyboardNavigationSegmentID = parent.keyboardNavigationSegmentID {
+                let keyboardNavigationController = parent.keyboardNavigationController
                 shouldIgnoreFocusLossDuringAcquisition =
                     keyboardNavigationController.shouldIgnoreFocusLossDuringSubtitleEditorAcquisition(
                         for: keyboardNavigationSegmentID
@@ -400,11 +404,33 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
                 )
             }
             parent.text = clamped
+            if let segmentID = parent.keyboardNavigationSegmentID {
+                parent.keyboardNavigationController.synchronizeTextState(
+                    segmentID: segmentID,
+                    text: clamped,
+                    selectedRange: textView.selectedRange
+                )
+            }
             logTextFocusEvent(
                 phase: "text_changed",
                 textView: textView,
                 flush: ProcessInfo.processInfo.environment["TAPTION_XCUI_TOUCH_KEYBOARD_PROOF"] == "1"
             )
+        }
+
+        func textViewDidChangeSelection(_ textView: UITextView) {
+            guard let segmentID = parent.keyboardNavigationSegmentID else { return }
+            parent.keyboardNavigationController.synchronizeTextState(
+                segmentID: segmentID,
+                text: textView.text ?? "",
+                selectedRange: textView.selectedRange
+            )
+        }
+
+        func textViewShouldBeginEditing(_ textView: UITextView) -> Bool {
+            guard !parent.isFocused else { return true }
+            parent.onFocusRequested?()
+            return false
         }
 
         func textView(

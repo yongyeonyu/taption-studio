@@ -146,6 +146,31 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
         #expect(cleanupBody.contains("pendingBoundaryJumpEditingSyncTask?.cancel()"))
     }
 
+    @Test func mainBoundaryTransportStaysYellowAndDoesNotRouteThroughSelectedClip() throws {
+        let footerSource = try sourceFile("Taption/UI/Common/SharedEditorBottomMenuViews.swift")
+        let footerBody = try sourceSlice(
+            footerSource,
+            from: "struct FooterVideoTransportControlsView",
+            to: "struct VideoTransportButton"
+        )
+        let yellowToken = "accentColor: NLEClipStripVisualStyle.selectedClipBoxStroke"
+        #expect(footerBody.components(separatedBy: yellowToken).count - 1 == 2)
+        #expect(!footerBody.contains("accentColor: isClipEditTargetActive"))
+
+        let landscapeSource = try sourceFile(
+            "Taption/UI/Release/Landscape/EditMode/EditorCanvasView+LandscapeEditingFrames.swift"
+        )
+        let jumpBody = try sourceSlice(
+            landscapeSource,
+            from: "func handleEditingPlaybackBoundaryJump",
+            to: "private func scheduleBoundaryJumpEditingTargetSync"
+        )
+        #expect(jumpBody.contains("landscapeEditingPlaybackBoundaryTargetFrame"))
+        #expect(jumpBody.contains("action()"))
+        #expect(!jumpBody.contains("onJumpToSelectedClipEdge"))
+        #expect(!jumpBody.contains("selectedClipTransportJumpEdgeTarget"))
+    }
+
     @Test func playbackStopAndFinishedScrubsReleaseStaleEditingBeforeFocusReacquisition() throws {
         let keyboardSource = try sourceFile("Taption/UI/Release/EditorCanvasView+Keyboard.swift")
         let navigationSource = try sourceFile("Taption/UI/Release/NormalMode/EditorCanvasView+NormalTimelineNavigation.swift")

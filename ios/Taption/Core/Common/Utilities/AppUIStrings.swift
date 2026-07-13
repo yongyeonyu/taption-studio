@@ -177,6 +177,10 @@ enum AppUIStrings {
     static let sttMenuTitle = "Auto Caption"
     static let sttMenuTopTitle = "Auto Caption"
     static let sttMenuBottomTitle = "Auto Caption"
+    static let sttSubtitleTimingSectionTitle = "Subtitle Timing"
+    static let sttAlignCutsAndGapsTitle = "Align Cuts & Gaps"
+    static let subtitleCutsAndGapsUnavailableMessage = "Load a video and subtitles first."
+    static let subtitleCutsAndGapsAlreadyAlignedMessage = "Subtitle timing is already aligned."
     static let subtitleEditorPanelTitle = "Subtitle Editor"
     static let videoPanelTitle = "Video Player"
     static let videoCanvasMenuTitle = "Canvas"
@@ -843,6 +847,10 @@ enum AppUIStrings {
 
     static func srtLoadedMessage(_ filename: String, subtitleCount: Int) -> String {
         "SRT loaded: \(filename) (\(subtitleCount) items)"
+    }
+
+    static func subtitleCutsAndGapsAlignedMessage(edgeCount: Int, gapCount: Int) -> String {
+        "Aligned \(edgeCount) subtitle edges and closed \(gapCount) short gaps."
     }
 
     static func textSeedLoadedMessage(_ filename: String, subtitleCount: Int) -> String {

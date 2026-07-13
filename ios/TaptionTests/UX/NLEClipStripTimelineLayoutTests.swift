@@ -377,7 +377,7 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(widgetsSource.contains("onApplyVideoCanvasDisplaySettingsToAllClips: onApplyVideoCanvasDisplaySettingsToAllClips"))
         #expect(panelSource.contains("isCanvasControlsPresented = false"))
         #expect(panelSource.contains("isCanvasAdjustModeActive = false"))
-        #expect(panelSource.contains(".zIndex(isCanvasControlsPresented ? 10_000 : 140)"))
+        #expect(panelSource.contains(".zIndex(isPhone ? 20_000 : (isCanvasControlsPresented ? 10_000 : 140))"))
         #expect(waveformSource.contains("\"waveform_partial_loaded\""))
         #expect(waveformSource.contains("\"filename\": .string(sourceID)"))
         #expect(overlaySource.contains("\"video_canvas_settings_updated\""))

@@ -809,7 +809,7 @@ extension ContentViewModelTests {
         #expect(model.selectedSubtitleID == first.id)
     }
 
-    @Test func nextBoundaryJumpSelectsRightSegmentAndCollapsesDoubleHighlight() {
+    @Test func nextBoundaryJumpVisitsNearestSubtitleEndAndClearsGapSelection() {
         let model = ContentViewModel(previewMode: false)
         let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
         let second = SubtitleSegment(index: 2, start: 2, end: 3, text: "Second")
@@ -827,13 +827,13 @@ extension ContentViewModelTests {
 
         model.jumpToNextBoundary()
 
-        #expect(model.videoState.currentFrame == 60)
-        #expect(model.selectedSubtitleID == second.id)
-        #expect(model.activeSubtitleID == second.id)
+        #expect(model.videoState.currentFrame == 30)
+        #expect(model.selectedSubtitleID == nil)
+        #expect(model.activeSubtitleID == nil)
         #expect(model.selectedSubtitleID != first.id)
     }
 
-    @Test func previousBoundaryJumpSelectsRightSegmentAndCollapsesDoubleHighlight() {
+    @Test func previousBoundaryJumpVisitsNearestSubtitleStartAndKeepsRightSelection() {
         let model = ContentViewModel(previewMode: false)
         let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
         let second = SubtitleSegment(index: 2, start: 2, end: 3, text: "Second")
@@ -851,10 +851,9 @@ extension ContentViewModelTests {
 
         model.jumpToPreviousBoundary()
 
-        #expect(model.videoState.currentFrame == 0)
-        #expect(model.selectedSubtitleID == first.id)
-        #expect(model.activeSubtitleID == first.id)
-        #expect(model.selectedSubtitleID != second.id)
+        #expect(model.videoState.currentFrame == 60)
+        #expect(model.selectedSubtitleID == second.id)
+        #expect(model.activeSubtitleID == second.id)
     }
 
     @Test func boundaryJumpSelectionSyncClearsStaleLeftSelectionAndPendingDeferral() {

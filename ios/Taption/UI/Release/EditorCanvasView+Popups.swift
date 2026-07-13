@@ -595,6 +595,17 @@ extension EditorCanvasView {
         pendingSubtitleSplitDraft = pendingSubtitleSplitDraft?.updatingTextCursor(cursor)
     }
 
+    func adjustSubtitleSplitCursorByKeyboard(_ delta: Int) {
+        guard let draft = pendingSubtitleSplitDraft else { return }
+        updateSubtitleSplitCursor(draft.textCursor + delta)
+    }
+
+    func confirmPendingSubtitleSplitFromKeyboard() {
+        guard let draft = pendingSubtitleSplitDraft else { return }
+        let parts = draft.textParts
+        confirmSubtitleSplit(leftText: parts.left, rightText: parts.right)
+    }
+
     func confirmSubtitleSplit(leftText: String, rightText: String) {
         guard let draft = pendingSubtitleSplitDraft else { return }
         onSplitSubtitleSegment(draft.segmentID, draft.splitFrame, leftText, rightText)
@@ -958,6 +969,10 @@ extension EditorCanvasView {
                     onDeleteSTT2TurboModel: onDeleteWhisperRecognitionSTT2TurboModel,
                     onToggleSTT2Candidate: onToggleWhisperRecognitionSTT2Candidate,
                     onToggleSTT2FullComparison: onToggleWhisperRecognitionSTT2FullComparison,
+                    canAlignCutsAndGaps: isVideoLoaded
+                        && timelineSubtitles.contains(where: { !$0.isGap })
+                        && !whisperRecognitionMenuState.isRecognitionRunning,
+                    onAlignCutsAndGaps: onAlignSubtitleCutsAndGaps,
                     onStartRecognition: {
                         onStartWhisperRecognition()
                         isWhisperRecognitionPopupPresented = false

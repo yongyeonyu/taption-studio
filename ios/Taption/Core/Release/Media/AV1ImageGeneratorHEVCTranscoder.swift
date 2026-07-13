@@ -8,7 +8,7 @@ import Foundation
 enum AV1ImageGeneratorHEVCTranscoder {
     static func transcode(
         sourceURL: URL,
-        configuration: AV1HEVCVLCConfiguration,
+        configuration: AV1HEVCFrameConfiguration,
         progressHandler: @escaping (Double) async -> Void
     ) async throws {
         try? FileManager.default.createDirectory(

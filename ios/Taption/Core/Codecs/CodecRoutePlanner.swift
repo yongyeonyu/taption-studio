@@ -127,9 +127,9 @@ nonisolated enum MediaCodecRoutePlanner {
         let canDecode: Bool
         switch route.sourceCodec {
         case .vp8:
-            canDecode = hardwareSupport.supportsSoftwareVP8Decode
+            canDecode = hardwareSupport.supportsLibvpxVP8Decode
         case .vp9:
-            canDecode = hardwareSupport.supportsSoftwareVP9Decode
+            canDecode = hardwareSupport.supportsLibvpxVP9Decode
         default:
             canDecode = false
         }
@@ -138,7 +138,7 @@ nonisolated enum MediaCodecRoutePlanner {
                 route: route,
                 requestedMode: requestedMode,
                 hardwareSupport: hardwareSupport,
-                reason: "The required libVLC software decode backend is unavailable."
+                reason: "The required permissive libvpx software decode backend is unavailable."
             )
         }
 
@@ -146,14 +146,12 @@ nonisolated enum MediaCodecRoutePlanner {
             route: route,
             requestedMode: requestedMode,
             selectedMode: .software,
-            decodeBackend: .libVLCSoftwareDecode,
-            encodeBackend: hardwareSupport.supportsHEVCHardwareEncode
-                ? .appleVideoToolbox
-                : .softwareHEVCEncode,
+            decodeBackend: .libvpxSoftwareDecode,
+            encodeBackend: .appleVideoToolbox,
             executionKind: hardwareSupport.supportsHEVCHardwareEncode ? .mixed : .software,
             support: .implemented,
             hardwareSupport: hardwareSupport,
-            reason: "WebM video and Opus audio are decoded with libVLC, then encoded as duration-normalized H.265/AAC media."
+            reason: "WebM is demuxed with BSD libwebm, VP8/VP9 is decoded with BSD libvpx, and Apple frameworks write duration-normalized H.265/AAC media."
         )
     }
 
@@ -231,33 +229,32 @@ nonisolated enum MediaCodecRoutePlanner {
         hardwareSupport: MediaCodecHardwareSupportProfile,
         reasonPrefix: String
     ) -> MediaCodecRouteSelection {
-        if hardwareSupport.supportsHEVCHardwareEncode,
-           hardwareSupport.supportsSoftwareAV1Decode {
+        if hardwareSupport.supportsAV1HardwareDecode {
             return MediaCodecRouteSelection(
                 route: route,
                 requestedMode: requestedMode,
-                selectedMode: .software,
-                decodeBackend: .av1SoftwareDecode,
+                selectedMode: .hardware,
+                decodeBackend: .appleAVAssetExport,
                 encodeBackend: .appleVideoToolbox,
                 executionKind: .mixed,
                 support: .implemented,
                 hardwareSupport: hardwareSupport,
-                reason: "\(reasonPrefix) Software AV1 decode feeds hardware H.265 encode."
+                reason: "\(reasonPrefix) Hardware AV1 decode feeds the Apple-managed H.265 writer."
             )
         }
-
-        if hardwareSupport.supportsAV1HardwareDecode,
-           hardwareSupport.supportsSoftwareHEVCEncode {
+        if hardwareSupport.supportsDav1dAV1Decode {
             return MediaCodecRouteSelection(
                 route: route,
                 requestedMode: requestedMode,
                 selectedMode: .software,
-                decodeBackend: .appleAVAssetExport,
-                encodeBackend: .softwareHEVCEncode,
-                executionKind: .mixed,
+                decodeBackend: .dav1dSoftwareDecode,
+                encodeBackend: .appleVideoToolbox,
+                executionKind: hardwareSupport.supportsHEVCHardwareEncode ? .mixed : .software,
                 support: .implemented,
                 hardwareSupport: hardwareSupport,
-                reason: "\(reasonPrefix) Hardware AV1 decode feeds software H.265 encode."
+                reason: hardwareSupport.supportsHEVCHardwareEncode
+                    ? "\(reasonPrefix) dav1d software AV1 decode feeds hardware H.265 encode."
+                    : "\(reasonPrefix) dav1d software AV1 decode feeds the Apple-managed H.265 writer."
             )
         }
 
@@ -275,13 +272,12 @@ nonisolated enum MediaCodecRoutePlanner {
         hardwareSupport: MediaCodecHardwareSupportProfile,
         reason: String
     ) -> MediaCodecRouteSelection {
-        guard hardwareSupport.supportsSoftwareAV1Decode,
-              hardwareSupport.supportsSoftwareHEVCEncode else {
+        guard hardwareSupport.supportsDav1dAV1Decode else {
             return unsupportedSelection(
                 route: route,
                 requestedMode: requestedMode,
                 hardwareSupport: hardwareSupport,
-                reason: "Required software AV1 decode or software H.265 encode backend is unavailable."
+                reason: "The required permissive dav1d AV1 decoder is unavailable."
             )
         }
 
@@ -289,9 +285,9 @@ nonisolated enum MediaCodecRoutePlanner {
             route: route,
             requestedMode: requestedMode,
             selectedMode: .software,
-            decodeBackend: .av1SoftwareDecode,
-            encodeBackend: .softwareHEVCEncode,
-            executionKind: .software,
+            decodeBackend: .dav1dSoftwareDecode,
+            encodeBackend: .appleVideoToolbox,
+            executionKind: hardwareSupport.supportsHEVCHardwareEncode ? .mixed : .software,
             support: .implemented,
             hardwareSupport: hardwareSupport,
             reason: reason

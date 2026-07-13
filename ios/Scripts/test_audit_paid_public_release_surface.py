@@ -75,7 +75,7 @@ class PaidPublicReleaseSurfaceAuditTests(unittest.TestCase):
             "ios/Taption/Core/Common/Help/HelpContent.swift",
             textwrap.dedent(
                 """\
-                let help = "Open Source Notices libfvad BSD 3-Clause SwiftVLC libVLC"
+                let help = "Open Source Notices libfvad dav1d libwebm libvpx Opus BSD 2-Clause BSD 3-Clause"
                 """
             ),
         )

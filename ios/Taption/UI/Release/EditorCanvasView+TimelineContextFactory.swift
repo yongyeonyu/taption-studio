@@ -50,10 +50,12 @@ extension EditorCanvasView {
             )
         )
 
-        let suppressesInlineTextFocusAcquisition = suppressTimelineInlineTextFocusDuringUserNavigation || isPlaying
+        let suppressesInlineTextFocusAcquisition = suppressTimelineInlineTextFocusDuringUserNavigation
+            || isPlaying
+            || editingSubtitleEditorID != nil
         let focusedTimelineSubtitleID = KeyboardNavigationOverlayPolicy.focusedTimelineSubtitleID(
             explicitFocusTargetID: subtitleEditTextFocusTargetID,
-            editingSubtitleID: editingTimelineSubtitleID,
+            editingSubtitleID: editingTimelineSubtitleID ?? editingSubtitleEditorID,
             suppressesFocusAcquisition: suppressesInlineTextFocusAcquisition,
             hasPendingExplicitKeyboardHide: textInputNavigationController.hasPendingExplicitKeyboardHide,
             hasFocusedTextInputRegistration: textInputNavigationController.hasFocusedTextInputRegistration

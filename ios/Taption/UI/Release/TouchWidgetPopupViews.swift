@@ -16,7 +16,7 @@ struct TouchWidgetPopupPlacementPolicy: Equatable, Sendable {
     static let horizontalInset: CGFloat = 16
     static let verticalInset: CGFloat = 8
     static let maximumContentWidth: CGFloat = 420
-    static let splitContentWidthRatio: CGFloat = 0.8
+    static let splitContentWidthRatio: CGFloat = 0.44
     static let keyboardReducedContainerRatio: CGFloat = 0.72
 
     let containerSize: CGSize
@@ -334,7 +334,7 @@ struct SubtitleSplitPopupView: View {
             SubtitleTextSliceControlView(
                 originalText: draft.originalText,
                 cursor: $cursor,
-                controlHeight: 132
+                controlHeight: 68
             )
                 .disabled(draft.originalText.count <= 1)
 
@@ -345,7 +345,7 @@ struct SubtitleSplitPopupView: View {
                 .buttonStyle(.plain)
                 .font(.system(size: 22, weight: .bold, design: .monospaced))
                 .foregroundStyle(Color.white.opacity(canMoveLeft ? 0.92 : 0.26))
-                .frame(width: 52, height: 38)
+                .frame(width: 52, height: 44)
                 .overlay(RoundedRectangle(cornerRadius: 0).stroke(Color.white.opacity(0.18), lineWidth: 1))
                 .disabled(!canMoveLeft)
 
@@ -355,7 +355,7 @@ struct SubtitleSplitPopupView: View {
                 .buttonStyle(.plain)
                 .font(.system(size: 22, weight: .bold, design: .monospaced))
                 .foregroundStyle(Color.white.opacity(canMoveRight ? 0.92 : 0.26))
-                .frame(width: 52, height: 38)
+                .frame(width: 52, height: 44)
                 .overlay(RoundedRectangle(cornerRadius: 0).stroke(Color.white.opacity(0.18), lineWidth: 1))
                 .disabled(!canMoveRight)
 

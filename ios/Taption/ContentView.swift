@@ -498,6 +498,9 @@ struct ContentView: View {
             onPrewarmWhisperRecognitionModel: {
                 model.prewarmSelectedWhisperRecognitionModelForMenu()
             },
+            onAlignSubtitleCutsAndGaps: {
+                model.alignCurrentSubtitlesToCutsAndGaps()
+            },
             onStartWhisperRecognition: {
                 model.startWhisperRecognition()
             },
@@ -668,6 +671,9 @@ struct ContentView: View {
             },
             onSelectNLEClip: { clipID in
                 _ = model.focusNLEClip(clipID)
+            },
+            onClearNLEClipSelection: {
+                model.clearSelectedNLEClip()
             },
             onSplitNLEClip: { clipID, splitFrame in
                 model.splitNLEClip(clipID, atFrame: splitFrame)

@@ -281,7 +281,9 @@ struct SubtitleEditorRowView: View, Equatable {
     }
 
     var isEditingText: Bool {
-        forceTextFocus || (isTextFocused && !shouldSuppressTextFocus && activeEditingSubtitleEditorID == nil)
+        forceTextFocus
+            || activeEditingSubtitleEditorID == segment.id
+            || (isTextFocused && !shouldSuppressTextFocus && activeEditingSubtitleEditorID == nil)
     }
 
     var shouldSuppressTextFocus: Bool {

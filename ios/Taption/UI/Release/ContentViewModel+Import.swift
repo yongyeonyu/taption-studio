@@ -526,9 +526,13 @@ extension ContentViewModel {
             }
             let overlapCorrectedCount = max(rawCorrectedCount, quantizedCorrectedCount)
     
-            subtitles = normalizedImportedSubtitles(
+            let normalized = normalizedImportedSubtitles(
                 importedSegments,
                 fps: normalizationFPS
+            )
+            subtitles = automaticallyAlignedImportedSubtitles(
+                normalized,
+                context: quantizationContext
             )
             dismissedSubtitleImportRepairFingerprint = nil
             subtitleImportRepairPrompt = nil

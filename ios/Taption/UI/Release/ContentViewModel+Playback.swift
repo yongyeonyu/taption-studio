@@ -437,33 +437,57 @@ extension ContentViewModel {
 
     func jumpToPreviousBoundary() {
         let fps = videoState.normalizedFPS
-        let boundaries = subtitles.map { FrameClockSync.frame(for: $0.start, fps: fps) }.sorted()
-        let frameThreshold = max(videoState.currentFrame - max(1, Int((fps * 0.15).rounded())), 0)
-        let targetFrame = boundaries.last(where: { $0 < frameThreshold }) ?? 0
-        seek(toFrame: targetFrame, clearsSelection: false)
+        let clipBoundaryFrames = nleTimelineClips
+            .filter { $0.kind == .video || $0.timelineTrackType == "video" }
+            .flatMap { [$0.timelineStartFrame, $0.timelineEndFrame] }
+        let targetFrame = PlaybackBoundaryNavigationPolicy.targetFrame(
+            direction: .backward,
+            currentFrame: videoState.currentFrame,
+            subtitles: subtitles,
+            clipBoundaryFrames: clipBoundaryFrames,
+            fps: fps,
+            totalFrames: editableTimelineTotalFrames
+        )
+        seek(toFrame: targetFrame, exact: true, clearsSelection: false)
         syncEditorSelectionAfterBoundaryJump()
-        logAutomation("video_jump_previous_boundary", fields: ["target_frame": .int(targetFrame)])
+        logAutomation(
+            "video_jump_previous_boundary",
+            fields: [
+                "target_frame": .int(targetFrame),
+                "selection_independent": .bool(true),
+                "boundary_kind": .string("subtitle_or_clip")
+            ]
+        )
     }
 
     func jumpToNextBoundary() {
         let fps = videoState.normalizedFPS
-        let boundaries = subtitles.map { FrameClockSync.frame(for: $0.start, fps: fps) }.sorted()
-        let frameThreshold = videoState.currentFrame + max(1, Int((fps * 0.15).rounded()))
-        let fallback = FrameClockSync.clampedFrame(
-            videoState.currentFrame + Int((fps * 5).rounded()),
+        let clipBoundaryFrames = nleTimelineClips
+            .filter { $0.kind == .video || $0.timelineTrackType == "video" }
+            .flatMap { [$0.timelineStartFrame, $0.timelineEndFrame] }
+        let targetFrame = PlaybackBoundaryNavigationPolicy.targetFrame(
+            direction: .forward,
+            currentFrame: videoState.currentFrame,
+            subtitles: subtitles,
+            clipBoundaryFrames: clipBoundaryFrames,
+            fps: fps,
             totalFrames: editableTimelineTotalFrames
         )
-        let targetFrame = boundaries.first(where: { $0 > frameThreshold }) ?? fallback
-        seek(toFrame: targetFrame, clearsSelection: false)
+        seek(toFrame: targetFrame, exact: true, clearsSelection: false)
         syncEditorSelectionAfterBoundaryJump()
-        logAutomation("video_jump_next_boundary", fields: ["target_frame": .int(targetFrame)])
+        logAutomation(
+            "video_jump_next_boundary",
+            fields: [
+                "target_frame": .int(targetFrame),
+                "selection_independent": .bool(true),
+                "boundary_kind": .string("subtitle_or_clip")
+            ]
+        )
     }
 
-    /// While the timeline is in clip edit mode with a selected NLE clip, the
-    /// `<<` / `>>` transport buttons navigate BETWEEN clips (owner request
-    /// 2026-07-11): `>>` focuses the next clip at its start; `<<` first
-    /// returns to the current clip's start, then focuses the previous clip.
-    /// At the timeline edges the jump clamps inside the boundary clip.
+    /// Explicit selected-clip navigation retained for internal/device workflow
+    /// probes. The visible main `<<` / `>>` controls no longer call this path;
+    /// they use the selection-independent unified boundary policy above.
     func jumpToSelectedNLEClipEdge(_ edge: NLEClipTransportJumpEdge) {
         guard let selectedNLEClipID,
               let clip = nleTimelineClips.first(where: { $0.id == selectedNLEClipID }) else { return }

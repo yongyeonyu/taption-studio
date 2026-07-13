@@ -563,6 +563,9 @@ struct SegmentTimelineBlockView: View, Equatable {
                             keyboardNavigationController.onMoveDown?()
                         },
                         onEscapePressed: onKeyboardEscapePressed,
+                        onFocusRequested: {
+                            onBeginTextEditing(segment.id)
+                        },
                         allowsFocusAcquisition: !suppressesTextFocusAcquisition,
                         keepsKeyboardLocked: false
                     )

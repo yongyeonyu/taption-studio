@@ -7,6 +7,8 @@ struct TrackpadSpecialTouchAreaViewTests {
         #expect(TrackpadScriptAction.repeatPlayback.requiresLoadedVideo)
         #expect(!TrackpadScriptAction.previous.requiresLoadedVideo)
         #expect(!TrackpadScriptAction.next.requiresLoadedVideo)
+        #expect(!TrackpadScriptAction.backspace.requiresLoadedVideo)
+        #expect(!TrackpadScriptAction.space.requiresLoadedVideo)
 
         #expect(!TrackpadScriptAction.playback.isInteractionEnabled(
             baseEnabled: true,
@@ -32,6 +34,11 @@ struct TrackpadSpecialTouchAreaViewTests {
             preservesKeyboardOnPress: true
         ))
         #expect(TrackpadScriptAction.cursorLeft.isInteractionEnabled(
+            baseEnabled: false,
+            isVideoLoaded: false,
+            preservesKeyboardOnPress: true
+        ))
+        #expect(TrackpadScriptAction.backspace.isInteractionEnabled(
             baseEnabled: false,
             isVideoLoaded: false,
             preservesKeyboardOnPress: true

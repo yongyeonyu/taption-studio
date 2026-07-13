@@ -1812,6 +1812,22 @@ extension EditorCanvasView {
             source: "keyboard",
             flush: true
         )
+        if pendingSubtitleSplitDraft != nil {
+            cancelSubtitleSplitPopup()
+            return
+        }
+        if pendingSubtitleMergeProposal != nil {
+            cancelSubtitleMergeProposalPopup()
+            return
+        }
+        if pendingNLEClipMergeProposal != nil {
+            cancelNLEClipMergeProposalPopup()
+            return
+        }
+        if selectedNLEClipID != nil {
+            onClearNLEClipSelection()
+            return
+        }
         guard editorMode.isEditing
             || editingTimelineSubtitleID != nil
             || editingSubtitleEditorID != nil else {

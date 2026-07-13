@@ -21,7 +21,7 @@ REQUIRED_SUBSTRINGS = {
     ),
     "transcode_opens_output_url": (
         "ios/Taption/UI/Release/ContentViewModel+AV1Transcoding.swift",
-        "from: outputURL",
+        "from: playbackURL",
     ),
     "transcode_skips_second_prompt": (
         "ios/Taption/UI/Release/ContentViewModel+AV1Transcoding.swift",
@@ -40,7 +40,7 @@ REQUIRED_SUBSTRINGS = {
 DOC_REQUIRED_SUBSTRINGS = {
     "action_items_current_path": (
         "docs/planning_queue/ACTION_ITEMS.md",
-        "현재 AV1 release path는 direct original-AV1 editor playback이 아니라",
+        "Pin `dav1d 1.5.2` as a standalone BSD-2-Clause",
     ),
     "nle_protocol_direct_path_warning": (
         "docs/nle_engine/NLE_EXECUTION_PROTOCOL.md",
@@ -108,7 +108,7 @@ def audit(repo_root: Path) -> dict[str, Any]:
         "banned_hits": banned_hits,
         "failures": failures,
         "notes": [
-            "Current release path is AV1 detection -> HEVC compatibility transcode -> native AVPlayer editing.",
+            "Current release path is Apple AV1 decode when available, otherwise dav1d decode -> Apple HEVC compatibility output -> native AVPlayer editing.",
             "Direct original-AV1 editor playback is a separate future gate.",
         ],
     }

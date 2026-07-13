@@ -48,7 +48,8 @@ class AppStoreSupportPageArtifactAuditTests(unittest.TestCase):
                     """\
                     <!doctype html><title>Taption Help</title>
                     <main>Taption Help Support Privacy Data Not Collected paid upfront iPad SRT
-                    on-device not uploaded Open Source Notices libfvad BSD 3-Clause SwiftVLC libVLC
+                    on-device not uploaded Open Source Notices libfvad dav1d libwebm libvpx Opus
+                    BSD 2-Clause BSD 3-Clause
                     enough text enough text enough text enough text enough text enough text enough text
                     enough text enough text enough text enough text enough text enough text enough text
                     enough text enough text enough text enough text enough text enough text enough text

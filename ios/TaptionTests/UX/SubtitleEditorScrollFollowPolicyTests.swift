@@ -71,6 +71,19 @@ struct SubtitleEditorScrollFollowPolicyTests {
         #expect(selectionTarget != playbackTarget)
     }
 
+    @Test func playbackTargetOverridesStaleEditingSurfaceTarget() {
+        let editingID = UUID()
+        let playbackID = UUID()
+        let target = SubtitleEditorScrollFollowPolicy.visibleTarget(
+            editingTimelineSubtitleID: editingID,
+            editingSubtitleEditorID: nil,
+            selectedSubtitleID: editingID,
+            playbackSubtitleID: playbackID
+        )
+        #expect(target?.id == playbackID)
+        #expect(target?.reason == .playback)
+    }
+
     @Test func visibleTargetFallsBackToSelectionOnlyWhenNotEditing() {
         let selectedID = UUID()
 

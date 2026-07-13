@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -34,13 +35,25 @@ class SoftwareCodecReleaseGateAuditTests(unittest.TestCase):
         root: Path,
         evidence: dict[str, object] | None = None,
         docs_text: str = "",
+        include_codec_surface: bool = False,
     ) -> None:
         project_dir = root / "ios/taption.xcodeproj"
         project_dir.mkdir(parents=True, exist_ok=True)
-        (project_dir / "project.pbxproj").write_text("SwiftVLC\n", encoding="utf-8")
+        (project_dir / "project.pbxproj").write_text(
+            "TaptionDav1d TaptionWebMCodecs\n", encoding="utf-8"
+        )
         help_dir = root / "ios/Taption/Core/Common/Help"
         help_dir.mkdir(parents=True, exist_ok=True)
-        (help_dir / "HelpContent.swift").write_text("SwiftVLC libVLC\n", encoding="utf-8")
+        (help_dir / "HelpContent.swift").write_text(
+            "Open Source Notices dav1d 1.5.2 libwebm 1.0.0.32 libvpx 1.15.2 "
+            "Opus 1.5.2 BSD 2-Clause BSD 3-Clause AOM Patent License\n",
+            encoding="utf-8",
+        )
+        codec_dir = root / "ios/Taption/Core/Release/Media"
+        codec_dir.mkdir(parents=True, exist_ok=True)
+        (codec_dir / "CodecImports.swift").write_text(
+            "import TaptionDav1d\nimport TaptionWebMCodecs\n", encoding="utf-8"
+        )
         docs_dir = root / "docs"
         quality_dir = docs_dir / "quality_validation"
         quality_dir.mkdir(parents=True, exist_ok=True)
@@ -52,37 +65,46 @@ class SoftwareCodecReleaseGateAuditTests(unittest.TestCase):
                 json.dumps(evidence),
                 encoding="utf-8",
             )
+        if include_codec_surface:
+            for relative_path in [
+                "ios/ThirdParty/dav1d/Source",
+                "ios/ThirdParty/webm-codecs/Source",
+                "ios/Packages/TaptionDav1d/TaptionDav1d.xcframework",
+                "ios/Packages/TaptionWebMCodecs/TaptionWebMCodecs.xcframework",
+                "ios/Taption/Resources/ThirdPartyNotices",
+            ]:
+                shutil.copytree(REPO_ROOT / relative_path, root / relative_path)
 
     def write_ref(self, root: Path, relative_path: str) -> None:
         path = root / relative_path
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("proof\n", encoding="utf-8")
 
-    def test_current_repo_detects_swiftvlc_runtime_dependency(self) -> None:
+    def test_current_repo_detects_pinned_permissive_runtime(self) -> None:
         completed = run_audit()
 
         self.assertEqual(completed.returncode, 0, completed.stderr)
         result = json.loads(completed.stdout)
         self.assertTrue(result["runtime_dependency_present"])
-        self.assertTrue(result["release_ready"])
-        self.assertEqual(result["facts"]["swiftvlc_pin"]["version"], "0.10.0")
-        self.assertIn(
-            "ios/Taption/Core/Release/Media/AV1VLCVideoOnlyHEVCTranscoder.swift",
-            result["facts"]["clibvlc_import_files"],
-        )
+        self.assertFalse(result["release_ready"])
+        self.assertTrue(result["gates"]["source_hashes_match"])
+        self.assertTrue(result["gates"]["framework_hashes_match"])
+        self.assertTrue(result["gates"]["framework_bundle_metadata_present"])
+        self.assertTrue(result["gates"]["no_vlc_or_ffmpeg_runtime"])
+        self.assertEqual(result["facts"]["forbidden_graph_tokens"], [])
 
-    def test_require_release_ready_passes_when_current_repo_gates_are_approved(self) -> None:
+    def test_require_release_ready_stays_open_until_new_runtime_approvals_and_device_proof(self) -> None:
         completed = run_audit("--require-release-ready")
 
-        self.assertEqual(completed.returncode, 0)
+        self.assertEqual(completed.returncode, 5)
         result = json.loads(completed.stdout)
-        self.assertTrue(result["release_ready"])
-        self.assertTrue(result["gates"]["real_device_proof_pass"])
-        self.assertNotIn("real_device_proof_pass", result["missing_gates"])
-        self.assertNotIn("release_ready_intent_true", result["missing_gates"])
-        self.assertNotIn("license_notice_approved", result["missing_gates"])
-        self.assertNotIn("binary_size_review_approved", result["missing_gates"])
-        self.assertNotIn("app_store_review_approved", result["missing_gates"])
+        self.assertFalse(result["release_ready"])
+        self.assertFalse(result["gates"]["real_device_proof_pass"])
+        self.assertIn("real_device_proof_pass", result["missing_gates"])
+        self.assertIn("release_ready_intent_true", result["missing_gates"])
+        self.assertIn("license_notice_approved", result["missing_gates"])
+        self.assertIn("binary_size_review_approved", result["missing_gates"])
+        self.assertIn("app_store_review_approved", result["missing_gates"])
         self.assertNotIn("app_help_notice_present", result["missing_gates"])
         self.assertTrue(result["gates"]["app_help_notice_present"])
 
@@ -92,6 +114,12 @@ class SoftwareCodecReleaseGateAuditTests(unittest.TestCase):
         result = json.loads(completed.stdout)
         for gate_name in [
             "release_ready_intent_true",
+            "codec_runtime_matches",
+            "source_hashes_match",
+            "framework_hashes_match",
+            "framework_bundle_metadata_present",
+            "notice_files_present",
+            "no_vlc_or_ffmpeg_runtime",
             "license_notice_approved",
             "binary_size_review_approved",
             "app_store_review_approved",
@@ -126,6 +154,7 @@ class SoftwareCodecReleaseGateAuditTests(unittest.TestCase):
         evidence = {
             "schema_version": 1,
             "release_ready_intent": True,
+            "codec_runtime": "dav1d-1.5.2+libwebm-1.0.0.32+libvpx-1.15.2+opus-1.5.2+apple-hevc-aac",
             "license_notice": {
                 "status": "approved",
                 "evidence_refs": ["docs/legal/license-review.md"],
@@ -145,7 +174,7 @@ class SoftwareCodecReleaseGateAuditTests(unittest.TestCase):
         }
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            self.write_fixture_repo(root, evidence=evidence)
+            self.write_fixture_repo(root, evidence=evidence, include_codec_surface=True)
             for ref in [
                 "docs/legal/license-review.md",
                 "docs/release_notes/archive-size.md",
@@ -162,10 +191,30 @@ class SoftwareCodecReleaseGateAuditTests(unittest.TestCase):
         self.assertTrue(result["gates"]["release_ready_intent_true"])
         self.assertTrue(result["gates"]["license_notice_approved"])
 
+    def test_missing_framework_bundle_version_keeps_runtime_gate_open(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_fixture_repo(root, include_codec_surface=True)
+            info_path = (
+                root
+                / "ios/Packages/TaptionDav1d/TaptionDav1d.xcframework/ios-arm64/"
+                "TaptionDav1d.framework/Info.plist"
+            )
+            text = info_path.read_text(encoding="utf-8")
+            text = text.replace("<key>CFBundleVersion</key><string>1</string>", "")
+            info_path.write_text(text, encoding="utf-8")
+
+            completed = run_audit_for_repo(root)
+
+        result = json.loads(completed.stdout)
+        self.assertFalse(result["runtime_dependency_present"])
+        self.assertFalse(result["gates"]["framework_bundle_metadata_present"])
+
     def test_approved_status_without_existing_refs_stays_open(self) -> None:
         evidence = {
             "schema_version": 1,
             "release_ready_intent": True,
+            "codec_runtime": "dav1d-1.5.2+libwebm-1.0.0.32+libvpx-1.15.2+opus-1.5.2+apple-hevc-aac",
             "license_notice": {
                 "status": "approved",
                 "evidence_refs": ["docs/legal/missing-license-review.md"],

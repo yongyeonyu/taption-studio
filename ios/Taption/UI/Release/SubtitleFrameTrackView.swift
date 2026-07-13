@@ -2433,6 +2433,16 @@ struct SubtitleFrameTrackView: View, Equatable {
                         onSelectSegment: {
                             callbacks.onTouchSelectSubtitleSegment(block.segment.id)
                         },
+                        onDoubleTap: {
+                            guard let proposal = SubtitleSegmentMergeProposal.resolveForSegmentLongPress(
+                                from: context.subtitles,
+                                segmentID: block.segment.id,
+                                target: .previous,
+                                fps: context.videoState.normalizedFPS,
+                                totalFrames: totalFrames
+                            ) else { return }
+                            callbacks.onRequestSubtitleMergeProposal(proposal)
+                        },
                         onDragChanged: { targetFrame, behavior in
                             let speechRanges = NLEDragSkimmingPolicy.speechRangesForBoundaryDrag(
                                 behavior: behavior,
@@ -2544,6 +2554,16 @@ struct SubtitleFrameTrackView: View, Equatable {
                         },
                         onSelectSegment: {
                             callbacks.onTouchSelectSubtitleSegment(block.segment.id)
+                        },
+                        onDoubleTap: {
+                            guard let proposal = SubtitleSegmentMergeProposal.resolveForSegmentLongPress(
+                                from: context.subtitles,
+                                segmentID: block.segment.id,
+                                target: .next,
+                                fps: context.videoState.normalizedFPS,
+                                totalFrames: totalFrames
+                            ) else { return }
+                            callbacks.onRequestSubtitleMergeProposal(proposal)
                         },
                         onDragChanged: { targetFrame, behavior in
                             let speechRanges = NLEDragSkimmingPolicy.speechRangesForBoundaryDrag(

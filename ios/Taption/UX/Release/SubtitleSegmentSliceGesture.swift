@@ -47,6 +47,59 @@ nonisolated struct PlayheadHandleDragDetentResolution: Equatable, Sendable {
     let travelPastMidpoint: CGFloat?
 }
 
+/// Temporal latch layered on top of the geometric 50% detent. The first sweep
+/// can never cross directly into the destructive stage: it must remain caught
+/// for the dwell interval and then receive fresh movement in the same direction.
+nonisolated struct PlayheadSliceTemporalDetentState: Equatable, Sendable {
+    static let dwellDuration: TimeInterval = 1.0
+    static let reengagementTravel: CGFloat = 8
+
+    private(set) var direction = 0
+    private(set) var caughtAt: TimeInterval?
+    private(set) var postDwellBaselineTravel: CGFloat?
+
+    mutating func resolve(
+        rawOffsetY: CGFloat,
+        splitOffsetY: CGFloat,
+        now: TimeInterval
+    ) -> CGFloat {
+        let sign = rawOffsetY == 0 ? 0 : (rawOffsetY > 0 ? 1 : -1)
+        let splitTravel = abs(splitOffsetY)
+        let rawTravel = abs(rawOffsetY)
+        guard sign != 0, splitTravel > 0, rawTravel >= splitTravel else {
+            reset()
+            return rawOffsetY
+        }
+        if direction != sign {
+            reset()
+            direction = sign
+            caughtAt = now
+            return splitOffsetY
+        }
+        guard let caughtAt else {
+            self.caughtAt = now
+            return splitOffsetY
+        }
+        guard now - caughtAt >= Self.dwellDuration else {
+            return splitOffsetY
+        }
+        guard let baseline = postDwellBaselineTravel else {
+            postDwellBaselineTravel = rawTravel
+            return splitOffsetY
+        }
+        guard rawTravel >= baseline + Self.reengagementTravel else {
+            return splitOffsetY
+        }
+        return rawOffsetY
+    }
+
+    mutating func reset() {
+        direction = 0
+        caughtAt = nil
+        postDwellBaselineTravel = nil
+    }
+}
+
 nonisolated enum SubtitleSegmentSliceGesture {
     static let defaultSegmentHeight: CGFloat = 70
     static let playheadSliceSplitThreshold: CGFloat = 34

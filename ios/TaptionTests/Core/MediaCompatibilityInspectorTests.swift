@@ -2,13 +2,14 @@ import Testing
 @testable import Taption
 
 struct MediaCompatibilityInspectorTests {
-    @Test func fourCCMappingAcceptsLibVLCLittleAndBigEndianValues() {
+    @Test func fourCCMappingAcceptsContainerLittleAndBigEndianValues() {
         #expect(MediaCompatibilityInspector.codec(fromFourCC: fourCCLittle("VP80")) == .vp8)
         #expect(MediaCompatibilityInspector.codec(fromFourCC: fourCCLittle("VP90")) == .vp9)
         #expect(MediaCompatibilityInspector.codec(fromFourCC: fourCCLittle("AV01")) == .av1)
         #expect(MediaCompatibilityInspector.codec(fromFourCC: fourCCLittle("hvc1")) == .hevc)
         #expect(MediaCompatibilityInspector.codec(fromFourCC: fourCCLittle("avc1")) == .h264)
         #expect(MediaCompatibilityInspector.codec(fromFourCC: fourCCBig("VP90")) == .vp9)
+        #expect(MediaCompatibilityInspector.codec(fromFourCC: fourCCLittle("jpeg")) == .unknown)
     }
 
     private func fourCCLittle(_ value: String) -> Int {

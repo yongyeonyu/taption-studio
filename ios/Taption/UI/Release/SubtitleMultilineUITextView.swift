@@ -75,6 +75,11 @@ final class SubtitleMultilineUITextView: UITextView {
     var onMoveDown: (() -> Void)?
     var onEscapePressed: (() -> Void)?
     var onTabPressed: (() -> Void)?
+    var mirroredCaretRange: NSRange? {
+        didSet { setNeedsDisplay() }
+    }
+    private var isShiftOnlyPressActive = false
+    private var shiftOnlyPressWasChorded = false
     override init(frame: CGRect, textContainer: NSTextContainer?) {
         super.init(frame: frame, textContainer: textContainer)
         setupDefaultAttributes()
@@ -141,6 +146,25 @@ final class SubtitleMultilineUITextView: UITextView {
         recenterVisibleTextIfNeeded()
     }
 
+    override func draw(_ rect: CGRect) {
+        super.draw(rect)
+        guard !isFirstResponder,
+              let mirroredCaretRange,
+              let position = position(
+                from: beginningOfDocument,
+                offset: max(0, mirroredCaretRange.location)
+              ) else { return }
+        var caret = caretRect(for: position)
+        guard caret.origin.x.isFinite,
+              caret.origin.y.isFinite,
+              caret.size.width.isFinite,
+              caret.size.height.isFinite,
+              !caret.isNull else { return }
+        caret.size.width = max(2, caret.width)
+        UIColor(red: 1, green: 0.1, blue: 0.1, alpha: 0.95).setFill()
+        UIRectFill(caret)
+    }
+
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         guard let press = presses.first,
               let key = press.key else {
@@ -151,6 +175,17 @@ final class SubtitleMultilineUITextView: UITextView {
         if key.keyCode == .keyboardEscape {
             handleEscapePress()
             return
+        }
+
+        if key.keyCode == .keyboardLeftShift || key.keyCode == .keyboardRightShift {
+            guard !isShiftOnlyPressActive else { return }
+            isShiftOnlyPressActive = true
+            shiftOnlyPressWasChorded = false
+            publishHardwareKeyboardActivity(source: "subtitle_text_shift_slice_candidate")
+            return
+        }
+        if isShiftOnlyPressActive {
+            shiftOnlyPressWasChorded = true
         }
 
         publishHardwareKeyboardActivity(source: "subtitle_text_press")
@@ -188,6 +223,38 @@ final class SubtitleMultilineUITextView: UITextView {
         }
 
         super.pressesBegan(presses, with: event)
+    }
+
+    override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        var forwards: Set<UIPress> = []
+        for press in presses {
+            guard let key = press.key else {
+                forwards.insert(press)
+                continue
+            }
+            if key.keyCode == .keyboardLeftShift || key.keyCode == .keyboardRightShift {
+                let shouldSlice = isShiftOnlyPressActive && !shiftOnlyPressWasChorded
+                isShiftOnlyPressActive = false
+                shiftOnlyPressWasChorded = false
+                if shouldSlice {
+                    NotificationCenter.default.post(
+                        name: .taptionSubtitleSliceShortcutRequested,
+                        object: nil
+                    )
+                }
+            } else {
+                forwards.insert(press)
+            }
+        }
+        if !forwards.isEmpty {
+            super.pressesEnded(forwards, with: event)
+        }
+    }
+
+    override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        isShiftOnlyPressActive = false
+        shiftOnlyPressWasChorded = false
+        super.pressesCancelled(presses, with: event)
     }
 
     func isCursorOnFirstLine() -> Bool {

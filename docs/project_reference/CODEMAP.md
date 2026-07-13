@@ -83,11 +83,14 @@
   - `ios/Taption/Core/Release/Media/AV1HEVCTranscodingService.swift`
   - `ios/Taption/Core/Release/Media/AV1HEVCTranscodeConfigurations.swift`
   - `ios/Taption/Core/Release/Media/AV1HEVCAVFoundationExportSupport.swift`
-  - `ios/Taption/Core/Release/Media/AV1VLCVideoOnlyHEVCTranscoder.swift`
+  - `ios/Taption/Core/Release/Media/AV1Dav1dVideoOnlyHEVCTranscoder.swift`
+  - `ios/Taption/Core/Release/Media/WebMHEVCTranscodingService.swift`
+  - `ios/Packages/TaptionDav1d/`
+  - `ios/Packages/TaptionWebMCodecs/`
   - `ios/Taption/UI/Release/ContentViewModel+AV1Transcoding.swift`
 - target route-owner directory:
   - `ios/Taption/Core/Codecs/`
-  - this directory does not exist yet and is the C7 scaffold target
+  - route-owner scaffold is implemented; current codec routing lives here
 
 ## Tests By Topic
 

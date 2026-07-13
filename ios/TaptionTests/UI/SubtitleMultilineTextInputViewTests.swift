@@ -115,7 +115,8 @@ struct SubtitleMultilineTextInputViewTests {
             isFocused: bindingFocused,
             font: .systemFont(ofSize: 16),
             textColor: .white,
-            accessibilityIdentifier: "test"
+            accessibilityIdentifier: "test",
+            keyboardNavigationController: EditorTextInputNavigationController()
         )
         let coordinator = view.makeCoordinator()
         let textView = UITextView()
@@ -150,6 +151,7 @@ struct SubtitleMultilineTextInputViewTests {
             font: .systemFont(ofSize: 16),
             textColor: .white,
             accessibilityIdentifier: "test",
+            keyboardNavigationController: EditorTextInputNavigationController(),
             isInputLocked: true
         )
         let coordinator = view.makeCoordinator()
@@ -185,7 +187,8 @@ struct SubtitleMultilineTextInputViewTests {
             isFocused: bindingFocused,
             font: .systemFont(ofSize: 16),
             textColor: .white,
-            accessibilityIdentifier: "test"
+            accessibilityIdentifier: "test",
+            keyboardNavigationController: EditorTextInputNavigationController()
         )
         let coordinator = view.makeCoordinator()
         let textView = SubtitleMultilineUITextView()
@@ -222,7 +225,8 @@ struct SubtitleMultilineTextInputViewTests {
             isFocused: bindingFocused,
             font: .systemFont(ofSize: 16),
             textColor: .white,
-            accessibilityIdentifier: "test.focus.retry"
+            accessibilityIdentifier: "test.focus.retry",
+            keyboardNavigationController: EditorTextInputNavigationController()
         )
         let coordinator = view.makeCoordinator()
         let textView = SubtitleMultilineUITextView(frame: CGRect(x: 0, y: 0, width: 240, height: 80))

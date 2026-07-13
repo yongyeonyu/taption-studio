@@ -627,6 +627,7 @@ final class TimelineTrackpadUIView: UIView {
     private var projectedTwoFingerVisualSample: TwoFingerTouchSample?
     private var lastAutomationTwoFingerSliceReplayToken = 0
     private var didCrossTwoFingerSliceCommitThreshold = false
+    private var twoFingerSliceTemporalDetentState = PlayheadSliceTemporalDetentState()
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -945,6 +946,7 @@ final class TimelineTrackpadUIView: UIView {
         twoFingerStartTimestamp = CACurrentMediaTime()
         dragSummaryDiagnostic?.recordTwoFingerPending(at: twoFingerStartTimestamp)
         didCrossTwoFingerSliceCommitThreshold = false
+        twoFingerSliceTemporalDetentState.reset()
         resetTwoFingerSliceVisualOffset()
         lastPinchMagnification = 1
         didEmitPlayheadDragChange = false
@@ -1330,7 +1332,17 @@ final class TimelineTrackpadUIView: UIView {
         // Apply the split detent to the offset that drives BOTH the visual grip and
         // the committed action, so the drag genuinely catches at the split (~50%) and
         // delete only fires once the pull clearly passes the detent band.
-        let visualOffset = SubtitleSegmentSliceGesture.detentedActionOffsetY(rawOffsetY: rawOffset)
+        let splitOffset = rawOffset < 0
+            ? -SubtitleSegmentSliceGesture.playheadSliceSplitThreshold
+            : SubtitleSegmentSliceGesture.playheadSliceSplitThreshold
+        let temporallyResolvedOffset = twoFingerSliceTemporalDetentState.resolve(
+            rawOffsetY: rawOffset,
+            splitOffsetY: splitOffset,
+            now: CACurrentMediaTime()
+        )
+        let visualOffset = SubtitleSegmentSliceGesture.detentedActionOffsetY(
+            rawOffsetY: temporallyResolvedOffset
+        )
         if SubtitleSegmentSliceGesture.trackpadAction(offsetY: visualOffset) != nil {
             didCrossTwoFingerSliceCommitThreshold = true
         }
@@ -1341,6 +1353,7 @@ final class TimelineTrackpadUIView: UIView {
     }
 
     private func resetTwoFingerSliceVisualOffset() {
+        twoFingerSliceTemporalDetentState.reset()
         TimelineTrackpadAutomationProofContext.withPhysicalUITouchCallback {
             onTwoFingerSliceVisualOffsetChanged(0)
         }

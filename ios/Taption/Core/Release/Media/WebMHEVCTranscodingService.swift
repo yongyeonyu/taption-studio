@@ -2,6 +2,7 @@ import AVFoundation
 import CoreGraphics
 import CoreMedia
 import Foundation
+import TaptionWebMCodecs
 
 struct WebMHEVCTranscodeResult: Sendable {
     let outputURL: URL
@@ -9,6 +10,30 @@ struct WebMHEVCTranscodeResult: Sendable {
     let outputInspection: MediaCompatibilityInspection
     let decodedAudioSampleCount: Int
     let durationSeconds: Double
+}
+
+nonisolated(unsafe) private let webMDecodeCallbackFailure: Int32 = -30_001
+
+nonisolated private func taptionWebMPictureCallback(
+    _ context: UnsafeMutableRawPointer?,
+    _ picture: UnsafePointer<TaptionWebMPictureView>?
+) -> Int32 {
+    guard let context, let picture else { return webMDecodeCallbackFailure }
+    return Unmanaged<WebMDecodeContext>
+        .fromOpaque(context)
+        .takeUnretainedValue()
+        .consume(picture: picture.pointee)
+}
+
+nonisolated private func taptionWebMAudioCallback(
+    _ context: UnsafeMutableRawPointer?,
+    _ audio: UnsafePointer<TaptionWebMAudioView>?
+) -> Int32 {
+    guard let context, let audio else { return webMDecodeCallbackFailure }
+    return Unmanaged<WebMDecodeContext>
+        .fromOpaque(context)
+        .takeUnretainedValue()
+        .consume(audio: audio.pointee)
 }
 
 final class WebMHEVCTranscodingService {
@@ -20,19 +45,13 @@ final class WebMHEVCTranscodingService {
         let started = ProcessInfo.processInfo.systemUptime
         let source = try await MediaCompatibilityInspector.inspect(url: sourceURL)
         guard source.codec == .vp8 || source.codec == .vp9 else {
-            throw NSError(
-                domain: "TaptionWebMTranscoder",
-                code: -1,
-                userInfo: [NSLocalizedDescriptionKey: "The source is not VP8 or VP9 WebM media."]
-            )
+            throw Self.error(code: -1, message: "The source is not VP8 or VP9 WebM media.")
         }
-        guard source.hasAudio,
-              let sampleRate = source.audioSampleRate,
-              let channelCount = source.audioChannels else {
-            throw NSError(
-                domain: "TaptionWebMTranscoder",
+        if source.hasAudio,
+           (source.audioChannels == nil || source.audioSampleRate == nil) {
+            throw Self.error(
                 code: -2,
-                userInfo: [NSLocalizedDescriptionKey: "The WebM source does not contain usable audio."]
+                message: "This WebM audio codec is not supported by the permissive codec set."
             )
         }
 
@@ -43,17 +62,19 @@ final class WebMHEVCTranscodingService {
         let token = UUID().uuidString
         let videoOnlyURL = outputDirectory.appendingPathComponent("webm-video-\(token).mp4")
         let decodedAudioURL = outputDirectory.appendingPathComponent("webm-audio-\(token).caf")
-        let outputURL = outputDirectory.appendingPathComponent("webm-hevc-\(token).mov")
+        let outputURL = outputDirectory.appendingPathComponent("webm-hevc-\(token).mp4")
         defer {
             try? FileManager.default.removeItem(at: videoOnlyURL)
             try? FileManager.default.removeItem(at: decodedAudioURL)
         }
+
         do {
             let fps = FrameClockSync.normalizeFPS(source.framesPerSecond)
             let duration = CMTime(seconds: source.durationSeconds, preferredTimescale: 60_000)
-            let frameDuration = CMTime(seconds: 1.0 / fps, preferredTimescale: 600)
+            let frameDuration = CMTime(seconds: 1.0 / fps, preferredTimescale: 60_000)
             let targetSize = Self.evenSize(width: source.width, height: source.height)
-            let configuration = AV1HEVCVLCConfiguration(
+            let configuration = AV1HEVCFrameConfiguration(
+                preferredTransform: .identity,
                 targetSize: targetSize,
                 frameDuration: frameDuration,
                 fps: fps,
@@ -62,96 +83,102 @@ final class WebMHEVCTranscodingService {
                     FrameClockSync.frameCount(duration: source.durationSeconds, fps: fps)
                 ),
                 duration: duration,
-                includesAudio: false,
+                includesAudio: source.hasAudio,
                 videoOnlyOutputURL: videoOnlyURL,
-                outputURL: videoOnlyURL,
+                outputURL: outputURL,
                 outputFileType: .mp4
             )
 
-            let audioResult = try await AV1VLCVideoOnlyHEVCTranscoder.transcodeWithAudio(
-                sourceURL: sourceURL,
-                configuration: configuration,
-                audioConfiguration: VLCAudioPCMExtractionConfiguration(
-                    outputURL: decodedAudioURL,
-                    durationSeconds: source.durationSeconds,
-                    sampleRate: sampleRate,
-                    channelCount: channelCount
+            let decodeTask = Task.detached(priority: .userInitiated) {
+                try await Self.decode(
+                    sourceURL: sourceURL,
+                    configuration: configuration,
+                    audioOutputURL: source.hasAudio ? decodedAudioURL : nil,
+                    audioChannels: source.audioChannels,
+                    audioSampleRate: source.audioSampleRate,
+                    progressHandler: progressHandler
                 )
-            ) { progress in
-                await progressHandler(min(max(progress, 0), 1) * 0.75)
             }
-            let videoDecodeDuration = try await AVURLAsset(url: videoOnlyURL).load(.duration).seconds
-            let audioDecodeDuration = try await AVURLAsset(url: decodedAudioURL).load(.duration).seconds
-            AutomationLogger.shared.log(
-                "webm_transcode_decode_inspected",
-                fields: [
-                    "decoded_video_duration_sec": .double(videoDecodeDuration),
-                    "decoded_audio_duration_sec": .double(audioDecodeDuration),
-                    "decoded_audio_sample_count": .int(audioResult.sampleCount),
-                    "expected_audio_sample_count": .int(
-                        Int((source.durationSeconds * Double(sampleRate)).rounded(.up))
-                    )
-                ]
-            )
+            let decodedAudioSampleCount = try await withTaskCancellationHandler {
+                try await decodeTask.value
+            } onCancel: {
+                decodeTask.cancel()
+            }
             await progressHandler(0.8)
 
-            try await Self.mux(
-                videoURL: videoOnlyURL,
-                audioURL: decodedAudioURL,
-                outputURL: outputURL,
-                targetDuration: duration
-            )
-            await progressHandler(0.95)
-            let output = try await MediaCompatibilityInspector.inspect(url: outputURL)
-            AutomationLogger.shared.log(
-                "webm_transcode_output_inspected",
-                fields: [
-                    "source_codec": .string(source.codec.rawValue),
-                    "output_codec": .string(output.codec.rawValue),
-                    "output_fourcc": .string(output.codecFourCC),
-                    "output_has_audio": .bool(output.hasAudio),
-                    "output_audio_channels": .int(output.audioChannels ?? 0),
-                    "output_audio_sample_rate": .int(output.audioSampleRate ?? 0),
-                    "source_width": .int(source.width),
-                    "source_height": .int(source.height),
-                    "output_width": .int(output.width),
-                    "output_height": .int(output.height),
-                    "source_duration_sec": .double(source.durationSeconds),
-                    "output_duration_sec": .double(output.durationSeconds),
-                    "output_file_size_bytes": .int(
-                        (try? outputURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? -1
-                    )
-                ]
-            )
-            guard output.codec == .hevc,
-                  output.hasAudio,
-                  output.width == source.width,
-                  output.height == source.height,
-                  abs(output.durationSeconds - source.durationSeconds) <= 0.15 else {
-                throw NSError(
-                    domain: "TaptionWebMTranscoder",
-                    code: -3,
-                    userInfo: [
-                        NSLocalizedDescriptionKey: "The HEVC output contract was not satisfied.",
-                        "output_codec": output.codec.rawValue,
-                        "output_has_audio": output.hasAudio,
-                        "output_width": output.width,
-                        "output_height": output.height,
-                        "output_duration_seconds": output.durationSeconds,
-                        "source_duration_seconds": source.durationSeconds
-                    ]
+            if source.hasAudio {
+                try await Self.mux(
+                    videoURL: videoOnlyURL,
+                    audioURL: decodedAudioURL,
+                    outputURL: outputURL,
+                    targetDuration: duration
                 )
+            } else {
+                try? FileManager.default.removeItem(at: outputURL)
+                try FileManager.default.moveItem(at: videoOnlyURL, to: outputURL)
+            }
+            await progressHandler(0.95)
+
+            let output = try await MediaCompatibilityInspector.inspect(url: outputURL)
+            guard output.codec == .hevc,
+                  output.hasAudio == source.hasAudio,
+                  output.width == Int(targetSize.width),
+                  output.height == Int(targetSize.height),
+                  abs(output.durationSeconds - source.durationSeconds) <= 0.15 else {
+                throw Self.error(code: -3, message: "The H.265/AAC output contract was not satisfied.")
             }
             await progressHandler(1)
             return WebMHEVCTranscodeResult(
                 outputURL: outputURL,
                 sourceInspection: source,
                 outputInspection: output,
-                decodedAudioSampleCount: audioResult.sampleCount,
+                decodedAudioSampleCount: decodedAudioSampleCount,
                 durationSeconds: ProcessInfo.processInfo.systemUptime - started
             )
         } catch {
             try? FileManager.default.removeItem(at: outputURL)
+            throw error
+        }
+    }
+
+    private static func decode(
+        sourceURL: URL,
+        configuration: AV1HEVCFrameConfiguration,
+        audioOutputURL: URL?,
+        audioChannels: Int?,
+        audioSampleRate: Int?,
+        progressHandler: @escaping @Sendable (Double) async -> Void
+    ) async throws -> Int {
+        var mediaInfo = TaptionWebMMediaInfo()
+        guard let decoder = sourceURL.path.withCString({
+            taption_webm_decoder_open($0, &mediaInfo)
+        }) else {
+            throw error(code: -20, message: "Failed to open the WebM container with libwebm.")
+        }
+        defer { taption_webm_decoder_close(decoder) }
+
+        let context = try WebMDecodeContext(
+            configuration: configuration,
+            audioOutputURL: audioOutputURL,
+            audioChannels: audioChannels,
+            audioSampleRate: audioSampleRate,
+            progressHandler: progressHandler
+        )
+        let opaque = Unmanaged.passRetained(context).toOpaque()
+        defer { Unmanaged<WebMDecodeContext>.fromOpaque(opaque).release() }
+
+        do {
+            let result = taption_webm_decoder_decode(
+                decoder,
+                taptionWebMPictureCallback,
+                audioOutputURL == nil ? nil : taptionWebMAudioCallback,
+                opaque
+            )
+            let codecMessage = String(cString: taption_webm_decoder_last_error(decoder))
+            try context.throwPendingError(codecResult: result, codecMessage: codecMessage)
+            return try await context.finish()
+        } catch {
+            context.cancel()
             throw error
         }
     }
@@ -173,11 +200,7 @@ final class WebMHEVCTranscodingService {
         let audioAsset = AVURLAsset(url: audioURL)
         guard let sourceVideoTrack = try await videoAsset.loadTracks(withMediaType: .video).first,
               let sourceAudioTrack = try await audioAsset.loadTracks(withMediaType: .audio).first else {
-            throw NSError(
-                domain: "TaptionWebMTranscoder",
-                code: -4,
-                userInfo: [NSLocalizedDescriptionKey: "The decoded video or audio track is missing."]
-            )
+            throw error(code: -4, message: "The decoded video or audio track is missing.")
         }
         let videoDuration = try await videoAsset.load(.duration)
         let audioDuration = try await audioAsset.load(.duration)
@@ -193,11 +216,7 @@ final class WebMHEVCTranscodingService {
                 withMediaType: .audio,
                 preferredTrackID: kCMPersistentTrackID_Invalid
               ) else {
-            throw NSError(
-                domain: "TaptionWebMTranscoder",
-                code: -5,
-                userInfo: [NSLocalizedDescriptionKey: "Failed to create the compatibility composition."]
-            )
+            throw error(code: -5, message: "Failed to create the WebM compatibility composition.")
         }
         try videoTrack.insertTimeRange(
             CMTimeRange(start: .zero, duration: videoDuration),
@@ -210,7 +229,6 @@ final class WebMHEVCTranscodingService {
                 toDuration: resolvedTargetDuration
             )
         }
-        videoTrack.preferredTransform = try await sourceVideoTrack.load(.preferredTransform)
         try audioTrack.insertTimeRange(
             CMTimeRange(
                 start: .zero,
@@ -222,18 +240,14 @@ final class WebMHEVCTranscodingService {
 
         let reader = try AVAssetReader(asset: composition)
         let videoOutput = AVAssetReaderTrackOutput(track: videoTrack, outputSettings: nil)
-        videoOutput.alwaysCopiesSampleData = false
         let audioOutput = AVAssetReaderTrackOutput(
             track: audioTrack,
             outputSettings: [AVFormatIDKey: kAudioFormatLinearPCM]
         )
+        videoOutput.alwaysCopiesSampleData = false
         audioOutput.alwaysCopiesSampleData = false
         guard reader.canAdd(videoOutput), reader.canAdd(audioOutput) else {
-            throw NSError(
-                domain: "TaptionWebMTranscoder",
-                code: -6,
-                userInfo: [NSLocalizedDescriptionKey: "Failed to create the compatibility reader outputs."]
-            )
+            throw error(code: -6, message: "Failed to create the WebM compatibility reader outputs.")
         }
         reader.add(videoOutput)
         reader.add(audioOutput)
@@ -246,14 +260,13 @@ final class WebMHEVCTranscodingService {
         let sampleRate = max(8_000, audioDescription?.mSampleRate ?? 48_000)
         let channelCount = max(1, min(2, Int(audioDescription?.mChannelsPerFrame ?? 2)))
         try? FileManager.default.removeItem(at: outputURL)
-        let writer = try AVAssetWriter(outputURL: outputURL, fileType: .mov)
+        let writer = try AVAssetWriter(outputURL: outputURL, fileType: .mp4)
         let videoInput = AVAssetWriterInput(
             mediaType: .video,
             outputSettings: nil,
             sourceFormatHint: videoFormatHint
         )
         videoInput.expectsMediaDataInRealTime = false
-        videoInput.transform = try await sourceVideoTrack.load(.preferredTransform)
         let audioInput = AVAssetWriterInput(
             mediaType: .audio,
             outputSettings: [
@@ -266,55 +279,33 @@ final class WebMHEVCTranscodingService {
         )
         audioInput.expectsMediaDataInRealTime = false
         guard writer.canAdd(videoInput), writer.canAdd(audioInput) else {
-            throw NSError(
-                domain: "TaptionWebMTranscoder",
-                code: -7,
-                userInfo: [NSLocalizedDescriptionKey: "Failed to create HEVC/AAC writer inputs."]
-            )
+            throw error(code: -7, message: "Failed to create H.265/AAC writer inputs.")
         }
         writer.add(videoInput)
         writer.add(audioInput)
         guard writer.startWriting(), reader.startReading() else {
-            throw writer.error ?? reader.error ?? NSError(
-                domain: "TaptionWebMTranscoder",
-                code: -8,
-                userInfo: [NSLocalizedDescriptionKey: "Failed to start the HEVC/AAC mux."]
-            )
+            throw writer.error ?? reader.error ?? error(code: -8, message: "Failed to start the H.265/AAC mux.")
         }
         writer.startSession(atSourceTime: .zero)
         do {
-            async let videoSampleCount = copySamplesAndFinish(
-                from: videoOutput,
-                to: videoInput
-            )
-            async let audioSampleCount = copySamplesAndFinish(
-                from: audioOutput,
-                to: audioInput
-            )
+            async let videoSampleCount = copySamplesAndFinish(from: videoOutput, to: videoInput)
+            async let audioSampleCount = copySamplesAndFinish(from: audioOutput, to: audioInput)
             _ = try await (videoSampleCount, audioSampleCount)
         } catch {
             reader.cancelReading()
             writer.cancelWriting()
             throw error
         }
-        if reader.status == .failed {
+        guard reader.status != .failed else {
             writer.cancelWriting()
-            throw reader.error ?? NSError(
-                domain: "TaptionWebMTranscoder",
-                code: -9,
-                userInfo: [NSLocalizedDescriptionKey: "The compatibility reader failed."]
-            )
+            throw reader.error ?? error(code: -9, message: "The H.265/AAC compatibility reader failed.")
         }
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             writer.finishWriting { continuation.resume() }
         }
         guard writer.status == .completed,
               FileManager.default.fileExists(atPath: outputURL.path) else {
-            throw writer.error ?? NSError(
-                domain: "TaptionWebMTranscoder",
-                code: -10,
-                userInfo: [NSLocalizedDescriptionKey: "The HEVC/AAC output was not finalized."]
-            )
+            throw writer.error ?? error(code: -10, message: "The H.265/AAC output was not finalized.")
         }
     }
 
@@ -328,34 +319,165 @@ final class WebMHEVCTranscodingService {
             try AV1ReaderWriterHEVCTranscoder.throwIfCancelled()
             guard input.isReadyForMoreMediaData else {
                 if ProcessInfo.processInfo.systemUptime - lastProgressUptime > 15 {
-                    throw NSError(
-                        domain: "TaptionWebMTranscoder",
-                        code: -13,
-                        userInfo: [NSLocalizedDescriptionKey: "Timed out waiting for a compatibility writer input."]
-                    )
+                    throw error(code: -13, message: "Timed out waiting for a compatibility writer input.")
                 }
                 try await Task.sleep(nanoseconds: 2_000_000)
                 continue
             }
             guard let sample = output.copyNextSampleBuffer() else { break }
             guard input.append(sample) else {
-                throw NSError(
-                    domain: "TaptionWebMTranscoder",
-                    code: -11,
-                    userInfo: [NSLocalizedDescriptionKey: "Failed to append a compatibility sample."]
-                )
+                throw error(code: -11, message: "Failed to append a compatibility sample.")
             }
             sampleCount += 1
             lastProgressUptime = ProcessInfo.processInfo.systemUptime
         }
         input.markAsFinished()
         guard sampleCount > 0 else {
-            throw NSError(
-                domain: "TaptionWebMTranscoder",
-                code: -12,
-                userInfo: [NSLocalizedDescriptionKey: "The compatibility track produced no samples."]
-            )
+            throw error(code: -12, message: "The compatibility track produced no samples.")
         }
         return sampleCount
+    }
+
+    fileprivate static func error(code: Int, message: String) -> NSError {
+        NSError(
+            domain: "TaptionWebMTranscoder",
+            code: code,
+            userInfo: [NSLocalizedDescriptionKey: message]
+        )
+    }
+}
+
+private nonisolated final class WebMDecodeContext: @unchecked Sendable {
+    private let videoWriter: SoftwareYUVHEVCFrameWriter
+    private let audioFormat: AVAudioFormat?
+    private var audioFile: AVAudioFile?
+    private let progressHandler: @Sendable (Double) async -> Void
+    private let stateLock = NSLock()
+    private var pendingError: Error?
+    private var decodedAudioSampleCountStorage = 0
+    private var lastReportedProgress = 0.0
+
+    init(
+        configuration: AV1HEVCFrameConfiguration,
+        audioOutputURL: URL?,
+        audioChannels: Int?,
+        audioSampleRate: Int?,
+        progressHandler: @escaping @Sendable (Double) async -> Void
+    ) throws {
+        videoWriter = try SoftwareYUVHEVCFrameWriter(configuration: configuration)
+        self.progressHandler = progressHandler
+        if let audioOutputURL, let audioChannels, let audioSampleRate {
+            guard let format = AVAudioFormat(
+                commonFormat: .pcmFormatInt16,
+                sampleRate: Double(audioSampleRate),
+                channels: AVAudioChannelCount(audioChannels),
+                interleaved: true
+            ) else {
+                throw WebMHEVCTranscodingService.error(code: -30, message: "Failed to create the Opus PCM format.")
+            }
+            audioFormat = format
+            audioFile = try AVAudioFile(
+                forWriting: audioOutputURL,
+                settings: format.settings,
+                commonFormat: .pcmFormatInt16,
+                interleaved: true
+            )
+        } else {
+            audioFormat = nil
+            audioFile = nil
+        }
+    }
+
+    func consume(picture: TaptionWebMPictureView) -> Int32 {
+        let result = videoWriter.consume(
+            SoftwareYUVPictureView(
+                width: Int(picture.width),
+                height: Int(picture.height),
+                bitDepth: Int(picture.bitDepth),
+                layout: picture.layout,
+                plane0: picture.planes.0,
+                plane1: picture.planes.1,
+                plane2: picture.planes.2,
+                lumaStride: Int(picture.strides.0),
+                chromaStride: Int(picture.strides.1),
+                timestamp: picture.timestampNanoseconds,
+                timestampTimescale: 1_000_000_000
+            )
+        )
+        if result == 0 {
+            let progress = min(videoWriter.progress * 0.75, 0.75)
+            stateLock.lock()
+            let shouldReport = progress - lastReportedProgress >= 0.01
+            if shouldReport { lastReportedProgress = progress }
+            stateLock.unlock()
+            if shouldReport {
+                Task { await progressHandler(progress) }
+            }
+        }
+        return result
+    }
+
+    func consume(audio: TaptionWebMAudioView) -> Int32 {
+        do {
+            guard let audioFormat, let audioFile,
+                  let samples = audio.interleavedSamples,
+                  audio.frameCount > 0 else {
+                return 0
+            }
+            guard let buffer = AVAudioPCMBuffer(
+                pcmFormat: audioFormat,
+                frameCapacity: AVAudioFrameCount(audio.frameCount)
+            ) else {
+                throw WebMHEVCTranscodingService.error(code: -31, message: "Failed to allocate an Opus PCM buffer.")
+            }
+            buffer.frameLength = AVAudioFrameCount(audio.frameCount)
+            let buffers = UnsafeMutableAudioBufferListPointer(buffer.mutableAudioBufferList)
+            guard !buffers.isEmpty, let destination = buffers[0].mData else {
+                throw WebMHEVCTranscodingService.error(code: -32, message: "Failed to access the Opus PCM buffer.")
+            }
+            let frameCount = Int(audio.frameCount)
+            let channelCount = Int(audio.channelCount)
+            let byteCount = frameCount * channelCount * MemoryLayout<Int16>.stride
+            memcpy(destination, samples, byteCount)
+            buffers[0].mDataByteSize = UInt32(byteCount)
+            try audioFile.write(from: buffer)
+            stateLock.lock()
+            decodedAudioSampleCountStorage += frameCount
+            stateLock.unlock()
+            return 0
+        } catch {
+            stateLock.lock()
+            if pendingError == nil { pendingError = error }
+            stateLock.unlock()
+            return webMDecodeCallbackFailure
+        }
+    }
+
+    func throwPendingError(codecResult: Int32, codecMessage: String) throws {
+        stateLock.lock()
+        let error = pendingError
+        stateLock.unlock()
+        if let error { throw error }
+        try videoWriter.throwPendingError(orCodecResult: codecResult, codecName: "libvpx")
+        if codecResult < 0 {
+            throw WebMHEVCTranscodingService.error(
+                code: Int(codecResult),
+                message: codecMessage.isEmpty ? "The WebM decoder failed." : codecMessage
+            )
+        }
+    }
+
+    func finish() async throws -> Int {
+        try await videoWriter.finish()
+        audioFile = nil
+        stateLock.lock()
+        let count = decodedAudioSampleCountStorage
+        stateLock.unlock()
+        return count
+    }
+
+    func cancel() {
+        videoWriter.cancel()
+        audioFile = nil
     }
 }

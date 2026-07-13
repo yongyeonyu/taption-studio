@@ -47,15 +47,6 @@
       }
     },
     {
-      "identity" : "swiftvlc",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/harflabs/SwiftVLC.git",
-      "state" : {
-        "revision" : "9065ad6338ddd2d689bf6220b45e90ab4695b3a8",
-        "version" : "0.10.0"
-      }
-    },
-    {
       "identity" : "xctest-dynamic-overlay",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/pointfreeco/xctest-dynamic-overlay",

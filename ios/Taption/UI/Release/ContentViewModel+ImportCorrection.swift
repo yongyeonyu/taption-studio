@@ -104,6 +104,127 @@ extension ContentViewModel {
         FrameClockSync.normalizeFPS(videoState.totalFrames > 0 ? videoState.normalizedFPS : 30)
     }
 
+    func exactSubtitleAlignmentCutFrames(
+        additionalFrames: Set<Int> = []
+    ) -> Set<Int> {
+        let clipFrames = nleTimelineClips
+            .filter { $0.kind == .video || $0.timelineTrackType == "video" }
+            .flatMap { [$0.timelineStartFrame, $0.timelineEndFrame] }
+        return timelineCutBoundaryCandidates.exactFrames
+            .union(clipFrames)
+            .union(additionalFrames)
+    }
+
+    func subtitleCutGapAlignment(
+        for source: [SubtitleSegment],
+        additionalExactCutFrames: Set<Int> = [],
+        alignsNearbyCutEdges: Bool = true
+    ) -> SubtitleCutGapAlignmentResult {
+        let fps = currentImportedSubtitleNormalizationFPS
+        let magnetThreshold = SubtitleBoundarySnapping.snapThresholdFrames(
+            fps: fps,
+            magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
+        )
+        let halfSecondThreshold = max(
+            1,
+            FrameClockSync.frame(for: 0.5, fps: fps, mode: .ceil)
+        )
+        return SubtitleCutGapAlignmentPolicy.align(
+            source,
+            fps: fps,
+            totalFrames: max(
+                videoState.totalFrames,
+                nleTimelineClips.map(\.timelineEndFrame).max() ?? 0
+            ),
+            exactCutFrames: exactSubtitleAlignmentCutFrames(
+                additionalFrames: additionalExactCutFrames
+            ),
+            speechRanges: waveformSpeechRanges,
+            nearbyCutSnapThresholdFrames: max(magnetThreshold, halfSecondThreshold),
+            alignsNearbyCutEdges: alignsNearbyCutEdges
+        )
+    }
+
+    func automaticallyAlignedImportedSubtitles(
+        _ source: [SubtitleSegment],
+        context: String
+    ) -> [SubtitleSegment] {
+        // Import is deterministic regardless of the live Clip Analysis toggle:
+        // existing authoritative cuts and sub-second gaps are part of the import
+        // normalization contract. The toggle only controls future progressive
+        // cut callbacks.
+        guard videoState.totalFrames > 0 else {
+            return source
+        }
+        let result = subtitleCutGapAlignment(for: source)
+        logSubtitleCutGapAlignment(
+            result,
+            context: context,
+            mode: "automatic_import"
+        )
+        return result.subtitles
+    }
+
+    @discardableResult
+    func alignCurrentSubtitlesToCutsAndGaps() -> Bool {
+        let realSubtitleCount = subtitles.filter { !$0.isGap }.count
+        guard realSubtitleCount > 0, videoState.totalFrames > 0 else {
+            statusMessage = AppUIStrings.subtitleCutsAndGapsUnavailableMessage
+            logAutomation(
+                "subtitle_cuts_and_gaps_alignment_completed",
+                fields: [
+                    "mode": .string("explicit_auto_caption_menu"),
+                    "real_subtitle_count": .int(realSubtitleCount),
+                    "status": .string("unavailable")
+                ]
+            )
+            return false
+        }
+
+        let before = subtitles
+        let result = subtitleCutGapAlignment(for: before)
+        logSubtitleCutGapAlignment(
+            result,
+            context: "auto_caption_menu",
+            mode: "explicit_auto_caption_menu"
+        )
+        guard result.didChange else {
+            statusMessage = AppUIStrings.subtitleCutsAndGapsAlreadyAlignedMessage
+            return false
+        }
+
+        subtitles = result.subtitles
+        registerSubtitleEdit(before: before)
+        statusMessage = AppUIStrings.subtitleCutsAndGapsAlignedMessage(
+            edgeCount: result.changedEdgeCount,
+            gapCount: result.closedGapCount
+        )
+        return true
+    }
+
+    func logSubtitleCutGapAlignment(
+        _ result: SubtitleCutGapAlignmentResult,
+        context: String,
+        mode: String
+    ) {
+        logAutomation(
+            "subtitle_cuts_and_gaps_alignment_completed",
+            fields: [
+                "context": .string(context),
+                "mode": .string(mode),
+                "changed_edge_count": .int(result.changedEdgeCount),
+                "nearby_cut_snapped_edge_count": .int(result.nearbyCutSnappedEdgeCount),
+                "closed_gap_count": .int(result.closedGapCount),
+                "cut_exact_gap_count": .int(result.cutAlignedGapCount),
+                "vad_gap_count": .int(result.vadAlignedGapCount),
+                "midpoint_gap_count": .int(result.midpointAlignedGapCount),
+                "priority": .string("cut_exact>vad>midpoint"),
+                "maximum_gap_ms": .int(1_000),
+                "status": .string(result.didChange ? "aligned" : "unchanged")
+            ]
+        )
+    }
+
     private struct ImportedSubtitleFrameSegment {
         let segment: SubtitleSegment
         let startFrame: Int

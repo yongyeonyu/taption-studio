@@ -550,4 +550,21 @@ struct SubtitleSegmentSliceGestureTests {
             ) == PlayheadSliceGuideResolution(action: .subtitleDelete, centerY: 180)
         )
     }
+
+    @Test func temporalDetentRequiresDwellAndFreshMovementBeforeDeleteStage() {
+        var state = PlayheadSliceTemporalDetentState()
+        #expect(state.resolve(rawOffsetY: 200, splitOffsetY: 34, now: 10) == 34)
+        #expect(state.resolve(rawOffsetY: 220, splitOffsetY: 34, now: 10.99) == 34)
+        #expect(state.resolve(rawOffsetY: 220, splitOffsetY: 34, now: 11.0) == 34)
+        #expect(state.resolve(rawOffsetY: 227, splitOffsetY: 34, now: 11.2) == 34)
+        #expect(state.resolve(rawOffsetY: 228, splitOffsetY: 34, now: 11.2) == 228)
+    }
+
+    @Test func temporalDetentIsSymmetricAndResetsOnReverse() {
+        var state = PlayheadSliceTemporalDetentState()
+        #expect(state.resolve(rawOffsetY: -180, splitOffsetY: -30, now: 20) == -30)
+        #expect(state.resolve(rawOffsetY: -180, splitOffsetY: -30, now: 21.1) == -30)
+        #expect(state.resolve(rawOffsetY: -188, splitOffsetY: -30, now: 21.2) == -188)
+        #expect(state.resolve(rawOffsetY: 180, splitOffsetY: 30, now: 21.3) == 30)
+    }
 }

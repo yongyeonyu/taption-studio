@@ -1,23 +1,99 @@
 #!/usr/bin/env python3
-"""Audit the NLE software-codec release gate.
+"""Audit Taption's independently pinned permissive software-codec release gate.
 
-This script does not decide legal compliance. It records local evidence and
-fails the release-ready gate until explicit product/legal/device proof exists in
-a structured evidence file.
+This script records source, binary, notice and approval evidence. It is not a
+legal opinion, and it deliberately does not carry approvals across a codec
+runtime change.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
+import plistlib
 import sys
 from typing import Any
 
 
 DEFAULT_EVIDENCE_FILE = Path("docs/validation_evidence/software_codec_release_gate.json")
 EXPECTED_EVIDENCE_SCHEMA_VERSION = 1
+EXPECTED_RUNTIME_ID = (
+    "dav1d-1.5.2+libwebm-1.0.0.32+libvpx-1.15.2+"
+    "opus-1.5.2+apple-hevc-aac"
+)
+
+SOURCE_ARCHIVES = {
+    "dav1d": (
+        "ios/ThirdParty/dav1d/Source/dav1d-1.5.2.tar.xz",
+        "cce88ebcffd3f790bde49caa75f97b9cc2dd54ca8f57e38c62707266ec71bc4e",
+    ),
+    "libvpx": (
+        "ios/ThirdParty/webm-codecs/Source/libvpx-1.15.2.tar.gz",
+        "26fcd3db88045dee380e581862a6ef106f49b74b6396ee95c2993a260b4636aa",
+    ),
+    "libwebm": (
+        "ios/ThirdParty/webm-codecs/Source/libwebm-1.0.0.32.tar.gz",
+        "7fd5e085bda9f8031cf2ad2a1e52d9b7b29cba9c0b96ad2ce794ce89e4249eb8",
+    ),
+    "opus": (
+        "ios/ThirdParty/webm-codecs/Source/opus-1.5.2.tar.gz",
+        "65c1d2f78b9f2fb20082c38cbe47c951ad5839345876e46941612ee87f9a7ce1",
+    ),
+}
+
+FRAMEWORK_BINARIES = {
+    "dav1d_device": (
+        "ios/Packages/TaptionDav1d/TaptionDav1d.xcframework/ios-arm64/"
+        "TaptionDav1d.framework/TaptionDav1d",
+        "734e117070e6ebe01cd5b4bc2c2deceb360d79a623ddc777a9536d6bedaebb96",
+    ),
+    "dav1d_simulator": (
+        "ios/Packages/TaptionDav1d/TaptionDav1d.xcframework/ios-arm64-simulator/"
+        "TaptionDav1d.framework/TaptionDav1d",
+        "14c5af3ab0c92ad143955878fd6b32571962cc52f1a55f0f7c6eae787b97d9a2",
+    ),
+    "webm_device": (
+        "ios/Packages/TaptionWebMCodecs/TaptionWebMCodecs.xcframework/ios-arm64/"
+        "TaptionWebMCodecs.framework/TaptionWebMCodecs",
+        "5368cbc143602cfa9c35ffacd3b841cd1d4c91ea873e62b53e71adb859d90936",
+    ),
+    "webm_simulator": (
+        "ios/Packages/TaptionWebMCodecs/TaptionWebMCodecs.xcframework/"
+        "ios-arm64-simulator/TaptionWebMCodecs.framework/TaptionWebMCodecs",
+        "b26fcbde4569daf8a94486d03b6817b866de730e4d9dfc89fac9dd85088c34a8",
+    ),
+}
+
+FRAMEWORK_INFO_PLISTS = [
+    "ios/Packages/TaptionDav1d/TaptionDav1d.xcframework/ios-arm64/TaptionDav1d.framework/Info.plist",
+    "ios/Packages/TaptionDav1d/TaptionDav1d.xcframework/ios-arm64-simulator/TaptionDav1d.framework/Info.plist",
+    "ios/Packages/TaptionWebMCodecs/TaptionWebMCodecs.xcframework/ios-arm64/TaptionWebMCodecs.framework/Info.plist",
+    "ios/Packages/TaptionWebMCodecs/TaptionWebMCodecs.xcframework/ios-arm64-simulator/TaptionWebMCodecs.framework/Info.plist",
+]
+
+NOTICE_FILES = [
+    "ios/Taption/Resources/ThirdPartyNotices/dav1d-BSD-2-Clause.txt",
+    "ios/Taption/Resources/ThirdPartyNotices/AOM-Patent-License-1.0.txt",
+    "ios/Taption/Resources/ThirdPartyNotices/libvpx-BSD-3-Clause.txt",
+    "ios/Taption/Resources/ThirdPartyNotices/libvpx-WebM-Patent-Grant.txt",
+    "ios/Taption/Resources/ThirdPartyNotices/libwebm-BSD-3-Clause.txt",
+    "ios/Taption/Resources/ThirdPartyNotices/libwebm-WebM-Patent-Grant.txt",
+    "ios/Taption/Resources/ThirdPartyNotices/opus-BSD-3-Clause.txt",
+]
+
+REQUIRED_HELP_TOKENS = [
+    "Open Source Notices",
+    "dav1d 1.5.2",
+    "libwebm 1.0.0.32",
+    "libvpx 1.15.2",
+    "Opus 1.5.2",
+    "BSD 2-Clause",
+    "BSD 3-Clause",
+    "AOM Patent License",
+]
 
 RELEASE_EVIDENCE_FIELDS = {
     "license_notice_approved": ("license_notice", "approved"),
@@ -36,44 +112,57 @@ def read_text(path: Path) -> str:
         return path.read_text(encoding="utf-8", errors="ignore")
 
 
-def load_swiftvlc_pin(repo_root: Path) -> dict[str, Any]:
-    package_resolved = repo_root / "ios/taption.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
+def sha256_file(path: Path) -> str | None:
     try:
-        data = json.loads(read_text(package_resolved))
-    except json.JSONDecodeError:
-        return {}
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+    except OSError:
+        return None
 
-    for pin in data.get("pins", []):
-        if str(pin.get("identity", "")).lower() == "swiftvlc":
-            state = pin.get("state", {})
-            return {
-                "identity": pin.get("identity"),
-                "location": pin.get("location"),
-                "revision": state.get("revision"),
-                "version": state.get("version"),
-            }
-    return {}
+
+def hashed_artifacts(repo_root: Path, specs: dict[str, tuple[str, str]]) -> dict[str, Any]:
+    results: dict[str, Any] = {}
+    for name, (relative_path, expected_sha256) in specs.items():
+        path = repo_root / relative_path
+        actual_sha256 = sha256_file(path)
+        results[name] = {
+            "path": relative_path,
+            "exists": path.is_file(),
+            "expected_sha256": expected_sha256,
+            "actual_sha256": actual_sha256,
+            "matches": actual_sha256 == expected_sha256,
+        }
+    return results
+
+
+def framework_bundle_metadata(repo_root: Path) -> dict[str, Any]:
+    results: dict[str, Any] = {}
+    for relative_path in FRAMEWORK_INFO_PLISTS:
+        path = repo_root / relative_path
+        try:
+            with path.open("rb") as stream:
+                payload = plistlib.load(stream)
+        except (OSError, plistlib.InvalidFileException):
+            payload = {}
+        bundle_version = payload.get("CFBundleVersion")
+        short_version = payload.get("CFBundleShortVersionString")
+        results[relative_path] = {
+            "exists": path.is_file(),
+            "bundle_version": bundle_version,
+            "short_version": short_version,
+            "app_store_version_metadata_present": bool(bundle_version and short_version),
+        }
+    return results
 
 
 def find_swift_files_with(repo_root: Path, needle: str) -> list[str]:
     base = repo_root / "ios/Taption"
-    matches: list[str] = []
     if not base.exists():
-        return matches
-    for path in base.rglob("*.swift"):
-        text = read_text(path)
-        if needle in text:
-            matches.append(str(path.relative_to(repo_root)))
-    return sorted(matches)
-
-
-def app_help_mentions_swiftvlc(repo_root: Path) -> bool:
-    help_paths = [
-        repo_root / "ios/Taption/Core/Common/Help/HelpContent.swift",
-        repo_root / "ios/Taption/Core/Common/Help/HelpLanguage.swift",
-    ]
-    text = "\n".join(read_text(path) for path in help_paths)
-    return "SwiftVLC" in text or "libVLC" in text or "CLibVLC" in text
+        return []
+    return sorted(
+        str(path.relative_to(repo_root))
+        for path in base.rglob("*.swift")
+        if needle in read_text(path)
+    )
 
 
 def load_release_evidence(path: Path) -> tuple[dict[str, Any], str | None]:
@@ -102,22 +191,20 @@ def evidence_ref_exists(repo_root: Path, ref: str) -> bool:
     if ref.startswith(("http://", "https://")):
         return True
     path = Path(ref)
-    if path.is_absolute():
-        return path.exists()
-    return (repo_root / path).exists()
+    return path.exists() if path.is_absolute() else (repo_root / path).exists()
 
 
 def validate_evidence_refs(repo_root: Path, entry: dict[str, Any]) -> tuple[bool, list[str]]:
     refs = entry.get("evidence_refs")
     if not isinstance(refs, list) or not refs:
         return False, []
-    invalid_refs: list[str] = []
-    for item in refs:
-        if not isinstance(item, str) or not item.strip():
-            invalid_refs.append(str(item))
-            continue
-        if not evidence_ref_exists(repo_root, item.strip()):
-            invalid_refs.append(item.strip())
+    invalid_refs = [
+        str(item).strip()
+        for item in refs
+        if not isinstance(item, str)
+        or not item.strip()
+        or not evidence_ref_exists(repo_root, item.strip())
+    ]
     return not invalid_refs, invalid_refs
 
 
@@ -129,27 +216,20 @@ def gate_from_structured_evidence(
     required_status: str,
 ) -> tuple[bool, dict[str, Any]]:
     if schema_error is not None:
-        return False, {
-            "field": field_name,
-            "reason": "schema_invalid",
-            "schema_error": schema_error,
-        }
-
+        return False, {"field": field_name, "reason": "schema_invalid", "schema_error": schema_error}
     entry = evidence.get(field_name)
     if not isinstance(entry, dict):
         return False, {"field": field_name, "reason": "missing_or_not_object"}
-
     status = str(entry.get("status", "")).strip().lower()
     refs_ok, invalid_refs = validate_evidence_refs(repo_root, entry)
     approved = status == required_status and refs_ok
-    reason = "ok" if approved else "status_or_refs_incomplete"
     return approved, {
         "field": field_name,
         "required_status": required_status,
         "status": status,
         "has_evidence_refs": refs_ok,
         "invalid_evidence_refs": invalid_refs,
-        "reason": reason,
+        "reason": "ok" if approved else "status_or_refs_incomplete",
     }
 
 
@@ -180,79 +260,119 @@ def human_size(byte_count: int | None) -> str | None:
 def audit(repo_root: Path, artifact_root: Path | None, evidence_file: Path | None) -> dict[str, Any]:
     repo_root = repo_root.resolve()
     project_text = read_text(repo_root / "ios/taption.xcodeproj/project.pbxproj")
+    package_text = read_text(
+        repo_root
+        / "ios/taption.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
+    )
+    graph_text = f"{project_text}\n{package_text}"
     evidence_path = evidence_file or (repo_root / DEFAULT_EVIDENCE_FILE)
     if not evidence_path.is_absolute():
         evidence_path = repo_root / evidence_path
-    release_evidence, release_evidence_error = load_release_evidence(evidence_path)
-    schema_error = release_evidence_schema_error(release_evidence, release_evidence_error)
-    clibvlc_import_files = find_swift_files_with(repo_root, "import CLibVLC")
-    libvlc_call_files = find_swift_files_with(repo_root, "libvlc_")
-    swiftvlc_pin = load_swiftvlc_pin(repo_root)
+    evidence, evidence_error = load_release_evidence(evidence_path)
+    schema_error = release_evidence_schema_error(evidence, evidence_error)
+
+    source_archives = hashed_artifacts(repo_root, SOURCE_ARCHIVES)
+    framework_binaries = hashed_artifacts(repo_root, FRAMEWORK_BINARIES)
+    framework_metadata = framework_bundle_metadata(repo_root)
+    notices = {
+        relative_path: (repo_root / relative_path).is_file()
+        for relative_path in NOTICE_FILES
+    }
+    help_text = "\n".join(
+        read_text(repo_root / relative_path)
+        for relative_path in [
+            "ios/Taption/Core/Common/Help/HelpContent.swift",
+            "ios/Taption/Core/Common/Help/HelpLanguage.swift",
+        ]
+    )
+    forbidden_graph_tokens = [
+        token for token in ["SwiftVLC", "CLibVLC", "libvlc", "FFmpeg"] if token in graph_text
+    ]
+    forbidden_source_refs = {
+        needle: find_swift_files_with(repo_root, needle)
+        for needle in ["import SwiftVLC", "import CLibVLC", "libvlc_", "import FFmpeg"]
+    }
+    missing_help_tokens = [token for token in REQUIRED_HELP_TOKENS if token not in help_text]
+    source_integrity = all(item["matches"] for item in source_archives.values())
+    binary_integrity = all(item["matches"] for item in framework_binaries.values())
+    framework_metadata_present = all(
+        item["app_store_version_metadata_present"]
+        for item in framework_metadata.values()
+    )
+    notices_present = all(notices.values())
+    package_graph_present = all(
+        token in project_text for token in ["TaptionDav1d", "TaptionWebMCodecs"]
+    )
+    imports_present = bool(find_swift_files_with(repo_root, "import TaptionDav1d")) and bool(
+        find_swift_files_with(repo_root, "import TaptionWebMCodecs")
+    )
+    no_forbidden_runtime = not forbidden_graph_tokens and not any(forbidden_source_refs.values())
+    runtime_dependency_present = (
+        source_integrity
+        and binary_integrity
+        and framework_metadata_present
+        and notices_present
+        and package_graph_present
+        and imports_present
+        and no_forbidden_runtime
+    )
     observed_artifact_size = artifact_size_bytes(artifact_root)
 
     facts = {
-        "swiftvlc_pin": swiftvlc_pin,
-        "project_references_swiftvlc": "SwiftVLC" in project_text,
-        "project_references_clibvlc": "CLibVLC" in project_text,
-        "clibvlc_import_files": clibvlc_import_files,
-        "libvlc_call_files": libvlc_call_files,
-        "app_help_mentions_swiftvlc_or_libvlc": app_help_mentions_swiftvlc(repo_root),
+        "codec_runtime_id": EXPECTED_RUNTIME_ID,
+        "source_archives": source_archives,
+        "framework_binaries": framework_binaries,
+        "framework_bundle_metadata": framework_metadata,
+        "notice_files": notices,
+        "package_graph_present": package_graph_present,
+        "imports_present": imports_present,
+        "forbidden_graph_tokens": forbidden_graph_tokens,
+        "forbidden_source_refs": forbidden_source_refs,
+        "missing_help_tokens": missing_help_tokens,
         "artifact_root": str(artifact_root) if artifact_root else None,
         "artifact_size_bytes": observed_artifact_size,
         "artifact_size_human": human_size(observed_artifact_size),
         "release_evidence_file": str(evidence_path),
-        "release_evidence_schema_version": release_evidence.get("schema_version"),
+        "release_evidence_schema_version": evidence.get("schema_version"),
         "release_evidence_schema_valid": schema_error is None,
-        "release_evidence_load_error": release_evidence_error,
+        "release_evidence_load_error": evidence_error,
     }
 
-    runtime_dependency_present = bool(
-        swiftvlc_pin
-        or facts["project_references_swiftvlc"]
-        or facts["project_references_clibvlc"]
-        or clibvlc_import_files
-        or libvlc_call_files
-    )
-
-    gates: dict[str, bool] = {}
-    gate_details: dict[str, Any] = {}
-    gates["release_ready_intent_true"] = (
-        schema_error is None and release_evidence.get("release_ready_intent") is True
-    )
-    gate_details["release_ready_intent_true"] = {
-        "field": "release_ready_intent",
-        "required_value": True,
-        "value": release_evidence.get("release_ready_intent"),
-        "reason": "ok" if gates["release_ready_intent_true"] else "intent_not_true_or_schema_invalid",
-        "schema_error": schema_error,
+    gates: dict[str, bool] = {
+        "codec_runtime_matches": schema_error is None
+        and evidence.get("codec_runtime") == EXPECTED_RUNTIME_ID,
+        "source_hashes_match": source_integrity,
+        "framework_hashes_match": binary_integrity,
+        "framework_bundle_metadata_present": framework_metadata_present,
+        "notice_files_present": notices_present,
+        "package_graph_present": package_graph_present,
+        "codec_imports_present": imports_present,
+        "no_vlc_or_ffmpeg_runtime": no_forbidden_runtime,
+        "app_help_notice_present": not missing_help_tokens,
+        "release_ready_intent_true": schema_error is None
+        and evidence.get("release_ready_intent") is True,
+    }
+    gate_details: dict[str, Any] = {
+        "codec_runtime_matches": {
+            "expected": EXPECTED_RUNTIME_ID,
+            "actual": evidence.get("codec_runtime"),
+        },
+        "app_help_notice_present": {"missing_tokens": missing_help_tokens},
+        "no_vlc_or_ffmpeg_runtime": {
+            "forbidden_graph_tokens": forbidden_graph_tokens,
+            "forbidden_source_refs": forbidden_source_refs,
+        },
     }
     for gate_name, (field_name, required_status) in RELEASE_EVIDENCE_FIELDS.items():
-        gate_passed, detail = gate_from_structured_evidence(
-            repo_root,
-            release_evidence,
-            schema_error,
-            field_name,
-            required_status,
+        passed, detail = gate_from_structured_evidence(
+            repo_root, evidence, schema_error, field_name, required_status
         )
-        gates[gate_name] = gate_passed
+        gates[gate_name] = passed
         gate_details[gate_name] = detail
-    gates["app_help_notice_present"] = facts["app_help_mentions_swiftvlc_or_libvlc"]
-    gate_details["app_help_notice_present"] = {
-        "field": "app_help",
-        "reason": "computed_from_app_help_content",
-    }
 
-    required_gates = [
-        "release_ready_intent_true",
-        "license_notice_approved",
-        "binary_size_review_approved",
-        "app_store_review_approved",
-        "real_device_proof_pass",
-        "app_help_notice_present",
-    ]
-    missing = [name for name in required_gates if not gates.get(name, False)]
+    required_gates = list(gates)
+    missing = [name for name in required_gates if not gates[name]]
     release_ready = runtime_dependency_present and not missing
-
     return {
         "status": "pass" if release_ready else "open",
         "release_ready": release_ready,
@@ -263,7 +383,8 @@ def audit(repo_root: Path, artifact_root: Path | None, evidence_file: Path | Non
         "facts": facts,
         "notes": [
             "This audit is an evidence gate, not a legal-compliance opinion.",
-            "Release approval requires structured evidence entries plus app Help notice and real-device proof.",
+            "Approvals from the removed SwiftVLC/libVLC runtime do not carry over.",
+            "Connected-device behavior remains a separate proof surface.",
         ],
     }
 
@@ -274,18 +395,10 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--artifact-root",
         default=None,
-        help="Optional SwiftVLC/libVLC artifact root for observed binary-size evidence",
+        help="Optional built app/archive root for observed binary-size evidence",
     )
-    parser.add_argument(
-        "--evidence-file",
-        default=None,
-        help="Optional structured software-codec release evidence JSON file.",
-    )
-    parser.add_argument(
-        "--require-release-ready",
-        action="store_true",
-        help="Exit non-zero unless every software-codec release gate is closed",
-    )
+    parser.add_argument("--evidence-file", default=None)
+    parser.add_argument("--require-release-ready", action="store_true")
     return parser.parse_args()
 
 

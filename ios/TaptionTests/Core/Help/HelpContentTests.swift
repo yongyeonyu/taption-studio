@@ -171,6 +171,8 @@ struct HelpContentTests {
         #expect(text.contains("클립"))
         #expect(text.contains("컷 경계") || text.contains("삼각 핀"))
         #expect(text.contains("자석") || text.contains("자동 스냅"))
+        #expect(text.contains("선택과 무관"))
+        #expect(text.contains("불러오는 즉시"))
     }
 
     @Test func helpSpeechAnalysisMentionsSttVadAndPrecision() async throws {
@@ -179,6 +181,15 @@ struct HelpContentTests {
         #expect(text.contains("vad") || text.contains("컷분석"))
         #expect(text.contains("정밀도"))
         #expect(text.contains("백그라운드"))
+        let englishText = HelpLanguage.english
+            .immediateLocalizedTopics(from: HelpContent.topics)
+            .first(where: { $0.id == "help-speech-analysis" })?
+            .slides
+            .map(\.description)
+            .joined(separator: " ")
+            .lowercased() ?? ""
+        #expect(englishText.contains("align cuts & gaps"))
+        #expect(englishText.contains("50:50 midpoint"))
     }
 
     @Test func helpStyleExportMentionsFontSrtAndFcpxml() async throws {
@@ -203,11 +214,17 @@ struct HelpContentTests {
         #expect(text.contains("auto caption menu"))
     }
 
-    @Test func helpOpenSourceLicensesMentionsFvadAndBsd() async throws {
+    @Test func helpOpenSourceLicensesNamesPermissiveCodecStackAndExcludesLegacyRuntime() async throws {
         let text = topicText("help-open-source-licenses")
         #expect(text.contains("open source") || text.contains("notices"))
         #expect(text.contains("libfvad") || text.contains("bsd"))
-        #expect(text.contains("swiftvlc") || text.contains("libvlc"))
+        #expect(text.contains("dav1d"))
+        #expect(text.contains("libwebm"))
+        #expect(text.contains("libvpx"))
+        #expect(text.contains("opus"))
+        #expect(text.contains("does not bundle vlc"))
+        #expect(text.contains("ffmpeg"))
+        #expect(!text.contains("swiftvlc"))
     }
 
     private func topicText(_ id: String) -> String {

@@ -417,6 +417,15 @@ extension ContentViewModel {
         pendingNLEMultisourcePlaybackAfterRuntimeReattachPreservesSelection = false
     }
 
+    func clearSelectedNLEClip() {
+        guard selectedNLEClipID != nil else { return }
+        selectedNLEClipID = nil
+        logAutomation(
+            "nle_clip_selection_cleared",
+            fields: ["source": .string("keyboard_escape")]
+        )
+    }
+
     @discardableResult
     func focusNLEClip(_ clipID: String) -> Bool {
         let operationStartedAt = ProcessInfo.processInfo.systemUptime
@@ -707,6 +716,7 @@ extension ContentViewModel {
                 "speech_range_count_after": .int(speechRangeCountAfter),
                 "snapped_subtitle_edge_count": .int(subtitleAlignment.snappedEdgeCount),
                 "merged_subtitle_count": .int(subtitleAlignment.mergedSubtitleCount),
+                "closed_short_gap_count": .int(subtitleAlignment.closedGapCount),
                 "deferred_expensive_media_refresh": .bool(defersExpensiveMediaRefresh),
                 "operation_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
                 "clip_split_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
@@ -954,10 +964,12 @@ extension ContentViewModel {
     private struct CutBoundarySubtitleAlignmentResult {
         let snappedEdgeCount: Int
         let mergedSubtitleCount: Int
+        let closedGapCount: Int
 
         static let empty = CutBoundarySubtitleAlignmentResult(
             snappedEdgeCount: 0,
-            mergedSubtitleCount: 0
+            mergedSubtitleCount: 0,
+            closedGapCount: 0
         )
     }
 
@@ -969,8 +981,7 @@ extension ContentViewModel {
         let fps = FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS)
         let totalFrames = max(
             videoState.totalFrames,
-            nleTimelineClips.map(\.timelineEndFrame).max() ?? 0,
-            boundaryFrame
+            max(nleTimelineClips.map(\.timelineEndFrame).max() ?? 0, boundaryFrame)
         )
         guard totalFrames > 1 else { return .empty }
         let boundary = FrameClockSync.clampedFrame(boundaryFrame, totalFrames: totalFrames)
@@ -1030,16 +1041,26 @@ extension ContentViewModel {
             }
         }
 
-        guard snappedEdgeCount > 0 else { return .empty }
-        let reconciliation = reconcileSubtitleOverlapsCreatedByCutSnap(
-            in: updated,
-            changedSegmentIDs: changedSegmentIDs,
-            originalRangesByID: originalRangesByID,
-            fps: fps,
-            minimumFrames: minimumFrames
+        let reconciliation = snappedEdgeCount > 0
+            ? reconcileSubtitleOverlapsCreatedByCutSnap(
+                in: updated,
+                changedSegmentIDs: changedSegmentIDs,
+                originalRangesByID: originalRangesByID,
+                fps: fps,
+                minimumFrames: minimumFrames
+            )
+            : (subtitles: updated, mergedSubtitleCount: 0)
+        let gapAlignment = subtitleCutGapAlignment(
+            for: reconciliation.subtitles,
+            additionalExactCutFrames: [boundary],
+            alignsNearbyCutEdges: false
         )
+        let totalSnappedEdgeCount = snappedEdgeCount + gapAlignment.changedEdgeCount
+        guard totalSnappedEdgeCount > 0 || reconciliation.mergedSubtitleCount > 0 else {
+            return .empty
+        }
         let subtitleCountBeforeEdgeSnap = subtitles.count
-        subtitles = SubtitleTimelineRows.renumber(reconciliation.subtitles)
+        subtitles = SubtitleTimelineRows.renumber(gapAlignment.subtitles)
         logNLESubtitleMutation(
             reason: reconciliation.mergedSubtitleCount > 0
                 ? "subtitle_merge_before_cut_edge_snap"
@@ -1050,19 +1071,29 @@ extension ContentViewModel {
             "subtitle_cut_boundary_alignment_completed",
             fields: [
                 "boundary_frame": .int(boundary),
-                "snapped_subtitle_edge_count": .int(snappedEdgeCount),
+                "snapped_subtitle_edge_count": .int(totalSnappedEdgeCount),
                 "merged_subtitle_count": .int(reconciliation.mergedSubtitleCount),
+                "closed_short_gap_count": .int(gapAlignment.closedGapCount),
+                "cut_exact_gap_count": .int(gapAlignment.cutAlignedGapCount),
+                "vad_gap_count": .int(gapAlignment.vadAlignedGapCount),
+                "midpoint_gap_count": .int(gapAlignment.midpointAlignedGapCount),
                 "subtitle_source_revision": .int(subtitleSourceRevision),
                 "status": .string("ok")
             ]
+        )
+        logSubtitleCutGapAlignment(
+            gapAlignment,
+            context: "progressive_cut_boundary_\(boundary)",
+            mode: "progressive_clip_analysis"
         )
         if let selectedSubtitleID,
            !subtitles.contains(where: { $0.id == selectedSubtitleID }) {
             self.selectedSubtitleID = nil
         }
         return CutBoundarySubtitleAlignmentResult(
-            snappedEdgeCount: snappedEdgeCount,
-            mergedSubtitleCount: reconciliation.mergedSubtitleCount
+            snappedEdgeCount: totalSnappedEdgeCount,
+            mergedSubtitleCount: reconciliation.mergedSubtitleCount,
+            closedGapCount: gapAlignment.closedGapCount
         )
     }
 

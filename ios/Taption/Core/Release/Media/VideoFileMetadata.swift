@@ -594,8 +594,6 @@ struct VideoFileMetadata: Equatable {
             base = "VP9"
         case "mp4v":
             base = "MPEG-4 Visual"
-        case "jpeg":
-            base = "JPEG"
         case "aac ":
             base = "AAC"
         case "ac-3":

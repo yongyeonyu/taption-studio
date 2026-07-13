@@ -240,7 +240,7 @@ nonisolated enum TestConsoleCatalog {
         PlanItem(
             plan: .codecInspection,
             title: "Media codec inspection",
-            summary: "Parse staged video/audio metadata through libVLC and identify its source codec.",
+            summary: "Inspect WebM metadata through libwebm and identify VP8/VP9 plus Opus tracks.",
             group: .media,
             usesPhotos: false,
             requiresStagedMedia: true
@@ -248,7 +248,7 @@ nonisolated enum TestConsoleCatalog {
         PlanItem(
             plan: .codecTranscode,
             title: "WebM compatibility transcode",
-            summary: "Decode VP8/VP9 + audio with libVLC, produce HEVC media, and verify managed cache reuse.",
+            summary: "Decode VP8/VP9 with libvpx and Opus audio with Opus, produce HEVC/AAC media through Apple frameworks, and verify managed cache reuse.",
             group: .media,
             usesPhotos: false,
             requiresStagedMedia: true

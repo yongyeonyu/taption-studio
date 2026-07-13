@@ -371,7 +371,7 @@ enum HelpLanguage: String, CaseIterable, Identifiable, Equatable {
         case "help-timeline-navigation-slide-5":
             return "Press and hold the touch widget to turn the playhead purple and enter fine frame-scrubbing mode."
         case "help-timeline-navigation-slide-6":
-            return "Use the previous and next buttons beside the trackpad to move between subtitles, and the loop button to repeat only the selected segment."
+            return "The yellow << and >> buttons move from the playhead to the nearest subtitle start/end or clip boundary in sorted order, regardless of what is selected. The loop button repeats only the selected segment."
         // help-subtitle-editing
         case "help-subtitle-editing-slide-1":
             return "Subtitle colors show state: blue for selected, red for adjusted timing, and yellow for edited text."
@@ -391,7 +391,7 @@ enum HelpLanguage: String, CaseIterable, Identifiable, Equatable {
             return "Undo with a two-finger tap on the touch widget and redo with a three-finger tap. With an external keyboard, press Control + Delete to remove the selected subtitle."
         // help-clip-cut-editing
         case "help-clip-cut-editing-slide-1":
-            return "Tap a clip box on the timeline to select it with a yellow border. While selected, the << and >> buttons turn yellow and jump to the clip's first and last frame."
+            return "Tap a clip box on the timeline to select it with a yellow border. The yellow << and >> buttons stay independent of that selection and visit the nearest subtitle or clip boundary around the playhead."
         case "help-clip-cut-editing-slide-2":
             return "Swipe up with two fingers over the clip area to split the clip at the playhead; swipe further up to delete the nearest cut boundary and merge the clips. Drag a selected clip left or right to reorder it."
         case "help-clip-cut-editing-slide-3":
@@ -399,7 +399,7 @@ enum HelpLanguage: String, CaseIterable, Identifiable, Equatable {
         case "help-clip-cut-editing-slide-4":
             return "The triangle pins on the ruler mark cut boundaries. Drag a pin to move a boundary precisely, long-press it without moving to delete it, or long-press an empty spot on the ruler to add a new one."
         case "help-clip-cut-editing-slide-5":
-            return "Cut boundaries are magnetic snap targets, so playhead scrubs and subtitle-boundary drags stick to them. Turn on Subtitle Auto Snap in Cut Analysis to align and display nearby subtitles as each boundary is found."
+            return "Cut boundaries are magnetic snap targets, so playhead scrubs and subtitle-boundary drags stick to them. Imported subtitles align immediately to existing cuts, and Subtitle Auto Snap realigns and displays them as each new cut is confirmed."
         // help-speech-analysis
         case "help-speech-analysis-slide-1":
             return "In Auto Caption (STT), pick a recognition model, download it, and press start to turn speech into subtitles. You can edit finished sentences before recognition completes."
@@ -412,7 +412,7 @@ enum HelpLanguage: String, CaseIterable, Identifiable, Equatable {
         case "help-speech-analysis-slide-5":
             return "Cut-analysis precision (−10 to +10) is faster with only strong cuts at low values and finds more cuts at high values. Cut Analysis and Auto Caption use background-compatible processing that does not require GPU permission; force-quitting stops them."
         case "help-speech-analysis-slide-6":
-            return "Turn on Auto Cut Boundaries so cut detection follows VAD, and Subtitle Auto Snap so nearby subtitles align to the boundaries. Move or delete detected boundaries with the triangle pins on the ruler."
+            return "Turn on Auto Cut Boundaries so cut detection follows VAD, and Subtitle Auto Snap so nearby subtitles align to the boundaries. Align Cuts & Gaps applies the same rule in one step: exact cuts first, then VAD, then a 50:50 midpoint for gaps shorter than one second."
         // help-style-export
         case "help-style-export-slide-1":
             return "In the Caption panel's Text tab, choose a font and size, and adjust alignment, line spacing, weight, and color."
@@ -449,11 +449,17 @@ enum HelpLanguage: String, CaseIterable, Identifiable, Equatable {
         case "help-open-source-licenses-slide-1":
             return "Taption is built with the help of open source software libraries."
         case "help-open-source-licenses-slide-2":
-            return "libfvad (BSD 3-Clause License): a standalone voice activity detection subset derived from WebRTC."
+            return "dav1d 1.5.2 (BSD 2-Clause License and AOM Patent License 1.0) decodes AV1 only when the native Apple media path cannot decode the source."
         case "help-open-source-licenses-slide-3":
-            return "Copyright notice: Copyright (c) 2016 Daniel Pirch. All rights reserved."
+            return "libwebm 1.0.0.32 demuxes WebM, libvpx 1.15.2 decodes VP8/VP9, and Opus 1.5.2 decodes Opus audio under BSD 3-Clause terms and the applicable WebM patent grants."
         case "help-open-source-licenses-slide-4":
-            return "Redistribution and use in source and binary forms are permitted when the BSD 3-Clause License conditions are met."
+            return "AVFoundation, Core Media, and VideoToolbox create the HEVC/AAC compatibility output. Taption does not bundle VLC or FFmpeg."
+        case "help-open-source-licenses-slide-5":
+            return "libfvad (BSD 3-Clause License): a standalone voice activity detection subset derived from WebRTC."
+        case "help-open-source-licenses-slide-6":
+            return "Copyright notice: Copyright (c) 2016 Daniel Pirch. All rights reserved."
+        case "help-open-source-licenses-slide-7":
+            return "Redistribution and use in source and binary forms is permitted when the bundled BSD license conditions are met. Complete third-party notices are included in the app bundle."
         default:
             return fallback
         }

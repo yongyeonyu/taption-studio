@@ -64,9 +64,8 @@ nonisolated enum MediaCodecRouteMode: String, Equatable, Sendable {
 nonisolated enum MediaCodecBackend: String, Equatable, Sendable {
     case appleAVAssetExport = "apple_avasset_export"
     case appleVideoToolbox = "apple_videotoolbox"
-    case av1SoftwareDecode = "av1_software_decode"
-    case libVLCSoftwareDecode = "libvlc_software_decode"
-    case softwareHEVCEncode = "software_hevc_encode"
+    case dav1dSoftwareDecode = "dav1d_software_decode"
+    case libvpxSoftwareDecode = "libvpx_software_decode"
 }
 
 nonisolated enum MediaCodecRouteExecutionKind: String, Equatable, Sendable {
@@ -112,45 +111,40 @@ nonisolated struct MediaCodecRouteDefinition: Equatable, Sendable {
 nonisolated struct MediaCodecHardwareSupportProfile: Equatable, Sendable {
     let supportsAV1HardwareDecode: Bool
     let supportsHEVCHardwareEncode: Bool
-    let supportsSoftwareAV1Decode: Bool
-    let supportsSoftwareVP8Decode: Bool
-    let supportsSoftwareVP9Decode: Bool
-    let supportsSoftwareHEVCEncode: Bool
+    let supportsDav1dAV1Decode: Bool
+    let supportsLibvpxVP8Decode: Bool
+    let supportsLibvpxVP9Decode: Bool
 
     static let softwareOnly = MediaCodecHardwareSupportProfile(
         supportsAV1HardwareDecode: false,
         supportsHEVCHardwareEncode: false,
-        supportsSoftwareAV1Decode: true,
-        supportsSoftwareVP8Decode: true,
-        supportsSoftwareVP9Decode: true,
-        supportsSoftwareHEVCEncode: true
+        supportsDav1dAV1Decode: true,
+        supportsLibvpxVP8Decode: true,
+        supportsLibvpxVP9Decode: true
     )
 
     static let hevcEncodeHardwareOnly = MediaCodecHardwareSupportProfile(
         supportsAV1HardwareDecode: false,
         supportsHEVCHardwareEncode: true,
-        supportsSoftwareAV1Decode: true,
-        supportsSoftwareVP8Decode: true,
-        supportsSoftwareVP9Decode: true,
-        supportsSoftwareHEVCEncode: true
+        supportsDav1dAV1Decode: true,
+        supportsLibvpxVP8Decode: true,
+        supportsLibvpxVP9Decode: true
     )
 
     static let av1DecodeAndHEVCEncodeHardware = MediaCodecHardwareSupportProfile(
         supportsAV1HardwareDecode: true,
         supportsHEVCHardwareEncode: true,
-        supportsSoftwareAV1Decode: true,
-        supportsSoftwareVP8Decode: true,
-        supportsSoftwareVP9Decode: true,
-        supportsSoftwareHEVCEncode: true
+        supportsDav1dAV1Decode: true,
+        supportsLibvpxVP8Decode: true,
+        supportsLibvpxVP9Decode: true
     )
 
     static let av1DecodeHardwareOnly = MediaCodecHardwareSupportProfile(
         supportsAV1HardwareDecode: true,
         supportsHEVCHardwareEncode: false,
-        supportsSoftwareAV1Decode: true,
-        supportsSoftwareVP8Decode: true,
-        supportsSoftwareVP9Decode: true,
-        supportsSoftwareHEVCEncode: true
+        supportsDav1dAV1Decode: true,
+        supportsLibvpxVP8Decode: true,
+        supportsLibvpxVP9Decode: true
     )
 }
 

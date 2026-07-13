@@ -333,6 +333,7 @@ class NLEGoalCompletionAuditTests(unittest.TestCase):
         )
         (docs_nle / "optimize.md").write_text("", encoding="utf-8")
         (planning_queue / "ACTION_ITEMS.md").write_text(
+            "Pin `dav1d 1.5.2` as a standalone BSD-2-Clause\n"
             "현재 AV1 release path는 direct original-AV1 editor playback이 아니라\n",
             encoding="utf-8",
         )
@@ -355,7 +356,8 @@ class NLEGoalCompletionAuditTests(unittest.TestCase):
             encoding="utf-8",
         )
         (ui / "ContentViewModel+AV1Transcoding.swift").write_text(
-            "openMedia(from: outputURL, skipAV1Prompt: true)\n",
+            "let playbackURL = outputURL\n"
+            "openMedia(from: playbackURL, skipAV1Prompt: true)\n",
             encoding="utf-8",
         )
         (ui / "TimelineViewportCanvas.swift").write_text("struct TimelineFrameXCoordinateCache {}\n", encoding="utf-8")

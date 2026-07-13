@@ -1,111 +1,101 @@
 {
-  "app_help_notice": {
-    "exists": true,
-    "mentions": {
-      "AV1 compatibility conversion": true,
-      "SwiftVLC": true,
-      "libVLC": true
-    },
-    "path": "ios/Taption/Core/Common/Help/HelpContent.swift"
+  "artifact_root": null,
+  "artifact_size_bytes": null,
+  "artifact_size_human": null,
+  "codec_runtime_id": "dav1d-1.5.2+libwebm-1.0.0.32+libvpx-1.15.2+opus-1.5.2+apple-hevc-aac",
+  "forbidden_graph_tokens": [],
+  "forbidden_source_refs": {
+    "import CLibVLC": [],
+    "import FFmpeg": [],
+    "import SwiftVLC": [],
+    "libvlc_": []
   },
-  "artifact_root": "/Users/u_mo_c/Library/Developer/Xcode/DerivedData/taption-ehbhzljkoqrgujagtdvmiwwwbwhn/SourcePackages/artifacts/swiftvlc",
-  "artifact_size_bytes": 1051264006,
-  "artifact_size_human": "1002.6MB",
-  "checkout_root": "/Users/u_mo_c/Library/Developer/Xcode/DerivedData/taption-ehbhzljkoqrgujagtdvmiwwwbwhn/SourcePackages/checkouts/SwiftVLC",
-  "generated_by": "ios/Scripts/write_software_codec_release_observations.py",
-  "libvlc_slices": [
-    {
+  "framework_binaries": {
+    "dav1d_device": {
+      "actual_sha256": "734e117070e6ebe01cd5b4bc2c2deceb360d79a623ddc777a9536d6bedaebb96",
       "exists": true,
-      "libvlc_archive": "/Users/u_mo_c/Library/Developer/Xcode/DerivedData/taption-ehbhzljkoqrgujagtdvmiwwwbwhn/SourcePackages/artifacts/swiftvlc/libvlc/libvlc.xcframework/ios-arm64/libvlc.a",
-      "name": "ios-arm64",
-      "sha256": "fbddfd2bb528903b8a8ef9062724b3624d56980d37ab109a9b729e31e083bac0",
-      "size_bytes": 76784752,
-      "size_human": "73.2MB"
+      "expected_sha256": "734e117070e6ebe01cd5b4bc2c2deceb360d79a623ddc777a9536d6bedaebb96",
+      "matches": true,
+      "path": "ios/Packages/TaptionDav1d/TaptionDav1d.xcframework/ios-arm64/TaptionDav1d.framework/TaptionDav1d"
     },
-    {
+    "dav1d_simulator": {
+      "actual_sha256": "14c5af3ab0c92ad143955878fd6b32571962cc52f1a55f0f7c6eae787b97d9a2",
       "exists": true,
-      "libvlc_archive": "/Users/u_mo_c/Library/Developer/Xcode/DerivedData/taption-ehbhzljkoqrgujagtdvmiwwwbwhn/SourcePackages/artifacts/swiftvlc/libvlc/libvlc.xcframework/ios-arm64_x86_64-maccatalyst/libvlc.a",
-      "name": "ios-arm64_x86_64-maccatalyst",
-      "sha256": "8dd8fff9b21694641fa474dce570502f450c92dfcfa9ef506c3656044fae3df1",
-      "size_bytes": 169520024,
-      "size_human": "161.7MB"
+      "expected_sha256": "14c5af3ab0c92ad143955878fd6b32571962cc52f1a55f0f7c6eae787b97d9a2",
+      "matches": true,
+      "path": "ios/Packages/TaptionDav1d/TaptionDav1d.xcframework/ios-arm64-simulator/TaptionDav1d.framework/TaptionDav1d"
     },
-    {
+    "webm_device": {
+      "actual_sha256": "5368cbc143602cfa9c35ffacd3b841cd1d4c91ea873e62b53e71adb859d90936",
       "exists": true,
-      "libvlc_archive": "/Users/u_mo_c/Library/Developer/Xcode/DerivedData/taption-ehbhzljkoqrgujagtdvmiwwwbwhn/SourcePackages/artifacts/swiftvlc/libvlc/libvlc.xcframework/ios-arm64_x86_64-simulator/libvlc.a",
-      "name": "ios-arm64_x86_64-simulator",
-      "sha256": "ed93ae24e1e622c8c27a82e7010cec80324896fa3ffb5a59feb812b7d83a40d6",
-      "size_bytes": 160921736,
-      "size_human": "153.5MB"
+      "expected_sha256": "5368cbc143602cfa9c35ffacd3b841cd1d4c91ea873e62b53e71adb859d90936",
+      "matches": true,
+      "path": "ios/Packages/TaptionWebMCodecs/TaptionWebMCodecs.xcframework/ios-arm64/TaptionWebMCodecs.framework/TaptionWebMCodecs"
     },
-    {
+    "webm_simulator": {
+      "actual_sha256": "b26fcbde4569daf8a94486d03b6817b866de730e4d9dfc89fac9dd85088c34a8",
       "exists": true,
-      "libvlc_archive": "/Users/u_mo_c/Library/Developer/Xcode/DerivedData/taption-ehbhzljkoqrgujagtdvmiwwwbwhn/SourcePackages/artifacts/swiftvlc/libvlc/libvlc.xcframework/macos-arm64_x86_64/libvlc.a",
-      "name": "macos-arm64_x86_64",
-      "sha256": "0bab4a3a6f6cd06b988ea52bf0717f38e363e376f5a9333a2af9b37f1bc6116a",
-      "size_bytes": 187877320,
-      "size_human": "179.2MB"
-    },
-    {
-      "exists": true,
-      "libvlc_archive": "/Users/u_mo_c/Library/Developer/Xcode/DerivedData/taption-ehbhzljkoqrgujagtdvmiwwwbwhn/SourcePackages/artifacts/swiftvlc/libvlc/libvlc.xcframework/tvos-arm64/libvlc.a",
-      "name": "tvos-arm64",
-      "sha256": "03e881488e96b108b2126a00c221174e001b5c30681081a30a6fc6002b5be735",
-      "size_bytes": 70275608,
-      "size_human": "67.0MB"
-    },
-    {
-      "exists": true,
-      "libvlc_archive": "/Users/u_mo_c/Library/Developer/Xcode/DerivedData/taption-ehbhzljkoqrgujagtdvmiwwwbwhn/SourcePackages/artifacts/swiftvlc/libvlc/libvlc.xcframework/tvos-arm64_x86_64-simulator/libvlc.a",
-      "name": "tvos-arm64_x86_64-simulator",
-      "sha256": "73e9eeb7f1a0507ecc31314b5ffc6ed91a9604b0924bf67138d1f86ca26516c3",
-      "size_bytes": 147951792,
-      "size_human": "141.1MB"
-    },
-    {
-      "exists": true,
-      "libvlc_archive": "/Users/u_mo_c/Library/Developer/Xcode/DerivedData/taption-ehbhzljkoqrgujagtdvmiwwwbwhn/SourcePackages/artifacts/swiftvlc/libvlc/libvlc.xcframework/xros-arm64/libvlc.a",
-      "name": "xros-arm64",
-      "sha256": "c89e3ee0a8424d47b7dd4378bf6451014fc8bc8665b83980f29d58c918367b24",
-      "size_bytes": 76044760,
-      "size_human": "72.5MB"
-    },
-    {
-      "exists": true,
-      "libvlc_archive": "/Users/u_mo_c/Library/Developer/Xcode/DerivedData/taption-ehbhzljkoqrgujagtdvmiwwwbwhn/SourcePackages/artifacts/swiftvlc/libvlc/libvlc.xcframework/xros-arm64_x86_64-simulator/libvlc.a",
-      "name": "xros-arm64_x86_64-simulator",
-      "sha256": "65e5d4c737ae2a59cf4a2cb0efbd5955b8de2d8ce343deb4c8bf11f6d0d56631",
-      "size_bytes": 159932560,
-      "size_human": "152.5MB"
+      "expected_sha256": "b26fcbde4569daf8a94486d03b6817b866de730e4d9dfc89fac9dd85088c34a8",
+      "matches": true,
+      "path": "ios/Packages/TaptionWebMCodecs/TaptionWebMCodecs.xcframework/ios-arm64-simulator/TaptionWebMCodecs.framework/TaptionWebMCodecs"
     }
-  ],
-  "libvlc_xcframework": "/Users/u_mo_c/Library/Developer/Xcode/DerivedData/taption-ehbhzljkoqrgujagtdvmiwwwbwhn/SourcePackages/artifacts/swiftvlc/libvlc/libvlc.xcframework",
+  },
+  "generated_at": "2026-07-13T14:28:19.359188+00:00",
+  "generated_by": "ios/Scripts/write_software_codec_release_observations.py",
+  "notice_files": {
+    "ios/Taption/Resources/ThirdPartyNotices/AOM-Patent-License-1.0.txt": true,
+    "ios/Taption/Resources/ThirdPartyNotices/dav1d-BSD-2-Clause.txt": true,
+    "ios/Taption/Resources/ThirdPartyNotices/libvpx-BSD-3-Clause.txt": true,
+    "ios/Taption/Resources/ThirdPartyNotices/libvpx-WebM-Patent-Grant.txt": true,
+    "ios/Taption/Resources/ThirdPartyNotices/libwebm-BSD-3-Clause.txt": true,
+    "ios/Taption/Resources/ThirdPartyNotices/libwebm-WebM-Patent-Grant.txt": true,
+    "ios/Taption/Resources/ThirdPartyNotices/opus-BSD-3-Clause.txt": true
+  },
   "proof_boundary": [
-    "observed local dependency evidence only",
+    "observed local source, binary, notice and package-graph evidence only",
     "not legal approval",
     "not App Store review approval",
     "not connected-device thermal/performance proof"
   ],
   "release_approval": "not_granted",
-  "schema_version": 1,
-  "source_refs": {
-    "clibvlc_import_files": [
-      "ios/Taption/Core/Release/Media/AV1VLCVideoOnlyHEVCTranscoder.swift"
-    ],
-    "libvlc_call_files": [
-      "ios/Taption/Core/Release/Media/AV1VLCVideoOnlyHEVCTranscoder.swift"
-    ]
-  },
-  "swiftvlc_license": {
-    "exists": true,
-    "first_line": "MIT License",
-    "path": "/Users/u_mo_c/Library/Developer/Xcode/DerivedData/taption-ehbhzljkoqrgujagtdvmiwwwbwhn/SourcePackages/checkouts/SwiftVLC/LICENSE",
-    "sha256": "f544401870b116be6199b260355a9cfb93e3d06cc73faa18467051f733b67776"
-  },
-  "swiftvlc_pin": {
-    "identity": "swiftvlc",
-    "location": "https://github.com/harflabs/SwiftVLC.git",
-    "revision": "9065ad6338ddd2d689bf6220b45e90ab4695b3a8",
-    "version": "0.10.0"
+  "release_gate_missing": [
+    "release_ready_intent_true",
+    "license_notice_approved",
+    "binary_size_review_approved",
+    "app_store_review_approved",
+    "real_device_proof_pass"
+  ],
+  "release_gate_status": "open",
+  "runtime_dependency_present": true,
+  "schema_version": 2,
+  "source_archives": {
+    "dav1d": {
+      "actual_sha256": "cce88ebcffd3f790bde49caa75f97b9cc2dd54ca8f57e38c62707266ec71bc4e",
+      "exists": true,
+      "expected_sha256": "cce88ebcffd3f790bde49caa75f97b9cc2dd54ca8f57e38c62707266ec71bc4e",
+      "matches": true,
+      "path": "ios/ThirdParty/dav1d/Source/dav1d-1.5.2.tar.xz"
+    },
+    "libvpx": {
+      "actual_sha256": "26fcd3db88045dee380e581862a6ef106f49b74b6396ee95c2993a260b4636aa",
+      "exists": true,
+      "expected_sha256": "26fcd3db88045dee380e581862a6ef106f49b74b6396ee95c2993a260b4636aa",
+      "matches": true,
+      "path": "ios/ThirdParty/webm-codecs/Source/libvpx-1.15.2.tar.gz"
+    },
+    "libwebm": {
+      "actual_sha256": "7fd5e085bda9f8031cf2ad2a1e52d9b7b29cba9c0b96ad2ce794ce89e4249eb8",
+      "exists": true,
+      "expected_sha256": "7fd5e085bda9f8031cf2ad2a1e52d9b7b29cba9c0b96ad2ce794ce89e4249eb8",
+      "matches": true,
+      "path": "ios/ThirdParty/webm-codecs/Source/libwebm-1.0.0.32.tar.gz"
+    },
+    "opus": {
+      "actual_sha256": "65c1d2f78b9f2fb20082c38cbe47c951ad5839345876e46941612ee87f9a7ce1",
+      "exists": true,
+      "expected_sha256": "65c1d2f78b9f2fb20082c38cbe47c951ad5839345876e46941612ee87f9a7ce1",
+      "matches": true,
+      "path": "ios/ThirdParty/webm-codecs/Source/opus-1.5.2.tar.gz"
+    }
   }
 }

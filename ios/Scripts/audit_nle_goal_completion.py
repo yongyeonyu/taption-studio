@@ -1375,7 +1375,7 @@ def audit(repo_root: Path) -> dict[str, Any]:
         ),
         criterion(
             "software-codec-release-gate",
-            "SwiftVLC/libVLC software-codec runtime passes release gate.",
+            "Pinned dav1d/libwebm/libvpx/Opus software-codec runtime passes release gate.",
             "proved" if software_codec["all_closed"] else "unproved",
             [software_codec["path"]],
             [

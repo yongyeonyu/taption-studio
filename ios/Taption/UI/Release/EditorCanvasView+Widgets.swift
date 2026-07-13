@@ -360,7 +360,6 @@ extension EditorCanvasView {
         case .subtitleEditor:
             let suppressSubtitleEditorRowTextFocus = editingTimelineSubtitleID != nil
                 || isTimelineSubtitleTextFocused
-                || textInputNavigationController.shouldRouteSpecialNavigationToTextEditing
             let subtitleEditorPlaybackTargetID = isPlaying ? (activeSubtitleID ?? selectedSubtitleID) : nil
             let subtitleEditorEffectiveSelectedID = subtitleEditorPlaybackTargetID ?? selectedSubtitleID
             let subtitleEditorEffectiveScrollFollowSource: SubtitleEditorScrollFollowSource = isPlaying
@@ -399,7 +398,7 @@ extension EditorCanvasView {
                     dismissActiveSubtitleEditor()
                     onCloseSubtitlesForRegeneration()
                 },
-                activeEditingSubtitleEditorID: editingTimelineSubtitleID,
+                activeEditingSubtitleEditorID: editingSubtitleEditorID ?? editingTimelineSubtitleID,
                 focusedSubtitleEditorID: suppressSubtitleEditorRowTextFocus
                     ? nil
                     : (editingSubtitleEditorID != nil ? subtitleEditTextFocusTargetID : nil),
@@ -412,8 +411,8 @@ extension EditorCanvasView {
                     activeEditorLayoutPreference = preference
                 },
                 onDismissEditingTouch: dismissActiveSubtitleEditor,
-                onBeginTextEditing: beginTimelineSubtitleTextEditing,
-                onTextFocusChanged: handleTimelineTextFocusChanged,
+                onBeginTextEditing: beginSubtitleEditorTextEditing,
+                onTextFocusChanged: handleSubtitleEditorTextFocusChanged,
                 onKeyboardEscapePressed: handleKeyboardEscapePressed,
                 onSegmentContextAction: handleSubtitleEditorRowContextAction
             )

@@ -127,6 +127,47 @@ extension EditorCanvasView {
             }
 
             landscapeEditingVideoResizeHandle(layout: layout)
+
+            // The absolute-frame edit surface bypasses the normal widget host,
+            // so it must mount the shared playhead overlay explicitly. Without
+            // this, only the static center line remained and the red/green
+            // handles (and all of their slice gestures) disappeared.
+            editorWidgetOverlay(
+                waveformWidgetFrame: renderedSpecs.first(where: { $0.kind == .waveform })?.frame,
+                subtitleSegmentsWidgetFrame: renderedSpecs.first(where: { $0.kind == .subtitleSegments })?.frame,
+                bottomMenuWidgetFrame: layout.slot(for: .mainPlayback)?.frame,
+                editorUIMode: .landscapeEditing,
+                padLandscapeLayout: nil,
+                topReservedHeight: 0,
+                containerHeight: containerHeight
+            )
+        }
+    }
+
+    func preservePlayheadViewportAcrossEditorModeTransition(
+        previousMode: EditorUIMode?,
+        currentMode: EditorUIMode?,
+        normalViewportWidth: CGFloat,
+        landscapeEditingViewportWidth: CGFloat
+    ) {
+        guard previousMode != currentMode else { return }
+        let viewportWidth = currentMode == .landscapeEditing
+            ? landscapeEditingViewportWidth
+            : normalViewportWidth
+        guard viewportWidth > 1 else { return }
+
+        // Defer until the new frame host has taken ownership, then center the
+        // same immutable source frame in its new viewport. No seek is issued.
+        let preservedFrame = videoState.currentFrame
+        DispatchQueue.main.async {
+            var viewport = timelineViewportState
+            viewport.centerOnFrame(
+                preservedFrame,
+                totalFrames: max(timelineTotalFrames, 1),
+                viewportWidth: viewportWidth,
+                contentWidth: timelineZoomState.contentWidth(fitting: viewportWidth)
+            )
+            timelineViewportState = viewport
         }
     }
 
@@ -401,14 +442,8 @@ extension EditorCanvasView {
                 return
             }
         }
-        let clipEdgeTarget = selectedClipTransportJumpEdgeTarget(direction: direction)
-        let targetFrame = clipEdgeTarget?.frame
-            ?? landscapeEditingPlaybackBoundaryTargetFrame(direction: direction)
-        if let clipEdgeTarget {
-            onJumpToSelectedClipEdge(clipEdgeTarget.edge)
-        } else {
-            action()
-        }
+        let targetFrame = landscapeEditingPlaybackBoundaryTargetFrame(direction: direction)
+        action()
         if editorMode.isEditing {
             // Coalesce the editing-target focus transfer so an accepted burst settles
             // once (keyboard already armed above, so a mid-burst will-hide is kept).
@@ -452,30 +487,11 @@ extension EditorCanvasView {
         }
     }
 
-    /// True while `<<` / `>>` target the selected clip's edges — drives the
-    /// yellow transport tint that mirrors the selected-clip border color.
+    /// Kept for the shared footer signature. Main `<<` / `>>` navigation is
+    /// always selection-independent, so its yellow tint no longer depends on
+    /// this value.
     var isClipTransportJumpActive: Bool {
-        selectedClipTransportJumpEdgeTarget(direction: .forward) != nil
-    }
-
-    /// In clip edit mode with a selected NLE clip, `<<` / `>>` retarget to
-    /// the clip's first/last frame (owner request 2026-07-10). Subtitle
-    /// boundary jumps stay untouched outside clip edit mode, so subtitle
-    /// navigation is unaffected by the auto-selected clip after media open.
-    private func selectedClipTransportJumpEdgeTarget(
-        direction: EditorPlaybackBoundaryJumpDirection
-    ) -> (edge: NLEClipTransportJumpEdge, frame: Int)? {
-        guard timelineSliceEditTarget == .clip,
-              let selectedNLEClipID,
-              let clip = nleTimelineClips.first(where: { $0.id == selectedNLEClipID }) else {
-            return nil
-        }
-        switch direction {
-        case .backward:
-            return (.start, max(0, clip.timelineStartFrame))
-        case .forward:
-            return (.end, max(clip.timelineStartFrame, clip.timelineEndFrame - 1))
-        }
+        false
     }
 
     private func landscapeEditingPlaybackBoundaryTargetFrame(
@@ -483,21 +499,17 @@ extension EditorCanvasView {
     ) -> Int {
         let fps = videoState.normalizedFPS
         let subtitles = timelineSubtitles.isEmpty ? editorSubtitles : timelineSubtitles
-        let boundaries = subtitles
-            .map { FrameClockSync.frame(for: $0.start, fps: fps) }
-            .sorted()
-        switch direction {
-        case .backward:
-            let threshold = max(videoState.currentFrame - max(1, Int((fps * 0.15).rounded())), 0)
-            return boundaries.last(where: { $0 < threshold }) ?? 0
-        case .forward:
-            let threshold = videoState.currentFrame + max(1, Int((fps * 0.15).rounded()))
-            let fallback = FrameClockSync.clampedFrame(
-                videoState.currentFrame + Int((fps * 5).rounded()),
-                totalFrames: timelineTotalFrames
-            )
-            return boundaries.first(where: { $0 > threshold }) ?? fallback
-        }
+        let clipBoundaryFrames = nleTimelineClips
+            .filter { $0.kind == .video || $0.timelineTrackType == "video" }
+            .flatMap { [$0.timelineStartFrame, $0.timelineEndFrame] }
+        return PlaybackBoundaryNavigationPolicy.targetFrame(
+            direction: direction == .backward ? .backward : .forward,
+            currentFrame: videoState.currentFrame,
+            subtitles: subtitles,
+            clipBoundaryFrames: clipBoundaryFrames,
+            fps: fps,
+            totalFrames: timelineTotalFrames
+        )
     }
 
     private func centerLandscapeEditingTimeline(

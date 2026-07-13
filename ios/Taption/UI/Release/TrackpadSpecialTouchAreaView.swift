@@ -103,6 +103,8 @@ struct TrackpadSpecialTouchAreaView: View {
     let onScriptNext: () -> Void
     let onCursorLeft: () -> Void
     let onCursorRight: () -> Void
+    let onBackspace: () -> Void
+    let onInsertSpace: () -> Void
     let onEditingNavigationTouchBegan: () -> Void
     let onEditingNavigationTouchEnded: () -> Void
     let onScriptRestart: () -> Void
@@ -173,18 +175,18 @@ struct TrackpadSpecialTouchAreaView: View {
             return [
                 [
                     TrackpadScriptKeyDescriptor(
-                        id: "previous",
-                        text: "<<",
-                        accessibilityID: "button.trackpad.special.previous",
-                        accessibilityLabel: AppUIStrings.timelineTrackpadSpecialScriptPreviousTitle,
-                        action: .previous
+                        id: "backspace",
+                        systemName: "delete.backward",
+                        accessibilityID: "button.trackpad.special.backspace",
+                        accessibilityLabel: "Backspace",
+                        action: .backspace
                     ),
                     TrackpadScriptKeyDescriptor(
-                        id: "next",
-                        text: ">>",
-                        accessibilityID: "button.trackpad.special.next",
-                        accessibilityLabel: AppUIStrings.timelineTrackpadSpecialScriptNextTitle,
-                        action: .next
+                        id: "space",
+                        text: "ㄷ",
+                        accessibilityID: "button.trackpad.special.space",
+                        accessibilityLabel: "Space",
+                        action: .space
                     )
                 ],
                 [
@@ -245,8 +247,8 @@ struct TrackpadSpecialTouchAreaView: View {
 
 struct TrackpadFloatingTextNavigationWidgetView: View {
     let sideLength: CGFloat
-    let onPrevious: () -> Void
-    let onNext: () -> Void
+    let onBackspace: () -> Void
+    let onInsertSpace: () -> Void
     let onCursorLeft: () -> Void
     let onCursorRight: () -> Void
     let onTouchBegan: () -> Void
@@ -277,20 +279,20 @@ struct TrackpadFloatingTextNavigationWidgetView: View {
             VStack(spacing: 0) {
                 HStack(spacing: 0) {
                     navigationButton(
-                        title: "<<",
-                        accessibilityID: "button.trackpad.special.previous",
-                        accessibilityLabel: AppUIStrings.timelineTrackpadSpecialScriptPreviousTitle,
-                        diagnosticsAction: "previous",
-                        firesActionOnTouchDown: true,
-                        action: onPrevious
+                        title: "⌫",
+                        accessibilityID: "button.trackpad.special.backspace",
+                        accessibilityLabel: "Backspace",
+                        diagnosticsAction: "backspace",
+                        firesActionOnTouchDown: false,
+                        action: onBackspace
                     )
                     navigationButton(
-                        title: ">>",
-                        accessibilityID: "button.trackpad.special.next",
-                        accessibilityLabel: AppUIStrings.timelineTrackpadSpecialScriptNextTitle,
-                        diagnosticsAction: "next",
-                        firesActionOnTouchDown: true,
-                        action: onNext
+                        title: "⊔",
+                        accessibilityID: "button.trackpad.special.space",
+                        accessibilityLabel: "Space",
+                        diagnosticsAction: "space",
+                        firesActionOnTouchDown: false,
+                        action: onInsertSpace
                     )
                 }
 
@@ -612,7 +614,7 @@ private extension TrackpadSpecialTouchAreaView {
     ) -> some View {
         let shouldPreserveEditingKeyboardOnPress = isEditingText && {
             switch descriptor.action {
-            case .previous, .next, .cursorLeft, .cursorRight:
+            case .previous, .next, .cursorLeft, .cursorRight, .backspace, .space:
                 return true
             case .playback, .repeatPlayback, .tabTiming, .restart, .recordToggle:
                 return false
@@ -636,7 +638,7 @@ private extension TrackpadSpecialTouchAreaView {
             switch descriptor.action {
             case .previous, .next:
                 return true
-            case .cursorLeft, .cursorRight, .playback, .repeatPlayback, .tabTiming, .restart, .recordToggle:
+            case .cursorLeft, .cursorRight, .backspace, .space, .playback, .repeatPlayback, .tabTiming, .restart, .recordToggle:
                 return false
             }
         }()
@@ -666,7 +668,11 @@ private extension TrackpadSpecialTouchAreaView {
     @ViewBuilder
     private func scriptButtonLabel(for descriptor: TrackpadScriptKeyDescriptor) -> some View {
         Group {
-            if let text = descriptor.text {
+            if descriptor.id == "space", let text = descriptor.text {
+                Text(text)
+                    .font(.system(size: 17, weight: .black, design: .monospaced))
+                    .rotationEffect(.degrees(-90))
+            } else if let text = descriptor.text {
                 Text(text)
                     .font(.system(size: 15, weight: .black, design: .monospaced))
             } else if let systemName = descriptor.systemName {
@@ -692,6 +698,10 @@ private extension TrackpadSpecialTouchAreaView {
             onCursorLeft()
         case .cursorRight:
             onCursorRight()
+        case .backspace:
+            onBackspace()
+        case .space:
+            onInsertSpace()
         case .playback:
             onTogglePlayback()
         case .repeatPlayback:
@@ -711,6 +721,8 @@ enum TrackpadScriptAction: Equatable {
     case next
     case cursorLeft
     case cursorRight
+    case backspace
+    case space
     case playback
     case repeatPlayback
     case tabTiming
@@ -723,7 +735,7 @@ extension TrackpadScriptAction {
         switch self {
         case .playback, .repeatPlayback, .tabTiming:
             return true
-        case .previous, .next, .cursorLeft, .cursorRight, .restart, .recordToggle:
+        case .previous, .next, .cursorLeft, .cursorRight, .backspace, .space, .restart, .recordToggle:
             return false
         }
     }

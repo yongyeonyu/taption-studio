@@ -51,6 +51,7 @@ struct SubtitleBoundaryArrowHandleView: View {
     let onTouchEnded: () -> Void
     let onBeginDrag: (SubtitleBoundaryDragBehavior) -> Void
     let onSelectSegment: () -> Void
+    let onDoubleTap: () -> Void
     let onDragChanged: (Int, SubtitleBoundaryDragBehavior) -> Void
     let onDragEnded: (Int, SubtitleBoundaryDragBehavior) -> Void
     @State private var dragTouchOffsetX: CGFloat?
@@ -99,6 +100,13 @@ struct SubtitleBoundaryArrowHandleView: View {
         }
         .highPriorityGesture(dragGesture)
         .simultaneousGesture(keyboardPreservingTouchGesture)
+        .simultaneousGesture(
+            TapGesture(count: 2).onEnded {
+                guard !isInteractionActive else { return }
+                logHandleInteraction(phase: "double_tap_proposal", behavior: nil, targetFrame: nil, flush: true)
+                onDoubleTap()
+            }
+        )
         .simultaneousGesture(
             TapGesture().onEnded {
                 guard !isInteractionActive else { return }

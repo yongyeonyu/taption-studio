@@ -280,7 +280,7 @@ def write_packet(repo_root: Path, output: Path) -> dict[str, Any]:
                 **file_metadata(observations_path),
                 "release_approval": observations.get("release_approval"),
                 "proof_boundary": observations.get("proof_boundary"),
-                "swiftvlc_pin": observations.get("swiftvlc_pin"),
+                "codec_runtime_id": observations.get("codec_runtime_id"),
                 "artifact_size_human": observations.get("artifact_size_human"),
             },
             "binary_size_observations": {

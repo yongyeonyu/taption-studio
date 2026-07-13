@@ -55,10 +55,10 @@ class AV1CurrentPathAuditTests(unittest.TestCase):
     def _write_minimal_required_files(self, root: Path) -> None:
         required_files = {
             "ios/Taption/UI/Release/ContentViewModel+MediaOpen.swift": "detectAV1Codec\npresentAV1TranscodingPrompt\n",
-            "ios/Taption/UI/Release/ContentViewModel+AV1Transcoding.swift": "from: outputURL\nskipAV1Prompt: true\n",
+            "ios/Taption/UI/Release/ContentViewModel+AV1Transcoding.swift": "from: playbackURL\nskipAV1Prompt: true\n",
             "ios/Taption/Core/Release/Media/AV1ReaderWriterHEVCTranscoder.swift": "AVVideoCodecType.hevc\n",
             "ios/Taption/Core/Release/Media/VideoPlaybackCodecRegistration.swift": "AV1 no longer enters a direct playback path\n",
-            "docs/planning_queue/ACTION_ITEMS.md": "현재 AV1 release path는 direct original-AV1 editor playback이 아니라\n",
+            "docs/planning_queue/ACTION_ITEMS.md": "Pin `dav1d 1.5.2` as a standalone BSD-2-Clause\n",
             "docs/nle_engine/NLE_EXECUTION_PROTOCOL.md": "Do not describe that path as direct original-AV1\n",
             "docs/nle_engine/NLE_GOAL_PROTOCOL.md": "\n",
             "docs/project_reference/COMPATIBLE_DEVICES.md": "\n",

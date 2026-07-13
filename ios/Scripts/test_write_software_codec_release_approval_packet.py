@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -15,16 +16,26 @@ SCRIPT = REPO_ROOT / "ios/Scripts/write_software_codec_release_approval_packet.p
 
 
 class SoftwareCodecReleaseApprovalPacketTests(unittest.TestCase):
-    def write_fixture_repo(self, root: Path) -> dict[str, object]:
+    def write_fixture_repo(
+        self, root: Path, *, include_codec_surface: bool = False
+    ) -> dict[str, object]:
         project_dir = root / "ios/taption.xcodeproj"
         project_dir.mkdir(parents=True, exist_ok=True)
-        (project_dir / "project.pbxproj").write_text("SwiftVLC\n", encoding="utf-8")
+        (project_dir / "project.pbxproj").write_text(
+            "TaptionDav1d TaptionWebMCodecs\n", encoding="utf-8"
+        )
 
         help_dir = root / "ios/Taption/Core/Common/Help"
         help_dir.mkdir(parents=True, exist_ok=True)
         (help_dir / "HelpContent.swift").write_text(
-            "Open Source Notices: SwiftVLC libVLC AV1 compatibility conversion\n",
+            "Open Source Notices dav1d 1.5.2 libwebm 1.0.0.32 libvpx 1.15.2 "
+            "Opus 1.5.2 BSD 2-Clause BSD 3-Clause AOM Patent License\n",
             encoding="utf-8",
+        )
+        codec_dir = root / "ios/Taption/Core/Release/Media"
+        codec_dir.mkdir(parents=True, exist_ok=True)
+        (codec_dir / "CodecImports.swift").write_text(
+            "import TaptionDav1d\nimport TaptionWebMCodecs\n", encoding="utf-8"
         )
 
         evidence_dir = root / "docs/validation_evidence"
@@ -32,6 +43,7 @@ class SoftwareCodecReleaseApprovalPacketTests(unittest.TestCase):
         release_gate: dict[str, object] = {
             "schema_version": 1,
             "release_ready_intent": False,
+            "codec_runtime": "dav1d-1.5.2+libwebm-1.0.0.32+libvpx-1.15.2+opus-1.5.2+apple-hevc-aac",
             "license_notice": {
                 "status": "open",
                 "evidence_refs": ["docs/validation_evidence/software_codec_release_observations.json"],
@@ -61,7 +73,7 @@ class SoftwareCodecReleaseApprovalPacketTests(unittest.TestCase):
             json.dumps(
                 {
                     "release_approval": "not_granted",
-                    "swiftvlc_pin": {"version": "0.10.0"},
+                    "codec_runtime_id": "dav1d-1.5.2+libwebm-1.0.0.32+libvpx-1.15.2+opus-1.5.2+apple-hevc-aac",
                     "artifact_size_human": "1.0MB",
                 }
             ),
@@ -96,6 +108,15 @@ class SoftwareCodecReleaseApprovalPacketTests(unittest.TestCase):
             ),
             encoding="utf-8",
         )
+        if include_codec_surface:
+            for relative_path in [
+                "ios/ThirdParty/dav1d/Source",
+                "ios/ThirdParty/webm-codecs/Source",
+                "ios/Packages/TaptionDav1d/TaptionDav1d.xcframework",
+                "ios/Packages/TaptionWebMCodecs/TaptionWebMCodecs.xcframework",
+                "ios/Taption/Resources/ThirdPartyNotices",
+            ]:
+                shutil.copytree(REPO_ROOT / relative_path, root / relative_path)
         return release_gate
 
     def run_script(self, root: Path, output: Path) -> subprocess.CompletedProcess[str]:
@@ -208,7 +229,7 @@ class SoftwareCodecReleaseApprovalPacketTests(unittest.TestCase):
     def test_all_structured_gates_approved_marks_packet_release_ready(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            release_gate = self.write_fixture_repo(root)
+            release_gate = self.write_fixture_repo(root, include_codec_surface=True)
             proof_path = root / "ios/Reports/Logs/c60-real-device-proof-manifest.json"
             for field in ["license_notice", "binary_size_review", "app_store_review"]:
                 entry = release_gate[field]

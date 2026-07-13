@@ -5,6 +5,9 @@ extension Notification.Name {
     static let taptionHardwareKeyboardActivity = Notification.Name(
         "com.taption.app.hardware-keyboard-activity"
     )
+    static let taptionSubtitleSliceShortcutRequested = Notification.Name(
+        "com.taption.app.subtitle-slice-shortcut-requested"
+    )
 }
 
 struct GlobalKeyboardShortcutView: UIViewRepresentable {
@@ -23,6 +26,10 @@ struct GlobalKeyboardShortcutView: UIViewRepresentable {
     var onMoveUp: () -> Void
     var onMoveDown: () -> Void
     var onTabPressed: () -> Void
+    var onEscapePressed: () -> Void = {}
+    var isSubtitleSplitPopupPresented = false
+    var onAdjustSubtitleSplitCursor: (_ delta: Int) -> Void = { _ in }
+    var onConfirmSubtitleSplit: () -> Void = {}
     // Owner-approved commercial-NLE UX candidate: user timeline markers.
     var onToggleMarker: () -> Void = {}
     var onJumpToAdjacentMarker: (_ forward: Bool) -> Void = { _ in }
@@ -46,6 +53,10 @@ struct GlobalKeyboardShortcutView: UIViewRepresentable {
         uiView.onMoveUp = onMoveUp
         uiView.onMoveDown = onMoveDown
         uiView.onTabPressed = onTabPressed
+        uiView.onEscapePressed = onEscapePressed
+        uiView.isSubtitleSplitPopupPresented = isSubtitleSplitPopupPresented
+        uiView.onAdjustSubtitleSplitCursor = onAdjustSubtitleSplitCursor
+        uiView.onConfirmSubtitleSplit = onConfirmSubtitleSplit
         uiView.onToggleMarker = onToggleMarker
         uiView.onJumpToAdjacentMarker = onJumpToAdjacentMarker
 
@@ -222,6 +233,10 @@ final class GlobalKeyboardShortcutResponder: UIView {
     var onMoveUp: (() -> Void)?
     var onMoveDown: (() -> Void)?
     var onTabPressed: (() -> Void)?
+    var onEscapePressed: (() -> Void)?
+    var onAdjustSubtitleSplitCursor: ((_ delta: Int) -> Void)?
+    var onConfirmSubtitleSplit: (() -> Void)?
+    var isSubtitleSplitPopupPresented = false
     // Owner-approved commercial-NLE UX candidate: user timeline markers.
     var onToggleMarker: (() -> Void)?
     var onJumpToAdjacentMarker: ((_ forward: Bool) -> Void)?
@@ -234,6 +249,8 @@ final class GlobalKeyboardShortcutResponder: UIView {
     private var activeArrowKey: UIKeyboardHIDUsage?
     private var repeatTimer: Timer?
     private var lastLifecycleSignature: String?
+    private var isShiftOnlyPressActive = false
+    private var shiftOnlyPressWasChorded = false
 
     var activeShortcutRepeatKeyForTesting: UIKeyboardHIDUsage? {
         activeArrowKey
@@ -244,11 +261,28 @@ final class GlobalKeyboardShortcutResponder: UIView {
     }
 
     override var keyCommands: [UIKeyCommand]? {
-        guard !isEditingText else { return nil }
-        return [
-            UIKeyCommand(input: " ", modifierFlags: [], action: #selector(spacebarPressed))
+        var commands = [
+            UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(escapePressed))
         ]
+        guard !isEditingText || isSubtitleSplitPopupPresented else { return commands }
+        if isSubtitleSplitPopupPresented {
+            commands.append(UIKeyCommand(input: UIKeyCommand.inputLeftArrow, modifierFlags: [], action: #selector(splitCursorLeftPressed)))
+            commands.append(UIKeyCommand(input: UIKeyCommand.inputRightArrow, modifierFlags: [], action: #selector(splitCursorRightPressed)))
+            commands.append(UIKeyCommand(input: "\r", modifierFlags: [], action: #selector(splitConfirmPressed)))
+            return commands
+        }
+        commands.append(UIKeyCommand(input: " ", modifierFlags: [], action: #selector(spacebarPressed)))
+        return commands
     }
+
+    @objc private func escapePressed() {
+        stopRepeat()
+        onEscapePressed?()
+    }
+
+    @objc private func splitCursorLeftPressed() { onAdjustSubtitleSplitCursor?(-1) }
+    @objc private func splitCursorRightPressed() { onAdjustSubtitleSplitCursor?(1) }
+    @objc private func splitConfirmPressed() { onConfirmSubtitleSplit?() }
 
     @objc private func spacebarPressed() {
         publishHardwareKeyboardActivity(source: "space_key_command")
@@ -534,6 +568,9 @@ final class GlobalKeyboardShortcutResponder: UIView {
         onMoveUp = nil
         onMoveDown = nil
         onTabPressed = nil
+        onEscapePressed = nil
+        onAdjustSubtitleSplitCursor = nil
+        onConfirmSubtitleSplit = nil
     }
 
     private func startRepeatTimer(for keyCode: UIKeyboardHIDUsage, action: @escaping () -> Void) {
@@ -556,7 +593,19 @@ final class GlobalKeyboardShortcutResponder: UIView {
             return
         }
 
-        // Spacebar is handled via keyCommands to avoid getting swallowed by system views.
+        if key.keyCode == .keyboardLeftShift || key.keyCode == .keyboardRightShift {
+            guard !isShiftOnlyPressActive else { return }
+            isShiftOnlyPressActive = true
+            shiftOnlyPressWasChorded = false
+            publishHardwareKeyboardActivity(source: "shift_slice_candidate")
+            return
+        }
+        if isShiftOnlyPressActive {
+            shiftOnlyPressWasChorded = true
+        }
+
+        // Spacebar and popup keys are handled via keyCommands to avoid being
+        // swallowed by system views.
         let result = dispatchShortcutRoute(Self.routeInput(for: key), phase: .began)
         if result != .ignored {
             return
@@ -568,6 +617,20 @@ final class GlobalKeyboardShortcutResponder: UIView {
     override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         for press in presses {
             if let key = press.key {
+                if key.keyCode == .keyboardLeftShift || key.keyCode == .keyboardRightShift {
+                    let shouldSlice = isShiftOnlyPressActive
+                        && !shiftOnlyPressWasChorded
+                        && !isSubtitleSplitPopupPresented
+                    isShiftOnlyPressActive = false
+                    shiftOnlyPressWasChorded = false
+                    if shouldSlice {
+                        NotificationCenter.default.post(
+                            name: .taptionSubtitleSliceShortcutRequested,
+                            object: nil
+                        )
+                    }
+                    continue
+                }
                 dispatchShortcutRoute(Self.routeInput(for: key), phase: .ended)
             }
         }
@@ -575,6 +638,8 @@ final class GlobalKeyboardShortcutResponder: UIView {
     }
 
     override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        isShiftOnlyPressActive = false
+        shiftOnlyPressWasChorded = false
         for press in presses {
             if let key = press.key {
                 dispatchShortcutRoute(Self.routeInput(for: key), phase: .cancelled)

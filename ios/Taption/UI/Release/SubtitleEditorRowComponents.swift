@@ -82,7 +82,7 @@ extension SubtitleEditorRowView {
                             ),
                             accessibilityIdentifier: "field.subtitle_segment_text.\(segment.index)",
                             keyboardNavigationController: keyboardNavigationController,
-                            keyboardNavigationMode: .timeline,
+                            keyboardNavigationMode: .subtitleEditor,
                             keyboardNavigationSegmentID: segment.id,
                             onReturnWithoutShift: {
                                 isTextFocused = false
@@ -95,6 +95,9 @@ extension SubtitleEditorRowView {
                             },
                             onEscapePressed: onKeyboardEscapePressed,
                             onTabPressed: onTabPressed,
+                            onFocusRequested: {
+                                onBeginTextEditing(segment.id)
+                            },
                             allowsFocusAcquisition: isEditingText && !shouldSuppressTextFocus,
                             keepsKeyboardLocked: false
                         )

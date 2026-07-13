@@ -218,7 +218,12 @@ struct GlobalKeyboardShortcutResponderTests {
         #expect(verticalMoves == ["up", "down"])
 
         responder.isEditingText = true
-        #expect(responder.keyCommands == nil)
+        #expect(
+            responder.keyCommands?.contains { $0.input == UIKeyCommand.inputEscape } == true
+        )
+        #expect(
+            responder.keyCommands?.contains { $0.input == " " } != true
+        )
         responder.triggerSpacebarShortcutForTesting()
         #expect(begin(responder, "f2", .keyboardF2) == .ignored)
         #expect(begin(responder, "delete", .keyboardDeleteOrBackspace, [.control]) == .ignored)

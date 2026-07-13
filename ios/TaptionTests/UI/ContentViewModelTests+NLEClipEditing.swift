@@ -1470,6 +1470,119 @@ extension ContentViewModelTests {
         #expect(displayedRanges == documentRanges)
     }
 
+    @Test func existingCutAlignsSRTImmediatelyDuringImportEvenWhenProgressiveToggleIsOff() throws {
+        let model = ContentViewModel(previewMode: false)
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Import alignment.mov",
+            duration: 4,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        let clipID = try #require(model.nleTimelineClips.first?.id)
+        #expect(model.splitNLEClip(clipID, atFrame: 60))
+        let priorAutoSnap = model.subtitleAutoSnapToCutEnabled
+        defer { model.subtitleAutoSnapToCutEnabled = priorAutoSnap }
+        model.subtitleAutoSnapToCutEnabled = false
+
+        let url = FileManager.default.temporaryDirectory
+            .appending(path: "subtitle-import-cut-alignment-\(UUID().uuidString).srt")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try """
+        1
+        00:00:00,000 --> 00:00:01,800
+        Left
+
+        2
+        00:00:02,200 --> 00:00:03,500
+        Right
+        """.write(to: url, atomically: true, encoding: .utf8)
+
+        #expect(model.loadSrt(from: url))
+
+        let ranges = model.subtitles.map {
+            FrameClockSync.segmentFrameRange(for: $0, fps: 30)
+        }
+        #expect(ranges == [0...60, 60...120])
+        #expect(model.subtitles.map(\.text) == ["Left", "Right"])
+    }
+
+    @Test func explicitAlignCutsAndGapsUsesVADAndRegistersOnlyOneUndo() {
+        let model = ContentViewModel(previewMode: false)
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Manual timing alignment.mov",
+            duration: 4,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        let priorAutoSnap = model.subtitleAutoSnapToCutEnabled
+        defer { model.subtitleAutoSnapToCutEnabled = priorAutoSnap }
+        model.subtitleAutoSnapToCutEnabled = false
+        model.waveformSpeechRanges = [WaveformSpeechRange(start: 0, end: 1.3)]
+        let before = [
+            SubtitleSegment(index: 1, start: 0, end: 1, text: "Left"),
+            SubtitleSegment(index: 2, start: 1.8, end: 3, text: "Right")
+        ]
+        model.subtitles = before
+        model.resetSubtitleEditHistory()
+
+        #expect(model.alignCurrentSubtitlesToCutsAndGaps())
+        let ranges = model.subtitles.map {
+            FrameClockSync.segmentFrameRange(for: $0, fps: 30)
+        }
+        #expect(ranges == [0...39, 39...90])
+        #expect(model.statusMessage.contains("closed 1 short gaps"))
+
+        #expect(!model.alignCurrentSubtitlesToCutsAndGaps())
+        #expect(model.undoSubtitleEdit())
+        #expect(model.subtitles == before)
+        #expect(!model.undoSubtitleEdit())
+    }
+
+    @Test func progressiveCutClosesSubSecondGapAtConfirmedBoundaryBeyondNearbySnapRange() {
+        let model = ContentViewModel(previewMode: false)
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Progressive gap alignment.mov",
+            duration: 4,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        let priorAutoSnap = model.subtitleAutoSnapToCutEnabled
+        defer { model.subtitleAutoSnapToCutEnabled = priorAutoSnap }
+        model.subtitleAutoSnapToCutEnabled = true
+        model.subtitles = [
+            SubtitleSegment(
+                index: 1,
+                start: 0,
+                end: FrameClockSync.time(for: 40, fps: 30),
+                text: "left"
+            ),
+            SubtitleSegment(
+                index: 2,
+                start: FrameClockSync.time(for: 65, fps: 30),
+                end: 3,
+                text: "right"
+            )
+        ]
+        let revisionBefore = model.subtitleSourceRevision
+
+        let result = model.applyProgressiveClipAnalysisBoundary(60)
+
+        #expect(result.splitCount == 1)
+        #expect(result.didPublishSubtitleAlignment)
+        #expect(result.subtitleSourceRevisionAfter > revisionBefore)
+        let ranges = model.subtitles.map {
+            FrameClockSync.segmentFrameRange(for: $0, fps: 30)
+        }
+        #expect(ranges == [0...60, 60...90])
+        let displayedRanges = model.timelineSubtitles
+            .filter { !$0.isGap }
+            .map { FrameClockSync.segmentFrameRange(for: $0, fps: 30) }
+        #expect(displayedRanges == ranges)
+    }
+
     @Test func progressiveCutBoundaryRealignsLateSubtitleSnapshotAndPublishesDisplayImmediately() throws {
         let recorder = AutomationEventRecorder()
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
@@ -2021,6 +2134,48 @@ extension ContentViewModelTests {
         #expect(model.selectedNLEClipTransportJumpFrameRange == nil)
         model.jumpToSelectedNLEClipEdge(.end)
         #expect(model.videoState.currentFrame == 0)
+    }
+
+    @Test func mainBoundaryJumpUsesNearestSubtitleOrClipEdgeRegardlessOfClipSelection() throws {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "First.mov",
+            duration: 3,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Second.mov",
+            duration: 2,
+            fps: 30,
+            resolution: CGSize(width: 1280, height: 720)
+        )
+        model.subtitles = [
+            SubtitleSegment(index: 1, start: 2, end: 4, text: "Crosses clip cut")
+        ]
+        #expect(model.selectedNLEClipID == "clip_1_second")
+        model.seek(toFrame: 80, exact: true, clearsSelection: false)
+
+        model.jumpToNextBoundary()
+        #expect(model.videoState.currentFrame == 90)
+        #expect(model.selectedNLEClipID == "clip_1_second")
+
+        model.jumpToNextBoundary()
+        #expect(model.videoState.currentFrame == 120)
+
+        model.jumpToPreviousBoundary()
+        #expect(model.videoState.currentFrame == 90)
+        #expect(recorder.events.contains { event, fields in
+            event == "video_jump_next_boundary"
+                && fields["target_frame"] == .int(90)
+                && fields["selection_independent"] == .bool(true)
+                && fields["boundary_kind"] == .string("subtitle_or_clip")
+        })
     }
 
     @Test func transportJumpNavigatesBetweenClips() throws {

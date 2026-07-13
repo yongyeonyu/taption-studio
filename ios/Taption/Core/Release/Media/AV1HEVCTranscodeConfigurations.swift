@@ -59,7 +59,8 @@ struct AV1HEVCReaderWriterConfiguration {
     let outputFileType: AVFileType
 }
 
-struct AV1HEVCVLCConfiguration {
+struct AV1HEVCFrameConfiguration: @unchecked Sendable {
+    let preferredTransform: CGAffineTransform
     let targetSize: CGSize
     let frameDuration: CMTime
     let fps: Double

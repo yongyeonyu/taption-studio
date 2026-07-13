@@ -20,7 +20,7 @@ struct TimelineLandscapeEditingTouchpadFrameView: View {
                     viewportState: context.viewportState,
                     interactionState: touchWidgetPopupInteractionState,
                     forcePlayheadMovementMode: context.forceTrackpadPlayheadMovementMode,
-                    allowsTwoFingerSlice: !context.isTimelineTextEditingOrPreservingKeyboard,
+                    allowsTwoFingerSlice: true,
                     preservesKeyboardOnTouch: context.isTimelineTextEditingOrPreservingKeyboard,
                     touchPointEdgeInset: TimelineTrackpadDotPattern.edgeInset,
                     onTouchShouldDismissEditing: callbacks.onTrackpadTouchShouldDismissEditing,
@@ -319,6 +319,14 @@ struct TimelineLandscapeEditingSpecialButtonsFrameView: View {
             onCursorRight: {
                 callbacks.onKeyboardNavigationMoveRight()
                 logSpecialAction("cursor_right")
+            },
+            onBackspace: {
+                _ = context.keyboardNavigationController.deleteBackward()
+                logSpecialAction("backspace")
+            },
+            onInsertSpace: {
+                _ = context.keyboardNavigationController.insertSpace()
+                logSpecialAction("space")
             },
             onEditingNavigationTouchBegan: callbacks.onKeyboardNavigationTouchBegan,
             onEditingNavigationTouchEnded: callbacks.onKeyboardNavigationTouchEnded,

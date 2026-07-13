@@ -2,22 +2,87 @@
 
 ## Current verification snapshot
 
-- date: `2026-07-13`
-- current source/TestFlight candidate: `01.02.21 (253)` with the verified StoreKit
-  STT2 visibility fallback and localized drag preview. Focused tests, release
-  build, archive/export/upload and App Store processing pass. Physical install remains `01.02.15
-  (247)` and the retained physical behavior baseline remains `01.02.14 (246)`.
-- current release-source checkpoint: `3af7f90ee`; functional source checkpoint
-  `a6a27ad7b` is included
+- date: `2026-07-14`
+- current source/device candidate: `01.02.23 (255)` with the integrated editor
+  interaction hotfix and permissive AV1 + VP8/VP9 compatibility stack.
+  TestFlight is `VALID / INTERNAL_ONLY`; retained physical behavior baseline
+  remains `01.02.14 (246)` until the new touch matrix is observed.
+- current release-source checkpoint: current verified working tree; final main
+  commit is recorded after lock-in
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
 - connected iPhone: `C44AF739-127D-572D-AD83-417C7E879045`
-- installed app checkpoint: `01.02.15 (247)` on iPad and iPhone
+- installed app checkpoint: `01.02.23 (255)` on iPad and iPhone. iPad launch
+  PASS; iPhone automatic launch denied because the device remained locked.
 - validated candidate: `01.02.14 (246)`
-- next iPad/iPhone physical install: `01.02.21 (253)` or later
-- release note: `docs/release_notes/RELEASE_v01.02.21.md`
+- next physical gate: unlocked iPhone launch plus current-session editor,
+  keyboard, performance and codec behavior proof
+- next iPad/iPhone physical install: `01.02.24 (256)` or later
+- release note: `docs/release_notes/RELEASE_v01.02.23.md`
 - completed baseline:
   `docs/validation_evidence/current_candidate_proof_v01.01.65.md`
 - live queue: `docs/planning_queue/ACTION_ITEMS.md`
+
+### Current source — integrated edit-mode interaction hotfix
+
+- Current frame is retained across normal/edit mode transitions and playback
+  entry; the active playback subtitle row remains centered. The main playback
+  cluster is centered in its actual touch region.
+- Edit mode restores the playhead handle and red/green grips, enables the slice
+  route, enforces a true 50% first detent plus one-second dwell/fresh movement,
+  and reduces the split popup footprint.
+- Subtitle editor and timeline share live text/caret presentation. External
+  keyboard ESC/Space/Shift and split-popup arrow/Enter routes are integrated;
+  boundary-arrow double tap presents the existing merge/overwrite proposal.
+- Edit-mode Backspace/Space replaces `<<`/`>>`; normal-mode yellow unified
+  boundary navigation remains unchanged. Holding `<`/`>` scans rapidly and
+  releasing stops the scan.
+- Connected-iPad focused logic tests: `121/121 PASS`, failures `0`, skipped `0`.
+  Simulator-only source-inspection tests: `50/50 PASS`, failures `0`, skipped
+  `0`. Generic Simulator and generic Release iOS builds PASS.
+- `01.02.23 (255)` installed on both connected devices and launched on iPad.
+  The locked iPhone rejected only automatic launch; installed metadata was read
+  back as `com.taption.app`, `01.02.23 (255)` on both devices.
+- Current-session visual/touch, external-keyboard and edit performance proof is
+  OPEN and is not replaced by the logic tests or install metadata.
+
+### Current source — permissive AV1 + VP8/VP9 WebM compatibility stack
+
+- SwiftVLC/libVLC and their package pin, decoder owners and target products are
+  removed. No VLC or FFmpeg source/binary is present in the current app graph.
+- AV1 prefers Apple's available decode path and otherwise uses pinned
+  `dav1d 1.5.2` for decode only. WebM uses `libwebm 1.0.0.32` for demux,
+  decoder-only `libvpx 1.15.2` for VP8/VP9 and `Opus 1.5.2` for audio decode;
+  AVFoundation/Core Media/VideoToolbox remain authoritative for HEVC/AAC
+  output and native AVPlayer editing. Motion JPEG is unsupported.
+- Pinned source and device/simulator framework hashes all match; both codec
+  build scripts produced identical hashes on two consecutive clean rebuilds.
+  Seven BSD/AOM/
+  WebM notice files are copied into the Release app bundle. Exact hashes and
+  file paths are recorded in
+  `docs/validation_evidence/software_codec_release_observations.json`.
+- Device and simulator slices of both vendored frameworks include
+  `CFBundleVersion=1` and `CFBundleShortVersionString=1.0.0`. The release audit
+  now fails closed when either key is missing. The final archive and IPA both
+  passed direct metadata inspection and strict code-sign verification.
+- iPhone 16 simulator focused route/inspection/help plus real fixture decode/
+  transcode tests: `34/34 PASS`; after moving VP8/VP9 fixtures out of the
+  shipping app bundle, the codec integration subset reran `4/4 PASS`.
+  Python license/support/release-audit suites: `32/32 PASS`. Generic device
+  Release build PASS; built-app audit reports VLC/FFmpeg bundle names `0`,
+  forbidden symbols `0`, WebM test fixtures `0`, bundled new notice files `7`.
+- Release approval remains OPEN for fresh legal/product review, archive/IPA
+  size review, App Store review-risk review and current dav1d + VP8/VP9 WebM
+  iPad/iPhone behavior/thermal proof. Historical VLC-era approvals are not
+  reused.
+- Connected iPad Pro 12.9-inch (6th generation) Release build, install and
+  launch PASS at `01.02.22 (254)`. Installed metadata was read back as
+  `com.taption.app`, version `01.02.22`, bundle version `254`; this does not
+  replace physical codec playback or thermal proof.
+- `01.02.23 (255)` archive/export/upload PASS. App Store Connect reports
+  `VALID / INTERNAL_ONLY`, delivery UUID
+  `b1554aaa-d9fe-4fd0-bfad-4e37ac50f2f0`. IPA SHA-256 is
+  `9092a73013596daf3c48c181d7ca82b41a920a16bfcf51a9d430a7a150a086ba`
+  and size is `14,963,221` bytes. This is distribution/package proof only.
 
 ### Current documentation consolidation
 
@@ -162,13 +227,32 @@
 - When a matching clip boundary already exists, the duplicate-safe path re-runs
   subtitle edge alignment against the current subtitle snapshot. This closes
   the ordering case where a cut exists before Auto Caption/current subtitles.
+- External subtitle import now applies existing exact clip/cut boundaries
+  before the imported document is first published. Every gap strictly shorter
+  than 1.0 second closes at one shared frame in `cut_exact > VAD > 50:50
+  midpoint` priority; exact-aligned edges remain immutable and IDs, text,
+  order and speaker metadata are preserved.
+- Auto Caption now includes `Align Cuts & Gaps`, which runs that same policy in
+  one undoable commit and becomes an idempotent no-op once aligned. Main
+  playback `<<` / `>>` remain yellow and traverse the sorted union of real
+  subtitle starts/ends, video clip starts/ends and timeline endpoints without
+  using clip/subtitle selection as a target input.
+- Connected-iPad focused policy, import, manual-command, progressive display,
+  transport and Help tests: `19/19 PASS`, failures `0`, skipped `0`. Host static
+  UI contract: PASS (two yellow jump controls, selected-clip route absent,
+  Auto Caption callback present). Generic iOS build: PASS. Evidence logs:
+  `ios/Reports/Logs/approved-subtitle-alignment-focused-device-tests-rerun.log`
+  and
+  `ios/Reports/Logs/approved-subtitle-alignment-generic-build-final.log`.
 - Focused simulator tests for new-split and existing-boundary runtime
   document/display parity plus detector callback wiring: `3/3 PASS`, failures
   `0`. The attempted broad suite was
   rejected as runner-selection noise after it selected `518` tests and produced
   cascading test-host crashes; it is not counted as feature evidence.
-- Generic iOS build: PASS. Current-session large-project physical behavior proof
-  remains OPEN because no iPad/iPhone is connected.
+- Current-session large-project visual behavior proof remains OPEN even though
+  the iPad and iPhone are connected: the focused device run proves executable
+  policy/runtime logic, not owner-observed import animation, touch navigation
+  or the full-project performance gate.
 
 ### Current source — triangle-to-maximum timeline editing range
 

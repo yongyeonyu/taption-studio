@@ -29,9 +29,12 @@ REQUIRED_TOKENS = [
     "not uploaded",
     "Open Source Notices",
     "libfvad",
+    "dav1d",
+    "libwebm",
+    "libvpx",
+    "Opus",
+    "BSD 2-Clause",
     "BSD 3-Clause",
-    "SwiftVLC",
-    "libVLC",
 ]
 
 FORBIDDEN_TOKENS = [

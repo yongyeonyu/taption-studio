@@ -22,7 +22,7 @@ enum AV1HEVCTranscodeStrategy: String {
     case avFoundationComposition = "avfoundation_composition"
     case assetReaderWriter = "asset_reader_writer"
     case imageGenerator = "image_generator"
-    case vlcFrameStream = "vlc_frame_stream"
+    case dav1dFrameStream = "dav1d_frame_stream"
 
     var initialStatusMessage: String {
         switch self {
@@ -34,8 +34,8 @@ enum AV1HEVCTranscodeStrategy: String {
             return "Converting AV1 video with software H.265 fallback..."
         case .imageGenerator:
             return "Converting AV1 video with frame-based H.265 fallback..."
-        case .vlcFrameStream:
-            return "Converting AV1 video with libVLC software H.265 fallback..."
+        case .dav1dFrameStream:
+            return "Converting AV1 video with dav1d software decode..."
         }
     }
 }
@@ -237,18 +237,18 @@ final class AV1HEVCTranscodingService {
                             onEvent: onEvent
                         )
                         await emit(.progress(0.04), to: onEvent)
-                        await emit(.statusMessage("Switching to libVLC software H.265 conversion..."), to: onEvent)
+                        await emit(.statusMessage("Switching to dav1d AV1 software decode..."), to: onEvent)
                         do {
-                            let outputURL = try await performAV1HEVCVLCExport(
+                            let outputURL = try await performAV1HEVCDav1dExport(
                                 for: source,
                                 asset: asset,
                                 outputDirectory: outputDirectory,
-                                strategy: .vlcFrameStream,
+                                strategy: .dav1dFrameStream,
                                 onEvent: onEvent
                             )
                             return AV1HEVCTranscodeResult(
                                 outputURL: outputURL,
-                                strategy: .vlcFrameStream
+                                strategy: .dav1dFrameStream
                             )
                         } catch is AV1HEVCTranscodeCancellationError {
                             throw AV1HEVCTranscodeCancellationError()
@@ -409,14 +409,14 @@ final class AV1HEVCTranscodingService {
         return configuration.outputURL
     }
 
-    private func performAV1HEVCVLCExport(
+    private func performAV1HEVCDav1dExport(
         for source: AV1HEVCTranscodeSource,
         asset: AVAsset,
         outputDirectory: URL,
         strategy: AV1HEVCTranscodeStrategy,
         onEvent: AV1HEVCTranscodeEventHandler?
     ) async throws -> URL {
-        let configuration = try await makeAV1HEVCVLCConfiguration(
+        let configuration = try await makeAV1HEVCFrameConfiguration(
             for: asset,
             outputDirectory: outputDirectory
         )
@@ -428,7 +428,7 @@ final class AV1HEVCTranscodingService {
             .sessionPrepared(
                 AV1HEVCTranscodePreparedSession(
                     strategy: strategy,
-                    preset: "vlc_vmem_stream",
+                    preset: "dav1d_frame_stream",
                     outputType: configuration.outputFileType.rawValue,
                     usesVideoComposition: false,
                     includesAudio: configuration.includesAudio,
@@ -452,7 +452,7 @@ final class AV1HEVCTranscodingService {
                 }
             }
 
-            try await AV1VLCVideoOnlyHEVCTranscoder.transcode(
+            try await AV1Dav1dVideoOnlyHEVCTranscoder.transcode(
                 sourceURL: sourceURL,
                 configuration: configuration
             ) { progress in
@@ -494,7 +494,7 @@ final class AV1HEVCTranscodingService {
         strategy: AV1HEVCTranscodeStrategy,
         onEvent: AV1HEVCTranscodeEventHandler?
     ) async throws -> URL {
-        let configuration = try await makeAV1HEVCVLCConfiguration(
+        let configuration = try await makeAV1HEVCFrameConfiguration(
             for: asset,
             outputDirectory: outputDirectory
         )
@@ -605,10 +605,10 @@ final class AV1HEVCTranscodingService {
         )
     }
 
-    private func makeAV1HEVCVLCConfiguration(
+    private func makeAV1HEVCFrameConfiguration(
         for asset: AVAsset,
         outputDirectory: URL
-    ) async throws -> AV1HEVCVLCConfiguration {
+    ) async throws -> AV1HEVCFrameConfiguration {
         let profile = try await av1TranscodeVideoProfile(for: asset)
         let includesAudio = try await !asset.loadTracks(withMediaType: .audio).isEmpty
         let outputFileType: AVFileType = .mp4
@@ -622,7 +622,8 @@ final class AV1HEVCTranscodingService {
             width: CGFloat(profile.renderWidth),
             height: CGFloat(profile.renderHeight)
         )
-        return AV1HEVCVLCConfiguration(
+        return AV1HEVCFrameConfiguration(
+            preferredTransform: profile.preferredTransform,
             targetSize: targetSize,
             frameDuration: profile.frameDuration,
             fps: profile.fps,
@@ -743,7 +744,7 @@ final class AV1HEVCTranscodingService {
     }
 
     private func finalizeAV1VideoOnlyOutputIfNeeded(
-        configuration: AV1HEVCVLCConfiguration,
+        configuration: AV1HEVCFrameConfiguration,
         originalAsset: AVAsset,
         progressHandler: @escaping @Sendable (Double) async -> Void
     ) async throws -> URL {
@@ -993,7 +994,7 @@ final class AV1HEVCTranscodingService {
         onEvent: AV1HEVCTranscodeEventHandler?
     ) async -> AV1HEVCTranscodeFailureContext {
         // Keep retry cleanup centralized so stale output/failure context cannot
-        // drift between AVFoundation, reader/writer, image, and VLC fallbacks.
+        // drift between AVFoundation, reader/writer, image, and dav1d fallbacks.
         let failureContext: AV1HEVCTranscodeFailureContext
         switch failureContextSource {
         case .latestRecorded:

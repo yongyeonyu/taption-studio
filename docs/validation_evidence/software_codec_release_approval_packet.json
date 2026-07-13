@@ -1,0 +1,435 @@
+{
+  "approval_items": [
+    {
+      "current_status": "open",
+      "decision_needed": true,
+      "evidence_ref_status": [
+        {
+          "exists": true,
+          "ref": "ios/ThirdParty/dav1d/README.md"
+        },
+        {
+          "exists": true,
+          "ref": "ios/ThirdParty/webm-codecs/README.md"
+        },
+        {
+          "exists": true,
+          "ref": "ios/Taption/Core/Common/Help/HelpContent.swift"
+        },
+        {
+          "exists": true,
+          "ref": "ios/Taption/Resources/ThirdPartyNotices/dav1d-BSD-2-Clause.txt"
+        },
+        {
+          "exists": true,
+          "ref": "ios/Taption/Resources/ThirdPartyNotices/libvpx-BSD-3-Clause.txt"
+        }
+      ],
+      "evidence_refs": [
+        "ios/ThirdParty/dav1d/README.md",
+        "ios/ThirdParty/webm-codecs/README.md",
+        "ios/Taption/Core/Common/Help/HelpContent.swift",
+        "ios/Taption/Resources/ThirdPartyNotices/dav1d-BSD-2-Clause.txt",
+        "ios/Taption/Resources/ThirdPartyNotices/libvpx-BSD-3-Clause.txt"
+      ],
+      "field": "license_notice",
+      "gate_detail": {
+        "field": "license_notice",
+        "has_evidence_refs": true,
+        "invalid_evidence_refs": [],
+        "reason": "status_or_refs_incomplete",
+        "required_status": "approved",
+        "status": "open"
+      },
+      "gate_passed": false,
+      "notes": "Pinned BSD notices and AOM/WebM patent grants are bundled, but the new runtime still requires final product/legal review; the removed VLC approval does not carry over.",
+      "owner": "owner/legal",
+      "required_status": "approved"
+    },
+    {
+      "current_status": "open",
+      "decision_needed": true,
+      "evidence_ref_status": [
+        {
+          "exists": true,
+          "ref": "docs/validation_evidence/software_codec_release_observations.json"
+        },
+        {
+          "exists": true,
+          "ref": "docs/validation_evidence/release_binary_size_observations.json"
+        }
+      ],
+      "evidence_refs": [
+        "docs/validation_evidence/software_codec_release_observations.json",
+        "docs/validation_evidence/release_binary_size_observations.json"
+      ],
+      "field": "binary_size_review",
+      "gate_detail": {
+        "field": "binary_size_review",
+        "has_evidence_refs": true,
+        "invalid_evidence_refs": [],
+        "reason": "status_or_refs_incomplete",
+        "required_status": "approved",
+        "status": "open"
+      },
+      "gate_passed": false,
+      "notes": "The dav1d/libwebm/libvpx/Opus static binaries change the app size, so the next release archive/IPA needs a fresh size review.",
+      "owner": "owner/release",
+      "required_status": "approved"
+    },
+    {
+      "current_status": "open",
+      "decision_needed": true,
+      "evidence_ref_status": [
+        {
+          "exists": true,
+          "ref": "ios/ThirdParty/dav1d/README.md"
+        },
+        {
+          "exists": true,
+          "ref": "ios/ThirdParty/webm-codecs/README.md"
+        }
+      ],
+      "evidence_refs": [
+        "ios/ThirdParty/dav1d/README.md",
+        "ios/ThirdParty/webm-codecs/README.md"
+      ],
+      "field": "app_store_review",
+      "gate_detail": {
+        "field": "app_store_review",
+        "has_evidence_refs": true,
+        "invalid_evidence_refs": [],
+        "reason": "status_or_refs_incomplete",
+        "required_status": "approved",
+        "status": "open"
+      },
+      "gate_passed": false,
+      "notes": "The new static permissive-codec runtime needs a fresh App Store review-risk check; no downloaded executable code is used.",
+      "owner": "owner/App Store review",
+      "required_status": "approved"
+    },
+    {
+      "current_status": "open",
+      "decision_needed": true,
+      "evidence_ref_status": [
+        {
+          "exists": true,
+          "ref": "docs/validation_evidence/software_codec_av1_real_device_route_proof.json"
+        },
+        {
+          "exists": true,
+          "ref": "docs/archive_legacy/nle_checkpoints_20260708/NLE_C79_AV1_REAL_DEVICE_ROUTE_PROOF_CHECKPOINT_20260627.md"
+        },
+        {
+          "exists": true,
+          "ref": "docs/validation_evidence/software_codec_av1_cancellation_cleanup_proof.json"
+        },
+        {
+          "exists": true,
+          "ref": "docs/archive_legacy/nle_checkpoints_20260708/NLE_C80_AV1_CANCELLATION_CLEANUP_PROOF_CHECKPOINT_20260627.md"
+        },
+        {
+          "exists": true,
+          "ref": "docs/validation_evidence/software_codec_av1_90s_soak_proof.json"
+        },
+        {
+          "exists": true,
+          "ref": "docs/archive_legacy/nle_checkpoints_20260708/NLE_C81_AV1_90S_SOAK_PROOF_CHECKPOINT_20260627.md"
+        },
+        {
+          "exists": true,
+          "ref": "docs/validation_evidence/nle_validation_matrix_real_device_proof.json"
+        },
+        {
+          "exists": true,
+          "ref": "docs/archive_legacy/nle_checkpoints_20260708/NLE_C85_VALIDATION_MATRIX_REAL_DEVICE_PROOF_CHECKPOINT_20260627.md"
+        }
+      ],
+      "evidence_refs": [
+        "docs/validation_evidence/software_codec_av1_real_device_route_proof.json",
+        "docs/archive_legacy/nle_checkpoints_20260708/NLE_C79_AV1_REAL_DEVICE_ROUTE_PROOF_CHECKPOINT_20260627.md",
+        "docs/validation_evidence/software_codec_av1_cancellation_cleanup_proof.json",
+        "docs/archive_legacy/nle_checkpoints_20260708/NLE_C80_AV1_CANCELLATION_CLEANUP_PROOF_CHECKPOINT_20260627.md",
+        "docs/validation_evidence/software_codec_av1_90s_soak_proof.json",
+        "docs/archive_legacy/nle_checkpoints_20260708/NLE_C81_AV1_90S_SOAK_PROOF_CHECKPOINT_20260627.md",
+        "docs/validation_evidence/nle_validation_matrix_real_device_proof.json",
+        "docs/archive_legacy/nle_checkpoints_20260708/NLE_C85_VALIDATION_MATRIX_REAL_DEVICE_PROOF_CHECKPOINT_20260627.md"
+      ],
+      "field": "real_device_proof",
+      "gate_detail": {
+        "field": "real_device_proof",
+        "has_evidence_refs": true,
+        "invalid_evidence_refs": [],
+        "reason": "status_or_refs_incomplete",
+        "required_status": "pass",
+        "status": "open"
+      },
+      "gate_passed": false,
+      "notes": "The retained files prove only the removed VLC-era AV1 route. Current dav1d AV1 plus libwebm/libvpx/Opus VP8/VP9 behavior needs new iPad/iPhone proof before release.",
+      "owner": "owner/device QA",
+      "required_status": "pass"
+    },
+    {
+      "current_status": false,
+      "decision_needed": true,
+      "evidence_ref_status": [],
+      "evidence_refs": [],
+      "field": "release_ready_intent",
+      "gate_detail": {},
+      "gate_passed": false,
+      "notes": "Set true only after every approval item and real-device proof are closed.",
+      "owner": "owner/release",
+      "required_status": true
+    }
+  ],
+  "current_git_sha": "12d94ad99a367899fd6c0bf8dcc493e588fdb6d2",
+  "decision_needed_fields": [
+    "license_notice",
+    "binary_size_review",
+    "app_store_review",
+    "real_device_proof",
+    "release_ready_intent"
+  ],
+  "evidence_files": {
+    "binary_size_observations": {
+      "app_bundle_size_human": "43.4MB",
+      "archive_size_human": "99.9MB",
+      "exists": true,
+      "ipa_size_human": "27.0MB",
+      "json_load_error": null,
+      "path": "/Users/u_mo_c/Documents/taption/docs/validation_evidence/release_binary_size_observations.json",
+      "proof_boundary": [
+        "observed local archive/export size evidence only",
+        "not release approval",
+        "not App Store review approval",
+        "not owner binary-size approval",
+        "not proof that the selected archive was built from current HEAD"
+      ],
+      "release_approval": "not_granted",
+      "selected_artifact_matches_current_project_version": true,
+      "sha256": "9b76c65827a03766d4569fd4b4e306f13ffc74ed44bfdcf1938aa493fa93f19b",
+      "size_bytes": 5143
+    },
+    "real_device_manifest": {
+      "exists": false,
+      "git_sha_matches_head": false,
+      "is_real_device_proof": false,
+      "path": null,
+      "status": null
+    },
+    "release_gate": {
+      "exists": true,
+      "json_load_error": null,
+      "path": "/Users/u_mo_c/Documents/taption/docs/validation_evidence/software_codec_release_gate.json",
+      "release_ready_intent": false,
+      "schema_version": 1,
+      "sha256": "4ee7c849dde207d92d51eb507868ad2211223ab598586cb1a93ed61a7701a1c7",
+      "size_bytes": 2405
+    },
+    "software_codec_observations": {
+      "artifact_size_human": null,
+      "codec_runtime_id": "dav1d-1.5.2+libwebm-1.0.0.32+libvpx-1.15.2+opus-1.5.2+apple-hevc-aac",
+      "exists": true,
+      "json_load_error": null,
+      "path": "/Users/u_mo_c/Documents/taption/docs/validation_evidence/software_codec_release_observations.json",
+      "proof_boundary": [
+        "observed local source, binary, notice and package-graph evidence only",
+        "not legal approval",
+        "not App Store review approval",
+        "not connected-device thermal/performance proof"
+      ],
+      "release_approval": "not_granted",
+      "sha256": "fe6e8ce6dba059ee44fd9b9d773247c56b68192581329a612ee3719a033c50b3",
+      "size_bytes": 4485
+    }
+  },
+  "generated_at": "2026-07-13T14:28:19.516248+00:00",
+  "generated_by": "ios/Scripts/write_software_codec_release_approval_packet.py",
+  "owner_actions": [
+    "Review license_notice evidence and set docs/validation_evidence/software_codec_release_gate.json license_notice.status=approved only after approval.",
+    "Review current release-candidate archive/IPA size and set binary_size_review.status=approved only after approval.",
+    "Review App Store bundled software-codec dependency risk and set app_store_review.status=approved only after approval.",
+    "Collect connected-device AV1 route/performance proof and set real_device_proof.status=pass only after analyzer/device proof passes.",
+    "Set release_ready_intent=true only after every approval item is closed."
+  ],
+  "packet_status": "generated",
+  "proof_boundary": [
+    "generated packet only",
+    "approval is sourced from docs/validation_evidence/software_codec_release_gate.json",
+    "packet generation does not mutate approval fields",
+    "packet generation does not create new legal analysis",
+    "packet generation does not create new connected-device proof"
+  ],
+  "release_approval": "not_granted",
+  "release_audit": {
+    "exit_code": 0,
+    "facts": {
+      "artifact_root": null,
+      "artifact_size_bytes": null,
+      "artifact_size_human": null,
+      "codec_runtime_id": "dav1d-1.5.2+libwebm-1.0.0.32+libvpx-1.15.2+opus-1.5.2+apple-hevc-aac",
+      "forbidden_graph_tokens": [],
+      "forbidden_source_refs": {
+        "import CLibVLC": [],
+        "import FFmpeg": [],
+        "import SwiftVLC": [],
+        "libvlc_": []
+      },
+      "framework_binaries": {
+        "dav1d_device": {
+          "actual_sha256": "734e117070e6ebe01cd5b4bc2c2deceb360d79a623ddc777a9536d6bedaebb96",
+          "exists": true,
+          "expected_sha256": "734e117070e6ebe01cd5b4bc2c2deceb360d79a623ddc777a9536d6bedaebb96",
+          "matches": true,
+          "path": "ios/Packages/TaptionDav1d/TaptionDav1d.xcframework/ios-arm64/TaptionDav1d.framework/TaptionDav1d"
+        },
+        "dav1d_simulator": {
+          "actual_sha256": "14c5af3ab0c92ad143955878fd6b32571962cc52f1a55f0f7c6eae787b97d9a2",
+          "exists": true,
+          "expected_sha256": "14c5af3ab0c92ad143955878fd6b32571962cc52f1a55f0f7c6eae787b97d9a2",
+          "matches": true,
+          "path": "ios/Packages/TaptionDav1d/TaptionDav1d.xcframework/ios-arm64-simulator/TaptionDav1d.framework/TaptionDav1d"
+        },
+        "webm_device": {
+          "actual_sha256": "5368cbc143602cfa9c35ffacd3b841cd1d4c91ea873e62b53e71adb859d90936",
+          "exists": true,
+          "expected_sha256": "5368cbc143602cfa9c35ffacd3b841cd1d4c91ea873e62b53e71adb859d90936",
+          "matches": true,
+          "path": "ios/Packages/TaptionWebMCodecs/TaptionWebMCodecs.xcframework/ios-arm64/TaptionWebMCodecs.framework/TaptionWebMCodecs"
+        },
+        "webm_simulator": {
+          "actual_sha256": "b26fcbde4569daf8a94486d03b6817b866de730e4d9dfc89fac9dd85088c34a8",
+          "exists": true,
+          "expected_sha256": "b26fcbde4569daf8a94486d03b6817b866de730e4d9dfc89fac9dd85088c34a8",
+          "matches": true,
+          "path": "ios/Packages/TaptionWebMCodecs/TaptionWebMCodecs.xcframework/ios-arm64-simulator/TaptionWebMCodecs.framework/TaptionWebMCodecs"
+        }
+      },
+      "imports_present": true,
+      "missing_help_tokens": [],
+      "notice_files": {
+        "ios/Taption/Resources/ThirdPartyNotices/AOM-Patent-License-1.0.txt": true,
+        "ios/Taption/Resources/ThirdPartyNotices/dav1d-BSD-2-Clause.txt": true,
+        "ios/Taption/Resources/ThirdPartyNotices/libvpx-BSD-3-Clause.txt": true,
+        "ios/Taption/Resources/ThirdPartyNotices/libvpx-WebM-Patent-Grant.txt": true,
+        "ios/Taption/Resources/ThirdPartyNotices/libwebm-BSD-3-Clause.txt": true,
+        "ios/Taption/Resources/ThirdPartyNotices/libwebm-WebM-Patent-Grant.txt": true,
+        "ios/Taption/Resources/ThirdPartyNotices/opus-BSD-3-Clause.txt": true
+      },
+      "package_graph_present": true,
+      "release_evidence_file": "/Users/u_mo_c/Documents/taption/docs/validation_evidence/software_codec_release_gate.json",
+      "release_evidence_load_error": null,
+      "release_evidence_schema_valid": true,
+      "release_evidence_schema_version": 1,
+      "source_archives": {
+        "dav1d": {
+          "actual_sha256": "cce88ebcffd3f790bde49caa75f97b9cc2dd54ca8f57e38c62707266ec71bc4e",
+          "exists": true,
+          "expected_sha256": "cce88ebcffd3f790bde49caa75f97b9cc2dd54ca8f57e38c62707266ec71bc4e",
+          "matches": true,
+          "path": "ios/ThirdParty/dav1d/Source/dav1d-1.5.2.tar.xz"
+        },
+        "libvpx": {
+          "actual_sha256": "26fcd3db88045dee380e581862a6ef106f49b74b6396ee95c2993a260b4636aa",
+          "exists": true,
+          "expected_sha256": "26fcd3db88045dee380e581862a6ef106f49b74b6396ee95c2993a260b4636aa",
+          "matches": true,
+          "path": "ios/ThirdParty/webm-codecs/Source/libvpx-1.15.2.tar.gz"
+        },
+        "libwebm": {
+          "actual_sha256": "7fd5e085bda9f8031cf2ad2a1e52d9b7b29cba9c0b96ad2ce794ce89e4249eb8",
+          "exists": true,
+          "expected_sha256": "7fd5e085bda9f8031cf2ad2a1e52d9b7b29cba9c0b96ad2ce794ce89e4249eb8",
+          "matches": true,
+          "path": "ios/ThirdParty/webm-codecs/Source/libwebm-1.0.0.32.tar.gz"
+        },
+        "opus": {
+          "actual_sha256": "65c1d2f78b9f2fb20082c38cbe47c951ad5839345876e46941612ee87f9a7ce1",
+          "exists": true,
+          "expected_sha256": "65c1d2f78b9f2fb20082c38cbe47c951ad5839345876e46941612ee87f9a7ce1",
+          "matches": true,
+          "path": "ios/ThirdParty/webm-codecs/Source/opus-1.5.2.tar.gz"
+        }
+      }
+    },
+    "gate_details": {
+      "app_help_notice_present": {
+        "missing_tokens": []
+      },
+      "app_store_review_approved": {
+        "field": "app_store_review",
+        "has_evidence_refs": true,
+        "invalid_evidence_refs": [],
+        "reason": "status_or_refs_incomplete",
+        "required_status": "approved",
+        "status": "open"
+      },
+      "binary_size_review_approved": {
+        "field": "binary_size_review",
+        "has_evidence_refs": true,
+        "invalid_evidence_refs": [],
+        "reason": "status_or_refs_incomplete",
+        "required_status": "approved",
+        "status": "open"
+      },
+      "codec_runtime_matches": {
+        "actual": "dav1d-1.5.2+libwebm-1.0.0.32+libvpx-1.15.2+opus-1.5.2+apple-hevc-aac",
+        "expected": "dav1d-1.5.2+libwebm-1.0.0.32+libvpx-1.15.2+opus-1.5.2+apple-hevc-aac"
+      },
+      "license_notice_approved": {
+        "field": "license_notice",
+        "has_evidence_refs": true,
+        "invalid_evidence_refs": [],
+        "reason": "status_or_refs_incomplete",
+        "required_status": "approved",
+        "status": "open"
+      },
+      "no_vlc_or_ffmpeg_runtime": {
+        "forbidden_graph_tokens": [],
+        "forbidden_source_refs": {
+          "import CLibVLC": [],
+          "import FFmpeg": [],
+          "import SwiftVLC": [],
+          "libvlc_": []
+        }
+      },
+      "real_device_proof_pass": {
+        "field": "real_device_proof",
+        "has_evidence_refs": true,
+        "invalid_evidence_refs": [],
+        "reason": "status_or_refs_incomplete",
+        "required_status": "pass",
+        "status": "open"
+      }
+    },
+    "gates": {
+      "app_help_notice_present": true,
+      "app_store_review_approved": false,
+      "binary_size_review_approved": false,
+      "codec_imports_present": true,
+      "codec_runtime_matches": true,
+      "framework_hashes_match": true,
+      "license_notice_approved": false,
+      "no_vlc_or_ffmpeg_runtime": true,
+      "notice_files_present": true,
+      "package_graph_present": true,
+      "real_device_proof_pass": false,
+      "release_ready_intent_true": false,
+      "source_hashes_match": true
+    },
+    "missing_gates": [
+      "release_ready_intent_true",
+      "license_notice_approved",
+      "binary_size_review_approved",
+      "app_store_review_approved",
+      "real_device_proof_pass"
+    ],
+    "release_ready": false,
+    "status": "open",
+    "stderr": ""
+  },
+  "release_gate_status": "open",
+  "release_ready": false,
+  "schema_version": 1,
+  "status": "approval_required"
+}

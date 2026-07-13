@@ -2,6 +2,12 @@ import Combine
 import Foundation
 import UIKit
 
+struct EditorSynchronizedTextState: Equatable {
+    let segmentID: UUID
+    let text: String
+    let selectedRange: NSRange
+}
+
 @MainActor
 final class EditorTextInputNavigationController: ObservableObject {
     static let keyboardRetentionReleaseDelayNanoseconds: UInt64 = 1_350_000_000
@@ -44,6 +50,7 @@ final class EditorTextInputNavigationController: ObservableObject {
     private(set) var pendingExplicitKeyboardHideSegmentID: UUID?
     private(set) var pendingExplicitKeyboardHideUptime: TimeInterval = 0
     @Published private(set) var isKeyboardRetentionActive = false
+    @Published private(set) var synchronizedTextState: EditorSynchronizedTextState?
 
     var onMoveUp: (() -> Void)?
     var onMoveDown: (() -> Void)?
@@ -58,6 +65,11 @@ final class EditorTextInputNavigationController: ObservableObject {
         activeTextView = textView
         activeMode = mode
         activeSegmentID = segmentID
+        synchronizeTextState(
+            segmentID: segmentID,
+            text: textView.text ?? "",
+            selectedRange: textView.selectedRange
+        )
         logLifecycle(
             phase: "text_view_registered",
             fields: [
@@ -226,6 +238,21 @@ final class EditorTextInputNavigationController: ObservableObject {
             clearExplicitKeyboardHideRequest()
         }
         deactivateKeyboardRetentionImmediately()
+        synchronizedTextState = nil
+    }
+
+    func synchronizeTextState(
+        segmentID: UUID,
+        text: String,
+        selectedRange: NSRange
+    ) {
+        let state = EditorSynchronizedTextState(
+            segmentID: segmentID,
+            text: text,
+            selectedRange: selectedRange
+        )
+        guard synchronizedTextState != state else { return }
+        synchronizedTextState = state
     }
 
     @discardableResult
@@ -1045,6 +1072,20 @@ final class EditorTextInputNavigationController: ObservableObject {
     @discardableResult
     func moveCursorRight() -> Bool {
         activeTextView?.moveCursorRight() ?? false
+    }
+
+    @discardableResult
+    func deleteBackward() -> Bool {
+        guard let activeTextView else { return false }
+        activeTextView.deleteBackward()
+        return true
+    }
+
+    @discardableResult
+    func insertSpace() -> Bool {
+        guard let activeTextView else { return false }
+        activeTextView.insertText(" ")
+        return true
     }
 
     func registerKeyboardRetentionTextField(_ textField: KeyboardRetentionUITextField) {

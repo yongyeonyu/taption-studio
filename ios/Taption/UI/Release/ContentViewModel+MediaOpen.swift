@@ -399,7 +399,11 @@ extension ContentViewModel {
             playbackController.updateSourceFPS(fps)
             if needsPostMetadataImportedSubtitleNormalization {
                 let quantized = quantizeSubtitleSegments(subtitles, fps: fps)
-                subtitles = absorbingShortImportedSilenceGaps(in: quantized, fps: fps)
+                let normalized = absorbingShortImportedSilenceGaps(in: quantized, fps: fps)
+                subtitles = automaticallyAlignedImportedSubtitles(
+                    normalized,
+                    context: "video_metadata"
+                )
                 needsPostMetadataImportedSubtitleNormalization = false
             }
             if !waveformCache.isEmpty {

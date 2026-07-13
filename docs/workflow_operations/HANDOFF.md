@@ -11,10 +11,10 @@ lives in `docs/archive_legacy/live_doc_full_snapshots_20260628/HANDOFF_full.md`.
 - scheme: `Taption`
 - bundle id: `com.taption.app`
 - canonical branch: `main`
-- current source/TestFlight candidate: `01.02.21 (253)`; release-source checkpoint `3af7f90ee` includes functional checkpoint `a6a27ad7b`
-- latest installed iPad/iPhone checkpoint: `01.02.15 (247)`; install/launch proof only
-- next changed iPad/iPhone physical install: `01.02.21 (253)` or later; install/behavior proof remains separate from distribution
-- latest TestFlight checkpoint: `01.02.21 (253)` / `VALID` / `INTERNAL_ONLY`, delivery UUID `bd91d3be-76d6-4f12-bd6b-2802f0b10aaa`
+- current source/TestFlight candidate: `01.02.23 (255)`; final main checkpoint is recorded after lock-in
+- latest installed checkpoint: `01.02.23 (255)` on iPad and iPhone; iPad launch PASS, iPhone launch blocked only by device lock
+- next physical gate: unlocked iPhone launch and current-session editor/keyboard/performance/codec behavior proof; install/behavior remains separate from distribution
+- latest TestFlight checkpoint: `01.02.23 (255)` / `VALID` / `INTERNAL_ONLY`, delivery UUID `b1554aaa-d9fe-4fd0-bfad-4e37ac50f2f0`
 - latest release tag: `v01.00.19`
 - active execution queue: `docs/planning_queue/ACTION_ITEMS.md`
 - agent workflow router: `docs/workflow_operations/AGENT_HARNESS.md`
@@ -26,6 +26,22 @@ TestFlight/build/install proof and actual UX behavior proof as separate
 evidence surfaces.
 
 ## Latest Repository Note
+
+2026-07-14:
+
+- `01.02.23 (255)` integrates the accumulated edit-mode frame retention,
+  playhead/grip restoration, 50%+dwell slice detent, live subtitle text/caret,
+  external-keyboard routes, split-popup control, touch-region centering and
+  hold-to-scan changes. Focused physical logic tests are `121/121 PASS` and
+  simulator source-inspection tests are `50/50 PASS`; physical touch/keyboard/
+  performance behavior remains OPEN.
+- The permissive codec frameworks now carry App Store-required version metadata
+  in all slices and the release audit fails closed on omissions. Archive/export,
+  strict signing and upload pass; App Store Connect reports `VALID /
+  INTERNAL_ONLY`, delivery UUID `b1554aaa-d9fe-4fd0-bfad-4e37ac50f2f0`.
+- `01.02.23 (255)` is installed on both connected devices. iPad launch passes;
+  iPhone automatic launch was denied because the phone was locked. This does
+  not close live behavior or codec legal/product gates.
 
 2026-07-13:
 

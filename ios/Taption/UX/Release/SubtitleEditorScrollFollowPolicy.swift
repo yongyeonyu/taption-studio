@@ -38,6 +38,16 @@ nonisolated enum SubtitleEditorScrollFollowPolicy {
         selectedSubtitleID: UUID?,
         playbackSubtitleID: UUID? = nil
     ) -> SubtitleEditorVisibleTargetRequest? {
+        // Playback owns the editor viewport even while a text surface remains
+        // active. This keeps the currently spoken row pinned at center instead
+        // of letting stale edit selection pull the list away from the playhead.
+        if let playbackSubtitleID {
+            return SubtitleEditorVisibleTargetRequest(
+                id: playbackSubtitleID,
+                reason: .playback
+            )
+        }
+
         if let editingTimelineSubtitleID {
             return SubtitleEditorVisibleTargetRequest(
                 id: editingTimelineSubtitleID,
@@ -49,13 +59,6 @@ nonisolated enum SubtitleEditorScrollFollowPolicy {
             return SubtitleEditorVisibleTargetRequest(
                 id: editingSubtitleEditorID,
                 reason: .editingSubtitleEditor
-            )
-        }
-
-        if let playbackSubtitleID {
-            return SubtitleEditorVisibleTargetRequest(
-                id: playbackSubtitleID,
-                reason: .playback
             )
         }
 

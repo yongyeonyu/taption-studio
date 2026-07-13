@@ -10,18 +10,16 @@ nonisolated enum MediaCodecCapabilityProbe {
         hevcHardwareEncodeProbe: @Sendable () -> Bool = {
             supportsHardwareHEVCEncode()
         },
-        supportsSoftwareAV1Decode: Bool = true,
-        supportsSoftwareVP8Decode: Bool = true,
-        supportsSoftwareVP9Decode: Bool = true,
-        supportsSoftwareHEVCEncode: Bool = true
+        supportsDav1dAV1Decode: Bool = true,
+        supportsLibvpxVP8Decode: Bool = true,
+        supportsLibvpxVP9Decode: Bool = true
     ) -> MediaCodecHardwareSupportProfile {
         MediaCodecHardwareSupportProfile(
             supportsAV1HardwareDecode: av1HardwareDecodeProbe(),
             supportsHEVCHardwareEncode: hevcHardwareEncodeProbe(),
-            supportsSoftwareAV1Decode: supportsSoftwareAV1Decode,
-            supportsSoftwareVP8Decode: supportsSoftwareVP8Decode,
-            supportsSoftwareVP9Decode: supportsSoftwareVP9Decode,
-            supportsSoftwareHEVCEncode: supportsSoftwareHEVCEncode
+            supportsDav1dAV1Decode: supportsDav1dAV1Decode,
+            supportsLibvpxVP8Decode: supportsLibvpxVP8Decode,
+            supportsLibvpxVP9Decode: supportsLibvpxVP9Decode
         )
     }
 

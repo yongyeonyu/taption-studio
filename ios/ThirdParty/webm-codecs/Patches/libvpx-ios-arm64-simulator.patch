@@ -1,0 +1,25 @@
+diff --git a/configure b/configure
+index 8236069..bcd0051 100755
+--- a/configure
++++ b/configure
+@@ -100,5 +100,6 @@ all_platforms="${all_platforms} arm64-android-gcc"
+ all_platforms="${all_platforms} arm64-android-gcc"
+ all_platforms="${all_platforms} arm64-darwin-gcc"
++all_platforms="${all_platforms} arm64-iphonesimulator-gcc"
+ all_platforms="${all_platforms} arm64-darwin20-gcc"
+ all_platforms="${all_platforms} arm64-darwin21-gcc"
+ all_platforms="${all_platforms} arm64-darwin22-gcc"
+diff --git a/build/make/configure.sh b/build/make/configure.sh
+index 98065ee..a14155f 100644
+--- a/build/make/configure.sh
++++ b/build/make/configure.sh
+@@ -997,7 +997,7 @@ process_toolchain() {
+       ;;
+     *-iphonesimulator-*)
+-      add_cflags  "-miphoneos-version-min=${IOS_VERSION_MIN}"
+-      add_ldflags "-miphoneos-version-min=${IOS_VERSION_MIN}"
++      add_cflags  "-mios-simulator-version-min=${IOS_VERSION_MIN}"
++      add_ldflags "-mios-simulator-version-min=${IOS_VERSION_MIN}"
+       iossim_sdk_dir="$(show_darwin_sdk_path iphonesimulator)"
+       if [ -d "${iossim_sdk_dir}" ]; then
+         add_cflags  "-isysroot ${iossim_sdk_dir}"

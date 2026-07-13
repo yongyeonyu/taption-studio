@@ -23,8 +23,8 @@ struct AV1HEVCTranscodingServiceArtifactTests {
         #expect(routeFields["source_codec"] == "av1")
         #expect(routeFields["output_codec"] == "hevc")
         #expect(routeFields["output_container"] == "mp4")
-        #expect(routeFields["decode_backend"] == "av1_software_decode")
-        #expect(routeFields["encode_backend"] == "software_hevc_encode")
+        #expect(routeFields["decode_backend"] == "dav1d_software_decode")
+        #expect(routeFields["encode_backend"] == "apple_videotoolbox")
         #expect(routeFields["execution_kind"] == "software")
     }
 }
@@ -47,8 +47,8 @@ final class AV1HEVCTranscodingServiceArtifactXCTests: XCTestCase {
         XCTAssertEqual(routeFields["source_codec"], "av1")
         XCTAssertEqual(routeFields["output_codec"], "hevc")
         XCTAssertEqual(routeFields["output_container"], "mp4")
-        XCTAssertEqual(routeFields["decode_backend"], "av1_software_decode")
-        XCTAssertEqual(routeFields["encode_backend"], "software_hevc_encode")
+        XCTAssertEqual(routeFields["decode_backend"], "dav1d_software_decode")
+        XCTAssertEqual(routeFields["encode_backend"], "apple_videotoolbox")
         XCTAssertEqual(routeFields["execution_kind"], "software")
     }
 }

@@ -1,32 +1,36 @@
 {
   "schema_version": 1,
-  "release_ready_intent": true,
-  "codec_runtime": "SwiftVLC/libVLC AV1 compatibility conversion to HEVC",
+  "release_ready_intent": false,
+  "codec_runtime": "dav1d-1.5.2+libwebm-1.0.0.32+libvpx-1.15.2+opus-1.5.2+apple-hevc-aac",
   "license_notice": {
-    "status": "approved",
+    "status": "open",
     "evidence_refs": [
-      "docs/validation_evidence/software_codec_release_observations.json",
-      "ios/Taption/Core/Common/Help/HelpContent.swift"
+      "ios/ThirdParty/dav1d/README.md",
+      "ios/ThirdParty/webm-codecs/README.md",
+      "ios/Taption/Core/Common/Help/HelpContent.swift",
+      "ios/Taption/Resources/ThirdPartyNotices/dav1d-BSD-2-Clause.txt",
+      "ios/Taption/Resources/ThirdPartyNotices/libvpx-BSD-3-Clause.txt"
     ],
-    "notes": "Owner approved the app-visible Help notice and local SwiftVLC/libVLC license observation evidence for the release candidate on 2026-06-27."
+    "notes": "Pinned BSD notices and AOM/WebM patent grants are bundled, but the new runtime still requires final product/legal review; the removed VLC approval does not carry over."
   },
   "binary_size_review": {
-    "status": "approved",
+    "status": "open",
     "evidence_refs": [
       "docs/validation_evidence/software_codec_release_observations.json",
       "docs/validation_evidence/release_binary_size_observations.json"
     ],
-    "notes": "Owner requested the 01.00.19 release closeout on 2026-06-28, and Dex refreshed the current 01.00.19 (75) archive/export size evidence for this release candidate."
+    "notes": "The dav1d/libwebm/libvpx/Opus static binaries change the app size, so the next release archive/IPA needs a fresh size review."
   },
   "app_store_review": {
-    "status": "approved",
+    "status": "open",
     "evidence_refs": [
-      "docs/validation_evidence/software_codec_release_observations.json"
+      "ios/ThirdParty/dav1d/README.md",
+      "ios/ThirdParty/webm-codecs/README.md"
     ],
-    "notes": "Owner approved the bundled software-codec runtime dependency App Store review-risk gate for the release candidate on 2026-06-27."
+    "notes": "The new static permissive-codec runtime needs a fresh App Store review-risk check; no downloaded executable code is used."
   },
   "real_device_proof": {
-    "status": "pass",
+    "status": "open",
     "evidence_refs": [
       "docs/validation_evidence/software_codec_av1_real_device_route_proof.json",
       "docs/archive_legacy/nle_checkpoints_20260708/NLE_C79_AV1_REAL_DEVICE_ROUTE_PROOF_CHECKPOINT_20260627.md",
@@ -37,6 +41,6 @@
       "docs/validation_evidence/nle_validation_matrix_real_device_proof.json",
       "docs/archive_legacy/nle_checkpoints_20260708/NLE_C85_VALIDATION_MATRIX_REAL_DEVICE_PROOF_CHECKPOINT_20260627.md"
     ],
-    "notes": "Connected-iPad AV1 route, cancellation cleanup, 90-second soak, and validation-matrix proofs pass, including HEVC output artifacts, editor load, fallback retry events, cancel cleanup, nominal thermal start/end, current-session automation error count 0, and post-test termination. Owner approved the remaining release gates on 2026-06-27."
+    "notes": "The retained files prove only the removed VLC-era AV1 route. Current dav1d AV1 plus libwebm/libvpx/Opus VP8/VP9 behavior needs new iPad/iPhone proof before release."
   }
 }
