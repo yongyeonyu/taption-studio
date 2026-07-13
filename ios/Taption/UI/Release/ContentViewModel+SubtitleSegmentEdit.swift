@@ -110,7 +110,13 @@ extension ContentViewModel {
 
         guard let index = subtitleIndex(for: segmentID) else { return }
         let currentSubtitle = subtitles[index]
-        let updated = currentSubtitle.updatingTiming(start: newStart, end: newEnd)
+        // Snap the parsed (centisecond-grid) edges onto the clip frame grid and
+        // commit via the frame-native seam, which also enforces the >= 1 frame
+        // minimum duration.
+        let fps = canvasVideoState.normalizedFPS
+        let startFrame = FrameClockSync.frame(for: newStart, fps: fps, mode: .nearest)
+        let endFrame = FrameClockSync.frame(for: newEnd, fps: fps, mode: .nearest)
+        let updated = currentSubtitle.updatingTiming(startFrame: startFrame, endFrame: endFrame, fps: fps)
         guard updated != currentSubtitle else { return }
 
         let before = subtitles
@@ -133,8 +139,21 @@ extension ContentViewModel {
     func addSubtitleRow() {
         let before = subtitles
         let nextIndex = subtitles.count + 1
-        let start = (subtitles.last?.end ?? 0) + (subtitles.isEmpty ? 0 : 0.1)
-        let end = max(start + 1.0, start + 0.1)
+        // Build the new row on the clip frame grid (preserving the prior 0.1 s
+        // gap and 1.0 s default length as whole-frame counts) so the fabricated
+        // timing does not persist off-grid seconds.
+        let fps = canvasVideoState.normalizedFPS
+        let prevEndFrame = subtitles.last.map {
+            FrameClockSync.frame(for: $0.end, fps: fps, mode: .nearest)
+        } ?? 0
+        let gapFrames = subtitles.isEmpty
+            ? 0
+            : max(1, FrameClockSync.frame(for: 0.1, fps: fps, mode: .nearest))
+        let defaultLengthFrames = max(1, FrameClockSync.frame(for: 1.0, fps: fps, mode: .nearest))
+        let startFrame = prevEndFrame + gapFrames
+        let endFrame = startFrame + defaultLengthFrames
+        let start = FrameClockSync.time(for: startFrame, fps: fps)
+        let end = FrameClockSync.time(for: endFrame, fps: fps)
         let newSegment = SubtitleSegment(
             index: nextIndex,
             start: start,
