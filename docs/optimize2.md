@@ -273,3 +273,31 @@ device by probing `VTIsHardwareDecodeSupported`:
   **output** buffer size / scaling / memory — the decoder still runs at native
   resolution (HEVC/AV1 cannot decode below native). So output-downsampling never
   fixes a decode-bound source; only a proxy does.
+
+## Remaining optimization axes (not yet profiled)
+
+The render / media / memory / compute / device axes above are mapped. These axes
+are not yet covered and are the next places to look — each behind a profile.
+
+1. **Launch & first-caption latency** — cold start (defer heavy init, prune static
+   initializers, lazy-load), and WhisperKit model load time (the first STT latency).
+2. **Document I/O — autosave + save/load** — frequent autosave can be a real cost:
+   debounce + incremental/diff save (not full rewrite), background atomic write, and
+   faster/lazy/streaming FCPXML/JSON serialization (Codable is slow on large docs).
+3. **Undo/redo memory** — command/diff-based history instead of full document
+   snapshots (ties to the undo-batching in ACTION_ITEMS).
+4. **Export / burn-in render** — GPU compositing (Core Image/Metal), hardware encode,
+   removing redundant CIFilter passes, parallelization (some paths are device-blocked
+   by the AV1 reader/writer route).
+5. **App lifecycle** — release caches and pause timers/work on background / not-visible;
+   speculative prefetch on idle.
+6. **Observation / Combine graph** — debounce/coalesce publisher storms; remove
+   redundant `@Published`; prune over-broad dependencies.
+7. **Precise cache invalidation** — narrow invalidation instead of broad invalidation
+   that triggers recompute storms.
+
+**Meta (honest):** ideas are now plentiful across every axis; the binding constraint
+is **measurement**. The highest-value next step is not more ideas — it is to profile
+the oldest supported iPad and a low-end iPhone (Instruments SwiftUI / Time Profiler /
+Allocations) and let data pick which of this backlog is a real cost, then implement
+findings #1–#3 above first. (Ties to the profile-first gate in `ACTION_ITEMS.md`.)
