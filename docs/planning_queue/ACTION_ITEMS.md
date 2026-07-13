@@ -435,6 +435,61 @@ Primary sources:
 [WWDC21 Swift concurrency: Behind the scenes](https://developer.apple.com/videos/play/wwdc2021/10254/) ·
 [Apple AV1 support overview](https://bitmovin.com/blog/apple-av1-support/)
 
+### Editing/scrub performance — viewport update windowing + precompute-once cache
+
+The app prunes off-screen render (C123–126) but still recomputes globally during
+editing/scrub. Two coordinated methods guarantee no per-tick stutter; both hold the
+device-max refresh and change no edit/document behavior.
+
+**A. Precompute-once at gesture/edit start; per-tick is cache-only (no recompute, no
+allocation).**
+
+- On gesture/edit begin, capture one immutable document snapshot and build all derived
+  data once into a session cache, keyed by `subtitlesRevision`: sorted 1D frame
+  intervals, ID→index map, snap candidates, cut candidates, overlap set, and the
+  `frame→x` scale. (The accepted "visible-window local preview" already mandates this
+  snapshot.)
+- Per tick (finger move / playback frame): cache reads only — binary search + one local
+  preview-overlay write. Zero renumber/sort, zero dict rebuild, zero `filter`/`map`
+  allocation, zero global publish (fixes the `optimize2` findings #1/#5/#6).
+- On release: one full-document reconcile + subtitles/undo/autosave publish, exactly
+  once. On cancel: discard the overlay with zero document mutation.
+- Memory policy: session caches are bounded, revision-keyed and evictable (`NSCache`
+  cost/count limits or purgeable memory), and released at gesture end so they never
+  accumulate.
+
+**B. Viewport update windowing — render AND update only the visible slice.**
+
+- Model: a sorted array of 1D frame intervals + an ID→index map (single source,
+  revision-keyed).
+- Visible range: each scroll/zoom/tick derive `[v0, v1]` from the viewport transform
+  plus a margin (~one screen width) for pre-materialization.
+- Window: binary-search the sorted starts for the first/last interval overlapping
+  `[v0−margin, v1+margin]` → a contiguous slice = the visible window.
+- Materialize only the slice: off-screen segments have no view body, layout, boundary
+  handles or hit-test overlay.
+- Delta recycle: as the window slides, apply only entering/leaving segments and reuse
+  nodes by stable ID; never rebuild the whole set.
+- Window-scoped updates: on edit/tick, invalidate only segments intersecting the window
+  plus directly-affected neighbors; publish a window-scoped (or per-row bus) change, not
+  the whole `subtitles` array (ties to `optimize2` #2 Equatable rows/blocks); coalesce
+  off-screen derived work into a bounded batch or defer until scrolled into view.
+- Hit-test against the window's intervals by binary search, not the view tree.
+- Margin + hysteresis at the window edge to avoid add/remove thrash; gate playhead work
+  with `isPositionVisible`.
+- Apply sites: editor row list (generalize the iPhone 3-row cap to a viewport window),
+  timeline segment track / global canvas, thumbnail/waveform tiles (visible tiles only,
+  zoom LOD), boundary-drag preview.
+
+Acceptance:
+
+- Visible render-node count bounded by viewport + margin, not O(document).
+- Per gesture/tick: off-screen full-`subtitles` publish `0`, off-screen body-eval `0`,
+  global-cache invalidation `0`, per-tick heap allocation `0`.
+- Scrub fps up, hitch ms/s down, CPU p95 down, device-max refresh held; no
+  behavior/accessibility/edit-correctness regression.
+- Ties to the accepted "visible-window local preview" and `optimize2` findings #1/#2/#3.
+
 ## Priority 2 — external/legal/account gates
 
 ### Open-source license release gate (P0 HOLD) — libVLC/SwiftVLC + Whisper notices
