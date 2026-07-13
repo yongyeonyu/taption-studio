@@ -21,6 +21,19 @@ private struct NLETimelineGapCleanupResult {
     let shiftedSpeechRangeCount: Int
 }
 
+nonisolated struct ProgressiveClipAnalysisBoundaryApplicationResult: Equatable, Sendable {
+    let boundaryFrame: Int
+    let splitCount: Int
+    let reconciledExistingClipBoundary: Bool
+    let fallbackSnappedSubtitleEdgeCount: Int
+    let subtitleSourceRevisionBefore: Int
+    let subtitleSourceRevisionAfter: Int
+
+    var didPublishSubtitleAlignment: Bool {
+        subtitleSourceRevisionAfter != subtitleSourceRevisionBefore
+    }
+}
+
 extension ContentViewModel {
     func beginPendingNLETimelineMediaOpen(
         requestID: UUID,
@@ -769,6 +782,63 @@ extension ContentViewModel {
             ]
         )
         return splitCount
+    }
+
+    /// Applies one precision-detector boundary on the main actor and publishes
+    /// any subtitle timing change immediately. When the clip was already split
+    /// (for example Auto Caption preserves an earlier manual edit), the normal
+    /// split path is a no-op; explicitly re-run the cut-edge alignment so the
+    /// current subtitle snapshot still reaches the same exact boundary.
+    @discardableResult
+    func applyProgressiveClipAnalysisBoundary(
+        _ boundaryFrame: Int
+    ) -> ProgressiveClipAnalysisBoundaryApplicationResult {
+        let revisionBefore = subtitleSourceRevision
+        let splitCount = autoSplitNLETimelineAtConfirmedCutBoundaries(
+            [boundaryFrame],
+            defersExpensiveMediaRefresh: true
+        )
+        let reconcilesExistingBoundary = splitCount == 0
+            && isExistingNLEVideoClipBoundary(at: boundaryFrame)
+        let fallbackAlignment = reconcilesExistingBoundary
+            ? snapSubtitleEdgesToNLEClipBoundary(atTimelineFrame: boundaryFrame)
+            : .empty
+        let result = ProgressiveClipAnalysisBoundaryApplicationResult(
+            boundaryFrame: boundaryFrame,
+            splitCount: splitCount,
+            reconciledExistingClipBoundary: reconcilesExistingBoundary,
+            fallbackSnappedSubtitleEdgeCount: fallbackAlignment.snappedEdgeCount,
+            subtitleSourceRevisionBefore: revisionBefore,
+            subtitleSourceRevisionAfter: subtitleSourceRevision
+        )
+        logAutomation(
+            "clip_analysis_subtitle_alignment_published_progressively",
+            fields: [
+                "boundary_frame": .int(boundaryFrame),
+                "split_applied": .bool(splitCount > 0),
+                "reconciled_existing_clip_boundary": .bool(reconcilesExistingBoundary),
+                "fallback_snapped_subtitle_edge_count": .int(fallbackAlignment.snappedEdgeCount),
+                "fallback_merged_subtitle_count": .int(fallbackAlignment.mergedSubtitleCount),
+                "subtitle_source_revision_before": .int(revisionBefore),
+                "subtitle_source_revision_after": .int(subtitleSourceRevision),
+                "subtitle_alignment_published": .bool(result.didPublishSubtitleAlignment),
+                "subtitle_count_after": .int(subtitles.count),
+                "display_status": .string(
+                    result.didPublishSubtitleAlignment ? "published" : "unchanged"
+                ),
+                "status": .string("displayed")
+            ]
+        )
+        return result
+    }
+
+    private func isExistingNLEVideoClipBoundary(at frame: Int) -> Bool {
+        let totalFrames = nleTimelineClips.map(\.timelineEndFrame).max() ?? 0
+        guard frame > 0, frame < totalFrames else { return false }
+        return nleTimelineClips.contains { clip in
+            (clip.kind == .video || clip.timelineTrackType == "video")
+                && (clip.timelineStartFrame == frame || clip.timelineEndFrame == frame)
+        }
     }
 
     func beginProgressiveClipAnalysisEditBatch() {

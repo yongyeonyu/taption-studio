@@ -318,6 +318,7 @@ private struct TimelineMarkerPin: View {
     let color: Color
 
     var body: some View {
+        let quality = AdaptiveResourceGovernor.shared.currentBudget.editorPresentationQuality
         Path { path in
             path.move(to: CGPoint(x: 0, y: 0))
             path.addLine(to: CGPoint(x: 9, y: 0))
@@ -326,7 +327,14 @@ private struct TimelineMarkerPin: View {
         }
         .fill(color)
         .frame(width: 9, height: 8)
-        .shadow(color: .black.opacity(0.4), radius: 0.5, x: 0, y: 0.5)
+        .shadow(
+            color: quality.decorativeOverlayEffectsEnabled
+                ? .black.opacity(0.4 * quality.shadowOpacityMultiplier)
+                : .clear,
+            radius: quality.decorativeOverlayEffectsEnabled ? 0.5 : 0,
+            x: 0,
+            y: quality.decorativeOverlayEffectsEnabled ? 0.5 : 0
+        )
     }
 }
 
@@ -421,6 +429,7 @@ private struct TimelineRulerCutBoundaryPin: View {
     let isActive: Bool
 
     var body: some View {
+        let quality = AdaptiveResourceGovernor.shared.currentBudget.editorPresentationQuality
         VStack(spacing: 0) {
             Path { path in
                 path.move(to: CGPoint(x: 0, y: 0))
@@ -435,7 +444,14 @@ private struct TimelineRulerCutBoundaryPin: View {
                 .fill(fillColor)
                 .frame(width: isActive ? 2 : 1, height: 10)
         }
-        .shadow(color: .black.opacity(0.55), radius: 0.75, x: 0, y: 0.5)
+        .shadow(
+            color: quality.decorativeOverlayEffectsEnabled
+                ? .black.opacity(0.55 * quality.shadowOpacityMultiplier)
+                : .clear,
+            radius: quality.decorativeOverlayEffectsEnabled ? 0.75 : 0,
+            x: 0,
+            y: quality.decorativeOverlayEffectsEnabled ? 0.5 : 0
+        )
         .opacity(kind == .exact ? 0.95 : 0.78)
     }
 

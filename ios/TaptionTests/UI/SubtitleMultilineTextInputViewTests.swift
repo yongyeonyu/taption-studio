@@ -73,10 +73,19 @@ struct SubtitleMultilineTextInputViewTests {
     }
 
     @MainActor
-    @Test func escapeKeyCommandSignalsSuppressionWithoutReturnDismiss() {
+    @Test func escapeKeyCommandSignalsCancellationAndHardwareKeyboardActivity() {
         let textView = SubtitleMultilineUITextView(frame: CGRect(x: 0, y: 0, width: 320, height: 40))
         var escapeCount = 0
         var returnCount = 0
+        var hardwareActivityCount = 0
+        let observer = NotificationCenter.default.addObserver(
+            forName: .taptionHardwareKeyboardActivity,
+            object: nil,
+            queue: nil
+        ) { _ in
+            hardwareActivityCount += 1
+        }
+        defer { NotificationCenter.default.removeObserver(observer) }
         textView.onEscapePressed = { escapeCount += 1 }
         textView.onReturnWithoutShift = { returnCount += 1 }
 
@@ -86,6 +95,7 @@ struct SubtitleMultilineTextInputViewTests {
 
         #expect(escapeCount == 1)
         #expect(returnCount == 0)
+        #expect(hardwareActivityCount == 1)
     }
 
     @MainActor

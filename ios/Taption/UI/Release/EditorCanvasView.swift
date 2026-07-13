@@ -13,6 +13,24 @@ extension Notification.Name {
     )
 }
 
+private struct EditorHardwareKeyboardObserverModifier: ViewModifier {
+    let onActivity: (String) -> Void
+    let onDisconnect: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name.GCKeyboardDidConnect)) { _ in
+                onActivity("gc_keyboard_connected")
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name.GCKeyboardDidDisconnect)) { _ in
+                onDisconnect()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .taptionHardwareKeyboardActivity)) { notification in
+                onActivity(notification.userInfo?["source"] as? String ?? "physical_key_press")
+            }
+    }
+}
+
 struct EditorCanvasView: View {
     let playTimePublisher: PassthroughSubject<(currentTime: TimeInterval, currentFrame: Int), Never>
     let statusMessage: String
@@ -852,14 +870,12 @@ struct EditorCanvasView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { notification in
             updateKeyboardHeight(from: notification)
         }
-        .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name.GCKeyboardDidConnect)) { _ in
-            isHardwareKeyboardConnected = true
-            keyboardHeight = 0
-        }
-        .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name.GCKeyboardDidDisconnect)) { _ in
-            isHardwareKeyboardConnected = false
-            keyboardHeight = 0
-        }
+        .modifier(
+            EditorHardwareKeyboardObserverModifier(
+                onActivity: recordHardwareKeyboardActivity,
+                onDisconnect: recordHardwareKeyboardDisconnect
+            )
+        )
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
             handleKeyboardWillHide()
         }
@@ -1039,6 +1055,7 @@ struct EditorCanvasView: View {
     }
 
     private func deleteSelectedSubtitleForKeyboardShortcut() {
+        guard allowsSubtitleTimelineEditingAtCurrentZoom else { return }
         guard let selectedID = selectedSubtitleID else { return }
         onDeleteSubtitleRow(selectedID)
     }
@@ -1049,11 +1066,13 @@ struct EditorCanvasView: View {
     }
 
     private func adjustSelectedSubtitleStartForKeyboardShortcut(push: Bool) {
+        guard allowsSubtitleTimelineEditingAtCurrentZoom else { return }
         guard let selectedID = selectedSubtitleID else { return }
         adjustSegmentStart(segmentID: selectedID, push: push)
     }
 
     private func adjustSelectedSubtitleEndForKeyboardShortcut(push: Bool) {
+        guard allowsSubtitleTimelineEditingAtCurrentZoom else { return }
         guard let selectedID = selectedSubtitleID else { return }
         adjustSegmentEnd(segmentID: selectedID, push: push)
     }
@@ -1199,6 +1218,12 @@ struct EditorCanvasView: View {
             ],
             flush: true
         )
+        if dismissEmptyTimelineEditingOnKeyboardHideIfNeeded(
+            source: "keyboard_notification",
+            notificationHeight: nil
+        ) {
+            return
+        }
         if preserveKeyboardForLockedEditingIfNeeded() {
             keyboardHeight = max(keyboardHeight, KeyboardNavigationOverlayPolicy.simulatedKeyboardHeight)
             keyboardHideBeganWithActiveTextInput = false
@@ -1470,6 +1495,12 @@ struct EditorCanvasView: View {
             keyboardWasVisibleDuringTextEditingSession = false
         }
         guard !suppressKeyboardHideForEscapeIfNeeded() else {
+            return
+        }
+        if dismissEmptyTimelineEditingOnKeyboardHideIfNeeded(
+            source: "keyboard_did_hide",
+            notificationHeight: nil
+        ) {
             return
         }
         if let segmentID = editingTimelineSubtitleID ?? preservedPendingTimelineFocusSegmentID,

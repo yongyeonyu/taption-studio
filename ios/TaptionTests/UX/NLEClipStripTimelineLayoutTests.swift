@@ -272,7 +272,9 @@ struct NLEClipStripTimelineLayoutTests {
 
         #expect(detectorCall.contains("onResolvedBoundary: { frame, boundaryIndex in"))
         #expect(detectorCall.contains("TimelineCutBoundaryCandidate(frame: frame, kind: .exact)"))
-        #expect(detectorCall.contains("autoSplitNLETimelineAtConfirmedCutBoundaries([frame])"))
+        #expect(detectorCall.contains("applyProgressiveClipAnalysisBoundary(frame)"))
+        #expect(detectorCall.contains("subtitle_alignment_published"))
+        #expect(detectorCall.contains("subtitle_source_revision_after"))
         #expect(detectorCall.contains("clip_analysis_boundary_applied_progressively"))
         #expect(detectorCall.contains(#""status": .string("displayed")"#))
 
@@ -281,7 +283,8 @@ struct NLEClipStripTimelineLayoutTests {
             from: "// Progressive callbacks normally applied every split already;",
             to: "self.cutBoundaryDetectionLastStatus ="
         )
-        #expect(completion.contains("autoSplitNLETimelineAtConfirmedCutBoundaries(refinedFrames)"))
+        #expect(completion.contains("autoSplitNLETimelineAtConfirmedCutBoundaries("))
+        #expect(completion.contains("refinedFrames,"))
         #expect(completion.contains("nleTimelineClips.count - initialClipCount"))
     }
 

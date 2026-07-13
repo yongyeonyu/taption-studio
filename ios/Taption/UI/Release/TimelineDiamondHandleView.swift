@@ -436,12 +436,17 @@ struct DiamondHandleView: View {
     @State private var didBeginKeyboardPreservingTouch = false
 
     var body: some View {
+        let quality = AdaptiveResourceGovernor.shared.currentBudget.editorPresentationQuality
         DesktopLikeDiamondView(visualState: diamondVisualState)
             .frame(width: 18, height: 18)
             .scaleEffect(CGFloat(diamondVisualState.scale))
             .shadow(
-                color: Color(diamondVisualState.fill).opacity(diamondShadowOpacity),
-                radius: diamondShadowRadius
+                color: quality.decorativeOverlayEffectsEnabled
+                    ? Color(diamondVisualState.fill).opacity(
+                        diamondShadowOpacity * quality.shadowOpacityMultiplier
+                    )
+                    : .clear,
+                radius: quality.decorativeOverlayEffectsEnabled ? diamondShadowRadius : 0
             )
             .frame(
                 width: BoundaryHandleInteractionTuning.touchTargetSize,

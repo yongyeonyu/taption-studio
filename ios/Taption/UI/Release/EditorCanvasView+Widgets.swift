@@ -380,6 +380,7 @@ extension EditorCanvasView {
                 subtitleStyleSettings: effectiveSubtitleStyleSettings,
                 isPremiumActive: isPremiumActive,
                 showsSpeakerIcon: featureAccessSnapshot.speakerSettings.isVisible,
+                allowsEditing: allowsSubtitleTimelineEditingAtCurrentZoom,
                 onSelectSubtitle: { segmentID in
                     selectSubtitleFromEditor(segmentID)
                 },

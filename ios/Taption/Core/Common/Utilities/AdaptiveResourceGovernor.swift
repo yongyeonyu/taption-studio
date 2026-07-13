@@ -9,6 +9,10 @@ import UIKit
 /// Snapshot of the live device signals the adaptive budget is decided from.
 nonisolated struct AdaptiveResourceSignals: Equatable, Sendable {
     var activeProcessorCount: Int
+    /// Hardware/device baseline. Thermal, power and memory constraints are
+    /// applied independently so presentation quality can recover when the
+    /// transient signal clears.
+    var performanceTier: DevicePerformanceTier = .high
     var thermalState: ProcessInfo.ThermalState
     var lowPowerModeEnabled: Bool
     /// "normal" / "warning" / "critical" — `PlaybackResourceSample.pressureStage`
@@ -35,6 +39,19 @@ nonisolated enum AdaptiveCacheSheddingLevel: Int, Comparable, Sendable {
     }
 }
 
+/// Editor-only presentation budget. It never changes subtitle/project/export
+/// truth and deliberately has no frame-rate field: refresh stays at the device
+/// maximum while detail and decorative work step down.
+nonisolated struct AdaptiveEditorPresentationQuality: Equatable, Sendable {
+    let effectiveTier: DevicePerformanceTier
+    let renderScale: Double
+    let timelineLODCoalescingMultiplier: Double
+    let decorativeOverlayEffectsEnabled: Bool
+    let shadowOpacityMultiplier: Double
+    let preferredWaveformResolution: EditorInterfaceSettings.WaveformResolution
+    let preservesMaximumRefreshRate: Bool
+}
+
 // MARK: - Budget
 
 /// The live resource budget background pipelines and caches read.
@@ -50,6 +67,7 @@ nonisolated struct AdaptiveResourceBudget: Equatable, Sendable {
     /// reading, so the byte budget shrinks as the device fills up.
     let cacheBudgetFraction: Double
     let cacheSheddingLevel: AdaptiveCacheSheddingLevel
+    let editorPresentationQuality: AdaptiveEditorPresentationQuality
 }
 
 nonisolated enum BackgroundMediaWorkKind: String, Sendable {
@@ -147,8 +165,66 @@ nonisolated enum AdaptiveResourceBudgetPolicy {
             analysisWorkerCount: workers,
             analysisTaskPriority: priority,
             cacheBudgetFraction: cacheFraction,
-            cacheSheddingLevel: shedding
+            cacheSheddingLevel: shedding,
+            editorPresentationQuality: editorPresentationQuality(for: signals)
         )
+    }
+
+    static func editorPresentationQuality(
+        for signals: AdaptiveResourceSignals
+    ) -> AdaptiveEditorPresentationQuality {
+        let stage = normalizedMemoryStage(signals.memoryPressureStage)
+        var tier = signals.performanceTier
+        if signals.lowPowerModeEnabled
+            || signals.thermalState == .serious
+            || signals.thermalState == .critical
+            || stage == "critical" {
+            tier = .low
+        } else if signals.thermalState == .fair || stage == "warning" {
+            tier = downgradedTier(tier)
+        }
+
+        switch tier {
+        case .high:
+            return AdaptiveEditorPresentationQuality(
+                effectiveTier: .high,
+                renderScale: 1,
+                timelineLODCoalescingMultiplier: 1,
+                decorativeOverlayEffectsEnabled: true,
+                shadowOpacityMultiplier: 1,
+                preferredWaveformResolution: .high,
+                preservesMaximumRefreshRate: true
+            )
+        case .medium:
+            return AdaptiveEditorPresentationQuality(
+                effectiveTier: .medium,
+                renderScale: 0.85,
+                timelineLODCoalescingMultiplier: 1.5,
+                decorativeOverlayEffectsEnabled: false,
+                shadowOpacityMultiplier: 0.45,
+                preferredWaveformResolution: .standard,
+                preservesMaximumRefreshRate: true
+            )
+        case .low:
+            return AdaptiveEditorPresentationQuality(
+                effectiveTier: .low,
+                renderScale: 0.70,
+                timelineLODCoalescingMultiplier: 2,
+                decorativeOverlayEffectsEnabled: false,
+                shadowOpacityMultiplier: 0,
+                preferredWaveformResolution: .low,
+                preservesMaximumRefreshRate: true
+            )
+        }
+    }
+
+    private static func downgradedTier(_ tier: DevicePerformanceTier) -> DevicePerformanceTier {
+        switch tier {
+        case .high:
+            return .medium
+        case .medium, .low:
+            return .low
+        }
     }
 
     static func normalizedMemoryStage(_ raw: String) -> String {
@@ -395,8 +471,10 @@ nonisolated final class AdaptiveResourceGovernor: @unchecked Sendable {
         isAppActive: Bool
     ) -> AdaptiveResourceSignals {
         let processInfo = ProcessInfo.processInfo
+        let performanceTier = DeviceResourceManager.currentProfile().performanceTier
         return AdaptiveResourceSignals(
             activeProcessorCount: processInfo.activeProcessorCount,
+            performanceTier: performanceTier,
             thermalState: forcedThermalState ?? processInfo.thermalState,
             lowPowerModeEnabled: processInfo.isLowPowerModeEnabled,
             memoryPressureStage: forcedMemoryStage
@@ -415,6 +493,7 @@ nonisolated final class AdaptiveResourceGovernor: @unchecked Sendable {
         )
         refreshSignals { signals in
             signals.activeProcessorCount = sampled.activeProcessorCount
+            signals.performanceTier = sampled.performanceTier
             signals.thermalState = sampled.thermalState
             signals.lowPowerModeEnabled = sampled.lowPowerModeEnabled
             signals.memoryPressureStage = sampled.memoryPressureStage
@@ -442,6 +521,14 @@ nonisolated final class AdaptiveResourceGovernor: @unchecked Sendable {
         if transition.new.cacheSheddingLevel > transition.old.cacheSheddingLevel {
             dispatchShedding(transition.new.cacheSheddingLevel)
         }
+        if transition.new.editorPresentationQuality != transition.old.editorPresentationQuality {
+            DispatchQueue.main.async {
+                NotificationCenter.default.post(
+                    name: .taptionAdaptiveEditorPresentationQualityDidChange,
+                    object: nil
+                )
+            }
+        }
         logBudget(reason: "signal_change")
     }
 
@@ -459,6 +546,28 @@ nonisolated final class AdaptiveResourceGovernor: @unchecked Sendable {
                 ),
                 "cache_budget_fraction": .double(snapshot.budget.cacheBudgetFraction),
                 "cache_shedding_level": .int(snapshot.budget.cacheSheddingLevel.rawValue),
+                "device_performance_tier": .string(snapshot.signals.performanceTier.rawValue),
+                "editor_presentation_tier": .string(
+                    snapshot.budget.editorPresentationQuality.effectiveTier.rawValue
+                ),
+                "editor_render_scale": .double(
+                    snapshot.budget.editorPresentationQuality.renderScale
+                ),
+                "timeline_lod_coalescing_multiplier": .double(
+                    snapshot.budget.editorPresentationQuality.timelineLODCoalescingMultiplier
+                ),
+                "decorative_overlay_effects_enabled": .bool(
+                    snapshot.budget.editorPresentationQuality.decorativeOverlayEffectsEnabled
+                ),
+                "shadow_opacity_multiplier": .double(
+                    snapshot.budget.editorPresentationQuality.shadowOpacityMultiplier
+                ),
+                "waveform_resolution": .string(
+                    snapshot.budget.editorPresentationQuality.preferredWaveformResolution.rawValue
+                ),
+                "preserves_maximum_refresh_rate": .bool(
+                    snapshot.budget.editorPresentationQuality.preservesMaximumRefreshRate
+                ),
                 "memory_pressure_stage": .string(snapshot.signals.memoryPressureStage),
                 "thermal_state": .int(Int(snapshot.signals.thermalState.rawValue)),
                 "low_power_mode": .bool(snapshot.signals.lowPowerModeEnabled),
@@ -471,4 +580,10 @@ nonisolated final class AdaptiveResourceGovernor: @unchecked Sendable {
         )
     }
 
+}
+
+extension Notification.Name {
+    static let taptionAdaptiveEditorPresentationQualityDidChange = Notification.Name(
+        "TaptionAdaptiveEditorPresentationQualityDidChange"
+    )
 }

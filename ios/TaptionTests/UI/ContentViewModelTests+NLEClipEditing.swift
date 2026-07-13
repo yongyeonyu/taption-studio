@@ -1426,6 +1426,114 @@ extension ContentViewModelTests {
         #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [30, 75, 120])
     }
 
+    @Test func progressiveCutBoundarySplitsAndPublishesSubtitleAlignmentImmediately() {
+        let model = ContentViewModel(previewMode: false)
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Progressive subtitles.mov",
+            duration: 4,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        model.subtitles = [
+            SubtitleSegment(
+                index: 1,
+                start: FrameClockSync.time(for: 30, fps: 30),
+                end: FrameClockSync.time(for: 58, fps: 30),
+                text: "left"
+            ),
+            SubtitleSegment(
+                index: 2,
+                start: FrameClockSync.time(for: 62, fps: 30),
+                end: FrameClockSync.time(for: 90, fps: 30),
+                text: "right"
+            )
+        ]
+        let revisionBefore = model.subtitleSourceRevision
+
+        let result = model.applyProgressiveClipAnalysisBoundary(60)
+
+        #expect(result.splitCount == 1)
+        #expect(!result.reconciledExistingClipBoundary)
+        #expect(result.fallbackSnappedSubtitleEdgeCount == 0)
+        #expect(result.didPublishSubtitleAlignment)
+        #expect(result.subtitleSourceRevisionAfter > revisionBefore)
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [60, 120])
+
+        let documentRanges = model.subtitles.map {
+            FrameClockSync.segmentFrameRange(for: $0, fps: 30)
+        }
+        #expect(documentRanges == [30...60, 60...90])
+        let displayedRanges = model.timelineSubtitles
+            .filter { !$0.isGap }
+            .map { FrameClockSync.segmentFrameRange(for: $0, fps: 30) }
+        #expect(displayedRanges == documentRanges)
+    }
+
+    @Test func progressiveCutBoundaryRealignsLateSubtitleSnapshotAndPublishesDisplayImmediately() throws {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Late subtitles.mov",
+            duration: 4,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+        let clipID = try #require(model.nleTimelineClips.first?.id)
+        #expect(model.splitNLEClip(clipID, atFrame: 60))
+
+        let leftID = UUID()
+        let rightID = UUID()
+        model.subtitles = [
+            SubtitleSegment(
+                id: leftID,
+                index: 1,
+                start: FrameClockSync.time(for: 30, fps: 30),
+                end: FrameClockSync.time(for: 58, fps: 30),
+                text: "left"
+            ),
+            SubtitleSegment(
+                id: rightID,
+                index: 2,
+                start: FrameClockSync.time(for: 62, fps: 30),
+                end: FrameClockSync.time(for: 90, fps: 30),
+                text: "right"
+            )
+        ]
+        let revisionBefore = model.subtitleSourceRevision
+
+        let result = model.applyProgressiveClipAnalysisBoundary(60)
+
+        #expect(result.splitCount == 0)
+        #expect(result.reconciledExistingClipBoundary)
+        #expect(result.fallbackSnappedSubtitleEdgeCount == 2)
+        #expect(result.didPublishSubtitleAlignment)
+        #expect(result.subtitleSourceRevisionBefore == revisionBefore)
+        #expect(result.subtitleSourceRevisionAfter > revisionBefore)
+
+        let documentRanges = model.subtitles.map {
+            FrameClockSync.segmentFrameRange(for: $0, fps: 30)
+        }
+        #expect(documentRanges == [30...60, 60...90])
+
+        let displayedRanges = model.timelineSubtitles
+            .filter { !$0.isGap }
+            .map { FrameClockSync.segmentFrameRange(for: $0, fps: 30) }
+        #expect(displayedRanges == documentRanges)
+        #expect(recorder.events.contains { event, fields in
+            event == "clip_analysis_subtitle_alignment_published_progressively"
+                && fields["boundary_frame"] == .int(60)
+                && fields["reconciled_existing_clip_boundary"] == .bool(true)
+                && fields["fallback_snapped_subtitle_edge_count"] == .int(2)
+                && fields["subtitle_alignment_published"] == .bool(true)
+                && fields["display_status"] == .string("published")
+                && fields["status"] == .string("displayed")
+        })
+    }
+
     @Test func progressiveCutBatchDefersHeavyMediaRefreshAndRegistersOneUndo() {
         let recorder = AutomationEventRecorder()
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in

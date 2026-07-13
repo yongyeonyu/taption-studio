@@ -550,9 +550,15 @@ nonisolated enum SegmentTimelineLowZoomLODWiring {
 
     /// Blocks narrower than one device pixel are merged (lever E);
     /// first-wiring value, device lane tunes.
-    static func coalescingMinRenderWidth(displayScale: CGFloat) -> CGFloat {
+    static func coalescingMinRenderWidth(
+        displayScale: CGFloat,
+        lodCoalescingMultiplier: CGFloat = 1
+    ) -> CGFloat {
         let scale = displayScale.isFinite && displayScale > 0 ? displayScale : 1
-        return 1 / scale
+        let multiplier = lodCoalescingMultiplier.isFinite
+            ? max(1, lodCoalescingMultiplier)
+            : 1
+        return multiplier / scale
     }
 
     /// LOD-transformed copy of the static render blocks: x-edges snapped
@@ -562,7 +568,8 @@ nonisolated enum SegmentTimelineLowZoomLODWiring {
     static func staticRenderBlocks(
         renderBlocks: [SegmentTimelineRenderBlock],
         displayScale: CGFloat,
-        disablesCoalescing: Bool
+        disablesCoalescing: Bool,
+        lodCoalescingMultiplier: CGFloat = 1
     ) -> [SegmentTimelineRenderBlock] {
         guard !renderBlocks.isEmpty else { return renderBlocks }
         let scale = displayScale.isFinite && displayScale > 0 ? displayScale : 1
@@ -588,7 +595,10 @@ nonisolated enum SegmentTimelineLowZoomLODWiring {
         }
         let aggregates = SegmentTimelineLowZoomBlockCoalescingPolicy.coalesce(
             blocks: signatureBlocks,
-            minRenderWidth: coalescingMinRenderWidth(displayScale: scale)
+            minRenderWidth: coalescingMinRenderWidth(
+                displayScale: scale,
+                lodCoalescingMultiplier: lodCoalescingMultiplier
+            )
         )
         guard aggregates.count < quantized.count else { return quantized }
 

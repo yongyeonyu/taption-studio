@@ -11,13 +11,11 @@ nonisolated enum TimelineRenderPerformanceTuning {
     nonisolated static let defaultUsesSubtitleStaticRenderDiagnosticsLogging = true
     nonisolated static let defaultUsesAsyncWaveformCanvas = false
     nonisolated static let defaultUsesAsyncTimelineRulerCanvas = false
-    nonisolated static let postSTTPlaybackRenderClockDisplayFPS = 30
     nonisolated static let postSTTPlaybackRenderClockStartDelay: TimeInterval = 0
     nonisolated static let postSTTPlaybackVisualActivationDelay: TimeInterval = 0
 
     private static let deferralStateLock = NSLock()
     nonisolated(unsafe) private static var subtitleStaticRenderDiagnosticsSuppressedUntilUptime: TimeInterval = 0
-    nonisolated(unsafe) private static var playbackRenderClockThrottledUntilUptime: TimeInterval = 0
     nonisolated(unsafe) private static var playbackRenderClockDeferredUntilUptime: TimeInterval = 0
     nonisolated(unsafe) private static var playbackTimeUpdatesDeferredUntilUptime: TimeInterval = 0
 
@@ -48,15 +46,6 @@ nonisolated enum TimelineRenderPerformanceTuning {
         deferralStateLock.lock()
         subtitleStaticRenderDiagnosticsSuppressedUntilUptime = max(
             subtitleStaticRenderDiagnosticsSuppressedUntilUptime,
-            uptime
-        )
-        deferralStateLock.unlock()
-    }
-
-    nonisolated static func throttlePlaybackRenderClock(until uptime: TimeInterval) {
-        deferralStateLock.lock()
-        playbackRenderClockThrottledUntilUptime = max(
-            playbackRenderClockThrottledUntilUptime,
             uptime
         )
         deferralStateLock.unlock()
@@ -100,16 +89,12 @@ nonisolated enum TimelineRenderPerformanceTuning {
 
     nonisolated static func playbackRenderClockDisplayFPS(
         baseDisplayFPS: Int,
-        now: TimeInterval = ProcessInfo.processInfo.systemUptime
+        now _: TimeInterval = ProcessInfo.processInfo.systemUptime
     ) -> Int {
-        let normalizedBase = max(1, baseDisplayFPS)
-        deferralStateLock.lock()
-        let throttledUntil = playbackRenderClockThrottledUntilUptime
-        deferralStateLock.unlock()
-        guard now < throttledUntil else {
-            return normalizedBase
-        }
-        return max(1, min(normalizedBase, postSTTPlaybackRenderClockDisplayFPS))
+        // Runtime optimization must preserve the device's refresh ceiling.
+        // Reduce presentation detail and offscreen work instead of installing
+        // a software 30-fps cap after recognition.
+        return max(1, baseDisplayFPS)
     }
 
     nonisolated static let usesAsyncWaveformCanvas = boolValue(
@@ -122,11 +107,30 @@ nonisolated enum TimelineRenderPerformanceTuning {
         defaultValue: defaultUsesAsyncTimelineRulerCanvas
     )
 
-    nonisolated static let subtitleRenderWindowMarginFactor = doubleValue(
+    private nonisolated static let baseSubtitleRenderWindowMarginFactor = doubleValue(
         name: "AISS_SUBTITLE_RENDER_MARGIN_FACTOR",
         defaultValue: 0.28,
         range: 0.2...0.8
     )
+
+    nonisolated static var subtitleRenderWindowMarginFactor: Double {
+        let renderScale = AdaptiveResourceGovernor.shared.currentBudget
+            .editorPresentationQuality
+            .renderScale
+        return resolvedSubtitleRenderWindowMarginFactor(
+            baseFactor: baseSubtitleRenderWindowMarginFactor,
+            renderScale: renderScale
+        )
+    }
+
+    nonisolated static func resolvedSubtitleRenderWindowMarginFactor(
+        baseFactor: Double,
+        renderScale: Double
+    ) -> Double {
+        let normalizedBase = baseFactor.isFinite ? min(0.8, max(0.2, baseFactor)) : 0.28
+        let normalizedScale = renderScale.isFinite ? min(1, max(0.5, renderScale)) : 1
+        return max(0.2, normalizedBase * normalizedScale)
+    }
 
     nonisolated static let waveformColumnMode: WaveformColumnMode = {
         guard let rawValue = environmentValue("AISS_WAVEFORM_COLUMNS_MODE"),

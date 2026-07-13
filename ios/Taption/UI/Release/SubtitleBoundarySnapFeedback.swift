@@ -318,6 +318,7 @@ struct SubtitleBoundarySnapFeedbackView: View {
     let bottomY: CGFloat
 
     var body: some View {
+        let quality = AdaptiveResourceGovernor.shared.currentBudget.editorPresentationQuality
         let height = max(1, bottomY - topY)
         let accent = Color(red: 1.0, green: 0.08, blue: 0.12).opacity(0.94)
         Path { path in
@@ -330,7 +331,14 @@ struct SubtitleBoundarySnapFeedbackView: View {
         )
         .frame(width: 2, height: height)
         .position(x: xPosition, y: topY + height / 2)
-        .shadow(color: accent.opacity(0.45), radius: 1.5, x: 0, y: 0)
+        .shadow(
+            color: quality.decorativeOverlayEffectsEnabled
+                ? accent.opacity(0.45 * quality.shadowOpacityMultiplier)
+                : .clear,
+            radius: quality.decorativeOverlayEffectsEnabled ? 1.5 : 0,
+            x: 0,
+            y: 0
+        )
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }

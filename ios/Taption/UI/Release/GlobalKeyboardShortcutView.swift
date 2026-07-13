@@ -1,6 +1,12 @@
 import SwiftUI
 import UIKit
 
+extension Notification.Name {
+    static let taptionHardwareKeyboardActivity = Notification.Name(
+        "com.taption.app.hardware-keyboard-activity"
+    )
+}
+
 struct GlobalKeyboardShortcutView: UIViewRepresentable {
     let isEditing: Bool
     let editorModeDescription: String
@@ -245,6 +251,7 @@ final class GlobalKeyboardShortcutResponder: UIView {
     }
 
     @objc private func spacebarPressed() {
+        publishHardwareKeyboardActivity(source: "space_key_command")
         logFirstResponderProbe(trigger: "space_key_command")
         logKeyboardInput(keyName: "space", keyCode: nil, modifiers: [], phase: "pressed")
         guard !isEditingText else {
@@ -365,6 +372,7 @@ final class GlobalKeyboardShortcutResponder: UIView {
         keyCode: UIKeyboardHIDUsage,
         modifiers: UIKeyModifierFlags
     ) -> GlobalKeyboardShortcutDispatchResult {
+        publishHardwareKeyboardActivity(source: "shortcut_press")
         logFirstResponderProbe(trigger: "presses_began")
         logKeyboardInput(
             keyName: keyName,
@@ -389,6 +397,14 @@ final class GlobalKeyboardShortcutResponder: UIView {
 
         applyShortcutRouteResult(result, keyCode: keyCode, modifiers: modifiers)
         return result
+    }
+
+    private func publishHardwareKeyboardActivity(source: String) {
+        NotificationCenter.default.post(
+            name: .taptionHardwareKeyboardActivity,
+            object: nil,
+            userInfo: ["source": source]
+        )
     }
 
     private func applyShortcutRouteResult(

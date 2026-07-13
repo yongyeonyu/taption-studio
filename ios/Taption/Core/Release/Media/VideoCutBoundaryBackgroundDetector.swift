@@ -763,7 +763,7 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
             var samples: [VideoCutBoundaryDetectionSample] = []
             samples.reserveCapacity(Int((duration * fps).rounded()) + 16)
             var lastReportedProgressPercent = -1
-            while let sampleBuffer = output.copyNextSampleBuffer() {
+            while !Task.isCancelled, let sampleBuffer = output.copyNextSampleBuffer() {
                 guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { continue }
                 let seconds = CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds
                 guard seconds.isFinite else { continue }
@@ -784,6 +784,13 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
                         onProgress(min(1, max(0, seconds / duration)))
                     }
                 }
+                if samples.count.isMultiple(of: 120) {
+                    await Task.yield()
+                }
+            }
+            guard !Task.isCancelled else {
+                reader.cancelReading()
+                return nil
             }
             guard reader.status == .completed, samples.count >= 2 else {
                 reader.cancelReading()

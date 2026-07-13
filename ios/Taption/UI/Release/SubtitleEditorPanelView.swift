@@ -31,6 +31,7 @@ struct SubtitleEditorPanelView: View {
     let subtitleStyleSettings: SubtitleStyleSettings
     let isPremiumActive: Bool
     let showsSpeakerIcon: Bool
+    let allowsEditing: Bool
     let onSelectSubtitle: (UUID) -> Void
     let onAssignNextSpeaker: (UUID, Int?, Int?) -> Void
     let onEditText: (UUID, String) -> Void
@@ -236,6 +237,7 @@ struct SubtitleEditorPanelView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("panel.subtitle_editor")
+        .accessibilityValue(allowsEditing ? "Editing enabled" : "Read only. Zoom to the triangle scale to edit")
     }
 
     @ViewBuilder
@@ -273,6 +275,7 @@ struct SubtitleEditorPanelView: View {
             onContextAction: onSegmentContextAction
         )
         .id(segment.id)
+        .allowsHitTesting(allowsEditing)
     }
 
     @ViewBuilder

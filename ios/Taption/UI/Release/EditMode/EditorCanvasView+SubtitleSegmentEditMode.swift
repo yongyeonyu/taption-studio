@@ -2,6 +2,16 @@ import CoreGraphics
 import SwiftUI
 
 extension EditorCanvasView {
+    var allowsSubtitleTimelineEditingAtCurrentZoom: Bool {
+        let duration = videoState.duration > 0
+            ? videoState.duration
+            : Double(max(timelineTotalFrames, 1)) / max(videoState.normalizedFPS, 0.001)
+        return timelineZoomState.allowsTimelineEditing(
+            totalDuration: duration,
+            detailWindowDuration: editorInterfaceSettings.zoomWindowDurationSeconds
+        )
+    }
+
     func beginTimelineSubtitleTextEditing(_ segmentID: UUID) {
         beginTimelineSubtitleTextEditing(
             segmentID,
@@ -15,6 +25,7 @@ extension EditorCanvasView {
         syncPlayback: Bool,
         recenterSelection: Bool
     ) {
+        guard allowsSubtitleTimelineEditingAtCurrentZoom else { return }
         focusSubtitleSliceEditTarget(source: "subtitle_text_edit")
         beginSubtitleTextEditingCommon(
             segmentID,

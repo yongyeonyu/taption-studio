@@ -470,10 +470,7 @@ extension ContentViewModel {
                                 totalFrames: totalFrames
                             )
                             self.refreshCutBoundaryUnsavedChanges()
-                            let splitCount = self.autoSplitNLETimelineAtConfirmedCutBoundaries(
-                                [frame],
-                                defersExpensiveMediaRefresh: true
-                            )
+                            let boundaryApplication = self.applyProgressiveClipAnalysisBoundary(frame)
                             self.logAutomation(
                                 "clip_analysis_boundary_applied_progressively",
                                 fields: [
@@ -482,8 +479,17 @@ extension ContentViewModel {
                                     "boundary_index": .int(boundaryIndex),
                                     "timeline_frame": .int(frame),
                                     "timeline_sec": .double(Double(frame) / fps),
-                                    "split_applied": .bool(splitCount > 0),
+                                    "split_applied": .bool(boundaryApplication.splitCount > 0),
                                     "clip_count_after": .int(self.nleTimelineClips.count),
+                                    "subtitle_alignment_published": .bool(
+                                        boundaryApplication.didPublishSubtitleAlignment
+                                    ),
+                                    "subtitle_source_revision_after": .int(
+                                        boundaryApplication.subtitleSourceRevisionAfter
+                                    ),
+                                    "reconciled_existing_clip_boundary": .bool(
+                                        boundaryApplication.reconciledExistingClipBoundary
+                                    ),
                                     "status": .string("displayed")
                                 ]
                             )

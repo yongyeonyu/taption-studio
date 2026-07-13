@@ -50,6 +50,13 @@ struct TaptionApp: App {
         // Real-time memory/core budget governor (owner mandate: smart adaptive
         // resource usage). Starts the kernel pressure/thermal observers once.
         AdaptiveResourceGovernor.shared.start()
+        AdaptiveResourceGovernor.shared.register(cacheTrimLabel: "waveform_memory_caches") { level in
+            guard level != .none else { return }
+            Task {
+                await WaveformAsyncLoader.purgeMemoryCaches()
+                await WaveformSpeechRegionAsyncLoader.purgeMemoryCaches()
+            }
+        }
 
         let resourceProfile = DeviceResourceManager.currentProfile()
         AutomationLogger.shared.log(

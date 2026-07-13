@@ -20,6 +20,37 @@ nonisolated struct WhisperKitRecognitionComputePolicy: Equatable, Sendable {
     let textDecoderCompute: String
 }
 
+nonisolated enum WhisperKitRecognitionComputeMode: Equatable, Sendable {
+    /// Auto Caption is registered as continued processing before model load and
+    /// may enter the background in the middle of a Core ML window. Model compute
+    /// units cannot be changed safely after the window starts, so the shipping
+    /// runtime must avoid GPU work for the entire recognition session unless a
+    /// future provisioning profile explicitly adds Background GPU Access.
+    case continuedAnalysisSafe
+
+    var policy: WhisperKitRecognitionComputePolicy {
+        switch self {
+        case .continuedAnalysisSafe:
+            return WhisperKitRecognitionComputePolicy(
+                melCompute: "cpu_and_neural_engine",
+                audioEncoderCompute: "cpu_and_neural_engine",
+                textDecoderCompute: "cpu_and_neural_engine"
+            )
+        }
+    }
+
+    func modelComputeOptions() -> ModelComputeOptions {
+        switch self {
+        case .continuedAnalysisSafe:
+            return ModelComputeOptions(
+                melCompute: .cpuAndNeuralEngine,
+                audioEncoderCompute: .cpuAndNeuralEngine,
+                textDecoderCompute: .cpuAndNeuralEngine
+            )
+        }
+    }
+}
+
 actor WhisperKitRecognitionRuntime {
     nonisolated static let modelInstallInfoFilename = "taption-model-install.json"
 
@@ -27,11 +58,9 @@ actor WhisperKitRecognitionRuntime {
     private var cachedModelFolderPath: String?
     private var cachedWhisperKit: WhisperKit?
 
-    nonisolated static let acceleratedComputePolicy = WhisperKitRecognitionComputePolicy(
-        melCompute: "cpu_and_gpu",
-        audioEncoderCompute: "cpu_and_neural_engine",
-        textDecoderCompute: "cpu_and_neural_engine"
-    )
+    nonisolated static let recognitionComputeMode =
+        WhisperKitRecognitionComputeMode.continuedAnalysisSafe
+    nonisolated static let recognitionComputePolicy = recognitionComputeMode.policy
 
     init(store: WhisperRecognitionModelStore = WhisperRecognitionModelStore()) {
         self.store = store
@@ -645,7 +674,7 @@ actor WhisperKitRecognitionRuntime {
     private func makeWhisperKit(modelFolder: URL) async throws -> WhisperKit {
         let config = WhisperKitConfig(
             modelFolder: modelFolder.path,
-            computeOptions: Self.acceleratedComputeOptions(),
+            computeOptions: Self.recognitionComputeMode.modelComputeOptions(),
             verbose: false,
             logLevel: .error,
             prewarm: false,
@@ -654,14 +683,6 @@ actor WhisperKitRecognitionRuntime {
             useBackgroundDownloadSession: false
         )
         return try await WhisperKit(config)
-    }
-
-    private nonisolated static func acceleratedComputeOptions() -> ModelComputeOptions {
-        ModelComputeOptions(
-            melCompute: .cpuAndGPU,
-            audioEncoderCompute: .cpuAndNeuralEngine,
-            textDecoderCompute: .cpuAndNeuralEngine
-        )
     }
 
     private nonisolated static func progressiveBatchWindowCount(

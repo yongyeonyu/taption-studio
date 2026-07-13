@@ -727,9 +727,13 @@ enum WaveformSpeechRegionAsyncLoader {
     }
 
     nonisolated static func resetSpeechRegionCachesForTesting(includeDisk: Bool = true) async {
-        await WaveformAsyncSpeechRegionMemoizer.shared.removeAll()
+        await purgeMemoryCaches()
         if includeDisk {
             WaveformSpeechRegionDiskCache.removeAll()
         }
+    }
+
+    nonisolated static func purgeMemoryCaches() async {
+        await WaveformAsyncSpeechRegionMemoizer.shared.removeAll()
     }
 }

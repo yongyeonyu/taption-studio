@@ -62,7 +62,7 @@ enum HelpContent {
                 ),
                 (
                     imageName: "help_getting_started_waveform_loaded",
-                    description: "영상을 불러오면 파형이 자동으로 그려집니다. 오디오가 없는 영상은 룰러와 자막 세그먼트만으로 편집할 수 있습니다."
+                    description: "영상을 불러오면 파형이 자동으로 그려집니다. 오디오가 없는 영상은 룰러와 자막 세그먼트만으로 편집할 수 있습니다. 기기 상태가 바뀌면 원본과 내보내기 품질은 유지하면서 편집 화면의 세부 표현만 자동 조절합니다."
                 ),
                 (
                     imageName: "help_getting_started_video_playback",
@@ -93,7 +93,7 @@ enum HelpContent {
                 ),
                 (
                     imageName: "help_timeline_fit_presets",
-                    description: "세모 아이콘은 화면 너비를 8초 기준으로 맞추고, 네모 아이콘은 전체 자막이 한 화면에 들어오도록 가로 배율을 자동 조정합니다."
+                    description: "세모 아이콘은 화면 너비를 8초 기준으로 맞춥니다. 자막 편집은 이 세모 배율부터 최대 확대까지만 가능하며, 더 축소된 구간과 네모 아이콘의 전체 보기는 재생·탐색용 보기 전용입니다."
                 ),
                 (
                     imageName: "help_timeline_touch_zoom",
@@ -140,7 +140,7 @@ enum HelpContent {
                 ),
                 (
                     imageName: "help_subtitle_keyboard_shortcuts",
-                    description: "외부 키보드에서는 스페이스바로 재생·정지, F2로 편집 모드 진입, 좌우 방향키로 프레임 이동, 상하 방향키로 이전·다음 자막 이동을 합니다. Control·Shift+좌우로 시작점을, Option·Alt+좌우로 끝점을 조절하고, Tab으로 가장 가까운 경계를 플레이헤드에 맞춥니다."
+                    description: "외부 키보드에서는 일반 화면 배치를 유지한 채 편집합니다. 스페이스바로 재생·정지, F2로 편집 모드 진입, ESC로 편집 취소, 좌우 방향키로 프레임 이동, 상하 방향키로 이전·다음 자막 이동을 합니다. Control·Shift+좌우로 시작점을, Option·Alt+좌우로 끝점을 조절하고, Tab으로 가장 가까운 경계를 플레이헤드에 맞춥니다. 소프트웨어 키보드의 숨기기 버튼은 자막이 없는 편집 상태에서도 키보드와 편집 포커스를 함께 닫습니다."
                 ),
                 (
                     imageName: "help_subtitle_undo_redo",
@@ -171,7 +171,7 @@ enum HelpContent {
                 ),
                 (
                     imageName: "help_clip_magnetic_snap",
-                    description: "컷 경계는 자석 스냅 대상이라 플레이헤드 스크럽과 자막 경계 드래그가 자동으로 달라붙습니다. 컷분석의 \"자막 자동 스냅\"을 켜면 근처 자막이 경계에 맞춰 정렬됩니다."
+                    description: "컷 경계는 자석 스냅 대상이라 플레이헤드 스크럽과 자막 경계 드래그가 자동으로 달라붙습니다. 컷분석의 \"자막 자동 스냅\"을 켜면 찾은 경계마다 근처 자막이 즉시 정렬되어 화면에 표시됩니다."
                 )
             ]
         ),
@@ -198,7 +198,7 @@ enum HelpContent {
                 ),
                 (
                     imageName: "help_speech_cut_precision",
-                    description: "컷분석 정밀도(−10~+10)는 낮을수록 굵직한 컷만 빠르게, 높을수록 더 많은 컷을 꼼꼼하게 찾습니다. 분석은 백그라운드로 실행되어 그동안 자막 편집을 계속할 수 있습니다."
+                    description: "컷분석 정밀도(−10~+10)는 낮을수록 굵직한 컷만 빠르게, 높을수록 더 많은 컷을 꼼꼼하게 찾습니다. 컷분석과 자동 자막은 GPU 권한 없이도 동작하는 백그라운드 호환 처리로 계속되며, 앱을 강제 종료하면 중단됩니다."
                 ),
                 (
                     imageName: "help_speech_vad_options",

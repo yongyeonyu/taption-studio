@@ -646,6 +646,19 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
             && !hasPendingSubtitleEditorTransfer
     }
 
+    /// When there are no document-backed subtitle rows, the editor may still
+    /// expose a synthetic full-duration gap in `editorSubtitles`. That gap has
+    /// no timeline text view to acquire focus, so retention must not re-open a
+    /// software keyboard that the user explicitly hid.
+    static func shouldDismissEmptyTimelineEditingOnKeyboardHide(
+        timelineSubtitleCount: Int,
+        editingSubtitleEditorID: UUID?,
+        editingTimelineSubtitleID: UUID?
+    ) -> Bool {
+        timelineSubtitleCount == 0
+            && (editingSubtitleEditorID != nil || editingTimelineSubtitleID != nil)
+    }
+
     static func shouldPreserveKeyboardHideForNavigationFocus(
         isKeyboardRetentionActive: Bool,
         isBlockingFocusAcquisitionForKeyboardHide: Bool,

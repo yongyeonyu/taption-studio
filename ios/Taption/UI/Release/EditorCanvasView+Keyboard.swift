@@ -483,6 +483,12 @@ extension EditorCanvasView {
             if suppressKeyboardHideForEscapeIfNeeded() {
                 return
             }
+            if dismissEmptyTimelineEditingOnKeyboardHideIfNeeded(
+                source: "keyboard_frame_missing",
+                notificationHeight: nil
+            ) {
+                return
+            }
             if preservePendingTimelineFocusAcquisitionKeyboardCollapse(
                 source: "keyboard_frame_missing",
                 notificationHeight: nil
@@ -506,6 +512,13 @@ extension EditorCanvasView {
                 fields: ["notification_keyboard_height": .double(Double(height))],
                 flush: true
             )
+            return
+        }
+        if height <= 80,
+           dismissEmptyTimelineEditingOnKeyboardHideIfNeeded(
+            source: "keyboard_frame",
+            notificationHeight: height
+           ) {
             return
         }
         if height <= 80,
@@ -599,6 +612,12 @@ extension EditorCanvasView {
     }
 
     func dismissEditingForKeyboardFrameHideIfNeeded() {
+        if dismissEmptyTimelineEditingOnKeyboardHideIfNeeded(
+            source: "keyboard_frame_hide_dismiss_check",
+            notificationHeight: keyboardHeight
+        ) {
+            return
+        }
         if let segmentID = editingTimelineSubtitleID ?? preservedPendingTimelineFocusSegmentID,
            preserveRecentTimelineFocusGraceKeyboardCollapse(
             segmentID: segmentID,
@@ -703,6 +722,47 @@ extension EditorCanvasView {
             cancelDeferredSubtitleEditTextFocusForExplicitKeyboardHide()
         }
         dismissActiveSubtitleEditor()
+    }
+
+    @discardableResult
+    func dismissEmptyTimelineEditingOnKeyboardHideIfNeeded(
+        source: String,
+        notificationHeight: CGFloat?
+    ) -> Bool {
+        guard KeyboardNavigationOverlayPolicy.shouldDismissEmptyTimelineEditingOnKeyboardHide(
+            timelineSubtitleCount: timelineSubtitles.count,
+            editingSubtitleEditorID: editingSubtitleEditorID,
+            editingTimelineSubtitleID: editingTimelineSubtitleID
+        ) else {
+            return false
+        }
+        let targetSegmentID = editingTimelineSubtitleID ?? editingSubtitleEditorID
+        keyboardHeight = 0
+        keyboardHideBeganWithActiveTextInput = false
+        keyboardWasVisibleDuringTextEditingSession = false
+        preservedPendingTimelineFocusSegmentID = nil
+        preservedPendingTimelineFocusUptime = 0
+        textInputNavigationController.beginExplicitKeyboardHideRequest(for: targetSegmentID)
+        cancelDeferredSubtitleEditTextFocusForExplicitKeyboardHide()
+        logEditorInteractionTrace(
+            action: "keyboard_hide",
+            phase: "empty_timeline_editing_dismissed",
+            source: source,
+            fields: [
+                "target_segment_id": .string(targetSegmentID?.uuidString ?? ""),
+                "notification_keyboard_height": .double(Double(notificationHeight ?? -1)),
+                "keyboard_height_after_hide_decision": .double(0),
+                "timeline_subtitle_count": .int(timelineSubtitles.count),
+                "editor_subtitle_count": .int(editorSubtitles.count),
+                "synthetic_editor_gap_present": .bool(editorSubtitles.contains(where: \.isGap)),
+                "keyboard_hide_prevented": .bool(false),
+                "keyboard_dismiss_prevented": .bool(false),
+                "keyboard_hide_decision_reason": .string("empty_document_timeline")
+            ],
+            flush: true
+        )
+        dismissActiveSubtitleEditor()
+        return true
     }
 
     func preservePendingTimelineFocusAcquisitionKeyboardCollapse(
@@ -1713,15 +1773,55 @@ extension EditorCanvasView {
         false
     }
 
+    func recordHardwareKeyboardActivity(source: String) {
+        let shouldLogTransition = !isHardwareKeyboardConnected || keyboardHeight > 0
+        isHardwareKeyboardConnected = true
+        keyboardHeight = 0
+        guard shouldLogTransition else { return }
+        logEditorInteractionTrace(
+            action: "hardware_keyboard_activity",
+            phase: "layout_normalized",
+            source: source,
+            fields: [
+                "hardware_keyboard_present": .bool(true),
+                "keyboard_height_after_activity": .double(0),
+                "ui_layout_policy": .string("normal_mode_editing")
+            ],
+            flush: true
+        )
+    }
+
+    func recordHardwareKeyboardDisconnect() {
+        isHardwareKeyboardConnected = false
+        keyboardHeight = 0
+        logEditorInteractionTrace(
+            action: "hardware_keyboard_activity",
+            phase: "disconnected",
+            source: "gc_keyboard_disconnected",
+            fields: ["hardware_keyboard_present": .bool(false)],
+            flush: true
+        )
+    }
+
     func handleKeyboardEscapePressed() {
-        keyboardHideSuppressedByEscapeUntil = ProcessInfo.processInfo.systemUptime + 1.0
-        textInputNavigationController.keepKeyboardRetentionActive()
+        recordHardwareKeyboardActivity(source: "keyboard_escape")
+        keyboardHideSuppressedByEscapeUntil = 0
         logEditorInteractionTrace(
             action: "keyboard_escape",
             phase: "pressed",
             source: "keyboard",
             flush: true
         )
+        guard editorMode.isEditing
+            || editingTimelineSubtitleID != nil
+            || editingSubtitleEditorID != nil else {
+            return
+        }
+        textInputNavigationController.beginExplicitKeyboardHideRequest(
+            for: editingTimelineSubtitleID ?? editingSubtitleEditorID ?? selectedSubtitleID
+        )
+        cancelDeferredSubtitleEditTextFocusForExplicitKeyboardHide()
+        dismissActiveSubtitleEditor()
     }
 
     func suppressKeyboardHideForEscapeIfNeeded() -> Bool {

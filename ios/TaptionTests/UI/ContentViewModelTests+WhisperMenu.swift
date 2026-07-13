@@ -564,11 +564,13 @@ extension ContentViewModelTests {
         #expect(startedFields.last?["duration_policy"] == .string("full_video"))
         #expect(startedFields.last?["recognition_media_source"] == .string("file_url"))
         #expect(startedFields.last?["recognition_runtime_mode"] == .string("single_whisperkit_progressive"))
-        #expect(startedFields.last?["whisper_compute_mel"] == .string("cpu_and_gpu"))
+        #expect(startedFields.last?["whisper_compute_mel"] == .string("cpu_and_neural_engine"))
         #expect(startedFields.last?["whisper_compute_audio_encoder"] == .string("cpu_and_neural_engine"))
         #expect(startedFields.last?["whisper_compute_text_decoder"] == .string("cpu_and_neural_engine"))
         #expect(startedFields.last?["whisper_parallel_worker_count"] != nil)
-        #expect(startedFields.last?["whisper_compute_policy_status"] == .string("coreml_accelerated_requested"))
+        #expect(startedFields.last?["whisper_compute_policy_status"] == .string("continued_analysis_background_safe"))
+        #expect(startedFields.last?["whisper_compute_uses_gpu"] == .bool(false))
+        #expect(startedFields.last?["background_gpu_capability_required"] == .bool(false))
         #expect(startedFields.last?["stt2_candidate_enabled"] == .bool(false))
         #expect(startedFields.last?["stt2_runtime_status"] == .string("not_run"))
         #expect(startedFields.last?["vad_status"] == .string("running"))
@@ -576,6 +578,16 @@ extension ContentViewModelTests {
         #expect(startedFields.last?["battery_level"] != nil)
         #expect(startedFields.last?["battery_level_status"] != nil)
         #expect(startedFields.last?["battery_state"] != nil)
+    }
+
+    @Test func whisperContinuedAnalysisComputePolicyAvoidsBackgroundGPU() {
+        let mode = WhisperKitRecognitionRuntime.recognitionComputeMode
+        let policy = mode.policy
+
+        #expect(mode == .continuedAnalysisSafe)
+        #expect(policy.melCompute == "cpu_and_neural_engine")
+        #expect(policy.audioEncoderCompute == "cpu_and_neural_engine")
+        #expect(policy.textDecoderCompute == "cpu_and_neural_engine")
     }
 
     @Test func autoCaptionStartsWaveformVADPreflightWhenRangesAreMissing() async throws {

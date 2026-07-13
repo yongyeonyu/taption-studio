@@ -69,16 +69,12 @@ enum SubtitleMultilineTextPolicy {
 }
 
 final class SubtitleMultilineUITextView: UITextView {
-    private static let escapeResignSuppressionWindow: CFTimeInterval = 0.35
-
     var onReturnWithoutShift: (() -> Void)?
     var shouldBlockResignFirstResponder: (() -> Bool)?
     var onMoveUp: (() -> Void)?
     var onMoveDown: (() -> Void)?
     var onEscapePressed: (() -> Void)?
     var onTabPressed: (() -> Void)?
-    private var suppressEscapeResignUntil: CFTimeInterval = 0
-
     override init(frame: CGRect, textContainer: NSTextContainer?) {
         super.init(frame: frame, textContainer: textContainer)
         setupDefaultAttributes()
@@ -157,6 +153,8 @@ final class SubtitleMultilineUITextView: UITextView {
             return
         }
 
+        publishHardwareKeyboardActivity(source: "subtitle_text_press")
+
         if key.keyCode == .keyboardTab {
             onTabPressed?()
             return
@@ -225,9 +223,6 @@ final class SubtitleMultilineUITextView: UITextView {
     }
 
     override func resignFirstResponder() -> Bool {
-        if CACurrentMediaTime() < suppressEscapeResignUntil {
-            return false
-        }
         if shouldBlockResignFirstResponder?() == true {
             return false
         }
@@ -235,9 +230,16 @@ final class SubtitleMultilineUITextView: UITextView {
     }
 
     private func handleEscapePress() {
-        // Escape must not become another edit-dismiss path; see docs/planning_queue/lesson_n_learned.md.
-        suppressEscapeResignUntil = CACurrentMediaTime() + Self.escapeResignSuppressionWindow
+        publishHardwareKeyboardActivity(source: "subtitle_text_escape")
         onEscapePressed?()
+    }
+
+    private func publishHardwareKeyboardActivity(source: String) {
+        NotificationCenter.default.post(
+            name: .taptionHardwareKeyboardActivity,
+            object: nil,
+            userInfo: ["source": source]
+        )
     }
 
     func clearKeyboardCallbacks() {
@@ -247,7 +249,6 @@ final class SubtitleMultilineUITextView: UITextView {
         onMoveDown = nil
         onEscapePressed = nil
         onTabPressed = nil
-        suppressEscapeResignUntil = 0
     }
 
     private func insertSoftBreakAtSelection() {

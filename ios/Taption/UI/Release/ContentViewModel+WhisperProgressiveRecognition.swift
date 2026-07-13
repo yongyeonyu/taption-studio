@@ -849,9 +849,6 @@ extension ContentViewModel {
         TimelineRenderPerformanceTuning.suppressSubtitleStaticRenderDiagnostics(
             until: postSTTPlaybackPublishThrottleUntilUptime ?? finished
         )
-        TimelineRenderPerformanceTuning.throttlePlaybackRenderClock(
-            until: postSTTPlaybackPublishThrottleUntilUptime ?? finished
-        )
         TimelineRenderPerformanceTuning.deferPlaybackRenderClockStart(
             until: finished + TimelineRenderPerformanceTuning.postSTTPlaybackRenderClockStartDelay
         )
@@ -863,9 +860,9 @@ extension ContentViewModel {
             "post_stt_timeline_cache_prewarmed": .bool(true),
             "post_stt_playback_snapshot_installed": .bool(true),
             "post_stt_static_render_diagnostics_suppressed": .bool(true),
-            "post_stt_playback_render_clock_throttled": .bool(true),
+            "post_stt_playback_render_clock_throttled": .bool(false),
             "post_stt_playback_render_clock_display_fps": .int(
-                TimelineRenderPerformanceTuning.postSTTPlaybackRenderClockDisplayFPS
+                PlaybackRefreshClock.supportedDisplayFPS()
             ),
             "post_stt_playback_render_clock_start_delay_ms": .double(
                 TimelineRenderPerformanceTuning.postSTTPlaybackRenderClockStartDelay * 1_000

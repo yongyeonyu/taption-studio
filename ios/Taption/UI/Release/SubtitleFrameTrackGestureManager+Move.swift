@@ -649,6 +649,32 @@ extension SubtitleFrameTrackGestureManager {
         segmentMovePauseLock.reset()
     }
 
+    func cancelSelectionMove() {
+        AutomationLogger.shared.log(
+            "subtitle_selection_move_session_cancelled",
+            fields: [
+                "active_selection_move_key": .string(activeSelectionMoveDragKey ?? ""),
+                "status": .string("ok")
+            ]
+        )
+        callbacks?.onCancelSubtitleSelectionMove()
+        var transaction = Transaction(animation: nil)
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            activeSelectionMoveDragKey = nil
+            activeBoundarySnapFeedback = nil
+            selectionMoveOriginalSubtitles = nil
+            segmentMoveInsertionCursorFrame = nil
+            segmentMoveInsertionCursorRange = nil
+            lastSelectionMoveDiagnosticSignature = nil
+            boundaryDragPreviewFrameRanges = nil
+        }
+        dragPreviewClock.clearBoundaryFrameRanges()
+        dragPreviewClock.endInteraction()
+        selectionMoveFrameSmoother.reset()
+        segmentMovePauseLock.reset()
+    }
+
     func segmentStartAnchorFrame(
         segmentID: UUID,
         subtitles: [SubtitleSegment],

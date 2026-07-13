@@ -238,6 +238,15 @@ extension EditorCanvasView {
             return
         }
         didRequestForcedTimelineInlineEdit = true
+        if !allowsSubtitleTimelineEditingAtCurrentZoom {
+            let duration = videoState.duration > 0
+                ? videoState.duration
+                : Double(max(timelineTotalFrames, 1)) / max(videoState.normalizedFPS, 0.001)
+            timelineZoomState.setVisibleDuration(
+                seconds: editorInterfaceSettings.zoomWindowDurationSeconds,
+                totalDuration: duration
+            )
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
             beginTimelineSubtitleTextEditing(segmentID)
         }
@@ -251,6 +260,15 @@ extension EditorCanvasView {
             return
         }
         didRequestForcedSubtitleEditorInlineEdit = true
+        if !allowsSubtitleTimelineEditingAtCurrentZoom {
+            let duration = videoState.duration > 0
+                ? videoState.duration
+                : Double(max(timelineTotalFrames, 1)) / max(videoState.normalizedFPS, 0.001)
+            timelineZoomState.setVisibleDuration(
+                seconds: editorInterfaceSettings.zoomWindowDurationSeconds,
+                totalDuration: duration
+            )
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
             beginSubtitleEditorTextEditing(segmentID)
         }

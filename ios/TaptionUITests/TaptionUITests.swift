@@ -4999,12 +4999,10 @@ final class TaptionUITests: XCTestCase {
     }
 
     @MainActor
-    func testPortraitTimelineEditModeSpecialNextAdvancesInlineEditorBeforeZoomOrScrub() throws {
+    func testPortraitTimelineEditModeSpecialNextAdvancesInlineEditorAtTriangleScale() throws {
         XCUIDevice.shared.orientation = .portrait
         let app = launchAppWithLocalFixture(
             extraEnvironment: [
-                "AISS_FORCE_TIMELINE_INLINE_EDIT": "1",
-                "AISS_FORCE_KEYBOARD_NAVIGATION_OVERLAY_MODE": "timeline",
                 "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
                 "AISS_PRELOAD_SRT_PATH": longScrollbarSrtPath
             ]
@@ -5023,7 +5021,7 @@ final class TaptionUITests: XCTestCase {
 
         tapSpecialElement(
             nextButton,
-            failureMessage: "Missing portrait timeline next button before zoom or scrub"
+                failureMessage: "Missing portrait timeline next button at triangle edit scale"
         )
 
         assertKeyboardRemainsVisibleWithoutHideEvent(
@@ -5043,12 +5041,12 @@ final class TaptionUITests: XCTestCase {
         XCTAssertNotEqual(
             nextTextInputID,
             initialTextInputID,
-            "Portrait timeline next before zoom or scrub should advance the active inline editor: \(keyboardNavigationDebugSummary(app))"
+            "Portrait timeline next at triangle edit scale should advance the active inline editor: \(keyboardNavigationDebugSummary(app))"
         )
     }
 
     @MainActor
-    func testPortraitTimelineEditModeKeyboardAuditKeepsNavigationContextAfterZoomAndScrub() throws {
+    func testPortraitTimelineEditingIsReadOnlyBelowTriangleScale() throws {
         XCUIDevice.shared.orientation = .portrait
         let app = launchAppWithLocalFixture(
             extraEnvironment: [
@@ -5059,99 +5057,26 @@ final class TaptionUITests: XCTestCase {
             ]
         )
 
-        let nextButton = specialElement(app, id: "button.trackpad.special.next")
         let oneFrameScaleButton = app.descendants(matching: .any)["button.trackpad.one_frame_scale"]
         let fitTimelineButton = app.descendants(matching: .any)["button.trackpad.fit_timeline"]
-        let globalCanvas = app.descendants(matching: .any)
-            .matching(identifier: "panel.global_canvas")
-            .firstMatch
+        let subtitleTrack = app.descendants(matching: .any)["panel.subtitle_track"]
 
-        XCTAssertTrue(nextButton.waitForExistence(timeout: 8), "Missing portrait timeline next button")
         XCTAssertTrue(oneFrameScaleButton.waitForExistence(timeout: 8), "Missing portrait one-frame-scale button")
         XCTAssertTrue(fitTimelineButton.waitForExistence(timeout: 8), "Missing portrait fit-timeline button")
-        XCTAssertTrue(globalCanvas.waitForExistence(timeout: 8), "Missing portrait timeline global canvas")
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing portrait timeline software keyboard")
-
-        let initialHideCount = keyboardHideCount(app)
-        let initialTextInputID = activeTimelineTextInputIdentifier(app, timeout: 8)
-        attachKeyboardAuditSnapshot(app, name: "portrait-timeline-zoom-scrub-initial")
-
-        fitTimelineButton.tap()
-        assertKeyboardRemainsVisibleWithoutHideEvent(
-            app,
-            initialHideCount: initialHideCount,
-            step: "portrait-timeline-after-fit"
-        )
-        assertTimelineNavigationContextRemainsRouted(
-            app,
-            step: "portrait-timeline-after-fit"
-        )
+        XCTAssertTrue(subtitleTrack.waitForExistence(timeout: 8), "Missing portrait subtitle track")
+        let readOnly = NSPredicate(format: "value CONTAINS %@", "Read only")
+        expectation(for: readOnly, evaluatedWith: subtitleTrack)
+        waitForExpectations(timeout: 5)
 
         oneFrameScaleButton.tap()
-        assertKeyboardRemainsVisibleWithoutHideEvent(
-            app,
-            initialHideCount: initialHideCount,
-            step: "portrait-timeline-after-one-frame-scale"
-        )
-        assertTimelineNavigationContextRemainsRouted(
-            app,
-            step: "portrait-timeline-after-one-frame-scale"
-        )
+        let editable = NSPredicate(format: "value CONTAINS %@", "Editing enabled")
+        expectation(for: editable, evaluatedWith: subtitleTrack)
+        waitForExpectations(timeout: 5)
 
-        for _ in 0..<5 {
-            let refreshedNextButton = specialElement(app, id: "button.trackpad.special.next")
-            tapSpecialElement(
-                refreshedNextButton,
-                failureMessage: "Missing portrait next button during zoomed burst"
-            )
-        }
-
-        assertKeyboardRemainsVisibleWithoutHideEvent(
-            app,
-            initialHideCount: initialHideCount,
-            step: "portrait-timeline-after-next-burst"
-        )
-        assertTimelineNavigationContextRemainsRouted(
-            app,
-            step: "portrait-timeline-after-next-burst"
-        )
-
-        let scrubStart = globalCanvas.coordinate(withNormalizedOffset: CGVector(dx: 0.30, dy: 0.50))
-        let scrubEnd = globalCanvas.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.50))
-        scrubStart.press(forDuration: 0.05, thenDragTo: scrubEnd)
-
-        assertKeyboardRemainsVisibleWithoutHideEvent(
-            app,
-            initialHideCount: initialHideCount,
-            step: "portrait-timeline-after-global-canvas-scrub"
-        )
-        assertTimelineNavigationContextRemainsRouted(
-            app,
-            step: "portrait-timeline-after-global-canvas-scrub"
-        )
-
-        let resumedNextButton = specialElement(app, id: "button.trackpad.special.next")
-        tapSpecialElement(
-            resumedNextButton,
-            failureMessage: "Missing portrait next button after global canvas scrub"
-        )
-
-        assertKeyboardRemainsVisibleWithoutHideEvent(
-            app,
-            initialHideCount: initialHideCount,
-            step: "portrait-timeline-after-scrub-next"
-        )
-        assertTimelineNavigationContextRemainsRouted(
-            app,
-            step: "portrait-timeline-after-scrub-next"
-        )
-
-        let resumedTextInputID = activeTimelineTextInputIdentifier(app, timeout: 4)
-        XCTAssertNotEqual(
-            resumedTextInputID,
-            initialTextInputID,
-            "Portrait timeline next after zoom and scrub should resume inline text editing on a new segment: \(keyboardNavigationDebugSummary(app))"
-        )
+        fitTimelineButton.tap()
+        expectation(for: readOnly, evaluatedWith: subtitleTrack)
+        waitForExpectations(timeout: 5)
+        XCTAssertFalse(app.keyboards.firstMatch.exists, "Zoom changes must not enter text editing automatically")
     }
 
     @MainActor

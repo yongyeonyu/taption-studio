@@ -431,6 +431,12 @@ private actor WaveformSpeechRegionCombinedMemoizer {
         }
     }
 
+    func removeAll() {
+        storage.removeAll()
+        accessOrder.removeAll()
+        inFlight.removeAll()
+    }
+
     func extractionTask(
         for key: String,
         create: @escaping @Sendable () async -> AudioWaveformSpeechExtractionResult
@@ -1316,9 +1322,14 @@ enum WaveformAsyncLoader {
     }
 
     nonisolated static func resetWaveformPeakCachesForTesting(includeDisk: Bool = true) async {
-        await WaveformAsyncPeakMemoizer.shared.removeAll()
+        await purgeMemoryCaches()
         if includeDisk {
             WaveformPeakDiskCache.removeAll()
         }
+    }
+
+    nonisolated static func purgeMemoryCaches() async {
+        await WaveformAsyncPeakMemoizer.shared.removeAll()
+        await WaveformSpeechRegionCombinedMemoizer.shared.removeAll()
     }
 }

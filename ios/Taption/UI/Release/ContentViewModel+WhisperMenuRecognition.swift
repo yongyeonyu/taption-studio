@@ -2808,13 +2808,15 @@ extension ContentViewModel {
     nonisolated static func whisperMenuRecognitionComputeFields(
         workerCount: Int
     ) -> [String: AutomationLogValue] {
-        let policy = WhisperKitRecognitionRuntime.acceleratedComputePolicy
+        let policy = WhisperKitRecognitionRuntime.recognitionComputePolicy
         return [
             "whisper_compute_mel": .string(policy.melCompute),
             "whisper_compute_audio_encoder": .string(policy.audioEncoderCompute),
             "whisper_compute_text_decoder": .string(policy.textDecoderCompute),
             "whisper_parallel_worker_count": .int(workerCount),
-            "whisper_compute_policy_status": .string("coreml_accelerated_requested")
+            "whisper_compute_policy_status": .string("continued_analysis_background_safe"),
+            "whisper_compute_uses_gpu": .bool(false),
+            "background_gpu_capability_required": .bool(false)
         ]
     }
 

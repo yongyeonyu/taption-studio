@@ -352,7 +352,7 @@ enum HelpLanguage: String, CaseIterable, Identifiable, Equatable {
         case "help-getting-started-slide-2":
             return "The Video menu also loads clips from your Photos library, and Project reopens saved work. You can also select and open a subtitle file on its own."
         case "help-getting-started-slide-3":
-            return "The waveform is drawn automatically when you load a video. A video without audio can still be edited using the ruler and subtitle segments."
+            return "The waveform is drawn automatically when you load a video. A video without audio can still be edited using the ruler and subtitle segments. As device conditions change, Taption adapts editor detail while preserving original media and export quality."
         case "help-getting-started-slide-4":
             return "Tap the video screen to toggle play and pause."
         case "help-getting-started-slide-5":
@@ -365,7 +365,7 @@ enum HelpLanguage: String, CaseIterable, Identifiable, Equatable {
         case "help-timeline-navigation-slide-2":
             return "Use the plus and minus buttons on the zoom panel to scale the waveform in or out precisely."
         case "help-timeline-navigation-slide-3":
-            return "The triangle icon fits the screen width to an 8-second window; the square icon auto-scales so every subtitle fits in one view."
+            return "The triangle icon fits the screen to an 8-second window. Subtitle editing is available from this zoom through maximum zoom; wider ranges and the square icon's fit-to-view are read-only for playback and navigation."
         case "help-timeline-navigation-slide-4":
             return "Pinch or spread two fingers on the touch widget to zoom the waveform, and scrub horizontally to scroll the timeline."
         case "help-timeline-navigation-slide-5":
@@ -386,7 +386,7 @@ enum HelpLanguage: String, CaseIterable, Identifiable, Equatable {
         case "help-subtitle-editing-slide-6":
             return "Long-press the move button at the center of the floating keyboard until it lights up white to reposition the keyboard anywhere you like."
         case "help-subtitle-editing-slide-7":
-            return "With an external keyboard: Space plays/pauses, F2 enters edit mode, left/right arrows scrub frames, and up/down arrows move between subtitles. Control/Shift + left/right adjust the start, Option/Alt + left/right adjust the end, and Tab aligns the nearest boundary to the playhead."
+            return "An external keyboard keeps the normal screen layout while editing. Space plays/pauses, F2 enters edit mode, ESC cancels editing, left/right arrows scrub frames, and up/down arrows move between subtitles. Control/Shift + left/right adjust the start, Option/Alt + left/right adjust the end, and Tab aligns the nearest boundary to the playhead. The software keyboard hide button also closes editing focus when no subtitles exist."
         case "help-subtitle-editing-slide-8":
             return "Undo with a two-finger tap on the touch widget and redo with a three-finger tap. With an external keyboard, press Control + Delete to remove the selected subtitle."
         // help-clip-cut-editing
@@ -399,7 +399,7 @@ enum HelpLanguage: String, CaseIterable, Identifiable, Equatable {
         case "help-clip-cut-editing-slide-4":
             return "The triangle pins on the ruler mark cut boundaries. Drag a pin to move a boundary precisely, long-press it without moving to delete it, or long-press an empty spot on the ruler to add a new one."
         case "help-clip-cut-editing-slide-5":
-            return "Cut boundaries are magnetic snap targets, so playhead scrubs and subtitle-boundary drags stick to them. Turn on Subtitle Auto Snap in Cut Analysis to align nearby subtitles to the boundaries."
+            return "Cut boundaries are magnetic snap targets, so playhead scrubs and subtitle-boundary drags stick to them. Turn on Subtitle Auto Snap in Cut Analysis to align and display nearby subtitles as each boundary is found."
         // help-speech-analysis
         case "help-speech-analysis-slide-1":
             return "In Auto Caption (STT), pick a recognition model, download it, and press start to turn speech into subtitles. You can edit finished sentences before recognition completes."
@@ -410,7 +410,7 @@ enum HelpLanguage: String, CaseIterable, Identifiable, Equatable {
         case "help-speech-analysis-slide-4":
             return "Video Analysis has two tabs, VAD and Cut Analysis. Start VAD to mark speech regions as red bands on the waveform; start Cut Analysis to find scene-change cut boundaries."
         case "help-speech-analysis-slide-5":
-            return "Cut-analysis precision (−10 to +10) is faster with only strong cuts at low values and finds more cuts at high values. Analysis runs in the background so you can keep editing subtitles."
+            return "Cut-analysis precision (−10 to +10) is faster with only strong cuts at low values and finds more cuts at high values. Cut Analysis and Auto Caption use background-compatible processing that does not require GPU permission; force-quitting stops them."
         case "help-speech-analysis-slide-6":
             return "Turn on Auto Cut Boundaries so cut detection follows VAD, and Subtitle Auto Snap so nearby subtitles align to the boundaries. Move or delete detected boundaries with the triangle pins on the ruler."
         // help-style-export

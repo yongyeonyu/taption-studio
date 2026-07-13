@@ -118,6 +118,17 @@ struct SubtitleSegmentsPanelView: View {
         )
     }
 
+    private var timelineEditingAccessibilityValue: String {
+        let duration = context.videoState.duration > 0
+            ? context.videoState.duration
+            : Double(max(context.timelineTotalFrames, 1)) / max(context.videoState.normalizedFPS, 0.001)
+        let isEditingAllowed = context.zoomState.wrappedValue.allowsTimelineEditing(
+            totalDuration: duration,
+            detailWindowDuration: editorInterfaceSettings.zoomWindowDurationSeconds
+        )
+        return isEditingAllowed ? "Editing enabled" : "Read only. Zoom to the triangle scale to edit"
+    }
+
     var body: some View {
         BorderPanel(title: AppUIStrings.subtitleSegmentsPanelTitle, showsTitle: false) {
             GeometryReader { proxy in
@@ -216,7 +227,7 @@ struct SubtitleSegmentsPanelView: View {
         .overlay(alignment: .topLeading) {
             AccessibilitySentinel(
                 label: AppUIStrings.subtitleSegmentsPanelTitle,
-                value: TimelinePlayerSync.accessibilityValue(for: context.videoState),
+                value: "\(TimelinePlayerSync.accessibilityValue(for: context.videoState)); \(timelineEditingAccessibilityValue)",
                 identifier: "panel.subtitle_track"
             )
         }

@@ -111,6 +111,27 @@ struct GlobalKeyboardShortcutResponderTests {
         #expect(playPauseCount == 1)
     }
 
+    @Test func physicalShortcutPressPublishesHardwareKeyboardActivity() {
+        let responder = GlobalKeyboardShortcutResponder()
+        var activitySources: [String] = []
+        let observer = NotificationCenter.default.addObserver(
+            forName: .taptionHardwareKeyboardActivity,
+            object: nil,
+            queue: nil
+        ) { notification in
+            activitySources.append(notification.userInfo?["source"] as? String ?? "")
+        }
+        defer { NotificationCenter.default.removeObserver(observer) }
+
+        _ = responder.handleShortcutKeyBegan(
+            keyName: "left",
+            keyCode: .keyboardLeftArrow,
+            modifiers: []
+        )
+
+        #expect(activitySources == ["shortcut_press"])
+    }
+
     @Test func syntheticPressRouteSeamCoversKeyboardDispatchTable() {
         let responder = GlobalKeyboardShortcutResponder()
         var playPauseCount = 0

@@ -28,6 +28,30 @@ struct TimelineZoomState: Equatable, Sendable {
         abs(scale - Self.fitScale) < 0.0001
     }
 
+    /// Timeline editing is intentionally limited to the owner-defined detail
+    /// range: the triangle preset (the configured visible-duration window) up
+    /// through maximum zoom. Wider views remain a lightweight read-only
+    /// overview even when they are no longer exactly fit-to-view.
+    func allowsTimelineEditing(
+        totalDuration: TimeInterval,
+        detailWindowDuration: TimeInterval
+    ) -> Bool {
+        let threshold = Self.timelineEditingScaleThreshold(
+            totalDuration: totalDuration,
+            detailWindowDuration: detailWindowDuration
+        )
+        return scale + 0.0001 >= threshold
+    }
+
+    static func timelineEditingScaleThreshold(
+        totalDuration: TimeInterval,
+        detailWindowDuration: TimeInterval
+    ) -> Double {
+        let safeTotalDuration = max(0, totalDuration.isFinite ? totalDuration : 0)
+        let safeDetailWindow = max(0.001, detailWindowDuration.isFinite ? detailWindowDuration : 0.001)
+        return clampedScale(max(fitScale, safeTotalDuration / safeDetailWindow))
+    }
+
     mutating func beginPinch() {
         interactionStartScale = scale
         isPinchInteractionActive = true

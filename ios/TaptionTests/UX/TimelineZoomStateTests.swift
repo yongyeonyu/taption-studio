@@ -3,6 +3,35 @@ import Testing
 @testable import Taption
 
 struct TimelineZoomStateTests {
+    @Test func timelineEditingStartsAtTrianglePresetAndContinuesToMaximumZoom() {
+        let totalDuration: TimeInterval = 1_240
+        let detailWindow: TimeInterval = 8
+        let threshold = TimelineZoomState.timelineEditingScaleThreshold(
+            totalDuration: totalDuration,
+            detailWindowDuration: detailWindow
+        )
+
+        #expect(threshold == 155)
+        #expect(!TimelineZoomState(scale: threshold - 0.01).allowsTimelineEditing(
+            totalDuration: totalDuration,
+            detailWindowDuration: detailWindow
+        ))
+        #expect(TimelineZoomState(scale: threshold).allowsTimelineEditing(
+            totalDuration: totalDuration,
+            detailWindowDuration: detailWindow
+        ))
+        #expect(TimelineZoomState(scale: TimelineZoomState.maximumScale).allowsTimelineEditing(
+            totalDuration: totalDuration,
+            detailWindowDuration: detailWindow
+        ))
+    }
+
+    @Test func shortTimelineTrianglePresetAllowsEditingAtFitScale() {
+        let state = TimelineZoomState()
+
+        #expect(state.allowsTimelineEditing(totalDuration: 5, detailWindowDuration: 8))
+    }
+
     @Test func pinchZoomClampsBetweenFitAndMaximumScale() {
         var state = TimelineZoomState()
 

@@ -849,6 +849,39 @@ struct KeyboardNavigationOverlayPolicyTests {
         )
     }
 
+    @Test func emptyDocumentTimelineBypassesSyntheticGapKeyboardRetention() {
+        let timelineEditingID = UUID()
+
+        #expect(
+            KeyboardNavigationOverlayPolicy.shouldDismissEmptyTimelineEditingOnKeyboardHide(
+                timelineSubtitleCount: 0,
+                editingSubtitleEditorID: nil,
+                editingTimelineSubtitleID: timelineEditingID
+            )
+        )
+        #expect(
+            KeyboardNavigationOverlayPolicy.shouldDismissEmptyTimelineEditingOnKeyboardHide(
+                timelineSubtitleCount: 0,
+                editingSubtitleEditorID: UUID(),
+                editingTimelineSubtitleID: nil
+            )
+        )
+        #expect(
+            !KeyboardNavigationOverlayPolicy.shouldDismissEmptyTimelineEditingOnKeyboardHide(
+                timelineSubtitleCount: 1,
+                editingSubtitleEditorID: nil,
+                editingTimelineSubtitleID: timelineEditingID
+            )
+        )
+        #expect(
+            !KeyboardNavigationOverlayPolicy.shouldDismissEmptyTimelineEditingOnKeyboardHide(
+                timelineSubtitleCount: 0,
+                editingSubtitleEditorID: nil,
+                editingTimelineSubtitleID: nil
+            )
+        )
+    }
+
     @Test func softwareKeyboardHideDismissesOnlyActiveTextEditingSessions() {
         #expect(
             KeyboardNavigationOverlayPolicy.shouldDismissEditingOnSoftwareKeyboardHide(

@@ -373,7 +373,13 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
 
     var effectiveWaveformResolution: WaveformResolution {
         let supportedMaximum = DeviceResourceManager.currentProfile().preferredWaveformResolution
-        return Self.minimumWaveformResolution(waveformResolution, supportedMaximum)
+        let adaptiveMaximum = AdaptiveResourceGovernor.shared.currentBudget
+            .editorPresentationQuality
+            .preferredWaveformResolution
+        return Self.minimumWaveformResolution(
+            Self.minimumWaveformResolution(waveformResolution, supportedMaximum),
+            adaptiveMaximum
+        )
     }
 
     func toggledTrackpadDirection() -> EditorInterfaceSettings {

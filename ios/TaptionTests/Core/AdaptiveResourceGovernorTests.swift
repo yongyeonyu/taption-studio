@@ -5,6 +5,7 @@ import Testing
 struct AdaptiveResourceGovernorTests {
     private func signals(
         cores: Int = 8,
+        tier: DevicePerformanceTier = .high,
         thermal: ProcessInfo.ThermalState = .nominal,
         lowPower: Bool = false,
         stage: String = "normal",
@@ -14,6 +15,7 @@ struct AdaptiveResourceGovernorTests {
     ) -> AdaptiveResourceSignals {
         AdaptiveResourceSignals(
             activeProcessorCount: cores,
+            performanceTier: tier,
             thermalState: thermal,
             lowPowerModeEnabled: lowPower,
             memoryPressureStage: stage,
@@ -29,6 +31,85 @@ struct AdaptiveResourceGovernorTests {
         #expect(budget.analysisTaskPriority == .utility)
         #expect(budget.cacheSheddingLevel == .none)
         #expect(budget.cacheBudgetFraction == 0.25)
+        #expect(budget.editorPresentationQuality.effectiveTier == .high)
+        #expect(budget.editorPresentationQuality.renderScale == 1)
+        #expect(budget.editorPresentationQuality.timelineLODCoalescingMultiplier == 1)
+        #expect(budget.editorPresentationQuality.decorativeOverlayEffectsEnabled)
+        #expect(budget.editorPresentationQuality.shadowOpacityMultiplier == 1)
+        #expect(budget.editorPresentationQuality.preferredWaveformResolution == .high)
+        #expect(budget.editorPresentationQuality.preservesMaximumRefreshRate)
+    }
+
+    @Test func mediumAndLowTiersReducePresentationWorkWithoutReducingRefresh() {
+        let medium = AdaptiveResourceBudgetPolicy.budget(
+            for: signals(cores: 6, tier: .medium)
+        ).editorPresentationQuality
+        let low = AdaptiveResourceBudgetPolicy.budget(
+            for: signals(cores: 4, tier: .low)
+        ).editorPresentationQuality
+
+        #expect(medium.renderScale == 0.85)
+        #expect(medium.timelineLODCoalescingMultiplier == 1.5)
+        #expect(!medium.decorativeOverlayEffectsEnabled)
+        #expect(medium.shadowOpacityMultiplier == 0.45)
+        #expect(medium.preferredWaveformResolution == .standard)
+        #expect(medium.preservesMaximumRefreshRate)
+
+        #expect(low.renderScale == 0.70)
+        #expect(low.timelineLODCoalescingMultiplier == 2)
+        #expect(!low.decorativeOverlayEffectsEnabled)
+        #expect(low.shadowOpacityMultiplier == 0)
+        #expect(low.preferredWaveformResolution == .low)
+        #expect(low.preservesMaximumRefreshRate)
+    }
+
+    @Test func thermalPowerAndMemoryTransitionsDegradePresentationThenRecover() {
+        let baseline = AdaptiveResourceBudgetPolicy.editorPresentationQuality(
+            for: signals(tier: .high)
+        )
+        let fair = AdaptiveResourceBudgetPolicy.editorPresentationQuality(
+            for: signals(tier: .high, thermal: .fair)
+        )
+        let lowPower = AdaptiveResourceBudgetPolicy.editorPresentationQuality(
+            for: signals(tier: .high, lowPower: true)
+        )
+        let warning = AdaptiveResourceBudgetPolicy.editorPresentationQuality(
+            for: signals(tier: .medium, stage: "warning")
+        )
+        let critical = AdaptiveResourceBudgetPolicy.editorPresentationQuality(
+            for: signals(tier: .high, stage: "critical")
+        )
+        let recovered = AdaptiveResourceBudgetPolicy.editorPresentationQuality(
+            for: signals(tier: .high)
+        )
+
+        #expect(baseline.effectiveTier == .high)
+        #expect(fair.effectiveTier == .medium)
+        #expect(lowPower.effectiveTier == .low)
+        #expect(warning.effectiveTier == .low)
+        #expect(critical.effectiveTier == .low)
+        #expect(recovered == baseline)
+        #expect(baseline.preservesMaximumRefreshRate)
+        #expect(fair.preservesMaximumRefreshRate)
+        #expect(lowPower.preservesMaximumRefreshRate)
+        #expect(warning.preservesMaximumRefreshRate)
+        #expect(critical.preservesMaximumRefreshRate)
+        #expect(recovered.preservesMaximumRefreshRate)
+    }
+
+    @Test func adaptiveTimelineLODExpandsStaticCoalescingThreshold() {
+        #expect(
+            SegmentTimelineLowZoomLODWiring.coalescingMinRenderWidth(
+                displayScale: 2,
+                lodCoalescingMultiplier: 1
+            ) == 0.5
+        )
+        #expect(
+            SegmentTimelineLowZoomLODWiring.coalescingMinRenderWidth(
+                displayScale: 2,
+                lodCoalescingMultiplier: 2
+            ) == 1
+        )
     }
 
     @Test func interactionNarrowsWorkersToQuarterOfCores() {

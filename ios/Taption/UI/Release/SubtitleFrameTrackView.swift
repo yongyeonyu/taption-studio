@@ -957,6 +957,31 @@ struct SubtitleFrameTrackView: View, Equatable {
             fps: fps
         )
         let totalFrames = max(context.timelineTotalFrames, inferredTotalFrames(for: displaySubtitles, fps: fps), 1)
+        let timelineDuration = context.videoState.duration > 0
+            ? context.videoState.duration
+            : Double(totalFrames) / max(fps, 0.001)
+        let allowsTimelineEditing = context.zoomState.wrappedValue.allowsTimelineEditing(
+            totalDuration: timelineDuration,
+            detailWindowDuration: editorInterfaceSettings.zoomWindowDurationSeconds
+        )
+        let enforceTimelineEditingAvailability: (Bool) -> Void = { isEditingAllowed in
+            guard !isEditingAllowed else { return }
+            callbacks.onDismissEditingTouch()
+            callbacks.onCancelSubtitleSelectionAction()
+            gestureManager.clearTrackSegmentSelectionDrag()
+            gestureManager.clearSegmentLongPressMerge()
+            if gestureManager.activeBoundaryDragKey != nil {
+                gestureManager.cancelBoundaryDrag()
+            }
+            if gestureManager.activeSegmentMoveDragKey != nil {
+                gestureManager.cancelSegmentMove()
+            }
+            if gestureManager.activeSelectionMoveDragKey != nil {
+                gestureManager.cancelSelectionMove()
+            } else {
+                callbacks.onCancelSubtitleSelectionMove()
+            }
+        }
         let forcedSelectionMoveState = forceSegmentSelectionMovePreview
             ? forcedSelectionMoveState(in: displaySubtitles, fps: fps)
             : nil
@@ -1262,7 +1287,8 @@ struct SubtitleFrameTrackView: View, Equatable {
 
             let cancelSegmentSelectionGesture = SpatialTapGesture(count: 1)
                 .onEnded { value in
-                    guard subtitleTrackInteractionState.allowsSubtitleTrackGestures else { return }
+                    guard allowsTimelineEditing,
+                          subtitleTrackInteractionState.allowsSubtitleTrackGestures else { return }
                     let segmentHit = segmentForLocation(
                         value.location,
                         in: visibleRealBlocks,
@@ -1283,7 +1309,8 @@ struct SubtitleFrameTrackView: View, Equatable {
                 coordinateSpace: .named(TimelineBoundaryDragCoordinateSpace.name)
             )
             .onChanged { value in
-                guard subtitleTrackInteractionState.allowsSubtitleTrackGestures else { return }
+                guard allowsTimelineEditing,
+                      subtitleTrackInteractionState.allowsSubtitleTrackGestures else { return }
                 guard isSweepGestureAllowed else { return }
                 guard gestureManager.activeBoundaryDragKey == nil,
                       gestureManager.activeSegmentMoveDragKey == nil,
@@ -1353,7 +1380,8 @@ struct SubtitleFrameTrackView: View, Equatable {
             }
             .onEnded { _ in
                 isSweepGestureAllowed = true
-                guard subtitleTrackInteractionState.allowsSubtitleTrackGestures else {
+                guard allowsTimelineEditing,
+                      subtitleTrackInteractionState.allowsSubtitleTrackGestures else {
                     gestureManager.clearTrackSegmentSelectionDrag()
                     return
                 }
@@ -1428,7 +1456,12 @@ struct SubtitleFrameTrackView: View, Equatable {
                 ? SegmentTimelineLowZoomLODWiring.staticRenderBlocks(
                     renderBlocks: visibleRenderBlocks,
                     displayScale: displayScale,
-                    disablesCoalescing: !renderedMergePreviewCandidateSegmentIDs.isEmpty
+                    disablesCoalescing: !renderedMergePreviewCandidateSegmentIDs.isEmpty,
+                    lodCoalescingMultiplier: CGFloat(
+                        AdaptiveResourceGovernor.shared.currentBudget
+                            .editorPresentationQuality
+                            .timelineLODCoalescingMultiplier
+                    )
                 )
                 : visibleRenderBlocks
             let viewportOverdrawDiagnostics = SegmentTimelineViewportOverdrawDiagnostics(
@@ -1755,6 +1788,9 @@ struct SubtitleFrameTrackView: View, Equatable {
                 hitTestOnly: [VisibleBlockLayout],
                 visibleInteractionCriticalCount: Int
             ) = {
+                guard allowsTimelineEditing else {
+                    return ([], [], 0)
+                }
                 var interactive: [VisibleBlockLayout] = []
                 var hitTestOnly: [VisibleBlockLayout] = []
                 interactive.reserveCapacity(
@@ -1804,7 +1840,7 @@ struct SubtitleFrameTrackView: View, Equatable {
             // full-range source untouched.
             let c114BoundaryHandleBlockLayouts = isC114IdleDenseReducerActive
                 ? c114InteractiveBlockLayouts
-                : visibleRealBlockLayouts
+                : (allowsTimelineEditing ? visibleRealBlockLayouts : [])
             let c114VisibleInteractionCriticalSegmentCount = c114PrimitivePartition.visibleInteractionCriticalCount
             let densePrimitiveReducerDiagnostics = SegmentTimelineDensePrimitiveReducerDiagnostics(
                 isActive: isC114DensePrimitiveReducerActive,
@@ -2576,12 +2612,16 @@ struct SubtitleFrameTrackView: View, Equatable {
                 gestureManager.configureCallbacks(callbacks)
                 gestureManager.configureDragPreviewClock()
                 gestureManager.refreshSelectionResolutionContext(subtitles: context.subtitles, videoState: context.videoState, force: true)
+                enforceTimelineEditingAvailability(allowsTimelineEditing)
             }
             .onChange(of: gestureManager.cachedSelectionResolutionRefreshToken) { _, _ in
                 gestureManager.refreshSelectionResolutionContext(subtitles: context.subtitles, videoState: context.videoState)
             }
             .onChange(of: context.subtitles) { _, newSubtitles in
                 gestureManager.refreshSelectionResolutionContext(subtitles: newSubtitles, videoState: context.videoState, force: true)
+            }
+            .onChange(of: allowsTimelineEditing) { _, isEditingAllowed in
+                enforceTimelineEditingAvailability(isEditingAllowed)
             }
             .onChange(of: staticRenderSignature) { _, newSignature in
                 recordStaticRenderSurfaceRebuildIfNeeded(

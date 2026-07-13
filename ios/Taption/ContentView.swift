@@ -13,6 +13,7 @@ struct ContentView: View {
     @State private var isPhotoVideoPickerPresented = false
     @State private var selectedPhotoVideoItems: [PhotosPickerItem] = []
     @State private var isLumaExportActionSheetPresented = false
+    @State private var adaptivePresentationQualityRevision = 0
     @Environment(\.scenePhase) private var scenePhase
 
     init(previewMode: Bool = false) {
@@ -381,11 +382,19 @@ struct ContentView: View {
     }
 
     var body: some View {
+        let _ = adaptivePresentationQualityRevision
         mainNavigationStack
             .sheet(
                 isPresented: model.previewMode ? .constant(false) : $model.isProjectBrowserPresented
             ) {
                 projectBrowserSheet
+            }
+            .onReceive(
+                NotificationCenter.default.publisher(
+                    for: .taptionAdaptiveEditorPresentationQualityDidChange
+                )
+            ) { _ in
+                adaptivePresentationQualityRevision &+= 1
             }
     }
 
