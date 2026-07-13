@@ -8,14 +8,14 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 
 - canonical branch: `main`
 - current source candidate: `01.02.19 (251)`
-- current release-source checkpoint: `c7cd0c601`; functional source
-  checkpoint `fb5a9c39a` is included
+- current release-source checkpoint: `0307594e8`; functional source
+  checkpoint `3b913cbb0` is included
 - current candidate implementation: each resolved precision cut is split into the NLE timeline and its cut-aligned subtitle timing is published immediately; conflicting short captions are merged before cut-edge alignment, and expensive composition rebuild/undo registration is batched once at scan completion
 - latest device-validated candidate: `01.02.14 (246)` install/launch and focused cut-snap/packaging/popup-state tests PASS; real boundary-crossing popup plus full large-project clip-analysis visual/performance proof remain open
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
 - installed app checkpoint: `01.02.15 (247)` on iPad and iPhone; install/launch only, not behavior closure
-- latest TestFlight: `01.02.18 (250)` / `VALID` / `INTERNAL_ONLY`, delivery
-  UUID `238ecfd0-82b0-4b4a-bd81-c0fad2839561`
+- latest TestFlight: `01.02.19 (251)` / `VALID` / `INTERNAL_ONLY`, delivery
+  UUID `ed9f54cd-039e-4c96-a03f-8f2b66afbfbd`
 - current candidate Auto Caption proof: focused connected-iPad tests `29/29`
   PASS; runtime automation `11/11` assertions, recognition progress visible at
   `0.12` and advanced to `0.28`, workflow failures `0`.

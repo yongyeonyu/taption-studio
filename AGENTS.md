@@ -55,18 +55,18 @@
   - scheme: `Taption`
   - bundle id: `com.taption.app`
   - current source version: `01.02.19 (251)`
-  - current release-source checkpoint: pending the `01.02.19 (251)` release commit; functional source checkpoint `3b913cbb0` is included, and exact repository truth is always confirmed with `git log -1`
-  - latest TestFlight checkpoint: `01.02.18` / build `250` (`VALID` / `INTERNAL_ONLY`)
-  - delivery UUID: `238ecfd0-82b0-4b4a-bd81-c0fad2839561`
-  - archive: `ios/Reports/Archives/Taption-01.02.18-250.xcarchive`
-  - export: `ios/Reports/TestFlightExport/01.02.18-250/Taption.ipa`
-  - upload log: `ios/Reports/Logs/testflight-upload-01.02.18-250.log`
+  - current release-source checkpoint: `0307594e8` (`release: prepare TestFlight 01.02.19 build 251`); functional source checkpoint `3b913cbb0` is included, and later docs-only commits may follow, so confirm exact repository HEAD with `git log -1`
+  - latest TestFlight checkpoint: `01.02.19` / build `251` (`VALID` / `INTERNAL_ONLY`)
+  - delivery UUID: `ed9f54cd-039e-4c96-a03f-8f2b66afbfbd`
+  - archive: `ios/Reports/Archives/Taption-01.02.19-251.xcarchive`
+  - export: `ios/Reports/TestFlightExport/01.02.19-251/Taption.ipa`
+  - upload log: `ios/Reports/Logs/testflight-upload-01.02.19-251.log`
   - latest release note: `docs/release_notes/RELEASE_v01.02.19.md`
   - installed app checkpoint: `01.02.15 (247)` on the connected iPad and iPhone; this docs/optimization-worklist cleanup build passed generic/device builds and install/launch, while behavior truth remains the `01.02.14 (246)` focused proof and the real boundary-crossing popup/full large-project analysis gates remain open; exact Git checkpoint는 `git log -1`로 확인
   - latest device-validated candidate: `01.02.14 (246)`; focused cut-snap/packaging/popup-state proof passed, while current-session boundary-crossing and full large-project proof remain open
   - next iPad/iPhone physical install: `01.02.19 (251)` 이상; physical install/launch/behavior proof remains separate from the release build and TestFlight delivery
   - current cut-analysis contract: each resolved precision boundary is applied to the lightweight NLE timeline immediately so completed clips appear before the full scan finishes. The same callback publishes cut-aligned subtitle timing immediately, including when the clip boundary already existed before the current subtitle snapshot; expensive composition rebuild and undo registration are batched once at completion.
-  - Optimize2 phase 1 is implemented in the current dirty source: boundary drag reuses one immutable rows/ranges/ID context and snap cache, drag diagnostics are lazy, playhead targeting is indexed, unchanged row/block/global-canvas bodies are equality-gated, and AV1/cut analysis transient image memory is bounded. The broader interactive drag/move/resize visible-window overlay is still not started: keep the full subtitle document immutable during the gesture, perform one global reconciliation/commit on release, and discard cancellation without a document mutation.
+  - Optimize2 phase 1 is implemented in the current source: boundary drag reuses one immutable rows/ranges/ID context and snap cache, drag diagnostics are lazy, playhead targeting is indexed, unchanged row/block/global-canvas bodies are equality-gated, and AV1/cut analysis transient image memory is bounded. The broader interactive drag/move/resize visible-window overlay is still not started: keep the full subtitle document immutable during the gesture, perform one global reconciliation/commit on release, and discard cancellation without a document mutation.
   - AI Subtitle Studio dense segment grouping is presentation-only in Taption: read-only ultra-dense static spans within 4 device pixels may aggregate, while interaction-critical IDs and the full triangle-to-maximum editing range stay individual; source text/order/timing/cut edges are never merged.
   - current timeline interaction range: the triangle preset (default 8 visible seconds) is the minimum editable zoom. Triangle-to-maximum zoom enables editing; wider zoom and fit-to-view are read-only overview surfaces and must not materialize per-segment editing bodies or boundary handles.
   - current external-keyboard hotfix: actual physical `UIPress` activity is a fallback hardware-keyboard connection signal when `GCKeyboard` misses the device. Hardware-keyboard text editing keeps the normal layout with effective keyboard height 0, and ESC exits editing instead of preserving keyboard retention. Current-session physical keyboard behavior proof remains required after install.
@@ -186,7 +186,7 @@
 
 ## 검증 상태 요약
 - 최신 release proof는 `docs/quality_validation/test_result.md`와 `docs/release_notes/RELEASE_v01.02.19.md`를 source of truth로 본다.
-- `01.02.18 (250)` TestFlight distribution/source proof, `01.02.16 (248)` retained simulator proof, `01.02.15 (247)` install evidence,
+- `01.02.19 (251)` TestFlight distribution/source proof, `01.02.16 (248)` retained simulator proof, `01.02.15 (247)` install evidence,
   and retained `01.02.14 (246)` behavior evidence:
   - `git diff --check` PASS
   - `Scripts/validate_version.sh` PASS
@@ -197,9 +197,9 @@
     tests `42/42 PASS`; iPad Canvas UI smoke `1/1 PASS`
   - final LoRA hash `c32ba64257a9dc46...`; Python `6/6`, Swift Package `1/1`,
     iPad simulator Swift parity/layout `45/45`, FCPXML manifest pin `4/4` PASS
-  - TestFlight focused version/background-compute tests `3/3 PASS`
+  - TestFlight focused version/STT2 policy-menu tests `10/10 PASS`
   - TestFlight archive/export/upload PASS; App Store Connect `VALID` /
-    `INTERNAL_ONLY`, delivery UUID `238ecfd0-82b0-4b4a-bd81-c0fad2839561`
+    `INTERNAL_ONLY`, delivery UUID `ed9f54cd-039e-4c96-a03f-8f2b66afbfbd`
   - iPad 및 iPhone build/install/launch와 installed metadata `01.02.15 (247)` PASS
   - physical `01.02.19 (251)` install/launch/visual proof is OPEN
   - real boundary-crossing popup 및 full large-project Clip Analysis의 시각/
@@ -220,11 +220,11 @@
   - install/launch: `ios/Reports/Logs/device-build.log`, `ios/Reports/Logs/device-install.log`, `ios/Reports/Logs/device-launch.log`
 - 최신 UI regression proof는 `01.00.40 (96)` 빌드 위의 C126/playhead live-projection detachment guard proof다.
   - 핵심 fields: time widget applied width min `108.0`, measured max `100.5`, subtitle preview applied width min `240.0`, subtitle preview measured max `227.5`, applied-below-measured `0/0`, handle-line desync max `0.0px`, grip-line desync max `0.0px`, handle rail violation `0`, idle grip detach `0`, current-session detachment event `0`.
-- TestFlight delivery proof는 build `250` 기준이다:
-  - archive: `ios/Reports/Archives/Taption-01.02.18-250.xcarchive`
-  - export: `ios/Reports/TestFlightExport/01.02.18-250/Taption.ipa`
-  - delivery UUID: `238ecfd0-82b0-4b4a-bd81-c0fad2839561`
-- 이전 01.00.13 build 48은 edit-mode 안정성 비교용 과거 reference로 유지한다. active local/device behavior truth는 각 live item의 최신 connected-iPad proof를 따르며, latest TestFlight accepted build는 `01.02.18 (250)`이다.
+- TestFlight delivery proof는 build `251` 기준이다:
+  - archive: `ios/Reports/Archives/Taption-01.02.19-251.xcarchive`
+  - export: `ios/Reports/TestFlightExport/01.02.19-251/Taption.ipa`
+  - delivery UUID: `ed9f54cd-039e-4c96-a03f-8f2b66afbfbd`
+- 이전 01.00.13 build 48은 edit-mode 안정성 비교용 과거 reference로 유지한다. active local/device behavior truth는 각 live item의 최신 connected-iPad proof를 따르며, latest TestFlight accepted build는 `01.02.19 (251)`이다.
 - build/install/upload proof와 실제 UX behavior proof는 분리한다. 사용자가 keyboard hide, overwrite popup, playback hitch, playhead/editor cursor sync 문제를 새로 보고하면 최신 direct iPad automation/input log와 artifact를 먼저 본다.
 - 남은 큰 제품 결정은 paid App Store metadata/privacy/screenshot closeout,
   iPad portrait refinement, iPhone/iPad physical behavior proof다.

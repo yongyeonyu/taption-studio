@@ -3,12 +3,12 @@
 ## Current verification snapshot
 
 - date: `2026-07-13`
-- current source candidate: `01.02.19 (251)`; latest accepted TestFlight remains
-  `01.02.18 (250)` until the new archive/export/upload and App Store Connect
-  processing complete. Physical install remains `01.02.15 (247)` and the
-  retained physical behavior baseline remains `01.02.14 (246)`.
-- current release-source checkpoint: `c7cd0c601`; functional source checkpoint
-  `fb5a9c39a` is included
+- current source/TestFlight candidate: `01.02.19 (251)`; version/focused tests,
+  Generic Release build, archive, export, upload and App Store Connect
+  processing pass. Physical install remains `01.02.15 (247)` and the retained
+  physical behavior baseline remains `01.02.14 (246)`.
+- current release-source checkpoint: `0307594e8`; functional source checkpoint
+  `3b913cbb0` is included
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
 - connected iPhone: `C44AF739-127D-572D-AD83-417C7E879045`
 - installed app checkpoint: `01.02.15 (247)` on iPad and iPhone
@@ -207,7 +207,7 @@
   stale-real-subtitle-ID state from the device log; it is not counted as a
   product failure or behavior pass.
 
-### Current 01.02.19 release candidate
+### Current 01.02.19 TestFlight distribution
 
 - version validation: `Version OK: 01.02.19`; target family `1,2`.
 - active release snapshot audit v2 PASS; audit unit tests `7/7 PASS`.
@@ -217,8 +217,16 @@
   `ios/Reports/XCResult/testflight-01.02.19-251-focused.xcresult`.
 - Generic Release build PASS:
   `ios/Reports/Logs/testflight-generic-release-build-01.02.19-251.log`.
-- archive/export/upload and App Store Connect processing are still pending.
-  Physical install/launch and live behavior remain separate OPEN gates.
+- archive/export PASS:
+  `ios/Reports/Archives/Taption-01.02.19-251.xcarchive` and
+  `ios/Reports/TestFlightExport/01.02.19-251/Taption.ipa`.
+- IPA metadata: `01.02.19 (251)`, iPhone+iPad `[1,2]`, Apple Distribution
+  signed; SHA-256
+  `f988cdbe8730df2ffec36bb5df9687d174c8b1a5176c86f25c874e7904bd969a`.
+- upload PASS; delivery UUID `ed9f54cd-039e-4c96-a03f-8f2b66afbfbd`;
+  App Store Connect `VALID` / `INTERNAL_ONLY`, errors `0`.
+- This is distribution proof only; physical install/launch and live behavior
+  remain OPEN.
 
 ### Retained 01.02.18 TestFlight distribution
 

@@ -11,10 +11,10 @@ lives in `docs/archive_legacy/live_doc_full_snapshots_20260628/HANDOFF_full.md`.
 - scheme: `Taption`
 - bundle id: `com.taption.app`
 - canonical branch: `main`
-- current source candidate: `01.02.19 (251)`; release-source checkpoint is pending the release commit and includes functional checkpoint `3b913cbb0`
+- current source/TestFlight candidate: `01.02.19 (251)`; release-source checkpoint `0307594e8` includes functional checkpoint `3b913cbb0`
 - latest installed iPad/iPhone checkpoint: `01.02.15 (247)`; install/launch proof only
 - next changed iPad/iPhone physical install: `01.02.19 (251)` or later; install/behavior proof remains separate from distribution
-- latest TestFlight checkpoint: `01.02.18 (250)` / `VALID` / `INTERNAL_ONLY`, delivery UUID `238ecfd0-82b0-4b4a-bd81-c0fad2839561`
+- latest TestFlight checkpoint: `01.02.19 (251)` / `VALID` / `INTERNAL_ONLY`, delivery UUID `ed9f54cd-039e-4c96-a03f-8f2b66afbfbd`
 - latest release tag: `v01.00.19`
 - active execution queue: `docs/planning_queue/ACTION_ITEMS.md`
 - agent workflow router: `docs/workflow_operations/AGENT_HARNESS.md`
@@ -29,11 +29,17 @@ evidence surfaces.
 
 2026-07-13:
 
+- `01.02.19 (251)` archive/export/upload completed from clean release-source
+  checkpoint `0307594e8`. App Store Connect reports `VALID` /
+  `INTERNAL_ONLY`, delivery UUID
+  `ed9f54cd-039e-4c96-a03f-8f2b66afbfbd`. The IPA is iPhone+iPad `[1,2]`,
+  Apple Distribution signed, SHA-256
+  `f988cdbe8730df2ffec36bb5df9687d174c8b1a5176c86f25c874e7904bd969a`.
+  Distribution does not close physical behavior gates.
 - Current `01.02.19 (251)` source applies the Optimize2 editor/index/memory pass
   and the internal selective STT2 Turbo lane. Optimize2 focused suites are
   `156/156 PASS`; version plus STT2 policy/menu/catalog tests are `10/10 PASS`,
-  and Generic Release build passes. Distribution proof remains pending and is
-  separate from physical behavior proof.
+  and Generic Release build passes. Physical behavior proof remains separate.
 - `01.02.18 (250)` archive/export/upload completed from clean release-source
   checkpoint `c7cd0c601`. App Store Connect reports `VALID` /
   `INTERNAL_ONLY`, delivery UUID
