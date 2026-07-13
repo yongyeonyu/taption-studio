@@ -3,12 +3,12 @@
 ## Current verification snapshot
 
 - date: `2026-07-13`
-- current source candidate: `01.02.20 (252)` with the TestFlight STT2 visibility
-  hotfix; focused iPhone tests and Generic build pass. Archive/export/upload are
-  pending. Physical install remains `01.02.15 (247)` and the retained physical
-  behavior baseline remains `01.02.14 (246)`.
-- current functional source checkpoint: `0ecc7df35`; the exact release-source
-  checkpoint follows the version-prep commit
+- current source/TestFlight candidate: `01.02.20 (252)` with the STT2 visibility
+  hotfix; focused iPhone tests, Generic Release build, archive, export, upload
+  and App Store Connect processing pass. Physical install remains `01.02.15
+  (247)` and the retained physical behavior baseline remains `01.02.14 (246)`.
+- current release-source checkpoint: `13c88c330`; functional source checkpoint
+  `0ecc7df35` is included
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
 - connected iPhone: `C44AF739-127D-572D-AD83-417C7E879045`
 - installed app checkpoint: `01.02.15 (247)` on iPad and iPhone
@@ -222,7 +222,16 @@
   `ios/Reports/XCResult/testflight-01.02.20-252-focused.xcresult`.
 - Generic Release build PASS:
   `ios/Reports/Logs/testflight-generic-release-build-01.02.20-252.log`.
-- archive/export/upload and App Store Connect processing remain pending.
+- archive/export PASS:
+  `ios/Reports/Archives/Taption-01.02.20-252.xcarchive` and
+  `ios/Reports/TestFlightExport/01.02.20-252/Taption.ipa`.
+- IPA metadata: `01.02.20 (252)`, iPhone+iPad `[1,2]`, Apple Distribution
+  signed; SHA-256
+  `5f218e4e6e59a3ad5438b2a25a966be47cdb9a149f08a1197b3b251f9c3f5a29`.
+- upload PASS; delivery UUID `e7522fdc-865f-4b76-945b-6f38b6a7a814`;
+  App Store Connect `VALID` / `INTERNAL_ONLY`, errors `0`.
+- This is distribution proof only; real iPhone Turbo menu/download/recognition
+  behavior remains OPEN.
 
 ### Retained 01.02.19 TestFlight distribution
 

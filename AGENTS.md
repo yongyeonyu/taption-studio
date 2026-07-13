@@ -55,12 +55,12 @@
   - scheme: `Taption`
   - bundle id: `com.taption.app`
   - current source version: `01.02.20 (252)`
-  - current functional source checkpoint: `0ecc7df35` (`fix: expose STT2 in TestFlight without admin mode`); the exact release-source checkpoint follows the version-prep commit, so confirm repository HEAD with `git log -1`
-  - latest TestFlight checkpoint: `01.02.19` / build `251` (`VALID` / `INTERNAL_ONLY`)
-  - delivery UUID: `ed9f54cd-039e-4c96-a03f-8f2b66afbfbd`
-  - archive: `ios/Reports/Archives/Taption-01.02.19-251.xcarchive`
-  - export: `ios/Reports/TestFlightExport/01.02.19-251/Taption.ipa`
-  - upload log: `ios/Reports/Logs/testflight-upload-01.02.19-251.log`
+  - current release-source checkpoint: `13c88c330` (`release: prepare TestFlight 01.02.20 build 252`); functional source checkpoint `0ecc7df35` is included, and later docs-only commits may follow, so confirm exact repository HEAD with `git log -1`
+  - latest TestFlight checkpoint: `01.02.20` / build `252` (`VALID` / `INTERNAL_ONLY`)
+  - delivery UUID: `e7522fdc-865f-4b76-945b-6f38b6a7a814`
+  - archive: `ios/Reports/Archives/Taption-01.02.20-252.xcarchive`
+  - export: `ios/Reports/TestFlightExport/01.02.20-252/Taption.ipa`
+  - upload log: `ios/Reports/Logs/testflight-upload-01.02.20-252.log`
   - latest release note: `docs/release_notes/RELEASE_v01.02.20.md`
   - installed app checkpoint: `01.02.15 (247)` on the connected iPad and iPhone; this docs/optimization-worklist cleanup build passed generic/device builds and install/launch, while behavior truth remains the `01.02.14 (246)` focused proof and the real boundary-crossing popup/full large-project analysis gates remain open; exact Git checkpoint는 `git log -1`로 확인
   - latest device-validated candidate: `01.02.14 (246)`; focused cut-snap/packaging/popup-state proof passed, while current-session boundary-crossing and full large-project proof remain open
@@ -185,8 +185,8 @@
   visible-window pruning을 우선한다.
 
 ## 검증 상태 요약
-- 최신 release proof는 `docs/quality_validation/test_result.md`와 `docs/release_notes/RELEASE_v01.02.19.md`를 source of truth로 본다.
-- `01.02.19 (251)` TestFlight distribution/source proof, `01.02.16 (248)` retained simulator proof, `01.02.15 (247)` install evidence,
+- 최신 release proof는 `docs/quality_validation/test_result.md`와 `docs/release_notes/RELEASE_v01.02.20.md`를 source of truth로 본다.
+- `01.02.20 (252)` TestFlight distribution/source proof, `01.02.16 (248)` retained simulator proof, `01.02.15 (247)` install evidence,
   and retained `01.02.14 (246)` behavior evidence:
   - `git diff --check` PASS
   - `Scripts/validate_version.sh` PASS
@@ -197,11 +197,11 @@
     tests `42/42 PASS`; iPad Canvas UI smoke `1/1 PASS`
   - final LoRA hash `c32ba64257a9dc46...`; Python `6/6`, Swift Package `1/1`,
     iPad simulator Swift parity/layout `45/45`, FCPXML manifest pin `4/4` PASS
-  - TestFlight focused version/STT2 policy-menu tests `10/10 PASS`
+  - TestFlight focused version/iPhone STT2 visibility tests `7/7 PASS`
   - TestFlight archive/export/upload PASS; App Store Connect `VALID` /
-    `INTERNAL_ONLY`, delivery UUID `ed9f54cd-039e-4c96-a03f-8f2b66afbfbd`
+    `INTERNAL_ONLY`, delivery UUID `e7522fdc-865f-4b76-945b-6f38b6a7a814`
   - iPad 및 iPhone build/install/launch와 installed metadata `01.02.15 (247)` PASS
-  - physical `01.02.19 (251)` install/launch/visual proof is OPEN
+  - physical `01.02.20 (252)` install/launch/visual proof is OPEN
   - real boundary-crossing popup 및 full large-project Clip Analysis의 시각/
     성능/SRT overlap-zero proof는 OPEN
 - 아래 항목은 유지되는 과거 release/performance reference다.
@@ -220,11 +220,11 @@
   - install/launch: `ios/Reports/Logs/device-build.log`, `ios/Reports/Logs/device-install.log`, `ios/Reports/Logs/device-launch.log`
 - 최신 UI regression proof는 `01.00.40 (96)` 빌드 위의 C126/playhead live-projection detachment guard proof다.
   - 핵심 fields: time widget applied width min `108.0`, measured max `100.5`, subtitle preview applied width min `240.0`, subtitle preview measured max `227.5`, applied-below-measured `0/0`, handle-line desync max `0.0px`, grip-line desync max `0.0px`, handle rail violation `0`, idle grip detach `0`, current-session detachment event `0`.
-- TestFlight delivery proof는 build `251` 기준이다:
-  - archive: `ios/Reports/Archives/Taption-01.02.19-251.xcarchive`
-  - export: `ios/Reports/TestFlightExport/01.02.19-251/Taption.ipa`
-  - delivery UUID: `ed9f54cd-039e-4c96-a03f-8f2b66afbfbd`
-- 이전 01.00.13 build 48은 edit-mode 안정성 비교용 과거 reference로 유지한다. active local/device behavior truth는 각 live item의 최신 connected-iPad proof를 따르며, latest TestFlight accepted build는 `01.02.19 (251)`이다.
+- TestFlight delivery proof는 build `252` 기준이다:
+  - archive: `ios/Reports/Archives/Taption-01.02.20-252.xcarchive`
+  - export: `ios/Reports/TestFlightExport/01.02.20-252/Taption.ipa`
+  - delivery UUID: `e7522fdc-865f-4b76-945b-6f38b6a7a814`
+- 이전 01.00.13 build 48은 edit-mode 안정성 비교용 과거 reference로 유지한다. active local/device behavior truth는 각 live item의 최신 connected-iPad proof를 따르며, latest TestFlight accepted build는 `01.02.20 (252)`이다.
 - build/install/upload proof와 실제 UX behavior proof는 분리한다. 사용자가 keyboard hide, overwrite popup, playback hitch, playhead/editor cursor sync 문제를 새로 보고하면 최신 direct iPad automation/input log와 artifact를 먼저 본다.
 - 남은 큰 제품 결정은 paid App Store metadata/privacy/screenshot closeout,
   iPad portrait refinement, iPhone/iPad physical behavior proof다.

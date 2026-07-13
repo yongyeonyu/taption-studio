@@ -31,7 +31,17 @@ App build number: `252`
   `ios/Reports/XCResult/testflight-01.02.20-252-focused.xcresult`.
 - Generic Release iOS build: PASS;
   `ios/Reports/Logs/testflight-generic-release-build-01.02.20-252.log`.
-- Archive, export and upload: pending.
+- Archive: PASS,
+  `ios/Reports/Archives/Taption-01.02.20-252.xcarchive`.
+- Export: PASS,
+  `ios/Reports/TestFlightExport/01.02.20-252/Taption.ipa`.
+- IPA metadata: `01.02.20 (252)`, iPhone+iPad family `[1,2]`, Apple
+  Distribution signed; SHA-256
+  `5f218e4e6e59a3ad5438b2a25a966be47cdb9a149f08a1197b3b251f9c3f5a29`.
+- Upload: PASS, delivery UUID
+  `e7522fdc-865f-4b76-945b-6f38b6a7a814`,
+  `ios/Reports/Logs/testflight-upload-01.02.20-252.log`.
+- App Store Connect: `VALID` / `INTERNAL_ONLY`, errors `0`.
 
 ## Proof boundary
 

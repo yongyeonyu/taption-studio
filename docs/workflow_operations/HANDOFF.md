@@ -11,10 +11,10 @@ lives in `docs/archive_legacy/live_doc_full_snapshots_20260628/HANDOFF_full.md`.
 - scheme: `Taption`
 - bundle id: `com.taption.app`
 - canonical branch: `main`
-- current source candidate: `01.02.20 (252)`; functional checkpoint `0ecc7df35`; release-source checkpoint follows the version-prep commit
+- current source/TestFlight candidate: `01.02.20 (252)`; release-source checkpoint `13c88c330` includes functional checkpoint `0ecc7df35`
 - latest installed iPad/iPhone checkpoint: `01.02.15 (247)`; install/launch proof only
 - next changed iPad/iPhone physical install: `01.02.20 (252)` or later; install/behavior proof remains separate from distribution
-- latest TestFlight checkpoint: `01.02.19 (251)` / `VALID` / `INTERNAL_ONLY`, delivery UUID `ed9f54cd-039e-4c96-a03f-8f2b66afbfbd`
+- latest TestFlight checkpoint: `01.02.20 (252)` / `VALID` / `INTERNAL_ONLY`, delivery UUID `e7522fdc-865f-4b76-945b-6f38b6a7a814`
 - latest release tag: `v01.00.19`
 - active execution queue: `docs/planning_queue/ACTION_ITEMS.md`
 - agent workflow router: `docs/workflow_operations/AGENT_HARNESS.md`
@@ -34,7 +34,11 @@ evidence surfaces.
   download/toggles on iPhone and iPad, while public App Store builds remain
   hidden and fail-closed. Version plus focused iPhone regression tests are
   `7/7 PASS`; local fixtures, active release audit and Generic Release build
-  pass. Archive/export/upload remain pending.
+  pass. Archive/export/upload completed from clean release-source checkpoint
+  `13c88c330`; App Store Connect reports `VALID` / `INTERNAL_ONLY`, delivery
+  UUID `e7522fdc-865f-4b76-945b-6f38b6a7a814`. The IPA is iPhone+iPad `[1,2]`,
+  Apple Distribution signed, SHA-256
+  `5f218e4e6e59a3ad5438b2a25a966be47cdb9a149f08a1197b3b251f9c3f5a29`.
 - `01.02.19 (251)` archive/export/upload completed from clean release-source
   checkpoint `0307594e8`. App Store Connect reports `VALID` /
   `INTERNAL_ONLY`, delivery UUID
