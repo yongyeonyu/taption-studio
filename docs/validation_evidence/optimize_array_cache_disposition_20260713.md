@@ -2,7 +2,8 @@
 
 ## Decision
 
-This closes the array/cache execution item removed from `docs/optimize.md`.
+This closes the array/cache execution item removed from the runtime optimization
+section now owned by `docs/planning_queue/ACTION_ITEMS.md`.
 The audit retained measured production structures and rejected type-only or
 storage-only rewrites with no demonstrated gain.
 

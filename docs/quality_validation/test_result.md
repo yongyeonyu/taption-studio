@@ -16,6 +16,16 @@
   `docs/validation_evidence/current_candidate_proof_v01.01.65.md`
 - live queue: `docs/planning_queue/ACTION_ITEMS.md`
 
+### Current documentation consolidation
+
+- The former standalone runtime optimization worklist was transferred in full
+  to `docs/planning_queue/ACTION_ITEMS.md` and deleted.
+- Acceptance baseline, oldest-supported-iPad profiling, conditional retained
+  render-surface work, touch/Pencil latency, retained evidence and verified API
+  references now share the same live queue owner.
+- Historical release notes retain their original wording; current documentation
+  no longer depends on the deleted path.
+
 ### Current source — background Auto Caption GPU-permission failure
 
 - Artifact: iCloud `TaptionLogs-20260713-124940.txt.gz`, generated
@@ -196,7 +206,7 @@
 
 ### Retained 01.02.15 install delta
 
-- `docs/optimize.md` completed entries removed after source/Git/evidence audit;
+- completed runtime optimization entries removed after source/Git/evidence audit;
   remaining oldest-device, conditional render-surface and touch/Pencil gates
   stay open.
 - `git diff --check`: PASS.
@@ -275,7 +285,7 @@
 
 - Completed optimization body/appendix dispositions remain in Git history,
   release notes and retained `docs/validation_evidence/` artifacts; completed
-  checklist text was removed from the active `docs/optimize.md` worklist.
+  checklist text was removed from the active runtime optimization queue.
 - deterministic randomized public-XCUI smoke: seed `20260712`, `32/32` actions,
   three action kinds, failures `0`, foreground retained.
 - parallel simulator proof: two independent classes on Clone 1/Clone 2,
@@ -308,7 +318,8 @@
 - owner tactile/visual feel checks;
 - real boundary-crossing overwrite popup and full large-project cut-analysis
   global-canvas/performance proof;
-- oldest-supported-iPad Instruments A/B from `docs/optimize.md`;
+- oldest-supported-iPad Instruments A/B from the runtime optimization section
+  in `docs/planning_queue/ACTION_ITEMS.md`;
 - low-end iPhone release-quality proof;
 - model/license/account/legal gates in `ACTION_ITEMS.md`;
 - FCPXML external-app validation, explicitly deferred by the owner.

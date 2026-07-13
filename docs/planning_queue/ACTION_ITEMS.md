@@ -223,23 +223,133 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 - Automated source/model proofs exist, but these tactile/visual judgments stay
   open until observed on the current build.
 
-### Oldest-supported-iPad optimization A/B
+### Runtime optimization execution queue
 
-- `docs/optimize.md` requires SwiftUI Long View Body Updates + Time Profiler and
-  scrub/open/playback A/B on the oldest supported iPad before the complete
-  optimization backlog can be promoted.
+This section is the sole active owner of the remaining runtime optimization
+work. The former standalone worklist was consolidated here and deleted on
+`2026-07-13`. Completed execution items were removed after checking current
+source, Git history and retained validation artifacts. Re-add an item only when
+a current-session regression or a new owner requirement reopens it.
+
+#### Acceptance baseline
+
+- Source of truth for supported hardware:
+  `docs/project_reference/COMPATIBLE_DEVICES.md`.
+- Preserve the device's maximum refresh rate. Reduce preview resolution, LOD,
+  effects, waveform detail and offscreen work before considering a frame-rate
+  reduction. The only accepted exception is an OS-enforced limit such as Low
+  Power Mode or a critical thermal state.
+- Promote an optimization only when before/after evidence improves the target
+  metric without breaking editing correctness, accessibility or export truth.
+
+#### 1. Oldest-supported-iPad profile gate
+
+- Run `ios/Scripts/run_oldest_ipad_instruments_ab.sh` on a real iPad 7th
+  generation. A rehearsal on the current iPad Pro does not close this gate.
+- Capture matching baseline/candidate SwiftUI and Time Profiler traces plus the
+  retained scrub signposts and project-open/playback measurements.
+- Classify the dominant cost before implementation:
+  - SwiftUI per-segment layout or text measurement;
+  - media decode/thumbnail/waveform work;
+  - memory pressure;
+  - another measured main-thread owner.
+- Acceptance: scrub FPS up, hitch milliseconds per second down, CPU p95 down,
+  open/playback remain smooth, and device-max refresh is held.
 - Current connected iPad Pro 12.9-inch (6th generation) proves functional proxy
   generation/reuse and current-device regression safety, but is not the oldest
-  supported hardware. The new fail-closed harness and current-device rehearsal
-  are recorded in
+  supported hardware. The fail-closed harness and current-device rehearsal are
+  recorded in
   `docs/validation_evidence/optimize_instruments_harness_rehearsal_20260713.md`.
   The rehearsal classified SwiftUI as dominant but rejected the candidate
   (`CPU +1.452pp`, main-thread `+0.332pp`, SwiftUI updates `+8,660`). Keep the
-  final gate open until an iPad (7th generation, `iPad7,11` or `iPad7,12`) runs
+  final gate open until an iPad 7th generation (`iPad7,11` or `iPad7,12`) runs
   the same A/B plus retained scrub signpost and manual open/playback review.
   The independent adaptive presentation policy is implemented and retained in
   `docs/validation_evidence/optimize_adaptive_presentation_20260713.md`; it does
   not substitute for this oldest-device measurement gate.
+
+#### 3. Conditional timeline render-surface work
+
+Start only if the oldest-device profile identifies timeline rendering as the
+dominant cost and a measured candidate improves it.
+
+- Keep segments as sorted 1D frame intervals with one viewport transform.
+- Cull visible intervals by binary search and draw dense segment visuals in one
+  retained primitive pass. Reuse existing frame-X and render-surface owners.
+- Keep Korean IME, selection, VoiceOver, Dynamic Type and RTL editing in native
+  UIKit/SwiftUI controls; only dense non-editing visuals may move to Canvas or
+  Metal.
+- Add zoom LOD, local-origin rebasing and in-memory waveform/thumbnail tiles
+  only where profiling identifies a measurable benefit.
+- Do not convert the whole UI or dynamic segments into SVG/PDF assets.
+
+#### 5. Touch and Apple Pencil latency
+
+- Measure current physical touch-to-photon p50/p95 for scrub, boundary drag,
+  selection and Pencil before changing capture behavior.
+- Evaluate coalesced touches first; evaluate predicted touches only with
+  correction-on-real-arrival and overshoot measurements.
+- Keep touch handlers to local interaction state; document commit, undo,
+  autosave and global cache work belongs at release.
+- Use model-interval hit testing for dense tracks instead of expanding the view
+  tree.
+- Evaluate Pencil estimated properties and hover only on supported hardware and
+  without changing direct-touch behavior.
+- Acceptance includes gesture correctness, popup/snap behavior and zero model
+  mutation on cancellation.
+
+#### Retained evidence
+
+Historical completed proof remains in Git history, release notes and
+`docs/validation_evidence/`. Current-device rehearsal and implemented media
+paths are retained at:
+
+- `docs/validation_evidence/optimize_instruments_harness_rehearsal_20260713.md`
+- `docs/validation_evidence/optimize_adaptive_presentation_20260713.md`
+- `docs/validation_evidence/optimize_array_cache_disposition_20260713.md`
+- `docs/validation_evidence/optimize_media_scheduling_20260713.md`
+- `docs/validation_evidence/optimize_preview_proxy_20260713.md`
+- `docs/validation_evidence/optimize_av1_enc_cache_20260713.md`
+- `docs/validation_evidence/optimize_vp8_vp9_inspection_20260713.md`
+- `docs/validation_evidence/optimize_webm_hevc_execution_20260713.md`
+- `docs/validation_evidence/optimize_empty_text_pass_experiment_20260713.md`
+
+#### Verified iOS API references — deep research 2026-07-12
+
+These concrete references back the media, adaptive and concurrency work above.
+Re-verify against current Apple documentation before implementation.
+
+- Proxy/low-resolution scrub: downscale via `AVAssetReader`/`AVAssetWriter`
+  (`kCVPixelBufferWidthKey`/`kCVPixelBufferHeightKey`),
+  `AVVideoComposition.renderSize`, or a low-resolution `AVAssetExportSession`
+  preset. `AVPlayerItem.preferredMaximumResolution` is not a proxy mechanism;
+  it limits download resolution over expensive networks.
+- Off-main thumbnails:
+  `AVAssetImageGenerator.generateCGImagesAsynchronously(forTimes:)` with
+  `maximumSize`, loose `requestedTimeToleranceBefore/After`, and offscreen
+  cancellation. For still images use `CGImageSourceCreateThumbnailAtIndex`
+  with `kCGImageSourceThumbnailMaxPixelSize`.
+- Hardware decode probe: `VTIsHardwareDecodeSupported(_:)`. Hardware AV1 decode
+  exists only on approximately A17 Pro/M3 and later; older chips require the
+  proxy/`_enc`/off-main path.
+- Adaptive device-maximum FPS: `ProcessInfo.thermalState`,
+  `thermalStateDidChangeNotification`, `isLowPowerModeEnabled`, and
+  `CADisplayLink.preferredFrameRateRange`.
+- Concurrency: user-interactive QoS for UI/touch, utility/background for
+  media/export; `DispatchQueue.concurrentPerform` only for measured
+  data-parallel batches with priority-inversion review; actors for shared state;
+  AVFoundation reading/generation off-main.
+
+Primary sources:
+[generateCGImagesAsynchronously](https://developer.apple.com/documentation/avfoundation/avassetimagegenerator/generatecgimagesasynchronously(fortimes:completionhandler:)) ·
+[AVAssetImageGenerator.maximumSize](https://developer.apple.com/documentation/avfoundation/avassetimagegenerator/maximumsize) ·
+[VTIsHardwareDecodeSupported](https://developer.apple.com/documentation/videotoolbox/vtishardwaredecodesupported(_:)) ·
+[ProcessInfo.thermalState](https://developer.apple.com/documentation/foundation/processinfo/thermalstate-swift.enum) ·
+[isLowPowerModeEnabled](https://developer.apple.com/documentation/foundation/processinfo/islowpowermodeenabled) ·
+[CADisplayLink.preferredFrameRateRange](https://developer.apple.com/documentation/quartzcore/cadisplaylink/preferredframeraterange) ·
+[AVPlayerItem.preferredMaximumResolution](https://developer.apple.com/documentation/avfoundation/avplayeritem/preferredmaximumresolution) ·
+[WWDC21 Swift concurrency: Behind the scenes](https://developer.apple.com/videos/play/wwdc2021/10254/) ·
+[Apple AV1 support overview](https://bitmovin.com/blog/apple-av1-support/)
 
 ## Priority 2 — external/legal/account gates
 

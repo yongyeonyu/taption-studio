@@ -61,6 +61,7 @@ Device: iPad Pro 12.9-inch (6th generation), iPadOS 26.5,
 
 ## Remaining gate
 
-- The oldest supported iPad Instruments A/B run in `docs/optimize.md` remains
-  an external hardware gate. This 6th-generation iPad proof does not substitute
-  for that device-specific measurement.
+- The oldest supported iPad Instruments A/B run in the runtime optimization
+  section of `docs/planning_queue/ACTION_ITEMS.md` remains an external hardware
+  gate. This 6th-generation iPad proof does not substitute for that
+  device-specific measurement.

@@ -32,4 +32,7 @@ Device: iPad Pro 12.9-inch (6th generation), iPadOS 26.5
 
 ## Remaining acceptance boundary
 
-This proves functional routing and current-device safety, not the final oldest-device performance gain. The `docs/optimize.md` acceptance gate still requires before/after Instruments and scrub/open/playback metrics on the oldest supported iPad tier.
+This proves functional routing and current-device safety, not the final
+oldest-device performance gain. The runtime optimization section in
+`docs/planning_queue/ACTION_ITEMS.md` still requires before/after Instruments
+and scrub/open/playback metrics on the oldest supported iPad tier.

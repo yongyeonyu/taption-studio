@@ -2,10 +2,11 @@
 
 ## Scope
 
-This closes the device-tier adaptive-quality execution item removed from
-`docs/optimize.md`. The policy changes editor-only presentation work. It does
-not mutate subtitle/project state, selected source media, NLE clip source, or
-export inputs.
+This closes the device-tier adaptive-quality execution item removed from the
+runtime optimization section now owned by
+`docs/planning_queue/ACTION_ITEMS.md`. The policy changes editor-only
+presentation work. It does not mutate subtitle/project state, selected source
+media, NLE clip source, or export inputs.
 
 ## Implemented policy
 

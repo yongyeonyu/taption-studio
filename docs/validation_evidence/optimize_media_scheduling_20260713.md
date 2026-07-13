@@ -2,8 +2,8 @@
 
 ## Scope audit
 
-This closes the media/scheduling execution item removed from
-`docs/optimize.md`.
+This closes the media/scheduling execution item removed from the runtime
+optimization section now owned by `docs/planning_queue/ACTION_ITEMS.md`.
 
 - Taption currently has no editor thumbnail-strip/image-prefetch feature.
   Therefore thumbnail scroll-direction prefetch and offscreen thumbnail

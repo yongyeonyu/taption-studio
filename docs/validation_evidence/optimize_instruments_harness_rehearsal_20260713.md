@@ -2,7 +2,8 @@
 
 ## Purpose
 
-Close the tooling gap for the remaining `docs/optimize.md` gate without
+Close the tooling gap for the remaining runtime optimization gate in
+`docs/planning_queue/ACTION_ITEMS.md` without
 misrepresenting the connected iPad Pro 12.9-inch (6th generation) as the oldest
 supported device.
 
