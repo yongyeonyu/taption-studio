@@ -54,17 +54,17 @@
   - project: `ios/taption.xcodeproj`
   - scheme: `Taption`
   - bundle id: `com.taption.app`
-  - current source version: `01.02.18 (250)`
-  - current release-source checkpoint: `c7cd0c601` (`release: prepare TestFlight 01.02.18 build 250`); functional source checkpoint `fb5a9c39a` is included, and later docs-only commits may follow, so confirm exact repository HEAD with `git log -1`
+  - current source version: `01.02.19 (251)`
+  - current release-source checkpoint: pending the `01.02.19 (251)` release commit; functional source checkpoint `3b913cbb0` is included, and exact repository truth is always confirmed with `git log -1`
   - latest TestFlight checkpoint: `01.02.18` / build `250` (`VALID` / `INTERNAL_ONLY`)
   - delivery UUID: `238ecfd0-82b0-4b4a-bd81-c0fad2839561`
   - archive: `ios/Reports/Archives/Taption-01.02.18-250.xcarchive`
   - export: `ios/Reports/TestFlightExport/01.02.18-250/Taption.ipa`
   - upload log: `ios/Reports/Logs/testflight-upload-01.02.18-250.log`
-  - latest release note: `docs/release_notes/RELEASE_v01.02.18.md`
+  - latest release note: `docs/release_notes/RELEASE_v01.02.19.md`
   - installed app checkpoint: `01.02.15 (247)` on the connected iPad and iPhone; this docs/optimization-worklist cleanup build passed generic/device builds and install/launch, while behavior truth remains the `01.02.14 (246)` focused proof and the real boundary-crossing popup/full large-project analysis gates remain open; exact Git checkpoint는 `git log -1`로 확인
   - latest device-validated candidate: `01.02.14 (246)`; focused cut-snap/packaging/popup-state proof passed, while current-session boundary-crossing and full large-project proof remain open
-  - next iPad/iPhone physical install: `01.02.18 (250)` 이상; physical install/launch/behavior proof remains separate from the release build and TestFlight delivery
+  - next iPad/iPhone physical install: `01.02.19 (251)` 이상; physical install/launch/behavior proof remains separate from the release build and TestFlight delivery
   - current cut-analysis contract: each resolved precision boundary is applied to the lightweight NLE timeline immediately so completed clips appear before the full scan finishes. The same callback publishes cut-aligned subtitle timing immediately, including when the clip boundary already existed before the current subtitle snapshot; expensive composition rebuild and undo registration are batched once at completion.
   - Optimize2 phase 1 is implemented in the current dirty source: boundary drag reuses one immutable rows/ranges/ID context and snap cache, drag diagnostics are lazy, playhead targeting is indexed, unchanged row/block/global-canvas bodies are equality-gated, and AV1/cut analysis transient image memory is bounded. The broader interactive drag/move/resize visible-window overlay is still not started: keep the full subtitle document immutable during the gesture, perform one global reconciliation/commit on release, and discard cancellation without a document mutation.
   - AI Subtitle Studio dense segment grouping is presentation-only in Taption: read-only ultra-dense static spans within 4 device pixels may aggregate, while interaction-critical IDs and the full triangle-to-maximum editing range stay individual; source text/order/timing/cut edges are never merged.
@@ -185,7 +185,7 @@
   visible-window pruning을 우선한다.
 
 ## 검증 상태 요약
-- 최신 release proof는 `docs/quality_validation/test_result.md`와 `docs/release_notes/RELEASE_v01.02.18.md`를 source of truth로 본다.
+- 최신 release proof는 `docs/quality_validation/test_result.md`와 `docs/release_notes/RELEASE_v01.02.19.md`를 source of truth로 본다.
 - `01.02.18 (250)` TestFlight distribution/source proof, `01.02.16 (248)` retained simulator proof, `01.02.15 (247)` install evidence,
   and retained `01.02.14 (246)` behavior evidence:
   - `git diff --check` PASS
@@ -201,7 +201,7 @@
   - TestFlight archive/export/upload PASS; App Store Connect `VALID` /
     `INTERNAL_ONLY`, delivery UUID `238ecfd0-82b0-4b4a-bd81-c0fad2839561`
   - iPad 및 iPhone build/install/launch와 installed metadata `01.02.15 (247)` PASS
-  - physical `01.02.18 (250)` install/launch/visual proof is OPEN
+  - physical `01.02.19 (251)` install/launch/visual proof is OPEN
   - real boundary-crossing popup 및 full large-project Clip Analysis의 시각/
     성능/SRT overlap-zero proof는 OPEN
 - 아래 항목은 유지되는 과거 release/performance reference다.

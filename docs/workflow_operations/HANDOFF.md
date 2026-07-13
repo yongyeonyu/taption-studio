@@ -11,9 +11,9 @@ lives in `docs/archive_legacy/live_doc_full_snapshots_20260628/HANDOFF_full.md`.
 - scheme: `Taption`
 - bundle id: `com.taption.app`
 - canonical branch: `main`
-- current source/TestFlight candidate: `01.02.18 (250)`; release-source checkpoint `c7cd0c601` includes functional checkpoint `fb5a9c39a`, with later docs commits possible
+- current source candidate: `01.02.19 (251)`; release-source checkpoint is pending the release commit and includes functional checkpoint `3b913cbb0`
 - latest installed iPad/iPhone checkpoint: `01.02.15 (247)`; install/launch proof only
-- next changed iPad/iPhone physical install: `01.02.18 (250)` or later; install/behavior proof remains separate from distribution
+- next changed iPad/iPhone physical install: `01.02.19 (251)` or later; install/behavior proof remains separate from distribution
 - latest TestFlight checkpoint: `01.02.18 (250)` / `VALID` / `INTERNAL_ONLY`, delivery UUID `238ecfd0-82b0-4b4a-bd81-c0fad2839561`
 - latest release tag: `v01.00.19`
 - active execution queue: `docs/planning_queue/ACTION_ITEMS.md`
@@ -29,6 +29,11 @@ evidence surfaces.
 
 2026-07-13:
 
+- Current `01.02.19 (251)` source applies the Optimize2 editor/index/memory pass
+  and the internal selective STT2 Turbo lane. Optimize2 focused suites are
+  `156/156 PASS`; version plus STT2 policy/menu/catalog tests are `10/10 PASS`,
+  and Generic Release build passes. Distribution proof remains pending and is
+  separate from physical behavior proof.
 - `01.02.18 (250)` archive/export/upload completed from clean release-source
   checkpoint `c7cd0c601`. App Store Connect reports `VALID` /
   `INTERNAL_ONLY`, delivery UUID
