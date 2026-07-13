@@ -490,6 +490,28 @@ Acceptance:
   behavior/accessibility/edit-correctness regression.
 - Ties to the accepted "visible-window local preview" and `optimize2` findings #1/#2/#3.
 
+**C. Array/matrix vectorization + numeric types (tier-3 — large batches only).**
+
+- Struct-of-arrays: parallel `startFrames` / `endFrames` / `xs` / … arrays for cache
+  locality and SIMD, instead of an array of structs.
+- **Frame counts/indices: `Int32`.** Exact integer, 4 bytes, headroom ~2.1 billion —
+  far above any real video (a 10-hour 120 fps clip is ~4.3M frames). Do **not** use
+  `Int16` (max 32,767 ≈ only ~9 min at 60 fps → overflow/corruption) and do **not** use
+  `Double` (8 bytes — larger, not smaller — and float drift at large frame counts / high
+  zoom; frames are discrete counts and must stay integer). `Int32` over `Int64` also
+  halves the array footprint → better cache/SIMD for large frame arrays.
+- `frame→x` as one vectorized affine per zoom, cached: convert frames to `Float32` and
+  compute `x[i] = frame[i]*scale + offset` via `vDSP_vsmsa`; keep the canonical frame
+  value as `Int32` (Float only for sub-pixel position math).
+- Numeric kernels only: waveform RMS/peak/decimation/FFT via `vDSP`; scene/pixel diff via
+  `vImage`; cumulative/range queries via prefix-sum arrays (O(1)).
+- Small fixed transforms/color via the `simd` module (`SIMD4`, `simd_float3x3/4x4`);
+  large-N segment quads via Metal (one transform-matrix uniform + instance buffer).
+- Priority: tier-3 (algorithm > memory/cache > SIMD/matrix > hand asm). Apply only where
+  the batch is large (waveform, full-timeline `frame→x` precompute, pixels); keep the
+  small per-frame visible window and SwiftUI/document code scalar — do not
+  blanket-vectorize.
+
 ## Priority 2 — external/legal/account gates
 
 ### Open-source license release gate (P0 HOLD) — libVLC/SwiftVLC + Whisper notices
