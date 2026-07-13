@@ -7,22 +7,24 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 ## Current truth
 
 - canonical branch: `main`
-- current source/device candidate: `01.02.25 (257)`
-- current source candidate: `01.02.25 (257)`
-- current release-source checkpoint: `f60d404b0`; STT1-to-STT2 sequential
-  residency fix `a02f26a05`
+- current source/device candidate: `01.02.27 (259)`
+- current source candidate: `01.02.27 (259)`
+- current release-source checkpoint: `e184afad6`; static subtitle-track
+  preparation cache `06bc7f367`; frame-grid write-back completion
+  `edc2360bd`; STT1-to-STT2 sequential residency fix `a02f26a05`
 - current candidate implementation: each resolved precision cut is split into the NLE timeline and its cut-aligned subtitle timing is published immediately; conflicting short captions are merged before cut-edge alignment, and expensive composition rebuild/undo registration is batched once at scan completion
-- latest device-validated candidate: `01.02.25 (257)` for STT2,
-  video-analysis automation, current-iPad codec routes and Release install;
+- latest device-validated candidate: `01.02.27 (259)` for current-iPad
+  Release install and the retained static-preparation/frame-grid source;
+  `01.02.25 (257)` remains the STT2, video-analysis and codec automation proof;
   retained `01.02.14 (246)` cut-snap/packaging/popup-state proof remains the
   large-project baseline, with real boundary-crossing popup/full visual proof
   still open
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
-- installed app checkpoint: Release `01.02.25 (257)` on the connected iPad,
+- installed app checkpoint: Release `01.02.27 (259)` on the connected iPad,
   install/launch/readback PASS (`com.taption.app`). The connected iPhone retains
   `01.02.23 (255)` until a Phone-specific physical batch requires reinstall.
-- latest TestFlight: `01.02.25 (257)` / `VALID` / `INTERNAL_ONLY`, delivery
-  UUID `57157331-d04a-4549-9608-a6ecb9076d72`
+- latest TestFlight: `01.02.27 (259)` / `VALID` / `INTERNAL_ONLY`, delivery
+  UUID `103bdd08-70d5-48ee-b45a-718a1cc43b9f`
 - current candidate Auto Caption proof: focused connected-iPad tests `29/29`
   PASS; runtime automation `11/11` assertions, recognition progress visible at
   `0.12` and advanced to `0.28`, workflow failures `0`.
@@ -38,12 +40,19 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   route `7/7 PASS`; VP8 and VP9 transcode `5/5 PASS` each. Current-iPad
   session-filtered reactive-body/RSS A/B PASS, while SwiftUI Instruments trace
   capture remains invalid and does not close the oldest-iPad gate.
+- `01.02.27` performance source uses a 30-minute HEVC/AAC fixture with exactly
+  1,000 subtitles. Against the pre-cache baseline on the same connected iPad,
+  30-second playback reduced post-warmup CPU median/p95 `152.4/176.4% ->
+  125.2/141.5%` and RSS p95/max `198.48/200.13 MB -> 183.14/183.77 MB`, with
+  body evaluations `42/42`, main-hop allocations `0/0`, dropped frames `0/0`
+  and observed minimum refresh `120/120`. This closes the current-iPad app-log
+  A/B only; SwiftUI Instruments and oldest-device proof remain OPEN.
 - next physical gate: actual-keyboard matrix, direct finger/two-finger feel,
   Home/lock background completion, iPhone codec/STT2 behavior and external
   application compatibility. TestFlight/install evidence does not close those
   behavior gates.
-- next iPad physical install after a shipping-code batch: `01.02.26 (258)` or
-  later. Automation-only reruns of `01.02.25 (257)` do not increment version.
+- next iPad physical install after a shipping-code batch: `01.02.28 (260)` or
+  later. Automation-only reruns of `01.02.27 (259)` do not increment version.
 - paid-upfront public release, no ads
 - public v1 device scope: iPad + iPhone; algorithms and UX scenarios are
   shared, with device-specific layout only
@@ -333,7 +342,7 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
   - popup/overwrite/merge behavior and snap priority remain unchanged;
   - current large-project comparison records preview p50/p95, main-thread time,
     static-surface rebuild count and composition rebuild count.
-- Device gate: current iPad is `01.02.22 (254)`. Real-finger popup and full
+- Device gate: current iPad is `01.02.27 (259)`. Real-finger popup and full
   large-project scan remain required; install and simulator evidence cannot
   close them.
 
@@ -349,9 +358,15 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 - Proof: focused iPad Air 11-inch (M4) simulator suites `156/156 PASS`, generic
   iOS build PASS. Evidence:
   `docs/validation_evidence/optimize2_execution_20260713.md`.
-- OPEN: current-session physical Instruments A/B for drag p50/p95, SwiftUI body
-  evaluation count and peak RSS; maximum device refresh and behavior parity
-  must be confirmed separately.
+- Current-iPad app-log A/B is complete with one identical 30-minute/1,000-row
+  fixture: subtitle/body counts and 120Hz minimum refresh are preserved while
+  CPU and peak RSS improve. Evidence:
+  `ios/Reports/Instruments/01.02.25-257-30m-1000-baseline/` and
+  `ios/Reports/Instruments/01.02.26-258-30m-1000-candidate/`. The candidate
+  performance source is unchanged in `01.02.27 (259)`.
+- OPEN: real-finger drag p50/p95, a valid SwiftUI Instruments trace and the
+  oldest-supported-iPad performance matrix. These are not implied by the
+  app-log playback A/B.
 
 ### Manual same-direction two-finger touch latency
 
@@ -729,52 +744,6 @@ Acceptance:
 - Device-max refresh held; no edit/behavior/accessibility regression.
 - Ties to the Priority 1 interaction-range contract, the accepted visible-window local
   preview, and the "Editing/scrub performance — viewport update windowing" item above.
-
-### Frame-grid write-back leaks (minor) — close raw-seconds paths in gen/edit
-
-> **IMPLEMENTED in source — pending Dex build + device proof.** All four sites
-> snapped to the frame grid via an additive
-> `SubtitleSegment.updatingTiming(startFrame:endFrame:fps:)` seam
-> (commits `7c3393e61`, `4e667d174`, `edc2360bd`; tests `cbc2af45d`). The ripple
-> fix covers **two** subtitle sites (timeline-range delete + selected-clip gap
-> close); waveform VAD speech-range shifts are intentionally left in seconds.
-> Detail + Dex verify checklist: `docs/planning_queue/write_back_framegrid_patch_draft.md`.
-> Build-unverified (analysis-only env); Dex build-gates before landing.
-
-Frame-vs-time audit (verified): the interactive edit engine is frame-native and its
-seconds↔frame write-back round-trip is non-drifting (`time = frame/fps` is exact), but
-the canonical stored type is seconds (`SubtitleSegment.start/end: TimeInterval`; frames
-are derived via `FrameClockSync`). Keep the seconds-canonical storage — do NOT refactor
-to frame-native storage (the round-trip is already non-drifting; that refactor is not
-worth it). Just snap these four gen/edit paths, which fabricate/mutate timing in raw
-seconds and bypass the frame grid, back onto the frame grid:
-
-- `ContentViewModel+SubtitleSegmentEdit.swift` `addSubtitleRow()` (≈133) — new-row timing built
-  in raw seconds (`last.end + 0.1`, `start + 1.0`) and appended with no frame round-trip →
-  off-grid seconds persist. Fix: build on the frame grid — `prevEndFrame =
-  FrameClockSync.frame(for:, .nearest)`, `startFrame = prevEndFrame + gapFrames`,
-  `endFrame = startFrame + defaultLenFrames`, write via `FrameClockSync.time(for:fps:)`;
-  fall back to seconds only when no fps is available.
-- `ContentViewModel+SubtitleSegmentEdit.swift` manual numeric time editor (the
-  `updatingTiming(start: newStart, end: newEnd)` commit, ≈113) — stores parsed seconds on a
-  centisecond grid (`SubtitleTimeEditing.parse`, ≈69), off the frame grid. Fix:
-  snap each edge to the frame grid before `updatingTiming`; drive the editor step in frames.
-- `SubtitleSegment.swift` `updatingTiming(start:end:)` (≈160, the universal write-back seam) — enforces
-  a seconds min-duration `max(start + 0.1, end)`; `0.1s` is fps-dependent (6f@60, ~2.4f@24)
-  and un-aligns short edits. Fix: express the minimum as `>= 1 frame` (thread fps and clamp
-  via `FrameClockSync.time(for: startFrame+1)`, or move the guarantee into the frame-domain
-  callers and make `updatingTiming` a pure normalize-and-set).
-- `ContentViewModel+NLEMulticlip.swift` ripple / gap-close — the surviving-subtitle shift
-  helper (`segment.updatingTiming(start: segment.start - removedDuration, end: segment.end -
-  removedDuration)`, ≈1387) shifts subtitles entirely in seconds (boundary tests in seconds
-  too), preserving sub-frame offsets. Fix: ripple in the frame domain (`removedFrames`; per
-  segment `frame(for:, .nearest) - removedFrames`, clamp `>= 0`, `time(for:)` back; compare
-  boundaries in frames).
-- Do not touch (legit time boundaries): `SubtitleSegment` seconds storage, STT output
-  conversion (WhisperKit/VAD), `FrameClockSync` (the frame↔seconds↔CMTime authority),
-  AVPlayer/CMTime seams, and SRT/FCPXML/burned-render.
-- Acceptance: every gen/edit write lands on the frame grid (`start/end == time(for: frame)`
-  for some frame at the clip fps); no drift after N repeated edits; no behavior regression.
 
 ### SRT load + identity convention
 

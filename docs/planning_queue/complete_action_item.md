@@ -15,6 +15,28 @@
 
 ## 2026-07-14
 
+### `01.02.27 (259)` static preparation, frame-grid and representative-scale A/B
+
+- Source commits: retained subtitle-track preparation `06bc7f367`; frame-grid
+  model/call-site series through `edc2360bd`; authoritative frame-domain test
+  correction `6b8892deb`; release `e184afad6`.
+- Completed: unchanged playback reevaluations reuse static subtitle render
+  preparation while dynamic playhead/selection/edit overlays remain separate.
+  Add/manual timing/ripple write-back now lands on integer frames and repeated
+  frame-domain movement does not drift.
+- Representative-scale current-iPad A/B used one identical 30-minute HEVC/AAC
+  video and exactly 1,000 subtitles. Candidate post-warmup CPU median/p95 fell
+  `17.8%/19.8%`, RSS p95/max fell `7.7%/8.2%`, with body counts equal, main-hop
+  allocations `0`, dropped frames `0` and observed minimum refresh `120Hz`.
+- Focused connected-iPad tests, version validation, diff check, generic Debug
+  and Release builds PASS. Release install/launch/readback PASS at
+  `com.taption.app` / `01.02.27 (259)`.
+- Distribution: TestFlight `VALID / INTERNAL_ONLY`, delivery UUID
+  `103bdd08-70d5-48ee-b45a-718a1cc43b9f`.
+- Not moved: valid SwiftUI Instruments, real-finger drag p50/p95,
+  oldest-supported-iPad performance and other external physical gates remain
+  OPEN in `ACTION_ITEMS.md`.
+
 ### `01.02.25 (257)` STT2 sequential-residency and remaining-device batch
 
 - Source commits: STT2 lane handoff `a02f26a05`, release `f60d404b0`.

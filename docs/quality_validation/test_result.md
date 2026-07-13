@@ -3,25 +3,55 @@
 ## Current verification snapshot
 
 - date: `2026-07-14`
-- current source/device candidate: `01.02.25 (257)` with explicit three-mode
-  text entry plus sequential STT1/Turbo residency and real selective/full STT2
-  connected-iPad proof.
-- current release-source checkpoint: `f60d404b0`; functional STT2 handoff
-  checkpoint `a02f26a05`
+- current source/device candidate: `01.02.27 (259)` with retained three-mode
+  text entry, sequential STT1/Turbo residency, static subtitle-track preparation
+  and frame-grid write-back.
+- current release-source checkpoint: `e184afad6`; static-preparation checkpoint
+  `06bc7f367`; functional STT2 handoff checkpoint `a02f26a05`
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
 - connected iPhone: `C44AF739-127D-572D-AD83-417C7E879045`
-- installed app checkpoint: Release `01.02.25 (257)` on iPad, install/launch
+- installed app checkpoint: Release `01.02.27 (259)` on iPad, install/launch
   and metadata readback PASS. iPhone remains at `01.02.23 (255)`.
-- validated candidate: `01.02.25 (257)` for the STT2/video-analysis/codec lanes;
+- validated candidate: `01.02.27 (259)` for Release install and current-iPad
+  playback A/B; `01.02.25 (257)` for the STT2/video-analysis/codec lanes;
   `01.02.14 (246)` remains the retained large-project cut/popup baseline
 - next physical gate: actual external-keyboard input, direct finger/two-finger
   feel, Home/lock background completion, iPhone codec/STT2 and oldest-device
   performance proof
-- next shipping-code iPad install: `01.02.26 (258)` or later
-- release note: `docs/release_notes/RELEASE_v01.02.25.md`
+- next shipping-code iPad install: `01.02.28 (260)` or later
+- release note: `docs/release_notes/RELEASE_v01.02.27.md`
 - completed baseline:
   `docs/validation_evidence/current_candidate_proof_v01.01.65.md`
 - live queue: `docs/planning_queue/ACTION_ITEMS.md`
+
+### `01.02.27 (259)` 30-minute/1,000-subtitle performance and frame-grid proof
+
+- Identical fixture for baseline and candidate: 1,800.0023-second HEVC/AAC,
+  1280x720 at 59.94fps, exactly 1,000 evenly distributed subtitles. Both runs
+  loaded all rows, reached frame 894 during a 30-second playback window and
+  completed with anomalies `0`.
+- Connected-iPad post-warmup CPU median/p95/max improved from
+  `152.4/176.4/178.6%` to `125.2/141.5/156.9%`; RSS median/p95/max improved
+  from `178.31/198.48/200.13 MB` to `175.81/183.14/183.77 MB`. Body evaluations
+  stayed `42/42`, main-hop allocations and dropped frames stayed `0/0`, and
+  observed minimum refresh stayed `120Hz`.
+- Static-preparation and frame-grid focused connected-iPad tests PASS. The one
+  initial failure was an invalid bit-exact floating-point delta assertion; the
+  corrected acceptance assertion compares the authoritative integer frame
+  difference and passes. Version validation, `git diff --check`, generic iOS
+  and generic Release builds PASS.
+- Connected iPad Release install/launch/readback PASS for `com.taption.app` /
+  `01.02.27 (259)`. Archive/export/upload PASS; App Store Connect
+  `VALID / INTERNAL_ONLY`, delivery UUID
+  `103bdd08-70d5-48ee-b45a-718a1cc43b9f`.
+- Evidence:
+  `ios/Reports/Instruments/01.02.25-257-30m-1000-baseline/`,
+  `ios/Reports/Instruments/01.02.26-258-30m-1000-candidate/`,
+  `ios/Reports/Archives/Taption-01.02.27-259.xcarchive`, and
+  `ios/Reports/Logs/testflight-upload-01.02.27-259.log`.
+- OPEN: valid SwiftUI Instruments trace, real-finger drag p50/p95 and the
+  oldest-supported-iPad performance matrix. Build/install/upload does not close
+  these behavior gates.
 
 ### `01.02.25 (257)` STT2 lane handoff and remaining-device proof
 
