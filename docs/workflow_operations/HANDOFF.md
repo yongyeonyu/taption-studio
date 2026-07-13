@@ -11,7 +11,7 @@ lives in `docs/archive_legacy/live_doc_full_snapshots_20260628/HANDOFF_full.md`.
 - scheme: `Taption`
 - bundle id: `com.taption.app`
 - canonical branch: `main`
-- current source/TestFlight candidate: `01.02.23 (255)`; final main checkpoint is recorded after lock-in
+- current source/TestFlight candidate: `01.02.23 (255)`; functional release-source checkpoint `048824e26`
 - latest installed checkpoint: `01.02.23 (255)` on iPad and iPhone; iPad launch PASS, iPhone launch blocked only by device lock
 - next physical gate: unlocked iPhone launch and current-session editor/keyboard/performance/codec behavior proof; install/behavior remains separate from distribution
 - latest TestFlight checkpoint: `01.02.23 (255)` / `VALID` / `INTERNAL_ONLY`, delivery UUID `b1554aaa-d9fe-4fd0-bfad-4e37ac50f2f0`

@@ -55,7 +55,7 @@
   - scheme: `Taption`
   - bundle id: `com.taption.app`
   - current source version: `01.02.23 (255)`
-  - current release-source checkpoint: current verified working tree; confirm final main SHA with `git log -1` after lock-in
+  - current release-source checkpoint: `048824e26`; later docs-only commits may follow, so confirm exact repository HEAD with `git log -1`
   - latest TestFlight checkpoint: `01.02.23` / build `255` (`VALID` / `INTERNAL_ONLY`)
   - delivery UUID: `b1554aaa-d9fe-4fd0-bfad-4e37ac50f2f0`
   - archive: `ios/Reports/Archives/Taption-01.02.23-255.xcarchive`

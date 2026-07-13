@@ -9,8 +9,7 @@ Taption의 남은 작업만 기록하는 live queue입니다. 완료 항목은 �
 - canonical branch: `main`
 - current source/device candidate: `01.02.23 (255)`
 - current source candidate: `01.02.23 (255)`
-- current release-source checkpoint: current verified working tree; final main
-  commit is recorded after lock-in
+- current release-source checkpoint: `048824e26`
 - current candidate implementation: each resolved precision cut is split into the NLE timeline and its cut-aligned subtitle timing is published immediately; conflicting short captions are merged before cut-edge alignment, and expensive composition rebuild/undo registration is batched once at scan completion
 - latest device-validated candidate: `01.02.14 (246)` install/launch and focused cut-snap/packaging/popup-state tests PASS; real boundary-crossing popup plus full large-project clip-analysis visual/performance proof remain open
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
@@ -719,38 +718,37 @@ Acceptance:
 
 ## Priority 2 — external/legal/account gates
 
-### Open-source license release gate (P0 HOLD) — libVLC/SwiftVLC + Whisper notices
+### Open-source license release gate (P0 HOLD) — permissive codecs + Whisper notices
 
-- HOLD public App Store release of `01.02.21 (253)`. TestFlight `VALID` does not
-  certify license compliance. Not legal advice; require open-source counsel sign-off
-  before public release. Verified by deep-research against primary sources (LGPL 2.1
-  §6, FSF App Store precedent, libVLC LGPL/GPL split, FFmpeg GPL transitivity).
-- **P0 — SwiftVLC / libVLC (blocks public release):**
-  - Decisive fact to measure first: symbol-scan the actually-bundled `libvlc.a` /
-    MobileVLCKit (`otool -L` / `nm`). If `x264`, `--enable-gpl` FFmpeg, or GPL output
-    modules are present, the linked output is GPL → closed-source App Store
-    distribution is impossible.
-  - libVLC's core is LGPL 2.1+, but its **audio/video output modules remain GPLv2**,
-    and App Store code-signing/DRM conflicts with LGPL §6(a) relinking and GPL §6
-    "further restrictions" (the FSF/VideoLAN GNU Go 2010 / VLC 2011 App Store removal).
-  - Recommended fix: **remove SwiftVLC/libVLC from the public target → AVFoundation-only**
-    (matches `docs/product_behavior/MOV_SUBTITLE_BURN_IN_EXPORT_DESIGN.md` "no LGPL
-    encoder in mobile v1"); gate it behind a build flag so the public build excludes it.
-  - Keeping libVLC (high risk): pure-LGPL build (no x264/GPL FFmpeg/GPL modules,
-    verified) + dynamic framework (§6b) + relinkable objects/source offer + in-app full
-    LGPL text/user-rights/written source offer + counsel sign-off — all pre-conditions.
-- **P1 — Whisper notices (standard requirements; this deep-research pass did not
-  verify them — re-verify):**
-  - Add NOTICE/attribution for WhisperKit (MIT) and `swift-transformers`
-    (Apache-2.0 NOTICE) to the IPA and the in-app licenses screen.
-  - Resolve the Argmax `whisperkit-coreml` converted-model license (repo has no
-    explicit LICENSE); OpenAI Whisper (MIT) base does not auto-inherit to converted
-    weights. Record provenance + legal sign-off in `docs/validation_evidence/`.
-- **P2:** remove the synthetic test video/audio (no generation-tool / voice-license
-  evidence) from the public app, or replace with owned/clearly-licensed assets.
-- **Process:** upgrade `ios/Scripts/audit_software_codec_release_gate.py` to verify real
-  compliance — GPL-symbol scan + presence of LGPL full text / written source offer /
-  NOTICE — not just an `approved` flag and help-text presence.
+- HOLD public App Store release of `01.02.23 (255)`. TestFlight `VALID` proves
+  package acceptance, not legal compliance. This is not legal advice; owner/legal
+  sign-off remains required before public release.
+- **Resolved structurally — SwiftVLC/libVLC/FFmpeg:** SwiftVLC and both libVLC
+  decoder owners are deleted from the current app/test graph and package resolution.
+  The final signed app/IPA contain VLC/FFmpeg bundle names and forbidden symbols `0`.
+  Do not reintroduce an LGPL/GPL fallback or carry forward any VLC-era approval.
+- **P0 — current codec runtime approval:** the pinned runtime is
+  `dav1d 1.5.2 + libwebm 1.0.0.32 + libvpx 1.15.2 + Opus 1.5.2`, used only for
+  decode/demux before Apple HEVC/AAC output. BSD notices plus AOM/WebM patent grants
+  are bundled and visible in Help. Owner/legal must still approve the notice set,
+  patent-grant disposition and product use; `software_codec_release_gate.json`
+  intentionally remains fail-closed.
+- **P0 — release evidence still OPEN:** owner approval of the new notice set,
+  archive/IPA size acceptance, App Store review-risk acceptance and current iPad +
+  iPhone AV1/VP8/VP9 behavior/thermal/peak-memory proof. The initial missing framework
+  bundle versions were fixed; all four slices now carry version metadata and build
+  `255` reached App Store Connect `VALID / INTERNAL_ONLY`.
+- **P1 — Whisper notices:** re-verify and bundle the required WhisperKit MIT and
+  `swift-transformers` Apache-2.0 NOTICE material, and resolve the exact converted
+  Whisper model artifact license/provenance. OpenAI Whisper's MIT base license does
+  not by itself establish the converted-weight artifact license.
+- Synthetic VP8/VP9 fixtures live only in `TaptionTests/Resources`; shipped WebM test
+  fixtures are `0`. Keep any future media fixture test-only or provide owned/clearly
+  licensed provenance.
+- `ios/Scripts/audit_software_codec_release_gate.py` verifies pinned source/binary
+  hashes, bundled notices, absence of VLC/FFmpeg references, required framework
+  version metadata and structured approval evidence. It is an evidence guard, not a
+  substitute for counsel or current real-device proof.
 
 ### Background analysis GPU capability and completion gate
 

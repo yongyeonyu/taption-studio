@@ -7,8 +7,7 @@
   interaction hotfix and permissive AV1 + VP8/VP9 compatibility stack.
   TestFlight is `VALID / INTERNAL_ONLY`; retained physical behavior baseline
   remains `01.02.14 (246)` until the new touch matrix is observed.
-- current release-source checkpoint: current verified working tree; final main
-  commit is recorded after lock-in
+- current release-source checkpoint: `048824e26`
 - connected iPad: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
 - connected iPhone: `C44AF739-127D-572D-AD83-417C7E879045`
 - installed app checkpoint: `01.02.23 (255)` on iPad and iPhone. iPad launch
